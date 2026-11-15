@@ -1,0 +1,750 @@
+/* global DSP, WAV, lamejs */
+(function () {
+  'use strict';
+
+  const $ = (id) => document.getElementById(id);
+  const canvas = $('wave');
+  const g = canvas.getContext('2d');
+  const wrap = $('wave-wrap');
+  const scrollEl = $('scroll');
+  const spacerEl = $('scroll-spacer');
+
+  const RULER = 22;
+  const BLOCK = 256;
+  const EDGE_PX = 6;
+  const UNDO_LIMIT = 50;
+  const MP3_RATES = [8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000];
+
+  const state = {
+    doc: null,        // { sr, chs: Float32Array[] }
+    name: 'audio',
+    sel: null,        // { s, e } in samples, s < e
+    cursor: 0,
+    view: { start: 0, spp: 1 }, // left edge sample, samples per CSS pixel
+    undo: [],
+    redo: [],
+    playing: null,
+    busy: false,
+  };
+
+  let audioCtx = null;
+  let audioBuffer = null;
+  const peakCache = new WeakMap();
+
+  const len = () => (state.doc ? state.doc.chs[0].length : 0);
+  const width = () => canvas.clientWidth || 1;
+
+  function getCtx() {
+    if (!audioCtx) audioCtx = new AudioContext();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    return audioCtx;
+  }
+
+  // ---------- status and readouts ----------
+
+  function setStatus(text, isError) {
+    $('status').textContent = text;
+    $('status').classList.toggle('error', !!isError);
+  }
+
+  function fmtTime(samples) {
+    const t = samples / state.doc.sr;
+    const m = Math.floor(t / 60);
+    const s = t - m * 60;
+    return m + ':' + (s < 10 ? '0' : '') + s.toFixed(3);
+  }
+
+  function range() {
+    return state.sel ? { s: state.sel.s, e: state.sel.e } : { s: 0, e: len() };
+  }
+
+  function updateUi() {
+    const has = !!state.doc;
+    const sel = !!state.sel;
+    const lock = state.busy;
+    const set = (id, on) => { $(id).disabled = !on || lock; };
+    set('btn-undo', state.undo.length > 0);
+    set('btn-redo', state.redo.length > 0);
+    for (const id of ['btn-export-wav', 'btn-export-mp3', 'btn-play', 'btn-zoom-fit', 'btn-length',
+      'btn-pitch', 'btn-reverse', 'btn-gain', 'btn-normalize']) set(id, has);
+    for (const id of ['btn-delete', 'btn-crop', 'btn-fade-in', 'btn-fade-out', 'btn-zoom-sel']) set(id, has && sel);
+    $('export-selection').disabled = !sel;
+    if (!sel) $('export-selection').checked = false;
+    $('btn-open').disabled = lock;
+    $('btn-play').textContent = state.playing ? 'Stop' : 'Play';
+    $('drop-hint').hidden = has;
+    $('file-name').textContent = has ? state.name : 'No file loaded';
+    $('scope').textContent = 'Applies to: ' + (sel ? 'selection' : 'whole file');
+
+    if (has) {
+      const d = state.doc;
+      $('ro-cursor').textContent = fmtTime(state.cursor);
+      $('ro-selection').textContent = sel
+        ? fmtTime(state.sel.s) + ' to ' + fmtTime(state.sel.e) + ' (' + ((state.sel.e - state.sel.s) / d.sr).toFixed(3) + ' s)'
+        : 'none';
+      $('ro-length').textContent = fmtTime(len());
+      $('ro-format').textContent = d.sr + ' Hz, ' + (d.chs.length === 1 ? 'mono' : d.chs.length === 2 ? 'stereo' : d.chs.length + ' ch');
+    } else {
+      for (const id of ['ro-cursor', 'ro-selection', 'ro-length', 'ro-format']) $(id).textContent = '-';
+    }
+    syncLengthInputs('percent');
+  }
+
+  // ---------- view ----------
+
+  function clampView() {
+    const v = state.view;
+    const n = len();
+    const fit = n / width();
+    v.spp = Math.min(Math.max(v.spp, 0.02), Math.max(fit, 0.02));
+    v.start = Math.max(0, Math.min(v.start, n - width() * v.spp));
+    syncScrollbar();
+  }
+
+  function zoomFit() {
+    state.view.start = 0;
+    state.view.spp = len() / width();
+    clampView();
+    draw();
+  }
+
+  function zoomTo(s, e) {
+    const span = Math.max(e - s, 16);
+    state.view.spp = (span * 1.1) / width();
+    state.view.start = s - span * 0.05;
+    clampView();
+    draw();
+  }
+
+  let syncingScroll = false;
+  function syncScrollbar() {
+    const W = width();
+    const n = len();
+    const ratio = n ? Math.max(1, n / (W * state.view.spp)) : 1;
+    const spacerW = W * Math.min(ratio, 2000);
+    spacerEl.style.width = spacerW + 'px';
+    const maxStart = n - W * state.view.spp;
+    syncingScroll = true;
+    scrollEl.scrollLeft = maxStart > 0 ? (state.view.start / maxStart) * (spacerW - W) : 0;
+    requestAnimationFrame(() => { syncingScroll = false; });
+  }
+
+  scrollEl.addEventListener('scroll', () => {
+    if (syncingScroll || !state.doc) return;
+    const W = width();
+    const maxScroll = scrollEl.scrollWidth - scrollEl.clientWidth;
+    const maxStart = len() - W * state.view.spp;
+    if (maxScroll <= 0 || maxStart <= 0) return;
+    state.view.start = (scrollEl.scrollLeft / maxScroll) * maxStart;
+    draw();
+  });
+
+  const sampleToX = (s) => (s - state.view.start) / state.view.spp;
+  const xToSample = (x) => Math.max(0, Math.min(len(), Math.round(state.view.start + x * state.view.spp)));
+
+  // ---------- drawing ----------
+
+  function peaksFor(ch) {
+    let p = peakCache.get(ch);
+    if (!p) {
+      const nb = Math.ceil(ch.length / BLOCK);
+      const lo = new Float32Array(nb);
+      const hi = new Float32Array(nb);
+      for (let b = 0; b < nb; b++) {
+        let mn = Infinity;
+        let mx = -Infinity;
+        const end = Math.min(ch.length, (b + 1) * BLOCK);
+        for (let i = b * BLOCK; i < end; i++) {
+          const v = ch[i];
+          if (v < mn) mn = v;
+          if (v > mx) mx = v;
+        }
+        lo[b] = mn;
+        hi[b] = mx;
+      }
+      p = { lo, hi };
+      peakCache.set(ch, p);
+    }
+    return p;
+  }
+
+  function resizeCanvas() {
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.max(1, Math.round(canvas.clientWidth * dpr));
+    canvas.height = Math.max(1, Math.round(canvas.clientHeight * dpr));
+    if (state.doc) clampView();
+    draw();
+  }
+
+  function css(name) {
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  }
+
+  function drawRuler(W) {
+    const sr = state.doc.sr;
+    const secPerPx = state.view.spp / sr;
+    const steps = [0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 30, 60, 120, 300, 600];
+    const step = steps.find((s) => s / secPerPx >= 80) || 600;
+    const t0 = state.view.start / sr;
+    g.fillStyle = css('--panel');
+    g.fillRect(0, 0, W, RULER);
+    g.fillStyle = css('--muted');
+    g.strokeStyle = css('--border');
+    g.font = '11px system-ui, sans-serif';
+    g.textBaseline = 'middle';
+    for (let t = Math.ceil(t0 / step) * step; ; t += step) {
+      const x = (t - t0) / secPerPx;
+      if (x > W) break;
+      g.beginPath();
+      g.moveTo(Math.round(x) + 0.5, RULER - 6);
+      g.lineTo(Math.round(x) + 0.5, RULER);
+      g.stroke();
+      const decimals = step < 0.01 ? 3 : step < 0.1 ? 2 : step < 1 ? 1 : 0;
+      g.fillText(t.toFixed(decimals) + ' s', x + 4, RULER / 2);
+    }
+  }
+
+  function drawChannel(ch, top, h, W) {
+    const { start, spp } = state.view;
+    const mid = top + h / 2;
+    const amp = h / 2 - 3;
+    g.strokeStyle = css('--border');
+    g.beginPath();
+    g.moveTo(0, Math.round(mid) + 0.5);
+    g.lineTo(W, Math.round(mid) + 0.5);
+    g.stroke();
+
+    g.strokeStyle = css('--wave');
+    g.fillStyle = css('--wave');
+    const n = ch.length;
+
+    if (spp < 1) {
+      // Zoomed in past one sample per pixel: draw a line through the samples.
+      const i0 = Math.max(0, Math.floor(start) - 1);
+      const i1 = Math.min(n - 1, Math.ceil(start + W * spp) + 1);
+      g.beginPath();
+      for (let i = i0; i <= i1; i++) {
+        const x = (i - start) / spp;
+        const y = mid - ch[i] * amp;
+        if (i === i0) g.moveTo(x, y); else g.lineTo(x, y);
+      }
+      g.stroke();
+      if (spp < 0.2) {
+        for (let i = i0; i <= i1; i++) g.fillRect((i - start) / spp - 1.5, mid - ch[i] * amp - 1.5, 3, 3);
+      }
+      return;
+    }
+
+    const pk = spp >= BLOCK ? peaksFor(ch) : null;
+    for (let x = 0; x < W; x++) {
+      const s0 = Math.floor(start + x * spp);
+      const s1 = Math.min(n, Math.max(s0 + 1, Math.floor(start + (x + 1) * spp)));
+      if (s0 >= n) break;
+      let mn = Infinity;
+      let mx = -Infinity;
+      if (pk) {
+        const b1 = Math.min(pk.lo.length, Math.ceil(s1 / BLOCK));
+        for (let b = Math.floor(s0 / BLOCK); b < b1; b++) {
+          if (pk.lo[b] < mn) mn = pk.lo[b];
+          if (pk.hi[b] > mx) mx = pk.hi[b];
+        }
+      } else {
+        for (let i = Math.max(0, s0); i < s1; i++) {
+          const v = ch[i];
+          if (v < mn) mn = v;
+          if (v > mx) mx = v;
+        }
+      }
+      if (mn > mx) continue;
+      const y0 = mid - mx * amp;
+      const y1 = mid - mn * amp;
+      g.fillRect(x, y0, 1, Math.max(1, y1 - y0));
+    }
+  }
+
+  function vline(x, color, H) {
+    g.strokeStyle = color;
+    g.beginPath();
+    g.moveTo(Math.round(x) + 0.5, 0);
+    g.lineTo(Math.round(x) + 0.5, H);
+    g.stroke();
+  }
+
+  function playheadSample() {
+    const p = state.playing;
+    if (!p) return null;
+    let pos = p.from + (audioCtx.currentTime - p.t0) * state.doc.sr;
+    if (p.loop && pos >= p.le) pos = p.ls + ((pos - p.ls) % (p.le - p.ls));
+    return Math.min(pos, len());
+  }
+
+  function draw() {
+    const dpr = window.devicePixelRatio || 1;
+    const W = canvas.clientWidth;
+    const H = canvas.clientHeight;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, W, H);
+    if (!state.doc) return;
+
+    drawRuler(W);
+    if (state.sel) {
+      const x0 = Math.max(0, sampleToX(state.sel.s));
+      const x1 = Math.min(W, sampleToX(state.sel.e));
+      if (x1 > x0) {
+        g.fillStyle = css('--selection');
+        g.fillRect(x0, RULER, x1 - x0, H - RULER);
+      }
+    }
+    const chs = state.doc.chs;
+    const h = (H - RULER) / chs.length;
+    chs.forEach((ch, c) => drawChannel(ch, RULER + c * h, h, W));
+    if (state.sel) {
+      vline(sampleToX(state.sel.s), css('--accent'), H);
+      vline(sampleToX(state.sel.e), css('--accent'), H);
+    } else {
+      vline(sampleToX(state.cursor), css('--cursor'), H);
+    }
+    const ph = playheadSample();
+    if (ph !== null) vline(sampleToX(ph), css('--playhead'), H);
+  }
+
+  // ---------- playback ----------
+
+  function getAudioBuffer() {
+    if (!audioBuffer) {
+      const d = state.doc;
+      audioBuffer = getCtx().createBuffer(d.chs.length, Math.max(1, len()), d.sr);
+      d.chs.forEach((ch, c) => audioBuffer.copyToChannel(ch, c));
+    }
+    return audioBuffer;
+  }
+
+  function stop() {
+    const p = state.playing;
+    if (!p) return;
+    state.playing = null;
+    p.src.onended = null;
+    try { p.src.stop(); } catch (e) { /* already stopped */ }
+    updateUi();
+    draw();
+  }
+
+  function play() {
+    stop();
+    if (!state.doc || !len()) return;
+    const ctx = getCtx();
+    const sr = state.doc.sr;
+    const src = ctx.createBufferSource();
+    src.buffer = getAudioBuffer();
+    const loop = $('loop').checked;
+    const r = range();
+    const from = state.sel ? r.s : (state.cursor >= len() - 1 ? 0 : state.cursor);
+    if (loop) {
+      src.loop = true;
+      src.loopStart = r.s / sr;
+      src.loopEnd = r.e / sr;
+      src.start(0, from / sr);
+    } else {
+      src.start(0, from / sr, (r.e - from) / sr);
+    }
+    src.connect(ctx.destination);
+    src.onended = () => { if (state.playing && state.playing.src === src) stop(); };
+    state.playing = { src, t0: ctx.currentTime, from, loop, ls: r.s, le: r.e };
+    updateUi();
+    const tick = () => {
+      if (!state.playing || state.playing.src !== src) return;
+      draw();
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+
+  // ---------- document and history ----------
+
+  function snapshot() {
+    return { doc: state.doc, sel: state.sel, cursor: state.cursor };
+  }
+
+  function restore(snap) {
+    stop();
+    state.doc = snap.doc;
+    state.sel = snap.sel;
+    state.cursor = snap.cursor;
+    audioBuffer = null;
+    clampView();
+    updateUi();
+    draw();
+  }
+
+  function setDoc(chs, sr, name) {
+    stop();
+    state.doc = { sr, chs };
+    state.name = name;
+    state.sel = null;
+    state.cursor = 0;
+    state.undo = [];
+    state.redo = [];
+    audioBuffer = null;
+    zoomFit();
+    updateUi();
+  }
+
+  // Run an edit. fn returns { chs, sel?, cursor? }; heavy work gets a repaint first.
+  async function edit(label, fn) {
+    if (!state.doc || state.busy) return;
+    stop();
+    state.busy = true;
+    updateUi();
+    setStatus(label + '...');
+    await new Promise((r) => setTimeout(r, 20));
+    try {
+      const before = snapshot();
+      const t = performance.now();
+      const res = fn();
+      if (!res.chs[0].length) throw new Error('That would leave an empty file.');
+      state.undo.push(before);
+      if (state.undo.length > UNDO_LIMIT) state.undo.shift();
+      state.redo = [];
+      state.doc = { sr: state.doc.sr, chs: res.chs };
+      state.sel = res.sel === undefined ? state.sel : res.sel;
+      state.cursor = Math.min(res.cursor === undefined ? state.cursor : res.cursor, len());
+      audioBuffer = null;
+      clampView();
+      setStatus(label + ' done (' + Math.round(performance.now() - t) + ' ms)');
+    } catch (err) {
+      setStatus(label + ' failed: ' + err.message, true);
+    }
+    state.busy = false;
+    updateUi();
+    draw();
+  }
+
+  // Apply fn to the selection (or the whole file) and keep the result selected.
+  function editRange(label, fn) {
+    return edit(label, () => {
+      const { s, e } = range();
+      const seg = fn(DSP.crop(state.doc.chs, s, e));
+      const chs = DSP.replaceRange(state.doc.chs, s, e, seg);
+      return { chs, sel: state.sel ? { s, e: s + seg[0].length } : null };
+    });
+  }
+
+  function undo() {
+    if (!state.undo.length || state.busy) return;
+    state.redo.push(snapshot());
+    restore(state.undo.pop());
+    setStatus('Undo');
+  }
+
+  function redo() {
+    if (!state.redo.length || state.busy) return;
+    state.undo.push(snapshot());
+    restore(state.redo.pop());
+    setStatus('Redo');
+  }
+
+  // ---------- loading ----------
+
+  async function loadFile(file) {
+    if (state.busy) return;
+    setStatus('Loading ' + file.name + '...');
+    try {
+      const buf = await file.arrayBuffer();
+      // Decode at the file's own rate when we can read it; otherwise the device rate.
+      const rate = WAV.wavSampleRate(buf) || getCtx().sampleRate;
+      let decoded;
+      try {
+        decoded = await new OfflineAudioContext(1, 1, rate).decodeAudioData(buf.slice(0));
+      } catch (e) {
+        decoded = await getCtx().decodeAudioData(buf.slice(0));
+      }
+      const chs = [];
+      for (let c = 0; c < decoded.numberOfChannels; c++) chs.push(decoded.getChannelData(c).slice());
+      setDoc(chs, decoded.sampleRate, file.name);
+      setStatus('Loaded ' + file.name);
+    } catch (err) {
+      setStatus('Could not read ' + file.name + ': ' + err.message, true);
+    }
+  }
+
+  // ---------- export ----------
+
+  function encodeMp3(chs, sr, kbps) {
+    if (chs.length > 2) chs = chs.slice(0, 2);
+    if (!MP3_RATES.includes(sr)) {
+      chs = DSP.resample(chs, Math.round((chs[0].length * 44100) / sr));
+      sr = 44100;
+    }
+    const enc = new lamejs.Mp3Encoder(chs.length, sr, kbps);
+    const ints = chs.map(WAV.floatToInt16);
+    const parts = [];
+    const CHUNK = 1152;
+    for (let i = 0; i < ints[0].length; i += CHUNK) {
+      const l = ints[0].subarray(i, i + CHUNK);
+      const out = chs.length === 2 ? enc.encodeBuffer(l, ints[1].subarray(i, i + CHUNK)) : enc.encodeBuffer(l);
+      if (out.length) parts.push(new Uint8Array(out));
+    }
+    const tail = enc.flush();
+    if (tail.length) parts.push(new Uint8Array(tail));
+    return new Blob(parts, { type: 'audio/mpeg' });
+  }
+
+  async function saveBlob(blob, name, description, mime, ext) {
+    if (window.showSaveFilePicker) {
+      try {
+        const handle = await window.showSaveFilePicker({
+          suggestedName: name,
+          types: [{ description, accept: { [mime]: ['.' + ext] } }],
+        });
+        const w = await handle.createWritable();
+        await w.write(blob);
+        await w.close();
+        return handle.name;
+      } catch (err) {
+        if (err.name === 'AbortError') return null;
+        // Otherwise fall back to a plain download below.
+      }
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    return name;
+  }
+
+  async function exportAs(kind) {
+    if (!state.doc || state.busy) return;
+    const d = state.doc;
+    const chs = $('export-selection').checked && state.sel ? DSP.crop(d.chs, state.sel.s, state.sel.e) : d.chs;
+    const base = state.name.replace(/\.[^.]+$/, '') + '-edit';
+    state.busy = true;
+    updateUi();
+    setStatus('Encoding ' + kind.toUpperCase() + '...');
+    await new Promise((r) => setTimeout(r, 20));
+    try {
+      const blob = kind === 'wav'
+        ? new Blob([WAV.encodeWav(chs, d.sr)], { type: 'audio/wav' })
+        : encodeMp3(chs, d.sr, Number($('mp3-bitrate').value));
+      const saved = kind === 'wav'
+        ? await saveBlob(blob, base + '.wav', 'WAV audio', 'audio/wav', 'wav')
+        : await saveBlob(blob, base + '.mp3', 'MP3 audio', 'audio/mpeg', 'mp3');
+      setStatus(saved ? 'Saved ' + saved + ' (' + Math.round(blob.size / 1024) + ' kB)' : 'Export cancelled');
+    } catch (err) {
+      setStatus('Export failed: ' + err.message, true);
+    }
+    state.busy = false;
+    updateUi();
+  }
+
+  // ---------- mouse on the waveform ----------
+
+  let drag = null; // { anchor, moved, x0 }
+
+  function edgeAt(x) {
+    if (!state.sel) return null;
+    if (Math.abs(x - sampleToX(state.sel.s)) <= EDGE_PX) return 's';
+    if (Math.abs(x - sampleToX(state.sel.e)) <= EDGE_PX) return 'e';
+    return null;
+  }
+
+  const localX = (ev) => ev.clientX - canvas.getBoundingClientRect().left;
+
+  canvas.addEventListener('pointerdown', (ev) => {
+    if (!state.doc || ev.button !== 0) return;
+    const x = localX(ev);
+    const edge = edgeAt(x);
+    // Dragging an edge keeps the opposite edge as the anchor.
+    const anchor = edge === 's' ? state.sel.e : edge === 'e' ? state.sel.s : xToSample(x);
+    drag = { anchor, moved: !!edge, x0: x };
+    canvas.setPointerCapture(ev.pointerId);
+  });
+
+  canvas.addEventListener('pointermove', (ev) => {
+    if (!state.doc) return;
+    const x = localX(ev);
+    if (!drag) {
+      canvas.style.cursor = edgeAt(x) ? 'ew-resize' : 'text';
+      return;
+    }
+    if (!drag.moved && Math.abs(x - drag.x0) < 3) return;
+    drag.moved = true;
+    const cur = xToSample(x);
+    const s = Math.min(drag.anchor, cur);
+    const e = Math.max(drag.anchor, cur);
+    state.sel = e > s ? { s, e } : null;
+    updateUi();
+    draw();
+  });
+
+  canvas.addEventListener('pointerup', (ev) => {
+    if (!drag) return;
+    const wasClick = !drag.moved;
+    drag = null;
+    if (wasClick) {
+      state.sel = null;
+      state.cursor = xToSample(localX(ev));
+      const wasPlaying = !!state.playing;
+      updateUi();
+      draw();
+      if (wasPlaying) play();
+    } else if (state.sel) {
+      state.cursor = state.sel.s;
+      updateUi();
+    }
+  });
+
+  canvas.addEventListener('dblclick', () => {
+    if (!state.doc) return;
+    state.sel = { s: 0, e: len() };
+    updateUi();
+    draw();
+  });
+
+  canvas.addEventListener('wheel', (ev) => {
+    if (!state.doc) return;
+    ev.preventDefault();
+    const v = state.view;
+    if (ev.shiftKey || Math.abs(ev.deltaX) > Math.abs(ev.deltaY)) {
+      v.start += (ev.deltaX || ev.deltaY) * v.spp;
+    } else {
+      const x = localX(ev);
+      const at = v.start + x * v.spp;
+      v.spp *= Math.pow(1.0015, ev.deltaY);
+      clampView();
+      v.start = at - x * v.spp;
+    }
+    clampView();
+    draw();
+  }, { passive: false });
+
+  // ---------- file input and drag and drop ----------
+
+  $('btn-open').addEventListener('click', () => $('file-input').click());
+  $('file-input').addEventListener('change', (ev) => {
+    const f = ev.target.files[0];
+    ev.target.value = '';
+    if (f) loadFile(f);
+  });
+
+  window.addEventListener('dragover', (ev) => { ev.preventDefault(); wrap.classList.add('dragover'); });
+  window.addEventListener('dragleave', () => wrap.classList.remove('dragover'));
+  window.addEventListener('drop', (ev) => {
+    ev.preventDefault();
+    wrap.classList.remove('dragover');
+    const f = ev.dataTransfer.files[0];
+    if (f) loadFile(f);
+  });
+
+  // ---------- tool buttons ----------
+
+  function syncLengthInputs(from) {
+    if (!state.doc) { $('len-seconds').value = ''; return; }
+    const r = range();
+    const base = (r.e - r.s) / state.doc.sr;
+    if (from === 'seconds') {
+      const sec = Number($('len-seconds').value);
+      if (sec > 0 && base > 0) $('len-percent').value = Math.round((sec / base) * 1000) / 10;
+    } else {
+      if (from === 'slider') $('len-percent').value = $('len-slider').value;
+      const pct = Number($('len-percent').value);
+      if (pct > 0) $('len-seconds').value = ((base * pct) / 100).toFixed(3);
+    }
+    $('len-slider').value = $('len-percent').value;
+  }
+
+  $('len-percent').addEventListener('input', () => syncLengthInputs('percent'));
+  $('len-seconds').addEventListener('input', () => syncLengthInputs('seconds'));
+  $('len-slider').addEventListener('input', () => syncLengthInputs('slider'));
+
+  $('btn-length').addEventListener('click', () => {
+    const factor = Number($('len-percent').value) / 100;
+    if (!(factor >= 0.1 && factor <= 10)) { setStatus('Length must be between 10 and 1000 percent.', true); return; }
+    if (factor === 1) return;
+    const keep = $('len-keep-pitch').checked;
+    const sr = state.doc.sr;
+    editRange(keep ? 'Change length (pitch kept)' : 'Change length (pitch follows)', (seg) => (
+      keep ? DSP.stretch(seg, factor, sr) : DSP.resample(seg, Math.max(1, Math.round(seg[0].length * factor)))
+    )).then(() => { $('len-percent').value = 100; syncLengthInputs('percent'); });
+  });
+
+  $('btn-pitch').addEventListener('click', () => {
+    const semi = Number($('pitch-semitones').value);
+    if (!(semi >= -24 && semi <= 24)) { setStatus('Pitch must be between -24 and 24 semitones.', true); return; }
+    if (!semi) return;
+    const sr = state.doc.sr;
+    editRange('Change pitch', (seg) => DSP.pitchShift(seg, semi, sr));
+  });
+
+  $('btn-reverse').addEventListener('click', () => editRange('Reverse', DSP.reverse));
+  $('btn-fade-in').addEventListener('click', () => editRange('Fade in', (seg) => DSP.fade(seg, true)));
+  $('btn-fade-out').addEventListener('click', () => editRange('Fade out', (seg) => DSP.fade(seg, false)));
+
+  $('btn-gain').addEventListener('click', () => {
+    const db = Number($('gain-db').value);
+    if (!Number.isFinite(db) || !db) return;
+    editRange('Gain ' + db + ' dB', (seg) => DSP.gain(seg, Math.pow(10, db / 20)));
+  });
+
+  $('btn-normalize').addEventListener('click', () => editRange('Normalize', (seg) => {
+    const p = DSP.peak(seg);
+    if (!p) throw new Error('nothing but silence here.');
+    return DSP.gain(seg, 0.98 / p);
+  }));
+
+  function deleteSelection() {
+    if (!state.sel) return;
+    const { s, e } = state.sel;
+    edit('Delete', () => ({ chs: DSP.deleteRange(state.doc.chs, s, e), sel: null, cursor: s }));
+  }
+
+  $('btn-delete').addEventListener('click', deleteSelection);
+  $('btn-crop').addEventListener('click', () => {
+    if (!state.sel) return;
+    const { s, e } = state.sel;
+    edit('Keep selection', () => ({ chs: DSP.crop(state.doc.chs, s, e), sel: null, cursor: 0 })).then(zoomFit);
+  });
+
+  $('btn-undo').addEventListener('click', undo);
+  $('btn-redo').addEventListener('click', redo);
+  $('btn-play').addEventListener('click', () => (state.playing ? stop() : play()));
+  $('btn-zoom-fit').addEventListener('click', zoomFit);
+  $('btn-zoom-sel').addEventListener('click', () => state.sel && zoomTo(state.sel.s, state.sel.e));
+  $('btn-export-wav').addEventListener('click', () => exportAs('wav'));
+  $('btn-export-mp3').addEventListener('click', () => exportAs('mp3'));
+
+  // ---------- keyboard ----------
+
+  window.addEventListener('keydown', (ev) => {
+    const tag = ev.target.tagName;
+    const typing = tag === 'INPUT' && ev.target.type === 'number';
+    const mod = ev.ctrlKey || ev.metaKey;
+    if (mod && ev.key.toLowerCase() === 'z') { ev.preventDefault(); ev.shiftKey ? redo() : undo(); return; }
+    if (mod && ev.key.toLowerCase() === 'y') { ev.preventDefault(); redo(); return; }
+    if (typing || !state.doc) return;
+    if (ev.code === 'Space' && tag !== 'BUTTON' && tag !== 'SELECT' && tag !== 'INPUT') {
+      ev.preventDefault();
+      state.playing ? stop() : play();
+    } else if (ev.key === 'Delete') {
+      ev.preventDefault();
+      deleteSelection();
+    } else if (mod && ev.key.toLowerCase() === 'a') {
+      ev.preventDefault();
+      state.sel = { s: 0, e: len() };
+      updateUi();
+      draw();
+    } else if (ev.key === 'Home') {
+      state.sel = null;
+      state.cursor = 0;
+      updateUi();
+      draw();
+    }
+  });
+
+  new ResizeObserver(resizeCanvas).observe(wrap);
+  updateUi();
+  resizeCanvas();
+
+  // For debugging and automated checks from the console.
+  window.AudioEditor = { state, setDoc, encodeMp3, play, stop, draw };
+})();

@@ -1,0 +1,9 @@
+{
+  "name": "audio-editor",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Small browser audio editor for game sound files",
+  "scripts": {
+    "test": "node --test"
+  }
+}
