@@ -703,8 +703,12 @@
   $('btn-gain').addEventListener('click', () => {
     const db = Number($('gain-db').value);
     if (!Number.isFinite(db) || !db) return;
-    editRange('Gain ' + db + ' dB', (seg) => DSP.gain(seg, Math.pow(10, db / 20)));
+    editRange('Gain ' + db + ' dB', (seg) => DSP.gain(seg, Math.pow(10, db / 20)))
+      .then(() => { $('gain-db').value = 0; $('gain-slider').value = 0; });
   });
+
+  $('gain-slider').addEventListener('input', () => { $('gain-db').value = $('gain-slider').value; });
+  $('gain-db').addEventListener('input', () => { $('gain-slider').value = $('gain-db').value; });
 
   $('btn-normalize').addEventListener('click', () => editRange('Normalize', (seg) => {
     const p = DSP.peak(seg);

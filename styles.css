@@ -69,7 +69,10 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 
 input[type="number"] { width: 84px; padding: 0 6px; }
 input[type="range"] { width: 100%; accent-color: var(--accent); }
+input[type="range"].inline-range { width: 150px; }
 input[type="checkbox"] { accent-color: var(--accent); }
+
+.unit { color: var(--muted); margin-left: -4px; }
 
 label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
 label.check { color: var(--text); }
