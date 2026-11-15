@@ -23,7 +23,7 @@ Tools apply to the selection if there is one, otherwise to the whole file.
 - Drag: select. Drag a selection edge: adjust it
 - Click: place the cursor. Double-click: select all
 - Mouse wheel: zoom. Shift + wheel: scroll
-- Space: play or stop. Delete: delete selection
+- Space: play or stop, whatever has focus. Home: back to the start. Delete: delete selection
 - Ctrl+Z, Ctrl+Y: undo, redo. Ctrl+A: select all
 
 ## Tests

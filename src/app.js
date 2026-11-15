@@ -65,7 +65,7 @@
     const set = (id, on) => { $(id).disabled = !on || lock; };
     set('btn-undo', state.undo.length > 0);
     set('btn-redo', state.redo.length > 0);
-    for (const id of ['btn-export-wav', 'btn-export-mp3', 'btn-play', 'btn-zoom-fit', 'btn-length',
+    for (const id of ['btn-export-wav', 'btn-export-mp3', 'btn-play', 'btn-to-start', 'btn-zoom-fit', 'btn-length',
       'btn-pitch', 'btn-reverse', 'btn-gain', 'btn-normalize']) set(id, has);
     for (const id of ['btn-delete', 'btn-crop', 'btn-fade-in', 'btn-fade-out', 'btn-zoom-sel']) set(id, has && sel);
     $('export-selection').disabled = !sel;
@@ -668,12 +668,32 @@
     )).then(() => { $('len-percent').value = 100; syncLengthInputs('percent'); });
   });
 
+  $('pitch-slider').addEventListener('input', () => { $('pitch-semitones').value = $('pitch-slider').value; });
+  $('pitch-semitones').addEventListener('input', () => { $('pitch-slider').value = $('pitch-semitones').value; });
+
+  // Cursor back to the very start, selection cleared, view scrolled there.
+  function toStart() {
+    if (!state.doc) return;
+    const wasPlaying = !!state.playing;
+    stop();
+    state.sel = null;
+    state.cursor = 0;
+    state.view.start = 0;
+    clampView();
+    updateUi();
+    draw();
+    if (wasPlaying) play();
+  }
+
+  $('btn-to-start').addEventListener('click', toStart);
+
   $('btn-pitch').addEventListener('click', () => {
     const semi = Number($('pitch-semitones').value);
     if (!(semi >= -24 && semi <= 24)) { setStatus('Pitch must be between -24 and 24 semitones.', true); return; }
     if (!semi) return;
     const sr = state.doc.sr;
-    editRange('Change pitch', (seg) => DSP.pitchShift(seg, semi, sr));
+    editRange('Change pitch', (seg) => DSP.pitchShift(seg, semi, sr))
+      .then(() => { $('pitch-semitones').value = 0; $('pitch-slider').value = 0; });
   });
 
   $('btn-reverse').addEventListener('click', () => editRange('Reverse', DSP.reverse));
@@ -722,10 +742,7 @@
     if (mod && ev.key.toLowerCase() === 'z') { ev.preventDefault(); ev.shiftKey ? redo() : undo(); return; }
     if (mod && ev.key.toLowerCase() === 'y') { ev.preventDefault(); redo(); return; }
     if (typing || !state.doc) return;
-    if (ev.code === 'Space' && tag !== 'BUTTON' && tag !== 'SELECT' && tag !== 'INPUT') {
-      ev.preventDefault();
-      state.playing ? stop() : play();
-    } else if (ev.key === 'Delete') {
+    if (ev.key === 'Delete') {
       ev.preventDefault();
       deleteSelection();
     } else if (mod && ev.key.toLowerCase() === 'a') {
@@ -734,12 +751,20 @@
       updateUi();
       draw();
     } else if (ev.key === 'Home') {
-      state.sel = null;
-      state.cursor = 0;
-      updateUi();
-      draw();
+      toStart();
     }
   });
+
+  // Space is always play/stop, whatever has focus. Swallowing both keydown and
+  // keyup keeps a focused button, checkbox or select from reacting to it.
+  const onSpace = (ev) => {
+    if (ev.code !== 'Space') return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (ev.type === 'keydown' && !ev.repeat && state.doc && !state.busy) state.playing ? stop() : play();
+  };
+  window.addEventListener('keydown', onSpace, true);
+  window.addEventListener('keyup', onSpace, true);
 
   new ResizeObserver(resizeCanvas).observe(wrap);
   updateUi();
