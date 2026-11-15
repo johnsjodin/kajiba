@@ -564,7 +564,7 @@
     if (!state.doc) return;
     const x = localX(ev);
     if (!drag) {
-      canvas.style.cursor = edgeAt(x) ? 'ew-resize' : 'text';
+      canvas.style.cursor = edgeAt(x) ? 'ew-resize' : 'crosshair';
       return;
     }
     if (!drag.moved && Math.abs(x - drag.x0) < 3) return;
