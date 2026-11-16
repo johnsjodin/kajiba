@@ -56,9 +56,11 @@
   let frameRate = DEFAULT_FPS;
   const fps = () => frameRate;
 
+  // Every rate goes through here, also one read from a file's header, so the
+  // rate in use is always within 1 to 120.
   function setFps(value) {
-    frameRate = value;
-    $('fps').value = String(value);
+    frameRate = Number.isFinite(value) ? Math.min(120, Math.max(1, value)) : DEFAULT_FPS;
+    $('fps').value = String(frameRate);
   }
 
   function fpsFromInput() {
@@ -71,10 +73,11 @@
       setStatus('The frame rate is a number from 1 to 120. Kept ' + frameRate + ' fps.');
       return;
     }
-    const value = Math.round(Math.min(120, Math.max(1, typed)) * 100) / 100;
+    const inRange = Math.min(120, Math.max(1, typed));
+    const value = Math.round(inRange * 100) / 100;
     setFps(value);
     renderAll();
-    setStatus(value !== typed ? 'The frame rate goes from 1 to 120. Set to ' + value + ' fps.' : 'Frame rate ' + value + ' fps');
+    setStatus(inRange !== typed ?'The frame rate goes from 1 to 120. Set to ' + value + ' fps.' : 'Frame rate ' + value + ' fps');
   }
 
   function releaseUnused() {
@@ -327,9 +330,11 @@
     });
   }
 
-  function memoryInUse() {
+  // Bytes of decoded frames in memory; with a clip list, only what those clips use.
+  function memoryInUse(clips) {
+    const sources = clips ? new Set(clips.map((clip) => clip.source)) : live;
     let bytes = 0;
-    for (const s of live) bytes += s.frames.length * s.width * s.height * 4;
+    for (const s of sources) bytes += s.frames.length * s.width * s.height * 4;
     return bytes;
   }
 
@@ -354,7 +359,8 @@
       const count = info ? info.frames : Math.max(1, Math.round(video.duration * rate));
       const bytes = count * video.videoWidth * video.videoHeight * 4;
       // Removed clips kept for undo give way before a new clip is turned down.
-      if (memoryInUse() + bytes > MEMORY_LIMIT) dropHistory();
+      // Only when that makes room: a clip that is too large anyway costs no undo steps.
+      if (memoryInUse() + bytes > MEMORY_LIMIT && memoryInUse(state.clips) + bytes <= MEMORY_LIMIT) dropHistory();
       if (memoryInUse() + bytes > MEMORY_LIMIT) {
         throw new Error('Too large to keep in memory (' + count + ' frames at ' + video.videoWidth + ' × ' + video.videoHeight + ')');
       }
@@ -722,8 +728,9 @@
     if (state.busy || !total()) return;
     stop();
     setBusy(true);
+    let target = null;
     try {
-      const target = await pickTarget(name, description, mime, ext);
+      target = await pickTarget(name, description, mime, ext);
       if (!target) {
         setStatus('Export cancelled');
         return;
@@ -732,7 +739,9 @@
       const saved = await writeTarget(target, made.blob);
       setStatus('Exported ' + saved + ' (' + made.note + ', ' + megabytes(made.blob.size) + ')');
     } catch (err) {
-      setStatus('Export failed: ' + err.message, true);
+      // The save dialog has already created or emptied the file that was picked.
+      const left = target && target.handle ? '. ' + target.handle.name + ' may now be empty.' : '';
+      setStatus('Export failed: ' + err.message + left, true);
     } finally {
       setBusy(false);
     }
@@ -890,6 +899,14 @@
         if (el instanceof HTMLInputElement && el.type === 'checkbox') el.blur();
       }, 0);
     }
+  });
+
+  // The same for a drop-down: a value picked with the mouse gives the focus up.
+  let byMouse = false;
+  window.addEventListener('pointerdown', () => { byMouse = true; }, true);
+  window.addEventListener('keydown', () => { byMouse = false; }, true);
+  document.addEventListener('change', (ev) => {
+    if (byMouse && ev.target instanceof HTMLSelectElement) ev.target.blur();
   });
 
   // Space is play/stop wherever nothing else needs it: a tick box and a drop-down
