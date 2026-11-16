@@ -45,6 +45,13 @@ ES-moduler, inget `fetch` i appens egna flöden).
   bakar in en kvarglömd ändring i steget, men det ska aldrig behövas. **En hanterare som läser ett
   fält måste läsa det före `begin()`**: tillämpningen ritar om fälten (namn, opacitet och
   blandningsläge tappades så, hittat av testerna 2026-11-16).
+- Knappraden Apply, Reset all, Compare är fäst i panelens nederkant (`position: sticky`) så länge
+  gruppen syns. Reset all går att ta tillbaka med Redo tills något annat görs (`droppedAdjust`).
+  En åtgärd som inte har något att göra får inte tillämpa det visade på vägen: kontrollera först,
+  anropa sedan `settleAdjust(true)`.
+- Ett lagers canvas och dess ögonblicksbild kan skilja ±1 i färg på halvgenomskinliga pixlar
+  (mätt i Chrome 2026-11-16; kopiering mellan canvasar avrundar). Jämför mot ögonblicksbilden, inte
+  mot en tidigare avläsning av lagret.
 - Förhandsvisningen räknar om hela lagret per bildruta: 23 ms för tabellerna och 101 ms med nyans
   eller mättnad på 1024 × 1024 (mätt i Chrome 2026-11-16).
 - **Mellanslag är panorering bara när pekaren är över bilden eller ingen kontroll har fokus.** Annars
@@ -62,8 +69,12 @@ ES-moduler, inget `fetch` i appens egna flöden).
 Tester: `npm test` (node:test, inga paket). UI och kod på engelska.
 
 - `tests/app.test.js` kör hela `src/app.js` mot en låtsas-webbläsare, `tests/fake-dom.js`: element
-  byggda ur id:na i `index.html`, och canvas som inte ritar något. Den provar tillstånd (lager,
-  historik, avstängda knappar, statusrad, fokus, tangenter), aldrig hur bilden ser ut. Ett nytt id
+  byggda ur id:na i `index.html`, och canvas som håller riktiga pixlar för det enkla (pixeldata
+  in och ut, kopiering mellan canvasar, en "avkodad bild" med ett eget mönster per pixel) men inte
+  ritar former, skalar, vrider eller blandar. Den provar tillstånd (lager, historik, avstängda
+  knappar, statusrad, fokus, tangenter) och om ett lagers pixlar är de öppnade, ändrade eller
+  återställda. Filerna i arbetskatalogen kan ha CRLF (autocrlf): ett skript som ersätter text över
+  flera rader måste normalisera radsluten först. Ett nytt id
   i `index.html` finns där av sig självt; ett nytt webbläsar-API som `app.js` anropar måste läggas
   till i `fake-dom.js`. Varje ny knapp eller åtgärd ska få ett test där.
 
