@@ -31,6 +31,13 @@ i appens egna flöden).
 - **Skalan gäller alla exporter** (`outSize()`), och måtten hålls jämna eftersom H.264 kräver det.
 - **Spritesheet som WebP är förlustfri** (`quality: 1`), kontrollerad pixel för pixel mot PNG-arket;
   ungefär halva filstorleken. WebP tar högst 16383 pixlar per sida, därav gränsen.
+- **Ångra** (`history` i `app.js`) sparar gamla kliplistor; listorna ändras aldrig på plats. En källas
+  rutor ligger kvar i minnet så länge ett klipp eller ett ångra-steg använder den (`live`,
+  `releaseUnused`), och historiken töms hellre än att ett nytt klipp nekas för minnets skull.
+- **Spardialogen kommer före exporten** (`pickTarget`, sedan `writeTarget`): Chrome öppnar den bara
+  inom några sekunder från klicket. Ett skrivfel visas som fel, det göms inte bakom en nedladdning.
+- **Mellanslag är play/stop** överallt utom i en kryssruta eller rullista med tangentbordsfokus; en
+  kryssruta som klickats med musen släpper fokus igen. Samma regel i Audio Editor.
 - **Ogg Theora går inte i webbläsaren** (ingen kodare). Redot spelar bara `.ogv`, så för spelet
   gäller spritesheet härifrån, eller MP4 som konverteras med FFmpeg.
 

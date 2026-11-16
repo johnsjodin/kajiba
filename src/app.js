@@ -40,14 +40,82 @@
     busy: false,
   };
 
+  // Undo steps are { clips, pos }. The clip lists are never changed in place, so a
+  // step is just the old list. `live` is every source whose frames are in memory:
+  // a source stays there while a clip or an undo step still uses it.
+  const UNDO_LIMIT = 50;
+  const history = { undo: [], redo: [] };
+  const live = new Set();
+
   const total = () => Seq.total(state.clips);
   const here = () => Seq.locate(state.clips, state.pos);
   const baseName = (name) => name.replace(/\.[^.]+$/, '') || 'video';
 
-  function fps() {
-    const v = Number($('fps').value);
-    return v >= 1 && v <= 120 ? v : DEFAULT_FPS;
+  // The frame rate in use. The box always shows this value: a rate typed outside
+  // 1 to 120 is brought into range and written back (fpsFromInput).
+  let frameRate = DEFAULT_FPS;
+  const fps = () => frameRate;
+
+  function setFps(value) {
+    frameRate = value;
+    $('fps').value = String(value);
   }
+
+  function fpsFromInput() {
+    const raw = $('fps').value.trim();
+    const typed = Number(raw);
+    stop();
+    if (raw === '' || !Number.isFinite(typed)) {
+      setFps(frameRate);
+      renderAll();
+      setStatus('The frame rate is a number from 1 to 120. Kept ' + frameRate + ' fps.');
+      return;
+    }
+    const value = Math.round(Math.min(120, Math.max(1, typed)) * 100) / 100;
+    setFps(value);
+    renderAll();
+    setStatus(value !== typed ? 'The frame rate goes from 1 to 120. Set to ' + value + ' fps.' : 'Frame rate ' + value + ' fps');
+  }
+
+  function releaseUnused() {
+    const inUse = new Set(state.clips.map((clip) => clip.source));
+    for (const step of history.undo.concat(history.redo)) {
+      for (const clip of step.clips) inUse.add(clip.source);
+    }
+    for (const source of live) {
+      if (inUse.has(source)) continue;
+      source.frames.forEach((f) => f.close());
+      live.delete(source);
+    }
+  }
+
+  // Call before a change: keeps the sequence as it is now as an undo step.
+  function remember(step) {
+    history.undo.push(step || { clips: state.clips, pos: state.pos });
+    if (history.undo.length > UNDO_LIMIT) history.undo.shift();
+    history.redo = [];
+    releaseUnused();
+  }
+
+  function dropHistory() {
+    history.undo = [];
+    history.redo = [];
+    releaseUnused();
+  }
+
+  function restore(from, to, label) {
+    if (state.busy || !from.length) return;
+    stop();
+    to.push({ clips: state.clips, pos: state.pos });
+    const step = from.pop();
+    state.clips = step.clips;
+    state.pos = Math.min(step.pos, Math.max(0, total() - 1));
+    renderAll();
+    setStatus(label);
+  }
+
+  const undo = () => restore(history.undo, history.redo, 'Undo');
+  const redo = () => restore(history.redo, history.undo, 'Redo');
 
   // The sequence's picture size: the first clip's, made even for H.264.
   function size() {
@@ -106,9 +174,14 @@
       paint(g, 0, 0, width, height, clip.source.frames[at.frame]);
       $('ro-frame').textContent = (state.pos + 1) + ' / ' + n;
       $('ro-clip-frame').textContent = (at.frame + 1) + ' / ' + clip.frames;
+      const where = 'Frame ' + (state.pos + 1) + ' of ' + n + ', clip ' + (at.clip + 1) + ': ' + clip.source.name;
+      canvas.setAttribute('aria-label', where);
+      strip.setAttribute('aria-valuetext', where);
     } else {
       $('ro-frame').textContent = '-';
       $('ro-clip-frame').textContent = '-';
+      canvas.setAttribute('aria-label', 'No clip loaded');
+      strip.removeAttribute('aria-valuetext');
     }
     $('playhead').style.left = n ? 'calc(' + ((state.pos + 0.5) / n) * 100 + '% - 1px)' : '0';
     $('playhead').hidden = !n;
@@ -136,6 +209,7 @@
     trimShown = key;
     const off = !clip || state.busy;
     $('scope').textContent = clip ? 'Applies to: ' + clip.source.name : 'Applies to: no clip';
+    $('scope').title = clip ? clip.source.name : '';
     for (const id of ['trim-first', 'trim-last']) {
       $(id).disabled = off;
       $(id).max = clip ? clip.frames : 1;
@@ -166,6 +240,8 @@
 
     const stripClips = $('strip-clips');
     const list = $('clip-list');
+    // The list is rebuilt below: a clip that had keyboard focus gets it back.
+    const focused = Array.from(list.querySelectorAll('button')).indexOf(document.activeElement);
     stripClips.textContent = '';
     list.textContent = '';
     const starts = Seq.starts(state.clips);
@@ -191,10 +267,16 @@
       item.appendChild(button);
       list.appendChild(item);
     });
+    if (focused >= 0 && list.children.length) {
+      list.children[Math.min(focused, list.children.length - 1)].firstChild.focus();
+    }
 
     const at = here();
     const none = !at || state.busy;
     $('btn-open').disabled = state.busy;
+    $('btn-undo').disabled = state.busy || !history.undo.length;
+    $('btn-redo').disabled = state.busy || !history.redo.length;
+    $('fps').disabled = state.busy;
     $('btn-save-frame').disabled = none;
     $('btn-copy-frame').disabled = none;
     $('btn-play').disabled = none;
@@ -246,9 +328,8 @@
   }
 
   function memoryInUse() {
-    const sources = new Set(state.clips.map((clip) => clip.source));
     let bytes = 0;
-    for (const s of sources) bytes += s.frames.length * s.width * s.height * 4;
+    for (const s of live) bytes += s.frames.length * s.width * s.height * 4;
     return bytes;
   }
 
@@ -272,6 +353,8 @@
       const rate = info ? info.fps : fps();
       const count = info ? info.frames : Math.max(1, Math.round(video.duration * rate));
       const bytes = count * video.videoWidth * video.videoHeight * 4;
+      // Removed clips kept for undo give way before a new clip is turned down.
+      if (memoryInUse() + bytes > MEMORY_LIMIT) dropHistory();
       if (memoryInUse() + bytes > MEMORY_LIMIT) {
         throw new Error('Too large to keep in memory (' + count + ' frames at ' + video.videoWidth + ' × ' + video.videoHeight + ')');
       }
@@ -298,11 +381,13 @@
     stop();
     setBusy(true);
     const notes = [];
+    const before = { clips: state.clips, pos: state.pos };
     let added = 0;
     for (const file of files) {
       try {
         const source = await decode(file, (done, count) => setStatus('Reading ' + file.name + ': frame ' + done + ' of ' + count));
-        if (!state.clips.length && !source.guessed) $('fps').value = String(Math.round(source.fps * 100) / 100);
+        live.add(source);
+        if (!state.clips.length && !source.guessed) setFps(Math.round(source.fps * 100) / 100);
         const { width, height } = size();
         if (state.clips.length && (source.width !== width || source.height !== height)) {
           notes.push(file.name + ' is ' + source.width + ' × ' + source.height + ' and is scaled to fit ' + width + ' × ' + height);
@@ -314,6 +399,7 @@
         notes.push('Could not read ' + file.name + ': ' + err.message);
       }
     }
+    if (added) remember(before);
     setBusy(false);
     const failed = notes.some((n) => n.startsWith('Could not'));
     setStatus(['Added ' + added + (added === 1 ? ' clip' : ' clips')].concat(notes).join('. '), failed);
@@ -360,10 +446,15 @@
     const at = here();
     if (!at || state.busy) return;
     stop();
-    const clips = state.clips.slice();
-    clips[at.clip] = change(clips[at.clip], at.frame);
-    state.clips = clips;
-    state.pos = Seq.positionOf(clips, at.clip, at.frame);
+    const old = state.clips[at.clip];
+    const next = change(old, at.frame);
+    if (next.first !== old.first || next.last !== old.last || next.reverse !== old.reverse) {
+      remember();
+      const clips = state.clips.slice();
+      clips[at.clip] = next;
+      state.clips = clips;
+      state.pos = Seq.positionOf(clips, at.clip, at.frame);
+    }
     renderAll();
   }
 
@@ -373,7 +464,10 @@
     if (!at || state.busy) return;
     stop();
     const clip = state.clips[at.clip];
-    state.clips = change(state.clips, at.clip);
+    const next = change(state.clips, at.clip);
+    if (next.length === state.clips.length && next.every((c, i) => c === state.clips[i])) return;
+    remember();
+    state.clips = next;
     const index = state.clips.indexOf(clip);
     state.pos = index >= 0 ? Seq.positionOf(state.clips, index, at.frame) : Math.min(state.pos, Math.max(0, total() - 1));
     renderAll();
@@ -385,16 +479,26 @@
     stop();
     const clip = state.clips[at.clip];
     const start = Seq.starts(state.clips)[at.clip];
+    remember();
     state.clips = Seq.remove(state.clips, at.clip);
-    if (!state.clips.some((c) => c.source === clip.source)) clip.source.frames.forEach((f) => f.close());
     state.pos = Math.min(start, Math.max(0, total() - 1));
     renderAll();
-    setStatus('Removed ' + clip.source.name);
+    setStatus('Removed ' + clip.source.name + '. Ctrl+Z brings it back.');
   }
 
-  // Frame numbers are shown from 1. Seq.trim lets the end that changed win.
+  // Frame numbers are shown from 1. Seq.trim lets the end that changed win. An
+  // emptied box is not a frame number: the trim stays and the old numbers return.
   function trimFromInputs() {
-    editCurrent((clip) => Seq.trim(clip, Number($('trim-first').value) - 1, Number($('trim-last').value) - 1));
+    const at = here();
+    if (!at || state.busy) return;
+    const typed = ['trim-first', 'trim-last'].map((id) => $(id).value.trim());
+    if (typed.some((v) => v === '' || !Number.isFinite(Number(v)))) {
+      trimShown = '';
+      renderFrame();
+      setStatus('Type a frame number from 1 to ' + state.clips[at.clip].frames + '. The trim is unchanged.');
+      return;
+    }
+    editCurrent((clip) => Seq.trim(clip, Number(typed[0]) - 1, Number(typed[1]) - 1));
   }
 
   // ---------- frames out ----------
@@ -412,28 +516,40 @@
     return new Promise((resolve) => out.toBlob((blob) => resolve({ blob, name }), 'image/png'));
   }
 
-  async function saveBlob(blob, name, description, mime, ext) {
+  // Asks where a file goes. The save dialog only opens within a few seconds of a
+  // click or key press, so an export asks before it starts working, not after.
+  // Returns null when the dialog was cancelled.
+  async function pickTarget(name, description, mime, ext) {
     if (window.showSaveFilePicker) {
       try {
         const handle = await window.showSaveFilePicker({
           suggestedName: name,
           types: [{ description, accept: { [mime]: ['.' + ext] } }],
         });
-        const w = await handle.createWritable();
-        await w.write(blob);
-        await w.close();
-        return handle.name;
+        return { handle };
       } catch (err) {
         if (err.name === 'AbortError') return null;
-        // Otherwise fall back to a plain download below.
+        // No dialog to be had here: a plain download instead.
       }
+    }
+    return { download: name };
+  }
+
+  // Writes the file where pickTarget said, and returns what to call it in the
+  // status line. A write that fails is thrown, not hidden behind a download.
+  async function writeTarget(target, blob) {
+    if (target.handle) {
+      const w = await target.handle.createWritable();
+      await w.write(blob);
+      await w.close();
+      return target.handle.name;
     }
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = name;
+    a.download = target.download;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-    return name;
+    return target.download + ' to the downloads folder';
   }
 
   async function saveFrame() {
@@ -441,18 +557,23 @@
     stop();
     const frame = await framePng();
     if (!frame || !frame.blob) return;
-    const saved = await saveBlob(frame.blob, frame.name, 'PNG image', 'image/png', 'png');
-    if (saved) setStatus('Saved ' + saved);
+    try {
+      const target = await pickTarget(frame.name, 'PNG image', 'image/png', 'png');
+      if (target) setStatus('Saved ' + await writeTarget(target, frame.blob));
+    } catch (err) {
+      setStatus('Could not save the frame: ' + err.message, true);
+    }
   }
 
   async function copyFrame() {
     if (state.busy) return;
     stop();
+    const at = here();
     const frame = await framePng();
     if (!frame || !frame.blob) return;
     try {
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': frame.blob })]);
-      setStatus('Copied frame ' + (here().frame + 1) + ' to the clipboard');
+      setStatus('Copied frame ' + (at.frame + 1) + ' to the clipboard');
     } catch (err) {
       setStatus('Could not copy the frame: ' + err.message, true);
     }
@@ -568,6 +689,13 @@
   // Every frame of the sequence in one image, row by row; format is 'png' or
   // 'webp'. The file name carries what a game engine needs to cut it up again:
   // columns x rows, frame count, frame rate.
+  function sheetName(format) {
+    const kind = SHEET_FORMATS[format] || SHEET_FORMATS.png;
+    const { grid } = sheetLayout();
+    const layout = grid ? grid.cols + 'x' + grid.rows + '-' : '';
+    return baseName(state.clips[0].source.name) + '-sheet-' + layout + total() + 'f-' + fps() + 'fps.' + kind.ext;
+  }
+
   async function buildSheet(format) {
     const kind = SHEET_FORMATS[format] || SHEET_FORMATS.png;
     const n = total();
@@ -585,19 +713,24 @@
     }
     const blob = await sheet.convertToBlob({ type: kind.mime, quality: 1 });
     if (blob.type !== kind.mime) throw new Error('This browser cannot write ' + kind.label + ' images');
-    const name = baseName(state.clips[0].source.name) + '-sheet-' + grid.cols + 'x' + grid.rows + '-' + n + 'f-' + fps() + 'fps.' + kind.ext;
-    return { blob, name, grid, frameWidth, frameHeight };
+    return { blob, name: sheetName(format), grid, frameWidth, frameHeight };
   }
 
-  // Runs one export: build() returns { blob, name, note }, then the save dialog.
-  async function runExport(build, description, mime, ext) {
+  // Runs one export: the save dialog first, then build() returns { blob, note }.
+  // Nothing can change while it runs, so the name and the note still fit the file.
+  async function runExport(name, build, description, mime, ext) {
     if (state.busy || !total()) return;
     stop();
     setBusy(true);
     try {
+      const target = await pickTarget(name, description, mime, ext);
+      if (!target) {
+        setStatus('Export cancelled');
+        return;
+      }
       const made = await build();
-      const saved = await saveBlob(made.blob, made.name, description, mime, ext);
-      setStatus(saved ? 'Exported ' + saved + ' (' + made.note + ', ' + megabytes(made.blob.size) + ')' : 'Export cancelled');
+      const saved = await writeTarget(target, made.blob);
+      setStatus('Exported ' + saved + ' (' + made.note + ', ' + megabytes(made.blob.size) + ')');
     } catch (err) {
       setStatus('Export failed: ' + err.message, true);
     } finally {
@@ -613,29 +746,26 @@
 
   function exportVideo(format) {
     const kind = VIDEO_FORMATS[format];
-    return runExport(async () => ({
+    return runExport(baseName(state.clips[0].source.name) + '-edit.' + format, async () => ({
       blob: await buildVideo(format, (done, n) => setStatus('Encoding frame ' + done + ' of ' + n)),
-      name: baseName(state.clips[0].source.name) + '-edit.' + format,
       note: framesNote(),
     }), kind.label + ' video', kind.mime, format);
   }
 
   function exportGif() {
-    return runExport(async () => ({
+    return runExport(baseName(state.clips[0].source.name) + '-edit.gif', async () => ({
       blob: await buildGif((what, done, n) => setStatus(what + ' ' + done + ' of ' + n)),
-      name: baseName(state.clips[0].source.name) + '-edit.gif',
       note: framesNote(),
     }), 'GIF animation', 'image/gif', 'gif');
   }
 
   function exportSheet(format) {
     const kind = SHEET_FORMATS[format];
-    return runExport(async () => {
+    return runExport(sheetName(format), async () => {
       setStatus('Building the sprite sheet');
       const sheet = await buildSheet(format);
       return {
         blob: sheet.blob,
-        name: sheet.name,
         note: sheet.grid.cols + ' columns, ' + sheet.grid.rows + ' rows, ' + total() + ' frames of ' + sheet.frameWidth + ' × ' + sheet.frameHeight,
       };
     }, kind.label + ' image', kind.mime, kind.ext);
@@ -662,7 +792,9 @@
   $('btn-to-start').addEventListener('click', () => { stop(); setPos(0); });
   $('btn-prev').addEventListener('click', () => { stop(); setPos(state.pos - 1); });
   $('btn-next').addEventListener('click', () => { stop(); setPos(state.pos + 1); });
-  $('fps').addEventListener('change', renderAll);
+  $('fps').addEventListener('change', fpsFromInput);
+  $('btn-undo').addEventListener('click', undo);
+  $('btn-redo').addEventListener('click', redo);
 
   $('btn-up').addEventListener('click', () => rearrange((clips, i) => Seq.move(clips, i, i - 1)));
   $('btn-down').addEventListener('click', () => rearrange((clips, i) => Seq.move(clips, i, i + 1)));
@@ -712,17 +844,29 @@
 
   // ---------- keyboard ----------
 
-  const typing = (ev) => ev.target instanceof HTMLInputElement && ev.target.type === 'number';
+  // A number box and a drop-down use the arrow keys, letters and Ctrl+Z themselves.
+  const typing = (ev) => (ev.target instanceof HTMLInputElement && ev.target.type === 'number')
+    || ev.target instanceof HTMLSelectElement;
+  // The controls that need Space for themselves.
+  const wantsSpace = (ev) => (ev.target instanceof HTMLInputElement && ev.target.type === 'checkbox')
+    || ev.target instanceof HTMLSelectElement;
 
   window.addEventListener('keydown', (ev) => {
-    if (state.busy || !total()) return;
     const ctrl = ev.ctrlKey || ev.metaKey;
-    if (ctrl && ev.key.toLowerCase() === 's') {
-      ev.preventDefault();
-      saveFrame();
+    const key = ev.key.toLowerCase();
+    if (ctrl && key === 's') {
+      ev.preventDefault(); // never the browser's own Save page
+      if (!state.busy && total()) saveFrame();
       return;
     }
-    if (ctrl && ev.key.toLowerCase() === 'c' && !typing(ev) && !String(window.getSelection())) {
+    if (ctrl && (key === 'z' || key === 'y') && !typing(ev)) {
+      ev.preventDefault();
+      if (key === 'y' || ev.shiftKey) redo();
+      else undo();
+      return;
+    }
+    if (state.busy || !total()) return;
+    if (ctrl && key === 'c' && !typing(ev) && !String(window.getSelection())) {
       ev.preventDefault();
       copyFrame();
       return;
@@ -737,10 +881,22 @@
     else if (ev.key.toLowerCase() === 'o') $('btn-end-here').click();
   });
 
-  // Space is always play/stop, whatever has focus. Swallowing both keydown and
-  // keyup keeps a focused button from also being clicked.
+  // A tick box that was clicked with the mouse gives the focus up again, so that
+  // Space goes back to play/stop; one reached with Tab keeps it.
+  document.addEventListener('click', (ev) => {
+    if (ev.detail > 0) {
+      setTimeout(() => {
+        const el = document.activeElement;
+        if (el instanceof HTMLInputElement && el.type === 'checkbox') el.blur();
+      }, 0);
+    }
+  });
+
+  // Space is play/stop wherever nothing else needs it: a tick box and a drop-down
+  // with keyboard focus keep it, everything else gives it up. Swallowing both keydown and keyup keeps
+  // a focused button from also being clicked.
   function onSpace(ev) {
-    if (ev.code !== 'Space') return;
+    if (ev.code !== 'Space' || wantsSpace(ev)) return;
     ev.preventDefault();
     ev.stopPropagation();
     if (ev.type === 'keydown' && !ev.repeat && total() && !state.busy) state.playing ? stop() : play();
@@ -755,6 +911,9 @@
     addFiles,
     addUrl: async (url, name) => addFiles([new File([await (await fetch(url)).blob()], name || url.split('/').pop())]),
     setPos,
+    undo,
+    redo,
+    history,
     buildVideo,
     buildGif,
     buildSheet,

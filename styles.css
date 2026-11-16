@@ -3,6 +3,7 @@
   --panel: #1d2027;
   --panel-2: #262a33;
   --border: #353a46;
+  --field-border: #6b7385;
   --text: #e4e7ee;
   --muted: #98a0b0;
   --accent: #5fb3ff;
@@ -59,9 +60,13 @@ button, select, input[type="number"] {
   font: inherit;
 }
 
+/* A field is told apart from the panel by its border alone, so it gets a clearer one. */
+select, input[type="number"], #strip { border-color: var(--field-border); }
+
 button { cursor: pointer; }
 button:hover:not(:disabled) { border-color: var(--accent); }
-button:disabled { opacity: 0.45; cursor: default; }
+button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: default; }
+#btn-play { min-width: 52px; } /* Play and Stop are the same width, so the row stays put */
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
 
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -177,8 +182,10 @@ legend { padding: 0 4px; font-weight: 600; }
 
 .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; }
 .row label { flex-direction: column; align-items: flex-start; gap: 2px; font-size: 12px; }
+.row label input, .row label select { font-size: 14px; }
 
 .note { margin: 0; color: var(--muted); font-size: 12px; }
+#scope { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .group-label { margin: 4px 0 0; font-weight: 600; }
 
@@ -190,7 +197,12 @@ legend { padding: 0 4px; font-weight: 600; }
   display: flex;
   flex-direction: column;
   gap: 4px;
+  /* Three and a half clips, then the list scrolls: the groups below keep their place. */
+  max-height: 172px;
+  overflow-y: auto;
 }
+
+#clip-list li { flex: none; }
 
 #clip-list:empty::before { content: "No clips yet"; color: var(--muted); font-size: 12px; }
 
