@@ -10,9 +10,13 @@ i appens egna flöden).
   rutnät för spritesheet). Inga webbläsar-API:er; körs i node-testerna. Ändrar aldrig sin indata.
 - `src/mp4.js`: läser rutantal, bildfrekvens och storlek ur en MP4, och skriver en MP4 med ett
   H.264-spår. Egen kod i stället för ett bibliotek; testad mot filer från FFmpeg.
+- `src/webm.js`: skriver en WebM med ett VP9- eller VP8-spår (EBML, ett kluster per nyckelruta,
+  cue-lista före klustren). Testerna läser tillbaka filen med en egen EBML-läsare.
+- `src/gif.js`: animerad GIF: en gemensam palett på 256 färger (median cut över ett 15-bitars
+  histogram), hela rutor, LZW. Testerna avkodar filen med en egen GIF-läsare.
 - `src/app.js`: gränssnitt, inläsning, uppspelning, export. `window.VideoEditor` finns för prov från
-  konsolen (`addUrl(url, name)` laddar ett klipp utan fildialog, `buildMp4()` och `buildSheet()` ger
-  exporten utan spardialog).
+  konsolen (`addUrl(url, name)` laddar ett klipp utan fildialog; `buildVideo('mp4' | 'webm')`,
+  `buildGif()` och `buildSheet('png' | 'webp')` ger exporten utan spardialog).
 
 ## Hur det hänger ihop
 
@@ -20,8 +24,13 @@ i appens egna flöden).
   `<video>`-element söks till mitten av varje ruta, `(n + 0,5) / fps`. Rutantal och bildfrekvens kommer
   ur MP4-huvudet, inte ur `duration`. Kontrollerat 2026-11-16 mot FFmpeg på två Wan-klipp med
   B-rutor: alla 81 rutor rätt, i rätt ordning.
-- **Export till MP4:** WebCodecs `VideoEncoder` (H.264, `avc`-format) och `MP4.mux`. Kontrollerat med
-  ffprobe och ruta för ruta mot källan, också för ett baklängesvänt klipp.
+- **Export till MP4 och WebM:** WebCodecs `VideoEncoder` (H.264 i `avc`-format, eller VP9) och
+  `MP4.mux` / `WebM.mux`. Kontrollerat med ffprobe och ruta för ruta mot källan, också för ett
+  baklängesvänt klipp. Mätverktyget (minsta avstånd mot 120 × 120 gråskala) ger två till tre
+  nästan-oavgjorda för VP9 där grannrutorna i källan är så gott som lika; aldrig mer än en ruta fel.
+- **Skalan gäller alla exporter** (`outSize()`), och måtten hålls jämna eftersom H.264 kräver det.
+- **Spritesheet som WebP är förlustfri** (`quality: 1`), kontrollerad pixel för pixel mot PNG-arket;
+  ungefär halva filstorleken. WebP tar högst 16383 pixlar per sida, därav gränsen.
 - **Ogg Theora går inte i webbläsaren** (ingen kodare). Redot spelar bara `.ogv`, så för spelet
   gäller spritesheet härifrån, eller MP4 som konverteras med FFmpeg.
 

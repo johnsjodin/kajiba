@@ -20,7 +20,6 @@
   <label for="fps">Frame rate</label>
   <input id="fps" type="number" min="1" max="120" step="1" value="16" aria-label="Frames per second">
   <span class="unit">fps</span>
-  <button id="btn-export">Export MP4</button>
 </header>
 
 <main>
@@ -84,19 +83,29 @@
     </fieldset>
 
     <fieldset>
-      <legend>Sprite sheet</legend>
+      <legend>Export</legend>
       <div class="row">
         <label>Scale
-          <select id="sheet-scale">
+          <select id="export-scale">
             <option value="1" selected>100%</option>
             <option value="0.75">75%</option>
             <option value="0.5">50%</option>
             <option value="0.25">25%</option>
           </select>
         </label>
-        <button id="btn-export-sheet" title="Save every frame of the sequence in one PNG image">Export sheet</button>
       </div>
-      <p id="sheet-info" class="note">All frames in one PNG, row by row.</p>
+      <p id="export-info" class="note">The whole sequence, at the frame rate above.</p>
+      <div class="row">
+        <button id="btn-export-mp4" title="Save the sequence as an MP4 video (H.264)">MP4</button>
+        <button id="btn-export-webm" title="Save the sequence as a WebM video (VP9)">WebM</button>
+        <button id="btn-export-gif" title="Save the sequence as an animated GIF (256 colours)">GIF</button>
+      </div>
+      <p class="group-label">Sprite sheet</p>
+      <div class="row">
+        <button id="btn-export-sheet-png" title="Save every frame of the sequence in one PNG image">PNG</button>
+        <button id="btn-export-sheet-webp" title="Save every frame of the sequence in one WebP image, without loss">WebP</button>
+      </div>
+      <p id="sheet-info" class="note">Every frame in one image, row by row.</p>
     </fieldset>
   </aside>
 </main>
@@ -105,6 +114,8 @@
 
 <script src="src/seq.js"></script>
 <script src="src/mp4.js"></script>
+<script src="src/webm.js"></script>
+<script src="src/gif.js"></script>
 <script src="src/app.js"></script>
 </body>
 </html>

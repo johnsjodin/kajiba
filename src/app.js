@@ -1,4 +1,4 @@
-/* global Seq, MP4 */
+/* global Seq, MP4, WebM, Gif */
 (function () {
   'use strict';
 
@@ -12,8 +12,24 @@
   const SEEK_TIMEOUT_MS = 15000;
   const KEY_FRAME_EVERY = 32;
   const MEMORY_LIMIT = 3 * 1024 * 1024 * 1024; // decoded frames are kept in memory
-  const SHEET_MAX_SIDE = 16384;                // Chrome's largest canvas side
-  const CODECS = ['avc1.640028', 'avc1.4d0028', 'avc1.42e028'];
+  const SHEET_MAX_SIDE = 16383;                // WebP's largest side; a canvas takes one more
+  const GIF_SAMPLE_PIXELS = 4000000;           // pixels looked at when choosing a GIF's colours
+  const VIDEO_FORMATS = {
+    mp4: {
+      label: 'MP4',
+      mime: 'video/mp4',
+      codecs: ['avc1.640028', 'avc1.4d0028', 'avc1.42e028'].map((codec) => ({ codec, name: 'h264', extra: { avc: { format: 'avc' } } })),
+    },
+    webm: {
+      label: 'WebM',
+      mime: 'video/webm',
+      codecs: [{ codec: 'vp09.00.10.08', name: 'vp9', extra: {} }, { codec: 'vp8', name: 'vp8', extra: {} }],
+    },
+  };
+  const SHEET_FORMATS = {
+    png: { label: 'PNG', mime: 'image/png', ext: 'png' },
+    webp: { label: 'WebP', mime: 'image/webp', ext: 'webp' },
+  };
 
   // A clip is { source, frames, first, last, reverse } (see seq.js); several clips
   // can share one source: { name, frames: ImageBitmap[], width, height, fps }.
@@ -62,14 +78,19 @@
     ctx.drawImage(bitmap, x + (width - w) / 2, y + (height - h) / 2, w, h);
   }
 
-  // Frame size and grid of the sprite sheet at the chosen scale; grid is null when
-  // the sheet would be larger than a canvas can be.
-  function sheetLayout() {
+  // The picture size of every export: the sequence's size at the chosen scale,
+  // kept even because H.264 needs that.
+  function outSize() {
     const { width, height } = size();
-    const scale = Number($('sheet-scale').value) || 1;
-    const frameWidth = Math.max(1, Math.round(width * scale));
-    const frameHeight = Math.max(1, Math.round(height * scale));
-    return { frameWidth, frameHeight, grid: Seq.grid(total(), frameWidth, frameHeight, SHEET_MAX_SIDE) };
+    const scale = Number($('export-scale').value) || 1;
+    return { width: Math.max(2, Math.round(width * scale) & ~1), height: Math.max(2, Math.round(height * scale) & ~1) };
+  }
+
+  // Frame size and grid of the sprite sheet; grid is null when the sheet would be
+  // larger than an image can be.
+  function sheetLayout() {
+    const { width, height } = outSize();
+    return { frameWidth: width, frameHeight: height, grid: Seq.grid(total(), width, height, SHEET_MAX_SIDE) };
   }
 
   function renderFrame() {
@@ -174,7 +195,6 @@
     const at = here();
     const none = !at || state.busy;
     $('btn-open').disabled = state.busy;
-    $('btn-export').disabled = none;
     $('btn-save-frame').disabled = none;
     $('btn-copy-frame').disabled = none;
     $('btn-play').disabled = none;
@@ -186,13 +206,17 @@
     $('btn-remove').disabled = none;
 
     const sheet = sheetLayout();
-    $('sheet-scale').disabled = none;
-    $('btn-export-sheet').disabled = none || !sheet.grid;
-    if (!n) $('sheet-info').textContent = 'All frames in one PNG, row by row.';
-    else if (!sheet.grid) $('sheet-info').textContent = 'Too large for one image at this scale. Pick a smaller scale.';
-    else {
-      $('sheet-info').textContent = sheet.grid.cols + ' × ' + sheet.grid.rows + ' frames of ' + sheet.frameWidth + ' × ' + sheet.frameHeight
-        + ', image ' + sheet.grid.width + ' × ' + sheet.grid.height + '.';
+    $('export-scale').disabled = none;
+    for (const id of ['btn-export-mp4', 'btn-export-webm', 'btn-export-gif']) $(id).disabled = none;
+    for (const id of ['btn-export-sheet-png', 'btn-export-sheet-webp']) $(id).disabled = none || !sheet.grid;
+    if (!n) {
+      $('export-info').textContent = 'The whole sequence, at the frame rate above.';
+      $('sheet-info').textContent = 'Every frame in one image, row by row.';
+    } else {
+      $('export-info').textContent = n + ' frames of ' + sheet.frameWidth + ' × ' + sheet.frameHeight + ' at ' + fps() + ' fps.';
+      $('sheet-info').textContent = sheet.grid
+        ? sheet.grid.cols + ' × ' + sheet.grid.rows + ' frames, image ' + sheet.grid.width + ' × ' + sheet.grid.height + '.'
+        : 'Too large for one image at this scale. Pick a smaller scale.';
     }
     trimShown = '';
     renderFrame();
@@ -436,32 +460,33 @@
 
   // ---------- export ----------
 
-  async function pickConfig(width, height, rate) {
-    for (const codec of CODECS) {
+  // The first codec of the format that this browser can encode at this size.
+  async function pickConfig(format, width, height, rate) {
+    for (const choice of VIDEO_FORMATS[format].codecs) {
       const config = {
-        codec,
+        codec: choice.codec,
         width,
         height,
         framerate: rate,
         bitrate: Math.max(2000000, Math.round(width * height * rate * 0.8)),
         bitrateMode: 'variable',
         latencyMode: 'quality',
-        avc: { format: 'avc' },
+        ...choice.extra,
       };
       const check = await VideoEncoder.isConfigSupported(config);
-      if (check.supported) return config;
+      if (check.supported) return { config, name: choice.name };
     }
-    throw new Error('This browser cannot encode H.264 at ' + width + ' × ' + height);
+    throw new Error('This browser cannot encode ' + VIDEO_FORMATS[format].label + ' at ' + width + ' × ' + height);
   }
 
-  // Encodes the whole sequence and returns it as an MP4 blob.
-  async function buildMp4(onProgress) {
+  // Encodes the whole sequence and returns it as a video blob; format is 'mp4' or 'webm'.
+  async function buildVideo(format, onProgress) {
     if (!('VideoEncoder' in window)) throw new Error('This browser has no video encoder (WebCodecs)');
     const n = total();
     const rate = fps();
-    const { width, height } = size();
+    const { width, height } = outSize();
     if (!n) throw new Error('There is nothing to export');
-    const config = await pickConfig(width, height, rate);
+    const { config, name: codecName } = await pickConfig(format, width, height, rate);
 
     const samples = [];
     let avcC = null;
@@ -502,12 +527,49 @@
     }
     if (samples.length !== n) throw new Error('The encoder returned ' + samples.length + ' frames for ' + n);
     samples.sort((a, b) => a.time - b.time);
-    return new Blob([MP4.mux({ width, height, fps: rate, avcC, samples })], { type: 'video/mp4' });
+    const file = format === 'mp4'
+      ? MP4.mux({ width, height, fps: rate, avcC, samples })
+      : WebM.mux({ width, height, fps: rate, codec: codecName, samples });
+    return new Blob([file], { type: VIDEO_FORMATS[format].mime });
   }
 
-  // Every frame of the sequence in one PNG, row by row. The file name carries what
-  // a game engine needs to cut it up again: columns x rows, frame count, frame rate.
-  async function buildSheet() {
+  // Encodes the whole sequence as an animated GIF: one pass over the frames to
+  // choose the colours, one to write them.
+  async function buildGif(onProgress) {
+    const n = total();
+    const { width, height } = outSize();
+    if (!n) throw new Error('There is nothing to export');
+    const sheet = new OffscreenCanvas(width, height);
+    const ctx = sheet.getContext('2d', { willReadFrequently: true });
+    ctx.imageSmoothingQuality = 'high';
+    const pixelsOf = (i) => {
+      const at = Seq.locate(state.clips, i);
+      paint(ctx, 0, 0, width, height, state.clips[at.clip].source.frames[at.frame]);
+      return ctx.getImageData(0, 0, width, height).data;
+    };
+    const pause = () => new Promise((r) => setTimeout(r, 0)); // lets the status line update
+    const gif = Gif.encoder(width, height);
+    const step = Math.max(1, Math.floor((n * width * height) / GIF_SAMPLE_PIXELS));
+    for (let i = 0; i < n; i++) {
+      gif.sample(pixelsOf(i), step);
+      if (onProgress) onProgress('Choosing colours', i + 1, n);
+      if (i % 8 === 7) await pause();
+    }
+    gif.finishPalette();
+    const delays = Gif.delays(n, fps());
+    for (let i = 0; i < n; i++) {
+      gif.addFrame(pixelsOf(i), delays[i]);
+      if (onProgress) onProgress('Writing frame', i + 1, n);
+      if (i % 4 === 3) await pause();
+    }
+    return new Blob([gif.finish()], { type: 'image/gif' });
+  }
+
+  // Every frame of the sequence in one image, row by row; format is 'png' or
+  // 'webp'. The file name carries what a game engine needs to cut it up again:
+  // columns x rows, frame count, frame rate.
+  async function buildSheet(format) {
+    const kind = SHEET_FORMATS[format] || SHEET_FORMATS.png;
     const n = total();
     const { frameWidth, frameHeight, grid } = sheetLayout();
     if (!n) throw new Error('There is nothing to export');
@@ -521,22 +583,21 @@
       const y = Math.floor(i / grid.cols) * frameHeight;
       paint(ctx, x, y, frameWidth, frameHeight, state.clips[at.clip].source.frames[at.frame]);
     }
-    const blob = await sheet.convertToBlob({ type: 'image/png' });
-    const name = baseName(state.clips[0].source.name) + '-sheet-' + grid.cols + 'x' + grid.rows + '-' + n + 'f-' + fps() + 'fps.png';
+    const blob = await sheet.convertToBlob({ type: kind.mime, quality: 1 });
+    if (blob.type !== kind.mime) throw new Error('This browser cannot write ' + kind.label + ' images');
+    const name = baseName(state.clips[0].source.name) + '-sheet-' + grid.cols + 'x' + grid.rows + '-' + n + 'f-' + fps() + 'fps.' + kind.ext;
     return { blob, name, grid, frameWidth, frameHeight };
   }
 
-  async function exportSheet() {
+  // Runs one export: build() returns { blob, name, note }, then the save dialog.
+  async function runExport(build, description, mime, ext) {
     if (state.busy || !total()) return;
     stop();
     setBusy(true);
-    setStatus('Building the sprite sheet');
     try {
-      const sheet = await buildSheet();
-      const saved = await saveBlob(sheet.blob, sheet.name, 'PNG image', 'image/png', 'png');
-      setStatus(saved
-        ? 'Exported ' + saved + ': ' + sheet.grid.cols + ' columns, ' + sheet.grid.rows + ' rows, ' + total() + ' frames of ' + sheet.frameWidth + ' × ' + sheet.frameHeight
-        : 'Export cancelled');
+      const made = await build();
+      const saved = await saveBlob(made.blob, made.name, description, mime, ext);
+      setStatus(saved ? 'Exported ' + saved + ' (' + made.note + ', ' + megabytes(made.blob.size) + ')' : 'Export cancelled');
     } catch (err) {
       setStatus('Export failed: ' + err.message, true);
     } finally {
@@ -544,20 +605,40 @@
     }
   }
 
-  async function exportMp4() {
-    if (state.busy || !total()) return;
-    stop();
-    const name = baseName(state.clips[0].source.name) + '-edit.mp4';
-    setBusy(true);
-    try {
-      const blob = await buildMp4((done, n) => setStatus('Encoding frame ' + done + ' of ' + n));
-      const saved = await saveBlob(blob, name, 'MP4 video', 'video/mp4', 'mp4');
-      setStatus(saved ? 'Exported ' + saved + ' (' + total() + ' frames at ' + fps() + ' fps)' : 'Export cancelled');
-    } catch (err) {
-      setStatus('Export failed: ' + err.message, true);
-    } finally {
-      setBusy(false);
-    }
+  const megabytes = (bytes) => (bytes / 1048576).toFixed(bytes < 10485760 ? 1 : 0) + ' MB';
+  const framesNote = () => {
+    const { width, height } = outSize();
+    return total() + ' frames of ' + width + ' × ' + height + ' at ' + fps() + ' fps';
+  };
+
+  function exportVideo(format) {
+    const kind = VIDEO_FORMATS[format];
+    return runExport(async () => ({
+      blob: await buildVideo(format, (done, n) => setStatus('Encoding frame ' + done + ' of ' + n)),
+      name: baseName(state.clips[0].source.name) + '-edit.' + format,
+      note: framesNote(),
+    }), kind.label + ' video', kind.mime, format);
+  }
+
+  function exportGif() {
+    return runExport(async () => ({
+      blob: await buildGif((what, done, n) => setStatus(what + ' ' + done + ' of ' + n)),
+      name: baseName(state.clips[0].source.name) + '-edit.gif',
+      note: framesNote(),
+    }), 'GIF animation', 'image/gif', 'gif');
+  }
+
+  function exportSheet(format) {
+    const kind = SHEET_FORMATS[format];
+    return runExport(async () => {
+      setStatus('Building the sprite sheet');
+      const sheet = await buildSheet(format);
+      return {
+        blob: sheet.blob,
+        name: sheet.name,
+        note: sheet.grid.cols + ' columns, ' + sheet.grid.rows + ' rows, ' + total() + ' frames of ' + sheet.frameWidth + ' × ' + sheet.frameHeight,
+      };
+    }, kind.label + ' image', kind.mime, kind.ext);
   }
 
   // ---------- controls ----------
@@ -597,9 +678,12 @@
 
   $('btn-save-frame').addEventListener('click', saveFrame);
   $('btn-copy-frame').addEventListener('click', copyFrame);
-  $('btn-export').addEventListener('click', exportMp4);
-  $('btn-export-sheet').addEventListener('click', exportSheet);
-  $('sheet-scale').addEventListener('change', renderAll);
+  $('btn-export-mp4').addEventListener('click', () => exportVideo('mp4'));
+  $('btn-export-webm').addEventListener('click', () => exportVideo('webm'));
+  $('btn-export-gif').addEventListener('click', exportGif);
+  $('btn-export-sheet-png').addEventListener('click', () => exportSheet('png'));
+  $('btn-export-sheet-webp').addEventListener('click', () => exportSheet('webp'));
+  $('export-scale').addEventListener('change', renderAll);
 
   // ---------- strip ----------
 
@@ -671,7 +755,8 @@
     addFiles,
     addUrl: async (url, name) => addFiles([new File([await (await fetch(url)).blob()], name || url.split('/').pop())]),
     setPos,
-    buildMp4,
+    buildVideo,
+    buildGif,
     buildSheet,
     framePng,
   };
