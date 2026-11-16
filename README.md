@@ -14,14 +14,23 @@ Open `index.html` in Chrome (double-click it). Drop video clips on the page or c
 - Duplicate, reorder and remove clips
 - Step frame by frame, and loop the whole sequence
 - Save the frame shown as a PNG, or copy it to the clipboard
-- Export the sequence as an MP4 (H.264)
-- Export the sequence as a sprite sheet: every frame in one PNG, row by row
+- Export the sequence as a video: MP4 (H.264) or WebM (VP9)
+- Export the sequence as an animated GIF
+- Export the sequence as a sprite sheet: every frame in one image, row by row, as PNG or WebP
 
 Every frame of a clip is read into memory when it is added, so stepping and playback are exact. That suits clips of a few seconds; long videos will not fit.
 
-The picture size and the frame rate follow the first clip. A clip of another size is scaled to fit. The frame rate box changes the speed of playback and of the exported MP4.
+The picture size and the frame rate follow the first clip. A clip of another size is scaled to fit. The frame rate box changes the speed of playback and of every export.
 
-The sprite sheet's file name carries its layout, for example `smile-sheet-9x9-81f-16fps.png`: 9 columns, 9 rows, 81 frames, 16 frames per second.
+## Export
+
+Scale sets the picture size of every export: 100, 75, 50 or 25 percent of the sequence's size.
+
+- MP4 and WebM hold every frame at the frame rate in the box. WebM files are smaller
+- GIF uses one palette of 256 colours for the whole animation, chosen from the frames. It loops forever. Flat, drawn pictures keep well; soft gradients show bands
+- The WebP sprite sheet is lossless: the same pixels as the PNG, in about half the file size
+
+The sprite sheet's file name carries its layout, for example `smile-sheet-9x9-81f-16fps.png`: 9 columns, 9 rows, 81 frames, 16 frames per second. One side of the sheet can be at most 16383 pixels; pick a smaller scale if it does not fit.
 
 ## Mouse and keyboard
 

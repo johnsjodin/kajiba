@@ -180,6 +180,8 @@ legend { padding: 0 4px; font-weight: 600; }
 
 .note { margin: 0; color: var(--muted); font-size: 12px; }
 
+.group-label { margin: 4px 0 0; font-weight: 600; }
+
 #clip-list {
   margin: 0;
   padding: 0;
