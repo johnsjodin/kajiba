@@ -29,6 +29,7 @@
     color: '#000000',
     view: { zoom: 1, x: 0, y: 0 },
     crop: null,
+    savedEntry: null, // the history entry that was last opened, saved or copied out
     pointer: null,   // where the pointer is over the view, in screen pixels
     busy: false,
   };
@@ -301,7 +302,7 @@
     const list = $('layer-list');
     // The list is rebuilt, so the focus is handed to the same layer's new element.
     const focused = list.contains(document.activeElement) ? document.activeElement : null;
-    const refocus = focused ? { id: focused.dataset.layer, tag: focused.tagName } : null;
+    const refocus = focused ? { id: String(focused.dataset.layer), tag: focused.tagName } : null;
     list.textContent = '';
     if (!state.doc) return;
     // Top of the stack first, the way it is seen.
@@ -466,8 +467,17 @@
     state.snaps = new Map();
     state.name = Values.baseName(name);
     state.crop = null;
+    const hadWork = unsaved();
     commit('Open ' + state.name, 'all');
+    // A freshly opened image has nothing to lose, unless it replaced unsaved work (which undo still holds).
+    if (!hadWork) state.savedEntry = Undo.current(state.history);
     fit();
+  }
+
+  // Whether the image has changed since it was opened, saved or copied out.
+  // Undoing back to that point counts as unchanged.
+  function unsaved() {
+    return !!state.doc && Undo.current(state.history) !== state.savedEntry;
   }
 
   // Centred at its own size; what does not fit on the canvas is cut off.
@@ -604,8 +614,10 @@
   async function save() {
     if (state.busy || !state.doc) return;
     try {
+      const entry = Undo.current(state.history);
       const made = await buildImage($('save-format').value, $('save-quality').value);
       const saved = await saveBlob(made.blob, made.name, made.kind.label + ' image', made.kind.mime, made.kind.ext);
+      if (saved) state.savedEntry = entry;
       setStatus(saved ? 'Saved ' + saved + ' (' + made.width + ' × ' + made.height + ', ' + megabytes(made.blob.size) + ')' : 'Save cancelled');
     } catch (err) {
       setStatus('Could not save: ' + err.message, true);
@@ -615,8 +627,10 @@
   async function copyImage() {
     if (state.busy || !state.doc) return;
     try {
+      const entry = Undo.current(state.history);
       const made = await buildImage('png');
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': made.blob })]);
+      state.savedEntry = entry; // copied out counts as saved: the picture has left the app
       setStatus('Copied the image to the clipboard (' + made.width + ' × ' + made.height + ')');
     } catch (err) {
       setStatus('Could not copy the image: ' + err.message, true);
@@ -1271,8 +1285,17 @@
     return new File([blob], name || url.split('/').pop(), { type: blob.type });
   }
 
+  // Closing or reloading the tab with changes that were neither saved nor
+  // copied out asks first; the browser shows its own text.
+  window.addEventListener('beforeunload', (ev) => {
+    if (!unsaved()) return;
+    ev.preventDefault();
+    ev.returnValue = '';
+  });
+
   window.ImageEditor = {
     state,
+    unsaved,
     addImages,
     openUrl: async (url, name) => addImages([await fileFromUrl(url, name)], false),
     addUrl: async (url, name) => addImages([await fileFromUrl(url, name)], true),

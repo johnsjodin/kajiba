@@ -61,3 +61,4 @@ npm test
 - Undo keeps up to 100 steps or 512 MB of pixels, whichever comes first; the oldest steps go first
 - Opening a new image replaces the one that is open. Undo brings it back
 - No project file: layers are not kept when you save. Save writes one merged image
+- Closing or reloading the tab asks first when the image has changed since it was opened, saved or copied

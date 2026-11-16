@@ -43,7 +43,17 @@ ES-moduler, inget `fetch` i appens egna flöden).
 - **JPEG har ingen genomskinlighet** och läggs på vitt. WebP med kvalitet 100 är förlustfri
   (kontrollerad värde för värde mot PNG).
 
+- **Varning vid stängning:** `unsaved()` jämför historikens nuvarande steg med det som senast
+  öppnades, sparades eller kopierades ut (`state.savedEntry`). Kopiera räknas som sparat, och att
+  ångra tillbaka dit räknas som oförändrat.
+
 Tester: `npm test` (node:test, inga paket). UI och kod på engelska.
+
+- `tests/app.test.js` kör hela `src/app.js` mot en låtsas-webbläsare, `tests/fake-dom.js`: element
+  byggda ur id:na i `index.html`, och canvas som inte ritar något. Den provar tillstånd (lager,
+  historik, avstängda knappar, statusrad, fokus, tangenter), aldrig hur bilden ser ut. Ett nytt id
+  i `index.html` finns där av sig självt; ett nytt webbläsar-API som `app.js` anropar måste läggas
+  till i `fake-dom.js`. Varje ny knapp eller åtgärd ska få ett test där.
 
 Prov i webbläsaren kräver http: `node tests/dev-server.js` serverar mappen på 127.0.0.1:8766 och
 tar emot `POST /tmp/<namn>`, så att en sparad bild kan läggas i `tmp/` (gitignorerad) och granskas

@@ -1,0 +1,246 @@
+'use strict';
+// A stand-in for the browser, just large enough to run src/app.js in node
+// tests: elements with values, states and listeners, built from the ids in
+// index.html, and canvases that draw nothing. It cannot tell what a picture
+// looks like; it tells which layers exist, which one is active, what the undo
+// history holds, which buttons are disabled and what the status line says.
+const fs = require('node:fs');
+const path = require('node:path');
+
+const ROOT = path.resolve(__dirname, '..');
+
+function event(type, props) {
+  return {
+    type,
+    target: null,
+    defaultPrevented: false,
+    stopped: false,
+    preventDefault() { this.defaultPrevented = true; },
+    stopPropagation() { this.stopped = true; },
+    ...(props || {}),
+  };
+}
+
+// A drawing context where every call works and draws nothing.
+function context() {
+  const real = {
+    getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(Math.max(0, w * h * 4)) }),
+    createRadialGradient: () => ({ addColorStop() {} }),
+    createPattern: () => ({}),
+  };
+  return new Proxy(real, {
+    get: (target, key) => (key in target ? target[key] : () => undefined),
+    set: (target, key, value) => { target[key] = value; return true; },
+  });
+}
+
+function create() {
+  const windowListeners = { capture: {}, bubble: {} };
+  const doc = { activeElement: null, body: null };
+
+  class Element {
+    constructor(tag) {
+      this.tagName = tag.toUpperCase();
+      this.id = '';
+      this.type = '';
+      this.disabled = false;
+      this.hidden = false;
+      this.checked = false;
+      this.title = '';
+      this.className = '';
+      this.dataset = {};
+      this.style = {};
+      this.children = [];
+      this.parent = null;
+      this.listeners = {};
+      this.attributes = {};
+      this.text = '';
+      this.val = '';
+      this.clientWidth = 0;
+      this.clientHeight = 0;
+      const self = this;
+      this.classList = {
+        has: (name) => self.className.split(' ').includes(name),
+        contains(name) { return this.has(name); },
+        add(name) { if (!this.has(name)) self.className = (self.className + ' ' + name).trim(); },
+        remove(name) { self.className = self.className.split(' ').filter((n) => n && n !== name).join(' '); },
+        toggle(name, on) { if (on === undefined ? !this.has(name) : on) this.add(name); else this.remove(name); },
+      };
+    }
+
+    // Like the real thing, a box hands its value back as text.
+    get value() { return this.val; }
+    set value(v) { this.val = String(v); }
+
+    get textContent() { return this.text + this.children.map((c) => c.textContent).join(''); }
+    set textContent(v) {
+      for (const child of this.children) child.parent = null;
+      this.children = [];
+      this.text = String(v);
+    }
+
+    get options() { return this.children; }
+
+    append(...nodes) { for (const node of nodes) this.appendChild(node); }
+    appendChild(node) { node.parent = this; this.children.push(node); return node; }
+    contains(node) {
+      for (let n = node; n; n = n.parent) if (n === this) return true;
+      return false;
+    }
+    closest(selector) {
+      const tags = selector.split(',').map((s) => s.trim().toUpperCase());
+      for (let n = this; n; n = n.parent) if (tags.includes(n.tagName)) return n;
+      return null;
+    }
+
+    setAttribute(name, value) { this.attributes[name] = String(value); }
+    getAttribute(name) { return name in this.attributes ? this.attributes[name] : null; }
+    removeAttribute(name) { delete this.attributes[name]; }
+
+    addEventListener(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); }
+    dispatchEvent(ev) {
+      if (!ev.target) ev.target = this;
+      for (const fn of windowListeners.capture[ev.type] || []) fn(ev);
+      if (!ev.stopped) for (const fn of this.listeners[ev.type] || []) fn(ev);
+      if (!ev.stopped) for (const fn of windowListeners.bubble[ev.type] || []) fn(ev);
+      return !ev.defaultPrevented;
+    }
+
+    // A click the way a person makes one: a disabled control ignores it, and a
+    // checkbox flips and reports the change.
+    click() {
+      if (this.disabled) return;
+      if (this.type === 'checkbox') {
+        this.checked = !this.checked;
+        this.dispatchEvent(event('change'));
+      } else {
+        this.dispatchEvent(event('click'));
+      }
+    }
+
+    focus() { doc.activeElement = this; }
+    blur() {
+      if (doc.activeElement !== this) return;
+      doc.activeElement = doc.body;
+      this.dispatchEvent(event('blur'));
+    }
+
+    getBoundingClientRect() { return { left: 0, top: 0, width: this.clientWidth, height: this.clientHeight }; }
+    setPointerCapture() {}
+  }
+
+  class HTMLElement extends Element {}
+  class HTMLInputElement extends HTMLElement {}
+  class HTMLSelectElement extends HTMLElement {}
+  class HTMLButtonElement extends HTMLElement {}
+  class HTMLCanvasElement extends HTMLElement {
+    constructor(tag) {
+      super(tag);
+      this.width = 300;
+      this.height = 150;
+      this.ctx = null;
+    }
+    getContext() { return (this.ctx = this.ctx || context()); }
+    toBlob(done, mime) { done({ type: mime || 'image/png', size: this.width * this.height }); }
+  }
+
+  const classes = { input: HTMLInputElement, select: HTMLSelectElement, button: HTMLButtonElement, canvas: HTMLCanvasElement };
+  const make = (tag) => new (classes[tag.toLowerCase()] || HTMLElement)(tag);
+
+  // Every element in index.html that has an id, with the attributes the app reads.
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const byId = new Map();
+  const attr = (tagText, name) => {
+    const m = new RegExp('\\s' + name + '="([^"]*)"').exec(tagText);
+    return m ? m[1] : null;
+  };
+  for (const m of html.matchAll(/<(\w+)\b([^>]*\sid="([^"]+)"[^>]*)>/g)) {
+    const el = make(m[1]);
+    el.id = m[3];
+    el.type = attr(m[2], 'type') || (m[1] === 'button' ? 'button' : '');
+    el.val = attr(m[2], 'value') || '';
+    el.checked = /\schecked\b/.test(m[2]);
+    el.hidden = /\shidden\b/.test(m[2]);
+    el.title = attr(m[2], 'title') || '';
+    if (m[1] === 'select') {
+      const block = html.slice(m.index, html.indexOf('</select>', m.index));
+      const picked = /<option value="([^"]*)" selected/.exec(block) || /<option value="([^"]*)"/.exec(block);
+      el.val = picked ? picked[1] : '';
+    }
+    byId.set(el.id, el);
+  }
+  doc.body = make('body');
+  doc.activeElement = doc.body;
+  byId.get('view-wrap').clientWidth = 800;
+  byId.get('view-wrap').clientHeight = 600;
+
+  doc.getElementById = (id) => {
+    if (!byId.has(id)) throw new Error('index.html has no element with id ' + id);
+    return byId.get(id);
+  };
+  doc.createElement = make;
+
+  const frames = [];
+  const win = {
+    devicePixelRatio: 1,
+    getSelection: () => '',
+    addEventListener(type, fn, capture) {
+      const set = capture ? windowListeners.capture : windowListeners.bubble;
+      (set[type] = set[type] || []).push(fn);
+    },
+    dispatchEvent(ev) {
+      if (!ev.target) ev.target = doc.body;
+      for (const fn of windowListeners.capture[ev.type] || []) fn(ev);
+      if (!ev.stopped) for (const fn of windowListeners.bubble[ev.type] || []) fn(ev);
+      return !ev.defaultPrevented;
+    },
+  };
+
+  const clipboard = { written: [] };
+  const globals = {
+    window: win,
+    document: doc,
+    navigator: { clipboard: { write: async (items) => { clipboard.written.push(items); }, read: async () => [] } },
+    requestAnimationFrame: (fn) => frames.push(fn),
+    ResizeObserver: class { observe() {} },
+    ClipboardItem: class { constructor(parts) { this.parts = parts; } },
+    // A "file" here is { name, type, width, height }, or { broken: true }.
+    createImageBitmap: async (file) => {
+      if (file.broken) throw new Error('cannot decode');
+      return { width: file.width, height: file.height, close() {} };
+    },
+    // The plain-download way of saving makes a link and lets go of it later.
+    URL: { createObjectURL: () => 'blob:fake', revokeObjectURL() {} },
+    setTimeout: () => 0,
+    Element, HTMLElement, HTMLInputElement, HTMLSelectElement, HTMLButtonElement,
+  };
+
+  return {
+    globals,
+    $: doc.getElementById,
+    document: doc,
+    window: win,
+    clipboard,
+    event,
+    // Runs what the app queued for the next frame (the redraw of the view).
+    flush() { while (frames.length) frames.shift()(0); },
+  };
+}
+
+// Starts the app in a fresh stand-in browser and returns handles to it.
+function boot() {
+  const dom = create();
+  const core = {
+    Layers: require('../src/layers.js'),
+    Geom: require('../src/geom.js'),
+    Values: require('../src/values.js'),
+    Undo: require('../src/undo.js'),
+  };
+  const scope = { ...dom.globals, ...core };
+  const source = fs.readFileSync(path.join(ROOT, 'src', 'app.js'), 'utf8');
+  new Function(...Object.keys(scope), source)(...Object.values(scope));
+  dom.flush();
+  return { ...dom, app: dom.window.ImageEditor, core };
+}
+
+module.exports = { boot, event };
