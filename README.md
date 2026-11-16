@@ -23,8 +23,13 @@ Tools apply to the selection if there is one, otherwise to the whole file.
 - Drag: select. Drag a selection edge: adjust it
 - Click: place the cursor. Double-click: select all
 - Mouse wheel: zoom. Shift + wheel: scroll
-- Space: play or stop, whatever has focus. Home: back to the start. Delete: delete selection
+- Shift + click: select from the cursor (or the selection's other end) to the click
+- Left and Right arrow: move the cursor eight pixels of the view, with Ctrl one pixel. With Shift: select. Home and End: the start and the end
+- Space: play or stop. A tick box or the bitrate list that you reached with Tab keeps Space for itself
+- Delete: delete selection
 - Ctrl+Z, Ctrl+Y: undo, redo. Ctrl+A: select all
+
+Opening or dropping another file is an undo step too: Ctrl+Z brings the previous sound back, with its edits. An export asks where to save before it starts encoding.
 
 ## Tests
 

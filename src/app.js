@@ -74,7 +74,12 @@
     $('btn-play').textContent = state.playing ? 'Stop' : 'Play';
     $('drop-hint').hidden = has;
     $('file-name').textContent = has ? state.name : 'No file loaded';
+    $('file-name').title = has ? state.name : '';
     $('scope').textContent = 'Applies to: ' + (sel ? 'selection' : 'whole file');
+    canvas.setAttribute('aria-valuemax', String(len()));
+    canvas.setAttribute('aria-valuenow', String(sel ? state.sel.s : state.cursor));
+    canvas.setAttribute('aria-valuetext', !has ? 'No file loaded'
+      : sel ? 'Selection ' + fmtTime(state.sel.s) + ' to ' + fmtTime(state.sel.e) : 'Cursor at ' + fmtTime(state.cursor));
 
     if (has) {
       const d = state.doc;
@@ -87,10 +92,19 @@
     } else {
       for (const id of ['ro-cursor', 'ro-selection', 'ro-length', 'ro-format']) $(id).textContent = '-';
     }
-    syncLengthInputs('percent');
+    syncLengthInputs('refresh');
   }
 
   // ---------- view ----------
+
+  // Scrolls the view so that a sample is in it.
+  function reveal(sample) {
+    const v = state.view;
+    const span = width() * v.spp;
+    if (sample >= v.start && sample <= v.start + span) return;
+    v.start = sample - span / 2;
+    clampView();
+  }
 
   function clampView() {
     const v = state.view;
@@ -362,37 +376,50 @@
   // ---------- document and history ----------
 
   function snapshot() {
-    return { doc: state.doc, sel: state.sel, cursor: state.cursor };
+    return { doc: state.doc, name: state.name, sel: state.sel, cursor: state.cursor };
   }
 
   function restore(snap) {
     stop();
+    const otherFile = snap.name !== state.name;
     state.doc = snap.doc;
+    state.name = snap.name;
     state.sel = snap.sel;
     state.cursor = snap.cursor;
+    selHead = 'e';
     audioBuffer = null;
-    clampView();
+    if (otherFile) zoomFit();
+    else clampView();
     updateUi();
     draw();
   }
 
+  // Opens a new sound. The one that was open, with its edits, becomes an undo
+  // step, so a file opened or dropped by mistake costs one Ctrl+Z.
   function setDoc(chs, sr, name) {
     stop();
+    if (state.doc) {
+      state.undo.push(snapshot());
+      if (state.undo.length > UNDO_LIMIT) state.undo.shift();
+    }
+    state.redo = [];
     state.doc = { sr, chs };
     state.name = name;
     state.sel = null;
     state.cursor = 0;
-    state.undo = [];
-    state.redo = [];
     audioBuffer = null;
     zoomFit();
     updateUi();
   }
 
   // Run an edit. fn returns { chs, sel?, cursor? }; heavy work gets a repaint first.
+  // Resolves to true when the edit was made, false when it was refused or failed.
   async function edit(label, fn) {
-    if (!state.doc || state.busy) return;
+    if (!state.doc || state.busy) return false;
     stop();
+    // The buttons are disabled while it runs, which drops the keyboard focus.
+    const focused = document.activeElement;
+    let done = false;
     state.busy = true;
     updateUi();
     setStatus(label + '...');
@@ -407,16 +434,20 @@
       state.redo = [];
       state.doc = { sr: state.doc.sr, chs: res.chs };
       state.sel = res.sel === undefined ? state.sel : res.sel;
+      selHead = 'e';
       state.cursor = Math.min(res.cursor === undefined ? state.cursor : res.cursor, len());
       audioBuffer = null;
       clampView();
       setStatus(label + ' done (' + Math.round(performance.now() - t) + ' ms)');
+      done = true;
     } catch (err) {
       setStatus(label + ' failed: ' + err.message, true);
     }
     state.busy = false;
     updateUi();
     draw();
+    if (focused && focused !== document.body && document.activeElement === document.body && !focused.disabled) focused.focus();
+    return done;
   }
 
   // Apply fn to the selection (or the whole file) and keep the result selected.
@@ -460,8 +491,9 @@
       }
       const chs = [];
       for (let c = 0; c < decoded.numberOfChannels; c++) chs.push(decoded.getChannelData(c).slice());
+      const previous = state.doc ? state.name : null;
       setDoc(chs, decoded.sampleRate, file.name);
-      setStatus('Loaded ' + file.name);
+      setStatus('Loaded ' + file.name + (previous ? '. Ctrl+Z brings back ' + previous + '.' : ''));
     } catch (err) {
       setStatus('Could not read ' + file.name + ': ' + err.message, true);
     }
@@ -489,28 +521,40 @@
     return new Blob(parts, { type: 'audio/mpeg' });
   }
 
-  async function saveBlob(blob, name, description, mime, ext) {
+  // Asks where a file goes. The save dialog only opens within a few seconds of a
+  // click, so an export asks before it starts encoding, not after. Returns null
+  // when the dialog was cancelled.
+  async function pickTarget(name, description, mime, ext) {
     if (window.showSaveFilePicker) {
       try {
         const handle = await window.showSaveFilePicker({
           suggestedName: name,
           types: [{ description, accept: { [mime]: ['.' + ext] } }],
         });
-        const w = await handle.createWritable();
-        await w.write(blob);
-        await w.close();
-        return handle.name;
+        return { handle };
       } catch (err) {
         if (err.name === 'AbortError') return null;
-        // Otherwise fall back to a plain download below.
+        // No dialog to be had here: a plain download instead.
       }
+    }
+    return { download: name };
+  }
+
+  // Writes the file where pickTarget said, and returns what to call it in the
+  // status line. A write that fails is thrown, not hidden behind a download.
+  async function writeTarget(target, blob) {
+    if (target.handle) {
+      const w = await target.handle.createWritable();
+      await w.write(blob);
+      await w.close();
+      return target.handle.name;
     }
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = name;
+    a.download = target.download;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-    return name;
+    return target.download + ' to the downloads folder';
   }
 
   async function exportAs(kind) {
@@ -520,18 +564,25 @@
     const base = state.name.replace(/\.[^.]+$/, '') + '-edit';
     state.busy = true;
     updateUi();
-    setStatus('Encoding ' + kind.toUpperCase() + '...');
-    await new Promise((r) => setTimeout(r, 20));
+    let target = null;
     try {
-      const blob = kind === 'wav'
-        ? new Blob([WAV.encodeWav(chs, d.sr)], { type: 'audio/wav' })
-        : encodeMp3(chs, d.sr, Number($('mp3-bitrate').value));
-      const saved = kind === 'wav'
-        ? await saveBlob(blob, base + '.wav', 'WAV audio', 'audio/wav', 'wav')
-        : await saveBlob(blob, base + '.mp3', 'MP3 audio', 'audio/mpeg', 'mp3');
-      setStatus(saved ? 'Saved ' + saved + ' (' + Math.round(blob.size / 1024) + ' kB)' : 'Export cancelled');
+      target = kind === 'wav'
+        ? await pickTarget(base + '.wav', 'WAV audio', 'audio/wav', 'wav')
+        : await pickTarget(base + '.mp3', 'MP3 audio', 'audio/mpeg', 'mp3');
+      if (target) {
+        setStatus('Encoding ' + kind.toUpperCase() + '...');
+        await new Promise((r) => setTimeout(r, 20));
+        const blob = kind === 'wav'
+          ? new Blob([WAV.encodeWav(chs, d.sr)], { type: 'audio/wav' })
+          : encodeMp3(chs, d.sr, Number($('mp3-bitrate').value));
+        setStatus('Saved ' + await writeTarget(target, blob) + ' (' + Math.round(blob.size / 1024) + ' kB)');
+      } else {
+        setStatus('Export cancelled');
+      }
     } catch (err) {
-      setStatus('Export failed: ' + err.message, true);
+      // The save dialog has already created or emptied the file that was picked.
+      const left = target && target.handle ? '. ' + target.handle.name + ' may now be empty.' : '';
+      setStatus('Export failed: ' + err.message + left, true);
     }
     state.busy = false;
     updateUi();
@@ -540,6 +591,36 @@
   // ---------- mouse on the waveform ----------
 
   let drag = null; // { anchor, moved, x0 }
+
+  // Which end of the selection moves with Shift + arrow or Shift + click ('s' or
+  // 'e'); the other end is the anchor.
+  let selHead = 'e';
+  const selAnchor = () => (state.sel ? (selHead === 's' ? state.sel.e : state.sel.s) : state.cursor);
+  const selMoving = () => (state.sel ? (selHead === 's' ? state.sel.s : state.sel.e) : state.cursor);
+
+  // Selects from the anchor to a sample; nothing selected when they meet.
+  function selectBetween(anchor, to) {
+    state.sel = to === anchor ? null : { s: Math.min(anchor, to), e: Math.max(anchor, to) };
+    selHead = to < anchor ? 's' : 'e';
+  }
+
+  function selectTo(sample) {
+    const to = Math.max(0, Math.min(len(), Math.round(sample)));
+    const anchor = selAnchor();
+    selectBetween(anchor, to);
+    state.cursor = state.sel ? state.sel.s : anchor;
+    reveal(to);
+    updateUi();
+    draw();
+  }
+
+  function moveCursor(sample) {
+    state.sel = null;
+    state.cursor = Math.max(0, Math.min(len(), Math.round(sample)));
+    reveal(state.cursor);
+    updateUi();
+    draw();
+  }
 
   function edgeAt(x) {
     if (!state.sel) return null;
@@ -552,12 +633,22 @@
 
   canvas.addEventListener('pointerdown', (ev) => {
     if (!state.doc || ev.button !== 0) return;
+    // A mouse click takes the focus from a field, so the keys go to the sound
+    // again, but does not put it on the waveform: only Tab shows its focus ring.
+    ev.preventDefault();
+    if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
     const x = localX(ev);
     const edge = edgeAt(x);
     // Dragging an edge keeps the opposite edge as the anchor.
-    const anchor = edge === 's' ? state.sel.e : edge === 'e' ? state.sel.s : xToSample(x);
-    drag = { anchor, moved: !!edge, x0: x };
+    const extend = ev.shiftKey && !edge; // Shift + click: from the anchor to here, no drag needed
+    const anchor = edge === 's' ? state.sel.e : edge === 'e' ? state.sel.s : extend ? selAnchor() : xToSample(x);
+    drag = { anchor, moved: !!edge || extend, x0: x };
     canvas.setPointerCapture(ev.pointerId);
+    if (extend) {
+      selectBetween(anchor, xToSample(x));
+      updateUi();
+      draw();
+    }
   });
 
   canvas.addEventListener('pointermove', (ev) => {
@@ -569,10 +660,7 @@
     }
     if (!drag.moved && Math.abs(x - drag.x0) < 3) return;
     drag.moved = true;
-    const cur = xToSample(x);
-    const s = Math.min(drag.anchor, cur);
-    const e = Math.max(drag.anchor, cur);
-    state.sel = e > s ? { s, e } : null;
+    selectBetween(drag.anchor, xToSample(x));
     updateUi();
     draw();
   });
@@ -596,7 +684,7 @@
 
   canvas.addEventListener('dblclick', () => {
     if (!state.doc) return;
-    state.sel = { s: 0, e: len() };
+    selectBetween(0, len());
     updateUi();
     draw();
   });
@@ -638,14 +726,33 @@
 
   // ---------- tool buttons ----------
 
+  // The seconds typed in Seconds, or null when Percent or the slider was used
+  // last. Percent only shows them rounded, so Apply works from the seconds.
+  let lenSeconds = null;
+  let lenSecondsBase = 0; // the length they were typed against: another selection or file drops them
+
+  function lengthBase() {
+    const r = range();
+    return (r.e - r.s) / state.doc.sr;
+  }
+
+  const lengthFactor = () => (lenSeconds !== null ? lenSeconds / lengthBase() : Number($('len-percent').value) / 100);
+
+  // from: which control was just used, or 'refresh' when the selection may have changed.
   function syncLengthInputs(from) {
     if (!state.doc) { $('len-seconds').value = ''; return; }
-    const r = range();
-    const base = (r.e - r.s) / state.doc.sr;
+    const base = lengthBase();
     if (from === 'seconds') {
       const sec = Number($('len-seconds').value);
-      if (sec > 0 && base > 0) $('len-percent').value = Math.round((sec / base) * 1000) / 10;
-    } else {
+      lenSeconds = sec > 0 && base > 0 ? sec : null;
+      lenSecondsBase = base;
+    } else if (base !== lenSecondsBase) {
+      lenSeconds = null;
+    }
+    if (lenSeconds !== null && (from === 'seconds' || from === 'refresh')) {
+      $('len-percent').value = Math.round((lenSeconds / base) * 1000) / 10;
+    } else if (from !== 'seconds') {
+      lenSeconds = null;
       if (from === 'slider') $('len-percent').value = $('len-slider').value;
       const pct = Number($('len-percent').value);
       if (pct > 0) $('len-seconds').value = ((base * pct) / 100).toFixed(3);
@@ -658,14 +765,20 @@
   $('len-slider').addEventListener('input', () => syncLengthInputs('slider'));
 
   $('btn-length').addEventListener('click', () => {
-    const factor = Number($('len-percent').value) / 100;
-    if (!(factor >= 0.1 && factor <= 10)) { setStatus('Length must be between 10 and 1000 percent.', true); return; }
+    const factor = lengthFactor();
+    if (!(factor >= 0.1 && factor <= 10)) {
+      const base = lengthBase();
+      setStatus(lenSeconds !== null
+        ? 'Length must be between ' + (base * 0.1).toFixed(3) + ' and ' + (base * 10).toFixed(3) + ' seconds here (10 to 1000 percent).'
+        : 'Length must be between 10 and 1000 percent.', true);
+      return;
+    }
     if (factor === 1) return;
     const keep = $('len-keep-pitch').checked;
     const sr = state.doc.sr;
     editRange(keep ? 'Change length (pitch kept)' : 'Change length (pitch follows)', (seg) => (
       keep ? DSP.stretch(seg, factor, sr) : DSP.resample(seg, Math.max(1, Math.round(seg[0].length * factor)))
-    )).then(() => { $('len-percent').value = 100; syncLengthInputs('percent'); });
+    )).then((done) => { if (done) { $('len-percent').value = 100; syncLengthInputs('percent'); } });
   });
 
   $('pitch-slider').addEventListener('input', () => { $('pitch-semitones').value = $('pitch-slider').value; });
@@ -693,7 +806,7 @@
     if (!semi) return;
     const sr = state.doc.sr;
     editRange('Change pitch', (seg) => DSP.pitchShift(seg, semi, sr))
-      .then(() => { $('pitch-semitones').value = 0; $('pitch-slider').value = 0; });
+      .then((done) => { if (done) { $('pitch-semitones').value = 0; $('pitch-slider').value = 0; } });
   });
 
   $('btn-reverse').addEventListener('click', () => editRange('Reverse', DSP.reverse));
@@ -702,9 +815,10 @@
 
   $('btn-gain').addEventListener('click', () => {
     const db = Number($('gain-db').value);
-    if (!Number.isFinite(db) || !db) return;
+    if (!(db >= -48 && db <= 48)) { setStatus('Gain must be between -48 and 48 dB.', true); return; }
+    if (!db) return;
     editRange('Gain ' + db + ' dB', (seg) => DSP.gain(seg, Math.pow(10, db / 20)))
-      .then(() => { $('gain-db').value = 0; $('gain-slider').value = 0; });
+      .then((done) => { if (done) { $('gain-db').value = 0; $('gain-slider').value = 0; } });
   });
 
   $('gain-slider').addEventListener('input', () => { $('gain-db').value = $('gain-slider').value; });
@@ -740,29 +854,66 @@
   // ---------- keyboard ----------
 
   window.addEventListener('keydown', (ev) => {
-    const tag = ev.target.tagName;
-    const typing = tag === 'INPUT' && ev.target.type === 'number';
+    const t = ev.target;
+    // A number box keeps its own Ctrl+Z; a number box, a slider and a drop-down
+    // keep the arrows, Home, End and Delete.
+    const typing = t instanceof HTMLInputElement && t.type === 'number';
+    const ownKeys = typing || (t instanceof HTMLInputElement && t.type === 'range') || t instanceof HTMLSelectElement;
     const mod = ev.ctrlKey || ev.metaKey;
-    if (mod && ev.key.toLowerCase() === 'z') { ev.preventDefault(); ev.shiftKey ? redo() : undo(); return; }
-    if (mod && ev.key.toLowerCase() === 'y') { ev.preventDefault(); redo(); return; }
-    if (typing || !state.doc) return;
+    const key = ev.key.toLowerCase();
+    if (mod && (key === 'z' || key === 'y') && !typing) {
+      ev.preventDefault();
+      if (key === 'y' || ev.shiftKey) redo();
+      else undo();
+      return;
+    }
+    if (ownKeys || !state.doc || state.busy || ev.altKey) return;
     if (ev.key === 'Delete') {
       ev.preventDefault();
       deleteSelection();
-    } else if (mod && ev.key.toLowerCase() === 'a') {
+    } else if (mod && key === 'a') {
       ev.preventDefault();
-      state.sel = { s: 0, e: len() };
+      selectBetween(0, len());
       updateUi();
       draw();
-    } else if (ev.key === 'Home') {
-      toStart();
+    } else if (ev.key === 'Home' || ev.key === 'End') {
+      ev.preventDefault();
+      const to = ev.key === 'Home' ? 0 : len();
+      if (ev.shiftKey) selectTo(to);
+      else if (to === 0) toStart();
+      else moveCursor(to);
+    } else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') {
+      // One step is eight pixels of the view, with Ctrl one pixel: zoom in for finer steps.
+      ev.preventDefault();
+      const dir = ev.key === 'ArrowLeft' ? -1 : 1;
+      const step = dir * Math.max(1, Math.round(state.view.spp * (mod ? 1 : 8)));
+      if (ev.shiftKey) selectTo(selMoving() + step);
+      else if (state.sel) moveCursor(dir < 0 ? state.sel.s : state.sel.e);
+      else moveCursor(state.cursor + step);
     }
   });
 
-  // Space is always play/stop, whatever has focus. Swallowing both keydown and
-  // keyup keeps a focused button, checkbox or select from reacting to it.
+  const isTickBox = (el) => el instanceof HTMLInputElement && el.type === 'checkbox';
+
+  // A tick box that was clicked with the mouse gives the focus up again, so that
+  // Space goes back to play/stop; one reached with Tab keeps it.
+  document.addEventListener('click', (ev) => {
+    if (ev.detail > 0) setTimeout(() => { if (isTickBox(document.activeElement)) document.activeElement.blur(); }, 0);
+  });
+
+  // The same for a drop-down: a value picked with the mouse gives the focus up.
+  let byMouse = false;
+  window.addEventListener('pointerdown', () => { byMouse = true; }, true);
+  window.addEventListener('keydown', () => { byMouse = false; }, true);
+  document.addEventListener('change', (ev) => {
+    if (byMouse && ev.target instanceof HTMLSelectElement) ev.target.blur();
+  });
+
+  // Space is play/stop wherever nothing else needs it: a tick box and a drop-down
+  // with keyboard focus keep it, everything else gives it up. Swallowing both
+  // keydown and keyup keeps a focused button from also being clicked.
   const onSpace = (ev) => {
-    if (ev.code !== 'Space') return;
+    if (ev.code !== 'Space' || isTickBox(ev.target) || ev.target instanceof HTMLSelectElement) return;
     ev.preventDefault();
     ev.stopPropagation();
     if (ev.type === 'keydown' && !ev.repeat && state.doc && !state.busy) state.playing ? stop() : play();
@@ -775,5 +926,5 @@
   resizeCanvas();
 
   // For debugging and automated checks from the console.
-  window.AudioEditor = { state, setDoc, encodeMp3, play, stop, draw };
+  window.AudioEditor = { state, setDoc, encodeMp3, play, stop, draw, undo, redo };
 })();

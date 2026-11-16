@@ -12,8 +12,8 @@
   <span id="file-name">No file loaded</span>
   <span class="divider"></span>
   <label for="gain-slider">Volume</label>
-  <input id="gain-slider" class="inline-range" type="range" min="-24" max="24" step="0.5" value="0" aria-label="Gain in dB">
-  <input id="gain-db" type="number" min="-48" max="48" step="0.5" value="0" aria-label="Gain in dB">
+  <input id="gain-slider" class="inline-range" type="range" min="-24" max="24" step="0.5" value="0">
+  <input id="gain-db" type="number" min="-48" max="48" step="0.5" value="0" aria-label="Volume in dB">
   <span class="unit">dB</span>
   <button id="btn-gain">Apply gain</button>
   <button id="btn-normalize">Normalize</button>
@@ -36,7 +36,7 @@
 <main>
   <section id="stage">
     <div id="wave-wrap">
-      <canvas id="wave"></canvas>
+      <canvas id="wave" tabindex="0" role="slider" aria-label="Cursor and selection in the sound" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"></canvas>
       <div id="drop-hint">Drop an audio file here, or click Open</div>
     </div>
     <div id="scroll"><div id="scroll-spacer"></div></div>
@@ -55,7 +55,7 @@
         <dt>Format</dt><dd id="ro-format">-</dd>
       </dl>
     </div>
-    <p id="help">Drag to select. Drag a selection edge to adjust it. Click to place the cursor. Double-click selects all. Mouse wheel zooms, Shift + wheel scrolls. Space plays or stops.</p>
+    <p id="help">Drag to select, drag an edge to adjust. Click places the cursor, Shift + click selects up to there. Double-click selects all. Wheel zooms, Shift + wheel scrolls. Space plays or stops. Arrows move the cursor, with Shift they select.</p>
   </section>
 
   <aside id="tools">
