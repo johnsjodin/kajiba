@@ -189,10 +189,11 @@
       dropAdjust();
       return;
     }
-    if (xform) {
+    if (xformActive()) {
       dropTransform();
       return;
     }
+    dropTransform(true);
     if (!Undo.canUndo(state.history)) return;
     const undone = Undo.current(state.history);
     state.history = Undo.undo(state.history);
@@ -208,7 +209,8 @@
   function redo() {
     // Nothing is redone over changes that are only shown; changes that were
     // just dropped come back first.
-    if (state.busy || drag || adjust || xform) return;
+    if (state.busy || drag || adjust || xformActive()) return;
+    dropTransform(true);
     if (droppedAdjust && bringBackAdjust()) return;
     if (!Undo.canRedo(state.history)) return;
     state.history = Undo.redo(state.history);
@@ -431,11 +433,11 @@
 
     $('btn-open').disabled = state.busy;
     $('btn-paste').disabled = state.busy;
-    $('btn-undo').disabled = state.busy || !(adjust || xform || Undo.canUndo(state.history));
-    $('btn-redo').disabled = state.busy || !!adjust || !!xform || !(droppedAdjust || Undo.canRedo(state.history));
+    $('btn-undo').disabled = state.busy || !(adjust || xformActive() || Undo.canUndo(state.history));
+    $('btn-redo').disabled = state.busy || !!adjust || xformActive() || !(droppedAdjust || Undo.canRedo(state.history));
     let undoTitle = 'Undo (Ctrl+Z)';
     if (adjust) undoTitle = 'Undo: drop the light and colour changes (Ctrl+Z)';
-    else if (xform) undoTitle = 'Undo: put what is selected back where it was (Ctrl+Z)';
+    else if (xformActive()) undoTitle = 'Undo: put what is selected back where it was (Ctrl+Z)';
     $('btn-undo').title = undoTitle;
     // The selection: what there is to act on, and whether the layer can take it.
     const hasSel = !none && !!state.sel;
@@ -445,10 +447,9 @@
     $('btn-deselect').disabled = !hasSel;
     $('btn-sel-clear').disabled = !selLayer;
     $('btn-sel-layer').disabled = !hasSel;
-    $('xf-angle').disabled = !selLayer;
-    $('xf-scale').disabled = !selLayer;
-    $('btn-xf-apply').disabled = state.busy || !xform;
-    $('btn-xf-cancel').disabled = state.busy || !xform;
+    for (const id of TRANSFORM_BOXES) $(id).disabled = !selLayer;
+    $('btn-xf-apply').disabled = state.busy || !xformActive();
+    $('btn-xf-cancel').disabled = state.busy || !xformActive();
     $('btn-redo').title = droppedAdjust ? 'Redo: bring the light and colour changes back (Ctrl+Y)' : 'Redo (Ctrl+Y)';
     // Light and colour work on a layer that shows; what is only shown so far can be applied, dropped or compared.
     const adjustable = !none && Layers.activeLayer(doc).visible;
@@ -483,6 +484,7 @@
     for (const id of ['brush-size', 'brush-hardness', 'brush-opacity']) $(id).disabled = none || !paints;
     view.setAttribute('aria-label', doc
       ? 'Image, ' + doc.width + ' by ' + doc.height + ' pixels, ' + count + (count === 1 ? ' layer' : ' layers')
+        + (state.sel ? ', ' + selectionSize().replace(' × ', ' by ') + ' selected' : '')
       : 'No image loaded');
     const plain = layer && layer.visible && layer.opacity === 1 && layer.blend === 'source-over';
     $('btn-flatten').disabled = none || (count === 1 && plain);
@@ -567,7 +569,7 @@
   // Whether the image has changed since it was opened, saved or copied out.
   // Undoing back to that point counts as unchanged.
   function unsaved() {
-    return !!state.doc && (!!adjust || !!xform || Undo.current(state.history) !== state.savedEntry);
+    return !!state.doc && (!!adjust || xformActive() || Undo.current(state.history) !== state.savedEntry);
   }
 
   // Centred at its own size; what does not fit on the canvas is cut off.
@@ -927,8 +929,10 @@
   // and light and colour to what is inside it, and what is inside can be
   // rubbed out, copied to a layer of its own, moved, turned and scaled.
   const selMaskCanvas = document.createElement('canvas');
+  const selHoleCanvas = document.createElement('canvas');
   const selTmp = document.createElement('canvas');
   let selMaskFor = null;   // the selection the mask canvas was last drawn for
+  let selHoleFor = null;
 
   // Moving, turning or scaling what is selected is shown at once, and is part
   // of the layer when applied. While it is only shown, `xform` holds the layer
@@ -937,6 +941,8 @@
   let xform = null;
 
   const featherValue = () => Values.int($('sel-feather').value, 0, 200, 0);
+  // A transform that changes nothing is as good as none: nothing to apply, undo or lose.
+  const xformActive = () => !!xform && !Select.isIdentity(xform.t);
 
   function tracePath(ctx, points) {
     ctx.beginPath();
@@ -944,15 +950,22 @@
     ctx.closePath();
   }
 
-  // The selection as coverage: opaque inside, fading over the soft edge.
+  // The selection as coverage: opaque inside, fading over the soft edge. Where
+  // the outline runs along the image's edge it is drawn well past it, so that
+  // the soft edge does not fade what is selected at the edge of the image.
   function selMask() {
     if (selMaskFor !== state.sel) {
-      selMaskCanvas.width = state.doc.width;   // also clears it
-      selMaskCanvas.height = state.doc.height;
+      const { width, height } = state.doc;
+      const feather = state.sel.feather;
+      selMaskCanvas.width = width;   // also clears it
+      selMaskCanvas.height = height;
       const ctx = selMaskCanvas.getContext('2d');
-      ctx.filter = state.sel.feather > 0 ? 'blur(' + state.sel.feather / 2 + 'px)' : 'none';
+      const past = 3 * feather;
+      const out = (v, max) => (v <= 0 ? -past : v >= max ? max + past : v);
+      const points = feather > 0 ? state.sel.points.map((p) => ({ x: out(p.x, width), y: out(p.y, height) })) : state.sel.points;
+      ctx.filter = feather > 0 ? 'blur(' + feather / 2 + 'px)' : 'none';
       ctx.fillStyle = '#fff';
-      tracePath(ctx, state.sel.points);
+      tracePath(ctx, points);
       ctx.fill();
       ctx.filter = 'none';
       selMaskFor = state.sel;
@@ -960,12 +973,32 @@
     return selMaskCanvas;
   }
 
+  // What is taken out of the layer when the selected part is lifted. With a
+  // soft edge that is only where the selection is (nearly) whole: the soft
+  // part of the lifted piece then lies over the picture as it was, and blends
+  // into it, instead of over a half-cut hole that would show as a see-through
+  // seam when the piece is put down almost where it was.
+  function selHole() {
+    if (!state.sel.feather) return selMask();
+    if (selHoleFor !== state.sel) {
+      const mask = selMask();
+      selHoleCanvas.width = mask.width;
+      selHoleCanvas.height = mask.height;
+      const image = mask.getContext('2d').getImageData(0, 0, mask.width, mask.height);
+      const d = image.data;
+      for (let i = 3; i < d.length; i += 4) d[i] = Math.max(0, Math.min(255, (d[i] - 229.5) * 10));
+      selHoleCanvas.getContext('2d').putImageData(image, 0, 0);
+      selHoleFor = state.sel;
+    }
+    return selHoleCanvas;
+  }
+
   // Keeps of a canvas only what is inside the selection, or (outside) only what is not.
-  function maskCanvas(canvas, outside) {
+  function maskCanvas(canvas, outside, hole) {
     const ctx = canvas.getContext('2d');
     ctx.save();
     ctx.globalCompositeOperation = outside ? 'destination-out' : 'destination-in';
-    ctx.drawImage(selMask(), 0, 0);
+    ctx.drawImage(hole ? selHole() : selMask(), 0, 0);
     ctx.restore();
   }
 
@@ -984,9 +1017,18 @@
     return selTmp;
   }
 
+  // Whether a box of pixels { x0, y0, x1, y1 } reaches into the selection (its soft edge counted).
+  function touchesSelection(box) {
+    if (!box) return false;
+    const b = Select.bounds(state.sel.points);
+    const f = state.sel.feather;
+    return box.x1 > b.x - f && box.x0 < b.x + b.width + f && box.y1 > b.y - f && box.y0 < b.y + b.height + f;
+  }
+
   function setSelection(points) {
     state.sel = points ? { points, feather: featherValue() } : null;
     renderSelection();
+    renderAdjust(); // its scope line says whether a selection limits it
     renderControls();
     requestRender();
   }
@@ -1019,6 +1061,7 @@
       return;
     }
     settlePending(true);
+    if (!state.sel) return; // the selection went off the image with what was moved
     maskCanvas(state.pix.get(layer.id), true);
     commit('Clear selection', [layer.id]);
     setStatus('Cleared what was selected on ' + layer.name);
@@ -1028,13 +1071,16 @@
   function selectionToLayer() {
     if (!ready() || !state.sel) return;
     settlePending(true);
+    if (!state.sel) return;
     const source = Layers.activeLayer(state.doc);
     const canvas = copyCanvas(state.pix.get(source.id));
     maskCanvas(canvas, false);
-    state.doc = Layers.add(state.doc, { name: source.name + ' selection' });
+    // Room for the ending in the name, and the ending only once.
+    const base = source.name.replace(/( selection)+$/, '').slice(0, 50).trim();
+    state.doc = Layers.add(state.doc, { name: base + ' selection' });
     state.pix.set(state.doc.active, canvas);
     commit('Selection to new layer', [state.doc.active]);
-    setStatus('Copied what was selected on ' + source.name + ' to ' + Layers.activeLayer(state.doc).name);
+    setStatus('Copied what was selected on ' + source.name + ' to the new layer ' + Layers.activeLayer(state.doc).name);
   }
 
   // Lifts what is selected off the active layer, ready to be moved, turned or
@@ -1052,7 +1098,7 @@
     const float = copyCanvas(snap);
     maskCanvas(float, false);
     const base = copyCanvas(snap);
-    maskCanvas(base, true);
+    maskCanvas(base, true, true);
     xform = { layerId: layer.id, base, float, t: Select.cleanTransform(null), sel: state.sel };
     return true;
   }
@@ -1077,8 +1123,14 @@
     const parts = [];
     if (t.dx || t.dy) parts.push('moved by ' + t.dx + ', ' + t.dy);
     if (t.angle) parts.push('turned ' + t.angle + '°');
-    if (t.scale !== 1) parts.push('scaled to ' + Math.round(t.scale * 100) + '%');
+    if (t.scale !== 1) parts.push('scaled to ' + Math.round(t.scale * 1000) / 10 + '%');
     return parts.length ? parts.join(', ') : 'not changed';
+  }
+
+  // Whether an outline reaches past the image, where a layer has no pixels.
+  function pastImage(points) {
+    const b = Select.bounds(points);
+    return b.x < -0.5 || b.y < -0.5 || b.x + b.width > state.doc.width + 0.5 || b.y + b.height > state.doc.height + 0.5;
   }
 
   // The transform changed (a drag, or the boxes): show it.
@@ -1087,20 +1139,29 @@
     showTransform();
     renderSelection();
     renderControls();
-    setStatus('What is selected is ' + describeTransform(xform.t) + '. Apply keeps it, Cancel puts it back');
+    if (xformActive()) {
+      setStatus('What is selected is ' + describeTransform(xform.t) + '. Enter or Apply keeps it, Escape or Cancel puts it back'
+        + (pastImage(Select.transform(xform.sel.points, xform.t)) ? '. The part outside the image will be cut off' : ''));
+    } else {
+      setStatus('What is selected is where it was');
+    }
   }
 
   // Makes the moved, turned or scaled part a part of the layer, as one undo
   // step, and lets the selection follow it. True when there was anything to apply.
   function settleTransform(onTheWay) {
     if (!xform) return false;
-    if (Select.isIdentity(xform.t)) {
+    if (!xformActive()) {
       dropTransform(true);
       return false;
     }
     showTransform();
     const { layerId, sel, t } = xform;
-    const after = { points: Select.transform(sel.points, t), feather: sel.feather };
+    const points = Select.transform(sel.points, t);
+    const b = Select.bounds(points);
+    const inside = b.x < state.doc.width && b.y < state.doc.height && b.x + b.width > 0 && b.y + b.height > 0;
+    // A selection that left the image altogether has nothing left to select.
+    const after = inside ? { points, feather: sel.feather } : null;
     xform = null;
     state.sel = after;
     commit('Transform selection', [layerId], { selBefore: sel, selAfter: after });
@@ -1135,13 +1196,16 @@
     if (sel) {
       const b = Select.bounds(xform ? Select.transform(sel.points, xform.t) : sel.points);
       info = 'Selected: ' + Math.round(b.width) + ' × ' + Math.round(b.height) + ' at ' + Math.round(b.x) + ', ' + Math.round(b.y)
-        + (sel.feather ? ', soft edge ' + sel.feather : '') + '.';
+        + (sel.feather ? ', soft edge ' + sel.feather : '') + '.'
+        + (Layers.activeLayer(state.doc).visible ? '' : ' The layer is hidden: show it to change what is selected.');
     }
     setText('sel-info', info);
     // A box that is being typed in is left alone.
     const t = xform ? xform.t : Select.cleanTransform(null);
-    if (document.activeElement !== $('xf-angle')) $('xf-angle').value = t.angle;
-    if (document.activeElement !== $('xf-scale')) $('xf-scale').value = Math.round(t.scale * 1000) / 10;
+    const show = { 'xf-dx': t.dx, 'xf-dy': t.dy, 'xf-angle': t.angle, 'xf-scale': Math.round(t.scale * 1000) / 10 };
+    for (const id of Object.keys(show)) {
+      if (document.activeElement !== $(id)) $(id).value = show[id];
+    }
   }
 
   // The outline on the view: where the selection is, or where it is being moved to.
@@ -1166,7 +1230,7 @@
   }
 
   $('btn-select-all').addEventListener('click', selectAll);
-  $('btn-deselect').addEventListener('click', deselect);
+  $('btn-deselect').addEventListener('click', () => keepFocus($('btn-deselect'), $('btn-select-all'), deselect));
   $('btn-sel-clear').addEventListener('click', clearSelected);
   $('btn-sel-layer').addEventListener('click', selectionToLayer);
 
@@ -1176,11 +1240,14 @@
     $('sel-feather').value = feather;
     if (!ready() || !state.sel || state.sel.feather === feather) return;
     settlePending(true);
+    if (!state.sel) return;
     state.sel = { ...state.sel, feather };
     renderSelection();
     requestRender();
     setStatus('Soft edge ' + feather + ' pixels');
   });
+
+  const TRANSFORM_BOXES = ['xf-dx', 'xf-dy', 'xf-angle', 'xf-scale'];
 
   function transformFromBoxes() {
     if (!xform && !startTransform()) {
@@ -1188,27 +1255,30 @@
       return;
     }
     setTransform({
-      ...xform.t,
-      angle: Values.number($('xf-angle').value, -360, 360, 0),
+      dx: Values.number($('xf-dx').value, -20000, 20000, 0),
+      dy: Values.number($('xf-dy').value, -20000, 20000, 0),
+      angle: Values.number($('xf-angle').value, -180, 180, 0),
       scale: Values.number($('xf-scale').value, Select.MIN_SCALE * 100, Select.MAX_SCALE * 100, 100) / 100,
     });
   }
-  $('xf-angle').addEventListener('input', transformFromBoxes);
-  $('xf-scale').addEventListener('input', transformFromBoxes);
-  // Leaving a box shows the value that is used.
-  for (const id of ['xf-angle', 'xf-scale']) {
+  for (const id of TRANSFORM_BOXES) {
+    $(id).addEventListener('input', transformFromBoxes);
+    // Leaving a box shows the values that are used.
     $(id).addEventListener('change', () => {
-      const t = xform ? xform.t : Select.cleanTransform(null);
-      $('xf-angle').value = t.angle;
-      $('xf-scale').value = Math.round(t.scale * 1000) / 10;
+      const had = document.activeElement;
+      if (had === $(id)) $(id).blur();
+      renderSelection();
+      if (had === $(id)) $(id).focus();
     });
   }
 
+  // Apply and Cancel turn themselves off; the focus goes to the tool in use,
+  // so that the keys go on meaning the image.
   $('btn-xf-apply').addEventListener('click', () => {
-    if (ready()) keepFocus($('btn-xf-apply'), $('xf-angle'), () => settleTransform());
+    if (ready()) keepFocus($('btn-xf-apply'), $('tool-' + state.tool), () => settleTransform());
   });
   $('btn-xf-cancel').addEventListener('click', () => {
-    if (ready()) keepFocus($('btn-xf-cancel'), $('xf-angle'), () => dropTransform());
+    if (ready()) keepFocus($('btn-xf-cancel'), $('tool-' + state.tool), () => dropTransform());
   });
 
   // ---------- light and colour ----------
@@ -1313,7 +1383,7 @@
       if (adjust) {
         adjust.compare = false;
         queueAdjust();
-        setStatus('Light and colour changes are shown on ' + Layers.get(state.doc, adjust.layerId).name + '. Apply keeps them, Reset all drops them');
+        setStatus('Light and colour changes are shown on ' + (state.sel ? 'what is selected on ' : '') + Layers.get(state.doc, adjust.layerId).name + '. Apply keeps them, Reset all drops them');
       }
     }
     renderAdjust();
@@ -1384,7 +1454,7 @@
     let scope = 'Applies to: no layer';
     if (layer && !layer.visible) scope = 'Hidden layer, show it first: ' + layer.name;
     else if (adjust && adjust.compare) scope = 'Showing as it was: ' + layer.name;
-    else if (layer) scope = 'Applies to: ' + layer.name;
+    else if (layer) scope = 'Applies to: ' + (state.sel ? 'what is selected on ' : '') + layer.name;
     setText('adjust-scope', scope);
 
     const channel = curveChannel();
@@ -1725,6 +1795,9 @@
     x1 = Math.min(strokeMask.width, Math.ceil(x1));
     y1 = Math.min(strokeMask.height, Math.ceil(y1));
     if (x1 <= x0 || y1 <= y0) return;
+    s.box = s.box
+      ? { x0: Math.min(s.box.x0, x0), y0: Math.min(s.box.y0, y0), x1: Math.max(s.box.x1, x1), y1: Math.max(s.box.y1, y1) }
+      : { x0, y0, x1, y1 };
     const part = s.mask.getImageData(x0, y0, x1 - x0, y1 - y0);
     const d = part.data;
     for (let i = 0; i < d.length; i += 4) {
@@ -1840,7 +1913,7 @@
         else if (drag.kind === 'lasso') {
           drag.points.push(p);
           setSelection(Select.lasso(drag.points, state.doc.width, state.doc.height));
-        } else if (drag.kind === 'xmove') {
+        } else if (drag.kind === 'xmove' && xform) {
           setTransform({ ...xform.t, dx: drag.dx + Math.round(p.x - drag.start.x), dy: drag.dy + Math.round(p.y - drag.start.y) });
         }
       }
@@ -1852,9 +1925,15 @@
     if (!drag) return;
     const done = drag;
     drag = null;
-    if (done.kind === 'stroke') {
+    if (done.kind === 'stroke' && state.sel && !touchesSelection(done.box)) {
+      showOriginal(done.layerId);
+      setStatus('Nothing ' + (done.erase ? 'erased' : 'painted') + ': the stroke was outside what is selected. Deselect (Ctrl+D) to work on the whole layer');
+    } else if (done.kind === 'stroke') {
       commit(done.erase ? 'Eraser stroke' : 'Brush stroke', [done.layerId]);
       setStatus((done.erase ? 'Erased on ' : 'Painted on ') + Layers.get(state.doc, done.layerId).name);
+    } else if (done.kind === 'xmove' && xform && !xformActive()) {
+      dropTransform(true);
+      setStatus('What is selected is where it was');
     } else if (done.kind === 'move' && (done.dx || done.dy)) {
       commit('Move layer', [done.layerId]);
       setStatus('Moved ' + Layers.get(state.doc, done.layerId).name + ' by ' + done.dx + ', ' + done.dy);
@@ -2069,6 +2148,18 @@
     if (ctrl && key === 'd' && !typing(ev)) { ev.preventDefault(); deselect(); return; }
     if (ctrl && key === '0') { ev.preventDefault(); fit(); return; }
     if (ctrl && key === '1') { ev.preventDefault(); zoomTo(1); return; }
+    if (drag) return;
+    // In the boxes of a move, turn or scale, Enter keeps it and Escape puts it back.
+    if (!ctrl && xform && ev.target instanceof HTMLInputElement && TRANSFORM_BOXES.includes(ev.target.id)) {
+      if (key === 'enter' || key === 'escape') {
+        ev.preventDefault();
+        ev.target.blur();
+        $('tool-' + state.tool).focus();
+        if (key === 'enter') settleTransform();
+        else dropTransform();
+        return;
+      }
+    }
     if (ctrl || ev.altKey || typing(ev) || !state.doc) return;
     if (TOOL_KEYS[key]) setTool(TOOL_KEYS[key]);
     else if (key === '[') nudgeBrush(1 / 1.2);
@@ -2078,12 +2169,12 @@
     // Light and colour changes that are only shown are the latest thing done,
     // so Enter and Escape mean them first, and a crop rectangle after that.
     else if (key === 'escape' && adjust) dropAdjust();
-    else if (key === 'escape' && xform) dropTransform();
+    else if (key === 'escape' && xformActive()) dropTransform();
     else if (key === 'escape' && state.crop) clearCrop();
     else if (key === 'escape' && state.sel) deselect();
-    else if ((key === 'delete' || key === 'backspace') && state.sel && !onControl(ev)) { ev.preventDefault(); clearSelected(); }
+    else if ((key === 'delete' || key === 'backspace') && state.sel) { ev.preventDefault(); clearSelected(); }
     else if (key === 'enter' && adjust && (!onControl(ev) || onAdjustSlider(ev))) { ev.preventDefault(); settleAdjust(); }
-    else if (key === 'enter' && xform && !onControl(ev)) { ev.preventDefault(); settleTransform(); }
+    else if (key === 'enter' && xformActive() && !onControl(ev)) { ev.preventDefault(); settleTransform(); }
     else if (key === 'enter' && state.crop && !onControl(ev)) { ev.preventDefault(); applyCrop(); }
   });
 

@@ -17,6 +17,8 @@ ES-moduler, inget `fetch` i appens egna flöden).
 - `src/adjust.js`: ren ljus- och färgmatematik på RGBA-byte (ljusstyrka, kontrast, färgbalans och
   kurvor som tabeller per kanal; nyans och mättnad per pixel genom HSL) och kurvredigerarens
   geometri (träffa, lägga till, flytta, ta bort punkter).
+- `src/select.js`: ren markeringsgeometri: en markering är en kontur (lista punkter; en rektangel är
+  fyra), och flytt, vridning och skalning är en matris runt konturens mitt.
 - `src/app.js`: gränssnitt, ritning, verktyg, in och ut. `window.ImageEditor` finns för prov från
   konsolen (`openUrl(url)` öppnar en bild utan fildialog, `addUrl(url)` lägger den som nytt lager,
   `buildImage('png' | 'jpeg' | 'webp', kvalitet)` ger filen utan spardialog).
@@ -45,6 +47,20 @@ ES-moduler, inget `fetch` i appens egna flöden).
   bakar in en kvarglömd ändring i steget, men det ska aldrig behövas. **En hanterare som läser ett
   fält måste läsa det före `begin()`**: tillämpningen ritar om fälten (namn, opacitet och
   blandningsläge tappades så, hittat av testerna 2026-11-16).
+- **Markeringen** är `state.sel` (`{ points, feather }` eller null). Den ritas till en maskcanvas
+  (`selMask()`, mjuk kant med canvasens blur-filter) som begränsar pensel, suddgummi och ljus och
+  färg. Den är inget ångra-steg; ett steg som flyttat den bär `selBefore`/`selAfter`, och en bild
+  som byter storlek tappar den.
+- **Flytta, vrida, skala det markerade** är ett andra "visas men är inte tillämpat"-läge (`xform`),
+  bredvid `adjust`. `settlePending(true)` tillämpar båda på vägen in i en annan åtgärd. En
+  transform som inte ändrar något räknas som ingen (`xformActive()`).
+- **Hålet efter det lyfta skärs bara där markeringen är hel** när kanten är mjuk (`selHole()`).
+  Annars blir det en halvgenomskinlig söm när biten sätts ner nästan där den var (alfa 1-m+m²;
+  mätt 2026-11-17: lägsta alfa 247 efter rättningen).
+- Låtsas-webbläsaren ser inte penseldrag, vridning, skalning eller blur. Att penseln stannar i
+  markeringen, och den mjuka kanten, är därför bara mätta i Chrome.
+- **Släckt skärm:** Chrome ritar då en bildruta i sekunden och skärmbilder ger tidsgräns. Mät i
+  sidan, vänta inte på bildrutor, och säg att inget har setts.
 - Knappraden Apply, Reset all, Compare är fäst i panelens nederkant (`position: sticky`) så länge
   gruppen syns. Reset all går att ta tillbaka med Redo tills något annat görs (`droppedAdjust`).
   En åtgärd som inte har något att göra får inte tillämpa det visade på vägen: kontrollera först,

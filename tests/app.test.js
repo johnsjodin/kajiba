@@ -1243,7 +1243,7 @@ test('To new layer copies what is selected to a layer of its own', async () => {
   assert.deepEqual(pixelOf(h.state.pix.get(2), 30, 40), patternAt(30, 40));
   assert.deepEqual(pixelOf(h.state.pix.get(2), 5, 5), CLEAR);
   assert.deepEqual(pixelOf(h.state.pix.get(1), 30, 40), patternAt(30, 40), 'the layer it came from is as it was');
-  assert.equal(h.status(), 'Copied what was selected on pic to pic selection');
+  assert.equal(h.status(), 'Copied what was selected on pic to the new layer pic selection');
 });
 
 test('Move drags what is selected; Apply makes it a step and the selection follows; undo puts both back', async () => {
@@ -1256,7 +1256,7 @@ test('Move drags what is selected; Apply makes it a step and the selection follo
   const layer = () => h.state.pix.get(1);
   assert.equal(h.steps(), steps, 'shown, not yet a step');
   assert.equal(h.app.unsaved(), true);
-  assert.equal(h.status(), 'What is selected is moved by 30, 10. Apply keeps it, Cancel puts it back');
+  assert.equal(h.status(), 'What is selected is moved by 30, 10. Enter or Apply keeps it, Escape or Cancel puts it back');
   assert.equal(h.$('sel-info').textContent, 'Selected: 20 × 20 at 40, 30.');
   assert.deepEqual(h.disabled('btn-xf-apply', 'btn-xf-cancel', 'btn-undo', 'btn-redo'), [false, false, false, true]);
   assert.deepEqual(pixelOf(layer(), 45, 35), patternAt(15, 25), 'the selected pixels are where they were dragged');
@@ -1266,7 +1266,7 @@ test('Move drags what is selected; Apply makes it a step and the selection follo
   assert.deepEqual(pixelOf(h.state.snaps.get(1).canvas, 15, 25), patternAt(15, 25), 'the snapshot is untouched');
 
   h.drag([[45, 35], [50, 35]]);
-  assert.equal(h.status(), 'What is selected is moved by 35, 10. Apply keeps it, Cancel puts it back', 'a second drag goes on from the first');
+  assert.equal(h.status(), 'What is selected is moved by 35, 10. Enter or Apply keeps it, Escape or Cancel puts it back', 'a second drag goes on from the first');
   h.key('Enter');
   assert.equal(h.steps(), steps + 1);
   assert.equal(h.state.history.entries[h.steps()].label, 'Transform selection');
@@ -1307,7 +1307,7 @@ test('Turn and Scale start a transform from their boxes; back at nothing is no s
   selectRect(h, 10, 20, 30, 40);
   const steps = h.steps();
   h.type('xf-angle', 15, 'input');
-  assert.equal(h.status(), 'What is selected is turned 15°. Apply keeps it, Cancel puts it back');
+  assert.equal(h.status(), 'What is selected is turned 15°. Enter or Apply keeps it, Escape or Cancel puts it back');
   assert.equal(h.$('btn-xf-apply').disabled, false);
   h.type('xf-angle', 0, 'input');
   h.click('btn-xf-apply');
@@ -1380,6 +1380,122 @@ test('a selection does not outlive the size of its image', async () => {
   selectRect(h, 10, 20, 30, 40);
   await h.open(40, 30, 'other.png');
   assert.equal(h.state.sel, null);
+});
+
+test('a transform that changes nothing is as good as none', async () => {
+  const h = start();
+  await h.open(100, 80);
+  h.click('btn-layer-add');
+  h.click('btn-undo');
+  h.row(0).button.click();
+  selectRect(h, 10, 20, 30, 40);
+  h.key('v');
+  h.drag([[15, 25]]);                     // a plain click with Move
+  assert.deepEqual(h.disabled('btn-xf-apply', 'btn-xf-cancel', 'btn-redo'), [true, true, false]);
+  assert.equal(h.app.unsaved(), false);
+  h.drag([[15, 25], [40, 40], [15, 25]]); // dragged away and back
+  assert.equal(h.status(), 'What is selected is where it was');
+  assert.deepEqual(pixelOf(h.state.pix.get(1), 15, 25), patternAt(15, 25));
+  h.type('xf-angle', 360, 'input');
+  h.type('xf-angle', '', 'input');
+  assert.deepEqual(h.disabled('btn-xf-apply', 'btn-xf-cancel', 'btn-redo'), [true, true, false]);
+  assert.equal(h.$('btn-undo').title, 'Undo (Ctrl+Z)');
+  h.key('y', { ctrlKey: true });
+  assert.deepEqual(h.names(), ['pic', 'Layer 2'], 'Redo still works');
+});
+
+test('Enter and Escape work from the boxes of a move, turn or scale', async () => {
+  const h = start();
+  await h.open(100, 80);
+  selectRect(h, 10, 20, 30, 40);
+  const steps = h.steps();
+  h.$('xf-angle').focus();
+  h.type('xf-angle', 30, 'input');
+  assert.equal(h.key('Escape', {}, h.$('xf-angle')).defaultPrevented, true);
+  assert.equal(h.$('btn-xf-apply').disabled, true);
+  assert.equal(h.$('xf-angle').value, '0');
+  assert.equal(h.document.activeElement, h.$('tool-select'), 'the focus goes to the tool in use');
+  h.$('xf-dx').focus();
+  h.type('xf-dx', 12, 'input');
+  h.type('xf-dy', -5, 'input');
+  assert.equal(h.status(), 'What is selected is moved by 12, -5. Enter or Apply keeps it, Escape or Cancel puts it back');
+  assert.deepEqual(pixelOf(h.state.pix.get(1), 27, 20), patternAt(15, 25), 'moved from the boxes, without a pointer');
+  h.key('Enter', {}, h.$('xf-dx'));
+  assert.equal(h.steps(), steps + 1);
+  assert.deepEqual(selBounds(h), { x: 22, y: 15, width: 20, height: 20 });
+  assert.deepEqual(['xf-dx', 'xf-dy', 'xf-angle', 'xf-scale'].map((id) => h.$(id).value), ['0', '0', '0', '100']);
+  assert.equal(h.key('z', { ctrlKey: true }, h.$('xf-angle')).defaultPrevented, false, 'Ctrl+Z in a box is the box\'s');
+});
+
+test('keys do nothing while a drag is on', async () => {
+  const h = start();
+  await h.open(100, 80);
+  selectRect(h, 10, 20, 30, 40);
+  h.key('v');
+  const steps = h.steps();
+  h.pointer('pointerdown', 15, 25);
+  h.pointer('pointermove', 45, 35);
+  h.key('Escape');
+  h.key('Enter');
+  h.key('Delete');
+  h.key('b');
+  assert.equal(h.steps(), steps);
+  assert.equal(h.state.tool, 'move');
+  h.pointer('pointermove', 50, 35);       // must not throw
+  h.pointer('pointerup', 50, 35);
+  assert.equal(h.status(), 'What is selected is moved by 35, 10. Enter or Apply keeps it, Escape or Cancel puts it back');
+});
+
+test('a stroke wholly outside the selection is no step, and says why', async () => {
+  const h = start();
+  await h.open(100, 80);
+  selectRect(h, 10, 20, 30, 40);
+  h.type('brush-size', 4);
+  h.key('b');
+  const steps = h.steps();
+  h.drag([[70, 60], [90, 70]]);
+  assert.equal(h.steps(), steps);
+  assert.equal(h.status(), 'Nothing painted: the stroke was outside what is selected. Deselect (Ctrl+D) to work on the whole layer');
+  h.key('e');
+  h.drag([[70, 60], [90, 70]]);
+  assert.match(h.status(), /^Nothing erased/);
+  h.drag([[5, 25], [50, 25]]);            // across the selection
+  assert.equal(h.steps(), steps + 1);
+  assert.equal(h.status(), 'Erased on pic');
+  h.click('btn-deselect');
+  h.drag([[70, 60], [90, 70]]);
+  assert.equal(h.steps(), steps + 2, 'with nothing selected every stroke counts');
+});
+
+test('a selection moved off the image altogether is dropped; partly off, the status warns', async () => {
+  const h = start();
+  await h.open(100, 80);
+  selectRect(h, 10, 20, 30, 40);
+  h.type('xf-dx', 80, 'input');
+  assert.match(h.status(), /The part outside the image will be cut off$/);
+  h.type('xf-dx', 500, 'input');
+  h.click('btn-xf-apply');
+  assert.equal(h.state.sel, null);
+  assert.deepEqual(h.disabled(...SEL_BUTTONS), [true, true, true, true, true]);
+  h.click('btn-undo');
+  assert.deepEqual(selBounds(h), { x: 10, y: 20, width: 20, height: 20 });
+});
+
+test('the texts say when the selection limits or blocks something', async () => {
+  const h = start();
+  await h.open(100, 80);
+  selectRect(h, 10, 20, 30, 40);
+  assert.equal(h.$('adjust-scope').textContent, 'Applies to: what is selected on pic');
+  assert.equal(h.$('view').getAttribute('aria-label'), 'Image, 100 by 80 pixels, 1 layer, 20 by 20 selected');
+  h.type('adj-hue', 30, 'input');
+  assert.equal(h.status(), 'Light and colour changes are shown on what is selected on pic. Apply keeps them, Reset all drops them');
+  h.click('btn-adjust-reset');
+  h.row(0).box.click();
+  assert.equal(h.$('sel-info').textContent, 'Selected: 20 × 20 at 10, 20. The layer is hidden: show it to change what is selected.');
+  h.row(0).box.click();
+  h.click('btn-sel-layer');
+  h.click('btn-sel-layer');
+  assert.deepEqual(h.names(), ['pic', 'pic selection', 'pic selection'], 'the ending is not added twice');
 });
 
 test('Move without a selection still moves the whole layer', async () => {

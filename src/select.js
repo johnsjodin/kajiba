@@ -88,17 +88,6 @@
     return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
   }
 
-  // Whether x, y lies inside the outline (even-odd).
-  function contains(points, x, y) {
-    let inside = false;
-    for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
-      const p = points[i];
-      const q = points[j];
-      if ((p.y > y) !== (q.y > y) && x < ((q.x - p.x) * (y - p.y)) / (q.y - p.y) + p.x) inside = !inside;
-    }
-    return inside;
-  }
-
   // A transform fit to use, whatever came in.
   function cleanTransform(t) {
     const s = t && typeof t === 'object' ? t : {};
@@ -140,7 +129,7 @@
   }
 
   const api = {
-    MAX_POINTS, MIN_SCALE, MAX_SCALE, rect, all, area, lasso, bounds, centre, contains,
+    MAX_POINTS, MIN_SCALE, MAX_SCALE, rect, all, area, lasso, bounds, centre,
     cleanTransform, isIdentity, matrix, applyMatrix, transform,
   };
   root.Select = api;

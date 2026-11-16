@@ -122,7 +122,11 @@
       </div>
       <div class="sub" role="group" aria-labelledby="xf-label">
         <p id="xf-label" class="group-label">Move, turn and scale</p>
-        <p class="note">Drag with the Move tool to move what is selected.</p>
+        <p class="note">The Move tool drags what is selected.</p>
+        <div class="row">
+          <label>Right, pixels <input id="xf-dx" type="number" min="-20000" max="20000" step="1" value="0" title="Move what is selected to the right (a minus moves it left)"></label>
+          <label>Down, pixels <input id="xf-dy" type="number" min="-20000" max="20000" step="1" value="0" title="Move what is selected down (a minus moves it up)"></label>
+        </div>
         <div class="row">
           <label>Turn, degrees <input id="xf-angle" type="number" min="-180" max="180" step="0.5" value="0" title="Turn what is selected, clockwise"></label>
           <label>Scale, percent <input id="xf-scale" type="number" min="5" max="1000" step="1" value="100" title="Make what is selected larger or smaller"></label>

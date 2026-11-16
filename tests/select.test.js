@@ -25,16 +25,6 @@ test('area and bounds', () => {
   assert.deepEqual(Select.centre(square), { x: 20, y: 20 });
 });
 
-test('contains: inside, outside, and a shape with a dent', () => {
-  assert.equal(Select.contains(square, 20, 20), true);
-  assert.equal(Select.contains(square, 5, 20), false);
-  assert.equal(Select.contains(square, 20, 31), false);
-  const dent = [{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 40, y: 40 }, { x: 20, y: 10 }, { x: 0, y: 40 }];
-  assert.equal(Select.contains(dent, 20, 5), true);
-  assert.equal(Select.contains(dent, 20, 30), false);
-  assert.equal(Select.contains(dent, 5, 30), true);
-});
-
 test('lasso: cleans a freehand outline', () => {
   const drawn = [{ x: 10, y: 10 }, { x: 10.2, y: 10.1 }, { x: 50, y: 12 }, { x: 50, y: 12 }, { x: 45, y: 60 }, { x: -20, y: 500 }];
   assert.deepEqual(Select.lasso(drawn, 100, 80), [{ x: 10, y: 10 }, { x: 50, y: 12 }, { x: 45, y: 60 }, { x: 0, y: 80 }]);
