@@ -78,7 +78,7 @@
     <p id="help">The wheel zooms. Hold Space and drag, or drag with the middle button, to move the view. B brush, E eraser, I pipette, V move, M select, L lasso, C crop. [ and ] change the brush size. A dropped or pasted image becomes a new layer.</p>
   </section>
 
-  <aside id="tools" aria-label="Layers, selection, light and colour, crop, image and canvas">
+  <aside id="tools" aria-label="Layers, selection, light and colour, background, filters, crop, image and canvas">
     <fieldset>
       <legend>Layers</legend>
       <div class="row">
@@ -191,6 +191,71 @@
     </fieldset>
 
     <fieldset>
+      <legend>Background</legend>
+      <p id="mat-scope" class="note">Removes from: no layer</p>
+      <p id="mat-info" class="note">The colour to remove is taken from the edge of the layer.</p>
+      <div class="row">
+        <span id="mat-key" role="img" aria-label="The colour that is removed"></span>
+        <button id="btn-mat-edge" title="Remove the colour that the edge of the layer mostly has">From the edge</button>
+        <button id="btn-mat-brush" title="Remove the brush colour (pick it from the image with the pipette first)">Brush colour</button>
+      </div>
+      <label class="wide">Remove it
+        <select id="mat-mode">
+          <option value="edges" selected>Where it reaches the layer's edge</option>
+          <option value="all">Everywhere</option>
+        </select>
+      </label>
+      <label class="wide">Tolerance
+        <span class="slider"><input id="mat-tolerance" type="range" min="0" max="100" step="1" value="10" title="How near the colour a pixel must be to be removed"><output aria-hidden="true" id="mat-tolerance-out" for="mat-tolerance">10</output></span>
+      </label>
+      <label class="wide">Soft edge
+        <span class="slider"><input id="mat-softness" type="range" min="0" max="100" step="1" value="10" title="How far past the tolerance the removal fades out"><output aria-hidden="true" id="mat-softness-out" for="mat-softness">10</output></span>
+      </label>
+      <label class="check"><input id="mat-clean" type="checkbox" checked> Take the colour out of the edge</label>
+      <div class="row">
+        <button id="btn-mat-apply" title="Make the removal part of the layer, as one undo step (Enter)">Apply</button>
+        <button id="btn-mat-reset" title="Put the background back (Escape)">Reset</button>
+        <button id="btn-mat-compare" aria-pressed="false" title="Show the layer as it was, to compare">Compare</button>
+      </div>
+      <div class="sub" role="group" aria-labelledby="mat-all-label">
+        <p id="mat-all-label" class="group-label">One outline for every layer</p>
+        <p class="note">For pictures of one figure, one on each layer.</p>
+        <div class="row">
+          <button id="btn-mat-all" title="Give every other layer the transparency of the active layer, on top of its own">Same outline on all layers</button>
+          <button id="btn-save-layers" title="Save every layer as a PNG file of its own">Save each layer</button>
+        </div>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Filters</legend>
+      <p id="fx-scope" class="note">Applies to: no layer</p>
+      <label class="wide">Pixel size
+        <span class="slider"><input id="fx-pixel" type="range" min="1" max="64" step="1" value="1" title="Blocks of this many pixels a side; 1 is off"><output aria-hidden="true" id="fx-pixel-out" for="fx-pixel">1</output></span>
+      </label>
+      <label class="wide">Blur
+        <span class="slider"><input id="fx-blur" type="range" min="0" max="50" step="1" value="0"><output aria-hidden="true" id="fx-blur-out" for="fx-blur">0</output></span>
+      </label>
+      <label class="wide">Sharpen
+        <span class="slider"><input id="fx-sharpen" type="range" min="0" max="100" step="1" value="0"><output aria-hidden="true" id="fx-sharpen-out" for="fx-sharpen">0</output></span>
+      </label>
+      <label class="wide">Noise
+        <span class="slider"><input id="fx-noise" type="range" min="0" max="100" step="1" value="0"><output aria-hidden="true" id="fx-noise-out" for="fx-noise">0</output></span>
+      </label>
+      <label class="wide">Scanlines
+        <span class="slider"><input id="fx-scanlines" type="range" min="0" max="100" step="1" value="0" title="How dark the lines are"><output aria-hidden="true" id="fx-scanlines-out" for="fx-scanlines">0</output></span>
+      </label>
+      <label class="wide">Scanline every
+        <span class="slider"><input id="fx-gap" type="range" min="2" max="16" step="1" value="3" title="A line on every row of this number"><output aria-hidden="true" id="fx-gap-out" for="fx-gap">3</output></span>
+      </label>
+      <div class="row">
+        <button id="btn-fx-apply" title="Make the filters part of the layer, as one undo step (Enter)">Apply</button>
+        <button id="btn-fx-reset" title="Turn the filters off (Escape)">Reset</button>
+        <button id="btn-fx-compare" aria-pressed="false" title="Show the layer as it was, to compare">Compare</button>
+      </div>
+    </fieldset>
+
+    <fieldset>
       <legend>Crop</legend>
       <p id="crop-info" class="note">Drag a rectangle with the Crop tool, or type one.</p>
       <div class="row">
@@ -256,6 +321,8 @@
 <script src="src/undo.js"></script>
 <script src="src/adjust.js"></script>
 <script src="src/select.js"></script>
+<script src="src/matte.js"></script>
+<script src="src/filters.js"></script>
 <script src="src/app.js"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-/* global Layers, Geom, Values, Undo, Adjust, Select */
+/* global Layers, Geom, Values, Undo, Adjust, Select, Matte, Filters */
 (function () {
   'use strict';
 
@@ -127,9 +127,9 @@
     // net should never catch anything. It cannot redraw them itself: the
     // caller may already have rebuilt the layer's canvas.
     if (adjust) {
-      const id = adjust.layerId;
+      const { layerId: id, kind } = adjust;
       adjust = null;
-      adjSettings = Adjust.defaults();
+      SHOWN[kind].reset();
       if (Layers.get(state.doc, id) && !ids.includes(id)) ids = ids.concat([id]);
     }
     if (xform) {
@@ -161,7 +161,7 @@
     adjust = null;
     xform = null;
     droppedAdjust = null;
-    adjSettings = Adjust.defaults();
+    for (const kind of Object.values(SHOWN)) kind.reset();
     const s = entry.state;
     // A selection belongs to an image of one size.
     if (was && (was.width !== s.doc.width || was.height !== s.doc.height)) state.sel = null;
@@ -436,7 +436,7 @@
     $('btn-undo').disabled = state.busy || !(adjust || xformActive() || Undo.canUndo(state.history));
     $('btn-redo').disabled = state.busy || !!adjust || xformActive() || !(droppedAdjust || Undo.canRedo(state.history));
     let undoTitle = 'Undo (Ctrl+Z)';
-    if (adjust) undoTitle = 'Undo: drop the light and colour changes (Ctrl+Z)';
+    if (adjust) undoTitle = 'Undo: drop the ' + SHOWN[adjust.kind].what + ' (Ctrl+Z)';
     else if (xformActive()) undoTitle = 'Undo: put what is selected back where it was (Ctrl+Z)';
     $('btn-undo').title = undoTitle;
     // The selection: what there is to act on, and whether the layer can take it.
@@ -450,7 +450,7 @@
     for (const id of TRANSFORM_BOXES) $(id).disabled = !selLayer;
     $('btn-xf-apply').disabled = state.busy || !xformActive();
     $('btn-xf-cancel').disabled = state.busy || !xformActive();
-    $('btn-redo').title = droppedAdjust ? 'Redo: bring the light and colour changes back (Ctrl+Y)' : 'Redo (Ctrl+Y)';
+    $('btn-redo').title = droppedAdjust ? 'Redo: bring the ' + SHOWN[droppedAdjust.kind].what + ' back (Ctrl+Y)' : 'Redo (Ctrl+Y)';
     // Light and colour work on a layer that shows; what is only shown so far can be applied, dropped or compared.
     const adjustable = !none && Layers.activeLayer(doc).visible;
     for (const key of ADJUST_SLIDERS) $('adj-' + key).disabled = !adjustable;
@@ -460,7 +460,15 @@
     $('curve').classList.toggle('off', !adjustable);
     $('curve').setAttribute('aria-disabled', String(!adjustable));
     $('curve').tabIndex = adjustable ? 0 : -1;
-    for (const id of ['btn-adjust-apply', 'btn-adjust-reset', 'btn-adjust-compare']) $(id).disabled = state.busy || !adjust;
+    for (const id of ['btn-adjust-apply', 'btn-adjust-reset', 'btn-adjust-compare']) $(id).disabled = state.busy || !shownIs('colour');
+    // Background and Filters follow the same rule as Light and colour.
+    for (const key of MATTE_SLIDERS) $('mat-' + key).disabled = !adjustable;
+    for (const id of ['mat-mode', 'mat-clean', 'btn-mat-edge', 'btn-mat-brush']) $(id).disabled = !adjustable;
+    for (const id of ['btn-mat-apply', 'btn-mat-reset', 'btn-mat-compare']) $(id).disabled = state.busy || !shownIs('matte');
+    $('btn-mat-all').disabled = none || count < 2;
+    $('btn-save-layers').disabled = none;
+    for (const key of FILTER_SLIDERS) $('fx-' + key).disabled = !adjustable;
+    for (const id of ['btn-fx-apply', 'btn-fx-reset', 'btn-fx-compare']) $(id).disabled = state.busy || !shownIs('filter');
     $('btn-copy').disabled = none;
     $('btn-save').disabled = none;
     $('save-format').disabled = none;
@@ -542,7 +550,7 @@
     }
     renderCropFields();
     renderSelection();
-    renderAdjust();
+    renderShown();
     renderControls();
     requestRender();
   }
@@ -1028,7 +1036,7 @@
   function setSelection(points) {
     state.sel = points ? { points, feather: featherValue() } : null;
     renderSelection();
-    renderAdjust(); // its scope line says whether a selection limits it
+    renderShown(); // the scope lines say whether a selection limits them
     renderControls();
     requestRender();
   }
@@ -1291,10 +1299,11 @@
 
   // The changes are shown on the active layer at once, but are not part of it
   // until they are applied. While they are only shown, `adjust` holds what is
-  // needed to redraw them: { layerId, source, out, compare }.
+  // needed to redraw them: { kind, layerId, source, out, compare }. Light and
+  // colour is one kind; the others are further down (SHOWN).
   let adjust = null;
   let adjSettings = Adjust.defaults();   // what the sliders and the curves say
-  let droppedAdjust = null;              // changes just dropped, which Redo brings back: { layerId, settings }
+  let droppedAdjust = null;              // changes just dropped, which Redo brings back: { kind, layerId, settings }
   let curvePoint = 0;                    // the selected point of the curve shown
   let curveDrag = false;
   let adjustQueued = false;
@@ -1321,10 +1330,14 @@
       showOriginal(adjust.layerId);
       return;
     }
-    Adjust.apply(adjust.source.data, adjSettings, adjust.out.data);
+    SHOWN[adjust.kind].paint(adjust.source, adjust.out);
     const ctx = state.pix.get(adjust.layerId).getContext('2d');
     if (state.sel) {
-      // The changed layer cut to the selection, laid on the layer as it was.
+      // Inside the selection the changed layer, outside it the layer as it
+      // was, and across a soft edge a mix of the two: the layer with the
+      // selection cut out of it, plus the changed layer cut to the selection.
+      // (Laying the one over the other would not do: a change that makes
+      // pixels see-through would let the old ones show through.)
       if (selTmp.width !== state.doc.width || selTmp.height !== state.doc.height) {
         selTmp.width = state.doc.width;
         selTmp.height = state.doc.height;
@@ -1334,7 +1347,9 @@
       ctx.save();
       ctx.globalCompositeOperation = 'copy';
       ctx.drawImage(state.snaps.get(adjust.layerId).canvas, 0, 0);
-      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.drawImage(selMask(), 0, 0);
+      ctx.globalCompositeOperation = 'lighter';
       ctx.drawImage(selTmp, 0, 0);
       ctx.restore();
     } else {
@@ -1353,14 +1368,17 @@
     });
   }
 
-  // A slider or a curve has changed; adjSettings already holds the new values.
-  function adjustChanged() {
+  // A control of one kind has changed; that kind's settings already hold the new values.
+  function adjustChanged(kind = 'colour') {
     droppedAdjust = null;
-    if (Adjust.isIdentity(adjSettings)) {
+    // Changes of another kind that are only shown are applied first.
+    if (adjust && adjust.kind !== kind) settleAdjust(true);
+    const words = SHOWN[kind];
+    if (!words.changes()) {
       if (adjust) {
         showOriginal(adjust.layerId);
         adjust = null;
-        setStatus('Light and colour: nothing is changed');
+        setStatus(words.nothing);
       }
     } else {
       if (!adjust) {
@@ -1370,23 +1388,24 @@
         const snap = state.snaps.get(id).canvas;
         try {
           adjust = {
+            kind,
             layerId: id,
             source: snap.getContext('2d').getImageData(0, 0, snap.width, snap.height),
             out: snap.getContext('2d').createImageData(snap.width, snap.height),
             compare: false,
           };
         } catch (err) {
-          adjSettings = Adjust.defaults();
-          setStatus('Could not read this layer to change its light and colour (' + err.message + ')', true);
+          words.reset();
+          setStatus('Could not read this layer to change it (' + err.message + ')', true);
         }
       }
       if (adjust) {
         adjust.compare = false;
         queueAdjust();
-        setStatus('Light and colour changes are shown on ' + (state.sel ? 'what is selected on ' : '') + Layers.get(state.doc, adjust.layerId).name + '. Apply keeps them, Reset all drops them');
+        setStatus(words.shown((state.sel ? 'what is selected on ' : '') + Layers.get(state.doc, adjust.layerId).name));
       }
     }
-    renderAdjust();
+    renderShown();
     renderControls();
   }
 
@@ -1396,13 +1415,11 @@
   function settleAdjust(onTheWay) {
     if (!adjust) return false;
     showAdjust(false);
-    const id = adjust.layerId;
+    const { layerId: id, kind } = adjust;
     adjust = null;
-    adjSettings = Adjust.defaults();
-    curvePoint = 0;
-    $('curve-channel').value = 'rgb';
-    commit('Light and colour', [id]);
-    const said = 'Applied light and colour to ' + Layers.get(state.doc, id).name;
+    SHOWN[kind].reset();
+    commit(SHOWN[kind].label, [id]);
+    const said = SHOWN[kind].applied + Layers.get(state.doc, id).name;
     setStatus(said);
     if (onTheWay) {
       statusPrefix = said + '. ';
@@ -1413,18 +1430,17 @@
 
   // Drops the changes: the layer is as it was, and everything is back at zero.
   // Redo brings them back, until something else is done.
-  function dropAdjust() {
+  function dropAdjust(kindOfGroup) {
+    const kind = adjust ? adjust.kind : kindOfGroup || 'colour';
     if (adjust) {
-      droppedAdjust = { layerId: adjust.layerId, settings: adjSettings };
+      droppedAdjust = { kind, layerId: adjust.layerId, settings: SHOWN[kind].take() };
       showOriginal(adjust.layerId);
       adjust = null;
     }
-    adjSettings = Adjust.defaults();
-    curvePoint = 0;
-    $('curve-channel').value = 'rgb';
-    renderAdjust();
+    SHOWN[kind].reset();
+    renderShown();
     renderControls();
-    setStatus('Light and colour set back to zero' + (droppedAdjust ? '. Redo brings the changes back' : ''));
+    setStatus(SHOWN[kind].dropped + (droppedAdjust ? '. Redo brings the changes back' : ''));
   }
 
   // Redo after a drop: the same changes, shown again. False when there is nothing to bring back.
@@ -1432,9 +1448,9 @@
     const dropped = droppedAdjust;
     droppedAdjust = null;
     if (!dropped || !canAdjust() || state.doc.active !== dropped.layerId) return false;
-    adjSettings = dropped.settings;
-    adjustChanged();
-    if (adjust) setStatus('Brought the light and colour changes back. Apply keeps them, Reset all drops them');
+    SHOWN[dropped.kind].give(dropped.settings);
+    adjustChanged(dropped.kind);
+    if (adjust) setStatus(SHOWN[dropped.kind].back);
     return !!adjust;
   }
 
@@ -1453,7 +1469,7 @@
     const layer = state.doc ? Layers.activeLayer(state.doc) : null;
     let scope = 'Applies to: no layer';
     if (layer && !layer.visible) scope = 'Hidden layer, show it first: ' + layer.name;
-    else if (adjust && adjust.compare) scope = 'Showing as it was: ' + layer.name;
+    else if (shownIs('colour') && adjust.compare) scope = 'Showing as it was: ' + layer.name;
     else if (layer) scope = 'Applies to: ' + (state.sel ? 'what is selected on ' : '') + layer.name;
     setText('adjust-scope', scope);
 
@@ -1466,7 +1482,7 @@
     curvePoint = Math.max(0, Math.min(curvePoint, points.length - 1));
     const p = points[curvePoint];
     setText('curve-point', 'Point ' + (curvePoint + 1) + ' of ' + points.length + ': ' + p.x + ' gives ' + p.y);
-    $('btn-adjust-compare').setAttribute('aria-pressed', String(!!adjust && adjust.compare));
+    $('btn-adjust-compare').setAttribute('aria-pressed', String(shownIs('colour') && adjust.compare));
     drawCurve();
   }
 
@@ -1547,6 +1563,7 @@
   }
 
   function setCurve(points, index) {
+    if (!beginShown('colour')) return;
     adjSettings = { ...adjSettings, curves: { ...adjSettings.curves, [curveChannel()]: points } };
     curvePoint = index;
     adjustChanged();
@@ -1579,8 +1596,10 @@
 
   for (const key of ADJUST_SLIDERS) {
     $('adj-' + key).addEventListener('input', () => {
-      if (canAdjust()) {
-        adjSettings = Adjust.clean({ ...adjSettings, [key]: $('adj-' + key).value });
+      // The value is read first: putting down another kind of change redraws the sliders.
+      const value = $('adj-' + key).value;
+      if (beginShown('colour')) {
+        adjSettings = Adjust.clean({ ...adjSettings, [key]: value });
         adjustChanged();
       } else {
         renderAdjust(); // puts the slider back
@@ -1674,17 +1693,288 @@
     setStatus('Straightened the curve for ' + name);
   });
   $('btn-adjust-apply').addEventListener('click', () => {
-    if (ready()) keepFocus($('btn-adjust-apply'), $('adj-brightness'), () => settleAdjust());
+    if (ready() && shownIs('colour')) keepFocus($('btn-adjust-apply'), $('adj-brightness'), () => settleAdjust());
   });
   $('btn-adjust-reset').addEventListener('click', () => {
-    if (ready()) keepFocus($('btn-adjust-reset'), $('adj-brightness'), dropAdjust);
+    if (ready()) keepFocus($('btn-adjust-reset'), $('adj-brightness'), () => dropAdjust('colour'));
   });
-  $('btn-adjust-compare').addEventListener('click', () => {
-    if (!ready() || !adjust) return;
-    showAdjust(!adjust.compare);
+  $('btn-adjust-compare').addEventListener('click', () => toggleCompare('colour'));
+
+  // ---------- background and filters ----------
+
+  // Removing a background and the simple filters are shown before they are
+  // applied in the same way as light and colour (see `adjust` above): each is a
+  // kind of shown change, with its own settings and its own words.
+
+  const MATTE_SLIDERS = ['tolerance', 'softness'];
+  const FILTER_SLIDERS = ['pixel', 'blur', 'sharpen', 'noise', 'scanlines', 'gap'];
+  let matteSettings = Matte.defaults();
+  let matteOn = false;       // the background is being removed (shown, or to be shown)
+  let matteAuto = true;      // the colour to remove is taken from the layer's edge when it is next shown
+  let matteCount = null;     // how see-through the result is: { clear, soft, solid }
+  let fxSettings = Filters.defaults();
+
+  const SHOWN = {
+    colour: {
+      label: 'Light and colour',
+      what: 'light and colour changes',
+      paint: (source, out) => Adjust.apply(source.data, adjSettings, out.data),
+      changes: () => !Adjust.isIdentity(adjSettings),
+      reset() {
+        adjSettings = Adjust.defaults();
+        curvePoint = 0;
+        $('curve-channel').value = 'rgb';
+      },
+      take: () => adjSettings,
+      give: (settings) => { adjSettings = settings; },
+      shown: (where) => 'Light and colour changes are shown on ' + where + '. Apply keeps them, Reset all drops them',
+      nothing: 'Light and colour: nothing is changed',
+      applied: 'Applied light and colour to ',
+      dropped: 'Light and colour set back to zero',
+      back: 'Brought the light and colour changes back. Apply keeps them, Reset all drops them',
+    },
+    matte: {
+      label: 'Remove background',
+      what: 'background removal',
+      paint(source, out) {
+        if (matteAuto) {
+          matteSettings = Matte.clean({ ...matteSettings, key: Matte.guessKey(source.data, source.width, source.height) || Matte.defaults().key });
+          matteAuto = false;
+        }
+        Matte.apply(source.data, source.width, source.height, matteSettings, out.data);
+        matteCount = Matte.count(out.data);
+        renderMatte();
+      },
+      changes: () => matteOn,
+      reset() {
+        matteOn = false;
+        matteAuto = true;
+        matteCount = null;
+      },
+      take: () => ({ settings: matteSettings, auto: matteAuto }),
+      give: (kept) => {
+        matteSettings = kept.settings;
+        matteAuto = kept.auto;
+        matteOn = true;
+      },
+      shown: (where) => 'The background is removed on ' + where + '. Apply keeps it, Reset drops it',
+      nothing: 'The background is as it was',
+      applied: 'Removed the background on ',
+      dropped: 'The background is back',
+      back: 'Removed the background again. Apply keeps it, Reset drops it',
+    },
+    filter: {
+      label: 'Filters',
+      what: 'filters',
+      paint: (source, out) => Filters.apply(source.data, source.width, source.height, fxSettings, out.data),
+      changes: () => !Filters.isIdentity(fxSettings),
+      reset() { fxSettings = Filters.defaults(); },
+      take: () => fxSettings,
+      give: (settings) => { fxSettings = settings; },
+      shown: (where) => 'The filters are shown on ' + where + '. Apply keeps them, Reset drops them',
+      nothing: 'Filters: nothing is changed',
+      applied: 'Applied the filters to ',
+      dropped: 'The filters are off',
+      back: 'Brought the filters back. Apply keeps them, Reset drops them',
+    },
+  };
+
+  const shownIs = (kind) => !!adjust && adjust.kind === kind;
+
+  function renderShown() {
     renderAdjust();
+    renderMatte();
+    renderFilters();
+  }
+
+  // Compare for any kind: the layer as it was, and back.
+  function toggleCompare(kind) {
+    if (!ready() || !shownIs(kind)) return;
+    showAdjust(!adjust.compare);
+    renderShown();
     setStatus(adjust.compare ? 'Showing the layer as it was. Press Compare again for the changes' : 'Showing the changes');
+  }
+
+  // A change in one of these groups: light and colour changes that are only
+  // shown, or a selection being moved, are put down first.
+  function beginShown(kind) {
+    if (!canAdjust()) return false;
+    if (adjust && adjust.kind !== kind) settleAdjust(true);
+    settleTransform(true);
+    return true;
+  }
+
+  // ----- background -----
+
+  const hexOfKey = (key) => Values.rgbToHex(key.r, key.g, key.b);
+
+  function scopeLine(kind, verb) {
+    const layer = state.doc ? Layers.activeLayer(state.doc) : null;
+    if (!layer) return verb + ': no layer';
+    if (!layer.visible) return 'Hidden layer, show it first: ' + layer.name;
+    if (shownIs(kind) && adjust.compare) return 'Showing as it was: ' + layer.name;
+    return verb + ': ' + (state.sel ? 'what is selected on ' : '') + layer.name;
+  }
+
+  function renderMatte() {
+    for (const key of MATTE_SLIDERS) {
+      $('mat-' + key).value = matteSettings[key];
+      setText('mat-' + key + '-out', String(matteSettings[key]));
+    }
+    $('mat-mode').value = matteSettings.mode;
+    $('mat-clean').checked = matteSettings.clean;
+    setText('mat-scope', scopeLine('matte', 'Removes from'));
+    const known = !matteAuto;
+    $('mat-key').style.backgroundColor = known ? hexOfKey(matteSettings.key) : 'transparent';
+    let info = 'The colour to remove is taken from the edge of the layer.';
+    if (known) {
+      info = 'Removes ' + hexOfKey(matteSettings.key) + '.';
+      if (shownIs('matte') && matteCount) {
+        const all = matteCount.clear + matteCount.soft + matteCount.solid;
+        info += ' ' + (all ? Math.round(((matteCount.clear + matteCount.soft) / all) * 100) : 0) + '% of the layer is then see-through.';
+      }
+    }
+    setText('mat-info', info);
+    $('btn-mat-compare').setAttribute('aria-pressed', String(shownIs('matte') && adjust.compare));
+  }
+
+  // A control of the group changed: the background is (still) being removed.
+  function matteChanged(change) {
+    if (!beginShown('matte')) {
+      renderMatte();
+      return;
+    }
+    matteSettings = Matte.clean({ ...matteSettings, ...change });
+    matteOn = true;
+    adjustChanged('matte');
+  }
+
+  for (const key of MATTE_SLIDERS) {
+    $('mat-' + key).addEventListener('input', () => matteChanged({ [key]: $('mat-' + key).value }));
+  }
+  $('mat-mode').addEventListener('change', () => matteChanged({ mode: $('mat-mode').value }));
+  $('mat-clean').addEventListener('change', () => matteChanged({ clean: $('mat-clean').checked }));
+  $('btn-mat-edge').addEventListener('click', () => {
+    matteAuto = true;
+    matteChanged({});
   });
+  $('btn-mat-brush').addEventListener('click', () => {
+    matteAuto = false;
+    matteChanged({ key: { r: parseInt(state.color.slice(1, 3), 16), g: parseInt(state.color.slice(3, 5), 16), b: parseInt(state.color.slice(5, 7), 16) } });
+  });
+  $('btn-mat-apply').addEventListener('click', () => {
+    if (ready() && shownIs('matte')) keepFocus($('btn-mat-apply'), $('btn-mat-edge'), () => settleAdjust());
+  });
+  $('btn-mat-reset').addEventListener('click', () => {
+    if (ready()) keepFocus($('btn-mat-reset'), $('btn-mat-edge'), () => dropAdjust('matte'));
+  });
+  $('btn-mat-compare').addEventListener('click', () => toggleCompare('matte'));
+
+  // Every other layer gets the active layer's transparency on top of its own,
+  // so that pictures of one figure get one and the same outline.
+  function sameOutline() {
+    if (!ready() || state.doc.layers.length < 2) return;
+    settlePending(true);
+    const from = Layers.activeLayer(state.doc);
+    const canvas = state.pix.get(from.id);
+    const mask = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    const others = state.doc.layers.filter((layer) => layer.id !== from.id).map((layer) => layer.id);
+    for (const id of others) {
+      const ctx = state.pix.get(id).getContext('2d');
+      const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      Matte.copyAlpha(image.data.slice(), mask, image.data);
+      ctx.putImageData(image, 0, 0);
+    }
+    commit('Same outline on every layer', others);
+    setStatus('Gave ' + others.length + (others.length === 1 ? ' layer' : ' layers') + ' the outline of ' + from.name);
+  }
+  $('btn-mat-all').addEventListener('click', sameOutline);
+
+  // Each layer as a PNG of its own: its pixels as they are, whatever its
+  // opacity, blend mode or whether it shows.
+  function buildLayerImages() {
+    const used = new Set();
+    return Promise.all(state.doc.layers.map((layer, index) => new Promise((resolve, reject) => {
+      let name = state.name + '-' + Values.baseName(layer.name + '.x');
+      if (used.has(name.toLowerCase())) name += '-' + (index + 1);
+      used.add(name.toLowerCase());
+      state.pix.get(layer.id).toBlob((blob) => {
+        if (!blob || blob.type !== 'image/png') reject(new Error('This browser cannot write PNG images'));
+        else resolve({ blob, name: name + '.png' });
+      }, 'image/png');
+    })));
+  }
+
+  // Into a folder the user picks, or (where the browser has no folder picker) as downloads.
+  async function saveLayers() {
+    if (state.busy || !state.doc) return;
+    settlePending(true);
+    try {
+      const images = await buildLayerImages();
+      let where = 'as downloads';
+      let folder = null;
+      if (window.showDirectoryPicker) {
+        try {
+          folder = await window.showDirectoryPicker({ mode: 'readwrite' });
+        } catch (err) {
+          if (err.name === 'AbortError') {
+            setStatus('Save cancelled');
+            return;
+          }
+          // The picker could not be shown: fall back to downloads below.
+        }
+      }
+      for (const image of images) {
+        if (folder) {
+          const handle = await folder.getFileHandle(image.name, { create: true });
+          const w = await handle.createWritable();
+          await w.write(image.blob);
+          await w.close();
+        } else {
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(image.blob);
+          a.download = image.name;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+        }
+      }
+      if (folder) where = 'in ' + folder.name;
+      setStatus('Saved ' + images.length + (images.length === 1 ? ' layer ' : ' layers ') + where + ': ' + images.map((image) => image.name).join(', '));
+    } catch (err) {
+      setStatus('Could not save the layers: ' + err.message, true);
+    }
+  }
+  $('btn-save-layers').addEventListener('click', saveLayers);
+
+  // ----- filters -----
+
+  function renderFilters() {
+    for (const key of FILTER_SLIDERS) {
+      $('fx-' + key).value = fxSettings[key];
+      setText('fx-' + key + '-out', String(fxSettings[key]));
+    }
+    setText('fx-scope', scopeLine('filter', 'Applies to'));
+    $('btn-fx-compare').setAttribute('aria-pressed', String(shownIs('filter') && adjust.compare));
+  }
+
+  for (const key of FILTER_SLIDERS) {
+    $('fx-' + key).addEventListener('input', () => {
+      const value = $('fx-' + key).value;
+      if (!beginShown('filter')) {
+        renderFilters();
+        return;
+      }
+      fxSettings = Filters.clean({ ...fxSettings, [key]: value });
+      adjustChanged('filter');
+    });
+  }
+  $('btn-fx-apply').addEventListener('click', () => {
+    if (ready() && shownIs('filter')) keepFocus($('btn-fx-apply'), $('fx-pixel'), () => settleAdjust());
+  });
+  $('btn-fx-reset').addEventListener('click', () => {
+    if (ready()) keepFocus($('btn-fx-reset'), $('fx-pixel'), () => dropAdjust('filter'));
+  });
+  $('btn-fx-compare').addEventListener('click', () => toggleCompare('filter'));
 
   // ---------- colour ----------
 
@@ -2180,7 +2470,7 @@
 
   const onControl = (ev) => ev.target instanceof Element && !!ev.target.closest('button, input, select');
   // A slider dragged with the mouse keeps the focus, so Enter there applies what it changed.
-  const onAdjustSlider = (ev) => ev.target instanceof HTMLInputElement && ev.target.type === 'range' && ev.target.id.startsWith('adj-');
+  const onAdjustSlider = (ev) => ev.target instanceof HTMLInputElement && ev.target.type === 'range' && /^(adj|mat|fx)-/.test(ev.target.id);
 
   // Space held down means "move the view", when the pointer is over the image
   // or no control has the focus; both keydown and keyup are then swallowed, so
@@ -2223,6 +2513,7 @@
 
   window.ImageEditor = {
     state,
+    buildLayerImages,
     unsaved,
     addImages,
     openUrl: async (url, name) => addImages([await fileFromUrl(url, name)], false),

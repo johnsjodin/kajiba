@@ -110,7 +110,10 @@ function context(canvas) {
           const tx = dx + i;
           const ty = dy + j;
           if (tx < 0 || ty < 0 || tx >= canvas.width || ty >= canvas.height) continue;
-          px.set(image.data.subarray((j * image.width + i) * 4, (j * image.width + i) * 4 + 4), (ty * canvas.width + tx) * 4);
+          const p = image.data.subarray((j * image.width + i) * 4, (j * image.width + i) * 4 + 4);
+          // As on a real canvas, a fully transparent pixel keeps no colour.
+          if (p[3] === 0) px.fill(0, (ty * canvas.width + tx) * 4, (ty * canvas.width + tx) * 4 + 4);
+          else px.set(p, (ty * canvas.width + tx) * 4);
         }
       }
     },
@@ -135,7 +138,7 @@ function context(canvas) {
           const tx = Math.round(dx) + shift.x + i;
           const ty = Math.round(dy) + shift.y + j;
           if (tx < 0 || ty < 0 || tx >= canvas.width || ty >= canvas.height) continue;
-          const p = from ? from.subarray((j * source.width + i) * 4, (j * source.width + i) * 4 + 4) : patternAt(i, j);
+          const p = from ? from.subarray((j * source.width + i) * 4, (j * source.width + i) * 4 + 4) : (source.at || patternAt)(i, j);
           if (p[3] === 0) continue;
           if (kept) kept[ty * canvas.width + tx] = 1;
           else if (mode === 'destination-out') px.fill(0, (ty * canvas.width + tx) * 4, (ty * canvas.width + tx) * 4 + 4);
@@ -333,10 +336,12 @@ function create() {
     requestAnimationFrame: (fn) => frames.push(fn),
     ResizeObserver: class { observe() {} },
     ClipboardItem: class { constructor(parts) { this.parts = parts; } },
-    // A "file" here is { name, type, width, height }, or { broken: true }.
+    // A "file" here is { name, type, width, height }, or { broken: true }. With
+    // `at`, a function of x, y giving [r, g, b, a], it is that picture; without,
+    // every pixel has a colour of its own (patternAt).
     createImageBitmap: async (file) => {
       if (file.broken) throw new Error('cannot decode');
-      return { width: file.width, height: file.height, close() {} };
+      return { width: file.width, height: file.height, at: file.at, close() {} };
     },
     // The plain-download way of saving makes a link and lets go of it later.
     URL: { createObjectURL: () => 'blob:fake', revokeObjectURL() {} },
@@ -366,6 +371,8 @@ function boot() {
     Undo: require('../src/undo.js'),
     Adjust: require('../src/adjust.js'),
     Select: require('../src/select.js'),
+    Matte: require('../src/matte.js'),
+    Filters: require('../src/filters.js'),
   };
   const scope = { ...dom.globals, ...core };
   const source = fs.readFileSync(path.join(ROOT, 'src', 'app.js'), 'utf8');

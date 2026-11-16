@@ -1507,3 +1507,220 @@ test('Move without a selection still moves the whole layer', async () => {
   assert.deepEqual(pixelOf(h.state.pix.get(1), 12, 6), patternAt(0, 0));
   assert.deepEqual(pixelOf(h.state.pix.get(1), 5, 3), CLEAR);
 });
+
+// ---------- background and filters ----------
+
+const Matte = require('../src/matte.js');
+const Filters = require('../src/filters.js');
+const WHITE = [255, 255, 255, 255];
+const RED = [200, 30, 30, 255];
+
+// A 60 x 40 picture: a red frame (x 10 to 49, y 8 to 31, 6 thick) on white, white inside the frame too.
+function framed(x, y) {
+  const inOuter = x >= 10 && x < 50 && y >= 8 && y < 32;
+  const inInner = x >= 16 && x < 44 && y >= 14 && y < 26;
+  return inOuter && !inInner ? RED : WHITE;
+}
+const openFramed = (h, name = 'figure.png') => h.app.addImages([{ name, type: 'image/png', width: 60, height: 40, at: framed }], false);
+const MATTE_BUTTONS = ['btn-mat-apply', 'btn-mat-reset', 'btn-mat-compare'];
+const FX_BUTTONS = ['btn-fx-apply', 'btn-fx-reset', 'btn-fx-compare'];
+
+test('background and filters: off with no image, ready with one, nothing to apply yet', async () => {
+  const h = start();
+  assert.deepEqual(h.disabled('mat-tolerance', 'mat-mode', 'mat-clean', 'btn-mat-edge', 'btn-mat-brush', 'btn-mat-all', 'btn-save-layers', 'fx-blur', ...MATTE_BUTTONS, ...FX_BUTTONS),
+    new Array(14).fill(true));
+  await openFramed(h);
+  assert.deepEqual(h.disabled('mat-tolerance', 'mat-mode', 'mat-clean', 'btn-mat-edge', 'btn-mat-brush', 'btn-save-layers', 'fx-blur'), new Array(7).fill(false));
+  assert.deepEqual(h.disabled('btn-mat-all', ...MATTE_BUTTONS, ...FX_BUTTONS), new Array(7).fill(true));
+  assert.equal(h.$('mat-scope').textContent, 'Removes from: figure');
+  assert.equal(h.$('mat-info').textContent, 'The colour to remove is taken from the edge of the layer.');
+  assert.equal(h.$('fx-scope').textContent, 'Applies to: figure');
+});
+
+test('From the edge removes the background that reaches the edge, and keeps the same colour inside the figure', async () => {
+  const h = start();
+  await openFramed(h);
+  const steps = h.steps();
+  h.click('btn-mat-edge');
+  const layer = () => h.state.pix.get(1);
+  assert.equal(h.steps(), steps, 'shown, not yet a step');
+  assert.equal(h.status(), 'The background is removed on figure. Apply keeps it, Reset drops it');
+  assert.deepEqual(h.disabled(...MATTE_BUTTONS, 'btn-undo', 'btn-redo'), [false, false, false, false, true]);
+  assert.equal(h.$('btn-undo').title, 'Undo: drop the background removal (Ctrl+Z)');
+  assert.equal(h.app.unsaved(), true);
+  assert.deepEqual(pixelOf(layer(), 2, 2), CLEAR, 'the background');
+  assert.deepEqual(pixelOf(layer(), 12, 10), RED, 'the frame');
+  assert.deepEqual(pixelOf(layer(), 30, 20), WHITE, 'the white inside the frame stays');
+  const outside = 60 * 40 - 40 * 24;
+  assert.equal(h.$('mat-info').textContent, 'Removes #ffffff. ' + Math.round((outside / 2400) * 100) + '% of the layer is then see-through.');
+  assert.equal(h.$('mat-key').style.backgroundColor, '#ffffff');
+
+  h.type('mat-mode', 'all');
+  assert.deepEqual(pixelOf(layer(), 30, 20), CLEAR, 'everywhere: the white inside goes too');
+  h.type('mat-mode', 'edges');
+  h.click('btn-mat-apply');
+  assert.equal(h.steps(), steps + 1);
+  assert.equal(h.state.history.entries[h.steps()].label, 'Remove background');
+  assert.equal(h.status(), 'Removed the background on figure');
+  assert.deepEqual(pixelOf(h.state.snaps.get(1).canvas, 2, 2), CLEAR);
+  assert.deepEqual(pixelOf(h.state.snaps.get(1).canvas, 30, 20), WHITE);
+  assert.deepEqual(h.disabled(...MATTE_BUTTONS), [true, true, true]);
+  assert.equal(h.$('mat-info').textContent, 'The colour to remove is taken from the edge of the layer.', 'ready for the next picture');
+  h.click('btn-undo');
+  assert.deepEqual(pixelOf(layer(), 2, 2), WHITE);
+});
+
+test('Brush colour removes the colour picked, and tolerance decides how much goes', async () => {
+  const h = start();
+  await openFramed(h);
+  h.app.setColor('#c81e1e');
+  h.click('btn-mat-brush');
+  h.type('mat-mode', 'all');
+  assert.equal(h.$('mat-info').textContent.startsWith('Removes #c81e1e.'), true);
+  assert.deepEqual(pixelOf(h.state.pix.get(1), 12, 10), CLEAR, 'the red frame goes');
+  assert.deepEqual(pixelOf(h.state.pix.get(1), 2, 2), WHITE);
+  h.type('mat-tolerance', 100, 'input');
+  assert.equal(h.$('mat-tolerance-out').textContent, '100');
+  assert.deepEqual(pixelOf(h.state.pix.get(1), 2, 2), CLEAR, 'at full tolerance everything goes');
+  h.type('mat-tolerance', 'abc', 'input');
+  assert.equal(h.$('mat-tolerance').value, '10', 'a value that is no number falls back');
+});
+
+test('Reset, Escape and undo put the background back; Redo removes it again', async () => {
+  const h = start();
+  await openFramed(h);
+  const steps = h.steps();
+  for (const back of [() => h.click('btn-mat-reset'), () => h.key('Escape'), () => h.key('z', { ctrlKey: true })]) {
+    h.click('btn-mat-edge');
+    assert.deepEqual(pixelOf(h.state.pix.get(1), 2, 2), CLEAR);
+    back();
+    assert.deepEqual(pixelOf(h.state.pix.get(1), 2, 2), WHITE);
+    assert.equal(h.steps(), steps);
+    assert.equal(h.app.unsaved(), false);
+  }
+  assert.equal(h.status(), 'The background is back. Redo brings the changes back');
+  assert.equal(h.$('btn-redo').title, 'Redo: bring the background removal back (Ctrl+Y)');
+  h.key('y', { ctrlKey: true });
+  assert.deepEqual(pixelOf(h.state.pix.get(1), 2, 2), CLEAR);
+  assert.equal(h.status(), 'Removed the background again. Apply keeps it, Reset drops it');
+  h.key('Enter', {}, h.$('mat-tolerance'));
+  assert.equal(h.steps(), steps + 1, 'Enter on a slider of the group applies');
+});
+
+test('Compare shows the layer with its background, in the group that is changing it only', async () => {
+  const h = start();
+  await openFramed(h);
+  h.click('btn-mat-edge');
+  h.click('btn-mat-compare');
+  assert.deepEqual(pixelOf(h.state.pix.get(1), 2, 2), WHITE);
+  assert.equal(h.$('btn-mat-compare').getAttribute('aria-pressed'), 'true');
+  assert.equal(h.$('mat-scope').textContent, 'Showing as it was: figure');
+  assert.equal(h.$('btn-adjust-compare').getAttribute('aria-pressed'), 'false');
+  assert.equal(h.$('adjust-scope').textContent, 'Applies to: figure');
+  assert.deepEqual(h.disabled('btn-adjust-apply', 'btn-adjust-reset', 'btn-adjust-compare', ...FX_BUTTONS), new Array(6).fill(true));
+  h.$('btn-adjust-compare').dispatchEvent(event('click')); // past the disabled button
+  h.$('btn-fx-apply').dispatchEvent(event('click'));
+  assert.equal(h.$('btn-mat-compare').getAttribute('aria-pressed'), 'true');
+  assert.equal(h.steps(), 0);
+  h.click('btn-mat-compare');
+  assert.deepEqual(pixelOf(h.state.pix.get(1), 2, 2), CLEAR);
+});
+
+test('a change of another kind applies the one that is shown first, as its own step', async () => {
+  const cases = [
+    ['Remove background', (h) => h.click('btn-mat-edge'), 'Light and colour', (h) => h.type('adj-brightness', 20, 'input')],
+    ['Remove background', (h) => h.click('btn-mat-edge'), 'Filters', (h) => h.type('fx-scanlines', 40, 'input')],
+    ['Light and colour', (h) => h.type('adj-brightness', 20, 'input'), 'Remove background', (h) => h.click('btn-mat-edge')],
+    ['Filters', (h) => h.type('fx-scanlines', 40, 'input'), 'Light and colour', (h) => h.type('adj-hue', 20, 'input')],
+    ['Filters', (h) => h.type('fx-scanlines', 40, 'input'), 'Remove background', (h) => h.type('mat-tolerance', 20, 'input')],
+  ];
+  for (const [first, doFirst, second, doSecond] of cases) {
+    const h = start();
+    await openFramed(h);
+    doFirst(h);
+    doSecond(h);
+    const labels = h.state.history.entries.map((e) => e.label);
+    assert.deepEqual(labels, ['Open figure', first], first + ' then ' + second);
+    assert.equal(h.app.unsaved(), true);
+    h.key('Enter');
+    assert.deepEqual(h.state.history.entries.map((e) => e.label), ['Open figure', first, second], first + ' then ' + second);
+  }
+});
+
+test('the background is removed inside the selection only', async () => {
+  const h = start();
+  await openFramed(h);
+  selectRect(h, 0, 0, 30, 40);
+  h.click('btn-mat-edge');
+  assert.equal(h.$('mat-scope').textContent, 'Removes from: what is selected on figure');
+  assert.deepEqual(pixelOf(h.state.pix.get(1), 2, 2), CLEAR);
+  assert.deepEqual(pixelOf(h.state.pix.get(1), 55, 2), WHITE, 'outside the selection the background stays');
+});
+
+test('filters: what is shown is what the maths gives, and Apply records it', async () => {
+  const h = start();
+  await h.open(40, 30);
+  const source = h.state.pix.get(1).getContext('2d').getImageData(0, 0, 40, 30).data;
+  h.type('fx-scanlines', 50, 'input');
+  h.type('fx-gap', 2, 'input');
+  h.type('fx-pixel', 4, 'input');
+  const want = Filters.apply(source, 40, 30, { scanlines: 50, gap: 2, pixel: 4 });
+  const at = (data, x, y) => Array.from(data.slice((y * 40 + x) * 4, (y * 40 + x) * 4 + 4));
+  for (const [x, y] of [[0, 0], [5, 1], [17, 12], [39, 29]]) assert.deepEqual(pixelOf(h.state.pix.get(1), x, y), at(want, x, y), x + ', ' + y);
+  assert.notDeepEqual(pixelOf(h.state.pix.get(1), 5, 1), patternAt(5, 1));
+  assert.equal(h.status(), 'The filters are shown on pic. Apply keeps them, Reset drops them');
+  assert.deepEqual([h.$('fx-scanlines-out').textContent, h.$('fx-gap-out').textContent, h.$('fx-pixel-out').textContent], ['50', '2', '4']);
+  h.click('btn-fx-apply');
+  assert.equal(h.state.history.entries[h.steps()].label, 'Filters');
+  assert.deepEqual(pixelOf(h.state.snaps.get(1).canvas, 17, 12), at(want, 17, 12));
+  assert.deepEqual([h.$('fx-scanlines').value, h.$('fx-gap').value, h.$('fx-pixel').value], ['0', '3', '1'], 'the sliders start over');
+  h.type('fx-gap', 5, 'input');
+  assert.equal(h.$('btn-fx-apply').disabled, true, 'the gap alone changes nothing');
+  h.type('fx-blur', 3, 'input');
+  h.click('btn-fx-reset');
+  assert.deepEqual(pixelOf(h.state.pix.get(1), 17, 12), at(want, 17, 12));
+  assert.equal(h.status(), 'The filters are off. Redo brings the changes back');
+});
+
+test('Same outline on all layers gives every other layer the active layer\'s transparency', async () => {
+  const h = start();
+  await openFramed(h, 'smile.png');
+  await h.app.addImages([{ name: 'frown.png', type: 'image/png', width: 60, height: 40 }], true);
+  await h.app.addImages([{ name: 'wink.png', type: 'image/png', width: 60, height: 40 }], true);
+  h.row(2).button.click();               // the bottom layer: the figure
+  h.click('btn-mat-edge');
+  const steps = h.steps();
+  h.click('btn-mat-all');
+  const labels = h.state.history.entries.map((e) => e.label);
+  assert.deepEqual(labels.slice(-2), ['Remove background', 'Same outline on every layer']);
+  assert.equal(h.steps(), steps + 2);
+  assert.equal(h.status(), 'Removed the background on smile. Gave 2 layers the outline of smile');
+  for (const id of [2, 3]) {
+    assert.deepEqual(pixelOf(h.state.pix.get(id), 2, 2), CLEAR, 'layer ' + id + ' outside the figure');
+    assert.deepEqual(pixelOf(h.state.pix.get(id), 30, 20), patternAt(30, 20), 'layer ' + id + ' inside it');
+  }
+  assert.deepEqual(pixelOf(h.state.pix.get(1), 12, 10), RED);
+  h.click('btn-undo');
+  assert.deepEqual(pixelOf(h.state.pix.get(2), 2, 2), patternAt(2, 2));
+  assert.deepEqual(pixelOf(h.state.pix.get(1), 2, 2), CLEAR, 'the figure keeps its removed background');
+});
+
+test('Save each layer: one PNG a layer, with names that are safe and not the same', async () => {
+  const h = start();
+  await openFramed(h, 'figure.png');
+  h.click('btn-layer-add');
+  h.type('layer-name', 'Mouth: open?');
+  h.click('btn-layer-add');
+  h.type('layer-name', 'mouth open');
+  h.click('btn-layer-add');
+  h.type('layer-name', '..\\..\\evil');
+  const images = await h.app.buildLayerImages();
+  assert.deepEqual(images.map((i) => i.name), ['figure-figure.png', 'figure-Mouth open.png', 'figure-mouth open-3.png', 'figure-evil.png']);
+  assert.ok(images.every((i) => i.blob.type === 'image/png'));
+  h.type('adj-brightness', 10, 'input');
+  h.click('btn-save-layers');
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  assert.match(h.status(), /^Saved 4 layers as downloads: figure-figure\.png, /);
+  assert.equal(h.state.history.entries[h.steps()].label, 'Light and colour', 'what was shown is saved, so it was applied first');
+});
