@@ -1,0 +1,53 @@
+# Video Editor
+
+A small browser tool for joining short video clips and picking out single frames, made for clips from image-to-video models. Vanilla JavaScript, no build step, no dependencies, Chromium only.
+
+## Run
+
+Open `index.html` in Chrome (double-click it). Drop video clips on the page or click Add clips.
+
+## Features
+
+- Several clips in a row, played as one sequence
+- Trim each clip to a range of frames
+- Play a clip backwards
+- Duplicate, reorder and remove clips
+- Step frame by frame, and loop the whole sequence
+- Save the frame shown as a PNG, or copy it to the clipboard
+- Export the sequence as an MP4 (H.264)
+- Export the sequence as a sprite sheet: every frame in one PNG, row by row
+
+Every frame of a clip is read into memory when it is added, so stepping and playback are exact. That suits clips of a few seconds; long videos will not fit.
+
+The picture size and the frame rate follow the first clip. A clip of another size is scaled to fit. The frame rate box changes the speed of playback and of the exported MP4.
+
+The sprite sheet's file name carries its layout, for example `smile-sheet-9x9-81f-16fps.png`: 9 columns, 9 rows, 81 frames, 16 frames per second.
+
+## Mouse and keyboard
+
+- Click or drag the strip under the picture: move through the sequence
+- Left and Right arrow: one frame. With Shift: ten frames. Home and End: first and last frame
+- Space: play or stop, whatever has focus
+- I and O: the current clip starts or ends at the frame shown
+- Ctrl+S: save the frame shown. Ctrl+C: copy it
+
+The current clip is the one the playhead is in. Trim and direction apply to it.
+
+## Tips
+
+- Out and back: trim a clip where the motion peaks, duplicate it, and play the copy backwards. Set the copy's last frame one lower, so the turning frame is not shown twice.
+- A clip made from the last frame of another starts on that same frame. Set its first frame to 2 to skip the repeat.
+
+## Tests
+
+```bash
+npm test
+```
+
+`node tests/dev-server.js` serves the folder on http://127.0.0.1:8765 for trying the app from a test.
+
+## Limits
+
+- No sound: clips are read as pictures only
+- MP4 files get exact frame counts from the file. Other formats are read by the frame rate in the box, so set it first
+- No Ogg Theora export: browsers cannot encode it. Convert the MP4 with FFmpeg: `ffmpeg -i in.mp4 -c:v libtheora -q:v 8 out.ogv`

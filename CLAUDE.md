@@ -1,0 +1,32 @@
+# Video Editor
+
+Johns lilla videoredigerare för korta klipp från bild-till-video-modeller (Wan): klipp ihop, trimma,
+vänd baklänges, plocka ut enstaka rutor, exportera MP4 eller spritesheet. Syskon till
+`apps/audio-editor` och byggd likadant: vanilla JS, ingen build, inga beroenden, bara Chromium.
+Öppnas genom att dubbelklicka `index.html`, därför klassiska skript (inga ES-moduler, inget `fetch`
+i appens egna flöden).
+
+- `src/seq.js`: ren sekvenslogik (vilken källruta visas på en position, trimning, baklänges, ordning,
+  rutnät för spritesheet). Inga webbläsar-API:er; körs i node-testerna. Ändrar aldrig sin indata.
+- `src/mp4.js`: läser rutantal, bildfrekvens och storlek ur en MP4, och skriver en MP4 med ett
+  H.264-spår. Egen kod i stället för ett bibliotek; testad mot filer från FFmpeg.
+- `src/app.js`: gränssnitt, inläsning, uppspelning, export. `window.VideoEditor` finns för prov från
+  konsolen (`addUrl(url, name)` laddar ett klipp utan fildialog, `buildMp4()` och `buildSheet()` ger
+  exporten utan spardialog).
+
+## Hur det hänger ihop
+
+- **Alla rutor läses in i minnet** (`ImageBitmap` per ruta) när ett klipp läggs till: ett
+  `<video>`-element söks till mitten av varje ruta, `(n + 0,5) / fps`. Rutantal och bildfrekvens kommer
+  ur MP4-huvudet, inte ur `duration`. Kontrollerat 2026-11-16 mot FFmpeg på två Wan-klipp med
+  B-rutor: alla 81 rutor rätt, i rätt ordning.
+- **Export till MP4:** WebCodecs `VideoEncoder` (H.264, `avc`-format) och `MP4.mux`. Kontrollerat med
+  ffprobe och ruta för ruta mot källan, också för ett baklängesvänt klipp.
+- **Ogg Theora går inte i webbläsaren** (ingen kodare). Redot spelar bara `.ogv`, så för spelet
+  gäller spritesheet härifrån, eller MP4 som konverteras med FFmpeg.
+
+Tester: `npm test` (node:test, inga paket). UI och kod på engelska.
+
+Prov i webbläsaren kräver http: `node tests/dev-server.js` serverar mappen på 127.0.0.1:8765 och
+tar emot `POST /tmp/<namn>`, så att en export kan sparas i `tmp/` (gitignorerad) och granskas med
+ffprobe. Urklipp ("Copy frame") går inte att prova genom automation: sidan måste ha fokus.
