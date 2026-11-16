@@ -386,6 +386,7 @@
     state.name = snap.name;
     state.sel = snap.sel;
     state.cursor = snap.cursor;
+    selHead = 'e';
     audioBuffer = null;
     if (otherFile) zoomFit();
     else clampView();
@@ -433,6 +434,7 @@
       state.redo = [];
       state.doc = { sr: state.doc.sr, chs: res.chs };
       state.sel = res.sel === undefined ? state.sel : res.sel;
+      selHead = 'e';
       state.cursor = Math.min(res.cursor === undefined ? state.cursor : res.cursor, len());
       audioBuffer = null;
       clampView();
@@ -562,8 +564,9 @@
     const base = state.name.replace(/\.[^.]+$/, '') + '-edit';
     state.busy = true;
     updateUi();
+    let target = null;
     try {
-      const target = kind === 'wav'
+      target = kind === 'wav'
         ? await pickTarget(base + '.wav', 'WAV audio', 'audio/wav', 'wav')
         : await pickTarget(base + '.mp3', 'MP3 audio', 'audio/mpeg', 'mp3');
       if (target) {
@@ -577,7 +580,9 @@
         setStatus('Export cancelled');
       }
     } catch (err) {
-      setStatus('Export failed: ' + err.message, true);
+      // The save dialog has already created or emptied the file that was picked.
+      const left = target && target.handle ? '. ' + target.handle.name + ' may now be empty.' : '';
+      setStatus('Export failed: ' + err.message + left, true);
     }
     state.busy = false;
     updateUi();
@@ -724,6 +729,7 @@
   // The seconds typed in Seconds, or null when Percent or the slider was used
   // last. Percent only shows them rounded, so Apply works from the seconds.
   let lenSeconds = null;
+  let lenSecondsBase = 0; // the length they were typed against: another selection or file drops them
 
   function lengthBase() {
     const r = range();
@@ -739,6 +745,9 @@
     if (from === 'seconds') {
       const sec = Number($('len-seconds').value);
       lenSeconds = sec > 0 && base > 0 ? sec : null;
+      lenSecondsBase = base;
+    } else if (base !== lenSecondsBase) {
+      lenSeconds = null;
     }
     if (lenSeconds !== null && (from === 'seconds' || from === 'refresh')) {
       $('len-percent').value = Math.round((lenSeconds / base) * 1000) / 10;
@@ -858,7 +867,7 @@
       else undo();
       return;
     }
-    if (ownKeys || !state.doc || ev.altKey) return;
+    if (ownKeys || !state.doc || state.busy || ev.altKey) return;
     if (ev.key === 'Delete') {
       ev.preventDefault();
       deleteSelection();
@@ -890,6 +899,14 @@
   // Space goes back to play/stop; one reached with Tab keeps it.
   document.addEventListener('click', (ev) => {
     if (ev.detail > 0) setTimeout(() => { if (isTickBox(document.activeElement)) document.activeElement.blur(); }, 0);
+  });
+
+  // The same for a drop-down: a value picked with the mouse gives the focus up.
+  let byMouse = false;
+  window.addEventListener('pointerdown', () => { byMouse = true; }, true);
+  window.addEventListener('keydown', () => { byMouse = false; }, true);
+  document.addEventListener('change', (ev) => {
+    if (byMouse && ev.target instanceof HTMLSelectElement) ev.target.blur();
   });
 
   // Space is play/stop wherever nothing else needs it: a tick box and a drop-down
