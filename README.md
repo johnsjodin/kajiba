@@ -30,7 +30,7 @@ The tools work on the active layer, the one marked in the list. Merge down paint
 The sliders and the curve work on the active layer. The layer shows the change at once, but the change is not part of the layer until you apply it:
 
 - Apply (or Enter) makes it one undo step and sets everything back to zero
-- Reset (or Escape, or Ctrl+Z) drops it
+- Reset all (or Escape, or Ctrl+Z) drops it. Redo brings it back, until you do something else
 - Compare shows the layer as it was while the button is pressed in
 - Doing anything else to the image (painting, cropping, picking another layer, saving, copying) applies the change first, as its own undo step
 

@@ -1,9 +1,12 @@
 'use strict';
 // A stand-in for the browser, just large enough to run src/app.js in node
 // tests: elements with values, states and listeners, built from the ids in
-// index.html, and canvases that draw nothing. It cannot tell what a picture
-// looks like; it tells which layers exist, which one is active, what the undo
-// history holds, which buttons are disabled and what the status line says.
+// index.html, and canvases that keep pixels only for copying and for pixel
+// data put and read back (see context below). It tells which layers exist,
+// which one is active, what the undo history holds, which buttons are disabled,
+// what the status line says, and whether a layer's pixels are the ones that
+// were opened, changed or put back. It cannot tell what a brush stroke, a
+// rotation or a blend looks like.
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -21,13 +24,82 @@ function event(type, props) {
   };
 }
 
-// A drawing context where every call works and draws nothing.
-function context() {
+// The colour a decoded picture has at x, y in this stand-in: every pixel its
+// own, fully opaque, so a test can tell where a pixel came from.
+function patternAt(x, y) {
+  return [(x * 7 + y * 3) % 256, (x * 5 + y * 11) % 256, (x + y * 2) % 256, 255];
+}
+
+// A drawing context that keeps real pixels for the few things the tests need
+// to see: pixel data put and read back, one canvas copied onto another, and a
+// decoded picture drawn in. Shapes, fills, scaling, turning and opacity draw
+// nothing here (every other call works and does nothing).
+function context(canvas) {
+  const pixels = () => {
+    const n = canvas.width * canvas.height * 4;
+    if (!canvas.px || canvas.px.length !== n) canvas.px = new Uint8ClampedArray(n);
+    return canvas.px;
+  };
+  const imageData = (w, h) => ({ data: new Uint8ClampedArray(Math.max(0, w * h * 4)), width: w, height: h });
+  const saved = [];
   const real = {
-    getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(Math.max(0, w * h * 4)), width: w, height: h }),
-    createImageData: (w, h) => ({ data: new Uint8ClampedArray(Math.max(0, w * h * 4)), width: w, height: h }),
+    globalCompositeOperation: 'source-over',
+    save() { saved.push(real.globalCompositeOperation); },
+    restore() { if (saved.length) real.globalCompositeOperation = saved.pop(); },
+    createImageData: imageData,
     createRadialGradient: () => ({ addColorStop() {} }),
+    createLinearGradient: () => ({ addColorStop() {} }),
     createPattern: () => ({}),
+    getImageData(x, y, w, h) {
+      const out = imageData(w, h);
+      const px = pixels();
+      for (let j = 0; j < h; j++) {
+        for (let i = 0; i < w; i++) {
+          const sx = x + i;
+          const sy = y + j;
+          if (sx < 0 || sy < 0 || sx >= canvas.width || sy >= canvas.height) continue;
+          out.data.set(px.subarray((sy * canvas.width + sx) * 4, (sy * canvas.width + sx) * 4 + 4), (j * w + i) * 4);
+        }
+      }
+      return out;
+    },
+    putImageData(image, dx, dy) {
+      const px = pixels();
+      for (let j = 0; j < image.height; j++) {
+        for (let i = 0; i < image.width; i++) {
+          const tx = dx + i;
+          const ty = dy + j;
+          if (tx < 0 || ty < 0 || tx >= canvas.width || ty >= canvas.height) continue;
+          px.set(image.data.subarray((j * image.width + i) * 4, (j * image.width + i) * 4 + 4), (ty * canvas.width + tx) * 4);
+        }
+      }
+    },
+    clearRect(x, y, w, h) {
+      const px = pixels();
+      for (let j = Math.max(0, y); j < Math.min(canvas.height, y + h); j++) {
+        for (let i = Math.max(0, x); i < Math.min(canvas.width, x + w); i++) px.fill(0, (j * canvas.width + i) * 4, (j * canvas.width + i) * 4 + 4);
+      }
+    },
+    // source-over copies the pixels that are not transparent, 'copy' replaces
+    // everything, 'destination-out' clears where the source is not transparent.
+    drawImage(source, dx = 0, dy = 0, dw) {
+      if (dw !== undefined) return; // scaled: not kept track of
+      const px = pixels();
+      const mode = real.globalCompositeOperation;
+      const from = typeof source.getContext === 'function' ? source.getContext('2d').getImageData(0, 0, source.width, source.height).data : null;
+      if (mode === 'copy') px.fill(0);
+      for (let j = 0; j < source.height; j++) {
+        for (let i = 0; i < source.width; i++) {
+          const tx = Math.round(dx) + i;
+          const ty = Math.round(dy) + j;
+          if (tx < 0 || ty < 0 || tx >= canvas.width || ty >= canvas.height) continue;
+          const p = from ? from.subarray((j * source.width + i) * 4, (j * source.width + i) * 4 + 4) : patternAt(i, j);
+          if (p[3] === 0) continue;
+          if (mode === 'destination-out') px.fill(0, (ty * canvas.width + tx) * 4, (ty * canvas.width + tx) * 4 + 4);
+          else px.set(p, (ty * canvas.width + tx) * 4);
+        }
+      }
+    },
   };
   return new Proxy(real, {
     get: (target, key) => (key in target ? target[key] : () => undefined),
@@ -137,11 +209,17 @@ function create() {
   class HTMLCanvasElement extends HTMLElement {
     constructor(tag) {
       super(tag);
-      this.width = 300;
-      this.height = 150;
+      this.w = 300;
+      this.h = 150;
+      this.px = null;
       this.ctx = null;
     }
-    getContext() { return (this.ctx = this.ctx || context()); }
+    // Setting a side clears the canvas, as in the browser.
+    get width() { return this.w; }
+    set width(v) { this.w = v; this.px = null; }
+    get height() { return this.h; }
+    set height(v) { this.h = v; this.px = null; }
+    getContext() { return (this.ctx = this.ctx || context(this)); }
     toBlob(done, mime) { done({ type: mime || 'image/png', size: this.width * this.height }); }
   }
 
@@ -249,4 +327,4 @@ function boot() {
   return { ...dom, app: dom.window.ImageEditor, core };
 }
 
-module.exports = { boot, event };
+module.exports = { boot, event, patternAt };

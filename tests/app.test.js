@@ -567,8 +567,9 @@ test('colour: a good value is taken, a bad one is refused and the box put back',
   assert.equal(h.isError(), false);
   h.click('tool-pipette');
   h.drag([[10, 10]]);
-  assert.match(h.status(), /^Nothing to pick there/);
-  assert.equal(h.state.color, '#102030');
+  assert.equal(h.status(), 'Picked #64a01e at 10, 10');
+  assert.equal(h.state.color, '#64a01e', 'the colour the opened picture has there');
+  assert.equal(h.$('color-hex').value, '#64a01e');
 });
 
 test('brush boxes take odd values without breaking a stroke', async () => {
@@ -655,7 +656,7 @@ test('Reset, Escape and undo drop changes that are only shown; a slider back at 
   h.type('adj-saturation', 40, 'input');
   h.click('btn-adjust-reset');
   assert.equal(h.$('adj-saturation').value, '0');
-  assert.equal(h.status(), 'Light and colour set back to zero');
+  assert.equal(h.status(), 'Light and colour set back to zero. Redo brings the changes back');
   h.type('adj-hue', 90, 'input');
   h.key('Escape');
   assert.equal(h.$('adj-hue').value, '0');
@@ -675,10 +676,15 @@ test('Enter applies the changes, from the image but not from a control', async (
   await h.open();
   const steps = h.steps();
   h.type('adj-brightness', 10, 'input');
-  h.key('Enter', {}, h.$('adj-brightness'));
+  h.key('Enter', {}, h.$('btn-layer-add'));
+  h.key('Enter', {}, h.$('scale-keep'));
+  h.key('Enter', {}, h.$('layer-opacity'));
   assert.equal(h.steps(), steps);
   h.key('Enter');
   assert.equal(h.steps(), steps + 1);
+  h.type('adj-brightness', 10, 'input');
+  h.key('Enter', {}, h.$('adj-brightness'));
+  assert.equal(h.steps(), steps + 2, 'a slider of the group keeps the focus after a drag, so Enter there applies');
 });
 
 test('any other action applies the shown changes first, as a step of their own', async () => {
@@ -774,7 +780,8 @@ test('Compare shows the layer as it was, and lets go when anything changes', asy
   h.type('adj-brightness', 25, 'input');
   h.click('btn-adjust-compare');
   assert.equal(h.$('btn-adjust-compare').getAttribute('aria-pressed'), 'true');
-  assert.equal(h.status(), 'Showing the layer as it was');
+  assert.equal(h.status(), 'Showing the layer as it was. Press Compare again for the changes');
+  assert.equal(h.$('adjust-scope').textContent, 'Showing as it was: pic');
   h.click('btn-adjust-compare');
   assert.equal(h.$('btn-adjust-compare').getAttribute('aria-pressed'), 'false');
   h.click('btn-adjust-compare');
@@ -791,7 +798,10 @@ test('a hidden layer cannot be adjusted', async () => {
   await h.open();
   h.row(0).box.click();
   assert.deepEqual(h.disabled('adj-brightness', 'curve-channel', 'btn-curve-reset'), [true, true, true]);
-  assert.equal(h.$('adjust-scope').textContent, 'Applies to: pic (hidden: show it first)');
+  assert.equal(h.$('adjust-scope').textContent, 'Hidden layer, show it first: pic');
+  assert.equal(h.$('curve').classList.contains('off'), true);
+  assert.equal(h.$('curve').getAttribute('aria-disabled'), 'true');
+  assert.equal(h.$('curve').tabIndex, -1);
   h.type('adj-brightness', 25, 'input'); // even past the disabled slider
   assert.equal(h.$('adj-brightness').value, '0');
   curveEvent(h, 'pointerdown', 100, 150);
@@ -818,7 +828,12 @@ test('curve: click adds a point, drag moves it, double-click removes it', async 
   assert.equal(h.$('curve-point').textContent, 'Point 1 of 2: 0 gives 0');
   assert.deepEqual(h.disabled('btn-curve-reset', 'btn-adjust-apply'), [true, true]);
   curveEvent(h, 'dblclick', 0, 0);
-  assert.equal(h.status(), 'A curve keeps at least two points');
+  assert.equal(h.status(), 'Error: The first and last point stay. Move them instead');
+  curveEvent(h, 'pointerdown', 100, 150);
+  curveEvent(h, 'pointerup', 100, 150);
+  curveEvent(h, 'dblclick', 0, 0);
+  curveEvent(h, 'dblclick', 255, 255);
+  assert.equal(h.$('curve-point').textContent, 'Point 2 of 3: 100 gives 150', 'the end points stay with three points too');
 });
 
 test('curve: each channel has its own, and Reset curve straightens only the one shown', async () => {
@@ -863,7 +878,11 @@ test('curve: the keyboard picks, moves, adds and removes points', async () => {
   press('Delete');
   assert.equal(h.$('curve-point').textContent, 'Point 1 of 2: 0 gives 0');
   press('Delete');
-  assert.equal(h.status(), 'A curve keeps at least two points');
+  assert.equal(h.status(), 'Error: The first and last point stay. Move them instead');
+  press('End');
+  assert.equal(h.$('curve-point').textContent, 'Point 2 of 2: 255 gives 245');
+  assert.equal(press('Home').defaultPrevented, true);
+  assert.equal(h.$('curve-point').textContent, 'Point 1 of 2: 0 gives 0');
   assert.equal(press('b').defaultPrevented, false, 'other keys pass');
   assert.equal(h.$('btn-adjust-apply').disabled, false, 'the last point was lowered');
   const steps = h.steps();
@@ -882,4 +901,213 @@ test('a curve takes at most sixteen points', async () => {
   curveEvent(h, 'pointerdown', 232, 100);
   assert.equal(h.status(), 'Error: A curve can have at most 16 points');
   assert.match(h.$('curve-point').textContent, /of 16:/);
+  const ev = event('keydown', { key: 'Insert' });
+  h.$('curve').dispatchEvent(ev);
+  assert.equal(h.status(), 'Error: A curve can have at most 16 points', 'the same reason from the keyboard');
+});
+
+// ---------- the picture itself (see fake-dom.js for what it can and cannot see) ----------
+
+const Adjust = require('../src/adjust.js');
+const { patternAt } = require('./fake-dom.js');
+
+// One pixel of a canvas, as [r, g, b, a].
+const pixelOf = (canvas, x, y) => Array.from(canvas.getContext('2d').getImageData(x, y, 1, 1).data);
+const SPOTS = [[0, 0], [10, 10], [37, 61], [99, 79]];
+
+test('an opened picture is on its layer, in its snapshot and in what is saved', async () => {
+  const h = start();
+  await h.open(100, 80);
+  for (const [x, y] of SPOTS) {
+    assert.deepEqual(pixelOf(h.state.pix.get(1), x, y), patternAt(x, y));
+    assert.deepEqual(pixelOf(h.state.snaps.get(1).canvas, x, y), patternAt(x, y));
+  }
+  assert.notEqual(h.state.pix.get(1), h.state.snaps.get(1).canvas, 'the snapshot is a copy, not the layer itself');
+});
+
+test('light and colour: the layer shows the change, Compare and Reset all put the old pixels back', async () => {
+  const h = start();
+  await h.open(100, 80);
+  const layer = h.state.pix.get(1);
+  const want = (x, y, settings) => Array.from(Adjust.apply(Uint8ClampedArray.from(patternAt(x, y)), settings));
+  h.type('adj-brightness', 50, 'input');
+  h.type('adj-hue', 120, 'input');
+  const settings = { brightness: 50, hue: 120 };
+  for (const [x, y] of SPOTS) {
+    assert.deepEqual(pixelOf(layer, x, y), want(x, y, settings), 'shown at ' + x + ', ' + y);
+    assert.notDeepEqual(pixelOf(layer, x, y), patternAt(x, y));
+    assert.deepEqual(pixelOf(h.state.snaps.get(1).canvas, x, y), patternAt(x, y), 'the snapshot is untouched');
+  }
+  h.click('btn-adjust-compare');
+  for (const [x, y] of SPOTS) assert.deepEqual(pixelOf(layer, x, y), patternAt(x, y), 'comparing');
+  h.click('btn-adjust-compare');
+  for (const [x, y] of SPOTS) assert.deepEqual(pixelOf(layer, x, y), want(x, y, settings), 'changes again');
+  h.click('btn-adjust-reset');
+  for (const [x, y] of SPOTS) assert.deepEqual(pixelOf(layer, x, y), patternAt(x, y), 'reset');
+  h.type('adj-contrast', 40, 'input');
+  h.type('adj-contrast', 0, 'input');
+  for (const [x, y] of SPOTS) assert.deepEqual(pixelOf(layer, x, y), patternAt(x, y), 'slider back at zero');
+  assert.equal(h.status(), 'Light and colour: nothing is changed');
+});
+
+test('light and colour: Apply records the changed pixels, undo and redo bring each state back', async () => {
+  const h = start();
+  await h.open(100, 80);
+  const want = (x, y) => Array.from(Adjust.apply(Uint8ClampedArray.from(patternAt(x, y)), { saturation: -100, red: 40 }));
+  h.type('adj-saturation', -100, 'input');
+  h.type('adj-red', 40, 'input');
+  h.click('btn-adjust-compare');           // even while the old picture is shown
+  h.click('btn-adjust-apply');
+  for (const [x, y] of SPOTS) {
+    assert.deepEqual(pixelOf(h.state.pix.get(1), x, y), want(x, y));
+    assert.deepEqual(pixelOf(h.state.snaps.get(1).canvas, x, y), want(x, y), 'recorded');
+  }
+  h.click('btn-undo');
+  for (const [x, y] of SPOTS) assert.deepEqual(pixelOf(h.state.pix.get(1), x, y), patternAt(x, y), 'undone');
+  h.click('btn-redo');
+  for (const [x, y] of SPOTS) assert.deepEqual(pixelOf(h.state.pix.get(1), x, y), want(x, y), 'redone');
+});
+
+test('light and colour: a change applied on the way into another action is the picture that action works on', async () => {
+  const h = start();
+  await h.open(100, 80);
+  const want = Array.from(Adjust.apply(Uint8ClampedArray.from(patternAt(10, 10)), { brightness: -30 }));
+  h.type('adj-brightness', -30, 'input');
+  h.click('btn-adjust-compare');
+  h.click('btn-layer-duplicate');
+  assert.deepEqual(pixelOf(h.state.pix.get(1), 10, 10), want);
+  assert.deepEqual(pixelOf(h.state.pix.get(2), 10, 10), want, 'the copy is of the changed layer');
+  assert.equal(h.status(), 'Applied light and colour to pic. Added pic copy');
+});
+
+test('a status line says so when shown changes were applied on the way', async () => {
+  const h = start();
+  await h.open();
+  h.click('btn-layer-add');
+  h.row(1).button.click();
+  h.type('adj-hue', 30, 'input');
+  assert.equal(h.status(), 'Light and colour changes are shown on pic. Apply keeps them, Reset all drops them');
+  h.row(0).button.click();
+  assert.equal(h.status(), 'Applied light and colour to pic. Active layer: Layer 2');
+  h.row(1).button.click();
+  assert.equal(h.status(), 'Active layer: pic', 'said once only');
+  h.type('adj-hue', 30, 'input');
+  h.click('btn-adjust-apply');
+  assert.equal(h.status(), 'Applied light and colour to pic');
+  h.click('btn-layer-add');
+  assert.equal(h.status(), 'Added Layer 3');
+});
+
+test('Redo does nothing over shown changes, and brings dropped ones back', async () => {
+  const h = start();
+  await h.open(100, 80);
+  h.click('btn-layer-add');
+  h.row(0).box.click();                  // a step that does not touch the bottom layer's pixels
+  h.click('btn-undo');
+  h.row(1).button.click();
+  assert.equal(h.$('btn-redo').disabled, false);
+  h.type('adj-brightness', 50, 'input');
+  const shown = pixelOf(h.state.pix.get(1), 10, 10);
+  const steps = h.steps();
+  h.key('y', { ctrlKey: true });
+  assert.equal(h.steps(), steps, 'nothing was redone');
+  assert.equal(h.$('adj-brightness').value, '50');
+  assert.deepEqual(pixelOf(h.state.pix.get(1), 10, 10), shown);
+  assert.equal(h.app.unsaved(), true);
+
+  h.key('Escape');
+  assert.deepEqual(pixelOf(h.state.pix.get(1), 10, 10), patternAt(10, 10));
+  assert.equal(h.$('btn-redo').disabled, false);
+  assert.match(h.$('btn-redo').title, /bring the light and colour changes back/);
+  h.key('y', { ctrlKey: true });
+  assert.equal(h.$('adj-brightness').value, '50');
+  assert.deepEqual(pixelOf(h.state.pix.get(1), 10, 10), shown, 'the dropped changes are shown again');
+  assert.equal(h.steps(), steps);
+  assert.equal(h.$('btn-adjust-apply').disabled, false);
+  assert.match(h.$('btn-undo').title, /drop the light and colour changes/);
+
+  h.click('btn-adjust-reset');
+  h.click('btn-layer-add');              // something else was done: the dropped changes are gone
+  h.row(1).button.click();
+  h.key('y', { ctrlKey: true });
+  assert.equal(h.$('adj-brightness').value, '0');
+  assert.equal(h.$('btn-redo').title, 'Redo (Ctrl+Y)');
+});
+
+test('an action with nothing to do leaves shown changes alone', async () => {
+  const h = start();
+  await h.open(100, 80);
+  h.type('adj-brightness', 20, 'input');
+  const steps = h.steps();
+  // Past the disabled buttons, as a key or a script could.
+  for (const id of ['btn-layer-remove', 'btn-layer-up', 'btn-layer-down', 'btn-merge-down', 'btn-scale', 'btn-extend', 'btn-crop-apply']) {
+    h.$(id).dispatchEvent(event('click'));
+    assert.equal(h.steps(), steps, id);
+    assert.equal(h.$('btn-adjust-apply').disabled, false, id);
+  }
+  h.type('crop-w', 5000);
+  h.click('btn-crop-apply');
+  assert.equal(h.steps(), steps, 'a crop to the whole image');
+  assert.equal(h.$('adj-brightness').value, '20');
+});
+
+test('a straight curve with an extra point is no change', async () => {
+  const h = start();
+  await h.open();
+  curveEvent(h, 'pointerdown', 100, 100);
+  curveEvent(h, 'pointerup', 100, 100);
+  assert.equal(h.$('curve-point').textContent, 'Point 2 of 3: 100 gives 100');
+  assert.equal(h.$('btn-adjust-apply').disabled, true);
+  assert.equal(h.app.unsaved(), false);
+  assert.equal(h.$('btn-curve-reset').disabled, false, 'the extra point can still be taken away');
+  h.click('btn-curve-reset');
+  assert.equal(h.$('curve-point').textContent, 'Point 1 of 2: 0 gives 0');
+  assert.equal(h.status(), 'Straightened the curve for all colours');
+});
+
+test('Enter and Escape mean the shown changes before a crop rectangle', async () => {
+  const h = start();
+  await h.open(100, 80);
+  h.type('crop-w', 40);
+  h.type('adj-brightness', 20, 'input');
+  h.key('Enter');
+  assert.equal(h.size(), '100x80');
+  assert.equal(h.status(), 'Applied light and colour to pic');
+  h.key('Enter');
+  assert.equal(h.size(), '40x80');
+  h.type('crop-w', 20);
+  h.type('adj-brightness', 20, 'input');
+  h.key('Escape');
+  assert.equal(h.$('adj-brightness').value, '0');
+  assert.deepEqual(h.state.crop, { x: 0, y: 0, width: 20, height: 80 });
+  h.key('Escape');
+  assert.equal(h.state.crop, null);
+});
+
+test('a button that turns itself off hands the focus on', async () => {
+  const h = start();
+  await h.open();
+  h.type('adj-brightness', 20, 'input');
+  h.$('btn-adjust-apply').focus();
+  h.click('btn-adjust-apply');
+  assert.equal(h.document.activeElement, h.$('adj-brightness'));
+  h.type('adj-brightness', 20, 'input');
+  h.$('btn-adjust-reset').focus();
+  h.click('btn-adjust-reset');
+  assert.equal(h.document.activeElement, h.$('adj-brightness'));
+  curveEvent(h, 'pointerdown', 100, 150);
+  curveEvent(h, 'pointerup', 100, 150);
+  h.$('btn-curve-reset').focus();
+  h.click('btn-curve-reset');
+  assert.equal(h.document.activeElement, h.$('curve'));
+});
+
+test('the values beside the sliders: signed, and hue in degrees', async () => {
+  const h = start();
+  await h.open();
+  h.type('adj-hue', 40, 'input');
+  h.type('adj-contrast', -7, 'input');
+  assert.equal(h.$('adj-hue-out').textContent, '+40°');
+  assert.equal(h.$('adj-contrast-out').textContent, '-7');
+  assert.equal(h.$('adj-red-out').textContent, '0');
 });

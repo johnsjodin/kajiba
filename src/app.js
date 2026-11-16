@@ -46,9 +46,15 @@
   let stampCache = { key: '', canvas: null };
   let checker = null;
 
+  // Said first in the next status line, when shown light and colour changes
+  // were applied on the way into another action.
+  let statusPrefix = '';
+
   // An error is told by a word as well as by colour.
   function setStatus(text, isError) {
-    $('status').textContent = (isError ? 'Error: ' : '') + text;
+    const line = statusPrefix + (isError ? 'Error: ' : '') + text;
+    statusPrefix = '';
+    if ($('status').textContent !== line) $('status').textContent = line;
     $('status').classList.toggle('error', !!isError);
   }
 
@@ -113,9 +119,12 @@
   // changed, or is 'all'.
   function commit(label, changed) {
     let ids = changed === 'all' ? state.doc.layers.map((layer) => layer.id) : changed;
+    droppedAdjust = null;
     // Light and colour changes that were still only shown become part of this
     // step, so that what is on screen and what is recorded never part ways.
-    // (The actions apply them as a step of their own first; this is the net.)
+    // The actions apply them as a step of their own first (begin()), so this
+    // net should never catch anything. It cannot redraw them itself: the
+    // caller may already have rebuilt the layer's canvas.
     if (adjust) {
       const id = adjust.layerId;
       adjust = null;
@@ -144,6 +153,7 @@
   function restore(entry) {
     const was = state.doc;
     adjust = null;
+    droppedAdjust = null;
     adjSettings = Adjust.defaults();
     const s = entry.state;
     for (const layer of s.doc.layers) {
@@ -178,7 +188,11 @@
   }
 
   function redo() {
-    if (state.busy || drag || adjust || !Undo.canRedo(state.history)) return;
+    // Nothing is redone over changes that are only shown; changes that were
+    // just dropped come back first.
+    if (state.busy || drag || adjust) return;
+    if (droppedAdjust && bringBackAdjust()) return;
+    if (!Undo.canRedo(state.history)) return;
     state.history = Undo.redo(state.history);
     restore(Undo.current(state.history));
     setStatus('Redid: ' + Undo.current(state.history).label);
@@ -333,7 +347,7 @@
       show.title = 'Show or hide this layer';
       show.setAttribute('aria-label', 'Show ' + layer.name);
       show.addEventListener('change', () => {
-        settleAdjust();
+        settleAdjust(true);
         state.doc = Layers.set(state.doc, layer.id, { visible: show.checked });
         commit(show.checked ? 'Show layer' : 'Hide layer', []);
         setStatus((show.checked ? 'Showing ' : 'Hid ') + layer.name);
@@ -351,7 +365,10 @@
       button.append(name, info);
       button.title = layer.name;
       button.addEventListener('click', () => {
-        if (layer.id !== state.doc.active) settleAdjust();
+        if (layer.id !== state.doc.active) {
+          settleAdjust(true);
+          droppedAdjust = null;
+        }
         // Which layer is active is not an undo step of its own; it travels with the next one.
         state.doc = Layers.setActive(state.doc, layer.id);
         renderAll();
@@ -391,12 +408,18 @@
     $('btn-open').disabled = state.busy;
     $('btn-paste').disabled = state.busy;
     $('btn-undo').disabled = state.busy || !(adjust || Undo.canUndo(state.history));
-    $('btn-redo').disabled = state.busy || !!adjust || !Undo.canRedo(state.history);
+    $('btn-redo').disabled = state.busy || !!adjust || !(droppedAdjust || Undo.canRedo(state.history));
+    $('btn-undo').title = adjust ? 'Undo: drop the light and colour changes (Ctrl+Z)' : 'Undo (Ctrl+Z)';
+    $('btn-redo').title = droppedAdjust ? 'Redo: bring the light and colour changes back (Ctrl+Y)' : 'Redo (Ctrl+Y)';
     // Light and colour work on a layer that shows; what is only shown so far can be applied, dropped or compared.
     const adjustable = !none && Layers.activeLayer(doc).visible;
     for (const key of ADJUST_SLIDERS) $('adj-' + key).disabled = !adjustable;
     $('curve-channel').disabled = !adjustable;
-    $('btn-curve-reset').disabled = !adjustable || Adjust.isIdentityCurve(curvePoints());
+    $('btn-curve-reset').disabled = !adjustable || (curvePoints().length === 2 && Adjust.isIdentityCurve(curvePoints()));
+    // The curve box follows the sliders: dimmed and out of the tab order when it cannot be used.
+    $('curve').classList.toggle('off', !adjustable);
+    $('curve').setAttribute('aria-disabled', String(!adjustable));
+    $('curve').tabIndex = adjustable ? 0 : -1;
     for (const id of ['btn-adjust-apply', 'btn-adjust-reset', 'btn-adjust-compare']) $(id).disabled = state.busy || !adjust;
     $('btn-copy').disabled = none;
     $('btn-save').disabled = none;
@@ -529,7 +552,7 @@
       if (files.length) setStatus('That is not an image this app can read', true);
       return;
     }
-    settleAdjust();
+    settleAdjust(true);
     setBusy(true);
     const notes = [];
     let added = 0;
@@ -640,7 +663,7 @@
 
   async function save() {
     if (state.busy || !state.doc) return;
-    settleAdjust();
+    settleAdjust(true);
     try {
       const entry = Undo.current(state.history);
       const made = await buildImage($('save-format').value, $('save-quality').value);
@@ -654,7 +677,7 @@
 
   async function copyImage() {
     if (state.busy || !state.doc) return;
-    settleAdjust();
+    settleAdjust(true);
     try {
       const entry = Undo.current(state.history);
       const made = await buildImage('png');
@@ -671,7 +694,7 @@
   const ready = () => !!state.doc && !state.busy && !drag;
   // The gate of every action that changes the image: light and colour changes
   // that are only shown so far are applied first, as a step of their own.
-  const begin = () => ready() && (settleAdjust(), true);
+  const begin = () => ready() && (settleAdjust(true), true);
 
   function addLayer() {
     if (!begin()) return;
@@ -691,7 +714,8 @@
   }
 
   function removeLayer() {
-    if (!begin() || state.doc.layers.length <= 1) return;
+    if (!ready() || state.doc.layers.length <= 1) return;
+    settleAdjust(true);
     const name = Layers.activeLayer(state.doc).name;
     state.doc = Layers.remove(state.doc, state.doc.active);
     commit('Remove layer', []);
@@ -699,9 +723,9 @@
   }
 
   function moveLayer(delta) {
-    if (!begin()) return;
+    if (!ready() || Layers.move(state.doc, state.doc.active, delta) === state.doc) return;
+    settleAdjust(true);
     const moved = Layers.move(state.doc, state.doc.active, delta);
-    if (moved === state.doc) return;
     state.doc = moved;
     commit(delta > 0 ? 'Move layer up' : 'Move layer down', []);
     setStatus('Moved ' + Layers.activeLayer(state.doc).name + (delta > 0 ? ' up' : ' down'));
@@ -710,10 +734,11 @@
   // The upper layer is painted into the lower one with its own opacity and
   // blend mode; the lower one keeps its settings.
   function mergeDown() {
-    if (!begin()) return;
+    if (!ready()) return;
     const upper = Layers.activeLayer(state.doc);
-    const merged = upper.visible ? Layers.mergeDown(state.doc, state.doc.active) : null;
-    if (!merged) return;
+    if (!upper.visible || Layers.indexOf(state.doc, upper.id) <= 0) return;
+    settleAdjust(true);
+    const merged = Layers.mergeDown(state.doc, state.doc.active);
     const ctx = state.pix.get(merged.lower).getContext('2d');
     ctx.save();
     ctx.globalAlpha = upper.opacity;
@@ -773,21 +798,24 @@
   }
 
   function applyCrop() {
-    if (!begin() || !state.crop) return;
+    if (!ready() || !state.crop) return;
     const c = state.crop;
     if (c.width === state.doc.width && c.height === state.doc.height) {
       setCrop(null);
       setStatus('The rectangle covers the whole image: nothing to crop');
       return;
     }
+    settleAdjust(true);
     if (reshape(c.width, c.height, (ctx, old) => ctx.drawImage(old, -c.x, -c.y), 'Crop')) {
       setStatus('Cropped to ' + c.width + ' × ' + c.height);
     }
   }
 
   function scaleImage() {
-    if (!begin()) return;
+    if (!ready()) return;
     const { width, height } = scaleTarget();
+    if (width === state.doc.width && height === state.doc.height) return;
+    settleAdjust(true);
     const draw = (ctx, old) => {
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(old, 0, 0, width, height);
@@ -825,12 +853,14 @@
   // The new area is transparent on every layer; with a fill colour, the bottom
   // layer gets the colour there (and only there).
   function extendCanvas() {
-    if (!begin()) return;
+    if (!ready()) return;
     const plan = extendPlan();
     if (!plan) {
       setStatus('Too large: a side can be at most ' + Layers.MAX_SIDE + ' pixels', true);
       return;
     }
+    if (plan.width === state.doc.width && plan.height === state.doc.height) return;
+    settleAdjust(true);
     const old = { width: state.doc.width, height: state.doc.height };
     const fill = $('add-fill').value === 'color' ? state.color : null;
     const draw = (ctx, canvas, index) => {
@@ -852,14 +882,16 @@
 
   const ADJUST_SLIDERS = ['brightness', 'contrast', 'saturation', 'hue', 'red', 'green', 'blue'];
   const CURVE_COLOURS = { rgb: '#e4e7ee', r: '#ff6b6b', g: '#6bd58a', b: '#5fb3ff' };
+  const CURVE_NAMES = { rgb: 'All', r: 'Red', g: 'Green', b: 'Blue' };
   const CURVE_PAD = 7;      // room inside the curve box, so the end points can be seen and grabbed
-  const CURVE_REACH = 9;    // how near a click must be to take hold of a point, in screen pixels
+  const CURVE_REACH = 12;   // how near a click must be to take hold of a point, in screen pixels
 
   // The changes are shown on the active layer at once, but are not part of it
-  // until they are applied. While they are only shown, `adjust` holds the
-  // layer as it was: { layerId, source, out, compare }.
+  // until they are applied. While they are only shown, `adjust` holds what is
+  // needed to redraw them: { layerId, source, out, compare }.
   let adjust = null;
   let adjSettings = Adjust.defaults();   // what the sliders and the curves say
+  let droppedAdjust = null;              // changes just dropped, which Redo brings back: { layerId, settings }
   let curvePoint = 0;                    // the selected point of the curve shown
   let curveDrag = false;
   let adjustQueued = false;
@@ -868,17 +900,26 @@
   const curvePoints = () => adjSettings.curves[curveChannel()];
   const canAdjust = () => ready() && Layers.activeLayer(state.doc).visible;
 
+  // The layer exactly as it was at the last step, drawn from its snapshot.
+  function showOriginal(id) {
+    const ctx = state.pix.get(id).getContext('2d');
+    ctx.save();
+    ctx.globalCompositeOperation = 'copy';
+    ctx.drawImage(state.snaps.get(id).canvas, 0, 0);
+    ctx.restore();
+    touch();
+  }
+
   // Draws the layer with the changes, or (to compare) as it was.
   function showAdjust(compare) {
     if (!adjust) return;
     adjust.compare = compare;
-    const ctx = state.pix.get(adjust.layerId).getContext('2d');
     if (compare) {
-      ctx.putImageData(adjust.source, 0, 0);
-    } else {
-      Adjust.apply(adjust.source.data, adjSettings, adjust.out.data);
-      ctx.putImageData(adjust.out, 0, 0);
+      showOriginal(adjust.layerId);
+      return;
     }
+    Adjust.apply(adjust.source.data, adjSettings, adjust.out.data);
+    state.pix.get(adjust.layerId).getContext('2d').putImageData(adjust.out, 0, 0);
     touch();
   }
 
@@ -894,11 +935,12 @@
 
   // A slider or a curve has changed; adjSettings already holds the new values.
   function adjustChanged() {
+    droppedAdjust = null;
     if (Adjust.isIdentity(adjSettings)) {
       if (adjust) {
-        state.pix.get(adjust.layerId).getContext('2d').putImageData(adjust.source, 0, 0);
+        showOriginal(adjust.layerId);
         adjust = null;
-        touch();
+        setStatus('Light and colour: nothing is changed');
       }
     } else {
       if (!adjust) {
@@ -913,61 +955,101 @@
           };
         } catch (err) {
           adjSettings = Adjust.defaults();
-          setStatus('Not enough memory to change the light and colour of this layer', true);
+          setStatus('Could not read this layer to change its light and colour (' + err.message + ')', true);
         }
       }
       if (adjust) {
         adjust.compare = false;
         queueAdjust();
-        setStatus('Light and colour changes are shown on ' + Layers.get(state.doc, adjust.layerId).name + '. Apply keeps them, Reset drops them');
+        setStatus('Light and colour changes are shown on ' + Layers.get(state.doc, adjust.layerId).name + '. Apply keeps them, Reset all drops them');
       }
     }
     renderAdjust();
     renderControls();
   }
 
-  // Makes the changes part of the layer, as one undo step. True when there were any.
-  function settleAdjust() {
+  // Makes the changes part of the layer, as one undo step. True when there were
+  // any. `onTheWay` says another action asked for it: the next status line then
+  // starts by telling that it happened.
+  function settleAdjust(onTheWay) {
     if (!adjust) return false;
     showAdjust(false);
     const id = adjust.layerId;
     adjust = null;
     adjSettings = Adjust.defaults();
     curvePoint = 0;
+    $('curve-channel').value = 'rgb';
     commit('Light and colour', [id]);
-    setStatus('Applied light and colour to ' + Layers.get(state.doc, id).name);
+    const said = 'Applied light and colour to ' + Layers.get(state.doc, id).name;
+    setStatus(said);
+    if (onTheWay) {
+      statusPrefix = said + '. ';
+      Promise.resolve().then(() => { statusPrefix = ''; });
+    }
     return true;
   }
 
   // Drops the changes: the layer is as it was, and everything is back at zero.
+  // Redo brings them back, until something else is done.
   function dropAdjust() {
     if (adjust) {
-      state.pix.get(adjust.layerId).getContext('2d').putImageData(adjust.source, 0, 0);
+      droppedAdjust = { layerId: adjust.layerId, settings: adjSettings };
+      showOriginal(adjust.layerId);
       adjust = null;
-      touch();
     }
     adjSettings = Adjust.defaults();
     curvePoint = 0;
+    $('curve-channel').value = 'rgb';
     renderAdjust();
     renderControls();
-    setStatus('Light and colour set back to zero');
+    setStatus('Light and colour set back to zero' + (droppedAdjust ? '. Redo brings the changes back' : ''));
+  }
+
+  // Redo after a drop: the same changes, shown again. False when there is nothing to bring back.
+  function bringBackAdjust() {
+    const dropped = droppedAdjust;
+    droppedAdjust = null;
+    if (!dropped || !canAdjust() || state.doc.active !== dropped.layerId) return false;
+    adjSettings = dropped.settings;
+    adjustChanged();
+    if (adjust) setStatus('Brought the light and colour changes back. Apply keeps them, Reset all drops them');
+    return !!adjust;
   }
 
   const signed = (v) => (v > 0 ? '+' : '') + v;
 
+  // Writes a text only when it is new, so that a screen reader is not told the same thing again.
+  function setText(id, text) {
+    if ($(id).textContent !== text) $(id).textContent = text;
+  }
+
   function renderAdjust() {
     for (const key of ADJUST_SLIDERS) {
       $('adj-' + key).value = adjSettings[key];
-      $('adj-' + key + '-out').textContent = signed(adjSettings[key]);
+      setText('adj-' + key + '-out', signed(adjSettings[key]) + (key === 'hue' ? '°' : ''));
     }
     const layer = state.doc ? Layers.activeLayer(state.doc) : null;
-    $('adjust-scope').textContent = 'Applies to: ' + (layer ? layer.name + (layer.visible ? '' : ' (hidden: show it first)') : 'no layer');
-    const points = curvePoints();
+    let scope = 'Applies to: no layer';
+    if (layer && !layer.visible) scope = 'Hidden layer, show it first: ' + layer.name;
+    else if (adjust && adjust.compare) scope = 'Showing as it was: ' + layer.name;
+    else if (layer) scope = 'Applies to: ' + layer.name;
+    setText('adjust-scope', scope);
+
+    const channel = curveChannel();
+    for (const option of Array.from($('curve-channel').options)) {
+      const changed = !Adjust.isIdentityCurve(adjSettings.curves[option.value] || Adjust.identityCurve());
+      setTextOf(option, (CURVE_NAMES[option.value] || option.value) + (changed ? ' (changed)' : ''));
+    }
+    const points = adjSettings.curves[channel];
     curvePoint = Math.max(0, Math.min(curvePoint, points.length - 1));
     const p = points[curvePoint];
-    $('curve-point').textContent = 'Point ' + (curvePoint + 1) + ' of ' + points.length + ': ' + p.x + ' gives ' + p.y;
+    setText('curve-point', 'Point ' + (curvePoint + 1) + ' of ' + points.length + ': ' + p.x + ' gives ' + p.y);
     $('btn-adjust-compare').setAttribute('aria-pressed', String(!!adjust && adjust.compare));
     drawCurve();
+  }
+
+  function setTextOf(el, text) {
+    if (el.textContent !== text) el.textContent = text;
   }
 
   function drawCurve() {
@@ -986,8 +1068,16 @@
     const ih = h - 2 * CURVE_PAD;
     const sx = (x) => CURVE_PAD + (x / 255) * iw;
     const sy = (y) => CURVE_PAD + (1 - y / 255) * ih;
+
+    // Dark to light along the bottom: which way the tones run.
+    const tones = c.createLinearGradient(sx(0), 0, sx(255), 0);
+    tones.addColorStop(0, '#000');
+    tones.addColorStop(1, '#fff');
+    c.fillStyle = tones;
+    c.fillRect(sx(0), h - 4, iw, 3);
+
     c.lineWidth = 1;
-    c.strokeStyle = '#262a33';
+    c.strokeStyle = '#353a46';
     c.beginPath();
     for (let i = 0; i <= 4; i++) {
       c.moveTo(Math.round(sx(i * 63.75)) + 0.5, sy(255));
@@ -1002,10 +1092,9 @@
     c.lineTo(sx(255), sy(255));
     c.stroke();
 
-    const channel = curveChannel();
     const points = curvePoints();
     const lut = Adjust.curveLut(points);
-    c.strokeStyle = CURVE_COLOURS[channel];
+    c.strokeStyle = CURVE_COLOURS[curveChannel()];
     c.lineWidth = 1.5;
     c.beginPath();
     for (let x = 0; x < 256; x++) {
@@ -1041,6 +1130,31 @@
     adjustChanged();
   }
 
+  // The first and the last point hold the curve's ends: they move but do not go.
+  function removeCurvePoint(index) {
+    const points = curvePoints();
+    if (index <= 0 || index >= points.length - 1) {
+      setStatus('The first and last point stay. Move them instead', true);
+      return;
+    }
+    setCurve(Adjust.removePoint(points, index), index - 1);
+  }
+
+  function addCurvePoint(x, y) {
+    const points = curvePoints();
+    if (points.length >= Adjust.MAX_POINTS) {
+      setStatus('A curve can have at most ' + Adjust.MAX_POINTS + ' points', true);
+      return false;
+    }
+    if (points.some((p) => p.x === Math.round(x))) {
+      setStatus('There is a point there already', true);
+      return false;
+    }
+    const added = Adjust.addPoint(points, x, y);
+    setCurve(added.points, added.index);
+    return true;
+  }
+
   for (const key of ADJUST_SLIDERS) {
     $('adj-' + key).addEventListener('input', () => {
       if (canAdjust()) {
@@ -1056,32 +1170,32 @@
     curvePoint = 0;
     renderAdjust();
     renderControls();
+    setStatus('Curve for ' + (curveChannel() === 'rgb' ? 'all colours' : CURVE_NAMES[curveChannel()].toLowerCase()));
   });
 
   $('curve').addEventListener('pointerdown', (ev) => {
     if (!canAdjust() || ev.button !== 0) return;
     const v = curveValue(ev);
-    const points = curvePoints();
-    const hit = Adjust.hitPoint(points, v.x, v.y, v.rx, v.ry);
+    const hit = Adjust.hitPoint(curvePoints(), v.x, v.y, v.rx, v.ry);
     if (hit >= 0) {
       curvePoint = hit;
       renderAdjust();
-    } else {
-      const added = Adjust.addPoint(points, v.x, v.y);
-      if (added.index < 0) {
-        setStatus('A curve can have at most ' + Adjust.MAX_POINTS + ' points', true);
-        return;
-      }
-      setCurve(added.points, added.index);
+    } else if (!addCurvePoint(v.x, v.y)) {
+      return;
     }
     curveDrag = true;
     try { $('curve').setPointerCapture(ev.pointerId); } catch (err) { /* not capturable */ }
   });
 
   $('curve').addEventListener('pointermove', (ev) => {
-    if (!curveDrag || !canAdjust()) return;
+    if (!canAdjust()) return;
     const v = curveValue(ev);
-    setCurve(Adjust.movePoint(curvePoints(), curvePoint, v.x, v.y), curvePoint);
+    if (curveDrag) {
+      setCurve(Adjust.movePoint(curvePoints(), curvePoint, v.x, v.y), curvePoint);
+    } else {
+      // A hand over a point that can be taken hold of.
+      $('curve').classList.toggle('over-point', Adjust.hitPoint(curvePoints(), v.x, v.y, v.rx, v.ry) >= 0);
+    }
   });
 
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
@@ -1091,14 +1205,8 @@
   $('curve').addEventListener('dblclick', (ev) => {
     if (!canAdjust()) return;
     const v = curveValue(ev);
-    const points = curvePoints();
-    const hit = Adjust.hitPoint(points, v.x, v.y, v.rx, v.ry);
-    if (hit < 0) return;
-    if (points.length <= 2) {
-      setStatus('A curve keeps at least two points');
-      return;
-    }
-    setCurve(Adjust.removePoint(points, hit), Math.max(0, hit - 1));
+    const hit = Adjust.hitPoint(curvePoints(), v.x, v.y, v.rx, v.ry);
+    if (hit >= 0) removeCurvePoint(hit);
   });
 
   // The curve from the keyboard: pick a point, move it, add one, remove one.
@@ -1107,48 +1215,53 @@
     const points = curvePoints();
     const p = points[curvePoint];
     const step = ev.shiftKey ? 10 : 1;
-    if (ev.key === 'PageDown' || ev.key === 'PageUp') {
-      curvePoint = Math.max(0, Math.min(points.length - 1, curvePoint + (ev.key === 'PageDown' ? 1 : -1)));
+    const pick = (index) => {
+      curvePoint = Math.max(0, Math.min(points.length - 1, index));
       renderAdjust();
-    } else if (ev.key === 'ArrowLeft') {
-      setCurve(Adjust.movePoint(points, curvePoint, p.x - step, p.y), curvePoint);
-    } else if (ev.key === 'ArrowRight') {
-      setCurve(Adjust.movePoint(points, curvePoint, p.x + step, p.y), curvePoint);
-    } else if (ev.key === 'ArrowUp') {
-      setCurve(Adjust.movePoint(points, curvePoint, p.x, p.y + step), curvePoint);
-    } else if (ev.key === 'ArrowDown') {
-      setCurve(Adjust.movePoint(points, curvePoint, p.x, p.y - step), curvePoint);
-    } else if (ev.key === 'Insert') {
+    };
+    if (ev.key === 'PageDown') pick(curvePoint + 1);
+    else if (ev.key === 'PageUp') pick(curvePoint - 1);
+    else if (ev.key === 'Home') pick(0);
+    else if (ev.key === 'End') pick(points.length - 1);
+    else if (ev.key === 'ArrowLeft') setCurve(Adjust.movePoint(points, curvePoint, p.x - step, p.y), curvePoint);
+    else if (ev.key === 'ArrowRight') setCurve(Adjust.movePoint(points, curvePoint, p.x + step, p.y), curvePoint);
+    else if (ev.key === 'ArrowUp') setCurve(Adjust.movePoint(points, curvePoint, p.x, p.y + step), curvePoint);
+    else if (ev.key === 'ArrowDown') setCurve(Adjust.movePoint(points, curvePoint, p.x, p.y - step), curvePoint);
+    else if (ev.key === 'Insert') {
+      // Halfway to the next point (or the one before), on the curve as it runs now.
       const other = points[curvePoint + 1] || points[curvePoint - 1];
-      const lut = Adjust.curveLut(points);
       const x = Math.round((p.x + other.x) / 2);
-      const added = points.some((q) => q.x === x) ? { index: -1 } : Adjust.addPoint(points, x, lut[x]);
-      if (added.index < 0) setStatus('No room for a point there', true);
-      else setCurve(added.points, added.index);
-    } else if (ev.key === 'Delete' || ev.key === 'Backspace') {
-      if (points.length <= 2) setStatus('A curve keeps at least two points');
-      else setCurve(Adjust.removePoint(points, curvePoint), Math.max(0, curvePoint - 1));
-    } else {
-      return;
-    }
+      addCurvePoint(x, Adjust.curveLut(points)[x]);
+    } else if (ev.key === 'Delete' || ev.key === 'Backspace') removeCurvePoint(curvePoint);
+    else return;
     ev.preventDefault();
     ev.stopPropagation();
   });
 
+  // A button that turns itself off loses the focus to nowhere; these hand it on.
+  function keepFocus(button, next, act) {
+    const had = document.activeElement === button;
+    act();
+    if (had && button.disabled) next.focus();
+  }
+
   $('btn-curve-reset').addEventListener('click', () => {
-    if (canAdjust()) setCurve(Adjust.identityCurve(), 0);
+    if (!canAdjust()) return;
+    const name = curveChannel() === 'rgb' ? 'all colours' : CURVE_NAMES[curveChannel()].toLowerCase();
+    keepFocus($('btn-curve-reset'), $('curve'), () => setCurve(Adjust.identityCurve(), 0));
+    setStatus('Straightened the curve for ' + name);
   });
   $('btn-adjust-apply').addEventListener('click', () => {
-    if (ready()) settleAdjust();
+    if (ready()) keepFocus($('btn-adjust-apply'), $('adj-brightness'), () => settleAdjust());
   });
   $('btn-adjust-reset').addEventListener('click', () => {
-    if (ready()) dropAdjust();
+    if (ready()) keepFocus($('btn-adjust-reset'), $('adj-brightness'), dropAdjust);
   });
   $('btn-adjust-compare').addEventListener('click', () => {
     if (!ready() || !adjust) return;
     showAdjust(!adjust.compare);
     renderAdjust();
-    setStatus(adjust.compare ? 'Showing the layer as it was' : 'Showing the changes');
+    setStatus(adjust.compare ? 'Showing the layer as it was. Press Compare again for the changes' : 'Showing the changes');
   });
 
   // ---------- colour ----------
@@ -1330,10 +1443,10 @@
       pickColor(p);
       next = { kind: 'pick' };
     } else if (state.tool === 'brush' || state.tool === 'eraser') {
-      settleAdjust();
+      settleAdjust(true);
       next = startStroke(p, state.tool === 'eraser');
     } else if (state.tool === 'move') {
-      settleAdjust();
+      settleAdjust(true);
       const layer = Layers.activeLayer(state.doc);
       if (layer.visible) next = { kind: 'move', layerId: layer.id, start: p, dx: 0, dy: 0 };
       else setStatus(layer.name + ' is hidden. Show it to move it', true);
@@ -1481,7 +1594,7 @@
   $('layer-opacity').addEventListener('input', () => {
     if (!state.doc || state.busy) return;
     const percent = Values.int($('layer-opacity').value, 0, 100, 100);
-    settleAdjust();
+    settleAdjust(true);
     $('layer-opacity').value = percent;
     state.doc = Layers.set(state.doc, state.doc.active, { opacity: percent / 100 });
     $('layer-opacity-out').textContent = percent + '%';
@@ -1490,7 +1603,7 @@
   $('layer-opacity').addEventListener('change', () => {
     if (!state.doc || state.busy) return;
     const percent = Values.int($('layer-opacity').value, 0, 100, 100);
-    settleAdjust();
+    settleAdjust(true);
     state.doc = Layers.set(state.doc, state.doc.active, { opacity: percent / 100 });
     commit('Layer opacity', []);
     setStatus(Layers.activeLayer(state.doc).name + ' opacity ' + percent + '%');
@@ -1593,13 +1706,17 @@
     else if (key === ']') nudgeBrush(1.2);
     else if (key === '+' || key === '=') zoomBy(BUTTON_STEP);
     else if (key === '-') zoomBy(1 / BUTTON_STEP);
-    else if (key === 'escape' && state.crop) clearCrop();
+    // Light and colour changes that are only shown are the latest thing done,
+    // so Enter and Escape mean them first, and a crop rectangle after that.
     else if (key === 'escape' && adjust) dropAdjust();
+    else if (key === 'escape' && state.crop) clearCrop();
+    else if (key === 'enter' && adjust && (!onControl(ev) || onAdjustSlider(ev))) { ev.preventDefault(); settleAdjust(); }
     else if (key === 'enter' && state.crop && !onControl(ev)) { ev.preventDefault(); applyCrop(); }
-    else if (key === 'enter' && adjust && !onControl(ev)) { ev.preventDefault(); settleAdjust(); }
   });
 
   const onControl = (ev) => ev.target instanceof Element && !!ev.target.closest('button, input, select');
+  // A slider dragged with the mouse keeps the focus, so Enter there applies what it changed.
+  const onAdjustSlider = (ev) => ev.target instanceof HTMLInputElement && ev.target.type === 'range' && ev.target.id.startsWith('adj-');
 
   // Space held down means "move the view", when the pointer is over the image
   // or no control has the focus; both keydown and keyup are then swallowed, so

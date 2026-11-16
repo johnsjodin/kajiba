@@ -110,6 +110,15 @@ test('curves: one for all channels, and one per channel on top', () => {
   assert.equal(Adjust.isIdentity({ curves: { b: invert } }), false);
 });
 
+test('a straight line with extra points on it still changes nothing', () => {
+  const straight = [{ x: 0, y: 0 }, { x: 60, y: 60 }, { x: 200, y: 200 }, { x: 255, y: 255 }];
+  assert.equal(Adjust.isIdentityCurve(straight), true);
+  assert.equal(Adjust.isIdentity({ curves: { rgb: straight, g: straight } }), true);
+  assert.equal(Adjust.isIdentityCurve([{ x: 0, y: 0 }, { x: 60, y: 61 }, { x: 255, y: 255 }]), false);
+  assert.equal(Adjust.isIdentityCurve([{ x: 1, y: 0 }, { x: 255, y: 255 }]), false);
+  assert.equal(Adjust.isIdentityCurve('nonsense'), true);
+});
+
 test('cleanCurve makes any list usable', () => {
   const line = Adjust.identityCurve();
   for (const bad of [null, undefined, 'abc', 42, {}, [], [{ x: 5, y: 5 }], [null, 7, 'x'], [{ x: NaN, y: 1 }, { x: 2, y: Infinity }]]) {

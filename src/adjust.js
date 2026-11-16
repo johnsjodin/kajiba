@@ -32,9 +32,10 @@
     return out.length >= 2 ? out : identityCurve();
   }
 
+  // Whether the curve changes nothing: every input gives itself, however many
+  // points lie along the straight line.
   function isIdentityCurve(points) {
-    const p = cleanCurve(points);
-    return p.length === 2 && p[0].x === 0 && p[0].y === 0 && p[1].x === 255 && p[1].y === 255;
+    return curveLut(points).every((v, i) => v === i);
   }
 
   function defaults() {
