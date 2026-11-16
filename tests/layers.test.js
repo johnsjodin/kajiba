@@ -92,7 +92,8 @@ test('set takes only usable values', () => {
 
 test('names are cleaned', () => {
   assert.equal(Layers.cleanName('  a \n\t b  ', 'x'), 'a b');
-  assert.equal(Layers.cleanName(String.fromCharCode(0, 0x202e, 0x200b, 0xfeff), 'x'), 'x');
+  assert.equal(Layers.cleanName(String.fromCharCode(0, 0x202e, 0x200b, 0xfeff, 0x2066, 0x2069, 0x061c), 'x'), 'x');
+  assert.equal(Layers.cleanName('a' + String.fromCharCode(0x2067) + 'b', 'x'), 'a b');
   assert.equal(Layers.cleanName('', 'x'), 'x');
   assert.equal(Layers.cleanName(null, 'x'), 'x');
   assert.equal(Layers.cleanName(42, 'x'), '42');

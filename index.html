@@ -19,8 +19,9 @@
   <button id="btn-redo" title="Redo (Ctrl+Y)">Redo</button>
   <span class="divider"></span>
   <button id="btn-copy" title="Copy the whole image, all layers merged, to the clipboard (Ctrl+C)">Copy</button>
+  <span class="group">
   <label for="save-format">Save as</label>
-  <select id="save-format" aria-label="File format">
+  <select id="save-format">
     <option value="png" selected>PNG</option>
     <option value="jpeg">JPEG</option>
     <option value="webp">WebP</option>
@@ -28,10 +29,11 @@
   <input id="save-quality" type="number" min="1" max="100" step="1" value="95" aria-label="Quality" title="Quality for JPEG and WebP, 1 to 100. WebP at 100 is lossless">
   <span class="unit">%</span>
   <button id="btn-save" title="Save the whole image, all layers merged (Ctrl+S)">Save</button>
+  </span>
 </header>
 
 <main>
-  <section id="stage">
+  <section id="stage" aria-label="Image and tools">
     <div id="toolbar">
       <div id="tool-buttons" role="group" aria-label="Tool">
         <button id="tool-brush" data-tool="brush" title="Paint on the active layer (B)">Brush</button>
@@ -55,7 +57,7 @@
       <input id="color-hex" type="text" value="#000000" maxlength="7" spellcheck="false" aria-label="Colour as hex">
     </div>
     <div id="view-wrap">
-      <canvas id="view"></canvas>
+      <canvas id="view" role="img" aria-label="No image loaded">The image being edited</canvas>
       <div id="drop-hint">Drop an image here, paste one with Ctrl+V, or click Open</div>
     </div>
     <div id="viewbar">
@@ -74,10 +76,9 @@
     <p id="help">The wheel zooms. Hold Space and drag, or drag with the middle button, to move the view. B brush, E eraser, I pipette, V move, C crop. [ and ] change the brush size. A dropped or pasted image becomes a new layer.</p>
   </section>
 
-  <aside id="tools">
+  <aside id="tools" aria-label="Layers, crop, image and canvas">
     <fieldset>
       <legend>Layers</legend>
-      <ol id="layer-list"></ol>
       <div class="row">
         <button id="btn-layer-add" title="Add an empty layer above the active one">Add</button>
         <button id="btn-layer-duplicate" title="Add a copy of the active layer above it">Duplicate</button>
@@ -88,9 +89,10 @@
         <button id="btn-layer-down" title="Move the active layer down the stack">Move down</button>
       </div>
       <div class="row">
-        <button id="btn-merge-down" title="Paint the active layer into the layer below it">Merge down</button>
+        <button id="btn-merge-down" title="Paint the active layer into the layer below it (not a hidden layer)">Merge down</button>
         <button id="btn-flatten" title="Make one layer of everything that shows">Flatten</button>
       </div>
+      <ol id="layer-list"></ol>
     </fieldset>
 
     <fieldset>
@@ -104,7 +106,7 @@
 
     <fieldset>
       <legend>Crop</legend>
-      <p id="crop-info" class="note">Pick the Crop tool and drag a rectangle on the image, or type one here.</p>
+      <p id="crop-info" class="note">Drag a rectangle with the Crop tool, or type one.</p>
       <div class="row">
         <label>Left <input id="crop-x" type="number" min="0" step="1"></label>
         <label>Top <input id="crop-y" type="number" min="0" step="1"></label>
@@ -151,7 +153,7 @@
       <label class="wide">Fill the new area with
         <select id="add-fill">
           <option value="transparent" selected>Nothing (transparent)</option>
-          <option value="color">The colour above, on the bottom layer</option>
+          <option value="color">The brush colour, on the bottom layer</option>
         </select>
       </label>
       <p id="add-info" class="note">No change.</p>

@@ -23,7 +23,7 @@
 
   // Control characters, zero-width characters and text direction marks, by code point.
   const invisible = (c) => c <= 0x1f || (c >= 0x7f && c <= 0x9f) || (c >= 0x200b && c <= 0x200f)
-    || (c >= 0x2028 && c <= 0x202e) || c === 0xfeff;
+    || (c >= 0x2028 && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069) || c === 0x061c || c === 0xfeff;
 
   // A layer name fit to show: no control characters, single spaces, not too long.
   function cleanName(text, fallback) {

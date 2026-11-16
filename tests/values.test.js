@@ -45,6 +45,9 @@ test('baseName makes hostile names safe', () => {
   assert.equal(Values.baseName('../../etc/passwd'), 'passwd');
   assert.equal(Values.baseName('a<b>c:d"e|f?g*h.png'), 'abcdefgh');
   assert.equal(Values.baseName(String.fromCharCode(0, 0x202e) + 'gnp.exe'), 'gnp');
+  for (const mark of [0x061c, 0x200e, 0x202a, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069]) {
+    assert.equal(Values.baseName('a' + String.fromCharCode(mark) + 'b.png'), 'ab', mark.toString(16));
+  }
   assert.equal(Values.baseName('...'), 'image');
   assert.equal(Values.baseName('.png'), 'image');
   assert.equal(Values.baseName(''), 'image');

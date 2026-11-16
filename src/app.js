@@ -35,6 +35,7 @@
 
   let drag = null;        // the pointer action in progress; kept here, not in pointer capture
   let spaceDown = false;
+  let fitted = true;      // the view still shows the whole image, so it follows the window's size
   let compDirty = true;
   let renderQueued = false;
   let scaleShown = '';
@@ -44,8 +45,9 @@
   let stampCache = { key: '', canvas: null };
   let checker = null;
 
+  // An error is told by a word as well as by colour.
   function setStatus(text, isError) {
-    $('status').textContent = text;
+    $('status').textContent = (isError ? 'Error: ' : '') + text;
     $('status').classList.toggle('error', !!isError);
   }
 
@@ -139,7 +141,8 @@
     for (const id of Array.from(state.pix.keys())) {
       if (!Layers.get(s.doc, id)) state.pix.delete(id);
     }
-    state.doc = s.doc;
+    // The layer being worked on stays the active one when the step has it too.
+    state.doc = was ? Layers.setActive(s.doc, was.active) : s.doc;
     state.name = s.name;
     state.snaps = new Map(s.snaps);
     state.crop = null;
@@ -168,11 +171,13 @@
   function fit() {
     if (!state.doc) return;
     state.view = Geom.fitView(state.doc.width, state.doc.height, wrap.clientWidth, wrap.clientHeight, FIT_MARGIN);
+    fitted = true;
     requestRender();
   }
 
   function zoomBy(factor, px, py) {
     if (!state.doc) return;
+    fitted = false;
     const x = px === undefined ? wrap.clientWidth / 2 : px;
     const y = py === undefined ? wrap.clientHeight / 2 : py;
     state.view = Geom.zoomAt(state.view, factor, x, y);
@@ -181,6 +186,7 @@
 
   function zoomTo(zoom) {
     if (!state.doc) return;
+    fitted = false;
     state.view = Geom.zoomTo(state.view, zoom, wrap.clientWidth / 2, wrap.clientHeight / 2);
     requestRender();
   }
@@ -235,6 +241,10 @@
     g.imageSmoothingEnabled = zoom < 2;
     g.imageSmoothingQuality = 'high';
     g.drawImage(composite(), x, y, dw, dh);
+    // A thin line around the image, so the edge of a transparent one can be seen.
+    g.lineWidth = 1;
+    g.strokeStyle = '#596173';
+    g.strokeRect(Math.round(x) - 0.5, Math.round(y) - 0.5, Math.round(dw) + 1, Math.round(dh) + 1);
 
     if (state.crop) {
       const c = state.crop;
@@ -273,7 +283,11 @@
 
   // ---------- panels ----------
 
-  const blendLabel = (mode) => (mode === 'source-over' ? 'Normal' : mode.charAt(0).toUpperCase() + mode.slice(1).replace(/-/g, ' '));
+  const blendLabel = (mode) => {
+    if (mode === 'source-over') return 'Normal';
+    const words = mode.replace(/-/g, ' ').replace('color', 'colour');
+    return words.charAt(0).toUpperCase() + words.slice(1);
+  };
   const megabytes = (bytes) => (bytes / 1048576).toFixed(bytes < 10485760 ? 1 : 0) + ' MB';
 
   function layerInfo(layer) {
@@ -285,6 +299,9 @@
 
   function renderLayerList() {
     const list = $('layer-list');
+    // The list is rebuilt, so the focus is handed to the same layer's new element.
+    const focused = list.contains(document.activeElement) ? document.activeElement : null;
+    const refocus = focused ? { id: focused.dataset.layer, tag: focused.tagName } : null;
     list.textContent = '';
     if (!state.doc) return;
     // Top of the stack first, the way it is seen.
@@ -313,13 +330,18 @@
       info.className = 'layer-info';
       info.textContent = layerInfo(layer);
       button.append(name, info);
+      button.title = layer.name;
       button.addEventListener('click', () => {
         // Which layer is active is not an undo step of its own; it travels with the next one.
         state.doc = Layers.setActive(state.doc, layer.id);
         renderAll();
+        setStatus('Active layer: ' + layer.name);
       });
+      show.dataset.layer = layer.id;
+      button.dataset.layer = layer.id;
       item.append(show, button);
       list.appendChild(item);
+      if (refocus && refocus.id === String(layer.id)) (refocus.tag === 'INPUT' ? show : button).focus();
     }
   }
 
@@ -367,7 +389,13 @@
     $('btn-layer-remove').disabled = none || count <= 1;
     $('btn-layer-up').disabled = none || at === count - 1;
     $('btn-layer-down').disabled = none || at <= 0;
-    $('btn-merge-down').disabled = none || at <= 0;
+    // A hidden layer is left out of Flatten, Save and Copy, so it is not merged either.
+    $('btn-merge-down').disabled = none || at <= 0 || !layer.visible;
+    const paints = state.tool === 'brush' || state.tool === 'eraser';
+    for (const id of ['brush-size', 'brush-hardness', 'brush-opacity']) $(id).disabled = none || !paints;
+    view.setAttribute('aria-label', doc
+      ? 'Image, ' + doc.width + ' by ' + doc.height + ' pixels, ' + count + (count === 1 ? ' layer' : ' layers')
+      : 'No image loaded');
     const plain = layer && layer.visible && layer.opacity === 1 && layer.blend === 'source-over';
     $('btn-flatten').disabled = none || (count === 1 && plain);
     for (const id of ['layer-name', 'layer-opacity', 'layer-blend']) $(id).disabled = none;
@@ -397,7 +425,7 @@
     $('crop-h').value = c ? c.height : '';
     $('crop-info').textContent = c
       ? 'Crop to ' + c.width + ' × ' + c.height + ' pixels.'
-      : 'Pick the Crop tool and drag a rectangle on the image, or type one here.';
+      : 'Drag a rectangle with the Crop tool, or type one.';
   }
 
   function renderAll() {
@@ -407,7 +435,7 @@
       ? state.name + ', ' + doc.width + ' × ' + doc.height + ', ' + doc.layers.length + (doc.layers.length === 1 ? ' layer' : ' layers')
       : 'No image loaded';
     $('ro-size').textContent = doc ? doc.width + ' × ' + doc.height : '-';
-    $('ro-undo').textContent = doc ? state.history.index + ', ' + megabytes(Undo.bytes(state.history)) : '-';
+    $('ro-undo').textContent = doc ? state.history.index + ' (' + megabytes(Undo.bytes(state.history)) + ')' : '-';
 
     renderLayerList();
     const layer = doc ? Layers.activeLayer(doc) : null;
@@ -456,7 +484,10 @@
   // Reads image files. With `asLayers`, they go on top of the open image;
   // otherwise the first one replaces it (which undo brings back).
   async function addImages(files, asLayers, pastedName) {
-    if (state.busy || drag) return;
+    if (state.busy || drag) {
+      if (files.length) setStatus('Busy with something else. Try again in a moment', true);
+      return;
+    }
     const images = files.filter((file) => Values.looksLikeImage(file.name, file.type));
     if (!images.length) {
       if (files.length) setStatus('That is not an image this app can read', true);
@@ -479,12 +510,12 @@
         }
         try {
           const layerName = pastedName || Values.baseName(file.name);
+          if (!Layers.validSize(bitmap.width, bitmap.height)) {
+            notes.push(shown + ' is too large (' + bitmap.width + ' × ' + bitmap.height + '; a side can be at most ' + Layers.MAX_SIDE + ')');
+            failed = true;
+            continue;
+          }
           if (!state.doc || (!asLayers && added === 0)) {
-            if (!Layers.validSize(bitmap.width, bitmap.height)) {
-              notes.push(shown + ' is too large (' + bitmap.width + ' × ' + bitmap.height + '; a side can be at most ' + Layers.MAX_SIDE + ')');
-              failed = true;
-              continue;
-            }
             newDocument(bitmap, pastedName ? 'pasted' : file.name, layerName);
             notes.push('Opened ' + shown + ', ' + bitmap.width + ' × ' + bitmap.height);
           } else {
@@ -544,18 +575,22 @@
 
   async function saveBlob(blob, name, description, mime, ext) {
     if (window.showSaveFilePicker) {
+      let handle = null;
       try {
-        const handle = await window.showSaveFilePicker({
+        handle = await window.showSaveFilePicker({
           suggestedName: name,
           types: [{ description, accept: { [mime]: ['.' + ext] } }],
         });
+      } catch (err) {
+        if (err.name === 'AbortError') return null;
+        // The dialog could not be shown: fall back to a plain download below.
+      }
+      if (handle) {
+        // A file that was picked but could not be written is an error, not a reason to download a second copy.
         const w = await handle.createWritable();
         await w.write(blob);
         await w.close();
         return handle.name;
-      } catch (err) {
-        if (err.name === 'AbortError') return null;
-        // Otherwise fall back to a plain download below.
       }
     }
     const a = document.createElement('a');
@@ -631,7 +666,7 @@
   function mergeDown() {
     if (!ready()) return;
     const upper = Layers.activeLayer(state.doc);
-    const merged = Layers.mergeDown(state.doc, state.doc.active);
+    const merged = upper.visible ? Layers.mergeDown(state.doc, state.doc.active) : null;
     if (!merged) return;
     const ctx = state.pix.get(merged.lower).getContext('2d');
     ctx.save();
@@ -663,14 +698,19 @@
     }
     const resized = width !== state.doc.width || height !== state.doc.height;
     const pix = new Map();
-    state.doc.layers.forEach((layer, index) => {
+    for (const [index, layer] of state.doc.layers.entries()) {
       const canvas = makeCanvas(width, height);
       const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        // The browser could not make the canvas: leave the image as it was.
+        setStatus('Not enough memory for ' + width + ' × ' + height + ' with ' + state.doc.layers.length + ' layers', true);
+        return false;
+      }
       ctx.save();
       draw(ctx, state.pix.get(layer.id), index);
       ctx.restore();
       pix.set(layer.id, canvas);
-    });
+    }
     state.doc = Layers.resize(state.doc, width, height);
     state.pix = pix;
     state.crop = null;
@@ -689,6 +729,11 @@
   function applyCrop() {
     if (!ready() || !state.crop) return;
     const c = state.crop;
+    if (c.width === state.doc.width && c.height === state.doc.height) {
+      setCrop(null);
+      setStatus('The rectangle covers the whole image: nothing to crop');
+      return;
+    }
     if (reshape(c.width, c.height, (ctx, old) => ctx.drawImage(old, -c.x, -c.y), 'Crop')) {
       setStatus('Cropped to ' + c.width + ' × ' + c.height);
     }
@@ -920,6 +965,11 @@
 
   view.addEventListener('pointerdown', (ev) => {
     if (!state.doc || state.busy || drag) return;
+    // A box being typed in takes its value first (its change event comes with
+    // the blur), before a drag starts and would make it wait.
+    // Working on the image also takes the focus off the controls, so that Enter,
+    // Escape and Space then mean the image and not the button last clicked.
+    if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) document.activeElement.blur();
     const s = screenPoint(ev);
     const p = imagePoint(s);
     let next = null;
@@ -933,7 +983,9 @@
     } else if (state.tool === 'brush' || state.tool === 'eraser') {
       next = startStroke(p, state.tool === 'eraser');
     } else if (state.tool === 'move') {
-      next = { kind: 'move', layerId: state.doc.active, start: p, dx: 0, dy: 0 };
+      const layer = Layers.activeLayer(state.doc);
+      if (layer.visible) next = { kind: 'move', layerId: layer.id, start: p, dx: 0, dy: 0 };
+      else setStatus(layer.name + ' is hidden. Show it to move it', true);
     } else if (state.tool === 'crop') {
       next = { kind: 'crop', start: p };
       setCrop(null);
@@ -954,7 +1006,10 @@
       const p = imagePoint(s);
       $('ro-pointer').textContent = Math.floor(p.x) + ', ' + Math.floor(p.y);
       if (drag && !state.busy) {
-        if (drag.kind === 'pan') state.view = { ...drag.view, x: drag.view.x + s.x - drag.from.x, y: drag.view.y + s.y - drag.from.y };
+        if (drag.kind === 'pan') {
+          state.view = { ...drag.view, x: drag.view.x + s.x - drag.from.x, y: drag.view.y + s.y - drag.from.y };
+          fitted = false;
+        }
         else if (drag.kind === 'pick') pickColor(p);
         else if (drag.kind === 'stroke') extendStroke(drag, p);
         else if (drag.kind === 'move') showMove(drag, p);
@@ -1127,16 +1182,24 @@
   for (const side of ['left', 'top', 'right', 'bottom']) $('add-' + side).addEventListener('input', renderControls);
   $('btn-extend').addEventListener('click', extendCanvas);
 
-  $('color').addEventListener('input', () => setColor($('color').value));
+  $('color').addEventListener('input', () => {
+    if (setColor($('color').value)) setStatus('Colour ' + state.color);
+  });
   $('color-hex').addEventListener('change', () => {
-    if (!setColor($('color-hex').value)) {
+    if (setColor($('color-hex').value)) {
+      setStatus('Colour ' + state.color);
+    } else {
       $('color-hex').value = state.color;
       setStatus('A colour is written as #rrggbb, for example #ff8800', true);
     }
   });
   $('brush-size').addEventListener('input', requestRender);
+  // A value outside the range is put right in the box, so the box shows what the brush uses.
+  $('brush-size').addEventListener('change', () => { $('brush-size').value = brushSize(); });
+  $('brush-hardness').addEventListener('change', () => { $('brush-hardness').value = Math.round(brushHardness() * 100); });
+  $('brush-opacity').addEventListener('change', () => { $('brush-opacity').value = Math.round(brushOpacity() * 100); });
 
-  new ResizeObserver(requestRender).observe(wrap);
+  new ResizeObserver(() => (fitted ? fit() : requestRender())).observe(wrap);
 
   // ---------- keyboard ----------
 
@@ -1157,7 +1220,8 @@
     if (state.busy) return;
     const ctrl = ev.ctrlKey || ev.metaKey;
     const key = ev.key.toLowerCase();
-    const text = ev.target instanceof HTMLInputElement && ev.target.type === 'text';
+    // In a box that takes typing, Ctrl+Z belongs to the box.
+    const text = ev.target instanceof HTMLInputElement && (ev.target.type === 'text' || ev.target.type === 'number');
     if (ctrl && key === 's') { ev.preventDefault(); save(); return; }
     if (ctrl && !text && (key === 'y' || (key === 'z' && ev.shiftKey))) { ev.preventDefault(); redo(); return; }
     if (ctrl && !text && key === 'z') { ev.preventDefault(); undo(); return; }
@@ -1171,17 +1235,22 @@
     else if (key === '+' || key === '=') zoomBy(BUTTON_STEP);
     else if (key === '-') zoomBy(1 / BUTTON_STEP);
     else if (key === 'escape' && state.crop) clearCrop();
-    else if (key === 'enter' && state.crop && !(ev.target instanceof HTMLButtonElement)) { ev.preventDefault(); applyCrop(); }
+    else if (key === 'enter' && state.crop && !onControl(ev)) { ev.preventDefault(); applyCrop(); }
   });
 
-  // Space held down means "move the view". Swallowing both keydown and keyup
-  // keeps a focused button from also being clicked. A text box keeps its spaces.
+  const onControl = (ev) => ev.target instanceof Element && !!ev.target.closest('button, input, select');
+
+  // Space held down means "move the view", when the pointer is over the image
+  // or no control has the focus; both keydown and keyup are then swallowed, so
+  // that a focused button is not also clicked. Otherwise Space belongs to the
+  // control that has the focus (press a button, tick a box, open a list).
   function onSpace(ev) {
     if (ev.code !== 'Space') return;
-    if (ev.target instanceof HTMLInputElement && ev.target.type === 'text') return;
+    const down = ev.type === 'keydown';
+    if (!spaceDown && (!down || (onControl(ev) && !state.pointer))) return;
+    if (!spaceDown && ev.target instanceof HTMLInputElement && ev.target.type === 'text') return;
     ev.preventDefault();
     ev.stopPropagation();
-    const down = ev.type === 'keydown';
     if (down === spaceDown) return;
     spaceDown = down;
     renderControls();

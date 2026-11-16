@@ -22,7 +22,7 @@ Open `index.html` in Chrome (double-click it). Drop an image on the page, paste 
 
 Every layer is as large as the canvas. A pasted or dropped picture is placed in the middle of a new layer at its own size; what does not fit on the canvas is cut off, so extend the canvas first if you need the room.
 
-The tools work on the active layer, the one marked in the list. Merge down paints the active layer into the one below it, with its opacity and blend mode. Flatten makes one layer of everything that shows.
+The tools work on the active layer, the one marked in the list. Merge down paints the active layer into the one below it, with its opacity and blend mode; a hidden layer cannot be merged. Flatten makes one layer of everything that shows.
 
 ## Canvas
 
@@ -39,7 +39,7 @@ Save and Copy take the whole image with all visible layers merged.
 ## Mouse and keyboard
 
 - Wheel: zoom around the pointer. Ctrl+0: show the whole image. Ctrl+1: 100%. Plus and minus: zoom in and out
-- Hold Space and drag, or drag with the middle button: move the view
+- Hold Space and drag, or drag with the middle button: move the view. With the pointer away from the image, Space presses the control that has the focus instead
 - B brush, E eraser, I pipette, V move, C crop
 - [ and ]: smaller and larger brush
 - Alt+click with the brush or the eraser: pick a colour

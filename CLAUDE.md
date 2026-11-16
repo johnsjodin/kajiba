@@ -35,6 +35,11 @@ ES-moduler, inget `fetch` i appens egna flöden).
 - **Alla knappars avstängda läge sätts på ett ställe**, `renderControls()`, som körs efter varje
   ändring. Dragläget hålls i variabeln `drag`, inte i pekarfångsten (syntetiska pekhändelser går
   inte att fånga).
+- **Mellanslag är panorering bara när pekaren är över bilden eller ingen kontroll har fokus.** Annars
+  hör det till kontrollen (kryssrutor går bara att nå med mellanslag). Ett klick på ritytan tar
+  fokus från kontrollerna, så Enter, Escape och mellanslag sedan gäller bilden.
+- **Lagerlistan byggs om vid varje ändring**; fokus lämnas tillbaka till samma lagers nya element.
+- **Ångra behåller det aktiva lagret** om det finns i steget man går till.
 - **JPEG har ingen genomskinlighet** och läggs på vitt. WebP med kvalitet 100 är förlustfri
   (kontrollerad värde för värde mot PNG).
 
@@ -49,5 +54,11 @@ med ffprobe eller pixel för pixel. Lägg provbilden i `tmp/` så serveras den d
   för vyn: ladda sidan med `requestAnimationFrame` ersatt av `setTimeout` innan appens skript körs.
 - Urklipp (Copy, Paste-knappen), spardialogen och öppning med dubbelklick går inte att prova genom
   automation: sidan måste ha fokus.
+
+**Efter varje etapp körs `uicheck` och `codecheck`** (John, 2026-11-16), innan etappen räknas som
+klar. Skillarna är skrivna för Orreriet; här gäller: UI-agenten får appens adress och
+`ImageEditor.openUrl` i sin brief, granskarna får hela etappens diff, rapporterna hamnar i
+`docs/ux-review-<datum>.md` och `docs/review/<datum>-code.md` / `-security.md` med kopia i arkivet.
+Provservern nekar anrop från andra värdnamn och skrivningar från andra ursprung.
 
 Planen för kommande etapper: `docs/plan.md` (kopia i `C:\docs-archive\CKG\image-editor\`).

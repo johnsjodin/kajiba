@@ -12,7 +12,20 @@ const PORT = Number(process.argv[2]) || 8766;
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp' };
 const MAX_UPLOAD = 256 * 1024 * 1024;
 
+// Only this server's own pages may use it: a request under another host name
+// (DNS rebinding) or a write sent by another site's page is refused.
+const HOSTS = ['127.0.0.1:' + PORT, 'localhost:' + PORT];
+const ORIGINS = HOSTS.map((host) => 'http://' + host);
+
 http.createServer((req, res) => {
+  if (!HOSTS.includes(req.headers.host)) {
+    res.writeHead(403).end('Wrong host');
+    return;
+  }
+  if (req.method !== 'GET' && !ORIGINS.includes(req.headers.origin)) {
+    res.writeHead(403).end('Wrong origin');
+    return;
+  }
   const url = new URL(req.url, 'http://localhost');
   let rel;
   try {

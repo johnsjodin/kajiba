@@ -40,7 +40,10 @@ header {
 
 h1 { margin: 0; font-size: 16px; font-weight: 600; }
 
-#file-name { color: var(--muted); margin-left: 8px; }
+#file-name { color: var(--muted); margin-left: 8px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Controls that belong together stay on one row when the header wraps. */
+.group { display: inline-flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
 
 .spacer { flex: 1; }
 
@@ -126,6 +129,11 @@ main { flex: 1; display: flex; min-height: 0; }
 #readout { display: flex; gap: 6px 14px; margin: 0; flex-wrap: wrap; }
 #readout dt { color: var(--muted); }
 #readout dd { margin: 0 0 0 -8px; font-variant-numeric: tabular-nums; }
+/* Room for the longest value, so the readout does not slide as the values change. */
+#ro-zoom { min-width: 5ch; }
+#ro-size { min-width: 11ch; }
+#ro-pointer { min-width: 10ch; }
+#ro-undo { min-width: 12ch; }
 
 #help { margin: 0; color: var(--muted); font-size: 12px; }
 
@@ -159,6 +167,9 @@ legend { padding: 0 4px; font-weight: 600; }
 
 .note { margin: 0; color: var(--muted); font-size: 12px; }
 
+/* Two lines' room, so the fields below do not move when the text changes. */
+#crop-info { min-height: 2.8em; }
+
 #layer-list {
   margin: 0;
   padding: 0;
@@ -167,14 +178,17 @@ legend { padding: 0 4px; font-weight: 600; }
   display: flex;
   flex-direction: column;
   gap: 4px;
-  max-height: 260px;
+  max-height: 268px;
   overflow-y: auto;
+  /* Room for the focus ring, which the scrolling box would otherwise cut off. */
+  padding: 4px;
+  margin: -4px;
 }
 
 #layer-list:empty::before { content: "No layers yet"; color: var(--muted); font-size: 12px; }
 
 #layer-list li { display: flex; align-items: center; gap: 8px; }
-#layer-list input[type="checkbox"] { width: 16px; height: 16px; margin: 0 0 0 2px; flex: none; }
+#layer-list input[type="checkbox"] { width: 24px; height: 24px; margin: 0; flex: none; }
 
 #layer-list button {
   flex: 1;
