@@ -1,0 +1,53 @@
+# Image Editor
+
+Johns lilla bildredigerare för att piffa upp genererade bilder (porträtt från Forge) utan att öppna
+Krita: lager, pensel, beskärning, större duk, och bilden in och ut via urklipp. Syskon till
+`apps/audio-editor` och `apps/video-editor` och byggd likadant: vanilla JS, ingen build, inga
+beroenden, bara Chromium. Öppnas genom att dubbelklicka `index.html`, därför klassiska skript (inga
+ES-moduler, inget `fetch` i appens egna flöden).
+
+- `src/layers.js`: ren lagerstack (dokumentet är en storlek och en lista lager, nederst först; lägg
+  till, ta bort, duplicera, ordna om, slå ihop, platta till). Pixlarna bor inte här. Inga
+  webbläsar-API:er; körs i node-testerna. Ändrar aldrig sin indata.
+- `src/geom.js`: ren geometri (beskärningsrektangel, skalning med proportioner, utökad duk, zoom och
+  panorering, var penseln sätter sina stämplar längs ett drag).
+- `src/values.js`: läser det som kommer utifrån: tal ur rutor, hexfärger, filnamn, filtyper.
+- `src/undo.js`: ångra-historik med minnesgräns. Heter `Undo` och inte `History`, eftersom
+  `window.History` redan finns i webbläsaren.
+- `src/app.js`: gränssnitt, ritning, verktyg, in och ut. `window.ImageEditor` finns för prov från
+  konsolen (`openUrl(url)` öppnar en bild utan fildialog, `addUrl(url)` lägger den som nytt lager,
+  `buildImage('png' | 'jpeg' | 'webp', kvalitet)` ger filen utan spardialog).
+
+## Hur det hänger ihop
+
+- **Alla lager är lika stora som duken.** Varje lager är en canvas i `state.pix`, med lagrets id som
+  nyckel. En inklistrad bild ritas in mitt på ett nytt lager; det som inte får plats kapas.
+- **Ångra bygger på hela tillstånd som delar ögonblicksbilder.** Efter varje åtgärd tar `commit()`
+  en kopia av de lager som ändrats; tillstånden i historiken pekar på samma kopia för lager som
+  inte rörts. `Undo` räknar varje kopia en gång och släpper de äldsta stegen över 512 MB eller 100
+  steg. Att öppna en ny bild är också ett steg, så ångra tar tillbaka den förra.
+- **Ett penseldrag samlas för sig och läggs på lagret som en bit**, så opaciteten gäller hela draget
+  hur det än korsar sig självt. Stämplarna hamnar i en grå täckningsmask där den ljusaste vinner
+  (`lighten`), och masken blir dragets alfa. Utan det blev en mjuk pensel nästan hård, eftersom
+  stämplarna byggde på varandra (mätt 2026-11-16).
+- **Blandningslägen kräver en egen sammanslagen bild** (`composite()`): ritas lagren rakt på vyn
+  blandas de med rutmönstret. Samma bild används för spara, kopiera och pipetten.
+- **Alla knappars avstängda läge sätts på ett ställe**, `renderControls()`, som körs efter varje
+  ändring. Dragläget hålls i variabeln `drag`, inte i pekarfångsten (syntetiska pekhändelser går
+  inte att fånga).
+- **JPEG har ingen genomskinlighet** och läggs på vitt. WebP med kvalitet 100 är förlustfri
+  (kontrollerad värde för värde mot PNG).
+
+Tester: `npm test` (node:test, inga paket). UI och kod på engelska.
+
+Prov i webbläsaren kräver http: `node tests/dev-server.js` serverar mappen på 127.0.0.1:8766 och
+tar emot `POST /tmp/<namn>`, så att en sparad bild kan läggas i `tmp/` (gitignorerad) och granskas
+med ffprobe eller pixel för pixel. Lägg provbilden i `tmp/` så serveras den därifrån.
+
+- **I en dold webbläsarpanel står `requestAnimationFrame` still**, så vyn ritas aldrig om och ett
+  prov som väntar på en bildruta hänger sig. Allt utom själva ritningen av vyn går att prova ändå;
+  för vyn: ladda sidan med `requestAnimationFrame` ersatt av `setTimeout` innan appens skript körs.
+- Urklipp (Copy, Paste-knappen), spardialogen och öppning med dubbelklick går inte att prova genom
+  automation: sidan måste ha fokus.
+
+Planen för kommande etapper: `docs/plan.md` (kopia i `C:\docs-archive\CKG\image-editor\`).

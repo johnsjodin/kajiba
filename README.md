@@ -1,0 +1,63 @@
+# Image Editor
+
+A small browser tool for touching up pictures, made for images from image generators: layers, a brush, cropping, a larger canvas, and the picture in and out through the clipboard. Vanilla JavaScript, no build step, no dependencies, Chromium only.
+
+## Run
+
+Open `index.html` in Chrome (double-click it). Drop an image on the page, paste one with Ctrl+V, or click Open.
+
+## Features
+
+- Open, drop or paste an image. In an open image, a dropped or pasted picture becomes a new layer
+- Layers: add, remove, duplicate, reorder, show and hide, rename, opacity, blend mode, merge down, flatten
+- Brush and eraser with size, hardness and opacity. Pipette and colour picker
+- Move a layer by dragging it
+- Crop, scale, rotate a quarter turn, flip
+- Extend the canvas on any side, transparent or filled with a colour
+- Undo and redo for all of it
+- Zoom and pan, with a checkerboard behind what is transparent
+- Save as PNG, JPEG or WebP, or copy the merged image to the clipboard
+
+## Layers
+
+Every layer is as large as the canvas. A pasted or dropped picture is placed in the middle of a new layer at its own size; what does not fit on the canvas is cut off, so extend the canvas first if you need the room.
+
+The tools work on the active layer, the one marked in the list. Merge down paints the active layer into the one below it, with its opacity and blend mode. Flatten makes one layer of everything that shows.
+
+## Canvas
+
+Extend canvas adds pixels on the sides you choose. The new area is transparent on every layer. With the fill set to the colour, the bottom layer gets that colour in the new area.
+
+## Save and copy
+
+Save and Copy take the whole image with all visible layers merged.
+
+- PNG keeps transparency and loses nothing
+- JPEG has no transparency: transparent areas become white
+- WebP keeps transparency. At quality 100 it is lossless
+
+## Mouse and keyboard
+
+- Wheel: zoom around the pointer. Ctrl+0: show the whole image. Ctrl+1: 100%. Plus and minus: zoom in and out
+- Hold Space and drag, or drag with the middle button: move the view
+- B brush, E eraser, I pipette, V move, C crop
+- [ and ]: smaller and larger brush
+- Alt+click with the brush or the eraser: pick a colour
+- Crop tool: drag a rectangle, then Enter to crop or Escape to drop it
+- Ctrl+Z: undo. Ctrl+Y or Ctrl+Shift+Z: redo
+- Ctrl+S: save. Ctrl+C: copy the image. Ctrl+V: paste an image
+
+## Tests
+
+```bash
+npm test
+```
+
+`node tests/dev-server.js` serves the folder on http://127.0.0.1:8766 for trying the app from a test.
+
+## Limits
+
+- An image can be at most 8192 pixels a side
+- Undo keeps up to 100 steps or 512 MB of pixels, whichever comes first; the oldest steps go first
+- Opening a new image replaces the one that is open. Undo brings it back
+- No project file: layers are not kept when you save. Save writes one merged image

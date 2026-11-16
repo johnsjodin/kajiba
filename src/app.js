@@ -1,0 +1,1218 @@
+/* global Layers, Geom, Values, Undo */
+(function () {
+  'use strict';
+
+  const $ = (id) => document.getElementById(id);
+  const view = $('view');
+  const g = view.getContext('2d');
+  const wrap = $('view-wrap');
+
+  const HISTORY_BYTES = 512 * 1024 * 1024; // pixel snapshots kept for undo
+  const HISTORY_STEPS = 100;
+  const FIT_MARGIN = 16;
+  const WHEEL_STEP = 1.15;
+  const BUTTON_STEP = 1.25;
+  const STAMP_SPACING = 0.1;               // of the brush size
+  const TOOLS = ['brush', 'eraser', 'pipette', 'move', 'crop'];
+  const TOOL_KEYS = { b: 'brush', e: 'eraser', i: 'pipette', v: 'move', c: 'crop' };
+
+  // The document is state.doc (see layers.js). Each layer's pixels are a canvas
+  // of the document's size in state.pix, and state.snaps holds a copy of each as
+  // of the last finished action; those copies are what the undo history shares.
+  const state = {
+    doc: null,
+    pix: new Map(),
+    snaps: new Map(),
+    history: Undo.create(HISTORY_BYTES, HISTORY_STEPS),
+    name: 'image',
+    tool: 'brush',
+    color: '#000000',
+    view: { zoom: 1, x: 0, y: 0 },
+    crop: null,
+    pointer: null,   // where the pointer is over the view, in screen pixels
+    busy: false,
+  };
+
+  let drag = null;        // the pointer action in progress; kept here, not in pointer capture
+  let spaceDown = false;
+  let compDirty = true;
+  let renderQueued = false;
+  let scaleShown = '';
+  const comp = document.createElement('canvas');
+  const strokeBuf = document.createElement('canvas');
+  const strokeMask = document.createElement('canvas');
+  let stampCache = { key: '', canvas: null };
+  let checker = null;
+
+  function setStatus(text, isError) {
+    $('status').textContent = text;
+    $('status').classList.toggle('error', !!isError);
+  }
+
+  function setBusy(busy) {
+    state.busy = busy;
+    renderAll();
+  }
+
+  // ---------- pixels ----------
+
+  function makeCanvas(width, height) {
+    const c = document.createElement('canvas');
+    c.width = width;
+    c.height = height;
+    return c;
+  }
+
+  function copyCanvas(source) {
+    const c = makeCanvas(source.width, source.height);
+    c.getContext('2d').drawImage(source, 0, 0);
+    return c;
+  }
+
+  const snapshot = (canvas) => ({ canvas: copyCanvas(canvas), bytes: canvas.width * canvas.height * 4 });
+  const activeCanvas = () => state.pix.get(state.doc.active);
+
+  // Every visible layer drawn in order, each with its opacity and blend mode.
+  function drawLayers(ctx) {
+    for (const layer of state.doc.layers) {
+      if (!layer.visible || layer.opacity <= 0) continue;
+      ctx.globalAlpha = layer.opacity;
+      ctx.globalCompositeOperation = layer.blend;
+      ctx.drawImage(state.pix.get(layer.id), 0, 0);
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  // The merged image, rebuilt only when something changed.
+  function composite() {
+    if (compDirty) {
+      if (comp.width !== state.doc.width || comp.height !== state.doc.height) {
+        comp.width = state.doc.width;
+        comp.height = state.doc.height;
+      }
+      const ctx = comp.getContext('2d');
+      ctx.clearRect(0, 0, comp.width, comp.height);
+      drawLayers(ctx);
+      compDirty = false;
+    }
+    return comp;
+  }
+
+  function touch() {
+    compDirty = true;
+    requestRender();
+  }
+
+  // ---------- history ----------
+
+  // Records the state after an action. `changed` lists the layers whose pixels
+  // changed, or is 'all'.
+  function commit(label, changed) {
+    const ids = changed === 'all' ? state.doc.layers.map((layer) => layer.id) : changed;
+    for (const id of ids) state.snaps.set(id, snapshot(state.pix.get(id)));
+    for (const id of Array.from(state.snaps.keys())) {
+      if (!Layers.get(state.doc, id)) state.snaps.delete(id);
+    }
+    for (const id of Array.from(state.pix.keys())) {
+      if (!Layers.get(state.doc, id)) state.pix.delete(id);
+    }
+    const snaps = new Map(state.snaps);
+    const before = state.history;
+    state.history = Undo.push(before, {
+      label,
+      state: { doc: state.doc, snaps, name: state.name },
+      items: Array.from(snaps.values()).map((snap) => ({ key: snap, bytes: snap.bytes })),
+    });
+    for (const snap of Undo.dropped(before, state.history)) snap.canvas.width = 0; // gives the memory back now
+    compDirty = true;
+    renderAll();
+  }
+
+  function restore(entry) {
+    const was = state.doc;
+    const s = entry.state;
+    for (const layer of s.doc.layers) {
+      const snap = s.snaps.get(layer.id);
+      if (state.snaps.get(layer.id) !== snap || !state.pix.has(layer.id)) state.pix.set(layer.id, copyCanvas(snap.canvas));
+    }
+    for (const id of Array.from(state.pix.keys())) {
+      if (!Layers.get(s.doc, id)) state.pix.delete(id);
+    }
+    state.doc = s.doc;
+    state.name = s.name;
+    state.snaps = new Map(s.snaps);
+    state.crop = null;
+    compDirty = true;
+    if (!was || was.width !== s.doc.width || was.height !== s.doc.height) fit();
+    renderAll();
+  }
+
+  function undo() {
+    if (state.busy || drag || !Undo.canUndo(state.history)) return;
+    const undone = Undo.current(state.history).label;
+    state.history = Undo.undo(state.history);
+    restore(Undo.current(state.history));
+    setStatus('Undid: ' + undone);
+  }
+
+  function redo() {
+    if (state.busy || drag || !Undo.canRedo(state.history)) return;
+    state.history = Undo.redo(state.history);
+    restore(Undo.current(state.history));
+    setStatus('Redid: ' + Undo.current(state.history).label);
+  }
+
+  // ---------- view ----------
+
+  function fit() {
+    if (!state.doc) return;
+    state.view = Geom.fitView(state.doc.width, state.doc.height, wrap.clientWidth, wrap.clientHeight, FIT_MARGIN);
+    requestRender();
+  }
+
+  function zoomBy(factor, px, py) {
+    if (!state.doc) return;
+    const x = px === undefined ? wrap.clientWidth / 2 : px;
+    const y = py === undefined ? wrap.clientHeight / 2 : py;
+    state.view = Geom.zoomAt(state.view, factor, x, y);
+    requestRender();
+  }
+
+  function zoomTo(zoom) {
+    if (!state.doc) return;
+    state.view = Geom.zoomTo(state.view, zoom, wrap.clientWidth / 2, wrap.clientHeight / 2);
+    requestRender();
+  }
+
+  function requestRender() {
+    if (renderQueued) return;
+    renderQueued = true;
+    requestAnimationFrame(() => {
+      renderQueued = false;
+      renderView();
+    });
+  }
+
+  function checkerPattern() {
+    if (!checker) {
+      const tile = makeCanvas(16, 16);
+      const t = tile.getContext('2d');
+      t.fillStyle = '#3a3f4a';
+      t.fillRect(0, 0, 16, 16);
+      t.fillStyle = '#2b2f38';
+      t.fillRect(0, 0, 8, 8);
+      t.fillRect(8, 8, 8, 8);
+      checker = g.createPattern(tile, 'repeat');
+    }
+    return checker;
+  }
+
+  const brushSize = () => Values.number($('brush-size').value, 1, 500, 24);
+  const brushHardness = () => Values.number($('brush-hardness').value, 0, 100, 80) / 100;
+  const brushOpacity = () => Values.number($('brush-opacity').value, 1, 100, 100) / 100;
+
+  function renderView() {
+    const dpr = window.devicePixelRatio || 1;
+    const w = wrap.clientWidth;
+    const h = wrap.clientHeight;
+    const pw = Math.max(1, Math.round(w * dpr));
+    const ph = Math.max(1, Math.round(h * dpr));
+    if (view.width !== pw || view.height !== ph) {
+      view.width = pw;
+      view.height = ph;
+    }
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+    $('ro-zoom').textContent = state.doc ? Math.round(state.view.zoom * 100) + '%' : '-';
+    if (!state.doc) return;
+
+    const { zoom, x, y } = state.view;
+    const dw = state.doc.width * zoom;
+    const dh = state.doc.height * zoom;
+    g.fillStyle = checkerPattern();
+    g.fillRect(x, y, dw, dh);
+    g.imageSmoothingEnabled = zoom < 2;
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(composite(), x, y, dw, dh);
+
+    if (state.crop) {
+      const c = state.crop;
+      const cx = x + c.x * zoom;
+      const cy = y + c.y * zoom;
+      const cw = c.width * zoom;
+      const ch = c.height * zoom;
+      g.fillStyle = 'rgba(8, 10, 14, 0.6)';
+      g.beginPath();
+      g.rect(x, y, dw, dh);
+      g.rect(cx, cy, cw, ch);
+      g.fill('evenodd');
+      g.lineWidth = 1;
+      g.strokeStyle = '#000';
+      g.strokeRect(cx - 0.5, cy - 0.5, cw + 1, ch + 1);
+      g.setLineDash([5, 5]);
+      g.strokeStyle = '#fff';
+      g.strokeRect(cx - 0.5, cy - 0.5, cw + 1, ch + 1);
+      g.setLineDash([]);
+    }
+
+    const painting = state.tool === 'brush' || state.tool === 'eraser';
+    if (state.pointer && painting && !spaceDown && !(drag && drag.kind === 'pan')) {
+      const r = Math.max(1, (brushSize() * zoom) / 2);
+      g.lineWidth = 1;
+      g.strokeStyle = '#000';
+      g.beginPath();
+      g.arc(state.pointer.x, state.pointer.y, r + 1, 0, Math.PI * 2);
+      g.stroke();
+      g.strokeStyle = '#fff';
+      g.beginPath();
+      g.arc(state.pointer.x, state.pointer.y, r, 0, Math.PI * 2);
+      g.stroke();
+    }
+  }
+
+  // ---------- panels ----------
+
+  const blendLabel = (mode) => (mode === 'source-over' ? 'Normal' : mode.charAt(0).toUpperCase() + mode.slice(1).replace(/-/g, ' '));
+  const megabytes = (bytes) => (bytes / 1048576).toFixed(bytes < 10485760 ? 1 : 0) + ' MB';
+
+  function layerInfo(layer) {
+    const parts = [Math.round(layer.opacity * 100) + '%'];
+    if (layer.blend !== 'source-over') parts.push(blendLabel(layer.blend));
+    if (!layer.visible) parts.push('hidden');
+    return parts.join(', ');
+  }
+
+  function renderLayerList() {
+    const list = $('layer-list');
+    list.textContent = '';
+    if (!state.doc) return;
+    // Top of the stack first, the way it is seen.
+    for (const layer of state.doc.layers.slice().reverse()) {
+      const item = document.createElement('li');
+      item.classList.toggle('hidden-layer', !layer.visible);
+      const show = document.createElement('input');
+      show.type = 'checkbox';
+      show.checked = layer.visible;
+      show.disabled = state.busy;
+      show.title = 'Show or hide this layer';
+      show.setAttribute('aria-label', 'Show ' + layer.name);
+      show.addEventListener('change', () => {
+        state.doc = Layers.set(state.doc, layer.id, { visible: show.checked });
+        commit(show.checked ? 'Show layer' : 'Hide layer', []);
+        setStatus((show.checked ? 'Showing ' : 'Hid ') + layer.name);
+      });
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.disabled = state.busy;
+      if (layer.id === state.doc.active) button.setAttribute('aria-current', 'true');
+      const name = document.createElement('span');
+      name.className = 'layer-name';
+      name.textContent = layer.name;
+      const info = document.createElement('span');
+      info.className = 'layer-info';
+      info.textContent = layerInfo(layer);
+      button.append(name, info);
+      button.addEventListener('click', () => {
+        // Which layer is active is not an undo step of its own; it travels with the next one.
+        state.doc = Layers.setActive(state.doc, layer.id);
+        renderAll();
+      });
+      item.append(show, button);
+      list.appendChild(item);
+    }
+  }
+
+  function extendPlan() {
+    if (!state.doc) return null;
+    const add = {};
+    for (const side of ['left', 'top', 'right', 'bottom']) add[side] = Values.int($('add-' + side).value, 0, Layers.MAX_SIDE, 0);
+    return Geom.expand(state.doc.width, state.doc.height, add, Layers.MAX_SIDE);
+  }
+
+  function scaleTarget() {
+    return {
+      width: Values.int($('scale-w').value, 1, Layers.MAX_SIDE, state.doc.width),
+      height: Values.int($('scale-h').value, 1, Layers.MAX_SIDE, state.doc.height),
+    };
+  }
+
+  // Every control's disabled state in one place, run after every change, so
+  // that no button is left behind when what it depends on moves.
+  function renderControls() {
+    const doc = state.doc;
+    const none = !doc || state.busy;
+    const at = doc ? Layers.indexOf(doc, doc.active) : -1;
+    const layer = doc ? Layers.activeLayer(doc) : null;
+    const count = doc ? doc.layers.length : 0;
+
+    $('btn-open').disabled = state.busy;
+    $('btn-paste').disabled = state.busy;
+    $('btn-undo').disabled = state.busy || !Undo.canUndo(state.history);
+    $('btn-redo').disabled = state.busy || !Undo.canRedo(state.history);
+    $('btn-copy').disabled = none;
+    $('btn-save').disabled = none;
+    $('save-format').disabled = none;
+    $('save-quality').disabled = none || !Values.saveFormat($('save-format').value).lossy;
+
+    for (const tool of TOOLS) {
+      $('tool-' + tool).disabled = none;
+      $('tool-' + tool).setAttribute('aria-pressed', String(tool === state.tool));
+    }
+    view.className = [spaceDown ? 'pan' : '', drag && drag.kind === 'pan' ? 'panning' : '', 'tool-' + state.tool].join(' ').trim();
+    for (const id of ['btn-zoom-fit', 'btn-zoom-100', 'btn-zoom-out', 'btn-zoom-in']) $(id).disabled = !doc;
+
+    $('btn-layer-add').disabled = none;
+    $('btn-layer-duplicate').disabled = none;
+    $('btn-layer-remove').disabled = none || count <= 1;
+    $('btn-layer-up').disabled = none || at === count - 1;
+    $('btn-layer-down').disabled = none || at <= 0;
+    $('btn-merge-down').disabled = none || at <= 0;
+    const plain = layer && layer.visible && layer.opacity === 1 && layer.blend === 'source-over';
+    $('btn-flatten').disabled = none || (count === 1 && plain);
+    for (const id of ['layer-name', 'layer-opacity', 'layer-blend']) $(id).disabled = none;
+
+    for (const id of ['crop-x', 'crop-y', 'crop-w', 'crop-h']) $(id).disabled = none;
+    $('btn-crop-apply').disabled = none || !state.crop;
+    $('btn-crop-clear').disabled = none || !state.crop;
+
+    for (const id of ['scale-w', 'scale-h', 'scale-keep', 'btn-rotate-left', 'btn-rotate-right', 'btn-flip-h', 'btn-flip-v']) $(id).disabled = none;
+    const target = doc ? scaleTarget() : null;
+    $('btn-scale').disabled = none || (target.width === doc.width && target.height === doc.height);
+
+    for (const id of ['add-left', 'add-top', 'add-right', 'add-bottom', 'add-fill']) $(id).disabled = none;
+    const plan = extendPlan();
+    const grows = !!plan && (plan.width !== doc.width || plan.height !== doc.height);
+    $('btn-extend').disabled = none || !grows;
+    if (!doc) $('add-info').textContent = 'No change.';
+    else if (!plan) $('add-info').textContent = 'Too large: a side can be at most ' + Layers.MAX_SIDE + ' pixels.';
+    else $('add-info').textContent = grows ? 'New size: ' + plan.width + ' × ' + plan.height + '.' : 'No change.';
+  }
+
+  function renderCropFields() {
+    const c = state.crop;
+    $('crop-x').value = c ? c.x : '';
+    $('crop-y').value = c ? c.y : '';
+    $('crop-w').value = c ? c.width : '';
+    $('crop-h').value = c ? c.height : '';
+    $('crop-info').textContent = c
+      ? 'Crop to ' + c.width + ' × ' + c.height + ' pixels.'
+      : 'Pick the Crop tool and drag a rectangle on the image, or type one here.';
+  }
+
+  function renderAll() {
+    const doc = state.doc;
+    $('drop-hint').hidden = !!doc;
+    $('file-name').textContent = doc
+      ? state.name + ', ' + doc.width + ' × ' + doc.height + ', ' + doc.layers.length + (doc.layers.length === 1 ? ' layer' : ' layers')
+      : 'No image loaded';
+    $('ro-size').textContent = doc ? doc.width + ' × ' + doc.height : '-';
+    $('ro-undo').textContent = doc ? state.history.index + ', ' + megabytes(Undo.bytes(state.history)) : '-';
+
+    renderLayerList();
+    const layer = doc ? Layers.activeLayer(doc) : null;
+    if (document.activeElement !== $('layer-name')) $('layer-name').value = layer ? layer.name : '';
+    $('layer-opacity').value = layer ? Math.round(layer.opacity * 100) : 100;
+    $('layer-opacity-out').textContent = (layer ? Math.round(layer.opacity * 100) : 100) + '%';
+    $('layer-blend').value = layer ? layer.blend : 'source-over';
+
+    const key = doc ? doc.width + 'x' + doc.height : '';
+    if (key !== scaleShown) {
+      scaleShown = key;
+      $('scale-w').value = doc ? doc.width : '';
+      $('scale-h').value = doc ? doc.height : '';
+    }
+    renderCropFields();
+    renderControls();
+    requestRender();
+  }
+
+  // ---------- images in ----------
+
+  function newDocument(bitmap, name, layerName) {
+    let doc = Layers.add(Layers.create(bitmap.width, bitmap.height), { name: layerName });
+    const canvas = makeCanvas(bitmap.width, bitmap.height);
+    canvas.getContext('2d').drawImage(bitmap, 0, 0);
+    state.doc = doc;
+    state.pix = new Map([[doc.active, canvas]]);
+    state.snaps = new Map();
+    state.name = Values.baseName(name);
+    state.crop = null;
+    commit('Open ' + state.name, 'all');
+    fit();
+  }
+
+  // Centred at its own size; what does not fit on the canvas is cut off.
+  function addImageLayer(bitmap, layerName) {
+    const doc = Layers.add(state.doc, { name: layerName });
+    const canvas = makeCanvas(doc.width, doc.height);
+    canvas.getContext('2d').drawImage(bitmap, Math.round((doc.width - bitmap.width) / 2), Math.round((doc.height - bitmap.height) / 2));
+    state.doc = doc;
+    state.pix.set(doc.active, canvas);
+    commit('Add image as layer', [doc.active]);
+    return bitmap.width > doc.width || bitmap.height > doc.height;
+  }
+
+  // Reads image files. With `asLayers`, they go on top of the open image;
+  // otherwise the first one replaces it (which undo brings back).
+  async function addImages(files, asLayers, pastedName) {
+    if (state.busy || drag) return;
+    const images = files.filter((file) => Values.looksLikeImage(file.name, file.type));
+    if (!images.length) {
+      if (files.length) setStatus('That is not an image this app can read', true);
+      return;
+    }
+    setBusy(true);
+    const notes = [];
+    let added = 0;
+    let failed = false;
+    try {
+      for (const file of images) {
+        const shown = pastedName || Layers.cleanName(file.name, 'image');
+        let bitmap;
+        try {
+          bitmap = await createImageBitmap(file);
+        } catch (err) {
+          notes.push('Could not read ' + shown);
+          failed = true;
+          continue;
+        }
+        try {
+          const layerName = pastedName || Values.baseName(file.name);
+          if (!state.doc || (!asLayers && added === 0)) {
+            if (!Layers.validSize(bitmap.width, bitmap.height)) {
+              notes.push(shown + ' is too large (' + bitmap.width + ' × ' + bitmap.height + '; a side can be at most ' + Layers.MAX_SIDE + ')');
+              failed = true;
+              continue;
+            }
+            newDocument(bitmap, pastedName ? 'pasted' : file.name, layerName);
+            notes.push('Opened ' + shown + ', ' + bitmap.width + ' × ' + bitmap.height);
+          } else {
+            const cut = addImageLayer(bitmap, layerName);
+            notes.push('Added ' + shown + ' as a new layer' + (cut ? '; it is larger than the canvas and was cut off at the edges' : ''));
+          }
+          added++;
+        } finally {
+          bitmap.close();
+        }
+      }
+    } finally {
+      setBusy(false);
+    }
+    setStatus(notes.join('. '), failed);
+  }
+
+  async function pasteFromClipboard() {
+    if (state.busy) return;
+    try {
+      const items = await navigator.clipboard.read();
+      for (const item of items) {
+        const type = item.types.find((t) => t.startsWith('image/'));
+        if (!type) continue;
+        const blob = await item.getType(type);
+        await addImages([new File([blob], 'pasted.png', { type })], true, 'Pasted image');
+        return;
+      }
+      setStatus('There is no image on the clipboard', true);
+    } catch (err) {
+      setStatus('Could not read the clipboard: ' + err.message, true);
+    }
+  }
+
+  // ---------- images out ----------
+
+  // The whole image, all layers merged, as a file. JPEG has no transparency, so
+  // it is laid on white.
+  function buildImage(format, quality) {
+    if (!state.doc) return Promise.reject(new Error('There is no image'));
+    const kind = Values.saveFormat(format);
+    const out = makeCanvas(state.doc.width, state.doc.height);
+    const ctx = out.getContext('2d');
+    if (!kind.alpha) {
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, out.width, out.height);
+    }
+    ctx.drawImage(composite(), 0, 0);
+    const q = Values.number(quality, 1, 100, 95) / 100;
+    return new Promise((resolve, reject) => {
+      out.toBlob((blob) => {
+        if (!blob || blob.type !== kind.mime) reject(new Error('This browser cannot write ' + kind.label + ' images'));
+        else resolve({ blob, name: state.name + '-edit.' + kind.ext, width: out.width, height: out.height, kind });
+      }, kind.mime, kind.lossy ? q : undefined);
+    });
+  }
+
+  async function saveBlob(blob, name, description, mime, ext) {
+    if (window.showSaveFilePicker) {
+      try {
+        const handle = await window.showSaveFilePicker({
+          suggestedName: name,
+          types: [{ description, accept: { [mime]: ['.' + ext] } }],
+        });
+        const w = await handle.createWritable();
+        await w.write(blob);
+        await w.close();
+        return handle.name;
+      } catch (err) {
+        if (err.name === 'AbortError') return null;
+        // Otherwise fall back to a plain download below.
+      }
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    return name;
+  }
+
+  async function save() {
+    if (state.busy || !state.doc) return;
+    try {
+      const made = await buildImage($('save-format').value, $('save-quality').value);
+      const saved = await saveBlob(made.blob, made.name, made.kind.label + ' image', made.kind.mime, made.kind.ext);
+      setStatus(saved ? 'Saved ' + saved + ' (' + made.width + ' × ' + made.height + ', ' + megabytes(made.blob.size) + ')' : 'Save cancelled');
+    } catch (err) {
+      setStatus('Could not save: ' + err.message, true);
+    }
+  }
+
+  async function copyImage() {
+    if (state.busy || !state.doc) return;
+    try {
+      const made = await buildImage('png');
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': made.blob })]);
+      setStatus('Copied the image to the clipboard (' + made.width + ' × ' + made.height + ')');
+    } catch (err) {
+      setStatus('Could not copy the image: ' + err.message, true);
+    }
+  }
+
+  // ---------- layers ----------
+
+  const ready = () => !!state.doc && !state.busy && !drag;
+
+  function addLayer() {
+    if (!ready()) return;
+    state.doc = Layers.add(state.doc);
+    state.pix.set(state.doc.active, makeCanvas(state.doc.width, state.doc.height));
+    commit('Add layer', [state.doc.active]);
+    setStatus('Added ' + Layers.activeLayer(state.doc).name);
+  }
+
+  function duplicateLayer() {
+    if (!ready()) return;
+    const source = state.doc.active;
+    state.doc = Layers.duplicate(state.doc, source);
+    state.pix.set(state.doc.active, copyCanvas(state.pix.get(source)));
+    commit('Duplicate layer', [state.doc.active]);
+    setStatus('Added ' + Layers.activeLayer(state.doc).name);
+  }
+
+  function removeLayer() {
+    if (!ready() || state.doc.layers.length <= 1) return;
+    const name = Layers.activeLayer(state.doc).name;
+    state.doc = Layers.remove(state.doc, state.doc.active);
+    commit('Remove layer', []);
+    setStatus('Removed ' + name);
+  }
+
+  function moveLayer(delta) {
+    if (!ready()) return;
+    const moved = Layers.move(state.doc, state.doc.active, delta);
+    if (moved === state.doc) return;
+    state.doc = moved;
+    commit(delta > 0 ? 'Move layer up' : 'Move layer down', []);
+    setStatus('Moved ' + Layers.activeLayer(state.doc).name + (delta > 0 ? ' up' : ' down'));
+  }
+
+  // The upper layer is painted into the lower one with its own opacity and
+  // blend mode; the lower one keeps its settings.
+  function mergeDown() {
+    if (!ready()) return;
+    const upper = Layers.activeLayer(state.doc);
+    const merged = Layers.mergeDown(state.doc, state.doc.active);
+    if (!merged) return;
+    const ctx = state.pix.get(merged.lower).getContext('2d');
+    ctx.save();
+    ctx.globalAlpha = upper.opacity;
+    ctx.globalCompositeOperation = upper.blend;
+    ctx.drawImage(state.pix.get(merged.upper), 0, 0);
+    ctx.restore();
+    state.doc = merged.doc;
+    commit('Merge down', [merged.lower]);
+    setStatus('Merged ' + upper.name + ' into ' + Layers.activeLayer(state.doc).name);
+  }
+
+  function flatten() {
+    if (!ready()) return;
+    const canvas = copyCanvas(composite());
+    state.doc = Layers.flatten(state.doc, 'Flattened');
+    state.pix = new Map([[state.doc.active, canvas]]);
+    commit('Flatten', 'all');
+    setStatus('Flattened the image to one layer');
+  }
+
+  // ---------- shape ----------
+
+  // Rebuilds every layer at a new size; draw(ctx, oldCanvas, index) paints one.
+  function reshape(width, height, draw, label) {
+    if (!Layers.validSize(width, height)) {
+      setStatus('That size does not work: a side must be 1 to ' + Layers.MAX_SIDE + ' pixels', true);
+      return false;
+    }
+    const resized = width !== state.doc.width || height !== state.doc.height;
+    const pix = new Map();
+    state.doc.layers.forEach((layer, index) => {
+      const canvas = makeCanvas(width, height);
+      const ctx = canvas.getContext('2d');
+      ctx.save();
+      draw(ctx, state.pix.get(layer.id), index);
+      ctx.restore();
+      pix.set(layer.id, canvas);
+    });
+    state.doc = Layers.resize(state.doc, width, height);
+    state.pix = pix;
+    state.crop = null;
+    commit(label, 'all');
+    if (resized) fit();
+    return true;
+  }
+
+  function setCrop(rect) {
+    state.crop = rect;
+    renderCropFields();
+    renderControls();
+    requestRender();
+  }
+
+  function applyCrop() {
+    if (!ready() || !state.crop) return;
+    const c = state.crop;
+    if (reshape(c.width, c.height, (ctx, old) => ctx.drawImage(old, -c.x, -c.y), 'Crop')) {
+      setStatus('Cropped to ' + c.width + ' × ' + c.height);
+    }
+  }
+
+  function scaleImage() {
+    if (!ready()) return;
+    const { width, height } = scaleTarget();
+    const draw = (ctx, old) => {
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(old, 0, 0, width, height);
+    };
+    if (reshape(width, height, draw, 'Scale image')) setStatus('Scaled to ' + width + ' × ' + height);
+  }
+
+  function rotate(clockwise) {
+    if (!ready()) return;
+    const width = state.doc.height;
+    const height = state.doc.width;
+    const draw = (ctx, old) => {
+      if (clockwise) ctx.setTransform(0, 1, -1, 0, width, 0);
+      else ctx.setTransform(0, -1, 1, 0, 0, height);
+      ctx.drawImage(old, 0, 0);
+    };
+    if (reshape(width, height, draw, clockwise ? 'Rotate right' : 'Rotate left')) {
+      setStatus('Rotated the image ' + (clockwise ? 'right' : 'left'));
+    }
+  }
+
+  function flip(horizontal) {
+    if (!ready()) return;
+    const { width, height } = state.doc;
+    const draw = (ctx, old) => {
+      if (horizontal) ctx.setTransform(-1, 0, 0, 1, width, 0);
+      else ctx.setTransform(1, 0, 0, -1, 0, height);
+      ctx.drawImage(old, 0, 0);
+    };
+    if (reshape(width, height, draw, horizontal ? 'Flip horizontal' : 'Flip vertical')) {
+      setStatus('Flipped the image ' + (horizontal ? 'left to right' : 'top to bottom'));
+    }
+  }
+
+  // The new area is transparent on every layer; with a fill colour, the bottom
+  // layer gets the colour there (and only there).
+  function extendCanvas() {
+    if (!ready()) return;
+    const plan = extendPlan();
+    if (!plan) {
+      setStatus('Too large: a side can be at most ' + Layers.MAX_SIDE + ' pixels', true);
+      return;
+    }
+    const old = { width: state.doc.width, height: state.doc.height };
+    const fill = $('add-fill').value === 'color' ? state.color : null;
+    const draw = (ctx, canvas, index) => {
+      if (fill && index === 0) {
+        ctx.fillStyle = fill;
+        ctx.fillRect(0, 0, plan.width, plan.height);
+        ctx.clearRect(plan.dx, plan.dy, old.width, old.height);
+      }
+      ctx.drawImage(canvas, plan.dx, plan.dy);
+    };
+    if (reshape(plan.width, plan.height, draw, 'Extend canvas')) {
+      for (const side of ['left', 'top', 'right', 'bottom']) $('add-' + side).value = 0;
+      renderControls();
+      setStatus('Canvas extended to ' + plan.width + ' × ' + plan.height + (fill ? ', filled with ' + fill : ''));
+    }
+  }
+
+  // ---------- colour ----------
+
+  function setColor(hex) {
+    const color = Values.parseHex(hex);
+    if (!color) return false;
+    state.color = color;
+    $('color').value = color;
+    $('color-hex').value = color;
+    return true;
+  }
+
+  function pickColor(p) {
+    const x = Math.floor(p.x);
+    const y = Math.floor(p.y);
+    if (x < 0 || y < 0 || x >= state.doc.width || y >= state.doc.height) return;
+    const d = composite().getContext('2d').getImageData(x, y, 1, 1).data;
+    if (d[3] === 0) {
+      setStatus('Nothing to pick there: the image is transparent at ' + x + ', ' + y);
+      return;
+    }
+    setColor(Values.rgbToHex(d[0], d[1], d[2]));
+    setStatus('Picked ' + state.color + ' at ' + x + ', ' + y);
+  }
+
+  // ---------- painting ----------
+
+  // One dab of the brush as coverage, white on nothing: full out to `hardness`
+  // of the radius, fading to black at the rim.
+  function stamp(size, hardness) {
+    const key = [size, hardness].join();
+    if (stampCache.key === key) return stampCache.canvas;
+    const d = Math.ceil(size) + 2;
+    const c = makeCanvas(d, d);
+    const ctx = c.getContext('2d');
+    const r = size / 2;
+    if (hardness >= 0.99) {
+      ctx.fillStyle = '#fff';
+    } else {
+      const fade = ctx.createRadialGradient(d / 2, d / 2, 0, d / 2, d / 2, r);
+      fade.addColorStop(0, '#fff');
+      fade.addColorStop(hardness, '#fff');
+      fade.addColorStop(1, '#000');
+      ctx.fillStyle = fade;
+    }
+    ctx.beginPath();
+    ctx.arc(d / 2, d / 2, r, 0, Math.PI * 2);
+    ctx.fill();
+    stampCache = { key, canvas: c };
+    return c;
+  }
+
+  // The stroke is collected on its own and laid on the layer as one piece, so
+  // that the opacity holds for the whole stroke however it overlaps itself.
+  // Dabs go into a grey coverage mask where the lightest one wins, which keeps
+  // a soft edge as soft as one dab; the mask then becomes the stroke's alpha.
+  function startStroke(p, erase) {
+    const layer = Layers.activeLayer(state.doc);
+    if (!layer.visible) {
+      setStatus(layer.name + ' is hidden. Show it to paint on it', true);
+      return null;
+    }
+    const { width, height } = state.doc;
+    strokeBuf.width = width;   // also clears it
+    strokeBuf.height = height;
+    strokeMask.width = width;
+    strokeMask.height = height;
+    const mask = strokeMask.getContext('2d', { willReadFrequently: true });
+    mask.fillStyle = '#000';
+    mask.fillRect(0, 0, width, height);
+    mask.globalCompositeOperation = 'lighten';
+    const size = brushSize();
+    const color = erase ? '#000000' : state.color;
+    const s = {
+      kind: 'stroke',
+      erase,
+      layerId: layer.id,
+      mask,
+      dab: stamp(size, brushHardness()),
+      rgb: [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16)),
+      spacing: Math.max(0.5, size * STAMP_SPACING),
+      alpha: brushOpacity(),
+      last: p,
+      carry: 0,
+    };
+    dabs(s, [p]);
+    showStroke(s);
+    return s;
+  }
+
+  // Puts dabs in the mask and brings the part of the stroke they touched up to date.
+  function dabs(s, points) {
+    if (!points.length) return;
+    const half = s.dab.width / 2;
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    for (const p of points) {
+      s.mask.drawImage(s.dab, p.x - half, p.y - half);
+      x0 = Math.min(x0, p.x - half);
+      y0 = Math.min(y0, p.y - half);
+      x1 = Math.max(x1, p.x + half);
+      y1 = Math.max(y1, p.y + half);
+    }
+    x0 = Math.max(0, Math.floor(x0));
+    y0 = Math.max(0, Math.floor(y0));
+    x1 = Math.min(strokeMask.width, Math.ceil(x1));
+    y1 = Math.min(strokeMask.height, Math.ceil(y1));
+    if (x1 <= x0 || y1 <= y0) return;
+    const part = s.mask.getImageData(x0, y0, x1 - x0, y1 - y0);
+    const d = part.data;
+    for (let i = 0; i < d.length; i += 4) {
+      d[i + 3] = d[i];
+      d[i] = s.rgb[0];
+      d[i + 1] = s.rgb[1];
+      d[i + 2] = s.rgb[2];
+    }
+    strokeBuf.getContext('2d').putImageData(part, x0, y0);
+  }
+
+  function extendStroke(s, p) {
+    const out = Geom.stamps(s.last, p, s.spacing, s.carry);
+    dabs(s, out.points);
+    s.last = p;
+    s.carry = out.carry;
+    showStroke(s);
+  }
+
+  // The layer as it was before the stroke, with the stroke so far on top.
+  function showStroke(s) {
+    const ctx = state.pix.get(s.layerId).getContext('2d');
+    ctx.save();
+    ctx.globalCompositeOperation = 'copy';
+    ctx.drawImage(state.snaps.get(s.layerId).canvas, 0, 0);
+    ctx.globalCompositeOperation = s.erase ? 'destination-out' : 'source-over';
+    ctx.globalAlpha = s.alpha;
+    ctx.drawImage(strokeBuf, 0, 0);
+    ctx.restore();
+    touch();
+  }
+
+  // The layer as it was before the drag, shifted by whole pixels.
+  function showMove(m, p) {
+    m.dx = Math.round(p.x - m.start.x);
+    m.dy = Math.round(p.y - m.start.y);
+    const canvas = state.pix.get(m.layerId);
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(state.snaps.get(m.layerId).canvas, m.dx, m.dy);
+    touch();
+  }
+
+  // ---------- pointer ----------
+
+  function screenPoint(ev) {
+    const box = view.getBoundingClientRect();
+    return { x: ev.clientX - box.left, y: ev.clientY - box.top };
+  }
+
+  const imagePoint = (s) => Geom.toImage(state.view, s.x, s.y);
+
+  view.addEventListener('pointerdown', (ev) => {
+    if (!state.doc || state.busy || drag) return;
+    const s = screenPoint(ev);
+    const p = imagePoint(s);
+    let next = null;
+    if (ev.button === 1 || (ev.button === 0 && spaceDown)) {
+      next = { kind: 'pan', from: s, view: state.view };
+    } else if (ev.button !== 0) {
+      return;
+    } else if (state.tool === 'pipette' || (ev.altKey && (state.tool === 'brush' || state.tool === 'eraser'))) {
+      pickColor(p);
+      next = { kind: 'pick' };
+    } else if (state.tool === 'brush' || state.tool === 'eraser') {
+      next = startStroke(p, state.tool === 'eraser');
+    } else if (state.tool === 'move') {
+      next = { kind: 'move', layerId: state.doc.active, start: p, dx: 0, dy: 0 };
+    } else if (state.tool === 'crop') {
+      next = { kind: 'crop', start: p };
+      setCrop(null);
+    }
+    if (!next) return;
+    ev.preventDefault();
+    drag = next;
+    // Capture keeps the drag alive outside the view; a pointer that cannot be
+    // captured still drags inside it.
+    try { view.setPointerCapture(ev.pointerId); } catch (err) { /* not capturable */ }
+    renderControls();
+  });
+
+  view.addEventListener('pointermove', (ev) => {
+    const s = screenPoint(ev);
+    state.pointer = s;
+    if (state.doc) {
+      const p = imagePoint(s);
+      $('ro-pointer').textContent = Math.floor(p.x) + ', ' + Math.floor(p.y);
+      if (drag && !state.busy) {
+        if (drag.kind === 'pan') state.view = { ...drag.view, x: drag.view.x + s.x - drag.from.x, y: drag.view.y + s.y - drag.from.y };
+        else if (drag.kind === 'pick') pickColor(p);
+        else if (drag.kind === 'stroke') extendStroke(drag, p);
+        else if (drag.kind === 'move') showMove(drag, p);
+        else if (drag.kind === 'crop') setCrop(Geom.rectFromPoints(drag.start, p, state.doc.width, state.doc.height));
+      }
+    }
+    requestRender();
+  });
+
+  function endDrag() {
+    if (!drag) return;
+    const done = drag;
+    drag = null;
+    if (done.kind === 'stroke') {
+      commit(done.erase ? 'Eraser stroke' : 'Brush stroke', [done.layerId]);
+      setStatus((done.erase ? 'Erased on ' : 'Painted on ') + Layers.get(state.doc, done.layerId).name);
+    } else if (done.kind === 'move' && (done.dx || done.dy)) {
+      commit('Move layer', [done.layerId]);
+      setStatus('Moved ' + Layers.get(state.doc, done.layerId).name + ' by ' + done.dx + ', ' + done.dy);
+    } else if (done.kind === 'crop' && state.crop) {
+      setStatus('Crop rectangle ' + state.crop.width + ' × ' + state.crop.height + '. Press Enter or Crop to apply');
+    }
+    renderControls();
+    requestRender();
+  }
+
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) view.addEventListener(type, endDrag);
+
+  view.addEventListener('pointerleave', () => {
+    state.pointer = null;
+    $('ro-pointer').textContent = '-';
+    requestRender();
+  });
+
+  view.addEventListener('wheel', (ev) => {
+    if (!state.doc) return;
+    ev.preventDefault();
+    const s = screenPoint(ev);
+    zoomBy(ev.deltaY < 0 ? WHEEL_STEP : 1 / WHEEL_STEP, s.x, s.y);
+  }, { passive: false });
+
+  // Stops the middle button's scroll mode over the view.
+  view.addEventListener('mousedown', (ev) => { if (ev.button === 1) ev.preventDefault(); });
+
+  // ---------- controls ----------
+
+  function setTool(tool) {
+    if (!TOOLS.includes(tool)) return;
+    state.tool = tool;
+    renderControls();
+    requestRender();
+  }
+
+  for (const tool of TOOLS) $('tool-' + tool).addEventListener('click', () => setTool(tool));
+
+  for (const mode of Layers.BLEND_MODES) {
+    const option = document.createElement('option');
+    option.value = mode;
+    option.textContent = blendLabel(mode);
+    $('layer-blend').appendChild(option);
+  }
+
+  $('btn-open').addEventListener('click', () => $('file-input').click());
+  $('file-input').addEventListener('change', (ev) => {
+    const files = Array.from(ev.target.files);
+    ev.target.value = '';
+    addImages(files, false);
+  });
+  $('btn-paste').addEventListener('click', pasteFromClipboard);
+  $('btn-undo').addEventListener('click', undo);
+  $('btn-redo').addEventListener('click', redo);
+  $('btn-copy').addEventListener('click', copyImage);
+  $('btn-save').addEventListener('click', save);
+  $('save-format').addEventListener('change', renderControls);
+
+  window.addEventListener('dragover', (ev) => { ev.preventDefault(); wrap.classList.add('dragover'); });
+  window.addEventListener('dragleave', () => wrap.classList.remove('dragover'));
+  window.addEventListener('drop', (ev) => {
+    ev.preventDefault();
+    wrap.classList.remove('dragover');
+    addImages(Array.from(ev.dataTransfer.files), true);
+  });
+
+  window.addEventListener('paste', (ev) => {
+    const files = Array.from((ev.clipboardData && ev.clipboardData.files) || []);
+    if (!files.some((file) => Values.looksLikeImage(file.name, file.type))) return; // text goes where it was headed
+    ev.preventDefault();
+    addImages(files, true, 'Pasted image');
+  });
+
+  $('btn-zoom-fit').addEventListener('click', fit);
+  $('btn-zoom-100').addEventListener('click', () => zoomTo(1));
+  $('btn-zoom-out').addEventListener('click', () => zoomBy(1 / BUTTON_STEP));
+  $('btn-zoom-in').addEventListener('click', () => zoomBy(BUTTON_STEP));
+
+  $('btn-layer-add').addEventListener('click', addLayer);
+  $('btn-layer-duplicate').addEventListener('click', duplicateLayer);
+  $('btn-layer-remove').addEventListener('click', removeLayer);
+  $('btn-layer-up').addEventListener('click', () => moveLayer(1));
+  $('btn-layer-down').addEventListener('click', () => moveLayer(-1));
+  $('btn-merge-down').addEventListener('click', mergeDown);
+  $('btn-flatten').addEventListener('click', flatten);
+
+  $('layer-name').addEventListener('change', () => {
+    if (!ready()) return;
+    const before = Layers.activeLayer(state.doc).name;
+    state.doc = Layers.set(state.doc, state.doc.active, { name: $('layer-name').value });
+    const after = Layers.activeLayer(state.doc).name;
+    $('layer-name').value = after;
+    if (after === before) return;
+    commit('Rename layer', []);
+    setStatus('Renamed ' + before + ' to ' + after);
+  });
+
+  // The slider shows the change while it is dragged; letting go makes it one undo step.
+  $('layer-opacity').addEventListener('input', () => {
+    if (!state.doc || state.busy) return;
+    state.doc = Layers.set(state.doc, state.doc.active, { opacity: Number($('layer-opacity').value) / 100 });
+    $('layer-opacity-out').textContent = $('layer-opacity').value + '%';
+    touch();
+  });
+  $('layer-opacity').addEventListener('change', () => {
+    if (!state.doc || state.busy) return;
+    state.doc = Layers.set(state.doc, state.doc.active, { opacity: Number($('layer-opacity').value) / 100 });
+    commit('Layer opacity', []);
+    setStatus(Layers.activeLayer(state.doc).name + ' opacity ' + $('layer-opacity').value + '%');
+  });
+
+  $('layer-blend').addEventListener('change', () => {
+    if (!ready()) return;
+    state.doc = Layers.set(state.doc, state.doc.active, { blend: $('layer-blend').value });
+    commit('Blend mode', []);
+    setStatus(Layers.activeLayer(state.doc).name + ' blend mode ' + blendLabel(Layers.activeLayer(state.doc).blend));
+  });
+
+  for (const id of ['crop-x', 'crop-y', 'crop-w', 'crop-h']) {
+    $(id).addEventListener('change', () => {
+      if (!ready()) return;
+      const full = { x: 0, y: 0, width: state.doc.width, height: state.doc.height };
+      const typed = { x: $('crop-x').value, y: $('crop-y').value, width: $('crop-w').value, height: $('crop-h').value };
+      for (const key of Object.keys(typed)) if (typed[key] === '') typed[key] = full[key];
+      setCrop(Geom.clampRect(typed, state.doc.width, state.doc.height));
+    });
+  }
+  $('btn-crop-apply').addEventListener('click', applyCrop);
+  function clearCrop() {
+    setCrop(null);
+    setStatus('Crop rectangle dropped');
+  }
+  $('btn-crop-clear').addEventListener('click', clearCrop);
+
+  function scaleTyped(side) {
+    if (!state.doc) return;
+    if ($('scale-keep').checked) {
+      const size = Geom.fitSize(state.doc.width, state.doc.height, side, $(side === 'width' ? 'scale-w' : 'scale-h').value, Layers.MAX_SIDE);
+      if (side === 'width') $('scale-h').value = size.height;
+      else $('scale-w').value = size.width;
+    }
+    renderControls();
+  }
+  $('scale-w').addEventListener('input', () => scaleTyped('width'));
+  $('scale-h').addEventListener('input', () => scaleTyped('height'));
+  $('scale-keep').addEventListener('change', () => scaleTyped('width'));
+  $('btn-scale').addEventListener('click', scaleImage);
+  $('btn-rotate-left').addEventListener('click', () => rotate(false));
+  $('btn-rotate-right').addEventListener('click', () => rotate(true));
+  $('btn-flip-h').addEventListener('click', () => flip(true));
+  $('btn-flip-v').addEventListener('click', () => flip(false));
+
+  for (const side of ['left', 'top', 'right', 'bottom']) $('add-' + side).addEventListener('input', renderControls);
+  $('btn-extend').addEventListener('click', extendCanvas);
+
+  $('color').addEventListener('input', () => setColor($('color').value));
+  $('color-hex').addEventListener('change', () => {
+    if (!setColor($('color-hex').value)) {
+      $('color-hex').value = state.color;
+      setStatus('A colour is written as #rrggbb, for example #ff8800', true);
+    }
+  });
+  $('brush-size').addEventListener('input', requestRender);
+
+  new ResizeObserver(requestRender).observe(wrap);
+
+  // ---------- keyboard ----------
+
+  // Whether the key is headed for a box that takes text.
+  function typing(ev) {
+    const el = ev.target;
+    return (el instanceof HTMLInputElement && (el.type === 'number' || el.type === 'text')) || el instanceof HTMLSelectElement;
+  }
+
+  function nudgeBrush(factor) {
+    const size = brushSize();
+    const next = Math.round(Values.number(size * factor, 1, 500, size));
+    $('brush-size').value = next === size ? Values.number(size + (factor > 1 ? 1 : -1), 1, 500, size) : next;
+    requestRender();
+  }
+
+  window.addEventListener('keydown', (ev) => {
+    if (state.busy) return;
+    const ctrl = ev.ctrlKey || ev.metaKey;
+    const key = ev.key.toLowerCase();
+    const text = ev.target instanceof HTMLInputElement && ev.target.type === 'text';
+    if (ctrl && key === 's') { ev.preventDefault(); save(); return; }
+    if (ctrl && !text && (key === 'y' || (key === 'z' && ev.shiftKey))) { ev.preventDefault(); redo(); return; }
+    if (ctrl && !text && key === 'z') { ev.preventDefault(); undo(); return; }
+    if (ctrl && key === 'c' && !typing(ev) && !String(window.getSelection())) { ev.preventDefault(); copyImage(); return; }
+    if (ctrl && key === '0') { ev.preventDefault(); fit(); return; }
+    if (ctrl && key === '1') { ev.preventDefault(); zoomTo(1); return; }
+    if (ctrl || ev.altKey || typing(ev) || !state.doc) return;
+    if (TOOL_KEYS[key]) setTool(TOOL_KEYS[key]);
+    else if (key === '[') nudgeBrush(1 / 1.2);
+    else if (key === ']') nudgeBrush(1.2);
+    else if (key === '+' || key === '=') zoomBy(BUTTON_STEP);
+    else if (key === '-') zoomBy(1 / BUTTON_STEP);
+    else if (key === 'escape' && state.crop) clearCrop();
+    else if (key === 'enter' && state.crop && !(ev.target instanceof HTMLButtonElement)) { ev.preventDefault(); applyCrop(); }
+  });
+
+  // Space held down means "move the view". Swallowing both keydown and keyup
+  // keeps a focused button from also being clicked. A text box keeps its spaces.
+  function onSpace(ev) {
+    if (ev.code !== 'Space') return;
+    if (ev.target instanceof HTMLInputElement && ev.target.type === 'text') return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    const down = ev.type === 'keydown';
+    if (down === spaceDown) return;
+    spaceDown = down;
+    renderControls();
+    requestRender();
+  }
+  window.addEventListener('keydown', onSpace, true);
+  window.addEventListener('keyup', onSpace, true);
+  window.addEventListener('blur', () => {
+    if (!spaceDown) return;
+    spaceDown = false;
+    renderControls();
+  });
+
+  // For trying things from the console and in tests: load an image without the
+  // file dialog (needs http), and build the saved file without the save dialog.
+  async function fileFromUrl(url, name) {
+    const blob = await (await fetch(url)).blob();
+    return new File([blob], name || url.split('/').pop(), { type: blob.type });
+  }
+
+  window.ImageEditor = {
+    state,
+    addImages,
+    openUrl: async (url, name) => addImages([await fileFromUrl(url, name)], false),
+    addUrl: async (url, name) => addImages([await fileFromUrl(url, name)], true),
+    buildImage,
+    setColor,
+    setTool,
+    undo,
+    redo,
+  };
+
+  renderAll();
+})();

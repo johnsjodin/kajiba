@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Image Editor</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <h1>Image Editor</h1>
+  <span id="file-name">No image loaded</span>
+  <div class="spacer"></div>
+  <button id="btn-open" class="primary" title="Open an image as a new document">Open</button>
+  <input id="file-input" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif" multiple hidden>
+  <button id="btn-paste" title="Paste an image from the clipboard; in an open image it becomes a new layer (Ctrl+V)">Paste</button>
+  <span class="divider"></span>
+  <button id="btn-undo" title="Undo (Ctrl+Z)">Undo</button>
+  <button id="btn-redo" title="Redo (Ctrl+Y)">Redo</button>
+  <span class="divider"></span>
+  <button id="btn-copy" title="Copy the whole image, all layers merged, to the clipboard (Ctrl+C)">Copy</button>
+  <label for="save-format">Save as</label>
+  <select id="save-format" aria-label="File format">
+    <option value="png" selected>PNG</option>
+    <option value="jpeg">JPEG</option>
+    <option value="webp">WebP</option>
+  </select>
+  <input id="save-quality" type="number" min="1" max="100" step="1" value="95" aria-label="Quality" title="Quality for JPEG and WebP, 1 to 100. WebP at 100 is lossless">
+  <span class="unit">%</span>
+  <button id="btn-save" title="Save the whole image, all layers merged (Ctrl+S)">Save</button>
+</header>
+
+<main>
+  <section id="stage">
+    <div id="toolbar">
+      <div id="tool-buttons" role="group" aria-label="Tool">
+        <button id="tool-brush" data-tool="brush" title="Paint on the active layer (B)">Brush</button>
+        <button id="tool-eraser" data-tool="eraser" title="Rub the active layer out to transparent (E)">Eraser</button>
+        <button id="tool-pipette" data-tool="pipette" title="Pick a colour from the image (I, or Alt+click with the brush)">Pipette</button>
+        <button id="tool-move" data-tool="move" title="Drag the active layer (V)">Move</button>
+        <button id="tool-crop" data-tool="crop" title="Drag a rectangle to crop the image to (C)">Crop</button>
+      </div>
+      <span class="divider"></span>
+      <label for="brush-size">Size</label>
+      <input id="brush-size" type="number" min="1" max="500" step="1" value="24">
+      <span class="unit">px</span>
+      <label for="brush-hardness">Hardness</label>
+      <input id="brush-hardness" type="number" min="0" max="100" step="5" value="80">
+      <span class="unit">%</span>
+      <label for="brush-opacity">Opacity</label>
+      <input id="brush-opacity" type="number" min="1" max="100" step="5" value="100">
+      <span class="unit">%</span>
+      <label for="color">Colour</label>
+      <input id="color" type="color" value="#000000">
+      <input id="color-hex" type="text" value="#000000" maxlength="7" spellcheck="false" aria-label="Colour as hex">
+    </div>
+    <div id="view-wrap">
+      <canvas id="view"></canvas>
+      <div id="drop-hint">Drop an image here, paste one with Ctrl+V, or click Open</div>
+    </div>
+    <div id="viewbar">
+      <button id="btn-zoom-fit" title="Show the whole image (Ctrl+0)">Fit</button>
+      <button id="btn-zoom-100" title="One image pixel per screen pixel (Ctrl+1)">100%</button>
+      <button id="btn-zoom-out" title="Zoom out (-)">Zoom out</button>
+      <button id="btn-zoom-in" title="Zoom in (+)">Zoom in</button>
+      <div class="spacer"></div>
+      <dl id="readout">
+        <dt>Zoom</dt><dd id="ro-zoom">-</dd>
+        <dt>Size</dt><dd id="ro-size">-</dd>
+        <dt>Pointer</dt><dd id="ro-pointer">-</dd>
+        <dt>Undo steps</dt><dd id="ro-undo">-</dd>
+      </dl>
+    </div>
+    <p id="help">The wheel zooms. Hold Space and drag, or drag with the middle button, to move the view. B brush, E eraser, I pipette, V move, C crop. [ and ] change the brush size. A dropped or pasted image becomes a new layer.</p>
+  </section>
+
+  <aside id="tools">
+    <fieldset>
+      <legend>Layers</legend>
+      <ol id="layer-list"></ol>
+      <div class="row">
+        <button id="btn-layer-add" title="Add an empty layer above the active one">Add</button>
+        <button id="btn-layer-duplicate" title="Add a copy of the active layer above it">Duplicate</button>
+        <button id="btn-layer-remove" title="Remove the active layer">Remove</button>
+      </div>
+      <div class="row">
+        <button id="btn-layer-up" title="Move the active layer up the stack">Move up</button>
+        <button id="btn-layer-down" title="Move the active layer down the stack">Move down</button>
+      </div>
+      <div class="row">
+        <button id="btn-merge-down" title="Paint the active layer into the layer below it">Merge down</button>
+        <button id="btn-flatten" title="Make one layer of everything that shows">Flatten</button>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Active layer</legend>
+      <label class="wide">Name <input id="layer-name" type="text" maxlength="60" spellcheck="false"></label>
+      <label class="wide">Opacity
+        <span class="slider"><input id="layer-opacity" type="range" min="0" max="100" step="1" value="100"><output id="layer-opacity-out" for="layer-opacity">100%</output></span>
+      </label>
+      <label class="wide">Blend mode <select id="layer-blend"></select></label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Crop</legend>
+      <p id="crop-info" class="note">Pick the Crop tool and drag a rectangle on the image, or type one here.</p>
+      <div class="row">
+        <label>Left <input id="crop-x" type="number" min="0" step="1"></label>
+        <label>Top <input id="crop-y" type="number" min="0" step="1"></label>
+      </div>
+      <div class="row">
+        <label>Width <input id="crop-w" type="number" min="1" step="1"></label>
+        <label>Height <input id="crop-h" type="number" min="1" step="1"></label>
+      </div>
+      <div class="row">
+        <button id="btn-crop-apply" title="Crop the image, every layer, to the rectangle (Enter)">Crop</button>
+        <button id="btn-crop-clear" title="Drop the rectangle (Escape)">Clear</button>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Image</legend>
+      <div class="row">
+        <label>Width <input id="scale-w" type="number" min="1" step="1"></label>
+        <label>Height <input id="scale-h" type="number" min="1" step="1"></label>
+        <button id="btn-scale" title="Scale the image, every layer, to this size">Scale</button>
+      </div>
+      <label class="check"><input id="scale-keep" type="checkbox" checked> Keep proportions</label>
+      <div class="row">
+        <button id="btn-rotate-left" title="Turn the image a quarter turn anticlockwise">Rotate left</button>
+        <button id="btn-rotate-right" title="Turn the image a quarter turn clockwise">Rotate right</button>
+      </div>
+      <div class="row">
+        <button id="btn-flip-h" title="Mirror the image left to right">Flip horizontal</button>
+        <button id="btn-flip-v" title="Mirror the image top to bottom">Flip vertical</button>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Canvas</legend>
+      <p class="note">Pixels to add on each side.</p>
+      <div class="row">
+        <label>Left <input id="add-left" type="number" min="0" step="1" value="0"></label>
+        <label>Top <input id="add-top" type="number" min="0" step="1" value="0"></label>
+      </div>
+      <div class="row">
+        <label>Right <input id="add-right" type="number" min="0" step="1" value="0"></label>
+        <label>Bottom <input id="add-bottom" type="number" min="0" step="1" value="0"></label>
+      </div>
+      <label class="wide">Fill the new area with
+        <select id="add-fill">
+          <option value="transparent" selected>Nothing (transparent)</option>
+          <option value="color">The colour above, on the bottom layer</option>
+        </select>
+      </label>
+      <p id="add-info" class="note">No change.</p>
+      <button id="btn-extend" title="Make the canvas larger by these amounts">Extend canvas</button>
+    </fieldset>
+  </aside>
+</main>
+
+<footer id="status" role="status">Ready</footer>
+
+<script src="src/layers.js"></script>
+<script src="src/geom.js"></script>
+<script src="src/values.js"></script>
+<script src="src/undo.js"></script>
+<script src="src/app.js"></script>
+</body>
+</html>
