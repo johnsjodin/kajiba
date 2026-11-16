@@ -167,6 +167,23 @@ legend { padding: 0 4px; font-weight: 600; }
 
 .note { margin: 0; color: var(--muted); font-size: 12px; }
 
+.group-label { margin: 4px 0 0; font-weight: 600; }
+
+/* One line whatever the layer is called, so the sliders below stay put. */
+#adjust-scope { align-self: stretch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#curve-point { font-variant-numeric: tabular-nums; }
+
+#curve {
+  align-self: stretch;
+  width: 100%;
+  height: 180px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: #0f1115;
+  touch-action: none;
+  cursor: crosshair;
+}
+
 /* Two lines' room, so the fields below do not move when the text changes. */
 #crop-info { min-height: 2.8em; }
 

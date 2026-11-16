@@ -105,6 +105,53 @@
     </fieldset>
 
     <fieldset>
+      <legend>Light and colour</legend>
+      <p id="adjust-scope" class="note">Applies to: no layer</p>
+      <label class="wide">Brightness
+        <span class="slider"><input id="adj-brightness" type="range" min="-100" max="100" step="1" value="0"><output id="adj-brightness-out" for="adj-brightness">0</output></span>
+      </label>
+      <label class="wide">Contrast
+        <span class="slider"><input id="adj-contrast" type="range" min="-100" max="100" step="1" value="0"><output id="adj-contrast-out" for="adj-contrast">0</output></span>
+      </label>
+      <label class="wide">Saturation
+        <span class="slider"><input id="adj-saturation" type="range" min="-100" max="100" step="1" value="0"><output id="adj-saturation-out" for="adj-saturation">0</output></span>
+      </label>
+      <label class="wide">Hue
+        <span class="slider"><input id="adj-hue" type="range" min="-180" max="180" step="1" value="0"><output id="adj-hue-out" for="adj-hue">0</output></span>
+      </label>
+      <p class="group-label">Colour balance</p>
+      <label class="wide">Cyan to red
+        <span class="slider"><input id="adj-red" type="range" min="-100" max="100" step="1" value="0"><output id="adj-red-out" for="adj-red">0</output></span>
+      </label>
+      <label class="wide">Magenta to green
+        <span class="slider"><input id="adj-green" type="range" min="-100" max="100" step="1" value="0"><output id="adj-green-out" for="adj-green">0</output></span>
+      </label>
+      <label class="wide">Yellow to blue
+        <span class="slider"><input id="adj-blue" type="range" min="-100" max="100" step="1" value="0"><output id="adj-blue-out" for="adj-blue">0</output></span>
+      </label>
+      <p class="group-label">Curve</p>
+      <label class="wide">Channel
+        <select id="curve-channel">
+          <option value="rgb" selected>All</option>
+          <option value="r">Red</option>
+          <option value="g">Green</option>
+          <option value="b">Blue</option>
+        </select>
+      </label>
+      <canvas id="curve" tabindex="0" role="application" aria-label="Curve" aria-describedby="curve-info">The curve: dark tones to the left, light tones to the right</canvas>
+      <p id="curve-info" class="note">Click to add a point, drag to move it, double-click to remove it. With the keyboard: Page Up and Page Down pick a point, the arrows move it, Insert adds one, Delete removes it.</p>
+      <p id="curve-point" class="note" role="status">Point 1 of 2: 0 gives 0</p>
+      <div class="row">
+        <button id="btn-curve-reset" title="Make this channel's curve a straight line again">Reset curve</button>
+      </div>
+      <div class="row">
+        <button id="btn-adjust-apply" title="Make the changes part of the layer, as one undo step (Enter)">Apply</button>
+        <button id="btn-adjust-reset" title="Drop the changes and set everything back to zero (Escape)">Reset</button>
+        <button id="btn-adjust-compare" aria-pressed="false" title="Show the layer as it was, to compare">Compare</button>
+      </div>
+    </fieldset>
+
+    <fieldset>
       <legend>Crop</legend>
       <p id="crop-info" class="note">Drag a rectangle with the Crop tool, or type one.</p>
       <div class="row">
@@ -168,6 +215,7 @@
 <script src="src/geom.js"></script>
 <script src="src/values.js"></script>
 <script src="src/undo.js"></script>
+<script src="src/adjust.js"></script>
 <script src="src/app.js"></script>
 </body>
 </html>

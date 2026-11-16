@@ -14,6 +14,9 @@ ES-moduler, inget `fetch` i appens egna flöden).
 - `src/values.js`: läser det som kommer utifrån: tal ur rutor, hexfärger, filnamn, filtyper.
 - `src/undo.js`: ångra-historik med minnesgräns. Heter `Undo` och inte `History`, eftersom
   `window.History` redan finns i webbläsaren.
+- `src/adjust.js`: ren ljus- och färgmatematik på RGBA-byte (ljusstyrka, kontrast, färgbalans och
+  kurvor som tabeller per kanal; nyans och mättnad per pixel genom HSL) och kurvredigerarens
+  geometri (träffa, lägga till, flytta, ta bort punkter).
 - `src/app.js`: gränssnitt, ritning, verktyg, in och ut. `window.ImageEditor` finns för prov från
   konsolen (`openUrl(url)` öppnar en bild utan fildialog, `addUrl(url)` lägger den som nytt lager,
   `buildImage('png' | 'jpeg' | 'webp', kvalitet)` ger filen utan spardialog).
@@ -35,6 +38,15 @@ ES-moduler, inget `fetch` i appens egna flöden).
 - **Alla knappars avstängda läge sätts på ett ställe**, `renderControls()`, som körs efter varje
   ändring. Dragläget hålls i variabeln `drag`, inte i pekarfångsten (syntetiska pekhändelser går
   inte att fånga).
+- **Ljus och färg visas direkt men är inte en del av lagret förrän det tillämpas.** Medan ändringen
+  bara visas håller `adjust` lagret som det var (`source`), och lagrets canvas visar resultatet.
+  Varje åtgärd som ändrar bilden går genom `begin()`, som först tillämpar det visade som ett eget
+  ångra-steg (`settleAdjust()`); ångra släpper det i stället. `commit()` har ett skyddsnät som
+  bakar in en kvarglömd ändring i steget, men det ska aldrig behövas. **En hanterare som läser ett
+  fält måste läsa det före `begin()`**: tillämpningen ritar om fälten (namn, opacitet och
+  blandningsläge tappades så, hittat av testerna 2026-11-16).
+- Förhandsvisningen räknar om hela lagret per bildruta: 23 ms för tabellerna och 101 ms med nyans
+  eller mättnad på 1024 × 1024 (mätt i Chrome 2026-11-16).
 - **Mellanslag är panorering bara när pekaren är över bilden eller ingen kontroll har fokus.** Annars
   hör det till kontrollen (kryssrutor går bara att nå med mellanslag). Ett klick på ritytan tar
   fokus från kontrollerna, så Enter, Escape och mellanslag sedan gäller bilden.

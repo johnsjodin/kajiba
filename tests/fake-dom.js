@@ -24,7 +24,8 @@ function event(type, props) {
 // A drawing context where every call works and draws nothing.
 function context() {
   const real = {
-    getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(Math.max(0, w * h * 4)) }),
+    getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(Math.max(0, w * h * 4)), width: w, height: h }),
+    createImageData: (w, h) => ({ data: new Uint8ClampedArray(Math.max(0, w * h * 4)), width: w, height: h }),
     createRadialGradient: () => ({ addColorStop() {} }),
     createPattern: () => ({}),
   };
@@ -173,6 +174,10 @@ function create() {
   doc.activeElement = doc.body;
   byId.get('view-wrap').clientWidth = 800;
   byId.get('view-wrap').clientHeight = 600;
+  // The curve box: 255 wide and high inside its 7 pixel padding, so that one
+  // screen pixel is one step of the curve.
+  byId.get('curve').clientWidth = 269;
+  byId.get('curve').clientHeight = 269;
 
   doc.getElementById = (id) => {
     if (!byId.has(id)) throw new Error('index.html has no element with id ' + id);
@@ -235,6 +240,7 @@ function boot() {
     Geom: require('../src/geom.js'),
     Values: require('../src/values.js'),
     Undo: require('../src/undo.js'),
+    Adjust: require('../src/adjust.js'),
   };
   const scope = { ...dom.globals, ...core };
   const source = fs.readFileSync(path.join(ROOT, 'src', 'app.js'), 'utf8');

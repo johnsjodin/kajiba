@@ -11,6 +11,7 @@ Open `index.html` in Chrome (double-click it). Drop an image on the page, paste 
 - Open, drop or paste an image. In an open image, a dropped or pasted picture becomes a new layer
 - Layers: add, remove, duplicate, reorder, show and hide, rename, opacity, blend mode, merge down, flatten
 - Brush and eraser with size, hardness and opacity. Pipette and colour picker
+- Light and colour for a layer: brightness, contrast, saturation, hue, colour balance and curves, shown as you change them
 - Move a layer by dragging it
 - Crop, scale, rotate a quarter turn, flip
 - Extend the canvas on any side, transparent or filled with a colour
@@ -23,6 +24,19 @@ Open `index.html` in Chrome (double-click it). Drop an image on the page, paste 
 Every layer is as large as the canvas. A pasted or dropped picture is placed in the middle of a new layer at its own size; what does not fit on the canvas is cut off, so extend the canvas first if you need the room.
 
 The tools work on the active layer, the one marked in the list. Merge down paints the active layer into the one below it, with its opacity and blend mode; a hidden layer cannot be merged. Flatten makes one layer of everything that shows.
+
+## Light and colour
+
+The sliders and the curve work on the active layer. The layer shows the change at once, but the change is not part of the layer until you apply it:
+
+- Apply (or Enter) makes it one undo step and sets everything back to zero
+- Reset (or Escape, or Ctrl+Z) drops it
+- Compare shows the layer as it was while the button is pressed in
+- Doing anything else to the image (painting, cropping, picking another layer, saving, copying) applies the change first, as its own undo step
+
+Brightness moves everything towards white or black. Contrast turns the tones around the middle grey. Colour balance lifts or lowers the middle tones of one colour and leaves black and white alone. Hue turns the colours round the colour wheel; greys stay grey.
+
+The curve maps dark tones (left) to light tones (right): pull the middle up to lighten, down to darken. Click to add a point, drag to move it, double-click to remove it. Channel picks the curve for all colours or for red, green or blue alone. With the curve in focus: Page Up and Page Down pick a point, the arrows move it (with Shift ten steps), Insert adds one, Delete removes it.
 
 ## Canvas
 

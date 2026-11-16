@@ -1,4 +1,4 @@
-/* global Layers, Geom, Values, Undo */
+/* global Layers, Geom, Values, Undo, Adjust */
 (function () {
   'use strict';
 
@@ -112,7 +112,16 @@
   // Records the state after an action. `changed` lists the layers whose pixels
   // changed, or is 'all'.
   function commit(label, changed) {
-    const ids = changed === 'all' ? state.doc.layers.map((layer) => layer.id) : changed;
+    let ids = changed === 'all' ? state.doc.layers.map((layer) => layer.id) : changed;
+    // Light and colour changes that were still only shown become part of this
+    // step, so that what is on screen and what is recorded never part ways.
+    // (The actions apply them as a step of their own first; this is the net.)
+    if (adjust) {
+      const id = adjust.layerId;
+      adjust = null;
+      adjSettings = Adjust.defaults();
+      if (Layers.get(state.doc, id) && !ids.includes(id)) ids = ids.concat([id]);
+    }
     for (const id of ids) state.snaps.set(id, snapshot(state.pix.get(id)));
     for (const id of Array.from(state.snaps.keys())) {
       if (!Layers.get(state.doc, id)) state.snaps.delete(id);
@@ -134,6 +143,8 @@
 
   function restore(entry) {
     const was = state.doc;
+    adjust = null;
+    adjSettings = Adjust.defaults();
     const s = entry.state;
     for (const layer of s.doc.layers) {
       const snap = s.snaps.get(layer.id);
@@ -153,7 +164,13 @@
   }
 
   function undo() {
-    if (state.busy || drag || !Undo.canUndo(state.history)) return;
+    if (state.busy || drag) return;
+    // Changes that are only shown so far are the latest thing done: undo drops them.
+    if (adjust) {
+      dropAdjust();
+      return;
+    }
+    if (!Undo.canUndo(state.history)) return;
     const undone = Undo.current(state.history).label;
     state.history = Undo.undo(state.history);
     restore(Undo.current(state.history));
@@ -161,7 +178,7 @@
   }
 
   function redo() {
-    if (state.busy || drag || !Undo.canRedo(state.history)) return;
+    if (state.busy || drag || adjust || !Undo.canRedo(state.history)) return;
     state.history = Undo.redo(state.history);
     restore(Undo.current(state.history));
     setStatus('Redid: ' + Undo.current(state.history).label);
@@ -316,6 +333,7 @@
       show.title = 'Show or hide this layer';
       show.setAttribute('aria-label', 'Show ' + layer.name);
       show.addEventListener('change', () => {
+        settleAdjust();
         state.doc = Layers.set(state.doc, layer.id, { visible: show.checked });
         commit(show.checked ? 'Show layer' : 'Hide layer', []);
         setStatus((show.checked ? 'Showing ' : 'Hid ') + layer.name);
@@ -333,6 +351,7 @@
       button.append(name, info);
       button.title = layer.name;
       button.addEventListener('click', () => {
+        if (layer.id !== state.doc.active) settleAdjust();
         // Which layer is active is not an undo step of its own; it travels with the next one.
         state.doc = Layers.setActive(state.doc, layer.id);
         renderAll();
@@ -371,8 +390,14 @@
 
     $('btn-open').disabled = state.busy;
     $('btn-paste').disabled = state.busy;
-    $('btn-undo').disabled = state.busy || !Undo.canUndo(state.history);
-    $('btn-redo').disabled = state.busy || !Undo.canRedo(state.history);
+    $('btn-undo').disabled = state.busy || !(adjust || Undo.canUndo(state.history));
+    $('btn-redo').disabled = state.busy || !!adjust || !Undo.canRedo(state.history);
+    // Light and colour work on a layer that shows; what is only shown so far can be applied, dropped or compared.
+    const adjustable = !none && Layers.activeLayer(doc).visible;
+    for (const key of ADJUST_SLIDERS) $('adj-' + key).disabled = !adjustable;
+    $('curve-channel').disabled = !adjustable;
+    $('btn-curve-reset').disabled = !adjustable || Adjust.isIdentityCurve(curvePoints());
+    for (const id of ['btn-adjust-apply', 'btn-adjust-reset', 'btn-adjust-compare']) $(id).disabled = state.busy || !adjust;
     $('btn-copy').disabled = none;
     $('btn-save').disabled = none;
     $('save-format').disabled = none;
@@ -452,6 +477,7 @@
       $('scale-h').value = doc ? doc.height : '';
     }
     renderCropFields();
+    renderAdjust();
     renderControls();
     requestRender();
   }
@@ -477,7 +503,7 @@
   // Whether the image has changed since it was opened, saved or copied out.
   // Undoing back to that point counts as unchanged.
   function unsaved() {
-    return !!state.doc && Undo.current(state.history) !== state.savedEntry;
+    return !!state.doc && (!!adjust || Undo.current(state.history) !== state.savedEntry);
   }
 
   // Centred at its own size; what does not fit on the canvas is cut off.
@@ -503,6 +529,7 @@
       if (files.length) setStatus('That is not an image this app can read', true);
       return;
     }
+    settleAdjust();
     setBusy(true);
     const notes = [];
     let added = 0;
@@ -613,6 +640,7 @@
 
   async function save() {
     if (state.busy || !state.doc) return;
+    settleAdjust();
     try {
       const entry = Undo.current(state.history);
       const made = await buildImage($('save-format').value, $('save-quality').value);
@@ -626,6 +654,7 @@
 
   async function copyImage() {
     if (state.busy || !state.doc) return;
+    settleAdjust();
     try {
       const entry = Undo.current(state.history);
       const made = await buildImage('png');
@@ -640,9 +669,12 @@
   // ---------- layers ----------
 
   const ready = () => !!state.doc && !state.busy && !drag;
+  // The gate of every action that changes the image: light and colour changes
+  // that are only shown so far are applied first, as a step of their own.
+  const begin = () => ready() && (settleAdjust(), true);
 
   function addLayer() {
-    if (!ready()) return;
+    if (!begin()) return;
     state.doc = Layers.add(state.doc);
     state.pix.set(state.doc.active, makeCanvas(state.doc.width, state.doc.height));
     commit('Add layer', [state.doc.active]);
@@ -650,7 +682,7 @@
   }
 
   function duplicateLayer() {
-    if (!ready()) return;
+    if (!begin()) return;
     const source = state.doc.active;
     state.doc = Layers.duplicate(state.doc, source);
     state.pix.set(state.doc.active, copyCanvas(state.pix.get(source)));
@@ -659,7 +691,7 @@
   }
 
   function removeLayer() {
-    if (!ready() || state.doc.layers.length <= 1) return;
+    if (!begin() || state.doc.layers.length <= 1) return;
     const name = Layers.activeLayer(state.doc).name;
     state.doc = Layers.remove(state.doc, state.doc.active);
     commit('Remove layer', []);
@@ -667,7 +699,7 @@
   }
 
   function moveLayer(delta) {
-    if (!ready()) return;
+    if (!begin()) return;
     const moved = Layers.move(state.doc, state.doc.active, delta);
     if (moved === state.doc) return;
     state.doc = moved;
@@ -678,7 +710,7 @@
   // The upper layer is painted into the lower one with its own opacity and
   // blend mode; the lower one keeps its settings.
   function mergeDown() {
-    if (!ready()) return;
+    if (!begin()) return;
     const upper = Layers.activeLayer(state.doc);
     const merged = upper.visible ? Layers.mergeDown(state.doc, state.doc.active) : null;
     if (!merged) return;
@@ -694,7 +726,7 @@
   }
 
   function flatten() {
-    if (!ready()) return;
+    if (!begin()) return;
     const canvas = copyCanvas(composite());
     state.doc = Layers.flatten(state.doc, 'Flattened');
     state.pix = new Map([[state.doc.active, canvas]]);
@@ -741,7 +773,7 @@
   }
 
   function applyCrop() {
-    if (!ready() || !state.crop) return;
+    if (!begin() || !state.crop) return;
     const c = state.crop;
     if (c.width === state.doc.width && c.height === state.doc.height) {
       setCrop(null);
@@ -754,7 +786,7 @@
   }
 
   function scaleImage() {
-    if (!ready()) return;
+    if (!begin()) return;
     const { width, height } = scaleTarget();
     const draw = (ctx, old) => {
       ctx.imageSmoothingQuality = 'high';
@@ -764,7 +796,7 @@
   }
 
   function rotate(clockwise) {
-    if (!ready()) return;
+    if (!begin()) return;
     const width = state.doc.height;
     const height = state.doc.width;
     const draw = (ctx, old) => {
@@ -778,7 +810,7 @@
   }
 
   function flip(horizontal) {
-    if (!ready()) return;
+    if (!begin()) return;
     const { width, height } = state.doc;
     const draw = (ctx, old) => {
       if (horizontal) ctx.setTransform(-1, 0, 0, 1, width, 0);
@@ -793,7 +825,7 @@
   // The new area is transparent on every layer; with a fill colour, the bottom
   // layer gets the colour there (and only there).
   function extendCanvas() {
-    if (!ready()) return;
+    if (!begin()) return;
     const plan = extendPlan();
     if (!plan) {
       setStatus('Too large: a side can be at most ' + Layers.MAX_SIDE + ' pixels', true);
@@ -815,6 +847,309 @@
       setStatus('Canvas extended to ' + plan.width + ' × ' + plan.height + (fill ? ', filled with ' + fill : ''));
     }
   }
+
+  // ---------- light and colour ----------
+
+  const ADJUST_SLIDERS = ['brightness', 'contrast', 'saturation', 'hue', 'red', 'green', 'blue'];
+  const CURVE_COLOURS = { rgb: '#e4e7ee', r: '#ff6b6b', g: '#6bd58a', b: '#5fb3ff' };
+  const CURVE_PAD = 7;      // room inside the curve box, so the end points can be seen and grabbed
+  const CURVE_REACH = 9;    // how near a click must be to take hold of a point, in screen pixels
+
+  // The changes are shown on the active layer at once, but are not part of it
+  // until they are applied. While they are only shown, `adjust` holds the
+  // layer as it was: { layerId, source, out, compare }.
+  let adjust = null;
+  let adjSettings = Adjust.defaults();   // what the sliders and the curves say
+  let curvePoint = 0;                    // the selected point of the curve shown
+  let curveDrag = false;
+  let adjustQueued = false;
+
+  const curveChannel = () => (Adjust.CHANNELS.includes($('curve-channel').value) ? $('curve-channel').value : 'rgb');
+  const curvePoints = () => adjSettings.curves[curveChannel()];
+  const canAdjust = () => ready() && Layers.activeLayer(state.doc).visible;
+
+  // Draws the layer with the changes, or (to compare) as it was.
+  function showAdjust(compare) {
+    if (!adjust) return;
+    adjust.compare = compare;
+    const ctx = state.pix.get(adjust.layerId).getContext('2d');
+    if (compare) {
+      ctx.putImageData(adjust.source, 0, 0);
+    } else {
+      Adjust.apply(adjust.source.data, adjSettings, adjust.out.data);
+      ctx.putImageData(adjust.out, 0, 0);
+    }
+    touch();
+  }
+
+  // One redraw per frame, however fast a slider is dragged.
+  function queueAdjust() {
+    if (adjustQueued) return;
+    adjustQueued = true;
+    requestAnimationFrame(() => {
+      adjustQueued = false;
+      if (adjust && !adjust.compare) showAdjust(false);
+    });
+  }
+
+  // A slider or a curve has changed; adjSettings already holds the new values.
+  function adjustChanged() {
+    if (Adjust.isIdentity(adjSettings)) {
+      if (adjust) {
+        state.pix.get(adjust.layerId).getContext('2d').putImageData(adjust.source, 0, 0);
+        adjust = null;
+        touch();
+      }
+    } else {
+      if (!adjust) {
+        const id = state.doc.active;
+        const snap = state.snaps.get(id).canvas;
+        try {
+          adjust = {
+            layerId: id,
+            source: snap.getContext('2d').getImageData(0, 0, snap.width, snap.height),
+            out: snap.getContext('2d').createImageData(snap.width, snap.height),
+            compare: false,
+          };
+        } catch (err) {
+          adjSettings = Adjust.defaults();
+          setStatus('Not enough memory to change the light and colour of this layer', true);
+        }
+      }
+      if (adjust) {
+        adjust.compare = false;
+        queueAdjust();
+        setStatus('Light and colour changes are shown on ' + Layers.get(state.doc, adjust.layerId).name + '. Apply keeps them, Reset drops them');
+      }
+    }
+    renderAdjust();
+    renderControls();
+  }
+
+  // Makes the changes part of the layer, as one undo step. True when there were any.
+  function settleAdjust() {
+    if (!adjust) return false;
+    showAdjust(false);
+    const id = adjust.layerId;
+    adjust = null;
+    adjSettings = Adjust.defaults();
+    curvePoint = 0;
+    commit('Light and colour', [id]);
+    setStatus('Applied light and colour to ' + Layers.get(state.doc, id).name);
+    return true;
+  }
+
+  // Drops the changes: the layer is as it was, and everything is back at zero.
+  function dropAdjust() {
+    if (adjust) {
+      state.pix.get(adjust.layerId).getContext('2d').putImageData(adjust.source, 0, 0);
+      adjust = null;
+      touch();
+    }
+    adjSettings = Adjust.defaults();
+    curvePoint = 0;
+    renderAdjust();
+    renderControls();
+    setStatus('Light and colour set back to zero');
+  }
+
+  const signed = (v) => (v > 0 ? '+' : '') + v;
+
+  function renderAdjust() {
+    for (const key of ADJUST_SLIDERS) {
+      $('adj-' + key).value = adjSettings[key];
+      $('adj-' + key + '-out').textContent = signed(adjSettings[key]);
+    }
+    const layer = state.doc ? Layers.activeLayer(state.doc) : null;
+    $('adjust-scope').textContent = 'Applies to: ' + (layer ? layer.name + (layer.visible ? '' : ' (hidden: show it first)') : 'no layer');
+    const points = curvePoints();
+    curvePoint = Math.max(0, Math.min(curvePoint, points.length - 1));
+    const p = points[curvePoint];
+    $('curve-point').textContent = 'Point ' + (curvePoint + 1) + ' of ' + points.length + ': ' + p.x + ' gives ' + p.y;
+    $('btn-adjust-compare').setAttribute('aria-pressed', String(!!adjust && adjust.compare));
+    drawCurve();
+  }
+
+  function drawCurve() {
+    const el = $('curve');
+    const dpr = window.devicePixelRatio || 1;
+    const w = el.clientWidth || 256;
+    const h = el.clientHeight || 180;
+    if (el.width !== Math.round(w * dpr) || el.height !== Math.round(h * dpr)) {
+      el.width = Math.round(w * dpr);
+      el.height = Math.round(h * dpr);
+    }
+    const c = el.getContext('2d');
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.clearRect(0, 0, w, h);
+    const iw = w - 2 * CURVE_PAD;
+    const ih = h - 2 * CURVE_PAD;
+    const sx = (x) => CURVE_PAD + (x / 255) * iw;
+    const sy = (y) => CURVE_PAD + (1 - y / 255) * ih;
+    c.lineWidth = 1;
+    c.strokeStyle = '#262a33';
+    c.beginPath();
+    for (let i = 0; i <= 4; i++) {
+      c.moveTo(Math.round(sx(i * 63.75)) + 0.5, sy(255));
+      c.lineTo(Math.round(sx(i * 63.75)) + 0.5, sy(0));
+      c.moveTo(sx(0), Math.round(sy(i * 63.75)) + 0.5);
+      c.lineTo(sx(255), Math.round(sy(i * 63.75)) + 0.5);
+    }
+    c.stroke();
+    c.strokeStyle = '#596173';
+    c.beginPath();
+    c.moveTo(sx(0), sy(0));
+    c.lineTo(sx(255), sy(255));
+    c.stroke();
+
+    const channel = curveChannel();
+    const points = curvePoints();
+    const lut = Adjust.curveLut(points);
+    c.strokeStyle = CURVE_COLOURS[channel];
+    c.lineWidth = 1.5;
+    c.beginPath();
+    for (let x = 0; x < 256; x++) {
+      if (x === 0) c.moveTo(sx(x), sy(lut[x]));
+      else c.lineTo(sx(x), sy(lut[x]));
+    }
+    c.stroke();
+    points.forEach((p, i) => {
+      c.beginPath();
+      c.arc(sx(p.x), sy(p.y), i === curvePoint ? 5 : 4, 0, Math.PI * 2);
+      c.fillStyle = i === curvePoint ? '#5fb3ff' : '#0f1115';
+      c.fill();
+      c.stroke();
+    });
+  }
+
+  // Where a pointer is on the curve, in curve units, and how far a point's reach is there.
+  function curveValue(ev) {
+    const box = $('curve').getBoundingClientRect();
+    const iw = (box.width || 256) - 2 * CURVE_PAD;
+    const ih = (box.height || 180) - 2 * CURVE_PAD;
+    return {
+      x: ((ev.clientX - box.left - CURVE_PAD) / iw) * 255,
+      y: (1 - (ev.clientY - box.top - CURVE_PAD) / ih) * 255,
+      rx: (CURVE_REACH / iw) * 255,
+      ry: (CURVE_REACH / ih) * 255,
+    };
+  }
+
+  function setCurve(points, index) {
+    adjSettings = { ...adjSettings, curves: { ...adjSettings.curves, [curveChannel()]: points } };
+    curvePoint = index;
+    adjustChanged();
+  }
+
+  for (const key of ADJUST_SLIDERS) {
+    $('adj-' + key).addEventListener('input', () => {
+      if (canAdjust()) {
+        adjSettings = Adjust.clean({ ...adjSettings, [key]: $('adj-' + key).value });
+        adjustChanged();
+      } else {
+        renderAdjust(); // puts the slider back
+      }
+    });
+  }
+
+  $('curve-channel').addEventListener('change', () => {
+    curvePoint = 0;
+    renderAdjust();
+    renderControls();
+  });
+
+  $('curve').addEventListener('pointerdown', (ev) => {
+    if (!canAdjust() || ev.button !== 0) return;
+    const v = curveValue(ev);
+    const points = curvePoints();
+    const hit = Adjust.hitPoint(points, v.x, v.y, v.rx, v.ry);
+    if (hit >= 0) {
+      curvePoint = hit;
+      renderAdjust();
+    } else {
+      const added = Adjust.addPoint(points, v.x, v.y);
+      if (added.index < 0) {
+        setStatus('A curve can have at most ' + Adjust.MAX_POINTS + ' points', true);
+        return;
+      }
+      setCurve(added.points, added.index);
+    }
+    curveDrag = true;
+    try { $('curve').setPointerCapture(ev.pointerId); } catch (err) { /* not capturable */ }
+  });
+
+  $('curve').addEventListener('pointermove', (ev) => {
+    if (!curveDrag || !canAdjust()) return;
+    const v = curveValue(ev);
+    setCurve(Adjust.movePoint(curvePoints(), curvePoint, v.x, v.y), curvePoint);
+  });
+
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    $('curve').addEventListener(type, () => { curveDrag = false; });
+  }
+
+  $('curve').addEventListener('dblclick', (ev) => {
+    if (!canAdjust()) return;
+    const v = curveValue(ev);
+    const points = curvePoints();
+    const hit = Adjust.hitPoint(points, v.x, v.y, v.rx, v.ry);
+    if (hit < 0) return;
+    if (points.length <= 2) {
+      setStatus('A curve keeps at least two points');
+      return;
+    }
+    setCurve(Adjust.removePoint(points, hit), Math.max(0, hit - 1));
+  });
+
+  // The curve from the keyboard: pick a point, move it, add one, remove one.
+  $('curve').addEventListener('keydown', (ev) => {
+    if (!canAdjust() || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    const points = curvePoints();
+    const p = points[curvePoint];
+    const step = ev.shiftKey ? 10 : 1;
+    if (ev.key === 'PageDown' || ev.key === 'PageUp') {
+      curvePoint = Math.max(0, Math.min(points.length - 1, curvePoint + (ev.key === 'PageDown' ? 1 : -1)));
+      renderAdjust();
+    } else if (ev.key === 'ArrowLeft') {
+      setCurve(Adjust.movePoint(points, curvePoint, p.x - step, p.y), curvePoint);
+    } else if (ev.key === 'ArrowRight') {
+      setCurve(Adjust.movePoint(points, curvePoint, p.x + step, p.y), curvePoint);
+    } else if (ev.key === 'ArrowUp') {
+      setCurve(Adjust.movePoint(points, curvePoint, p.x, p.y + step), curvePoint);
+    } else if (ev.key === 'ArrowDown') {
+      setCurve(Adjust.movePoint(points, curvePoint, p.x, p.y - step), curvePoint);
+    } else if (ev.key === 'Insert') {
+      const other = points[curvePoint + 1] || points[curvePoint - 1];
+      const lut = Adjust.curveLut(points);
+      const x = Math.round((p.x + other.x) / 2);
+      const added = points.some((q) => q.x === x) ? { index: -1 } : Adjust.addPoint(points, x, lut[x]);
+      if (added.index < 0) setStatus('No room for a point there', true);
+      else setCurve(added.points, added.index);
+    } else if (ev.key === 'Delete' || ev.key === 'Backspace') {
+      if (points.length <= 2) setStatus('A curve keeps at least two points');
+      else setCurve(Adjust.removePoint(points, curvePoint), Math.max(0, curvePoint - 1));
+    } else {
+      return;
+    }
+    ev.preventDefault();
+    ev.stopPropagation();
+  });
+
+  $('btn-curve-reset').addEventListener('click', () => {
+    if (canAdjust()) setCurve(Adjust.identityCurve(), 0);
+  });
+  $('btn-adjust-apply').addEventListener('click', () => {
+    if (ready()) settleAdjust();
+  });
+  $('btn-adjust-reset').addEventListener('click', () => {
+    if (ready()) dropAdjust();
+  });
+  $('btn-adjust-compare').addEventListener('click', () => {
+    if (!ready() || !adjust) return;
+    showAdjust(!adjust.compare);
+    renderAdjust();
+    setStatus(adjust.compare ? 'Showing the layer as it was' : 'Showing the changes');
+  });
 
   // ---------- colour ----------
 
@@ -995,8 +1330,10 @@
       pickColor(p);
       next = { kind: 'pick' };
     } else if (state.tool === 'brush' || state.tool === 'eraser') {
+      settleAdjust();
       next = startStroke(p, state.tool === 'eraser');
     } else if (state.tool === 'move') {
+      settleAdjust();
       const layer = Layers.activeLayer(state.doc);
       if (layer.visible) next = { kind: 'move', layerId: layer.id, start: p, dx: 0, dy: 0 };
       else setStatus(layer.name + ' is hidden. Show it to move it', true);
@@ -1128,9 +1465,11 @@
   $('btn-flatten').addEventListener('click', flatten);
 
   $('layer-name').addEventListener('change', () => {
-    if (!ready()) return;
+    // The typed value is read first: applying shown light and colour changes redraws the boxes.
+    const typed = $('layer-name').value;
+    if (!begin()) return;
     const before = Layers.activeLayer(state.doc).name;
-    state.doc = Layers.set(state.doc, state.doc.active, { name: $('layer-name').value });
+    state.doc = Layers.set(state.doc, state.doc.active, { name: typed });
     const after = Layers.activeLayer(state.doc).name;
     $('layer-name').value = after;
     if (after === before) return;
@@ -1141,20 +1480,26 @@
   // The slider shows the change while it is dragged; letting go makes it one undo step.
   $('layer-opacity').addEventListener('input', () => {
     if (!state.doc || state.busy) return;
-    state.doc = Layers.set(state.doc, state.doc.active, { opacity: Number($('layer-opacity').value) / 100 });
-    $('layer-opacity-out').textContent = $('layer-opacity').value + '%';
+    const percent = Values.int($('layer-opacity').value, 0, 100, 100);
+    settleAdjust();
+    $('layer-opacity').value = percent;
+    state.doc = Layers.set(state.doc, state.doc.active, { opacity: percent / 100 });
+    $('layer-opacity-out').textContent = percent + '%';
     touch();
   });
   $('layer-opacity').addEventListener('change', () => {
     if (!state.doc || state.busy) return;
-    state.doc = Layers.set(state.doc, state.doc.active, { opacity: Number($('layer-opacity').value) / 100 });
+    const percent = Values.int($('layer-opacity').value, 0, 100, 100);
+    settleAdjust();
+    state.doc = Layers.set(state.doc, state.doc.active, { opacity: percent / 100 });
     commit('Layer opacity', []);
-    setStatus(Layers.activeLayer(state.doc).name + ' opacity ' + $('layer-opacity').value + '%');
+    setStatus(Layers.activeLayer(state.doc).name + ' opacity ' + percent + '%');
   });
 
   $('layer-blend').addEventListener('change', () => {
-    if (!ready()) return;
-    state.doc = Layers.set(state.doc, state.doc.active, { blend: $('layer-blend').value });
+    const picked = $('layer-blend').value;
+    if (!begin()) return;
+    state.doc = Layers.set(state.doc, state.doc.active, { blend: picked });
     commit('Blend mode', []);
     setStatus(Layers.activeLayer(state.doc).name + ' blend mode ' + blendLabel(Layers.activeLayer(state.doc).blend));
   });
@@ -1249,7 +1594,9 @@
     else if (key === '+' || key === '=') zoomBy(BUTTON_STEP);
     else if (key === '-') zoomBy(1 / BUTTON_STEP);
     else if (key === 'escape' && state.crop) clearCrop();
+    else if (key === 'escape' && adjust) dropAdjust();
     else if (key === 'enter' && state.crop && !onControl(ev)) { ev.preventDefault(); applyCrop(); }
+    else if (key === 'enter' && adjust && !onControl(ev)) { ev.preventDefault(); settleAdjust(); }
   });
 
   const onControl = (ev) => ev.target instanceof Element && !!ev.target.closest('button, input, select');

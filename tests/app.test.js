@@ -601,3 +601,285 @@ test('a click on the image takes the focus off the controls', async () => {
   assert.equal(h.document.activeElement, h.document.body);
   h.pointer('pointerup', 10, 10);
 });
+
+// ---------- light and colour ----------
+
+// A pointer event on the curve box at a curve value (see fake-dom.js: one pixel per step).
+function curveEvent(h, type, x, y, extra) {
+  const ev = event(type, { button: 0, pointerId: 2, clientX: 7 + x, clientY: 7 + (255 - y), ...(extra || {}) });
+  h.$('curve').dispatchEvent(ev);
+  h.flush();
+  return ev;
+}
+
+const ADJUST_BUTTONS = ['btn-adjust-apply', 'btn-adjust-reset', 'btn-adjust-compare'];
+
+test('light and colour: nothing can be applied until something is changed', async () => {
+  const h = start();
+  assert.deepEqual(h.disabled('adj-brightness', 'adj-hue', 'curve-channel', 'btn-curve-reset', ...ADJUST_BUTTONS), [true, true, true, true, true, true, true]);
+  await h.open();
+  assert.deepEqual(h.disabled('adj-brightness', 'adj-hue', 'curve-channel'), [false, false, false]);
+  assert.deepEqual(h.disabled('btn-curve-reset', ...ADJUST_BUTTONS), [true, true, true, true]);
+  assert.equal(h.$('adjust-scope').textContent, 'Applies to: pic');
+  assert.equal(h.$('curve-point').textContent, 'Point 1 of 2: 0 gives 0');
+});
+
+test('a slider change is shown but is no undo step until it is applied', async () => {
+  const h = start();
+  await h.open();
+  const steps = h.steps();
+  const snap = h.state.snaps.get(1);
+  h.type('adj-brightness', 30, 'input');
+  h.type('adj-contrast', -20, 'input');
+  assert.equal(h.$('adj-brightness-out').textContent, '+30');
+  assert.equal(h.$('adj-contrast-out').textContent, '-20');
+  assert.equal(h.steps(), steps);
+  assert.equal(h.state.snaps.get(1), snap);
+  assert.deepEqual(h.disabled(...ADJUST_BUTTONS, 'btn-undo', 'btn-redo'), [false, false, false, false, true]);
+  assert.equal(h.app.unsaved(), true);
+  h.click('btn-adjust-apply');
+  assert.equal(h.steps(), steps + 1);
+  assert.notEqual(h.state.snaps.get(1), snap);
+  assert.equal(h.status(), 'Applied light and colour to pic');
+  assert.deepEqual([h.$('adj-brightness').value, h.$('adj-contrast').value, h.$('adj-brightness-out').textContent], ['0', '0', '0']);
+  assert.deepEqual(h.disabled(...ADJUST_BUTTONS), [true, true, true]);
+  h.click('btn-undo');
+  assert.equal(h.state.snaps.get(1), snap);
+  assert.equal(h.status(), 'Undid: Light and colour');
+});
+
+test('Reset, Escape and undo drop changes that are only shown; a slider back at zero does too', async () => {
+  const h = start();
+  await h.open();
+  const steps = h.steps();
+  h.type('adj-saturation', 40, 'input');
+  h.click('btn-adjust-reset');
+  assert.equal(h.$('adj-saturation').value, '0');
+  assert.equal(h.status(), 'Light and colour set back to zero');
+  h.type('adj-hue', 90, 'input');
+  h.key('Escape');
+  assert.equal(h.$('adj-hue').value, '0');
+  h.type('adj-red', 15, 'input');
+  h.key('z', { ctrlKey: true });
+  assert.equal(h.$('adj-red').value, '0');
+  assert.equal(h.$('btn-undo').disabled, true, 'nothing was undone in the history');
+  h.type('adj-blue', 15, 'input');
+  h.type('adj-blue', 0, 'input');
+  assert.deepEqual(h.disabled(...ADJUST_BUTTONS), [true, true, true]);
+  assert.equal(h.steps(), steps);
+  assert.equal(h.app.unsaved(), false);
+});
+
+test('Enter applies the changes, from the image but not from a control', async () => {
+  const h = start();
+  await h.open();
+  const steps = h.steps();
+  h.type('adj-brightness', 10, 'input');
+  h.key('Enter', {}, h.$('adj-brightness'));
+  assert.equal(h.steps(), steps);
+  h.key('Enter');
+  assert.equal(h.steps(), steps + 1);
+});
+
+test('any other action applies the shown changes first, as a step of their own', async () => {
+  const actions = {
+    'add a layer': (h) => h.click('btn-layer-add'),
+    'paint': (h) => h.drag([[10, 10], [20, 10]]),
+    'rotate': (h) => h.click('btn-rotate-right'),
+    'flatten': (h) => { h.click('btn-layer-add'); h.type('adj-hue', 20, 'input'); h.click('btn-flatten'); },
+    'rename': (h) => h.type('layer-name', 'Face'),
+    'opacity': (h) => h.type('layer-opacity', 60, 'input'),
+    'blend mode': (h) => h.type('layer-blend', 'screen'),
+    'hide the layer': (h) => h.row(0).box.click(),
+    'add an image': (h) => h.app.addImages([png('more.png', 10, 10)], true),
+    'crop': (h) => { h.type('crop-w', 40); h.click('btn-crop-apply'); },
+    'extend': (h) => { h.type('add-left', 5, 'input'); h.click('btn-extend'); },
+  };
+  for (const [name, act] of Object.entries(actions)) {
+    const h = start();
+    await h.open();
+    h.type('adj-brightness', 25, 'input');
+    await act(h);
+    const labels = h.state.history.entries.map((e) => e.label);
+    assert.ok(labels.includes('Light and colour'), name + ': ' + labels.join(' / '));
+    assert.equal(h.$('adj-brightness').value, '0', name);
+    assert.equal(h.$('btn-adjust-apply').disabled, true, name);
+    if (name !== 'opacity') assert.notEqual(labels[labels.length - 1], 'Light and colour', name + ' is its own step after it');
+  }
+});
+
+test('a value typed while changes are only shown is not lost when they are applied first', async () => {
+  const h = start();
+  await h.open();
+  h.type('adj-brightness', 25, 'input');
+  h.type('layer-name', 'Face');
+  assert.equal(h.state.doc.layers[0].name, 'Face');
+  h.type('adj-brightness', 25, 'input');
+  h.type('layer-blend', 'screen');
+  assert.equal(h.state.doc.layers[0].blend, 'screen');
+  h.type('adj-brightness', 25, 'input');
+  h.type('layer-opacity', 60, 'input');
+  assert.equal(h.state.doc.layers[0].opacity, 0.6);
+  assert.equal(h.$('layer-opacity').value, '60');
+  h.type('adj-brightness', 25, 'input');
+  h.type('layer-opacity', 35);
+  assert.equal(h.state.doc.layers[0].opacity, 0.35);
+  h.type('adj-brightness', 25, 'input');
+  h.type('scale-w', 50, 'input');
+  h.click('btn-scale');
+  assert.equal(h.size(), '50x40');
+  h.type('adj-brightness', 25, 'input');
+  h.type('add-right', 7, 'input');
+  h.click('btn-extend');
+  assert.equal(h.size(), '57x40');
+  h.type('adj-brightness', 25, 'input');
+  h.type('crop-w', 20);
+  h.click('btn-crop-apply');
+  assert.equal(h.size(), '20x40');
+});
+
+test('picking another layer applies the shown changes; picking the same one does not', async () => {
+  const h = start();
+  await h.open();
+  h.click('btn-layer-add');
+  const steps = h.steps();
+  h.type('adj-brightness', 25, 'input');
+  h.row(0).button.click();
+  assert.equal(h.steps(), steps);
+  assert.equal(h.$('btn-adjust-apply').disabled, false);
+  h.row(1).button.click();
+  assert.equal(h.steps(), steps + 1);
+  assert.equal(h.$('adjust-scope').textContent, 'Applies to: pic');
+  assert.equal(h.state.history.entries[h.steps()].label, 'Light and colour');
+});
+
+test('Save and Copy take the changes with them', async () => {
+  const h = start();
+  await h.open();
+  h.type('adj-brightness', 25, 'input');
+  h.click('btn-copy');
+  await new Promise((r) => setImmediate(r));
+  assert.equal(h.state.history.entries[h.steps()].label, 'Light and colour');
+  assert.equal(h.app.unsaved(), false);
+  h.type('adj-contrast', 25, 'input');
+  h.click('btn-save');
+  await new Promise((r) => setImmediate(r));
+  assert.equal(h.steps(), 2);
+  assert.equal(h.app.unsaved(), false);
+});
+
+test('Compare shows the layer as it was, and lets go when anything changes', async () => {
+  const h = start();
+  await h.open();
+  h.type('adj-brightness', 25, 'input');
+  h.click('btn-adjust-compare');
+  assert.equal(h.$('btn-adjust-compare').getAttribute('aria-pressed'), 'true');
+  assert.equal(h.status(), 'Showing the layer as it was');
+  h.click('btn-adjust-compare');
+  assert.equal(h.$('btn-adjust-compare').getAttribute('aria-pressed'), 'false');
+  h.click('btn-adjust-compare');
+  h.type('adj-brightness', 26, 'input');
+  assert.equal(h.$('btn-adjust-compare').getAttribute('aria-pressed'), 'false');
+  h.click('btn-adjust-compare');
+  h.click('btn-adjust-apply');
+  assert.equal(h.$('btn-adjust-compare').getAttribute('aria-pressed'), 'false');
+  assert.equal(h.$('btn-adjust-compare').disabled, true);
+});
+
+test('a hidden layer cannot be adjusted', async () => {
+  const h = start();
+  await h.open();
+  h.row(0).box.click();
+  assert.deepEqual(h.disabled('adj-brightness', 'curve-channel', 'btn-curve-reset'), [true, true, true]);
+  assert.equal(h.$('adjust-scope').textContent, 'Applies to: pic (hidden: show it first)');
+  h.type('adj-brightness', 25, 'input'); // even past the disabled slider
+  assert.equal(h.$('adj-brightness').value, '0');
+  curveEvent(h, 'pointerdown', 100, 150);
+  assert.equal(h.$('btn-adjust-apply').disabled, true);
+});
+
+test('curve: click adds a point, drag moves it, double-click removes it', async () => {
+  const h = start();
+  await h.open();
+  curveEvent(h, 'pointerdown', 100, 150);
+  assert.equal(h.$('curve-point').textContent, 'Point 2 of 3: 100 gives 150');
+  curveEvent(h, 'pointermove', 120, 200);
+  assert.equal(h.$('curve-point').textContent, 'Point 2 of 3: 120 gives 200');
+  curveEvent(h, 'pointermove', 400, -50);
+  assert.equal(h.$('curve-point').textContent, 'Point 2 of 3: 254 gives 0', 'stays inside the box and before the last point');
+  curveEvent(h, 'pointerup', 400, -50);
+  curveEvent(h, 'pointermove', 50, 50);
+  assert.equal(h.$('curve-point').textContent, 'Point 2 of 3: 254 gives 0', 'let go: no longer dragged');
+  assert.deepEqual(h.disabled('btn-curve-reset', 'btn-adjust-apply'), [false, false]);
+  curveEvent(h, 'pointerdown', 3, 2);
+  assert.equal(h.$('curve-point').textContent, 'Point 1 of 3: 0 gives 0', 'a click near a point picks it');
+  curveEvent(h, 'pointerup', 3, 2);
+  curveEvent(h, 'dblclick', 254, 0);
+  assert.equal(h.$('curve-point').textContent, 'Point 1 of 2: 0 gives 0');
+  assert.deepEqual(h.disabled('btn-curve-reset', 'btn-adjust-apply'), [true, true]);
+  curveEvent(h, 'dblclick', 0, 0);
+  assert.equal(h.status(), 'A curve keeps at least two points');
+});
+
+test('curve: each channel has its own, and Reset curve straightens only the one shown', async () => {
+  const h = start();
+  await h.open();
+  curveEvent(h, 'pointerdown', 100, 150);
+  curveEvent(h, 'pointerup', 100, 150);
+  h.type('curve-channel', 'r');
+  assert.equal(h.$('curve-point').textContent, 'Point 1 of 2: 0 gives 0');
+  assert.equal(h.$('btn-curve-reset').disabled, true);
+  curveEvent(h, 'pointerdown', 50, 80);
+  curveEvent(h, 'pointerup', 50, 80);
+  h.click('btn-curve-reset');
+  assert.equal(h.$('curve-point').textContent, 'Point 1 of 2: 0 gives 0');
+  assert.equal(h.$('btn-adjust-apply').disabled, false, 'the curve for all channels is still bent');
+  h.type('curve-channel', 'rgb');
+  assert.equal(h.$('curve-point').textContent, 'Point 1 of 3: 0 gives 0');
+  h.click('btn-curve-reset');
+  assert.equal(h.$('btn-adjust-apply').disabled, true);
+});
+
+test('curve: the keyboard picks, moves, adds and removes points', async () => {
+  const h = start();
+  await h.open();
+  const press = (key, props) => {
+    const ev = event('keydown', { key, ...(props || {}) });
+    h.$('curve').dispatchEvent(ev);
+    h.flush();
+    return ev;
+  };
+  assert.equal(press('Insert').defaultPrevented, true);
+  assert.equal(h.$('curve-point').textContent, 'Point 2 of 3: 128 gives 128');
+  press('ArrowUp', { shiftKey: true });
+  press('ArrowRight');
+  assert.equal(h.$('curve-point').textContent, 'Point 2 of 3: 129 gives 138');
+  press('PageDown');
+  assert.equal(h.$('curve-point').textContent, 'Point 3 of 3: 255 gives 255');
+  press('PageDown');
+  press('ArrowDown', { shiftKey: true });
+  assert.equal(h.$('curve-point').textContent, 'Point 3 of 3: 255 gives 245');
+  press('PageUp');
+  press('Delete');
+  assert.equal(h.$('curve-point').textContent, 'Point 1 of 2: 0 gives 0');
+  press('Delete');
+  assert.equal(h.status(), 'A curve keeps at least two points');
+  assert.equal(press('b').defaultPrevented, false, 'other keys pass');
+  assert.equal(h.$('btn-adjust-apply').disabled, false, 'the last point was lowered');
+  const steps = h.steps();
+  h.click('btn-adjust-apply');
+  assert.equal(h.steps(), steps + 1);
+});
+
+test('a curve takes at most sixteen points', async () => {
+  const h = start();
+  await h.open();
+  for (let i = 1; i <= 14; i++) {
+    curveEvent(h, 'pointerdown', i * 15, i * 15);
+    curveEvent(h, 'pointerup', i * 15, i * 15);
+  }
+  assert.match(h.$('curve-point').textContent, /of 16:/);
+  curveEvent(h, 'pointerdown', 232, 100);
+  assert.equal(h.status(), 'Error: A curve can have at most 16 points');
+  assert.match(h.$('curve-point').textContent, /of 16:/);
+});
