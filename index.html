@@ -13,19 +13,21 @@
   <div class="spacer"></div>
   <button id="btn-open" class="primary">Add clips</button>
   <input id="file-input" type="file" accept="video/*,.mp4,.mkv,.webm" multiple hidden>
+  <button id="btn-undo" title="Undo (Ctrl+Z)">Undo</button>
+  <button id="btn-redo" title="Redo (Ctrl+Y)">Redo</button>
   <span class="divider"></span>
   <button id="btn-save-frame" title="Save the frame shown as a PNG file (Ctrl+S)">Save frame</button>
   <button id="btn-copy-frame" title="Copy the frame shown to the clipboard (Ctrl+C)">Copy frame</button>
   <span class="divider"></span>
   <label for="fps">Frame rate</label>
-  <input id="fps" type="number" min="1" max="120" step="1" value="16" aria-label="Frames per second">
+  <input id="fps" type="number" min="1" max="120" step="any" value="16">
   <span class="unit">fps</span>
 </header>
 
 <main>
   <section id="stage">
     <div id="view-wrap">
-      <canvas id="view"></canvas>
+      <canvas id="view" role="img" aria-label="No clip loaded"></canvas>
       <div id="drop-hint">Drop video clips here, or click Add clips</div>
     </div>
     <div id="strip" role="slider" tabindex="0" aria-label="Position in the sequence" aria-valuemin="1" aria-valuemax="1" aria-valuenow="1">
@@ -46,13 +48,12 @@
         <dt>Size</dt><dd id="ro-size">-</dd>
       </dl>
     </div>
-    <p id="help">Click or drag the strip to move. Left and Right arrow step one frame, with Shift ten. Space plays or stops. I and O set where the current clip starts and ends.</p>
+    <p id="help">Click or drag the strip to move. Left and Right arrow step one frame, with Shift ten. Space plays or stops. I and O set where the current clip starts and ends. Ctrl+Z undoes.</p>
   </section>
 
   <aside id="tools">
     <fieldset>
       <legend>Clips</legend>
-      <ol id="clip-list"></ol>
       <div class="row">
         <button id="btn-up" title="Move the current clip earlier">Move up</button>
         <button id="btn-down" title="Move the current clip later">Move down</button>
@@ -61,6 +62,7 @@
         <button id="btn-duplicate" title="Add a copy of the current clip after it">Duplicate</button>
         <button id="btn-remove" title="Remove the current clip from the sequence">Remove</button>
       </div>
+      <ol id="clip-list"></ol>
     </fieldset>
 
     <fieldset>

@@ -36,9 +36,12 @@ The sprite sheet's file name carries its layout, for example `smile-sheet-9x9-81
 
 - Click or drag the strip under the picture: move through the sequence
 - Left and Right arrow: one frame. With Shift: ten frames. Home and End: first and last frame
-- Space: play or stop, whatever has focus
+- Space: play or stop. A tick box or the scale list that you reached with Tab keeps Space for itself
 - I and O: the current clip starts or ends at the frame shown
+- Ctrl+Z, Ctrl+Y: undo, redo. Adding, removing, moving, trimming and turning a clip can all be undone
 - Ctrl+S: save the frame shown. Ctrl+C: copy it
+
+An export asks where to save before it starts working.
 
 The current clip is the one the playhead is in. Trim and direction apply to it.
 
