@@ -39,7 +39,9 @@
         <button id="tool-brush" data-tool="brush" title="Paint on the active layer (B)">Brush</button>
         <button id="tool-eraser" data-tool="eraser" title="Rub the active layer out to transparent (E)">Eraser</button>
         <button id="tool-pipette" data-tool="pipette" title="Pick a colour from the image (I, or Alt+click with the brush)">Pipette</button>
-        <button id="tool-move" data-tool="move" title="Drag the active layer (V)">Move</button>
+        <button id="tool-move" data-tool="move" title="Drag the active layer, or what is selected on it (V)">Move</button>
+        <button id="tool-select" data-tool="select" title="Drag a rectangle to select a part of the image (M)">Select</button>
+        <button id="tool-lasso" data-tool="lasso" title="Draw round a part of the image to select it (L)">Lasso</button>
         <button id="tool-crop" data-tool="crop" title="Drag a rectangle to crop the image to (C)">Crop</button>
       </div>
       <span class="divider"></span>
@@ -73,10 +75,10 @@
         <dt>Undo steps</dt><dd id="ro-undo">-</dd>
       </dl>
     </div>
-    <p id="help">The wheel zooms. Hold Space and drag, or drag with the middle button, to move the view. B brush, E eraser, I pipette, V move, C crop. [ and ] change the brush size. A dropped or pasted image becomes a new layer.</p>
+    <p id="help">The wheel zooms. Hold Space and drag, or drag with the middle button, to move the view. B brush, E eraser, I pipette, V move, M select, L lasso, C crop. [ and ] change the brush size. A dropped or pasted image becomes a new layer.</p>
   </section>
 
-  <aside id="tools" aria-label="Layers, light and colour, crop, image and canvas">
+  <aside id="tools" aria-label="Layers, selection, light and colour, crop, image and canvas">
     <fieldset>
       <legend>Layers</legend>
       <div class="row">
@@ -102,6 +104,32 @@
         <span class="slider"><input id="layer-opacity" type="range" min="0" max="100" step="1" value="100"><output aria-hidden="true" id="layer-opacity-out" for="layer-opacity">100%</output></span>
       </label>
       <label class="wide">Blend mode <select id="layer-blend"></select></label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Selection</legend>
+      <p id="sel-info" class="note">Nothing is selected: the tools work on the whole layer.</p>
+      <div class="row">
+        <label>Soft edge <input id="sel-feather" type="number" min="0" max="200" step="1" value="0" title="How many pixels the edge of the selection fades over"></label>
+        <button id="btn-select-all" title="Select the whole image (Ctrl+A)">Select all</button>
+        <button id="btn-deselect" title="Drop the selection (Ctrl+D, or Escape)">Deselect</button>
+      </div>
+      <div class="row">
+        <button id="btn-sel-clear" title="Rub out what is selected on the active layer (Delete)">Clear</button>
+        <button id="btn-sel-layer" title="Copy what is selected on the active layer to a new layer above it">To new layer</button>
+      </div>
+      <div class="sub" role="group" aria-labelledby="xf-label">
+        <p id="xf-label" class="group-label">Move, turn and scale</p>
+        <p class="note">Drag with the Move tool to move what is selected.</p>
+        <div class="row">
+          <label>Turn, degrees <input id="xf-angle" type="number" min="-180" max="180" step="0.5" value="0" title="Turn what is selected, clockwise"></label>
+          <label>Scale, percent <input id="xf-scale" type="number" min="5" max="1000" step="1" value="100" title="Make what is selected larger or smaller"></label>
+        </div>
+        <div class="row">
+          <button id="btn-xf-apply" title="Make the move, turn and scale part of the layer, as one undo step (Enter)">Apply</button>
+          <button id="btn-xf-cancel" title="Put what is selected back where it was (Escape)">Cancel</button>
+        </div>
+      </div>
     </fieldset>
 
     <fieldset>
@@ -221,6 +249,7 @@
 <script src="src/values.js"></script>
 <script src="src/undo.js"></script>
 <script src="src/adjust.js"></script>
+<script src="src/select.js"></script>
 <script src="src/app.js"></script>
 </body>
 </html>

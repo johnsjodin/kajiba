@@ -1,4 +1,4 @@
-/* global Layers, Geom, Values, Undo, Adjust */
+/* global Layers, Geom, Values, Undo, Adjust, Select */
 (function () {
   'use strict';
 
@@ -13,8 +13,8 @@
   const WHEEL_STEP = 1.15;
   const BUTTON_STEP = 1.25;
   const STAMP_SPACING = 0.1;               // of the brush size
-  const TOOLS = ['brush', 'eraser', 'pipette', 'move', 'crop'];
-  const TOOL_KEYS = { b: 'brush', e: 'eraser', i: 'pipette', v: 'move', c: 'crop' };
+  const TOOLS = ['brush', 'eraser', 'pipette', 'move', 'select', 'lasso', 'crop'];
+  const TOOL_KEYS = { b: 'brush', e: 'eraser', i: 'pipette', v: 'move', m: 'select', l: 'lasso', c: 'crop' };
 
   // The document is state.doc (see layers.js). Each layer's pixels are a canvas
   // of the document's size in state.pix, and state.snaps holds a copy of each as
@@ -29,6 +29,7 @@
     color: '#000000',
     view: { zoom: 1, x: 0, y: 0 },
     crop: null,
+    sel: null,        // the selection: { points, feather } (see select.js), or null
     savedEntry: null, // the history entry that was last opened, saved or copied out
     pointer: null,   // where the pointer is over the view, in screen pixels
     busy: false,
@@ -117,7 +118,7 @@
 
   // Records the state after an action. `changed` lists the layers whose pixels
   // changed, or is 'all'.
-  function commit(label, changed) {
+  function commit(label, changed, extra) {
     let ids = changed === 'all' ? state.doc.layers.map((layer) => layer.id) : changed;
     droppedAdjust = null;
     // Light and colour changes that were still only shown become part of this
@@ -131,6 +132,11 @@
       adjSettings = Adjust.defaults();
       if (Layers.get(state.doc, id) && !ids.includes(id)) ids = ids.concat([id]);
     }
+    if (xform) {
+      const id = xform.layerId;
+      xform = null;
+      if (Layers.get(state.doc, id) && !ids.includes(id)) ids = ids.concat([id]);
+    }
     for (const id of ids) state.snaps.set(id, snapshot(state.pix.get(id)));
     for (const id of Array.from(state.snaps.keys())) {
       if (!Layers.get(state.doc, id)) state.snaps.delete(id);
@@ -142,7 +148,7 @@
     const before = state.history;
     state.history = Undo.push(before, {
       label,
-      state: { doc: state.doc, snaps, name: state.name },
+      state: { doc: state.doc, snaps, name: state.name, ...(extra || {}) },
       items: Array.from(snaps.values()).map((snap) => ({ key: snap, bytes: snap.bytes })),
     });
     for (const snap of Undo.dropped(before, state.history)) snap.canvas.width = 0; // gives the memory back now
@@ -153,9 +159,12 @@
   function restore(entry) {
     const was = state.doc;
     adjust = null;
+    xform = null;
     droppedAdjust = null;
     adjSettings = Adjust.defaults();
     const s = entry.state;
+    // A selection belongs to an image of one size.
+    if (was && (was.width !== s.doc.width || was.height !== s.doc.height)) state.sel = null;
     for (const layer of s.doc.layers) {
       const snap = s.snaps.get(layer.id);
       if (state.snaps.get(layer.id) !== snap || !state.pix.has(layer.id)) state.pix.set(layer.id, copyCanvas(snap.canvas));
@@ -180,21 +189,34 @@
       dropAdjust();
       return;
     }
+    if (xform) {
+      dropTransform();
+      return;
+    }
     if (!Undo.canUndo(state.history)) return;
-    const undone = Undo.current(state.history).label;
+    const undone = Undo.current(state.history);
     state.history = Undo.undo(state.history);
     restore(Undo.current(state.history));
-    setStatus('Undid: ' + undone);
+    // A step that moved the selection along puts it back where it was.
+    if (undone.state.selBefore && state.doc.width === undone.state.doc.width && state.doc.height === undone.state.doc.height) {
+      state.sel = undone.state.selBefore;
+      renderAll();
+    }
+    setStatus('Undid: ' + undone.label);
   }
 
   function redo() {
     // Nothing is redone over changes that are only shown; changes that were
     // just dropped come back first.
-    if (state.busy || drag || adjust) return;
+    if (state.busy || drag || adjust || xform) return;
     if (droppedAdjust && bringBackAdjust()) return;
     if (!Undo.canRedo(state.history)) return;
     state.history = Undo.redo(state.history);
     restore(Undo.current(state.history));
+    if (Undo.current(state.history).state.selAfter) {
+      state.sel = Undo.current(state.history).state.selAfter;
+      renderAll();
+    }
     setStatus('Redid: ' + Undo.current(state.history).label);
   }
 
@@ -298,6 +320,8 @@
       g.setLineDash([]);
     }
 
+    if (state.sel) drawSelection(g);
+
     const painting = state.tool === 'brush' || state.tool === 'eraser';
     if (state.pointer && painting && !spaceDown && !(drag && drag.kind === 'pan')) {
       const r = Math.max(1, (brushSize() * zoom) / 2);
@@ -347,7 +371,7 @@
       show.title = 'Show or hide this layer';
       show.setAttribute('aria-label', 'Show ' + layer.name);
       show.addEventListener('change', () => {
-        settleAdjust(true);
+        settlePending(true);
         state.doc = Layers.set(state.doc, layer.id, { visible: show.checked });
         commit(show.checked ? 'Show layer' : 'Hide layer', []);
         setStatus((show.checked ? 'Showing ' : 'Hid ') + layer.name);
@@ -366,7 +390,7 @@
       button.title = layer.name;
       button.addEventListener('click', () => {
         if (layer.id !== state.doc.active) {
-          settleAdjust(true);
+          settlePending(true);
           droppedAdjust = null;
         }
         // Which layer is active is not an undo step of its own; it travels with the next one.
@@ -407,9 +431,24 @@
 
     $('btn-open').disabled = state.busy;
     $('btn-paste').disabled = state.busy;
-    $('btn-undo').disabled = state.busy || !(adjust || Undo.canUndo(state.history));
-    $('btn-redo').disabled = state.busy || !!adjust || !(droppedAdjust || Undo.canRedo(state.history));
-    $('btn-undo').title = adjust ? 'Undo: drop the light and colour changes (Ctrl+Z)' : 'Undo (Ctrl+Z)';
+    $('btn-undo').disabled = state.busy || !(adjust || xform || Undo.canUndo(state.history));
+    $('btn-redo').disabled = state.busy || !!adjust || !!xform || !(droppedAdjust || Undo.canRedo(state.history));
+    let undoTitle = 'Undo (Ctrl+Z)';
+    if (adjust) undoTitle = 'Undo: drop the light and colour changes (Ctrl+Z)';
+    else if (xform) undoTitle = 'Undo: put what is selected back where it was (Ctrl+Z)';
+    $('btn-undo').title = undoTitle;
+    // The selection: what there is to act on, and whether the layer can take it.
+    const hasSel = !none && !!state.sel;
+    const selLayer = hasSel && Layers.activeLayer(doc).visible;
+    $('sel-feather').disabled = none;
+    $('btn-select-all').disabled = none;
+    $('btn-deselect').disabled = !hasSel;
+    $('btn-sel-clear').disabled = !selLayer;
+    $('btn-sel-layer').disabled = !hasSel;
+    $('xf-angle').disabled = !selLayer;
+    $('xf-scale').disabled = !selLayer;
+    $('btn-xf-apply').disabled = state.busy || !xform;
+    $('btn-xf-cancel').disabled = state.busy || !xform;
     $('btn-redo').title = droppedAdjust ? 'Redo: bring the light and colour changes back (Ctrl+Y)' : 'Redo (Ctrl+Y)';
     // Light and colour work on a layer that shows; what is only shown so far can be applied, dropped or compared.
     const adjustable = !none && Layers.activeLayer(doc).visible;
@@ -500,6 +539,7 @@
       $('scale-h').value = doc ? doc.height : '';
     }
     renderCropFields();
+    renderSelection();
     renderAdjust();
     renderControls();
     requestRender();
@@ -516,6 +556,7 @@
     state.snaps = new Map();
     state.name = Values.baseName(name);
     state.crop = null;
+    state.sel = null;
     const hadWork = unsaved();
     commit('Open ' + state.name, 'all');
     // A freshly opened image has nothing to lose, unless it replaced unsaved work (which undo still holds).
@@ -526,7 +567,7 @@
   // Whether the image has changed since it was opened, saved or copied out.
   // Undoing back to that point counts as unchanged.
   function unsaved() {
-    return !!state.doc && (!!adjust || Undo.current(state.history) !== state.savedEntry);
+    return !!state.doc && (!!adjust || !!xform || Undo.current(state.history) !== state.savedEntry);
   }
 
   // Centred at its own size; what does not fit on the canvas is cut off.
@@ -552,7 +593,7 @@
       if (files.length) setStatus('That is not an image this app can read', true);
       return;
     }
-    settleAdjust(true);
+    settlePending(true);
     setBusy(true);
     const notes = [];
     let added = 0;
@@ -663,7 +704,7 @@
 
   async function save() {
     if (state.busy || !state.doc) return;
-    settleAdjust(true);
+    settlePending(true);
     try {
       const entry = Undo.current(state.history);
       const made = await buildImage($('save-format').value, $('save-quality').value);
@@ -677,7 +718,7 @@
 
   async function copyImage() {
     if (state.busy || !state.doc) return;
-    settleAdjust(true);
+    settlePending(true);
     try {
       const entry = Undo.current(state.history);
       const made = await buildImage('png');
@@ -694,7 +735,7 @@
   const ready = () => !!state.doc && !state.busy && !drag;
   // The gate of every action that changes the image: light and colour changes
   // that are only shown so far are applied first, as a step of their own.
-  const begin = () => ready() && (settleAdjust(true), true);
+  const begin = () => ready() && (settlePending(true), true);
 
   function addLayer() {
     if (!begin()) return;
@@ -715,7 +756,7 @@
 
   function removeLayer() {
     if (!ready() || state.doc.layers.length <= 1) return;
-    settleAdjust(true);
+    settlePending(true);
     const name = Layers.activeLayer(state.doc).name;
     state.doc = Layers.remove(state.doc, state.doc.active);
     commit('Remove layer', []);
@@ -724,7 +765,7 @@
 
   function moveLayer(delta) {
     if (!ready() || Layers.move(state.doc, state.doc.active, delta) === state.doc) return;
-    settleAdjust(true);
+    settlePending(true);
     const moved = Layers.move(state.doc, state.doc.active, delta);
     state.doc = moved;
     commit(delta > 0 ? 'Move layer up' : 'Move layer down', []);
@@ -737,7 +778,7 @@
     if (!ready()) return;
     const upper = Layers.activeLayer(state.doc);
     if (!upper.visible || Layers.indexOf(state.doc, upper.id) <= 0) return;
-    settleAdjust(true);
+    settlePending(true);
     const merged = Layers.mergeDown(state.doc, state.doc.active);
     const ctx = state.pix.get(merged.lower).getContext('2d');
     ctx.save();
@@ -785,6 +826,7 @@
     state.doc = Layers.resize(state.doc, width, height);
     state.pix = pix;
     state.crop = null;
+    state.sel = null;
     commit(label, 'all');
     if (resized) fit();
     return true;
@@ -805,7 +847,7 @@
       setStatus('The rectangle covers the whole image: nothing to crop');
       return;
     }
-    settleAdjust(true);
+    settlePending(true);
     if (reshape(c.width, c.height, (ctx, old) => ctx.drawImage(old, -c.x, -c.y), 'Crop')) {
       setStatus('Cropped to ' + c.width + ' × ' + c.height);
     }
@@ -815,7 +857,7 @@
     if (!ready()) return;
     const { width, height } = scaleTarget();
     if (width === state.doc.width && height === state.doc.height) return;
-    settleAdjust(true);
+    settlePending(true);
     const draw = (ctx, old) => {
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(old, 0, 0, width, height);
@@ -860,7 +902,7 @@
       return;
     }
     if (plan.width === state.doc.width && plan.height === state.doc.height) return;
-    settleAdjust(true);
+    settlePending(true);
     const old = { width: state.doc.width, height: state.doc.height };
     const fill = $('add-fill').value === 'color' ? state.color : null;
     const draw = (ctx, canvas, index) => {
@@ -877,6 +919,297 @@
       setStatus('Canvas extended to ' + plan.width + ' × ' + plan.height + (fill ? ', filled with ' + fill : ''));
     }
   }
+
+  // ---------- selection ----------
+
+  // A selection is an outline on the image (see select.js) with a soft edge:
+  // state.sel is { points, feather } or null. It limits the brush, the eraser
+  // and light and colour to what is inside it, and what is inside can be
+  // rubbed out, copied to a layer of its own, moved, turned and scaled.
+  const selMaskCanvas = document.createElement('canvas');
+  const selTmp = document.createElement('canvas');
+  let selMaskFor = null;   // the selection the mask canvas was last drawn for
+
+  // Moving, turning or scaling what is selected is shown at once, and is part
+  // of the layer when applied. While it is only shown, `xform` holds the layer
+  // without the selected part (base), the selected part (float), the transform
+  // so far (t) and the selection as it was (sel).
+  let xform = null;
+
+  const featherValue = () => Values.int($('sel-feather').value, 0, 200, 0);
+
+  function tracePath(ctx, points) {
+    ctx.beginPath();
+    points.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+    ctx.closePath();
+  }
+
+  // The selection as coverage: opaque inside, fading over the soft edge.
+  function selMask() {
+    if (selMaskFor !== state.sel) {
+      selMaskCanvas.width = state.doc.width;   // also clears it
+      selMaskCanvas.height = state.doc.height;
+      const ctx = selMaskCanvas.getContext('2d');
+      ctx.filter = state.sel.feather > 0 ? 'blur(' + state.sel.feather / 2 + 'px)' : 'none';
+      ctx.fillStyle = '#fff';
+      tracePath(ctx, state.sel.points);
+      ctx.fill();
+      ctx.filter = 'none';
+      selMaskFor = state.sel;
+    }
+    return selMaskCanvas;
+  }
+
+  // Keeps of a canvas only what is inside the selection, or (outside) only what is not.
+  function maskCanvas(canvas, outside) {
+    const ctx = canvas.getContext('2d');
+    ctx.save();
+    ctx.globalCompositeOperation = outside ? 'destination-out' : 'destination-in';
+    ctx.drawImage(selMask(), 0, 0);
+    ctx.restore();
+  }
+
+  // A canvas of the image's size to work in, holding `source` cut to the selection.
+  function selectedPart(source) {
+    if (selTmp.width !== state.doc.width || selTmp.height !== state.doc.height) {
+      selTmp.width = state.doc.width;
+      selTmp.height = state.doc.height;
+    }
+    const ctx = selTmp.getContext('2d');
+    ctx.save();
+    ctx.globalCompositeOperation = 'copy';
+    ctx.drawImage(source, 0, 0);
+    ctx.restore();
+    maskCanvas(selTmp, false);
+    return selTmp;
+  }
+
+  function setSelection(points) {
+    state.sel = points ? { points, feather: featherValue() } : null;
+    renderSelection();
+    renderControls();
+    requestRender();
+  }
+
+  function selectionSize() {
+    const b = Select.bounds(state.sel.points);
+    return Math.round(b.width) + ' × ' + Math.round(b.height);
+  }
+
+  function selectAll() {
+    if (!ready()) return;
+    settlePending(true);
+    setSelection(Select.all(state.doc.width, state.doc.height));
+    setStatus('Selected the whole image');
+  }
+
+  function deselect() {
+    if (!ready() || !state.sel) return;
+    settlePending(true);
+    setSelection(null);
+    setStatus('Nothing is selected: the tools work on the whole layer');
+  }
+
+  // Rubs out what is selected on the active layer.
+  function clearSelected() {
+    if (!ready() || !state.sel) return;
+    const layer = Layers.activeLayer(state.doc);
+    if (!layer.visible) {
+      setStatus(layer.name + ' is hidden. Show it to clear what is selected', true);
+      return;
+    }
+    settlePending(true);
+    maskCanvas(state.pix.get(layer.id), true);
+    commit('Clear selection', [layer.id]);
+    setStatus('Cleared what was selected on ' + layer.name);
+  }
+
+  // Copies what is selected on the active layer to a new layer above it.
+  function selectionToLayer() {
+    if (!ready() || !state.sel) return;
+    settlePending(true);
+    const source = Layers.activeLayer(state.doc);
+    const canvas = copyCanvas(state.pix.get(source.id));
+    maskCanvas(canvas, false);
+    state.doc = Layers.add(state.doc, { name: source.name + ' selection' });
+    state.pix.set(state.doc.active, canvas);
+    commit('Selection to new layer', [state.doc.active]);
+    setStatus('Copied what was selected on ' + source.name + ' to ' + Layers.activeLayer(state.doc).name);
+  }
+
+  // Lifts what is selected off the active layer, ready to be moved, turned or
+  // scaled. True when a transform is in progress afterwards.
+  function startTransform() {
+    if (xform) return true;
+    if (!ready() || !state.sel) return false;
+    const layer = Layers.activeLayer(state.doc);
+    if (!layer.visible) {
+      setStatus(layer.name + ' is hidden. Show it to move what is selected', true);
+      return false;
+    }
+    settleAdjust(true);
+    const snap = state.snaps.get(layer.id).canvas;
+    const float = copyCanvas(snap);
+    maskCanvas(float, false);
+    const base = copyCanvas(snap);
+    maskCanvas(base, true);
+    xform = { layerId: layer.id, base, float, t: Select.cleanTransform(null), sel: state.sel };
+    return true;
+  }
+
+  // The layer without the selected part, and that part drawn where the transform puts it.
+  function showTransform() {
+    const ctx = state.pix.get(xform.layerId).getContext('2d');
+    const c = Select.centre(xform.sel.points);
+    const m = Select.matrix(xform.t, c.x, c.y);
+    ctx.save();
+    ctx.globalCompositeOperation = 'copy';
+    ctx.drawImage(xform.base, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.imageSmoothingQuality = 'high';
+    ctx.setTransform(m[0], m[1], m[2], m[3], m[4], m[5]);
+    ctx.drawImage(xform.float, 0, 0);
+    ctx.restore();
+    touch();
+  }
+
+  function describeTransform(t) {
+    const parts = [];
+    if (t.dx || t.dy) parts.push('moved by ' + t.dx + ', ' + t.dy);
+    if (t.angle) parts.push('turned ' + t.angle + '°');
+    if (t.scale !== 1) parts.push('scaled to ' + Math.round(t.scale * 100) + '%');
+    return parts.length ? parts.join(', ') : 'not changed';
+  }
+
+  // The transform changed (a drag, or the boxes): show it.
+  function setTransform(t) {
+    xform.t = Select.cleanTransform(t);
+    showTransform();
+    renderSelection();
+    renderControls();
+    setStatus('What is selected is ' + describeTransform(xform.t) + '. Apply keeps it, Cancel puts it back');
+  }
+
+  // Makes the moved, turned or scaled part a part of the layer, as one undo
+  // step, and lets the selection follow it. True when there was anything to apply.
+  function settleTransform(onTheWay) {
+    if (!xform) return false;
+    if (Select.isIdentity(xform.t)) {
+      dropTransform(true);
+      return false;
+    }
+    showTransform();
+    const { layerId, sel, t } = xform;
+    const after = { points: Select.transform(sel.points, t), feather: sel.feather };
+    xform = null;
+    state.sel = after;
+    commit('Transform selection', [layerId], { selBefore: sel, selAfter: after });
+    const said = 'Applied to ' + Layers.get(state.doc, layerId).name + ': what was selected is ' + describeTransform(t);
+    setStatus(said);
+    if (onTheWay) {
+      statusPrefix = said + '. ';
+      Promise.resolve().then(() => { statusPrefix = ''; });
+    }
+    return true;
+  }
+
+  // Puts the selected part back where it was.
+  function dropTransform(quiet) {
+    if (!xform) return;
+    showOriginal(xform.layerId);
+    xform = null;
+    renderSelection();
+    renderControls();
+    if (!quiet) setStatus('What is selected is back where it was');
+  }
+
+  function settlePending(onTheWay) {
+    const a = settleAdjust(onTheWay);
+    const t = settleTransform(onTheWay);
+    return a || t;
+  }
+
+  function renderSelection() {
+    const sel = state.doc ? state.sel : null;
+    let info = 'Nothing is selected: the tools work on the whole layer.';
+    if (sel) {
+      const b = Select.bounds(xform ? Select.transform(sel.points, xform.t) : sel.points);
+      info = 'Selected: ' + Math.round(b.width) + ' × ' + Math.round(b.height) + ' at ' + Math.round(b.x) + ', ' + Math.round(b.y)
+        + (sel.feather ? ', soft edge ' + sel.feather : '') + '.';
+    }
+    setText('sel-info', info);
+    // A box that is being typed in is left alone.
+    const t = xform ? xform.t : Select.cleanTransform(null);
+    if (document.activeElement !== $('xf-angle')) $('xf-angle').value = t.angle;
+    if (document.activeElement !== $('xf-scale')) $('xf-scale').value = Math.round(t.scale * 1000) / 10;
+  }
+
+  // The outline on the view: where the selection is, or where it is being moved to.
+  function drawSelection(ctx) {
+    const points = xform ? Select.transform(xform.sel.points, xform.t) : state.sel.points;
+    const { zoom, x, y } = state.view;
+    const path = () => {
+      ctx.beginPath();
+      points.forEach((p, i) => (i ? ctx.lineTo(x + p.x * zoom, y + p.y * zoom) : ctx.moveTo(x + p.x * zoom, y + p.y * zoom)));
+      ctx.closePath();
+    };
+    ctx.lineWidth = 1;
+    ctx.setLineDash([]);
+    ctx.strokeStyle = '#000';
+    path();
+    ctx.stroke();
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = '#fff';
+    path();
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  $('btn-select-all').addEventListener('click', selectAll);
+  $('btn-deselect').addEventListener('click', deselect);
+  $('btn-sel-clear').addEventListener('click', clearSelected);
+  $('btn-sel-layer').addEventListener('click', selectionToLayer);
+
+  // The soft edge belongs to the selection: changing it changes the one there is.
+  $('sel-feather').addEventListener('change', () => {
+    const feather = featherValue();
+    $('sel-feather').value = feather;
+    if (!ready() || !state.sel || state.sel.feather === feather) return;
+    settlePending(true);
+    state.sel = { ...state.sel, feather };
+    renderSelection();
+    requestRender();
+    setStatus('Soft edge ' + feather + ' pixels');
+  });
+
+  function transformFromBoxes() {
+    if (!xform && !startTransform()) {
+      renderSelection();
+      return;
+    }
+    setTransform({
+      ...xform.t,
+      angle: Values.number($('xf-angle').value, -360, 360, 0),
+      scale: Values.number($('xf-scale').value, Select.MIN_SCALE * 100, Select.MAX_SCALE * 100, 100) / 100,
+    });
+  }
+  $('xf-angle').addEventListener('input', transformFromBoxes);
+  $('xf-scale').addEventListener('input', transformFromBoxes);
+  // Leaving a box shows the value that is used.
+  for (const id of ['xf-angle', 'xf-scale']) {
+    $(id).addEventListener('change', () => {
+      const t = xform ? xform.t : Select.cleanTransform(null);
+      $('xf-angle').value = t.angle;
+      $('xf-scale').value = Math.round(t.scale * 1000) / 10;
+    });
+  }
+
+  $('btn-xf-apply').addEventListener('click', () => {
+    if (ready()) keepFocus($('btn-xf-apply'), $('xf-angle'), () => settleTransform());
+  });
+  $('btn-xf-cancel').addEventListener('click', () => {
+    if (ready()) keepFocus($('btn-xf-cancel'), $('xf-angle'), () => dropTransform());
+  });
 
   // ---------- light and colour ----------
 
@@ -919,7 +1252,24 @@
       return;
     }
     Adjust.apply(adjust.source.data, adjSettings, adjust.out.data);
-    state.pix.get(adjust.layerId).getContext('2d').putImageData(adjust.out, 0, 0);
+    const ctx = state.pix.get(adjust.layerId).getContext('2d');
+    if (state.sel) {
+      // The changed layer cut to the selection, laid on the layer as it was.
+      if (selTmp.width !== state.doc.width || selTmp.height !== state.doc.height) {
+        selTmp.width = state.doc.width;
+        selTmp.height = state.doc.height;
+      }
+      selTmp.getContext('2d').putImageData(adjust.out, 0, 0);
+      maskCanvas(selTmp, false);
+      ctx.save();
+      ctx.globalCompositeOperation = 'copy';
+      ctx.drawImage(state.snaps.get(adjust.layerId).canvas, 0, 0);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.drawImage(selTmp, 0, 0);
+      ctx.restore();
+    } else {
+      ctx.putImageData(adjust.out, 0, 0);
+    }
     touch();
   }
 
@@ -944,6 +1294,8 @@
       }
     } else {
       if (!adjust) {
+        // A selection that is being moved is put down first: the changes are for the layer as it then is.
+        settleTransform(true);
         const id = state.doc.active;
         const snap = state.snaps.get(id).canvas;
         try {
@@ -1400,7 +1752,7 @@
     ctx.drawImage(state.snaps.get(s.layerId).canvas, 0, 0);
     ctx.globalCompositeOperation = s.erase ? 'destination-out' : 'source-over';
     ctx.globalAlpha = s.alpha;
-    ctx.drawImage(strokeBuf, 0, 0);
+    ctx.drawImage(state.sel ? selectedPart(strokeBuf) : strokeBuf, 0, 0);
     ctx.restore();
     touch();
   }
@@ -1443,10 +1795,16 @@
       pickColor(p);
       next = { kind: 'pick' };
     } else if (state.tool === 'brush' || state.tool === 'eraser') {
-      settleAdjust(true);
+      settlePending(true);
       next = startStroke(p, state.tool === 'eraser');
+    } else if (state.tool === 'move' && state.sel) {
+      if (startTransform()) next = { kind: 'xmove', start: p, dx: xform.t.dx, dy: xform.t.dy };
+    } else if (state.tool === 'select' || state.tool === 'lasso') {
+      settlePending(true);
+      next = state.tool === 'select' ? { kind: 'select', start: p } : { kind: 'lasso', points: [p] };
+      setSelection(null);
     } else if (state.tool === 'move') {
-      settleAdjust(true);
+      settlePending(true);
       const layer = Layers.activeLayer(state.doc);
       if (layer.visible) next = { kind: 'move', layerId: layer.id, start: p, dx: 0, dy: 0 };
       else setStatus(layer.name + ' is hidden. Show it to move it', true);
@@ -1478,6 +1836,13 @@
         else if (drag.kind === 'stroke') extendStroke(drag, p);
         else if (drag.kind === 'move') showMove(drag, p);
         else if (drag.kind === 'crop') setCrop(Geom.rectFromPoints(drag.start, p, state.doc.width, state.doc.height));
+        else if (drag.kind === 'select') setSelection(Select.rect(drag.start, p, state.doc.width, state.doc.height));
+        else if (drag.kind === 'lasso') {
+          drag.points.push(p);
+          setSelection(Select.lasso(drag.points, state.doc.width, state.doc.height));
+        } else if (drag.kind === 'xmove') {
+          setTransform({ ...xform.t, dx: drag.dx + Math.round(p.x - drag.start.x), dy: drag.dy + Math.round(p.y - drag.start.y) });
+        }
       }
     }
     requestRender();
@@ -1493,6 +1858,8 @@
     } else if (done.kind === 'move' && (done.dx || done.dy)) {
       commit('Move layer', [done.layerId]);
       setStatus('Moved ' + Layers.get(state.doc, done.layerId).name + ' by ' + done.dx + ', ' + done.dy);
+    } else if (done.kind === 'select' || done.kind === 'lasso') {
+      setStatus(state.sel ? 'Selected ' + selectionSize() + '. The brush, the eraser and light and colour now stay inside it' : 'Nothing is selected: the tools work on the whole layer');
     } else if (done.kind === 'crop' && state.crop) {
       setStatus('Crop rectangle ' + state.crop.width + ' × ' + state.crop.height + '. Press Enter or Crop to apply');
     }
@@ -1594,7 +1961,7 @@
   $('layer-opacity').addEventListener('input', () => {
     if (!state.doc || state.busy) return;
     const percent = Values.int($('layer-opacity').value, 0, 100, 100);
-    settleAdjust(true);
+    settlePending(true);
     $('layer-opacity').value = percent;
     state.doc = Layers.set(state.doc, state.doc.active, { opacity: percent / 100 });
     $('layer-opacity-out').textContent = percent + '%';
@@ -1603,7 +1970,7 @@
   $('layer-opacity').addEventListener('change', () => {
     if (!state.doc || state.busy) return;
     const percent = Values.int($('layer-opacity').value, 0, 100, 100);
-    settleAdjust(true);
+    settlePending(true);
     state.doc = Layers.set(state.doc, state.doc.active, { opacity: percent / 100 });
     commit('Layer opacity', []);
     setStatus(Layers.activeLayer(state.doc).name + ' opacity ' + percent + '%');
@@ -1698,6 +2065,8 @@
     if (ctrl && !text && (key === 'y' || (key === 'z' && ev.shiftKey))) { ev.preventDefault(); redo(); return; }
     if (ctrl && !text && key === 'z') { ev.preventDefault(); undo(); return; }
     if (ctrl && key === 'c' && !typing(ev) && !String(window.getSelection())) { ev.preventDefault(); copyImage(); return; }
+    if (ctrl && key === 'a' && !typing(ev)) { ev.preventDefault(); selectAll(); return; }
+    if (ctrl && key === 'd' && !typing(ev)) { ev.preventDefault(); deselect(); return; }
     if (ctrl && key === '0') { ev.preventDefault(); fit(); return; }
     if (ctrl && key === '1') { ev.preventDefault(); zoomTo(1); return; }
     if (ctrl || ev.altKey || typing(ev) || !state.doc) return;
@@ -1709,8 +2078,12 @@
     // Light and colour changes that are only shown are the latest thing done,
     // so Enter and Escape mean them first, and a crop rectangle after that.
     else if (key === 'escape' && adjust) dropAdjust();
+    else if (key === 'escape' && xform) dropTransform();
     else if (key === 'escape' && state.crop) clearCrop();
+    else if (key === 'escape' && state.sel) deselect();
+    else if ((key === 'delete' || key === 'backspace') && state.sel && !onControl(ev)) { ev.preventDefault(); clearSelected(); }
     else if (key === 'enter' && adjust && (!onControl(ev) || onAdjustSlider(ev))) { ev.preventDefault(); settleAdjust(); }
+    else if (key === 'enter' && xform && !onControl(ev)) { ev.preventDefault(); settleTransform(); }
     else if (key === 'enter' && state.crop && !onControl(ev)) { ev.preventDefault(); applyCrop(); }
   });
 

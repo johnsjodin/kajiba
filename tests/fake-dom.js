@@ -31,9 +31,11 @@ function patternAt(x, y) {
 }
 
 // A drawing context that keeps real pixels for the few things the tests need
-// to see: pixel data put and read back, one canvas copied onto another, and a
-// decoded picture drawn in. Shapes, fills, scaling, turning and opacity draw
-// nothing here (every other call works and does nothing).
+// to see: pixel data put and read back, one canvas copied onto another (also
+// shifted by whole pixels), a decoded picture drawn in, and an outline of
+// straight lines filled (hard-edged, opaque white). Other shapes, scaling,
+// turning, blur and opacity draw nothing here (every other call works and
+// does nothing).
 function context(canvas) {
   const pixels = () => {
     const n = canvas.width * canvas.height * 4;
@@ -42,10 +44,48 @@ function context(canvas) {
   };
   const imageData = (w, h) => ({ data: new Uint8ClampedArray(Math.max(0, w * h * 4)), width: w, height: h });
   const saved = [];
+  let shift = { x: 0, y: 0 };   // the whole-pixel part of the transform; turning and scaling are not kept
+  let outline = [];             // the path so far, as lists of points
   const real = {
     globalCompositeOperation: 'source-over',
-    save() { saved.push(real.globalCompositeOperation); },
-    restore() { if (saved.length) real.globalCompositeOperation = saved.pop(); },
+    save() { saved.push({ mode: real.globalCompositeOperation, shift }); },
+    restore() {
+      if (!saved.length) return;
+      const was = saved.pop();
+      real.globalCompositeOperation = was.mode;
+      shift = was.shift;
+    },
+    setTransform(a, b, c, d, e, f) {
+      shift = a === 1 && b === 0 && c === 0 && d === 1 ? { x: Math.round(e), y: Math.round(f) } : { x: 0, y: 0 };
+    },
+    beginPath() { outline = []; },
+    moveTo(x, y) { outline.push([{ x, y }]); },
+    lineTo(x, y) { if (outline.length) outline[outline.length - 1].push({ x, y }); },
+    closePath() {},
+    // Fills the outline with opaque white where a pixel's centre is inside it (even-odd).
+    fill() {
+      const rings = outline.filter((ring) => ring.length >= 3);
+      if (!rings.length) return;
+      const px = pixels();
+      const inside = (x, y) => {
+        let hit = false;
+        for (const ring of rings) {
+          for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+            const p = ring[i];
+            const q = ring[j];
+            if ((p.y > y) !== (q.y > y) && x < ((q.x - p.x) * (y - p.y)) / (q.y - p.y) + p.x) hit = !hit;
+          }
+        }
+        return hit;
+      };
+      const xs = rings.flat().map((p) => p.x);
+      const ys = rings.flat().map((p) => p.y);
+      for (let y = Math.max(0, Math.floor(Math.min(...ys))); y < Math.min(canvas.height, Math.ceil(Math.max(...ys))); y++) {
+        for (let x = Math.max(0, Math.floor(Math.min(...xs))); x < Math.min(canvas.width, Math.ceil(Math.max(...xs))); x++) {
+          if (inside(x + 0.5, y + 0.5)) px.fill(255, (y * canvas.width + x) * 4, (y * canvas.width + x) * 4 + 4);
+        }
+      }
+    },
     createImageData: imageData,
     createRadialGradient: () => ({ addColorStop() {} }),
     createLinearGradient: () => ({ addColorStop() {} }),
@@ -81,23 +121,29 @@ function context(canvas) {
       }
     },
     // source-over copies the pixels that are not transparent, 'copy' replaces
-    // everything, 'destination-out' clears where the source is not transparent.
+    // everything, 'destination-out' clears where the source is not transparent,
+    // 'destination-in' keeps only where it is not.
     drawImage(source, dx = 0, dy = 0, dw) {
       if (dw !== undefined) return; // scaled: not kept track of
       const px = pixels();
       const mode = real.globalCompositeOperation;
       const from = typeof source.getContext === 'function' ? source.getContext('2d').getImageData(0, 0, source.width, source.height).data : null;
       if (mode === 'copy') px.fill(0);
+      const kept = mode === 'destination-in' ? new Uint8Array(canvas.width * canvas.height) : null;
       for (let j = 0; j < source.height; j++) {
         for (let i = 0; i < source.width; i++) {
-          const tx = Math.round(dx) + i;
-          const ty = Math.round(dy) + j;
+          const tx = Math.round(dx) + shift.x + i;
+          const ty = Math.round(dy) + shift.y + j;
           if (tx < 0 || ty < 0 || tx >= canvas.width || ty >= canvas.height) continue;
           const p = from ? from.subarray((j * source.width + i) * 4, (j * source.width + i) * 4 + 4) : patternAt(i, j);
           if (p[3] === 0) continue;
-          if (mode === 'destination-out') px.fill(0, (ty * canvas.width + tx) * 4, (ty * canvas.width + tx) * 4 + 4);
+          if (kept) kept[ty * canvas.width + tx] = 1;
+          else if (mode === 'destination-out') px.fill(0, (ty * canvas.width + tx) * 4, (ty * canvas.width + tx) * 4 + 4);
           else px.set(p, (ty * canvas.width + tx) * 4);
         }
+      }
+      if (kept) {
+        for (let k = 0; k < kept.length; k++) if (!kept[k]) px.fill(0, k * 4, k * 4 + 4);
       }
     },
   };
@@ -319,6 +365,7 @@ function boot() {
     Values: require('../src/values.js'),
     Undo: require('../src/undo.js'),
     Adjust: require('../src/adjust.js'),
+    Select: require('../src/select.js'),
   };
   const scope = { ...dom.globals, ...core };
   const source = fs.readFileSync(path.join(ROOT, 'src', 'app.js'), 'utf8');

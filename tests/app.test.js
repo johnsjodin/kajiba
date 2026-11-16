@@ -1111,3 +1111,283 @@ test('the values beside the sliders: signed, and hue in degrees', async () => {
   assert.equal(h.$('adj-contrast-out').textContent, '-7');
   assert.equal(h.$('adj-red-out').textContent, '0');
 });
+
+// ---------- selection ----------
+
+const Select = require('../src/select.js');
+const CLEAR = [0, 0, 0, 0];
+const SEL_BUTTONS = ['btn-deselect', 'btn-sel-clear', 'btn-sel-layer', 'xf-angle', 'xf-scale'];
+
+// Drags a rectangle with the Select tool.
+function selectRect(h, x0, y0, x1, y1) {
+  h.key('m');
+  h.drag([[x0, y0], [x1, y1]]);
+}
+
+const selBounds = (h) => Select.bounds(h.state.sel.points);
+
+test('selection: nothing to act on until something is selected', async () => {
+  const h = start();
+  assert.deepEqual(h.disabled('tool-select', 'tool-lasso', 'btn-select-all', 'sel-feather', ...SEL_BUTTONS, 'btn-xf-apply', 'btn-xf-cancel'),
+    [true, true, true, true, true, true, true, true, true, true, true]);
+  await h.open(100, 80);
+  assert.deepEqual(h.disabled('tool-select', 'tool-lasso', 'btn-select-all', 'sel-feather'), [false, false, false, false]);
+  assert.deepEqual(h.disabled(...SEL_BUTTONS, 'btn-xf-apply', 'btn-xf-cancel'), [true, true, true, true, true, true, true]);
+  assert.equal(h.$('sel-info').textContent, 'Nothing is selected: the tools work on the whole layer.');
+});
+
+test('Select: a drag selects a rectangle, a click drops it, and neither is an undo step', async () => {
+  const h = start();
+  await h.open(100, 80);
+  const steps = h.steps();
+  selectRect(h, 10.3, 19.8, 60, 70);
+  assert.equal(h.state.tool, 'select');
+  assert.deepEqual(h.state.sel.points, [{ x: 10, y: 20 }, { x: 60, y: 20 }, { x: 60, y: 70 }, { x: 10, y: 70 }]);
+  assert.equal(h.$('sel-info').textContent, 'Selected: 50 × 50 at 10, 20.');
+  assert.match(h.status(), /^Selected 50 × 50\./);
+  assert.deepEqual(h.disabled(...SEL_BUTTONS), [false, false, false, false, false]);
+  h.drag([[5, 5]]);
+  assert.equal(h.state.sel, null);
+  assert.equal(h.status(), 'Nothing is selected: the tools work on the whole layer');
+  assert.deepEqual(h.disabled(...SEL_BUTTONS), [true, true, true, true, true]);
+  assert.equal(h.steps(), steps);
+  assert.equal(h.app.unsaved(), false);
+});
+
+test('Lasso: draws round a part; what encloses nothing selects nothing', async () => {
+  const h = start();
+  await h.open(100, 80);
+  h.key('l');
+  h.drag([[10, 10], [50, 10], [50, 50], [10, 50]]);
+  assert.equal(h.state.sel.points.length, 4);
+  assert.equal(h.$('sel-info').textContent, 'Selected: 40 × 40 at 10, 10.');
+  h.drag([[10, 10], [30, 30], [50, 50]]);
+  assert.equal(h.state.sel, null, 'three points on a line enclose nothing');
+  h.drag([[-500, -500], [900, -500], [900, 900]]);
+  assert.deepEqual(selBounds(h), { x: 0, y: 0, width: 100, height: 80 }, 'kept inside the image');
+});
+
+test('Select all, Deselect and their keys', async () => {
+  const h = start();
+  await h.open(100, 80);
+  h.key('a', { ctrlKey: true });
+  assert.deepEqual(selBounds(h), { x: 0, y: 0, width: 100, height: 80 });
+  assert.equal(h.key('d', { ctrlKey: true }).defaultPrevented, true);
+  assert.equal(h.state.sel, null);
+  h.click('btn-select-all');
+  h.key('Escape');
+  assert.equal(h.state.sel, null);
+  h.click('btn-select-all');
+  h.click('btn-deselect');
+  assert.equal(h.state.sel, null);
+  assert.equal(h.key('a', { ctrlKey: true }, h.$('layer-name')).defaultPrevented, false, 'in a text box Ctrl+A is the box\'s');
+  assert.equal(h.state.sel, null);
+});
+
+test('the soft edge belongs to the selection', async () => {
+  const h = start();
+  await h.open(100, 80);
+  h.type('sel-feather', 8);
+  selectRect(h, 10, 20, 60, 70);
+  assert.equal(h.state.sel.feather, 8);
+  assert.equal(h.$('sel-info').textContent, 'Selected: 50 × 50 at 10, 20, soft edge 8.');
+  h.type('sel-feather', 999);
+  assert.equal(h.$('sel-feather').value, '200');
+  assert.equal(h.state.sel.feather, 200);
+  h.type('sel-feather', 'abc');
+  assert.equal(h.state.sel.feather, 0);
+});
+
+test('light and colour stays inside the selection', async () => {
+  const h = start();
+  await h.open(100, 80);
+  selectRect(h, 10, 20, 60, 70);
+  h.type('adj-brightness', 50, 'input');
+  const want = (x, y) => Array.from(Adjust.apply(Uint8ClampedArray.from(patternAt(x, y)), { brightness: 50 }));
+  const layer = () => h.state.pix.get(1);
+  for (const [x, y] of [[10, 20], [30, 40], [59, 69]]) assert.deepEqual(pixelOf(layer(), x, y), want(x, y), 'inside at ' + x + ', ' + y);
+  for (const [x, y] of [[9, 20], [10, 19], [60, 40], [30, 70], [0, 0], [99, 79]]) assert.deepEqual(pixelOf(layer(), x, y), patternAt(x, y), 'outside at ' + x + ', ' + y);
+  h.click('btn-adjust-apply');
+  assert.deepEqual(pixelOf(h.state.snaps.get(1).canvas, 30, 40), want(30, 40));
+  assert.deepEqual(pixelOf(h.state.snaps.get(1).canvas, 80, 40), patternAt(80, 40));
+  assert.deepEqual(selBounds(h), { x: 10, y: 20, width: 50, height: 50 }, 'the selection stays');
+});
+
+test('Clear rubs out what is selected and nothing else; undo brings it back', async () => {
+  const h = start();
+  await h.open(100, 80);
+  selectRect(h, 10, 20, 60, 70);
+  const steps = h.steps();
+  h.key('Delete');
+  assert.equal(h.steps(), steps + 1);
+  assert.equal(h.status(), 'Cleared what was selected on pic');
+  assert.deepEqual(pixelOf(h.state.pix.get(1), 30, 40), CLEAR);
+  assert.deepEqual(pixelOf(h.state.pix.get(1), 9, 40), patternAt(9, 40));
+  assert.deepEqual(pixelOf(h.state.pix.get(1), 60, 40), patternAt(60, 40));
+  h.click('btn-undo');
+  assert.deepEqual(pixelOf(h.state.pix.get(1), 30, 40), patternAt(30, 40));
+  assert.notEqual(h.state.sel, null, 'the selection is still there');
+  h.click('btn-sel-clear');
+  assert.deepEqual(pixelOf(h.state.pix.get(1), 30, 40), CLEAR);
+  h.key('Delete', {}, h.$('sel-feather'));
+  assert.equal(h.steps(), steps + 1, 'Delete in a box is the box\'s');
+});
+
+test('To new layer copies what is selected to a layer of its own', async () => {
+  const h = start();
+  await h.open(100, 80);
+  selectRect(h, 10, 20, 60, 70);
+  h.click('btn-sel-layer');
+  assert.deepEqual(h.names(), ['pic', 'pic selection']);
+  assert.equal(h.state.doc.active, 2);
+  assert.deepEqual(pixelOf(h.state.pix.get(2), 30, 40), patternAt(30, 40));
+  assert.deepEqual(pixelOf(h.state.pix.get(2), 5, 5), CLEAR);
+  assert.deepEqual(pixelOf(h.state.pix.get(1), 30, 40), patternAt(30, 40), 'the layer it came from is as it was');
+  assert.equal(h.status(), 'Copied what was selected on pic to pic selection');
+});
+
+test('Move drags what is selected; Apply makes it a step and the selection follows; undo puts both back', async () => {
+  const h = start();
+  await h.open(100, 80);
+  selectRect(h, 10, 20, 30, 40);
+  const steps = h.steps();
+  h.key('v');
+  h.drag([[15, 25], [30, 30], [45, 35]]);
+  const layer = () => h.state.pix.get(1);
+  assert.equal(h.steps(), steps, 'shown, not yet a step');
+  assert.equal(h.app.unsaved(), true);
+  assert.equal(h.status(), 'What is selected is moved by 30, 10. Apply keeps it, Cancel puts it back');
+  assert.equal(h.$('sel-info').textContent, 'Selected: 20 × 20 at 40, 30.');
+  assert.deepEqual(h.disabled('btn-xf-apply', 'btn-xf-cancel', 'btn-undo', 'btn-redo'), [false, false, false, true]);
+  assert.deepEqual(pixelOf(layer(), 45, 35), patternAt(15, 25), 'the selected pixels are where they were dragged');
+  assert.deepEqual(pixelOf(layer(), 59, 49), patternAt(29, 39));
+  assert.deepEqual(pixelOf(layer(), 15, 25), CLEAR, 'and gone from where they were');
+  assert.deepEqual(pixelOf(layer(), 35, 25), patternAt(35, 25), 'the rest is untouched');
+  assert.deepEqual(pixelOf(h.state.snaps.get(1).canvas, 15, 25), patternAt(15, 25), 'the snapshot is untouched');
+
+  h.drag([[45, 35], [50, 35]]);
+  assert.equal(h.status(), 'What is selected is moved by 35, 10. Apply keeps it, Cancel puts it back', 'a second drag goes on from the first');
+  h.key('Enter');
+  assert.equal(h.steps(), steps + 1);
+  assert.equal(h.state.history.entries[h.steps()].label, 'Transform selection');
+  assert.deepEqual(selBounds(h), { x: 45, y: 30, width: 20, height: 20 });
+  assert.deepEqual(pixelOf(h.state.snaps.get(1).canvas, 50, 35), patternAt(15, 25));
+  assert.deepEqual(h.disabled('btn-xf-apply', 'btn-xf-cancel'), [true, true]);
+
+  h.click('btn-undo');
+  assert.deepEqual(pixelOf(layer(), 15, 25), patternAt(15, 25));
+  assert.deepEqual(selBounds(h), { x: 10, y: 20, width: 20, height: 20 }, 'the selection is back too');
+  h.click('btn-redo');
+  assert.deepEqual(pixelOf(layer(), 50, 35), patternAt(15, 25));
+  assert.deepEqual(selBounds(h), { x: 45, y: 30, width: 20, height: 20 });
+});
+
+test('Cancel, Escape and undo put what is selected back', async () => {
+  const h = start();
+  await h.open(100, 80);
+  selectRect(h, 10, 20, 30, 40);
+  const steps = h.steps();
+  h.key('v');
+  for (const back of [() => h.click('btn-xf-cancel'), () => h.key('Escape'), () => h.key('z', { ctrlKey: true })]) {
+    h.drag([[15, 25], [45, 35]]);
+    assert.deepEqual(pixelOf(h.state.pix.get(1), 15, 25), CLEAR);
+    back();
+    assert.deepEqual(pixelOf(h.state.pix.get(1), 15, 25), patternAt(15, 25));
+    assert.deepEqual(pixelOf(h.state.pix.get(1), 45, 35), patternAt(45, 35));
+    assert.equal(h.steps(), steps);
+    assert.equal(h.app.unsaved(), false);
+    assert.deepEqual(selBounds(h), { x: 10, y: 20, width: 20, height: 20 });
+  }
+  assert.equal(h.status(), 'What is selected is back where it was');
+});
+
+test('Turn and Scale start a transform from their boxes; back at nothing is no step', async () => {
+  const h = start();
+  await h.open(100, 80);
+  selectRect(h, 10, 20, 30, 40);
+  const steps = h.steps();
+  h.type('xf-angle', 15, 'input');
+  assert.equal(h.status(), 'What is selected is turned 15°. Apply keeps it, Cancel puts it back');
+  assert.equal(h.$('btn-xf-apply').disabled, false);
+  h.type('xf-angle', 0, 'input');
+  h.click('btn-xf-apply');
+  assert.equal(h.steps(), steps, 'nothing was changed');
+  assert.equal(h.$('btn-xf-apply').disabled, true);
+
+  h.type('xf-scale', 50, 'input');
+  assert.equal(h.$('sel-info').textContent, 'Selected: 10 × 10 at 15, 25.');
+  h.type('xf-angle', 'abc', 'input');
+  h.type('xf-scale', 1e9, 'input');
+  assert.match(h.status(), /scaled to 1000%/);
+  h.type('xf-scale', 200, 'input');
+  h.click('btn-xf-apply');
+  assert.equal(h.steps(), steps + 1);
+  assert.deepEqual(selBounds(h), { x: 0, y: 10, width: 40, height: 40 });
+  assert.deepEqual([h.$('xf-angle').value, h.$('xf-scale').value], ['0', '100'], 'the boxes start over');
+});
+
+test('any other action puts a moved selection down first, as a step of its own', async () => {
+  const actions = {
+    'add a layer': (h) => h.click('btn-layer-add'),
+    'paint': (h) => { h.key('b'); h.drag([[10, 10], [20, 10]]); },
+    'a light and colour change': (h) => h.type('adj-brightness', 20, 'input'),
+    'a new selection': (h) => selectRect(h, 50, 50, 70, 70),
+    'deselect': (h) => h.click('btn-deselect'),
+    'clear': (h) => h.click('btn-sel-clear'),
+    'copy': async (h) => { h.click('btn-copy'); await new Promise((r) => setImmediate(r)); },
+  };
+  for (const [name, act] of Object.entries(actions)) {
+    const h = start();
+    await h.open(100, 80);
+    selectRect(h, 10, 20, 30, 40);
+    h.key('v');
+    h.drag([[15, 25], [45, 35]]);
+    await act(h);
+    const labels = h.state.history.entries.map((e) => e.label);
+    assert.ok(labels.includes('Transform selection'), name + ': ' + labels.join(' / '));
+    assert.equal(h.$('btn-xf-apply').disabled, true, name);
+    assert.deepEqual(pixelOf(h.state.snaps.get(1).canvas, 45, 35), name === 'clear' ? CLEAR : patternAt(15, 25), name);
+  }
+});
+
+test('a hidden layer: what is selected on it is not cleared, moved or turned', async () => {
+  const h = start();
+  await h.open(100, 80);
+  selectRect(h, 10, 20, 30, 40);
+  h.row(0).box.click();
+  assert.deepEqual(h.disabled('btn-sel-clear', 'xf-angle', 'xf-scale', 'btn-sel-layer', 'btn-deselect'), [true, true, true, false, false]);
+  const steps = h.steps();
+  h.key('Delete');
+  assert.equal(h.status(), 'Error: pic is hidden. Show it to clear what is selected');
+  h.key('v');
+  h.drag([[15, 25], [45, 35]]);
+  assert.equal(h.status(), 'Error: pic is hidden. Show it to move what is selected');
+  h.type('xf-angle', 10, 'input');
+  assert.equal(h.$('xf-angle').value, '0');
+  assert.equal(h.steps(), steps);
+  assert.equal(h.$('btn-xf-apply').disabled, true);
+});
+
+test('a selection does not outlive the size of its image', async () => {
+  const h = start();
+  await h.open(100, 80);
+  selectRect(h, 10, 20, 30, 40);
+  h.click('btn-rotate-right');
+  assert.equal(h.state.sel, null);
+  selectRect(h, 10, 20, 30, 40);
+  h.click('btn-undo');
+  assert.equal(h.state.sel, null, 'undone to another size');
+  selectRect(h, 10, 20, 30, 40);
+  await h.open(40, 30, 'other.png');
+  assert.equal(h.state.sel, null);
+});
+
+test('Move without a selection still moves the whole layer', async () => {
+  const h = start();
+  await h.open(100, 80);
+  h.key('v');
+  h.drag([[10, 10], [22, 16]]);
+  assert.equal(h.status(), 'Moved pic by 12, 6');
+  assert.deepEqual(pixelOf(h.state.pix.get(1), 12, 6), patternAt(0, 0));
+  assert.deepEqual(pixelOf(h.state.pix.get(1), 5, 3), CLEAR);
+});

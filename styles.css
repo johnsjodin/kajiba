@@ -210,7 +210,7 @@ legend { padding: 0 4px; font-weight: 600; }
 }
 
 /* Two lines' room, so the fields below do not move when the text changes. */
-#crop-info { min-height: 2.8em; }
+#crop-info, #sel-info { min-height: 2.8em; }
 
 #layer-list {
   margin: 0;
