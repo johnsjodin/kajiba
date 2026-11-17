@@ -512,6 +512,7 @@
       info.className = 'clip-info';
       info.textContent = clipInfo(clip, i);
       button.append(name, info);
+      button.title = 'Go to the start of this clip';
       button.addEventListener('click', () => { stop(); setPos(starts[i]); });
       item.appendChild(button);
       list.appendChild(item);

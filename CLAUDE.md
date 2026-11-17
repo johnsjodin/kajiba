@@ -63,6 +63,11 @@ i appens egna flöden).
   också med ett filnamn på 80 tecken utan mellanslag. Nya verktyg per klipp läggs som en fällbar
   grupp i dragspelet (`<details class="group" name="clip-tools">`, en öppen åt gången), inte i en
   meny (John valde det framför ett menyfält, 2026-11-17).
+- **Varje kontroll har en hovertext, och all text har pil som markör** (John, 2026-11-17, gäller
+  hela sviten). `title` sitter på kontrollen eller på etiketten den står i. Grupperna Clips, Clip
+  settings, Trim, Direction och Export har sin förklaring som hovertext på rubriken, eftersom
+  verktygskolumnen inte har plats för en rad till; de fällbara har både rad och hovertext. En ny
+  kontroll utan `title` är ett fel: mät med `~/.claude/skills/uicheck/editors-help-audit.js`.
 - **All ritning går genom `paintAt`** (förhandsvisning, miniatyrer, exporter, Save frame), som tar
   beskärning och övertoning ur `crop.js` och `Seq.locate`. En ny väg som ritar en ruta själv tappar
   båda. Själva rutan hämtas med `frameImage(clip, frame)`, som lägger på klippets färgkorrigering
