@@ -19,6 +19,7 @@ i appens egna flöden).
 - `src/project.js`: projektfilen (JSON): kliplistan med trim, fart, hold och färgkorrigering
   (`colour`, bara på klipp som har en), bildfrekvens och
   beskärning. Filmerna ligger inte i den; klippen matchas mot filer på filnamn och rutantal.
+- `src/yuv.js`: RGBA till I420 i begränsat omfång (BT.601 eller BT.709), det MP4-kodaren matas med.
 - `src/mp4.js`: läser rutantal, bildfrekvens och storlek ur en MP4, och skriver en MP4 med ett
   H.264-spår. Egen kod i stället för ett bibliotek; testad mot filer från FFmpeg.
 - `src/webm.js`: skriver en WebM med ett VP9- eller VP8-spår (EBML, ett kluster per nyckelruta,
@@ -71,10 +72,16 @@ i appens egna flöden).
   (39 px) fick den att rulla. Av samma skäl får raden under fade-fältet vara högst två rader lång.
   Matchningen mäts en gång, när rutan kryssas i (klippet före som det visas, mot det här klippets fil).
   Kontrollerat 2026-11-17 mot en färgförskjuten kopia: från 28 nivåers skillnad till under 0,6.
-- **Känt fel, inte rättat: MP4 från Chrome blir cirka 6 nivåer ljusare än källan.** Chromes kodare
-  skriver fullt omfång (`decoderConfig.colorSpace.fullRange` är `true`), filen saknar färgmärkning,
-  och spelare (FFmpeg, Chrome själv) läser den som begränsat omfång. Syntes inte i den inbyggda
-  webbläsaren 2026-11-16. Mät alltid en export mot källan i absoluta nivåer, inte bara rutordning.
+- **MP4-kodaren får begränsat omfång, inte canvasen** (`src/yuv.js`, `Yuv.fromRgba`). Får Chromes
+  H.264-kodare RGB skriver den fullt omfång utan att märka filen (ingen VUI i SPS), och spelare läser
+  den som begränsat: exporten blev cirka 6 nivåer för ljus (rättat 2026-11-17). Matrisen följer
+  höjden som spelare gissar den (BT.601 under 720 rader, BT.709 från 720), och `MP4.mux` skriver en
+  `colr`-ruta så att ingen behöver gissa. WebM går kvar på canvasen: VP9-kodaren räknar om och
+  märker strömmen själv, mätt och rätt.
+- **Mät en export mot källan i absoluta nivåer**, inte bara rutordning:
+  `node tests/colour-diff.js <källa> <ruta> <export> <ruta>` läser en ruta ur vardera med FFmpeg och
+  slutar med fel när en kanal ligger mer än 2 nivåer ifrån. Felet ovan syntes bara i Chrome, inte i
+  den inbyggda webbläsaren, så mät i den webbläsare som ska användas. Opera är inte mätt.
 - **Ogg Theora går inte i webbläsaren** (ingen kodare). Redot spelar bara `.ogv`, så för spelet
   gäller spritesheet härifrån, eller MP4 som konverteras med FFmpeg.
 

@@ -70,6 +70,8 @@ npm test
 
 `node tests/dev-server.js` serves the folder on http://127.0.0.1:8765 for trying the app from a test.
 
+`node tests/colour-diff.js <source> <frame> <export> <frame>` checks an exported video's colours against its source. It reads one frame of each with FFmpeg and fails when a colour channel's mean is more than 2 levels off.
+
 ## Limits
 
 - No sound: clips are read as pictures only
