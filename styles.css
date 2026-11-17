@@ -141,6 +141,7 @@ main { flex: 1; display: flex; min-height: 0; }
   width: 300px;
   padding: 12px;
   overflow-y: auto;
+  position: relative; /* keeps a visually hidden text inside the panel; without it the page itself could be scrolled */
   background: var(--panel);
   border-left: 1px solid var(--border);
   display: flex;

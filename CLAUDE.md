@@ -69,6 +69,12 @@ ES-moduler, inget `fetch` i appens egna flöden).
   gäller de två pixlarna närmast det borttagna. Första versionen spred sig genom allt inom
   tolerans + mjukhet och åt upp ett vitt förkläde på vit bakgrund (UI-granskaren såg det; min
   mätpunkt mitt på förklädet höll). Lärdom: mät en yta, inte en punkt.
+- **En figur som når bildens kant och har bakgrundens färg där läcker ändå**: kanten är där
+  flodfyllningen börjar. På provbilden gick förklädets skuggor med vid tolerans 5 (sett med
+  skärmen på 2026-11-17; nattens kontroll missade det), så standardvärdet är 3. Vid 1 till 4
+  försvinner bara små bitar längst ner. Botemedlet för användaren är en markering.
+- `#tools` är `position: relative` för att den dolda hjälptexten (`.visually-hidden`) ska stanna i
+  panelen. Utan det blev hela sidan 700 px för hög och gick att rulla.
 - **Nyckelfärgen gissas bara när användaren ber om det** (första ändringen för en bild, eller From
   the border), aldrig under ritningen, och behålls efter Apply. Gissningen kräver att färgen täcker
   en fjärdedel av hela kanten; annars vägras den (annars togs klänningens svarta nederkant som

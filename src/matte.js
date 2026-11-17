@@ -21,7 +21,7 @@
   const byte = (v) => clamp(Math.round(Number(v)) || 0, 0, 255);
 
   function defaults() {
-    return { key: { r: 255, g: 255, b: 255 }, tolerance: 5, softness: 10, mode: 'edges', clean: true };
+    return { key: { r: 255, g: 255, b: 255 }, tolerance: 3, softness: 10, mode: 'edges', clean: true };
   }
 
   // Settings fit to use, whatever came in.

@@ -1586,7 +1586,7 @@ test('Brush colour removes the colour picked, and tolerance decides how much goe
   assert.equal(h.$('mat-tolerance-out').textContent, '100');
   assert.deepEqual(pixelOf(h.state.pix.get(1), 2, 2), CLEAR, 'at full tolerance everything goes');
   h.type('mat-tolerance', 'abc', 'input');
-  assert.equal(h.$('mat-tolerance').value, '5', 'a value that is no number falls back');
+  assert.equal(h.$('mat-tolerance').value, '3', 'a value that is no number falls back');
 });
 
 test('Reset, Escape and undo put the background back; Redo removes it again', async () => {
