@@ -67,6 +67,21 @@ button, select, input[type="number"] {
 /* A field is told apart from the panel by its border alone, so it gets a clearer one. */
 select, input[type="number"], #strip { border-color: var(--field-border); }
 
+/* A link that stands among buttons and looks like one (Help). */
+a.button {
+  display: inline-flex;
+  align-items: center;
+  height: var(--control-h);
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--panel-2);
+  color: var(--text);
+  text-decoration: none;
+  cursor: pointer;
+}
+a.button:hover { border-color: var(--accent); }
+
 button { cursor: pointer; }
 button:hover:not(:disabled) { border-color: var(--accent); }
 button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: default; }
