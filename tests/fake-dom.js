@@ -290,6 +290,7 @@ function create() {
     el.checked = /\schecked\b/.test(m[2]);
     el.hidden = /\shidden\b/.test(m[2]);
     el.title = attr(m[2], 'title') || '';
+    el.open = /\sopen\b/.test(m[2]);
     if (m[1] === 'select') {
       const block = html.slice(m.index, html.indexOf('</select>', m.index));
       const picked = /<option value="([^"]*)" selected/.exec(block) || /<option value="([^"]*)"/.exec(block);
@@ -362,8 +363,10 @@ function create() {
 }
 
 // Starts the app in a fresh stand-in browser and returns handles to it.
-function boot() {
+// `setup` gets the stand-in browser before the app starts (to put something in its storage, say).
+function boot(setup) {
   const dom = create();
+  if (setup) setup(dom);
   const core = {
     Layers: require('../src/layers.js'),
     Geom: require('../src/geom.js'),

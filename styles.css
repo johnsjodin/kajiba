@@ -81,13 +81,15 @@ label.check { color: var(--text); }
 label.wide { flex-direction: column; align-items: stretch; gap: 2px; font-size: 12px; align-self: stretch; }
 label.wide select, label.wide input[type="text"] { width: 100%; font-size: 14px; }
 
-.slider { display: flex; align-items: center; gap: 8px; height: var(--control-h); }
+/* A slider on one row: what it is, the slider, its value. */
+label.slide { display: grid; grid-template-columns: 98px minmax(0, 1fr); align-items: center; gap: 0 6px; margin: -2px 0; }
+.slider { display: flex; align-items: center; gap: 6px; height: 24px; }
 .slider input { flex: 1; min-width: 0; margin: 0; }
-.slider output { width: 44px; text-align: right; color: var(--text); font-size: 14px; font-variant-numeric: tabular-nums; }
+.slider output { width: 38px; text-align: right; color: var(--text); font-size: 14px; font-variant-numeric: tabular-nums; }
 
 main { flex: 1; display: flex; min-height: 0; }
 
-#stage { flex: 1; display: flex; flex-direction: column; min-width: 0; padding: 12px; gap: 8px; }
+#stage { flex: 1; display: flex; flex-direction: column; min-width: 0; padding: 10px 12px 8px; gap: 8px; }
 
 #tool-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
 
@@ -137,38 +139,73 @@ main { flex: 1; display: flex; min-height: 0; }
 
 #help { margin: 0; color: var(--muted); font-size: 12px; }
 
-#tools {
-  width: 300px;
-  padding: 12px;
+/* The panels on each side of the image: groups that fold, so that the ones in
+   use fit without scrolling. A panel scrolls only if more is open than fits. */
+.panel {
+  padding: 8px;
   overflow-y: auto;
   position: relative; /* keeps a visually hidden text inside the panel; without it the page itself could be scrolled */
   background: var(--panel);
-  border-left: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 5px;
 }
+#tools { width: 300px; border-left: 1px solid var(--border); }
+#layers-panel { width: 276px; border-right: 1px solid var(--border); }
 
-fieldset {
-  margin: 0;
-  padding: 8px 10px 10px;
+details.fold { border: 1px solid var(--border); border-radius: 6px; min-width: 0; flex: none; }
+summary { cursor: pointer; user-select: none; font-weight: 600; border-radius: 5px; }
+details.fold > summary { padding: 4px 8px; }
+details.fold[open] > summary { border-bottom: 1px solid var(--border); border-radius: 5px 5px 0 0; }
+summary:hover { color: var(--accent); }
+.group-body { padding: 8px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; min-width: 0; }
+details.sub > .group-body { padding: 6px 0 0; }
+details.sub > summary { font-weight: 600; }
+
+/* The layer list takes the room that is left in its panel. */
+details.fold.fill[open] { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+details.fold.fill[open] > .group-body { flex: 1; min-height: 0; }
+
+/* The menus in the header: one open at a time, each a small panel over the
+   top left corner of the view, clear of an image that is shown whole. */
+#menus { display: flex; gap: 4px; margin-left: 8px; }
+details.menu > summary {
+  height: var(--control-h);
+  line-height: calc(var(--control-h) - 2px);
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--panel-2);
+  font-weight: 400;
+  list-style: none;
+}
+details.menu > summary::-webkit-details-marker { display: none; }
+details.menu > summary::after { content: " ▾"; color: var(--muted); }
+details.menu[open] > summary { border-color: var(--accent); box-shadow: inset 0 -3px 0 var(--accent); }
+.menu-panel {
+  position: fixed;
+  top: 100px;
+  left: 296px;
+  z-index: 5;
+  width: 260px;
+  padding: 10px;
+  background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 6px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
   display: flex;
   flex-direction: column;
   gap: 8px;
   align-items: flex-start;
-  min-width: 0;
 }
 
-legend { padding: 0 4px; font-weight: 600; }
-
-.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; }
+.row { display: flex; gap: 6px; flex-wrap: wrap; align-items: flex-end; }
+.panel button { padding: 0 8px; }
 .row label { flex-direction: column; align-items: flex-start; gap: 2px; font-size: 12px; }
 
 .note { margin: 0; color: var(--muted); font-size: 12px; }
 
-.group-label { margin: 4px 0 0; font-weight: 600; }
+.group-label { margin: 2px 0 0; font-weight: 600; }
 
 /* One line whatever the layer is called, so the sliders below stay put. */
 #adjust-scope, #mat-scope, #fx-scope { align-self: stretch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -192,25 +229,13 @@ legend { padding: 0 4px; font-weight: 600; }
 #curve-point { font-variant-numeric: tabular-nums; }
 
 /* A part of a group with a heading of its own: laid out like the group itself. */
-.sub { align-self: stretch; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; min-width: 0; }
+.sub { align-self: stretch; min-width: 0; }
+div.sub { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .row label select { font-size: 14px; }
 
 /* For a screen reader only. */
 .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 
-/* Apply, Reset all and Compare stay at the bottom of the panel for as long as
-   any part of the group is in view, so they are at hand from the first slider. */
-#adjust-actions {
-  position: sticky;
-  bottom: -12px; /* the panel's own padding: the row ends at the panel's edge (measured in Chrome) */
-  z-index: 1;
-  align-self: stretch;
-  margin: 0 -10px -10px;
-  padding: 8px 10px 10px;
-  background: var(--panel);
-  border-top: 1px solid var(--border);
-  border-radius: 0 0 6px 6px;
-}
 
 #curve.off { opacity: 0.45; cursor: default; }
 #curve.over-point { cursor: grab; }
@@ -219,7 +244,7 @@ legend { padding: 0 4px; font-weight: 600; }
 #curve {
   align-self: stretch;
   width: 100%;
-  height: 180px;
+  height: 160px;
   border: 1px solid var(--border);
   border-radius: 5px;
   background: #0f1115;
@@ -238,7 +263,8 @@ legend { padding: 0 4px; font-weight: 600; }
   display: flex;
   flex-direction: column;
   gap: 4px;
-  max-height: 268px;
+  flex: 1;
+  min-height: 40px;
   overflow-y: auto;
   /* Room for the focus ring, which the scrolling box would otherwise cut off. */
   padding: 4px;

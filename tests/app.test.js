@@ -10,8 +10,8 @@ const { boot, event } = require('./fake-dom.js');
 const png = (name, width, height) => ({ name, type: 'image/png', width, height });
 
 // A started app with helpers bound to it.
-function start() {
-  const b = boot();
+function start(setup) {
+  const b = boot(setup);
   const { $, app } = b;
   const state = app.state;
   const h = {
@@ -2105,4 +2105,79 @@ test('Many files into a folder: each file under a free name, and one that cannot
   assert.equal(h.status(), 'Error: Saved 2 of 3 files in out. Could not save two.png: the disk is full');
   assert.equal(h.state.busy, false);
   assert.equal(h.$('btn-batch-save').disabled, false);
+});
+
+// ---------- folding groups and header menus ----------
+
+const MENU_IDS = ['menu-image', 'menu-canvas', 'menu-crop', 'menu-batch'];
+const openMenus = (h) => MENU_IDS.filter((id) => h.$(id).open);
+
+// What a browser keeps for a page between visits.
+function fakeStorage(initial) {
+  const items = new Map(Object.entries(initial || {}));
+  return { items, getItem: (key) => (items.has(key) ? items.get(key) : null), setItem: (key, value) => { items.set(key, String(value)); } };
+}
+
+test('the page starts with the layers and light and colour open, and the rest folded', () => {
+  const h = start();
+  assert.deepEqual(['grp-layers', 'grp-layer', 'grp-colour'].map((id) => h.$(id).open), [true, true, true]);
+  assert.deepEqual(['grp-selection', 'grp-xf', 'grp-balance', 'grp-curve', 'grp-background', 'grp-outline', 'grp-filters', 'grp-mask'].map((id) => h.$(id).open), new Array(8).fill(false));
+  assert.deepEqual(openMenus(h), []);
+});
+
+test('the crop tool opens the Crop menu and putting it down closes it; a selection tool opens Selection', async () => {
+  const h = start();
+  await h.open();
+  h.$('menu-image').open = true;
+  h.key('c');
+  assert.deepEqual(openMenus(h), ['menu-crop'], 'one menu at a time');
+  h.key('b');
+  assert.deepEqual(openMenus(h), []);
+  h.$('menu-canvas').open = true;
+  h.key('e');
+  assert.deepEqual(openMenus(h), ['menu-canvas'], 'a menu the tool did not open stays');
+  h.key('m');
+  assert.equal(h.$('grp-selection').open, true);
+  h.$('grp-selection').open = false;
+  h.key('l');
+  assert.equal(h.$('grp-selection').open, true);
+});
+
+test('Escape closes an open menu only when it has nothing else to do', async () => {
+  const h = start();
+  await h.open();
+  h.key('c');
+  h.drag([[10, 10], [40, 40]]);
+  assert.ok(h.state.crop);
+  h.key('Escape');
+  assert.equal(h.state.crop, null, 'first the crop rectangle');
+  assert.deepEqual(openMenus(h), ['menu-crop']);
+  h.key('Escape');
+  assert.deepEqual(openMenus(h), []);
+});
+
+test('which groups are open is remembered, and a browser that keeps nothing does no harm', () => {
+  const storage = fakeStorage({ 'image-editor-groups': JSON.stringify({ 'grp-filters': true, 'grp-colour': false, 'grp-mask': 'yes' }) });
+  const h = start((dom) => { dom.window.localStorage = storage; });
+  assert.equal(h.$('grp-filters').open, true);
+  assert.equal(h.$('grp-colour').open, false);
+  assert.equal(h.$('grp-mask').open, false, 'a value that is no yes or no is ignored');
+  h.$('grp-mask').open = true;
+  h.$('grp-mask').dispatchEvent(h.event('toggle'));
+  const saved = JSON.parse(storage.items.get('image-editor-groups'));
+  assert.equal(saved['grp-mask'], true);
+  assert.equal(saved['grp-filters'], true);
+
+  const broken = start((dom) => { dom.window.localStorage = { getItem: () => '{not json', setItem: () => { throw new Error('full'); } }; });
+  assert.equal(broken.$('grp-colour').open, true);
+  broken.$('grp-colour').dispatchEvent(broken.event('toggle'));
+});
+
+test('Space on a group heading folds it, it does not move the view', async () => {
+  const h = start();
+  await h.open();
+  const ev = h.event('keydown', { key: ' ', code: 'Space' });
+  ev.target = h.document.createElement('summary');
+  h.window.dispatchEvent(ev);
+  assert.equal(ev.defaultPrevented, false);
 });

@@ -2629,6 +2629,12 @@
 
   function setTool(tool) {
     if (!TOOLS.includes(tool)) return;
+    // The tool brings its own settings into view: the Crop menu opens with the
+    // crop tool and closes when it is put down, and the selection tools open
+    // the Selection group.
+    if (tool === 'crop') openMenu('menu-crop');
+    else if (state.tool === 'crop') $('menu-crop').open = false;
+    if (tool === 'select' || tool === 'lasso') $('grp-selection').open = true;
     state.tool = tool;
     renderControls();
     requestRender();
@@ -2846,9 +2852,10 @@
     else if (key === 'enter' && adjust && (!onControl(ev) || onAdjustSlider(ev))) { ev.preventDefault(); settleAdjust(); }
     else if (key === 'enter' && xformActive() && !onControl(ev)) { ev.preventDefault(); settleTransform(); }
     else if (key === 'enter' && state.crop && !onControl(ev)) { ev.preventDefault(); applyCrop(); }
+    else if (key === 'escape') closeMenus();
   });
 
-  const onControl = (ev) => ev.target instanceof Element && !!ev.target.closest('button, input, select');
+  const onControl = (ev) => ev.target instanceof Element && !!ev.target.closest('button, input, select, summary');
   // A slider dragged with the mouse keeps the focus, so Enter there applies what it changed.
   const onAdjustSlider = (ev) => ev.target instanceof HTMLInputElement && ev.target.type === 'range' && /^(adj|mat|fx)-/.test(ev.target.id);
 
@@ -2890,6 +2897,53 @@
     ev.preventDefault();
     ev.returnValue = '';
   });
+
+  // ---------- folding groups and header menus ----------
+
+  // Which groups are open is remembered between visits, where the browser
+  // lets the page keep anything; without that they open as the page has them.
+  const GROUPS = ['grp-layers', 'grp-layer', 'grp-selection', 'grp-xf', 'grp-colour', 'grp-balance', 'grp-curve', 'grp-background', 'grp-outline', 'grp-filters', 'grp-mask'];
+  const MENUS = ['menu-image', 'menu-canvas', 'menu-crop', 'menu-batch'];
+  const GROUPS_KEY = 'image-editor-groups';
+
+  function readGroups() {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(GROUPS_KEY));
+      return saved && typeof saved === 'object' ? saved : {};
+    } catch (err) {
+      return {};
+    }
+  }
+
+  function saveGroups() {
+    const open = {};
+    for (const id of GROUPS) open[id] = !!$(id).open;
+    try {
+      window.localStorage.setItem(GROUPS_KEY, JSON.stringify(open));
+    } catch (err) {
+      // Private window or blocked storage: the groups just open as the page has them.
+    }
+  }
+
+  // One menu at a time. The browser does this for a click (the menus share a
+  // name); a menu opened from here closes the others itself.
+  function openMenu(id) {
+    for (const other of MENUS) $(other).open = other === id;
+  }
+
+  function closeMenus() {
+    for (const id of MENUS) $(id).open = false;
+  }
+
+  const savedGroups = readGroups();
+  for (const id of GROUPS) {
+    if (typeof savedGroups[id] === 'boolean') $(id).open = savedGroups[id];
+    $(id).addEventListener('toggle', () => {
+      saveGroups();
+      // The curve is drawn to the size it has on screen, and has none while folded.
+      if ($(id).open && (id === 'grp-curve' || id === 'grp-colour')) drawCurve();
+    });
+  }
 
   window.ImageEditor = {
     state,

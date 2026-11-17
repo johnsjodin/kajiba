@@ -34,6 +34,17 @@ ES-moduler, inget `fetch` i appens egna flöden).
 
 ## Hur det hänger ihop
 
+- **Ingen rullning** (John, 2026-11-17: "Jag vill inte behöva scroll alls"). Lagren ligger i en
+  panel till vänster, bilden i mitten, och verktygsgrupperna till höger är fällbara (`details.fold`,
+  flera kan vara öppna, läget sparas i `localStorage`). Det som gäller hela bilden (Image, Canvas,
+  Crop, Many files) är menyer i sidhuvudet (`details.menu`, en i taget) som fäller ut en liten
+  panel över vyns övre vänstra hörn. Mätt i fullt fönster (1707 × 791): vilka två grupper som
+  helst ryms öppna samtidigt, tre gör att panelen rullar. En ny grupp eller ett nytt reglage ska
+  mätas mot det. Reglagen är en rad vardera (`label.slide`).
+- Beskärningsverktyget öppnar Crop-menyn och stänger den när verktyget läggs ner; Select och Lasso
+  öppnar Selection. Escape stänger en öppen meny först när det inte har något annat att göra.
+- Klassen `.group` var redan upptagen (sidhuvudets `inline-flex`) och la de nya grupperna på
+  bredden: kolla ett klassnamn mot `styles.css` innan det används.
 - **Alla lager är lika stora som duken.** Varje lager är en canvas i `state.pix`, med lagrets id som
   nyckel. En inklistrad bild ritas in mitt på ett nytt lager; det som inte får plats kapas.
 - **Ångra bygger på hela tillstånd som delar ögonblicksbilder.** Efter varje åtgärd tar `commit()`
