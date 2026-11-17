@@ -14,7 +14,10 @@
   const EDGE_PX = 6;
   const UNDO_LIMIT = 50;
   const PREVIEW_SECONDS = 15;
-  const MENUS = ['menu-channels', 'menu-export'];
+  const MENUS = ['menu-generate', 'menu-channels', 'menu-export'];
+  const NEW_RATE = 44100; // a sound generated with no file open
+  const SPLIT_PAD = 0.005; // seconds of room kept around each piece
+  const SPLIT_SHORTEST = 0.01; // a piece shorter than this is a click, not a sound
   const MP3_RATES = [8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000];
 
   const state = {
@@ -27,7 +30,12 @@
     history: History.create(UNDO_LIMIT), // steps are snapshot()s (see history.js)
     playing: null,
     busy: false,
+    mix: null,        // the sound chosen in Mix in file: { chs, sr, name }
+    pieces: null,     // what Find pieces found: { doc, list: [{ s, e }], scope }
   };
+
+  // The pieces found, as long as the sound they were found in is still the one open.
+  const pieces = () => (state.pieces && state.pieces.doc === state.doc ? state.pieces.list : null);
 
   let audioCtx = null;
   let audioBuffer = null;
@@ -67,9 +75,23 @@
     const set = (id, on) => { $(id).disabled = !on || lock; };
     set('btn-undo', state.history.undo.length > 0);
     set('btn-redo', state.history.redo.length > 0);
-    for (const id of ['btn-export-wav', 'btn-export-mp3', 'btn-play', 'btn-to-start', 'btn-zoom-fit', 'btn-length',
+    for (const id of ['btn-export-wav', 'btn-export-mp3', 'btn-to-start', 'btn-zoom-fit', 'btn-length',
       'btn-pitch', 'btn-reverse', 'btn-gain', 'btn-normalize', 'btn-trim', 'btn-insert-silence', 'btn-seamless',
-      'btn-filter', 'btn-filter-preview', 'btn-crush', 'btn-crush-preview', 'btn-echo', 'btn-echo-preview']) set(id, has);
+      'btn-filter', 'btn-filter-preview', 'btn-crush', 'btn-crush-preview', 'btn-echo', 'btn-echo-preview',
+      'btn-room', 'btn-room-preview', 'btn-split-find']) set(id, has);
+    set('btn-play', has || !!state.playing); // a generated sound can be previewed, and stopped, with no file open
+    for (const id of ['btn-generate', 'btn-gen-preview', 'btn-mix-choose']) set(id, true);
+    set('btn-mix', has && !!state.mix);
+    $('mix-name').textContent = state.mix ? state.mix.name : 'No file chosen';
+    $('mix-name').title = state.mix ? state.mix.name : '';
+    const noise = $('gen-wave').value === 'noise';
+    $('gen-freq').disabled = noise;
+    $('gen-freq-end').disabled = noise;
+    const found = pieces();
+    set('btn-split-save', !!found && found.length > 0);
+    $('split-info').textContent = !found ? 'Find the pieces first. Each one is saved as a WAV file of its own.'
+      : !found.length ? 'No sound found in ' + state.pieces.scope + ' at these settings.'
+        : found.length + (found.length === 1 ? ' piece' : ' pieces') + ' found in ' + state.pieces.scope + ', marked in the sound.';
     for (const id of ['btn-delete', 'btn-crop', 'btn-fade-in', 'btn-fade-out', 'btn-zoom-sel', 'btn-mute']) set(id, has && sel);
     // What the channel buttons can do follows the sound that is open.
     const nch = has ? state.doc.chs.length : 0;
@@ -326,6 +348,16 @@
     } else {
       vline(sampleToX(state.cursor), css('--cursor'), H);
     }
+    // The pieces Find pieces found: a bar under the ruler over each one.
+    const found = pieces();
+    if (found) {
+      g.fillStyle = css('--cursor');
+      for (const p of found) {
+        const x0 = Math.max(0, sampleToX(p.s));
+        const x1 = Math.min(W, sampleToX(p.e));
+        if (x1 > x0) g.fillRect(x0, RULER, Math.max(2, x1 - x0), 4);
+      }
+    }
     const ph = playheadSample();
     if (ph !== null) vline(sampleToX(ph), css('--playhead'), H);
   }
@@ -387,6 +419,19 @@
     requestAnimationFrame(tick);
   }
 
+  // Plays channels that are not the open sound; the playhead runs from sample `from`.
+  function playSound(chs, sr, from) {
+    stop();
+    if (!chs.length || !chs[0].length) throw new Error('nothing to play.');
+    const ctx = getCtx();
+    const buffer = ctx.createBuffer(chs.length, chs[0].length, sr);
+    chs.forEach((ch, c) => buffer.copyToChannel(ch, c));
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.start(0);
+    started(src, { from, loop: false });
+  }
+
   // Plays what an effect would make of the selection (or the whole file)
   // without changing the sound: at most the first PREVIEW_SECONDS of it.
   async function preview(label, fn) {
@@ -398,15 +443,7 @@
     setStatus('Preview: ' + label + '...');
     await new Promise((done) => setTimeout(done, 20));
     try {
-      const seg = fn(DSP.crop(state.doc.chs, r.s, e));
-      if (!seg.length || !seg[0].length) throw new Error('nothing to play.');
-      const ctx = getCtx();
-      const buffer = ctx.createBuffer(seg.length, seg[0].length, sr);
-      seg.forEach((ch, c) => buffer.copyToChannel(ch, c));
-      const src = ctx.createBufferSource();
-      src.buffer = buffer;
-      src.start(0);
-      started(src, { from: r.s, loop: false });
+      playSound(fn(DSP.crop(state.doc.chs, r.s, e)), sr, r.s);
       setStatus('Preview: ' + label + (e < r.e ? ' (the first ' + PREVIEW_SECONDS + ' seconds)' : '') + '. Nothing is changed until you apply.');
     } catch (err) {
       setStatus('Preview failed: ' + err.message, true);
@@ -509,24 +546,49 @@
 
   // ---------- loading ----------
 
+  // An audio file as { chs, sr }.
+  async function decode(file) {
+    const buf = await file.arrayBuffer();
+    // Decode at the file's own rate when we can read it; otherwise the device rate.
+    const rate = WAV.wavSampleRate(buf) || getCtx().sampleRate;
+    let decoded;
+    try {
+      decoded = await new OfflineAudioContext(1, 1, rate).decodeAudioData(buf.slice(0));
+    } catch (e) {
+      decoded = await getCtx().decodeAudioData(buf.slice(0));
+    }
+    const chs = [];
+    for (let c = 0; c < decoded.numberOfChannels; c++) chs.push(decoded.getChannelData(c).slice());
+    return { chs, sr: decoded.sampleRate };
+  }
+
   async function loadFile(file) {
     if (state.busy) return;
     setStatus('Loading ' + file.name + '...');
     try {
-      const buf = await file.arrayBuffer();
-      // Decode at the file's own rate when we can read it; otherwise the device rate.
-      const rate = WAV.wavSampleRate(buf) || getCtx().sampleRate;
-      let decoded;
-      try {
-        decoded = await new OfflineAudioContext(1, 1, rate).decodeAudioData(buf.slice(0));
-      } catch (e) {
-        decoded = await getCtx().decodeAudioData(buf.slice(0));
-      }
-      const chs = [];
-      for (let c = 0; c < decoded.numberOfChannels; c++) chs.push(decoded.getChannelData(c).slice());
+      const { chs, sr } = await decode(file);
       const previous = state.doc ? state.name : null;
-      setDoc(chs, decoded.sampleRate, file.name);
+      setDoc(chs, sr, file.name);
       setStatus('Loaded ' + file.name + (previous ? '. Ctrl+Z brings back ' + previous + '.' : ''));
+    } catch (err) {
+      setStatus('Could not read ' + file.name + ': ' + err.message, true);
+    }
+  }
+
+  // The sound that Mix in file lays on top of the open one.
+  function setMix(chs, sr, name) {
+    state.mix = { chs, sr, name };
+    updateUi();
+  }
+
+  async function loadMix(file) {
+    if (state.busy) return;
+    setStatus('Loading ' + file.name + '...');
+    try {
+      const { chs, sr } = await decode(file);
+      if (!chs.length || !chs[0].length) throw new Error('there is no sound in it.');
+      setMix(chs, sr, file.name);
+      setStatus('Chose ' + file.name + ' (' + (chs[0].length / sr).toFixed(2) + ' s) to mix in.');
     } catch (err) {
       setStatus('Could not read ' + file.name + ': ' + err.message, true);
     }
@@ -978,6 +1040,162 @@
     return { label: 'Echo', fn: (seg) => FX.echo(seg, delay, feedback / 100, mix / 100, tail) };
   });
 
+  effect('btn-room', 'btn-room-preview', () => {
+    const sr = state.doc.sr;
+    const decay = field('room-decay', 0.1, 10, 'The decay');
+    if (decay === null) return null;
+    const size = field('room-size', 50, 200, 'The size');
+    if (size === null) return null;
+    const mix = field('room-mix', 0, 100, 'Mix');
+    if (mix === null) return null;
+    const tail = $('room-tail').checked ? Math.round(decay * sr) : 0;
+    return { label: 'Room', fn: (seg) => FX.reverb(seg, sr, { decay, size: size / 100, mix: mix / 100, tail }) };
+  });
+
+  // ---------- mix in another file ----------
+
+  $('btn-mix-choose').addEventListener('click', () => $('mix-input').click());
+  $('mix-input').addEventListener('change', (ev) => {
+    const f = ev.target.files[0];
+    ev.target.value = '';
+    if (f) loadMix(f);
+  });
+
+  $('btn-mix').addEventListener('click', () => {
+    if (!state.mix) return;
+    const level = field('mix-level', 1, 400, 'The level');
+    if (level === null) return;
+    const at = state.sel ? state.sel.s : state.cursor;
+    const mix = state.mix;
+    edit('Mix in ' + mix.name, () => {
+      const other = FX.conform(mix.chs, mix.sr, state.doc.chs.length, state.doc.sr);
+      return { chs: FX.mixIn(state.doc.chs, at, other, level / 100) };
+    });
+  });
+
+  // ---------- generator ----------
+
+  // The sound the Generate menu describes, as one channel at the given rate, or null.
+  function generated(sr) {
+    const noise = $('gen-wave').value === 'noise';
+    const seconds = field('gen-seconds', 0.01, FX.MAX_SECONDS, 'Seconds');
+    if (seconds === null) return null;
+    const top = Math.floor(sr * 0.45);
+    const freq = noise ? 440 : field('gen-freq', 20, top, 'From');
+    if (freq === null) return null;
+    const freqEnd = noise || $('gen-freq-end').value === '' ? freq : field('gen-freq-end', 20, top, 'To');
+    if (freqEnd === null) return null;
+    const level = field('gen-level', 1, 100, 'Level');
+    if (level === null) return null;
+    return FX.generate(sr, {
+      wave: $('gen-wave').value, freq, freqEnd, seconds, level: level / 100, seed: Math.floor(Math.random() * 4294967296),
+    });
+  }
+
+  const genLabel = () => $('gen-wave').selectedOptions[0].textContent + ($('gen-wave').value === 'noise' ? '' : ' wave');
+
+  $('gen-wave').addEventListener('change', updateUi);
+
+  $('btn-gen-preview').addEventListener('click', () => {
+    if (state.busy) return;
+    const sr = state.doc ? state.doc.sr : NEW_RATE;
+    const sound = generated(sr);
+    if (!sound) return;
+    try {
+      playSound([sound], sr, state.doc ? (state.sel ? state.sel.s : state.cursor) : 0);
+      setStatus('Preview: ' + genLabel() + ', ' + (sound.length / sr).toFixed(2) + ' s.');
+    } catch (err) {
+      setStatus('Preview failed: ' + err.message, true);
+    }
+  });
+
+  $('btn-generate').addEventListener('click', () => {
+    if (state.busy) return;
+    const sr = state.doc ? state.doc.sr : NEW_RATE;
+    const sound = generated(sr);
+    if (!sound) return;
+    closeMenus();
+    if (!state.doc) {
+      setDoc([sound], sr, 'generated.wav');
+      setStatus('Made a new sound: ' + genLabel() + ', ' + (sound.length / sr).toFixed(2) + ' s.');
+      return;
+    }
+    const at = state.sel ? state.sel.s : state.cursor;
+    edit('Insert ' + genLabel(), () => {
+      const segs = state.doc.chs.map(() => sound.slice());
+      return { chs: DSP.replaceRange(state.doc.chs, at, at, segs), sel: { s: at, e: at + sound.length }, cursor: at };
+    });
+  });
+
+  // ---------- split at silence ----------
+
+  $('btn-split-find').addEventListener('click', () => {
+    if (!state.doc || state.busy) return;
+    const db = field('split-db', -90, -6, 'The silence level');
+    if (db === null) return;
+    const pause = field('split-pause', 0.01, 60, 'The pause');
+    if (pause === null) return;
+    const sr = state.doc.sr;
+    const { s, e } = range();
+    const list = FX.findSounds(DSP.crop(state.doc.chs, s, e), {
+      thresholdDb: db, minSilence: pause * sr, minPiece: SPLIT_SHORTEST * sr, pad: SPLIT_PAD * sr,
+    }).map((p) => ({ s: p.s + s, e: p.e + s }));
+    state.pieces = { doc: state.doc, list, scope: state.sel ? 'the selection' : 'the whole file' };
+    updateUi();
+    draw();
+    setStatus(list.length ? 'Found ' + list.length + (list.length === 1 ? ' piece.' : ' pieces.') : 'Found no sound at these settings.', !list.length);
+  });
+
+  // The pieces as WAV files, named after the sound: [{ name, blob }].
+  function buildPieces() {
+    const found = pieces() || [];
+    const names = FX.pieceNames(state.name, found.length, 'wav');
+    return found.map((p, i) => ({
+      name: names[i],
+      blob: new Blob([WAV.encodeWav(DSP.crop(state.doc.chs, p.s, p.e), state.doc.sr)], { type: 'audio/wav' }),
+    }));
+  }
+
+  // Asks for a folder first (the dialog only opens right after a click), then
+  // writes one file per piece into it. Without a folder dialog, each piece is
+  // a download.
+  $('btn-split-save').addEventListener('click', async () => {
+    const found = pieces();
+    if (!found || !found.length || state.busy) return;
+    closeMenus();
+    state.busy = true;
+    updateUi();
+    let written = 0;
+    try {
+      let dir = null;
+      if (window.showDirectoryPicker) {
+        try {
+          dir = await window.showDirectoryPicker({ mode: 'readwrite' });
+        } catch (err) {
+          if (err.name === 'AbortError') { setStatus('Save pieces cancelled'); return; }
+          throw err;
+        }
+      }
+      setStatus('Saving ' + found.length + ' pieces...');
+      await new Promise((r) => setTimeout(r, 20));
+      for (const piece of buildPieces()) {
+        if (dir) {
+          const handle = await dir.getFileHandle(piece.name, { create: true });
+          await writeTarget({ handle }, piece.blob);
+        } else {
+          await writeTarget({ download: piece.name }, piece.blob);
+        }
+        written++;
+      }
+      setStatus('Saved ' + written + (written === 1 ? ' piece' : ' pieces') + ' to ' + (dir ? 'the folder ' + dir.name : 'the downloads folder') + '.');
+    } catch (err) {
+      setStatus('Save pieces failed after ' + written + ' of ' + found.length + ': ' + err.message, true);
+    } finally {
+      state.busy = false;
+      updateUi();
+    }
+  });
+
   // ---------- menus ----------
 
   function closeMenus() {
@@ -1076,7 +1294,7 @@
     if (ev.code !== 'Space' || isTickBox(ev.target) || isHeading(ev.target) || ev.target instanceof HTMLSelectElement) return;
     ev.preventDefault();
     ev.stopPropagation();
-    if (ev.type === 'keydown' && !ev.repeat && state.doc && !state.busy) state.playing ? stop() : play();
+    if (ev.type === 'keydown' && !ev.repeat && (state.doc || state.playing) && !state.busy) state.playing ? stop() : play();
   };
   window.addEventListener('keydown', onSpace, true);
   window.addEventListener('keyup', onSpace, true);
@@ -1094,5 +1312,5 @@
     draw();
   }
 
-  window.AudioEditor = { state, setDoc, select, encodeMp3, build, play, stop, draw, undo, redo };
+  window.AudioEditor = { state, setDoc, setMix, select, encodeMp3, build, buildPieces, play, stop, draw, undo, redo };
 })();

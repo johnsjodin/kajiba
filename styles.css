@@ -158,6 +158,11 @@ summary:hover { color: var(--accent); }
 .fold button { padding: 0 8px; }
 .fold input[type="number"] { width: 76px; }
 .group-label { margin: 0; font-weight: 600; }
+.group-label.rule { align-self: stretch; padding-top: 8px; border-top: 1px solid var(--border); }
+.menu-panel input[type="number"] { width: 76px; }
+.menu-panel .row label select { font-size: 14px; }
+/* The name of a chosen file: cut with an ellipsis, the whole name in the tooltip. */
+.file-label { align-self: center; color: var(--muted); max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* The menus in the header: one open at a time, each a small panel under its button. */
 #menus { display: flex; gap: 4px; }
@@ -186,7 +191,7 @@ details.menu[open] > summary {
   top: calc(100% + 6px);
   left: 0;
   z-index: 5;
-  width: 250px;
+  width: 270px;
   padding: 10px;
   background: var(--panel);
   border: 1px solid var(--border);

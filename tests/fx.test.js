@@ -386,6 +386,32 @@ test('spliceWithTail takes a range outside the sound and no channels', () => {
   assert.strictEqual(FX.spliceWithTail([a], NaN, NaN, [a])[0].length, 2);
 });
 
+test('pieceNames numbers the pieces after the sound they came from', () => {
+  assert.deepStrictEqual(FX.pieceNames('beeps.wav', 3, 'wav'), ['beeps-01.wav', 'beeps-02.wav', 'beeps-03.wav']);
+  assert.strictEqual(FX.pieceNames('a.b.mp3', 1, 'wav')[0], 'a.b-01.wav');
+  const many = FX.pieceNames('x', 120, 'wav');
+  assert.strictEqual(many[0], 'x-001.wav');
+  assert.strictEqual(many[119], 'x-120.wav');
+  assert.strictEqual(new Set(many).size, 120);
+  assert.deepStrictEqual(FX.pieceNames('x', 0, 'wav'), []);
+});
+
+test('pieceNames makes a name that is safe to write to disk', () => {
+  const bad = ['../../evil.wav', 'C:\\Windows\\system.wav', 'a/b:c*d?e"f<g>h|i.wav', '', null, undefined, '...', '  ', 'x\u0000y\n.wav', 'a'.repeat(500) + '.wav'];
+  for (const name of bad) {
+    for (const out of FX.pieceNames(name, 2, 'wav')) {
+      assert.ok(/^[^\\/:*?"<>|\u0000-\u001f]+-\d\d\.wav$/.test(out), JSON.stringify(out));
+      assert.ok(!out.startsWith('.') && !out.startsWith(' '), JSON.stringify(out));
+      assert.ok(out.length <= 110);
+    }
+  }
+  assert.strictEqual(FX.pieceNames('', 1, 'wav')[0], 'audio-01.wav');
+  assert.strictEqual(FX.pieceNames('x', 1, '../exe')[0], 'x-01.exe');
+  assert.strictEqual(FX.pieceNames('x', 1, '')[0], 'x-01.wav');
+  assert.strictEqual(FX.pieceNames('x', 1e9, 'wav').length, 9999);
+  assert.strictEqual(FX.pieceNames('x', NaN, 'wav').length, 0);
+});
+
 test('inRange reads a number box: a number inside the limits, or null', () => {
   assert.strictEqual(FX.inRange('0.5', 0, 1), 0.5);
   assert.strictEqual(FX.inRange('1', 0, 1), 1);

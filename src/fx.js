@@ -358,6 +358,23 @@
     });
   }
 
+  // File names for the pieces of a sound that was split: the sound's own name
+  // without its ending, a number with leading zeros, and the new ending.
+  // Anything a file name cannot hold is replaced, since the name goes to disk.
+  function pieceNames(name, count, ext) {
+    const base = String(name === undefined || name === null ? '' : name)
+      .replace(/\.[^.]*$/, '')
+      .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_')
+      .replace(/^[\s.]+|[\s.]+$/g, '')
+      .slice(0, 100) || 'audio';
+    const n = whole(count, 0, 9999, 0);
+    const digits = Math.max(2, String(n).length);
+    const ending = String(ext || 'wav').replace(/[^A-Za-z0-9]/g, '') || 'wav';
+    const out = [];
+    for (let i = 1; i <= n; i++) out.push(base + '-' + String(i).padStart(digits, '0') + '.' + ending);
+    return out;
+  }
+
   // What is typed in a number box, as a number within [lo, hi], or null when
   // it is empty, not a number or outside.
   function inRange(value, lo, hi) {
@@ -422,7 +439,7 @@
     findSounds, soundBounds, trimSilence, insertSilence, mute,
     toMono, toStereo, swapChannels, fitChannels,
     seamlessLoop, lowpass, highpass, crush, echoTail, echo, reverb,
-    mixIn, conform, spliceWithTail, inRange, generate,
+    mixIn, conform, spliceWithTail, pieceNames, inRange, generate,
   };
   root.FX = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
