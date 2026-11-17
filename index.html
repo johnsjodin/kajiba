@@ -126,6 +126,14 @@
       <p id="hold-info" class="note">Stays on the frame shown for that many frames.</p>
     </details>
 
+    <details class="group" name="clip-tools">
+      <summary>Fade</summary>
+      <div class="row">
+        <label>Frames shared with the clip before <input id="fade-frames" type="number" min="0" step="1" value="0"></label>
+      </div>
+      <p id="fade-info" class="note">Mixes the end of the clip before into the start of this one.</p>
+    </details>
+
     <details class="group" name="clip-tools" id="crop-group">
       <summary>Crop</summary>
       <div class="row">
@@ -140,7 +148,7 @@
 
     <fieldset>
       <legend>Export</legend>
-      <div class="row">
+      <div class="row together">
         <label>Scale
           <select id="export-scale">
             <option value="1" selected>100%</option>
@@ -149,9 +157,7 @@
             <option value="0.25">25%</option>
           </select>
         </label>
-      </div>
-      <div class="row together">
-        <label>Format
+        <label class="wide">Format
           <select id="export-format">
             <optgroup label="Video">
               <option value="mp4" selected>MP4</option>
@@ -159,13 +165,13 @@
             </optgroup>
             <optgroup label="Animated image">
               <option value="webp">WebP</option>
-              <option value="webp-lossless">WebP, lossless</option>
+              <option value="webp-lossless">Lossless WebP</option>
               <option value="gif">GIF</option>
             </optgroup>
             <optgroup label="Every frame">
-              <option value="frames">PNG files in a folder</option>
-              <option value="sheet-png">Sprite sheet, PNG</option>
-              <option value="sheet-webp">Sprite sheet, WebP</option>
+              <option value="frames">PNG files</option>
+              <option value="sheet-png">PNG sheet</option>
+              <option value="sheet-webp">WebP sheet</option>
             </optgroup>
           </select>
         </label>

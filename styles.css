@@ -44,7 +44,8 @@ header {
 
 h1 { margin: 0; font-size: 16px; font-weight: 600; }
 
-#file-name { color: var(--muted); margin-left: 8px; }
+#file-name { color: var(--muted); margin-left: 8px; min-width: 0; max-width: 48ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#btn-open-project { min-width: 112px; } /* Open project and Cancel project are the same width */
 
 .spacer { flex: 1; }
 
@@ -187,7 +188,7 @@ main {
   border-left: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 /* The clip list is the only thing that grows, so it has a column of its own
@@ -248,7 +249,7 @@ details.group {
 }
 
 details.group summary {
-  padding: 6px 10px;
+  padding: 5px 10px;
   font-weight: 600;
   cursor: pointer;
   border-radius: 5px;
@@ -259,8 +260,12 @@ details.group[open] summary { padding-bottom: 2px; }
 details.group[open] { padding-bottom: 10px; }
 details.group > :not(summary) { margin: 8px 10px 0; }
 
-/* Four numbers on one row. */
-#crop-group input[type="number"] { width: 56px; }
+/* Four numbers that share one row equally, and never wrap. Without the
+   stepping arrows a four-digit number fits. */
+#crop-group .row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+#crop-group .row label { min-width: 0; }
+#crop-group input[type="number"] { width: 100%; appearance: textfield; }
+#crop-group input[type="number"]::-webkit-inner-spin-button { display: none; }
 
 /* While the crop is being set, the picture is drawn in to mark it. */
 #view.cropping { cursor: crosshair; touch-action: none; }
@@ -273,8 +278,10 @@ details.group > :not(summary) { margin: 8px 10px 0; }
 
 /* The format list and its button stay on one row; the list gives way if it must. */
 .row.together { flex-wrap: nowrap; align-self: stretch; }
-.row.together label { min-width: 0; }
-.row.together select { max-width: 100%; }
+.row.together label { min-width: 0; flex: none; }
+.row.together label.wide { flex: 1 1 0; }
+.row.together label.wide select { width: 100%; }
+.row.together button { flex: none; }
 #scope { flex: none; margin: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 

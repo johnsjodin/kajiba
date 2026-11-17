@@ -198,7 +198,16 @@
     return concat([ftyp, moov(head + 8), mdat]);
   }
 
-  const api = { info, description, mux };
+  // Whether the frame count read from the header fits how long the video plays
+  // (`seconds`, from the player). A file can claim millions of frames it does
+  // not have; reading them one by one would hang the page. A tenth and two
+  // frames of slack, since the player's length is not exact.
+  function framesFit(read, seconds) {
+    if (!Number.isFinite(seconds) || seconds <= 0) return true;
+    return read.frames <= seconds * read.fps * 1.1 + 2;
+  }
+
+  const api = { info, description, framesFit, mux };
   root.MP4 = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -163,6 +163,32 @@
     ctx.restore();
   }
 
+  let mixSheet = null; // a spare canvas for the clip that fades in
+
+  // Draws what a sequence position shows (from Seq.locate) into the box. Where
+  // a clip fades in, the clip under it is drawn first and the clip fading in is
+  // laid over it at its share of the mix. It is drawn on a canvas of its own
+  // first: its black bars are part of its picture and must be mixed in too.
+  function paintAt(ctx, x, y, width, height, at, crop = state.crop) {
+    const top = state.clips[at.clip].source.frames[at.frame];
+    if (!at.under) {
+      paint(ctx, x, y, width, height, top, crop);
+      return;
+    }
+    paint(ctx, x, y, width, height, state.clips[at.under.clip].source.frames[at.under.frame], crop);
+    const w = Math.max(1, Math.ceil(width));
+    const h = Math.max(1, Math.ceil(height));
+    if (!mixSheet || mixSheet.width !== w || mixSheet.height !== h) mixSheet = new OffscreenCanvas(w, h);
+    paint(mixSheet.getContext('2d'), 0, 0, w, h, top, crop);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, width, height);
+    ctx.clip();
+    ctx.globalAlpha = at.mix;
+    ctx.drawImage(mixSheet, x, y, w, h);
+    ctx.restore();
+  }
+
   // The picture size of every export: the sequence's size at the chosen scale,
   // kept even because H.264 needs that.
   function outSize() {
@@ -205,11 +231,11 @@
     const values = { 'crop-x': kept.x, 'crop-y': kept.y, 'crop-w': kept.w, 'crop-h': kept.h };
     for (const id of Object.keys(values)) {
       $(id).disabled = off;
-      if (document.activeElement !== $(id)) $(id).value = total() ? String(values[id]) : '';
+      $(id).value = total() ? String(values[id]) : ''; // always what is in use, also in the box just typed in
     }
     $('btn-crop-reset').disabled = off || !cropNow();
     $('crop-info').textContent = !total() ? 'Drag in the picture to mark the part to keep.'
-      : cropNow() ? 'Keeps ' + kept.w + ' × ' + kept.h + ' of ' + base.width + ' × ' + base.height + ', for the whole sequence and every export.'
+      : cropNow() ? 'Keeps ' + kept.w + ' × ' + kept.h + ' of ' + base.width + ' × ' + base.height + ' in every export.'
         : 'Drag in the picture to mark the part to keep. It goes for the whole sequence and every export.';
   }
 
@@ -243,7 +269,7 @@
         canvas.height = height;
       }
       const clip = state.clips[at.clip];
-      paint(g, 0, 0, width, height, clip.source.frames[at.frame], state.cropping ? null : state.crop);
+      paintAt(g, 0, 0, width, height, at, state.cropping ? null : state.crop);
       if (state.cropping) drawCropMark(width, height);
       if ($('scanlines').checked) {
         // Every other line darkened, in the preview only: exports draw their own frames.
@@ -326,7 +352,8 @@
   function renderTrim(at) {
     const clip = at ? state.clips[at.clip] : null;
     const key = clip
-      ? [at.clip, clip.first, clip.last, clip.reverse, clip.frames, Seq.speedOf(clip), Seq.used(clip), state.busy].join()
+      ? [at.clip, clip.first, clip.last, clip.reverse, clip.frames, Seq.speedOf(clip), Seq.used(clip), clip.fade || 0,
+        Seq.maxFade(state.clips, at.clip), state.busy].join()
       : 'none' + state.busy;
     if (key === trimShown) return;
     trimShown = key;
@@ -351,6 +378,19 @@
     $('hold-frames').disabled = off;
     heldNow = held ? Seq.used(clip) : 0;
     renderHoldInfo();
+    // The fade in from the clip before: what was asked for, and what fits.
+    const most = clip ? Seq.maxFade(state.clips, at.clip) : 0;
+    const fade = clip ? Seq.fadeOf(state.clips, at.clip) : 0;
+    const asked = clip ? clip.fade || 0 : 0;
+    $('fade-frames').disabled = off || at.clip === 0 || most === 0;
+    $('fade-frames').max = String(Math.max(most, 0));
+    if (document.activeElement !== $('fade-frames')) $('fade-frames').value = clip ? String(asked) : '';
+    $('fade-info').textContent = !clip ? 'Mixes the end of the clip before into the start of this one.'
+      : at.clip === 0 ? 'The first clip has no clip before it to fade from.'
+        : most === 0 ? 'One of the two clips is too short to share a frame.'
+          : fade < asked ? 'Only ' + fade + ' fit: a fade is at most half of each of the two clips.'
+            : fade ? 'The last ' + fade + ' frames of the clip before are mixed with the first ' + fade + ' of this one. The sequence is ' + fade + ' frames shorter.'
+              : 'Mixes the end of the clip before into the start of this one. Up to ' + most + ' frames here.';
   }
 
   let heldNow = 0; // how long the current clip is held, or 0 when it is not a hold
@@ -372,12 +412,16 @@
     if (partner && !partner.disabled) partner.focus();
   }
 
-  function clipInfo(clip) {
-    if (Seq.isHold(clip)) return 'frame ' + (clip.first + 1) + ' of ' + clip.frames + ', held for ' + Seq.used(clip) + ' frames';
+  function clipInfo(clip, index) {
+    if (Seq.isHold(clip)) {
+      const fadeIn = Seq.fadeOf(state.clips, index);
+      return 'frame ' + (clip.first + 1) + ' of ' + clip.frames + ', held for ' + Seq.used(clip) + ' frames' + (fadeIn ? ', fades in over ' + fadeIn : '');
+    }
     const whole = clip.first === 0 && clip.last === clip.frames - 1;
     const range = whole ? clip.frames + ' frames' : 'frames ' + (clip.first + 1) + ' to ' + (clip.last + 1) + ' of ' + clip.frames;
     const speed = Seq.speedOf(clip) === 1 ? '' : ', ' + Seq.speedOf(clip) * 100 + '% speed';
-    return range + speed + (clip.reverse ? ', backwards' : '');
+    const fade = Seq.fadeOf(state.clips, index);
+    return range + speed + (clip.reverse ? ', backwards' : '') + (fade ? ', fades in over ' + fade + (fade === 1 ? ' frame' : ' frames') : '');
   }
 
   function renderAll() {
@@ -386,9 +430,16 @@
     const { width, height } = size();
     $('drop-hint').hidden = n > 0;
     canvas.hidden = n === 0;
-    $('file-name').textContent = n
-      ? state.clips.length + (state.clips.length === 1 ? ' clip, ' : ' clips, ') + n + ' frames'
-      : 'No clips loaded';
+    // A project that waits for its video files says so where the eye is: the
+    // status line is soon written over by something else.
+    const needs = state.pending
+      ? Project.build(state.pending.project, state.pending.sources.concat(state.clips.map((clip) => clip.source))).missing.join(', ')
+      : '';
+    $('drop-hint').textContent = needs ? 'Drop ' + needs + ' here, or click Add clips' : 'Drop video clips here, or click Add clips';
+    $('file-name').textContent = needs ? state.pending.name + ' needs ' + needs
+      : n ? state.clips.length + (state.clips.length === 1 ? ' clip, ' : ' clips, ') + n + ' frames'
+        : 'No clips loaded';
+    $('file-name').title = needs ? state.pending.name + ' needs ' + needs : '';
     $('ro-length').textContent = n ? (n / fps()).toFixed(2) + ' s' : '-';
     $('ro-size').textContent = n ? width + ' × ' + height : '-';
 
@@ -402,8 +453,9 @@
     state.clips.forEach((clip, i) => {
       const block = document.createElement('div');
       block.className = 'strip-clip';
-      block.style.flex = Seq.used(clip) + ' 0 0';
-      block.title = clip.source.name + ', ' + clipInfo(clip);
+      // As wide as the stretch where the clip is on top: up to where the next one starts.
+      block.style.flex = ((i + 1 < starts.length ? starts[i + 1] : n) - starts[i]) + ' 0 0';
+      block.title = clip.source.name + ', ' + clipInfo(clip, i);
       const label = document.createElement('span');
       label.className = 'strip-name';
       label.textContent = clip.source.name;
@@ -419,7 +471,7 @@
       name.textContent = (i + 1) + '. ' + clip.source.name;
       const info = document.createElement('span');
       info.className = 'clip-info';
-      info.textContent = clipInfo(clip);
+      info.textContent = clipInfo(clip, i);
       button.append(name, info);
       button.addEventListener('click', () => { stop(); setPos(starts[i]); });
       item.appendChild(button);
@@ -496,7 +548,7 @@
         const middle = Math.min(x + tile / 2, x1);
         const pos = Math.min(starts[i] + count - 1, Math.max(starts[i], Math.floor((middle / w) * n)));
         const at = Seq.locate(state.clips, pos);
-        paint(ctx, x, 0, tile, h, clip.source.frames[at.frame]);
+        paintAt(ctx, x, 0, tile, h, at);
       }
       ctx.restore();
     });
@@ -553,12 +605,17 @@
       const ready = once(video, 'loadeddata', SEEK_TIMEOUT_MS);
       video.src = url;
       await ready;
+      // A header that claims more frames than the video has time for is not believed.
+      if (info && !MP4.framesFit(info, video.duration)) info = null;
       const rate = info ? info.fps : fps();
       const count = info ? info.frames : Math.max(1, Math.round(video.duration * rate));
       const bytes = count * video.videoWidth * video.videoHeight * 4;
       // Removed clips kept for undo give way before a new clip is turned down, but
       // only when that makes room: a clip that is too large anyway costs no undo steps.
-      const room = Seq.room(memoryInUse(), memoryInUse(state.clips), bytes, MEMORY_LIMIT);
+      // What must stay whatever happens to the undo steps: the sequence, and the
+      // files already read for a project that waits for the rest.
+      const kept = state.clips.concat(state.pending ? state.pending.sources.map((source) => ({ source })) : []);
+      const room = Seq.room(memoryInUse(), memoryInUse(kept), bytes, MEMORY_LIMIT);
       if (room === 'drop-history') dropHistory();
       if (room === 'too-large') {
         throw new Error('Too large to keep in memory (' + count + ' frames at ' + video.videoWidth + ' × ' + video.videoHeight + ')');
@@ -602,8 +659,10 @@
         }
       }
     }
-    // A clip already in the app serves too, so its file need not be read again.
-    const built = Project.build(pending.project, pending.sources.concat(Array.from(live)));
+    // A clip in the sequence serves too, so its file need not be read again. A
+    // file that only an undo step still holds does not: it may be another file
+    // of the same name.
+    const built = Project.build(pending.project, pending.sources.concat(state.clips.map((clip) => clip.source)));
     if (built.clips) {
       remember();
       state.clips = built.clips;
@@ -758,6 +817,11 @@
       setStatus('A hold is from 2 to 600 frames long.');
       return;
     }
+    if (at.under) {
+      // The picture here is two clips mixed; a hold would keep only one of them.
+      setStatus('This frame is part of a fade. Step past the fade to hold a frame.');
+      return;
+    }
     stop();
     remember();
     const name = state.clips[at.clip].source.name;
@@ -804,12 +868,12 @@
     const clip = state.clips[at.clip];
     const bitmap = clip.source.frames[at.frame];
     const out = document.createElement('canvas');
-    if (cropNow()) {
-      // What the picture shows: the part the crop keeps.
+    if (cropNow() || at.under) {
+      // What the picture shows: the part the crop keeps, and two clips mixed where one fades in.
       const { width, height } = size();
       out.width = width;
       out.height = height;
-      paint(out.getContext('2d'), 0, 0, width, height, bitmap);
+      paintAt(out.getContext('2d'), 0, 0, width, height, at);
     } else {
       out.width = bitmap.width;
       out.height = bitmap.height;
@@ -937,7 +1001,7 @@
       for (let i = 0; i < n; i++) {
         if (failure) throw failure;
         const at = Seq.locate(state.clips, i);
-        paint(ctx, 0, 0, width, height, state.clips[at.clip].source.frames[at.frame]);
+        paintAt(ctx, 0, 0, width, height, at);
         const frame = new VideoFrame(sheet, { timestamp: Math.round((i * 1e6) / rate), duration: Math.round(1e6 / rate) });
         encoder.encode(frame, { keyFrame: i % KEY_FRAME_EVERY === 0 });
         frame.close();
@@ -968,7 +1032,7 @@
     ctx.imageSmoothingQuality = 'high';
     const pixelsOf = (i) => {
       const at = Seq.locate(state.clips, i);
-      paint(ctx, 0, 0, width, height, state.clips[at.clip].source.frames[at.frame]);
+      paintAt(ctx, 0, 0, width, height, at);
       return ctx.getImageData(0, 0, width, height).data;
     };
     const pause = () => new Promise((r) => setTimeout(r, 0)); // lets the status line update
@@ -1012,7 +1076,7 @@
       const at = Seq.locate(state.clips, i);
       const x = (i % grid.cols) * frameWidth;
       const y = Math.floor(i / grid.cols) * frameHeight;
-      paint(ctx, x, y, frameWidth, frameHeight, state.clips[at.clip].source.frames[at.frame]);
+      paintAt(ctx, x, y, frameWidth, frameHeight, at);
     }
     const blob = await sheet.convertToBlob({ type: kind.mime, quality: 1 });
     if (blob.type !== kind.mime) throw new Error('This browser cannot write ' + kind.label + ' images');
@@ -1106,7 +1170,7 @@
     const frames = [];
     for (let i = 0; i < n; i++) {
       const at = Seq.locate(state.clips, i);
-      paint(ctx, 0, 0, width, height, state.clips[at.clip].source.frames[at.frame]);
+      paintAt(ctx, 0, 0, width, height, at);
       const blob = await sheet.convertToBlob({ type: 'image/webp', quality: lossless ? 1 : 0.9 });
       if (blob.type !== 'image/webp') throw new Error('This browser cannot write WebP images');
       frames.push(new Uint8Array(await blob.arrayBuffer()));
@@ -1151,7 +1215,7 @@
       ctx.imageSmoothingQuality = 'high';
       for (let i = 0; i < n; i++) {
         const at = Seq.locate(state.clips, i);
-        paint(ctx, 0, 0, width, height, state.clips[at.clip].source.frames[at.frame]);
+        paintAt(ctx, 0, 0, width, height, at);
         const blob = await sheet.convertToBlob({ type: 'image/png' });
         const file = await folder.getFileHandle(frameFileName(i, n), { create: true });
         const w = await file.createWritable();
@@ -1192,7 +1256,10 @@
       problem: none,
       info: (n) => {
         const { width, height } = outSize();
-        return n + ' PNG files of ' + width + ' × ' + height + ' in a folder you choose, ' + frameFileName(0, n) + ' and up. Files with those names are replaced.';
+        // A long clip name is cut here; the files get the whole name.
+        const first = frameFileName(0, n);
+        const shown = first.length > 28 ? first.slice(0, 12) + '...' + first.slice(-13) : first;
+        return n + ' PNG files of ' + width + ' × ' + height + ' in a folder you choose, ' + shown + ' and up. Files with those names are replaced.';
       },
     },
     'sheet-png': { run: () => exportSheet('png'), problem: sheetProblem, info: sheetInfo },
@@ -1311,6 +1378,17 @@
   $('btn-trim-reset').addEventListener('click', () => editCurrent((clip) => Seq.trim(clip, 0, clip.frames - 1)));
   $('reverse').addEventListener('change', () => editCurrent((clip) => ({ ...clip, reverse: $('reverse').checked })));
   $('speed').addEventListener('change', () => editCurrent((clip) => Seq.withSpeed(clip, Number($('speed').value))));
+  $('fade-frames').addEventListener('change', () => {
+    const typed = $('fade-frames').value.trim();
+    $('fade-frames').blur();
+    if (typed === '' || !Number.isFinite(Number(typed))) {
+      trimShown = '';
+      renderFrame();
+      setStatus('A fade is a number of frames. It is unchanged.');
+      return;
+    }
+    editCurrent((clip) => Seq.withFade(clip, Number(typed)));
+  });
   $('hold-frames').addEventListener('input', renderHoldInfo);
   $('btn-hold').addEventListener('click', holdCurrent);
 
@@ -1352,7 +1430,7 @@
     || ev.target instanceof HTMLSelectElement;
   // The controls that need Space for themselves.
   const wantsSpace = (ev) => (ev.target instanceof HTMLInputElement && ev.target.type === 'checkbox')
-    || ev.target instanceof HTMLSelectElement;
+    || ev.target instanceof HTMLSelectElement || ev.target.tagName === 'SUMMARY';
 
   window.addEventListener('keydown', (ev) => {
     const ctrl = ev.ctrlKey || ev.metaKey;
@@ -1391,7 +1469,7 @@
     if (ev.detail > 0) {
       setTimeout(() => {
         const el = document.activeElement;
-        if (el instanceof HTMLInputElement && el.type === 'checkbox') el.blur();
+        if ((el instanceof HTMLInputElement && el.type === 'checkbox') || el.tagName === 'SUMMARY') el.blur();
       }, 0);
     }
   });

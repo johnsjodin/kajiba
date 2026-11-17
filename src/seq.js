@@ -21,34 +21,63 @@
     return Math.ceil((clip.last - clip.first + 1) / stepOf(clip)) * timesOf(clip);
   }
 
-  function total(clips) {
-    return clips.reduce((sum, clip) => sum + used(clip), 0);
+  const MAX_FADE = 600; // as long as the longest hold; a project file takes no more
+
+  // A clip can fade in over the end of the clip before it: `fade` is how many
+  // frames the two share. The frames are shown mixed, and the sequence is that
+  // much shorter. The fade in use is at most half of each of the two clips, so
+  // a clip's fade in and the next clip's fade over its end never meet; the
+  // first clip has nothing to fade from.
+  function fadeOf(clips, index) {
+    const asked = index > 0 && index < clips.length ? Math.max(0, Math.round(Number(clips[index].fade)) || 0) : 0;
+    return asked ? Math.min(asked, maxFade(clips, index)) : 0;
   }
 
-  // Sequence position of each clip's first frame.
+  // The longest fade clip `index` can have where it stands.
+  function maxFade(clips, index) {
+    if (!(index > 0 && index < clips.length)) return 0;
+    return Math.min(Math.floor(used(clips[index - 1]) / 2), Math.floor(used(clips[index]) / 2));
+  }
+
+  // Sequence position of each clip's first frame. A clip that fades in starts
+  // before the clip ahead of it has ended.
   function starts(clips) {
     const out = [];
     let at = 0;
-    for (const clip of clips) {
+    clips.forEach((clip, i) => {
+      at -= fadeOf(clips, i);
       out.push(at);
       at += used(clip);
-    }
+    });
     return out;
   }
 
-  // Which clip and which source frame a sequence position shows, or null.
+  function total(clips) {
+    return clips.reduce((sum, clip, i) => sum + used(clip) - fadeOf(clips, i), 0);
+  }
+
+  // The source frame clip `index` shows `k` frames into itself.
+  function frameAt(clip, k) {
+    const taken = Math.floor(k / timesOf(clip)) * stepOf(clip);
+    return clip.reverse ? clip.last - taken : clip.first + taken;
+  }
+
+  // Which clip and which source frame a sequence position shows, or null. Where
+  // a clip fades in, the result also has `under` (the clip before and its frame)
+  // and `mix`, how much of the picture is the clip fading in (between 0 and 1).
   function locate(clips, pos) {
-    if (!Number.isInteger(pos) || pos < 0) return null;
-    let at = 0;
-    for (let i = 0; i < clips.length; i++) {
-      const n = used(clips[i]);
-      if (pos < at + n) {
-        const k = Math.floor((pos - at) / timesOf(clips[i])) * stepOf(clips[i]);
-        return { clip: i, frame: clips[i].reverse ? clips[i].last - k : clips[i].first + k };
-      }
-      at += n;
+    if (!Number.isInteger(pos) || pos < 0 || pos >= total(clips)) return null;
+    const from = starts(clips);
+    let i = clips.length - 1;
+    while (i > 0 && from[i] > pos) i--;
+    const k = pos - from[i];
+    const at = { clip: i, frame: frameAt(clips[i], k) };
+    const fade = fadeOf(clips, i);
+    if (k < fade) {
+      at.under = { clip: i - 1, frame: frameAt(clips[i - 1], pos - from[i - 1]) };
+      at.mix = (k + 1) / (fade + 1);
     }
-    return null;
+    return at;
   }
 
   // Sequence position of a source frame inside clip `index`, clamped to the used range.
@@ -99,8 +128,20 @@
   function duplicate(clips, index) {
     if (index < 0 || index >= clips.length) return clips.slice();
     const out = clips.slice();
-    out.splice(index + 1, 0, { ...clips[index] });
+    out.splice(index + 1, 0, noFade({ ...clips[index] }));
     return out;
+  }
+
+  // A clip made from another does not take over its fade: that belonged to
+  // where the first one stands.
+  function noFade(clip) {
+    if (clip.fade) clip.fade = 0;
+    return clip;
+  }
+
+  // The clip with a fade in of `frames` from the clip before it (0 for none).
+  function withFade(clip, frames) {
+    return { ...clip, fade: Math.min(MAX_FADE, Math.max(0, Math.round(Number(frames)) || 0)) };
   }
 
   // Out and back: a copy of clip `index` right after it that plays the same
@@ -109,9 +150,16 @@
   // when the clip uses fewer than three frames (there is no way back to show).
   function outAndBack(clips, index) {
     const clip = clips[index];
-    if (!clip || clip.last - clip.first < 2) return null;
+    if (!clip) return null;
+    // The frames the clip takes, lowest to highest: a sped-up clip takes every
+    // step-th frame, counted from the end it starts playing at.
+    const step = stepOf(clip);
+    const count = Math.ceil((clip.last - clip.first + 1) / step);
+    if (count < 3) return null;
+    const lowest = clip.reverse ? clip.last - (count - 1) * step : clip.first;
+    const highest = lowest + (count - 1) * step;
     const out = clips.slice();
-    out.splice(index + 1, 0, { ...clip, first: clip.first + 1, last: clip.last - 1, reverse: !clip.reverse });
+    out.splice(index + 1, 0, noFade({ ...clip, first: lowest + step, last: highest - step, reverse: !clip.reverse }));
     return out;
   }
 
@@ -138,7 +186,7 @@
   // True when two clips show the same frames the same way.
   function sameUse(a, b) {
     return a.first === b.first && a.last === b.last && a.reverse === b.reverse
-      && stepOf(a) === stepOf(b) && timesOf(a) === timesOf(b);
+      && stepOf(a) === stepOf(b) && timesOf(a) === timesOf(b) && (a.fade || 0) === (b.fade || 0);
   }
 
   const SPEEDS = [0.25, 0.5, 1, 2, 4];
@@ -174,6 +222,8 @@
     const low = f - step >= clip.first ? { ...clip, last: f - step } : null;
     const high = f + step <= clip.last ? { ...clip, first: f + step } : null;
     const parts = (clip.reverse ? [high, hold, low] : [low, hold, high]).filter(Boolean);
+    // The clip's fade in stays with whatever now plays first.
+    parts.slice(1).forEach(noFade);
     const out = clips.slice();
     out.splice(index, 1, ...parts);
     return { clips: out, index: index + parts.indexOf(hold) };
@@ -214,6 +264,7 @@
   const api = {
     used, total, starts, locate, positionOf, trim, startAt, endAt, move, remove, duplicate, outAndBack, grid,
     trimTyped, sameUse, rate, unusedSources, room, SPEEDS, speedOf, withSpeed, isHold, holdAt,
+    fadeOf, maxFade, withFade, MAX_FADE,
   };
   root.Seq = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
