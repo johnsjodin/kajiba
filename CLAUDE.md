@@ -39,6 +39,10 @@ i appens egna flöden).
   inom några sekunder från klicket. Ett skrivfel visas som fel, det göms inte bakom en nedladdning.
 - **Mellanslag är play/stop** överallt utom i en kryssruta eller rullista med tangentbordsfokus; en
   kryssruta som klickats med musen släpper fokus igen. Samma regel i Audio Editor.
+- **Tre kolumner** (`main` är ett rutnät): klippen till vänster, bilden i mitten, verktygen för det
+  valda klippet till höger. Kliplistan är det enda som växer och rullar i sin egen kolumn, så
+  verktygskolumnen behöver aldrig rullas (John, 2026-11-17). Under 1100 px lägger sig klippen
+  överst i högerkolumnen.
 - **Ogg Theora går inte i webbläsaren** (ingen kodare). Redot spelar bara `.ogv`, så för spelet
   gäller spritesheet härifrån, eller MP4 som konverteras med FFmpeg.
 

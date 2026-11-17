@@ -25,6 +25,21 @@
 </header>
 
 <main>
+  <aside id="clips">
+    <fieldset>
+      <legend>Clips</legend>
+      <div class="row">
+        <button id="btn-up" title="Move the current clip earlier">Move up</button>
+        <button id="btn-down" title="Move the current clip later">Move down</button>
+      </div>
+      <div class="row">
+        <button id="btn-duplicate" title="Add a copy of the current clip after it">Duplicate</button>
+        <button id="btn-remove" title="Remove the current clip from the sequence">Remove</button>
+      </div>
+      <ol id="clip-list"></ol>
+    </fieldset>
+  </aside>
+
   <section id="stage">
     <div id="view-wrap">
       <canvas id="view" role="img" aria-label="No clip loaded"></canvas>
@@ -52,22 +67,10 @@
   </section>
 
   <aside id="tools">
-    <fieldset>
-      <legend>Clips</legend>
-      <div class="row">
-        <button id="btn-up" title="Move the current clip earlier">Move up</button>
-        <button id="btn-down" title="Move the current clip later">Move down</button>
-      </div>
-      <div class="row">
-        <button id="btn-duplicate" title="Add a copy of the current clip after it">Duplicate</button>
-        <button id="btn-remove" title="Remove the current clip from the sequence">Remove</button>
-      </div>
-      <ol id="clip-list"></ol>
-    </fieldset>
+    <p id="scope">Applies to: no clip</p>
 
     <fieldset>
       <legend>Trim</legend>
-      <p id="scope" class="note">Applies to: no clip</p>
       <div class="row">
         <label>First frame <input id="trim-first" type="number" min="1" step="1"></label>
         <label>Last frame <input id="trim-last" type="number" min="1" step="1"></label>
