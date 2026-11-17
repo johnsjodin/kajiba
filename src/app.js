@@ -1,4 +1,4 @@
-/* global Seq, MP4, WebM, Gif */
+/* global Seq, History, MP4, WebM, Gif */
 (function () {
   'use strict';
 
@@ -44,7 +44,7 @@
   // step is just the old list. `live` is every source whose frames are in memory:
   // a source stays there while a clip or an undo step still uses it.
   const UNDO_LIMIT = 50;
-  const history = { undo: [], redo: [] };
+  let history = History.create(UNDO_LIMIT);
   const live = new Set();
 
   const total = () => Seq.total(state.clips);
@@ -56,37 +56,28 @@
   let frameRate = DEFAULT_FPS;
   const fps = () => frameRate;
 
-  // Every rate goes through here, also one read from a file's header, so the
-  // rate in use is always within 1 to 120.
+  // Every rate goes through Seq.rate, also one read from a file's header, so the
+  // rate in use is always within 1 to 120. Returns what Seq.rate did to the value.
   function setFps(value) {
-    frameRate = Number.isFinite(value) ? Math.min(120, Math.max(1, value)) : DEFAULT_FPS;
+    const next = Seq.rate(value, frameRate);
+    frameRate = next.value;
     $('fps').value = String(frameRate);
+    return next.adjusted;
   }
 
   function fpsFromInput() {
-    const raw = $('fps').value.trim();
-    const typed = Number(raw);
     stop();
-    if (raw === '' || !Number.isFinite(typed)) {
-      setFps(frameRate);
-      renderAll();
-      setStatus('The frame rate is a number from 1 to 120. Kept ' + frameRate + ' fps.');
-      return;
-    }
-    const inRange = Math.min(120, Math.max(1, typed));
-    const value = Math.round(inRange * 100) / 100;
-    setFps(value);
+    const adjusted = setFps($('fps').value);
     renderAll();
-    setStatus(inRange !== typed ?'The frame rate goes from 1 to 120. Set to ' + value + ' fps.' : 'Frame rate ' + value + ' fps');
+    setStatus(adjusted === 'kept' ? 'The frame rate is a number from 1 to 120. Kept ' + frameRate + ' fps.'
+      : adjusted === 'limited' ? 'The frame rate goes from 1 to 120. Set to ' + frameRate + ' fps.'
+        : 'Frame rate ' + frameRate + ' fps');
   }
 
+  // Frees the frames of every source that neither the sequence nor an undo step uses.
   function releaseUnused() {
-    const inUse = new Set(state.clips.map((clip) => clip.source));
-    for (const step of history.undo.concat(history.redo)) {
-      for (const clip of step.clips) inUse.add(clip.source);
-    }
-    for (const source of live) {
-      if (inUse.has(source)) continue;
+    const lists = [state.clips].concat(History.steps(history).map((step) => step.clips));
+    for (const source of Seq.unusedSources(live, lists)) {
       source.frames.forEach((f) => f.close());
       live.delete(source);
     }
@@ -94,31 +85,29 @@
 
   // Call before a change: keeps the sequence as it is now as an undo step.
   function remember(step) {
-    history.undo.push(step || { clips: state.clips, pos: state.pos });
-    if (history.undo.length > UNDO_LIMIT) history.undo.shift();
-    history.redo = [];
+    history = History.push(history, step || { clips: state.clips, pos: state.pos });
     releaseUnused();
   }
 
   function dropHistory() {
-    history.undo = [];
-    history.redo = [];
+    history = History.create(UNDO_LIMIT);
     releaseUnused();
   }
 
-  function restore(from, to, label) {
-    if (state.busy || !from.length) return;
+  function restore(move, label) {
+    if (state.busy) return;
+    const moved = move(history, { clips: state.clips, pos: state.pos });
+    if (!moved) return;
     stop();
-    to.push({ clips: state.clips, pos: state.pos });
-    const step = from.pop();
-    state.clips = step.clips;
-    state.pos = Math.min(step.pos, Math.max(0, total() - 1));
+    history = moved.history;
+    state.clips = moved.step.clips;
+    state.pos = Math.min(moved.step.pos, Math.max(0, total() - 1));
     renderAll();
     setStatus(label);
   }
 
-  const undo = () => restore(history.undo, history.redo, 'Undo');
-  const redo = () => restore(history.redo, history.undo, 'Redo');
+  const undo = () => restore(History.back, 'Undo');
+  const redo = () => restore(History.forward, 'Redo');
 
   // The sequence's picture size: the first clip's, made even for H.264.
   function size() {
@@ -358,10 +347,11 @@
       const rate = info ? info.fps : fps();
       const count = info ? info.frames : Math.max(1, Math.round(video.duration * rate));
       const bytes = count * video.videoWidth * video.videoHeight * 4;
-      // Removed clips kept for undo give way before a new clip is turned down.
-      // Only when that makes room: a clip that is too large anyway costs no undo steps.
-      if (memoryInUse() + bytes > MEMORY_LIMIT && memoryInUse(state.clips) + bytes <= MEMORY_LIMIT) dropHistory();
-      if (memoryInUse() + bytes > MEMORY_LIMIT) {
+      // Removed clips kept for undo give way before a new clip is turned down, but
+      // only when that makes room: a clip that is too large anyway costs no undo steps.
+      const room = Seq.room(memoryInUse(), memoryInUse(state.clips), bytes, MEMORY_LIMIT);
+      if (room === 'drop-history') dropHistory();
+      if (room === 'too-large') {
         throw new Error('Too large to keep in memory (' + count + ' frames at ' + video.videoWidth + ' × ' + video.videoHeight + ')');
       }
       for (let n = 0; n < count; n++) {
@@ -393,7 +383,7 @@
       try {
         const source = await decode(file, (done, count) => setStatus('Reading ' + file.name + ': frame ' + done + ' of ' + count));
         live.add(source);
-        if (!state.clips.length && !source.guessed) setFps(Math.round(source.fps * 100) / 100);
+        if (!state.clips.length && !source.guessed) setFps(source.fps);
         const { width, height } = size();
         if (state.clips.length && (source.width !== width || source.height !== height)) {
           notes.push(file.name + ' is ' + source.width + ' × ' + source.height + ' and is scaled to fit ' + width + ' × ' + height);
@@ -454,7 +444,7 @@
     stop();
     const old = state.clips[at.clip];
     const next = change(old, at.frame);
-    if (next.first !== old.first || next.last !== old.last || next.reverse !== old.reverse) {
+    if (!Seq.sameUse(next, old)) {
       remember();
       const clips = state.clips.slice();
       clips[at.clip] = next;
@@ -497,14 +487,14 @@
   function trimFromInputs() {
     const at = here();
     if (!at || state.busy) return;
-    const typed = ['trim-first', 'trim-last'].map((id) => $(id).value.trim());
-    if (typed.some((v) => v === '' || !Number.isFinite(Number(v)))) {
+    const trimmed = Seq.trimTyped(state.clips[at.clip], $('trim-first').value, $('trim-last').value);
+    if (!trimmed) {
       trimShown = '';
       renderFrame();
       setStatus('Type a frame number from 1 to ' + state.clips[at.clip].frames + '. The trim is unchanged.');
       return;
     }
-    editCurrent((clip) => Seq.trim(clip, Number(typed[0]) - 1, Number(typed[1]) - 1));
+    editCurrent(() => trimmed);
   }
 
   // ---------- frames out ----------
@@ -930,7 +920,7 @@
     setPos,
     undo,
     redo,
-    history,
+    get history() { return history; },
     buildVideo,
     buildGif,
     buildSheet,

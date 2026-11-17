@@ -8,6 +8,7 @@ i appens egna flöden).
 
 - `src/seq.js`: ren sekvenslogik (vilken källruta visas på en position, trimning, baklänges, ordning,
   rutnät för spritesheet). Inga webbläsar-API:er; körs i node-testerna. Ändrar aldrig sin indata.
+- `src/history.js`: ångra och gör om som ren data (två staplar av steg). Samma fil som i Audio Editor.
 - `src/mp4.js`: läser rutantal, bildfrekvens och storlek ur en MP4, och skriver en MP4 med ett
   H.264-spår. Egen kod i stället för ett bibliotek; testad mot filer från FFmpeg.
 - `src/webm.js`: skriver en WebM med ett VP9- eller VP8-spår (EBML, ett kluster per nyckelruta,
@@ -42,6 +43,12 @@ i appens egna flöden).
   gäller spritesheet härifrån, eller MP4 som konverteras med FFmpeg.
 
 Tester: `npm test` (node:test, inga paket). UI och kod på engelska.
+
+**Logik som går att testa bor inte i `app.js`.** `app.js` rör DOM:en när den laddas och går inte att
+ladda i node, så en regel som ligger där är otestad. Regler (vad ett trimfält betyder, vilken
+bildfrekvens som gäller, när rutor får frigöras, om historiken ska ge vika för ett nytt klipp) läggs
+i `seq.js` eller `history.js` med test, och `app.js` anropar dem. `tests/dev-server.test.js` startar
+provservern på port 18765 och provar dess spärrar.
 
 Prov i webbläsaren kräver http: `node tests/dev-server.js` serverar mappen på 127.0.0.1:8765 och
 tar emot `POST /tmp/<namn>`, så att en export kan sparas i `tmp/` (gitignorerad) och granskas med
