@@ -408,7 +408,7 @@ test('pieceNames makes a name that is safe to write to disk', () => {
   assert.strictEqual(FX.pieceNames('', 1, 'wav')[0], 'audio-01.wav');
   assert.strictEqual(FX.pieceNames('x', 1, '../exe')[0], 'x-01.exe');
   assert.strictEqual(FX.pieceNames('x', 1, '')[0], 'x-01.wav');
-  assert.strictEqual(FX.pieceNames('x', 1e9, 'wav').length, 9999);
+  assert.strictEqual(FX.pieceNames('x', 1e9, 'wav').length, FX.MAX_PIECES);
   assert.strictEqual(FX.pieceNames('x', NaN, 'wav').length, 0);
 });
 
@@ -562,9 +562,91 @@ test('settings that are not numbers fall back instead of throwing', () => {
   }
 });
 
-test('insertSilence and echo do not make an enormous array out of an enormous number', () => {
-  // A tail or a silence is asked for in samples by the app, which caps the
-  // seconds; the functions themselves only promise not to hang on small input.
-  assert.strictEqual(FX.insertSilence([new Float32Array(4)], 0, SR)[0].length, SR + 4);
+test('an enormous silence or tail is cut down to the most one call adds', () => {
+  const tiny = [new Float32Array(4)];
+  assert.strictEqual(FX.insertSilence(tiny, 0, SR)[0].length, SR + 4);
   assert.strictEqual(FX.echo([new Float32Array(0)], 10, 0.5, 1, 1e9)[0].length, 0);
+  const t = Date.now();
+  assert.strictEqual(FX.insertSilence(tiny, 0, 1e12)[0].length, 600 * 192000 + 4);
+  assert.strictEqual(FX.echo(tiny, 10, 0.5, 1, 1e12)[0].length, 30 * 192000 + 4);
+  assert.strictEqual(FX.reverb(tiny, SR, { tail: 1e12 })[0].length, 30 * 192000 + 4);
+  assert.ok(Date.now() - t < 20000, 'took ' + (Date.now() - t) + ' ms');
+});
+
+test('findPieces finds the beeps, in seconds, with a little room around each', () => {
+  const x = concat(silence(0.3), sine(880, 0.2), silence(0.4), sine(880, 0.2), silence(0.3));
+  const pieces = FX.findPieces([x], SR, -50, 0.2);
+  assert.strictEqual(pieces.length, 2);
+  // Five milliseconds of room on both sides.
+  assert.ok(Math.abs(pieces[0].s - (0.3 - 0.005) * SR) <= 4, 'starts at ' + pieces[0].s / SR);
+  assert.ok(Math.abs(pieces[0].e - (0.5 + 0.005) * SR) <= 4, 'ends at ' + pieces[0].e / SR);
+  // A pause longer than the gap joins them; a click of a few samples is not a piece.
+  assert.strictEqual(FX.findPieces([x], SR, -50, 0.5).length, 1);
+  const click = concat(silence(0.3), Float32Array.from([0.9, 0.9]), silence(0.3));
+  assert.strictEqual(FX.findPieces([click], SR, -50, 0.1).length, 0);
+  // The same sound at another rate gives the same times.
+  const half = [FX.conform([x], SR, 1, 22050)[0]];
+  const slow = FX.findPieces(half, 22050, -50, 0.2);
+  assert.strictEqual(slow.length, 2);
+  assert.ok(Math.abs(slow[1].s / 22050 - pieces[1].s / SR) < 0.003);
+  assert.deepStrictEqual(FX.findPieces([], SR, -50, 0.2), []);
+  assert.ok(FX.findPieces([x], NaN, NaN, NaN));
+});
+
+test('filterChain cuts the bass, the treble or both', () => {
+  const level = (bass, treble, freq) => {
+    const x = sine(freq, 1);
+    const y = FX.filterChain([x], bass, treble, SR)[0];
+    return db(rms(y, SR / 2, SR) / rms(x, SR / 2, SR));
+  };
+  assert.ok(level(1000, 0, 250) < -40 && Math.abs(level(1000, 0, 4000)) < 0.2);
+  assert.ok(level(0, 1000, 4000) < -40 && Math.abs(level(0, 1000, 250)) < 0.2);
+  assert.ok(level(500, 2000, 125) < -40 && level(500, 2000, 8000) < -40 && Math.abs(level(500, 2000, 1000)) < 1);
+  const x = sine(440, 0.1);
+  const same = FX.filterChain([x], 0, 0, SR);
+  assert.deepStrictEqual(same[0], x);
+  assert.notStrictEqual(same[0], x);
+});
+
+test('filterProblem says what is wrong with the settings', () => {
+  assert.strictEqual(FX.filterProblem(100, 0), '');
+  assert.strictEqual(FX.filterProblem(0, 8000), '');
+  assert.strictEqual(FX.filterProblem(100, 8000), '');
+  assert.match(FX.filterProblem(0, 0), /Tick/);
+  assert.match(FX.filterProblem(NaN, undefined), /Tick/);
+  assert.match(FX.filterProblem(8000, 100), /Nothing would be left/);
+  assert.match(FX.filterProblem(500, 500), /Nothing would be left/);
+});
+
+test('the limits follow the sample rate and the length', () => {
+  assert.strictEqual(FX.topFrequency(44100), 19845);
+  assert.strictEqual(FX.topFrequency(8000), 3600);
+  assert.strictEqual(FX.roomTail(1.5, 44100), 66150);
+  assert.strictEqual(FX.roomTail(1e9, 44100), 20 * 44100);
+  assert.strictEqual(FX.roomTail(NaN, 44100), 0);
+  assert.strictEqual(FX.maxLoopFade(101), 50);
+  assert.strictEqual(FX.maxLoopFade(0), 0);
+  assert.strictEqual(FX.maxLoopFade(NaN), 0);
+});
+
+test('tooLarge refuses more than fits in memory, and anything it cannot count', () => {
+  assert.strictEqual(FX.tooLarge(44100 * 600, 2), false);
+  assert.strictEqual(FX.tooLarge(2 ** 28, 1), false);
+  assert.strictEqual(FX.tooLarge(2 ** 28, 2), true);
+  assert.strictEqual(FX.tooLarge(2 ** 27 + 1, 2), true);
+  assert.strictEqual(FX.tooLarge(1e12, 1), true);
+  assert.strictEqual(FX.tooLarge(NaN, 1), true);
+  assert.strictEqual(FX.tooLarge(Infinity, 1), true);
+  assert.strictEqual(FX.tooLarge(0, 2), false);
+});
+
+test('mixedLength is the length mixIn gives after conform', () => {
+  const a = [new Float32Array(1000)];
+  const other = [new Float32Array(300)];
+  for (const [at, rate] of [[0, SR], [900, SR], [1000, SR], [500, 22050], [990, 88200]]) {
+    const out = FX.mixIn(a, at, FX.conform(other, rate, 1, SR), 1);
+    assert.strictEqual(FX.mixedLength(1000, at, 300, rate, SR), out[0].length, 'at ' + at + ', rate ' + rate);
+  }
+  // A crafted header: a long file at a very low rate into a very high one.
+  assert.ok(FX.tooLarge(FX.mixedLength(1000, 0, 44100 * 3600, 8000, 768000), 32));
 });

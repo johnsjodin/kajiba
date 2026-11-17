@@ -7,7 +7,15 @@
 
   const DSP = root.DSP || (typeof require === 'function' ? require('./dsp.js') : null);
 
-  const MAX_SECONDS = 600; // the longest silence, tone or tail one call makes
+  const MAX_SECONDS = 600; // the longest silence or tone the app asks for
+  // What one call adds at most, whatever it is asked for: a silence of ten
+  // minutes at 192 kHz, and a tail of thirty seconds at that rate.
+  const MAX_INSERT = MAX_SECONDS * 192000;
+  const MAX_TAIL = 30 * 192000;
+  const MAX_PIECES = 999; // more pieces than this is a wrong setting, not a split
+  const MAX_TOTAL = 2 ** 28; // samples in all channels together (a gigabyte of floats)
+  const SPLIT_PAD = 0.005; // seconds of room kept around each piece
+  const SPLIT_SHORTEST = 0.01; // a piece shorter than this is a click, not a sound
   const FREEVERB_COMBS = [1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617];
   const FREEVERB_ALLPASS = [556, 441, 341, 225];
   const FREEVERB_SPREAD = 23;
@@ -94,7 +102,7 @@
   function insertSilence(chs, at, n) {
     const len = lengthOf(chs);
     at = whole(at, 0, len, 0);
-    n = whole(n, 0, 2 ** 31, 0);
+    n = whole(n, 0, MAX_INSERT, 0);
     return chs.map((ch) => {
       const out = new Float32Array(len + n);
       out.set(ch.subarray(0, at), 0);
@@ -144,7 +152,7 @@
   // Equal power, since the two ends of a background sound are unrelated.
   function seamlessLoop(chs, fade) {
     const n = lengthOf(chs);
-    fade = whole(fade, 0, Math.floor(n / 2), 0);
+    fade = whole(fade, 0, maxLoopFade(n), 0);
     if (!fade) return copy(chs);
     return chs.map((ch) => {
       const out = ch.slice(0, n - fade);
@@ -233,7 +241,7 @@
     const d = whole(delay, 1, 2 ** 31, 1);
     const fb = num(feedback, 0, 0.95, 0);
     const wet = num(mix, 0, 1, 0.5);
-    const extra = n ? whole(tail, 0, 2 ** 31, 0) : 0;
+    const extra = n ? whole(tail, 0, MAX_TAIL, 0) : 0;
     return chs.map((ch) => {
       const x = clean(ch);
       const w = new Float32Array(n + extra); // the repeats alone
@@ -262,7 +270,7 @@
     const size = num(o.size, 0.5, 2, 1);
     const damp = num(o.damp, 0, 0.95, 0.3);
     const mix = num(o.mix, 0, 1, 0.3);
-    const total = n + whole(o.tail, 0, 2 ** 31, 0);
+    const total = n + whole(o.tail, 0, MAX_TAIL, 0);
     const scale = (sr / 44100) * size;
 
     const cleaned = chs.map(clean);
@@ -358,6 +366,52 @@
     });
   }
 
+  // The pieces Split at silence saves: the sounds in chs with pauses of at
+  // least `pause` seconds between them, each with a little room around it.
+  // Short clicks are not pieces.
+  function findPieces(chs, sampleRate, thresholdDb, pause) {
+    const sr = num(sampleRate, 1, 1e7, 44100);
+    return findSounds(chs, {
+      thresholdDb,
+      minSilence: num(pause, 0, MAX_SECONDS, 0.2) * sr,
+      minPiece: SPLIT_SHORTEST * sr,
+      pad: SPLIT_PAD * sr,
+    });
+  }
+
+  // Bass cut, treble cut or both, in that order; 0 leaves that end alone.
+  function filterChain(chs, bass, treble, sampleRate) {
+    const cut = bass > 0 ? highpass(chs, bass, sampleRate) : copy(chs);
+    return treble > 0 ? lowpass(cut, treble, sampleRate) : cut;
+  }
+
+  // What is wrong with a pair of filter settings (0 is off), or '' when they are fine.
+  function filterProblem(bass, treble) {
+    if (!(bass > 0) && !(treble > 0)) return 'Tick Cut bass, Cut treble or both.';
+    if (bass > 0 && treble > 0 && bass >= treble) return 'Nothing would be left: the bass cut is above the treble cut.';
+    return '';
+  }
+
+  // The highest cutoff a filter or a generated tone may have at this rate.
+  const topFrequency = (sampleRate) => Math.floor(num(sampleRate, 1, 1e7, 44100) * 0.45);
+
+  // The tail a room needs to ring out: as long as its decay.
+  const roomTail = (decay, sampleRate) => Math.min(MAX_TAIL, Math.round(num(decay, 0, 20, 0) * num(sampleRate, 1, 1e7, 44100)));
+
+  // The longest crossfade a seamless loop of n samples can have.
+  const maxLoopFade = (n) => Math.floor(whole(n, 0, Infinity, 0) / 2);
+
+  // Whether a sound of this many samples in this many channels is more than
+  // the app should try to hold in memory.
+  const tooLarge = (samples, channels) => !(num(samples, 0, Infinity, Infinity) * whole(channels, 1, 64, 1) <= MAX_TOTAL);
+
+  // How long a sound gets when `other` (otherLength samples at otherRate) is
+  // mixed into n samples at sampleRate from sample `at`.
+  function mixedLength(n, at, otherLength, otherRate, sampleRate) {
+    const fitted = Math.round((num(otherLength, 0, Infinity, 0) * num(sampleRate, 1, 1e7, 44100)) / num(otherRate, 1, 1e7, 44100));
+    return Math.max(n, whole(at, 0, n, 0) + fitted);
+  }
+
   // File names for the pieces of a sound that was split: the sound's own name
   // without its ending, a number with leading zeros, and the new ending.
   // Anything a file name cannot hold is replaced, since the name goes to disk.
@@ -367,7 +421,7 @@
       .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_')
       .replace(/^[\s.]+|[\s.]+$/g, '')
       .slice(0, 100) || 'audio';
-    const n = whole(count, 0, 9999, 0);
+    const n = whole(count, 0, MAX_PIECES, 0);
     const digits = Math.max(2, String(n).length);
     const ending = String(ext || 'wav').replace(/[^A-Za-z0-9]/g, '') || 'wav';
     const out = [];
@@ -435,7 +489,8 @@
   }
 
   const api = {
-    MAX_SECONDS, WAVES, num, dbToLevel,
+    MAX_SECONDS, MAX_PIECES, WAVES, num, dbToLevel,
+    findPieces, filterChain, filterProblem, topFrequency, roomTail, maxLoopFade, tooLarge, mixedLength,
     findSounds, soundBounds, trimSilence, insertSilence, mute,
     toMono, toStereo, swapChannels, fitChannels,
     seamlessLoop, lowpass, highpass, crush, echoTail, echo, reverb,
