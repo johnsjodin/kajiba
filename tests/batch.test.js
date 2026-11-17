@@ -62,6 +62,31 @@ test('name: the old name with an ending and the new extension', () => {
   assert.equal(Batch.name('FACE.FINAL.png', '', 'png', used), 'FACE.FINAL-3.png', 'whatever the case');
 });
 
+test('layerBase: a layer is saved under its own name', () => {
+  // the case that went wrong: pictures dropped in as layers keep their files' names
+  assert.equal(Batch.layerBase('anna-neutral', 'anna-neutral'), 'anna-neutral');
+  assert.equal(Batch.layerBase('anna-neutral', 'anna-smile'), 'anna-smile');
+  assert.equal(Batch.layerBase('anna', 'smile'), 'smile');
+  assert.equal(Batch.layerBase('anna', '  Mouth open '), 'Mouth open');
+});
+
+test('layerBase: a name the app gave itself gets the picture\'s name in front', () => {
+  assert.equal(Batch.layerBase('anna', 'Layer 2'), 'anna-Layer 2');
+  assert.equal(Batch.layerBase('anna', 'Layer 14'), 'anna-Layer 14');
+  assert.equal(Batch.layerBase('anna', 'Mask'), 'anna-Mask');
+  assert.equal(Batch.layerBase('anna', 'Pasted image'), 'anna-Pasted image');
+  // only exactly those names: a layer the user called something like them is the user's
+  assert.equal(Batch.layerBase('anna', 'Layer two'), 'Layer two');
+  assert.equal(Batch.layerBase('anna', 'Mask of the hair'), 'Mask of the hair');
+  assert.equal(Batch.layerBase('anna', 'layer 2'), 'layer 2');
+});
+
+test('layerBase: a layer without a name is called after the picture', () => {
+  for (const empty of ['', '   ', null, undefined]) assert.equal(Batch.layerBase('anna', empty), 'anna');
+  assert.equal(Batch.layerBase('', ''), '');
+  assert.equal(Batch.layerBase(null, 'Layer 3'), '-Layer 3');
+});
+
 test('name: hostile names are made safe', () => {
   const used = new Set();
   assert.equal(Batch.name('..\\..\\Windows\\evil.png', '', 'png', used), 'evil.png');

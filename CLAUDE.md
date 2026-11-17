@@ -127,7 +127,13 @@ ES-moduler, inget `fetch` i appens egna flöden).
   "bakgrund" efter en första borttagning).
 - En canvasbakgrund i CSS med en ogenomskinlig gradient täcker `background-color`: färgrutan visade
   aldrig färgen förrän `background-image` sattes till `none`. Testerna såg bara stilvärdet.
-- "Save each layer" väljer mapp först, läser vad som finns i den och skriver aldrig över.
+- "Save each layer" väljer mapp först, läser vad som finns i den och skriver aldrig över. Filen
+  heter som lagret (`Batch.layerBase`); bara ett lager som har kvar ett namn appen själv gav det
+  (`Layer N`, `Mask`, `Pasted image`) får bildens namn framför. Förut fick alla lager bildens namn
+  framför, och bilder som släppts in som lager dubblades (`anna-neutral-anna-smile.png`,
+  rättat 2026-11-17). Ett nytt eget lagernamn i appen ska läggas till i `OWN_NAMES`.
+- Formatlistan och kvaliteten vid Save går att ändra utan öppen bild (`renderControls`), eftersom
+  Many files sparar i dem. De var avstängda med allt annat på den tomma sidan fram till 2026-11-17.
 - Mätt i Chrome 2026-11-17 på 1024 × 1024: bakgrundsborttagning 0,1 s, oskärpa 0,6 s, alla filter
   0,7 s per omritning.
 - **Compare (H) är bara en blick**: flaggan `peek` gör att `drawLayers` hoppar över det aktiva

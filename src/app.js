@@ -492,8 +492,10 @@
     for (const id of ['btn-fx-apply', 'btn-fx-reset', 'btn-fx-compare']) $(id).disabled = state.busy || !shownIs('filter');
     $('btn-copy').disabled = none;
     $('btn-save').disabled = none;
-    $('save-format').disabled = none;
-    $('save-quality').disabled = none || !Values.saveFormat($('save-format').value).lossy;
+    // The format and its quality can be chosen with no image open: Many files
+    // saves in them and works without one. Only Save itself needs an image.
+    $('save-format').disabled = state.busy;
+    $('save-quality').disabled = state.busy || !Values.saveFormat($('save-format').value).lossy;
 
     for (const tool of TOOLS) {
       $('tool-' + tool).disabled = none;
@@ -1946,7 +1948,7 @@
   function buildLayerImages(taken) {
     const used = taken || new Set();
     return Promise.all(state.doc.layers.map((layer) => new Promise((resolve, reject) => {
-      const name = Batch.name(state.name + '-' + Values.baseName(layer.name + '.x') + '.x', '', 'png', used);
+      const name = Batch.name(Batch.layerBase(state.name, Values.baseName(layer.name + '.x')) + '.x', '', 'png', used);
       state.pix.get(layer.id).toBlob((blob) => {
         if (!blob || blob.type !== 'image/png') reject(new Error('This browser cannot write PNG images'));
         else resolve({ blob, name });

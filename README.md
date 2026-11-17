@@ -69,7 +69,7 @@ Background makes one flat colour of the active layer transparent. From the borde
 
 The removal is shown at once and works like Light and colour: Apply or Enter keeps it, Reset, Escape or Ctrl+Z puts the background back, Compare shows the layer as it was. With a selection, only what is selected is changed.
 
-For several pictures of one figure (one on each layer): remove the background on one of them, make that layer the active one, then Same outline cuts every other layer to its shape. Save each layer writes every layer as a PNG file of its own, named after the image and the layer, into a folder you pick. A file that is already in the folder is never overwritten: the new one gets a number.
+For several pictures of one figure (one on each layer): remove the background on one of them, make that layer the active one, then Same outline cuts every other layer to its shape. Save each layer writes every layer as a PNG file of its own, under the layer's own name, into a folder you pick (a layer the app named itself, such as Layer 2 or Mask, gets the image's name in front). A file that is already in the folder is never overwritten: the new one gets a number.
 
 ## Filters
 
