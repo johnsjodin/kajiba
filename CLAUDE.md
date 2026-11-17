@@ -6,6 +6,10 @@ dubbelklicka `index.html`, därför klassiska skript (inga ES-moduler, inget `fe
 - `src/dsp.js`: ren signalbehandling på `Float32Array`-kanaler (klipp, reverse, fade, gain,
   omsampling, WSOLA-tidssträckning, pitch). Inga webbläsar-API:er; körs också i node-testerna.
   Funktionerna ändrar aldrig sin indata, och ångra-historiken bygger på det.
+- `src/fx.js`: effekter och generator som rena funktioner (tystnad: hitta, klipp, lägg in; mono, stereo,
+  kanalbyte; sömlös loop; bas- och diskantskärning; bitkrossning; eko; rumsklang; blanda in ett annat
+  ljud; ton, brus och svep). Kastar aldrig på dålig indata: tal kläms in i sina gränser, och ett sampel
+  som inte är ett ändligt tal räknas som tystnad i allt som har minne (filter, eko, rumsklang).
 - `src/wav.js`: WAV-kodning (16 bitar) och läsning av samplingsfrekvens ur huvudet.
 - `src/sel.js`: markör och markering som ren data (ankare, rörlig ände, pilar, Shift+klick).
 - `src/len.js`: Length-verktygets siffror (inskrivna sekunder gäller exakt, gränserna 10 till 1000 %).
