@@ -1033,7 +1033,7 @@
     if (seconds === null) return null;
     const feedback = field('echo-feedback', 0, 95, 'Feedback');
     if (feedback === null) return null;
-    const mix = field('echo-mix', 0, 100, 'Mix');
+    const mix = field('echo-mix', 1, 100, 'Mix'); // at 0 nothing would be heard, but an undo step made
     if (mix === null) return null;
     const delay = Math.round(seconds * sr);
     const tail = $('echo-tail').checked ? FX.echoTail(delay, feedback / 100, sr) : 0;
@@ -1046,7 +1046,7 @@
     if (decay === null) return null;
     const size = field('room-size', 50, 200, 'The size');
     if (size === null) return null;
-    const mix = field('room-mix', 0, 100, 'Mix');
+    const mix = field('room-mix', 1, 100, 'Mix');
     if (mix === null) return null;
     const tail = $('room-tail').checked ? Math.round(decay * sr) : 0;
     return { label: 'Room', fn: (seg) => FX.reverb(seg, sr, { decay, size: size / 100, mix: mix / 100, tail }) };
