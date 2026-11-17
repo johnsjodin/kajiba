@@ -21,12 +21,17 @@ dubbelklicka `index.html`, därför klassiska skript (inga ES-moduler, inget `fe
 
 Regler som gäller framåt (granskningen 2026-11-16, detaljer i `docs/session-log/`):
 
-- **Volume ligger i sidhuvudet med avsikt** (John). Det som gäller hela filen är menyer i sidhuvudet
-  (`details.menu`, en öppen åt gången: Generate, Channels, Export med Split at silence), som i Image Editor.
-- **Sidopanelen är ett dragspel** (`<details class="fold" name="tool">`, en grupp öppen åt gången) och
-  **får inte behöva rullas** i Johns fönster (1707 × 912). Efter varje ändring i `#tools`: mät
-  `scrollHeight` mot `clientHeight` med varje grupp öppen och ett filnamn på 80 tecken (`T.fit()` i
-  provhjälparna, se sessionsloggen 2026-11-17). Ett nytt verktyg blir en ny grupp eller en rad i en befintlig.
+- **Volume ligger i sidhuvudet med avsikt** (John). Det sällsynta är menyer i sidhuvudet
+  (`details.menu`, en öppen åt gången: Generate, Channels, Split), som i Image Editor.
+- **Två paneler, inget som fälls** (John, 2026-11-17: "fler paneler så man kan ha vanliga och ofta
+  använda funktioner nära till hands utan onödiga klick"; ett dragspel provades och valdes bort samma
+  dag). Vänster (`#edit`): Cut, Silence, Fade, Seamless loop, Length, Pitch. Höger (`#tools`): Export,
+  Filter, Echo, Room, Crush, Mix in file. Varje verktyg är en `<section class="tool">`; Apply och
+  Preview sitter på rubrikraden (`.tool-head`) för att spara höjd.
+- **Ingen panel får behöva rullas** i Johns fönster (1707 × 912). Vänsterpanelen har cirka 40 px till
+  godo och högerpanelen 85, så en ny rad ryms inte utan vidare. Efter varje ändring i en panel: mät
+  `scrollHeight` mot `clientHeight` för båda, tomt och med ett filnamn på 80 tecken, och att ingen rad
+  har brutits (se `T.fit()` i sessionsloggen 2026-11-17). Ett nytt sällsynt verktyg blir en meny.
 - **En effekt med inställningar registreras med `effect(applyId, previewId, read)`** i `app.js`: `read`
   läser fälten med `field()` (säger vad som är fel och ger `null`) och ger `{ label, fn }`. Apply och
   Preview delar då samma läsning. Svansen från eko och rumsklang läggs ovanpå det som följer
@@ -34,6 +39,9 @@ Regler som gäller framåt (granskningen 2026-11-16, detaljer i `docs/session-lo
 - **Ett avstängt läge sätts i `updateUi`**, aldrig i en klickhanterare: Mix in kräver en vald fil, Save
   pieces kräver bitar som hittats i det ljud som är öppet nu (`pieces()` jämför dokumentet), kanalknapparna
   följer antalet kanaler.
+- **Save pieces skriver aldrig över något** (`existing()` kollar mappen först och nekar), högst 999
+  bitar (`FX.MAX_PIECES`), och det som gör ljudet längre (tystnad, generator, inblandning) nekas över
+  `FX.tooLarge` innan något allokeras.
 - **Ett filbyte är ett ångra-steg** (`setDoc` lägger det gamla dokumentet i historiken).
 - **Spardialogen kommer före kodningen** (`pickTarget`, sedan `writeTarget`), som i Video Editor.
 - **Mellanslag är play/stop** överallt utom i en kryssruta eller rullista med tangentbordsfokus; en

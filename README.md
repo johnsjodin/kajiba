@@ -27,7 +27,9 @@ Open `index.html` in Chrome (double-click it). Drop an audio file on the page or
 
 Tools apply to the selection if there is one, otherwise to the whole file. Channels always apply to the whole file. Filter, Crush, Echo, Room and Generate have a Preview button that plays the result without changing the sound.
 
-The tools are groups in the side panel, one open at a time. Generate, Channels and Export are menus in the header; Escape or a click outside closes a menu.
+Every tool is in view: editing in the panel to the left of the sound, export and effects in the panel to the right. Generate, Channels and Split are menus in the header; Escape or a click outside closes a menu.
+
+Split never replaces a file: if the folder already has a file with one of the names, nothing is saved.
 
 ## Mouse and keyboard
 
@@ -36,7 +38,7 @@ The tools are groups in the side panel, one open at a time. Generate, Channels a
 - Mouse wheel: zoom. Shift + wheel: scroll
 - Shift + click: select from the cursor (or the selection's other end) to the click
 - Left and Right arrow: move the cursor eight pixels of the view, with Ctrl one pixel. With Shift: select. Home and End: the start and the end
-- Space: play or stop. A tick box, a list or a group heading that you reached with Tab keeps Space for itself
+- Space: play or stop. A tick box, a list or a menu button that you reached with Tab keeps Space for itself
 - Delete: delete selection
 - Ctrl+Z, Ctrl+Y: undo, redo. Ctrl+A: select all
 

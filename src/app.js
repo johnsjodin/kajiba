@@ -14,10 +14,8 @@
   const EDGE_PX = 6;
   const UNDO_LIMIT = 50;
   const PREVIEW_SECONDS = 15;
-  const MENUS = ['menu-generate', 'menu-channels', 'menu-export'];
+  const MENUS = ['menu-generate', 'menu-channels', 'menu-split'];
   const NEW_RATE = 44100; // a sound generated with no file open
-  const SPLIT_PAD = 0.005; // seconds of room kept around each piece
-  const SPLIT_SHORTEST = 0.01; // a piece shorter than this is a click, not a sound
   const MP3_RATES = [8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000];
 
   const state = {
@@ -929,6 +927,14 @@
 
   // ---------- silence, loop, channels ----------
 
+  // Says so and gives true when a sound of this many samples (in the open
+  // sound's channels) would be more than the app should hold in memory.
+  function refuseSize(samples) {
+    const big = FX.tooLarge(samples, state.doc ? state.doc.chs.length : 1);
+    if (big) setStatus('That would make the sound too long to hold in memory.', true);
+    return big;
+  }
+
   // A number box read against its limits; says what is wrong and gives null when it is outside.
   function field(id, lo, hi, name) {
     const v = FX.inRange($(id).value, lo, hi);
@@ -952,6 +958,7 @@
     if (seconds === null) return;
     const at = state.sel ? state.sel.s : state.cursor;
     const n = Math.round(seconds * state.doc.sr);
+    if (refuseSize(len() + n)) return;
     edit('Insert silence', () => ({ chs: FX.insertSilence(state.doc.chs, at, n), sel: { s: at, e: at + n }, cursor: at }));
   });
 
@@ -962,8 +969,9 @@
     if (seconds === null) return;
     const r = range();
     const fade = Math.round(seconds * state.doc.sr);
-    if (fade > (r.e - r.s) / 2) {
-      setStatus('The crossfade can be at most half the sound: ' + ((r.e - r.s) / 2 / state.doc.sr).toFixed(2) + ' seconds here.', true);
+    const most = FX.maxLoopFade(r.e - r.s);
+    if (fade > most) {
+      setStatus('The crossfade can be at most half the sound: ' + (most / state.doc.sr).toFixed(2) + ' seconds here.', true);
       return;
     }
     editRange('Seamless loop', (seg) => FX.seamlessLoop(seg, fade));
@@ -981,9 +989,9 @@
 
   // ---------- effects ----------
 
-  // An effect with settings: read() gives { label, fn, tail } from the boxes
-  // (or null, having said what is wrong). fn works on a segment; with a tail
-  // its result is longer than the segment, and the extra is laid over what follows.
+  // An effect with settings: read() gives { label, fn } from the boxes (or
+  // null, having said what is wrong). fn works on a segment; when its result
+  // is longer than the segment (a tail), the extra is laid over what follows.
   function effect(applyId, previewId, read) {
     $(applyId).addEventListener('click', () => {
       const fx = read();
@@ -1002,19 +1010,16 @@
 
   effect('btn-filter', 'btn-filter-preview', () => {
     const sr = state.doc.sr;
-    const top = Math.floor(sr * 0.45);
+    const top = FX.topFrequency(sr);
     const bass = $('filter-bass-on').checked ? field('filter-bass', 20, top, 'Cut bass below') : 0;
     if (bass === null) return null;
     const treble = $('filter-treble-on').checked ? field('filter-treble', 20, top, 'Cut treble above') : 0;
     if (treble === null) return null;
-    if (!bass && !treble) { setStatus('Tick Cut bass, Cut treble or both.', true); return null; }
-    if (bass && treble && bass >= treble) { setStatus('Nothing would be left: the bass cut is above the treble cut.', true); return null; }
+    const problem = FX.filterProblem(bass, treble);
+    if (problem) { setStatus(problem, true); return null; }
     return {
       label: bass && treble ? 'Filter ' + bass + ' to ' + treble + ' Hz' : bass ? 'Cut bass below ' + bass + ' Hz' : 'Cut treble above ' + treble + ' Hz',
-      fn: (seg) => {
-        const cut = bass ? FX.highpass(seg, bass, sr) : seg;
-        return treble ? FX.lowpass(cut, treble, sr) : cut;
-      },
+      fn: (seg) => FX.filterChain(seg, bass, treble, sr),
     };
   });
 
@@ -1048,7 +1053,7 @@
     if (size === null) return null;
     const mix = field('room-mix', 1, 100, 'Mix');
     if (mix === null) return null;
-    const tail = $('room-tail').checked ? Math.round(decay * sr) : 0;
+    const tail = $('room-tail').checked ? FX.roomTail(decay, sr) : 0;
     return { label: 'Room', fn: (seg) => FX.reverb(seg, sr, { decay, size: size / 100, mix: mix / 100, tail }) };
   });
 
@@ -1067,6 +1072,7 @@
     if (level === null) return;
     const at = state.sel ? state.sel.s : state.cursor;
     const mix = state.mix;
+    if (refuseSize(FX.mixedLength(len(), at, mix.chs[0].length, mix.sr, state.doc.sr))) return;
     edit('Mix in ' + mix.name, () => {
       const other = FX.conform(mix.chs, mix.sr, state.doc.chs.length, state.doc.sr);
       return { chs: FX.mixIn(state.doc.chs, at, other, level / 100) };
@@ -1080,7 +1086,8 @@
     const noise = $('gen-wave').value === 'noise';
     const seconds = field('gen-seconds', 0.01, FX.MAX_SECONDS, 'Seconds');
     if (seconds === null) return null;
-    const top = Math.floor(sr * 0.45);
+    if (refuseSize((state.doc ? len() : 0) + seconds * sr)) return null;
+    const top = FX.topFrequency(sr);
     const freq = noise ? 440 : field('gen-freq', 20, top, 'From');
     if (freq === null) return null;
     const freqEnd = noise || $('gen-freq-end').value === '' ? freq : field('gen-freq-end', 20, top, 'To');
@@ -1137,9 +1144,14 @@
     if (pause === null) return;
     const sr = state.doc.sr;
     const { s, e } = range();
-    const list = FX.findSounds(DSP.crop(state.doc.chs, s, e), {
-      thresholdDb: db, minSilence: pause * sr, minPiece: SPLIT_SHORTEST * sr, pad: SPLIT_PAD * sr,
-    }).map((p) => ({ s: p.s + s, e: p.e + s }));
+    const list = FX.findPieces(DSP.crop(state.doc.chs, s, e), sr, db, pause).map((p) => ({ s: p.s + s, e: p.e + s }));
+    if (list.length > FX.MAX_PIECES) {
+      state.pieces = null;
+      updateUi();
+      draw();
+      setStatus('That would be ' + list.length + ' pieces, more than ' + FX.MAX_PIECES + '. Try a longer pause or a lower level.', true);
+      return;
+    }
     state.pieces = { doc: state.doc, list, scope: state.sel ? 'the selection' : 'the whole file' };
     updateUi();
     draw();
@@ -1154,6 +1166,20 @@
       name: names[i],
       blob: new Blob([WAV.encodeWav(DSP.crop(state.doc.chs, p.s, p.e), state.doc.sr)], { type: 'audio/wav' }),
     }));
+  }
+
+  // Which of these file names the folder already has.
+  async function existing(dir, names) {
+    const taken = [];
+    for (const name of names) {
+      try {
+        await dir.getFileHandle(name);
+        taken.push(name);
+      } catch (err) {
+        if (err.name !== 'NotFoundError') throw err;
+      }
+    }
+    return taken;
   }
 
   // Asks for a folder first (the dialog only opens right after a click), then
@@ -1176,9 +1202,20 @@
           throw err;
         }
       }
+      const out = buildPieces();
+      if (dir) {
+        // Nothing in the folder is replaced: a piece from an earlier split would
+        // otherwise be lost, or left among the new ones.
+        const taken = await existing(dir, out.map((p) => p.name));
+        if (taken.length) {
+          setStatus('The folder ' + dir.name + ' already has ' + taken[0] + (taken.length > 1 ? ' and ' + (taken.length - 1) + ' more of these files' : '')
+            + '. Nothing was saved: choose an empty folder, or move them first.', true);
+          return;
+        }
+      }
       setStatus('Saving ' + found.length + ' pieces...');
       await new Promise((r) => setTimeout(r, 20));
-      for (const piece of buildPieces()) {
+      for (const piece of out) {
         if (dir) {
           const handle = await dir.getFileHandle(piece.name, { create: true });
           await writeTarget({ handle }, piece.blob);
@@ -1264,7 +1301,7 @@
     if (ev.detail > 0) {
       setTimeout(() => {
         const el = document.activeElement;
-        if (isTickBox(el) || (isHeading(el) && !el.closest('details.menu'))) el.blur();
+        if (isTickBox(el)) el.blur();
       }, 0);
     }
   });
