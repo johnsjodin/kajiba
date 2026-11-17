@@ -373,6 +373,7 @@ function boot() {
     Select: require('../src/select.js'),
     Matte: require('../src/matte.js'),
     Filters: require('../src/filters.js'),
+    Batch: require('../src/batch.js'),
   };
   const scope = { ...dom.globals, ...core };
   const source = fs.readFileSync(path.join(ROOT, 'src', 'app.js'), 'utf8');

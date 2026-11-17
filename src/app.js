@@ -1,4 +1,4 @@
-/* global Layers, Geom, Values, Undo, Adjust, Select, Matte, Filters */
+/* global Layers, Geom, Values, Undo, Adjust, Select, Matte, Filters, Batch */
 (function () {
   'use strict';
 
@@ -468,6 +468,7 @@
     $('btn-mat-all').disabled = none || count < 2;
     $('btn-save-layers').disabled = none;
     for (const key of FILTER_SLIDERS) $('fx-' + key).disabled = !adjustable;
+    $('fx-gap').disabled = !adjustable || fxSettings.scanlines === 0; // nothing to space out without lines
     for (const id of ['btn-fx-apply', 'btn-fx-reset', 'btn-fx-compare']) $(id).disabled = state.busy || !shownIs('filter');
     $('btn-copy').disabled = none;
     $('btn-save').disabled = none;
@@ -567,6 +568,7 @@
     state.name = Values.baseName(name);
     state.crop = null;
     state.sel = null;
+    matteAuto = true;
     const hadWork = unsaved();
     commit('Open ' + state.name, 'all');
     // A freshly opened image has nothing to lose, unless it replaced unsaved work (which undo still holds).
@@ -1696,7 +1698,7 @@
     if (ready() && shownIs('colour')) keepFocus($('btn-adjust-apply'), $('adj-brightness'), () => settleAdjust());
   });
   $('btn-adjust-reset').addEventListener('click', () => {
-    if (ready()) keepFocus($('btn-adjust-reset'), $('adj-brightness'), () => dropAdjust('colour'));
+    if (ready() && (!adjust || shownIs('colour'))) keepFocus($('btn-adjust-reset'), $('adj-brightness'), () => dropAdjust('colour'));
   });
   $('btn-adjust-compare').addEventListener('click', () => toggleCompare('colour'));
 
@@ -1710,7 +1712,7 @@
   const FILTER_SLIDERS = ['pixel', 'blur', 'sharpen', 'noise', 'scanlines', 'gap'];
   let matteSettings = Matte.defaults();
   let matteOn = false;       // the background is being removed (shown, or to be shown)
-  let matteAuto = true;      // the colour to remove is taken from the layer's edge when it is next shown
+  let matteAuto = true;      // no colour has been chosen for this image yet: the first change takes it from the layer's border
   let matteCount = null;     // how see-through the result is: { clear, soft, solid }
   let fxSettings = Filters.defaults();
 
@@ -1727,41 +1729,37 @@
       },
       take: () => adjSettings,
       give: (settings) => { adjSettings = settings; },
-      shown: (where) => 'Light and colour changes are shown on ' + where + '. Apply keeps them, Reset all drops them',
+      shown: (where) => 'Light and colour changes are shown on ' + where + '. Enter or Apply keeps them, Escape or Reset all drops them',
       nothing: 'Light and colour: nothing is changed',
       applied: 'Applied light and colour to ',
       dropped: 'Light and colour set back to zero',
-      back: 'Brought the light and colour changes back. Apply keeps them, Reset all drops them',
+      back: 'Brought the light and colour changes back. Enter or Apply keeps them, Escape or Reset all drops them',
     },
     matte: {
       label: 'Remove background',
       what: 'background removal',
       paint(source, out) {
-        if (matteAuto) {
-          matteSettings = Matte.clean({ ...matteSettings, key: Matte.guessKey(source.data, source.width, source.height) || Matte.defaults().key });
-          matteAuto = false;
-        }
         Matte.apply(source.data, source.width, source.height, matteSettings, out.data);
         matteCount = Matte.count(out.data);
         renderMatte();
       },
       changes: () => matteOn,
+      // The colour and the sliders stay as they are: after Apply, the same
+      // colour is what a further change goes on removing.
       reset() {
         matteOn = false;
-        matteAuto = true;
         matteCount = null;
       },
-      take: () => ({ settings: matteSettings, auto: matteAuto }),
-      give: (kept) => {
-        matteSettings = kept.settings;
-        matteAuto = kept.auto;
+      take: () => matteSettings,
+      give: (settings) => {
+        matteSettings = settings;
         matteOn = true;
       },
-      shown: (where) => 'The background is removed on ' + where + '. Apply keeps it, Reset drops it',
+      shown: (where) => 'The background is removed on ' + where + '. Enter or Apply keeps it, Escape or Reset drops it',
       nothing: 'The background is as it was',
       applied: 'Removed the background on ',
       dropped: 'The background is back',
-      back: 'Removed the background again. Apply keeps it, Reset drops it',
+      back: 'Removed the background again. Enter or Apply keeps it, Escape or Reset drops it',
     },
     filter: {
       label: 'Filters',
@@ -1771,11 +1769,11 @@
       reset() { fxSettings = Filters.defaults(); },
       take: () => fxSettings,
       give: (settings) => { fxSettings = settings; },
-      shown: (where) => 'The filters are shown on ' + where + '. Apply keeps them, Reset drops them',
+      shown: (where) => 'The filters are shown on ' + where + '. Enter or Apply keeps them, Escape or Reset drops them',
       nothing: 'Filters: nothing is changed',
       applied: 'Applied the filters to ',
       dropped: 'The filters are off',
-      back: 'Brought the filters back. Apply keeps them, Reset drops them',
+      back: 'Brought the filters back. Enter or Apply keeps them, Escape or Reset drops them',
     },
   };
 
@@ -1825,11 +1823,17 @@
     $('mat-clean').checked = matteSettings.clean;
     setText('mat-scope', scopeLine('matte', 'Removes from'));
     const known = !matteAuto;
-    $('mat-key').style.backgroundColor = known ? hexOfKey(matteSettings.key) : 'transparent';
-    let info = 'The colour to remove is taken from the edge of the layer.';
+    // The swatch: the colour over its checkerboard, or the bare checkerboard while there is none.
+    $('mat-key').style.backgroundColor = known ? hexOfKey(matteSettings.key) : '';
+    $('mat-key').style.backgroundImage = known ? 'none' : '';
+    const giver = state.doc ? Layers.activeLayer(state.doc).name : '';
+    setText('mat-all-hint', state.doc && state.doc.layers.length > 1
+      ? 'Cuts every other layer to the shape of ' + giver + '. Remove its background first.'
+      : 'For pictures of one figure, one on each layer.');
+    let info = 'The colour to remove is taken from the border of the layer.';
     if (known) {
-      info = 'Removes ' + hexOfKey(matteSettings.key) + '.';
-      if (shownIs('matte') && matteCount) {
+      info = 'Removes ' + hexOfKey(matteSettings.key) + (state.sel ? ' inside the selection.' : '.');
+      if (shownIs('matte') && matteCount && !state.sel) {
         const all = matteCount.clear + matteCount.soft + matteCount.solid;
         info += ' ' + (all ? Math.round(((matteCount.clear + matteCount.soft) / all) * 100) : 0) + '% of the layer is then see-through.';
       }
@@ -1839,12 +1843,26 @@
   }
 
   // A control of the group changed: the background is (still) being removed.
-  function matteChanged(change) {
+  // The colour comes with the change (the brush colour), or is taken from the
+  // layer's border: when asked for, and the first time for an image.
+  function matteChanged(change, fromBorder) {
     if (!beginShown('matte')) {
       renderMatte();
       return;
     }
-    matteSettings = Matte.clean({ ...matteSettings, ...change });
+    let key = change.key;
+    if (fromBorder || (!key && matteAuto)) {
+      const snap = state.snaps.get(state.doc.active).canvas;
+      key = Matte.guessKey(snap.getContext('2d').getImageData(0, 0, snap.width, snap.height).data, snap.width, snap.height);
+      if (!key) {
+        // Guessing white here would remove something else than the user sees.
+        setStatus('The border of this layer is see-through, so there is no colour to take from it. Pick the colour with the pipette, then press Brush colour', true);
+        renderMatte();
+        return;
+      }
+    }
+    matteSettings = Matte.clean({ ...matteSettings, ...change, ...(key ? { key } : {}) });
+    matteAuto = false;
     matteOn = true;
     adjustChanged('matte');
   }
@@ -1854,19 +1872,15 @@
   }
   $('mat-mode').addEventListener('change', () => matteChanged({ mode: $('mat-mode').value }));
   $('mat-clean').addEventListener('change', () => matteChanged({ clean: $('mat-clean').checked }));
-  $('btn-mat-edge').addEventListener('click', () => {
-    matteAuto = true;
-    matteChanged({});
-  });
+  $('btn-mat-edge').addEventListener('click', () => matteChanged({}, true));
   $('btn-mat-brush').addEventListener('click', () => {
-    matteAuto = false;
     matteChanged({ key: { r: parseInt(state.color.slice(1, 3), 16), g: parseInt(state.color.slice(3, 5), 16), b: parseInt(state.color.slice(5, 7), 16) } });
   });
   $('btn-mat-apply').addEventListener('click', () => {
-    if (ready() && shownIs('matte')) keepFocus($('btn-mat-apply'), $('btn-mat-edge'), () => settleAdjust());
+    if (ready() && shownIs('matte')) keepFocus($('btn-mat-apply'), $('mat-tolerance'), () => settleAdjust());
   });
   $('btn-mat-reset').addEventListener('click', () => {
-    if (ready()) keepFocus($('btn-mat-reset'), $('btn-mat-edge'), () => dropAdjust('matte'));
+    if (ready() && shownIs('matte')) keepFocus($('btn-mat-reset'), $('mat-tolerance'), () => dropAdjust('matte'));
   });
   $('btn-mat-compare').addEventListener('click', () => toggleCompare('matte'));
 
@@ -1878,6 +1892,15 @@
     const from = Layers.activeLayer(state.doc);
     const canvas = state.pix.get(from.id);
     const mask = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    const shape = Matte.count(mask);
+    if (shape.clear + shape.soft === 0) {
+      setStatus(from.name + ' has no see-through part, so it has no outline to give. Remove its background first', true);
+      return;
+    }
+    if (shape.solid + shape.soft === 0) {
+      setStatus(from.name + ' is empty: giving its outline to the other layers would rub them out', true);
+      return;
+    }
     const others = state.doc.layers.filter((layer) => layer.id !== from.id).map((layer) => layer.id);
     for (const id of others) {
       const ctx = state.pix.get(id).getContext('2d');
@@ -1892,27 +1915,27 @@
 
   // Each layer as a PNG of its own: its pixels as they are, whatever its
   // opacity, blend mode or whether it shows.
-  function buildLayerImages() {
-    const used = new Set();
-    return Promise.all(state.doc.layers.map((layer, index) => new Promise((resolve, reject) => {
-      let name = state.name + '-' + Values.baseName(layer.name + '.x');
-      if (used.has(name.toLowerCase())) name += '-' + (index + 1);
-      used.add(name.toLowerCase());
+  // `taken` holds names (in lower case) that must not be used, such as the
+  // files already in the folder; each layer's name is added to it.
+  function buildLayerImages(taken) {
+    const used = taken || new Set();
+    return Promise.all(state.doc.layers.map((layer) => new Promise((resolve, reject) => {
+      const name = Batch.name(state.name + '-' + Values.baseName(layer.name + '.x') + '.x', '', 'png', used);
       state.pix.get(layer.id).toBlob((blob) => {
         if (!blob || blob.type !== 'image/png') reject(new Error('This browser cannot write PNG images'));
-        else resolve({ blob, name: name + '.png' });
+        else resolve({ blob, name });
       }, 'image/png');
     })));
   }
 
   // Into a folder the user picks, or (where the browser has no folder picker) as downloads.
   async function saveLayers() {
-    if (state.busy || !state.doc) return;
+    if (state.busy || !state.doc || drag) return;
     settlePending(true);
     try {
-      const images = await buildLayerImages();
       let where = 'as downloads';
       let folder = null;
+      const taken = new Set();
       if (window.showDirectoryPicker) {
         try {
           folder = await window.showDirectoryPicker({ mode: 'readwrite' });
@@ -1924,6 +1947,10 @@
           // The picker could not be shown: fall back to downloads below.
         }
       }
+      // What is in the folder already keeps its name: a layer whose name is taken gets a number.
+      if (folder) for await (const name of folder.keys()) taken.add(name.toLowerCase());
+      setBusy(true);
+      const images = await buildLayerImages(taken);
       for (const image of images) {
         if (folder) {
           const handle = await folder.getFileHandle(image.name, { create: true });
@@ -1939,8 +1966,10 @@
         }
       }
       if (folder) where = 'in ' + folder.name;
+      setBusy(false);
       setStatus('Saved ' + images.length + (images.length === 1 ? ' layer ' : ' layers ') + where + ': ' + images.map((image) => image.name).join(', '));
     } catch (err) {
+      setBusy(false);
       setStatus('Could not save the layers: ' + err.message, true);
     }
   }
@@ -1972,7 +2001,7 @@
     if (ready() && shownIs('filter')) keepFocus($('btn-fx-apply'), $('fx-pixel'), () => settleAdjust());
   });
   $('btn-fx-reset').addEventListener('click', () => {
-    if (ready()) keepFocus($('btn-fx-reset'), $('fx-pixel'), () => dropAdjust('filter'));
+    if (ready() && shownIs('filter')) keepFocus($('btn-fx-reset'), $('fx-pixel'), () => dropAdjust('filter'));
   });
   $('btn-fx-compare').addEventListener('click', () => toggleCompare('filter'));
 

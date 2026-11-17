@@ -193,25 +193,24 @@
     <fieldset>
       <legend>Background</legend>
       <p id="mat-scope" class="note">Removes from: no layer</p>
-      <p id="mat-info" class="note">The colour to remove is taken from the edge of the layer.</p>
+      <p id="mat-info-row" class="note"><span id="mat-key" role="img" aria-label="The colour that is removed"></span><span id="mat-info">The colour to remove is taken from the border of the layer.</span></p>
       <div class="row">
-        <span id="mat-key" role="img" aria-label="The colour that is removed"></span>
-        <button id="btn-mat-edge" title="Remove the colour that the edge of the layer mostly has">From the edge</button>
+        <button id="btn-mat-edge" title="Remove the colour that the border of the layer mostly has">From the border</button>
         <button id="btn-mat-brush" title="Remove the brush colour (pick it from the image with the pipette first)">Brush colour</button>
       </div>
       <label class="wide">Remove it
         <select id="mat-mode">
-          <option value="edges" selected>Where it reaches the layer's edge</option>
+          <option value="edges" selected>From the border inwards</option>
           <option value="all">Everywhere</option>
         </select>
       </label>
       <label class="wide">Tolerance
         <span class="slider"><input id="mat-tolerance" type="range" min="0" max="100" step="1" value="10" title="How near the colour a pixel must be to be removed"><output aria-hidden="true" id="mat-tolerance-out" for="mat-tolerance">10</output></span>
       </label>
-      <label class="wide">Soft edge
-        <span class="slider"><input id="mat-softness" type="range" min="0" max="100" step="1" value="10" title="How far past the tolerance the removal fades out"><output aria-hidden="true" id="mat-softness-out" for="mat-softness">10</output></span>
+      <label class="wide">Soft outline
+        <span class="slider"><input id="mat-softness" type="range" min="0" max="100" step="1" value="10" title="How far past the tolerance the pixels along the figure's outline fade out"><output aria-hidden="true" id="mat-softness-out" for="mat-softness">10</output></span>
       </label>
-      <label class="check"><input id="mat-clean" type="checkbox" checked> Take the colour out of the edge</label>
+      <label class="check" title="Removes the background colour from the half see-through pixels along the figure, so that no pale rim is left"><input id="mat-clean" type="checkbox" checked> Take the colour out of the outline</label>
       <div class="row">
         <button id="btn-mat-apply" title="Make the removal part of the layer, as one undo step (Enter)">Apply</button>
         <button id="btn-mat-reset" title="Put the background back (Escape)">Reset</button>
@@ -219,9 +218,9 @@
       </div>
       <div class="sub" role="group" aria-labelledby="mat-all-label">
         <p id="mat-all-label" class="group-label">One outline for every layer</p>
-        <p class="note">For pictures of one figure, one on each layer.</p>
+        <p id="mat-all-hint" class="note">For pictures of one figure, one on each layer.</p>
         <div class="row">
-          <button id="btn-mat-all" title="Give every other layer the transparency of the active layer, on top of its own">Same outline on all layers</button>
+          <button id="btn-mat-all" title="Give every other layer the transparency of the active layer, on top of its own">Same outline</button>
           <button id="btn-save-layers" title="Save every layer as a PNG file of its own">Save each layer</button>
         </div>
       </div>
@@ -323,6 +322,7 @@
 <script src="src/select.js"></script>
 <script src="src/matte.js"></script>
 <script src="src/filters.js"></script>
+<script src="src/batch.js"></script>
 <script src="src/app.js"></script>
 </body>
 </html>

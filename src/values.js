@@ -42,13 +42,13 @@
 
   // A file name without folder and extension, safe to suggest in a save dialog.
   function baseName(name) {
-    const base = String(name === undefined || name === null ? '' : name)
+    const whole = String(name === undefined || name === null ? '' : name)
       .split(/[\\/]/).pop()
       .replace(/\.[^.]*$/, '')
       .replace(/./gsu, (ch) => (invisible(ch.codePointAt(0)) || '<>:"|?*'.includes(ch) ? '' : ch))
-      .replace(/\s+/g, ' ')
-      .slice(0, MAX_BASE_NAME)
-      .replace(/^[. ]+|[. ]+$/g, '');
+      .replace(/\s+/g, ' ');
+    // Cut by whole characters, so that an emoji at the end is not cut in half.
+    const base = Array.from(whole).slice(0, MAX_BASE_NAME).join('').replace(/^[. ]+|[. ]+$/g, '');
     if (!base || /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(base)) return 'image';
     return base;
   }

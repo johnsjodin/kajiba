@@ -13,6 +13,8 @@ Open `index.html` in Chrome (double-click it). Drop an image on the page, paste 
 - Brush and eraser with size, hardness and opacity. Pipette and colour picker
 - Light and colour for a layer: brightness, contrast, saturation, hue, colour balance and curves, shown as you change them
 - Select a part with a rectangle or a lasso, with a soft edge; clear it, copy it to a new layer, move, turn and scale it
+- Remove a flat background, and give every layer the same outline
+- Simple filters: pixel size, blur, sharpen, noise, scanlines
 - Move a layer by dragging it
 - Crop, scale, rotate a quarter turn, flip
 - Extend the canvas on any side, transparent or filled with a colour
@@ -48,6 +50,23 @@ The sliders and the curve work on the active layer. The layer shows the change a
 Brightness moves everything towards white or black. Contrast turns the tones around the middle grey. Colour balance lifts or lowers the middle tones of one colour and leaves black and white alone. Hue turns the colours round the colour wheel; greys stay grey.
 
 The curve maps dark tones (left) to light tones (right): pull the middle up to lighten, down to darken. Click to add a point, drag to move it, double-click to remove it. Channel picks the curve for all colours or for red, green or blue alone. With the curve in focus: Page Up and Page Down pick a point, the arrows move it (with Shift ten steps), Insert adds one, Delete removes it.
+
+## Background
+
+Background makes one flat colour of the active layer transparent. From the border takes the colour the border of the layer mostly has; Brush colour takes the brush colour instead (pick it from the image with the pipette first). The colour is kept until you pick another or open another image. A layer whose border is already see-through has no colour to give: use the pipette and Brush colour there.
+
+- From the border inwards removes the colour only where it is connected to the border, so the same colour inside the figure (a white apron on a white background) stays. Everywhere removes it wherever it is
+- Tolerance is how near the colour a pixel must be to go. Raise it a little at a time: too high, and light parts of the figure go too
+- Soft outline lets the two pixels nearest to what was removed fade out, by how near the colour they are. It does not thin out the rest of the figure
+- Take the colour out of the outline removes the background colour from those half see-through pixels, so no pale rim is left
+
+The removal is shown at once and works like Light and colour: Apply or Enter keeps it, Reset, Escape or Ctrl+Z puts the background back, Compare shows the layer as it was. With a selection, only what is selected is changed.
+
+For several pictures of one figure (one on each layer): remove the background on one of them, make that layer the active one, then Same outline cuts every other layer to its shape. Save each layer writes every layer as a PNG file of its own, named after the image and the layer, into a folder you pick. A file that is already in the folder is never overwritten: the new one gets a number.
+
+## Filters
+
+Pixel size turns the layer into blocks, Blur softens it, Sharpen makes edges crisper, Noise adds grain, Scanlines darkens every n-th row (Scanline every sets n). They are done in that order, shown at once, and applied like Light and colour. Blur and Sharpen take about half a second to show on a 1024 by 1024 layer.
 
 ## Canvas
 

@@ -1,12 +1,16 @@
-// Pure background removal on RGBA bytes: pixels near one colour become
-// transparent, either everywhere or only where they are connected to the
-// image's edge, with a soft edge and the background colour taken out of the
-// half-transparent pixels. No browser APIs; runs in the page and in node
+// Pure background removal on RGBA bytes: pixels within a tolerance of one
+// colour become transparent, either everywhere or only where they are
+// connected to the image's border; the pixels right next to what was removed
+// (the figure's outline) fade out by how near the colour they are, and the
+// background colour is taken out of them. No browser APIs; runs in the page and in node
 // tests. Functions never change their input.
 //
 // Settings are { key: { r, g, b }, tolerance (0 to 100), softness (0 to 100),
 // mode ('edges' or 'all'), clean (boolean) }. Tolerance and softness are
-// distances from the key colour, in percent of the distance from black to white.
+// distances from the key colour, in percent of the distance from black to
+// white. Softness only ever touches the two pixels nearest to what was
+// removed: a part of the figure that is nearly the background's colour is
+// not thinned out by it.
 (function (root) {
   'use strict';
 
@@ -17,7 +21,7 @@
   const byte = (v) => clamp(Math.round(Number(v)) || 0, 0, 255);
 
   function defaults() {
-    return { key: { r: 255, g: 255, b: 255 }, tolerance: 10, softness: 10, mode: 'edges', clean: true };
+    return { key: { r: 255, g: 255, b: 255 }, tolerance: 5, softness: 10, mode: 'edges', clean: true };
   }
 
   // Settings fit to use, whatever came in.
@@ -51,13 +55,18 @@
     return (dist - tolerance) / softness;
   }
 
-  // The colour the edge of the image mostly has: the most common colour among
-  // the pixels along the four sides that are not transparent. Null when there are none.
+  // The colour the border of the image has: the most common colour among the
+  // pixels along the four sides, if it covers at least a quarter of the
+  // border. Null otherwise: a border that is mostly see-through, or has no
+  // colour in common, has no background colour to give (a few pixels of the
+  // figure that happen to touch the border are not one).
   function guessKey(src, width, height) {
     if (!(width > 0) || !(height > 0) || src.length < width * height * 4) return null;
     const bins = new Map();
+    let border = 0;
     const take = (x, y) => {
       const i = (y * width + x) * 4;
+      border++;
       if (src[i + 3] < 128) return;
       const bin = ((src[i] >> 4) << 8) | ((src[i + 1] >> 4) << 4) | (src[i + 2] >> 4);
       const sum = bins.get(bin) || { n: 0, r: 0, g: 0, b: 0 };
@@ -77,11 +86,12 @@
     }
     let best = null;
     for (const sum of bins.values()) if (!best || sum.n > best.n) best = sum;
-    return best ? { r: Math.round(best.r / best.n), g: Math.round(best.g / best.n), b: Math.round(best.b / best.n) } : null;
+    if (!best || best.n < border / 4) return null;
+    return { r: Math.round(best.r / best.n), g: Math.round(best.g / best.n), b: Math.round(best.b / best.n) };
   }
 
-  // The pixels that can be reached from the image's edge through pixels closer
-  // to the key than `limit` (or already transparent), as 1s in a width x height table.
+  // The pixels that can be reached from the image's border through pixels
+  // marked in `near`, as 1s in a width x height table.
   function reachable(near, width, height) {
     const reached = new Uint8Array(width * height);
     const stack = new Int32Array(width * height);
@@ -124,16 +134,39 @@
     const s = clean(settings);
     const limit = s.tolerance + s.softness;
     const dist = new Float32Array(n);
-    const near = new Uint8Array(n);
+    const within = new Uint8Array(n);
     for (let p = 0; p < n; p++) {
       const i = p * 4;
+      // A pixel that is already transparent counts as background.
       dist[p] = src[i + 3] === 0 ? 0 : distance(src[i], src[i + 1], src[i + 2], s.key);
-      near[p] = dist[p] < limit || dist[p] <= s.tolerance ? 1 : 0;
+      within[p] = dist[p] <= s.tolerance ? 1 : 0;
     }
-    const reached = s.mode === 'edges' ? reachable(near, width, height) : near;
+    // 1: removed. 2 and 3: the first and second pixel out from what was
+    // removed, if within the soft reach; they fade. 0: kept whole.
+    const mark = s.mode === 'edges' ? reachable(within, width, height) : within;
+    if (s.softness > 0) {
+      for (let ring = 2; ring <= 3; ring++) {
+        for (let p = 0; p < n; p++) {
+          if (mark[p] || !(dist[p] < limit)) continue;
+          const x = p % width;
+          const y = (p - x) / width;
+          let touches = false;
+          for (let dy = -1; dy <= 1 && !touches; dy++) {
+            for (let dx = -1; dx <= 1 && !touches; dx++) {
+              const nx = x + dx;
+              const ny = y + dy;
+              if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+              const m = mark[ny * width + nx];
+              touches = m >= 1 && m < ring;
+            }
+          }
+          if (touches) mark[p] = ring;
+        }
+      }
+    }
     for (let p = 0; p < n; p++) {
       const i = p * 4;
-      const k = reached[p] ? keep(dist[p], s.tolerance, s.softness) : 1;
+      const k = mark[p] === 1 ? 0 : mark[p] ? keep(dist[p], s.tolerance, s.softness) : 1;
       if (k > 0 && k < 1 && s.clean) {
         // A half-kept pixel is the key colour mixed in: take that part out.
         dst[i] = clamp(Math.round((src[i] - (1 - k) * s.key.r) / k), 0, 255);

@@ -19,6 +19,11 @@ ES-moduler, inget `fetch` i appens egna flöden).
   geometri (träffa, lägga till, flytta, ta bort punkter).
 - `src/select.js`: ren markeringsgeometri: en markering är en kontur (lista punkter; en rektangel är
   fyra), och flytt, vridning och skalning är en matris runt konturens mitt.
+- `src/matte.js`: ren bakgrundsborttagning: avstånd till en nyckelfärg, flodfyllning från bildens
+  kant, mjuk kant, nyckelfärgen urtagen ur halvgenomskinliga pixlar; gissa nyckelfärg ur kanten;
+  kopiera ett lagers alfa till ett annat.
+- `src/filters.js`: rena filter: pixlar, oskärpa (tre lådfilter åt varje håll på förmultiplicerade
+  värden), skärpa (oskarp mask), brus med frö, scanlines.
 - `src/app.js`: gränssnitt, ritning, verktyg, in och ut. `window.ImageEditor` finns för prov från
   konsolen (`openUrl(url)` öppnar en bild utan fildialog, `addUrl(url)` lägger den som nytt lager,
   `buildImage('png' | 'jpeg' | 'webp', kvalitet)` ger filen utan spardialog).
@@ -47,6 +52,28 @@ ES-moduler, inget `fetch` i appens egna flöden).
   bakar in en kvarglömd ändring i steget, men det ska aldrig behövas. **En hanterare som läser ett
   fält måste läsa det före `begin()`**: tillämpningen ritar om fälten (namn, opacitet och
   blandningsläge tappades så, hittat av testerna 2026-11-16).
+- **"Visas men är inte tillämpat" är generellt** sedan etapp 4: `adjust` har en `kind`, och tabellen
+  `SHOWN` säger för varje sort (colour, matte, filter) hur den ritas, om den ändrar något, hur
+  inställningarna nollställs, tas undan och ges tillbaka, och vad statusraden ska säga. En ny
+  panel av samma slag är en ny rad i `SHOWN` och ett anrop till `adjustChanged(kind)`; börja
+  hanteraren med `beginShown(kind)` och läs fältets värde FÖRE det (samma fälla som i etapp 2,
+  hittad igen av testerna i etapp 4).
+- **En visad ändring inom en mjuk markering blandas med lagret som det var**: lagret med
+  markeringen urskuren, plus den ändrade bilden beskuren till markeringen (`lighter`). Att lägga
+  den ena över den andra fungerar inte för ändringar som gör pixlar genomskinliga.
+- **Bakgrundsborttagningen sprider sig bara genom pixlar inom toleransen**; den mjuka konturen
+  gäller de två pixlarna närmast det borttagna. Första versionen spred sig genom allt inom
+  tolerans + mjukhet och åt upp ett vitt förkläde på vit bakgrund (UI-granskaren såg det; min
+  mätpunkt mitt på förklädet höll). Lärdom: mät en yta, inte en punkt.
+- **Nyckelfärgen gissas bara när användaren ber om det** (första ändringen för en bild, eller From
+  the border), aldrig under ritningen, och behålls efter Apply. Gissningen kräver att färgen täcker
+  en fjärdedel av hela kanten; annars vägras den (annars togs klänningens svarta nederkant som
+  "bakgrund" efter en första borttagning).
+- En canvasbakgrund i CSS med en ogenomskinlig gradient täcker `background-color`: färgrutan visade
+  aldrig färgen förrän `background-image` sattes till `none`. Testerna såg bara stilvärdet.
+- "Save each layer" väljer mapp först, läser vad som finns i den och skriver aldrig över.
+- Mätt i Chrome 2026-11-17 på 1024 × 1024: bakgrundsborttagning 0,1 s, oskärpa 0,6 s, alla filter
+  0,7 s per omritning.
 - **Markeringen** är `state.sel` (`{ points, feather }` eller null). Den ritas till en maskcanvas
   (`selMask()`, mjuk kant med canvasens blur-filter) som begränsar pensel, suddgummi och ljus och
   färg. Den är inget ångra-steg; ett steg som flyttat den bär `selBefore`/`selAfter`, och en bild

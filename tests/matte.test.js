@@ -95,6 +95,30 @@ test('the soft edge: half kept, and the key colour is taken out of it', () => {
   assert.ok(cleaned[4] < 10, 'grey that was half white is nearly black once the white is out: ' + cleaned[4]);
 });
 
+test('the soft edge fades the outline only: a part of the figure near the colour is not thinned', () => {
+  // w white, g grey (about 50 from white), r red. The grey block in the middle is cut off from the background by red.
+  const img = image(['wwwwwwwww', 'wgrrrrrgw', 'wgrgggrgw', 'wgrrrrrgw', 'wwwwwwwww']);
+  const want = ['000000000', '0s11111s0', '0s11111s0', '0s11111s0', '000000000'];
+  const out = Matte.apply(img.data, 9, 5, { key: { r: 255, g: 255, b: 255 }, tolerance: 5, softness: 60, mode: 'edges', clean: false });
+  assert.deepEqual(alphas(out, 9), want, 'grey next to the removed white fades, grey inside the red does not');
+  const everywhere = Matte.apply(img.data, 9, 5, { key: { r: 255, g: 255, b: 255 }, tolerance: 5, softness: 60, mode: 'all', clean: false });
+  assert.deepEqual(alphas(everywhere, 9), want, 'everywhere too: nothing white is next to the inner grey');
+});
+
+test('from the edges: the colour does not spread through pixels that are only within the soft reach', () => {
+  // A white room inside the figure, joined to the background by a grey doorway.
+  const img = image(['wwwwwww', 'wrrgrrw', 'wrwwwrw', 'wrwwwrw', 'wrwwwrw', 'wrrrrrw', 'wwwwwww']);
+  const out = Matte.apply(img.data, 7, 7, { key: { r: 255, g: 255, b: 255 }, tolerance: 5, softness: 60, mode: 'edges', clean: false });
+  assert.deepEqual(alphas(out, 7), ['0000000', '011s110', '0100010', '0111110', '0111110', '0111110', '0000000'],
+    'the doorway fades and the row right behind it goes, the room beyond stays');
+});
+
+test('the soft reach is two pixels deep and no more', () => {
+  const img = image(['wgggggr']);
+  const out = Matte.apply(img.data, 7, 1, { key: { r: 255, g: 255, b: 255 }, tolerance: 5, softness: 60, mode: 'all', clean: false });
+  assert.deepEqual(alphas(out, 7), ['0ss1111']);
+});
+
 test('a pixel that is already transparent stays so and lets the background through', () => {
   const img = image(['w.w', 'r.r', 'www']);
   const out = Matte.apply(img.data, 3, 3, { ...hard, mode: 'edges' });
@@ -120,6 +144,14 @@ test('guessKey: the most common colour along the sides', () => {
   assert.equal(Matte.guessKey(clear.data, 3, 3), null);
   const one = image(['g']);
   assert.deepEqual(Matte.guessKey(one.data, 1, 1), { r: 128, g: 128, b: 128 });
+});
+
+test('guessKey gives nothing when no colour covers a good part of the border', () => {
+  // Mostly see-through, with a little of the figure touching the bottom.
+  const cut = image(['......', '..rr..', '..rr..', '..rr..']);
+  assert.equal(Matte.guessKey(cut.data, 6, 4), null);
+  const stillThere = image(['wwwwww', 'w.rr.w', 'w.rr.w', 'wwrrww']);
+  assert.deepEqual(Matte.guessKey(stillThere.data, 6, 4), { r: 255, g: 255, b: 255 });
 });
 
 test('guessKey averages colours that are nearly the same', () => {

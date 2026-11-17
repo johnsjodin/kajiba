@@ -30,10 +30,9 @@
     const name = String(text === undefined || text === null ? '' : text)
       .replace(/./gsu, (ch) => (invisible(ch.codePointAt(0)) ? ' ' : ch))
       .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, MAX_NAME)
       .trim();
-    return name || fallback;
+    // Cut by whole characters, so that an emoji at the end is not cut in half.
+    return Array.from(name).slice(0, MAX_NAME).join('').trim() || fallback;
   }
 
   // The layer `base` with the usable parts of `props` laid over it.
