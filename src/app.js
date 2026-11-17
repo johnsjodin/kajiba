@@ -1,4 +1,4 @@
-/* global Seq, History, Settings, Crop, Colour, Project, MP4, WebM, Gif, WebP */
+/* global Seq, History, Settings, Crop, Colour, Project, Yuv, MP4, WebM, Gif, WebP */
 (function () {
   'use strict';
 
@@ -1035,13 +1035,23 @@
     encoder.configure(config);
 
     const sheet = new OffscreenCanvas(width, height);
-    const ctx = sheet.getContext('2d');
+    const ctx = sheet.getContext('2d', { willReadFrequently: true });
+    // For MP4 the encoder is handed limited-range YUV, not the canvas: given RGB,
+    // Chrome's H.264 encoder writes the full range without saying so in the
+    // file, and the video plays about 6 levels too light (measured 2026-11-17).
+    // Its VP9 encoder converts and marks the stream itself, so WebM takes the canvas.
+    const matrix = Yuv.matrixFor(height);
     try {
       for (let i = 0; i < n; i++) {
         if (failure) throw failure;
         const at = Seq.locate(state.clips, i);
         paintAt(ctx, 0, 0, width, height, at);
-        const frame = new VideoFrame(sheet, { timestamp: Math.round((i * 1e6) / rate), duration: Math.round(1e6 / rate) });
+        const timing = { timestamp: Math.round((i * 1e6) / rate), duration: Math.round(1e6 / rate) };
+        const frame = format === 'mp4'
+          ? new VideoFrame(Yuv.fromRgba(ctx.getImageData(0, 0, width, height).data, width, height, matrix), {
+            format: 'I420', codedWidth: width, codedHeight: height, colorSpace: Yuv.colourSpace(matrix), ...timing,
+          })
+          : new VideoFrame(sheet, timing);
         encoder.encode(frame, { keyFrame: i % KEY_FRAME_EVERY === 0 });
         frame.close();
         while (encoder.encodeQueueSize > 8) await new Promise((r) => setTimeout(r, 5));
@@ -1055,7 +1065,7 @@
     if (samples.length !== n) throw new Error('The encoder returned ' + samples.length + ' frames for ' + n);
     samples.sort((a, b) => a.time - b.time);
     const file = format === 'mp4'
-      ? MP4.mux({ width, height, fps: rate, avcC, samples })
+      ? MP4.mux({ width, height, fps: rate, avcC, samples, colour: Yuv.codes(matrix) })
       : WebM.mux({ width, height, fps: rate, codec: codecName, samples });
     return new Blob([file], { type: VIDEO_FORMATS[format].mime });
   }
