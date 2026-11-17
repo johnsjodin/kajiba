@@ -75,10 +75,10 @@
         <dt>Undo steps</dt><dd id="ro-undo">-</dd>
       </dl>
     </div>
-    <p id="help">The wheel zooms. Hold Space and drag, or drag with the middle button, to move the view. B brush, E eraser, I pipette, V move, M select, L lasso, C crop. [ and ] change the brush size. A dropped or pasted image becomes a new layer.</p>
+    <p id="help">The wheel zooms. Hold Space and drag, or drag with the middle button, to move the view. B brush, E eraser, I pipette, V move, M select, L lasso, C crop, H compare. [ and ] change the brush size. A dropped or pasted image becomes a new layer.</p>
   </section>
 
-  <aside id="tools" aria-label="Layers, selection, light and colour, background, filters, crop, image and canvas">
+  <aside id="tools" aria-label="Layers, selection, light and colour, background, filters, mask, crop, image, canvas and many files">
     <fieldset>
       <legend>Layers</legend>
       <div class="row">
@@ -104,6 +104,7 @@
         <span class="slider"><input id="layer-opacity" type="range" min="0" max="100" step="1" value="100"><output aria-hidden="true" id="layer-opacity-out" for="layer-opacity">100%</output></span>
       </label>
       <label class="wide">Blend mode <select id="layer-blend"></select></label>
+      <button id="btn-peek" aria-pressed="false" title="Show the image without the active layer, to compare; press again to bring it back (H)">Compare</button>
     </fieldset>
 
     <fieldset>
@@ -255,6 +256,26 @@
     </fieldset>
 
     <fieldset>
+      <legend>Mask</legend>
+      <p class="note">For an inpainting tool: paint on a layer of its own what should be redone. What is painted on the active layer is the mask.</p>
+      <div class="row">
+        <button id="btn-mask-new" title="Add a layer to paint the mask on, above the active layer">New mask layer</button>
+      </div>
+      <label class="check"><input id="mask-invert" type="checkbox"> Black where it is painted</label>
+      <div class="row">
+        <button id="btn-mask-save" title="Save a black and white picture of what is painted on the active layer: white where it is painted">Save mask</button>
+        <button id="btn-mask-copy" title="Copy that picture to the clipboard">Copy mask</button>
+      </div>
+      <div class="sub" role="group" aria-labelledby="mask-cut-label">
+        <p id="mask-cut-label" class="group-label">Cut the layer below</p>
+        <div class="row">
+          <button id="btn-mask-cut" title="Make the layer below see-through where the active layer is painted">Cut out</button>
+          <button id="btn-mask-keep" title="Make the layer below see-through everywhere except where the active layer is painted">Keep only</button>
+        </div>
+      </div>
+    </fieldset>
+
+    <fieldset>
       <legend>Crop</legend>
       <p id="crop-info" class="note">Drag a rectangle with the Crop tool, or type one.</p>
       <div class="row">
@@ -309,6 +330,29 @@
       <p id="add-info" class="note">No change.</p>
       <button id="btn-extend" title="Make the canvas larger by these amounts">Extend canvas</button>
     </fieldset>
+    <fieldset>
+      <legend>Many files</legend>
+      <p id="batch-info" class="note">No files picked: saved as PNG.</p>
+      <div class="row">
+        <button id="btn-batch-pick" title="Pick the image files to do the same thing to">Pick files</button>
+        <input id="batch-files" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif" multiple hidden>
+      </div>
+      <div class="row">
+        <label>Scale
+          <select id="batch-mode">
+            <option value="none" selected>Not at all</option>
+            <option value="percent">To percent</option>
+            <option value="width">To width</option>
+            <option value="height">To height</option>
+            <option value="longest">Longest side to</option>
+          </select>
+        </label>
+        <label>Value <input id="batch-value" type="number" min="1" max="8192" step="1" value="50"></label>
+      </div>
+      <label class="check" title="Each file is cropped to the rectangle in the Crop group before it is scaled"><input id="batch-crop" type="checkbox"> Crop to the crop rectangle first</label>
+      <p class="note">The files are saved in the format beside Save, into a folder you pick. Nothing in it is overwritten.</p>
+      <button id="btn-batch-save" title="Do this to every picked file and save the results">Save the files</button>
+    </fieldset>
   </aside>
 </main>
 
@@ -323,6 +367,7 @@
 <script src="src/matte.js"></script>
 <script src="src/filters.js"></script>
 <script src="src/batch.js"></script>
+<script src="src/mask.js"></script>
 <script src="src/app.js"></script>
 </body>
 </html>

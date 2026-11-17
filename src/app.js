@@ -1,4 +1,4 @@
-/* global Layers, Geom, Values, Undo, Adjust, Select, Matte, Filters, Batch */
+/* global Layers, Geom, Values, Undo, Adjust, Select, Matte, Filters, Batch, Mask */
 (function () {
   'use strict';
 
@@ -37,6 +37,7 @@
 
   let drag = null;        // the pointer action in progress; kept here, not in pointer capture
   let spaceDown = false;
+  let peek = false;       // the view leaves the active layer out, for a look at what is under it
   let fitted = true;      // the view still shows the whole image, so it follows the window's size
   let compDirty = true;
   let renderQueued = false;
@@ -86,6 +87,7 @@
   function drawLayers(ctx) {
     for (const layer of state.doc.layers) {
       if (!layer.visible || layer.opacity <= 0) continue;
+      if (peek && layer.id === state.doc.active) continue;
       ctx.globalAlpha = layer.opacity;
       ctx.globalCompositeOperation = layer.blend;
       ctx.drawImage(state.pix.get(layer.id), 0, 0);
@@ -120,6 +122,7 @@
   // changed, or is 'all'.
   function commit(label, changed, extra) {
     let ids = changed === 'all' ? state.doc.layers.map((layer) => layer.id) : changed;
+    peek = false;
     droppedAdjust = null;
     // Light and colour changes that were still only shown become part of this
     // step, so that what is on screen and what is recorded never part ways.
@@ -160,6 +163,7 @@
     const was = state.doc;
     adjust = null;
     xform = null;
+    peek = false;
     droppedAdjust = null;
     for (const kind of Object.values(SHOWN)) kind.reset();
     const s = entry.state;
@@ -394,6 +398,8 @@
         if (layer.id !== state.doc.active) {
           settlePending(true);
           droppedAdjust = null;
+          peek = false;
+          compDirty = true;
         }
         // Which layer is active is not an undo step of its own; it travels with the next one.
         state.doc = Layers.setActive(state.doc, layer.id);
@@ -469,6 +475,18 @@
     $('btn-save-layers').disabled = none;
     for (const key of FILTER_SLIDERS) $('fx-' + key).disabled = !adjustable;
     $('fx-gap').disabled = !adjustable || fxSettings.scanlines === 0; // nothing to space out without lines
+    // Mask: the active layer is the mask; cutting needs a layer below it.
+    for (const id of ['btn-mask-new', 'btn-mask-save', 'btn-mask-copy', 'mask-invert']) $(id).disabled = none;
+    $('btn-mask-cut').disabled = none || at <= 0;
+    $('btn-mask-keep').disabled = none || at <= 0;
+    $('btn-peek').disabled = none || count < 2;
+    $('btn-peek').setAttribute('aria-pressed', String(peek));
+    // Many files works with or without an image open.
+    $('btn-batch-pick').disabled = state.busy;
+    $('batch-mode').disabled = state.busy;
+    $('batch-value').disabled = state.busy || $('batch-mode').value === 'none';
+    $('batch-crop').disabled = state.busy || !state.crop;
+    $('btn-batch-save').disabled = state.busy || batchFiles.length === 0;
     for (const id of ['btn-fx-apply', 'btn-fx-reset', 'btn-fx-compare']) $(id).disabled = state.busy || !shownIs('filter');
     $('btn-copy').disabled = none;
     $('btn-save').disabled = none;
@@ -552,6 +570,7 @@
     renderCropFields();
     renderSelection();
     renderShown();
+    renderBatch();
     renderControls();
     requestRender();
   }
@@ -669,6 +688,7 @@
   // it is laid on white.
   function buildImage(format, quality) {
     if (!state.doc) return Promise.reject(new Error('There is no image'));
+    setPeek(false); // what is saved is the whole image
     const kind = Values.saveFormat(format);
     const out = makeCanvas(state.doc.width, state.doc.height);
     const ctx = out.getContext('2d');
@@ -847,6 +867,7 @@
   function setCrop(rect) {
     state.crop = rect;
     renderCropFields();
+    renderBatch();
     renderControls();
     requestRender();
   }
@@ -2005,6 +2026,264 @@
   });
   $('btn-fx-compare').addEventListener('click', () => toggleCompare('filter'));
 
+  // ---------- mask, compare, many files ----------
+
+  // ----- a mask for an inpainting tool -----
+
+  // What is painted on the active layer is the mask: white where it is
+  // painted, black where it is not (or the other way round), as a picture of
+  // the image's size.
+  function buildMask() {
+    if (!state.doc) return Promise.reject(new Error('There is no image'));
+    const layer = Layers.activeLayer(state.doc);
+    const source = state.pix.get(layer.id);
+    const out = makeCanvas(source.width, source.height);
+    const image = source.getContext('2d').getImageData(0, 0, source.width, source.height);
+    const painted = Mask.coverage(image.data);
+    Mask.toImage(image.data.slice(), $('mask-invert').checked, image.data);
+    out.getContext('2d').putImageData(image, 0, 0);
+    return new Promise((resolve, reject) => {
+      out.toBlob((blob) => {
+        if (!blob || blob.type !== 'image/png') reject(new Error('This browser cannot write PNG images'));
+        else resolve({ blob, name: state.name + '-mask.png', width: out.width, height: out.height, painted, layer: layer.name });
+      }, 'image/png');
+    });
+  }
+
+  const maskSaid = (made) => made.width + ' × ' + made.height + ', ' + (Math.round(made.painted * 10) / 10) + '% of ' + made.layer + ' is painted';
+
+  async function saveMask() {
+    if (!ready()) return;
+    settlePending(true);
+    try {
+      const made = await buildMask();
+      if (made.painted === 0) {
+        setStatus('Nothing is painted on ' + made.layer + ', so the mask would be empty. Paint on a layer of its own what should be redone', true);
+        return;
+      }
+      const saved = await saveBlob(made.blob, made.name, 'PNG image', 'image/png', 'png');
+      setStatus(saved ? 'Saved the mask ' + saved + ' (' + maskSaid(made) + ')' : 'Save cancelled');
+    } catch (err) {
+      setStatus('Could not save the mask: ' + err.message, true);
+    }
+  }
+
+  async function copyMask() {
+    if (!ready()) return;
+    settlePending(true);
+    try {
+      const made = await buildMask();
+      if (made.painted === 0) {
+        setStatus('Nothing is painted on ' + made.layer + ', so the mask would be empty. Paint on a layer of its own what should be redone', true);
+        return;
+      }
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': made.blob })]);
+      setStatus('Copied the mask to the clipboard (' + maskSaid(made) + ')');
+    } catch (err) {
+      setStatus('Could not copy the mask: ' + err.message, true);
+    }
+  }
+
+  // A layer to paint the mask on: above the active one, see-through enough to
+  // show the picture under the paint, with the brush in hand.
+  function newMaskLayer() {
+    if (!ready()) return;
+    settlePending(true);
+    state.doc = Layers.set(Layers.add(state.doc, { name: 'Mask' }), state.doc.nextId, { opacity: 0.6 });
+    state.pix.set(state.doc.active, makeCanvas(state.doc.width, state.doc.height));
+    commit('Add mask layer', [state.doc.active]);
+    setTool('brush');
+    setStatus('Added the layer Mask. Paint on it what should be redone, then save or copy the mask');
+  }
+
+  // What is painted on the active layer, cut out of the layer below it (or all but that).
+  function cutWithMask(keep) {
+    if (!ready()) return;
+    const at = Layers.indexOf(state.doc, state.doc.active);
+    if (at <= 0) return;
+    settlePending(true);
+    const mask = Layers.activeLayer(state.doc);
+    const below = state.doc.layers[at - 1];
+    const maskCanvasOf = state.pix.get(mask.id);
+    const maskData = maskCanvasOf.getContext('2d').getImageData(0, 0, maskCanvasOf.width, maskCanvasOf.height).data;
+    if (Mask.coverage(maskData) === 0) {
+      setStatus('Nothing is painted on ' + mask.name + ', so there is nothing to cut with', true);
+      return;
+    }
+    const ctx = state.pix.get(below.id).getContext('2d');
+    const image = ctx.getImageData(0, 0, maskCanvasOf.width, maskCanvasOf.height);
+    Mask.cut(image.data.slice(), maskData, keep, image.data);
+    ctx.putImageData(image, 0, 0);
+    commit(keep ? 'Keep only the masked part' : 'Cut out the masked part', [below.id]);
+    setStatus(keep ? 'Kept only what ' + mask.name + ' covers of ' + below.name : 'Cut what ' + mask.name + ' covers out of ' + below.name);
+  }
+
+  $('btn-mask-new').addEventListener('click', newMaskLayer);
+  $('btn-mask-save').addEventListener('click', saveMask);
+  $('btn-mask-copy').addEventListener('click', copyMask);
+  $('btn-mask-cut').addEventListener('click', () => cutWithMask(false));
+  $('btn-mask-keep').addEventListener('click', () => cutWithMask(true));
+
+  // ----- compare -----
+
+  // A look at the image without the active layer. Only the view changes: the
+  // layer is not hidden, nothing is recorded, and the next action ends the look.
+  function setPeek(on) {
+    if (peek === on) return;
+    peek = on;
+    compDirty = true;
+    renderControls();
+    requestRender();
+  }
+
+  function togglePeek() {
+    if (!ready() || state.doc.layers.length < 2) return;
+    settlePending(true);
+    setPeek(!peek);
+    setStatus(peek
+      ? 'Showing the image without ' + Layers.activeLayer(state.doc).name + '. Press H or Compare again to bring it back'
+      : 'Showing ' + Layers.activeLayer(state.doc).name + ' again');
+  }
+  $('btn-peek').addEventListener('click', togglePeek);
+
+  // ----- many files -----
+
+  let batchFiles = [];
+
+  function batchJob() {
+    const mode = $('batch-mode').value;
+    return Batch.clean({
+      crop: $('batch-crop').checked && state.crop ? state.crop : null,
+      scale: mode === 'none' ? null : { mode, value: $('batch-value').value },
+    }, Layers.MAX_SIDE);
+  }
+
+  function renderBatch() {
+    const n = batchFiles.length;
+    const job = batchJob();
+    const kind = Values.saveFormat($('save-format').value);
+    const does = [];
+    if (job.crop) does.push('cropped to ' + job.crop.width + ' × ' + job.crop.height + ' at ' + job.crop.x + ', ' + job.crop.y);
+    if (job.scale) does.push(job.scale.mode === 'percent' ? 'scaled to ' + job.scale.value + '%' : 'scaled to ' + job.scale.value + ' pixels (' + (job.scale.mode === 'longest' ? 'longest side' : job.scale.mode) + ')');
+    does.push('saved as ' + kind.label);
+    setText('batch-info', (n ? n + (n === 1 ? ' file' : ' files') + ' picked' : 'No files picked') + ': ' + does.join(', ') + '.');
+  }
+
+  // Does the job to every file and returns the new files, without saving them:
+  // { made: [{ name, blob, width, height }], notes: [what went wrong] }.
+  // \`taken\` holds names (lower case) that must not be used.
+  async function buildBatch(files, job, format, quality, taken, onProgress) {
+    const kind = Values.saveFormat(format);
+    const q = Values.number(quality, 1, 100, 95) / 100;
+    const used = taken || new Set();
+    const made = [];
+    const notes = [];
+    for (const [index, file] of files.entries()) {
+      const shown = Layers.cleanName(file.name, 'image');
+      if (onProgress) onProgress(index + 1, files.length, shown);
+      if (!Values.looksLikeImage(file.name, file.type)) {
+        notes.push(shown + ' is not an image this app can read');
+        continue;
+      }
+      let bitmap;
+      try {
+        bitmap = await createImageBitmap(file);
+      } catch (err) {
+        notes.push('Could not read ' + shown);
+        continue;
+      }
+      try {
+        if (!Layers.validSize(bitmap.width, bitmap.height)) {
+          notes.push(shown + ' is too large (' + bitmap.width + ' × ' + bitmap.height + ')');
+          continue;
+        }
+        const plan = Batch.plan(bitmap.width, bitmap.height, job, Layers.MAX_SIDE);
+        if (!plan) {
+          notes.push(shown + ' (' + bitmap.width + ' × ' + bitmap.height + ') lies outside the crop rectangle');
+          continue;
+        }
+        const canvas = makeCanvas(plan.width, plan.height);
+        const ctx = canvas.getContext('2d');
+        if (!kind.alpha) {
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(0, 0, plan.width, plan.height);
+        }
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(bitmap, plan.crop.x, plan.crop.y, plan.crop.width, plan.crop.height, 0, 0, plan.width, plan.height);
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, kind.mime, kind.lossy ? q : undefined));
+        if (!blob || blob.type !== kind.mime) {
+          notes.push('This browser cannot write ' + shown + ' as ' + kind.label);
+          continue;
+        }
+        made.push({ name: Batch.name(file.name, '', kind.ext, used), blob, width: plan.width, height: plan.height });
+      } finally {
+        bitmap.close();
+      }
+    }
+    return { made, notes };
+  }
+
+  // The folder is picked first, and nothing in it is overwritten.
+  async function saveBatch() {
+    if (state.busy || drag || !batchFiles.length) return;
+    try {
+      let folder = null;
+      const taken = new Set();
+      if (window.showDirectoryPicker) {
+        try {
+          folder = await window.showDirectoryPicker({ mode: 'readwrite' });
+        } catch (err) {
+          if (err.name === 'AbortError') {
+            setStatus('Save cancelled');
+            return;
+          }
+          // The picker could not be shown: fall back to downloads below.
+        }
+      }
+      if (folder) for await (const name of folder.keys()) taken.add(name.toLowerCase());
+      setBusy(true);
+      const { made, notes } = await buildBatch(batchFiles, batchJob(), $('save-format').value, $('save-quality').value, taken,
+        (done, of, name) => setStatus('File ' + done + ' of ' + of + ': ' + name));
+      for (const file of made) {
+        if (folder) {
+          const handle = await folder.getFileHandle(file.name, { create: true });
+          const w = await handle.createWritable();
+          await w.write(file.blob);
+          await w.close();
+        } else {
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(file.blob);
+          a.download = file.name;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+        }
+      }
+      setBusy(false);
+      setStatus('Saved ' + made.length + ' of ' + batchFiles.length + (batchFiles.length === 1 ? ' file ' : ' files ') + (folder ? 'in ' + folder.name : 'as downloads')
+        + (notes.length ? '. ' + notes.join('. ') : ''), notes.length > 0);
+    } catch (err) {
+      setBusy(false);
+      setStatus('Could not save the files: ' + err.message, true);
+    }
+  }
+
+  $('btn-batch-pick').addEventListener('click', () => $('batch-files').click());
+  $('batch-files').addEventListener('change', (ev) => {
+    batchFiles = Array.from(ev.target.files || []);
+    ev.target.value = '';
+    renderBatch();
+    renderControls();
+    setStatus(batchFiles.length + (batchFiles.length === 1 ? ' file' : ' files') + ' picked for Many files');
+  });
+  for (const id of ['batch-mode', 'batch-crop']) {
+    $(id).addEventListener('change', () => {
+      renderBatch();
+      renderControls();
+    });
+  }
+  $('batch-value').addEventListener('input', renderBatch);
+  $('btn-batch-save').addEventListener('click', saveBatch);
+
   // ---------- colour ----------
 
   function setColor(hex) {
@@ -2312,7 +2591,10 @@
   $('btn-redo').addEventListener('click', redo);
   $('btn-copy').addEventListener('click', copyImage);
   $('btn-save').addEventListener('click', save);
-  $('save-format').addEventListener('change', renderControls);
+  $('save-format').addEventListener('change', () => {
+    renderBatch();
+    renderControls();
+  });
 
   window.addEventListener('dragover', (ev) => { ev.preventDefault(); wrap.classList.add('dragover'); });
   window.addEventListener('dragleave', () => wrap.classList.remove('dragover'));
@@ -2481,6 +2763,7 @@
     }
     if (ctrl || ev.altKey || typing(ev) || !state.doc) return;
     if (TOOL_KEYS[key]) setTool(TOOL_KEYS[key]);
+    else if (key === 'h') togglePeek();
     else if (key === '[') nudgeBrush(1 / 1.2);
     else if (key === ']') nudgeBrush(1.2);
     else if (key === '+' || key === '=') zoomBy(BUTTON_STEP);
@@ -2543,6 +2826,8 @@
   window.ImageEditor = {
     state,
     buildLayerImages,
+    buildMask,
+    buildBatch,
     unsaved,
     addImages,
     openUrl: async (url, name) => addImages([await fileFromUrl(url, name)], false),

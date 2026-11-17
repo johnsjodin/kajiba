@@ -1762,3 +1762,197 @@ test('Save each layer: one PNG a layer, with names that are safe and not the sam
   assert.match(h.status(), /^Saved 4 layers as downloads: figure-figure\.png, /);
   assert.equal(h.state.history.entries[h.steps()].label, 'Light and colour', 'what was shown is saved, so it was applied first');
 });
+
+// ---------- mask, compare, many files ----------
+
+const tick = () => new Promise((r) => setImmediate(r));
+
+// The framed figure with a full, opaque layer on top of it, a 20 x 20 hole
+// rubbed in that layer at 10, 10: the top layer is "painted" everywhere else.
+async function withPaintedLayer(h) {
+  await openFramed(h, 'figure.png');
+  await h.app.addImages([{ name: 'paint.png', type: 'image/png', width: 60, height: 40 }], true);
+  selectRect(h, 10, 10, 30, 30);
+  h.key('Delete');
+  h.click('btn-deselect');
+}
+
+test('mask and many files: what can be used when', async () => {
+  const h = start();
+  assert.deepEqual(h.disabled('btn-mask-new', 'btn-mask-save', 'btn-mask-copy', 'mask-invert', 'btn-mask-cut', 'btn-mask-keep', 'btn-peek'), new Array(7).fill(true));
+  assert.deepEqual(h.disabled('btn-batch-pick', 'batch-mode', 'batch-value', 'batch-crop', 'btn-batch-save'), [false, false, true, true, true], 'Many files needs no open image');
+  await openFramed(h);
+  assert.deepEqual(h.disabled('btn-mask-new', 'btn-mask-save', 'btn-mask-copy', 'mask-invert'), [false, false, false, false]);
+  assert.deepEqual(h.disabled('btn-mask-cut', 'btn-mask-keep', 'btn-peek'), [true, true, true], 'these need a layer below');
+  h.click('btn-layer-add');
+  assert.deepEqual(h.disabled('btn-mask-cut', 'btn-mask-keep', 'btn-peek'), [false, false, false]);
+});
+
+test('New mask layer: a see-through layer on top, with the brush in hand', async () => {
+  const h = start();
+  await openFramed(h);
+  h.key('c');
+  h.click('btn-mask-new');
+  assert.deepEqual(h.names(), ['figure', 'Mask']);
+  assert.equal(h.state.doc.active, 2);
+  assert.equal(h.state.doc.layers[1].opacity, 0.6);
+  assert.equal(h.state.tool, 'brush');
+  assert.equal(h.state.history.entries[h.steps()].label, 'Add mask layer');
+  h.click('btn-undo');
+  assert.deepEqual(h.names(), ['figure']);
+});
+
+test('the mask is what is painted on the active layer; an empty one is refused', async () => {
+  const h = start();
+  await withPaintedLayer(h);
+  const made = await h.app.buildMask();
+  assert.equal(made.name, 'figure-mask.png');
+  assert.deepEqual([made.width, made.height, made.layer], [60, 40, 'paint']);
+  assert.ok(Math.abs(made.painted - ((2400 - 400) / 2400) * 100) < 1e-6, 'all but the 20 x 20 hole: ' + made.painted);
+  h.click('btn-mask-save');
+  await tick();
+  await tick();
+  assert.equal(h.status(), 'Saved the mask figure-mask.png (60 × 40, 83.3% of paint is painted)');
+  h.click('btn-mask-copy');
+  await tick();
+  await tick();
+  assert.equal(h.status(), 'Copied the mask to the clipboard (60 × 40, 83.3% of paint is painted)');
+  assert.equal(h.clipboard.written.length, 1);
+  assert.equal(h.app.unsaved(), true, 'a mask saved is not the image saved');
+
+  h.click('btn-layer-add');
+  h.click('btn-mask-save');
+  await tick();
+  assert.equal(h.status(), 'Error: Nothing is painted on Layer 3, so the mask would be empty. Paint on a layer of its own what should be redone');
+  h.click('btn-mask-copy');
+  await tick();
+  assert.equal(h.clipboard.written.length, 1, 'nothing more was copied');
+});
+
+test('Cut out and Keep only change the layer below where the active layer is painted', async () => {
+  const h = start();
+  await withPaintedLayer(h);
+  const below = () => h.state.pix.get(1);
+  const steps = h.steps();
+  h.click('btn-mask-cut');
+  assert.equal(h.steps(), steps + 1);
+  assert.equal(h.status(), 'Cut what paint covers out of figure');
+  assert.deepEqual(pixelOf(below(), 2, 2), CLEAR, 'under the paint');
+  assert.deepEqual(pixelOf(below(), 12, 12), RED, 'under the hole in the paint');
+  assert.deepEqual(pixelOf(h.state.pix.get(2), 2, 2), patternAt(2, 2), 'the mask layer itself is as it was');
+  h.click('btn-undo');
+  h.click('btn-mask-keep');
+  assert.equal(h.status(), 'Kept only what paint covers of figure');
+  assert.deepEqual(pixelOf(below(), 2, 2), WHITE);
+  assert.deepEqual(pixelOf(below(), 12, 12), CLEAR);
+  h.click('btn-undo');
+
+  h.click('btn-layer-add');
+  const before = h.steps();
+  h.click('btn-mask-cut');
+  assert.equal(h.status(), 'Error: Nothing is painted on Layer 3, so there is nothing to cut with');
+  assert.equal(h.steps(), before);
+  h.row(2).button.click();               // the bottom layer has nothing below it
+  h.$('btn-mask-cut').dispatchEvent(event('click'));
+  assert.equal(h.steps(), before);
+});
+
+test('Compare shows the image without the active layer, records nothing, and ends with the next action', async () => {
+  const h = start();
+  await withPaintedLayer(h);
+  const seen = () => {
+    h.key('i');
+    h.drag([[2, 2]]);
+    return h.state.color;
+  };
+  const top = Values.rgbToHex(...patternAt(2, 2));
+  assert.equal(seen(), top);
+  const steps = h.steps();
+  h.key('h');
+  assert.equal(h.$('btn-peek').getAttribute('aria-pressed'), 'true');
+  assert.equal(h.status(), 'Showing the image without paint. Press H or Compare again to bring it back');
+  assert.equal(seen(), '#ffffff', 'the layer below shows');
+  assert.equal(h.state.doc.layers[1].visible, true, 'the layer is not hidden');
+  assert.equal(h.steps(), steps);
+  h.click('btn-peek');
+  assert.equal(h.$('btn-peek').getAttribute('aria-pressed'), 'false');
+  assert.equal(seen(), top);
+
+  h.key('h');
+  h.click('btn-layer-add');              // any action ends the look
+  assert.equal(h.$('btn-peek').getAttribute('aria-pressed'), 'false');
+  h.click('btn-undo');
+  h.key('h');
+  h.row(1).button.click();               // so does picking another layer
+  assert.equal(h.$('btn-peek').getAttribute('aria-pressed'), 'false');
+  h.key('h');
+  await h.app.buildImage('png');         // and what is saved is the whole image
+  assert.equal(h.$('btn-peek').getAttribute('aria-pressed'), 'false');
+  assert.equal(h.key('h', {}, h.$('layer-name')).defaultPrevented, false);
+  assert.equal(h.$('btn-peek').getAttribute('aria-pressed'), 'false', 'H in a text box is a letter');
+});
+
+const Values = require('../src/values.js');
+
+// Picks files in the Many files group the way the file dialog would.
+function pickBatch(h, files) {
+  h.$('batch-files').files = files;
+  h.$('batch-files').dispatchEvent(event('change'));
+}
+
+test('Many files: the line says what will be done, and follows the controls', async () => {
+  const h = start();
+  assert.equal(h.$('batch-info').textContent, 'No files picked: saved as PNG.');
+  pickBatch(h, [png('a.png', 100, 80), png('b.png', 50, 50)]);
+  assert.equal(h.$('batch-info').textContent, '2 files picked: saved as PNG.');
+  assert.equal(h.status(), '2 files picked for Many files');
+  assert.deepEqual(h.disabled('btn-batch-save', 'batch-value'), [false, true]);
+  h.type('batch-mode', 'percent');
+  assert.equal(h.$('batch-value').disabled, false);
+  assert.equal(h.$('batch-info').textContent, '2 files picked: scaled to 50%, saved as PNG.');
+  h.type('batch-mode', 'longest');
+  h.type('batch-value', 256, 'input');
+  assert.equal(h.$('batch-info').textContent, '2 files picked: scaled to 256 pixels (longest side), saved as PNG.');
+  h.type('save-format', 'webp');
+  assert.equal(h.$('batch-info').textContent, '2 files picked: scaled to 256 pixels (longest side), saved as WebP.');
+
+  await h.open(100, 80);
+  assert.equal(h.$('batch-crop').disabled, true, 'no crop rectangle yet');
+  h.type('crop-w', 40);
+  assert.equal(h.$('batch-crop').disabled, false);
+  h.$('batch-crop').click();
+  assert.equal(h.$('batch-info').textContent, '2 files picked: cropped to 40 × 80 at 0, 0, scaled to 256 pixels (longest side), saved as WebP.');
+  h.key('Escape');
+  assert.equal(h.$('batch-info').textContent, '2 files picked: scaled to 256 pixels (longest side), saved as WebP.', 'no rectangle, no crop');
+});
+
+test('Many files: every file gets the same treatment, a size of its own and a name that is free', async () => {
+  const h = start();
+  const files = [png('one.png', 100, 80), png('..\\two<x>.jpg', 50, 200), png('ONE.png', 10, 10),
+    { name: 'broken.png', type: 'image/png', broken: true }, { name: 'notes.txt', type: 'text/plain' }, png('huge.png', 9000, 10)];
+  const seen = [];
+  const { made, notes } = await h.app.buildBatch(files, { scale: { mode: 'longest', value: 40 } }, 'webp', 90, new Set(['one.webp']),
+    (done, of, name) => seen.push(done + '/' + of + ' ' + name));
+  assert.deepEqual(made.map((f) => [f.name, f.width, f.height, f.blob.type]),
+    [['one-2.webp', 40, 32, 'image/webp'], ['twox.webp', 10, 40, 'image/webp'], ['ONE-3.webp', 40, 40, 'image/webp']]);
+  assert.deepEqual(notes, ['Could not read broken.png', 'notes.txt is not an image this app can read', 'huge.png is too large (9000 × 10)']);
+  assert.equal(seen.length, 6);
+  assert.equal(seen[0], '1/6 one.png');
+
+  const cropped = await h.app.buildBatch([png('a.png', 100, 80), png('small.png', 20, 20)], { crop: { x: 30, y: 30, width: 50, height: 40 } }, 'png');
+  assert.deepEqual(cropped.made.map((f) => [f.name, f.width, f.height]), [['a.png', 50, 40]]);
+  assert.deepEqual(cropped.notes, ['small.png (20 × 20) lies outside the crop rectangle']);
+});
+
+test('Many files: saving goes file by file and tells what went wrong', async () => {
+  const h = start();
+  pickBatch(h, [png('one.png', 100, 80), { name: 'broken.png', type: 'image/png', broken: true }]);
+  h.type('batch-mode', 'percent');
+  h.click('btn-batch-save');
+  for (let i = 0; i < 6; i++) await tick();
+  assert.equal(h.status(), 'Error: Saved 1 of 2 files as downloads. Could not read broken.png');
+  assert.equal(h.state.busy, false);
+  assert.equal(h.$('btn-batch-save').disabled, false);
+  pickBatch(h, []);
+  assert.equal(h.$('btn-batch-save').disabled, true);
+});
