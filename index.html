@@ -18,9 +18,8 @@
   <nav id="menus" aria-label="Generate, channels and split">
     <details class="menu" name="menu" id="menu-generate">
       <summary title="Make a new sound from nothing: a beep, a sweep or noise">Generate</summary>
-      <div class="menu-panel" data-apply="btn-generate">
+      <div class="menu-panel" data-apply="btn-generate" title="Makes a beep, a sweep or noise from nothing, for clicks, alarms and lasers.">
         <p class="group-label">Generate</p>
-        <p class="note">Makes a beep, a sweep or noise from nothing, for clicks, alarms and lasers.</p>
         <div class="row">
           <label title="The shape of the tone. Sine is soft and pure, square and saw are buzzy like old games, triangle is in between, noise is hiss">Wave
             <select id="gen-wave">
@@ -46,9 +45,8 @@
     </details>
     <details class="menu" name="menu" id="menu-channels">
       <summary title="Mono or stereo, and which side is which. Always the whole file">Channels</summary>
-      <div class="menu-panel">
+      <div class="menu-panel" title="Mono is one channel, stereo is left and right. These change the whole file.">
         <p class="group-label">Channels</p>
-        <p class="note">Mono is one channel, stereo is left and right. These change the whole file.</p>
         <button id="btn-mono" title="Mix left and right into one channel. Halves the file size">Make mono</button>
         <button id="btn-stereo" title="Give a mono sound a left and a right channel, both the same">Make stereo</button>
         <button id="btn-swap" title="Left becomes right and right becomes left">Swap left and right</button>
@@ -56,9 +54,8 @@
     </details>
     <details class="menu" name="menu" id="menu-split">
       <summary title="Cut a recording with several sounds into one file per sound">Split</summary>
-      <div class="menu-panel" data-apply="btn-split-find">
+      <div class="menu-panel" data-apply="btn-split-find" title="For a file with several sounds and pauses between them: saves each sound as a file of its own.">
         <p class="group-label">Split at silence</p>
-        <p class="note">For a file with several sounds and pauses between them: saves each sound as a file of its own.</p>
         <div class="row">
           <label title="Anything quieter than this counts as silence">Quieter than (dB) <input id="split-db" type="number" min="-90" max="-6" step="1" value="-50"></label>
           <label title="A silence shorter than this does not split the sound">Pause at least (s) <input id="split-pause" type="number" min="0.01" max="60" step="0.05" value="0.2"></label>
@@ -85,18 +82,16 @@
 
 <main>
   <aside id="edit" class="panel" aria-label="Edit">
-    <section class="tool">
+    <section class="tool" title="Remove the selection, or everything except it.">
       <h2>Cut</h2>
-      <p class="note">Remove the selection, or everything except it.</p>
       <div class="row">
         <button id="btn-delete" title="Remove the selected part; what comes after moves up (Delete)">Delete selection</button>
         <button id="btn-crop" title="Remove everything except the selected part">Keep selection only</button>
       </div>
     </section>
 
-    <section class="tool">
+    <section class="tool" title="Trim quiet ends away, add a pause, or mute a part.">
       <h2>Silence</h2>
-      <p class="note">Trim quiet ends away, add a pause, or mute a part.</p>
       <div class="row" data-apply="btn-trim">
         <label title="Anything quieter than this counts as silence. A lower value, like -60, trims less">Quieter than (dB) <input id="trim-db" type="number" min="-90" max="-6" step="1" value="-50"></label>
         <button id="btn-trim" title="Cut away the silence before the first sound and after the last one">Trim silence</button>
@@ -108,9 +103,8 @@
       </div>
     </section>
 
-    <section class="tool">
+    <section class="tool" title="Let the selection rise from silence or sink into it.">
       <h2>Fade and reverse</h2>
-      <p class="note">Let the selection rise from silence or sink into it.</p>
       <div class="row">
         <button id="btn-fade-in" title="The selection starts silent and grows to full volume">Fade in</button>
         <button id="btn-fade-out" title="The selection sinks from full volume to silence">Fade out</button>
@@ -118,22 +112,20 @@
       </div>
     </section>
 
-    <section class="tool">
+    <section class="tool" title="Blends the end into the start, so it can repeat.">
       <h2>Seamless loop</h2>
-      <p class="note">Blends the end into the start, so it can repeat.</p>
       <div class="row" data-apply="btn-seamless">
         <label title="How much of the end is blended into the start. The sound gets this much shorter">Crossfade (s) <input id="loop-seconds" type="number" min="0.01" max="60" step="0.05" value="0.5"></label>
         <button id="btn-seamless" title="For background sounds that play round and round: removes the click where the end meets the start. Tick Loop and play to hear the seam">Make seamless loop</button>
       </div>
     </section>
 
-    <section class="tool">
+    <section class="tool" title="Make it longer or shorter (slower or faster).">
       <div class="tool-head">
         <h2>Length</h2>
         <label class="check" title="Ticked: only the speed changes. Unticked: the pitch follows the speed, like a tape played faster or slower"><input id="len-keep-pitch" type="checkbox" checked> Keep pitch</label>
         <button id="btn-length" aria-label="Apply length" title="Change the length to what is set below">Apply</button>
       </div>
-      <p class="note">Make it longer or shorter (slower or faster).</p>
       <div class="row wide" data-apply="btn-length">
         <label title="The new length in percent: 50 is half as long, 200 twice as long">Percent <input id="len-percent" type="number" min="10" max="1000" step="1" value="100"></label>
         <label title="The new length in seconds">Seconds <input id="len-seconds" type="number" min="0.01" step="0.01"></label>
@@ -141,12 +133,11 @@
       </div>
     </section>
 
-    <section class="tool">
+    <section class="tool" title="Make it sound higher or lower, same length.">
       <div class="tool-head">
         <h2>Pitch</h2>
         <button id="btn-pitch" aria-label="Apply pitch" title="Change the pitch by the steps set below. The length stays the same">Apply</button>
       </div>
-      <p class="note">Make it sound higher or lower, same length.</p>
       <div class="row wide" data-apply="btn-pitch">
         <label title="Steps up or down: 12 is one octave higher, -12 one octave lower">Semitones <input id="pitch-semitones" type="number" min="-24" max="24" step="0.5" value="0"></label>
         <input id="pitch-slider" type="range" min="-12" max="12" step="0.5" value="0" aria-label="Pitch in semitones" title="Steps up or down: 12 is one octave higher, -12 one octave lower">
@@ -178,12 +169,11 @@
   </section>
 
   <aside id="tools" class="panel" aria-label="Export and effects">
-    <section class="tool">
+    <section class="tool" title="Save the sound as a new file.">
       <div class="tool-head">
         <h2>Export</h2>
         <label class="check" title="Save only the selected part, not the whole sound"><input id="export-selection" type="checkbox"> Selection only</label>
       </div>
-      <p class="note">Save the sound as a new file.</p>
       <div class="row">
         <button id="btn-export-wav" aria-label="Export WAV" title="Save as WAV: exact sound, larger file. The usual choice for game sounds">WAV</button>
         <button id="btn-export-mp3" aria-label="Export MP3" title="Save as MP3: much smaller file, slightly lower quality">MP3</button>
@@ -195,13 +185,12 @@
       </div>
     </section>
 
-    <section class="tool">
+    <section class="tool" title="Remove low rumble, high hiss, or both.">
       <div class="tool-head">
         <h2>Filter</h2>
         <button id="btn-filter-preview" aria-label="Preview filter" title="Listen to the result without changing the sound">Preview</button>
         <button id="btn-filter" aria-label="Apply filter" title="Remove what is ticked below from the sound">Apply</button>
       </div>
-      <p class="note">Remove low rumble, high hiss, or both.</p>
       <div class="row" data-apply="btn-filter">
         <label class="check" title="Removes everything deeper than this. 80 to 150 Hz takes away rumble and hum"><input id="filter-bass-on" type="checkbox" checked> Cut bass below</label>
         <input id="filter-bass" type="number" min="20" max="20000" step="10" value="100" aria-label="Cut bass below, in Hz" title="Removes everything deeper than this. 80 to 150 Hz takes away rumble and hum">
@@ -214,14 +203,13 @@
       </div>
     </section>
 
-    <section class="tool">
+    <section class="tool" title="Repeats the sound, quieter each time.">
       <div class="tool-head">
         <h2>Echo</h2>
         <label class="check" title="Ticked: the echoes carry on after the end. Unticked: they are cut off where the sound ends"><input id="echo-tail" type="checkbox" checked> Ring out</label>
         <button id="btn-echo-preview" aria-label="Preview echo" title="Listen to the result without changing the sound">Preview</button>
         <button id="btn-echo" aria-label="Apply echo" title="Add the echo to the sound">Apply</button>
       </div>
-      <p class="note">Repeats the sound, quieter each time.</p>
       <div class="row" data-apply="btn-echo">
         <label title="The time between the repeats">Delay (s) <input id="echo-delay" type="number" min="0.01" max="5" step="0.05" value="0.25"></label>
         <label title="How much of each repeat goes into the next one: higher gives more repeats">Feedback (%) <input id="echo-feedback" type="number" min="0" max="95" step="5" value="40"></label>
@@ -229,14 +217,13 @@
       </div>
     </section>
 
-    <section class="tool">
+    <section class="tool" title="Sounds as if played in a room or a large hall.">
       <div class="tool-head">
         <h2>Reverb</h2>
         <label class="check" title="Ticked: the room sound carries on after the end. Unticked: it is cut off where the sound ends"><input id="room-tail" type="checkbox" checked> Ring out</label>
         <button id="btn-room-preview" aria-label="Preview reverb" title="Listen to the result without changing the sound">Preview</button>
         <button id="btn-room" aria-label="Apply reverb" title="Add the room sound to the sound">Apply</button>
       </div>
-      <p class="note">Sounds as if played in a room or a large hall.</p>
       <div class="row" data-apply="btn-room">
         <label title="How long the room sound takes to die away">Decay (s) <input id="room-decay" type="number" min="0.1" max="10" step="0.1" value="1.5"></label>
         <label title="How large the room is: 50 is a small room, 200 a hall">Size (%) <input id="room-size" type="number" min="50" max="200" step="10" value="100"></label>
@@ -244,25 +231,23 @@
       </div>
     </section>
 
-    <section class="tool">
+    <section class="tool" title="Gritty, lo-fi sound, like an old game console.">
       <div class="tool-head">
         <h2>Bit crush</h2>
         <button id="btn-crush-preview" aria-label="Preview bit crush" title="Listen to the result without changing the sound">Preview</button>
         <button id="btn-crush" aria-label="Apply bit crush" title="Make the sound rough and lo-fi">Apply</button>
       </div>
-      <p class="note">Gritty, lo-fi sound, like an old game console.</p>
       <div class="row" data-apply="btn-crush">
         <label title="Fewer bits is rougher: 8 is an old console, 4 is very harsh, 16 changes nothing">Bits <input id="crush-bits" type="number" min="1" max="16" step="1" value="8"></label>
         <label title="Lower is duller and more metallic. The file keeps its own rate, so it plays and mixes as usual">Sample rate (Hz) <input id="crush-rate" type="number" min="500" max="192000" step="500" value="11000"></label>
       </div>
     </section>
 
-    <section class="tool">
+    <section class="tool" title="Lay another sound on top of this one.">
       <div class="tool-head">
         <h2>Mix in file</h2>
         <button id="btn-mix" title="Lay the chosen sound on top of this one, starting at the cursor or at the start of the selection. The sound gets longer if the other one runs past the end">Mix in at cursor</button>
       </div>
-      <p class="note">Lay another sound on top of this one.</p>
       <div class="row wide" data-apply="btn-mix">
         <label title="How loud the other sound is: 100 is as it is, 50 half as loud">Level (%) <input id="mix-level" type="number" min="1" max="400" step="5" value="100"></label>
         <button id="btn-mix-choose" title="Choose the sound file to lay on top">Choose file</button>

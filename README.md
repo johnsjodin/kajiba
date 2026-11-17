@@ -25,7 +25,7 @@ Open `index.html` in Chrome (double-click it). Drop an audio file on the page or
 - Export to WAV (16 bit) or MP3, whole file or selection only
 - Split at silence: every piece of sound between the pauses is saved as a WAV file of its own, in a folder you choose
 
-Tools apply to the selection if there is one, otherwise to the whole file. Channels always apply to the whole file. Every tool has a line saying what it does, and every button and box a hover text. Filter, Bit crush, Echo, Reverb and Generate have a Preview button that plays the result without changing the sound.
+Tools apply to the selection if there is one, otherwise to the whole file. Channels always apply to the whole file. Hold the pointer over a tool's name, a button or a box to read what it does. Filter, Bit crush, Echo, Reverb and Generate have a Preview button that plays the result without changing the sound.
 
 Every tool is in view: editing in the panel to the left of the sound, export and effects in the panel to the right. Generate, Channels and Split are menus in the header; Escape or a click outside closes a menu.
 

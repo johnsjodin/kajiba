@@ -156,18 +156,17 @@ main { flex: 1; display: flex; min-height: 0; }
 #scope { margin-left: 8px; color: var(--muted); white-space: nowrap; }
 
 .tool {
-  padding: 5px 0 6px;
+  padding: 8px 0 10px;
   border-top: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
   align-items: flex-start;
   min-width: 0;
 }
 .panel .tool:first-child { border-top: 0; }
 .tool h2 { margin: 0; font-size: 14px; font-weight: 600; }
-/* What the tool does, in a line right under its name. */
-.tool > .note { margin-top: -4px; }
+/* What a tool does is its hover text (title on the section), not a line of its own. */
 /* A tool's name with what applies it on the same row. */
 .tool-head { display: flex; align-items: center; gap: 6px; align-self: stretch; }
 .tool-head h2 { flex: 1; }

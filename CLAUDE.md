@@ -28,14 +28,15 @@ Regler som gäller framåt (granskningen 2026-11-16, detaljer i `docs/session-lo
   dag). Vänster (`#edit`): Cut, Silence, Fade, Seamless loop, Length, Pitch. Höger (`#tools`): Export,
   Filter, Echo, Room, Crush, Mix in file. Varje verktyg är en `<section class="tool">`; Apply och
   Preview sitter på rubrikraden (`.tool-head`) för att spara höjd.
-- **Varje verktyg säger vad det gör** (John: "Vad gör 'room'? Ingen vet"): en rad i klartext under
-  rubriken (`p.note`, högst en rad, cirka 48 tecken) och en hovertext (`title`) på varje knapp, fält,
-  reglage och kryssruta (på `label` när fältet ligger i en). Namn beskriver resultatet, inte tekniken
+- **Varje verktyg säger vad det gör, som hovertext** (John: "Vad gör 'room'? Ingen vet", och sedan
+  "Hade hellre sett den beskrivande texten som hover-text"): verktygets beskrivning är `title` på dess
+  `section.tool` (på `.menu-panel` i en meny), och varje knapp, fält, reglage och kryssruta har sin
+  egen `title` (på `label` när fältet ligger i en). Inga förklarande rader i panelerna. Namn beskriver resultatet, inte tekniken
   (Reverb, Bit crush). Fråga för varje ny kontroll: förstår någon som aldrig sett effekten vad som
   händer innan han trycker?
 - **Muspekaren är en pil över all text** (`body { cursor: default }`); bara sifferfält har textmarkör.
-- **Ingen panel får behöva rullas** i Johns fönster (1707 × 912). Vänsterpanelen har cirka 40 px till
-  godo och högerpanelen 27 (mätt med sidan 769 px hög), så en ny rad ryms inte utan vidare. Efter varje ändring i en panel: mät
+- **Ingen panel får behöva rullas** i Johns fönster (1707 × 912). Vänsterpanelen har cirka 120 px till
+  godo och högerpanelen 107 (mätt med sidan 791 px hög). Efter varje ändring i en panel: mät
   `scrollHeight` mot `clientHeight` för båda, tomt och med ett filnamn på 80 tecken, och att ingen rad
   har brutits (se `T.fit()` i sessionsloggen 2026-11-17). Ett nytt sällsynt verktyg blir en meny.
 - **En effekt med inställningar registreras med `effect(applyId, previewId, read)`** i `app.js`: `read`
