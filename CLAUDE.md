@@ -73,6 +73,12 @@ ES-moduler, inget `fetch` i appens egna flöden).
   flodfyllningen börjar. På provbilden gick förklädets skuggor med vid tolerans 5 (sett med
   skärmen på 2026-11-17; nattens kontroll missade det), så standardvärdet är 3. Vid 1 till 4
   försvinner bara små bitar längst ner. Botemedlet för användaren är en markering.
+- **Kanten runt figuren räknas ut som en blandning** (`rimAlpha` i `matte.js`): pixeln närmast
+  det borttagna, och den bakom om den första tonades, får sin alfa ur var den ligger på linjen
+  mellan nyckelfärgen och en renare granne inom två pixlar. Utan det blev en mörkgrön rand kvar
+  runt svart hår på grön bakgrund (4982 grönstuckna pixlar, 1110 efter; mätt 2026-11-17). Det
+  som återstår är grönt som modellen ritat in bredare än två pixlar. Tre pixlars sökning och
+  lösare linjekrav gav under 5 % till och är inte värt risken.
 - `#tools` är `position: relative` för att den dolda hjälptexten (`.visually-hidden`) ska stanna i
   panelen. Utan det blev hela sidan 700 px för hög och gick att rulla.
 - **Nyckelfärgen gissas bara när användaren ber om det** (första ändringen för en bild, eller From

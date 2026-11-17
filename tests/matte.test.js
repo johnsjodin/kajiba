@@ -197,3 +197,47 @@ test('a large flat image does not overflow the stack', () => {
   const out = Matte.apply(data, width, height, { ...hard, mode: 'edges' });
   assert.deepEqual(Matte.count(out), { clear: width * height, soft: 0, solid: 0 });
 });
+
+// ---------- the rim: outline pixels that are the figure mixed with the background ----------
+
+// One row: green background, then the given pixels.
+function onGreen(pixels) {
+  const GREEN = [101, 195, 172, 255];
+  const row = [GREEN, GREEN, GREEN, ...pixels];
+  const data = new Uint8ClampedArray(row.length * 4);
+  row.forEach((px, x) => data.set(px, x * 4));
+  return { data, width: row.length };
+}
+const greenKey = { key: { r: 101, g: 195, b: 172 }, tolerance: 3, softness: 10, mode: 'all', clean: true };
+const BLACK = [20, 20, 20, 255];
+const mix = (a, b, t) => [0, 1, 2].map((c) => Math.round(a[c] * t + b[c] * (1 - t))).concat(255);
+
+test('an outline pixel that is half figure and half background becomes half see-through, in the figure\'s colour', () => {
+  const half = mix(BLACK, [101, 195, 172], 0.5);
+  const img = onGreen([half, BLACK, BLACK, BLACK]);
+  const out = Matte.apply(img.data, img.width, 1, greenKey);
+  const px = Array.from(out.subarray(3 * 4, 4 * 4));
+  assert.ok(Math.abs(px[3] - 128) <= 6, 'alpha ' + px[3]);
+  for (let c = 0; c < 3; c++) assert.ok(Math.abs(px[c] - 20) <= 6, 'the green is out of it: ' + px);
+  assert.deepEqual(Array.from(out.subarray(4 * 4, 5 * 4)), BLACK, 'the figure itself is whole');
+  const kept = Matte.apply(img.data, img.width, 1, { ...greenKey, softness: 0 });
+  assert.equal(kept[3 * 4 + 3], 255, 'no soft outline, no fading');
+});
+
+test('a two-pixel rim fades in steps, and the second pixel only when the first one did', () => {
+  const img = onGreen([mix(BLACK, [101, 195, 172], 0.3), mix(BLACK, [101, 195, 172], 0.7), BLACK, BLACK]);
+  const out = Matte.apply(img.data, img.width, 1, greenKey);
+  assert.ok(Math.abs(out[3 * 4 + 3] - 77) <= 6, 'first ' + out[3 * 4 + 3]);
+  assert.ok(Math.abs(out[4 * 4 + 3] - 179) <= 6, 'second ' + out[4 * 4 + 3]);
+});
+
+test('a pixel that is no mix of the background and its neighbours is left alone', () => {
+  // A white ribbon beside black hair: white is not on the way from green to black.
+  const ribbon = onGreen([WHITE, BLACK, BLACK]);
+  assert.deepEqual(Array.from(Matte.apply(ribbon.data, ribbon.width, 1, greenKey).subarray(3 * 4, 4 * 4)), WHITE);
+  // A dark outline with a dark green cloth behind it: the cloth is the second pixel in, and the first did not fade.
+  const cloth = onGreen([BLACK, mix(BLACK, [101, 195, 172], 0.5), BLACK]);
+  const out = Matte.apply(cloth.data, cloth.width, 1, greenKey);
+  assert.equal(out[3 * 4 + 3], 255);
+  assert.equal(out[4 * 4 + 3], 255);
+});

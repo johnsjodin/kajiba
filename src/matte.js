@@ -121,6 +121,87 @@
     return reached;
   }
 
+  const RIM_MARGIN = 5;   // a purer neighbour is at least this much further from the key
+  const RIM_OFF_LINE = 4; // how far from the line key-to-neighbour a pixel may be and still count as a mix
+  const RIM_FADED = 0.95;
+
+  // How much of each pixel along the outline is figure, 0 to 1 (1 everywhere
+  // else). An outline pixel of a drawn or rendered figure is the figure's
+  // colour mixed with the background's; when a neighbour within two pixels is
+  // further from the key and the pixel lies on the line from the key to that
+  // neighbour, the pixel's place on the line is how much of it is figure.
+  // Only the pixel next to what was removed is looked at, and the one behind
+  // it if the first one faded and it fades less: a rim is one or two pixels.
+  // `mark` is 1 where a pixel was removed.
+  function rimAlpha(src, width, height, key, mark, dist) {
+    const n = width * height;
+    const alpha = new Float32Array(n).fill(1);
+    const touches = (p, test) => {
+      const x = p % width;
+      const y = (p - x) / width;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = x + dx;
+          const ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+          if (test(ny * width + nx)) return true;
+        }
+      }
+      return false;
+    };
+    const unmix = (p) => {
+      const i = p * 4;
+      const cr = src[i] - key.r;
+      const cg = src[i + 1] - key.g;
+      const cb = src[i + 2] - key.b;
+      const x = p % width;
+      const y = (p - x) / width;
+      let best = 1;
+      let bestDist = -1;
+      for (let dy = -2; dy <= 2; dy++) {
+        for (let dx = -2; dx <= 2; dx++) {
+          const nx = x + dx;
+          const ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+          const q = ny * width + nx;
+          if (mark[q] === 1 || src[q * 4 + 3] === 0 || !(dist[q] > dist[p] + RIM_MARGIN) || dist[q] <= bestDist) continue;
+          const fr = src[q * 4] - key.r;
+          const fg = src[q * 4 + 1] - key.g;
+          const fb = src[q * 4 + 2] - key.b;
+          const a = (cr * fr + cg * fg + cb * fb) / (fr * fr + fg * fg + fb * fb);
+          if (!(a > 0 && a < 1)) continue;
+          const off = (Math.sqrt((cr - a * fr) ** 2 + (cg - a * fg) ** 2 + (cb - a * fb) ** 2) / FULL) * 100;
+          if (off > RIM_OFF_LINE) continue;
+          best = a;
+          bestDist = dist[q];
+        }
+      }
+      return best;
+    };
+    const first = [];
+    for (let p = 0; p < n; p++) {
+      if (mark[p] === 1 || src[p * 4 + 3] === 0 || !touches(p, (q) => mark[q] === 1)) continue;
+      first.push(p);
+      alpha[p] = unmix(p);
+    }
+    const isFirst = new Uint8Array(n);
+    for (const p of first) isFirst[p] = 1;
+    const second = [];
+    for (let p = 0; p < n; p++) {
+      if (mark[p] === 1 || isFirst[p] || src[p * 4 + 3] === 0) continue;
+      let lowest = 1;
+      touches(p, (q) => {
+        if (isFirst[q] && alpha[q] < lowest) lowest = alpha[q];
+        return false;
+      });
+      if (lowest >= RIM_FADED) continue;
+      const a = unmix(p);
+      if (a > lowest) second.push([p, a]);
+    }
+    for (const [p, a] of second) alpha[p] = a;
+    return alpha;
+  }
+
   // The image with its background made transparent. Returns `out` (or a new
   // array of the same length). An image whose data does not fit its size comes
   // back unchanged.
@@ -164,9 +245,11 @@
         }
       }
     }
+    const rim = s.softness > 0 ? rimAlpha(src, width, height, s.key, mark, dist) : null;
     for (let p = 0; p < n; p++) {
       const i = p * 4;
-      const k = mark[p] === 1 ? 0 : mark[p] ? keep(dist[p], s.tolerance, s.softness) : 1;
+      let k = mark[p] === 1 ? 0 : mark[p] ? keep(dist[p], s.tolerance, s.softness) : 1;
+      if (rim && rim[p] < k) k = rim[p];
       if (k > 0 && k < 1 && s.clean) {
         // A half-kept pixel is the key colour mixed in: take that part out.
         dst[i] = clamp(Math.round((src[i] - (1 - k) * s.key.r) / k), 0, 255);
