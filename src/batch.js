@@ -90,7 +90,24 @@
     return out;
   }
 
-  const api = { SCALE_MODES, clean, plan, name };
+  // The names the app gives a layer itself: Layers.add ("Layer 3"), New mask
+  // layer and a pasted picture. They say nothing about what is on the layer.
+  const OWN_NAMES = /^(Layer \d+|Mask|Pasted image)$/;
+
+  // What a layer's file is called by "Save each layer", before name() makes it
+  // safe: the layer's own name. A layer that still has a name the app gave it
+  // gets the picture's name in front, so that "Layer 2" from two pictures can be
+  // told apart; a layer without a name is called after the picture. Putting the
+  // picture's name in front of every layer doubled the names of pictures that
+  // were dropped in as layers (anna-neutral-anna-smile.png).
+  function layerBase(picture, layer) {
+    const own = String(layer === undefined || layer === null ? '' : layer).trim();
+    const of = String(picture === undefined || picture === null ? '' : picture);
+    if (!own) return of;
+    return OWN_NAMES.test(own) ? of + '-' + own : own;
+  }
+
+  const api = { SCALE_MODES, clean, plan, name, layerBase };
   root.Batch = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

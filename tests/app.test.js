@@ -73,11 +73,25 @@ test('with no image, only Open and Paste can be used', () => {
   const h = start();
   assert.deepEqual(h.disabled('btn-open', 'btn-paste'), [false, false]);
   for (const id of BUTTONS) assert.equal(h.$(id).disabled, true, id);
-  assert.deepEqual(h.disabled('brush-size', 'layer-name', 'crop-x', 'scale-w', 'add-left', 'save-format'), [true, true, true, true, true, true]);
+  assert.deepEqual(h.disabled('brush-size', 'layer-name', 'crop-x', 'scale-w', 'add-left'), [true, true, true, true, true]);
   assert.equal(h.$('file-name').textContent, 'No image loaded');
   assert.equal(h.$('drop-hint').hidden, false);
   assert.equal(h.$('view').getAttribute('aria-label'), 'No image loaded');
   assert.equal(h.app.unsaved(), false);
+});
+
+test('with no image the format can still be chosen, since Many files saves in it', () => {
+  const h = start();
+  assert.equal(h.$('save-format').disabled, false, 'the format list');
+  assert.equal(h.$('save-quality').disabled, true, 'PNG has no quality');
+  assert.equal(h.$('btn-save').disabled, true, 'there is still nothing to save');
+  assert.match(h.$('batch-info').textContent, /save as PNG\.$/);
+  h.type('save-format', 'webp');
+  assert.equal(h.$('save-quality').disabled, false, 'WebP has a quality');
+  assert.match(h.$('batch-info').textContent, /save as WebP\.$/);
+  assert.equal(h.$('btn-save').disabled, true);
+  h.type('save-format', 'png');
+  assert.equal(h.$('save-quality').disabled, true);
 });
 
 test('opening an image enables what makes sense for one plain layer', async () => {
@@ -1750,16 +1764,17 @@ test('Save each layer: one PNG a layer, with names that are safe and not the sam
   h.click('btn-layer-add');
   h.type('layer-name', '..\\..\\evil');
   const images = await h.app.buildLayerImages();
-  assert.deepEqual(images.map((i) => i.name), ['figure-figure.png', 'figure-Mouth open.png', 'figure-mouth open-2.png', 'figure-evil.png']);
-  const again = await h.app.buildLayerImages(new Set(['figure-figure.png', 'figure-figure-2.png', 'figure-evil.png']));
-  assert.deepEqual(again.map((i) => i.name), ['figure-figure-3.png', 'figure-Mouth open.png', 'figure-mouth open-2.png', 'figure-evil-2.png'],
+  // each layer under its own name: the picture's name is not put in front of it
+  assert.deepEqual(images.map((i) => i.name), ['figure.png', 'Mouth open.png', 'mouth open-2.png', 'evil.png']);
+  const again = await h.app.buildLayerImages(new Set(['figure.png', 'figure-2.png', 'evil.png']));
+  assert.deepEqual(again.map((i) => i.name), ['figure-3.png', 'Mouth open.png', 'mouth open-2.png', 'evil-2.png'],
     'a name that is taken in the folder is never used');
   assert.ok(images.every((i) => i.blob.type === 'image/png'));
   h.type('adj-brightness', 10, 'input');
   h.click('btn-save-layers');
   await new Promise((r) => setImmediate(r));
   await new Promise((r) => setImmediate(r));
-  assert.match(h.status(), /^Saved 4 layers as downloads: figure-figure\.png, /);
+  assert.match(h.status(), /^Saved 4 layers as downloads: figure\.png, /);
   assert.equal(h.state.history.entries[h.steps()].label, 'Light and colour', 'what was shown is saved, so it was applied first');
 });
 
@@ -2068,12 +2083,14 @@ test('Save each layer into a folder never overwrites what is there', async () =>
   const h = start();
   await openFramed(h, 'figure.png');
   h.click('btn-layer-add');
-  const folder = fakeFolder(['FIGURE-figure.png', 'figure-figure-2.png', 'notes.txt']);
+  const folder = fakeFolder(['FIGURE.png', 'figure-2.png', 'notes.txt']);
   h.window.showDirectoryPicker = async () => folder;
   h.click('btn-save-layers');
   await settle();
-  assert.deepEqual(folder.written, ['figure-figure-3.png', 'figure-Layer 2.png']);
-  assert.equal(h.status(), 'Saved 2 layers in out: figure-figure-3.png, figure-Layer 2.png');
+  // the opened picture's layer under its own name (with a number, the name is taken),
+  // and the layer the app named itself with the picture's name in front
+  assert.deepEqual(folder.written, ['figure-3.png', 'figure-Layer 2.png']);
+  assert.equal(h.status(), 'Saved 2 layers in out: figure-3.png, figure-Layer 2.png');
   assert.equal(h.state.busy, false);
 
   h.window.showDirectoryPicker = async () => { const err = new Error('closed'); err.name = 'AbortError'; throw err; };

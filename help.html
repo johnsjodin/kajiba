@@ -148,7 +148,7 @@
   <dd>Asks for a folder, then does the job file by file and writes each result there under the file's own name. The format and quality are the ones beside <span class="ui">Save</span> in the top bar. Nothing in the folder is overwritten: if <code>anna.png</code> is already there, the new one is called <code>anna-2.png</code>. A file that could not be read is skipped and named in the line at the bottom.
     <p class="example"><b>Example:</b> to turn a folder of PNG files into WebP without changing their size: set <span class="ui">Save as</span> to WebP, Scale to Not at all, and save the files into a new folder.</p></dd>
 </dl>
-<p>The format list beside Save can only be changed while a picture is open. To make many files in another format than the one it shows, open any picture first, pick the format, and then save the files.</p>
+<p>The files are saved in the format in the list beside Save. That list can be changed with or without a picture open.</p>
 
 <h3 id="ref-header">The top bar</h3>
 <p>After the menus, the top bar shows the picture's name, its size and how many layers it has, for example <i>anna, 1024 × 1024, 2 layers</i>.</p>
@@ -214,7 +214,7 @@
 <dl class="ref">
   <dt data-for="layer-name">Name</dt>
   <dd>The layer's name in the list, at most 60 characters. Type and press <kbd>Enter</kbd>. The name is also used in file names by <span class="ui">Save each layer</span>.
-    <p class="example"><b>Example:</b> name the layers <i>neutral</i>, <i>smile</i> and <i>angry</i>, and Save each layer writes <code>anna-neutral.png</code>, <code>anna-smile.png</code> and <code>anna-angry.png</code>.</p></dd>
+    <p class="example"><b>Example:</b> name the layers <i>anna-neutral</i>, <i>anna-smile</i> and <i>anna-angry</i>, and Save each layer writes <code>anna-neutral.png</code>, <code>anna-smile.png</code> and <code>anna-angry.png</code>.</p></dd>
 
   <dt data-for="layer-opacity">Opacity</dt>
   <dd>How much of the layer shows: 100 is solid, 0 is invisible, and in between the layers under it show through. Nothing is lost by lowering it: the layer's own pixels stay as they are.
@@ -406,8 +406,8 @@
     <p class="example"><b>Example:</b> layers <i>neutral</i>, <i>smile</i> and <i>angry</i>. Remove the background on neutral and apply; with neutral still active, click Same outline. The line at the bottom says <i>Gave 2 layers the outline of neutral</i>.</p></dd>
 
   <dt data-for="btn-save-layers">Save each layer</dt>
-  <dd>Writes every layer as a PNG file of its own into a folder you choose, named after the picture and the layer. Each layer is saved as its own pixels are: whether it is hidden, its opacity and its blend mode make no difference. Nothing in the folder is overwritten; a name that is taken gets a number added.
-    <p class="example"><b>Example:</b> the picture is called anna and has the layers neutral, smile and angry: the folder gets <code>anna-neutral.png</code>, <code>anna-smile.png</code> and <code>anna-angry.png</code>.</p></dd>
+  <dd>Writes every layer as a PNG file of its own into a folder you choose, under the layer's own name. A layer that still has a name the app gave it (Layer 2, Mask, Pasted image) gets the picture's name in front, so that it can be told from the same layer of another picture. Each layer is saved as its own pixels are: whether it is hidden, its opacity and its blend mode make no difference. Nothing in the folder is overwritten; a name that is taken gets a number added.
+    <p class="example"><b>Example:</b> you dropped <code>anna-neutral.png</code>, <code>anna-smile.png</code> and <code>anna-angry.png</code> on the page, and each became a layer with its file's name: the folder gets three files with those same names. A layer you added yourself and never named, in a picture called anna, becomes <code>anna-Layer 4.png</code>.</p></dd>
 </dl>
 
 <h3 id="ref-filters">Filters</h3>
@@ -505,7 +505,7 @@
   <li>Open <span class="ui">One outline for every layer</span> and click <span class="ui">Same outline</span>. Every other layer now has the same see-through background and the same outline.</li>
   <li>Click <span class="ui">Save each layer</span> and pick a folder. Each expression is saved as a PNG file with a see-through background.</li>
 </ol>
-<p>The files are named after the picture and then the layer. The picture has the name of the file you opened first and each layer the name of its file, so <code>anna-neutral.png</code> and <code>anna-smile.png</code> come out as <code>anna-neutral-anna-neutral.png</code> and <code>anna-neutral-anna-smile.png</code>. For shorter names, click each layer before step 7 and type a short <span class="ui">Name</span> (smile, angry).</p>
+<p>Each file is named after its layer, and each layer has the name of the file it came from, so <code>anna-neutral.png</code> and <code>anna-smile.png</code> come out under those same names. Pick another folder than the one the pictures came from, or the new files get a number added, since nothing is overwritten.</p>
 <p>This only works when the figure stands in the same place in every picture, as it does when the expressions were made from one picture. A mouth that opens wider than the first picture's outline is cut where it sticks out: pick the layer with the largest shape as the giver, if there is one.</p>
 </section>
 
@@ -539,7 +539,7 @@
 <h3>A whole folder at once</h3>
 <p>Thirty portraits at 1024 × 1024 should all be 512 × 512, as WebP, for the game.</p>
 <ol>
-  <li>Open any one of the pictures, so that the format can be chosen, and set <span class="ui">Save as</span> to WebP.</li>
+  <li>Set <span class="ui">Save as</span> to WebP. No picture needs to be open.</li>
   <li>Open the <span class="ui">Many files</span> menu and click <span class="ui">Pick files</span>. Select all thirty.</li>
   <li>Set <span class="ui">Scale</span> to To percent and the box beside it to 50. The line says <i>30 files: scale to 50%, save as WebP.</i></li>
   <li>Click <span class="ui">Save the files</span> and pick an empty folder. The line at the bottom counts the files as they are done.</li>
@@ -580,7 +580,7 @@
   <tr><td>WebP</td><td>Smaller than JPEG at the same quality, and keeps see-through parts. At quality 100 it keeps every pixel exactly, like PNG, in a smaller file.</td><td>The picture goes into a game or onto a web page and the place it goes can read WebP.</td></tr>
 </table>
 <p><span class="ui">Copy</span>, <span class="ui">Save each layer</span>, <span class="ui">Save mask</span> and <span class="ui">Copy mask</span> always make PNG, whatever the list says.</p>
-<p>The app can open PNG, JPEG, WebP, GIF, BMP and AVIF files. The files it writes are named after the picture: <code>anna-edit.png</code> from Save, <code>anna-mask.png</code> from Save mask, <code>anna-smile.png</code> from Save each layer (picture, then layer). Many files keeps each file's own name and changes only the ending.</p>
+<p>The app can open PNG, JPEG, WebP, GIF, BMP and AVIF files. The files it writes are named after the picture: <code>anna-edit.png</code> from Save, <code>anna-mask.png</code> from Save mask, <code>anna-smile.png</code> from Save each layer for a layer called anna-smile (the layer's own name). Many files keeps each file's own name and changes only the ending.</p>
 
 <h2 id="keys">Keyboard and mouse</h2>
 <table>
