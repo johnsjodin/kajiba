@@ -6,6 +6,10 @@ A small browser tool for touching up pictures, made for images from image genera
 
 Open `index.html` in Chrome (double-click it). Drop an image on the page, paste one with Ctrl+V, or click Open.
 
+## Help
+
+`help.html` explains every control, with examples and worked jobs from start to finish. The Help button in the top bar and F1 open it in a new tab.
+
 ## Features
 
 - Open, drop or paste an image. In an open image, a dropped or pasted picture becomes a new layer
@@ -108,6 +112,7 @@ Save and Copy take the whole image with all visible layers merged.
 - Ctrl+A: select all. Ctrl+D: deselect. Delete: clear what is selected
 - Ctrl+Z: undo. Ctrl+Y or Ctrl+Shift+Z: redo
 - Ctrl+S: save. Ctrl+C: copy the image. Ctrl+V: paste an image
+- F1: open the help page
 
 ## Tests
 

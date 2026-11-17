@@ -2819,6 +2819,13 @@
   }
 
   window.addEventListener('keydown', (ev) => {
+    // F1 opens the help page in a new tab: with or without an image, from any
+    // box, and while the app is busy (it changes nothing here).
+    if (ev.key === 'F1') {
+      ev.preventDefault();
+      $('btn-help').click();
+      return;
+    }
     if (state.busy) return;
     const ctrl = ev.ctrlKey || ev.metaKey;
     const key = ev.key.toLowerCase();
