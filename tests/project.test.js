@@ -11,7 +11,7 @@ function sample() {
   const smile = source('smile.mp4', 49);
   const wave = source('wave.mp4', 33);
   const held = Seq.holdAt([clipOf(smile)], 0, 20, 8).clips;
-  const clips = held.concat(Seq.withSpeed(clipOf(wave, { first: 3, last: 30, reverse: true }), 0.5));
+  const clips = held.concat(Seq.withFade(Seq.withSpeed(clipOf(wave, { first: 3, last: 30, reverse: true }), 0.5), 6));
   return { smile, wave, clips };
 }
 
@@ -27,7 +27,8 @@ test('a saved project opens to the same sequence', () => {
   assert.strictEqual(built.clips.length, clips.length);
   const shown = (list) => Array.from({ length: Seq.total(list) }, (_, pos) => {
     const at = Seq.locate(list, pos);
-    return list[at.clip].source.name + ':' + at.frame;
+    const under = at.under ? ' over ' + list[at.under.clip].source.name + ':' + at.under.frame + ' at ' + at.mix.toFixed(3) : '';
+    return list[at.clip].source.name + ':' + at.frame + under;
   });
   assert.deepStrictEqual(shown(built.clips), shown(clips));
   assert.strictEqual(built.clips[1].source, smile, 'the clips use the sources at hand');
@@ -38,8 +39,8 @@ test('the file holds no pictures and no paths, only names and numbers', () => {
   const { clips } = sample();
   const made = Project.make({ clips, fps: 24, crop: null });
   assert.deepStrictEqual(Object.keys(made), ['app', 'version', 'fps', 'crop', 'clips']);
-  assert.deepStrictEqual(made.clips[0], { file: 'smile.mp4', frames: 49, first: 0, last: 19, reverse: false, step: 1, times: 1, hold: false });
-  assert.deepStrictEqual(made.clips[3], { file: 'wave.mp4', frames: 33, first: 3, last: 30, reverse: true, step: 1, times: 2, hold: false });
+  assert.deepStrictEqual(made.clips[0], { file: 'smile.mp4', frames: 49, first: 0, last: 19, reverse: false, step: 1, times: 1, hold: false, fade: 0 });
+  assert.deepStrictEqual(made.clips[3], { file: 'wave.mp4', frames: 33, first: 3, last: 30, reverse: true, step: 1, times: 2, hold: false, fade: 6 });
   assert.strictEqual(made.crop, null);
 });
 
@@ -96,6 +97,9 @@ test('parse turns away a clip that could not be played', () => {
   assert.throws(() => Project.parse(broken((c) => { c.times = 0; })), /speed/);
   assert.throws(() => Project.parse(broken((c) => { c.times = 1e9; })), /speed/);
   assert.throws(() => Project.parse(broken((c) => { c.hold = true; })), /holds more than one frame/);
+  assert.throws(() => Project.parse(broken((c) => { c.fade = -1; })), /fade/);
+  assert.throws(() => Project.parse(broken((c) => { c.fade = 2.5; })), /fade/);
+  assert.throws(() => Project.parse(broken((c) => { c.fade = 100000; })), /fade/);
 });
 
 test('parse turns away a crop that is not a rectangle, and lives without a frame rate', () => {
@@ -114,5 +118,5 @@ test('parse turns away a crop that is not a rectangle, and lives without a frame
 
 test('a project from before speeds and holds opens at normal speed', () => {
   const old = { app: 'video-editor', version: 1, fps: 16, clips: [{ file: 'a.mp4', frames: 10, first: 2, last: 5, reverse: true }] };
-  assert.deepStrictEqual(Project.parse(JSON.stringify(old)).clips, [{ file: 'a.mp4', frames: 10, first: 2, last: 5, reverse: true, step: 1, times: 1, hold: false }]);
+  assert.deepStrictEqual(Project.parse(JSON.stringify(old)).clips, [{ file: 'a.mp4', frames: 10, first: 2, last: 5, reverse: true, step: 1, times: 1, hold: false, fade: 0 }]);
 });

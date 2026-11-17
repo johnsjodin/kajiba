@@ -187,7 +187,7 @@ main {
   border-left: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 /* The clip list is the only thing that grows, so it has a column of its own
@@ -248,7 +248,7 @@ details.group {
 }
 
 details.group summary {
-  padding: 6px 10px;
+  padding: 5px 10px;
   font-weight: 600;
   cursor: pointer;
   border-radius: 5px;
@@ -273,8 +273,10 @@ details.group > :not(summary) { margin: 8px 10px 0; }
 
 /* The format list and its button stay on one row; the list gives way if it must. */
 .row.together { flex-wrap: nowrap; align-self: stretch; }
-.row.together label { min-width: 0; }
-.row.together select { max-width: 100%; }
+.row.together label { min-width: 0; flex: none; }
+.row.together label.wide { flex: 1 1 0; }
+.row.together label.wide select { width: 100%; }
+.row.together button { flex: none; }
 #scope { flex: none; margin: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 

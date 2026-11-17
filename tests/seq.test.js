@@ -305,6 +305,106 @@ test('trim keeps the speed of a clip', () => {
   assert.deepStrictEqual(framesOf([Seq.trim(Seq.withSpeed(clip(10), 0.5), 2, 3)]), [2, 2, 3, 3]);
 });
 
+// What a list shows, frame by frame: "clip:frame", and for a mixed frame
+// "under>clip:frame@percent of the clip fading in".
+const mixed = (clips) => Array.from({ length: Seq.total(clips) }, (_, pos) => {
+  const at = Seq.locate(clips, pos);
+  const top = at.clip + ':' + at.frame;
+  return at.under ? at.under.clip + ':' + at.under.frame + '>' + top + '@' + Math.round(at.mix * 100) : top;
+});
+
+test('a fade makes two clips share frames, and the sequence that much shorter', () => {
+  const clips = [clip(6), Seq.withFade(clip(6), 2)];
+  assert.strictEqual(Seq.total(clips), 10);
+  assert.deepStrictEqual(Seq.starts(clips), [0, 4]);
+  assert.deepStrictEqual(mixed(clips), ['0:0', '0:1', '0:2', '0:3', '0:4>1:0@33', '0:5>1:1@67', '1:2', '1:3', '1:4', '1:5']);
+});
+
+test('the mix never starts at nothing or ends at everything', () => {
+  const clips = [clip(20), Seq.withFade(clip(20), 4)];
+  const mixes = Array.from({ length: Seq.total(clips) }, (_, pos) => Seq.locate(clips, pos).mix).filter((m) => m !== undefined);
+  assert.deepStrictEqual(mixes, [0.2, 0.4, 0.6, 0.8]);
+});
+
+test('without a fade a position is a clip and a frame, nothing more', () => {
+  assert.deepStrictEqual(Seq.locate([clip(4), clip(4)], 4), { clip: 1, frame: 0 });
+  assert.deepStrictEqual(Seq.locate([clip(4), Seq.withFade(clip(4), 0)], 4), { clip: 1, frame: 0 });
+});
+
+test('the first clip has nothing to fade from', () => {
+  const clips = [Seq.withFade(clip(6), 3), clip(6)];
+  assert.strictEqual(Seq.fadeOf(clips, 0), 0);
+  assert.strictEqual(Seq.maxFade(clips, 0), 0);
+  assert.strictEqual(Seq.total(clips), 12);
+  assert.deepStrictEqual(Seq.locate(clips, 0), { clip: 0, frame: 0 });
+});
+
+test('a fade is at most half of each of the two clips', () => {
+  assert.strictEqual(Seq.maxFade([clip(10), clip(6)], 1), 3);
+  assert.strictEqual(Seq.maxFade([clip(5), clip(40)], 1), 2);
+  assert.strictEqual(Seq.maxFade([clip(1), clip(40)], 1), 0);
+  const clips = [clip(10), Seq.withFade(clip(6), 99)];
+  assert.strictEqual(Seq.fadeOf(clips, 1), 3);
+  assert.strictEqual(Seq.total(clips), 13);
+});
+
+test('a clip that fades in and is faded over at its end keeps frames of its own in between', () => {
+  const clips = [clip(4), Seq.withFade(clip(4), 2), Seq.withFade(clip(4), 2)];
+  assert.deepStrictEqual(Seq.starts(clips), [0, 2, 4]);
+  assert.strictEqual(Seq.total(clips), 8);
+  assert.deepStrictEqual(mixed(clips), ['0:0', '0:1', '0:2>1:0@33', '0:3>1:1@67', '1:2>2:0@33', '1:3>2:1@67', '2:2', '2:3']);
+  const longer = [clip(6), Seq.withFade(clip(6), 3), Seq.withFade(clip(6), 3)];
+  assert.ok(mixed(longer).every((s) => s.split('>').length <= 2), 'never three clips in one frame');
+});
+
+test('a fade follows trimming: a shortened clip shortens its fade', () => {
+  const clips = [clip(20), Seq.withFade(clip(20), 8)];
+  assert.strictEqual(Seq.fadeOf(clips, 1), 8);
+  const trimmed = [Seq.trim(clips[0], 0, 5), clips[1]];
+  assert.strictEqual(Seq.fadeOf(trimmed, 1), 3);
+  assert.strictEqual(Seq.total(trimmed), 6 + 20 - 3);
+  assert.strictEqual(trimmed[1].fade, 8, 'what was asked for is kept, and comes back when there is room');
+});
+
+test('fades count frames as shown, so they follow speed, direction and holds', () => {
+  const slow = [Seq.withSpeed(clip(4), 0.5), Seq.withFade(clip(8, { reverse: true }), 2)];
+  assert.deepStrictEqual(mixed(slow).slice(4, 9), ['0:2', '0:2', '0:3>1:7@33', '0:3>1:6@67', '1:5']);
+  const held = Seq.holdAt([clip(10), Seq.withFade(clip(10), 4)], 1, 0, 6);
+  assert.strictEqual(Seq.fadeOf(held.clips, 1), 3, 'the hold is six frames long, so three can be shared');
+});
+
+test('positionOf and starts agree with locate across a fade', () => {
+  const clips = [clip(10), Seq.withFade(clip(10), 4), clip(5)];
+  assert.strictEqual(Seq.positionOf(clips, 1, 0), 6);
+  assert.strictEqual(Seq.positionOf(clips, 1, 9), 15);
+  assert.strictEqual(Seq.positionOf(clips, 2, 0), 16);
+  for (let f = 0; f < 10; f++) {
+    const at = Seq.locate(clips, Seq.positionOf(clips, 1, f));
+    assert.deepStrictEqual([at.clip, at.frame], [1, f]);
+  }
+  assert.strictEqual(Seq.locate(clips, Seq.total(clips)), null);
+});
+
+test('a clip made from another does not take over its fade', () => {
+  const faded = Seq.withFade(clip(10), 4);
+  assert.strictEqual(Seq.duplicate([clip(10), faded], 1)[2].fade, 0);
+  assert.strictEqual(Seq.duplicate([clip(10), faded], 1)[1].fade, 4);
+  assert.strictEqual(Seq.outAndBack([clip(10), faded], 1)[2].fade, 0);
+  const held = Seq.holdAt([clip(10), faded], 1, 5, 4).clips;
+  assert.deepStrictEqual(held.slice(1).map((c) => c.fade), [4, 0, 0], 'the fade stays with what plays first');
+  const heldBack = Seq.holdAt([clip(10), Seq.withFade(clip(10, { reverse: true }), 4)], 1, 5, 4).clips;
+  assert.deepStrictEqual(heldBack.slice(1).map((c) => c.fade), [4, 0, 0]);
+  assert.strictEqual(faded.fade, 4, 'the input is unchanged');
+});
+
+test('a change of fade counts as a change, and withFade takes whole frames from zero up', () => {
+  assert.strictEqual(Seq.sameUse(clip(10), Seq.withFade(clip(10), 0)), true);
+  assert.strictEqual(Seq.sameUse(clip(10), Seq.withFade(clip(10), 3)), false);
+  assert.strictEqual(Seq.withFade(clip(10), -4).fade, 0);
+  assert.strictEqual(Seq.withFade(clip(10), 2.6).fade, 3);
+  assert.strictEqual(Seq.withFade(clip(10), 'abc').fade, 0);
+});
+
 test('grid refuses a sheet that is too wide even when it is short enough', () => {
   // 4 frames of 600 x 10 make a 2 x 2 grid, 1200 wide and 20 high.
   assert.strictEqual(Seq.grid(4, 600, 10, 1000), null);

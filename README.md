@@ -15,6 +15,7 @@ Open `index.html` in Chrome (double-click it). Drop video clips on the page or c
 - Out and back: one click adds a copy that plays the clip back to where it started, without repeating the turning frame or the first frame, so the pair loops cleanly
 - Speed per clip: 25, 50, 200 or 400 percent. Slower shows every frame two or four times, faster skips frames
 - Hold: stay on the frame shown for a number of frames, for example a smile at its peak for half a second. The clip is cut in three around that frame; hold it again with another number to change the length
+- Fade: a clip can fade in over the end of the clip before it. The two share a number of frames, shown mixed, which hides a jump in colour or pose between two clips; the sequence gets that much shorter. A fade is at most half of each of the two clips
 - Crop: open Crop and drag in the picture to mark the part to keep, for example only the face. It goes for the whole sequence and every export
 - Projects: Save project writes the clip list with its trims, speeds, holds, crop and frame rate to a small file. Open project reads it and asks for the video files it names; drop the project and its videos on the page together to open it in one go. The videos are not in the project file, so keep them, under the same names
 - Small pictures of the frames along the strip under the picture

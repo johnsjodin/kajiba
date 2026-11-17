@@ -29,6 +29,7 @@
         step: clip.step || 1,
         times: clip.times || 1,
         hold: !!clip.hold,
+        fade: clip.fade || 0,
       })),
     };
   }
@@ -60,7 +61,9 @@
       if (!STEPS.includes(step) || !whole(times) || times < 1 || times > 600) throw new Error(where + 'has a speed this app does not know');
       const hold = c.hold === true;
       if (hold && c.first !== c.last) throw new Error(where + 'holds more than one frame');
-      return { file: c.file.slice(0, 500), frames: c.frames, first: c.first, last: c.last, reverse: c.reverse === true, step, times, hold };
+      const fade = c.fade === undefined ? 0 : c.fade;
+      if (!whole(fade) || fade < 0 || fade > 600) throw new Error(where + 'has a fade this app does not know');
+      return { file: c.file.slice(0, 500), frames: c.frames, first: c.first, last: c.last, reverse: c.reverse === true, step, times, hold, fade };
     });
     let crop = null;
     if (data.crop !== null && data.crop !== undefined) {
@@ -106,6 +109,7 @@
       step: clip.step,
       times: clip.times,
       hold: clip.hold,
+      fade: clip.fade,
     }));
     return { clips, missing, wrong };
   }
