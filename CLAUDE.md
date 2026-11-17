@@ -30,5 +30,8 @@ Tester: `npm test` (node:test, inga paket). UI och kod på engelska.
 ladda i node, så en regel som ligger där är otestad. Regler läggs i en ren fil (`dsp.js`, `sel.js`,
 `len.js`, `history.js`) med test, och `app.js` anropar dem.
 
-Prov i Chrome genom tillägget kräver http (tillägget öppnar inte `file://`): servera mappen på
-localhost under provet.
+Prov i Chrome genom tillägget kräver http (tillägget öppnar inte `file://`):
+`node tests/dev-server.js` serverar mappen på 127.0.0.1:8767 (finns i `C:\CKG\.claude\launch.json`)
+och tar emot `POST /tmp/<namn>.wav` eller `.mp3`, så att en export kan sparas i `tmp/` (gitignorerad)
+och granskas med ffprobe. Servern svarar bara sin egen värd och sitt eget ursprung;
+`tests/dev-server.test.js` provar spärrarna på port 18767.
