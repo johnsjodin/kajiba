@@ -2169,6 +2169,9 @@
     if (layer && at > 0) cut = 'Cuts ' + doc.layers[at - 1].name + ' to the shape of what is painted on ' + layer.name + '.';
     else if (layer) cut = layer.name + ' has no layer below it to cut.';
     setText('mask-cut-hint', cut);
+    // One line each, cut short with dots: the whole text is in the tooltip.
+    $('mask-scope').title = $('mask-scope').textContent;
+    $('mask-cut-hint').title = cut;
   }
 
   $('btn-mask-new').addEventListener('click', newMaskLayer);
@@ -2627,6 +2630,8 @@
 
   // ---------- controls ----------
 
+  let selectionOpenedByTool = false;
+
   function setTool(tool) {
     if (!TOOLS.includes(tool)) return;
     // The tool brings its own settings into view: the Crop menu opens with the
@@ -2634,7 +2639,16 @@
     // the Selection group.
     if (tool === 'crop') openMenu('menu-crop');
     else if (state.tool === 'crop') $('menu-crop').open = false;
-    if (tool === 'select' || tool === 'lasso') $('grp-selection').open = true;
+    // Selection opens for its tools and folds again when they are put down,
+    // if the tool was what opened it.
+    const selects = tool === 'select' || tool === 'lasso';
+    if (selects && !$('grp-selection').open) {
+      $('grp-selection').open = true;
+      selectionOpenedByTool = true;
+    } else if (!selects && selectionOpenedByTool) {
+      $('grp-selection').open = false;
+      selectionOpenedByTool = false;
+    }
     state.tool = tool;
     renderControls();
     requestRender();
@@ -2808,6 +2822,19 @@
     if (state.busy) return;
     const ctrl = ev.ctrlKey || ev.metaKey;
     const key = ev.key.toLowerCase();
+    // Escape closes an open header menu from a box or a list inside it, and
+    // when no image is open (Many files works without one); the focus goes
+    // back to the menu's button. Elsewhere Escape first drops what is pending.
+    if (key === 'escape' && !ctrl && !ev.altKey) {
+      const menu = MENUS.map($).find((m) => m.open);
+      const inside = menu && ev.target instanceof Element && ev.target.closest('details') === menu;
+      if (menu && (!state.doc || (inside && ev.target.closest('input, select')))) {
+        ev.preventDefault();
+        closeMenus();
+        if (menu.firstElementChild) menu.firstElementChild.focus();
+        return;
+      }
+    }
     // In a box that takes typing, Ctrl+Z belongs to the box.
     const text = ev.target instanceof HTMLInputElement && (ev.target.type === 'text' || ev.target.type === 'number');
     if (ctrl && key === 's') { ev.preventDefault(); save(); return; }
@@ -2902,7 +2929,7 @@
 
   // Which groups are open is remembered between visits, where the browser
   // lets the page keep anything; without that they open as the page has them.
-  const GROUPS = ['grp-layers', 'grp-layer', 'grp-selection', 'grp-xf', 'grp-colour', 'grp-balance', 'grp-curve', 'grp-background', 'grp-outline', 'grp-filters', 'grp-mask'];
+  const GROUPS = ['grp-selection', 'grp-xf', 'grp-colour', 'grp-balance', 'grp-curve', 'grp-background', 'grp-outline', 'grp-filters', 'grp-mask'];
   const MENUS = ['menu-image', 'menu-canvas', 'menu-crop', 'menu-batch'];
   const GROUPS_KEY = 'image-editor-groups';
 

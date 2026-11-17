@@ -2120,7 +2120,7 @@ function fakeStorage(initial) {
 
 test('the page starts with the layers and light and colour open, and the rest folded', () => {
   const h = start();
-  assert.deepEqual(['grp-layers', 'grp-layer', 'grp-colour'].map((id) => h.$(id).open), [true, true, true]);
+  assert.equal(h.$('grp-colour').open, true);
   assert.deepEqual(['grp-selection', 'grp-xf', 'grp-balance', 'grp-curve', 'grp-background', 'grp-outline', 'grp-filters', 'grp-mask'].map((id) => h.$(id).open), new Array(8).fill(false));
   assert.deepEqual(openMenus(h), []);
 });
@@ -2138,9 +2138,22 @@ test('the crop tool opens the Crop menu and putting it down closes it; a selecti
   assert.deepEqual(openMenus(h), ['menu-canvas'], 'a menu the tool did not open stays');
   h.key('m');
   assert.equal(h.$('grp-selection').open, true);
-  h.$('grp-selection').open = false;
   h.key('l');
-  assert.equal(h.$('grp-selection').open, true);
+  assert.equal(h.$('grp-selection').open, true, 'from one selection tool to the other it stays');
+  h.key('b');
+  assert.equal(h.$('grp-selection').open, false, 'the tool opened it, so putting the tool down folds it');
+  h.$('grp-selection').open = true;
+  h.key('m');
+  h.key('b');
+  assert.equal(h.$('grp-selection').open, true, 'a group the user opened is left alone');
+});
+
+test('Escape closes a menu when no image is open', () => {
+  const h = start();
+  h.$('menu-batch').open = true;
+  const ev = h.key('Escape');
+  assert.deepEqual(openMenus(h), []);
+  assert.equal(ev.defaultPrevented, true);
 });
 
 test('Escape closes an open menu only when it has nothing else to do', async () => {

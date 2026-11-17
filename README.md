@@ -83,7 +83,7 @@ To compare two pictures, put them on two layers (open one, drop or paste the oth
 
 ## Many files
 
-Does the same thing to many image files without opening them: Pick files, choose how to scale them (to a percent, a width, a height, or by the longest side), and tick Crop to the crop rectangle first to cut each one to the rectangle of the Crop group (open one of the files to draw it). The line at the top of the group says what will be done. Save the files writes them in the format beside Save into a folder you pick, under their own names; a file that is already in the folder is never overwritten, the new one gets a number.
+Does the same thing to many image files without opening them: Pick files, choose how to scale them (to a percent, a width, a height, or by the longest side), and tick Crop to the crop rectangle first to cut each one to the rectangle of the Crop menu (open one of the files to draw it). A line in the menu says what will be done. Save the files writes them in the format beside Save into a folder you pick, under their own names; a file that is already in the folder is never overwritten, the new one gets a number.
 
 ## Canvas
 

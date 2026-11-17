@@ -13,6 +13,7 @@
     <details class="menu" name="menu" id="menu-image">
       <summary title="Scale, rotate and flip the whole image">Image</summary>
       <div class="menu-panel">
+        <p class="group-label">Image</p>
         <div class="row">
           <label>Width <input id="scale-w" type="number" min="1" step="1"></label>
           <label>Height <input id="scale-h" type="number" min="1" step="1"></label>
@@ -32,6 +33,7 @@
     <details class="menu" name="menu" id="menu-canvas">
       <summary title="Make the canvas larger">Canvas</summary>
       <div class="menu-panel">
+        <p class="group-label">Canvas</p>
         <p class="note">Pixels to add on each side.</p>
         <div class="row">
           <label>Left <input id="add-left" type="number" min="0" step="1" value="0"></label>
@@ -54,6 +56,7 @@
     <details class="menu" name="menu" id="menu-crop">
       <summary title="Crop the image to a rectangle (the Crop tool opens this)">Crop</summary>
       <div class="menu-panel">
+        <p class="group-label">Crop</p>
         <p id="crop-info" class="note">Drag a rectangle with the Crop tool, or type one.</p>
         <div class="row">
           <label>Left <input id="crop-x" type="number" min="0" step="1"></label>
@@ -72,7 +75,7 @@
     <details class="menu" name="menu" id="menu-batch">
       <summary title="Scale or crop many files in one go">Many files</summary>
       <div class="menu-panel">
-        <p id="batch-info" class="note">No files picked: save as PNG.</p>
+        <p class="group-label">Many files</p>
         <div class="row">
           <button id="btn-batch-pick" title="Pick the image files to do the same thing to">Pick files</button>
           <input id="batch-files" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif" multiple hidden>
@@ -90,6 +93,7 @@
           <label><span id="batch-unit">Value</span> <input id="batch-value" type="number" min="1" max="8192" step="1" value="50"></label>
         </div>
         <label class="check" title="Each file is cropped to the rectangle in the Crop menu before it is scaled"><input id="batch-crop" type="checkbox"> Crop to the crop rectangle first</label>
+        <p id="batch-info" class="note">No files picked: save as PNG.</p>
         <p class="note">The files are saved in the format beside Save, into a folder you pick. Nothing in it is overwritten.</p>
         <button id="btn-batch-save" title="Do this to every picked file and save the results">Save the files</button>
       </div>
@@ -120,8 +124,8 @@
 
 <main>
   <aside id="layers-panel" class="panel" aria-label="Layers">
-    <details class="fold fill" id="grp-layers" open>
-      <summary>Layers</summary>
+    <div class="fold fill" role="group" aria-labelledby="layers-title">
+      <p class="fold-title" id="layers-title">Layers</p>
       <div class="group-body">
         <div class="row">
           <button id="btn-layer-add" title="Add an empty layer above the active one">Add</button>
@@ -136,10 +140,10 @@
         </div>
         <ol id="layer-list"></ol>
       </div>
-    </details>
+    </div>
 
-    <details class="fold" id="grp-layer" open>
-      <summary>Active layer</summary>
+    <div class="fold" role="group" aria-labelledby="layer-title">
+      <p class="fold-title" id="layer-title">Active layer</p>
       <div class="group-body">
         <label class="wide">Name <input id="layer-name" type="text" maxlength="60" spellcheck="false"></label>
         <label class="wide slide">Opacity
@@ -148,7 +152,7 @@
         <label class="wide">Blend mode <select id="layer-blend"></select></label>
         <button id="btn-peek" aria-pressed="false" title="Show the image without the active layer, to compare; press again to bring it back (H)">Compare</button>
       </div>
-    </details>
+    </div>
   </aside>
 
   <section id="stage" aria-label="Image and tools">
@@ -249,7 +253,7 @@
         <label class="wide slide">Hue
           <span class="slider"><input id="adj-hue" type="range" min="-180" max="180" step="1" value="0"><output aria-hidden="true" id="adj-hue-out" for="adj-hue">0</output></span>
         </label>
-        <details class="sub" id="grp-balance">
+        <details class="sub" name="colour-part" id="grp-balance">
           <summary>Colour balance</summary>
           <div class="group-body">
           <label class="wide slide">Cyan to red
@@ -263,7 +267,7 @@
           </label>
           </div>
         </details>
-        <details class="sub" id="grp-curve">
+        <details class="sub" name="colour-part" id="grp-curve">
           <summary>Curve</summary>
           <div class="group-body">
             <div class="row">
@@ -300,9 +304,9 @@
           <button id="btn-mat-edge" title="Remove the colour that the border of the layer mostly has">From the border</button>
           <button id="btn-mat-brush" title="Remove the brush colour (pick it from the image with the pipette first)">Brush colour</button>
         </div>
-        <label class="wide">Remove it
+        <label class="wide slide">Remove it
           <select id="mat-mode">
-            <option value="edges" selected>From the border inwards</option>
+            <option value="edges" selected>Border inwards</option>
             <option value="all">Everywhere</option>
           </select>
         </label>
@@ -362,9 +366,8 @@
     </details>
 
     <details class="fold" id="grp-mask">
-      <summary>Mask</summary>
+      <summary title="For an inpainting tool: paint on a layer of its own what should be redone">Mask</summary>
       <div class="group-body">
-        <p class="note">For an inpainting tool: paint on a layer of its own what should be redone.</p>
         <p id="mask-scope" class="note">The mask is what is painted on the active layer.</p>
         <div class="row">
           <button id="btn-mask-new" title="Add a layer to paint the mask on, on top of all the others">New mask layer</button>

@@ -38,11 +38,20 @@ ES-moduler, inget `fetch` i appens egna flöden).
   panel till vänster, bilden i mitten, och verktygsgrupperna till höger är fällbara (`details.fold`,
   flera kan vara öppna, läget sparas i `localStorage`). Det som gäller hela bilden (Image, Canvas,
   Crop, Many files) är menyer i sidhuvudet (`details.menu`, en i taget) som fäller ut en liten
-  panel över vyns övre vänstra hörn. Mätt i fullt fönster (1707 × 791): vilka två grupper som
-  helst ryms öppna samtidigt, tre gör att panelen rullar. En ny grupp eller ett nytt reglage ska
-  mätas mot det. Reglagen är en rad vardera (`label.slide`).
+  panel över vyns övre vänstra hörn. Högerpanelen har 717 px i fullt fönster (1707 × 791); det
+  största paret (Light and colour + Background) behöver 698, mätt som summan av gruppernas höjder
+  200 ms efter att de öppnats (en mätning direkt ger gamla värden, och Chromes felsökningsrad
+  krymper fönstret). Tre öppna grupper rullar. En ny rad i en grupp ska mätas mot det. Reglagen
+  är en rad vardera (`label.slide`). Colour balance och Curve delar `name`, så den ena stänger den
+  andra.
+- Vänsterpanelens två grupper fälls inte (`div.fold`): att fälla Active layer flyttade dess egen
+  rubrik 182 px. Lagerlistan rullar inom sig; med `details` hamnade Chromes `::details-content`
+  mellan flex-föräldern och listan, och listan rann ut över gruppen under (UI-granskaren, 11 lager).
+- Kontroller har `--control-border` (3,4 till 3,7:1 mot det de står på); `--border` är för rutor och
+  avdelare. Det valda (verktyg, öppen meny, aktivt lager) har också en fylld yta.
 - Beskärningsverktyget öppnar Crop-menyn och stänger den när verktyget läggs ner; Select och Lasso
-  öppnar Selection. Escape stänger en öppen meny först när det inte har något annat att göra.
+  gör likadant med Selection, om det var verktyget som öppnade den. Escape stänger en öppen meny
+  från ett fält i den och när ingen bild är öppen; annars först när inget annat finns att avbryta.
 - Klassen `.group` var redan upptagen (sidhuvudets `inline-flex`) och la de nya grupperna på
   bredden: kolla ett klassnamn mot `styles.css` innan det används.
 - **Alla lager är lika stora som duken.** Varje lager är en canvas i `state.pix`, med lagrets id som
@@ -90,7 +99,7 @@ ES-moduler, inget `fetch` i appens egna flöden).
   runt svart hår på grön bakgrund (4982 grönstuckna pixlar, 1110 efter; mätt 2026-11-17). Det
   som återstår är grönt som modellen ritat in bredare än två pixlar. Tre pixlars sökning och
   lösare linjekrav gav under 5 % till och är inte värt risken.
-- `#tools` är `position: relative` för att den dolda hjälptexten (`.visually-hidden`) ska stanna i
+- Panelerna (`.panel`) är `position: relative` för att den dolda hjälptexten (`.visually-hidden`) ska stanna i
   panelen. Utan det blev hela sidan 700 px för hög och gick att rulla.
 - **Nyckelfärgen gissas bara när användaren ber om det** (första ändringen för en bild, eller From
   the border), aldrig under ritningen, och behålls efter Apply. Gissningen kräver att färgen täcker
@@ -127,8 +136,7 @@ ES-moduler, inget `fetch` i appens egna flöden).
   markeringen, och den mjuka kanten, är därför bara mätta i Chrome.
 - **Släckt skärm:** Chrome ritar då en bildruta i sekunden och skärmbilder ger tidsgräns. Mät i
   sidan, vänta inte på bildrutor, och säg att inget har setts.
-- Knappraden Apply, Reset all, Compare är fäst i panelens nederkant (`position: sticky`) så länge
-  gruppen syns. Reset all går att ta tillbaka med Redo tills något annat görs (`droppedAdjust`).
+- Reset all går att ta tillbaka med Redo tills något annat görs (`droppedAdjust`).
   En åtgärd som inte har något att göra får inte tillämpa det visade på vägen: kontrollera först,
   anropa sedan `settleAdjust(true)`.
 - Ett lagers canvas och dess ögonblicksbild kan skilja ±1 i färg på halvgenomskinliga pixlar
