@@ -12,6 +12,10 @@ Open `index.html` in Chrome (double-click it). Drop video clips on the page or c
 - Trim each clip to a range of frames
 - Play a clip backwards
 - Duplicate, reorder and remove clips
+- Out and back: one click adds a copy that plays the clip back to where it started, without repeating the turning frame or the first frame, so the pair loops cleanly
+- Small pictures of the frames along the strip under the picture
+- The prompt and settings a generator stored in the clip's file (Forge writes them into every MP4) are shown beside the clip list
+- Scanlines in the preview, to see the clip roughly as a game shows it; exports are not affected
 - Step frame by frame, and loop the whole sequence
 - Save the frame shown as a PNG, or copy it to the clipboard
 - Export the sequence as a video: MP4 (H.264) or WebM (VP9)

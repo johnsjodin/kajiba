@@ -36,7 +36,15 @@
         <button id="btn-duplicate" title="Add a copy of the current clip after it">Duplicate</button>
         <button id="btn-remove" title="Remove the current clip from the sequence">Remove</button>
       </div>
+      <div class="row">
+        <button id="btn-out-back" title="Add a copy after the current clip that plays it back to where it started">Out and back</button>
+      </div>
       <ol id="clip-list"></ol>
+    </fieldset>
+
+    <fieldset id="made-with">
+      <legend>Clip settings</legend>
+      <div id="clip-settings"></div>
     </fieldset>
   </aside>
 
@@ -46,6 +54,7 @@
       <div id="drop-hint">Drop video clips here, or click Add clips</div>
     </div>
     <div id="strip" role="slider" tabindex="0" aria-label="Position in the sequence" aria-valuemin="1" aria-valuemax="1" aria-valuenow="1">
+      <canvas id="strip-thumbs"></canvas>
       <div id="strip-clips"></div>
       <div id="playhead"></div>
     </div>
@@ -55,6 +64,7 @@
       <button id="btn-prev" title="Previous frame (Left arrow)">Previous frame</button>
       <button id="btn-next" title="Next frame (Right arrow)">Next frame</button>
       <label class="check"><input id="loop" type="checkbox" checked> Loop</label>
+      <label class="check" title="Darken every other line in the picture here, roughly as the game shows it. Exports are not affected."><input id="scanlines" type="checkbox"> Scanlines</label>
       <div class="spacer"></div>
       <dl id="readout">
         <dt>Frame</dt><dd id="ro-frame">-</dd>
@@ -119,6 +129,7 @@
 
 <script src="src/seq.js"></script>
 <script src="src/history.js"></script>
+<script src="src/settings.js"></script>
 <script src="src/mp4.js"></script>
 <script src="src/webm.js"></script>
 <script src="src/gif.js"></script>
