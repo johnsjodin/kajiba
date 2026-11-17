@@ -34,6 +34,18 @@ Regler som gäller framåt (granskningen 2026-11-16, detaljer i `docs/session-lo
   egen `title` (på `label` när fältet ligger i en). Inga förklarande rader i panelerna. Namn beskriver resultatet, inte tekniken
   (Reverb, Bit crush). Fråga för varje ny kontroll: förstår någon som aldrig sett effekten vad som
   händer innan han trycker?
+- **`help.html` förklarar varje kontroll i klartext, med exempel och hela arbetsflöden** (John,
+  2026-11-17; planen i `C:\CKG\docs\editor-help-plan.md`, förlagan är Video Editors). Den öppnas med
+  Help-länken sist i sidhuvudet och med F1, i ny flik, och får rulla. `tests/help.test.js` håller den i
+  takt med appen: varje knapp, fält, reglage, rullista och kryssruta i `index.html` ska ha en post
+  `<dt data-for="id id">Namn, Namn</dt>` med namnet som det står på sidan, och hjälpen får inte nämna
+  ett id som inte finns. **En ny kontroll kräver alltså en post i hjälpen**, annars är `npm test` rött.
+  En kontroll utan egen text på sidan (fältet bredvid Volume-reglaget, reglagen i Length och Pitch,
+  MP3-listan, fälten efter filtrets kryssrutor) står i testets lista `UNNAMED` och förklaras i posten
+  för kontrollen den hör till; en ny kontroll ska ha en etikett, inte läggas i listan. Varje påstående
+  och varje tal i hjälpen ska läsas ur koden, inte antas, och ändras ett gränsvärde eller ett
+  startvärde ska hjälpen ändras med det (testet ser inte tal). `help.css` är Video Editors och tar
+  tillbaka `html`, `body` och `main` från `styles.css`; använd inte id:t `help` där (appens `#help`).
 - **Muspekaren är en pil över all text** (`body { cursor: default }`); bara sifferfält har textmarkör.
 - **Ingen panel får behöva rullas** i Johns fönster (1707 × 912). Vänsterpanelen har cirka 120 px till
   godo och högerpanelen 107 (mätt med sidan 791 px hög). Efter varje ändring i en panel: mät
