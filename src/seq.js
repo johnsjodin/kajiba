@@ -90,6 +90,18 @@
     return out;
   }
 
+  // Out and back: a copy of clip `index` right after it that plays the same
+  // frames the other way, without the two end frames. The turning frame is then
+  // not shown twice, and neither is the first frame when the pair loops. Null
+  // when the clip uses fewer than three frames (there is no way back to show).
+  function outAndBack(clips, index) {
+    const clip = clips[index];
+    if (!clip || used(clip) < 3) return null;
+    const out = clips.slice();
+    out.splice(index + 1, 0, { ...clip, first: clip.first + 1, last: clip.last - 1, reverse: !clip.reverse });
+    return out;
+  }
+
   // Layout of a sprite sheet: `count` frames of the given size in a grid that is
   // as square as it gets, filled row by row. Null when a side would pass `maxSide`.
   function grid(count, frameWidth, frameHeight, maxSide) {
@@ -148,7 +160,7 @@
   }
 
   const api = {
-    used, total, starts, locate, positionOf, trim, startAt, endAt, move, remove, duplicate, grid,
+    used, total, starts, locate, positionOf, trim, startAt, endAt, move, remove, duplicate, outAndBack, grid,
     trimTyped, sameUse, rate, unusedSources, room,
   };
   root.Seq = api;

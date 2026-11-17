@@ -25,6 +25,29 @@ test('info reads an ffmpeg file with the index first and another frame rate', ()
   assert.strictEqual(got.height, 48);
 });
 
+test('description reads the text a generator stored in the file', () => {
+  const text = MP4.description(fixture('described-3f.mp4'));
+  assert.ok(text.startsWith('A girl smiles, static camera.\nNegative prompt: blurry, extra fingers\nSteps: 4, Sampler: Euler'), text);
+  assert.ok(text.endsWith('Refiner switch at: 0.5'), text);
+  assert.strictEqual(MP4.info(fixture('described-3f.mp4')).frames, 3);
+});
+
+test('description falls back to the comment, and is empty when there is neither', () => {
+  assert.strictEqual(MP4.description(fixture('commented-3f.mp4')), 'only a comment');
+  assert.strictEqual(MP4.description(fixture('testsrc-7f-24fps.mp4')), '');
+  assert.strictEqual(MP4.description(new Uint8Array(64)), '');
+  assert.strictEqual(MP4.description(new Uint8Array(0)), '');
+});
+
+test('description accepts an ArrayBuffer, and survives a file cut short', () => {
+  const bytes = fixture('described-3f.mp4');
+  const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+  assert.ok(MP4.description(buffer).startsWith('A girl smiles'));
+  for (let cut = 0; cut < bytes.length; cut += 7) {
+    assert.strictEqual(typeof MP4.description(bytes.subarray(0, cut)), 'string');
+  }
+});
+
 test('info accepts an ArrayBuffer as well as a byte array', () => {
   const bytes = fixture('testsrc-7f-24fps.mp4');
   const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);

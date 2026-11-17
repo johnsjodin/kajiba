@@ -107,6 +107,48 @@ test('move, remove and duplicate return new lists', () => {
   assert.deepStrictEqual(clips, [a, b, c]);
 });
 
+// The frames a list of clips shows, as [clip index, source frame] pairs.
+const shown = (clips) => Array.from({ length: Seq.total(clips) }, (_, pos) => {
+  const at = Seq.locate(clips, pos);
+  return [at.clip, at.frame];
+});
+
+test('outAndBack adds the way back without repeating the turning frame or the first', () => {
+  const clips = Seq.outAndBack([clip(5)], 0);
+  assert.deepStrictEqual(shown(clips).map((s) => s[1]), [0, 1, 2, 3, 4, 3, 2, 1]);
+  // Looped, the next frame is 0 again: no frame is shown twice in a row.
+  const frames = shown(clips).map((s) => s[1]);
+  assert.notStrictEqual(frames[frames.length - 1], frames[0]);
+});
+
+test('outAndBack follows a trimmed and a reversed clip', () => {
+  const trimmed = Seq.outAndBack([clip(20, { first: 5, last: 9 })], 0);
+  assert.deepStrictEqual(shown(trimmed).map((s) => s[1]), [5, 6, 7, 8, 9, 8, 7, 6]);
+  const reversed = Seq.outAndBack([clip(20, { first: 5, last: 9, reverse: true })], 0);
+  assert.deepStrictEqual(shown(reversed).map((s) => s[1]), [9, 8, 7, 6, 5, 6, 7, 8]);
+});
+
+test('outAndBack puts the copy right after its clip and leaves the others alone', () => {
+  const a = clip(4);
+  const b = clip(6);
+  const c = clip(3);
+  const clips = [a, b, c];
+  const out = Seq.outAndBack(clips, 1);
+  assert.strictEqual(out.length, 4);
+  assert.strictEqual(out[0], a);
+  assert.strictEqual(out[1], b);
+  assert.deepStrictEqual(out[2], clip(6, { first: 1, last: 4, reverse: true }));
+  assert.strictEqual(out[3], c);
+  assert.deepStrictEqual(clips, [a, b, c], 'the input list is unchanged');
+});
+
+test('outAndBack needs three frames to have a way back', () => {
+  assert.strictEqual(Seq.outAndBack([clip(2)], 0), null);
+  assert.strictEqual(Seq.outAndBack([clip(10, { first: 4, last: 5 })], 0), null);
+  assert.strictEqual(Seq.outAndBack([clip(10)], 3), null);
+  assert.deepStrictEqual(shown(Seq.outAndBack([clip(3)], 0)).map((s) => s[1]), [0, 1, 2, 1]);
+});
+
 test('grid refuses a sheet that is too wide even when it is short enough', () => {
   // 4 frames of 600 x 10 make a 2 x 2 grid, 1200 wide and 20 high.
   assert.strictEqual(Seq.grid(4, 600, 10, 1000), null);

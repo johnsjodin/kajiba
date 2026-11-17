@@ -1,4 +1,4 @@
-/* global Seq, History, MP4, WebM, Gif */
+/* global Seq, History, Settings, MP4, WebM, Gif */
 (function () {
   'use strict';
 
@@ -164,6 +164,11 @@
       }
       const clip = state.clips[at.clip];
       paint(g, 0, 0, width, height, clip.source.frames[at.frame]);
+      if ($('scanlines').checked) {
+        // Every other line darkened, in the preview only: exports draw their own frames.
+        g.fillStyle = 'rgba(0, 0, 0, 0.4)';
+        for (let y = 1; y < height; y += 2) g.fillRect(0, y, width, 1);
+      }
       $('ro-frame').textContent = (state.pos + 1) + ' / ' + n;
       $('ro-clip-frame').textContent = (at.frame + 1) + ' / ' + clip.frames;
       const where = 'Frame ' + (state.pos + 1) + ' of ' + n + ', clip ' + (at.clip + 1) + ': ' + clip.source.name;
@@ -190,6 +195,45 @@
     $('btn-up').disabled = state.busy || current <= 0;
     $('btn-down').disabled = state.busy || current < 0 || current === state.clips.length - 1;
     renderTrim(at);
+    renderSettings(at ? state.clips[at.clip].source : null);
+  }
+
+  let settingsShown; // the source whose settings are on screen
+
+  // What the current clip's file says about how it was made (see settings.js).
+  function renderSettings(source) {
+    if (source === settingsShown) return;
+    settingsShown = source;
+    const box = $('clip-settings');
+    box.textContent = '';
+    const line = (text, className) => {
+      const p = document.createElement('p');
+      p.textContent = text;
+      if (className) p.className = className;
+      box.appendChild(p);
+    };
+    if (!source) {
+      line('The prompt and settings stored in the current clip\'s file.', 'note');
+      return;
+    }
+    const made = source.settings;
+    if (!made || (!made.prompt && !made.params.length)) {
+      line('This file carries no settings.', 'note');
+      return;
+    }
+    if (made.prompt) line(made.prompt);
+    if (made.negative) line('Negative: ' + made.negative);
+    if (made.params.length) {
+      const list = document.createElement('dl');
+      for (const param of made.params) {
+        const key = document.createElement('dt');
+        key.textContent = param.key;
+        const value = document.createElement('dd');
+        value.textContent = param.value;
+        list.append(key, value);
+      }
+      box.appendChild(list);
+    }
   }
 
   let trimShown = '';
@@ -241,7 +285,11 @@
       const block = document.createElement('div');
       block.className = 'strip-clip';
       block.style.flex = Seq.used(clip) + ' 0 0';
-      block.textContent = clip.source.name;
+      block.title = clip.source.name + ', ' + clipInfo(clip);
+      const label = document.createElement('span');
+      label.className = 'strip-name';
+      label.textContent = clip.source.name;
+      block.appendChild(label);
       stripClips.appendChild(block);
 
       const item = document.createElement('li');
@@ -277,6 +325,7 @@
     $('btn-prev').disabled = none;
     $('btn-next').disabled = none;
     $('btn-duplicate').disabled = none;
+    $('btn-out-back').disabled = none;
     $('btn-remove').disabled = none;
 
     const sheet = sheetLayout();
@@ -294,6 +343,44 @@
     }
     trimShown = '';
     renderFrame();
+    drawThumbs();
+  }
+
+  // Small pictures along the strip: each clip's stretch is tiled with frames at
+  // the strip's height, every tile showing the frame that plays at its middle.
+  function drawThumbs() {
+    const thumbs = $('strip-thumbs');
+    const ctx = thumbs.getContext('2d');
+    const dpr = window.devicePixelRatio || 1;
+    const w = strip.clientWidth;
+    const h = strip.clientHeight;
+    if (thumbs.width !== Math.round(w * dpr) || thumbs.height !== Math.round(h * dpr)) {
+      thumbs.width = Math.round(w * dpr);
+      thumbs.height = Math.round(h * dpr);
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    const n = total();
+    if (!n || !w || !h) return;
+    const { width, height } = size();
+    const tile = Math.max(8, (h * width) / height);
+    const starts = Seq.starts(state.clips);
+    state.clips.forEach((clip, i) => {
+      const count = Seq.used(clip);
+      const x0 = (starts[i] / n) * w;
+      const x1 = ((starts[i] + count) / n) * w;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x0, 0, x1 - x0, h);
+      ctx.clip();
+      for (let x = x0; x < x1; x += tile) {
+        const middle = Math.min(x + tile / 2, x1);
+        const pos = Math.min(starts[i] + count - 1, Math.max(starts[i], Math.floor((middle / w) * n)));
+        const at = Seq.locate(state.clips, pos);
+        paint(ctx, x, 0, tile, h, clip.source.frames[at.frame]);
+      }
+      ctx.restore();
+    });
   }
 
   function setPos(pos) {
@@ -330,8 +417,11 @@
   // Decodes every frame of a file into memory by seeking to the middle of each frame.
   async function decode(file, onProgress) {
     let info = null;
+    let settings = null;
     try {
-      info = MP4.info(await file.arrayBuffer());
+      const bytes = await file.arrayBuffer();
+      info = MP4.info(bytes);
+      settings = Settings.parse(MP4.description(bytes));
     } catch (err) {
       // Not an MP4 this app can read: the frame rate box decides, below.
     }
@@ -361,7 +451,7 @@
         frames.push(await createImageBitmap(video));
         onProgress(n + 1, count);
       }
-      return { name: file.name, frames, width: video.videoWidth, height: video.videoHeight, fps: rate, guessed: !info };
+      return { name: file.name, frames, width: video.videoWidth, height: video.videoHeight, fps: rate, guessed: !info, settings };
     } catch (err) {
       frames.forEach((f) => f.close());
       throw err;
@@ -798,6 +888,19 @@
   $('btn-up').addEventListener('click', () => rearrange((clips, i) => Seq.move(clips, i, i - 1)));
   $('btn-down').addEventListener('click', () => rearrange((clips, i) => Seq.move(clips, i, i + 1)));
   $('btn-duplicate').addEventListener('click', () => rearrange((clips, i) => Seq.duplicate(clips, i)));
+  $('btn-out-back').addEventListener('click', () => {
+    const at = here();
+    if (!at || state.busy) return;
+    const name = state.clips[at.clip].source.name;
+    if (!Seq.outAndBack(state.clips, at.clip)) {
+      setStatus('Out and back needs at least three frames of the clip in use.');
+      return;
+    }
+    rearrange((clips, i) => Seq.outAndBack(clips, i));
+    setStatus('Added the way back after ' + name + ', without the two end frames.');
+  });
+  $('scanlines').addEventListener('change', renderFrame);
+  new ResizeObserver(drawThumbs).observe(strip);
   $('btn-remove').addEventListener('click', removeCurrent);
 
   $('trim-first').addEventListener('change', trimFromInputs);

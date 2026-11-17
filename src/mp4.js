@@ -78,6 +78,47 @@
     };
   }
 
+  // The direct child boxes of a range, as [type, start, end] of each body.
+  function children(view, start, end) {
+    const out = [];
+    walk(view, start, end, '', (type, s, e, path) => { if (path === '') out.push([type, s, e]); }, { left: 1000 });
+    return out;
+  }
+
+  const child = (view, start, end, type) => children(view, start, end).find((box) => box[0] === type);
+
+  const TEXT_ITEMS = ['desc', '©des', 'ldes', '©cmt']; // description first, then comment
+  const MAX_TEXT = 65536;
+
+  // The description (or comment) text stored in the file's metadata, or ''.
+  // Forge writes the prompt and the generation settings there. The text sits in
+  // moov/udta/meta/ilst/<item>/data.
+  function description(buffer) {
+    const bytes = buffer instanceof ArrayBuffer ? new Uint8Array(buffer) : buffer;
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    let range = [0, view.byteLength];
+    for (const type of ['moov', 'udta', 'meta']) {
+      const box = child(view, range[0], range[1], type);
+      if (!box) return '';
+      range = [box[1], box[2]];
+    }
+    // meta usually starts with four bytes of version and flags; QuickTime files have none.
+    if (range[0] + 8 <= range[1] && fourcc(view, range[0] + 4) !== 'hdlr') range[0] += 4;
+    const list = child(view, range[0], range[1], 'ilst');
+    if (!list) return '';
+    const items = children(view, list[1], list[2]);
+    for (const wanted of TEXT_ITEMS) {
+      const item = items.find((box) => box[0] === wanted);
+      const data = item && child(view, item[1], item[2], 'data');
+      // data: four bytes of type (1 is UTF-8 text), four of locale, then the text.
+      if (!data || data[2] - data[1] <= 8 || view.getUint32(data[1]) !== 1) continue;
+      const end = Math.min(data[2], data[1] + 8 + MAX_TEXT);
+      const text = new TextDecoder().decode(bytes.subarray(data[1] + 8, end)).trim();
+      if (text) return text;
+    }
+    return '';
+  }
+
   // ---------- writing ----------
 
   const u8 = (...v) => new Uint8Array(v);
@@ -157,7 +198,7 @@
     return concat([ftyp, moov(head + 8), mdat]);
   }
 
-  const api = { info, mux };
+  const api = { info, description, mux };
   root.MP4 = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

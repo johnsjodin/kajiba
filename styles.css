@@ -121,7 +121,8 @@ main {
 
 #strip {
   position: relative;
-  height: 44px;
+  flex: none;
+  height: 60px;
   border: 1px solid var(--border);
   border-radius: 6px;
   overflow: hidden;
@@ -131,21 +132,32 @@ main {
   user-select: none;
 }
 
-#strip-clips { display: flex; height: 100%; }
+/* Small pictures of the frames, drawn under the clip blocks (drawThumbs in app.js). */
+#strip-thumbs { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+#strip-clips { position: relative; display: flex; height: 100%; }
 
 .strip-clip {
   min-width: 0;
-  padding: 0 6px;
+  padding: 3px 4px;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   overflow: hidden;
   white-space: nowrap;
   font-size: 12px;
-  background: var(--clip);
-  border-right: 1px solid #0f1115;
+  border-right: 2px solid #0f1115;
 }
 
-.strip-clip:nth-child(even) { background: var(--clip-alt); }
+/* The name sits on the pictures, so it brings its own background. */
+.strip-name {
+  max-width: 100%;
+  padding: 0 5px;
+  border-radius: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: rgba(15, 17, 21, 0.78);
+}
+
 .strip-clip.current { box-shadow: inset 0 -3px 0 var(--accent); }
 
 #playhead {
@@ -187,7 +199,28 @@ main {
   flex-direction: column;
 }
 
-#clips fieldset { flex: 1; min-height: 0; }
+#clips { gap: 10px; }
+#clips fieldset { flex: 1 1 0; min-height: 0; }
+
+/* What the file says about how it was made: as tall as its text, up to two
+   fifths of the column, then it scrolls. */
+#clips #made-with { flex: 0 1 auto; max-height: 40%; }
+
+#clip-settings {
+  align-self: stretch;
+  min-height: 0;
+  overflow-y: auto;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+#clip-settings p { margin: 0; white-space: pre-wrap; }
+#clip-settings dl { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 8px; }
+#clip-settings dt { color: var(--muted); }
+#clip-settings dd { margin: 0; }
 
 fieldset {
   margin: 0;
@@ -265,4 +298,6 @@ footer.error { color: #ff8f8f; }
   #clips { border-right: 0; border-left: 1px solid var(--border); padding-bottom: 0; }
   #tools { padding-top: 10px; }
   #clip-list { flex: none; max-height: 172px; }
+  #clips fieldset { flex: none; }
+  #clips #made-with { max-height: 130px; }
 }
