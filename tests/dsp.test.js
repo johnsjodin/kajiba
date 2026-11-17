@@ -50,6 +50,35 @@ test('operations do not modify their input', () => {
   assert.deepStrictEqual(Array.from(ch), Array.from(Float32Array.from([0.1, 0.2, 0.3])));
 });
 
+test('no operation modifies its input, which undo relies on', () => {
+  const original = sine(440, 0.2);
+  const segment = [Float32Array.from([0.5, -0.5, 0.25])];
+  const segmentCopy = Array.from(segment[0]);
+  const calls = {
+    replaceRange: (chs) => DSP.replaceRange(chs, 100, 200, segment),
+    deleteRange: (chs) => DSP.deleteRange(chs, 100, 200),
+    crop: (chs) => DSP.crop(chs, 100, 200),
+    mapRange: (chs) => DSP.mapRange(chs, 100, 200, DSP.reverse),
+    reverse: (chs) => DSP.reverse(chs),
+    gain: (chs) => DSP.gain(chs, 2),
+    fade: (chs) => DSP.fade(chs, false),
+    peak: (chs) => DSP.peak(chs),
+    resample: (chs) => DSP.resample(chs, 5000),
+    stretch: (chs) => DSP.stretch(chs, 1.5, SR),
+    pitchShift: (chs) => DSP.pitchShift(chs, 3, SR),
+  };
+  assert.deepStrictEqual(Object.keys(calls).sort(), Object.keys(DSP).sort(), 'every exported operation is checked');
+  for (const [name, call] of Object.entries(calls)) {
+    const ch = original.slice();
+    const chs = [ch];
+    call(chs);
+    assert.strictEqual(chs.length, 1, name + ' changed the channel list');
+    assert.strictEqual(chs[0], ch, name + ' swapped a channel in the list');
+    assert.deepStrictEqual(Array.from(ch), Array.from(original), name + ' changed the samples');
+  }
+  assert.deepStrictEqual(Array.from(segment[0]), segmentCopy, 'replaceRange changed the segment');
+});
+
 test('fade in starts at zero and ends at full, fade out the opposite', () => {
   const ones = new Float32Array(100).fill(1);
   const fin = DSP.fade([ones], true)[0];

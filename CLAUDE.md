@@ -7,6 +7,9 @@ dubbelklicka `index.html`, därför klassiska skript (inga ES-moduler, inget `fe
   omsampling, WSOLA-tidssträckning, pitch). Inga webbläsar-API:er; körs också i node-testerna.
   Funktionerna ändrar aldrig sin indata, och ångra-historiken bygger på det.
 - `src/wav.js`: WAV-kodning (16 bitar) och läsning av samplingsfrekvens ur huvudet.
+- `src/sel.js`: markör och markering som ren data (ankare, rörlig ände, pilar, Shift+klick).
+- `src/len.js`: Length-verktygets siffror (inskrivna sekunder gäller exakt, gränserna 10 till 1000 %).
+- `src/history.js`: ångra och gör om som ren data. Samma fil som i Video Editor.
 - `src/app.js`: gränssnitt, vågform på canvas, uppspelning, export. `window.AudioEditor` finns för prov
   från konsolen (`setDoc(chs, sr, name)` laddar en signal utan fil).
 - `vendor/lame.min.js`: lamejs 1.2.1 (LGPL-3.0) för MP3-export. Enda beroendet.
@@ -22,6 +25,10 @@ Regler som gäller framåt (granskningen 2026-11-16, detaljer i `docs/session-lo
 - **Seconds-fältet gäller exakt** (`lenSeconds`); Percent visar det bara avrundat.
 
 Tester: `npm test` (node:test, inga paket). UI och kod på engelska.
+
+**Logik som går att testa bor inte i `app.js`.** `app.js` rör DOM:en när den laddas och går inte att
+ladda i node, så en regel som ligger där är otestad. Regler läggs i en ren fil (`dsp.js`, `sel.js`,
+`len.js`, `history.js`) med test, och `app.js` anropar dem.
 
 Prov i Chrome genom tillägget kräver http (tillägget öppnar inte `file://`): servera mappen på
 localhost under provet.
