@@ -257,9 +257,10 @@
 
     <fieldset>
       <legend>Mask</legend>
-      <p class="note">For an inpainting tool: paint on a layer of its own what should be redone. What is painted on the active layer is the mask.</p>
+      <p class="note">For an inpainting tool: paint on a layer of its own what should be redone.</p>
+      <p id="mask-scope" class="note">The mask is what is painted on the active layer.</p>
       <div class="row">
-        <button id="btn-mask-new" title="Add a layer to paint the mask on, above the active layer">New mask layer</button>
+        <button id="btn-mask-new" title="Add a layer to paint the mask on, on top of all the others">New mask layer</button>
       </div>
       <label class="check"><input id="mask-invert" type="checkbox"> Black where it is painted</label>
       <div class="row">
@@ -268,6 +269,7 @@
       </div>
       <div class="sub" role="group" aria-labelledby="mask-cut-label">
         <p id="mask-cut-label" class="group-label">Cut the layer below</p>
+        <p id="mask-cut-hint" class="note">Cuts the layer below the active one to the shape of what is painted on it.</p>
         <div class="row">
           <button id="btn-mask-cut" title="Make the layer below see-through where the active layer is painted">Cut out</button>
           <button id="btn-mask-keep" title="Make the layer below see-through everywhere except where the active layer is painted">Keep only</button>
@@ -332,7 +334,7 @@
     </fieldset>
     <fieldset>
       <legend>Many files</legend>
-      <p id="batch-info" class="note">No files picked: saved as PNG.</p>
+      <p id="batch-info" class="note">No files picked: save as PNG.</p>
       <div class="row">
         <button id="btn-batch-pick" title="Pick the image files to do the same thing to">Pick files</button>
         <input id="batch-files" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif" multiple hidden>
@@ -347,7 +349,7 @@
             <option value="longest">Longest side to</option>
           </select>
         </label>
-        <label>Value <input id="batch-value" type="number" min="1" max="8192" step="1" value="50"></label>
+        <label><span id="batch-unit">Value</span> <input id="batch-value" type="number" min="1" max="8192" step="1" value="50"></label>
       </div>
       <label class="check" title="Each file is cropped to the rectangle in the Crop group before it is scaled"><input id="batch-crop" type="checkbox"> Crop to the crop rectangle first</label>
       <p class="note">The files are saved in the format beside Save, into a folder you pick. Nothing in it is overwritten.</p>

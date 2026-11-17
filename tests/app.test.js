@@ -1794,6 +1794,8 @@ test('New mask layer: a see-through layer on top, with the brush in hand', async
   h.key('c');
   h.click('btn-mask-new');
   assert.deepEqual(h.names(), ['figure', 'Mask']);
+  assert.equal(h.$('mask-scope').textContent, 'The mask is what is painted on Mask.');
+  assert.equal(h.$('mask-cut-hint').textContent, 'Cuts figure to the shape of what is painted on Mask.');
   assert.equal(h.state.doc.active, 2);
   assert.equal(h.state.doc.layers[1].opacity, 0.6);
   assert.equal(h.state.tool, 'brush');
@@ -1812,11 +1814,11 @@ test('the mask is what is painted on the active layer; an empty one is refused',
   h.click('btn-mask-save');
   await tick();
   await tick();
-  assert.equal(h.status(), 'Saved the mask figure-mask.png (60 × 40, 83.3% of paint is painted)');
+  assert.equal(h.status(), 'Saved the mask figure-mask.png (60 × 40, 83.3% of paint is painted). Hide or remove paint before you save the picture itself');
   h.click('btn-mask-copy');
   await tick();
   await tick();
-  assert.equal(h.status(), 'Copied the mask to the clipboard (60 × 40, 83.3% of paint is painted)');
+  assert.equal(h.status(), 'Copied the mask to the clipboard (60 × 40, 83.3% of paint is painted). Hide or remove paint before you save the picture itself');
   assert.equal(h.clipboard.written.length, 1);
   assert.equal(h.app.unsaved(), true, 'a mask saved is not the image saved');
 
@@ -1902,28 +1904,42 @@ function pickBatch(h, files) {
 
 test('Many files: the line says what will be done, and follows the controls', async () => {
   const h = start();
-  assert.equal(h.$('batch-info').textContent, 'No files picked: saved as PNG.');
+  assert.equal(h.$('batch-info').textContent, 'No files picked: save as PNG.');
+  assert.equal(h.$('batch-unit').textContent, 'Value');
   pickBatch(h, [png('a.png', 100, 80), png('b.png', 50, 50)]);
-  assert.equal(h.$('batch-info').textContent, '2 files picked: saved as PNG.');
+  assert.equal(h.$('batch-info').textContent, '2 files: save as PNG.');
   assert.equal(h.status(), '2 files picked for Many files');
   assert.deepEqual(h.disabled('btn-batch-save', 'batch-value'), [false, true]);
   h.type('batch-mode', 'percent');
   assert.equal(h.$('batch-value').disabled, false);
-  assert.equal(h.$('batch-info').textContent, '2 files picked: scaled to 50%, saved as PNG.');
+  assert.equal(h.$('batch-info').textContent, '2 files: scale to 50%, save as PNG.');
+  assert.equal(h.$('batch-unit').textContent, 'Percent');
+  h.type('batch-mode', 'longest');
+  assert.equal(h.$('batch-value').value, '1024', 'percent became pixels: the box starts from a value that fits');
+  assert.equal(h.$('batch-unit').textContent, 'Pixels');
+  h.type('batch-value', 256, 'input');
+  assert.equal(h.$('batch-info').textContent, '2 files: longest side 256 px, save as PNG.');
+  h.type('batch-mode', 'width');
+  assert.equal(h.$('batch-value').value, '256', 'pixels stay pixels');
+  assert.equal(h.$('batch-info').textContent, '2 files: width 256 px, save as PNG.');
+  h.type('batch-value', 0, 'input');
+  assert.equal(h.$('batch-info').textContent, '2 files: not scaled (the value must be above 0), save as PNG.');
   h.type('batch-mode', 'longest');
   h.type('batch-value', 256, 'input');
-  assert.equal(h.$('batch-info').textContent, '2 files picked: scaled to 256 pixels (longest side), saved as PNG.');
   h.type('save-format', 'webp');
-  assert.equal(h.$('batch-info').textContent, '2 files picked: scaled to 256 pixels (longest side), saved as WebP.');
+  assert.equal(h.$('batch-info').textContent, '2 files: longest side 256 px, save as WebP.');
 
   await h.open(100, 80);
   assert.equal(h.$('batch-crop').disabled, true, 'no crop rectangle yet');
   h.type('crop-w', 40);
   assert.equal(h.$('batch-crop').disabled, false);
   h.$('batch-crop').click();
-  assert.equal(h.$('batch-info').textContent, '2 files picked: cropped to 40 × 80 at 0, 0, scaled to 256 pixels (longest side), saved as WebP.');
+  assert.equal(h.$('batch-info').textContent, '2 files: crop to 40 × 80 at 0, 0, longest side 256 px, save as WebP.');
   h.key('Escape');
-  assert.equal(h.$('batch-info').textContent, '2 files picked: scaled to 256 pixels (longest side), saved as WebP.', 'no rectangle, no crop');
+  assert.equal(h.$('batch-info').textContent, '2 files: longest side 256 px, save as WebP.', 'no rectangle, no crop');
+  assert.equal(h.$('batch-crop').checked, false, 'the tick goes with the rectangle');
+  h.type('crop-w', 30);
+  assert.equal(h.$('batch-info').textContent, '2 files: longest side 256 px, save as WebP.', 'a new rectangle does not turn cropping on by itself');
 });
 
 test('Many files: every file gets the same treatment, a size of its own and a name that is free', async () => {
@@ -1955,4 +1971,138 @@ test('Many files: saving goes file by file and tells what went wrong', async () 
   assert.equal(h.$('btn-batch-save').disabled, false);
   pickBatch(h, []);
   assert.equal(h.$('btn-batch-save').disabled, true);
+});
+
+// ---------- found by the reviews of stage 5 ----------
+
+test('no action ever works on an image with a layer left out by Compare', async () => {
+  const actions = {
+    flatten: (h) => h.click('btn-flatten'),
+    'merge down': (h) => h.click('btn-merge-down'),
+    'a light and colour change': (h) => h.type('adj-brightness', 20, 'input'),
+    'a brush stroke': (h) => { h.key('b'); h.drag([[5, 5], [8, 5]]); },
+    'a new selection': (h) => selectRect(h, 5, 5, 20, 20),
+    'rotate': (h) => h.click('btn-rotate-right'),
+    'cut with the mask': (h) => h.click('btn-mask-cut'),
+  };
+  for (const [name, act] of Object.entries(actions)) {
+    const h = start();
+    await withPaintedLayer(h);
+    h.key('h');
+    assert.equal(h.$('btn-peek').getAttribute('aria-pressed'), 'true', name);
+    act(h);
+    assert.equal(h.$('btn-peek').getAttribute('aria-pressed'), 'false', name + ' ends the look');
+  }
+  const h = start();
+  await withPaintedLayer(h);
+  h.key('h');
+  h.click('btn-flatten');
+  assert.deepEqual(pixelOf(h.state.pix.get(h.state.doc.active), 2, 2), patternAt(2, 2), 'the flattened image has the top layer in it');
+});
+
+test('Compare leaves a change that is only shown alone, and marks the layer in the list', async () => {
+  const h = start();
+  await withPaintedLayer(h);
+  h.type('adj-brightness', 20, 'input');
+  const steps = h.steps();
+  h.key('h');
+  assert.equal(h.steps(), steps, 'nothing was applied');
+  assert.equal(h.$('btn-adjust-apply').disabled, false);
+  assert.equal(h.row(0).button.textContent, 'paint100%, left out while comparing');
+  h.key('h');
+  assert.equal(h.row(0).button.textContent, 'paint100%');
+  assert.equal(h.key('h', {}, h.$('layer-blend')).defaultPrevented, true, 'H on a list compares, it does not pick an entry');
+  assert.equal(h.$('btn-peek').getAttribute('aria-pressed'), 'true');
+  assert.equal(h.state.doc.layers[1].blend, 'source-over');
+});
+
+test('New mask layer goes on top, whichever layer is active', async () => {
+  const h = start();
+  await withPaintedLayer(h);
+  h.row(1).button.click();               // the bottom layer is active
+  h.click('btn-mask-new');
+  assert.deepEqual(h.names(), ['figure', 'paint', 'Mask']);
+  assert.equal(Layers.activeLayer(h.state.doc).name, 'Mask');
+  assert.equal(h.$('mask-cut-hint').textContent, 'Cuts paint to the shape of what is painted on Mask.');
+  h.row(2).button.click();
+  assert.equal(h.$('mask-scope').textContent, 'The mask is what is painted on figure.');
+  assert.equal(h.$('mask-cut-hint').textContent, 'figure has no layer below it to cut.');
+});
+
+test('a layer that is painted all over gives no mask: most likely the wrong layer', async () => {
+  const h = start();
+  await openFramed(h);
+  h.click('btn-mask-save');
+  await tick();
+  assert.equal(h.status(), 'Error: Every pixel of figure is painted, so the mask would cover everything. Is the layer you painted the mask on the active one?');
+  h.click('btn-mask-copy');
+  await tick();
+  assert.equal(h.clipboard.written.length, 0);
+});
+
+// A picked folder that already holds some files. Names are the same whatever their case, as on Windows.
+function fakeFolder(existing) {
+  const files = new Map(existing.map((name) => [name.toLowerCase(), name]));
+  const folder = {
+    name: 'out',
+    written: [],
+    async getFileHandle(name, options) {
+      const key = name.toLowerCase();
+      if (!files.has(key)) {
+        if (!(options && options.create)) {
+          const err = new Error('not found');
+          err.name = 'NotFoundError';
+          throw err;
+        }
+        files.set(key, name);
+      }
+      return { createWritable: async () => ({ write: async () => { folder.written.push(name); }, close: async () => {} }) };
+    },
+  };
+  return folder;
+}
+
+const settle = async () => { for (let i = 0; i < 12; i++) await tick(); };
+
+test('Save each layer into a folder never overwrites what is there', async () => {
+  const h = start();
+  await openFramed(h, 'figure.png');
+  h.click('btn-layer-add');
+  const folder = fakeFolder(['FIGURE-figure.png', 'figure-figure-2.png', 'notes.txt']);
+  h.window.showDirectoryPicker = async () => folder;
+  h.click('btn-save-layers');
+  await settle();
+  assert.deepEqual(folder.written, ['figure-figure-3.png', 'figure-Layer 2.png']);
+  assert.equal(h.status(), 'Saved 2 layers in out: figure-figure-3.png, figure-Layer 2.png');
+  assert.equal(h.state.busy, false);
+
+  h.window.showDirectoryPicker = async () => { const err = new Error('closed'); err.name = 'AbortError'; throw err; };
+  h.click('btn-save-layers');
+  await settle();
+  assert.equal(h.status(), 'Save cancelled');
+  assert.equal(h.state.busy, false);
+
+  h.window.showDirectoryPicker = async () => { throw new Error('the folder cannot be used'); };
+  h.click('btn-save-layers');
+  await settle();
+  assert.equal(h.status(), 'Error: Could not save the layers: the folder cannot be used', 'no silent fall back to downloads');
+  assert.equal(folder.written.length, 2);
+});
+
+test('Many files into a folder: each file under a free name, and one that cannot be written does not stop the rest', async () => {
+  const h = start();
+  pickBatch(h, [png('one.png', 100, 80), png('two.png', 50, 50), png('ONE.png', 10, 10)]);
+  const folder = fakeFolder(['one.png']);
+  const real = folder.getFileHandle;
+  folder.getFileHandle = async (name, options) => {
+    if (name === 'two.png' && options && options.create) throw new Error('the disk is full');
+    return real(name, options);
+  };
+  h.window.showDirectoryPicker = async () => folder;
+  h.click('btn-batch-save');
+  await settle();
+  assert.deepEqual(folder.written, ['one-2.png', 'ONE-3.png']);
+  assert.equal(h.status(), 'Error: Saved 2 of 3 files in out. Could not save two.png: the disk is full');
+  assert.equal(h.state.busy, false);
+  assert.equal(h.$('btn-batch-save').disabled, false);
 });

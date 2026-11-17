@@ -171,7 +171,9 @@ legend { padding: 0 4px; font-weight: 600; }
 
 /* One line whatever the layer is called, so the sliders below stay put. */
 #adjust-scope, #mat-scope, #fx-scope { align-self: stretch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#mat-info-row, #mat-all-hint, #batch-info { min-height: 2.8em; align-self: stretch; }
+#mat-info-row, #mat-all-hint, #mask-scope, #mask-cut-hint { min-height: 2.8em; align-self: stretch; }
+/* Three lines' room: the longest thing it can say. */
+#batch-info { min-height: 4.2em; align-self: stretch; }
 
 /* The colour that is removed, on a checkerboard so that "none yet" shows too. */
 #mat-key {

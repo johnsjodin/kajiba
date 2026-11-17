@@ -24,6 +24,10 @@ ES-moduler, inget `fetch` i appens egna flöden).
   kopiera ett lagers alfa till ett annat.
 - `src/filters.js`: rena filter: pixlar, oskärpa (tre lådfilter åt varje håll på förmultiplicerade
   värden), skärpa (oskarp mask), brus med frö, scanlines.
+- `src/mask.js`: ren maskmatematik: ett lagers alfa som svartvit bild, och som utskärning ur ett
+  annat lager.
+- `src/batch.js`: ren planering för många filer: vilken del av en bild som behålls, vilken storlek
+  den får, och ett säkert filnamn som inte krockar (`Batch.name`, också använd av "Save each layer").
 - `src/app.js`: gränssnitt, ritning, verktyg, in och ut. `window.ImageEditor` finns för prov från
   konsolen (`openUrl(url)` öppnar en bild utan fildialog, `addUrl(url)` lägger den som nytt lager,
   `buildImage('png' | 'jpeg' | 'webp', kvalitet)` ger filen utan spardialog).
@@ -74,6 +78,18 @@ ES-moduler, inget `fetch` i appens egna flöden).
 - "Save each layer" väljer mapp först, läser vad som finns i den och skriver aldrig över.
 - Mätt i Chrome 2026-11-17 på 1024 × 1024: bakgrundsborttagning 0,1 s, oskärpa 0,6 s, alla filter
   0,7 s per omritning.
+- **Compare (H) är bara en blick**: flaggan `peek` gör att `drawLayers` hoppar över det aktiva
+  lagret. Den är inget ångra-steg och inget dolt lager. Allt som arbetar på bilden släcker den
+  först (`settlePending`, `beginShown`, `buildImage`): i första versionen läste Flatten den
+  sammanslagna bilden medan blicken var på och tappade det aktiva lagret (två granskare hittade
+  det; inget test täckte det).
+- **Masken är det aktiva lagrets alfa.** Det finns ingen särskild masktyp; "New mask layer" är ett
+  vanligt lager med namnet Mask och 60 % opacitet.
+- **Many files** fungerar utan öppen bild och delar format och kvalitet med Save. Mappen väljs
+  först; varje fil skrivs så fort den är klar (`sink`), och `writeIntoFolder` frågar filsystemet
+  om namnet är upptaget precis före skrivningen och lägger annars till ett löpnummer. Samma väg
+  används av "Save each layer". Ett fel från mappdialogen blir ett felmeddelande, inte tysta
+  nedladdningar.
 - **Markeringen** är `state.sel` (`{ points, feather }` eller null). Den ritas till en maskcanvas
   (`selMask()`, mjuk kant med canvasens blur-filter) som begränsar pensel, suddgummi och ljus och
   färg. Den är inget ångra-steg; ett steg som flyttat den bär `selBefore`/`selAfter`, och en bild

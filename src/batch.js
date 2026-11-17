@@ -67,7 +67,8 @@
 
   // Control characters, zero-width characters and text direction marks, by code point.
   const invisible = (c) => c <= 0x1f || (c >= 0x7f && c <= 0x9f) || (c >= 0x200b && c <= 0x200f)
-    || (c >= 0x2028 && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069) || c === 0x061c || c === 0xfeff;
+    || (c >= 0x2028 && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069) || c === 0x061c || c === 0xfeff
+    || (c >= 0xd800 && c <= 0xdfff); // half of a character pair on its own
 
   // The name of the new file: the old name without folder and extension, made
   // safe, with an ending and the new extension; a number is added when the name

@@ -15,6 +15,9 @@ Open `index.html` in Chrome (double-click it). Drop an image on the page, paste 
 - Select a part with a rectangle or a lasso, with a soft edge; clear it, copy it to a new layer, move, turn and scale it
 - Remove a flat background, and give every layer the same outline
 - Simple filters: pixel size, blur, sharpen, noise, scanlines
+- A mask for an inpainting tool, painted on a layer of its own
+- A look at the image without the active layer, to compare two pictures
+- The same crop and scale for many files at once
 - Move a layer by dragging it
 - Crop, scale, rotate a quarter turn, flip
 - Extend the canvas on any side, transparent or filled with a colour
@@ -68,6 +71,20 @@ For several pictures of one figure (one on each layer): remove the background on
 
 Pixel size turns the layer into blocks, Blur softens it, Sharpen makes edges crisper, Noise adds grain, Scanlines darkens every n-th row (Scanline every sets n). They are done in that order, shown at once, and applied like Light and colour. Blur and Sharpen take about half a second to show on a 1024 by 1024 layer.
 
+## Mask
+
+For an inpainting tool that wants a black and white mask. New mask layer adds a see-through layer called Mask on top of all the others and picks the brush: paint over what should be redone, in a colour that shows against the picture. The group says which layer it takes the mask from. Save mask and Copy mask give a picture of the image's size that is white where the active layer is painted and black where it is not; tick Black where it is painted for the other way round. A soft brush gives a soft-edged mask. A layer with nothing painted on it, or painted all over, is refused: the wrong layer is probably active. Hide or remove the Mask layer before you save the image itself.
+
+Cut out makes the layer below the active one see-through where the active layer is painted; Keep only makes it see-through everywhere else.
+
+## Compare
+
+To compare two pictures, put them on two layers (open one, drop or paste the other) and press H, or Compare in the Active layer group: the image is shown without the active layer until you press again. It is only a look: the layer is not hidden, nothing is recorded, the layer list says "left out while comparing", and anything you do to the image ends the look first. For a see-through overlay, lower the top layer's opacity instead; the blend mode Difference shows where two pictures differ.
+
+## Many files
+
+Does the same thing to many image files without opening them: Pick files, choose how to scale them (to a percent, a width, a height, or by the longest side), and tick Crop to the crop rectangle first to cut each one to the rectangle of the Crop group (open one of the files to draw it). The line at the top of the group says what will be done. Save the files writes them in the format beside Save into a folder you pick, under their own names; a file that is already in the folder is never overwritten, the new one gets a number.
+
 ## Canvas
 
 Extend canvas adds pixels on the sides you choose. The new area is transparent on every layer. With the fill set to the colour, the bottom layer gets that colour in the new area.
@@ -84,7 +101,7 @@ Save and Copy take the whole image with all visible layers merged.
 
 - Wheel: zoom around the pointer. Ctrl+0: show the whole image. Ctrl+1: 100%. Plus and minus: zoom in and out
 - Hold Space and drag, or drag with the middle button: move the view. With the pointer away from the image, Space presses the control that has the focus instead
-- B brush, E eraser, I pipette, V move, M select, L lasso, C crop
+- B brush, E eraser, I pipette, V move, M select, L lasso, C crop, H compare
 - [ and ]: smaller and larger brush
 - Alt+click with the brush or the eraser: pick a colour
 - Crop tool: drag a rectangle, then Enter to crop or Escape to drop it

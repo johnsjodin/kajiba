@@ -356,6 +356,7 @@
     const parts = [Math.round(layer.opacity * 100) + '%'];
     if (layer.blend !== 'source-over') parts.push(blendLabel(layer.blend));
     if (!layer.visible) parts.push('hidden');
+    if (peek && layer.id === state.doc.active) parts.push('left out while comparing');
     return parts.join(', ');
   }
 
@@ -485,6 +486,7 @@
     $('btn-batch-pick').disabled = state.busy;
     $('batch-mode').disabled = state.busy;
     $('batch-value').disabled = state.busy || $('batch-mode').value === 'none';
+    if (!state.crop) $('batch-crop').checked = false;
     $('batch-crop').disabled = state.busy || !state.crop;
     $('btn-batch-save').disabled = state.busy || batchFiles.length === 0;
     for (const id of ['btn-fx-apply', 'btn-fx-reset', 'btn-fx-compare']) $(id).disabled = state.busy || !shownIs('filter');
@@ -570,6 +572,7 @@
     renderCropFields();
     renderSelection();
     renderShown();
+    renderMask();
     renderBatch();
     renderControls();
     requestRender();
@@ -1216,6 +1219,7 @@
   }
 
   function settlePending(onTheWay) {
+    setPeek(false);
     const a = settleAdjust(onTheWay);
     const t = settleTransform(onTheWay);
     return a || t;
@@ -1818,6 +1822,7 @@
   // shown, or a selection being moved, are put down first.
   function beginShown(kind) {
     if (!canAdjust()) return false;
+    setPeek(false);
     if (adjust && adjust.kind !== kind) settleAdjust(true);
     settleTransform(true);
     return true;
@@ -1953,45 +1958,22 @@
   async function saveLayers() {
     if (state.busy || !state.doc || drag) return;
     settlePending(true);
+    setBusy(true);
     try {
-      let where = 'as downloads';
-      let folder = null;
-      const taken = new Set();
-      if (window.showDirectoryPicker) {
-        try {
-          folder = await window.showDirectoryPicker({ mode: 'readwrite' });
-        } catch (err) {
-          if (err.name === 'AbortError') {
-            setStatus('Save cancelled');
-            return;
-          }
-          // The picker could not be shown: fall back to downloads below.
-        }
+      const folder = await pickFolder();
+      if (folder === false) {
+        setStatus('Save cancelled');
+        return;
       }
-      // What is in the folder already keeps its name: a layer whose name is taken gets a number.
-      if (folder) for await (const name of folder.keys()) taken.add(name.toLowerCase());
-      setBusy(true);
-      const images = await buildLayerImages(taken);
-      for (const image of images) {
-        if (folder) {
-          const handle = await folder.getFileHandle(image.name, { create: true });
-          const w = await handle.createWritable();
-          await w.write(image.blob);
-          await w.close();
-        } else {
-          const a = document.createElement('a');
-          a.href = URL.createObjectURL(image.blob);
-          a.download = image.name;
-          a.click();
-          setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-        }
-      }
-      if (folder) where = 'in ' + folder.name;
-      setBusy(false);
-      setStatus('Saved ' + images.length + (images.length === 1 ? ' layer ' : ' layers ') + where + ': ' + images.map((image) => image.name).join(', '));
+      const images = await buildLayerImages();
+      const names = [];
+      // A layer whose name is taken in the folder gets a number: nothing is overwritten.
+      for (const image of images) names.push(folder ? await writeIntoFolder(folder, image.name, image.blob) : download(image.name, image.blob));
+      setStatus('Saved ' + names.length + (names.length === 1 ? ' layer ' : ' layers ') + (folder ? 'in ' + folder.name : 'as downloads') + ': ' + names.join(', '));
     } catch (err) {
-      setBusy(false);
       setStatus('Could not save the layers: ' + err.message, true);
+    } finally {
+      setBusy(false);
     }
   }
   $('btn-save-layers').addEventListener('click', saveLayers);
@@ -2028,6 +2010,56 @@
 
   // ---------- mask, compare, many files ----------
 
+  // ----- saving several files into a folder -----
+
+  // The folder to save into: a handle; null where the browser has no folder
+  // picker (the files then go out as downloads); false when the user cancelled.
+  async function pickFolder() {
+    if (!window.showDirectoryPicker) return null;
+    try {
+      return await window.showDirectoryPicker({ mode: 'readwrite' });
+    } catch (err) {
+      if (err.name === 'AbortError') return false;
+      throw err;
+    }
+  }
+
+  // Writes a file into a picked folder under a name that is free, and returns
+  // the name used. The file system itself is asked, right before the write,
+  // whether the name is taken (it knows better than a comparison of spellings
+  // what counts as the same name); a taken name gets a number.
+  async function writeIntoFolder(folder, name, blob) {
+    const dot = name.lastIndexOf('.');
+    const stem = dot > 0 ? name.slice(0, dot) : name;
+    const ext = dot > 0 ? name.slice(dot) : '';
+    let candidate = name;
+    for (let n = 2; n < 10000; n++) {
+      let taken = true;
+      try {
+        await folder.getFileHandle(candidate);
+      } catch (err) {
+        if (err.name === 'NotFoundError') taken = false;
+        else if (err.name !== 'TypeMismatchError') throw err; // a folder of that name counts as taken
+      }
+      if (!taken) break;
+      candidate = stem + '-' + n + ext;
+    }
+    const handle = await folder.getFileHandle(candidate, { create: true });
+    const w = await handle.createWritable();
+    await w.write(blob);
+    await w.close();
+    return candidate;
+  }
+
+  function download(name, blob) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    return name;
+  }
+
   // ----- a mask for an inpainting tool -----
 
   // What is painted on the active layer is the mask: white where it is
@@ -2050,19 +2082,27 @@
     });
   }
 
-  const maskSaid = (made) => made.width + ' × ' + made.height + ', ' + (Math.round(made.painted * 10) / 10) + '% of ' + made.layer + ' is painted';
+  const maskSaid = (made) => made.width + ' × ' + made.height + ', ' + (Math.round(made.painted * 10) / 10) + '% of ' + made.layer
+    + ' is painted). Hide or remove ' + made.layer + ' before you save the picture itself';
+
+  // A mask that is all black or all white is no mask: most likely the wrong layer is active.
+  function maskTrouble(made) {
+    if (made.painted === 0) return 'Nothing is painted on ' + made.layer + ', so the mask would be empty. Paint on a layer of its own what should be redone';
+    if (made.painted >= 100) return 'Every pixel of ' + made.layer + ' is painted, so the mask would cover everything. Is the layer you painted the mask on the active one?';
+    return '';
+  }
 
   async function saveMask() {
     if (!ready()) return;
     settlePending(true);
     try {
       const made = await buildMask();
-      if (made.painted === 0) {
-        setStatus('Nothing is painted on ' + made.layer + ', so the mask would be empty. Paint on a layer of its own what should be redone', true);
+      if (maskTrouble(made)) {
+        setStatus(maskTrouble(made), true);
         return;
       }
       const saved = await saveBlob(made.blob, made.name, 'PNG image', 'image/png', 'png');
-      setStatus(saved ? 'Saved the mask ' + saved + ' (' + maskSaid(made) + ')' : 'Save cancelled');
+      setStatus(saved ? 'Saved the mask ' + saved + ' (' + maskSaid(made) : 'Save cancelled');
     } catch (err) {
       setStatus('Could not save the mask: ' + err.message, true);
     }
@@ -2073,27 +2113,28 @@
     settlePending(true);
     try {
       const made = await buildMask();
-      if (made.painted === 0) {
-        setStatus('Nothing is painted on ' + made.layer + ', so the mask would be empty. Paint on a layer of its own what should be redone', true);
+      if (maskTrouble(made)) {
+        setStatus(maskTrouble(made), true);
         return;
       }
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': made.blob })]);
-      setStatus('Copied the mask to the clipboard (' + maskSaid(made) + ')');
+      setStatus('Copied the mask to the clipboard (' + maskSaid(made));
     } catch (err) {
       setStatus('Could not copy the mask: ' + err.message, true);
     }
   }
 
-  // A layer to paint the mask on: above the active one, see-through enough to
+  // A layer to paint the mask on: on top of everything, see-through enough to
   // show the picture under the paint, with the brush in hand.
   function newMaskLayer() {
     if (!ready()) return;
     settlePending(true);
-    state.doc = Layers.set(Layers.add(state.doc, { name: 'Mask' }), state.doc.nextId, { opacity: 0.6 });
-    state.pix.set(state.doc.active, makeCanvas(state.doc.width, state.doc.height));
-    commit('Add mask layer', [state.doc.active]);
+    const id = state.doc.nextId;
+    state.doc = Layers.move(Layers.set(Layers.add(state.doc, { name: 'Mask' }), id, { opacity: 0.6 }), id, state.doc.layers.length);
+    state.pix.set(id, makeCanvas(state.doc.width, state.doc.height));
+    commit('Add mask layer', [id]);
     setTool('brush');
-    setStatus('Added the layer Mask. Paint on it what should be redone, then save or copy the mask');
+    setStatus('Added the layer Mask on top. Paint on it what should be redone, in a colour that shows against the picture, then save or copy the mask');
   }
 
   // What is painted on the active layer, cut out of the layer below it (or all but that).
@@ -2118,6 +2159,18 @@
     setStatus(keep ? 'Kept only what ' + mask.name + ' covers of ' + below.name : 'Cut what ' + mask.name + ' covers out of ' + below.name);
   }
 
+  // The group names the layer it reads and the layer it cuts.
+  function renderMask() {
+    const doc = state.doc;
+    const layer = doc ? Layers.activeLayer(doc) : null;
+    const at = doc ? Layers.indexOf(doc, doc.active) : -1;
+    setText('mask-scope', layer ? 'The mask is what is painted on ' + layer.name + '.' : 'The mask is what is painted on the active layer.');
+    let cut = 'Cuts the layer below the active one to the shape of what is painted on it.';
+    if (layer && at > 0) cut = 'Cuts ' + doc.layers[at - 1].name + ' to the shape of what is painted on ' + layer.name + '.';
+    else if (layer) cut = layer.name + ' has no layer below it to cut.';
+    setText('mask-cut-hint', cut);
+  }
+
   $('btn-mask-new').addEventListener('click', newMaskLayer);
   $('btn-mask-save').addEventListener('click', saveMask);
   $('btn-mask-copy').addEventListener('click', copyMask);
@@ -2127,18 +2180,18 @@
   // ----- compare -----
 
   // A look at the image without the active layer. Only the view changes: the
-  // layer is not hidden, nothing is recorded, and the next action ends the look.
+  // layer is not hidden and nothing is recorded. Anything that works on the
+  // image ends the look first (settlePending, beginShown), so that no action
+  // ever reads an image with a layer left out of it.
   function setPeek(on) {
     if (peek === on) return;
     peek = on;
     compDirty = true;
-    renderControls();
-    requestRender();
+    renderAll();
   }
 
   function togglePeek() {
     if (!ready() || state.doc.layers.length < 2) return;
-    settlePending(true);
     setPeek(!peek);
     setStatus(peek
       ? 'Showing the image without ' + Layers.activeLayer(state.doc).name + '. Press H or Compare again to bring it back'
@@ -2149,6 +2202,7 @@
   // ----- many files -----
 
   let batchFiles = [];
+  let batchMode = 'none';
 
   function batchJob() {
     const mode = $('batch-mode').value;
@@ -2158,21 +2212,28 @@
     }, Layers.MAX_SIDE);
   }
 
+  // One line that says what will be done, short enough for two lines of the panel.
   function renderBatch() {
     const n = batchFiles.length;
     const job = batchJob();
+    const mode = $('batch-mode').value;
     const kind = Values.saveFormat($('save-format').value);
     const does = [];
-    if (job.crop) does.push('cropped to ' + job.crop.width + ' × ' + job.crop.height + ' at ' + job.crop.x + ', ' + job.crop.y);
-    if (job.scale) does.push(job.scale.mode === 'percent' ? 'scaled to ' + job.scale.value + '%' : 'scaled to ' + job.scale.value + ' pixels (' + (job.scale.mode === 'longest' ? 'longest side' : job.scale.mode) + ')');
-    does.push('saved as ' + kind.label);
-    setText('batch-info', (n ? n + (n === 1 ? ' file' : ' files') + ' picked' : 'No files picked') + ': ' + does.join(', ') + '.');
+    if (job.crop) does.push('crop to ' + job.crop.width + ' × ' + job.crop.height + ' at ' + job.crop.x + ', ' + job.crop.y);
+    if (job.scale) does.push(job.scale.mode === 'percent' ? 'scale to ' + job.scale.value + '%' : (job.scale.mode === 'longest' ? 'longest side ' : job.scale.mode + ' ') + job.scale.value + ' px');
+    else if (mode !== 'none') does.push('not scaled (the value must be above 0)');
+    does.push('save as ' + kind.label);
+    setText('batch-info', (n ? n + (n === 1 ? ' file' : ' files') : 'No files picked') + ': ' + does.join(', ') + '.');
+    setText('batch-unit', mode === 'none' ? 'Value' : mode === 'percent' ? 'Percent' : 'Pixels');
   }
 
-  // Does the job to every file and returns the new files, without saving them:
-  // { made: [{ name, blob, width, height }], notes: [what went wrong] }.
-  // \`taken\` holds names (lower case) that must not be used.
-  async function buildBatch(files, job, format, quality, taken, onProgress) {
+  // Does the job to every file. Without `sink` the new files come back:
+  // { made: [{ name, blob, width, height }], notes: [what went wrong] }. With
+  // it, each file is handed over as soon as it is made (`sink` saves it and
+  // returns the name it got) and only its name and size are kept, so that a
+  // long list of large files is never held in memory at once. `taken` holds
+  // names (lower case) that must not be used.
+  async function buildBatch(files, job, format, quality, taken, onProgress, sink) {
     const kind = Values.saveFormat(format);
     const q = Values.number(quality, 1, 100, 95) / 100;
     const used = taken || new Set();
@@ -2192,6 +2253,7 @@
         notes.push('Could not read ' + shown);
         continue;
       }
+      let canvas = null;
       try {
         if (!Layers.validSize(bitmap.width, bitmap.height)) {
           notes.push(shown + ' is too large (' + bitmap.width + ' × ' + bitmap.height + ')');
@@ -2202,7 +2264,7 @@
           notes.push(shown + ' (' + bitmap.width + ' × ' + bitmap.height + ') lies outside the crop rectangle');
           continue;
         }
-        const canvas = makeCanvas(plan.width, plan.height);
+        canvas = makeCanvas(plan.width, plan.height);
         const ctx = canvas.getContext('2d');
         if (!kind.alpha) {
           ctx.fillStyle = '#fff';
@@ -2212,58 +2274,50 @@
         ctx.drawImage(bitmap, plan.crop.x, plan.crop.y, plan.crop.width, plan.crop.height, 0, 0, plan.width, plan.height);
         const blob = await new Promise((resolve) => canvas.toBlob(resolve, kind.mime, kind.lossy ? q : undefined));
         if (!blob || blob.type !== kind.mime) {
-          notes.push('This browser cannot write ' + shown + ' as ' + kind.label);
+          notes.push('Could not write ' + shown + ' as ' + kind.label + ' (' + plan.width + ' × ' + plan.height + ')');
           continue;
         }
-        made.push({ name: Batch.name(file.name, '', kind.ext, used), blob, width: plan.width, height: plan.height });
+        const name = Batch.name(file.name, '', kind.ext, used);
+        if (!sink) {
+          made.push({ name, blob, width: plan.width, height: plan.height });
+        } else {
+          try {
+            const savedAs = await sink({ name, blob });
+            used.add(savedAs.toLowerCase()); // the next name steers clear of the one this file really got
+            made.push({ name: savedAs, width: plan.width, height: plan.height });
+          } catch (err) {
+            notes.push('Could not save ' + name + ': ' + err.message);
+          }
+        }
       } finally {
         bitmap.close();
+        if (canvas) canvas.width = 0; // gives the memory back now
       }
     }
     return { made, notes };
   }
 
-  // The folder is picked first, and nothing in it is overwritten.
+  // The folder is picked first; each file is saved as soon as it is made, and
+  // nothing in the folder is overwritten.
   async function saveBatch() {
     if (state.busy || drag || !batchFiles.length) return;
+    const files = batchFiles.slice();
+    setBusy(true);
     try {
-      let folder = null;
-      const taken = new Set();
-      if (window.showDirectoryPicker) {
-        try {
-          folder = await window.showDirectoryPicker({ mode: 'readwrite' });
-        } catch (err) {
-          if (err.name === 'AbortError') {
-            setStatus('Save cancelled');
-            return;
-          }
-          // The picker could not be shown: fall back to downloads below.
-        }
+      const folder = await pickFolder();
+      if (folder === false) {
+        setStatus('Save cancelled');
+        return;
       }
-      if (folder) for await (const name of folder.keys()) taken.add(name.toLowerCase());
-      setBusy(true);
-      const { made, notes } = await buildBatch(batchFiles, batchJob(), $('save-format').value, $('save-quality').value, taken,
-        (done, of, name) => setStatus('File ' + done + ' of ' + of + ': ' + name));
-      for (const file of made) {
-        if (folder) {
-          const handle = await folder.getFileHandle(file.name, { create: true });
-          const w = await handle.createWritable();
-          await w.write(file.blob);
-          await w.close();
-        } else {
-          const a = document.createElement('a');
-          a.href = URL.createObjectURL(file.blob);
-          a.download = file.name;
-          a.click();
-          setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-        }
-      }
-      setBusy(false);
-      setStatus('Saved ' + made.length + ' of ' + batchFiles.length + (batchFiles.length === 1 ? ' file ' : ' files ') + (folder ? 'in ' + folder.name : 'as downloads')
+      const sink = folder ? (file) => writeIntoFolder(folder, file.name, file.blob) : (file) => download(file.name, file.blob);
+      const { made, notes } = await buildBatch(files, batchJob(), $('save-format').value, $('save-quality').value, new Set(),
+        (done, of, name) => setStatus('File ' + done + ' of ' + of + ': ' + name), sink);
+      setStatus('Saved ' + made.length + ' of ' + files.length + (files.length === 1 ? ' file ' : ' files ') + (folder ? 'in ' + folder.name : 'as downloads')
         + (notes.length ? '. ' + notes.join('. ') : ''), notes.length > 0);
     } catch (err) {
-      setBusy(false);
       setStatus('Could not save the files: ' + err.message, true);
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -2275,12 +2329,21 @@
     renderControls();
     setStatus(batchFiles.length + (batchFiles.length === 1 ? ' file' : ' files') + ' picked for Many files');
   });
-  for (const id of ['batch-mode', 'batch-crop']) {
-    $(id).addEventListener('change', () => {
-      renderBatch();
-      renderControls();
-    });
-  }
+  // The value means percent in one mode and pixels in the others: when the
+  // meaning changes, the box starts from a value that makes sense for it.
+  $('batch-mode').addEventListener('change', () => {
+    const mode = $('batch-mode').value;
+    const wasPercent = batchMode === 'percent' || batchMode === 'none';
+    if (mode === 'percent' && batchMode !== 'percent') $('batch-value').value = 50;
+    else if (mode !== 'none' && mode !== 'percent' && wasPercent) $('batch-value').value = 1024;
+    batchMode = mode;
+    renderBatch();
+    renderControls();
+  });
+  $('batch-crop').addEventListener('change', () => {
+    renderBatch();
+    renderControls();
+  });
   $('batch-value').addEventListener('input', renderBatch);
   $('btn-batch-save').addEventListener('click', saveBatch);
 
@@ -2760,6 +2823,11 @@
         else dropTransform();
         return;
       }
+    }
+    if (!ctrl && !ev.altKey && key === 'h' && ev.target instanceof HTMLSelectElement && state.doc) {
+      ev.preventDefault();
+      togglePeek();
+      return;
     }
     if (ctrl || ev.altKey || typing(ev) || !state.doc) return;
     if (TOOL_KEYS[key]) setTool(TOOL_KEYS[key]);

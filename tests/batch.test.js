@@ -73,5 +73,7 @@ test('name: hostile names are made safe', () => {
   assert.equal(Batch.name('x.png', '/../..\\evil', '../exe', used), 'xevil.exe', 'the ending and the extension keep letters and digits only');
   assert.equal(Batch.name('y.png', '', '', used), 'y.png');
   assert.equal(Batch.name(String.fromCharCode(0x202e) + 'gnp.exe', '', 'png', used), 'gnp.png');
+  assert.equal(Batch.name('half' + String.fromCharCode(0xd83d) + 'pair.png', '', 'png', used), 'halfpair.png', 'half a character pair is dropped');
+  assert.equal(Batch.name('whole' + String.fromCodePoint(0x1f600) + '.png', '', 'png', used), 'whole' + String.fromCodePoint(0x1f600) + '.png');
   assert.ok(Batch.name('n'.repeat(500) + '.png', '-s', 'png', used).length <= 80 + 2 + 4);
 });
