@@ -24,6 +24,9 @@ body {
   background: var(--bg);
   color: var(--text);
   font: 14px/1.4 system-ui, "Segoe UI", sans-serif;
+  /* The arrow over headings, labels and other text: the text cursor is for
+     boxes one can type in, which keep it on their own. */
+  cursor: default;
 }
 
 header, #toolbar, #viewbar {

@@ -44,6 +44,11 @@ ES-moduler, inget `fetch` i appens egna flöden).
   krymper fönstret). Tre öppna grupper rullar. En ny rad i en grupp ska mätas mot det. Reglagen
   är en rad vardera (`label.slide`). Colour balance och Curve delar `name`, så den ena stänger den
   andra.
+- **Varje kontroll har en hovertext, och all text har pil som markör** (John, 2026-11-17, gäller
+  hela sviten). `title` sitter på kontrollen eller på etiketten den står i (ett reglage ärver sin
+  etiketts). Varje grupprubrik har en hovertext som säger vad gruppen är till för; grupperna har
+  inte plats för fler rader. En ny kontroll utan `title` är ett fel: mät med
+  `~/.claude/skills/uicheck/editors-help-audit.js`, på den tomma sidan och med en bild öppen.
 - Vänsterpanelens två grupper fälls inte (`div.fold`): att fälla Active layer flyttade dess egen
   rubrik 182 px. Lagerlistan rullar inom sig; med `details` hamnade Chromes `::details-content`
   mellan flex-föräldern och listan, och listan rann ut över gruppen under (UI-granskaren, 11 lager).
