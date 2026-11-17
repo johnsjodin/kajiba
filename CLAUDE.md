@@ -184,4 +184,8 @@ klar. Skillarna är skrivna för Orreriet; här gäller: UI-agenten får appens 
 `docs/ux-review-<datum>.md` och `docs/review/<datum>-code.md` / `-security.md` med kopia i arkivet.
 Provservern nekar anrop från andra värdnamn och skrivningar från andra ursprung.
 
+**Vid en egen genomgång:** börja på den tomma sidan (den John ser först; där är nästan allt
+avstängt), och ett påstående om alla (alla par av grupper, alla lägen) kräver att alla finns med
+i mätningen. Båda missades 2026-11-17.
+
 Planen för kommande etapper: `docs/plan.md` (kopia i `C:\docs-archive\CKG\image-editor\`).
