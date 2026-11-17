@@ -1,0 +1,638 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Image Editor: Help</title>
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="help.css">
+</head>
+<body>
+<header>
+  <h1>Image Editor: Help</h1>
+  <div class="spacer"></div>
+  <a href="index.html">Back to the editor</a>
+</header>
+
+<div class="help-layout">
+<nav class="help-nav" aria-label="Contents">
+  <p>Contents</p>
+  <ul>
+    <li><a href="#about">What this is</a></li>
+    <li><a href="#start">Getting started</a></li>
+    <li><a href="#reference">Every control</a>
+      <ul>
+        <li><a href="#ref-image">Image</a></li>
+        <li><a href="#ref-canvas">Canvas</a></li>
+        <li><a href="#ref-crop">Crop</a></li>
+        <li><a href="#ref-batch">Many files</a></li>
+        <li><a href="#ref-header">The top bar</a></li>
+        <li><a href="#ref-layers">Layers</a></li>
+        <li><a href="#ref-layer">Active layer</a></li>
+        <li><a href="#ref-tools">The toolbar and tools</a></li>
+        <li><a href="#ref-view">The view bar</a></li>
+        <li><a href="#ref-selection">Selection</a></li>
+        <li><a href="#ref-xf">Move, turn and scale</a></li>
+        <li><a href="#ref-colour">Light and colour</a></li>
+        <li><a href="#ref-balance">Colour balance</a></li>
+        <li><a href="#ref-curve">Curve</a></li>
+        <li><a href="#ref-background">Background</a></li>
+        <li><a href="#ref-outline">One outline for every layer</a></li>
+        <li><a href="#ref-filters">Filters</a></li>
+        <li><a href="#ref-mask">Mask</a></li>
+      </ul>
+    </li>
+    <li><a href="#workflows">Workflows</a>
+      <ul>
+        <li><a href="#flow-face">Brighten a dark face</a></li>
+        <li><a href="#flow-tilt">Tilt a head</a></li>
+        <li><a href="#flow-outline">One outline for every expression</a></li>
+        <li><a href="#flow-canvas">More canvas before outpainting</a></li>
+        <li><a href="#flow-mask">A mask for inpainting</a></li>
+        <li><a href="#flow-batch">A whole folder at once</a></li>
+        <li><a href="#flow-clipboard">A quick fix through the clipboard</a></li>
+        <li><a href="#flow-compare">Which of two pictures is better?</a></li>
+      </ul>
+    </li>
+    <li><a href="#formats">File formats</a></li>
+    <li><a href="#keys">Keyboard and mouse</a></li>
+    <li><a href="#limits">Limits</a></li>
+    <li><a href="#together">With the other editors</a></li>
+  </ul>
+</nav>
+
+<main class="help-main">
+
+<h2 id="about">What this is</h2>
+<p>Image Editor touches up one picture at a time. It is made for pictures from image generators: make a face lighter, paint over a small fault, cut the picture down or give it more room, take away a plain background, and hand the picture back to the generator through the clipboard.</p>
+<p>The picture is a stack of <b>layers</b>: sheets that lie on top of each other, each of which can be painted, hidden and changed without touching the others. It is not a drawing program and it keeps no project file: what you save is one finished picture.</p>
+
+<h2 id="start">Getting started</h2>
+<ol>
+  <li>Click <span class="ui">Open</span> and pick a picture, drop one on the page, or press <kbd>Ctrl</kbd>+<kbd>V</kbd> to paste one. It becomes the first layer.</li>
+  <li>The layers are listed to the left, the top one first. Click a layer to make it the <b>active layer</b>: the tools and the groups to the right work on that one.</li>
+  <li>Pick a tool in the row above the picture and use it on the picture. The mouse wheel zooms; hold <kbd>Space</kbd> and drag to move the view.</li>
+  <li>The groups to the right (<span class="ui">Light and colour</span>, <span class="ui">Background</span>, <span class="ui">Filters</span> and the others) open and close with a click on their heading. The menus in the top bar (<span class="ui">Image</span>, <span class="ui">Canvas</span>, <span class="ui">Crop</span>, <span class="ui">Many files</span>) are for things that change the whole picture.</li>
+  <li>Click <span class="ui">Save</span> to get a file, or <span class="ui">Copy</span> to put the picture on the clipboard.</li>
+</ol>
+<p>Nothing you do changes the file you opened: Save always asks where to write. <kbd>Ctrl</kbd>+<kbd>Z</kbd> takes the last step back. The line at the very bottom of the page says what just happened, and says in red when something could not be done and why.</p>
+
+<h2 id="reference">Every control</h2>
+<p>In the order they stand on the page: the menus in the top bar, the rest of the top bar, the left side, the tools and the picture in the middle, and the groups to the right. Names are written as on the buttons.</p>
+<p><b>Shown first, applied after.</b> Four things work the same way: <span class="ui">Light and colour</span>, <span class="ui">Background</span>, <span class="ui">Filters</span> and <span class="ui">Move, turn and scale</span>. The picture shows the change the moment you move a slider or type a number, but the change is not part of the layer yet. Apply (or <kbd>Enter</kbd>) makes it part of the layer, as one step that Undo can take back. Reset or Cancel (or <kbd>Escape</kbd>, or <kbd>Ctrl</kbd>+<kbd>Z</kbd>) drops it. If you go on to do something else to the picture (paint, crop, pick another layer, save, copy), the change is applied first, as a step of its own, so that what you see is always what you get.</p>
+
+<h3 id="ref-image">Image</h3>
+<p>A menu in the top bar. Everything in it changes the whole picture, every layer at once.</p>
+<dl class="ref">
+  <dt data-for="scale-w scale-h">Width, Height</dt>
+  <dd>The size the picture is to get, in pixels. The boxes start at the size it has now. A side can be at most 8192 pixels.
+    <p class="example"><b>Example:</b> a 1024 × 1024 portrait that the game shows at 512: type 512 in Width.</p></dd>
+
+  <dt data-for="scale-keep">Keep proportions</dt>
+  <dd>While it is ticked, typing a width sets the height to match, and the other way round, so the picture is not stretched. Untick it only when you want the picture squeezed or pulled out of shape.
+    <p class="example"><b>Example:</b> the picture is 832 × 1216. Type 416 in Width and Height becomes 608 by itself.</p></dd>
+
+  <dt data-for="btn-scale">Scale</dt>
+  <dd>Makes the picture the size in the two boxes. Every layer is scaled. The button is greyed out while the boxes hold the size the picture already has.</dd>
+
+  <dt data-for="btn-rotate-left btn-rotate-right">Rotate left, Rotate right</dt>
+  <dd>Turn the whole picture a quarter turn, anticlockwise or clockwise. Width and height change places. For turning a part of the picture by a few degrees, see <a href="#ref-xf">Move, turn and scale</a>.
+    <p class="example"><b>Example:</b> a picture that came in lying on its side, 1216 × 832 with the head to the left: Rotate right stands it up, 832 × 1216.</p></dd>
+
+  <dt data-for="btn-flip-h btn-flip-v">Flip horizontal, Flip vertical</dt>
+  <dd>Mirror the whole picture: left to right, or top to bottom.
+    <p class="example"><b>Example:</b> she looks to the left and the game needs her looking right: Flip horizontal.</p></dd>
+</dl>
+
+<h3 id="ref-canvas">Canvas</h3>
+<p>The canvas is the sheet the picture lies on. This menu makes the sheet larger without scaling the picture: the picture stays as it is and gets empty room around it.</p>
+<dl class="ref">
+  <dt data-for="add-left add-top add-right add-bottom">Left, Top, Right, Bottom</dt>
+  <dd>How many pixels of new canvas to add on each side. The line under the boxes says what size the picture then gets, or that it would be too large (more than 8192 pixels on a side).
+    <p class="example"><b>Example:</b> a 1024 × 1024 portrait where the top of the hair is cut off: Top 256 gives <i>New size: 1024 × 1280.</i></p></dd>
+
+  <dt data-for="add-fill">Fill the new area with</dt>
+  <dd>What the added room holds. <i>Nothing (transparent)</i> leaves it see-through on every layer. <i>The brush colour, on the bottom layer</i> paints the added room, and only that, on the bottom layer in the colour the brush has; the other layers stay see-through there.
+    <p class="example"><b>Example:</b> the picture has a plain grey wall behind her. Pick the grey with the Pipette, choose the brush colour here, and the new room continues the wall.</p></dd>
+
+  <dt data-for="btn-extend">Extend canvas</dt>
+  <dd>Makes the canvas larger by the four numbers. Afterwards the boxes are back at 0. Greyed out while all four are 0.</dd>
+</dl>
+
+<h3 id="ref-crop">Crop</h3>
+<p>To crop is to cut the picture down to a rectangle and throw the rest away. The Crop tool in the toolbar opens this menu: drag a rectangle on the picture, or type one here. What will be cut away is shown darker.</p>
+<dl class="ref">
+  <dt data-for="crop-x crop-y crop-w crop-h">Left, Top, Width, Height</dt>
+  <dd>Where the rectangle starts, in pixels from the picture's left and top edges, and how wide and tall it is. Dragging with the Crop tool fills them in; typing changes the rectangle. An empty box counts as the whole side, and a rectangle that would reach past the picture is cut to fit.
+    <p class="example"><b>Example:</b> exactly the middle 512 × 512 of a 1024 × 1024 picture: Left 256, Top 256, Width 512, Height 512.</p></dd>
+
+  <dt data-for="btn-crop-apply btn-crop-clear">Crop, Clear</dt>
+  <dd><span class="ui">Crop</span> cuts the picture, every layer, down to the rectangle (<kbd>Enter</kbd>). <span class="ui">Clear</span> drops the rectangle and leaves the picture alone (<kbd>Escape</kbd>). Both are greyed out until there is a rectangle.</dd>
+</dl>
+
+<h3 id="ref-batch">Many files</h3>
+<p>Does the same scaling or cropping to many picture files in one go, without opening them. It works with or without a picture open. The line in the menu says what will be done, for example <i>12 files: scale to 50%, save as PNG.</i></p>
+<dl class="ref">
+  <dt data-for="btn-batch-pick">Pick files</dt>
+  <dd>Opens a file dialog where you choose the pictures. Hold <kbd>Ctrl</kbd> or <kbd>Shift</kbd> to choose several. Picking again replaces the earlier choice.</dd>
+
+  <dt data-for="batch-mode batch-value">Scale, Value</dt>
+  <dd>How every picked file is scaled. <i>Not at all</i> keeps the size. <i>To percent</i> makes each file that share of its own size. <i>To width</i> and <i>To height</i> give every file that many pixels on that side and keep its proportions. <i>Longest side to</i> does the same for whichever side is longer, so that tall and wide pictures end up equally large. The box beside the list holds the number; its name changes to Percent or Pixels to say what the number means. A small picture is made larger if the number asks for it.
+    <p class="example"><b>Example:</b> forty portraits of mixed sizes that should all fit in a 512 square: Longest side to, 512. A 1024 × 768 file becomes 512 × 384, a 768 × 1024 file becomes 384 × 512.</p></dd>
+
+  <dt data-for="batch-crop">Crop to the crop rectangle first</dt>
+  <dd>Each file is first cut down to the rectangle of the <span class="ui">Crop</span> menu, then scaled. It can only be ticked while there is a crop rectangle, so open one of the files and drag the rectangle on it (do not press Crop: the rectangle is all that is needed). A file that is smaller than the rectangle keeps what falls inside it; a file the rectangle misses altogether is skipped and named in the line at the bottom.
+    <p class="example"><b>Example:</b> twenty pictures of the same character, 1024 × 1024, where only the head is needed: open one, drag a rectangle round the head (say 400 × 400 at 310, 90), tick the box, and every file is cut to the same place.</p></dd>
+
+  <dt data-for="btn-batch-save">Save the files</dt>
+  <dd>Asks for a folder, then does the job file by file and writes each result there under the file's own name. The format and quality are the ones beside <span class="ui">Save</span> in the top bar. Nothing in the folder is overwritten: if <code>anna.png</code> is already there, the new one is called <code>anna-2.png</code>. A file that could not be read is skipped and named in the line at the bottom.
+    <p class="example"><b>Example:</b> to turn a folder of PNG files into WebP without changing their size: set <span class="ui">Save as</span> to WebP, Scale to Not at all, and save the files into a new folder.</p></dd>
+</dl>
+<p>The format list beside Save can only be changed while a picture is open. To make many files in another format than the one it shows, open any picture first, pick the format, and then save the files.</p>
+
+<h3 id="ref-header">The top bar</h3>
+<p>After the menus, the top bar shows the picture's name, its size and how many layers it has, for example <i>anna, 1024 × 1024, 2 layers</i>.</p>
+<dl class="ref">
+  <dt data-for="btn-open">Open</dt>
+  <dd>Opens a picture file as a new picture, in place of the one that is open (Undo brings the old one back). It reads PNG, JPEG, WebP, GIF, BMP and AVIF. If you pick several files, the first becomes the picture and the others become layers on top of it. Dropping files on the page is different in one way: with a picture already open, every dropped file becomes a new layer.
+    <p class="example"><b>Example:</b> open <code>anna-neutral.png</code>, then drop <code>anna-smile.png</code> on the page: one picture with two layers, named after the files.</p></dd>
+
+  <dt data-for="btn-paste">Paste</dt>
+  <dd>Takes a picture from the clipboard (<kbd>Ctrl</kbd>+<kbd>V</kbd> does the same). With no picture open it becomes the picture. With one open it becomes a new layer called Pasted image, placed in the middle at its own size; if it is larger than the canvas, what sticks out is cut off, so extend the canvas first if you need the room.
+    <p class="example"><b>Example:</b> copy a picture in the image generator, come here and press <kbd>Ctrl</kbd>+<kbd>V</kbd>: no file is needed in between.</p></dd>
+
+  <dt data-for="btn-undo btn-redo">Undo, Redo</dt>
+  <dd>Take the last step back, or put it in again (<kbd>Ctrl</kbd>+<kbd>Z</kbd>, <kbd>Ctrl</kbd>+<kbd>Y</kbd>). Every brush stroke, every layer change, a crop, an applied change, even opening a new picture is a step. A change that is only shown so far (see <i>Shown first, applied after</i> above) is dropped by Undo, and Redo brings it back until you do something else. Up to 100 steps are kept.
+    <p class="example"><b>Example:</b> three brush strokes went wrong: press <kbd>Ctrl</kbd>+<kbd>Z</kbd> three times.</p></dd>
+
+  <dt data-for="btn-copy">Copy</dt>
+  <dd>Puts the whole picture on the clipboard, with all layers that show merged into one (<kbd>Ctrl</kbd>+<kbd>C</kbd>). It is always copied as PNG, so see-through parts stay see-through. Hidden layers are left out.
+    <p class="example"><b>Example:</b> the face is fixed: click Copy, go to the image generator and paste the picture in as the start picture.</p></dd>
+
+  <dt data-for="save-format save-quality">Save as, Quality</dt>
+  <dd>The kind of file that Save and Many files write: PNG, JPEG or WebP. See <a href="#formats">File formats</a> for which to pick. The box after the list is the quality, 1 to 100, for JPEG and WebP: higher looks better and gives a larger file. It is greyed out for PNG, which always keeps everything. WebP at 100 loses nothing.
+    <p class="example"><b>Example:</b> a portrait with a see-through background for a game: PNG. A picture to send to someone: JPEG at 90.</p></dd>
+
+  <dt data-for="btn-save">Save</dt>
+  <dd>Saves the whole picture as one file, with all layers that show merged (<kbd>Ctrl</kbd>+<kbd>S</kbd>). It asks where to save and suggests the picture's name with <code>-edit</code> added, so the file you opened is not written over by accident. The layers are not kept in the file: see <a href="#limits">Limits</a>.
+    <p class="example"><b>Example:</b> <code>anna.png</code> is suggested as <code>anna-edit.png</code>.</p></dd>
+</dl>
+
+<h3 id="ref-layers">Layers</h3>
+<p>The list shows every layer, the top one first. What is on a layer higher up covers what is under it, except where it is see-through. Each row has a tick box and a button:</p>
+<ul>
+  <li><b>The tick box</b> shows or hides the layer. A hidden layer is left out of Save, Copy and Flatten, and cannot be painted on.</li>
+  <li><b>The button with the layer's name</b> makes it the active layer. Under the name it says how much of the layer shows and what blend mode it has, for example <i>60%, Multiply</i>.</li>
+</ul>
+<p>Every layer is as large as the canvas. A picture that is dropped or pasted in lands in the middle of a new layer.</p>
+<dl class="ref">
+  <dt data-for="btn-layer-add">Add</dt>
+  <dd>Adds an empty, see-through layer right above the active one and makes it the active layer.
+    <p class="example"><b>Example:</b> before painting over a fault, click Add and paint on the new layer. If the paint goes wrong, the picture under it is untouched: rub the paint out, or remove the layer.</p></dd>
+
+  <dt data-for="btn-layer-duplicate">Duplicate</dt>
+  <dd>Adds a copy of the active layer right above it, with <i>copy</i> after its name.
+    <p class="example"><b>Example:</b> duplicate the picture before trying a strong filter. The tick boxes then switch between the two versions.</p></dd>
+
+  <dt data-for="btn-layer-remove">Remove</dt>
+  <dd>Takes the active layer away. The last layer cannot be removed.</dd>
+
+  <dt data-for="btn-layer-up btn-layer-down">Up, Down</dt>
+  <dd>Move the active layer one place up or down the stack, so that it covers, or is covered by, its neighbour.</dd>
+
+  <dt data-for="btn-merge-down">Merge</dt>
+  <dd>Paints the active layer into the layer under it, the way it looks now (with its opacity and blend mode), and removes it. The layer under keeps its own name and settings. Greyed out for the bottom layer and for a hidden layer.
+    <p class="example"><b>Example:</b> the paint on <i>Layer 2</i> looks right over the face: Merge makes it part of the picture layer.</p></dd>
+
+  <dt data-for="btn-flatten">Flatten</dt>
+  <dd>Makes one single layer, called Flattened, of everything that shows. Hidden layers are thrown away. Save and Copy already merge the layers in the file they make, so Flatten is only needed when you want to go on working on the merged picture.
+    <p class="example"><b>Example:</b> a picture layer, a paint layer and a pasted eye: Flatten, and Light and colour then changes all three as one.</p></dd>
+</dl>
+
+<h3 id="ref-layer">Active layer</h3>
+<p>Settings of the layer that is picked in the list.</p>
+<dl class="ref">
+  <dt data-for="layer-name">Name</dt>
+  <dd>The layer's name in the list, at most 60 characters. Type and press <kbd>Enter</kbd>. The name is also used in file names by <span class="ui">Save each layer</span>.
+    <p class="example"><b>Example:</b> name the layers <i>neutral</i>, <i>smile</i> and <i>angry</i>, and Save each layer writes <code>anna-neutral.png</code>, <code>anna-smile.png</code> and <code>anna-angry.png</code>.</p></dd>
+
+  <dt data-for="layer-opacity">Opacity</dt>
+  <dd>How much of the layer shows: 100 is solid, 0 is invisible, and in between the layers under it show through. Nothing is lost by lowering it: the layer's own pixels stay as they are.
+    <p class="example"><b>Example:</b> a shadow painted in black on a layer of its own is too heavy: pull Opacity down to 40.</p></dd>
+
+  <dt data-for="layer-blend">Blend mode</dt>
+  <dd>How the layer's colours are mixed with the layers under it. <i>Normal</i> simply covers them. <i>Multiply</i> can only darken: white on the layer changes nothing, darker colours darken what is under. <i>Screen</i> can only lighten: black changes nothing, lighter colours lighten. <i>Overlay</i> and <i>Soft light</i> add contrast: a middle grey changes nothing, lighter lightens and darker darkens (Soft light is the gentler one). <i>Difference</i> shows black where the layer and what is under it are the same, which finds what differs between two pictures. <i>Hue</i>, <i>Saturation</i>, <i>Colour</i> and <i>Luminosity</i> take just that one property from the layer and the rest from under it. The other modes are stronger or weaker relatives of these.
+    <p class="example"><b>Example:</b> paint pale yellow with a soft brush on an empty layer over a face and set the layer to Screen: the face gets lighter where the paint is, and nothing gets darker.</p></dd>
+
+  <dt data-for="btn-peek">Compare</dt>
+  <dd>Shows the picture without the active layer until you press it again (<kbd>H</kbd>). It is only a look: the layer is not hidden, and the list says <i>left out while comparing</i>. Anything you do to the picture ends the look first. Needs at least two layers.
+    <p class="example"><b>Example:</b> two versions of a portrait on two layers: press <kbd>H</kbd> again and again to flip between them and see which mouth is better.</p></dd>
+</dl>
+
+<h3 id="ref-tools">The toolbar and tools</h3>
+<p>The row above the picture. One tool is in use at a time; each has a key.</p>
+<dl class="ref">
+  <dt data-for="tool-brush">Brush</dt>
+  <dd>Paints on the active layer in the brush colour when you drag on the picture (<kbd>B</kbd>). One drag is one stroke and one Undo step. With something selected, the paint stays inside the selection. Hold <kbd>Alt</kbd> and click to pick up a colour from the picture without changing tool.
+    <p class="example"><b>Example:</b> a stray strand of hair across the cheek: <kbd>Alt</kbd>+click the skin beside it to get its colour, then paint over the strand with a small soft brush.</p></dd>
+
+  <dt data-for="tool-eraser">Eraser</dt>
+  <dd>Rubs the active layer out, so that it becomes see-through there and the layers under it show (<kbd>E</kbd>). On a single layer, the checkerboard shows through: that is how see-through looks here. It uses the brush's Size, Hardness and Opacity.
+    <p class="example"><b>Example:</b> paint on a layer of its own went outside the lips: rub the extra away with the Eraser; the picture under it is not touched.</p></dd>
+
+  <dt data-for="tool-pipette">Pipette</dt>
+  <dd>Click the picture to make that colour the brush colour (<kbd>I</kbd>). It takes the colour as it shows, with all layers together. A see-through spot has no colour to pick.
+    <p class="example"><b>Example:</b> click the background beside her shoulder; the line at the bottom says <i>Picked #f4f1ea at 40, 310</i>, and the brush now paints in exactly that colour.</p></dd>
+
+  <dt data-for="tool-move">Move</dt>
+  <dd>Drag to move the active layer (<kbd>V</kbd>). What is pushed off the canvas is gone when you let go (Undo brings it back). If something is selected, only the selected part is moved, and it is shown first and applied after: see <a href="#ref-xf">Move, turn and scale</a>.
+    <p class="example"><b>Example:</b> a pasted eye landed in the middle of the picture: pick Move and drag it into place over the old eye.</p></dd>
+
+  <dt data-for="tool-select tool-lasso">Select, Lasso</dt>
+  <dd>Mark a part of the picture, so that what you do next happens only there. <span class="ui">Select</span> drags a rectangle (<kbd>M</kbd>). <span class="ui">Lasso</span> draws freehand round any shape; let go and the line closes back to where it started (<kbd>L</kbd>). A dashed line shows what is selected. A plain click with either tool selects nothing again. Both open the <a href="#ref-selection">Selection</a> group.
+    <p class="example"><b>Example:</b> only the face is too dark: draw round it with the Lasso, and Brightness then changes the face and not the hair or the background.</p></dd>
+
+  <dt data-for="tool-crop">Crop</dt>
+  <dd>Drag a rectangle to cut the picture down to (<kbd>C</kbd>). The tool opens the <a href="#ref-crop">Crop</a> menu; press <kbd>Enter</kbd> to crop or <kbd>Escape</kbd> to drop the rectangle.
+    <p class="example"><b>Example:</b> a full figure where only head and shoulders are wanted: drag from above the hair to below the shoulders, check the size in the menu, press <kbd>Enter</kbd>.</p></dd>
+
+  <dt data-for="brush-size">Size</dt>
+  <dd>How wide the brush and the eraser are, 1 to 500 pixels. The ring that follows the pointer shows the size. <kbd>[</kbd> makes it smaller and <kbd>]</kbd> larger, by about a fifth each press.
+    <p class="example"><b>Example:</b> 8 for a strand of hair, 60 for a cheek, 300 to lighten half a face with a soft brush.</p></dd>
+
+  <dt data-for="brush-hardness">Hardness</dt>
+  <dd>How sharp the edge of the brush is. At 100 the stroke has a hard edge. Lower, the paint is solid only in the middle and fades out towards the rim; at 0 it fades all the way from the centre. A soft brush hides where a stroke begins and ends.
+    <p class="example"><b>Example:</b> 100 to paint a clean line or to mask something exactly; 0 to 30 for skin, where an edge would show.</p></dd>
+
+  <dt data-for="brush-opacity">Opacity</dt>
+  <dd>How much one stroke covers, 1 to 100: 100 is solid paint, lower lets what is under it show through. It holds for the whole stroke: going over the same spot twice in one drag does not make it denser. A second stroke does.
+    <p class="example"><b>Example:</b> at 20, one stroke of white over a cheek is a faint highlight. Two strokes make it clearer.</p></dd>
+
+  <dt data-for="color color-hex">Colour, Colour as hex</dt>
+  <dd>The colour the brush paints with. Click the coloured square to choose one, or type it in the box beside it as a hex code: a # and six characters (0 to 9 and a to f), two each for red, green and blue. The Pipette sets it from the picture. The same colour is used by <span class="ui">Brush colour</span> under Background and by the fill in the Canvas menu.
+    <p class="example"><b>Example:</b> <code>#000000</code> is black, <code>#ffffff</code> white, <code>#ff0000</code> pure red, <code>#ff8800</code> orange.</p></dd>
+</dl>
+
+<h3 id="ref-view">The view bar</h3>
+<p>The row under the picture. It changes only how you see the picture, never the picture itself.</p>
+<dl class="ref">
+  <dt data-for="btn-zoom-fit btn-zoom-100">Fit, 100%</dt>
+  <dd><span class="ui">Fit</span> shows the whole picture, as large as there is room for but never larger than its real size (<kbd>Ctrl</kbd>+<kbd>0</kbd>). <span class="ui">100%</span> shows one pixel of the picture on one pixel of the screen, which is how to judge sharpness (<kbd>Ctrl</kbd>+<kbd>1</kbd>).</dd>
+
+  <dt data-for="btn-zoom-out btn-zoom-in">Zoom out, Zoom in</dt>
+  <dd>Make the picture look smaller or larger, about a quarter at a time (<kbd>-</kbd>, <kbd>+</kbd>). The mouse wheel zooms in smaller steps, around the pointer. The view goes from 5% to 3200%.
+    <p class="example"><b>Example:</b> to paint the white of an eye, point at the eye and roll the wheel until single pixels can be seen, at 800% or so.</p></dd>
+</dl>
+<p>To the right the bar reads out: <b>Zoom</b>, how large the picture is shown; <b>Size</b>, the picture's size in pixels; <b>Pointer</b>, which pixel the pointer is over, counted from the top left corner; and <b>Undo steps</b>, how many steps can be taken back and how much memory they use.</p>
+
+<h3 id="ref-selection">Selection</h3>
+<p>A selection is a marked part of the picture, made with Select or Lasso. While there is one, the Brush, the Eraser, Light and colour, Background and Filters work only inside it. The first line of the group says what is selected, for example <i>Selected: 300 × 420 at 362, 80, soft edge 12.</i> A selection is lost when the picture changes size (crop, scale, rotate, flip, extend canvas).</p>
+<dl class="ref">
+  <dt data-for="sel-feather">Soft edge, pixels</dt>
+  <dd>How many pixels the edge of the selection fades over, 0 to 200. With 0 the edge is sharp: a pixel is either in or out. With a soft edge, a change fades out across the edge instead of ending in a visible line. It can be set before the selection is drawn, or changed afterwards.
+    <p class="example"><b>Example:</b> a face selected with the Lasso and made lighter shows a hard line round it at 0. At 20 the lighter face blends into the rest.</p></dd>
+
+  <dt data-for="btn-select-all btn-deselect">Select all, Deselect</dt>
+  <dd><span class="ui">Select all</span> selects the whole picture (<kbd>Ctrl</kbd>+<kbd>A</kbd>). <span class="ui">Deselect</span> drops the selection, so that the tools work on the whole layer again (<kbd>Ctrl</kbd>+<kbd>D</kbd>, or <kbd>Escape</kbd>).
+    <p class="example"><b>Example:</b> the brush suddenly paints nothing: something small is still selected somewhere. Press <kbd>Ctrl</kbd>+<kbd>D</kbd>.</p></dd>
+
+  <dt data-for="btn-sel-clear">Clear</dt>
+  <dd>Rubs out what is selected on the active layer, so that it becomes see-through there (<kbd>Delete</kbd>). Other layers are not touched.
+    <p class="example"><b>Example:</b> a logo in the corner of a pasted layer: drag a rectangle round it with Select and press <kbd>Delete</kbd>.</p></dd>
+
+  <dt data-for="btn-sel-layer">To new layer</dt>
+  <dd>Copies what is selected on the active layer to a new layer right above it, named after the layer with <i>selection</i> added. The original stays where it was.
+    <p class="example"><b>Example:</b> lasso an eye and click To new layer: the eye is now a layer of its own that can be moved, lightened or hidden without touching the face.</p></dd>
+</dl>
+
+<h3 id="ref-xf">Move, turn and scale</h3>
+<p>A part of the Selection group. It moves what is selected on the active layer, turns it, or changes its size, around the middle of the selection. The change is shown at once and applied after. The hole it leaves behind is see-through; what ends up outside the picture is cut off. The dashed line follows the part to where it is put.</p>
+<dl class="ref">
+  <dt data-for="xf-dx xf-dy">Right, pixels, Down, pixels</dt>
+  <dd>How far to move what is selected: to the right and down, in pixels. A minus moves it left or up. Dragging the selected part with the Move tool fills these in.
+    <p class="example"><b>Example:</b> an eye that sits a little too low: Down -3 lifts it three pixels.</p></dd>
+
+  <dt data-for="xf-angle">Turn, degrees</dt>
+  <dd>Turns what is selected, clockwise, from -180 to 180 degrees. A minus turns it anticlockwise. A full turn is 360, so 90 is a quarter turn and 5 is a slight tilt.
+    <p class="example"><b>Example:</b> a head selected with the Lasso: 4 tilts it slightly to the right as you look at it, -4 to the left.</p></dd>
+
+  <dt data-for="xf-scale">Scale, percent</dt>
+  <dd>Makes what is selected larger or smaller, from 5 to 1000 percent of its size. 100 is unchanged.
+    <p class="example"><b>Example:</b> a hand that came out too large: select it and type 90.</p></dd>
+
+  <dt data-for="btn-xf-apply btn-xf-cancel">Apply, Cancel</dt>
+  <dd><span class="ui">Apply</span> makes the move, turn and scale part of the layer, as one Undo step (<kbd>Enter</kbd>). <span class="ui">Cancel</span> puts what is selected back where it was (<kbd>Escape</kbd>). Both are greyed out until something has been moved, turned or scaled.</dd>
+</dl>
+<p>With a soft edge on the selection, the soft part of what you move blends into the picture that was there. A part that is turned a few degrees and put down almost where it was then leaves no see-through seam, only a slightly blurred join.</p>
+
+<h3 id="ref-colour">Light and colour</h3>
+<p>Makes the active layer lighter or darker and changes its colours. The line at the top says what it works on, for example <i>Applies to: what is selected on anna</i>. The change is shown at once and applied after; the buttons for that stand at the bottom of the group, under <a href="#ref-curve">Curve</a>. A hidden layer cannot be changed.</p>
+<dl class="ref">
+  <dt data-for="adj-brightness">Brightness</dt>
+  <dd>Lighter to the right, darker to the left, from -100 to 100. Every tone moves that many percent of the way to white (or to black), so nothing is burnt out to plain white on the way.
+    <p class="example"><b>Example:</b> a face that came out too dark: start at 15. At 100 everything is white.</p></dd>
+
+  <dt data-for="adj-contrast">Contrast</dt>
+  <dd>The difference between light and dark. To the right, light tones get lighter and dark tones darker, around the middle grey; to the left everything goes towards flat grey.
+    <p class="example"><b>Example:</b> a picture that looks washed out, as if seen through fog: 20. A picture that is too harsh: -15.</p></dd>
+
+  <dt data-for="adj-saturation">Saturation</dt>
+  <dd>How strong the colours are. At -100 the picture is black and white; at 100 the colours are twice as strong. Greys stay grey.
+    <p class="example"><b>Example:</b> skin that looks sunburnt: -15. A dull dress that should be clearly red: 30.</p></dd>
+
+  <dt data-for="adj-hue">Hue</dt>
+  <dd>Turns every colour the same number of degrees round the colour wheel, where red, yellow, green, cyan, blue and magenta follow each other and meet again at red. Greys, black and white stay as they are.
+    <p class="example"><b>Example:</b> select a red dress and set Hue to 120: it is green. At -120 it is blue, at 180 cyan, and 20 only pushes the red towards orange.</p></dd>
+</dl>
+
+<h3 id="ref-balance">Colour balance</h3>
+<p>A part of Light and colour, for a picture with a tint: too yellow, too blue, too green. Each slider pushes the layer towards one colour and away from its opposite. It works on the middle tones; pure black and pure white stay as they are. Opening it closes Curve, and the other way round.</p>
+<dl class="ref">
+  <dt data-for="adj-red adj-green adj-blue">Cyan to red, Magenta to green, Yellow to blue</dt>
+  <dd>Three sliders from -100 to 100. To the right the layer gets more red, more green or more blue. To the left it gets more of the opposite: cyan (blue-green), magenta (pink-purple) or yellow.
+    <p class="example"><b>Example:</b> a portrait that looks cold and bluish: Yellow to blue -15 and Cyan to red 10 make it warmer. A face with a green cast: Magenta to green -10.</p></dd>
+</dl>
+
+<h3 id="ref-curve">Curve</h3>
+<p>A part of Light and colour, for deciding tone by tone how light the layer becomes. The box holds a line from the bottom left corner to the top right. Along the bottom run the tones as they are, dark to the left and light to the right; the height of the line above a tone is how light that tone becomes. A straight line changes nothing. Lift the line somewhere and those tones get lighter; pull it down and they get darker.</p>
+<p>Click in the box to add a point there, drag a point to move it, double-click a point to remove it. The first and last point can be moved but not removed, and a curve has at most 16 points. The line under the box reads out the point you hold, for example <i>Point 2 of 3: 128 gives 160</i>: the tone 128 (middle grey, on a scale from 0 for black to 255 for white) becomes 160. With the box in focus the keyboard works too: <kbd>Page Up</kbd> and <kbd>Page Down</kbd> pick a point, the arrow keys move it (with <kbd>Shift</kbd> ten steps), <kbd>Insert</kbd> adds one and <kbd>Delete</kbd> removes it.</p>
+<p class="example"><b>Example:</b> to lighten a face without washing out the highlights or greying the blacks, click the middle of the line and drag straight up until it reads <i>128 gives 160</i>. For more punch, add one point a quarter in from the left and pull it down a little, and one a quarter in from the right and lift it a little: the line becomes a soft S, and dark gets darker while light gets lighter.</p>
+<dl class="ref">
+  <dt data-for="curve-channel">Channel</dt>
+  <dd>Which curve the box shows. <i>All</i> changes how light the layer is. <i>Red</i>, <i>Green</i> and <i>Blue</i> each have a curve of their own, which changes only how much of that colour there is. A channel whose curve is not straight is marked <i>(changed)</i> in the list.
+    <p class="example"><b>Example:</b> shadows that look blue: choose Blue and pull the left part of the line down a little. The dark tones lose blue; the lightest tones are hardly touched.</p></dd>
+
+  <dt data-for="btn-curve-reset">Reset curve</dt>
+  <dd>Makes the curve of the channel shown a straight line again. The other channels and the sliders keep what they have.</dd>
+
+  <dt data-for="btn-adjust-apply btn-adjust-reset btn-adjust-compare">Apply, Reset all, Compare</dt>
+  <dd>These three stand under the curve and go for the whole Light and colour group: the four sliders, the colour balance and the curves. <span class="ui">Apply</span> makes the changes part of the layer, as one Undo step, and sets every slider back to zero (<kbd>Enter</kbd>). <span class="ui">Reset all</span> drops the changes (<kbd>Escape</kbd>); Redo brings them back until you do something else. <span class="ui">Compare</span> shows the layer as it was; press it again for the changes.
+    <p class="example"><b>Example:</b> Brightness 15 and Saturation -10 look right: press Compare twice to check against how it was, then Apply. The sliders are at zero again, ready for a second round on top of the first.</p></dd>
+</dl>
+
+<h3 id="ref-background">Background</h3>
+<p>Takes away a background of one plain colour, so that only the figure is left and the rest of the layer is see-through. It suits pictures made with a flat white, green or grey backdrop. The line with the small coloured square says which colour is being removed and how much of the layer is then see-through, for example <i>Removes #ffffff. 62% of the layer is then see-through.</i> The removal is shown at once and applied after. With a selection, only what is selected is changed.</p>
+<dl class="ref">
+  <dt data-for="btn-mat-edge btn-mat-brush">From the border, Brush colour</dt>
+  <dd>Which colour to remove. <span class="ui">From the border</span> takes the colour that most of the layer's outer edge has, which is normally the background. <span class="ui">Brush colour</span> takes the colour the brush has: pick it from the picture with the Pipette first. The colour is kept until you choose another or open another picture. If no colour has been chosen for the picture yet, moving any control of the group takes it from the border.
+    <p class="example"><b>Example:</b> a figure on plain white: click From the border and the white is gone. If the line at the bottom says there is no colour to take from the border (it is see-through, or no one colour covers a quarter of it), click the background with the Pipette and then click Brush colour.</p></dd>
+
+  <dt data-for="mat-mode">Remove it</dt>
+  <dd><i>Border inwards</i> removes the colour only where it hangs together with the edge of the picture, so the same colour inside the figure is left alone. <i>Everywhere</i> removes it wherever it is, also in closed-off places.
+    <p class="example"><b>Example:</b> a maid with a white apron on a white background: Border inwards keeps the apron. But the white that shows through the gap between her arm and her body stays too; Everywhere takes that, and the apron with it. To get the gap but keep the apron, stay with Border inwards, apply, then lasso the gap and press <kbd>Delete</kbd>.</p></dd>
+
+  <dt data-for="mat-tolerance">Tolerance</dt>
+  <dd>How near the chosen colour a pixel must be to be removed, from 0 to 100. At 0 only exactly that colour goes. 100 is the distance from black to white, so everything goes. A background is seldom one exact colour, so a few steps are needed; too many, and the pale parts of the figure go as well. Raise it a little at a time and watch the figure.
+    <p class="example"><b>Example:</b> it starts at 3, which takes a clean white backdrop. If specks of background are left, try 5 or 6. If a white collar starts to vanish where it meets the background, go back down.</p></dd>
+
+  <dt data-for="mat-softness">Soft outline</dt>
+  <dd>The pixels right along the figure's outline are a mix of figure and background. This lets the two pixels nearest to what was removed fade out, by how near the background colour they are, so the outline is smooth instead of jagged. The number is how far past the tolerance the fading reaches. It does not thin out the rest of the figure. 0 gives a hard outline.
+    <p class="example"><b>Example:</b> with Tolerance 3 and Soft outline 10, an outline pixel whose colour is 8 steps from the background keeps about half of itself. Use 0 for pixel art, where every pixel should be either there or not.</p></dd>
+
+  <dt data-for="mat-clean">Take the colour out of the outline</dt>
+  <dd>The half see-through pixels along the outline still carry some of the background's colour. Ticked, that colour is taken out of them, so that no pale (or green) rim follows the figure onto a new background. Untick it only if the outline's colours look wrong afterwards.
+    <p class="example"><b>Example:</b> dark hair cut from a white background and put on a dark one: without this, a thin light line shows round the hair.</p></dd>
+
+  <dt data-for="btn-mat-apply btn-mat-reset btn-mat-compare">Apply, Reset, Compare</dt>
+  <dd><span class="ui">Apply</span> makes the removal part of the layer, as one Undo step (<kbd>Enter</kbd>). <span class="ui">Reset</span> puts the background back (<kbd>Escape</kbd>). <span class="ui">Compare</span> shows the layer with its background; press it again for the result. The colour and the sliders stay as they are after Apply, so the next layer can be done the same way.</dd>
+</dl>
+<p>A figure that reaches the edge of the picture and has the background's colour there (a white skirt running off the bottom of a white picture) leaks: the removal comes in from the edge and goes on into the figure. Select the background side with Select or Lasso first, so that only that is changed.</p>
+
+<h3 id="ref-outline">One outline for every layer</h3>
+<p>A part of Background, for several pictures of the same figure, one on each layer: the same character with different expressions. If each background were removed on its own, the outlines would differ by a pixel here and there, and the figure would seem to twitch when a game swaps the pictures. This gives them all exactly the same shape.</p>
+<dl class="ref">
+  <dt data-for="btn-mat-all">Same outline</dt>
+  <dd>Every other layer is made see-through wherever the active layer is see-through. Remove the background on one layer first and make that the active layer; the note in the group names the layer that gives its shape. A layer never gets more solid from it, only more see-through. It is refused if the active layer has no see-through part at all, or is empty.
+    <p class="example"><b>Example:</b> layers <i>neutral</i>, <i>smile</i> and <i>angry</i>. Remove the background on neutral and apply; with neutral still active, click Same outline. The line at the bottom says <i>Gave 2 layers the outline of neutral</i>.</p></dd>
+
+  <dt data-for="btn-save-layers">Save each layer</dt>
+  <dd>Writes every layer as a PNG file of its own into a folder you choose, named after the picture and the layer. Each layer is saved as its own pixels are: whether it is hidden, its opacity and its blend mode make no difference. Nothing in the folder is overwritten; a name that is taken gets a number added.
+    <p class="example"><b>Example:</b> the picture is called anna and has the layers neutral, smile and angry: the folder gets <code>anna-neutral.png</code>, <code>anna-smile.png</code> and <code>anna-angry.png</code>.</p></dd>
+</dl>
+
+<h3 id="ref-filters">Filters</h3>
+<p>Effects on the active layer. They are shown at once and applied after, and they are done in the order they stand: pixel size, blur, sharpen, noise, scanlines. With a selection, only what is selected is changed. Blur and Sharpen take about half a second to show on a 1024 × 1024 layer.</p>
+<dl class="ref">
+  <dt data-for="fx-pixel">Pixel size</dt>
+  <dd>Turns the layer into square blocks of this many pixels a side, 1 to 64, each block in the average colour of what was there. 1 is off. It gives the look of an old, coarse screen, or hides a detail.
+    <p class="example"><b>Example:</b> 8 on a 1024 × 1024 portrait gives 128 blocks across, like a picture from an old console.</p></dd>
+
+  <dt data-for="fx-blur">Blur</dt>
+  <dd>Softens the layer, as if out of focus: the higher the number, 0 to 50, the further each point is smeared out. 0 is off.
+    <p class="example"><b>Example:</b> a background layer behind a figure: 6 makes it look further away. 1 or 2 takes the edge off grain.</p></dd>
+
+  <dt data-for="fx-sharpen">Sharpen</dt>
+  <dd>Makes edges crisper by raising the difference right at each edge, 0 to 100. 0 is off. Too much gives pale rims along the edges and brings out grain.
+    <p class="example"><b>Example:</b> a picture that went a little soft when it was scaled down: 30. At 100 the rims are easy to see.</p></dd>
+
+  <dt data-for="fx-noise">Noise</dt>
+  <dd>Adds grain: each pixel is made a little lighter or darker at random, by up to half the number in percent of the way from black to white. 0 is off. The pattern is the same every time for the same number. See-through pixels are left alone.
+    <p class="example"><b>Example:</b> 10 changes each pixel by up to 5 percent: a fine film grain that hides the too-smooth look of generated skin.</p></dd>
+
+  <dt data-for="fx-scanlines fx-gap">Scanlines, Scanline every</dt>
+  <dd>Darkens single rows of the picture, like the lines of an old picture tube. <span class="ui">Scanlines</span> is how dark the lines are: 0 is off, 100 is black. <span class="ui">Scanline every</span> is how far apart they are, from every 2nd to every 16th row; it is greyed out while Scanlines is 0.
+    <p class="example"><b>Example:</b> Scanlines 40 and Scanline every 3: every third row is 40 percent darker. For a picture that will be shown at half size, use every 6, or the lines blur together.</p></dd>
+
+  <dt data-for="btn-fx-apply btn-fx-reset btn-fx-compare">Apply, Reset, Compare</dt>
+  <dd><span class="ui">Apply</span> makes the filters part of the layer, as one Undo step, and sets the sliders back to off (<kbd>Enter</kbd>). <span class="ui">Reset</span> turns the filters off (<kbd>Escape</kbd>). <span class="ui">Compare</span> shows the layer as it was; press it again for the filters.</dd>
+</dl>
+
+<h3 id="ref-mask">Mask</h3>
+<p>An inpainting tool redraws a part of a picture and wants to be told which part. It is told with a mask: a black and white picture of the same size, white where it should redraw and black where it should leave the picture alone. Here you make one by painting on a layer of its own. The mask is simply what is painted on the active layer, in whatever colour; the first line of the group names that layer.</p>
+<dl class="ref">
+  <dt data-for="btn-mask-new">New mask layer</dt>
+  <dd>Adds an empty layer called Mask on top of all the others, at 60% opacity so that the picture shows through the paint, and picks the Brush. Paint over what should be redone, in a colour that stands out against the picture.
+    <p class="example"><b>Example:</b> the left hand has six fingers: click New mask layer, set the colour to <code>#ff0000</code>, and paint over the whole hand with a little margin.</p></dd>
+
+  <dt data-for="mask-invert">Black where it is painted</dt>
+  <dd>Turns the saved mask round: black where the layer is painted and white everywhere else. Tick it for a tool that wants the mask that way, or to have everything except the painted part redone.</dd>
+
+  <dt data-for="btn-mask-save btn-mask-copy">Save mask, Copy mask</dt>
+  <dd>Make the black and white picture from the active layer: as a PNG file named after the picture with <code>-mask</code> added, or on the clipboard. Where the paint is solid the mask is white; where it is thin (a soft brush edge, or a brush opacity under 100) the mask is grey, which most inpainting tools take as "change this a little". A layer with nothing painted on it, or painted all over, is refused: the wrong layer is probably the active one.
+    <p class="example"><b>Example:</b> with the hand painted on the Mask layer, Save mask writes <code>anna-mask.png</code>, and the line at the bottom says how much is painted: <i>1024 × 1024, 3.2% of Mask is painted</i>.</p></dd>
+
+  <dt data-for="btn-mask-cut btn-mask-keep">Cut out, Keep only</dt>
+  <dd>Under the heading <i>Cut the layer below</i>. They use what is painted on the active layer as a shape for the layer right under it. <span class="ui">Cut out</span> makes the layer below see-through where the active layer is painted. <span class="ui">Keep only</span> makes it see-through everywhere else. The painted layer itself is left as it is: hide or remove it afterwards. Greyed out when there is no layer below.
+    <p class="example"><b>Example:</b> to lift a hat off a figure: add a layer above the figure, paint over the hat, and click Keep only. The layer below now holds only the hat. Cut out would instead leave the figure with a hat-shaped hole.</p></dd>
+</dl>
+<p>The Mask layer is part of the picture like any other layer. Untick it in the layer list, or remove it, before you save or copy the picture itself, or the paint is in the picture.</p>
+
+<h2 id="workflows">Workflows</h2>
+<p>Whole jobs from start to finish, each with the buttons in the order you press them.</p>
+
+<section class="flow" id="flow-face">
+<h3>Brighten a dark face</h3>
+<p>The portrait is good, but the face came out darker than the rest.</p>
+<ol>
+  <li>Pick <span class="ui">Lasso</span> (<kbd>L</kbd>) and draw round the face, a little outside it. The Selection group opens.</li>
+  <li>Type 20 in <span class="ui">Soft edge, pixels</span>, so the change fades out instead of ending in a line.</li>
+  <li>Open <span class="ui">Light and colour</span> and pull <span class="ui">Brightness</span> to about 15. If the face then looks flat, add a little <span class="ui">Contrast</span>, 5 to 10.</li>
+  <li>Press <span class="ui">Compare</span> twice to see before and after, then <span class="ui">Apply</span>.</li>
+  <li><span class="ui">Deselect</span> (<kbd>Ctrl</kbd>+<kbd>D</kbd>).</li>
+</ol>
+<p>The other way, when only a part of the face needs light (one cheek, the eyes), is to paint the light on:</p>
+<ol>
+  <li>Click <span class="ui">Add</span> under Layers, and set <span class="ui">Blend mode</span> of the new layer to Screen.</li>
+  <li>Pick <span class="ui">Brush</span>, set <span class="ui">Hardness</span> to 0, <span class="ui">Opacity</span> to 30 and <span class="ui">Size</span> to about the width of the cheek. Hold <kbd>Alt</kbd> and click a light part of the skin to get its colour.</li>
+  <li>Paint over the dark part. Each new stroke adds a little more light.</li>
+  <li>Too much: lower the layer's <span class="ui">Opacity</span> under Active layer. Wrong place: rub it out with the <span class="ui">Eraser</span>. The face itself is on the layer under and is never touched.</li>
+</ol>
+</section>
+
+<section class="flow" id="flow-tilt">
+<h3>Tilt a head</h3>
+<p>She should lean her head a few degrees, and making a new picture would change everything else too.</p>
+<ol>
+  <li>Pick <span class="ui">Lasso</span> and draw round the head and hair, cutting across the neck.</li>
+  <li>Type 8 in <span class="ui">Soft edge, pixels</span>, so the join at the neck blends.</li>
+  <li>Open <span class="ui">Move, turn and scale</span> and type 5 in <span class="ui">Turn, degrees</span> (or -5 for the other way). The head turns at once.</li>
+  <li>If the neck no longer meets the head, nudge it with <span class="ui">Right, pixels</span> and <span class="ui">Down, pixels</span>, or drag it with the <span class="ui">Move</span> tool.</li>
+  <li>Click <span class="ui">Apply</span>, then <span class="ui">Deselect</span>.</li>
+  <li>The join round the head is now a little off: hair that ends too early, a gap in the background. Paint a mask over the join (see <a href="#flow-mask">A mask for inpainting</a>) and let the inpainting tool mend it.</li>
+</ol>
+<p>Keep the tilt small: the further the head is turned, the more of the join there is to mend. The turn works on the active layer only, so <span class="ui">Flatten</span> first if the head is spread over several layers.</p>
+</section>
+
+<section class="flow" id="flow-outline">
+<h3>One outline for every expression</h3>
+<p>You have the same character with several expressions, each on a plain white background, and the game needs them cut out with exactly the same shape.</p>
+<ol>
+  <li><span class="ui">Open</span> the first picture, then drop the others on the page. Each becomes a layer, named after its file.</li>
+  <li>Click the layer with the calmest expression in the list: it will give its shape to the others.</li>
+  <li>Open <span class="ui">Background</span> and click <span class="ui">From the border</span>. The white is gone and the checkerboard shows.</li>
+  <li>Zoom in on the outline. Specks of white left: raise <span class="ui">Tolerance</span> a step at a time. Pale parts of the figure vanishing: lower it.</li>
+  <li>Click <span class="ui">Apply</span>.</li>
+  <li>Open <span class="ui">One outline for every layer</span> and click <span class="ui">Same outline</span>. Every other layer now has the same see-through background and the same outline.</li>
+  <li>Click <span class="ui">Save each layer</span> and pick a folder. Each expression is saved as a PNG file with a see-through background.</li>
+</ol>
+<p>The files are named after the picture and then the layer. The picture has the name of the file you opened first and each layer the name of its file, so <code>anna-neutral.png</code> and <code>anna-smile.png</code> come out as <code>anna-neutral-anna-neutral.png</code> and <code>anna-neutral-anna-smile.png</code>. For shorter names, click each layer before step 7 and type a short <span class="ui">Name</span> (smile, angry).</p>
+<p>This only works when the figure stands in the same place in every picture, as it does when the expressions were made from one picture. A mouth that opens wider than the first picture's outline is cut where it sticks out: pick the layer with the largest shape as the giver, if there is one.</p>
+</section>
+
+<section class="flow" id="flow-canvas">
+<h3>More canvas before outpainting</h3>
+<p>Outpainting is letting an image generator draw more picture outside the edges. The top of the head is cut off, and the generator needs empty room to draw the rest in.</p>
+<ol>
+  <li>Open the <span class="ui">Canvas</span> menu.</li>
+  <li>Type the number of pixels to add in <span class="ui">Top</span>, for example 256. The line says the new size: <i>New size: 1024 × 1280.</i></li>
+  <li>Leave <span class="ui">Fill the new area with</span> at Nothing (transparent) if the generator fills see-through areas, or pick the background's colour with the <span class="ui">Pipette</span> and choose The brush colour, on the bottom layer, if it wants something to start from.</li>
+  <li>Click <span class="ui">Extend canvas</span>.</li>
+  <li>Click <span class="ui">Copy</span> and paste the picture into the generator, or <span class="ui">Save</span> it as PNG. JPEG has no see-through: the new room would be white.</li>
+</ol>
+</section>
+
+<section class="flow" id="flow-mask">
+<h3>A mask for inpainting</h3>
+<p>One part of the picture is wrong (a hand, an eye, a seam after a tilt) and the inpainting tool should redo only that.</p>
+<ol>
+  <li>Open <span class="ui">Mask</span> and click <span class="ui">New mask layer</span>. The Brush is picked for you.</li>
+  <li>Choose a <span class="ui">Colour</span> that stands out, for example <code>#ff0000</code>, and a <span class="ui">Size</span> that covers the fault in a few strokes. Leave the brush's <span class="ui">Opacity</span> at 100.</li>
+  <li>Paint over everything that should be redone, with some margin. Too much: rub it out with the <span class="ui">Eraser</span>.</li>
+  <li>Click <span class="ui">Copy mask</span> and paste it into the inpainting tool's mask box, or <span class="ui">Save mask</span> for a file.</li>
+  <li>Untick the Mask layer in the layer list, then click <span class="ui">Copy</span> (or <span class="ui">Save</span>) to get the picture itself without the paint.</li>
+  <li>When the tool is done, copy its result, come back and press <kbd>Ctrl</kbd>+<kbd>V</kbd>: the mended picture lies as a new layer on top, and <kbd>H</kbd> flips between before and after.</li>
+</ol>
+<p>A hard brush gives a mask with a sharp edge; a soft brush (Hardness under 100) gives an edge that fades, which most inpainting tools blend more smoothly.</p>
+</section>
+
+<section class="flow" id="flow-batch">
+<h3>A whole folder at once</h3>
+<p>Thirty portraits at 1024 × 1024 should all be 512 × 512, as WebP, for the game.</p>
+<ol>
+  <li>Open any one of the pictures, so that the format can be chosen, and set <span class="ui">Save as</span> to WebP.</li>
+  <li>Open the <span class="ui">Many files</span> menu and click <span class="ui">Pick files</span>. Select all thirty.</li>
+  <li>Set <span class="ui">Scale</span> to To percent and the box beside it to 50. The line says <i>30 files: scale to 50%, save as WebP.</i></li>
+  <li>Click <span class="ui">Save the files</span> and pick an empty folder. The line at the bottom counts the files as they are done.</li>
+</ol>
+<p>To cut the same part out of every file as well, drag a rectangle with the <span class="ui">Crop</span> tool on the open picture before step 2 (do not press Enter), and tick <span class="ui">Crop to the crop rectangle first</span> in the Many files menu. The files you picked are never changed: the results are new files in the folder you chose.</p>
+</section>
+
+<section class="flow" id="flow-clipboard">
+<h3>A quick fix through the clipboard</h3>
+<p>You are working in the image generator and the picture needs one small fix before the next step. No file has to be saved on the way.</p>
+<ol>
+  <li>Copy the picture in the generator.</li>
+  <li>Here, press <kbd>Ctrl</kbd>+<kbd>V</kbd> (or click <span class="ui">Paste</span>). With nothing open, the pasted picture becomes the picture.</li>
+  <li>Make the fix: paint over a fault with the <span class="ui">Brush</span>, lighten with <span class="ui">Light and colour</span>, cut with <span class="ui">Crop</span>.</li>
+  <li>Click <span class="ui">Copy</span> (<kbd>Ctrl</kbd>+<kbd>C</kbd>). A change that was only shown is applied first, so what you see is what is copied.</li>
+  <li>Paste it into the generator.</li>
+</ol>
+<p><kbd>Ctrl</kbd>+<kbd>C</kbd> copies the picture only while no text is marked on the page and the cursor is not in a box; the Copy button always copies the picture. Once the picture is copied out, closing the page does not ask about unsaved changes.</p>
+</section>
+
+<section class="flow" id="flow-compare">
+<h3>Which of two pictures is better?</h3>
+<p>The generator made two versions and they differ in small ways.</p>
+<ol>
+  <li><span class="ui">Open</span> the first and drop the second on the page. The second lies on top as a layer of its own.</li>
+  <li>Press <kbd>H</kbd> (or <span class="ui">Compare</span> under Active layer) to see the picture without the top layer, and again to bring it back. Flip back and forth and watch the part you care about.</li>
+  <li>To see exactly where they differ, set the top layer's <span class="ui">Blend mode</span> to Difference: everything that is the same turns black, and what differs lights up. Set it back to Normal afterwards.</li>
+  <li>To take the best of both, make the top layer active and rub out with a soft <span class="ui">Eraser</span> where the layer under is better. Then <span class="ui">Save</span>: the file holds the mix.</li>
+</ol>
+</section>
+
+<h2 id="formats">File formats</h2>
+<p>The three kinds of file that <span class="ui">Save</span> and <span class="ui">Many files</span> can write:</p>
+<table>
+  <tr><th>Format</th><th>What it is</th><th>Pick it when</th></tr>
+  <tr><td>PNG</td><td>Keeps every pixel exactly, and keeps see-through parts. The largest file.</td><td>The picture has a see-through background, will be worked on again, or goes back into an image generator.</td></tr>
+  <tr><td>JPEG</td><td>Much smaller, by throwing away detail the eye hardly sees; how much is set by the quality. No see-through: such parts become white.</td><td>A finished picture with no see-through parts, to look at or send to someone. 90 to 95 is hard to tell from the original.</td></tr>
+  <tr><td>WebP</td><td>Smaller than JPEG at the same quality, and keeps see-through parts. At quality 100 it keeps every pixel exactly, like PNG, in a smaller file.</td><td>The picture goes into a game or onto a web page and the place it goes can read WebP.</td></tr>
+</table>
+<p><span class="ui">Copy</span>, <span class="ui">Save each layer</span>, <span class="ui">Save mask</span> and <span class="ui">Copy mask</span> always make PNG, whatever the list says.</p>
+<p>The app can open PNG, JPEG, WebP, GIF, BMP and AVIF files. The files it writes are named after the picture: <code>anna-edit.png</code> from Save, <code>anna-mask.png</code> from Save mask, <code>anna-smile.png</code> from Save each layer (picture, then layer). Many files keeps each file's own name and changes only the ending.</p>
+
+<h2 id="keys">Keyboard and mouse</h2>
+<table>
+  <tr><th>Key</th><th>Does</th></tr>
+  <tr><td><kbd>B</kbd>, <kbd>E</kbd>, <kbd>I</kbd>, <kbd>V</kbd></td><td>Brush, Eraser, Pipette, Move.</td></tr>
+  <tr><td><kbd>M</kbd>, <kbd>L</kbd>, <kbd>C</kbd></td><td>Select, Lasso, Crop.</td></tr>
+  <tr><td><kbd>[</kbd>, <kbd>]</kbd></td><td>Smaller and larger brush.</td></tr>
+  <tr><td><kbd>Alt</kbd>+click</td><td>With the Brush or the Eraser: pick up the colour under the pointer.</td></tr>
+  <tr><td><kbd>H</kbd></td><td>Compare: show the picture without the active layer, and with it again.</td></tr>
+  <tr><td><kbd>Enter</kbd></td><td>Apply what is only shown (light and colour, background, filters, a move, turn or scale). If there is none: crop to the crop rectangle.</td></tr>
+  <tr><td><kbd>Escape</kbd></td><td>Drop the first of these that there is: a change that is only shown, the crop rectangle, the selection. After that it closes an open menu.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>A</kbd>, <kbd>Ctrl</kbd>+<kbd>D</kbd></td><td>Select all, deselect.</td></tr>
+  <tr><td><kbd>Delete</kbd></td><td>Rub out what is selected on the active layer. <kbd>Backspace</kbd> does the same.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd>, <kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>Undo, redo. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> also redoes.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>Save.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd>, <kbd>Ctrl</kbd>+<kbd>V</kbd></td><td>Copy the picture, paste a picture.</td></tr>
+  <tr><td><kbd>+</kbd>, <kbd>-</kbd></td><td>Zoom in, zoom out.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>0</kbd>, <kbd>Ctrl</kbd>+<kbd>1</kbd></td><td>Show the whole picture, show it at 100%.</td></tr>
+  <tr><td><kbd>Space</kbd>, held</td><td>Drag to move the view. With the pointer away from the picture, Space instead presses the button or ticks the box that has the focus.</td></tr>
+  <tr><td><kbd>F1</kbd></td><td>Open this page.</td></tr>
+</table>
+<p>The letter keys are tools only while a picture is open and you are not typing in a box or choosing in a list. A click on the picture takes the cursor out of a box, so the keys mean the picture again.</p>
+<p>With the mouse: the wheel zooms around the pointer, and dragging with the middle button (the wheel pressed down) moves the view. Rest the pointer on any button, box, slider or heading to read what it does.</p>
+
+<h2 id="limits">Limits</h2>
+<ul>
+  <li><b>No project file.</b> Save writes one merged picture; the layers are not in it. To keep layers apart, use <span class="ui">Save each layer</span>, or finish the work in one sitting.</li>
+  <li><b>Nothing is saved by itself.</b> Closing or reloading the page loses the picture. The browser asks first if the picture has changed since it was opened, saved or copied.</li>
+  <li><b>At most 8192 pixels on a side.</b> Larger pictures are refused, and scaling or extending past that is too.</li>
+  <li><b>Undo keeps up to 100 steps or 512 MB</b> of pictures, whichever comes first. The oldest steps go first. The view bar shows how much is in use.</li>
+  <li><b>A layer is never larger than the canvas.</b> What is pasted, moved, turned or scaled past the edge is cut off. Extend the canvas first if you need the room.</li>
+  <li><b>One layer at a time.</b> The brush, the selection tools' Clear and move, Light and colour, Background and Filters work on the active layer only. The Image, Canvas and Crop menus work on all layers.</li>
+  <li><b>A hidden layer cannot be changed.</b> Tick it in the list first.</li>
+  <li><b>Background wants a plain backdrop.</b> It removes one colour. A photo-like background with many colours needs another tool.</li>
+  <li><b>Chromium browsers only.</b> The app is made for Chrome and browsers built on it.</li>
+</ul>
+
+<h2 id="together">With the other editors</h2>
+<p>Image Editor is one of three small editors that are made to be used together. A character for a game, from first picture to finished animation:</p>
+<section class="flow">
+<h3>A talking portrait, start to finish</h3>
+<ol>
+  <li><b>The picture.</b> Make the portrait in an image generator.</li>
+  <li><b>Image Editor.</b> Brighten the face, tidy small faults, and extend the canvas if the head is cut off. Copy the picture out.</li>
+  <li><b>The clips.</b> In an image-to-video model, make one clip per movement from that picture: a blink, a smile, a laugh.</li>
+  <li><b><a href="../video-editor/help.html">Video Editor</a>.</b> Trim each clip to the good part, make loops with <span class="ui">Out and back</span>, match the colours where clips meet, and export a sprite sheet per animation.</li>
+  <li><b><a href="../audio-editor/help.html">Audio Editor</a>.</b> Cut and clean the sounds that go with the animations: a laugh, a beep when she appears.</li>
+  <li><b>The game.</b> Sprite sheets and sounds go into the game engine.</li>
+</ol>
+</section>
+
+</main>
+</div>
+</body>
+</html>

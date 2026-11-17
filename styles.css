@@ -44,7 +44,13 @@ header {
 
 h1 { margin: 0; font-size: 16px; font-weight: 600; }
 
-#file-name { color: var(--muted); margin-left: 8px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The file name takes the room that is left over and is cut with dots when it
+   does not fit. Its own width must not count when the header decides whether to
+   wrap: with the Help link added, a name of 80 letters pushed the header onto a
+   second row, which took 38 px from the panels. So it starts from nothing and
+   grows, and the spacer after it has nothing left to do. */
+#file-name { color: var(--muted); margin-left: 8px; flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#file-name ~ .spacer { flex: 0 0 0; } /* only beside the file name: the help page's header keeps its spacer */
 
 /* Controls that belong together stay on one row when the header wraps. */
 .group { display: inline-flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
@@ -62,6 +68,21 @@ button, select, input[type="number"], input[type="text"], input[type="color"] {
   color: var(--text);
   font: inherit;
 }
+
+/* A link that stands among buttons and looks like one (Help). */
+a.button {
+  display: inline-flex;
+  align-items: center;
+  height: var(--control-h);
+  padding: 0 10px;
+  border: 1px solid var(--control-border);
+  border-radius: 5px;
+  background: var(--panel-2);
+  color: var(--text);
+  text-decoration: none;
+  cursor: pointer;
+}
+a.button:hover { border-color: var(--accent); }
 
 button { cursor: pointer; }
 button:hover:not(:disabled) { border-color: var(--accent); }

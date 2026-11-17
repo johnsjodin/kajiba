@@ -2186,6 +2186,23 @@ test('which groups are open is remembered, and a browser that keeps nothing does
   broken.$('grp-colour').dispatchEvent(broken.event('toggle'));
 });
 
+test('F1 opens the help: with no image, with one, and from a box that is typed in', async () => {
+  const h = start();
+  let opened = 0;
+  h.$('btn-help').addEventListener('click', () => { opened++; });
+  assert.equal(h.key('F1').defaultPrevented, true, 'the browser\'s own help stays shut');
+  assert.equal(opened, 1, 'with no image');
+  await h.open();
+  const steps = h.steps();
+  h.key('F1');
+  assert.equal(opened, 2, 'with an image');
+  h.key('F1', {}, h.$('brush-size'));
+  assert.equal(opened, 3, 'from a box');
+  assert.equal(h.steps(), steps, 'it changes nothing in the image');
+  assert.equal(h.key('b').defaultPrevented, false, 'other keys go on as before');
+  assert.equal(opened, 3);
+});
+
 test('Space on a group heading folds it, it does not move the view', async () => {
   const h = start();
   await h.open();

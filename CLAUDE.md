@@ -49,6 +49,21 @@ ES-moduler, inget `fetch` i appens egna flöden).
   etiketts). Varje grupprubrik har en hovertext som säger vad gruppen är till för; grupperna har
   inte plats för fler rader. En ny kontroll utan `title` är ett fel: mät med
   `~/.claude/skills/uicheck/editors-help-audit.js`, på den tomma sidan och med en bild öppen.
+- **`help.html` förklarar varje kontroll, med exempel och hela arbetsflöden** (John, 2026-11-17; planen
+  i `C:\CKG\docs\editor-help-plan.md`, Video Editor är förlagan). Den öppnas med Help-länken sist i
+  sidhuvudet och med F1 (också utan bild och från ett fält), i ny flik, och får rulla. `tests/help.test.js`
+  håller den i takt med appen: varje knapp, fält, reglage, rullista och kryssruta i `index.html` ska
+  ha en post `<dt data-for="id id">Namn, Namn</dt>` med namnen som de står på sidan, hjälpen får inte
+  nämna ett id som inte finns, och varje `<span class="ui">` ska vara en text på sidan. **En ny
+  kontroll kräver alltså en post i hjälpen**, annars är `npm test` rött. En kontroll utan synligt
+  namn står i testets lista `UNNAMED` (i dag kvalitetsrutan och hexrutan, som heter efter sin
+  `aria-label`); lägg hellre en etikett på sidan än ett namn till i listan. Lagerlistans rader byggs
+  i koden och beskrivs i löptexten under Layers. Varje påstående i hjälpen ska läsas ur koden eller
+  provas, inte antas. `help.css` är Video Editors, och måste ta tillbaka `html`, `body` och `main`
+  från `styles.css` (annars fyller sidan fönstret utan att rulla och texten läggs i appens rad av
+  paneler); använd inte id:t `help` eller klasserna `.group`, `.row`, `.note`, `.sub`, `.fold`,
+  `.panel` på hjälpsidan, de är appens. Avsnittet "With the other editors" är samma text i alla tre
+  apparna.
 - Vänsterpanelens två grupper fälls inte (`div.fold`): att fälla Active layer flyttade dess egen
   rubrik 182 px. Lagerlistan rullar inom sig; med `details` hamnade Chromes `::details-content`
   mellan flex-föräldern och listan, och listan rann ut över gruppen under (UI-granskaren, 11 lager).
