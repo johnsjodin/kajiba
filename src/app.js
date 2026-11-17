@@ -1,4 +1,4 @@
-/* global Seq, History, Settings, MP4, WebM, Gif, WebP */
+/* global Seq, History, Settings, Crop, Project, MP4, WebM, Gif, WebP */
 (function () {
   'use strict';
 
@@ -36,11 +36,14 @@
   const state = {
     clips: [],
     pos: 0,          // frame shown, as a position in the whole sequence
+    crop: null,      // { x, y, w, h } of the picture that is kept, or null for all of it (see crop.js)
+    cropping: false, // the Crop group is open: the picture shows all of itself, with the crop marked
+    pending: null,   // a project that waits for its video files: { project, sources }
     playing: null,
     busy: false,
   };
 
-  // Undo steps are { clips, pos }. The clip lists are never changed in place, so a
+  // Undo steps are { clips, pos, crop }. The clip lists are never changed in place, so a
   // step is just the old list. `live` is every source whose frames are in memory:
   // a source stays there while a clip or an undo step still uses it.
   const UNDO_LIMIT = 50;
@@ -77,6 +80,8 @@
   // Frees the frames of every source that neither the sequence nor an undo step uses.
   function releaseUnused() {
     const lists = [state.clips].concat(History.steps(history).map((step) => step.clips));
+    // The files read for a project that still waits for the rest of them.
+    if (state.pending) lists.push(state.pending.sources.map((source) => ({ source })));
     for (const source of Seq.unusedSources(live, lists)) {
       source.frames.forEach((f) => f.close());
       live.delete(source);
@@ -85,7 +90,7 @@
 
   // Call before a change: keeps the sequence as it is now as an undo step.
   function remember(step) {
-    history = History.push(history, step || { clips: state.clips, pos: state.pos });
+    history = History.push(history, step || snapshot());
     releaseUnused();
   }
 
@@ -96,11 +101,12 @@
 
   function restore(move, label) {
     if (state.busy) return;
-    const moved = move(history, { clips: state.clips, pos: state.pos });
+    const moved = move(history, snapshot());
     if (!moved) return;
     stop();
     history = moved.history;
     state.clips = moved.step.clips;
+    state.crop = moved.step.crop || null;
     state.pos = Math.min(moved.step.pos, Math.max(0, total() - 1));
     renderAll();
     setStatus(label);
@@ -109,12 +115,25 @@
   const undo = () => restore(History.back, 'Undo');
   const redo = () => restore(History.forward, 'Redo');
 
-  // The sequence's picture size: the first clip's, made even for H.264.
-  function size() {
+  // The sequence's own picture: the first clip's size. A crop is given in its pixels.
+  function baseSize() {
     const first = state.clips[0];
-    if (!first) return { width: 0, height: 0 };
-    return { width: first.source.width & ~1, height: first.source.height & ~1 };
+    return first ? { width: first.source.width, height: first.source.height } : { width: 0, height: 0 };
   }
+
+  // The crop in use, kept inside the picture as it is now (the first clip may have changed).
+  const cropNow = () => Crop.fit(state.crop, baseSize().width, baseSize().height);
+
+  // The size of what is shown and exported: the crop's, or the whole picture's,
+  // with even sides for H.264.
+  function size() {
+    const base = baseSize();
+    if (!base.width) return { width: 0, height: 0 };
+    return Crop.size(state.crop, base.width, base.height);
+  }
+
+  // What an undo step keeps.
+  const snapshot = () => ({ clips: state.clips, pos: state.pos, crop: state.crop });
 
   function setStatus(text, isError) {
     $('status').textContent = text;
@@ -128,14 +147,20 @@
 
   // ---------- drawing ----------
 
-  // Draws a frame into the box at x, y: scaled to fit, centred, on black.
-  function paint(ctx, x, y, width, height, bitmap) {
+  // Draws a frame into the box at x, y, on black: the frame is fitted into the
+  // sequence's picture, and the part the crop keeps fills the box (see crop.js).
+  // Pass crop as null to draw the whole picture whatever the crop is.
+  function paint(ctx, x, y, width, height, bitmap, crop = state.crop) {
+    const base = baseSize();
+    const at = Crop.place(crop, base.width, base.height, bitmap.width, bitmap.height, x, y, width, height);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, width, height);
+    ctx.clip();
     ctx.fillStyle = '#000';
     ctx.fillRect(x, y, width, height);
-    const scale = Math.min(width / bitmap.width, height / bitmap.height);
-    const w = bitmap.width * scale;
-    const h = bitmap.height * scale;
-    ctx.drawImage(bitmap, x + (width - w) / 2, y + (height - h) / 2, w, h);
+    ctx.drawImage(bitmap, at.x, at.y, at.w, at.h);
+    ctx.restore();
   }
 
   // The picture size of every export: the sequence's size at the chosen scale,
@@ -153,6 +178,57 @@
     return { frameWidth: width, frameHeight: height, grid: Seq.grid(total(), width, height, SHEET_MAX_SIDE) };
   }
 
+  // What the crop cuts away is dimmed, and the part kept gets a frame.
+  function drawCropMark(width, height) {
+    const kept = dragCrop || cropNow();
+    if (!kept) return;
+    g.fillStyle = 'rgba(0, 0, 0, 0.6)';
+    g.fillRect(0, 0, width, kept.y);
+    g.fillRect(0, kept.y + kept.h, width, height - kept.y - kept.h);
+    g.fillRect(0, kept.y, kept.x, kept.h);
+    g.fillRect(kept.x + kept.w, kept.y, width - kept.x - kept.w, kept.h);
+    const line = Math.max(2, Math.round(width / 300)); // about two pixels on screen, whatever the picture's size
+    g.lineWidth = line;
+    g.strokeStyle = '#0f1115';
+    g.strokeRect(kept.x - line * 1.5, kept.y - line * 1.5, kept.w + line * 3, kept.h + line * 3);
+    g.strokeStyle = '#5fb3ff';
+    g.strokeRect(kept.x - line / 2, kept.y - line / 2, kept.w + line, kept.h + line);
+  }
+
+  let dragCrop = null; // the crop being drawn with the mouse, before it is let go
+
+  // The crop boxes show the crop in use, or the whole picture.
+  function renderCrop() {
+    const base = baseSize();
+    const kept = dragCrop || cropNow() || { x: 0, y: 0, w: base.width & ~1, h: base.height & ~1 };
+    const off = !total() || state.busy;
+    const values = { 'crop-x': kept.x, 'crop-y': kept.y, 'crop-w': kept.w, 'crop-h': kept.h };
+    for (const id of Object.keys(values)) {
+      $(id).disabled = off;
+      if (document.activeElement !== $(id)) $(id).value = total() ? String(values[id]) : '';
+    }
+    $('btn-crop-reset').disabled = off || !cropNow();
+    $('crop-info').textContent = !total() ? 'Drag in the picture to mark the part to keep.'
+      : cropNow() ? 'Keeps ' + kept.w + ' × ' + kept.h + ' of ' + base.width + ' × ' + base.height + ', for the whole sequence and every export.'
+        : 'Drag in the picture to mark the part to keep. It goes for the whole sequence and every export.';
+  }
+
+  // Sets the crop (null for the whole picture) as an undo step.
+  function setCrop(crop) {
+    const base = baseSize();
+    const next = Crop.fit(crop, base.width, base.height);
+    const now = cropNow();
+    if (JSON.stringify(next) === JSON.stringify(now)) {
+      renderAll();
+      return;
+    }
+    stop();
+    remember();
+    state.crop = next;
+    renderAll();
+    setStatus(next ? 'Cropped to ' + next.w + ' × ' + next.h + ' at ' + next.x + ', ' + next.y : 'The whole picture is used again');
+  }
+
   let listShows = -1; // the clip the list was last scrolled to
 
   function renderFrame() {
@@ -160,13 +236,15 @@
     const at = here();
     const n = total();
     if (at) {
-      const { width, height } = size();
+      // While the crop is being set the whole picture is shown, with the crop marked on it.
+      const { width, height } = state.cropping ? Crop.size(null, baseSize().width, baseSize().height) : size();
       if (canvas.width !== width || canvas.height !== height) {
         canvas.width = width;
         canvas.height = height;
       }
       const clip = state.clips[at.clip];
-      paint(g, 0, 0, width, height, clip.source.frames[at.frame]);
+      paint(g, 0, 0, width, height, clip.source.frames[at.frame], state.cropping ? null : state.crop);
+      if (state.cropping) drawCropMark(width, height);
       if ($('scanlines').checked) {
         // Every other line darkened, in the preview only: exports draw their own frames.
         g.fillStyle = 'rgba(0, 0, 0, 0.4)';
@@ -376,6 +454,12 @@
     $('export-info').textContent = !n ? 'The whole sequence, at the frame rate above.' : problem || kind.info(n);
     trimShown = '';
     listShows = -1; // the list was rebuilt
+    $('btn-save-project').disabled = none;
+    $('btn-open-project').disabled = state.busy;
+    // A project that waits for its video files can be left unopened instead.
+    $('btn-open-project').textContent = state.pending ? 'Cancel project' : 'Open project';
+    canvas.classList.toggle('cropping', state.cropping);
+    renderCrop();
     renderFrame();
     drawThumbs();
     refocus(had);
@@ -497,12 +581,82 @@
     }
   }
 
+  // Reads the video files a waiting project names, and opens the project once
+  // every clip in it has its file.
+  async function fillProject(videos) {
+    const pending = state.pending;
+    const needed = new Set(Project.files(pending.project));
+    const notes = [];
+    stop();
+    setBusy(true);
+    for (const file of videos) {
+      if (!needed.has(file.name)) {
+        notes.push(file.name + ' is not in the project and was left out');
+      } else if (!pending.sources.some((s) => s.name === file.name)) {
+        try {
+          const source = await decode(file, (done, count) => setStatus('Reading ' + file.name + ': frame ' + done + ' of ' + count));
+          live.add(source);
+          pending.sources.push(source);
+        } catch (err) {
+          notes.push('Could not read ' + file.name + ': ' + err.message);
+        }
+      }
+    }
+    // A clip already in the app serves too, so its file need not be read again.
+    const built = Project.build(pending.project, pending.sources.concat(Array.from(live)));
+    if (built.clips) {
+      remember();
+      state.clips = built.clips;
+      state.pos = 0;
+      state.crop = pending.project.crop;
+      state.pending = null;
+      if (pending.project.fps !== null) setFps(pending.project.fps);
+      releaseUnused();
+      setBusy(false);
+      setStatus(['Opened ' + pending.name + ': ' + built.clips.length + (built.clips.length === 1 ? ' clip' : ' clips')].concat(notes).join('. '));
+      return;
+    }
+    // A file with the wrong frame count is let go, so the right one can be read in its place.
+    pending.sources = pending.sources.filter((s) => !built.wrong.some((line) => line.startsWith(s.name + ' ')));
+    releaseUnused();
+    setBusy(false);
+    const ask = built.missing.length
+      ? pending.name + ' needs ' + built.missing.join(', ') + '. Add ' + (built.missing.length === 1 ? 'it' : 'them') + ' with Add clips, or drop ' + (built.missing.length === 1 ? 'it' : 'them') + ' on the page'
+      : '';
+    setStatus(built.wrong.concat(notes, ask).filter(Boolean).join('. ') + '.', built.wrong.length > 0 || notes.some((n) => n.startsWith('Could not')));
+  }
+
+  function cancelProject() {
+    if (!state.pending || state.busy) return;
+    const name = state.pending.name;
+    state.pending = null;
+    releaseUnused();
+    renderAll();
+    setStatus('Left ' + name + ' unopened');
+  }
+
+  // Adds video files as clips. A project file among them (.json) is opened
+  // instead, and the videos that come with it or after it go to the project.
   async function addFiles(files) {
     if (state.busy || !files.length) return;
+    const projectFile = files.find((file) => /\.json$/i.test(file.name));
+    if (projectFile) {
+      try {
+        const project = Project.parse(await projectFile.text());
+        state.pending = { project, name: projectFile.name, sources: [] };
+      } catch (err) {
+        setStatus('Could not open ' + projectFile.name + ': ' + err.message, true);
+        return;
+      }
+    }
+    if (state.pending) {
+      await fillProject(files.filter((file) => file !== projectFile));
+      return;
+    }
     stop();
     setBusy(true);
     const notes = [];
-    const before = { clips: state.clips, pos: state.pos };
+    const before = snapshot();
     let added = 0;
     for (const file of files) {
       try {
@@ -650,9 +804,17 @@
     const clip = state.clips[at.clip];
     const bitmap = clip.source.frames[at.frame];
     const out = document.createElement('canvas');
-    out.width = bitmap.width;
-    out.height = bitmap.height;
-    out.getContext('2d').drawImage(bitmap, 0, 0);
+    if (cropNow()) {
+      // What the picture shows: the part the crop keeps.
+      const { width, height } = size();
+      out.width = width;
+      out.height = height;
+      paint(out.getContext('2d'), 0, 0, width, height, bitmap);
+    } else {
+      out.width = bitmap.width;
+      out.height = bitmap.height;
+      out.getContext('2d').drawImage(bitmap, 0, 0);
+    }
     const name = baseName(clip.source.name) + '-frame' + String(at.frame + 1).padStart(3, '0') + '.png';
     return new Promise((resolve) => out.toBlob((blob) => resolve({ blob, name }), 'image/png'));
   }
@@ -882,6 +1044,23 @@
     }
   }
 
+  // Saves the clip list as a project file. The videos are not in it: the file
+  // names them, and asks for them when it is opened.
+  async function saveProject() {
+    if (state.busy || !total()) return;
+    stop();
+    const text = JSON.stringify(Project.make({ clips: state.clips, fps: fps(), crop: cropNow() }), null, 2);
+    const name = baseName(state.clips[0].source.name) + '-project.json';
+    try {
+      const target = await pickTarget(name, 'Video Editor project', 'application/json', 'json');
+      if (!target) return;
+      const saved = await writeTarget(target, new Blob([text], { type: 'application/json' }));
+      setStatus('Saved ' + saved + '. It holds the clip list, not the videos: keep the video files.');
+    } catch (err) {
+      setStatus('Could not save the project: ' + err.message, true);
+    }
+  }
+
   const megabytes = (bytes) => (bytes / 1048576).toFixed(bytes < 10485760 ? 1 : 0) + ' MB';
   const framesNote = () => {
     const { width, height } = outSize();
@@ -1061,6 +1240,68 @@
   });
   $('scanlines').addEventListener('change', renderFrame);
   new ResizeObserver(drawThumbs).observe(strip);
+
+  // ---------- project and crop ----------
+
+  $('btn-save-project').addEventListener('click', saveProject);
+  $('btn-open-project').addEventListener('click', () => (state.pending ? cancelProject() : $('project-input').click()));
+  $('project-input').addEventListener('change', (ev) => {
+    const files = Array.from(ev.target.files);
+    ev.target.value = '';
+    addFiles(files);
+  });
+
+  // The Crop group open means the crop is being set: the picture shows all of itself.
+  $('crop-group').addEventListener('toggle', () => {
+    state.cropping = $('crop-group').open;
+    dragCrop = null;
+    renderAll();
+  });
+  for (const id of ['crop-x', 'crop-y', 'crop-w', 'crop-h']) {
+    $(id).addEventListener('change', () => {
+      const typed = ['crop-x', 'crop-y', 'crop-w', 'crop-h'].map((field) => $(field).value.trim());
+      if (typed.some((v) => v === '' || !Number.isFinite(Number(v)))) {
+        $(id).blur();
+        renderAll();
+        setStatus('The crop is four numbers of pixels. It is unchanged.');
+        return;
+      }
+      setCrop({ x: Number(typed[0]), y: Number(typed[1]), w: Number(typed[2]), h: Number(typed[3]) });
+    });
+  }
+  $('btn-crop-reset').addEventListener('click', () => setCrop(null));
+
+  // Dragging in the picture, while the Crop group is open, marks the part to keep.
+  let cropFrom = null;
+  const picturePoint = (ev) => {
+    const box = canvas.getBoundingClientRect();
+    const base = baseSize();
+    return { x: ((ev.clientX - box.left) / box.width) * base.width, y: ((ev.clientY - box.top) / box.height) * base.height };
+  };
+  canvas.addEventListener('pointerdown', (ev) => {
+    if (!state.cropping || state.busy || !total() || ev.button !== 0) return;
+    ev.preventDefault();
+    stop();
+    cropFrom = picturePoint(ev);
+    try { canvas.setPointerCapture(ev.pointerId); } catch (err) { /* not capturable */ }
+  });
+  canvas.addEventListener('pointermove', (ev) => {
+    if (!cropFrom) return;
+    const to = picturePoint(ev);
+    dragCrop = Crop.between(cropFrom.x, cropFrom.y, to.x, to.y, baseSize().width, baseSize().height);
+    renderCrop();
+    renderFrame();
+  });
+  for (const type of ['pointerup', 'pointercancel']) {
+    canvas.addEventListener(type, () => {
+      if (!cropFrom) return;
+      const made = dragCrop;
+      cropFrom = null;
+      dragCrop = null;
+      if (made) setCrop(made);
+      else renderAll();
+    });
+  }
   $('btn-remove').addEventListener('click', removeCurrent);
 
   $('trim-first').addEventListener('change', trimFromInputs);

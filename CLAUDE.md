@@ -11,6 +11,10 @@ i appens egna flöden).
 - `src/history.js`: ångra och gör om som ren data (två staplar av steg). Samma fil som i Audio Editor.
 - `src/settings.js`: läser Forges text om hur klippet gjordes (prompt, negativ prompt, raden med
   Steps, Seed, Refiner och resten) till nycklar och värden. Texten hämtas ur filen av `MP4.description`.
+- `src/crop.js`: beskärning som geometri: vilken del av bilden som behålls och var en ruta ritas för
+  att bara den delen ska synas. Beskärningen gäller hela sekvensen och anges i första klippets pixlar.
+- `src/project.js`: projektfilen (JSON): kliplistan med trim, fart och hold, bildfrekvens och
+  beskärning. Filmerna ligger inte i den; klippen matchas mot filer på filnamn och rutantal.
 - `src/mp4.js`: läser rutantal, bildfrekvens och storlek ur en MP4, och skriver en MP4 med ett
   H.264-spår. Egen kod i stället för ett bibliotek; testad mot filer från FFmpeg.
 - `src/webm.js`: skriver en WebM med ett VP9- eller VP8-spår (EBML, ett kluster per nyckelruta,

@@ -259,6 +259,12 @@ details.group[open] summary { padding-bottom: 2px; }
 details.group[open] { padding-bottom: 10px; }
 details.group > :not(summary) { margin: 8px 10px 0; }
 
+/* Four numbers on one row. */
+#crop-group input[type="number"] { width: 56px; }
+
+/* While the crop is being set, the picture is drawn in to mark it. */
+#view.cropping { cursor: crosshair; touch-action: none; }
+
 .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; }
 .row label { flex-direction: column; align-items: flex-start; gap: 2px; font-size: 12px; }
 .row label input, .row label select { font-size: 14px; }

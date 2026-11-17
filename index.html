@@ -16,6 +16,10 @@
   <button id="btn-undo" title="Undo (Ctrl+Z)">Undo</button>
   <button id="btn-redo" title="Redo (Ctrl+Y)">Redo</button>
   <span class="divider"></span>
+  <button id="btn-open-project" title="Open a saved clip list. It asks for the video files it names.">Open project</button>
+  <input id="project-input" type="file" accept=".json,application/json" hidden>
+  <button id="btn-save-project" title="Save the clip list with its trims, speeds, holds, crop and frame rate. The video files are not in it.">Save project</button>
+  <span class="divider"></span>
   <button id="btn-save-frame" title="Save the frame shown as a PNG file (Ctrl+S)">Save frame</button>
   <button id="btn-copy-frame" title="Copy the frame shown to the clipboard (Ctrl+C)">Copy frame</button>
   <span class="divider"></span>
@@ -122,6 +126,18 @@
       <p id="hold-info" class="note">Stays on the frame shown for that many frames.</p>
     </details>
 
+    <details class="group" name="clip-tools" id="crop-group">
+      <summary>Crop</summary>
+      <div class="row">
+        <label>Left <input id="crop-x" type="number" min="0" step="1"></label>
+        <label>Top <input id="crop-y" type="number" min="0" step="1"></label>
+        <label>Width <input id="crop-w" type="number" min="2" step="2"></label>
+        <label>Height <input id="crop-h" type="number" min="2" step="2"></label>
+      </div>
+      <button id="btn-crop-reset">Use the whole picture</button>
+      <p id="crop-info" class="note">Drag in the picture to mark the part to keep.</p>
+    </details>
+
     <fieldset>
       <legend>Export</legend>
       <div class="row">
@@ -165,6 +181,8 @@
 <script src="src/seq.js"></script>
 <script src="src/history.js"></script>
 <script src="src/settings.js"></script>
+<script src="src/crop.js"></script>
+<script src="src/project.js"></script>
 <script src="src/mp4.js"></script>
 <script src="src/webm.js"></script>
 <script src="src/gif.js"></script>
