@@ -367,6 +367,34 @@ test('conform changes rate and channels to fit', () => {
   assert.strictEqual(same[0].length, other[0].length);
 });
 
+test('spliceWithTail replaces the range and lays the tail over what follows', () => {
+  const a = Float32Array.from([1, 1, 1, 1, 1, 1]);
+  const fx = Float32Array.from([5, 5, 0.5, 0.25]); // two samples of result, two of tail
+  assert.deepStrictEqual(Array.from(FX.spliceWithTail([a], 1, 3, [fx])[0]), [1, 5, 5, 1.5, 1.25, 1]);
+  // A tail past the end makes the sound longer.
+  assert.deepStrictEqual(Array.from(FX.spliceWithTail([a], 4, 6, [fx])[0]), [1, 1, 1, 1, 5, 5, 0.5, 0.25]);
+  // No tail: the same as replacing the range, also when the result is shorter.
+  assert.deepStrictEqual(Array.from(FX.spliceWithTail([a], 1, 3, [Float32Array.from([7, 8])])[0]), [1, 7, 8, 1, 1, 1]);
+  assert.deepStrictEqual(Array.from(FX.spliceWithTail([a], 1, 4, [Float32Array.from([7])])[0]), [1, 7, 1, 1]);
+  assert.deepStrictEqual(Array.from(a), [1, 1, 1, 1, 1, 1]);
+});
+
+test('spliceWithTail takes a range outside the sound and no channels', () => {
+  const a = Float32Array.from([1, 1]);
+  assert.deepStrictEqual(FX.spliceWithTail([], 0, 0, []), []);
+  assert.deepStrictEqual(Array.from(FX.spliceWithTail([a], -5, 99, [Float32Array.from([2, 2, 3])])[0]), [2, 2, 3]);
+  assert.strictEqual(FX.spliceWithTail([a], NaN, NaN, [a])[0].length, 2);
+});
+
+test('inRange reads a number box: a number inside the limits, or null', () => {
+  assert.strictEqual(FX.inRange('0.5', 0, 1), 0.5);
+  assert.strictEqual(FX.inRange('1', 0, 1), 1);
+  assert.strictEqual(FX.inRange(0, 0, 1), 0);
+  for (const bad of ['', null, undefined, 'x', '1.01', '-0.1', NaN, Infinity, '1e99']) {
+    assert.strictEqual(FX.inRange(bad, 0, 1), null, String(bad));
+  }
+});
+
 // ---------- generator ----------
 
 test('generate makes a tone of the frequency, length and level asked for', () => {

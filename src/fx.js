@@ -337,6 +337,35 @@
     return DSP.resample(fitted, Math.max(1, Math.round((lengthOf(fitted) * to) / from)));
   }
 
+  // The samples [s, e) of chs replaced by `processed`, an effect's result for
+  // that range. What the effect added past the range's own length (an echo
+  // ringing out) is laid on top of what follows, and makes the sound longer
+  // only when it runs past the end.
+  function spliceWithTail(chs, s, e, processed) {
+    const n = lengthOf(chs);
+    s = whole(s, 0, n, 0);
+    e = whole(e, s, n, n);
+    const span = e - s;
+    const m = lengthOf(processed);
+    if (m <= span) return DSP.replaceRange(chs, s, e, processed);
+    return chs.map((ch, c) => {
+      const p = processed[c] || processed[0];
+      const out = new Float32Array(Math.max(n, s + m));
+      out.set(ch, 0);
+      out.set(p.subarray(0, span), s);
+      for (let i = span; i < m; i++) out[s + i] += p[i];
+      return out;
+    });
+  }
+
+  // What is typed in a number box, as a number within [lo, hi], or null when
+  // it is empty, not a number or outside.
+  function inRange(value, lo, hi) {
+    if (value === '' || value === null || value === undefined) return null;
+    const v = Number(value);
+    return Number.isFinite(v) && v >= lo && v <= hi ? v : null;
+  }
+
   // ---------- generator ----------
 
   // A small random number generator with a seed, so a noise can be tested.
@@ -393,7 +422,7 @@
     findSounds, soundBounds, trimSilence, insertSilence, mute,
     toMono, toStereo, swapChannels, fitChannels,
     seamlessLoop, lowpass, highpass, crush, echoTail, echo, reverb,
-    mixIn, conform, generate,
+    mixIn, conform, spliceWithTail, inRange, generate,
   };
   root.FX = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

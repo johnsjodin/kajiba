@@ -1,4 +1,4 @@
-/* global DSP, WAV, History, Sel, Len, lamejs */
+/* global DSP, FX, WAV, History, Sel, Len, lamejs */
 (function () {
   'use strict';
 
@@ -13,6 +13,8 @@
   const BLOCK = 256;
   const EDGE_PX = 6;
   const UNDO_LIMIT = 50;
+  const PREVIEW_SECONDS = 15;
+  const MENUS = ['menu-channels', 'menu-export'];
   const MP3_RATES = [8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000];
 
   const state = {
@@ -66,8 +68,14 @@
     set('btn-undo', state.history.undo.length > 0);
     set('btn-redo', state.history.redo.length > 0);
     for (const id of ['btn-export-wav', 'btn-export-mp3', 'btn-play', 'btn-to-start', 'btn-zoom-fit', 'btn-length',
-      'btn-pitch', 'btn-reverse', 'btn-gain', 'btn-normalize']) set(id, has);
-    for (const id of ['btn-delete', 'btn-crop', 'btn-fade-in', 'btn-fade-out', 'btn-zoom-sel']) set(id, has && sel);
+      'btn-pitch', 'btn-reverse', 'btn-gain', 'btn-normalize', 'btn-trim', 'btn-insert-silence', 'btn-seamless',
+      'btn-filter', 'btn-filter-preview', 'btn-crush', 'btn-crush-preview', 'btn-echo', 'btn-echo-preview']) set(id, has);
+    for (const id of ['btn-delete', 'btn-crop', 'btn-fade-in', 'btn-fade-out', 'btn-zoom-sel', 'btn-mute']) set(id, has && sel);
+    // What the channel buttons can do follows the sound that is open.
+    const nch = has ? state.doc.chs.length : 0;
+    set('btn-mono', nch > 1);
+    set('btn-stereo', nch === 1);
+    set('btn-swap', nch === 2);
     $('export-selection').disabled = !sel;
     if (!sel) $('export-selection').checked = false;
     $('btn-open').disabled = lock;
@@ -361,9 +369,15 @@
     } else {
       src.start(0, from / sr, (r.e - from) / sr);
     }
+    started(src, { from, loop, ls: r.s, le: r.e });
+  }
+
+  // Marks src as what is playing and keeps the playhead moving while it does.
+  function started(src, where) {
+    const ctx = getCtx();
     src.connect(ctx.destination);
     src.onended = () => { if (state.playing && state.playing.src === src) stop(); };
-    state.playing = { src, t0: ctx.currentTime, from, loop, ls: r.s, le: r.e };
+    state.playing = Object.assign({ src, t0: ctx.currentTime }, where);
     updateUi();
     const tick = () => {
       if (!state.playing || state.playing.src !== src) return;
@@ -371,6 +385,32 @@
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
+  }
+
+  // Plays what an effect would make of the selection (or the whole file)
+  // without changing the sound: at most the first PREVIEW_SECONDS of it.
+  async function preview(label, fn) {
+    if (!state.doc || state.busy || !len()) return;
+    stop();
+    const sr = state.doc.sr;
+    const r = range();
+    const e = Math.min(r.e, r.s + PREVIEW_SECONDS * sr);
+    setStatus('Preview: ' + label + '...');
+    await new Promise((done) => setTimeout(done, 20));
+    try {
+      const seg = fn(DSP.crop(state.doc.chs, r.s, e));
+      if (!seg.length || !seg[0].length) throw new Error('nothing to play.');
+      const ctx = getCtx();
+      const buffer = ctx.createBuffer(seg.length, seg[0].length, sr);
+      seg.forEach((ch, c) => buffer.copyToChannel(ch, c));
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      src.start(0);
+      started(src, { from: r.s, loop: false });
+      setStatus('Preview: ' + label + (e < r.e ? ' (the first ' + PREVIEW_SECONDS + ' seconds)' : '') + '. Nothing is changed until you apply.');
+    } catch (err) {
+      setStatus('Preview failed: ' + err.message, true);
+    }
   }
 
   // ---------- document and history ----------
@@ -550,10 +590,18 @@
     return target.download + ' to the downloads folder';
   }
 
-  async function exportAs(kind) {
-    if (!state.doc || state.busy) return;
+  // The file an export writes, without the save dialog.
+  function build(kind) {
     const d = state.doc;
     const chs = $('export-selection').checked && state.sel ? DSP.crop(d.chs, state.sel.s, state.sel.e) : d.chs;
+    return kind === 'wav'
+      ? new Blob([WAV.encodeWav(chs, d.sr)], { type: 'audio/wav' })
+      : encodeMp3(chs, d.sr, Number($('mp3-bitrate').value));
+  }
+
+  async function exportAs(kind) {
+    if (!state.doc || state.busy) return;
+    closeMenus();
     const base = state.name.replace(/\.[^.]+$/, '') + '-edit';
     state.busy = true;
     updateUi();
@@ -565,9 +613,7 @@
       if (target) {
         setStatus('Encoding ' + kind.toUpperCase() + '...');
         await new Promise((r) => setTimeout(r, 20));
-        const blob = kind === 'wav'
-          ? new Blob([WAV.encodeWav(chs, d.sr)], { type: 'audio/wav' })
-          : encodeMp3(chs, d.sr, Number($('mp3-bitrate').value));
+        const blob = build(kind);
         setStatus('Saved ' + await writeTarget(target, blob) + ' (' + Math.round(blob.size / 1024) + ' kB)');
       } else {
         setStatus('Export cancelled');
@@ -819,6 +865,130 @@
     edit('Keep selection', () => ({ chs: DSP.crop(state.doc.chs, s, e), sel: null, cursor: 0 })).then(zoomFit);
   });
 
+  // ---------- silence, loop, channels ----------
+
+  // A number box read against its limits; says what is wrong and gives null when it is outside.
+  function field(id, lo, hi, name) {
+    const v = FX.inRange($(id).value, lo, hi);
+    if (v === null) setStatus(name + ' must be between ' + lo + ' and ' + hi + '.', true);
+    return v;
+  }
+
+  $('btn-trim').addEventListener('click', () => {
+    const db = field('trim-db', -90, -6, 'The silence level');
+    if (db === null) return;
+    editRange('Trim silence', (seg) => {
+      const out = FX.trimSilence(seg, db);
+      if (!out[0].length) throw new Error('nothing but silence here.');
+      if (out[0].length === seg[0].length) throw new Error('no silence at the ends to trim.');
+      return out;
+    });
+  });
+
+  $('btn-insert-silence').addEventListener('click', () => {
+    const seconds = field('silence-seconds', 0.01, FX.MAX_SECONDS, 'Seconds of silence');
+    if (seconds === null) return;
+    const at = state.sel ? state.sel.s : state.cursor;
+    const n = Math.round(seconds * state.doc.sr);
+    edit('Insert silence', () => ({ chs: FX.insertSilence(state.doc.chs, at, n), sel: { s: at, e: at + n }, cursor: at }));
+  });
+
+  $('btn-mute').addEventListener('click', () => { if (state.sel) editRange('Mute', FX.mute); });
+
+  $('btn-seamless').addEventListener('click', () => {
+    const seconds = field('loop-seconds', 0.01, 60, 'The crossfade');
+    if (seconds === null) return;
+    const r = range();
+    const fade = Math.round(seconds * state.doc.sr);
+    if (fade > (r.e - r.s) / 2) {
+      setStatus('The crossfade can be at most half the sound: ' + ((r.e - r.s) / 2 / state.doc.sr).toFixed(2) + ' seconds here.', true);
+      return;
+    }
+    editRange('Seamless loop', (seg) => FX.seamlessLoop(seg, fade));
+  });
+
+  // The channels are the whole file's, so these never work on the selection alone.
+  function channels(label, fn) {
+    closeMenus();
+    edit(label, () => ({ chs: fn(state.doc.chs) }));
+  }
+
+  $('btn-mono').addEventListener('click', () => channels('Make mono', FX.toMono));
+  $('btn-stereo').addEventListener('click', () => channels('Make stereo', FX.toStereo));
+  $('btn-swap').addEventListener('click', () => channels('Swap left and right', FX.swapChannels));
+
+  // ---------- effects ----------
+
+  // An effect with settings: read() gives { label, fn, tail } from the boxes
+  // (or null, having said what is wrong). fn works on a segment; with a tail
+  // its result is longer than the segment, and the extra is laid over what follows.
+  function effect(applyId, previewId, read) {
+    $(applyId).addEventListener('click', () => {
+      const fx = read();
+      if (!fx) return;
+      edit(fx.label, () => {
+        const { s, e } = range();
+        const seg = fx.fn(DSP.crop(state.doc.chs, s, e));
+        return { chs: FX.spliceWithTail(state.doc.chs, s, e, seg) };
+      });
+    });
+    $(previewId).addEventListener('click', () => {
+      const fx = read();
+      if (fx) preview(fx.label, fx.fn);
+    });
+  }
+
+  effect('btn-filter', 'btn-filter-preview', () => {
+    const sr = state.doc.sr;
+    const top = Math.floor(sr * 0.45);
+    const bass = $('filter-bass-on').checked ? field('filter-bass', 20, top, 'Cut bass below') : 0;
+    if (bass === null) return null;
+    const treble = $('filter-treble-on').checked ? field('filter-treble', 20, top, 'Cut treble above') : 0;
+    if (treble === null) return null;
+    if (!bass && !treble) { setStatus('Tick Cut bass, Cut treble or both.', true); return null; }
+    if (bass && treble && bass >= treble) { setStatus('Nothing would be left: the bass cut is above the treble cut.', true); return null; }
+    return {
+      label: bass && treble ? 'Filter ' + bass + ' to ' + treble + ' Hz' : bass ? 'Cut bass below ' + bass + ' Hz' : 'Cut treble above ' + treble + ' Hz',
+      fn: (seg) => {
+        const cut = bass ? FX.highpass(seg, bass, sr) : seg;
+        return treble ? FX.lowpass(cut, treble, sr) : cut;
+      },
+    };
+  });
+
+  effect('btn-crush', 'btn-crush-preview', () => {
+    const sr = state.doc.sr;
+    const bits = field('crush-bits', 1, 16, 'Bits');
+    if (bits === null) return null;
+    const rate = field('crush-rate', 500, 192000, 'The sample rate');
+    if (rate === null) return null;
+    return { label: 'Crush to ' + Math.round(bits) + ' bits, ' + Math.min(rate, sr) + ' Hz', fn: (seg) => FX.crush(seg, bits, rate / sr) };
+  });
+
+  effect('btn-echo', 'btn-echo-preview', () => {
+    const sr = state.doc.sr;
+    const seconds = field('echo-delay', 0.01, 5, 'The delay');
+    if (seconds === null) return null;
+    const feedback = field('echo-feedback', 0, 95, 'Feedback');
+    if (feedback === null) return null;
+    const mix = field('echo-mix', 0, 100, 'Mix');
+    if (mix === null) return null;
+    const delay = Math.round(seconds * sr);
+    const tail = $('echo-tail').checked ? FX.echoTail(delay, feedback / 100, sr) : 0;
+    return { label: 'Echo', fn: (seg) => FX.echo(seg, delay, feedback / 100, mix / 100, tail) };
+  });
+
+  // ---------- menus ----------
+
+  function closeMenus() {
+    for (const id of MENUS) $(id).open = false;
+  }
+
+  // A click outside an open menu closes it.
+  document.addEventListener('pointerdown', (ev) => {
+    if (!(ev.target instanceof Element) || !ev.target.closest('details.menu')) closeMenus();
+  });
+
   $('btn-undo').addEventListener('click', undo);
   $('btn-redo').addEventListener('click', redo);
   $('btn-play').addEventListener('click', () => (state.playing ? stop() : play()));
@@ -868,11 +1038,27 @@
   });
 
   const isTickBox = (el) => el instanceof HTMLInputElement && el.type === 'checkbox';
+  const isHeading = (el) => el instanceof HTMLElement && el.tagName === 'SUMMARY';
 
-  // A tick box that was clicked with the mouse gives the focus up again, so that
-  // Space goes back to play/stop; one reached with Tab keeps it.
+  // A tick box or a group heading that was clicked with the mouse gives the
+  // focus up again, so that Space goes back to play/stop; one reached with Tab keeps it.
   document.addEventListener('click', (ev) => {
-    if (ev.detail > 0) setTimeout(() => { if (isTickBox(document.activeElement)) document.activeElement.blur(); }, 0);
+    if (ev.detail > 0) {
+      setTimeout(() => {
+        const el = document.activeElement;
+        if (isTickBox(el) || (isHeading(el) && !el.closest('details.menu'))) el.blur();
+      }, 0);
+    }
+  });
+
+  // Escape closes an open menu and puts the focus back on its button.
+  window.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Escape') return;
+    const open = MENUS.map($).find((m) => m.open);
+    if (!open) return;
+    ev.preventDefault();
+    closeMenus();
+    open.firstElementChild.focus();
   });
 
   // The same for a drop-down: a value picked with the mouse gives the focus up.
@@ -887,7 +1073,7 @@
   // with keyboard focus keep it, everything else gives it up. Swallowing both
   // keydown and keyup keeps a focused button from also being clicked.
   const onSpace = (ev) => {
-    if (ev.code !== 'Space' || isTickBox(ev.target) || ev.target instanceof HTMLSelectElement) return;
+    if (ev.code !== 'Space' || isTickBox(ev.target) || isHeading(ev.target) || ev.target instanceof HTMLSelectElement) return;
     ev.preventDefault();
     ev.stopPropagation();
     if (ev.type === 'keydown' && !ev.repeat && state.doc && !state.busy) state.playing ? stop() : play();
@@ -900,5 +1086,13 @@
   resizeCanvas();
 
   // For debugging and automated checks from the console.
-  window.AudioEditor = { state, setDoc, encodeMp3, play, stop, draw, undo, redo };
+  // select(s, e) selects samples s to e; select(n, n) leaves a bare cursor at n.
+  function select(s, e) {
+    if (s === e) Object.assign(state, Sel.cursorTo(s, len()));
+    else { selectBetween(s, e); state.cursor = state.sel.s; }
+    updateUi();
+    draw();
+  }
+
+  window.AudioEditor = { state, setDoc, select, encodeMp3, build, play, stop, draw, undo, redo };
 })();
