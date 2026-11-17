@@ -97,7 +97,7 @@
       <label class="check"><input id="reverse" type="checkbox"> Play this clip backwards</label>
     </fieldset>
 
-    <details class="group">
+    <details class="group" name="clip-tools">
       <summary>Speed</summary>
       <div class="row">
         <label>Speed of this clip
@@ -113,7 +113,7 @@
       <p class="note">Slower shows every frame two or four times. Faster skips frames.</p>
     </details>
 
-    <details class="group">
+    <details class="group" name="clip-tools">
       <summary>Hold</summary>
       <div class="row">
         <label>Frames <input id="hold-frames" type="number" min="2" max="600" step="1" value="8"></label>
@@ -134,18 +134,28 @@
           </select>
         </label>
       </div>
+      <div class="row together">
+        <label>Format
+          <select id="export-format">
+            <optgroup label="Video">
+              <option value="mp4" selected>MP4</option>
+              <option value="webm">WebM</option>
+            </optgroup>
+            <optgroup label="Animated image">
+              <option value="webp">WebP</option>
+              <option value="webp-lossless">WebP, lossless</option>
+              <option value="gif">GIF</option>
+            </optgroup>
+            <optgroup label="Every frame">
+              <option value="frames">PNG files in a folder</option>
+              <option value="sheet-png">Sprite sheet, PNG</option>
+              <option value="sheet-webp">Sprite sheet, WebP</option>
+            </optgroup>
+          </select>
+        </label>
+        <button id="btn-export">Export</button>
+      </div>
       <p id="export-info" class="note">The whole sequence, at the frame rate above.</p>
-      <div class="row">
-        <button id="btn-export-mp4" title="Save the sequence as an MP4 video (H.264)">MP4</button>
-        <button id="btn-export-webm" title="Save the sequence as a WebM video (VP9)">WebM</button>
-        <button id="btn-export-gif" title="Save the sequence as an animated GIF (256 colours)">GIF</button>
-      </div>
-      <p class="group-label">Sprite sheet</p>
-      <div class="row">
-        <button id="btn-export-sheet-png" title="Save every frame of the sequence in one PNG image">PNG</button>
-        <button id="btn-export-sheet-webp" title="Save every frame of the sequence in one WebP image, without loss">WebP</button>
-      </div>
-      <p id="sheet-info" class="note">Every frame in one image, row by row.</p>
     </fieldset>
   </aside>
 </main>
@@ -158,6 +168,7 @@
 <script src="src/mp4.js"></script>
 <script src="src/webm.js"></script>
 <script src="src/gif.js"></script>
+<script src="src/webp.js"></script>
 <script src="src/app.js"></script>
 </body>
 </html>

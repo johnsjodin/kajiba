@@ -1,4 +1,4 @@
-/* global Seq, History, Settings, MP4, WebM, Gif */
+/* global Seq, History, Settings, MP4, WebM, Gif, WebP */
 (function () {
   'use strict';
 
@@ -153,7 +153,10 @@
     return { frameWidth: width, frameHeight: height, grid: Seq.grid(total(), width, height, SHEET_MAX_SIDE) };
   }
 
+  let listShows = -1; // the clip the list was last scrolled to
+
   function renderFrame() {
+    const had = document.activeElement;
     const at = here();
     const n = total();
     if (at) {
@@ -190,10 +193,14 @@
     document.querySelectorAll('#clip-list button').forEach((el, i) => {
       if (i === current) el.setAttribute('aria-current', 'true');
       else el.removeAttribute('aria-current');
+      // The list follows the playhead into another clip, and is left alone otherwise.
+      if (i === current && current !== listShows) el.scrollIntoView({ block: 'nearest' });
     });
+    listShows = current;
     // These depend on which clip the playhead is in, so they follow every move.
     $('btn-up').disabled = state.busy || current <= 0;
     $('btn-down').disabled = state.busy || current < 0 || current === state.clips.length - 1;
+    refocus(had);
     renderTrim(at);
     renderSettings(at ? state.clips[at.clip].source : null);
   }
@@ -264,15 +271,27 @@
     $('btn-hold').disabled = off;
     $('btn-hold').textContent = held ? 'Set the hold' : 'Hold this frame';
     $('hold-frames').disabled = off;
-    if (held) $('hold-frames').value = String(Seq.used(clip));
+    heldNow = held ? Seq.used(clip) : 0;
     renderHoldInfo();
   }
 
+  let heldNow = 0; // how long the current clip is held, or 0 when it is not a hold
+
+  // The box keeps what was typed; what the current hold is stands in the line under it.
   function renderHoldInfo() {
     const count = Math.round(Number($('hold-frames').value));
-    $('hold-info').textContent = count >= 2 && count <= 600
+    const typed = count >= 2 && count <= 600
       ? count + ' frames is ' + (count / fps()).toFixed(2) + ' s at ' + fps() + ' fps.'
-      : 'Stays on the frame shown for that many frames, 2 to 600.';
+      : 'A hold is from 2 to 600 frames long.';
+    $('hold-info').textContent = (heldNow ? 'This frame is held for ' + heldNow + ' frames. ' : '') + typed;
+  }
+
+  // The button that had the keyboard focus has just been switched off (nothing
+  // left to undo, the clip is already first): its partner takes the focus over.
+  const PARTNER = { 'btn-undo': 'btn-redo', 'btn-redo': 'btn-undo', 'btn-up': 'btn-down', 'btn-down': 'btn-up' };
+  function refocus(had) {
+    const partner = had && had.disabled && PARTNER[had.id] ? $(PARTNER[had.id]) : null;
+    if (partner && !partner.disabled) partner.focus();
   }
 
   function clipInfo(clip) {
@@ -284,6 +303,7 @@
   }
 
   function renderAll() {
+    const had = document.activeElement;
     const n = total();
     const { width, height } = size();
     $('drop-hint').hidden = n > 0;
@@ -348,22 +368,17 @@
     $('btn-out-back').disabled = none;
     $('btn-remove').disabled = none;
 
-    const sheet = sheetLayout();
+    const kind = EXPORTS[$('export-format').value] || EXPORTS.mp4;
+    const problem = n ? kind.problem() : '';
     $('export-scale').disabled = none;
-    for (const id of ['btn-export-mp4', 'btn-export-webm', 'btn-export-gif']) $(id).disabled = none;
-    for (const id of ['btn-export-sheet-png', 'btn-export-sheet-webp']) $(id).disabled = none || !sheet.grid;
-    if (!n) {
-      $('export-info').textContent = 'The whole sequence, at the frame rate above.';
-      $('sheet-info').textContent = 'Every frame in one image, row by row.';
-    } else {
-      $('export-info').textContent = n + ' frames of ' + sheet.frameWidth + ' × ' + sheet.frameHeight + ' at ' + fps() + ' fps.';
-      $('sheet-info').textContent = sheet.grid
-        ? sheet.grid.cols + ' × ' + sheet.grid.rows + ' frames, image ' + sheet.grid.width + ' × ' + sheet.grid.height + '.'
-        : 'Too large for one image at this scale. Pick a smaller scale.';
-    }
+    $('export-format').disabled = state.busy;
+    $('btn-export').disabled = none || !!problem;
+    $('export-info').textContent = !n ? 'The whole sequence, at the frame rate above.' : problem || kind.info(n);
     trimShown = '';
+    listShows = -1; // the list was rebuilt
     renderFrame();
     drawThumbs();
+    refocus(had);
   }
 
   // Small pictures along the strip: each clip's stretch is tiled with frames at
@@ -900,6 +915,111 @@
     }, kind.label + ' image', kind.mime, kind.ext);
   }
 
+  // Encodes the whole sequence as an animated WebP: the browser makes a still
+  // WebP of every frame, and webp.js puts them in one file.
+  async function buildWebp(lossless, onProgress) {
+    const n = total();
+    const { width, height } = outSize();
+    if (!n) throw new Error('There is nothing to export');
+    const sheet = new OffscreenCanvas(width, height);
+    const ctx = sheet.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    const frames = [];
+    for (let i = 0; i < n; i++) {
+      const at = Seq.locate(state.clips, i);
+      paint(ctx, 0, 0, width, height, state.clips[at.clip].source.frames[at.frame]);
+      const blob = await sheet.convertToBlob({ type: 'image/webp', quality: lossless ? 1 : 0.9 });
+      if (blob.type !== 'image/webp') throw new Error('This browser cannot write WebP images');
+      frames.push(new Uint8Array(await blob.arrayBuffer()));
+      if (onProgress) onProgress(i + 1, n);
+    }
+    return new Blob([WebP.animate({ width, height, frames, delays: WebP.delays(n, fps()) })], { type: 'image/webp' });
+  }
+
+  function exportWebp(lossless) {
+    return runExport(baseName(state.clips[0].source.name) + '-edit.webp', async () => ({
+      blob: await buildWebp(lossless, (done, n) => setStatus('Encoding frame ' + done + ' of ' + n)),
+      note: framesNote() + (lossless ? ', lossless' : ''),
+    }), 'WebP animation', 'image/webp', 'webp');
+  }
+
+  const frameFileName = (i, n) => baseName(state.clips[0].source.name) + '-' + String(i + 1).padStart(Math.max(4, String(n).length), '0') + '.png';
+
+  // Saves every frame of the sequence as its own PNG file in a folder the user
+  // picks. The folder is asked for first, while the click still counts.
+  async function exportFrames() {
+    if (state.busy || !total()) return;
+    if (!window.showDirectoryPicker) {
+      setStatus('This browser cannot save into a folder. A sprite sheet holds the same frames in one file.', true);
+      return;
+    }
+    stop();
+    setBusy(true);
+    let saved = 0;
+    try {
+      let folder;
+      try {
+        folder = await window.showDirectoryPicker({ mode: 'readwrite' });
+      } catch (err) {
+        if (err.name !== 'AbortError') throw err;
+        setStatus('Export cancelled');
+        return;
+      }
+      const n = total();
+      const { width, height } = outSize();
+      const sheet = new OffscreenCanvas(width, height);
+      const ctx = sheet.getContext('2d');
+      ctx.imageSmoothingQuality = 'high';
+      for (let i = 0; i < n; i++) {
+        const at = Seq.locate(state.clips, i);
+        paint(ctx, 0, 0, width, height, state.clips[at.clip].source.frames[at.frame]);
+        const blob = await sheet.convertToBlob({ type: 'image/png' });
+        const file = await folder.getFileHandle(frameFileName(i, n), { create: true });
+        const w = await file.createWritable();
+        await w.write(blob);
+        await w.close();
+        saved++;
+        setStatus('Saving frame ' + saved + ' of ' + n);
+      }
+      setStatus('Exported ' + n + ' PNG files of ' + width + ' × ' + height + ' to ' + folder.name
+        + ' (' + frameFileName(0, n) + ' to ' + frameFileName(n - 1, n) + ')');
+    } catch (err) {
+      setStatus('Export failed after ' + saved + ' files: ' + err.message, true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // The choices in the Format list. run() does the export, info(n) is the line
+  // under the list, problem() says why it cannot be done (or '').
+  const framesInfo = (n) => {
+    const { width, height } = outSize();
+    return n + ' frames of ' + width + ' × ' + height + ' at ' + fps() + ' fps';
+  };
+  const sheetProblem = () => (sheetLayout().grid ? '' : 'Too large for one image at this scale. Pick a smaller scale.');
+  const sheetInfo = () => {
+    const { grid } = sheetLayout();
+    return 'Every frame in one image, row by row: ' + grid.cols + ' × ' + grid.rows + ' frames, ' + grid.width + ' × ' + grid.height + '.';
+  };
+  const none = () => '';
+  const EXPORTS = {
+    mp4: { run: () => exportVideo('mp4'), problem: none, info: (n) => framesInfo(n) + ', H.264.' },
+    webm: { run: () => exportVideo('webm'), problem: none, info: (n) => framesInfo(n) + ', VP9.' },
+    webp: { run: () => exportWebp(false), problem: none, info: (n) => framesInfo(n) + '. Full colour, small files; loops forever.' },
+    'webp-lossless': { run: () => exportWebp(true), problem: none, info: (n) => framesInfo(n) + '. Every pixel kept, large files; loops forever.' },
+    gif: { run: exportGif, problem: none, info: (n) => framesInfo(n) + ', 256 colours; loops forever.' },
+    frames: {
+      run: exportFrames,
+      problem: none,
+      info: (n) => {
+        const { width, height } = outSize();
+        return n + ' PNG files of ' + width + ' × ' + height + ' in a folder you choose, ' + frameFileName(0, n) + ' and up. Files with those names are replaced.';
+      },
+    },
+    'sheet-png': { run: () => exportSheet('png'), problem: sheetProblem, info: sheetInfo },
+    'sheet-webp': { run: () => exportSheet('webp'), problem: sheetProblem, info: (n) => sheetInfo(n) + ' Lossless.' },
+  };
+
   // ---------- controls ----------
 
   $('btn-open').addEventListener('click', () => $('file-input').click());
@@ -955,11 +1075,8 @@
 
   $('btn-save-frame').addEventListener('click', saveFrame);
   $('btn-copy-frame').addEventListener('click', copyFrame);
-  $('btn-export-mp4').addEventListener('click', () => exportVideo('mp4'));
-  $('btn-export-webm').addEventListener('click', () => exportVideo('webm'));
-  $('btn-export-gif').addEventListener('click', exportGif);
-  $('btn-export-sheet-png').addEventListener('click', () => exportSheet('png'));
-  $('btn-export-sheet-webp').addEventListener('click', () => exportSheet('webp'));
+  $('btn-export').addEventListener('click', () => (EXPORTS[$('export-format').value] || EXPORTS.mp4).run());
+  $('export-format').addEventListener('change', renderAll);
   $('export-scale').addEventListener('change', renderAll);
 
   // ---------- strip ----------
@@ -1004,7 +1121,8 @@
       if (!state.busy && total()) saveFrame();
       return;
     }
-    if (ctrl && (key === 'z' || key === 'y') && !typing(ev)) {
+    // Only a number box has an undo of its own to keep.
+    if (ctrl && (key === 'z' || key === 'y') && !(ev.target instanceof HTMLInputElement && ev.target.type === 'number')) {
       ev.preventDefault();
       if (key === 'y' || ev.shiftKey) redo();
       else undo();
@@ -1070,6 +1188,7 @@
     buildVideo,
     buildGif,
     buildSheet,
+    buildWebp,
     framePng,
   };
 

@@ -17,6 +17,9 @@ i appens egna flöden).
   cue-lista före klustren). Testerna läser tillbaka filen med en egen EBML-läsare.
 - `src/gif.js`: animerad GIF: en gemensam palett på 256 färger (median cut över ett 15-bitars
   histogram), hela rutor, LZW. Testerna avkodar filen med en egen GIF-läsare.
+- `src/webp.js`: animerad WebP. Webbläsaren kan bara koda stillbilder, så varje ruta kodas som en
+  egen WebP och bilddatan läggs i en gemensam fil (VP8X, ANIM, en ANMF per ruta). Kontrollerat
+  2026-11-17 med Chromes `ImageDecoder`: rätt antal rutor och tider, förlustfri variant pixelexakt.
 - `src/app.js`: gränssnitt, inläsning, uppspelning, export. `window.VideoEditor` finns för prov från
   konsolen (`addUrl(url, name)` laddar ett klipp utan fildialog; `buildVideo('mp4' | 'webm')`,
   `buildGif()` och `buildSheet('png' | 'webp')` ger exporten utan spardialog).

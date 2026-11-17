@@ -68,6 +68,9 @@
       if (f !== clip.first) l = f;
       else f = l;
     }
+    // A held frame that is given more frames is an ordinary clip again: its
+    // count was a length for one frame, not a speed for many.
+    if (clip.hold && f !== l) return { ...clip, first: f, last: l, hold: false, times: 1 };
     return { ...clip, first: f, last: l };
   }
 
@@ -148,11 +151,13 @@
   // frames; anything else is taken as normal speed.
   function withSpeed(clip, factor) {
     const speed = SPEEDS.includes(factor) ? factor : 1;
-    return { ...clip, step: speed > 1 ? speed : 1, times: speed < 1 ? 1 / speed : 1 };
+    return { ...clip, hold: false, step: speed > 1 ? speed : 1, times: speed < 1 ? 1 / speed : 1 };
   }
 
   // A clip that is one frame shown several times.
-  const isHold = (clip) => clip.first === clip.last && timesOf(clip) > 1;
+  // Made by holdAt, and marked as one: a slowed clip trimmed down to a single
+  // frame is still a slowed clip.
+  const isHold = (clip) => !!clip.hold;
 
   // Holds source frame `frame` of clip `index` for `count` frames: the clip is
   // cut in up to three (what plays before the frame, the frame held, what plays
@@ -163,8 +168,9 @@
     const clip = clips[index];
     const step = stepOf(clip);
     const f = clampInt(frame, clip.first, clip.last);
-    const hold = { ...clip, first: f, last: f, step: 1, times: Math.max(1, Math.round(count) || 1) };
+    const hold = { ...clip, first: f, last: f, step: 1, times: Math.max(1, Math.round(count) || 1), hold: true };
     // The frames the clip takes on each side of the held one, in source order.
+    // (A clip that is already a hold is one frame, so there is nothing on either side.)
     const low = f - step >= clip.first ? { ...clip, last: f - step } : null;
     const high = f + step <= clip.last ? { ...clip, first: f + step } : null;
     const parts = (clip.reverse ? [high, hold, low] : [low, hold, high]).filter(Boolean);
