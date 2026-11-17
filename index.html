@@ -18,7 +18,7 @@
   <nav id="menus" aria-label="Generate, channels and split">
     <details class="menu" name="menu" id="menu-generate">
       <summary title="Make a new sound from nothing: a beep, a sweep or noise">Generate</summary>
-      <div class="menu-panel">
+      <div class="menu-panel" data-apply="btn-generate">
         <p class="group-label">Generate</p>
         <p class="note">Makes a beep, a sweep or noise from nothing, for clicks, alarms and lasers.</p>
         <div class="row">
@@ -56,7 +56,7 @@
     </details>
     <details class="menu" name="menu" id="menu-split">
       <summary title="Cut a recording with several sounds into one file per sound">Split</summary>
-      <div class="menu-panel">
+      <div class="menu-panel" data-apply="btn-split-find">
         <p class="group-label">Split at silence</p>
         <p class="note">For a file with several sounds and pauses between them: saves each sound as a file of its own.</p>
         <div class="row">
@@ -73,7 +73,7 @@
   </nav>
   <span id="scope" title="What the tools change: the selection if there is one, otherwise the whole file">Applies to: whole file</span>
   <div class="spacer"></div>
-  <span class="group">
+  <span class="group" data-apply="btn-gain">
     <label for="gain-slider">Volume</label>
     <input id="gain-slider" class="inline-range" type="range" min="-24" max="24" step="0.5" value="0" title="Louder or quieter, in dB: +6 is about twice as loud, -6 half">
     <input id="gain-db" type="number" min="-48" max="48" step="0.5" value="0" aria-label="Volume in dB" title="Louder or quieter, in dB: +6 is about twice as loud, -6 half">
@@ -97,11 +97,11 @@
     <section class="tool">
       <h2>Silence</h2>
       <p class="note">Trim quiet ends away, add a pause, or mute a part.</p>
-      <div class="row">
+      <div class="row" data-apply="btn-trim">
         <label title="Anything quieter than this counts as silence. A lower value, like -60, trims less">Quieter than (dB) <input id="trim-db" type="number" min="-90" max="-6" step="1" value="-50"></label>
         <button id="btn-trim" title="Cut away the silence before the first sound and after the last one">Trim silence</button>
       </div>
-      <div class="row">
+      <div class="row" data-apply="btn-insert-silence">
         <label title="How long a pause to put in">Seconds <input id="silence-seconds" type="number" min="0.01" max="600" step="0.1" value="0.5"></label>
         <button id="btn-insert-silence" title="Put a pause of this length in at the cursor, or at the start of the selection">Insert</button>
         <button id="btn-mute" title="Make the selected part silent, keeping its length">Mute selection</button>
@@ -121,7 +121,7 @@
     <section class="tool">
       <h2>Seamless loop</h2>
       <p class="note">Blends the end into the start, so it can repeat.</p>
-      <div class="row">
+      <div class="row" data-apply="btn-seamless">
         <label title="How much of the end is blended into the start. The sound gets this much shorter">Crossfade (s) <input id="loop-seconds" type="number" min="0.01" max="60" step="0.05" value="0.5"></label>
         <button id="btn-seamless" title="For background sounds that play round and round: removes the click where the end meets the start. Tick Loop and play to hear the seam">Make seamless loop</button>
       </div>
@@ -134,7 +134,7 @@
         <button id="btn-length" aria-label="Apply length" title="Change the length to what is set below">Apply</button>
       </div>
       <p class="note">Make it longer or shorter (slower or faster).</p>
-      <div class="row wide">
+      <div class="row wide" data-apply="btn-length">
         <label title="The new length in percent: 50 is half as long, 200 twice as long">Percent <input id="len-percent" type="number" min="10" max="1000" step="1" value="100"></label>
         <label title="The new length in seconds">Seconds <input id="len-seconds" type="number" min="0.01" step="0.01"></label>
         <input id="len-slider" type="range" min="25" max="400" step="1" value="100" aria-label="Length percent" title="The new length in percent">
@@ -147,7 +147,7 @@
         <button id="btn-pitch" aria-label="Apply pitch" title="Change the pitch by the steps set below. The length stays the same">Apply</button>
       </div>
       <p class="note">Make it sound higher or lower, same length.</p>
-      <div class="row wide">
+      <div class="row wide" data-apply="btn-pitch">
         <label title="Steps up or down: 12 is one octave higher, -12 one octave lower">Semitones <input id="pitch-semitones" type="number" min="-24" max="24" step="0.5" value="0"></label>
         <input id="pitch-slider" type="range" min="-12" max="12" step="0.5" value="0" aria-label="Pitch in semitones" title="Steps up or down: 12 is one octave higher, -12 one octave lower">
       </div>
@@ -167,14 +167,13 @@
       <span class="divider"></span>
       <button id="btn-zoom-fit" title="Zoom out so the whole sound is in view">Show all</button>
       <button id="btn-zoom-sel" title="Zoom in so the selection fills the view">Zoom to selection</button>
-      <div class="spacer"></div>
-      <dl id="readout">
-        <dt>Cursor</dt><dd id="ro-cursor">-</dd>
-        <dt>Selection</dt><dd id="ro-selection">-</dd>
-        <dt>Length</dt><dd id="ro-length">-</dd>
-        <dt>Format</dt><dd id="ro-format">-</dd>
-      </dl>
     </div>
+    <dl id="readout">
+      <dt>Cursor</dt><dd id="ro-cursor">-</dd>
+      <dt>Selection</dt><dd id="ro-selection">-</dd>
+      <dt>Length</dt><dd id="ro-length">-</dd>
+      <dt>Format</dt><dd id="ro-format">-</dd>
+    </dl>
     <p id="help">Drag to select, drag an edge to adjust. Click places the cursor, Shift + click selects up to there. Double-click selects all. Wheel zooms, Shift + wheel scrolls. Space plays or stops. Arrows move the cursor, with Shift they select. Hold the pointer over a button or a box to see what it does.</p>
   </section>
 
@@ -203,12 +202,12 @@
         <button id="btn-filter" aria-label="Apply filter" title="Remove what is ticked below from the sound">Apply</button>
       </div>
       <p class="note">Remove low rumble, high hiss, or both.</p>
-      <div class="row">
+      <div class="row" data-apply="btn-filter">
         <label class="check" title="Removes everything deeper than this. 80 to 150 Hz takes away rumble and hum"><input id="filter-bass-on" type="checkbox" checked> Cut bass below</label>
         <input id="filter-bass" type="number" min="20" max="20000" step="10" value="100" aria-label="Cut bass below, in Hz" title="Removes everything deeper than this. 80 to 150 Hz takes away rumble and hum">
         <span class="unit">Hz</span>
       </div>
-      <div class="row">
+      <div class="row" data-apply="btn-filter">
         <label class="check" title="Removes everything brighter than this. A low value sounds muffled, like through a wall"><input id="filter-treble-on" type="checkbox"> Cut treble above</label>
         <input id="filter-treble" type="number" min="20" max="20000" step="100" value="8000" aria-label="Cut treble above, in Hz" title="Removes everything brighter than this. A low value sounds muffled, like through a wall">
         <span class="unit">Hz</span>
@@ -223,7 +222,7 @@
         <button id="btn-echo" aria-label="Apply echo" title="Add the echo to the sound">Apply</button>
       </div>
       <p class="note">Repeats the sound, quieter each time.</p>
-      <div class="row">
+      <div class="row" data-apply="btn-echo">
         <label title="The time between the repeats">Delay (s) <input id="echo-delay" type="number" min="0.01" max="5" step="0.05" value="0.25"></label>
         <label title="How much of each repeat goes into the next one: higher gives more repeats">Feedback (%) <input id="echo-feedback" type="number" min="0" max="95" step="5" value="40"></label>
         <label title="How loud the echoes are against the sound itself">Mix (%) <input id="echo-mix" type="number" min="1" max="100" step="5" value="50"></label>
@@ -238,7 +237,7 @@
         <button id="btn-room" aria-label="Apply reverb" title="Add the room sound to the sound">Apply</button>
       </div>
       <p class="note">Sounds as if played in a room or a large hall.</p>
-      <div class="row">
+      <div class="row" data-apply="btn-room">
         <label title="How long the room sound takes to die away">Decay (s) <input id="room-decay" type="number" min="0.1" max="10" step="0.1" value="1.5"></label>
         <label title="How large the room is: 50 is a small room, 200 a hall">Size (%) <input id="room-size" type="number" min="50" max="200" step="10" value="100"></label>
         <label title="How much room sound against the sound itself">Mix (%) <input id="room-mix" type="number" min="1" max="100" step="5" value="30"></label>
@@ -252,7 +251,7 @@
         <button id="btn-crush" aria-label="Apply bit crush" title="Make the sound rough and lo-fi">Apply</button>
       </div>
       <p class="note">Gritty, lo-fi sound, like an old game console.</p>
-      <div class="row">
+      <div class="row" data-apply="btn-crush">
         <label title="Fewer bits is rougher: 8 is an old console, 4 is very harsh, 16 changes nothing">Bits <input id="crush-bits" type="number" min="1" max="16" step="1" value="8"></label>
         <label title="Lower is duller and more metallic. The file keeps its own rate, so it plays and mixes as usual">Sample rate (Hz) <input id="crush-rate" type="number" min="500" max="192000" step="500" value="11000"></label>
       </div>
@@ -264,7 +263,7 @@
         <button id="btn-mix" title="Lay the chosen sound on top of this one, starting at the cursor or at the start of the selection. The sound gets longer if the other one runs past the end">Mix in at cursor</button>
       </div>
       <p class="note">Lay another sound on top of this one.</p>
-      <div class="row wide">
+      <div class="row wide" data-apply="btn-mix">
         <label title="How loud the other sound is: 100 is as it is, 50 half as loud">Level (%) <input id="mix-level" type="number" min="1" max="400" step="5" value="100"></label>
         <button id="btn-mix-choose" title="Choose the sound file to lay on top">Choose file</button>
         <input id="mix-input" type="file" accept="audio/*,.wav,.mp3,.ogg,.flac" hidden>

@@ -498,6 +498,9 @@
     await new Promise((r) => setTimeout(r, 20));
     try {
       const before = snapshot();
+      // A view that shows the whole sound keeps showing all of it when the
+      // sound gets longer (an echo ringing out would otherwise end up out of view).
+      const showsAll = state.view.start <= 0 && state.view.spp >= (len() / width()) * 0.999;
       const t = performance.now();
       const res = fn();
       if (!res.chs[0].length) throw new Error('That would leave an empty file.');
@@ -507,6 +510,7 @@
       state.head = 'e';
       state.cursor = Math.min(res.cursor === undefined ? state.cursor : res.cursor, len());
       audioBuffer = null;
+      if (showsAll) state.view.spp = len() / width();
       clampView();
       setStatus(label + ' done (' + Math.round(performance.now() - t) + ' ms)');
       done = true;
@@ -937,10 +941,43 @@
 
   // A number box read against its limits; says what is wrong and gives null when it is outside.
   function field(id, lo, hi, name) {
-    const v = FX.inRange($(id).value, lo, hi);
-    if (v === null) setStatus(name + ' must be between ' + lo + ' and ' + hi + '.', true);
+    const el = $(id);
+    const v = FX.inRange(el.value, lo, hi);
+    if (v === null) {
+      // The status line is far from a box in the other panel, so the box itself
+      // is marked and gets the focus.
+      setStatus(name + ' must be between ' + lo + ' and ' + hi + '.', true);
+      el.setAttribute('aria-invalid', 'true');
+      el.focus();
+    }
     return v;
   }
+
+  // A box that was marked as wrong is unmarked as soon as it is changed.
+  document.addEventListener('input', (ev) => {
+    if (ev.target instanceof HTMLElement) ev.target.removeAttribute('aria-invalid');
+  });
+
+  // Enter in a number box applies the tool the box belongs to (data-apply on
+  // the tool, the row or the menu names the button).
+  window.addEventListener('keydown', (ev) => {
+    const t = ev.target;
+    if (ev.key !== 'Enter' || !(t instanceof HTMLInputElement) || t.type !== 'number') return;
+    const host = t.closest('[data-apply]');
+    const button = host && $(host.dataset.apply);
+    if (!button || button.disabled) return;
+    ev.preventDefault();
+    button.click();
+  });
+
+  // Every tool is a group with its heading as its name, so that two boxes
+  // called Mix or Seconds can be told apart by a screen reader.
+  document.querySelectorAll('.tool').forEach((tool, i) => {
+    const heading = tool.querySelector('h2');
+    heading.id = 'tool-' + i;
+    tool.setAttribute('role', 'group');
+    tool.setAttribute('aria-labelledby', heading.id);
+  });
 
   $('btn-trim').addEventListener('click', () => {
     const db = field('trim-db', -90, -6, 'The silence level');
@@ -1235,8 +1272,22 @@
 
   // ---------- menus ----------
 
+  // Closes the menus. The focus goes to the button of a menu it was inside,
+  // so that it is not lost when what was focused disappears.
   function closeMenus() {
-    for (const id of MENUS) $(id).open = false;
+    for (const id of MENUS) {
+      const menu = $(id);
+      const inside = menu.open && menu.contains(document.activeElement);
+      menu.open = false;
+      if (inside) menu.firstElementChild.focus();
+    }
+  }
+
+  // A menu that the focus leaves with Tab closes, so it is not left open over the sound.
+  for (const id of MENUS) {
+    $(id).addEventListener('focusout', (ev) => {
+      if (ev.relatedTarget instanceof Node && !$(id).contains(ev.relatedTarget)) $(id).open = false;
+    });
   }
 
   // A click outside an open menu closes it.

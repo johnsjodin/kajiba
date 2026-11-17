@@ -39,6 +39,7 @@ Split never replaces a file: if the folder already has a file with one of the na
 - Shift + click: select from the cursor (or the selection's other end) to the click
 - Left and Right arrow: move the cursor eight pixels of the view, with Ctrl one pixel. With Shift: select. Home and End: the start and the end
 - Space: play or stop. A tick box, a list or a menu button that you reached with Tab keeps Space for itself
+- Enter in a number box: apply the tool the box belongs to
 - Delete: delete selection
 - Ctrl+Z, Ctrl+Y: undo, redo. Ctrl+A: select all
 

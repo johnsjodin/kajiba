@@ -42,6 +42,10 @@ Regler som gäller framåt (granskningen 2026-11-16, detaljer i `docs/session-lo
   läser fälten med `field()` (säger vad som är fel och ger `null`) och ger `{ label, fn }`. Apply och
   Preview delar då samma läsning. Svansen från eko och rumsklang läggs ovanpå det som följer
   (`FX.spliceWithTail`), så en effekt på en markering flyttar aldrig resten av ljudet.
+- **Enter i ett sifferfält tillämpar verktyget**: `data-apply="<knappens id>"` på raden, verktyget eller
+  menypanelen. Ett fält med fel värde får `aria-invalid`, röd kant och fokus (`field()`).
+- **Det som ändrar sig får inte flytta något:** filnamnet har fast bredd, avläsningen (`#readout`) har
+  en egen rad under transportknapparna, Play och Stop är lika breda.
 - **Ett avstängt läge sätts i `updateUi`**, aldrig i en klickhanterare: Mix in kräver en vald fil, Save
   pieces kräver bitar som hittats i det ljud som är öppet nu (`pieces()` jämför dokumentet), kanalknapparna
   följer antalet kanaler.
