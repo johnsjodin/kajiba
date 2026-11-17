@@ -150,11 +150,22 @@
   // One H.264 video track. `samples` are encoded frames in display order, each
   // { data: Uint8Array (length-prefixed NAL units), key: boolean }; `avcC` is the
   // decoder configuration record. Every frame lasts 1 / fps.
-  function mux({ width, height, fps, avcC, samples }) {
+  function mux({ width, height, fps, avcC, samples, colour }) {
     if (!samples || !samples.length) throw new Error('No frames to write');
     if (!avcC || !avcC.length) throw new Error('Missing decoder configuration');
     if (!(fps > 0)) throw new Error('Frame rate must be above zero');
     if (!samples[0].key) throw new Error('The first frame must be a key frame');
+    // What the colours are, for players that would otherwise guess: the code
+    // numbers video files use for primaries, transfer and matrix, and whether
+    // the full range is used. Left out, the file says nothing.
+    const code = (v) => Number.isInteger(v) && v >= 0 && v <= 65535;
+    if (colour !== undefined && colour !== null
+      && !(typeof colour === 'object' && code(colour.primaries) && code(colour.transfer) && code(colour.matrix))) {
+      throw new Error('The colour codes must be three whole numbers');
+    }
+    const colr = colour
+      ? [box('colr', ascii('nclx'), u16(colour.primaries), u16(colour.transfer), u16(colour.matrix), u8(colour.fullRange ? 0x80 : 0))]
+      : [];
 
     const delta = 1000;
     const timescale = Math.round(fps * delta);
@@ -171,7 +182,8 @@
         zeros(4), u16(1),                       // reserved, frames per sample
         zeros(32),                              // compressor name
         u16(0x18), u16(0xffff),                 // depth, pre-defined
-        box('avcC', avcC))),
+        box('avcC', avcC),
+        ...colr)),
       full('stts', 0, 0, u32(1), u32(samples.length), u32(delta)),
       full('stss', 0, 0, u32(keys.length), ...keys.map(u32)),
       full('stsc', 0, 0, u32(1), u32(1), u32(samples.length), u32(1)),

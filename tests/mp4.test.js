@@ -106,6 +106,36 @@ test('mux lists the key frames, counted from one', () => {
   assert.deepStrictEqual(keys, [1, 5, 9]);
 });
 
+test('mux says what the colours are when told, and says nothing when not', () => {
+  const base = { width: 64, height: 64, fps: 16, avcC: AVCC, samples: frames(3) };
+  const plain = MP4.mux(base);
+  assert.strictEqual(Buffer.from(plain).toString('latin1').indexOf('colr'), -1);
+
+  const file = MP4.mux({ ...base, colour: { primaries: 1, transfer: 13, matrix: 6, fullRange: false } });
+  const text = Buffer.from(file).toString('latin1');
+  const at = text.indexOf('colr');
+  assert.ok(at > text.indexOf('avcC'), 'the colour box comes after the decoder configuration, inside the sample entry');
+  assert.ok(at < text.indexOf('stts'));
+  const view = new DataView(file.buffer);
+  assert.strictEqual(view.getUint32(at - 4), 19, 'box size: 8 + nclx + three codes + one flag byte');
+  assert.strictEqual(text.slice(at + 4, at + 8), 'nclx');
+  assert.deepStrictEqual([view.getUint16(at + 8), view.getUint16(at + 10), view.getUint16(at + 12)], [1, 13, 6]);
+  assert.strictEqual(file[at + 14], 0, 'limited range');
+  assert.strictEqual(MP4.mux({ ...base, colour: { primaries: 1, transfer: 1, matrix: 1, fullRange: true } })[at + 14], 0x80, 'full range is the top bit');
+  // the sample entry's size grew by the box, and the frames still sit where the index says
+  assert.deepStrictEqual(MP4.info(file), MP4.info(plain));
+  assert.strictEqual(file.length, plain.length + 19);
+  const stco = text.indexOf('stco');
+  assert.strictEqual(view.getUint32(stco + 12), text.indexOf('mdat') + 4);
+});
+
+test('mux turns away colour codes that do not fit the box', () => {
+  const base = { width: 64, height: 64, fps: 16, avcC: AVCC, samples: frames(2) };
+  for (const colour of [{ primaries: 1, transfer: 13 }, { primaries: -1, transfer: 13, matrix: 6 }, { primaries: 1, transfer: 70000, matrix: 6 }, { primaries: 1.5, transfer: 13, matrix: 6 }, 'bt709', 7]) {
+    assert.throws(() => MP4.mux({ ...base, colour }), /colour/, JSON.stringify(colour));
+  }
+});
+
 test('mux refuses input it cannot make a playable file from', () => {
   const ok = { width: 64, height: 64, fps: 16, avcC: AVCC, samples: frames(2) };
   assert.throws(() => MP4.mux({ ...ok, samples: [] }), /No frames/);
