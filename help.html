@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Video Editor: Help</title>
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="help.css">
+</head>
+<body>
+<header>
+  <h1>Video Editor: Help</h1>
+  <div class="spacer"></div>
+  <a href="index.html">Back to the editor</a>
+</header>
+
+<div class="help-layout">
+<nav class="help-nav" aria-label="Contents">
+  <p>Contents</p>
+  <ul>
+    <li><a href="#about">What this is</a></li>
+    <li><a href="#start">Getting started</a></li>
+    <li><a href="#reference">Every control</a>
+      <ul>
+        <li><a href="#ref-header">The top bar</a></li>
+        <li><a href="#ref-clips">Clips</a></li>
+        <li><a href="#ref-settings">Clip settings</a></li>
+        <li><a href="#ref-picture">The picture and the strip</a></li>
+        <li><a href="#ref-trim">Trim</a></li>
+        <li><a href="#ref-direction">Direction</a></li>
+        <li><a href="#ref-speed">Speed</a></li>
+        <li><a href="#ref-hold">Hold</a></li>
+        <li><a href="#ref-fade">Fade and colour</a></li>
+        <li><a href="#ref-crop">Crop</a></li>
+        <li><a href="#ref-export">Export</a></li>
+      </ul>
+    </li>
+    <li><a href="#workflows">Workflows</a>
+      <ul>
+        <li><a href="#flow-loop">A loop from one clip</a></li>
+        <li><a href="#flow-chain">Two clips in a row</a></li>
+        <li><a href="#flow-hold">Stay on the best moment</a></li>
+        <li><a href="#flow-game">From clips to a game</a></li>
+        <li><a href="#flow-frame">A frame for the generator</a></li>
+        <li><a href="#flow-settings">How was this clip made?</a></li>
+        <li><a href="#flow-project">Come back to it tomorrow</a></li>
+      </ul>
+    </li>
+    <li><a href="#formats">File formats</a></li>
+    <li><a href="#keys">Keyboard and mouse</a></li>
+    <li><a href="#limits">Limits</a></li>
+    <li><a href="#together">With the other editors</a></li>
+  </ul>
+</nav>
+
+<main class="help-main">
+
+<h2 id="about">What this is</h2>
+<p>Video Editor joins short video clips into one sequence and takes single frames out of them. It is made for clips of a few seconds from image-to-video models: put clips in a row, cut away the frames you do not want, turn a clip backwards, slow it down, fade one clip into the next, and save the result as a video, an animated image or a sprite sheet for a game.</p>
+<p>It has no sound, and it is not for long videos: every frame is kept in memory, so that stepping and playback are exact to the frame.</p>
+
+<h2 id="start">Getting started</h2>
+<ol>
+  <li>Click <span class="ui">Add clips</span> and pick one or more video files, or drop them on the page. Each file becomes a clip in the list to the left.</li>
+  <li>Click or drag the strip under the picture to move through the sequence. <kbd>Left</kbd> and <kbd>Right</kbd> step one frame. <kbd>Space</kbd> plays.</li>
+  <li>The clip the playhead is in is the <b>current clip</b>. The tools to the right change that clip.</li>
+  <li>Pick a format under <span class="ui">Export</span> and click the Export button. It asks where to save, then makes the file.</li>
+</ol>
+<p>Nothing you do changes the video files themselves. A trimmed clip still has all its frames in the file; <span class="ui">Use all</span> brings them back, and <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes the last step.</p>
+
+<h2 id="reference">Every control</h2>
+<p>In the order they stand on the page, from the top bar down. Names are written as on the buttons.</p>
+
+<h3 id="ref-header">The top bar</h3>
+<dl class="ref">
+  <dt data-for="btn-open">Add clips</dt>
+  <dd>Adds video files to the end of the sequence. Dropping files on the page does the same. Reading a clip takes a moment: every frame is decoded and kept in memory.
+    <p class="example"><b>Example:</b> add <code>smile.mp4</code> and then <code>laugh.mp4</code>, and the sequence plays the smile and then the laugh.</p></dd>
+
+  <dt data-for="btn-undo btn-redo">Undo, Redo</dt>
+  <dd>Take the last step back, or put it in again (<kbd>Ctrl</kbd>+<kbd>Z</kbd>, <kbd>Ctrl</kbd>+<kbd>Y</kbd>). Adding, removing, moving, trimming, turning, speeding, holding, fading and cropping are all steps.</dd>
+
+  <dt data-for="btn-open-project btn-save-project">Open project, Save project</dt>
+  <dd><span class="ui">Save project</span> writes the clip list to a small file: which clips, in which order, with their trims, speeds, holds, fades, colour matches, the crop and the frame rate. The videos are not in it, so keep them, under the same names. <span class="ui">Open project</span> reads such a file and asks for the videos it names; drop the project file and its videos on the page together to open it in one go. While a project waits for its videos the button reads Cancel project.
+    <p class="example"><b>Example:</b> you have cut six clips into one animation and want to change the ending next week. Save the project today; next week drop it on the page with the six files.</p></dd>
+
+  <dt data-for="btn-save-frame btn-copy-frame">Save frame, Copy frame</dt>
+  <dd>The frame in the picture, as a PNG file (<kbd>Ctrl</kbd>+<kbd>S</kbd>) or on the clipboard (<kbd>Ctrl</kbd>+<kbd>C</kbd>). You get what the picture shows: with the crop, the colour match, and two clips mixed where one fades in. Scanlines are never part of it.
+    <p class="example"><b>Example:</b> step to the frame where the smile is widest, click <span class="ui">Copy frame</span>, and paste it into the generator as the start picture of the next clip.</p></dd>
+
+  <dt data-for="fps">Frame rate</dt>
+  <dd>Frames per second, for playback and for every export. It starts as the first clip's own rate. Changing it changes the speed of everything: no frame is added or dropped.
+    <p class="example"><b>Example:</b> a sequence of 80 frames lasts 5 seconds at 16, and 10 seconds at 8.</p></dd>
+</dl>
+
+<h3 id="ref-clips">Clips</h3>
+<p>The list shows the clips in the order they play, with what each one uses: <i>frames 1 to 60 of 81, backwards</i>. Click a clip to go to its first frame.</p>
+<dl class="ref">
+  <dt data-for="btn-up btn-down">Move up, Move down</dt>
+  <dd>Move the current clip one place earlier or later in the sequence.</dd>
+
+  <dt data-for="btn-duplicate">Duplicate</dt>
+  <dd>Adds a copy of the current clip right after it, with the same trim and settings. The copy shares the file's frames, so it costs no memory.
+    <p class="example"><b>Example:</b> duplicate a blink three times to make her blink three times in a row.</p></dd>
+
+  <dt data-for="btn-remove">Remove</dt>
+  <dd>Takes the current clip out of the sequence. The file is not touched.</dd>
+
+  <dt data-for="btn-out-back">Out and back</dt>
+  <dd>Adds a copy after the current clip that plays the same frames the other way, back to where the clip started. The turning frame is not shown twice, and neither is the first frame, so the pair can loop without a stutter. The clip must use at least three frames.
+    <p class="example"><b>Example:</b> a clip goes from a neutral face to a smile. Out and back gives neutral, smile, neutral: a loop that starts and ends on the same picture.</p></dd>
+</dl>
+
+<h3 id="ref-settings">Clip settings</h3>
+<p>Shows what the program that made the current clip wrote into its file: the prompt, the seed, the steps and the rest. Forge writes this into every MP4 it makes. A clip from somewhere else usually has nothing here. There is nothing to click: it is for reading and for copying a seed or a prompt.</p>
+
+<h3 id="ref-picture">The picture and the strip</h3>
+<p>The strip under the picture is the whole sequence. Each clip has a block as wide as its share of the sequence, with small pictures of its frames, and the red line is the playhead. Click or drag in the strip to move.</p>
+<dl class="ref">
+  <dt data-for="btn-play">Play</dt>
+  <dd>Plays from the frame shown, at the frame rate in the top bar (<kbd>Space</kbd>). While it plays the button reads Stop.</dd>
+
+  <dt data-for="btn-to-start">To start</dt>
+  <dd>Goes to the first frame of the sequence (<kbd>Home</kbd>).</dd>
+
+  <dt data-for="btn-prev btn-next">Previous frame, Next frame</dt>
+  <dd>One frame back or forward (<kbd>Left</kbd>, <kbd>Right</kbd>; with <kbd>Shift</kbd> ten frames).</dd>
+
+  <dt data-for="loop">Loop</dt>
+  <dd>When playback reaches the last frame it starts again from the first. Turn it on to judge whether the end meets the start.</dd>
+
+  <dt data-for="scanlines">Scanlines</dt>
+  <dd>Darkens every other line of the picture here, roughly as a game shows a picture on an old screen. It is only a preview: no export and no saved frame has the lines.</dd>
+</dl>
+<p>The line under the buttons reads out where you are: <b>Frame</b> is the place in the whole sequence, <b>Clip frame</b> is the frame of the current clip's file, <b>Length</b> is how long the sequence plays, and <b>Size</b> is the picture size of the sequence.</p>
+
+<h3 id="ref-trim">Trim</h3>
+<p>Which of the file's frames the current clip uses. Frames count from 1.</p>
+<dl class="ref">
+  <dt data-for="trim-first trim-last">First frame, Last frame</dt>
+  <dd>The first and the last frame of the file that the clip uses. Type a number and press <kbd>Enter</kbd>.
+    <p class="example"><b>Example:</b> a clip of 81 frames where she starts talking at frame 62: set Last frame to 60.</p></dd>
+
+  <dt data-for="btn-start-here btn-end-here">Start here, End here</dt>
+  <dd>The clip starts, or ends, at the frame in the picture (<kbd>I</kbd>, <kbd>O</kbd>). This is the quick way: step to the frame you want and press the key.</dd>
+
+  <dt data-for="btn-trim-reset">Use all</dt>
+  <dd>Uses every frame of the file again.</dd>
+</dl>
+
+<h3 id="ref-direction">Direction</h3>
+<dl class="ref">
+  <dt data-for="reverse">Play this clip backwards</dt>
+  <dd>Plays the clip from its last used frame to its first. A smile played backwards is a smile fading; blinks and slow head movements also look natural backwards, hair and cloth less so.</dd>
+</dl>
+
+<h3 id="ref-speed">Speed</h3>
+<dl class="ref">
+  <dt data-for="speed">Speed of this clip</dt>
+  <dd>25, 50, 100, 200 or 400 percent. Slower shows every frame two or four times; faster shows every second or every fourth frame. No new frames are made, so 25 percent of a 16 fps clip moves four times a second.
+    <p class="example"><b>Example:</b> a nod that is over in half a second: 50 percent makes it a full second.</p></dd>
+</dl>
+
+<h3 id="ref-hold">Hold</h3>
+<dl class="ref">
+  <dt data-for="hold-frames btn-hold">Frames, Hold this frame</dt>
+  <dd>Stays on the frame in the picture for the number of frames in the box, from 2 to 600. The clip is cut in three in the list: the part before, the held frame, and the part after. To change how long it is held, go to the held frame, type another number and click the button, which then reads Set the hold.
+    <p class="example"><b>Example:</b> at 16 frames per second, 8 frames is half a second. Step to the top of the smile, type 8, and click <span class="ui">Hold this frame</span>.</p></dd>
+</dl>
+
+<h3 id="ref-fade">Fade and colour</h3>
+<p>How the current clip meets the clip before it. Neither can be used on the first clip.</p>
+<dl class="ref">
+  <dt data-for="fade-frames">Frames shared with the clip before</dt>
+  <dd>The end of the clip before and the start of this clip are shown mixed for this many frames: the one fades out while the other fades in. The sequence gets that many frames shorter. A fade is at most half of each of the two clips. 0 is a plain cut.
+    <p class="example"><b>Example:</b> two clips that almost fit, with a small jump in the hair where they meet: 4 frames hides the jump.</p></dd>
+
+  <dt data-for="colour-match">Match colour to the clip before</dt>
+  <dd>Moves this clip's light and colour onto the clip before it. Two clips from the same picture often come out slightly different in brightness or tint, and the cut between them then flickers. The last frame of the clip before is compared with the first frame of this clip, and the whole clip is corrected by the difference. It is measured once, when you tick the box; after a trim, untick and tick it to measure again.
+    <p>It works best when this clip starts on the picture the clip before ends on. If the two frames show different things, they are still made alike, and the rest of the clip may end up a little off.</p>
+    <p class="example"><b>Example:</b> the second clip is darker and bluer than the first. Tick the box and the line at the bottom says what was done: <i>17 lighter, less blue, 7% more contrast</i>.</p></dd>
+</dl>
+
+<h3 id="ref-crop">Crop</h3>
+<p>Keeps only a part of the picture. It goes for the whole sequence, not one clip, and for every export. Open the Crop group and drag a rectangle in the picture, or type the numbers.</p>
+<dl class="ref">
+  <dt data-for="crop-x crop-y crop-w crop-h">Left, Top, Width, Height</dt>
+  <dd>Where the kept part starts, in pixels from the left and top edges of the picture, and how wide and tall it is. Width and height are kept even, because video files need that.
+    <p class="example"><b>Example:</b> a 480 × 480 clip where only the face matters: Left 120, Top 40, Width 240, Height 240.</p></dd>
+
+  <dt data-for="btn-crop-reset">Use the whole picture</dt>
+  <dd>Takes the crop away.</dd>
+</dl>
+
+<h3 id="ref-export">Export</h3>
+<dl class="ref">
+  <dt data-for="export-scale">Scale</dt>
+  <dd>The picture size of the export: 100, 75, 50 or 25 percent of the sequence's size. The line under the controls says what size that gives.
+    <p class="example"><b>Example:</b> a portrait shown at 240 pixels in the game: export a 480 × 480 sequence at 50 percent.</p></dd>
+
+  <dt data-for="export-format">Format</dt>
+  <dd>The kind of file to make: a video, an animated image, or every frame as pictures. See <a href="#formats">File formats</a> for which to pick.</dd>
+
+  <dt data-for="btn-export">Export</dt>
+  <dd>Saves the whole sequence, every clip in the list with its trims and settings, in the chosen format. It asks where to save first and then does the work; the line at the bottom shows how far it has come.</dd>
+</dl>
+
+<h2 id="workflows">Workflows</h2>
+<p>Whole jobs from start to finish, each with the buttons in the order you press them.</p>
+
+<section class="flow" id="flow-loop">
+<h3>A loop from one clip</h3>
+<p>You have one clip where she goes from neutral to a smile, and want an animation that can repeat for ever.</p>
+<ol>
+  <li><span class="ui">Add clips</span>, and pick the clip.</li>
+  <li>Step through it with <kbd>Right</kbd> to the frame where the smile is at its best. If she starts doing something else after that, press <kbd>O</kbd> (End here) to cut the rest away.</li>
+  <li>Click <span class="ui">Out and back</span>. The list now has two clips: the smile, and the smile backwards.</li>
+  <li>Make sure <span class="ui">Loop</span> is ticked and press <kbd>Space</kbd>. Watch a few rounds: the join between the last frame and the first should not be visible.</li>
+  <li>Export.</li>
+</ol>
+<p>If the way back looks odd because something happens early in the clip (she opens her mouth before she smiles), trim that away with <kbd>I</kbd> (Start here) before step 3, or make a better clip.</p>
+</section>
+
+<section class="flow" id="flow-chain">
+<h3>Two clips in a row</h3>
+<p>You made a second clip in the generator that starts on the last frame of the first, and want them as one.</p>
+<ol>
+  <li><span class="ui">Add clips</span>, and pick both. If they are in the wrong order, go to the second and click <span class="ui">Move up</span>.</li>
+  <li>Click the second clip in the list. Its first frame is the same picture as the first clip's last, so that picture would be shown twice: set <span class="ui">First frame</span> to 2.</li>
+  <li>Open <span class="ui">Fade and colour</span> and tick <span class="ui">Match colour to the clip before</span>. The second clip now has the first clip's light and colour.</li>
+  <li>Play across the join with <span class="ui">Loop</span> off. If there is still a small jump, set <span class="ui">Frames shared with the clip before</span> to 3 or 4.</li>
+  <li>Export.</li>
+</ol>
+</section>
+
+<section class="flow" id="flow-hold">
+<h3>Stay on the best moment</h3>
+<p>The laugh is good but over too quickly.</p>
+<ol>
+  <li>Step to the frame where the laugh is at its top.</li>
+  <li>Open <span class="ui">Hold</span>, type 12 in <span class="ui">Frames</span> (three quarters of a second at 16 frames per second) and click <span class="ui">Hold this frame</span>.</li>
+  <li>Play it. Too long or too short: go to the held frame, type another number, and click the button again.</li>
+</ol>
+<p>A held frame is completely still. For a short pause that is fine; for a long one, a clip of its own where she breathes and blinks looks more alive.</p>
+</section>
+
+<section class="flow" id="flow-game">
+<h3>From clips to a game</h3>
+<p>The animation is done and should go into a game engine as a sprite sheet: one image with every frame in a grid.</p>
+<ol>
+  <li>Open <span class="ui">Crop</span> and drag a rectangle round the part the game shows, if it is not the whole picture.</li>
+  <li>Set <span class="ui">Scale</span> so that the frames are the size the game needs, or twice that if the game scales them down.</li>
+  <li>Pick <span class="ui">Format</span>: WebP sheet (smaller file) or PNG sheet. The line below says how many columns and rows it becomes and how large the image is.</li>
+  <li>Click <span class="ui">Export</span>.</li>
+  <li>Read the layout off the file name: <code>smile-sheet-9x9-81f-16fps.webp</code> is 9 columns, 9 rows, 81 frames, 16 frames per second. Frames run left to right, row by row.</li>
+</ol>
+<p>If the line says the sheet is too large for one image, pick a smaller scale or export the animation in parts.</p>
+</section>
+
+<section class="flow" id="flow-frame">
+<h3>A frame for the generator</h3>
+<p>You want the next clip to start, or end, on a particular frame of this one.</p>
+<ol>
+  <li>Step to the frame. The last frame of a clip is not always the best one: pick a frame where she is still and the mouth is closed.</li>
+  <li>Click <span class="ui">Copy frame</span> and paste it into the generator, or <span class="ui">Save frame</span> to get a PNG file.</li>
+  <li>If you did not pick the last frame, press <kbd>O</kbd> (End here), so that this clip ends where the next one begins.</li>
+</ol>
+</section>
+
+<section class="flow" id="flow-settings">
+<h3>How was this clip made?</h3>
+<p>One clip came out much better than the others and you want to make more like it.</p>
+<ol>
+  <li>Add the clip, or click it in the list.</li>
+  <li>Read <span class="ui">Clip settings</span> to the left: the prompt, the seed, the number of steps and the other settings the generator used.</li>
+  <li>Select the text you need with the mouse and copy it.</li>
+</ol>
+</section>
+
+<section class="flow" id="flow-project">
+<h3>Come back to it tomorrow</h3>
+<ol>
+  <li>Click <span class="ui">Save project</span> and save the file next to the videos.</li>
+  <li>Another day: select the project file and all its videos in the file manager and drop them on the page together.</li>
+  <li>The sequence is back as it was, with every trim, speed, hold, fade and the crop.</li>
+</ol>
+<p>The project names its videos by file name. If a video has been renamed or replaced by one with another number of frames, the page says which file it is missing.</p>
+</section>
+
+<h2 id="formats">File formats</h2>
+<table>
+  <tr><th>Format</th><th>What it is</th><th>Pick it when</th></tr>
+  <tr><td>MP4</td><td>Video, H.264. Plays everywhere.</td><td>You want to look at the result, send it to someone, or use it in another program.</td></tr>
+  <tr><td>WebM</td><td>Video, VP9. Smaller than MP4 at the same quality.</td><td>The video goes on a web page, or size matters.</td></tr>
+  <tr><td>WebP</td><td>Animated image in full colour. Loops for ever. Small.</td><td>You want an animation that behaves like a picture, in better quality than GIF.</td></tr>
+  <tr><td>Lossless WebP</td><td>The same, with every pixel kept. Several times larger.</td><td>The animation will be worked on again and must not lose anything.</td></tr>
+  <tr><td>GIF</td><td>Animated image in 256 colours. Loops for ever.</td><td>The place it goes only takes GIF. Flat, drawn pictures keep well; soft gradients get bands.</td></tr>
+  <tr><td>PNG files</td><td>One picture per frame in a folder you choose, <code>smile-0001.png</code> and up.</td><td>Another tool wants single frames. Files with those names in the folder are replaced.</td></tr>
+  <tr><td>PNG sheet</td><td>Every frame in one image, in a grid.</td><td>A game engine cuts the frames out again.</td></tr>
+  <tr><td>WebP sheet</td><td>The same grid as WebP, lossless: the same pixels in about half the file size.</td><td>The game engine reads WebP.</td></tr>
+</table>
+<p>A sheet can be at most 16383 pixels on a side.</p>
+
+<h2 id="keys">Keyboard and mouse</h2>
+<table>
+  <tr><th>Key</th><th>Does</th></tr>
+  <tr><td><kbd>Space</kbd></td><td>Play or stop. A tick box or a list that you reached with <kbd>Tab</kbd> keeps Space for itself.</td></tr>
+  <tr><td><kbd>Left</kbd>, <kbd>Right</kbd></td><td>One frame back or forward. With <kbd>Shift</kbd>: ten frames.</td></tr>
+  <tr><td><kbd>Home</kbd>, <kbd>End</kbd></td><td>The first and the last frame of the sequence.</td></tr>
+  <tr><td><kbd>I</kbd>, <kbd>O</kbd></td><td>The current clip starts, or ends, at the frame shown.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd>, <kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>Undo, redo.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>Save the frame shown.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd></td><td>Copy the frame shown.</td></tr>
+  <tr><td><kbd>F1</kbd></td><td>Open this page.</td></tr>
+</table>
+<p>With the mouse: click or drag the strip to move through the sequence, click a clip in the list to go to it, and, with the Crop group open, drag in the picture to mark the part to keep. Rest the pointer on any button, box or heading to read what it does.</p>
+
+<h2 id="limits">Limits</h2>
+<ul>
+  <li><b>No sound.</b> Clips are read as pictures only, and exports are silent.</li>
+  <li><b>Short clips only.</b> Every frame is kept in memory, up to about 3 GB in all. A few dozen clips of some seconds each fit; a film does not.</li>
+  <li><b>The first clip decides.</b> The sequence gets the first clip's picture size and frame rate. A clip of another size is scaled to fit, with black bars if its shape differs.</li>
+  <li><b>MP4 is read exactly.</b> For other kinds of video the number of frames is worked out from the frame rate box, so set that first.</li>
+  <li><b>No Ogg Theora.</b> Browsers cannot make it. If a game engine wants <code>.ogv</code>, export MP4 and convert it with FFmpeg: <code>ffmpeg -i in.mp4 -c:v libtheora -q:v 8 out.ogv</code>. A sprite sheet is often the better way into a game.</li>
+  <li><b>Nothing is saved by itself.</b> Closing or reloading the page empties it. Save a project if you want to come back.</li>
+</ul>
+
+<h2 id="together">With the other editors</h2>
+<p>Video Editor is one of three small editors that are made to be used together. A character for a game, from first picture to finished animation:</p>
+<section class="flow">
+<h3>A talking portrait, start to finish</h3>
+<ol>
+  <li><b>The picture.</b> Make the portrait in an image generator.</li>
+  <li><b><a href="../image-editor/help.html">Image Editor</a>.</b> Brighten the face, tidy small faults, and extend the canvas if the head is cut off. Copy the picture out.</li>
+  <li><b>The clips.</b> In an image-to-video model, make one clip per movement from that picture: a blink, a smile, a laugh.</li>
+  <li><b>Video Editor.</b> Trim each clip to the good part, make loops with <span class="ui">Out and back</span>, match the colours where clips meet, and export a sprite sheet per animation.</li>
+  <li><b><a href="../audio-editor/help.html">Audio Editor</a>.</b> Cut and clean the sounds that go with the animations: a laugh, a beep when she appears.</li>
+  <li><b>The game.</b> Sprite sheets and sounds go into the game engine.</li>
+</ol>
+</section>
+
+</main>
+</div>
+</body>
+</html>

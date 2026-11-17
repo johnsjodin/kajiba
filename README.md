@@ -6,6 +6,10 @@ A small browser tool for joining short video clips and picking out single frames
 
 Open `index.html` in Chrome (double-click it). Drop video clips on the page or click Add clips.
 
+## Help
+
+`help.html` explains every control, with examples and worked jobs from start to finish. The Help button in the top bar and F1 open it in a new tab.
+
 ## Features
 
 - Several clips in a row, played as one sequence

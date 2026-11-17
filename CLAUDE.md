@@ -68,6 +68,14 @@ i appens egna flöden).
   settings, Trim, Direction och Export har sin förklaring som hovertext på rubriken, eftersom
   verktygskolumnen inte har plats för en rad till; de fällbara har både rad och hovertext. En ny
   kontroll utan `title` är ett fel: mät med `~/.claude/skills/uicheck/editors-help-audit.js`.
+- **`help.html` förklarar varje kontroll, med exempel och hela arbetsflöden** (John, 2026-11-17; planen
+  i `C:\CKG\docs\editor-help-plan.md`, förlaga för de två andra apparna). Den öppnas med Help-länken
+  i sidhuvudet och med F1, i ny flik, och får rulla. `tests/help.test.js` håller den i takt med appen:
+  varje knapp, fält, rullista och kryssruta i `index.html` ska ha en post `<dt data-for="id id">Namn,
+  Namn</dt>` med namnet som det står på sidan, och hjälpen får inte nämna ett id som inte finns. **En
+  ny kontroll kräver alltså en post i hjälpen**, annars är `npm test` rött. Varje påstående i hjälpen
+  ska läsas ur koden eller provas, inte antas. `help.css` måste ta tillbaka `main` från `styles.css`
+  (annars läggs texten i appens tre kolumner).
 - **All ritning går genom `paintAt`** (förhandsvisning, miniatyrer, exporter, Save frame), som tar
   beskärning och övertoning ur `crop.js` och `Seq.locate`. En ny väg som ritar en ruta själv tappar
   båda. Själva rutan hämtas med `frameImage(clip, frame)`, som lägger på klippets färgkorrigering
