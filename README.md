@@ -9,14 +9,25 @@ Open `index.html` in Chrome (double-click it). Drop an audio file on the page or
 ## Features
 
 - Cut: delete the selection, or keep only the selection
+- Silence: trim it away at both ends, insert it at the cursor, or mute the selection
 - Length: make the sound longer or shorter, with pitch kept or following the speed
 - Pitch: shift in semitones without changing length
 - Reverse, fade in, fade out, gain, normalize
+- Seamless loop: the end is faded into the start, so a background sound can go round without a click
+- Filter: cut the bass below a frequency, the treble above one, or both
+- Crush: fewer bits and a lower sample rate, for retro and computer sounds
+- Echo and Room (reverb), with or without a tail that rings out past the end
+- Mix in file: lay another sound on top of this one, from the cursor
+- Generate: sine, square, saw and triangle tones, sweeps and noise
+- Channels: make mono, make stereo, swap left and right
 - Loop playback of the selection
 - Undo and redo
 - Export to WAV (16 bit) or MP3, whole file or selection only
+- Split at silence: every piece of sound between the pauses is saved as a WAV file of its own, in a folder you choose
 
-Tools apply to the selection if there is one, otherwise to the whole file.
+Tools apply to the selection if there is one, otherwise to the whole file. Channels always apply to the whole file. Filter, Crush, Echo, Room and Generate have a Preview button that plays the result without changing the sound.
+
+The tools are groups in the side panel, one open at a time. Generate, Channels and Export are menus in the header; Escape or a click outside closes a menu.
 
 ## Mouse and keyboard
 
@@ -25,7 +36,7 @@ Tools apply to the selection if there is one, otherwise to the whole file.
 - Mouse wheel: zoom. Shift + wheel: scroll
 - Shift + click: select from the cursor (or the selection's other end) to the click
 - Left and Right arrow: move the cursor eight pixels of the view, with Ctrl one pixel. With Shift: select. Home and End: the start and the end
-- Space: play or stop. A tick box or the bitrate list that you reached with Tab keeps Space for itself
+- Space: play or stop. A tick box, a list or a group heading that you reached with Tab keeps Space for itself
 - Delete: delete selection
 - Ctrl+Z, Ctrl+Y: undo, redo. Ctrl+A: select all
 
@@ -36,6 +47,8 @@ Opening or dropping another file is an undo step too: Ctrl+Z brings the previous
 ```bash
 npm test
 ```
+
+`node tests/measure-fx.js` measures the effects with FFmpeg (needs `ffmpeg` and `ffprobe` on the path).
 
 ## Third-party code
 
