@@ -48,6 +48,21 @@ test('description accepts an ArrayBuffer, and survives a file cut short', () => 
   }
 });
 
+test('a frame count is believed only when it fits the length of the video', () => {
+  // Forge clips: 49 frames at 16 fps play for 3.0625 s.
+  assert.strictEqual(MP4.framesFit({ frames: 49, fps: 16 }, 3.0625), true);
+  assert.strictEqual(MP4.framesFit({ frames: 81, fps: 16 }, 5.06), true);
+  assert.strictEqual(MP4.framesFit({ frames: 1, fps: 16 }, 0.0625), true);
+  // A little slack: the player's length is not exact.
+  assert.strictEqual(MP4.framesFit({ frames: 49, fps: 16 }, 3.0), true);
+  // A header that claims far more frames than the video has time for.
+  assert.strictEqual(MP4.framesFit({ frames: 3000000, fps: 16 }, 3.0625), false);
+  assert.strictEqual(MP4.framesFit({ frames: 200, fps: 16 }, 3.0625), false);
+  // No usable length to hold it against: nothing to say.
+  assert.strictEqual(MP4.framesFit({ frames: 49, fps: 16 }, NaN), true);
+  assert.strictEqual(MP4.framesFit({ frames: 49, fps: 16 }, Infinity), true);
+});
+
 test('info accepts an ArrayBuffer as well as a byte array', () => {
   const bytes = fixture('testsrc-7f-24fps.mp4');
   const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);

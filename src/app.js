@@ -231,7 +231,7 @@
     const values = { 'crop-x': kept.x, 'crop-y': kept.y, 'crop-w': kept.w, 'crop-h': kept.h };
     for (const id of Object.keys(values)) {
       $(id).disabled = off;
-      if (document.activeElement !== $(id)) $(id).value = total() ? String(values[id]) : '';
+      $(id).value = total() ? String(values[id]) : ''; // always what is in use, also in the box just typed in
     }
     $('btn-crop-reset').disabled = off || !cropNow();
     $('crop-info').textContent = !total() ? 'Drag in the picture to mark the part to keep.'
@@ -430,9 +430,16 @@
     const { width, height } = size();
     $('drop-hint').hidden = n > 0;
     canvas.hidden = n === 0;
-    $('file-name').textContent = n
-      ? state.clips.length + (state.clips.length === 1 ? ' clip, ' : ' clips, ') + n + ' frames'
-      : 'No clips loaded';
+    // A project that waits for its video files says so where the eye is: the
+    // status line is soon written over by something else.
+    const needs = state.pending
+      ? Project.build(state.pending.project, state.pending.sources.concat(state.clips.map((clip) => clip.source))).missing.join(', ')
+      : '';
+    $('drop-hint').textContent = needs ? 'Drop ' + needs + ' here, or click Add clips' : 'Drop video clips here, or click Add clips';
+    $('file-name').textContent = needs ? state.pending.name + ' needs ' + needs
+      : n ? state.clips.length + (state.clips.length === 1 ? ' clip, ' : ' clips, ') + n + ' frames'
+        : 'No clips loaded';
+    $('file-name').title = needs ? state.pending.name + ' needs ' + needs : '';
     $('ro-length').textContent = n ? (n / fps()).toFixed(2) + ' s' : '-';
     $('ro-size').textContent = n ? width + ' × ' + height : '-';
 
@@ -598,12 +605,17 @@
       const ready = once(video, 'loadeddata', SEEK_TIMEOUT_MS);
       video.src = url;
       await ready;
+      // A header that claims more frames than the video has time for is not believed.
+      if (info && !MP4.framesFit(info, video.duration)) info = null;
       const rate = info ? info.fps : fps();
       const count = info ? info.frames : Math.max(1, Math.round(video.duration * rate));
       const bytes = count * video.videoWidth * video.videoHeight * 4;
       // Removed clips kept for undo give way before a new clip is turned down, but
       // only when that makes room: a clip that is too large anyway costs no undo steps.
-      const room = Seq.room(memoryInUse(), memoryInUse(state.clips), bytes, MEMORY_LIMIT);
+      // What must stay whatever happens to the undo steps: the sequence, and the
+      // files already read for a project that waits for the rest.
+      const kept = state.clips.concat(state.pending ? state.pending.sources.map((source) => ({ source })) : []);
+      const room = Seq.room(memoryInUse(), memoryInUse(kept), bytes, MEMORY_LIMIT);
       if (room === 'drop-history') dropHistory();
       if (room === 'too-large') {
         throw new Error('Too large to keep in memory (' + count + ' frames at ' + video.videoWidth + ' × ' + video.videoHeight + ')');
@@ -647,8 +659,10 @@
         }
       }
     }
-    // A clip already in the app serves too, so its file need not be read again.
-    const built = Project.build(pending.project, pending.sources.concat(Array.from(live)));
+    // A clip in the sequence serves too, so its file need not be read again. A
+    // file that only an undo step still holds does not: it may be another file
+    // of the same name.
+    const built = Project.build(pending.project, pending.sources.concat(state.clips.map((clip) => clip.source)));
     if (built.clips) {
       remember();
       state.clips = built.clips;
@@ -801,6 +815,11 @@
     const count = Math.round(Number($('hold-frames').value));
     if (!(count >= 2 && count <= 600)) {
       setStatus('A hold is from 2 to 600 frames long.');
+      return;
+    }
+    if (at.under) {
+      // The picture here is two clips mixed; a hold would keep only one of them.
+      setStatus('This frame is part of a fade. Step past the fade to hold a frame.');
       return;
     }
     stop();
@@ -1237,7 +1256,10 @@
       problem: none,
       info: (n) => {
         const { width, height } = outSize();
-        return n + ' PNG files of ' + width + ' × ' + height + ' in a folder you choose, ' + frameFileName(0, n) + ' and up. Files with those names are replaced.';
+        // A long clip name is cut here; the files get the whole name.
+        const first = frameFileName(0, n);
+        const shown = first.length > 28 ? first.slice(0, 12) + '...' + first.slice(-13) : first;
+        return n + ' PNG files of ' + width + ' × ' + height + ' in a folder you choose, ' + shown + ' and up. Files with those names are replaced.';
       },
     },
     'sheet-png': { run: () => exportSheet('png'), problem: sheetProblem, info: sheetInfo },
@@ -1408,7 +1430,7 @@
     || ev.target instanceof HTMLSelectElement;
   // The controls that need Space for themselves.
   const wantsSpace = (ev) => (ev.target instanceof HTMLInputElement && ev.target.type === 'checkbox')
-    || ev.target instanceof HTMLSelectElement;
+    || ev.target instanceof HTMLSelectElement || ev.target.tagName === 'SUMMARY';
 
   window.addEventListener('keydown', (ev) => {
     const ctrl = ev.ctrlKey || ev.metaKey;
@@ -1447,7 +1469,7 @@
     if (ev.detail > 0) {
       setTimeout(() => {
         const el = document.activeElement;
-        if (el instanceof HTMLInputElement && el.type === 'checkbox') el.blur();
+        if ((el instanceof HTMLInputElement && el.type === 'checkbox') || el.tagName === 'SUMMARY') el.blur();
       }, 0);
     }
   });

@@ -9,6 +9,7 @@
   const VERSION = 1;
   const MAX_CLIPS = 2000;
   const STEPS = [1, 2, 4];
+  const MAX_FADE = 600;
 
   const whole = (v) => Number.isInteger(v);
 
@@ -29,7 +30,7 @@
         step: clip.step || 1,
         times: clip.times || 1,
         hold: !!clip.hold,
-        fade: clip.fade || 0,
+        fade: Math.min(MAX_FADE, clip.fade || 0),
       })),
     };
   }
@@ -62,7 +63,7 @@
       const hold = c.hold === true;
       if (hold && c.first !== c.last) throw new Error(where + 'holds more than one frame');
       const fade = c.fade === undefined ? 0 : c.fade;
-      if (!whole(fade) || fade < 0 || fade > 600) throw new Error(where + 'has a fade this app does not know');
+      if (!whole(fade) || fade < 0 || fade > MAX_FADE) throw new Error(where + 'has a fade this app does not know');
       return { file: c.file.slice(0, 500), frames: c.frames, first: c.first, last: c.last, reverse: c.reverse === true, step, times, hold, fade };
     });
     let crop = null;
@@ -92,12 +93,13 @@
     for (const source of sources) if (!byName.has(source.name)) byName.set(source.name, source);
     const missing = files(project).filter((name) => !byName.has(name));
     const wrong = [];
-    for (const name of files(project)) {
-      const source = byName.get(name);
-      const expected = project.clips.find((clip) => clip.file === name).frames;
-      if (source && source.frames.length !== expected) {
-        wrong.push(name + ' has ' + source.frames.length + ' frames, the project was made with ' + expected);
-      }
+    // Every clip is checked, not one per file: two clips may name the same file
+    // and disagree about how long it is.
+    for (const clip of project.clips) {
+      const source = byName.get(clip.file);
+      if (!source || source.frames.length === clip.frames) continue;
+      const line = clip.file + ' has ' + source.frames.length + ' frames, the project was made with ' + clip.frames;
+      if (!wrong.includes(line)) wrong.push(line);
     }
     if (missing.length || wrong.length) return { clips: null, missing, wrong };
     const clips = project.clips.map((clip) => ({

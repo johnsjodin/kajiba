@@ -405,6 +405,28 @@ test('a change of fade counts as a change, and withFade takes whole frames from 
   assert.strictEqual(Seq.withFade(clip(10), 'abc').fade, 0);
 });
 
+test('outAndBack on a sped-up clip plays the frames it took, the other way', () => {
+  // 0..8 at double speed takes 0, 2, 4, 6, 8: the way back is 6, 4, 2.
+  assert.deepStrictEqual(framesOf(Seq.outAndBack([Seq.withSpeed(clip(9), 2)], 0)), [0, 2, 4, 6, 8, 6, 4, 2]);
+  // 0..7 takes 0, 2, 4, 6: the turning frame 6 is not shown twice.
+  assert.deepStrictEqual(framesOf(Seq.outAndBack([Seq.withSpeed(clip(8), 2)], 0)), [0, 2, 4, 6, 4, 2]);
+  // Reversed: 7, 5, 3, 1 and back up through 3, 5.
+  assert.deepStrictEqual(framesOf(Seq.outAndBack([Seq.withSpeed(clip(8, { reverse: true }), 2)], 0)), [7, 5, 3, 1, 3, 5]);
+  assert.deepStrictEqual(framesOf(Seq.outAndBack([Seq.withSpeed(clip(13), 4)], 0)), [0, 4, 8, 12, 8, 4]);
+  // Slowed: every frame twice, both ways.
+  assert.deepStrictEqual(framesOf(Seq.outAndBack([Seq.withSpeed(clip(4), 0.5)], 0)), [0, 0, 1, 1, 2, 2, 3, 3, 2, 2, 1, 1]);
+});
+
+test('outAndBack needs three taken frames, whatever the range', () => {
+  assert.strictEqual(Seq.outAndBack([Seq.withSpeed(clip(8), 4)], 0), null, '0..7 at step 4 takes only 0 and 4');
+  assert.notStrictEqual(Seq.outAndBack([Seq.withSpeed(clip(9), 4)], 0), null);
+});
+
+test('a fade is never asked for beyond what a project file may hold', () => {
+  assert.strictEqual(Seq.withFade(clip(10), 1000).fade, Seq.MAX_FADE);
+  assert.strictEqual(Seq.withFade(clip(10), Seq.MAX_FADE).fade, Seq.MAX_FADE);
+});
+
 test('grid refuses a sheet that is too wide even when it is short enough', () => {
   // 4 frames of 600 x 10 make a 2 x 2 grid, 1200 wide and 20 high.
   assert.strictEqual(Seq.grid(4, 600, 10, 1000), null);

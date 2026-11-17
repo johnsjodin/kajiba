@@ -64,6 +64,23 @@ test('build refuses a file with another frame count than the project was made wi
   assert.deepStrictEqual(built.wrong, ['wave.mp4 has 81 frames, the project was made with 33']);
 });
 
+test('build checks every clip against its file, not only the first that names it', () => {
+  const text = JSON.stringify({ app: 'video-editor', version: 1, fps: 16, clips: [
+    { file: 'a.mp4', frames: 10, first: 0, last: 9 },
+    { file: 'a.mp4', frames: 200, first: 150, last: 199 },
+  ] });
+  const built = Project.build(Project.parse(text), [source('a.mp4', 10)]);
+  assert.strictEqual(built.clips, null);
+  assert.deepStrictEqual(built.wrong, ['a.mp4 has 10 frames, the project was made with 200']);
+});
+
+test('whatever the app can make, it can open again', () => {
+  const smile = source('smile.mp4', 49);
+  const clips = [clipOf(smile), Seq.withFade(Seq.withSpeed(clipOf(smile), 0.25), 100000)];
+  const project = Project.parse(JSON.stringify(Project.make({ clips, fps: 16, crop: null })));
+  assert.strictEqual(Project.build(project, [smile]).clips.length, 2);
+});
+
 test('parse turns away what is not a project', () => {
   const good = Project.make({ clips: sample().clips, fps: 16 });
   const broken = (change) => {

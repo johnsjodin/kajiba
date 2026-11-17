@@ -21,6 +21,8 @@
     return Math.ceil((clip.last - clip.first + 1) / stepOf(clip)) * timesOf(clip);
   }
 
+  const MAX_FADE = 600; // as long as the longest hold; a project file takes no more
+
   // A clip can fade in over the end of the clip before it: `fade` is how many
   // frames the two share. The frames are shown mixed, and the sequence is that
   // much shorter. The fade in use is at most half of each of the two clips, so
@@ -139,7 +141,7 @@
 
   // The clip with a fade in of `frames` from the clip before it (0 for none).
   function withFade(clip, frames) {
-    return { ...clip, fade: Math.max(0, Math.round(Number(frames)) || 0) };
+    return { ...clip, fade: Math.min(MAX_FADE, Math.max(0, Math.round(Number(frames)) || 0)) };
   }
 
   // Out and back: a copy of clip `index` right after it that plays the same
@@ -148,9 +150,16 @@
   // when the clip uses fewer than three frames (there is no way back to show).
   function outAndBack(clips, index) {
     const clip = clips[index];
-    if (!clip || clip.last - clip.first < 2) return null;
+    if (!clip) return null;
+    // The frames the clip takes, lowest to highest: a sped-up clip takes every
+    // step-th frame, counted from the end it starts playing at.
+    const step = stepOf(clip);
+    const count = Math.ceil((clip.last - clip.first + 1) / step);
+    if (count < 3) return null;
+    const lowest = clip.reverse ? clip.last - (count - 1) * step : clip.first;
+    const highest = lowest + (count - 1) * step;
     const out = clips.slice();
-    out.splice(index + 1, 0, noFade({ ...clip, first: clip.first + 1, last: clip.last - 1, reverse: !clip.reverse }));
+    out.splice(index + 1, 0, noFade({ ...clip, first: lowest + step, last: highest - step, reverse: !clip.reverse }));
     return out;
   }
 
@@ -255,7 +264,7 @@
   const api = {
     used, total, starts, locate, positionOf, trim, startAt, endAt, move, remove, duplicate, outAndBack, grid,
     trimTyped, sameUse, rate, unusedSources, room, SPEEDS, speedOf, withSpeed, isHold, holdAt,
-    fadeOf, maxFade, withFade,
+    fadeOf, maxFade, withFade, MAX_FADE,
   };
   root.Seq = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
