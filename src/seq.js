@@ -2,15 +2,23 @@
 // forwards or backwards. No browser APIs, so the same file runs in the page
 // (classic script) and in node tests. Functions never change their input.
 //
-// A clip is { frames, first, last, reverse }: `frames` is the source length,
-// `first` and `last` are source frame indexes (0-based, inclusive).
+// A clip is { frames, first, last, reverse, step, times }: `frames` is the
+// source length, `first` and `last` are source frame indexes (0-based,
+// inclusive). `step` takes every step-th frame of that range (2 is double
+// speed) and `times` shows each taken frame that many times (2 is half speed;
+// a single frame with times 8 is that frame held for 8 frames). Both are 1
+// when left out.
 (function (root) {
   'use strict';
 
   const clampInt = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.round(Number(v)) || 0));
 
+  const stepOf = (clip) => clip.step || 1;
+  const timesOf = (clip) => clip.times || 1;
+
+  // How many frames of the sequence the clip fills.
   function used(clip) {
-    return clip.last - clip.first + 1;
+    return Math.ceil((clip.last - clip.first + 1) / stepOf(clip)) * timesOf(clip);
   }
 
   function total(clips) {
@@ -35,7 +43,7 @@
     for (let i = 0; i < clips.length; i++) {
       const n = used(clips[i]);
       if (pos < at + n) {
-        const k = pos - at;
+        const k = Math.floor((pos - at) / timesOf(clips[i])) * stepOf(clips[i]);
         return { clip: i, frame: clips[i].reverse ? clips[i].last - k : clips[i].first + k };
       }
       at += n;
@@ -47,7 +55,9 @@
   function positionOf(clips, index, frame) {
     const clip = clips[index];
     const f = clampInt(frame, clip.first, clip.last);
-    return starts(clips)[index] + (clip.reverse ? clip.last - f : f - clip.first);
+    // A frame that the step skips counts as the taken frame just before it.
+    const taken = Math.floor((clip.reverse ? clip.last - f : f - clip.first) / stepOf(clip));
+    return starts(clips)[index] + taken * timesOf(clip);
   }
 
   // Trim with either end; the other end gives way so that first <= last always holds.
@@ -96,7 +106,7 @@
   // when the clip uses fewer than three frames (there is no way back to show).
   function outAndBack(clips, index) {
     const clip = clips[index];
-    if (!clip || used(clip) < 3) return null;
+    if (!clip || clip.last - clip.first < 2) return null;
     const out = clips.slice();
     out.splice(index + 1, 0, { ...clip, first: clip.first + 1, last: clip.last - 1, reverse: !clip.reverse });
     return out;
@@ -124,7 +134,43 @@
 
   // True when two clips show the same frames the same way.
   function sameUse(a, b) {
-    return a.first === b.first && a.last === b.last && a.reverse === b.reverse;
+    return a.first === b.first && a.last === b.last && a.reverse === b.reverse
+      && stepOf(a) === stepOf(b) && timesOf(a) === timesOf(b);
+  }
+
+  const SPEEDS = [0.25, 0.5, 1, 2, 4];
+
+  // The clip's speed as a factor: 2 is double speed (every other frame), 0.5 is
+  // half speed (every frame twice).
+  const speedOf = (clip) => stepOf(clip) / timesOf(clip);
+
+  // The clip at one of SPEEDS. Slower shows frames more than once, faster skips
+  // frames; anything else is taken as normal speed.
+  function withSpeed(clip, factor) {
+    const speed = SPEEDS.includes(factor) ? factor : 1;
+    return { ...clip, step: speed > 1 ? speed : 1, times: speed < 1 ? 1 / speed : 1 };
+  }
+
+  // A clip that is one frame shown several times.
+  const isHold = (clip) => clip.first === clip.last && timesOf(clip) > 1;
+
+  // Holds source frame `frame` of clip `index` for `count` frames: the clip is
+  // cut in up to three (what plays before the frame, the frame held, what plays
+  // after), so the rest of it keeps its speed and direction. On a clip that is
+  // already a single frame this just sets how long it is held. Returns
+  // { clips, index } with the index of the held frame's clip.
+  function holdAt(clips, index, frame, count) {
+    const clip = clips[index];
+    const step = stepOf(clip);
+    const f = clampInt(frame, clip.first, clip.last);
+    const hold = { ...clip, first: f, last: f, step: 1, times: Math.max(1, Math.round(count) || 1) };
+    // The frames the clip takes on each side of the held one, in source order.
+    const low = f - step >= clip.first ? { ...clip, last: f - step } : null;
+    const high = f + step <= clip.last ? { ...clip, first: f + step } : null;
+    const parts = (clip.reverse ? [high, hold, low] : [low, hold, high]).filter(Boolean);
+    const out = clips.slice();
+    out.splice(index, 1, ...parts);
+    return { clips: out, index: index + parts.indexOf(hold) };
   }
 
   const MIN_RATE = 1;
@@ -161,7 +207,7 @@
 
   const api = {
     used, total, starts, locate, positionOf, trim, startAt, endAt, move, remove, duplicate, outAndBack, grid,
-    trimTyped, sameUse, rate, unusedSources, room,
+    trimTyped, sameUse, rate, unusedSources, room, SPEEDS, speedOf, withSpeed, isHold, holdAt,
   };
   root.Seq = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -149,6 +149,127 @@ test('outAndBack needs three frames to have a way back', () => {
   assert.deepStrictEqual(shown(Seq.outAndBack([clip(3)], 0)).map((s) => s[1]), [0, 1, 2, 1]);
 });
 
+const framesOf = (clips) => shown(clips).map((s) => s[1]);
+
+test('half speed shows every frame twice, quarter speed four times', () => {
+  const half = Seq.withSpeed(clip(4), 0.5);
+  assert.strictEqual(Seq.used(half), 8);
+  assert.deepStrictEqual(framesOf([half]), [0, 0, 1, 1, 2, 2, 3, 3]);
+  assert.deepStrictEqual(framesOf([Seq.withSpeed(clip(2), 0.25)]), [0, 0, 0, 0, 1, 1, 1, 1]);
+});
+
+test('double speed takes every other frame, and keeps the first', () => {
+  assert.deepStrictEqual(framesOf([Seq.withSpeed(clip(6), 2)]), [0, 2, 4]);
+  assert.deepStrictEqual(framesOf([Seq.withSpeed(clip(7), 2)]), [0, 2, 4, 6]);
+  assert.deepStrictEqual(framesOf([Seq.withSpeed(clip(9), 4)]), [0, 4, 8]);
+  assert.deepStrictEqual(framesOf([Seq.withSpeed(clip(3), 4)]), [0]);
+});
+
+test('speed follows the trim and the direction', () => {
+  assert.deepStrictEqual(framesOf([Seq.withSpeed(clip(20, { first: 5, last: 10 }), 2)]), [5, 7, 9]);
+  assert.deepStrictEqual(framesOf([Seq.withSpeed(clip(20, { first: 5, last: 10, reverse: true }), 2)]), [10, 8, 6]);
+  assert.deepStrictEqual(framesOf([Seq.withSpeed(clip(3, { reverse: true }), 0.5)]), [2, 2, 1, 1, 0, 0]);
+});
+
+test('speedOf reads back what withSpeed set, and normal speed is the default', () => {
+  for (const speed of Seq.SPEEDS) assert.strictEqual(Seq.speedOf(Seq.withSpeed(clip(10), speed)), speed);
+  assert.strictEqual(Seq.speedOf(clip(10)), 1);
+  assert.strictEqual(Seq.speedOf(Seq.withSpeed(clip(10), 3)), 1, 'a speed that is not offered');
+  assert.deepStrictEqual(Seq.withSpeed(Seq.withSpeed(clip(10), 4), 0.5), clip(10, { step: 1, times: 2 }));
+});
+
+test('total, starts and locate count a clip by the frames it shows', () => {
+  const clips = [Seq.withSpeed(clip(4), 0.5), Seq.withSpeed(clip(6), 2), clip(2)];
+  assert.strictEqual(Seq.total(clips), 13);
+  assert.deepStrictEqual(Seq.starts(clips), [0, 8, 11]);
+  assert.deepStrictEqual(Seq.locate(clips, 7), { clip: 0, frame: 3 });
+  assert.deepStrictEqual(Seq.locate(clips, 8), { clip: 1, frame: 0 });
+  assert.deepStrictEqual(Seq.locate(clips, 10), { clip: 1, frame: 4 });
+  assert.deepStrictEqual(Seq.locate(clips, 12), { clip: 2, frame: 1 });
+  assert.strictEqual(Seq.locate(clips, 13), null);
+});
+
+test('positionOf finds a frame in a slowed or sped-up clip', () => {
+  const slow = [clip(3), Seq.withSpeed(clip(4), 0.5)];
+  assert.strictEqual(Seq.positionOf(slow, 1, 2), 3 + 4);
+  assert.deepStrictEqual(Seq.locate(slow, Seq.positionOf(slow, 1, 2)), { clip: 1, frame: 2 });
+  const fast = [Seq.withSpeed(clip(9), 2)];
+  assert.strictEqual(Seq.positionOf(fast, 0, 4), 2);
+  assert.strictEqual(Seq.positionOf(fast, 0, 5), 2, 'a skipped frame counts as the one before it');
+  const back = [Seq.withSpeed(clip(9, { reverse: true }), 2)];
+  assert.strictEqual(Seq.positionOf(back, 0, 8), 0);
+  assert.strictEqual(Seq.positionOf(back, 0, 4), 2);
+});
+
+test('a change of speed counts as a change', () => {
+  assert.strictEqual(Seq.sameUse(clip(10), Seq.withSpeed(clip(10), 1)), true);
+  assert.strictEqual(Seq.sameUse(clip(10), Seq.withSpeed(clip(10), 2)), false);
+  assert.strictEqual(Seq.sameUse(clip(10), Seq.withSpeed(clip(10), 0.5)), false);
+});
+
+test('holdAt cuts the clip in three around the held frame', () => {
+  const a = clip(3);
+  const b = clip(10);
+  const held = Seq.holdAt([a, b], 1, 4, 5);
+  assert.strictEqual(held.index, 2);
+  assert.strictEqual(held.clips.length, 4);
+  assert.strictEqual(held.clips[0], a);
+  assert.deepStrictEqual(framesOf(held.clips.slice(1)), [0, 1, 2, 3, 4, 4, 4, 4, 4, 5, 6, 7, 8, 9]);
+  assert.strictEqual(Seq.isHold(held.clips[2]), true);
+  assert.strictEqual(Seq.isHold(held.clips[1]), false);
+});
+
+test('holding the first or the last frame leaves no empty clip', () => {
+  const first = Seq.holdAt([clip(4)], 0, 0, 3);
+  assert.strictEqual(first.clips.length, 2);
+  assert.strictEqual(first.index, 0);
+  assert.deepStrictEqual(framesOf(first.clips), [0, 0, 0, 1, 2, 3]);
+  const last = Seq.holdAt([clip(4)], 0, 3, 3);
+  assert.strictEqual(last.clips.length, 2);
+  assert.strictEqual(last.index, 1);
+  assert.deepStrictEqual(framesOf(last.clips), [0, 1, 2, 3, 3, 3]);
+});
+
+test('holdAt on a reversed clip keeps the order it plays in', () => {
+  const held = Seq.holdAt([clip(6, { reverse: true })], 0, 2, 3);
+  assert.strictEqual(held.index, 1);
+  assert.deepStrictEqual(framesOf(held.clips), [5, 4, 3, 2, 2, 2, 1, 0]);
+});
+
+test('holdAt keeps the speed of the rest of the clip', () => {
+  const fast = Seq.holdAt([Seq.withSpeed(clip(9), 2)], 0, 4, 3);
+  assert.deepStrictEqual(framesOf(fast.clips), [0, 2, 4, 4, 4, 6, 8]);
+  const fastBack = Seq.holdAt([Seq.withSpeed(clip(9, { reverse: true }), 2)], 0, 4, 3);
+  assert.deepStrictEqual(framesOf(fastBack.clips), [8, 6, 4, 4, 4, 2, 0]);
+  const slow = Seq.holdAt([Seq.withSpeed(clip(3), 0.5)], 0, 1, 5);
+  assert.deepStrictEqual(framesOf(slow.clips), [0, 0, 1, 1, 1, 1, 1, 2, 2]);
+});
+
+test('holdAt on a held frame only changes how long it is held', () => {
+  const once = Seq.holdAt([clip(10)], 0, 4, 5);
+  const again = Seq.holdAt(once.clips, once.index, 4, 12);
+  assert.strictEqual(again.clips.length, 3);
+  assert.strictEqual(again.index, 1);
+  assert.strictEqual(Seq.used(again.clips[1]), 12);
+  assert.deepStrictEqual(framesOf(again.clips).filter((f) => f !== 4), [0, 1, 2, 3, 5, 6, 7, 8, 9]);
+});
+
+test('holdAt does not change its input', () => {
+  const original = clip(10);
+  const clips = [original];
+  Seq.holdAt(clips, 0, 4, 5);
+  assert.deepStrictEqual(clips, [clip(10)]);
+  assert.strictEqual(clips[0], original);
+});
+
+test('outAndBack is not offered when the frames between the ends are none', () => {
+  assert.strictEqual(Seq.outAndBack([Seq.withSpeed(clip(2), 0.25)], 0), null, 'two frames, however slowly');
+});
+
+test('trim keeps the speed of a clip', () => {
+  assert.deepStrictEqual(framesOf([Seq.trim(Seq.withSpeed(clip(10), 0.5), 2, 3)]), [2, 2, 3, 3]);
+});
+
 test('grid refuses a sheet that is too wide even when it is short enough', () => {
   // 4 frames of 600 x 10 make a 2 x 2 grid, 1200 wide and 20 high.
   assert.strictEqual(Seq.grid(4, 600, 10, 1000), null);

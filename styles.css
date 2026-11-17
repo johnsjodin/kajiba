@@ -236,6 +236,27 @@ fieldset {
 
 legend { padding: 0 4px; font-weight: 600; }
 
+/* A group that is folded away until it is needed: one row when closed, a box
+   like the other groups when open. */
+details.group {
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+details.group summary {
+  padding: 6px 10px;
+  font-weight: 600;
+  cursor: pointer;
+  border-radius: 5px;
+  user-select: none;
+}
+
+details.group summary:hover { color: var(--accent); }
+details.group[open] summary { padding-bottom: 2px; }
+details.group[open] { padding-bottom: 10px; }
+details.group > :not(summary) { margin: 8px 10px 0; }
+
 .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; }
 .row label { flex-direction: column; align-items: flex-start; gap: 2px; font-size: 12px; }
 .row label input, .row label select { font-size: 14px; }

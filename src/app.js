@@ -240,7 +240,9 @@
 
   function renderTrim(at) {
     const clip = at ? state.clips[at.clip] : null;
-    const key = clip ? [at.clip, clip.first, clip.last, clip.reverse, clip.frames, state.busy].join() : 'none' + state.busy;
+    const key = clip
+      ? [at.clip, clip.first, clip.last, clip.reverse, clip.frames, Seq.speedOf(clip), Seq.used(clip), state.busy].join()
+      : 'none' + state.busy;
     if (key === trimShown) return;
     trimShown = key;
     const off = !clip || state.busy;
@@ -255,12 +257,30 @@
     $('reverse').checked = !!clip && clip.reverse;
     $('reverse').disabled = off;
     for (const id of ['btn-start-here', 'btn-end-here', 'btn-trim-reset']) $(id).disabled = off;
+    // A held frame has no speed of its own: how long it is held is set under Hold.
+    const held = !!clip && Seq.isHold(clip);
+    $('speed').value = String(clip && !held && Seq.SPEEDS.includes(Seq.speedOf(clip)) ? Seq.speedOf(clip) : 1);
+    $('speed').disabled = off || clip.first === clip.last;
+    $('btn-hold').disabled = off;
+    $('btn-hold').textContent = held ? 'Set the hold' : 'Hold this frame';
+    $('hold-frames').disabled = off;
+    if (held) $('hold-frames').value = String(Seq.used(clip));
+    renderHoldInfo();
+  }
+
+  function renderHoldInfo() {
+    const count = Math.round(Number($('hold-frames').value));
+    $('hold-info').textContent = count >= 2 && count <= 600
+      ? count + ' frames is ' + (count / fps()).toFixed(2) + ' s at ' + fps() + ' fps.'
+      : 'Stays on the frame shown for that many frames, 2 to 600.';
   }
 
   function clipInfo(clip) {
-    const n = Seq.used(clip);
-    const range = n === clip.frames ? clip.frames + ' frames' : 'frames ' + (clip.first + 1) + ' to ' + (clip.last + 1) + ' of ' + clip.frames;
-    return range + (clip.reverse ? ', backwards' : '');
+    if (Seq.isHold(clip)) return 'frame ' + (clip.first + 1) + ' of ' + clip.frames + ', held for ' + Seq.used(clip) + ' frames';
+    const whole = clip.first === 0 && clip.last === clip.frames - 1;
+    const range = whole ? clip.frames + ' frames' : 'frames ' + (clip.first + 1) + ' to ' + (clip.last + 1) + ' of ' + clip.frames;
+    const speed = Seq.speedOf(clip) === 1 ? '' : ', ' + Seq.speedOf(clip) * 100 + '% speed';
+    return range + speed + (clip.reverse ? ', backwards' : '');
   }
 
   function renderAll() {
@@ -557,6 +577,26 @@
     const index = state.clips.indexOf(clip);
     state.pos = index >= 0 ? Seq.positionOf(state.clips, index, at.frame) : Math.min(state.pos, Math.max(0, total() - 1));
     renderAll();
+  }
+
+  // Holds the frame shown for the number of frames in the Hold box, and puts the
+  // playhead where the hold starts.
+  function holdCurrent() {
+    const at = here();
+    if (!at || state.busy) return;
+    const count = Math.round(Number($('hold-frames').value));
+    if (!(count >= 2 && count <= 600)) {
+      setStatus('A hold is from 2 to 600 frames long.');
+      return;
+    }
+    stop();
+    remember();
+    const name = state.clips[at.clip].source.name;
+    const held = Seq.holdAt(state.clips, at.clip, at.frame, count);
+    state.clips = held.clips;
+    state.pos = Seq.starts(state.clips)[held.index];
+    renderAll();
+    setStatus('Frame ' + (at.frame + 1) + ' of ' + name + ' is held for ' + count + ' frames (' + (count / fps()).toFixed(2) + ' s).');
   }
 
   function removeCurrent() {
@@ -909,6 +949,9 @@
   $('btn-end-here').addEventListener('click', () => editCurrent((clip, frame) => Seq.endAt(clip, frame)));
   $('btn-trim-reset').addEventListener('click', () => editCurrent((clip) => Seq.trim(clip, 0, clip.frames - 1)));
   $('reverse').addEventListener('change', () => editCurrent((clip) => ({ ...clip, reverse: $('reverse').checked })));
+  $('speed').addEventListener('change', () => editCurrent((clip) => Seq.withSpeed(clip, Number($('speed').value))));
+  $('hold-frames').addEventListener('input', renderHoldInfo);
+  $('btn-hold').addEventListener('click', holdCurrent);
 
   $('btn-save-frame').addEventListener('click', saveFrame);
   $('btn-copy-frame').addEventListener('click', copyFrame);

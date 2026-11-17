@@ -97,6 +97,31 @@
       <label class="check"><input id="reverse" type="checkbox"> Play this clip backwards</label>
     </fieldset>
 
+    <details class="group">
+      <summary>Speed</summary>
+      <div class="row">
+        <label>Speed of this clip
+          <select id="speed">
+            <option value="0.25">25%</option>
+            <option value="0.5">50%</option>
+            <option value="1" selected>100%</option>
+            <option value="2">200%</option>
+            <option value="4">400%</option>
+          </select>
+        </label>
+      </div>
+      <p class="note">Slower shows every frame two or four times. Faster skips frames.</p>
+    </details>
+
+    <details class="group">
+      <summary>Hold</summary>
+      <div class="row">
+        <label>Frames <input id="hold-frames" type="number" min="2" max="600" step="1" value="8"></label>
+        <button id="btn-hold" title="Show the frame in the picture this many times in a row">Hold this frame</button>
+      </div>
+      <p id="hold-info" class="note">Stays on the frame shown for that many frames.</p>
+    </details>
+
     <fieldset>
       <legend>Export</legend>
       <div class="row">
