@@ -52,6 +52,15 @@ i appens egna flöden).
   valda klippet till höger. Kliplistan är det enda som växer och rullar i sin egen kolumn, så
   verktygskolumnen behöver aldrig rullas (John, 2026-11-17). Under 1100 px lägger sig klippen
   överst i högerkolumnen.
+- **Verktygskolumnen får inte behöva rullas** på Johns skärm (fönster 1707 × 912). Den sprack tre
+  gånger under utbyggnaden, varje gång av en ny grupp eller en lång rad. Efter varje ändring i
+  `#tools`: mät `scrollHeight` mot `clientHeight` för varje öppen grupp gånger varje exportformat,
+  också med ett filnamn på 80 tecken utan mellanslag. Nya verktyg per klipp läggs som en fällbar
+  grupp i dragspelet (`<details class="group" name="clip-tools">`, en öppen åt gången), inte i en
+  meny (John valde det framför ett menyfält, 2026-11-17).
+- **All ritning går genom `paintAt`** (förhandsvisning, miniatyrer, exporter, Save frame), som tar
+  beskärning och övertoning ur `crop.js` och `Seq.locate`. En ny väg som ritar en ruta själv tappar
+  båda.
 - **Ogg Theora går inte i webbläsaren** (ingen kodare). Redot spelar bara `.ogv`, så för spelet
   gäller spritesheet härifrån, eller MP4 som konverteras med FFmpeg.
 
