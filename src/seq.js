@@ -102,7 +102,55 @@
     return { cols, rows, width, height };
   }
 
-  const api = { used, total, starts, locate, positionOf, trim, startAt, endAt, move, remove, duplicate, grid };
+  // Trim from what was typed in the two frame boxes (numbers from 1). Null when a
+  // box is empty or not a number: that is not a frame, and the trim must stay.
+  function trimTyped(clip, firstText, lastText) {
+    const texts = [String(firstText).trim(), String(lastText).trim()];
+    if (texts.some((t) => t === '' || !Number.isFinite(Number(t)))) return null;
+    return trim(clip, Number(texts[0]) - 1, Number(texts[1]) - 1);
+  }
+
+  // True when two clips show the same frames the same way.
+  function sameUse(a, b) {
+    return a.first === b.first && a.last === b.last && a.reverse === b.reverse;
+  }
+
+  const MIN_RATE = 1;
+  const MAX_RATE = 120;
+
+  // The frame rate to use for a value from anywhere (a typed box, a file's
+  // header): always within 1 to 120, two decimals. `adjusted` says what was done:
+  // 'kept' (not a number, so `current` stays), 'limited' (brought into range) or
+  // null (taken as it was, rounding aside).
+  function rate(value, current) {
+    const text = typeof value === 'string' ? value.trim() : value;
+    const typed = Number(text);
+    if (text === '' || text === null || !Number.isFinite(typed)) return { value: current, adjusted: 'kept' };
+    const inRange = Math.min(MAX_RATE, Math.max(MIN_RATE, typed));
+    return { value: Math.round(inRange * 100) / 100, adjusted: inRange !== typed ? 'limited' : null };
+  }
+
+  // The sources that no clip in any of the lists uses any more. `live` is every
+  // source held in memory; `lists` is the sequence plus every undo step's clips.
+  function unusedSources(live, lists) {
+    const inUse = new Set();
+    for (const clips of lists) for (const clip of clips) inUse.add(clip.source);
+    return Array.from(live).filter((source) => !inUse.has(source));
+  }
+
+  // Whether a new clip of `incoming` bytes fits in memory. `held` is everything
+  // in memory, `needed` the part the sequence itself uses (the rest is only kept
+  // for undo). 'fits', 'drop-history' (fits once the undo steps are let go) or
+  // 'too-large' (does not fit either way, so the undo steps are left alone).
+  function room(held, needed, incoming, limit) {
+    if (held + incoming <= limit) return 'fits';
+    return needed + incoming <= limit ? 'drop-history' : 'too-large';
+  }
+
+  const api = {
+    used, total, starts, locate, positionOf, trim, startAt, endAt, move, remove, duplicate, grid,
+    trimTyped, sameUse, rate, unusedSources, room,
+  };
   root.Seq = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

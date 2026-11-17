@@ -106,3 +106,78 @@ test('move, remove and duplicate return new lists', () => {
   assert.notStrictEqual(doubled[2], b, 'the copy is its own object');
   assert.deepStrictEqual(clips, [a, b, c]);
 });
+
+test('grid refuses a sheet that is too wide even when it is short enough', () => {
+  // 4 frames of 600 x 10 make a 2 x 2 grid, 1200 wide and 20 high.
+  assert.strictEqual(Seq.grid(4, 600, 10, 1000), null);
+  assert.strictEqual(Seq.grid(4, 10, 600, 1000), null);
+  assert.deepStrictEqual(Seq.grid(4, 500, 10, 1000), { cols: 2, rows: 2, width: 1000, height: 20 });
+});
+
+test('trimTyped reads frame numbers from 1', () => {
+  assert.deepStrictEqual(Seq.trimTyped(clip(49), '11', '40'), clip(49, { first: 10, last: 39 }));
+  assert.deepStrictEqual(Seq.trimTyped(clip(49), ' 2.6 ', '30'), clip(49, { first: 2, last: 29 }));
+});
+
+test('an emptied or non-numeric trim box leaves the trim alone', () => {
+  const trimmed = clip(49, { first: 10, last: 39 });
+  assert.strictEqual(Seq.trimTyped(trimmed, '11', ''), null);
+  assert.strictEqual(Seq.trimTyped(trimmed, '', '40'), null);
+  assert.strictEqual(Seq.trimTyped(trimmed, '   ', '40'), null);
+  assert.strictEqual(Seq.trimTyped(trimmed, 'abc', '40'), null);
+});
+
+test('trimTyped keeps numbers outside the clip inside it', () => {
+  assert.deepStrictEqual(Seq.trimTyped(clip(49), '0', '9999'), clip(49));
+  assert.deepStrictEqual(Seq.trimTyped(clip(49), '-5', '49'), clip(49));
+});
+
+test('sameUse compares the frames a clip shows, not the object', () => {
+  assert.strictEqual(Seq.sameUse(clip(10), clip(10)), true);
+  assert.strictEqual(Seq.sameUse(clip(10), clip(10, { last: 8 })), false);
+  assert.strictEqual(Seq.sameUse(clip(10), clip(10, { first: 1 })), false);
+  assert.strictEqual(Seq.sameUse(clip(10), clip(10, { reverse: true })), false);
+});
+
+test('rate takes a value in range as it is, to two decimals', () => {
+  assert.deepStrictEqual(Seq.rate('24', 16), { value: 24, adjusted: null });
+  assert.deepStrictEqual(Seq.rate('12.5', 16), { value: 12.5, adjusted: null });
+  assert.deepStrictEqual(Seq.rate('16.004', 16), { value: 16, adjusted: null });
+  assert.deepStrictEqual(Seq.rate(23.976023976, 16), { value: 23.98, adjusted: null });
+  assert.deepStrictEqual(Seq.rate('1', 16), { value: 1, adjusted: null });
+  assert.deepStrictEqual(Seq.rate('120', 16), { value: 120, adjusted: null });
+});
+
+test('rate brings a value outside 1 to 120 into range', () => {
+  assert.deepStrictEqual(Seq.rate('0', 16), { value: 1, adjusted: 'limited' });
+  assert.deepStrictEqual(Seq.rate('-3', 16), { value: 1, adjusted: 'limited' });
+  assert.deepStrictEqual(Seq.rate('999', 16), { value: 120, adjusted: 'limited' });
+  // What a crafted file header can claim: far below one, or absurdly high.
+  assert.deepStrictEqual(Seq.rate(0.001, 16), { value: 1, adjusted: 'limited' });
+  assert.deepStrictEqual(Seq.rate(1.6e19, 16), { value: 120, adjusted: 'limited' });
+});
+
+test('rate keeps the current value when there is no number', () => {
+  for (const nothing of ['', '   ', 'abc', NaN, Infinity, null, undefined]) {
+    assert.deepStrictEqual(Seq.rate(nothing, 24), { value: 24, adjusted: 'kept' }, String(nothing));
+  }
+});
+
+test('unusedSources lists what no clip in any list uses', () => {
+  const a = { name: 'a' };
+  const b = { name: 'b' };
+  const c = { name: 'c' };
+  const lists = [[{ source: a }], [{ source: a }, { source: b }]];
+  assert.deepStrictEqual(Seq.unusedSources(new Set([a, b, c]), lists), [c]);
+  assert.deepStrictEqual(Seq.unusedSources(new Set([a, b, c]), []), [a, b, c]);
+});
+
+test('room drops the undo steps only when that lets the new clip in', () => {
+  assert.strictEqual(Seq.room(600, 300, 400, 1000), 'fits');
+  assert.strictEqual(Seq.room(600, 600, 400, 1000), 'fits');
+  // 800 held, of which 300 is the sequence: without undo the 500 fit.
+  assert.strictEqual(Seq.room(800, 300, 500, 1000), 'drop-history');
+  // Too large even with the undo steps gone: they are left alone.
+  assert.strictEqual(Seq.room(800, 300, 800, 1000), 'too-large');
+  assert.strictEqual(Seq.room(0, 0, 1001, 1000), 'too-large');
+});
