@@ -127,11 +127,12 @@
     </details>
 
     <details class="group" name="clip-tools">
-      <summary>Fade</summary>
+      <summary>Fade and colour</summary>
       <div class="row">
         <label>Frames shared with the clip before <input id="fade-frames" type="number" min="0" step="1" value="0"></label>
       </div>
       <p id="fade-info" class="note">Mixes the end of the clip before into the start of this one.</p>
+      <label class="check" id="colour-match-label" title="Moves this clip's light and colour onto the clip before it. Measured once, when you tick the box, on the last frame of the clip before and the first frame of this one."><input id="colour-match" type="checkbox"> Match colour to the clip before</label>
     </details>
 
     <details class="group" name="clip-tools" id="crop-group">
@@ -188,6 +189,7 @@
 <script src="src/history.js"></script>
 <script src="src/settings.js"></script>
 <script src="src/crop.js"></script>
+<script src="src/colour.js"></script>
 <script src="src/project.js"></script>
 <script src="src/mp4.js"></script>
 <script src="src/webm.js"></script>

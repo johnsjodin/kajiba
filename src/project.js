@@ -13,6 +13,12 @@
 
   const whole = (v) => Number.isInteger(v);
 
+  // A colour correction is three gains and three offsets, within the limits
+  // colour.js keeps (0.5 to 2, and 128 either way).
+  const three = (list, lo, hi) => Array.isArray(list) && list.length === 3
+    && list.every((v) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi);
+  const colourOk = (c) => !!c && typeof c === 'object' && three(c.gain, 0.5, 2) && three(c.offset, -128, 128);
+
   // The project as an object ready for JSON. `clips` are the app's clips, each
   // with a `source` that has a `name`.
   function make({ clips, fps, crop }) {
@@ -31,6 +37,8 @@
         times: clip.times || 1,
         hold: !!clip.hold,
         fade: Math.min(MAX_FADE, clip.fade || 0),
+        // only a clip that has a colour correction carries one
+        ...(clip.colour ? { colour: { gain: clip.colour.gain.slice(), offset: clip.colour.offset.slice() } } : {}),
       })),
     };
   }
@@ -64,7 +72,12 @@
       if (hold && c.first !== c.last) throw new Error(where + 'holds more than one frame');
       const fade = c.fade === undefined ? 0 : c.fade;
       if (!whole(fade) || fade < 0 || fade > MAX_FADE) throw new Error(where + 'has a fade this app does not know');
-      return { file: c.file.slice(0, 500), frames: c.frames, first: c.first, last: c.last, reverse: c.reverse === true, step, times, hold, fade };
+      const clip = { file: c.file.slice(0, 500), frames: c.frames, first: c.first, last: c.last, reverse: c.reverse === true, step, times, hold, fade };
+      if (c.colour !== undefined && c.colour !== null) {
+        if (!colourOk(c.colour)) throw new Error(where + 'has a colour correction this app does not know');
+        clip.colour = { gain: c.colour.gain.slice(), offset: c.colour.offset.slice() };
+      }
+      return clip;
     });
     let crop = null;
     if (data.crop !== null && data.crop !== undefined) {
@@ -112,6 +125,7 @@
       times: clip.times,
       hold: clip.hold,
       fade: clip.fade,
+      ...(clip.colour ? { colour: clip.colour } : {}),
     }));
     return { clips, missing, wrong };
   }

@@ -186,7 +186,16 @@
   // True when two clips show the same frames the same way.
   function sameUse(a, b) {
     return a.first === b.first && a.last === b.last && a.reverse === b.reverse
-      && stepOf(a) === stepOf(b) && timesOf(a) === timesOf(b) && (a.fade || 0) === (b.fade || 0);
+      && stepOf(a) === stepOf(b) && timesOf(a) === timesOf(b) && (a.fade || 0) === (b.fade || 0)
+      && colourKey(a) === colourKey(b);
+  }
+
+  // A clip's colour correction (see colour.js) as text, to tell two apart.
+  const colourKey = (clip) => (clip.colour ? clip.colour.gain.concat(clip.colour.offset).join() : '');
+
+  // The source frames a clip shows first and last.
+  function ends(clip) {
+    return { first: frameAt(clip, 0), last: frameAt(clip, used(clip) - 1) };
   }
 
   const SPEEDS = [0.25, 0.5, 1, 2, 4];
@@ -264,7 +273,7 @@
   const api = {
     used, total, starts, locate, positionOf, trim, startAt, endAt, move, remove, duplicate, outAndBack, grid,
     trimTyped, sameUse, rate, unusedSources, room, SPEEDS, speedOf, withSpeed, isHold, holdAt,
-    fadeOf, maxFade, withFade, MAX_FADE,
+    fadeOf, maxFade, withFade, MAX_FADE, ends,
   };
   root.Seq = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

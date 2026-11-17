@@ -1,4 +1,4 @@
-/* global Seq, History, Settings, Crop, Project, MP4, WebM, Gif, WebP */
+/* global Seq, History, Settings, Crop, Colour, Project, MP4, WebM, Gif, WebP */
 (function () {
   'use strict';
 
@@ -163,6 +163,39 @@
     ctx.restore();
   }
 
+  let tintSheet = null;             // a spare canvas for a frame with its colour correction
+  const tintTables = new WeakMap(); // a correction's lookup table, made once
+
+  // The picture of one of a clip's source frames: the frame itself, or, for a
+  // clip with a colour correction, the frame run through it on a spare canvas.
+  // The canvas is used again by the next call, so draw it before asking again.
+  function frameImage(clip, frame) {
+    const bitmap = clip.source.frames[frame];
+    if (!clip.colour) return bitmap;
+    if (!tintSheet || tintSheet.width !== bitmap.width || tintSheet.height !== bitmap.height) {
+      tintSheet = new OffscreenCanvas(bitmap.width, bitmap.height);
+    }
+    const ctx = tintSheet.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(bitmap, 0, 0);
+    const pixels = ctx.getImageData(0, 0, bitmap.width, bitmap.height);
+    let lookup = tintTables.get(clip.colour);
+    if (!lookup) {
+      lookup = Colour.table(clip.colour);
+      tintTables.set(clip.colour, lookup);
+    }
+    Colour.apply(pixels.data, lookup, pixels.data);
+    ctx.putImageData(pixels, 0, 0);
+    return tintSheet;
+  }
+
+  // Mean and spread of a picture's colours (see colour.js), for matching two clips.
+  function statsOf(image) {
+    const sheet = new OffscreenCanvas(image.width, image.height);
+    const ctx = sheet.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(image, 0, 0);
+    return Colour.stats(ctx.getImageData(0, 0, image.width, image.height).data, 4);
+  }
+
   let mixSheet = null; // a spare canvas for the clip that fades in
 
   // Draws what a sequence position shows (from Seq.locate) into the box. Where
@@ -170,16 +203,16 @@
   // laid over it at its share of the mix. It is drawn on a canvas of its own
   // first: its black bars are part of its picture and must be mixed in too.
   function paintAt(ctx, x, y, width, height, at, crop = state.crop) {
-    const top = state.clips[at.clip].source.frames[at.frame];
     if (!at.under) {
-      paint(ctx, x, y, width, height, top, crop);
+      paint(ctx, x, y, width, height, frameImage(state.clips[at.clip], at.frame), crop);
       return;
     }
-    paint(ctx, x, y, width, height, state.clips[at.under.clip].source.frames[at.under.frame], crop);
+    // One at a time: frameImage hands out the same spare canvas every time.
+    paint(ctx, x, y, width, height, frameImage(state.clips[at.under.clip], at.under.frame), crop);
     const w = Math.max(1, Math.ceil(width));
     const h = Math.max(1, Math.ceil(height));
     if (!mixSheet || mixSheet.width !== w || mixSheet.height !== h) mixSheet = new OffscreenCanvas(w, h);
-    paint(mixSheet.getContext('2d'), 0, 0, w, h, top, crop);
+    paint(mixSheet.getContext('2d'), 0, 0, w, h, frameImage(state.clips[at.clip], at.frame), crop);
     ctx.save();
     ctx.beginPath();
     ctx.rect(x, y, width, height);
@@ -353,7 +386,7 @@
     const clip = at ? state.clips[at.clip] : null;
     const key = clip
       ? [at.clip, clip.first, clip.last, clip.reverse, clip.frames, Seq.speedOf(clip), Seq.used(clip), clip.fade || 0,
-        Seq.maxFade(state.clips, at.clip), state.busy].join()
+        Seq.maxFade(state.clips, at.clip), state.busy, clip.colour ? Colour.describe(clip.colour) : ''].join()
       : 'none' + state.busy;
     if (key === trimShown) return;
     trimShown = key;
@@ -389,8 +422,13 @@
       : at.clip === 0 ? 'The first clip has no clip before it to fade from.'
         : most === 0 ? 'One of the two clips is too short to share a frame.'
           : fade < asked ? 'Only ' + fade + ' fit: a fade is at most half of each of the two clips.'
-            : fade ? 'The last ' + fade + ' frames of the clip before are mixed with the first ' + fade + ' of this one. The sequence is ' + fade + ' frames shorter.'
+            // two lines at most: with the colour box under it, a third line makes the column scroll
+            : fade ? 'Fades in from the clip before over ' + fade + (fade === 1 ? ' frame' : ' frames') + '. The sequence is ' + fade + ' shorter.'
               : 'Mixes the end of the clip before into the start of this one. Up to ' + most + ' frames here.';
+    // The colour correction: matched against the clip before, where the two
+    // meet. A matched clip that has since become the first can still be unticked.
+    $('colour-match').checked = !!clip && !!clip.colour;
+    $('colour-match').disabled = off || (at.clip === 0 && !clip.colour);
   }
 
   let heldNow = 0; // how long the current clip is held, or 0 when it is not a hold
@@ -421,7 +459,8 @@
     const range = whole ? clip.frames + ' frames' : 'frames ' + (clip.first + 1) + ' to ' + (clip.last + 1) + ' of ' + clip.frames;
     const speed = Seq.speedOf(clip) === 1 ? '' : ', ' + Seq.speedOf(clip) * 100 + '% speed';
     const fade = Seq.fadeOf(state.clips, index);
-    return range + speed + (clip.reverse ? ', backwards' : '') + (fade ? ', fades in over ' + fade + (fade === 1 ? ' frame' : ' frames') : '');
+    return range + speed + (clip.reverse ? ', backwards' : '') + (fade ? ', fades in over ' + fade + (fade === 1 ? ' frame' : ' frames') : '')
+      + (clip.colour ? ', colour matched' : '');
   }
 
   function renderAll() {
@@ -877,7 +916,7 @@
     } else {
       out.width = bitmap.width;
       out.height = bitmap.height;
-      out.getContext('2d').drawImage(bitmap, 0, 0);
+      out.getContext('2d').drawImage(frameImage(clip, at.frame), 0, 0);
     }
     const name = baseName(clip.source.name) + '-frame' + String(at.frame + 1).padStart(3, '0') + '.png';
     return new Promise((resolve) => out.toBlob((blob) => resolve({ blob, name }), 'image/png'));
@@ -1388,6 +1427,29 @@
       return;
     }
     editCurrent((clip) => Seq.withFade(clip, Number(typed)));
+  });
+  // Colour match: the clip before as it is shown (with its own correction, so a
+  // chain of clips lines up) against this clip's file, since the correction
+  // always starts from the file.
+  // Ticking the box measures once; to measure again after a trim, untick and tick.
+  $('colour-match').addEventListener('change', () => {
+    const at = here();
+    if (!at || state.busy) return;
+    const clip = state.clips[at.clip];
+    if (!$('colour-match').checked) {
+      editCurrent((c) => ({ ...c, colour: null }));
+      setStatus(clip.source.name + ' is shown as its file again.');
+      return;
+    }
+    const before = at.clip > 0 ? state.clips[at.clip - 1] : null;
+    const colour = before
+      ? Colour.match(statsOf(clip.source.frames[Seq.ends(clip).first]), statsOf(frameImage(before, Seq.ends(before).last)))
+      : null;
+    editCurrent((c) => ({ ...c, colour }));
+    trimShown = '';
+    renderFrame(); // the box goes back to unticked when there was nothing to correct
+    setStatus(colour ? 'Matched ' + clip.source.name + ' to the clip before: ' + Colour.describe(colour) + '.'
+      : 'The two clips already match where they meet. Nothing was changed.');
   });
   $('hold-frames').addEventListener('input', renderHoldInfo);
   $('btn-hold').addEventListener('click', holdCurrent);

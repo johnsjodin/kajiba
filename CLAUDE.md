@@ -13,7 +13,11 @@ i appens egna flöden).
   Steps, Seed, Refiner och resten) till nycklar och värden. Texten hämtas ur filen av `MP4.description`.
 - `src/crop.js`: beskärning som geometri: vilken del av bilden som behålls och var en ruta ritas för
   att bara den delen ska synas. Beskärningen gäller hela sekvensen och anges i första klippets pixlar.
-- `src/project.js`: projektfilen (JSON): kliplistan med trim, fart och hold, bildfrekvens och
+- `src/colour.js`: ett klipps färgkorrigering: per kanal `ut = in * gain + offset`, uträknad ur
+  medelvärde och spridning i två rutor som ska se lika ut (slutet av klippet före, början av detta).
+  Gain hålls inom 0,5 till 2 och offset inom ±128, så två olika bilder inte kan förstöra klippet.
+- `src/project.js`: projektfilen (JSON): kliplistan med trim, fart, hold och färgkorrigering
+  (`colour`, bara på klipp som har en), bildfrekvens och
   beskärning. Filmerna ligger inte i den; klippen matchas mot filer på filnamn och rutantal.
 - `src/mp4.js`: läser rutantal, bildfrekvens och storlek ur en MP4, och skriver en MP4 med ett
   H.264-spår. Egen kod i stället för ett bibliotek; testad mot filer från FFmpeg.
@@ -60,7 +64,17 @@ i appens egna flöden).
   meny (John valde det framför ett menyfält, 2026-11-17).
 - **All ritning går genom `paintAt`** (förhandsvisning, miniatyrer, exporter, Save frame), som tar
   beskärning och övertoning ur `crop.js` och `Seq.locate`. En ny väg som ritar en ruta själv tappar
-  båda.
+  båda. Själva rutan hämtas med `frameImage(clip, frame)`, som lägger på klippets färgkorrigering
+  på en delad reservcanvas: rita den innan nästa anrop.
+- **Färgmatchningen är en kryssruta i gruppen "Fade and colour"**, inte en egen grupp: med Crop öppen
+  och formatet PNG files har verktygskolumnen 0 px till godo på Johns skärm, så en rubrikrad till
+  (39 px) fick den att rulla. Av samma skäl får raden under fade-fältet vara högst två rader lång.
+  Matchningen mäts en gång, när rutan kryssas i (klippet före som det visas, mot det här klippets fil).
+  Kontrollerat 2026-11-17 mot en färgförskjuten kopia: från 28 nivåers skillnad till under 0,6.
+- **Känt fel, inte rättat: MP4 från Chrome blir cirka 6 nivåer ljusare än källan.** Chromes kodare
+  skriver fullt omfång (`decoderConfig.colorSpace.fullRange` är `true`), filen saknar färgmärkning,
+  och spelare (FFmpeg, Chrome själv) läser den som begränsat omfång. Syntes inte i den inbyggda
+  webbläsaren 2026-11-16. Mät alltid en export mot källan i absoluta nivåer, inte bara rutordning.
 - **Ogg Theora går inte i webbläsaren** (ingen kodare). Redot spelar bara `.ogv`, så för spelet
   gäller spritesheet härifrån, eller MP4 som konverteras med FFmpeg.
 
