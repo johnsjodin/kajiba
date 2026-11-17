@@ -264,7 +264,6 @@ details.group > :not(summary) { margin: 8px 10px 0; }
 .note { margin: 0; color: var(--muted); font-size: 12px; }
 #scope { flex: none; margin: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.group-label { margin: 4px 0 0; font-weight: 600; }
 
 #clip-list {
   margin: 0;

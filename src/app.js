@@ -1,4 +1,4 @@
-/* global Seq, History, Settings, MP4, WebM, Gif */
+/* global Seq, History, Settings, MP4, WebM, Gif, WebP */
 (function () {
   'use strict';
 
@@ -348,19 +348,12 @@
     $('btn-out-back').disabled = none;
     $('btn-remove').disabled = none;
 
-    const sheet = sheetLayout();
+    const kind = EXPORTS[$('export-format').value] || EXPORTS.mp4;
+    const problem = n ? kind.problem() : '';
     $('export-scale').disabled = none;
-    for (const id of ['btn-export-mp4', 'btn-export-webm', 'btn-export-gif']) $(id).disabled = none;
-    for (const id of ['btn-export-sheet-png', 'btn-export-sheet-webp']) $(id).disabled = none || !sheet.grid;
-    if (!n) {
-      $('export-info').textContent = 'The whole sequence, at the frame rate above.';
-      $('sheet-info').textContent = 'Every frame in one image, row by row.';
-    } else {
-      $('export-info').textContent = n + ' frames of ' + sheet.frameWidth + ' × ' + sheet.frameHeight + ' at ' + fps() + ' fps.';
-      $('sheet-info').textContent = sheet.grid
-        ? sheet.grid.cols + ' × ' + sheet.grid.rows + ' frames, image ' + sheet.grid.width + ' × ' + sheet.grid.height + '.'
-        : 'Too large for one image at this scale. Pick a smaller scale.';
-    }
+    $('export-format').disabled = state.busy;
+    $('btn-export').disabled = none || !!problem;
+    $('export-info').textContent = !n ? 'The whole sequence, at the frame rate above.' : problem || kind.info(n);
     trimShown = '';
     renderFrame();
     drawThumbs();
@@ -900,6 +893,111 @@
     }, kind.label + ' image', kind.mime, kind.ext);
   }
 
+  // Encodes the whole sequence as an animated WebP: the browser makes a still
+  // WebP of every frame, and webp.js puts them in one file.
+  async function buildWebp(lossless, onProgress) {
+    const n = total();
+    const { width, height } = outSize();
+    if (!n) throw new Error('There is nothing to export');
+    const sheet = new OffscreenCanvas(width, height);
+    const ctx = sheet.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    const frames = [];
+    for (let i = 0; i < n; i++) {
+      const at = Seq.locate(state.clips, i);
+      paint(ctx, 0, 0, width, height, state.clips[at.clip].source.frames[at.frame]);
+      const blob = await sheet.convertToBlob({ type: 'image/webp', quality: lossless ? 1 : 0.9 });
+      if (blob.type !== 'image/webp') throw new Error('This browser cannot write WebP images');
+      frames.push(new Uint8Array(await blob.arrayBuffer()));
+      if (onProgress) onProgress(i + 1, n);
+    }
+    return new Blob([WebP.animate({ width, height, frames, delays: WebP.delays(n, fps()) })], { type: 'image/webp' });
+  }
+
+  function exportWebp(lossless) {
+    return runExport(baseName(state.clips[0].source.name) + '-edit.webp', async () => ({
+      blob: await buildWebp(lossless, (done, n) => setStatus('Encoding frame ' + done + ' of ' + n)),
+      note: framesNote() + (lossless ? ', lossless' : ''),
+    }), 'WebP animation', 'image/webp', 'webp');
+  }
+
+  const frameFileName = (i, n) => baseName(state.clips[0].source.name) + '-' + String(i + 1).padStart(Math.max(4, String(n).length), '0') + '.png';
+
+  // Saves every frame of the sequence as its own PNG file in a folder the user
+  // picks. The folder is asked for first, while the click still counts.
+  async function exportFrames() {
+    if (state.busy || !total()) return;
+    if (!window.showDirectoryPicker) {
+      setStatus('This browser cannot save into a folder. A sprite sheet holds the same frames in one file.', true);
+      return;
+    }
+    stop();
+    setBusy(true);
+    let saved = 0;
+    try {
+      let folder;
+      try {
+        folder = await window.showDirectoryPicker({ mode: 'readwrite' });
+      } catch (err) {
+        if (err.name !== 'AbortError') throw err;
+        setStatus('Export cancelled');
+        return;
+      }
+      const n = total();
+      const { width, height } = outSize();
+      const sheet = new OffscreenCanvas(width, height);
+      const ctx = sheet.getContext('2d');
+      ctx.imageSmoothingQuality = 'high';
+      for (let i = 0; i < n; i++) {
+        const at = Seq.locate(state.clips, i);
+        paint(ctx, 0, 0, width, height, state.clips[at.clip].source.frames[at.frame]);
+        const blob = await sheet.convertToBlob({ type: 'image/png' });
+        const file = await folder.getFileHandle(frameFileName(i, n), { create: true });
+        const w = await file.createWritable();
+        await w.write(blob);
+        await w.close();
+        saved++;
+        setStatus('Saving frame ' + saved + ' of ' + n);
+      }
+      setStatus('Exported ' + n + ' PNG files of ' + width + ' × ' + height + ' to ' + folder.name
+        + ' (' + frameFileName(0, n) + ' to ' + frameFileName(n - 1, n) + ')');
+    } catch (err) {
+      setStatus('Export failed after ' + saved + ' files: ' + err.message, true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // The choices in the Format list. run() does the export, info(n) is the line
+  // under the list, problem() says why it cannot be done (or '').
+  const framesInfo = (n) => {
+    const { width, height } = outSize();
+    return n + ' frames of ' + width + ' × ' + height + ' at ' + fps() + ' fps';
+  };
+  const sheetProblem = () => (sheetLayout().grid ? '' : 'Too large for one image at this scale. Pick a smaller scale.');
+  const sheetInfo = () => {
+    const { grid } = sheetLayout();
+    return 'Every frame in one image, row by row: ' + grid.cols + ' × ' + grid.rows + ' frames, ' + grid.width + ' × ' + grid.height + '.';
+  };
+  const none = () => '';
+  const EXPORTS = {
+    mp4: { run: () => exportVideo('mp4'), problem: none, info: (n) => framesInfo(n) + ', H.264.' },
+    webm: { run: () => exportVideo('webm'), problem: none, info: (n) => framesInfo(n) + ', VP9.' },
+    webp: { run: () => exportWebp(false), problem: none, info: (n) => framesInfo(n) + '. Full colour, small files; loops forever.' },
+    'webp-lossless': { run: () => exportWebp(true), problem: none, info: (n) => framesInfo(n) + '. Every pixel kept, large files; loops forever.' },
+    gif: { run: exportGif, problem: none, info: (n) => framesInfo(n) + ', 256 colours; loops forever.' },
+    frames: {
+      run: exportFrames,
+      problem: none,
+      info: (n) => {
+        const { width, height } = outSize();
+        return n + ' PNG files of ' + width + ' × ' + height + ' in a folder you choose, ' + frameFileName(0, n) + ' and up. Files with those names are replaced.';
+      },
+    },
+    'sheet-png': { run: () => exportSheet('png'), problem: sheetProblem, info: sheetInfo },
+    'sheet-webp': { run: () => exportSheet('webp'), problem: sheetProblem, info: (n) => sheetInfo(n) + ' Lossless.' },
+  };
+
   // ---------- controls ----------
 
   $('btn-open').addEventListener('click', () => $('file-input').click());
@@ -955,11 +1053,8 @@
 
   $('btn-save-frame').addEventListener('click', saveFrame);
   $('btn-copy-frame').addEventListener('click', copyFrame);
-  $('btn-export-mp4').addEventListener('click', () => exportVideo('mp4'));
-  $('btn-export-webm').addEventListener('click', () => exportVideo('webm'));
-  $('btn-export-gif').addEventListener('click', exportGif);
-  $('btn-export-sheet-png').addEventListener('click', () => exportSheet('png'));
-  $('btn-export-sheet-webp').addEventListener('click', () => exportSheet('webp'));
+  $('btn-export').addEventListener('click', () => (EXPORTS[$('export-format').value] || EXPORTS.mp4).run());
+  $('export-format').addEventListener('change', renderAll);
   $('export-scale').addEventListener('change', renderAll);
 
   // ---------- strip ----------
@@ -1070,6 +1165,7 @@
     buildVideo,
     buildGif,
     buildSheet,
+    buildWebp,
     framePng,
   };
 
