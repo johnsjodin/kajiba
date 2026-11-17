@@ -28,6 +28,9 @@ body {
   background: var(--bg);
   color: var(--text);
   font: 14px/1.4 system-ui, "Segoe UI", sans-serif;
+  /* The arrow over headings, labels and other text: the text cursor is for
+     boxes one can type in, which keep it on their own. */
+  cursor: default;
 }
 
 header, #transport {
@@ -73,6 +76,10 @@ button, select, input[type="number"] {
   color: var(--text);
   font: inherit;
 }
+
+/* Headings, labels and notes are not text to mark: a drag over them selects nothing. */
+header, .panel, #transport, #help { user-select: none; }
+input[type="number"] { user-select: text; }
 
 button { cursor: pointer; }
 button:hover:not(:disabled) { border-color: var(--accent); }
@@ -145,19 +152,21 @@ main { flex: 1; display: flex; min-height: 0; }
 #edit { border-right: 1px solid var(--border); }
 #tools { border-left: 1px solid var(--border); }
 
-#scope { margin: 0; padding: 6px 0; color: var(--muted); }
+#scope { margin-left: 8px; color: var(--muted); white-space: nowrap; }
 
 .tool {
-  padding: 8px 0 10px;
+  padding: 5px 0 6px;
   border-top: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
   align-items: flex-start;
   min-width: 0;
 }
-#tools .tool:first-child { border-top: 0; }
+.panel .tool:first-child { border-top: 0; }
 .tool h2 { margin: 0; font-size: 14px; font-weight: 600; }
+/* What the tool does, in a line right under its name. */
+.tool > .note { margin-top: -4px; }
 /* A tool's name with what applies it on the same row. */
 .tool-head { display: flex; align-items: center; gap: 6px; align-self: stretch; }
 .tool-head h2 { flex: 1; }

@@ -1029,7 +1029,7 @@
     if (bits === null) return null;
     const rate = field('crush-rate', 500, 192000, 'The sample rate');
     if (rate === null) return null;
-    return { label: 'Crush to ' + Math.round(bits) + ' bits, ' + Math.min(rate, sr) + ' Hz', fn: (seg) => FX.crush(seg, bits, rate / sr) };
+    return { label: 'Bit crush to ' + Math.round(bits) + ' bits, ' + Math.min(rate, sr) + ' Hz', fn: (seg) => FX.crush(seg, bits, rate / sr) };
   });
 
   effect('btn-echo', 'btn-echo-preview', () => {
@@ -1054,7 +1054,7 @@
     const mix = field('room-mix', 1, 100, 'Mix');
     if (mix === null) return null;
     const tail = $('room-tail').checked ? FX.roomTail(decay, sr) : 0;
-    return { label: 'Room', fn: (seg) => FX.reverb(seg, sr, { decay, size: size / 100, mix: mix / 100, tail }) };
+    return { label: 'Reverb', fn: (seg) => FX.reverb(seg, sr, { decay, size: size / 100, mix: mix / 100, tail }) };
   });
 
   // ---------- mix in another file ----------
