@@ -15,6 +15,8 @@ Open `index.html` in Chrome (double-click it). Drop video clips on the page or c
 - Out and back: one click adds a copy that plays the clip back to where it started, without repeating the turning frame or the first frame, so the pair loops cleanly
 - Speed per clip: 25, 50, 200 or 400 percent. Slower shows every frame two or four times, faster skips frames
 - Hold: stay on the frame shown for a number of frames, for example a smile at its peak for half a second. The clip is cut in three around that frame; hold it again with another number to change the length
+- Crop: open Crop and drag in the picture to mark the part to keep, for example only the face. It goes for the whole sequence and every export
+- Projects: Save project writes the clip list with its trims, speeds, holds, crop and frame rate to a small file. Open project reads it and asks for the video files it names; drop the project and its videos on the page together to open it in one go. The videos are not in the project file, so keep them, under the same names
 - Small pictures of the frames along the strip under the picture
 - The prompt and settings a generator stored in the clip's file (Forge writes them into every MP4) are shown beside the clip list
 - Scanlines in the preview, to see the clip roughly as a game shows it; exports are not affected
