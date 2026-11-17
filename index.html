@@ -97,7 +97,7 @@
       <label class="check"><input id="reverse" type="checkbox"> Play this clip backwards</label>
     </fieldset>
 
-    <details class="group">
+    <details class="group" name="clip-tools">
       <summary>Speed</summary>
       <div class="row">
         <label>Speed of this clip
@@ -113,7 +113,7 @@
       <p class="note">Slower shows every frame two or four times. Faster skips frames.</p>
     </details>
 
-    <details class="group">
+    <details class="group" name="clip-tools">
       <summary>Hold</summary>
       <div class="row">
         <label>Frames <input id="hold-frames" type="number" min="2" max="600" step="1" value="8"></label>
@@ -134,7 +134,7 @@
           </select>
         </label>
       </div>
-      <div class="row">
+      <div class="row together">
         <label>Format
           <select id="export-format">
             <optgroup label="Video">

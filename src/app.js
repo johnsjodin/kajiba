@@ -153,7 +153,10 @@
     return { frameWidth: width, frameHeight: height, grid: Seq.grid(total(), width, height, SHEET_MAX_SIDE) };
   }
 
+  let listShows = -1; // the clip the list was last scrolled to
+
   function renderFrame() {
+    const had = document.activeElement;
     const at = here();
     const n = total();
     if (at) {
@@ -190,10 +193,14 @@
     document.querySelectorAll('#clip-list button').forEach((el, i) => {
       if (i === current) el.setAttribute('aria-current', 'true');
       else el.removeAttribute('aria-current');
+      // The list follows the playhead into another clip, and is left alone otherwise.
+      if (i === current && current !== listShows) el.scrollIntoView({ block: 'nearest' });
     });
+    listShows = current;
     // These depend on which clip the playhead is in, so they follow every move.
     $('btn-up').disabled = state.busy || current <= 0;
     $('btn-down').disabled = state.busy || current < 0 || current === state.clips.length - 1;
+    refocus(had);
     renderTrim(at);
     renderSettings(at ? state.clips[at.clip].source : null);
   }
@@ -264,15 +271,27 @@
     $('btn-hold').disabled = off;
     $('btn-hold').textContent = held ? 'Set the hold' : 'Hold this frame';
     $('hold-frames').disabled = off;
-    if (held) $('hold-frames').value = String(Seq.used(clip));
+    heldNow = held ? Seq.used(clip) : 0;
     renderHoldInfo();
   }
 
+  let heldNow = 0; // how long the current clip is held, or 0 when it is not a hold
+
+  // The box keeps what was typed; what the current hold is stands in the line under it.
   function renderHoldInfo() {
     const count = Math.round(Number($('hold-frames').value));
-    $('hold-info').textContent = count >= 2 && count <= 600
+    const typed = count >= 2 && count <= 600
       ? count + ' frames is ' + (count / fps()).toFixed(2) + ' s at ' + fps() + ' fps.'
-      : 'Stays on the frame shown for that many frames, 2 to 600.';
+      : 'A hold is from 2 to 600 frames long.';
+    $('hold-info').textContent = (heldNow ? 'This frame is held for ' + heldNow + ' frames. ' : '') + typed;
+  }
+
+  // The button that had the keyboard focus has just been switched off (nothing
+  // left to undo, the clip is already first): its partner takes the focus over.
+  const PARTNER = { 'btn-undo': 'btn-redo', 'btn-redo': 'btn-undo', 'btn-up': 'btn-down', 'btn-down': 'btn-up' };
+  function refocus(had) {
+    const partner = had && had.disabled && PARTNER[had.id] ? $(PARTNER[had.id]) : null;
+    if (partner && !partner.disabled) partner.focus();
   }
 
   function clipInfo(clip) {
@@ -284,6 +303,7 @@
   }
 
   function renderAll() {
+    const had = document.activeElement;
     const n = total();
     const { width, height } = size();
     $('drop-hint').hidden = n > 0;
@@ -355,8 +375,10 @@
     $('btn-export').disabled = none || !!problem;
     $('export-info').textContent = !n ? 'The whole sequence, at the frame rate above.' : problem || kind.info(n);
     trimShown = '';
+    listShows = -1; // the list was rebuilt
     renderFrame();
     drawThumbs();
+    refocus(had);
   }
 
   // Small pictures along the strip: each clip's stretch is tiled with frames at
@@ -1099,7 +1121,8 @@
       if (!state.busy && total()) saveFrame();
       return;
     }
-    if (ctrl && (key === 'z' || key === 'y') && !typing(ev)) {
+    // Only a number box has an undo of its own to keep.
+    if (ctrl && (key === 'z' || key === 'y') && !(ev.target instanceof HTMLInputElement && ev.target.type === 'number')) {
       ev.preventDefault();
       if (key === 'y' || ev.shiftKey) redo();
       else undo();

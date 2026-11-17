@@ -175,7 +175,7 @@ test('speedOf reads back what withSpeed set, and normal speed is the default', (
   for (const speed of Seq.SPEEDS) assert.strictEqual(Seq.speedOf(Seq.withSpeed(clip(10), speed)), speed);
   assert.strictEqual(Seq.speedOf(clip(10)), 1);
   assert.strictEqual(Seq.speedOf(Seq.withSpeed(clip(10), 3)), 1, 'a speed that is not offered');
-  assert.deepStrictEqual(Seq.withSpeed(Seq.withSpeed(clip(10), 4), 0.5), clip(10, { step: 1, times: 2 }));
+  assert.deepStrictEqual(Seq.withSpeed(Seq.withSpeed(clip(10), 4), 0.5), clip(10, { hold: false, step: 1, times: 2 }));
 });
 
 test('total, starts and locate count a clip by the frames it shows', () => {
@@ -252,6 +252,41 @@ test('holdAt on a held frame only changes how long it is held', () => {
   assert.strictEqual(again.index, 1);
   assert.strictEqual(Seq.used(again.clips[1]), 12);
   assert.deepStrictEqual(framesOf(again.clips).filter((f) => f !== 4), [0, 1, 2, 3, 5, 6, 7, 8, 9]);
+});
+
+test('a held frame that is trimmed out to more frames is an ordinary clip again', () => {
+  const held = Seq.holdAt([clip(49)], 0, 20, 7);
+  const hold = held.clips[held.index];
+  const wider = Seq.trim(hold, 20, 29);
+  assert.strictEqual(Seq.isHold(wider), false);
+  assert.strictEqual(Seq.speedOf(wider), 1);
+  assert.strictEqual(Seq.used(wider), 10);
+  assert.deepStrictEqual(framesOf([wider]), [20, 21, 22, 23, 24, 25, 26, 27, 28, 29]);
+  const all = Seq.trim(hold, 0, 48);
+  assert.strictEqual(Seq.used(all), 49, 'Use all on a held frame');
+  assert.ok(Seq.SPEEDS.includes(Seq.speedOf(all)));
+});
+
+test('moving a held frame to another frame keeps it held', () => {
+  const held = Seq.holdAt([clip(49)], 0, 20, 7);
+  const moved = Seq.trimTyped(held.clips[held.index], '25', '25');
+  assert.strictEqual(Seq.isHold(moved), true);
+  assert.deepStrictEqual(framesOf([moved]), [24, 24, 24, 24, 24, 24, 24]);
+});
+
+test('a slowed clip trimmed to one frame is not a hold, and keeps its speed when widened', () => {
+  const one = Seq.trim(Seq.withSpeed(clip(10), 0.5), 4, 4);
+  assert.strictEqual(Seq.isHold(one), false);
+  assert.strictEqual(Seq.speedOf(Seq.trim(one, 2, 6)), 0.5);
+});
+
+test('every speed a clip can get is one of the speeds offered', () => {
+  const held = Seq.holdAt([Seq.withSpeed(clip(49), 2)], 0, 20, 7);
+  for (const c of held.clips) {
+    if (Seq.isHold(c)) continue;
+    assert.ok(Seq.SPEEDS.includes(Seq.speedOf(c)), String(Seq.speedOf(c)));
+  }
+  assert.strictEqual(Seq.isHold(Seq.withSpeed(held.clips[held.index], 0.5)), false, 'a speed makes it a clip, not a hold');
 });
 
 test('holdAt does not change its input', () => {
