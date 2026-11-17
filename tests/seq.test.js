@@ -492,6 +492,38 @@ test('unusedSources lists what no clip in any list uses', () => {
   assert.deepStrictEqual(Seq.unusedSources(new Set([a, b, c]), []), [a, b, c]);
 });
 
+test('ends gives the source frames a clip shows first and last', () => {
+  assert.deepStrictEqual(Seq.ends(clip(81)), { first: 0, last: 80 });
+  assert.deepStrictEqual(Seq.ends(clip(81, { first: 10, last: 19 })), { first: 10, last: 19 });
+  assert.deepStrictEqual(Seq.ends(clip(81, { first: 10, last: 19, reverse: true })), { first: 19, last: 10 });
+  // double speed takes every other frame, counted from where the clip starts playing
+  assert.deepStrictEqual(Seq.ends(Seq.withSpeed(clip(10), 2)), { first: 0, last: 8 });
+  assert.deepStrictEqual(Seq.ends(Seq.withSpeed(clip(10, { reverse: true }), 2)), { first: 9, last: 1 });
+  assert.deepStrictEqual(Seq.ends(Seq.withSpeed(clip(10), 0.5)), { first: 0, last: 9 });
+  // and agrees with what locate shows at the clip's two ends
+  for (const c of [clip(7), clip(9, { first: 2, last: 6, reverse: true }), Seq.withSpeed(clip(11), 4), Seq.withSpeed(clip(5), 0.25)]) {
+    assert.strictEqual(Seq.locate([c], 0).frame, Seq.ends(c).first);
+    assert.strictEqual(Seq.locate([c], Seq.total([c]) - 1).frame, Seq.ends(c).last);
+  }
+});
+
+test('a colour correction counts as a change to the clip, and follows its copies', () => {
+  const colour = { gain: [1.1, 1, 0.9], offset: [2, 0, -2] };
+  const plain = clip(10);
+  const tinted = { ...plain, colour };
+  assert.strictEqual(Seq.sameUse(plain, tinted), false);
+  assert.strictEqual(Seq.sameUse(tinted, { ...plain, colour: { gain: [1.1, 1, 0.9], offset: [2, 0, -2] } }), true);
+  assert.strictEqual(Seq.sameUse(tinted, { ...plain, colour: { gain: [1.1, 1, 0.9], offset: [2, 0, -3] } }), false);
+  assert.strictEqual(Seq.sameUse(plain, { ...plain, colour: null }), true);
+  // trimming, speed, fades, copies and holds all keep it
+  assert.deepStrictEqual(Seq.trim(tinted, 2, 5).colour, colour);
+  assert.deepStrictEqual(Seq.withSpeed(tinted, 2).colour, colour);
+  assert.deepStrictEqual(Seq.withFade(tinted, 3).colour, colour);
+  assert.deepStrictEqual(Seq.duplicate([tinted], 0)[1].colour, colour);
+  assert.deepStrictEqual(Seq.outAndBack([tinted], 0)[1].colour, colour);
+  assert.ok(Seq.holdAt([tinted], 0, 4, 8).clips.every((c) => c.colour === colour));
+});
+
 test('room drops the undo steps only when that lets the new clip in', () => {
   assert.strictEqual(Seq.room(600, 300, 400, 1000), 'fits');
   assert.strictEqual(Seq.room(600, 600, 400, 1000), 'fits');

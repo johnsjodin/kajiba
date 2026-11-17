@@ -133,6 +133,46 @@ test('parse turns away a crop that is not a rectangle, and lives without a frame
   assert.strictEqual(Project.parse(text((p) => { p.fps = 'fast'; })).fps, null);
 });
 
+test('a clip keeps its colour correction through a saved project, and only that clip carries one', () => {
+  const { smile, wave } = sample();
+  const colour = { gain: [1.05, 1, 0.95], offset: [3, -1.5, 6] };
+  const clips = [clipOf(smile), clipOf(wave, { colour })];
+  const made = Project.make({ clips, fps: 16, crop: null });
+  assert.strictEqual('colour' in made.clips[0], false);
+  assert.deepStrictEqual(made.clips[1].colour, colour);
+  assert.notStrictEqual(made.clips[1].colour.gain, colour.gain, 'the file gets its own copy');
+  const project = Project.parse(JSON.stringify(made));
+  assert.strictEqual('colour' in project.clips[0], false);
+  assert.deepStrictEqual(project.clips[1].colour, colour);
+  const built = Project.build(project, [smile, wave]).clips;
+  assert.strictEqual('colour' in built[0], false);
+  assert.deepStrictEqual(built[1].colour, colour);
+});
+
+test('parse turns away a colour correction that is not three gains and three offsets in range', () => {
+  const good = Project.make({ clips: [clipOf(source('a.mp4', 10), { colour: { gain: [1, 1, 1.2], offset: [0, 4, 0] } })], fps: 16 });
+  const broken = (change) => {
+    const copy = JSON.parse(JSON.stringify(good));
+    change(copy.clips[0]);
+    return JSON.stringify(copy);
+  };
+  assert.deepStrictEqual(Project.parse(JSON.stringify(good)).clips[0].colour, { gain: [1, 1, 1.2], offset: [0, 4, 0] });
+  assert.strictEqual('colour' in Project.parse(broken((c) => { c.colour = null; })).clips[0], false);
+  for (const change of [
+    (c) => { c.colour = 'warm'; },
+    (c) => { c.colour = []; },
+    (c) => { c.colour = { gain: [1, 1, 1] }; },
+    (c) => { c.colour.gain = [1, 1]; },
+    (c) => { c.colour.gain = [1, 1, 99]; },
+    (c) => { c.colour.gain = [1, 1, '1']; },
+    (c) => { c.colour.gain = [1, 1, null]; },
+    (c) => { c.colour.offset = [0, 0, 1e9]; },
+    (c) => { c.colour.offset = { 0: 0, 1: 0, 2: 0 }; },
+  ]) {
+    assert.throws(() => Project.parse(broken(change)), /Clip 1 in the project has a colour correction this app does not know/);
+  }
+});
+
 test('a project from before speeds and holds opens at normal speed', () => {
   const old = { app: 'video-editor', version: 1, fps: 16, clips: [{ file: 'a.mp4', frames: 10, first: 2, last: 5, reverse: true }] };
   assert.deepStrictEqual(Project.parse(JSON.stringify(old)).clips, [{ file: 'a.mp4', frames: 10, first: 2, last: 5, reverse: true, step: 1, times: 1, hold: false, fade: 0 }]);
