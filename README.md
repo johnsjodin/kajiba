@@ -6,6 +6,10 @@ A small browser tool for editing sound files for games. Vanilla JavaScript, no b
 
 Open `index.html` in Chrome (double-click it). Drop an audio file on the page or click Open.
 
+## Help
+
+`help.html` explains every control in plain words, with an example for each and worked jobs from start to finish. The Help button in the top bar and F1 open it in a new tab.
+
 ## Features
 
 - Cut: delete the selection, or keep only the selection
@@ -42,6 +46,7 @@ Split never replaces a file: if the folder already has a file with one of the na
 - Enter in a number box: apply the tool the box belongs to
 - Delete: delete selection
 - Ctrl+Z, Ctrl+Y: undo, redo. Ctrl+A: select all
+- F1: open the help page
 
 Opening or dropping another file is an undo step too: Ctrl+Z brings the previous sound back, with its edits. An export asks where to save before it starts encoding.
 

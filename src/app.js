@@ -1375,6 +1375,14 @@
     if (byMouse && ev.target instanceof HTMLSelectElement) ev.target.blur();
   });
 
+  // F1 opens the help page in a new tab, with or without a sound open, and
+  // from inside a box or a menu too: no control has a use of its own for it.
+  window.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'F1') return;
+    ev.preventDefault();
+    $('btn-help').click();
+  });
+
   // Space is play/stop wherever nothing else needs it: a tick box and a drop-down
   // with keyboard focus keep it, everything else gives it up. Swallowing both
   // keydown and keyup keeps a focused button from also being clicked.

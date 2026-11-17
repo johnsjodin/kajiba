@@ -1,0 +1,556 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Audio Editor: Help</title>
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="help.css">
+</head>
+<body>
+<header>
+  <h1>Audio Editor: Help</h1>
+  <div class="spacer"></div>
+  <a href="index.html">Back to the editor</a>
+</header>
+
+<div class="help-layout">
+<nav class="help-nav" aria-label="Contents">
+  <p>Contents</p>
+  <ul>
+    <li><a href="#about">What this is</a></li>
+    <li><a href="#start">Getting started</a></li>
+    <li><a href="#reference">Every control</a>
+      <ul>
+        <li><a href="#ref-header">The top bar</a></li>
+        <li><a href="#ref-generate">Generate</a></li>
+        <li><a href="#ref-channels">Channels</a></li>
+        <li><a href="#ref-split">Split</a></li>
+        <li><a href="#ref-cut">Cut</a></li>
+        <li><a href="#ref-silence">Silence</a></li>
+        <li><a href="#ref-fade">Fade and reverse</a></li>
+        <li><a href="#ref-loop">Seamless loop</a></li>
+        <li><a href="#ref-length">Length</a></li>
+        <li><a href="#ref-pitch">Pitch</a></li>
+        <li><a href="#ref-sound">The sound and playback</a></li>
+        <li><a href="#ref-export">Export</a></li>
+        <li><a href="#ref-filter">Filter</a></li>
+        <li><a href="#ref-echo">Echo</a></li>
+        <li><a href="#ref-reverb">Reverb</a></li>
+        <li><a href="#ref-crush">Bit crush</a></li>
+        <li><a href="#ref-mix">Mix in file</a></li>
+      </ul>
+    </li>
+    <li><a href="#workflows">Workflows</a>
+      <ul>
+        <li><a href="#flow-clean">Clean up a recording</a></li>
+        <li><a href="#flow-loop">A background sound that goes round</a></li>
+        <li><a href="#flow-beep">A computer beep from nothing</a></li>
+        <li><a href="#flow-split">One file per sound</a></li>
+        <li><a href="#flow-mix">Two sounds on top of each other</a></li>
+        <li><a href="#flow-room">Room and distance</a></li>
+        <li><a href="#flow-length">Longer, shorter, higher, lower</a></li>
+      </ul>
+    </li>
+    <li><a href="#formats">File formats</a></li>
+    <li><a href="#keys">Keyboard and mouse</a></li>
+    <li><a href="#limits">Limits</a></li>
+    <li><a href="#together">With the other editors</a></li>
+  </ul>
+</nav>
+
+<main class="help-main">
+
+<h2 id="about">What this is</h2>
+<p>Audio Editor changes one sound file at a time. It is made for the short sounds of a game: cut a recording down to the part you want, make it louder, quieter, longer, shorter, higher or lower, give it an echo or the sound of a room, make a background sound that can repeat for ever, or make a beep from nothing. The result is saved as a WAV or an MP3 file.</p>
+<p>It is not a studio: there is one sound and no tracks beside each other, and it is not for music production or for recordings of an hour.</p>
+
+<h2 id="start">Getting started</h2>
+<ol>
+  <li>Click <span class="ui">Open</span> and pick a sound file, or drop one on the page. The sound is drawn in the middle as a wave: time runs from left to right, and the taller the wave, the louder the sound at that moment. A stereo sound has two waves, left on top and right below.</li>
+  <li>Press <kbd>Space</kbd> to play and to stop. Click in the wave to put the cursor (the yellow line) where playback should start.</li>
+  <li>Drag across a part of the wave to select it. The selected part turns blue.</li>
+  <li>Use a tool: the left panel cuts and reshapes, the right panel has the effects. <kbd>Ctrl</kbd>+<kbd>Z</kbd> takes the last step back.</li>
+  <li>Click <span class="ui">WAV</span> under Export in the right panel. It asks where to save, then writes the file.</li>
+</ol>
+<p><b>The one rule to know:</b> a tool changes the selection if there is one, and otherwise the whole file. The top bar always says which: <i>Applies to: selection</i> or <i>Applies to: whole file</i>. To have nothing selected, click once in the wave. To select everything, double-click it.</p>
+<p>A few tools do not follow that rule, and their entries below say so: some need a selection and are greyed out without one (<span class="ui">Delete selection</span>, <span class="ui">Keep selection only</span>, <span class="ui">Mute selection</span>, <span class="ui">Fade in</span>, <span class="ui">Fade out</span>), some put something in at the cursor (<span class="ui">Insert</span>, <span class="ui">Insert at cursor</span>, <span class="ui">Mix in at cursor</span>), the Channels menu always changes the whole file, and Export saves the whole file unless <span class="ui">Selection only</span> is ticked.</p>
+<p>The file you opened is not changed by anything you do here. An export is a new file, and the name it proposes ends in <code>-edit</code>.</p>
+
+<h2 id="reference">Every control</h2>
+<p>In the order they stand on the page: the top bar and its menus, the left panel, the sound in the middle, the right panel. Names are written as on the buttons. Where a number box is described, the limits are what the box accepts; a value outside them is refused, the box gets a red edge, and the line at the bottom of the page says what the limits are.</p>
+<p>Pressing <kbd>Enter</kbd> in a number box does the same as clicking the button the box belongs to.</p>
+
+<h3 id="ref-header">The top bar</h3>
+<dl class="ref">
+  <dt data-for="btn-open">Open</dt>
+  <dd>Opens a sound file: WAV, MP3, OGG, FLAC, or anything else the browser can play. Dropping a file on the page does the same. If a sound is already open, the new one takes its place, and that counts as a step: <kbd>Ctrl</kbd>+<kbd>Z</kbd> brings the old sound back with its edits.
+    <p class="example"><b>Example:</b> you drop <code>door.wav</code> on the page by mistake while working on <code>steps.wav</code>. Press <kbd>Ctrl</kbd>+<kbd>Z</kbd> and the steps are back as they were.</p></dd>
+
+  <dt data-for="btn-undo btn-redo">Undo, Redo</dt>
+  <dd>Take the last change back, or put it in again (<kbd>Ctrl</kbd>+<kbd>Z</kbd>, <kbd>Ctrl</kbd>+<kbd>Y</kbd>). Every change to the sound is a step, and so is opening another file. The last 50 steps are kept. Moving the cursor, selecting, zooming and previewing are not steps.
+    <p class="example"><b>Example:</b> you try an echo, do not like it, and click <span class="ui">Undo</span>. Then you change your mind: <span class="ui">Redo</span> puts the echo back.</p></dd>
+</dl>
+<p>After the menus the top bar says <b>Applies to: whole file</b> or <b>Applies to: selection</b>. It is not a button: it tells you what the next tool will change.</p>
+<dl class="ref">
+  <dt data-for="gain-slider gain-db">Volume</dt>
+  <dd>How much louder or quieter to make the sound, set with the slider or typed in the box beside it. Nothing happens until you click <span class="ui">Apply gain</span>. The number is in decibels (dB), which count in steps rather than percent: 0 changes nothing, +6 makes the wave twice as tall, +12 four times, -6 half as tall, -20 a tenth. The slider goes from -24 to 24; the box takes -48 to 48.
+    <p class="example"><b>Example:</b> a footstep that is too loud beside the other sounds of the game: try -6. A whisper that is hard to hear: +6 or +12. A good first try is 3 or 6 in either direction.</p></dd>
+
+  <dt data-for="btn-gain">Apply gain</dt>
+  <dd>Makes the selection, or the whole file, louder or quieter by the number in the Volume box. The box then goes back to 0, so clicking twice at +6 is +12 in all. Nothing stops the wave from growing past the top and bottom of its lane. What sticks out is cut flat when you export, and that sounds harsh and crackly, so if the wave touches the edges, take the step back or use <span class="ui">Normalize</span>.
+    <p class="example"><b>Example:</b> the second word of a line is much louder than the rest. Select that word, set Volume to -4 and click <span class="ui">Apply gain</span>.</p></dd>
+
+  <dt data-for="btn-normalize">Normalize</dt>
+  <dd>Makes the sound as loud as it can be without being cut: it finds the loudest moment in the selection, or in the whole file, and changes the volume of all of it by the same amount so that this moment reaches just under full (98 percent). A quiet recording gets louder; a sound that has grown past full comes back down. The balance inside the sound stays the same. Since it only looks at the loudest moment, a recording with one loud bang and otherwise quiet talk stays quiet. On pure silence it says so and does nothing.
+    <p class="example"><b>Example:</b> a recording from a phone where the wave is a thin line in the middle. With nothing selected, click <span class="ui">Normalize</span> and the wave fills the lane.</p></dd>
+</dl>
+<p>Last in the top bar is <b>Help</b>, which opens this page in a new tab (<kbd>F1</kbd>).</p>
+
+<h3 id="ref-generate">Generate</h3>
+<p>A menu in the top bar. It makes a sound from nothing: a beep, a tone that slides up or down, or hiss. Good for clicks, alarms, lasers and computer sounds. It works with no file open.</p>
+<dl class="ref">
+  <dt data-for="gen-wave">Wave</dt>
+  <dd>The character of the tone. <b>Sine</b> is soft and pure, like a whistle or a tuning fork. <b>Square</b> is hollow and buzzy, the beep of an old computer or game console. <b>Saw</b> is the sharpest and brightest buzz. <b>Triangle</b> is in between sine and square: soft with a little edge. <b>Noise</b> is hiss with no pitch at all, like a radio between stations, and is new each time; with Noise the two pitch boxes are greyed out.
+    <p class="example"><b>Example:</b> Square for a menu click or an alarm, Sine for a soft notification, Noise as the raw material for wind, steam or an explosion. The page starts on Square.</p></dd>
+
+  <dt data-for="gen-seconds">Seconds</dt>
+  <dd>How long the sound is, from 0.01 to 600 seconds. The sound starts and stops with a tiny fade of its own (two thousandths of a second), so that it does not click.
+    <p class="example"><b>Example:</b> 0.05 is a tick, 0.2 (the starting value) is a short beep, 1 is a long tone.</p></dd>
+
+  <dt data-for="gen-freq gen-freq-end">From (Hz), To (Hz)</dt>
+  <dd>The pitch, in hertz: a low number is a deep tone, a high number a bright one. Doubling the number is one octave up. <span class="ui">From (Hz)</span> is the pitch the tone starts at. Leave <span class="ui">To (Hz)</span> empty (it then reads <i>same</i>) for a steady tone; type another pitch there and the tone slides evenly from the first to the second over its whole length. Both take 20 up to a little under half the sound's sample rate: 19845 for a sound at 44100 Hz.
+    <p class="example"><b>Example:</b> 100 is a low hum, 440 is the A that orchestras tune to, 880 (the starting value) is a clear beep, 4000 is piercing. From 1800 to 200 over 0.3 seconds is a laser shot; from 300 to 1200 over 0.5 seconds is a rising "power up".</p></dd>
+
+  <dt data-for="gen-level">Level (%)</dt>
+  <dd>How loud, from 1 to 100. 100 is as loud as a sound can be, and the wave then fills its lane; 50 is half that height.
+    <p class="example"><b>Example:</b> 50 (the starting value) leaves room to add an effect afterwards. 10 is quiet, for a sound that will lie under others.</p></dd>
+
+  <dt data-for="btn-gen-preview btn-generate">Preview, Insert at cursor</dt>
+  <dd><span class="ui">Preview</span> plays the sound as set, without putting it anywhere. <span class="ui">Insert at cursor</span> puts it into the open sound at the cursor, or at the start of the selection; what comes after moves later, nothing is replaced, and the new part is left selected. With no file open it becomes a new sound of its own, called <code>generated.wav</code>, in mono at 44100 Hz.
+    <p class="example"><b>Example:</b> for a double beep, insert a 0.1 second beep, press <kbd>End</kbd>, insert 0.05 seconds of silence (see <a href="#ref-silence">Silence</a>), press <kbd>End</kbd> again, and insert the beep once more.</p></dd>
+</dl>
+
+<h3 id="ref-channels">Channels</h3>
+<p>A menu in the top bar. Mono is one channel: the same sound in both ears. Stereo is two, left and right, which can differ. The line under the wave says which the open sound is, after <i>Format</i>. These three buttons always change the whole file, also when something is selected, and each is greyed out when it has nothing to do.</p>
+<dl class="ref">
+  <dt data-for="btn-mono">Make mono</dt>
+  <dd>Mixes left and right into one channel. A WAV file becomes half the size. Sounds that the game places in the world itself (a footstep to the left, a door behind you) should usually be mono.
+    <p class="example"><b>Example:</b> a stereo recording of a door slam for a 3D game: make it mono and let the game decide which ear it comes from.</p></dd>
+
+  <dt data-for="btn-stereo">Make stereo</dt>
+  <dd>Gives a mono sound a left and a right channel that are the same. It sounds no different; it is for when a program or a game demands a stereo file, or before you mix a stereo sound into it.
+    <p class="example"><b>Example:</b> a generated beep is mono. Make it stereo before you use <span class="ui">Mix in at cursor</span> to lay stereo rain on top, or the rain becomes mono too.</p></dd>
+
+  <dt data-for="btn-swap">Swap left and right</dt>
+  <dd>What was in the left ear is now in the right, and the other way round. Only for stereo sounds.
+    <p class="example"><b>Example:</b> a car passes from left to right in the recording, and the game needs it to pass from right to left.</p></dd>
+</dl>
+
+<h3 id="ref-split">Split</h3>
+<p>A menu in the top bar, for a recording with several sounds and pauses between them: ten footsteps, five door knocks, a row of spoken lines. It finds each sound and saves it as a file of its own. It looks in the selection if there is one, otherwise in the whole file.</p>
+<dl class="ref">
+  <dt data-for="split-db">Quieter than (dB)</dt>
+  <dd>What counts as silence: anything quieter than this. The number is in decibels below full volume, from -90 to -6, so -60 is very quiet (a thousandth of full) and -20 is clearly audible (a tenth). Set it just above the hiss of the recording.
+    <p class="example"><b>Example:</b> -50 (the starting value) suits a clean recording. If a recording with background hiss comes out as one single piece, the hiss is louder than -50: try -40 or -30. If the quiet tails of the sounds are cut off, go lower: -60.</p></dd>
+
+  <dt data-for="split-pause">Pause at least (s)</dt>
+  <dd>How long a silence must be to count as the gap between two sounds, from 0.01 to 60 seconds. A shorter silence stays inside its piece.
+    <p class="example"><b>Example:</b> 0.2 (the starting value) splits footsteps and knocks. Spoken lines have small pauses between the words: use 0.5 or 1, or each word becomes a file.</p></dd>
+
+  <dt data-for="btn-split-find">Find pieces</dt>
+  <dd>Marks every piece it finds with a yellow bar along the top of the wave, and says how many there are, so that you can see where the cuts will be before anything is saved. Nothing in the sound is changed. Each piece gets a sliver of room on both sides (five thousandths of a second), and a blip shorter than a hundredth of a second is not counted as a piece. More than 999 pieces is refused as a wrong setting. The menu covers part of the wave while it is open; press <kbd>Escape</kbd> to see all the bars.
+    <p class="example"><b>Example:</b> a recording of eight knocks shows eleven bars, because three knocks have a soft second bounce. Raise <span class="ui">Pause at least (s)</span> to 0.4 and click <span class="ui">Find pieces</span> again: eight bars.</p></dd>
+
+  <dt data-for="btn-split-save">Save pieces</dt>
+  <dd>Asks for a folder and saves every marked piece there as a WAV file, named after the sound with a number: <code>knocks-01.wav</code>, <code>knocks-02.wav</code> and so on. Nothing in the folder is ever replaced: if a file with one of those names is already there, nothing at all is saved and the line at the bottom says which file was in the way. The button is greyed out until pieces have been found, and again as soon as the sound is changed, since the bars then no longer fit: click <span class="ui">Find pieces</span> again.
+    <p class="example"><b>Example:</b> make a new, empty folder called <code>knocks</code> in the save dialog and choose it. Eight files appear in it.</p></dd>
+</dl>
+
+<h3 id="ref-cut">Cut</h3>
+<p>The left panel starts here. Both buttons need a selection.</p>
+<dl class="ref">
+  <dt data-for="btn-delete">Delete selection</dt>
+  <dd>Removes the selected part (<kbd>Delete</kbd>). What comes after it moves up, so the sound gets shorter.
+    <p class="example"><b>Example:</b> a cough in the middle of a line: drag across the cough and press <kbd>Delete</kbd>.</p></dd>
+
+  <dt data-for="btn-crop">Keep selection only</dt>
+  <dd>The opposite: removes everything except the selected part.
+    <p class="example"><b>Example:</b> a ten second recording where only one bark of the dog is any good: drag across that bark, press <kbd>Space</kbd> to hear that the selection is right, and click <span class="ui">Keep selection only</span>.</p></dd>
+</dl>
+
+<h3 id="ref-silence">Silence</h3>
+<dl class="ref">
+  <dt data-for="trim-db btn-trim">Quieter than (dB), Trim silence</dt>
+  <dd><span class="ui">Trim silence</span> cuts away the quiet before the first sound and after the last one, in the selection or in the whole file. Silence in the middle is left alone. <span class="ui">Quieter than (dB)</span> says what counts as quiet, from -90 to -6, the same way as in <a href="#ref-split">Split</a>: a lower number, like -60, counts less as silence and trims less; a higher number, like -30, trims more. The cut is made exactly where the sound first rises over that level and where it last sinks under it, so a sound that dies away slowly loses the very end of its tail; go lower if you hear that. If it says there is no silence at the ends, the background hiss is louder than the level: go higher.
+    <p class="example"><b>Example:</b> a recording with half a second of nothing before a door slam and a second after it. With nothing selected and -50 (the starting value), <span class="ui">Trim silence</span> leaves a file that starts on the slam. In a game the sound then plays the moment it is asked for.</p></dd>
+
+  <dt data-for="silence-seconds btn-insert-silence">Seconds, Insert</dt>
+  <dd>Puts a pause of that many seconds (0.01 to 600) into the sound at the cursor, or at the start of the selection. What comes after moves later, so the sound gets longer, and the new pause is left selected.
+    <p class="example"><b>Example:</b> two words that come too close: click between them and insert 0.3. For a pause at the very end, press <kbd>End</kbd> first. The starting value is 0.5.</p></dd>
+
+  <dt data-for="btn-mute">Mute selection</dt>
+  <dd>Makes the selected part silent without removing it: the sound keeps its length and everything after stays where it was. Needs a selection.
+    <p class="example"><b>Example:</b> a click between two footsteps that must keep their timing: drag across the click and mute it.</p></dd>
+</dl>
+
+<h3 id="ref-fade">Fade and reverse</h3>
+<dl class="ref">
+  <dt data-for="btn-fade-in btn-fade-out">Fade in, Fade out</dt>
+  <dd><span class="ui">Fade in</span> makes the selected part start silent and grow evenly to its full volume by the end of the selection. <span class="ui">Fade out</span> is the opposite: full volume at the start of the selection, silence at its end. The length of the fade is the length of what you select, so both need a selection. Select only the part that should fade, not the whole sound, unless you want the whole sound to swell or die away.
+    <p class="example"><b>Example:</b> a sound cut out of a longer recording often starts and stops with a small click. Select the first hundredth of a second (0.01) and click <span class="ui">Fade in</span>, then the last few hundredths and click <span class="ui">Fade out</span>: the clicks are gone and nobody hears the fades. For music that should die away, select the last two seconds instead.</p></dd>
+
+  <dt data-for="btn-reverse">Reverse</dt>
+  <dd>Turns the selection, or the whole file, back to front, so that it plays backwards. Sounds that die away, like a cymbal or a bell, turn into sounds that swell up and stop dead.
+    <p class="example"><b>Example:</b> a reversed cymbal crash is the classic "something is about to happen" swell. A reversed word sounds like an alien language.</p></dd>
+</dl>
+
+<h3 id="ref-loop">Seamless loop</h3>
+<p>For a background sound that a game plays round and round: rain, wind, an engine, the hum of a room. Played like that, an ordinary recording gives a click or a jump every time the end is followed by the start. This tool removes it.</p>
+<dl class="ref">
+  <dt data-for="loop-seconds btn-seamless">Crossfade (s), Make seamless loop</dt>
+  <dd>Takes the last part of the sound, as long as <span class="ui">Crossfade (s)</span> says, and blends it into the beginning: the end fades out while the beginning fades in on top of it. That last part is then cut off, so the sound gets that much shorter, and its new last moment runs straight on into its first. It works on the selection if there is one, otherwise on the whole file. The crossfade is from 0.01 to 60 seconds and at most half of the sound. A short one can be heard as a quick change; a long one is smoother but uses up more of the sound. The beginning of the result is a blend, so this is for sounds that repeat, not for sounds played once.
+    <p class="example"><b>Example:</b> ten seconds of rain with a crossfade of 0.5 (the starting value) becomes 9.5 seconds that repeat without a click. For slow sounds like wind, try 1 or 2. Tick <span class="ui">Loop</span> under the wave and press <kbd>Space</kbd> to listen to the join; see <a href="#flow-loop">the workflow</a>.</p></dd>
+</dl>
+
+<h3 id="ref-length">Length</h3>
+<p>Makes the selection, or the whole file, longer or shorter. Longer means slower, shorter means faster.</p>
+<dl class="ref">
+  <dt data-for="len-keep-pitch">Keep pitch</dt>
+  <dd>Ticked (as the page starts): only the speed changes. A voice made shorter talks faster but is still the same voice. Unticked: the pitch follows the speed, like a tape or a record played at the wrong speed. Shorter is then also higher and thinner, longer is deeper and heavier: half the length is one octave up, twice the length one octave down.
+    <p class="example"><b>Example:</b> a spoken line that must fit in two seconds: leave it ticked. A small dog's bark that should belong to a huge beast: untick it and make the bark 150 percent long, which makes it slower and deeper at once.</p></dd>
+
+  <dt data-for="len-percent len-slider">Percent</dt>
+  <dd>The new length compared with the length now, typed in the box or set with the slider beside it: 100 changes nothing, 50 is half as long (twice as fast), 200 is twice as long (half as fast). The slider goes from 25 to 400; the box takes 10 to 1000.
+    <p class="example"><b>Example:</b> footsteps that sound sluggish: 85. A short whoosh that should feel heavier: 130. Small changes, between about 70 and 150, keep the sound most like itself.</p></dd>
+
+  <dt data-for="len-seconds">Seconds</dt>
+  <dd>The same thing, given as the length you want to end up with. The box shows how long the selection, or the whole file, will be at the percent set; type a number and the percent follows. What you type is used exactly, also when the percent beside it is shown rounded. The limits are the same as for Percent: between a tenth of the length now and ten times it.
+    <p class="example"><b>Example:</b> an animation lasts 1.5 seconds and its sound is 1.82 seconds long. Type 1.5 and click <span class="ui">Apply</span>.</p></dd>
+
+  <dt data-for="btn-length">Apply</dt>
+  <dd>Changes the length to what is set. Percent then goes back to 100. With <span class="ui">Keep pitch</span> ticked this is heavy work: on a long sound the page stands still until it is done.
+    <p class="example"><b>Example:</b> to speed up one slow word in a line, select the word, set 80 and click <span class="ui">Apply</span>. The rest of the line moves up to meet it.</p></dd>
+</dl>
+
+<h3 id="ref-pitch">Pitch</h3>
+<p>Makes the selection, or the whole file, sound higher or lower without changing how long it is.</p>
+<dl class="ref">
+  <dt data-for="pitch-semitones pitch-slider">Semitones</dt>
+  <dd>How far up or down, typed in the box or set with the slider beside it. A semitone is the step from one piano key to the next, so 12 is one octave higher, -12 one octave lower, and 0 changes nothing. Half steps are allowed. The slider goes from -12 to 12; the box takes -24 to 24.
+    <p class="example"><b>Example:</b> a voice at -3 sounds like a larger person, at +4 like a smaller or younger one, at +12 like a cartoon mouse. To get three different footsteps out of one, save it at -2, 0 and +2.</p></dd>
+
+  <dt data-for="btn-pitch">Apply</dt>
+  <dd>Changes the pitch by the semitones set. The box then goes back to 0. This is the slowest tool in the app: on a sound of a minute the page can stand still for many seconds while it works.
+    <p class="example"><b>Example:</b> a coin sound used for both small and large rewards: select nothing, set 5, click <span class="ui">Apply</span>, and export the brighter one as the small reward.</p></dd>
+</dl>
+
+<h3 id="ref-sound">The sound and playback</h3>
+<p>The middle of the page. The ruler along the top of the wave counts seconds. The yellow line is the cursor, the blue area is the selection, and the red line shows where playback is. The mouse and the keys that work here are listed under <a href="#keys">Keyboard and mouse</a>.</p>
+<dl class="ref">
+  <dt data-for="btn-play">Play</dt>
+  <dd>Plays the selection, and stops at its end. With nothing selected it plays from the cursor to the end of the sound (<kbd>Space</kbd>). While it plays the button reads Stop. Clicking in the wave while it plays starts again from where you clicked.
+    <p class="example"><b>Example:</b> to check a selection before you delete it, press <kbd>Space</kbd>: you hear exactly what will go.</p></dd>
+
+  <dt data-for="btn-to-start">To start</dt>
+  <dd>Moves the cursor to the very beginning and drops the selection (<kbd>Home</kbd>). If the sound is playing, it starts again from the beginning.</dd>
+
+  <dt data-for="loop">Loop</dt>
+  <dd>Ticked: playback does not stop at the end but goes round, repeating the selection, or the whole sound when nothing is selected, until you stop it. Tick it before you press Play; ticking it while the sound plays changes nothing until the next time you start.
+    <p class="example"><b>Example:</b> tick it and play a background sound to hear whether its end meets its start without a click.</p></dd>
+
+  <dt data-for="btn-zoom-fit btn-zoom-sel">Show all, Zoom to selection</dt>
+  <dd><span class="ui">Show all</span> zooms out so that the whole sound is in view. <span class="ui">Zoom to selection</span> zooms in so that the selection fills the view, and needs a selection. The mouse wheel zooms too, around the pointer, and the bar under the wave scrolls sideways.
+    <p class="example"><b>Example:</b> to cut exactly at the start of a word, select roughly around it, click <span class="ui">Zoom to selection</span>, and drag the edge of the selection to where the wave starts to grow.</p></dd>
+</dl>
+<p>The line under the buttons reads out where you are: <b>Cursor</b> is the place of the cursor, <b>Selection</b> is where the selection starts and ends and how many seconds it is, <b>Length</b> is the length of the whole sound, and <b>Format</b> is its sample rate and whether it is mono or stereo. Times are written as minutes, seconds and thousandths: <i>0:01.250</i> is one and a quarter seconds. The line at the very bottom of the page says what was last done, or what went wrong.</p>
+
+<h3 id="ref-export">Export</h3>
+<p>The right panel starts here. Export saves the sound as a new file. It asks where to save first, proposing the name of the file you opened with <code>-edit</code> added, and then writes the file.</p>
+<dl class="ref">
+  <dt data-for="export-selection">Selection only</dt>
+  <dd>Ticked: only the selected part is saved. Unticked (as the page starts): the whole sound is saved, whatever is selected. It can only be ticked while there is a selection, and unticks itself when the selection is gone.
+    <p class="example"><b>Example:</b> one good scream in a long recording: select it, tick <span class="ui">Selection only</span>, click <span class="ui">WAV</span>. The recording itself stays open and whole, ready for the next piece.</p></dd>
+
+  <dt data-for="btn-export-wav">WAV</dt>
+  <dd>Saves as a WAV file: the sound exactly as it is here (16 bit, at the sound's own sample rate, mono or stereo as it is), in a larger file. This is the usual choice for sound effects in a game.
+    <p class="example"><b>Example:</b> one second of mono sound at 44100 Hz is about 88 kB as WAV; stereo is twice that.</p></dd>
+
+  <dt data-for="btn-export-mp3 mp3-bitrate">MP3</dt>
+  <dd>Saves as an MP3 file: a much smaller file where a little of the sound is thrown away. The list beside the button sets the quality in kilobits per second, 128, 192 (as the page starts) or 320: a higher number sounds better and gives a larger file. See <a href="#formats">File formats</a> for when to pick which.
+    <p class="example"><b>Example:</b> a three minute piece of music is about 4.3 MB at 192 kbps, against about 32 MB as a stereo WAV. For music, 192 is a good middle; for a spoken line where size matters, 128 is enough.</p></dd>
+</dl>
+
+<h3 id="ref-filter">Filter</h3>
+<p>Takes away the deepest part of the sound, the brightest part, or both. Without the deep part a sound gets thinner and cleaner; without the bright part it gets duller, as if heard through a wall. It works on the selection if there is one, otherwise on the whole file.</p>
+<dl class="ref">
+  <dt data-for="filter-bass-on filter-bass">Cut bass below</dt>
+  <dd>Tick the box (it is ticked as the page starts) and everything deeper than the number in the box after it is removed. The number is a pitch in hertz, where low numbers are deep sounds: it takes 20 up to a little under half the sound's sample rate. The cut is steep but not a wall: sound just under the number is weakened, and sound at half the number is almost gone.
+    <p class="example"><b>Example:</b> 100 (the starting value), or anything from 80 to 150, takes away rumble, wind thumps on the microphone and mains hum without touching a voice. 300 makes a voice thin; 1000 leaves only a tinny rattle, like sound leaking from headphones.</p></dd>
+
+  <dt data-for="filter-treble-on filter-treble">Cut treble above</dt>
+  <dd>Tick the box (it is not ticked as the page starts) and everything brighter than the number in the box after it is removed. The same kind of number, with the same limits. With both boxes ticked only the band between the two numbers is left, and the bass number must then be the lower one.
+    <p class="example"><b>Example:</b> 8000 (the starting value) takes the top off hiss and sharp "s" sounds and leaves the rest much as it was. 2000 is clearly dull; 500 is music from the flat next door, or a voice behind a door. Both ticked, with 300 and 3400, is a voice on a telephone or a radio.</p></dd>
+
+  <dt data-for="btn-filter-preview btn-filter">Preview, Apply</dt>
+  <dd><span class="ui">Preview</span> plays what the result would sound like, at most the first 15 seconds of it, without changing anything. <span class="ui">Apply</span> makes the change. A box that is not ticked is ignored, and with neither ticked there is nothing to do.
+    <p class="example"><b>Example:</b> tick <span class="ui">Cut treble above</span>, type 800, click <span class="ui">Preview</span>; too dull, so type 1500 and preview again; when it sounds like the room next door, click <span class="ui">Apply</span>.</p></dd>
+</dl>
+
+<h3 id="ref-echo">Echo</h3>
+<p>Repeats the sound after itself, quieter each time, like a shout against a cliff: hello, hello, hello. The sound itself stays as it is and the repeats are added on top. It works on the selection if there is one, otherwise on the whole file.</p>
+<dl class="ref">
+  <dt data-for="echo-delay">Delay (s)</dt>
+  <dd>The time between the repeats, from 0.01 to 5 seconds. Long delays give separate, countable repeats; short ones come so close that they melt together with the sound.
+    <p class="example"><b>Example:</b> 0.25 (the starting value) is a clear, quick echo. 0.5 to 1 is a canyon or a large empty hall. Around 0.1 is the slap of a tiled bathroom. Under 0.05 the repeats are no longer heard one by one.</p></dd>
+
+  <dt data-for="echo-feedback">Feedback (%)</dt>
+  <dd>How loud each repeat is compared with the one before it, from 0 to 95, and so how many repeats there are before they have died away. 0 gives one single repeat. A high number gives many.
+    <p class="example"><b>Example:</b> at 40 (the starting value) each repeat is 40 percent as loud as the one before, so the third is down to a sixth of the first: a handful of repeats and it is over. At 20 the second repeat is a fifth as loud as the first and the third is hardly there. At 80 the tenth repeat is still about an eighth as loud as the first, and at 95 they hardly get quieter at all.</p></dd>
+
+  <dt data-for="echo-mix">Mix (%)</dt>
+  <dd>How loud the echoes are against the sound itself, from 1 to 100. It sets the first repeat: at 100 it is as loud as the sound, at 50 half as loud, and the ones after it get quieter from there. Since the echoes are added on top, a high mix makes everything louder and muddier.
+    <p class="example"><b>Example:</b> 50 (the starting value) is an echo that is clearly there. 15 to 30 is an echo you sense more than hear, which is usually what a game sound needs. Keep it low and raise it only if the echo is lost.</p></dd>
+
+  <dt data-for="echo-tail">Ring out</dt>
+  <dd>Ticked (as the page starts): the echoes carry on after the end of the sound until they have died away, for at most ten seconds, and the sound gets longer by that much. Unticked: they are cut off where the sound ends, and the length stays the same. If the echo is put on a selection in the middle of a sound, the echoes that carry on are laid on top of what follows; nothing is pushed later.
+    <p class="example"><b>Example:</b> a single shout that should echo away into nothing: leave it ticked. A loop that must keep its exact length: untick it.</p></dd>
+
+  <dt data-for="btn-echo-preview btn-echo">Preview, Apply</dt>
+  <dd><span class="ui">Preview</span> plays the result, at most the first 15 seconds of it, without changing anything. <span class="ui">Apply</span> adds the echo to the sound.
+    <p class="example"><b>Example:</b> to put an echo on only the last word of a line, select that word, preview, and apply: the word echoes on over the silence after it.</p></dd>
+</dl>
+
+<h3 id="ref-reverb">Reverb</h3>
+<p>Makes the sound as if it were played in a room, a hall or a cave. A room answers with thousands of small echoes that melt into a soft cloud of sound after each noise; that cloud is the reverb. A sound without it seems to be right at your ear, in a place with no walls. It works on the selection if there is one, otherwise on the whole file.</p>
+<dl class="ref">
+  <dt data-for="room-decay">Decay (s)</dt>
+  <dd>How long the room sound takes to die away after the sound has stopped, from 0.1 to 10 seconds. This is what tells a small room from a large one more than anything else.
+    <p class="example"><b>Example:</b> 0.3 to 0.5 is a furnished room. 1.5 (the starting value) is a large room or a stairwell. 3 to 5 is a church or a cave. 10 is an endless cavern.</p></dd>
+
+  <dt data-for="room-size">Size (%)</dt>
+  <dd>How large the room is, from 50 to 200: how far apart its walls are. In a small room the first answers come at once and close together; in a large one they come later and further apart.
+    <p class="example"><b>Example:</b> 50 is a small room, 100 (the starting value) a middle-sized one, 200 a hall. Change it together with Decay: 50 with a decay of 0.4 is a closet, 200 with a decay of 4 a cathedral.</p></dd>
+
+  <dt data-for="room-mix">Mix (%)</dt>
+  <dd>How much room there is against the sound itself, from 1 to 100. Here the two are weighed against each other: at 30 you get 70 parts of the sound and 30 parts of room, and at 100 only the room is left and the sound itself is gone. More room is also how far away the sound seems to be.
+    <p class="example"><b>Example:</b> 10 to 20 is someone close to you in a room. 30 (the starting value) is across the room. 60 is at the far end of a hall. Above that, words get hard to make out.</p></dd>
+
+  <dt data-for="room-tail">Ring out</dt>
+  <dd>Ticked (as the page starts): the room sound carries on after the end of the sound for as long as Decay says, and the sound gets longer by that much. Unticked: it is cut off where the sound ends. As with Echo, the part that carries on from a selection is laid on top of what follows.
+    <p class="example"><b>Example:</b> a door slam in a hall should ring on after the slam: leave it ticked. Cutting it off sounds like the hall was switched off.</p></dd>
+
+  <dt data-for="btn-room-preview btn-room">Preview, Apply</dt>
+  <dd><span class="ui">Preview</span> plays the result, at most the first 15 seconds of it, without changing anything. <span class="ui">Apply</span> adds the room to the sound.
+    <p class="example"><b>Example:</b> preview a footstep with Decay 0.4 and Mix 20 for a corridor, then with Decay 3 and Mix 40 for a cave, and apply the one that fits the level.</p></dd>
+</dl>
+
+<h3 id="ref-crush">Bit crush</h3>
+<p>Makes the sound rough, grainy and cheap, like an old game console, a toy or a bad radio link. It does so by storing the sound as coarsely as old machines did. It works on the selection if there is one, otherwise on the whole file.</p>
+<dl class="ref">
+  <dt data-for="crush-bits">Bits</dt>
+  <dd>How finely the height of the wave is stored, from 1 to 16. Fewer bits means fewer steps between silence and full volume, and the wave turns into a staircase, which is heard as a gritty buzz around the sound. At few bits the quietest parts fall under the lowest step and become silent, so a quiet sound should be made loud first.
+    <p class="example"><b>Example:</b> 16 changes nothing. 8 (the starting value) is an old console: a little grit, most easily heard in quiet parts. 4 is very harsh. 2 leaves little but a rasp. Click <span class="ui">Normalize</span> before you crush.</p></dd>
+
+  <dt data-for="crush-rate">Sample rate (Hz)</dt>
+  <dd>How often the wave is measured each second, from 500 to 192000. A lower number makes the sound duller and adds a metallic, ringing edge. A number at or above the sound's own rate (see <i>Format</i> under the wave) changes nothing. Only the sound is changed: the file keeps its own rate, so it plays, mixes and exports as usual.
+    <p class="example"><b>Example:</b> 11000 (the starting value) is an early computer sound card. 4000 is a cheap toy or a walkie-talkie. 1000 is hardly recognisable. To crush only the bits, type 192000 here; to change only this, type 16 in <span class="ui">Bits</span>.</p></dd>
+
+  <dt data-for="btn-crush-preview btn-crush">Preview, Apply</dt>
+  <dd><span class="ui">Preview</span> plays the result, at most the first 15 seconds of it, without changing anything. <span class="ui">Apply</span> makes the change.
+    <p class="example"><b>Example:</b> a clean recorded "game over" with Bits 6 and Sample rate 8000 sounds as if an arcade machine said it.</p></dd>
+</dl>
+
+<h3 id="ref-mix">Mix in file</h3>
+<p>Lays another sound on top of the open one, so that both are heard at the same time: rain over a voice, a clink on top of a thud.</p>
+<dl class="ref">
+  <dt data-for="btn-mix-choose">Choose file</dt>
+  <dd>Picks the other sound file. Its name is shown beside the button and it stays chosen until you choose another, so it can be mixed in several times. It is fitted to the open sound: a mono file mixed into a stereo sound is heard in both ears, and a stereo file mixed into a mono sound becomes mono.
+    <p class="example"><b>Example:</b> the open sound is a sword swing; choose <code>clang.wav</code> to lay the hit on top of it.</p></dd>
+
+  <dt data-for="mix-level">Level (%)</dt>
+  <dd>How loud the other sound is laid in, from 1 to 400: 100 is as it is in its file, 50 half as loud, 200 twice as loud.
+    <p class="example"><b>Example:</b> 100 (the starting value) when both sounds matter equally. 30 for rain that should lie behind a voice.</p></dd>
+
+  <dt data-for="btn-mix">Mix in at cursor</dt>
+  <dd>Lays the chosen sound on top of the open one, starting at the cursor, or at the start of the selection. Nothing is moved or replaced, and a selection does not limit it: the other sound is laid in at its full length. If it runs past the end, the open sound gets longer. The button is greyed out until a file is open and another is chosen. Two sounds on top of each other are louder than each alone and can go past full volume: look at the wave afterwards, and see <a href="#flow-mix">the workflow</a>.
+    <p class="example"><b>Example:</b> click in the wave 0.2 seconds into the sword swing, where the blade should hit, and click <span class="ui">Mix in at cursor</span>. Too early? <kbd>Ctrl</kbd>+<kbd>Z</kbd>, click a little later, and mix in again.</p></dd>
+</dl>
+
+<h2 id="workflows">Workflows</h2>
+<p>Whole jobs from start to finish, each with the buttons in the order you press them.</p>
+
+<section class="flow" id="flow-clean">
+<h3>Clean up a recording</h3>
+<p>You recorded a sound, and the file has dead air at both ends, is too quiet, and clicks when it starts.</p>
+<ol>
+  <li>Click <span class="ui">Open</span> and pick the recording. Make sure the top bar says <i>Applies to: whole file</i>; if not, click once in the wave.</li>
+  <li>Under Silence, click <span class="ui">Trim silence</span>. The quiet before and after the sound is gone. If it says there is no silence to trim, the hiss of the recording is louder than the level: change <span class="ui">Quieter than (dB)</span> from -50 to -40 and click again.</li>
+  <li>Click <span class="ui">Normalize</span> in the top bar. The wave now fills its lane.</li>
+  <li>Press <kbd>Home</kbd>, then hold <kbd>Shift</kbd> and click a hair to the right of the start, so that <i>Selection</i> under the wave shows about 0.01 seconds. Zoom in with the mouse wheel if that is hard to hit. Click <span class="ui">Fade in</span>.</li>
+  <li>Press <kbd>End</kbd>, hold <kbd>Shift</kbd> and click a little before the end, about 0.05 seconds, and click <span class="ui">Fade out</span>.</li>
+  <li>Press <kbd>Home</kbd> and <kbd>Space</kbd> to listen.</li>
+  <li>Under Export, click <span class="ui">WAV</span>, with <span class="ui">Selection only</span> not ticked.</li>
+</ol>
+<p>If there is a low rumble in the recording, tick <span class="ui">Cut bass below</span> under Filter with 100 and click its <span class="ui">Apply</span> before step 3.</p>
+</section>
+
+<section class="flow" id="flow-loop">
+<h3>A background sound that goes round without a click</h3>
+<p>You have a recording of rain, and the game should play it over and over for as long as the player is outdoors.</p>
+<ol>
+  <li>Open the recording. If only a part of it is even and free of single loud events, drag across that part and click <span class="ui">Keep selection only</span>: a bird call that comes back every eight seconds gives the loop away.</li>
+  <li>Click once in the wave so that nothing is selected.</li>
+  <li>Under Seamless loop, type 0.5 in <span class="ui">Crossfade (s)</span> and click <span class="ui">Make seamless loop</span>. The sound is now half a second shorter.</li>
+  <li>Tick <span class="ui">Loop</span> under the wave, and then press <kbd>Space</kbd>.</li>
+  <li>Listen for the join: it is the moment the red line jumps from the right edge back to the left. Let it go round several times, and close your eyes for one of them. You should not be able to tell when it happens.</li>
+  <li>If you can hear the rain change character at the join, press <kbd>Ctrl</kbd>+<kbd>Z</kbd>, type a longer crossfade, 1 or 2, and make the loop again.</li>
+  <li>Export with <span class="ui">WAV</span>.</li>
+</ol>
+<p>Export loops as WAV. An MP3 made here comes back about 40 thousandths of a second longer, with a sliver of silence at its start and at its end, and that gap brings the click back.</p>
+</section>
+
+<section class="flow" id="flow-beep">
+<h3>A computer beep from nothing</h3>
+<p>The game needs a rough little beep for when a terminal accepts a command, and you have no recording.</p>
+<ol>
+  <li>With no file open, click <span class="ui">Generate</span> in the top bar.</li>
+  <li>Set <span class="ui">Wave</span> to Sine, <span class="ui">Seconds</span> to 0.15, <span class="ui">From (Hz)</span> to 880, leave <span class="ui">To (Hz)</span> empty, and set <span class="ui">Level (%)</span> to 50.</li>
+  <li>Click <span class="ui">Preview</span> to hear it. Change the pitch until you like it, then click <span class="ui">Insert at cursor</span>. The beep is now a sound of its own.</li>
+  <li>Click <span class="ui">Normalize</span>, so that the crush has the whole height of the wave to work on.</li>
+  <li>Under Bit crush, type 4 in <span class="ui">Bits</span> and 8000 in <span class="ui">Sample rate (Hz)</span>. Click its <span class="ui">Preview</span>, then its <span class="ui">Apply</span>. The soft tone now has the buzz of an old machine.</li>
+  <li>Press <kbd>End</kbd>, hold <kbd>Shift</kbd> and click about a third of the way from the end, and click <span class="ui">Fade out</span>. The beep now dies away instead of stopping dead.</li>
+  <li>Export with <span class="ui">WAV</span>.</li>
+</ol>
+<p>A sine is used because the crush is heard best on a soft wave; a square wave is already as rough as it gets, and few bits change it little. For a beep that rises, type 1760 in <span class="ui">To (Hz)</span> in step 2. For an error sound, use Square at 220 for 0.3 seconds.</p>
+</section>
+
+<section class="flow" id="flow-split">
+<h3>One recording with many sounds becomes one file per sound</h3>
+<p>You recorded ten footsteps in a row in one file, and the game wants ten files to pick from.</p>
+<ol>
+  <li>Open the recording. Do any cleaning that all the sounds need now (<span class="ui">Normalize</span>, a bass cut): after the pieces have been found, any change to the sound means finding them again.</li>
+  <li>Click once in the wave so that nothing is selected, and click <span class="ui">Split</span> in the top bar.</li>
+  <li>Leave <span class="ui">Quieter than (dB)</span> at -50 and <span class="ui">Pause at least (s)</span> at 0.2, and click <span class="ui">Find pieces</span>. The menu says how many pieces were found.</li>
+  <li>Press <kbd>Escape</kbd> and look at the yellow bars along the top of the wave: there should be one over each footstep.</li>
+  <li>If there are too many bars (a step with two bars), open <span class="ui">Split</span> again, raise <span class="ui">Pause at least (s)</span> to 0.4 and find again. If there are too few (two steps under one bar), lower the pause, or raise <span class="ui">Quieter than (dB)</span> to -40 if the hiss between the steps is being taken for sound.</li>
+  <li>Click <span class="ui">Save pieces</span> in the Split menu and choose an empty folder. The browser may ask whether the page is allowed to save there.</li>
+  <li>The folder now holds <code>steps-01.wav</code> to <code>steps-10.wav</code>.</li>
+</ol>
+<p>The open sound is not changed by any of this. If the folder already has a file with one of the names, nothing is saved: choose another folder or move the old files first.</p>
+</section>
+
+<section class="flow" id="flow-mix">
+<h3>Two sounds on top of each other</h3>
+<p>A sword swing and a metal clang are two files, and the game should play them as one sound.</p>
+<ol>
+  <li>Open the sound that starts first: the swing.</li>
+  <li>Click in the wave where the second sound should begin, for example where the swing is at its loudest.</li>
+  <li>Under Mix in file, click <span class="ui">Choose file</span> and pick the clang.</li>
+  <li>Leave <span class="ui">Level (%)</span> at 100 and click <span class="ui">Mix in at cursor</span>.</li>
+  <li>Press <kbd>Home</kbd> and <kbd>Space</kbd> to listen. If the clang comes too early or is too loud, press <kbd>Ctrl</kbd>+<kbd>Z</kbd>, click in another place or type 60 in <span class="ui">Level (%)</span>, and mix in again.</li>
+  <li>Look at the wave. If it now reaches the top and bottom of its lane, the two sounds together are louder than a file can hold. Click once in the wave so that nothing is selected, and click <span class="ui">Normalize</span>: the whole sound is brought down to just under full, and the balance between swing and clang is kept.</li>
+  <li>If the sound is instead too loud beside the other sounds of the game, set <span class="ui">Volume</span> to -6 and click <span class="ui">Apply gain</span>.</li>
+  <li>Export with <span class="ui">WAV</span>.</li>
+</ol>
+<p>Once mixed in, the two sounds are one and cannot be moved apart again, except with Undo. Keep the two original files.</p>
+</section>
+
+<section class="flow" id="flow-room">
+<h3>Room and distance</h3>
+<p>A voice line was recorded close to the microphone and sounds as if it were inside the player's head. In the game the speaker stands at the far end of a stone hall.</p>
+<ol>
+  <li>Open the line and make sure nothing is selected.</li>
+  <li>Under Reverb, type 2.5 in <span class="ui">Decay (s)</span>, 150 in <span class="ui">Size (%)</span> and 25 in <span class="ui">Mix (%)</span>, and leave <span class="ui">Ring out</span> ticked.</li>
+  <li>Click Reverb's <span class="ui">Preview</span>. Raise <span class="ui">Mix (%)</span> in steps of 10 and preview again, until the speaker is as far away as you want, and stop while every word can still be made out.</li>
+  <li>Click Reverb's <span class="ui">Apply</span>. The sound is now longer: the hall rings on after the last word.</li>
+  <li>For a hall with a hard far wall, add an echo: under Echo, type 0.4 in <span class="ui">Delay (s)</span>, 30 in <span class="ui">Feedback (%)</span> and 20 in <span class="ui">Mix (%)</span>, click its <span class="ui">Preview</span>, and then its <span class="ui">Apply</span>.</li>
+  <li>Far away also means duller and quieter. Under Filter, untick <span class="ui">Cut bass below</span>, tick <span class="ui">Cut treble above</span>, type 4000 and click Filter's <span class="ui">Apply</span>. Then set <span class="ui">Volume</span> to -6 and click <span class="ui">Apply gain</span>.</li>
+  <li>Export with <span class="ui">WAV</span>.</li>
+</ol>
+<p><b>Why the mix should be low:</b> both effects are easy to overdo. In Reverb the mix takes away as much of the sound itself as it adds of the room, so at a high mix the words drown in the cloud, and at 100 only the cloud is left. In Echo the repeats are added on top of the sound, so at a high mix they are as loud as the words they follow and talk over the next ones. Start low, at 20 or 30, and raise it only until you notice the effect. In a game the sound is also heard together with music and other sounds, where a little room goes a long way.</p>
+</section>
+
+<section class="flow" id="flow-length">
+<h3>Longer, shorter, higher, lower</h3>
+<p>One recorded growl should become three: one that fits a short animation, a deep one for a large monster, and a bright one for a small monster.</p>
+<ol>
+  <li>Open the growl and make sure nothing is selected. <i>Length</i> under the wave says it is 1.8 seconds.</li>
+  <li><b>Shorter, same voice.</b> Under Length, leave <span class="ui">Keep pitch</span> ticked, type 1.2 in <span class="ui">Seconds</span> and click Length's <span class="ui">Apply</span>. The growl is faster but sounds like the same animal. Export it with <span class="ui">WAV</span>, then click <span class="ui">Undo</span> to get the original back.</li>
+  <li><b>Longer and deeper at once.</b> Untick <span class="ui">Keep pitch</span>, type 150 in <span class="ui">Percent</span> and click <span class="ui">Apply</span>. The growl is now half again as long and about seven semitones deeper, like a tape played slowly: a much larger animal. Export it, and click <span class="ui">Undo</span>.</li>
+  <li><b>Higher, same length.</b> Under Pitch, type 5 in <span class="ui">Semitones</span> and click Pitch's <span class="ui">Apply</span>. The growl is as long as before but brighter: a small animal. Export it.</li>
+</ol>
+<p>Which to use: when the time matters (a sound must fit an animation), use Length with <span class="ui">Keep pitch</span> ticked. When the size of the thing matters, use Pitch, or Length with <span class="ui">Keep pitch</span> unticked if it may also get slower or faster. Large changes with the pitch kept can make a sound flutter; if you hear that, try a smaller change.</p>
+</section>
+
+<h2 id="formats">File formats</h2>
+<p>Files that can be opened, and mixed in: WAV, MP3, OGG, FLAC and whatever else the browser can play.</p>
+<table>
+  <tr><th>Format</th><th>What it is</th><th>Pick it when</th></tr>
+  <tr><td>WAV</td><td>The sound exactly as it is in the editor, 16 bit, mono or stereo. Large: about 88 kB per second in mono at 44100 Hz.</td><td>Sound effects for a game, loops, and anything that will be edited again.</td></tr>
+  <tr><td>MP3, 128 kbps</td><td>A little of the sound is thrown away to make the file small: 16 kB per second.</td><td>Speech, or when size matters most.</td></tr>
+  <tr><td>MP3, 192 kbps</td><td>24 kB per second. Hard to tell from the WAV for most sounds.</td><td>Music and long background sounds that do not have to loop without a gap.</td></tr>
+  <tr><td>MP3, 320 kbps</td><td>40 kB per second, the best an MP3 can be.</td><td>Music where quality matters more than size.</td></tr>
+  <tr><td>Pieces</td><td><span class="ui">Save pieces</span> always writes WAV files, numbered <code>name-01.wav</code> and up.</td><td>One recording with several sounds in it.</td></tr>
+</table>
+<p>Every time a sound is saved as MP3 and opened again, a little more is lost. Keep a WAV of anything you may want to work on later.</p>
+
+<h2 id="keys">Keyboard and mouse</h2>
+<table>
+  <tr><th>Key</th><th>Does</th></tr>
+  <tr><td><kbd>Space</kbd></td><td>Play or stop. A tick box, a list or a menu button that you reached with <kbd>Tab</kbd> keeps Space for itself.</td></tr>
+  <tr><td><kbd>Left</kbd>, <kbd>Right</kbd></td><td>Move the cursor a small step: eight pixels of the view, so zoom in for finer steps. With <kbd>Ctrl</kbd>: one pixel. With <kbd>Shift</kbd>: select from where the cursor was.</td></tr>
+  <tr><td><kbd>Home</kbd>, <kbd>End</kbd></td><td>The cursor to the start or the end of the sound. With <kbd>Shift</kbd>: select up to there.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>A</kbd></td><td>Select the whole sound.</td></tr>
+  <tr><td><kbd>Delete</kbd></td><td>Delete the selection.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd>, <kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>Undo, redo.</td></tr>
+  <tr><td><kbd>Enter</kbd></td><td>In a number box: do what the box belongs to, as if its button were clicked.</td></tr>
+  <tr><td><kbd>Escape</kbd></td><td>Close an open menu.</td></tr>
+  <tr><td><kbd>F1</kbd></td><td>Open this page.</td></tr>
+</table>
+<p>While a number box, a slider or a list has the keyboard, the arrows, <kbd>Home</kbd>, <kbd>End</kbd> and <kbd>Delete</kbd> belong to it, and in a number box <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes the typing. Click in the wave to give the keys back to the sound.</p>
+<table>
+  <tr><th>Mouse, in the wave</th><th>Does</th></tr>
+  <tr><td>Click</td><td>Puts the cursor there and drops the selection.</td></tr>
+  <tr><td>Drag</td><td>Selects from where you press to where you let go.</td></tr>
+  <tr><td>Drag an edge of the selection</td><td>Moves that edge; the other stays.</td></tr>
+  <tr><td><kbd>Shift</kbd> + click</td><td>Selects from the cursor to the click. With a selection: the end you moved last goes to the click, and the other end stays.</td></tr>
+  <tr><td>Double-click</td><td>Selects the whole sound.</td></tr>
+  <tr><td>Wheel</td><td>Zooms in and out around the pointer.</td></tr>
+  <tr><td><kbd>Shift</kbd> + wheel</td><td>Scrolls sideways.</td></tr>
+</table>
+<p>Rest the pointer on any button, box or heading to read what it does.</p>
+
+<h2 id="limits">Limits</h2>
+<ul>
+  <li><b>One sound, no tracks.</b> Two sounds can be laid on top of each other with Mix in file, but they then become one.</li>
+  <li><b>Nothing is saved by itself.</b> Closing or reloading the page empties it, and the undo steps with it. Export what you want to keep.</li>
+  <li><b>Louder than full is cut.</b> Inside the editor a wave can grow past the edges of its lane. An exported file cannot hold that: what sticks out is cut flat and sounds harsh. <span class="ui">Normalize</span> before exporting brings it back.</li>
+  <li><b>WAV is always 16 bit</b>, at the sample rate the sound has in the editor.</li>
+  <li><b>MP3 is mono or stereo</b>, and a sound at an unusual sample rate (96000 Hz, for example) is saved at 44100 Hz.</li>
+  <li><b>No OGG export.</b> OGG files can be opened, not saved.</li>
+  <li><b>A WAV file keeps its sample rate</b> when opened. Other kinds of file are opened at the rate of the computer's sound device, often 48000 Hz.</li>
+  <li><b>Long sounds are slow.</b> Everything is held in memory, and Pitch and Length with <span class="ui">Keep pitch</span> ticked make the page stand still while they work. A tool that would make the sound longer than the editor can hold (about 50 minutes of stereo at 44100 Hz) is refused.</li>
+  <li><b>Preview plays at most 15 seconds.</b></li>
+  <li><b>Split saves at most 999 pieces</b>, and never replaces a file.</li>
+  <li><b>Chrome.</b> The editor is made for Chrome and other browsers built on Chromium. Where the browser has no save dialog, exports go to the downloads folder.</li>
+</ul>
+
+<h2 id="together">With the other editors</h2>
+<p>Audio Editor is one of three small editors that are made to be used together. A character for a game, from first picture to finished animation:</p>
+<section class="flow">
+<h3>A talking portrait, start to finish</h3>
+<ol>
+  <li><b>The picture.</b> Make the portrait in an image generator.</li>
+  <li><b><a href="../image-editor/help.html">Image Editor</a>.</b> Brighten the face, tidy small faults, and extend the canvas if the head is cut off. Copy the picture out.</li>
+  <li><b>The clips.</b> In an image-to-video model, make one clip per movement from that picture: a blink, a smile, a laugh.</li>
+  <li><b><a href="../video-editor/help.html">Video Editor</a>.</b> Trim each clip to the good part, make loops with <span class="ui">Out and back</span>, match the colours where clips meet, and export a sprite sheet per animation.</li>
+  <li><b>Audio Editor.</b> Cut and clean the sounds that go with the animations: a laugh, a beep when she appears.</li>
+  <li><b>The game.</b> Sprite sheets and sounds go into the game engine.</li>
+</ol>
+</section>
+
+</main>
+</div>
+</body>
+</html>
