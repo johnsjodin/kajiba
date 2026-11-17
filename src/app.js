@@ -1,4 +1,4 @@
-/* global DSP, WAV, lamejs */
+/* global DSP, WAV, History, Sel, Len, lamejs */
 (function () {
   'use strict';
 
@@ -19,10 +19,10 @@
     doc: null,        // { sr, chs: Float32Array[] }
     name: 'audio',
     sel: null,        // { s, e } in samples, s < e
+    head: 'e',        // the end of the selection that moves with Shift (see sel.js)
     cursor: 0,
     view: { start: 0, spp: 1 }, // left edge sample, samples per CSS pixel
-    undo: [],
-    redo: [],
+    history: History.create(UNDO_LIMIT), // steps are snapshot()s (see history.js)
     playing: null,
     busy: false,
   };
@@ -63,8 +63,8 @@
     const sel = !!state.sel;
     const lock = state.busy;
     const set = (id, on) => { $(id).disabled = !on || lock; };
-    set('btn-undo', state.undo.length > 0);
-    set('btn-redo', state.redo.length > 0);
+    set('btn-undo', state.history.undo.length > 0);
+    set('btn-redo', state.history.redo.length > 0);
     for (const id of ['btn-export-wav', 'btn-export-mp3', 'btn-play', 'btn-to-start', 'btn-zoom-fit', 'btn-length',
       'btn-pitch', 'btn-reverse', 'btn-gain', 'btn-normalize']) set(id, has);
     for (const id of ['btn-delete', 'btn-crop', 'btn-fade-in', 'btn-fade-out', 'btn-zoom-sel']) set(id, has && sel);
@@ -386,7 +386,7 @@
     state.name = snap.name;
     state.sel = snap.sel;
     state.cursor = snap.cursor;
-    selHead = 'e';
+    state.head = 'e';
     audioBuffer = null;
     if (otherFile) zoomFit();
     else clampView();
@@ -398,14 +398,11 @@
   // step, so a file opened or dropped by mistake costs one Ctrl+Z.
   function setDoc(chs, sr, name) {
     stop();
-    if (state.doc) {
-      state.undo.push(snapshot());
-      if (state.undo.length > UNDO_LIMIT) state.undo.shift();
-    }
-    state.redo = [];
+    state.history = state.doc ? History.push(state.history, snapshot()) : History.create(UNDO_LIMIT);
     state.doc = { sr, chs };
     state.name = name;
     state.sel = null;
+    state.head = 'e';
     state.cursor = 0;
     audioBuffer = null;
     zoomFit();
@@ -429,12 +426,10 @@
       const t = performance.now();
       const res = fn();
       if (!res.chs[0].length) throw new Error('That would leave an empty file.');
-      state.undo.push(before);
-      if (state.undo.length > UNDO_LIMIT) state.undo.shift();
-      state.redo = [];
+      state.history = History.push(state.history, before);
       state.doc = { sr: state.doc.sr, chs: res.chs };
       state.sel = res.sel === undefined ? state.sel : res.sel;
-      selHead = 'e';
+      state.head = 'e';
       state.cursor = Math.min(res.cursor === undefined ? state.cursor : res.cursor, len());
       audioBuffer = null;
       clampView();
@@ -460,19 +455,17 @@
     });
   }
 
-  function undo() {
-    if (!state.undo.length || state.busy) return;
-    state.redo.push(snapshot());
-    restore(state.undo.pop());
-    setStatus('Undo');
+  function step(move, label) {
+    if (state.busy) return;
+    const moved = move(state.history, snapshot());
+    if (!moved) return;
+    state.history = moved.history;
+    restore(moved.step);
+    setStatus(label);
   }
 
-  function redo() {
-    if (!state.redo.length || state.busy) return;
-    state.undo.push(snapshot());
-    restore(state.redo.pop());
-    setStatus('Redo');
-  }
+  const undo = () => step(History.back, 'Undo');
+  const redo = () => step(History.forward, 'Redo');
 
   // ---------- loading ----------
 
@@ -592,35 +585,24 @@
 
   let drag = null; // { anchor, moved, x0 }
 
-  // Which end of the selection moves with Shift + arrow or Shift + click ('s' or
-  // 'e'); the other end is the anchor.
-  let selHead = 'e';
-  const selAnchor = () => (state.sel ? (selHead === 's' ? state.sel.e : state.sel.s) : state.cursor);
-  const selMoving = () => (state.sel ? (selHead === 's' ? state.sel.s : state.sel.e) : state.cursor);
+  // Where the cursor and the selection are, in the shape sel.js works on.
+  const place = () => ({ sel: state.sel, head: state.head, cursor: state.cursor });
 
-  // Selects from the anchor to a sample; nothing selected when they meet.
+  // Selects from an anchor to a sample (a mouse drag); nothing selected when they meet.
   function selectBetween(anchor, to) {
-    state.sel = to === anchor ? null : { s: Math.min(anchor, to), e: Math.max(anchor, to) };
-    selHead = to < anchor ? 's' : 'e';
+    Object.assign(state, Sel.between(anchor, to));
   }
 
-  function selectTo(sample) {
-    const to = Math.max(0, Math.min(len(), Math.round(sample)));
-    const anchor = selAnchor();
-    selectBetween(anchor, to);
-    state.cursor = state.sel ? state.sel.s : anchor;
-    reveal(to);
+  // Shows a place worked out by sel.js, with the end that moved in view.
+  function goTo(next) {
+    Object.assign(state, next);
+    reveal(Sel.moving(next));
     updateUi();
     draw();
   }
 
-  function moveCursor(sample) {
-    state.sel = null;
-    state.cursor = Math.max(0, Math.min(len(), Math.round(sample)));
-    reveal(state.cursor);
-    updateUi();
-    draw();
-  }
+  const selectTo = (sample) => goTo(Sel.extendTo(place(), sample, len()));
+  const moveCursor = (sample) => goTo(Sel.cursorTo(sample, len()));
 
   function edgeAt(x) {
     if (!state.sel) return null;
@@ -641,7 +623,7 @@
     const edge = edgeAt(x);
     // Dragging an edge keeps the opposite edge as the anchor.
     const extend = ev.shiftKey && !edge; // Shift + click: from the anchor to here, no drag needed
-    const anchor = edge === 's' ? state.sel.e : edge === 'e' ? state.sel.s : extend ? selAnchor() : xToSample(x);
+    const anchor = edge === 's' ? state.sel.e : edge === 'e' ? state.sel.s : extend ? Sel.anchor(place()) : xToSample(x);
     drag = { anchor, moved: !!edge || extend, x0: x };
     canvas.setPointerCapture(ev.pointerId);
     if (extend) {
@@ -728,34 +710,27 @@
 
   // The seconds typed in Seconds, or null when Percent or the slider was used
   // last. Percent only shows them rounded, so Apply works from the seconds.
-  let lenSeconds = null;
-  let lenSecondsBase = 0; // the length they were typed against: another selection or file drops them
+  // The rules are in len.js.
+  let lenTyped = Len.none(0);
 
   function lengthBase() {
     const r = range();
     return (r.e - r.s) / state.doc.sr;
   }
 
-  const lengthFactor = () => (lenSeconds !== null ? lenSeconds / lengthBase() : Number($('len-percent').value) / 100);
-
   // from: which control was just used, or 'refresh' when the selection may have changed.
   function syncLengthInputs(from) {
     if (!state.doc) { $('len-seconds').value = ''; return; }
     const base = lengthBase();
-    if (from === 'seconds') {
-      const sec = Number($('len-seconds').value);
-      lenSeconds = sec > 0 && base > 0 ? sec : null;
-      lenSecondsBase = base;
-    } else if (base !== lenSecondsBase) {
-      lenSeconds = null;
-    }
-    if (lenSeconds !== null && (from === 'seconds' || from === 'refresh')) {
-      $('len-percent').value = Math.round((lenSeconds / base) * 1000) / 10;
+    lenTyped = from === 'seconds' ? Len.typed($('len-seconds').value, base)
+      : from === 'refresh' ? Len.refresh(lenTyped, base)
+        : Len.none(base);
+    if (lenTyped.seconds !== null) {
+      $('len-percent').value = Len.percentOf(lenTyped.seconds, base);
     } else if (from !== 'seconds') {
-      lenSeconds = null;
       if (from === 'slider') $('len-percent').value = $('len-slider').value;
       const pct = Number($('len-percent').value);
-      if (pct > 0) $('len-seconds').value = ((base * pct) / 100).toFixed(3);
+      if (pct > 0) $('len-seconds').value = Len.secondsOf(pct, base);
     }
     $('len-slider').value = $('len-percent').value;
   }
@@ -765,11 +740,12 @@
   $('len-slider').addEventListener('input', () => syncLengthInputs('slider'));
 
   $('btn-length').addEventListener('click', () => {
-    const factor = lengthFactor();
-    if (!(factor >= 0.1 && factor <= 10)) {
-      const base = lengthBase();
-      setStatus(lenSeconds !== null
-        ? 'Length must be between ' + (base * 0.1).toFixed(3) + ' and ' + (base * 10).toFixed(3) + ' seconds here (10 to 1000 percent).'
+    const base = lengthBase();
+    const factor = Len.factor(lenTyped, $('len-percent').value, base);
+    if (!Len.allowed(factor)) {
+      const limits = Len.range(base);
+      setStatus(lenTyped.seconds !== null
+        ? 'Length must be between ' + limits.min + ' and ' + limits.max + ' seconds here (10 to 1000 percent).'
         : 'Length must be between 10 and 1000 percent.', true);
       return;
     }
@@ -886,10 +862,8 @@
       // One step is eight pixels of the view, with Ctrl one pixel: zoom in for finer steps.
       ev.preventDefault();
       const dir = ev.key === 'ArrowLeft' ? -1 : 1;
-      const step = dir * Math.max(1, Math.round(state.view.spp * (mod ? 1 : 8)));
-      if (ev.shiftKey) selectTo(selMoving() + step);
-      else if (state.sel) moveCursor(dir < 0 ? state.sel.s : state.sel.e);
-      else moveCursor(state.cursor + step);
+      const size = Math.max(1, Math.round(state.view.spp * (mod ? 1 : 8)));
+      goTo(Sel.arrow(place(), dir, size, ev.shiftKey, len()));
     }
   });
 
