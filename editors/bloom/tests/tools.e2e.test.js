@@ -61,7 +61,7 @@ test('Bloom: tool groups and the Wand', { skip }, async (t) => {
     assert.equal(await page.isVisible('#brush-size'), false);
     let p = await at(40, 40);
     await page.mouse.click(p.x, p.y);
-    assert.match(await page.textContent('#status'), /^Selected: 60 × 60 in all/);
+    assert.match(await page.textContent('#status'), /^Selected 60 × 60\. /);
     p = await at(60, 60);
     await page.keyboard.down('Shift');
     await page.mouse.click(p.x, p.y);
@@ -70,6 +70,52 @@ test('Bloom: tool groups and the Wand', { skip }, async (t) => {
     await page.evaluate(() => document.activeElement.blur());
     await page.keyboard.press('Delete');
     assert.deepEqual([await alpha(40, 40), await alpha(60, 60), await alpha(10, 10)], [0, 0, 255], 'the square and its hole rubbed out, the frame kept');
+  });
+
+  await t.test('the UX review\'s findings stay fixed (2026-11-22, M1 to M8, L6)', async () => {
+    const state = () => page.evaluate(() => ({ sel: !!window.ImageEditor.state.sel, steps: window.ImageEditor.state.history.index }));
+    // M1: Escape in an open drop-down closes it and keeps the selection.
+    let p = await at(40, 40);
+    await page.keyboard.press('w');
+    await page.mouse.click(p.x, p.y);
+    assert.equal((await state()).sel, true);
+    await page.click('#arrow-select');
+    await page.keyboard.press('Escape');
+    assert.deepEqual([await open(), (await state()).sel], [[], true], 'closed, the selection kept');
+    // M1: a click on the picture that closes a drop-down does nothing else.
+    await page.keyboard.press('g');
+    await page.click('#arrow-select');
+    const before = (await state()).steps;
+    await page.mouse.click(p.x, p.y);
+    assert.deepEqual([await open(), (await state()).steps], [[], before], 'closed, nothing filled');
+    // M4: the Bucket outside the selection fills nothing, adds no step, and its pointer is not-allowed.
+    p = await at(5, 5);
+    await page.mouse.move(p.x, p.y);
+    assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('view')).cursor), 'not-allowed');
+    await page.mouse.click(p.x, p.y);
+    assert.match(await page.textContent('#status'), /^Nothing filled: the click was outside what is selected/);
+    assert.equal((await state()).steps, before);
+    // M3: a header menu and a drop-down are never open together.
+    await page.click('#menu-file > summary');
+    await page.click('#arrow-paint');
+    assert.deepEqual(await page.evaluate(() => [document.getElementById('menu-file').open, document.getElementById('more-paint').open]), [false, true]);
+    // M6: a tool picked in a drop-down hands the focus to its group's button.
+    await page.click('#tool-brush');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'tool-group-paint');
+    // M5: the Colour stays put when the settings switch to the Wand's.
+    const colourX = () => page.evaluate(() => Math.round(document.getElementById('color').getBoundingClientRect().left));
+    const brushX = await colourX();
+    await page.keyboard.press('w');
+    assert.equal(await colourX(), brushX);
+    // M7: the arrows are a 24 px target. M8: the headings are named by their word.
+    assert.ok((await page.locator('#arrow-select').boundingBox()).width >= 24);
+    assert.equal(await page.getAttribute('#menu-file > summary', 'aria-label'), 'File');
+    // L6: Tolerance 100 takes everything.
+    await page.fill('#fill-tolerance', '100');
+    await page.press('#fill-tolerance', 'Enter');
+    p = await at(10, 10);
+    await page.mouse.click(p.x, p.y);
+    assert.match(await page.textContent('#status'), /^Selected 120 × 120\./);
   });
 
   await t.test('no page reported an error', () => {

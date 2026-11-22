@@ -244,13 +244,16 @@
     x = Math.floor(x);
     y = Math.floor(y);
     if (!(x >= 0 && y >= 0 && x < width && y < height)) return null;
-    const limit = (clamp(Number(tolerance) || 0, 0, 100) / 100) * FULL;
+    const t = clamp(Number(tolerance) || 0, 0, 100);
+    // Compared squared, with room for rounding: black from white is exactly 100 (L6).
+    const limit2 = ((t / 100) * FULL) ** 2 + 1e-6;
     const s = (y * width + x) * 4;
     const like = (p) => {
+      if (t >= 100) return true; // 100 takes everything, see-through too
       const i = p * 4;
       const dr = data[i] - data[s]; const dg = data[i + 1] - data[s + 1];
       const db = data[i + 2] - data[s + 2]; const da = data[i + 3] - data[s + 3];
-      return Math.sqrt(dr * dr + dg * dg + db * db + da * da) <= limit;
+      return dr * dr + dg * dg + db * db + da * da <= limit2;
     };
     const mask = new Uint8Array(width * height);
     if (!contiguous) {

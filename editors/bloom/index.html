@@ -183,7 +183,7 @@
         <span class="tool-group" id="group-paint">
           <button id="tool-group-paint" class="tool-main" data-group="paint" title="The painting tool last picked of Brush and Bucket; the arrow shows both">Brush</button>
           <details class="tool-more" name="tool-more" id="more-paint">
-            <summary title="Brush or Bucket: pick one" aria-label="Painting tools"></summary>
+            <summary id="arrow-paint" title="Brush or Bucket: pick one" aria-label="Painting tools"></summary>
             <div class="tool-panel">
               <button id="tool-brush" class="menu-item" data-tool="brush" data-key="B" title="Paint on the active layer (B)">Brush</button>
               <button id="tool-bucket" class="menu-item" data-tool="bucket" data-key="G" title="Fill the area of like colour you click with the brush colour (G)">Bucket</button>
@@ -196,7 +196,7 @@
         <span class="tool-group" id="group-select">
           <button id="tool-group-select" class="tool-main" data-group="select" title="The selection tool last picked of Select, Lasso and Wand; the arrow shows all three">Select</button>
           <details class="tool-more" name="tool-more" id="more-select">
-            <summary title="Select, Lasso or Wand: pick one" aria-label="Selection tools"></summary>
+            <summary id="arrow-select" title="Select, Lasso or Wand: pick one" aria-label="Selection tools"></summary>
             <div class="tool-panel">
               <button id="tool-select" class="menu-item" data-tool="select" data-key="M" title="Drag a rectangle to select a part of the image (M)">Select</button>
               <button id="tool-lasso" class="menu-item" data-tool="lasso" data-key="L" title="Draw round a part of the image to select it (L)">Lasso</button>
@@ -244,7 +244,7 @@
         <dt>Undo steps</dt><dd id="ro-undo">-</dd>
       </dl>
     </div>
-    <p id="help">The wheel zooms. Hold Space and drag, or drag with the middle button, to move the view. B brush, E eraser, I pipette, V move, M select, L lasso, C crop, H compare. [ and ] change the brush size. A dropped or pasted image becomes a new layer.</p>
+    <p id="help">Wheel: zoom. Space+drag or middle button: move the view. B brush, G bucket, E eraser, I pipette, V move, M select, L lasso, W wand, C crop, H compare, [ ] brush size.</p>
   </section>
 
   <aside id="tools" class="panel" aria-label="Selection, light and colour, background, filters and mask">

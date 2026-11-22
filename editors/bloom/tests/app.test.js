@@ -1065,7 +1065,7 @@ test('Redo does nothing over shown changes, and brings dropped ones back', async
   h.row(1).button.click();
   h.key('y', { ctrlKey: true });
   assert.equal(h.$('adj-brightness').value, '0');
-  assert.equal(h.$('btn-redo').title, 'Redo (Ctrl+Y)');
+  assert.equal(h.$('btn-redo').title, 'Redo (Ctrl+Y or Ctrl+Shift+Z)', 'both keys, also as the page draws it (UX review L12)');
 });
 
 test('an action with nothing to do leaves shown changes alone', async () => {
@@ -1636,7 +1636,7 @@ test('Reset, Escape and undo put the background back; Redo removes it again', as
     assert.equal(h.app.unsaved(), false);
   }
   assert.equal(h.status(), 'The background is back. Redo brings the changes back');
-  assert.equal(h.$('btn-redo').title, 'Redo: bring the background removal back (Ctrl+Y)');
+  assert.equal(h.$('btn-redo').title, 'Redo: bring the background removal back (Ctrl+Y or Ctrl+Shift+Z)');
   h.key('y', { ctrlKey: true });
   assert.deepEqual(pixelOf(h.state.pix.get(1), 2, 2), CLEAR);
   assert.equal(h.status(), 'Removed the background again. Enter or Apply keeps it, Escape or Reset drops it');

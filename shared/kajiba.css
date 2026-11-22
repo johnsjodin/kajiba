@@ -51,7 +51,7 @@ details.menu > summary,
   cursor: pointer;
 }
 details.menu > summary::-webkit-details-marker { display: none; }
-details.menu > summary::after { content: "\00a0\25BE"; color: var(--muted); }
+details.menu > summary::after { content: "\00a0\25BE" / ""; color: var(--muted); } /* the arrow is not read out */
 details.menu > summary:hover, #menus > a.menu-link:hover { border-color: var(--accent); }
 details.menu[open] > summary {
   border-color: var(--accent);

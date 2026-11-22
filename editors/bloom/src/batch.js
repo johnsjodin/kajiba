@@ -115,7 +115,11 @@
     const own = String(layer === undefined || layer === null ? '' : layer).trim();
     const of = String(picture === undefined || picture === null ? '' : picture);
     if (!own) return of;
-    return OWN_NAMES.test(own) ? of + '-' + own : own;
+    if (!OWN_NAMES.test(own)) return own;
+    // The picture's part is shortened first, so that the layer's own name is
+    // never what the length limit cuts (UX review 2026-11-22, L10).
+    const room = Math.max(1, Values.MAX_BASE_NAME - Array.from(own).length - 1);
+    return Array.from(of).slice(0, room).join('').replace(/[. ]+$/, '') + '-' + own;
   }
 
   const api = { SCALE_MODES, clean, plan, fit, summary, name, layerBase };

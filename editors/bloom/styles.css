@@ -115,7 +115,7 @@ main { flex: 1; display: flex; min-height: 0; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
+  width: 24px; /* WCAG 2.5.8: a 24 px target (UX review, M7) */
   height: var(--control-h);
   border: 1px solid var(--control-border);
   border-left: 0;
@@ -125,26 +125,31 @@ main { flex: 1; display: flex; min-height: 0; }
   cursor: pointer;
 }
 .tool-more > summary::-webkit-details-marker { display: none; }
-.tool-more > summary::after { content: "\25BE"; color: var(--muted); }
-.tool-more > summary:hover, .tool-more[open] > summary { border-color: var(--accent); }
+.tool-more > summary::after { content: "\25BE" / ""; color: var(--muted); font-weight: 400; }
+.tool-more > summary:hover { border-color: var(--accent); }
+/* Open as a menu heading is open (L2). */
+.tool-more[open] > summary { border-color: var(--accent); box-shadow: inset 0 -3px 0 var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--panel-2)); }
+/* With no picture the arrow is off, as the tools in it are (L1). */
+.tool-more.off > summary { opacity: 0.45; pointer-events: none; cursor: default; }
 .tool-panel {
   position: absolute;
   top: calc(100% + 4px);
   left: 0;
   z-index: 6;
-  min-width: 150px;
-  padding: 6px;
+  min-width: 180px;
+  padding: 10px; /* as a menu panel (L2) */
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 8px;
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 6px;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
 }
-.tool-panel button { text-align: left; display: flex; justify-content: space-between; gap: 16px; }
+.tool-panel button { text-align: left; display: flex; justify-content: space-between; gap: 24px; }
 .tool-panel button[data-key]::after { content: attr(data-key); color: var(--muted); }
-.tool-options { display: inline-flex; align-items: center; gap: 6px; }
+/* One width for both sets of settings, so the Colour after them stays put (M5). */
+.tool-options { display: inline-flex; align-items: center; gap: 6px; min-width: 395px; }
 .tool-options[hidden] { display: none; }
 
 #view-wrap {

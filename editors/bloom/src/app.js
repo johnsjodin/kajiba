@@ -20,6 +20,14 @@
   // in one drop-down): the group's button holds the tool last picked of it.
   const TOOL_GROUPS = { paint: ['brush', 'bucket'], select: ['select', 'lasso', 'wand'] };
   const groupLast = { paint: 'brush', select: 'select' };
+  const TOOL_MORE = ['more-paint', 'more-select']; // the groups' drop-downs
+  // A group button's hover text names the tool it shows and that tool's key (L3).
+  const groupTitle = (group) => {
+    const tool = groupLast[group];
+    const others = TOOL_GROUPS[group].map((t) => $('tool-' + t).textContent).join(', ');
+    return $('tool-' + tool).title + '. The arrow shows ' + others;
+  };
+  const arrowOf = (moreId) => $(moreId.replace('more-', 'arrow-')); // a drop-down's summary
   const groupOf = (tool) => Object.keys(TOOL_GROUPS).find((g) => TOOL_GROUPS[g].includes(tool)) || null;
 
   // The document is state.doc (see layers.js). Each layer's pixels are a canvas
@@ -309,9 +317,12 @@
   // pixel off at 150 %), 'forbidden' where a stroke would change nothing
   // (Select.paints: outside the selection, a hidden layer), or '' for any other tool.
   function brushCursor() {
-    const painting = (state.tool === 'brush' || state.tool === 'eraser') && !!state.doc;
+    const painting = (state.tool === 'brush' || state.tool === 'eraser' || state.tool === 'bucket') && !!state.doc;
     if (!painting || spaceDown || (drag && drag.kind === 'pan') || !state.pointer) return '';
-    return Select.paints(state.sel, imagePoint(state.pointer), Layers.activeLayer(state.doc).visible) ? 'paint' : 'forbidden';
+    const paints = Select.paints(state.sel, imagePoint(state.pointer), Layers.activeLayer(state.doc).visible);
+    // The Bucket keeps the crosshair where it fills, and is not-allowed where it would not (M4).
+    if (state.tool === 'bucket') return paints ? '' : 'forbidden';
+    return paints ? 'paint' : 'forbidden';
   }
 
   function showCursor() {
@@ -516,7 +527,7 @@
     for (const id of TRANSFORM_BOXES) $(id).disabled = !selLayer;
     $('btn-xf-apply').disabled = state.busy || !xformActive();
     $('btn-xf-cancel').disabled = state.busy || !xformActive();
-    $('btn-redo').title = droppedAdjust ? 'Redo: bring the ' + SHOWN[droppedAdjust.kind].what + ' back (Ctrl+Y)' : 'Redo (Ctrl+Y)';
+    $('btn-redo').title = droppedAdjust ? 'Redo: bring the ' + SHOWN[droppedAdjust.kind].what + ' back (Ctrl+Y or Ctrl+Shift+Z)' : 'Redo (Ctrl+Y or Ctrl+Shift+Z)';
     // Light and colour work on a layer that shows; what is only shown so far can be applied, dropped or compared.
     const adjustable = !none && Layers.activeLayer(doc).visible;
     for (const key of ADJUST_SLIDERS) $('adj-' + key).disabled = !adjustable;
@@ -567,8 +578,15 @@
     for (const group of Object.keys(TOOL_GROUPS)) {
       const main = $('tool-group-' + group);
       main.textContent = $('tool-' + groupLast[group]).textContent;
+      main.title = groupTitle(group);
       main.disabled = none;
       main.setAttribute('aria-pressed', String(TOOL_GROUPS[group].includes(state.tool)));
+      // With no picture the arrow is off too, as the tools in it are (L1).
+      const arrow = arrowOf('more-' + group);
+      arrow.tabIndex = none ? -1 : 0;
+      arrow.setAttribute('aria-disabled', String(none));
+      $('more-' + group).classList.toggle('off', none);
+      if (none) $('more-' + group).open = false;
     }
     // The toolbar shows the settings of the tool in use: the brush's, or the Wand's and the Bucket's.
     const filling = state.tool === 'wand' || state.tool === 'bucket';
@@ -1361,15 +1379,26 @@
     const { width, height } = state.doc;
     const data = state.pix.get(layer.id).getContext('2d').getImageData(0, 0, width, height).data;
     const area = Select.similar(data, width, height, p.x, p.y, fillTolerance(), $('fill-contiguous').checked);
-    if (!area) return;
+    if (!area) {
+      setStatus('Click on the picture to select with the Wand');
+      return;
+    }
     if (mode === 'take' && !state.sel) {
       setStatus('Nothing is selected to take away from');
       return;
     }
-    const mask = mode === 'new' || !state.sel ? area : Select.combine(Select.rasterize(state.sel.rings, width, height), area, mode);
+    const before = state.sel ? Select.rasterize(state.sel.rings, width, height) : null;
+    const mask = mode === 'new' || !before ? area : Select.combine(before, area, mode);
+    if (before && mode !== 'new' && mask.every((v, i) => v === before[i])) {
+      setStatus(mode === 'take' ? 'Nothing to take away there: that part is not selected' : 'Nothing to add there: that part is selected already');
+      return;
+    }
     setSelection(null, Select.outline(mask, width, height));
-    const said = { new: 'Selected', add: 'Added to the selection', take: 'Took away from the selection' }[mode];
-    setStatus(state.sel ? said + ': ' + selectionSize() + ' in all' : 'Nothing is selected now');
+    // Said as the rectangle says it, and from which layer when it does not show (L7, L8).
+    const from = layer.visible ? '' : ' (from the hidden layer ' + layer.name + ')';
+    if (!state.sel) setStatus('Nothing is selected now: the tools work on the whole layer');
+    else if (mode === 'new') setStatus('Selected ' + selectionSize() + from + '. The brush, the eraser and light and colour now stay inside it');
+    else setStatus((mode === 'add' ? 'Added to the selection' : 'Took away from the selection') + from + ': ' + selectionSize() + ' in all');
   }
 
   // The Bucket: the area like the pixel clicked, on the active layer, filled
@@ -1384,10 +1413,20 @@
     const canvas = state.pix.get(layer.id);
     const ctx = canvas.getContext('2d');
     const src = ctx.getImageData(0, 0, width, height);
+    // Outside the selection, or where the area has the colour already, nothing
+    // is filled and no step is added (M4); the Brush says the same.
+    if (state.sel && !Select.paints(state.sel, p, true)) {
+      setStatus('Nothing filled: the click was outside what is selected. Deselect (Ctrl+D) to work on the whole layer');
+      return;
+    }
     const area = Select.similar(src.data, width, height, p.x, p.y, fillTolerance(), $('fill-contiguous').checked);
     if (!area) return;
     const out = ctx.createImageData(width, height);
     Adjust.fillArea(src.data, out.data, area, state.color);
+    if (out.data.every((v, i) => v === src.data[i])) {
+      setStatus('Nothing filled: that area is ' + state.color + ' already');
+      return;
+    }
     putWithin(ctx, out, state.sel ? copyCanvas(canvas) : null);
     commit('Bucket fill', [layer.id]);
     setStatus('Filled with ' + state.color + (state.sel ? ' inside the selection' : '') + ' on ' + layer.name);
@@ -1732,7 +1771,7 @@
   // Changes the active layer's pixels with `make(src, dst)` (a rule of
   // adjust.js), inside the selection if there is one, as one undo step:
   // Invert and Fill (Edit menu). `label` names the step and the status line.
-  function changeLayer(label, make) {
+  function changeLayer(label, make, done) {
     if (!begin()) return;
     const layer = Layers.activeLayer(state.doc);
     if (!layer.visible) {
@@ -1747,11 +1786,12 @@
     make(src.data, out.data);
     putWithin(ctx, out, state.sel ? copyCanvas(canvas) : null);
     commit(label, [layer.id]);
-    setStatus(label + (state.sel ? ' inside the selection' : '') + ' on ' + layer.name);
+    setStatus(done + (state.sel ? ' inside the selection' : '') + ' on ' + layer.name);
   }
 
-  const invertLayer = () => changeLayer('Invert', (src, dst) => Adjust.invert(src, dst));
-  const fillLayer = () => changeLayer('Fill with ' + state.color, (src, dst) => Adjust.fill(src, dst, state.color, $('fill-keep').checked));
+  // The undo step's name, and what the status line says after it (L7: past tense, as the other actions).
+  const invertLayer = () => changeLayer('Invert', (src, dst) => Adjust.invert(src, dst), 'Inverted');
+  const fillLayer = () => changeLayer('Fill with ' + state.color, (src, dst) => Adjust.fill(src, dst, state.color, $('fill-keep').checked), 'Filled with ' + state.color);
 
   // One redraw per frame, however fast a slider is dragged.
   function queueAdjust() {
@@ -3122,7 +3162,9 @@
     else if (state.tool === 'crop') $('menu-crop').open = false;
     // Selection opens for its tools and folds again when they are put down,
     // if the tool was what opened it.
-    const selects = tool === 'select' || tool === 'lasso' || tool === 'wand';
+    // Not the Wand: it is used with Background open, and a third group open
+    // makes the right panel scroll (UX review, L11). Its selection shows on the picture.
+    const selects = tool === 'select' || tool === 'lasso';
     // A tool of a group becomes the group's button, and its drop-down closes.
     const group = groupOf(tool);
     if (group) {
@@ -3141,7 +3183,16 @@
     requestRender();
   }
 
-  for (const tool of TOOLS) $('tool-' + tool).addEventListener('click', () => setTool(tool));
+  // A tool picked in a drop-down hands the focus to its group's button, which
+  // now shows it, so the focus is not lost with the closed drop-down (M6).
+  for (const tool of TOOLS) {
+    $('tool-' + tool).addEventListener('click', () => {
+      setTool(tool);
+      if (groupOf(tool)) $('tool-group-' + groupOf(tool)).focus();
+    });
+  }
+  // The Tolerance box shows the value the Wand and the Bucket use (L5).
+  $('fill-tolerance').addEventListener('change', () => { $('fill-tolerance').value = fillTolerance(); });
   for (const group of Object.keys(TOOL_GROUPS)) $('tool-group-' + group).addEventListener('click', () => setTool(groupLast[group]));
 
   for (const mode of Layers.BLEND_MODES) {
@@ -3323,6 +3374,15 @@
       return;
     }
     if (state.busy) return;
+    // Escape in an open tool drop-down closes it, and nothing else: the
+    // selection and what is shown stay (UX review, M1).
+    const dropped = TOOL_MORE.map($).find((d) => d.open);
+    if (act === 'cancel' && dropped) {
+      ev.preventDefault();
+      dropped.open = false;
+      arrowOf(dropped.id).focus();
+      return;
+    }
     // Escape closes an open header menu from a box or a list inside it, and
     // when no image is open (Many files works without one); the focus goes
     // back to the menu's button. Elsewhere Escape first drops what is pending.
@@ -3436,7 +3496,7 @@
   // lets the page keep anything; without that they open as the page has them.
   const GROUPS = ['grp-selection', 'grp-xf', 'grp-colour', 'grp-balance', 'grp-curve', 'grp-background', 'grp-outline', 'grp-filters', 'grp-mask'];
   // The header's menus, and the toolbar's two tool groups, which open and close the same way.
-  const MENUS = ['menu-file', 'menu-edit', 'menu-image', 'menu-canvas', 'menu-crop', 'menu-batch', 'more-paint', 'more-select'];
+  const MENUS = ['menu-file', 'menu-edit', 'menu-image', 'menu-canvas', 'menu-crop', 'menu-batch', ...TOOL_MORE];
   const GROUPS_KEY = 'image-editor-groups';
 
   function readGroups() {
@@ -3466,11 +3526,24 @@
 
   // A tool group dropped down closes when anything outside it is clicked
   // (the header's menus stay: the Crop menu is used while the crop is dragged).
+  // A click on the picture that closes it does nothing else, as a Windows
+  // menu swallows the click that closes it (M1).
   window.addEventListener('pointerdown', (ev) => {
-    for (const id of ['more-paint', 'more-select']) {
-      if ($(id).open && !(ev.target instanceof Element && ev.target.closest('.tool-group') === $(id).parentElement)) $(id).open = false;
+    for (const id of TOOL_MORE) {
+      if (!$(id).open || (ev.target instanceof Element && ev.target.closest('.tool-group') === $(id).parentElement)) continue;
+      $(id).open = false;
+      if (ev.target === view) {
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+      }
     }
-  });
+  }, true);
+  // One menu or drop-down open at a time, however it was opened (M3).
+  for (const id of MENUS) {
+    $(id).addEventListener('toggle', () => {
+      if ($(id).open) for (const other of MENUS) if (other !== id) $(other).open = false;
+    });
+  }
 
   function closeMenus() {
     for (const id of MENUS) $(id).open = false;

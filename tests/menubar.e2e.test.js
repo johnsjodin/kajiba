@@ -51,6 +51,15 @@ test('the menu bar: Alt and a letter, arrows, Escape, commands', async (t) => {
       await page.keyboard.press('ArrowRight');
       assert.equal(await page.evaluate((id) => document.activeElement.closest('#' + id) !== null || document.activeElement.id === id, next), true, 'Right reaches ' + next);
 
+      // From one open menu to another with the mouse: the pointer passes over
+      // the heading (which opens it) and clicks it, and it stays open (UX review M2).
+      await page.keyboard.press('Escape');
+      await page.click('#menu-file > summary');
+      await page.hover('#menu-edit > summary');
+      await page.click('#menu-edit > summary');
+      assert.deepEqual(await open(page), ['menu-edit'], 'Edit open after moving to it and clicking');
+      assert.equal(await page.getAttribute('#menu-edit > summary', 'aria-label'), 'Edit', 'named by its word');
+
       // A command closes its menu.
       await page.keyboard.press('Escape');
       await page.click('#menu-file > summary');

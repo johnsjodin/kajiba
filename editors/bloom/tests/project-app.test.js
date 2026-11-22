@@ -475,7 +475,7 @@ test('the Wand selects the area of like colour, Shift adds and Alt takes away; t
   assert.deepEqual([h.$('fill-options').hidden, h.$('brush-options').hidden], [false, true], 'the toolbar shows the Wand\'s settings');
 
   pointer(2, 2);
-  assert.equal(h.status(), 'Selected: 20 × 20 in all');
+  assert.equal(h.status(), 'Selected 20 × 20. The brush, the eraser and light and colour now stay inside it', 'as the rectangle says it');
   assert.deepEqual([selected(0, 0), selected(19, 19), selected(20, 5), selected(30, 10)], [true, true, false, false]);
   pointer(30, 10, { shiftKey: true });
   assert.match(h.status(), /^Added to the selection/);
@@ -520,7 +520,7 @@ test('Edit > Invert and Fill with brush colour change the active layer as one st
   const steps = h.steps();
 
   await h.key('i', { ctrlKey: true });
-  assert.equal(h.status(), 'Invert on half');
+  assert.equal(h.status(), 'Inverted on half');
   assert.deepEqual(pixelOf(layer(), 45, 9), [235, 215, 55, 255]);
   assert.equal(pixelOf(layer(), 5, 9)[3], 0, 'what was see-through stays so');
   assert.equal(h.steps(), steps + 1, 'one step');
@@ -530,7 +530,7 @@ test('Edit > Invert and Fill with brush colour change the active layer as one st
   h.type('color-hex', '#ffffff');
   assert.equal(h.$('fill-keep').checked, true, 'Keep the shape starts ticked');
   await h.click('btn-fill');
-  assert.equal(h.status(), 'Fill with #ffffff on half');
+  assert.equal(h.status(), 'Filled with #ffffff on half');
   assert.deepEqual(pixelOf(layer(), 45, 9), [255, 255, 255, 255]);
   assert.equal(pixelOf(layer(), 5, 9)[3], 0, 'the shape is kept');
   await h.click('btn-undo');
