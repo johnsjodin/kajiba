@@ -114,7 +114,9 @@
     doc.addEventListener('click', (ev) => {
       const item = ev.target instanceof win.Element ? ev.target.closest('#menus .menu-item') : null;
       const menu = item && item.closest('details.menu');
-      if (!menu) return;
+      // Only a command clicked in the open menu: a shortcut clicks the button
+      // with its menu shut, and the focus must stay where it is (Cut's Ctrl+S, then Ctrl+Y).
+      if (!menu || !menu.open) return;
       menu.open = false;
       const back = focusBefore && focusBefore.isConnected && !focusBefore.disabled ? focusBefore : heading(menu);
       focusBefore = null;

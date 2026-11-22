@@ -49,7 +49,7 @@ test('Bloom: Invert and Fill inside a selection', { skip }, async (t) => {
     await page.click('#btn-invert');
     assert.deepEqual(await pixel(30, 50), [235, 215, 55, 255], 'inside: inverted');
     assert.deepEqual(await pixel(170, 50), [20, 40, 200, 255], 'outside: as it was');
-    assert.match(await page.textContent('#status'), /^Invert inside the selection on /);
+    assert.match(await page.textContent('#status'), /^Inverted inside the selection on /);
     await page.keyboard.press('Control+z');
     assert.deepEqual(await pixel(30, 50), [20, 40, 200, 255], 'undone');
   });
