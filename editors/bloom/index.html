@@ -32,6 +32,7 @@
           <input id="export-quality" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="100" step="1" value="95" aria-label="Quality" title="Quality for JPEG and WebP, 1 to 100. WebP at 100 is lossless">
           <span class="unit">%</span>
         </div>
+        <button id="btn-save-layers" class="menu-item" title="Save every layer as a PNG file of its own: into the project, or into a folder you pick when there is none">Save each layer</button>
         <p id="project-info" class="note">No project: Save project asks for one, Export asks where.</p>
       </div>
     </details>
@@ -346,7 +347,6 @@
             <p id="mat-all-hint" class="note">For pictures of one figure, one on each layer.</p>
             <div class="row">
               <button id="btn-mat-all" title="Give every other layer the transparency of the active layer, on top of its own">Same outline</button>
-              <button id="btn-save-layers" title="Save every layer as a PNG file of its own: into the project, or into a folder you pick when there is none">Save each layer</button>
             </div>
           </div>
         </details>

@@ -107,6 +107,10 @@
   <dt data-for="btn-file-export">Export</dt>
   <dd>Writes the finished picture as one file, all layers that show merged, in the format and quality under it (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>). With a project it goes straight into the project's <code>image</code> folder, without a dialog; with none it asks where. It is named after the picture with <code>-edit</code> added, and never written over another file: if the name is taken, a number is added. The layers are not in the exported file: that is what Save project is for.
     <p class="example"><b>Example:</b> in the project Ada laughing, the picture 00042-1874 is exported as <code>image/00042-1874-edit.png</code>, and the next export as <code>image/00042-1874-edit-2.png</code>.</p></dd>
+
+  <dt data-for="btn-save-layers">Save each layer</dt>
+  <dd>In the File menu. Writes every layer as a PNG file of its own, under the layer's own name: into the project's <code>image</code> folder when Bloom works in a project, without a dialog, and otherwise into a folder you choose. A layer that still has a name the app gave it (Layer 2, Mask, Pasted image) gets the picture's name in front, so that it can be told from the same layer of another picture. Each layer is saved as its own pixels are: whether it is hidden, its opacity and its blend mode make no difference. Nothing in the folder is overwritten; a name that is taken gets a number added.
+    <p class="example"><b>Example:</b> you dropped <code>anna-neutral.png</code>, <code>anna-smile.png</code> and <code>anna-angry.png</code> on the page, and each became a layer with its file's name: the folder gets three files with those same names. A layer you added yourself and never named, in a picture called anna, becomes <code>anna-Layer 4.png</code>.</p></dd>
 </dl>
 
 <h3 id="ref-image">Image</h3>
@@ -425,10 +429,6 @@
   <dt data-for="btn-mat-all">Same outline</dt>
   <dd>Every other layer is made see-through wherever the active layer is see-through. Remove the background on one layer first and make that the active layer; the note in the group names the layer that gives its shape. A layer never gets more solid from it, only more see-through. It is refused if the active layer has no see-through part at all, or is empty.
     <p class="example"><b>Example:</b> layers <i>neutral</i>, <i>smile</i> and <i>angry</i>. Remove the background on neutral and apply; with neutral still active, click Same outline. The line at the bottom says <i>Gave 2 layers the outline of neutral</i>.</p></dd>
-
-  <dt data-for="btn-save-layers">Save each layer</dt>
-  <dd>Writes every layer as a PNG file of its own, under the layer's own name: into the project's <code>image</code> folder when Bloom works in a project, without a dialog, and otherwise into a folder you choose. A layer that still has a name the app gave it (Layer 2, Mask, Pasted image) gets the picture's name in front, so that it can be told from the same layer of another picture. Each layer is saved as its own pixels are: whether it is hidden, its opacity and its blend mode make no difference. Nothing in the folder is overwritten; a name that is taken gets a number added.
-    <p class="example"><b>Example:</b> you dropped <code>anna-neutral.png</code>, <code>anna-smile.png</code> and <code>anna-angry.png</code> on the page, and each became a layer with its file's name: the folder gets three files with those same names. A layer you added yourself and never named, in a picture called anna, becomes <code>anna-Layer 4.png</code>.</p></dd>
 </dl>
 
 <h3 id="ref-filters">Filters</h3>
@@ -538,7 +538,7 @@
   <li>Zoom in on the outline. Specks of white left: raise <span class="ui">Tolerance</span> a step at a time. Pale parts of the figure vanishing: lower it.</li>
   <li>Click <span class="ui">Apply</span>.</li>
   <li>Open <span class="ui">One outline for every layer</span> and click <span class="ui">Same outline</span>. Every other layer now has the same see-through background and the same outline.</li>
-  <li>Click <span class="ui">Save each layer</span>. In a project the files go into its <code>image</code> folder; with no project, pick a folder. Each expression is saved as a PNG file with a see-through background.</li>
+  <li>Click <span class="ui">Save each layer</span> in the File menu. In a project the files go into its <code>image</code> folder; with no project, pick a folder. Each expression is saved as a PNG file with a see-through background.</li>
 </ol>
 <p>Each file is named after its layer, and each layer has the name of the file it came from, so <code>anna-neutral.png</code> and <code>anna-smile.png</code> come out under those same names. With no project, pick another folder than the one the pictures came from, or the new files get a number added, since nothing is overwritten.</p>
 <p>This only works when the figure stands in the same place in every picture, as it does when the expressions were made from one picture. A mouth that opens wider than the first picture's outline is cut where it sticks out: pick the layer with the largest shape as the giver, if there is one.</p>

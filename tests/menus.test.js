@@ -47,7 +47,9 @@ test('File holds the five file commands and Edit undo and redo, in all three, ea
   for (const editor of EDITORS) {
     const html = page(editor);
     const file = buttons(menu(html, 'menu-file')).map((b) => [b.text.replace(/^Export \w+$/, 'Export'), b.key]);
-    assert.deepEqual(file, FIVE, editor + ' File');
+    assert.deepEqual(file.slice(0, 5), FIVE, editor + ' File');
+    // After them, only other ways to write files (Bloom's Save each layer), never anything else.
+    assert.deepEqual(file.slice(5).map(([text]) => text).filter((text) => !/^Save /.test(text)), [], editor + ' File');
     const edit = buttons(menu(html, 'menu-edit')).map((b) => b.text);
     assert.deepEqual(edit.slice(0, 2), ['Undo', 'Redo'], editor + ' Edit');
   }
