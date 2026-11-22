@@ -2350,6 +2350,21 @@ test('Save each layer writes nothing when every free name is taken', async () =>
 
 // ---------- stage 2: shortcuts from the table, filters on their own thread ----------
 
+test('without a save dialog, Save and Save each layer hand the files over as downloads', async () => {
+  const h = start();
+  const made = [];
+  h.globals.URL.createObjectURL = (blob) => { made.push(blob); return 'blob:' + made.length; };
+  await openFramed(h, 'figure.png');
+  h.click('btn-save');
+  await settle();
+  assert.equal(made.length, 1, 'one download');
+  assert.equal(made[0].type, 'image/png');
+  assert.match(h.status(), /^Saved figure-edit\.png \(60 × 40, /);
+  h.click('btn-save-layers');
+  await settle();
+  assert.equal(made.length, 2, 'Save each layer without a folder picker downloads too');
+});
+
 const near = (a, b) => Math.abs(a - b) < 1e-9;
 
 test('Alt and the wheel make the brush larger and smaller by the step of [ and ]; the wheel alone zooms', async () => {

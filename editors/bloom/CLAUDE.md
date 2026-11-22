@@ -1,229 +1,214 @@
-# Image Editor
+# Bloom
 
-Johns lilla bildredigerare för att piffa upp genererade bilder (porträtt från Forge) utan att öppna
-Krita: lager, pensel, beskärning, större duk, och bilden in och ut via urklipp. Syskon till
-`apps/audio-editor` och `apps/video-editor` och byggd likadant: vanilla JS, ingen build, inga
-beroenden, bara Chromium. Öppnas genom att dubbelklicka `index.html`, därför klassiska skript (inga
-ES-moduler, inget `fetch` i appens egna flöden).
+Johns bildredigerare i Kajiba, för att piffa upp genererade bilder (porträtt från Forge) utan att
+öppna Krita: lager, pensel, beskärning, större duk, och bilden in och ut via urklipp. Hette Image
+Editor och var en fristående app (`apps/image-editor`) fram till 2026-11-22. Körs inne i Kajiba,
+serverad som `kajiba://app/editors/bloom/index.html` (se Kajibas `CLAUDE.md`): ingen dubbelklickning
+och ingen provserver längre. Vanilla JS, ingen build, inga beroenden, klassiska skript (inga
+ES-moduler), eftersom node-testerna läser samma filer.
 
+- `src/values.js`: läser det som kommer utifrån: tal ur rutor, hexfärger, filnamn, filtyper; och
+  **den enda regeln för osynliga tecken** (`Values.invisible`, också halva teckenpar), som
+  `layers.js` och `batch.js` använder.
 - `src/layers.js`: ren lagerstack (dokumentet är en storlek och en lista lager, nederst först; lägg
-  till, ta bort, duplicera, ordna om, slå ihop, platta till). Pixlarna bor inte här. Inga
-  webbläsar-API:er; körs i node-testerna. Ändrar aldrig sin indata.
+  till, ta bort, duplicera, ordna om, slå ihop, platta till). Pixlarna bor inte här. Ändrar aldrig
+  sin indata.
 - `src/geom.js`: ren geometri (beskärningsrektangel, skalning med proportioner, utökad duk, zoom och
-  panorering, var penseln sätter sina stämplar längs ett drag).
-- `src/values.js`: läser det som kommer utifrån: tal ur rutor, hexfärger, filnamn, filtyper.
+  panorering, var penseln sätter sina stämplar och vilka pixlar de rör, `dabBox`).
 - `src/undo.js`: ångra-historik med minnesgräns. Heter `Undo` och inte `History`, eftersom
   `window.History` redan finns i webbläsaren.
-- `src/adjust.js`: ren ljus- och färgmatematik på RGBA-byte (ljusstyrka, kontrast, färgbalans och
-  kurvor som tabeller per kanal; nyans och mättnad per pixel genom HSL) och kurvredigerarens
-  geometri (träffa, lägga till, flytta, ta bort punkter).
-- `src/select.js`: ren markeringsgeometri: en markering är en kontur (lista punkter; en rektangel är
-  fyra), och flytt, vridning och skalning är en matris runt konturens mitt.
-- `src/matte.js`: ren bakgrundsborttagning: avstånd till en nyckelfärg, flodfyllning från bildens
-  kant, mjuk kant, nyckelfärgen urtagen ur halvgenomskinliga pixlar; gissa nyckelfärg ur kanten;
-  kopiera ett lagers alfa till ett annat.
-- `src/filters.js`: rena filter: pixlar, oskärpa (tre lådfilter åt varje håll på förmultiplicerade
-  värden), skärpa (oskarp mask), brus med frö, scanlines.
-- `src/mask.js`: ren maskmatematik: ett lagers alfa som svartvit bild, och som utskärning ur ett
-  annat lager.
-- `src/batch.js`: ren planering för många filer: vilken del av en bild som behålls, vilken storlek
-  den får, och ett säkert filnamn som inte krockar (`Batch.name`, också använd av "Save each layer").
-- `src/app.js`: gränssnitt, ritning, verktyg, in och ut. `window.ImageEditor` finns för prov från
-  konsolen (`openUrl(url)` öppnar en bild utan fildialog, `addUrl(url)` lägger den som nytt lager,
-  `buildImage('png' | 'jpeg' | 'webp', kvalitet)` ger filen utan spardialog).
+- `src/adjust.js`: ren ljus- och färgmatematik (tabeller per kanal, nyans och mättnad genom HSL) och
+  kurvredigerarens geometri.
+- `src/select.js`: ren markeringsgeometri: en kontur (en rektangel är fyra punkter), och flytt,
+  vridning och skalning som en matris runt konturens mitt.
+- `src/matte.js`: ren bakgrundsborttagning (avstånd till nyckelfärgen, flodfyllning från kanten, mjuk
+  kant, nyckelfärgen urtagen ur kanten; gissa nyckelfärg; kopiera alfa) och vad den kostar i minne.
+- `src/filters.js`: rena filter (pixlar, oskärpa, skärpa, brus med frö, scanlines) och vad de kostar
+  i minne (`Filters.bytes`).
+- `src/work.js`: de visade ändringar som körs på en egen tråd (filter och bakgrund), som ett anrop
+  var (`Work.run`), vad en körning kostar (`Work.bytes`) och gränsen (`Work.LIMIT`). Laddas av både
+  sidan och workern.
+- `src/filters-worker.js`: workern. Får lagret en gång, sedan körningar; svarar med pixlarna.
+- `src/mask.js`: ren maskmatematik: lagrets alfa som svartvit bild och som utskärning; hålet efter
+  en lyft mjuk markering (`Mask.hole`); ett penseldrags pixlar ur täckningsmasken (`Mask.tint`).
+- `src/batch.js`: ren planering för många filer: vad som behålls, storleken, vad en fil blir eller
+  varför den hoppas över (`Batch.fit`), statusraden efteråt (`Batch.summary`), och ett säkert namn
+  (`Batch.name`, byggt på `Values.baseName`; också "Save each layer").
+- `src/keys.js`: Blooms kortkommandon som tabell (`BLOOM_KEYS`) på `Keys.COMMON` ur
+  `shared/keys.js`, och hjulet som en "tangent" (`BloomKeys.wheel`).
+- `src/app.js`: gränssnitt, ritning, verktyg, in och ut. Bara anrop till reglerna ovan; en ny regel
+  eller uträkning hör hemma i en ren, testad fil (John: "Clean code ska alltid gälla i alla
+  projekt"). `window.ImageEditor` finns för prov (`openUrl(url)` öppnar en bild utan fildialog, också
+  en data-URL; `addUrl(url)` lägger den som nytt lager; `buildImage(format, kvalitet)` ger filen utan
+  spardialog; `working()` säger om en filterkörning pågår).
+- **Laddordningen** (`index.html` och `boot` i `tests/fake-dom.js`, samma ordning):
+  `../../shared/keys.js`, `values.js` före `layers.js` och `batch.js` (de tar `Values` när de
+  laddas), `filters.js` och `matte.js` före `work.js`, `keys.js` före `app.js`. Färgerna kommer ur
+  `shared/theme.css`, hjälpsidans stil ur `shared/help.css`.
 
 ## Hur det hänger ihop
 
 - **Ingen rullning** (John, 2026-11-17: "Jag vill inte behöva scroll alls"). Lagren ligger i en
   panel till vänster, bilden i mitten, och verktygsgrupperna till höger är fällbara (`details.fold`,
-  flera kan vara öppna, läget sparas i `localStorage`). Det som gäller hela bilden (Image, Canvas,
-  Crop, Many files) är menyer i sidhuvudet (`details.menu`, en i taget) som fäller ut en liten
-  panel över vyns övre vänstra hörn. Högerpanelen har 717 px i fullt fönster (1707 × 791); det
-  största paret (Light and colour + Background) behöver 698, mätt som summan av gruppernas höjder
-  200 ms efter att de öppnats (en mätning direkt ger gamla värden, och Chromes felsökningsrad
-  krymper fönstret). Tre öppna grupper rullar. En ny rad i en grupp ska mätas mot det. Reglagen
-  är en rad vardera (`label.slide`). Colour balance och Curve delar `name`, så den ena stänger den
-  andra.
+  flera kan vara öppna, läget sparas i `localStorage` under `image-editor-groups`, kvar från det
+  gamla namnet så att Johns läge inte tappas). Det som gäller hela bilden (Image, Canvas, Crop, Many
+  files) är menyer i sidhuvudet (`details.menu`, en i taget). Högerpanelen hade 717 px i fullt
+  fönster; det största paret (Light and colour + Background) behöver 698, mätt som summan av
+  gruppernas höjder 200 ms efter att de öppnats. Tre öppna grupper rullar. En ny rad i en grupp ska
+  mätas mot det (i Kajibas fönster, inte i Chrome). Reglagen är en rad vardera (`label.slide`).
+  Colour balance och Curve delar `name`, så den ena stänger den andra.
 - **Varje kontroll har en hovertext, och all text har pil som markör** (John, 2026-11-17, gäller
-  hela sviten). `title` sitter på kontrollen eller på etiketten den står i (ett reglage ärver sin
-  etiketts). Varje grupprubrik har en hovertext som säger vad gruppen är till för; grupperna har
-  inte plats för fler rader. En ny kontroll utan `title` är ett fel: mät med
-  `~/.claude/skills/uicheck/editors-help-audit.js`, på den tomma sidan och med en bild öppen.
-- **`help.html` förklarar varje kontroll, med exempel och hela arbetsflöden** (John, 2026-11-17; planen
-  i `C:\CKG\docs\editor-help-plan.md`, Video Editor är förlagan). Den öppnas med Help-länken sist i
-  sidhuvudet och med F1 (också utan bild och från ett fält), i ny flik, och får rulla. `tests/help.test.js`
+  hela sviten). `title` sitter på kontrollen eller på etiketten den står i. Varje grupprubrik har en
+  hovertext. En ny kontroll utan `title` är ett fel (`~/.claude/skills/uicheck/editors-help-audit.js`).
+- **`help.html` förklarar varje kontroll, med exempel och hela arbetsflöden** (John, 2026-11-17).
+  Den öppnas med Help-länken sist i sidhuvudet och med F1, i ett eget fönster. `tests/help.test.js`
   håller den i takt med appen: varje knapp, fält, reglage, rullista och kryssruta i `index.html` ska
   ha en post `<dt data-for="id id">Namn, Namn</dt>` med namnen som de står på sidan, hjälpen får inte
   nämna ett id som inte finns, och varje `<span class="ui">` ska vara en text på sidan. **En ny
-  kontroll kräver alltså en post i hjälpen**, annars är `npm test` rött. En kontroll utan synligt
-  namn står i testets lista `UNNAMED` (i dag kvalitetsrutan och hexrutan, som heter efter sin
-  `aria-label`); lägg hellre en etikett på sidan än ett namn till i listan. Lagerlistans rader byggs
-  i koden och beskrivs i löptexten under Layers. Varje påstående i hjälpen ska läsas ur koden eller
-  provas, inte antas. `help.css` är Video Editors, och måste ta tillbaka `html`, `body` och `main`
-  från `styles.css` (annars fyller sidan fönstret utan att rulla och texten läggs i appens rad av
-  paneler); använd inte id:t `help` eller klasserna `.group`, `.row`, `.note`, `.sub`, `.fold`,
-  `.panel` på hjälpsidan, de är appens. Avsnittet "With the other editors" är samma text i alla tre
-  apparna.
+  kontroll kräver en post i hjälpen.** En kontroll utan synligt namn står i `UNNAMED`; lägg hellre en
+  etikett på sidan. Varje påstående i hjälpen ska läsas ur koden eller provas, inte antas.
+  `shared/help.css` måste ta tillbaka `html`, `body` och `main` från `styles.css`; använd inte id:t
+  `help` eller klasserna `.group`, `.row`, `.note`, `.sub`, `.fold`, `.panel` på hjälpsidan.
+  Avsnittet "With the other editors" är samma text i alla tre editorerna.
+- **Kortkommandona är en tabell** (`src/keys.js`, John: design.md "Kortkommandon"; Photoshop är
+  förlagan). `keydown` frågar `Keys.action(BLOOM_KEYS, ev)` vilken åtgärd det är och avgör sedan
+  bara om den gäller där tangenten trycktes (`typing()`, `onControl()`, Enter- och Escape-ordningen,
+  Delete bara utan fokus på en kontroll). En kombination gäller exakt: Shift+B är inte B, Ctrl+Shift+S
+  sparar inte. `help.test.js` kräver att varje tangent i tabellen står i hjälpens tangentavsnitt
+  (som `<kbd>Ctrl</kbd>+<kbd>Z</kbd>`, musen i ord: `<kbd>Alt</kbd>+wheel`) och att varje `<kbd>` där
+  finns i tabellen. En ny genväg är alltså en rad i tabellen och en rad i hjälpen.
+- **Alt+mushjul ändrar penseln** med samma steg som `[` och `]` (`BRUSH_STEP`, en femtedel per
+  hjulsteg); hjulet utan tangent och Ctrl+hjul (en nypning på pekplattan) zoomar runt pekaren;
+  Ctrl+Alt+hjul gör ingenting. Ett hjulsteg utan `deltaY` (sidledes) gör ingenting.
+- **Mellanslag följer `ev.code`, inte tabellen** (`onSpace`): en nedhållen tangent måste släppas
+  vad som än händer med Shift och Ctrl under tiden, annars fastnar panoreringen. `pan` står i
+  tabellen för hjälpen och krocktestet. Kurvrutans tangenter (Page Up/Down, pilar, Insert, Delete)
+  hör till rutan och står inte i tabellen.
+- **Mellanslag är panorering bara när pekaren är över bilden eller ingen kontroll har fokus.** Ett
+  klick på ritytan tar fokus från kontrollerna, så Enter, Escape och mellanslag sedan gäller bilden.
 - Vänsterpanelens två grupper fälls inte (`div.fold`): att fälla Active layer flyttade dess egen
-  rubrik 182 px. Lagerlistan rullar inom sig; med `details` hamnade Chromes `::details-content`
-  mellan flex-föräldern och listan, och listan rann ut över gruppen under (UI-granskaren, 11 lager).
-- Kontroller har `--control-border` (3,4 till 3,7:1 mot det de står på); `--border` är för rutor och
-  avdelare. Det valda (verktyg, öppen meny, aktivt lager) har också en fylld yta.
+  rubrik, och med `details` rann lagerlistan ut över gruppen under.
+- Kontroller har `--control-border`; `--border` är för rutor och avdelare. Det valda har också en
+  fylld yta. Klassen `.group` är upptagen (sidhuvudets `inline-flex`): kolla ett klassnamn mot
+  `styles.css` innan det används.
 - Beskärningsverktyget öppnar Crop-menyn och stänger den när verktyget läggs ner; Select och Lasso
   gör likadant med Selection, om det var verktyget som öppnade den. Escape stänger en öppen meny
   från ett fält i den och när ingen bild är öppen; annars först när inget annat finns att avbryta.
-- Klassen `.group` var redan upptagen (sidhuvudets `inline-flex`) och la de nya grupperna på
-  bredden: kolla ett klassnamn mot `styles.css` innan det används.
 - **Alla lager är lika stora som duken.** Varje lager är en canvas i `state.pix`, med lagrets id som
   nyckel. En inklistrad bild ritas in mitt på ett nytt lager; det som inte får plats kapas.
-- **Ångra bygger på hela tillstånd som delar ögonblicksbilder.** Efter varje åtgärd tar `commit()`
-  en kopia av de lager som ändrats; tillstånden i historiken pekar på samma kopia för lager som
-  inte rörts. `Undo` räknar varje kopia en gång och släpper de äldsta stegen över 512 MB eller 100
-  steg. Att öppna en ny bild är också ett steg, så ångra tar tillbaka den förra.
-- **Ett penseldrag samlas för sig och läggs på lagret som en bit**, så opaciteten gäller hela draget
-  hur det än korsar sig självt. Stämplarna hamnar i en grå täckningsmask där den ljusaste vinner
-  (`lighten`), och masken blir dragets alfa. Utan det blev en mjuk pensel nästan hård, eftersom
-  stämplarna byggde på varandra (mätt 2026-11-16).
-- **Blandningslägen kräver en egen sammanslagen bild** (`composite()`): ritas lagren rakt på vyn
-  blandas de med rutmönstret. Samma bild används för spara, kopiera och pipetten.
-- **Alla knappars avstängda läge sätts på ett ställe**, `renderControls()`, som körs efter varje
-  ändring. Dragläget hålls i variabeln `drag`, inte i pekarfångsten (syntetiska pekhändelser går
-  inte att fånga).
-- **Ljus och färg visas direkt men är inte en del av lagret förrän det tillämpas.** Medan ändringen
-  bara visas håller `adjust` lagret som det var (`source`), och lagrets canvas visar resultatet.
-  Varje åtgärd som ändrar bilden går genom `begin()`, som först tillämpar det visade som ett eget
-  ångra-steg (`settleAdjust()`); ångra släpper det i stället. `commit()` har ett skyddsnät som
-  bakar in en kvarglömd ändring i steget, men det ska aldrig behövas. **En hanterare som läser ett
-  fält måste läsa det före `begin()`**: tillämpningen ritar om fälten (namn, opacitet och
-  blandningsläge tappades så, hittat av testerna 2026-11-16).
-- **"Visas men är inte tillämpat" är generellt** sedan etapp 4: `adjust` har en `kind`, och tabellen
-  `SHOWN` säger för varje sort (colour, matte, filter) hur den ritas, om den ändrar något, hur
-  inställningarna nollställs, tas undan och ges tillbaka, och vad statusraden ska säga. En ny
-  panel av samma slag är en ny rad i `SHOWN` och ett anrop till `adjustChanged(kind)`; börja
-  hanteraren med `beginShown(kind)` och läs fältets värde FÖRE det (samma fälla som i etapp 2,
-  hittad igen av testerna i etapp 4).
-- **En visad ändring inom en mjuk markering blandas med lagret som det var**: lagret med
-  markeringen urskuren, plus den ändrade bilden beskuren till markeringen (`lighter`). Att lägga
-  den ena över den andra fungerar inte för ändringar som gör pixlar genomskinliga.
-- **Bakgrundsborttagningen sprider sig bara genom pixlar inom toleransen**; den mjuka konturen
-  gäller de två pixlarna närmast det borttagna. Första versionen spred sig genom allt inom
-  tolerans + mjukhet och åt upp ett vitt förkläde på vit bakgrund (UI-granskaren såg det; min
-  mätpunkt mitt på förklädet höll). Lärdom: mät en yta, inte en punkt.
-- **En figur som når bildens kant och har bakgrundens färg där läcker ändå**: kanten är där
-  flodfyllningen börjar. På provbilden gick förklädets skuggor med vid tolerans 5 (sett med
-  skärmen på 2026-11-17; nattens kontroll missade det), så standardvärdet är 3. Vid 1 till 4
-  försvinner bara små bitar längst ner. Botemedlet för användaren är en markering.
-- **Kanten runt figuren räknas ut som en blandning** (`rimAlpha` i `matte.js`): pixeln närmast
-  det borttagna, och den bakom om den första tonades, får sin alfa ur var den ligger på linjen
-  mellan nyckelfärgen och en renare granne inom två pixlar. Utan det blev en mörkgrön rand kvar
-  runt svart hår på grön bakgrund (4982 grönstuckna pixlar, 1110 efter; mätt 2026-11-17). Det
-  som återstår är grönt som modellen ritat in bredare än två pixlar. Tre pixlars sökning och
-  lösare linjekrav gav under 5 % till och är inte värt risken.
-- Panelerna (`.panel`) är `position: relative` för att den dolda hjälptexten (`.visually-hidden`) ska stanna i
-  panelen. Utan det blev hela sidan 700 px för hög och gick att rulla.
+- **Ångra bygger på hela tillstånd som delar ögonblicksbilder.** `commit()` tar en kopia av de lager
+  som ändrats; tillstånden pekar på samma kopia för lager som inte rörts. `Undo` släpper de äldsta
+  stegen över 512 MB eller 100 steg. Att öppna en ny bild är också ett steg.
+- **Ett penseldrag samlas för sig och läggs på lagret som en bit**, så opaciteten gäller hela draget.
+  Stämplarna hamnar i en grå täckningsmask där den ljusaste vinner (`lighten`), och masken blir
+  dragets alfa (`Mask.tint`). Utan det blev en mjuk pensel nästan hård (mätt 2026-11-16).
+- **Blandningslägen kräver en egen sammanslagen bild** (`composite()`); samma bild används för spara,
+  kopiera och pipetten.
+- **Alla knappars avstängda läge sätts på ett ställe**, `renderControls()`. Dragläget hålls i
+  `drag`, inte i pekarfångsten.
+- **"Visas men är inte tillämpat"**: `adjust` har en `kind`, och tabellen `SHOWN` säger för varje
+  sort (colour, matte, filter) hur den räknas ut (`paint`), om den ändrar något, hur den nollställs,
+  tas undan och ges tillbaka, och vad statusraden säger. Varje åtgärd som ändrar bilden går genom
+  `begin()`, som först tillämpar det visade som ett eget steg (`settleAdjust(true)`). **En hanterare
+  som läser ett fält måste läsa det före `begin()` / `beginShown()`**: tillämpningen ritar om fälten
+  (hittat två gånger av testerna).
+- **Filter och bakgrund räknas ut i en Worker** (John, design.md "Byggordning"), så att sidan aldrig
+  fryser och förhandsvisningen ändå är exakt (hela lagret). Sorterna med `offThread` i `SHOWN` går
+  genom `runOffThread`; ljus och färg är snabb och räknas i sidan. `adjust.doneFor` är inställningarna
+  (som JSON) vars resultat ligger i `adjust.out`: bara när de skiljer sig från de nuvarande räknas
+  något ut. **En nyare inställning kastar den pågående körningen** genom att stänga workern och
+  starta en ny (en körning går inte att avbryta inifrån); svar från en gammal körning släpps
+  (`job`). **Apply och Enter väntar** på körningen (sidan är upptagen, `state.busy`, och inget annat
+  kan ändras under tiden); **Apply på vägen in i en annan åtgärd** (`showAdjust(false, true)`) räknar
+  ut i sidan direkt, eftersom anroparna är synkrona. Workern släpps när det visade tar slut, varje
+  ställe som sätter `adjust = null` anropar `stopWorker()`. Går ingen worker att starta, eller går
+  den sönder, räknas allt i sidan som förut.
+- **Minnesspärren:** före en filter- eller bakgrundskörning räknas minnet ut (`Work.bytes`: det
+  sorten håller samtidigt, plus fyra kopior av lagret) och en körning över `Work.LIMIT` (2 GiB) vägras
+  med ett felmeddelande; reglaget går tillbaka. Oskärpa på 8192 × 8192 behöver 4 GiB (granskningen
+  mätte 4 till 5 GB), och slut på minne i renderaren kraschar sidan med osparat arbete. Gränsen
+  släpper igenom oskärpa och skärpa till cirka 5800 × 5800, pixlar till cirka 6700 × 6700, brus,
+  scanlines och bakgrund i alla storlekar; hjälpens Limits säger detsamma. En ny tung sort är en ny
+  rad i `Work.KINDS` med sin `bytes`.
+- **En visad ändring inom en mjuk markering blandas med lagret som det var** (`drawAdjust`): lagret
+  med markeringen urskuren, plus den ändrade bilden beskuren till markeringen (`lighter`).
+- **Bakgrundsborttagningen sprider sig bara genom pixlar inom toleransen**; den mjuka konturen gäller
+  de två pixlarna närmast det borttagna (första versionen åt upp ett vitt förkläde; lärdom: mät en
+  yta, inte en punkt). En figur som når bildens kant i bakgrundens färg läcker ändå, därför är
+  standardtoleransen 3. Kanten räknas ut som en blandning (`rimAlpha`); tre pixlars sökning gav
+  under 5 % till och är inte värt risken.
 - **Nyckelfärgen gissas bara när användaren ber om det** (första ändringen för en bild, eller From
   the border), aldrig under ritningen, och behålls efter Apply. Gissningen kräver att färgen täcker
-  en fjärdedel av hela kanten; annars vägras den (annars togs klänningens svarta nederkant som
-  "bakgrund" efter en första borttagning).
-- En canvasbakgrund i CSS med en ogenomskinlig gradient täcker `background-color`: färgrutan visade
-  aldrig färgen förrän `background-image` sattes till `none`. Testerna såg bara stilvärdet.
-- "Save each layer" väljer mapp först, läser vad som finns i den och skriver aldrig över. Filen
-  heter som lagret (`Batch.layerBase`); bara ett lager som har kvar ett namn appen själv gav det
-  (`Layer N`, `Mask`, `Pasted image`) får bildens namn framför. Förut fick alla lager bildens namn
-  framför, och bilder som släppts in som lager dubblades (`anna-neutral-anna-smile.png`,
-  rättat 2026-11-17). Ett nytt eget lagernamn i appen ska läggas till i `OWN_NAMES`.
-- Formatlistan och kvaliteten vid Save går att ändra utan öppen bild (`renderControls`), eftersom
-  Many files sparar i dem. De var avstängda med allt annat på den tomma sidan fram till 2026-11-17.
-- Mätt i Chrome 2026-11-17 på 1024 × 1024: bakgrundsborttagning 0,1 s, oskärpa 0,6 s, alla filter
-  0,7 s per omritning.
-- **Compare (H) är bara en blick**: flaggan `peek` gör att `drawLayers` hoppar över det aktiva
-  lagret. Den är inget ångra-steg och inget dolt lager. Allt som arbetar på bilden släcker den
-  först (`settlePending`, `beginShown`, `buildImage`): i första versionen läste Flatten den
-  sammanslagna bilden medan blicken var på och tappade det aktiva lagret (två granskare hittade
-  det; inget test täckte det).
-- **Masken är det aktiva lagrets alfa.** Det finns ingen särskild masktyp; "New mask layer" är ett
-  vanligt lager med namnet Mask och 60 % opacitet.
+  en fjärdedel av kanten. Ett ångra-steg till en annan bild sätter `matteAuto`.
+- Panelerna (`.panel`) är `position: relative` så att `.visually-hidden` stannar i panelen.
+- En canvasbakgrund i CSS med en ogenomskinlig gradient täcker `background-color`: sätt
+  `background-image: none` för färgrutan.
+- **"Save each layer"** väljer mapp först och skriver aldrig över. Filen heter som lagret
+  (`Batch.layerBase`); bara ett lager med ett namn appen själv gav (`Layer N`, `Mask`, `Pasted
+  image`, listan `OWN_NAMES`) får bildens namn framför.
 - **Many files** fungerar utan öppen bild och delar format och kvalitet med Save. Mappen väljs
-  först; varje fil skrivs så fort den är klar (`sink`), och `writeIntoFolder` frågar filsystemet
-  om namnet är upptaget precis före skrivningen och lägger annars till ett löpnummer. Samma väg
-  används av "Save each layer". Ett fel från mappdialogen blir ett felmeddelande, inte tysta
-  nedladdningar.
-- **Markeringen** är `state.sel` (`{ points, feather }` eller null). Den ritas till en maskcanvas
-  (`selMask()`, mjuk kant med canvasens blur-filter) som begränsar pensel, suddgummi och ljus och
-  färg. Den är inget ångra-steg; ett steg som flyttat den bär `selBefore`/`selAfter`, och en bild
-  som byter storlek tappar den.
-- **Flytta, vrida, skala det markerade** är ett andra "visas men är inte tillämpat"-läge (`xform`),
-  bredvid `adjust`. `settlePending(true)` tillämpar båda på vägen in i en annan åtgärd. En
-  transform som inte ändrar något räknas som ingen (`xformActive()`).
-- **Hålet efter det lyfta skärs bara där markeringen är hel** när kanten är mjuk (`selHole()`).
-  Annars blir det en halvgenomskinlig söm när biten sätts ner nästan där den var (alfa 1-m+m²;
-  mätt 2026-11-17: lägsta alfa 247 efter rättningen).
-- Låtsas-webbläsaren ser inte penseldrag, vridning, skalning eller blur. Att penseln stannar i
-  markeringen, och den mjuka kanten, är därför bara mätta i Chrome.
-- **Släckt skärm:** Chrome ritar då en bildruta i sekunden och skärmbilder ger tidsgräns. Mät i
-  sidan, vänta inte på bildrutor, och säg att inget har setts.
-- Reset all går att ta tillbaka med Redo tills något annat görs (`droppedAdjust`).
-  En åtgärd som inte har något att göra får inte tillämpa det visade på vägen: kontrollera först,
-  anropa sedan `settleAdjust(true)`.
-- Ett lagers canvas och dess ögonblicksbild kan skilja ±1 i färg på halvgenomskinliga pixlar
-  (mätt i Chrome 2026-11-16; kopiering mellan canvasar avrundar). Jämför mot ögonblicksbilden, inte
-  mot en tidigare avläsning av lagret.
-- Förhandsvisningen räknar om hela lagret per bildruta: 23 ms för tabellerna och 101 ms med nyans
-  eller mättnad på 1024 × 1024 (mätt i Chrome 2026-11-16).
-- **Mellanslag är panorering bara när pekaren är över bilden eller ingen kontroll har fokus.** Annars
-  hör det till kontrollen (kryssrutor går bara att nå med mellanslag). Ett klick på ritytan tar
-  fokus från kontrollerna, så Enter, Escape och mellanslag sedan gäller bilden.
-- **Lagerlistan byggs om vid varje ändring**; fokus lämnas tillbaka till samma lagers nya element.
-- **Ångra behåller det aktiva lagret** om det finns i steget man går till.
-- **JPEG har ingen genomskinlighet** och läggs på vitt. WebP med kvalitet 100 är förlustfri
-  (kontrollerad värde för värde mot PNG).
-
-- **Merge down kräver att båda lagren syns** (`mergeable()`, både i `renderControls` och i
-  hanteraren). **Delete och Backspace rör bilden bara när ingen kontroll har fokus**
-  (`onControl`): ett reglage behåller fokus efter ett drag. **Ett ångra-steg till en annan bild**
-  sätter `matteAuto`, så nyckelfärgen gissas ur den bildens kant. **`writeIntoFolder` kastar**
-  när alla namn till -9999 är tagna i stället för att skriva över det sista. Windows-namnen
-  (`Values.reserved`) prövas på delen före första punkten; `batch.js` använder samma funktion.
-  (Allt från granskningen 2026-11-22.)
-- **Låtsas-canvasen släpper bara igenom namn som en riktig 2D-kontext har**
-  (`CONTEXT_2D` i `tests/fake-dom.js`): ett felstavat anrop i `app.js` blir ett fel i testet. Ett
-  nytt riktigt namn som saknas läggs till där. `blobs.type` låter ett test låtsas att webbläsaren
-  inte kan skriva ett format.
-
+  först; varje fil skrivs så fort den är klar (`sink`), och `writeIntoFolder` frågar filsystemet om
+  namnet precis före skrivningen och kastar när alla namn till -9999 är tagna. Utan mappväljare blir
+  filerna nedladdningar (`download()`, samma väg som Save utan spardialog). Filåtkomsten flyttas till
+  appen i etapp 3.
+- **Markeringen** är `state.sel` (`{ points, feather }` eller null), ritad till en maskcanvas
+  (`selMask()`). Den är inget ångra-steg; ett steg som flyttat den bär `selBefore`/`selAfter`.
+  **Flytta, vrida, skala det markerade** är ett andra visat läge (`xform`). **Hålet efter det lyfta
+  skärs bara där markeringen är hel** (`Mask.hole`), annars blev det en halvgenomskinlig söm.
+- **Compare (H) är bara en blick** (`peek`); allt som arbetar på bilden släcker den först.
+- **Masken är det aktiva lagrets alfa**; "New mask layer" är ett vanligt lager med namnet Mask.
+- Reset all går att ta tillbaka med Redo tills något annat görs (`droppedAdjust`). En åtgärd som inte
+  har något att göra får inte tillämpa det visade på vägen: kontrollera först, anropa sedan
+  `settleAdjust(true)`.
+- **Merge down kräver att båda lagren syns** (`mergeable()`). **Delete och Backspace rör bilden bara
+  när ingen kontroll har fokus** (`onControl`). Windows-namnen (`Values.reserved`) prövas på delen
+  före första punkten.
 - **Varning vid stängning:** `unsaved()` jämför historikens nuvarande steg med det som senast
-  öppnades, sparades eller kopierades ut (`state.savedEntry`). Kopiera räknas som sparat, och att
-  ångra tillbaka dit räknas som oförändrat.
+  öppnades, sparades eller kopierades ut (`state.savedEntry`). I Kajiba blir varningen en riktig
+  fråga, Leave eller Stay.
+- **JPEG har ingen genomskinlighet** och läggs på vitt. WebP med kvalitet 100 är förlustfri.
+- Ett lagers canvas och dess ögonblicksbild kan skilja ±1 på halvgenomskinliga pixlar (kopiering
+  mellan canvasar avrundar): jämför mot ögonblicksbilden. En helt genomskinlig pixel behåller ingen
+  färg i en canvas.
+- Mätt: 1024 × 1024 i Chrome 2026-11-17: bakgrund 0,1 s, oskärpa 0,6 s, alla filter 0,7 s. 4096 ×
+  4096 i Kajiba 2026-11-22: oskärpa 20 i workern 7 s, och under tiden 1678 bildrutor och som längst
+  16 ms mellan två uppgifter i sidan (`tests/bloom.e2e.test.js`).
 
-Tester: `npm test` (node:test, inga paket). UI och kod på engelska.
+## Prov
 
-- `tests/app.test.js` kör hela `src/app.js` mot en låtsas-webbläsare, `tests/fake-dom.js`: element
-  byggda ur id:na i `index.html`, och canvas som håller riktiga pixlar för det enkla (pixeldata
-  in och ut, kopiering mellan canvasar, en "avkodad bild" med ett eget mönster per pixel) men inte
-  ritar former, skalar, vrider eller blandar. Den provar tillstånd (lager, historik, avstängda
-  knappar, statusrad, fokus, tangenter) och om ett lagers pixlar är de öppnade, ändrade eller
-  återställda. Filerna i arbetskatalogen kan ha CRLF (autocrlf): ett skript som ersätter text över
-  flera rader måste normalisera radsluten först. Ett nytt id
-  i `index.html` finns där av sig självt; ett nytt webbläsar-API som `app.js` anropar måste läggas
-  till i `fake-dom.js`. Varje ny knapp eller åtgärd ska få ett test där.
+- `node --test` i `editors/bloom` (cirka 40 s, och 45 s till för e2e-testet) och `npm test` i
+  Kajibas rot. Allt på
+  engelska i kod och UI, inga em-dashes i det som visas.
+- `tests/app.test.js` kör hela `src/app.js` mot en låtsas-webbläsare, `tests/fake-dom.js`: element ur
+  id:na i `index.html`, och canvas som håller riktiga pixlar för det enkla (pixeldata, kopiering, en
+  "avkodad bild" med ett eget mönster per pixel) men inte ritar former, skalar, vrider, blandar eller
+  gör blur. Penseldrag, vridning, mjuk kant och hålet efter en mjuk markering syns alltså inte där;
+  reglerna bakom dem är testade för sig, resten provas i appen. Ett nytt id i `index.html` finns där
+  av sig självt; ett nytt webbläsar-API måste läggas till i `fake-dom.js`. Låtsas-canvasen släpper
+  bara igenom namn som en riktig 2D-kontext har (`CONTEXT_2D`). `blobs.type` låtsas att ett format
+  inte kan skrivas.
+- **Låtsas-workern kör `src/filters-worker.js` själv**, i samma tråd: svaret kommer direkt. Med
+  `workers.hold` väntar meddelandena i `workers.queue` tills `workers.release()`, så att ett test kan
+  ändra en inställning medan en körning pågår; `workers.crash` får den att gå sönder,
+  `workers.broken` gör att ingen kan startas, och `dom.globals.Worker = undefined` (i `setup`) tar
+  bort den helt. `boot(setup, replace)` byter ut ett skript (`{ Work: { ...Work, LIMIT } }`) för att
+  prova spärren på en liten bild.
+- **I den riktiga appen:** `tests/bloom.e2e.test.js` startar Kajiba under Playwright
+  (`tests/helpers/app.js` i roten), klickar `#open-bloom` och öppnar en bild gjord på en canvas med
+  `ImageEditor.openUrl(dataUrl)`. Svara Leave (`answerLeave`) innan appen stängs när bilden är
+  osparad, annars väntar stängningen på frågan i minuter. `node tools/shot.js` i roten ger
+  skärmbilder. `KAJIBA_SKIP_E2E=1` hoppar över e2e-testet.
+- **I ett dolt eller släckt fönster står `requestAnimationFrame` nästan still**: mät att sidan lever
+  med uppgifter (en `MessageChannel` som skickar till sig själv), inte med bildrutor.
+- **Mutationstest** (`~/.claude/skills/safetynet/mutate.js`) kopierar bara den här mappen, men
+  testerna når `../../shared/keys.js`: sätt `TEMP` och `TMP` till en mapp `<x>/editors` där
+  `<x>/shared/keys.js` finns, och `KAJIBA_SKIP_E2E=1`.
+- Urklipp, spardialogen och mappväljaren går inte att prova genom automation.
+- **Efter varje etapp körs `uicheck` och `codecheck`** (John, 2026-11-16), innan etappen räknas som
+  klar. Claude in Chrome når inte Kajiba: UI-agenten provar genom Playwright och `tools/shot.js`, och
+  får `ImageEditor.openUrl` i sin brief. Rapporterna läggs i Kajibas `docs/` med kopia i arkivet.
+- **Vid en egen genomgång:** börja på den tomma sidan (där är nästan allt avstängt), och ett
+  påstående om alla (alla par av grupper, alla lägen) kräver att alla finns med i mätningen.
 
-Prov i webbläsaren kräver http: `node tests/dev-server.js` serverar mappen på 127.0.0.1:8766 och
-tar emot `POST /tmp/<namn>`, så att en sparad bild kan läggas i `tmp/` (gitignorerad) och granskas
-med ffprobe eller pixel för pixel. Lägg provbilden i `tmp/` så serveras den därifrån.
-
-- **I en dold webbläsarpanel står `requestAnimationFrame` still**, så vyn ritas aldrig om och ett
-  prov som väntar på en bildruta hänger sig. Allt utom själva ritningen av vyn går att prova ändå;
-  för vyn: ladda sidan med `requestAnimationFrame` ersatt av `setTimeout` innan appens skript körs.
-- Urklipp (Copy, Paste-knappen), spardialogen och öppning med dubbelklick går inte att prova genom
-  automation: sidan måste ha fokus.
-
-**Efter varje etapp körs `uicheck` och `codecheck`** (John, 2026-11-16), innan etappen räknas som
-klar. Skillarna är skrivna för Orreriet; här gäller: UI-agenten får appens adress och
-`ImageEditor.openUrl` i sin brief, granskarna får hela etappens diff, rapporterna hamnar i
-`docs/ux-review-<datum>.md` och `docs/review/<datum>-code.md` / `-security.md` med kopia i arkivet.
-Provservern nekar anrop från andra värdnamn och skrivningar från andra ursprung.
-
-**Vid en egen genomgång:** börja på den tomma sidan (den John ser först; där är nästan allt
-avstängt), och ett påstående om alla (alla par av grupper, alla lägen) kräver att alla finns med
-i mätningen. Båda missades 2026-11-17.
-
-Planen för kommande etapper: `docs/plan.md` (kopia i `C:\docs-archive\CKG\image-editor\`).
+Planen för sviten: Kajibas `docs/design.md` (kopia i `C:\docs-archive\CKG\kajiba\`). Den gamla
+planen för Image Editor ligger i `C:\docs-archive\CKG\image-editor\`.

@@ -1488,7 +1488,7 @@
     if (w !== worker || answer.job !== w.job) return;
     w.job = 0;
     const a = w.of;
-    if (a !== adjust) return;
+    if (a !== adjust) return; // only a net: every end of a shown change stops its worker
     if (answer.error) {
       if (a.applying) {
         a.applying = false;
@@ -1501,9 +1501,8 @@
     a.doneFor = w.key;
     if (SHOWN[a.kind].after) SHOWN[a.kind].after(answer.extra);
     if (!a.compare) drawAdjust();
-    if (!a.applying) return;
-    if (a.doneFor === settingsKey(a)) finishApply(a);
-    else runOffThread(a);
+    // While Apply waits nothing can change the settings (the page is busy), so this is the newest run.
+    if (a.applying) finishApply(a);
   }
 
   // Apply (the button or Enter): what is only shown becomes part of the layer.
