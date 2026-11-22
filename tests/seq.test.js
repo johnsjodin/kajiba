@@ -385,10 +385,16 @@ test('positionOf and starts agree with locate across a fade', () => {
   assert.strictEqual(Seq.locate(clips, Seq.total(clips)), null);
 });
 
-test('a clip made from another does not take over its fade', () => {
+test('a fade follows its clip when the clip is moved or copied', () => {
   const faded = Seq.withFade(clip(10), 4);
-  assert.strictEqual(Seq.duplicate([clip(10), faded], 1)[2].fade, 0);
+  assert.strictEqual(Seq.duplicate([clip(10), faded], 1)[2].fade, 4);
   assert.strictEqual(Seq.duplicate([clip(10), faded], 1)[1].fade, 4);
+  assert.strictEqual(Seq.move([clip(10), faded, clip(10)], 1, 2)[2].fade, 4);
+  assert.strictEqual(Seq.move([clip(10), faded, clip(10)], 1, 0)[0].fade, 4, 'kept, and unused while it is first');
+});
+
+test('a clip cut from another does not take over its fade', () => {
+  const faded = Seq.withFade(clip(10), 4);
   assert.strictEqual(Seq.outAndBack([clip(10), faded], 1)[2].fade, 0);
   const held = Seq.holdAt([clip(10), faded], 1, 5, 4).clips;
   assert.deepStrictEqual(held.slice(1).map((c) => c.fade), [4, 0, 0], 'the fade stays with what plays first');
@@ -532,4 +538,69 @@ test('room drops the undo steps only when that lets the new clip in', () => {
   // Too large even with the undo steps gone: they are left alone.
   assert.strictEqual(Seq.room(800, 300, 800, 1000), 'too-large');
   assert.strictEqual(Seq.room(0, 0, 1001, 1000), 'too-large');
+});
+
+test('a hold is from 2 to MAX_HOLD frames, and holdAt keeps to the top of it', () => {
+  assert.strictEqual(Seq.MAX_HOLD, 600);
+  assert.strictEqual(Seq.holdCount('8'), 8);
+  assert.strictEqual(Seq.holdCount(' 2 '), 2);
+  assert.strictEqual(Seq.holdCount('600'), 600);
+  assert.strictEqual(Seq.holdCount('7.6'), 8);
+  for (const bad of ['', ' ', '1', '601', 'x', 'Infinity', '1e9', null]) assert.strictEqual(Seq.holdCount(bad), null, String(bad));
+  const held = Seq.holdAt([clip(10)], 0, 5, 1e9).clips.find(Seq.isHold);
+  assert.strictEqual(held.times, Seq.MAX_HOLD);
+  // The Hold box on the page says the same.
+  const page = require('fs').readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8');
+  const box = page.match(/<input id="hold-frames"[^>]*>/)[0];
+  assert.match(box, new RegExp('min="' + Seq.MIN_HOLD + '"'));
+  assert.match(box, new RegExp('max="' + Seq.MAX_HOLD + '"'));
+});
+
+test('a file is read as its header says when the header can be believed', () => {
+  assert.deepStrictEqual(Seq.readPlan({ frames: 81, fps: 16 }, 5.06, 24), { count: 81, rate: 16, guessed: false });
+  // Forge clips: 49 frames at 16 fps play for 3.0625 s; a little slack, as the player's length is not exact.
+  assert.deepStrictEqual(Seq.readPlan({ frames: 49, fps: 16 }, 3.0625, 24), { count: 49, rate: 16, guessed: false });
+  assert.deepStrictEqual(Seq.readPlan({ frames: 49, fps: 16 }, 3.0, 24), { count: 49, rate: 16, guessed: false });
+  assert.deepStrictEqual(Seq.readPlan({ frames: 1, fps: 16 }, 0.0625, 24), { count: 1, rate: 16, guessed: false });
+  // The player gives no length: the header is all there is.
+  assert.deepStrictEqual(Seq.readPlan({ frames: 81, fps: 16 }, Infinity, 24), { count: 81, rate: 16, guessed: false });
+  assert.deepStrictEqual(Seq.readPlan({ frames: 81, fps: 16 }, NaN, 24), { count: 81, rate: 16, guessed: false });
+});
+
+test('a header that claims more frames than the video plays is not believed', () => {
+  assert.deepStrictEqual(Seq.readPlan({ frames: 3000000, fps: 16 }, 3.0625, 16), { count: 49, rate: 16, guessed: true });
+  assert.deepStrictEqual(Seq.readPlan({ frames: 200, fps: 16 }, 3.0625, 16), { count: 49, rate: 16, guessed: true });
+});
+
+test('a header rate outside 1 to 120 fps is not believed, so it cannot vouch for its own frame count', () => {
+  // 12288 frames in 0.75 s is 16384 fps: the count fits that rate, but no clip has it.
+  assert.deepStrictEqual(Seq.readPlan({ frames: 12288, fps: 16384 }, 0.75, 16), { count: 12, rate: 16, guessed: true });
+  assert.strictEqual(Seq.readPlan({ frames: 10, fps: 0.5 }, 20, 16).guessed, true);
+  assert.strictEqual(Seq.readPlan({ frames: 10, fps: NaN }, 1, 16).guessed, true);
+  assert.strictEqual(Seq.readPlan({ frames: 2.5, fps: 16 }, 1, 16).guessed, true);
+});
+
+test('more than MAX_FRAMES frames are refused, from the header and from the length', () => {
+  assert.strictEqual(Seq.MAX_FRAMES, 7200);
+  assert.strictEqual(Seq.readPlan({ frames: 7200, fps: 120 }, 60, 16).count, 7200);
+  assert.throws(() => Seq.readPlan({ frames: 7201, fps: 120 }, 60.01, 16), /7201 frames.*7200/);
+  assert.throws(() => Seq.readPlan({ frames: 7201, fps: 120 }, NaN, 16), /7201 frames/);
+  assert.throws(() => Seq.readPlan(null, 3600, 16), /57600 frames/);
+  assert.strictEqual(Seq.readPlan(null, 450, 16).count, 7200);
+});
+
+test('a video with no length the browser can read is refused with its own message', () => {
+  for (const seconds of [Infinity, NaN, 0, -1]) assert.throws(() => Seq.readPlan(null, seconds, 16), /how long/);
+  assert.deepStrictEqual(Seq.readPlan(null, 0.01, 16), { count: 1, rate: 16, guessed: true });
+});
+
+test('sourceBytes counts each source once, and leaves out the ones still in use', () => {
+  const a = { frames: new Array(10), width: 2, height: 2 }; // 160 bytes
+  const b = { frames: new Array(5), width: 4, height: 1 };  // 80 bytes
+  const use = (source) => ({ source, frames: source.frames.length, first: 0, last: source.frames.length - 1, reverse: false });
+  const lists = [[use(a), use(a)], [use(b), use(a)]];
+  assert.strictEqual(Seq.sourceBytes(lists, []), 240);
+  assert.strictEqual(Seq.sourceBytes(lists, [[use(a)]]), 80);
+  assert.strictEqual(Seq.sourceBytes(lists, [[use(a)], [use(b)]]), 0);
+  assert.strictEqual(Seq.sourceBytes([], []), 0);
 });

@@ -21,7 +21,16 @@
     return Math.ceil((clip.last - clip.first + 1) / stepOf(clip)) * timesOf(clip);
   }
 
+  const MAX_HOLD = 600; // the longest hold; the Hold box and a project file take no more
+  const MIN_HOLD = 2;
   const MAX_FADE = 600; // as long as the longest hold; a project file takes no more
+
+  // A hold length from what was typed: a whole number of frames from MIN_HOLD to
+  // MAX_HOLD, or null.
+  function holdCount(text) {
+    const typed = text === null || text === undefined || String(text).trim() === '' ? NaN : Math.round(Number(text));
+    return typed >= MIN_HOLD && typed <= MAX_HOLD ? typed : null;
+  }
 
   // A clip can fade in over the end of the clip before it: `fade` is how many
   // frames the two share. The frames are shown mixed, and the sequence is that
@@ -125,15 +134,17 @@
     return clips.filter((_, i) => i !== index);
   }
 
+  // A copy right after the clip. Its fade and colour correction go with it, as
+  // they do when a clip is moved (John, 2026-11-22).
   function duplicate(clips, index) {
     if (index < 0 || index >= clips.length) return clips.slice();
     const out = clips.slice();
-    out.splice(index + 1, 0, noFade({ ...clips[index] }));
+    out.splice(index + 1, 0, { ...clips[index] });
     return out;
   }
 
-  // A clip made from another does not take over its fade: that belonged to
-  // where the first one stands.
+  // A clip cut from another (a hold, the way back of out and back) does not
+  // take over its fade: that belongs to where the clip starts playing.
   function noFade(clip) {
     if (clip.fade) clip.fade = 0;
     return clip;
@@ -225,7 +236,7 @@
     const clip = clips[index];
     const step = stepOf(clip);
     const f = clampInt(frame, clip.first, clip.last);
-    const hold = { ...clip, first: f, last: f, step: 1, times: Math.max(1, Math.round(count) || 1), hold: true };
+    const hold = { ...clip, first: f, last: f, step: 1, times: clampInt(count, 1, MAX_HOLD) || 1, hold: true };
     // The frames the clip takes on each side of the held one, in source order.
     // (A clip that is already a hold is one frame, so there is nothing on either side.)
     const low = f - step >= clip.first ? { ...clip, last: f - step } : null;
@@ -261,6 +272,51 @@
     return Array.from(live).filter((source) => !inUse.has(source));
   }
 
+  // Bytes of decoded frames held by the sources in `lists` (clip lists, such as
+  // the undo steps) that no list in `inUse` has. Each source counts once.
+  function sourceBytes(lists, inUse) {
+    const used = new Set();
+    for (const clips of inUse) for (const clip of clips) used.add(clip.source);
+    const counted = new Set();
+    let bytes = 0;
+    for (const clips of lists) {
+      for (const { source } of clips) {
+        if (used.has(source) || counted.has(source)) continue;
+        counted.add(source);
+        bytes += source.frames.length * source.width * source.height * 4;
+      }
+    }
+    return bytes;
+  }
+
+  // The longest clip that is read: a minute at the highest frame rate. Every
+  // frame is kept in memory, and reading one takes a seek, so a file that claims
+  // more would hold the page for minutes. The editor is for clips of seconds.
+  const MAX_FRAMES = 7200;
+
+  // How a video file is read: { count, rate, guessed }. `header` is what the
+  // MP4 header says ({ frames, fps }, or null when there is none), `seconds` how
+  // long the player says the video plays, `boxRate` the frame rate box. The
+  // header is believed only when its rate is one the editor takes (1 to 120) and
+  // its frame count fits the playing time (with a tenth and two frames of slack,
+  // since the player's length is not exact); otherwise the count is worked out
+  // from the playing time at the box's rate. Throws, with a sentence for the
+  // user, when the video has no length to go by or more than MAX_FRAMES frames.
+  function readPlan(header, seconds, boxRate) {
+    const timed = Number.isFinite(seconds) && seconds > 0;
+    const believed = !!header && Number.isInteger(header.frames) && header.frames > 0
+      && Number.isFinite(header.fps) && header.fps >= MIN_RATE && header.fps <= MAX_RATE
+      && (!timed || header.frames <= seconds * header.fps * 1.1 + 2);
+    if (!believed && !timed) throw new Error('The browser cannot tell how long this video is');
+    const plan = believed
+      ? { count: header.frames, rate: header.fps, guessed: false }
+      : { count: Math.max(1, Math.round(seconds * boxRate)), rate: boxRate, guessed: true };
+    if (plan.count > MAX_FRAMES) {
+      throw new Error('Too long: ' + plan.count + ' frames. The editor takes clips of up to ' + MAX_FRAMES + ' frames (a minute at 120 fps)');
+    }
+    return plan;
+  }
+
   // Whether a new clip of `incoming` bytes fits in memory. `held` is everything
   // in memory, `needed` the part the sequence itself uses (the rest is only kept
   // for undo). 'fits', 'drop-history' (fits once the undo steps are let go) or
@@ -273,7 +329,7 @@
   const api = {
     used, total, starts, locate, positionOf, trim, startAt, endAt, move, remove, duplicate, outAndBack, grid,
     trimTyped, sameUse, rate, unusedSources, room, SPEEDS, speedOf, withSpeed, isHold, holdAt,
-    fadeOf, maxFade, withFade, MAX_FADE, ends,
+    fadeOf, maxFade, withFade, MAX_FADE, ends, MAX_HOLD, MIN_HOLD, holdCount, MAX_FRAMES, readPlan, sourceBytes,
   };
   root.Seq = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

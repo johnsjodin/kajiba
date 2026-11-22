@@ -119,6 +119,19 @@ test('parse turns away a clip that could not be played', () => {
   assert.throws(() => Project.parse(broken((c) => { c.fade = 100000; })), /fade/);
 });
 
+test('a project takes holds and fades up to the editor own limits, and no further', () => {
+  const good = Project.make({ clips: sample().clips, fps: 16 });
+  const withClip = (change) => {
+    const copy = JSON.parse(JSON.stringify(good));
+    change(copy.clips[0]);
+    return JSON.stringify(copy);
+  };
+  assert.strictEqual(Project.parse(withClip((c) => { c.first = 3; c.last = 3; c.hold = true; c.times = Seq.MAX_HOLD; })).clips[0].times, 600);
+  assert.throws(() => Project.parse(withClip((c) => { c.times = Seq.MAX_HOLD + 1; })), /speed/);
+  assert.strictEqual(Project.parse(withClip((c) => { c.fade = Seq.MAX_FADE; })).clips[0].fade, 600);
+  assert.throws(() => Project.parse(withClip((c) => { c.fade = Seq.MAX_FADE + 1; })), /fade/);
+});
+
 test('parse turns away a crop that is not a rectangle, and lives without a frame rate', () => {
   const good = Project.make({ clips: sample().clips, fps: 16, crop: { x: 0, y: 0, w: 10, h: 10 } });
   const text = (change) => {

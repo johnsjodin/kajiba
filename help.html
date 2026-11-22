@@ -78,7 +78,7 @@
     <p class="example"><b>Example:</b> add <code>smile.mp4</code> and then <code>laugh.mp4</code>, and the sequence plays the smile and then the laugh.</p></dd>
 
   <dt data-for="btn-undo btn-redo">Undo, Redo</dt>
-  <dd>Take the last step back, or put it in again (<kbd>Ctrl</kbd>+<kbd>Z</kbd>, <kbd>Ctrl</kbd>+<kbd>Y</kbd>). Adding, removing, moving, trimming, turning, speeding, holding, fading and cropping are all steps.</dd>
+  <dd>Take the last step back, or put it in again (<kbd>Ctrl</kbd>+<kbd>Z</kbd>, <kbd>Ctrl</kbd>+<kbd>Y</kbd>). Adding, removing, moving, trimming, turning, speeding, holding, fading and cropping are all steps. Removed clips that only an undo step still needs may take up to 512 MB; past that, the oldest steps are let go.</dd>
 
   <dt data-for="btn-open-project btn-save-project">Open project, Save project</dt>
   <dd><span class="ui">Save project</span> writes the clip list to a small file: which clips, in which order, with their trims, speeds, holds, fades, colour matches, the crop and the frame rate. The videos are not in it, so keep them, under the same names. <span class="ui">Open project</span> reads such a file and asks for the videos it names; drop the project file and its videos on the page together to open it in one go. While a project waits for its videos the button reads Cancel project.
@@ -97,10 +97,10 @@
 <p>The list shows the clips in the order they play, with what each one uses: <i>frames 1 to 60 of 81, backwards</i>. Click a clip to go to its first frame.</p>
 <dl class="ref">
   <dt data-for="btn-up btn-down">Move up, Move down</dt>
-  <dd>Move the current clip one place earlier or later in the sequence.</dd>
+  <dd>Move the current clip one place earlier or later in the sequence. Its fade and colour match go with it, so it now fades in from the clip that is before it at its new place.</dd>
 
   <dt data-for="btn-duplicate">Duplicate</dt>
-  <dd>Adds a copy of the current clip right after it, with the same trim and settings. The copy shares the file's frames, so it costs no memory.
+  <dd>Adds a copy of the current clip right after it, with the same trim and settings, its fade and colour match too: a copy with a fade fades in from the clip it was copied from. The copy shares the file's frames, so it costs no memory.
     <p class="example"><b>Example:</b> duplicate a blink three times to make her blink three times in a row.</p></dd>
 
   <dt data-for="btn-remove">Remove</dt>
@@ -294,7 +294,7 @@
   <tr><td>WebM</td><td>Video, VP9. Smaller than MP4 at the same quality.</td><td>The video goes on a web page, or size matters.</td></tr>
   <tr><td>WebP</td><td>Animated image in full colour. Loops for ever. Small.</td><td>You want an animation that behaves like a picture, in better quality than GIF.</td></tr>
   <tr><td>Lossless WebP</td><td>The same, with every pixel kept. Several times larger.</td><td>The animation will be worked on again and must not lose anything.</td></tr>
-  <tr><td>GIF</td><td>Animated image in 256 colours. Loops for ever.</td><td>The place it goes only takes GIF. Flat, drawn pictures keep well; soft gradients get bands.</td></tr>
+  <tr><td>GIF</td><td>Animated image in 256 colours. Loops for ever. At most 50 frames per second.</td><td>The place it goes only takes GIF. Flat, drawn pictures keep well; soft gradients get bands.</td></tr>
   <tr><td>PNG files</td><td>One picture per frame in a folder you choose, <code>smile-0001.png</code> and up.</td><td>Another tool wants single frames. Files with those names in the folder are replaced.</td></tr>
   <tr><td>PNG sheet</td><td>Every frame in one image, in a grid.</td><td>A game engine cuts the frames out again.</td></tr>
   <tr><td>WebP sheet</td><td>The same grid as WebP, lossless: the same pixels in about half the file size.</td><td>The game engine reads WebP.</td></tr>
@@ -318,7 +318,8 @@
 <h2 id="limits">Limits</h2>
 <ul>
   <li><b>No sound.</b> Clips are read as pictures only, and exports are silent.</li>
-  <li><b>Short clips only.</b> Every frame is kept in memory, up to about 3 GB in all. A few dozen clips of some seconds each fit; a film does not.</li>
+  <li><b>Short clips only.</b> Every frame is kept in memory, up to about 3 GB in all. A few dozen clips of some seconds each fit; a film does not. One clip can be at most 7200 frames (a minute at 120 frames per second); a longer file is turned down. So is one whose length the browser cannot tell.</li>
+  <li><b>GIF goes up to 50 frames per second.</b> A GIF counts time in hundredths of a second, and browsers show a frame shorter than two hundredths for a tenth of a second. Above 50 the Export button is off and the line under the format says so.</li>
   <li><b>The first clip decides.</b> The sequence gets the first clip's picture size and frame rate. A clip of another size is scaled to fit, with black bars if its shape differs.</li>
   <li><b>MP4 is read exactly.</b> For other kinds of video the number of frames is worked out from the frame rate box, so set that first.</li>
   <li><b>No Ogg Theora.</b> Browsers cannot make it. If a game engine wants <code>.ogv</code>, export MP4 and convert it with FFmpeg: <code>ffmpeg -i in.mp4 -c:v libtheora -q:v 8 out.ogv</code>. A sprite sheet is often the better way into a game.</li>

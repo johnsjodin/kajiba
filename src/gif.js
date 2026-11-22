@@ -259,7 +259,17 @@
     return out;
   }
 
-  const api = { encoder, delays };
+  // GIF frame times are whole hundredths of a second, and browsers show a frame
+  // of one hundredth (or none) for a tenth of a second instead. So two
+  // hundredths is the shortest that plays right: 50 frames per second.
+  const MAX_FPS = 50;
+
+  // Why a sequence at `fps` cannot be a GIF, or ''.
+  function rateProblem(fps) {
+    return fps > MAX_FPS ? 'A GIF plays at most ' + MAX_FPS + ' frames per second. Set the frame rate to ' + MAX_FPS + ' or lower, or pick another format.' : '';
+  }
+
+  const api = { encoder, delays, MAX_FPS, rateProblem };
   root.Gif = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
