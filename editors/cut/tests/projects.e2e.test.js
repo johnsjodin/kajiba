@@ -110,6 +110,7 @@ test('Cut: files and projects', async (t) => {
       ['b.mp4', fs.statSync(path.join(dirs.forge, 'b.mp4')).size, sha(path.join(dirs.forge, 'b.mp4')), 7, 0, 6],
     ]);
     const now = await cut(page);
+    assert.deepEqual(now.paths, [path.join(video, 'a.mp4'), path.join(video, 'b.mp4')], 'later saves start from the copies, which are the same files');
     assert.equal(now.project, 'Project: Ada laughing');
     assert.equal(now.address, '?project=Ada+laughing');
     assert.equal(now.unsaved, false);
