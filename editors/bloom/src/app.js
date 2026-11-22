@@ -1458,8 +1458,8 @@
     // The worker could not be loaded or broke down: from now on the changes are worked out here.
     thread.onerror = (ev) => {
       if (ev && ev.preventDefault) ev.preventDefault();
-      noWorker = true;
       if (w !== worker) return;
+      noWorker = true;
       stopWorker();
       if (a === adjust && (a.applying || !a.compare)) showAdjust(false, true);
       if (a === adjust && a.applying) finishApply(a);
@@ -1483,9 +1483,11 @@
     return true;
   }
 
-  // A run is done. Only the latest run of the worker that is in use counts.
+  // A run is done. Only the worker that is in use counts; it is never given a
+  // second run while one is under way (runOffThread stops it instead), so its
+  // answer is for its latest run.
   function answered(w, answer) {
-    if (w !== worker || answer.job !== w.job) return;
+    if (w !== worker) return;
     w.job = 0;
     const a = w.of;
     if (a !== adjust) return; // only a net: every end of a shown change stops its worker

@@ -2395,6 +2395,23 @@ test('Alt and the wheel make the brush larger and smaller by the step of [ and ]
   assert.equal(h.$('brush-size').value, '1', 'the brush is never smaller than 1');
 });
 
+test('the curve\'s channel list names its channels, and marks one whose curve is changed', async () => {
+  const h = start();
+  // The stand-in builds no <option>s from index.html: the list gets the four the page has.
+  for (const value of ['rgb', 'r', 'g', 'b']) {
+    const option = h.document.createElement('option');
+    option.value = value;
+    h.$('curve-channel').appendChild(option);
+  }
+  await h.open(40, 30);
+  const names = () => h.$('curve-channel').options.map((o) => o.textContent);
+  assert.deepEqual(names(), ['All', 'Red', 'Green', 'Blue']);
+  h.type('curve-channel', 'r');
+  h.$('curve').focus();
+  h.key('ArrowUp', {}, h.$('curve'));
+  assert.deepEqual(names(), ['All', 'Red (changed)', 'Green', 'Blue']);
+});
+
 test('the wheel without an image does nothing', () => {
   const h = start();
   const ev = h.pointer('wheel', 5, 5, { deltaY: -100, altKey: true });
@@ -2429,6 +2446,14 @@ test('the keys of the table do what they say, and only with their own modifiers'
   h.key('z', { ctrlKey: true });
   h.key('y', { ctrlKey: true });
   assert.equal(h.steps(), steps, 'Ctrl+Y redoes');
+  // In a box that takes typing, undo and redo are the box's own.
+  h.key('z', { ctrlKey: true });
+  for (const box of ['layer-name', 'brush-size']) {
+    for (const [key, mods] of [['z', { ctrlKey: true }], ['y', { ctrlKey: true }], ['Z', { ctrlKey: true, shiftKey: true }]]) {
+      const ev = h.key(key, mods, h.$(box));
+      assert.deepEqual([ev.defaultPrevented, h.steps()], [false, steps - 1], box + ': ' + key);
+    }
+  }
 });
 
 // A layer as RGBA bytes, and the colour at one point of such bytes.
