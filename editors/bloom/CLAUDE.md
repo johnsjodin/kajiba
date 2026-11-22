@@ -187,6 +187,11 @@ ES-moduler), eftersom node-testerna läser samma filer.
   (`selMask()`). Den är inget ångra-steg; ett steg som flyttat den bär `selBefore`/`selAfter`.
   **Flytta, vrida, skala det markerade** är ett andra visat läge (`xform`). **Hålet efter det lyfta
   skärs bara där markeringen är hel** (`Mask.hole`), annars blev det en halvgenomskinlig söm.
+- **Penselns markör ritar Bloom själv** (`brushCursor`, `drawBrushCursor`): med Brush och Eraser
+  döljs systemets markör över bilden och ringen och ett kors ritas kring samma skärmpunkt. Windows
+  eget hårkors satt en punkt nedåt höger om ringens mitt vid 150 % (John, 2026-11-22; ringen var
+  uppmätt rätt). Där ett drag inte ändrar något (`Select.paints`: utanför markeringen, ett dolt
+  lager) är markören not-allowed och ingen ring ritas (`tests/cursor.e2e.test.js`).
 - **Compare (H) är bara en blick** (`peek`); allt som arbetar på bilden släcker den först.
 - **Masken är det aktiva lagrets alfa**; "New mask layer" är ett vanligt lager med namnet Mask.
 - Reset all går att ta tillbaka med Redo tills något annat görs (`droppedAdjust`). En åtgärd som inte
