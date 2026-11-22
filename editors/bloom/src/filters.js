@@ -183,7 +183,20 @@
     return dst;
   }
 
-  const api = { RANGES, defaults, clean, isIdentity, apply, random };
+  // The most memory apply() holds at once besides its input and output, in
+  // bytes: its copies of the image as numbers (16 bytes a pixel each). Every
+  // filter needs the premultiplied copy; pixelate makes a second one while it
+  // reads the first; blur keeps its input and works between two more, and so
+  // does sharpen (a slight blur, then the sharpened copy beside the two). The
+  // copies a step lets go of are not counted: the next one can take their place.
+  function bytes(width, height, settings) {
+    const s = clean(settings);
+    if (isIdentity(s)) return 0;
+    const copies = s.blur > 0 || s.sharpen > 0 ? 3 : s.pixel > 1 ? 2 : 1;
+    return width * height * 16 * copies;
+  }
+
+  const api = { RANGES, defaults, clean, isIdentity, apply, random, bytes };
   root.Filters = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

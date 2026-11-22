@@ -1,94 +1,126 @@
-# Audio Editor
+# Wave
 
-Johns lilla ljudredigerare för spelljud. Vanilla JS, ingen build, bara Chromium. Öppnas genom att
-dubbelklicka `index.html`, därför klassiska skript (inga ES-moduler, inget `fetch`).
+Ljudeditorn i Kajiba (hette Audio Editor till 2026-11-22), Johns lilla ljudredigerare för spelljud.
+Vanilla JS, ingen build. Den körs bara inuti Kajiba: sidan serveras som
+`kajiba://app/editors/wave/index.html` och öppnas från startsidan (ingen dubbelklickning, ingen
+provserver; `tests/dev-server.js` finns inte längre). Läs rot-`CLAUDE.md` för hur appen hänger ihop.
 
-- `src/dsp.js`: ren signalbehandling på `Float32Array`-kanaler (klipp, reverse, fade, gain,
-  omsampling, WSOLA-tidssträckning, pitch). Inga webbläsar-API:er; körs också i node-testerna.
-  Funktionerna ändrar aldrig sin indata, och ångra-historiken bygger på det.
-- `src/fx.js`: effekter och generator som rena funktioner (tystnad: hitta, klipp, lägg in; mono, stereo,
-  kanalbyte; sömlös loop; bas- och diskantskärning; bitkrossning; eko; rumsklang; blanda in ett annat
-  ljud; ton, brus och svep). Kastar aldrig på dålig indata: tal kläms in i sina gränser, och ett sampel
-  som inte är ett ändligt tal räknas som tystnad i allt som har minne (filter, eko, rumsklang).
-- `src/wav.js`: WAV-kodning (16 bitar) och läsning av samplingsfrekvens ur huvudet.
-- `src/sel.js`: markör och markering som ren data (ankare, rörlig ände, pilar, Shift+klick).
-- `src/len.js`: Length-verktygets siffror (inskrivna sekunder gäller exakt, gränserna 10 till 1000 %).
-- `src/history.js`: ångra och gör om som ren data. Samma fil som i Video Editor.
-- `src/app.js`: gränssnitt, vågform på canvas, uppspelning, export. `window.AudioEditor` finns för prov
-  från konsolen (`setDoc(chs, sr, name)` laddar en signal utan fil, `setMix` likaså för Mix in file,
-  `select(s, e)` markerar, `build('wav')` och `buildPieces()` ger exporten utan spardialog).
-- `vendor/lame.min.js`: lamejs 1.2.1 (LGPL-3.0) för MP3-export. Enda beroendet.
+## Filerna
 
-Regler som gäller framåt (granskningen 2026-11-16, detaljer i `docs/session-log/`):
+Varje fil i `src/` utom `app.js` är ren: inga webbläsar-API:er, mönstret
+`(function (root) { ... root.X = api; module.exports = api })(globalThis)`, så att samma fil laddas
+som klassiskt skript i sidan och med `require` i node-testerna. En fil som behöver en annan tar den
+från `root` först och `require` sedan (som `fx.js` tar `DSP`).
+
+- `src/dsp.js`: signalbehandling på `Float32Array`-kanaler (klipp, reverse, fade, gain, omsampling,
+  WSOLA-tidssträckning, pitch). Funktionerna ändrar aldrig sin indata, och ångra-historiken bygger på det.
+- `src/fx.js`: effekter och generator (tystnad, kanaler, sömlös loop, filter, bitkross, eko, rumsklang,
+  inblandning, ton, brus, svep). Kastar aldrig på dålig indata: tal kläms in, ett sampel som inte är
+  ett ändligt tal räknas som tystnad i allt som har minne.
+- `src/wav.js`: WAV-kodning (16 bitar) och samplingsfrekvensen ur huvudet.
+- `src/mp3.js`: vad MP3-kodaren får (högst två kanaler, en frekvens en MP3 kan ha, annars 44100) och i
+  vilka bitar (1152 sampel). Kodaren skickas in (`lamejs.Mp3Encoder` i sidan, en attrapp i testet).
+- `src/sel.js`: markör och markering (ankare, rörlig ände, pilar, Shift+klick), `range` (markeringen
+  eller hela ljudet) och `afterEdit` (platsen efter en ändring).
+- `src/view.js`: vyn `{ start, spp }`: klämning, hela ljudet, zooma till en del, visa ett sampel,
+  "visar allt", hjulet, + och -, panorering, rullisten, linjalens steg, pilarnas steg.
+- `src/play.js`: vad Play spelar (markeringen, från markören, loop), spelhuvudet i en loop, Previews del.
+- `src/params.js`: vad en effekts fält betyder (talen effekten får och texten i statusraden).
+- `src/len.js`: Length-verktygets siffror. `src/clock.js`: tid som `m:ss.mmm`.
+- `src/keys.js`: Waves kortkommandon (`WAVE_KEYS`) på `Keys.COMMON` ur `shared/keys.js`, och
+  `BUTTONS`: knapparna vars hovertext nämner ett kortkommando.
+- `shared/history.js`: ångra och gör om, delad med Cut.
+- `src/app.js`: gränssnittet, vågformen på canvas, uppspelning, export. Den rör DOM:en när den laddas och
+  går inte att ladda i node: **en regel här är otestad**, så regler läggs i en ren fil med test, och
+  `app.js` bara anropar dem (John: "Clean code ska alltid gälla i alla projekt").
+  `window.AudioEditor` finns för prov (`setDoc(chs, sr, name)` laddar en signal utan fil, `setMix`,
+  `select(s, e)`, `build('wav'|'mp3')` och `buildPieces()` ger exporten utan spardialog).
+- `vendor/lame.min.js`: lamejs 1.2.1 (LGPL-3.0) för MP3. Enda beroendet; exporterar inget i node.
+- `index.html` laddar skripten i beroendeordning; `tests/scripts.test.js` kollar att varje fil i `src/`
+  laddas och efter det den använder.
+
+## Regler
 
 - **Volume ligger i sidhuvudet med avsikt** (John). Det sällsynta är menyer i sidhuvudet
-  (`details.menu`, en öppen åt gången: Generate, Channels, Split), som i Image Editor.
-- **Två paneler, inget som fälls** (John, 2026-11-17: "fler paneler så man kan ha vanliga och ofta
-  använda funktioner nära till hands utan onödiga klick"; ett dragspel provades och valdes bort samma
-  dag). Vänster (`#edit`): Cut, Silence, Fade, Seamless loop, Length, Pitch. Höger (`#tools`): Export,
-  Filter, Echo, Room, Crush, Mix in file. Varje verktyg är en `<section class="tool">`; Apply och
-  Preview sitter på rubrikraden (`.tool-head`) för att spara höjd.
-- **Varje verktyg säger vad det gör, som hovertext** (John: "Vad gör 'room'? Ingen vet", och sedan
-  "Hade hellre sett den beskrivande texten som hover-text"): verktygets beskrivning är `title` på dess
-  `section.tool` (på `.menu-panel` i en meny), och varje knapp, fält, reglage och kryssruta har sin
-  egen `title` (på `label` när fältet ligger i en). Inga förklarande rader i panelerna. Namn beskriver resultatet, inte tekniken
-  (Reverb, Bit crush). Fråga för varje ny kontroll: förstår någon som aldrig sett effekten vad som
-  händer innan han trycker?
+  (`details.menu`, en öppen åt gången: Generate, Channels, Split).
+- **Två paneler, inget som fälls** (John, 2026-11-17; ett dragspel provades och valdes bort). Vänster
+  (`#edit`): Cut, Silence, Fade, Seamless loop, Length, Pitch. Höger (`#tools`): Export, Filter, Echo,
+  Room, Crush, Mix in file. Varje verktyg är en `<section class="tool">`; Apply och Preview sitter på
+  rubrikraden (`.tool-head`).
+- **Varje verktyg säger vad det gör, som hovertext** (John: "Vad gör 'room'? Ingen vet"): beskrivningen
+  är `title` på `section.tool` (på `.menu-panel` i en meny), och varje knapp, fält, reglage och
+  kryssruta har sin egen `title` (på `label` när fältet ligger i en). Inga förklarande rader i
+  panelerna. Namn beskriver resultatet, inte tekniken (Reverb, Bit crush).
 - **`help.html` förklarar varje kontroll i klartext, med exempel och hela arbetsflöden** (John,
-  2026-11-17; planen i `C:\CKG\docs\editor-help-plan.md`, förlagan är Video Editors). Den öppnas med
-  Help-länken sist i sidhuvudet och med F1, i ny flik, och får rulla. `tests/help.test.js` håller den i
-  takt med appen: varje knapp, fält, reglage, rullista och kryssruta i `index.html` ska ha en post
-  `<dt data-for="id id">Namn, Namn</dt>` med namnet som det står på sidan, och hjälpen får inte nämna
-  ett id som inte finns. **En ny kontroll kräver alltså en post i hjälpen**, annars är `npm test` rött.
-  En kontroll utan egen text på sidan (fältet bredvid Volume-reglaget, reglagen i Length och Pitch,
-  MP3-listan, fälten efter filtrets kryssrutor) står i testets lista `UNNAMED` och förklaras i posten
-  för kontrollen den hör till; en ny kontroll ska ha en etikett, inte läggas i listan. Varje påstående
-  och varje tal i hjälpen ska läsas ur koden, inte antas, och ändras ett gränsvärde eller ett
-  startvärde ska hjälpen ändras med det (testet ser inte tal). `help.css` är Video Editors och tar
-  tillbaka `html`, `body` och `main` från `styles.css`; använd inte id:t `help` där (appens `#help`).
+  2026-11-17). Den öppnas med Help sist i sidhuvudet och med F1, i ett eget fönster, och får rulla.
+  `tests/help.test.js` håller den i takt med appen: varje kontroll i `index.html` har en post
+  `<dt data-for="id id">Namn, Namn</dt>` med namnet som på sidan, och hjälpen nämner inget id som inte
+  finns. En kontroll utan egen text står i testets `UNNAMED` och förklaras under kontrollen den hör
+  till; en ny kontroll ska ha en etikett, inte läggas i listan. Varje tal i hjälpen läses ur koden, och
+  ändras ett gränsvärde eller startvärde ändras hjälpen med det (testet ser inte tal). `help.css` ligger
+  i `shared/`; använd inte id:t `help` i hjälpen (appens `#help`).
+- **Kortkommandona är en tabell** (`src/keys.js`, beslut i Kajibas `docs/design.md`, "Kortkommandon";
+  Wave följer Audacity). `keydown` frågar `Keys.action(WAVE_KEYS, ev)` och jämför aldrig tangentsträngar
+  själv; det som rör ljudet står i `SOUND_KEYS` i `app.js`, undo, redo, Space, Enter, F1 och Escape har
+  egna lyssnare med egna fokusregler. Ett nytt kortkommando kräver en rad i tabellen, en hanterare, en
+  rad i hjälpens `#keys` skriven `<kbd>Ctrl</kbd>+<kbd>Z</kbd>` och, om en knapp gör samma sak, tangenten
+  sist i knappens `title` och knappen i `BUTTONS`; annars är testerna röda (`tests/keys.test.js`,
+  `tests/help.test.js`). En kombination med en modifierare till (Ctrl+Home, Shift+Space) är en annan
+  kombination och gör ingenting.
+- **Tangenterna:** upp och ned går till början och slutet som Home och End (upp och Home som To start:
+  markeringen släpps, spelar det börjar det om); med Shift markerar de dit, som Shift+Home och Shift+End
+  i Audacity. Vänster och höger: åtta pixlar av vyn, med Ctrl en, med Shift markerar de. + och - (och =)
+  zoomar 1,25 runt markören eller markeringens rörliga ände, mitt i vyn när den inte syns
+  (`View.zoomStep`); Ctrl+0 visar allt. Ctrl+Z ångrar, Ctrl+Y och Ctrl+Shift+Z gör om.
+- **Fokusreglerna:** ett sifferfält behåller Ctrl+Z och Ctrl+Y för sin egen text; sifferfält, reglage
+  och rullistor behåller pilarna, Home, End, Delete, + och -. Mellanslag är play/stop överallt utom i en
+  kryssruta, rullista eller menyknapp med tangentbordsfokus; en kryssruta eller rullista som klickats med
+  musen släpper fokus. Ett klick i vågen tar fokus från ett fält och ger tangenterna tillbaka till ljudet.
 - **Muspekaren är en pil över all text** (`body { cursor: default }`); bara sifferfält har textmarkör.
-- **Ingen panel får behöva rullas** i Johns fönster (1707 × 912). Vänsterpanelen har cirka 120 px till
-  godo och högerpanelen 107 (mätt med sidan 791 px hög). Efter varje ändring i en panel: mät
-  `scrollHeight` mot `clientHeight` för båda, tomt och med ett filnamn på 80 tecken, och att ingen rad
-  har brutits (se `T.fit()` i sessionsloggen 2026-11-17). Ett nytt sällsynt verktyg blir en meny.
-- **En effekt med inställningar registreras med `effect(applyId, previewId, read)`** i `app.js`: `read`
-  läser fälten med `field()` (säger vad som är fel och ger `null`) och ger `{ label, fn }`. Apply och
-  Preview delar då samma läsning. Svansen från eko och rumsklang läggs ovanpå det som följer
-  (`FX.spliceWithTail`), så en effekt på en markering flyttar aldrig resten av ljudet.
+- **Ingen panel får behöva rullas** i Johns fönster (1707 × 912). Vänsterpanelen hade cirka 120 px till
+  godo och högerpanelen 107 (2026-11-17). Efter en ändring i en panel: mät `scrollHeight` mot
+  `clientHeight` för båda i appen (Playwright eller `tools/shot.js`), tomt och med ett filnamn på 80
+  tecken, och att ingen rad har brutits. Ett nytt sällsynt verktyg blir en meny.
+- **En effekt med inställningar registreras med `effect(applyId, previewId, read)`**: `read` läser fälten
+  med `field()` (säger vad som är fel och ger `null`), låter `Params` säga vad talen betyder och ger
+  `{ label, fn }`. Apply och Preview delar läsningen. Svansen från eko och rumsklang läggs ovanpå det som
+  följer (`FX.spliceWithTail`), så en effekt på en markering flyttar aldrig resten av ljudet.
 - **Enter i ett sifferfält tillämpar verktyget**: `data-apply="<knappens id>"` på raden, verktyget eller
   menypanelen. Ett fält med fel värde får `aria-invalid`, röd kant och fokus (`field()`).
-- **Det som ändrar sig får inte flytta något:** filnamnet har fast bredd, avläsningen (`#readout`) har
-  en egen rad under transportknapparna, Play och Stop är lika breda.
-- **Ett avstängt läge sätts i `updateUi`**, aldrig i en klickhanterare: Mix in kräver en vald fil, Save
-  pieces kräver bitar som hittats i det ljud som är öppet nu (`pieces()` jämför dokumentet), kanalknapparna
-  följer antalet kanaler.
-- **Save pieces skriver aldrig över något** (`existing()` kollar mappen först och nekar), högst 999
-  bitar (`FX.MAX_PIECES`), och det som gör ljudet längre (tystnad, generator, inblandning) nekas över
-  `FX.tooLarge` innan något allokeras.
+- **Det som ändrar sig får inte flytta något:** filnamnet har fast bredd, `#readout` har en egen rad,
+  Play och Stop är lika breda.
+- **Ett avstängt läge sätts i `updateUi`**, aldrig i en klickhanterare.
+- **`updateUi` körs ofta** (uppspelning som börjar eller slutar, varje ändring). Det den skriver får inte
+  ta något användaren håller på med: Length-fälten skrivs bara om när markeringens längd är en annan
+  (`Len.stale`), annars hade en halvskriven längd ("0" på väg till "0.5") ersatts (granskningen
+  2026-11-22, visat i appen och provat i `tests/wave.e2e.test.js`).
+- **Save pieces skriver aldrig över något** (`existing()` nekar), högst 999 bitar (`FX.MAX_PIECES`), och
+  det som gör ljudet längre (tystnad, generator, inblandning, Length, Pitch) nekas över `FX.tooLarge`
+  innan något allokeras (`Len.lengthAfter`, `Len.pitchPeak`). Ett nytt verktyg som gör ljudet längre,
+  också på vägen, ska ha samma spärr.
 - **Ett filbyte är ett ångra-steg** (`setDoc` lägger det gamla dokumentet i historiken).
-- **Ångra håller högst 512 MB ljud som bara ångra-steg använder** (`UNDO_BYTES`): `History.fit`
-  med `DSP.heldBytes` körs i `edit` och `setDoc` när det nya ljudet är på plats. `history.js` är
-  samma fil som i Video Editor; `tests/history.test.js` jämför dem.
-- **Length och Pitch nekas också över `FX.tooLarge`** (`Len.lengthAfter`, `Len.pitchPeak`: Pitch
-  sträcker först med tonhöjdens kvot). Ett nytt verktyg som gör ljudet längre, också på vägen,
-  ska ha samma spärr (granskningen 2026-11-22).
-- **WSOLA-sökningen räknas i tid, inte i sampel**: över 48 kHz tar den vart `sampleRate / 48000`:e
-  sampel och skärper sedan. Förut växte den med kvadraten på frekvensen (en sekund i 768 kHz tog
-  7 s, nu 46 ms).
-- **Tid visas med `Clock.format`** (`src/clock.js`), som avrundar till hela millisekunder först.
-- **Spardialogen kommer före kodningen** (`pickTarget`, sedan `writeTarget`), som i Video Editor.
-- **Mellanslag är play/stop** överallt utom i en kryssruta eller rullista med tangentbordsfokus; en
-  kryssruta som klickats med musen släpper fokus igen. Pilarna flyttar markören, med Shift markerar de.
-- **Seconds-fältet gäller exakt** (`lenSeconds`); Percent visar det bara avrundat.
+- **Ångra håller högst 512 MB ljud som bara ångra-steg använder** (`UNDO_BYTES`, `History.fit` med
+  `DSP.heldBytes`, körs i `edit` och `setDoc` när det nya ljudet är på plats).
+- **En vy som visar hela ljudet visar hela ljudet också när det blir längre** (`View.afterChange`), så
+  att ett eko som klingar ut syns.
+- **WSOLA-sökningen räknas i tid, inte i sampel**: över 48 kHz tar den vart `sampleRate / 48000`:e sampel
+  och skärper sedan (förut växte den med kvadraten på frekvensen).
+- **Tid visas med `Clock.format`**, som avrundar till hela millisekunder först.
+- **Spardialogen kommer före kodningen** (`pickTarget`, sedan `writeTarget`).
+- **Seconds-fältet gäller exakt** (`lenTyped`); Percent visar det bara avrundat.
 
-Tester: `npm test` (node:test, inga paket). UI och kod på engelska.
+## Prova
 
-**Logik som går att testa bor inte i `app.js`.** `app.js` rör DOM:en när den laddas och går inte att
-ladda i node, så en regel som ligger där är otestad. Regler läggs i en ren fil (`dsp.js`, `sel.js`,
-`len.js`, `history.js`) med test, och `app.js` anropar dem.
+- `node --test` i `editors/wave`: enhetstesterna och `tests/wave.e2e.test.js`, som startar den riktiga
+  appen (`require('../../../tests/helpers/app.js')`, `launch()`, sedan `page.click('#open-wave')`),
+  laddar ett ljud med `window.AudioEditor.setDoc(...)`, trycker tangenter och läser `AudioEditor.state`.
+  `npm test` i Kajibas rot kör allt.
+- I e2e: klicka i vågen innan tangenterna trycks (annars har ett fält fokus och behåller dem), och inte
+  på markeringens kant: ett tryck där drar kanten i stället för att sätta markören.
+- Skärmbilder: `node tools/shot.js` i roten. Claude in Chrome når inte appen.
+- Mutationstest (`safetynet/mutate.js`) kopierar bara mappen den får, och Waves tester når
+  `../../../shared` och `../../../tests/helpers`: ge den en spegel med `main/`, `launcher/`, `shared/`,
+  `package.json`, `tests/helpers/` och `editors/wave/`, och kör med `NODE_PATH` mot Kajibas
+  `node_modules`, så går e2e-testet också.
 
-Prov i Chrome genom tillägget kräver http (tillägget öppnar inte `file://`):
-`node tests/dev-server.js` serverar mappen på 127.0.0.1:8767 (finns i `C:\CKG\.claude\launch.json`)
-och tar emot `POST /tmp/<namn>.wav` eller `.mp3`, så att en export kan sparas i `tmp/` (gitignorerad)
-och granskas med ffprobe. Servern svarar bara sin egen värd och sitt eget ursprung;
-`tests/dev-server.test.js` provar spärrarna på port 18767.
+UI, kod och kommentarer på engelska; inga em-dashes i det som visas.

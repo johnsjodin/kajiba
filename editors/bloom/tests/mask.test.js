@@ -41,3 +41,23 @@ test('coverage in percent', () => {
   assert.equal(Mask.coverage(px()), 0);
   assert.ok(Math.abs(Mask.coverage(painted) - 50.07) < 0.1);
 });
+
+test('hole: alpha 230 and up rises steeply to whole, below that is nothing; colours stay', () => {
+  const alphas = [0, 128, 229, 230, 231, 240, 250, 254, 255];
+  const src = Uint8ClampedArray.from(alphas.flatMap((a, i) => [i, 100 + i, 200 + i, a]));
+  const out = Mask.hole(src);
+  assert.deepEqual(Array.from(out).filter((_, i) => i % 4 === 3), [0, 0, 0, 5, 15, 105, 205, 245, 255]);
+  assert.deepEqual(Array.from(out).filter((_, i) => i % 4 === 0), alphas.map((_, i) => i), 'the colour is kept');
+  assert.deepEqual(Array.from(src).filter((_, i) => i % 4 === 3), alphas, 'the input is left alone');
+  const same = px(1, 2, 3, 240);
+  assert.equal(Mask.hole(same, same), same);
+  assert.deepEqual(Array.from(same), [1, 2, 3, 105], 'done in place when asked');
+});
+
+test('tint: the stroke is the brush colour, as opaque as the coverage mask is light', () => {
+  const coverage = px(0, 0, 0, 255, 128, 128, 128, 255, 255, 255, 255, 255, 77, 1, 2, 255);
+  assert.deepEqual(Array.from(Mask.tint(coverage, [10, 20, 30])), [10, 20, 30, 0, 10, 20, 30, 128, 10, 20, 30, 255, 10, 20, 30, 77]);
+  assert.deepEqual(Array.from(coverage).slice(0, 4), [0, 0, 0, 255], 'the input is left alone');
+  assert.equal(Mask.tint(coverage, [1, 2, 3], coverage), coverage);
+  assert.deepEqual(Array.from(coverage).slice(4, 8), [1, 2, 3, 128], 'done in place when asked: the red channel is read before it is written');
+});

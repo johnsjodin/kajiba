@@ -13,9 +13,14 @@
   const IMAGE_EXTENSIONS = /\.(png|jpe?g|webp|gif|bmp|avif)$/i;
   const MAX_BASE_NAME = 80;
 
-  // Control characters, zero-width characters and text direction marks, by code point.
+  // Control characters, zero-width characters, text direction marks and half
+  // of a character pair on its own, by code point. The last cannot be shown or
+  // written to a file name (it has no UTF-8), so it counts as invisible too; a
+  // whole pair (an emoji) is one code point above 0xffff and is kept. The one
+  // rule for names of layers and files (layers.js and batch.js use it too).
   const invisible = (c) => c <= 0x1f || (c >= 0x7f && c <= 0x9f) || (c >= 0x200b && c <= 0x200f)
-    || (c >= 0x2028 && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069) || c === 0x061c || c === 0xfeff;
+    || (c >= 0x2028 && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069) || c === 0x061c || c === 0xfeff
+    || (c >= 0xd800 && c <= 0xdfff);
 
   // A number from a box: inside lo..hi, or the fallback when it is no number.
   function number(value, lo, hi, fallback) {
@@ -68,7 +73,7 @@
     return Object.prototype.hasOwnProperty.call(SAVE_FORMATS, key) ? SAVE_FORMATS[key] : SAVE_FORMATS.png;
   }
 
-  const api = { SAVE_FORMATS, number, int, parseHex, rgbToHex, baseName, looksLikeImage, saveFormat, reserved };
+  const api = { SAVE_FORMATS, MAX_BASE_NAME, invisible, number, int, parseHex, rgbToHex, baseName, looksLikeImage, saveFormat, reserved };
   root.Values = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

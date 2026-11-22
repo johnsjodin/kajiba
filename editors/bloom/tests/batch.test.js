@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const Batch = require('../src/batch.js');
+const Values = require('../src/values.js');
 
 const MAX = 8192;
 
@@ -103,4 +104,31 @@ test('name: hostile names are made safe', () => {
   assert.equal(Batch.name('half' + String.fromCharCode(0xd83d) + 'pair.png', '', 'png', used), 'halfpair.png', 'half a character pair is dropped');
   assert.equal(Batch.name('whole' + String.fromCodePoint(0x1f600) + '.png', '', 'png', used), 'whole' + String.fromCodePoint(0x1f600) + '.png');
   assert.ok(Batch.name('n'.repeat(500) + '.png', '-s', 'png', used).length <= 80 + 2 + 4);
+});
+
+test('a batch file is called what Values.baseName makes of its name, with the new extension', () => {
+  const names = ['00070-1640669783.png', 'C:\\AI\\out\\face.final.jpeg', '..\\..\\evil.png', 'a<b>c:d"e|f?g*h.png', 'con.png', 'COM1.backup.png',
+    '...', '  spaced   out  .png', 'x'.repeat(100) + '.png', 'e\ud83d\ude00'.repeat(50) + '.png', '\u202egnp.exe', ''];
+  for (const original of names) assert.equal(Batch.name(original, '', 'webp', new Set()), Values.baseName(original) + '.webp', JSON.stringify(original));
+  assert.equal(Batch.name('con.png', '-small', 'png', new Set()), 'image-small.png');
+  const used = new Set(['pic.png']);
+  assert.equal(Batch.name('pic.png', '', 'png', used), 'pic-2.png');
+});
+
+test('fit: a decoded picture is planned, or left out with a note that says why', () => {
+  const job = { crop: { x: 10, y: 20, width: 100, height: 50 }, scale: null };
+  assert.deepEqual(Batch.fit('a.png', 300, 200, job, 8192), { plan: { crop: { x: 10, y: 20, width: 100, height: 50 }, width: 100, height: 50 } });
+  assert.deepEqual(Batch.fit('a.png', 8, 8, job, 8192), { note: 'a.png (8 × 8) lies outside the crop rectangle' });
+  assert.deepEqual(Batch.fit('big.png', 8193, 100, null, 8192), { note: 'big.png is too large (8193 × 100)' });
+  assert.deepEqual(Batch.fit('tall.png', 100, 8193, null, 8192), { note: 'tall.png is too large (100 × 8193)' });
+  assert.deepEqual(Batch.fit('edge.png', 8192, 8192, null, 8192), { plan: { crop: { x: 0, y: 0, width: 8192, height: 8192 }, width: 8192, height: 8192 } });
+  assert.deepEqual(Batch.fit('none.png', 0, 10, null, 8192), { note: 'none.png is too large (0 × 10)' });
+});
+
+test('summary: how many were saved, where, and what went wrong', () => {
+  assert.deepEqual(Batch.summary(2, 2, 'out', []), { text: 'Saved 2 of 2 files in out', error: false });
+  assert.deepEqual(Batch.summary(1, 1, null, []), { text: 'Saved 1 of 1 file as downloads', error: false });
+  assert.deepEqual(Batch.summary(1, 3, 'out', ['b.txt is not an image this app can read', 'Could not read c.png']),
+    { text: 'Saved 1 of 3 files in out. b.txt is not an image this app can read. Could not read c.png', error: true });
+  assert.deepEqual(Batch.summary(0, 1, '', ['x']), { text: 'Saved 0 of 1 file in . x', error: true });
 });

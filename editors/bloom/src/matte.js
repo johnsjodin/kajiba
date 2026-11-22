@@ -287,7 +287,19 @@
     return c;
   }
 
-  const api = { MODES, defaults, clean, distance, keep, guessKey, reachable, apply, copyAlpha, count };
+  // The memory apply() needs besides its input and output, in bytes: the
+  // distance of every pixel (4 bytes) and whether it is within the tolerance
+  // (1); from the border inwards, the table of what was reached (1) and the
+  // flood fill's stack (4); with a soft edge, the rim's alpha (4) and a mark
+  // for its first ring (1). The lists of rim pixels hold only the outline and
+  // are not counted.
+  function bytes(width, height, settings) {
+    const s = clean(settings);
+    const perPixel = 5 + (s.mode === 'edges' ? 5 : 0) + (s.softness > 0 ? 5 : 0);
+    return width * height * perPixel;
+  }
+
+  const api = { MODES, defaults, clean, distance, keep, guessKey, reachable, apply, copyAlpha, count, bytes };
   root.Matte = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -3,6 +3,15 @@ const test = require('node:test');
 const assert = require('node:assert');
 const Crop = require('../src/crop.js');
 
+test('typed reads the four crop boxes, and an empty or non-numeric box is no crop', () => {
+  assert.deepStrictEqual(Crop.typed('120', '40', '240', '240'), { x: 120, y: 40, w: 240, h: 240 });
+  assert.deepStrictEqual(Crop.typed(' 10 ', '0', '1e2', '50.5'), { x: 10, y: 0, w: 100, h: 50.5 }, 'fit rounds it later');
+  assert.deepStrictEqual(Crop.typed('-4', '0', '2', '2'), { x: -4, y: 0, w: 2, h: 2 }, 'fit keeps it inside later');
+  for (const boxes of [['', '0', '2', '2'], ['0', ' ', '2', '2'], ['0', '0', 'wide', '2'], ['0', '0', '2', 'Infinity'], ['0', '0', '2', null]]) {
+    assert.strictEqual(Crop.typed(...boxes), null, JSON.stringify(boxes));
+  }
+});
+
 test('fit keeps a crop that is inside the picture', () => {
   assert.deepStrictEqual(Crop.fit({ x: 100, y: 50, w: 200, h: 120 }, 480, 480), { x: 100, y: 50, w: 200, h: 120 });
 });

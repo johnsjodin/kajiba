@@ -89,7 +89,7 @@
     <p class="example"><b>Example:</b> you drop <code>door.wav</code> on the page by mistake while working on <code>steps.wav</code>. Press <kbd>Ctrl</kbd>+<kbd>Z</kbd> and the steps are back as they were.</p></dd>
 
   <dt data-for="btn-undo btn-redo">Undo, Redo</dt>
-  <dd>Take the last change back, or put it in again (<kbd>Ctrl</kbd>+<kbd>Z</kbd>, <kbd>Ctrl</kbd>+<kbd>Y</kbd>). Every change to the sound is a step, and so is opening another file. The last 50 steps are kept, as long as the sound they hold stays within 512 MB (over 20 minutes of stereo at 48000 Hz); past that, the oldest steps are let go. Moving the cursor, selecting, zooming and previewing are not steps.
+  <dd>Take the last change back, or put it in again (<kbd>Ctrl</kbd>+<kbd>Z</kbd>; <kbd>Ctrl</kbd>+<kbd>Y</kbd> or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd>). Every change to the sound is a step, and so is opening another file. The last 50 steps are kept, as long as the sound they hold stays within 512 MB (over 20 minutes of stereo at 48000 Hz); past that, the oldest steps are let go. Moving the cursor, selecting, zooming and previewing are not steps.
     <p class="example"><b>Example:</b> you try an echo, do not like it, and click <span class="ui">Undo</span>. Then you change your mind: <span class="ui">Redo</span> puts the echo back.</p></dd>
 </dl>
 <p>After the menus the top bar says <b>Applies to: whole file</b> or <b>Applies to: selection</b>. It is not a button: it tells you what the next tool will change.</p>
@@ -254,14 +254,14 @@
     <p class="example"><b>Example:</b> to check a selection before you delete it, press <kbd>Space</kbd>: you hear exactly what will go.</p></dd>
 
   <dt data-for="btn-to-start">To start</dt>
-  <dd>Moves the cursor to the very beginning and drops the selection (<kbd>Home</kbd>). If the sound is playing, it starts again from the beginning.</dd>
+  <dd>Moves the cursor to the very beginning and drops the selection (<kbd>Home</kbd> or <kbd>Up</kbd>). If the sound is playing, it starts again from the beginning.</dd>
 
   <dt data-for="loop">Loop</dt>
   <dd>Ticked: playback does not stop at the end but goes round, repeating the selection, or the whole sound when nothing is selected, until you stop it. Tick it before you press Play; ticking it while the sound plays changes nothing until the next time you start.
     <p class="example"><b>Example:</b> tick it and play a background sound to hear whether its end meets its start without a click.</p></dd>
 
   <dt data-for="btn-zoom-fit btn-zoom-sel">Show all, Zoom to selection</dt>
-  <dd><span class="ui">Show all</span> zooms out so that the whole sound is in view. <span class="ui">Zoom to selection</span> zooms in so that the selection fills the view, and needs a selection. The mouse wheel zooms too, around the pointer, and the bar under the wave scrolls sideways.
+  <dd><span class="ui">Show all</span> zooms out so that the whole sound is in view (<kbd>Ctrl</kbd>+<kbd>0</kbd>). <span class="ui">Zoom to selection</span> zooms in so that the selection fills the view, and needs a selection. The mouse wheel zooms too, around the pointer, and so do <kbd>+</kbd> and <kbd>-</kbd>, around the cursor; the bar under the wave scrolls sideways.
     <p class="example"><b>Example:</b> to cut exactly at the start of a word, select roughly around it, click <span class="ui">Zoom to selection</span>, and drag the edge of the selection to where the wave starts to grow.</p></dd>
 </dl>
 <p>The line under the buttons reads out where you are: <b>Cursor</b> is the place of the cursor, <b>Selection</b> is where the selection starts and ends and how many seconds it is, <b>Length</b> is the length of the whole sound, and <b>Format</b> is its sample rate and whether it is mono or stereo. Times are written as minutes, seconds and thousandths: <i>0:01.250</i> is one and a quarter seconds. The line at the very bottom of the page says what was last done, or what went wrong.</p>
@@ -388,7 +388,7 @@
   <li>Click <span class="ui">Open</span> and pick the recording. Make sure the top bar says <i>Applies to: whole file</i>; if not, click once in the wave.</li>
   <li>Under Silence, click <span class="ui">Trim silence</span>. The quiet before and after the sound is gone. If it says there is no silence to trim, the hiss of the recording is louder than the level: change <span class="ui">Quieter than (dB)</span> from -50 to -40 and click again.</li>
   <li>Click <span class="ui">Normalize</span> in the top bar. The wave now fills its lane.</li>
-  <li>Press <kbd>Home</kbd>, then hold <kbd>Shift</kbd> and click a hair to the right of the start, so that <i>Selection</i> under the wave shows about 0.01 seconds. Zoom in with the mouse wheel if that is hard to hit. Click <span class="ui">Fade in</span>.</li>
+  <li>Press <kbd>Home</kbd>, then hold <kbd>Shift</kbd> and click a hair to the right of the start, so that <i>Selection</i> under the wave shows about 0.01 seconds. Zoom in with the mouse wheel or <kbd>+</kbd> if that is hard to hit. Click <span class="ui">Fade in</span>.</li>
   <li>Press <kbd>End</kbd>, hold <kbd>Shift</kbd> and click a little before the end, about 0.05 seconds, and click <span class="ui">Fade out</span>.</li>
   <li>Press <kbd>Home</kbd> and <kbd>Space</kbd> to listen.</li>
   <li>Under Export, click <span class="ui">WAV</span>, with <span class="ui">Selection only</span> not ticked.</li>
@@ -500,16 +500,26 @@
 <table>
   <tr><th>Key</th><th>Does</th></tr>
   <tr><td><kbd>Space</kbd></td><td>Play or stop. A tick box, a list or a menu button that you reached with <kbd>Tab</kbd> keeps Space for itself.</td></tr>
-  <tr><td><kbd>Left</kbd>, <kbd>Right</kbd></td><td>Move the cursor a small step: eight pixels of the view, so zoom in for finer steps. With <kbd>Ctrl</kbd>: one pixel. With <kbd>Shift</kbd>: select from where the cursor was.</td></tr>
-  <tr><td><kbd>Home</kbd>, <kbd>End</kbd></td><td>The cursor to the start or the end of the sound. With <kbd>Shift</kbd>: select up to there.</td></tr>
+  <tr><td><kbd>Left</kbd>, <kbd>Right</kbd></td><td>Move the cursor a small step: eight pixels of the view, so zoom in for finer steps. A selection is dropped, and the cursor goes to its edge on that side.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>Left</kbd>, <kbd>Ctrl</kbd>+<kbd>Right</kbd></td><td>The same, one pixel of the view.</td></tr>
+  <tr><td><kbd>Shift</kbd>+<kbd>Left</kbd>, <kbd>Shift</kbd>+<kbd>Right</kbd></td><td>Select from where the cursor was, a step at a time; the other way makes the selection smaller again.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Left</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Right</kbd></td><td>The same, one pixel at a time.</td></tr>
+  <tr><td><kbd>Home</kbd>, <kbd>Up</kbd></td><td>The cursor to the start of the sound, and the selection dropped, as <span class="ui">To start</span>.</td></tr>
+  <tr><td><kbd>End</kbd>, <kbd>Down</kbd></td><td>The cursor to the end of the sound.</td></tr>
+  <tr><td><kbd>Shift</kbd>+<kbd>Home</kbd>, <kbd>Shift</kbd>+<kbd>Up</kbd></td><td>Select from the cursor (or the end of the selection that stays) to the start.</td></tr>
+  <tr><td><kbd>Shift</kbd>+<kbd>End</kbd>, <kbd>Shift</kbd>+<kbd>Down</kbd></td><td>Select from the cursor to the end.</td></tr>
+  <tr><td><kbd>+</kbd>, <kbd>-</kbd></td><td>Zoom in and out around the cursor (or the end of the selection that moves), or around the middle when it is out of view.</td></tr>
+  <tr><td><kbd>=</kbd></td><td>Zoom in too, for keyboards where <kbd>+</kbd> needs <kbd>Shift</kbd>.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>0</kbd></td><td>Show the whole sound, as <span class="ui">Show all</span>.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>A</kbd></td><td>Select the whole sound.</td></tr>
   <tr><td><kbd>Delete</kbd></td><td>Delete the selection.</td></tr>
-  <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd>, <kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>Undo, redo.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>Undo.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>Y</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td>Redo.</td></tr>
   <tr><td><kbd>Enter</kbd></td><td>In a number box: do what the box belongs to, as if its button were clicked.</td></tr>
   <tr><td><kbd>Escape</kbd></td><td>Close an open menu.</td></tr>
   <tr><td><kbd>F1</kbd></td><td>Open this page.</td></tr>
 </table>
-<p>While a number box, a slider or a list has the keyboard, the arrows, <kbd>Home</kbd>, <kbd>End</kbd> and <kbd>Delete</kbd> belong to it, and in a number box <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes the typing. Click in the wave to give the keys back to the sound.</p>
+<p>While a number box, a slider or a list has the keyboard, the arrows, <kbd>Home</kbd>, <kbd>End</kbd>, <kbd>Delete</kbd>, <kbd>+</kbd> and <kbd>-</kbd> belong to it, and in a number box <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes the typing. Click in the wave to give the keys back to the sound.</p>
 <table>
   <tr><th>Mouse, in the wave</th><th>Does</th></tr>
   <tr><td>Click</td><td>Puts the cursor there and drops the selection.</td></tr>

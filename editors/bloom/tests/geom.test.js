@@ -104,3 +104,14 @@ test('functions leave their input alone', () => {
   Geom.clampRect(rect, 10, 10);
   Geom.expand(10, 10, Object.freeze({ left: 1 }), 100);
 });
+
+test('dabBox: the whole pixels the dabs touch, and the stroke\'s box grown by them', () => {
+  assert.deepEqual(Geom.dabBox([{ x: 10.5, y: 20.25 }], 3, 100, 100, null), { part: { x0: 7, y0: 17, x1: 14, y1: 24 }, box: { x0: 7, y0: 17, x1: 14, y1: 24 } });
+  assert.deepEqual(Geom.dabBox([{ x: 1, y: 1 }, { x: 98, y: 50 }], 4, 100, 60, null), { part: { x0: 0, y0: 0, x1: 100, y1: 54 }, box: { x0: 0, y0: 0, x1: 100, y1: 54 } });
+  const box = { x0: 50, y0: 50, x1: 60, y1: 60 };
+  assert.deepEqual(Geom.dabBox([{ x: 20, y: 70 }], 2, 100, 100, box), { part: { x0: 18, y0: 68, x1: 22, y1: 72 }, box: { x0: 18, y0: 50, x1: 60, y1: 72 } });
+  assert.deepEqual(box, { x0: 50, y0: 50, x1: 60, y1: 60 }, 'the box so far is left alone');
+  assert.deepEqual(Geom.dabBox([{ x: -10, y: 5 }], 3, 100, 100, box), { part: null, box }, 'outside the image: nothing new');
+  assert.deepEqual(Geom.dabBox([{ x: 5, y: 105 }], 3, 100, 100, null), { part: null, box: null });
+  assert.deepEqual(Geom.dabBox([{ x: 0, y: 0 }], 0.5, 10, 10, null).part, { x0: 0, y0: 0, x1: 1, y1: 1 });
+});

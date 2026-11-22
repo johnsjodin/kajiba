@@ -1,8 +1,8 @@
 {
-  "name": "audio-editor",
+  "name": "wave",
   "version": "0.1.0",
   "private": true,
-  "description": "Small browser audio editor for game sound files",
+  "description": "Wave, the sound editor in Kajiba",
   "scripts": {
     "test": "node --test"
   }

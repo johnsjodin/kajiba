@@ -27,6 +27,15 @@ test('a character that needs Shift is named by the character, without Shift', ()
   assert.equal(Keys.combo(ev('}', { shiftKey: true })), '}');
 });
 
+test('a character typed with AltGr is the character, not Ctrl+Alt', () => {
+  // A Swedish keyboard: [ is AltGr+8, which Chromium on Windows reports with ctrlKey and altKey set.
+  const altGr = (key) => ev(key, { ctrlKey: true, altKey: true, getModifierState: (m) => m === 'AltGraph' });
+  assert.equal(Keys.combo(altGr('[')), '[');
+  assert.equal(Keys.combo(altGr(']')), ']');
+  assert.equal(Keys.combo(ev('z', { ctrlKey: true, altKey: true, getModifierState: () => false })), 'Ctrl+Alt+Z', 'a real Ctrl+Alt stays');
+  assert.equal(Keys.action({ smaller: { keys: ['['], does: '' } }, altGr('[')), 'smaller');
+});
+
 test('a modifier on its own is no combination, and neither is nothing', () => {
   for (const key of ['Control', 'Alt', 'Shift', 'Meta', '', undefined]) assert.equal(Keys.combo(ev(key)), '');
   assert.equal(Keys.combo(null), '');

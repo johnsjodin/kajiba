@@ -17,7 +17,7 @@
   <button id="btn-open" class="primary" title="Add video files to the end of the sequence. Dropping them on the page does the same.">Add clips</button>
   <input id="file-input" type="file" accept="video/*,.mp4,.mkv,.webm" multiple hidden>
   <button id="btn-undo" title="Undo (Ctrl+Z)">Undo</button>
-  <button id="btn-redo" title="Redo (Ctrl+Y)">Redo</button>
+  <button id="btn-redo" title="Redo (Ctrl+Y or Ctrl+Shift+Z)">Redo</button>
   <span class="divider"></span>
   <button id="btn-open-project" title="Open a saved clip list. It asks for the video files it names.">Open project</button>
   <input id="project-input" type="file" accept=".json,application/json" hidden>
@@ -30,7 +30,7 @@
   <input id="fps" type="number" min="1" max="120" step="any" value="16" title="Frames per second, for playback and for every export. It starts as the first clip's own rate.">
   <span class="unit">fps</span>
   <span class="divider"></span>
-  <a id="btn-help" class="button" href="help.html" target="_blank" rel="noopener" title="What every control does, with worked examples. Opens in a new tab (F1)">Help</a>
+  <a id="btn-help" class="button" href="help.html" target="_blank" rel="noopener" title="What every control does, with worked examples. Opens in a window of its own (F1)">Help</a>
 </header>
 
 <main>
@@ -43,7 +43,7 @@
       </div>
       <div class="row">
         <button id="btn-duplicate" title="Add a copy of the current clip after it">Duplicate</button>
-        <button id="btn-remove" title="Remove the current clip from the sequence">Remove</button>
+        <button id="btn-remove" title="Remove the current clip from the sequence (Delete)">Remove</button>
       </div>
       <div class="row">
         <button id="btn-out-back" title="Add a copy after the current clip that plays it back to where it started">Out and back</button>
@@ -70,8 +70,8 @@
     <div id="transport">
       <button id="btn-play" title="Play / stop (Space)">Play</button>
       <button id="btn-to-start" title="Go to the first frame (Home)">To start</button>
-      <button id="btn-prev" title="Previous frame (Left arrow)">Previous frame</button>
-      <button id="btn-next" title="Next frame (Right arrow)">Next frame</button>
+      <button id="btn-prev" title="Previous frame (Left)">Previous frame</button>
+      <button id="btn-next" title="Next frame (Right)">Next frame</button>
       <label class="check" title="Start again from the first frame when the sequence ends."><input id="loop" type="checkbox" checked> Loop</label>
       <label class="check" title="Darken every other line in the picture here, roughly as the game shows it. Exports are not affected."><input id="scanlines" type="checkbox"> Scanlines</label>
       <div class="spacer"></div>
@@ -82,7 +82,7 @@
         <dt>Size</dt><dd id="ro-size">-</dd>
       </dl>
     </div>
-    <p id="help">Click or drag the strip to move. Left and Right arrow step one frame, with Shift ten. Space plays or stops. I and O set where the current clip starts and ends. Ctrl+Z undoes.</p>
+    <p id="help">Click or drag the strip to move. Left and Right step a frame, with Shift ten; Up and Down jump between clips. Space plays or stops. I and O set where the clip starts and ends, Delete removes it. Ctrl+Z undoes.</p>
   </section>
 
   <aside id="tools">
@@ -196,11 +196,16 @@
 <script src="src/crop.js"></script>
 <script src="src/colour.js"></script>
 <script src="src/project.js"></script>
+<script src="src/naming.js"></script>
+<script src="src/output.js"></script>
+<script src="src/playback.js"></script>
 <script src="src/yuv.js"></script>
 <script src="src/mp4.js"></script>
 <script src="src/webm.js"></script>
 <script src="src/gif.js"></script>
 <script src="src/webp.js"></script>
+<script src="../../shared/keys.js"></script>
+<script src="src/keys.js"></script>
 <script src="src/app.js"></script>
 </body>
 </html>

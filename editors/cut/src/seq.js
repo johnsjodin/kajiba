@@ -194,6 +194,67 @@
     return trim(clip, Number(texts[0]) - 1, Number(texts[1]) - 1);
   }
 
+  // A fade from what was typed in its box. Null when the box is empty or not a
+  // number: that is no fade, and the fade must stay as it was.
+  function fadeTyped(clip, text) {
+    const typed = String(text).trim();
+    if (typed === '' || !Number.isFinite(Number(typed))) return null;
+    return withFade(clip, Number(typed));
+  }
+
+  // The position Up or Down arrow goes to from `pos` (dir -1 for Up, +1 for
+  // Down). Up goes to the first frame of the clip the position is in (the clip
+  // on top, as Seq.locate has it), and from there to the first frame of the
+  // clip before; Down goes to the last frame of the clip, and from there to the
+  // last frame of the next. A clip that fades in starts where its fade starts.
+  // At the ends of the sequence the position stays. Null when pos is no frame.
+  function clipEdge(clips, pos, dir) {
+    const at = locate(clips, pos);
+    if (!at) return null;
+    const from = starts(clips);
+    const endOf = (i) => from[i] + used(clips[i]) - 1;
+    const i = at.clip;
+    if (dir < 0) return pos > from[i] ? from[i] : i > 0 ? from[i - 1] : pos;
+    return pos < endOf(i) ? endOf(i) : i + 1 < clips.length ? endOf(i + 1) : pos;
+  }
+
+  // What the clip list says about clip `index`: which frames it uses, and how.
+  function describe(clips, index) {
+    const clip = clips[index];
+    const fade = fadeOf(clips, index);
+    if (isHold(clip)) {
+      return 'frame ' + (clip.first + 1) + ' of ' + clip.frames + ', held for ' + used(clip) + ' frames' + (fade ? ', fades in over ' + fade : '');
+    }
+    const whole = clip.first === 0 && clip.last === clip.frames - 1;
+    const range = whole ? clip.frames + ' frames' : 'frames ' + (clip.first + 1) + ' to ' + (clip.last + 1) + ' of ' + clip.frames;
+    const speed = speedOf(clip) === 1 ? '' : ', ' + speedOf(clip) * 100 + '% speed';
+    return range + speed + (clip.reverse ? ', backwards' : '') + (fade ? ', fades in over ' + fade + (fade === 1 ? ' frame' : ' frames') : '')
+      + (clip.colour ? ', colour matched' : '');
+  }
+
+  // The line under the fade box for clip `index` (or for no clip when index is
+  // out of range): what the fade does, or why it cannot be had. At most two
+  // lines on screen: with the colour box under it, a third makes the column scroll.
+  function fadeNote(clips, index) {
+    const clip = clips[index];
+    if (!clip) return 'Mixes the end of the clip before into the start of this one.';
+    if (index === 0) return 'The first clip has no clip before it to fade from.';
+    const most = maxFade(clips, index);
+    if (most === 0) return 'One of the two clips is too short to share a frame.';
+    const fade = fadeOf(clips, index);
+    if (fade < (clip.fade || 0)) return 'Only ' + fade + ' fit: a fade is at most half of each of the two clips.';
+    if (fade) return 'Fades in from the clip before over ' + fade + (fade === 1 ? ' frame' : ' frames') + '. The sequence is ' + fade + ' shorter.';
+    return 'Mixes the end of the clip before into the start of this one. Up to ' + most + ' frames here.';
+  }
+
+  // The two frames a colour match compares for clip `index`: the first frame
+  // this clip shows (from its file) and the last frame the clip before shows.
+  // Null for the first clip, which has nothing before it to match.
+  function matchFrames(clips, index) {
+    if (!(index > 0 && index < clips.length)) return null;
+    return { frame: ends(clips[index]).first, before: index - 1, beforeFrame: ends(clips[index - 1]).last };
+  }
+
   // True when two clips show the same frames the same way.
   function sameUse(a, b) {
     return a.first === b.first && a.last === b.last && a.reverse === b.reverse
@@ -210,6 +271,8 @@
   }
 
   const SPEEDS = [0.25, 0.5, 1, 2, 4];
+  // The steps those speeds give a clip (withSpeed): 1, and every speed above 1.
+  const STEPS = SPEEDS.filter((speed) => speed >= 1);
 
   // The clip's speed as a factor: 2 is double speed (every other frame), 0.5 is
   // half speed (every frame twice).
@@ -272,6 +335,9 @@
     return Array.from(live).filter((source) => !inUse.has(source));
   }
 
+  // Bytes of `count` decoded frames of width x height: four bytes a pixel (RGBA).
+  const frameBytes = (count, width, height) => count * width * height * 4;
+
   // Bytes of decoded frames held by the sources in `lists` (clip lists, such as
   // the undo steps) that no list in `inUse` has. Each source counts once.
   function sourceBytes(lists, inUse) {
@@ -283,9 +349,16 @@
       for (const { source } of clips) {
         if (used.has(source) || counted.has(source)) continue;
         counted.add(source);
-        bytes += source.frames.length * source.width * source.height * 4;
+        bytes += frameBytes(source.frames.length, source.width, source.height);
       }
     }
+    return bytes;
+  }
+
+  // Bytes of decoded frames the sources hold, each source counted once.
+  function heldBytes(sources) {
+    let bytes = 0;
+    for (const s of new Set(sources)) bytes += frameBytes(s.frames.length, s.width, s.height);
     return bytes;
   }
 
@@ -328,8 +401,9 @@
 
   const api = {
     used, total, starts, locate, positionOf, trim, startAt, endAt, move, remove, duplicate, outAndBack, grid,
-    trimTyped, sameUse, rate, unusedSources, room, SPEEDS, speedOf, withSpeed, isHold, holdAt,
+    trimTyped, sameUse, rate, unusedSources, room, SPEEDS, STEPS, speedOf, withSpeed, isHold, holdAt,
     fadeOf, maxFade, withFade, MAX_FADE, ends, MAX_HOLD, MIN_HOLD, holdCount, MAX_FRAMES, readPlan, sourceBytes,
+    frameBytes, heldBytes, fadeTyped, clipEdge, describe, fadeNote, matchFrames,
   };
   root.Seq = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -60,7 +60,16 @@
     return { x: pictureX + (pictureW - w) / 2, y: pictureY + (pictureH - h) / 2, w, h };
   }
 
-  const api = { fit, between, size, place };
+  // The crop typed in the four boxes (left, top, width, height), not yet fitted
+  // to the picture. Null when a box is empty or not a number: the crop must stay.
+  function typed(x, y, w, h) {
+    const texts = [x, y, w, h].map((v) => String(v).trim());
+    if (texts.some((t) => t === '' || !Number.isFinite(Number(t)))) return null;
+    const [left, top, width, height] = texts.map(Number);
+    return { x: left, y: top, w: width, h: height };
+  }
+
+  const api = { fit, between, size, place, typed };
   root.Crop = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
