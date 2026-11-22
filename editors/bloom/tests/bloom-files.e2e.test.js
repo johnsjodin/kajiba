@@ -136,7 +136,7 @@ test('Bloom\'s files and projects in the real app', { skip }, async (t) => {
     await waitStatus(/^Exported 00042-1874-edit\.png into Ada laughing \(64 × 48, /);
     await page.click('#btn-export');
     await waitStatus(/^Exported 00042-1874-edit-2\.png into Ada laughing/);
-    await page.click('#btn-save-layers');
+    await press('btn-save-layers');
     await waitStatus(/^Saved 2 layers into Ada laughing: 00042-1874\.png, eyes\.png$/);
     assert.deepEqual(fs.readdirSync(ADA).sort(), ['00042-1874-edit-2.png', '00042-1874-edit.png', '00042-1874.png', 'eyes.png', 'layers', 'project.json']);
     assert.equal(fs.readFileSync(path.join(ADA, '00042-1874-edit.png')).subarray(0, 8).toString('hex'), PNG_SIGNATURE);
@@ -195,12 +195,12 @@ test('Bloom\'s files and projects in the real app', { skip }, async (t) => {
 
     fs.writeFileSync(path.join(out, '00042-1874.png'), 'already here');
     await answerDialogs(app, { paths: [out] });
-    await page.click('#btn-save-layers');
+    await press('btn-save-layers');
     await waitStatus(/^Saved 1 layer in out: 00042-1874-2\.png$/);
     assert.equal(fs.readFileSync(path.join(out, '00042-1874.png'), 'utf8'), 'already here');
 
     await answerDialogs(app, { paths: [] }); // Cancel
-    await page.click('#btn-save-layers');
+    await press('btn-save-layers');
     await waitStatus(/^Save cancelled$/);
   });
 
@@ -210,7 +210,7 @@ test('Bloom\'s files and projects in the real app', { skip }, async (t) => {
     fs.writeFileSync(path.join(many, 'eyes.png'), 'already here');
     await page.setInputFiles('#batch-files', [source, path.join(forge, 'eyes.png')]);
     await answerDialogs(app, { paths: [many] });
-    await page.click('#btn-batch-save');
+    await press('btn-batch-save');
     await waitStatus(/^Saved 2 of 2 files in many$/);
     assert.deepEqual(fs.readdirSync(many).sort(), ['00042-1874.png', 'eyes-2.png', 'eyes.png']);
     assert.equal(fs.readFileSync(path.join(many, 'eyes.png'), 'utf8'), 'already here');
