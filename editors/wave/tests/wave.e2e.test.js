@@ -112,7 +112,10 @@ test('Wave: shortcuts and the view in the real app', async (t) => {
     await page.evaluate(() => window.AudioEditor.select(0, 44100));
     await page.keyboard.press('Delete');
     await page.waitForFunction(() => !window.AudioEditor.state.busy);
-    assert.equal((await now()).length, N - SR);
+    const deleted = await now();
+    assert.equal(deleted.length, N - SR);
+    assert.equal(deleted.sel, null);
+    assert.equal(deleted.cursor, 0);
     await page.keyboard.press('Control+Z');
     assert.equal((await now()).length, N);
     await page.keyboard.press('Control+Shift+Z');
@@ -131,12 +134,27 @@ test('Wave: shortcuts and the view in the real app', async (t) => {
     await page.keyboard.press('Control+A');
     await page.keyboard.type('-3');
     await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Control+Y'); // there is a step to redo, but the box keeps Ctrl+Y
     const after = await now();
     assert.equal(await page.inputValue('#gain-db'), '-2.5', 'the box steps by 0.5');
     assert.equal(after.cursor, s.cursor);
     assert.equal(after.spp, s.spp);
+    assert.equal(after.length, N, 'nothing was redone');
     await clickWave(300);
     assert.equal((await now()).focus, 'BODY', 'a click in the wave gives the keys back');
+  });
+
+  await t.test('a view of the whole sound still shows all of it when an edit makes it longer', async () => {
+    await page.keyboard.press('Control+0');
+    await page.click('#btn-insert-silence');
+    await page.waitForFunction(() => !window.AudioEditor.state.busy && window.AudioEditor.state.doc.chs[0].length > 4 * 44100);
+    const s = await now();
+    assert.equal(s.length, N + SR / 2, 'half a second of silence');
+    assert.equal(s.start, 0);
+    assert.equal(s.spp, s.length / s.width);
+    await clickWave(100);
+    await page.keyboard.press('Control+Z');
+    assert.equal((await now()).length, N);
   });
 
   await t.test('a redraw does not overwrite seconds that are being typed', async () => {

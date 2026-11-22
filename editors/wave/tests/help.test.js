@@ -155,6 +155,9 @@ function written(key) {
 }
 
 const keysSection = (/<h2\b[^>]*\bid="keys"[^>]*>([\s\S]*?)(?=<h2\b)/.exec(help) || [])[1] || '';
+// The key column of the section's first table: a key named only in the text around it does not count.
+const keyTable = (/<table\b[\s\S]*?<\/table>/.exec(keysSection) || [''])[0];
+const keyCells = [...keyTable.matchAll(/<tr>\s*<td>([\s\S]*?)<\/td>/g)].map((m) => m[1]).join('\n');
 
 test('written: how a combination looks in the help', () => {
   assert.strictEqual(written('Ctrl+Shift+Z'), '<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd>');
@@ -163,12 +166,13 @@ test('written: how a combination looks in the help', () => {
   assert.strictEqual(written('Ctrl+0'), '<kbd>Ctrl</kbd>+<kbd>0</kbd>');
 });
 
-test('every shortcut in the table is in the help\'s keyboard section, each on its own', () => {
+test('every shortcut in the table is in the key column of the help\'s keyboard table, each on its own', () => {
   assert.ok(keysSection.length > 500, 'the keyboard section was not found');
+  assert.ok(/<kbd>Space<\/kbd>/.test(keyCells) && !/Play or stop/.test(keyCells), 'the key column was not found');
   const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   // On its own: <kbd>Left</kbd> inside <kbd>Ctrl</kbd>+<kbd>Left</kbd> does not count for Left.
   const missing = Keys.all(WAVE_KEYS)
-    .filter(({ key }) => !new RegExp('(?<!\\+)' + esc(written(key)) + '(?!\\+<kbd>)').test(keysSection))
+    .filter(({ key }) => !new RegExp('(?<!\\+)' + esc(written(key)) + '(?!\\+<kbd>)').test(keyCells))
     .map(({ action, key }) => key + ' (' + action + ')');
   assert.deepStrictEqual(missing, [], 'not in the help: ' + missing.join(', '));
   assert.deepStrictEqual(Keys.clashes(WAVE_KEYS), []);

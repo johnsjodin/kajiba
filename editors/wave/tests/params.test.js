@@ -27,7 +27,8 @@ test('Echo: the delay in samples, percents as shares, and a tail only when it ri
   const ringing = Params.echo(0.25, 40, 50, true, 44100);
   assert.equal(ringing.tail, FX.echoTail(11025, 0.4, 44100));
   assert.equal(ringing.tail, 88200);
-  assert.equal(Params.echo(0.0101, 0, 100, false, 1000).delay, 10, 'the delay is rounded to whole samples');
+  assert.equal(Params.echo(0.0106, 0, 100, false, 1000).delay, 11, 'the delay is rounded to whole samples');
+  assert.equal(Params.echo(0.0104, 0, 100, false, 1000).delay, 10);
 });
 
 test('Reverb: size and mix as shares, and the tail from the decay', () => {
