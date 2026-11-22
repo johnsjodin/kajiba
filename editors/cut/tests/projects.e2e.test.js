@@ -183,6 +183,22 @@ test('Cut: files and projects', async (t) => {
     assert.deepEqual([stream.codec_name, Number(stream.nb_read_packets), stream.r_frame_rate], ['theora', 20, '16/1']);
     assert.deepEqual([info.fps, info.width, info.height, info.seconds], [16, 20, 12, 1.25]);
     assert.equal(fs.readFileSync(path.join(video, 'a-edit.ogv')).subarray(0, 4).toString('latin1'), 'OggS');
+    // The picture is what every export draws: the PNG files export of the same
+    // sequence, frame by frame, through the same 4:2:0 colour as Theora's.
+    await pickFormat(page, 'frames');
+    await page.keyboard.press('Control+Shift+E');
+    await settled(page, /^Exported 20 PNG files of 20 × 12/);
+    // fps=16 shows a repeated frame again where Theora stored an empty packet.
+    const raw = async (input, frame) => (await FF.run(tools.ffmpeg, ['-v', 'error', '-i', input, '-vf', 'fps=16,select=eq(n\\,' + frame + '),format=yuv420p',
+      '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'])).stdout;
+    for (const frame of [0, 12, 19]) {
+      const a = await raw(ogv, frame);
+      const b = await raw(path.join(video, 'frames', 'a_3', 'a-' + String(frame + 1).padStart(4, '0') + '.png'), 0);
+      assert.equal(a.length, 20 * 12 * 3);
+      let sum = 0;
+      for (let i = 0; i < a.length; i++) sum += Math.abs(a[i] - b[i]);
+      assert.ok(sum / a.length < 8, 'frame ' + (frame + 1) + ' is ' + (sum / a.length).toFixed(1) + ' levels off on average');
+    }
     await page.evaluate(() => {
       const scale = document.getElementById('export-scale');
       scale.value = '1';
@@ -264,24 +280,26 @@ test('Cut: files and projects', async (t) => {
   });
 
   await t.test('a video that is not an MP4 is read through FFmpeg, exactly; the original is what Save copies in', { skip: !tools && 'FFmpeg is not here' }, async () => {
-    await answerDialogs(app, { paths: [path.join(dirs.forge, 'c.webm'), path.join(dirs.forge, 'd.avi')] });
+    // a.mp4 again: a second source with the same content as the one in the sequence.
+    await answerDialogs(app, { paths: [path.join(dirs.forge, 'c.webm'), path.join(dirs.forge, 'd.avi'), path.join(dirs.forge, 'a.mp4')] });
     await page.keyboard.press('Control+O');
-    assert.equal(await settled(page, /^Added/), 'Added 2 clips. c.webm was read through FFmpeg. d.avi was read through FFmpeg');
+    assert.equal(await settled(page, /^Added/), 'Added 3 clips. c.webm was read through FFmpeg. d.avi was read through FFmpeg');
     const now = await cut(page);
-    assert.deepEqual(now.clips.slice(2), ['c.webm 0-11', 'd.avi 0-6']);
-    assert.deepEqual(now.guessed.slice(2), [false, false]);
+    assert.deepEqual(now.clips.slice(2), ['c.webm 0-11', 'd.avi 0-6', 'a.mp4 0-11']);
+    assert.deepEqual(now.guessed.slice(2), [false, false, false]);
     await page.keyboard.press('Control+Shift+S');
     await page.waitForSelector('dialog.kajiba-dialog[open]');
     assert.equal(await page.textContent('dialog.kajiba-dialog h2'), 'Save as which project?');
     await page.fill('dialog.kajiba-dialog input[type="text"]', 'Ada blinks');
     await page.click('dialog.kajiba-dialog button[type="submit"]');
-    assert.equal(await settled(page, /^Saved|^Could not/), 'Saved Ada blinks: 4 clips, copied in b.mp4, a.mp4, c.webm, d.avi');
+    assert.equal(await settled(page, /^Saved|^Could not/), 'Saved Ada blinks: 5 clips, copied in b.mp4, a.mp4, c.webm, d.avi');
     const blinks = path.join(dirs.projects, 'Ada blinks', 'video');
+    assert.deepEqual(fs.readdirSync(blinks).sort(), ['a.mp4', 'b.mp4', 'c.webm', 'd.avi', 'project.json'], 'the same content once');
     assert.equal(sha(path.join(blinks, 'c.webm')), sha(path.join(dirs.forge, 'c.webm')), 'the WebM itself, not the MP4 made of it');
     assert.equal((await cut(page)).project, 'Project: Ada blinks');
     await page.goto('kajiba://app/editors/cut/index.html?project=Ada%20blinks');
     await page.evaluate(() => window.VideoEditor.ready);
-    assert.deepEqual((await cut(page)).clips, ['b.mp4 1-5', 'a.mp4 2-8', 'c.webm 0-11', 'd.avi 0-6']);
+    assert.deepEqual((await cut(page)).clips, ['b.mp4 1-5', 'a.mp4 2-8', 'c.webm 0-11', 'd.avi 0-6', 'a.mp4 0-11']);
   });
 
   await t.test('leaving with unsaved changes asks first; Stay keeps the page', async () => {
@@ -338,14 +356,23 @@ test('Cut without FFmpeg: works as before, and says so where it matters', { skip
 
   await t.test('without a project, Export asks where with the save dialog, and PNG files go into a new folder in a chosen one', async () => {
     await pickFormat(page, 'mp4');
+    const setFps = async (value) => {
+      await page.fill('#fps', value);
+      await page.press('#fps', 'Enter');
+    };
+    await setFps('12');
+    assert.equal((await cut(page)).unsaved, true, 'a new frame rate is a change');
     const target = path.join(dirs.work, 'out.mp4');
     await answerDialogs(app, { file: target });
     await page.keyboard.press('Control+Shift+E');
     assert.match(await settled(page, /^Export/), new RegExp('^Exported ' + target.replace(/\\/g, '\\\\') + ' \\('));
     assert.equal(fs.readFileSync(target).subarray(4, 8).toString('latin1'), 'ftyp');
+    assert.equal((await cut(page)).unsaved, false, 'exported: nothing to lose');
+    await setFps('13');
     await answerDialogs(app, {});
     await page.keyboard.press('Control+Shift+E');
     assert.equal(await settled(page, /^Export/), 'Export cancelled');
+    assert.equal((await cut(page)).unsaved, true, 'a cancelled export saved nothing');
     await pickFormat(page, 'frames');
     assert.match(await page.textContent('#export-info'), /in a new folder in the folder you choose\.$/);
     const out = path.join(dirs.work, 'out');
