@@ -66,6 +66,16 @@ Regler som gäller framåt (granskningen 2026-11-16, detaljer i `docs/session-lo
   bitar (`FX.MAX_PIECES`), och det som gör ljudet längre (tystnad, generator, inblandning) nekas över
   `FX.tooLarge` innan något allokeras.
 - **Ett filbyte är ett ångra-steg** (`setDoc` lägger det gamla dokumentet i historiken).
+- **Ångra håller högst 512 MB ljud som bara ångra-steg använder** (`UNDO_BYTES`): `History.fit`
+  med `DSP.heldBytes` körs i `edit` och `setDoc` när det nya ljudet är på plats. `history.js` är
+  samma fil som i Video Editor; `tests/history.test.js` jämför dem.
+- **Length och Pitch nekas också över `FX.tooLarge`** (`Len.lengthAfter`, `Len.pitchPeak`: Pitch
+  sträcker först med tonhöjdens kvot). Ett nytt verktyg som gör ljudet längre, också på vägen,
+  ska ha samma spärr (granskningen 2026-11-22).
+- **WSOLA-sökningen räknas i tid, inte i sampel**: över 48 kHz tar den vart `sampleRate / 48000`:e
+  sampel och skärper sedan. Förut växte den med kvadraten på frekvensen (en sekund i 768 kHz tog
+  7 s, nu 46 ms).
+- **Tid visas med `Clock.format`** (`src/clock.js`), som avrundar till hela millisekunder först.
 - **Spardialogen kommer före kodningen** (`pickTarget`, sedan `writeTarget`), som i Video Editor.
 - **Mellanslag är play/stop** överallt utom i en kryssruta eller rullista med tangentbordsfokus; en
   kryssruta som klickats med musen släpper fokus igen. Pilarna flyttar markören, med Shift markerar de.
