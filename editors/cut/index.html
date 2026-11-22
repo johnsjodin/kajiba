@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Video Editor</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <h1>Video Editor</h1>
+  <span id="file-name">No clips loaded</span>
+  <div class="spacer"></div>
+  <button id="btn-open" class="primary" title="Add video files to the end of the sequence. Dropping them on the page does the same.">Add clips</button>
+  <input id="file-input" type="file" accept="video/*,.mp4,.mkv,.webm" multiple hidden>
+  <button id="btn-undo" title="Undo (Ctrl+Z)">Undo</button>
+  <button id="btn-redo" title="Redo (Ctrl+Y)">Redo</button>
+  <span class="divider"></span>
+  <button id="btn-open-project" title="Open a saved clip list. It asks for the video files it names.">Open project</button>
+  <input id="project-input" type="file" accept=".json,application/json" hidden>
+  <button id="btn-save-project" title="Save the clip list with its trims, speeds, holds, crop and frame rate. The video files are not in it.">Save project</button>
+  <span class="divider"></span>
+  <button id="btn-save-frame" title="Save the frame shown as a PNG file (Ctrl+S)">Save frame</button>
+  <button id="btn-copy-frame" title="Copy the frame shown to the clipboard (Ctrl+C)">Copy frame</button>
+  <span class="divider"></span>
+  <label for="fps" title="Frames per second, for playback and for every export. It starts as the first clip's own rate.">Frame rate</label>
+  <input id="fps" type="number" min="1" max="120" step="any" value="16" title="Frames per second, for playback and for every export. It starts as the first clip's own rate.">
+  <span class="unit">fps</span>
+  <span class="divider"></span>
+  <a id="btn-help" class="button" href="help.html" target="_blank" rel="noopener" title="What every control does, with worked examples. Opens in a new tab (F1)">Help</a>
+</header>
+
+<main>
+  <aside id="clips">
+    <fieldset>
+      <legend title="The clips of the sequence, in the order they play. Click one to go to it.">Clips</legend>
+      <div class="row">
+        <button id="btn-up" title="Move the current clip earlier">Move up</button>
+        <button id="btn-down" title="Move the current clip later">Move down</button>
+      </div>
+      <div class="row">
+        <button id="btn-duplicate" title="Add a copy of the current clip after it">Duplicate</button>
+        <button id="btn-remove" title="Remove the current clip from the sequence">Remove</button>
+      </div>
+      <div class="row">
+        <button id="btn-out-back" title="Add a copy after the current clip that plays it back to where it started">Out and back</button>
+      </div>
+      <ol id="clip-list"></ol>
+    </fieldset>
+
+    <fieldset id="made-with">
+      <legend title="What the program that made the current clip stored in its file: the prompt, the seed and the other settings.">Clip settings</legend>
+      <div id="clip-settings"></div>
+    </fieldset>
+  </aside>
+
+  <section id="stage">
+    <div id="view-wrap">
+      <canvas id="view" role="img" aria-label="No clip loaded"></canvas>
+      <div id="drop-hint">Drop video clips here, or click Add clips</div>
+    </div>
+    <div id="strip" role="slider" tabindex="0" aria-label="Position in the sequence" aria-valuemin="1" aria-valuemax="1" aria-valuenow="1">
+      <canvas id="strip-thumbs"></canvas>
+      <div id="strip-clips"></div>
+      <div id="playhead"></div>
+    </div>
+    <div id="transport">
+      <button id="btn-play" title="Play / stop (Space)">Play</button>
+      <button id="btn-to-start" title="Go to the first frame (Home)">To start</button>
+      <button id="btn-prev" title="Previous frame (Left arrow)">Previous frame</button>
+      <button id="btn-next" title="Next frame (Right arrow)">Next frame</button>
+      <label class="check" title="Start again from the first frame when the sequence ends."><input id="loop" type="checkbox" checked> Loop</label>
+      <label class="check" title="Darken every other line in the picture here, roughly as the game shows it. Exports are not affected."><input id="scanlines" type="checkbox"> Scanlines</label>
+      <div class="spacer"></div>
+      <dl id="readout">
+        <dt>Frame</dt><dd id="ro-frame">-</dd>
+        <dt>Clip frame</dt><dd id="ro-clip-frame">-</dd>
+        <dt>Length</dt><dd id="ro-length">-</dd>
+        <dt>Size</dt><dd id="ro-size">-</dd>
+      </dl>
+    </div>
+    <p id="help">Click or drag the strip to move. Left and Right arrow step one frame, with Shift ten. Space plays or stops. I and O set where the current clip starts and ends. Ctrl+Z undoes.</p>
+  </section>
+
+  <aside id="tools">
+    <p id="scope">Applies to: no clip</p>
+
+    <fieldset>
+      <legend title="Which of the current clip's frames the sequence uses. The rest stay in the file.">Trim</legend>
+      <div class="row">
+        <label title="The first frame of the file that this clip uses.">First frame <input id="trim-first" type="number" min="1" step="1"></label>
+        <label title="The last frame of the file that this clip uses.">Last frame <input id="trim-last" type="number" min="1" step="1"></label>
+      </div>
+      <div class="row">
+        <button id="btn-start-here" title="The clip starts at the frame shown (I)">Start here</button>
+        <button id="btn-end-here" title="The clip ends at the frame shown (O)">End here</button>
+        <button id="btn-trim-reset" title="Use every frame of the file again">Use all</button>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend title="Which way the current clip plays.">Direction</legend>
+      <label class="check" title="Plays the clip from its last frame to its first."><input id="reverse" type="checkbox"> Play this clip backwards</label>
+    </fieldset>
+
+    <details class="group" name="clip-tools">
+      <summary title="How fast the current clip plays.">Speed</summary>
+      <div class="row">
+        <label title="Slower shows every frame two or four times. Faster skips frames.">Speed of this clip
+          <select id="speed">
+            <option value="0.25">25%</option>
+            <option value="0.5">50%</option>
+            <option value="1" selected>100%</option>
+            <option value="2">200%</option>
+            <option value="4">400%</option>
+          </select>
+        </label>
+      </div>
+      <p class="note">Slower shows every frame two or four times. Faster skips frames.</p>
+    </details>
+
+    <details class="group" name="clip-tools">
+      <summary title="Stay on one frame for a while, for example a smile at its peak.">Hold</summary>
+      <div class="row">
+        <label title="How many frames in a row the frame is shown.">Frames <input id="hold-frames" type="number" min="2" max="600" step="1" value="8"></label>
+        <button id="btn-hold" title="Show the frame in the picture this many times in a row">Hold this frame</button>
+      </div>
+      <p id="hold-info" class="note">Stays on the frame shown for that many frames.</p>
+    </details>
+
+    <details class="group" name="clip-tools">
+      <summary title="How the current clip meets the clip before it: a fade from one into the other, and the same light and colour.">Fade and colour</summary>
+      <div class="row">
+        <label title="The end of the clip before and the start of this one are shown mixed for this many frames. The sequence gets that much shorter.">Frames shared with the clip before <input id="fade-frames" type="number" min="0" step="1" value="0"></label>
+      </div>
+      <p id="fade-info" class="note">Mixes the end of the clip before into the start of this one.</p>
+      <label class="check" id="colour-match-label" title="Moves this clip's light and colour onto the clip before it. Measured once, when you tick the box, on the last frame of the clip before and the first frame of this one."><input id="colour-match" type="checkbox"> Match colour to the clip before</label>
+    </details>
+
+    <details class="group" name="clip-tools" id="crop-group">
+      <summary title="Keep only a part of the picture, for example the face. It goes for the whole sequence and every export.">Crop</summary>
+      <div class="row">
+        <label title="Pixels from the picture's left edge to the part that is kept.">Left <input id="crop-x" type="number" min="0" step="1"></label>
+        <label title="Pixels from the picture's top edge to the part that is kept.">Top <input id="crop-y" type="number" min="0" step="1"></label>
+        <label title="How wide the kept part is, in pixels.">Width <input id="crop-w" type="number" min="2" step="2"></label>
+        <label title="How tall the kept part is, in pixels.">Height <input id="crop-h" type="number" min="2" step="2"></label>
+      </div>
+      <button id="btn-crop-reset" title="Take the crop away and show the whole picture again">Use the whole picture</button>
+      <p id="crop-info" class="note">Drag in the picture to mark the part to keep.</p>
+    </details>
+
+    <fieldset>
+      <legend title="Save the whole sequence as a file: a video, an animated image, or every frame as pictures.">Export</legend>
+      <div class="row together">
+        <label title="The picture size of the export, as a share of the sequence's size.">Scale
+          <select id="export-scale">
+            <option value="1" selected>100%</option>
+            <option value="0.75">75%</option>
+            <option value="0.5">50%</option>
+            <option value="0.25">25%</option>
+          </select>
+        </label>
+        <label class="wide" title="The kind of file to make. The line below says what the choice gives.">Format
+          <select id="export-format">
+            <optgroup label="Video">
+              <option value="mp4" selected>MP4</option>
+              <option value="webm">WebM</option>
+            </optgroup>
+            <optgroup label="Animated image">
+              <option value="webp">WebP</option>
+              <option value="webp-lossless">Lossless WebP</option>
+              <option value="gif">GIF</option>
+            </optgroup>
+            <optgroup label="Every frame">
+              <option value="frames">PNG files</option>
+              <option value="sheet-png">PNG sheet</option>
+              <option value="sheet-webp">WebP sheet</option>
+            </optgroup>
+          </select>
+        </label>
+        <button id="btn-export" title="Save the whole sequence in the chosen format. It asks where to save first.">Export</button>
+      </div>
+      <p id="export-info" class="note">The whole sequence, at the frame rate above.</p>
+    </fieldset>
+  </aside>
+</main>
+
+<footer id="status" role="status">Ready</footer>
+
+<script src="src/seq.js"></script>
+<script src="src/history.js"></script>
+<script src="src/settings.js"></script>
+<script src="src/crop.js"></script>
+<script src="src/colour.js"></script>
+<script src="src/project.js"></script>
+<script src="src/yuv.js"></script>
+<script src="src/mp4.js"></script>
+<script src="src/webm.js"></script>
+<script src="src/gif.js"></script>
+<script src="src/webp.js"></script>
+<script src="src/app.js"></script>
+</body>
+</html>

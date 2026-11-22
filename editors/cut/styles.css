@@ -1,0 +1,361 @@
+:root {
+  --bg: #15171c;
+  --panel: #1d2027;
+  --panel-2: #262a33;
+  --border: #353a46;
+  --field-border: #6b7385;
+  --text: #e4e7ee;
+  --muted: #98a0b0;
+  --accent: #5fb3ff;
+  --accent-text: #08131f;
+  --clip: #2c4a44;
+  --clip-alt: #2a3f5a;
+  --playhead: #ff6b6b;
+  --control-h: 30px;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+[hidden] { display: none !important; }
+
+html, body { height: 100%; margin: 0; }
+
+body {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.4 system-ui, "Segoe UI", sans-serif;
+  /* The arrow over headings, labels and other text: the text cursor is for
+     boxes one can type in, which keep it on their own. */
+  cursor: default;
+}
+
+header, #transport {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+header {
+  padding: 8px 12px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+
+h1 { margin: 0; font-size: 16px; font-weight: 600; }
+
+#file-name { color: var(--muted); margin-left: 8px; min-width: 0; max-width: 48ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#btn-open-project { min-width: 112px; } /* Open project and Cancel project are the same width */
+
+.spacer { flex: 1; }
+
+.divider { width: 1px; height: 20px; background: var(--border); margin: 0 4px; }
+
+button, select, input[type="number"] {
+  height: var(--control-h);
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+}
+
+/* A field is told apart from the panel by its border alone, so it gets a clearer one. */
+select, input[type="number"], #strip { border-color: var(--field-border); }
+
+/* A link that stands among buttons and looks like one (Help). */
+a.button {
+  display: inline-flex;
+  align-items: center;
+  height: var(--control-h);
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--panel-2);
+  color: var(--text);
+  text-decoration: none;
+  cursor: pointer;
+}
+a.button:hover { border-color: var(--accent); }
+
+button { cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: default; }
+#btn-play { min-width: 52px; } /* Play and Stop are the same width, so the row stays put */
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+input[type="number"] { width: 84px; padding: 0 6px; }
+header input[type="number"] { width: 64px; }
+input[type="checkbox"] { accent-color: var(--accent); }
+
+.unit { color: var(--muted); margin-left: -4px; }
+
+label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+label.check { color: var(--text); }
+
+/* Three columns: the clips to choose from, the picture, the tools for the chosen clip. */
+main {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr) 300px;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-areas: "clips stage tools";
+}
+
+#stage { grid-area: stage; display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 12px; gap: 8px; }
+
+#view-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 180px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+  background: #0f1115;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#view-wrap.dragover { border-color: var(--accent); }
+
+#view { max-width: 100%; max-height: 100%; }
+
+#drop-hint {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+#strip {
+  position: relative;
+  flex: none;
+  height: 60px;
+  border: 1px solid var(--field-border);
+  border-radius: 6px;
+  overflow: hidden;
+  background: #0f1115;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+
+/* Small pictures of the frames, drawn under the clip blocks (drawThumbs in app.js). */
+#strip-thumbs { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+#strip-clips { position: relative; display: flex; height: 100%; }
+
+.strip-clip {
+  min-width: 0;
+  padding: 3px 4px;
+  display: flex;
+  align-items: flex-start;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 12px;
+  border-right: 2px solid #0f1115;
+}
+
+/* The name sits on the pictures, so it brings its own background. */
+.strip-name {
+  max-width: 100%;
+  padding: 0 5px;
+  border-radius: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: rgba(15, 17, 21, 0.78);
+}
+
+/* The marks lie on pictures of any colour, so each has a dark edge of its own. */
+.strip-clip.current { box-shadow: inset 0 -3px 0 var(--accent), inset 0 -5px 0 rgba(15, 17, 21, 0.9); }
+
+#playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--playhead);
+  box-shadow: 0 0 0 1px rgba(15, 17, 21, 0.9);
+  pointer-events: none;
+}
+
+#readout { display: flex; gap: 6px 14px; margin: 0; flex-wrap: wrap; }
+#readout dt { color: var(--muted); }
+#readout dd { margin: 0 0 0 -8px; font-variant-numeric: tabular-nums; }
+
+#help { margin: 0; color: var(--muted); font-size: 12px; }
+
+#tools {
+  grid-area: tools;
+  min-height: 0;
+  padding: 12px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background: var(--panel);
+  border-left: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* The clip list is the only thing that grows, so it has a column of its own
+   and scrolls inside it: nothing else moves when clips are added. */
+#clips {
+  grid-area: clips;
+  min-height: 0;
+  padding: 12px;
+  background: var(--panel);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+}
+
+#clips { gap: 10px; }
+#clips fieldset { flex: 1 1 0; min-height: 0; }
+
+/* What the file says about how it was made: as tall as its text, up to two
+   fifths of the column, then it scrolls. */
+#clips #made-with { flex: none; height: 40%; }
+
+#clip-settings {
+  align-self: stretch;
+  min-height: 0;
+  overflow-y: auto;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+#clip-settings p { margin: 0; white-space: pre-wrap; }
+#clip-settings dl { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 8px; }
+#clip-settings dt { color: var(--muted); }
+#clip-settings dd { margin: 0; }
+
+fieldset {
+  margin: 0;
+  padding: 8px 10px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+legend { padding: 0 4px; font-weight: 600; }
+
+/* A group that is folded away until it is needed: one row when closed, a box
+   like the other groups when open. */
+details.group {
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+details.group summary {
+  padding: 5px 10px;
+  font-weight: 600;
+  cursor: pointer;
+  border-radius: 5px;
+  user-select: none;
+}
+
+details.group[open] summary { padding-bottom: 2px; }
+details.group[open] { padding-bottom: 10px; }
+details.group > :not(summary) { margin: 8px 10px 0; }
+
+/* Four numbers that share one row equally, and never wrap. Without the
+   stepping arrows a four-digit number fits. */
+#crop-group .row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+#crop-group .row label { min-width: 0; }
+#crop-group input[type="number"] { width: 100%; appearance: textfield; }
+#crop-group input[type="number"]::-webkit-inner-spin-button { display: none; }
+
+/* While the crop is being set, the picture is drawn in to mark it. */
+#view.cropping { cursor: crosshair; touch-action: none; }
+
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; }
+.row label { flex-direction: column; align-items: flex-start; gap: 2px; font-size: 12px; }
+.row label input, .row label select { font-size: 14px; }
+
+.note { margin: 0; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+
+/* The format list and its button stay on one row; the list gives way if it must. */
+.row.together { flex-wrap: nowrap; align-self: stretch; }
+.row.together label { min-width: 0; flex: none; }
+.row.together label.wide { flex: 1 1 0; }
+.row.together label.wide select { width: 100%; }
+.row.together button { flex: none; }
+#scope { flex: none; margin: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+
+#clip-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+#clip-list li { flex: none; }
+
+#clip-list:empty::before { content: "No clips yet"; color: var(--muted); font-size: 12px; }
+
+#clip-list button {
+  width: 100%;
+  height: auto;
+  min-height: var(--control-h);
+  padding: 4px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+}
+
+#clip-list button[aria-current="true"] { border-color: var(--accent); }
+#clip-list .clip-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#clip-list .clip-info { color: var(--muted); font-size: 12px; }
+
+footer {
+  padding: 5px 12px;
+  background: var(--panel);
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+footer.error { color: #ff8f8f; }
+
+/* Too narrow for three columns: the clips go on top of the tools, as one column
+   beside the picture, and the list scrolls after three and a half clips. */
+@media (max-width: 1100px) {
+  main {
+    grid-template-columns: minmax(0, 1fr) 300px;
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas: "stage clips" "stage tools";
+  }
+  #clips { border-right: 0; border-left: 1px solid var(--border); padding-bottom: 0; }
+  #tools { padding-top: 10px; }
+  #clip-list { flex: none; max-height: 172px; }
+  #clips fieldset { flex: none; }
+  #clips #made-with { height: 130px; }
+}
