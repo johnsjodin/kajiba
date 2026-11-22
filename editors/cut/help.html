@@ -115,7 +115,7 @@
   <dd>Saves the sequence to another project, or a new one, and makes that the current project (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>). A Cut sequence already saved in that project is replaced.</dd>
 
   <dt data-for="btn-copy-frame">Copy frame</dt>
-  <dd>The frame in the picture, on the clipboard (<kbd>Ctrl</kbd>+<kbd>C</kbd>). You get what the picture shows: with the crop, the colour match, and two clips mixed where one fades in. Scanlines are never part of it. To save it as a file, export <span class="ui">Frame shown (PNG)</span>.
+  <dd>The frame in the picture, on the clipboard (<kbd>Ctrl</kbd>+<kbd>C</kbd>). You get what the picture shows: with the crop, the colour match, and two clips mixed where one fades in. Scanlines are never part of it. To save it as a file, export <span class="ui">PNG frame</span>.
     <p class="example"><b>Example:</b> step to the frame where the smile is widest, click <span class="ui">Copy frame</span>, and paste it into the generator as the start picture of the next clip.</p></dd>
 
   <dt data-for="fps">Frame rate</dt>
@@ -232,7 +232,7 @@
   <dd>The kind of file to make: a video, an animated image, every frame as pictures, or the one frame shown. See <a href="#formats">File formats</a> for which to pick.</dd>
 
   <dt data-for="btn-export">Export</dt>
-  <dd>Saves the whole sequence, every clip in the list with its trims and settings, in the chosen format (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>). With a project, the file goes into the project's <code>video</code> folder without a question, under a new name if the name is taken; with no project, a save dialog asks where, once the file is made. The line at the bottom shows how far it has come. <span class="ui">Frame shown (PNG)</span> always asks, starting in the project's <code>image</code> folder, where Bloom finds it.</dd>
+  <dd>Saves the whole sequence, every clip in the list with its trims and settings, in the chosen format (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>). With a project, the file goes into the project's <code>video</code> folder without a question, under a new name if the name is taken; with no project, a save dialog asks where, once the file is made. The line at the bottom shows how far it has come. <span class="ui">PNG frame</span> always asks, starting in the project's <code>image</code> folder, where Bloom finds it.</dd>
 </dl>
 
 <h2 id="workflows">Workflows</h2>
@@ -292,7 +292,7 @@
 <p>You want the next clip to start, or end, on a particular frame of this one.</p>
 <ol>
   <li>Step to the frame. The last frame of a clip is not always the best one: pick a frame where she is still and the mouth is closed.</li>
-  <li>Click <span class="ui">Copy frame</span> and paste it into the generator. Or, for a PNG file, pick <span class="ui">Frame shown (PNG)</span> under <span class="ui">Format</span> and click <span class="ui">Export</span>: the save dialog starts in the project's <code>image</code> folder, so that Bloom can work on the frame before it goes back to the generator.</li>
+  <li>Click <span class="ui">Copy frame</span> and paste it into the generator. Or, for a PNG file, pick <span class="ui">PNG frame</span> under <span class="ui">Format</span> and click <span class="ui">Export</span>: the save dialog starts in the project's <code>image</code> folder, so that Bloom can work on the frame before it goes back to the generator.</li>
   <li>If you did not pick the last frame, press <kbd>O</kbd> (End here), so that this clip ends where the next one begins.</li>
 </ol>
 </section>
@@ -330,7 +330,7 @@
   <tr><td>PNG files</td><td>One picture per frame, <code>smile-0001.png</code> and up, in a new folder of their own: <code>frames/smile_1</code> in the project (<code>smile_2</code> the next time), or <code>smile_1</code> in a folder you choose when there is no project. No file is replaced.</td><td>Another tool wants single frames.</td></tr>
   <tr><td>PNG sheet</td><td>Every frame in one image, in a grid.</td><td>A game engine cuts the frames out again.</td></tr>
   <tr><td>WebP sheet</td><td>The same grid as WebP, lossless: the same pixels in about half the file size.</td><td>The game engine reads WebP.</td></tr>
-  <tr><td>Frame shown (PNG)</td><td>The one frame in the picture, at full size, as the picture shows it. A save dialog asks where, starting in the project's <code>image</code> folder.</td><td>The frame goes on to Bloom, or to the generator as a file.</td></tr>
+  <tr><td>PNG frame</td><td>The one frame in the picture, at full size, as the picture shows it. A save dialog asks where, starting in the project's <code>image</code> folder.</td><td>The frame goes on to Bloom, or to the generator as a file.</td></tr>
 </table>
 <p>A sheet can be at most 16383 pixels on a side.</p>
 
@@ -377,7 +377,7 @@
   <li><b>The picture.</b> Make the portrait in an image generator.</li>
   <li><b><a href="../bloom/help.html">Bloom</a>.</b> Brighten the face, tidy small faults, and extend the canvas if the head is cut off. Export the picture into the project.</li>
   <li><b>The clips.</b> In an image-to-video model, make one clip per movement from that picture: a blink, a smile, a laugh.</li>
-  <li><b>Cut.</b> Open the clips from the generator's folder, trim each to the good part, make loops with <span class="ui">Out and back</span>, match the colours where clips meet, save the project, and export a sprite sheet or an Ogg Theora video per animation. A frame for the next clip goes to the project's <code>image</code> folder with <span class="ui">Frame shown (PNG)</span>.</li>
+  <li><b>Cut.</b> Open the clips from the generator's folder, trim each to the good part, make loops with <span class="ui">Out and back</span>, match the colours where clips meet, save the project, and export a sprite sheet or an Ogg Theora video per animation. A frame for the next clip goes to the project's <code>image</code> folder with <span class="ui">PNG frame</span>.</li>
   <li><b><a href="../wave/help.html">Wave</a>.</b> Cut and clean the sounds that go with the animations: a laugh, a beep when she appears.</li>
   <li><b>The game.</b> Sprite sheets and sounds go into the game engine.</li>
 </ol>
