@@ -363,7 +363,7 @@
 <ul>
   <li><b>No sound.</b> Clips are read as pictures only, and exports are silent.</li>
   <li><b>Short clips only.</b> Every frame is kept in memory, up to about 3 GB in all. A few dozen clips of some seconds each fit; a film does not. One clip can be at most 7200 frames (a minute at 120 frames per second); a longer file is turned down. So is one whose length Cut cannot tell.</li>
-  <li><b>GIF goes up to 50 frames per second.</b> A GIF counts time in hundredths of a second, and browsers show a frame shorter than two hundredths for a tenth of a second. Above 50 the Export button is off and the line under the format says so.</li>
+  <li><b>GIF goes up to 50 frames per second.</b> A GIF counts time in hundredths of a second, and most programs that show GIFs show a frame shorter than two hundredths for a tenth of a second. Above 50 the Export button is off and the line under the format says so.</li>
   <li><b>The first clip decides.</b> The sequence gets the first clip's picture size and frame rate. A clip of another size is scaled to fit, with black bars if its shape differs.</li>
   <li><b>Other kinds of video need FFmpeg to be exact.</b> MP4 is read exactly. Other kinds go through FFmpeg, which counts their frames. Without FFmpeg, the number of frames is worked out from the frame rate box, so set that first; a video Cut cannot play then cannot be opened, and there is no Ogg Theora export.</li>
   <li><b>Nothing is saved by itself.</b> Save project keeps the work. Leaving Cut (closing the window, or going back to the start page) with changes that were neither saved nor exported asks first.</li>

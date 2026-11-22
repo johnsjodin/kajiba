@@ -79,7 +79,9 @@ test('sortFiles tells a missing file from a changed one, in project order', () =
   const c = source('c.mp4', 4);
   const project = roundTrip({ clips: [clipOf(c), clipOf(a), clipOf(b), clipOf(c)], fps: 16 });
   const checks = [{ name: 'c.mp4', ok: false }, { name: 'a.mp4', ok: true }, { name: 'b.mp4', ok: false }];
-  assert.deepStrictEqual(Project.sortFiles(project, checks, ['A.MP4', 'project.json', 'b.mp4']), { ok: ['a.mp4'], missing: ['c.mp4'], changed: ['b.mp4'] });
+  assert.deepStrictEqual(Project.sortFiles(project, checks, ['a.mp4', 'project.json', 'b.mp4']), { ok: ['a.mp4'], missing: ['c.mp4'], changed: ['b.mp4'] });
+  // Windows: one file, any case. A changed B.MP4 is there, not missing.
+  assert.deepStrictEqual(Project.sortFiles(project, checks, ['B.MP4']), { ok: ['a.mp4'], missing: ['c.mp4'], changed: ['b.mp4'] });
   assert.deepStrictEqual(Project.sortFiles(project, checks.map((x) => ({ ...x, ok: true })), []), { ok: ['c.mp4', 'a.mp4', 'b.mp4'], missing: [], changed: [] });
 });
 
@@ -224,6 +226,11 @@ test('parse turns away a clip whose file is not a fingerprinted file in the proj
   const two = JSON.parse(JSON.stringify(good));
   two.clips[3].file = { ...two.clips[3].file, name: 'smile.mp4' };
   assert.throws(() => Project.parse(JSON.stringify(two)), /^Error: The project names two different files smile\.mp4$/);
+  // the same size, other content: still two files
+  two.clips[3].file = { ...good.clips[0].file, sha256: 'f'.repeat(64) };
+  assert.throws(() => Project.parse(JSON.stringify(two)), /^Error: The project names two different files smile\.mp4$/);
+  two.clips[3].file = { ...good.clips[0].file };
+  assert.strictEqual(Project.parse(JSON.stringify(two)).clips[3].file, 'smile.mp4', 'the same file twice is fine');
 });
 
 test('a version 1 clip still needs a file name', () => {
