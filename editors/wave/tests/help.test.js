@@ -1,0 +1,148 @@
+'use strict';
+// Keeps help.html in step with the app: every control in index.html is
+// explained in the help under the name it has on the page, and the help does
+// not describe controls that are gone.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const read = (name) => fs.readFileSync(path.join(__dirname, '..', name), 'utf8').replace(/\r\n/g, '\n');
+const page = read('index.html');
+const help = fs.existsSync(path.join(__dirname, '..', 'help.html')) ? read('help.html') : '';
+const text = (html) => html.replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+
+// The controls of the page: buttons, boxes, sliders, lists and tick boxes. File
+// pickers are hidden helpers of their buttons, and the Help link explains itself.
+const controls = [...page.matchAll(/<(button|select|input)\b([^>]*)>/g)]
+  .filter((m) => !/type="file"/.test(m[2]))
+  .map((m) => (/\bid="([^"]+)"/.exec(m[2]) || [])[1])
+  .filter(Boolean);
+
+// Controls with no text of their own on the page: each stands right beside the
+// named control it belongs to and is read by a screen reader through aria-label.
+// The help explains each one in the entry of the control named here, under that
+// control's name. A new control does not belong in this list: give it a label.
+const UNNAMED = {
+  'gain-db': 'gain-slider',           // the number box beside the Volume slider
+  'len-slider': 'len-percent',        // the slider beside the Percent box
+  'pitch-slider': 'pitch-semitones',  // the slider beside the Semitones box
+  'mp3-bitrate': 'btn-export-mp3',    // the list of bitrates beside the MP3 button
+  'filter-bass': 'filter-bass-on',    // the number box after the tick box Cut bass below
+  'filter-treble': 'filter-treble-on', // the number box after the tick box Cut treble above
+};
+
+// The name a control has on the page: a button's own text, or its label's.
+function ownName(id) {
+  const esc = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const button = new RegExp('<button\\b[^>]*\\bid="' + esc + '"[^>]*>([^<]*)</button>').exec(page);
+  if (button) return text(button[1]) || null;
+  const after = new RegExp('<label\\b[^>]*>\\s*<input\\b[^>]*\\bid="' + esc + '"[^>]*>([^<]*)</label>').exec(page);
+  if (after && text(after[1])) return text(after[1]);
+  const before = new RegExp('<label\\b[^>]*>([^<]*)<(?:input|select)\\b[^>]*\\bid="' + esc + '"').exec(page);
+  if (before && text(before[1])) return text(before[1]);
+  const forLabel = new RegExp('<label\\b[^>]*\\bfor="' + esc + '"[^>]*>([^<]*)</label>').exec(page);
+  if (forLabel && text(forLabel[1])) return text(forLabel[1]);
+  return null;
+}
+
+const nameOf = (id) => ownName(id) || (UNNAMED[id] ? ownName(UNNAMED[id]) : null);
+
+// The help's entries: <dt data-for="id id">Name, Name</dt>.
+const entries = [...help.matchAll(/<dt\b[^>]*\bdata-for="([^"]+)"[^>]*>([\s\S]*?)<\/dt>/g)]
+  .map((m) => ({ ids: m[1].trim().split(/\s+/), names: text(m[2]).split(/,\s+/) }));
+const explained = new Set(entries.flatMap((e) => e.ids));
+
+test('there is a help page', () => {
+  assert.ok(help.length > 0, 'help.html is missing');
+});
+
+test('the page has controls to explain, and this test finds them', () => {
+  assert.ok(controls.length >= 70, 'only ' + controls.length + ' controls found in index.html');
+  for (const id of ['btn-open', 'gen-wave', 'split-db', 'gain-slider', 'btn-trim', 'len-keep-pitch', 'loop', 'mp3-bitrate', 'filter-bass-on', 'room-mix', 'btn-mix-choose']) assert.ok(controls.includes(id), id);
+  assert.ok(!controls.includes('file-input') && !controls.includes('mix-input'), 'a file picker is counted as a control');
+  assert.strictEqual(nameOf('btn-open'), 'Open');
+  assert.strictEqual(nameOf('gen-wave'), 'Wave');
+  assert.strictEqual(nameOf('gen-freq'), 'From (Hz)');
+  assert.strictEqual(nameOf('gain-slider'), 'Volume');
+  assert.strictEqual(nameOf('len-keep-pitch'), 'Keep pitch');
+  assert.strictEqual(nameOf('filter-bass-on'), 'Cut bass below');
+  assert.strictEqual(nameOf('room-tail'), 'Ring out');
+  assert.strictEqual(nameOf('btn-room'), 'Apply');
+  assert.strictEqual(nameOf('btn-mix'), 'Mix in at cursor');
+});
+
+test('every control has a name on the page, or is in the list of those that have none', () => {
+  const nameless = controls.filter((id) => !ownName(id) && !UNNAMED[id]);
+  assert.deepStrictEqual(nameless, [], 'no name on the page: ' + nameless.join(', '));
+  for (const [id, owner] of Object.entries(UNNAMED)) {
+    assert.ok(controls.includes(id), id + ' is in the list but not on the page');
+    assert.strictEqual(ownName(id), null, id + ' has a name on the page now: take it out of the list');
+    assert.ok(ownName(owner), owner + ', which ' + id + ' stands beside, has no name on the page');
+  }
+});
+
+test('every control on the page is explained in the help', () => {
+  const missing = controls.filter((id) => !explained.has(id));
+  assert.deepStrictEqual(missing, [], 'not in help.html: ' + missing.join(', '));
+});
+
+test('a control without a name is explained together with the control it stands beside', () => {
+  const apart = Object.keys(UNNAMED).filter((id) => !entries.some((e) => e.ids.includes(id) && e.ids.includes(UNNAMED[id])));
+  assert.deepStrictEqual(apart, []);
+});
+
+test('the help explains nothing that is not on the page', () => {
+  const ids = new Set([...page.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
+  const gone = [...explained].filter((id) => !ids.has(id));
+  assert.deepStrictEqual(gone, [], 'in help.html but not on the page: ' + gone.join(', '));
+});
+
+test('the help calls every control what the page calls it', () => {
+  const wrong = [];
+  for (const entry of entries) {
+    // One name per control, in order. A control without a name of its own adds
+    // none: it goes under the name of the control it stands beside.
+    const expected = entry.ids.filter((id) => !UNNAMED[id]).map(nameOf);
+    if (JSON.stringify(expected) !== JSON.stringify(entry.names)) {
+      wrong.push(entry.ids.join(' ') + ' is "' + expected.join(', ') + '" on the page and "' + entry.names.join(', ') + '" in the help');
+    }
+  }
+  assert.deepStrictEqual(wrong, []);
+});
+
+test('every link inside the help leads somewhere, and every section is in the contents', () => {
+  const ids = new Set([...help.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
+  const dead = [...help.matchAll(/href="#([^"]+)"/g)].map((m) => m[1]).filter((id) => !ids.has(id));
+  assert.deepStrictEqual(dead, []);
+  const nav = (/<nav\b[\s\S]*?<\/nav>/.exec(help) || [''])[0];
+  const sections = [...help.matchAll(/<h2\b[^>]*\bid="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepStrictEqual(sections, ['about', 'start', 'reference', 'workflows', 'formats', 'keys', 'limits', 'together']);
+  assert.deepStrictEqual(sections.filter((id) => !nav.includes('href="#' + id + '"')), []);
+  const parts = [...help.matchAll(/<(?:h3|section)\b[^>]*\bid="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepStrictEqual(parts.filter((id) => !nav.includes('href="#' + id + '"')), []);
+});
+
+test('the help has worked examples: several workflows, each with numbered steps', () => {
+  const flows = [...help.matchAll(/<section\b[^>]*class="flow"[^>]*>([\s\S]*?)<\/section>/g)];
+  assert.ok(flows.length >= 6, 'workflows found: ' + flows.length);
+  for (const flow of flows) {
+    assert.ok(/<h3\b/.test(flow[1]), 'a workflow has no heading');
+    const steps = (/<ol\b[\s\S]*?<\/ol>/.exec(flow[1]) || [''])[0].match(/<li\b/g) || [];
+    assert.ok(steps.length >= 3, 'a workflow has ' + steps.length + ' steps');
+  }
+});
+
+test('most entries have an example', () => {
+  const examples = (help.match(/<p class="example">/g) || []).length;
+  assert.ok(examples >= entries.length / 2, examples + ' examples for ' + entries.length + ' entries');
+});
+
+test('the page opens the help: a Help link last in the header, and F1', () => {
+  assert.match(page, /<a\b[^>]*\bid="btn-help"[^>]*\bhref="help\.html"[^>]*\btarget="_blank"[^>]*>Help<\/a>\s*<\/header>/);
+  assert.match(read('src/app.js'), /'F1'/);
+});
+
+test('the help is written the way the rest of the app is: no long dashes', () => {
+  assert.ok(!/—/.test(help));
+});
