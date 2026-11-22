@@ -24,10 +24,13 @@ async function launch(options = {}) {
   watch(page);
   app.on('window', watch);
   await page.waitForLoadState('domcontentloaded');
-  // A test that leaves unsaved work open would otherwise close the app into a
-  // real "Leave without saving?" box on John's screen, which waits for a click
-  // (it happened 2026-11-22). Closing always answers Leave and removes the
-  // settings folder, whether the test calls close() or app.close().
+  // A real "Leave without saving?" box must never wait on John's screen: it
+  // happened twice on 2026-11-22, once when a test closed the app and once when
+  // one left a page with unsaved work. From the start every test app answers
+  // Leave by itself; a test that tries the question sets its own answer
+  // (answerLeave). Closing answers Leave again and removes the settings folder,
+  // whether the test calls close() or app.close().
+  await answerLeave(app, 0);
   const closeApp = app.close.bind(app);
   app.close = async () => {
     try {
