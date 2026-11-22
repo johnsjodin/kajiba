@@ -11,10 +11,10 @@ test('base takes the extension off, and an empty name is "video"', () => {
   assert.equal(Naming.base(''), 'video');
 });
 
-test('the exports, the project and a saved frame are named after the file', () => {
+test('the exports and a saved frame are named after the file', () => {
   assert.equal(Naming.edit('smile.mp4', 'mp4'), 'smile-edit.mp4');
   assert.equal(Naming.edit('smile.webm', 'gif'), 'smile-edit.gif');
-  assert.equal(Naming.project('smile.mp4'), 'smile-project.json');
+  assert.equal(Naming.edit('smile.webm', 'ogv'), 'smile-edit.ogv');
   assert.equal(Naming.savedFrame('smile.mp4', 0), 'smile-frame001.png');
   assert.equal(Naming.savedFrame('smile.mp4', 41), 'smile-frame042.png');
   assert.equal(Naming.savedFrame('smile.mp4', 1199), 'smile-frame1200.png');

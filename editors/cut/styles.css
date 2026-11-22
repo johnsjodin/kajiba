@@ -35,7 +35,10 @@ header {
 
 h1 { margin: 0; font-size: 16px; font-weight: 600; }
 
-#file-name { color: var(--muted); margin-left: 8px; min-width: 0; max-width: 48ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Where Save project and Export go: the project's name, plain when there is one. */
+#project-name { margin-left: 8px; max-width: 32ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#project-name.none { color: var(--muted); }
+#file-name { color: var(--muted); margin-left: 8px; min-width: 0; max-width: 40ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #btn-open-project { min-width: 112px; } /* Open project and Cancel project are the same width */
 
 .spacer { flex: 1; }
