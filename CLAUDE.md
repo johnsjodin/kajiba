@@ -35,6 +35,12 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
 ## Köra och prova
 
 - `npm start` startar appen. `npm test` kör alla tester, också editorernas och e2e-testerna.
+- **Testappar syns aldrig på Johns skärm:** `tests/helpers/app.js` startar med `KAJIBA_QUIET=1`
+  (fönstret utanför skärmkanten, utan fokus, inte i aktivitetsfältet; `main/main.js` stänger av
+  Chromiums strypning av dolda fönster så de ritar ändå), och varje testapp svarar Leave på "Leave
+  without saving?" från början. Den som startar Electron på egen hand sätter `KAJIBA_QUIET=1`.
+  2026-11-22 täckte tre agenters testkörningar hans skärm med fönster och riktiga dialogrutor.
+  `launch({ visible: true })` visar fönstret när man vill titta.
 - **Prova i appen, inte i Chrome:** Claude in Chrome når inte en Electron-app. Playwright styr den
   (`tests/helpers/app.js`), och `node tools/shot.js <mapp> <sökväg>` ger skärmbilder.
 - I e2e-testerna: Playwrights `page.click` väntar på en sidbyte som aldrig kommer när appen nekar
