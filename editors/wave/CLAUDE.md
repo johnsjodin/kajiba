@@ -66,6 +66,8 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   hör till samma ljud; annars tas första lediga namn (`editName`), så en export eller en annan fil
   i mappen skrivs aldrig över. Fingeravtrycket för den räknas i sidan (`crypto.subtle`). En källa
   som inte går att kopiera stoppar inte sparningen; statusraden säger det och `source` blir `null`.
+  En källa som saknades när projektet öppnades (`path: null`) behåller sitt fingeravtryck i det
+  projektet, så att nästa öppning säger att den saknas, men följer inte med till ett annat.
 - **Osparat** (`WaveProject.unsaved`): ljudet som visas är inte det som senast öppnades, sparades
   eller exporterades helt (`state.savedDoc`; ångra tillbaka räknas som sparat). En öppning som
   ersätter osparat arbete behåller det gamla märket (`markAfterOpen`, som i Bloom). En export av

@@ -715,7 +715,7 @@
       KajibaProject.setCurrent(name);
       state.savedDoc = doc;
       // From now on the source is the copy in the project, which stays where it is.
-      if (entry && source.path && state.source === source) state.source ={ path: WaveProject.join(folder, entry.name), entry };
+      if (entry && source.path && state.source === source) state.source = { path: WaveProject.join(folder, entry.name), entry };
       setStatus('Saved the project ' + name + ': ' + editName + (entry && entry.copied ? ', and ' + entry.name + ' copied in' : '') + '.' + notCopied, !!notCopied);
     } catch (err) {
       setStatus('Save project failed: ' + err.message, true);
