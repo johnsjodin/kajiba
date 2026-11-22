@@ -76,7 +76,7 @@ test('the page has controls to explain, and this test finds them and their names
   assert.ok(controls.length >= 100, 'only ' + controls.length + ' controls found in index.html');
   assert.strictEqual(new Set(controls).size, controls.length, 'an id is used twice');
   const expected = {
-    'btn-open': 'Open file',                       // a button
+    'btn-file-open': 'Open file',                  // a command in the File menu
     'scale-w': 'Width',                       // a box in its label
     'scale-keep': 'Keep proportions',         // a tick box before its text
     'add-fill': 'Fill the new area with',     // a list in its label
@@ -175,9 +175,9 @@ test('the help has worked examples: several workflows, each with numbered steps'
   assert.ok(examples.length >= 40, 'examples found: ' + examples.length);
 });
 
-test('the page opens the help: a Help link last in the header, and F1', () => {
-  assert.match(page, /<a\b[^>]*\bid="btn-help"[^>]*\bhref="help\.html"[^>]*\btarget="_blank"[^>]*>Help<\/a>\s*<\/header>/);
-  assert.deepStrictEqual(BLOOM_KEYS.help.keys, ['F1']);
+test('the page opens the help: a Help link last in the menu bar, F1 and Alt+H', () => {
+  assert.match(page, /<a\b[^>]*\bid="btn-help"[^>]*\bhref="help\.html"[^>]*\btarget="_blank"[^>]*><span class="ak">H<\/span>elp<\/a>\s*<\/nav>/);
+  assert.deepStrictEqual(BLOOM_KEYS.help.keys, ['F1', 'Alt+H']);
   assert.match(read('src/app.js'), /act === 'help'/);
   assert.match(help, /<button type="button" id="help-close"[^>]*>Close help<\/button>/, 'shared/help.js closes the window (the suite\'s test is in tests/shell.e2e.test.js)');
 });

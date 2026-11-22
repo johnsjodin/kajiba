@@ -67,7 +67,7 @@ function start(setup, replace) {
 }
 
 const BUTTONS = [
-  'btn-undo', 'btn-redo', 'btn-copy', 'btn-save-project', 'btn-export', 'btn-project-save', 'btn-project-save-as', 'btn-file-export', 'tool-brush', 'tool-eraser', 'tool-pipette', 'tool-move', 'tool-crop',
+  'btn-undo', 'btn-redo', 'btn-copy', 'btn-project-save', 'btn-project-save-as', 'btn-file-export', 'tool-brush', 'tool-eraser', 'tool-pipette', 'tool-move', 'tool-crop',
   'btn-zoom-fit', 'btn-zoom-100', 'btn-zoom-out', 'btn-zoom-in', 'btn-layer-add', 'btn-layer-duplicate', 'btn-layer-remove',
   'btn-layer-up', 'btn-layer-down', 'btn-merge-down', 'btn-flatten', 'btn-crop-apply', 'btn-crop-clear', 'btn-scale',
   'btn-rotate-left', 'btn-rotate-right', 'btn-flip-h', 'btn-flip-v', 'btn-extend',
@@ -75,7 +75,7 @@ const BUTTONS = [
 
 test('with no image, only Open, Open project and Paste can be used', () => {
   const h = start();
-  assert.deepEqual(h.disabled('btn-open', 'btn-file-open', 'btn-project-open', 'btn-paste'), [false, false, false, false]);
+  assert.deepEqual(h.disabled('btn-file-open', 'btn-file-open', 'btn-project-open', 'btn-paste'), [false, false, false, false]);
   for (const id of BUTTONS) assert.equal(h.$(id).disabled, true, id);
   assert.deepEqual(h.disabled('brush-size', 'layer-name', 'crop-x', 'scale-w', 'add-left'), [true, true, true, true, true]);
   assert.equal(h.$('file-name').textContent, 'No image loaded');
@@ -88,12 +88,12 @@ test('with no image the format can still be chosen, since Many files saves in it
   const h = start();
   assert.equal(h.$('export-format').disabled, false, 'the format list');
   assert.equal(h.$('export-quality').disabled, true, 'PNG has no quality');
-  assert.equal(h.$('btn-export').disabled, true, 'there is still nothing to export');
+  assert.equal(h.$('btn-file-export').disabled, true, 'there is still nothing to export');
   assert.match(h.$('batch-info').textContent, /save as PNG\.$/);
   h.type('export-format', 'webp');
   assert.equal(h.$('export-quality').disabled, false, 'WebP has a quality');
   assert.match(h.$('batch-info').textContent, /save as WebP\.$/);
-  assert.equal(h.$('btn-export').disabled, true);
+  assert.equal(h.$('btn-file-export').disabled, true);
   h.type('export-format', 'png');
   assert.equal(h.$('export-quality').disabled, true);
 });
@@ -423,7 +423,7 @@ test('a dropped or pasted image becomes a layer; what cannot be used says so', a
   assert.equal(h.status(), 'Error: That is not an image this app can read');
   assert.equal(h.steps(), steps);
   assert.equal(h.state.busy, false);
-  assert.equal(h.$('btn-open').disabled, false);
+  assert.equal(h.$('btn-file-open').disabled, false);
 });
 
 test('Open replaces the image and undo brings the old one back', async () => {
@@ -795,13 +795,13 @@ test('Export, Save project and Copy take the changes with them', async () => {
   assert.equal(h.app.unsaved(), false);
   h.type('adj-contrast', 25, 'input');
   h.kajiba.answers.save = '/out/pic-edit.png';
-  h.click('btn-export');
+  h.click('btn-file-export');
   await settle();
   assert.equal(h.steps(), 2);
   assert.equal(h.app.unsaved(), false);
   h.type('adj-saturation', 25, 'input');
   h.project.current = 'Ada';
-  h.click('btn-save-project');
+  h.click('btn-project-save');
   await settle();
   assert.equal(h.steps(), 3);
   assert.equal(h.state.history.entries[3].label, 'Light and colour');

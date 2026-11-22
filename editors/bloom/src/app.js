@@ -458,7 +458,6 @@
     const layer = doc ? Layers.activeLayer(doc) : null;
     const count = doc ? doc.layers.length : 0;
 
-    $('btn-open').disabled = state.busy;
     $('btn-paste').disabled = state.busy;
     $('btn-undo').disabled = state.busy || !(adjust || xformActive() || Undo.canUndo(state.history));
     $('btn-redo').disabled = state.busy || !!adjust || xformActive() || !(droppedAdjust || Undo.canRedo(state.history));
@@ -513,7 +512,7 @@
     $('btn-copy').disabled = none;
     // Opening needs nothing open; saving and exporting need a picture.
     for (const id of ['btn-file-open', 'btn-project-open']) $(id).disabled = state.busy;
-    for (const id of ['btn-save-project', 'btn-project-save', 'btn-project-save-as', 'btn-export', 'btn-file-export']) $(id).disabled = none;
+    for (const id of ['btn-project-save', 'btn-project-save-as', 'btn-file-export']) $(id).disabled = none;
     // The format and its quality can be chosen with no image open: Many files
     // saves in them and works without one. Only Export itself needs an image.
     $('export-format').disabled = state.busy;
@@ -3003,11 +3002,11 @@
   }
 
   // The File menu and the buttons in the top bar that do the same.
-  for (const id of ['btn-open', 'btn-file-open']) $(id).addEventListener('click', openFile);
+  $('btn-file-open').addEventListener('click', openFile);
   $('btn-project-open').addEventListener('click', openProjectAsked);
-  for (const id of ['btn-save-project', 'btn-project-save']) $(id).addEventListener('click', () => saveProject(false));
+  $('btn-project-save').addEventListener('click', () => saveProject(false));
   $('btn-project-save-as').addEventListener('click', () => saveProject(true));
-  for (const id of ['btn-export', 'btn-file-export']) $(id).addEventListener('click', exportImage);
+  $('btn-file-export').addEventListener('click', exportImage);
   $('btn-paste').addEventListener('click', pasteFromClipboard);
   $('btn-undo').addEventListener('click', undo);
   $('btn-redo').addEventListener('click', redo);
@@ -3282,7 +3281,7 @@
   // Which groups are open is remembered between visits, where the browser
   // lets the page keep anything; without that they open as the page has them.
   const GROUPS = ['grp-selection', 'grp-xf', 'grp-colour', 'grp-balance', 'grp-curve', 'grp-background', 'grp-outline', 'grp-filters', 'grp-mask'];
-  const MENUS = ['menu-file', 'menu-image', 'menu-canvas', 'menu-crop', 'menu-batch'];
+  const MENUS = ['menu-file', 'menu-edit', 'menu-image', 'menu-canvas', 'menu-crop', 'menu-batch'];
   const GROUPS_KEY = 'image-editor-groups';
 
   function readGroups() {

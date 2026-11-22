@@ -94,12 +94,15 @@
 <p>In the order they stand on the page, from the top bar down. Names are written as on the buttons.</p>
 
 <h3 id="ref-header">The top bar</h3>
-<p>Next to Cut's name stands the project that Save project and Export write to, or <i>No project</i>.</p>
+<p>Next to Cut's name is the menu bar: <span class="ui">File</span> (open, save and export), <span class="ui">Edit</span> (undo, redo, copy the frame) and <span class="ui">Help</span>. <kbd>Alt</kbd> and the underlined letter open a menu, as in any Windows program; in a menu the arrows go from command to command and from menu to menu, and <kbd>Escape</kbd> closes it. Each command shows its shortcut on the right. After the menus stands the project that Save project and Export write to, or <i>No project</i>, and the frame rate.</p>
 <dl class="ref">
   <dt data-for="btn-open">Open file</dt>
   <dd>Adds video files to the end of the sequence (<kbd>Ctrl</kbd>+<kbd>O</kbd>). Dropping files on the page does the same. Reading a clip takes a moment: every frame is decoded and kept in memory. MP4 is read as it is. Any other kind of video (WebM, MOV, MKV, AVI, OGV) is first turned into an MP4 by FFmpeg, which also counts its frames exactly; without FFmpeg it is read as it is if it can be, and its number of frames is worked out from the frame rate box, as the line at the bottom then says.
     <p>A project file from the Video Editor (<code>smile-project.json</code>) can be opened here too: it asks for the videos it names, by file name, and they are added with Open file or dropped on the page. While it waits, Open project reads Cancel project.</p>
     <p class="example"><b>Example:</b> open <code>smile.mp4</code> and then <code>laugh.mp4</code>, and the sequence plays the smile and then the laugh.</p></dd>
+
+  <dt data-for="btn-file-export">Export</dt>
+  <dd>In the File menu: the same as <span class="ui">Export</span> on the right, in the format chosen there (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>).</dd>
 
   <dt data-for="btn-undo btn-redo">Undo, Redo</dt>
   <dd>Take the last step back (<kbd>Ctrl</kbd>+<kbd>Z</kbd>), or put it in again (<kbd>Ctrl</kbd>+<kbd>Y</kbd> or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd>). Adding, removing, moving, trimming, turning, speeding, holding, fading, cropping and opening a project are all steps. Removed clips that only an undo step still needs may take up to 512 MB; past that, the oldest steps are let go.</dd>
@@ -354,7 +357,8 @@
   <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd></td><td>Save project as.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd></td><td>Export, in the format chosen under Export.</td></tr>
   <tr><td><kbd>Enter</kbd></td><td>In a number box: use the number typed, as leaving the box does. Frame rate, First frame, Last frame, the fade and the crop change at once; the Frames box under Hold waits for Hold this frame.</td></tr>
-  <tr><td><kbd>F1</kbd></td><td>Open this page.</td></tr>
+  <tr><td><kbd>Alt</kbd>+<kbd>F</kbd>, <kbd>Alt</kbd>+<kbd>E</kbd></td><td>Open the File or the Edit menu. In it, <kbd>Up</kbd> and <kbd>Down</kbd> go from command to command, <kbd>Left</kbd> and <kbd>Right</kbd> to the next menu, and <kbd>Escape</kbd> closes it.</td></tr>
+  <tr><td><kbd>F1</kbd>, <kbd>Alt</kbd>+<kbd>H</kbd></td><td>Open this page.</td></tr>
 </table>
 <p>While you type in a number box, the arrows, <kbd>Home</kbd>, <kbd>End</kbd>, <kbd>Delete</kbd> and the letters work in the box, and <kbd>Ctrl</kbd>+<kbd>Z</kbd> and <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo and redo the typing. In a list (Speed, Scale, Format) the arrows and letters pick an entry.</p>
 <p>With the mouse: click or drag the strip to move through the sequence, click a clip in the list to go to it, and, with the Crop group open, drag in the picture to mark the part to keep. Rest the pointer on any button, box or heading to read what it does.</p>

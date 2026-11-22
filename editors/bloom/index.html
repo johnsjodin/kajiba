@@ -12,21 +12,41 @@
 <header>
   <a id="btn-home" class="kajiba-home" href="../../launcher/index.html" title="Back to the Kajiba start page, where you pick an editor">Kajiba</a>
   <h1>Bloom</h1>
-  <nav id="menus" aria-label="File, image, canvas, crop and many files">
-    <details class="menu" name="menu" id="menu-file">
-      <summary title="Open a picture or a project, save the project, export the finished picture">File</summary>
+  <nav id="menus" aria-label="File, Edit, Image, Canvas, Crop, Many files and Help">
+    <details class="menu" name="menu" id="menu-file" data-access="f">
+      <summary title="Open a picture or a project, save the project, export the finished picture (Alt+F)"><span class="ak">F</span>ile</summary>
       <div class="menu-panel">
         <p class="group-label">File</p>
         <button id="btn-file-open" class="menu-item" data-key="Ctrl+O" title="Open a picture file as a new picture; several files become layers (Ctrl+O)">Open file</button>
         <button id="btn-project-open" class="menu-item" data-key="Ctrl+Shift+O" title="Open a project from the projects folder: its layers, as they were saved (Ctrl+Shift+O)">Open project</button>
         <button id="btn-project-save" class="menu-item" data-key="Ctrl+S" title="Save the layers into the project, so the work can go on later; with no project it asks for one (Ctrl+S)">Save project</button>
         <button id="btn-project-save-as" class="menu-item" data-key="Ctrl+Shift+S" title="Save the layers into another or a new project, and go on in that one (Ctrl+Shift+S)">Save project as</button>
-        <button id="btn-file-export" class="menu-item" data-key="Ctrl+Shift+E" title="Write the finished picture, all layers merged, in the format beside Export: into the project, or where you pick when there is none (Ctrl+Shift+E)">Export</button>
+        <button id="btn-file-export" class="menu-item" data-key="Ctrl+Shift+E" title="Write the finished picture, all layers merged, in the format below: into the project, or where you pick when there is none (Ctrl+Shift+E)">Export</button>
+        <div class="row export-row">
+          <label for="export-format" title="The file format for Export and for Many files. PNG loses nothing, JPEG has no transparency, WebP is the smallest.">Export as</label>
+          <select id="export-format" title="The file format for Export and for Many files. PNG loses nothing, JPEG has no transparency, WebP is the smallest.">
+          <option value="png" selected>PNG</option>
+          <option value="jpeg">JPEG</option>
+          <option value="webp">WebP</option>
+          </select>
+          <input id="export-quality" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="100" step="1" value="95" aria-label="Quality" title="Quality for JPEG and WebP, 1 to 100. WebP at 100 is lossless">
+          <span class="unit">%</span>
+        </div>
         <p id="project-info" class="note">No project: Save project asks for one, Export asks where.</p>
       </div>
     </details>
-    <details class="menu" name="menu" id="menu-image">
-      <summary title="Scale, rotate and flip the whole image">Image</summary>
+    <details class="menu" name="menu" id="menu-edit" data-access="e">
+      <summary title="Undo, redo, copy and paste (Alt+E)"><span class="ak">E</span>dit</summary>
+      <div class="menu-panel">
+        <p class="group-label">Edit</p>
+        <button id="btn-undo" class="menu-item" data-key="Ctrl+Z" title="Undo (Ctrl+Z)">Undo</button>
+        <button id="btn-redo" class="menu-item" data-key="Ctrl+Y" title="Redo (Ctrl+Y or Ctrl+Shift+Z)">Redo</button>
+        <button id="btn-copy" class="menu-item" data-key="Ctrl+C" title="Copy the whole image, all layers merged, to the clipboard (Ctrl+C)">Copy</button>
+        <button id="btn-paste" class="menu-item" data-key="Ctrl+V" title="Paste an image from the clipboard; in an open image it becomes a new layer (Ctrl+V)">Paste</button>
+      </div>
+    </details>
+    <details class="menu" name="menu" id="menu-image" data-access="i">
+      <summary title="Scale, rotate and flip the whole image (Alt+I)"><span class="ak">I</span>mage</summary>
       <div class="menu-panel">
         <p class="group-label">Image</p>
         <div class="row">
@@ -45,8 +65,8 @@
         </div>
       </div>
     </details>
-    <details class="menu" name="menu" id="menu-canvas">
-      <summary title="Make the canvas larger">Canvas</summary>
+    <details class="menu" name="menu" id="menu-canvas" data-access="c">
+      <summary title="Make the canvas larger (Alt+C)"><span class="ak">C</span>anvas</summary>
       <div class="menu-panel">
         <p class="group-label">Canvas</p>
         <p class="note">Pixels to add on each side.</p>
@@ -68,8 +88,8 @@
         <button id="btn-extend" title="Make the canvas larger by these amounts">Extend canvas</button>
       </div>
     </details>
-    <details class="menu" name="menu" id="menu-crop">
-      <summary title="Crop the image to a rectangle (the Crop tool opens this)">Crop</summary>
+    <details class="menu" name="menu" id="menu-crop" data-access="r">
+      <summary title="Crop the image to a rectangle (the Crop tool opens this) (Alt+R)">C<span class="ak">r</span>op</summary>
       <div class="menu-panel">
         <p class="group-label">Crop</p>
         <p id="crop-info" class="note">Drag a rectangle with the Crop tool, or type one.</p>
@@ -87,8 +107,8 @@
         </div>
       </div>
     </details>
-    <details class="menu" name="menu" id="menu-batch">
-      <summary title="Scale or crop many files in one go">Many files</summary>
+    <details class="menu" name="menu" id="menu-batch" data-access="m">
+      <summary title="Scale or crop many files in one go (Alt+M)"><span class="ak">M</span>any files</summary>
       <div class="menu-panel">
         <p class="group-label">Many files</p>
         <div class="row">
@@ -113,31 +133,11 @@
         <button id="btn-batch-save" title="Do this to every picked file and save the results">Save the files</button>
       </div>
     </details>
+    <a id="btn-help" class="menu-link" data-access="h" href="help.html" target="_blank" rel="noopener" title="What every control does, with worked examples. Opens in a window of its own (F1 or Alt+H)"><span class="ak">H</span>elp</a>
   </nav>
   <span id="project-name" title="No project yet: Save project asks for one, Export asks where. Pick one on the start page or with Open project.">No project</span>
   <span id="file-name">No image loaded</span>
   <div class="spacer"></div>
-  <button id="btn-open" class="primary" title="Open a picture file as a new picture (Ctrl+O)">Open file</button>
-  <button id="btn-save-project" title="Save the layers into the project, so the work can go on later; with no project it asks for one (Ctrl+S)">Save project</button>
-  <button id="btn-paste" title="Paste an image from the clipboard; in an open image it becomes a new layer (Ctrl+V)">Paste</button>
-  <span class="divider"></span>
-  <button id="btn-undo" title="Undo (Ctrl+Z)">Undo</button>
-  <button id="btn-redo" title="Redo (Ctrl+Y or Ctrl+Shift+Z)">Redo</button>
-  <span class="divider"></span>
-  <button id="btn-copy" title="Copy the whole image, all layers merged, to the clipboard (Ctrl+C)">Copy</button>
-  <span class="group">
-  <label for="export-format" title="The file format for Export and for Many files. PNG loses nothing, JPEG has no transparency, WebP is the smallest.">Export as</label>
-  <select id="export-format" title="The file format for Export and for Many files. PNG loses nothing, JPEG has no transparency, WebP is the smallest.">
-    <option value="png" selected>PNG</option>
-    <option value="jpeg">JPEG</option>
-    <option value="webp">WebP</option>
-  </select>
-  <input id="export-quality" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="100" step="1" value="95" aria-label="Quality" title="Quality for JPEG and WebP, 1 to 100. WebP at 100 is lossless">
-  <span class="unit">%</span>
-  <button id="btn-export" title="Write the finished picture, all layers merged: into the project, or where you pick when there is none (Ctrl+Shift+E)">Export</button>
-  </span>
-  <span class="divider"></span>
-  <a id="btn-help" class="button" href="help.html" target="_blank" rel="noopener" title="What every control does, with worked examples. Opens in a window of its own (F1)">Help</a>
 </header>
 
 <main>
@@ -412,6 +412,7 @@
 
 <script src="../../shared/keys.js"></script>
 <script src="../../shared/number-box.js"></script>
+<script src="../../shared/menubar.js"></script>
 <script src="../../shared/session.js"></script>
 <script src="../../shared/prints.js"></script>
 <script src="../../shared/project-ui.js"></script>

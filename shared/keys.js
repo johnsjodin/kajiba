@@ -66,7 +66,7 @@
   const COMMON = {
     undo: { keys: ['Ctrl+Z'], does: 'Undo' },
     redo: { keys: ['Ctrl+Y', 'Ctrl+Shift+Z'], does: 'Redo' },
-    help: { keys: ['F1'], does: 'Open the help' },
+    help: { keys: ['F1', 'Alt+H'], does: 'Open the help' },
   };
 
   // Files and projects, the same in all three (design: "Menyn"). An editor adds
@@ -79,7 +79,14 @@
     export: { keys: ['Ctrl+Shift+E'], does: 'Export the result' },
   };
 
-  const api = { combo, action, all, clashes, COMMON, FILES };
+  // Alt and a letter open a menu of the menu bar, as in any Windows program
+  // (John, 2026-11-22: "vanliga snabbtangenter"). The letter is the menu's
+  // data-access in the page (shared/menubar.js), and underlined while Alt is
+  // down. `menu('Image', 'I')` is one entry; File and Edit are in every editor.
+  const menu = (name, letter) => ({ keys: ['Alt+' + letter], does: 'Open the ' + name + ' menu' });
+  const MENUS = { menuFile: menu('File', 'F'), menuEdit: menu('Edit', 'E') };
+
+  const api = { combo, action, all, clashes, COMMON, FILES, MENUS, menu };
   root.Keys = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

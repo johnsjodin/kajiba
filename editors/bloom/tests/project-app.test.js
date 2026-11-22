@@ -56,7 +56,7 @@ async function twoLayers(h) {
   h.kajiba.put('/forge/00042-1874.png', encodePicture(60, 40, patternAt));
   h.kajiba.put('/forge/eyes.png', encodePicture(60, 40, flat(RED)));
   h.kajiba.answers.open = ['/forge/00042-1874.png', '/forge/eyes.png'];
-  await h.click('btn-open');
+  await h.click('btn-file-open');
   h.type('layer-opacity', 50);
   h.type('layer-blend', 'multiply');
   h.row(0)[0].click(); // hides eyes, the top row
@@ -113,7 +113,7 @@ test('a dropped picture keeps the path Kajiba gives it; undo takes the path back
   assert.equal(h.state.source, 'C:\\Pictures\\drop.png', 'the picture\'s source is the first one\'s');
   h.kajiba.put('/forge/x.png', encodePicture(5, 5, flat(RED)));
   h.kajiba.answers.open = ['/forge/x.png'];
-  await h.click('btn-open');
+  await h.click('btn-file-open');
   assert.equal(h.state.source, '/forge/x.png');
   await h.click('btn-undo');
   assert.deepEqual(h.names(), ['drop', 'b']);
@@ -166,12 +166,12 @@ test('Open project rebuilds the picture as it was saved, as one undo step', asyn
   const h = start();
   await twoLayers(h);
   h.project.choices = ['Ada'];
-  await h.click('btn-save-project');
+  await h.click('btn-project-save');
 
   // Something else is opened over it, then the project again.
   h.kajiba.put('/forge/other.png', encodePicture(20, 10, flat(BLUE)));
   h.kajiba.answers.open = ['/forge/other.png'];
-  await h.click('btn-open');
+  await h.click('btn-file-open');
   assert.deepEqual(h.names(), ['other']);
   const steps = h.steps();
   h.project.choices = ['Ada'];
@@ -204,13 +204,13 @@ test('undo across Open project brings the earlier project back with the earlier 
   const h = start();
   h.kajiba.put('/forge/one.png', encodePicture(60, 40, patternAt));
   h.kajiba.answers.open = ['/forge/one.png'];
-  await h.click('btn-open');
+  await h.click('btn-file-open');
   h.project.choices = ['One'];
   await h.key('s', { ctrlKey: true });
   const oneSaved = text(h, '/projects/One/image/project.json');
   h.kajiba.put('/forge/two.png', encodePicture(30, 20, flat(BLUE)));
   h.kajiba.answers.open = ['/forge/two.png'];
-  await h.click('btn-open');
+  await h.click('btn-file-open');
   h.project.choices = ['Two'];
   await h.key('S', { ctrlKey: true, shiftKey: true });
   assert.equal(h.project.current, 'Two');
@@ -244,7 +244,7 @@ test('opened from the start page with a project, Bloom opens its picture at once
   const first = start();
   await twoLayers(first);
   first.project.choices = ['Ada'];
-  await first.click('btn-save-project');
+  await first.click('btn-project-save');
 
   const h = start((dom) => {
     for (const [key, file] of first.kajiba.disk) dom.kajiba.disk.set(key, file);
@@ -263,7 +263,7 @@ test('opened from the start page with a project, Bloom opens its picture at once
   assert.equal(empty.$('project-name').textContent, 'Bea');
   empty.kajiba.put('/forge/a.png', encodePicture(8, 8, flat(RED)));
   empty.kajiba.answers.open = ['/forge/a.png'];
-  await empty.click('btn-open');
+  await empty.click('btn-file-open');
   await empty.key('s', { ctrlKey: true });
   assert.deepEqual(empty.project.asked, [], 'Save goes to the project from the start page');
   assert.deepEqual(empty.kajiba.list('/projects/Bea/image/layers'), ['a.png']);
@@ -274,7 +274,7 @@ test('a layer file that is missing, changed, of another size or no picture is sa
   await twoLayers(h);
   await h.click('btn-layer-add'); // Layer 3, above the picture
   h.project.choices = ['Ada'];
-  await h.click('btn-save-project');
+  await h.click('btn-project-save');
   const files = h.kajiba.list(DIR + '/layers');
   assert.deepEqual(files, ['00042-1874.png', 'Layer 3.png', 'eyes.png']);
 
@@ -329,7 +329,7 @@ test('Save project as asks even with a project, and asks before it replaces the 
   const h = start();
   await twoLayers(h);
   h.project.current = 'Ada';
-  await h.click('btn-save-project');
+  await h.click('btn-project-save');
   const ada = text(h, DIR + '/project.json');
 
   h.project.choices = ['Bea'];
@@ -365,7 +365,7 @@ test('a save that fails is said, the work stays unsaved, and the project is not 
   await twoLayers(h);
   h.kajiba.failWrite = (name) => (name === 'layers/eyes.png' ? 'the disk is full' : null);
   h.project.choices = ['Ada'];
-  await h.click('btn-save-project');
+  await h.click('btn-project-save');
   assert.equal(h.status(), 'Error: Could not save the project: the disk is full');
   assert.equal(h.app.unsaved(), true);
   assert.equal(h.project.current, null);
@@ -382,7 +382,7 @@ test('Export into the project: the image folder, never over a file, no dialog', 
   assert.equal(h.$('project-info').textContent, 'Save project and Export write into Ada.');
   await h.click('btn-file-export');
   h.type('export-format', 'webp');
-  await h.click('btn-export');
+  await h.click('btn-file-export');
   assert.deepEqual(h.kajiba.list(DIR), ['00042-1874-edit-2.png', '00042-1874-edit.png', '00042-1874-edit.webp']);
   assert.equal(h.kajiba.calls.includes('files.saveAs'), false, 'no dialog');
   assert.equal(h.app.unsaved(), false, 'the picture has left the app');

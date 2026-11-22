@@ -17,7 +17,7 @@
   // steps are let go. Ten minutes of stereo at 48 kHz is 230 MB.
   const UNDO_BYTES = 512 * 1024 * 1024;
   const PREVIEW_SECONDS = 15;
-  const MENUS = ['menu-file', 'menu-generate', 'menu-channels', 'menu-split'];
+  const MENUS = ['menu-file', 'menu-edit', 'menu-generate', 'menu-channels', 'menu-split'];
   const EDITOR = 'wave'; // Wave's folder in a project is audio/ (main/projects.js)
   const kajiba = window.kajiba; // the main process: files, projects, FFmpeg (main/preload.js)
   const NEW_RATE = 44100; // a sound generated with no file open
@@ -1438,17 +1438,8 @@
     }
   }
 
-  // A menu that the focus leaves with Tab closes, so it is not left open over the sound.
-  for (const id of MENUS) {
-    $(id).addEventListener('focusout', (ev) => {
-      if (ev.relatedTarget instanceof Node && !$(id).contains(ev.relatedTarget)) $(id).open = false;
-    });
-  }
-
-  // A click outside an open menu closes it.
-  document.addEventListener('pointerdown', (ev) => {
-    if (!(ev.target instanceof Element) || !ev.target.closest('details.menu')) closeMenus();
-  });
+  // A click or the focus going outside an open menu closes it: shared/menubar.js
+  // (data-dismiss="outside" on #menus), with Alt and a menu's letter and the arrows.
 
   $('btn-undo').addEventListener('click', undo);
   $('btn-redo').addEventListener('click', redo);

@@ -89,7 +89,8 @@
 <p>Pressing <kbd>Enter</kbd> in a number box does the same as clicking the button the box belongs to.</p>
 
 <h3 id="ref-header">The top bar</h3>
-<p>After <b>Kajiba</b> (back to the start page) and <b>Wave</b> come the name of the project, or <i>No project</i>, and the name of the sound that is open. Then the <span class="ui">File</span> menu, described <a href="#ref-file">below</a>.</p>
+<p>After <b>Kajiba</b> (back to the start page) and <b>Wave</b> comes the menu bar: <span class="ui">File</span> (described <a href="#ref-file">below</a>), <span class="ui">Edit</span>, <span class="ui">Generate</span>, <span class="ui">Channels</span>, <span class="ui">Split</span> and <span class="ui">Help</span>. <kbd>Alt</kbd> and the underlined letter open a menu, as in any Windows program; in a menu the arrows go from command to command and from menu to menu, and <kbd>Escape</kbd> closes it. Each command in File and Edit shows its shortcut on the right. Then come the name of the project, or <i>No project</i>, and the name of the sound that is open.</p>
+<p>The <span class="ui">Edit</span> menu:</p>
 <dl class="ref">
   <dt data-for="btn-undo btn-redo">Undo, Redo</dt>
   <dd>Take the last change back, or put it in again (<kbd>Ctrl</kbd>+<kbd>Z</kbd>; <kbd>Ctrl</kbd>+<kbd>Y</kbd> or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd>). Every change to the sound is a step, and so is opening another file. The last 50 steps are kept, as long as the sound they hold stays within 512 MB (over 20 minutes of stereo at 48000 Hz); past that, the oldest steps are let go. Moving the cursor, selecting, zooming and previewing are not steps.
@@ -109,7 +110,7 @@
   <dd>Makes the sound as loud as it can be without being cut: it finds the loudest moment in the selection, or in the whole file, and changes the volume of all of it by the same amount so that this moment reaches just under full (98 percent). A quiet recording gets louder; a sound that has grown past full comes back down. The balance inside the sound stays the same. Since it only looks at the loudest moment, a recording with one loud bang and otherwise quiet talk stays quiet. On pure silence it says so and does nothing.
     <p class="example"><b>Example:</b> a recording from a phone where the wave is a thin line in the middle. With nothing selected, click <span class="ui">Normalize</span> and the wave fills the lane.</p></dd>
 </dl>
-<p>Last in the top bar is <b>Help</b>, which opens this page in a window of its own (<kbd>F1</kbd>).</p>
+<p>Last in the menu bar is <b>Help</b>, which opens this page in a window of its own (<kbd>F1</kbd> or <kbd>Alt</kbd>+<kbd>H</kbd>).</p>
 
 <h3 id="ref-file">File</h3>
 <p>The first menu in the top bar: sounds in, and the project. Each has a key, so the menu is seldom needed. A project chosen on the Kajiba start page is opened as soon as Wave starts.</p>
@@ -570,7 +571,8 @@
   <tr><td><kbd>Ctrl</kbd>+<kbd>Y</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td>Redo.</td></tr>
   <tr><td><kbd>Enter</kbd></td><td>In a number box: do what the box belongs to, as if its button were clicked.</td></tr>
   <tr><td><kbd>Escape</kbd></td><td>Close an open menu.</td></tr>
-  <tr><td><kbd>F1</kbd></td><td>Open this page.</td></tr>
+  <tr><td><kbd>Alt</kbd>+<kbd>F</kbd>, <kbd>Alt</kbd>+<kbd>E</kbd>, <kbd>Alt</kbd>+<kbd>G</kbd>, <kbd>Alt</kbd>+<kbd>C</kbd>, <kbd>Alt</kbd>+<kbd>S</kbd></td><td>Open the File, Edit, Generate, Channels or Split menu. In it, <kbd>Up</kbd> and <kbd>Down</kbd> go from command to command, <kbd>Left</kbd> and <kbd>Right</kbd> to the next menu, and <kbd>Escape</kbd> closes it.</td></tr>
+  <tr><td><kbd>F1</kbd>, <kbd>Alt</kbd>+<kbd>H</kbd></td><td>Open this page.</td></tr>
 </table>
 <p>The keys for files and projects work from inside a box too. While a number box, a slider or a list has the keyboard, the arrows, <kbd>Home</kbd>, <kbd>End</kbd>, <kbd>Delete</kbd>, <kbd>+</kbd> and <kbd>-</kbd> belong to it, and in a number box <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes the typing. Click in the wave to give the keys back to the sound.</p>
 <table>

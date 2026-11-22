@@ -13,6 +13,12 @@
     ...Keys.COMMON,
     // Open file, Open project, Save project, Save project as, Export (design: "Menyn").
     ...Keys.FILES,
+    // Alt and a letter open a menu (shared/menubar.js; the letters are the page's data-access).
+    ...Keys.MENUS,
+    menuImage: Keys.menu('Image', 'I'),
+    menuCanvas: Keys.menu('Canvas', 'C'),
+    menuCrop: Keys.menu('Crop', 'R'),
+    menuBatch: Keys.menu('Many files', 'M'),
     copy: { keys: ['Ctrl+C'], does: 'Copy the picture' },
     // The browser's paste event does the pasting; the key is here for the help and the clash test.
     paste: { keys: ['Ctrl+V'], does: 'Paste a picture' },
