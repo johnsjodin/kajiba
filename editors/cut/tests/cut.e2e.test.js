@@ -109,6 +109,18 @@ test('Cut: the keyboard on two clips', async (t) => {
     assert.deepEqual(await clips(), ['a.mp4 0-4', 'b.mp4 0-6 fade 2']);
   });
 
+  await t.test('Enter in Frame rate applies it; Enter in the Hold box waits for the button, as the help says', async () => {
+    await page.fill('#fps', '24');
+    await page.press('#fps', 'Enter');
+    assert.match(await page.textContent('#status'), /^Frame rate 24 fps$/);
+    await page.evaluate(() => { document.querySelectorAll('details.group').forEach((d) => { d.open = d.querySelector('#hold-frames') !== null; }); });
+    await page.fill('#hold-frames', '4');
+    await page.press('#hold-frames', 'Enter');
+    assert.deepEqual(await clips(), ['a.mp4 0-4', 'b.mp4 0-6 fade 2'], 'no hold yet');
+    await page.click('#btn-hold');
+    assert.equal((await clips()).length, 3, 'the button holds: the first clip is cut around the held frame');
+  });
+
   await t.test('the help and the buttons say the same as the keys', async () => {
     assert.equal(await page.getAttribute('#btn-redo', 'title'), 'Redo (Ctrl+Y or Ctrl+Shift+Z)');
     assert.equal(await page.getAttribute('#btn-remove', 'title'), 'Remove the current clip from the sequence (Delete)');
