@@ -99,19 +99,50 @@
     win.addEventListener('keyup', (ev) => { if (ev.key === 'Alt') altDown(false); }, true);
     win.addEventListener('blur', () => altDown(false));
 
-    // A command that was clicked closes its menu (after its own handler ran).
+    // Where the focus was before a menu opened: a command gives it back there,
+    // so it is not lost when the menu closes (UX review 2026-11-22, M6).
+    let focusBefore = null;
+    doc.addEventListener('toggle', (ev) => {
+      const menu = ev.target;
+      if (!(menu instanceof win.Element) || !menu.matches('#menus > details.menu') || !menu.open) return;
+      const now = doc.activeElement;
+      if (now && now !== doc.body && !bar().contains(now)) focusBefore = now;
+    }, true);
+
+    // A command that was clicked closes its menu (after its own handler ran),
+    // and the focus goes back to where it was, or to the menu's heading.
     doc.addEventListener('click', (ev) => {
       const item = ev.target instanceof win.Element ? ev.target.closest('#menus .menu-item') : null;
       const menu = item && item.closest('details.menu');
-      if (menu) menu.open = false;
+      // Only a command clicked in the open menu: a shortcut clicks the button
+      // with its menu shut, and the focus must stay where it is (Cut's Ctrl+S, then Ctrl+Y).
+      if (!menu || !menu.open) return;
+      menu.open = false;
+      const back = focusBefore && focusBefore.isConnected && !focusBefore.disabled ? focusBefore : heading(menu);
+      focusBefore = null;
+      back.focus();
     });
 
-    // With a menu open, pointing at another heading opens it, as in a menu bar.
+    // With a menu open, pointing at another heading opens it, as in a menu
+    // bar; the click that follows must then not close it again (M2).
+    let pointedOpen = null;
     doc.addEventListener('pointerover', (ev) => {
       const summary = ev.target instanceof win.Element ? ev.target.closest('#menus > details.menu > summary') : null;
       const open = openNow();
-      if (summary && open && summary.parentElement !== open) openOnly(summary.parentElement);
+      if (summary && open && summary.parentElement !== open) {
+        openOnly(summary.parentElement);
+        pointedOpen = summary.parentElement;
+      }
     });
+    doc.addEventListener('click', (ev) => {
+      const summary = ev.target instanceof win.Element ? ev.target.closest('#menus > details.menu > summary') : null;
+      if (summary && summary.parentElement === pointedOpen) ev.preventDefault();
+      pointedOpen = null;
+    }, true);
+
+    // A heading's name for a screen reader and for speech is its word, not the
+    // split letters and the arrow (M8).
+    for (const entry of entries()) heading(entry).setAttribute('aria-label', heading(entry).textContent.trim());
 
     const dismissOutside = () => bar() && bar().dataset.dismiss === 'outside';
     doc.addEventListener('pointerdown', (ev) => {

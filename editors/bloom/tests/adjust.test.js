@@ -204,6 +204,13 @@ test('invert: each colour turned into its opposite, the see-through left alone',
   assert.deepEqual(Array.from(twice), Array.from(src), 'twice is the picture again');
 });
 
+test('fillArea: the Bucket\'s area becomes the colour, solid; the rest is left', () => {
+  const src = px(1, 2, 3, 40, 9, 9, 9, 0, 7, 7, 7, 255);
+  const out = Adjust.fillArea(src, new Uint8ClampedArray(12), Uint8Array.from([1, 1, 0]), '#ff8000');
+  assert.deepEqual(Array.from(out), [255, 128, 0, 255, 255, 128, 0, 255, 7, 7, 7, 255]);
+  assert.throws(() => Adjust.fillArea(src, new Uint8ClampedArray(12), Uint8Array.from([1, 1, 0]), 'orange'), /not a colour/);
+});
+
 test('fill: the colour everywhere; with keepShape each pixel keeps how see-through it was', () => {
   const src = px(0, 0, 0, 255, 0, 0, 0, 128, 9, 9, 9, 0);
   assert.deepEqual(Array.from(Adjust.fill(src, new Uint8ClampedArray(12), '#ffffff', true)), [255, 255, 255, 255, 255, 255, 255, 128, 255, 255, 255, 0]);

@@ -284,9 +284,25 @@
     return dst;
   }
 
+  // The Bucket: the pixels of `area` (a mask, 1 to fill) become the colour
+  // `hex`, solid; the rest is as in `src`.
+  function fillArea(src, dst, area, hex) {
+    const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(hex));
+    if (!m) throw new Error('"' + hex + '" is not a colour');
+    const [r, g, b] = [m[1], m[2], m[3]].map((h) => parseInt(h, 16));
+    for (let p = 0, i = 0; i < src.length; p++, i += 4) {
+      if (area[p]) {
+        dst[i] = r; dst[i + 1] = g; dst[i + 2] = b; dst[i + 3] = 255;
+      } else {
+        dst[i] = src[i]; dst[i + 1] = src[i + 1]; dst[i + 2] = src[i + 2]; dst[i + 3] = src[i + 3];
+      }
+    }
+    return dst;
+  }
+
   const api = {
     MAX_POINTS, CHANNELS, RANGES, identityCurve, cleanCurve, isIdentityCurve, defaults, clean, isIdentity,
-    curveLut, toneLut, balanceLut, luts, apply, hitPoint, addPoint, movePoint, removePoint, invert, fill,
+    curveLut, toneLut, balanceLut, luts, apply, hitPoint, addPoint, movePoint, removePoint, invert, fill, fillArea,
   };
   root.Adjust = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

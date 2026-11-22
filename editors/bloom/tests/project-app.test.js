@@ -450,6 +450,65 @@ test('the File menu holds the five commands, each closes it, and the shortcuts r
   assert.equal(h.project.asked.length, 2);
 });
 
+test('the Wand selects the area of like colour, Shift adds and Alt takes away; the Bucket fills one; the tool groups follow', async () => {
+  const Select = require('../src/select.js');
+  const h = start();
+  // White on the left, black on the right with a white square shut in it.
+  const WHITE = [255, 255, 255, 255];
+  const BLACK = [0, 0, 0, 255];
+  const at = (x, y) => (x < 20 ? WHITE : x >= 28 && x < 32 && y >= 8 && y < 12 ? WHITE : BLACK);
+  h.kajiba.put('/forge/two.png', encodePicture(40, 20, at));
+  h.kajiba.answers.open = ['/forge/two.png'];
+  await h.click('btn-file-open');
+  const pointer = (x, y, extra) => {
+    const v = h.state.view;
+    for (const type of ['pointerdown', 'pointerup']) {
+      h.$('view').dispatchEvent(event(type, { button: 0, pointerId: 1, clientX: v.x + x * v.zoom, clientY: v.y + y * v.zoom, ...(extra || {}) }));
+    }
+    h.flush();
+  };
+  const selected = (x, y) => !!h.state.sel && Select.contains(h.state.sel.rings, x + 0.5, y + 0.5);
+
+  await h.key('w');
+  assert.equal(h.state.tool, 'wand');
+  assert.equal(h.$('tool-group-select').textContent, 'Wand', 'the group button shows the tool last picked');
+  assert.deepEqual([h.$('fill-options').hidden, h.$('brush-options').hidden], [false, true], 'the toolbar shows the Wand\'s settings');
+
+  pointer(2, 2);
+  assert.equal(h.status(), 'Selected 20 × 20. The brush, the eraser and light and colour now stay inside it', 'as the rectangle says it');
+  assert.deepEqual([selected(0, 0), selected(19, 19), selected(20, 5), selected(30, 10)], [true, true, false, false]);
+  pointer(30, 10, { shiftKey: true });
+  assert.match(h.status(), /^Added to the selection/);
+  assert.deepEqual([selected(30, 10), selected(25, 10), selected(5, 5)], [true, false, true], 'the shut-in square added, the black between not');
+  pointer(30, 10, { altKey: true });
+  assert.deepEqual([selected(30, 10), selected(5, 5)], [false, true], 'Alt takes it away again');
+  h.$('fill-contiguous').click();
+  pointer(2, 2);
+  assert.deepEqual([selected(30, 10), selected(25, 10)], [true, false], 'not contiguous: the white anywhere');
+
+  // The Bucket fills the black with the brush colour; the white is left.
+  await h.key('d', { ctrlKey: true });
+  h.$('fill-contiguous').click(); // contiguous again
+  h.type('color-hex', '#ff0000');
+  await h.key('g');
+  assert.equal(h.$('tool-group-paint').textContent, 'Bucket');
+  const steps = h.steps();
+  pointer(25, 5);
+  const layer = h.state.pix.get(h.state.doc.active);
+  assert.deepEqual(pixelOf(layer, 25, 5), [255, 0, 0, 255]);
+  assert.deepEqual(pixelOf(layer, 5, 5), WHITE, 'the white is not filled');
+  assert.deepEqual(pixelOf(layer, 30, 10), WHITE, 'nor the white shut in the black');
+  assert.equal(h.steps(), steps + 1, 'one undo step');
+
+  // The group buttons take up the tool last picked.
+  await h.click('tool-group-select');
+  assert.equal(h.state.tool, 'wand');
+  await h.click('tool-group-paint');
+  assert.equal(h.state.tool, 'bucket');
+  await h.key('b');
+  assert.deepEqual([h.state.tool, h.$('tool-group-paint').textContent, h.$('brush-options').hidden], ['brush', 'Brush', false]);
+});
+
 test('Edit > Invert and Fill with brush colour change the active layer as one step each; Keep the shape keeps the see-through', async () => {
   // A picture whose left half is see-through: the keep-the-shape case.
   const h = start();
@@ -461,7 +520,7 @@ test('Edit > Invert and Fill with brush colour change the active layer as one st
   const steps = h.steps();
 
   await h.key('i', { ctrlKey: true });
-  assert.equal(h.status(), 'Invert on half');
+  assert.equal(h.status(), 'Inverted on half');
   assert.deepEqual(pixelOf(layer(), 45, 9), [235, 215, 55, 255]);
   assert.equal(pixelOf(layer(), 5, 9)[3], 0, 'what was see-through stays so');
   assert.equal(h.steps(), steps + 1, 'one step');
@@ -471,7 +530,7 @@ test('Edit > Invert and Fill with brush colour change the active layer as one st
   h.type('color-hex', '#ffffff');
   assert.equal(h.$('fill-keep').checked, true, 'Keep the shape starts ticked');
   await h.click('btn-fill');
-  assert.equal(h.status(), 'Fill with #ffffff on half');
+  assert.equal(h.status(), 'Filled with #ffffff on half');
   assert.deepEqual(pixelOf(layer(), 45, 9), [255, 255, 255, 255]);
   assert.equal(pixelOf(layer(), 5, 9)[3], 0, 'the shape is kept');
   await h.click('btn-undo');

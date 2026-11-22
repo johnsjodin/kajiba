@@ -35,7 +35,7 @@ test('Bloom: Invert and Fill inside a selection', { skip }, async (t) => {
     const v = window.ImageEditor.state.view;
     return { x: r.left + v.x + px * v.zoom, y: r.top + v.y + py * v.zoom };
   }, [x, y]);
-  await page.click('#tool-select');
+  await page.click('#tool-group-select'); // the selection group's button, Select until another is picked
   const a = await at(0, 0);
   const b = await at(100, 100);
   await page.mouse.move(a.x - 5, a.y - 5);
@@ -49,7 +49,7 @@ test('Bloom: Invert and Fill inside a selection', { skip }, async (t) => {
     await page.click('#btn-invert');
     assert.deepEqual(await pixel(30, 50), [235, 215, 55, 255], 'inside: inverted');
     assert.deepEqual(await pixel(170, 50), [20, 40, 200, 255], 'outside: as it was');
-    assert.match(await page.textContent('#status'), /^Invert inside the selection on /);
+    assert.match(await page.textContent('#status'), /^Inverted inside the selection on /);
     await page.keyboard.press('Control+z');
     assert.deepEqual(await pixel(30, 50), [20, 40, 200, 255], 'undone');
   });

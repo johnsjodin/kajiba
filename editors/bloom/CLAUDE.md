@@ -192,6 +192,15 @@ ES-moduler), eftersom node-testerna läser samma filer.
   eget hårkors satt en punkt nedåt höger om ringens mitt vid 150 % (John, 2026-11-22; ringen var
   uppmätt rätt). Där ett drag inte ändrar något (`Select.paints`: utanför markeringen, ett dolt
   lager) är markören not-allowed och ingen ring ritas (`tests/cursor.e2e.test.js`).
+- **Markeringen är konturer** (`state.sel = { rings, feather }`, fylls jämn-udda: en kontur i en
+  annan är ett hål). Rektangel och Lasso är en kontur; Wand ger flera (`Select.outline` spårar en
+  mask längs pixlarnas kanter, `Select.rasterize` tillbaka, `Select.combine` för Shift och Alt).
+- **Verktygsgrupper** (John, 2026-11-22): Paint (Brush, Bucket) och Select (Select, Lasso, Wand) är
+  en knapp med senast valda verktyget plus en utfällning (`details.tool-more`, i `MENUS`, stängs vid
+  klick utanför). Inställningsraden visar penselns eller Wand/Buckets (Tolerance, Contiguous),
+  aldrig båda: raden har inte plats. W och G som i Photoshop.
+- **Wand och Bucket** tar området av liknande färg på det aktiva lagret (`Select.similar`, samma
+  toleransskala som Background); Bucket fyller det solitt (`Adjust.fillArea`) inom markeringen.
 - **Flatten colours** (Filters, John 2026-11-22: genererade bilder har "arton nyanser av svart"):
   `Filters.flatten`, tolerans 0–50 på Backgrounds skala, efter Pixel size. Grupperna sås efter
   täthet (punkter i ett litet färgområde), inte exakt färg: annars vann en kontur av ett enda grått
