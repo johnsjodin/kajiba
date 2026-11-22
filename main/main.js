@@ -5,7 +5,7 @@
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { app, BrowserWindow, Menu, dialog, net, protocol, session, shell } = require('electron');
-const { START, fileFor, isAppAddress } = require('./paths.js');
+const { START, fileFor, isAppAddress, helpOf } = require('./paths.js');
 const Ipc = require('./ipc.js');
 
 const ROOT = path.join(__dirname, '..');
@@ -13,6 +13,12 @@ const BACKGROUND = '#15171c'; // the pages' --bg, so no white flash while a page
 
 // The tests give the app a settings folder of its own, so they never touch John's.
 if (process.env.KAJIBA_USER_DATA) app.setPath('userData', process.env.KAJIBA_USER_DATA);
+
+// The pages are in English, so numbers are too: Chromium otherwise writes the
+// number boxes in Windows' language ("0,5" on a Swedish Windows, beside "0.5 s"
+// in the same view; UX review 2026-11-22). British English keeps the 24-hour
+// clock and the day before the month in the start page's dates.
+app.commandLine.appendSwitch('lang', 'en-GB');
 
 // Test apps run out of sight: their windows are put beyond the screen's edge
 // and shown without taking the focus, so several test runs at once neither
@@ -52,15 +58,34 @@ const CSP = [
 const ALLOWED_PERMISSIONS = new Set(['clipboard-read', 'clipboard-sanitized-write']);
 const permitted = (permission, url) => ALLOWED_PERMISSIONS.has(permission) && isAppAddress(url);
 
+// The open help windows, one per editor, by helpOf(url): F1 again shows the
+// one already open instead of opening another (UX review 2026-11-22).
+const helpWindows = new Map();
+
 function guard(contents) {
-  // A link out of the app opens in the default browser; inside, only the app's own pages.
+  // A link out of the app opens in the default browser; inside, only the app's
+  // own pages. A help window stays help: going on from it to an editor would
+  // make a second, empty editor in front of the one with the work.
   contents.on('will-navigate', (ev, url) => {
-    if (isAppAddress(url)) return;
+    const help = helpOf(contents.getURL());
+    if (isAppAddress(url) && (!help || helpOf(url) === help)) return;
     ev.preventDefault();
     if (/^https?:\/\//.test(url)) shell.openExternal(url);
   });
+  contents.on('did-create-window', (win, { url }) => {
+    const help = helpOf(url);
+    if (!help) return;
+    helpWindows.set(help, win);
+    win.on('closed', () => { if (helpWindows.get(help) === win) helpWindows.delete(help); });
+  });
   // The help pages open in a window of their own, like the new tab they had in the browser.
   contents.setWindowOpenHandler(({ url }) => {
+    const open = helpWindows.get(helpOf(url));
+    if (open && !open.isDestroyed()) {
+      if (open.isMinimized()) open.restore();
+      if (!QUIET) open.focus(); // a test app never takes the focus
+      return { action: 'deny' };
+    }
     if (isAppAddress(url)) {
       return {
         action: 'allow',

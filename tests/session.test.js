@@ -36,3 +36,38 @@ test('an editor reads the project from its address', () => {
   const name = 'Ada skrattar';
   assert.equal(Session.projectFrom('?' + Session.editorUrl('cut', name).split('?')[1]), name, 'there and back');
 });
+
+test('wayBack and projectAfter: undo and redo across Open project bring the project back, other steps leave it', () => {
+  const plain = { clips: ['x'], pos: 0, crop: null };
+  const opened = { clips: ['old'], pos: 3, crop: null, crosses: true, project: 'Ada blinks' }; // kept by Open project
+  // An ordinary step: the project stays.
+  assert.strictEqual(Session.wayBack(plain, { clips: [] }, 'Ada laughing'), plain);
+  assert.strictEqual(Session.projectAfter({ clips: [] }, 'Ada laughing'), 'Ada laughing');
+  // Undo to the step before Open project: its project comes back, and the way back remembers the opened one.
+  const back = Session.wayBack(plain, opened, 'Ada laughing');
+  assert.deepStrictEqual(back, { clips: ['x'], pos: 0, crop: null, crosses: true, project: 'Ada laughing' });
+  assert.strictEqual(Session.projectAfter(opened, 'Ada laughing'), 'Ada blinks');
+  // Redo: the opened project again.
+  assert.strictEqual(Session.projectAfter(back, 'Ada blinks'), 'Ada laughing');
+  // No project before the opening: none after the undo.
+  assert.strictEqual(Session.projectAfter({ ...opened, project: null }, 'Ada laughing'), null);
+  assert.deepStrictEqual(Session.wayBack(plain, opened, null).project, null);
+});
+
+test('crossing: a state Open project made goes back to the earlier project on undo, and on to the opened one on redo', () => {
+  const opened = { label: 'Open project Two', crossing: Session.crossing('One', 'Two') };
+  assert.deepStrictEqual(opened.crossing, { from: 'One', to: 'Two' });
+  assert.equal(Session.projectUndone(opened, 'Two'), 'One');
+  assert.equal(Session.projectRedone(opened, 'One'), 'Two');
+  assert.equal(Session.projectUndone({ ...opened, crossing: Session.crossing(undefined, 'Two') }, 'Two'), null, 'no project before it');
+  const plain = { label: 'Brush' };
+  assert.equal(Session.projectUndone(plain, 'Two'), 'Two', 'any other step leaves the project');
+  assert.equal(Session.projectRedone(plain, 'Two'), 'Two');
+  assert.equal(Session.projectRedone(plain, undefined), null);
+});
+
+test('saidAfter names the project an undo went back to, and only when it moved', () => {
+  assert.equal(Session.saidAfter('Undo', 'Two', 'One'), 'Undo: back in One');
+  assert.equal(Session.saidAfter('Undo', 'One', 'One'), 'Undo');
+  assert.equal(Session.saidAfter('Undid: Open project Two', 'Two', null), 'Undid: Open project Two');
+});

@@ -35,3 +35,25 @@
 .kajiba-dialog-status { color: var(--muted); min-height: 1.4em; margin: 8px 0 0; }
 .kajiba-dialog-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
 .kajiba-dialog p { margin: 0 0 8px; }
+.kajiba-dialog .kajiba-dialog-label { margin: 0 0 4px; color: var(--muted); font-size: 13px; }
+.kajiba-new-project { align-items: center; flex-wrap: wrap; }
+.kajiba-new-project .kajiba-dialog-label { flex-basis: 100%; margin: 0; }
+.kajiba-project-list button[aria-current="true"]::after { content: " (open now)"; color: var(--muted); }
+
+/* The box's controls look the same in all three editors, whatever an editor's
+   own styles.css says about buttons and fields (UX review 2026-11-22). */
+.kajiba-dialog button,
+.kajiba-dialog input[type="text"] {
+  height: var(--control-h);
+  padding: 0 10px;
+  border: 1px solid var(--control-border);
+  border-radius: 5px;
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+}
+.kajiba-dialog input[type="text"] { padding: 0 8px; cursor: text; }
+.kajiba-dialog button { cursor: pointer; }
+.kajiba-dialog button:hover:not(:disabled) { border-color: var(--accent); }
+.kajiba-dialog button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+.kajiba-dialog :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

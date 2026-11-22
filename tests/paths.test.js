@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');
-const { START, fileFor, isAppAddress } = require('../main/paths.js');
+const { START, fileFor, isAppAddress, helpOf } = require('../main/paths.js');
 
 const ROOT = path.resolve(__dirname, '..');
 const under = (...parts) => path.join(ROOT, ...parts);
@@ -52,5 +52,15 @@ test('only the app own pages count as inside the app', () => {
   assert.equal(isAppAddress('kajiba://app/editors/cut/help.html'), true);
   for (const url of ['kajiba://other/x', 'https://example.com/', 'file:///C:/x', 'kajiba://application/x', null]) {
     assert.equal(isAppAddress(url), false, String(url));
+  }
+});
+
+test('helpOf names an editor\'s help page, whatever its anchor, and nothing else', () => {
+  assert.equal(helpOf('kajiba://app/editors/cut/help.html'), 'editors/cut/help.html');
+  assert.equal(helpOf('kajiba://app/editors/wave/help.html#keys'), 'editors/wave/help.html');
+  assert.equal(helpOf('kajiba://app/editors/bloom/help.html?x=1'), 'editors/bloom/help.html');
+  for (const url of ['kajiba://app/editors/cut/index.html', 'kajiba://app/launcher/help.html', 'kajiba://other/editors/cut/help.html',
+    'https://example.com/editors/cut/help.html', 'kajiba://app/editors/cut/help.html/x', 'not a url', null]) {
+    assert.equal(helpOf(url), null, String(url));
   }
 });

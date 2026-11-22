@@ -179,7 +179,7 @@ test('the page opens the help: a Help link last in the header, and F1', () => {
   assert.match(page, /<a\b[^>]*\bid="btn-help"[^>]*\bhref="help\.html"[^>]*\btarget="_blank"[^>]*>Help<\/a>\s*<\/header>/);
   assert.deepStrictEqual(BLOOM_KEYS.help.keys, ['F1']);
   assert.match(read('src/app.js'), /act === 'help'/);
-  assert.match(help, /<a href="index\.html">Back to the editor<\/a>/);
+  assert.match(help, /<button type="button" id="help-close"[^>]*>Close help<\/button>/, 'shared/help.js closes the window (the suite\'s test is in tests/shell.e2e.test.js)');
 });
 
 // The keyboard section of the help, and a key of the table as the help writes

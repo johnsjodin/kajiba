@@ -192,6 +192,47 @@ test('Open project rebuilds the picture as it was saved, as one undo step', asyn
   assert.deepEqual(h.names(), ['00042-1874', 'eyes']);
 });
 
+test('undo across Open project brings the earlier project back with the earlier picture, so Ctrl+S saves where that picture belongs', async () => {
+  // Found by the UX review 2026-11-22: the project stayed the opened one, and Ctrl+S wrote the other picture into it.
+  const h = start();
+  h.kajiba.put('/forge/one.png', encodePicture(60, 40, patternAt));
+  h.kajiba.answers.open = ['/forge/one.png'];
+  await h.click('btn-open');
+  h.project.choices = ['One'];
+  await h.key('s', { ctrlKey: true });
+  const oneSaved = text(h, '/projects/One/image/project.json');
+  h.kajiba.put('/forge/two.png', encodePicture(30, 20, flat(BLUE)));
+  h.kajiba.answers.open = ['/forge/two.png'];
+  await h.click('btn-open');
+  h.project.choices = ['Two'];
+  await h.key('S', { ctrlKey: true, shiftKey: true });
+  assert.equal(h.project.current, 'Two');
+
+  // In Two, Open project One, then Ctrl+Z.
+  h.project.choices = ['One'];
+  await h.key('O', { ctrlKey: true, shiftKey: true });
+  assert.equal(h.project.current, 'One');
+  await h.key('z', { ctrlKey: true });
+  assert.equal(h.state.name, 'two');
+  assert.equal(h.project.current, 'Two', 'the project goes back with the picture');
+  assert.equal(h.$('project-name').textContent, 'Two');
+  assert.equal(h.status(), 'Undid: Open project One: back in Two');
+  await h.key('s', { ctrlKey: true });
+  assert.equal(h.status(), 'Saved the project Two: 1 layer, 30 × 20');
+  assert.equal(text(h, '/projects/One/image/project.json'), oneSaved, 'One is untouched');
+
+  // Redo: One again, project and all.
+  await h.key('y', { ctrlKey: true });
+  assert.equal(h.state.name, 'one');
+  assert.equal(h.project.current, 'One');
+  assert.equal(h.status(), 'Redid: Open project One: back in One');
+  // An ordinary step leaves the project.
+  await h.click('btn-layer-add');
+  await h.key('z', { ctrlKey: true });
+  assert.equal(h.status(), 'Undid: Add layer');
+  assert.equal(h.project.current, 'One');
+});
+
 test('opened from the start page with a project, Bloom opens its picture at once; with none it only remembers the project', async () => {
   const first = start();
   await twoLayers(first);

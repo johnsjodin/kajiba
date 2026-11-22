@@ -340,21 +340,14 @@ test('a project from before speeds and holds opens at normal speed', () => {
   assert.deepStrictEqual(Project.parse(JSON.stringify(old)).clips, [{ file: 'a.mp4', frames: 10, first: 2, last: 5, reverse: true, step: 1, times: 1, hold: false, fade: 0 }]);
 });
 
-test('wayBack and projectAfter: undo and redo across Open project bring the project back, other steps leave it', () => {
-  const plain = { clips: ['x'], pos: 0, crop: null };
-  const opened = { clips: ['old'], pos: 3, crop: null, crosses: true, project: 'Ada blinks' }; // kept by Open project
-  // An ordinary step: the project stays.
-  assert.strictEqual(Project.wayBack(plain, { clips: [] }, 'Ada laughing'), plain);
-  assert.strictEqual(Project.projectAfter({ clips: [] }, 'Ada laughing'), 'Ada laughing');
-  // Undo to the step before Open project: its project comes back, and the way back remembers the opened one.
-  const back = Project.wayBack(plain, opened, 'Ada laughing');
-  assert.deepStrictEqual(back, { clips: ['x'], pos: 0, crop: null, crosses: true, project: 'Ada laughing' });
-  assert.strictEqual(Project.projectAfter(opened, 'Ada laughing'), 'Ada blinks');
-  // Redo: the opened project again.
-  assert.strictEqual(Project.projectAfter(back, 'Ada blinks'), 'Ada laughing');
-  // No project before the opening: none after the undo.
-  assert.strictEqual(Project.projectAfter({ ...opened, project: null }, 'Ada laughing'), null);
-  assert.deepStrictEqual(Project.wayBack(plain, opened, null).project, null);
+test('leftOutOf and dropsClips: saving into the project that opened with clips left out asks, any other does not', () => {
+  const project = { clips: [{ file: 'a.mp4' }, { file: 'b.mp4' }, { file: 'b.mp4' }] };
+  assert.deepStrictEqual(Project.leftOutOf('Ada', project, ['a']), { project: 'Ada', count: 2 });
+  assert.strictEqual(Project.leftOutOf('Ada', project, ['a', 'b', 'c']), null, 'every clip opened');
+  const left = Project.leftOutOf('Ada', project, ['a']);
+  assert.strictEqual(Project.dropsClips(left, 'Ada'), true);
+  assert.strictEqual(Project.dropsClips(left, 'Ada blinks'), false, 'another project loses nothing of Ada\'s');
+  assert.strictEqual(Project.dropsClips(null, 'Ada'), false);
 });
 
 test('changed: a sequence is unsaved from its first change until it is saved, opened or exported again', () => {

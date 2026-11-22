@@ -1,4 +1,4 @@
-/* global Layers, Geom, Values, Undo, Adjust, Select, Matte, Filters, Work, Batch, Mask, Keys, BLOOM_KEYS, BloomKeys, BloomProject, KajibaProject */
+/* global Layers, Geom, Values, Undo, Adjust, Select, Matte, Filters, Work, Batch, Mask, Keys, BLOOM_KEYS, BloomKeys, BloomProject, KajibaProject, Session */
 (function () {
   'use strict';
 
@@ -215,7 +215,18 @@
       state.sel = undone.state.selBefore;
       renderAll();
     }
-    setStatus('Undid: ' + undone.label);
+    setStatus(followProject('Undid: ' + undone.label, Session.projectUndone(undone.state, project())));
+  }
+
+  // After an undo or redo across Open project, the project goes with the
+  // picture (shared/session.js); gives the status line, saying so when it moved.
+  function followProject(label, after) {
+    const before = project();
+    if (after !== before) {
+      KajibaProject.setCurrent(after);
+      renderAll();
+    }
+    return Session.saidAfter(label, before, after);
   }
 
   function redo() {
@@ -226,12 +237,13 @@
     if (droppedAdjust && bringBackAdjust()) return;
     if (!Undo.canRedo(state.history)) return;
     state.history = Undo.redo(state.history);
-    restore(Undo.current(state.history));
-    if (Undo.current(state.history).state.selAfter) {
-      state.sel = Undo.current(state.history).state.selAfter;
+    const redone = Undo.current(state.history);
+    restore(redone);
+    if (redone.state.selAfter) {
+      state.sel = redone.state.selAfter;
       renderAll();
     }
-    setStatus('Redid: ' + Undo.current(state.history).label);
+    setStatus(followProject('Redid: ' + redone.label, Session.projectRedone(redone.state, project())));
   }
 
   // ---------- view ----------
@@ -603,7 +615,8 @@
   // the old one back). `pix` holds each layer's canvas by id; `source` is the
   // file the picture came from, or null. `asSaved`: nothing in it is lost if
   // the page is left now (it is just as the file or project it came from).
-  function replaceDocument(doc, pix, name, source, label, asSaved) {
+  // `extra` goes into the undo step (Open project's `crossing`).
+  function replaceDocument(doc, pix, name, source, label, asSaved, extra) {
     state.doc = doc;
     state.pix = pix;
     state.snaps = new Map();
@@ -613,7 +626,7 @@
     state.sel = null;
     matteAuto = true;
     const hadWork = unsaved();
-    commit(label, 'all');
+    commit(label, 'all', extra);
     // A freshly opened image has nothing to lose, unless it replaced unsaved work (which undo still holds).
     if (!hadWork && asSaved) state.savedEntry = Undo.current(state.history);
     fit();
@@ -801,15 +814,11 @@
     }
   }
 
-  // Whether to save over the picture another project already holds: asked, since it cannot be undone.
+  // Whether to save over the picture another project already holds: asked
+  // (the suite's rule, Session.asksBeforeReplace), since it cannot be undone.
   async function mayReplace(name) {
-    let there = true;
-    try {
-      there = !!(await window.kajiba.projects.load(name, EDITOR));
-    } catch (err) {
-      // A project.json that cannot be read is still a file that would be replaced.
-    }
-    if (!there) return true;
+    const listed = await window.kajiba.projects.list().catch(() => []);
+    if (!Session.asksBeforeReplace(EDITOR, name, project(), listed)) return true;
     // The suite's box (shared/project-ui.js), not a system dialog; the page is busy while it is open.
     setBusy(true);
     try {
@@ -837,7 +846,7 @@
       let name = as ? null : project();
       if (!name) {
         name = await KajibaProject.choose({ title: as ? 'Save as which project?' : 'Save to which project?' });
-        if (!name || (name !== project() && !(await mayReplace(name)))) {
+        if (!name || !(await mayReplace(name))) {
           setStatus('Save cancelled');
           return;
         }
@@ -925,7 +934,7 @@
         }
       }
       doc = Layers.setActive(doc, doc.layers[saved.active].id);
-      replaceDocument(doc, pix, saved.name, saved.source, 'Open project ' + name, problems.length === 0);
+      replaceDocument(doc, pix, saved.name, saved.source, 'Open project ' + name, problems.length === 0, { crossing: Session.crossing(project(), name) });
       KajibaProject.setCurrent(name);
       const opened = 'Opened the project ' + name + ': ' + doc.layers.length + (doc.layers.length === 1 ? ' layer' : ' layers') + ', ' + doc.width + ' × ' + doc.height;
       setStatus([opened].concat(problems.map(BloomProject.note)).join('. '), problems.length > 0);

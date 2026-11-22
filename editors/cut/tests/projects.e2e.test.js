@@ -254,6 +254,21 @@ test('Cut: files and projects', async (t) => {
     assert.equal(await page.evaluate(() => document.getElementById('status').classList.contains('error')), true);
   });
 
+  await t.test('with clips left out the sequence is unsaved, and Save project asks before it drops them', async () => {
+    // Code review 2026-11-22: the next Ctrl+S wrote project.json without them, with no word.
+    assert.equal((await cut(page)).unsaved, true);
+    const saved = fs.readFileSync(path.join(video, 'project.json'));
+    for (const answer of ['Escape', 'cancel']) {
+      await page.keyboard.press('Control+S');
+      await page.waitForSelector('#replace-box');
+      assert.equal(await page.textContent('#replace-box h2'), 'Save Ada laughing without the clips left out?');
+      if (answer === 'Escape') await page.keyboard.press('Escape');
+      else await page.click('#btn-replace-no');
+      assert.equal(await settled(page, /^Not saved/), 'Not saved');
+      assert.deepEqual(fs.readFileSync(path.join(video, 'project.json')), saved, answer + ': the project keeps its clips');
+    }
+  });
+
   await t.test('a project.json opened with Open file opens as its project', async () => {
     await answerDialogs(app, { paths: [path.join(video, 'project.json')] });
     await page.keyboard.press('Control+O');

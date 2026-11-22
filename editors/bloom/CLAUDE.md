@@ -163,8 +163,11 @@ ES-moduler), eftersom node-testerna läser samma filer.
   eller har fel storlek sägs i statusraden och lagret blir tomt eller som filen är nu, och då räknas
   bilden som osparad. Projektet bor i sidans adress (`KajibaProject`); öppnad från startsidan med
   `?project=` öppnas dess bild direkt, annars kommer Bloom bara ihåg projektet. Save project as till
-  ett annat projekt som redan har en bild frågar först, i svitens ruta i sidan
-  (`KajibaProject.askReplace`, samma i alla tre editorerna; aldrig en systemdialog). Hela sparningen och
+  ett annat projekt som redan har en bild frågar först (`Session.asksBeforeReplace`), i svitens ruta
+  i sidan (`KajibaProject.askReplace`, samma i alla tre editorerna; aldrig en systemdialog).
+  Open projects ångra-steg bär `crossing` (`Session.crossing(från, till)`), och ångra och gör om
+  sätter projektet efter det (`Session.projectUndone`/`projectRedone`, `followProject`): utan det
+  skrev Ctrl+S efter en ångra in fel bild i det öppnade projektet (UX-granskningen 2026-11-22). Hela sparningen och
   öppningen sker med `state.busy`, så inget ändras under tiden.
 - **Ctrl+S är Save project** (John), och den färdiga bilden är Export (Ctrl+Shift+E). Export och
   Copy räknas som sparat för `unsaved()`, som Save gjorde förut; Save project gör det också.

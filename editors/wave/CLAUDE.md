@@ -69,8 +69,12 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   En källa som saknades när projektet öppnades (`path: null`) behåller sitt fingeravtryck i det
   projektet, så att nästa öppning säger att den saknas, men följer inte med till ett annat.
 - **Spara i ett valt projekt som redan har ett Wave-ljud frågar först** (som Cut): en ruta i sidan,
-  `#replace-box` (`askReplace`), Replace / Cancel / Escape; regeln är `WaveProject.asksBeforeReplace`.
-  Inte när det valda projektet är det aktuella. Rutan flyttas till `shared/` vid sammanslagningen.
+  `#replace-box` (`KajibaProject.askReplace` i `shared/project-ui.js`), Replace / Cancel / Escape;
+  regeln är svitens `Session.asksBeforeReplace`. Inte när det valda projektet är det aktuella.
+- **Ångra över Open project tar med projektet** (svitens regel, `Session.wayBack`/`projectAfter`):
+  `setDoc` med `fromProject` lägger ett steg med `crosses`, och ångra och gör om sätter projektet och
+  säger "Undo: back in X". Utan det skrev Ctrl+S efter en ångra in fel ljud i det öppnade projektet
+  (UX-granskningen 2026-11-22).
 - **WAV skrivs med 32767 för positiva sampel och 32768 för negativa** (`WAV.floatToInt16`), eftersom
   Chromium läser tillbaka just så (n / 32767 och n / 32768, visat i `tests/project.e2e.test.js`):
   ett ljud som öppnas och sparas om behåller varje sampel. Byt inte till 32768 åt båda hållen

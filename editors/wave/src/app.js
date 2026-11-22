@@ -1,4 +1,4 @@
-/* global DSP, FX, WAV, History, Sel, Len, Clock, View, Play, Mp3, Params, Keys, WaveKeys, WaveProject, KajibaProject, lamejs */
+/* global DSP, FX, WAV, History, Sel, Len, Clock, View, Play, Mp3, Params, Keys, WaveKeys, WaveProject, KajibaProject, Session, lamejs */
 (function () {
   'use strict';
 
@@ -473,10 +473,13 @@
 
   // `source` is where it came from (state.source); `opened` says it is a file or
   // a project as it is on disk, which counts as saved (a generated sound does not).
-  function setDoc(chs, sr, name, { source = null, opened = false } = {}) {
+  // `fromProject` (Open project): the project current before it, which an undo
+  // of this step brings back (Session.wayBack).
+  function setDoc(chs, sr, name, { source = null, opened = false, fromProject } = {}) {
     stop();
     const hadWork = unsaved();
-    state.history = state.doc ? History.push(state.history, snapshot()) : History.create(UNDO_LIMIT);
+    const kept = fromProject === undefined ? snapshot() : { ...snapshot(), crosses: true, project: fromProject || null };
+    state.history = state.doc ? History.push(state.history, kept) : History.create(UNDO_LIMIT);
     state.doc = { sr, chs };
     keepUndoInBudget();
     if (opened) state.savedDoc = WaveProject.markAfterOpen(hadWork, state.doc, state.savedDoc);
@@ -538,17 +541,22 @@
     });
   }
 
-  function step(move, label) {
+  // `target` is the step a move goes to: an undo or redo across Open project
+  // brings that step's project back (Session.wayBack, the suite's rule).
+  function step(move, target, label) {
     if (state.busy) return;
-    const moved = move(state.history, snapshot());
+    const before = project();
+    const moved = move(state.history, Session.wayBack(snapshot(), target, before));
     if (!moved) return;
     state.history = moved.history;
+    const after = Session.projectAfter(moved.step, before);
+    if (after !== before) KajibaProject.setCurrent(after);
     restore(moved.step);
-    setStatus(label);
+    setStatus(Session.saidAfter(label, before, after));
   }
 
-  const undo = () => step(History.back, 'Undo');
-  const redo = () => step(History.forward, 'Redo');
+  const undo = () => step(History.back, state.history.undo[state.history.undo.length - 1], 'Undo');
+  const redo = () => step(History.forward, state.history.redo[state.history.redo.length - 1], 'Redo');
 
   // ---------- loading ----------
 
@@ -788,11 +796,13 @@
       updateUi();
     }
     const { sound, saved, folder } = opened;
+    const fromProject = project();
     KajibaProject.setCurrent(name);
     // A source that is missing keeps its fingerprint (the next save says so again) but has no file to copy.
     setDoc(sound.chs, sound.sr, saved.name, {
       source: saved.source ? { path: opened.sourceThere ? WaveProject.join(folder, saved.source.name) : null, entry: saved.source } : null,
       opened: true,
+      fromProject,
     });
     setStatus('Opened the project ' + name + opened.problems, opened.bad);
   }

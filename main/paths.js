@@ -46,4 +46,18 @@ function fileFor(root, url) {
 // Whether a page may go to `url` inside the app's window.
 const isAppAddress = (url) => typeof url === 'string' && url.startsWith('kajiba://' + HOST + '/');
 
-module.exports = { HOST, START, fileFor, isAppAddress };
+// The help page an address shows ('editors/cut/help.html'), or null when it is
+// not one: an editor has one help window, found again by this (UX review 2026-11-22).
+function helpOf(url) {
+  let address;
+  try {
+    address = new URL(url);
+  } catch (err) {
+    return null;
+  }
+  if (address.protocol !== 'kajiba:' || address.host !== HOST) return null;
+  const m = /^\/editors\/([a-z]+)\/help\.html$/.exec(address.pathname);
+  return m ? 'editors/' + m[1] + '/help.html' : null;
+}
+
+module.exports = { HOST, START, fileFor, isAppAddress, helpOf };

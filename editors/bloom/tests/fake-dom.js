@@ -268,6 +268,11 @@ function fakeKajiba() {
     const bytes = get(join(editorDir(name, editor), 'project.json'));
     return bytes ? JSON.parse(Buffer.from(bytes).toString()) : null;
   });
+  // As main/projects.js gives it: each project, and the editors with a project.json in it (order is not kept).
+  call('projects', 'list', () => {
+    const names = new Set([...disk.values()].map((f) => f.path.split('/')).filter((p) => p[1] === 'projects' && p.length > 3).map((p) => p[2]));
+    return [...names].map((name) => ({ name, modified: 0, editors: Object.keys(Projects.FOLDERS).filter((editor) => get(join(editorDir(name, editor), 'project.json'))) }));
+  });
   call('projects', 'save', (name, editor, data) => { put(join(editorDir(name, editor), 'project.json'), JSON.stringify(data, null, 2)); return true; });
   call('projects', 'writeFile', (name, editor, rel, data) => {
     const failed = kajiba.failWrite(rel);
@@ -635,6 +640,7 @@ function boot(setup, replace) {
   // The scripts in the order index.html loads them.
   const core = {
     Keys: require('../../../shared/keys.js'),
+    Session: require('../../../shared/session.js'),
     Values: require('../src/values.js'),
     Layers: require('../src/layers.js'),
     Geom: require('../src/geom.js'),

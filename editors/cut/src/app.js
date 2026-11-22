@@ -43,6 +43,7 @@
     pending: null,   // a Video Editor project that waits for its video files: { project, name, sources }
     loading: [],     // sources read for a project that is being opened, not in the sequence yet
     mark: null,      // the sequence as it was last opened, saved or exported (Project.changed)
+    leftOut: null,   // what Open project left out ({ project, count }, Project.leftOutOf): Save asks before it drops that
     playing: null,
     busy: false,
   };
@@ -136,20 +137,21 @@
   }
 
   // `target` is the step a move goes to (the end of `undo` or `redo`): an undo
-  // or redo across Open project brings that step's project back (Project.wayBack).
+  // or redo across Open project brings that step's project back (Session.wayBack).
   function restore(move, target, label) {
     if (state.busy) return;
-    const moved = move(history, Project.wayBack(snapshot(), target, KajibaProject.current()));
+    const before = KajibaProject.current();
+    const moved = move(history, Session.wayBack(snapshot(), target, before));
     if (!moved) return;
     stop();
     history = moved.history;
     state.clips = moved.step.clips;
     state.crop = moved.step.crop || null;
     state.pos = Math.min(moved.step.pos, Math.max(0, total() - 1));
-    const project = Project.projectAfter(moved.step, KajibaProject.current());
-    if (project !== KajibaProject.current()) KajibaProject.setCurrent(project);
+    const project = Session.projectAfter(moved.step, before);
+    if (project !== before) KajibaProject.setCurrent(project);
     renderAll();
-    setStatus(project === null || !moved.step.crosses ? label : label + ': back in ' + project);
+    setStatus(Session.saidAfter(label, before, project));
   }
 
   const undo = () => restore(History.back, history.undo[history.undo.length - 1], 'Undo');
@@ -947,7 +949,10 @@
       state.loading = [];
       remember(before);
       KajibaProject.setCurrent(name);
-      markSaved();
+      // With clips left out the sequence is not the saved one: leaving asks, and Save asks before it drops them.
+      state.leftOut = Project.leftOutOf(name, project, built.clips);
+      if (!state.leftOut) markSaved();
+      else renderAll();
       setStatus(['Opened ' + name + ': ' + built.clips.length + (built.clips.length === 1 ? ' clip' : ' clips')].concat(said).join('. '), said.length > 0);
     } catch (err) {
       setStatus('Could not open ' + name + ': ' + err.message, true);
@@ -988,6 +993,23 @@
     }
   }
 
+  // Asks whether to save into `name`, which was opened with `count` clips left
+  // out: saving writes the sequence without them. The suite's box; busy meanwhile.
+  async function askDropClips(name, count) {
+    setBusy(true);
+    try {
+      const clips = count === 1 ? '1 clip' : count + ' clips';
+      return await KajibaProject.askReplace({
+        title: 'Save ' + name + ' without the clips left out?',
+        text: clips + ' of ' + name + ' were left out when it was opened, because their files are missing or changed. Saving replaces its sequence with this one, without them. To keep them, put the files back and open the project again.',
+        replaceTitle: 'Save this sequence in ' + name + ', without the ' + clips + ' left out',
+        cancelTitle: 'Save nothing: the project keeps its ' + clips + ' (Escape)',
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   // The fingerprints of the files a project's Cut folder already holds, from its
   // project.json, so copyIn need not copy them again.
   async function knownFiles(name) {
@@ -1015,6 +1037,10 @@
         return;
       }
     }
+    if (Project.dropsClips(state.leftOut, name) && !(await askDropClips(name, state.leftOut.count))) {
+      setStatus('Not saved');
+      return;
+    }
     setBusy(true);
     try {
       const projects = window.kajiba.projects;
@@ -1040,6 +1066,7 @@
       }
       await projects.save(name, 'cut', Project.make({ clips: state.clips, fps: fps(), crop: cropNow(), printFor: (source) => prints.get(source) }));
       KajibaProject.setCurrent(name);
+      if (state.leftOut && state.leftOut.project === name) state.leftOut = null; // the project holds this sequence now
       markSaved();
       const count = state.clips.length + (state.clips.length === 1 ? ' clip' : ' clips');
       setStatus(['Saved ' + name + ': ' + count + (copied.length ? ', copied in ' + copied.join(', ') : '')].concat(notes).join('. '), notes.length > 0);

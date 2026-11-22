@@ -232,19 +232,22 @@
     return mark.clips !== now.clips || mark.fps !== now.fps || JSON.stringify(mark.crop || null) !== JSON.stringify(now.crop || null);
   }
 
-  // Undo across Open project. The step Open project keeps carries the project
-  // that was current before it (`crosses`, `project`). Undoing or redoing to
-  // such a step brings that project back, and the step kept for the way back
-  // (`now`, the snapshot taken as the move is made) carries the project current
-  // now, so the move can be undone in turn. `target` is the step being moved to.
-  function wayBack(now, target, currentProject) {
-    return target && target.crosses ? { ...now, crosses: true, project: currentProject || null } : now;
+  // What Open project left out: { project, count }, the clips of `project`
+  // (the parsed project.json) that `clips` (what was built) does not have, or
+  // null when every clip opened.
+  function leftOutOf(name, project, clips) {
+    const count = project.clips.length - clips.length;
+    return count > 0 ? { project: name, count } : null;
   }
 
-  // The project that is current once `step` is shown.
-  const projectAfter = (step, currentProject) => (step && step.crosses ? step.project || null : currentProject || null);
+  // Whether saving into project `name` would write the sequence without the
+  // clips left out when it was opened (`leftOut`, from leftOutOf): then Save
+  // asks first (code review 2026-11-22: they were dropped from project.json without a word).
+  const dropsClips = (leftOut, name) => !!leftOut && leftOut.project === name && leftOut.count > 0;
 
-  const api = { APP, VERSION, make, parse, files, prints, sortFiles, leftOut, build, buildSome, changed, wayBack, projectAfter };
+  // Undo across Open project is the suite's rule: Session.wayBack and projectAfter (shared/session.js).
+
+  const api = { APP, VERSION, make, parse, files, prints, sortFiles, leftOut, build, buildSome, changed, leftOutOf, dropsClips };
   root.Project = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

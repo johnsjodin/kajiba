@@ -340,6 +340,31 @@ test('Wave with FFmpeg: open, save, export, pieces and open again', async (t) =>
     assert.notDeepEqual(fs.readFileSync(path.join(ada, 'project.json')), adaJson);
   });
 
+  await t.test('undo across Open project brings the earlier project back with the sound, so Ctrl+S saves where it belongs', async () => {
+    // Found by the UX review 2026-11-22: the project stayed the opened one, and Ctrl+S wrote this sound into it.
+    const cleo = path.join(projects, 'Cleo', 'audio');
+    const cleoJson = fs.readFileSync(path.join(cleo, 'project.json'));
+    const here = await now(page);
+    assert.equal(here.project, 'Ada skrattar');
+    await page.keyboard.press('Control+Shift+O');
+    await pickProject(page, 'Cleo');
+    await until(page, /^Opened the project Cleo/);
+    await page.click('#wave', { position: { x: 30, y: 40 } }); // the keys go to the sound
+    await page.keyboard.press('Control+z');
+    let s = await until(page, /^Undo/);
+    assert.deepEqual([s.status, s.project, s.name], ['Undo: back in Ada skrattar', 'Ada skrattar', here.name]);
+    assert.equal(await page.evaluate(() => new URLSearchParams(location.search).get('project')), 'Ada skrattar', 'the address follows');
+    await page.keyboard.press('Control+s');
+    s = await until(page, /^Saved the project/);
+    assert.match(s.status, /^Saved the project Ada skrattar/);
+    assert.deepEqual(fs.readFileSync(path.join(cleo, 'project.json')), cleoJson, 'Cleo untouched');
+    await page.keyboard.press('Control+y');
+    s = await until(page, /^Redo/);
+    assert.deepEqual([s.status, s.project], ['Redo: back in Cleo', 'Cleo']);
+    await page.keyboard.press('Control+z'); // back in Ada skrattar for the tests that follow
+    await until(page, /^Undo/);
+  });
+
   await t.test('a loud sound opened, saved and opened and saved again keeps every sample', async () => {
     // The top and bottom integers and some between.
     const n = 4000;

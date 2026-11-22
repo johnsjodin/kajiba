@@ -48,20 +48,25 @@
     $('projects-root').title = root ? 'The projects are kept in ' + root : '';
     const list = $('project-list');
     list.textContent = '';
+    list.hidden = true; // an empty list would still draw its top line
     if (!root) {
       $('default-root').textContent = await kajiba.projects.defaultRoot();
       return;
     }
     const projects = await kajiba.projects.list();
     for (const project of projects) list.append(row(project));
+    list.hidden = !projects.length;
     if (!projects.length) note('No projects yet. Type a name above and click Create.');
   }
 
   async function setRoot(useDefault) {
     try {
+      const firstTime = !(await kajiba.projects.root());
       await kajiba.projects.setRoot(useDefault);
       note('');
       await render();
+      // The first-run buttons are gone: the focus goes on to the next thing to do, naming a project.
+      if (firstTime && !$('new-project').hidden) $('project-name').focus();
     } catch (err) {
       note('Could not use that folder: ' + err.message, true);
     }
