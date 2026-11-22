@@ -1,0 +1,420 @@
+'use strict';
+// A stand-in for the browser, just large enough to run src/app.js in node
+// tests: elements with values, states and listeners, built from the ids in
+// index.html, and canvases that keep pixels only for copying and for pixel
+// data put and read back (see context below). It tells which layers exist,
+// which one is active, what the undo history holds, which buttons are disabled,
+// what the status line says, and whether a layer's pixels are the ones that
+// were opened, changed or put back. It cannot tell what a brush stroke, a
+// rotation or a blend looks like.
+const fs = require('node:fs');
+const path = require('node:path');
+
+const ROOT = path.resolve(__dirname, '..');
+
+function event(type, props) {
+  return {
+    type,
+    target: null,
+    defaultPrevented: false,
+    stopped: false,
+    preventDefault() { this.defaultPrevented = true; },
+    stopPropagation() { this.stopped = true; },
+    ...(props || {}),
+  };
+}
+
+// The colour a decoded picture has at x, y in this stand-in: every pixel its
+// own, fully opaque, so a test can tell where a pixel came from.
+function patternAt(x, y) {
+  return [(x * 7 + y * 3) % 256, (x * 5 + y * 11) % 256, (x + y * 2) % 256, 255];
+}
+
+// A drawing context that keeps real pixels for the few things the tests need
+// to see: pixel data put and read back, one canvas copied onto another (also
+// shifted by whole pixels), a decoded picture drawn in, and an outline of
+// straight lines filled (hard-edged, opaque white). Other shapes, scaling,
+// turning, blur and opacity draw nothing here (every other call works and
+// does nothing).
+function context(canvas) {
+  const pixels = () => {
+    const n = canvas.width * canvas.height * 4;
+    if (!canvas.px || canvas.px.length !== n) canvas.px = new Uint8ClampedArray(n);
+    return canvas.px;
+  };
+  const imageData = (w, h) => ({ data: new Uint8ClampedArray(Math.max(0, w * h * 4)), width: w, height: h });
+  const saved = [];
+  let shift = { x: 0, y: 0 };   // the whole-pixel part of the transform; turning and scaling are not kept
+  let outline = [];             // the path so far, as lists of points
+  const real = {
+    globalCompositeOperation: 'source-over',
+    save() { saved.push({ mode: real.globalCompositeOperation, shift }); },
+    restore() {
+      if (!saved.length) return;
+      const was = saved.pop();
+      real.globalCompositeOperation = was.mode;
+      shift = was.shift;
+    },
+    setTransform(a, b, c, d, e, f) {
+      shift = a === 1 && b === 0 && c === 0 && d === 1 ? { x: Math.round(e), y: Math.round(f) } : { x: 0, y: 0 };
+    },
+    beginPath() { outline = []; },
+    moveTo(x, y) { outline.push([{ x, y }]); },
+    lineTo(x, y) { if (outline.length) outline[outline.length - 1].push({ x, y }); },
+    closePath() {},
+    // Fills the outline with opaque white where a pixel's centre is inside it (even-odd).
+    fill() {
+      const rings = outline.filter((ring) => ring.length >= 3);
+      if (!rings.length) return;
+      const px = pixels();
+      const inside = (x, y) => {
+        let hit = false;
+        for (const ring of rings) {
+          for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+            const p = ring[i];
+            const q = ring[j];
+            if ((p.y > y) !== (q.y > y) && x < ((q.x - p.x) * (y - p.y)) / (q.y - p.y) + p.x) hit = !hit;
+          }
+        }
+        return hit;
+      };
+      const xs = rings.flat().map((p) => p.x);
+      const ys = rings.flat().map((p) => p.y);
+      for (let y = Math.max(0, Math.floor(Math.min(...ys))); y < Math.min(canvas.height, Math.ceil(Math.max(...ys))); y++) {
+        for (let x = Math.max(0, Math.floor(Math.min(...xs))); x < Math.min(canvas.width, Math.ceil(Math.max(...xs))); x++) {
+          if (inside(x + 0.5, y + 0.5)) px.fill(255, (y * canvas.width + x) * 4, (y * canvas.width + x) * 4 + 4);
+        }
+      }
+    },
+    createImageData: imageData,
+    createRadialGradient: () => ({ addColorStop() {} }),
+    createLinearGradient: () => ({ addColorStop() {} }),
+    createPattern: () => ({}),
+    getImageData(x, y, w, h) {
+      const out = imageData(w, h);
+      const px = pixels();
+      for (let j = 0; j < h; j++) {
+        for (let i = 0; i < w; i++) {
+          const sx = x + i;
+          const sy = y + j;
+          if (sx < 0 || sy < 0 || sx >= canvas.width || sy >= canvas.height) continue;
+          out.data.set(px.subarray((sy * canvas.width + sx) * 4, (sy * canvas.width + sx) * 4 + 4), (j * w + i) * 4);
+        }
+      }
+      return out;
+    },
+    putImageData(image, dx, dy) {
+      const px = pixels();
+      for (let j = 0; j < image.height; j++) {
+        for (let i = 0; i < image.width; i++) {
+          const tx = dx + i;
+          const ty = dy + j;
+          if (tx < 0 || ty < 0 || tx >= canvas.width || ty >= canvas.height) continue;
+          const p = image.data.subarray((j * image.width + i) * 4, (j * image.width + i) * 4 + 4);
+          // As on a real canvas, a fully transparent pixel keeps no colour.
+          if (p[3] === 0) px.fill(0, (ty * canvas.width + tx) * 4, (ty * canvas.width + tx) * 4 + 4);
+          else px.set(p, (ty * canvas.width + tx) * 4);
+        }
+      }
+    },
+    clearRect(x, y, w, h) {
+      const px = pixels();
+      for (let j = Math.max(0, y); j < Math.min(canvas.height, y + h); j++) {
+        for (let i = Math.max(0, x); i < Math.min(canvas.width, x + w); i++) px.fill(0, (j * canvas.width + i) * 4, (j * canvas.width + i) * 4 + 4);
+      }
+    },
+    // source-over copies the pixels that are not transparent, 'copy' replaces
+    // everything, 'destination-out' clears where the source is not transparent,
+    // 'destination-in' keeps only where it is not.
+    drawImage(source, dx = 0, dy = 0, dw) {
+      if (dw !== undefined) return; // scaled: not kept track of
+      const px = pixels();
+      const mode = real.globalCompositeOperation;
+      const from = typeof source.getContext === 'function' ? source.getContext('2d').getImageData(0, 0, source.width, source.height).data : null;
+      if (mode === 'copy') px.fill(0);
+      const kept = mode === 'destination-in' ? new Uint8Array(canvas.width * canvas.height) : null;
+      for (let j = 0; j < source.height; j++) {
+        for (let i = 0; i < source.width; i++) {
+          const tx = Math.round(dx) + shift.x + i;
+          const ty = Math.round(dy) + shift.y + j;
+          if (tx < 0 || ty < 0 || tx >= canvas.width || ty >= canvas.height) continue;
+          const p = from ? from.subarray((j * source.width + i) * 4, (j * source.width + i) * 4 + 4) : (source.at || patternAt)(i, j);
+          if (p[3] === 0) continue;
+          if (kept) kept[ty * canvas.width + tx] = 1;
+          else if (mode === 'destination-out') px.fill(0, (ty * canvas.width + tx) * 4, (ty * canvas.width + tx) * 4 + 4);
+          else px.set(p, (ty * canvas.width + tx) * 4);
+        }
+      }
+      if (kept) {
+        for (let k = 0; k < kept.length; k++) if (!kept[k]) px.fill(0, k * 4, k * 4 + 4);
+      }
+    },
+  };
+  // What this stand-in does not keep track of is a no-op, but only for names a
+  // real 2D context has: a misspelled call or setting in app.js is an error here.
+  const known = (key) => typeof key === 'symbol' || CONTEXT_2D.has(key);
+  return new Proxy(real, {
+    get: (target, key) => {
+      if (key in target) return target[key];
+      if (!known(key)) throw new TypeError('A 2D canvas context has no ' + String(key));
+      return () => undefined;
+    },
+    set: (target, key, value) => {
+      if (!(key in target) && !known(key)) throw new TypeError('A 2D canvas context has no ' + String(key));
+      target[key] = value;
+      return true;
+    },
+  });
+}
+
+// The members of CanvasRenderingContext2D (Chromium).
+const CONTEXT_2D = new Set([
+  'canvas', 'globalAlpha', 'globalCompositeOperation', 'filter', 'imageSmoothingEnabled', 'imageSmoothingQuality',
+  'strokeStyle', 'fillStyle', 'shadowOffsetX', 'shadowOffsetY', 'shadowBlur', 'shadowColor',
+  'lineWidth', 'lineCap', 'lineJoin', 'miterLimit', 'lineDashOffset',
+  'font', 'textAlign', 'textBaseline', 'direction', 'fontKerning', 'fontStretch', 'fontVariantCaps', 'letterSpacing',
+  'textRendering', 'wordSpacing',
+  'save', 'restore', 'reset', 'isContextLost', 'getContextAttributes',
+  'scale', 'rotate', 'translate', 'transform', 'setTransform', 'getTransform', 'resetTransform',
+  'createLinearGradient', 'createRadialGradient', 'createConicGradient', 'createPattern',
+  'clearRect', 'fillRect', 'strokeRect',
+  'beginPath', 'closePath', 'moveTo', 'lineTo', 'quadraticCurveTo', 'bezierCurveTo', 'arcTo', 'rect', 'roundRect', 'arc', 'ellipse',
+  'fill', 'stroke', 'clip', 'isPointInPath', 'isPointInStroke', 'drawFocusIfNeeded',
+  'fillText', 'strokeText', 'measureText', 'drawImage', 'createImageData', 'getImageData', 'putImageData',
+  'setLineDash', 'getLineDash',
+]);
+
+function create() {
+  const windowListeners = { capture: {}, bubble: {} };
+  const doc = { activeElement: null, body: null };
+  const blobs = { type: null };
+
+  class Element {
+    constructor(tag) {
+      this.tagName = tag.toUpperCase();
+      this.id = '';
+      this.type = '';
+      this.disabled = false;
+      this.hidden = false;
+      this.checked = false;
+      this.title = '';
+      this.className = '';
+      this.dataset = {};
+      this.style = {};
+      this.children = [];
+      this.parent = null;
+      this.listeners = {};
+      this.attributes = {};
+      this.text = '';
+      this.val = '';
+      this.clientWidth = 0;
+      this.clientHeight = 0;
+      const self = this;
+      this.classList = {
+        has: (name) => self.className.split(' ').includes(name),
+        contains(name) { return this.has(name); },
+        add(name) { if (!this.has(name)) self.className = (self.className + ' ' + name).trim(); },
+        remove(name) { self.className = self.className.split(' ').filter((n) => n && n !== name).join(' '); },
+        toggle(name, on) { if (on === undefined ? !this.has(name) : on) this.add(name); else this.remove(name); },
+      };
+    }
+
+    // Like the real thing, a box hands its value back as text.
+    get value() { return this.val; }
+    set value(v) { this.val = String(v); }
+
+    get textContent() { return this.text + this.children.map((c) => c.textContent).join(''); }
+    set textContent(v) {
+      for (const child of this.children) child.parent = null;
+      this.children = [];
+      this.text = String(v);
+    }
+
+    get options() { return this.children; }
+
+    append(...nodes) { for (const node of nodes) this.appendChild(node); }
+    appendChild(node) { node.parent = this; this.children.push(node); return node; }
+    contains(node) {
+      for (let n = node; n; n = n.parent) if (n === this) return true;
+      return false;
+    }
+    closest(selector) {
+      const tags = selector.split(',').map((s) => s.trim().toUpperCase());
+      for (let n = this; n; n = n.parent) if (tags.includes(n.tagName)) return n;
+      return null;
+    }
+
+    setAttribute(name, value) { this.attributes[name] = String(value); }
+    getAttribute(name) { return name in this.attributes ? this.attributes[name] : null; }
+    removeAttribute(name) { delete this.attributes[name]; }
+
+    addEventListener(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); }
+    dispatchEvent(ev) {
+      if (!ev.target) ev.target = this;
+      for (const fn of windowListeners.capture[ev.type] || []) fn(ev);
+      if (!ev.stopped) for (const fn of this.listeners[ev.type] || []) fn(ev);
+      if (!ev.stopped) for (const fn of windowListeners.bubble[ev.type] || []) fn(ev);
+      return !ev.defaultPrevented;
+    }
+
+    // A click the way a person makes one: a disabled control ignores it, and a
+    // checkbox flips and reports the change.
+    click() {
+      if (this.disabled) return;
+      if (this.type === 'checkbox') {
+        this.checked = !this.checked;
+        this.dispatchEvent(event('change'));
+      } else {
+        this.dispatchEvent(event('click'));
+      }
+    }
+
+    focus() { doc.activeElement = this; }
+    blur() {
+      if (doc.activeElement !== this) return;
+      doc.activeElement = doc.body;
+      this.dispatchEvent(event('blur'));
+    }
+
+    getBoundingClientRect() { return { left: 0, top: 0, width: this.clientWidth, height: this.clientHeight }; }
+    setPointerCapture() {}
+  }
+
+  class HTMLElement extends Element {}
+  class HTMLInputElement extends HTMLElement {}
+  class HTMLSelectElement extends HTMLElement {}
+  class HTMLButtonElement extends HTMLElement {}
+  class HTMLCanvasElement extends HTMLElement {
+    constructor(tag) {
+      super(tag);
+      this.w = 300;
+      this.h = 150;
+      this.px = null;
+      this.ctx = null;
+    }
+    // Setting a side clears the canvas, as in the browser.
+    get width() { return this.w; }
+    set width(v) { this.w = v; this.px = null; }
+    get height() { return this.h; }
+    set height(v) { this.h = v; this.px = null; }
+    getContext() { return (this.ctx = this.ctx || context(this)); }
+    // A browser that cannot write a format hands back a PNG instead: a test sets blobs.type to say so.
+    toBlob(done, mime) { done({ type: blobs.type || mime || 'image/png', size: this.width * this.height }); }
+  }
+
+  const classes = { input: HTMLInputElement, select: HTMLSelectElement, button: HTMLButtonElement, canvas: HTMLCanvasElement };
+  const make = (tag) => new (classes[tag.toLowerCase()] || HTMLElement)(tag);
+
+  // Every element in index.html that has an id, with the attributes the app reads.
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const byId = new Map();
+  const attr = (tagText, name) => {
+    const m = new RegExp('\\s' + name + '="([^"]*)"').exec(tagText);
+    return m ? m[1] : null;
+  };
+  for (const m of html.matchAll(/<(\w+)\b([^>]*\sid="([^"]+)"[^>]*)>/g)) {
+    const el = make(m[1]);
+    el.id = m[3];
+    el.type = attr(m[2], 'type') || (m[1] === 'button' ? 'button' : '');
+    el.val = attr(m[2], 'value') || '';
+    el.checked = /\schecked\b/.test(m[2]);
+    el.hidden = /\shidden\b/.test(m[2]);
+    el.title = attr(m[2], 'title') || '';
+    el.open = /\sopen\b/.test(m[2]);
+    if (m[1] === 'select') {
+      const block = html.slice(m.index, html.indexOf('</select>', m.index));
+      const picked = /<option value="([^"]*)" selected/.exec(block) || /<option value="([^"]*)"/.exec(block);
+      el.val = picked ? picked[1] : '';
+    }
+    byId.set(el.id, el);
+  }
+  doc.body = make('body');
+  doc.activeElement = doc.body;
+  byId.get('view-wrap').clientWidth = 800;
+  byId.get('view-wrap').clientHeight = 600;
+  // The curve box: 255 wide and high inside its 7 pixel padding, so that one
+  // screen pixel is one step of the curve.
+  byId.get('curve').clientWidth = 269;
+  byId.get('curve').clientHeight = 269;
+
+  doc.getElementById = (id) => {
+    if (!byId.has(id)) throw new Error('index.html has no element with id ' + id);
+    return byId.get(id);
+  };
+  doc.createElement = make;
+
+  const frames = [];
+  const win = {
+    devicePixelRatio: 1,
+    getSelection: () => '',
+    addEventListener(type, fn, capture) {
+      const set = capture ? windowListeners.capture : windowListeners.bubble;
+      (set[type] = set[type] || []).push(fn);
+    },
+    dispatchEvent(ev) {
+      if (!ev.target) ev.target = doc.body;
+      for (const fn of windowListeners.capture[ev.type] || []) fn(ev);
+      if (!ev.stopped) for (const fn of windowListeners.bubble[ev.type] || []) fn(ev);
+      return !ev.defaultPrevented;
+    },
+  };
+
+  const clipboard = { written: [] };
+  const globals = {
+    window: win,
+    document: doc,
+    navigator: { clipboard: { write: async (items) => { clipboard.written.push(items); }, read: async () => [] } },
+    requestAnimationFrame: (fn) => frames.push(fn),
+    ResizeObserver: class { observe() {} },
+    ClipboardItem: class { constructor(parts) { this.parts = parts; } },
+    // A "file" here is { name, type, width, height }, or { broken: true }. With
+    // `at`, a function of x, y giving [r, g, b, a], it is that picture; without,
+    // every pixel has a colour of its own (patternAt).
+    createImageBitmap: async (file) => {
+      if (file.broken) throw new Error('cannot decode');
+      return { width: file.width, height: file.height, at: file.at, close() {} };
+    },
+    // The plain-download way of saving makes a link and lets go of it later.
+    URL: { createObjectURL: () => 'blob:fake', revokeObjectURL() {} },
+    setTimeout: () => 0,
+    Element, HTMLElement, HTMLInputElement, HTMLSelectElement, HTMLButtonElement,
+  };
+
+  return {
+    globals,
+    $: doc.getElementById,
+    document: doc,
+    window: win,
+    clipboard,
+    blobs,
+    event,
+    // Runs what the app queued for the next frame (the redraw of the view).
+    flush() { while (frames.length) frames.shift()(0); },
+  };
+}
+
+// Starts the app in a fresh stand-in browser and returns handles to it.
+// `setup` gets the stand-in browser before the app starts (to put something in its storage, say).
+function boot(setup) {
+  const dom = create();
+  if (setup) setup(dom);
+  const core = {
+    Layers: require('../src/layers.js'),
+    Geom: require('../src/geom.js'),
+    Values: require('../src/values.js'),
+    Undo: require('../src/undo.js'),
+    Adjust: require('../src/adjust.js'),
+    Select: require('../src/select.js'),
+    Matte: require('../src/matte.js'),
+    Filters: require('../src/filters.js'),
+    Batch: require('../src/batch.js'),
+    Mask: require('../src/mask.js'),
+  };
+  const scope = { ...dom.globals, ...core };
+  const source = fs.readFileSync(path.join(ROOT, 'src', 'app.js'), 'utf8');
+  new Function(...Object.keys(scope), source)(...Object.values(scope));
+  dom.flush();
+  return { ...dom, app: dom.window.ImageEditor, core };
+}
+
+module.exports = { boot, event, patternAt };

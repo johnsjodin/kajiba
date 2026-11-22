@@ -1,0 +1,409 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Image Editor</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <h1>Image Editor</h1>
+  <nav id="menus" aria-label="Image, canvas, crop and many files">
+    <details class="menu" name="menu" id="menu-image">
+      <summary title="Scale, rotate and flip the whole image">Image</summary>
+      <div class="menu-panel">
+        <p class="group-label">Image</p>
+        <div class="row">
+          <label title="The image's new width, in pixels.">Width <input id="scale-w" type="number" min="1" step="1"></label>
+          <label title="The image's new height, in pixels.">Height <input id="scale-h" type="number" min="1" step="1"></label>
+          <button id="btn-scale" title="Scale the image, every layer, to this size">Scale</button>
+        </div>
+        <label class="check" title="Changing the width changes the height with it, and the other way round, so the picture is not stretched."><input id="scale-keep" type="checkbox" checked> Keep proportions</label>
+        <div class="row">
+          <button id="btn-rotate-left" title="Turn the image a quarter turn anticlockwise">Rotate left</button>
+          <button id="btn-rotate-right" title="Turn the image a quarter turn clockwise">Rotate right</button>
+        </div>
+        <div class="row">
+          <button id="btn-flip-h" title="Mirror the image left to right">Flip horizontal</button>
+          <button id="btn-flip-v" title="Mirror the image top to bottom">Flip vertical</button>
+        </div>
+      </div>
+    </details>
+    <details class="menu" name="menu" id="menu-canvas">
+      <summary title="Make the canvas larger">Canvas</summary>
+      <div class="menu-panel">
+        <p class="group-label">Canvas</p>
+        <p class="note">Pixels to add on each side.</p>
+        <div class="row">
+          <label title="Pixels of new canvas to the left of the image.">Left <input id="add-left" type="number" min="0" step="1" value="0"></label>
+          <label title="Pixels of new canvas above the image.">Top <input id="add-top" type="number" min="0" step="1" value="0"></label>
+        </div>
+        <div class="row">
+          <label title="Pixels of new canvas to the right of the image.">Right <input id="add-right" type="number" min="0" step="1" value="0"></label>
+          <label title="Pixels of new canvas below the image.">Bottom <input id="add-bottom" type="number" min="0" step="1" value="0"></label>
+        </div>
+        <label class="wide" title="What the added canvas holds: nothing, or the brush colour painted on the bottom layer.">Fill the new area with
+          <select id="add-fill">
+            <option value="transparent" selected>Nothing (transparent)</option>
+            <option value="color">The brush colour, on the bottom layer</option>
+          </select>
+        </label>
+        <p id="add-info" class="note">No change.</p>
+        <button id="btn-extend" title="Make the canvas larger by these amounts">Extend canvas</button>
+      </div>
+    </details>
+    <details class="menu" name="menu" id="menu-crop">
+      <summary title="Crop the image to a rectangle (the Crop tool opens this)">Crop</summary>
+      <div class="menu-panel">
+        <p class="group-label">Crop</p>
+        <p id="crop-info" class="note">Drag a rectangle with the Crop tool, or type one.</p>
+        <div class="row">
+          <label title="Pixels from the image's left edge to the rectangle.">Left <input id="crop-x" type="number" min="0" step="1"></label>
+          <label title="Pixels from the image's top edge to the rectangle.">Top <input id="crop-y" type="number" min="0" step="1"></label>
+        </div>
+        <div class="row">
+          <label title="How wide the rectangle is, in pixels.">Width <input id="crop-w" type="number" min="1" step="1"></label>
+          <label title="How tall the rectangle is, in pixels.">Height <input id="crop-h" type="number" min="1" step="1"></label>
+        </div>
+        <div class="row">
+          <button id="btn-crop-apply" title="Crop the image, every layer, to the rectangle (Enter)">Crop</button>
+          <button id="btn-crop-clear" title="Drop the rectangle (Escape)">Clear</button>
+        </div>
+      </div>
+    </details>
+    <details class="menu" name="menu" id="menu-batch">
+      <summary title="Scale or crop many files in one go">Many files</summary>
+      <div class="menu-panel">
+        <p class="group-label">Many files</p>
+        <div class="row">
+          <button id="btn-batch-pick" title="Pick the image files to do the same thing to">Pick files</button>
+          <input id="batch-files" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif" multiple hidden>
+        </div>
+        <div class="row">
+          <label title="How every picked file is scaled: not at all, to a share of its size, or to a width, a height or a longest side in pixels.">Scale
+            <select id="batch-mode">
+              <option value="none" selected>Not at all</option>
+              <option value="percent">To percent</option>
+              <option value="width">To width</option>
+              <option value="height">To height</option>
+              <option value="longest">Longest side to</option>
+            </select>
+          </label>
+          <label title="The percent or the number of pixels to scale to."><span id="batch-unit">Value</span> <input id="batch-value" type="number" min="1" max="8192" step="1" value="50"></label>
+        </div>
+        <label class="check" title="Each file is cropped to the rectangle in the Crop menu before it is scaled"><input id="batch-crop" type="checkbox"> Crop to the crop rectangle first</label>
+        <p id="batch-info" class="note">No files picked: save as PNG.</p>
+        <p class="note">The files are saved in the format beside Save, into a folder you pick. Nothing in it is overwritten.</p>
+        <button id="btn-batch-save" title="Do this to every picked file and save the results">Save the files</button>
+      </div>
+    </details>
+  </nav>
+  <span id="file-name">No image loaded</span>
+  <div class="spacer"></div>
+  <button id="btn-open" class="primary" title="Open an image as a new document">Open</button>
+  <input id="file-input" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif" multiple hidden>
+  <button id="btn-paste" title="Paste an image from the clipboard; in an open image it becomes a new layer (Ctrl+V)">Paste</button>
+  <span class="divider"></span>
+  <button id="btn-undo" title="Undo (Ctrl+Z)">Undo</button>
+  <button id="btn-redo" title="Redo (Ctrl+Y)">Redo</button>
+  <span class="divider"></span>
+  <button id="btn-copy" title="Copy the whole image, all layers merged, to the clipboard (Ctrl+C)">Copy</button>
+  <span class="group">
+  <label for="save-format" title="The file format for Save and for Many files. PNG loses nothing, JPEG has no transparency, WebP is the smallest.">Save as</label>
+  <select id="save-format" title="The file format for Save and for Many files. PNG loses nothing, JPEG has no transparency, WebP is the smallest.">
+    <option value="png" selected>PNG</option>
+    <option value="jpeg">JPEG</option>
+    <option value="webp">WebP</option>
+  </select>
+  <input id="save-quality" type="number" min="1" max="100" step="1" value="95" aria-label="Quality" title="Quality for JPEG and WebP, 1 to 100. WebP at 100 is lossless">
+  <span class="unit">%</span>
+  <button id="btn-save" title="Save the whole image, all layers merged (Ctrl+S)">Save</button>
+  </span>
+  <span class="divider"></span>
+  <a id="btn-help" class="button" href="help.html" target="_blank" rel="noopener" title="What every control does, with worked examples. Opens in a new tab (F1)">Help</a>
+</header>
+
+<main>
+  <aside id="layers-panel" class="panel" aria-label="Layers">
+    <div class="fold fill" role="group" aria-labelledby="layers-title">
+      <p class="fold-title" id="layers-title" title="The image is a stack of layers, the top one first in the list. Each can be painted, hidden and moved on its own.">Layers</p>
+      <div class="group-body">
+        <div class="row">
+          <button id="btn-layer-add" title="Add an empty layer above the active one">Add</button>
+          <button id="btn-layer-duplicate" title="Add a copy of the active layer above it">Duplicate</button>
+          <button id="btn-layer-remove" title="Remove the active layer">Remove</button>
+        </div>
+        <div class="row">
+          <button id="btn-layer-up" title="Move the active layer up the stack">Up</button>
+          <button id="btn-layer-down" title="Move the active layer down the stack">Down</button>
+          <button id="btn-merge-down" title="Paint the active layer into the layer below it (not a hidden layer)">Merge</button>
+          <button id="btn-flatten" title="Make one layer of everything that shows">Flatten</button>
+        </div>
+        <ol id="layer-list"></ol>
+      </div>
+    </div>
+
+    <div class="fold" role="group" aria-labelledby="layer-title">
+      <p class="fold-title" id="layer-title" title="The layer that is picked in the list above. The tools work on it.">Active layer</p>
+      <div class="group-body">
+        <label class="wide" title="The layer's name in the list.">Name <input id="layer-name" type="text" maxlength="60" spellcheck="false"></label>
+        <label class="wide slide" title="How much of the layer shows: 100 is solid, 0 is invisible.">Opacity
+          <span class="slider"><input id="layer-opacity" type="range" min="0" max="100" step="1" value="100"><output aria-hidden="true" id="layer-opacity-out" for="layer-opacity">100%</output></span>
+        </label>
+        <label class="wide" title="How the layer's colours are mixed with the layers under it. Normal covers them; Multiply darkens, Screen lightens, Overlay and Soft light add contrast.">Blend mode <select id="layer-blend"></select></label>
+        <button id="btn-peek" aria-pressed="false" title="Show the image without the active layer, to compare; press again to bring it back (H)">Compare</button>
+      </div>
+    </div>
+  </aside>
+
+  <section id="stage" aria-label="Image and tools">
+    <div id="toolbar">
+      <div id="tool-buttons" role="group" aria-label="Tool">
+        <button id="tool-brush" data-tool="brush" title="Paint on the active layer (B)">Brush</button>
+        <button id="tool-eraser" data-tool="eraser" title="Rub the active layer out to transparent (E)">Eraser</button>
+        <button id="tool-pipette" data-tool="pipette" title="Pick a colour from the image (I, or Alt+click with the brush)">Pipette</button>
+        <button id="tool-move" data-tool="move" title="Drag the active layer, or what is selected on it (V)">Move</button>
+        <button id="tool-select" data-tool="select" title="Drag a rectangle to select a part of the image (M)">Select</button>
+        <button id="tool-lasso" data-tool="lasso" title="Draw round a part of the image to select it (L)">Lasso</button>
+        <button id="tool-crop" data-tool="crop" title="Drag a rectangle to crop the image to (C)">Crop</button>
+      </div>
+      <span class="divider"></span>
+      <label for="brush-size" title="How wide the brush and the eraser are, in pixels ([ and ] change it).">Size</label>
+      <input id="brush-size" type="number" min="1" max="500" step="1" value="24" title="How wide the brush and the eraser are, in pixels ([ and ] change it).">
+      <span class="unit">px</span>
+      <label for="brush-hardness" title="How sharp the brush's edge is: 100 is a hard edge, 0 fades out from the middle.">Hardness</label>
+      <input id="brush-hardness" type="number" min="0" max="100" step="5" value="80" title="How sharp the brush's edge is: 100 is a hard edge, 0 fades out from the middle.">
+      <span class="unit">%</span>
+      <label for="brush-opacity" title="How much one stroke covers: 100 is solid paint, lower lets what is under it show through.">Opacity</label>
+      <input id="brush-opacity" type="number" min="1" max="100" step="5" value="100" title="How much one stroke covers: 100 is solid paint, lower lets what is under it show through.">
+      <span class="unit">%</span>
+      <label for="color" title="The colour the brush paints with.">Colour</label>
+      <input id="color" type="color" value="#000000" title="The colour the brush paints with. Click to pick one.">
+      <input id="color-hex" type="text" value="#000000" maxlength="7" spellcheck="false" aria-label="Colour as hex" title="The brush colour as a hex code, for example #ff8800.">
+    </div>
+    <div id="view-wrap">
+      <canvas id="view" role="img" aria-label="No image loaded">The image being edited</canvas>
+      <div id="drop-hint">Drop an image here, paste one with Ctrl+V, or click Open</div>
+    </div>
+    <div id="viewbar">
+      <button id="btn-zoom-fit" title="Show the whole image (Ctrl+0)">Fit</button>
+      <button id="btn-zoom-100" title="One image pixel per screen pixel (Ctrl+1)">100%</button>
+      <button id="btn-zoom-out" title="Zoom out (-)">Zoom out</button>
+      <button id="btn-zoom-in" title="Zoom in (+)">Zoom in</button>
+      <div class="spacer"></div>
+      <dl id="readout">
+        <dt>Zoom</dt><dd id="ro-zoom">-</dd>
+        <dt>Size</dt><dd id="ro-size">-</dd>
+        <dt>Pointer</dt><dd id="ro-pointer">-</dd>
+        <dt>Undo steps</dt><dd id="ro-undo">-</dd>
+      </dl>
+    </div>
+    <p id="help">The wheel zooms. Hold Space and drag, or drag with the middle button, to move the view. B brush, E eraser, I pipette, V move, M select, L lasso, C crop, H compare. [ and ] change the brush size. A dropped or pasted image becomes a new layer.</p>
+  </section>
+
+  <aside id="tools" class="panel" aria-label="Selection, light and colour, background, filters and mask">
+    <details class="fold" id="grp-selection">
+      <summary title="A selected part of the image: the tools then work only inside it. Make one with Select or Lasso.">Selection</summary>
+      <div class="group-body">
+        <p id="sel-info" class="note">Nothing is selected: the tools work on the whole layer.</p>
+        <div class="row">
+          <label>Soft edge, pixels <input id="sel-feather" type="number" min="0" max="200" step="1" value="0" title="How many pixels the edge of the selection fades over"></label>
+        </div>
+        <div class="row">
+          <button id="btn-select-all" title="Select the whole image (Ctrl+A)">Select all</button>
+          <button id="btn-deselect" title="Drop the selection (Ctrl+D, or Escape)">Deselect</button>
+        </div>
+        <div class="row">
+          <button id="btn-sel-clear" title="Rub out what is selected on the active layer (Delete)">Clear</button>
+          <button id="btn-sel-layer" title="Copy what is selected on the active layer to a new layer above it">To new layer</button>
+        </div>
+        <details class="sub" id="grp-xf">
+          <summary title="Move what is selected, turn it or change its size, for example to tilt a head a few degrees.">Move, turn and scale</summary>
+          <div class="group-body">
+            <p class="note">The Move tool drags what is selected.</p>
+            <div class="row">
+              <label>Right, pixels <input id="xf-dx" type="number" min="-20000" max="20000" step="1" value="0" title="Move what is selected to the right (a minus moves it left)"></label>
+              <label>Down, pixels <input id="xf-dy" type="number" min="-20000" max="20000" step="1" value="0" title="Move what is selected down (a minus moves it up)"></label>
+            </div>
+            <div class="row">
+              <label>Turn, degrees <input id="xf-angle" type="number" min="-180" max="180" step="0.5" value="0" title="Turn what is selected, clockwise"></label>
+              <label>Scale, percent <input id="xf-scale" type="number" min="5" max="1000" step="1" value="100" title="Make what is selected larger or smaller"></label>
+            </div>
+            <div class="row">
+              <button id="btn-xf-apply" title="Make the move, turn and scale part of the layer, as one undo step (Enter)">Apply</button>
+              <button id="btn-xf-cancel" title="Put what is selected back where it was (Escape)">Cancel</button>
+            </div>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <details class="fold" id="grp-colour" open>
+      <summary title="Make the active layer lighter or darker, and change its colours. Shown at once; Apply makes it part of the layer.">Light and colour</summary>
+      <div class="group-body">
+        <p id="adjust-scope" class="note">Applies to: no layer</p>
+        <label class="wide slide" title="Lighter to the right, darker to the left.">Brightness
+          <span class="slider"><input id="adj-brightness" type="range" min="-100" max="100" step="1" value="0"><output aria-hidden="true" id="adj-brightness-out" for="adj-brightness">0</output></span>
+        </label>
+        <label class="wide slide" title="The difference between light and dark: more to the right, flatter to the left.">Contrast
+          <span class="slider"><input id="adj-contrast" type="range" min="-100" max="100" step="1" value="0"><output aria-hidden="true" id="adj-contrast-out" for="adj-contrast">0</output></span>
+        </label>
+        <label class="wide slide" title="How strong the colours are: stronger to the right, towards grey to the left.">Saturation
+          <span class="slider"><input id="adj-saturation" type="range" min="-100" max="100" step="1" value="0"><output aria-hidden="true" id="adj-saturation-out" for="adj-saturation">0</output></span>
+        </label>
+        <label class="wide slide" title="Turns every colour round the colour wheel: red towards yellow and green, and so on.">Hue
+          <span class="slider"><input id="adj-hue" type="range" min="-180" max="180" step="1" value="0"><output aria-hidden="true" id="adj-hue-out" for="adj-hue">0</output></span>
+        </label>
+        <details class="sub" name="colour-part" id="grp-balance">
+          <summary title="Tint the layer: push it towards one colour and away from its opposite, for example warmer or cooler.">Colour balance</summary>
+          <div class="group-body">
+          <label class="wide slide" title="More red to the right, more cyan (blue-green) to the left.">Cyan to red
+            <span class="slider"><input id="adj-red" type="range" min="-100" max="100" step="1" value="0"><output aria-hidden="true" id="adj-red-out" for="adj-red">0</output></span>
+          </label>
+          <label class="wide slide" title="More green to the right, more magenta (pink-purple) to the left.">Magenta to green
+            <span class="slider"><input id="adj-green" type="range" min="-100" max="100" step="1" value="0"><output aria-hidden="true" id="adj-green-out" for="adj-green">0</output></span>
+          </label>
+          <label class="wide slide" title="More blue to the right, more yellow to the left.">Yellow to blue
+            <span class="slider"><input id="adj-blue" type="range" min="-100" max="100" step="1" value="0"><output aria-hidden="true" id="adj-blue-out" for="adj-blue">0</output></span>
+          </label>
+          </div>
+        </details>
+        <details class="sub" name="colour-part" id="grp-curve">
+          <summary title="Decide tone by tone how light the layer becomes: lift the curve to lighten those tones, pull it down to darken them.">Curve</summary>
+          <div class="group-body">
+            <div class="row">
+              <label title="Which colours the curve changes: all of them, or only the red, green or blue in the picture.">Channel
+                <select id="curve-channel">
+                  <option value="rgb" selected>All</option>
+                  <option value="r">Red</option>
+                  <option value="g">Green</option>
+                  <option value="b">Blue</option>
+                </select>
+              </label>
+              <button id="btn-curve-reset" title="Make this channel's curve a straight line again">Reset curve</button>
+            </div>
+            <canvas id="curve" tabindex="0" role="application" aria-label="Curve" aria-describedby="curve-info curve-keys" title="With the keyboard: Page Up and Page Down pick a point, Home and End the first and the last, the arrows move it (with Shift ten steps), Insert adds one, Delete removes it">The curve: dark tones to the left, light tones to the right</canvas>
+            <p id="curve-info" class="note">Click adds a point, drag moves it, double-click removes it.</p>
+            <p id="curve-keys" class="visually-hidden">With the keyboard: Page Up and Page Down pick a point, Home and End the first and the last, the arrows move it (with Shift ten steps), Insert adds one, Delete removes it.</p>
+            <p id="curve-point" class="note" role="status">Point 1 of 2: 0 gives 0</p>
+          </div>
+        </details>
+        <div id="adjust-actions" class="row">
+          <button id="btn-adjust-apply" title="Make the changes part of the layer, as one undo step (Enter)">Apply</button>
+          <button id="btn-adjust-reset" title="Drop the changes and set everything back to zero (Escape)">Reset all</button>
+          <button id="btn-adjust-compare" aria-pressed="false" title="Show the layer as it was, to compare">Compare</button>
+        </div>
+      </div>
+    </details>
+
+    <details class="fold" id="grp-background">
+      <summary title="Take away a background of one colour, so that only the figure is left on a see-through layer.">Background</summary>
+      <div class="group-body">
+        <p id="mat-scope" class="note">Removes from: no layer</p>
+        <p id="mat-info-row" class="note"><span id="mat-key" role="img" aria-label="The colour that is removed"></span><span id="mat-info">The colour to remove is taken from the border of the layer.</span></p>
+        <div class="row">
+          <button id="btn-mat-edge" title="Remove the colour that the border of the layer mostly has">From the border</button>
+          <button id="btn-mat-brush" title="Remove the brush colour (pick it from the image with the pipette first)">Brush colour</button>
+        </div>
+        <label class="wide slide" title="Border inwards removes the colour only where it is joined to the edge of the picture. Everywhere also removes it inside the figure.">Remove it
+          <select id="mat-mode">
+            <option value="edges" selected>Border inwards</option>
+            <option value="all">Everywhere</option>
+          </select>
+        </label>
+        <label class="wide slide">Tolerance
+          <span class="slider"><input id="mat-tolerance" type="range" min="0" max="100" step="1" value="3" title="How near the colour a pixel must be to be removed"><output aria-hidden="true" id="mat-tolerance-out" for="mat-tolerance">3</output></span>
+        </label>
+        <label class="wide slide">Soft outline
+          <span class="slider"><input id="mat-softness" type="range" min="0" max="100" step="1" value="10" title="How far past the tolerance the pixels along the figure's outline fade out"><output aria-hidden="true" id="mat-softness-out" for="mat-softness">10</output></span>
+        </label>
+        <label class="check" title="Removes the background colour from the half see-through pixels along the figure, so that no pale rim is left"><input id="mat-clean" type="checkbox" checked> Take the colour out of the outline</label>
+        <div class="row">
+          <button id="btn-mat-apply" title="Make the removal part of the layer, as one undo step (Enter)">Apply</button>
+          <button id="btn-mat-reset" title="Put the background back (Escape)">Reset</button>
+          <button id="btn-mat-compare" aria-pressed="false" title="Show the layer as it was, to compare">Compare</button>
+        </div>
+        <details class="sub" id="grp-outline">
+          <summary title="Give all layers the same see-through outline, so that several pictures of one figure line up exactly.">One outline for every layer</summary>
+          <div class="group-body">
+            <p id="mat-all-hint" class="note">For pictures of one figure, one on each layer.</p>
+            <div class="row">
+              <button id="btn-mat-all" title="Give every other layer the transparency of the active layer, on top of its own">Same outline</button>
+              <button id="btn-save-layers" title="Save every layer as a PNG file of its own">Save each layer</button>
+            </div>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <details class="fold" id="grp-filters">
+      <summary title="Effects on the active layer: blocks of pixels, blur, sharpen, grain and scanlines. Shown at once; Apply makes them part of the layer.">Filters</summary>
+      <div class="group-body">
+        <p id="fx-scope" class="note">Applies to: no layer</p>
+        <label class="wide slide">Pixel size
+          <span class="slider"><input id="fx-pixel" type="range" min="1" max="64" step="1" value="1" title="Blocks of this many pixels a side; 1 is off"><output aria-hidden="true" id="fx-pixel-out" for="fx-pixel">1</output></span>
+        </label>
+        <label class="wide slide" title="Softens the picture: how many pixels each point is smeared over. 0 is off.">Blur
+          <span class="slider"><input id="fx-blur" type="range" min="0" max="50" step="1" value="0"><output aria-hidden="true" id="fx-blur-out" for="fx-blur">0</output></span>
+        </label>
+        <label class="wide slide" title="Makes edges crisper. 0 is off; too much gives pale rims round the edges.">Sharpen
+          <span class="slider"><input id="fx-sharpen" type="range" min="0" max="100" step="1" value="0"><output aria-hidden="true" id="fx-sharpen-out" for="fx-sharpen">0</output></span>
+        </label>
+        <label class="wide slide" title="Adds grain: random lighter and darker specks. 0 is off.">Noise
+          <span class="slider"><input id="fx-noise" type="range" min="0" max="100" step="1" value="0"><output aria-hidden="true" id="fx-noise-out" for="fx-noise">0</output></span>
+        </label>
+        <label class="wide slide">Scanlines
+          <span class="slider"><input id="fx-scanlines" type="range" min="0" max="100" step="1" value="0" title="How dark the lines are"><output aria-hidden="true" id="fx-scanlines-out" for="fx-scanlines">0</output></span>
+        </label>
+        <label class="wide slide">Scanline every
+          <span class="slider"><input id="fx-gap" type="range" min="2" max="16" step="1" value="3" title="A line on every row of this number"><output aria-hidden="true" id="fx-gap-out" for="fx-gap">3</output></span>
+        </label>
+        <div class="row">
+          <button id="btn-fx-apply" title="Make the filters part of the layer, as one undo step (Enter)">Apply</button>
+          <button id="btn-fx-reset" title="Turn the filters off (Escape)">Reset</button>
+          <button id="btn-fx-compare" aria-pressed="false" title="Show the layer as it was, to compare">Compare</button>
+        </div>
+      </div>
+    </details>
+
+    <details class="fold" id="grp-mask">
+      <summary title="For an inpainting tool: paint on a layer of its own what should be redone">Mask</summary>
+      <div class="group-body">
+        <p id="mask-scope" class="note">The mask is what is painted on the active layer.</p>
+        <div class="row">
+          <button id="btn-mask-new" title="Add a layer to paint the mask on, on top of all the others">New mask layer</button>
+        </div>
+        <label class="check" title="Turns the saved mask round: black where the layer is painted and white elsewhere, for tools that want it that way."><input id="mask-invert" type="checkbox"> Black where it is painted</label>
+        <div class="row">
+          <button id="btn-mask-save" title="Save a black and white picture of what is painted on the active layer: white where it is painted">Save mask</button>
+          <button id="btn-mask-copy" title="Copy that picture to the clipboard">Copy mask</button>
+        </div>
+        <div class="sub" role="group" aria-labelledby="mask-cut-label">
+          <p id="mask-cut-label" class="group-label">Cut the layer below</p>
+          <p id="mask-cut-hint" class="note">Cuts the layer below the active one to the shape of what is painted on it.</p>
+          <div class="row">
+            <button id="btn-mask-cut" title="Make the layer below see-through where the active layer is painted">Cut out</button>
+            <button id="btn-mask-keep" title="Make the layer below see-through everywhere except where the active layer is painted">Keep only</button>
+          </div>
+        </div>
+      </div>
+    </details>
+  </aside>
+</main>
+
+<footer id="status" role="status">Ready</footer>
+
+<script src="src/layers.js"></script>
+<script src="src/geom.js"></script>
+<script src="src/values.js"></script>
+<script src="src/undo.js"></script>
+<script src="src/adjust.js"></script>
+<script src="src/select.js"></script>
+<script src="src/matte.js"></script>
+<script src="src/filters.js"></script>
+<script src="src/batch.js"></script>
+<script src="src/mask.js"></script>
+<script src="src/app.js"></script>
+</body>
+</html>

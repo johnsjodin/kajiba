@@ -1,0 +1,9 @@
+{
+  "name": "image-editor",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Small browser image editor with layers, for touching up generated pictures",
+  "scripts": {
+    "test": "node --test"
+  }
+}

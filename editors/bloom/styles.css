@@ -1,0 +1,334 @@
+:root {
+  --bg: #15171c;
+  --panel: #1d2027;
+  --panel-2: #2e3340;
+  --border: #353a46;
+  --control-border: #6a7285; /* 3:1 and more against what a control sits on; --border is for boxes and dividers */
+  --text: #e4e7ee;
+  --muted: #98a0b0;
+  --accent: #5fb3ff;
+  --accent-text: #08131f;
+  --control-h: 30px;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+[hidden] { display: none !important; }
+
+html, body { height: 100%; margin: 0; }
+
+body {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.4 system-ui, "Segoe UI", sans-serif;
+  /* The arrow over headings, labels and other text: the text cursor is for
+     boxes one can type in, which keep it on their own. */
+  cursor: default;
+}
+
+header, #toolbar, #viewbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+header {
+  padding: 8px 12px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+
+h1 { margin: 0; font-size: 16px; font-weight: 600; }
+
+/* The file name takes the room that is left over and is cut with dots when it
+   does not fit. Its own width must not count when the header decides whether to
+   wrap: with the Help link added, a name of 80 letters pushed the header onto a
+   second row, which took 38 px from the panels. So it starts from nothing and
+   grows, and the spacer after it has nothing left to do. */
+#file-name { color: var(--muted); margin-left: 8px; flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#file-name ~ .spacer { flex: 0 0 0; } /* only beside the file name: the help page's header keeps its spacer */
+
+/* Controls that belong together stay on one row when the header wraps. */
+.group { display: inline-flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
+
+.spacer { flex: 1; }
+
+.divider { width: 1px; height: 20px; background: var(--border); margin: 0 4px; }
+
+button, select, input[type="number"], input[type="text"], input[type="color"] {
+  height: var(--control-h);
+  padding: 0 10px;
+  border: 1px solid var(--control-border);
+  border-radius: 5px;
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+}
+
+/* A link that stands among buttons and looks like one (Help). */
+a.button {
+  display: inline-flex;
+  align-items: center;
+  height: var(--control-h);
+  padding: 0 10px;
+  border: 1px solid var(--control-border);
+  border-radius: 5px;
+  background: var(--panel-2);
+  color: var(--text);
+  text-decoration: none;
+  cursor: pointer;
+}
+a.button:hover { border-color: var(--accent); }
+
+button { cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: default; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 -3px 0 var(--accent); }
+/* What is chosen has an area of its own colour too, not only an outline. */
+button[aria-pressed="true"], details.menu[open] > summary, #layer-list button[aria-current="true"] { background: color-mix(in srgb, var(--accent) 18%, var(--panel-2)); }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+input[type="number"] { width: 84px; padding: 0 6px; }
+header input[type="number"], #toolbar input[type="number"] { width: 64px; }
+input[type="text"] { padding: 0 6px; min-width: 0; }
+input[type="color"] { width: 44px; padding: 2px; cursor: pointer; }
+input[type="checkbox"], input[type="range"] { accent-color: var(--accent); }
+#color-hex { width: 84px; font-variant-numeric: tabular-nums; }
+
+.unit { color: var(--muted); margin-left: -4px; }
+
+label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+label.check { color: var(--text); }
+label.wide { flex-direction: column; align-items: stretch; gap: 2px; font-size: 12px; align-self: stretch; }
+label.wide select, label.wide input[type="text"] { width: 100%; font-size: 14px; }
+
+/* A slider on one row: what it is, the slider, its value. */
+label.slide { display: grid; grid-template-columns: 98px minmax(0, 1fr); align-items: center; gap: 0 6px; margin: -2px 0; }
+.slider { display: flex; align-items: center; gap: 6px; height: 24px; }
+.slider input { flex: 1; min-width: 0; margin: 0; }
+.slider output { width: 38px; text-align: right; color: var(--text); font-size: 14px; font-variant-numeric: tabular-nums; }
+
+main { flex: 1; display: flex; min-height: 0; }
+
+#stage { flex: 1; display: flex; flex-direction: column; min-width: 0; padding: 8px 12px; gap: 8px; }
+
+#tool-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
+
+#view-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 180px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+  background: #0f1115;
+}
+
+#view-wrap.dragover { border-color: var(--accent); }
+
+#view {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+#view.pan { cursor: grab; }
+#view.panning { cursor: grabbing; }
+#view.tool-move { cursor: move; }
+
+#drop-hint {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+#readout { display: flex; gap: 6px 14px; margin: 0; flex-wrap: wrap; }
+#readout dt { color: var(--muted); }
+#readout dd { margin: 0 0 0 -8px; font-variant-numeric: tabular-nums; }
+/* Room for the longest value, so the readout does not slide as the values change. */
+#ro-zoom { min-width: 5ch; }
+#ro-size { min-width: 11ch; }
+#ro-pointer { min-width: 10ch; }
+#ro-undo { min-width: 12ch; }
+
+#help { margin: 0; color: var(--muted); font-size: 12px; }
+
+/* The panels on each side of the image: groups that fold, so that the ones in
+   use fit without scrolling. A panel scrolls only if more is open than fits. */
+.panel {
+  padding: 8px;
+  overflow-y: auto;
+  position: relative; /* keeps a visually hidden text inside the panel; without it the page itself could be scrolled */
+  background: var(--panel);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+/* The same width on both sides, so that the image is in the middle of the window. */
+#tools { width: 288px; border-left: 1px solid var(--border); }
+#layers-panel { width: 288px; border-right: 1px solid var(--border); }
+
+.fold { border: 1px solid var(--border); border-radius: 6px; min-width: 0; flex: none; }
+summary { cursor: pointer; user-select: none; font-weight: 600; border-radius: 5px; }
+details.fold > summary, .fold-title { padding: 4px 8px; }
+.fold-title { margin: 0; font-weight: 600; border-bottom: 1px solid var(--border); }
+details.fold[open] > summary { border-bottom: 1px solid var(--border); border-radius: 5px 5px 0 0; }
+summary:hover { color: var(--accent); }
+.group-body { padding: 8px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; min-width: 0; }
+details.sub > .group-body { padding: 6px 0 0; }
+details.sub > summary { font-weight: 600; padding: 2px 0; }
+
+/* The layer list takes the room that is left in its panel. */
+.fold.fill { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.fold.fill > .group-body { flex: 1; min-height: 0; }
+
+/* The menus in the header: one open at a time, each a small panel over the
+   top left corner of the view, clear of an image that is shown whole. */
+#menus { display: flex; gap: 4px; margin-left: 8px; }
+details.menu > summary {
+  height: var(--control-h);
+  line-height: calc(var(--control-h) - 2px);
+  padding: 0 10px;
+  border: 1px solid var(--control-border);
+  border-radius: 5px;
+  background: var(--panel-2);
+  font-weight: 400;
+  list-style: none;
+}
+details.menu > summary::-webkit-details-marker { display: none; }
+details.menu > summary::after { content: " ▾"; color: var(--muted); }
+details.menu > summary:hover { color: var(--text); border-color: var(--accent); }
+details.menu[open] > summary { border-color: var(--accent); box-shadow: inset 0 -3px 0 var(--accent); }
+.menu-panel {
+  position: fixed;
+  top: 100px;
+  left: 308px; /* the left panel and the stage's padding, and a little air */
+  z-index: 5;
+  width: 260px;
+  padding: 10px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.row { display: flex; gap: 6px; flex-wrap: wrap; align-items: flex-end; }
+.panel button { padding: 0 8px; }
+.row label { flex-direction: column; align-items: flex-start; gap: 2px; font-size: 12px; }
+
+.note { margin: 0; color: var(--muted); font-size: 12px; }
+
+.group-label { margin: 2px 0 0; font-weight: 600; }
+
+/* One line whatever the layer is called, so the sliders below stay put. */
+#adjust-scope, #mat-scope, #fx-scope, #mask-scope, #mask-cut-hint { align-self: stretch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#mat-info-row, #mat-all-hint { min-height: 2.8em; align-self: stretch; }
+/* Three lines' room: the longest thing it can say. */
+#batch-info { min-height: 4.2em; align-self: stretch; }
+
+/* The colour that is removed, on a checkerboard so that "none yet" shows too. */
+#mat-key {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: 6px;
+  vertical-align: -2px;
+  border: 1px solid var(--muted);
+  border-radius: 3px;
+  background-image: linear-gradient(45deg, #3a3f4a 25%, transparent 25%, transparent 75%, #3a3f4a 75%), linear-gradient(45deg, #3a3f4a 25%, #2b2f38 25%, #2b2f38 75%, #3a3f4a 75%);
+  background-size: 6px 6px;
+  background-position: 0 0, 3px 3px;
+}
+#curve-point { font-variant-numeric: tabular-nums; }
+
+/* A part of a group with a heading of its own: laid out like the group itself. */
+.sub { align-self: stretch; min-width: 0; }
+div.sub { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.row label select { font-size: 14px; }
+
+/* For a screen reader only. */
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+
+
+#curve.off { opacity: 0.45; cursor: default; }
+#curve.over-point { cursor: grab; }
+.slider input:disabled + output { opacity: 0.45; }
+
+#curve {
+  align-self: stretch;
+  width: 100%;
+  height: 160px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: #0f1115;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+/* Two lines' room, so the fields below do not move when the text changes. */
+#crop-info, #sel-info { min-height: 2.8em; }
+
+#layer-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-height: 40px;
+  overflow-y: auto;
+  /* Room for the focus ring, which the scrolling box would otherwise cut off. */
+  padding: 4px;
+  margin: -4px;
+}
+
+#layer-list:empty::before { content: "No layers yet"; color: var(--muted); font-size: 12px; }
+
+#layer-list li { display: flex; align-items: center; gap: 8px; }
+#layer-list input[type="checkbox"] { width: 24px; height: 24px; margin: 0; flex: none; }
+
+#layer-list button {
+  flex: 1;
+  min-width: 0;
+  height: auto;
+  min-height: var(--control-h);
+  padding: 4px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+}
+
+#layer-list button[aria-current="true"] { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+#layer-list .layer-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#layer-list .layer-info { color: var(--muted); font-size: 12px; }
+#layer-list li.hidden-layer .layer-name { color: var(--muted); }
+
+footer {
+  padding: 5px 12px;
+  background: var(--panel);
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+footer.error { color: #ff8f8f; }

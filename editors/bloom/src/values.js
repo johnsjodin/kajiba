@@ -1,0 +1,74 @@
+// Pure reading of values that come from outside: numbers typed in boxes,
+// colours, file names and file types. No browser APIs; runs in the page and in
+// node tests.
+(function (root) {
+  'use strict';
+
+  const SAVE_FORMATS = {
+    png: { key: 'png', label: 'PNG', mime: 'image/png', ext: 'png', lossy: false, alpha: true },
+    jpeg: { key: 'jpeg', label: 'JPEG', mime: 'image/jpeg', ext: 'jpg', lossy: true, alpha: false },
+    webp: { key: 'webp', label: 'WebP', mime: 'image/webp', ext: 'webp', lossy: true, alpha: true },
+  };
+  const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/bmp', 'image/avif'];
+  const IMAGE_EXTENSIONS = /\.(png|jpe?g|webp|gif|bmp|avif)$/i;
+  const MAX_BASE_NAME = 80;
+
+  // Control characters, zero-width characters and text direction marks, by code point.
+  const invisible = (c) => c <= 0x1f || (c >= 0x7f && c <= 0x9f) || (c >= 0x200b && c <= 0x200f)
+    || (c >= 0x2028 && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069) || c === 0x061c || c === 0xfeff;
+
+  // A number from a box: inside lo..hi, or the fallback when it is no number.
+  function number(value, lo, hi, fallback) {
+    const v = typeof value === 'string' && value.trim() === '' ? NaN : Number(value);
+    return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback;
+  }
+
+  function int(value, lo, hi, fallback) {
+    return Math.round(number(value, lo, hi, fallback));
+  }
+
+  // '#rgb' or '#rrggbb' (the '#' may be missing) as '#rrggbb', or null.
+  function parseHex(text) {
+    const m = /^\s*#?([0-9a-f]{3}|[0-9a-f]{6})\s*$/i.exec(String(text));
+    if (!m) return null;
+    const hex = m[1].length === 3 ? m[1].replace(/./g, '$&$&') : m[1];
+    return '#' + hex.toLowerCase();
+  }
+
+  function rgbToHex(r, g, b) {
+    const part = (v) => int(v, 0, 255, 0).toString(16).padStart(2, '0');
+    return '#' + part(r) + part(g) + part(b);
+  }
+
+  // A file name without folder and extension, safe to suggest in a save dialog.
+  function baseName(name) {
+    const whole = String(name === undefined || name === null ? '' : name)
+      .split(/[\\/]/).pop()
+      .replace(/\.[^.]*$/, '')
+      .replace(/./gsu, (ch) => (invisible(ch.codePointAt(0)) || '<>:"|?*'.includes(ch) ? '' : ch))
+      .replace(/\s+/g, ' ');
+    // Cut by whole characters, so that an emoji at the end is not cut in half.
+    const base = Array.from(whole).slice(0, MAX_BASE_NAME).join('').replace(/^[. ]+|[. ]+$/g, '');
+    if (!base || reserved(base)) return 'image';
+    return base;
+  }
+
+  // Whether Windows keeps a name for a device: it goes by the part before the
+  // first dot, so con.png and con.backup.png are both CON.
+  const reserved = (base) => /^(con|prn|aux|nul|com[0-9\u00b9\u00b2\u00b3]|lpt[0-9\u00b9\u00b2\u00b3])$/i.test(base.split('.')[0].trimEnd());
+
+  // Whether a dropped or pasted file is worth handing to the image decoder.
+  function looksLikeImage(name, type) {
+    const mime = String(type || '').toLowerCase();
+    if (mime) return IMAGE_TYPES.includes(mime);
+    return IMAGE_EXTENSIONS.test(String(name || ''));
+  }
+
+  function saveFormat(key) {
+    return Object.prototype.hasOwnProperty.call(SAVE_FORMATS, key) ? SAVE_FORMATS[key] : SAVE_FORMATS.png;
+  }
+
+  const api = { SAVE_FORMATS, number, int, parseHex, rgbToHex, baseName, looksLikeImage, saveFormat, reserved };
+  root.Values = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
