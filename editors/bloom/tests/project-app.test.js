@@ -449,3 +449,39 @@ test('the File menu holds the five commands, each closes it, and the shortcuts r
   assert.equal(ev.defaultPrevented, true);
   assert.equal(h.project.asked.length, 2);
 });
+
+test('Edit > Invert and Fill with brush colour change the active layer as one step each; Keep the shape keeps the see-through', async () => {
+  // A picture whose left half is see-through: the keep-the-shape case.
+  const h = start();
+  const half = (x) => (x < 30 ? [0, 0, 0, 0] : [20, 40, 200, 255]);
+  h.kajiba.put('/forge/half.png', encodePicture(60, 40, (x) => half(x)));
+  h.kajiba.answers.open = ['/forge/half.png'];
+  await h.click('btn-file-open');
+  const layer = () => h.state.pix.get(h.state.doc.active);
+  const steps = h.steps();
+
+  await h.key('i', { ctrlKey: true });
+  assert.equal(h.status(), 'Invert on half');
+  assert.deepEqual(pixelOf(layer(), 45, 9), [235, 215, 55, 255]);
+  assert.equal(pixelOf(layer(), 5, 9)[3], 0, 'what was see-through stays so');
+  assert.equal(h.steps(), steps + 1, 'one step');
+  await h.click('btn-undo');
+  assert.deepEqual(pixelOf(layer(), 45, 9), [20, 40, 200, 255], 'undo takes it back');
+
+  h.type('color-hex', '#ffffff');
+  assert.equal(h.$('fill-keep').checked, true, 'Keep the shape starts ticked');
+  await h.click('btn-fill');
+  assert.equal(h.status(), 'Fill with #ffffff on half');
+  assert.deepEqual(pixelOf(layer(), 45, 9), [255, 255, 255, 255]);
+  assert.equal(pixelOf(layer(), 5, 9)[3], 0, 'the shape is kept');
+  await h.click('btn-undo');
+  h.$('fill-keep').click(); // unticked
+  await h.key('Backspace', { shiftKey: true });
+  assert.deepEqual(pixelOf(layer(), 5, 9), [255, 255, 255, 255], 'Shift+Backspace fills the see-through too when the shape is not kept');
+
+  // A hidden layer is not changed, and says why.
+  h.row(0)[0].click();
+  h.flush();
+  await h.click('btn-invert');
+  assert.match(h.status(), /is hidden\. Show it to change it$/);
+});

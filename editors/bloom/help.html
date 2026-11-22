@@ -198,6 +198,14 @@
   <dd>Puts the whole picture on the clipboard, with all layers that show merged into one (<kbd>Ctrl</kbd>+<kbd>C</kbd>). It is always copied as PNG, so see-through parts stay see-through. Hidden layers are left out.
     <p class="example"><b>Example:</b> the face is fixed: click Copy, go to the image generator and paste the picture in as the start picture.</p></dd>
 
+  <dt data-for="btn-invert">Invert</dt>
+  <dd>Turns every colour of the active layer into its opposite: black becomes white, red becomes cyan (<kbd>Ctrl</kbd>+<kbd>I</kbd>). What is see-through stays see-through. With a selection, only what is selected changes. It is one step that Undo takes back, and inverting twice gives the picture back.
+    <p class="example"><b>Example:</b> a black logo on a see-through background, for a dark page: Invert, and it is white with the same outline.</p></dd>
+
+  <dt data-for="btn-fill fill-keep">Fill with brush colour, Keep the shape</dt>
+  <dd>Fills the active layer with the brush colour (<kbd>Shift</kbd>+<kbd>Backspace</kbd>, as in Krita), or only what is selected. With <span class="ui">Keep the shape</span> ticked (as it starts), only what the layer already has is filled, each pixel as see-through as it was: a figure on a see-through background takes the colour and keeps its outline, soft edge and all. Unticked, the filled part becomes solid colour. It is one step that Undo takes back.
+    <p class="example"><b>Example:</b> a dark logo should be gold: pick the gold with the colour box, keep <span class="ui">Keep the shape</span> ticked and click <span class="ui">Fill with brush colour</span>. To paint a solid background instead, add an empty layer under the figure, untick the box and fill it.</p></dd>
+
   <dt data-for="export-format export-quality">Export as, Quality</dt>
   <dd>The kind of file that Export and Many files write: PNG, JPEG or WebP. See <a href="#formats">File formats</a> for which to pick. The box after the list is the quality, 1 to 100, for JPEG and WebP: higher looks better and gives a larger file. It is greyed out for PNG, which always keeps everything. WebP at 100 loses nothing.
     <p class="example"><b>Example:</b> a portrait with a see-through background for a game: PNG. A picture to send to someone: JPEG at 90.</p></dd>
@@ -635,6 +643,7 @@
   <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd></td><td>Save the project, save as another or a new project.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd></td><td>Export the finished picture.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd>, <kbd>Ctrl</kbd>+<kbd>V</kbd></td><td>Copy the picture, paste a picture.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>I</kbd>, <kbd>Shift</kbd>+<kbd>Backspace</kbd></td><td>Invert the active layer's colours; fill it with the brush colour (Keep the shape as ticked in the Edit menu). Inside the selection if there is one.</td></tr>
   <tr><td><kbd>+</kbd>, <kbd>-</kbd></td><td>Zoom in, zoom out. <kbd>=</kbd> zooms in too: on an English keyboard it is the <kbd>+</kbd> key without Shift.</td></tr>
   <tr><td>Mouse wheel, <kbd>Ctrl</kbd>+wheel</td><td>Zoom in smaller steps, around the pointer. A pinch on a touchpad counts as <kbd>Ctrl</kbd>+wheel, so it zooms too.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>0</kbd>, <kbd>Ctrl</kbd>+<kbd>1</kbd></td><td>Show the whole picture, show it at 100%.</td></tr>

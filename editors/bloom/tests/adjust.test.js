@@ -195,3 +195,18 @@ test('a full curve takes no more points', () => {
   assert.equal(full.points, points);
   assert.equal(Adjust.addPoint(points, 10, 77).index, 1, 'an x that is taken can still be moved');
 });
+
+test('invert: each colour turned into its opposite, the see-through left alone', () => {
+  const src = px(0, 0, 0, 255, 255, 128, 10, 40, 200, 100, 50, 0);
+  assert.deepEqual(Array.from(Adjust.invert(src, new Uint8ClampedArray(12))), [255, 255, 255, 255, 0, 127, 245, 40, 55, 155, 205, 0]);
+  assert.deepEqual(Array.from(src), [0, 0, 0, 255, 255, 128, 10, 40, 200, 100, 50, 0], 'the input is left alone');
+  const twice = Adjust.invert(Adjust.invert(src, new Uint8ClampedArray(12)), new Uint8ClampedArray(12));
+  assert.deepEqual(Array.from(twice), Array.from(src), 'twice is the picture again');
+});
+
+test('fill: the colour everywhere; with keepShape each pixel keeps how see-through it was', () => {
+  const src = px(0, 0, 0, 255, 0, 0, 0, 128, 9, 9, 9, 0);
+  assert.deepEqual(Array.from(Adjust.fill(src, new Uint8ClampedArray(12), '#ffffff', true)), [255, 255, 255, 255, 255, 255, 255, 128, 255, 255, 255, 0]);
+  assert.deepEqual(Array.from(Adjust.fill(src, new Uint8ClampedArray(12), '#C81E1E', false)), [200, 30, 30, 255, 200, 30, 30, 255, 200, 30, 30, 255]);
+  assert.throws(() => Adjust.fill(src, new Uint8ClampedArray(12), 'red', true), /not a colour/);
+});

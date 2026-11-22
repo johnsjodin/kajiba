@@ -255,9 +255,38 @@
     return points.filter((_, i) => i !== index);
   }
 
+  // Invert: every colour turned into its opposite (255 - value), the
+  // see-through left as it is. `src` and `dst` are RGBA bytes of one length (may be the same).
+  function invert(src, dst) {
+    for (let i = 0; i < src.length; i += 4) {
+      dst[i] = 255 - src[i];
+      dst[i + 1] = 255 - src[i + 1];
+      dst[i + 2] = 255 - src[i + 2];
+      dst[i + 3] = src[i + 3];
+    }
+    return dst;
+  }
+
+  // Fill: every pixel the colour `hex` ('#rrggbb'). With `keepShape`, how
+  // see-through each pixel is stays as it was, so a figure on a see-through
+  // background takes the colour and keeps its outline (Photoshop's Preserve
+  // Transparency); without it the pixels become solid. Throws on a colour that is not one.
+  function fill(src, dst, hex, keepShape) {
+    const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(hex));
+    if (!m) throw new Error('"' + hex + '" is not a colour');
+    const [r, g, b] = [m[1], m[2], m[3]].map((h) => parseInt(h, 16));
+    for (let i = 0; i < src.length; i += 4) {
+      dst[i] = r;
+      dst[i + 1] = g;
+      dst[i + 2] = b;
+      dst[i + 3] = keepShape ? src[i + 3] : 255;
+    }
+    return dst;
+  }
+
   const api = {
     MAX_POINTS, CHANNELS, RANGES, identityCurve, cleanCurve, isIdentityCurve, defaults, clean, isIdentity,
-    curveLut, toneLut, balanceLut, luts, apply, hitPoint, addPoint, movePoint, removePoint,
+    curveLut, toneLut, balanceLut, luts, apply, hitPoint, addPoint, movePoint, removePoint, invert, fill,
   };
   root.Adjust = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
