@@ -92,6 +92,12 @@ test('copyIn copies once per content, and numbers a different file of the same n
   fs.rmSync(path.join(project, 'out.mp4'));
   const gone = Files.copyIn(project, path.join(from1, 'out.mp4'), known);
   assert.equal(gone.copied, true, 'a known file that is no longer there is copied again');
+  // The known list comes from the page: a name whose content is something else, or a name that is a path, is not trusted.
+  fs.writeFileSync(path.join(project, 'other.mp4'), 'another clip');
+  const lied = Files.copyIn(project, path.join(from1, 'out.mp4'), [{ name: 'other.mp4', size: 10, sha256: a.sha256 }]);
+  assert.equal(lied.copied, true, 'a known file with other content is not taken for the source');
+  const outside = Files.copyIn(project, path.join(from1, 'out.mp4'), [{ name: '..\\' + path.basename(from1) + '\\out.mp4', size: 10, sha256: a.sha256 }]);
+  assert.equal(outside.copied, true, 'a name that is a path is not looked at');
 });
 
 test('matches says whether a file is still the one fingerprinted', (t) => {

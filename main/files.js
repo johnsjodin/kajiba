@@ -31,6 +31,40 @@ function splitName(name) {
   return dot > 0 ? { stem: name.slice(0, dot), ext: name.slice(dot) } : { stem: name, ext: '' };
 }
 
+// A name made short enough to be taken, with room for a number (-9999): the
+// stem is cut by whole characters and the extension kept. Generated clips have
+// long names, and a name that was too long used to be refused only after a
+// whole export had been made (code review 2026-11-22).
+const FIT = 114;
+function fit(name) {
+  if (typeof name !== 'string' || name.trim().length <= FIT) return name;
+  const { stem, ext } = splitName(name.trim());
+  const keep = ext.length <= 16 ? ext : '';
+  return Array.from(keep ? stem : name.trim()).slice(0, FIT - keep.length).join('').replace(/[. ]+$/, '') + keep;
+}
+
+// Whether no folder or file on the way from `base` down to `target` is a link
+// (a symbolic link or a junction): a link inside the projects folder would
+// lead reads and writes somewhere else (security review 2026-11-22). `base`
+// itself, chosen by John, is not checked; a part that does not exist yet is fine.
+function linkFree(base, target) {
+  const from = path.resolve(base);
+  const rel = path.relative(from, path.resolve(target));
+  if (rel.startsWith('..') || path.isAbsolute(rel)) return false;
+  let at = from;
+  for (const part of rel.split(path.sep).filter(Boolean)) {
+    at = path.join(at, part);
+    let stat;
+    try {
+      stat = fs.lstatSync(at);
+    } catch (err) {
+      return true; // not there yet: nothing below it is either
+    }
+    if (stat.isSymbolicLink()) return false;
+  }
+  return true;
+}
+
 // The n-th candidate for a name: the name itself, then stem-2.ext, stem-3.ext and so on.
 function numbered(name, n) {
   if (n === 1) return name;
@@ -43,7 +77,7 @@ function numbered(name, n) {
 // a name taken between the check and the write is passed over too. Returns the
 // name used. Throws when every name up to -9999 is taken.
 function writeNew(dir, name, bytes) {
-  const clean = safeName(name);
+  const clean = safeName(fit(name));
   if (!clean) throw new Error('"' + name + '" is not a name a file can have');
   for (let n = 1; n <= MAX_NUMBER; n++) {
     const candidate = numbered(clean, n);
@@ -76,7 +110,7 @@ function makeFolder(dir, name) {
 // A new folder in `dir` named base_1, or base_2 when that is taken, and so on:
 // each export of PNG frames gets a folder of its own. Returns the name used.
 function makeNumberedFolder(dir, base) {
-  const clean = safeName(base);
+  const clean = safeName(fit(base));
   if (!clean) throw new Error('"' + base + '" is not a name a folder can have');
   fs.mkdirSync(dir, { recursive: true });
   for (let n = 1; n <= MAX_NUMBER; n++) {
@@ -125,8 +159,11 @@ function fingerprint(file) {
 // { name, size, sha256, copied }.
 function copyIn(dir, source, known) {
   const print = fingerprint(source);
-  const same = (known || []).find((k) => k.size === print.size && k.sha256 === print.sha256
-    && fs.existsSync(path.join(dir, k.name)));
+  // A known name is a plain file name in `dir` whose content really is the
+  // source's: the list comes from the page, so it is checked, not trusted
+  // (code and security review 2026-11-22).
+  const same = (known || []).find((k) => k && k.size === print.size && k.sha256 === print.sha256
+    && typeof k.name === 'string' && safeName(k.name) === k.name && matches(path.join(dir, k.name), print));
   if (same) return { name: same.name, ...print, copied: false };
   const name = writeNew(dir, path.basename(source), fs.readFileSync(source));
   return { name, ...print, copied: true };
@@ -151,6 +188,6 @@ function matches(file, print) {
 }
 
 module.exports = {
-  MAX_NUMBER, safeName, splitName, numbered, writeNew, makeFolder, makeNumberedFolder, writeWhole,
+  MAX_NUMBER, safeName, splitName, numbered, fit, linkFree, writeNew, makeFolder, makeNumberedFolder, writeWhole,
   fingerprint, copyIn, inside, matches, reserved,
 };

@@ -31,19 +31,32 @@ function create() {
     },
 
     canRead(file) {
-      if (typeof file !== 'string' || !path.isAbsolute(file)) return false;
+      if (typeof file !== 'string' || !path.isAbsolute(file) || oddPart(file)) return false;
       if (files.has(key(file))) return true;
-      return this.canWriteIn(path.dirname(file));
+      const root = rootOf(path.dirname(file));
+      return !!root && Files.linkFree(root, file);
     },
 
-    // Whether new files may be written in `dir`: a picked folder or a folder in it, or the projects folder.
+    // Whether new files may be written in `dir`: a picked folder or a folder in
+    // it, or the projects folder; never through a link inside it.
     canWriteIn(dir) {
-      if (typeof dir !== 'string' || !path.isAbsolute(dir)) return false;
-      if (projects && Files.inside(projects, key(dir))) return true;
-      for (const granted of folders) if (Files.inside(granted, key(dir))) return true;
-      return false;
+      if (typeof dir !== 'string' || !path.isAbsolute(dir) || oddPart(dir)) return false;
+      const root = rootOf(dir);
+      return !!root && Files.linkFree(root, dir);
     },
   };
+
+  // The granted folder (the projects folder or a picked one) that `dir` is in, or null.
+  function rootOf(dir) {
+    if (projects && Files.inside(projects, key(dir))) return projects;
+    for (const granted of folders) if (Files.inside(granted, key(dir))) return granted;
+    return null;
+  }
 }
+
+// A part of a path that ends in a dot or a space ("x.", ".. "): Windows would
+// read it as another name, and Explorer cannot remove such a folder
+// (security review 2026-11-22). "." and ".." themselves are folded by resolve.
+const oddPart = (p) => p.split(/[\\/]/).slice(1).some((part) => part && part !== '.' && part !== '..' && /[. ]$/.test(part));
 
 module.exports = { create, DROPPABLE };

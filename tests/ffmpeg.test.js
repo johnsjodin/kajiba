@@ -17,6 +17,35 @@ test('a frame rate is read from ffprobe text', () => {
   for (const bad of ['0/0', '16/0', '', null, 'abc', '-5/1', '1/-1']) assert.equal(FF.rate(bad), null, String(bad));
 });
 
+test('a run past its time is stopped and says so', async () => {
+  // node itself, waiting for ever, stands in for a FFmpeg stuck on an endless stream.
+  await assert.rejects(FF.run(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], 300), /took longer than 0 minutes and was stopped/);
+});
+
+test('a Theora export whose FFmpeg cannot run says so in its own words, with no unhandled rejection', async () => {
+  const unhandled = [];
+  const seen = (e) => unhandled.push(String(e));
+  process.on('unhandledRejection', seen);
+  const enc = FF.theora({ ffmpeg: path.join(os.tmpdir(), 'no-such-ffmpeg.exe') }, { width: 4, height: 2, fps: 8 });
+  await new Promise((r) => setTimeout(r, 200));
+  await assert.rejects(enc.frame(new Uint8Array(4 * 2 * 4)), /ENOENT/);
+  await assert.rejects(enc.finish(), /ENOENT/);
+  await new Promise((r) => setTimeout(r, 50));
+  process.off('unhandledRejection', seen);
+  assert.deepEqual(unhandled, []);
+});
+
+test('temp folders of exports cut short are swept, new ones are left', () => {
+  const old = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-ogv-'));
+  const fresh = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-ff-'));
+  const past = new Date(Date.now() - 2 * 60 * 60 * 1000);
+  fs.utimesSync(old, past, past);
+  assert.ok(FF.sweepTemp() >= 1);
+  assert.equal(fs.existsSync(old), false);
+  assert.equal(fs.existsSync(fresh), true);
+  fs.rmSync(fresh, { recursive: true, force: true });
+});
+
 test('describe takes the first video stream and says if there is sound', () => {
   const json = { streams: [
     { codec_type: 'audio' },
@@ -53,6 +82,25 @@ test('with FFmpeg: probe, MP4, WAV and Theora', { skip: !tools && 'FFmpeg is not
     assert.equal(wav.toString('ascii', 0, 4), 'RIFF');
     assert.equal(wav.readUInt32LE(24), 22050, 'its own sample rate');
     await assert.rejects(FF.toWav(tools, FIXTURE), /^Error: There is no sound in testsrc-12f-16fps\.mp4$/, 'a file with no sound says so');
+  });
+
+  await t.test('a file that points at other files is not followed', async () => {
+    // A DASH manifest named .mp4 whose BaseURL is a file the page was never given.
+    const secret = path.join(dir, 'secret.mp4');
+    fs.copyFileSync(FIXTURE, secret);
+    const dash = path.join(dir, 'dash.mp4');
+    fs.writeFileSync(dash, '<?xml version="1.0"?>\n<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" mediaPresentationDuration="PT0.75S"'
+      + ' profiles="urn:mpeg:dash:profile:isoff-on-demand:2011"><Period><AdaptationSet mimeType="video/mp4">'
+      + '<Representation id="1" bandwidth="1000" width="64" height="48"><BaseURL>file:' + secret.replace(/\\/g, '/')
+      + '</BaseURL></Representation></AdaptationSet></Period></MPD>\n');
+    await assert.rejects(FF.probe(tools, dash));
+    await assert.rejects(FF.toMp4(tools, dash));
+    // An ffconcat list named .mp4 that names a file beside it.
+    const list = path.join(dir, 'list.mp4');
+    fs.writeFileSync(list, 'ffconcat version 1.0\nfile secret.mp4\n');
+    await assert.rejects(FF.probe(tools, list));
+    // A real MP4 still opens.
+    assert.equal((await FF.probe(tools, secret)).frames, 12);
   });
 
   await t.test('raw frames become Ogg Theora with the same count and rate', async () => {
