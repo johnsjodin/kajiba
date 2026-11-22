@@ -14,6 +14,19 @@ const BACKGROUND = '#15171c'; // the pages' --bg, so no white flash while a page
 // The tests give the app a settings folder of its own, so they never touch John's.
 if (process.env.KAJIBA_USER_DATA) app.setPath('userData', process.env.KAJIBA_USER_DATA);
 
+// Test apps run out of sight: their windows are put beyond the screen's edge
+// and shown without taking the focus, so several test runs at once neither
+// cover John's screen nor take the keys from each other (2026-11-22). Chromium
+// would stop drawing a window it thinks is hidden, so that is switched off.
+const QUIET = process.env.KAJIBA_QUIET === '1';
+if (QUIET) {
+  app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+  app.commandLine.appendSwitch('disable-renderer-backgrounding');
+  app.commandLine.appendSwitch('disable-background-timer-throttling');
+  app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
+}
+const OUT_OF_SIGHT = { x: -20000, y: -20000 };
+
 protocol.registerSchemesAsPrivileged([
   { scheme: 'kajiba', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
 ]);
@@ -49,7 +62,13 @@ function guard(contents) {
   // The help pages open in a window of their own, like the new tab they had in the browser.
   contents.setWindowOpenHandler(({ url }) => {
     if (isAppAddress(url)) {
-      return { action: 'allow', overrideBrowserWindowOptions: { width: 1100, height: 900, backgroundColor: BACKGROUND, autoHideMenuBar: true, webPreferences } };
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: {
+          width: 1100, height: 900, backgroundColor: BACKGROUND, autoHideMenuBar: true, webPreferences,
+          ...(QUIET ? { ...OUT_OF_SIGHT, show: false, focusable: false } : {}),
+        },
+      };
     }
     if (/^https?:\/\//.test(url)) shell.openExternal(url);
     return { action: 'deny' };
@@ -95,15 +114,20 @@ app.on('web-contents-created', (ev, contents) => guard(contents));
 
 function createWindow() {
   const win = new BrowserWindow({
-    width: 1400,
-    height: 900,
+    width: QUIET ? 1707 : 1400,
+    height: QUIET ? 912 : 900,
     show: false,
     backgroundColor: BACKGROUND,
     title: 'Kajiba',
-    webPreferences,
+    webPreferences: { ...webPreferences, backgroundThrottling: !QUIET },
+    ...(QUIET ? { ...OUT_OF_SIGHT, focusable: false, skipTaskbar: true } : {}),
   });
-  win.maximize();
-  win.once('ready-to-show', () => win.show());
+  if (QUIET) {
+    win.once('ready-to-show', () => win.showInactive());
+  } else {
+    win.maximize();
+    win.once('ready-to-show', () => win.show());
+  }
   win.loadURL(START);
   return win;
 }
