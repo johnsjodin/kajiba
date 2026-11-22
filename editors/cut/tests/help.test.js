@@ -49,7 +49,8 @@ test('there is a help page', () => {
 test('the page has controls to explain, and this test finds them', () => {
   assert.ok(controls.length >= 30, 'only ' + controls.length + ' controls found in index.html');
   for (const id of ['btn-open', 'fps', 'trim-first', 'reverse', 'speed', 'export-format', 'btn-export']) assert.ok(controls.includes(id), id);
-  assert.strictEqual(nameOf('btn-open'), 'Add clips');
+  assert.strictEqual(nameOf('btn-open'), 'Open file');
+  assert.strictEqual(nameOf('btn-save-project-as'), 'Save project as');
   assert.strictEqual(nameOf('fps'), 'Frame rate');
   assert.strictEqual(nameOf('trim-first'), 'First frame');
   assert.strictEqual(nameOf('reverse'), 'Play this clip backwards');

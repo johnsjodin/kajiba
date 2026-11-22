@@ -10,9 +10,6 @@
   // An export of the whole sequence: smile-edit.mp4.
   const edit = (name, ext) => base(name) + '-edit.' + ext;
 
-  // A project file: smile-project.json.
-  const project = (name) => base(name) + '-project.json';
-
   // A saved frame: smile-frame007.png, numbered as the frame of the clip's file, from 1.
   const savedFrame = (name, frame) => base(name) + '-frame' + String(frame + 1).padStart(3, '0') + '.png';
 
@@ -35,7 +32,7 @@
     return text.slice(0, head) + '...' + text.slice(-(max - 3 - head));
   }
 
-  const api = { base, edit, project, savedFrame, frameFile, sheet, shorten };
+  const api = { base, edit, savedFrame, frameFile, sheet, shorten };
   root.Naming = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

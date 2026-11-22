@@ -10,6 +10,7 @@
 
   const TABLE = {
     ...Keys.COMMON,
+    ...Keys.FILES,
     play: { keys: ['Space'], does: 'Play or stop' },
     prevFrame: { keys: ['Left'], does: 'One frame back' },
     nextFrame: { keys: ['Right'], does: 'One frame forward' },
@@ -22,7 +23,6 @@
     startHere: { keys: ['I'], does: 'The current clip starts at the frame shown' },
     endHere: { keys: ['O'], does: 'The current clip ends at the frame shown' },
     remove: { keys: ['Delete'], does: 'Remove the current clip' },
-    saveFrame: { keys: ['Ctrl+S'], does: 'Save the frame shown' },
     copyFrame: { keys: ['Ctrl+C'], does: 'Copy the frame shown' },
   };
 
@@ -39,8 +39,12 @@
     'btn-start-here': 'startHere',
     'btn-end-here': 'endHere',
     'btn-remove': 'remove',
-    'btn-save-frame': 'saveFrame',
     'btn-copy-frame': 'copyFrame',
+    'btn-open': 'openFile',
+    'btn-open-project': 'openProject',
+    'btn-save-project': 'saveProject',
+    'btn-save-project-as': 'saveProjectAs',
+    'btn-export': 'export',
   };
 
   // The end of a hover text that names the action's keys: " (Ctrl+Y or Ctrl+Shift+Z)".
