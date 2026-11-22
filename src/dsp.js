@@ -116,10 +116,15 @@
     const wacc = new Float32Array(frames * hs + N);
     const maxStart = plen - N;
 
+    // Above 48 kHz the search looks at every stride-th sample, so that it costs
+    // the same per second at any rate (it grew with the square of the rate:
+    // ten seconds at 768 kHz took minutes), and then sharpens the best place
+    // sample by sample. At 48 kHz and below the stride is 1.
+    const stride = Math.max(1, Math.floor(sampleRate / 48000));
     const corr = (target, cand) => {
       let dot = 0;
       let en = 0;
-      for (let i = 0; i < hs; i += 2) {
+      for (let i = 0; i < hs; i += 2 * stride) {
         const v = mono[cand + i];
         dot += mono[target + i] * v;
         en += v * v;
@@ -138,7 +143,16 @@
         let best = corr(target, ideal) + 1e-9;
         const lo = Math.max(0, ideal - delta);
         const hi = Math.min(maxStart, ideal + delta);
-        for (let cand = lo; cand <= hi; cand++) {
+        for (let cand = lo; cand <= hi; cand += stride) {
+          const c = corr(target, cand);
+          if (c > best) {
+            best = c;
+            start = cand;
+          }
+        }
+        const centre = start;
+        for (let cand = Math.max(lo, centre - stride + 1); cand < Math.min(hi + 1, centre + stride); cand++) {
+          if (cand === centre) continue;
           const c = corr(target, cand);
           if (c > best) {
             best = c;
@@ -173,9 +187,25 @@
     return resample(stretch(chs, Math.pow(2, semitones / 12), sampleRate), n);
   }
 
+  // Bytes held by the channel arrays in `lists` (each a list of channels, such
+  // as the undo steps' sounds) that are not among `inUse`. An array that
+  // several lists share counts once.
+  function heldBytes(lists, inUse) {
+    const skip = new Set(inUse);
+    let bytes = 0;
+    for (const chs of lists) {
+      for (const ch of chs) {
+        if (skip.has(ch)) continue;
+        skip.add(ch);
+        bytes += ch.byteLength;
+      }
+    }
+    return bytes;
+  }
+
   const api = {
     replaceRange, deleteRange, crop, mapRange, reverse, gain, fade, peak,
-    resample, stretch, pitchShift,
+    resample, stretch, pitchShift, heldBytes,
   };
   root.DSP = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

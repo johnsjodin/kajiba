@@ -135,6 +135,15 @@ test('fitChannels gives the number of channels asked for', () => {
   assert.strictEqual(FX.fitChannels([l, r], 6).length, 6);
 });
 
+test('stereo into stereo keeps left and right apart', () => {
+  const l = Float32Array.from([1, 0, 0.5]);
+  const r = Float32Array.from([0, 1, -0.5]);
+  for (const out of [FX.fitChannels([l, r], 2), FX.conform([l, r], SR, 2, SR)]) {
+    assert.deepStrictEqual(Array.from(out[0]), [1, 0, 0.5]);
+    assert.deepStrictEqual(Array.from(out[1]), [0, 1, -0.5]);
+  }
+});
+
 // ---------- seamless loop ----------
 
 test('seamlessLoop is shorter by the fade and has no jump at the seam', () => {

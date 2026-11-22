@@ -55,3 +55,18 @@ test('the two boxes show each other with fixed decimals', () => {
   assert.strictEqual(Len.secondsOf(50, 3), '1.500');
   assert.strictEqual(Len.secondsOf(33.3, 3), '0.999');
 });
+
+test('lengthAfter is the whole sound once the selection has a new length', () => {
+  assert.strictEqual(Len.lengthAfter(1000, 100, 10), 1900);
+  assert.strictEqual(Len.lengthAfter(1000, 1000, 0.5), 500);
+  assert.strictEqual(Len.lengthAfter(1000, 100, 1), 1000);
+  assert.strictEqual(Len.lengthAfter(1000, 1, 0.1), 1000, 'never shorter than one sample');
+});
+
+test('pitchPeak is the longest the selection gets on the way to a new pitch', () => {
+  // Up: stretched by the pitch ratio first, then resampled back.
+  assert.strictEqual(Len.pitchPeak(1000, 100, 12), 1100);
+  assert.strictEqual(Len.pitchPeak(1000, 100, 24), 1300);
+  // Down: stretched shorter, so the sound itself is the most there is.
+  assert.strictEqual(Len.pitchPeak(1000, 100, -12), 1000);
+});

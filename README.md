@@ -25,7 +25,7 @@ Open `index.html` in Chrome (double-click it). Drop an audio file on the page or
 - Generate: sine, square, saw and triangle tones, sweeps and noise
 - Channels: make mono, make stereo, swap left and right
 - Loop playback of the selection
-- Undo and redo
+- Undo and redo (the last 50 steps, as long as the sound they hold stays within 512 MB)
 - Export to WAV (16 bit) or MP3, whole file or selection only
 - Split at silence: every piece of sound between the pauses is saved as a WAV file of its own, in a folder you choose
 

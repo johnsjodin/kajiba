@@ -40,7 +40,16 @@
   // The shortest and longest length allowed for a selection, in seconds.
   const range = (base) => ({ min: (base * MIN_FACTOR).toFixed(3), max: (base * MAX_FACTOR).toFixed(3) });
 
-  const api = { none, typed, refresh, factor, allowed, percentOf, secondsOf, range };
+  // The whole sound, in samples, once a selection of `span` samples out of
+  // `total` has been given `factor` times its length.
+  const lengthAfter = (total, span, factor) => total - span + Math.max(1, Math.round(span * factor));
+
+  // The longest the sound gets while the selection's pitch is moved by
+  // `semitones`: the selection is first stretched by the pitch ratio and then
+  // resampled back to its own length.
+  const pitchPeak = (total, span, semitones) => lengthAfter(total, span, Math.max(1, Math.pow(2, semitones / 12)));
+
+  const api = { none, typed, refresh, factor, allowed, percentOf, secondsOf, range, lengthAfter, pitchPeak };
   root.Len = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
