@@ -1,4 +1,4 @@
-/* global Seq, History, Settings, Crop, Colour, Project, Yuv, MP4, WebM, Gif, WebP */
+/* global Seq, History, Settings, Crop, Colour, Project, Naming, Output, Playback, Keys, CutKeys, Yuv, MP4, WebM, Gif, WebP */
 (function () {
   'use strict';
 
@@ -56,7 +56,7 @@
 
   const total = () => Seq.total(state.clips);
   const here = () => Seq.locate(state.clips, state.pos);
-  const baseName = (name) => name.replace(/\.[^.]+$/, '') || 'video';
+  const firstName = () => state.clips[0].source.name; // the exports are named after the first clip's file
 
   // The frame rate in use. The box always shows this value: a rate typed outside
   // 1 to 120 is brought into range and written back (fpsFromInput).
@@ -237,12 +237,10 @@
     ctx.restore();
   }
 
-  // The picture size of every export: the sequence's size at the chosen scale,
-  // kept even because H.264 needs that.
+  // The picture size of every export: the sequence's size at the chosen scale (Output.size).
   function outSize() {
     const { width, height } = size();
-    const scale = Number($('export-scale').value) || 1;
-    return { width: Math.max(2, Math.round(width * scale) & ~1), height: Math.max(2, Math.round(height * scale) & ~1) };
+    return Output.size(width, height, $('export-scale').value);
   }
 
   // Frame size and grid of the sprite sheet; grid is null when the sheet would be
@@ -426,20 +424,13 @@
     $('hold-frames').disabled = off;
     heldNow = held ? Seq.used(clip) : 0;
     renderHoldInfo();
-    // The fade in from the clip before: what was asked for, and what fits.
+    // The fade in from the clip before: the box shows what was asked for, the line what fits.
     const most = clip ? Seq.maxFade(state.clips, at.clip) : 0;
-    const fade = clip ? Seq.fadeOf(state.clips, at.clip) : 0;
     const asked = clip ? clip.fade || 0 : 0;
     $('fade-frames').disabled = off || at.clip === 0 || most === 0;
     $('fade-frames').max = String(Math.max(most, 0));
     if (document.activeElement !== $('fade-frames')) $('fade-frames').value = clip ? String(asked) : '';
-    $('fade-info').textContent = !clip ? 'Mixes the end of the clip before into the start of this one.'
-      : at.clip === 0 ? 'The first clip has no clip before it to fade from.'
-        : most === 0 ? 'One of the two clips is too short to share a frame.'
-          : fade < asked ? 'Only ' + fade + ' fit: a fade is at most half of each of the two clips.'
-            // two lines at most: with the colour box under it, a third line makes the column scroll
-            : fade ? 'Fades in from the clip before over ' + fade + (fade === 1 ? ' frame' : ' frames') + '. The sequence is ' + fade + ' shorter.'
-              : 'Mixes the end of the clip before into the start of this one. Up to ' + most + ' frames here.';
+    $('fade-info').textContent = Seq.fadeNote(state.clips, clip ? at.clip : -1);
     // The colour correction: matched against the clip before, where the two
     // meet. A matched clip that has since become the first can still be unticked.
     $('colour-match').checked = !!clip && !!clip.colour;
@@ -464,19 +455,6 @@
   function refocus(had) {
     const partner = had && had.disabled && PARTNER[had.id] ? $(PARTNER[had.id]) : null;
     if (partner && !partner.disabled) partner.focus();
-  }
-
-  function clipInfo(clip, index) {
-    if (Seq.isHold(clip)) {
-      const fadeIn = Seq.fadeOf(state.clips, index);
-      return 'frame ' + (clip.first + 1) + ' of ' + clip.frames + ', held for ' + Seq.used(clip) + ' frames' + (fadeIn ? ', fades in over ' + fadeIn : '');
-    }
-    const whole = clip.first === 0 && clip.last === clip.frames - 1;
-    const range = whole ? clip.frames + ' frames' : 'frames ' + (clip.first + 1) + ' to ' + (clip.last + 1) + ' of ' + clip.frames;
-    const speed = Seq.speedOf(clip) === 1 ? '' : ', ' + Seq.speedOf(clip) * 100 + '% speed';
-    const fade = Seq.fadeOf(state.clips, index);
-    return range + speed + (clip.reverse ? ', backwards' : '') + (fade ? ', fades in over ' + fade + (fade === 1 ? ' frame' : ' frames') : '')
-      + (clip.colour ? ', colour matched' : '');
   }
 
   function renderAll() {
@@ -511,7 +489,7 @@
       block.className = 'strip-clip';
       // As wide as the stretch where the clip is on top: up to where the next one starts.
       block.style.flex = ((i + 1 < starts.length ? starts[i + 1] : n) - starts[i]) + ' 0 0';
-      block.title = clip.source.name + ', ' + clipInfo(clip, i);
+      block.title = clip.source.name + ', ' + Seq.describe(state.clips, i);
       const label = document.createElement('span');
       label.className = 'strip-name';
       label.textContent = clip.source.name;
@@ -527,7 +505,7 @@
       name.textContent = (i + 1) + '. ' + clip.source.name;
       const info = document.createElement('span');
       info.className = 'clip-info';
-      info.textContent = clipInfo(clip, i);
+      info.textContent = Seq.describe(state.clips, i);
       button.append(name, info);
       button.title = 'Go to the start of this clip';
       button.addEventListener('click', () => { stop(); setPos(starts[i]); });
@@ -613,7 +591,7 @@
 
   function setPos(pos) {
     const n = total();
-    state.pos = n ? Math.min(n - 1, Math.max(0, Math.round(pos) || 0)) : 0;
+    state.pos = Playback.clamp(pos, n);
     renderFrame();
   }
 
@@ -635,12 +613,7 @@
   }
 
   // Bytes of decoded frames in memory; with a clip list, only what those clips use.
-  function memoryInUse(clips) {
-    const sources = clips ? new Set(clips.map((clip) => clip.source)) : live;
-    let bytes = 0;
-    for (const s of sources) bytes += s.frames.length * s.width * s.height * 4;
-    return bytes;
-  }
+  const memoryInUse = (clips) => Seq.heldBytes(clips ? clips.map((clip) => clip.source) : live);
 
   // Decodes every frame of a file into memory by seeking to the middle of each frame.
   async function decode(file, onProgress) {
@@ -664,7 +637,7 @@
       await ready;
       // A header is believed only when it fits how long the video plays (Seq.readPlan).
       const { count, rate, guessed } = Seq.readPlan(info, video.duration, fps());
-      const bytes = count * video.videoWidth * video.videoHeight * 4;
+      const bytes = Seq.frameBytes(count, video.videoWidth, video.videoHeight);
       // Removed clips kept for undo give way before a new clip is turned down, but
       // only when that makes room: a clip that is too large anyway costs no undo steps.
       // What must stay whatever happens to the undo steps: the sequence, and the
@@ -810,21 +783,17 @@
   function play() {
     const n = total();
     if (!n || state.busy) return;
-    if (state.pos >= n - 1) state.pos = 0;
+    state.pos = Playback.startFrom(state.pos, n);
     const session = { startTime: performance.now(), startPos: state.pos, raf: 0 };
     state.playing = session;
     $('btn-play').textContent = 'Stop';
     const tick = (now) => {
       if (state.playing !== session) return;
-      const count = total();
-      let pos = session.startPos + Math.floor(((now - session.startTime) * fps()) / 1000);
-      if (pos >= count) {
-        if (!$('loop').checked) {
-          setPos(count - 1);
-          stop();
-          return;
-        }
-        pos %= count;
+      const { pos, ended } = Playback.position(session.startPos, now - session.startTime, fps(), total(), $('loop').checked);
+      if (ended) {
+        setPos(pos);
+        stop();
+        return;
       }
       if (pos !== state.pos) setPos(pos);
       session.raf = requestAnimationFrame(tick);
@@ -938,7 +907,7 @@
       out.height = bitmap.height;
       out.getContext('2d').drawImage(frameImage(clip, at.frame), 0, 0);
     }
-    const name = baseName(clip.source.name) + '-frame' + String(at.frame + 1).padStart(3, '0') + '.png';
+    const name = Naming.savedFrame(clip.source.name, at.frame);
     return new Promise((resolve) => out.toBlob((blob) => resolve({ blob, name }), 'image/png'));
   }
 
@@ -1015,7 +984,7 @@
         width,
         height,
         framerate: rate,
-        bitrate: Math.max(2000000, Math.round(width * height * rate * 0.8)),
+        bitrate: Output.bitrate(width, height, rate),
         bitrateMode: 'variable',
         latencyMode: 'quality',
         ...choice.extra,
@@ -1066,7 +1035,7 @@
         if (failure) throw failure;
         const at = Seq.locate(state.clips, i);
         paintAt(ctx, 0, 0, width, height, at);
-        const timing = { timestamp: Math.round((i * 1e6) / rate), duration: Math.round(1e6 / rate) };
+        const timing = Output.timing(i, rate);
         const frame = format === 'mp4'
           ? new VideoFrame(Yuv.fromRgba(ctx.getImageData(0, 0, width, height).data, width, height, matrix), {
             format: 'I420', codedWidth: width, codedHeight: height, colorSpace: Yuv.colourSpace(matrix), ...timing,
@@ -1109,7 +1078,7 @@
     };
     const pause = () => new Promise((r) => setTimeout(r, 0)); // lets the status line update
     const gif = Gif.encoder(width, height);
-    const step = Math.max(1, Math.floor((n * width * height) / GIF_SAMPLE_PIXELS));
+    const step = Output.sampleStep(n, width, height, GIF_SAMPLE_PIXELS);
     for (let i = 0; i < n; i++) {
       gif.sample(pixelsOf(i), step);
       if (onProgress) onProgress('Choosing colours', i + 1, n);
@@ -1130,9 +1099,7 @@
   // columns x rows, frame count, frame rate.
   function sheetName(format) {
     const kind = SHEET_FORMATS[format] || SHEET_FORMATS.png;
-    const { grid } = sheetLayout();
-    const layout = grid ? grid.cols + 'x' + grid.rows + '-' : '';
-    return baseName(state.clips[0].source.name) + '-sheet-' + layout + total() + 'f-' + fps() + 'fps.' + kind.ext;
+    return Naming.sheet(firstName(), kind.ext, sheetLayout().grid, total(), fps());
   }
 
   async function buildSheet(format) {
@@ -1170,7 +1137,7 @@
       }
       const made = await build();
       const saved = await writeTarget(target, made.blob);
-      setStatus('Exported ' + saved + ' (' + made.note + ', ' + megabytes(made.blob.size) + ')');
+      setStatus('Exported ' + saved + ' (' + made.note + ', ' + Output.megabytes(made.blob.size) + ')');
     } catch (err) {
       // The save dialog creates a new file empty; a file that was there is left as
       // it was until the write is done.
@@ -1187,7 +1154,7 @@
     if (state.busy || !total()) return;
     stop();
     const text = JSON.stringify(Project.make({ clips: state.clips, fps: fps(), crop: cropNow() }), null, 2);
-    const name = baseName(state.clips[0].source.name) + '-project.json';
+    const name = Naming.project(firstName());
     try {
       const target = await pickTarget(name, 'Cut project', 'application/json', 'json');
       if (!target) return;
@@ -1198,7 +1165,6 @@
     }
   }
 
-  const megabytes = (bytes) => (bytes / 1048576).toFixed(bytes < 10485760 ? 1 : 0) + ' MB';
   const framesNote = () => {
     const { width, height } = outSize();
     return total() + ' frames of ' + width + ' × ' + height + ' at ' + fps() + ' fps';
@@ -1206,14 +1172,14 @@
 
   function exportVideo(format) {
     const kind = VIDEO_FORMATS[format];
-    return runExport(baseName(state.clips[0].source.name) + '-edit.' + format, async () => ({
+    return runExport(Naming.edit(firstName(), format), async () => ({
       blob: await buildVideo(format, (done, n) => setStatus('Encoding frame ' + done + ' of ' + n)),
       note: framesNote(),
     }), kind.label + ' video', kind.mime, format);
   }
 
   function exportGif() {
-    return runExport(baseName(state.clips[0].source.name) + '-edit.gif', async () => ({
+    return runExport(Naming.edit(firstName(), 'gif'), async () => ({
       blob: await buildGif((what, done, n) => setStatus(what + ' ' + done + ' of ' + n)),
       note: framesNote(),
     }), 'GIF animation', 'image/gif', 'gif');
@@ -1253,13 +1219,13 @@
   }
 
   function exportWebp(lossless) {
-    return runExport(baseName(state.clips[0].source.name) + '-edit.webp', async () => ({
+    return runExport(Naming.edit(firstName(), 'webp'), async () => ({
       blob: await buildWebp(lossless, (done, n) => setStatus('Encoding frame ' + done + ' of ' + n)),
       note: framesNote() + (lossless ? ', lossless' : ''),
     }), 'WebP animation', 'image/webp', 'webp');
   }
 
-  const frameFileName = (i, n) => baseName(state.clips[0].source.name) + '-' + String(i + 1).padStart(Math.max(4, String(n).length), '0') + '.png';
+  const frameFileName = (i, n) => Naming.frameFile(firstName(), i, n);
 
   // Saves every frame of the sequence as its own PNG file in a folder the user
   // picks. The folder is asked for first, while the click still counts.
@@ -1331,7 +1297,7 @@
         const { width, height } = outSize();
         // A long clip name is cut here; the files get the whole name.
         const first = frameFileName(0, n);
-        const shown = first.length > 28 ? first.slice(0, 12) + '...' + first.slice(-13) : first;
+        const shown = Naming.shorten(first, 28);
         return n + ' PNG files of ' + width + ' × ' + height + ' in a folder you choose, ' + shown + ' and up. Files with those names are replaced.';
       },
     },
@@ -1399,14 +1365,14 @@
   });
   for (const id of ['crop-x', 'crop-y', 'crop-w', 'crop-h']) {
     $(id).addEventListener('change', () => {
-      const typed = ['crop-x', 'crop-y', 'crop-w', 'crop-h'].map((field) => $(field).value.trim());
-      if (typed.some((v) => v === '' || !Number.isFinite(Number(v)))) {
+      const typed = Crop.typed($('crop-x').value, $('crop-y').value, $('crop-w').value, $('crop-h').value);
+      if (!typed) {
         $(id).blur();
         renderAll();
         setStatus('The crop is four numbers of pixels. It is unchanged.');
         return;
       }
-      setCrop({ x: Number(typed[0]), y: Number(typed[1]), w: Number(typed[2]), h: Number(typed[3]) });
+      setCrop(typed);
     });
   }
   $('btn-crop-reset').addEventListener('click', () => setCrop(null));
@@ -1452,15 +1418,16 @@
   $('reverse').addEventListener('change', () => editCurrent((clip) => ({ ...clip, reverse: $('reverse').checked })));
   $('speed').addEventListener('change', () => editCurrent((clip) => Seq.withSpeed(clip, Number($('speed').value))));
   $('fade-frames').addEventListener('change', () => {
-    const typed = $('fade-frames').value.trim();
+    const at = here();
+    const faded = at ? Seq.fadeTyped(state.clips[at.clip], $('fade-frames').value) : null;
     $('fade-frames').blur();
-    if (typed === '' || !Number.isFinite(Number(typed))) {
+    if (!faded) {
       trimShown = '';
       renderFrame();
       setStatus('A fade is a number of frames. It is unchanged.');
       return;
     }
-    editCurrent((clip) => Seq.withFade(clip, Number(typed)));
+    editCurrent(() => faded);
   });
   // Colour match: the clip before as it is shown (with its own correction, so a
   // chain of clips lines up) against this clip's file, since the correction
@@ -1475,15 +1442,14 @@
       setStatus(clip.source.name + ' is shown as its file again.');
       return;
     }
-    const before = at.clip > 0 ? state.clips[at.clip - 1] : null;
-    const colour = before
-      ? Colour.match(statsOf(clip.source.frames[Seq.ends(clip).first]), statsOf(frameImage(before, Seq.ends(before).last)))
+    const pair = Seq.matchFrames(state.clips, at.clip);
+    const colour = pair
+      ? Colour.match(statsOf(clip.source.frames[pair.frame]), statsOf(frameImage(state.clips[pair.before], pair.beforeFrame)))
       : null;
     editCurrent((c) => ({ ...c, colour }));
     trimShown = '';
     renderFrame(); // the box goes back to unticked when there was nothing to correct
-    setStatus(colour ? 'Matched ' + clip.source.name + ' to the clip before: ' + Colour.describe(colour) + '.'
-      : 'The two clips already match where they meet. Nothing was changed.');
+    setStatus(Colour.matchNote(clip.source.name, colour));
   });
   $('hold-frames').addEventListener('input', renderHoldInfo);
   $('btn-hold').addEventListener('click', holdCurrent);
@@ -1498,7 +1464,7 @@
 
   function stripPos(ev) {
     const box = strip.getBoundingClientRect();
-    return Math.floor(((ev.clientX - box.left) / box.width) * total());
+    return Playback.stripPos(ev.clientX, box.left, box.width, total());
   }
 
   let scrubbing = false;
@@ -1528,35 +1494,58 @@
   const wantsSpace = (ev) => (ev.target instanceof HTMLInputElement && ev.target.type === 'checkbox')
     || ev.target instanceof HTMLSelectElement || ev.target.tagName === 'SUMMARY';
 
+  const numberBox = (ev) => ev.target instanceof HTMLInputElement && ev.target.type === 'number';
+  // A button, tick box or heading keeps the focus after a click; Delete there is
+  // not meant for the sequence (the same rule as in Bloom and Wave).
+  const onControl = (ev) => ev.target instanceof Element && !!ev.target.closest('button, input, select, summary, a');
+  const BIG_STEP = 10; // frames a Shift+arrow steps
+
+  // Moves the playhead with the keyboard: stops playback, and keeps the page from scrolling.
+  const moveTo = (ev, pos) => { ev.preventDefault(); stop(); setPos(pos); };
+
+  // Which shortcut a key press is comes from the table in keys.js; whether it
+  // may be taken here is decided below. Space has a listener of its own (onSpace).
   window.addEventListener('keydown', (ev) => {
-    const ctrl = ev.ctrlKey || ev.metaKey;
-    const key = ev.key.toLowerCase();
-    if (ctrl && key === 's') {
+    const action = Keys.action(CutKeys.TABLE, ev);
+    if (!action || action === 'play') return;
+    if (action === 'help') {
+      // with or without clips loaded, and also from a number box
+      ev.preventDefault();
+      $('btn-help').click();
+      return;
+    }
+    if (action === 'saveFrame') {
       ev.preventDefault(); // never the browser's own Save page
       if (!state.busy && total()) saveFrame();
       return;
     }
     // Only a number box has an undo of its own to keep.
-    if (ctrl && (key === 'z' || key === 'y') && !(ev.target instanceof HTMLInputElement && ev.target.type === 'number')) {
+    if ((action === 'undo' || action === 'redo') && !numberBox(ev)) {
       ev.preventDefault();
-      if (key === 'y' || ev.shiftKey) redo();
+      if (action === 'redo') redo();
       else undo();
       return;
     }
     if (state.busy || !total()) return;
-    if (ctrl && key === 'c' && !typing(ev) && !String(window.getSelection())) {
+    if (action === 'copyFrame') {
+      if (typing(ev) || String(window.getSelection())) return; // the box's or the selected text's own copy
       ev.preventDefault();
       copyFrame();
       return;
     }
-    if (ctrl || ev.altKey || typing(ev)) return;
-    const step = ev.shiftKey ? 10 : 1;
-    if (ev.key === 'ArrowLeft') { ev.preventDefault(); stop(); setPos(state.pos - step); }
-    else if (ev.key === 'ArrowRight') { ev.preventDefault(); stop(); setPos(state.pos + step); }
-    else if (ev.key === 'Home') { ev.preventDefault(); stop(); setPos(0); }
-    else if (ev.key === 'End') { ev.preventDefault(); stop(); setPos(total() - 1); }
-    else if (ev.key.toLowerCase() === 'i') $('btn-start-here').click();
-    else if (ev.key.toLowerCase() === 'o') $('btn-end-here').click();
+    // A number box and a drop-down use the arrows, Home, End, Delete and letters themselves.
+    if (typing(ev)) return;
+    if (action === 'prevFrame') moveTo(ev, state.pos - 1);
+    else if (action === 'nextFrame') moveTo(ev, state.pos + 1);
+    else if (action === 'back') moveTo(ev, state.pos - BIG_STEP);
+    else if (action === 'forward') moveTo(ev, state.pos + BIG_STEP);
+    else if (action === 'first') moveTo(ev, 0);
+    else if (action === 'last') moveTo(ev, total() - 1);
+    else if (action === 'clipStart') moveTo(ev, Seq.clipEdge(state.clips, state.pos, -1));
+    else if (action === 'clipEnd') moveTo(ev, Seq.clipEdge(state.clips, state.pos, 1));
+    else if (action === 'startHere') $('btn-start-here').click();
+    else if (action === 'endHere') $('btn-end-here').click();
+    else if (action === 'remove' && !onControl(ev)) { ev.preventDefault(); removeCurrent(); }
   });
 
   // A tick box that was clicked with the mouse gives the focus up again, so that
@@ -1578,18 +1567,11 @@
     if (byMouse && ev.target instanceof HTMLSelectElement) ev.target.blur();
   });
 
-  // F1 opens the help page in a new tab, with or without clips loaded.
-  window.addEventListener('keydown', (ev) => {
-    if (ev.key !== 'F1') return;
-    ev.preventDefault();
-    $('btn-help').click();
-  });
-
   // Space is play/stop wherever nothing else needs it: a tick box and a drop-down
   // with keyboard focus keep it, everything else gives it up. Swallowing both keydown and keyup keeps
   // a focused button from also being clicked.
   function onSpace(ev) {
-    if (ev.code !== 'Space' || wantsSpace(ev)) return;
+    if (Keys.action(CutKeys.TABLE, ev) !== 'play' || wantsSpace(ev)) return;
     ev.preventDefault();
     ev.stopPropagation();
     if (ev.type === 'keydown' && !ev.repeat && total() && !state.busy) state.playing ? stop() : play();

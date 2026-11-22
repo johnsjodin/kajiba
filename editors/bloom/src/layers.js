@@ -21,14 +21,14 @@
       && width >= 1 && height >= 1 && width <= MAX_SIDE && height <= MAX_SIDE;
   }
 
-  // Control characters, zero-width characters and text direction marks, by code point.
-  const invisible = (c) => c <= 0x1f || (c >= 0x7f && c <= 0x9f) || (c >= 0x200b && c <= 0x200f)
-    || (c >= 0x2028 && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069) || c === 0x061c || c === 0xfeff;
+  // What counts as an invisible character is decided in values.js, which the
+  // page loads first (in node it is fetched here).
+  const Values = root.Values || require('./values.js');
 
   // A layer name fit to show: no control characters, single spaces, not too long.
   function cleanName(text, fallback) {
     const name = String(text === undefined || text === null ? '' : text)
-      .replace(/./gsu, (ch) => (invisible(ch.codePointAt(0)) ? ' ' : ch))
+      .replace(/./gsu, (ch) => (Values.invisible(ch.codePointAt(0)) ? ' ' : ch))
       .replace(/\s+/g, ' ')
       .trim();
     // Cut by whole characters, so that an emoji at the end is not cut in half.

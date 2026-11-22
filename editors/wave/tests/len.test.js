@@ -70,3 +70,12 @@ test('pitchPeak is the longest the selection gets on the way to a new pitch', ()
   // Down: stretched shorter, so the sound itself is the most there is.
   assert.strictEqual(Len.pitchPeak(1000, 100, -12), 1000);
 });
+
+test('a redraw writes the boxes again only for another length, so half-typed seconds stay', () => {
+  // "0" typed on the way to "0.5" is no length yet, but it is what the box must keep showing.
+  assert.strictEqual(Len.stale(Len.typed('0', 2), 2), false);
+  assert.strictEqual(Len.stale(Len.none(2), 2), false);
+  assert.strictEqual(Len.stale(Len.typed('1.5', 2), 2), false);
+  assert.strictEqual(Len.stale(Len.none(2), 3), true, 'another selection');
+  assert.strictEqual(Len.stale(Len.none(0), 2), true, 'the first sound opened');
+});

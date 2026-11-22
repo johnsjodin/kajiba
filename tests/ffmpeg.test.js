@@ -1,0 +1,71 @@
+'use strict';
+// FFmpeg's part: the pure readers always, the real program when it is installed.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const FF = require('../main/ffmpeg.js');
+
+const tools = FF.locate(null);
+const FIXTURE = path.join(__dirname, '..', 'editors', 'cut', 'tests', 'fixtures', 'testsrc-12f-16fps.mp4');
+
+test('a frame rate is read from ffprobe text', () => {
+  assert.equal(FF.rate('16/1'), 16);
+  assert.equal(FF.rate('30000/1001'), 30000 / 1001);
+  assert.equal(FF.rate('24'), 24);
+  for (const bad of ['0/0', '16/0', '', null, 'abc', '-5/1', '1/-1']) assert.equal(FF.rate(bad), null, String(bad));
+});
+
+test('describe takes the first video stream and says if there is sound', () => {
+  const json = { streams: [
+    { codec_type: 'audio' },
+    { codec_type: 'video', nb_read_frames: '81', avg_frame_rate: '16/1', r_frame_rate: '16/1', width: 832, height: 480 },
+  ], format: { duration: '5.062500' } };
+  assert.deepEqual(FF.describe(json), { frames: 81, fps: 16, width: 832, height: 480, seconds: 5.0625, audio: true });
+  assert.deepEqual(FF.describe({ streams: [{ codec_type: 'audio' }], format: { duration: '2' } }), { frames: null, fps: null, width: null, height: null, seconds: 2, audio: true });
+  assert.deepEqual(FF.describe(null), { frames: null, fps: null, width: null, height: null, seconds: null, audio: false });
+  assert.equal(FF.describe({ streams: [{ codec_type: 'video', nb_read_frames: 'N/A', avg_frame_rate: '0/0', r_frame_rate: '25/1' }] }).fps, 25, 'r_frame_rate when the average is unknown');
+});
+
+test('with FFmpeg: probe, MP4, WAV and Theora', { skip: !tools && 'FFmpeg is not installed' }, async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-fftest-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  await t.test('probe counts the frames', async () => {
+    const info = await FF.probe(tools, FIXTURE);
+    assert.deepEqual([info.frames, info.fps, info.audio], [12, 16, false]);
+  });
+
+  await t.test('a WebM becomes an MP4 with every frame', async () => {
+    const webm = path.join(dir, 'a.webm');
+    await FF.run(tools.ffmpeg, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=64x48:rate=10', '-frames:v', '7', '-c:v', 'libvpx-vp9', webm]);
+    const mp4 = path.join(dir, 'a.mp4');
+    fs.writeFileSync(mp4, await FF.toMp4(tools, webm));
+    const info = await FF.probe(tools, mp4);
+    assert.deepEqual([info.frames, info.fps, info.width, info.height], [7, 10, 64, 48]);
+  });
+
+  await t.test('the sound of a file comes out as WAV', async () => {
+    const withSound = path.join(dir, 's.mp4');
+    await FF.run(tools.ffmpeg, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=22050:duration=0.5', '-c:a', 'aac', withSound]);
+    const wav = await FF.toWav(tools, withSound);
+    assert.equal(wav.toString('ascii', 0, 4), 'RIFF');
+    assert.equal(wav.readUInt32LE(24), 22050, 'its own sample rate');
+    await assert.rejects(FF.toWav(tools, FIXTURE), /./, 'a file with no sound says so');
+  });
+
+  await t.test('raw frames become Ogg Theora with the same count and rate', async () => {
+    const enc = FF.theora(tools, { width: 32, height: 16, fps: 16 });
+    for (let i = 0; i < 9; i++) await enc.frame(new Uint8Array(32 * 16 * 4).fill(i * 20));
+    const ogv = path.join(dir, 'a.ogv');
+    fs.writeFileSync(ogv, await enc.finish());
+    const info = await FF.probe(tools, ogv);
+    assert.deepEqual([info.frames, info.fps, info.width, info.height], [9, 16, 32, 16]);
+    assert.throws(() => FF.theora(tools, { width: 31, height: 16, fps: 16 }), /even sides/);
+    assert.throws(() => FF.theora(tools, { width: 32, height: 16, fps: 0 }), /frame rate/);
+    const bad = FF.theora(tools, { width: 32, height: 16, fps: 16 });
+    await assert.rejects(bad.frame(new Uint8Array(5)), /must be 2048 bytes/);
+    bad.cancel();
+  });
+});

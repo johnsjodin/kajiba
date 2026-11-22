@@ -4,8 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cut: Help</title>
+<link rel="stylesheet" href="../../shared/theme.css">
 <link rel="stylesheet" href="styles.css">
-<link rel="stylesheet" href="help.css">
+<link rel="stylesheet" href="../../shared/help.css">
 </head>
 <body>
 <header>
@@ -78,7 +79,7 @@
     <p class="example"><b>Example:</b> add <code>smile.mp4</code> and then <code>laugh.mp4</code>, and the sequence plays the smile and then the laugh.</p></dd>
 
   <dt data-for="btn-undo btn-redo">Undo, Redo</dt>
-  <dd>Take the last step back, or put it in again (<kbd>Ctrl</kbd>+<kbd>Z</kbd>, <kbd>Ctrl</kbd>+<kbd>Y</kbd>). Adding, removing, moving, trimming, turning, speeding, holding, fading and cropping are all steps. Removed clips that only an undo step still needs may take up to 512 MB; past that, the oldest steps are let go.</dd>
+  <dd>Take the last step back (<kbd>Ctrl</kbd>+<kbd>Z</kbd>), or put it in again (<kbd>Ctrl</kbd>+<kbd>Y</kbd> or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd>). Adding, removing, moving, trimming, turning, speeding, holding, fading and cropping are all steps. Removed clips that only an undo step still needs may take up to 512 MB; past that, the oldest steps are let go.</dd>
 
   <dt data-for="btn-open-project btn-save-project">Open project, Save project</dt>
   <dd><span class="ui">Save project</span> writes the clip list to a small file: which clips, in which order, with their trims, speeds, holds, fades, colour matches, the crop and the frame rate. The videos are not in it, so keep them, under the same names. <span class="ui">Open project</span> reads such a file and asks for the videos it names; drop the project file and its videos on the page together to open it in one go. While a project waits for its videos the button reads Cancel project.
@@ -104,7 +105,7 @@
     <p class="example"><b>Example:</b> duplicate a blink three times to make her blink three times in a row.</p></dd>
 
   <dt data-for="btn-remove">Remove</dt>
-  <dd>Takes the current clip out of the sequence. The file is not touched.</dd>
+  <dd>Takes the current clip out of the sequence (<kbd>Delete</kbd>). The file is not touched, and <kbd>Ctrl</kbd>+<kbd>Z</kbd> brings the clip back.</dd>
 
   <dt data-for="btn-out-back">Out and back</dt>
   <dd>Adds a copy after the current clip that plays the same frames the other way, back to where the clip started. The turning frame is not shown twice, and neither is the first frame, so the pair can loop without a stutter. The clip must use at least three frames.
@@ -115,7 +116,7 @@
 <p>Shows what the program that made the current clip wrote into its file: the prompt, the seed, the steps and the rest. Forge writes this into every MP4 it makes. A clip from somewhere else usually has nothing here. There is nothing to click: it is for reading and for copying a seed or a prompt.</p>
 
 <h3 id="ref-picture">The picture and the strip</h3>
-<p>The strip under the picture is the whole sequence. Each clip has a block as wide as its share of the sequence, with small pictures of its frames, and the red line is the playhead. Click or drag in the strip to move.</p>
+<p>The strip under the picture is the whole sequence. Each clip has a block as wide as its share of the sequence, with small pictures of its frames, and the red line is the playhead. Click or drag in the strip to move. <kbd>Up</kbd> and <kbd>Down</kbd> jump between clips: <kbd>Up</kbd> goes to the first frame of the clip you are in, and pressed again to the first frame of the clip before; <kbd>Down</kbd> goes to the last frame of the clip, and then to the last frame of the next.</p>
 <dl class="ref">
   <dt data-for="btn-play">Play</dt>
   <dd>Plays from the frame shown, at the frame rate in the top bar (<kbd>Space</kbd>). While it plays the button reads Stop.</dd>
@@ -138,7 +139,7 @@
 <p>Which of the file's frames the current clip uses. Frames count from 1.</p>
 <dl class="ref">
   <dt data-for="trim-first trim-last">First frame, Last frame</dt>
-  <dd>The first and the last frame of the file that the clip uses. Type a number and press <kbd>Enter</kbd>.
+  <dd>The first and the last frame of the file that the clip uses. Type a number and press <kbd>Enter</kbd>, or leave the box.
     <p class="example"><b>Example:</b> a clip of 81 frames where she starts talking at frame 62: set Last frame to 60.</p></dd>
 
   <dt data-for="btn-start-here btn-end-here">Start here, End here</dt>
@@ -172,7 +173,7 @@
 <p>How the current clip meets the clip before it. Neither can be used on the first clip.</p>
 <dl class="ref">
   <dt data-for="fade-frames">Frames shared with the clip before</dt>
-  <dd>The end of the clip before and the start of this clip are shown mixed for this many frames: the one fades out while the other fades in. The sequence gets that many frames shorter. A fade is at most half of each of the two clips. 0 is a plain cut.
+  <dd>The end of the clip before and the start of this clip are shown mixed for this many frames: the one fades out while the other fades in. The sequence gets that many frames shorter. A fade is at most half of each of the two clips. 0 is a plain cut. Type a number and press <kbd>Enter</kbd>, or leave the box.
     <p class="example"><b>Example:</b> two clips that almost fit, with a small jump in the hair where they meet: 4 frames hides the jump.</p></dd>
 
   <dt data-for="colour-match">Match colour to the clip before</dt>
@@ -305,14 +306,21 @@
 <table>
   <tr><th>Key</th><th>Does</th></tr>
   <tr><td><kbd>Space</kbd></td><td>Play or stop. A tick box or a list that you reached with <kbd>Tab</kbd> keeps Space for itself.</td></tr>
-  <tr><td><kbd>Left</kbd>, <kbd>Right</kbd></td><td>One frame back or forward. With <kbd>Shift</kbd>: ten frames.</td></tr>
+  <tr><td><kbd>Left</kbd>, <kbd>Right</kbd></td><td>One frame back or forward.</td></tr>
+  <tr><td><kbd>Shift</kbd>+<kbd>Left</kbd>, <kbd>Shift</kbd>+<kbd>Right</kbd></td><td>Ten frames back or forward.</td></tr>
+  <tr><td><kbd>Up</kbd></td><td>The first frame of the clip you are in; pressed again, the first frame of the clip before. A clip that fades in starts where its fade starts.</td></tr>
+  <tr><td><kbd>Down</kbd></td><td>The last frame of the clip you are in; pressed again, the last frame of the next clip.</td></tr>
   <tr><td><kbd>Home</kbd>, <kbd>End</kbd></td><td>The first and the last frame of the sequence.</td></tr>
   <tr><td><kbd>I</kbd>, <kbd>O</kbd></td><td>The current clip starts, or ends, at the frame shown.</td></tr>
-  <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd>, <kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>Undo, redo.</td></tr>
+  <tr><td><kbd>Delete</kbd></td><td>Remove the current clip, as the Remove button does.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>Undo.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>Y</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td>Redo.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>Save the frame shown.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd></td><td>Copy the frame shown.</td></tr>
+  <tr><td><kbd>Enter</kbd></td><td>In a number box: use the number typed, as leaving the box does. Frame rate, First frame, Last frame, the fade and the crop change at once; the Frames box under Hold waits for Hold this frame.</td></tr>
   <tr><td><kbd>F1</kbd></td><td>Open this page.</td></tr>
 </table>
+<p>While you type in a number box, the arrows, <kbd>Home</kbd>, <kbd>End</kbd>, <kbd>Delete</kbd> and the letters work in the box, and <kbd>Ctrl</kbd>+<kbd>Z</kbd> and <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo and redo the typing. In a list (Speed, Scale, Format) the arrows and letters pick an entry.</p>
 <p>With the mouse: click or drag the strip to move through the sequence, click a clip in the list to go to it, and, with the Crop group open, drag in the picture to mark the part to keep. Rest the pointer on any button, box or heading to read what it does.</p>
 
 <h2 id="limits">Limits</h2>

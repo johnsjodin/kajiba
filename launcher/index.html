@@ -4,12 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kajiba</title>
+<link rel="stylesheet" href="../shared/theme.css">
 <link rel="stylesheet" href="launcher.css">
 </head>
 <body>
 <main>
   <h1 title="The smithy: three small editors for game material">Kajiba</h1>
-  <p class="lede">Pick an editor.</p>
+  <p class="lede">Pick an editor, or a project to go on with.</p>
   <nav class="editors" aria-label="Editors">
     <a id="open-cut" class="editor" href="../editors/cut/index.html" title="Join short video clips, trim and turn them, and export a video, an animated image or a sprite sheet (1)">
       <span class="name">Cut</span>
@@ -24,7 +25,34 @@
       <span class="what">Sounds: cut, trim silence, change length and pitch, add echo, loop.</span>
     </a>
   </nav>
+
+  <section id="projects" aria-labelledby="projects-heading">
+    <div class="projects-head">
+      <h2 id="projects-heading" title="A project is one goal, such as a character laughing: the picture, the clips and the sounds for it, in one folder">Projects</h2>
+      <span id="projects-root" class="root"></span>
+      <button id="btn-change-root" type="button" hidden title="Pick another folder for Kajiba's projects. The projects already made stay where they are.">Change folder</button>
+    </div>
+
+    <div id="first-run" class="first-run" hidden>
+      <p>Where should Kajiba keep its projects? Each project gets a folder there, with one folder inside for each editor.</p>
+      <div class="row">
+        <button id="btn-default-root" class="primary" type="button" title="Keep the projects in a folder called projects in your Documents folder">Use <span id="default-root"></span></button>
+        <button id="btn-pick-root" type="button" title="Pick the folder for the projects yourself">Choose a folder</button>
+      </div>
+    </div>
+
+    <form id="new-project" class="new-project" hidden>
+      <label for="project-name" title="The name of the new project's folder, for example Ada laughing">New project</label>
+      <input id="project-name" type="text" maxlength="120" placeholder="Ada laughing" title="The name of the new project's folder, for example Ada laughing" autocomplete="off">
+      <button id="btn-create" type="submit" title="Make the project's folder. Open it in an editor from the list below.">Create</button>
+    </form>
+
+    <ul id="project-list" class="project-list" aria-label="Projects, newest first"></ul>
+    <p id="projects-note" class="note" role="status"></p>
+  </section>
 </main>
+<script src="../shared/session.js"></script>
+<script src="projects.js"></script>
 <script src="launcher.js"></script>
 </body>
 </html>

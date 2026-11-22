@@ -1,0 +1,58 @@
+// Bloom's shortcuts, as a table (see shared/keys.js): { action: { keys, does } }.
+// The keydown handler in app.js asks Keys.action(BLOOM_KEYS, ev) which action
+// a key press is, and tests/help.test.js holds the help page's keyboard
+// section to the same table. They follow Photoshop (docs/design.md,
+// "Kortkommandon"). Mouse parts are written Click and Wheel; the help writes
+// them in lower case. No browser APIs; runs in node tests.
+(function (root) {
+  'use strict';
+
+  const Keys = root.Keys || require('../../../shared/keys.js');
+
+  const BLOOM_KEYS = {
+    ...Keys.COMMON,
+    save: { keys: ['Ctrl+S'], does: 'Save the picture' },
+    copy: { keys: ['Ctrl+C'], does: 'Copy the picture' },
+    // The browser's paste event does the pasting; the key is here for the help and the clash test.
+    paste: { keys: ['Ctrl+V'], does: 'Paste a picture' },
+    selectAll: { keys: ['Ctrl+A'], does: 'Select all' },
+    deselect: { keys: ['Ctrl+D'], does: 'Deselect' },
+    fit: { keys: ['Ctrl+0'], does: 'Show the whole picture' },
+    actualSize: { keys: ['Ctrl+1'], does: 'Show the picture at 100%' },
+    // The tools, named as in app.js's TOOLS.
+    brush: { keys: ['B'], does: 'Brush' },
+    eraser: { keys: ['E'], does: 'Eraser' },
+    pipette: { keys: ['I'], does: 'Pipette' },
+    move: { keys: ['V'], does: 'Move' },
+    select: { keys: ['M'], does: 'Select' },
+    lasso: { keys: ['L'], does: 'Lasso' },
+    crop: { keys: ['C'], does: 'Crop' },
+    pick: { keys: ['Alt+Click'], does: 'With the Brush or the Eraser: pick up the colour under the pointer' },
+    peek: { keys: ['H'], does: 'Compare: the picture without the active layer, and with it again' },
+    brushSmaller: { keys: ['['], does: 'Smaller brush' },
+    brushLarger: { keys: [']'], does: 'Larger brush' },
+    brushSize: { keys: ['Alt+Wheel'], does: 'Smaller or larger brush, by the step of [ and ]' },
+    // '=' is the '+' key without Shift on an English keyboard.
+    zoomIn: { keys: ['+', '='], does: 'Zoom in' },
+    zoomOut: { keys: ['-'], does: 'Zoom out' },
+    // A pinch on a touchpad reaches the page as Ctrl+wheel: it zooms too.
+    zoom: { keys: ['Wheel', 'Ctrl+Wheel'], does: 'Zoom around the pointer' },
+    apply: { keys: ['Enter'], does: 'Apply what is only shown, or crop' },
+    cancel: { keys: ['Escape'], does: 'Drop what is only shown, the crop rectangle or the selection; then close a menu' },
+    clear: { keys: ['Delete', 'Backspace'], does: 'Rub out what is selected' },
+    // Held down; app.js follows the key itself (onSpace), whatever modifiers come and go meanwhile.
+    pan: { keys: ['Space'], does: 'Held: drag to move the view' },
+  };
+
+  // The action a turn of the mouse wheel is, with the modifiers held: written
+  // as a key press called Wheel, so Keys.action finds it in the table. Shift is
+  // left out, as for every key that is not a letter.
+  function wheel(table, ev) {
+    return Keys.action(table, { key: 'Wheel', ctrlKey: !!ev.ctrlKey, metaKey: !!ev.metaKey, altKey: !!ev.altKey, shiftKey: !!ev.shiftKey });
+  }
+
+  const api = { BLOOM_KEYS, wheel };
+  root.BLOOM_KEYS = BLOOM_KEYS;
+  root.BloomKeys = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

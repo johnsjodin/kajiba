@@ -231,6 +231,24 @@ test('a two-pixel rim fades in steps, and the second pixel only when the first o
   assert.ok(Math.abs(out[4 * 4 + 3] - 179) <= 6, 'second ' + out[4 * 4 + 3]);
 });
 
+test('thin stripes in the key colour do not fill the heap: the outline is marked, not listed', () => {
+  // Every other column is the key colour, so nearly every pixel is outline. The
+  // outline was kept in lists of numbers, which the memory guard did not count:
+  // over a gigabyte at 8192 x 8192 (security review 2026-11-22).
+  // At 2048 x 2048 the lists took about 68 MB of heap; the marks take none of it.
+  const w = 2048;
+  const h = 2048;
+  const src = new Uint8ClampedArray(w * h * 4);
+  for (let p = 0; p < w * h; p++) src.set(p % 2 ? [0, 200, 0, 255] : [30, 30, 30, 255], p * 4);
+  const settings = { ...Matte.defaults(), key: { r: 0, g: 200, b: 0 }, mode: 'edges', softness: 10, tolerance: 12 };
+  const before = process.memoryUsage().heapUsed;
+  const out = Matte.apply(src, w, h, settings);
+  const grew = process.memoryUsage().heapUsed - before;
+  assert.ok(grew < 16 * 1048576, 'the heap grew ' + Math.round(grew / 1048576) + ' MB');
+  assert.equal(out[(1 * 4) + 3], 0, 'a key-coloured column goes');
+  assert.ok(out[(1024 * w + 1024) * 4 + 3] > 0, 'a dark column stays, at least in part');
+});
+
 test('a pixel that is no mix of the background and its neighbours is left alone', () => {
   // A white ribbon beside black hair: white is not on the way from green to black.
   const ribbon = onGreen([WHITE, BLACK, BLACK]);

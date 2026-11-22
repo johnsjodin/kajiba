@@ -1,0 +1,103 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const Projects = require('../main/projects.js');
+const Files = require('../main/files.js');
+
+function tempRoot(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-projects-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+test('a project is a folder with a folder per editor and the editor own project.json', (t) => {
+  const root = tempRoot(t);
+  assert.equal(Projects.create(root, 'Ada skrattar'), 'Ada skrattar');
+  const video = Projects.editorDir(root, 'Ada skrattar', 'cut');
+  assert.equal(video, path.join(root, 'Ada skrattar', 'video'));
+  assert.equal(Projects.editorDir(root, 'Ada skrattar', 'bloom'), path.join(root, 'Ada skrattar', 'image'));
+  assert.equal(Projects.editorDir(root, 'Ada skrattar', 'wave'), path.join(root, 'Ada skrattar', 'audio'));
+  assert.equal(Projects.load(root, 'Ada skrattar', 'cut'), null, 'no project file yet');
+  Projects.save(root, 'Ada skrattar', 'cut', { app: 'cut', clips: [1, 2] });
+  assert.deepEqual(Projects.load(root, 'Ada skrattar', 'cut'), { app: 'cut', clips: [1, 2] });
+  assert.equal(Projects.load(root, 'Ada skrattar', 'wave'), null, 'each editor its own file');
+  assert.deepEqual(fs.readdirSync(video), ['project.json'], 'no half-written file left beside it');
+});
+
+test('a project name in use is refused, and so is one Windows would not take', (t) => {
+  const root = tempRoot(t);
+  Projects.create(root, 'Ada');
+  assert.throws(() => Projects.create(root, 'Ada'), /already a project called Ada/);
+  for (const bad of ['', 'a/b', '..', 'con', 'x?', 'dot.']) assert.throws(() => Projects.create(root, bad), /cannot be a folder name/, bad);
+});
+
+test('no project name leads out of the projects folder', (t) => {
+  const root = tempRoot(t);
+  for (const bad of ['..', '../x', 'a\\..\\..', '.', 'C:\\Windows', '']) {
+    assert.throws(() => Projects.editorDir(root, bad, 'cut'), /not a name a project can have/, bad);
+    assert.throws(() => Projects.load(root, bad, 'cut'), /not a name/, bad);
+  }
+  assert.throws(() => Projects.editorDir(root, 'Ada', 'photoshop'), /No editor called photoshop/);
+  assert.throws(() => Projects.editorDir(root, 'Ada', '__proto__'), /No editor called/);
+});
+
+test('list gives the projects newest first, with the editors that have a project in them', (t) => {
+  const root = tempRoot(t);
+  assert.deepEqual(Projects.list(path.join(root, 'missing')), []);
+  Projects.create(root, 'Old');
+  Projects.create(root, 'New');
+  fs.mkdirSync(path.join(root, '.hidden'));
+  fs.writeFileSync(path.join(root, 'notes.txt'), '');
+  Projects.save(root, 'New', 'bloom', {});
+  Projects.save(root, 'New', 'cut', {});
+  const past = new Date(Date.now() - 60000);
+  fs.utimesSync(path.join(root, 'Old'), past, past);
+  const listed = Projects.list(root);
+  assert.deepEqual(listed.map((p) => p.name), ['New', 'Old']);
+  assert.deepEqual(listed[0].editors, ['cut', 'bloom']);
+  assert.deepEqual(listed[1].editors, []);
+});
+
+test('a project file that is not JSON says so', (t) => {
+  const root = tempRoot(t);
+  Projects.create(root, 'Ada');
+  fs.writeFileSync(path.join(Projects.editorDir(root, 'Ada', 'cut'), 'project.json'), '{not json');
+  assert.throws(() => Projects.load(root, 'Ada', 'cut'), /project.json in Ada cannot be read/);
+});
+
+test('each PNG frame export gets a folder of its own, from _1', (t) => {
+  const root = tempRoot(t);
+  const frames = path.join(root, 'frames');
+  assert.equal(Files.makeNumberedFolder(frames, 'ada_laughing'), 'ada_laughing_1');
+  assert.equal(Files.makeNumberedFolder(frames, 'ada_laughing'), 'ada_laughing_2');
+  assert.throws(() => Files.makeNumberedFolder(frames, 'a/b'), /not a name/);
+});
+
+test('a project holds its own files, one folder deep, and never project.json that way', (t) => {
+  const root = tempRoot(t);
+  Projects.create(root, 'Ada');
+  const file = Projects.writeFile(root, 'Ada', 'bloom', 'layers/eyes.png', 'one');
+  assert.equal(file, path.join(root, 'Ada', 'image', 'layers', 'eyes.png'));
+  Projects.writeFile(root, 'Ada', 'bloom', 'layers/eyes.png', 'two');
+  assert.equal(fs.readFileSync(file, 'utf8'), 'two', 'a project file is replaced');
+  Projects.writeFile(root, 'Ada', 'bloom', 'layers\\base.png', 'b');
+  assert.deepEqual(fs.readdirSync(path.join(root, 'Ada', 'image', 'layers')).sort(), ['base.png', 'eyes.png']);
+  for (const bad of ['../x.png', 'a/b/c.png', '', 'layers/../../x', 'con.png', 'project.json', 'PROJECT.JSON', 'a:b', null]) {
+    assert.throws(() => Projects.fileIn(root, 'Ada', 'bloom', bad), /not a file a project can hold|written with Save project/, String(bad));
+  }
+  assert.deepEqual(Projects.prune(root, 'Ada', 'bloom', 'layers', ['EYES.png']), ['base.png']);
+  assert.deepEqual(fs.readdirSync(path.join(root, 'Ada', 'image', 'layers')), ['eyes.png']);
+  assert.deepEqual(Projects.prune(root, 'Ada', 'bloom', 'nothing-here', []), []);
+});
+
+test('writeWhole replaces a file in one step and leaves no part file', (t) => {
+  const root = tempRoot(t);
+  const file = path.join(root, 'project.json');
+  Files.writeWhole(file, 'one');
+  Files.writeWhole(file, 'two');
+  assert.equal(fs.readFileSync(file, 'utf8'), 'two');
+  assert.deepEqual(fs.readdirSync(root), ['project.json']);
+});

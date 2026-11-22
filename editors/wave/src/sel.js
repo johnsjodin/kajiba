@@ -45,7 +45,21 @@
     return cursorTo(place.cursor + dir * step, len);
   }
 
-  const api = { anchor, moving, between, extendTo, cursorTo, arrow };
+  // What a tool works on: the selection, or the whole sound of `len` samples.
+  const range = (sel, len) => (sel ? { s: sel.s, e: sel.e } : { s: 0, e: len });
+
+  // The place after an edit that made the sound `len` samples long. The edit
+  // may give a new selection and cursor (`result.sel`, `result.cursor`); what
+  // it leaves out stays, and the cursor is never past the new end.
+  function afterEdit(place, result, len) {
+    return {
+      sel: result.sel === undefined ? place.sel : result.sel,
+      head: 'e',
+      cursor: Math.min(result.cursor === undefined ? place.cursor : result.cursor, len),
+    };
+  }
+
+  const api = { anchor, moving, between, extendTo, cursorTo, arrow, range, afterEdit };
   root.Sel = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

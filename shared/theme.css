@@ -1,0 +1,16 @@
+/* The colours and sizes every page of Kajiba shares. An editor's own styles.css
+   adds only what is its own (the wave's colour, the clip strip's). */
+:root {
+  --bg: #15171c;
+  --panel: #1d2027;
+  --panel-2: #2e3340;
+  --border: #353a46;
+  --control-border: #6a7285; /* 3:1 and more against what a control sits on; --border is for boxes and dividers */
+  --text: #e4e7ee;
+  --muted: #98a0b0;
+  --accent: #5fb3ff;
+  --accent-text: #08131f;
+  --playhead: #ff6b6b;
+  --control-h: 30px;
+  color-scheme: dark;
+}

@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bloom</title>
+<link rel="stylesheet" href="../../shared/theme.css">
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="../../shared/kajiba.css">
 </head>
@@ -171,8 +172,8 @@
         <button id="tool-crop" data-tool="crop" title="Drag a rectangle to crop the image to (C)">Crop</button>
       </div>
       <span class="divider"></span>
-      <label for="brush-size" title="How wide the brush and the eraser are, in pixels ([ and ] change it).">Size</label>
-      <input id="brush-size" type="number" min="1" max="500" step="1" value="24" title="How wide the brush and the eraser are, in pixels ([ and ] change it).">
+      <label for="brush-size" title="How wide the brush and the eraser are, in pixels ([ and ], or Alt and the mouse wheel, change it).">Size</label>
+      <input id="brush-size" type="number" min="1" max="500" step="1" value="24" title="How wide the brush and the eraser are, in pixels ([ and ], or Alt and the mouse wheel, change it).">
       <span class="unit">px</span>
       <label for="brush-hardness" title="How sharp the brush's edge is: 100 is a hard edge, 0 fades out from the middle.">Hardness</label>
       <input id="brush-hardness" type="number" min="0" max="100" step="5" value="80" title="How sharp the brush's edge is: 100 is a hard edge, 0 fades out from the middle.">
@@ -396,16 +397,19 @@
 
 <footer id="status" role="status">Ready</footer>
 
+<script src="../../shared/keys.js"></script>
+<script src="src/values.js"></script>
 <script src="src/layers.js"></script>
 <script src="src/geom.js"></script>
-<script src="src/values.js"></script>
 <script src="src/undo.js"></script>
 <script src="src/adjust.js"></script>
 <script src="src/select.js"></script>
 <script src="src/matte.js"></script>
 <script src="src/filters.js"></script>
+<script src="src/work.js"></script>
 <script src="src/batch.js"></script>
 <script src="src/mask.js"></script>
+<script src="src/keys.js"></script>
 <script src="src/app.js"></script>
 </body>
 </html>

@@ -1,0 +1,168 @@
+// FFmpeg for what the browser engine cannot do (design: stage 5): read the
+// exact frame count of any video, turn a video Chromium cannot play into an MP4
+// it can, take the sound out of any file as WAV, and write Ogg Theora (.ogv),
+// which Redot plays. Node only (child_process), tested in node when FFmpeg is there.
+'use strict';
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawn, spawnSync } = require('child_process');
+
+const EXE = process.platform === 'win32' ? '.exe' : '';
+
+// Where ffmpeg and ffprobe are: KAJIBA_FFMPEG (a folder) first, then the copy
+// that ships with the packaged app (`resources`), then the PATH. Null when none.
+function locate(resources) {
+  const folders = [];
+  if (process.env.KAJIBA_FFMPEG) folders.push(process.env.KAJIBA_FFMPEG);
+  if (resources) folders.push(path.join(resources, 'ffmpeg'));
+  for (const dir of folders) {
+    const ffmpeg = path.join(dir, 'ffmpeg' + EXE);
+    const ffprobe = path.join(dir, 'ffprobe' + EXE);
+    if (fs.existsSync(ffmpeg) && fs.existsSync(ffprobe)) return { ffmpeg, ffprobe };
+  }
+  const where = spawnSync(process.platform === 'win32' ? 'where' : 'which', ['ffmpeg'], { encoding: 'utf8' });
+  if (where.status === 0) {
+    const ffmpeg = where.stdout.split(/\r?\n/)[0].trim();
+    const ffprobe = path.join(path.dirname(ffmpeg), 'ffprobe' + EXE);
+    if (ffmpeg && fs.existsSync(ffprobe)) return { ffmpeg, ffprobe };
+  }
+  return null;
+}
+
+// Runs a program and gives { stdout (Buffer), stderr (text) }; throws with the
+// last line FFmpeg wrote when it fails. `input` is written to its stdin.
+function run(program, args, input) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(program, args, { windowsHide: true });
+    const out = [];
+    const err = [];
+    child.stdout.on('data', (chunk) => out.push(chunk));
+    child.stderr.on('data', (chunk) => err.push(chunk));
+    child.on('error', reject);
+    child.on('close', (code) => {
+      const stderr = Buffer.concat(err).toString('utf8');
+      if (code === 0) resolve({ stdout: Buffer.concat(out), stderr });
+      else reject(new Error(lastLine(stderr) || path.basename(program) + ' stopped with code ' + code));
+    });
+    if (input) child.stdin.end(input);
+    else child.stdin.end();
+  });
+}
+
+const lastLine = (text) => text.trim().split(/\r?\n/).filter(Boolean).pop() || '';
+
+// "16/1" or "30000/1001" as a number of frames per second; null when it is not one.
+function rate(text) {
+  const m = /^(\d+)(?:\/(\d+))?$/.exec(String(text || '').trim());
+  if (!m) return null;
+  const den = m[2] === undefined ? 1 : Number(m[2]);
+  const value = Number(m[1]) / den;
+  return den > 0 && value > 0 && Number.isFinite(value) ? value : null;
+}
+
+// What ffprobe says about a file's first video stream, read from its JSON:
+// { frames, fps, width, height, seconds, audio } (frames from counting them,
+// so exact; audio: whether there is a sound stream). Null fields when unknown.
+function describe(json) {
+  const streams = (json && Array.isArray(json.streams)) ? json.streams : [];
+  const video = streams.find((s) => s.codec_type === 'video');
+  const audio = streams.some((s) => s.codec_type === 'audio');
+  const given = json && json.format ? json.format.duration : undefined;
+  const seconds = given === undefined || given === null || given === '' ? NaN : Number(given);
+  if (!video) return { frames: null, fps: null, width: null, height: null, seconds: Number.isFinite(seconds) ? seconds : null, audio };
+  const frames = Number(video.nb_read_frames);
+  return {
+    frames: Number.isInteger(frames) && frames > 0 ? frames : null,
+    fps: rate(video.avg_frame_rate) || rate(video.r_frame_rate),
+    width: Number(video.width) || null,
+    height: Number(video.height) || null,
+    seconds: Number.isFinite(seconds) ? seconds : null,
+    audio,
+  };
+}
+
+async function probe(tools, file) {
+  const { stdout } = await run(tools.ffprobe, [
+    '-v', 'error', '-count_frames', '-show_entries',
+    'stream=codec_type,nb_read_frames,avg_frame_rate,r_frame_rate,width,height:format=duration',
+    '-of', 'json', file,
+  ]);
+  return describe(JSON.parse(stdout.toString('utf8')));
+}
+
+// A temp file that is removed after `fn` has used it.
+async function withTemp(ext, fn) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-ff-'));
+  try {
+    return await fn(path.join(dir, 'out' + ext));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// The video as an MP4 (H.264, every frame kept, nearly lossless) that the
+// editor's own reader understands; no sound.
+function toMp4(tools, file) {
+  return withTemp('.mp4', async (out) => {
+    await run(tools.ffmpeg, ['-v', 'error', '-y', '-i', file, '-map', '0:v:0', '-an', '-c:v', 'libx264', '-crf', '12', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-fps_mode', 'passthrough', out]);
+    return fs.readFileSync(out);
+  });
+}
+
+// The first sound stream as a 16-bit WAV at its own rate and channel count.
+function toWav(tools, file) {
+  return withTemp('.wav', async (out) => {
+    await run(tools.ffmpeg, ['-v', 'error', '-y', '-i', file, '-map', '0:a:0', '-vn', '-c:a', 'pcm_s16le', out]);
+    return fs.readFileSync(out);
+  });
+}
+
+// Ogg Theora from raw RGBA frames, fed one at a time:
+//   const t = theora(tools, { width, height, fps }); t.frame(rgba) ...; const bytes = await t.finish();
+// `quality` is Theora's 0 to 10 (default 8).
+function theora(tools, { width, height, fps, quality }) {
+  if (!(width > 0 && height > 0 && width % 2 === 0 && height % 2 === 0)) throw new Error('Theora needs even sides, not ' + width + ' x ' + height);
+  if (!(fps > 0 && fps <= 120)) throw new Error('Theora needs a frame rate from 1 to 120, not ' + fps);
+  const q = Math.min(10, Math.max(0, Math.round(quality === undefined ? 8 : quality)));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-ogv-'));
+  const out = path.join(dir, 'out.ogv');
+  const child = spawn(tools.ffmpeg, ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', width + 'x' + height,
+    '-r', String(fps), '-i', '-', '-c:v', 'libtheora', '-q:v', String(q), '-pix_fmt', 'yuv420p', out], { windowsHide: true });
+  const err = [];
+  child.stderr.on('data', (chunk) => err.push(chunk));
+  const done = new Promise((resolve, reject) => {
+    child.on('error', reject);
+    child.on('close', (code) => (code === 0 ? resolve() : reject(new Error(lastLine(Buffer.concat(err).toString('utf8')) || 'ffmpeg stopped with code ' + code))));
+  });
+  const size = width * height * 4;
+  let frames = 0;
+  return {
+    // Resolves when FFmpeg has taken the frame (so memory does not pile up).
+    frame(rgba) {
+      if (!rgba || rgba.length !== size) return Promise.reject(new Error('A frame must be ' + size + ' bytes of RGBA, not ' + (rgba ? rgba.length : 0)));
+      frames++;
+      return new Promise((resolve, reject) => {
+        if (child.stdin.write(Buffer.from(rgba.buffer, rgba.byteOffset, rgba.length))) resolve();
+        else child.stdin.once('drain', resolve);
+        child.stdin.once('error', reject);
+      });
+    },
+    async finish() {
+      child.stdin.end();
+      try {
+        await done;
+        if (!frames) throw new Error('No frames to write');
+        return fs.readFileSync(out);
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+    cancel() {
+      child.kill();
+      done.catch(() => {}).finally(() => fs.rmSync(dir, { recursive: true, force: true }));
+    },
+  };
+}
+
+module.exports = { locate, run, rate, describe, probe, toMp4, toWav, theora };

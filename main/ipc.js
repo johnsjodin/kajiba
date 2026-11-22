@@ -1,0 +1,214 @@
+// What the pages may ask the main process to do with files and projects. Each
+// handler checks the asking page (only Kajiba's own) and the access rules
+// (main/access.js) before it touches the disk. The page side is main/preload.js.
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const { app, dialog, ipcMain, BrowserWindow } = require('electron');
+const Files = require('./files.js');
+const Projects = require('./projects.js');
+const Settings = require('./settings.js');
+const Access = require('./access.js');
+const FF = require('./ffmpeg.js');
+const { isAppAddress } = require('./paths.js');
+
+const MAX_READ = 2 * 1024 * 1024 * 1024; // a file larger than this is not opened into a page
+
+function register() {
+  const access = Access.create();
+  const settingsDir = app.getPath('userData');
+  let settings = Settings.load(settingsDir);
+  access.setProjects(settings.projectsRoot);
+
+  const remember = (changes) => {
+    settings = { ...settings, ...changes };
+    Settings.save(settingsDir, settings);
+  };
+  const recent = (file) => remember({ recent: Settings.withRecent(settings.recent, file) });
+
+  const root = () => {
+    if (!settings.projectsRoot) throw new Error('No projects folder has been chosen yet');
+    return settings.projectsRoot;
+  };
+
+  const readFile = (file) => {
+    if (!access.canRead(file)) throw new Error('Kajiba may not read ' + file);
+    const size = fs.statSync(file).size;
+    if (size > MAX_READ) throw new Error(path.basename(file) + ' is too large to open (' + Math.round(size / 1048576) + ' MB)');
+    return new Uint8Array(fs.readFileSync(file));
+  };
+  const toBytes = (data) => {
+    if (data instanceof Uint8Array) return data;
+    if (data instanceof ArrayBuffer) return new Uint8Array(data);
+    if (typeof data === 'string') return data;
+    throw new Error('Nothing to write');
+  };
+
+  // Every handler: only for Kajiba's own pages, errors as plain messages.
+  const handle = (channel, fn) => ipcMain.handle(channel, async (ev, ...args) => {
+    const from = ev.senderFrame && ev.senderFrame.url;
+    if (!isAppAddress(from)) throw new Error('Not a Kajiba page');
+    return fn(BrowserWindow.fromWebContents(ev.sender), ...args);
+  });
+
+  // ---- files ----
+
+  handle('files:open', async (win, options = {}) => {
+    const result = await dialog.showOpenDialog(win, {
+      title: options.title,
+      defaultPath: options.defaultPath,
+      filters: options.filters,
+      properties: ['openFile'].concat(options.multiple ? ['multiSelections'] : []),
+    });
+    if (result.canceled) return [];
+    return result.filePaths.map((file) => {
+      access.grantFile(file);
+      recent(file);
+      return { path: file, name: path.basename(file), data: readFile(file) };
+    });
+  });
+
+  handle('files:read', (win, file) => readFile(file));
+
+  // A file dropped on a page: the page knows its path (preload's webUtils).
+  handle('files:dropped', (win, file) => {
+    if (!access.grantDropped(file)) return false;
+    recent(file);
+    return true;
+  });
+
+  // Save with a dialog: the user picks the name and confirms replacing a file.
+  handle('files:saveAs', async (win, options = {}) => {
+    const result = await dialog.showSaveDialog(win, {
+      title: options.title,
+      defaultPath: options.defaultDir ? path.join(options.defaultDir, options.suggestedName || '') : options.suggestedName,
+      filters: options.filters,
+    });
+    if (result.canceled || !result.filePath) return null;
+    fs.writeFileSync(result.filePath, toBytes(options.data));
+    access.grantFile(result.filePath);
+    return result.filePath;
+  });
+
+  handle('files:chooseFolder', async (win, options = {}) => {
+    const result = await dialog.showOpenDialog(win, { title: options.title, defaultPath: options.defaultPath, properties: ['openDirectory', 'createDirectory'] });
+    if (result.canceled || !result.filePaths.length) return null;
+    access.grantFolder(result.filePaths[0]);
+    return result.filePaths[0];
+  });
+
+  handle('files:writeNew', (win, dir, name, data) => {
+    if (!access.canWriteIn(dir)) throw new Error('Kajiba may not write in ' + dir);
+    return Files.writeNew(dir, name, toBytes(data));
+  });
+
+  handle('files:list', (win, dir) => {
+    if (!access.canWriteIn(dir)) throw new Error('Kajiba may not look in ' + dir);
+    return fs.readdirSync(dir);
+  });
+
+  handle('files:numberedFolder', (win, dir, base) => {
+    if (!access.canWriteIn(dir)) throw new Error('Kajiba may not write in ' + dir);
+    return path.join(dir, Files.makeNumberedFolder(dir, base));
+  });
+
+  handle('files:recent', () => settings.recent.slice());
+
+  // ---- projects ----
+
+  handle('projects:root', () => settings.projectsRoot);
+
+  handle('projects:defaultRoot', () => path.join(app.getPath('documents'), 'projects'));
+
+  // Sets the projects folder: `dir` when it is the default one, else the user picks it in a dialog.
+  handle('projects:setRoot', async (win, useDefault) => {
+    let dir = path.join(app.getPath('documents'), 'projects');
+    if (!useDefault) {
+      const result = await dialog.showOpenDialog(win, { title: 'Where Kajiba keeps its projects', defaultPath: settings.projectsRoot || dir, properties: ['openDirectory', 'createDirectory'] });
+      if (result.canceled || !result.filePaths.length) return settings.projectsRoot;
+      dir = result.filePaths[0];
+    }
+    fs.mkdirSync(dir, { recursive: true });
+    remember({ projectsRoot: dir });
+    access.setProjects(dir);
+    return dir;
+  });
+
+  handle('projects:list', () => Projects.list(settings.projectsRoot));
+  handle('projects:create', (win, name) => Projects.create(root(), name));
+  handle('projects:folder', (win, name, editor) => Projects.editorDir(root(), name, editor));
+  handle('projects:load', (win, name, editor) => Projects.load(root(), name, editor));
+  handle('projects:save', (win, name, editor, data) => { Projects.save(root(), name, editor, data); return true; });
+
+  // The project's own files in the editor's folder (Bloom's layers, Wave's edited sound): replaced whole.
+  handle('projects:writeFile', (win, name, editor, rel, data) => { Projects.writeFile(root(), name, editor, rel, toBytes(data)); return true; });
+  handle('projects:readFile', (win, name, editor, rel) => readFile(Projects.fileIn(root(), name, editor, rel)));
+  handle('projects:prune', (win, name, editor, folder, keep) => Projects.prune(root(), name, editor, folder, keep));
+
+  // An export into the editor's folder: a new file, never over one (a taken name gets a number).
+  handle('projects:export', (win, name, editor, fileName, data) => Files.writeNew(Projects.editorDir(root(), name, editor), fileName, toBytes(data)));
+
+  // A new folder for an export of many files (Cut's PNG frames: frames/<base>_1, _2, ...).
+  handle('projects:exportFolder', (win, name, editor, base) => {
+    const dir = path.join(Projects.editorDir(root(), name, editor), 'frames');
+    return path.join(dir, Files.makeNumberedFolder(dir, base));
+  });
+
+  // Copies a source file the page may read into the project's editor folder, once per content.
+  handle('projects:copyIn', (win, name, editor, source, known) => {
+    if (!access.canRead(source)) throw new Error('Kajiba may not read ' + source);
+    return Files.copyIn(Projects.editorDir(root(), name, editor), source, known);
+  });
+
+  // ---- FFmpeg (shipped with the packaged app, else from KAJIBA_FFMPEG or the PATH) ----
+
+  const tools = FF.locate(app.isPackaged ? process.resourcesPath : null);
+  const needTools = () => {
+    if (!tools) throw new Error('FFmpeg is not there, so this cannot be done');
+    return tools;
+  };
+  const readable = (file) => {
+    if (!access.canRead(file)) throw new Error('Kajiba may not read ' + file);
+    return file;
+  };
+  const encoders = new Map();
+  let nextEncoder = 1;
+
+  handle('media:available', () => !!tools);
+  handle('media:probe', (win, file) => FF.probe(needTools(), readable(file)));
+  handle('media:toMp4', async (win, file) => new Uint8Array(await FF.toMp4(needTools(), readable(file))));
+  handle('media:toWav', async (win, file) => new Uint8Array(await FF.toWav(needTools(), readable(file))));
+  handle('media:theoraStart', (win, options) => {
+    const id = nextEncoder++;
+    encoders.set(id, FF.theora(needTools(), options || {}));
+    return id;
+  });
+  handle('media:theoraFrame', (win, id, rgba) => {
+    const enc = encoders.get(id);
+    if (!enc) throw new Error('No Theora export is under way');
+    return enc.frame(rgba);
+  });
+  handle('media:theoraFinish', async (win, id) => {
+    const enc = encoders.get(id);
+    if (!enc) throw new Error('No Theora export is under way');
+    encoders.delete(id);
+    return new Uint8Array(await enc.finish());
+  });
+  handle('media:theoraCancel', (win, id) => {
+    const enc = encoders.get(id);
+    encoders.delete(id);
+    if (enc) enc.cancel();
+    return true;
+  });
+
+  // Which of a project's files are missing or changed since they were fingerprinted.
+  handle('projects:check', (win, name, editor, entries) => {
+    const dir = Projects.editorDir(root(), name, editor);
+    return (entries || []).map((entry) => {
+      const file = Files.safeName(entry.name) ? path.join(dir, entry.name) : null;
+      return { name: entry.name, ok: !!file && Files.matches(file, entry) };
+    });
+  });
+}
+
+module.exports = { register };

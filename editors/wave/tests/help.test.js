@@ -140,7 +140,57 @@ test('most entries have an example', () => {
 
 test('the page opens the help: a Help link last in the header, and F1', () => {
   assert.match(page, /<a\b[^>]*\bid="btn-help"[^>]*\bhref="help\.html"[^>]*\btarget="_blank"[^>]*>Help<\/a>\s*<\/header>/);
-  assert.match(read('src/app.js'), /'F1'/);
+  assert.deepStrictEqual(require('../src/keys.js').WAVE_KEYS.help.keys, ['F1']);
+  assert.match(read('src/app.js'), /Keys\.action\(KEYS, ev\) !== 'help'\) return;\s*ev\.preventDefault\(\);\s*\$\('btn-help'\)\.click\(\);/);
+});
+
+// The keyboard shortcuts: the help and the hover texts say what the table in src/keys.js does.
+const Keys = require('../../../shared/keys.js');
+const { WAVE_KEYS, BUTTONS } = require('../src/keys.js');
+
+// A combination as the help writes it: 'Ctrl+Shift+Z' is <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd>.
+function written(key) {
+  const [, mods, last] = /^((?:(?:Ctrl|Alt|Shift)\+)*)(.+)$/.exec(key);
+  return [...(mods ? mods.slice(0, -1).split('+') : []), last].map((k) => '<kbd>' + k + '</kbd>').join('+');
+}
+
+const keysSection = (/<h2\b[^>]*\bid="keys"[^>]*>([\s\S]*?)(?=<h2\b)/.exec(help) || [])[1] || '';
+// The key column of the section's first table: a key named only in the text around it does not count.
+const keyTable = (/<table\b[\s\S]*?<\/table>/.exec(keysSection) || [''])[0];
+const keyCells = [...keyTable.matchAll(/<tr>\s*<td>([\s\S]*?)<\/td>/g)].map((m) => m[1]).join('\n');
+
+test('written: how a combination looks in the help', () => {
+  assert.strictEqual(written('Ctrl+Shift+Z'), '<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd>');
+  assert.strictEqual(written('Up'), '<kbd>Up</kbd>');
+  assert.strictEqual(written('+'), '<kbd>+</kbd>');
+  assert.strictEqual(written('Ctrl+0'), '<kbd>Ctrl</kbd>+<kbd>0</kbd>');
+});
+
+test('every shortcut in the table is in the key column of the help\'s keyboard table, each on its own', () => {
+  assert.ok(keysSection.length > 500, 'the keyboard section was not found');
+  assert.ok(/<kbd>Space<\/kbd>/.test(keyCells) && !/Play or stop/.test(keyCells), 'the key column was not found');
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // On its own: <kbd>Left</kbd> inside <kbd>Ctrl</kbd>+<kbd>Left</kbd> does not count for Left.
+  const missing = Keys.all(WAVE_KEYS)
+    .filter(({ key }) => !new RegExp('(?<!\\+)' + esc(written(key)) + '(?!\\+<kbd>)').test(keyCells))
+    .map(({ action, key }) => key + ' (' + action + ')');
+  assert.deepStrictEqual(missing, [], 'not in the help: ' + missing.join(', '));
+  assert.deepStrictEqual(Keys.clashes(WAVE_KEYS), []);
+});
+
+test('a button\'s hover text names the keys that do what the button does', () => {
+  const titleOf = (id) => (new RegExp('<(?:button|a)\\b[^>]*\\bid="' + id + '"[^>]*\\btitle="([^"]*)"').exec(page) || [])[1] || '';
+  const wrong = Object.entries(BUTTONS)
+    .filter(([id, action]) => !titleOf(id).endsWith('(' + WAVE_KEYS[action].keys.join(', ') + ')'))
+    .map(([id, action]) => id + ': "' + titleOf(id) + '", but ' + action + ' is ' + WAVE_KEYS[action].keys.join(', '));
+  assert.deepStrictEqual(wrong, []);
+  // A hover text that names a key in brackets is one of those buttons.
+  const known = new Set(Keys.all(WAVE_KEYS).map(({ key }) => key));
+  const named = [...page.matchAll(/\bid="([^"]+)"[^>]*\btitle="[^"]*\(([^)"]*)\)"/g)]
+    .filter((m) => m[2].split(', ').some((k) => known.has(k) || /^(Ctrl|Alt|Shift)\+/.test(k)))
+    .map((m) => m[1]);
+  assert.deepStrictEqual(named.filter((id) => !BUTTONS[id]), [], 'a hover text names a key, but the button is not in BUTTONS');
+  assert.deepStrictEqual(Object.keys(BUTTONS).filter((id) => !named.includes(id)), []);
 });
 
 test('the help is written the way the rest of the app is: no long dashes', () => {

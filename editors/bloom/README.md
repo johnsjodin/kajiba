@@ -1,14 +1,14 @@
 # Bloom
 
-A small browser tool for touching up pictures, made for images from image generators: layers, a brush, cropping, a larger canvas, and the picture in and out through the clipboard. Vanilla JavaScript, no build step, no dependencies, Chromium only.
+The image editor of Kajiba, for touching up pictures from image generators: layers, a brush, cropping, a larger canvas, and the picture in and out through the clipboard. Vanilla JavaScript, no build step, no dependencies.
 
 ## Run
 
-Open `index.html` in Chrome (double-click it). Drop an image on the page, paste one with Ctrl+V, or click Open.
+Start Kajiba (`npm start` in the root of the repository) and pick Bloom. Drop an image on the page, paste one with Ctrl+V, or click Open.
 
 ## Help
 
-`help.html` explains every control, with examples and worked jobs from start to finish. The Help button in the top bar and F1 open it in a new tab.
+`help.html` explains every control, with examples and worked jobs from start to finish. The Help button in the top bar and F1 open it in a window of its own.
 
 ## Features
 
@@ -103,10 +103,10 @@ Save and Copy take the whole image with all visible layers merged.
 
 ## Mouse and keyboard
 
-- Wheel: zoom around the pointer. Ctrl+0: show the whole image. Ctrl+1: 100%. Plus and minus: zoom in and out
+- Wheel (or Ctrl+wheel, a pinch on a touchpad): zoom around the pointer. Ctrl+0: show the whole image. Ctrl+1: 100%. Plus and minus: zoom in and out
 - Hold Space and drag, or drag with the middle button: move the view. With the pointer away from the image, Space presses the control that has the focus instead
 - B brush, E eraser, I pipette, V move, M select, L lasso, C crop, H compare
-- [ and ]: smaller and larger brush
+- [ and ], or Alt and the wheel: smaller and larger brush
 - Alt+click with the brush or the eraser: pick a colour
 - Crop tool: drag a rectangle, then Enter to crop or Escape to drop it
 - Ctrl+A: select all. Ctrl+D: deselect. Delete: clear what is selected
@@ -120,12 +120,13 @@ Save and Copy take the whole image with all visible layers merged.
 npm test
 ```
 
-`node tests/dev-server.js` serves the folder on http://127.0.0.1:8766 for trying the app from a test.
+`tests/bloom.e2e.test.js` tries Bloom in the real app under Playwright (`KAJIBA_SKIP_E2E=1` leaves it out).
 
 ## Limits
 
 - An image can be at most 8192 pixels a side
+- Filters and Background may use at most 2 GB of memory: Blur and Sharpen work up to about 5800 × 5800, Pixel size up to about 6700 × 6700
 - Undo keeps up to 100 steps or 512 MB of pixels, whichever comes first; the oldest steps go first
 - Opening a new image replaces the one that is open. Undo brings it back
 - No project file: layers are not kept when you save. Save writes one merged image
-- Closing or reloading the tab asks first when the image has changed since it was opened, saved or copied
+- Leaving Bloom or closing Kajiba asks first when the image has changed since it was opened, saved or copied

@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const History = require('../src/history.js');
+const History = require('../../../shared/history.js');
 const Seq = require('../src/seq.js');
 
 test('back returns the last step and keeps the current state for redo', () => {

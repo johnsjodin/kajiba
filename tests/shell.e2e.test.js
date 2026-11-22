@@ -9,8 +9,8 @@ const { launch, answerLeave } = require('./helpers/app.js');
 const EDITORS = [['cut', 'Cut'], ['bloom', 'Bloom'], ['wave', 'Wave']];
 
 test('Kajiba: the start page, the editors and back, help, guards', async (t) => {
-  const { app, page, errors } = await launch();
-  t.after(() => app.close());
+  const { app, page, errors, close } = await launch();
+  t.after(close);
 
   await t.test('the start page shows the three editors', async () => {
     assert.equal(await page.title(), 'Kajiba');
@@ -93,6 +93,24 @@ test('Kajiba: the start page, the editors and back, help, guards', async (t) => 
     const asked = errors.findIndex((e) => /status of 404/.test(e));
     if (asked >= 0) errors.splice(asked, 1);
     assert.equal(await page.evaluate(() => typeof require + ' ' + typeof process), 'undefined undefined');
+    // The pages run no inline script, no eval and nothing from the net.
+    const csp = await page.evaluate(async () => (await fetch('kajiba://app/launcher/index.html')).headers.get('content-security-policy'));
+    assert.match(csp, /script-src 'self'/);
+    // (Playwright's evaluate runs outside the page's policy, so it tries an inline script the page itself adds.)
+    const ran = await page.evaluate(async () => {
+      const s = document.createElement('script');
+      s.textContent = 'window.__inlineRan = true';
+      document.head.append(s);
+      await new Promise((r) => setTimeout(r, 50));
+      return window.__inlineRan === true;
+    });
+    assert.equal(ran, false, 'an inline script does not run');
+    // The browser grants a page the clipboard and nothing else.
+    const states = await page.evaluate(async () => Promise.all(['camera', 'microphone', 'geolocation', 'notifications']
+      .map((name) => navigator.permissions.query({ name }).then((p) => p.state, () => 'refused'))));
+    assert.ok(states.every((state) => state !== 'granted'), String(states));
+    // eval refused is reported by the page as a CSP error; that is the one this test asked for.
+    for (let i = errors.length - 1; i >= 0; i--) if (/unsafe-eval|Content Security Policy/.test(errors[i])) errors.splice(i, 1);
   });
 
   await t.test('no page reported an error', () => {

@@ -31,7 +31,9 @@ function fileFor(root, url) {
   }
   if (!parts.length || !SERVED.includes(parts[0])) return null;
   for (const part of parts) {
-    if (part === '..' || part.startsWith('.') || NEVER.has(part) || /[\\:\0]/.test(part)) return null;
+    // A part is checked once decoded: an encoded / (%2F) would otherwise hide a
+    // folder in it, such as x%2F..%2F..%2Fdocs (security review 2026-11-22).
+    if (part === '..' || part.startsWith('.') || NEVER.has(part) || /[\\/:\0]/.test(part)) return null;
   }
   const base = path.resolve(root);
   const file = path.resolve(base, ...parts);

@@ -33,7 +33,7 @@ body { display: block; }
 .help-nav li ul a { color: var(--muted); font-size: 13px; }
 .help-nav a:hover { background: var(--panel-2); color: var(--text); }
 
-/* styles.css lays the app's <main> out as a row of panels that fills the window: here it is one column of text. */
+/* Each editor's styles.css lays its <main> out as panels that fill the window: here it is one column of text. */
 main.help-main { display: block; flex: none; min-height: 0; overflow: visible; max-width: 75ch; font-size: 15px; line-height: 1.6; }
 
 .help-main h2 {

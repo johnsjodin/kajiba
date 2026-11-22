@@ -360,6 +360,58 @@ function create() {
   };
 
   const clipboard = { written: [] };
+
+  // Workers that run src/filters-worker.js itself, in this thread. By default
+  // an answer comes at once, inside postMessage; with `workers.hold` the
+  // messages wait in `workers.queue` until `workers.release()`, so that a test
+  // can change a setting while a run is under way. Messages are copied (and
+  // their transfer lists detached) as between real threads. With
+  // `workers.broken` no worker can be started.
+  const workers = { hold: false, queue: [], started: 0, stopped: 0, broken: false, crash: false };
+  workers.release = () => {
+    while (workers.queue.length) workers.queue.shift()();
+  };
+  class Worker {
+    constructor(url) {
+      if (url !== 'src/filters-worker.js') throw new Error('no such worker script: ' + url);
+      if (workers.broken) throw new Error('workers are not allowed here');
+      workers.started++;
+      this.dead = false;
+      this.onmessage = null;
+      this.onerror = null;
+      const self = {
+        onmessage: null,
+        postMessage: (data, transfer) => {
+          const copy = structuredClone(data, { transfer: transfer || [] });
+          if (!this.dead && this.onmessage) this.onmessage({ data: copy });
+        },
+      };
+      this.inside = self;
+      const importScripts = (...names) => {
+        for (const name of names) require(path.join(ROOT, 'src', name)); // each sets its global, as in a worker
+      };
+      new Function('self', 'importScripts', fs.readFileSync(path.join(ROOT, url), 'utf8'))(self, importScripts);
+    }
+    // With `workers.crash` a run breaks the worker down, as a script error or running out of memory would.
+    postMessage(data, transfer) {
+      const copy = structuredClone(data, { transfer: transfer || [] });
+      const run = () => {
+        if (this.dead) return;
+        if (workers.crash && copy.type === 'run') {
+          if (this.onerror) this.onerror({ message: 'the worker broke down', preventDefault() {} });
+          return;
+        }
+        this.inside.onmessage({ data: copy });
+      };
+      if (workers.hold) workers.queue.push(run);
+      else run();
+    }
+    terminate() {
+      if (!this.dead) workers.stopped++;
+      this.dead = true;
+    }
+  }
+
   const globals = {
     window: win,
     document: doc,
@@ -377,6 +429,7 @@ function create() {
     // The plain-download way of saving makes a link and lets go of it later.
     URL: { createObjectURL: () => 'blob:fake', revokeObjectURL() {} },
     setTimeout: () => 0,
+    Worker,
     Element, HTMLElement, HTMLInputElement, HTMLSelectElement, HTMLButtonElement,
   };
 
@@ -387,6 +440,7 @@ function create() {
     window: win,
     clipboard,
     blobs,
+    workers,
     event,
     // Runs what the app queued for the next frame (the redraw of the view).
     flush() { while (frames.length) frames.shift()(0); },
@@ -394,21 +448,30 @@ function create() {
 }
 
 // Starts the app in a fresh stand-in browser and returns handles to it.
-// `setup` gets the stand-in browser before the app starts (to put something in its storage, say).
-function boot(setup) {
+// `setup` gets the stand-in browser before the app starts (to put something in
+// its storage, say, or to take its Worker away). `replace` swaps scripts the
+// page loads for others ({ Work: { ...Work, LIMIT: 1000 } }).
+function boot(setup, replace) {
   const dom = create();
   if (setup) setup(dom);
+  const keys = require('../src/keys.js');
+  // The scripts in the order index.html loads them.
   const core = {
+    Keys: require('../../../shared/keys.js'),
+    Values: require('../src/values.js'),
     Layers: require('../src/layers.js'),
     Geom: require('../src/geom.js'),
-    Values: require('../src/values.js'),
     Undo: require('../src/undo.js'),
     Adjust: require('../src/adjust.js'),
     Select: require('../src/select.js'),
     Matte: require('../src/matte.js'),
     Filters: require('../src/filters.js'),
+    Work: require('../src/work.js'),
     Batch: require('../src/batch.js'),
     Mask: require('../src/mask.js'),
+    BLOOM_KEYS: keys.BLOOM_KEYS,
+    BloomKeys: keys,
+    ...(replace || {}),
   };
   const scope = { ...dom.globals, ...core };
   const source = fs.readFileSync(path.join(ROOT, 'src', 'app.js'), 'utf8');
