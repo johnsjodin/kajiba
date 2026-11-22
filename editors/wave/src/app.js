@@ -1,4 +1,4 @@
-/* global DSP, FX, WAV, History, Sel, Len, Clock, View, Play, Mp3, Params, Keys, WaveKeys, WaveProject, KajibaProject, KajibaPrints, Session, lamejs */
+/* global DSP, FX, WAV, History, Sel, Len, Clock, View, Play, Mp3, Params, Keys, WaveKeys, WaveProject, KajibaProject, KajibaPrints, Session, NumberBox, lamejs */
 (function () {
   'use strict';
 
@@ -1136,7 +1136,7 @@
   // the tool, the row or the menu names the button).
   window.addEventListener('keydown', (ev) => {
     const t = ev.target;
-    if (Keys.action(KEYS, ev) !== 'apply' || !(t instanceof HTMLInputElement) || t.type !== 'number') return;
+    if (Keys.action(KEYS, ev) !== 'apply' || !NumberBox.is(t)) return;
     const host = t.closest('[data-apply]');
     const button = host && $(host.dataset.apply);
     if (!button || button.disabled) return;
@@ -1512,7 +1512,7 @@
     if (inDialog(ev)) return;
     // A number box keeps its own Ctrl+Z; a number box, a slider and a drop-down
     // keep the arrows, Home, End, Delete, + and -.
-    const typing = t instanceof HTMLInputElement && t.type === 'number';
+    const typing = NumberBox.is(t);
     const ownKeys = typing || (t instanceof HTMLInputElement && t.type === 'range') || t instanceof HTMLSelectElement;
     const act = Keys.action(KEYS, ev);
     if (act === 'undo' || act === 'redo') {

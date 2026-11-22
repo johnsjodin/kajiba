@@ -58,7 +58,7 @@ h1 { margin: 0; font-size: 16px; font-weight: 600; }
 
 .divider { width: 1px; height: 20px; background: var(--border); margin: 0 4px; }
 
-button, select, input[type="number"] {
+button, select, input[inputmode="decimal"] {
   height: var(--control-h);
   padding: 0 10px;
   border: 1px solid var(--control-border);
@@ -70,7 +70,7 @@ button, select, input[type="number"] {
 
 /* Headings, labels and notes are not text to mark: a drag over them selects nothing. */
 header, .panel, #transport, #help { user-select: none; }
-input[type="number"] { user-select: text; }
+input[inputmode="decimal"] { user-select: text; }
 
 /* A link that stands among buttons and looks like one (Help). */
 a.button {
@@ -95,7 +95,7 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-input[type="number"] { width: 84px; padding: 0 6px; }
+input[inputmode="decimal"] { width: 84px; padding: 0 6px; }
 input[type="range"] { width: 100%; accent-color: var(--accent); }
 input[type="range"].inline-range { width: 150px; }
 input[type="checkbox"] { accent-color: var(--accent); }
@@ -178,14 +178,14 @@ main { flex: 1; display: flex; min-height: 0; }
 .tool-head h2 { flex: 1; }
 /* A box and its button start at the same place in every row, whatever the label's length. */
 .panel .row > label:not(.check) { width: 76px; white-space: nowrap; }
-input[type="number"][aria-invalid="true"] { border-color: #ff8f8f; box-shadow: inset 0 0 0 1px #ff8f8f; }
+input[inputmode="decimal"][aria-invalid="true"] { border-color: #ff8f8f; box-shadow: inset 0 0 0 1px #ff8f8f; }
 .panel button { padding: 0 8px; }
-.panel input[type="number"] { width: 76px; }
+.panel input[inputmode="decimal"] { width: 76px; }
 .row.wide { align-self: stretch; flex-wrap: nowrap; }
 .row.wide input[type="range"] { flex: 1; min-width: 0; height: var(--control-h); }
 .group-label { margin: 0; font-weight: 600; }
 summary { cursor: pointer; user-select: none; border-radius: 5px; }
-.menu-panel input[type="number"] { width: 76px; }
+.menu-panel input[inputmode="decimal"] { width: 76px; }
 .menu-panel .row label select { font-size: 14px; }
 /* The name of a chosen file: cut with an ellipsis, the whole name in the tooltip. */
 .file-label { flex: 1; min-width: 0; line-height: var(--control-h); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

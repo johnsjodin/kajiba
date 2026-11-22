@@ -1,4 +1,4 @@
-/* global Seq, History, Settings, Crop, Colour, Project, Opening, Naming, Output, Playback, Keys, CutKeys, Yuv, MP4, WebM, Gif, WebP, KajibaProject, KajibaPrints, Session */
+/* global Seq, History, Settings, Crop, Colour, Project, Opening, Naming, Output, Playback, Keys, CutKeys, Yuv, MP4, WebM, Gif, WebP, KajibaProject, KajibaPrints, Session, NumberBox */
 (function () {
   'use strict';
 
@@ -1797,7 +1797,7 @@
   // ---------- keyboard ----------
 
   // A number box and a drop-down use the arrow keys, letters and Ctrl+Z themselves.
-  const typing = (ev) => (ev.target instanceof HTMLInputElement && ev.target.type === 'number')
+  const typing = (ev) => NumberBox.is(ev.target)
     || ev.target instanceof HTMLSelectElement;
   // The controls that need Space for themselves.
   // The project box (a dialog) keeps every key, so a project's name can have spaces.
@@ -1805,7 +1805,7 @@
     || ev.target instanceof HTMLSelectElement || ev.target.tagName === 'SUMMARY'
     || (ev.target instanceof Element && !!ev.target.closest('dialog'));
 
-  const numberBox = (ev) => ev.target instanceof HTMLInputElement && ev.target.type === 'number';
+  const numberBox = (ev) => NumberBox.is(ev.target);
   // A button, tick box or heading keeps the focus after a click; Delete there is
   // not meant for the sequence (the same rule as in Bloom and Wave).
   const onControl = (ev) => ev.target instanceof Element && !!ev.target.closest('button, input, select, summary, a');

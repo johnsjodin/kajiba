@@ -30,8 +30,8 @@
       <div class="menu-panel">
         <p class="group-label">Image</p>
         <div class="row">
-          <label title="The image's new width, in pixels.">Width <input id="scale-w" type="number" min="1" step="1"></label>
-          <label title="The image's new height, in pixels.">Height <input id="scale-h" type="number" min="1" step="1"></label>
+          <label title="The image's new width, in pixels.">Width <input id="scale-w" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" step="1"></label>
+          <label title="The image's new height, in pixels.">Height <input id="scale-h" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" step="1"></label>
           <button id="btn-scale" title="Scale the image, every layer, to this size">Scale</button>
         </div>
         <label class="check" title="Changing the width changes the height with it, and the other way round, so the picture is not stretched."><input id="scale-keep" type="checkbox" checked> Keep proportions</label>
@@ -51,12 +51,12 @@
         <p class="group-label">Canvas</p>
         <p class="note">Pixels to add on each side.</p>
         <div class="row">
-          <label title="Pixels of new canvas to the left of the image.">Left <input id="add-left" type="number" min="0" step="1" value="0"></label>
-          <label title="Pixels of new canvas above the image.">Top <input id="add-top" type="number" min="0" step="1" value="0"></label>
+          <label title="Pixels of new canvas to the left of the image.">Left <input id="add-left" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" step="1" value="0"></label>
+          <label title="Pixels of new canvas above the image.">Top <input id="add-top" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" step="1" value="0"></label>
         </div>
         <div class="row">
-          <label title="Pixels of new canvas to the right of the image.">Right <input id="add-right" type="number" min="0" step="1" value="0"></label>
-          <label title="Pixels of new canvas below the image.">Bottom <input id="add-bottom" type="number" min="0" step="1" value="0"></label>
+          <label title="Pixels of new canvas to the right of the image.">Right <input id="add-right" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" step="1" value="0"></label>
+          <label title="Pixels of new canvas below the image.">Bottom <input id="add-bottom" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" step="1" value="0"></label>
         </div>
         <label class="wide" title="What the added canvas holds: nothing, or the brush colour painted on the bottom layer.">Fill the new area with
           <select id="add-fill">
@@ -74,12 +74,12 @@
         <p class="group-label">Crop</p>
         <p id="crop-info" class="note">Drag a rectangle with the Crop tool, or type one.</p>
         <div class="row">
-          <label title="Pixels from the image's left edge to the rectangle.">Left <input id="crop-x" type="number" min="0" step="1"></label>
-          <label title="Pixels from the image's top edge to the rectangle.">Top <input id="crop-y" type="number" min="0" step="1"></label>
+          <label title="Pixels from the image's left edge to the rectangle.">Left <input id="crop-x" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" step="1"></label>
+          <label title="Pixels from the image's top edge to the rectangle.">Top <input id="crop-y" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" step="1"></label>
         </div>
         <div class="row">
-          <label title="How wide the rectangle is, in pixels.">Width <input id="crop-w" type="number" min="1" step="1"></label>
-          <label title="How tall the rectangle is, in pixels.">Height <input id="crop-h" type="number" min="1" step="1"></label>
+          <label title="How wide the rectangle is, in pixels.">Width <input id="crop-w" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" step="1"></label>
+          <label title="How tall the rectangle is, in pixels.">Height <input id="crop-h" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" step="1"></label>
         </div>
         <div class="row">
           <button id="btn-crop-apply" title="Crop the image, every layer, to the rectangle (Enter)">Crop</button>
@@ -105,7 +105,7 @@
               <option value="longest">Longest side to</option>
             </select>
           </label>
-          <label title="The percent or the number of pixels to scale to."><span id="batch-unit">Value</span> <input id="batch-value" type="number" min="1" max="8192" step="1" value="50"></label>
+          <label title="The percent or the number of pixels to scale to."><span id="batch-unit">Value</span> <input id="batch-value" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="8192" step="1" value="50"></label>
         </div>
         <label class="check" title="Each file is cropped to the rectangle in the Crop menu before it is scaled"><input id="batch-crop" type="checkbox"> Crop to the crop rectangle first</label>
         <p id="batch-info" class="note">No files picked: save as PNG.</p>
@@ -132,7 +132,7 @@
     <option value="jpeg">JPEG</option>
     <option value="webp">WebP</option>
   </select>
-  <input id="export-quality" type="number" min="1" max="100" step="1" value="95" aria-label="Quality" title="Quality for JPEG and WebP, 1 to 100. WebP at 100 is lossless">
+  <input id="export-quality" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="100" step="1" value="95" aria-label="Quality" title="Quality for JPEG and WebP, 1 to 100. WebP at 100 is lossless">
   <span class="unit">%</span>
   <button id="btn-export" title="Write the finished picture, all layers merged: into the project, or where you pick when there is none (Ctrl+Shift+E)">Export</button>
   </span>
@@ -186,13 +186,13 @@
       </div>
       <span class="divider"></span>
       <label for="brush-size" title="How wide the brush and the eraser are, in pixels ([ and ], or Alt and the mouse wheel, change it).">Size</label>
-      <input id="brush-size" type="number" min="1" max="500" step="1" value="24" title="How wide the brush and the eraser are, in pixels ([ and ], or Alt and the mouse wheel, change it).">
+      <input id="brush-size" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="500" step="1" value="24" title="How wide the brush and the eraser are, in pixels ([ and ], or Alt and the mouse wheel, change it).">
       <span class="unit">px</span>
       <label for="brush-hardness" title="How sharp the brush's edge is: 100 is a hard edge, 0 fades out from the middle.">Hardness</label>
-      <input id="brush-hardness" type="number" min="0" max="100" step="5" value="80" title="How sharp the brush's edge is: 100 is a hard edge, 0 fades out from the middle.">
+      <input id="brush-hardness" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="100" step="5" value="80" title="How sharp the brush's edge is: 100 is a hard edge, 0 fades out from the middle.">
       <span class="unit">%</span>
       <label for="brush-opacity" title="How much one stroke covers: 100 is solid paint, lower lets what is under it show through.">Opacity</label>
-      <input id="brush-opacity" type="number" min="1" max="100" step="5" value="100" title="How much one stroke covers: 100 is solid paint, lower lets what is under it show through.">
+      <input id="brush-opacity" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="100" step="5" value="100" title="How much one stroke covers: 100 is solid paint, lower lets what is under it show through.">
       <span class="unit">%</span>
       <label for="color" title="The colour the brush paints with.">Colour</label>
       <input id="color" type="color" value="#000000" title="The colour the brush paints with. Click to pick one.">
@@ -224,7 +224,7 @@
       <div class="group-body">
         <p id="sel-info" class="note">Nothing is selected: the tools work on the whole layer.</p>
         <div class="row">
-          <label>Soft edge, pixels <input id="sel-feather" type="number" min="0" max="200" step="1" value="0" title="How many pixels the edge of the selection fades over"></label>
+          <label>Soft edge, pixels <input id="sel-feather" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="200" step="1" value="0" title="How many pixels the edge of the selection fades over"></label>
         </div>
         <div class="row">
           <button id="btn-select-all" title="Select the whole image (Ctrl+A)">Select all</button>
@@ -239,12 +239,12 @@
           <div class="group-body">
             <p class="note">The Move tool drags what is selected.</p>
             <div class="row">
-              <label>Right, pixels <input id="xf-dx" type="number" min="-20000" max="20000" step="1" value="0" title="Move what is selected to the right (a minus moves it left)"></label>
-              <label>Down, pixels <input id="xf-dy" type="number" min="-20000" max="20000" step="1" value="0" title="Move what is selected down (a minus moves it up)"></label>
+              <label>Right, pixels <input id="xf-dx" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="-20000" max="20000" step="1" value="0" title="Move what is selected to the right (a minus moves it left)"></label>
+              <label>Down, pixels <input id="xf-dy" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="-20000" max="20000" step="1" value="0" title="Move what is selected down (a minus moves it up)"></label>
             </div>
             <div class="row">
-              <label>Turn, degrees <input id="xf-angle" type="number" min="-180" max="180" step="0.5" value="0" title="Turn what is selected, clockwise"></label>
-              <label>Scale, percent <input id="xf-scale" type="number" min="5" max="1000" step="1" value="100" title="Make what is selected larger or smaller"></label>
+              <label>Turn, degrees <input id="xf-angle" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="-180" max="180" step="0.5" value="0" title="Turn what is selected, clockwise"></label>
+              <label>Scale, percent <input id="xf-scale" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="5" max="1000" step="1" value="100" title="Make what is selected larger or smaller"></label>
             </div>
             <div class="row">
               <button id="btn-xf-apply" title="Make the move, turn and scale part of the layer, as one undo step (Enter)">Apply</button>
@@ -411,6 +411,7 @@
 <footer id="status" role="status">Ready</footer>
 
 <script src="../../shared/keys.js"></script>
+<script src="../../shared/number-box.js"></script>
 <script src="../../shared/session.js"></script>
 <script src="../../shared/prints.js"></script>
 <script src="../../shared/project-ui.js"></script>

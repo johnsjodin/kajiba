@@ -1,0 +1,97 @@
+// The editors' number boxes: text boxes (inputmode="decimal") that take a
+// number written with a point, whatever Windows' own decimal sign. Chromium
+// writes a type="number" box in Windows' format ("0,5" on a Swedish Windows,
+// beside "0.5 s" in the same view), and no lang changes that (measured
+// 2026-11-22). John: a point, "så länge inputen valideras korrekt, det ska inte
+// gå att skriva bokstäver i boxen".
+//
+// A box takes digits, one point, and a minus first when its min is below zero
+// (or it has none); a comma typed or pasted becomes a point; anything else is
+// refused. Up and down step it by its step (Shift: ten steps) within its min
+// and max, as a number box did. The rules are pure (tested in node); attach()
+// puts them on a page, and runs by itself when this file loads in one.
+(function (root) {
+  'use strict';
+
+  const is = (el) => !!el && el.tagName === 'INPUT' && String(el.inputMode || (el.getAttribute && el.getAttribute('inputmode')) || '') === 'decimal';
+
+  const num = (text) => (text === null || text === undefined || String(text).trim() === '' ? null : Number(text));
+
+  // Whether `text` is a number on its way: '', '-', '1.', '.5', '-0.25'. A minus
+  // only when `min` lets a number be below zero.
+  function accepts(text, min) {
+    const negative = num(min) === null || num(min) < 0;
+    return (negative ? /^-?\d*\.?\d*$/ : /^\d*\.?\d*$/).test(String(text));
+  }
+
+  // What is typed or pasted, as the box takes it: commas become points, and
+  // the spaces round a pasted number go.
+  const clean = (data) => String(data || '').trim().replace(/,/g, '.');
+
+  // The box's text once `data` is put in place of `start`..`end` of `text`, or
+  // null when the box would not be a number on its way.
+  function typed(text, start, end, data, min) {
+    const before = String(text || '');
+    const next = before.slice(0, start) + clean(data) + before.slice(end);
+    return accepts(next, min) ? next : null;
+  }
+
+  // The decimals a step has (0.05 -> 2), so a stepped value is written without float noise.
+  function decimals(step) {
+    const m = /\.(\d+)$/.exec(String(step));
+    return m ? m[1].length : 0;
+  }
+
+  // The box's text after Up (`dir` 1) or Down (-1), `times` steps of `step`
+  // ('any' or none: 1), kept within `min` and `max`. An empty or broken box
+  // starts from the min, or from 0.
+  function stepped(text, dir, { min, max, step, times = 1 } = {}) {
+    const size = num(step) > 0 ? Number(step) : 1;
+    const lo = num(min);
+    const hi = num(max);
+    const now = num(text);
+    let v = Number.isFinite(now) ? now + dir * size * times : (lo !== null ? lo : 0);
+    if (lo !== null) v = Math.max(lo, v);
+    if (hi !== null) v = Math.min(hi, v);
+    const places = Math.max(decimals(size), Number.isFinite(now) ? decimals(text) : 0);
+    return String(Number(v.toFixed(places)));
+  }
+
+  // Puts the rules on the number boxes of `doc` (all of them, also ones added later).
+  function attach(doc) {
+    const fire = (el) => el.dispatchEvent(new (doc.defaultView || root).Event('input', { bubbles: true }));
+    doc.addEventListener('beforeinput', (ev) => {
+      const el = ev.target;
+      if (!is(el) || !String(ev.inputType || '').startsWith('insert')) return;
+      const data = ev.data !== null && ev.data !== undefined ? ev.data : (ev.dataTransfer ? ev.dataTransfer.getData('text/plain') : '');
+      const start = el.selectionStart === null ? el.value.length : el.selectionStart;
+      const end = el.selectionEnd === null ? start : el.selectionEnd;
+      if (typed(el.value, start, end, data, el.getAttribute('min')) === null) {
+        ev.preventDefault();
+        return;
+      }
+      // A comma or a padded paste goes in as the box takes it.
+      if (clean(data) !== data) {
+        ev.preventDefault();
+        el.setRangeText(clean(data), start, end, 'end');
+        fire(el);
+      }
+    }, true);
+    doc.addEventListener('keydown', (ev) => {
+      const el = ev.target;
+      if (!is(el) || ev.defaultPrevented || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+      if (ev.key !== 'ArrowUp' && ev.key !== 'ArrowDown') return;
+      ev.preventDefault();
+      el.value = stepped(el.value, ev.key === 'ArrowUp' ? 1 : -1, {
+        min: el.getAttribute('min'), max: el.getAttribute('max'), step: el.getAttribute('step'), times: ev.shiftKey ? 10 : 1,
+      });
+      el.setSelectionRange(el.value.length, el.value.length); // the caret at the end, as in a number box
+      fire(el);
+    }, true);
+  }
+
+  const api = { is, accepts, clean, typed, stepped, attach };
+  root.NumberBox = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else if (root.document && root.document.addEventListener) attach(root.document);
+})(typeof globalThis !== 'undefined' ? globalThis : this);

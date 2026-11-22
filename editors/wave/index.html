@@ -43,12 +43,12 @@
               <option value="noise">Noise</option>
             </select>
           </label>
-          <label title="How long the sound is">Seconds <input id="gen-seconds" type="number" min="0.01" max="600" step="0.05" value="0.2"></label>
+          <label title="How long the sound is">Seconds <input id="gen-seconds" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0.01" max="600" step="0.05" value="0.2"></label>
         </div>
         <div class="row">
-          <label title="The pitch the tone starts at. 440 is a middle A, 880 one octave above it">From (Hz) <input id="gen-freq" type="number" min="20" max="20000" step="10" value="880"></label>
-          <label title="Leave empty for a steady tone. Another pitch here makes the tone slide from one to the other, like a laser or a siren">To (Hz) <input id="gen-freq-end" type="number" min="20" max="20000" step="10" placeholder="same"></label>
-          <label title="How loud: 100 is as loud as a sound can be">Level (%) <input id="gen-level" type="number" min="1" max="100" step="5" value="50"></label>
+          <label title="The pitch the tone starts at. 440 is a middle A, 880 one octave above it">From (Hz) <input id="gen-freq" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="20" max="20000" step="10" value="880"></label>
+          <label title="Leave empty for a steady tone. Another pitch here makes the tone slide from one to the other, like a laser or a siren">To (Hz) <input id="gen-freq-end" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="20" max="20000" step="10" placeholder="same"></label>
+          <label title="How loud: 100 is as loud as a sound can be">Level (%) <input id="gen-level" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="100" step="5" value="50"></label>
         </div>
         <div class="row">
           <button id="btn-gen-preview" title="Play it without putting it in">Preview</button>
@@ -70,8 +70,8 @@
       <div class="menu-panel" data-apply="btn-split-find" title="For a file with several sounds and pauses between them: saves each sound as a file of its own.">
         <p class="group-label">Split at silence</p>
         <div class="row">
-          <label title="Anything quieter than this counts as silence">Quieter than (dB) <input id="split-db" type="number" min="-90" max="-6" step="1" value="-50"></label>
-          <label title="A silence shorter than this does not split the sound">Pause at least (s) <input id="split-pause" type="number" min="0.01" max="60" step="0.05" value="0.2"></label>
+          <label title="Anything quieter than this counts as silence">Quieter than (dB) <input id="split-db" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="-90" max="-6" step="1" value="-50"></label>
+          <label title="A silence shorter than this does not split the sound">Pause at least (s) <input id="split-pause" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0.01" max="60" step="0.05" value="0.2"></label>
         </div>
         <div class="row">
           <button id="btn-split-find" title="Mark the pieces in the sound, so you can see where it will be cut">Find pieces</button>
@@ -86,7 +86,7 @@
   <span class="group" data-apply="btn-gain">
     <label for="gain-slider">Volume</label>
     <input id="gain-slider" class="inline-range" type="range" min="-24" max="24" step="0.5" value="0" title="Louder or quieter, in dB: +6 is about twice as loud, -6 half">
-    <input id="gain-db" type="number" min="-48" max="48" step="0.5" value="0" aria-label="Volume in dB" title="Louder or quieter, in dB: +6 is about twice as loud, -6 half">
+    <input id="gain-db" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="-48" max="48" step="0.5" value="0" aria-label="Volume in dB" title="Louder or quieter, in dB: +6 is about twice as loud, -6 half">
     <span class="unit">dB</span>
     <button id="btn-gain" title="Change the volume by this much">Apply gain</button>
     <button id="btn-normalize" title="Make the sound as loud as it can be without distorting">Normalize</button>
@@ -108,11 +108,11 @@
     <section class="tool" title="Trim quiet ends away, add a pause, or mute a part.">
       <h2>Silence</h2>
       <div class="row" data-apply="btn-trim">
-        <label title="Anything quieter than this counts as silence. A lower value, like -60, trims less">Quieter than (dB) <input id="trim-db" type="number" min="-90" max="-6" step="1" value="-50"></label>
+        <label title="Anything quieter than this counts as silence. A lower value, like -60, trims less">Quieter than (dB) <input id="trim-db" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="-90" max="-6" step="1" value="-50"></label>
         <button id="btn-trim" title="Cut away the silence before the first sound and after the last one">Trim silence</button>
       </div>
       <div class="row" data-apply="btn-insert-silence">
-        <label title="How long a pause to put in">Seconds <input id="silence-seconds" type="number" min="0.01" max="600" step="0.1" value="0.5"></label>
+        <label title="How long a pause to put in">Seconds <input id="silence-seconds" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0.01" max="600" step="0.1" value="0.5"></label>
         <button id="btn-insert-silence" title="Put a pause of this length in at the cursor, or at the start of the selection">Insert</button>
         <button id="btn-mute" title="Make the selected part silent, keeping its length">Mute selection</button>
       </div>
@@ -130,7 +130,7 @@
     <section class="tool" title="Blends the end into the start, so it can repeat.">
       <h2>Seamless loop</h2>
       <div class="row" data-apply="btn-seamless">
-        <label title="How much of the end is blended into the start. The sound gets this much shorter">Crossfade (s) <input id="loop-seconds" type="number" min="0.01" max="60" step="0.05" value="0.5"></label>
+        <label title="How much of the end is blended into the start. The sound gets this much shorter">Crossfade (s) <input id="loop-seconds" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0.01" max="60" step="0.05" value="0.5"></label>
         <button id="btn-seamless" title="For background sounds that play round and round: removes the click where the end meets the start. Tick Loop and play to hear the seam">Make seamless loop</button>
       </div>
     </section>
@@ -142,8 +142,8 @@
         <button id="btn-length" aria-label="Apply length" title="Change the length to what is set below">Apply</button>
       </div>
       <div class="row wide" data-apply="btn-length">
-        <label title="The new length in percent: 50 is half as long, 200 twice as long">Percent <input id="len-percent" type="number" min="10" max="1000" step="1" value="100"></label>
-        <label title="The new length in seconds">Seconds <input id="len-seconds" type="number" min="0.01" step="0.01"></label>
+        <label title="The new length in percent: 50 is half as long, 200 twice as long">Percent <input id="len-percent" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="10" max="1000" step="1" value="100"></label>
+        <label title="The new length in seconds">Seconds <input id="len-seconds" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0.01" step="0.01"></label>
         <input id="len-slider" type="range" min="25" max="400" step="1" value="100" aria-label="Length percent" title="The new length in percent">
       </div>
     </section>
@@ -154,7 +154,7 @@
         <button id="btn-pitch" aria-label="Apply pitch" title="Change the pitch by the steps set below. The length stays the same">Apply</button>
       </div>
       <div class="row wide" data-apply="btn-pitch">
-        <label title="Steps up or down: 12 is one octave higher, -12 one octave lower">Semitones <input id="pitch-semitones" type="number" min="-24" max="24" step="0.5" value="0"></label>
+        <label title="Steps up or down: 12 is one octave higher, -12 one octave lower">Semitones <input id="pitch-semitones" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="-24" max="24" step="0.5" value="0"></label>
         <input id="pitch-slider" type="range" min="-12" max="12" step="0.5" value="0" aria-label="Pitch in semitones" title="Steps up or down: 12 is one octave higher, -12 one octave lower">
       </div>
     </section>
@@ -208,12 +208,12 @@
       </div>
       <div class="row" data-apply="btn-filter">
         <label class="check" title="Removes everything deeper than this. 80 to 150 Hz takes away rumble and hum"><input id="filter-bass-on" type="checkbox" checked> Cut bass below</label>
-        <input id="filter-bass" type="number" min="20" max="20000" step="10" value="100" aria-label="Cut bass below, in Hz" title="Removes everything deeper than this. 80 to 150 Hz takes away rumble and hum">
+        <input id="filter-bass" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="20" max="20000" step="10" value="100" aria-label="Cut bass below, in Hz" title="Removes everything deeper than this. 80 to 150 Hz takes away rumble and hum">
         <span class="unit">Hz</span>
       </div>
       <div class="row" data-apply="btn-filter">
         <label class="check" title="Removes everything brighter than this. A low value sounds muffled, like through a wall"><input id="filter-treble-on" type="checkbox"> Cut treble above</label>
-        <input id="filter-treble" type="number" min="20" max="20000" step="100" value="8000" aria-label="Cut treble above, in Hz" title="Removes everything brighter than this. A low value sounds muffled, like through a wall">
+        <input id="filter-treble" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="20" max="20000" step="100" value="8000" aria-label="Cut treble above, in Hz" title="Removes everything brighter than this. A low value sounds muffled, like through a wall">
         <span class="unit">Hz</span>
       </div>
     </section>
@@ -226,9 +226,9 @@
         <button id="btn-echo" aria-label="Apply echo" title="Add the echo to the sound">Apply</button>
       </div>
       <div class="row" data-apply="btn-echo">
-        <label title="The time between the repeats">Delay (s) <input id="echo-delay" type="number" min="0.01" max="5" step="0.05" value="0.25"></label>
-        <label title="How much of each repeat goes into the next one: higher gives more repeats">Feedback (%) <input id="echo-feedback" type="number" min="0" max="95" step="5" value="40"></label>
-        <label title="How loud the echoes are against the sound itself">Mix (%) <input id="echo-mix" type="number" min="1" max="100" step="5" value="50"></label>
+        <label title="The time between the repeats">Delay (s) <input id="echo-delay" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0.01" max="5" step="0.05" value="0.25"></label>
+        <label title="How much of each repeat goes into the next one: higher gives more repeats">Feedback (%) <input id="echo-feedback" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="95" step="5" value="40"></label>
+        <label title="How loud the echoes are against the sound itself">Mix (%) <input id="echo-mix" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="100" step="5" value="50"></label>
       </div>
     </section>
 
@@ -240,9 +240,9 @@
         <button id="btn-room" aria-label="Apply reverb" title="Add the room sound to the sound">Apply</button>
       </div>
       <div class="row" data-apply="btn-room">
-        <label title="How long the room sound takes to die away">Decay (s) <input id="room-decay" type="number" min="0.1" max="10" step="0.1" value="1.5"></label>
-        <label title="How large the room is: 50 is a small room, 200 a hall">Size (%) <input id="room-size" type="number" min="50" max="200" step="10" value="100"></label>
-        <label title="How much room sound against the sound itself">Mix (%) <input id="room-mix" type="number" min="1" max="100" step="5" value="30"></label>
+        <label title="How long the room sound takes to die away">Decay (s) <input id="room-decay" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0.1" max="10" step="0.1" value="1.5"></label>
+        <label title="How large the room is: 50 is a small room, 200 a hall">Size (%) <input id="room-size" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="50" max="200" step="10" value="100"></label>
+        <label title="How much room sound against the sound itself">Mix (%) <input id="room-mix" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="100" step="5" value="30"></label>
       </div>
     </section>
 
@@ -253,8 +253,8 @@
         <button id="btn-crush" aria-label="Apply bit crush" title="Make the sound rough and lo-fi">Apply</button>
       </div>
       <div class="row" data-apply="btn-crush">
-        <label title="Fewer bits is rougher: 8 is an old console, 4 is very harsh, 16 changes nothing">Bits <input id="crush-bits" type="number" min="1" max="16" step="1" value="8"></label>
-        <label title="Lower is duller and more metallic. The file keeps its own rate, so it plays and mixes as usual">Sample rate (Hz) <input id="crush-rate" type="number" min="500" max="192000" step="500" value="11000"></label>
+        <label title="Fewer bits is rougher: 8 is an old console, 4 is very harsh, 16 changes nothing">Bits <input id="crush-bits" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="16" step="1" value="8"></label>
+        <label title="Lower is duller and more metallic. The file keeps its own rate, so it plays and mixes as usual">Sample rate (Hz) <input id="crush-rate" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="500" max="192000" step="500" value="11000"></label>
       </div>
     </section>
 
@@ -264,7 +264,7 @@
         <button id="btn-mix" title="Lay the chosen sound on top of this one, starting at the cursor or at the start of the selection. The sound gets longer if the other one runs past the end">Mix in at cursor</button>
       </div>
       <div class="row wide" data-apply="btn-mix">
-        <label title="How loud the other sound is: 100 is as it is, 50 half as loud">Level (%) <input id="mix-level" type="number" min="1" max="400" step="5" value="100"></label>
+        <label title="How loud the other sound is: 100 is as it is, 50 half as loud">Level (%) <input id="mix-level" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="400" step="5" value="100"></label>
         <button id="btn-mix-choose" title="Choose the sound to lay on top: a sound file, or the sound of a video">Choose file</button>
         <span id="mix-name" class="file-label">No file chosen</span>
       </div>
@@ -289,6 +289,7 @@
 <script src="../../shared/keys.js"></script>
 <script src="src/keys.js"></script>
 <script src="src/project.js"></script>
+<script src="../../shared/number-box.js"></script>
 <script src="../../shared/session.js"></script>
 <script src="../../shared/prints.js"></script>
 <script src="../../shared/project-ui.js"></script>
