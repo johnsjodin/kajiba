@@ -55,6 +55,12 @@ test('baseName makes hostile names safe', () => {
   assert.equal(Values.baseName(undefined), 'image');
   assert.equal(Values.baseName('CON.png'), 'image');
   assert.equal(Values.baseName('nul'), 'image');
+  // Windows reserves the name before the first dot, whatever follows it.
+  for (const reserved of ['con.foo.png', 'aux.1.png', 'NUL .x.png', 'com1.tar.gz', 'COM¹.png', 'lpt³.a.png']) {
+    assert.equal(Values.baseName(reserved), 'image', reserved);
+  }
+  assert.equal(Values.baseName('console.png'), 'console');
+  assert.equal(Values.baseName('my.con.png'), 'my.con');
   assert.equal(Values.baseName('  spaced   out  .png'), 'spaced out');
   assert.equal(Values.baseName('n'.repeat(500) + '.png').length, 80);
 });

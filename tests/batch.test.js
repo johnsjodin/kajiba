@@ -93,6 +93,8 @@ test('name: hostile names are made safe', () => {
   assert.equal(Batch.name('../../etc/passwd', '', 'png', used), 'passwd.png');
   assert.equal(Batch.name('a<b>c:d"e|f?g*h.png', '', 'png', used), 'abcdefgh.png');
   assert.equal(Batch.name('CON.png', '', 'png', used), 'image.png');
+  for (const reserved of ['con.foo.png', 'aux.1.png', 'COM¹.png']) assert.equal(Batch.name(reserved, '', 'png', new Set()), 'image.png', reserved);
+  assert.equal(Batch.name('my.con.png', '', 'png', new Set()), 'my.con.png');
   assert.equal(Batch.name('', '', 'png', used), 'image-2.png');
   assert.equal(Batch.name(null, '', 'png', used), 'image-3.png');
   assert.equal(Batch.name('x.png', '/../..\\evil', '../exe', used), 'xevil.exe', 'the ending and the extension keep letters and digits only');
