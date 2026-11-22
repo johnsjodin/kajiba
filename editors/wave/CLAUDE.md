@@ -27,14 +27,20 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
 - `src/play.js`: vad Play spelar (markeringen, från markören, loop), spelhuvudet i en loop, Previews del.
 - `src/params.js`: vad en effekts fält betyder (talen effekten får och texten i statusraden).
 - `src/len.js`: Length-verktygets siffror. `src/clock.js`: tid som `m:ss.mmm`.
-- `src/keys.js`: Waves kortkommandon (`WAVE_KEYS`) på `Keys.COMMON` ur `shared/keys.js`, och
-  `BUTTONS`: knapparna vars hovertext nämner ett kortkommando.
+- `src/keys.js`: Waves kortkommandon (`WAVE_KEYS`) på `Keys.COMMON` och `Keys.FILES` ur
+  `shared/keys.js`, och `BUTTONS`: knapparna vars hovertext nämner ett kortkommando.
+- `src/project.js` (`WaveProject`): filer och projekt som regler. Vägen en fil öppnas (`steps`:
+  webbläsarmotorn eller FFmpeg), öppningsdialogens filter, felmeningen utan FFmpeg, namnet på
+  projektets egen WAV (`editName`), vad `project.json` håller (`record`, `read`), vad Open project
+  gör när en fil saknas eller ändrats (`plan`), krockar vid Save pieces, `unsaved` och sparmärket
+  efter en öppning (`markAfterOpen`).
 - `shared/history.js`: ångra och gör om, delad med Cut.
 - `src/app.js`: gränssnittet, vågformen på canvas, uppspelning, export. Den rör DOM:en när den laddas och
   går inte att ladda i node: **en regel här är otestad**, så regler läggs i en ren fil med test, och
   `app.js` bara anropar dem (John: "Clean code ska alltid gälla i alla projekt").
   `window.AudioEditor` finns för prov (`setDoc(chs, sr, name)` laddar en signal utan fil, `setMix`,
-  `select(s, e)`, `build('wav'|'mp3')` och `buildPieces()` ger exporten utan spardialog).
+  `select(s, e)`, `build('wav'|'mp3')` och `buildPieces()` ger exporten utan spardialog, `ready`
+  är löftet om att FFmpeg-frågan och `?project=` är klara, `unsaved()`).
 - `vendor/lame.min.js`: lamejs 1.2.1 (LGPL-3.0) för MP3. Enda beroendet; exporterar inget i node.
 - `index.html` laddar skripten i beroendeordning; `tests/scripts.test.js` kollar att varje fil i `src/`
   laddas och efter det den använder.
@@ -42,7 +48,31 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
 ## Regler
 
 - **Volume ligger i sidhuvudet med avsikt** (John). Det sällsynta är menyer i sidhuvudet
-  (`details.menu`, en öppen åt gången: Generate, Channels, Split).
+  (`details.menu`, en öppen åt gången: File, Generate, Channels, Split).
+- **Filerna ligger i File-menyn** (Open file, Open project, Save project, Save project as; Export
+  är knapparna i högerpanelen, Ctrl+Shift+E är WAV). Knappar för dem fick inte plats på en rad i
+  Johns fönster (2026-11-22: sidhuvudet bröts till två rader); med menyn är 38 px kvar. Projektets
+  namn (`#project-name`, fast bredd) står före filnamnet. Ett nytt element i sidhuvudet: mät igen.
+- **Allt till och från disken går genom huvudprocessen** (`window.kajiba`, `main/preload.js`), aldrig
+  `<input type=file>`, nedladdning eller File System Access. Sökvägen följer med det som öppnats
+  (`state.source = { path, entry }`) och hör till ångra-steget, så att Save project kopierar in rätt fil.
+- **Öppna en fil:** en video går först till FFmpeg (`kajiba.media.toWav`), annat ljud till
+  webbläsarmotorn och till FFmpeg när den misslyckas (`WaveProject.steps`). Utan FFmpeg bara
+  motorn, och felet säger det (`openError`). FFmpegs sista rad för en fil utan ljud är "Error
+  opening output files", så `soundOf` frågar `media.probe` innan den säger "there is no sound in it".
+- **Projektet:** `audio/project.json` (`WaveProject.record`), källan kopierad med `copyIn` (en gång
+  per innehåll) och det redigerade ljudet som `<namn>-project.wav` med `projects.writeFile`. Den
+  WAV:en skrivs över vid varje sparning, men bara när `project.json` redan pekar på den och namnet
+  hör till samma ljud; annars tas första lediga namn (`editName`), så en export eller en annan fil
+  i mappen skrivs aldrig över. Fingeravtrycket för den räknas i sidan (`crypto.subtle`). En källa
+  som inte går att kopiera stoppar inte sparningen; statusraden säger det och `source` blir `null`.
+- **Osparat** (`WaveProject.unsaved`): ljudet som visas är inte det som senast öppnades, sparades
+  eller exporterades helt (`state.savedDoc`; ångra tillbaka räknas som sparat). En öppning som
+  ersätter osparat arbete behåller det gamla märket (`markAfterOpen`, som i Bloom). En export av
+  bara markeringen räknas inte. `beforeunload` frågar; huvudprocessen visar Leave eller Stay.
+- **Projektrutan (`shared/project-ui.js`) behåller alla tangenter:** varje tangentlyssnare i app.js
+  börjar med `inDialog(ev)`, annars tar Space och pilarna namnfältet (ett projektnamn med mellanslag
+  blev omöjligt att skriva). Filkommandona gör inget medan rutan är öppen.
 - **Två paneler, inget som fälls** (John, 2026-11-17; ett dragspel provades och valdes bort). Vänster
   (`#edit`): Cut, Silence, Fade, Seamless loop, Length, Pitch. Höger (`#tools`): Export, Filter, Echo,
   Room, Crush, Mix in file. Varje verktyg är en `<section class="tool">`; Apply och Preview sitter på
@@ -94,7 +124,9 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   ta något användaren håller på med: Length-fälten skrivs bara om när markeringens längd är en annan
   (`Len.stale`), annars hade en halvskriven längd ("0" på väg till "0.5") ersatts (granskningen
   2026-11-22, visat i appen och provat i `tests/wave.e2e.test.js`).
-- **Save pieces skriver aldrig över något** (`existing()` nekar), högst 999 bitar (`FX.MAX_PIECES`), och
+- **Save pieces skriver aldrig över något:** i ett projekt i en ny numrerad mapp,
+  `audio/pieces/<namn>_1` (`files.numberedFolder` på `projects.folder`); utan projekt i en vald mapp,
+  som nekas om den redan har något av namnen (`WaveProject.clashes`). Högst 999 bitar (`FX.MAX_PIECES`), och
   det som gör ljudet längre (tystnad, generator, inblandning, Length, Pitch) nekas över `FX.tooLarge`
   innan något allokeras (`Len.lengthAfter`, `Len.pitchPeak`). Ett nytt verktyg som gör ljudet längre,
   också på vägen, ska ha samma spärr.
@@ -106,7 +138,9 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
 - **WSOLA-sökningen räknas i tid, inte i sampel**: över 48 kHz tar den vart `sampleRate / 48000`:e sampel
   och skärper sedan (förut växte den med kvadraten på frekvensen).
 - **Tid visas med `Clock.format`**, som avrundar till hela millisekunder först.
-- **Spardialogen kommer före kodningen** (`pickTarget`, sedan `writeTarget`).
+- **Export** går till projektets `audio/` utan dialog (`projects.export`, ett taget namn får en
+  siffra), utan projekt till `files.saveAs`. Kodningen kommer före dialogen: den behövs inte längre
+  efter ett klick (huvudprocessens dialog har ingen tidsgräns), och `saveAs` tar datan direkt.
 - **Seconds-fältet gäller exakt** (`lenTyped`); Percent visar det bara avrundat.
 
 ## Prova
@@ -114,13 +148,15 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
 - `node --test` i `editors/wave`: enhetstesterna och `tests/wave.e2e.test.js`, som startar den riktiga
   appen (`require('../../../tests/helpers/app.js')`, `launch()`, sedan `page.click('#open-wave')`),
   laddar ett ljud med `window.AudioEditor.setDoc(...)`, trycker tangenter och läser `AudioEditor.state`.
-  `npm test` i Kajibas rot kör allt.
+  `npm test` i Kajibas rot kör allt. `tests/project.e2e.test.js` provar filer och projekt i appen:
+  en egen projektmapp i temp, dialogerna besvarade med `answerDialogs`, filerna kollade på disk.
+  Den andra halvan startar appen med FFmpeg borttagen ur PATH; FFmpeg-halvan hoppas över när
+  FFmpeg saknas. Knapparna i File-menyn klickas efter att menyn öppnats (`fileMenu`).
 - I e2e: klicka i vågen innan tangenterna trycks (annars har ett fält fokus och behåller dem), och inte
   på markeringens kant: ett tryck där drar kanten i stället för att sätta markören.
 - Skärmbilder: `node tools/shot.js` i roten. Claude in Chrome når inte appen.
-- Mutationstest (`safetynet/mutate.js`) kopierar bara mappen den får, och Waves tester når
-  `../../../shared` och `../../../tests/helpers`: ge den en spegel med `main/`, `launcher/`, `shared/`,
-  `package.json`, `tests/helpers/` och `editors/wave/`, och kör med `NODE_PATH` mot Kajibas
-  `node_modules`, så går e2e-testet också.
+- Mutationstest: `node ~/.claude/skills/safetynet/mutate.js <worktree> <lista.json> --in editors/wave`
+  kopierar hela worktree:n, kör `node --test` i `editors/wave` och når `node_modules` genom
+  `NODE_PATH`; sökvägarna i listan räknas från repots rot.
 
 UI, kod och kommentarer på engelska; inga em-dashes i det som visas.
