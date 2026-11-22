@@ -154,6 +154,20 @@ test('encodeWav writes a valid header and interleaved samples', () => {
   assert.strictEqual(v.getInt16(50, true), 16384);
 });
 
+// The browser engine reads a 16-bit sample n as n / 32767 when it is positive
+// and n / 32768 when it is negative (shown in tests/project.e2e.test.js), the
+// same two scales encodeWav writes with: a sound opened and saved again keeps every sample.
+test('16-bit samples as the engine reads them are written as the same integers again, every one of them', () => {
+  const all = new Float32Array(65536);
+  for (let n = -32768; n <= 32767; n++) all[n + 32768] = n < 0 ? n / 32768 : n / 32767;
+  const back = WAV.floatToInt16(all);
+  const wrong = [];
+  for (let n = -32768; n <= 32767; n++) if (back[n + 32768] !== n) wrong.push(n);
+  assert.deepStrictEqual(wrong.slice(0, 5), []);
+  // Past full scale is clipped; nothing that is not a number becomes noise.
+  assert.deepStrictEqual(Array.from(WAV.floatToInt16(Float32Array.from([1, 1.5, -1.5, NaN]))), [32767, 32767, -32768, 0]);
+});
+
 test('wavSampleRate returns null for non-WAV data', () => {
   assert.strictEqual(WAV.wavSampleRate(new ArrayBuffer(64)), null);
 });

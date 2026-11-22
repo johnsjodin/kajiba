@@ -3,7 +3,7 @@
 // focus rules around them, and the wiring of the rules moved out of app.js.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { launch } = require('../../../tests/helpers/app.js');
+const { launch, answerDialogs } = require('../../../tests/helpers/app.js');
 
 const SR = 44100;
 const N = SR * 4; // four seconds
@@ -11,6 +11,7 @@ const N = SR * 4; // four seconds
 test('Wave: shortcuts and the view in the real app', async (t) => {
   const { app, page, errors } = await launch();
   t.after(() => app.close());
+  await answerDialogs(app, {}); // a file dialog (Ctrl+O, Ctrl+Shift+E with no project) is cancelled, never shown
 
   await page.click('#open-wave');
   await page.waitForURL('**/editors/wave/index.html');
