@@ -1,0 +1,61 @@
+:root {
+  --bg: #15171c;
+  --panel: #1d2027;
+  --panel-2: #2e3340;
+  --border: #353a46;
+  --control-border: #6a7285;
+  --text: #e4e7ee;
+  --muted: #98a0b0;
+  --accent: #5fb3ff;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+html, body { height: 100%; margin: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.4 system-ui, "Segoe UI", sans-serif;
+  cursor: default;
+}
+
+main {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 64px 24px;
+}
+
+h1 { margin: 0; font-size: 28px; font-weight: 600; }
+
+.lede { margin: 4px 0 32px; color: var(--muted); }
+
+.editors {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 20px;
+  min-height: 140px;
+  background: var(--panel);
+  border: 1px solid var(--control-border);
+  border-radius: 8px;
+  color: var(--text);
+  text-decoration: none;
+  cursor: pointer;
+}
+.editor:hover { background: var(--panel-2); }
+.editor:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.editor .name { font-size: 20px; font-weight: 600; }
+.editor .what { color: var(--muted); }
+
+@media (max-width: 700px) {
+  .editors { grid-template-columns: 1fr; }
+}

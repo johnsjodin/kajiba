@@ -1,4 +1,4 @@
-# Video Editor
+# Cut
 
 A small browser tool for joining short video clips and picking out single frames, made for clips from image-to-video models. Vanilla JavaScript, no build step, no dependencies, Chromium only.
 

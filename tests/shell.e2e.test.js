@@ -1,0 +1,101 @@
+'use strict';
+// The real app under Playwright: the start page, the way into each editor and
+// back, the help windows, what the window refuses, and the question before
+// unsaved work is left.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { launch, answerLeave } = require('./helpers/app.js');
+
+const EDITORS = [['cut', 'Cut'], ['bloom', 'Bloom'], ['wave', 'Wave']];
+
+test('Kajiba: the start page, the editors and back, help, guards', async (t) => {
+  const { app, page, errors } = await launch();
+  t.after(() => app.close());
+
+  await t.test('the start page shows the three editors', async () => {
+    assert.equal(await page.title(), 'Kajiba');
+    assert.deepEqual(await page.locator('.editor .name').allTextContents(), ['Cut', 'Bloom', 'Wave']);
+    for (const title of await page.locator('.editor').evaluateAll((els) => els.map((el) => el.title))) assert.ok(title.length > 20);
+    assert.equal(await page.evaluate(() => location.href), 'kajiba://app/launcher/index.html');
+  });
+
+  await t.test('each editor opens, and the Kajiba link leads back', async () => {
+    for (const [id, name] of EDITORS) {
+      await page.click('#open-' + id);
+      await page.waitForURL('**/editors/' + id + '/index.html');
+      assert.equal(await page.title(), name);
+      assert.equal(await page.locator('header h1').textContent(), name);
+      await page.click('#btn-home');
+      await page.waitForURL('**/launcher/index.html');
+    }
+  });
+
+  await t.test('1, 2 and 3 on the start page open the editors', async () => {
+    for (const [i, [id]] of EDITORS.entries()) {
+      await page.keyboard.press(String(i + 1));
+      await page.waitForURL('**/editors/' + id + '/index.html');
+      await page.goBack();
+      await page.waitForURL('**/launcher/index.html');
+    }
+  });
+
+  await t.test('F1 opens the help in a window of its own', async () => {
+    await page.click('#open-cut');
+    await page.waitForURL('**/editors/cut/index.html');
+    const opened = app.waitForEvent('window');
+    await page.keyboard.press('F1');
+    const help = await opened;
+    await help.waitForLoadState('domcontentloaded');
+    assert.equal(await help.title(), 'Cut: Help');
+    await help.close();
+  });
+
+  await t.test('leaving unsaved work asks first', async () => {
+    await page.click('#btn-home');
+    await page.waitForURL('**/launcher/index.html');
+    await page.click('#open-bloom');
+    await page.waitForURL('**/editors/bloom/index.html');
+    await page.evaluate(async () => {
+      const c = document.createElement('canvas');
+      c.width = 40;
+      c.height = 30;
+      c.getContext('2d').fillRect(0, 0, 20, 20);
+      await window.ImageEditor.openUrl(c.toDataURL());
+    });
+    await page.click('#btn-layer-add');
+    assert.equal(await page.evaluate(() => window.ImageEditor.unsaved()), true);
+    // Playwright's own click waits for a page change that Stay never makes, so
+    // the page clicks itself; Playwright is told of the question, and leaves
+    // the answer to the main process.
+    page.on('dialog', () => {});
+    const clickHome = () => page.evaluate(() => { setTimeout(() => document.getElementById('btn-home').click(), 0); });
+    await answerLeave(app, 1);
+    await clickHome();
+    await page.waitForTimeout(500);
+    assert.match(page.url(), /editors\/bloom\/index\.html$/, 'Stay keeps the page');
+    assert.equal(await app.evaluate(() => globalThis.__asked), 1);
+    await answerLeave(app, 0);
+    await clickHome();
+    await page.waitForURL('**/launcher/index.html');
+    assert.equal(await app.evaluate(() => globalThis.__asked), 2);
+  });
+
+  // Last: Playwright goes on waiting for the page change the app refuses here.
+  await t.test('the window stays inside the app', async () => {
+    await app.evaluate(({ shell }) => { globalThis.__opened = []; shell.openExternal = async (url) => { globalThis.__opened.push(url); }; });
+    await page.evaluate(() => { location.href = 'https://example.com/'; });
+    await page.waitForTimeout(300);
+    assert.equal(await page.evaluate(() => location.href), 'kajiba://app/launcher/index.html');
+    assert.deepEqual(await app.evaluate(() => globalThis.__opened), ['https://example.com/']);
+    const status = await page.evaluate(async () => (await fetch('kajiba://app/main/main.js')).status);
+    assert.equal(status, 404);
+    // The refused fetch above is reported by the page as an error; it is the one this test asked for.
+    const asked = errors.findIndex((e) => /status of 404/.test(e));
+    if (asked >= 0) errors.splice(asked, 1);
+    assert.equal(await page.evaluate(() => typeof require + ' ' + typeof process), 'undefined undefined');
+  });
+
+  await t.test('no page reported an error', () => {
+    assert.deepEqual(errors, []);
+  });
+});

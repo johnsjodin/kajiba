@@ -1,0 +1,45 @@
+# Kajiba
+
+Johns editor-svit: **Cut** (video), **Bloom** (bild) och **Wave** (ljud) i en Electron-app med en
+startsida. Samma familj som Johns Forge-extensions (också Kajiba), men de syns inte i appen.
+Designen, med alla Johns beslut: `docs/design.md` (kopia i `C:\docs-archive\CKG\kajiba\`). Läs den
+före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
+
+## Var saker bor
+
+- `main/`: huvudprocessen. `main.js` (fönstret, `kajiba://`, vakterna), `paths.js` (vilken fil en
+  adress serverar; ren, testad).
+- `launcher/`: startsidan.
+- `editors/cut`, `editors/bloom`, `editors/wave`: editorerna, flyttade hit med historiken från
+  `apps/video-editor`, `apps/image-editor` och `apps/audio-editor` (2026-11-22). Varje editor har
+  sin egen `CLAUDE.md` med sina regler; läs den när arbetet gäller den editorn.
+- `shared/`: det editorerna och startsidan delar.
+- `tests/`: appens egna tester; `*.e2e.test.js` startar den riktiga appen under Playwright
+  (`tests/helpers/app.js`).
+- `tools/shot.js`: skärmbilder av appen i Johns fönsterstorlek (1707 × 912).
+
+## Hur det hänger ihop
+
+- **Sidorna körs som i en webbläsare:** `contextIsolation`, `sandbox`, ingen Node. De serveras som
+  `kajiba://app/<sökväg>`, inte `file://` (en `file://`-sida har inget eget ursprung, och Chromium
+  håller inne workers och fetch för den). Bara `launcher/`, `editors/` och `shared/` serveras, och
+  aldrig `tests/`, `docs/` eller dolda mappar (`main/paths.js`, `tests/paths.test.js`).
+- **Ingen menyrad** (`Menu.setApplicationMenu(null)`): editorerna har sina menyer i sidan. Det tar
+  också bort Electrons Ctrl+R, som tömmer en editor utan att fråga, och lämnar inget för en ensam
+  Alt att aktivera (Bloom använder Alt+mushjul).
+- **En sida som varnar vid stängning** (osparat arbete) får en riktig fråga, Leave eller Stay
+  (`will-prevent-unload`); Electron stannar annars tyst kvar.
+- **Länkar ut** öppnas i standardwebbläsaren; hjälpsidorna öppnas i ett eget fönster.
+- F12 öppnar utvecklarverktygen, bara när appen inte är paketerad.
+
+## Köra och prova
+
+- `npm start` startar appen. `npm test` kör alla tester, också editorernas och e2e-testerna.
+- **Prova i appen, inte i Chrome:** Claude in Chrome når inte en Electron-app. Playwright styr den
+  (`tests/helpers/app.js`), och `node tools/shot.js <mapp> <sökväg>` ger skärmbilder.
+- I e2e-testerna: Playwrights `page.click` väntar på en sidbyte som aldrig kommer när appen nekar
+  en navigering eller när Stay svarats; klicka då inifrån sidan (`setTimeout(() => el.click())`),
+  och lägg ett prov som nekar en navigering sist.
+
+Allt på engelska i kod och UI, inga em-dashes i det som visas. Clean code gäller: regler i rena,
+testade filer, en sak på ett ställe.

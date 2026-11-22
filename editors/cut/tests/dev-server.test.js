@@ -45,7 +45,7 @@ test('the app is served to its own host', async () => {
   const page = await request('GET', '/', { Host: HOST });
   assert.strictEqual(page.status, 200);
   assert.strictEqual(page.type, 'text/html');
-  assert.match(page.body, /<title>Video Editor<\/title>/);
+  assert.match(page.body, /<title>Cut<\/title>/);
   assert.strictEqual((await request('GET', '/src/seq.js', { Host: 'localhost:' + PORT })).status, 200);
 });
 
