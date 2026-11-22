@@ -133,6 +133,13 @@ test('a project takes holds and fades up to the editor own limits, and no furthe
   assert.throws(() => Project.parse(withClip((c) => { c.fade = Seq.MAX_FADE + 1; })), /fade/);
 });
 
+test('make never writes a fade longer than a project file may hold', () => {
+  const a = source('a.mp4', 10);
+  const made = Project.make({ clips: [clipOf(a), clipOf(a, { fade: 5000 })], fps: 16 });
+  assert.strictEqual(made.clips[1].fade, Seq.MAX_FADE);
+  assert.strictEqual(Project.parse(JSON.stringify(made)).clips[1].fade, 600);
+});
+
 test('a project takes the speeds and colour corrections the editor makes, up to their limits and no further', () => {
   const colour = { gain: [1, 1, 1], offset: [0, 0, 0] };
   const good = Project.make({ clips: [clipOf(source('a.mp4', 10), { colour })], fps: 16 });
