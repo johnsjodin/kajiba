@@ -1,0 +1,82 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const Access = require('../main/access.js');
+const Settings = require('../main/settings.js');
+
+const P = (...parts) => path.resolve(path.sep, ...parts);
+
+test('nothing may be read or written until the user hands it over', () => {
+  const a = Access.create();
+  assert.equal(a.canRead(P('Users', 'x', 'secret.txt')), false);
+  assert.equal(a.canWriteIn(P('Users', 'x')), false);
+  for (const bad of [null, 7, 'relative/file.png', '']) {
+    assert.equal(a.canRead(bad), false);
+    assert.equal(a.canWriteIn(bad), false);
+  }
+});
+
+test('a picked file may be read, and only that file', () => {
+  const a = Access.create();
+  a.grantFile(P('Forge', 'out', 'ada.png'));
+  assert.equal(a.canRead(P('Forge', 'out', 'ada.png')), true);
+  assert.equal(a.canRead(P('FORGE', 'Out', 'ADA.png')), true, 'any case: Windows');
+  assert.equal(a.canRead(P('Forge', 'out', 'other.png')), false);
+  assert.equal(a.canWriteIn(P('Forge', 'out')), false, 'reading a file is not writing beside it');
+});
+
+test('a dropped file is taken only when it is something an editor opens', () => {
+  const a = Access.create();
+  assert.equal(a.grantDropped(P('Forge', 'clip.mp4')), true);
+  assert.equal(a.canRead(P('Forge', 'clip.mp4')), true);
+  for (const bad of [P('Users', 'x', '.ssh', 'id_rsa'), P('x', 'notes.txt'), P('x', 'run.exe'), 'clip.mp4', null]) {
+    assert.equal(a.grantDropped(bad), false, String(bad));
+    if (typeof bad === 'string') assert.equal(a.canRead(bad), false);
+  }
+});
+
+test('a picked folder may be read and written in, also below it, and nothing beside it', () => {
+  const a = Access.create();
+  a.grantFolder(P('Exports'));
+  assert.equal(a.canWriteIn(P('Exports')), true);
+  assert.equal(a.canWriteIn(P('Exports', 'frames_1')), true);
+  assert.equal(a.canRead(P('Exports', 'a.png')), true);
+  assert.equal(a.canWriteIn(P('Exports-old')), false);
+  assert.equal(a.canWriteIn(P('Exports', '..', 'Windows')), false);
+});
+
+test('the projects folder may be read and written in', () => {
+  const a = Access.create();
+  a.setProjects(P('Docs', 'projects'));
+  assert.equal(a.canWriteIn(P('Docs', 'projects', 'Ada', 'video')), true);
+  assert.equal(a.canRead(P('Docs', 'projects', 'Ada', 'video', 'clip.mp4')), true);
+  assert.equal(a.canRead(P('Docs', 'secret.txt')), false);
+  assert.equal(a.canWriteIn(P('DOCS', 'Projects', 'Ada')), true, 'any case: Windows');
+  a.setProjects(null);
+  assert.equal(a.canWriteIn(P('Docs', 'projects', 'Ada')), false);
+});
+
+test('settings: defaults when there are none or they are broken, and kept as written', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-settings-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  assert.deepEqual(Settings.load(dir), { projectsRoot: null, recent: [] });
+  fs.writeFileSync(path.join(dir, Settings.FILE), '{broken');
+  assert.deepEqual(Settings.load(dir), { projectsRoot: null, recent: [] });
+  fs.writeFileSync(path.join(dir, Settings.FILE), JSON.stringify({ projectsRoot: 'relative', recent: ['x', 7, P('a.png')], extra: 1 }));
+  assert.deepEqual(Settings.load(dir), { projectsRoot: null, recent: [P('a.png')] });
+  Settings.save(dir, { projectsRoot: P('Docs', 'projects'), recent: [P('b.png')] });
+  assert.deepEqual(Settings.load(dir), { projectsRoot: P('Docs', 'projects'), recent: [P('b.png')] });
+});
+
+test('the recent list has the newest first, once, and at most twelve', () => {
+  let recent = [];
+  for (let i = 0; i < 15; i++) recent = Settings.withRecent(recent, P('f' + i + '.png'));
+  assert.equal(recent.length, Settings.MAX_RECENT);
+  assert.equal(recent[0], P('f14.png'));
+  recent = Settings.withRecent(recent, P('F10.PNG'));
+  assert.equal(recent[0], P('F10.PNG'));
+  assert.equal(recent.filter((p) => p.toLowerCase() === P('f10.png').toLowerCase()).length, 1);
+});

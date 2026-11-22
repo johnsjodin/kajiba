@@ -1,0 +1,156 @@
+// File work for the main process: names that never overwrite, fingerprints,
+// copying a source into a project, and project folders. Node's fs only, no
+// Electron, so it is tested in node against temporary folders.
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+const MAX_NUMBER = 9999;
+
+// Windows keeps these names for devices, whatever follows the first dot.
+const RESERVED = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])$/i;
+const reserved = (name) => RESERVED.test(name.split('.')[0].trimEnd());
+
+// A name for a file or folder that Windows accepts, or null: no folder parts,
+// no characters Windows refuses, no control characters, not a device name, not
+// ending in a dot or a space, at most 120 characters.
+function safeName(name) {
+  if (typeof name !== 'string') return null;
+  const trimmed = name.trim();
+  if (!trimmed || trimmed.length > 120) return null;
+  if (/[<>:"/\\|?*\u0000-\u001f]/.test(trimmed)) return null;
+  if (/[. ]$/.test(trimmed) || trimmed === '.' || trimmed === '..') return null;
+  if (reserved(trimmed)) return null;
+  return trimmed;
+}
+
+// "name.ext" split into its stem and extension (with the dot); a dot first is part of the stem.
+function splitName(name) {
+  const dot = name.lastIndexOf('.');
+  return dot > 0 ? { stem: name.slice(0, dot), ext: name.slice(dot) } : { stem: name, ext: '' };
+}
+
+// The n-th candidate for a name: the name itself, then stem-2.ext, stem-3.ext and so on.
+function numbered(name, n) {
+  if (n === 1) return name;
+  const { stem, ext } = splitName(name);
+  return stem + '-' + n + ext;
+}
+
+// Writes `bytes` into `dir` under `name`, or the first numbered name that is
+// free, and never over a file that is there: the file is created with 'wx', so
+// a name taken between the check and the write is passed over too. Returns the
+// name used. Throws when every name up to -9999 is taken.
+function writeNew(dir, name, bytes) {
+  const clean = safeName(name);
+  if (!clean) throw new Error('"' + name + '" is not a name a file can have');
+  for (let n = 1; n <= MAX_NUMBER; n++) {
+    const candidate = numbered(clean, n);
+    try {
+      fs.writeFileSync(path.join(dir, candidate), bytes, { flag: 'wx' });
+      return candidate;
+    } catch (err) {
+      if (err.code !== 'EEXIST') throw err;
+    }
+  }
+  throw new Error('Every name from ' + clean + ' to ' + numbered(clean, MAX_NUMBER) + ' is taken in ' + dir);
+}
+
+// A new folder in `dir` named `name`, or the first numbered name that is free. Returns the name used.
+function makeFolder(dir, name) {
+  const clean = safeName(name);
+  if (!clean) throw new Error('"' + name + '" is not a name a folder can have');
+  for (let n = 1; n <= MAX_NUMBER; n++) {
+    const candidate = n === 1 ? clean : clean + '_' + n;
+    try {
+      fs.mkdirSync(path.join(dir, candidate));
+      return candidate;
+    } catch (err) {
+      if (err.code !== 'EEXIST') throw err;
+    }
+  }
+  throw new Error('Every folder name from ' + clean + ' to ' + clean + '_' + MAX_NUMBER + ' is taken in ' + dir);
+}
+
+// A new folder in `dir` named base_1, or base_2 when that is taken, and so on:
+// each export of PNG frames gets a folder of its own. Returns the name used.
+function makeNumberedFolder(dir, base) {
+  const clean = safeName(base);
+  if (!clean) throw new Error('"' + base + '" is not a name a folder can have');
+  fs.mkdirSync(dir, { recursive: true });
+  for (let n = 1; n <= MAX_NUMBER; n++) {
+    const candidate = clean + '_' + n;
+    try {
+      fs.mkdirSync(path.join(dir, candidate));
+      return candidate;
+    } catch (err) {
+      if (err.code !== 'EEXIST') throw err;
+    }
+  }
+  throw new Error('Every folder name from ' + clean + '_1 to ' + clean + '_' + MAX_NUMBER + ' is taken in ' + dir);
+}
+
+// Writes a file whole or not at all: a write that fails halfway leaves the old file as it was.
+function writeWhole(file, bytes) {
+  const temp = file + '.' + process.pid + '.' + Date.now() + '.part';
+  fs.writeFileSync(temp, bytes);
+  try {
+    fs.renameSync(temp, file);
+  } catch (err) {
+    fs.rmSync(temp, { force: true });
+    throw err;
+  }
+}
+
+// What a file is: its size in bytes and the SHA-256 of its content (hex).
+function fingerprint(file) {
+  const hash = crypto.createHash('sha256');
+  const fd = fs.openSync(file, 'r');
+  try {
+    const buffer = Buffer.alloc(1 << 20);
+    let read;
+    while ((read = fs.readSync(fd, buffer, 0, buffer.length, null)) > 0) hash.update(buffer.subarray(0, read));
+  } finally {
+    fs.closeSync(fd);
+  }
+  return { size: fs.statSync(file).size, sha256: hash.digest('hex') };
+}
+
+// Copies `source` into `dir` under its own name (numbered if the name is taken
+// by another file), unless a file with the same fingerprint is already there:
+// then that file's name is given back and nothing is copied. `known` is a list
+// of { name, size, sha256 } for the files already in `dir` (what the project
+// file says); the folder is not hashed in full each time. Returns
+// { name, size, sha256, copied }.
+function copyIn(dir, source, known) {
+  const print = fingerprint(source);
+  const same = (known || []).find((k) => k.size === print.size && k.sha256 === print.sha256
+    && fs.existsSync(path.join(dir, k.name)));
+  if (same) return { name: same.name, ...print, copied: false };
+  const name = writeNew(dir, path.basename(source), fs.readFileSync(source));
+  return { name, ...print, copied: true };
+}
+
+// Whether `file` is `root` itself or inside it, once both are resolved.
+function inside(root, file) {
+  const base = path.resolve(root);
+  const full = path.resolve(file);
+  return full === base || full.startsWith(base + path.sep);
+}
+
+// Whether the file at `file` is still the one with fingerprint `print`: a
+// missing file, another size or other content are all "no".
+function matches(file, print) {
+  try {
+    if (fs.statSync(file).size !== print.size) return false;
+    return fingerprint(file).sha256 === print.sha256;
+  } catch (err) {
+    return false;
+  }
+}
+
+module.exports = {
+  MAX_NUMBER, safeName, splitName, numbered, writeNew, makeFolder, makeNumberedFolder, writeWhole,
+  fingerprint, copyIn, inside, matches, reserved,
+};
