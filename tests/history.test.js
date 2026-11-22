@@ -71,3 +71,31 @@ test('history functions do not change their input', () => {
   History.forward(h, 'x');
   assert.deepStrictEqual(History.steps(h), ['a', 'b', 'z']);
 });
+
+test('fit drops the oldest undo steps until what they hold is within the limit', () => {
+  let h = History.create(50);
+  for (const s of ['a', 'b', 'c', 'd']) h = History.push(h, s);
+  const cost = (steps) => steps.length * 100;
+  assert.deepStrictEqual(History.fit(h, cost, 250).undo, ['c', 'd']);
+  assert.deepStrictEqual(History.fit(h, cost, 200).undo, ['c', 'd']);
+  assert.strictEqual(History.fit(h, cost, 400), h, 'within the limit: the same history');
+  assert.deepStrictEqual(History.fit(h, cost, 50).undo, []);
+  assert.deepStrictEqual(h.undo, ['a', 'b', 'c', 'd'], 'the input is not changed');
+  assert.strictEqual(History.fit(h, cost, 250).limit, 50);
+});
+
+test('fit leaves a history alone while something can be redone', () => {
+  let h = History.create(50);
+  for (const s of ['a', 'b', 'c']) h = History.push(h, s);
+  const back = History.back(h, 'd').history;
+  assert.strictEqual(History.fit(back, (steps) => steps.length * 100, 50), back);
+});
+
+test('history.js is the same file as in Video Editor', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const here = fs.readFileSync(path.join(__dirname, '..', 'src', 'history.js'), 'utf8').replace(/\r\n/g, '\n');
+  const sibling = path.join(__dirname, '..', '..', 'video-editor', 'src', 'history.js');
+  if (!fs.existsSync(sibling)) return; // the sibling is not next to this one
+  assert.strictEqual(here, fs.readFileSync(sibling, 'utf8').replace(/\r\n/g, '\n'));
+});

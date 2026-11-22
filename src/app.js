@@ -13,6 +13,9 @@
   const BLOCK = 256;
   const EDGE_PX = 6;
   const UNDO_LIMIT = 50;
+  // Sound that only undo steps still hold stays within this; past it the oldest
+  // steps are let go. Ten minutes of stereo at 48 kHz is 230 MB.
+  const UNDO_BYTES = 512 * 1024 * 1024;
   const PREVIEW_SECONDS = 15;
   const MENUS = ['menu-generate', 'menu-channels', 'menu-split'];
   const NEW_RATE = 44100; // a sound generated with no file open
@@ -55,12 +58,7 @@
     $('status').classList.toggle('error', !!isError);
   }
 
-  function fmtTime(samples) {
-    const t = samples / state.doc.sr;
-    const m = Math.floor(t / 60);
-    const s = t - m * 60;
-    return m + ':' + (s < 10 ? '0' : '') + s.toFixed(3);
-  }
+  const fmtTime = (samples) => Clock.format(samples, state.doc.sr);
 
   function range() {
     return state.sel ? { s: state.sel.s, e: state.sel.e } : { s: 0, e: len() };
@@ -471,10 +469,17 @@
 
   // Opens a new sound. The one that was open, with its edits, becomes an undo
   // step, so a file opened or dropped by mistake costs one Ctrl+Z.
+  // Lets go of the oldest undo steps while the sound only they hold passes
+  // UNDO_BYTES. Run after a change, once the new sound is in place.
+  function keepUndoInBudget() {
+    state.history = History.fit(state.history, (steps) => DSP.heldBytes(steps.map((step) => step.doc.chs), state.doc.chs), UNDO_BYTES);
+  }
+
   function setDoc(chs, sr, name) {
     stop();
     state.history = state.doc ? History.push(state.history, snapshot()) : History.create(UNDO_LIMIT);
     state.doc = { sr, chs };
+    keepUndoInBudget();
     state.name = name;
     state.sel = null;
     state.head = 'e';
@@ -506,6 +511,7 @@
       if (!res.chs[0].length) throw new Error('That would leave an empty file.');
       state.history = History.push(state.history, before);
       state.doc = { sr: state.doc.sr, chs: res.chs };
+      keepUndoInBudget();
       state.sel = res.sel === undefined ? state.sel : res.sel;
       state.head = 'e';
       state.cursor = Math.min(res.cursor === undefined ? state.cursor : res.cursor, len());
@@ -565,7 +571,10 @@
   }
 
   async function loadFile(file) {
-    if (state.busy) return;
+    if (state.busy) {
+      setStatus('Busy with the job before. Open ' + file.name + ' again when it is done.', true);
+      return;
+    }
     setStatus('Loading ' + file.name + '...');
     try {
       const { chs, sr } = await decode(file);
@@ -757,6 +766,13 @@
     draw();
   });
 
+  // A drag the system took away (a dialog, Alt+Tab) ends where it was, so the
+  // next hover does not go on selecting.
+  const dropDrag = () => { drag = null; };
+  canvas.addEventListener('pointercancel', dropDrag);
+  // (After a pointerup the capture is let go too, but drag is already null then.)
+  canvas.addEventListener('lostpointercapture', dropDrag);
+
   canvas.addEventListener('pointerup', (ev) => {
     if (!drag) return;
     const wasClick = !drag.moved;
@@ -860,6 +876,8 @@
       return;
     }
     if (factor === 1) return;
+    const { s, e } = range();
+    if (refuseSize(Len.lengthAfter(len(), e - s, factor))) return;
     const keep = $('len-keep-pitch').checked;
     const sr = state.doc.sr;
     editRange(keep ? 'Change length (pitch kept)' : 'Change length (pitch follows)', (seg) => (
@@ -890,6 +908,8 @@
     const semi = Number($('pitch-semitones').value);
     if (!(semi >= -24 && semi <= 24)) { setStatus('Pitch must be between -24 and 24 semitones.', true); return; }
     if (!semi) return;
+    const { s, e } = range();
+    if (refuseSize(Len.pitchPeak(len(), e - s, semi))) return;
     const sr = state.doc.sr;
     editRange('Change pitch', (seg) => DSP.pitchShift(seg, semi, sr))
       .then((done) => { if (done) { $('pitch-semitones').value = 0; $('pitch-slider').value = 0; } });
@@ -926,7 +946,7 @@
   $('btn-crop').addEventListener('click', () => {
     if (!state.sel) return;
     const { s, e } = state.sel;
-    edit('Keep selection', () => ({ chs: DSP.crop(state.doc.chs, s, e), sel: null, cursor: 0 })).then(zoomFit);
+    edit('Keep selection', () => ({ chs: DSP.crop(state.doc.chs, s, e), sel: null, cursor: 0 })).then((done) => { if (done) zoomFit(); });
   });
 
   // ---------- silence, loop, channels ----------

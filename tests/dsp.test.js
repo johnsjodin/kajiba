@@ -66,6 +66,7 @@ test('no operation modifies its input, which undo relies on', () => {
     resample: (chs) => DSP.resample(chs, 5000),
     stretch: (chs) => DSP.stretch(chs, 1.5, SR),
     pitchShift: (chs) => DSP.pitchShift(chs, 3, SR),
+    heldBytes: (chs) => DSP.heldBytes([chs], []),
   };
   assert.deepStrictEqual(Object.keys(calls).sort(), Object.keys(DSP).sort(), 'every exported operation is checked');
   for (const [name, call] of Object.entries(calls)) {
@@ -155,4 +156,57 @@ test('encodeWav writes a valid header and interleaved samples', () => {
 
 test('wavSampleRate returns null for non-WAV data', () => {
   assert.strictEqual(WAV.wavSampleRate(new ArrayBuffer(64)), null);
+});
+
+test('wavSampleRate steps over a chunk of odd size before fmt', () => {
+  const wav = new Uint8Array(WAV.encodeWav([Float32Array.from([0, 0.5])], 22050));
+  // The RIFF header (12 bytes), then a LIST chunk of 3 bytes and its pad byte, then the rest as written.
+  const list = Uint8Array.from([0x4c, 0x49, 0x53, 0x54, 3, 0, 0, 0, 1, 2, 3, 0]);
+  const out = new Uint8Array(wav.length + list.length);
+  out.set(wav.subarray(0, 12), 0);
+  out.set(list, 12);
+  out.set(wav.subarray(12), 24);
+  assert.strictEqual(WAV.wavSampleRate(out.buffer), 22050);
+});
+
+test('resample down filters out what the lower rate cannot hold', () => {
+  // 15 kHz at 44.1 kHz brought down to a quarter: 11 kHz holds up to 5.5 kHz, so
+  // the tone must go, not fold over into a lower one.
+  const x = sine(15000, 0.5);
+  const out = DSP.resample([x], Math.round(x.length / 4))[0];
+  const a = Math.floor(out.length * 0.2);
+  const b = Math.floor(out.length * 0.8);
+  assert.ok(rms(out, a, b) < 0.05, 'rms ' + rms(out, a, b));
+});
+
+test('stretch at a high sample rate costs about as much per second as at 48 kHz', () => {
+  // The search for where frames join is measured in time, not in samples: at
+  // 768 kHz it used to take a minute for ten seconds of sound.
+  const sr = 768000;
+  const x = sine(440, 1, sr);
+  const began = Date.now();
+  const out = DSP.stretch([x], 1.5, sr)[0];
+  const took = Date.now() - began;
+  assert.ok(took < 1500, 'took ' + took + ' ms');
+  assert.ok(Math.abs(estimateFreq(out, sr) - 440) < 5, 'freq ' + estimateFreq(out, sr));
+});
+
+test('stretch at 192 kHz keeps pitch and level', () => {
+  const sr = 192000;
+  const x = sine(440, 0.5, sr);
+  const out = DSP.stretch([x], 1.5, sr)[0];
+  assert.ok(Math.abs(estimateFreq(out, sr) - 440) < 5, 'freq ' + estimateFreq(out, sr));
+  const a = Math.floor(out.length * 0.2);
+  const b = Math.floor(out.length * 0.8);
+  assert.ok(Math.abs(rms(out, a, b) - rms(x)) < 0.03, 'rms ' + rms(out, a, b));
+});
+
+test('heldBytes counts each channel array once, and leaves out the ones in use', () => {
+  const a = new Float32Array(10); // 40 bytes
+  const b = new Float32Array(5);  // 20 bytes
+  const c = new Float32Array(3);  // 12 bytes
+  assert.strictEqual(DSP.heldBytes([[a, b], [a, c]], []), 72);
+  assert.strictEqual(DSP.heldBytes([[a, b], [a, c]], [a]), 32);
+  assert.strictEqual(DSP.heldBytes([[a, b]], [a, b]), 0);
+  assert.strictEqual(DSP.heldBytes([], []), 0);
 });

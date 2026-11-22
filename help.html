@@ -88,7 +88,7 @@
     <p class="example"><b>Example:</b> you drop <code>door.wav</code> on the page by mistake while working on <code>steps.wav</code>. Press <kbd>Ctrl</kbd>+<kbd>Z</kbd> and the steps are back as they were.</p></dd>
 
   <dt data-for="btn-undo btn-redo">Undo, Redo</dt>
-  <dd>Take the last change back, or put it in again (<kbd>Ctrl</kbd>+<kbd>Z</kbd>, <kbd>Ctrl</kbd>+<kbd>Y</kbd>). Every change to the sound is a step, and so is opening another file. The last 50 steps are kept. Moving the cursor, selecting, zooming and previewing are not steps.
+  <dd>Take the last change back, or put it in again (<kbd>Ctrl</kbd>+<kbd>Z</kbd>, <kbd>Ctrl</kbd>+<kbd>Y</kbd>). Every change to the sound is a step, and so is opening another file. The last 50 steps are kept, as long as the sound they hold stays within 512 MB (over 20 minutes of stereo at 48000 Hz); past that, the oldest steps are let go. Moving the cursor, selecting, zooming and previewing are not steps.
     <p class="example"><b>Example:</b> you try an echo, do not like it, and click <span class="ui">Undo</span>. Then you change your mind: <span class="ui">Redo</span> puts the echo back.</p></dd>
 </dl>
 <p>After the menus the top bar says <b>Applies to: whole file</b> or <b>Applies to: selection</b>. It is not a button: it tells you what the next tool will change.</p>
