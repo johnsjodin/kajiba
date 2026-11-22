@@ -12,7 +12,8 @@ const EXE = path.join(__dirname, '..', 'out', 'Kajiba', 'Kajiba.exe');
 
 test('the packed Kajiba.exe', { skip: !fs.existsSync(EXE) && 'not packed (npm run package)' }, async (t) => {
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-packed-'));
-  const env = { ...process.env, KAJIBA_USER_DATA: userData, PATH: '' }; // no FFmpeg on the PATH: it must use its own
+  // No FFmpeg on the PATH: it must use its own. KAJIBA_QUIET: out of sight, as every test app.
+  const env = { ...process.env, KAJIBA_USER_DATA: userData, KAJIBA_QUIET: '1', PATH: '' };
   delete env.KAJIBA_FFMPEG;
   const app = await electron.launch({ executablePath: EXE, env });
   t.after(async () => { await app.close(); fs.rmSync(userData, { recursive: true, force: true }); });
