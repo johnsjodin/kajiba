@@ -365,6 +365,23 @@ test('Save each layer and Save mask go into the project when there is one', asyn
   assert.equal(h.kajiba.calls.includes('files.saveAs'), false);
 });
 
+test('while the project box is open, keys pressed in it do not reach the picture', async () => {
+  const h = start();
+  await twoLayers(h);
+  for (const id of ['btn-project-open', 'btn-project-save-as']) {
+    let answer;
+    h.project.choices = [new Promise((resolve) => { answer = resolve; })];
+    await h.click(id);
+    assert.equal(h.state.busy, true, id + ': busy while the box is open');
+    await h.key('e');
+    await h.key('Enter');
+    assert.equal(h.state.tool, 'brush', id + ': E did not pick the eraser');
+    answer(null);
+    await settle();
+    assert.equal(h.state.busy, false);
+  }
+});
+
 test('the File menu holds the five commands, each closes it, and the shortcuts reach them', async () => {
   const h = start();
   for (const id of ['btn-file-open', 'btn-project-open', 'btn-project-save', 'btn-project-save-as', 'btn-file-export']) assert.ok(h.$(id), id);

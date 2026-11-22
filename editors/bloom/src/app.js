@@ -855,7 +855,14 @@
   async function openProjectAsked() {
     if (state.busy || drag) return;
     closeMenus();
-    const name = await KajibaProject.choose({ title: 'Open which project?', allowNew: false });
+    // Busy while the box is open, so that keys pressed in it (a letter, Enter) do not reach the picture.
+    setBusy(true);
+    let name;
+    try {
+      name = await KajibaProject.choose({ title: 'Open which project?', allowNew: false });
+    } finally {
+      setBusy(false);
+    }
     if (name) await openProject(name, true);
   }
 
