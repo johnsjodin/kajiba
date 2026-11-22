@@ -130,8 +130,8 @@ sin indata.
 
 ## Prova
 
-- `node --test` i den här mappen: enhetstesterna och `tests/cut.e2e.test.js`. `npm test` i roten
-  kör allt.
+- `node --test` i den här mappen: enhetstesterna, `tests/cut.e2e.test.js` och
+  `tests/projects.e2e.test.js`. `npm test` i roten kör allt.
 - **I den riktiga appen, med Playwright** (Claude in Chrome når inte Electron):
   `tests/cut.e2e.test.js` startar Kajiba med `require('../../../tests/helpers/app.js')`, klickar
   `#open-cut`, laddar fixturerna genom `page.evaluate` som byte-lista till en blob-URL och
