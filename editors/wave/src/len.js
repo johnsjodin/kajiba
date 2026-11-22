@@ -26,6 +26,12 @@
     return memory.seconds !== null && memory.base !== base ? none(base) : memory;
   }
 
+  // Whether a refresh (the selection may have changed) has to write the boxes
+  // again: only when the length they were worked out for is another one. With
+  // the same length they already agree, and Seconds may hold text being typed
+  // ("0" on the way to "0.5") that a rewrite would replace.
+  const stale = (memory, base) => memory.base !== base;
+
   // The factor to stretch by: from the typed seconds when there are any, exactly; else from Percent.
   function factor(memory, percentText, base) {
     return memory.seconds !== null ? memory.seconds / base : Number(percentText) / 100;
@@ -49,7 +55,7 @@
   // resampled back to its own length.
   const pitchPeak = (total, span, semitones) => lengthAfter(total, span, Math.max(1, Math.pow(2, semitones / 12)));
 
-  const api = { none, typed, refresh, factor, allowed, percentOf, secondsOf, range, lengthAfter, pitchPeak };
+  const api = { none, typed, refresh, stale, factor, allowed, percentOf, secondsOf, range, lengthAfter, pitchPeak };
   root.Len = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
