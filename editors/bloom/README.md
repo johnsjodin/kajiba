@@ -1,4 +1,4 @@
-# Image Editor
+# Bloom
 
 A small browser tool for touching up pictures, made for images from image generators: layers, a brush, cropping, a larger canvas, and the picture in and out through the clipboard. Vanilla JavaScript, no build step, no dependencies, Chromium only.
 

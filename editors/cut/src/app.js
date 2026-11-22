@@ -1189,7 +1189,7 @@
     const text = JSON.stringify(Project.make({ clips: state.clips, fps: fps(), crop: cropNow() }), null, 2);
     const name = baseName(state.clips[0].source.name) + '-project.json';
     try {
-      const target = await pickTarget(name, 'Video Editor project', 'application/json', 'json');
+      const target = await pickTarget(name, 'Cut project', 'application/json', 'json');
       if (!target) return;
       const saved = await writeTarget(target, new Blob([text], { type: 'application/json' }));
       setStatus('Saved ' + saved + '. It holds the clip list, not the videos: keep the video files.');

@@ -1,0 +1,46 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('path');
+const { START, fileFor, isAppAddress } = require('../main/paths.js');
+
+const ROOT = path.resolve(__dirname, '..');
+const under = (...parts) => path.join(ROOT, ...parts);
+
+test('the start page, the editors and what they share are served', () => {
+  assert.equal(fileFor(ROOT, START), under('launcher', 'index.html'));
+  assert.equal(fileFor(ROOT, 'kajiba://app/editors/cut/index.html'), under('editors', 'cut', 'index.html'));
+  assert.equal(fileFor(ROOT, 'kajiba://app/editors/bloom/src/app.js'), under('editors', 'bloom', 'src', 'app.js'));
+  assert.equal(fileFor(ROOT, 'kajiba://app/shared/kajiba.css'), under('shared', 'kajiba.css'));
+  assert.equal(fileFor(ROOT, 'kajiba://app/editors/wave/help.html?x=1#keys'), under('editors', 'wave', 'help.html'));
+  assert.equal(fileFor(ROOT, 'kajiba://app/editors/cut/a%20b.png'), under('editors', 'cut', 'a b.png'));
+});
+
+test('nothing else is served', () => {
+  const refused = [
+    'kajiba://app/',
+    'kajiba://app/main/main.js',
+    'kajiba://app/package.json',
+    'kajiba://app/node_modules/electron/index.js',
+    'kajiba://app/editors/cut/tests/fixtures/testsrc-12f-16fps.mp4',
+    'kajiba://app/editors/cut/docs/x.md',
+    'kajiba://app/editors/.git/config',
+    'kajiba://app/editors/cut/%2e%2e/%2e%2e/main/main.js',
+    'kajiba://app/editors/cut/..%5c..%5cmain%5cmain.js',
+    'kajiba://app/editors/cut/C:%5cWindows%5cwin.ini',
+    'kajiba://app/editors/cut/%E0%A4%A',
+    'kajiba://other/launcher/index.html',
+    'file:///C:/CKG/apps/kajiba/launcher/index.html',
+    'https://app/launcher/index.html',
+    'not a url',
+  ];
+  for (const url of refused) assert.equal(fileFor(ROOT, url), null, url);
+});
+
+test('only the app own pages count as inside the app', () => {
+  assert.equal(isAppAddress(START), true);
+  assert.equal(isAppAddress('kajiba://app/editors/cut/help.html'), true);
+  for (const url of ['kajiba://other/x', 'https://example.com/', 'file:///C:/x', 'kajiba://application/x', null]) {
+    assert.equal(isAppAddress(url), false, String(url));
+  }
+});

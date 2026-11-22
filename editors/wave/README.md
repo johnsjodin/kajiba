@@ -1,4 +1,4 @@
-# Audio Editor
+# Wave
 
 A small browser tool for editing sound files for games. Vanilla JavaScript, no build step, Chromium only.
 
