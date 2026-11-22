@@ -69,7 +69,17 @@
     help: { keys: ['F1'], does: 'Open the help' },
   };
 
-  const api = { combo, action, all, clashes, COMMON };
+  // Files and projects, the same in all three (design: "Menyn"). An editor adds
+  // these to its table when its menu has them.
+  const FILES = {
+    openFile: { keys: ['Ctrl+O'], does: 'Open a file' },
+    openProject: { keys: ['Ctrl+Shift+O'], does: 'Open a project' },
+    saveProject: { keys: ['Ctrl+S'], does: 'Save the project' },
+    saveProjectAs: { keys: ['Ctrl+Shift+S'], does: 'Save as another or a new project' },
+    export: { keys: ['Ctrl+Shift+E'], does: 'Export the result' },
+  };
+
+  const api = { combo, action, all, clashes, COMMON, FILES };
   root.Keys = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

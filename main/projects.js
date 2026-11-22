@@ -89,4 +89,41 @@ function save(root, name, editor, data) {
   return path.join(dir, PROJECT_FILE);
 }
 
-module.exports = { FOLDERS, PROJECT_FILE, list, projectDir, create, editorDir, load, save, folderOf };
+// A file inside the editor's folder of a project, by a path relative to it
+// ("ada.png", "layers/eyes.png"): at most one folder deep, each part a name
+// Windows takes, never project.json (that is load/save's). Throws otherwise.
+function fileIn(root, name, editor, rel) {
+  const parts = typeof rel === 'string' ? rel.split(/[\\/]/) : [];
+  if (!parts.length || parts.length > 2 || parts.some((part) => Files.safeName(part) !== part)) {
+    throw new Error('"' + String(rel) + '" is not a file a project can hold');
+  }
+  if (parts.length === 1 && parts[0].toLowerCase() === PROJECT_FILE) throw new Error(PROJECT_FILE + ' is written with Save project');
+  return path.join(editorDir(root, name, editor), ...parts);
+}
+
+// Writes one of the project's own files whole, replacing what was there (the
+// layers of Bloom's project are rewritten at each save). Makes its folder.
+function writeFile(root, name, editor, rel, bytes) {
+  const file = fileIn(root, name, editor, rel);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  Files.writeWhole(file, bytes);
+  return file;
+}
+
+// Removes the files in a project folder (one deep, e.g. "layers") that are not in `keep`:
+// a layer removed since the last save leaves no file behind.
+function prune(root, name, editor, folder, keep) {
+  const dir = path.dirname(fileIn(root, name, editor, folder + '/x'));
+  if (!fs.existsSync(dir)) return [];
+  const kept = new Set((keep || []).map((n) => n.toLowerCase()));
+  const removed = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isFile() && !kept.has(entry.name.toLowerCase())) {
+      fs.rmSync(path.join(dir, entry.name));
+      removed.push(entry.name);
+    }
+  }
+  return removed;
+}
+
+module.exports = { FOLDERS, PROJECT_FILE, list, projectDir, create, editorDir, load, save, folderOf, fileIn, writeFile, prune };

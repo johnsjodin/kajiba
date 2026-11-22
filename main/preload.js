@@ -41,6 +41,11 @@ contextBridge.exposeInMainWorld('kajiba', {
     save: call('projects:save'),
     copyIn: call('projects:copyIn'),
     check: call('projects:check'),
+    writeFile: call('projects:writeFile'),
+    readFile: call('projects:readFile'),
+    prune: call('projects:prune'),
+    export: call('projects:export'),
+    exportFolder: call('projects:exportFolder'),
   },
   media: {
     available: call('media:available'),

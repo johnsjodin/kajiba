@@ -140,6 +140,20 @@ function register() {
   handle('projects:load', (win, name, editor) => Projects.load(root(), name, editor));
   handle('projects:save', (win, name, editor, data) => { Projects.save(root(), name, editor, data); return true; });
 
+  // The project's own files in the editor's folder (Bloom's layers, Wave's edited sound): replaced whole.
+  handle('projects:writeFile', (win, name, editor, rel, data) => { Projects.writeFile(root(), name, editor, rel, toBytes(data)); return true; });
+  handle('projects:readFile', (win, name, editor, rel) => readFile(Projects.fileIn(root(), name, editor, rel)));
+  handle('projects:prune', (win, name, editor, folder, keep) => Projects.prune(root(), name, editor, folder, keep));
+
+  // An export into the editor's folder: a new file, never over one (a taken name gets a number).
+  handle('projects:export', (win, name, editor, fileName, data) => Files.writeNew(Projects.editorDir(root(), name, editor), fileName, toBytes(data)));
+
+  // A new folder for an export of many files (Cut's PNG frames: frames/<base>_1, _2, ...).
+  handle('projects:exportFolder', (win, name, editor, base) => {
+    const dir = path.join(Projects.editorDir(root(), name, editor), 'frames');
+    return path.join(dir, Files.makeNumberedFolder(dir, base));
+  });
+
   // Copies a source file the page may read into the project's editor folder, once per content.
   handle('projects:copyIn', (win, name, editor, source, known) => {
     if (!access.canRead(source)) throw new Error('Kajiba may not read ' + source);

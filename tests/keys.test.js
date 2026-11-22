@@ -54,6 +54,8 @@ test('action finds which entry of a table a key press is', () => {
 
 test('the same combination twice in a table is found', () => {
   assert.deepEqual(Keys.clashes(Keys.COMMON), []);
+  assert.deepEqual(Keys.clashes({ ...Keys.COMMON, ...Keys.FILES }), [], 'the shared tables go together');
+  assert.deepEqual(Keys.FILES.export.keys, ['Ctrl+Shift+E'], 'as in GIMP and Audacity (design.md)');
   assert.deepEqual(Keys.clashes({ a: { keys: ['Up'], does: '' }, b: { keys: ['Down', 'Up'], does: '' } }), ['Up: a and b']);
   assert.deepEqual(Keys.all({ a: { keys: ['Up', 'Down'], does: '' } }), [{ action: 'a', key: 'Up' }, { action: 'a', key: 'Down' }]);
 });

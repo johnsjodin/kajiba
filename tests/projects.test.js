@@ -76,6 +76,23 @@ test('each PNG frame export gets a folder of its own, from _1', (t) => {
   assert.throws(() => Files.makeNumberedFolder(frames, 'a/b'), /not a name/);
 });
 
+test('a project holds its own files, one folder deep, and never project.json that way', (t) => {
+  const root = tempRoot(t);
+  Projects.create(root, 'Ada');
+  const file = Projects.writeFile(root, 'Ada', 'bloom', 'layers/eyes.png', 'one');
+  assert.equal(file, path.join(root, 'Ada', 'image', 'layers', 'eyes.png'));
+  Projects.writeFile(root, 'Ada', 'bloom', 'layers/eyes.png', 'two');
+  assert.equal(fs.readFileSync(file, 'utf8'), 'two', 'a project file is replaced');
+  Projects.writeFile(root, 'Ada', 'bloom', 'layers\\base.png', 'b');
+  assert.deepEqual(fs.readdirSync(path.join(root, 'Ada', 'image', 'layers')).sort(), ['base.png', 'eyes.png']);
+  for (const bad of ['../x.png', 'a/b/c.png', '', 'layers/../../x', 'con.png', 'project.json', 'PROJECT.JSON', 'a:b', null]) {
+    assert.throws(() => Projects.fileIn(root, 'Ada', 'bloom', bad), /not a file a project can hold|written with Save project/, String(bad));
+  }
+  assert.deepEqual(Projects.prune(root, 'Ada', 'bloom', 'layers', ['EYES.png']), ['base.png']);
+  assert.deepEqual(fs.readdirSync(path.join(root, 'Ada', 'image', 'layers')), ['eyes.png']);
+  assert.deepEqual(Projects.prune(root, 'Ada', 'bloom', 'nothing-here', []), []);
+});
+
 test('writeWhole replaces a file in one step and leaves no part file', (t) => {
   const root = tempRoot(t);
   const file = path.join(root, 'project.json');
