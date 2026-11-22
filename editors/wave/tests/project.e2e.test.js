@@ -73,6 +73,7 @@ test('Wave with FFmpeg: open, save, export, pieces and open again', async (t) =>
   writeWav(laugh, [tone(N, SR, 440)], SR);
   const { app, page, errors, close } = await launch({ settings: { projectsRoot: projects } });
   t.after(async () => { await close(); fs.rmSync(work, { recursive: true, force: true }); });
+  await answerDialogs(app, {}); // a file dialog the test did not expect is cancelled, never shown
   await openWave(page);
   const ada = path.join(projects, 'Ada skrattar', 'audio');
   const json = () => JSON.parse(fs.readFileSync(path.join(ada, 'project.json'), 'utf8'));
@@ -312,6 +313,7 @@ test('Wave without FFmpeg, and with no project: dialogs for everything', async (
   }
   const { app, page, errors, close } = launched;
   t.after(async () => { await close(); fs.rmSync(work, { recursive: true, force: true }); });
+  await answerDialogs(app, {}); // a file dialog the test did not expect is cancelled, never shown
   await openWave(page);
   // The open dialog answers with `paths` and keeps what it was asked.
   const answerOpen = (paths) => app.evaluate(({ dialog }, answer) => {
