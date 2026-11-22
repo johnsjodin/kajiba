@@ -107,6 +107,46 @@ main { flex: 1; display: flex; min-height: 0; }
 
 #tool-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
 
+/* A tool group (Brush/Bucket, Select/Lasso/Wand): the tool last picked, and an
+   arrow that drops the group down under it. */
+.tool-group { position: relative; display: inline-flex; }
+.tool-group .tool-main { border-top-right-radius: 0; border-bottom-right-radius: 0; min-width: 72px; }
+.tool-more > summary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: var(--control-h);
+  border: 1px solid var(--control-border);
+  border-left: 0;
+  border-radius: 0 5px 5px 0;
+  background: var(--panel-2);
+  list-style: none;
+  cursor: pointer;
+}
+.tool-more > summary::-webkit-details-marker { display: none; }
+.tool-more > summary::after { content: "\25BE"; color: var(--muted); }
+.tool-more > summary:hover, .tool-more[open] > summary { border-color: var(--accent); }
+.tool-panel {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 6;
+  min-width: 150px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+}
+.tool-panel button { text-align: left; display: flex; justify-content: space-between; gap: 16px; }
+.tool-panel button[data-key]::after { content: attr(data-key); color: var(--muted); }
+.tool-options { display: inline-flex; align-items: center; gap: 6px; }
+.tool-options[hidden] { display: none; }
+
 #view-wrap {
   position: relative;
   flex: 1;

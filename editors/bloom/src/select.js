@@ -203,6 +203,37 @@
     return rings;
   }
 
+  // The pixels the rings cover, as a mask (1 inside, even-odd), a pixel
+  // counted by its centre: row by row, between the crossings of the outlines.
+  function rasterize(rings, width, height) {
+    const mask = new Uint8Array(width * height);
+    const edges = [];
+    for (const points of rings) {
+      for (let i = 0, j = points.length - 1; i < points.length; j = i++) edges.push([points[j], points[i]]);
+    }
+    for (let y = 0; y < height; y++) {
+      const cy = y + 0.5;
+      const xs = [];
+      for (const [a, b] of edges) {
+        if ((a.y > cy) !== (b.y > cy)) xs.push(a.x + ((cy - a.y) * (b.x - a.x)) / (b.y - a.y));
+      }
+      xs.sort((p, q) => p - q);
+      for (let k = 0; k + 1 < xs.length; k += 2) {
+        const x0 = Math.max(0, Math.ceil(xs[k] - 0.5));
+        const x1 = Math.min(width - 1, Math.ceil(xs[k + 1] - 0.5) - 1);
+        for (let x = x0; x <= x1; x++) mask[y * width + x] = 1;
+      }
+    }
+    return mask;
+  }
+
+  // Two masks of one size together: 'add' (either), 'take' (the first without the second).
+  function combine(a, b, mode) {
+    const out = new Uint8Array(a.length);
+    for (let i = 0; i < a.length; i++) out[i] = mode === 'take' ? (a[i] && !b[i] ? 1 : 0) : (a[i] || b[i] ? 1 : 0);
+    return out;
+  }
+
   // The pixels like the one at (x, y), for the Wand and the Bucket: a mask, 1
   // where a pixel's colour and see-through are within `tolerance` of it (0 to
   // 100, where 100 is the distance from black to white, as Background's).
@@ -254,7 +285,7 @@
 
   const api = {
     MAX_POINTS, MIN_SCALE, MAX_SCALE, rect, all, area, lasso, bounds, centre,
-    cleanTransform, isIdentity, matrix, applyMatrix, transform, flat, contains, transformRings, outline, similar, paints,
+    cleanTransform, isIdentity, matrix, applyMatrix, transform, flat, contains, transformRings, outline, rasterize, combine, similar, paints,
   };
   root.Select = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -65,7 +65,7 @@ test('Bloom: the brush cursor, and not-allowed outside the selection', { skip },
   });
 
   await t.test('outside a selection the pointer is not-allowed and no ring is drawn; inside it paints', async () => {
-    await page.click('#tool-select');
+    await page.click('#tool-group-select'); // the selection group's button, Select until another is picked
     await page.mouse.move(mid.x - 40, mid.y - 40);
     await page.mouse.down();
     await page.mouse.move(mid.x + 40, mid.y + 40, { steps: 5 });
@@ -85,7 +85,7 @@ test('Bloom: the brush cursor, and not-allowed outside the selection', { skip },
   });
 
   await t.test('another tool keeps the system crosshair', async () => {
-    await page.click('#tool-select');
+    await page.click('#tool-group-select'); // the selection group's button, Select until another is picked
     const c = await cursorAt(mid.x, mid.y);
     assert.equal(c.cursor, 'crosshair');
   });

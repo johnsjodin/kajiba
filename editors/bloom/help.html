@@ -263,8 +263,11 @@
 </dl>
 
 <h3 id="ref-tools">The toolbar and tools</h3>
-<p>The row above the picture. One tool is in use at a time; each has a key.</p>
+<p>The row above the picture. One tool is in use at a time; each has a key. Tools that go together share a button: the painting tools (Brush, Bucket) and the selection tools (Select, Lasso, Wand). The button shows the one last picked, and a click on it takes that tool up again; the small arrow beside it shows the others. The settings after the tools are the brush's (Size, Hardness, Opacity), or with the Wand and the Bucket theirs (Tolerance, Contiguous); the Colour is always there.</p>
 <dl class="ref">
+  <dt data-for="tool-group-paint tool-group-select">Brush, Select</dt>
+  <dd>The two buttons of tool groups, named after the tool of the group last picked (they read Bucket, Lasso or Wand once those are picked). A click takes that tool up; the arrow beside each button opens the group to pick another.</dd>
+
   <dt data-for="tool-brush">Brush</dt>
   <dd>Paints on the active layer in the brush colour when you drag on the picture (<kbd>B</kbd>). One drag is one stroke and one Undo step. With something selected, the paint stays inside the selection. Hold <kbd>Alt</kbd> and click to pick up a colour from the picture without changing tool.
     <p class="example"><b>Example:</b> a stray strand of hair across the cheek: <kbd>Alt</kbd>+click the skin beside it to get its colour, then paint over the strand with a small soft brush.</p></dd>
@@ -284,6 +287,20 @@
   <dt data-for="tool-select tool-lasso">Select, Lasso</dt>
   <dd>Mark a part of the picture, so that what you do next happens only there. <span class="ui">Select</span> drags a rectangle (<kbd>M</kbd>). <span class="ui">Lasso</span> draws freehand round any shape; let go and the line closes back to where it started (<kbd>L</kbd>). A dashed line shows what is selected. A plain click with either tool selects nothing again. Both open the <a href="#ref-selection">Selection</a> group.
     <p class="example"><b>Example:</b> only the face is too dark: draw round it with the Lasso, and Brightness then changes the face and not the hair or the background.</p></dd>
+
+  <dt data-for="tool-wand">Wand</dt>
+  <dd>Click a pixel, and the area of like colour round it on the active layer is selected (<kbd>W</kbd>). How alike is the <span class="ui">Tolerance</span>; with <span class="ui">Contiguous</span> unticked it takes every pixel of that colour in the layer, also where they are not joined. <kbd>Shift</kbd>+click adds another area to the selection, <kbd>Alt</kbd>+click takes one away. The selection can have holes and several parts, and the soft edge of the Selection group works on it as on any other.
+    <p class="example"><b>Example:</b> a white background that Background will not take, because a white apron reaches the edge of the picture: click the background with the Wand, <kbd>Shift</kbd>+click the white shut in between the hair and the arm, then press <kbd>Delete</kbd>. The apron was never clicked, so it stays. A noisy background is taken more cleanly after Filters, Flatten colours.</p></dd>
+
+  <dt data-for="tool-bucket">Bucket</dt>
+  <dd>Click a pixel, and the area of like colour round it on the active layer is filled with the brush colour, solid (<kbd>G</kbd>). <span class="ui">Tolerance</span> and <span class="ui">Contiguous</span> decide the area as for the Wand. With something selected, only what is inside the selection is filled. One click is one Undo step.
+    <p class="example"><b>Example:</b> a flat sprite whose shirt should be red: pick red, set Tolerance low, click the shirt.</p></dd>
+
+  <dt data-for="fill-tolerance">Tolerance</dt>
+  <dd>With the Wand and the Bucket: how near the clicked colour a pixel must be to be taken, 0 to 100, as Background's Tolerance. 0 takes only that exact colour; 100 takes everything. It starts at 10.</dd>
+
+  <dt data-for="fill-contiguous">Contiguous</dt>
+  <dd>With the Wand and the Bucket. Ticked (as it starts), only the area joined to the pixel you click, side by side; unticked, every pixel of like colour in the layer, wherever it is.</dd>
 
   <dt data-for="tool-crop">Crop</dt>
   <dd>Drag a rectangle to cut the picture down to (<kbd>C</kbd>). The tool opens the <a href="#ref-crop">Crop</a> menu; press <kbd>Enter</kbd> to crop or <kbd>Escape</kbd> to drop the rectangle.
@@ -637,7 +654,8 @@
 <table>
   <tr><th>Key</th><th>Does</th></tr>
   <tr><td><kbd>B</kbd>, <kbd>E</kbd>, <kbd>I</kbd>, <kbd>V</kbd></td><td>Brush, Eraser, Pipette, Move.</td></tr>
-  <tr><td><kbd>M</kbd>, <kbd>L</kbd>, <kbd>C</kbd></td><td>Select, Lasso, Crop.</td></tr>
+  <tr><td><kbd>M</kbd>, <kbd>L</kbd>, <kbd>W</kbd>, <kbd>C</kbd></td><td>Select, Lasso, Wand, Crop.</td></tr>
+  <tr><td><kbd>G</kbd></td><td>Bucket.</td></tr>
   <tr><td><kbd>[</kbd>, <kbd>]</kbd></td><td>Smaller and larger brush, by about a fifth each press.</td></tr>
   <tr><td><kbd>Alt</kbd>+wheel</td><td>Smaller or larger brush, by the same step as <kbd>[</kbd> and <kbd>]</kbd> for each turn of the wheel: towards you smaller, away from you larger. Hold the pointer over the picture.</td></tr>
   <tr><td><kbd>Alt</kbd>+click</td><td>With the Brush or the Eraser: pick up the colour under the pointer.</td></tr>

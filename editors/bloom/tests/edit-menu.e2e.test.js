@@ -35,7 +35,7 @@ test('Bloom: Invert and Fill inside a selection', { skip }, async (t) => {
     const v = window.ImageEditor.state.view;
     return { x: r.left + v.x + px * v.zoom, y: r.top + v.y + py * v.zoom };
   }, [x, y]);
-  await page.click('#tool-select');
+  await page.click('#tool-group-select'); // the selection group's button, Select until another is picked
   const a = await at(0, 0);
   const b = await at(100, 100);
   await page.mouse.move(a.x - 5, a.y - 5);

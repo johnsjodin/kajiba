@@ -180,15 +180,34 @@
   <section id="stage" aria-label="Image and tools">
     <div id="toolbar">
       <div id="tool-buttons" role="group" aria-label="Tool">
-        <button id="tool-brush" data-tool="brush" title="Paint on the active layer (B)">Brush</button>
+        <span class="tool-group" id="group-paint">
+          <button id="tool-group-paint" class="tool-main" data-group="paint" title="The painting tool last picked of Brush and Bucket; the arrow shows both">Brush</button>
+          <details class="tool-more" name="tool-more" id="more-paint">
+            <summary title="Brush or Bucket: pick one" aria-label="Painting tools"></summary>
+            <div class="tool-panel">
+              <button id="tool-brush" class="menu-item" data-tool="brush" data-key="B" title="Paint on the active layer (B)">Brush</button>
+              <button id="tool-bucket" class="menu-item" data-tool="bucket" data-key="G" title="Fill the area of like colour you click with the brush colour (G)">Bucket</button>
+            </div>
+          </details>
+        </span>
         <button id="tool-eraser" data-tool="eraser" title="Rub the active layer out to transparent (E)">Eraser</button>
         <button id="tool-pipette" data-tool="pipette" title="Pick a colour from the image (I, or Alt+click with the brush)">Pipette</button>
         <button id="tool-move" data-tool="move" title="Drag the active layer, or what is selected on it (V)">Move</button>
-        <button id="tool-select" data-tool="select" title="Drag a rectangle to select a part of the image (M)">Select</button>
-        <button id="tool-lasso" data-tool="lasso" title="Draw round a part of the image to select it (L)">Lasso</button>
+        <span class="tool-group" id="group-select">
+          <button id="tool-group-select" class="tool-main" data-group="select" title="The selection tool last picked of Select, Lasso and Wand; the arrow shows all three">Select</button>
+          <details class="tool-more" name="tool-more" id="more-select">
+            <summary title="Select, Lasso or Wand: pick one" aria-label="Selection tools"></summary>
+            <div class="tool-panel">
+              <button id="tool-select" class="menu-item" data-tool="select" data-key="M" title="Drag a rectangle to select a part of the image (M)">Select</button>
+              <button id="tool-lasso" class="menu-item" data-tool="lasso" data-key="L" title="Draw round a part of the image to select it (L)">Lasso</button>
+              <button id="tool-wand" class="menu-item" data-tool="wand" data-key="W" title="Click to select the area of like colour; Shift+click adds to the selection, Alt+click takes away (W)">Wand</button>
+            </div>
+          </details>
+        </span>
         <button id="tool-crop" data-tool="crop" title="Drag a rectangle to crop the image to (C)">Crop</button>
       </div>
       <span class="divider"></span>
+      <span id="brush-options" class="tool-options">
       <label for="brush-size" title="How wide the brush and the eraser are, in pixels ([ and ], or Alt and the mouse wheel, change it).">Size</label>
       <input id="brush-size" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="500" step="1" value="24" title="How wide the brush and the eraser are, in pixels ([ and ], or Alt and the mouse wheel, change it).">
       <span class="unit">px</span>
@@ -198,7 +217,13 @@
       <label for="brush-opacity" title="How much one stroke covers: 100 is solid paint, lower lets what is under it show through.">Opacity</label>
       <input id="brush-opacity" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="100" step="5" value="100" title="How much one stroke covers: 100 is solid paint, lower lets what is under it show through.">
       <span class="unit">%</span>
-      <label for="color" title="The colour the brush paints with.">Colour</label>
+      </span>
+      <span id="fill-options" class="tool-options" hidden>
+        <label for="fill-tolerance" title="How near the clicked colour a pixel must be to be taken, 0 to 100, as Background's Tolerance: 0 only that exact colour">Tolerance</label>
+        <input id="fill-tolerance" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="100" step="1" value="10" title="How near the clicked colour a pixel must be to be taken, 0 to 100, as Background's Tolerance: 0 only that exact colour">
+        <label class="check" title="Ticked, only the area joined to the pixel you click; unticked, every pixel of like colour in the layer"><input id="fill-contiguous" type="checkbox" checked> Contiguous</label>
+      </span>
+      <label for="color" title="The colour the brush and the Bucket paint with.">Colour</label>
       <input id="color" type="color" value="#000000" title="The colour the brush paints with. Click to pick one.">
       <input id="color-hex" type="text" value="#000000" maxlength="7" spellcheck="false" aria-label="Colour as hex" title="The brush colour as a hex code, for example #ff8800.">
     </div>

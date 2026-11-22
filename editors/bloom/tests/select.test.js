@@ -144,6 +144,18 @@ test('outline: rings that cover exactly the mask, a hole and a part on its own i
   assert.deepEqual(Select.outline(new Uint8Array(9), 3, 3), [], 'nothing selected');
 });
 
+test('rasterize gives back the mask outline traced, and combine adds and takes away', () => {
+  const rows = ['........', '.######.', '.#....#.', '.#.##.#.', '.#....#.', '.######.', '........'];
+  const { w, h, mask } = maskOf(rows);
+  assert.deepEqual(Array.from(Select.rasterize(Select.outline(mask, w, h), w, h)), Array.from(mask), 'there and back');
+  const sq = Select.rasterize([[{ x: 1, y: 1 }, { x: 3, y: 1 }, { x: 3, y: 3 }, { x: 1, y: 3 }]], 4, 4);
+  assert.deepEqual(Array.from(sq), [0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0]);
+  const a = Uint8Array.from([1, 1, 0, 0]);
+  const b = Uint8Array.from([0, 1, 1, 0]);
+  assert.deepEqual(Array.from(Select.combine(a, b, 'add')), [1, 1, 1, 0]);
+  assert.deepEqual(Array.from(Select.combine(a, b, 'take')), [1, 0, 0, 0]);
+});
+
 test('transformRings: the rings move together, round the centre of them all', () => {
   const rings = [[{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }, { x: 0, y: 10 }], [{ x: 4, y: 4 }, { x: 6, y: 4 }, { x: 6, y: 6 }, { x: 4, y: 6 }]];
   const moved = Select.transformRings(rings, { angle: 0, scale: 1, dx: 5, dy: -2 });

@@ -462,6 +462,8 @@ function create() {
     el.checked = /\schecked\b/.test(m[2]);
     el.hidden = /\shidden\b/.test(m[2]);
     el.title = attr(m[2], 'title') || '';
+    // A button's own words, as the page shows them (the tool groups take their name from them).
+    if (m[1] === 'button') el.text = (/^([^<]*)/.exec(html.slice(m.index + m[0].length)) || ['', ''])[1].trim();
     el.open = /\sopen\b/.test(m[2]);
     if (m[1] === 'select') {
       const block = html.slice(m.index, html.indexOf('</select>', m.index));

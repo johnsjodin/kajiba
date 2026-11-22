@@ -36,6 +36,8 @@
     select: { keys: ['M'], does: 'Select' },
     lasso: { keys: ['L'], does: 'Lasso' },
     crop: { keys: ['C'], does: 'Crop' },
+    wand: { keys: ['W'], does: 'Wand: select the area of like colour (Photoshop)' },
+    bucket: { keys: ['G'], does: 'Bucket: fill the area of like colour (Photoshop)' },
     pick: { keys: ['Alt+Click'], does: 'With the Brush or the Eraser: pick up the colour under the pointer' },
     peek: { keys: ['H'], does: 'Compare: the picture without the active layer, and with it again' },
     brushSmaller: { keys: ['['], does: 'Smaller brush' },

@@ -15,7 +15,12 @@
   const BRUSH_STEP = 1.2;                  // [ and ], and Alt+wheel: about a fifth
   const STAMP_SPACING = 0.1;               // of the brush size
   // Also the names of the tools' actions in the shortcut table (src/keys.js).
-  const TOOLS = ['brush', 'eraser', 'pipette', 'move', 'select', 'lasso', 'crop'];
+  const TOOLS = ['brush', 'bucket', 'eraser', 'pipette', 'move', 'select', 'lasso', 'wand', 'crop'];
+  // The tool groups of the toolbar (John, 2026-11-22: tools that go together
+  // in one drop-down): the group's button holds the tool last picked of it.
+  const TOOL_GROUPS = { paint: ['brush', 'bucket'], select: ['select', 'lasso', 'wand'] };
+  const groupLast = { paint: 'brush', select: 'select' };
+  const groupOf = (tool) => Object.keys(TOOL_GROUPS).find((g) => TOOL_GROUPS[g].includes(tool)) || null;
 
   // The document is state.doc (see layers.js). Each layer's pixels are a canvas
   // of the document's size in state.pix, and state.snaps holds a copy of each as
@@ -559,6 +564,17 @@
       $('tool-' + tool).disabled = none;
       $('tool-' + tool).setAttribute('aria-pressed', String(tool === state.tool));
     }
+    for (const group of Object.keys(TOOL_GROUPS)) {
+      const main = $('tool-group-' + group);
+      main.textContent = $('tool-' + groupLast[group]).textContent;
+      main.disabled = none;
+      main.setAttribute('aria-pressed', String(TOOL_GROUPS[group].includes(state.tool)));
+    }
+    // The toolbar shows the settings of the tool in use: the brush's, or the Wand's and the Bucket's.
+    const filling = state.tool === 'wand' || state.tool === 'bucket';
+    $('brush-options').hidden = filling;
+    $('fill-options').hidden = !filling;
+    for (const id of ['fill-tolerance', 'fill-contiguous']) $(id).disabled = none;
     showCursor();
     for (const id of ['btn-zoom-fit', 'btn-zoom-100', 'btn-zoom-out', 'btn-zoom-in']) $(id).disabled = !doc;
 
@@ -1334,6 +1350,47 @@
     renderShown(); // the scope lines say whether a selection limits them
     renderControls();
     requestRender();
+  }
+
+  const fillTolerance = () => Values.number($('fill-tolerance').value, 0, 100, 10);
+
+  // The Wand: the area like the pixel clicked, on the active layer, becomes the
+  // selection; Shift+click adds it to the selection there is, Alt+click takes it away.
+  function wandAt(p, mode) {
+    const layer = Layers.activeLayer(state.doc);
+    const { width, height } = state.doc;
+    const data = state.pix.get(layer.id).getContext('2d').getImageData(0, 0, width, height).data;
+    const area = Select.similar(data, width, height, p.x, p.y, fillTolerance(), $('fill-contiguous').checked);
+    if (!area) return;
+    if (mode === 'take' && !state.sel) {
+      setStatus('Nothing is selected to take away from');
+      return;
+    }
+    const mask = mode === 'new' || !state.sel ? area : Select.combine(Select.rasterize(state.sel.rings, width, height), area, mode);
+    setSelection(null, Select.outline(mask, width, height));
+    const said = { new: 'Selected', add: 'Added to the selection', take: 'Took away from the selection' }[mode];
+    setStatus(state.sel ? said + ': ' + selectionSize() + ' in all' : 'Nothing is selected now');
+  }
+
+  // The Bucket: the area like the pixel clicked, on the active layer, filled
+  // with the brush colour, inside the selection if there is one; one undo step.
+  function bucketAt(p) {
+    const layer = Layers.activeLayer(state.doc);
+    if (!layer.visible) {
+      setStatus(layer.name + ' is hidden. Show it to fill it', true);
+      return;
+    }
+    const { width, height } = state.doc;
+    const canvas = state.pix.get(layer.id);
+    const ctx = canvas.getContext('2d');
+    const src = ctx.getImageData(0, 0, width, height);
+    const area = Select.similar(src.data, width, height, p.x, p.y, fillTolerance(), $('fill-contiguous').checked);
+    if (!area) return;
+    const out = ctx.createImageData(width, height);
+    Adjust.fillArea(src.data, out.data, area, state.color);
+    putWithin(ctx, out, state.sel ? copyCanvas(canvas) : null);
+    commit('Bucket fill', [layer.id]);
+    setStatus('Filled with ' + state.color + (state.sel ? ' inside the selection' : '') + ' on ' + layer.name);
   }
 
   function selectionSize() {
@@ -2942,6 +2999,14 @@
       next = startStroke(p, state.tool === 'eraser');
     } else if (state.tool === 'move' && state.sel) {
       if (startTransform()) next = { kind: 'xmove', start: p, dx: xform.t.dx, dy: xform.t.dy };
+    } else if (state.tool === 'wand') {
+      settlePending(true);
+      wandAt(p, ev.shiftKey ? 'add' : ev.altKey ? 'take' : 'new');
+      next = { kind: 'pick' };
+    } else if (state.tool === 'bucket') {
+      settlePending(true);
+      bucketAt(p);
+      next = { kind: 'pick' };
     } else if (state.tool === 'select' || state.tool === 'lasso') {
       settlePending(true);
       next = state.tool === 'select' ? { kind: 'select', start: p } : { kind: 'lasso', points: [p] };
@@ -3057,7 +3122,13 @@
     else if (state.tool === 'crop') $('menu-crop').open = false;
     // Selection opens for its tools and folds again when they are put down,
     // if the tool was what opened it.
-    const selects = tool === 'select' || tool === 'lasso';
+    const selects = tool === 'select' || tool === 'lasso' || tool === 'wand';
+    // A tool of a group becomes the group's button, and its drop-down closes.
+    const group = groupOf(tool);
+    if (group) {
+      groupLast[group] = tool;
+      $('more-' + group).open = false;
+    }
     if (selects && !$('grp-selection').open) {
       $('grp-selection').open = true;
       selectionOpenedByTool = true;
@@ -3071,6 +3142,7 @@
   }
 
   for (const tool of TOOLS) $('tool-' + tool).addEventListener('click', () => setTool(tool));
+  for (const group of Object.keys(TOOL_GROUPS)) $('tool-group-' + group).addEventListener('click', () => setTool(groupLast[group]));
 
   for (const mode of Layers.BLEND_MODES) {
     const option = document.createElement('option');
@@ -3363,7 +3435,8 @@
   // Which groups are open is remembered between visits, where the browser
   // lets the page keep anything; without that they open as the page has them.
   const GROUPS = ['grp-selection', 'grp-xf', 'grp-colour', 'grp-balance', 'grp-curve', 'grp-background', 'grp-outline', 'grp-filters', 'grp-mask'];
-  const MENUS = ['menu-file', 'menu-edit', 'menu-image', 'menu-canvas', 'menu-crop', 'menu-batch'];
+  // The header's menus, and the toolbar's two tool groups, which open and close the same way.
+  const MENUS = ['menu-file', 'menu-edit', 'menu-image', 'menu-canvas', 'menu-crop', 'menu-batch', 'more-paint', 'more-select'];
   const GROUPS_KEY = 'image-editor-groups';
 
   function readGroups() {
@@ -3390,6 +3463,14 @@
   function openMenu(id) {
     for (const other of MENUS) $(other).open = other === id;
   }
+
+  // A tool group dropped down closes when anything outside it is clicked
+  // (the header's menus stay: the Crop menu is used while the crop is dragged).
+  window.addEventListener('pointerdown', (ev) => {
+    for (const id of ['more-paint', 'more-select']) {
+      if ($(id).open && !(ev.target instanceof Element && ev.target.closest('.tool-group') === $(id).parentElement)) $(id).open = false;
+    }
+  });
 
   function closeMenus() {
     for (const id of MENUS) $(id).open = false;
