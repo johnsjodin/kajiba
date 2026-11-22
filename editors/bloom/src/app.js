@@ -298,6 +298,21 @@
   const brushHardness = () => Values.number($('brush-hardness').value, 0, 100, 80) / 100;
   const brushOpacity = () => Values.number($('brush-opacity').value, 1, 100, 100) / 100;
 
+  // What the pointer over the picture looks like with the Brush or the Eraser:
+  // 'paint' (the system cursor hidden; renderView draws the ring and a cross
+  // in its middle, so the two can never part, as Windows' own crosshair sat a
+  // pixel off at 150 %), 'forbidden' where a stroke would change nothing
+  // (Select.paints: outside the selection, a hidden layer), or '' for any other tool.
+  function brushCursor() {
+    const painting = (state.tool === 'brush' || state.tool === 'eraser') && !!state.doc;
+    if (!painting || spaceDown || (drag && drag.kind === 'pan') || !state.pointer) return '';
+    return Select.paints(state.sel, imagePoint(state.pointer), Layers.activeLayer(state.doc).visible) ? 'paint' : 'forbidden';
+  }
+
+  function showCursor() {
+    view.className = [spaceDown ? 'pan' : '', drag && drag.kind === 'pan' ? 'panning' : '', 'tool-' + state.tool, brushCursor()].join(' ').trim();
+  }
+
   function renderView() {
     const dpr = window.devicePixelRatio || 1;
     const w = wrap.clientWidth;
@@ -348,19 +363,39 @@
 
     if (state.sel) drawSelection(g);
 
-    const painting = state.tool === 'brush' || state.tool === 'eraser';
-    if (state.pointer && painting && !spaceDown && !(drag && drag.kind === 'pan')) {
-      const r = Math.max(1, (brushSize() * zoom) / 2);
-      g.lineWidth = 1;
-      g.strokeStyle = '#000';
-      g.beginPath();
-      g.arc(state.pointer.x, state.pointer.y, r + 1, 0, Math.PI * 2);
-      g.stroke();
-      g.strokeStyle = '#fff';
-      g.beginPath();
-      g.arc(state.pointer.x, state.pointer.y, r, 0, Math.PI * 2);
-      g.stroke();
-    }
+    if (brushCursor() === 'paint') drawBrushCursor(dpr, Math.max(1, (brushSize() * zoom) / 2));
+  }
+
+  // The brush's ring and a small cross in its middle, in screen pixels and
+  // both round one centre: the middle of the screen pixel under the pointer,
+  // so the cross's lines are one pixel wide and sharp. White over black, to
+  // show on any picture.
+  function drawBrushCursor(dpr, radius) {
+    const cx = Math.floor(state.pointer.x * dpr) + 0.5;
+    const cy = Math.floor(state.pointer.y * dpr) + 0.5;
+    const r = radius * dpr;
+    const arm = Math.round(5 * dpr);
+    const cross = (c) => {
+      c.moveTo(cx - arm, cy);
+      c.lineTo(cx + arm + 1, cy);
+      c.moveTo(cx, cy - arm);
+      c.lineTo(cx, cy + arm + 1);
+    };
+    g.save();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.lineWidth = 3;
+    g.strokeStyle = 'rgba(0, 0, 0, 0.8)';
+    g.beginPath();
+    g.arc(cx, cy, r, 0, Math.PI * 2);
+    cross(g);
+    g.stroke();
+    g.lineWidth = 1;
+    g.strokeStyle = '#fff';
+    g.beginPath();
+    g.arc(cx, cy, r, 0, Math.PI * 2);
+    cross(g);
+    g.stroke();
+    g.restore();
   }
 
   // ---------- panels ----------
@@ -522,7 +557,7 @@
       $('tool-' + tool).disabled = none;
       $('tool-' + tool).setAttribute('aria-pressed', String(tool === state.tool));
     }
-    view.className = [spaceDown ? 'pan' : '', drag && drag.kind === 'pan' ? 'panning' : '', 'tool-' + state.tool].join(' ').trim();
+    showCursor();
     for (const id of ['btn-zoom-fit', 'btn-zoom-100', 'btn-zoom-out', 'btn-zoom-in']) $(id).disabled = !doc;
 
     $('btn-layer-add').disabled = none;
@@ -2891,6 +2926,7 @@
   view.addEventListener('pointermove', (ev) => {
     const s = screenPoint(ev);
     state.pointer = s;
+    showCursor(); // the ring and cross, or not-allowed, follow the pointer in and out of the selection
     if (state.doc) {
       const p = imagePoint(s);
       $('ro-pointer').textContent = Math.floor(p.x) + ', ' + Math.floor(p.y);
@@ -2944,6 +2980,7 @@
 
   view.addEventListener('pointerleave', () => {
     state.pointer = null;
+    showCursor();
     $('ro-pointer').textContent = '-';
     requestRender();
   });

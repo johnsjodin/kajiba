@@ -131,6 +131,10 @@ main { flex: 1; display: flex; min-height: 0; }
 #view.pan { cursor: grab; }
 #view.panning { cursor: grabbing; }
 #view.tool-move { cursor: move; }
+/* The Brush and the Eraser draw their own ring and cross (app.js, brushCursor);
+   where a stroke would change nothing the pointer says so. */
+#view.paint { cursor: none; }
+#view.forbidden { cursor: not-allowed; }
 
 #drop-hint {
   position: absolute;
