@@ -119,6 +119,19 @@ test('opening a project: the edited sound, else the source, and a word about wha
   assert.deepEqual(P.plan(generated, ok('g-project.wav'), ['g-project.wav']), { open: 'edit', problems: [], sourceThere: false });
 });
 
+test('saving into a picked project that has a Wave sound asks first, unless it is the current one', () => {
+  const listed = [{ name: 'Ada', editors: ['cut', 'wave'] }, { name: 'Ben', editors: ['bloom'] }, { name: 'Cleo', editors: [] }];
+  assert.equal(P.asksBeforeReplace('Ada', null, listed), true);
+  assert.equal(P.asksBeforeReplace('Ada', 'Ben', listed), true);
+  assert.equal(P.asksBeforeReplace('Ada', 'Ada', listed), false);
+  assert.equal(P.asksBeforeReplace('Ben', null, listed), false, 'only another editor there');
+  assert.equal(P.asksBeforeReplace('Cleo', null, listed), false);
+  assert.equal(P.asksBeforeReplace('New', null, listed), false, 'a project just made');
+  assert.equal(P.asksBeforeReplace(null, null, listed), false);
+  assert.equal(P.asksBeforeReplace('Ada', null, [{ name: 'Ada' }]), false);
+  assert.equal(P.asksBeforeReplace('Ada', null, undefined), false);
+});
+
 test('which names a folder already has, in any case', () => {
   assert.deepEqual(P.clashes(['a_1.wav', 'a_2.wav', 'a_3.wav'], ['A_2.WAV', 'a_3.wav', 'x']), ['a_2.wav', 'a_3.wav']);
   assert.deepEqual(P.clashes(['a_1.wav'], []), []);

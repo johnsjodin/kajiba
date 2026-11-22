@@ -310,6 +310,67 @@ test('Wave with FFmpeg: open, save, export, pieces and open again', async (t) =>
     fs.renameSync(path.join(work, 'laugh-away.wav'), path.join(ada, 'laugh.wav'));
   });
 
+  await t.test('Save project as into a project that has a Wave sound asks first; Cancel and Escape save nothing', async () => {
+    const adaJson = fs.readFileSync(path.join(ada, 'project.json'));
+    const adaFiles = sorted(ada);
+    for (const answer of ['Escape', 'cancel']) {
+      await page.keyboard.press('Control+Shift+S');
+      await pickProject(page, 'Ada skrattar');
+      await page.waitForSelector('#replace-box');
+      assert.equal(await page.textContent('#replace-box h2'), 'Replace the Wave sound in Ada skrattar?');
+      if (answer === 'Escape') await page.keyboard.press('Escape');
+      else await page.click('#btn-replace-no');
+      const s = await until(page, /^Save project cancelled$/);
+      assert.equal(s.project, 'Cleo', answer + ': still in Cleo');
+      assert.equal(await page.locator('#replace-box').count(), 0);
+      assert.deepEqual(fs.readFileSync(path.join(ada, 'project.json')), adaJson, answer + ': Ada untouched');
+      assert.deepEqual(sorted(ada), adaFiles);
+    }
+    // The current project picked again is a plain save, with no box.
+    await page.keyboard.press('Control+Shift+S');
+    await pickProject(page, 'Cleo');
+    await until(page, /^Saved the project Cleo/);
+    // Replace saves, and the work goes on in Ada.
+    await page.keyboard.press('Control+Shift+S');
+    await pickProject(page, 'Ada skrattar');
+    await page.waitForSelector('#replace-box');
+    await page.click('#btn-replace-yes');
+    const s = await until(page, /^Saved the project Ada skrattar/);
+    assert.equal(s.project, 'Ada skrattar');
+    assert.notDeepEqual(fs.readFileSync(path.join(ada, 'project.json')), adaJson);
+  });
+
+  await t.test('a loud sound opened, saved and opened and saved again keeps every sample', async () => {
+    // The top and bottom integers and some between.
+    const n = 4000;
+    const ints = new Int16Array(n);
+    for (let i = 0; i < n; i++) ints[i] = [32767, 32766, -32768, 30001, -12345, 1, -1, 0][i % 8];
+    const head = Buffer.from(WAV.encodeWav([new Float32Array(n)], 8000)).subarray(0, 44);
+    const loud = path.join(forge, 'loud.wav');
+    fs.writeFileSync(loud, Buffer.concat([head, Buffer.from(ints.buffer)]));
+    await answerDialogs(app, { paths: [loud] });
+    await page.keyboard.press('Control+O');
+    await until(page, /^Loaded loud\.wav/);
+    // The engine reads a positive n as n / 32767 and a negative one as n / 32768 (src/wav.js writes the same way).
+    const read = await page.evaluate(() => Array.from(window.AudioEditor.state.doc.chs[0].slice(0, 5)));
+    assert.deepEqual(read, [1, Math.fround(32766 / 32767), -1, Math.fround(30001 / 32767), Math.fround(-12345 / 32768)]);
+    await page.keyboard.press('Control+Shift+S');
+    await newProject(page, 'Loud');
+    await until(page, /^Saved the project Loud/);
+    const dir = path.join(projects, 'Loud', 'audio');
+    const data = () => fs.readFileSync(path.join(dir, 'loud-project.wav')).subarray(44);
+    assert.deepEqual(data(), Buffer.from(ints.buffer), 'the first save');
+    await openWave(page, 'Loud');
+    await page.evaluate(() => window.AudioEditor.select(0, 10)); // a change, so that the save is not of the file as opened
+    await page.click('#btn-reverse');
+    await until(page, /^Reverse done/);
+    await page.click('#wave', { position: { x: 400, y: 120 } });
+    await page.keyboard.press('Control+Z');
+    await page.keyboard.press('Control+S');
+    await until(page, /^Saved the project Loud/);
+    assert.deepEqual(data(), Buffer.from(ints.buffer), 'the second save, after opening the first');
+  });
+
   await t.test('no page reported an error', () => {
     assert.deepEqual(errors, []);
   });
