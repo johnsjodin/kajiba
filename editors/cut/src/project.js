@@ -5,20 +5,16 @@
 (function (root) {
   'use strict';
 
+  // The limits are the editor's own: speeds, holds and fades from seq.js, colour
+  // corrections from colour.js (in the page they are loaded before this file).
+  const Seq = root.Seq || require('./seq.js');
+  const Colour = root.Colour || require('./colour.js');
+
   const APP = 'video-editor';
   const VERSION = 1;
   const MAX_CLIPS = 2000;
-  const STEPS = [1, 2, 4];
-  const MAX_FADE = 600; // Seq.MAX_FADE; tests/project.test.js keeps the two alike
-  const MAX_HOLD = 600; // Seq.MAX_HOLD, likewise
 
   const whole = (v) => Number.isInteger(v);
-
-  // A colour correction is three gains and three offsets, within the limits
-  // colour.js keeps (0.5 to 2, and 128 either way).
-  const three = (list, lo, hi) => Array.isArray(list) && list.length === 3
-    && list.every((v) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi);
-  const colourOk = (c) => !!c && typeof c === 'object' && three(c.gain, 0.5, 2) && three(c.offset, -128, 128);
 
   // The project as an object ready for JSON. `clips` are the app's clips, each
   // with a `source` that has a `name`.
@@ -37,7 +33,7 @@
         step: clip.step || 1,
         times: clip.times || 1,
         hold: !!clip.hold,
-        fade: Math.min(MAX_FADE, clip.fade || 0),
+        fade: Math.min(Seq.MAX_FADE, clip.fade || 0),
         // only a clip that has a colour correction carries one
         ...(clip.colour ? { colour: { gain: clip.colour.gain.slice(), offset: clip.colour.offset.slice() } } : {}),
       })),
@@ -68,14 +64,14 @@
       }
       const step = c.step === undefined ? 1 : c.step;
       const times = c.times === undefined ? 1 : c.times;
-      if (!STEPS.includes(step) || !whole(times) || times < 1 || times > MAX_HOLD) throw new Error(where + 'has a speed this app does not know');
+      if (!Seq.STEPS.includes(step) || !whole(times) || times < 1 || times > Seq.MAX_HOLD) throw new Error(where + 'has a speed this app does not know');
       const hold = c.hold === true;
       if (hold && c.first !== c.last) throw new Error(where + 'holds more than one frame');
       const fade = c.fade === undefined ? 0 : c.fade;
-      if (!whole(fade) || fade < 0 || fade > MAX_FADE) throw new Error(where + 'has a fade this app does not know');
+      if (!whole(fade) || fade < 0 || fade > Seq.MAX_FADE) throw new Error(where + 'has a fade this app does not know');
       const clip = { file: c.file.slice(0, 500), frames: c.frames, first: c.first, last: c.last, reverse: c.reverse === true, step, times, hold, fade };
       if (c.colour !== undefined && c.colour !== null) {
-        if (!colourOk(c.colour)) throw new Error(where + 'has a colour correction this app does not know');
+        if (!Colour.valid(c.colour)) throw new Error(where + 'has a colour correction this app does not know');
         clip.colour = { gain: c.colour.gain.slice(), offset: c.colour.offset.slice() };
       }
       return clip;

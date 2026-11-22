@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const Project = require('../src/project.js');
 const Seq = require('../src/seq.js');
+const Colour = require('../src/colour.js');
 
 const source = (name, frames) => ({ name, frames: new Array(frames).fill(null), width: 480, height: 480 });
 const clipOf = (src, extra = {}) => ({ source: src, frames: src.frames.length, first: 0, last: src.frames.length - 1, reverse: false, ...extra });
@@ -130,6 +131,25 @@ test('a project takes holds and fades up to the editor own limits, and no furthe
   assert.throws(() => Project.parse(withClip((c) => { c.times = Seq.MAX_HOLD + 1; })), /speed/);
   assert.strictEqual(Project.parse(withClip((c) => { c.fade = Seq.MAX_FADE; })).clips[0].fade, 600);
   assert.throws(() => Project.parse(withClip((c) => { c.fade = Seq.MAX_FADE + 1; })), /fade/);
+});
+
+test('a project takes the speeds and colour corrections the editor makes, up to their limits and no further', () => {
+  const colour = { gain: [1, 1, 1], offset: [0, 0, 0] };
+  const good = Project.make({ clips: [clipOf(source('a.mp4', 10), { colour })], fps: 16 });
+  const withClip = (change) => {
+    const copy = JSON.parse(JSON.stringify(good));
+    change(copy.clips[0]);
+    return JSON.stringify(copy);
+  };
+  for (const step of Seq.STEPS) assert.strictEqual(Project.parse(withClip((c) => { c.step = step; })).clips[0].step, step);
+  for (const step of [0, 3, 8, 0.5]) assert.throws(() => Project.parse(withClip((c) => { c.step = step; })), /speed/, String(step));
+  const limits = [[Colour.MIN_GAIN, 'gain'], [Colour.MAX_GAIN, 'gain'], [-Colour.MAX_OFFSET, 'offset'], [Colour.MAX_OFFSET, 'offset']];
+  for (const [value, key] of limits) {
+    assert.deepStrictEqual(Project.parse(withClip((c) => { c.colour[key] = [value, value, value]; })).clips[0].colour[key], [value, value, value]);
+  }
+  for (const [value, key] of [[Colour.MIN_GAIN - 0.01, 'gain'], [Colour.MAX_GAIN + 0.01, 'gain'], [-Colour.MAX_OFFSET - 0.1, 'offset'], [Colour.MAX_OFFSET + 0.1, 'offset']]) {
+    assert.throws(() => Project.parse(withClip((c) => { c.colour[key] = [1, value, 1].map((v) => (key === 'offset' && v === 1 ? 0 : v)); })), /colour correction/, key + ' ' + value);
+  }
 });
 
 test('parse turns away a crop that is not a rectangle, and lives without a frame rate', () => {

@@ -6,6 +6,10 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
+const Keys = require('../../../shared/keys.js');
+const CutKeys = require('../src/keys.js');
+
+const { TABLE, BUTTONS } = CutKeys;
 
 const read = (name) => fs.readFileSync(path.join(__dirname, '..', name), 'utf8').replace(/\r\n/g, '\n');
 const page = read('index.html');
@@ -100,7 +104,83 @@ test('the help has worked examples: several workflows, each with numbered steps'
 
 test('the page opens the help: a Help link in the header, and F1', () => {
   assert.match(page, /<a\b[^>]*\bid="btn-help"[^>]*\bhref="help\.html"[^>]*\btarget="_blank"/);
-  assert.match(read('src/app.js'), /'F1'/);
+  assert.deepStrictEqual(TABLE.help.keys, ['F1']);
+  assert.match(read('src/app.js'), /action === 'help'\) \{[^}]*\$\('btn-help'\)\.click\(\)/);
+});
+
+// ---------- the keyboard: help.html and the hover texts against src/keys.js ----------
+
+// A key combination as the help writes it: <kbd>Ctrl</kbd>+<kbd>Z</kbd>.
+const kbd = (combo) => combo.split('+').map((k) => '<kbd>' + k + '</kbd>').join('+');
+const keysSection = (/<h2 id="keys">[\s\S]*?(?=<h2\b)/.exec(help) || [''])[0];
+// Keys the help's table names that are not shortcuts of the table: Enter
+// belongs to the number box it is pressed in.
+const NOT_SHORTCUTS = ['Enter'];
+
+test('Cut\'s shortcut table has no key twice, and every action says what it does', () => {
+  assert.deepStrictEqual(Keys.clashes(TABLE), []);
+  for (const [action, entry] of Object.entries(TABLE)) assert.ok(entry.does && entry.keys.length, action);
+  for (const action of ['undo', 'redo', 'clipStart', 'clipEnd', 'remove']) assert.ok(TABLE[action], action);
+  assert.deepStrictEqual(TABLE.redo.keys, ['Ctrl+Y', 'Ctrl+Shift+Z']);
+  assert.deepStrictEqual(TABLE.clipStart.keys, ['Up']);
+  assert.deepStrictEqual(TABLE.clipEnd.keys, ['Down']);
+  assert.deepStrictEqual(TABLE.remove.keys, ['Delete']);
+});
+
+test('every key in Cut\'s table is in the help\'s keyboard section', () => {
+  assert.ok(keysSection.includes('<table>'), 'no keyboard section found');
+  const missing = Keys.all(TABLE).filter(({ key }) => !keysSection.includes(kbd(key))).map(({ action, key }) => action + ': ' + key);
+  assert.deepStrictEqual(missing, []);
+});
+
+test('the help\'s keyboard table names no key the app does not have', () => {
+  const known = new Set(Keys.all(TABLE).map(({ key }) => key).concat(NOT_SHORTCUTS));
+  const cells = [...keysSection.matchAll(/<tr><td>([\s\S]*?)<\/td>/g)].map((m) => m[1]);
+  assert.ok(cells.length >= 10, 'rows found: ' + cells.length);
+  const combos = cells.flatMap((cell) => [...cell.matchAll(/<kbd>[^<]+<\/kbd>(?:\+<kbd>[^<]+<\/kbd>)*/g)].map((m) => text(m[0])));
+  assert.deepStrictEqual(combos.filter((c) => !known.has(c)), []);
+});
+
+// The hover text of every element, by id.
+const titles = new Map([...page.matchAll(/<[a-z]+\b([^>]*\bid="([^"]+)"[^>]*)>/g)]
+  .map((m) => [m[2], (/\btitle="([^"]*)"/.exec(m[1]) || [])[1]]).filter(([, title]) => title !== undefined));
+
+test('a button that has a shortcut names it at the end of its hover text', () => {
+  const wrong = [];
+  for (const [id, action] of Object.entries(BUTTONS)) {
+    assert.ok(TABLE[action], id + ' points at ' + action);
+    const title = titles.get(id);
+    if (!title || !title.endsWith(CutKeys.hint(action))) wrong.push(id + ': "' + title + '" should end with "' + CutKeys.hint(action) + '"');
+  }
+  assert.deepStrictEqual(wrong, []);
+  assert.strictEqual(titles.get('btn-redo'), 'Redo (Ctrl+Y or Ctrl+Shift+Z)');
+});
+
+test('no hover text names a shortcut the table does not give its control', () => {
+  const combo = /^(?:(?:Ctrl|Alt|Shift)\+)*(?:[A-Z0-9]|F\d+|Space|Left|Right|Up|Down|Home|End|Delete|Enter|Escape)( arrow)?$/;
+  const wrong = [];
+  for (const [id, title] of titles) {
+    const end = /\(([^()]+)\)$/.exec(title);
+    if (!end || !end[1].split(' or ').every((k) => combo.test(k))) continue;
+    if (!BUTTONS[id] || end[0] !== CutKeys.hint(BUTTONS[id]).trim()) wrong.push(id + ': ' + title);
+  }
+  assert.deepStrictEqual(wrong, []);
+});
+
+test('the help entry of a button with a shortcut names its keys', () => {
+  const blocks = [...help.matchAll(/<dt\b[^>]*\bdata-for="([^"]+)"[^>]*>[\s\S]*?<\/dt>\s*<dd>([\s\S]*?)<\/dd>/g)];
+  const wrong = [];
+  for (const [id, action] of Object.entries(BUTTONS)) {
+    const block = blocks.find((m) => m[1].split(/\s+/).includes(id));
+    if (!block) continue; // the Help link explains itself
+    for (const key of TABLE[action].keys) if (!block[2].includes(kbd(key))) wrong.push(id + ': ' + key);
+  }
+  assert.deepStrictEqual(wrong, []);
+});
+
+test('the line under the picture names the keys that move and edit', () => {
+  const line = text((/<p id="help">([\s\S]*?)<\/p>/.exec(page) || ['', ''])[1]);
+  for (const word of ['Left and Right', 'Shift', 'Up and Down', 'Space', 'I and O', 'Delete', 'Ctrl+Z']) assert.ok(line.includes(word), word);
 });
 
 test('the help is written the way the rest of the app is: no long dashes', () => {

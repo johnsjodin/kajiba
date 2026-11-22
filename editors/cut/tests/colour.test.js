@@ -141,6 +141,14 @@ test('apply can write over the picture it reads, and refuses a target of another
   assert.throws(() => Colour.apply(rgba, lookup, null), /as large as/);
 });
 
+test('matchNote says what the match did, or that there was nothing to correct', () => {
+  const nothing = 'The two clips already match where they meet. Nothing was changed.';
+  assert.strictEqual(Colour.matchNote('b.mp4', null), nothing);
+  assert.strictEqual(Colour.matchNote('b.mp4', { gain: [1, 1, 1], offset: [0.2, 0, -0.3] }), nothing, 'too small to see');
+  assert.strictEqual(Colour.matchNote('b.mp4', { gain: [1, 1, 1], offset: [17, 17, 17] }), 'Matched b.mp4 to the clip before: 17 lighter, same colour.');
+  assert.strictEqual(Colour.matchNote('b.mp4', { gain: [1.2, 1.2, 1.2], offset: [-25.6, -25.6, -25.6] }), 'Matched b.mp4 to the clip before: same light, same colour, 20% more contrast.');
+});
+
 test('describe says which way the picture moved', () => {
   assert.strictEqual(Colour.describe(null), 'no change');
   assert.match(Colour.describe({ gain: [1, 1, 1], offset: [10, 10, 10] }), /^10 lighter, same colour$/);
