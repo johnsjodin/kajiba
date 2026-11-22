@@ -82,6 +82,8 @@ test('sortFiles tells a missing file from a changed one, in project order', () =
   assert.deepStrictEqual(Project.sortFiles(project, checks, ['a.mp4', 'project.json', 'b.mp4']), { ok: ['a.mp4'], missing: ['c.mp4'], changed: ['b.mp4'] });
   // Windows: one file, any case. A changed B.MP4 is there, not missing.
   assert.deepStrictEqual(Project.sortFiles(project, checks, ['B.MP4']), { ok: ['a.mp4'], missing: ['c.mp4'], changed: ['b.mp4'] });
+  const upper = roundTrip({ clips: [clipOf(source('Out.MP4', 4))], fps: 16 });
+  assert.deepStrictEqual(Project.sortFiles(upper, [{ name: 'Out.MP4', ok: false }], ['out.mp4']), { ok: [], missing: [], changed: ['Out.MP4'] });
   assert.deepStrictEqual(Project.sortFiles(project, checks.map((x) => ({ ...x, ok: true })), []), { ok: ['c.mp4', 'a.mp4', 'b.mp4'], missing: [], changed: [] });
 });
 
