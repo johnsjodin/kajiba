@@ -101,7 +101,36 @@
     return { points, carry: d - (at - step) };
   }
 
-  const api = { MIN_ZOOM, MAX_ZOOM, clampInt, rectFromPoints, clampRect, fitSize, expand, clampZoom, fitView, zoomAt, zoomTo, toImage, stamps };
+  // Where dabs (squares of `half` the dab's width round each of `points`) land
+  // in a width x height image: `part` is the whole pixels they touch, `box` the
+  // stroke's box so far (`box`, or null) grown by them. Boxes are { x0, y0, x1,
+  // y1 }, with x1 and y1 just past the last pixel. `part` is null when the dabs
+  // touch no pixel of the image; `box` is then the box so far.
+  function dabBox(points, half, width, height, box) {
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    for (const p of points) {
+      x0 = Math.min(x0, p.x - half);
+      y0 = Math.min(y0, p.y - half);
+      x1 = Math.max(x1, p.x + half);
+      y1 = Math.max(y1, p.y + half);
+    }
+    const part = {
+      x0: Math.max(0, Math.floor(x0)),
+      y0: Math.max(0, Math.floor(y0)),
+      x1: Math.min(width, Math.ceil(x1)),
+      y1: Math.min(height, Math.ceil(y1)),
+    };
+    if (!(part.x1 > part.x0) || !(part.y1 > part.y0)) return { part: null, box: box || null };
+    const grown = box
+      ? { x0: Math.min(box.x0, part.x0), y0: Math.min(box.y0, part.y0), x1: Math.max(box.x1, part.x1), y1: Math.max(box.y1, part.y1) }
+      : part;
+    return { part, box: grown };
+  }
+
+  const api = { MIN_ZOOM, MAX_ZOOM, clampInt, rectFromPoints, clampRect, fitSize, expand, clampZoom, fitView, zoomAt, zoomTo, toImage, stamps, dabBox };
   root.Geom = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
