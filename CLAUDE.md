@@ -35,6 +35,23 @@ i appens egna flöden).
 
 ## Hur det hänger ihop
 
+- **Hur en fil läses avgör `Seq.readPlan`**: MP4-huvudets rutantal tros bara när dess bildfrekvens
+  är 1 till 120 och rutantalet ryms i speltiden; annars räknas det ur speltiden och rutan för
+  bildfrekvens. Högst 7200 rutor (`Seq.MAX_FRAMES`, en minut i 120 fps), och en video utan läsbar
+  längd nekas med ett eget meddelande. Förut jämförde spärren huvudet med sig självt, så en
+  förfalskad fil kunde begära hundratusentals rutor (granskningen 2026-11-22).
+- **Ångra håller högst 512 MB rutor som bara ångra-steg använder** (`UNDO_BYTES`): `History.fit`
+  med `Seq.sourceBytes` släpper de äldsta stegen. Det körs i `renderAll`, eftersom det först efter
+  ändringen går att veta vad sekvensen själv använder. `history.js` är samma fil i Audio Editor
+  (ett test där håller dem lika).
+- **Gränser har ett hem i `seq.js`**: hålltiden (`MAX_HOLD`, `holdCount`), övertoningen
+  (`MAX_FADE`). `project.js` har egna konstanter med samma värden, och testerna håller dem och
+  `index.html` lika.
+- **GIF högst 50 fps** (`Gif.MAX_FPS`, `Gif.rateProblem`): webbläsare visar en ruta på en
+  hundradel som en tiondel.
+- **Övertoning och färgmatchning följer klippet** när det flyttas eller dupliceras (John,
+  2026-11-22). Bara det som skärs ur ett klipp (hold, vägen tillbaka i out and back) tappar sin
+  övertoning.
 - **Alla rutor läses in i minnet** (`ImageBitmap` per ruta) när ett klipp läggs till: ett
   `<video>`-element söks till mitten av varje ruta, `(n + 0,5) / fps`. Rutantal och bildfrekvens kommer
   ur MP4-huvudet, inte ur `duration`. Kontrollerat 2026-11-16 mot FFmpeg på två Wan-klipp med
