@@ -9,7 +9,9 @@
   'use strict';
 
   const SCALE_MODES = ['percent', 'width', 'height', 'longest'];
-  const MAX_NAME = 80;
+
+  // Names are made safe by values.js, which the page loads first (in node it is fetched here).
+  const Values = root.Values || require('./values.js');
 
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
   const whole = (v) => Math.round(Number(v));
@@ -65,27 +67,34 @@
     return { crop: part, width: w, height: h };
   }
 
-  // Control characters, zero-width characters and text direction marks, by code point.
-  const invisible = (c) => c <= 0x1f || (c >= 0x7f && c <= 0x9f) || (c >= 0x200b && c <= 0x200f)
-    || (c >= 0x2028 && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069) || c === 0x061c || c === 0xfeff
-    || (c >= 0xd800 && c <= 0xdfff); // half of a character pair on its own
+  // What becomes of one decoded picture of the batch: { plan } (see plan()),
+  // or { note } saying why it is left out. `shown` is the file's name as the
+  // notes call it.
+  function fit(shown, width, height, job, maxSide) {
+    const size = width + ' × ' + height;
+    if (!(width >= 1 && height >= 1 && width <= maxSide && height <= maxSide)) return { note: shown + ' is too large (' + size + ')' };
+    const planned = plan(width, height, job, maxSide);
+    if (!planned) return { note: shown + ' (' + size + ') lies outside the crop rectangle' };
+    return { plan: planned };
+  }
 
-  // Windows device names, as Values decides them (values.js is loaded first in
-  // the page; in node it is fetched here).
-  const reservedName = (base) => (root.Values || require('./values.js')).reserved(base);
+  // The status line after a batch: how many of how many files were saved, where
+  // (a folder's name, or null for downloads), and what went wrong. `error` when
+  // anything did.
+  function summary(saved, total, folder, notes) {
+    const where = folder === null || folder === undefined ? 'as downloads' : 'in ' + folder;
+    const text = 'Saved ' + saved + ' of ' + total + (total === 1 ? ' file ' : ' files ') + where
+      + (notes.length ? '. ' + notes.join('. ') : '');
+    return { text, error: notes.length > 0 };
+  }
 
-  // The name of the new file: the old name without folder and extension, made
-  // safe, with an ending and the new extension; a number is added when the name
-  // is taken. `used` is a Set of names in lower case, and gets the new one.
+  // The name of the new file: the old name made safe as Values.baseName makes
+  // it (no folder, no extension, no invisible or forbidden characters, not a
+  // Windows device name), with an ending and the new extension; a number is
+  // added when the name is taken. `used` is a Set of names in lower case, and
+  // gets the new one.
   function name(original, ending, ext, used) {
-    let base = String(original === undefined || original === null ? '' : original)
-      .split(/[\\/]/).pop()
-      .replace(/\.[^.]*$/, '')
-      .replace(/./gsu, (ch) => (invisible(ch.codePointAt(0)) || '<>:"|?*'.includes(ch) ? '' : ch))
-      .replace(/\s+/g, ' ');
-    // Cut by whole characters, so that an emoji at the end is not cut in half.
-    base = Array.from(base).slice(0, MAX_NAME).join('').replace(/^[. ]+|[. ]+$/g, '');
-    if (!base || reservedName(base)) base = 'image';
+    const base = Values.baseName(original);
     const tail = String(ending || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 20);
     const suffix = '.' + (String(ext || 'png').replace(/[^A-Za-z0-9]/g, '').slice(0, 5) || 'png');
     let out = base + tail + suffix;
@@ -111,7 +120,7 @@
     return OWN_NAMES.test(own) ? of + '-' + own : own;
   }
 
-  const api = { SCALE_MODES, clean, plan, name, layerBase };
+  const api = { SCALE_MODES, clean, plan, fit, summary, name, layerBase };
   root.Batch = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

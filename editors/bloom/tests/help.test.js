@@ -6,6 +6,8 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
+const Keys = require('../../../shared/keys.js');
+const { BLOOM_KEYS } = require('../src/keys.js');
 
 const read = (name) => fs.readFileSync(path.join(__dirname, '..', name), 'utf8').replace(/\r\n/g, '\n');
 const page = read('index.html');
@@ -172,8 +174,40 @@ test('the help has worked examples: several workflows, each with numbered steps'
 
 test('the page opens the help: a Help link last in the header, and F1', () => {
   assert.match(page, /<a\b[^>]*\bid="btn-help"[^>]*\bhref="help\.html"[^>]*\btarget="_blank"[^>]*>Help<\/a>\s*<\/header>/);
-  assert.match(read('src/app.js'), /'F1'/);
+  assert.deepStrictEqual(BLOOM_KEYS.help.keys, ['F1']);
+  assert.match(read('src/app.js'), /act === 'help'/);
   assert.match(help, /<a href="index\.html">Back to the editor<\/a>/);
+});
+
+// The keyboard section of the help, and a key of the table as the help writes
+// it: <kbd>Ctrl</kbd>+<kbd>Z</kbd>; the mouse in plain words, <kbd>Alt</kbd>+wheel.
+const keysSection = help.slice(help.indexOf('<h2 id="keys"'), help.indexOf('<h2', help.indexOf('<h2 id="keys"') + 1));
+const MOUSE = { Click: 'click', Wheel: 'wheel' };
+const parts = (key) => (key === '+' ? ['+'] : key.endsWith('++') ? [...key.slice(0, -2).split('+'), '+'] : key.split('+'));
+const asHelp = (key) => parts(key).map((part) => MOUSE[part] || '<kbd>' + part + '</kbd>').join('+');
+
+test('the help writes the keys of the table the way the help does', () => {
+  assert.strictEqual(asHelp('Ctrl+Shift+Z'), '<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd>');
+  assert.strictEqual(asHelp('Alt+Wheel'), '<kbd>Alt</kbd>+wheel');
+  assert.strictEqual(asHelp('+'), '<kbd>+</kbd>');
+  assert.strictEqual(asHelp('Ctrl++'), '<kbd>Ctrl</kbd>+<kbd>+</kbd>');
+  assert.ok(keysSection.includes('<table>') && !keysSection.includes('id="limits"'), 'the keyboard section is found');
+});
+
+test('every key in Bloom\'s table is in the help\'s keyboard section, and none is there twice in the table', () => {
+  const missing = Keys.all(BLOOM_KEYS).filter(({ key }) => !keysSection.includes(asHelp(key)));
+  assert.deepStrictEqual(missing, []);
+  assert.deepStrictEqual(Keys.clashes(BLOOM_KEYS), []);
+  assert.ok(Keys.all(BLOOM_KEYS).some(({ action, key }) => action === 'brushSize' && key === 'Alt+Wheel'));
+  assert.deepStrictEqual(BLOOM_KEYS.redo.keys, ['Ctrl+Y', 'Ctrl+Shift+Z']);
+});
+
+test('every key the help\'s keyboard section names is a key of the table', () => {
+  const known = new Set(Keys.all(BLOOM_KEYS).map(({ key }) => key));
+  const named = [...keysSection.matchAll(/<kbd>[^<]+<\/kbd>(?:\+<kbd>[^<]+<\/kbd>)*(?:\+(?:click|wheel)\b)?/g)]
+    .map((m) => m[0].replace(/<\/?kbd>/g, '').replace(/\+click$/, '+Click').replace(/\+wheel$/, '+Wheel'));
+  assert.ok(named.length >= 30, 'keys found: ' + named.length);
+  assert.deepStrictEqual([...new Set(named)].filter((key) => !known.has(key)), []);
 });
 
 test('the help is written the way the rest of the app is: no long dashes', () => {

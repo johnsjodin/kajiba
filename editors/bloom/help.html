@@ -258,7 +258,7 @@
     <p class="example"><b>Example:</b> a full figure where only head and shoulders are wanted: drag from above the hair to below the shoulders, check the size in the menu, press <kbd>Enter</kbd>.</p></dd>
 
   <dt data-for="brush-size">Size</dt>
-  <dd>How wide the brush and the eraser are, 1 to 500 pixels. The ring that follows the pointer shows the size. <kbd>[</kbd> makes it smaller and <kbd>]</kbd> larger, by about a fifth each press.
+  <dd>How wide the brush and the eraser are, 1 to 500 pixels. The ring that follows the pointer shows the size. <kbd>[</kbd> makes it smaller and <kbd>]</kbd> larger, by about a fifth each press; <kbd>Alt</kbd> and the mouse wheel over the picture do the same.
     <p class="example"><b>Example:</b> 8 for a strand of hair, 60 for a cheek, 300 to lighten half a face with a soft brush.</p></dd>
 
   <dt data-for="brush-hardness">Hardness</dt>
@@ -412,7 +412,7 @@
 </dl>
 
 <h3 id="ref-filters">Filters</h3>
-<p>Effects on the active layer. They are shown at once and applied after, and they are done in the order they stand: pixel size, blur, sharpen, noise, scanlines. With a selection, only what is selected is changed. Blur and Sharpen take about half a second to show on a 1024 × 1024 layer.</p>
+<p>Effects on the active layer. They are shown at once and applied after, and they are done in the order they stand: pixel size, blur, sharpen, noise, scanlines. With a selection, only what is selected is changed. Blur and Sharpen take about half a second to show on a 1024 × 1024 layer. The filters are worked out beside the page, so it stays usable meanwhile: on a large picture the layer shows a new setting when it is ready, a newer setting starts over, and Apply waits for the newest one. A setting that would need too much memory is refused: see <a href="#limits">Limits</a>.</p>
 <dl class="ref">
   <dt data-for="fx-pixel">Pixel size</dt>
   <dd>Turns the layer into square blocks of this many pixels a side, 1 to 64, each block in the average colour of what was there. 1 is off. It gives the look of an old, coarse screen, or hides a detail.
@@ -588,7 +588,8 @@
   <tr><th>Key</th><th>Does</th></tr>
   <tr><td><kbd>B</kbd>, <kbd>E</kbd>, <kbd>I</kbd>, <kbd>V</kbd></td><td>Brush, Eraser, Pipette, Move.</td></tr>
   <tr><td><kbd>M</kbd>, <kbd>L</kbd>, <kbd>C</kbd></td><td>Select, Lasso, Crop.</td></tr>
-  <tr><td><kbd>[</kbd>, <kbd>]</kbd></td><td>Smaller and larger brush.</td></tr>
+  <tr><td><kbd>[</kbd>, <kbd>]</kbd></td><td>Smaller and larger brush, by about a fifth each press.</td></tr>
+  <tr><td><kbd>Alt</kbd>+wheel</td><td>Smaller or larger brush, by the same step as <kbd>[</kbd> and <kbd>]</kbd> for each turn of the wheel: towards you smaller, away from you larger. Hold the pointer over the picture.</td></tr>
   <tr><td><kbd>Alt</kbd>+click</td><td>With the Brush or the Eraser: pick up the colour under the pointer.</td></tr>
   <tr><td><kbd>H</kbd></td><td>Compare: show the picture without the active layer, and with it again.</td></tr>
   <tr><td><kbd>Enter</kbd></td><td>Apply what is only shown (light and colour, background, filters, a move, turn or scale). If there is none: crop to the crop rectangle.</td></tr>
@@ -598,19 +599,21 @@
   <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd>, <kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>Undo, redo. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> also redoes.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>Save.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd>, <kbd>Ctrl</kbd>+<kbd>V</kbd></td><td>Copy the picture, paste a picture.</td></tr>
-  <tr><td><kbd>+</kbd>, <kbd>-</kbd></td><td>Zoom in, zoom out.</td></tr>
+  <tr><td><kbd>+</kbd>, <kbd>-</kbd></td><td>Zoom in, zoom out. <kbd>=</kbd> zooms in too: on an English keyboard it is the <kbd>+</kbd> key without Shift.</td></tr>
+  <tr><td>Mouse wheel, <kbd>Ctrl</kbd>+wheel</td><td>Zoom in smaller steps, around the pointer. A pinch on a touchpad counts as <kbd>Ctrl</kbd>+wheel, so it zooms too.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>0</kbd>, <kbd>Ctrl</kbd>+<kbd>1</kbd></td><td>Show the whole picture, show it at 100%.</td></tr>
   <tr><td><kbd>Space</kbd>, held</td><td>Drag to move the view. With the pointer away from the picture, Space instead presses the button or ticks the box that has the focus.</td></tr>
   <tr><td><kbd>F1</kbd></td><td>Open this page.</td></tr>
 </table>
 <p>The letter keys are tools only while a picture is open and you are not typing in a box or choosing in a list. A click on the picture takes the cursor out of a box, so the keys mean the picture again.</p>
-<p>With the mouse: the wheel zooms around the pointer, and dragging with the middle button (the wheel pressed down) moves the view. Rest the pointer on any button, box, slider or heading to read what it does.</p>
+<p>With the mouse: dragging with the middle button (the wheel pressed down) moves the view. Rest the pointer on any button, box, slider or heading to read what it does.</p>
 
 <h2 id="limits">Limits</h2>
 <ul>
   <li><b>No project file.</b> Save writes one merged picture; the layers are not in it. To keep layers apart, use <span class="ui">Save each layer</span>, or finish the work in one sitting.</li>
   <li><b>Nothing is saved by itself.</b> Closing or reloading the page loses the picture. The browser asks first if the picture has changed since it was opened, saved or copied.</li>
   <li><b>At most 8192 pixels on a side.</b> Larger pictures are refused, and scaling or extending past that is too.</li>
+  <li><b>Filters and Background may use at most 2 GB of memory.</b> Blur and Sharpen therefore work on layers up to about 5800 × 5800 pixels, Pixel size up to about 6700 × 6700; on a larger layer the slider goes back and the line at the bottom says why. Noise, Scanlines and Background work at every size. Scale the picture down first if you need more.</li>
   <li><b>Undo keeps up to 100 steps or 512 MB</b> of pictures, whichever comes first. The oldest steps go first. The view bar shows how much is in use.</li>
   <li><b>A layer is never larger than the canvas.</b> What is pasted, moved, turned or scaled past the edge is cut off. Extend the canvas first if you need the room.</li>
   <li><b>One layer at a time.</b> The brush, the selection tools' Clear and move, Light and colour, Background and Filters work on the active layer only. The Image, Canvas and Crop menus work on all layers.</li>

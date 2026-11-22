@@ -10,8 +10,8 @@ const { boot, event } = require('./fake-dom.js');
 const png = (name, width, height) => ({ name, type: 'image/png', width, height });
 
 // A started app with helpers bound to it.
-function start(setup) {
-  const b = boot(setup);
+function start(setup, replace) {
+  const b = boot(setup, replace);
   const { $, app } = b;
   const state = app.state;
   const h = {
@@ -2346,4 +2346,247 @@ test('Save each layer writes nothing when every free name is taken', async () =>
   assert.deepEqual(folder.written, []);
   assert.match(h.status(), /^Error: Could not save the layers: .*figure/);
   assert.equal(h.state.busy, false);
+});
+
+// ---------- stage 2: shortcuts from the table, filters on their own thread ----------
+
+const near = (a, b) => Math.abs(a - b) < 1e-9;
+
+test('Alt and the wheel make the brush larger and smaller by the step of [ and ]; the wheel alone zooms', async () => {
+  const h = start();
+  await h.open(100, 80);
+  const zoom = h.state.view.zoom;
+  const up = h.pointer('wheel', 50, 40, { deltaY: -100, altKey: true });
+  assert.equal(h.$('brush-size').value, '29', '24 times 1.2');
+  assert.equal(up.defaultPrevented, true);
+  assert.equal(h.state.view.zoom, zoom, 'Alt+wheel does not zoom');
+  h.pointer('wheel', 50, 40, { deltaY: 100, altKey: true });
+  assert.equal(h.$('brush-size').value, '24', '29 over 1.2');
+  h.key('[');
+  assert.equal(h.$('brush-size').value, '20', '[ takes the same step');
+  h.key(']');
+  assert.equal(h.$('brush-size').value, '24');
+  h.pointer('wheel', 50, 40, { deltaY: -100 });
+  assert.ok(near(h.state.view.zoom, zoom * 1.15), 'the wheel alone zooms');
+  assert.equal(h.$('brush-size').value, '24', 'and leaves the brush alone');
+  h.pointer('wheel', 50, 40, { deltaY: 100, ctrlKey: true });
+  assert.ok(near(h.state.view.zoom, zoom), 'Ctrl+wheel (a pinch) zooms too');
+  const was = h.state.view.zoom;
+  const both = h.pointer('wheel', 50, 40, { deltaY: -100, ctrlKey: true, altKey: true });
+  assert.deepEqual([h.state.view.zoom, h.$('brush-size').value], [was, '24'], 'Ctrl+Alt+wheel is nothing');
+  assert.equal(both.defaultPrevented, true, 'and does not zoom the page either');
+  h.$('brush-size').value = 1;
+  h.pointer('wheel', 50, 40, { deltaY: 100, altKey: true });
+  assert.equal(h.$('brush-size').value, '1', 'the brush is never smaller than 1');
+});
+
+test('the wheel without an image does nothing', () => {
+  const h = start();
+  const ev = h.pointer('wheel', 5, 5, { deltaY: -100, altKey: true });
+  assert.equal(h.$('brush-size').value, '24');
+  assert.equal(ev.defaultPrevented, false);
+});
+
+test('the keys of the table do what they say, and only with their own modifiers', async () => {
+  const h = start();
+  await h.open(100, 80);
+  for (const [key, tool] of [['b', 'brush'], ['e', 'eraser'], ['i', 'pipette'], ['v', 'move'], ['m', 'select'], ['l', 'lasso'], ['c', 'crop'], ['B', 'brush']]) {
+    h.key(key);
+    assert.equal(h.state.tool, tool, key);
+  }
+  h.key('e', { altKey: true });
+  assert.equal(h.state.tool, 'brush', 'Alt+E is no tool');
+  h.key('e', { ctrlKey: true });
+  assert.equal(h.state.tool, 'brush', 'Ctrl+E is no tool');
+  const zoom = h.state.view.zoom;
+  h.key('=');
+  assert.ok(near(h.state.view.zoom, zoom * 1.25), '= zooms in like +');
+  h.key('-');
+  assert.ok(near(h.state.view.zoom, zoom));
+  h.drag([[1, 1], [5, 5]]);
+  const steps = h.steps();
+  h.key('Z', { ctrlKey: true, shiftKey: true });
+  assert.equal(h.steps(), steps, 'nothing to redo');
+  h.key('z', { ctrlKey: true });
+  assert.equal(h.steps(), steps - 1, 'Ctrl+Z undoes');
+  h.key('Z', { ctrlKey: true, shiftKey: true });
+  assert.equal(h.steps(), steps, 'Ctrl+Shift+Z redoes');
+  h.key('z', { ctrlKey: true });
+  h.key('y', { ctrlKey: true });
+  assert.equal(h.steps(), steps, 'Ctrl+Y redoes');
+});
+
+// A layer as RGBA bytes, and the colour at one point of such bytes.
+const bytesOf = (canvas) => canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+const at = (data, width, x, y) => Array.from(data.slice((y * width + x) * 4, (y * width + x) * 4 + 4));
+
+test('the filters are worked out on their own thread, and a newer setting throws away the run under way', async () => {
+  const h = start();
+  await h.open(40, 30);
+  const source = bytesOf(h.state.pix.get(1));
+  h.workers.hold = true;
+  h.type('fx-blur', 4, 'input');
+  assert.equal(h.workers.started, 1);
+  assert.equal(h.app.working(), true);
+  assert.deepEqual(pixelOf(h.state.pix.get(1), 17, 12), patternAt(17, 12), 'the layer is as it was until the run is done');
+  assert.equal(h.status(), 'The filters are shown on pic. Enter or Apply keeps them, Escape or Reset drops them');
+  h.type('fx-blur', 8, 'input');
+  assert.deepEqual([h.workers.started, h.workers.stopped], [2, 1], 'the run for 4 was stopped and one for 8 started');
+  h.workers.release();
+  h.flush();
+  assert.equal(h.app.working(), false);
+  const want = Filters.apply(source, 40, 30, { blur: 8 });
+  for (const [x, y] of [[0, 0], [5, 1], [17, 12], [39, 29]]) assert.deepEqual(pixelOf(h.state.pix.get(1), x, y), at(want, 40, x, y), x + ', ' + y);
+  h.type('fx-blur', 8, 'input');
+  assert.equal(h.workers.started, 2, 'the same setting again starts nothing');
+  h.click('btn-fx-apply');
+  assert.equal(h.state.history.entries[h.steps()].label, 'Filters');
+  assert.deepEqual(pixelOf(h.state.snaps.get(1).canvas, 17, 12), at(want, 40, 17, 12));
+  assert.equal(h.workers.stopped, 2, 'applied: the worker and its copy of the layer are let go');
+});
+
+test('a run that is no longer wanted when it is done is not drawn', async () => {
+  const h = start();
+  await h.open(40, 30);
+  h.workers.hold = true;
+  h.type('fx-blur', 4, 'input');
+  h.click('btn-fx-reset');
+  h.workers.release();
+  h.flush();
+  assert.deepEqual(pixelOf(h.state.pix.get(1), 17, 12), patternAt(17, 12));
+  assert.equal(h.status(), 'The filters are off. Redo brings the changes back');
+});
+
+test('Apply while the run is under way waits for it, busy, and then applies the newest setting', async () => {
+  const h = start();
+  await h.open(40, 30);
+  const source = bytesOf(h.state.pix.get(1));
+  const steps = h.steps();
+  h.workers.hold = true;
+  h.type('fx-blur', 6, 'input');
+  h.click('btn-fx-apply');
+  assert.equal(h.state.busy, true);
+  assert.equal(h.status(), 'Working out the filters, then applying');
+  assert.equal(h.steps(), steps, 'nothing applied yet');
+  assert.deepEqual(h.disabled('fx-blur', 'btn-fx-apply', 'btn-fx-reset'), [true, true, true]);
+  h.key('Escape');
+  assert.equal(h.state.busy, true, 'Escape does not break off the wait');
+  h.workers.release();
+  h.flush();
+  assert.equal(h.state.busy, false);
+  assert.equal(h.steps(), steps + 1);
+  assert.equal(h.state.history.entries[h.steps()].label, 'Filters');
+  assert.equal(h.status(), 'Applied the filters to pic');
+  assert.deepEqual(pixelOf(h.state.snaps.get(1).canvas, 17, 12), at(Filters.apply(source, 40, 30, { blur: 6 }), 40, 17, 12));
+  // Enter waits the same way.
+  h.type('fx-noise', 30, 'input');
+  h.key('Enter');
+  assert.equal(h.state.busy, true);
+  h.workers.release();
+  h.flush();
+  assert.deepEqual([h.state.busy, h.steps()], [false, steps + 2]);
+});
+
+test('Apply on the way into another action works the change out at once, in the page', async () => {
+  const h = start();
+  await h.open(40, 30);
+  const source = bytesOf(h.state.pix.get(1));
+  h.workers.hold = true;
+  h.type('fx-blur', 4, 'input');
+  h.click('btn-layer-add');
+  assert.equal(h.state.busy, false);
+  assert.deepEqual(h.state.history.entries.slice(-2).map((e) => e.label), ['Filters', 'Add layer']);
+  assert.deepEqual(pixelOf(h.state.snaps.get(1).canvas, 17, 12), at(Filters.apply(source, 40, 30, { blur: 4 }), 40, 17, 12));
+  assert.equal(h.app.working(), false, 'the run under way was stopped');
+  h.workers.release();
+  h.flush();
+  assert.equal(h.state.history.entries[h.steps()].label, 'Add layer', 'its late answer changes nothing');
+});
+
+test('the background removal runs on the same thread, and says how see-through the layer gets', async () => {
+  const h = start();
+  await openFramed(h);
+  const source = bytesOf(h.state.pix.get(1));
+  h.workers.hold = true;
+  h.click('btn-mat-edge');
+  assert.equal(h.app.working(), true);
+  assert.equal(h.$('mat-info').textContent, 'Removes #ffffff.');
+  h.workers.release();
+  h.flush();
+  const want = Matte.apply(source, 60, 40, { ...Matte.defaults(), key: { r: 255, g: 255, b: 255 } });
+  // A canvas keeps no colour for a fully transparent pixel.
+  const onCanvas = (p) => (p[3] === 0 ? CLEAR : p);
+  for (const [x, y] of [[2, 2], [12, 10], [30, 20]]) assert.deepEqual(pixelOf(h.state.pix.get(1), x, y), onCanvas(at(want, 60, x, y)), x + ', ' + y);
+  assert.deepEqual(pixelOf(h.state.pix.get(1), 2, 2), CLEAR, 'the background is gone');
+  const c = Matte.count(want);
+  assert.equal(h.$('mat-info').textContent, 'Removes #ffffff. ' + Math.round(((c.clear + c.soft) / 2400) * 100) + '% of the layer is then see-through.');
+});
+
+test('without a worker the filters are worked out in the page, with the same result', async () => {
+  for (const setup of [(dom) => { dom.globals.Worker = undefined; }, (dom) => { dom.workers.broken = true; }]) {
+    const h = start(setup);
+    await h.open(40, 30);
+    const source = bytesOf(h.state.pix.get(1));
+    h.type('fx-blur', 4, 'input');
+    assert.equal(h.app.working(), false);
+    assert.deepEqual(pixelOf(h.state.pix.get(1), 17, 12), at(Filters.apply(source, 40, 30, { blur: 4 }), 40, 17, 12));
+    h.click('btn-fx-apply');
+    assert.equal(h.status(), 'Applied the filters to pic');
+  }
+});
+
+test('a worker that breaks down hands the work to the page', async () => {
+  const h = start();
+  await h.open(40, 30);
+  const source = bytesOf(h.state.pix.get(1));
+  h.workers.crash = true;
+  h.type('fx-blur', 4, 'input');
+  assert.equal(h.app.working(), false);
+  assert.deepEqual(pixelOf(h.state.pix.get(1), 17, 12), at(Filters.apply(source, 40, 30, { blur: 4 }), 40, 17, 12));
+  h.type('fx-blur', 6, 'input');
+  assert.equal(h.workers.started, 1, 'no new worker is tried');
+  assert.deepEqual(pixelOf(h.state.pix.get(1), 17, 12), at(Filters.apply(source, 40, 30, { blur: 6 }), 40, 17, 12));
+});
+
+test('a run that fails says so, and the wait for Apply ends', async () => {
+  const h = start();
+  await h.open(40, 30);
+  h.workers.hold = true;
+  h.type('fx-blur', 4, 'input');
+  h.click('btn-fx-apply');
+  h.workers.queue.shift(); // the layer never reaches the worker
+  h.workers.release();
+  h.flush();
+  assert.equal(h.state.busy, false);
+  assert.equal(h.status(), 'Error: Could not work out the filters: the layer was not handed over');
+  assert.equal(h.state.history.entries[h.steps()].label, 'Open pic', 'nothing was applied');
+});
+
+test('a filter that would need more memory than the limit is refused before it starts', async () => {
+  const Work = require('../src/work.js');
+  // 400 × 300 pixels: blur needs 120000 × 64 bytes (7.3 MB), noise 120000 × 32 (3.7 MB).
+  const h = start(null, { Work: { ...Work, LIMIT: 5 * 1048576 } });
+  await h.open(400, 300);
+  h.type('fx-blur', 4, 'input');
+  assert.equal(h.status(), 'Error: Not enough memory for the filters at 400 × 300: about 7.3 MB would be needed, and Bloom stops at 5.0 MB. Scale the picture down first (Image, Scale)');
+  assert.deepEqual([h.$('fx-blur').value, h.$('fx-blur-out').textContent], ['0', '0'], 'the slider goes back');
+  assert.equal(h.workers.started, 0, 'nothing was started');
+  assert.equal(h.$('btn-fx-apply').disabled, true, 'nothing is shown');
+  h.type('fx-noise', 20, 'input');
+  assert.equal(h.status(), 'The filters are shown on pic. Enter or Apply keeps them, Escape or Reset drops them');
+  h.type('fx-pixel', 4, 'input');
+  assert.match(h.status(), /^Error: Not enough memory for the filters at 400 × 300: about 5\.5 MB/);
+  assert.deepEqual([h.$('fx-noise').value, h.$('fx-pixel').value], ['20', '1'], 'what was allowed stays');
+});
+
+test('the background removal is refused the same way', async () => {
+  const Work = require('../src/work.js');
+  // 60 × 40 pixels from the border inwards with a soft edge: 2400 × (16 + 15) = 74400 bytes.
+  const h = start(null, { Work: { ...Work, LIMIT: 70000 } });
+  await openFramed(h);
+  h.click('btn-mat-edge');
+  assert.equal(h.status(), 'Error: Not enough memory for the background removal at 60 × 40: about 0.1 MB would be needed, and Bloom stops at 0.1 MB. Scale the picture down first (Image, Scale)');
+  assert.equal(h.$('btn-mat-apply').disabled, true);
+  h.type('mat-softness', 0, 'input');
+  assert.equal(h.status(), 'The background is removed on figure. Enter or Apply keeps it, Escape or Reset drops it', 'without a soft edge it fits: 2400 × 26 = 62400');
 });

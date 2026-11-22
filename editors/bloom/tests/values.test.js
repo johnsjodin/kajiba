@@ -2,6 +2,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const Values = require('../src/values.js');
+const Layers = require('../src/layers.js');
+const Batch = require('../src/batch.js');
 
 test('number clamps, and falls back when it is no number', () => {
   assert.equal(Values.number('12', 1, 100, 5), 12);
@@ -83,4 +85,21 @@ test('saveFormat falls back to PNG', () => {
   for (const bad of ['gif', '', null, undefined, 'constructor', '__proto__', 'toString']) {
     assert.equal(Values.saveFormat(bad).mime, 'image/png', String(bad));
   }
+});
+
+test('invisible: control characters, zero-width ones, direction marks and half a pair, by code point', () => {
+  const yes = [0, 0x1f, 0x7f, 0x9f, 0x200b, 0x200f, 0x2028, 0x202e, 0x2066, 0x2069, 0x061c, 0xfeff, 0xd800, 0xdbff, 0xdc00, 0xdfff];
+  const no = [0x20, 0x41, 0x7e, 0xa0, 0x200a, 0x2010, 0x2027, 0x202f, 0x2065, 0x206a, 0x061b, 0x061d, 0xfefe, 0xd7ff, 0xe000, 0x1f600];
+  for (const c of yes) assert.equal(Values.invisible(c), true, c.toString(16));
+  for (const c of no) assert.equal(Values.invisible(c), false, c.toString(16));
+});
+
+test('half a character pair is dropped from file names and layer names, a whole pair is kept', () => {
+  assert.equal(Values.baseName('a\ud800b.png'), 'ab');
+  assert.equal(Values.baseName('a\udfffb.png'), 'ab');
+  assert.equal(Values.baseName('smile\ud83d\ude00.png'), 'smile\ud83d\ude00');
+  assert.equal(Layers.cleanName('a\ud800b', 'x'), 'a b');
+  assert.equal(Layers.cleanName('\udc00', 'x'), 'x');
+  assert.equal(Layers.cleanName('smile \ud83d\ude00', 'x'), 'smile \ud83d\ude00');
+  assert.equal(Batch.name('a\ud800b.png', '', 'png', new Set()), 'ab.png');
 });

@@ -1,4 +1,4 @@
-/* global Layers, Geom, Values, Undo, Adjust, Select, Matte, Filters, Batch, Mask */
+/* global Layers, Geom, Values, Undo, Adjust, Select, Matte, Filters, Work, Batch, Mask, Keys, BLOOM_KEYS, BloomKeys */
 (function () {
   'use strict';
 
@@ -12,9 +12,10 @@
   const FIT_MARGIN = 16;
   const WHEEL_STEP = 1.15;
   const BUTTON_STEP = 1.25;
+  const BRUSH_STEP = 1.2;                  // [ and ], and Alt+wheel: about a fifth
   const STAMP_SPACING = 0.1;               // of the brush size
+  // Also the names of the tools' actions in the shortcut table (src/keys.js).
   const TOOLS = ['brush', 'eraser', 'pipette', 'move', 'select', 'lasso', 'crop'];
-  const TOOL_KEYS = { b: 'brush', e: 'eraser', i: 'pipette', v: 'move', m: 'select', l: 'lasso', c: 'crop' };
 
   // The document is state.doc (see layers.js). Each layer's pixels are a canvas
   // of the document's size in state.pix, and state.snaps holds a copy of each as
@@ -56,7 +57,7 @@
   function setStatus(text, isError) {
     const line = statusPrefix + (isError ? 'Error: ' : '') + text;
     statusPrefix = '';
-    if ($('status').textContent !== line) $('status').textContent = line;
+    setText('status', line);
     $('status').classList.toggle('error', !!isError);
   }
 
@@ -132,6 +133,7 @@
     if (adjust) {
       const { layerId: id, kind } = adjust;
       adjust = null;
+      stopWorker();
       SHOWN[kind].reset();
       if (Layers.get(state.doc, id) && !ids.includes(id)) ids = ids.concat([id]);
     }
@@ -162,6 +164,7 @@
   function restore(entry) {
     const was = state.doc;
     adjust = null;
+    stopWorker();
     xform = null;
     peek = false;
     droppedAdjust = null;
@@ -735,12 +738,7 @@
         return handle.name;
       }
     }
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = name;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-    return name;
+    return download(name, blob);
   }
 
   async function save() {
@@ -1019,10 +1017,7 @@
   }
 
   // What is taken out of the layer when the selected part is lifted. With a
-  // soft edge that is only where the selection is (nearly) whole: the soft
-  // part of the lifted piece then lies over the picture as it was, and blends
-  // into it, instead of over a half-cut hole that would show as a see-through
-  // seam when the piece is put down almost where it was.
+  // soft edge that is only where the selection is (nearly) whole (Mask.hole).
   function selHole() {
     if (!state.sel.feather) return selMask();
     if (selHoleFor !== state.sel) {
@@ -1030,8 +1025,7 @@
       selHoleCanvas.width = mask.width;
       selHoleCanvas.height = mask.height;
       const image = mask.getContext('2d').getImageData(0, 0, mask.width, mask.height);
-      const d = image.data;
-      for (let i = 3; i < d.length; i += 4) d[i] = Math.max(0, Math.min(255, (d[i] - 229.5) * 10));
+      Mask.hole(image.data, image.data);
       selHoleCanvas.getContext('2d').putImageData(image, 0, 0);
       selHoleFor = state.sel;
     }
@@ -1360,15 +1354,33 @@
     touch();
   }
 
-  // Draws the layer with the changes, or (to compare) as it was.
-  function showAdjust(compare) {
+  // Draws the layer with the changes, or (to compare) as it was. The changes
+  // are worked out first if the settings have moved on: on their own thread
+  // for the kinds that have one, unless `now` asks for them at once (Apply on
+  // the way into another action); the layer is then drawn when the run is done.
+  function showAdjust(compare, now) {
     if (!adjust) return;
     adjust.compare = compare;
     if (compare) {
       showOriginal(adjust.layerId);
       return;
     }
-    SHOWN[adjust.kind].paint(adjust.source, adjust.out);
+    if (adjust.doneFor !== settingsKey(adjust)) {
+      if (!now && SHOWN[adjust.kind].offThread && runOffThread(adjust)) return;
+      paintHere(adjust);
+    }
+    drawAdjust();
+  }
+
+  // The changes worked out here, on the page's own thread.
+  function paintHere(a) {
+    if (worker && worker.of === a && worker.job) stopWorker(); // its answer is not needed now
+    SHOWN[a.kind].paint(a.source, a.out);
+    a.doneFor = settingsKey(a);
+  }
+
+  // The layer as the changes worked out last make it.
+  function drawAdjust() {
     const ctx = state.pix.get(adjust.layerId).getContext('2d');
     if (state.sel) {
       // Inside the selection the changed layer, outside it the layer as it
@@ -1406,6 +1418,128 @@
     });
   }
 
+  // ----- the shown changes' own thread -----
+
+  // The filters and the background removal run in a Worker
+  // (src/filters-worker.js), so that the page never freezes while they work,
+  // and the preview stays exact (the whole layer at full size). Light and
+  // colour is quick and is worked out here. A newer setting throws away the
+  // run under way: a run cannot be broken off, so the worker is stopped and a
+  // new one started. Where no worker can be started, everything is worked out
+  // here, as it was before.
+  let worker = null;    // { thread, of: the `adjust` whose layer it holds, job: the run under way (0: none), key: its settings }
+  let jobs = 0;
+  let noWorker = typeof Worker !== 'function';
+
+  // What the settings of a shown change are now, as a text to compare.
+  const settingsKey = (a) => JSON.stringify(SHOWN[a.kind].take());
+
+  function stopWorker() {
+    if (!worker) return;
+    worker.thread.terminate();
+    worker = null;
+  }
+
+  // A worker that holds the layer of `a`, started if need be, or null.
+  function workerFor(a) {
+    if (worker && worker.of === a) return worker;
+    stopWorker();
+    if (noWorker) return null;
+    let thread;
+    try {
+      thread = new Worker('src/filters-worker.js');
+    } catch (err) {
+      noWorker = true;
+      return null;
+    }
+    const w = { thread, of: a, job: 0, key: '' };
+    worker = w;
+    thread.onmessage = (ev) => answered(w, ev.data);
+    // The worker could not be loaded or broke down: from now on the changes are worked out here.
+    thread.onerror = (ev) => {
+      if (ev && ev.preventDefault) ev.preventDefault();
+      noWorker = true;
+      if (w !== worker) return;
+      stopWorker();
+      if (a === adjust && (a.applying || !a.compare)) showAdjust(false, true);
+      if (a === adjust && a.applying) finishApply(a);
+    };
+    const copy = a.source.data.slice();
+    thread.postMessage({ type: 'source', width: a.source.width, height: a.source.height, data: copy }, [copy.buffer]);
+    return w;
+  }
+
+  // Starts a run for the settings `a` has now, unless one is under way for
+  // them already. False when there is no worker: the caller works it out here.
+  function runOffThread(a) {
+    const key = settingsKey(a);
+    if (worker && worker.of === a && worker.job && worker.key === key) return true;
+    if (worker && worker.job) stopWorker(); // a run for older settings is thrown away
+    const w = workerFor(a);
+    if (!w) return false;
+    w.job = ++jobs;
+    w.key = key;
+    w.thread.postMessage({ type: 'run', job: w.job, kind: a.kind, settings: SHOWN[a.kind].take() });
+    return true;
+  }
+
+  // A run is done. Only the latest run of the worker that is in use counts.
+  function answered(w, answer) {
+    if (w !== worker || answer.job !== w.job) return;
+    w.job = 0;
+    const a = w.of;
+    if (a !== adjust) return;
+    if (answer.error) {
+      if (a.applying) {
+        a.applying = false;
+        setBusy(false);
+      }
+      setStatus('Could not work out the ' + SHOWN[a.kind].what + ': ' + answer.error, true);
+      return;
+    }
+    a.out.data.set(answer.data);
+    a.doneFor = w.key;
+    if (SHOWN[a.kind].after) SHOWN[a.kind].after(answer.extra);
+    if (!a.compare) drawAdjust();
+    if (!a.applying) return;
+    if (a.doneFor === settingsKey(a)) finishApply(a);
+    else runOffThread(a);
+  }
+
+  // Apply (the button or Enter): what is only shown becomes part of the layer.
+  // While the run for it is still under way the page waits for it, busy,
+  // rather than work it out once more here and freeze.
+  function applyShown() {
+    const a = adjust;
+    if (!a) return;
+    if (a.doneFor !== settingsKey(a) && SHOWN[a.kind].offThread && !noWorker && runOffThread(a) && a.doneFor !== settingsKey(a)) {
+      a.applying = true;
+      setBusy(true);
+      setStatus('Working out the ' + SHOWN[a.kind].what + ', then applying');
+      return;
+    }
+    settleAdjust();
+  }
+
+  function finishApply(a) {
+    a.applying = false;
+    setBusy(false);
+    if (a === adjust) settleAdjust();
+  }
+
+  // A run that would need more memory than Work.LIMIT is refused before it
+  // starts, with a word in the status line. True when it is refused.
+  function overBudget(kind, settings) {
+    const { width, height } = state.doc;
+    const need = Work.bytes(kind, width, height, settings);
+    if (need <= Work.LIMIT) return false;
+    const GIB = 1024 * 1024 * 1024;
+    const amount = (bytes) => (bytes >= GIB ? (bytes / GIB).toFixed(1) + ' GB' : megabytes(bytes));
+    setStatus('Not enough memory for the ' + SHOWN[kind].what + ' at ' + width + ' × ' + height + ': about ' + amount(need)
+      + ' would be needed, and Bloom stops at ' + amount(Work.LIMIT) + '. Scale the picture down first (Image, Scale)', true);
+    return true;
+  }
+
   // A control of one kind has changed; that kind's settings already hold the new values.
   function adjustChanged(kind = 'colour') {
     droppedAdjust = null;
@@ -1416,6 +1550,7 @@
       if (adjust) {
         showOriginal(adjust.layerId);
         adjust = null;
+        stopWorker();
         setStatus(words.nothing);
       }
     } else {
@@ -1452,9 +1587,10 @@
   // starts by telling that it happened.
   function settleAdjust(onTheWay) {
     if (!adjust) return false;
-    showAdjust(false);
+    showAdjust(false, true);
     const { layerId: id, kind } = adjust;
     adjust = null;
+    stopWorker();
     SHOWN[kind].reset();
     commit(SHOWN[kind].label, [id]);
     const said = SHOWN[kind].applied + Layers.get(state.doc, id).name;
@@ -1474,6 +1610,7 @@
       droppedAdjust = { kind, layerId: adjust.layerId, settings: SHOWN[kind].take() };
       showOriginal(adjust.layerId);
       adjust = null;
+      stopWorker();
     }
     SHOWN[kind].reset();
     renderShown();
@@ -1494,9 +1631,11 @@
 
   const signed = (v) => (v > 0 ? '+' : '') + v;
 
-  // Writes a text only when it is new, so that a screen reader is not told the same thing again.
-  function setText(id, text) {
-    if ($(id).textContent !== text) $(id).textContent = text;
+  // Writes a text only when it is new, so that a screen reader is not told the
+  // same thing again. `target` is an element or an element's id.
+  function setText(target, text) {
+    const el = typeof target === 'string' ? $(target) : target;
+    if (el.textContent !== text) el.textContent = text;
   }
 
   function renderAdjust() {
@@ -1514,7 +1653,7 @@
     const channel = curveChannel();
     for (const option of Array.from($('curve-channel').options)) {
       const changed = !Adjust.isIdentityCurve(adjSettings.curves[option.value] || Adjust.identityCurve());
-      setTextOf(option, (CURVE_NAMES[option.value] || option.value) + (changed ? ' (changed)' : ''));
+      setText(option,(CURVE_NAMES[option.value] || option.value) + (changed ? ' (changed)' : ''));
     }
     const points = adjSettings.curves[channel];
     curvePoint = Math.max(0, Math.min(curvePoint, points.length - 1));
@@ -1522,10 +1661,6 @@
     setText('curve-point', 'Point ' + (curvePoint + 1) + ' of ' + points.length + ': ' + p.x + ' gives ' + p.y);
     $('btn-adjust-compare').setAttribute('aria-pressed', String(shownIs('colour') && adjust.compare));
     drawCurve();
-  }
-
-  function setTextOf(el, text) {
-    if (el.textContent !== text) el.textContent = text;
   }
 
   function drawCurve() {
@@ -1731,7 +1866,7 @@
     setStatus('Straightened the curve for ' + name);
   });
   $('btn-adjust-apply').addEventListener('click', () => {
-    if (ready() && shownIs('colour')) keepFocus($('btn-adjust-apply'), $('adj-brightness'), () => settleAdjust());
+    if (ready() && shownIs('colour')) keepFocus($('btn-adjust-apply'), $('adj-brightness'), applyShown);
   });
   $('btn-adjust-reset').addEventListener('click', () => {
     if (ready() && (!adjust || shownIs('colour'))) keepFocus($('btn-adjust-reset'), $('adj-brightness'), () => dropAdjust('colour'));
@@ -1774,9 +1909,11 @@
     matte: {
       label: 'Remove background',
       what: 'background removal',
-      paint(source, out) {
-        Matte.apply(source.data, source.width, source.height, matteSettings, out.data);
-        matteCount = Matte.count(out.data);
+      offThread: true,
+      paint: (source, out) => SHOWN.matte.after(Work.run('matte', source.data, source.width, source.height, matteSettings, out.data)),
+      // What the run says beside the pixels: how see-through the result is.
+      after(count) {
+        matteCount = count;
         renderMatte();
       },
       changes: () => matteOn,
@@ -1800,7 +1937,8 @@
     filter: {
       label: 'Filters',
       what: 'filters',
-      paint: (source, out) => Filters.apply(source.data, source.width, source.height, fxSettings, out.data),
+      offThread: true,
+      paint: (source, out) => Work.run('filter', source.data, source.width, source.height, fxSettings, out.data),
       changes: () => !Filters.isIdentity(fxSettings),
       reset() { fxSettings = Filters.defaults(); },
       take: () => fxSettings,
@@ -1898,7 +2036,12 @@
         return;
       }
     }
-    matteSettings = Matte.clean({ ...matteSettings, ...change, ...(key ? { key } : {}) });
+    const next = Matte.clean({ ...matteSettings, ...change, ...(key ? { key } : {}) });
+    if (overBudget('matte', next)) {
+      renderMatte();
+      return;
+    }
+    matteSettings = next;
     matteAuto = false;
     matteOn = true;
     adjustChanged('matte');
@@ -1914,7 +2057,7 @@
     matteChanged({ key: { r: parseInt(state.color.slice(1, 3), 16), g: parseInt(state.color.slice(3, 5), 16), b: parseInt(state.color.slice(5, 7), 16) } });
   });
   $('btn-mat-apply').addEventListener('click', () => {
-    if (ready() && shownIs('matte')) keepFocus($('btn-mat-apply'), $('mat-tolerance'), () => settleAdjust());
+    if (ready() && shownIs('matte')) keepFocus($('btn-mat-apply'), $('mat-tolerance'), applyShown);
   });
   $('btn-mat-reset').addEventListener('click', () => {
     if (ready() && shownIs('matte')) keepFocus($('btn-mat-reset'), $('mat-tolerance'), () => dropAdjust('matte'));
@@ -2007,12 +2150,17 @@
         renderFilters();
         return;
       }
-      fxSettings = Filters.clean({ ...fxSettings, [key]: value });
+      const next = Filters.clean({ ...fxSettings, [key]: value });
+      if (overBudget('filter', next)) {
+        renderFilters();
+        return;
+      }
+      fxSettings = next;
       adjustChanged('filter');
     });
   }
   $('btn-fx-apply').addEventListener('click', () => {
-    if (ready() && shownIs('filter')) keepFocus($('btn-fx-apply'), $('fx-pixel'), () => settleAdjust());
+    if (ready() && shownIs('filter')) keepFocus($('btn-fx-apply'), $('fx-pixel'), applyShown);
   });
   $('btn-fx-reset').addEventListener('click', () => {
     if (ready() && shownIs('filter')) keepFocus($('btn-fx-reset'), $('fx-pixel'), () => dropAdjust('filter'));
@@ -2269,13 +2417,9 @@
       }
       let canvas = null;
       try {
-        if (!Layers.validSize(bitmap.width, bitmap.height)) {
-          notes.push(shown + ' is too large (' + bitmap.width + ' × ' + bitmap.height + ')');
-          continue;
-        }
-        const plan = Batch.plan(bitmap.width, bitmap.height, job, Layers.MAX_SIDE);
-        if (!plan) {
-          notes.push(shown + ' (' + bitmap.width + ' × ' + bitmap.height + ') lies outside the crop rectangle');
+        const { plan, note } = Batch.fit(shown, bitmap.width, bitmap.height, job, Layers.MAX_SIDE);
+        if (note) {
+          notes.push(note);
           continue;
         }
         canvas = makeCanvas(plan.width, plan.height);
@@ -2326,8 +2470,8 @@
       const sink = folder ? (file) => writeIntoFolder(folder, file.name, file.blob) : (file) => download(file.name, file.blob);
       const { made, notes } = await buildBatch(files, batchJob(), $('save-format').value, $('save-quality').value, new Set(),
         (done, of, name) => setStatus('File ' + done + ' of ' + of + ': ' + name), sink);
-      setStatus('Saved ' + made.length + ' of ' + files.length + (files.length === 1 ? ' file ' : ' files ') + (folder ? 'in ' + folder.name : 'as downloads')
-        + (notes.length ? '. ' + notes.join('. ') : ''), notes.length > 0);
+      const said = Batch.summary(made.length, files.length, folder ? folder.name : null, notes);
+      setStatus(said.text, said.error);
     } catch (err) {
       setStatus('Could not save the files: ' + err.message, true);
     } finally {
@@ -2454,34 +2598,13 @@
   function dabs(s, points) {
     if (!points.length) return;
     const half = s.dab.width / 2;
-    let x0 = Infinity;
-    let y0 = Infinity;
-    let x1 = -Infinity;
-    let y1 = -Infinity;
-    for (const p of points) {
-      s.mask.drawImage(s.dab, p.x - half, p.y - half);
-      x0 = Math.min(x0, p.x - half);
-      y0 = Math.min(y0, p.y - half);
-      x1 = Math.max(x1, p.x + half);
-      y1 = Math.max(y1, p.y + half);
-    }
-    x0 = Math.max(0, Math.floor(x0));
-    y0 = Math.max(0, Math.floor(y0));
-    x1 = Math.min(strokeMask.width, Math.ceil(x1));
-    y1 = Math.min(strokeMask.height, Math.ceil(y1));
-    if (x1 <= x0 || y1 <= y0) return;
-    s.box = s.box
-      ? { x0: Math.min(s.box.x0, x0), y0: Math.min(s.box.y0, y0), x1: Math.max(s.box.x1, x1), y1: Math.max(s.box.y1, y1) }
-      : { x0, y0, x1, y1 };
-    const part = s.mask.getImageData(x0, y0, x1 - x0, y1 - y0);
-    const d = part.data;
-    for (let i = 0; i < d.length; i += 4) {
-      d[i + 3] = d[i];
-      d[i] = s.rgb[0];
-      d[i + 1] = s.rgb[1];
-      d[i + 2] = s.rgb[2];
-    }
-    strokeBuf.getContext('2d').putImageData(part, x0, y0);
+    for (const p of points) s.mask.drawImage(s.dab, p.x - half, p.y - half);
+    const { part, box } = Geom.dabBox(points, half, strokeMask.width, strokeMask.height, s.box);
+    if (!part) return;
+    s.box = box;
+    const image = s.mask.getImageData(part.x0, part.y0, part.x1 - part.x0, part.y1 - part.y0);
+    Mask.tint(image.data, s.rgb, image.data);
+    strokeBuf.getContext('2d').putImageData(image, part.x0, part.y0);
   }
 
   function extendStroke(s, p) {
@@ -2629,11 +2752,19 @@
     requestRender();
   });
 
+  // The wheel zooms around the pointer; with Alt it changes the brush size,
+  // one step of [ or ] for each turn the wheel reports.
   view.addEventListener('wheel', (ev) => {
     if (!state.doc) return;
     ev.preventDefault();
-    const s = screenPoint(ev);
-    zoomBy(ev.deltaY < 0 ? WHEEL_STEP : 1 / WHEEL_STEP, s.x, s.y);
+    const act = BloomKeys.wheel(BLOOM_KEYS, ev);
+    if (!ev.deltaY) return;
+    if (act === 'brushSize') {
+      nudgeBrush(ev.deltaY < 0 ? BRUSH_STEP : 1 / BRUSH_STEP);
+    } else if (act === 'zoom') {
+      const s = screenPoint(ev);
+      zoomBy(ev.deltaY < 0 ? WHEEL_STEP : 1 / WHEEL_STEP, s.x, s.y);
+    }
   }, { passive: false });
 
   // Stops the middle button's scroll mode over the view.
@@ -2829,21 +2960,22 @@
     requestRender();
   }
 
+  // Which action of the table (src/keys.js) a key press is decides what it
+  // does; where it is pressed decides whether it does it.
   window.addEventListener('keydown', (ev) => {
+    const act = Keys.action(BLOOM_KEYS, ev);
     // F1 opens the help page in a new tab: with or without an image, from any
     // box, and while the app is busy (it changes nothing here).
-    if (ev.key === 'F1') {
+    if (act === 'help') {
       ev.preventDefault();
       $('btn-help').click();
       return;
     }
     if (state.busy) return;
-    const ctrl = ev.ctrlKey || ev.metaKey;
-    const key = ev.key.toLowerCase();
     // Escape closes an open header menu from a box or a list inside it, and
     // when no image is open (Many files works without one); the focus goes
     // back to the menu's button. Elsewhere Escape first drops what is pending.
-    if (key === 'escape' && !ctrl && !ev.altKey) {
+    if (act === 'cancel') {
       const menu = MENUS.map($).find((m) => m.open);
       const inside = menu && ev.target instanceof Element && ev.target.closest('details') === menu;
       if (menu && (!state.doc || (inside && ev.target.closest('input, select')))) {
@@ -2855,50 +2987,47 @@
     }
     // In a box that takes typing, Ctrl+Z belongs to the box.
     const text = ev.target instanceof HTMLInputElement && (ev.target.type === 'text' || ev.target.type === 'number');
-    if (ctrl && key === 's') { ev.preventDefault(); save(); return; }
-    if (ctrl && !text && (key === 'y' || (key === 'z' && ev.shiftKey))) { ev.preventDefault(); redo(); return; }
-    if (ctrl && !text && key === 'z') { ev.preventDefault(); undo(); return; }
-    if (ctrl && key === 'c' && !typing(ev) && !String(window.getSelection())) { ev.preventDefault(); copyImage(); return; }
-    if (ctrl && key === 'a' && !typing(ev)) { ev.preventDefault(); selectAll(); return; }
-    if (ctrl && key === 'd' && !typing(ev)) { ev.preventDefault(); deselect(); return; }
-    if (ctrl && key === '0') { ev.preventDefault(); fit(); return; }
-    if (ctrl && key === '1') { ev.preventDefault(); zoomTo(1); return; }
+    const go = (fn) => { ev.preventDefault(); fn(); };
+    if (act === 'save') return go(save);
+    if (act === 'redo' && !text) return go(redo);
+    if (act === 'undo' && !text) return go(undo);
+    if (act === 'copy' && !typing(ev) && !String(window.getSelection())) return go(copyImage);
+    if (act === 'selectAll' && !typing(ev)) return go(selectAll);
+    if (act === 'deselect' && !typing(ev)) return go(deselect);
+    if (act === 'fit') return go(fit);
+    if (act === 'actualSize') return go(() => zoomTo(1));
     if (drag) return;
     // In the boxes of a move, turn or scale, Enter keeps it and Escape puts it back.
-    if (!ctrl && xform && ev.target instanceof HTMLInputElement && TRANSFORM_BOXES.includes(ev.target.id)) {
-      if (key === 'enter' || key === 'escape') {
+    if (xform && ev.target instanceof HTMLInputElement && TRANSFORM_BOXES.includes(ev.target.id)) {
+      if (act === 'apply' || act === 'cancel') {
         ev.preventDefault();
         ev.target.blur();
         $('tool-' + state.tool).focus();
-        if (key === 'enter') settleTransform();
+        if (act === 'apply') settleTransform();
         else dropTransform();
         return;
       }
     }
-    if (!ctrl && !ev.altKey && key === 'h' && ev.target instanceof HTMLSelectElement && state.doc) {
-      ev.preventDefault();
-      togglePeek();
-      return;
-    }
-    if (ctrl || ev.altKey || typing(ev) || !state.doc) return;
-    if (TOOL_KEYS[key]) setTool(TOOL_KEYS[key]);
-    else if (key === 'h') togglePeek();
-    else if (key === '[') nudgeBrush(1 / 1.2);
-    else if (key === ']') nudgeBrush(1.2);
-    else if (key === '+' || key === '=') zoomBy(BUTTON_STEP);
-    else if (key === '-') zoomBy(1 / BUTTON_STEP);
+    if (act === 'peek' && ev.target instanceof HTMLSelectElement && state.doc) return go(togglePeek);
+    if (!act || typing(ev) || !state.doc) return;
+    if (TOOLS.includes(act)) setTool(act);
+    else if (act === 'peek') togglePeek();
+    else if (act === 'brushSmaller') nudgeBrush(1 / BRUSH_STEP);
+    else if (act === 'brushLarger') nudgeBrush(BRUSH_STEP);
+    else if (act === 'zoomIn') zoomBy(BUTTON_STEP);
+    else if (act === 'zoomOut') zoomBy(1 / BUTTON_STEP);
     // Light and colour changes that are only shown are the latest thing done,
     // so Enter and Escape mean them first, and a crop rectangle after that.
-    else if (key === 'escape' && adjust) dropAdjust();
-    else if (key === 'escape' && xformActive()) dropTransform();
-    else if (key === 'escape' && state.crop) clearCrop();
-    else if (key === 'escape' && state.sel) deselect();
+    else if (act === 'cancel' && adjust) dropAdjust();
+    else if (act === 'cancel' && xformActive()) dropTransform();
+    else if (act === 'cancel' && state.crop) clearCrop();
+    else if (act === 'cancel' && state.sel) deselect();
     // A slider, checkbox or button keeps the focus after a click; Delete there is not meant for the image.
-    else if ((key === 'delete' || key === 'backspace') && state.sel && !onControl(ev)) { ev.preventDefault(); clearSelected(); }
-    else if (key === 'enter' && adjust && (!onControl(ev) || onAdjustSlider(ev))) { ev.preventDefault(); settleAdjust(); }
-    else if (key === 'enter' && xformActive() && !onControl(ev)) { ev.preventDefault(); settleTransform(); }
-    else if (key === 'enter' && state.crop && !onControl(ev)) { ev.preventDefault(); applyCrop(); }
-    else if (key === 'escape') closeMenus();
+    else if (act === 'clear' && state.sel && !onControl(ev)) go(clearSelected);
+    else if (act === 'apply' && adjust && (!onControl(ev) || onAdjustSlider(ev))) go(applyShown);
+    else if (act === 'apply' && xformActive() && !onControl(ev)) go(settleTransform);
+    else if (act === 'apply' && state.crop && !onControl(ev)) go(applyCrop);
+    else if (act === 'cancel') closeMenus();
   });
 
   const onControl = (ev) => ev.target instanceof Element && !!ev.target.closest('button, input, select, summary');
@@ -3005,6 +3134,8 @@
     setTool,
     undo,
     redo,
+    // Whether a filter or background run is under way on its own thread.
+    working: () => !!(worker && worker.job),
   };
 
   renderAll();
