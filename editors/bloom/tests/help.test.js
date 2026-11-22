@@ -28,7 +28,7 @@ const controls = [...page.matchAll(/<(button|select|input)\b([^>]*)>/g)]
 // The help calls them by that name. Nothing else may be listed here: a new
 // control gets a label on the page.
 const UNNAMED = [
-  'save-quality', // the quality box between the Save as list and the % sign
+  'export-quality', // the quality box between the Export as list and the % sign
   'color-hex',    // the hex box beside the Colour swatch
 ];
 
@@ -76,12 +76,13 @@ test('the page has controls to explain, and this test finds them and their names
   assert.ok(controls.length >= 100, 'only ' + controls.length + ' controls found in index.html');
   assert.strictEqual(new Set(controls).size, controls.length, 'an id is used twice');
   const expected = {
-    'btn-open': 'Open',                       // a button
+    'btn-open': 'Open file',                       // a button
     'scale-w': 'Width',                       // a box in its label
     'scale-keep': 'Keep proportions',         // a tick box before its text
     'add-fill': 'Fill the new area with',     // a list in its label
     'batch-value': 'Value',                   // a box named by a span the app rewrites
-    'save-format': 'Save as',                 // a list with a label for= it
+    'export-format': 'Export as',             // a list with a label for= it
+    'btn-project-save-as': 'Save project as', // a command in the File menu
     'layer-opacity': 'Opacity',               // a slider
     'layer-blend': 'Blend mode',
     'brush-size': 'Size',
@@ -95,7 +96,7 @@ test('the page has controls to explain, and this test finds them and their names
     'fx-gap': 'Scanline every',
     'mask-invert': 'Black where it is painted',
     'btn-zoom-100': '100%',
-    'save-quality': 'Quality',                // named for a screen reader only
+    'export-quality': 'Quality',              // named for a screen reader only
     'color-hex': 'Colour as hex',
   };
   for (const id of Object.keys(expected)) {
@@ -123,10 +124,12 @@ test('the help explains nothing that is not on the page, and nothing twice', () 
   assert.deepStrictEqual(all.filter((id, i) => all.indexOf(id) !== i), [], 'explained twice');
 });
 
+// Two controls with one name (Save project in the top bar and in the File
+// menu) are explained in one entry, and the name is written once.
 test('the help calls every control what the page calls it', () => {
   const wrong = [];
   for (const entry of entries) {
-    const names = entry.ids.map(nameOf);
+    const names = [...new Set(entry.ids.map(nameOf))];
     if (names.includes(null)) {
       wrong.push(entry.ids.join(' ') + ': a control with no name on the page');
       continue;
@@ -176,7 +179,7 @@ test('the page opens the help: a Help link last in the header, and F1', () => {
   assert.match(page, /<a\b[^>]*\bid="btn-help"[^>]*\bhref="help\.html"[^>]*\btarget="_blank"[^>]*>Help<\/a>\s*<\/header>/);
   assert.deepStrictEqual(BLOOM_KEYS.help.keys, ['F1']);
   assert.match(read('src/app.js'), /act === 'help'/);
-  assert.match(help, /<a href="index\.html">Back to the editor<\/a>/);
+  assert.match(help, /<button type="button" id="help-close"[^>]*>Close help<\/button>/, 'shared/help.js closes the window (the suite\'s test is in tests/shell.e2e.test.js)');
 });
 
 // The keyboard section of the help, and a key of the table as the help writes

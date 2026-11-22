@@ -1,4 +1,4 @@
-/* global DSP, FX, WAV, History, Sel, Len, Clock, View, Play, Mp3, Params, Keys, WaveKeys, lamejs */
+/* global DSP, FX, WAV, History, Sel, Len, Clock, View, Play, Mp3, Params, Keys, WaveKeys, WaveProject, KajibaProject, KajibaPrints, Session, lamejs */
 (function () {
   'use strict';
 
@@ -17,7 +17,9 @@
   // steps are let go. Ten minutes of stereo at 48 kHz is 230 MB.
   const UNDO_BYTES = 512 * 1024 * 1024;
   const PREVIEW_SECONDS = 15;
-  const MENUS = ['menu-generate', 'menu-channels', 'menu-split'];
+  const MENUS = ['menu-file', 'menu-generate', 'menu-channels', 'menu-split'];
+  const EDITOR = 'wave'; // Wave's folder in a project is audio/ (main/projects.js)
+  const kajiba = window.kajiba; // the main process: files, projects, FFmpeg (main/preload.js)
   const NEW_RATE = 44100; // a sound generated with no file open
   const KEYS = WaveKeys.WAVE_KEYS;
 
@@ -33,7 +35,18 @@
     busy: false,
     mix: null,        // the sound chosen in Mix in file: { chs, sr, name }
     pieces: null,     // what Find pieces found: { doc, list: [{ s, e }], scope }
+    // Where the open sound came from: { path, entry } (path: a file the main
+    // process lets the page read, entry: its fingerprint in a project), or null
+    // for a generated sound. Save project copies it in.
+    source: null,
+    savedDoc: null,   // the doc last opened, saved or exported (see WaveProject.unsaved)
+    ffmpeg: false,    // whether kajiba.media can turn files into WAV
   };
+
+  const unsaved = () => WaveProject.unsaved(state.doc, state.savedDoc);
+  const pause = () => new Promise((r) => setTimeout(r, 20)); // lets the status line be painted first
+  const bytesOf = async (blob) => new Uint8Array(await blob.arrayBuffer());
+  const project = () => KajibaProject.current();
 
   // The pieces found, as long as the sound they were found in is still the one open.
   const pieces = () => (state.pieces && state.pieces.doc === state.doc ? state.pieces.list : null);
@@ -69,7 +82,7 @@
     const set = (id, on) => { $(id).disabled = !on || lock; };
     set('btn-undo', state.history.undo.length > 0);
     set('btn-redo', state.history.redo.length > 0);
-    for (const id of ['btn-export-wav', 'btn-export-mp3', 'btn-to-start', 'btn-zoom-fit', 'btn-length',
+    for (const id of ['btn-export-wav', 'btn-file-export', 'btn-export-mp3', 'btn-to-start', 'btn-zoom-fit', 'btn-length',
       'btn-pitch', 'btn-reverse', 'btn-gain', 'btn-normalize', 'btn-trim', 'btn-insert-silence', 'btn-seamless',
       'btn-filter', 'btn-filter-preview', 'btn-crush', 'btn-crush-preview', 'btn-echo', 'btn-echo-preview',
       'btn-room', 'btn-room-preview', 'btn-split-find']) set(id, has);
@@ -95,6 +108,10 @@
     $('export-selection').disabled = !sel;
     if (!sel) $('export-selection').checked = false;
     $('btn-open').disabled = lock;
+    $('btn-open-project').disabled = lock;
+    set('btn-save', has);
+    set('btn-save-as', has);
+    KajibaProject.showIn($('project-name'));
     $('btn-play').textContent = state.playing ? 'Stop' : 'Play';
     $('drop-hint').hidden = has;
     $('file-name').textContent = has ? state.name : 'No file loaded';
@@ -424,7 +441,7 @@
   // ---------- document and history ----------
 
   function snapshot() {
-    return { doc: state.doc, name: state.name, sel: state.sel, cursor: state.cursor };
+    return { doc: state.doc, name: state.name, sel: state.sel, cursor: state.cursor, source: state.source };
   }
 
   function restore(snap) {
@@ -432,6 +449,7 @@
     const otherFile = snap.name !== state.name;
     state.doc = snap.doc;
     state.name = snap.name;
+    state.source = snap.source;
     state.sel = snap.sel;
     state.cursor = snap.cursor;
     state.head = 'e';
@@ -450,12 +468,20 @@
     state.history = History.fit(state.history, (steps) => DSP.heldBytes(steps.map((step) => step.doc.chs), state.doc.chs), UNDO_BYTES);
   }
 
-  function setDoc(chs, sr, name) {
+  // `source` is where it came from (state.source); `opened` says it is a file or
+  // a project as it is on disk, which counts as saved (a generated sound does not).
+  // `fromProject` (Open project): the project current before it, which an undo
+  // of this step brings back (Session.wayBack).
+  function setDoc(chs, sr, name, { source = null, opened = false, fromProject } = {}) {
     stop();
-    state.history = state.doc ? History.push(state.history, snapshot()) : History.create(UNDO_LIMIT);
+    const hadWork = unsaved();
+    const kept = fromProject === undefined ? snapshot() : { ...snapshot(), crosses: true, project: fromProject || null };
+    state.history = state.doc ? History.push(state.history, kept) : History.create(UNDO_LIMIT);
     state.doc = { sr, chs };
     keepUndoInBudget();
+    if (opened) state.savedDoc = WaveProject.markAfterOpen(hadWork, state.doc, state.savedDoc);
     state.name = name;
+    state.source = source;
     state.sel = null;
     state.head = 'e';
     state.cursor = 0;
@@ -481,7 +507,6 @@
       // A view that shows the whole sound keeps showing all of it when the
       // sound gets longer (an echo ringing out would otherwise end up out of view).
       const showsAll = View.showsAll(state.view, len(), width());
-      const t = performance.now();
       const res = fn();
       if (!res.chs[0].length) throw new Error('That would leave an empty file.');
       state.history = History.push(state.history, before);
@@ -490,7 +515,7 @@
       Object.assign(state, Sel.afterEdit(place(), res, len()));
       audioBuffer = null;
       setView(View.afterChange(state.view, showsAll, len(), width()));
-      setStatus(label + ' done (' + Math.round(performance.now() - t) + ' ms)');
+      setStatus(label + ' done'); // the milliseconds meant nothing to the user (UX review 2026-11-22)
       done = true;
     } catch (err) {
       setStatus(label + ' failed: ' + err.message, true);
@@ -512,23 +537,28 @@
     });
   }
 
-  function step(move, label) {
+  // `target` is the step a move goes to: an undo or redo across Open project
+  // brings that step's project back (Session.wayBack, the suite's rule).
+  function step(move, target, label) {
     if (state.busy) return;
-    const moved = move(state.history, snapshot());
+    const before = project();
+    const moved = move(state.history, Session.wayBack(snapshot(), target, before));
     if (!moved) return;
     state.history = moved.history;
+    const after = Session.projectAfter(moved.step, before);
+    if (after !== before) KajibaProject.setCurrent(after);
     restore(moved.step);
-    setStatus(label);
+    setStatus(Session.saidAfter(label, before, after));
   }
 
-  const undo = () => step(History.back, 'Undo');
-  const redo = () => step(History.forward, 'Redo');
+  const undo = () => step(History.back, state.history.undo[state.history.undo.length - 1], 'Undo');
+  const redo = () => step(History.forward, state.history.redo[state.history.redo.length - 1], 'Redo');
 
   // ---------- loading ----------
 
-  // An audio file as { chs, sr }.
-  async function decode(file) {
-    const buf = await file.arrayBuffer();
+  // The bytes of a file (ArrayBuffer or Uint8Array) as { chs, sr }, through the browser engine.
+  async function decode(bytes) {
+    const buf = bytes instanceof ArrayBuffer ? bytes : bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
     // Decode at the file's own rate when we can read it; otherwise the device rate.
     const rate = WAV.wavSampleRate(buf) || getCtx().sampleRate;
     let decoded;
@@ -542,19 +572,73 @@
     return { chs, sr: decoded.sampleRate };
   }
 
+  // The sound in a file, { path, name, data }, as { chs, sr }: through the
+  // browser engine or FFmpeg, in the order project.js gives. `data` (the bytes)
+  // may be missing; it is read when the browser engine needs it. Throws a
+  // sentence that says why, and whether FFmpeg was there.
+  async function soundOf(file) {
+    const other = Session.elsewhere(file.name, 'wave'); // a picture: Bloom is named
+    if (other) throw new Error(other + '.');
+    let last = null;
+    for (const way of WaveProject.steps(file.name, state.ffmpeg)) {
+      try {
+        let sound;
+        if (way === 'ffmpeg') {
+          setStatus('Taking the sound out of ' + file.name + ' with FFmpeg...');
+          sound = await decode(await kajiba.media.toWav(file.path).catch(async (err) => {
+            // FFmpeg's last line for a file with no sound is "Error opening output
+            // files": ask ffprobe what the file has before saying why.
+            const info = await kajiba.media.probe(file.path).catch(() => null);
+            throw info && !info.audio ? new Error('there is no sound in it.') : err;
+          }));
+        } else {
+          sound = await decode(file.data || await kajiba.files.read(file.path));
+        }
+        if (!sound.chs.length || !sound.chs[0].length) throw new Error('there is no sound in it.');
+        return sound;
+      } catch (err) {
+        last = err;
+      }
+    }
+    throw new Error(WaveProject.openError(last && last.message, state.ffmpeg));
+  }
+
+  // Opens a sound file, { path, name, data }, in place of the one that is open.
   async function loadFile(file) {
     if (state.busy) {
       setStatus('Busy with the job before. Open ' + file.name + ' again when it is done.', true);
       return;
     }
+    state.busy = true;
+    updateUi();
     setStatus('Loading ' + file.name + '...');
     try {
-      const { chs, sr } = await decode(file);
+      const { chs, sr } = await soundOf(file);
       const previous = state.doc ? state.name : null;
-      setDoc(chs, sr, file.name);
+      setDoc(chs, sr, file.name, { source: file.path ? { path: file.path, entry: null } : null, opened: true });
       setStatus('Loaded ' + file.name + (previous ? '. Ctrl+Z brings back ' + previous + '.' : ''));
     } catch (err) {
       setStatus('Could not read ' + file.name + ': ' + err.message, true);
+    } finally {
+      state.busy = false;
+      updateUi();
+    }
+  }
+
+  // Asks for a sound file in the main process's dialog: { path, name, data }, or null.
+  async function chooseSound(title) {
+    const [file] = await kajiba.files.open({ title, filters: WaveProject.filters(state.ffmpeg) });
+    return file || null;
+  }
+
+  async function openFile() {
+    if (state.busy) return;
+    closeMenus();
+    try {
+      const file = await chooseSound('Open a sound, or the sound of a video');
+      if (file) await loadFile(file);
+    } catch (err) {
+      setStatus('Could not open the file: ' + err.message, true);
     }
   }
 
@@ -566,57 +650,165 @@
 
   async function loadMix(file) {
     if (state.busy) return;
+    state.busy = true;
+    updateUi();
     setStatus('Loading ' + file.name + '...');
     try {
-      const { chs, sr } = await decode(file);
-      if (!chs.length || !chs[0].length) throw new Error('there is no sound in it.');
+      const { chs, sr } = await soundOf(file);
       setMix(chs, sr, file.name);
       setStatus('Chose ' + file.name + ' (' + (chs[0].length / sr).toFixed(2) + ' s) to mix in.');
     } catch (err) {
       setStatus('Could not read ' + file.name + ': ' + err.message, true);
+    } finally {
+      state.busy = false;
+      updateUi();
     }
+  }
+
+  // ---------- projects ----------
+
+  // Asks, in a box in the page (no window of the system's), whether the Wave
+  // sound in project `name` may be replaced. Resolves to true for Replace;
+  // Cancel and Escape give false. The page is busy meanwhile. (As in Cut.)
+  // The box is the suite's (shared/project-ui.js); the page is busy while it is open.
+  async function askReplace(name) {
+    state.busy = true;
+    updateUi();
+    try {
+      return await KajibaProject.askReplace({
+        title: 'Replace the Wave sound in ' + name + '?',
+        text: name + ' already has a sound from Wave. Saving puts this one in its place; the source sounds and exports in its audio folder stay.',
+        replaceTitle: 'Save this sound in ' + name + ' in place of the one there',
+        cancelTitle: 'Save nothing: both sounds stay as they are (Escape)',
+      });
+    } finally {
+      state.busy = false;
+      updateUi();
+    }
+  }
+
+  // Saves the work in a project (design: "Projektmappen"): the source copied in
+  // once per content, the edited sound written as the project's own WAV
+  // (replaced at each save), and project.json with both fingerprints. `as`
+  // asks for the project even when there is one.
+  async function saveProject(as) {
+    if (!state.doc || state.busy) return;
+    closeMenus();
+    let name = as ? null : project();
+    if (!name) {
+      name = await KajibaProject.choose({ title: as ? 'Save as which project?' : 'Save to which project?' });
+      // A Wave sound already in the project picked is replaced only on a yes.
+      const listed = name ? await kajiba.projects.list().catch(() => []) : [];
+      if (!name || (Session.asksBeforeReplace('wave', name, project(), listed) && !(await askReplace(name)))) {
+        setStatus('Save project cancelled');
+        return;
+      }
+    }
+    const doc = state.doc;
+    const shown = state.name;
+    const source = state.source;
+    state.busy = true;
+    updateUi();
+    setStatus('Saving the project ' + name + '...');
+    await pause();
+    try {
+      const P = kajiba.projects;
+      const folder = await P.folder(name, EDITOR);
+      // What the project held before: its files are known by fingerprint, and its WAV is replaced.
+      let before = null;
+      try {
+        before = WaveProject.read(await P.load(name, EDITOR));
+      } catch (err) {
+        before = null; // none yet, or one that cannot be read: this save replaces it
+      }
+      // A source that cannot be copied (moved or removed since it was opened)
+      // does not stop the save: the edited sound is what the project opens.
+      // A source with no file (missing when its project was opened) keeps its
+      // fingerprint in that project only: in another one it would name a file that is not there.
+      let entry = source && !source.path && name === project() ? source.entry : null;
+      let notCopied = source && !source.path && source.entry && !entry
+        ? ' The source sound ' + source.entry.name + ' is missing, so the project has only the edited sound.' : '';
+      if (source && source.path) {
+        const known = [before && before.source, before && before.edit, entry].filter(Boolean);
+        try {
+          entry = await P.copyIn(name, EDITOR, source.path, known);
+        } catch (err) {
+          entry = null;
+          notCopied = ' The source sound could not be copied in (' + err.message + '), so the project has only the edited sound.';
+        }
+      }
+      const editName = WaveProject.editName(WaveProject.stem(shown), before && before.edit.name,
+        await kajiba.files.list(folder), entry ? [entry.name] : []);
+      const bytes = new Uint8Array(WAV.encodeWav(doc.chs, doc.sr));
+      await P.writeFile(name, EDITOR, editName, bytes);
+      const edit = { name: editName, size: bytes.length, sha256: await KajibaPrints.sha256(bytes, crypto.subtle) };
+      await P.save(name, EDITOR, WaveProject.record({ name: shown, sampleRate: doc.sr, channels: doc.chs.length, samples: doc.chs[0].length, source: entry, edit }));
+      KajibaProject.setCurrent(name);
+      state.savedDoc = doc;
+      // From now on the source is the copy in the project, which stays where it is.
+      if (entry && source.path && state.source === source) state.source = { path: KajibaPrints.join(folder, entry.name), entry };
+      setStatus('Saved the project ' + name + ': ' + editName + (entry && entry.copied ? ', and ' + entry.name + ' copied in' : '') + '.' + notCopied, !!notCopied);
+    } catch (err) {
+      setStatus('Save project failed: ' + err.message, true);
+    } finally {
+      state.busy = false;
+      updateUi();
+    }
+  }
+
+  // Opens the sound saved in a project, `name`, or asks which. A project with
+  // no Wave part yet becomes the one Save project writes to.
+  async function openProject(name) {
+    if (state.busy) return;
+    closeMenus();
+    if (!name) {
+      name = await KajibaProject.choose({ title: 'Open which project?', allowNew: false });
+      if (!name) { setStatus('Open project cancelled'); return; }
+    }
+    state.busy = true;
+    updateUi();
+    setStatus('Opening the project ' + name + '...');
+    let opened = null;
+    try {
+      const P = kajiba.projects;
+      const raw = await P.load(name, EDITOR);
+      if (!raw) {
+        KajibaProject.setCurrent(name);
+        setStatus('The project ' + name + ' has no sound from Wave yet. Save project saves the sound there.');
+        return;
+      }
+      const saved = WaveProject.read(raw);
+      const files = [saved.edit].concat(saved.source ? [saved.source] : []);
+      const folder = await P.folder(name, EDITOR);
+      const plan = WaveProject.plan(saved, await P.check(name, EDITOR, files), await kajiba.files.list(folder));
+      const problems = plan.problems.length ? ': ' + plan.problems.join('; ') + '.' : '.';
+      if (!plan.open) throw new Error(plan.problems.join('; ') + '.');
+      const file = plan.open === 'edit' ? saved.edit : saved.source;
+      const sound = await soundOf({ path: KajibaPrints.join(folder, file.name), name: file.name, data: await P.readFile(name, EDITOR, file.name) });
+      opened = { sound, saved, folder, problems, bad: plan.problems.length > 0, sourceThere: plan.sourceThere };
+    } catch (err) {
+      setStatus('Could not open the project ' + name + ': ' + err.message, true);
+      return;
+    } finally {
+      state.busy = false;
+      updateUi();
+    }
+    const { sound, saved, folder } = opened;
+    const fromProject = project();
+    KajibaProject.setCurrent(name);
+    // A source that is missing keeps its fingerprint (the next save says so again) but has no file to copy.
+    setDoc(sound.chs, sound.sr, saved.name, {
+      source: saved.source ? { path: opened.sourceThere ? KajibaPrints.join(folder, saved.source.name) : null, entry: saved.source } : null,
+      opened: true,
+      fromProject,
+    });
+    setStatus('Opened the project ' + name + opened.problems, opened.bad);
   }
 
   // ---------- export ----------
 
   // The rules (channels, rate, frames) are in mp3.js; lamejs does the encoding.
   const encodeMp3 = (chs, sr, kbps) => new Blob(Mp3.encode(chs, sr, kbps, lamejs.Mp3Encoder), { type: 'audio/mpeg' });
-
-  // Asks where a file goes. The save dialog only opens within a few seconds of a
-  // click, so an export asks before it starts encoding, not after. Returns null
-  // when the dialog was cancelled.
-  async function pickTarget(name, description, mime, ext) {
-    if (window.showSaveFilePicker) {
-      try {
-        const handle = await window.showSaveFilePicker({
-          suggestedName: name,
-          types: [{ description, accept: { [mime]: ['.' + ext] } }],
-        });
-        return { handle };
-      } catch (err) {
-        if (err.name === 'AbortError') return null;
-        // No dialog to be had here: a plain download instead.
-      }
-    }
-    return { download: name };
-  }
-
-  // Writes the file where pickTarget said, and returns what to call it in the
-  // status line. A write that fails is thrown, not hidden behind a download.
-  async function writeTarget(target, blob) {
-    if (target.handle) {
-      const w = await target.handle.createWritable();
-      await w.write(blob);
-      await w.close();
-      return target.handle.name;
-    }
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = target.download;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-    return target.download + ' to the downloads folder';
-  }
 
   // The file an export writes, without the save dialog.
   function build(kind) {
@@ -627,32 +819,42 @@
       : encodeMp3(chs, d.sr, Number($('mp3-bitrate').value));
   }
 
+  // Exports into the project's audio folder with no dialog (never over a file:
+  // a taken name gets a number), or with no project where the save dialog says.
+  // An export of the whole sound counts as saved; one of the selection does not.
   async function exportAs(kind) {
     if (!state.doc || state.busy) return;
     closeMenus();
-    const base = state.name.replace(/\.[^.]+$/, '') + '-edit';
+    const fileName = WaveProject.stem(state.name) + '-edit.' + kind;
+    const where = project();
+    const doc = state.doc;
+    const whole = !($('export-selection').checked && state.sel);
     state.busy = true;
     updateUi();
-    let target = null;
     try {
-      target = kind === 'wav'
-        ? await pickTarget(base + '.wav', 'WAV audio', 'audio/wav', 'wav')
-        : await pickTarget(base + '.mp3', 'MP3 audio', 'audio/mpeg', 'mp3');
-      if (target) {
-        setStatus('Encoding ' + kind.toUpperCase() + '...');
-        await new Promise((r) => setTimeout(r, 20));
-        const blob = build(kind);
-        setStatus('Saved ' + await writeTarget(target, blob) + ' (' + Math.round(blob.size / 1024) + ' kB)');
+      setStatus('Encoding ' + kind.toUpperCase() + '...');
+      await pause();
+      const bytes = await bytesOf(build(kind));
+      let written;
+      if (where) {
+        written = (await kajiba.projects.export(where, EDITOR, fileName, bytes)) + ' in the project ' + where;
       } else {
-        setStatus('Export cancelled');
+        written = await kajiba.files.saveAs({
+          title: 'Export ' + kind.toUpperCase(),
+          suggestedName: fileName,
+          filters: [{ name: kind === 'wav' ? 'WAV audio' : 'MP3 audio', extensions: [kind] }],
+          data: bytes,
+        });
+        if (!written) { setStatus('Export cancelled'); return; }
       }
+      if (whole) state.savedDoc = doc;
+      setStatus('Exported ' + written + ' (' + Math.round(bytes.length / 1024) + ' kB)');
     } catch (err) {
-      // The save dialog has already created or emptied the file that was picked.
-      const left = target && target.handle ? '. ' + target.handle.name + ' may now be empty.' : '';
-      setStatus('Export failed: ' + err.message + left, true);
+      setStatus('Export failed: ' + err.message, true);
+    } finally {
+      state.busy = false;
+      updateUi();
     }
-    state.busy = false;
-    updateUi();
   }
 
   // ---------- mouse on the waveform ----------
@@ -761,22 +963,25 @@
     draw();
   }, { passive: false });
 
-  // ---------- file input and drag and drop ----------
+  // ---------- opening and drag and drop ----------
 
-  $('btn-open').addEventListener('click', () => $('file-input').click());
-  $('file-input').addEventListener('change', (ev) => {
-    const f = ev.target.files[0];
-    ev.target.value = '';
-    if (f) loadFile(f);
-  });
+  $('btn-open').addEventListener('click', openFile);
+  $('btn-save').addEventListener('click', () => saveProject(false));
+  $('btn-save-as').addEventListener('click', () => saveProject(true));
+  $('btn-open-project').addEventListener('click', () => openProject(null));
 
   window.addEventListener('dragover', (ev) => { ev.preventDefault(); wrap.classList.add('dragover'); });
   window.addEventListener('dragleave', () => wrap.classList.remove('dragover'));
-  window.addEventListener('drop', (ev) => {
+  // A dropped file is opened by its path (the main process lets the page read
+  // it), so Save project can copy it in.
+  window.addEventListener('drop', async (ev) => {
     ev.preventDefault();
     wrap.classList.remove('dragover');
     const f = ev.dataTransfer.files[0];
-    if (f) loadFile(f);
+    if (!f) return;
+    const where = await kajiba.files.dropped(f);
+    if (!where) { setStatus(f.name + ' is not a sound or a video, so Wave cannot open it.', true); return; }
+    loadFile({ path: where, name: f.name, data: null });
   });
 
   // ---------- tool buttons ----------
@@ -1062,11 +1267,14 @@
 
   // ---------- mix in another file ----------
 
-  $('btn-mix-choose').addEventListener('click', () => $('mix-input').click());
-  $('mix-input').addEventListener('change', (ev) => {
-    const f = ev.target.files[0];
-    ev.target.value = '';
-    if (f) loadMix(f);
+  $('btn-mix-choose').addEventListener('click', async () => {
+    if (state.busy) return;
+    try {
+      const file = await chooseSound('Choose a sound to mix in');
+      if (file) await loadMix(file);
+    } catch (err) {
+      setStatus('Could not open the file: ' + err.message, true);
+    }
   });
 
   $('btn-mix').addEventListener('click', () => {
@@ -1171,63 +1379,44 @@
     }));
   }
 
-  // Which of these file names the folder already has.
-  async function existing(dir, names) {
-    const taken = [];
-    for (const name of names) {
-      try {
-        await dir.getFileHandle(name);
-        taken.push(name);
-      } catch (err) {
-        if (err.name !== 'NotFoundError') throw err;
-      }
-    }
-    return taken;
-  }
-
-  // Asks for a folder first (the dialog only opens right after a click), then
-  // writes one file per piece into it. Without a folder dialog, each piece is
-  // a download.
+  // In a project: a new folder of its own, audio/pieces/<name>_1 (_2 the next
+  // time), so nothing is ever in the way. With no project: a folder the user
+  // picks, refused when it already has any of the names (a piece from an
+  // earlier split would otherwise be left among the new ones).
   $('btn-split-save').addEventListener('click', async () => {
     const found = pieces();
     if (!found || !found.length || state.busy) return;
     closeMenus();
+    const where = project();
     state.busy = true;
     updateUi();
     let written = 0;
     try {
-      let dir = null;
-      if (window.showDirectoryPicker) {
-        try {
-          dir = await window.showDirectoryPicker({ mode: 'readwrite' });
-        } catch (err) {
-          if (err.name === 'AbortError') { setStatus('Save pieces cancelled'); return; }
-          throw err;
-        }
+      let dir;
+      if (where) {
+        const folder = await kajiba.projects.folder(where, EDITOR);
+        dir = await kajiba.files.numberedFolder(KajibaPrints.join(folder, 'pieces'), WaveProject.stem(state.name));
+      } else {
+        dir = await kajiba.files.chooseFolder({ title: 'Save the pieces in which folder?' });
+        if (!dir) { setStatus('Save pieces cancelled'); return; }
       }
       const out = buildPieces();
-      if (dir) {
-        // Nothing in the folder is replaced: a piece from an earlier split would
-        // otherwise be lost, or left among the new ones.
-        const taken = await existing(dir, out.map((p) => p.name));
+      if (!where) {
+        const taken = WaveProject.clashes(out.map((p) => p.name), await kajiba.files.list(dir));
         if (taken.length) {
-          setStatus('The folder ' + dir.name + ' already has ' + taken[0] + (taken.length > 1 ? ' and ' + (taken.length - 1) + ' more of these files' : '')
+          setStatus('The folder ' + dir + ' already has ' + taken[0] + (taken.length > 1 ? ' and ' + (taken.length - 1) + ' more of these files' : '')
             + '. Nothing was saved: choose an empty folder, or move them first.', true);
           return;
         }
       }
       setStatus('Saving ' + found.length + ' pieces...');
-      await new Promise((r) => setTimeout(r, 20));
+      await pause();
       for (const piece of out) {
-        if (dir) {
-          const handle = await dir.getFileHandle(piece.name, { create: true });
-          await writeTarget({ handle }, piece.blob);
-        } else {
-          await writeTarget({ download: piece.name }, piece.blob);
-        }
+        await kajiba.files.writeNew(dir, piece.name, await bytesOf(piece.blob));
         written++;
       }
-      setStatus('Saved ' + written + (written === 1 ? ' piece' : ' pieces') + ' to ' + (dir ? 'the folder ' + dir.name : 'the downloads folder') + '.');
+      const folderName = dir.split(/[\\/]/).pop();
+      setStatus('Saved ' + written + (written === 1 ? ' piece' : ' pieces') + ' in ' + (where ? 'pieces\\' + folderName + ' in the project ' + where : dir) + '.');
     } catch (err) {
       setStatus('Save pieces failed after ' + written + ' of ' + found.length + ': ' + err.message, true);
     } finally {
@@ -1267,6 +1456,7 @@
   $('btn-zoom-fit').addEventListener('click', zoomFit);
   $('btn-zoom-sel').addEventListener('click', () => state.sel && zoomTo(state.sel.s, state.sel.e));
   $('btn-export-wav').addEventListener('click', () => exportAs('wav'));
+  $('btn-file-export').addEventListener('click', () => exportAs('wav'));
   $('btn-export-mp3').addEventListener('click', () => exportAs('mp3'));
 
   // ---------- keyboard ----------
@@ -1296,8 +1486,30 @@
     zoomAll: zoomFit,
   };
 
+  // Files and projects (Keys.FILES): the same from inside a box, since no box
+  // has a use of its own for them. Not while the project box is open.
+  const FILE_KEYS = {
+    openFile: openFile,
+    openProject: () => openProject(null),
+    saveProject: () => saveProject(false),
+    saveProjectAs: () => saveProject(true),
+    export: () => exportAs('wav'),
+  };
+
+  // The project box (shared/project-ui.js) keeps every key: its name box takes spaces, arrows and Ctrl+Z.
+  const inDialog = (ev) => ev.target instanceof Element && !!ev.target.closest('dialog');
+
+  window.addEventListener('keydown', (ev) => {
+    const act = Keys.action(KEYS, ev);
+    if (!FILE_KEYS[act]) return;
+    ev.preventDefault();
+    if (ev.repeat || document.querySelector('dialog[open]')) return;
+    FILE_KEYS[act]();
+  });
+
   window.addEventListener('keydown', (ev) => {
     const t = ev.target;
+    if (inDialog(ev)) return;
     // A number box keeps its own Ctrl+Z; a number box, a slider and a drop-down
     // keep the arrows, Home, End, Delete, + and -.
     const typing = t instanceof HTMLInputElement && t.type === 'number';
@@ -1362,7 +1574,7 @@
   // with keyboard focus keep it, everything else gives it up. Swallowing both
   // keydown and keyup keeps a focused button from also being clicked.
   const onSpace = (ev) => {
-    if (Keys.action(KEYS, ev) !== 'play' || isTickBox(ev.target) || isHeading(ev.target) || ev.target instanceof HTMLSelectElement) return;
+    if (Keys.action(KEYS, ev) !== 'play' || inDialog(ev) || isTickBox(ev.target) || isHeading(ev.target) || ev.target instanceof HTMLSelectElement) return;
     ev.preventDefault();
     ev.stopPropagation();
     if (ev.type === 'keydown' && !ev.repeat && (state.doc || state.playing) && !state.busy) state.playing ? stop() : play();
@@ -1370,9 +1582,28 @@
   window.addEventListener('keydown', onSpace, true);
   window.addEventListener('keyup', onSpace, true);
 
+  // Leaving with work that is not saved asks first (the main process asks Leave or Stay).
+  window.addEventListener('beforeunload', (ev) => {
+    if (!unsaved()) return;
+    ev.preventDefault();
+    ev.returnValue = '';
+  });
+
   new ResizeObserver(resizeCanvas).observe(wrap);
   updateUi();
   resizeCanvas();
+
+  // Whether FFmpeg is there, then the project from the start page (?project=),
+  // opened at once when it has a Wave part. `ready` resolves when that is done.
+  const ready = (async () => {
+    try {
+      state.ffmpeg = !!(await kajiba.media.available());
+    } catch (err) {
+      state.ffmpeg = false;
+    }
+    if (project()) await openProject(project());
+    updateUi();
+  })();
 
   // For debugging and automated checks from the console.
   // select(s, e) selects samples s to e; select(n, n) leaves a bare cursor at n.
@@ -1383,5 +1614,5 @@
     draw();
   }
 
-  window.AudioEditor = { state, setDoc, setMix, select, encodeMp3, build, buildPieces, play, stop, draw, undo, redo };
+  window.AudioEditor = { state, ready, unsaved, setDoc, setMix, select, encodeMp3, build, buildPieces, play, stop, draw, undo, redo };
 })();

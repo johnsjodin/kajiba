@@ -31,6 +31,7 @@ test('the project box: first the folder, then pick or make a project', async (t)
   await t.test('with no projects folder it asks for one, and then for the project', async () => {
     const chosen = page.evaluate(() => window.KajibaProject.choose({ title: 'Save to which project?' }));
     await page.waitForSelector('dialog.kajiba-dialog .kajiba-first-run');
+    assert.match(await page.evaluate(() => document.activeElement.textContent), /^Use /, 'the focus is on the default answer');
     await answerDialogs(app, { paths: [projects] });
     await page.click('dialog.kajiba-dialog .kajiba-first-run button:nth-of-type(2)');
     await page.waitForSelector('dialog.kajiba-dialog form:not([hidden]) input');
@@ -63,6 +64,67 @@ test('the project box: first the folder, then pick or make a project', async (t)
     assert.equal(await chosen, null);
   });
 
+  await t.test('the box is named by its heading, its field and list have labels, and the open project is marked', async () => {
+    await page.evaluate(() => window.KajibaProject.setCurrent('Ada skrattar'));
+    const chosen = page.evaluate(() => window.KajibaProject.choose({ title: 'Save to which project?' }));
+    await page.waitForSelector('dialog.kajiba-dialog .kajiba-project-list button');
+    const seen = await page.evaluate(() => {
+      const box = document.querySelector('dialog.kajiba-dialog');
+      const list = box.querySelector('.kajiba-project-list');
+      const input = box.querySelector('form input');
+      return {
+        name: document.getElementById(box.getAttribute('aria-labelledby')).textContent,
+        list: document.getElementById(list.getAttribute('aria-labelledby')).textContent,
+        field: input.labels[0].textContent,
+        first: [list.querySelector('button').textContent, list.querySelector('button').getAttribute('aria-current')],
+      };
+    });
+    assert.deepEqual(seen, { name: 'Save to which project?', list: 'Projects', field: 'New project', first: ['Ada skrattar', 'true'] });
+    await page.keyboard.press('Escape');
+    assert.equal(await chosen, null);
+    await page.evaluate(() => window.KajibaProject.setCurrent(null));
+  });
+
+  await t.test('the focus goes back where it was when a box closes, also to a button held disabled meanwhile', async () => {
+    await page.evaluate(() => {
+      const b = document.createElement('button');
+      b.id = 'opener';
+      b.textContent = 'Opener';
+      document.body.append(b);
+      b.focus();
+      window.picked = window.KajibaProject.choose({});
+    });
+    await page.waitForSelector('dialog.kajiba-dialog form:not([hidden]) input');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate(() => window.picked), null);
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'opener', 'after Escape');
+    // The editor disables its button while the box is open and the save runs; the focus waits for it.
+    await page.evaluate(() => {
+      document.getElementById('opener').focus();
+      window.answered = window.KajibaProject.askReplace({ title: 'Replace?', text: 'Sure?' });
+      document.getElementById('opener').disabled = true;
+    });
+    await page.waitForSelector('#replace-box');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate(() => window.answered), false);
+    assert.equal(await page.evaluate(() => document.activeElement === document.body), true, 'not yet: the button is disabled');
+    await page.evaluate(() => { document.getElementById('opener').disabled = false; });
+    await page.waitForFunction(() => document.activeElement.id === 'opener');
+    await page.evaluate(() => document.getElementById('opener').remove());
+  });
+
+  await t.test('in the replace box, Cancel has the focus and Replace does not stand out', async () => {
+    const answered = page.evaluate(() => window.KajibaProject.askReplace({ title: 'Replace the Cut sequence in Ada?', text: 'It goes.' }));
+    await page.waitForSelector('#replace-box');
+    const seen = await page.evaluate(() => {
+      const box = document.getElementById('replace-box');
+      return [document.activeElement.id, document.getElementById('btn-replace-yes').className, document.getElementById(box.getAttribute('aria-labelledby')).textContent];
+    });
+    assert.deepEqual(seen, ['btn-replace-no', '', 'Replace the Cut sequence in Ada?']);
+    await page.keyboard.press('Enter');
+    assert.equal(await answered, false, 'Enter on Cancel replaces nothing');
+  });
+
   await t.test('the project lives in the address', async () => {
     assert.equal(await page.evaluate(() => window.KajibaProject.current()), null);
     await page.evaluate(() => window.KajibaProject.setCurrent('Ada skrattar'));
@@ -70,6 +132,53 @@ test('the project box: first the folder, then pick or make a project', async (t)
     assert.equal(await page.evaluate(() => window.KajibaProject.current()), 'Ada skrattar');
     await page.evaluate(() => window.KajibaProject.setCurrent(null));
     assert.equal(await page.evaluate(() => window.KajibaProject.current()), null);
+  });
+
+  await t.test('the box looks the same in all three editors, whatever their own styles say', async () => {
+    const looks = [];
+    for (const editor of ['cut', 'bloom', 'wave']) {
+      await page.goto('kajiba://app/editors/' + editor + '/index.html');
+      await page.waitForFunction(() => window.KajibaProject);
+      await page.evaluate(() => { window.KajibaProject.choose({}); });
+      await page.waitForSelector('dialog.kajiba-dialog form:not([hidden]) input');
+      looks.push(await page.evaluate(() => {
+        const style = (el) => { const s = getComputedStyle(el); return [s.backgroundColor, s.borderTopColor, s.borderTopWidth, s.height, s.fontSize, s.fontFamily].join(' | '); };
+        const box = document.querySelector('dialog.kajiba-dialog');
+        return { input: style(box.querySelector('form input')), button: style(box.querySelector('form button')), cancel: style(box.querySelector('.kajiba-dialog-buttons button')) };
+      }));
+      await page.keyboard.press('Escape');
+    }
+    assert.deepEqual(looks[1], looks[0], 'Bloom as Cut');
+    assert.deepEqual(looks[2], looks[0], 'Wave as Cut');
+    // The width is one device pixel's worth of a CSS pixel (0.67 px at 150 %), so it is not compared.
+    assert.match(looks[0].input, /^rgb\(46, 51, 64\) \| rgb\(106, 114, 133\) \| [\d.]+px \| 30px \| 14px/, '--panel-2, --control-border, --control-h');
+    assert.equal(looks[0].button, looks[0].cancel);
+    await page.goto('kajiba://app/launcher/index.html');
+  });
+
+  await t.test('the project in each editor\'s header: the same label, the whole name in its hover text, and the file name stays put', async () => {
+    const long = 'A project with a name of eighty characters, which is far more than the header has';
+    const seen = [];
+    for (const editor of ['cut', 'bloom', 'wave']) {
+      const at = async (project) => {
+        await page.goto('kajiba://app/editors/' + editor + '/index.html' + (project ? '?project=' + encodeURIComponent(project) : ''));
+        await page.waitForFunction(() => document.getElementById('project-name').textContent !== '');
+        await page.waitForTimeout(200);
+        return page.evaluate(() => {
+          const p = document.getElementById('project-name');
+          return { text: p.textContent, title: p.title, width: Math.round(p.getBoundingClientRect().width), file: Math.round(document.getElementById('file-name').getBoundingClientRect().left) };
+        });
+      };
+      const none = await at(null);
+      const named = await at(long);
+      seen.push([editor, none.width, named.width]);
+      assert.equal(none.text, 'No project', editor);
+      assert.equal(named.text, long, editor);
+      assert.equal(named.title, 'The project that Save project and Export write into: ' + long, editor);
+      assert.equal(named.file, none.file, editor + ': the file name does not move');
+    }
+    assert.ok(seen.every(([, a, b]) => a === seen[0][1] && b === seen[0][1]), 'one fixed width in all three: ' + JSON.stringify(seen));
+    await page.goto('kajiba://app/launcher/index.html');
   });
 
   await t.test('no page reported an error', () => {

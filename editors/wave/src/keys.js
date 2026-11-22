@@ -9,6 +9,7 @@
 
   const WAVE_KEYS = {
     ...Keys.COMMON,
+    ...Keys.FILES,
     play: { keys: ['Space'], does: 'Play or stop' },
     start: { keys: ['Home', 'Up'], does: 'The cursor to the start of the sound' },
     end: { keys: ['End', 'Down'], does: 'The cursor to the end of the sound' },
@@ -34,6 +35,12 @@
 
   // The buttons whose hover text names a shortcut, and the action it is.
   const BUTTONS = {
+    'btn-open': 'openFile',
+    'btn-save': 'saveProject',
+    'btn-open-project': 'openProject',
+    'btn-save-as': 'saveProjectAs',
+    'btn-export-wav': 'export',
+    'btn-file-export': 'export',
     'btn-undo': 'undo',
     'btn-redo': 'redo',
     'btn-help': 'help',

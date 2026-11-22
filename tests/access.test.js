@@ -49,6 +49,23 @@ test('a picked folder may be read and written in, also below it, and nothing bes
   assert.equal(a.canWriteIn(P('Exports', '..', 'Windows')), false);
 });
 
+test('a link inside a granted folder is not followed, and no part may end in a dot or space', (t) => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-access-'));
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-outside-'));
+  t.after(() => { fs.rmSync(base, { recursive: true, force: true }); fs.rmSync(outside, { recursive: true, force: true }); });
+  fs.writeFileSync(path.join(outside, 'private.txt'), 'x');
+  fs.symlinkSync(outside, path.join(base, 'linked'), 'junction');
+  const a = Access.create();
+  a.setProjects(base);
+  assert.equal(a.canRead(path.join(base, 'linked', 'private.txt')), false);
+  assert.equal(a.canWriteIn(path.join(base, 'linked')), false);
+  assert.equal(a.canWriteIn(path.join(base, 'real')), true, 'a folder that is not there yet is fine');
+  for (const odd of [path.join(base, '.. '), path.join(base, 'x.'), path.join(base, 'a ', 'b')]) {
+    assert.equal(a.canWriteIn(odd), false, odd);
+    assert.equal(a.canRead(path.join(odd, 'f.png')), false, odd);
+  }
+});
+
 test('the projects folder may be read and written in', () => {
   const a = Access.create();
   a.setProjects(P('Docs', 'projects'));

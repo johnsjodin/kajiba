@@ -22,7 +22,9 @@ test('each file comes after what it uses', () => {
     'src/mp3.js': ['src/dsp.js', 'src/wav.js', 'vendor/lame.min.js'],
     'src/params.js': ['src/fx.js'],
     'src/keys.js': ['../../shared/keys.js'],
-    'src/app.js': ['../../shared/history.js', 'src/sel.js', 'src/len.js', 'src/clock.js', 'src/view.js', 'src/play.js', 'src/params.js', 'src/keys.js'],
+    '../../shared/project-ui.js': ['../../shared/session.js'],
+    'src/app.js': ['../../shared/history.js', 'src/sel.js', 'src/len.js', 'src/clock.js', 'src/view.js', 'src/play.js', 'src/params.js', 'src/keys.js',
+      'src/wav.js', 'src/project.js', '../../shared/session.js', '../../shared/prints.js', '../../shared/project-ui.js'],
   };
   for (const [file, needs] of Object.entries(NEEDS)) {
     for (const need of needs) {

@@ -4,7 +4,11 @@ The image editor of Kajiba, for touching up pictures from image generators: laye
 
 ## Run
 
-Start Kajiba (`npm start` in the root of the repository) and pick Bloom. Drop an image on the page, paste one with Ctrl+V, or click Open.
+Start Kajiba (`npm start` in the root of the repository) and pick Bloom, on its own or beside a project. Drop an image on the page, paste one with Ctrl+V, or click Open.
+
+## Projects
+
+Save project (Ctrl+S) keeps the work in a project folder, `projects/<name>/image/`: each layer as a PNG in `layers/`, named after the layer, and `project.json` with the picture's size, the layers in order (name, whether it shows, opacity, blend mode), which one is active, and for each layer file its size and SHA-256. Open project (Ctrl+Shift+O) builds the picture again from them, as one undo step, and says plainly when a layer file is missing or has changed. The picture a layer was opened from is not copied in: its path is noted in `project.json`. Export (Ctrl+Shift+E) writes the finished picture into `image/`, never over a file; with no project it asks where.
 
 ## Help
 
@@ -13,6 +17,7 @@ Start Kajiba (`npm start` in the root of the repository) and pick Bloom. Drop an
 ## Features
 
 - Open, drop or paste an image. In an open image, a dropped or pasted picture becomes a new layer
+- Save the layers in a project and open them again later
 - Layers: add, remove, duplicate, reorder, show and hide, rename, opacity, blend mode, merge down, flatten
 - Brush and eraser with size, hardness and opacity. Pipette and colour picker
 - Light and colour for a layer: brightness, contrast, saturation, hue, colour balance and curves, shown as you change them
@@ -27,7 +32,7 @@ Start Kajiba (`npm start` in the root of the repository) and pick Bloom. Drop an
 - Extend the canvas on any side, transparent or filled with a colour
 - Undo and redo for all of it
 - Zoom and pan, with a checkerboard behind what is transparent
-- Save as PNG, JPEG or WebP, or copy the merged image to the clipboard
+- Export as PNG, JPEG or WebP, or copy the merged image to the clipboard
 
 ## Layers
 
@@ -69,7 +74,7 @@ Background makes one flat colour of the active layer transparent. From the borde
 
 The removal is shown at once and works like Light and colour: Apply or Enter keeps it, Reset, Escape or Ctrl+Z puts the background back, Compare shows the layer as it was. With a selection, only what is selected is changed.
 
-For several pictures of one figure (one on each layer): remove the background on one of them, make that layer the active one, then Same outline cuts every other layer to its shape. Save each layer writes every layer as a PNG file of its own, under the layer's own name, into a folder you pick (a layer the app named itself, such as Layer 2 or Mask, gets the image's name in front). A file that is already in the folder is never overwritten: the new one gets a number.
+For several pictures of one figure (one on each layer): remove the background on one of them, make that layer the active one, then Same outline cuts every other layer to its shape. Save each layer writes every layer as a PNG file of its own, under the layer's own name, into the project's `image/` folder, or with no project into a folder you pick (a layer the app named itself, such as Layer 2 or Mask, gets the image's name in front). A file that is already in the folder is never overwritten: the new one gets a number.
 
 ## Filters
 
@@ -77,7 +82,7 @@ Pixel size turns the layer into blocks, Blur softens it, Sharpen makes edges cri
 
 ## Mask
 
-For an inpainting tool that wants a black and white mask. New mask layer adds a see-through layer called Mask on top of all the others and picks the brush: paint over what should be redone, in a colour that shows against the picture. The group says which layer it takes the mask from. Save mask and Copy mask give a picture of the image's size that is white where the active layer is painted and black where it is not; tick Black where it is painted for the other way round. A soft brush gives a soft-edged mask. A layer with nothing painted on it, or painted all over, is refused: the wrong layer is probably active. Hide or remove the Mask layer before you save the image itself.
+For an inpainting tool that wants a black and white mask. New mask layer adds a see-through layer called Mask on top of all the others and picks the brush: paint over what should be redone, in a colour that shows against the picture. The group says which layer it takes the mask from. Save mask and Copy mask give a picture of the image's size that is white where the active layer is painted and black where it is not; tick Black where it is painted for the other way round. A soft brush gives a soft-edged mask. A layer with nothing painted on it, or painted all over, is refused: the wrong layer is probably active. Hide or remove the Mask layer before you export the image itself.
 
 Cut out makes the layer below the active one see-through where the active layer is painted; Keep only makes it see-through everywhere else.
 
@@ -87,15 +92,15 @@ To compare two pictures, put them on two layers (open one, drop or paste the oth
 
 ## Many files
 
-Does the same thing to many image files without opening them: Pick files, choose how to scale them (to a percent, a width, a height, or by the longest side), and tick Crop to the crop rectangle first to cut each one to the rectangle of the Crop menu (open one of the files to draw it). A line in the menu says what will be done. Save the files writes them in the format beside Save into a folder you pick, under their own names; a file that is already in the folder is never overwritten, the new one gets a number.
+Does the same thing to many image files without opening them: Pick files, choose how to scale them (to a percent, a width, a height, or by the longest side), and tick Crop to the crop rectangle first to cut each one to the rectangle of the Crop menu (open one of the files to draw it). A line in the menu says what will be done. Save the files writes them in the format beside Export into a folder you pick, under their own names; a file that is already in the folder is never overwritten, the new one gets a number.
 
 ## Canvas
 
 Extend canvas adds pixels on the sides you choose. The new area is transparent on every layer. With the fill set to the colour, the bottom layer gets that colour in the new area.
 
-## Save and copy
+## Export and copy
 
-Save and Copy take the whole image with all visible layers merged.
+Export and Copy take the whole image with all visible layers merged.
 
 - PNG keeps transparency and loses nothing
 - JPEG has no transparency: transparent areas become white
@@ -111,7 +116,8 @@ Save and Copy take the whole image with all visible layers merged.
 - Crop tool: drag a rectangle, then Enter to crop or Escape to drop it
 - Ctrl+A: select all. Ctrl+D: deselect. Delete: clear what is selected
 - Ctrl+Z: undo. Ctrl+Y or Ctrl+Shift+Z: redo
-- Ctrl+S: save. Ctrl+C: copy the image. Ctrl+V: paste an image
+- Ctrl+O: open a picture. Ctrl+Shift+O: open a project. Ctrl+S: save the project. Ctrl+Shift+S: save as another project. Ctrl+Shift+E: export
+- Ctrl+C: copy the image. Ctrl+V: paste an image
 - F1: open the help page
 
 ## Tests
@@ -127,6 +133,6 @@ npm test
 - An image can be at most 8192 pixels a side
 - Filters and Background may use at most 2 GB of memory: Blur and Sharpen work up to about 5800 × 5800, Pixel size up to about 6700 × 6700
 - Undo keeps up to 100 steps or 512 MB of pixels, whichever comes first; the oldest steps go first
-- Opening a new image replaces the one that is open. Undo brings it back
-- No project file: layers are not kept when you save. Save writes one merged image
-- Leaving Bloom or closing Kajiba asks first when the image has changed since it was opened, saved or copied
+- Opening a new image or a project replaces the one that is open. Undo brings it back
+- A project keeps the layers, not the undo history, the selection or a crop rectangle; one picture to a project
+- Leaving Bloom or closing Kajiba asks first when the image has changed since it was opened, saved in the project, exported or copied

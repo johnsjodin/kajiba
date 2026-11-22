@@ -13,7 +13,13 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
 - `editors/cut`, `editors/bloom`, `editors/wave`: editorerna, flyttade hit med historiken från
   `apps/video-editor`, `apps/image-editor` och `apps/audio-editor` (2026-11-22). Varje editor har
   sin egen `CLAUDE.md` med sina regler; läs den när arbetet gäller den editorn.
-- `shared/`: det editorerna och startsidan delar.
+- `shared/`: det editorerna och startsidan delar. `session.js` (rena regler om projektet: adressen,
+  ersätta, ångra över Open project, rubrikens etikett, vilken editor en fil hör till),
+  `project-ui.js` (projektrutan och ersättningsrutan), `prints.js` (fingeravtryck), `history.js`,
+  `keys.js`, `help.js` (hjälpfönstrets Close help), `kajiba.css` (det som ska se lika ut i alla tre).
+  En regel som gäller alla tre editorerna skrivs här en gång, inte i varje editor.
+- **Hjälpen** öppnas i ett fönster per editor (`main/main.js`, `helpOf` i `paths.js`); F1 igen
+  visar samma fönster, och ett hjälpfönster går aldrig vidare till en editor.
 - `tests/`: appens egna tester; `*.e2e.test.js` startar den riktiga appen under Playwright
   (`tests/helpers/app.js`).
 - `tools/shot.js`: skärmbilder av appen i Johns fönsterstorlek (1707 × 912).

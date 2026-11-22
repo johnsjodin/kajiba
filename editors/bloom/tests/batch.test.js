@@ -127,7 +127,7 @@ test('fit: a decoded picture is planned, or left out with a note that says why',
 
 test('summary: how many were saved, where, and what went wrong', () => {
   assert.deepEqual(Batch.summary(2, 2, 'out', []), { text: 'Saved 2 of 2 files in out', error: false });
-  assert.deepEqual(Batch.summary(1, 1, null, []), { text: 'Saved 1 of 1 file as downloads', error: false });
+  assert.deepEqual(Batch.summary(1, 1, 'Pictures', []), { text: 'Saved 1 of 1 file in Pictures', error: false });
   assert.deepEqual(Batch.summary(1, 3, 'out', ['b.txt is not an image this app can read', 'Could not read c.png']),
     { text: 'Saved 1 of 3 files in out. b.txt is not an image this app can read. Could not read c.png', error: true });
   assert.deepEqual(Batch.summary(0, 1, '', ['x']), { text: 'Saved 0 of 1 file in . x', error: true });

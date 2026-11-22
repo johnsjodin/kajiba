@@ -30,24 +30,57 @@ function locate(resources) {
   return null;
 }
 
+// How long one run may take: a crafted file (an endless stream, a huge
+// claimed size) must not keep FFmpeg busy for ever (security review 2026-11-22).
+const TIMEOUT = 10 * 60 * 1000;
+
 // Runs a program and gives { stdout (Buffer), stderr (text) }; throws with the
-// last line FFmpeg wrote when it fails. `input` is written to its stdin.
-function run(program, args, input) {
+// last line FFmpeg wrote when it fails, or when it ran past `timeout` ms.
+function run(program, args, timeout = TIMEOUT) {
   return new Promise((resolve, reject) => {
     const child = spawn(program, args, { windowsHide: true });
     const out = [];
     const err = [];
+    let late = false;
+    const timer = setTimeout(() => { late = true; child.kill(); }, timeout);
     child.stdout.on('data', (chunk) => out.push(chunk));
     child.stderr.on('data', (chunk) => err.push(chunk));
-    child.on('error', reject);
+    child.on('error', (e) => { clearTimeout(timer); reject(e); });
     child.on('close', (code) => {
+      clearTimeout(timer);
       const stderr = Buffer.concat(err).toString('utf8');
-      if (code === 0) resolve({ stdout: Buffer.concat(out), stderr });
+      if (late) reject(new Error(path.basename(program) + ' took longer than ' + Math.round(timeout / 60000) + ' minutes and was stopped'));
+      else if (code === 0) resolve({ stdout: Buffer.concat(out), stderr });
       else reject(new Error(lastLine(stderr) || path.basename(program) + ' stopped with code ' + code));
     });
-    if (input) child.stdin.end(input);
-    else child.stdin.end();
+    child.stdin.end();
   });
+}
+
+// The largest file a conversion may write: what an editor can hold anyway
+// (a page reads at most 2 GB). FFmpeg stops there instead of filling the disk.
+const MAX_OUTPUT = String(2 * 1024 * 1024 * 1024);
+
+// The temp folders FFmpeg's work uses, by their names' start.
+const TEMP_PREFIXES = ['kajiba-ff-', 'kajiba-ogv-'];
+
+// Removes temp folders of earlier runs that were cut short (the app closed or
+// crashed mid-export) and are older than `age` ms; started with the app.
+function sweepTemp(age = 60 * 60 * 1000) {
+  const now = Date.now();
+  let removed = 0;
+  for (const entry of fs.readdirSync(os.tmpdir(), { withFileTypes: true })) {
+    if (!entry.isDirectory() || !TEMP_PREFIXES.some((p) => entry.name.startsWith(p))) continue;
+    const dir = path.join(os.tmpdir(), entry.name);
+    try {
+      if (now - fs.statSync(dir).mtimeMs < age) continue;
+      fs.rmSync(dir, { recursive: true, force: true });
+      removed++;
+    } catch (err) {
+      // in use or gone: left for next time
+    }
+  }
+  return removed;
 }
 
 const lastLine = (text) => text.trim().split(/\r?\n/).filter(Boolean).pop() || '';
@@ -82,12 +115,45 @@ function describe(json) {
   };
 }
 
+// What FFmpeg may read a file as: the containers the editors open, from a
+// local file only. Without it a file named .mp4 that is a DASH manifest, an
+// HLS or an ffconcat list makes FFmpeg read other files (any local path, or a
+// URL) past Kajiba's access rules (security review 2026-11-22).
+const FORMATS = [
+  'mov', 'mp4', 'm4a', '3gp', '3g2', 'mj2', 'matroska', 'webm', 'avi', 'ogg', 'wav', 'w64', 'mp3', 'flac', 'aac',
+  'aiff', 'caf', 'au', 'asf', 'mpeg', 'mpegts', 'flv',
+].join(',');
+const safeInput = (file) => ['-format_whitelist', FORMATS, '-protocol_whitelist', 'file', '-i', file];
+
+// FFmpeg's own last lines, said plainly (UX review 2026-11-22: the status line
+// showed "C:\...\x.mp4: Invalid data found when processing input").
+const PLAIN = [
+  [/Invalid data found when processing input/i, 'it is not a video or sound file FFmpeg can read'],
+  [/No such file or directory/i, 'the file is not there any more'],
+  [/Permission denied/i, 'Windows does not let FFmpeg read it'],
+];
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// An error from a run on `file` in words for the status line: the path left out
+// (the editor names the file itself), and the common lines said plainly.
+function plain(err, file) {
+  const base = path.basename(file);
+  const text = String((err && err.message) || err).split(file).join(base).replace(new RegExp('^' + escapeRe(base) + ':\\s*'), '');
+  const known = PLAIN.find(([re]) => re.test(text));
+  return new Error(known ? known[1] : text);
+}
+
 async function probe(tools, file) {
-  const { stdout } = await run(tools.ffprobe, [
-    '-v', 'error', '-count_frames', '-show_entries',
-    'stream=codec_type,nb_read_frames,avg_frame_rate,r_frame_rate,width,height:format=duration',
-    '-of', 'json', file,
-  ]);
+  let stdout;
+  try {
+    ({ stdout } = await run(tools.ffprobe, [
+      '-v', 'error', '-count_frames', '-show_entries',
+      'stream=codec_type,nb_read_frames,avg_frame_rate,r_frame_rate,width,height:format=duration',
+      '-of', 'json', ...safeInput(file),
+    ]));
+  } catch (err) {
+    throw plain(err, file);
+  }
   return describe(JSON.parse(stdout.toString('utf8')));
 }
 
@@ -103,9 +169,16 @@ async function withTemp(ext, fn) {
 
 // The video as an MP4 (H.264, every frame kept, nearly lossless) that the
 // editor's own reader understands; no sound.
+// A file with no picture in it says so, instead of FFmpeg's "Error opening output files".
 function toMp4(tools, file) {
   return withTemp('.mp4', async (out) => {
-    await run(tools.ffmpeg, ['-v', 'error', '-y', '-i', file, '-map', '0:v:0', '-an', '-c:v', 'libx264', '-crf', '12', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-fps_mode', 'passthrough', out]);
+    try {
+      await run(tools.ffmpeg, ['-v', 'error', '-y', ...safeInput(file), '-map', '0:v:0', '-an', '-c:v', 'libx264', '-crf', '12', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-fps_mode', 'passthrough', '-fs', MAX_OUTPUT, out]);
+    } catch (err) {
+      const info = await probe(tools, file).catch(() => null);
+      if (info && !info.width) throw new Error('there is no picture in it' + (info.audio ? ', only sound' : ''));
+      throw plain(err, file);
+    }
     return fs.readFileSync(out);
   });
 }
@@ -115,11 +188,11 @@ function toMp4(tools, file) {
 function toWav(tools, file) {
   return withTemp('.wav', async (out) => {
     try {
-      await run(tools.ffmpeg, ['-v', 'error', '-y', '-i', file, '-map', '0:a:0', '-vn', '-c:a', 'pcm_s16le', out]);
+      await run(tools.ffmpeg, ['-v', 'error', '-y', ...safeInput(file), '-map', '0:a:0', '-vn', '-c:a', 'pcm_s16le', '-fs', MAX_OUTPUT, out]);
     } catch (err) {
       const info = await probe(tools, file).catch(() => null);
       if (info && !info.audio) throw new Error('There is no sound in ' + path.basename(file));
-      throw err;
+      throw plain(err, file);
     }
     return fs.readFileSync(out);
   });
@@ -138,22 +211,33 @@ function theora(tools, { width, height, fps, quality }) {
     '-r', String(fps), '-i', '-', '-c:v', 'libtheora', '-q:v', String(q), '-pix_fmt', 'yuv420p', out], { windowsHide: true });
   const err = [];
   child.stderr.on('data', (chunk) => err.push(chunk));
+  // A broken pipe reaches the writes' callbacks; the stream's own error event
+  // would otherwise be thrown in the main process.
+  child.stdin.on('error', () => {});
+  let failure = null;
   const done = new Promise((resolve, reject) => {
     child.on('error', reject);
     child.on('close', (code) => (code === 0 ? resolve() : reject(new Error(lastLine(Buffer.concat(err).toString('utf8')) || 'ffmpeg stopped with code ' + code))));
   });
+  // Seen at once, so a FFmpeg that dies is never an unhandled rejection, and
+  // the next frame gets FFmpeg's own words, not "write EPIPE" (code review 2026-11-22).
+  done.catch((e) => { failure = e; });
   const size = width * height * 4;
   let frames = 0;
   return {
     // Resolves when FFmpeg has taken the frame (so memory does not pile up).
     frame(rgba) {
       if (!rgba || rgba.length !== size) return Promise.reject(new Error('A frame must be ' + size + ' bytes of RGBA, not ' + (rgba ? rgba.length : 0)));
+      if (failure) return Promise.reject(failure);
       frames++;
       // The write's own callback says when FFmpeg has taken the frame, or that
       // it could not: no listener is left behind per frame (one per frame made
       // Node warn after ten, the Cut agent found).
       return new Promise((resolve, reject) => {
-        child.stdin.write(Buffer.from(rgba.buffer, rgba.byteOffset, rgba.length), (err) => (err ? reject(err) : resolve()));
+        child.stdin.write(Buffer.from(rgba.buffer, rgba.byteOffset, rgba.length), (e) => {
+          if (!e) resolve();
+          else done.then(() => reject(e), reject); // FFmpeg stopped: its own last line says why
+        });
       });
     },
     async finish() {
@@ -173,4 +257,4 @@ function theora(tools, { width, height, fps, quality }) {
   };
 }
 
-module.exports = { locate, run, rate, describe, probe, toMp4, toWav, theora };
+module.exports = { locate, run, rate, describe, plain, probe, toMp4, toWav, theora, sweepTemp, TEMP_PREFIXES };

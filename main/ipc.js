@@ -63,8 +63,14 @@ function register() {
     if (result.canceled) return [];
     return result.filePaths.map((file) => {
       access.grantFile(file);
-      recent(file);
-      return { path: file, name: path.basename(file), data: readFile(file) };
+      const opened = { path: file, name: path.basename(file), data: readFile(file) };
+      // Into the recent list only once it has been read, and a list that cannot be saved does not stop the opening.
+      try {
+        recent(file);
+      } catch (err) {
+        // the recent list is a convenience
+      }
+      return opened;
     });
   });
 
@@ -166,6 +172,12 @@ function register() {
   // ---- FFmpeg (shipped with the packaged app, else from KAJIBA_FFMPEG or the PATH) ----
 
   const tools = FF.locate(app.isPackaged ? process.resourcesPath : null);
+  // Temp folders of exports that were cut short in an earlier run (the app closed or crashed mid-way).
+  try {
+    FF.sweepTemp();
+  } catch (err) {
+    // the temp folder could not be read: nothing to sweep
+  }
   const needTools = () => {
     if (!tools) throw new Error('FFmpeg is not there, so this cannot be done');
     return tools;
@@ -181,26 +193,41 @@ function register() {
   handle('media:probe', (win, file) => FF.probe(needTools(), readable(file)));
   handle('media:toMp4', async (win, file) => new Uint8Array(await FF.toMp4(needTools(), readable(file))));
   handle('media:toWav', async (win, file) => new Uint8Array(await FF.toWav(needTools(), readable(file))));
+  // An export belongs to the page that started it: when that page goes away
+  // (another page, closed, crashed), the export stops and its temp folder goes
+  // (code review 2026-11-22). Only that page may feed, finish or cancel it.
   handle('media:theoraStart', (win, options) => {
+    const owner = win.webContents;
     const id = nextEncoder++;
-    encoders.set(id, FF.theora(needTools(), options || {}));
+    encoders.set(id, { enc: FF.theora(needTools(), options || {}), owner });
+    const stop = () => {
+      const entry = encoders.get(id);
+      if (!entry) return;
+      encoders.delete(id);
+      entry.enc.cancel();
+    };
+    owner.once('destroyed', stop);
+    owner.once('did-start-navigation', stop);
+    owner.once('render-process-gone', stop);
     return id;
   });
-  handle('media:theoraFrame', (win, id, rgba) => {
-    const enc = encoders.get(id);
-    if (!enc) throw new Error('No Theora export is under way');
-    return enc.frame(rgba);
-  });
+  const encoderOf = (win, id) => {
+    const entry = encoders.get(id);
+    if (!entry || entry.owner !== win.webContents) throw new Error('No Theora export is under way');
+    return entry.enc;
+  };
+  handle('media:theoraFrame', (win, id, rgba) => encoderOf(win, id).frame(rgba));
   handle('media:theoraFinish', async (win, id) => {
-    const enc = encoders.get(id);
-    if (!enc) throw new Error('No Theora export is under way');
+    const enc = encoderOf(win, id);
     encoders.delete(id);
     return new Uint8Array(await enc.finish());
   });
   handle('media:theoraCancel', (win, id) => {
-    const enc = encoders.get(id);
-    encoders.delete(id);
-    if (enc) enc.cancel();
+    const entry = encoders.get(id);
+    if (entry && entry.owner === win.webContents) {
+      encoders.delete(id);
+      entry.enc.cancel();
+    }
     return true;
   });
 

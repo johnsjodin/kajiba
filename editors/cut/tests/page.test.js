@@ -10,15 +10,17 @@ const dir = path.join(__dirname, '..');
 const page = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
 const scripts = [...page.matchAll(/<script src="([^"]+)"><\/script>/g)].map((m) => m[1]);
 const source = (src) => fs.readFileSync(path.join(dir, src), 'utf8');
-// The global a script defines: root.Seq = api.
-const defines = (src) => (/\broot\.(\w+) = api;/.exec(source(src)) || [])[1];
+// The global a script defines: root.Seq = api, or root.KajibaProject = { ... }.
+const defines = (src) => (/\broot\.(\w+) = (?:api;|\{)/.exec(source(src)) || [])[1];
 
 test('every file in src/ is loaded, once, and app.js last', () => {
   const own = fs.readdirSync(path.join(dir, 'src')).filter((f) => f.endsWith('.js')).map((f) => 'src/' + f).sort();
   assert.deepEqual(scripts.filter((s) => s.startsWith('src/')).sort(), own);
   assert.equal(new Set(scripts).size, scripts.length);
   assert.equal(scripts[scripts.length - 1], 'src/app.js');
-  for (const shared of ['../../shared/history.js', '../../shared/keys.js']) assert.ok(scripts.includes(shared), shared);
+  for (const shared of ['../../shared/history.js', '../../shared/keys.js', '../../shared/session.js', '../../shared/project-ui.js']) assert.ok(scripts.includes(shared), shared);
+  // The project box needs Session (shared/project-ui.js says so; it does not require it).
+  assert.ok(scripts.indexOf('../../shared/session.js') < scripts.indexOf('../../shared/project-ui.js'));
 });
 
 test('a script that uses another script is loaded after it', () => {

@@ -50,6 +50,35 @@ test('Kajiba: the start page, the editors and back, help, guards', async (t) => 
     await help.close();
   });
 
+  await t.test('each editor has one help window: F1 and Help again open no other, and Close help closes it', async () => {
+    // UX review 2026-11-22: F1, F1, Help gave three windows, and the help's link back made a second editor.
+    const windows = () => app.windows().filter((w) => !w.isClosed()).length;
+    for (const [id, name] of EDITORS) {
+      await page.goto('kajiba://app/editors/' + id + '/index.html');
+      const before = windows();
+      const opened = app.waitForEvent('window');
+      await page.keyboard.press('F1');
+      const help = await opened;
+      await help.waitForLoadState('domcontentloaded');
+      assert.equal(await help.title(), name + ': Help');
+      await page.keyboard.press('F1');
+      await page.evaluate(() => document.getElementById('btn-help').click());
+      await page.waitForTimeout(300);
+      assert.equal(windows(), before + 1, name + ': one help window');
+      // The help window cannot be made into an editor, not even by going there.
+      await help.evaluate(() => setTimeout(() => { location.href = 'index.html'; }));
+      await help.waitForTimeout(300);
+      assert.deepEqual(await help.evaluate(() => [location.href, document.title, !!document.getElementById('help-close')]),
+        ['kajiba://app/editors/' + id + '/help.html', name + ': Help', true], name + ': still the help');
+      assert.equal(await help.textContent('#help-close'), 'Close help');
+      const closed = help.waitForEvent('close');
+      await help.evaluate(() => setTimeout(() => document.getElementById('help-close').click()));
+      await closed;
+      assert.equal(windows(), before);
+    }
+    await page.goto('kajiba://app/editors/cut/index.html'); // where the next test starts
+  });
+
   await t.test('leaving unsaved work asks first', async () => {
     await page.click('#btn-home');
     await page.waitForURL('**/launcher/index.html');

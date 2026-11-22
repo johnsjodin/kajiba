@@ -19,6 +19,16 @@ test('the shared shortcuts are Wave\'s too', () => {
   assert.equal(is('F1'), 'help');
 });
 
+test('the files and projects shortcuts are the shared ones', () => {
+  for (const [name, entry] of Object.entries(Keys.FILES)) assert.deepEqual(WAVE_KEYS[name], entry);
+  assert.equal(is('o', { ctrlKey: true }), 'openFile');
+  assert.equal(is('O', { ctrlKey: true, shiftKey: true }), 'openProject');
+  assert.equal(is('s', { ctrlKey: true }), 'saveProject');
+  assert.equal(is('S', { ctrlKey: true, shiftKey: true }), 'saveProjectAs');
+  assert.equal(is('E', { ctrlKey: true, shiftKey: true }), 'export');
+  assert.equal(is('e', { ctrlKey: true }), null);
+});
+
 test('no combination is in the table twice', () => {
   assert.deepEqual(Keys.clashes(WAVE_KEYS), []);
 });
@@ -87,6 +97,10 @@ test('app.js does something with every action in the table', () => {
   const sound = [...block.matchAll(/^\s+(\w+):/gm)].map((m) => m[1]);
   assert.ok(sound.length >= 10, 'SOUND_KEYS not found in app.js');
   for (const name of sound) assert.ok(WAVE_KEYS[name], 'SOUND_KEYS has ' + name + ', which the table has not');
-  const missing = Object.keys(WAVE_KEYS).filter((name) => !sound.includes(name) && !app.includes("'" + name + "'"));
+  // The files and projects keys are in FILE_KEYS, which works from inside a box too.
+  const fileBlock = (/const FILE_KEYS = \{([\s\S]*?)\n {2}\};/.exec(app) || [])[1] || '';
+  const files = [...fileBlock.matchAll(/^\s+(\w+):/gm)].map((m) => m[1]);
+  assert.deepEqual(files.slice().sort(), Object.keys(Keys.FILES).sort(), 'FILE_KEYS in app.js');
+  const missing = Object.keys(WAVE_KEYS).filter((name) => !sound.includes(name) && !files.includes(name) && !app.includes("'" + name + "'"));
   assert.deepEqual(missing, [], 'nothing in app.js does these');
 });

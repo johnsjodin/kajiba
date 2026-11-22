@@ -12,7 +12,7 @@
 <header>
   <h1>Cut: Help</h1>
   <div class="spacer"></div>
-  <a href="index.html">Back to the editor</a>
+  <button type="button" id="help-close" title="Close this help window; the editor and its work stay as they are (Escape)">Close help</button>
 </header>
 
 <div class="help-layout">
@@ -20,7 +20,11 @@
   <p>Contents</p>
   <ul>
     <li><a href="#about">What this is</a></li>
-    <li><a href="#start">Getting started</a></li>
+    <li><a href="#start">Getting started</a>
+      <ul>
+        <li><a href="#projects">Projects</a></li>
+      </ul>
+    </li>
     <li><a href="#reference">Every control</a>
       <ul>
         <li><a href="#ref-header">The top bar</a></li>
@@ -62,31 +66,56 @@
 
 <h2 id="start">Getting started</h2>
 <ol>
-  <li>Click <span class="ui">Add clips</span> and pick one or more video files, or drop them on the page. Each file becomes a clip in the list to the left.</li>
+  <li>Click <span class="ui">Open file</span> and pick one or more video files, for example in Forge's output folder, or drop them on the page. Each file becomes a clip in the list to the left.</li>
   <li>Click or drag the strip under the picture to move through the sequence. <kbd>Left</kbd> and <kbd>Right</kbd> step one frame. <kbd>Space</kbd> plays.</li>
   <li>The clip the playhead is in is the <b>current clip</b>. The tools to the right change that clip.</li>
-  <li>Pick a format under <span class="ui">Export</span> and click the Export button. It asks where to save, then makes the file.</li>
+  <li>Click <span class="ui">Save project</span> (<kbd>Ctrl</kbd>+<kbd>S</kbd>). The first time it asks which project the work belongs to, or lets you make a new one, for example <i>Ada laughing</i>. The project's name then stands at the top, next to Cut.</li>
+  <li>Pick a format under <span class="ui">Export</span> and click the Export button. The file goes into the project's <code>video</code> folder.</li>
 </ol>
 <p>Nothing you do changes the video files themselves. A trimmed clip still has all its frames in the file; <span class="ui">Use all</span> brings them back, and <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes the last step.</p>
+
+<h3 id="projects">Projects</h3>
+<p>A project is a folder for one goal, such as <i>Ada laughing</i>, in Kajiba's projects folder. Bloom, Cut and Wave each have a folder of their own in it; Cut's is <code>video</code>:</p>
+<pre>projects/Ada laughing/video/
+  00042-1874.mp4                          a clip, copied in under its own name
+  project.json                            the sequence: Save project writes it
+  00042-1874-edit.mp4                     an export
+  00042-1874-sheet-9x9-81f-16fps.png      a sprite sheet
+  frames/00042-1874_1/00042-1874-0001.png ...</pre>
+<ul>
+  <li><b>Save project</b> copies every clip's video file into the folder, so that the project can be opened again even if the file in Forge's folder is moved or deleted. The same file is copied only once; two different files with the same name become <code>out.mp4</code> and <code>out-2.mp4</code>.</li>
+  <li><b>project.json</b> holds the clip list with every trim, speed, hold, fade, colour match, the crop and the frame rate, and for each video file its size and a fingerprint of its content.</li>
+  <li><b>Open project</b> checks each video file against its fingerprint. A file that is missing or has changed since the project was saved is named in the line at the bottom, and its clips are left out; the rest opens.</li>
+  <li><b>Export</b> never writes over a file: a name that is taken gets a number, <code>00042-1874-edit-2.mp4</code>.</li>
+  <li>Opening Cut from the start page with a project opens that project's sequence at once, if it has one.</li>
+</ul>
 
 <h2 id="reference">Every control</h2>
 <p>In the order they stand on the page, from the top bar down. Names are written as on the buttons.</p>
 
 <h3 id="ref-header">The top bar</h3>
+<p>Next to Cut's name stands the project that Save project and Export write to, or <i>No project</i>.</p>
 <dl class="ref">
-  <dt data-for="btn-open">Add clips</dt>
-  <dd>Adds video files to the end of the sequence. Dropping files on the page does the same. Reading a clip takes a moment: every frame is decoded and kept in memory.
-    <p class="example"><b>Example:</b> add <code>smile.mp4</code> and then <code>laugh.mp4</code>, and the sequence plays the smile and then the laugh.</p></dd>
+  <dt data-for="btn-open">Open file</dt>
+  <dd>Adds video files to the end of the sequence (<kbd>Ctrl</kbd>+<kbd>O</kbd>). Dropping files on the page does the same. Reading a clip takes a moment: every frame is decoded and kept in memory. MP4 is read as it is. Any other kind of video (WebM, MOV, MKV, AVI, OGV) is first turned into an MP4 by FFmpeg, which also counts its frames exactly; without FFmpeg it is read as it is if it can be, and its number of frames is worked out from the frame rate box, as the line at the bottom then says.
+    <p>A project file from the Video Editor (<code>smile-project.json</code>) can be opened here too: it asks for the videos it names, by file name, and they are added with Open file or dropped on the page. While it waits, Open project reads Cancel project.</p>
+    <p class="example"><b>Example:</b> open <code>smile.mp4</code> and then <code>laugh.mp4</code>, and the sequence plays the smile and then the laugh.</p></dd>
 
   <dt data-for="btn-undo btn-redo">Undo, Redo</dt>
-  <dd>Take the last step back (<kbd>Ctrl</kbd>+<kbd>Z</kbd>), or put it in again (<kbd>Ctrl</kbd>+<kbd>Y</kbd> or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd>). Adding, removing, moving, trimming, turning, speeding, holding, fading and cropping are all steps. Removed clips that only an undo step still needs may take up to 512 MB; past that, the oldest steps are let go.</dd>
+  <dd>Take the last step back (<kbd>Ctrl</kbd>+<kbd>Z</kbd>), or put it in again (<kbd>Ctrl</kbd>+<kbd>Y</kbd> or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd>). Adding, removing, moving, trimming, turning, speeding, holding, fading, cropping and opening a project are all steps. Removed clips that only an undo step still needs may take up to 512 MB; past that, the oldest steps are let go.</dd>
 
-  <dt data-for="btn-open-project btn-save-project">Open project, Save project</dt>
-  <dd><span class="ui">Save project</span> writes the clip list to a small file: which clips, in which order, with their trims, speeds, holds, fades, colour matches, the crop and the frame rate. The videos are not in it, so keep them, under the same names. <span class="ui">Open project</span> reads such a file and asks for the videos it names; drop the project file and its videos on the page together to open it in one go. While a project waits for its videos the button reads Cancel project.
-    <p class="example"><b>Example:</b> you have cut six clips into one animation and want to change the ending next week. Save the project today; next week drop it on the page with the six files.</p></dd>
+  <dt data-for="btn-open-project">Open project</dt>
+  <dd>Opens a project from the projects folder (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd>): its clips, read from the project's <code>video</code> folder, with everything done to them. It replaces the sequence; <kbd>Ctrl</kbd>+<kbd>Z</kbd> brings the old one back, together with the project it belonged to, so that Save project goes there again (<kbd>Ctrl</kbd>+<kbd>Y</kbd> goes to the opened project again). A project with nothing from Cut yet becomes the current project, and the sequence stays. See <a href="#projects">Projects</a> for what happens to a file that is missing or has changed.</dd>
 
-  <dt data-for="btn-save-frame btn-copy-frame">Save frame, Copy frame</dt>
-  <dd>The frame in the picture, as a PNG file (<kbd>Ctrl</kbd>+<kbd>S</kbd>) or on the clipboard (<kbd>Ctrl</kbd>+<kbd>C</kbd>). You get what the picture shows: with the crop, the colour match, and two clips mixed where one fades in. Scanlines are never part of it.
+  <dt data-for="btn-save-project">Save project</dt>
+  <dd>Saves the sequence to the current project (<kbd>Ctrl</kbd>+<kbd>S</kbd>), with a copy of every clip's video file. With no project yet, it asks for one first: one of the projects in the list, or a new one by name.
+    <p class="example"><b>Example:</b> you have cut six clips into one animation and want to change the ending next week. Save the project today; next week open it with Open project, or from the start page.</p></dd>
+
+  <dt data-for="btn-save-project-as">Save project as</dt>
+  <dd>Saves the sequence to another project, or a new one, and makes that the current project (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>). If the project you pick already has a sequence from Cut, a box asks first: <span class="ui">Replace</span> saves this one in its place, <span class="ui">Cancel</span> (or <kbd>Escape</kbd>) saves nothing and leaves both as they were. The same box comes when Save project, with no project yet, is pointed at such a project. Picking the current project is a plain save.</dd>
+
+  <dt data-for="btn-copy-frame">Copy frame</dt>
+  <dd>The frame in the picture, on the clipboard (<kbd>Ctrl</kbd>+<kbd>C</kbd>). You get what the picture shows: with the crop, the colour match, and two clips mixed where one fades in. Scanlines are never part of it. To save it as a file, export <span class="ui">PNG frame</span>.
     <p class="example"><b>Example:</b> step to the frame where the smile is widest, click <span class="ui">Copy frame</span>, and paste it into the generator as the start picture of the next clip.</p></dd>
 
   <dt data-for="fps">Frame rate</dt>
@@ -196,14 +225,14 @@
 <h3 id="ref-export">Export</h3>
 <dl class="ref">
   <dt data-for="export-scale">Scale</dt>
-  <dd>The picture size of the export: 100, 75, 50 or 25 percent of the sequence's size. The line under the controls says what size that gives.
+  <dd>The picture size of the export: 100, 75, 50 or 25 percent of the sequence's size. The line under the controls says what size that gives. A frame shown is always saved at full size, so Scale is off for it.
     <p class="example"><b>Example:</b> a portrait shown at 240 pixels in the game: export a 480 × 480 sequence at 50 percent.</p></dd>
 
   <dt data-for="export-format">Format</dt>
-  <dd>The kind of file to make: a video, an animated image, or every frame as pictures. See <a href="#formats">File formats</a> for which to pick.</dd>
+  <dd>The kind of file to make: a video, an animated image, every frame as pictures, or the one frame shown. See <a href="#formats">File formats</a> for which to pick.</dd>
 
   <dt data-for="btn-export">Export</dt>
-  <dd>Saves the whole sequence, every clip in the list with its trims and settings, in the chosen format. It asks where to save first and then does the work; the line at the bottom shows how far it has come.</dd>
+  <dd>Saves the whole sequence, every clip in the list with its trims and settings, in the chosen format (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>). With a project, the file goes into the project's <code>video</code> folder without a question, under a new name if the name is taken; with no project, a save dialog asks where, once the file is made. The line at the bottom shows how far it has come. <span class="ui">PNG frame</span> always asks, starting in the project's <code>image</code> folder, where Bloom finds it.</dd>
 </dl>
 
 <h2 id="workflows">Workflows</h2>
@@ -213,7 +242,7 @@
 <h3>A loop from one clip</h3>
 <p>You have one clip where she goes from neutral to a smile, and want an animation that can repeat for ever.</p>
 <ol>
-  <li><span class="ui">Add clips</span>, and pick the clip.</li>
+  <li><span class="ui">Open file</span>, and pick the clip.</li>
   <li>Step through it with <kbd>Right</kbd> to the frame where the smile is at its best. If she starts doing something else after that, press <kbd>O</kbd> (End here) to cut the rest away.</li>
   <li>Click <span class="ui">Out and back</span>. The list now has two clips: the smile, and the smile backwards.</li>
   <li>Make sure <span class="ui">Loop</span> is ticked and press <kbd>Space</kbd>. Watch a few rounds: the join between the last frame and the first should not be visible.</li>
@@ -226,7 +255,7 @@
 <h3>Two clips in a row</h3>
 <p>You made a second clip in the generator that starts on the last frame of the first, and want them as one.</p>
 <ol>
-  <li><span class="ui">Add clips</span>, and pick both. If they are in the wrong order, go to the second and click <span class="ui">Move up</span>.</li>
+  <li><span class="ui">Open file</span>, and pick both. If they are in the wrong order, go to the second and click <span class="ui">Move up</span>.</li>
   <li>Click the second clip in the list. Its first frame is the same picture as the first clip's last, so that picture would be shown twice: set <span class="ui">First frame</span> to 2.</li>
   <li>Open <span class="ui">Fade and colour</span> and tick <span class="ui">Match colour to the clip before</span>. The second clip now has the first clip's light and colour.</li>
   <li>Play across the join with <span class="ui">Loop</span> off. If there is still a small jump, set <span class="ui">Frames shared with the clip before</span> to 3 or 4.</li>
@@ -251,8 +280,8 @@
 <ol>
   <li>Open <span class="ui">Crop</span> and drag a rectangle round the part the game shows, if it is not the whole picture.</li>
   <li>Set <span class="ui">Scale</span> so that the frames are the size the game needs, or twice that if the game scales them down.</li>
-  <li>Pick <span class="ui">Format</span>: WebP sheet (smaller file) or PNG sheet. The line below says how many columns and rows it becomes and how large the image is.</li>
-  <li>Click <span class="ui">Export</span>.</li>
+  <li>Pick <span class="ui">Format</span>: WebP sheet (smaller file) or PNG sheet. The line below says how many columns and rows it becomes and how large the image is. For Redot, Ogg Theora is a video it plays.</li>
+  <li>Click <span class="ui">Export</span>. The file goes into the project's <code>video</code> folder.</li>
   <li>Read the layout off the file name: <code>smile-sheet-9x9-81f-16fps.webp</code> is 9 columns, 9 rows, 81 frames, 16 frames per second. Frames run left to right, row by row.</li>
 </ol>
 <p>If the line says the sheet is too large for one image, pick a smaller scale or export the animation in parts.</p>
@@ -263,7 +292,7 @@
 <p>You want the next clip to start, or end, on a particular frame of this one.</p>
 <ol>
   <li>Step to the frame. The last frame of a clip is not always the best one: pick a frame where she is still and the mouth is closed.</li>
-  <li>Click <span class="ui">Copy frame</span> and paste it into the generator, or <span class="ui">Save frame</span> to get a PNG file.</li>
+  <li>Click <span class="ui">Copy frame</span> and paste it into the generator. Or, for a PNG file, pick <span class="ui">PNG frame</span> under <span class="ui">Format</span> and click <span class="ui">Export</span>: the save dialog starts in the project's <code>image</code> folder, so that Bloom can work on the frame before it goes back to the generator.</li>
   <li>If you did not pick the last frame, press <kbd>O</kbd> (End here), so that this clip ends where the next one begins.</li>
 </ol>
 </section>
@@ -281,11 +310,12 @@
 <section class="flow" id="flow-project">
 <h3>Come back to it tomorrow</h3>
 <ol>
-  <li>Click <span class="ui">Save project</span> and save the file next to the videos.</li>
-  <li>Another day: select the project file and all its videos in the file manager and drop them on the page together.</li>
-  <li>The sequence is back as it was, with every trim, speed, hold, fade and the crop.</li>
+  <li>Click <span class="ui">Save project</span>. With no project yet, pick one in the list or type a name for a new one and click <span class="ui">Create and use</span>. The clips are copied into the project.</li>
+  <li>Another day: on the start page, pick the project and open Cut; or, in Cut, click <span class="ui">Open project</span> and pick it.</li>
+  <li>The sequence is back as it was, with every trim, speed, hold, fade, colour match and the crop.</li>
 </ol>
-<p>The project names its videos by file name. If a video has been renamed or replaced by one with another number of frames, the page says which file it is missing.</p>
+<p>If a video file in the project's folder has been removed or changed since, the line at the bottom names it, and the clips of that file are left out.</p>
+<p>A project file from the Video Editor names its videos by file name only: open it with <span class="ui">Open file</span>, and then open or drop the videos it asks for.</p>
 </section>
 
 <h2 id="formats">File formats</h2>
@@ -293,12 +323,14 @@
   <tr><th>Format</th><th>What it is</th><th>Pick it when</th></tr>
   <tr><td>MP4</td><td>Video, H.264. Plays everywhere.</td><td>You want to look at the result, send it to someone, or use it in another program.</td></tr>
   <tr><td>WebM</td><td>Video, VP9. Smaller than MP4 at the same quality.</td><td>The video goes on a web page, or size matters.</td></tr>
+  <tr><td>Ogg Theora</td><td>Video, <code>.ogv</code>, made by FFmpeg. Only there when FFmpeg is.</td><td>The video goes into Redot, which plays Theora.</td></tr>
   <tr><td>WebP</td><td>Animated image in full colour. Loops for ever. Small.</td><td>You want an animation that behaves like a picture, in better quality than GIF.</td></tr>
   <tr><td>Lossless WebP</td><td>The same, with every pixel kept. Several times larger.</td><td>The animation will be worked on again and must not lose anything.</td></tr>
   <tr><td>GIF</td><td>Animated image in 256 colours. Loops for ever. At most 50 frames per second.</td><td>The place it goes only takes GIF. Flat, drawn pictures keep well; soft gradients get bands.</td></tr>
-  <tr><td>PNG files</td><td>One picture per frame in a folder you choose, <code>smile-0001.png</code> and up.</td><td>Another tool wants single frames. Files with those names in the folder are replaced.</td></tr>
+  <tr><td>PNG files</td><td>One picture per frame, <code>smile-0001.png</code> and up, in a new folder of their own: <code>frames/smile_1</code> in the project (<code>smile_2</code> the next time), or <code>smile_1</code> in a folder you choose when there is no project. No file is replaced.</td><td>Another tool wants single frames.</td></tr>
   <tr><td>PNG sheet</td><td>Every frame in one image, in a grid.</td><td>A game engine cuts the frames out again.</td></tr>
   <tr><td>WebP sheet</td><td>The same grid as WebP, lossless: the same pixels in about half the file size.</td><td>The game engine reads WebP.</td></tr>
+  <tr><td>PNG frame</td><td>The one frame in the picture, at full size, as the picture shows it. A save dialog asks where, starting in the project's <code>image</code> folder.</td><td>The frame goes on to Bloom, or to the generator as a file.</td></tr>
 </table>
 <p>A sheet can be at most 16383 pixels on a side.</p>
 
@@ -315,8 +347,12 @@
   <tr><td><kbd>Delete</kbd></td><td>Remove the current clip, as the Remove button does.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>Undo.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>Y</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td>Redo.</td></tr>
-  <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>Save the frame shown.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd></td><td>Copy the frame shown.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>O</kbd></td><td>Open file.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd></td><td>Open project.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>Save project.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd></td><td>Save project as.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd></td><td>Export, in the format chosen under Export.</td></tr>
   <tr><td><kbd>Enter</kbd></td><td>In a number box: use the number typed, as leaving the box does. Frame rate, First frame, Last frame, the fade and the crop change at once; the Frames box under Hold waits for Hold this frame.</td></tr>
   <tr><td><kbd>F1</kbd></td><td>Open this page.</td></tr>
 </table>
@@ -326,12 +362,11 @@
 <h2 id="limits">Limits</h2>
 <ul>
   <li><b>No sound.</b> Clips are read as pictures only, and exports are silent.</li>
-  <li><b>Short clips only.</b> Every frame is kept in memory, up to about 3 GB in all. A few dozen clips of some seconds each fit; a film does not. One clip can be at most 7200 frames (a minute at 120 frames per second); a longer file is turned down. So is one whose length the browser cannot tell.</li>
-  <li><b>GIF goes up to 50 frames per second.</b> A GIF counts time in hundredths of a second, and browsers show a frame shorter than two hundredths for a tenth of a second. Above 50 the Export button is off and the line under the format says so.</li>
+  <li><b>Short clips only.</b> Every frame is kept in memory, up to about 3 GB in all. A few dozen clips of some seconds each fit; a film does not. One clip can be at most 7200 frames (a minute at 120 frames per second); a longer file is turned down. So is one whose length Cut cannot tell.</li>
+  <li><b>GIF goes up to 50 frames per second.</b> A GIF counts time in hundredths of a second, and most programs that show GIFs show a frame shorter than two hundredths for a tenth of a second. Above 50 the Export button is off and the line under the format says so.</li>
   <li><b>The first clip decides.</b> The sequence gets the first clip's picture size and frame rate. A clip of another size is scaled to fit, with black bars if its shape differs.</li>
-  <li><b>MP4 is read exactly.</b> For other kinds of video the number of frames is worked out from the frame rate box, so set that first.</li>
-  <li><b>No Ogg Theora.</b> Browsers cannot make it. If a game engine wants <code>.ogv</code>, export MP4 and convert it with FFmpeg: <code>ffmpeg -i in.mp4 -c:v libtheora -q:v 8 out.ogv</code>. A sprite sheet is often the better way into a game.</li>
-  <li><b>Nothing is saved by itself.</b> Closing or reloading the page empties it. Save a project if you want to come back.</li>
+  <li><b>Other kinds of video need FFmpeg to be exact.</b> MP4 is read exactly. Other kinds go through FFmpeg, which counts their frames. Without FFmpeg, the number of frames is worked out from the frame rate box, so set that first; a video Cut cannot play then cannot be opened, and there is no Ogg Theora export.</li>
+  <li><b>Nothing is saved by itself.</b> Save project keeps the work. Leaving Cut (closing the window, or going back to the start page) with changes that were neither saved nor exported asks first.</li>
 </ul>
 
 <h2 id="together">With the other editors</h2>
@@ -340,9 +375,9 @@
 <h3>A talking portrait, start to finish</h3>
 <ol>
   <li><b>The picture.</b> Make the portrait in an image generator.</li>
-  <li><b><a href="../bloom/help.html">Bloom</a>.</b> Brighten the face, tidy small faults, and extend the canvas if the head is cut off. Copy the picture out.</li>
+  <li><b><a href="../bloom/help.html">Bloom</a>.</b> Brighten the face, tidy small faults, and extend the canvas if the head is cut off. Export the picture into the project.</li>
   <li><b>The clips.</b> In an image-to-video model, make one clip per movement from that picture: a blink, a smile, a laugh.</li>
-  <li><b>Cut.</b> Trim each clip to the good part, make loops with <span class="ui">Out and back</span>, match the colours where clips meet, and export a sprite sheet per animation.</li>
+  <li><b>Cut.</b> Open the clips from the generator's folder, trim each to the good part, make loops with <span class="ui">Out and back</span>, match the colours where clips meet, save the project, and export a sprite sheet or an Ogg Theora video per animation. A frame for the next clip goes to the project's <code>image</code> folder with <span class="ui">PNG frame</span>.</li>
   <li><b><a href="../wave/help.html">Wave</a>.</b> Cut and clean the sounds that go with the animations: a laugh, a beep when she appears.</li>
   <li><b>The game.</b> Sprite sheets and sounds go into the game engine.</li>
 </ol>
@@ -350,5 +385,6 @@
 
 </main>
 </div>
+<script src="../../shared/help.js"></script>
 </body>
 </html>

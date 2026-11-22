@@ -25,6 +25,8 @@ test('the start page: projects folder, new project, list, into an editor', async
     assert.equal(await page.locator('#projects-root').textContent(), projects);
     assert.ok(fs.existsSync(projects), 'the folder is made');
     assert.match(await page.locator('#projects-note').textContent(), /No projects yet/);
+    await page.waitForFunction(() => document.activeElement.id === 'project-name'); // the buttons that had it are gone
+    assert.equal(await visible('project-list'), false, 'an empty list draws no stray line');
   });
 
   await t.test('a new project shows in the list, and a name in use is refused', async () => {
@@ -56,6 +58,20 @@ test('the start page: projects folder, new project, list, into an editor', async
     await page.waitForURL('**/editors/bloom/index.html?project=Ada%20skrattar');
     await page.goBack();
     await page.waitForSelector('.project');
+  });
+
+  await t.test('with many projects only the list scrolls, in John\'s window', async () => {
+    for (let i = 1; i <= 24; i++) fs.mkdirSync(path.join(projects, 'Project ' + i + ' ' + 'x'.repeat(i === 7 ? 70 : 0)));
+    await page.reload();
+    await page.waitForFunction(() => document.querySelectorAll('.project').length === 25);
+    const m = await page.evaluate(() => {
+      const list = document.getElementById('project-list');
+      const doc = document.scrollingElement;
+      return { page: [doc.scrollHeight, doc.clientHeight], list: [list.scrollHeight, list.clientHeight] };
+    });
+    // The test window is 1707 × 912 with its frame, a little less inside than John's maximized one.
+    assert.ok(m.page[0] <= m.page[1], 'the page does not scroll: ' + m.page.join(' in '));
+    assert.ok(m.list[0] > m.list[1], 'the list does: ' + m.list.join(' in '));
   });
 
   await t.test('the folder is remembered on the next start', async () => {

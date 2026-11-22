@@ -47,8 +47,14 @@ function projectDir(root, name) {
   if (!clean || clean !== name) throw new Error('"' + name + '" is not a name a project can have');
   const dir = path.join(root, clean);
   if (!Files.inside(root, dir) || dir === path.resolve(root)) throw new Error('"' + name + '" is not a name a project can have');
+  // A project folder that is a link (a junction, a symbolic link) leads out of the projects folder.
+  if (!Files.linkFree(root, dir)) throw new Error(clean + ' is a link to somewhere else, not a project folder');
   return dir;
 }
+
+// A short 8.3 name (PROJEC~1.JSO) is another name for a file Windows already
+// has: it would reach project.json by a side door (security review 2026-11-22).
+const SHORT_NAME = /~\d/;
 
 // Makes a new project folder. A name already in use is refused, not numbered:
 // "Ada skrattar_2" is not what someone who typed "Ada skrattar" asked for.
@@ -65,6 +71,7 @@ function create(root, name) {
 // The editor's own folder in the project, made when it is not there yet.
 function editorDir(root, name, editor) {
   const dir = path.join(projectDir(root, name), folderOf(editor));
+  if (!Files.linkFree(root, dir)) throw new Error('The ' + folderOf(editor) + ' folder in ' + name + ' is a link to somewhere else');
   fs.mkdirSync(dir, { recursive: true });
   return dir;
 }
@@ -73,6 +80,7 @@ function editorDir(root, name, editor) {
 // that is not JSON, or far too large to be a project, throws with a sentence.
 function load(root, name, editor) {
   const file = path.join(projectDir(root, name), folderOf(editor), PROJECT_FILE);
+  if (!Files.linkFree(root, file)) throw new Error('The ' + folderOf(editor) + ' folder in ' + name + ' is a link to somewhere else');
   if (!fs.existsSync(file)) return null;
   if (fs.statSync(file).size > MAX_PROJECT_FILE) throw new Error(PROJECT_FILE + ' in ' + name + ' is too large to be a project');
   try {
@@ -94,11 +102,14 @@ function save(root, name, editor, data) {
 // Windows takes, never project.json (that is load/save's). Throws otherwise.
 function fileIn(root, name, editor, rel) {
   const parts = typeof rel === 'string' ? rel.split(/[\\/]/) : [];
-  if (!parts.length || parts.length > 2 || parts.some((part) => Files.safeName(part) !== part)) {
+  if (!parts.length || parts.length > 2 || parts.some((part) => Files.safeName(part) !== part || SHORT_NAME.test(part))) {
     throw new Error('"' + String(rel) + '" is not a file a project can hold');
   }
   if (parts.length === 1 && parts[0].toLowerCase() === PROJECT_FILE) throw new Error(PROJECT_FILE + ' is written with Save project');
-  return path.join(editorDir(root, name, editor), ...parts);
+  const dir = editorDir(root, name, editor);
+  const file = path.join(dir, ...parts);
+  if (!Files.linkFree(dir, file)) throw new Error('"' + rel + '" in ' + name + ' is a link to somewhere else');
+  return file;
 }
 
 // Writes one of the project's own files whole, replacing what was there (the

@@ -1,4 +1,4 @@
-/* global Seq, History, Settings, Crop, Colour, Project, Naming, Output, Playback, Keys, CutKeys, Yuv, MP4, WebM, Gif, WebP */
+/* global Seq, History, Settings, Crop, Colour, Project, Opening, Naming, Output, Playback, Keys, CutKeys, Yuv, MP4, WebM, Gif, WebP, KajibaProject, KajibaPrints, Session */
 (function () {
   'use strict';
 
@@ -32,16 +32,38 @@
   };
 
   // A clip is { source, frames, first, last, reverse } (see seq.js); several clips
-  // can share one source: { name, frames: ImageBitmap[], width, height, fps }.
+  // can share one source: { name, path, sha256, frames: ImageBitmap[], width,
+  // height, fps }, where `path` is the file on disk it was read from (null for
+  // one that came without a path) and `sha256` that file's content as it was read.
   const state = {
     clips: [],
     pos: 0,          // frame shown, as a position in the whole sequence
     crop: null,      // { x, y, w, h } of the picture that is kept, or null for all of it (see crop.js)
     cropping: false, // the Crop group is open: the picture shows all of itself, with the crop marked
-    pending: null,   // a project that waits for its video files: { project, sources }
+    pending: null,   // a Video Editor project that waits for its video files: { project, name, sources }
+    loading: [],     // sources read for a project that is being opened, not in the sequence yet
+    mark: null,      // the sequence as it was last opened, saved or exported (Project.changed)
+    leftOut: null,   // what Open project left out ({ project, count }, Project.leftOutOf): Save asks before it drops that
     playing: null,
     busy: false,
   };
+
+  // FFmpeg (kajiba.media) is asked once whether it is there.
+  let ffmpegThere = false;
+  const ffmpegCheck = Promise.resolve()
+    .then(() => window.kajiba.media.available())
+    .catch(() => false)
+    .then((there) => { ffmpegThere = !!there; return ffmpegThere; });
+
+  // What the sequence is now, to compare with state.mark.
+  const sequenceNow = () => ({ clips: state.clips, fps: fps(), crop: cropNow() });
+  const markSaved = () => { state.mark = sequenceNow(); };
+  // Whether the sequence has changed since it was opened, saved or exported.
+  const unsaved = () => Project.changed(state.mark, sequenceNow());
+
+  // The sources that must stay in memory whatever happens to the undo steps,
+  // besides the sequence's: those of a project being opened.
+  const heldSources = () => (state.pending ? state.pending.sources : []).concat(state.loading);
 
   // Undo steps are { clips, pos, crop }. The clip lists are never changed in place, so a
   // step is just the old list. `live` is every source whose frames are in memory:
@@ -84,8 +106,8 @@
   // Frees the frames of every source that neither the sequence nor an undo step uses.
   function releaseUnused() {
     const lists = [state.clips].concat(History.steps(history).map((step) => step.clips));
-    // The files read for a project that still waits for the rest of them.
-    if (state.pending) lists.push(state.pending.sources.map((source) => ({ source })));
+    // The files read for a project that still waits for the rest of them, or is being opened.
+    lists.push(heldSources().map((source) => ({ source })));
     for (const source of Seq.unusedSources(live, lists)) {
       source.frames.forEach((f) => f.close());
       live.delete(source);
@@ -107,28 +129,33 @@
   // UNDO_BYTES. Runs on every redraw, which follows every change: what the
   // sequence uses is only known once the change is made.
   function keepUndoInBudget() {
-    const inUse = [state.clips].concat(state.pending ? [state.pending.sources.map((source) => ({ source }))] : []);
+    const inUse = [state.clips, heldSources().map((source) => ({ source }))];
     const fitted = History.fit(history, (steps) => Seq.sourceBytes(steps.map((step) => step.clips), inUse), UNDO_BYTES);
     if (fitted === history) return;
     history = fitted;
     releaseUnused();
   }
 
-  function restore(move, label) {
+  // `target` is the step a move goes to (the end of `undo` or `redo`): an undo
+  // or redo across Open project brings that step's project back (Session.wayBack).
+  function restore(move, target, label) {
     if (state.busy) return;
-    const moved = move(history, snapshot());
+    const before = KajibaProject.current();
+    const moved = move(history, Session.wayBack(snapshot(), target, before));
     if (!moved) return;
     stop();
     history = moved.history;
     state.clips = moved.step.clips;
     state.crop = moved.step.crop || null;
     state.pos = Math.min(moved.step.pos, Math.max(0, total() - 1));
+    const project = Session.projectAfter(moved.step, before);
+    if (project !== before) KajibaProject.setCurrent(project);
     renderAll();
-    setStatus(label);
+    setStatus(Session.saidAfter(label, before, project));
   }
 
-  const undo = () => restore(History.back, 'Undo');
-  const redo = () => restore(History.forward, 'Redo');
+  const undo = () => restore(History.back, history.undo[history.undo.length - 1], 'Undo');
+  const redo = () => restore(History.forward, history.redo[history.redo.length - 1], 'Redo');
 
   // The sequence's own picture: the first clip's size. A crop is given in its pixels.
   function baseSize() {
@@ -469,7 +496,9 @@
     const needs = state.pending
       ? Project.build(state.pending.project, state.pending.sources.concat(state.clips.map((clip) => clip.source))).missing.join(', ')
       : '';
-    $('drop-hint').textContent = needs ? 'Drop ' + needs + ' here, or click Add clips' : 'Drop video clips here, or click Add clips';
+    $('drop-hint').textContent = needs ? 'Drop ' + needs + ' here, or click Open file' : 'Drop video clips here, or click Open file';
+    // Where Save project and Export go.
+    KajibaProject.showIn($('project-name'));
     $('file-name').textContent = needs ? state.pending.name + ' needs ' + needs
       : n ? state.clips.length + (state.clips.length === 1 ? ' clip, ' : ' clips, ') + n + ' frames'
         : 'No clips loaded';
@@ -522,7 +551,6 @@
     $('btn-undo').disabled = state.busy || !history.undo.length;
     $('btn-redo').disabled = state.busy || !history.redo.length;
     $('fps').disabled = state.busy;
-    $('btn-save-frame').disabled = none;
     $('btn-copy-frame').disabled = none;
     $('btn-play').disabled = none;
     $('btn-play').textContent = state.playing ? 'Stop' : 'Play';
@@ -535,15 +563,16 @@
 
     const kind = EXPORTS[$('export-format').value] || EXPORTS.mp4;
     const problem = n ? kind.problem() : '';
-    $('export-scale').disabled = none;
+    $('export-scale').disabled = none || !kind.scaled;
     $('export-format').disabled = state.busy;
     $('btn-export').disabled = none || !!problem;
     $('export-info').textContent = !n ? 'The whole sequence, at the frame rate above.' : problem || kind.info(n);
     trimShown = '';
     listShows = -1; // the list was rebuilt
     $('btn-save-project').disabled = none;
+    $('btn-save-project-as').disabled = none;
     $('btn-open-project').disabled = state.busy;
-    // A project that waits for its video files can be left unopened instead.
+    // A Video Editor project that waits for its video files can be left unopened instead.
     $('btn-open-project').textContent = state.pending ? 'Cancel project' : 'Open project';
     canvas.classList.toggle('cropping', state.cropping);
     renderCrop();
@@ -601,7 +630,8 @@
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => { cleanup(); reject(new Error('The video did not respond')); }, timeoutMs);
       const ok = () => { cleanup(); resolve(); };
-      const fail = () => { cleanup(); reject(new Error('The browser could not read this video')); };
+      // The browser engine does not play this file: FFmpeg may be able to help (readVideo).
+      const fail = () => { cleanup(); reject(Object.assign(new Error('The browser could not read this video'), { unplayable: true })); };
       function cleanup() {
         clearTimeout(timer);
         target.removeEventListener(event, ok);
@@ -615,35 +645,28 @@
   // Bytes of decoded frames in memory; with a clip list, only what those clips use.
   const memoryInUse = (clips) => Seq.heldBytes(clips ? clips.map((clip) => clip.source) : live);
 
-  // Decodes every frame of a file into memory by seeking to the middle of each frame.
-  async function decode(file, onProgress) {
-    let info = null;
-    let settings = null;
-    try {
-      const bytes = await file.arrayBuffer();
-      info = MP4.info(bytes);
-      settings = Settings.parse(MP4.description(bytes));
-    } catch (err) {
-      // Not an MP4 this app can read: the frame rate box decides, below.
-    }
+  // Decodes every frame of a video's bytes into memory by seeking to the middle
+  // of each frame. `header` is the frame count and rate to go by ({ frames, fps },
+  // or null, when the frame rate box decides; see Seq.readPlan).
+  async function decode(name, bytes, header, say) {
     const video = document.createElement('video');
     video.muted = true;
     video.preload = 'auto';
-    const url = URL.createObjectURL(file);
+    const url = URL.createObjectURL(new Blob([bytes]));
     const frames = [];
     try {
       const ready = once(video, 'loadeddata', SEEK_TIMEOUT_MS);
       video.src = url;
       await ready;
       // A header is believed only when it fits how long the video plays (Seq.readPlan).
-      const { count, rate, guessed } = Seq.readPlan(info, video.duration, fps());
-      const bytes = Seq.frameBytes(count, video.videoWidth, video.videoHeight);
+      const { count, rate, guessed } = Seq.readPlan(header, video.duration, fps());
+      const size = Seq.frameBytes(count, video.videoWidth, video.videoHeight);
       // Removed clips kept for undo give way before a new clip is turned down, but
       // only when that makes room: a clip that is too large anyway costs no undo steps.
       // What must stay whatever happens to the undo steps: the sequence, and the
-      // files already read for a project that waits for the rest.
-      const kept = state.clips.concat(state.pending ? state.pending.sources.map((source) => ({ source })) : []);
-      const room = Seq.room(memoryInUse(), memoryInUse(kept), bytes, MEMORY_LIMIT);
+      // files already read for a project that waits for the rest or is being opened.
+      const kept = state.clips.concat(heldSources().map((source) => ({ source })));
+      const room = Seq.room(memoryInUse(), memoryInUse(kept), size, MEMORY_LIMIT);
       if (room === 'drop-history') dropHistory();
       if (room === 'too-large') {
         throw new Error('Too large to keep in memory (' + count + ' frames at ' + video.videoWidth + ' × ' + video.videoHeight + ')');
@@ -653,9 +676,9 @@
         video.currentTime = (n + 0.5) / rate;
         await seeked;
         frames.push(await createImageBitmap(video));
-        onProgress(n + 1, count);
+        say('Reading ' + name + ': frame ' + (n + 1) + ' of ' + count);
       }
-      return { name: file.name, frames, width: video.videoWidth, height: video.videoHeight, fps: rate, guessed, settings };
+      return { name, frames, width: video.videoWidth, height: video.videoHeight, fps: rate, guessed };
     } catch (err) {
       frames.forEach((f) => f.close());
       throw err;
@@ -665,6 +688,47 @@
       URL.revokeObjectURL(url);
     }
   }
+
+  // Reads a video, { name, path, bytes } (path null when it has none), into a
+  // source. A file Cut's own reader does not understand goes through FFmpeg
+  // first when FFmpeg is there (Opening.plan): an MP4 of it to read, and the
+  // exact frame count and rate from its probe. An MP4 the browser engine
+  // cannot play is tried once more that way (Opening.retry).
+  async function readVideo(item, say) {
+    const other = Session.elsewhere(item.name, 'cut'); // a sound or a picture: the editor for it is named
+    if (other) throw new Error(other);
+    let header = null;
+    let settings = null;
+    try {
+      header = MP4.info(item.bytes);
+      settings = Settings.parse(MP4.description(item.bytes));
+    } catch (err) {
+      // Not an MP4 this app can read.
+    }
+    const ffmpeg = await ffmpegCheck;
+    const how = { ffmpeg, path: !!item.path, converted: false };
+    let bytes = item.bytes;
+    const convert = async () => {
+      say('Turning ' + item.name + ' into an MP4 with FFmpeg');
+      header = Opening.header(await window.kajiba.media.probe(item.path)) || header;
+      bytes = await window.kajiba.media.toMp4(item.path);
+      how.converted = true;
+    };
+    if (Opening.plan({ mp4: !!header, ffmpeg, path: !!item.path }) === 'convert') await convert();
+    let source;
+    try {
+      source = await decode(item.name, bytes, header, say);
+    } catch (err) {
+      if (!err.unplayable || !Opening.retry(how)) throw new Error(Opening.failure(err.message, how));
+      await convert();
+      source = await decode(item.name, bytes, header, say);
+    }
+    return { ...source, path: item.path || null, sha256: item.path ? await KajibaPrints.sha256(item.bytes, crypto.subtle) : null, settings, converted: how.converted };
+  }
+
+  // The notes about a source just read, for the status line.
+  const readNotes = (source) => (source.guessed ? [Opening.guessNote(source.name, ffmpegThere)] : [])
+    .concat(source.converted ? [source.name + ' was read through FFmpeg'] : []);
 
   // Reads the video files a waiting project names, and opens the project once
   // every clip in it has its file.
@@ -679,9 +743,10 @@
         notes.push(file.name + ' is not in the project and was left out');
       } else if (!pending.sources.some((s) => s.name === file.name)) {
         try {
-          const source = await decode(file, (done, count) => setStatus('Reading ' + file.name + ': frame ' + done + ' of ' + count));
+          const source = await readVideo(file, setStatus);
           live.add(source);
           pending.sources.push(source);
+          notes.push(...readNotes(source));
         } catch (err) {
           notes.push('Could not read ' + file.name + ': ' + err.message);
         }
@@ -699,6 +764,7 @@
       state.pending = null;
       if (pending.project.fps !== null) setFps(pending.project.fps);
       releaseUnused();
+      markSaved();
       setBusy(false);
       setStatus(['Opened ' + pending.name + ': ' + built.clips.length + (built.clips.length === 1 ? ' clip' : ' clips')].concat(notes).join('. '));
       return;
@@ -708,7 +774,7 @@
     releaseUnused();
     setBusy(false);
     const ask = built.missing.length
-      ? pending.name + ' needs ' + built.missing.join(', ') + '. Add ' + (built.missing.length === 1 ? 'it' : 'them') + ' with Add clips, or drop ' + (built.missing.length === 1 ? 'it' : 'them') + ' on the page'
+      ? pending.name + ' needs ' + built.missing.join(', ') + '. Add ' + (built.missing.length === 1 ? 'it' : 'them') + ' with Open file, or drop ' + (built.missing.length === 1 ? 'it' : 'them') + ' on the page'
       : '';
     setStatus(built.wrong.concat(notes, ask).filter(Boolean).join('. ') + '.', built.wrong.length > 0 || notes.some((n) => n.startsWith('Could not')));
   }
@@ -722,23 +788,35 @@
     setStatus('Left ' + name + ' unopened');
   }
 
-  // Adds video files as clips. A project file among them (.json) is opened
-  // instead, and the videos that come with it or after it go to the project.
-  async function addFiles(files) {
-    if (!files.length) return;
+  // Adds video files as clips: { name, path, bytes } each. A project file among
+  // them (.json) is opened instead: a Video Editor project waits for the videos
+  // that come with it or after it, and Cut's own project.json in the projects
+  // folder opens as Open project would. `notes` are said along with the result.
+  async function addFiles(files, notes = []) {
+    if (!files.length) {
+      if (notes.length) setStatus(notes.join('. ') + '.', true);
+      return;
+    }
     if (state.busy) {
       setStatus('Busy with the job before. Add the files again when it is done.', true);
       return;
     }
-    const projectFile = files.find((file) => /\.json$/i.test(file.name));
+    const projectFile = files.find((file) => Opening.isProjectFile(file.name));
     if (projectFile) {
+      let project;
       try {
-        const project = Project.parse(await projectFile.text());
-        state.pending = { project, name: projectFile.name, sources: [] };
+        project = Project.parse(new TextDecoder().decode(projectFile.bytes));
       } catch (err) {
         setStatus('Could not open ' + projectFile.name + ': ' + err.message, true);
         return;
       }
+      if (project.version === Project.VERSION) {
+        const name = Opening.projectOf(projectFile.path, await window.kajiba.projects.root().catch(() => null));
+        if (name) await openProject(name);
+        else setStatus('Could not open ' + projectFile.name + ': it is a Cut project outside the projects folder. Open projects with Open project.', true);
+        return;
+      }
+      state.pending = { project, name: projectFile.name, sources: [] };
     }
     if (state.pending) {
       await fillProject(files.filter((file) => file !== projectFile));
@@ -746,29 +824,251 @@
     }
     stop();
     setBusy(true);
-    const notes = [];
     const before = snapshot();
     let added = 0;
     for (const file of files) {
       try {
-        const source = await decode(file, (done, count) => setStatus('Reading ' + file.name + ': frame ' + done + ' of ' + count));
+        const source = await readVideo(file, setStatus);
         live.add(source);
         if (!state.clips.length && !source.guessed) setFps(source.fps);
         const { width, height } = size();
         if (state.clips.length && (source.width !== width || source.height !== height)) {
           notes.push(file.name + ' is ' + source.width + ' × ' + source.height + ' and is scaled to fit ' + width + ' × ' + height);
         }
-        if (source.guessed) notes.push(file.name + ': frame count worked out from the frame rate box');
+        notes.push(...readNotes(source));
         state.clips = state.clips.concat({ source, frames: source.frames.length, first: 0, last: source.frames.length - 1, reverse: false });
         added++;
       } catch (err) {
         notes.push('Could not read ' + file.name + ': ' + err.message);
       }
     }
-    if (added) remember(before);
+    if (added) {
+      remember(before);
+      // Clips opened into an empty sequence are not work yet: they are files on disk.
+      if (!before.clips.length) markSaved();
+    }
     setBusy(false);
-    const failed = notes.some((n) => n.startsWith('Could not'));
+    const failed = notes.some((n) => /^Could not|is not a kind of file/.test(n));
     setStatus(['Added ' + added + (added === 1 ? ' clip' : ' clips')].concat(notes).join('. '), failed);
+  }
+
+  // Open file: videos, or a project file, picked in the main process's dialog.
+  async function openFile() {
+    if (state.busy) return;
+    let picked;
+    try {
+      picked = await window.kajiba.files.open({ title: 'Open video files or a project file', multiple: true, filters: Opening.FILTERS });
+    } catch (err) {
+      setStatus('Could not open the file: ' + err.message, true);
+      return;
+    }
+    await addFiles(picked.map((file) => ({ name: file.name, path: file.path, bytes: file.data })));
+  }
+
+  // Files dropped on the page: the main process is handed each one's path, and
+  // refuses a kind of file Cut does not open.
+  async function dropFiles(list) {
+    const files = [];
+    const notes = [];
+    for (const file of list) {
+      const where = await window.kajiba.files.dropped(file).catch(() => null);
+      if (where) files.push({ name: file.name, path: where, bytes: new Uint8Array(await file.arrayBuffer()) });
+      else notes.push(file.name + ' is not a kind of file Cut opens');
+    }
+    await addFiles(files, notes);
+  }
+
+  // Asks for a project in the project box. The page is busy meanwhile, so keys
+  // behind the box do nothing. Resolves to the name, or null.
+  async function askProject(options) {
+    setBusy(true);
+    try {
+      return await KajibaProject.choose(options);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Open project: Cut's project.json in the project's video/ folder. Every file
+  // it names is checked against its fingerprint first; the clips of a file that
+  // is missing or changed are left out, and the status line says which.
+  async function openProject(name) {
+    const projects = window.kajiba.projects;
+    let project;
+    try {
+      const data = await projects.load(name, 'cut');
+      if (!data) {
+        KajibaProject.setCurrent(name);
+        renderAll();
+        setStatus(name + ' has no Cut project yet. Save project saves the sequence there.');
+        return;
+      }
+      project = Project.parse(data);
+      if (project.version !== Project.VERSION) throw new Error('its project.json is from the Video Editor: open it with Open file');
+    } catch (err) {
+      setStatus('Could not open ' + name + ': ' + err.message, true);
+      return;
+    }
+    stop();
+    setBusy(true);
+    const notes = [];
+    try {
+      const folder = await projects.folder(name, 'cut');
+      const files = Project.sortFiles(project, await projects.check(name, 'cut', Project.prints(project)), await window.kajiba.files.list(folder));
+      for (const file of files.ok) {
+        try {
+          const path = KajibaPrints.join(folder, file);
+          const source = await readVideo({ name: file, path, bytes: await window.kajiba.files.read(path) }, setStatus);
+          live.add(source);
+          state.loading.push(source);
+          notes.push(...readNotes(source));
+        } catch (err) {
+          notes.push('Could not read ' + file + ': ' + err.message + '. Its clips were left out');
+        }
+      }
+      const built = Project.buildSome(project, state.loading);
+      const left = Project.leftOut(files, built.wrong);
+      const said = [left].concat(notes).filter(Boolean);
+      if (!built.clips.length) {
+        setStatus('Could not open ' + name + ': ' + (said.join('. ') || 'none of its clips could be read') + '.', true);
+        return;
+      }
+      // Undo brings the sequence back with the project it belonged to.
+      const before = { ...snapshot(), crosses: true, project: KajibaProject.current() };
+      state.clips = built.clips;
+      state.pos = 0;
+      state.crop = project.crop;
+      state.pending = null;
+      if (project.fps !== null) setFps(project.fps);
+      state.loading = [];
+      remember(before);
+      KajibaProject.setCurrent(name);
+      // With clips left out the sequence is not the saved one: leaving asks, and Save asks before it drops them.
+      state.leftOut = Project.leftOutOf(name, project, built.clips);
+      if (!state.leftOut) markSaved();
+      else renderAll();
+      setStatus(['Opened ' + name + ': ' + built.clips.length + (built.clips.length === 1 ? ' clip' : ' clips')].concat(said).join('. '), said.length > 0);
+    } catch (err) {
+      setStatus('Could not open ' + name + ': ' + err.message, true);
+    } finally {
+      state.loading = [];
+      releaseUnused();
+      setBusy(false);
+    }
+  }
+
+  // Open project from the button or Ctrl+Shift+O. While a Video Editor project
+  // waits for its videos, the button leaves it unopened instead.
+  async function chooseAndOpen() {
+    if (state.busy) return;
+    if (state.pending) {
+      cancelProject();
+      return;
+    }
+    const name = await askProject({ title: 'Open which project?', allowNew: false });
+    if (name) await openProject(name);
+  }
+
+  // Asks, in a box in the page (no window of the system's), whether the Cut
+  // sequence in project `name` may be replaced. Resolves to true for Replace;
+  // Cancel and Escape give false. The page is busy meanwhile.
+  // The box is the suite's (shared/project-ui.js); the page is busy while it is open.
+  async function askReplace(name) {
+    setBusy(true);
+    try {
+      return await KajibaProject.askReplace({
+        title: 'Replace the Cut sequence in ' + name + '?',
+        text: name + ' already has a sequence from Cut. Saving replaces it with this one; the video files in its folder stay.',
+        replaceTitle: 'Save this sequence in ' + name + ' in place of the one there',
+        cancelTitle: 'Save nothing: both sequences stay as they are (Escape)',
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Asks whether to save into `name`, which was opened with `count` clips left
+  // out: saving writes the sequence without them. The suite's box; busy meanwhile.
+  async function askDropClips(name, count) {
+    setBusy(true);
+    try {
+      const clips = count === 1 ? '1 clip' : count + ' clips';
+      return await KajibaProject.askReplace({
+        title: 'Save ' + name + ' without the clips left out?',
+        text: clips + ' of ' + name + ' were left out when it was opened, because their files are missing or changed. Saving replaces its sequence with this one, without them. To keep them, put the files back and open the project again.',
+        replaceTitle: 'Save this sequence in ' + name + ', without the ' + clips + ' left out',
+        cancelTitle: 'Save nothing: the project keeps its ' + clips + ' (Escape)',
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // The fingerprints of the files a project's Cut folder already holds, from its
+  // project.json, so copyIn need not copy them again.
+  async function knownFiles(name) {
+    try {
+      const data = await window.kajiba.projects.load(name, 'cut');
+      return data ? Project.prints(Project.parse(data)) : [];
+    } catch (err) {
+      return []; // a project.json that cannot be read is written over below
+    }
+  }
+
+  // Save project: copies every clip's video file into the project's video/
+  // folder (each once; copyIn knows what is there) and writes project.json with
+  // their fingerprints. With no project, or `as` another one, it asks first.
+  async function saveProject(as) {
+    if (state.busy || !total()) return;
+    stop();
+    let name = as ? null : KajibaProject.current();
+    if (!name) {
+      name = await askProject({ title: as ? 'Save as which project?' : 'Save to which project?' });
+      // A Cut sequence already in the project picked is replaced only on a yes.
+      const listed = name ? await window.kajiba.projects.list().catch(() => []) : [];
+      if (!name || (Session.asksBeforeReplace('cut', name, KajibaProject.current(), listed) && !(await askReplace(name)))) {
+        setStatus('Not saved');
+        return;
+      }
+    }
+    if (Project.dropsClips(state.leftOut, name) && !(await askDropClips(name, state.leftOut.count))) {
+      setStatus('Not saved');
+      return;
+    }
+    setBusy(true);
+    try {
+      const projects = window.kajiba.projects;
+      const sources = Array.from(new Set(state.clips.map((clip) => clip.source)));
+      const pathless = sources.filter((source) => !source.path).map((source) => source.name);
+      if (pathless.length) throw new Error(pathless.join(', ') + ' did not come from a file on disk, so it cannot be copied into the project');
+      const folder = await projects.folder(name, 'cut');
+      const known = await knownFiles(name);
+      const prints = new Map();
+      const copied = [];
+      const notes = [];
+      for (const source of sources) {
+        setStatus('Copying ' + source.name + ' into ' + name);
+        const print = await projects.copyIn(name, 'cut', source.path, known);
+        known.push(print);
+        prints.set(source, print);
+        if (print.copied) copied.push(print.name);
+        if (source.sha256 && print.sha256 !== source.sha256) {
+          notes.push(source.name + ' has changed on disk since it was opened: the project holds it as it is now');
+        } else {
+          source.path = KajibaPrints.join(folder, print.name); // the copy is the same file: later saves start from it
+        }
+      }
+      await projects.save(name, 'cut', Project.make({ clips: state.clips, fps: fps(), crop: cropNow(), printFor: (source) => prints.get(source) }));
+      KajibaProject.setCurrent(name);
+      if (state.leftOut && state.leftOut.project === name) state.leftOut = null; // the project holds this sequence now
+      markSaved();
+      const count = state.clips.length + (state.clips.length === 1 ? ' clip' : ' clips');
+      setStatus(['Saved ' + name + ': ' + count + (copied.length ? ', copied in ' + copied.join(', ') : '')].concat(notes).join('. '), notes.length > 0);
+    } catch (err) {
+      setStatus('Could not save the project: ' + err.message, true);
+    } finally {
+      setBusy(false);
+    }
   }
 
   // ---------- playback ----------
@@ -911,52 +1211,40 @@
     return new Promise((resolve) => out.toBlob((blob) => resolve({ blob, name }), 'image/png'));
   }
 
-  // Asks where a file goes. The save dialog only opens within a few seconds of a
-  // click or key press, so an export asks before it starts working, not after.
-  // Returns null when the dialog was cancelled.
-  async function pickTarget(name, description, mime, ext) {
-    if (window.showSaveFilePicker) {
-      try {
-        const handle = await window.showSaveFilePicker({
-          suggestedName: name,
-          types: [{ description, accept: { [mime]: ['.' + ext] } }],
-        });
-        return { handle };
-      } catch (err) {
-        if (err.name === 'AbortError') return null;
-        // No dialog to be had here: a plain download instead.
-      }
-    }
-    return { download: name };
+  const bytesOf = async (blob) => new Uint8Array(await blob.arrayBuffer());
+
+  // Writes a finished export: into the project's video/ folder with no dialog,
+  // as a new file (a taken name gets a number), or, with no project, where the
+  // save dialog says. Returns what to call it in the status line, or null when
+  // the dialog was cancelled.
+  async function deliver(name, blob, description, ext) {
+    const data = await bytesOf(blob);
+    const project = KajibaProject.current();
+    if (project) return (await window.kajiba.projects.export(project, 'cut', name, data)) + ' in ' + project;
+    return window.kajiba.files.saveAs({ title: 'Export', suggestedName: name, filters: [{ name: description, extensions: [ext] }], data });
   }
 
-  // Writes the file where pickTarget said, and returns what to call it in the
-  // status line. A write that fails is thrown, not hidden behind a download.
-  async function writeTarget(target, blob) {
-    if (target.handle) {
-      const w = await target.handle.createWritable();
-      await w.write(blob);
-      await w.close();
-      return target.handle.name;
-    }
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = target.download;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-    return target.download + ' to the downloads folder';
-  }
-
-  async function saveFrame() {
-    if (state.busy) return;
+  // The frame shown as a PNG file, an export of its own: the save dialog starts
+  // in the project's image/ folder, so the frame can go on to Bloom.
+  async function exportFrame() {
+    if (state.busy || !total()) return;
     stop();
-    const frame = await framePng();
-    if (!frame || !frame.blob) return;
+    setBusy(true);
     try {
-      const target = await pickTarget(frame.name, 'PNG image', 'image/png', 'png');
-      if (target) setStatus('Saved ' + await writeTarget(target, frame.blob));
+      const frame = await framePng();
+      const project = KajibaProject.current();
+      const saved = await window.kajiba.files.saveAs({
+        title: 'Save the frame shown',
+        suggestedName: frame.name,
+        defaultDir: project ? await window.kajiba.projects.folder(project, 'bloom') : undefined,
+        filters: [{ name: 'PNG image', extensions: ['png'] }],
+        data: await bytesOf(frame.blob),
+      });
+      setStatus(saved ? 'Saved ' + saved : 'Export cancelled');
     } catch (err) {
       setStatus('Could not save the frame: ' + err.message, true);
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -1122,47 +1410,61 @@
     return { blob, name: sheetName(format), grid, frameWidth, frameHeight };
   }
 
-  // Runs one export: the save dialog first, then build() returns { blob, note }.
-  // Nothing can change while it runs, so the name and the note still fit the file.
-  async function runExport(name, build, description, mime, ext) {
+  // Runs one export: build() returns { blob, note }, and deliver() writes it
+  // (into the project, or where the save dialog says). Nothing can change while
+  // it runs, so the name and the note still fit the file. Nothing is written
+  // until the file is whole, and never over another file.
+  async function runExport(name, build, description, ext) {
     if (state.busy || !total()) return;
     stop();
     setBusy(true);
-    let target = null;
     try {
-      target = await pickTarget(name, description, mime, ext);
-      if (!target) {
+      const made = await build();
+      const saved = await deliver(name, made.blob, description, ext);
+      if (!saved) {
         setStatus('Export cancelled');
         return;
       }
-      const made = await build();
-      const saved = await writeTarget(target, made.blob);
+      markSaved();
       setStatus('Exported ' + saved + ' (' + made.note + ', ' + Output.megabytes(made.blob.size) + ')');
     } catch (err) {
-      // The save dialog creates a new file empty; a file that was there is left as
-      // it was until the write is done.
-      const left = target && target.handle ? '. If ' + target.handle.name + ' is a new file, it may be empty.' : '';
-      setStatus('Export failed: ' + err.message + left, true);
+      setStatus('Export failed: ' + err.message, true);
     } finally {
       setBusy(false);
     }
   }
 
-  // Saves the clip list as a project file. The videos are not in it: the file
-  // names them, and asks for them when it is opened.
-  async function saveProject() {
-    if (state.busy || !total()) return;
-    stop();
-    const text = JSON.stringify(Project.make({ clips: state.clips, fps: fps(), crop: cropNow() }), null, 2);
-    const name = Naming.project(firstName());
+  // Encodes the whole sequence as Ogg Theora, which Redot plays: FFmpeg in the
+  // main process takes each frame's RGBA as paintAt draws it (with crop, scale,
+  // fades and colour, as every other export).
+  async function buildTheora(onProgress) {
+    const n = total();
+    const { width, height } = outSize();
+    if (!n) throw new Error('There is nothing to export');
+    const theora = window.kajiba.media.theora;
+    const id = await theora.start({ width, height, fps: fps() });
+    const sheet = new OffscreenCanvas(width, height);
+    const ctx = sheet.getContext('2d', { willReadFrequently: true });
+    ctx.imageSmoothingQuality = 'high';
     try {
-      const target = await pickTarget(name, 'Cut project', 'application/json', 'json');
-      if (!target) return;
-      const saved = await writeTarget(target, new Blob([text], { type: 'application/json' }));
-      setStatus('Saved ' + saved + '. It holds the clip list, not the videos: keep the video files.');
+      for (let i = 0; i < n; i++) {
+        paintAt(ctx, 0, 0, width, height, Seq.locate(state.clips, i));
+        const rgba = ctx.getImageData(0, 0, width, height).data;
+        await theora.frame(id, new Uint8Array(rgba.buffer, rgba.byteOffset, rgba.byteLength));
+        if (onProgress) onProgress(i + 1, n);
+      }
+      return new Blob([await theora.finish(id)], { type: 'video/ogg' });
     } catch (err) {
-      setStatus('Could not save the project: ' + err.message, true);
+      await theora.cancel(id).catch(() => {});
+      throw err;
     }
+  }
+
+  function exportTheora() {
+    return runExport(Naming.edit(firstName(), 'ogv'), async () => ({
+      blob: await buildTheora((done, n) => setStatus('Encoding frame ' + done + ' of ' + n)),
+      note: framesNote() + ', Theora',
+    }), 'Ogg Theora video', 'ogv');
   }
 
   const framesNote = () => {
@@ -1175,14 +1477,14 @@
     return runExport(Naming.edit(firstName(), format), async () => ({
       blob: await buildVideo(format, (done, n) => setStatus('Encoding frame ' + done + ' of ' + n)),
       note: framesNote(),
-    }), kind.label + ' video', kind.mime, format);
+    }), kind.label + ' video', format);
   }
 
   function exportGif() {
     return runExport(Naming.edit(firstName(), 'gif'), async () => ({
       blob: await buildGif((what, done, n) => setStatus(what + ' ' + done + ' of ' + n)),
       note: framesNote(),
-    }), 'GIF animation', 'image/gif', 'gif');
+    }), 'GIF animation', 'gif');
   }
 
   function exportSheet(format) {
@@ -1194,7 +1496,7 @@
         blob: sheet.blob,
         note: sheet.grid.cols + ' columns, ' + sheet.grid.rows + ' rows, ' + total() + ' frames of ' + sheet.frameWidth + ' × ' + sheet.frameHeight,
       };
-    }, kind.label + ' image', kind.mime, kind.ext);
+    }, kind.label + ' image', kind.ext);
   }
 
   // Encodes the whole sequence as an animated WebP: the browser makes a still
@@ -1222,30 +1524,32 @@
     return runExport(Naming.edit(firstName(), 'webp'), async () => ({
       blob: await buildWebp(lossless, (done, n) => setStatus('Encoding frame ' + done + ' of ' + n)),
       note: framesNote() + (lossless ? ', lossless' : ''),
-    }), 'WebP animation', 'image/webp', 'webp');
+    }), 'WebP animation', 'webp');
   }
 
   const frameFileName = (i, n) => Naming.frameFile(firstName(), i, n);
 
-  // Saves every frame of the sequence as its own PNG file in a folder the user
-  // picks. The folder is asked for first, while the click still counts.
+  // Saves every frame of the sequence as its own PNG file, in a new folder of
+  // its own: frames/<name>_1 (then _2, ...) in the project's video/ folder, or,
+  // with no project, <name>_1 in a folder the user picks. No file is replaced.
   async function exportFrames() {
     if (state.busy || !total()) return;
-    if (!window.showDirectoryPicker) {
-      setStatus('This browser cannot save into a folder. A sprite sheet holds the same frames in one file.', true);
-      return;
-    }
     stop();
     setBusy(true);
     let saved = 0;
     try {
-      let folder;
-      try {
-        folder = await window.showDirectoryPicker({ mode: 'readwrite' });
-      } catch (err) {
-        if (err.name !== 'AbortError') throw err;
-        setStatus('Export cancelled');
-        return;
+      const base = Naming.base(firstName());
+      const project = KajibaProject.current();
+      let dir;
+      if (project) {
+        dir = await window.kajiba.projects.exportFolder(project, 'cut', base);
+      } else {
+        const chosen = await window.kajiba.files.chooseFolder({ title: 'Export the PNG files into which folder?' });
+        if (!chosen) {
+          setStatus('Export cancelled');
+          return;
+        }
+        dir = await window.kajiba.files.numberedFolder(chosen, base);
       }
       const n = total();
       const { width, height } = outSize();
@@ -1255,15 +1559,12 @@
       for (let i = 0; i < n; i++) {
         const at = Seq.locate(state.clips, i);
         paintAt(ctx, 0, 0, width, height, at);
-        const blob = await sheet.convertToBlob({ type: 'image/png' });
-        const file = await folder.getFileHandle(frameFileName(i, n), { create: true });
-        const w = await file.createWritable();
-        await w.write(blob);
-        await w.close();
+        await window.kajiba.files.writeNew(dir, frameFileName(i, n), await bytesOf(await sheet.convertToBlob({ type: 'image/png' })));
         saved++;
         setStatus('Saving frame ' + saved + ' of ' + n);
       }
-      setStatus('Exported ' + n + ' PNG files of ' + width + ' × ' + height + ' to ' + folder.name
+      markSaved();
+      setStatus('Exported ' + n + ' PNG files of ' + width + ' × ' + height + ' to ' + dir
         + ' (' + frameFileName(0, n) + ' to ' + frameFileName(n - 1, n) + ')');
     } catch (err) {
       setStatus('Export failed after ' + saved + ' files: ' + err.message, true);
@@ -1284,42 +1585,55 @@
     return 'Every frame in one image, row by row: ' + grid.cols + ' × ' + grid.rows + ' frames, ' + grid.width + ' × ' + grid.height + '.';
   };
   const none = () => '';
+  // `scaled`: the Scale list applies to it.
   const EXPORTS = {
-    mp4: { run: () => exportVideo('mp4'), problem: none, info: (n) => framesInfo(n) + ', H.264.' },
-    webm: { run: () => exportVideo('webm'), problem: none, info: (n) => framesInfo(n) + ', VP9.' },
-    webp: { run: () => exportWebp(false), problem: none, info: (n) => framesInfo(n) + '. Full colour, small files; loops forever.' },
-    'webp-lossless': { run: () => exportWebp(true), problem: none, info: (n) => framesInfo(n) + '. Every pixel kept, large files; loops forever.' },
-    gif: { run: exportGif, problem: () => Gif.rateProblem(fps()), info: (n) => framesInfo(n) + ', 256 colours; loops forever.' },
+    mp4: { run: () => exportVideo('mp4'), scaled: true, problem: none, info: (n) => framesInfo(n) + ', H.264.' },
+    webm: { run: () => exportVideo('webm'), scaled: true, problem: none, info: (n) => framesInfo(n) + ', VP9.' },
+    ogv: {
+      run: exportTheora,
+      scaled: true,
+      problem: () => (ffmpegThere ? '' : 'Ogg Theora needs FFmpeg, which is not there.'),
+      info: (n) => framesInfo(n) + ', Theora, which Redot plays.',
+    },
+    webp: { run: () => exportWebp(false), scaled: true, problem: none, info: (n) => framesInfo(n) + '. Full colour, small files; loops forever.' },
+    'webp-lossless': { run: () => exportWebp(true), scaled: true, problem: none, info: (n) => framesInfo(n) + '. Every pixel kept, large files; loops forever.' },
+    gif: { run: exportGif, scaled: true, problem: () => Gif.rateProblem(fps()), info: (n) => framesInfo(n) + ', 256 colours; loops forever.' },
     frames: {
       run: exportFrames,
+      scaled: true,
       problem: none,
       info: (n) => {
         const { width, height } = outSize();
         // A long clip name is cut here; the files get the whole name.
-        const first = frameFileName(0, n);
-        const shown = Naming.shorten(first, 28);
-        return n + ' PNG files of ' + width + ' × ' + height + ' in a folder you choose, ' + shown + ' and up. Files with those names are replaced.';
+        const shown = Naming.shorten(frameFileName(0, n), 28);
+        return n + ' PNG files of ' + width + ' × ' + height + ', ' + shown + ' and up, in a new folder '
+          + (KajibaProject.current() ? 'under frames in the project.' : 'in the folder you choose.');
       },
     },
-    'sheet-png': { run: () => exportSheet('png'), problem: sheetProblem, info: sheetInfo },
-    'sheet-webp': { run: () => exportSheet('webp'), problem: sheetProblem, info: (n) => sheetInfo(n) + ' Lossless.' },
+    'sheet-png': { run: () => exportSheet('png'), scaled: true, problem: sheetProblem, info: sheetInfo },
+    'sheet-webp': { run: () => exportSheet('webp'), scaled: true, problem: sheetProblem, info: (n) => sheetInfo(n) + ' Lossless.' },
+    frame: {
+      run: exportFrame,
+      scaled: false,
+      problem: none,
+      info: () => 'The frame shown, at full size. It asks where, starting in the project\'s image folder, for Bloom.',
+    },
   };
 
   // ---------- controls ----------
 
-  $('btn-open').addEventListener('click', () => $('file-input').click());
-  $('file-input').addEventListener('change', (ev) => {
-    const files = Array.from(ev.target.files);
-    ev.target.value = '';
-    addFiles(files);
-  });
+  $('btn-open').addEventListener('click', openFile);
 
   window.addEventListener('dragover', (ev) => { ev.preventDefault(); wrap.classList.add('dragover'); });
   window.addEventListener('dragleave', () => wrap.classList.remove('dragover'));
   window.addEventListener('drop', (ev) => {
     ev.preventDefault();
     wrap.classList.remove('dragover');
-    addFiles(Array.from(ev.dataTransfer.files));
+    if (state.busy) {
+      setStatus('Busy with the job before. Add the files again when it is done.', true);
+      return;
+    }
+    dropFiles(Array.from(ev.dataTransfer.files));
   });
 
   $('btn-play').addEventListener('click', () => (state.playing ? stop() : play()));
@@ -1349,13 +1663,9 @@
 
   // ---------- project and crop ----------
 
-  $('btn-save-project').addEventListener('click', saveProject);
-  $('btn-open-project').addEventListener('click', () => (state.pending ? cancelProject() : $('project-input').click()));
-  $('project-input').addEventListener('change', (ev) => {
-    const files = Array.from(ev.target.files);
-    ev.target.value = '';
-    addFiles(files);
-  });
+  $('btn-save-project').addEventListener('click', () => saveProject(false));
+  $('btn-save-project-as').addEventListener('click', () => saveProject(true));
+  $('btn-open-project').addEventListener('click', chooseAndOpen);
 
   // The Crop group open means the crop is being set: the picture shows all of itself.
   $('crop-group').addEventListener('toggle', () => {
@@ -1454,7 +1764,6 @@
   $('hold-frames').addEventListener('input', renderHoldInfo);
   $('btn-hold').addEventListener('click', holdCurrent);
 
-  $('btn-save-frame').addEventListener('click', saveFrame);
   $('btn-copy-frame').addEventListener('click', copyFrame);
   $('btn-export').addEventListener('click', () => (EXPORTS[$('export-format').value] || EXPORTS.mp4).run());
   $('export-format').addEventListener('change', renderAll);
@@ -1491,8 +1800,10 @@
   const typing = (ev) => (ev.target instanceof HTMLInputElement && ev.target.type === 'number')
     || ev.target instanceof HTMLSelectElement;
   // The controls that need Space for themselves.
+  // The project box (a dialog) keeps every key, so a project's name can have spaces.
   const wantsSpace = (ev) => (ev.target instanceof HTMLInputElement && ev.target.type === 'checkbox')
-    || ev.target instanceof HTMLSelectElement || ev.target.tagName === 'SUMMARY';
+    || ev.target instanceof HTMLSelectElement || ev.target.tagName === 'SUMMARY'
+    || (ev.target instanceof Element && !!ev.target.closest('dialog'));
 
   const numberBox = (ev) => ev.target instanceof HTMLInputElement && ev.target.type === 'number';
   // A button, tick box or heading keeps the focus after a click; Delete there is
@@ -1505,7 +1816,14 @@
 
   // Which shortcut a key press is comes from the table in keys.js; whether it
   // may be taken here is decided below. Space has a listener of its own (onSpace).
+  // The button each file shortcut clicks (from CutKeys.BUTTONS): a button that is
+  // switched off (busy, no clips, an export that cannot be done) does nothing.
+  const FILE_BUTTONS = {};
+  for (const [id, name] of Object.entries(CutKeys.BUTTONS)) if (Keys.FILES[name]) FILE_BUTTONS[name] = id;
+
   window.addEventListener('keydown', (ev) => {
+    // The project box has its own keys (typing a name, Escape).
+    if (ev.target instanceof Element && ev.target.closest('dialog')) return;
     const action = Keys.action(CutKeys.TABLE, ev);
     if (!action || action === 'play') return;
     if (action === 'help') {
@@ -1514,9 +1832,10 @@
       $('btn-help').click();
       return;
     }
-    if (action === 'saveFrame') {
-      ev.preventDefault(); // never the browser's own Save page
-      if (!state.busy && total()) saveFrame();
+    if (FILE_BUTTONS[action]) {
+      // from anywhere, also a number box; never the browser's own Save page
+      ev.preventDefault();
+      if (!state.busy) $(FILE_BUTTONS[action]).click();
       return;
     }
     // Only a number box has an undo of its own to keep.
@@ -1579,22 +1898,41 @@
   window.addEventListener('keydown', onSpace, true);
   window.addEventListener('keyup', onSpace, true);
 
+  // Leaving with a sequence that was neither saved nor exported since it last
+  // changed asks first (Kajiba's main process asks Leave or Stay).
+  window.addEventListener('beforeunload', (ev) => {
+    if (!unsaved()) return;
+    ev.preventDefault();
+    ev.returnValue = '';
+  });
+
   // For trying things from the console and in tests: load a clip without the file
-  // dialog (needs http), and build the export without the save dialog.
+  // dialog (also from a blob URL; it has no path on disk), and build the export
+  // without writing it.
   window.VideoEditor = {
     state,
     addFiles,
-    addUrl: async (url, name) => addFiles([new File([await (await fetch(url)).blob()], name || url.split('/').pop())]),
+    addUrl: async (url, name) => addFiles([{ name: name || url.split('/').pop(), path: null, bytes: new Uint8Array(await (await fetch(url)).arrayBuffer()) }]),
     setPos,
     undo,
     redo,
+    unsaved,
     get history() { return history; },
     buildVideo,
     buildGif,
     buildSheet,
     buildWebp,
+    buildTheora,
     framePng,
+    ready: null, // resolves once the start (FFmpeg asked, the start page's project opened) is done
   };
 
   renderAll();
+  // The project the start page opened Cut with: its project.json opens at once
+  // when there is one; otherwise the project is only remembered for Save.
+  window.VideoEditor.ready = ffmpegCheck.then(() => {
+    renderAll(); // the Theora export waits for the answer
+    const project = KajibaProject.current();
+    return project ? openProject(project) : null;
+  });
 })();

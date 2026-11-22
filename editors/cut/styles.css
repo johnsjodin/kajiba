@@ -35,25 +35,27 @@ header {
 
 h1 { margin: 0; font-size: 16px; font-weight: 600; }
 
-#file-name { color: var(--muted); margin-left: 8px; min-width: 0; max-width: 48ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Where Save project and Export go: the project's name, plain when there is one. */
+#file-name { color: var(--muted); margin-left: 8px; min-width: 0; max-width: 40ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #btn-open-project { min-width: 112px; } /* Open project and Cancel project are the same width */
 
 .spacer { flex: 1; }
 
 .divider { width: 1px; height: 20px; background: var(--border); margin: 0 4px; }
 
+/* Controls have --control-border, 3:1 against the panel, as in Bloom and Wave
+   (UX review 2026-11-22: #353a46 was 1.43:1); --border is for boxes and dividers. */
 button, select, input[type="number"] {
   height: var(--control-h);
   padding: 0 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 5px;
   background: var(--panel-2);
   color: var(--text);
   font: inherit;
 }
 
-/* A field is told apart from the panel by its border alone, so it gets a clearer one. */
-select, input[type="number"], #strip { border-color: var(--control-border); }
+#strip { border-color: var(--control-border); }
 
 /* A link that stands among buttons and looks like one (Help). */
 a.button {
@@ -61,7 +63,7 @@ a.button {
   align-items: center;
   height: var(--control-h);
   padding: 0 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 5px;
   background: var(--panel-2);
   color: var(--text);
@@ -262,9 +264,10 @@ details.group summary {
   user-select: none;
 }
 
-details.group[open] summary { padding-bottom: 2px; }
+/* A heading is as tall open as closed, so the one clicked does not move (UX
+   review 2026-11-22); the 3 px it had less open are taken from the gap below it. */
 details.group[open] { padding-bottom: 10px; }
-details.group > :not(summary) { margin: 8px 10px 0; }
+details.group > :not(summary) { margin: 5px 10px 0; }
 
 /* Four numbers that share one row equally, and never wrap. Without the
    stepping arrows a four-digit number fits. */

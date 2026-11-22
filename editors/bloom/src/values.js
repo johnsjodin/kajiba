@@ -73,7 +73,21 @@
     return Object.prototype.hasOwnProperty.call(SAVE_FORMATS, key) ? SAVE_FORMATS[key] : SAVE_FORMATS.png;
   }
 
-  const api = { SAVE_FORMATS, MAX_BASE_NAME, invisible, number, int, parseHex, rgbToHex, baseName, looksLikeImage, saveFormat, reserved };
+  // The type of a picture file by its name's ending ('' when it is no picture
+  // this app reads): the bytes of a file opened through Kajiba come without one.
+  const TYPE_OF = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', bmp: 'image/bmp', avif: 'image/avif' };
+  function imageType(name) {
+    const m = /\.([a-z0-9]+)$/i.exec(String(name || ''));
+    return m && Object.prototype.hasOwnProperty.call(TYPE_OF, m[1].toLowerCase()) ? TYPE_OF[m[1].toLowerCase()] : '';
+  }
+
+  // The last part of a path, Windows or not: the folder's own name in a status line.
+  function lastPart(where) {
+    const parts = String(where || '').split(/[\\/]+/).filter(Boolean);
+    return parts.length ? parts[parts.length - 1] : '';
+  }
+
+  const api = { SAVE_FORMATS, MAX_BASE_NAME, invisible, number, int, parseHex, rgbToHex, baseName, looksLikeImage, saveFormat, reserved, imageType, lastPart };
   root.Values = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

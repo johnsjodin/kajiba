@@ -10,10 +10,15 @@ body {
   cursor: default;
 }
 
+/* The page fits the window and only the project list scrolls, however many
+   projects there are (UX review 2026-11-22: the page and the list both scrolled). */
 main {
   max-width: 960px;
+  height: 100%;
   margin: 0 auto;
-  padding: 64px 24px;
+  padding: 48px 24px 24px;
+  display: flex;
+  flex-direction: column;
 }
 
 h1 { margin: 0; font-size: 28px; font-weight: 600; }
@@ -61,7 +66,7 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 button:focus-visible, input:focus-visible, .chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 [hidden] { display: none !important; }
 
-#projects { margin-top: 40px; }
+#projects { margin-top: 40px; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 
 .projects-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 h2 { margin: 0; font-size: 18px; font-weight: 600; }
@@ -78,7 +83,8 @@ h2 { margin: 0; font-size: 18px; font-weight: 600; }
   list-style: none;
   margin: 12px 0 0;
   padding: 0;
-  max-height: 46vh;
+  flex: 0 1 auto;
+  min-height: 120px; /* in a very low window the page scrolls instead of the list shrinking away */
   overflow-y: auto;
   border-top: 1px solid var(--border);
 }
