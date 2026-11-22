@@ -4,7 +4,7 @@
 'use strict';
 const path = require('path');
 const { pathToFileURL } = require('url');
-const { app, BrowserWindow, Menu, dialog, net, protocol, shell } = require('electron');
+const { app, BrowserWindow, Menu, dialog, net, protocol, session, shell } = require('electron');
 const { START, fileFor, isAppAddress } = require('./paths.js');
 const Ipc = require('./ipc.js');
 
@@ -24,6 +24,20 @@ protocol.registerSchemesAsPrivileged([
 Menu.setApplicationMenu(null);
 
 const webPreferences = { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: path.join(__dirname, 'preload.js') };
+
+// What a page may load and run: only the app's own files, plus blob: and data:
+// for the pictures, sounds and clips it makes itself. No inline script, no eval,
+// nothing from the net. The pages have none of those, so this only stops what
+// should never happen (security review 2026-11-22).
+const CSP = [
+  "default-src 'self'", "script-src 'self'", "style-src 'self'", "worker-src 'self'", "font-src 'self'",
+  "img-src 'self' blob: data:", "media-src 'self' blob: data:", "connect-src 'self' blob: data:",
+  "object-src 'none'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
+].join('; ');
+
+// The only things a page may ask the browser for: the clipboard (Copy and Paste in Cut and Bloom).
+const ALLOWED_PERMISSIONS = new Set(['clipboard-read', 'clipboard-sanitized-write']);
+const permitted = (permission, url) => ALLOWED_PERMISSIONS.has(permission) && isAppAddress(url);
 
 function guard(contents) {
   // A link out of the app opens in the default browser; inside, only the app's own pages.
@@ -55,6 +69,20 @@ function guard(contents) {
     });
     if (choice === 0) ev.preventDefault();
   });
+  // A page that stopped (out of memory, most likely) says so and goes back to
+  // the start page, instead of leaving a blank window.
+  contents.on('render-process-gone', (ev, details) => {
+    if (details.reason === 'clean-exit') return;
+    const win = BrowserWindow.fromWebContents(contents);
+    if (!win || win.isDestroyed()) return;
+    dialog.showMessageBox(win, {
+      type: 'error',
+      title: 'Kajiba',
+      message: 'The page stopped working',
+      detail: (details.reason === 'oom' ? 'It ran out of memory. ' : 'Reason: ' + details.reason + '. ')
+        + 'What was not saved is lost. Kajiba goes back to the start page.',
+    }).finally(() => { if (!win.isDestroyed()) win.loadURL(START); });
+  });
   // While developing: F12 opens the developer tools (there is no menu to find them in).
   if (!app.isPackaged) {
     contents.on('before-input-event', (ev, input) => {
@@ -81,11 +109,16 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
-  protocol.handle('kajiba', (request) => {
+  protocol.handle('kajiba', async (request) => {
     const file = fileFor(ROOT, request.url);
     if (!file) return new Response('Not found', { status: 404 });
-    return net.fetch(pathToFileURL(file).toString());
+    const response = await net.fetch(pathToFileURL(file).toString());
+    const headers = new Headers(response.headers);
+    headers.set('Content-Security-Policy', CSP);
+    return new Response(response.body, { status: response.status, headers });
   });
+  session.defaultSession.setPermissionRequestHandler((contents, permission, answer, details) => answer(permitted(permission, details.requestingUrl)));
+  session.defaultSession.setPermissionCheckHandler((contents, permission, origin) => permitted(permission, origin + '/'));
   Ipc.register();
   createWindow();
 });

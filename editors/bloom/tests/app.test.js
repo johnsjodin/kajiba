@@ -2485,6 +2485,31 @@ test('the filters are worked out on their own thread, and a newer setting throws
   assert.equal(h.workers.stopped, 2, 'applied: the worker and its copy of the layer are let go');
 });
 
+test('when two runs do not fit in memory together, a newer setting waits for the run under way', async () => {
+  const Work = require('../src/work.js');
+  const need = Work.bytes('filter', 40, 30, { blur: 8 });
+  // Room for one run of this size, not for two: a stopped worker frees its memory only later.
+  const h = start(null, { Work: { ...Work, LIMIT: Math.floor(need * 1.5) } });
+  await h.open(40, 30);
+  const source = bytesOf(h.state.pix.get(1));
+  h.workers.hold = true;
+  h.type('fx-blur', 4, 'input');
+  h.type('fx-blur', 8, 'input');
+  assert.deepEqual([h.workers.started, h.workers.stopped], [1, 0], 'the run for 4 goes on; no second worker');
+  // The messages sent so far (the layer for the worker, then the run for 4), not those they lead to.
+  for (const run of h.workers.queue.splice(0)) run();
+  // That run is done, its answer dropped, and the run for 8 waits in the same worker.
+  assert.deepEqual(pixelOf(h.state.pix.get(1), 17, 12), patternAt(17, 12), 'the answer for 4 is not drawn');
+  assert.equal(h.app.working(), true);
+  assert.equal(h.workers.queue.length, 1, 'the run for 8 is asked for');
+  h.workers.release();
+  h.flush();
+  assert.equal(h.app.working(), false);
+  assert.equal(h.workers.started, 1);
+  const want = Filters.apply(source, 40, 30, { blur: 8 });
+  for (const [x, y] of [[0, 0], [17, 12], [39, 29]]) assert.deepEqual(pixelOf(h.state.pix.get(1), x, y), at(want, 40, x, y), x + ', ' + y);
+});
+
 test('a run that is no longer wanted when it is done is not drawn', async () => {
   const h = start();
   await h.open(40, 30);

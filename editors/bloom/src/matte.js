@@ -178,15 +178,17 @@
       }
       return best;
     };
-    const first = [];
+    // The rings are marked in a typed array, not listed: an image of thin
+    // stripes in the key colour makes nearly every pixel outline, and lists of
+    // that many numbers took gigabytes the memory guard did not count (security
+    // review 2026-11-22).
+    const isFirst = new Uint8Array(n);
     for (let p = 0; p < n; p++) {
       if (mark[p] === 1 || src[p * 4 + 3] === 0 || !touches(p, (q) => mark[q] === 1)) continue;
-      first.push(p);
+      isFirst[p] = 1;
       alpha[p] = unmix(p);
     }
-    const isFirst = new Uint8Array(n);
-    for (const p of first) isFirst[p] = 1;
-    const second = [];
+    // The second ring reads only the first ring's alpha, so its own can be written straight away.
     for (let p = 0; p < n; p++) {
       if (mark[p] === 1 || isFirst[p] || src[p * 4 + 3] === 0) continue;
       let lowest = 1;
@@ -196,9 +198,8 @@
       });
       if (lowest >= RIM_FADED) continue;
       const a = unmix(p);
-      if (a > lowest) second.push([p, a]);
+      if (a > lowest) alpha[p] = a;
     }
-    for (const [p, a] of second) alpha[p] = a;
     return alpha;
   }
 
@@ -291,8 +292,8 @@
   // distance of every pixel (4 bytes) and whether it is within the tolerance
   // (1); from the border inwards, the table of what was reached (1) and the
   // flood fill's stack (4); with a soft edge, the rim's alpha (4) and a mark
-  // for its first ring (1). The lists of rim pixels hold only the outline and
-  // are not counted.
+  // for its first ring (1). Nothing else grows with the image: the rings are
+  // marks in that array, not lists.
   function bytes(width, height, settings) {
     const s = clean(settings);
     const perPixel = 5 + (s.mode === 'edges' ? 5 : 0) + (s.softness > 0 ? 5 : 0);

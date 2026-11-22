@@ -1474,6 +1474,15 @@
   function runOffThread(a) {
     const key = settingsKey(a);
     if (worker && worker.of === a && worker.job && worker.key === key) return true;
+    if (worker && worker.of === a && worker.job && !roomForTwo(a)) {
+      // A stopped worker gives its memory back only once its thread has wound
+      // down, so a new run started now would sit beside the old one. When two
+      // do not fit in Work.LIMIT, the run under way finishes, its answer is
+      // dropped, and the newest settings run then, in the same worker
+      // (security review 2026-11-22).
+      worker.next = true;
+      return true;
+    }
     if (worker && worker.job) stopWorker(); // a run for older settings is thrown away
     const w = workerFor(a);
     if (!w) return false;
@@ -1491,6 +1500,15 @@
     w.job = 0;
     const a = w.of;
     if (a !== adjust) return; // only a net: every end of a shown change stops its worker
+    if (w.next) {
+      // Newer settings came while this run was under way (runOffThread): this
+      // answer is for older ones, so the newest run now instead.
+      w.next = false;
+      if (w.key !== settingsKey(a)) {
+        runOffThread(a);
+        return;
+      }
+    }
     if (answer.error) {
       if (a.applying) {
         a.applying = false;
@@ -1526,6 +1544,11 @@
     a.applying = false;
     setBusy(false);
     if (a === adjust) settleAdjust();
+  }
+
+  // Whether a run for `a`'s settings and one more of the same size fit in Work.LIMIT together.
+  function roomForTwo(a) {
+    return Work.bytes(a.kind, a.source.width, a.source.height, SHOWN[a.kind].take()) * 2 <= Work.LIMIT;
   }
 
   // A run that would need more memory than Work.LIMIT is refused before it
