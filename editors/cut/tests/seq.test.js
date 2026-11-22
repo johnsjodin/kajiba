@@ -604,3 +604,129 @@ test('sourceBytes counts each source once, and leaves out the ones still in use'
   assert.strictEqual(Seq.sourceBytes(lists, [[use(a)], [use(b)]]), 0);
   assert.strictEqual(Seq.sourceBytes([], []), 0);
 });
+
+test('frameBytes is four bytes a pixel, and heldBytes counts each source once', () => {
+  assert.strictEqual(Seq.frameBytes(3, 4, 5), 240);
+  assert.strictEqual(Seq.frameBytes(81, 832, 480), 129392640);
+  const a = { frames: new Array(2), width: 10, height: 20 }; // 1600 bytes
+  const b = { frames: new Array(1), width: 3, height: 3 };   // 36 bytes
+  assert.strictEqual(Seq.heldBytes([a, a, b]), 1636);
+  assert.strictEqual(Seq.heldBytes(new Set([a])), 1600);
+  assert.strictEqual(Seq.heldBytes([]), 0);
+});
+
+test('fadeTyped reads a fade from its box, and an empty or non-numeric box is no fade', () => {
+  const c = clip(10);
+  assert.strictEqual(Seq.fadeTyped(c, '4').fade, 4);
+  assert.strictEqual(Seq.fadeTyped(c, ' 3 ').fade, 3);
+  assert.strictEqual(Seq.fadeTyped(c, '2.6').fade, 3);
+  assert.strictEqual(Seq.fadeTyped(c, '-3').fade, 0);
+  assert.strictEqual(Seq.fadeTyped(c, '0').fade, 0);
+  assert.strictEqual(Seq.fadeTyped(c, '1e5').fade, Seq.MAX_FADE);
+  for (const text of ['', '   ', 'abc', '4 frames', 'NaN', 'Infinity']) assert.strictEqual(Seq.fadeTyped(c, text), null, JSON.stringify(text));
+  assert.strictEqual(c.fade, undefined, 'the clip itself is not changed');
+});
+
+test('clipEdge: Up goes to the start of the clip, then the start of the one before', () => {
+  const clips = [clip(10), clip(6), clip(8)]; // starts 0, 10, 16; ends 9, 15, 23
+  assert.strictEqual(Seq.clipEdge(clips, 12, -1), 10);
+  assert.strictEqual(Seq.clipEdge(clips, 10, -1), 0);
+  assert.strictEqual(Seq.clipEdge(clips, 20, -1), 16);
+  assert.strictEqual(Seq.clipEdge(clips, 16, -1), 10);
+  assert.strictEqual(Seq.clipEdge(clips, 5, -1), 0);
+  assert.strictEqual(Seq.clipEdge(clips, 0, -1), 0, 'the first frame of the first clip stays');
+});
+
+test('clipEdge: Down goes to the end of the clip, then the end of the next', () => {
+  const clips = [clip(10), clip(6), clip(8)];
+  assert.strictEqual(Seq.clipEdge(clips, 0, 1), 9);
+  assert.strictEqual(Seq.clipEdge(clips, 9, 1), 15);
+  assert.strictEqual(Seq.clipEdge(clips, 12, 1), 15);
+  assert.strictEqual(Seq.clipEdge(clips, 15, 1), 23);
+  assert.strictEqual(Seq.clipEdge(clips, 23, 1), 23, 'the last frame of the last clip stays');
+});
+
+test('clipEdge: a clip that fades in starts where its fade starts', () => {
+  // The second clip fades in over 4 frames: starts 0, 6, 16; ends 9, 15, 25.
+  const clips = [clip(10), Seq.withFade(clip(10), 4), clip(10)];
+  assert.deepStrictEqual(Seq.starts(clips), [0, 6, 16]);
+  assert.strictEqual(Seq.clipEdge(clips, 7, -1), 6, 'inside the fade the clip fading in is the clip');
+  assert.strictEqual(Seq.clipEdge(clips, 6, -1), 0);
+  assert.strictEqual(Seq.clipEdge(clips, 3, -1), 0);
+  assert.strictEqual(Seq.clipEdge(clips, 0, 1), 9, 'the first clip ends inside the fade');
+  assert.strictEqual(Seq.clipEdge(clips, 9, 1), 15, 'and from there Down goes on to the end of the next');
+  assert.strictEqual(Seq.clipEdge(clips, 6, 1), 15);
+  assert.strictEqual(Seq.clipEdge(clips, 15, 1), 25);
+  assert.strictEqual(Seq.clipEdge(clips, 20, -1), 16);
+  assert.strictEqual(Seq.clipEdge(clips, 16, -1), 6);
+});
+
+test('clipEdge with one clip goes to its ends, and gives null outside the sequence', () => {
+  const one = [clip(5)];
+  assert.strictEqual(Seq.clipEdge(one, 3, -1), 0);
+  assert.strictEqual(Seq.clipEdge(one, 3, 1), 4);
+  assert.strictEqual(Seq.clipEdge(one, 0, -1), 0);
+  assert.strictEqual(Seq.clipEdge(one, 4, 1), 4);
+  assert.strictEqual(Seq.clipEdge([], 0, 1), null);
+  assert.strictEqual(Seq.clipEdge(one, 5, -1), null);
+  assert.strictEqual(Seq.clipEdge(one, -1, 1), null);
+});
+
+test('clipEdge follows speed, holds and a reversed clip', () => {
+  // Half speed doubles the clip: 4 frames shown 8 long; a hold is 6 frames.
+  const clips = [Seq.withSpeed(clip(4), 0.5), clip(10, { first: 2, last: 4, reverse: true })];
+  const held = Seq.holdAt(clips, 1, 3, 6).clips; // [slowed 8], [4], [3 held 6], [2]
+  assert.deepStrictEqual(Seq.starts(held), [0, 8, 9, 15]);
+  assert.strictEqual(Seq.clipEdge(held, 0, 1), 7);
+  assert.strictEqual(Seq.clipEdge(held, 7, 1), 8);
+  assert.strictEqual(Seq.clipEdge(held, 8, 1), 14);
+  assert.strictEqual(Seq.clipEdge(held, 12, -1), 9);
+  assert.strictEqual(Seq.clipEdge(held, 15, -1), 9);
+});
+
+test('describe says which frames a clip uses, and how', () => {
+  assert.strictEqual(Seq.describe([clip(81)], 0), '81 frames');
+  assert.strictEqual(Seq.describe([clip(81, { first: 10, last: 59, reverse: true })], 0), 'frames 11 to 60 of 81, backwards');
+  assert.strictEqual(Seq.describe([Seq.withSpeed(clip(20), 2)], 0), '20 frames, 200% speed');
+  assert.strictEqual(Seq.describe([Seq.withSpeed(clip(20, { first: 1 }), 0.25)], 0), 'frames 2 to 20 of 20, 25% speed');
+  assert.strictEqual(Seq.describe([clip(10), Seq.withFade(clip(10), 1)], 1), '10 frames, fades in over 1 frame');
+  assert.strictEqual(Seq.describe([clip(10), Seq.withFade(clip(10, { reverse: true }), 3)], 1), '10 frames, backwards, fades in over 3 frames');
+  assert.strictEqual(Seq.describe([clip(10), Seq.withFade(clip(10), 30)], 1), '10 frames, fades in over 5 frames', 'the fade that fits, not the one asked for');
+  assert.strictEqual(Seq.describe([clip(10, { colour: { gain: [1, 1, 1], offset: [4, 0, 0] } })], 0), '10 frames, colour matched');
+  assert.strictEqual(Seq.describe([clip(10, { fade: 4 })], 0), '10 frames', 'the first clip has nothing to fade from');
+});
+
+test('describe says which frame a hold holds, and for how long', () => {
+  const held = Seq.holdAt([clip(49)], 0, 20, 8).clips;
+  assert.strictEqual(Seq.describe(held, 0), 'frames 1 to 20 of 49');
+  assert.strictEqual(Seq.describe(held, 1), 'frame 21 of 49, held for 8 frames');
+  assert.strictEqual(Seq.describe(held, 2), 'frames 22 to 49 of 49');
+  const faded = [clip(10), Seq.withFade(held[1], 2)];
+  assert.strictEqual(Seq.describe(faded, 1), 'frame 21 of 49, held for 8 frames, fades in over 2');
+});
+
+test('fadeNote says what the fade does, or why there is none', () => {
+  const mixes = 'Mixes the end of the clip before into the start of this one.';
+  assert.strictEqual(Seq.fadeNote([], -1), mixes);
+  assert.strictEqual(Seq.fadeNote([clip(10)], 3), mixes);
+  assert.strictEqual(Seq.fadeNote([clip(10), clip(10)], 0), 'The first clip has no clip before it to fade from.');
+  assert.strictEqual(Seq.fadeNote([clip(1), clip(10)], 1), 'One of the two clips is too short to share a frame.');
+  assert.strictEqual(Seq.fadeNote([clip(10), Seq.withFade(clip(4), 3)], 1), 'Only 2 fit: a fade is at most half of each of the two clips.');
+  assert.strictEqual(Seq.fadeNote([clip(10), Seq.withFade(clip(4), 2)], 1), 'Fades in from the clip before over 2 frames. The sequence is 2 shorter.');
+  assert.strictEqual(Seq.fadeNote([clip(10), Seq.withFade(clip(4), 1)], 1), 'Fades in from the clip before over 1 frame. The sequence is 1 shorter.');
+  assert.strictEqual(Seq.fadeNote([clip(10), clip(12)], 1), mixes.slice(0, -1) + '. Up to 5 frames here.');
+});
+
+test('matchFrames: the first frame this clip shows against the last the clip before shows', () => {
+  assert.deepStrictEqual(Seq.matchFrames([clip(10), clip(10, { first: 2, last: 7 })], 1), { frame: 2, before: 0, beforeFrame: 9 });
+  assert.deepStrictEqual(Seq.matchFrames([clip(10, { reverse: true }), clip(10, { first: 2, last: 7, reverse: true })], 1), { frame: 7, before: 0, beforeFrame: 0 });
+  assert.deepStrictEqual(Seq.matchFrames([Seq.withSpeed(clip(10), 2), clip(5), clip(6, { first: 1 })], 2), { frame: 1, before: 1, beforeFrame: 4 });
+  assert.deepStrictEqual(Seq.matchFrames([Seq.withSpeed(clip(10), 2), clip(5)], 1), { frame: 0, before: 0, beforeFrame: 8 });
+  assert.strictEqual(Seq.matchFrames([clip(10), clip(10)], 0), null, 'the first clip has nothing to match');
+  assert.strictEqual(Seq.matchFrames([clip(10), clip(10)], 2), null);
+});
+
+test('STEPS are the steps the speeds give, and nothing else', () => {
+  assert.deepStrictEqual(Seq.STEPS, [1, 2, 4]);
+  for (const speed of Seq.SPEEDS) assert.ok(Seq.STEPS.includes(Seq.withSpeed(clip(10), speed).step), String(speed));
+});

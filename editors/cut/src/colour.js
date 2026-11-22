@@ -117,7 +117,16 @@
     return lightWords + ', ' + tintWords + contrastWords;
   }
 
-  const api = { stats, match, valid, clean, same, table, apply, describe, MIN_GAIN, MAX_GAIN, MAX_OFFSET };
+  // The status line after the colour match box was ticked for the clip called
+  // `name`: what match() gave, or that there was nothing to correct (then the
+  // clip keeps no correction and the box goes back to unticked).
+  function matchNote(name, c) {
+    const fixed = clean(c);
+    return fixed ? 'Matched ' + name + ' to the clip before: ' + describe(fixed) + '.'
+      : 'The two clips already match where they meet. Nothing was changed.';
+  }
+
+  const api = { stats, match, valid, clean, same, table, apply, describe, matchNote, MIN_GAIN, MAX_GAIN, MAX_OFFSET };
   root.Colour = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
