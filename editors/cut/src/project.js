@@ -232,7 +232,28 @@
     return mark.clips !== now.clips || mark.fps !== now.fps || JSON.stringify(mark.crop || null) !== JSON.stringify(now.crop || null);
   }
 
-  const api = { APP, VERSION, make, parse, files, prints, sortFiles, leftOut, build, buildSome, changed };
+  // Whether saving into project `chosen` (picked in the project box) must ask
+  // before it replaces a Cut sequence there: `listed` is projects.list(). Saving
+  // into the current project is a plain save and does not ask.
+  function asksBeforeReplace(chosen, current, listed) {
+    if (!chosen || chosen === current) return false;
+    const entry = (listed || []).find((project) => project.name === chosen);
+    return !!entry && Array.isArray(entry.editors) && entry.editors.includes('cut');
+  }
+
+  // Undo across Open project. The step Open project keeps carries the project
+  // that was current before it (`crosses`, `project`). Undoing or redoing to
+  // such a step brings that project back, and the step kept for the way back
+  // (`now`, the snapshot taken as the move is made) carries the project current
+  // now, so the move can be undone in turn. `target` is the step being moved to.
+  function wayBack(now, target, currentProject) {
+    return target && target.crosses ? { ...now, crosses: true, project: currentProject || null } : now;
+  }
+
+  // The project that is current once `step` is shown.
+  const projectAfter = (step, currentProject) => (step && step.crosses ? step.project || null : currentProject || null);
+
+  const api = { APP, VERSION, make, parse, files, prints, sortFiles, leftOut, build, buildSome, changed, asksBeforeReplace, wayBack, projectAfter };
   root.Project = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

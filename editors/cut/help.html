@@ -105,14 +105,14 @@
   <dd>Take the last step back (<kbd>Ctrl</kbd>+<kbd>Z</kbd>), or put it in again (<kbd>Ctrl</kbd>+<kbd>Y</kbd> or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd>). Adding, removing, moving, trimming, turning, speeding, holding, fading, cropping and opening a project are all steps. Removed clips that only an undo step still needs may take up to 512 MB; past that, the oldest steps are let go.</dd>
 
   <dt data-for="btn-open-project">Open project</dt>
-  <dd>Opens a project from the projects folder (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd>): its clips, read from the project's <code>video</code> folder, with everything done to them. It replaces the sequence; <kbd>Ctrl</kbd>+<kbd>Z</kbd> brings the old one back. A project with nothing from Cut yet becomes the current project, and the sequence stays. See <a href="#projects">Projects</a> for what happens to a file that is missing or has changed.</dd>
+  <dd>Opens a project from the projects folder (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd>): its clips, read from the project's <code>video</code> folder, with everything done to them. It replaces the sequence; <kbd>Ctrl</kbd>+<kbd>Z</kbd> brings the old one back, together with the project it belonged to, so that Save project goes there again (<kbd>Ctrl</kbd>+<kbd>Y</kbd> goes to the opened project again). A project with nothing from Cut yet becomes the current project, and the sequence stays. See <a href="#projects">Projects</a> for what happens to a file that is missing or has changed.</dd>
 
   <dt data-for="btn-save-project">Save project</dt>
   <dd>Saves the sequence to the current project (<kbd>Ctrl</kbd>+<kbd>S</kbd>), with a copy of every clip's video file. With no project yet, it asks for one first: one of the projects in the list, or a new one by name.
     <p class="example"><b>Example:</b> you have cut six clips into one animation and want to change the ending next week. Save the project today; next week open it with Open project, or from the start page.</p></dd>
 
   <dt data-for="btn-save-project-as">Save project as</dt>
-  <dd>Saves the sequence to another project, or a new one, and makes that the current project (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>). A Cut sequence already saved in that project is replaced.</dd>
+  <dd>Saves the sequence to another project, or a new one, and makes that the current project (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>). If the project you pick already has a sequence from Cut, a box asks first: <span class="ui">Replace</span> saves this one in its place, <span class="ui">Cancel</span> (or <kbd>Escape</kbd>) saves nothing and leaves both as they were. The same box comes when Save project, with no project yet, is pointed at such a project. Picking the current project is a plain save.</dd>
 
   <dt data-for="btn-copy-frame">Copy frame</dt>
   <dd>The frame in the picture, on the clipboard (<kbd>Ctrl</kbd>+<kbd>C</kbd>). You get what the picture shows: with the crop, the colour match, and two clips mixed where one fades in. Scanlines are never part of it. To save it as a file, export <span class="ui">PNG frame</span>.

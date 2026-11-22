@@ -303,9 +303,72 @@ test('Cut: files and projects', async (t) => {
     assert.deepEqual((await cut(page)).clips, ['b.mp4 1-5', 'a.mp4 2-8', 'c.webm 0-11', 'd.avi 0-6', 'a.mp4 0-11']);
   });
 
-  await t.test('leaving with unsaved changes asks first; Stay keeps the page', async () => {
-    await page.evaluate(() => window.VideoEditor.setPos(0));
+  const pickProject = async (title, name) => {
+    await page.waitForSelector('dialog.kajiba-dialog[open]');
+    assert.equal(await page.textContent('dialog.kajiba-dialog h2'), title);
+    await page.click('dialog.kajiba-dialog .kajiba-project-list button:text-is("' + name + '")');
+  };
+  const json = (project) => fs.readFileSync(path.join(dirs.projects, project, 'video', 'project.json'), 'utf8');
+
+  await t.test('undo across Open project brings back the project the sequence came from; redo the opened one', async () => {
+    const before = (await cut(page)).clips;
+    assert.equal(before.length, 5);
+    await page.keyboard.press('Control+Shift+O');
+    await pickProject('Open which project?', 'Ada laughing');
+    await settled(page, /^Opened Ada laughing: 1 clip/);
+    assert.equal((await cut(page)).project, 'Project: Ada laughing');
+    await page.keyboard.press('Control+Z');
+    let now = await cut(page);
+    assert.deepEqual(now.clips, before);
+    assert.deepEqual([now.project, now.address, now.status], ['Project: Ada blinks', '?project=Ada+blinks', 'Undo: back in Ada blinks']);
+    const laughing = json('Ada laughing');
+    await page.keyboard.press('Control+S');
+    assert.equal(await settled(page, /^Saved/), 'Saved Ada blinks: 5 clips');
+    assert.equal(json('Ada laughing'), laughing, 'nothing saved where the undone opening was');
+    await page.keyboard.press('Control+Y');
+    now = await cut(page);
+    assert.deepEqual([now.clips, now.project, now.status], [['a.mp4 0-9'], 'Project: Ada laughing', 'Redo: back in Ada laughing']);
+    // An ordinary undo step leaves the project alone.
     await page.keyboard.press('Delete');
+    await page.keyboard.press('Control+Z');
+    now = await cut(page);
+    assert.deepEqual([now.clips, now.project, now.status], [['a.mp4 0-9'], 'Project: Ada laughing', 'Undo']);
+  });
+
+  await t.test('Save project as into a project that has a Cut sequence asks first; Cancel leaves both as they were', async () => {
+    const blinks = json('Ada blinks');
+    const laughing = json('Ada laughing');
+    await page.keyboard.press('Control+Shift+S');
+    await pickProject('Save as which project?', 'Ada blinks');
+    await page.waitForSelector('#replace-box[open]');
+    assert.equal(await page.textContent('#replace-box h2'), 'Replace the Cut sequence in Ada blinks?');
+    await page.click('#btn-replace-no');
+    assert.equal(await settled(page, /^Not saved/), 'Not saved');
+    assert.deepEqual([json('Ada blinks'), json('Ada laughing')], [blinks, laughing]);
+    assert.equal((await cut(page)).project, 'Project: Ada laughing');
+    await page.keyboard.press('Control+Shift+S');
+    await pickProject('Save as which project?', 'Ada blinks');
+    await page.waitForSelector('#replace-box[open]');
+    await page.keyboard.press('Escape');
+    assert.equal(await settled(page, /^Not saved/), 'Not saved');
+    assert.equal(json('Ada blinks'), blinks);
+    await page.keyboard.press('Control+Shift+S');
+    await pickProject('Save as which project?', 'Ada blinks');
+    await page.click('#btn-replace-yes');
+    assert.equal(await settled(page, /^Saved/), 'Saved Ada blinks: 1 clip');
+    assert.deepEqual(JSON.parse(json('Ada blinks')).clips.map((c) => c.file.name), ['a.mp4']);
+    assert.equal(json('Ada laughing'), laughing);
+    assert.equal((await cut(page)).project, 'Project: Ada blinks');
+    // Into the current project it is a plain save: no question.
+    await page.keyboard.press('Control+Shift+S');
+    await pickProject('Save as which project?', 'Ada blinks');
+    assert.equal(await settled(page, /^Saved/), 'Saved Ada blinks: 1 clip');
+    assert.equal(await page.$('#replace-box'), null);
+  });
+
+  await t.test('leaving with unsaved changes asks first; Stay keeps the page', async () => {
+    await page.fill('#fps', '20');
+    await page.press('#fps', 'Enter');
     assert.equal((await cut(page)).unsaved, true);
     const asked = await app.evaluate(() => globalThis.__asked);
     assert.equal(asked, 0, 'nothing before asked: every page change before was saved work');

@@ -36,7 +36,10 @@ sin indata.
   `copyIn` ger). Version 1 (Video Editors `app: 'video-editor'`) läses fortfarande och matchas på
   filnamn och rutantal (`build`, allt eller inget); version 2 öppnar det som går (`sortFiles` ur
   `projects.check` och mappens lista, `buildSome`, `leftOut` säger vilka som saknas eller ändrats).
-  `changed` avgör om sekvensen är osparad. Gränserna (fart, hold, fade, färg) läser den ur `Seq` och
+  `changed` avgör om sekvensen är osparad. `asksBeforeReplace`: att spara i ett annat projekt som
+  redan har en Cut-sekvens frågar först (en ruta i sidan, `askReplace`, aldrig en systemruta).
+  `wayBack`/`projectAfter`: Open projects ångra-steg bär projektet som gällde före (`crosses`), så
+  ångra och gör om över en öppning tar med projektet. Gränserna (fart, hold, fade, färg) läser den ur `Seq` och
   `Colour`, inga egna kopior.
 - `src/opening.js`: hur en fil öppnas: när en video går genom FFmpeg (`plan`: allt som inte är MP4,
   när FFmpeg finns och filen har en sökväg; `retry`: en MP4 som Chromium inte spelar), rutantalet ur

@@ -135,21 +135,25 @@
     releaseUnused();
   }
 
-  function restore(move, label) {
+  // `target` is the step a move goes to (the end of `undo` or `redo`): an undo
+  // or redo across Open project brings that step's project back (Project.wayBack).
+  function restore(move, target, label) {
     if (state.busy) return;
-    const moved = move(history, snapshot());
+    const moved = move(history, Project.wayBack(snapshot(), target, KajibaProject.current()));
     if (!moved) return;
     stop();
     history = moved.history;
     state.clips = moved.step.clips;
     state.crop = moved.step.crop || null;
     state.pos = Math.min(moved.step.pos, Math.max(0, total() - 1));
+    const project = Project.projectAfter(moved.step, KajibaProject.current());
+    if (project !== KajibaProject.current()) KajibaProject.setCurrent(project);
     renderAll();
-    setStatus(label);
+    setStatus(project === null || !moved.step.crosses ? label : label + ': back in ' + project);
   }
 
-  const undo = () => restore(History.back, 'Undo');
-  const redo = () => restore(History.forward, 'Redo');
+  const undo = () => restore(History.back, history.undo[history.undo.length - 1], 'Undo');
+  const redo = () => restore(History.forward, history.redo[history.redo.length - 1], 'Redo');
 
   // The sequence's own picture: the first clip's size. A crop is given in its pixels.
   function baseSize() {
@@ -933,7 +937,8 @@
         setStatus('Could not open ' + name + ': ' + (said.join('. ') || 'none of its clips could be read') + '.', true);
         return;
       }
-      const before = snapshot();
+      // Undo brings the sequence back with the project it belonged to.
+      const before = { ...snapshot(), crosses: true, project: KajibaProject.current() };
       state.clips = built.clips;
       state.pos = 0;
       state.crop = project.crop;
@@ -965,6 +970,36 @@
     if (name) await openProject(name);
   }
 
+  // Asks, in a box in the page (no window of the system's), whether the Cut
+  // sequence in project `name` may be replaced. Resolves to true for Replace;
+  // Cancel and Escape give false. The page is busy meanwhile.
+  function askReplace(name) {
+    setBusy(true);
+    return new Promise((resolve) => {
+      const el = (tag, props) => Object.assign(document.createElement(tag), props);
+      const replace = el('button', { type: 'button', id: 'btn-replace-yes', className: 'primary', textContent: 'Replace', title: 'Save this sequence in ' + name + ' in place of the one there' });
+      const cancel = el('button', { type: 'button', id: 'btn-replace-no', textContent: 'Cancel', title: 'Save nothing: both sequences stay as they are (Escape)' });
+      const box = el('dialog', { className: 'kajiba-dialog', id: 'replace-box' });
+      const buttons = el('div', { className: 'kajiba-dialog-buttons' });
+      buttons.style.gap = '8px';
+      buttons.append(cancel, replace);
+      box.append(el('h2', { textContent: 'Replace the Cut sequence in ' + name + '?' }),
+        el('p', { textContent: name + ' already has a sequence from Cut. Saving replaces it with this one; the video files in its folder stay.' }), buttons);
+      const done = (yes) => {
+        box.close();
+        box.remove();
+        setBusy(false);
+        resolve(yes);
+      };
+      replace.addEventListener('click', () => done(true));
+      cancel.addEventListener('click', () => done(false));
+      box.addEventListener('cancel', (ev) => { ev.preventDefault(); done(false); });
+      document.body.append(box);
+      box.showModal();
+      cancel.focus();
+    });
+  }
+
   // The fingerprints of the files a project's Cut folder already holds, from its
   // project.json, so copyIn need not copy them again.
   async function knownFiles(name) {
@@ -985,7 +1020,9 @@
     let name = as ? null : KajibaProject.current();
     if (!name) {
       name = await askProject({ title: as ? 'Save as which project?' : 'Save to which project?' });
-      if (!name) {
+      // A Cut sequence already in the project picked is replaced only on a yes.
+      const listed = name ? await window.kajiba.projects.list().catch(() => []) : [];
+      if (!name || (Project.asksBeforeReplace(name, KajibaProject.current(), listed) && !(await askReplace(name)))) {
         setStatus('Not saved');
         return;
       }
