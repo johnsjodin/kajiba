@@ -1,4 +1,4 @@
-/* global Layers, Geom, Values, Undo, Adjust, Select, Matte, Filters, Work, Batch, Mask, Keys, BLOOM_KEYS, BloomKeys */
+/* global Layers, Geom, Values, Undo, Adjust, Select, Matte, Filters, Work, Batch, Mask, Keys, BLOOM_KEYS, BloomKeys, BloomProject, KajibaProject */
 (function () {
   'use strict';
 
@@ -26,6 +26,7 @@
     snaps: new Map(),
     history: Undo.create(HISTORY_BYTES, HISTORY_STEPS),
     name: 'image',
+    source: null,     // the file the picture was opened from, kept in the project (never copied in)
     tool: 'brush',
     color: '#000000',
     view: { zoom: 1, x: 0, y: 0 },
@@ -153,7 +154,7 @@
     const before = state.history;
     state.history = Undo.push(before, {
       label,
-      state: { doc: state.doc, snaps, name: state.name, ...(extra || {}) },
+      state: { doc: state.doc, snaps, name: state.name, source: state.source, ...(extra || {}) },
       items: Array.from(snaps.values()).map((snap) => ({ key: snap, bytes: snap.bytes })),
     });
     for (const snap of Undo.dropped(before, state.history)) snap.canvas.width = 0; // gives the memory back now
@@ -185,6 +186,7 @@
     // The layer being worked on stays the active one when the step has it too.
     state.doc = was ? Layers.setActive(s.doc, was.active) : s.doc;
     state.name = s.name;
+    state.source = s.source || null;
     state.snaps = new Map(s.snaps);
     state.crop = null;
     compDirty = true;
@@ -497,11 +499,13 @@
     $('btn-batch-save').disabled = state.busy || batchFiles.length === 0;
     for (const id of ['btn-fx-apply', 'btn-fx-reset', 'btn-fx-compare']) $(id).disabled = state.busy || !shownIs('filter');
     $('btn-copy').disabled = none;
-    $('btn-save').disabled = none;
+    // Opening needs nothing open; saving and exporting need a picture.
+    for (const id of ['btn-file-open', 'btn-project-open']) $(id).disabled = state.busy;
+    for (const id of ['btn-save-project', 'btn-project-save', 'btn-project-save-as', 'btn-export', 'btn-file-export']) $(id).disabled = none;
     // The format and its quality can be chosen with no image open: Many files
-    // saves in them and works without one. Only Save itself needs an image.
-    $('save-format').disabled = state.busy;
-    $('save-quality').disabled = state.busy || !Values.saveFormat($('save-format').value).lossy;
+    // saves in them and works without one. Only Export itself needs an image.
+    $('export-format').disabled = state.busy;
+    $('export-quality').disabled = state.busy || !Values.saveFormat($('export-format').value).lossy;
 
     for (const tool of TOOLS) {
       $('tool-' + tool).disabled = none;
@@ -559,6 +563,12 @@
   function renderAll() {
     const doc = state.doc;
     $('drop-hint').hidden = !!doc;
+    const name = project();
+    $('project-name').textContent = name || 'No project';
+    $('project-name').classList.toggle('none', !name);
+    $('project-info').textContent = name
+      ? 'Save project and Export write into ' + name + '.'
+      : 'No project: Save project asks for one, Export asks where.';
     $('file-name').textContent = doc
       ? state.name + ', ' + doc.width + ' × ' + doc.height + ', ' + doc.layers.length + (doc.layers.length === 1 ? ' layer' : ' layers')
       : 'No image loaded';
@@ -589,22 +599,32 @@
 
   // ---------- images in ----------
 
-  function newDocument(bitmap, name, layerName) {
-    let doc = Layers.add(Layers.create(bitmap.width, bitmap.height), { name: layerName });
-    const canvas = makeCanvas(bitmap.width, bitmap.height);
-    canvas.getContext('2d').drawImage(bitmap, 0, 0);
+  // A new document in place of the open one, as one undo step (which brings
+  // the old one back). `pix` holds each layer's canvas by id; `source` is the
+  // file the picture came from, or null. `asSaved`: nothing in it is lost if
+  // the page is left now (it is just as the file or project it came from).
+  function replaceDocument(doc, pix, name, source, label, asSaved) {
     state.doc = doc;
-    state.pix = new Map([[doc.active, canvas]]);
+    state.pix = pix;
     state.snaps = new Map();
-    state.name = Values.baseName(name);
+    state.name = name;
+    state.source = source || null;
     state.crop = null;
     state.sel = null;
     matteAuto = true;
     const hadWork = unsaved();
-    commit('Open ' + state.name, 'all');
+    commit(label, 'all');
     // A freshly opened image has nothing to lose, unless it replaced unsaved work (which undo still holds).
-    if (!hadWork) state.savedEntry = Undo.current(state.history);
+    if (!hadWork && asSaved) state.savedEntry = Undo.current(state.history);
     fit();
+  }
+
+  function newDocument(bitmap, name, layerName, source) {
+    const doc = Layers.add(Layers.create(bitmap.width, bitmap.height), { name: layerName });
+    const canvas = makeCanvas(bitmap.width, bitmap.height);
+    canvas.getContext('2d').drawImage(bitmap, 0, 0);
+    const base = Values.baseName(name);
+    replaceDocument(doc, new Map([[doc.active, canvas]]), base, source, 'Open ' + base, true);
   }
 
   // Whether the image has changed since it was opened, saved or copied out.
@@ -625,8 +645,9 @@
   }
 
   // Reads image files. With `asLayers`, they go on top of the open image;
-  // otherwise the first one replaces it (which undo brings back).
-  async function addImages(files, asLayers, pastedName) {
+  // otherwise the first one replaces it (which undo brings back). `sourceOf`
+  // gives the path a file came from (through Kajiba), or null.
+  async function addImages(files, asLayers, pastedName, sourceOf) {
     if (state.busy || drag) {
       if (files.length) setStatus('Busy with something else. Try again in a moment', true);
       return;
@@ -660,7 +681,7 @@
             continue;
           }
           if (!state.doc || (!asLayers && added === 0)) {
-            newDocument(bitmap, pastedName ? 'pasted' : file.name, layerName);
+            newDocument(bitmap, pastedName ? 'pasted' : file.name, layerName, sourceOf ? sourceOf(file) : null);
             notes.push('Opened ' + shown + ', ' + bitmap.width + ' × ' + bitmap.height);
           } else {
             const cut = addImageLayer(bitmap, layerName);
@@ -718,40 +739,216 @@
     });
   }
 
-  async function saveBlob(blob, name, description, mime, ext) {
-    if (window.showSaveFilePicker) {
-      let handle = null;
-      try {
-        handle = await window.showSaveFilePicker({
-          suggestedName: name,
-          types: [{ description, accept: { [mime]: ['.' + ext] } }],
-        });
-      } catch (err) {
-        if (err.name === 'AbortError') return null;
-        // The dialog could not be shown: fall back to a plain download below.
-      }
-      if (handle) {
-        // A file that was picked but could not be written is an error, not a reason to download a second copy.
-        const w = await handle.createWritable();
-        await w.write(blob);
-        await w.close();
-        return handle.name;
-      }
-    }
-    return download(name, blob);
+  // ---------- files and projects, through Kajiba (main/preload.js) ----------
+
+  const EDITOR = 'bloom'; // the folder of the project that is Bloom's: image/
+  const PICTURES = [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'avif'] }];
+  const project = () => KajibaProject.current();
+
+  // A file's bytes, as Kajiba writes them.
+  async function bytesOf(blob) {
+    return new Uint8Array(await blob.arrayBuffer());
   }
 
-  async function save() {
-    if (state.busy || !state.doc) return;
+  // What a file is: its size and SHA-256, as main/files.js fingerprints it.
+  async function fingerprint(bytes) {
+    return { size: bytes.length, sha256: BloomProject.hex(await crypto.subtle.digest('SHA-256', bytes)) };
+  }
+
+  // A canvas as a PNG file.
+  function pngOf(canvas) {
+    return new Promise((resolve, reject) => {
+      canvas.toBlob((blob) => {
+        if (!blob || blob.type !== 'image/png') reject(new Error('This browser cannot write PNG images'));
+        else resolve(blob);
+      }, 'image/png');
+    });
+  }
+
+  // Asks where to write a file (Kajiba's save dialog, which asks before it
+  // replaces one) and writes it there: the path, or null when cancelled.
+  function saveAs(title, name, kind, bytes) {
+    return window.kajiba.files.saveAs({ title, suggestedName: name, filters: [{ name: kind.label + ' image', extensions: [kind.ext] }], data: bytes });
+  }
+
+  // Open file: pictures picked in Kajiba's dialog, the first as the picture
+  // and the others as layers on it, each with the path it came from.
+  async function openFile() {
+    if (state.busy || drag) return;
+    closeMenus();
+    let picked;
+    try {
+      picked = await window.kajiba.files.open({ title: 'Open a picture', filters: PICTURES, multiple: true });
+    } catch (err) {
+      setStatus('Could not open the file: ' + err.message, true);
+      return;
+    }
+    const sources = new Map();
+    const files = picked.map((one) => {
+      const file = new File([one.data], one.name, { type: Values.imageType(one.name) });
+      sources.set(file, one.path);
+      return file;
+    });
+    await addImages(files, false, undefined, (file) => sources.get(file) || null);
+  }
+
+  // The path of a file dropped on the page (and leave for Kajiba to read it), or null.
+  async function droppedPath(file) {
+    try {
+      return await window.kajiba.files.dropped(file);
+    } catch (err) {
+      return null;
+    }
+  }
+
+  // Whether to save over the picture another project already holds: asked, since it cannot be undone.
+  async function mayReplace(name) {
+    let there = true;
+    try {
+      there = !!(await window.kajiba.projects.load(name, EDITOR));
+    } catch (err) {
+      // A project.json that cannot be read is still a file that would be replaced.
+    }
+    return !there || window.confirm(name + ' already has a picture saved in it. Replace it with this one?');
+  }
+
+  // Save project: each layer's pixels as a PNG in the project's image/layers/
+  // (replaced at each save), project.json with the layers' settings and each
+  // file's fingerprint, and the files of layers that are gone removed. With no
+  // project, or with `as` (Save project as), it asks for one first.
+  async function saveProject(as) {
+    if (state.busy || drag || !state.doc) return;
+    closeMenus();
     settlePending(true);
+    setBusy(true);
+    try {
+      let name = as ? null : project();
+      if (!name) {
+        name = await KajibaProject.choose({ title: as ? 'Save as which project?' : 'Save to which project?' });
+        if (!name || (name !== project() && !(await mayReplace(name)))) {
+          setStatus('Save cancelled');
+          return;
+        }
+      }
+      const entry = Undo.current(state.history);
+      const doc = state.doc;
+      const files = BloomProject.layerFiles(doc.layers);
+      const prints = [];
+      for (const [i, layer] of doc.layers.entries()) {
+        const bytes = await bytesOf(await pngOf(state.pix.get(layer.id)));
+        await window.kajiba.projects.writeFile(name, EDITOR, files[i], bytes);
+        prints.push({ name: files[i], ...(await fingerprint(bytes)) });
+      }
+      await window.kajiba.projects.save(name, EDITOR, BloomProject.build(doc, prints, state.name, state.source));
+      await window.kajiba.projects.prune(name, EDITOR, BloomProject.FOLDER, files.map((file) => file.slice(BloomProject.FOLDER.length + 1)));
+      KajibaProject.setCurrent(name);
+      state.savedEntry = entry;
+      setStatus('Saved the project ' + name + ': ' + doc.layers.length + (doc.layers.length === 1 ? ' layer' : ' layers') + ', ' + doc.width + ' × ' + doc.height);
+    } catch (err) {
+      setStatus('Could not save the project: ' + err.message, true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Open project: asks which, then opens it.
+  async function openProjectAsked() {
+    if (state.busy || drag) return;
+    closeMenus();
+    // Busy while the box is open, so that keys pressed in it (a letter, Enter) do not reach the picture.
+    setBusy(true);
+    let name;
+    try {
+      name = await KajibaProject.choose({ title: 'Open which project?', allowNew: false });
+    } finally {
+      setBusy(false);
+    }
+    if (name) await openProject(name, true);
+  }
+
+  // Rebuilds the picture from the project's project.json and layer files:
+  // pixels, order and settings, as one undo step. A layer file that is
+  // missing, no picture, of another size or changed since the save is said;
+  // the rest opens. With `told`, a project with no picture in it is said too
+  // (opened from the start page, it is only remembered for Save).
+  async function openProject(name, told) {
+    if (state.busy || drag) return;
+    settlePending(true);
+    setBusy(true);
+    try {
+      const data = await window.kajiba.projects.load(name, EDITOR);
+      if (!data) {
+        if (told) setStatus(name + ' has no picture saved in it yet', true);
+        return;
+      }
+      const saved = BloomProject.read(data);
+      let doc = Layers.create(saved.width, saved.height);
+      const pix = new Map();
+      const problems = [];
+      for (const layer of saved.layers) {
+        doc = Layers.add(doc, layer);
+        const canvas = makeCanvas(saved.width, saved.height);
+        pix.set(doc.active, canvas);
+        const said = { file: layer.file.name, layer: Layers.activeLayer(doc).name };
+        let bytes;
+        try {
+          bytes = await window.kajiba.projects.readFile(name, EDITOR, layer.file.name);
+        } catch (err) {
+          problems.push({ ...said, kind: 'missing' });
+          continue;
+        }
+        if (!BloomProject.same(layer.file, await fingerprint(bytes))) problems.push({ ...said, kind: 'changed' });
+        let bitmap;
+        try {
+          bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+        } catch (err) {
+          problems.push({ ...said, kind: 'unreadable' });
+          continue;
+        }
+        try {
+          if (bitmap.width !== saved.width || bitmap.height !== saved.height) problems.push({ ...said, kind: 'size', width: bitmap.width, height: bitmap.height });
+          canvas.getContext('2d').drawImage(bitmap, 0, 0);
+        } finally {
+          bitmap.close();
+        }
+      }
+      doc = Layers.setActive(doc, doc.layers[saved.active].id);
+      replaceDocument(doc, pix, saved.name, saved.source, 'Open project ' + name, problems.length === 0);
+      KajibaProject.setCurrent(name);
+      const opened = 'Opened the project ' + name + ': ' + doc.layers.length + (doc.layers.length === 1 ? ' layer' : ' layers') + ', ' + doc.width + ' × ' + doc.height;
+      setStatus([opened].concat(problems.map(BloomProject.note)).join('. '), problems.length > 0);
+    } catch (err) {
+      setStatus('Could not open the project ' + name + ': ' + err.message, true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Export: the finished picture, all layers merged, in the format beside
+  // Export. Into the project's image/ folder (never over a file: a taken name
+  // gets a number), or with no project where the save dialog says.
+  async function exportImage() {
+    if (state.busy || drag || !state.doc) return;
+    closeMenus();
+    settlePending(true);
+    setBusy(true);
     try {
       const entry = Undo.current(state.history);
-      const made = await buildImage($('save-format').value, $('save-quality').value);
-      const saved = await saveBlob(made.blob, made.name, made.kind.label + ' image', made.kind.mime, made.kind.ext);
-      if (saved) state.savedEntry = entry;
-      setStatus(saved ? 'Saved ' + saved + ' (' + made.width + ' × ' + made.height + ', ' + megabytes(made.blob.size) + ')' : 'Save cancelled');
+      const made = await buildImage($('export-format').value, $('export-quality').value);
+      const bytes = await bytesOf(made.blob);
+      const name = project();
+      const where = name ? await window.kajiba.projects.export(name, EDITOR, made.name, bytes) : await saveAs('Export the picture', made.name, made.kind, bytes);
+      if (!where) {
+        setStatus('Export cancelled');
+        return;
+      }
+      // The picture has left the app, as with Copy.
+      state.savedEntry = entry;
+      setStatus('Exported ' + Values.lastPart(where) + (name ? ' into ' + name : '') + ' (' + made.width + ' × ' + made.height + ', ' + megabytes(made.blob.size) + ')');
     } catch (err) {
-      setStatus('Could not save: ' + err.message, true);
+      setStatus('Could not export: ' + err.message, true);
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -2123,31 +2320,32 @@
   // files already in the folder; each layer's name is added to it.
   function buildLayerImages(taken) {
     const used = taken || new Set();
-    return Promise.all(state.doc.layers.map((layer) => new Promise((resolve, reject) => {
+    return Promise.all(state.doc.layers.map(async (layer) => {
       const name = Batch.name(Batch.layerBase(state.name, Values.baseName(layer.name + '.x')) + '.x', '', 'png', used);
-      state.pix.get(layer.id).toBlob((blob) => {
-        if (!blob || blob.type !== 'image/png') reject(new Error('This browser cannot write PNG images'));
-        else resolve({ blob, name });
-      }, 'image/png');
-    })));
+      return { blob: await pngOf(state.pix.get(layer.id)), name };
+    }));
   }
 
-  // Into a folder the user picks, or (where the browser has no folder picker) as downloads.
+  // Into the project's image/ folder, or with no project into a folder the
+  // user picks. A layer whose name is taken there gets a number: nothing is overwritten.
   async function saveLayers() {
     if (state.busy || !state.doc || drag) return;
     settlePending(true);
     setBusy(true);
     try {
-      const folder = await pickFolder();
-      if (folder === false) {
+      const name = project();
+      const folder = name ? null : await window.kajiba.files.chooseFolder({ title: 'Save each layer into which folder?' });
+      if (!name && !folder) {
         setStatus('Save cancelled');
         return;
       }
       const images = await buildLayerImages();
       const names = [];
-      // A layer whose name is taken in the folder gets a number: nothing is overwritten.
-      for (const image of images) names.push(folder ? await writeIntoFolder(folder, image.name, image.blob) : download(image.name, image.blob));
-      setStatus('Saved ' + names.length + (names.length === 1 ? ' layer ' : ' layers ') + (folder ? 'in ' + folder.name : 'as downloads') + ': ' + names.join(', '));
+      for (const image of images) {
+        const bytes = await bytesOf(image.blob);
+        names.push(name ? await window.kajiba.projects.export(name, EDITOR, image.name, bytes) : await window.kajiba.files.writeNew(folder, image.name, bytes));
+      }
+      setStatus('Saved ' + names.length + (names.length === 1 ? ' layer ' : ' layers ') + (name ? 'into ' + name : 'in ' + Values.lastPart(folder)) + ': ' + names.join(', '));
     } catch (err) {
       setStatus('Could not save the layers: ' + err.message, true);
     } finally {
@@ -2193,56 +2391,6 @@
 
   // ---------- mask, compare, many files ----------
 
-  // ----- saving several files into a folder -----
-
-  // The folder to save into: a handle; null where the browser has no folder
-  // picker (the files then go out as downloads); false when the user cancelled.
-  async function pickFolder() {
-    if (!window.showDirectoryPicker) return null;
-    try {
-      return await window.showDirectoryPicker({ mode: 'readwrite' });
-    } catch (err) {
-      if (err.name === 'AbortError') return false;
-      throw err;
-    }
-  }
-
-  // Writes a file into a picked folder under a name that is free, and returns
-  // the name used. The file system itself is asked, right before the write,
-  // whether the name is taken (it knows better than a comparison of spellings
-  // what counts as the same name); a taken name gets a number.
-  async function writeIntoFolder(folder, name, blob) {
-    const dot = name.lastIndexOf('.');
-    const stem = dot > 0 ? name.slice(0, dot) : name;
-    const ext = dot > 0 ? name.slice(dot) : '';
-    let candidate = null;
-    for (let n = 1; n < 10000 && !candidate; n++) {
-      const asked = n === 1 ? name : stem + '-' + n + ext;
-      try {
-        await folder.getFileHandle(asked);
-      } catch (err) {
-        if (err.name === 'NotFoundError') candidate = asked;
-        else if (err.name !== 'TypeMismatchError') throw err; // a folder of that name counts as taken
-      }
-    }
-    // Every name up to -9999 is taken: nothing is written rather than something replaced.
-    if (!candidate) throw new Error('every name from ' + name + ' to ' + stem + '-9999' + ext + ' is taken in ' + folder.name);
-    const handle = await folder.getFileHandle(candidate, { create: true });
-    const w = await handle.createWritable();
-    await w.write(blob);
-    await w.close();
-    return candidate;
-  }
-
-  function download(name, blob) {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = name;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-    return name;
-  }
-
   // ----- a mask for an inpainting tool -----
 
   // What is painted on the active layer is the mask: white where it is
@@ -2257,12 +2405,7 @@
     const painted = Mask.coverage(image.data);
     Mask.toImage(image.data.slice(), $('mask-invert').checked, image.data);
     out.getContext('2d').putImageData(image, 0, 0);
-    return new Promise((resolve, reject) => {
-      out.toBlob((blob) => {
-        if (!blob || blob.type !== 'image/png') reject(new Error('This browser cannot write PNG images'));
-        else resolve({ blob, name: state.name + '-mask.png', width: out.width, height: out.height, painted, layer: layer.name });
-      }, 'image/png');
-    });
+    return pngOf(out).then((blob) => ({ blob, name: state.name + '-mask.png', width: out.width, height: out.height, painted, layer: layer.name }));
   }
 
   const maskSaid = (made) => made.width + ' × ' + made.height + ', ' + (Math.round(made.painted * 10) / 10) + '% of ' + made.layer
@@ -2284,8 +2427,11 @@
         setStatus(maskTrouble(made), true);
         return;
       }
-      const saved = await saveBlob(made.blob, made.name, 'PNG image', 'image/png', 'png');
-      setStatus(saved ? 'Saved the mask ' + saved + ' (' + maskSaid(made) : 'Save cancelled');
+      // Into the project's image/ folder, as Export; with no project where the save dialog says.
+      const bytes = await bytesOf(made.blob);
+      const name = project();
+      const where = name ? await window.kajiba.projects.export(name, EDITOR, made.name, bytes) : await saveAs('Save the mask', made.name, Values.saveFormat('png'), bytes);
+      setStatus(where ? 'Saved the mask ' + Values.lastPart(where) + (name ? ' into ' + name : '') + ' (' + maskSaid(made) : 'Save cancelled');
     } catch (err) {
       setStatus('Could not save the mask: ' + err.message, true);
     }
@@ -2403,7 +2549,7 @@
     const n = batchFiles.length;
     const job = batchJob();
     const mode = $('batch-mode').value;
-    const kind = Values.saveFormat($('save-format').value);
+    const kind = Values.saveFormat($('export-format').value);
     const does = [];
     if (job.crop) does.push('crop to ' + job.crop.width + ' × ' + job.crop.height + ' at ' + job.crop.x + ', ' + job.crop.y);
     if (job.scale) does.push(job.scale.mode === 'percent' ? 'scale to ' + job.scale.value + '%' : (job.scale.mode === 'longest' ? 'longest side ' : job.scale.mode + ' ') + job.scale.value + ' px');
@@ -2486,15 +2632,16 @@
     const files = batchFiles.slice();
     setBusy(true);
     try {
-      const folder = await pickFolder();
-      if (folder === false) {
+      const folder = await window.kajiba.files.chooseFolder({ title: 'Save the files into which folder?' });
+      if (!folder) {
         setStatus('Save cancelled');
         return;
       }
-      const sink = folder ? (file) => writeIntoFolder(folder, file.name, file.blob) : (file) => download(file.name, file.blob);
-      const { made, notes } = await buildBatch(files, batchJob(), $('save-format').value, $('save-quality').value, new Set(),
+      // Kajiba writes each under a free name: a taken one gets a number, nothing is overwritten.
+      const sink = async (file) => window.kajiba.files.writeNew(folder, file.name, await bytesOf(file.blob));
+      const { made, notes } = await buildBatch(files, batchJob(), $('export-format').value, $('export-quality').value, new Set(),
         (done, of, name) => setStatus('File ' + done + ' of ' + of + ': ' + name), sink);
-      const said = Batch.summary(made.length, files.length, folder ? folder.name : null, notes);
+      const said = Batch.summary(made.length, files.length, Values.lastPart(folder), notes);
       setStatus(said.text, said.error);
     } catch (err) {
       setStatus('Could not save the files: ' + err.message, true);
@@ -2829,28 +2976,31 @@
     $('layer-blend').appendChild(option);
   }
 
-  $('btn-open').addEventListener('click', () => $('file-input').click());
-  $('file-input').addEventListener('change', (ev) => {
-    const files = Array.from(ev.target.files);
-    ev.target.value = '';
-    addImages(files, false);
-  });
+  // The File menu and the buttons in the top bar that do the same.
+  for (const id of ['btn-open', 'btn-file-open']) $(id).addEventListener('click', openFile);
+  $('btn-project-open').addEventListener('click', openProjectAsked);
+  for (const id of ['btn-save-project', 'btn-project-save']) $(id).addEventListener('click', () => saveProject(false));
+  $('btn-project-save-as').addEventListener('click', () => saveProject(true));
+  for (const id of ['btn-export', 'btn-file-export']) $(id).addEventListener('click', exportImage);
   $('btn-paste').addEventListener('click', pasteFromClipboard);
   $('btn-undo').addEventListener('click', undo);
   $('btn-redo').addEventListener('click', redo);
   $('btn-copy').addEventListener('click', copyImage);
-  $('btn-save').addEventListener('click', save);
-  $('save-format').addEventListener('change', () => {
+  $('export-format').addEventListener('change', () => {
     renderBatch();
     renderControls();
   });
 
   window.addEventListener('dragover', (ev) => { ev.preventDefault(); wrap.classList.add('dragover'); });
   window.addEventListener('dragleave', () => wrap.classList.remove('dragover'));
-  window.addEventListener('drop', (ev) => {
+  // A dropped file keeps the path it came from, as an opened one does.
+  window.addEventListener('drop', async (ev) => {
     ev.preventDefault();
     wrap.classList.remove('dragover');
-    addImages(Array.from(ev.dataTransfer.files), true);
+    const files = Array.from(ev.dataTransfer.files);
+    const sources = new Map();
+    for (const file of files) sources.set(file, await droppedPath(file));
+    addImages(files, true, undefined, (file) => sources.get(file) || null);
   });
 
   window.addEventListener('paste', (ev) => {
@@ -2988,7 +3138,7 @@
   // does; where it is pressed decides whether it does it.
   window.addEventListener('keydown', (ev) => {
     const act = Keys.action(BLOOM_KEYS, ev);
-    // F1 opens the help page in a new tab: with or without an image, from any
+    // F1 opens the help page in a window of its own: with or without an image, from any
     // box, and while the app is busy (it changes nothing here).
     if (act === 'help') {
       ev.preventDefault();
@@ -3012,7 +3162,11 @@
     // In a box that takes typing, Ctrl+Z belongs to the box.
     const text = ev.target instanceof HTMLInputElement && (ev.target.type === 'text' || ev.target.type === 'number');
     const go = (fn) => { ev.preventDefault(); fn(); };
-    if (act === 'save') return go(save);
+    if (act === 'openFile') return go(openFile);
+    if (act === 'openProject') return go(openProjectAsked);
+    if (act === 'saveProject') return go(() => saveProject(false));
+    if (act === 'saveProjectAs') return go(() => saveProject(true));
+    if (act === 'export') return go(exportImage);
     if (act === 'redo' && !text) return go(redo);
     if (act === 'undo' && !text) return go(undo);
     if (act === 'copy' && !typing(ev) && !String(window.getSelection())) return go(copyImage);
@@ -3083,14 +3237,14 @@
   });
 
   // For trying things from the console and in tests: load an image without the
-  // file dialog (needs http), and build the saved file without the save dialog.
+  // file dialog (also a data: address), and build the exported file without the save dialog.
   async function fileFromUrl(url, name) {
     const blob = await (await fetch(url)).blob();
     return new File([blob], name || url.split('/').pop(), { type: blob.type });
   }
 
-  // Closing or reloading the tab with changes that were neither saved nor
-  // copied out asks first; the browser shows its own text.
+  // Leaving Bloom or closing Kajiba with changes that were neither saved in a
+  // project, exported nor copied out asks first: Kajiba asks Leave or Stay.
   window.addEventListener('beforeunload', (ev) => {
     if (!unsaved()) return;
     ev.preventDefault();
@@ -3102,7 +3256,7 @@
   // Which groups are open is remembered between visits, where the browser
   // lets the page keep anything; without that they open as the page has them.
   const GROUPS = ['grp-selection', 'grp-xf', 'grp-colour', 'grp-balance', 'grp-curve', 'grp-background', 'grp-outline', 'grp-filters', 'grp-mask'];
-  const MENUS = ['menu-image', 'menu-canvas', 'menu-crop', 'menu-batch'];
+  const MENUS = ['menu-file', 'menu-image', 'menu-canvas', 'menu-crop', 'menu-batch'];
   const GROUPS_KEY = 'image-editor-groups';
 
   function readGroups() {
@@ -3151,6 +3305,7 @@
     buildBatch,
     unsaved,
     addImages,
+    openProject,
     openUrl: async (url, name) => addImages([await fileFromUrl(url, name)], false),
     addUrl: async (url, name) => addImages([await fileFromUrl(url, name)], true),
     buildImage,
@@ -3163,4 +3318,6 @@
   };
 
   renderAll();
+  // Opened from the start page with a project: its picture at once, when it has one.
+  if (project()) openProject(project(), false);
 })();

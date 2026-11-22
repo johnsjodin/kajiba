@@ -103,3 +103,23 @@ test('half a character pair is dropped from file names and layer names, a whole 
   assert.equal(Layers.cleanName('smile \ud83d\ude00', 'x'), 'smile \ud83d\ude00');
   assert.equal(Batch.name('a\ud800b.png', '', 'png', new Set()), 'ab.png');
 });
+
+test('imageType: the type of a picture by the ending of its name, for bytes that come without one', () => {
+  assert.equal(Values.imageType('C:\\Forge\\00042-1874.png'), 'image/png');
+  assert.equal(Values.imageType('a.JPG'), 'image/jpeg');
+  assert.equal(Values.imageType('a.jpeg'), 'image/jpeg');
+  assert.equal(Values.imageType('a.webp'), 'image/webp');
+  assert.equal(Values.imageType('a.gif'), 'image/gif');
+  assert.equal(Values.imageType('a.bmp'), 'image/bmp');
+  assert.equal(Values.imageType('a.avif'), 'image/avif');
+  for (const no of ['a.mp4', 'a.png.txt', 'png', '', null, undefined, 'a.constructor', 'a.__proto__']) assert.equal(Values.imageType(no), '', String(no));
+});
+
+test('lastPart: the folder\'s own name from a path, Windows or not', () => {
+  assert.equal(Values.lastPart('C:\\Users\\anna\\out'), 'out');
+  assert.equal(Values.lastPart('C:\\Users\\anna\\out\\'), 'out');
+  assert.equal(Values.lastPart('/home/anna/out'), 'out');
+  assert.equal(Values.lastPart('out'), 'out');
+  assert.equal(Values.lastPart(''), '');
+  assert.equal(Values.lastPart(null), '');
+});

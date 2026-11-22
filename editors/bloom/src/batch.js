@@ -78,12 +78,10 @@
     return { plan: planned };
   }
 
-  // The status line after a batch: how many of how many files were saved, where
-  // (a folder's name, or null for downloads), and what went wrong. `error` when
-  // anything did.
+  // The status line after a batch: how many of how many files were saved, in
+  // which folder (its name), and what went wrong. `error` when anything did.
   function summary(saved, total, folder, notes) {
-    const where = folder === null || folder === undefined ? 'as downloads' : 'in ' + folder;
-    const text = 'Saved ' + saved + ' of ' + total + (total === 1 ? ' file ' : ' files ') + where
+    const text = 'Saved ' + saved + ' of ' + total + (total === 1 ? ' file ' : ' files ') + 'in ' + folder
       + (notes.length ? '. ' + notes.join('. ') : '');
     return { text, error: notes.length > 0 };
   }
