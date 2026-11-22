@@ -24,11 +24,21 @@ async function launch(options = {}) {
   watch(page);
   app.on('window', watch);
   await page.waitForLoadState('domcontentloaded');
-  const close = async () => {
-    await app.close();
+  // A test that leaves unsaved work open would otherwise close the app into a
+  // real "Leave without saving?" box on John's screen, which waits for a click
+  // (it happened 2026-11-22). Closing always answers Leave and removes the
+  // settings folder, whether the test calls close() or app.close().
+  const closeApp = app.close.bind(app);
+  app.close = async () => {
+    try {
+      await answerLeave(app, 0);
+    } catch (err) {
+      // the app is already gone
+    }
+    await closeApp();
     fs.rmSync(userData, { recursive: true, force: true });
   };
-  return { app, page, errors, userData, close };
+  return { app, page, errors, userData, close: () => app.close() };
 }
 
 // Makes the main process answer the next "leave without saving?" with `choice`
