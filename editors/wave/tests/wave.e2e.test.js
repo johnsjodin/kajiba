@@ -1,0 +1,199 @@
+'use strict';
+// Wave in the real app under Playwright: the shortcuts from src/keys.js, the
+// focus rules around them, and the wiring of the rules moved out of app.js.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { launch } = require('../../../tests/helpers/app.js');
+
+const SR = 44100;
+const N = SR * 4; // four seconds
+
+test('Wave: shortcuts and the view in the real app', async (t) => {
+  const { app, page, errors } = await launch();
+  t.after(() => app.close());
+
+  await page.click('#open-wave');
+  await page.waitForURL('**/editors/wave/index.html');
+  await page.evaluate(([n, sr]) => {
+    const ch = new Float32Array(n);
+    for (let i = 0; i < n; i++) ch[i] = Math.sin(i / 20) * 0.5;
+    window.AudioEditor.setDoc([ch], sr, 'tone.wav');
+  }, [N, SR]);
+
+  const now = () => page.evaluate(() => {
+    const s = window.AudioEditor.state;
+    return {
+      cursor: s.cursor, sel: s.sel, start: s.view.start, spp: s.view.spp, length: s.doc.chs[0].length,
+      width: document.getElementById('wave').clientWidth, focus: document.activeElement.id || document.activeElement.tagName,
+    };
+  });
+  // A click in the wave puts the cursor there and gives the keys to the sound.
+  const clickWave = (x) => page.click('#wave', { position: { x, y: 120 } });
+
+  await t.test('the whole sound is in view, and a click places the cursor', async () => {
+    const s = await now();
+    assert.equal(s.start, 0);
+    assert.equal(s.spp, N / s.width);
+    await clickWave(200);
+    const after = await now();
+    assert.ok(Math.abs(after.cursor - 200 * s.spp) <= s.spp, after.cursor + ' is not at pixel 200');
+    assert.equal(after.sel, null);
+    assert.equal(after.focus, 'BODY');
+  });
+
+  await t.test('Down and End go to the end, Up and Home to the start', async () => {
+    await page.keyboard.press('ArrowDown');
+    assert.equal((await now()).cursor, N);
+    await page.keyboard.press('ArrowUp');
+    assert.equal((await now()).cursor, 0);
+    await page.keyboard.press('End');
+    assert.equal((await now()).cursor, N);
+    await page.keyboard.press('Home');
+    assert.equal((await now()).cursor, 0);
+  });
+
+  await t.test('Shift with Up and Down selects to the start and the end', async () => {
+    await clickWave(300);
+    const c = (await now()).cursor;
+    await page.keyboard.press('Shift+ArrowDown');
+    assert.deepEqual((await now()).sel, { s: c, e: N });
+    await page.keyboard.press('Shift+ArrowUp');
+    assert.deepEqual((await now()).sel, { s: 0, e: c }, 'the end that moved goes to the start; the cursor end stays');
+    await page.keyboard.press('Shift+End');
+    assert.deepEqual((await now()).sel, { s: c, e: N });
+    await page.keyboard.press('Shift+Home');
+    assert.deepEqual((await now()).sel, { s: 0, e: c });
+  });
+
+  await t.test('Left and Right step eight pixels, with Ctrl one, with Shift they select', async () => {
+    // Not at 300: that is the edge of the selection left from before, and pressing there drags it.
+    await clickWave(400);
+    assert.equal((await now()).sel, null);
+    const s = await now();
+    const step = Math.round(s.spp * 8);
+    const fine = Math.round(s.spp);
+    await page.keyboard.press('ArrowRight');
+    assert.equal((await now()).cursor, s.cursor + step);
+    await page.keyboard.press('Control+ArrowRight');
+    assert.equal((await now()).cursor, s.cursor + step + fine);
+    await page.keyboard.press('Control+ArrowLeft');
+    await page.keyboard.press('ArrowLeft');
+    assert.equal((await now()).cursor, s.cursor);
+    await page.keyboard.press('Shift+ArrowRight');
+    assert.deepEqual((await now()).sel, { s: s.cursor, e: s.cursor + step });
+    await page.keyboard.press('Control+Shift+ArrowRight');
+    assert.deepEqual((await now()).sel, { s: s.cursor, e: s.cursor + step + fine });
+  });
+
+  await t.test('+ and - zoom by 1.25 around the cursor, Ctrl+0 shows all', async () => {
+    await clickWave(250);
+    const s = await now();
+    const xOfCursor = (v) => (v.cursor - v.start) / v.spp;
+    await page.keyboard.press('+');
+    let z = await now();
+    assert.equal(Math.round(z.spp * 1e6), Math.round((s.spp / 1.25) * 1e6));
+    assert.equal(Math.round(xOfCursor(z)), Math.round(xOfCursor(s)), 'the cursor stays where it was on the screen');
+    await page.keyboard.press('+');
+    await page.keyboard.press('=');
+    z = await now();
+    assert.equal(Math.round(z.spp * 1e6), Math.round((s.spp / 1.25 ** 3) * 1e6));
+    await page.keyboard.press('-');
+    z = await now();
+    assert.equal(Math.round(z.spp * 1e6), Math.round((s.spp / 1.25 ** 2) * 1e6));
+    await page.keyboard.press('Control+0');
+    z = await now();
+    assert.equal(z.start, 0);
+    assert.equal(z.spp, N / z.width);
+    await page.keyboard.press('-');
+    assert.equal((await now()).spp, N / z.width, 'no further out than the whole sound');
+  });
+
+  await t.test('Ctrl+Z undoes, Ctrl+Y and Ctrl+Shift+Z redo', async () => {
+    await page.evaluate(() => window.AudioEditor.select(0, 44100));
+    await page.keyboard.press('Delete');
+    await page.waitForFunction(() => !window.AudioEditor.state.busy);
+    const deleted = await now();
+    assert.equal(deleted.length, N - SR);
+    assert.equal(deleted.sel, null);
+    assert.equal(deleted.cursor, 0);
+    await page.keyboard.press('Control+Z');
+    assert.equal((await now()).length, N);
+    await page.keyboard.press('Control+Shift+Z');
+    assert.equal((await now()).length, N - SR);
+    await page.keyboard.press('Control+Z');
+    await page.keyboard.press('Control+Y');
+    assert.equal((await now()).length, N - SR);
+    await page.keyboard.press('Control+Z');
+    assert.equal((await now()).length, N);
+  });
+
+  await t.test('a number box keeps its keys: - is typed, Up changes the number, not the cursor', async () => {
+    await clickWave(300);
+    const s = await now();
+    await page.click('#gain-db');
+    await page.keyboard.press('Control+A');
+    await page.keyboard.type('-3');
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Control+Y'); // there is a step to redo, but the box keeps Ctrl+Y
+    const after = await now();
+    assert.equal(await page.inputValue('#gain-db'), '-2.5', 'the box steps by 0.5');
+    assert.equal(after.cursor, s.cursor);
+    assert.equal(after.spp, s.spp);
+    assert.equal(after.length, N, 'nothing was redone');
+    await clickWave(300);
+    assert.equal((await now()).focus, 'BODY', 'a click in the wave gives the keys back');
+  });
+
+  await t.test('a view of the whole sound still shows all of it when an edit makes it longer', async () => {
+    await page.keyboard.press('Control+0');
+    await page.click('#btn-insert-silence');
+    await page.waitForFunction(() => !window.AudioEditor.state.busy && window.AudioEditor.state.doc.chs[0].length > 4 * 44100);
+    const s = await now();
+    assert.equal(s.length, N + SR / 2, 'half a second of silence');
+    assert.equal(s.start, 0);
+    assert.equal(s.spp, s.length / s.width);
+    await clickWave(100);
+    await page.keyboard.press('Control+Z');
+    assert.equal((await now()).length, N);
+  });
+
+  await t.test('a redraw does not overwrite seconds that are being typed', async () => {
+    // Space in a number box plays, and playing redraws the panels: "0" on the
+    // way to "0.5" used to become the selection's length (review 2026-11-22, 7).
+    await page.evaluate(() => window.AudioEditor.select(0, 4410));
+    await page.click('#len-seconds');
+    await page.keyboard.press('Control+A');
+    await page.keyboard.type('0');
+    await page.keyboard.press('Space');
+    assert.equal(await page.evaluate(() => !!window.AudioEditor.state.playing), true);
+    assert.equal(await page.inputValue('#len-seconds'), '0');
+    await page.keyboard.type('.5');
+    await page.keyboard.press('Space');
+    assert.equal(await page.inputValue('#len-seconds'), '0.5');
+    assert.equal(await page.inputValue('#len-percent'), '500', 'what was typed still counts');
+    // Another selection does write the box: Percent stays 500, and Seconds follows it.
+    await page.evaluate(() => window.AudioEditor.select(0, 8820));
+    assert.equal(await page.inputValue('#len-seconds'), '1.000');
+    assert.equal(await page.inputValue('#len-percent'), '500');
+    await page.evaluate(() => window.AudioEditor.stop());
+  });
+
+  await t.test('MP3 export goes through lamejs, also at a rate an MP3 cannot have', async () => {
+    const sizes = await page.evaluate(async () => {
+      const mono = window.AudioEditor.build('mp3').size;
+      const ch = new Float32Array(96000);
+      for (let i = 0; i < ch.length; i++) ch[i] = Math.sin(i / 30) * 0.5;
+      window.AudioEditor.setDoc([ch, ch.slice(), ch.slice()], 96000, 'odd.wav');
+      return { mono, odd: window.AudioEditor.build('mp3').size };
+    });
+    assert.ok(sizes.mono > 1000, 'mono: ' + sizes.mono);
+    assert.ok(sizes.odd > 1000, 'three channels at 96 kHz: ' + sizes.odd);
+    await clickWave(100); // out of the Seconds box, which keeps Ctrl+Z for its own typing
+    await page.keyboard.press('Control+Z');
+    assert.equal((await now()).length, N, 'the file before is one undo away');
+  });
+
+  await t.test('nothing went wrong in the page', async () => {
+    assert.deepEqual(errors, []);
+  });
+});

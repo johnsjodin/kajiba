@@ -78,6 +78,24 @@ test('positions are whole samples', () => {
   assert.deepStrictEqual(Sel.extendTo(at(10), 20.4, LEN), selected(10, 20, 'e'));
 });
 
+test('a tool works on the selection, or on the whole sound', () => {
+  assert.deepStrictEqual(Sel.range(null, LEN), { s: 0, e: LEN });
+  const sel = { s: 5, e: 9 };
+  assert.deepStrictEqual(Sel.range(sel, LEN), { s: 5, e: 9 });
+  assert.notStrictEqual(Sel.range(sel, LEN), sel, 'a copy, not the selection itself');
+});
+
+test('after an edit: what the edit gives, else what was; the cursor within the new length', () => {
+  const before = selected(200, 500, 's');
+  assert.deepStrictEqual(Sel.afterEdit(before, {}, LEN), selected(200, 500, 'e'), 'kept, and Shift moves the end again');
+  assert.deepStrictEqual(Sel.afterEdit(before, { sel: null, cursor: 50 }, LEN), at(50));
+  assert.deepStrictEqual(Sel.afterEdit(before, { sel: null }, LEN), at(200), 'a selection taken away even when nothing else is given');
+  assert.deepStrictEqual(Sel.afterEdit(before, { sel: { s: 1, e: 2 } }, LEN), { sel: { s: 1, e: 2 }, head: 'e', cursor: 200 });
+  assert.deepStrictEqual(Sel.afterEdit(before, { cursor: 0 }, LEN).cursor, 0, 'a cursor of 0 is a cursor');
+  assert.deepStrictEqual(Sel.afterEdit(at(900), {}, 600), at(600), 'the sound got shorter than the cursor');
+  assert.deepStrictEqual(Sel.afterEdit(at(100), { cursor: 900 }, 600), at(600));
+});
+
 test('selection functions do not change their input', () => {
   const place = Object.freeze({ sel: Object.freeze({ s: 200, e: 500 }), head: 'e', cursor: 200 });
   Sel.extendTo(place, 700, LEN);

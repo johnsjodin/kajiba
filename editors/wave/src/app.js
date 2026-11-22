@@ -1,4 +1,4 @@
-/* global DSP, FX, WAV, History, Sel, Len, lamejs */
+/* global DSP, FX, WAV, History, Sel, Len, Clock, View, Play, Mp3, Params, Keys, WaveKeys, lamejs */
 (function () {
   'use strict';
 
@@ -19,7 +19,7 @@
   const PREVIEW_SECONDS = 15;
   const MENUS = ['menu-generate', 'menu-channels', 'menu-split'];
   const NEW_RATE = 44100; // a sound generated with no file open
-  const MP3_RATES = [8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000];
+  const KEYS = WaveKeys.WAVE_KEYS;
 
   const state = {
     doc: null,        // { sr, chs: Float32Array[] }
@@ -60,9 +60,7 @@
 
   const fmtTime = (samples) => Clock.format(samples, state.doc.sr);
 
-  function range() {
-    return state.sel ? { s: state.sel.s, e: state.sel.e } : { s: 0, e: len() };
-  }
+  const range = () => Sel.range(state.sel, len());
 
   function updateUi() {
     const has = !!state.doc;
@@ -123,64 +121,55 @@
 
   // ---------- view ----------
 
-  // Scrolls the view so that a sample is in it.
-  function reveal(sample) {
-    const v = state.view;
-    const span = width() * v.spp;
-    if (sample >= v.start && sample <= v.start + span) return;
-    v.start = sample - span / 2;
-    clampView();
-  }
-
-  function clampView() {
-    const v = state.view;
-    const n = len();
-    const fit = n / width();
-    v.spp = Math.min(Math.max(v.spp, 0.02), Math.max(fit, 0.02));
-    v.start = Math.max(0, Math.min(v.start, n - width() * v.spp));
+  // The rules are in view.js; this puts the view it gives in place.
+  function setView(view) {
+    state.view = view;
     syncScrollbar();
   }
 
+  // Scrolls the view so that a sample is in it.
+  function reveal(sample) {
+    const next = View.reveal(state.view, sample, len(), width());
+    if (next !== state.view) setView(next);
+  }
+
+  const clampView = () => setView(View.clamp(state.view, len(), width()));
+
   function zoomFit() {
-    state.view.start = 0;
-    state.view.spp = len() / width();
-    clampView();
+    setView(View.fit(len(), width()));
     draw();
   }
 
   function zoomTo(s, e) {
-    const span = Math.max(e - s, 16);
-    state.view.spp = (span * 1.1) / width();
-    state.view.start = s - span * 0.05;
-    clampView();
+    setView(View.around(s, e, len(), width()));
+    draw();
+  }
+
+  // + and -: dir 1 zooms in, -1 out, around the cursor or the moving end of the selection.
+  function zoomStep(dir) {
+    setView(View.zoomStep(state.view, dir, Sel.moving(place()), len(), width()));
     draw();
   }
 
   let syncingScroll = false;
   function syncScrollbar() {
-    const W = width();
-    const n = len();
-    const ratio = n ? Math.max(1, n / (W * state.view.spp)) : 1;
-    const spacerW = W * Math.min(ratio, 2000);
-    spacerEl.style.width = spacerW + 'px';
-    const maxStart = n - W * state.view.spp;
+    const bar = View.scrollbar(state.view, len(), width());
+    spacerEl.style.width = bar.content + 'px';
     syncingScroll = true;
-    scrollEl.scrollLeft = maxStart > 0 ? (state.view.start / maxStart) * (spacerW - W) : 0;
+    scrollEl.scrollLeft = bar.left;
     requestAnimationFrame(() => { syncingScroll = false; });
   }
 
   scrollEl.addEventListener('scroll', () => {
     if (syncingScroll || !state.doc) return;
-    const W = width();
-    const maxScroll = scrollEl.scrollWidth - scrollEl.clientWidth;
-    const maxStart = len() - W * state.view.spp;
-    if (maxScroll <= 0 || maxStart <= 0) return;
-    state.view.start = (scrollEl.scrollLeft / maxScroll) * maxStart;
+    const next = View.fromScroll(state.view, scrollEl.scrollLeft, scrollEl.scrollWidth - scrollEl.clientWidth, len(), width());
+    if (!next) return;
+    state.view = next;
     draw();
   });
 
-  const sampleToX = (s) => (s - state.view.start) / state.view.spp;
-  const xToSample = (x) => Math.max(0, Math.min(len(), Math.round(state.view.start + x * state.view.spp)));
+  const sampleToX = (s) => View.xOf(state.view, s);
+  const xToSample = (x) => View.sampleAt(state.view, x, len());
 
   // ---------- drawing ----------
 
@@ -221,26 +210,18 @@
   }
 
   function drawRuler(W) {
-    const sr = state.doc.sr;
-    const secPerPx = state.view.spp / sr;
-    const steps = [0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 30, 60, 120, 300, 600];
-    const step = steps.find((s) => s / secPerPx >= 80) || 600;
-    const t0 = state.view.start / sr;
     g.fillStyle = css('--panel');
     g.fillRect(0, 0, W, RULER);
     g.fillStyle = css('--muted');
     g.strokeStyle = css('--border');
     g.font = '11px system-ui, sans-serif';
     g.textBaseline = 'middle';
-    for (let t = Math.ceil(t0 / step) * step; ; t += step) {
-      const x = (t - t0) / secPerPx;
-      if (x > W) break;
+    for (const { x, text } of View.ruler(state.view, state.doc.sr, W).marks) {
       g.beginPath();
       g.moveTo(Math.round(x) + 0.5, RULER - 6);
       g.lineTo(Math.round(x) + 0.5, RULER);
       g.stroke();
-      const decimals = step < 0.01 ? 3 : step < 0.1 ? 2 : step < 1 ? 1 : 0;
-      g.fillText(t.toFixed(decimals) + ' s', x + 4, RULER / 2);
+      g.fillText(text, x + 4, RULER / 2);
     }
   }
 
@@ -312,10 +293,7 @@
 
   function playheadSample() {
     const p = state.playing;
-    if (!p) return null;
-    let pos = p.from + (audioCtx.currentTime - p.t0) * state.doc.sr;
-    if (p.loop && pos >= p.le) pos = p.ls + ((pos - p.ls) % (p.le - p.ls));
-    return Math.min(pos, len());
+    return p ? Play.position(p, audioCtx.currentTime - p.t0, state.doc.sr, len()) : null;
   }
 
   function draw() {
@@ -383,21 +361,18 @@
     stop();
     if (!state.doc || !len()) return;
     const ctx = getCtx();
-    const sr = state.doc.sr;
     const src = ctx.createBufferSource();
     src.buffer = getAudioBuffer();
-    const loop = $('loop').checked;
-    const r = range();
-    const from = state.sel ? r.s : (state.cursor >= len() - 1 ? 0 : state.cursor);
-    if (loop) {
+    const p = Play.plan(state.sel, state.cursor, len(), state.doc.sr, $('loop').checked);
+    if (p.loop) {
       src.loop = true;
-      src.loopStart = r.s / sr;
-      src.loopEnd = r.e / sr;
-      src.start(0, from / sr);
+      src.loopStart = p.loopStart;
+      src.loopEnd = p.loopEnd;
+      src.start(0, p.offset);
     } else {
-      src.start(0, from / sr, (r.e - from) / sr);
+      src.start(0, p.offset, p.duration);
     }
-    started(src, { from, loop, ls: r.s, le: r.e });
+    started(src, { from: p.from, loop: p.loop, ls: p.ls, le: p.le });
   }
 
   // Marks src as what is playing and keeps the playhead moving while it does.
@@ -435,12 +410,12 @@
     stop();
     const sr = state.doc.sr;
     const r = range();
-    const e = Math.min(r.e, r.s + PREVIEW_SECONDS * sr);
+    const part = Play.previewPart(r.s, r.e, sr, PREVIEW_SECONDS);
     setStatus('Preview: ' + label + '...');
     await new Promise((done) => setTimeout(done, 20));
     try {
-      playSound(fn(DSP.crop(state.doc.chs, r.s, e)), sr, r.s);
-      setStatus('Preview: ' + label + (e < r.e ? ' (the first ' + PREVIEW_SECONDS + ' seconds)' : '') + '. Nothing is changed until you apply.');
+      playSound(fn(DSP.crop(state.doc.chs, part.s, part.e)), sr, part.s);
+      setStatus('Preview: ' + label + (part.cut ? ' (the first ' + PREVIEW_SECONDS + ' seconds)' : '') + '. Nothing is changed until you apply.');
     } catch (err) {
       setStatus('Preview failed: ' + err.message, true);
     }
@@ -505,19 +480,16 @@
       const before = snapshot();
       // A view that shows the whole sound keeps showing all of it when the
       // sound gets longer (an echo ringing out would otherwise end up out of view).
-      const showsAll = state.view.start <= 0 && state.view.spp >= (len() / width()) * 0.999;
+      const showsAll = View.showsAll(state.view, len(), width());
       const t = performance.now();
       const res = fn();
       if (!res.chs[0].length) throw new Error('That would leave an empty file.');
       state.history = History.push(state.history, before);
       state.doc = { sr: state.doc.sr, chs: res.chs };
       keepUndoInBudget();
-      state.sel = res.sel === undefined ? state.sel : res.sel;
-      state.head = 'e';
-      state.cursor = Math.min(res.cursor === undefined ? state.cursor : res.cursor, len());
+      Object.assign(state, Sel.afterEdit(place(), res, len()));
       audioBuffer = null;
-      if (showsAll) state.view.spp = len() / width();
-      clampView();
+      setView(View.afterChange(state.view, showsAll, len(), width()));
       setStatus(label + ' done (' + Math.round(performance.now() - t) + ' ms)');
       done = true;
     } catch (err) {
@@ -607,25 +579,8 @@
 
   // ---------- export ----------
 
-  function encodeMp3(chs, sr, kbps) {
-    if (chs.length > 2) chs = chs.slice(0, 2);
-    if (!MP3_RATES.includes(sr)) {
-      chs = DSP.resample(chs, Math.round((chs[0].length * 44100) / sr));
-      sr = 44100;
-    }
-    const enc = new lamejs.Mp3Encoder(chs.length, sr, kbps);
-    const ints = chs.map(WAV.floatToInt16);
-    const parts = [];
-    const CHUNK = 1152;
-    for (let i = 0; i < ints[0].length; i += CHUNK) {
-      const l = ints[0].subarray(i, i + CHUNK);
-      const out = chs.length === 2 ? enc.encodeBuffer(l, ints[1].subarray(i, i + CHUNK)) : enc.encodeBuffer(l);
-      if (out.length) parts.push(new Uint8Array(out));
-    }
-    const tail = enc.flush();
-    if (tail.length) parts.push(new Uint8Array(tail));
-    return new Blob(parts, { type: 'audio/mpeg' });
-  }
+  // The rules (channels, rate, frames) are in mp3.js; lamejs does the encoding.
+  const encodeMp3 = (chs, sr, kbps) => new Blob(Mp3.encode(chs, sr, kbps, lamejs.Mp3Encoder), { type: 'audio/mpeg' });
 
   // Asks where a file goes. The save dialog only opens within a few seconds of a
   // click, so an export asks before it starts encoding, not after. Returns null
@@ -800,17 +755,9 @@
   canvas.addEventListener('wheel', (ev) => {
     if (!state.doc) return;
     ev.preventDefault();
-    const v = state.view;
-    if (ev.shiftKey || Math.abs(ev.deltaX) > Math.abs(ev.deltaY)) {
-      v.start += (ev.deltaX || ev.deltaY) * v.spp;
-    } else {
-      const x = localX(ev);
-      const at = v.start + x * v.spp;
-      v.spp *= Math.pow(1.0015, ev.deltaY);
-      clampView();
-      v.start = at - x * v.spp;
-    }
-    clampView();
+    const sideways = ev.shiftKey || Math.abs(ev.deltaX) > Math.abs(ev.deltaY);
+    setView(sideways ? View.pan(state.view, ev.deltaX || ev.deltaY, len(), width())
+      : View.wheelZoom(state.view, localX(ev), ev.deltaY, len(), width()));
     draw();
   }, { passive: false });
 
@@ -848,6 +795,8 @@
   function syncLengthInputs(from) {
     if (!state.doc) { $('len-seconds').value = ''; return; }
     const base = lengthBase();
+    // A redraw with the same selection leaves the boxes alone: Seconds may be half typed.
+    if (from === 'refresh' && !Len.stale(lenTyped, base)) return;
     lenTyped = from === 'seconds' ? Len.typed($('len-seconds').value, base)
       : from === 'refresh' ? Len.refresh(lenTyped, base)
         : Len.none(base);
@@ -895,8 +844,7 @@
     stop();
     state.sel = null;
     state.cursor = 0;
-    state.view.start = 0;
-    clampView();
+    setView(View.clamp({ start: 0, spp: state.view.spp }, len(), width()));
     updateUi();
     draw();
     if (wasPlaying) play();
@@ -923,7 +871,8 @@
     const db = Number($('gain-db').value);
     if (!(db >= -48 && db <= 48)) { setStatus('Gain must be between -48 and 48 dB.', true); return; }
     if (!db) return;
-    editRange('Gain ' + db + ' dB', (seg) => DSP.gain(seg, Math.pow(10, db / 20)))
+    const gain = Params.gain(db);
+    editRange(gain.label, (seg) => DSP.gain(seg, gain.factor))
       .then((done) => { if (done) { $('gain-db').value = 0; $('gain-slider').value = 0; } });
   });
 
@@ -982,7 +931,7 @@
   // the tool, the row or the menu names the button).
   window.addEventListener('keydown', (ev) => {
     const t = ev.target;
-    if (ev.key !== 'Enter' || !(t instanceof HTMLInputElement) || t.type !== 'number') return;
+    if (Keys.action(KEYS, ev) !== 'apply' || !(t instanceof HTMLInputElement) || t.type !== 'number') return;
     const host = t.closest('[data-apply]');
     const button = host && $(host.dataset.apply);
     if (!button || button.disabled) return;
@@ -1074,10 +1023,8 @@
     if (treble === null) return null;
     const problem = FX.filterProblem(bass, treble);
     if (problem) { setStatus(problem, true); return null; }
-    return {
-      label: bass && treble ? 'Filter ' + bass + ' to ' + treble + ' Hz' : bass ? 'Cut bass below ' + bass + ' Hz' : 'Cut treble above ' + treble + ' Hz',
-      fn: (seg) => FX.filterChain(seg, bass, treble, sr),
-    };
+    const p = Params.filter(bass, treble);
+    return { label: p.label, fn: (seg) => FX.filterChain(seg, p.bass, p.treble, sr) };
   });
 
   effect('btn-crush', 'btn-crush-preview', () => {
@@ -1086,20 +1033,19 @@
     if (bits === null) return null;
     const rate = field('crush-rate', 500, 192000, 'The sample rate');
     if (rate === null) return null;
-    return { label: 'Bit crush to ' + Math.round(bits) + ' bits, ' + Math.min(rate, sr) + ' Hz', fn: (seg) => FX.crush(seg, bits, rate / sr) };
+    const p = Params.crush(bits, rate, sr);
+    return { label: p.label, fn: (seg) => FX.crush(seg, p.bits, p.ratio) };
   });
 
   effect('btn-echo', 'btn-echo-preview', () => {
-    const sr = state.doc.sr;
     const seconds = field('echo-delay', 0.01, 5, 'The delay');
     if (seconds === null) return null;
     const feedback = field('echo-feedback', 0, 95, 'Feedback');
     if (feedback === null) return null;
     const mix = field('echo-mix', 1, 100, 'Mix'); // at 0 nothing would be heard, but an undo step made
     if (mix === null) return null;
-    const delay = Math.round(seconds * sr);
-    const tail = $('echo-tail').checked ? FX.echoTail(delay, feedback / 100, sr) : 0;
-    return { label: 'Echo', fn: (seg) => FX.echo(seg, delay, feedback / 100, mix / 100, tail) };
+    const p = Params.echo(seconds, feedback, mix, $('echo-tail').checked, state.doc.sr);
+    return { label: p.label, fn: (seg) => FX.echo(seg, p.delay, p.feedback, p.mix, p.tail) };
   });
 
   effect('btn-room', 'btn-room-preview', () => {
@@ -1110,8 +1056,8 @@
     if (size === null) return null;
     const mix = field('room-mix', 1, 100, 'Mix');
     if (mix === null) return null;
-    const tail = $('room-tail').checked ? FX.roomTail(decay, sr) : 0;
-    return { label: 'Reverb', fn: (seg) => FX.reverb(seg, sr, { decay, size: size / 100, mix: mix / 100, tail }) };
+    const p = Params.room(decay, size, mix, $('room-tail').checked, sr);
+    return { label: p.label, fn: (seg) => FX.reverb(seg, sr, p.opts) };
   });
 
   // ---------- mix in another file ----------
@@ -1325,42 +1271,48 @@
 
   // ---------- keyboard ----------
 
+  // An arrow: dir -1 or 1, a step of eight pixels of the view or one (`fine`).
+  const arrow = (dir, fine, shift) => goTo(Sel.arrow(place(), dir, View.arrowStep(state.view.spp, fine), shift, len()));
+
+  // What the keys in the table do to the sound (src/keys.js). Undo and redo,
+  // play, apply, help and closing a menu have handlers of their own.
+  const SOUND_KEYS = {
+    start: toStart,
+    end: () => moveCursor(len()),
+    selectToStart: () => selectTo(0),
+    selectToEnd: () => selectTo(len()),
+    left: () => arrow(-1, false, false),
+    right: () => arrow(1, false, false),
+    fineLeft: () => arrow(-1, true, false),
+    fineRight: () => arrow(1, true, false),
+    selectLeft: () => arrow(-1, false, true),
+    selectRight: () => arrow(1, false, true),
+    selectFineLeft: () => arrow(-1, true, true),
+    selectFineRight: () => arrow(1, true, true),
+    selectAll: () => { selectBetween(0, len()); updateUi(); draw(); },
+    delete: deleteSelection,
+    zoomIn: () => zoomStep(1),
+    zoomOut: () => zoomStep(-1),
+    zoomAll: zoomFit,
+  };
+
   window.addEventListener('keydown', (ev) => {
     const t = ev.target;
     // A number box keeps its own Ctrl+Z; a number box, a slider and a drop-down
-    // keep the arrows, Home, End and Delete.
+    // keep the arrows, Home, End, Delete, + and -.
     const typing = t instanceof HTMLInputElement && t.type === 'number';
     const ownKeys = typing || (t instanceof HTMLInputElement && t.type === 'range') || t instanceof HTMLSelectElement;
-    const mod = ev.ctrlKey || ev.metaKey;
-    const key = ev.key.toLowerCase();
-    if (mod && (key === 'z' || key === 'y') && !typing) {
+    const act = Keys.action(KEYS, ev);
+    if (act === 'undo' || act === 'redo') {
+      if (typing) return;
       ev.preventDefault();
-      if (key === 'y' || ev.shiftKey) redo();
+      if (act === 'redo') redo();
       else undo();
       return;
     }
-    if (ownKeys || !state.doc || state.busy || ev.altKey) return;
-    if (ev.key === 'Delete') {
-      ev.preventDefault();
-      deleteSelection();
-    } else if (mod && key === 'a') {
-      ev.preventDefault();
-      selectBetween(0, len());
-      updateUi();
-      draw();
-    } else if (ev.key === 'Home' || ev.key === 'End') {
-      ev.preventDefault();
-      const to = ev.key === 'Home' ? 0 : len();
-      if (ev.shiftKey) selectTo(to);
-      else if (to === 0) toStart();
-      else moveCursor(to);
-    } else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') {
-      // One step is eight pixels of the view, with Ctrl one pixel: zoom in for finer steps.
-      ev.preventDefault();
-      const dir = ev.key === 'ArrowLeft' ? -1 : 1;
-      const size = Math.max(1, Math.round(state.view.spp * (mod ? 1 : 8)));
-      goTo(Sel.arrow(place(), dir, size, ev.shiftKey, len()));
-    }
+    if (!SOUND_KEYS[act] || ownKeys || !state.doc || state.busy) return;
+    ev.preventDefault();
+    SOUND_KEYS[act]();
   });
 
   const isTickBox = (el) => el instanceof HTMLInputElement && el.type === 'checkbox';
@@ -1379,7 +1331,7 @@
 
   // Escape closes an open menu and puts the focus back on its button.
   window.addEventListener('keydown', (ev) => {
-    if (ev.key !== 'Escape') return;
+    if (Keys.action(KEYS, ev) !== 'closeMenu') return;
     const open = MENUS.map($).find((m) => m.open);
     if (!open) return;
     ev.preventDefault();
@@ -1398,7 +1350,7 @@
   // F1 opens the help page in a new tab, with or without a sound open, and
   // from inside a box or a menu too: no control has a use of its own for it.
   window.addEventListener('keydown', (ev) => {
-    if (ev.key !== 'F1') return;
+    if (Keys.action(KEYS, ev) !== 'help') return;
     ev.preventDefault();
     $('btn-help').click();
   });
@@ -1407,7 +1359,7 @@
   // with keyboard focus keep it, everything else gives it up. Swallowing both
   // keydown and keyup keeps a focused button from also being clicked.
   const onSpace = (ev) => {
-    if (ev.code !== 'Space' || isTickBox(ev.target) || isHeading(ev.target) || ev.target instanceof HTMLSelectElement) return;
+    if (Keys.action(KEYS, ev) !== 'play' || isTickBox(ev.target) || isHeading(ev.target) || ev.target instanceof HTMLSelectElement) return;
     ev.preventDefault();
     ev.stopPropagation();
     if (ev.type === 'keydown' && !ev.repeat && (state.doc || state.playing) && !state.busy) state.playing ? stop() : play();

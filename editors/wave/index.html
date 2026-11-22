@@ -17,7 +17,7 @@
   <button id="btn-open" class="primary" title="Open an audio file. You can also drop one on the page">Open</button>
   <input id="file-input" type="file" accept="audio/*,.wav,.mp3,.ogg,.flac" hidden>
   <button id="btn-undo" title="Undo the last change (Ctrl+Z)">Undo</button>
-  <button id="btn-redo" title="Redo what was undone (Ctrl+Y)">Redo</button>
+  <button id="btn-redo" title="Redo what was undone (Ctrl+Y, Ctrl+Shift+Z)">Redo</button>
   <nav id="menus" aria-label="Generate, channels and split">
     <details class="menu" name="menu" id="menu-generate">
       <summary title="Make a new sound from nothing: a beep, a sweep or noise">Generate</summary>
@@ -158,10 +158,10 @@
     <div id="scroll"><div id="scroll-spacer"></div></div>
     <div id="transport">
       <button id="btn-play" title="Play from the cursor, or play the selection. Press again to stop (Space)">Play</button>
-      <button id="btn-to-start" title="Move the cursor to the start (Home)">To start</button>
+      <button id="btn-to-start" title="Move the cursor to the start (Home, Up)">To start</button>
       <label class="check" title="Repeat the selection, or the whole sound, until you stop"><input id="loop" type="checkbox"> Loop</label>
       <span class="divider"></span>
-      <button id="btn-zoom-fit" title="Zoom out so the whole sound is in view">Show all</button>
+      <button id="btn-zoom-fit" title="Zoom out so the whole sound is in view (Ctrl+0)">Show all</button>
       <button id="btn-zoom-sel" title="Zoom in so the selection fills the view">Zoom to selection</button>
     </div>
     <dl id="readout">
@@ -170,7 +170,7 @@
       <dt>Length</dt><dd id="ro-length">-</dd>
       <dt>Format</dt><dd id="ro-format">-</dd>
     </dl>
-    <p id="help">Drag to select, drag an edge to adjust. Click places the cursor, Shift + click selects up to there. Double-click selects all. Wheel zooms, Shift + wheel scrolls. Space plays or stops. Arrows move the cursor, with Shift they select. Hold the pointer over a button or a box to see what it does.</p>
+    <p id="help">Drag to select, drag an edge to adjust. Click places the cursor, Shift + click selects up to there. Double-click selects all. Wheel or + and - zoom, Shift + wheel scrolls. Space plays or stops. Arrows move the cursor, with Shift they select. Hold the pointer over a button or a box to see what it does.</p>
   </section>
 
   <aside id="tools" class="panel" aria-label="Export and effects">
@@ -273,6 +273,12 @@
 <script src="src/sel.js"></script>
 <script src="src/len.js"></script>
 <script src="src/clock.js"></script>
+<script src="src/view.js"></script>
+<script src="src/play.js"></script>
+<script src="src/mp3.js"></script>
+<script src="src/params.js"></script>
+<script src="../../shared/keys.js"></script>
+<script src="src/keys.js"></script>
 <script src="src/app.js"></script>
 </body>
 </html>
