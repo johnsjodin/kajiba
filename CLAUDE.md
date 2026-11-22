@@ -37,6 +37,9 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   (`will-prevent-unload`); Electron stannar annars tyst kvar.
 - **Länkar ut** öppnas i standardwebbläsaren; hjälpsidorna öppnas i ett eget fönster.
 - F12 öppnar utvecklarverktygen, bara när appen inte är paketerad.
+- **Sifferrutor (`type=number`) skriver decimaler med Windows eget tecken** ("0,5" på Johns svenska
+  Windows), vad sidans `lang` eller `--lang` än säger: uppmätt med fem värden 2026-11-22. Ska de
+  skriva punkt måste de bli textrutor.
 
 ## Köra och prova
 
