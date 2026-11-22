@@ -23,9 +23,12 @@
     // Shift turns some keys into others ('+' on the main row is Shift+'='):
     // the character typed is the name, and Shift is left out for anything that is not a letter.
     const shift = ev.shiftKey && (/^[A-Z]$/.test(name) || NAMES[key] !== undefined || /^F\d+$/.test(name));
+    // AltGr types a character on many keyboards (on a Swedish one [, ], { and }), and
+    // Chromium on Windows reports it as Ctrl+Alt: then the character is the key, with no Ctrl or Alt.
+    const altGr = typeof ev.getModifierState === 'function' && ev.getModifierState('AltGraph');
     const parts = [];
-    if (ev.ctrlKey || ev.metaKey) parts.push('Ctrl');
-    if (ev.altKey) parts.push('Alt');
+    if ((ev.ctrlKey || ev.metaKey) && !altGr) parts.push('Ctrl');
+    if (ev.altKey && !altGr) parts.push('Alt');
     if (shift) parts.push('Shift');
     parts.push(name);
     return parts.join('+');
