@@ -41,6 +41,24 @@ test('Wave: shortcuts and the view in the real app', async (t) => {
     assert.equal(after.focus, 'BODY');
   });
 
+  await t.test('Delete on a focused button or tick box leaves the sound alone', async () => {
+    await page.evaluate(() => window.AudioEditor.select(1000, 5000));
+    for (const id of ['loop', 'btn-play']) {
+      await page.focus('#' + id);
+      await page.keyboard.press('Delete');
+      assert.equal((await now()).length, N, 'Delete on ' + id);
+    }
+    await clickWave(200);
+  });
+
+  await t.test('a menu heading clicked with the mouse gives the focus up, so Space plays', async () => {
+    await page.click('#menu-split > summary');
+    await page.waitForTimeout(50);
+    assert.equal((await now()).focus, 'BODY');
+    await page.keyboard.press('Escape');
+    await clickWave(200);
+  });
+
   await t.test('Down and End go to the end, Up and Home to the start', async () => {
     await page.keyboard.press('ArrowDown');
     assert.equal((await now()).cursor, N);

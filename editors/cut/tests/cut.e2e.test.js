@@ -103,6 +103,11 @@ test('Cut: the keyboard on two clips', async (t) => {
     await page.keyboard.press('Home');
     assert.equal(await pos(), 0, 'the playhead stays');
     assert.equal((await clips()).length, 2, 'Delete in a box removes no clip');
+    for (const id of ['loop', 'btn-duplicate']) {
+      await page.focus('#' + id);
+      await page.keyboard.press('Delete');
+      assert.equal((await clips()).length, 2, 'Delete on ' + id + ' removes no clip');
+    }
     assert.notEqual(await page.inputValue('#trim-last'), before, 'the arrow changed the number in the box');
     await page.fill('#trim-last', '5');
     await page.press('#trim-last', 'Enter');

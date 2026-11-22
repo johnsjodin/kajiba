@@ -1495,6 +1495,9 @@
     || ev.target instanceof HTMLSelectElement || ev.target.tagName === 'SUMMARY';
 
   const numberBox = (ev) => ev.target instanceof HTMLInputElement && ev.target.type === 'number';
+  // A button, tick box or heading keeps the focus after a click; Delete there is
+  // not meant for the sequence (the same rule as in Bloom and Wave).
+  const onControl = (ev) => ev.target instanceof Element && !!ev.target.closest('button, input, select, summary, a');
   const BIG_STEP = 10; // frames a Shift+arrow steps
 
   // Moves the playhead with the keyboard: stops playback, and keeps the page from scrolling.
@@ -1542,7 +1545,7 @@
     else if (action === 'clipEnd') moveTo(ev, Seq.clipEdge(state.clips, state.pos, 1));
     else if (action === 'startHere') $('btn-start-here').click();
     else if (action === 'endHere') $('btn-end-here').click();
-    else if (action === 'remove') { ev.preventDefault(); removeCurrent(); }
+    else if (action === 'remove' && !onControl(ev)) { ev.preventDefault(); removeCurrent(); }
   });
 
   // A tick box that was clicked with the mouse gives the focus up again, so that

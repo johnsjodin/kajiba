@@ -1311,6 +1311,9 @@
       return;
     }
     if (!SOUND_KEYS[act] || ownKeys || !state.doc || state.busy) return;
+    // A button, tick box or menu heading keeps the focus after a click; Delete
+    // there is not meant for the sound (the same rule as in Bloom and Cut).
+    if (act === 'delete' && t instanceof Element && t.closest('button, input, select, summary, a')) return;
     ev.preventDefault();
     SOUND_KEYS[act]();
   });
@@ -1324,7 +1327,7 @@
     if (ev.detail > 0) {
       setTimeout(() => {
         const el = document.activeElement;
-        if (isTickBox(el)) el.blur();
+        if (isTickBox(el) || isHeading(el)) el.blur();
       }, 0);
     }
   });
