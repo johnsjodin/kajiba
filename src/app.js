@@ -46,7 +46,11 @@
   // Undo steps are { clips, pos, crop }. The clip lists are never changed in place, so a
   // step is just the old list. `live` is every source whose frames are in memory:
   // a source stays there while a clip or an undo step still uses it.
+  // The frames that only undo steps still hold (removed clips, replaced files)
+  // stay within UNDO_BYTES: past it the oldest steps are let go. A five second
+  // Wan clip is 130 MB at 832 × 480 and 450 MB at 1280 × 720.
   const UNDO_LIMIT = 50;
+  const UNDO_BYTES = 512 * 1024 * 1024;
   let history = History.create(UNDO_LIMIT);
   const live = new Set();
 
@@ -96,6 +100,17 @@
 
   function dropHistory() {
     history = History.create(UNDO_LIMIT);
+    releaseUnused();
+  }
+
+  // Lets go of the oldest undo steps while the frames only they hold pass
+  // UNDO_BYTES. Runs on every redraw, which follows every change: what the
+  // sequence uses is only known once the change is made.
+  function keepUndoInBudget() {
+    const inUse = [state.clips].concat(state.pending ? [state.pending.sources.map((source) => ({ source }))] : []);
+    const fitted = History.fit(history, (steps) => Seq.sourceBytes(steps.map((step) => step.clips), inUse), UNDO_BYTES);
+    if (fitted === history) return;
+    history = fitted;
     releaseUnused();
   }
 
@@ -432,13 +447,14 @@
   }
 
   let heldNow = 0; // how long the current clip is held, or 0 when it is not a hold
+  const HOLD_RANGE = 'A hold is from ' + Seq.MIN_HOLD + ' to ' + Seq.MAX_HOLD + ' frames long.';
 
   // The box keeps what was typed; what the current hold is stands in the line under it.
   function renderHoldInfo() {
-    const count = Math.round(Number($('hold-frames').value));
-    const typed = count >= 2 && count <= 600
+    const count = Seq.holdCount($('hold-frames').value);
+    const typed = count !== null
       ? count + ' frames is ' + (count / fps()).toFixed(2) + ' s at ' + fps() + ' fps.'
-      : 'A hold is from 2 to 600 frames long.';
+      : HOLD_RANGE;
     $('hold-info').textContent = (heldNow ? 'This frame is held for ' + heldNow + ' frames. ' : '') + typed;
   }
 
@@ -464,6 +480,7 @@
   }
 
   function renderAll() {
+    keepUndoInBudget();
     const had = document.activeElement;
     const n = total();
     const { width, height } = size();
@@ -645,10 +662,8 @@
       const ready = once(video, 'loadeddata', SEEK_TIMEOUT_MS);
       video.src = url;
       await ready;
-      // A header that claims more frames than the video has time for is not believed.
-      if (info && !MP4.framesFit(info, video.duration)) info = null;
-      const rate = info ? info.fps : fps();
-      const count = info ? info.frames : Math.max(1, Math.round(video.duration * rate));
+      // A header is believed only when it fits how long the video plays (Seq.readPlan).
+      const { count, rate, guessed } = Seq.readPlan(info, video.duration, fps());
       const bytes = count * video.videoWidth * video.videoHeight * 4;
       // Removed clips kept for undo give way before a new clip is turned down, but
       // only when that makes room: a clip that is too large anyway costs no undo steps.
@@ -667,7 +682,7 @@
         frames.push(await createImageBitmap(video));
         onProgress(n + 1, count);
       }
-      return { name: file.name, frames, width: video.videoWidth, height: video.videoHeight, fps: rate, guessed: !info, settings };
+      return { name: file.name, frames, width: video.videoWidth, height: video.videoHeight, fps: rate, guessed, settings };
     } catch (err) {
       frames.forEach((f) => f.close());
       throw err;
@@ -737,7 +752,11 @@
   // Adds video files as clips. A project file among them (.json) is opened
   // instead, and the videos that come with it or after it go to the project.
   async function addFiles(files) {
-    if (state.busy || !files.length) return;
+    if (!files.length) return;
+    if (state.busy) {
+      setStatus('Busy with the job before. Add the files again when it is done.', true);
+      return;
+    }
     const projectFile = files.find((file) => /\.json$/i.test(file.name));
     if (projectFile) {
       try {
@@ -852,9 +871,9 @@
   function holdCurrent() {
     const at = here();
     if (!at || state.busy) return;
-    const count = Math.round(Number($('hold-frames').value));
-    if (!(count >= 2 && count <= 600)) {
-      setStatus('A hold is from 2 to 600 frames long.');
+    const count = Seq.holdCount($('hold-frames').value);
+    if (count === null) {
+      setStatus(HOLD_RANGE);
       return;
     }
     if (at.under) {
@@ -1053,8 +1072,11 @@
             format: 'I420', codedWidth: width, codedHeight: height, colorSpace: Yuv.colourSpace(matrix), ...timing,
           })
           : new VideoFrame(sheet, timing);
-        encoder.encode(frame, { keyFrame: i % KEY_FRAME_EVERY === 0 });
-        frame.close();
+        try {
+          encoder.encode(frame, { keyFrame: i % KEY_FRAME_EVERY === 0 });
+        } finally {
+          frame.close();
+        }
         while (encoder.encodeQueueSize > 8) await new Promise((r) => setTimeout(r, 5));
         if (onProgress) onProgress(i + 1, n);
       }
@@ -1150,8 +1172,9 @@
       const saved = await writeTarget(target, made.blob);
       setStatus('Exported ' + saved + ' (' + made.note + ', ' + megabytes(made.blob.size) + ')');
     } catch (err) {
-      // The save dialog has already created or emptied the file that was picked.
-      const left = target && target.handle ? '. ' + target.handle.name + ' may now be empty.' : '';
+      // The save dialog creates a new file empty; a file that was there is left as
+      // it was until the write is done.
+      const left = target && target.handle ? '. If ' + target.handle.name + ' is a new file, it may be empty.' : '';
       setStatus('Export failed: ' + err.message + left, true);
     } finally {
       setBusy(false);
@@ -1300,7 +1323,7 @@
     webm: { run: () => exportVideo('webm'), problem: none, info: (n) => framesInfo(n) + ', VP9.' },
     webp: { run: () => exportWebp(false), problem: none, info: (n) => framesInfo(n) + '. Full colour, small files; loops forever.' },
     'webp-lossless': { run: () => exportWebp(true), problem: none, info: (n) => framesInfo(n) + '. Every pixel kept, large files; loops forever.' },
-    gif: { run: exportGif, problem: none, info: (n) => framesInfo(n) + ', 256 colours; loops forever.' },
+    gif: { run: exportGif, problem: () => Gif.rateProblem(fps()), info: (n) => framesInfo(n) + ', 256 colours; loops forever.' },
     frames: {
       run: exportFrames,
       problem: none,

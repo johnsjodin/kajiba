@@ -9,7 +9,8 @@
   const VERSION = 1;
   const MAX_CLIPS = 2000;
   const STEPS = [1, 2, 4];
-  const MAX_FADE = 600;
+  const MAX_FADE = 600; // Seq.MAX_FADE; tests/project.test.js keeps the two alike
+  const MAX_HOLD = 600; // Seq.MAX_HOLD, likewise
 
   const whole = (v) => Number.isInteger(v);
 
@@ -67,7 +68,7 @@
       }
       const step = c.step === undefined ? 1 : c.step;
       const times = c.times === undefined ? 1 : c.times;
-      if (!STEPS.includes(step) || !whole(times) || times < 1 || times > 600) throw new Error(where + 'has a speed this app does not know');
+      if (!STEPS.includes(step) || !whole(times) || times < 1 || times > MAX_HOLD) throw new Error(where + 'has a speed this app does not know');
       const hold = c.hold === true;
       if (hold && c.first !== c.last) throw new Error(where + 'holds more than one frame');
       const fade = c.fade === undefined ? 0 : c.fade;

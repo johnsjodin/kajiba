@@ -77,6 +77,14 @@ test('frames that do not show the same thing cannot wreck the clip', () => {
   }
 });
 
+test('a gain beyond the limits is held at the limit, not dropped', () => {
+  // Spreads well above FLAT, so the gain is worked out (not set to 1 for a flat channel).
+  const narrow = picture(100, (p) => [100 + (p % 2) * 10, 100 + (p % 2) * 10, 100 + (p % 2) * 10]); // spread 5
+  const wide = picture(100, (p) => [60 + (p % 2) * 100, 60 + (p % 2) * 100, 60 + (p % 2) * 100]);   // spread 50
+  assert.deepStrictEqual(Colour.match(Colour.stats(narrow, 1), Colour.stats(wide, 1)).gain, [Colour.MAX_GAIN, Colour.MAX_GAIN, Colour.MAX_GAIN]);
+  assert.deepStrictEqual(Colour.match(Colour.stats(wide, 1), Colour.stats(narrow, 1)).gain, [Colour.MIN_GAIN, Colour.MIN_GAIN, Colour.MIN_GAIN]);
+});
+
 test('valid accepts only three in-range numbers for gain and for offset', () => {
   assert.strictEqual(Colour.valid({ gain: [1, 1.2, 0.8], offset: [0, -5, 12.5] }), true);
   const bad = [

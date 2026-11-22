@@ -80,4 +80,6 @@ npm test
 
 - No sound: clips are read as pictures only
 - MP4 files get exact frame counts from the file. Other formats are read by the frame rate in the box, so set it first
+- One clip is at most 7200 frames (a minute at 120 fps). Clips that only undo steps still hold take at most 512 MB; past that the oldest steps are let go
+- GIF export goes up to 50 fps: GIF frame times are hundredths of a second, and browsers slow down anything shorter than two
 - No Ogg Theora export: browsers cannot encode it. Convert the MP4 with FFmpeg: `ffmpeg -i in.mp4 -c:v libtheora -q:v 8 out.ogv`

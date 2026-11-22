@@ -40,7 +40,19 @@
     return history.undo.concat(history.redo);
   }
 
-  const api = { create, push, back, forward, steps };
+  // Keeps the memory the undo steps hold within `limit` bytes: the oldest steps
+  // fall off until `cost(steps)` (bytes those steps hold beyond the state shown
+  // now, as the app counts them) is within it. Run after a change; while
+  // something can be redone the history is left alone. Returns the same history
+  // when nothing falls off.
+  function fit(history, cost, limit) {
+    if (history.redo.length) return history;
+    let undo = history.undo;
+    while (undo.length && cost(undo) > limit) undo = undo.slice(1);
+    return undo === history.undo ? history : { limit: history.limit, undo, redo: [] };
+  }
+
+  const api = { create, push, back, forward, steps, fit };
   root.History = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

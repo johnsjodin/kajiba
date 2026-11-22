@@ -179,6 +179,18 @@ test('a colour that was not sampled gets the closest palette entry', () => {
   assert.deepStrictEqual(colourAt(got, 0, 1), [250, 250, 250]);
 });
 
+test('a GIF goes up to 50 fps, where every frame is still two hundredths or more', () => {
+  assert.strictEqual(Gif.MAX_FPS, 50);
+  assert.strictEqual(Gif.rateProblem(50), '');
+  assert.strictEqual(Gif.rateProblem(16), '');
+  assert.match(Gif.rateProblem(50.01), /at most 50 frames per second/);
+  assert.match(Gif.rateProblem(120), /at most 50/);
+  for (const fps of [50, 48, 40, 33.33, 30, 29.97, 24, 23.98, 16, 1]) {
+    const d = Gif.delays(200, fps);
+    assert.ok(d.every((x) => x >= 2), fps + ' fps: ' + d.slice(0, 10));
+  }
+});
+
 test('delays add up to the real length and never drop below one', () => {
   const at16 = Gif.delays(81, 16);
   assert.strictEqual(at16.length, 81);
