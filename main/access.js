@@ -9,7 +9,7 @@ const path = require('path');
 const Files = require('./files.js');
 
 // Files a page may be handed when they are dropped on it: what the editors open.
-const DROPPABLE = /\.(png|jpe?g|webp|gif|bmp|avif|mp4|m4v|mov|mkv|webm|avi|ogv|wav|mp3|ogg|oga|flac|m4a|aac|opus|json)$/i;
+const DROPPABLE = /\.(png|jpe?g|webp|gif|bmp|avif|mp4|m4v|mov|mkv|webm|avi|ogv|wav|mp3|ogg|oga|flac|m4a|aac|opus|aiff?|aifc|wma|caf|au|mka|json)$/i;
 
 function create() {
   const files = new Set();   // single files the user handed over

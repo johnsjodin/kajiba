@@ -87,9 +87,16 @@ test('window.kajiba: files and projects through the main process', async (t) => 
     await k((c) => window.kajiba.projects.save('Ada skrattar', 'cut', { app: 'cut', files: [c] }), copied);
     assert.deepEqual(await k(() => window.kajiba.projects.load('Ada skrattar', 'cut')), { app: 'cut', files: [copied] });
     assert.deepEqual(await k((c) => window.kajiba.projects.check('Ada skrattar', 'cut', [c, { name: '..\\x', size: 1, sha256: 'x' }]), copied),
-      [{ name: 'clip.mp4', ok: true }, { name: '..\\x', ok: false }]);
+      [{ name: 'clip.mp4', ok: true, missing: false }, { name: '..\\x', ok: false, missing: true }]);
     fs.writeFileSync(path.join(video, 'clip.mp4'), 'a clop');
-    assert.deepEqual(await k((c) => window.kajiba.projects.check('Ada skrattar', 'cut', [c]), copied), [{ name: 'clip.mp4', ok: false }]);
+    assert.deepEqual(await k((c) => window.kajiba.projects.check('Ada skrattar', 'cut', [c]), copied), [{ name: 'clip.mp4', ok: false, missing: false }], 'changed, not missing');
+
+    // A project's own file gives back its fingerprint; many files get a numbered folder of their own.
+    const own = await k(() => window.kajiba.projects.writeFile('Ada skrattar', 'wave', 'a-project.wav', new Uint8Array([1, 2, 3])));
+    assert.deepEqual(own, { name: 'a-project.wav', size: 3, sha256: '039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81' });
+    const pieces = await k(() => window.kajiba.projects.exportFolder('Ada skrattar', 'wave', 'laugh', 'pieces'));
+    assert.equal(pieces, path.join(projects, 'Ada skrattar', 'audio', 'pieces', 'laugh_1'));
+    await assert.rejects(k(() => window.kajiba.projects.exportFolder('Ada skrattar', 'wave', 'laugh', '../x')), /not a folder a project can hold/);
     const listed = await k(() => window.kajiba.projects.list());
     assert.deepEqual(listed.map((p) => [p.name, p.editors]), [['Ada skrattar', ['cut']]]);
     // Files inside the projects folder may be read without a dialog.

@@ -111,9 +111,16 @@ function toMp4(tools, file) {
 }
 
 // The first sound stream as a 16-bit WAV at its own rate and channel count.
+// A file with no sound in it says so, instead of FFmpeg's "Error opening output files".
 function toWav(tools, file) {
   return withTemp('.wav', async (out) => {
-    await run(tools.ffmpeg, ['-v', 'error', '-y', '-i', file, '-map', '0:a:0', '-vn', '-c:a', 'pcm_s16le', out]);
+    try {
+      await run(tools.ffmpeg, ['-v', 'error', '-y', '-i', file, '-map', '0:a:0', '-vn', '-c:a', 'pcm_s16le', out]);
+    } catch (err) {
+      const info = await probe(tools, file).catch(() => null);
+      if (info && !info.audio) throw new Error('There is no sound in ' + path.basename(file));
+      throw err;
+    }
     return fs.readFileSync(out);
   });
 }
@@ -142,10 +149,11 @@ function theora(tools, { width, height, fps, quality }) {
     frame(rgba) {
       if (!rgba || rgba.length !== size) return Promise.reject(new Error('A frame must be ' + size + ' bytes of RGBA, not ' + (rgba ? rgba.length : 0)));
       frames++;
+      // The write's own callback says when FFmpeg has taken the frame, or that
+      // it could not: no listener is left behind per frame (one per frame made
+      // Node warn after ten, the Cut agent found).
       return new Promise((resolve, reject) => {
-        if (child.stdin.write(Buffer.from(rgba.buffer, rgba.byteOffset, rgba.length))) resolve();
-        else child.stdin.once('drain', resolve);
-        child.stdin.once('error', reject);
+        child.stdin.write(Buffer.from(rgba.buffer, rgba.byteOffset, rgba.length), (err) => (err ? reject(err) : resolve()));
       });
     },
     async finish() {

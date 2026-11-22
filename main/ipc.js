@@ -141,16 +141,19 @@ function register() {
   handle('projects:save', (win, name, editor, data) => { Projects.save(root(), name, editor, data); return true; });
 
   // The project's own files in the editor's folder (Bloom's layers, Wave's edited sound): replaced whole.
-  handle('projects:writeFile', (win, name, editor, rel, data) => { Projects.writeFile(root(), name, editor, rel, toBytes(data)); return true; });
+  // Gives back the file's fingerprint ({ name: rel, size, sha256 }) for the project file to hold.
+  handle('projects:writeFile', (win, name, editor, rel, data) => ({ name: rel, ...Files.fingerprint(Projects.writeFile(root(), name, editor, rel, toBytes(data))) }));
   handle('projects:readFile', (win, name, editor, rel) => readFile(Projects.fileIn(root(), name, editor, rel)));
   handle('projects:prune', (win, name, editor, folder, keep) => Projects.prune(root(), name, editor, folder, keep));
 
   // An export into the editor's folder: a new file, never over one (a taken name gets a number).
   handle('projects:export', (win, name, editor, fileName, data) => Files.writeNew(Projects.editorDir(root(), name, editor), fileName, toBytes(data)));
 
-  // A new folder for an export of many files (Cut's PNG frames: frames/<base>_1, _2, ...).
-  handle('projects:exportFolder', (win, name, editor, base) => {
-    const dir = path.join(Projects.editorDir(root(), name, editor), 'frames');
+  // A new folder for an export of many files: <folder>/<base>_1, _2, ... in the
+  // editor's folder (Cut's PNG frames in frames/, Wave's pieces in pieces/).
+  handle('projects:exportFolder', (win, name, editor, base, folder = 'frames') => {
+    if (Files.safeName(folder) !== folder) throw new Error('"' + folder + '" is not a folder a project can hold');
+    const dir = path.join(Projects.editorDir(root(), name, editor), folder);
     return path.join(dir, Files.makeNumberedFolder(dir, base));
   });
 
@@ -206,7 +209,8 @@ function register() {
     const dir = Projects.editorDir(root(), name, editor);
     return (entries || []).map((entry) => {
       const file = Files.safeName(entry.name) ? path.join(dir, entry.name) : null;
-      return { name: entry.name, ok: !!file && Files.matches(file, entry) };
+      const missing = !file || !fs.existsSync(file);
+      return { name: entry.name, ok: !missing && Files.matches(file, entry), missing };
     });
   });
 }

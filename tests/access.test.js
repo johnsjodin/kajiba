@@ -31,6 +31,7 @@ test('a picked file may be read, and only that file', () => {
 test('a dropped file is taken only when it is something an editor opens', () => {
   const a = Access.create();
   assert.equal(a.grantDropped(P('Forge', 'clip.mp4')), true);
+  for (const kind of ['aiff', 'aif', 'wma', 'caf', 'au', 'mka']) assert.equal(a.grantDropped(P('Sounds', 'x.' + kind)), true, kind);
   assert.equal(a.canRead(P('Forge', 'clip.mp4')), true);
   for (const bad of [P('Users', 'x', '.ssh', 'id_rsa'), P('x', 'notes.txt'), P('x', 'run.exe'), 'clip.mp4', null]) {
     assert.equal(a.grantDropped(bad), false, String(bad));

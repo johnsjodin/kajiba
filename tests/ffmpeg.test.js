@@ -52,16 +52,24 @@ test('with FFmpeg: probe, MP4, WAV and Theora', { skip: !tools && 'FFmpeg is not
     const wav = await FF.toWav(tools, withSound);
     assert.equal(wav.toString('ascii', 0, 4), 'RIFF');
     assert.equal(wav.readUInt32LE(24), 22050, 'its own sample rate');
-    await assert.rejects(FF.toWav(tools, FIXTURE), /./, 'a file with no sound says so');
+    await assert.rejects(FF.toWav(tools, FIXTURE), /^Error: There is no sound in testsrc-12f-16fps\.mp4$/, 'a file with no sound says so');
   });
 
   await t.test('raw frames become Ogg Theora with the same count and rate', async () => {
     const enc = FF.theora(tools, { width: 32, height: 16, fps: 16 });
+    const warnings = [];
+    const warn = (w) => warnings.push(w.name);
+    process.on('warning', warn);
+    // Different frames each time: Theora writes a repeated frame as an empty packet, which ffprobe does not count.
     for (let i = 0; i < 9; i++) await enc.frame(new Uint8Array(32 * 16 * 4).fill(i * 20));
+    for (let i = 0; i < 12; i++) await enc.frame(new Uint8Array(32 * 16 * 4).fill(200 - i * 7)); // over ten: no listener piles up
+    await new Promise((r) => setImmediate(r));
+    process.off('warning', warn);
+    assert.deepEqual(warnings, [], 'no MaxListenersExceeded');
     const ogv = path.join(dir, 'a.ogv');
     fs.writeFileSync(ogv, await enc.finish());
     const info = await FF.probe(tools, ogv);
-    assert.deepEqual([info.frames, info.fps, info.width, info.height], [9, 16, 32, 16]);
+    assert.deepEqual([info.frames, info.fps, info.width, info.height], [21, 16, 32, 16]);
     assert.throws(() => FF.theora(tools, { width: 31, height: 16, fps: 16 }), /even sides/);
     assert.throws(() => FF.theora(tools, { width: 32, height: 16, fps: 0 }), /frame rate/);
     const bad = FF.theora(tools, { width: 32, height: 16, fps: 16 });
