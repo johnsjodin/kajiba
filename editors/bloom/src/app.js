@@ -31,7 +31,7 @@
     color: '#000000',
     view: { zoom: 1, x: 0, y: 0 },
     crop: null,
-    sel: null,        // the selection: { points, feather } (see select.js), or null
+    sel: null,        // the selection: { rings, feather } (see select.js; a rectangle or lasso is one ring), or null
     savedEntry: null, // the history entry that was last opened, saved or copied out
     pointer: null,   // where the pointer is over the view, in screen pixels
     busy: false,
@@ -1227,7 +1227,7 @@
   // ---------- selection ----------
 
   // A selection is an outline on the image (see select.js) with a soft edge:
-  // state.sel is { points, feather } or null. It limits the brush, the eraser
+  // state.sel is { rings, feather } or null. It limits the brush, the eraser
   // and light and colour to what is inside it, and what is inside can be
   // rubbed out, copied to a layer of its own, moved, turned and scaled.
   const selMaskCanvas = document.createElement('canvas');
@@ -1246,10 +1246,13 @@
   // A transform that changes nothing is as good as none: nothing to apply, undo or lose.
   const xformActive = () => !!xform && !Select.isIdentity(xform.t);
 
-  function tracePath(ctx, points) {
+  // The rings as one path; filled even-odd, a ring inside another is a hole.
+  function tracePath(ctx, rings) {
     ctx.beginPath();
-    points.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
-    ctx.closePath();
+    for (const points of rings) {
+      points.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+      ctx.closePath();
+    }
   }
 
   // The selection as coverage: opaque inside, fading over the soft edge. Where
@@ -1264,11 +1267,11 @@
       const ctx = selMaskCanvas.getContext('2d');
       const past = 3 * feather;
       const out = (v, max) => (v <= 0 ? -past : v >= max ? max + past : v);
-      const points = feather > 0 ? state.sel.points.map((p) => ({ x: out(p.x, width), y: out(p.y, height) })) : state.sel.points;
+      const rings = feather > 0 ? state.sel.rings.map((ring) => ring.map((p) => ({ x: out(p.x, width), y: out(p.y, height) }))) : state.sel.rings;
       ctx.filter = feather > 0 ? 'blur(' + feather / 2 + 'px)' : 'none';
       ctx.fillStyle = '#fff';
-      tracePath(ctx, points);
-      ctx.fill();
+      tracePath(ctx, rings);
+      ctx.fill('evenodd');
       ctx.filter = 'none';
       selMaskFor = state.sel;
     }
@@ -1318,13 +1321,15 @@
   // Whether a box of pixels { x0, y0, x1, y1 } reaches into the selection (its soft edge counted).
   function touchesSelection(box) {
     if (!box) return false;
-    const b = Select.bounds(state.sel.points);
+    const b = Select.bounds(Select.flat(state.sel.rings));
     const f = state.sel.feather;
     return box.x1 > b.x - f && box.x0 < b.x + b.width + f && box.y1 > b.y - f && box.y0 < b.y + b.height + f;
   }
 
-  function setSelection(points) {
-    state.sel = points ? { points, feather: featherValue() } : null;
+  // A selection of one outline (a rectangle, a lasso), or rings (the Wand), or none.
+  function setSelection(points, rings) {
+    const all = rings || (points ? [points] : null);
+    state.sel = all && all.length ? { rings: all, feather: featherValue() } : null;
     renderSelection();
     renderShown(); // the scope lines say whether a selection limits them
     renderControls();
@@ -1332,7 +1337,7 @@
   }
 
   function selectionSize() {
-    const b = Select.bounds(state.sel.points);
+    const b = Select.bounds(Select.flat(state.sel.rings));
     return Math.round(b.width) + ' × ' + Math.round(b.height);
   }
 
@@ -1404,7 +1409,7 @@
   // The layer without the selected part, and that part drawn where the transform puts it.
   function showTransform() {
     const ctx = state.pix.get(xform.layerId).getContext('2d');
-    const c = Select.centre(xform.sel.points);
+    const c = Select.centre(Select.flat(xform.sel.rings));
     const m = Select.matrix(xform.t, c.x, c.y);
     ctx.save();
     ctx.globalCompositeOperation = 'copy';
@@ -1439,7 +1444,7 @@
     renderControls();
     if (xformActive()) {
       setStatus('What is selected is ' + describeTransform(xform.t) + '. Enter or Apply keeps it, Escape or Cancel puts it back'
-        + (pastImage(Select.transform(xform.sel.points, xform.t)) ? '. The part outside the image will be cut off' : ''));
+        + (pastImage(Select.flat(Select.transformRings(xform.sel.rings, xform.t))) ? '. The part outside the image will be cut off' : ''));
     } else {
       setStatus('What is selected is where it was');
     }
@@ -1455,11 +1460,11 @@
     }
     showTransform();
     const { layerId, sel, t } = xform;
-    const points = Select.transform(sel.points, t);
-    const b = Select.bounds(points);
+    const rings = Select.transformRings(sel.rings, t);
+    const b = Select.bounds(Select.flat(rings));
     const inside = b.x < state.doc.width && b.y < state.doc.height && b.x + b.width > 0 && b.y + b.height > 0;
     // A selection that left the image altogether has nothing left to select.
-    const after = inside ? { points, feather: sel.feather } : null;
+    const after = inside ? { rings, feather: sel.feather } : null;
     xform = null;
     state.sel = after;
     commit('Transform selection', [layerId], { selBefore: sel, selAfter: after });
@@ -1493,7 +1498,7 @@
     const sel = state.doc ? state.sel : null;
     let info = 'Nothing is selected: the tools work on the whole layer.';
     if (sel) {
-      const b = Select.bounds(xform ? Select.transform(sel.points, xform.t) : sel.points);
+      const b = Select.bounds(Select.flat(xform ? Select.transformRings(sel.rings, xform.t) : sel.rings));
       info = 'Selected: ' + Math.round(b.width) + ' × ' + Math.round(b.height) + ' at ' + Math.round(b.x) + ', ' + Math.round(b.y)
         + (sel.feather ? ', soft edge ' + sel.feather : '') + '.'
         + (Layers.activeLayer(state.doc).visible ? '' : ' The layer is hidden: show it to change what is selected.');
@@ -1509,13 +1514,9 @@
 
   // The outline on the view: where the selection is, or where it is being moved to.
   function drawSelection(ctx) {
-    const points = xform ? Select.transform(xform.sel.points, xform.t) : state.sel.points;
+    const rings = xform ? Select.transformRings(xform.sel.rings, xform.t) : state.sel.rings;
     const { zoom, x, y } = state.view;
-    const path = () => {
-      ctx.beginPath();
-      points.forEach((p, i) => (i ? ctx.lineTo(x + p.x * zoom, y + p.y * zoom) : ctx.moveTo(x + p.x * zoom, y + p.y * zoom)));
-      ctx.closePath();
-    };
+    const path = () => tracePath(ctx, rings.map((ring) => ring.map((p) => ({ x: x + p.x * zoom, y: y + p.y * zoom }))));
     ctx.lineWidth = 1;
     ctx.setLineDash([]);
     ctx.strokeStyle = '#000';

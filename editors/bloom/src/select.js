@@ -128,15 +128,116 @@
     return points.map((p) => applyMatrix(m, p));
   }
 
-  // Whether point (x, y) is inside the outline (even-odd, as the canvas fills it).
-  function contains(points, x, y) {
+  // ---- A selection of several outlines ----
+  // A selection is { rings, feather }: `rings` is a list of outlines, filled
+  // even-odd, so an outline inside another is a hole (the Wand's region round a
+  // gap between an arm and a body). A rectangle or a lasso is one ring.
+
+  // Every point of every ring, for bounds and centre.
+  const flat = (rings) => [].concat(...rings);
+
+  // Whether point (x, y) is inside the rings (even-odd, as the canvas fills them).
+  function contains(rings, x, y) {
     let inside = false;
-    for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
-      const a = points[i];
-      const b = points[j];
-      if ((a.y > y) !== (b.y > y) && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+    for (const points of rings) {
+      for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+        const a = points[i];
+        const b = points[j];
+        if ((a.y > y) !== (b.y > y) && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+      }
     }
     return inside;
+  }
+
+  // The rings moved, turned and scaled together, round the centre of them all.
+  function transformRings(rings, t) {
+    const c = centre(flat(rings));
+    const m = matrix(t, c.x, c.y);
+    return rings.map((points) => points.map((p) => applyMatrix(m, p)));
+  }
+
+  // The outline of a mask (1 where selected, `width` x `height`), as rings
+  // along the pixels' edges: filled even-odd they cover exactly the pixels of
+  // the mask. Points where the outline goes straight on are left out.
+  function outline(mask, width, height) {
+    const at = (x, y) => x >= 0 && y >= 0 && x < width && y < height && mask[y * width + x] > 0;
+    // Each edge between a selected pixel and one that is not, as a step from
+    // corner to corner with the selected pixel on its right (y downwards).
+    const next = new Map(); // corner key -> list of the corners an edge goes on to
+    const key = (x, y) => y * (width + 1) + x;
+    const add = (x0, y0, x1, y1) => {
+      const k = key(x0, y0);
+      (next.get(k) || next.set(k, []).get(k)).push(key(x1, y1));
+    };
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        if (!at(x, y)) continue;
+        if (!at(x, y - 1)) add(x, y, x + 1, y);           // top, left to right
+        if (!at(x + 1, y)) add(x + 1, y, x + 1, y + 1);   // right, downwards
+        if (!at(x, y + 1)) add(x + 1, y + 1, x, y + 1);   // bottom, right to left
+        if (!at(x - 1, y)) add(x, y + 1, x, y);           // left, upwards
+      }
+    }
+    const corner = (k) => ({ x: k % (width + 1), y: Math.floor(k / (width + 1)) });
+    const rings = [];
+    for (const [startKey] of next) {
+      while ((next.get(startKey) || []).length) {
+        const ring = [];
+        let k = startKey;
+        do {
+          const list = next.get(k);
+          const to = list.pop();
+          if (!list.length) next.delete(k);
+          ring.push(corner(k));
+          k = to;
+        } while (k !== startKey && next.has(k));
+        // Corners where the outline goes straight on say nothing.
+        const kept = ring.filter((p, i) => {
+          const a = ring[(i + ring.length - 1) % ring.length];
+          const b = ring[(i + 1) % ring.length];
+          return !((a.x === p.x && p.x === b.x) || (a.y === p.y && p.y === b.y));
+        });
+        if (kept.length >= 4) rings.push(kept);
+      }
+    }
+    return rings;
+  }
+
+  // The pixels like the one at (x, y), for the Wand and the Bucket: a mask, 1
+  // where a pixel's colour and see-through are within `tolerance` of it (0 to
+  // 100, where 100 is the distance from black to white, as Background's).
+  // With `contiguous` only those joined to it, side by side; otherwise every
+  // one in the layer. `data` is RGBA bytes. Null when (x, y) is off the picture.
+  const FULL = Math.sqrt(3) * 255;
+  function similar(data, width, height, x, y, tolerance, contiguous) {
+    x = Math.floor(x);
+    y = Math.floor(y);
+    if (!(x >= 0 && y >= 0 && x < width && y < height)) return null;
+    const limit = (clamp(Number(tolerance) || 0, 0, 100) / 100) * FULL;
+    const s = (y * width + x) * 4;
+    const like = (p) => {
+      const i = p * 4;
+      const dr = data[i] - data[s]; const dg = data[i + 1] - data[s + 1];
+      const db = data[i + 2] - data[s + 2]; const da = data[i + 3] - data[s + 3];
+      return Math.sqrt(dr * dr + dg * dg + db * db + da * da) <= limit;
+    };
+    const mask = new Uint8Array(width * height);
+    if (!contiguous) {
+      for (let p = 0; p < width * height; p++) if (like(p)) mask[p] = 1;
+      return mask;
+    }
+    const stack = [y * width + x];
+    mask[stack[0]] = 1;
+    while (stack.length) {
+      const p = stack.pop();
+      const px = p % width;
+      for (const q of [px > 0 ? p - 1 : -1, px < width - 1 ? p + 1 : -1, p - width, p + width]) {
+        if (q < 0 || q >= width * height || mask[q] || !like(q)) continue;
+        mask[q] = 1;
+        stack.push(q);
+      }
+    }
+    return mask;
   }
 
   // Whether a brush or eraser stroke at image point `p` would change the
@@ -146,14 +247,14 @@
   function paints(sel, p, layerShown) {
     if (!layerShown || !p) return false;
     if (!sel) return true;
-    if (contains(sel.points, p.x, p.y)) return true;
+    if (contains(sel.rings, p.x, p.y)) return true;
     const f = sel.feather || 0;
-    return f > 0 && [[f, 0], [-f, 0], [0, f], [0, -f]].some(([dx, dy]) => contains(sel.points, p.x + dx, p.y + dy));
+    return f > 0 && [[f, 0], [-f, 0], [0, f], [0, -f]].some(([dx, dy]) => contains(sel.rings, p.x + dx, p.y + dy));
   }
 
   const api = {
     MAX_POINTS, MIN_SCALE, MAX_SCALE, rect, all, area, lasso, bounds, centre,
-    cleanTransform, isIdentity, matrix, applyMatrix, transform, contains, paints,
+    cleanTransform, isIdentity, matrix, applyMatrix, transform, flat, contains, transformRings, outline, similar, paints,
   };
   root.Select = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

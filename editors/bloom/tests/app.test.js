@@ -1158,7 +1158,7 @@ function selectRect(h, x0, y0, x1, y1) {
   h.drag([[x0, y0], [x1, y1]]);
 }
 
-const selBounds = (h) => Select.bounds(h.state.sel.points);
+const selBounds = (h) => Select.bounds(Select.flat(h.state.sel.rings));
 
 test('selection: nothing to act on until something is selected', async () => {
   const h = start();
@@ -1176,7 +1176,7 @@ test('Select: a drag selects a rectangle, a click drops it, and neither is an un
   const steps = h.steps();
   selectRect(h, 10.3, 19.8, 60, 70);
   assert.equal(h.state.tool, 'select');
-  assert.deepEqual(h.state.sel.points, [{ x: 10, y: 20 }, { x: 60, y: 20 }, { x: 60, y: 70 }, { x: 10, y: 70 }]);
+  assert.deepEqual(h.state.sel.rings, [[{ x: 10, y: 20 }, { x: 60, y: 20 }, { x: 60, y: 70 }, { x: 10, y: 70 }]]);
   assert.equal(h.$('sel-info').textContent, 'Selected: 50 × 50 at 10, 20.');
   assert.match(h.status(), /^Selected 50 × 50\./);
   assert.deepEqual(h.disabled(...SEL_BUTTONS), [false, false, false, false, false]);
@@ -1193,7 +1193,7 @@ test('Lasso: draws round a part; what encloses nothing selects nothing', async (
   await h.open(100, 80);
   h.key('l');
   h.drag([[10, 10], [50, 10], [50, 50], [10, 50]]);
-  assert.equal(h.state.sel.points.length, 4);
+  assert.equal(h.state.sel.rings[0].length, 4);
   assert.equal(h.$('sel-info').textContent, 'Selected: 40 × 40 at 10, 10.');
   h.drag([[10, 10], [30, 30], [50, 50]]);
   assert.equal(h.state.sel, null, 'three points on a line enclose nothing');
