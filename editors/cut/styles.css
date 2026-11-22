@@ -1,18 +1,6 @@
 :root {
-  --bg: #15171c;
-  --panel: #1d2027;
-  --panel-2: #262a33;
-  --border: #353a46;
-  --field-border: #6b7385;
-  --text: #e4e7ee;
-  --muted: #98a0b0;
-  --accent: #5fb3ff;
-  --accent-text: #08131f;
   --clip: #2c4a44;
   --clip-alt: #2a3f5a;
-  --playhead: #ff6b6b;
-  --control-h: 30px;
-  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -65,7 +53,7 @@ button, select, input[type="number"] {
 }
 
 /* A field is told apart from the panel by its border alone, so it gets a clearer one. */
-select, input[type="number"], #strip { border-color: var(--field-border); }
+select, input[type="number"], #strip { border-color: var(--control-border); }
 
 /* A link that stands among buttons and looks like one (Help). */
 a.button {
@@ -142,7 +130,7 @@ main {
   position: relative;
   flex: none;
   height: 60px;
-  border: 1px solid var(--field-border);
+  border: 1px solid var(--control-border);
   border-radius: 6px;
   overflow: hidden;
   background: #0f1115;

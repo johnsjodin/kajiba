@@ -1,19 +1,7 @@
 :root {
-  --bg: #15171c;
-  --panel: #1d2027;
-  --panel-2: #2e3340;
-  --border: #353a46;
-  --control-border: #6a7285; /* 3:1 and more against what a control sits on; --border is for boxes and dividers */
-  --text: #e4e7ee;
-  --muted: #98a0b0;
-  --accent: #5fb3ff;
-  --accent-text: #08131f;
   --wave: #6fd3a8;
   --selection: rgba(95, 179, 255, 0.22);
   --cursor: #ffd166;
-  --playhead: #ff6b6b;
-  --control-h: 30px;
-  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }

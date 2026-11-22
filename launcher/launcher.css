@@ -1,15 +1,4 @@
-:root {
-  --bg: #15171c;
-  --panel: #1d2027;
-  --panel-2: #2e3340;
-  --border: #353a46;
-  --control-border: #6a7285;
-  --text: #e4e7ee;
-  --muted: #98a0b0;
-  --accent: #5fb3ff;
-  color-scheme: dark;
-}
-
+/* The colours come from ../shared/theme.css. */
 * { box-sizing: border-box; }
 
 html, body { height: 100%; margin: 0; }

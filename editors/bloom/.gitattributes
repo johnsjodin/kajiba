@@ -1,3 +1,0 @@
-# Text files are LF on disk and in the repo, whatever git's autocrlf says, so
-# that tools and scripts that match text across lines see the same file.
-* text=auto eol=lf
