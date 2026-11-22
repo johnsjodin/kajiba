@@ -225,6 +225,12 @@ test('Wave with FFmpeg: open, save, export, pieces and open again', async (t) =>
 
   await t.test('Save project as: another project, and a source that is gone does not stop the save', async () => {
     await page.keyboard.press('Control+Shift+S');
+    await page.waitForSelector('dialog.kajiba-dialog form:not([hidden]) input');
+    const before = (await now(page)).status;
+    await page.keyboard.press('Control+S'); // inside the box: does nothing, saves nowhere
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator('dialog').count(), 1);
+    assert.equal((await now(page)).status, before);
     await newProject(page, 'Ben');
     const s = await until(page, /^Saved the project Ben/);
     assert.match(s.status, /^Saved the project Ben: laugh-project\.wav\. The source sound could not be copied in \(.+\), so the project has only the edited sound\.$/);
@@ -275,6 +281,33 @@ test('Wave with FFmpeg: open, save, export, pieces and open again', async (t) =>
     const s = await until(page, /^Chose tone-clip\.mp4/);
     assert.match(s.status, /^Chose tone-clip\.mp4 \(0\.5\d s\) to mix in\.$/);
     assert.equal(await page.textContent('#mix-name'), 'tone-clip.mp4');
+  });
+
+  await t.test('a source missing when the project was opened keeps its fingerprint there, and only there', async () => {
+    // Ada again, whole: the edited sound was removed above, so the source opens; save writes it back.
+    await page.keyboard.press('Control+Shift+O');
+    await pickProject(page, 'Ada skrattar');
+    await until(page, /^Opened the project Ada skrattar: the edited sound/);
+    await page.keyboard.press('Control+S');
+    await until(page, /^Saved the project Ada skrattar: laugh-project\.wav\.$/);
+    const source = json().source;
+    assert.deepEqual(source, print(ada, 'laugh.wav'));
+    fs.renameSync(path.join(ada, 'laugh.wav'), path.join(work, 'laugh-away.wav'));
+    await page.keyboard.press('Control+Shift+O');
+    await pickProject(page, 'Ada skrattar');
+    let s = await until(page, /^Opened the project/);
+    assert.equal(s.status, 'Opened the project Ada skrattar: the source sound laugh.wav is missing.');
+    assert.equal(s.source, null, 'nothing to copy');
+    await page.keyboard.press('Control+S');
+    s = await until(page, /^Saved the project/);
+    assert.equal(s.status, 'Saved the project Ada skrattar: laugh-project.wav.');
+    assert.deepEqual(json().source, source, 'the fingerprint is kept, so the next open says the file is missing');
+    await page.keyboard.press('Control+Shift+S');
+    await newProject(page, 'Cleo');
+    s = await until(page, /^Saved the project Cleo/);
+    assert.equal(s.status, 'Saved the project Cleo: laugh-project.wav. The source sound laugh.wav is missing, so the project has only the edited sound.');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(projects, 'Cleo', 'audio', 'project.json'), 'utf8')).source, null);
+    fs.renameSync(path.join(work, 'laugh-away.wav'), path.join(ada, 'laugh.wav'));
   });
 
   await t.test('no page reported an error', () => {

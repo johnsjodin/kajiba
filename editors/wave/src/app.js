@@ -692,8 +692,11 @@
       }
       // A source that cannot be copied (moved or removed since it was opened)
       // does not stop the save: the edited sound is what the project opens.
-      let entry = source ? source.entry : null;
-      let notCopied = '';
+      // A source with no file (missing when its project was opened) keeps its
+      // fingerprint in that project only: in another one it would name a file that is not there.
+      let entry = source && !source.path && name === project() ? source.entry : null;
+      let notCopied = source && !source.path && source.entry && !entry
+        ? ' The source sound ' + source.entry.name + ' is missing, so the project has only the edited sound.' : '';
       if (source && source.path) {
         const known = [before && before.source, before && before.edit, entry].filter(Boolean);
         try {
@@ -712,7 +715,7 @@
       KajibaProject.setCurrent(name);
       state.savedDoc = doc;
       // From now on the source is the copy in the project, which stays where it is.
-      if (entry && state.source === source) state.source = { path: WaveProject.join(folder, entry.name), entry };
+      if (entry && source.path && state.source === source) state.source ={ path: WaveProject.join(folder, entry.name), entry };
       setStatus('Saved the project ' + name + ': ' + editName + (entry && entry.copied ? ', and ' + entry.name + ' copied in' : '') + '.' + notCopied, !!notCopied);
     } catch (err) {
       setStatus('Save project failed: ' + err.message, true);

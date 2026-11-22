@@ -154,7 +154,8 @@
 
   // Whether there is work that was not saved: the sound shown is not the one
   // last opened, saved or exported. Undoing back to that one counts as saved.
-  const unsaved = (doc, savedDoc) => !!doc && doc !== savedDoc;
+  // (An empty page has neither, so it is saved.)
+  const unsaved = (doc, savedDoc) => doc !== savedDoc;
 
   // The saved mark after a sound is opened: the new sound, unless the one it
   // replaced had unsaved work (undo still holds it, and leaving would lose it).
