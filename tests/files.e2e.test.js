@@ -96,6 +96,27 @@ test('window.kajiba: files and projects through the main process', async (t) => 
     assert.equal((await k((p) => window.kajiba.files.read(p).then((d) => d.length), path.join(video, 'project.json'))) > 10, true);
   });
 
+  await t.test('FFmpeg through the bridge, only on files the page may read', async () => {
+    if (!(await k(() => window.kajiba.media.available()))) return; // FFmpeg is not installed here
+    const clip = path.join(__dirname, '..', 'editors', 'cut', 'tests', 'fixtures', 'testsrc-12f-16fps.mp4');
+    await assert.rejects(k((p) => window.kajiba.media.probe(p), clip), /may not read/);
+    await answerDialogs(app, { paths: [clip] });
+    await k(() => window.kajiba.files.open({}));
+    const info = await k((p) => window.kajiba.media.probe(p), clip);
+    assert.deepEqual([info.frames, info.fps], [12, 16]);
+    const mp4 = await k((p) => window.kajiba.media.toMp4(p).then((b) => [b.length > 1000, String.fromCharCode(...b.slice(4, 8))]), clip);
+    assert.deepEqual(mp4, [true, 'ftyp']);
+    const ogv = await k(async () => {
+      const t = window.kajiba.media.theora;
+      const id = await t.start({ width: 16, height: 8, fps: 8 });
+      for (let i = 0; i < 4; i++) await t.frame(id, new Uint8Array(16 * 8 * 4).fill(40 * i));
+      const bytes = await t.finish(id);
+      return String.fromCharCode(...bytes.slice(0, 4));
+    });
+    assert.equal(ogv, 'OggS');
+    await assert.rejects(k(() => window.kajiba.media.theora.frame(999, new Uint8Array(4))), /No Theora export/);
+  });
+
   await t.test('the projects folder is remembered', async () => {
     const settings = JSON.parse(fs.readFileSync(path.join(await app.evaluate(({ app: a }) => a.getPath('userData')), 'settings.json'), 'utf8'));
     assert.equal(settings.projectsRoot, projects);

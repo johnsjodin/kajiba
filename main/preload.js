@@ -42,4 +42,16 @@ contextBridge.exposeInMainWorld('kajiba', {
     copyIn: call('projects:copyIn'),
     check: call('projects:check'),
   },
+  media: {
+    available: call('media:available'),
+    probe: call('media:probe'),
+    toMp4: call('media:toMp4'),
+    toWav: call('media:toWav'),
+    theora: {
+      start: call('media:theoraStart'),
+      frame: call('media:theoraFrame'),
+      finish: call('media:theoraFinish'),
+      cancel: call('media:theoraCancel'),
+    },
+  },
 });

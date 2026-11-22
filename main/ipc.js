@@ -9,6 +9,7 @@ const Files = require('./files.js');
 const Projects = require('./projects.js');
 const Settings = require('./settings.js');
 const Access = require('./access.js');
+const FF = require('./ffmpeg.js');
 const { isAppAddress } = require('./paths.js');
 
 const MAX_READ = 2 * 1024 * 1024 * 1024; // a file larger than this is not opened into a page
@@ -143,6 +144,47 @@ function register() {
   handle('projects:copyIn', (win, name, editor, source, known) => {
     if (!access.canRead(source)) throw new Error('Kajiba may not read ' + source);
     return Files.copyIn(Projects.editorDir(root(), name, editor), source, known);
+  });
+
+  // ---- FFmpeg (shipped with the packaged app, else from KAJIBA_FFMPEG or the PATH) ----
+
+  const tools = FF.locate(app.isPackaged ? process.resourcesPath : null);
+  const needTools = () => {
+    if (!tools) throw new Error('FFmpeg is not there, so this cannot be done');
+    return tools;
+  };
+  const readable = (file) => {
+    if (!access.canRead(file)) throw new Error('Kajiba may not read ' + file);
+    return file;
+  };
+  const encoders = new Map();
+  let nextEncoder = 1;
+
+  handle('media:available', () => !!tools);
+  handle('media:probe', (win, file) => FF.probe(needTools(), readable(file)));
+  handle('media:toMp4', async (win, file) => new Uint8Array(await FF.toMp4(needTools(), readable(file))));
+  handle('media:toWav', async (win, file) => new Uint8Array(await FF.toWav(needTools(), readable(file))));
+  handle('media:theoraStart', (win, options) => {
+    const id = nextEncoder++;
+    encoders.set(id, FF.theora(needTools(), options || {}));
+    return id;
+  });
+  handle('media:theoraFrame', (win, id, rgba) => {
+    const enc = encoders.get(id);
+    if (!enc) throw new Error('No Theora export is under way');
+    return enc.frame(rgba);
+  });
+  handle('media:theoraFinish', async (win, id) => {
+    const enc = encoders.get(id);
+    if (!enc) throw new Error('No Theora export is under way');
+    encoders.delete(id);
+    return new Uint8Array(await enc.finish());
+  });
+  handle('media:theoraCancel', (win, id) => {
+    const enc = encoders.get(id);
+    encoders.delete(id);
+    if (enc) enc.cancel();
+    return true;
   });
 
   // Which of a project's files are missing or changed since they were fingerprinted.
