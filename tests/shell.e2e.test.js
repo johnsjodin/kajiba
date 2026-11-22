@@ -9,8 +9,8 @@ const { launch, answerLeave } = require('./helpers/app.js');
 const EDITORS = [['cut', 'Cut'], ['bloom', 'Bloom'], ['wave', 'Wave']];
 
 test('Kajiba: the start page, the editors and back, help, guards', async (t) => {
-  const { app, page, errors } = await launch();
-  t.after(() => app.close());
+  const { app, page, errors, close } = await launch();
+  t.after(close);
 
   await t.test('the start page shows the three editors', async () => {
     assert.equal(await page.title(), 'Kajiba');

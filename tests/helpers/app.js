@@ -1,13 +1,20 @@
 // Starts Kajiba under Playwright for the tests that need the real app, and
-// collects what goes wrong in its pages.
+// collects what goes wrong in its pages. Each start gets a settings folder of
+// its own in the temp folder, so a test never touches John's settings or
+// projects folder.
 'use strict';
+const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { _electron: electron } = require('playwright-core');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 
-async function launch() {
-  const app = await electron.launch({ args: [ROOT], cwd: ROOT });
+// `settings` is written as the app's settings.json before it starts (for example { projectsRoot }).
+async function launch(options = {}) {
+  const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-user-'));
+  if (options.settings) fs.writeFileSync(path.join(userData, 'settings.json'), JSON.stringify(options.settings));
+  const app = await electron.launch({ args: [ROOT], cwd: ROOT, env: { ...process.env, KAJIBA_USER_DATA: userData } });
   const page = await app.firstWindow();
   const errors = [];
   const watch = (p) => {
@@ -17,11 +24,15 @@ async function launch() {
   watch(page);
   app.on('window', watch);
   await page.waitForLoadState('domcontentloaded');
-  return { app, page, errors };
+  const close = async () => {
+    await app.close();
+    fs.rmSync(userData, { recursive: true, force: true });
+  };
+  return { app, page, errors, userData, close };
 }
 
-// Makes the main process answer the next "leave without saving?" with `choice` (0 Leave, 1 Stay).
-// globalThis.__asked in the main process counts the questions.
+// Makes the main process answer the next "leave without saving?" with `choice`
+// (0 Leave, 1 Stay). globalThis.__asked in the main process counts the questions.
 async function answerLeave(app, choice) {
   await app.evaluate(({ dialog }, answer) => {
     globalThis.__asked = globalThis.__asked || 0;
@@ -29,4 +40,13 @@ async function answerLeave(app, choice) {
   }, choice);
 }
 
-module.exports = { ROOT, launch, answerLeave };
+// Makes the main process's file dialogs answer with `paths` (an open dialog, or
+// a folder dialog) or `file` (a save dialog) without showing anything.
+async function answerDialogs(app, { paths, file } = {}) {
+  await app.evaluate(({ dialog }, answer) => {
+    dialog.showOpenDialog = async () => (answer.paths ? { canceled: false, filePaths: answer.paths } : { canceled: true, filePaths: [] });
+    dialog.showSaveDialog = async () => (answer.file ? { canceled: false, filePath: answer.file } : { canceled: true });
+  }, { paths: paths || null, file: file || null });
+}
+
+module.exports = { ROOT, launch, answerLeave, answerDialogs };

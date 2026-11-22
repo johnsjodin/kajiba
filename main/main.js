@@ -6,9 +6,13 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 const { app, BrowserWindow, Menu, dialog, net, protocol, shell } = require('electron');
 const { START, fileFor, isAppAddress } = require('./paths.js');
+const Ipc = require('./ipc.js');
 
 const ROOT = path.join(__dirname, '..');
 const BACKGROUND = '#15171c'; // the pages' --bg, so no white flash while a page loads
+
+// The tests give the app a settings folder of its own, so they never touch John's.
+if (process.env.KAJIBA_USER_DATA) app.setPath('userData', process.env.KAJIBA_USER_DATA);
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'kajiba', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
@@ -19,7 +23,7 @@ protocol.registerSchemesAsPrivileged([
 // and leaves nothing for a lone Alt to put the focus in.
 Menu.setApplicationMenu(null);
 
-const webPreferences = { contextIsolation: true, nodeIntegration: false, sandbox: true };
+const webPreferences = { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: path.join(__dirname, 'preload.js') };
 
 function guard(contents) {
   // A link out of the app opens in the default browser; inside, only the app's own pages.
@@ -82,6 +86,7 @@ app.whenReady().then(() => {
     if (!file) return new Response('Not found', { status: 404 });
     return net.fetch(pathToFileURL(file).toString());
   });
+  Ipc.register();
   createWindow();
 });
 

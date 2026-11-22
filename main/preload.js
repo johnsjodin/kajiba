@@ -1,0 +1,45 @@
+// The page side of main/ipc.js: what Kajiba's pages may ask of the main
+// process, as window.kajiba. Nothing else of Electron or Node reaches a page.
+'use strict';
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
+
+// Errors reach the page as the main process wrote them, without Electron's
+// "Error invoking remote method ..." in front, so they can go on a status line.
+const call = (channel) => async (...args) => {
+  try {
+    return await ipcRenderer.invoke(channel, ...args);
+  } catch (err) {
+    throw new Error(String(err && err.message).replace(/^Error invoking remote method '[^']*': (?:Error: )?/, ''));
+  }
+};
+
+contextBridge.exposeInMainWorld('kajiba', {
+  files: {
+    open: call('files:open'),
+    read: call('files:read'),
+    saveAs: call('files:saveAs'),
+    chooseFolder: call('files:chooseFolder'),
+    writeNew: call('files:writeNew'),
+    list: call('files:list'),
+    numberedFolder: call('files:numberedFolder'),
+    recent: call('files:recent'),
+    // The path of a File dropped on the page, handed to the main process so
+    // the page may read it; null when it is not a kind of file an editor opens.
+    async dropped(file) {
+      const where = webUtils.getPathForFile(file);
+      return where && (await ipcRenderer.invoke('files:dropped', where)) ? where : null;
+    },
+  },
+  projects: {
+    root: call('projects:root'),
+    defaultRoot: call('projects:defaultRoot'),
+    setRoot: call('projects:setRoot'),
+    list: call('projects:list'),
+    create: call('projects:create'),
+    folder: call('projects:folder'),
+    load: call('projects:load'),
+    save: call('projects:save'),
+    copyIn: call('projects:copyIn'),
+    check: call('projects:check'),
+  },
+});
