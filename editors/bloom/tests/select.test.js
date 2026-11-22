@@ -90,3 +90,25 @@ test('transform: the outline turned, scaled and shifted around its own centre', 
   near(Select.area(Select.transform(square, { angle: 13, scale: 0.5 })), 100, 'half the size is a quarter of the area');
   assert.equal(square[0].x, 10, 'the input is left alone');
 });
+
+test('contains: inside an outline, also a lasso with a dent in it', () => {
+  assert.equal(Select.contains(square, 20, 20), true);
+  assert.equal(Select.contains(square, 5, 20), false);
+  assert.equal(Select.contains(square, 31, 20), false);
+  // A U shape: the gap in the middle is outside.
+  const u = [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 20 }, { x: 20, y: 20 }, { x: 20, y: 0 }, { x: 30, y: 0 }, { x: 30, y: 30 }, { x: 0, y: 30 }];
+  assert.equal(Select.contains(u, 15, 10), false, 'in the gap');
+  assert.equal(Select.contains(u, 5, 10), true);
+  assert.equal(Select.contains(u, 15, 25), true);
+});
+
+test('paints: where a stroke changes the layer, and where the pointer shows not-allowed', () => {
+  const sel = { points: square, feather: 0 };
+  assert.equal(Select.paints(null, { x: 500, y: 500 }, true), true, 'no selection: everywhere');
+  assert.equal(Select.paints(sel, { x: 20, y: 20 }, true), true);
+  assert.equal(Select.paints(sel, { x: 50, y: 20 }, true), false, 'outside the selection');
+  assert.equal(Select.paints(sel, { x: 20, y: 20 }, false), false, 'a hidden layer');
+  assert.equal(Select.paints({ points: square, feather: 4 }, { x: 33, y: 20 }, true), true, 'on the soft edge');
+  assert.equal(Select.paints({ points: square, feather: 4 }, { x: 36, y: 20 }, true), false, 'past it');
+  assert.equal(Select.paints(sel, null, true), false, 'no pointer');
+});

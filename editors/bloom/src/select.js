@@ -128,9 +128,32 @@
     return points.map((p) => applyMatrix(m, p));
   }
 
+  // Whether point (x, y) is inside the outline (even-odd, as the canvas fills it).
+  function contains(points, x, y) {
+    let inside = false;
+    for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+      const a = points[i];
+      const b = points[j];
+      if ((a.y > y) !== (b.y > y) && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+    }
+    return inside;
+  }
+
+  // Whether a brush or eraser stroke at image point `p` would change the
+  // layer: not on a hidden layer, and with a selection only inside it (its soft
+  // edge, `feather` pixels, counts as inside). Where it would not, the pointer
+  // shows not-allowed (John, 2026-11-22: the eraser seemed broken outside a selection).
+  function paints(sel, p, layerShown) {
+    if (!layerShown || !p) return false;
+    if (!sel) return true;
+    if (contains(sel.points, p.x, p.y)) return true;
+    const f = sel.feather || 0;
+    return f > 0 && [[f, 0], [-f, 0], [0, f], [0, -f]].some(([dx, dy]) => contains(sel.points, p.x + dx, p.y + dy));
+  }
+
   const api = {
     MAX_POINTS, MIN_SCALE, MAX_SCALE, rect, all, area, lasso, bounds, centre,
-    cleanTransform, isIdentity, matrix, applyMatrix, transform,
+    cleanTransform, isIdentity, matrix, applyMatrix, transform, contains, paints,
   };
   root.Select = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
