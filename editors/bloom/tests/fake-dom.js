@@ -457,6 +457,7 @@ function create() {
     const el = make(m[1]);
     el.id = m[3];
     el.type = attr(m[2], 'type') || (m[1] === 'button' ? 'button' : '');
+    el.inputMode = attr(m[2], 'inputmode') || '';
     el.val = attr(m[2], 'value') || '';
     el.checked = /\schecked\b/.test(m[2]);
     el.hidden = /\shidden\b/.test(m[2]);
@@ -648,6 +649,7 @@ function boot(setup, replace) {
     Keys: require('../../../shared/keys.js'),
     Session: require('../../../shared/session.js'),
     KajibaPrints: require('../../../shared/prints.js'),
+    NumberBox: require('../../../shared/number-box.js'),
     Values: require('../src/values.js'),
     Layers: require('../src/layers.js'),
     Geom: require('../src/geom.js'),

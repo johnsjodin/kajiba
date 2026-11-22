@@ -26,7 +26,7 @@
   <button id="btn-copy-frame" title="Copy the frame shown to the clipboard (Ctrl+C)">Copy frame</button>
   <span class="divider"></span>
   <label for="fps" title="Frames per second, for playback and for every export. It starts as the first clip's own rate.">Frame rate</label>
-  <input id="fps" type="number" min="1" max="120" step="any" value="16" title="Frames per second, for playback and for every export. It starts as the first clip's own rate.">
+  <input id="fps" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="120" step="any" value="16" title="Frames per second, for playback and for every export. It starts as the first clip's own rate.">
   <span class="unit">fps</span>
   <span class="divider"></span>
   <a id="btn-help" class="button" href="help.html" target="_blank" rel="noopener" title="What every control does, with worked examples. Opens in a window of its own (F1)">Help</a>
@@ -90,8 +90,8 @@
     <fieldset>
       <legend title="Which of the current clip's frames the sequence uses. The rest stay in the file.">Trim</legend>
       <div class="row">
-        <label title="The first frame of the file that this clip uses.">First frame <input id="trim-first" type="number" min="1" step="1"></label>
-        <label title="The last frame of the file that this clip uses.">Last frame <input id="trim-last" type="number" min="1" step="1"></label>
+        <label title="The first frame of the file that this clip uses.">First frame <input id="trim-first" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" step="1"></label>
+        <label title="The last frame of the file that this clip uses.">Last frame <input id="trim-last" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" step="1"></label>
       </div>
       <div class="row">
         <button id="btn-start-here" title="The clip starts at the frame shown (I)">Start here</button>
@@ -124,7 +124,7 @@
     <details class="group" name="clip-tools">
       <summary title="Stay on one frame for a while, for example a smile at its peak.">Hold</summary>
       <div class="row">
-        <label title="How many frames in a row the frame is shown.">Frames <input id="hold-frames" type="number" min="2" max="600" step="1" value="8"></label>
+        <label title="How many frames in a row the frame is shown.">Frames <input id="hold-frames" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="2" max="600" step="1" value="8"></label>
         <button id="btn-hold" title="Show the frame in the picture this many times in a row">Hold this frame</button>
       </div>
       <p id="hold-info" class="note">Stays on the frame shown for that many frames.</p>
@@ -133,7 +133,7 @@
     <details class="group" name="clip-tools">
       <summary title="How the current clip meets the clip before it: a fade from one into the other, and the same light and colour.">Fade and colour</summary>
       <div class="row">
-        <label title="The end of the clip before and the start of this one are shown mixed for this many frames. The sequence gets that much shorter.">Frames shared with the clip before <input id="fade-frames" type="number" min="0" step="1" value="0"></label>
+        <label title="The end of the clip before and the start of this one are shown mixed for this many frames. The sequence gets that much shorter.">Frames shared with the clip before <input id="fade-frames" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" step="1" value="0"></label>
       </div>
       <p id="fade-info" class="note">Mixes the end of the clip before into the start of this one.</p>
       <label class="check" id="colour-match-label" title="Moves this clip's light and colour onto the clip before it. Measured once, when you tick the box, on the last frame of the clip before and the first frame of this one."><input id="colour-match" type="checkbox"> Match colour to the clip before</label>
@@ -142,10 +142,10 @@
     <details class="group" name="clip-tools" id="crop-group">
       <summary title="Keep only a part of the picture, for example the face. It goes for the whole sequence and every export.">Crop</summary>
       <div class="row">
-        <label title="Pixels from the picture's left edge to the part that is kept.">Left <input id="crop-x" type="number" min="0" step="1"></label>
-        <label title="Pixels from the picture's top edge to the part that is kept.">Top <input id="crop-y" type="number" min="0" step="1"></label>
-        <label title="How wide the kept part is, in pixels.">Width <input id="crop-w" type="number" min="2" step="2"></label>
-        <label title="How tall the kept part is, in pixels.">Height <input id="crop-h" type="number" min="2" step="2"></label>
+        <label title="Pixels from the picture's left edge to the part that is kept.">Left <input id="crop-x" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" step="1"></label>
+        <label title="Pixels from the picture's top edge to the part that is kept.">Top <input id="crop-y" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" step="1"></label>
+        <label title="How wide the kept part is, in pixels.">Width <input id="crop-w" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="2" step="2"></label>
+        <label title="How tall the kept part is, in pixels.">Height <input id="crop-h" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="2" step="2"></label>
       </div>
       <button id="btn-crop-reset" title="Take the crop away and show the whole picture again">Use the whole picture</button>
       <p id="crop-info" class="note">Drag in the picture to mark the part to keep.</p>
@@ -212,6 +212,7 @@
 <script src="src/webp.js"></script>
 <script src="../../shared/keys.js"></script>
 <script src="src/keys.js"></script>
+<script src="../../shared/number-box.js"></script>
 <script src="../../shared/session.js"></script>
 <script src="../../shared/prints.js"></script>
 <script src="../../shared/project-ui.js"></script>

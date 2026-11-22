@@ -1,4 +1,4 @@
-/* global Layers, Geom, Values, Undo, Adjust, Select, Matte, Filters, Work, Batch, Mask, Keys, BLOOM_KEYS, BloomKeys, BloomProject, KajibaProject, KajibaPrints, Session */
+/* global Layers, Geom, Values, Undo, Adjust, Select, Matte, Filters, Work, Batch, Mask, Keys, BLOOM_KEYS, BloomKeys, BloomProject, KajibaProject, KajibaPrints, Session, NumberBox */
 (function () {
   'use strict';
 
@@ -3150,7 +3150,7 @@
   // Whether the key is headed for a box that takes text.
   function typing(ev) {
     const el = ev.target;
-    return (el instanceof HTMLInputElement && (el.type === 'number' || el.type === 'text')) || el instanceof HTMLSelectElement;
+    return (el instanceof HTMLInputElement && el.type === 'text') || el instanceof HTMLSelectElement; // number boxes are text boxes (NumberBox)
   }
 
   function nudgeBrush(factor) {
@@ -3186,7 +3186,7 @@
       }
     }
     // In a box that takes typing, Ctrl+Z belongs to the box.
-    const text = ev.target instanceof HTMLInputElement && (ev.target.type === 'text' || ev.target.type === 'number');
+    const text = ev.target instanceof HTMLInputElement && ev.target.type === 'text';
     const go = (fn) => { ev.preventDefault(); fn(); };
     if (act === 'openFile') return go(openFile);
     if (act === 'openProject') return go(openProjectAsked);
@@ -3246,7 +3246,7 @@
     if (ev.code !== 'Space') return;
     const down = ev.type === 'keydown';
     if (!spaceDown && (!down || (onControl(ev) && !state.pointer))) return;
-    if (!spaceDown && ev.target instanceof HTMLInputElement && ev.target.type === 'text') return;
+    if (!spaceDown && ev.target instanceof HTMLInputElement && ev.target.type === 'text' && !NumberBox.is(ev.target)) return;
     ev.preventDefault();
     ev.stopPropagation();
     if (down === spaceDown) return;
