@@ -14,12 +14,6 @@ const BACKGROUND = '#15171c'; // the pages' --bg, so no white flash while a page
 // The tests give the app a settings folder of its own, so they never touch John's.
 if (process.env.KAJIBA_USER_DATA) app.setPath('userData', process.env.KAJIBA_USER_DATA);
 
-// The pages are in English, so numbers are too: Chromium otherwise writes the
-// number boxes in Windows' language ("0,5" on a Swedish Windows, beside "0.5 s"
-// in the same view; UX review 2026-11-22). British English keeps the 24-hour
-// clock and the day before the month in the start page's dates.
-app.commandLine.appendSwitch('lang', 'en-GB');
-
 // Test apps run out of sight: their windows are put beyond the screen's edge
 // and shown without taking the focus, so several test runs at once neither
 // cover John's screen nor take the keys from each other (2026-11-22). Chromium

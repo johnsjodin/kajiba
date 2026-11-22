@@ -88,6 +88,13 @@ test('Open file: pictures from Kajiba\'s dialog, the first as the picture and th
   assert.equal(h.$('menu-file').open, false, 'the menu closes');
   assert.equal(h.status(), 'Error: That is not an image this app can read');
   assert.equal(h.steps(), steps);
+
+  // A video or a sound names the editor for it.
+  h.kajiba.put('/forge/clip.mp4', 'frames');
+  h.kajiba.answers.open = ['/forge/clip.mp4'];
+  await h.key('o', { ctrlKey: true });
+  assert.equal(h.status(), 'Error: Could not open clip.mp4: it is a video: open it in Cut');
+  assert.equal(h.steps(), steps);
 });
 
 test('a dropped picture keeps the path Kajiba gives it; undo takes the path back with the picture', async () => {
@@ -252,7 +259,7 @@ test('opened from the start page with a project, Bloom opens its picture at once
   const empty = start((dom) => { dom.project.current = 'Bea'; });
   await settle();
   assert.equal(empty.state.doc, null);
-  assert.equal(empty.status(), '', 'nothing to say');
+  assert.equal(empty.status(), 'Bea has no Bloom picture yet. Save project saves the picture there.', 'as Cut and Wave say it (UX review 2026-11-22)');
   assert.equal(empty.$('project-name').textContent, 'Bea');
   empty.kajiba.put('/forge/a.png', encodePicture(8, 8, flat(RED)));
   empty.kajiba.answers.open = ['/forge/a.png'];
@@ -310,8 +317,9 @@ test('a project.json that is no Bloom project is refused, and the open picture s
 
   h.project.choices = ['Bea'];
   await h.click('btn-project-open');
-  assert.equal(h.status(), 'Error: Bea has no picture saved in it yet');
-  assert.equal(h.project.current, null);
+  assert.equal(h.status(), 'Bea has no Bloom picture yet. Save project saves the picture there.', 'as Cut and Wave say it');
+  assert.equal(h.project.current, 'Bea', 'it becomes the project Save writes to, as in Cut and Wave');
+  assert.deepEqual(h.names(), ['00042-1874', 'eyes'], 'the picture stays');
   h.project.choices = [null];
   await h.click('btn-project-open');
   assert.equal(h.steps(), steps, 'Cancel opens nothing');

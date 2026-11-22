@@ -46,7 +46,8 @@ ES-moduler), eftersom node-testerna läser samma filer.
   en data-URL; `addUrl(url)` lägger den som nytt lager; `buildImage(format, kvalitet)` ger filen utan
   spardialog; `working()` säger om en filterkörning pågår).
 - **Laddordningen** (`index.html` och `boot` i `tests/fake-dom.js`, samma ordning):
-  `../../shared/keys.js`, `../../shared/session.js` före `../../shared/project-ui.js`, `values.js`
+  `../../shared/keys.js`, `../../shared/session.js` och `../../shared/prints.js` (fingeravtryck,
+  `KajibaPrints`) före `../../shared/project-ui.js`, `values.js`
   före `layers.js` och `batch.js` (de tar `Values` när de laddas), `filters.js` och `matte.js` före
   `work.js`, `project.js` efter `batch.js`, `keys.js` före `app.js`. Färgerna kommer ur
   `shared/theme.css`, hjälpsidans stil ur `shared/help.css`.

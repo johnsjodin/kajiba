@@ -138,20 +138,6 @@
     return names.filter((n) => taken.has(n.toLowerCase()));
   }
 
-  // A SHA-256 digest (ArrayBuffer or bytes) as hex, as the main process writes it.
-  function hex(digest) {
-    const bytes = digest instanceof Uint8Array ? digest : new Uint8Array(digest);
-    let out = '';
-    for (const b of bytes) out += b.toString(16).padStart(2, '0');
-    return out;
-  }
-
-  // A file in a folder the main process named, with the folder's own separator.
-  function join(dir, name) {
-    const sep = String(dir).includes('\\') ? '\\' : '/';
-    return String(dir).replace(/[\\/]+$/, '') + sep + name;
-  }
-
   // Whether there is work that was not saved: the sound shown is not the one
   // last opened, saved or exported. Undoing back to that one counts as saved.
   // (An empty page has neither, so it is saved.)
@@ -164,7 +150,7 @@
   // Whether to ask before replacing a project's sound is the suite's rule: Session.asksBeforeReplace.
   const api = {
     VERSION, BROWSER_AUDIO, FFMPEG_AUDIO, VIDEO,
-    ext, isVideo, steps, filters, openError, stem, editName, record, read, fileState, plan, clashes, hex, join, unsaved, markAfterOpen,
+    ext, isVideo, steps, filters, openError, stem, editName, record, read, fileState, plan, clashes, unsaved, markAfterOpen,
   };
   root.WaveProject = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

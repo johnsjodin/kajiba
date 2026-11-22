@@ -40,6 +40,7 @@
     'btn-open-project': 'openProject',
     'btn-save-as': 'saveProjectAs',
     'btn-export-wav': 'export',
+    'btn-file-export': 'export',
     'btn-undo': 'undo',
     'btn-redo': 'redo',
     'btn-help': 'help',

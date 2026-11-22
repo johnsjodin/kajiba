@@ -73,7 +73,7 @@
 
 <h2 id="start">Getting started</h2>
 <ol>
-  <li>Click <span class="ui">Open</span> and pick a picture, drop one on the page, or press <kbd>Ctrl</kbd>+<kbd>V</kbd> to paste one. It becomes the first layer. If you picked a project on the start page, Bloom opens the picture saved in it at once.</li>
+  <li>Click <span class="ui">Open file</span> and pick a picture, drop one on the page, or press <kbd>Ctrl</kbd>+<kbd>V</kbd> to paste one. It becomes the first layer. If you picked a project on the start page, Bloom opens the picture saved in it at once.</li>
   <li>The layers are listed to the left, the top one first. Click a layer to make it the <b>active layer</b>: the tools and the groups to the right work on that one.</li>
   <li>Pick a tool in the row above the picture and use it on the picture. The mouse wheel zooms; hold <kbd>Space</kbd> and drag to move the view.</li>
   <li>The groups to the right (<span class="ui">Light and colour</span>, <span class="ui">Background</span>, <span class="ui">Filters</span> and the others) open and close with a click on their heading. The menus in the top bar (<span class="ui">Image</span>, <span class="ui">Canvas</span>, <span class="ui">Crop</span>, <span class="ui">Many files</span>) are for things that change the whole picture.</li>
@@ -86,9 +86,9 @@
 <p><b>Shown first, applied after.</b> Four things work the same way: <span class="ui">Light and colour</span>, <span class="ui">Background</span>, <span class="ui">Filters</span> and <span class="ui">Move, turn and scale</span>. The picture shows the change the moment you move a slider or type a number, but the change is not part of the layer yet. Apply (or <kbd>Enter</kbd>) makes it part of the layer, as one step that Undo can take back. Reset or Cancel (or <kbd>Escape</kbd>, or <kbd>Ctrl</kbd>+<kbd>Z</kbd>) drops it. If you go on to do something else to the picture (paint, crop, pick another layer, save the project, export, copy), the change is applied first, as a step of its own, so that what you see is always what you get.</p>
 
 <h3 id="ref-file">File</h3>
-<p>The first menu in the top bar: pictures in, the project, and the finished picture out. The line at the bottom of the menu says where Save project and Export go. The most used of these are also buttons in the top bar: <span class="ui">Open</span>, <span class="ui">Save project</span> and <span class="ui">Export</span>.</p>
+<p>The first menu in the top bar: pictures in, the project, and the finished picture out. The line at the bottom of the menu says where Save project and Export go. The most used of these are also buttons in the top bar: <span class="ui">Open file</span>, <span class="ui">Save project</span> and <span class="ui">Export</span>.</p>
 <dl class="ref">
-  <dt data-for="btn-file-open btn-open">Open file, Open</dt>
+  <dt data-for="btn-file-open btn-open">Open file</dt>
   <dd>Opens a picture file as a new picture, in place of the one that is open (Undo brings the old one back) (<kbd>Ctrl</kbd>+<kbd>O</kbd>). Kajiba's file dialog shows PNG, JPEG, WebP, GIF, BMP and AVIF. If you pick several files, the first becomes the picture and the others become layers on top of it, each named after its file. Dropping files on the page is different in one way: with a picture already open, every dropped file becomes a new layer. The file itself is never changed, and Bloom remembers where it came from: the project notes it, but does not copy it in.
     <p class="example"><b>Example:</b> open <code>00042-1874.png</code> from the image generator's folder: the picture is called 00042-1874, and so is its layer. Drop <code>anna-smile.png</code> on the page and it lies on top, as a layer called anna-smile.</p></dd>
 
@@ -179,7 +179,7 @@
 <p>The files are saved in the format in the list beside Export. That list can be changed with or without a picture open.</p>
 
 <h3 id="ref-header">The top bar</h3>
-<p>After the menus, the top bar shows the project Bloom works in (or <i>No project</i>), then the picture's name, its size and how many layers it has, for example <i>Ada laughing</i> and <i>anna, 1024 × 1024, 2 layers</i>. <span class="ui">Open</span>, <span class="ui">Save project</span> and <span class="ui">Export</span> do what they do in the <a href="#ref-file">File</a> menu.</p>
+<p>After the menus, the top bar shows the project Bloom works in (or <i>No project</i>), then the picture's name, its size and how many layers it has, for example <i>Ada laughing</i> and <i>anna, 1024 × 1024, 2 layers</i>. <span class="ui">Open file</span>, <span class="ui">Save project</span> and <span class="ui">Export</span> do what they do in the <a href="#ref-file">File</a> menu.</p>
 <dl class="ref">
   <dt data-for="btn-paste">Paste</dt>
   <dd>Takes a picture from the clipboard (<kbd>Ctrl</kbd>+<kbd>V</kbd> does the same). With no picture open it becomes the picture. With one open it becomes a new layer called Pasted image, placed in the middle at its own size; if it is larger than the canvas, what sticks out is cut off, so extend the canvas first if you need the room.
@@ -485,7 +485,7 @@
 <p>The image generator made a portrait of Ada. It needs a little work, the work should be kept, and the finished picture goes back to the generator to become a clip.</p>
 <ol>
   <li>On Kajiba's start page, make the project <i>Ada laughing</i> (or find it in the list) and click Bloom beside it. The top bar says <i>Ada laughing</i>.</li>
-  <li><span class="ui">Open</span> (<kbd>Ctrl</kbd>+<kbd>O</kbd>) the picture in the generator's own folder, for example <code>00042-1874.png</code>. It stays where it is, untouched.</li>
+  <li><span class="ui">Open file</span> (<kbd>Ctrl</kbd>+<kbd>O</kbd>) the picture in the generator's own folder, for example <code>00042-1874.png</code>. It stays where it is, untouched.</li>
   <li>Do the work: <span class="ui">Light and colour</span> on the face, a layer for the eyes.</li>
   <li><span class="ui">Save project</span> (<kbd>Ctrl</kbd>+<kbd>S</kbd>). The layers are now in <code>Ada laughing/image/layers</code>; save again whenever you like.</li>
   <li><span class="ui">Export</span> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>). <code>Ada laughing/image/00042-1874-edit.png</code> is the finished picture to give the generator.</li>
@@ -531,7 +531,7 @@
 <h3>One outline for every expression</h3>
 <p>You have the same character with several expressions, each on a plain white background, and the game needs them cut out with exactly the same shape.</p>
 <ol>
-  <li><span class="ui">Open</span> the first picture, then drop the others on the page. Each becomes a layer, named after its file.</li>
+  <li><span class="ui">Open file</span> the first picture, then drop the others on the page. Each becomes a layer, named after its file.</li>
   <li>Click the layer with the calmest expression in the list: it will give its shape to the others.</li>
   <li>Open <span class="ui">Background</span> and click <span class="ui">From the border</span>. The white is gone and the checkerboard shows.</li>
   <li>Zoom in on the outline. Specks of white left: raise <span class="ui">Tolerance</span> a step at a time. Pale parts of the figure vanishing: lower it.</li>
@@ -598,7 +598,7 @@
 <h3>Which of two pictures is better?</h3>
 <p>The generator made two versions and they differ in small ways.</p>
 <ol>
-  <li><span class="ui">Open</span> the first and drop the second on the page. The second lies on top as a layer of its own.</li>
+  <li><span class="ui">Open file</span> the first and drop the second on the page. The second lies on top as a layer of its own.</li>
   <li>Press <kbd>H</kbd> (or <span class="ui">Compare</span> under Active layer) to see the picture without the top layer, and again to bring it back. Flip back and forth and watch the part you care about.</li>
   <li>To see exactly where they differ, set the top layer's <span class="ui">Blend mode</span> to Difference: everything that is the same turns black, and what differs lights up. Set it back to Normal afterwards.</li>
   <li>To take the best of both, make the top layer active and rub out with a soft <span class="ui">Eraser</span> where the layer under is better. Then <span class="ui">Export</span>: the file holds the mix.</li>

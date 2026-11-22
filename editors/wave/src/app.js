@@ -1,4 +1,4 @@
-/* global DSP, FX, WAV, History, Sel, Len, Clock, View, Play, Mp3, Params, Keys, WaveKeys, WaveProject, KajibaProject, Session, lamejs */
+/* global DSP, FX, WAV, History, Sel, Len, Clock, View, Play, Mp3, Params, Keys, WaveKeys, WaveProject, KajibaProject, KajibaPrints, Session, lamejs */
 (function () {
   'use strict';
 
@@ -82,7 +82,7 @@
     const set = (id, on) => { $(id).disabled = !on || lock; };
     set('btn-undo', state.history.undo.length > 0);
     set('btn-redo', state.history.redo.length > 0);
-    for (const id of ['btn-export-wav', 'btn-export-mp3', 'btn-to-start', 'btn-zoom-fit', 'btn-length',
+    for (const id of ['btn-export-wav', 'btn-file-export', 'btn-export-mp3', 'btn-to-start', 'btn-zoom-fit', 'btn-length',
       'btn-pitch', 'btn-reverse', 'btn-gain', 'btn-normalize', 'btn-trim', 'btn-insert-silence', 'btn-seamless',
       'btn-filter', 'btn-filter-preview', 'btn-crush', 'btn-crush-preview', 'btn-echo', 'btn-echo-preview',
       'btn-room', 'btn-room-preview', 'btn-split-find']) set(id, has);
@@ -111,10 +111,7 @@
     $('btn-open-project').disabled = lock;
     set('btn-save', has);
     set('btn-save-as', has);
-    const current = project();
-    $('project-name').textContent = current || 'No project';
-    $('project-name').title = current ? 'The project that Save project writes to: ' + current : 'No project yet: Save project asks which one';
-    $('project-name').classList.toggle('none', !current);
+    KajibaProject.showIn($('project-name'));
     $('btn-play').textContent = state.playing ? 'Stop' : 'Play';
     $('drop-hint').hidden = has;
     $('file-name').textContent = has ? state.name : 'No file loaded';
@@ -510,7 +507,6 @@
       // A view that shows the whole sound keeps showing all of it when the
       // sound gets longer (an echo ringing out would otherwise end up out of view).
       const showsAll = View.showsAll(state.view, len(), width());
-      const t = performance.now();
       const res = fn();
       if (!res.chs[0].length) throw new Error('That would leave an empty file.');
       state.history = History.push(state.history, before);
@@ -519,7 +515,7 @@
       Object.assign(state, Sel.afterEdit(place(), res, len()));
       audioBuffer = null;
       setView(View.afterChange(state.view, showsAll, len(), width()));
-      setStatus(label + ' done (' + Math.round(performance.now() - t) + ' ms)');
+      setStatus(label + ' done'); // the milliseconds meant nothing to the user (UX review 2026-11-22)
       done = true;
     } catch (err) {
       setStatus(label + ' failed: ' + err.message, true);
@@ -581,6 +577,8 @@
   // may be missing; it is read when the browser engine needs it. Throws a
   // sentence that says why, and whether FFmpeg was there.
   async function soundOf(file) {
+    const other = Session.elsewhere(file.name, 'wave'); // a picture: Bloom is named
+    if (other) throw new Error(other + '.');
     let last = null;
     for (const way of WaveProject.steps(file.name, state.ffmpeg)) {
       try {
@@ -743,12 +741,12 @@
         await kajiba.files.list(folder), entry ? [entry.name] : []);
       const bytes = new Uint8Array(WAV.encodeWav(doc.chs, doc.sr));
       await P.writeFile(name, EDITOR, editName, bytes);
-      const edit = { name: editName, size: bytes.length, sha256: WaveProject.hex(await crypto.subtle.digest('SHA-256', bytes)) };
+      const edit = { name: editName, size: bytes.length, sha256: await KajibaPrints.sha256(bytes, crypto.subtle) };
       await P.save(name, EDITOR, WaveProject.record({ name: shown, sampleRate: doc.sr, channels: doc.chs.length, samples: doc.chs[0].length, source: entry, edit }));
       KajibaProject.setCurrent(name);
       state.savedDoc = doc;
       // From now on the source is the copy in the project, which stays where it is.
-      if (entry && source.path && state.source === source) state.source = { path: WaveProject.join(folder, entry.name), entry };
+      if (entry && source.path && state.source === source) state.source = { path: KajibaPrints.join(folder, entry.name), entry };
       setStatus('Saved the project ' + name + ': ' + editName + (entry && entry.copied ? ', and ' + entry.name + ' copied in' : '') + '.' + notCopied, !!notCopied);
     } catch (err) {
       setStatus('Save project failed: ' + err.message, true);
@@ -786,7 +784,7 @@
       const problems = plan.problems.length ? ': ' + plan.problems.join('; ') + '.' : '.';
       if (!plan.open) throw new Error(plan.problems.join('; ') + '.');
       const file = plan.open === 'edit' ? saved.edit : saved.source;
-      const sound = await soundOf({ path: WaveProject.join(folder, file.name), name: file.name, data: await P.readFile(name, EDITOR, file.name) });
+      const sound = await soundOf({ path: KajibaPrints.join(folder, file.name), name: file.name, data: await P.readFile(name, EDITOR, file.name) });
       opened = { sound, saved, folder, problems, bad: plan.problems.length > 0, sourceThere: plan.sourceThere };
     } catch (err) {
       setStatus('Could not open the project ' + name + ': ' + err.message, true);
@@ -800,7 +798,7 @@
     KajibaProject.setCurrent(name);
     // A source that is missing keeps its fingerprint (the next save says so again) but has no file to copy.
     setDoc(sound.chs, sound.sr, saved.name, {
-      source: saved.source ? { path: opened.sourceThere ? WaveProject.join(folder, saved.source.name) : null, entry: saved.source } : null,
+      source: saved.source ? { path: opened.sourceThere ? KajibaPrints.join(folder, saved.source.name) : null, entry: saved.source } : null,
       opened: true,
       fromProject,
     });
@@ -1397,7 +1395,7 @@
       let dir;
       if (where) {
         const folder = await kajiba.projects.folder(where, EDITOR);
-        dir = await kajiba.files.numberedFolder(WaveProject.join(folder, 'pieces'), WaveProject.stem(state.name));
+        dir = await kajiba.files.numberedFolder(KajibaPrints.join(folder, 'pieces'), WaveProject.stem(state.name));
       } else {
         dir = await kajiba.files.chooseFolder({ title: 'Save the pieces in which folder?' });
         if (!dir) { setStatus('Save pieces cancelled'); return; }
@@ -1458,6 +1456,7 @@
   $('btn-zoom-fit').addEventListener('click', zoomFit);
   $('btn-zoom-sel').addEventListener('click', () => state.sel && zoomTo(state.sel.s, state.sel.e));
   $('btn-export-wav').addEventListener('click', () => exportAs('wav'));
+  $('btn-file-export').addEventListener('click', () => exportAs('wav'));
   $('btn-export-mp3').addEventListener('click', () => exportAs('mp3'));
 
   // ---------- keyboard ----------

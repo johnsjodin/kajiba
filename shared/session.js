@@ -35,6 +35,38 @@
     return !!entry && Array.isArray(entry.editors) && entry.editors.includes(editor);
   }
 
+  // Which editor a file belongs to, by its extension: 'cut' (video), 'bloom'
+  // (picture), 'wave' (sound), or null when it is not one of those.
+  const KINDS = {
+    cut: ['mp4', 'm4v', 'mov', 'mkv', 'webm', 'avi', 'ogv'],
+    bloom: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'avif', 'tif', 'tiff'],
+    wave: ['wav', 'mp3', 'ogg', 'oga', 'flac', 'm4a', 'opus', 'aac', 'aif', 'aiff', 'aifc', 'wma', 'caf', 'au', 'mka'],
+  };
+  const WHAT = { cut: 'a video', bloom: 'a picture', wave: 'a sound' };
+  function editorFor(name) {
+    const ext = (/\.([^.\\/]+)$/.exec(String(name || '')) || [])[1];
+    if (!ext) return null;
+    return EDITORS.find((editor) => KINDS[editor].includes(ext.toLowerCase())) || null;
+  }
+
+  // Why `editor` does not open `name`, when another editor is the one for it
+  // ("it is a sound: open it in Wave"), else null. A video is also a sound to
+  // Wave, which takes the sound out of it. (UX review 2026-11-22: Cut gave
+  // FFmpeg's "Error opening output files" for a WAV.)
+  function elsewhere(name, editor) {
+    const owner = editorFor(name);
+    if (!owner || owner === editor || (editor === 'wave' && owner === 'cut')) return null;
+    return 'it is ' + WHAT[owner] + ': open it in ' + NAMES[owner];
+  }
+
+  // What the header says about the project, the same in all three editors
+  // (UX review 2026-11-22): its name, and a hover text that holds the whole name.
+  function projectLabel(name) {
+    return name
+      ? { text: name, title: 'The project that Save project and Export write into: ' + name, none: false }
+      : { text: 'No project', title: 'No project yet: Save project asks for one, Export asks where. Pick one on the start page or with Open project.', none: true };
+  }
+
   // ---- Undo across Open project ----
   // Opening a project is an undo step, and undoing it must bring the earlier
   // project back with the earlier work, or the next Save project writes that
@@ -64,7 +96,7 @@
   // The status line after an undo or redo: `label`, and the project it went back to when it moved.
   const saidAfter = (label, before, after) => (after && after !== before ? label + ': back in ' + after : label);
 
-  const api = { EDITORS, NAMES, editorUrl, projectFrom, asksBeforeReplace, wayBack, projectAfter, crossing, projectUndone, projectRedone, saidAfter };
+  const api = { EDITORS, NAMES, editorUrl, projectFrom, asksBeforeReplace, editorFor, elsewhere, projectLabel, wayBack, projectAfter, crossing, projectUndone, projectRedone, saidAfter };
   root.Session = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

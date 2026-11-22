@@ -1,4 +1,4 @@
-/* global Seq, History, Settings, Crop, Colour, Project, Opening, Naming, Output, Playback, Keys, CutKeys, Yuv, MP4, WebM, Gif, WebP, KajibaProject */
+/* global Seq, History, Settings, Crop, Colour, Project, Opening, Naming, Output, Playback, Keys, CutKeys, Yuv, MP4, WebM, Gif, WebP, KajibaProject, KajibaPrints, Session */
 (function () {
   'use strict';
 
@@ -498,9 +498,7 @@
       : '';
     $('drop-hint').textContent = needs ? 'Drop ' + needs + ' here, or click Open file' : 'Drop video clips here, or click Open file';
     // Where Save project and Export go.
-    const project = KajibaProject.current();
-    $('project-name').textContent = project ? 'Project: ' + project : 'No project';
-    $('project-name').classList.toggle('none', !project);
+    KajibaProject.showIn($('project-name'));
     $('file-name').textContent = needs ? state.pending.name + ' needs ' + needs
       : n ? state.clips.length + (state.clips.length === 1 ? ' clip, ' : ' clips, ') + n + ' frames'
         : 'No clips loaded';
@@ -691,18 +689,14 @@
     }
   }
 
-  // The SHA-256 of a file's bytes as hex, as projects.copyIn writes it.
-  async function sha256(bytes) {
-    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
-    return Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('');
-  }
-
   // Reads a video, { name, path, bytes } (path null when it has none), into a
   // source. A file Cut's own reader does not understand goes through FFmpeg
   // first when FFmpeg is there (Opening.plan): an MP4 of it to read, and the
   // exact frame count and rate from its probe. An MP4 the browser engine
   // cannot play is tried once more that way (Opening.retry).
   async function readVideo(item, say) {
+    const other = Session.elsewhere(item.name, 'cut'); // a sound or a picture: the editor for it is named
+    if (other) throw new Error(other);
     let header = null;
     let settings = null;
     try {
@@ -729,7 +723,7 @@
       await convert();
       source = await decode(item.name, bytes, header, say);
     }
-    return { ...source, path: item.path || null, sha256: item.path ? await sha256(item.bytes) : null, settings, converted: how.converted };
+    return { ...source, path: item.path || null, sha256: item.path ? await KajibaPrints.sha256(item.bytes, crypto.subtle) : null, settings, converted: how.converted };
   }
 
   // The notes about a source just read, for the status line.
@@ -923,7 +917,7 @@
       const files = Project.sortFiles(project, await projects.check(name, 'cut', Project.prints(project)), await window.kajiba.files.list(folder));
       for (const file of files.ok) {
         try {
-          const path = Opening.join(folder, file);
+          const path = KajibaPrints.join(folder, file);
           const source = await readVideo({ name: file, path, bytes: await window.kajiba.files.read(path) }, setStatus);
           live.add(source);
           state.loading.push(source);
@@ -1061,7 +1055,7 @@
         if (source.sha256 && print.sha256 !== source.sha256) {
           notes.push(source.name + ' has changed on disk since it was opened: the project holds it as it is now');
         } else {
-          source.path = Opening.join(folder, print.name); // the copy is the same file: later saves start from it
+          source.path = KajibaPrints.join(folder, print.name); // the copy is the same file: later saves start from it
         }
       }
       await projects.save(name, 'cut', Project.make({ clips: state.clips, fps: fps(), crop: cropNow(), printFor: (source) => prints.get(source) }));

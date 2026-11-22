@@ -66,6 +66,29 @@ test('crossing: a state Open project made goes back to the earlier project on un
   assert.equal(Session.projectRedone(plain, undefined), null);
 });
 
+test('a file that is another editor\'s is named, with the editor to open it in', () => {
+  assert.equal(Session.editorFor('tone.WAV'), 'wave');
+  assert.equal(Session.editorFor('C:\\forge\\00042.png'), 'bloom');
+  assert.equal(Session.editorFor('clip.webm'), 'cut');
+  for (const none of ['notes.txt', 'project.json', 'noext', 'dir.png\\x', '', null]) assert.equal(Session.editorFor(none), null, String(none));
+  assert.equal(Session.elsewhere('tone.wav', 'cut'), 'it is a sound: open it in Wave');
+  assert.equal(Session.elsewhere('face.png', 'cut'), 'it is a picture: open it in Bloom');
+  assert.equal(Session.elsewhere('face.png', 'wave'), 'it is a picture: open it in Bloom');
+  assert.equal(Session.elsewhere('clip.mp4', 'bloom'), 'it is a video: open it in Cut');
+  assert.equal(Session.elsewhere('tone.mp3', 'bloom'), 'it is a sound: open it in Wave');
+  assert.equal(Session.elsewhere('clip.mp4', 'wave'), null, 'Wave takes the sound out of a video');
+  assert.equal(Session.elsewhere('clip.mp4', 'cut'), null);
+  assert.equal(Session.elsewhere('notavideo.txt', 'cut'), null, 'not known: the editor tries it and says what it found');
+});
+
+test('projectLabel: the name in the header, and the whole name in its hover text', () => {
+  assert.deepEqual(Session.projectLabel('Ada laughing'), { text: 'Ada laughing', title: 'The project that Save project and Export write into: Ada laughing', none: false });
+  const none = Session.projectLabel(null);
+  assert.equal(none.text, 'No project');
+  assert.equal(none.none, true);
+  assert.match(none.title, /^No project yet: Save project asks for one, Export asks where/);
+});
+
 test('saidAfter names the project an undo went back to, and only when it moved', () => {
   assert.equal(Session.saidAfter('Undo', 'Two', 'One'), 'Undo: back in One');
   assert.equal(Session.saidAfter('Undo', 'One', 'One'), 'Undo');

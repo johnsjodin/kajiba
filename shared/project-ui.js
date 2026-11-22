@@ -18,6 +18,14 @@
     root.history.replaceState(null, '', url.pathname + url.search + url.hash);
   }
 
+  // Shows the page's project in `node` (the header's #project-name): Session.projectLabel.
+  function showIn(node) {
+    const label = root.Session.projectLabel(current());
+    node.textContent = label.text;
+    node.title = label.title;
+    node.classList.toggle('none', label.none);
+  }
+
   const el = (tag, props, ...children) => {
     const node = root.document.createElement(tag);
     Object.assign(node, props || {});
@@ -171,5 +179,5 @@
     });
   }
 
-  root.KajibaProject = { current, setCurrent, choose, askReplace };
+  root.KajibaProject = { current, setCurrent, showIn, choose, askReplace };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

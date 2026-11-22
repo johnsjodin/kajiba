@@ -36,8 +36,6 @@ header {
 h1 { margin: 0; font-size: 16px; font-weight: 600; }
 
 /* Where Save project and Export go: the project's name, plain when there is one. */
-#project-name { margin-left: 8px; max-width: 32ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#project-name.none { color: var(--muted); }
 #file-name { color: var(--muted); margin-left: 8px; min-width: 0; max-width: 40ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #btn-open-project { min-width: 112px; } /* Open project and Cancel project are the same width */
 
@@ -266,9 +264,10 @@ details.group summary {
   user-select: none;
 }
 
-details.group[open] summary { padding-bottom: 2px; }
+/* A heading is as tall open as closed, so the one clicked does not move (UX
+   review 2026-11-22); the 3 px it had less open are taken from the gap below it. */
 details.group[open] { padding-bottom: 10px; }
-details.group > :not(summary) { margin: 8px 10px 0; }
+details.group > :not(summary) { margin: 5px 10px 0; }
 
 /* Four numbers that share one row equally, and never wrap. Without the
    stepping arrows a four-digit number fits. */

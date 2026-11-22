@@ -156,6 +156,31 @@ test('the project box: first the folder, then pick or make a project', async (t)
     await page.goto('kajiba://app/launcher/index.html');
   });
 
+  await t.test('the project in each editor\'s header: the same label, the whole name in its hover text, and the file name stays put', async () => {
+    const long = 'A project with a name of eighty characters, which is far more than the header has';
+    const seen = [];
+    for (const editor of ['cut', 'bloom', 'wave']) {
+      const at = async (project) => {
+        await page.goto('kajiba://app/editors/' + editor + '/index.html' + (project ? '?project=' + encodeURIComponent(project) : ''));
+        await page.waitForFunction(() => document.getElementById('project-name').textContent !== '');
+        await page.waitForTimeout(200);
+        return page.evaluate(() => {
+          const p = document.getElementById('project-name');
+          return { text: p.textContent, title: p.title, width: Math.round(p.getBoundingClientRect().width), file: Math.round(document.getElementById('file-name').getBoundingClientRect().left) };
+        });
+      };
+      const none = await at(null);
+      const named = await at(long);
+      seen.push([editor, none.width, named.width]);
+      assert.equal(none.text, 'No project', editor);
+      assert.equal(named.text, long, editor);
+      assert.equal(named.title, 'The project that Save project and Export write into: ' + long, editor);
+      assert.equal(named.file, none.file, editor + ': the file name does not move');
+    }
+    assert.ok(seen.every(([, a, b]) => a === seen[0][1] && b === seen[0][1]), 'one fixed width in all three: ' + JSON.stringify(seen));
+    await page.goto('kajiba://app/launcher/index.html');
+  });
+
   await t.test('no page reported an error', () => {
     assert.deepEqual(errors, []);
   });

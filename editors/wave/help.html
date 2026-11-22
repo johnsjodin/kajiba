@@ -296,8 +296,8 @@
   <dd>Ticked: only the selected part is saved. Unticked (as the page starts): the whole sound is saved, whatever is selected. It can only be ticked while there is a selection, and unticks itself when the selection is gone.
     <p class="example"><b>Example:</b> one good scream in a long recording: select it, tick <span class="ui">Selection only</span>, click <span class="ui">WAV</span>. The recording itself stays open and whole, ready for the next piece.</p></dd>
 
-  <dt data-for="btn-export-wav">WAV</dt>
-  <dd>Saves as a WAV file: the sound exactly as it is here (16 bit, at the sound's own sample rate, mono or stereo as it is), in a larger file. This is the usual choice for sound effects in a game, and what <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> exports.
+  <dt data-for="btn-export-wav btn-file-export">WAV, Export WAV</dt>
+  <dd>Saves as a WAV file: the sound exactly as it is here (16 bit, at the sound's own sample rate, mono or stereo as it is), in a larger file. This is the usual choice for sound effects in a game, and what <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> and <span class="ui">Export WAV</span> in the File menu export.
     <p class="example"><b>Example:</b> one second of mono sound at 44100 Hz is about 88 kB as WAV; stereo is twice that.</p></dd>
 
   <dt data-for="btn-export-mp3 mp3-bitrate">MP3</dt>
@@ -517,7 +517,7 @@
   <li>Tomorrow, pick <i>Ada laughing</i> on the Kajiba start page and open Wave: the laugh is there as you left it. Or, from inside Wave, use <span class="ui">Open project</span> in the File menu (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd>).</li>
   <li>When it is done, click <span class="ui">WAV</span> under Export: <code>laugh-edit.wav</code> is written beside the others in the project's <code>audio</code> folder.</li>
 </ol>
-<p>Undo only reaches back to where the project was opened: the steps before are not saved.</p>
+<p>The undo steps are not saved with the project: opened again tomorrow, undo starts there. Within one sitting, undo goes back past <span class="ui">Open project</span> too, to the sound and the project that were open before it.</p>
 </section>
 
 <section class="flow" id="flow-video">

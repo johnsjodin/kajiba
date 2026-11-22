@@ -119,11 +119,6 @@ test('same: a file is the saved one when its size and SHA-256 are', () => {
   assert.equal(P.same(null, { size: 10, sha256: SHA }), false);
 });
 
-test('hex: a digest as lower-case hex', () => {
-  assert.equal(P.hex(new Uint8Array([0, 15, 16, 255]).buffer), '000f10ff');
-  assert.equal(P.hex(new Uint8Array([171, 205])), 'abcd');
-});
-
 test('note: what the status line says about a layer file that is not as saved', () => {
   assert.equal(P.note({ kind: 'missing', file: 'layers/eyes.png', layer: 'eyes' }), 'layers/eyes.png is missing, so eyes is empty');
   assert.equal(P.note({ kind: 'unreadable', file: 'layers/eyes.png', layer: 'eyes' }), 'layers/eyes.png is not a picture Bloom can read, so eyes is empty');

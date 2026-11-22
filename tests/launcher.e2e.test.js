@@ -74,10 +74,6 @@ test('the start page: projects folder, new project, list, into an editor', async
     assert.ok(m.list[0] > m.list[1], 'the list does: ' + m.list.join(' in '));
   });
 
-  await t.test('numbers are written the English way, whatever Windows\' language', async () => {
-    assert.deepEqual(await page.evaluate(() => [navigator.language, (0.5).toLocaleString()]), ['en-GB', '0.5']);
-  });
-
   await t.test('the folder is remembered on the next start', async () => {
     const settings = JSON.parse(fs.readFileSync(path.join(await app.evaluate(({ app: a }) => a.getPath('userData')), 'settings.json'), 'utf8'));
     assert.equal(settings.projectsRoot, projects);

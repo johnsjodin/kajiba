@@ -512,6 +512,12 @@ function create() {
   const KajibaProject = {
     current: () => project.current,
     setCurrent: (name) => { project.current = name || null; },
+    showIn: (node) => {
+      const label = require('../../../shared/session.js').projectLabel(project.current);
+      node.textContent = label.text;
+      node.title = label.title;
+      node.classList.toggle('none', label.none);
+    },
     choose: async (options) => {
       project.asked.push(options);
       return project.choices.length ? project.choices.shift() : null;
@@ -641,6 +647,7 @@ function boot(setup, replace) {
   const core = {
     Keys: require('../../../shared/keys.js'),
     Session: require('../../../shared/session.js'),
+    KajibaPrints: require('../../../shared/prints.js'),
     Values: require('../src/values.js'),
     Layers: require('../src/layers.js'),
     Geom: require('../src/geom.js'),

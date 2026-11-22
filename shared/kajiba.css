@@ -15,6 +15,26 @@
 .kajiba-home:hover { color: var(--text); }
 .kajiba-home:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
+/* The project in each editor's header (KajibaProject.showIn): a fixed width,
+   so the file name after it never moves or gets squeezed; the hover text holds
+   the whole name (UX review 2026-11-22). */
+#project-name {
+  margin-left: 8px;
+  flex: 0 0 16ch;
+  min-width: 0;
+  max-width: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#project-name.none { color: var(--muted); }
+
+/* A menu command's shortcut beside it, as in Krita and Audacity (data-key; it
+   is the end of the button's hover text too, tests/menus.test.js). */
+.menu-panel button[data-key] { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+.menu-panel button[data-key]::after { content: attr(data-key); color: var(--muted); font-weight: 400; }
+.menu-panel button.primary[data-key]::after { color: var(--accent-text); }
+
 /* The box that picks a project (shared/project-ui.js). */
 .kajiba-dialog {
   width: min(520px, 90vw);

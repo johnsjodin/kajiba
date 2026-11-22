@@ -76,7 +76,7 @@ test('the page has controls to explain, and this test finds them and their names
   assert.ok(controls.length >= 100, 'only ' + controls.length + ' controls found in index.html');
   assert.strictEqual(new Set(controls).size, controls.length, 'an id is used twice');
   const expected = {
-    'btn-open': 'Open',                       // a button
+    'btn-open': 'Open file',                       // a button
     'scale-w': 'Width',                       // a box in its label
     'scale-keep': 'Keep proportions',         // a tick box before its text
     'add-fill': 'Fill the new area with',     // a list in its label

@@ -49,7 +49,12 @@ sin indata.
 - `src/settings.js`: Forges text om hur klippet gjordes, till nycklar och värden.
 - `src/yuv.js`, `src/mp4.js`, `src/webm.js`, `src/gif.js`, `src/webp.js`: kodning och containrar,
   egen kod, provad mot FFmpeg och Chromes `ImageDecoder`.
-- `../../shared/history.js`: ångra och gör om som ren data, delad i sviten.
+- `../../shared/history.js`: ångra och gör om som ren data, delad i sviten. `../../shared/prints.js`
+  (`KajibaPrints`): SHA-256 som hex och en sökväg i en mapp. `../../shared/session.js`: svitens
+  regler om projektet, och `Session.elsewhere` (ett ljud eller en bild nämner editorn för det).
+- **Ett projekt som öppnats med klipp utelämnade** (`Project.leftOutOf`) räknas som osparat, och
+  Save project in i det frågar först (`Project.dropsClips`, svitens ruta): annars skrevs
+  `project.json` om utan de klippen (kodgranskningen 2026-11-22).
 - `src/app.js`: DOM, inläsning, uppspelning, export, tangentbord, projekt. Bara anrop till filerna
   ovan, `window.kajiba` (filer, projekt, FFmpeg) och `KajibaProject` (`shared/project-ui.js`).
   `window.VideoEditor` finns för prov (`addUrl(url, name)` laddar ett klipp utan fildialog och utan

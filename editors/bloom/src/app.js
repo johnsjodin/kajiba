@@ -1,4 +1,4 @@
-/* global Layers, Geom, Values, Undo, Adjust, Select, Matte, Filters, Work, Batch, Mask, Keys, BLOOM_KEYS, BloomKeys, BloomProject, KajibaProject, Session */
+/* global Layers, Geom, Values, Undo, Adjust, Select, Matte, Filters, Work, Batch, Mask, Keys, BLOOM_KEYS, BloomKeys, BloomProject, KajibaProject, KajibaPrints, Session */
 (function () {
   'use strict';
 
@@ -576,8 +576,7 @@
     const doc = state.doc;
     $('drop-hint').hidden = !!doc;
     const name = project();
-    $('project-name').textContent = name || 'No project';
-    $('project-name').classList.toggle('none', !name);
+    KajibaProject.showIn($('project-name'));
     $('project-info').textContent = name
       ? 'Save project and Export write into ' + name + '.'
       : 'No project: Save project asks for one, Export asks where.';
@@ -667,7 +666,10 @@
     }
     const images = files.filter((file) => Values.looksLikeImage(file.name, file.type));
     if (!images.length) {
-      if (files.length) setStatus('That is not an image this app can read', true);
+      // A video or a sound: the editor for it is named (Session.elsewhere).
+      const other = files.length === 1 && Session.elsewhere(files[0].name, 'bloom');
+      if (other) setStatus('Could not open ' + files[0].name + ': ' + other, true);
+      else if (files.length) setStatus('That is not an image this app can read', true);
       return;
     }
     settlePending(true);
@@ -765,7 +767,7 @@
 
   // What a file is: its size and SHA-256, as main/files.js fingerprints it.
   async function fingerprint(bytes) {
-    return { size: bytes.length, sha256: BloomProject.hex(await crypto.subtle.digest('SHA-256', bytes)) };
+    return KajibaPrints.fingerprint(bytes, crypto.subtle);
   }
 
   // A canvas as a PNG file.
@@ -884,22 +886,25 @@
     } finally {
       setBusy(false);
     }
-    if (name) await openProject(name, true);
+    if (name) await openProject(name);
   }
 
   // Rebuilds the picture from the project's project.json and layer files:
   // pixels, order and settings, as one undo step. A layer file that is
   // missing, no picture, of another size or changed since the save is said;
-  // the rest opens. With `told`, a project with no picture in it is said too
-  // (opened from the start page, it is only remembered for Save).
-  async function openProject(name, told) {
+  // the rest opens. A project with no picture in it becomes the one Save
+  // project writes to, and the status line says so.
+  async function openProject(name) {
     if (state.busy || drag) return;
     settlePending(true);
     setBusy(true);
     try {
       const data = await window.kajiba.projects.load(name, EDITOR);
       if (!data) {
-        if (told) setStatus(name + ' has no picture saved in it yet', true);
+        // As Cut and Wave say it; from the start page too, where the line said "Ready" (UX review 2026-11-22).
+        KajibaProject.setCurrent(name);
+        renderAll();
+        setStatus(name + ' has no Bloom picture yet. Save project saves the picture there.');
         return;
       }
       const saved = BloomProject.read(data);
@@ -3340,5 +3345,5 @@
 
   renderAll();
   // Opened from the start page with a project: its picture at once, when it has one.
-  if (project()) openProject(project(), false);
+  if (project()) openProject(project());
 })();

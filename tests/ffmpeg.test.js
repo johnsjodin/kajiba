@@ -46,6 +46,15 @@ test('temp folders of exports cut short are swept, new ones are left', () => {
   fs.rmSync(fresh, { recursive: true, force: true });
 });
 
+test('plain: FFmpeg\'s lines without the path, and the common ones in plain words', () => {
+  const file = 'C:\\Users\\x\\forge\\notavideo.mp4';
+  assert.equal(FF.plain(new Error(file + ': Invalid data found when processing input'), file).message, 'it is not a video or sound file FFmpeg can read');
+  assert.equal(FF.plain(new Error('Error opening input files: Invalid data found when processing input'), file).message, 'it is not a video or sound file FFmpeg can read');
+  assert.equal(FF.plain(new Error(file + ': Permission denied'), file).message, 'Windows does not let FFmpeg read it');
+  assert.equal(FF.plain(new Error('Something about ' + file + ' went wrong'), file).message, 'Something about notavideo.mp4 went wrong', 'an unknown line keeps its words, not the path');
+  assert.equal(FF.plain(new Error(file + ': odd'), file).message, 'odd');
+});
+
 test('describe takes the first video stream and says if there is sound', () => {
   const json = { streams: [
     { codec_type: 'audio' },
@@ -82,6 +91,16 @@ test('with FFmpeg: probe, MP4, WAV and Theora', { skip: !tools && 'FFmpeg is not
     assert.equal(wav.toString('ascii', 0, 4), 'RIFF');
     assert.equal(wav.readUInt32LE(24), 22050, 'its own sample rate');
     await assert.rejects(FF.toWav(tools, FIXTURE), /^Error: There is no sound in testsrc-12f-16fps\.mp4$/, 'a file with no sound says so');
+  });
+
+  await t.test('a file FFmpeg cannot read, or with no picture, says so plainly and without its path', async () => {
+    const text = path.join(dir, 'notavideo.mp4');
+    fs.writeFileSync(text, 'just some words, not a video');
+    await assert.rejects(FF.probe(tools, text), (err) => err.message === 'it is not a video or sound file FFmpeg can read');
+    await assert.rejects(FF.toMp4(tools, text), (err) => err.message === 'it is not a video or sound file FFmpeg can read');
+    const sound = path.join(dir, 'tone.m4a');
+    await FF.run(tools.ffmpeg, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=22050:duration=0.3', '-c:a', 'aac', sound]);
+    await assert.rejects(FF.toMp4(tools, sound), (err) => err.message === 'there is no picture in it, only sound' && !err.message.includes(dir));
   });
 
   await t.test('a file that points at other files is not followed', async () => {

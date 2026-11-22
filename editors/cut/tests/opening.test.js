@@ -39,12 +39,6 @@ test('which files are projects, and the dialog offers videos and projects', () =
   assert.deepStrictEqual(Opening.FILTERS[0], { name: 'Videos and Cut projects', extensions: ['mp4', 'm4v', 'mov', 'mkv', 'webm', 'avi', 'ogv', 'json'] });
 });
 
-test('join keeps the folder\'s own separator', () => {
-  assert.strictEqual(Opening.join('C:\\projects\\Ada\\video', 'out.mp4'), 'C:\\projects\\Ada\\video\\out.mp4');
-  assert.strictEqual(Opening.join('C:\\projects\\Ada\\video\\', 'out.mp4'), 'C:\\projects\\Ada\\video\\out.mp4');
-  assert.strictEqual(Opening.join('/home/j/projects/Ada/video', 'out.mp4'), '/home/j/projects/Ada/video/out.mp4');
-});
-
 test('projectOf finds the project a Cut project.json in the projects folder belongs to', () => {
   const rootDir = 'C:\\Users\\j\\Documents\\projects';
   assert.strictEqual(Opening.projectOf('C:\\Users\\j\\Documents\\projects\\Ada laughing\\video\\project.json', rootDir), 'Ada laughing');

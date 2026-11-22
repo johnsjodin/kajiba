@@ -124,14 +124,6 @@ test('which names a folder already has, in any case', () => {
   assert.deepEqual(P.clashes(['a_1.wav'], []), []);
 });
 
-test('hex, join', () => {
-  assert.equal(P.hex(new Uint8Array([0, 15, 16, 255]).buffer), '000f10ff');
-  assert.equal(P.hex(new Uint8Array([1, 171])), '01ab');
-  assert.equal(P.join('C:\\p\\Ada\\audio', 'l.wav'), 'C:\\p\\Ada\\audio\\l.wav');
-  assert.equal(P.join('C:\\p\\Ada\\audio\\', 'l.wav'), 'C:\\p\\Ada\\audio\\l.wav');
-  assert.equal(P.join('/p/Ada/audio', 'l.wav'), '/p/Ada/audio/l.wav');
-});
-
 test('unsaved: the sound shown is not the one last opened, saved or exported', () => {
   const a = { chs: [] };
   const b = { chs: [] };

@@ -103,11 +103,6 @@
     return !!print && !!got && got.size === print.size && String(got.sha256).toLowerCase() === String(print.sha256).toLowerCase();
   }
 
-  // A digest (an ArrayBuffer or bytes) as lower-case hex.
-  function hex(digest) {
-    return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
-  }
-
   // What the status line says about one layer file that was not as saved.
   // `problem` is 'missing' (it could not be read), 'unreadable' (it is no
   // picture), 'changed' (another fingerprint) or 'size' (another size than the
@@ -121,7 +116,7 @@
     return file + ': ' + problem.kind;
   }
 
-  const api = { KIND, VERSION, FOLDER, MAX_LAYERS, layerFiles, validFile, build, read, same, hex, note };
+  const api = { KIND, VERSION, FOLDER, MAX_LAYERS, layerFiles, validFile, build, read, same, note };
   root.BloomProject = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

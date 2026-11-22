@@ -34,7 +34,9 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   projektets egen WAV (`editName`), vad `project.json` håller (`record`, `read`), vad Open project
   gör när en fil saknas eller ändrats (`plan`), krockar vid Save pieces, `unsaved` och sparmärket
   efter en öppning (`markAfterOpen`).
-- `shared/history.js`: ångra och gör om, delad med Cut.
+- `shared/history.js`: ångra och gör om, delad med Cut. `shared/prints.js` (`KajibaPrints`):
+  SHA-256 som hex och en sökväg i en mapp, delade i sviten. `shared/session.js`: svitens regler om
+  projektet (ersätta, ångra över Open project, rubrikens etikett, en fil som hör till en annan editor).
 - `src/app.js`: gränssnittet, vågformen på canvas, uppspelning, export. Den rör DOM:en när den laddas och
   går inte att ladda i node: **en regel här är otestad**, så regler läggs i en ren fil med test, och
   `app.js` bara anropar dem (John: "Clean code ska alltid gälla i alla projekt").

@@ -111,7 +111,7 @@ test('Cut: files and projects', async (t) => {
     ]);
     const now = await cut(page);
     assert.deepEqual(now.paths, [path.join(video, 'a.mp4'), path.join(video, 'b.mp4')], 'later saves start from the copies, which are the same files');
-    assert.equal(now.project, 'Project: Ada laughing');
+    assert.equal(now.project, 'Ada laughing');
     assert.equal(now.address, '?project=Ada+laughing');
     assert.equal(now.unsaved, false);
   });
@@ -237,7 +237,7 @@ test('Cut: files and projects', async (t) => {
     assert.deepEqual(now.clips, ['a.mp4 0-9', 'b.mp4 0-6', 'a-2.mp4 0-2']);
     assert.deepEqual(now.paths, ['a.mp4', 'b.mp4', 'a-2.mp4'].map((f) => path.join(video, f)));
     assert.equal(now.unsaved, false);
-    assert.equal(now.project, 'Project: Ada laughing');
+    assert.equal(now.project, 'Ada laughing');
   });
 
   await t.test('Open project says which file is missing and which has changed, and opens the rest', async () => {
@@ -292,7 +292,7 @@ test('Cut: files and projects', async (t) => {
     const now = await cut(page);
     assert.deepEqual(now.clips, ['b.mp4 1-5', 'a.mp4 2-8']);
     assert.equal(await page.inputValue('#fps'), '12');
-    assert.equal(now.project, 'Project: Ada laughing', 'the project stays where Save goes');
+    assert.equal(now.project, 'Ada laughing', 'the project stays where Save goes');
   });
 
   await t.test('a video that is not an MP4 is read through FFmpeg, exactly; the original is what Save copies in', { skip: !tools && 'FFmpeg is not here' }, async () => {
@@ -312,7 +312,7 @@ test('Cut: files and projects', async (t) => {
     const blinks = path.join(dirs.projects, 'Ada blinks', 'video');
     assert.deepEqual(fs.readdirSync(blinks).sort(), ['a.mp4', 'b.mp4', 'c.webm', 'd.avi', 'project.json'], 'the same content once');
     assert.equal(sha(path.join(blinks, 'c.webm')), sha(path.join(dirs.forge, 'c.webm')), 'the WebM itself, not the MP4 made of it');
-    assert.equal((await cut(page)).project, 'Project: Ada blinks');
+    assert.equal((await cut(page)).project, 'Ada blinks');
     await page.goto('kajiba://app/editors/cut/index.html?project=Ada%20blinks');
     await page.evaluate(() => window.VideoEditor.ready);
     assert.deepEqual((await cut(page)).clips, ['b.mp4 1-5', 'a.mp4 2-8', 'c.webm 0-11', 'd.avi 0-6', 'a.mp4 0-11']);
@@ -331,23 +331,23 @@ test('Cut: files and projects', async (t) => {
     await page.keyboard.press('Control+Shift+O');
     await pickProject('Open which project?', 'Ada laughing');
     await settled(page, /^Opened Ada laughing: 1 clip/);
-    assert.equal((await cut(page)).project, 'Project: Ada laughing');
+    assert.equal((await cut(page)).project, 'Ada laughing');
     await page.keyboard.press('Control+Z');
     let now = await cut(page);
     assert.deepEqual(now.clips, before);
-    assert.deepEqual([now.project, now.address, now.status], ['Project: Ada blinks', '?project=Ada+blinks', 'Undo: back in Ada blinks']);
+    assert.deepEqual([now.project, now.address, now.status], ['Ada blinks', '?project=Ada+blinks', 'Undo: back in Ada blinks']);
     const laughing = json('Ada laughing');
     await page.keyboard.press('Control+S');
     assert.equal(await settled(page, /^Saved/), 'Saved Ada blinks: 5 clips');
     assert.equal(json('Ada laughing'), laughing, 'nothing saved where the undone opening was');
     await page.keyboard.press('Control+Y');
     now = await cut(page);
-    assert.deepEqual([now.clips, now.project, now.status], [['a.mp4 0-9'], 'Project: Ada laughing', 'Redo: back in Ada laughing']);
+    assert.deepEqual([now.clips, now.project, now.status], [['a.mp4 0-9'], 'Ada laughing', 'Redo: back in Ada laughing']);
     // An ordinary undo step leaves the project alone.
     await page.keyboard.press('Delete');
     await page.keyboard.press('Control+Z');
     now = await cut(page);
-    assert.deepEqual([now.clips, now.project, now.status], [['a.mp4 0-9'], 'Project: Ada laughing', 'Undo']);
+    assert.deepEqual([now.clips, now.project, now.status], [['a.mp4 0-9'], 'Ada laughing', 'Undo']);
   });
 
   await t.test('Save project as into a project that has a Cut sequence asks first; Cancel leaves both as they were', async () => {
@@ -360,7 +360,7 @@ test('Cut: files and projects', async (t) => {
     await page.click('#btn-replace-no');
     assert.equal(await settled(page, /^Not saved/), 'Not saved');
     assert.deepEqual([json('Ada blinks'), json('Ada laughing')], [blinks, laughing]);
-    assert.equal((await cut(page)).project, 'Project: Ada laughing');
+    assert.equal((await cut(page)).project, 'Ada laughing');
     await page.keyboard.press('Control+Shift+S');
     await pickProject('Save as which project?', 'Ada blinks');
     await page.waitForSelector('#replace-box[open]');
@@ -373,7 +373,7 @@ test('Cut: files and projects', async (t) => {
     assert.equal(await settled(page, /^Saved/), 'Saved Ada blinks: 1 clip');
     assert.deepEqual(JSON.parse(json('Ada blinks')).clips.map((c) => c.file.name), ['a.mp4']);
     assert.equal(json('Ada laughing'), laughing);
-    assert.equal((await cut(page)).project, 'Project: Ada blinks');
+    assert.equal((await cut(page)).project, 'Ada blinks');
     // Into the current project it is a plain save: no question.
     await page.keyboard.press('Control+Shift+S');
     await pickProject('Save as which project?', 'Ada blinks');

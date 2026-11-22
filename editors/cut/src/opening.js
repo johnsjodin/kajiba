@@ -46,9 +46,6 @@
   const guessNote = (name, ffmpeg) => name + ': frame count worked out from the frame rate box'
     + (ffmpeg ? '' : ' (FFmpeg is not there to count the frames)');
 
-  // A path in `dir`, with the separator the folder already uses.
-  const join = (dir, name) => String(dir).replace(/[\\/]+$/, '') + (String(dir).includes('\\') ? '\\' : '/') + name;
-
   // The project a project.json opened as a file belongs to, when it is Cut's
   // project in the projects folder (`root`/<name>/video/project.json); else null.
   function projectOf(file, rootDir) {
@@ -62,7 +59,7 @@
     return name && same(folder, 'video') && same(project, 'project.json') ? name : null;
   }
 
-  const api = { VIDEOS, FILTERS, isProjectFile, plan, retry, header, failure, guessNote, join, projectOf };
+  const api = { VIDEOS, FILTERS, isProjectFile, plan, retry, header, failure, guessNote, projectOf };
   root.Opening = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

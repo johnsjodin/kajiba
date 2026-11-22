@@ -125,12 +125,35 @@ const FORMATS = [
 ].join(',');
 const safeInput = (file) => ['-format_whitelist', FORMATS, '-protocol_whitelist', 'file', '-i', file];
 
+// FFmpeg's own last lines, said plainly (UX review 2026-11-22: the status line
+// showed "C:\...\x.mp4: Invalid data found when processing input").
+const PLAIN = [
+  [/Invalid data found when processing input/i, 'it is not a video or sound file FFmpeg can read'],
+  [/No such file or directory/i, 'the file is not there any more'],
+  [/Permission denied/i, 'Windows does not let FFmpeg read it'],
+];
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// An error from a run on `file` in words for the status line: the path left out
+// (the editor names the file itself), and the common lines said plainly.
+function plain(err, file) {
+  const base = path.basename(file);
+  const text = String((err && err.message) || err).split(file).join(base).replace(new RegExp('^' + escapeRe(base) + ':\\s*'), '');
+  const known = PLAIN.find(([re]) => re.test(text));
+  return new Error(known ? known[1] : text);
+}
+
 async function probe(tools, file) {
-  const { stdout } = await run(tools.ffprobe, [
-    '-v', 'error', '-count_frames', '-show_entries',
-    'stream=codec_type,nb_read_frames,avg_frame_rate,r_frame_rate,width,height:format=duration',
-    '-of', 'json', ...safeInput(file),
-  ]);
+  let stdout;
+  try {
+    ({ stdout } = await run(tools.ffprobe, [
+      '-v', 'error', '-count_frames', '-show_entries',
+      'stream=codec_type,nb_read_frames,avg_frame_rate,r_frame_rate,width,height:format=duration',
+      '-of', 'json', ...safeInput(file),
+    ]));
+  } catch (err) {
+    throw plain(err, file);
+  }
   return describe(JSON.parse(stdout.toString('utf8')));
 }
 
@@ -146,9 +169,16 @@ async function withTemp(ext, fn) {
 
 // The video as an MP4 (H.264, every frame kept, nearly lossless) that the
 // editor's own reader understands; no sound.
+// A file with no picture in it says so, instead of FFmpeg's "Error opening output files".
 function toMp4(tools, file) {
   return withTemp('.mp4', async (out) => {
-    await run(tools.ffmpeg, ['-v', 'error', '-y', ...safeInput(file), '-map', '0:v:0', '-an', '-c:v', 'libx264', '-crf', '12', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-fps_mode', 'passthrough', '-fs', MAX_OUTPUT, out]);
+    try {
+      await run(tools.ffmpeg, ['-v', 'error', '-y', ...safeInput(file), '-map', '0:v:0', '-an', '-c:v', 'libx264', '-crf', '12', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-fps_mode', 'passthrough', '-fs', MAX_OUTPUT, out]);
+    } catch (err) {
+      const info = await probe(tools, file).catch(() => null);
+      if (info && !info.width) throw new Error('there is no picture in it' + (info.audio ? ', only sound' : ''));
+      throw plain(err, file);
+    }
     return fs.readFileSync(out);
   });
 }
@@ -162,7 +192,7 @@ function toWav(tools, file) {
     } catch (err) {
       const info = await probe(tools, file).catch(() => null);
       if (info && !info.audio) throw new Error('There is no sound in ' + path.basename(file));
-      throw err;
+      throw plain(err, file);
     }
     return fs.readFileSync(out);
   });
@@ -227,4 +257,4 @@ function theora(tools, { width, height, fps, quality }) {
   };
 }
 
-module.exports = { locate, run, rate, describe, probe, toMp4, toWav, theora, sweepTemp, TEMP_PREFIXES };
+module.exports = { locate, run, rate, describe, plain, probe, toMp4, toWav, theora, sweepTemp, TEMP_PREFIXES };
