@@ -205,10 +205,15 @@ function register() {
   });
 
   // Which of a project's files are missing or changed since they were fingerprinted.
+  // A name may be one folder deep ("layers/eyes.png"), as a project's own files are.
   handle('projects:check', (win, name, editor, entries) => {
-    const dir = Projects.editorDir(root(), name, editor);
     return (entries || []).map((entry) => {
-      const file = Files.safeName(entry.name) ? path.join(dir, entry.name) : null;
+      let file = null;
+      try {
+        file = Projects.fileIn(root(), name, editor, entry.name);
+      } catch (err) {
+        file = null; // not a name a project can hold: missing
+      }
       const missing = !file || !fs.existsSync(file);
       return { name: entry.name, ok: !missing && Files.matches(file, entry), missing };
     });

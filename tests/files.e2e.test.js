@@ -94,6 +94,10 @@ test('window.kajiba: files and projects through the main process', async (t) => 
     // A project's own file gives back its fingerprint; many files get a numbered folder of their own.
     const own = await k(() => window.kajiba.projects.writeFile('Ada skrattar', 'wave', 'a-project.wav', new Uint8Array([1, 2, 3])));
     assert.deepEqual(own, { name: 'a-project.wav', size: 3, sha256: '039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81' });
+    // A file one folder down (Bloom's layers) is checked too.
+    const layer = await k(() => window.kajiba.projects.writeFile('Ada skrattar', 'bloom', 'layers/eyes.png', new Uint8Array([7])));
+    assert.deepEqual(await k((l) => window.kajiba.projects.check('Ada skrattar', 'bloom', [l, { ...l, name: 'layers/gone.png' }]), layer),
+      [{ name: 'layers/eyes.png', ok: true, missing: false }, { name: 'layers/gone.png', ok: false, missing: true }]);
     const pieces = await k(() => window.kajiba.projects.exportFolder('Ada skrattar', 'wave', 'laugh', 'pieces'));
     assert.equal(pieces, path.join(projects, 'Ada skrattar', 'audio', 'pieces', 'laugh_1'));
     await assert.rejects(k(() => window.kajiba.projects.exportFolder('Ada skrattar', 'wave', 'laugh', '../x')), /not a folder a project can hold/);
