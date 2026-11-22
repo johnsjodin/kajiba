@@ -14,7 +14,10 @@ const ROOT = path.resolve(__dirname, '..', '..');
 async function launch(options = {}) {
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-user-'));
   if (options.settings) fs.writeFileSync(path.join(userData, 'settings.json'), JSON.stringify(options.settings));
-  const app = await electron.launch({ args: [ROOT], cwd: ROOT, env: { ...process.env, KAJIBA_USER_DATA: userData } });
+  // KAJIBA_QUIET: the window opens out of sight and without the focus (main/main.js).
+  // options.visible shows it on the screen, for a look while building.
+  const env = { ...process.env, KAJIBA_USER_DATA: userData, KAJIBA_QUIET: options.visible ? '0' : '1' };
+  const app = await electron.launch({ args: [ROOT], cwd: ROOT, env });
   const page = await app.firstWindow();
   const errors = [];
   const watch = (p) => {
