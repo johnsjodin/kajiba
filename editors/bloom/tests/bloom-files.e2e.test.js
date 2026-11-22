@@ -174,16 +174,14 @@ test('Bloom\'s files and projects in the real app', { skip }, async (t) => {
     await page.click('#btn-open');
     await waitStatus(/^Opened 00042-1874\.png/);
     const before = fs.readFileSync(path.join(ADA, 'project.json'), 'utf8');
-    let asked = null;
-    page.once('dialog', (dialog) => {
-      asked = dialog.message();
-      dialog.dismiss();
-    });
     await page.keyboard.press('Control+S');
     await page.waitForSelector('dialog.kajiba-dialog .kajiba-project-list button');
     await page.click('dialog.kajiba-dialog .kajiba-project-list button:has-text("Ada laughing")');
+    // The suite's replace box, in the page: Cancel keeps both pictures.
+    await page.waitForSelector('#replace-box');
+    assert.equal(await page.locator('#replace-box h2').textContent(), 'Replace the Bloom picture in Ada laughing?');
+    await page.click('#btn-replace-no');
     await waitStatus(/^Save cancelled$/);
-    assert.equal(asked, 'Ada laughing already has a picture saved in it. Replace it with this one?');
     assert.equal(fs.readFileSync(path.join(ADA, 'project.json'), 'utf8'), before, 'untouched');
     assert.equal(await page.locator('#project-name').textContent(), 'No project');
 

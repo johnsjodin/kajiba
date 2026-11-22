@@ -161,17 +161,8 @@
   // replaced had unsaved work (undo still holds it, and leaving would lose it).
   const markAfterOpen = (hadWork, doc, savedDoc) => (hadWork ? savedDoc : doc);
 
-  // Whether saving into project `chosen` (picked in the project box) must ask
-  // before it replaces a Wave sound there: `listed` is projects.list(). Saving
-  // into the current project is a plain save and does not ask. (Cut's rule too.)
-  function asksBeforeReplace(chosen, current, listed) {
-    if (!chosen || chosen === current) return false;
-    const entry = (listed || []).find((p) => p.name === chosen);
-    return !!entry && Array.isArray(entry.editors) && entry.editors.includes('wave');
-  }
-
+  // Whether to ask before replacing a project's sound is the suite's rule: Session.asksBeforeReplace.
   const api = {
-    asksBeforeReplace,
     VERSION, BROWSER_AUDIO, FFMPEG_AUDIO, VIDEO,
     ext, isVideo, steps, filters, openError, stem, editName, record, read, fileState, plan, clashes, hex, join, unsaved, markAfterOpen,
   };

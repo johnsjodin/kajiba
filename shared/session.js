@@ -24,7 +24,18 @@
     }
   }
 
-  const api = { EDITORS, NAMES, editorUrl, projectFrom };
+  // Whether saving into project `chosen` (picked in the project box) must ask
+  // before it replaces what `editor` already saved there: `listed` is
+  // kajiba.projects.list(). Saving into the current project is a plain save and
+  // does not ask; a project with nothing of this editor's has nothing to replace.
+  // The same for all three editors (Cut's rule, 2026-11-22).
+  function asksBeforeReplace(editor, chosen, current, listed) {
+    if (!chosen || chosen === current) return false;
+    const entry = (listed || []).find((project) => project.name === chosen);
+    return !!entry && Array.isArray(entry.editors) && entry.editors.includes(editor);
+  }
+
+  const api = { EDITORS, NAMES, editorUrl, projectFrom, asksBeforeReplace };
   root.Session = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

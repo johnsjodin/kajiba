@@ -498,12 +498,8 @@ function create() {
   const clipboard = { written: [] };
   const kajiba = fakeKajiba();
   win.kajiba = kajiba;
-  // The questions window.confirm was asked, and what it answers.
+  // The questions the replace box (KajibaProject.askReplace) was asked, by title, and what it answers.
   const confirms = { asked: [], answer: true };
-  win.confirm = (text) => {
-    confirms.asked.push(text);
-    return confirms.answer;
-  };
   // shared/project-ui.js: the page's project (`current`, in the address there),
   // and the project box, which gives the next of `choices` (null: Cancel) and
   // keeps what it was asked with in `asked`.
@@ -514,6 +510,10 @@ function create() {
     choose: async (options) => {
       project.asked.push(options);
       return project.choices.length ? project.choices.shift() : null;
+    },
+    askReplace: async (options) => {
+      confirms.asked.push(options.title);
+      return confirms.answer;
     },
   };
 

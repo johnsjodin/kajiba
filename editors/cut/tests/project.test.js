@@ -340,17 +340,6 @@ test('a project from before speeds and holds opens at normal speed', () => {
   assert.deepStrictEqual(Project.parse(JSON.stringify(old)).clips, [{ file: 'a.mp4', frames: 10, first: 2, last: 5, reverse: true, step: 1, times: 1, hold: false, fade: 0 }]);
 });
 
-test('asksBeforeReplace: only a project that has a Cut sequence, and not the current one', () => {
-  const listed = [{ name: 'Ada laughing', editors: ['cut', 'bloom'] }, { name: 'Ada blinks', editors: ['bloom'] }, { name: 'Empty', editors: [] }];
-  assert.strictEqual(Project.asksBeforeReplace('Ada laughing', null, listed), true);
-  assert.strictEqual(Project.asksBeforeReplace('Ada laughing', 'Ada blinks', listed), true);
-  assert.strictEqual(Project.asksBeforeReplace('Ada laughing', 'Ada laughing', listed), false, 'saving where it already goes');
-  assert.strictEqual(Project.asksBeforeReplace('Ada blinks', null, listed), false, 'only Bloom has something there');
-  assert.strictEqual(Project.asksBeforeReplace('Empty', 'Ada laughing', listed), false);
-  assert.strictEqual(Project.asksBeforeReplace('New one', null, listed), false, 'a project made in the box');
-  assert.strictEqual(Project.asksBeforeReplace(null, null, listed), false);
-});
-
 test('wayBack and projectAfter: undo and redo across Open project bring the project back, other steps leave it', () => {
   const plain = { clips: ['x'], pos: 0, crop: null };
   const opened = { clips: ['old'], pos: 3, crop: null, crosses: true, project: 'Ada blinks' }; // kept by Open project

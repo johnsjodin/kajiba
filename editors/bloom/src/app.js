@@ -809,7 +809,19 @@
     } catch (err) {
       // A project.json that cannot be read is still a file that would be replaced.
     }
-    return !there || window.confirm(name + ' already has a picture saved in it. Replace it with this one?');
+    if (!there) return true;
+    // The suite's box (shared/project-ui.js), not a system dialog; the page is busy while it is open.
+    setBusy(true);
+    try {
+      return await KajibaProject.askReplace({
+        title: 'Replace the Bloom picture in ' + name + '?',
+        text: name + ' already has a picture saved in it from Bloom. Saving replaces it, layers and all, with this one; its exports stay.',
+        replaceTitle: 'Save this picture in ' + name + ' in place of the one there',
+        cancelTitle: 'Save nothing: both pictures stay as they are (Escape)',
+      });
+    } finally {
+      setBusy(false);
+    }
   }
 
   // Save project: each layer's pixels as a PNG in the project's image/layers/

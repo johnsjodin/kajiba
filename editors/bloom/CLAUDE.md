@@ -163,7 +163,8 @@ ES-moduler), eftersom node-testerna läser samma filer.
   eller har fel storlek sägs i statusraden och lagret blir tomt eller som filen är nu, och då räknas
   bilden som osparad. Projektet bor i sidans adress (`KajibaProject`); öppnad från startsidan med
   `?project=` öppnas dess bild direkt, annars kommer Bloom bara ihåg projektet. Save project as till
-  ett annat projekt som redan har en bild frågar först (`window.confirm`). Hela sparningen och
+  ett annat projekt som redan har en bild frågar först, i svitens ruta i sidan
+  (`KajibaProject.askReplace`, samma i alla tre editorerna; aldrig en systemdialog). Hela sparningen och
   öppningen sker med `state.busy`, så inget ändras under tiden.
 - **Ctrl+S är Save project** (John), och den färdiga bilden är Export (Ctrl+Shift+E). Export och
   Copy räknas som sparat för `unsaved()`, som Save gjorde förut; Save project gör det också.
@@ -215,7 +216,8 @@ ES-moduler), eftersom node-testerna läser samma filer.
   minnet (`kajiba.put`, `get`, `list`, sökvägar med `/`, projekten i `/projects`). Dialogerna svarar
   med `kajiba.answers` (`open`, `folder`, `save`; null är Cancel), `failWrite(name)` får en skrivning
   att gå fel, `calls` listar anropen. Projektrutan är `project` (`current`, `choices`, `asked`) och
-  `confirm` svarar med `confirms.answer`. SHA-256 svarar direkt (nodes egen går på en annan tråd,
+  ersättningsrutan (`KajibaProject.askReplace`) svarar med `confirms.answer` och lägger rubriken i
+  `confirms.asked`. SHA-256 svarar direkt (nodes egen går på en annan tråd,
   och testerna räknar varv, inte tid). Filer och projekt provas i `tests/project-app.test.js`.
 - **Låtsas-workern kör `src/filters-worker.js` själv**, i samma tråd: svaret kommer direkt. Med
   `workers.hold` väntar meddelandena i `workers.queue` tills `workers.release()`, så att ett test kan

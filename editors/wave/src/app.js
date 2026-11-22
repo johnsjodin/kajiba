@@ -664,33 +664,21 @@
   // Asks, in a box in the page (no window of the system's), whether the Wave
   // sound in project `name` may be replaced. Resolves to true for Replace;
   // Cancel and Escape give false. The page is busy meanwhile. (As in Cut.)
-  function askReplace(name) {
+  // The box is the suite's (shared/project-ui.js); the page is busy while it is open.
+  async function askReplace(name) {
     state.busy = true;
     updateUi();
-    return new Promise((resolve) => {
-      const el = (tag, props) => Object.assign(document.createElement(tag), props);
-      const replace = el('button', { type: 'button', id: 'btn-replace-yes', className: 'primary', textContent: 'Replace', title: 'Save this sound in ' + name + ' in place of the one there' });
-      const cancel = el('button', { type: 'button', id: 'btn-replace-no', textContent: 'Cancel', title: 'Save nothing: both sounds stay as they are (Escape)' });
-      const box = el('dialog', { className: 'kajiba-dialog', id: 'replace-box' });
-      const buttons = el('div', { className: 'kajiba-dialog-buttons' });
-      buttons.style.gap = '8px';
-      buttons.append(cancel, replace);
-      box.append(el('h2', { textContent: 'Replace the Wave sound in ' + name + '?' }),
-        el('p', { textContent: name + ' already has a sound from Wave. Saving puts this one in its place; the source sounds and exports in its audio folder stay.' }), buttons);
-      const done = (yes) => {
-        box.close();
-        box.remove();
-        state.busy = false;
-        updateUi();
-        resolve(yes);
-      };
-      replace.addEventListener('click', () => done(true));
-      cancel.addEventListener('click', () => done(false));
-      box.addEventListener('cancel', (ev) => { ev.preventDefault(); done(false); });
-      document.body.append(box);
-      box.showModal();
-      cancel.focus();
-    });
+    try {
+      return await KajibaProject.askReplace({
+        title: 'Replace the Wave sound in ' + name + '?',
+        text: name + ' already has a sound from Wave. Saving puts this one in its place; the source sounds and exports in its audio folder stay.',
+        replaceTitle: 'Save this sound in ' + name + ' in place of the one there',
+        cancelTitle: 'Save nothing: both sounds stay as they are (Escape)',
+      });
+    } finally {
+      state.busy = false;
+      updateUi();
+    }
   }
 
   // Saves the work in a project (design: "Projektmappen"): the source copied in
@@ -705,7 +693,7 @@
       name = await KajibaProject.choose({ title: as ? 'Save as which project?' : 'Save to which project?' });
       // A Wave sound already in the project picked is replaced only on a yes.
       const listed = name ? await kajiba.projects.list().catch(() => []) : [];
-      if (!name || (WaveProject.asksBeforeReplace(name, project(), listed) && !(await askReplace(name)))) {
+      if (!name || (Session.asksBeforeReplace('wave', name, project(), listed) && !(await askReplace(name)))) {
         setStatus('Save project cancelled');
         return;
       }

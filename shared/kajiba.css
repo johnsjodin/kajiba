@@ -33,4 +33,5 @@
 .kajiba-new-project { display: flex; gap: 8px; margin-top: 12px; }
 .kajiba-new-project input { flex: 1; }
 .kajiba-dialog-status { color: var(--muted); min-height: 1.4em; margin: 8px 0 0; }
-.kajiba-dialog-buttons { display: flex; justify-content: flex-end; margin-top: 8px; }
+.kajiba-dialog-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+.kajiba-dialog p { margin: 0 0 8px; }

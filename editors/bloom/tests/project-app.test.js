@@ -294,7 +294,7 @@ test('Save project as asks even with a project, and asks before it replaces the 
   h.project.choices = ['Ada'];
   h.confirms.answer = false;
   await h.click('btn-project-save-as');
-  assert.deepEqual(h.confirms.asked, ['Ada already has a picture saved in it. Replace it with this one?']);
+  assert.deepEqual(h.confirms.asked, ['Replace the Bloom picture in Ada?']);
   assert.equal(h.status(), 'Save cancelled');
   assert.equal(text(h, DIR + '/project.json'), ada, 'Ada is untouched');
   assert.equal(h.project.current, 'Bea');

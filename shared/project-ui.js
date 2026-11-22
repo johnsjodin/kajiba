@@ -105,5 +105,31 @@
     });
   }
 
-  root.KajibaProject = { current, setCurrent, choose };
+  // Asks whether to replace what is saved in a project: a box in the page, never
+  // a system dialog (one of those waited on John's screen during the tests).
+  // `title` heads it, `text` says what happens, `replaceTitle` and `cancelTitle`
+  // are the buttons' hover texts. Resolves true for Replace, false for Cancel or
+  // Escape. Cancel has the focus, so Enter does nothing harmful.
+  function askReplace({ title, text, replaceTitle, cancelTitle }) {
+    return new Promise((resolve) => {
+      const replace = el('button', { type: 'button', id: 'btn-replace-yes', className: 'primary', textContent: 'Replace', title: replaceTitle || 'Replace what is saved there' });
+      const cancel = el('button', { type: 'button', id: 'btn-replace-no', textContent: 'Cancel', title: cancelTitle || 'Save nothing (Escape)' });
+      const box = el('dialog', { className: 'kajiba-dialog', id: 'replace-box' },
+        el('h2', { textContent: title }), el('p', { textContent: text }),
+        el('div', { className: 'kajiba-dialog-buttons' }, cancel, replace));
+      const done = (yes) => {
+        box.close();
+        box.remove();
+        resolve(yes);
+      };
+      replace.addEventListener('click', () => done(true));
+      cancel.addEventListener('click', () => done(false));
+      box.addEventListener('cancel', (ev) => { ev.preventDefault(); done(false); });
+      root.document.body.append(box);
+      box.showModal();
+      cancel.focus();
+    });
+  }
+
+  root.KajibaProject = { current, setCurrent, choose, askReplace };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
