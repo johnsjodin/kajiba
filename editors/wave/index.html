@@ -12,13 +12,22 @@
 <header>
   <a id="btn-home" class="kajiba-home" href="../../launcher/index.html" title="Back to the Kajiba start page, where you pick an editor">Kajiba</a>
   <h1>Wave</h1>
+  <span id="project-name" title="The project that Save project writes to">No project</span>
   <span id="file-name">No file loaded</span>
   <span class="divider"></span>
-  <button id="btn-open" class="primary" title="Open an audio file. You can also drop one on the page">Open</button>
-  <input id="file-input" type="file" accept="audio/*,.wav,.mp3,.ogg,.flac" hidden>
+  <button id="btn-open" class="primary" title="Open a sound file, or the sound of a video. You can also drop one on the page (Ctrl+O)">Open file</button>
+  <button id="btn-save" title="Save the work in the project, so it can be opened again: the source sound is copied in and the edited sound is written as a WAV. With no project, asks which one (Ctrl+S)">Save project</button>
   <button id="btn-undo" title="Undo the last change (Ctrl+Z)">Undo</button>
   <button id="btn-redo" title="Redo what was undone (Ctrl+Y, Ctrl+Shift+Z)">Redo</button>
-  <nav id="menus" aria-label="Generate, channels and split">
+  <nav id="menus" aria-label="Project, generate, channels and split">
+    <details class="menu" name="menu" id="menu-project">
+      <summary title="Open a project, or save the work as another or a new project">Project</summary>
+      <div class="menu-panel" title="A project is a folder for one goal, such as Ada laughing. Wave keeps its part in the audio folder there.">
+        <p class="group-label">Project</p>
+        <button id="btn-open-project" title="Open the sound saved in a project, as it was when it was saved (Ctrl+Shift+O)">Open project</button>
+        <button id="btn-save-as" title="Save the work in another project, or in a new one, and go on in that one (Ctrl+Shift+S)">Save project as</button>
+      </div>
+    </details>
     <details class="menu" name="menu" id="menu-generate">
       <summary title="Make a new sound from nothing: a beep, a sweep or noise">Generate</summary>
       <div class="menu-panel" data-apply="btn-generate" title="Makes a beep, a sweep or noise from nothing, for clicks, alarms and lasers.">
@@ -65,7 +74,7 @@
         </div>
         <div class="row">
           <button id="btn-split-find" title="Mark the pieces in the sound, so you can see where it will be cut">Find pieces</button>
-          <button id="btn-split-save" title="Save every piece as a WAV file in a folder you choose. Nothing in the folder is replaced">Save pieces</button>
+          <button id="btn-split-save" title="Save every piece as a WAV file: in a new folder in the project (pieces, then the sound's name), or with no project in a folder you choose. Nothing is replaced">Save pieces</button>
         </div>
         <p class="note" id="split-info">Find the pieces first. Each one is saved as a WAV file of its own.</p>
       </div>
@@ -82,7 +91,7 @@
     <button id="btn-normalize" title="Make the sound as loud as it can be without distorting">Normalize</button>
   </span>
   <span class="divider"></span>
-  <a id="btn-help" class="button" href="help.html" target="_blank" rel="noopener" title="What every control does, with worked examples. Opens in a new tab (F1)">Help</a>
+  <a id="btn-help" class="button" href="help.html" target="_blank" rel="noopener" title="What every control does, with worked examples. Opens in a window of its own (F1)">Help</a>
 </header>
 
 <main>
@@ -153,7 +162,7 @@
   <section id="stage">
     <div id="wave-wrap">
       <canvas id="wave" tabindex="0" role="slider" aria-label="Cursor and selection in the sound" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"></canvas>
-      <div id="drop-hint">Drop an audio file here, or click Open</div>
+      <div id="drop-hint">Drop a sound or a video here, or click Open file</div>
     </div>
     <div id="scroll"><div id="scroll-spacer"></div></div>
     <div id="transport">
@@ -174,13 +183,13 @@
   </section>
 
   <aside id="tools" class="panel" aria-label="Export and effects">
-    <section class="tool" title="Save the sound as a new file.">
+    <section class="tool" title="Save the finished sound as a new file: in the project's audio folder, or with no project where you choose.">
       <div class="tool-head">
         <h2>Export</h2>
         <label class="check" title="Save only the selected part, not the whole sound"><input id="export-selection" type="checkbox"> Selection only</label>
       </div>
       <div class="row">
-        <button id="btn-export-wav" aria-label="Export WAV" title="Save as WAV: exact sound, larger file. The usual choice for game sounds">WAV</button>
+        <button id="btn-export-wav" aria-label="Export WAV" title="Save as WAV: exact sound, larger file. The usual choice for game sounds (Ctrl+Shift+E)">WAV</button>
         <button id="btn-export-mp3" aria-label="Export MP3" title="Save as MP3: much smaller file, slightly lower quality">MP3</button>
         <select id="mp3-bitrate" title="MP3 quality: a higher number sounds better and gives a larger file" aria-label="MP3 bitrate">
           <option value="128">128 kbps</option>
@@ -255,8 +264,7 @@
       </div>
       <div class="row wide" data-apply="btn-mix">
         <label title="How loud the other sound is: 100 is as it is, 50 half as loud">Level (%) <input id="mix-level" type="number" min="1" max="400" step="5" value="100"></label>
-        <button id="btn-mix-choose" title="Choose the sound file to lay on top">Choose file</button>
-        <input id="mix-input" type="file" accept="audio/*,.wav,.mp3,.ogg,.flac" hidden>
+        <button id="btn-mix-choose" title="Choose the sound to lay on top: a sound file, or the sound of a video">Choose file</button>
         <span id="mix-name" class="file-label">No file chosen</span>
       </div>
     </section>
@@ -279,6 +287,9 @@
 <script src="src/params.js"></script>
 <script src="../../shared/keys.js"></script>
 <script src="src/keys.js"></script>
+<script src="src/project.js"></script>
+<script src="../../shared/session.js"></script>
+<script src="../../shared/project-ui.js"></script>
 <script src="src/app.js"></script>
 </body>
 </html>

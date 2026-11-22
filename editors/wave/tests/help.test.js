@@ -61,7 +61,8 @@ test('the page has controls to explain, and this test finds them', () => {
   assert.ok(controls.length >= 70, 'only ' + controls.length + ' controls found in index.html');
   for (const id of ['btn-open', 'gen-wave', 'split-db', 'gain-slider', 'btn-trim', 'len-keep-pitch', 'loop', 'mp3-bitrate', 'filter-bass-on', 'room-mix', 'btn-mix-choose']) assert.ok(controls.includes(id), id);
   assert.ok(!controls.includes('file-input') && !controls.includes('mix-input'), 'a file picker is counted as a control');
-  assert.strictEqual(nameOf('btn-open'), 'Open');
+  assert.strictEqual(nameOf('btn-open'), 'Open file');
+  assert.strictEqual(nameOf('btn-save-as'), 'Save project as');
   assert.strictEqual(nameOf('gen-wave'), 'Wave');
   assert.strictEqual(nameOf('gen-freq'), 'From (Hz)');
   assert.strictEqual(nameOf('gain-slider'), 'Volume');

@@ -24,6 +24,7 @@
     <li><a href="#reference">Every control</a>
       <ul>
         <li><a href="#ref-header">The top bar</a></li>
+        <li><a href="#ref-project">Project</a></li>
         <li><a href="#ref-generate">Generate</a></li>
         <li><a href="#ref-channels">Channels</a></li>
         <li><a href="#ref-split">Split</a></li>
@@ -51,6 +52,8 @@
         <li><a href="#flow-mix">Two sounds on top of each other</a></li>
         <li><a href="#flow-room">Room and distance</a></li>
         <li><a href="#flow-length">Longer, shorter, higher, lower</a></li>
+        <li><a href="#flow-project">Stop now, go on tomorrow</a></li>
+        <li><a href="#flow-video">The sound of a video</a></li>
       </ul>
     </li>
     <li><a href="#formats">File formats</a></li>
@@ -68,15 +71,18 @@
 
 <h2 id="start">Getting started</h2>
 <ol>
-  <li>Click <span class="ui">Open</span> and pick a sound file, or drop one on the page. The sound is drawn in the middle as a wave: time runs from left to right, and the taller the wave, the louder the sound at that moment. A stereo sound has two waves, left on top and right below.</li>
+  <li>Click <span class="ui">Open file</span> and pick a sound file, or the sound of a video, or drop one on the page. The sound is drawn in the middle as a wave: time runs from left to right, and the taller the wave, the louder the sound at that moment. A stereo sound has two waves, left on top and right below.</li>
   <li>Press <kbd>Space</kbd> to play and to stop. Click in the wave to put the cursor (the yellow line) where playback should start.</li>
   <li>Drag across a part of the wave to select it. The selected part turns blue.</li>
   <li>Use a tool: the left panel cuts and reshapes, the right panel has the effects. <kbd>Ctrl</kbd>+<kbd>Z</kbd> takes the last step back.</li>
-  <li>Click <span class="ui">WAV</span> under Export in the right panel. It asks where to save, then writes the file.</li>
+  <li>Click <span class="ui">Save project</span> in the top bar to keep the work and go on with it another day. The first time it asks which project: pick one or type a name for a new one.</li>
+  <li>Click <span class="ui">WAV</span> under Export in the right panel for the finished file. It goes into the project's <code>audio</code> folder; with no project it asks where to save.</li>
 </ol>
 <p><b>The one rule to know:</b> a tool changes the selection if there is one, and otherwise the whole file. The top bar always says which: <i>Applies to: selection</i> or <i>Applies to: whole file</i>. To have nothing selected, click once in the wave. To select everything, double-click it.</p>
 <p>A few tools do not follow that rule, and their entries below say so: some need a selection and are greyed out without one (<span class="ui">Delete selection</span>, <span class="ui">Keep selection only</span>, <span class="ui">Mute selection</span>, <span class="ui">Fade in</span>, <span class="ui">Fade out</span>), some put something in at the cursor (<span class="ui">Insert</span>, <span class="ui">Insert at cursor</span>, <span class="ui">Mix in at cursor</span>), the Channels menu always changes the whole file, and Export saves the whole file unless <span class="ui">Selection only</span> is ticked.</p>
-<p>The file you opened is not changed by anything you do here. An export is a new file, and the name it proposes ends in <code>-edit</code>.</p>
+<p>The file you opened is not changed by anything you do here. An export is a new file, its name ends in <code>-edit</code>, and it never replaces a file: when the name is taken, a number is added (<code>laugh-edit-2.wav</code>).</p>
+<p><b>Projects.</b> A project is a folder for one goal, such as <i>Ada laughing</i>, in the projects folder Kajiba asks for the first time. Wave keeps its part in the <code>audio</code> folder there: the sound you opened, copied in under its own name; the edited sound, as <code>&lt;name&gt;-project.wav</code>; and <code>project.json</code>, which says which is which. Exports and pieces go into the same folder. The project's name stands in the top bar, after Wave, so you can see where <span class="ui">Save project</span> goes; <i>No project</i> means it will ask.</p>
+<p>Leaving Wave (closing the window, or <b>Kajiba</b> to go back to the start page) with changes that were neither saved nor exported asks first: <i>Leave</i> lets them go, <i>Stay</i> keeps you here.</p>
 
 <h2 id="reference">Every control</h2>
 <p>In the order they stand on the page: the top bar and its menus, the left panel, the sound in the middle, the right panel. Names are written as on the buttons. Where a number box is described, the limits are what the box accepts; a value outside them is refused, the box gets a red edge, and the line at the bottom of the page says what the limits are.</p>
@@ -84,9 +90,13 @@
 
 <h3 id="ref-header">The top bar</h3>
 <dl class="ref">
-  <dt data-for="btn-open">Open</dt>
-  <dd>Opens a sound file: WAV, MP3, OGG, FLAC, or anything else the browser can play. Dropping a file on the page does the same. If a sound is already open, the new one takes its place, and that counts as a step: <kbd>Ctrl</kbd>+<kbd>Z</kbd> brings the old sound back with its edits.
+  <dt data-for="btn-open">Open file</dt>
+  <dd>Opens a sound file from anywhere (<kbd>Ctrl</kbd>+<kbd>O</kbd>): WAV, MP3, OGG, FLAC, M4A, Opus, and with FFmpeg also AIFF, WMA and the sound of a video (MP4, MOV, MKV, WebM, AVI). Dropping a file on the page does the same. A WAV keeps its own sample rate. If a sound is already open, the new one takes its place, and that counts as a step: <kbd>Ctrl</kbd>+<kbd>Z</kbd> brings the old sound back with its edits. The file itself is never changed; <span class="ui">Save project</span> copies it into the project.
     <p class="example"><b>Example:</b> you drop <code>door.wav</code> on the page by mistake while working on <code>steps.wav</code>. Press <kbd>Ctrl</kbd>+<kbd>Z</kbd> and the steps are back as they were.</p></dd>
+
+  <dt data-for="btn-save">Save project</dt>
+  <dd>Saves the work so that it can be opened again as it is now (<kbd>Ctrl</kbd>+<kbd>S</kbd>): the sound you opened is copied into the project's <code>audio</code> folder (only once, however often you save), the edited sound is written there as <code>&lt;name&gt;-project.wav</code> (replaced at each save), and <code>project.json</code> notes both, with a fingerprint of each so that a file swapped for another is noticed. The undo steps are not saved. With no project yet, it asks which one: pick one in the list, or type a name and click <span class="ui">Create and use</span>. That project is then used for the next saves and exports. Greyed out while no sound is open.
+    <p class="example"><b>Example:</b> you opened <code>laugh.wav</code> from Forge's folder and trimmed it. <span class="ui">Save project</span> in the project <i>Ada laughing</i> gives <code>audio/laugh.wav</code> (the original), <code>audio/laugh-project.wav</code> (the trimmed sound) and <code>audio/project.json</code>.</p></dd>
 
   <dt data-for="btn-undo btn-redo">Undo, Redo</dt>
   <dd>Take the last change back, or put it in again (<kbd>Ctrl</kbd>+<kbd>Z</kbd>; <kbd>Ctrl</kbd>+<kbd>Y</kbd> or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd>). Every change to the sound is a step, and so is opening another file. The last 50 steps are kept, as long as the sound they hold stays within 512 MB (over 20 minutes of stereo at 48000 Hz); past that, the oldest steps are let go. Moving the cursor, selecting, zooming and previewing are not steps.
@@ -106,7 +116,19 @@
   <dd>Makes the sound as loud as it can be without being cut: it finds the loudest moment in the selection, or in the whole file, and changes the volume of all of it by the same amount so that this moment reaches just under full (98 percent). A quiet recording gets louder; a sound that has grown past full comes back down. The balance inside the sound stays the same. Since it only looks at the loudest moment, a recording with one loud bang and otherwise quiet talk stays quiet. On pure silence it says so and does nothing.
     <p class="example"><b>Example:</b> a recording from a phone where the wave is a thin line in the middle. With nothing selected, click <span class="ui">Normalize</span> and the wave fills the lane.</p></dd>
 </dl>
-<p>Last in the top bar is <b>Help</b>, which opens this page in a new tab (<kbd>F1</kbd>).</p>
+<p>Last in the top bar is <b>Help</b>, which opens this page in a window of its own (<kbd>F1</kbd>).</p>
+
+<h3 id="ref-project">Project</h3>
+<p>A menu in the top bar, for projects other than the one in use. A project chosen on the Kajiba start page is opened as soon as Wave starts.</p>
+<dl class="ref">
+  <dt data-for="btn-open-project">Open project</dt>
+  <dd>Opens the sound saved in a project, as it was at the last save (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd>). It checks the files against their fingerprints, and says so on the line at the bottom when one is missing or has been changed since: a changed edited sound is opened anyway, and when the edited sound is missing, the original is opened instead. A project with nothing from Wave in it yet becomes the one <span class="ui">Save project</span> saves to. Like opening a file, it is an undo step.
+    <p class="example"><b>Example:</b> someone replaced <code>laugh-project.wav</code> in the folder with another sound of the same name. Open project opens it, and the bottom line says <i>laugh-project.wav has changed since the project was saved</i>.</p></dd>
+
+  <dt data-for="btn-save-as">Save project as</dt>
+  <dd>Saves the work in another project, or a new one, and goes on in that one (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>). It always asks which. The project you came from keeps what it had.
+    <p class="example"><b>Example:</b> a laugh made for <i>Ada laughing</i> also suits <i>Ben laughing</i>, but quieter. <span class="ui">Save project as</span>, type <i>Ben laughing</i>, then change the volume and save again: Ada's project still has the louder laugh.</p></dd>
+</dl>
 
 <h3 id="ref-generate">Generate</h3>
 <p>A menu in the top bar. It makes a sound from nothing: a beep, a tone that slides up or down, or hiss. Good for clicks, alarms, lasers and computer sounds. It works with no file open.</p>
@@ -164,8 +186,8 @@
     <p class="example"><b>Example:</b> a recording of eight knocks shows eleven bars, because three knocks have a soft second bounce. Raise <span class="ui">Pause at least (s)</span> to 0.4 and click <span class="ui">Find pieces</span> again: eight bars.</p></dd>
 
   <dt data-for="btn-split-save">Save pieces</dt>
-  <dd>Asks for a folder and saves every marked piece there as a WAV file, named after the sound with a number: <code>knocks-01.wav</code>, <code>knocks-02.wav</code> and so on. Nothing in the folder is ever replaced: if a file with one of those names is already there, nothing at all is saved and the line at the bottom says which file was in the way. The button is greyed out until pieces have been found, and again as soon as the sound is changed, since the bars then no longer fit: click <span class="ui">Find pieces</span> again.
-    <p class="example"><b>Example:</b> make a new, empty folder called <code>knocks</code> in the save dialog and choose it. Eight files appear in it.</p></dd>
+  <dd>Saves every marked piece as a WAV file, named after the sound with a number: <code>knocks-01.wav</code>, <code>knocks-02.wav</code> and so on. In a project they go into a new folder of their own, <code>audio/pieces/knocks_1</code>, and the next time into <code>knocks_2</code>, so nothing is in the way. With no project it asks for a folder, and nothing in it is ever replaced: if a file with one of those names is already there, nothing at all is saved and the line at the bottom says which file was in the way. The button is greyed out until pieces have been found, and again as soon as the sound is changed, since the bars then no longer fit: click <span class="ui">Find pieces</span> again.
+    <p class="example"><b>Example:</b> in the project <i>Doors</i>, eight knocks are found. <span class="ui">Save pieces</span> makes <code>audio/pieces/knocks_1</code> with <code>knocks-01.wav</code> to <code>knocks-08.wav</code> in it.</p></dd>
 </dl>
 
 <h3 id="ref-cut">Cut</h3>
@@ -267,14 +289,14 @@
 <p>The line under the buttons reads out where you are: <b>Cursor</b> is the place of the cursor, <b>Selection</b> is where the selection starts and ends and how many seconds it is, <b>Length</b> is the length of the whole sound, and <b>Format</b> is its sample rate and whether it is mono or stereo. Times are written as minutes, seconds and thousandths: <i>0:01.250</i> is one and a quarter seconds. The line at the very bottom of the page says what was last done, or what went wrong.</p>
 
 <h3 id="ref-export">Export</h3>
-<p>The right panel starts here. Export saves the sound as a new file. It asks where to save first, proposing the name of the file you opened with <code>-edit</code> added, and then writes the file.</p>
+<p>The right panel starts here. Export saves the finished sound as a new file, named after the file you opened with <code>-edit</code> added. In a project it goes straight into the project's <code>audio</code> folder, with no dialog, and never over a file: when the name is taken, a number is added (<code>laugh-edit-2.wav</code>). With no project it asks where to save. An export of the whole sound counts as saved when you leave; one of the selection only does not.</p>
 <dl class="ref">
   <dt data-for="export-selection">Selection only</dt>
   <dd>Ticked: only the selected part is saved. Unticked (as the page starts): the whole sound is saved, whatever is selected. It can only be ticked while there is a selection, and unticks itself when the selection is gone.
     <p class="example"><b>Example:</b> one good scream in a long recording: select it, tick <span class="ui">Selection only</span>, click <span class="ui">WAV</span>. The recording itself stays open and whole, ready for the next piece.</p></dd>
 
   <dt data-for="btn-export-wav">WAV</dt>
-  <dd>Saves as a WAV file: the sound exactly as it is here (16 bit, at the sound's own sample rate, mono or stereo as it is), in a larger file. This is the usual choice for sound effects in a game.
+  <dd>Saves as a WAV file: the sound exactly as it is here (16 bit, at the sound's own sample rate, mono or stereo as it is), in a larger file. This is the usual choice for sound effects in a game, and what <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> exports.
     <p class="example"><b>Example:</b> one second of mono sound at 44100 Hz is about 88 kB as WAV; stereo is twice that.</p></dd>
 
   <dt data-for="btn-export-mp3 mp3-bitrate">MP3</dt>
@@ -366,7 +388,7 @@
 <p>Lays another sound on top of the open one, so that both are heard at the same time: rain over a voice, a clink on top of a thud.</p>
 <dl class="ref">
   <dt data-for="btn-mix-choose">Choose file</dt>
-  <dd>Picks the other sound file. Its name is shown beside the button and it stays chosen until you choose another, so it can be mixed in several times. It is fitted to the open sound: a mono file mixed into a stereo sound is heard in both ears, and a stereo file mixed into a mono sound becomes mono.
+  <dd>Picks the other sound: a file of any kind <span class="ui">Open file</span> takes, also the sound of a video. Its name is shown beside the button and it stays chosen until you choose another, so it can be mixed in several times. It is fitted to the open sound: a mono file mixed into a stereo sound is heard in both ears, and a stereo file mixed into a mono sound becomes mono.
     <p class="example"><b>Example:</b> the open sound is a sword swing; choose <code>clang.wav</code> to lay the hit on top of it.</p></dd>
 
   <dt data-for="mix-level">Level (%)</dt>
@@ -385,7 +407,7 @@
 <h3>Clean up a recording</h3>
 <p>You recorded a sound, and the file has dead air at both ends, is too quiet, and clicks when it starts.</p>
 <ol>
-  <li>Click <span class="ui">Open</span> and pick the recording. Make sure the top bar says <i>Applies to: whole file</i>; if not, click once in the wave.</li>
+  <li>Click <span class="ui">Open file</span> and pick the recording. Make sure the top bar says <i>Applies to: whole file</i>; if not, click once in the wave.</li>
   <li>Under Silence, click <span class="ui">Trim silence</span>. The quiet before and after the sound is gone. If it says there is no silence to trim, the hiss of the recording is louder than the level: change <span class="ui">Quieter than (dB)</span> from -50 to -40 and click again.</li>
   <li>Click <span class="ui">Normalize</span> in the top bar. The wave now fills its lane.</li>
   <li>Press <kbd>Home</kbd>, then hold <kbd>Shift</kbd> and click a hair to the right of the start, so that <i>Selection</i> under the wave shows about 0.01 seconds. Zoom in with the mouse wheel or <kbd>+</kbd> if that is hard to hit. Click <span class="ui">Fade in</span>.</li>
@@ -435,10 +457,10 @@
   <li>Leave <span class="ui">Quieter than (dB)</span> at -50 and <span class="ui">Pause at least (s)</span> at 0.2, and click <span class="ui">Find pieces</span>. The menu says how many pieces were found.</li>
   <li>Press <kbd>Escape</kbd> and look at the yellow bars along the top of the wave: there should be one over each footstep.</li>
   <li>If there are too many bars (a step with two bars), open <span class="ui">Split</span> again, raise <span class="ui">Pause at least (s)</span> to 0.4 and find again. If there are too few (two steps under one bar), lower the pause, or raise <span class="ui">Quieter than (dB)</span> to -40 if the hiss between the steps is being taken for sound.</li>
-  <li>Click <span class="ui">Save pieces</span> in the Split menu and choose an empty folder. The browser may ask whether the page is allowed to save there.</li>
+  <li>Click <span class="ui">Save pieces</span> in the Split menu. In a project the pieces go into a new folder, <code>audio/pieces/steps_1</code>; with no project, choose an empty folder.</li>
   <li>The folder now holds <code>steps-01.wav</code> to <code>steps-10.wav</code>.</li>
 </ol>
-<p>The open sound is not changed by any of this. If the folder already has a file with one of the names, nothing is saved: choose another folder or move the old files first.</p>
+<p>The open sound is not changed by any of this. In a folder you chose, nothing is saved if the folder already has a file with one of the names: choose another folder or move the old files first.</p>
 </section>
 
 <section class="flow" id="flow-mix">
@@ -484,8 +506,33 @@
 <p>Which to use: when the time matters (a sound must fit an animation), use Length with <span class="ui">Keep pitch</span> ticked. When the size of the thing matters, use Pitch, or Length with <span class="ui">Keep pitch</span> unticked if it may also get slower or faster. Large changes with the pitch kept can make a sound flutter; if you hear that, try a smaller change.</p>
 </section>
 
+<section class="flow" id="flow-project">
+<h3>Stop now, go on tomorrow</h3>
+<p>You are halfway through cleaning a laugh for the project <i>Ada laughing</i> and want to stop for the day.</p>
+<ol>
+  <li>Click <span class="ui">Save project</span> (or press <kbd>Ctrl</kbd>+<kbd>S</kbd>). If the top bar says <i>No project</i>, pick <i>Ada laughing</i> in the list, or type the name and click <span class="ui">Create and use</span>.</li>
+  <li>The line at the bottom says what was written: the edited sound, and the first time the original copied in.</li>
+  <li>Close Kajiba. It does not ask, since the work is saved.</li>
+  <li>Tomorrow, pick <i>Ada laughing</i> on the Kajiba start page and open Wave: the laugh is there as you left it. Or, from inside Wave, use <span class="ui">Open project</span> in the Project menu.</li>
+  <li>When it is done, click <span class="ui">WAV</span> under Export: <code>laugh-edit.wav</code> is written beside the others in the project's <code>audio</code> folder.</li>
+</ol>
+<p>Undo only reaches back to where the project was opened: the steps before are not saved.</p>
+</section>
+
+<section class="flow" id="flow-video">
+<h3>The sound of a video</h3>
+<p>A clip from a video model has a sound you want to clean up on its own. This needs FFmpeg, which comes with Kajiba.</p>
+<ol>
+  <li>Click <span class="ui">Open file</span> and pick the clip (an MP4, MOV, MKV, WebM or AVI), or drop it on the page.</li>
+  <li>Wave takes the sound out of it; the clip itself is not changed. A clip without sound says so on the line at the bottom.</li>
+  <li>Edit the sound as any other: trim, fade, normalize.</li>
+  <li>Export with <span class="ui">WAV</span>. It is named after the clip: <code>clip-edit.wav</code>.</li>
+</ol>
+<p>The same works in Mix in file: <span class="ui">Choose file</span> takes the sound of a video too.</p>
+</section>
+
 <h2 id="formats">File formats</h2>
-<p>Files that can be opened, and mixed in: WAV, MP3, OGG, FLAC and whatever else the browser can play.</p>
+<p>Files that can be opened, and mixed in: WAV, MP3, OGG, FLAC, M4A, AAC and Opus, which Wave reads itself; and through FFmpeg, which comes with Kajiba, also AIFF, WMA, AC3 and others, and the sound of a video (MP4, MOV, MKV, WebM, AVI, OGV). A file Wave cannot read itself is handed to FFmpeg.</p>
 <table>
   <tr><th>Format</th><th>What it is</th><th>Pick it when</th></tr>
   <tr><td>WAV</td><td>The sound exactly as it is in the editor, 16 bit, mono or stereo. Large: about 88 kB per second in mono at 44100 Hz.</td><td>Sound effects for a game, loops, and anything that will be edited again.</td></tr>
@@ -499,6 +546,11 @@
 <h2 id="keys">Keyboard and mouse</h2>
 <table>
   <tr><th>Key</th><th>Does</th></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>O</kbd></td><td>Open a file, as <span class="ui">Open file</span>.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd></td><td>Open a project, as <span class="ui">Open project</span>.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>Save the project, as <span class="ui">Save project</span>.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd></td><td>Save as another or a new project, as <span class="ui">Save project as</span>.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd></td><td>Export as WAV, as the <span class="ui">WAV</span> button under Export.</td></tr>
   <tr><td><kbd>Space</kbd></td><td>Play or stop. A tick box, a list or a menu button that you reached with <kbd>Tab</kbd> keeps Space for itself.</td></tr>
   <tr><td><kbd>Left</kbd>, <kbd>Right</kbd></td><td>Move the cursor a small step: eight pixels of the view, so zoom in for finer steps. A selection is dropped, and the cursor goes to its edge on that side.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>Left</kbd>, <kbd>Ctrl</kbd>+<kbd>Right</kbd></td><td>The same, one pixel of the view.</td></tr>
@@ -519,7 +571,7 @@
   <tr><td><kbd>Escape</kbd></td><td>Close an open menu.</td></tr>
   <tr><td><kbd>F1</kbd></td><td>Open this page.</td></tr>
 </table>
-<p>While a number box, a slider or a list has the keyboard, the arrows, <kbd>Home</kbd>, <kbd>End</kbd>, <kbd>Delete</kbd>, <kbd>+</kbd> and <kbd>-</kbd> belong to it, and in a number box <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes the typing. Click in the wave to give the keys back to the sound.</p>
+<p>The keys for files and projects work from inside a box too. While a number box, a slider or a list has the keyboard, the arrows, <kbd>Home</kbd>, <kbd>End</kbd>, <kbd>Delete</kbd>, <kbd>+</kbd> and <kbd>-</kbd> belong to it, and in a number box <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes the typing. Click in the wave to give the keys back to the sound.</p>
 <table>
   <tr><th>Mouse, in the wave</th><th>Does</th></tr>
   <tr><td>Click</td><td>Puts the cursor there and drops the selection.</td></tr>
@@ -535,16 +587,16 @@
 <h2 id="limits">Limits</h2>
 <ul>
   <li><b>One sound, no tracks.</b> Two sounds can be laid on top of each other with Mix in file, but they then become one.</li>
-  <li><b>Nothing is saved by itself.</b> Closing or reloading the page empties it, and the undo steps with it. Export what you want to keep.</li>
+  <li><b>Nothing is saved by itself.</b> Leaving Wave empties it, and the undo steps with it; it asks first when there are changes that were neither saved nor exported. <span class="ui">Save project</span> keeps the sound, not the undo steps.</li>
   <li><b>Louder than full is cut.</b> Inside the editor a wave can grow past the edges of its lane. An exported file cannot hold that: what sticks out is cut flat and sounds harsh. <span class="ui">Normalize</span> before exporting brings it back.</li>
   <li><b>WAV is always 16 bit</b>, at the sample rate the sound has in the editor.</li>
   <li><b>MP3 is mono or stereo</b>, and a sound at an unusual sample rate (96000 Hz, for example) is saved at 44100 Hz.</li>
   <li><b>No OGG export.</b> OGG files can be opened, not saved.</li>
-  <li><b>A WAV file keeps its sample rate</b> when opened. Other kinds of file are opened at the rate of the computer's sound device, often 48000 Hz.</li>
+  <li><b>A WAV file keeps its sample rate</b> when opened, and so does a file read through FFmpeg (a video, AIFF, WMA). MP3, OGG, FLAC and the like are opened at the rate of the computer's sound device, often 48000 Hz.</li>
+  <li><b>Video and the less common sound files need FFmpeg.</b> Kajiba comes with it; if it is missing, the open dialog offers only WAV, MP3, OGG, FLAC, M4A, AAC and Opus, and a file Wave cannot read says so.</li>
   <li><b>Long sounds are slow.</b> Everything is held in memory, and Pitch and Length with <span class="ui">Keep pitch</span> ticked make the page stand still while they work. A tool that would make the sound longer than the editor can hold (about 50 minutes of stereo at 44100 Hz) is refused.</li>
   <li><b>Preview plays at most 15 seconds.</b></li>
   <li><b>Split saves at most 999 pieces</b>, and never replaces a file.</li>
-  <li><b>Chrome.</b> The editor is made for Chrome and other browsers built on Chromium. Where the browser has no save dialog, exports go to the downloads folder.</li>
 </ul>
 
 <h2 id="together">With the other editors</h2>
