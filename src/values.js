@@ -49,9 +49,13 @@
       .replace(/\s+/g, ' ');
     // Cut by whole characters, so that an emoji at the end is not cut in half.
     const base = Array.from(whole).slice(0, MAX_BASE_NAME).join('').replace(/^[. ]+|[. ]+$/g, '');
-    if (!base || /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(base)) return 'image';
+    if (!base || reserved(base)) return 'image';
     return base;
   }
+
+  // Whether Windows keeps a name for a device: it goes by the part before the
+  // first dot, so con.png and con.backup.png are both CON.
+  const reserved = (base) => /^(con|prn|aux|nul|com[0-9\u00b9\u00b2\u00b3]|lpt[0-9\u00b9\u00b2\u00b3])$/i.test(base.split('.')[0].trimEnd());
 
   // Whether a dropped or pasted file is worth handing to the image decoder.
   function looksLikeImage(name, type) {
@@ -64,7 +68,7 @@
     return Object.prototype.hasOwnProperty.call(SAVE_FORMATS, key) ? SAVE_FORMATS[key] : SAVE_FORMATS.png;
   }
 
-  const api = { SAVE_FORMATS, number, int, parseHex, rgbToHex, baseName, looksLikeImage, saveFormat };
+  const api = { SAVE_FORMATS, number, int, parseHex, rgbToHex, baseName, looksLikeImage, saveFormat, reserved };
   root.Values = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

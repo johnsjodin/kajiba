@@ -150,15 +150,44 @@ function context(canvas) {
       }
     },
   };
+  // What this stand-in does not keep track of is a no-op, but only for names a
+  // real 2D context has: a misspelled call or setting in app.js is an error here.
+  const known = (key) => typeof key === 'symbol' || CONTEXT_2D.has(key);
   return new Proxy(real, {
-    get: (target, key) => (key in target ? target[key] : () => undefined),
-    set: (target, key, value) => { target[key] = value; return true; },
+    get: (target, key) => {
+      if (key in target) return target[key];
+      if (!known(key)) throw new TypeError('A 2D canvas context has no ' + String(key));
+      return () => undefined;
+    },
+    set: (target, key, value) => {
+      if (!(key in target) && !known(key)) throw new TypeError('A 2D canvas context has no ' + String(key));
+      target[key] = value;
+      return true;
+    },
   });
 }
+
+// The members of CanvasRenderingContext2D (Chromium).
+const CONTEXT_2D = new Set([
+  'canvas', 'globalAlpha', 'globalCompositeOperation', 'filter', 'imageSmoothingEnabled', 'imageSmoothingQuality',
+  'strokeStyle', 'fillStyle', 'shadowOffsetX', 'shadowOffsetY', 'shadowBlur', 'shadowColor',
+  'lineWidth', 'lineCap', 'lineJoin', 'miterLimit', 'lineDashOffset',
+  'font', 'textAlign', 'textBaseline', 'direction', 'fontKerning', 'fontStretch', 'fontVariantCaps', 'letterSpacing',
+  'textRendering', 'wordSpacing',
+  'save', 'restore', 'reset', 'isContextLost', 'getContextAttributes',
+  'scale', 'rotate', 'translate', 'transform', 'setTransform', 'getTransform', 'resetTransform',
+  'createLinearGradient', 'createRadialGradient', 'createConicGradient', 'createPattern',
+  'clearRect', 'fillRect', 'strokeRect',
+  'beginPath', 'closePath', 'moveTo', 'lineTo', 'quadraticCurveTo', 'bezierCurveTo', 'arcTo', 'rect', 'roundRect', 'arc', 'ellipse',
+  'fill', 'stroke', 'clip', 'isPointInPath', 'isPointInStroke', 'drawFocusIfNeeded',
+  'fillText', 'strokeText', 'measureText', 'drawImage', 'createImageData', 'getImageData', 'putImageData',
+  'setLineDash', 'getLineDash',
+]);
 
 function create() {
   const windowListeners = { capture: {}, bubble: {} };
   const doc = { activeElement: null, body: null };
+  const blobs = { type: null };
 
   class Element {
     constructor(tag) {
@@ -269,7 +298,8 @@ function create() {
     get height() { return this.h; }
     set height(v) { this.h = v; this.px = null; }
     getContext() { return (this.ctx = this.ctx || context(this)); }
-    toBlob(done, mime) { done({ type: mime || 'image/png', size: this.width * this.height }); }
+    // A browser that cannot write a format hands back a PNG instead: a test sets blobs.type to say so.
+    toBlob(done, mime) { done({ type: blobs.type || mime || 'image/png', size: this.width * this.height }); }
   }
 
   const classes = { input: HTMLInputElement, select: HTMLSelectElement, button: HTMLButtonElement, canvas: HTMLCanvasElement };
@@ -356,6 +386,7 @@ function create() {
     document: doc,
     window: win,
     clipboard,
+    blobs,
     event,
     // Runs what the app queued for the next frame (the redraw of the view).
     flush() { while (frames.length) frames.shift()(0); },

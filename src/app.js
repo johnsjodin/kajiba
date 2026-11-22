@@ -167,6 +167,9 @@
     droppedAdjust = null;
     for (const kind of Object.values(SHOWN)) kind.reset();
     const s = entry.state;
+    // Back on another image: the background colour is guessed from its border
+    // again, not taken over from the image that was open.
+    if (was && s.name !== state.name) matteAuto = true;
     // A selection belongs to an image of one size.
     if (was && (was.width !== s.doc.width || was.height !== s.doc.height)) state.sel = null;
     for (const layer of s.doc.layers) {
@@ -509,8 +512,9 @@
     $('btn-layer-remove').disabled = none || count <= 1;
     $('btn-layer-up').disabled = none || at === count - 1;
     $('btn-layer-down').disabled = none || at <= 0;
-    // A hidden layer is left out of Flatten, Save and Copy, so it is not merged either.
-    $('btn-merge-down').disabled = none || at <= 0 || !layer.visible;
+    // A hidden layer is left out of Flatten, Save and Copy, so it is not merged
+    // either: not from above, and not into below (the picture would vanish).
+    $('btn-merge-down').disabled = none || !mergeable();
     const paints = state.tool === 'brush' || state.tool === 'eraser';
     for (const id of ['brush-size', 'brush-hardness', 'brush-opacity']) $(id).disabled = none || !paints;
     view.setAttribute('aria-label', doc
@@ -811,10 +815,15 @@
 
   // The upper layer is painted into the lower one with its own opacity and
   // blend mode; the lower one keeps its settings.
+  // Whether the active layer can be merged into the one below: both shown.
+  function mergeable() {
+    const at = Layers.indexOf(state.doc, state.doc.active);
+    return at > 0 && state.doc.layers[at].visible && state.doc.layers[at - 1].visible;
+  }
+
   function mergeDown() {
-    if (!ready()) return;
+    if (!ready() || !mergeable()) return;
     const upper = Layers.activeLayer(state.doc);
-    if (!upper.visible || Layers.indexOf(state.doc, upper.id) <= 0) return;
     settlePending(true);
     const merged = Layers.mergeDown(state.doc, state.doc.active);
     const ctx = state.pix.get(merged.lower).getContext('2d');
@@ -2034,18 +2043,18 @@
     const dot = name.lastIndexOf('.');
     const stem = dot > 0 ? name.slice(0, dot) : name;
     const ext = dot > 0 ? name.slice(dot) : '';
-    let candidate = name;
-    for (let n = 2; n < 10000; n++) {
-      let taken = true;
+    let candidate = null;
+    for (let n = 1; n < 10000 && !candidate; n++) {
+      const asked = n === 1 ? name : stem + '-' + n + ext;
       try {
-        await folder.getFileHandle(candidate);
+        await folder.getFileHandle(asked);
       } catch (err) {
-        if (err.name === 'NotFoundError') taken = false;
+        if (err.name === 'NotFoundError') candidate = asked;
         else if (err.name !== 'TypeMismatchError') throw err; // a folder of that name counts as taken
       }
-      if (!taken) break;
-      candidate = stem + '-' + n + ext;
     }
+    // Every name up to -9999 is taken: nothing is written rather than something replaced.
+    if (!candidate) throw new Error('every name from ' + name + ' to ' + stem + '-9999' + ext + ' is taken in ' + folder.name);
     const handle = await folder.getFileHandle(candidate, { create: true });
     const w = await handle.createWritable();
     await w.write(blob);
@@ -2884,7 +2893,8 @@
     else if (key === 'escape' && xformActive()) dropTransform();
     else if (key === 'escape' && state.crop) clearCrop();
     else if (key === 'escape' && state.sel) deselect();
-    else if ((key === 'delete' || key === 'backspace') && state.sel) { ev.preventDefault(); clearSelected(); }
+    // A slider, checkbox or button keeps the focus after a click; Delete there is not meant for the image.
+    else if ((key === 'delete' || key === 'backspace') && state.sel && !onControl(ev)) { ev.preventDefault(); clearSelected(); }
     else if (key === 'enter' && adjust && (!onControl(ev) || onAdjustSlider(ev))) { ev.preventDefault(); settleAdjust(); }
     else if (key === 'enter' && xformActive() && !onControl(ev)) { ev.preventDefault(); settleTransform(); }
     else if (key === 'enter' && state.crop && !onControl(ev)) { ev.preventDefault(); applyCrop(); }

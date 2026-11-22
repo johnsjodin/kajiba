@@ -2228,3 +2228,122 @@ test('Space on a group heading folds it, it does not move the view', async () =>
   h.window.dispatchEvent(ev);
   assert.equal(ev.defaultPrevented, false);
 });
+
+// ---------- found by the review of 2026-11-22 ----------
+
+test('Delete and Backspace on a focused slider, checkbox or button leave the selection alone', async () => {
+  const h = start();
+  await h.open(100, 80);
+  selectRect(h, 10, 20, 60, 70);
+  const steps = h.steps();
+  for (const id of ['fx-blur', 'mat-clean', 'btn-layer-add']) {
+    for (const key of ['Delete', 'Backspace']) {
+      h.key(key, {}, h.$(id));
+      assert.equal(h.steps(), steps, key + ' on ' + id);
+    }
+  }
+  assert.deepEqual(pixelOf(h.state.pix.get(1), 30, 40), patternAt(30, 40));
+  h.key('Backspace');
+  assert.equal(h.steps(), steps + 1, 'with no control in the way it clears');
+});
+
+test('Merge down is off when the layer below is hidden', async () => {
+  const h = start();
+  await h.open();
+  h.click('btn-layer-add');
+  h.row(1).box.click(); // the bottom layer
+  assert.deepEqual(h.names(), ['pic', 'Layer 2']);
+  assert.equal(h.state.doc.active, h.state.doc.layers[1].id, 'the top layer is still the active one');
+  assert.equal(h.$('btn-merge-down').disabled, true);
+  const steps = h.steps();
+  h.$('btn-merge-down').dispatchEvent(event('click')); // even past the disabled button
+  assert.equal(h.steps(), steps);
+  assert.deepEqual(h.names(), ['pic', 'Layer 2']);
+  h.row(1).box.click();
+  assert.equal(h.$('btn-merge-down').disabled, false);
+});
+
+test('back on an earlier image, background removal takes its colour from that image again', async () => {
+  const h = start();
+  const BLUE = [20, 40, 200, 255];
+  await openFramed(h, 'a.png');
+  h.click('btn-mat-edge');
+  h.click('btn-mat-apply');
+  await h.app.addImages([{ name: 'b.png', type: 'image/png', width: 60, height: 40, at: (x, y) => (framed(x, y) === WHITE ? BLUE : RED) }], false);
+  h.click('btn-mat-edge');
+  assert.match(h.$('mat-info').textContent, /^Removes #1428c8/);
+  h.click('btn-undo'); // the background removal shown on b
+  h.click('btn-undo'); // opening b
+  assert.equal(h.state.name, 'a');
+  assert.equal(h.$('mat-info').textContent, 'The colour to remove is taken from the border of the layer.');
+});
+
+test('a cancelled save does not count as saved', async () => {
+  const h = start();
+  await h.open();
+  h.drag([[10, 10], [20, 10]]);
+  h.window.showSaveFilePicker = async () => { const err = new Error('closed'); err.name = 'AbortError'; throw err; };
+  h.key('s', { ctrlKey: true });
+  await settle();
+  assert.equal(h.status(), 'Save cancelled');
+  assert.equal(h.app.unsaved(), true);
+  const written = [];
+  h.window.showSaveFilePicker = async (options) => ({
+    name: options.suggestedName,
+    createWritable: async () => ({ write: async (blob) => { written.push(blob); }, close: async () => {} }),
+  });
+  h.key('s', { ctrlKey: true });
+  await settle();
+  assert.match(h.status(), /^Saved pic-edit\.png/);
+  assert.equal(written.length, 1);
+  assert.equal(h.app.unsaved(), false);
+});
+
+test('a format the browser cannot write is an error, not a file of another kind', async () => {
+  const h = start();
+  await h.open();
+  h.type('save-format', 'webp');
+  h.blobs.type = 'image/png';
+  h.key('s', { ctrlKey: true });
+  await settle();
+  assert.equal(h.status(), 'Error: Could not save: This browser cannot write WebP images');
+  assert.equal(h.app.unsaved(), false, 'nothing was changed after opening');
+});
+
+test('Ctrl+V with a picture on the clipboard adds it as a layer; text is left alone', async () => {
+  const h = start();
+  await h.open(100, 80);
+  const ev = event('paste', { clipboardData: { files: [png('clip.png', 20, 20)] } });
+  h.window.dispatchEvent(ev);
+  await settle();
+  assert.equal(ev.defaultPrevented, true);
+  assert.deepEqual(h.names(), ['pic', 'Pasted image']);
+  const text = event('paste', { clipboardData: { files: [] } });
+  h.window.dispatchEvent(text);
+  await settle();
+  assert.equal(text.defaultPrevented, false);
+  assert.deepEqual(h.names(), ['pic', 'Pasted image']);
+});
+
+test('undo steps that fall off give their pixels back', async () => {
+  const h = start();
+  await h.open(10, 10);
+  const opened = h.state.snaps.get(1);
+  for (let i = 0; i < 101; i++) h.drag([[1, 1], [2, 1]]);
+  assert.equal(opened.canvas.width, 0, 'the snapshot of the opened image is let go');
+  assert.notEqual(h.state.snaps.get(1).canvas.width, 0, 'the one in use is not');
+});
+
+test('Save each layer writes nothing when every free name is taken', async () => {
+  const h = start();
+  await openFramed(h, 'figure.png');
+  const taken = ['figure.png'];
+  for (let n = 2; n < 10000; n++) taken.push('figure-' + n + '.png');
+  const folder = fakeFolder(taken);
+  h.window.showDirectoryPicker = async () => folder;
+  h.click('btn-save-layers');
+  await settle();
+  assert.deepEqual(folder.written, []);
+  assert.match(h.status(), /^Error: Could not save the layers: .*figure/);
+  assert.equal(h.state.busy, false);
+});

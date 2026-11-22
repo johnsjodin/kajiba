@@ -70,6 +70,10 @@
     || (c >= 0x2028 && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069) || c === 0x061c || c === 0xfeff
     || (c >= 0xd800 && c <= 0xdfff); // half of a character pair on its own
 
+  // Windows device names, as Values decides them (values.js is loaded first in
+  // the page; in node it is fetched here).
+  const reservedName = (base) => (root.Values || require('./values.js')).reserved(base);
+
   // The name of the new file: the old name without folder and extension, made
   // safe, with an ending and the new extension; a number is added when the name
   // is taken. `used` is a Set of names in lower case, and gets the new one.
@@ -81,7 +85,7 @@
       .replace(/\s+/g, ' ');
     // Cut by whole characters, so that an emoji at the end is not cut in half.
     base = Array.from(base).slice(0, MAX_NAME).join('').replace(/^[. ]+|[. ]+$/g, '');
-    if (!base || /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(base)) base = 'image';
+    if (!base || reservedName(base)) base = 'image';
     const tail = String(ending || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 20);
     const suffix = '.' + (String(ext || 'png').replace(/[^A-Za-z0-9]/g, '').slice(0, 5) || 'png');
     let out = base + tail + suffix;

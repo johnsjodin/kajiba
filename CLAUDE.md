@@ -178,6 +178,18 @@ ES-moduler, inget `fetch` i appens egna flöden).
 - **JPEG har ingen genomskinlighet** och läggs på vitt. WebP med kvalitet 100 är förlustfri
   (kontrollerad värde för värde mot PNG).
 
+- **Merge down kräver att båda lagren syns** (`mergeable()`, både i `renderControls` och i
+  hanteraren). **Delete och Backspace rör bilden bara när ingen kontroll har fokus**
+  (`onControl`): ett reglage behåller fokus efter ett drag. **Ett ångra-steg till en annan bild**
+  sätter `matteAuto`, så nyckelfärgen gissas ur den bildens kant. **`writeIntoFolder` kastar**
+  när alla namn till -9999 är tagna i stället för att skriva över det sista. Windows-namnen
+  (`Values.reserved`) prövas på delen före första punkten; `batch.js` använder samma funktion.
+  (Allt från granskningen 2026-11-22.)
+- **Låtsas-canvasen släpper bara igenom namn som en riktig 2D-kontext har**
+  (`CONTEXT_2D` i `tests/fake-dom.js`): ett felstavat anrop i `app.js` blir ett fel i testet. Ett
+  nytt riktigt namn som saknas läggs till där. `blobs.type` låter ett test låtsas att webbläsaren
+  inte kan skriva ett format.
+
 - **Varning vid stängning:** `unsaved()` jämför historikens nuvarande steg med det som senast
   öppnades, sparades eller kopierades ut (`state.savedEntry`). Kopiera räknas som sparat, och att
   ångra tillbaka dit räknas som oförändrat.
