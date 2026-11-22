@@ -45,6 +45,74 @@ h1 { margin: 0; font-size: 28px; font-weight: 600; }
 .editor .name { font-size: 20px; font-weight: 600; }
 .editor .what { color: var(--muted); }
 
+/* Controls as in the editors. */
+button, input[type="text"] {
+  height: var(--control-h);
+  padding: 0 10px;
+  border: 1px solid var(--control-border);
+  border-radius: 5px;
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+}
+button { cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+button:focus-visible, input:focus-visible, .chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+[hidden] { display: none !important; }
+
+#projects { margin-top: 40px; }
+
+.projects-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+h2 { margin: 0; font-size: 18px; font-weight: 600; }
+.root { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+
+.first-run { margin-top: 12px; padding: 16px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; }
+.first-run p { margin: 0 0 12px; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.new-project { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+.new-project input { width: 320px; }
+
+.project-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  max-height: 46vh;
+  overflow-y: auto;
+  border-top: 1px solid var(--border);
+}
+.project {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--border);
+}
+.project-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-date { color: var(--muted); }
+.project-open { display: flex; gap: 6px; }
+
+/* A way into an editor: filled when the project already has that editor's part. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--control-border);
+  border-radius: 13px;
+  color: var(--muted);
+  text-decoration: none;
+  cursor: pointer;
+}
+.chip:hover { border-color: var(--accent); color: var(--text); }
+.chip.has { background: color-mix(in srgb, var(--accent) 18%, var(--panel-2)); color: var(--text); }
+
+.note { color: var(--muted); min-height: 1.4em; margin: 8px 0 0; }
+.note.error { color: #ff8a8a; }
+
 @media (max-width: 700px) {
   .editors { grid-template-columns: 1fr; }
+  .project { grid-template-columns: 1fr; }
 }
