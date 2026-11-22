@@ -68,6 +68,13 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   som inte går att kopiera stoppar inte sparningen; statusraden säger det och `source` blir `null`.
   En källa som saknades när projektet öppnades (`path: null`) behåller sitt fingeravtryck i det
   projektet, så att nästa öppning säger att den saknas, men följer inte med till ett annat.
+- **Spara i ett valt projekt som redan har ett Wave-ljud frågar först** (som Cut): en ruta i sidan,
+  `#replace-box` (`askReplace`), Replace / Cancel / Escape; regeln är `WaveProject.asksBeforeReplace`.
+  Inte när det valda projektet är det aktuella. Rutan flyttas till `shared/` vid sammanslagningen.
+- **WAV skrivs med 32767 för positiva sampel och 32768 för negativa** (`WAV.floatToInt16`), eftersom
+  Chromium läser tillbaka just så (n / 32767 och n / 32768, visat i `tests/project.e2e.test.js`):
+  ett ljud som öppnas och sparas om behåller varje sampel. Byt inte till 32768 åt båda hållen
+  (det prövades 2026-11-22 och gjorde det fel).
 - **Osparat** (`WaveProject.unsaved`): ljudet som visas är inte det som senast öppnades, sparades
   eller exporterades helt (`state.savedDoc`; ångra tillbaka räknas som sparat). En öppning som
   ersätter osparat arbete behåller det gamla märket (`markAfterOpen`, som i Bloom). En export av
