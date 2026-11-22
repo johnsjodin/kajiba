@@ -446,6 +446,14 @@
   <dd>Turns the layer into square blocks of this many pixels a side, 1 to 64, each block in the average colour of what was there. 1 is off. It gives the look of an old, coarse screen, or hides a detail.
     <p class="example"><b>Example:</b> 8 on a 1024 × 1024 portrait gives 128 blocks across, like a picture from an old console.</p></dd>
 
+  <dt data-for="fx-flatten">Flatten colours</dt>
+  <dd>Makes colours that are nearly the same into one, 0 to 50, where 0 is off and 100 would be the distance from black to white (as Background's Tolerance). A generated picture seldom has one clean colour anywhere: what should be black is twenty shades round it, and a white background has a little noise. Flattened, each becomes one colour, which makes Background, the Pipette and Fill take what you mean. The colours are taken from the picture itself, the most common first, and each shade goes to the first of them it is near enough to; a gradient becomes bands rather than one colour. Whether a pixel is see-through is left as it is. It comes after Pixel size, so the two together make pixel art.
+    <p class="example"><b>Example:</b> a logo on a white background that Background will not take cleanly: Flatten colours 6, Apply, then Background with Tolerance 1.</p></dd>
+
+  <dt data-for="fx-edges">Keep the outlines smooth</dt>
+  <dd>Ticked (as it starts), a pixel where one colour meets another, the mixed pixels that make an outline smooth, keeps its colour: each pixel looks at its eight neighbours, and only one where at least half of them are near its colour counts as part of a surface. So the noise goes and the outlines stay soft. Untick it to flatten every pixel, outlines too, for pixel art with hard edges.
+    <p class="example"><b>Example:</b> a sprite made with Pixel size 8: untick this, and set Flatten colours high enough that each block's colour joins its neighbours'.</p></dd>
+
   <dt data-for="fx-blur">Blur</dt>
   <dd>Softens the layer, as if out of focus: the higher the number, 0 to 50, the further each point is smeared out. 0 is off.
     <p class="example"><b>Example:</b> a background layer behind a figure: 6 makes it look further away. 1 or 2 takes the edge off grain.</p></dd>
