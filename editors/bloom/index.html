@@ -12,7 +12,19 @@
 <header>
   <a id="btn-home" class="kajiba-home" href="../../launcher/index.html" title="Back to the Kajiba start page, where you pick an editor">Kajiba</a>
   <h1>Bloom</h1>
-  <nav id="menus" aria-label="Image, canvas, crop and many files">
+  <nav id="menus" aria-label="File, image, canvas, crop and many files">
+    <details class="menu" name="menu" id="menu-file">
+      <summary title="Open a picture or a project, save the project, export the finished picture">File</summary>
+      <div class="menu-panel">
+        <p class="group-label">File</p>
+        <button id="btn-file-open" class="menu-item" title="Open a picture file as a new picture; several files become layers (Ctrl+O)">Open file</button>
+        <button id="btn-project-open" class="menu-item" title="Open a project from the projects folder: its layers, as they were saved (Ctrl+Shift+O)">Open project</button>
+        <button id="btn-project-save" class="menu-item" title="Save the layers into the project, so the work can go on later; with no project it asks for one (Ctrl+S)">Save project</button>
+        <button id="btn-project-save-as" class="menu-item" title="Save the layers into another or a new project, and go on in that one (Ctrl+Shift+S)">Save project as</button>
+        <button id="btn-file-export" class="menu-item" title="Write the finished picture, all layers merged, in the format beside Export: into the project, or where you pick when there is none (Ctrl+Shift+E)">Export</button>
+        <p id="project-info" class="note">No project: Save project asks for one, Export asks where.</p>
+      </div>
+    </details>
     <details class="menu" name="menu" id="menu-image">
       <summary title="Scale, rotate and flip the whole image">Image</summary>
       <div class="menu-panel">
@@ -97,15 +109,16 @@
         </div>
         <label class="check" title="Each file is cropped to the rectangle in the Crop menu before it is scaled"><input id="batch-crop" type="checkbox"> Crop to the crop rectangle first</label>
         <p id="batch-info" class="note">No files picked: save as PNG.</p>
-        <p class="note">The files are saved in the format beside Save, into a folder you pick. Nothing in it is overwritten.</p>
+        <p class="note">The files are saved in the format beside Export, into a folder you pick. Nothing in it is overwritten.</p>
         <button id="btn-batch-save" title="Do this to every picked file and save the results">Save the files</button>
       </div>
     </details>
   </nav>
+  <span id="project-name" title="The project that Save project and Export write into">No project</span>
   <span id="file-name">No image loaded</span>
   <div class="spacer"></div>
-  <button id="btn-open" class="primary" title="Open an image as a new document">Open</button>
-  <input id="file-input" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif" multiple hidden>
+  <button id="btn-open" class="primary" title="Open a picture file as a new picture (Ctrl+O)">Open</button>
+  <button id="btn-save-project" title="Save the layers into the project, so the work can go on later; with no project it asks for one (Ctrl+S)">Save project</button>
   <button id="btn-paste" title="Paste an image from the clipboard; in an open image it becomes a new layer (Ctrl+V)">Paste</button>
   <span class="divider"></span>
   <button id="btn-undo" title="Undo (Ctrl+Z)">Undo</button>
@@ -113,18 +126,18 @@
   <span class="divider"></span>
   <button id="btn-copy" title="Copy the whole image, all layers merged, to the clipboard (Ctrl+C)">Copy</button>
   <span class="group">
-  <label for="save-format" title="The file format for Save and for Many files. PNG loses nothing, JPEG has no transparency, WebP is the smallest.">Save as</label>
-  <select id="save-format" title="The file format for Save and for Many files. PNG loses nothing, JPEG has no transparency, WebP is the smallest.">
+  <label for="export-format" title="The file format for Export and for Many files. PNG loses nothing, JPEG has no transparency, WebP is the smallest.">Export as</label>
+  <select id="export-format" title="The file format for Export and for Many files. PNG loses nothing, JPEG has no transparency, WebP is the smallest.">
     <option value="png" selected>PNG</option>
     <option value="jpeg">JPEG</option>
     <option value="webp">WebP</option>
   </select>
-  <input id="save-quality" type="number" min="1" max="100" step="1" value="95" aria-label="Quality" title="Quality for JPEG and WebP, 1 to 100. WebP at 100 is lossless">
+  <input id="export-quality" type="number" min="1" max="100" step="1" value="95" aria-label="Quality" title="Quality for JPEG and WebP, 1 to 100. WebP at 100 is lossless">
   <span class="unit">%</span>
-  <button id="btn-save" title="Save the whole image, all layers merged (Ctrl+S)">Save</button>
+  <button id="btn-export" title="Write the finished picture, all layers merged: into the project, or where you pick when there is none (Ctrl+Shift+E)">Export</button>
   </span>
   <span class="divider"></span>
-  <a id="btn-help" class="button" href="help.html" target="_blank" rel="noopener" title="What every control does, with worked examples. Opens in a new tab (F1)">Help</a>
+  <a id="btn-help" class="button" href="help.html" target="_blank" rel="noopener" title="What every control does, with worked examples. Opens in a window of its own (F1)">Help</a>
 </header>
 
 <main>
@@ -333,7 +346,7 @@
             <p id="mat-all-hint" class="note">For pictures of one figure, one on each layer.</p>
             <div class="row">
               <button id="btn-mat-all" title="Give every other layer the transparency of the active layer, on top of its own">Same outline</button>
-              <button id="btn-save-layers" title="Save every layer as a PNG file of its own">Save each layer</button>
+              <button id="btn-save-layers" title="Save every layer as a PNG file of its own: into the project, or into a folder you pick when there is none">Save each layer</button>
             </div>
           </div>
         </details>
@@ -379,7 +392,7 @@
         </div>
         <label class="check" title="Turns the saved mask round: black where the layer is painted and white elsewhere, for tools that want it that way."><input id="mask-invert" type="checkbox"> Black where it is painted</label>
         <div class="row">
-          <button id="btn-mask-save" title="Save a black and white picture of what is painted on the active layer: white where it is painted">Save mask</button>
+          <button id="btn-mask-save" title="Save a black and white picture of what is painted on the active layer, white where it is painted: into the project, or where you pick when there is none">Save mask</button>
           <button id="btn-mask-copy" title="Copy that picture to the clipboard">Copy mask</button>
         </div>
         <div class="sub" role="group" aria-labelledby="mask-cut-label">
@@ -398,6 +411,8 @@
 <footer id="status" role="status">Ready</footer>
 
 <script src="../../shared/keys.js"></script>
+<script src="../../shared/session.js"></script>
+<script src="../../shared/project-ui.js"></script>
 <script src="src/values.js"></script>
 <script src="src/layers.js"></script>
 <script src="src/geom.js"></script>
@@ -409,6 +424,7 @@
 <script src="src/work.js"></script>
 <script src="src/batch.js"></script>
 <script src="src/mask.js"></script>
+<script src="src/project.js"></script>
 <script src="src/keys.js"></script>
 <script src="src/app.js"></script>
 </body>

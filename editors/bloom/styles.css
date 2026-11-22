@@ -35,6 +35,9 @@ h1 { margin: 0; font-size: 16px; font-weight: 600; }
    wrap: with the Help link added, a name of 80 letters pushed the header onto a
    second row, which took 38 px from the panels. So it starts from nothing and
    grows, and the spacer after it has nothing left to do. */
+/* The project Save project and Export write into: cut with dots when it is long. */
+#project-name { margin-left: 8px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: none; }
+#project-name.none { color: var(--muted); }
 #file-name { color: var(--muted); margin-left: 8px; flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #file-name ~ .spacer { flex: 0 0 0; } /* only beside the file name: the help page's header keeps its spacer */
 
@@ -214,6 +217,9 @@ details.menu[open] > summary { border-color: var(--accent); box-shadow: inset 0 
   gap: 8px;
   align-items: flex-start;
 }
+
+/* The File menu's commands: one under the other, as wide as the menu. */
+.menu-item { align-self: stretch; text-align: left; }
 
 .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: flex-end; }
 .panel button { padding: 0 8px; }

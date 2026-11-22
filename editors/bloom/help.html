@@ -23,6 +23,7 @@
     <li><a href="#start">Getting started</a></li>
     <li><a href="#reference">Every control</a>
       <ul>
+        <li><a href="#ref-file">File</a></li>
         <li><a href="#ref-image">Image</a></li>
         <li><a href="#ref-canvas">Canvas</a></li>
         <li><a href="#ref-crop">Crop</a></li>
@@ -45,6 +46,7 @@
     </li>
     <li><a href="#workflows">Workflows</a>
       <ul>
+        <li><a href="#flow-project">From the image generator to a project</a></li>
         <li><a href="#flow-face">Brighten a dark face</a></li>
         <li><a href="#flow-tilt">Tilt a head</a></li>
         <li><a href="#flow-outline">One outline for every expression</a></li>
@@ -66,21 +68,46 @@
 
 <h2 id="about">What this is</h2>
 <p>Bloom touches up one picture at a time. It is made for pictures from image generators: make a face lighter, paint over a small fault, cut the picture down or give it more room, take away a plain background, and hand the picture back to the generator through the clipboard.</p>
-<p>The picture is a stack of <b>layers</b>: sheets that lie on top of each other, each of which can be painted, hidden and changed without touching the others. It is not a drawing program and it keeps no project file: what you save is one finished picture.</p>
+<p>The picture is a stack of <b>layers</b>: sheets that lie on top of each other, each of which can be painted, hidden and changed without touching the others. It is not a drawing program.</p>
+<p>The work is kept in a <b>project</b>: a folder in Kajiba's projects folder, with one folder for each editor. Bloom's is called <code>image</code>. <span class="ui">Save project</span> writes the layers there, so the work can go on another day; <span class="ui">Export</span> writes the finished picture, all layers merged into one, next to them. The project Bloom works in is named in the top bar.</p>
 
 <h2 id="start">Getting started</h2>
 <ol>
-  <li>Click <span class="ui">Open</span> and pick a picture, drop one on the page, or press <kbd>Ctrl</kbd>+<kbd>V</kbd> to paste one. It becomes the first layer.</li>
+  <li>Click <span class="ui">Open</span> and pick a picture, drop one on the page, or press <kbd>Ctrl</kbd>+<kbd>V</kbd> to paste one. It becomes the first layer. If you picked a project on the start page, Bloom opens the picture saved in it at once.</li>
   <li>The layers are listed to the left, the top one first. Click a layer to make it the <b>active layer</b>: the tools and the groups to the right work on that one.</li>
   <li>Pick a tool in the row above the picture and use it on the picture. The mouse wheel zooms; hold <kbd>Space</kbd> and drag to move the view.</li>
   <li>The groups to the right (<span class="ui">Light and colour</span>, <span class="ui">Background</span>, <span class="ui">Filters</span> and the others) open and close with a click on their heading. The menus in the top bar (<span class="ui">Image</span>, <span class="ui">Canvas</span>, <span class="ui">Crop</span>, <span class="ui">Many files</span>) are for things that change the whole picture.</li>
-  <li>Click <span class="ui">Save</span> to get a file, or <span class="ui">Copy</span> to put the picture on the clipboard.</li>
+  <li>Click <span class="ui">Save project</span> (<kbd>Ctrl</kbd>+<kbd>S</kbd>) to keep the layers in a project, <span class="ui">Export</span> to get the finished picture as a file, or <span class="ui">Copy</span> to put it on the clipboard.</li>
 </ol>
-<p>Nothing you do changes the file you opened: Save always asks where to write. <kbd>Ctrl</kbd>+<kbd>Z</kbd> takes the last step back. The line at the very bottom of the page says what just happened, and says in red when something could not be done and why.</p>
+<p>Nothing you do changes the file you opened: the layers go into the project, and an export never writes over a file. <kbd>Ctrl</kbd>+<kbd>Z</kbd> takes the last step back. The line at the very bottom of the page says what just happened, and says in red when something could not be done and why.</p>
 
 <h2 id="reference">Every control</h2>
 <p>In the order they stand on the page: the menus in the top bar, the rest of the top bar, the left side, the tools and the picture in the middle, and the groups to the right. Names are written as on the buttons.</p>
-<p><b>Shown first, applied after.</b> Four things work the same way: <span class="ui">Light and colour</span>, <span class="ui">Background</span>, <span class="ui">Filters</span> and <span class="ui">Move, turn and scale</span>. The picture shows the change the moment you move a slider or type a number, but the change is not part of the layer yet. Apply (or <kbd>Enter</kbd>) makes it part of the layer, as one step that Undo can take back. Reset or Cancel (or <kbd>Escape</kbd>, or <kbd>Ctrl</kbd>+<kbd>Z</kbd>) drops it. If you go on to do something else to the picture (paint, crop, pick another layer, save, copy), the change is applied first, as a step of its own, so that what you see is always what you get.</p>
+<p><b>Shown first, applied after.</b> Four things work the same way: <span class="ui">Light and colour</span>, <span class="ui">Background</span>, <span class="ui">Filters</span> and <span class="ui">Move, turn and scale</span>. The picture shows the change the moment you move a slider or type a number, but the change is not part of the layer yet. Apply (or <kbd>Enter</kbd>) makes it part of the layer, as one step that Undo can take back. Reset or Cancel (or <kbd>Escape</kbd>, or <kbd>Ctrl</kbd>+<kbd>Z</kbd>) drops it. If you go on to do something else to the picture (paint, crop, pick another layer, save the project, export, copy), the change is applied first, as a step of its own, so that what you see is always what you get.</p>
+
+<h3 id="ref-file">File</h3>
+<p>The first menu in the top bar: pictures in, the project, and the finished picture out. The line at the bottom of the menu says where Save project and Export go. The most used of these are also buttons in the top bar: <span class="ui">Open</span>, <span class="ui">Save project</span> and <span class="ui">Export</span>.</p>
+<dl class="ref">
+  <dt data-for="btn-file-open btn-open">Open file, Open</dt>
+  <dd>Opens a picture file as a new picture, in place of the one that is open (Undo brings the old one back) (<kbd>Ctrl</kbd>+<kbd>O</kbd>). Kajiba's file dialog shows PNG, JPEG, WebP, GIF, BMP and AVIF. If you pick several files, the first becomes the picture and the others become layers on top of it, each named after its file. Dropping files on the page is different in one way: with a picture already open, every dropped file becomes a new layer. The file itself is never changed, and Bloom remembers where it came from: the project notes it, but does not copy it in.
+    <p class="example"><b>Example:</b> open <code>00042-1874.png</code> from the image generator's folder: the picture is called 00042-1874, and so is its layer. Drop <code>anna-smile.png</code> on the page and it lies on top, as a layer called anna-smile.</p></dd>
+
+  <dt data-for="btn-project-open">Open project</dt>
+  <dd>Asks which project, from the projects folder, and opens the picture saved in it: every layer with its pixels, its name, whether it shows, its opacity and blend mode, in the same order, with the same layer active (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd>). It is one step that Undo takes back. The project is then the one Save project and Export go to. If a layer's file in the project is missing, has been changed since the save, is not a picture or has another size, the line at the bottom says which, in red; the rest opens, and a missing layer is left empty. A project with no picture saved in it yet is said too.
+    <p class="example"><b>Example:</b> <i>Opened the project Ada laughing: 3 layers, 832 × 1216.</i> If someone painted on <code>layers/eyes.png</code> in another program: <i>layers/eyes.png has changed since the project was saved; eyes shows it as it is now.</i></p></dd>
+
+  <dt data-for="btn-project-save btn-save-project">Save project</dt>
+  <dd>Saves the work so that it can go on later (<kbd>Ctrl</kbd>+<kbd>S</kbd>): every layer as a PNG file of its own in the project's <code>image/layers</code> folder, named after the layer, and <code>image/project.json</code> with the picture's size, the layers' order and settings, and for every layer file its size and a fingerprint, so that a file changed afterwards is noticed. A layer's file holds its own pixels, whatever its opacity or whether it shows. The files are replaced at each save, and the file of a layer that has been removed goes. The first time, with no project, it asks for one: pick one in the list or type the name of a new one. If the project you pick already has a picture saved in it, Bloom asks before it replaces it. Leaving Bloom after a save does not ask about unsaved work.
+    <p class="example"><b>Example:</b> a picture opened from <code>00042-1874.png</code> with a layer called eyes, saved in the project Ada laughing, gives <code>image/layers/00042-1874.png</code>, <code>image/layers/eyes.png</code> and <code>image/project.json</code>.</p></dd>
+
+  <dt data-for="btn-project-save-as">Save project as</dt>
+  <dd>Like Save project, but it always asks for the project, so the work can go into another or a new one; Bloom then goes on in that one (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>). The project you came from keeps what was saved in it.
+    <p class="example"><b>Example:</b> Ada laughing is done, and Ada blinking should start from the same picture: Save project as, type <i>Ada blinking</i>, and change the eyes there.</p></dd>
+
+  <dt data-for="btn-file-export btn-export">Export</dt>
+  <dd>Writes the finished picture as one file, all layers that show merged, in the format and quality beside the Export button (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>). With a project it goes straight into the project's <code>image</code> folder, without a dialog; with none it asks where. It is named after the picture with <code>-edit</code> added, and never written over another file: if the name is taken, a number is added. The layers are not in the exported file: that is what Save project is for.
+    <p class="example"><b>Example:</b> in the project Ada laughing, the picture 00042-1874 is exported as <code>image/00042-1874-edit.png</code>, and the next export as <code>image/00042-1874-edit-2.png</code>.</p></dd>
+</dl>
 
 <h3 id="ref-image">Image</h3>
 <p>A menu in the top bar. Everything in it changes the whole picture, every layer at once.</p>
@@ -146,43 +173,35 @@
     <p class="example"><b>Example:</b> twenty pictures of the same character, 1024 × 1024, where only the head is needed: open one, drag a rectangle round the head (say 400 × 400 at 310, 90), tick the box, and every file is cut to the same place.</p></dd>
 
   <dt data-for="btn-batch-save">Save the files</dt>
-  <dd>Asks for a folder, then does the job file by file and writes each result there under the file's own name. The format and quality are the ones beside <span class="ui">Save</span> in the top bar. Nothing in the folder is overwritten: if <code>anna.png</code> is already there, the new one is called <code>anna-2.png</code>. A file that could not be read is skipped and named in the line at the bottom.
-    <p class="example"><b>Example:</b> to turn a folder of PNG files into WebP without changing their size: set <span class="ui">Save as</span> to WebP, Scale to Not at all, and save the files into a new folder.</p></dd>
+  <dd>Asks for a folder, then does the job file by file and writes each result there under the file's own name. The format and quality are the ones beside <span class="ui">Export</span> in the top bar. Nothing in the folder is overwritten: if <code>anna.png</code> is already there, the new one is called <code>anna-2.png</code>. A file that could not be read is skipped and named in the line at the bottom. It always asks for the folder, also in a project: the files are not the project's picture.
+    <p class="example"><b>Example:</b> to turn a folder of PNG files into WebP without changing their size: set <span class="ui">Export as</span> to WebP, Scale to Not at all, and save the files into a new folder.</p></dd>
 </dl>
-<p>The files are saved in the format in the list beside Save. That list can be changed with or without a picture open.</p>
+<p>The files are saved in the format in the list beside Export. That list can be changed with or without a picture open.</p>
 
 <h3 id="ref-header">The top bar</h3>
-<p>After the menus, the top bar shows the picture's name, its size and how many layers it has, for example <i>anna, 1024 × 1024, 2 layers</i>.</p>
+<p>After the menus, the top bar shows the project Bloom works in (or <i>No project</i>), then the picture's name, its size and how many layers it has, for example <i>Ada laughing</i> and <i>anna, 1024 × 1024, 2 layers</i>. <span class="ui">Open</span>, <span class="ui">Save project</span> and <span class="ui">Export</span> do what they do in the <a href="#ref-file">File</a> menu.</p>
 <dl class="ref">
-  <dt data-for="btn-open">Open</dt>
-  <dd>Opens a picture file as a new picture, in place of the one that is open (Undo brings the old one back). It reads PNG, JPEG, WebP, GIF, BMP and AVIF. If you pick several files, the first becomes the picture and the others become layers on top of it. Dropping files on the page is different in one way: with a picture already open, every dropped file becomes a new layer.
-    <p class="example"><b>Example:</b> open <code>anna-neutral.png</code>, then drop <code>anna-smile.png</code> on the page: one picture with two layers, named after the files.</p></dd>
-
   <dt data-for="btn-paste">Paste</dt>
   <dd>Takes a picture from the clipboard (<kbd>Ctrl</kbd>+<kbd>V</kbd> does the same). With no picture open it becomes the picture. With one open it becomes a new layer called Pasted image, placed in the middle at its own size; if it is larger than the canvas, what sticks out is cut off, so extend the canvas first if you need the room.
     <p class="example"><b>Example:</b> copy a picture in the image generator, come here and press <kbd>Ctrl</kbd>+<kbd>V</kbd>: no file is needed in between.</p></dd>
 
   <dt data-for="btn-undo btn-redo">Undo, Redo</dt>
-  <dd>Take the last step back, or put it in again (<kbd>Ctrl</kbd>+<kbd>Z</kbd>, <kbd>Ctrl</kbd>+<kbd>Y</kbd>). Every brush stroke, every layer change, a crop, an applied change, even opening a new picture is a step. A change that is only shown so far (see <i>Shown first, applied after</i> above) is dropped by Undo, and Redo brings it back until you do something else. Up to 100 steps are kept.
+  <dd>Take the last step back, or put it in again (<kbd>Ctrl</kbd>+<kbd>Z</kbd>, <kbd>Ctrl</kbd>+<kbd>Y</kbd>). Every brush stroke, every layer change, a crop, an applied change, even opening a new picture or a project is a step. A change that is only shown so far (see <i>Shown first, applied after</i> above) is dropped by Undo, and Redo brings it back until you do something else. Up to 100 steps are kept.
     <p class="example"><b>Example:</b> three brush strokes went wrong: press <kbd>Ctrl</kbd>+<kbd>Z</kbd> three times.</p></dd>
 
   <dt data-for="btn-copy">Copy</dt>
   <dd>Puts the whole picture on the clipboard, with all layers that show merged into one (<kbd>Ctrl</kbd>+<kbd>C</kbd>). It is always copied as PNG, so see-through parts stay see-through. Hidden layers are left out.
     <p class="example"><b>Example:</b> the face is fixed: click Copy, go to the image generator and paste the picture in as the start picture.</p></dd>
 
-  <dt data-for="save-format save-quality">Save as, Quality</dt>
-  <dd>The kind of file that Save and Many files write: PNG, JPEG or WebP. See <a href="#formats">File formats</a> for which to pick. The box after the list is the quality, 1 to 100, for JPEG and WebP: higher looks better and gives a larger file. It is greyed out for PNG, which always keeps everything. WebP at 100 loses nothing.
+  <dt data-for="export-format export-quality">Export as, Quality</dt>
+  <dd>The kind of file that Export and Many files write: PNG, JPEG or WebP. See <a href="#formats">File formats</a> for which to pick. The box after the list is the quality, 1 to 100, for JPEG and WebP: higher looks better and gives a larger file. It is greyed out for PNG, which always keeps everything. WebP at 100 loses nothing.
     <p class="example"><b>Example:</b> a portrait with a see-through background for a game: PNG. A picture to send to someone: JPEG at 90.</p></dd>
-
-  <dt data-for="btn-save">Save</dt>
-  <dd>Saves the whole picture as one file, with all layers that show merged (<kbd>Ctrl</kbd>+<kbd>S</kbd>). It asks where to save and suggests the picture's name with <code>-edit</code> added, so the file you opened is not written over by accident. The layers are not kept in the file: see <a href="#limits">Limits</a>.
-    <p class="example"><b>Example:</b> <code>anna.png</code> is suggested as <code>anna-edit.png</code>.</p></dd>
 </dl>
 
 <h3 id="ref-layers">Layers</h3>
 <p>The list shows every layer, the top one first. What is on a layer higher up covers what is under it, except where it is see-through. Each row has a tick box and a button:</p>
 <ul>
-  <li><b>The tick box</b> shows or hides the layer. A hidden layer is left out of Save, Copy and Flatten, and cannot be painted on.</li>
+  <li><b>The tick box</b> shows or hides the layer. A hidden layer is left out of Export, Copy and Flatten, and cannot be painted on. Save project keeps it, hidden.</li>
   <li><b>The button with the layer's name</b> makes it the active layer. Under the name it says how much of the layer shows and what blend mode it has, for example <i>60%, Multiply</i>.</li>
 </ul>
 <p>Every layer is as large as the canvas. A picture that is dropped or pasted in lands in the middle of a new layer.</p>
@@ -206,7 +225,7 @@
     <p class="example"><b>Example:</b> the paint on <i>Layer 2</i> looks right over the face: Merge makes it part of the picture layer.</p></dd>
 
   <dt data-for="btn-flatten">Flatten</dt>
-  <dd>Makes one single layer, called Flattened, of everything that shows. Hidden layers are thrown away. Save and Copy already merge the layers in the file they make, so Flatten is only needed when you want to go on working on the merged picture.
+  <dd>Makes one single layer, called Flattened, of everything that shows. Hidden layers are thrown away. Export and Copy already merge the layers in the file they make, so Flatten is only needed when you want to go on working on the merged picture.
     <p class="example"><b>Example:</b> a picture layer, a paint layer and a pasted eye: Flatten, and Light and colour then changes all three as one.</p></dd>
 </dl>
 
@@ -407,7 +426,7 @@
     <p class="example"><b>Example:</b> layers <i>neutral</i>, <i>smile</i> and <i>angry</i>. Remove the background on neutral and apply; with neutral still active, click Same outline. The line at the bottom says <i>Gave 2 layers the outline of neutral</i>.</p></dd>
 
   <dt data-for="btn-save-layers">Save each layer</dt>
-  <dd>Writes every layer as a PNG file of its own into a folder you choose, under the layer's own name. A layer that still has a name the app gave it (Layer 2, Mask, Pasted image) gets the picture's name in front, so that it can be told from the same layer of another picture. Each layer is saved as its own pixels are: whether it is hidden, its opacity and its blend mode make no difference. Nothing in the folder is overwritten; a name that is taken gets a number added.
+  <dd>Writes every layer as a PNG file of its own, under the layer's own name: into the project's <code>image</code> folder when Bloom works in a project, without a dialog, and otherwise into a folder you choose. A layer that still has a name the app gave it (Layer 2, Mask, Pasted image) gets the picture's name in front, so that it can be told from the same layer of another picture. Each layer is saved as its own pixels are: whether it is hidden, its opacity and its blend mode make no difference. Nothing in the folder is overwritten; a name that is taken gets a number added.
     <p class="example"><b>Example:</b> you dropped <code>anna-neutral.png</code>, <code>anna-smile.png</code> and <code>anna-angry.png</code> on the page, and each became a layer with its file's name: the folder gets three files with those same names. A layer you added yourself and never named, in a picture called anna, becomes <code>anna-Layer 4.png</code>.</p></dd>
 </dl>
 
@@ -449,17 +468,31 @@
   <dd>Turns the saved mask round: black where the layer is painted and white everywhere else. Tick it for a tool that wants the mask that way, or to have everything except the painted part redone.</dd>
 
   <dt data-for="btn-mask-save btn-mask-copy">Save mask, Copy mask</dt>
-  <dd>Make the black and white picture from the active layer: as a PNG file named after the picture with <code>-mask</code> added, or on the clipboard. Where the paint is solid the mask is white; where it is thin (a soft brush edge, or a brush opacity under 100) the mask is grey, which most inpainting tools take as "change this a little". A layer with nothing painted on it, or painted all over, is refused: the wrong layer is probably the active one.
+  <dd>Make the black and white picture from the active layer: as a PNG file named after the picture with <code>-mask</code> added (into the project's <code>image</code> folder as Export does, or where you choose when there is no project; never over another file), or on the clipboard. Where the paint is solid the mask is white; where it is thin (a soft brush edge, or a brush opacity under 100) the mask is grey, which most inpainting tools take as "change this a little". A layer with nothing painted on it, or painted all over, is refused: the wrong layer is probably the active one.
     <p class="example"><b>Example:</b> with the hand painted on the Mask layer, Save mask writes <code>anna-mask.png</code>, and the line at the bottom says how much is painted: <i>1024 × 1024, 3.2% of Mask is painted</i>.</p></dd>
 
   <dt data-for="btn-mask-cut btn-mask-keep">Cut out, Keep only</dt>
   <dd>Under the heading <i>Cut the layer below</i>. They use what is painted on the active layer as a shape for the layer right under it. <span class="ui">Cut out</span> makes the layer below see-through where the active layer is painted. <span class="ui">Keep only</span> makes it see-through everywhere else. The painted layer itself is left as it is: hide or remove it afterwards. Greyed out when there is no layer below.
     <p class="example"><b>Example:</b> to lift a hat off a figure: add a layer above the figure, paint over the hat, and click Keep only. The layer below now holds only the hat. Cut out would instead leave the figure with a hat-shaped hole.</p></dd>
 </dl>
-<p>The Mask layer is part of the picture like any other layer. Untick it in the layer list, or remove it, before you save or copy the picture itself, or the paint is in the picture.</p>
+<p>The Mask layer is part of the picture like any other layer. Untick it in the layer list, or remove it, before you export or copy the picture itself, or the paint is in the picture.</p>
 
 <h2 id="workflows">Workflows</h2>
 <p>Whole jobs from start to finish, each with the buttons in the order you press them.</p>
+
+<section class="flow" id="flow-project">
+<h3>From the image generator to a project</h3>
+<p>The image generator made a portrait of Ada. It needs a little work, the work should be kept, and the finished picture goes back to the generator to become a clip.</p>
+<ol>
+  <li>On Kajiba's start page, make the project <i>Ada laughing</i> (or find it in the list) and click Bloom beside it. The top bar says <i>Ada laughing</i>.</li>
+  <li><span class="ui">Open</span> (<kbd>Ctrl</kbd>+<kbd>O</kbd>) the picture in the generator's own folder, for example <code>00042-1874.png</code>. It stays where it is, untouched.</li>
+  <li>Do the work: <span class="ui">Light and colour</span> on the face, a layer for the eyes.</li>
+  <li><span class="ui">Save project</span> (<kbd>Ctrl</kbd>+<kbd>S</kbd>). The layers are now in <code>Ada laughing/image/layers</code>; save again whenever you like.</li>
+  <li><span class="ui">Export</span> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>). <code>Ada laughing/image/00042-1874-edit.png</code> is the finished picture to give the generator.</li>
+  <li>Another day: open Bloom from the start page with the project picked, or use <span class="ui">Open project</span>, and the layers are back as they were.</li>
+</ol>
+<p>Without a project picked, the first Save project asks for one, and Export asks where to write the file.</p>
+</section>
 
 <section class="flow" id="flow-face">
 <h3>Brighten a dark face</h3>
@@ -504,9 +537,9 @@
   <li>Zoom in on the outline. Specks of white left: raise <span class="ui">Tolerance</span> a step at a time. Pale parts of the figure vanishing: lower it.</li>
   <li>Click <span class="ui">Apply</span>.</li>
   <li>Open <span class="ui">One outline for every layer</span> and click <span class="ui">Same outline</span>. Every other layer now has the same see-through background and the same outline.</li>
-  <li>Click <span class="ui">Save each layer</span> and pick a folder. Each expression is saved as a PNG file with a see-through background.</li>
+  <li>Click <span class="ui">Save each layer</span>. In a project the files go into its <code>image</code> folder; with no project, pick a folder. Each expression is saved as a PNG file with a see-through background.</li>
 </ol>
-<p>Each file is named after its layer, and each layer has the name of the file it came from, so <code>anna-neutral.png</code> and <code>anna-smile.png</code> come out under those same names. Pick another folder than the one the pictures came from, or the new files get a number added, since nothing is overwritten.</p>
+<p>Each file is named after its layer, and each layer has the name of the file it came from, so <code>anna-neutral.png</code> and <code>anna-smile.png</code> come out under those same names. With no project, pick another folder than the one the pictures came from, or the new files get a number added, since nothing is overwritten.</p>
 <p>This only works when the figure stands in the same place in every picture, as it does when the expressions were made from one picture. A mouth that opens wider than the first picture's outline is cut where it sticks out: pick the layer with the largest shape as the giver, if there is one.</p>
 </section>
 
@@ -518,7 +551,7 @@
   <li>Type the number of pixels to add in <span class="ui">Top</span>, for example 256. The line says the new size: <i>New size: 1024 × 1280.</i></li>
   <li>Leave <span class="ui">Fill the new area with</span> at Nothing (transparent) if the generator fills see-through areas, or pick the background's colour with the <span class="ui">Pipette</span> and choose The brush colour, on the bottom layer, if it wants something to start from.</li>
   <li>Click <span class="ui">Extend canvas</span>.</li>
-  <li>Click <span class="ui">Copy</span> and paste the picture into the generator, or <span class="ui">Save</span> it as PNG. JPEG has no see-through: the new room would be white.</li>
+  <li>Click <span class="ui">Copy</span> and paste the picture into the generator, or <span class="ui">Export</span> it as PNG. JPEG has no see-through: the new room would be white.</li>
 </ol>
 </section>
 
@@ -530,7 +563,7 @@
   <li>Choose a <span class="ui">Colour</span> that stands out, for example <code>#ff0000</code>, and a <span class="ui">Size</span> that covers the fault in a few strokes. Leave the brush's <span class="ui">Opacity</span> at 100.</li>
   <li>Paint over everything that should be redone, with some margin. Too much: rub it out with the <span class="ui">Eraser</span>.</li>
   <li>Click <span class="ui">Copy mask</span> and paste it into the inpainting tool's mask box, or <span class="ui">Save mask</span> for a file.</li>
-  <li>Untick the Mask layer in the layer list, then click <span class="ui">Copy</span> (or <span class="ui">Save</span>) to get the picture itself without the paint.</li>
+  <li>Untick the Mask layer in the layer list, then click <span class="ui">Copy</span> (or <span class="ui">Export</span>) to get the picture itself without the paint.</li>
   <li>When the tool is done, copy its result, come back and press <kbd>Ctrl</kbd>+<kbd>V</kbd>: the mended picture lies as a new layer on top, and <kbd>H</kbd> flips between before and after.</li>
 </ol>
 <p>A hard brush gives a mask with a sharp edge; a soft brush (Hardness under 100) gives an edge that fades, which most inpainting tools blend more smoothly.</p>
@@ -540,7 +573,7 @@
 <h3>A whole folder at once</h3>
 <p>Thirty portraits at 1024 × 1024 should all be 512 × 512, as WebP, for the game.</p>
 <ol>
-  <li>Set <span class="ui">Save as</span> to WebP. No picture needs to be open.</li>
+  <li>Set <span class="ui">Export as</span> to WebP. No picture needs to be open.</li>
   <li>Open the <span class="ui">Many files</span> menu and click <span class="ui">Pick files</span>. Select all thirty.</li>
   <li>Set <span class="ui">Scale</span> to To percent and the box beside it to 50. The line says <i>30 files: scale to 50%, save as WebP.</i></li>
   <li>Click <span class="ui">Save the files</span> and pick an empty folder. The line at the bottom counts the files as they are done.</li>
@@ -558,7 +591,7 @@
   <li>Click <span class="ui">Copy</span> (<kbd>Ctrl</kbd>+<kbd>C</kbd>). A change that was only shown is applied first, so what you see is what is copied.</li>
   <li>Paste it into the generator.</li>
 </ol>
-<p><kbd>Ctrl</kbd>+<kbd>C</kbd> copies the picture only while no text is marked on the page and the cursor is not in a box; the Copy button always copies the picture. Once the picture is copied out, closing the page does not ask about unsaved changes.</p>
+<p><kbd>Ctrl</kbd>+<kbd>C</kbd> copies the picture only while no text is marked on the page and the cursor is not in a box; the Copy button always copies the picture. Once the picture is copied out, leaving Bloom does not ask about unsaved changes.</p>
 </section>
 
 <section class="flow" id="flow-compare">
@@ -568,20 +601,20 @@
   <li><span class="ui">Open</span> the first and drop the second on the page. The second lies on top as a layer of its own.</li>
   <li>Press <kbd>H</kbd> (or <span class="ui">Compare</span> under Active layer) to see the picture without the top layer, and again to bring it back. Flip back and forth and watch the part you care about.</li>
   <li>To see exactly where they differ, set the top layer's <span class="ui">Blend mode</span> to Difference: everything that is the same turns black, and what differs lights up. Set it back to Normal afterwards.</li>
-  <li>To take the best of both, make the top layer active and rub out with a soft <span class="ui">Eraser</span> where the layer under is better. Then <span class="ui">Save</span>: the file holds the mix.</li>
+  <li>To take the best of both, make the top layer active and rub out with a soft <span class="ui">Eraser</span> where the layer under is better. Then <span class="ui">Export</span>: the file holds the mix.</li>
 </ol>
 </section>
 
 <h2 id="formats">File formats</h2>
-<p>The three kinds of file that <span class="ui">Save</span> and <span class="ui">Many files</span> can write:</p>
+<p>The three kinds of file that <span class="ui">Export</span> and <span class="ui">Many files</span> can write:</p>
 <table>
   <tr><th>Format</th><th>What it is</th><th>Pick it when</th></tr>
   <tr><td>PNG</td><td>Keeps every pixel exactly, and keeps see-through parts. The largest file.</td><td>The picture has a see-through background, will be worked on again, or goes back into an image generator.</td></tr>
   <tr><td>JPEG</td><td>Much smaller, by throwing away detail the eye hardly sees; how much is set by the quality. No see-through: such parts become white.</td><td>A finished picture with no see-through parts, to look at or send to someone. 90 to 95 is hard to tell from the original.</td></tr>
   <tr><td>WebP</td><td>Smaller than JPEG at the same quality, and keeps see-through parts. At quality 100 it keeps every pixel exactly, like PNG, in a smaller file.</td><td>The picture goes into a game or onto a web page and the place it goes can read WebP.</td></tr>
 </table>
-<p><span class="ui">Copy</span>, <span class="ui">Save each layer</span>, <span class="ui">Save mask</span> and <span class="ui">Copy mask</span> always make PNG, whatever the list says.</p>
-<p>The app can open PNG, JPEG, WebP, GIF, BMP and AVIF files. The files it writes are named after the picture: <code>anna-edit.png</code> from Save, <code>anna-mask.png</code> from Save mask, <code>anna-smile.png</code> from Save each layer for a layer called anna-smile (the layer's own name). Many files keeps each file's own name and changes only the ending.</p>
+<p><span class="ui">Copy</span>, <span class="ui">Save project</span>, <span class="ui">Save each layer</span>, <span class="ui">Save mask</span> and <span class="ui">Copy mask</span> always make PNG, whatever the list says.</p>
+<p>The app can open PNG, JPEG, WebP, GIF, BMP and AVIF files. The files it writes are named after the picture: <code>anna-edit.png</code> from Export, <code>anna-mask.png</code> from Save mask, <code>anna-smile.png</code> from Save each layer for a layer called anna-smile (the layer's own name). Many files keeps each file's own name and changes only the ending.</p>
 
 <h2 id="keys">Keyboard and mouse</h2>
 <table>
@@ -597,7 +630,9 @@
   <tr><td><kbd>Ctrl</kbd>+<kbd>A</kbd>, <kbd>Ctrl</kbd>+<kbd>D</kbd></td><td>Select all, deselect.</td></tr>
   <tr><td><kbd>Delete</kbd></td><td>Rub out what is selected on the active layer. <kbd>Backspace</kbd> does the same. Not while a button, box, slider or checkbox has the keyboard: click in the picture first.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd>, <kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>Undo, redo. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> also redoes.</td></tr>
-  <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>Save.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>O</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd></td><td>Open a picture file, open a project.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd></td><td>Save the project, save as another or a new project.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd></td><td>Export the finished picture.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd>, <kbd>Ctrl</kbd>+<kbd>V</kbd></td><td>Copy the picture, paste a picture.</td></tr>
   <tr><td><kbd>+</kbd>, <kbd>-</kbd></td><td>Zoom in, zoom out. <kbd>=</kbd> zooms in too: on an English keyboard it is the <kbd>+</kbd> key without Shift.</td></tr>
   <tr><td>Mouse wheel, <kbd>Ctrl</kbd>+wheel</td><td>Zoom in smaller steps, around the pointer. A pinch on a touchpad counts as <kbd>Ctrl</kbd>+wheel, so it zooms too.</td></tr>
@@ -610,8 +645,9 @@
 
 <h2 id="limits">Limits</h2>
 <ul>
-  <li><b>No project file.</b> Save writes one merged picture; the layers are not in it. To keep layers apart, use <span class="ui">Save each layer</span>, or finish the work in one sitting.</li>
-  <li><b>Nothing is saved by itself.</b> Going back to the start page or closing Kajiba loses the picture. Kajiba asks first if the picture has changed since it was opened, saved or copied.</li>
+  <li><b>Nothing is saved by itself.</b> Going back to the start page or closing Kajiba loses what is not saved in the project. Kajiba asks first if the picture has changed since it was opened, saved in the project, exported or copied.</li>
+  <li><b>A project keeps the layers, not the history.</b> Undo starts afresh when a project is opened. What is only shown so far (light and colour, a move) is applied before the save; the selection and a crop rectangle are not kept.</li>
+  <li><b>One picture to a project.</b> A project's <code>image</code> folder holds one Bloom picture; for another picture of the same character, use <span class="ui">Save project as</span> and a new project.</li>
   <li><b>At most 8192 pixels on a side.</b> Larger pictures are refused, and scaling or extending past that is too.</li>
   <li><b>Filters and Background may use at most 2 GB of memory.</b> Blur and Sharpen therefore work on layers up to about 5800 × 5800 pixels, Pixel size up to about 6700 × 6700; on a larger layer the slider goes back and the line at the bottom says why. Noise, Scanlines and Background work at every size. Scale the picture down first if you need more.</li>
   <li><b>Undo keeps up to 100 steps or 512 MB</b> of pictures, whichever comes first. The oldest steps go first. The view bar shows how much is in use.</li>

@@ -11,7 +11,8 @@
 
   const BLOOM_KEYS = {
     ...Keys.COMMON,
-    save: { keys: ['Ctrl+S'], does: 'Save the picture' },
+    // Open file, Open project, Save project, Save project as, Export (design: "Menyn").
+    ...Keys.FILES,
     copy: { keys: ['Ctrl+C'], does: 'Copy the picture' },
     // The browser's paste event does the pasting; the key is here for the help and the clash test.
     paste: { keys: ['Ctrl+V'], does: 'Paste a picture' },

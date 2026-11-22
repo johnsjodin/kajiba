@@ -34,16 +34,21 @@ ES-moduler), eftersom node-testerna läser samma filer.
 - `src/batch.js`: ren planering för många filer: vad som behålls, storleken, vad en fil blir eller
   varför den hoppas över (`Batch.fit`), statusraden efteråt (`Batch.summary`), och ett säkert namn
   (`Batch.name`, byggt på `Values.baseName`; också "Save each layer").
-- `src/keys.js`: Blooms kortkommandon som tabell (`BLOOM_KEYS`) på `Keys.COMMON` ur
-  `shared/keys.js`, och hjulet som en "tangent" (`BloomKeys.wheel`).
+- `src/keys.js`: Blooms kortkommandon som tabell (`BLOOM_KEYS`) på `Keys.COMMON` och `Keys.FILES`
+  ur `shared/keys.js`, och hjulet som en "tangent" (`BloomKeys.wheel`).
+- `src/project.js`: projektfilen (`BloomProject`): vilken fil varje lager får i `layers/`
+  (`layerFiles`), `project.json` att skriva (`build`) och läst och kontrollerad (`read`, som rättar
+  det som går att rätta och kastar med en mening annars), fingeravtryck som jämförs (`same`), och vad
+  statusraden säger om en lagerfil som saknas, ändrats, inte är en bild eller har fel storlek (`note`).
 - `src/app.js`: gränssnitt, ritning, verktyg, in och ut. Bara anrop till reglerna ovan; en ny regel
   eller uträkning hör hemma i en ren, testad fil (John: "Clean code ska alltid gälla i alla
   projekt"). `window.ImageEditor` finns för prov (`openUrl(url)` öppnar en bild utan fildialog, också
   en data-URL; `addUrl(url)` lägger den som nytt lager; `buildImage(format, kvalitet)` ger filen utan
   spardialog; `working()` säger om en filterkörning pågår).
 - **Laddordningen** (`index.html` och `boot` i `tests/fake-dom.js`, samma ordning):
-  `../../shared/keys.js`, `values.js` före `layers.js` och `batch.js` (de tar `Values` när de
-  laddas), `filters.js` och `matte.js` före `work.js`, `keys.js` före `app.js`. Färgerna kommer ur
+  `../../shared/keys.js`, `../../shared/session.js` före `../../shared/project-ui.js`, `values.js`
+  före `layers.js` och `batch.js` (de tar `Values` när de laddas), `filters.js` och `matte.js` före
+  `work.js`, `project.js` efter `batch.js`, `keys.js` före `app.js`. Färgerna kommer ur
   `shared/theme.css`, hjälpsidans stil ur `shared/help.css`.
 
 ## Hur det hänger ihop
@@ -51,8 +56,8 @@ ES-moduler), eftersom node-testerna läser samma filer.
 - **Ingen rullning** (John, 2026-11-17: "Jag vill inte behöva scroll alls"). Lagren ligger i en
   panel till vänster, bilden i mitten, och verktygsgrupperna till höger är fällbara (`details.fold`,
   flera kan vara öppna, läget sparas i `localStorage` under `image-editor-groups`, kvar från det
-  gamla namnet så att Johns läge inte tappas). Det som gäller hela bilden (Image, Canvas, Crop, Many
-  files) är menyer i sidhuvudet (`details.menu`, en i taget). Högerpanelen hade 717 px i fullt
+  gamla namnet så att Johns läge inte tappas). Det som gäller hela bilden (File, Image, Canvas, Crop,
+  Many files) är menyer i sidhuvudet (`details.menu`, en i taget). Högerpanelen hade 717 px i fullt
   fönster; det största paret (Light and colour + Background) behöver 698, mätt som summan av
   gruppernas höjder 200 ms efter att de öppnats. Tre öppna grupper rullar. En ny rad i en grupp ska
   mätas mot det (i Kajibas fönster, inte i Chrome). Reglagen är en rad vardera (`label.slide`).
@@ -143,14 +148,32 @@ ES-moduler), eftersom node-testerna läser samma filer.
 - Panelerna (`.panel`) är `position: relative` så att `.visually-hidden` stannar i panelen.
 - En canvasbakgrund i CSS med en ogenomskinlig gradient täcker `background-color`: sätt
   `background-image: none` för färgrutan.
-- **"Save each layer"** väljer mapp först och skriver aldrig över. Filen heter som lagret
-  (`Batch.layerBase`); bara ett lager med ett namn appen själv gav (`Layer N`, `Mask`, `Pasted
-  image`, listan `OWN_NAMES`) får bildens namn framför.
-- **Many files** fungerar utan öppen bild och delar format och kvalitet med Save. Mappen väljs
-  först; varje fil skrivs så fort den är klar (`sink`), och `writeIntoFolder` frågar filsystemet om
-  namnet precis före skrivningen och kastar när alla namn till -9999 är tagna. Utan mappväljare blir
-  filerna nedladdningar (`download()`, samma väg som Save utan spardialog). Filåtkomsten flyttas till
-  appen i etapp 3.
+- **Filer och projekt går genom Kajiba** (`window.kajiba`, `main/preload.js`; etapp 3 till 5): Open
+  file med `files.open` (sökvägen följer med som `state.source`, som ångra bär), ett släppt fils
+  sökväg med `files.dropped`, Export med `projects.export` i projekt och `files.saveAs` utan, Many
+  files och Save each layer utan projekt med `files.chooseFolder` + `files.writeNew`. Inget skrivs
+  någonsin över: huvudprocessen numrerar ett taget namn. Ingen File System Access, inga nedladdningar.
+  Urklippet går som förut.
+- **Projektet** (design.md "Projektmappen"): Save project skriver varje lager som PNG i
+  `image/layers/` (`projects.writeFile`, ersätts vid varje sparning), sedan `project.json` med
+  fingeravtryck (SHA-256 räknas i sidan med `crypto.subtle`: `projects.check` tar inte en sökväg i
+  `layers/`), sedan `projects.prune`. Källbilden kopieras inte in (designen: den ligger orörd i
+  Forges mapp); dess sökväg står i `project.json`. Open project bygger dokumentet igen som ett
+  ångra-steg (`replaceDocument`, samma väg som Open); en lagerfil som saknas, ändrats, inte är en bild
+  eller har fel storlek sägs i statusraden och lagret blir tomt eller som filen är nu, och då räknas
+  bilden som osparad. Projektet bor i sidans adress (`KajibaProject`); öppnad från startsidan med
+  `?project=` öppnas dess bild direkt, annars kommer Bloom bara ihåg projektet. Save project as till
+  ett annat projekt som redan har en bild frågar först (`window.confirm`). Hela sparningen och
+  öppningen sker med `state.busy`, så inget ändras under tiden.
+- **Ctrl+S är Save project** (John), och den färdiga bilden är Export (Ctrl+Shift+E). Export och
+  Copy räknas som sparat för `unsaved()`, som Save gjorde förut; Save project gör det också.
+- **"Save each layer"** skriver aldrig över: i ett projekt i dess `image/`, utan projekt i en mapp
+  som väljs först. Filen heter som lagret (`Batch.layerBase`); bara ett lager med ett namn appen
+  själv gav (`Layer N`, `Mask`, `Pasted image`, listan `OWN_NAMES`) får bildens namn framför. Save
+  mask går samma väg som Export.
+- **Many files** fungerar utan öppen bild och delar format och kvalitet med Export. Mappen väljs
+  först, också i ett projekt; varje fil skrivs så fort den är klar (`sink`). Filerna väljs fortfarande
+  med `<input type=file>` (de läses först när de görs om, inte alla på en gång).
 - **Markeringen** är `state.sel` (`{ points, feather }` eller null), ritad till en maskcanvas
   (`selMask()`). Den är inget ångra-steg; ett steg som flyttat den bär `selBefore`/`selAfter`.
   **Flytta, vrida, skala det markerade** är ett andra visat läge (`xform`). **Hålet efter det lyfta
@@ -164,7 +187,7 @@ ES-moduler), eftersom node-testerna läser samma filer.
   när ingen kontroll har fokus** (`onControl`). Windows-namnen (`Values.reserved`) prövas på delen
   före första punkten.
 - **Varning vid stängning:** `unsaved()` jämför historikens nuvarande steg med det som senast
-  öppnades, sparades eller kopierades ut (`state.savedEntry`). I Kajiba blir varningen en riktig
+  öppnades, sparades i projektet, exporterades eller kopierades ut (`state.savedEntry`). I Kajiba blir varningen en riktig
   fråga, Leave eller Stay.
 - **JPEG har ingen genomskinlighet** och läggs på vitt. WebP med kvalitet 100 är förlustfri.
 - Ett lagers canvas och dess ögonblicksbild kan skilja ±1 på halvgenomskinliga pixlar (kopiering
@@ -186,7 +209,14 @@ ES-moduler), eftersom node-testerna läser samma filer.
   reglerna bakom dem är testade för sig, resten provas i appen. Ett nytt id i `index.html` finns där
   av sig självt; ett nytt webbläsar-API måste läggas till i `fake-dom.js`. Låtsas-canvasen släpper
   bara igenom namn som en riktig 2D-kontext har (`CONTEXT_2D`). `blobs.type` låtsas att ett format
-  inte kan skrivas.
+  inte kan skrivas. En bildfil där är byte som bär storleken och pixlarna (`encodePicture`), så att
+  ett sparat projekt går att öppna igen med samma pixlar.
+- **Låtsas-Kajiba** (`fakeKajiba` i `fake-dom.js`): `window.kajiba` med samma anrop och en disk i
+  minnet (`kajiba.put`, `get`, `list`, sökvägar med `/`, projekten i `/projects`). Dialogerna svarar
+  med `kajiba.answers` (`open`, `folder`, `save`; null är Cancel), `failWrite(name)` får en skrivning
+  att gå fel, `calls` listar anropen. Projektrutan är `project` (`current`, `choices`, `asked`) och
+  `confirm` svarar med `confirms.answer`. SHA-256 svarar direkt (nodes egen går på en annan tråd,
+  och testerna räknar varv, inte tid). Filer och projekt provas i `tests/project-app.test.js`.
 - **Låtsas-workern kör `src/filters-worker.js` själv**, i samma tråd: svaret kommer direkt. Med
   `workers.hold` väntar meddelandena i `workers.queue` tills `workers.release()`, så att ett test kan
   ändra en inställning medan en körning pågår; `workers.crash` får den att gå sönder,
@@ -203,7 +233,8 @@ ES-moduler), eftersom node-testerna läser samma filer.
 - **Mutationstest** (`~/.claude/skills/safetynet/mutate.js`) kopierar bara den här mappen, men
   testerna når `../../shared/keys.js`: sätt `TEMP` och `TMP` till en mapp `<x>/editors` där
   `<x>/shared/keys.js` finns, och `KAJIBA_SKIP_E2E=1`.
-- Urklipp, spardialogen och mappväljaren går inte att prova genom automation.
+- Urklippet går inte att prova genom automation. Kajibas dialoger går: `answerDialogs` i
+  `tests/helpers/app.js` svarar dem i huvudprocessen (`tests/bloom-files.e2e.test.js`).
 - **Efter varje etapp körs `uicheck` och `codecheck`** (John, 2026-11-16), innan etappen räknas som
   klar. Claude in Chrome når inte Kajiba: UI-agenten provar genom Playwright och `tools/shot.js`, och
   får `ImageEditor.openUrl` i sin brief. Rapporterna läggs i Kajibas `docs/` med kopia i arkivet.

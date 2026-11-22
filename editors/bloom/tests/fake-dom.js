@@ -6,7 +6,10 @@
 // which one is active, what the undo history holds, which buttons are disabled,
 // what the status line says, and whether a layer's pixels are the ones that
 // were opened, changed or put back. It cannot tell what a brush stroke, a
-// rotation or a blend looks like.
+// rotation or a blend looks like. Kajiba's side (window.kajiba: dialogs, the
+// disk, the projects folder) and the project box are stand-ins too
+// (fakeKajiba, `project`), and a picture file is bytes that hold its pixels
+// (encodePicture), so what is saved in a project can be opened again.
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -167,6 +170,133 @@ function context(canvas) {
   });
 }
 
+// A picture file in this stand-in: not a PNG, but bytes that hold the size and
+// every pixel as they are (a 16 byte head, then RGBA), so that a canvas written
+// out and read back in has the same pixels. `at` gives the pixel at x, y.
+const HEAD = 'FAKEIMG1';
+function encodePicture(width, height, at) {
+  const bytes = new Uint8Array(16 + width * height * 4);
+  bytes.set(Buffer.from(HEAD), 0);
+  new DataView(bytes.buffer).setUint32(8, width, true);
+  new DataView(bytes.buffer).setUint32(12, height, true);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) bytes.set(at(x, y), 16 + (y * width + x) * 4);
+  return bytes;
+}
+function decodePicture(bytes) {
+  if (bytes.length < 16 || Buffer.from(bytes.subarray(0, 8)).toString() !== HEAD) return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const width = view.getUint32(8, true);
+  const height = view.getUint32(12, true);
+  if (bytes.length !== 16 + width * height * 4) return null;
+  const px = bytes.slice(16);
+  return { width, height, at: (x, y) => px.subarray((y * width + x) * 4, (y * width + x) * 4 + 4) };
+}
+
+// Blob and File as the page has them: bytes and a type (and a File's name).
+class Blob {
+  constructor(parts, options) {
+    const chunks = (parts || []).map((part) => (part instanceof Blob ? part.bytes : part instanceof ArrayBuffer ? new Uint8Array(part) : part instanceof Uint8Array ? part : Buffer.from(String(part))));
+    this.bytes = new Uint8Array(chunks.reduce((n, c) => n + c.length, 0));
+    let at = 0;
+    for (const c of chunks) {
+      this.bytes.set(c, at);
+      at += c.length;
+    }
+    this.type = (options && options.type) || '';
+    this.size = this.bytes.length;
+  }
+  async arrayBuffer() { return this.bytes.slice().buffer; }
+}
+class File extends Blob {
+  constructor(parts, name, options) {
+    super(parts, options);
+    this.name = name;
+  }
+}
+
+// A stand-in for Kajiba's main process as the page reaches it (window.kajiba,
+// main/preload.js): the same calls with the same answers, on a disk kept in
+// memory. Paths use /, and the projects folder is /projects. A name that is
+// taken (whatever its case, as on Windows) gets a number, as main/files.js gives
+// it. `answers` are what the dialogs say: `open` (paths on the disk), `folder`
+// and `save` (a path); null is Cancel. `calls` lists every call by name.
+// `failWrite(name)` may return a message for a write that fails.
+function fakeKajiba() {
+  const Files = require('../../../main/files.js');
+  const Projects = require('../../../main/projects.js');
+  const disk = new Map(); // lower-case path -> { path, bytes }
+  const answers = { open: null, folder: null, save: null };
+  const calls = [];
+  const copy = (data) => (typeof data === 'string' ? new Uint8Array(Buffer.from(data)) : new Uint8Array(data));
+  const put = (where, data) => disk.set(where.toLowerCase(), { path: where, bytes: copy(data) });
+  const get = (where) => (disk.get(where.toLowerCase()) || {}).bytes || null;
+  const join = (...parts) => parts.join('/');
+  const last = (where) => where.split('/').pop();
+  const inFolder = (dir) => [...disk.values()].filter((f) => f.path.slice(0, f.path.lastIndexOf('/')).toLowerCase() === dir.toLowerCase());
+  const editorDir = (name, editor) => join('/projects', name, Projects.folderOf(editor));
+  const kajiba = { disk, answers, calls, failWrite: () => null, put, get, files: {}, projects: {} };
+  const call = (group, name, fn) => {
+    kajiba[group][name] = async (...args) => {
+      calls.push(group + '.' + name);
+      return fn(...args);
+    };
+  };
+  function writeNew(dir, name, data) {
+    const clean = Files.safeName(name);
+    if (!clean) throw new Error('"' + name + '" is not a name a file can have');
+    const failed = kajiba.failWrite(clean);
+    if (failed) throw new Error(failed);
+    for (let n = 1; n <= Files.MAX_NUMBER; n++) {
+      const candidate = Files.numbered(clean, n);
+      if (!get(join(dir, candidate))) {
+        put(join(dir, candidate), data);
+        return candidate;
+      }
+    }
+    throw new Error('Every name from ' + clean + ' to ' + Files.numbered(clean, Files.MAX_NUMBER) + ' is taken in ' + dir);
+  }
+  call('files', 'open', () => (answers.open || []).map((where) => ({ path: where, name: last(where), data: copy(get(where)) })));
+  call('files', 'saveAs', (options) => {
+    if (!answers.save) return null;
+    put(answers.save, options.data);
+    return answers.save;
+  });
+  call('files', 'chooseFolder', () => answers.folder);
+  call('files', 'writeNew', writeNew);
+  call('files', 'dropped', (file) => file.path || null);
+  call('projects', 'load', (name, editor) => {
+    const bytes = get(join(editorDir(name, editor), 'project.json'));
+    return bytes ? JSON.parse(Buffer.from(bytes).toString()) : null;
+  });
+  call('projects', 'save', (name, editor, data) => { put(join(editorDir(name, editor), 'project.json'), JSON.stringify(data, null, 2)); return true; });
+  call('projects', 'writeFile', (name, editor, rel, data) => {
+    const failed = kajiba.failWrite(rel);
+    if (failed) throw new Error(failed);
+    put(join(editorDir(name, editor), rel), data);
+    return true;
+  });
+  call('projects', 'readFile', (name, editor, rel) => {
+    const bytes = get(join(editorDir(name, editor), rel));
+    if (!bytes) throw new Error('ENOENT: no such file or directory, open \'' + rel + '\'');
+    return copy(bytes);
+  });
+  call('projects', 'prune', (name, editor, folder, keep) => {
+    const kept = new Set(keep.map((n) => n.toLowerCase()));
+    const removed = [];
+    for (const file of inFolder(join(editorDir(name, editor), folder))) {
+      if (!kept.has(last(file.path).toLowerCase())) {
+        disk.delete(file.path.toLowerCase());
+        removed.push(last(file.path));
+      }
+    }
+    return removed;
+  });
+  call('projects', 'export', (name, editor, fileName, data) => writeNew(editorDir(name, editor), fileName, data));
+  // The names of the files in a folder, for the tests.
+  kajiba.list = (dir) => inFolder(dir).map((f) => last(f.path)).sort();
+  return kajiba;
+}
+
 // The members of CanvasRenderingContext2D (Chromium).
 const CONTEXT_2D = new Set([
   'canvas', 'globalAlpha', 'globalCompositeOperation', 'filter', 'imageSmoothingEnabled', 'imageSmoothingQuality',
@@ -298,8 +428,14 @@ function create() {
     get height() { return this.h; }
     set height(v) { this.h = v; this.px = null; }
     getContext() { return (this.ctx = this.ctx || context(this)); }
-    // A browser that cannot write a format hands back a PNG instead: a test sets blobs.type to say so.
-    toBlob(done, mime) { done({ type: blobs.type || mime || 'image/png', size: this.width * this.height }); }
+    // The canvas as a picture file (see encodePicture). A browser that cannot
+    // write a format hands back a PNG instead: a test sets blobs.type to say so.
+    toBlob(done, mime) {
+      const px = this.px;
+      const w = this.width;
+      const bytes = encodePicture(w, this.height, (x, y) => (px ? px.subarray((y * w + x) * 4, (y * w + x) * 4 + 4) : [0, 0, 0, 0]));
+      done(new Blob([bytes], { type: blobs.type || mime || 'image/png' }));
+    }
   }
 
   const classes = { input: HTMLInputElement, select: HTMLSelectElement, button: HTMLButtonElement, canvas: HTMLCanvasElement };
@@ -360,6 +496,26 @@ function create() {
   };
 
   const clipboard = { written: [] };
+  const kajiba = fakeKajiba();
+  win.kajiba = kajiba;
+  // The questions window.confirm was asked, and what it answers.
+  const confirms = { asked: [], answer: true };
+  win.confirm = (text) => {
+    confirms.asked.push(text);
+    return confirms.answer;
+  };
+  // shared/project-ui.js: the page's project (`current`, in the address there),
+  // and the project box, which gives the next of `choices` (null: Cancel) and
+  // keeps what it was asked with in `asked`.
+  const project = { current: null, choices: [], asked: [] };
+  const KajibaProject = {
+    current: () => project.current,
+    setCurrent: (name) => { project.current = name || null; },
+    choose: async (options) => {
+      project.asked.push(options);
+      return project.choices.length ? project.choices.shift() : null;
+    },
+  };
 
   // Workers that run src/filters-worker.js itself, in this thread. By default
   // an answer comes at once, inside postMessage; with `workers.hold` the
@@ -422,14 +578,32 @@ function create() {
     // A "file" here is { name, type, width, height }, or { broken: true }. With
     // `at`, a function of x, y giving [r, g, b, a], it is that picture; without,
     // every pixel has a colour of its own (patternAt).
+    // A Blob is decoded from its bytes (see encodePicture); bytes that are no picture cannot be.
     createImageBitmap: async (file) => {
       if (file.broken) throw new Error('cannot decode');
+      if (file instanceof Blob) {
+        const picture = decodePicture(file.bytes);
+        if (!picture) throw new Error('cannot decode');
+        return { ...picture, close() {} };
+      }
       return { width: file.width, height: file.height, at: file.at, close() {} };
     },
-    // The plain-download way of saving makes a link and lets go of it later.
-    URL: { createObjectURL: () => 'blob:fake', revokeObjectURL() {} },
     setTimeout: () => 0,
     Worker,
+    Blob,
+    File,
+    // SHA-256 as the page's crypto.subtle gives it, but answered at once (node's
+    // own runs on another thread, and the tests count turns, not time).
+    crypto: {
+      subtle: {
+        digest: async (name, data) => {
+          if (name !== 'SHA-256') throw new Error('only SHA-256 here');
+          const hash = require('node:crypto').createHash('sha256').update(data).digest();
+          return hash.buffer.slice(hash.byteOffset, hash.byteOffset + hash.length);
+        },
+      },
+    },
+    KajibaProject,
     Element, HTMLElement, HTMLInputElement, HTMLSelectElement, HTMLButtonElement,
   };
 
@@ -441,6 +615,9 @@ function create() {
     clipboard,
     blobs,
     workers,
+    kajiba,
+    confirms,
+    project,
     event,
     // Runs what the app queued for the next frame (the redraw of the view).
     flush() { while (frames.length) frames.shift()(0); },
@@ -469,6 +646,7 @@ function boot(setup, replace) {
     Work: require('../src/work.js'),
     Batch: require('../src/batch.js'),
     Mask: require('../src/mask.js'),
+    BloomProject: require('../src/project.js'),
     BLOOM_KEYS: keys.BLOOM_KEYS,
     BloomKeys: keys,
     ...(replace || {}),
@@ -480,4 +658,4 @@ function boot(setup, replace) {
   return { ...dom, app: dom.window.ImageEditor, core };
 }
 
-module.exports = { boot, event, patternAt };
+module.exports = { boot, event, patternAt, encodePicture, decodePicture };

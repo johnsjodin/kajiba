@@ -7,6 +7,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { boot, event } = require('./fake-dom.js');
 
+const tick = () => new Promise((r) => setImmediate(r));
+// Lets the page's promises run out: each call to Kajiba, each file made, is a turn.
+const settle = async (turns = 12) => { for (let i = 0; i < turns; i++) await tick(); };
+
 const png = (name, width, height) => ({ name, type: 'image/png', width, height });
 
 // A started app with helpers bound to it.
@@ -63,15 +67,15 @@ function start(setup, replace) {
 }
 
 const BUTTONS = [
-  'btn-undo', 'btn-redo', 'btn-copy', 'btn-save', 'tool-brush', 'tool-eraser', 'tool-pipette', 'tool-move', 'tool-crop',
+  'btn-undo', 'btn-redo', 'btn-copy', 'btn-save-project', 'btn-export', 'btn-project-save', 'btn-project-save-as', 'btn-file-export', 'tool-brush', 'tool-eraser', 'tool-pipette', 'tool-move', 'tool-crop',
   'btn-zoom-fit', 'btn-zoom-100', 'btn-zoom-out', 'btn-zoom-in', 'btn-layer-add', 'btn-layer-duplicate', 'btn-layer-remove',
   'btn-layer-up', 'btn-layer-down', 'btn-merge-down', 'btn-flatten', 'btn-crop-apply', 'btn-crop-clear', 'btn-scale',
   'btn-rotate-left', 'btn-rotate-right', 'btn-flip-h', 'btn-flip-v', 'btn-extend',
 ];
 
-test('with no image, only Open and Paste can be used', () => {
+test('with no image, only Open, Open project and Paste can be used', () => {
   const h = start();
-  assert.deepEqual(h.disabled('btn-open', 'btn-paste'), [false, false]);
+  assert.deepEqual(h.disabled('btn-open', 'btn-file-open', 'btn-project-open', 'btn-paste'), [false, false, false, false]);
   for (const id of BUTTONS) assert.equal(h.$(id).disabled, true, id);
   assert.deepEqual(h.disabled('brush-size', 'layer-name', 'crop-x', 'scale-w', 'add-left'), [true, true, true, true, true]);
   assert.equal(h.$('file-name').textContent, 'No image loaded');
@@ -82,16 +86,16 @@ test('with no image, only Open and Paste can be used', () => {
 
 test('with no image the format can still be chosen, since Many files saves in it', () => {
   const h = start();
-  assert.equal(h.$('save-format').disabled, false, 'the format list');
-  assert.equal(h.$('save-quality').disabled, true, 'PNG has no quality');
-  assert.equal(h.$('btn-save').disabled, true, 'there is still nothing to save');
+  assert.equal(h.$('export-format').disabled, false, 'the format list');
+  assert.equal(h.$('export-quality').disabled, true, 'PNG has no quality');
+  assert.equal(h.$('btn-export').disabled, true, 'there is still nothing to export');
   assert.match(h.$('batch-info').textContent, /save as PNG\.$/);
-  h.type('save-format', 'webp');
-  assert.equal(h.$('save-quality').disabled, false, 'WebP has a quality');
+  h.type('export-format', 'webp');
+  assert.equal(h.$('export-quality').disabled, false, 'WebP has a quality');
   assert.match(h.$('batch-info').textContent, /save as WebP\.$/);
-  assert.equal(h.$('btn-save').disabled, true);
-  h.type('save-format', 'png');
-  assert.equal(h.$('save-quality').disabled, true);
+  assert.equal(h.$('btn-export').disabled, true);
+  h.type('export-format', 'png');
+  assert.equal(h.$('export-quality').disabled, true);
 });
 
 test('opening an image enables what makes sense for one plain layer', async () => {
@@ -104,9 +108,9 @@ test('opening an image enables what makes sense for one plain layer', async () =
   const off = ['btn-undo', 'btn-redo', 'btn-layer-remove', 'btn-layer-up', 'btn-layer-down', 'btn-merge-down', 'btn-flatten',
     'btn-crop-apply', 'btn-crop-clear', 'btn-scale', 'btn-extend'];
   for (const id of BUTTONS) assert.equal(h.$(id).disabled, off.includes(id), id);
-  assert.equal(h.$('save-quality').disabled, true);
-  h.type('save-format', 'jpeg');
-  assert.equal(h.$('save-quality').disabled, false);
+  assert.equal(h.$('export-quality').disabled, true);
+  h.type('export-format', 'jpeg');
+  assert.equal(h.$('export-quality').disabled, false);
   assert.deepEqual([h.$('scale-w').value, h.$('scale-h').value], ['100', '80']);
 });
 
@@ -472,10 +476,18 @@ test('unsaved work: changes count until they are saved, copied out or undone', a
   assert.equal(closing(), false);
   h.click('btn-layer-add');
   assert.equal(closing(), true);
+  h.kajiba.answers.save = '/out/pic-edit.png';
+  h.key('E', { ctrlKey: true, shiftKey: true });
+  await settle();
+  assert.match(h.status(), /^Exported pic-edit\.png \(100 × 80/);
+  assert.equal(closing(), false, 'exported counts as saved, as copied out does');
+  h.click('btn-layer-add');
+  assert.equal(closing(), true);
+  h.project.choices = ['Ada'];
   h.key('s', { ctrlKey: true });
-  await new Promise((r) => setImmediate(r));
-  assert.match(h.status(), /^Saved pic-edit\.png \(100 × 80/);
-  assert.equal(closing(), false);
+  await settle();
+  assert.match(h.status(), /^Saved the project Ada: 3 layers/);
+  assert.equal(closing(), false, 'saved in a project');
 });
 
 test('opening another image over unsaved work still counts as unsaved', async () => {
@@ -773,7 +785,7 @@ test('picking another layer applies the shown changes; picking the same one does
   assert.equal(h.state.history.entries[h.steps()].label, 'Light and colour');
 });
 
-test('Save and Copy take the changes with them', async () => {
+test('Export, Save project and Copy take the changes with them', async () => {
   const h = start();
   await h.open();
   h.type('adj-brightness', 25, 'input');
@@ -782,9 +794,17 @@ test('Save and Copy take the changes with them', async () => {
   assert.equal(h.state.history.entries[h.steps()].label, 'Light and colour');
   assert.equal(h.app.unsaved(), false);
   h.type('adj-contrast', 25, 'input');
-  h.click('btn-save');
-  await new Promise((r) => setImmediate(r));
+  h.kajiba.answers.save = '/out/pic-edit.png';
+  h.click('btn-export');
+  await settle();
   assert.equal(h.steps(), 2);
+  assert.equal(h.app.unsaved(), false);
+  h.type('adj-saturation', 25, 'input');
+  h.project.current = 'Ada';
+  h.click('btn-save-project');
+  await settle();
+  assert.equal(h.steps(), 3);
+  assert.equal(h.state.history.entries[3].label, 'Light and colour');
   assert.equal(h.app.unsaved(), false);
 });
 
@@ -1771,16 +1791,16 @@ test('Save each layer: one PNG a layer, with names that are safe and not the sam
     'a name that is taken in the folder is never used');
   assert.ok(images.every((i) => i.blob.type === 'image/png'));
   h.type('adj-brightness', 10, 'input');
+  h.kajiba.answers.folder = '/out';
   h.click('btn-save-layers');
-  await new Promise((r) => setImmediate(r));
-  await new Promise((r) => setImmediate(r));
-  assert.match(h.status(), /^Saved 4 layers as downloads: figure\.png, /);
+  await settle();
+  assert.equal(h.status(), 'Saved 4 layers in out: figure.png, Mouth open.png, mouth open-2.png, evil.png');
+  assert.deepEqual(h.kajiba.list('/out'), ['evil.png', 'figure.png', 'mouth open-2.png', 'Mouth open.png'].sort());
   assert.equal(h.state.history.entries[h.steps()].label, 'Light and colour', 'what was shown is saved, so it was applied first');
 });
 
 // ---------- mask, compare, many files ----------
 
-const tick = () => new Promise((r) => setImmediate(r));
 
 // The framed figure with a full, opaque layer on top of it, a 20 x 20 hole
 // rubbed in that layer at 10, 10: the top layer is "painted" everywhere else.
@@ -1826,10 +1846,11 @@ test('the mask is what is painted on the active layer; an empty one is refused',
   assert.equal(made.name, 'figure-mask.png');
   assert.deepEqual([made.width, made.height, made.layer], [60, 40, 'paint']);
   assert.ok(Math.abs(made.painted - ((2400 - 400) / 2400) * 100) < 1e-6, 'all but the 20 x 20 hole: ' + made.painted);
+  h.kajiba.answers.save = '/out/figure-mask.png';
   h.click('btn-mask-save');
-  await tick();
-  await tick();
+  await settle();
   assert.equal(h.status(), 'Saved the mask figure-mask.png (60 × 40, 83.3% of paint is painted). Hide or remove paint before you save the picture itself');
+  assert.ok(h.kajiba.get('/out/figure-mask.png'), 'written where the save dialog said');
   h.click('btn-mask-copy');
   await tick();
   await tick();
@@ -1941,7 +1962,7 @@ test('Many files: the line says what will be done, and follows the controls', as
   assert.equal(h.$('batch-info').textContent, '2 files: not scaled (the value must be above 0), save as PNG.');
   h.type('batch-mode', 'longest');
   h.type('batch-value', 256, 'input');
-  h.type('save-format', 'webp');
+  h.type('export-format', 'webp');
   assert.equal(h.$('batch-info').textContent, '2 files: longest side 256 px, save as WebP.');
 
   await h.open(100, 80);
@@ -1980,8 +2001,13 @@ test('Many files: saving goes file by file and tells what went wrong', async () 
   pickBatch(h, [png('one.png', 100, 80), { name: 'broken.png', type: 'image/png', broken: true }]);
   h.type('batch-mode', 'percent');
   h.click('btn-batch-save');
-  for (let i = 0; i < 6; i++) await tick();
-  assert.equal(h.status(), 'Error: Saved 1 of 2 files as downloads. Could not read broken.png');
+  await settle();
+  assert.equal(h.status(), 'Save cancelled', 'no folder, nothing saved');
+  assert.equal(h.state.busy, false);
+  h.kajiba.answers.folder = 'C:\\Users\\anna\\Pictures';
+  h.click('btn-batch-save');
+  await settle();
+  assert.equal(h.status(), 'Error: Saved 1 of 2 files in Pictures. Could not read broken.png');
   assert.equal(h.state.busy, false);
   assert.equal(h.$('btn-batch-save').disabled, false);
   pickBatch(h, []);
@@ -2055,70 +2081,46 @@ test('a layer that is painted all over gives no mask: most likely the wrong laye
   assert.equal(h.clipboard.written.length, 0);
 });
 
-// A picked folder that already holds some files. Names are the same whatever their case, as on Windows.
-function fakeFolder(existing) {
-  const files = new Map(existing.map((name) => [name.toLowerCase(), name]));
-  const folder = {
-    name: 'out',
-    written: [],
-    async getFileHandle(name, options) {
-      const key = name.toLowerCase();
-      if (!files.has(key)) {
-        if (!(options && options.create)) {
-          const err = new Error('not found');
-          err.name = 'NotFoundError';
-          throw err;
-        }
-        files.set(key, name);
-      }
-      return { createWritable: async () => ({ write: async () => { folder.written.push(name); }, close: async () => {} }) };
-    },
-  };
-  return folder;
-}
-
-const settle = async () => { for (let i = 0; i < 12; i++) await tick(); };
-
 test('Save each layer into a folder never overwrites what is there', async () => {
   const h = start();
   await openFramed(h, 'figure.png');
   h.click('btn-layer-add');
-  const folder = fakeFolder(['FIGURE.png', 'figure-2.png', 'notes.txt']);
-  h.window.showDirectoryPicker = async () => folder;
+  for (const name of ['FIGURE.png', 'figure-2.png', 'notes.txt']) h.kajiba.put('/out/' + name, 'old');
+  h.kajiba.answers.folder = '/out';
   h.click('btn-save-layers');
   await settle();
   // the opened picture's layer under its own name (with a number, the name is taken),
   // and the layer the app named itself with the picture's name in front
-  assert.deepEqual(folder.written, ['figure-3.png', 'figure-Layer 2.png']);
   assert.equal(h.status(), 'Saved 2 layers in out: figure-3.png, figure-Layer 2.png');
+  assert.deepEqual(h.kajiba.list('/out'), ['FIGURE.png', 'figure-2.png', 'figure-3.png', 'figure-Layer 2.png', 'notes.txt']);
+  assert.equal(Buffer.from(h.kajiba.get('/out/FIGURE.png')).toString(), 'old', 'what was there is as it was');
   assert.equal(h.state.busy, false);
+  assert.ok(h.kajiba.calls.includes('files.chooseFolder'));
 
-  h.window.showDirectoryPicker = async () => { const err = new Error('closed'); err.name = 'AbortError'; throw err; };
+  h.kajiba.answers.folder = null;
   h.click('btn-save-layers');
   await settle();
   assert.equal(h.status(), 'Save cancelled');
   assert.equal(h.state.busy, false);
 
-  h.window.showDirectoryPicker = async () => { throw new Error('the folder cannot be used'); };
+  h.kajiba.answers.folder = '/out';
+  h.kajiba.failWrite = () => 'Kajiba may not write in /out';
   h.click('btn-save-layers');
   await settle();
-  assert.equal(h.status(), 'Error: Could not save the layers: the folder cannot be used', 'no silent fall back to downloads');
-  assert.equal(folder.written.length, 2);
+  assert.equal(h.status(), 'Error: Could not save the layers: Kajiba may not write in /out');
+  assert.equal(h.kajiba.list('/out').length, 5);
+  assert.equal(h.state.busy, false);
 });
 
 test('Many files into a folder: each file under a free name, and one that cannot be written does not stop the rest', async () => {
   const h = start();
   pickBatch(h, [png('one.png', 100, 80), png('two.png', 50, 50), png('ONE.png', 10, 10)]);
-  const folder = fakeFolder(['one.png']);
-  const real = folder.getFileHandle;
-  folder.getFileHandle = async (name, options) => {
-    if (name === 'two.png' && options && options.create) throw new Error('the disk is full');
-    return real(name, options);
-  };
-  h.window.showDirectoryPicker = async () => folder;
+  h.kajiba.put('/out/one.png', 'old');
+  h.kajiba.answers.folder = '/out';
+  h.kajiba.failWrite = (name) => (name === 'two.png' ? 'the disk is full' : null);
   h.click('btn-batch-save');
   await settle();
-  assert.deepEqual(folder.written, ['one-2.png', 'ONE-3.png']);
+  assert.deepEqual(h.kajiba.list('/out'), ['ONE-3.png', 'one-2.png', 'one.png'].sort());
   assert.equal(h.status(), 'Error: Saved 2 of 3 files in out. Could not save two.png: the disk is full');
   assert.equal(h.state.busy, false);
   assert.equal(h.$('btn-batch-save').disabled, false);
@@ -2278,35 +2280,38 @@ test('back on an earlier image, background removal takes its colour from that im
   assert.equal(h.$('mat-info').textContent, 'The colour to remove is taken from the border of the layer.');
 });
 
-test('a cancelled save does not count as saved', async () => {
+test('a cancelled export or save does not count as saved', async () => {
   const h = start();
   await h.open();
   h.drag([[10, 10], [20, 10]]);
-  h.window.showSaveFilePicker = async () => { const err = new Error('closed'); err.name = 'AbortError'; throw err; };
+  h.key('E', { ctrlKey: true, shiftKey: true });
+  await settle();
+  assert.equal(h.status(), 'Export cancelled');
+  assert.equal(h.app.unsaved(), true);
   h.key('s', { ctrlKey: true });
   await settle();
   assert.equal(h.status(), 'Save cancelled');
+  assert.deepEqual(h.project.asked, [{ title: 'Save to which project?' }]);
   assert.equal(h.app.unsaved(), true);
-  const written = [];
-  h.window.showSaveFilePicker = async (options) => ({
-    name: options.suggestedName,
-    createWritable: async () => ({ write: async (blob) => { written.push(blob); }, close: async () => {} }),
-  });
-  h.key('s', { ctrlKey: true });
+  assert.equal(h.state.busy, false);
+  h.kajiba.answers.save = 'C:\\Users\\anna\\Pictures\\pic-edit.png';
+  h.key('E', { ctrlKey: true, shiftKey: true });
   await settle();
-  assert.match(h.status(), /^Saved pic-edit\.png/);
-  assert.equal(written.length, 1);
+  assert.match(h.status(), /^Exported pic-edit\.png \(100 × 80, /);
+  assert.ok(h.kajiba.get('C:\\Users\\anna\\Pictures\\pic-edit.png'));
   assert.equal(h.app.unsaved(), false);
 });
 
 test('a format the browser cannot write is an error, not a file of another kind', async () => {
   const h = start();
   await h.open();
-  h.type('save-format', 'webp');
+  h.type('export-format', 'webp');
   h.blobs.type = 'image/png';
-  h.key('s', { ctrlKey: true });
+  h.kajiba.answers.save = '/out/pic-edit.webp';
+  h.key('E', { ctrlKey: true, shiftKey: true });
   await settle();
-  assert.equal(h.status(), 'Error: Could not save: This browser cannot write WebP images');
+  assert.equal(h.status(), 'Error: Could not export: This browser cannot write WebP images');
+  assert.equal(h.kajiba.get('/out/pic-edit.webp'), null, 'nothing written');
   assert.equal(h.app.unsaved(), false, 'nothing was changed after opening');
 });
 
@@ -2337,33 +2342,17 @@ test('undo steps that fall off give their pixels back', async () => {
 test('Save each layer writes nothing when every free name is taken', async () => {
   const h = start();
   await openFramed(h, 'figure.png');
-  const taken = ['figure.png'];
-  for (let n = 2; n < 10000; n++) taken.push('figure-' + n + '.png');
-  const folder = fakeFolder(taken);
-  h.window.showDirectoryPicker = async () => folder;
+  h.kajiba.put('/out/figure.png', 'old');
+  for (let n = 2; n < 10000; n++) h.kajiba.put('/out/figure-' + n + '.png', 'old');
+  h.kajiba.answers.folder = '/out';
   h.click('btn-save-layers');
   await settle();
-  assert.deepEqual(folder.written, []);
-  assert.match(h.status(), /^Error: Could not save the layers: .*figure/);
+  assert.equal(h.kajiba.list('/out').length, 9999, 'nothing written');
+  assert.match(h.status(), /^Error: Could not save the layers: Every name from figure\.png to figure-9999\.png is taken/);
   assert.equal(h.state.busy, false);
 });
 
 // ---------- stage 2: shortcuts from the table, filters on their own thread ----------
-
-test('without a save dialog, Save and Save each layer hand the files over as downloads', async () => {
-  const h = start();
-  const made = [];
-  h.globals.URL.createObjectURL = (blob) => { made.push(blob); return 'blob:' + made.length; };
-  await openFramed(h, 'figure.png');
-  h.click('btn-save');
-  await settle();
-  assert.equal(made.length, 1, 'one download');
-  assert.equal(made[0].type, 'image/png');
-  assert.match(h.status(), /^Saved figure-edit\.png \(60 × 40, /);
-  h.click('btn-save-layers');
-  await settle();
-  assert.equal(made.length, 2, 'Save each layer without a folder picker downloads too');
-});
 
 const near = (a, b) => Math.abs(a - b) < 1e-9;
 
