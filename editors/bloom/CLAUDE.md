@@ -192,6 +192,10 @@ ES-moduler), eftersom node-testerna läser samma filer.
   eget hårkors satt en punkt nedåt höger om ringens mitt vid 150 % (John, 2026-11-22; ringen var
   uppmätt rätt). Där ett drag inte ändrar något (`Select.paints`: utanför markeringen, ett dolt
   lager) är markören not-allowed och ingen ring ritas (`tests/cursor.e2e.test.js`).
+- **Edit > Invert och Fill with brush colour** (John, 2026-11-22) är `Adjust.invert` och `Adjust.fill`
+  (Keep the shape behåller varje pixels alfa) genom `changeLayer`, och blandas in i markeringen med
+  `putWithin`, samma väg som Light and colour. De ligger i Edit-menyn för att högerpanelen inte har
+  plats för en rad till.
 - **Compare (H) är bara en blick** (`peek`); allt som arbetar på bilden släcker den först.
 - **Masken är det aktiva lagrets alfa**; "New mask layer" är ett vanligt lager med namnet Mask.
 - Reset all går att ta tillbaka med Redo tills något annat görs (`droppedAdjust`). En åtgärd som inte

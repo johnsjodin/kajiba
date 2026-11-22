@@ -545,6 +545,7 @@
     $('btn-batch-save').disabled = state.busy || batchFiles.length === 0;
     for (const id of ['btn-fx-apply', 'btn-fx-reset', 'btn-fx-compare']) $(id).disabled = state.busy || !shownIs('filter');
     $('btn-copy').disabled = none;
+    for (const id of ['btn-invert', 'btn-fill', 'fill-keep']) $(id).disabled = none;
     // Opening needs nothing open; saving and exporting need a picture.
     for (const id of ['btn-file-open', 'btn-project-open']) $(id).disabled = state.busy;
     for (const id of ['btn-project-save', 'btn-project-save-as', 'btn-file-export']) $(id).disabled = none;
@@ -1638,32 +1639,60 @@
 
   // The layer as the changes worked out last make it.
   function drawAdjust() {
-    const ctx = state.pix.get(adjust.layerId).getContext('2d');
-    if (state.sel) {
-      // Inside the selection the changed layer, outside it the layer as it
-      // was, and across a soft edge a mix of the two: the layer with the
-      // selection cut out of it, plus the changed layer cut to the selection.
-      // (Laying the one over the other would not do: a change that makes
-      // pixels see-through would let the old ones show through.)
-      if (selTmp.width !== state.doc.width || selTmp.height !== state.doc.height) {
-        selTmp.width = state.doc.width;
-        selTmp.height = state.doc.height;
-      }
-      selTmp.getContext('2d').putImageData(adjust.out, 0, 0);
-      maskCanvas(selTmp, false);
-      ctx.save();
-      ctx.globalCompositeOperation = 'copy';
-      ctx.drawImage(state.snaps.get(adjust.layerId).canvas, 0, 0);
-      ctx.globalCompositeOperation = 'destination-out';
-      ctx.drawImage(selMask(), 0, 0);
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.drawImage(selTmp, 0, 0);
-      ctx.restore();
-    } else {
-      ctx.putImageData(adjust.out, 0, 0);
-    }
+    putWithin(state.pix.get(adjust.layerId).getContext('2d'), adjust.out, state.snaps.get(adjust.layerId).canvas);
     touch();
   }
+
+  // Puts the changed pixels `image` (ImageData) on a layer (`ctx`). With a
+  // selection: inside it the changed layer, outside it the layer as it was
+  // (`before`, a canvas), and across a soft edge a mix of the two: the layer
+  // with the selection cut out of it, plus the changed layer cut to the
+  // selection. (Laying the one over the other would not do: a change that
+  // makes pixels see-through would let the old ones show through.)
+  function putWithin(ctx, image, before) {
+    if (!state.sel) {
+      ctx.putImageData(image, 0, 0);
+      return;
+    }
+    if (selTmp.width !== state.doc.width || selTmp.height !== state.doc.height) {
+      selTmp.width = state.doc.width;
+      selTmp.height = state.doc.height;
+    }
+    selTmp.getContext('2d').putImageData(image, 0, 0);
+    maskCanvas(selTmp, false);
+    ctx.save();
+    ctx.globalCompositeOperation = 'copy';
+    ctx.drawImage(before, 0, 0);
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.drawImage(selMask(), 0, 0);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.drawImage(selTmp, 0, 0);
+    ctx.restore();
+  }
+
+  // Changes the active layer's pixels with `make(src, dst)` (a rule of
+  // adjust.js), inside the selection if there is one, as one undo step:
+  // Invert and Fill (Edit menu). `label` names the step and the status line.
+  function changeLayer(label, make) {
+    if (!begin()) return;
+    const layer = Layers.activeLayer(state.doc);
+    if (!layer.visible) {
+      setStatus(layer.name + ' is hidden. Show it to change it', true);
+      return;
+    }
+    const canvas = state.pix.get(layer.id);
+    const ctx = canvas.getContext('2d');
+    const { width, height } = state.doc;
+    const src = ctx.getImageData(0, 0, width, height);
+    const out = ctx.createImageData(width, height);
+    make(src.data, out.data);
+    putWithin(ctx, out, state.sel ? copyCanvas(canvas) : null);
+    commit(label, [layer.id]);
+    setStatus(label + (state.sel ? ' inside the selection' : '') + ' on ' + layer.name);
+  }
+
+  const invertLayer = () => changeLayer('Invert', (src, dst) => Adjust.invert(src, dst));
+  const fillLayer = () => changeLayer('Fill with ' + state.color, (src, dst) => Adjust.fill(src, dst, state.color, $('fill-keep').checked));
 
   // One redraw per frame, however fast a slider is dragged.
   function queueAdjust() {
@@ -3048,6 +3077,8 @@
   $('btn-undo').addEventListener('click', undo);
   $('btn-redo').addEventListener('click', redo);
   $('btn-copy').addEventListener('click', copyImage);
+  $('btn-invert').addEventListener('click', invertLayer);
+  $('btn-fill').addEventListener('click', fillLayer);
   $('export-format').addEventListener('change', () => {
     renderBatch();
     renderControls();
@@ -3233,6 +3264,8 @@
     if (act === 'undo' && !text) return go(undo);
     if (act === 'copy' && !typing(ev) && !String(window.getSelection())) return go(copyImage);
     if (act === 'selectAll' && !typing(ev)) return go(selectAll);
+    if (act === 'invert' && !typing(ev)) return go(invertLayer);
+    if (act === 'fill' && !typing(ev)) return go(fillLayer);
     if (act === 'deselect' && !typing(ev)) return go(deselect);
     if (act === 'fit') return go(fit);
     if (act === 'actualSize') return go(() => zoomTo(1));

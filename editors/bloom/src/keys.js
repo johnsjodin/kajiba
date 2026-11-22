@@ -22,6 +22,8 @@
     copy: { keys: ['Ctrl+C'], does: 'Copy the picture' },
     // The browser's paste event does the pasting; the key is here for the help and the clash test.
     paste: { keys: ['Ctrl+V'], does: 'Paste a picture' },
+    invert: { keys: ['Ctrl+I'], does: 'Invert the colours of the active layer' },
+    fill: { keys: ['Shift+Backspace'], does: 'Fill the active layer with the brush colour (Krita)' },
     selectAll: { keys: ['Ctrl+A'], does: 'Select all' },
     deselect: { keys: ['Ctrl+D'], does: 'Deselect' },
     fit: { keys: ['Ctrl+0'], does: 'Show the whole picture' },
