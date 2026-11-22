@@ -28,7 +28,7 @@
         <li><a href="#ref-canvas">Canvas</a></li>
         <li><a href="#ref-crop">Crop</a></li>
         <li><a href="#ref-batch">Many files</a></li>
-        <li><a href="#ref-header">The top bar</a></li>
+        <li><a href="#ref-header">Edit, and the rest of the top bar</a></li>
         <li><a href="#ref-layers">Layers</a></li>
         <li><a href="#ref-layer">Active layer</a></li>
         <li><a href="#ref-tools">The toolbar and tools</a></li>
@@ -86,9 +86,9 @@
 <p><b>Shown first, applied after.</b> Four things work the same way: <span class="ui">Light and colour</span>, <span class="ui">Background</span>, <span class="ui">Filters</span> and <span class="ui">Move, turn and scale</span>. The picture shows the change the moment you move a slider or type a number, but the change is not part of the layer yet. Apply (or <kbd>Enter</kbd>) makes it part of the layer, as one step that Undo can take back. Reset or Cancel (or <kbd>Escape</kbd>, or <kbd>Ctrl</kbd>+<kbd>Z</kbd>) drops it. If you go on to do something else to the picture (paint, crop, pick another layer, save the project, export, copy), the change is applied first, as a step of its own, so that what you see is always what you get.</p>
 
 <h3 id="ref-file">File</h3>
-<p>The first menu in the top bar: pictures in, the project, and the finished picture out. The line at the bottom of the menu says where Save project and Export go. The most used of these are also buttons in the top bar: <span class="ui">Open file</span>, <span class="ui">Save project</span> and <span class="ui">Export</span>.</p>
+<p>The first menu in the menu bar: pictures in, the project, and the finished picture out. Each command shows its shortcut on the right. Under Export are the format and quality it writes, and the line at the bottom says where Save project and Export go.</p>
 <dl class="ref">
-  <dt data-for="btn-file-open btn-open">Open file</dt>
+  <dt data-for="btn-file-open">Open file</dt>
   <dd>Opens a picture file as a new picture, in place of the one that is open (Undo brings the old one back) (<kbd>Ctrl</kbd>+<kbd>O</kbd>). Kajiba's file dialog shows PNG, JPEG, WebP, GIF, BMP and AVIF. If you pick several files, the first becomes the picture and the others become layers on top of it, each named after its file. Dropping files on the page is different in one way: with a picture already open, every dropped file becomes a new layer. The file itself is never changed, and Bloom remembers where it came from: the project notes it, but does not copy it in.
     <p class="example"><b>Example:</b> open <code>00042-1874.png</code> from the image generator's folder: the picture is called 00042-1874, and so is its layer. Drop <code>anna-smile.png</code> on the page and it lies on top, as a layer called anna-smile.</p></dd>
 
@@ -96,7 +96,7 @@
   <dd>Asks which project, from the projects folder, and opens the picture saved in it: every layer with its pixels, its name, whether it shows, its opacity and blend mode, in the same order, with the same layer active (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd>). It is one step that Undo takes back. The project is then the one Save project and Export go to. If a layer's file in the project is missing, has been changed since the save, is not a picture or has another size, the line at the bottom says which, in red; the rest opens, and a missing layer is left empty. A project with no picture saved in it yet is said too.
     <p class="example"><b>Example:</b> <i>Opened the project Ada laughing: 3 layers, 832 × 1216.</i> If someone painted on <code>layers/eyes.png</code> in another program: <i>layers/eyes.png has changed since the project was saved; eyes shows it as it is now.</i></p></dd>
 
-  <dt data-for="btn-project-save btn-save-project">Save project</dt>
+  <dt data-for="btn-project-save">Save project</dt>
   <dd>Saves the work so that it can go on later (<kbd>Ctrl</kbd>+<kbd>S</kbd>): every layer as a PNG file of its own in the project's <code>image/layers</code> folder, named after the layer, and <code>image/project.json</code> with the picture's size, the layers' order and settings, and for every layer file its size and a fingerprint, so that a file changed afterwards is noticed. A layer's file holds its own pixels, whatever its opacity or whether it shows. The files are replaced at each save, and the file of a layer that has been removed goes. The first time, with no project, it asks for one: pick one in the list or type the name of a new one. If the project you pick already has a picture saved in it, Bloom asks before it replaces it. Leaving Bloom after a save does not ask about unsaved work.
     <p class="example"><b>Example:</b> a picture opened from <code>00042-1874.png</code> with a layer called eyes, saved in the project Ada laughing, gives <code>image/layers/00042-1874.png</code>, <code>image/layers/eyes.png</code> and <code>image/project.json</code>.</p></dd>
 
@@ -104,8 +104,8 @@
   <dd>Like Save project, but it always asks for the project, so the work can go into another or a new one; Bloom then goes on in that one (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>). The project you came from keeps what was saved in it.
     <p class="example"><b>Example:</b> Ada laughing is done, and Ada blinking should start from the same picture: Save project as, type <i>Ada blinking</i>, and change the eyes there.</p></dd>
 
-  <dt data-for="btn-file-export btn-export">Export</dt>
-  <dd>Writes the finished picture as one file, all layers that show merged, in the format and quality beside the Export button (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>). With a project it goes straight into the project's <code>image</code> folder, without a dialog; with none it asks where. It is named after the picture with <code>-edit</code> added, and never written over another file: if the name is taken, a number is added. The layers are not in the exported file: that is what Save project is for.
+  <dt data-for="btn-file-export">Export</dt>
+  <dd>Writes the finished picture as one file, all layers that show merged, in the format and quality under it (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>). With a project it goes straight into the project's <code>image</code> folder, without a dialog; with none it asks where. It is named after the picture with <code>-edit</code> added, and never written over another file: if the name is taken, a number is added. The layers are not in the exported file: that is what Save project is for.
     <p class="example"><b>Example:</b> in the project Ada laughing, the picture 00042-1874 is exported as <code>image/00042-1874-edit.png</code>, and the next export as <code>image/00042-1874-edit-2.png</code>.</p></dd>
 </dl>
 
@@ -173,13 +173,14 @@
     <p class="example"><b>Example:</b> twenty pictures of the same character, 1024 × 1024, where only the head is needed: open one, drag a rectangle round the head (say 400 × 400 at 310, 90), tick the box, and every file is cut to the same place.</p></dd>
 
   <dt data-for="btn-batch-save">Save the files</dt>
-  <dd>Asks for a folder, then does the job file by file and writes each result there under the file's own name. The format and quality are the ones beside <span class="ui">Export</span> in the top bar. Nothing in the folder is overwritten: if <code>anna.png</code> is already there, the new one is called <code>anna-2.png</code>. A file that could not be read is skipped and named in the line at the bottom. It always asks for the folder, also in a project: the files are not the project's picture.
+  <dd>Asks for a folder, then does the job file by file and writes each result there under the file's own name. The format and quality are the ones under <span class="ui">Export</span> in the File menu. Nothing in the folder is overwritten: if <code>anna.png</code> is already there, the new one is called <code>anna-2.png</code>. A file that could not be read is skipped and named in the line at the bottom. It always asks for the folder, also in a project: the files are not the project's picture.
     <p class="example"><b>Example:</b> to turn a folder of PNG files into WebP without changing their size: set <span class="ui">Export as</span> to WebP, Scale to Not at all, and save the files into a new folder.</p></dd>
 </dl>
-<p>The files are saved in the format in the list beside Export. That list can be changed with or without a picture open.</p>
+<p>The files are saved in the format chosen under Export in the File menu. It can be changed with or without a picture open.</p>
 
-<h3 id="ref-header">The top bar</h3>
-<p>After the menus, the top bar shows the project Bloom works in (or <i>No project</i>), then the picture's name, its size and how many layers it has, for example <i>Ada laughing</i> and <i>anna, 1024 × 1024, 2 layers</i>. <span class="ui">Open file</span>, <span class="ui">Save project</span> and <span class="ui">Export</span> do what they do in the <a href="#ref-file">File</a> menu.</p>
+<h3 id="ref-header">Edit, and the rest of the top bar</h3>
+<p>The menu bar is <span class="ui">File</span>, <span class="ui">Edit</span>, <span class="ui">Image</span>, <span class="ui">Canvas</span>, <span class="ui">Crop</span>, <span class="ui">Many files</span> and <b>Help</b>. <kbd>Alt</kbd> and the underlined letter open a menu, as in any Windows program; in a menu the arrow keys go from command to command and from menu to menu, and <kbd>Escape</kbd> closes it. After the menus, the top bar shows the project Bloom works in (or <i>No project</i>), then the picture's name, its size and how many layers it has, for example <i>Ada laughing</i> and <i>anna, 1024 × 1024, 2 layers</i>.</p>
+<p>The <span class="ui">Edit</span> menu:</p>
 <dl class="ref">
   <dt data-for="btn-paste">Paste</dt>
   <dd>Takes a picture from the clipboard (<kbd>Ctrl</kbd>+<kbd>V</kbd> does the same). With no picture open it becomes the picture. With one open it becomes a new layer called Pasted image, placed in the middle at its own size; if it is larger than the canvas, what sticks out is cut off, so extend the canvas first if you need the room.
@@ -638,7 +639,8 @@
   <tr><td>Mouse wheel, <kbd>Ctrl</kbd>+wheel</td><td>Zoom in smaller steps, around the pointer. A pinch on a touchpad counts as <kbd>Ctrl</kbd>+wheel, so it zooms too.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>0</kbd>, <kbd>Ctrl</kbd>+<kbd>1</kbd></td><td>Show the whole picture, show it at 100%.</td></tr>
   <tr><td><kbd>Space</kbd>, held</td><td>Drag to move the view. With the pointer away from the picture, Space instead presses the button or ticks the box that has the focus.</td></tr>
-  <tr><td><kbd>F1</kbd></td><td>Open this page.</td></tr>
+  <tr><td><kbd>Alt</kbd>+<kbd>F</kbd>, <kbd>Alt</kbd>+<kbd>E</kbd>, <kbd>Alt</kbd>+<kbd>I</kbd>, <kbd>Alt</kbd>+<kbd>C</kbd>, <kbd>Alt</kbd>+<kbd>R</kbd>, <kbd>Alt</kbd>+<kbd>M</kbd></td><td>Open the File, Edit, Image, Canvas, Crop or Many files menu. In it, the up and down arrow keys go from command to command, left and right to the next menu, and <kbd>Escape</kbd> closes it. Alt on its own does nothing, so <kbd>Alt</kbd>+wheel still changes the brush.</td></tr>
+  <tr><td><kbd>F1</kbd>, <kbd>Alt</kbd>+<kbd>H</kbd></td><td>Open this page.</td></tr>
 </table>
 <p>The letter keys are tools only while a picture is open and you are not typing in a box or choosing in a list. A click on the picture takes the cursor out of a box, so the keys mean the picture again.</p>
 <p>With the mouse: dragging with the middle button (the wheel pressed down) moves the view. Rest the pointer on any button, box, slider or heading to read what it does.</p>

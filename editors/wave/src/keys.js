@@ -10,6 +10,10 @@
   const WAVE_KEYS = {
     ...Keys.COMMON,
     ...Keys.FILES,
+    ...Keys.MENUS,
+    menuGenerate: Keys.menu('Generate', 'G'),
+    menuChannels: Keys.menu('Channels', 'C'),
+    menuSplit: Keys.menu('Split', 'S'),
     play: { keys: ['Space'], does: 'Play or stop' },
     start: { keys: ['Home', 'Up'], does: 'The cursor to the start of the sound' },
     end: { keys: ['End', 'Down'], does: 'The cursor to the end of the sound' },

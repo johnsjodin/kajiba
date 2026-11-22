@@ -16,7 +16,14 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
 - `shared/`: det editorerna och startsidan delar. `session.js` (rena regler om projektet: adressen,
   ersätta, ångra över Open project, rubrikens etikett, vilken editor en fil hör till),
   `project-ui.js` (projektrutan och ersättningsrutan), `prints.js` (fingeravtryck), `history.js`,
-  `keys.js`, `help.js` (hjälpfönstrets Close help), `kajiba.css` (det som ska se lika ut i alla tre).
+  `keys.js`, `help.js` (hjälpfönstrets Close help), `kajiba.css` (det som ska se lika ut i alla tre),
+  `menubar.js` (menyraden), `number-box.js` (sifferrutorna).
+- **Menyraden** (John, 2026-11-22: filkommandon hör hemma i menyraden, "det här är ju vår app"):
+  överst i varje editor `#menus` med File, Edit, editorns egna menyer och Help sist. Fil- och
+  redigeringskommandon finns bara där och som kortkommandon, aldrig som knappar i sidhuvudet
+  (`tests/menus.test.js`). Alt+bokstav öppnar en meny (`data-access`, samma bokstav i editorns
+  tabell som `Keys.menu`), pilarna går i den, Escape stänger. En ensam Alt gör ingenting, så Blooms
+  Alt+mushjul fungerar; därför är det inte Windows egen menyrad.
   En regel som gäller alla tre editorerna skrivs här en gång, inte i varje editor.
 - **Hjälpen** öppnas i ett fönster per editor (`main/main.js`, `helpOf` i `paths.js`); F1 igen
   visar samma fönster, och ett hjälpfönster går aldrig vidare till en editor.

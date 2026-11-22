@@ -566,6 +566,7 @@
     $('export-scale').disabled = none || !kind.scaled;
     $('export-format').disabled = state.busy;
     $('btn-export').disabled = none || !!problem;
+    $('btn-file-export').disabled = $('btn-export').disabled; // the File menu's Export is the same command
     $('export-info').textContent = !n ? 'The whole sequence, at the frame rate above.' : problem || kind.info(n);
     trimShown = '';
     listShows = -1; // the list was rebuilt
@@ -1766,6 +1767,7 @@
 
   $('btn-copy-frame').addEventListener('click', copyFrame);
   $('btn-export').addEventListener('click', () => (EXPORTS[$('export-format').value] || EXPORTS.mp4).run());
+  $('btn-file-export').addEventListener('click', () => $('btn-export').click());
   $('export-format').addEventListener('change', renderAll);
   $('export-scale').addEventListener('change', renderAll);
 

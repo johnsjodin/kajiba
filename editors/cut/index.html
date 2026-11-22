@@ -12,24 +12,35 @@
 <header>
   <a id="btn-home" class="kajiba-home" href="../../launcher/index.html" title="Back to the Kajiba start page, where you pick an editor">Kajiba</a>
   <h1>Cut</h1>
+  <nav id="menus" aria-label="File, Edit and Help" data-dismiss="outside">
+    <details class="menu" name="menu" id="menu-file" data-access="f">
+      <summary title="Open clips or a project, save the project, export (Alt+F)"><span class="ak">F</span>ile</summary>
+      <div class="menu-panel">
+        <p class="group-label">File</p>
+        <button id="btn-open" class="menu-item" data-key="Ctrl+O" title="Add video files to the end of the sequence, or open a project file from the Video Editor. Dropping files on the page does the same (Ctrl+O)">Open file</button>
+        <button id="btn-open-project" class="menu-item" data-key="Ctrl+Shift+O" title="Open a project from the projects folder: its clips and everything done to them (Ctrl+Shift+O)">Open project</button>
+        <button id="btn-save-project" class="menu-item" data-key="Ctrl+S" title="Save the sequence to the current project, with a copy of every clip's video file. Without a project it asks for one first (Ctrl+S)">Save project</button>
+        <button id="btn-save-project-as" class="menu-item" data-key="Ctrl+Shift+S" title="Save the sequence to another project, or a new one (Ctrl+Shift+S)">Save project as</button>
+        <button id="btn-file-export" class="menu-item" data-key="Ctrl+Shift+E" title="Export in the format chosen under Export on the right: into the project, or where you pick when there is none (Ctrl+Shift+E)">Export</button>
+      </div>
+    </details>
+    <details class="menu" name="menu" id="menu-edit" data-access="e">
+      <summary title="Undo, redo, and copy the frame shown (Alt+E)"><span class="ak">E</span>dit</summary>
+      <div class="menu-panel">
+        <p class="group-label">Edit</p>
+        <button id="btn-undo" class="menu-item" data-key="Ctrl+Z" title="Undo (Ctrl+Z)">Undo</button>
+        <button id="btn-redo" class="menu-item" data-key="Ctrl+Y" title="Redo (Ctrl+Y or Ctrl+Shift+Z)">Redo</button>
+        <button id="btn-copy-frame" class="menu-item" data-key="Ctrl+C" title="Copy the frame shown to the clipboard (Ctrl+C)">Copy frame</button>
+      </div>
+    </details>
+    <a id="btn-help" class="menu-link" data-access="h" href="help.html" target="_blank" rel="noopener" title="What every control does, with worked examples. Opens in a window of its own (F1 or Alt+H)"><span class="ak">H</span>elp</a>
+  </nav>
   <span id="project-name" title="No project yet: Save project asks for one, Export asks where. Pick one on the start page or with Open project.">No project</span>
   <span id="file-name">No clips loaded</span>
   <div class="spacer"></div>
-  <button id="btn-open" class="primary" title="Add video files to the end of the sequence, or open a project file from the Video Editor. Dropping files on the page does the same (Ctrl+O)">Open file</button>
-  <button id="btn-undo" title="Undo (Ctrl+Z)">Undo</button>
-  <button id="btn-redo" title="Redo (Ctrl+Y or Ctrl+Shift+Z)">Redo</button>
-  <span class="divider"></span>
-  <button id="btn-open-project" title="Open a project from the projects folder: its clips and everything done to them (Ctrl+Shift+O)">Open project</button>
-  <button id="btn-save-project" title="Save the sequence to the current project, with a copy of every clip's video file. Without a project it asks for one first (Ctrl+S)">Save project</button>
-  <button id="btn-save-project-as" title="Save the sequence to another project, or a new one (Ctrl+Shift+S)">Save project as</button>
-  <span class="divider"></span>
-  <button id="btn-copy-frame" title="Copy the frame shown to the clipboard (Ctrl+C)">Copy frame</button>
-  <span class="divider"></span>
   <label for="fps" title="Frames per second, for playback and for every export. It starts as the first clip's own rate.">Frame rate</label>
   <input id="fps" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="120" step="any" value="16" title="Frames per second, for playback and for every export. It starts as the first clip's own rate.">
   <span class="unit">fps</span>
-  <span class="divider"></span>
-  <a id="btn-help" class="button" href="help.html" target="_blank" rel="noopener" title="What every control does, with worked examples. Opens in a window of its own (F1)">Help</a>
 </header>
 
 <main>
@@ -213,6 +224,7 @@
 <script src="../../shared/keys.js"></script>
 <script src="src/keys.js"></script>
 <script src="../../shared/number-box.js"></script>
+<script src="../../shared/menubar.js"></script>
 <script src="../../shared/session.js"></script>
 <script src="../../shared/prints.js"></script>
 <script src="../../shared/project-ui.js"></script>

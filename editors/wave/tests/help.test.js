@@ -140,8 +140,8 @@ test('most entries have an example', () => {
 });
 
 test('the page opens the help: a Help link last in the header, and F1', () => {
-  assert.match(page, /<a\b[^>]*\bid="btn-help"[^>]*\bhref="help\.html"[^>]*\btarget="_blank"[^>]*>Help<\/a>\s*<\/header>/);
-  assert.deepStrictEqual(require('../src/keys.js').WAVE_KEYS.help.keys, ['F1']);
+  assert.match(page, /<a\b[^>]*\bid="btn-help"[^>]*\bhref="help\.html"[^>]*\btarget="_blank"[^>]*><span class="ak">H<\/span>elp<\/a>\s*<\/nav>/, 'last in the menu bar');
+  assert.deepStrictEqual(require('../src/keys.js').WAVE_KEYS.help.keys, ['F1', 'Alt+H']);
   assert.match(read('src/app.js'), /Keys\.action\(KEYS, ev\) !== 'help'\) return;\s*ev\.preventDefault\(\);\s*\$\('btn-help'\)\.click\(\);/);
 });
 

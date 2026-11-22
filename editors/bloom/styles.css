@@ -182,42 +182,14 @@ details.sub > summary { font-weight: 600; padding: 2px 0; }
 .fold.fill { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .fold.fill > .group-body { flex: 1; min-height: 0; }
 
-/* The menus in the header: one open at a time, each a small panel over the
-   top left corner of the view, clear of an image that is shown whole. */
-#menus { display: flex; gap: 4px; margin-left: 8px; }
-details.menu > summary {
-  height: var(--control-h);
-  line-height: calc(var(--control-h) - 2px);
-  padding: 0 10px;
-  border: 1px solid var(--control-border);
-  border-radius: 5px;
-  background: var(--panel-2);
-  font-weight: 400;
-  list-style: none;
-}
-details.menu > summary::-webkit-details-marker { display: none; }
-details.menu > summary::after { content: " ▾"; color: var(--muted); }
-details.menu > summary:hover { color: var(--text); border-color: var(--accent); }
-details.menu[open] > summary { border-color: var(--accent); box-shadow: inset 0 -3px 0 var(--accent); }
-.menu-panel {
+/* The menu bar is shared/kajiba.css's. Bloom's panels lie over the top left
+   corner of the view, clear of an image that is shown whole. */
+#menus .menu-panel {
   position: fixed;
   top: 100px;
   left: 308px; /* the left panel and the stage's padding, and a little air */
-  z-index: 5;
   width: 260px;
-  padding: 10px;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  align-items: flex-start;
 }
-
-/* The File menu's commands: one under the other, as wide as the menu. */
-.menu-item { align-self: stretch; text-align: left; }
 
 .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: flex-end; }
 .panel button { padding: 0 8px; }

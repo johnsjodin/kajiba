@@ -11,6 +11,7 @@
   const TABLE = {
     ...Keys.COMMON,
     ...Keys.FILES,
+    ...Keys.MENUS,
     play: { keys: ['Space'], does: 'Play or stop' },
     prevFrame: { keys: ['Left'], does: 'One frame back' },
     nextFrame: { keys: ['Right'], does: 'One frame forward' },
@@ -45,6 +46,7 @@
     'btn-save-project': 'saveProject',
     'btn-save-project-as': 'saveProjectAs',
     'btn-export': 'export',
+    'btn-file-export': 'export',
   };
 
   // The end of a hover text that names the action's keys: " (Ctrl+Y or Ctrl+Shift+Z)".

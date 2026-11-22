@@ -105,7 +105,7 @@ test('the help has worked examples: several workflows, each with numbered steps'
 
 test('the page opens the help: a Help link in the header, and F1', () => {
   assert.match(page, /<a\b[^>]*\bid="btn-help"[^>]*\bhref="help\.html"[^>]*\btarget="_blank"/);
-  assert.deepStrictEqual(TABLE.help.keys, ['F1']);
+  assert.deepStrictEqual(TABLE.help.keys, ['F1', 'Alt+H']);
   assert.match(read('src/app.js'), /action === 'help'\) \{[^}]*\$\('btn-help'\)\.click\(\)/);
 });
 

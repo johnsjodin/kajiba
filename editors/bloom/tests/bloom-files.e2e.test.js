@@ -134,7 +134,8 @@ test('Bloom\'s files and projects in the real app', { skip }, async (t) => {
   await t.test('Export and Save each layer go into the project, never over a file', async () => {
     await page.keyboard.press('Control+Shift+E');
     await waitStatus(/^Exported 00042-1874-edit\.png into Ada laughing \(64 × 48, /);
-    await page.click('#btn-export');
+    await page.click('#menu-file > summary'); // the command is in the File menu, as a hand would reach it
+    await page.click('#btn-file-export');
     await waitStatus(/^Exported 00042-1874-edit-2\.png into Ada laughing/);
     await press('btn-save-layers');
     await waitStatus(/^Saved 2 layers into Ada laughing: 00042-1874\.png, eyes\.png$/);
@@ -171,7 +172,8 @@ test('Bloom\'s files and projects in the real app', { skip }, async (t) => {
   await t.test('with no project: Save project into another project\'s picture asks first, Export and Save each layer ask where', async () => {
     await page.goto('kajiba://app/editors/bloom/index.html');
     await answerDialogs(app, { paths: [source] });
-    await page.click('#btn-open');
+    await page.click('#menu-file > summary');
+    await page.click('#btn-file-open');
     await waitStatus(/^Opened 00042-1874\.png/);
     const before = fs.readFileSync(path.join(ADA, 'project.json'), 'utf8');
     await page.keyboard.press('Control+S');

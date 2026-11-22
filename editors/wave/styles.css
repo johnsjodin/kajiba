@@ -190,44 +190,7 @@ summary { cursor: pointer; user-select: none; border-radius: 5px; }
 /* The name of a chosen file: cut with an ellipsis, the whole name in the tooltip. */
 .file-label { flex: 1; min-width: 0; line-height: var(--control-h); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* The menus in the header: one open at a time, each a small panel under its button. */
-#menus { display: flex; gap: 4px; }
-details.menu { position: relative; }
-details.menu > summary {
-  height: var(--control-h);
-  line-height: calc(var(--control-h) - 2px);
-  padding: 0 10px;
-  border: 1px solid var(--control-border);
-  border-radius: 5px;
-  background: var(--panel-2);
-  font-weight: 400;
-  list-style: none;
-  white-space: nowrap;
-}
-details.menu > summary::-webkit-details-marker { display: none; }
-details.menu > summary::after { content: " \25BE"; color: var(--muted); }
-details.menu > summary:hover { color: var(--text); border-color: var(--accent); }
-details.menu[open] > summary {
-  border-color: var(--accent);
-  box-shadow: inset 0 -3px 0 var(--accent);
-  background: color-mix(in srgb, var(--accent) 18%, var(--panel-2));
-}
-.menu-panel {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  z-index: 5;
-  width: 270px;
-  padding: 10px;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  align-items: flex-start;
-}
+/* The menu bar is shared/kajiba.css's. */
 
 .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: flex-end; }
 .row > label.check { flex-direction: row; align-items: center; gap: 6px; font-size: 14px; }

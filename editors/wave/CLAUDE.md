@@ -51,10 +51,10 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
 
 - **Volume ligger i sidhuvudet med avsikt** (John). Det sällsynta är menyer i sidhuvudet
   (`details.menu`, en öppen åt gången: File, Generate, Channels, Split).
-- **Filerna ligger i File-menyn** (Open file, Open project, Save project, Save project as; Export
-  är knapparna i högerpanelen, Ctrl+Shift+E är WAV). Knappar för dem fick inte plats på en rad i
-  Johns fönster (2026-11-22: sidhuvudet bröts till två rader); med menyn är 38 px kvar. Projektets
-  namn (`#project-name`, fast bredd) står före filnamnet. Ett nytt element i sidhuvudet: mät igen.
+- **Menyraden** (svitens, se Kajibas `CLAUDE.md`): File (Open file, Open project, Save project, Save
+  project as, Export WAV), Edit (Undo, Redo), Generate, Channels, Split och Help sist; Alt+F, E, G,
+  C, S, H. Export finns också som WAV- och MP3-knapparna i högerpanelen. Efter menyerna kommer
+  projektets namn (fast bredd), filnamnet och "Applies to". Ett nytt element i sidhuvudet: mät igen.
 - **Allt till och från disken går genom huvudprocessen** (`window.kajiba`, `main/preload.js`), aldrig
   `<input type=file>`, nedladdning eller File System Access. Sökvägen följer med det som öppnats
   (`state.source = { path, entry }`) och hör till ångra-steget, så att Save project kopierar in rätt fil.

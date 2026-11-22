@@ -1,0 +1,130 @@
+// The menu bar every editor has at the top (#menus: details.menu, and the
+// Help link last), working as a menu bar does in a Windows program (John,
+// 2026-11-22: "vanliga snabbtangenter"):
+//
+// - Alt and a menu's letter (its data-access) opens it with the focus on its
+//   first command; the letters are underlined while Alt is down. A link (Help)
+//   is followed. A lone Alt does nothing, so Bloom's Alt+wheel keeps working.
+// - In an open menu, Up and Down go from command to command, Left and Right to
+//   the menu before or after, and Escape closes it with the focus back on its
+//   heading. Only while the focus is on a heading or a command: a box in a menu
+//   keeps its own keys.
+// - A command (.menu-item) closes its menu once it is clicked.
+// - With an open menu, pointing at another heading opens that one instead.
+// - With data-dismiss="outside" on #menus, a click or the focus going outside
+//   an open menu closes it (Cut and Wave; Bloom keeps its Crop menu open while
+//   the crop is dragged on the picture).
+//
+// One menu at a time comes from the browser: the menus share a name. Needs
+// shared/keys.js. The rules are pure and tested in node; attach() runs by itself
+// when the file loads in a page.
+(function (root) {
+  'use strict';
+
+  const Keys = root.Keys || (typeof require === 'function' ? require('./keys.js') : null);
+
+  // The letter a key press asks for ('Alt+F' -> 'F'), or null.
+  function letterOf(pressed) {
+    const m = /^Alt\+([A-Z0-9])$/.exec(String(pressed || ''));
+    return m ? m[1] : null;
+  }
+
+  // The index `dir` steps from `index` among `count`, round the ends.
+  const around = (index, count, dir) => (count ? (index + dir + count) % count : -1);
+
+  function attach(doc) {
+    const win = doc.defaultView || root;
+    const bar = () => doc.getElementById('menus');
+    const entries = () => (bar() ? Array.from(bar().children).filter((el) => el.matches('details.menu, a.menu-link')) : []);
+    const menusOf = () => entries().filter((el) => el.tagName === 'DETAILS');
+    const commands = (menu) => Array.from(menu.querySelectorAll('.menu-panel .menu-item')).filter((b) => !b.disabled && !b.hidden);
+    const heading = (entry) => (entry.tagName === 'DETAILS' ? entry.querySelector('summary') : entry);
+    const openOnly = (menu) => { for (const m of menusOf()) m.open = m === menu; };
+    const openNow = () => menusOf().find((m) => m.open) || null;
+
+    // Opens `entry` with the focus on its first (or last) command; a link is followed.
+    function enter(entry, last) {
+      if (entry.tagName !== 'DETAILS') {
+        openOnly(null);
+        entry.click();
+        return;
+      }
+      openOnly(entry);
+      const list = commands(entry);
+      (list.length ? list[last ? list.length - 1 : 0] : heading(entry)).focus();
+    }
+
+    const altDown = (on) => doc.body && doc.body.classList.toggle('kajiba-alt', on);
+
+    win.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Alt') altDown(true);
+      if (!bar() || (ev.target instanceof win.Element && ev.target.closest('dialog'))) return;
+      const pressed = Keys.combo(ev);
+      const letter = letterOf(pressed);
+      if (letter) {
+        const entry = entries().find((el) => String(el.dataset.access || '').toUpperCase() === letter);
+        if (!entry) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        altDown(false);
+        enter(entry);
+        return;
+      }
+      // Moving about the bar: only from a heading or a command in it.
+      const t = ev.target;
+      if (!(t instanceof win.Element) || !bar().contains(t)) return;
+      const entry = entries().find((el) => el.contains(t));
+      if (!entry) return;
+      const onHeading = t === heading(entry);
+      const onCommand = t.classList.contains('menu-item');
+      if (!onHeading && !onCommand) return;
+      const all = entries();
+      const at = all.indexOf(entry);
+      const go = (fn) => { ev.preventDefault(); ev.stopPropagation(); fn(); };
+      if (pressed === 'Down' || pressed === 'Up') {
+        const dir = pressed === 'Down' ? 1 : -1;
+        if (entry.tagName !== 'DETAILS') return;
+        if (onHeading) go(() => enter(entry, dir < 0));
+        else go(() => { const list = commands(entry); list[around(list.indexOf(t), list.length, dir)].focus(); });
+      } else if (pressed === 'Left' || pressed === 'Right') {
+        const next = all[around(at, all.length, pressed === 'Right' ? 1 : -1)];
+        go(() => {
+          if (openNow() && next.tagName === 'DETAILS') enter(next);
+          else { openOnly(null); heading(next).focus(); }
+        });
+      } else if (pressed === 'Escape' && entry.tagName === 'DETAILS' && entry.open) {
+        go(() => { entry.open = false; heading(entry).focus(); });
+      }
+    }, true);
+    win.addEventListener('keyup', (ev) => { if (ev.key === 'Alt') altDown(false); }, true);
+    win.addEventListener('blur', () => altDown(false));
+
+    // A command that was clicked closes its menu (after its own handler ran).
+    doc.addEventListener('click', (ev) => {
+      const item = ev.target instanceof win.Element ? ev.target.closest('#menus .menu-item') : null;
+      const menu = item && item.closest('details.menu');
+      if (menu) menu.open = false;
+    });
+
+    // With a menu open, pointing at another heading opens it, as in a menu bar.
+    doc.addEventListener('pointerover', (ev) => {
+      const summary = ev.target instanceof win.Element ? ev.target.closest('#menus > details.menu > summary') : null;
+      const open = openNow();
+      if (summary && open && summary.parentElement !== open) openOnly(summary.parentElement);
+    });
+
+    const dismissOutside = () => bar() && bar().dataset.dismiss === 'outside';
+    doc.addEventListener('pointerdown', (ev) => {
+      if (dismissOutside() && !(ev.target instanceof win.Element && ev.target.closest('#menus'))) openOnly(null);
+    });
+    doc.addEventListener('focusout', (ev) => {
+      const open = openNow();
+      if (dismissOutside() && open && open.contains(ev.target) && ev.relatedTarget instanceof win.Node && !open.contains(ev.relatedTarget)) open.open = false;
+    });
+  }
+
+  const api = { letterOf, around, attach };
+  root.KajibaMenus = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else if (root.document && root.document.addEventListener) attach(root.document);
+})(typeof globalThis !== 'undefined' ? globalThis : this);

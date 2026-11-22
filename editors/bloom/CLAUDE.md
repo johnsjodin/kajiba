@@ -57,8 +57,12 @@ ES-moduler), eftersom node-testerna läser samma filer.
 - **Ingen rullning** (John, 2026-11-17: "Jag vill inte behöva scroll alls"). Lagren ligger i en
   panel till vänster, bilden i mitten, och verktygsgrupperna till höger är fällbara (`details.fold`,
   flera kan vara öppna, läget sparas i `localStorage` under `image-editor-groups`, kvar från det
-  gamla namnet så att Johns läge inte tappas). Det som gäller hela bilden (File, Image, Canvas, Crop,
-  Many files) är menyer i sidhuvudet (`details.menu`, en i taget). Högerpanelen hade 717 px i fullt
+  gamla namnet så att Johns läge inte tappas). Menyraden är svitens (Kajibas `CLAUDE.md`): File
+  (de fem filkommandona, och Export-formatet och kvaliteten under Export), Edit (Undo, Redo, Copy,
+  Paste), Image, Canvas, Crop, Many files och Help; Alt+F, E, I, C, R, M, H. Inga fil- eller
+  redigeringsknappar i sidhuvudet. Menypanelerna ligger över bildens övre vänstra hörn
+  (`#menus .menu-panel`), och Bloom har inte `data-dismiss="outside"`: Crop-menyn ska stå kvar
+  medan rektangeln dras i bilden. Högerpanelen hade 717 px i fullt
   fönster; det största paret (Light and colour + Background) behöver 698, mätt som summan av
   gruppernas höjder 200 ms efter att de öppnats. Tre öppna grupper rullar. En ny rad i en grupp ska
   mätas mot det (i Kajibas fönster, inte i Chrome). Reglagen är en rad vardera (`label.slide`).
