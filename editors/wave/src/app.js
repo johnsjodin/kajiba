@@ -17,7 +17,7 @@
   // steps are let go. Ten minutes of stereo at 48 kHz is 230 MB.
   const UNDO_BYTES = 512 * 1024 * 1024;
   const PREVIEW_SECONDS = 15;
-  const MENUS = ['menu-project', 'menu-generate', 'menu-channels', 'menu-split'];
+  const MENUS = ['menu-file', 'menu-generate', 'menu-channels', 'menu-split'];
   const EDITOR = 'wave'; // Wave's folder in a project is audio/ (main/projects.js)
   const kajiba = window.kajiba; // the main process: files, projects, FFmpeg (main/preload.js)
   const NEW_RATE = 44100; // a sound generated with no file open
@@ -579,7 +579,12 @@
         let sound;
         if (way === 'ffmpeg') {
           setStatus('Taking the sound out of ' + file.name + ' with FFmpeg...');
-          sound = await decode(await kajiba.media.toWav(file.path));
+          sound = await decode(await kajiba.media.toWav(file.path).catch(async (err) => {
+            // FFmpeg's last line for a file with no sound is "Error opening output
+            // files": ask ffprobe what the file has before saying why.
+            const info = await kajiba.media.probe(file.path).catch(() => null);
+            throw info && !info.audio ? new Error('there is no sound in it.') : err;
+          }));
         } else {
           sound = await decode(file.data || await kajiba.files.read(file.path));
         }
@@ -685,10 +690,18 @@
       } catch (err) {
         before = null; // none yet, or one that cannot be read: this save replaces it
       }
+      // A source that cannot be copied (moved or removed since it was opened)
+      // does not stop the save: the edited sound is what the project opens.
       let entry = source ? source.entry : null;
+      let notCopied = '';
       if (source && source.path) {
         const known = [before && before.source, before && before.edit, entry].filter(Boolean);
-        entry = await P.copyIn(name, EDITOR, source.path, known);
+        try {
+          entry = await P.copyIn(name, EDITOR, source.path, known);
+        } catch (err) {
+          entry = null;
+          notCopied = ' The source sound could not be copied in (' + err.message + '), so the project has only the edited sound.';
+        }
       }
       const editName = WaveProject.editName(WaveProject.stem(shown), before && before.edit.name,
         await kajiba.files.list(folder), entry ? [entry.name] : []);
@@ -700,7 +713,7 @@
       state.savedDoc = doc;
       // From now on the source is the copy in the project, which stays where it is.
       if (entry && state.source === source) state.source = { path: WaveProject.join(folder, entry.name), entry };
-      setStatus('Saved the project ' + name + ': ' + editName + (entry && entry.copied ? ', and ' + entry.name + ' copied in' : '') + '.');
+      setStatus('Saved the project ' + name + ': ' + editName + (entry && entry.copied ? ', and ' + entry.name + ' copied in' : '') + '.' + notCopied, !!notCopied);
     } catch (err) {
       setStatus('Save project failed: ' + err.message, true);
     } finally {
