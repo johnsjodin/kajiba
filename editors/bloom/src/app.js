@@ -530,6 +530,7 @@
     $('btn-save-layers').disabled = none;
     for (const key of FILTER_SLIDERS) $('fx-' + key).disabled = !adjustable;
     $('fx-gap').disabled = !adjustable || fxSettings.scanlines === 0; // nothing to space out without lines
+    $('fx-edges').disabled = !adjustable || fxSettings.flatten === 0; // nothing to keep without flattening
     // Mask: the active layer is the mask; cutting needs a layer below it.
     for (const id of ['btn-mask-new', 'btn-mask-save', 'btn-mask-copy', 'mask-invert']) $(id).disabled = none;
     $('btn-mask-cut').disabled = none || at <= 0;
@@ -2190,7 +2191,7 @@
   // kind of shown change, with its own settings and its own words.
 
   const MATTE_SLIDERS = ['tolerance', 'softness'];
-  const FILTER_SLIDERS = ['pixel', 'blur', 'sharpen', 'noise', 'scanlines', 'gap'];
+  const FILTER_SLIDERS = ['pixel', 'flatten', 'blur', 'sharpen', 'noise', 'scanlines', 'gap'];
   let matteSettings = Matte.defaults();
   let matteOn = false;       // the background is being removed (shown, or to be shown)
   let matteAuto = true;      // no colour has been chosen for this image yet: the first change takes it from the layer's border
@@ -2450,6 +2451,7 @@
       $('fx-' + key).value = fxSettings[key];
       setText('fx-' + key + '-out', String(fxSettings[key]));
     }
+    $('fx-edges').checked = fxSettings.edges;
     setText('fx-scope', scopeLine('filter', 'Applies to'));
     $('btn-fx-compare').setAttribute('aria-pressed', String(shownIs('filter') && adjust.compare));
   }
@@ -2470,6 +2472,15 @@
       adjustChanged('filter');
     });
   }
+  // Keep the outlines smooth: a setting of Flatten colours, shown at once like the sliders.
+  $('fx-edges').addEventListener('change', () => {
+    if (!beginShown('filter')) {
+      renderFilters();
+      return;
+    }
+    fxSettings = Filters.clean({ ...fxSettings, edges: $('fx-edges').checked });
+    adjustChanged('filter');
+  });
   $('btn-fx-apply').addEventListener('click', () => {
     if (ready() && shownIs('filter')) keepFocus($('btn-fx-apply'), $('fx-pixel'), applyShown);
   });

@@ -192,6 +192,15 @@ ES-moduler), eftersom node-testerna läser samma filer.
   eget hårkors satt en punkt nedåt höger om ringens mitt vid 150 % (John, 2026-11-22; ringen var
   uppmätt rätt). Där ett drag inte ändrar något (`Select.paints`: utanför markeringen, ett dolt
   lager) är markören not-allowed och ingen ring ritas (`tests/cursor.e2e.test.js`).
+- **Flatten colours** (Filters, John 2026-11-22: genererade bilder har "arton nyanser av svart"):
+  `Filters.flatten`, tolerans 0–50 på Backgrounds skala, efter Pixel size. Grupperna sås efter
+  täthet (punkter i ett litet färgområde), inte exakt färg: annars vann en kontur av ett enda grått
+  över ett brusigt svart (fångat av ett prov). "Keep the outlines smooth" (`edges`): en punkt där
+  minst hälften av grannarna liknar den är yta; en fjärdedel eller färre är kontur och lämnas.
+  Prövat på Johns bilder: den rosa med brusig grön bakgrund gick från 14,5 till 22,1 % borttaget
+  med Background; Ada (vit bakgrund, vitt förkläde mot kanten) ändrades inte, hennes problem är
+  läckaget, inte brus. Mjuka övergångar får synliga band. I Kajibas fönster (1707 × 912) är det
+  tätaste paret grupper Background + Filters, med 96 px kvar (mätt 2026-11-22).
 - **Edit > Invert och Fill with brush colour** (John, 2026-11-22) är `Adjust.invert` och `Adjust.fill`
   (Keep the shape behåller varje pixels alfa) genom `changeLayer`, och blandas in i markeringen med
   `putWithin`, samma väg som Light and colour. De ligger i Edit-menyn för att högerpanelen inte har

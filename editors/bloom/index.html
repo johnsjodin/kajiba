@@ -363,6 +363,10 @@
         <label class="wide slide">Pixel size
           <span class="slider"><input id="fx-pixel" type="range" min="1" max="64" step="1" value="1" title="Blocks of this many pixels a side; 1 is off"><output aria-hidden="true" id="fx-pixel-out" for="fx-pixel">1</output></span>
         </label>
+        <label class="wide slide">Flatten colours
+          <span class="slider"><input id="fx-flatten" type="range" min="0" max="50" step="1" value="0" title="Colours nearer each other than this become one: the many shades of black in a generated picture become one black. 0 is off"><output aria-hidden="true" id="fx-flatten-out" for="fx-flatten">0</output></span>
+        </label>
+        <label class="check" title="Leave the pixels of outlines, where one colour meets another, as they are, so that edges stay smooth. Untick it to flatten every pixel, for pixel art"><input id="fx-edges" type="checkbox" checked> Keep the outlines smooth</label>
         <label class="wide slide" title="Softens the picture: how many pixels each point is smeared over. 0 is off.">Blur
           <span class="slider"><input id="fx-blur" type="range" min="0" max="50" step="1" value="0"><output aria-hidden="true" id="fx-blur-out" for="fx-blur">0</output></span>
         </label>
