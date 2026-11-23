@@ -1,9 +1,9 @@
-// Kajiba's icon from its logo: `node tools/icon.js` (in the repo's root).
-// The white logo (shared/logo.png) on a transparent background (John,
-// 2026-11-23; it first sat on a dark rounded square), drawn in the app's own
-// page out of sight at each size Windows asks for, and written as
-// shared/icon.ico (the window and the shortcut) and shared/icon.png (256).
-// White shows on John's dark taskbar and desktop; on a light one it would not.
+// Kajiba's icon: `node tools/icon.js` (in the repo's root).
+// The K of the start page's name, in Science Gothic Black, in the three editors' colours from the
+// top down: Cut's rose, Bloom's amber, Wave's verdigris (John, 2026-11-23: "Borde byta loggan till
+// det K:et", then "De tre färgerna"). On a transparent background, since John's taskbar and desktop
+// are dark. Drawn in the app's own page out of sight (where the font is loaded) at each size Windows
+// asks for, and written as shared/icon.ico (the window and the shortcut) and shared/icon.png (256).
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -17,22 +17,38 @@ const SHARED = path.join(__dirname, '..', 'shared');
   const { page, close } = await launch();
   try {
     const pngs = await page.evaluate(async (sizes) => {
-      const logo = new Image();
-      logo.src = '../shared/logo.png';
-      await logo.decode();
+      await document.fonts.load('900 100px "Science Gothic"');
+      // The editors' colours, read from the theme rather than written here a second time.
+      const accent = (editor) => {
+        const probe = document.createElement('span');
+        probe.dataset.editor = editor;
+        document.body.append(probe);
+        const colour = getComputedStyle(probe).getPropertyValue('--accent').trim();
+        probe.remove();
+        return colour;
+      };
+      const colours = ['cut', 'bloom', 'wave'].map(accent);
       return sizes.map((size) => {
         const c = document.createElement('canvas');
         c.width = size;
         c.height = size;
         const g = c.getContext('2d');
-        // The logo, centred, with a little room round it (none when small, where every pixel counts).
-        const pad = size <= 24 ? 0 : size * 0.04;
-        const room = size - 2 * pad;
-        const k = Math.min(room / logo.naturalWidth, room / logo.naturalHeight);
-        const w = logo.naturalWidth * k;
-        const h = logo.naturalHeight * k;
-        g.imageSmoothingQuality = 'high';
-        g.drawImage(logo, (size - w) / 2, (size - h) / 2, w, h);
+        // The K as large as the square allows (it is wider than tall), centred on its ink, with a
+        // little room round it (none when small, where every pixel counts).
+        const pad = size <= 24 ? 0 : size * 0.06;
+        g.font = '900 100px "Science Gothic"';
+        const m = g.measureText('K');
+        const inkW = m.actualBoundingBoxLeft + m.actualBoundingBoxRight;
+        const inkH = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent;
+        const k = (size - 2 * pad) / Math.max(inkW, inkH);
+        const w = inkW * k;
+        const h = inkH * k;
+        const top = (size - h) / 2;
+        const fill = g.createLinearGradient(0, top, 0, top + h);
+        colours.forEach((colour, i) => fill.addColorStop(i / (colours.length - 1), colour));
+        g.font = `900 ${100 * k}px "Science Gothic"`;
+        g.fillStyle = fill;
+        g.fillText('K', (size - w) / 2 + m.actualBoundingBoxLeft * k, top + m.actualBoundingBoxAscent * k);
         // 256 as a PNG; the smaller sizes as their pixels (tools/ico.js makes bitmaps of them).
         return size === 256 ? c.toDataURL('image/png') : Array.from(g.getImageData(0, 0, size, size).data);
       });
