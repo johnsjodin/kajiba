@@ -107,7 +107,7 @@ sin indata.
   `files.numberedFolder`. PNG frame (rutan som visas) frågar alltid, med start i projektets `image/` (`projects.folder(namn, 'bloom')`).
 - **Osparat** (`unsaved`, `Project.changed`): sekvensen jämförs med den som senast öppnades,
   sparades eller exporterades (`state.mark`, satt av `markSaved`). Klipp öppnade i en tom sekvens är
-  inte osparade. `beforeunload` frågar då.
+  inte osparade. Kajibas ruta frågar då innan det lämnas (`KajibaLeave`, svitens regel).
 - **MP4 matas med YUV i begränsat omfång** (`Yuv.fromRgba`), inte canvasen: Chromes H.264-kodare
   skriver annars fullt omfång utan att märka det (cirka 6 nivåer för ljust, 2026-11-17). `MP4.mux`
   skriver en `colr`-ruta. WebM går på canvasen. Mätt i Chrome; inte mätt om i Kajibas Electron än.

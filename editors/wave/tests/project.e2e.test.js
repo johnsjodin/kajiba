@@ -10,7 +10,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
-const { launch, answerDialogs, answerLeave } = require('../../../tests/helpers/app.js');
+const { launch, answerDialogs } = require('../../../tests/helpers/app.js');
 const WAV = require('../src/wav.js');
 
 const FIXTURES = path.join(__dirname, 'fixtures');
@@ -401,16 +401,18 @@ test('Wave with FFmpeg: open, save, export, pieces and open again', async (t) =>
   });
 
   // Last: a navigation that is refused leaves Playwright waiting (root CLAUDE.md).
-  await t.test('leaving with unsaved work asks; Stay keeps the page', async () => {
+  // Kajiba's own box (shared/leave.js), not Windows' (John, 2026-11-23).
+  await t.test('leaving with unsaved work asks, in Kajiba\'s box; Cancel keeps the page', async () => {
     await page.evaluate(() => window.AudioEditor.select(0, 500));
     await page.click('#btn-reverse');
     await until(page, /^Reverse done/);
     assert.equal((await now(page)).unsaved, true);
-    await answerLeave(app, 1);
-    await page.evaluate(() => setTimeout(() => document.getElementById('btn-home').click()));
-    await page.waitForFunction(() => true);
-    await new Promise((r) => setTimeout(r, 500));
-    assert.equal(await app.evaluate(() => globalThis.__asked), 1);
+    const asked = await app.evaluate(() => globalThis.__asked || 0);
+    await page.click('#btn-home');
+    await page.waitForSelector('#leave-box[open]');
+    await page.click('#btn-leave-cancel');
+    assert.equal(await page.isVisible('#leave-box'), false);
+    assert.equal(await app.evaluate(() => globalThis.__asked || 0), asked, 'Windows\' box was not shown');
     assert.match(page.url(), /editors\/wave\/index\.html/);
   });
 });

@@ -93,20 +93,29 @@ test('Kajiba: the start page, the editors and back, help, guards', async (t) => 
     });
     await page.click('#btn-layer-add');
     assert.equal(await page.evaluate(() => window.ImageEditor.unsaved()), true);
-    // Playwright's own click waits for a page change that Stay never makes, so
-    // the page clicks itself; Playwright is told of the question, and leaves
-    // the answer to the main process.
-    page.on('dialog', () => {});
-    const clickHome = () => page.evaluate(() => { setTimeout(() => document.getElementById('btn-home').click(), 0); });
-    await answerLeave(app, 1);
-    await clickHome();
-    await page.waitForTimeout(500);
-    assert.match(page.url(), /editors\/bloom\/index\.html$/, 'Stay keeps the page');
-    assert.equal(await app.evaluate(() => globalThis.__asked), 1);
-    await answerLeave(app, 0);
-    await clickHome();
+    // Kajiba's own box, not Windows' (shared/leave.js; John, 2026-11-23): Save is the default,
+    // Cancel (and Escape) keeps the page, Don't save leaves.
+    const asked = await app.evaluate(() => globalThis.__asked || 0);
+    await page.click('#btn-home');
+    await page.waitForSelector('#leave-box[open]');
+    const box = await page.evaluate(() => ({
+      title: document.querySelector('#leave-box h2').textContent,
+      text: document.querySelector('#leave-box p').textContent,
+      buttons: [...document.querySelectorAll('#leave-box button')].map((b) => b.textContent),
+      focus: document.activeElement.id,
+    }));
+    assert.deepEqual(box, {
+      title: 'Save changes before leaving?', text: "Your changes will be lost if you don't save them.",
+      buttons: ['Save', "Don't save", 'Cancel'], focus: 'btn-leave-save',
+    });
+    await page.keyboard.press('Escape');
+    assert.equal(await page.isVisible('#leave-box'), false);
+    assert.match(page.url(), /editors\/bloom\/index\.html$/, 'Escape keeps the page');
+    await page.click('#btn-home');
+    await page.waitForSelector('#leave-box[open]');
+    await page.click('#btn-leave-discard');
     await page.waitForURL('**/launcher/index.html');
-    assert.equal(await app.evaluate(() => globalThis.__asked), 2);
+    assert.equal(await app.evaluate(() => globalThis.__asked || 0), asked, 'Windows\' box was never shown');
   });
 
   // Last: Playwright goes on waiting for the page change the app refuses here.

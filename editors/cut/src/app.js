@@ -1,4 +1,4 @@
-/* global Seq, History, Settings, Crop, Colour, Project, Opening, Naming, Output, Playback, Keys, CutKeys, Yuv, MP4, WebM, Gif, WebP, KajibaProject, KajibaPrints, Session, NumberBox */
+/* global Seq, History, Settings, Crop, Colour, Project, Opening, Naming, Output, Playback, Keys, CutKeys, Yuv, MP4, WebM, Gif, WebP, KajibaProject, KajibaLeave, KajibaPrints, Session, NumberBox */
 (function () {
   'use strict';
 
@@ -1912,12 +1912,8 @@
   window.addEventListener('keyup', onSpace, true);
 
   // Leaving with a sequence that was neither saved nor exported since it last
-  // changed asks first (Kajiba's main process asks Leave or Stay).
-  window.addEventListener('beforeunload', (ev) => {
-    if (!unsaved()) return;
-    ev.preventDefault();
-    ev.returnValue = '';
-  });
+  // changed asks first: Save, Don't save, Cancel (shared/leave.js).
+  KajibaLeave.attach({ unsaved, save: () => saveProject(false) });
 
   // For trying things from the console and in tests: load a clip without the file
   // dialog (also from a blob URL; it has no path on disk), and build the export
