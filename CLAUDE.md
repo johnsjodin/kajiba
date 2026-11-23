@@ -20,8 +20,12 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   `menubar.js` (menyraden), `number-box.js` (sifferrutorna), `leave.js` (rutan före osparat arbete
   lämnas).
 - **Utseendet** (John, 2026-11-23; designen i `docs/look.md`, mockups i `docs/mockups/`): `shared/theme.css`
-  har ett tema per editor på `<html data-editor="...">` (Bloom Forge, Cut Plum, Wave Patina; startsidan
-  neutral), och ett element med `data-editor` tar den editorns färger. Text minst 7:1, kanter och
+  ger alla sidor startsidans neutrala grå; en editor har sin färg bara i detaljerna, `--accent` på
+  `<html data-editor="...">` (Bloom amber, Cut rosa, Wave ärggrön; John, 2026-11-23: "bakgrunden i alla
+  tre borde vara vanlig neutral"), och ett element med `data-editor` tar den färgen. Ett `[data-editor]`
+  sätter bara `--accent`, `--accent-text`, en tonad vald rad (`--select`; John: "tinted chosen row är
+  nog bättre ändå") och startsidans kort (`--card`, `--card-hover`, som behåller sin ton); inga grå
+  (`tests/theme.test.js`). Text minst 7:1, kanter och
   accentikoner minst 3:1 (`tests/theme.test.js`). Typsnittet är Inter (`shared/fonts/`, `var(--font)`).
   Ikonerna är Phosphor Bold i `shared/icons/`, som klasser `ic ic-<namn>` i `shared/icons.css`, skriven
   av `node tools/icons.js` (CSP:n tar inga stilar i HTML; `tests/icons.test.js`).
