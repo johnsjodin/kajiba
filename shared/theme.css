@@ -1,6 +1,6 @@
-/* The colours, sizes and font every page of Kajiba shares. Each editor has its own
-   theme (John, 2026-11-23: Bloom Forge, Cut Plum, Wave Patina), set by data-editor on
-   its <html>; the start page is neutral, so the three colours are the only colour on it.
+/* The colours, sizes and font every page of Kajiba shares. Every page has the same neutral
+   greys; each editor has its own colour (John, 2026-11-23: Bloom amber, Cut rose, Wave
+   verdigris), set by data-editor on its <html>.
    Text reads at 7:1 or more, controls' edges and accent icons at 3:1 or more
    (tests/theme.test.js). docs/look.md has the why. An editor's own styles.css adds
    only what is its own (the wave's colour, the clip strip's). */
@@ -39,56 +39,35 @@
   color-scheme: dark;
 }
 
-/* Forge: warm charcoal, amber. */
+/* An editor keeps the start page's greys and has its own colour only in the details: the accent
+   (John, 2026-11-23: "bakgrunden i alla tre borde vara vanlig neutral mörkgrå-nästan-svart, men
+   detaljerna har kvar temafärgen", "Samma bakgrund som startsidan"), and a chosen row (--select:
+   the active layer, the chosen clip) in a tint of it ("tinted chosen row är nog bättre ändå").
+   --card and --card-hover are the editor's card on the start page, which keeps its tint. */
+
+/* Bloom: amber. */
 [data-editor="bloom"] {
-  --bg: #16130f;
-  --panel: #1f1a15;
-  --panel-2: #2a241d;
-  --hover: #352d24;
-  --seam: #0c0a08;
-  --field: #0f0d0a;
-  --stage: #100e0b;
-  --select: #3a2a1c;
-  --border: #352d24;
-  --control-border: #8a7a66;
-  --text: #ece3d6;
-  --muted: #c6b9a5;
   --accent: #f59a50;
   --accent-text: #140a02;
+  --select: #3a2a1c;
+  --card: #1f1a15;
+  --card-hover: #2a241d;
 }
 
-/* Plum: aubergine, rose. */
+/* Cut: rose. */
 [data-editor="cut"] {
-  --bg: #171218;
-  --panel: #201922;
-  --panel-2: #2b222e;
-  --hover: #362b3a;
-  --seam: #0c090d;
-  --field: #100c11;
-  --stage: #120e13;
-  --select: #3a2333;
-  --border: #362b3a;
-  --control-border: #928295;
-  --text: #eee4ef;
-  --muted: #c5b7c7;
   --accent: #f39bbf;
   --accent-text: #2a0716;
+  --select: #3a2333;
+  --card: #201922;
+  --card-hover: #2b222e;
 }
 
-/* Patina: graphite, verdigris. */
+/* Wave: verdigris. */
 [data-editor="wave"] {
-  --bg: #141515;
-  --panel: #1c1d1d;
-  --panel-2: #262828;
-  --hover: #303333;
-  --seam: #0a0a0a;
-  --field: #0e0f0f;
-  --stage: #0f1010;
-  --select: #1d3530;
-  --border: #303333;
-  --control-border: #808784;
-  --text: #e6e8e6;
-  --muted: #bdc2bf;
   --accent: #56d3ba;
   --accent-text: #03201a;
+  --select: #1c332e; /* a shade darker than the old theme's, for the grey muted text at 7:1 */
+  --card: #1c1d1d;
+  --card-hover: #262828;
 }

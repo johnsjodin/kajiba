@@ -41,12 +41,25 @@ test('the start page and the three editors each have a theme', () => {
   assert.deepEqual(Object.keys(themes()).sort(), ['bloom', 'cut', 'home', 'wave']);
 });
 
+// An editor's card on the start page keeps its tint, with the start page's text on it.
+const CARD_PAIRS = [['text', 'card', 7], ['muted', 'card', 7], ['muted', 'card-hover', 7], ['accent', 'card', 7], ['accent', 'card-hover', 7]];
+
 test('every theme reads at 7:1 for text and 3:1 for edges and accent icons', () => {
   for (const [name, t] of Object.entries(themes())) {
-    for (const [fg, bg, min] of PAIRS) {
+    for (const [fg, bg, min] of name === 'home' ? PAIRS : [...PAIRS, ...CARD_PAIRS]) {
       const r = ratio(t[fg], t[bg]);
       assert.ok(r >= min, `${name}: --${fg} on --${bg} is ${r.toFixed(2)}:1, under ${min}:1`);
     }
+  }
+});
+
+// John, 2026-11-23: the editors have the start page's greys; the colour is only in the details,
+// and in a chosen row ("tinted chosen row").
+test('an editor sets only its colour, its chosen row and its card, never the greys', () => {
+  for (const editor of ['bloom', 'cut', 'wave']) {
+    const block = CSS.match(new RegExp(`\\[data-editor="${editor}"\\]\\s*\\{([^}]*)\\}`))[1];
+    const names = [...block.matchAll(/--([\w-]+):/g)].map((m) => m[1]).sort();
+    assert.deepEqual(names, ['accent', 'accent-text', 'card', 'card-hover', 'select'], editor);
   }
 });
 

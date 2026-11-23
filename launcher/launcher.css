@@ -46,19 +46,19 @@ h1[data-editor] {
 .middle { flex: 1; display: flex; align-items: center; min-height: 0; }
 .editors { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; width: 100%; }
 
-/* An editor's card, in its own colours: its panel, a line and the name in its accent. */
+/* An editor's card, in its own colours: its tinted card, a line and the name in its accent. */
 .editor {
   display: flex;
   gap: 16px;
   align-items: flex-start;
   padding: 22px;
-  background: var(--panel);
+  background: var(--card);
   box-shadow: inset 0 3px 0 var(--accent);
   color: var(--text);
   text-decoration: none;
   cursor: pointer;
 }
-.editor:hover { background: var(--panel-2); }
+.editor:hover { background: var(--card-hover); }
 .editor .ic { width: 34px; height: 34px; color: var(--accent); }
 .editor .name { display: block; font-size: 20px; font-weight: 600; color: var(--accent); margin-bottom: 4px; }
 .editor .what { display: block; font-size: 13px; color: var(--muted); }
