@@ -18,6 +18,12 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   `project-ui.js` (projektrutan och ersättningsrutan), `prints.js` (fingeravtryck), `history.js`,
   `keys.js`, `help.js` (hjälpfönstrets Close help), `kajiba.css` (det som ska se lika ut i alla tre),
   `menubar.js` (menyraden), `number-box.js` (sifferrutorna).
+- **Utseendet** (John, 2026-11-23; designen i `docs/look.md`, mockups i `docs/mockups/`): `shared/theme.css`
+  har ett tema per editor på `<html data-editor="...">` (Bloom Forge, Cut Plum, Wave Patina; startsidan
+  neutral), och ett element med `data-editor` tar den editorns färger. Text minst 7:1, kanter och
+  accentikoner minst 3:1 (`tests/theme.test.js`). Typsnittet är Inter (`shared/fonts/`, `var(--font)`).
+  Ikonerna är Phosphor Bold i `shared/icons/`, som klasser `ic ic-<namn>` i `shared/icons.css`, skriven
+  av `node tools/icons.js` (CSP:n tar inga stilar i HTML; `tests/icons.test.js`).
 - **Menyraden** (John, 2026-11-22: filkommandon hör hemma i menyraden, "det här är ju vår app"):
   överst i varje editor `#menus` med File, Edit, editorns egna menyer och Help sist. Fil- och
   redigeringskommandon finns bara där och som kortkommandon, aldrig som knappar i sidhuvudet
@@ -76,7 +82,7 @@ har bara det som är dess eget.
   i Cut och Wave, `crossing`/`projectUndone`/`projectRedone` i Bloom); annars sparar Ctrl+S fel arbete
   i det öppnade projektet.
 - **Varje kontroll har en hovertext** (`title` på kontrollen eller etiketten den står i) **och all
-  text pil som markör** (`body { cursor: default }` i editorns `styles.css`; fält man skriver i
+  text pil som markör** (`body { cursor: default }` i `shared/base.css`; fält man skriver i
   behåller textmarkören) (John, 2026-11-17). `~/.claude/skills/uicheck/editors-help-audit.js` hittar
   en kontroll utan `title`.
 - **`help.html` förklarar varje kontroll**, med exempel och hela arbetsflöden (John, 2026-11-17), i en
@@ -88,8 +94,8 @@ har bara det som är dess eget.
   frågar med `Keys.action(tabell, ev)`. En ny genväg är en rad i tabellen och en rad i hjälpens
   tangentavsnitt (`<kbd>Ctrl</kbd>+<kbd>Z</kbd>`), annars är `tests/help.test.js` rött.
 - **Ingen panel eller verktygskolumn får behöva rullas** i Johns fönster (1707 × 912; John,
-  2026-11-17). Mät `scrollHeight` mot `clientHeight` i appen (Playwright eller `tools/shot.js`), inte i
-  Chrome, också med ett filnamn på 80 tecken.
+  2026-11-17), varken på höjden eller i bredd, och sidhuvudet är en rad. `tests/panels.e2e.test.js`
+  håller det med material, namn på 80 tecken och varje fällbar grupp öppen i tur och ordning.
 - **Efter varje etapp körs `uicheck` och `codecheck`** (John, 2026-11-16) innan etappen räknas som
   klar, i vilken editor det än gäller.
 - **`src/app.js` är bara gränssnittet:** en ny regel eller uträkning läggs i en ren fil i `src/` med test.

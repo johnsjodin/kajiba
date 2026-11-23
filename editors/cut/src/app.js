@@ -288,9 +288,11 @@
     g.fillRect(kept.x + kept.w, kept.y, width - kept.x - kept.w, kept.h);
     const line = Math.max(2, Math.round(width / 300)); // about two pixels on screen, whatever the picture's size
     g.lineWidth = line;
-    g.strokeStyle = '#0f1115';
+    // A dark edge, then the theme's accent (shared/theme.css), so the frame shows on any picture.
+    const theme = getComputedStyle(document.documentElement);
+    g.strokeStyle = theme.getPropertyValue('--stage').trim() || '#000';
     g.strokeRect(kept.x - line * 1.5, kept.y - line * 1.5, kept.w + line * 3, kept.h + line * 3);
-    g.strokeStyle = '#5fb3ff';
+    g.strokeStyle = theme.getPropertyValue('--accent').trim() || '#fff';
     g.strokeRect(kept.x - line / 2, kept.y - line / 2, kept.w + line, kept.h + line);
   }
 
@@ -496,7 +498,8 @@
     const needs = state.pending
       ? Project.build(state.pending.project, state.pending.sources.concat(state.clips.map((clip) => clip.source))).missing.join(', ')
       : '';
-    $('drop-hint').textContent = needs ? 'Drop ' + needs + ' here, or click Open file' : 'Drop video clips here, or click Open file';
+    const open = ', or use Open file in the File menu (Ctrl+O)';
+    $('drop-hint').textContent = needs ? 'Drop ' + needs + ' here' + open : 'Drop video clips here' + open;
     // Where Save project and Export go.
     KajibaProject.showIn($('project-name'));
     $('file-name').textContent = needs ? state.pending.name + ' needs ' + needs
@@ -553,7 +556,7 @@
     $('fps').disabled = state.busy;
     $('btn-copy-frame').disabled = none;
     $('btn-play').disabled = none;
-    $('btn-play').textContent = state.playing ? 'Stop' : 'Play';
+    showPlaying(!!state.playing);
     $('btn-to-start').disabled = none;
     $('btn-prev').disabled = none;
     $('btn-next').disabled = none;
@@ -1074,11 +1077,19 @@
 
   // ---------- playback ----------
 
+  // The play button says, and shows as its icon, what a click does: Play or Stop.
+  function showPlaying(playing) {
+    const button = $('btn-play');
+    button.textContent = playing ? 'Stop' : 'Play';
+    button.classList.toggle('ic-play', !playing);
+    button.classList.toggle('ic-stop', playing);
+  }
+
   function stop() {
     if (!state.playing) return;
     cancelAnimationFrame(state.playing.raf);
     state.playing = null;
-    $('btn-play').textContent = 'Play';
+    showPlaying(false);
   }
 
   function play() {
@@ -1087,7 +1098,7 @@
     state.pos = Playback.startFrom(state.pos, n);
     const session = { startTime: performance.now(), startPos: state.pos, raf: 0 };
     state.playing = session;
-    $('btn-play').textContent = 'Stop';
+    showPlaying(true);
     const tick = (now) => {
       if (state.playing !== session) return;
       const { pos, ended } = Playback.position(session.startPos, now - session.startTime, fps(), total(), $('loop').checked);

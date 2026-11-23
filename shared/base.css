@@ -1,0 +1,138 @@
+/* The ground every editor stands on (John, 2026-11-23, docs/look.md): the page,
+   the header and the controls, flat. A button is a plain area with no frame; what
+   is chosen or pressed is filled with the editor's accent; a box one types in has
+   a line under it. Loaded after theme.css and before the editor's own styles.css,
+   which adds only what is its own. The colours are theme.css's. */
+* { box-sizing: border-box; }
+
+/* Scroll bars thin and in the theme, not Chromium's grey ones (UX review 2026-11-23, L14). */
+html { scrollbar-width: thin; scrollbar-color: var(--control-border) transparent; }
+* { scrollbar-width: thin; scrollbar-color: var(--control-border) transparent; }
+
+[hidden] { display: none !important; }
+
+html, body { height: 100%; margin: 0; }
+
+body {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.4 var(--font);
+  /* The arrow over headings, labels and other text: the text cursor is for
+     boxes one can type in, which keep it on their own. */
+  cursor: default;
+}
+
+/* The header: the way home, the editor's name in its accent, the menus, a line in the accent under it. */
+header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 12px;
+  background: var(--panel);
+  border-bottom: 2px solid var(--accent);
+}
+h1 { margin: 0; font-size: 16px; font-weight: 600; color: var(--accent); }
+
+.spacer { flex: 1; }
+.divider { width: 1px; align-self: stretch; background: var(--seam); margin: 0 4px; }
+
+button, select, input[inputmode="decimal"], input[type="text"], input[type="color"] {
+  height: var(--control-h);
+  padding: 0 10px;
+  border: 0;
+  border-radius: 0;
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+}
+/* A box one types in: darker, with a line under it (3:1 against the panel). */
+input[inputmode="decimal"], input[type="text"] { background: var(--field); border-bottom: 1px solid var(--control-border); }
+select { border-bottom: 1px solid var(--control-border); }
+
+/* A link that stands among buttons and looks like one. */
+a.button {
+  display: inline-flex;
+  align-items: center;
+  height: var(--control-h);
+  padding: 0 10px;
+  background: var(--panel-2);
+  color: var(--text);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+/* A text button has a thin line under it in the edge colour, as a box one types in has, so it
+   reads as something to press and not as a label (3:1 and more; John, 2026-11-23, UX review M1).
+   Not icon buttons, menu commands or rows in a list: their place says what they are. */
+button { cursor: pointer; white-space: nowrap; border-bottom: 1px solid var(--control-border); }
+button.ic-only, .menu-item, .pick-list button { border-bottom: 0; }
+button:hover:not(:disabled), a.button:hover { background: var(--hover); }
+button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: default; }
+/* What is chosen or pressed, and the one main action, are filled with the accent. */
+button.primary, button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); border-bottom-color: var(--accent); }
+button.primary:hover:not(:disabled), button[aria-pressed="true"]:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
+/* An icon button is square. */
+button.ic-only { width: var(--control-h); padding: 0; }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* A row that fills its panel edge to edge has its ring inside it: outside, the panel cuts it
+   down to one line (UX review 2026-11-23, M4). */
+details.fold > summary:focus-visible, details.sub > summary:focus-visible, .pick-list button:focus-visible { outline-offset: -2px; }
+
+input[type="text"] { padding: 0 6px; min-width: 0; }
+/* A colour swatch has an edge, or a black one disappears into the bar (UX review 2026-11-23, L4). */
+input[type="color"] { width: 44px; padding: 3px; cursor: pointer; box-shadow: inset 0 0 0 1px var(--control-border); }
+input[type="checkbox"], input[type="range"] { accent-color: var(--accent); }
+
+.unit { color: var(--muted); margin-left: -4px; }
+
+label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+label.check { color: var(--text); }
+
+.note { margin: 0; color: var(--muted); font-size: 12px; }
+
+/* A side panel's groups lie one under the other with a seam between them, no
+   frames. A group is .fold: a heading (.fold-title, or the summary of a details
+   that folds) and its body. A heading with buttons is a .fold-head. A group's
+   icon (ic-text) is in the accent while the group is open. */
+.fold { background: var(--panel); min-width: 0; flex: none; }
+.fold + .fold { border-top: 1px solid var(--seam); }
+summary { cursor: pointer; user-select: none; }
+/* .ic-text (shared/icons.css, inline-flex) must not make a heading shrink to its words. */
+details.fold > summary, .fold-title, .fold-title.ic-text { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 4px 10px; margin: 0; font-weight: 500; color: var(--muted); list-style: none; }
+details.fold > summary::-webkit-details-marker { display: none; }
+/* One marker for every group that folds, on the right: closed it points on, open it points
+   down (UX review 2026-11-23, L3). */
+details.fold > summary::after { content: "\25B8" / ""; margin-left: auto; color: var(--muted); }
+details.fold[open] > summary::after { content: "\25BE" / ""; }
+details.fold[open] > summary { background: var(--panel-2); color: var(--text); }
+details.fold[open] > summary::before { color: var(--accent); }
+details.fold > summary:hover { background: var(--hover); }
+.fold-head { display: flex; align-items: center; padding-right: 4px; }
+.fold-head .fold-title { flex: 1; }
+.fold-head .row { display: flex; gap: 0; flex-wrap: nowrap; align-items: center; }
+/* 27 px wide (over WCAG's 24): Bloom's seven layer buttons beside "Layers" and its icon fit in 288 px. */
+.fold-head .row button { width: 27px; height: 30px; padding: 0; background: none; color: var(--text); }
+.fold-head .row button:hover:not(:disabled) { background: var(--hover); }
+.group-body { padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; min-width: 0; }
+
+/* A list of things to pick (layers, clips): rows with no frames, the chosen one
+   in the chosen colour with a line in the accent. */
+.pick-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 1px; }
+.pick-list button { height: auto; min-height: var(--control-h); padding: 4px 8px; display: flex; flex-direction: column; align-items: flex-start; text-align: left; background: none; }
+.pick-list button:hover:not(:disabled) { background: var(--hover); }
+.pick-list button[aria-current="true"] { background: var(--select); box-shadow: inset 2px 0 0 var(--accent); }
+
+/* For a screen reader only. */
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+
+footer {
+  padding: 5px 12px;
+  background: var(--panel);
+  border-top: 1px solid var(--seam);
+  color: var(--muted);
+  font-size: 12px;
+}

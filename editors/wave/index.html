@@ -1,10 +1,12 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-editor="wave">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Wave</title>
 <link rel="stylesheet" href="../../shared/theme.css">
+<link rel="stylesheet" href="../../shared/base.css">
+<link rel="stylesheet" href="../../shared/icons.css">
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="../../shared/kajiba.css">
 </head>
@@ -28,8 +30,8 @@
       <summary title="Undo and redo (Alt+E)"><span class="ak">E</span>dit</summary>
       <div class="menu-panel">
         <p class="group-label">Edit</p>
-        <button id="btn-undo" class="menu-item" data-key="Ctrl+Z" title="Undo the last change (Ctrl+Z)">Undo</button>
-        <button id="btn-redo" class="menu-item" data-key="Ctrl+Y" title="Redo what was undone (Ctrl+Y, Ctrl+Shift+Z)">Redo</button>
+        <button id="btn-undo" class="menu-item" data-key="Ctrl+Z" title="Undo (Ctrl+Z)">Undo</button>
+        <button id="btn-redo" class="menu-item" data-key="Ctrl+Y" title="Redo (Ctrl+Y, Ctrl+Shift+Z)">Redo</button>
       </div>
     </details>
     <details class="menu" name="menu" id="menu-generate" data-access="g">
@@ -102,15 +104,18 @@
 <main>
   <aside id="edit" class="panel" aria-label="Edit">
     <section class="tool" title="Remove the selection, or everything except it.">
-      <h2>Cut</h2>
-      <div class="row">
-        <button id="btn-delete" title="Remove the selected part; what comes after moves up (Delete)">Delete selection</button>
-        <button id="btn-crop" title="Remove everything except the selected part">Keep selection only</button>
+      <div class="tool-head">
+        <h2 class="ic-text ic-scissors">Cut</h2>
+        <button id="btn-delete" class="ic-only ic-trash" title="Delete selection: what comes after moves up (Delete)">Delete selection</button>
+        <button id="btn-crop" class="ic-only ic-crop" title="Keep selection only">Keep selection only</button>
       </div>
     </section>
 
     <section class="tool" title="Trim quiet ends away, add a pause, or mute a part.">
-      <h2>Silence</h2>
+      <div class="tool-head">
+        <h2 class="ic-text ic-speaker-none">Silence</h2>
+        <button id="btn-mute" class="ic-only ic-speaker-slash" title="Mute selection: silent, the same length">Mute selection</button>
+      </div>
       <div class="row" data-apply="btn-trim">
         <label title="Anything quieter than this counts as silence. A lower value, like -60, trims less">Quieter than (dB) <input id="trim-db" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="-90" max="-6" step="1" value="-50"></label>
         <button id="btn-trim" title="Cut away the silence before the first sound and after the last one">Trim silence</button>
@@ -118,21 +123,20 @@
       <div class="row" data-apply="btn-insert-silence">
         <label title="How long a pause to put in">Seconds <input id="silence-seconds" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0.01" max="600" step="0.1" value="0.5"></label>
         <button id="btn-insert-silence" title="Put a pause of this length in at the cursor, or at the start of the selection">Insert</button>
-        <button id="btn-mute" title="Make the selected part silent, keeping its length">Mute selection</button>
       </div>
     </section>
 
     <section class="tool" title="Let the selection rise from silence or sink into it.">
-      <h2>Fade and reverse</h2>
-      <div class="row">
-        <button id="btn-fade-in" title="The selection starts silent and grows to full volume">Fade in</button>
-        <button id="btn-fade-out" title="The selection sinks from full volume to silence">Fade out</button>
-        <button id="btn-reverse" title="Play it backwards">Reverse</button>
+      <div class="tool-head">
+        <h2 class="ic-text ic-chart-line">Fade and reverse</h2>
+        <button id="btn-fade-in" class="ic-only ic-chart-line-up" title="Fade in">Fade in</button>
+        <button id="btn-fade-out" class="ic-only ic-chart-line-down" title="Fade out">Fade out</button>
+        <button id="btn-reverse" class="ic-only ic-swap" title="Reverse">Reverse</button>
       </div>
     </section>
 
     <section class="tool" title="Blends the end into the start, so it can repeat.">
-      <h2>Seamless loop</h2>
+      <h2 class="ic-text ic-infinity">Seamless loop</h2>
       <div class="row" data-apply="btn-seamless">
         <label title="How much of the end is blended into the start. The sound gets this much shorter">Crossfade (s) <input id="loop-seconds" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0.01" max="60" step="0.05" value="0.5"></label>
         <button id="btn-seamless" title="For background sounds that play round and round: removes the click where the end meets the start. Tick Loop and play to hear the seam">Make seamless loop</button>
@@ -141,7 +145,7 @@
 
     <section class="tool" title="Make it longer or shorter (slower or faster).">
       <div class="tool-head">
-        <h2>Length</h2>
+        <h2 class="ic-text ic-timer">Length</h2>
         <label class="check" title="Ticked: only the speed changes. Unticked: the pitch follows the speed, like a tape played faster or slower"><input id="len-keep-pitch" type="checkbox" checked> Keep pitch</label>
         <button id="btn-length" aria-label="Apply length" title="Change the length to what is set below">Apply</button>
       </div>
@@ -154,7 +158,7 @@
 
     <section class="tool" title="Make it sound higher or lower, same length.">
       <div class="tool-head">
-        <h2>Pitch</h2>
+        <h2 class="ic-text ic-wave-sine">Pitch</h2>
         <button id="btn-pitch" aria-label="Apply pitch" title="Change the pitch by the steps set below. The length stays the same">Apply</button>
       </div>
       <div class="row wide" data-apply="btn-pitch">
@@ -171,12 +175,12 @@
     </div>
     <div id="scroll"><div id="scroll-spacer"></div></div>
     <div id="transport">
-      <button id="btn-play" title="Play from the cursor, or play the selection. Press again to stop (Space)">Play</button>
-      <button id="btn-to-start" title="Move the cursor to the start (Home, Up)">To start</button>
+      <button id="btn-play" class="ic-only ic-play" title="Play from the cursor, or the selection; again to stop (Space)">Play</button>
+      <button id="btn-to-start" class="ic-only ic-skip-back" title="To start (Home, Up)">To start</button>
       <label class="check" title="Repeat the selection, or the whole sound, until you stop"><input id="loop" type="checkbox"> Loop</label>
       <span class="divider"></span>
-      <button id="btn-zoom-fit" title="Zoom out so the whole sound is in view (Ctrl+0)">Show all</button>
-      <button id="btn-zoom-sel" title="Zoom in so the selection fills the view">Zoom to selection</button>
+      <button id="btn-zoom-fit" class="ic-only ic-frame-corners" title="Show all (Ctrl+0)">Show all</button>
+      <button id="btn-zoom-sel" class="ic-only ic-arrows-in-line-horizontal" title="Zoom to selection">Zoom to selection</button>
     </div>
     <dl id="readout">
       <dt>Cursor</dt><dd id="ro-cursor">-</dd>
@@ -190,7 +194,7 @@
   <aside id="tools" class="panel" aria-label="Export and effects">
     <section class="tool" title="Save the finished sound as a new file: in the project's audio folder, or with no project where you choose.">
       <div class="tool-head">
-        <h2>Export</h2>
+        <h2 class="ic-text ic-export">Export</h2>
         <label class="check" title="Save only the selected part, not the whole sound"><input id="export-selection" type="checkbox"> Selection only</label>
       </div>
       <div class="row">
@@ -206,8 +210,8 @@
 
     <section class="tool" title="Remove low rumble, high hiss, or both.">
       <div class="tool-head">
-        <h2>Filter</h2>
-        <button id="btn-filter-preview" aria-label="Preview filter" title="Listen to the result without changing the sound">Preview</button>
+        <h2 class="ic-text ic-funnel">Filter</h2>
+        <button id="btn-filter-preview" class="ic-only ic-headphones" aria-label="Preview filter" title="Preview the filter: listen without changing the sound">Preview</button>
         <button id="btn-filter" aria-label="Apply filter" title="Remove what is ticked below from the sound">Apply</button>
       </div>
       <div class="row" data-apply="btn-filter">
@@ -224,9 +228,9 @@
 
     <section class="tool" title="Repeats the sound, quieter each time.">
       <div class="tool-head">
-        <h2>Echo</h2>
+        <h2 class="ic-text ic-broadcast">Echo</h2>
         <label class="check" title="Ticked: the echoes carry on after the end. Unticked: they are cut off where the sound ends"><input id="echo-tail" type="checkbox" checked> Ring out</label>
-        <button id="btn-echo-preview" aria-label="Preview echo" title="Listen to the result without changing the sound">Preview</button>
+        <button id="btn-echo-preview" class="ic-only ic-headphones" aria-label="Preview echo" title="Preview the echo: listen without changing the sound">Preview</button>
         <button id="btn-echo" aria-label="Apply echo" title="Add the echo to the sound">Apply</button>
       </div>
       <div class="row" data-apply="btn-echo">
@@ -238,9 +242,9 @@
 
     <section class="tool" title="Sounds as if played in a room or a large hall.">
       <div class="tool-head">
-        <h2>Reverb</h2>
+        <h2 class="ic-text ic-cube">Reverb</h2>
         <label class="check" title="Ticked: the room sound carries on after the end. Unticked: it is cut off where the sound ends"><input id="room-tail" type="checkbox" checked> Ring out</label>
-        <button id="btn-room-preview" aria-label="Preview reverb" title="Listen to the result without changing the sound">Preview</button>
+        <button id="btn-room-preview" class="ic-only ic-headphones" aria-label="Preview reverb" title="Preview the reverb: listen without changing the sound">Preview</button>
         <button id="btn-room" aria-label="Apply reverb" title="Add the room sound to the sound">Apply</button>
       </div>
       <div class="row" data-apply="btn-room">
@@ -252,8 +256,8 @@
 
     <section class="tool" title="Gritty, lo-fi sound, like an old game console.">
       <div class="tool-head">
-        <h2>Bit crush</h2>
-        <button id="btn-crush-preview" aria-label="Preview bit crush" title="Listen to the result without changing the sound">Preview</button>
+        <h2 class="ic-text ic-wave-square">Bit crush</h2>
+        <button id="btn-crush-preview" class="ic-only ic-headphones" aria-label="Preview bit crush" title="Preview the bit crush: listen without changing the sound">Preview</button>
         <button id="btn-crush" aria-label="Apply bit crush" title="Make the sound rough and lo-fi">Apply</button>
       </div>
       <div class="row" data-apply="btn-crush">
@@ -264,7 +268,7 @@
 
     <section class="tool" title="Lay another sound on top of this one.">
       <div class="tool-head">
-        <h2>Mix in file</h2>
+        <h2 class="ic-text ic-plus-circle">Mix in file</h2>
         <button id="btn-mix" title="Lay the chosen sound on top of this one, starting at the cursor or at the start of the selection. The sound gets longer if the other one runs past the end">Mix in at cursor</button>
       </div>
       <div class="row wide" data-apply="btn-mix">

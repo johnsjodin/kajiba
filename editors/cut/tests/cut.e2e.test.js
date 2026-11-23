@@ -140,9 +140,34 @@ test('Cut: the keyboard on two clips', async (t) => {
     await page.waitForFunction(() => innerWidth >= 1700);
     const lines = await page.evaluate(() => {
       const help = document.getElementById('help');
-      return Math.round(help.offsetHeight / parseFloat(getComputedStyle(help).lineHeight));
+      const s = getComputedStyle(help);
+      // The lines of text: the height inside the padding, over one line's height.
+      const text = help.clientHeight - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom);
+      return Math.round(text / parseFloat(s.lineHeight));
     });
     assert.equal(lines, 1);
+  });
+
+  // UX review 2026-11-23, M3: the line under Format grew with the format and moved the box
+  // that was just used. Every format, with a long clip name, leaves the Format box where it is.
+  await t.test('choosing an export format moves nothing in the Export group', async () => {
+    const long = 'wan2_1-i2v-480p_' + 'a'.repeat(30) + '-portrait_smile_' + 'b'.repeat(20) + '.mp4';
+    await page.evaluate(async ([name, bytes]) => {
+      await window.VideoEditor.addUrl(URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'video/mp4' })), name);
+    }, [long, fixture('testsrc-7f-24fps.mp4')]);
+    const where = await page.evaluate(async () => {
+      const select = document.getElementById('export-format');
+      const seen = new Set();
+      for (const option of select.options) {
+        select.value = option.value;
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        await new Promise((r) => requestAnimationFrame(r));
+        seen.add(Math.round(select.getBoundingClientRect().top) + ' ' + Math.round(document.getElementById('export-title').getBoundingClientRect().top));
+      }
+      return [...seen];
+    });
+    assert.equal(where.length, 1, 'the Format box and the heading stood at ' + where.join(', '));
+    await page.keyboard.press('Control+z'); // the added clip goes again
   });
 
   await t.test('no page reported an error', () => {

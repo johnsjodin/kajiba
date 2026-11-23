@@ -1,10 +1,12 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-editor="cut">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cut</title>
 <link rel="stylesheet" href="../../shared/theme.css">
+<link rel="stylesheet" href="../../shared/base.css">
+<link rel="stylesheet" href="../../shared/icons.css">
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="../../shared/kajiba.css">
 </head>
@@ -45,32 +47,30 @@
 
 <main>
   <aside id="clips">
-    <fieldset>
-      <legend title="The clips of the sequence, in the order they play. Click one to go to it.">Clips</legend>
-      <div class="row">
-        <button id="btn-up" title="Move the current clip earlier">Move up</button>
-        <button id="btn-down" title="Move the current clip later">Move down</button>
+    <div class="fold fill" role="group" aria-labelledby="clips-title">
+      <div class="fold-head">
+        <p class="fold-title ic-text ic-film-strip" id="clips-title" title="The clips of the sequence, in the order they play. Click one to go to it.">Clips</p>
+        <div class="row">
+          <button id="btn-up" class="ic-only ic-arrow-up" title="Move the clip earlier">Move up</button>
+          <button id="btn-down" class="ic-only ic-arrow-down" title="Move the clip later">Move down</button>
+          <button id="btn-duplicate" class="ic-only ic-copy" title="Duplicate the clip">Duplicate</button>
+          <button id="btn-out-back" class="ic-only ic-arrows-left-right" title="Out and back: a copy after the clip that plays it back to where it started, so it loops without a jump">Out and back</button>
+          <button id="btn-remove" class="ic-only ic-trash" title="Remove the current clip from the sequence (Delete)">Remove</button>
+        </div>
       </div>
-      <div class="row">
-        <button id="btn-duplicate" title="Add a copy of the current clip after it">Duplicate</button>
-        <button id="btn-remove" title="Remove the current clip from the sequence (Delete)">Remove</button>
-      </div>
-      <div class="row">
-        <button id="btn-out-back" title="Add a copy after the current clip that plays it back to where it started">Out and back</button>
-      </div>
-      <ol id="clip-list"></ol>
-    </fieldset>
+      <ol id="clip-list" class="pick-list"></ol>
+    </div>
 
-    <fieldset id="made-with">
-      <legend title="What the program that made the current clip stored in its file: the prompt, the seed and the other settings.">Clip settings</legend>
+    <div class="fold" id="made-with" role="group" aria-labelledby="made-with-title">
+      <p class="fold-title ic-text ic-info" id="made-with-title" title="What the program that made the current clip stored in its file: the prompt, the seed and the other settings.">Clip settings</p>
       <div id="clip-settings"></div>
-    </fieldset>
+    </div>
   </aside>
 
   <section id="stage">
     <div id="view-wrap">
       <canvas id="view" role="img" aria-label="No clip loaded"></canvas>
-      <div id="drop-hint">Drop video clips here, or click Open file</div>
+      <div id="drop-hint">Drop video clips here, or use Open file in the File menu (Ctrl+O)</div>
     </div>
     <div id="strip" role="slider" tabindex="0" aria-label="Position in the sequence" aria-valuemin="1" aria-valuemax="1" aria-valuenow="1">
       <canvas id="strip-thumbs"></canvas>
@@ -78,10 +78,11 @@
       <div id="playhead"></div>
     </div>
     <div id="transport">
-      <button id="btn-play" title="Play / stop (Space)">Play</button>
-      <button id="btn-to-start" title="Go to the first frame (Home)">To start</button>
-      <button id="btn-prev" title="Previous frame (Left)">Previous frame</button>
-      <button id="btn-next" title="Next frame (Right)">Next frame</button>
+      <button id="btn-play" class="ic-only ic-play" title="Play / stop (Space)">Play</button>
+      <button id="btn-to-start" class="ic-only ic-skip-back" title="To start (Home)">To start</button>
+      <button id="btn-prev" class="ic-only ic-caret-left" title="Previous frame (Left)">Previous frame</button>
+      <button id="btn-next" class="ic-only ic-caret-right" title="Next frame (Right)">Next frame</button>
+      <span class="divider"></span>
       <label class="check" title="Start again from the first frame when the sequence ends."><input id="loop" type="checkbox" checked> Loop</label>
       <label class="check" title="Darken every other line in the picture here, roughly as the game shows it. Exports are not affected."><input id="scanlines" type="checkbox"> Scanlines</label>
       <div class="spacer"></div>
@@ -92,32 +93,38 @@
         <dt>Size</dt><dd id="ro-size">-</dd>
       </dl>
     </div>
-    <p id="help">Click or drag the strip to move. Left and Right step a frame, with Shift ten; Up and Down jump between clips. Space plays or stops. I and O set where the clip starts and ends, Delete removes it. Ctrl+Z undoes.</p>
+    <p id="help">Click or drag the strip to move. Left and Right step a frame, with Shift ten; Up and Down jump between clips. Space plays or stops. I and O set the clip's start and end, Delete removes it. Ctrl+Z undoes.</p>
   </section>
 
   <aside id="tools">
     <p id="scope">Applies to: no clip</p>
 
-    <fieldset>
-      <legend title="Which of the current clip's frames the sequence uses. The rest stay in the file.">Trim</legend>
-      <div class="row">
-        <label title="The first frame of the file that this clip uses.">First frame <input id="trim-first" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" step="1"></label>
-        <label title="The last frame of the file that this clip uses.">Last frame <input id="trim-last" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" step="1"></label>
+    <div class="fold" role="group" aria-labelledby="trim-title">
+      <div class="fold-head">
+        <p class="fold-title ic-text ic-scissors" id="trim-title" title="Which of the current clip's frames the sequence uses. The rest stay in the file.">Trim</p>
+        <div class="row">
+          <button id="btn-start-here" class="ic-only ic-arrow-line-left" title="Start here: the clip starts at the frame shown (I)">Start here</button>
+          <button id="btn-end-here" class="ic-only ic-arrow-line-right" title="End here: the clip ends at the frame shown (O)">End here</button>
+          <button id="btn-trim-reset" class="ic-only ic-arrows-out-line-horizontal" title="Use all: every frame of the file again">Use all</button>
+        </div>
       </div>
-      <div class="row">
-        <button id="btn-start-here" title="The clip starts at the frame shown (I)">Start here</button>
-        <button id="btn-end-here" title="The clip ends at the frame shown (O)">End here</button>
-        <button id="btn-trim-reset" title="Use every frame of the file again">Use all</button>
+      <div class="group-body">
+        <div class="row">
+          <label title="The first frame of the file that this clip uses.">First frame <input id="trim-first" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" step="1"></label>
+          <label title="The last frame of the file that this clip uses.">Last frame <input id="trim-last" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" step="1"></label>
+        </div>
       </div>
-    </fieldset>
+    </div>
 
-    <fieldset>
-      <legend title="Which way the current clip plays.">Direction</legend>
-      <label class="check" title="Plays the clip from its last frame to its first."><input id="reverse" type="checkbox"> Play this clip backwards</label>
-    </fieldset>
+    <div class="fold" role="group" aria-labelledby="direction-title">
+      <p class="fold-title ic-text ic-rewind" id="direction-title" title="Which way the current clip plays.">Direction</p>
+      <div class="group-body">
+        <label class="check" title="Plays the clip from its last frame to its first."><input id="reverse" type="checkbox"> Play this clip backwards</label>
+      </div>
+    </div>
 
-    <details class="group" name="clip-tools">
-      <summary title="How fast the current clip plays.">Speed</summary>
+    <details class="group fold" name="clip-tools">
+      <summary class="ic-text ic-gauge" title="How fast the current clip plays.">Speed</summary>
       <div class="row">
         <label title="Slower shows every frame two or four times. Faster skips frames.">Speed of this clip
           <select id="speed">
@@ -132,8 +139,8 @@
       <p class="note">Slower shows every frame two or four times. Faster skips frames.</p>
     </details>
 
-    <details class="group" name="clip-tools">
-      <summary title="Stay on one frame for a while, for example a smile at its peak.">Hold</summary>
+    <details class="group fold" name="clip-tools">
+      <summary class="ic-text ic-hand" title="Hold: stay on one frame for a while, for example a smile at its peak.">Hold</summary>
       <div class="row">
         <label title="How many frames in a row the frame is shown.">Frames <input id="hold-frames" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="2" max="600" step="1" value="8"></label>
         <button id="btn-hold" title="Show the frame in the picture this many times in a row">Hold this frame</button>
@@ -141,8 +148,8 @@
       <p id="hold-info" class="note">Stays on the frame shown for that many frames.</p>
     </details>
 
-    <details class="group" name="clip-tools">
-      <summary title="How the current clip meets the clip before it: a fade from one into the other, and the same light and colour.">Fade and colour</summary>
+    <details class="group fold" name="clip-tools">
+      <summary class="ic-text ic-drop-half" title="How the current clip meets the clip before it: a fade from one into the other, and the same light and colour.">Fade and colour</summary>
       <div class="row">
         <label title="The end of the clip before and the start of this one are shown mixed for this many frames. The sequence gets that much shorter.">Frames shared with the clip before <input id="fade-frames" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" step="1" value="0"></label>
       </div>
@@ -150,8 +157,8 @@
       <label class="check" id="colour-match-label" title="Moves this clip's light and colour onto the clip before it. Measured once, when you tick the box, on the last frame of the clip before and the first frame of this one."><input id="colour-match" type="checkbox"> Match colour to the clip before</label>
     </details>
 
-    <details class="group" name="clip-tools" id="crop-group">
-      <summary title="Keep only a part of the picture, for example the face. It goes for the whole sequence and every export.">Crop</summary>
+    <details class="group fold" name="clip-tools" id="crop-group">
+      <summary class="ic-text ic-crop" title="Keep only a part of the picture, for example the face. It goes for the whole sequence and every export.">Crop</summary>
       <div class="row">
         <label title="Pixels from the picture's left edge to the part that is kept.">Left <input id="crop-x" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" step="1"></label>
         <label title="Pixels from the picture's top edge to the part that is kept.">Top <input id="crop-y" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" step="1"></label>
@@ -162,8 +169,9 @@
       <p id="crop-info" class="note">Drag in the picture to mark the part to keep.</p>
     </details>
 
-    <fieldset>
-      <legend title="Save the whole sequence as a file: a video, an animated image, or every frame as pictures.">Export</legend>
+    <div class="fold" id="export-group" role="group" aria-labelledby="export-title">
+      <p class="fold-title ic-text ic-export" id="export-title" title="Save the whole sequence as a file: a video, an animated image, or every frame as pictures.">Export</p>
+      <div class="group-body">
       <div class="row together">
         <label title="The picture size of the export, as a share of the sequence's size.">Scale
           <select id="export-scale">
@@ -198,9 +206,10 @@
       </div>
       <p id="export-info" class="note">The whole sequence, at the frame rate above.</p>
       <div class="row">
-        <button id="btn-export" title="Save the sequence in the chosen format, into the project's video folder; with no project it asks where (Ctrl+Shift+E)">Export</button>
+        <button id="btn-export" class="primary ic-text ic-export" title="Save the sequence in the chosen format, into the project's video folder; with no project it asks where (Ctrl+Shift+E)">Export</button>
       </div>
-    </fieldset>
+      </div>
+    </div>
   </aside>
 </main>
 

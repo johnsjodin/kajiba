@@ -5,39 +5,47 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kajiba</title>
 <link rel="stylesheet" href="../shared/theme.css">
+<link rel="stylesheet" href="../shared/base.css">
+<link rel="stylesheet" href="../shared/icons.css">
 <link rel="stylesheet" href="launcher.css">
 </head>
 <body>
 <main>
   <header class="brand">
-    <img id="logo" class="logo" src="../shared/logo.png" alt="" width="84" height="72">
-    <div>
-      <h1 title="The smithy: three small editors for game material">Kajiba</h1>
-      <p class="lede">Pick an editor, or a project to go on with.</p>
-    </div>
+    <img id="logo" class="logo" src="../shared/logo.png" alt="" width="175" height="150">
+    <h1 title="The smithy: three small editors for game material">Kajiba</h1>
+    <p class="lede">Pick an editor, or a project to go on with.</p>
   </header>
-  <nav class="editors" aria-label="Editors">
-    <a id="open-cut" class="editor" href="../editors/cut/index.html" title="Join short video clips, trim and turn them, and export a video, an animated image or a sprite sheet (1)">
-      <span class="name">Cut</span>
-      <span class="what">Video clips: trim, join, loop, and export as video, animation or sprite sheet.</span>
-    </a>
-    <a id="open-bloom" class="editor" href="../editors/bloom/index.html" title="Touch up a picture with layers, a brush, light and colour, and background removal (2)">
-      <span class="name">Bloom</span>
-      <span class="what">Pictures: layers, brush, light and colour, background removal, crop.</span>
-    </a>
-    <a id="open-wave" class="editor" href="../editors/wave/index.html" title="Cut and clean sounds for a game: silence, length, pitch, echo, filters, loops (3)">
-      <span class="name">Wave</span>
-      <span class="what">Sounds: cut, trim silence, change length and pitch, add echo, loop.</span>
-    </a>
-  </nav>
-
+  <div class="middle">
+    <nav class="editors" aria-label="Editors">
+      <a id="open-cut" class="editor" data-editor="cut" href="../editors/cut/index.html" title="Join short video clips, trim and turn them, and export a video, an animated image or a sprite sheet (1)">
+        <span class="ic ic-film-slate" aria-hidden="true"></span>
+        <span><span class="name">Cut</span>
+        <span class="what">Video clips: trim, join, loop, and export as video, animation or sprite sheet.</span></span>
+      </a>
+      <a id="open-bloom" class="editor" data-editor="bloom" href="../editors/bloom/index.html" title="Touch up a picture with layers, a brush, light and colour, and background removal (2)">
+        <span class="ic ic-flower" aria-hidden="true"></span>
+        <span><span class="name">Bloom</span>
+        <span class="what">Pictures: layers, brush, light and colour, background removal, crop.</span></span>
+      </a>
+      <a id="open-wave" class="editor" data-editor="wave" href="../editors/wave/index.html" title="Cut and clean sounds for a game: silence, length, pitch, echo, filters, loops (3)">
+        <span class="ic ic-waveform" aria-hidden="true"></span>
+        <span><span class="name">Wave</span>
+        <span class="what">Sounds: cut, trim silence, change length and pitch, add echo, loop.</span></span>
+      </a>
+    </nav>
+  </div>
   <section id="projects" aria-labelledby="projects-heading">
     <div class="projects-head">
       <h2 id="projects-heading" title="A project is one goal, such as a character laughing: the picture, the clips and the sounds for it, in one folder">Projects</h2>
       <span id="projects-root" class="root"></span>
       <button id="btn-change-root" type="button" hidden title="Pick another folder for Kajiba's projects. The projects already made stay where they are.">Change folder</button>
+      <form id="new-project" class="new-project" hidden>
+        <label for="project-name" class="visually-hidden" title="The name of the new project's folder, for example Ada laughing">New project</label>
+        <input id="project-name" type="text" maxlength="120" placeholder="New project, for example Ada laughing" title="The name of the new project's folder, for example Ada laughing" autocomplete="off">
+        <button id="btn-create" type="submit" title="Make the project's folder. Open it in an editor from the list below.">Create</button>
+      </form>
     </div>
-
     <div id="first-run" class="first-run" hidden>
       <p>Where should Kajiba keep its projects? Each project gets a folder there, with one folder inside for each editor.</p>
       <div class="row">
@@ -45,17 +53,29 @@
         <button id="btn-pick-root" type="button" title="Pick the folder for the projects yourself">Choose a folder</button>
       </div>
     </div>
-
-    <form id="new-project" class="new-project" hidden>
-      <label for="project-name" title="The name of the new project's folder, for example Ada laughing">New project</label>
-      <input id="project-name" type="text" maxlength="120" placeholder="Ada laughing" title="The name of the new project's folder, for example Ada laughing" autocomplete="off">
-      <button id="btn-create" type="submit" title="Make the project's folder. Open it in an editor from the list below.">Create</button>
-    </form>
-
-    <ul id="project-list" class="project-list" aria-label="Projects, newest first"></ul>
-    <p id="projects-note" class="note" role="status"></p>
+    <ul id="project-list" class="project-list" aria-label="The newest projects"></ul>
+    <div class="projects-foot">
+      <p id="projects-note" class="note" role="status"></p>
+      <button id="btn-all-projects" type="button" hidden title="Every project, with a search">All projects</button>
+    </div>
   </section>
 </main>
+<dialog id="all-projects" aria-labelledby="all-projects-heading">
+  <div class="dialog-head">
+    <h2 id="all-projects-heading">All projects</h2>
+    <span id="all-projects-count" class="root"></span>
+    <button id="btn-close-projects" type="button" class="ic-only ic-x icon-button" title="Close (Escape)">Close</button>
+  </div>
+  <div class="dialog-body">
+    <label class="find" title="Shows the projects whose name has these letters">
+      <span class="ic ic-magnifying-glass" aria-hidden="true"></span>
+      <span class="visually-hidden">Find a project</span>
+      <input id="find-project" type="text" placeholder="Find a project" autocomplete="off">
+    </label>
+    <p id="find-none" class="find-none" role="status" hidden></p>
+    <ul id="all-project-list" class="project-list" aria-label="All projects, newest first"></ul>
+  </div>
+</dialog>
 <script src="../shared/session.js"></script>
 <script src="projects.js"></script>
 <script src="launcher.js"></script>

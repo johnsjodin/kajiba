@@ -39,7 +39,7 @@ test('the project box: first the folder, then pick or make a project', async (t)
     await page.press('dialog.kajiba-dialog form input', 'Enter');
     assert.equal(await chosen, 'Ada skrattar');
     assert.ok(fs.statSync(path.join(projects, 'Ada skrattar')).isDirectory());
-    assert.equal(await page.locator('dialog').count(), 0, 'the box is gone');
+    assert.equal(await page.locator('dialog.kajiba-dialog').count(), 0, 'the box is gone'); // the start page has a dialog of its own
   });
 
   await t.test('a project in the list is picked with a click; Escape gives null', async () => {
@@ -83,6 +83,38 @@ test('the project box: first the folder, then pick or make a project', async (t)
     await page.keyboard.press('Escape');
     assert.equal(await chosen, null);
     await page.evaluate(() => window.KajibaProject.setCurrent(null));
+  });
+
+  // UX review 2026-11-23, M5: a name of 80 letters made the list scroll sideways and hid "(open now)".
+  await t.test('a long project name is cut short in the list, which does not scroll, and the open mark stays in view', async () => {
+    // In an editor: the box's looks are shared/kajiba.css's, which the start page does not load.
+    const long = 'wan2_1-i2v-480p_' + 'a'.repeat(30) + '-portrait_smile_' + 'b'.repeat(20) + '_00042';
+    fs.mkdirSync(path.join(projects, long));
+    try {
+      await page.goto('kajiba://app/editors/cut/index.html?project=' + encodeURIComponent(long));
+      await page.waitForFunction(() => window.KajibaProject);
+      const chosen = page.evaluate(() => window.KajibaProject.choose({}));
+      await page.waitForSelector('dialog.kajiba-dialog .kajiba-project-list button[aria-current="true"]');
+      const seen = await page.evaluate(() => {
+        const list = document.querySelector('dialog.kajiba-dialog .kajiba-project-list');
+        const open = list.querySelector('button[aria-current="true"]');
+        const name = open.querySelector('.kajiba-project-name');
+        return {
+          listScrolls: list.scrollWidth > list.clientWidth,
+          buttonOverflows: open.scrollWidth > open.clientWidth,
+          nameCut: name.scrollWidth > name.clientWidth,
+          mark: getComputedStyle(open, '::after').content,
+          title: open.title.endsWith(name.textContent),
+        };
+      });
+      assert.deepEqual(seen, { listScrolls: false, buttonOverflows: false, nameCut: true, mark: '"(open now)"', title: true });
+      await page.keyboard.press('Escape');
+      assert.equal(await chosen, null);
+    } finally {
+      fs.rmdirSync(path.join(projects, long));
+      await page.goto('kajiba://app/launcher/index.html');
+      await load(page);
+    }
   });
 
   await t.test('the focus goes back where it was when a box closes, also to a button held disabled meanwhile', async () => {
@@ -134,7 +166,9 @@ test('the project box: first the folder, then pick or make a project', async (t)
     assert.equal(await page.evaluate(() => window.KajibaProject.current()), null);
   });
 
-  await t.test('the box looks the same in all three editors, whatever their own styles say', async () => {
+  // The same form in all three, whatever their own styles say; the colours are each editor's
+  // theme (John, 2026-11-23: Bloom Forge, Cut Plum, Wave Patina).
+  await t.test('the box has the same form in all three editors, in each editor\'s colours', async () => {
     const looks = [];
     for (const editor of ['cut', 'bloom', 'wave']) {
       await page.goto('kajiba://app/editors/' + editor + '/index.html');
@@ -142,17 +176,27 @@ test('the project box: first the folder, then pick or make a project', async (t)
       await page.evaluate(() => { window.KajibaProject.choose({}); });
       await page.waitForSelector('dialog.kajiba-dialog form:not([hidden]) input');
       looks.push(await page.evaluate(() => {
-        const style = (el) => { const s = getComputedStyle(el); return [s.backgroundColor, s.borderTopColor, s.borderTopWidth, s.height, s.fontSize, s.fontFamily].join(' | '); };
+        // The theme's colours, as the browser writes them, to compare with what the box shows.
+        const colour = (name) => { const el = document.createElement('i'); el.style.color = `var(${name})`; document.body.append(el); const c = getComputedStyle(el).color; el.remove(); return c; };
+        const theme = { panel2: colour('--panel-2'), field: colour('--field'), edge: colour('--control-border') };
+        const form = (el) => { const s = getComputedStyle(el); return [s.borderTopWidth, s.borderRadius, s.height, s.fontSize, s.fontFamily].join(' | '); };
         const box = document.querySelector('dialog.kajiba-dialog');
-        return { input: style(box.querySelector('form input')), button: style(box.querySelector('form button')), cancel: style(box.querySelector('.kajiba-dialog-buttons button')) };
+        const els = { input: box.querySelector('form input'), button: box.querySelector('form button'), cancel: box.querySelector('.kajiba-dialog-buttons button') };
+        const s = (el) => getComputedStyle(el);
+        return {
+          form: Object.fromEntries(Object.entries(els).map(([k, el]) => [k, form(el)])),
+          // Flat (John, 2026-11-23): the buttons a plain area, the field darker with a line under it.
+          themed: s(els.button).backgroundColor === theme.panel2 && s(els.cancel).backgroundColor === theme.panel2
+            && s(els.input).backgroundColor === theme.field && s(els.input).borderBottomColor === theme.edge,
+        };
       }));
       await page.keyboard.press('Escape');
     }
-    assert.deepEqual(looks[1], looks[0], 'Bloom as Cut');
-    assert.deepEqual(looks[2], looks[0], 'Wave as Cut');
-    // The width is one device pixel's worth of a CSS pixel (0.67 px at 150 %), so it is not compared.
-    assert.match(looks[0].input, /^rgb\(46, 51, 64\) \| rgb\(106, 114, 133\) \| [\d.]+px \| 30px \| 14px/, '--panel-2, --control-border, --control-h');
-    assert.equal(looks[0].button, looks[0].cancel);
+    assert.deepEqual(looks[1].form, looks[0].form, 'Bloom as Cut');
+    assert.deepEqual(looks[2].form, looks[0].form, 'Wave as Cut');
+    assert.deepEqual(looks.map((l) => l.themed), [true, true, true], '--panel-2, --field and --control-border of each editor\'s theme');
+    assert.match(looks[0].form.button, /^0px \| 0px \| 30px \| 14px \| Inter/, 'flat, --control-h, the size, --font');
+    assert.equal(looks[0].form.button, looks[0].form.cancel);
     await page.goto('kajiba://app/launcher/index.html');
   });
 

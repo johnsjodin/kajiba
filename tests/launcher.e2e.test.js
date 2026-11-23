@@ -15,12 +15,15 @@ test('the start page: projects folder, new project, list, into an editor', async
   t.after(async () => { await close(); fs.rmSync(work, { recursive: true, force: true }); });
   const visible = (id) => page.locator('#' + id).isVisible();
 
-  await t.test('the logo stands beside the name; the name is the heading a screen reader reads', async () => {
+  // John, 2026-11-23: a larger logo at the top, the name under it.
+  await t.test('the logo stands large above the name; the name is the heading a screen reader reads', async () => {
     const logo = await page.evaluate(() => {
       const img = document.getElementById('logo');
-      return { loaded: img.complete && img.naturalWidth > 0, alt: img.getAttribute('alt'), h: Math.round(img.getBoundingClientRect().height) };
+      const h1 = document.querySelector('h1').getBoundingClientRect();
+      const box = img.getBoundingClientRect();
+      return { loaded: img.complete && img.naturalWidth > 0, alt: img.getAttribute('alt'), h: Math.round(box.height), above: box.bottom <= h1.top };
     });
-    assert.deepEqual(logo, { loaded: true, alt: '', h: 72 });
+    assert.deepEqual(logo, { loaded: true, alt: '', h: 150, above: true });
     assert.equal(await page.textContent('h1'), 'Kajiba');
   });
 
@@ -69,18 +72,42 @@ test('the start page: projects folder, new project, list, into an editor', async
     await page.waitForSelector('.project');
   });
 
-  await t.test('with many projects only the list scrolls, in John\'s window', async () => {
+  // John, 2026-11-23: the page shows the five newest, a dialog all of them, with a search.
+  await t.test('with many projects the page shows the five newest, the dialog all of them, and nothing on the page scrolls', async () => {
     for (let i = 1; i <= 24; i++) fs.mkdirSync(path.join(projects, 'Project ' + i + ' ' + 'x'.repeat(i === 7 ? 70 : 0)));
     await page.reload();
-    await page.waitForFunction(() => document.querySelectorAll('.project').length === 25);
-    const m = await page.evaluate(() => {
-      const list = document.getElementById('project-list');
-      const doc = document.scrollingElement;
-      return { page: [doc.scrollHeight, doc.clientHeight], list: [list.scrollHeight, list.clientHeight] };
-    });
+    await page.waitForFunction(() => !document.getElementById('btn-all-projects').hidden);
+    assert.equal(await page.locator('#project-list .project').count(), 5);
+    assert.equal(await page.textContent('#btn-all-projects'), 'All projects (25)');
     // The test window is 1707 × 912 with its frame, a little less inside than John's maximized one.
-    assert.ok(m.page[0] <= m.page[1], 'the page does not scroll: ' + m.page.join(' in '));
-    assert.ok(m.list[0] > m.list[1], 'the list does: ' + m.list.join(' in '));
+    const doc = await page.evaluate(() => [document.scrollingElement.scrollHeight, document.scrollingElement.clientHeight]);
+    assert.ok(doc[0] <= doc[1], 'the page does not scroll: ' + doc.join(' in '));
+
+    await page.click('#btn-all-projects');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'find-project', 'the search has the focus');
+    assert.equal(await page.locator('#all-project-list .project').count(), 25);
+    const list = await page.evaluate(() => { const l = document.getElementById('all-project-list'); return [l.scrollHeight, l.clientHeight]; });
+    assert.ok(list[0] > list[1], 'the dialog\'s list scrolls: ' + list.join(' in '));
+    await page.keyboard.type('project 1');
+    const shown = await page.$$eval('#all-project-list .project:not([hidden]) .project-name', (els) => els.map((e) => e.textContent.trim()));
+    assert.equal(shown.length, 11, 'Project 1 and 10 to 19: ' + shown.join(', '));
+    await page.keyboard.press('2');
+    assert.equal(await page.url().endsWith('launcher/index.html'), true, 'a digit typed in the search opens no editor');
+    // A search that finds nothing says so (UX review 2026-11-23, L7).
+    await page.fill('#find-project', 'zzz');
+    assert.equal(await page.textContent('#find-none'), 'No project has "zzz" in its name.');
+    await page.fill('#find-project', '');
+    assert.equal(await page.isHidden('#find-none'), true, 'and nothing when it finds');
+    // A click in the dialog's own empty space keeps it open (code review 2026-11-23).
+    const box = await page.locator('#all-projects').boundingBox();
+    await page.mouse.click(box.x + 4, box.y + box.height - 4);
+    assert.equal(await page.evaluate(() => document.getElementById('all-projects').open), true, 'a click inside, in the margin, keeps it open');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate(() => document.getElementById('all-projects').open), false, 'Escape closes it');
+
+    await page.click('#btn-all-projects');
+    await page.mouse.click(10, 10); // the backdrop
+    assert.equal(await page.evaluate(() => document.getElementById('all-projects').open), false, 'a click outside closes it');
   });
 
   await t.test('the folder is remembered on the next start', async () => {

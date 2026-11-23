@@ -125,8 +125,10 @@
         const open = current();
         for (const project of projects) {
           const here = project.name === open;
-          // The open project is marked (aria-current, and "(open now)" from kajiba.css); its name stays the button's text.
-          const button = el('button', { type: 'button', textContent: project.name, title: (here ? 'The project open now: ' : 'Use the project ') + project.name });
+          // The open project is marked (aria-current, and "(open now)" from kajiba.css); its name stays the button's text,
+          // in a span of its own that a long name is cut short in, so the mark stays in view (UX review 2026-11-23, M5).
+          const button = el('button', { type: 'button', title: (here ? 'The project open now: ' : 'Use the project ') + project.name },
+            el('span', { className: 'kajiba-project-name', textContent: project.name }));
           if (here) button.setAttribute('aria-current', 'true');
           button.addEventListener('click', () => done(project.name));
           list.append(el('li', null, button));

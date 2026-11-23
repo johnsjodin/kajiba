@@ -96,6 +96,13 @@ test('names are cleaned', () => {
   assert.equal(Layers.cleanName('a' + String.fromCharCode(0x2067) + 'b', 'x'), 'a b');
   assert.equal(Layers.cleanName('', 'x'), 'x');
   assert.equal(Layers.cleanName(null, 'x'), 'x');
+  // For the status line: the same name, with "…" only where it was cut.
+  const long = 'portrait-ada_laughing-v2_final-crop-0001-seed-1527115941-steps-30-cfg-6.png';
+  const cut = Layers.cleanName(long, 'x');
+  assert.ok(cut.length < long.length, 'the test name is longer than a layer name');
+  assert.equal(Layers.shownName(long, 'x'), cut + '…');
+  assert.equal(Layers.shownName('  a \n b ', 'x'), 'a b', 'a short name is shown whole, with no dots');
+  assert.equal(Layers.shownName('', 'x'), 'x');
   assert.equal(Layers.cleanName(42, 'x'), '42');
   assert.equal(Layers.cleanName('n'.repeat(500), 'x').length, 60);
   assert.equal(Layers.cleanName('<img src=x onerror=alert(1)>', 'x'), '<img src=x onerror=alert(1)>');

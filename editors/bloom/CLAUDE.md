@@ -85,9 +85,12 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   klick på ritytan tar fokus från kontrollerna, så Enter, Escape och mellanslag sedan gäller bilden.
 - Vänsterpanelens två grupper fälls inte (`div.fold`): att fälla Active layer flyttade dess egen
   rubrik, och med `details` rann lagerlistan ut över gruppen under.
-- Kontroller har `--control-border`; `--border` är för rutor och avdelare. Det valda har också en
-  fylld yta. Klassen `.group` är upptagen (sidhuvudets `inline-flex`): kolla ett klassnamn mot
-  `styles.css` innan det används.
+- **Utseendet** (svitens, se Kajibas `CLAUDE.md`): sidan, sidhuvudet och kontrollerna är
+  `shared/base.css`, platta; `styles.css` har bara Blooms eget. En ikonknapp är
+  `<button class="ic-only ic-x">Namn</button>`: namnet står kvar som text (hjälptestet, skärmläsaren,
+  testerna som läser verktygsgruppens knapp), och gruppknappen byter ikon med `TOOL_ICONS`. Panelerna
+  har sömmar mellan grupperna, inga ramar. Klassen `.group` är upptagen (sidhuvudets `inline-flex`):
+  kolla ett klassnamn mot `styles.css` innan det används.
 - Beskärningsverktyget öppnar Crop-menyn och stänger den när verktyget läggs ner; Select och Lasso
   gör likadant med Selection, om det var verktyget som öppnade den. Escape stänger en öppen meny
   från ett fält i den och när ingen bild är öppen; annars först när inget annat finns att avbryta.

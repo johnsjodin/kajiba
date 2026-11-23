@@ -1,16 +1,86 @@
-/* The colours and sizes every page of Kajiba shares. An editor's own styles.css
-   adds only what is its own (the wave's colour, the clip strip's). */
+/* The colours, sizes and font every page of Kajiba shares. Each editor has its own
+   theme (John, 2026-11-23: Bloom Forge, Cut Plum, Wave Patina), set by data-editor on
+   its <html>; the start page is neutral, so the three colours are the only colour on it.
+   Text reads at 7:1 or more, controls' edges and accent icons at 3:1 or more
+   (tests/theme.test.js). docs/look.md has the why. An editor's own styles.css adds
+   only what is its own (the wave's colour, the clip strip's). */
+@font-face {
+  font-family: "Inter";
+  font-weight: 100 900;
+  src: url(fonts/Inter.woff2) format("woff2"); /* SIL Open Font License, fonts/Inter-LICENSE.txt */
+}
+
 :root {
-  --bg: #15171c;
-  --panel: #1d2027;
-  --panel-2: #2e3340;
-  --border: #353a46;
-  --control-border: #6a7285; /* 3:1 and more against what a control sits on; --border is for boxes and dividers */
-  --text: #e4e7ee;
-  --muted: #98a0b0;
-  --accent: #5fb3ff;
-  --accent-text: #08131f;
+  --bg: #131313;
+  --panel: #1b1b1b;
+  --panel-2: #252525;
+  --hover: #2f2f2f;
+  --seam: #0a0a0a;       /* the gap between two panels */
+  --field: #0e0e0e;      /* a box one types in */
+  --stage: #101010;      /* behind the picture or the wave */
+  --select: #303030;     /* a chosen row */
+  --border: #2f2f2f;     /* boxes and dividers */
+  --control-border: #858585; /* 3:1 and more against what a control sits on */
+  --text: #e8e8e8;
+  --muted: #bdbdbd;
+  --accent: #e8e8e8;
+  --accent-text: #131313;
   --playhead: #ff6b6b;
   --control-h: 30px;
+  --font: "Inter", system-ui, sans-serif;
   color-scheme: dark;
+}
+
+/* Forge: warm charcoal, amber. */
+[data-editor="bloom"] {
+  --bg: #16130f;
+  --panel: #1f1a15;
+  --panel-2: #2a241d;
+  --hover: #352d24;
+  --seam: #0c0a08;
+  --field: #0f0d0a;
+  --stage: #100e0b;
+  --select: #3a2a1c;
+  --border: #352d24;
+  --control-border: #8a7a66;
+  --text: #ece3d6;
+  --muted: #c6b9a5;
+  --accent: #f59a50;
+  --accent-text: #140a02;
+}
+
+/* Plum: aubergine, rose. */
+[data-editor="cut"] {
+  --bg: #171218;
+  --panel: #201922;
+  --panel-2: #2b222e;
+  --hover: #362b3a;
+  --seam: #0c090d;
+  --field: #100c11;
+  --stage: #120e13;
+  --select: #3a2333;
+  --border: #362b3a;
+  --control-border: #928295;
+  --text: #eee4ef;
+  --muted: #c5b7c7;
+  --accent: #f39bbf;
+  --accent-text: #2a0716;
+}
+
+/* Patina: graphite, verdigris. */
+[data-editor="wave"] {
+  --bg: #141515;
+  --panel: #1c1d1d;
+  --panel-2: #262828;
+  --hover: #303333;
+  --seam: #0a0a0a;
+  --field: #0e0f0f;
+  --stage: #0f1010;
+  --select: #1d3530;
+  --border: #303333;
+  --control-border: #808784;
+  --text: #e6e8e6;
+  --muted: #bdc2bf;
+  --accent: #56d3ba;
+  --accent-text: #03201a;
 }
