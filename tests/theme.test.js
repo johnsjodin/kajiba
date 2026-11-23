@@ -88,8 +88,15 @@ test('a text button has a line in the edge colour under it', () => {
 });
 
 test('the font is in the app with its licence, and every page uses it', () => {
-  assert.ok(fs.statSync(path.join(ROOT, 'shared', 'fonts', 'Inter.woff2')).size > 10000);
-  assert.match(fs.readFileSync(path.join(ROOT, 'shared', 'fonts', 'Inter-LICENSE.txt'), 'utf8'), /SIL Open Font License/);
+  for (const font of ['Inter', 'ScienceGothic']) {
+    assert.ok(fs.statSync(path.join(ROOT, 'shared', 'fonts', font + '.woff2')).size > 10000, font);
+    assert.match(fs.readFileSync(path.join(ROOT, 'shared', 'fonts', font + '-LICENSE.txt'), 'utf8'), /SIL Open Font License/, font);
+  }
+  // Science Gothic is Kajiba's name on the start page and nothing else (John, 2026-11-23).
+  for (const css of ['editors/bloom/styles.css', 'editors/cut/styles.css', 'editors/wave/styles.css', 'shared/help.css', 'shared/kajiba.css', 'shared/base.css']) {
+    assert.doesNotMatch(fs.readFileSync(path.join(ROOT, css), 'utf8'), /--font-name|Science Gothic/, css);
+  }
+  assert.equal((fs.readFileSync(path.join(ROOT, 'launcher', 'launcher.css'), 'utf8').match(/var\(--font-name\)/g) || []).length, 2, 'the name and its line');
   for (const css of ['launcher/launcher.css', 'editors/bloom/styles.css', 'editors/cut/styles.css', 'editors/wave/styles.css', 'shared/help.css', 'shared/kajiba.css']) {
     const text = fs.readFileSync(path.join(ROOT, css), 'utf8');
     for (const m of text.matchAll(/font(?:-family)?:\s*([^;]+);/g)) {

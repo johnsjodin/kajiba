@@ -9,6 +9,13 @@
   font-weight: 100 900;
   src: url(fonts/Inter.woff2) format("woff2"); /* SIL Open Font License, fonts/Inter-LICENSE.txt */
 }
+/* Kajiba's name on the start page and nothing else (John, 2026-11-23): Black 900 for the name,
+   Thin 100 for "creative tools". One variable file carries both weights. */
+@font-face {
+  font-family: "Science Gothic";
+  font-weight: 100 900;
+  src: url(fonts/ScienceGothic.woff2) format("woff2"); /* SIL Open Font License, fonts/ScienceGothic-LICENSE.txt */
+}
 
 :root {
   --bg: #131313;
@@ -28,6 +35,7 @@
   --playhead: #ff6b6b;
   --control-h: 30px;
   --font: "Inter", system-ui, sans-serif;
+  --font-name: "Science Gothic", var(--font);
   color-scheme: dark;
 }
 

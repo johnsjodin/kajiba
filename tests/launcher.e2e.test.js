@@ -15,16 +15,27 @@ test('the start page: projects folder, new project, list, into an editor', async
   t.after(async () => { await close(); fs.rmSync(work, { recursive: true, force: true }); });
   const visible = (id) => page.locator('#' + id).isVisible();
 
-  // John, 2026-11-23: a larger logo at the top, the name under it.
-  await t.test('the logo stands large above the name; the name is the heading a screen reader reads', async () => {
-    const logo = await page.evaluate(() => {
-      const img = document.getElementById('logo');
-      const h1 = document.querySelector('h1').getBoundingClientRect();
-      const box = img.getBoundingClientRect();
-      return { loaded: img.complete && img.naturalWidth > 0, alt: img.getAttribute('alt'), h: Math.round(box.height), above: box.bottom <= h1.top };
+  // John, 2026-11-23: no logo; KAJiBA large in Science Gothic Black, "creative tools" in its Thin under it.
+  await t.test('the name stands large in Science Gothic, "creative tools" thin under it, and a screen reader reads Kajiba', async () => {
+    const name = await page.evaluate(async () => {
+      await document.fonts.ready;
+      const h1 = document.querySelector('h1');
+      const tag = document.querySelector('.tag');
+      const style = (el) => getComputedStyle(el);
+      const top = h1.getBoundingClientRect();
+      return {
+        text: h1.textContent, label: h1.getAttribute('aria-label'), tag: tag.textContent,
+        font: style(h1).fontFamily.split(',')[0], weights: [style(h1).fontWeight, style(tag).fontWeight],
+        sizes: [style(h1).fontSize, style(tag).fontSize],
+        loaded: document.fonts.check('900 120px "Science Gothic"') && [...document.fonts].some((f) => f.family.includes('Science Gothic') && f.status === 'loaded'),
+        under: tag.getBoundingClientRect().top >= top.bottom - 1,
+        logo: !!document.querySelector('header img'),
+      };
     });
-    assert.deepEqual(logo, { loaded: true, alt: '', h: 150, above: true });
-    assert.equal(await page.textContent('h1'), 'Kajiba');
+    assert.deepEqual(name, {
+      text: 'KAJiBA', label: 'Kajiba', tag: 'creative tools', font: '"Science Gothic"', weights: ['900', '100'],
+      sizes: ['120px', '36px'], loaded: true, under: true, logo: false,
+    });
   });
 
   await t.test('the first time, it asks where the projects go', async () => {

@@ -1,4 +1,4 @@
-/* The start page (John, 2026-11-23, docs/look.md): neutral, a large logo, the three
+/* The start page (John, 2026-11-23, docs/look.md): neutral, the name large at the top, the three
    editors in the middle in their own colours, the newest projects at the bottom.
    The page and its controls are ../shared/base.css's, the colours ../shared/theme.css's;
    a card or chip with data-editor takes that editor's theme from there. This file has
@@ -15,11 +15,12 @@ main {
   flex-direction: column;
 }
 
-/* The logo and the name: not the editors' header with its menu bar and accent line. */
-header.brand { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 0; background: none; border: 0; flex-wrap: nowrap; }
-.logo { height: 150px; width: auto; }
-h1 { margin: 0; font-size: 30px; font-weight: 600; color: var(--text); }
-.lede { margin: 0; color: var(--muted); }
+/* The name: not the editors' header with its menu bar and accent line. KAJiBA in Science Gothic
+   Black, "creative tools" in its Thin on the line under it (John, 2026-11-23: "ta bort loggan",
+   "gör namnet större"). */
+header.brand { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0; background: none; border: 0; flex-wrap: nowrap; }
+h1 { margin: 0; font-family: var(--font-name); font-size: 120px; font-weight: 900; line-height: 1; letter-spacing: 0.02em; color: var(--text); }
+.tag { margin: 0; font-family: var(--font-name); font-size: 36px; font-weight: 100; line-height: 1; letter-spacing: 0.08em; color: var(--text); }
 
 .middle { flex: 1; display: flex; align-items: center; min-height: 0; }
 .editors { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; width: 100%; }
