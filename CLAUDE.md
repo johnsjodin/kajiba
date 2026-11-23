@@ -44,10 +44,11 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
 - `tests/`: appens egna tester; `*.e2e.test.js` startar den riktiga appen under Playwright
   (`tests/helpers/app.js`).
 - `tools/shot.js`: skärmbilder av appen i Johns fönsterstorlek (1707 × 912).
-- **Loggan** (Johns, gjord i Bloom, projektet `kajiba-logo`): `shared/logo.png` (vit, på startsidan).
-  `node tools/icon.js` gör `shared/icon.ico` (16–256, fönstrets och genvägens ikon) och
-  `shared/icon.png` ur den: den vita loggan på genomskinligt (John, 2026-11-23: inte på en ruta;
-  hans aktivitetsfält och skrivbord är mörka). Byts loggan: kör verktyget igen, sedan `npm run package`. I en .ico läser Windows
+- **Ikonen** (John, 2026-11-23): K:et ur namnet, i Science Gothic Black, i editorernas tre färger
+  uppifrån (Cut, Bloom, Wave, lästa ur temat), på genomskinligt (hans aktivitetsfält och skrivbord är
+  mörka). `node tools/icon.js` ritar den i appens sida och gör `shared/icon.ico` (16–256, fönstrets och
+  genvägens ikon) och `shared/icon.png`; sedan `npm run package`. Den gamla loggan
+  (`shared/logo.png`, Johns, gjord i Bloom) används inte längre. I en .ico läser Windows
   PNG bara vid 256; de mindre storlekarna är 32-bitars bitmappar (`tools/ico.js`), annars visar
   genvägen ett tomt ark. `Kajiba.exe` har fortfarande Electrons ikon i
   Utforskaren; att byta den kräver ett verktyg som skriver om exe-filen.
