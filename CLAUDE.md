@@ -24,7 +24,6 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   (`tests/menus.test.js`). Alt+bokstav öppnar en meny (`data-access`, samma bokstav i editorns
   tabell som `Keys.menu`), pilarna går i den, Escape stänger. En ensam Alt gör ingenting, så Blooms
   Alt+mushjul fungerar; därför är det inte Windows egen menyrad.
-  En regel som gäller alla tre editorerna skrivs här en gång, inte i varje editor.
 - **Hjälpen** öppnas i ett fönster per editor (`main/main.js`, `helpOf` i `paths.js`); F1 igen
   visar samma fönster, och ett hjälpfönster går aldrig vidare till en editor.
 - `tests/`: appens egna tester; `*.e2e.test.js` startar den riktiga appen under Playwright
@@ -57,6 +56,37 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   inputen valideras korrekt". `NumberBox` tar bara siffror, en punkt och minus där min är under
   noll, gör ett komma till punkt, och stegar med upp och ned inom min och max. En ny sifferruta
   skrivs likadant; kod frågar `NumberBox.is(el)`, CSS väljer `input[inputmode="decimal"]`.
+
+## Gemensamt för editorerna
+
+En regel som gäller alla tre editorerna skrivs här en gång, inte i varje editor. Editorns egen fil
+har bara det som är dess eget.
+
+- **Filer genom huvudprocessen** (`window.kajiba`, `main/preload.js`), aldrig nedladdning eller File
+  System Access; `<input type=file>` bara i Blooms Many files. Inget skrivs över: ett taget namn får
+  en siffra (`main/files.js`).
+- **Export** i ett projekt utan dialog (`projects.export`), utan projekt med `files.saveAs`.
+- **Spara i ett annat projekt som redan har editorns arbete frågar först** (`Session.asksBeforeReplace`),
+  i sidans ruta (`KajibaProject.askReplace`), aldrig en systemdialog.
+- **Ångra och gör om över Open project tar med projektet** (`shared/session.js`: `wayBack`/`projectAfter`
+  i Cut och Wave, `crossing`/`projectUndone`/`projectRedone` i Bloom); annars sparar Ctrl+S fel arbete
+  i det öppnade projektet.
+- **Varje kontroll har en hovertext** (`title` på kontrollen eller etiketten den står i) **och all
+  text pil som markör** (`body { cursor: default }` i editorns `styles.css`; fält man skriver i
+  behåller textmarkören) (John, 2026-11-17). `~/.claude/skills/uicheck/editors-help-audit.js` hittar
+  en kontroll utan `title`.
+- **`help.html` förklarar varje kontroll**, med exempel och hela arbetsflöden (John, 2026-11-17), i en
+  post `<dt data-for="id id">Namn, Namn</dt>` med namnen som på sidan; `tests/help.test.js` gör en
+  kontroll utan post, eller ett id som inte finns, rött. Varje påstående läses ur koden eller provas.
+- **Kortkommandon finns bara i editorns `src/keys.js`**, en tabell på `shared/keys.js` som `keydown`
+  frågar med `Keys.action(tabell, ev)`. En ny genväg är en rad i tabellen och en rad i hjälpens
+  tangentavsnitt (`<kbd>Ctrl</kbd>+<kbd>Z</kbd>`), annars är `tests/help.test.js` rött.
+- **Ingen panel eller verktygskolumn får behöva rullas** i Johns fönster (1707 × 912; John,
+  2026-11-17). Mät `scrollHeight` mot `clientHeight` i appen (Playwright eller `tools/shot.js`), inte i
+  Chrome, också med ett filnamn på 80 tecken.
+- **`src/app.js` är bara gränssnittet:** en ny regel eller uträkning läggs i en ren fil i `src/` med test.
+- **Mutationstest:** `node ~/.claude/skills/safetynet/mutate.js <worktree> <lista.json> --in editors/<editor>`
+  kopierar hela repot och kör `node --test` i editorns mapp; sökvägarna i listan räknas från roten.
 
 ## Köra och prova
 
