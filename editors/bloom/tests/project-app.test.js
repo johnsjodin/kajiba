@@ -509,7 +509,7 @@ test('the Wand selects the area of like colour, Shift adds and Alt takes away; t
   assert.deepEqual([h.state.tool, h.$('tool-group-paint').textContent, h.$('brush-options').hidden], ['brush', 'Brush', false]);
 });
 
-test('Edit > Invert and Fill with brush colour change the active layer as one step each; Keep the shape keeps the see-through', async () => {
+test('Edit > Invert and Fill (with the brush colour) change the active layer as one step each; Keep the shape keeps the see-through', async () => {
   // A picture whose left half is see-through: the keep-the-shape case.
   const h = start();
   const half = (x) => (x < 30 ? [0, 0, 0, 0] : [20, 40, 200, 255]);
