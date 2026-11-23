@@ -33,14 +33,16 @@ const SHARED = path.join(__dirname, '..', 'shared');
         c.width = size;
         c.height = size;
         const g = c.getContext('2d');
-        // The K as large as the square allows (it is wider than tall), centred on its ink, with a
-        // little room round it (none when small, where every pixel counts).
-        const pad = size <= 24 ? 0 : size * 0.06;
+        // The K as large as the square allows, centred on its ink, with no room round it. It is 1.3
+        // times as wide as tall, so it is drawn at 85 % of its width to fill more of the height and
+        // stand as large as the icons beside it on the taskbar; at 76 % it would be square but look
+        // stretched (John, 2026-11-23: "85%, den tredje ... behåller fortfarande den bredare känslan").
+        const SQUEEZE = 0.85;
         g.font = '900 100px "Science Gothic"';
         const m = g.measureText('K');
-        const inkW = m.actualBoundingBoxLeft + m.actualBoundingBoxRight;
+        const inkW = (m.actualBoundingBoxLeft + m.actualBoundingBoxRight) * SQUEEZE;
         const inkH = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent;
-        const k = (size - 2 * pad) / Math.max(inkW, inkH);
+        const k = size / Math.max(inkW, inkH);
         const w = inkW * k;
         const h = inkH * k;
         const top = (size - h) / 2;
@@ -48,7 +50,9 @@ const SHARED = path.join(__dirname, '..', 'shared');
         colours.forEach((colour, i) => fill.addColorStop(i / (colours.length - 1), colour));
         g.font = `900 ${100 * k}px "Science Gothic"`;
         g.fillStyle = fill;
-        g.fillText('K', (size - w) / 2 + m.actualBoundingBoxLeft * k, top + m.actualBoundingBoxAscent * k);
+        g.translate((size - w) / 2, 0);
+        g.scale(SQUEEZE, 1);
+        g.fillText('K', m.actualBoundingBoxLeft * k, top + m.actualBoundingBoxAscent * k);
         // 256 as a PNG; the smaller sizes as their pixels (tools/ico.js makes bitmaps of them).
         return size === 256 ? c.toDataURL('image/png') : Array.from(g.getImageData(0, 0, size, size).data);
       });

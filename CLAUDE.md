@@ -45,7 +45,8 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   (`tests/helpers/app.js`).
 - `tools/shot.js`: skärmbilder av appen i Johns fönsterstorlek (1707 × 912).
 - **Ikonen** (John, 2026-11-23): K:et ur namnet, i Science Gothic Black, i editorernas tre färger
-  uppifrån (Cut, Bloom, Wave, lästa ur temat), på genomskinligt (hans aktivitetsfält och skrivbord är
+  uppifrån (Cut, Bloom, Wave, lästa ur temat), hoptryckt till 85 % av bredden och utan luft så att den
+  är lika stor som grannarna i aktivitetsfältet, på genomskinligt (hans aktivitetsfält och skrivbord är
   mörka). `node tools/icon.js` ritar den i appens sida och gör `shared/icon.ico` (16–256, fönstrets och
   genvägens ikon) och `shared/icon.png`; sedan `npm run package`. I en .ico läser Windows
   PNG bara vid 256; de mindre storlekarna är 32-bitars bitmappar (`tools/ico.js`), annars visar
