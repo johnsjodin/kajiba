@@ -9,7 +9,7 @@ body {
   flex-direction: column;
   background: var(--bg);
   color: var(--text);
-  font: 14px/1.4 system-ui, "Segoe UI", sans-serif;
+  font: 14px/1.4 var(--font);
   /* The arrow over headings, labels and other text: the text cursor is for
      boxes one can type in, which keep it on their own. */
   cursor: default;
@@ -148,8 +148,9 @@ main { flex: 1; display: flex; min-height: 0; }
 }
 .tool-panel button { text-align: left; display: flex; justify-content: space-between; gap: 24px; }
 .tool-panel button[data-key]::after { content: attr(data-key); color: var(--muted); }
-/* One width for both sets of settings, so the Colour after them stays put (M5). */
-.tool-options { display: inline-flex; align-items: center; gap: 6px; min-width: 395px; }
+/* One width for both sets of settings, so the Colour after them stays put (M5):
+   the brush's, the wider, is 414 px in Inter (measured 2026-11-23). */
+.tool-options { display: inline-flex; align-items: center; gap: 6px; min-width: 420px; }
 .tool-options[hidden] { display: none; }
 
 #view-wrap {

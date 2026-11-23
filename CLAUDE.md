@@ -18,6 +18,12 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   `project-ui.js` (projektrutan och ersättningsrutan), `prints.js` (fingeravtryck), `history.js`,
   `keys.js`, `help.js` (hjälpfönstrets Close help), `kajiba.css` (det som ska se lika ut i alla tre),
   `menubar.js` (menyraden), `number-box.js` (sifferrutorna).
+- **Utseendet** (John, 2026-11-23; designen i `docs/look.md`, mockups i `docs/mockups/`): `shared/theme.css`
+  har ett tema per editor på `<html data-editor="...">` (Bloom Forge, Cut Plum, Wave Patina; startsidan
+  neutral), och ett element med `data-editor` tar den editorns färger. Text minst 7:1, kanter och
+  accentikoner minst 3:1 (`tests/theme.test.js`). Typsnittet är Inter (`shared/fonts/`, `var(--font)`).
+  Ikonerna är Phosphor Bold i `shared/icons/`, som klasser `ic ic-<namn>` i `shared/icons.css`, skriven
+  av `node tools/icons.js` (CSP:n tar inga stilar i HTML; `tests/icons.test.js`).
 - **Menyraden** (John, 2026-11-22: filkommandon hör hemma i menyraden, "det här är ju vår app"):
   överst i varje editor `#menus` med File, Edit, editorns egna menyer och Help sist. Fil- och
   redigeringskommandon finns bara där och som kortkommandon, aldrig som knappar i sidhuvudet

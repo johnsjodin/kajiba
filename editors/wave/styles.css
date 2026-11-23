@@ -15,7 +15,7 @@ body {
   flex-direction: column;
   background: var(--bg);
   color: var(--text);
-  font: 14px/1.4 system-ui, "Segoe UI", sans-serif;
+  font: 14px/1.4 var(--font);
   /* The arrow over headings, labels and other text: the text cursor is for
      boxes one can type in, which keep it on their own. */
   cursor: default;
