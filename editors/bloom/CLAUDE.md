@@ -210,7 +210,7 @@ ES-moduler), eftersom node-testerna läser samma filer.
   med Background; Ada (vit bakgrund, vitt förkläde mot kanten) ändrades inte, hennes problem är
   läckaget, inte brus. Mjuka övergångar får synliga band. I Kajibas fönster (1707 × 912) är det
   tätaste paret grupper Background + Filters, med 96 px kvar (mätt 2026-11-22).
-- **Edit > Invert och Fill with brush colour** (John, 2026-11-22) är `Adjust.invert` och `Adjust.fill`
+- **Edit > Invert och Fill** (fyller med penselns färg; John, 2026-11-22) är `Adjust.invert` och `Adjust.fill`
   (Keep the shape behåller varje pixels alfa) genom `changeLayer`, och blandas in i markeringen med
   `putWithin`, samma väg som Light and colour. De ligger i Edit-menyn för att högerpanelen inte har
   plats för en rad till.
