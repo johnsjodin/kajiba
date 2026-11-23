@@ -95,10 +95,12 @@ test('Bloom: tool groups and the Wand', { skip }, async (t) => {
     await page.mouse.click(p.x, p.y);
     assert.match(await page.textContent('#status'), /^Nothing filled: the click was outside what is selected/);
     assert.equal((await state()).steps, before);
-    // M3: a header menu and a drop-down are never open together.
-    await page.click('#menu-file > summary');
+    // M3: a header menu and a drop-down are never open together. A menu opens right
+    // under its heading (John, 2026-11-23), so File's panel lies over the Paint arrow,
+    // as an open menu covers what is under it; Many files' panel lies clear of it.
+    await page.click('#menu-batch > summary');
     await page.click('#arrow-paint');
-    assert.deepEqual(await page.evaluate(() => [document.getElementById('menu-file').open, document.getElementById('more-paint').open]), [false, true]);
+    assert.deepEqual(await page.evaluate(() => [document.getElementById('menu-batch').open, document.getElementById('more-paint').open]), [false, true]);
     // M6: a tool picked in a drop-down hands the focus to its group's button.
     await page.click('#tool-brush');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'tool-group-paint');

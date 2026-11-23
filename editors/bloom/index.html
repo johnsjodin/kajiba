@@ -12,7 +12,7 @@
 <header>
   <a id="btn-home" class="kajiba-home" href="../../launcher/index.html" title="Back to the Kajiba start page, where you pick an editor">Kajiba</a>
   <h1>Bloom</h1>
-  <nav id="menus" aria-label="File, Edit, Image, Canvas, Crop, Many files and Help">
+  <nav id="menus" aria-label="File, Edit, Image, Canvas, Crop, Many files and Help" data-dismiss="outside">
     <details class="menu" name="menu" id="menu-file" data-access="f">
       <summary title="Open a picture or a project, save the project, export the finished picture (Alt+F)"><span class="ak">F</span>ile</summary>
       <div class="menu-panel">
@@ -92,7 +92,7 @@
         <button id="btn-extend" title="Make the canvas larger by these amounts">Extend canvas</button>
       </div>
     </details>
-    <details class="menu" name="menu" id="menu-crop" data-access="r">
+    <details class="menu" name="menu" id="menu-crop" data-access="r" data-stay-for="#view">
       <summary title="Crop the image to a rectangle (the Crop tool opens this) (Alt+R)">C<span class="ak">r</span>op</summary>
       <div class="menu-panel">
         <p class="group-label">Crop</p>
