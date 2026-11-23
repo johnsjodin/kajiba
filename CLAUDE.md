@@ -32,8 +32,8 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
 - `tools/shot.js`: skärmbilder av appen i Johns fönsterstorlek (1707 × 912).
 - **Loggan** (Johns, gjord i Bloom, projektet `kajiba-logo`): `shared/logo.png` (vit, på startsidan).
   `node tools/icon.js` gör `shared/icon.ico` (16–256, fönstrets och genvägens ikon) och
-  `shared/icon.png` ur den: vit logga på en mörk rundad ruta, så den syns mot ljust och mörkt
-  aktivitetsfält. Byts loggan: kör verktyget igen, sedan `npm run package`. I en .ico läser Windows
+  `shared/icon.png` ur den: den vita loggan på genomskinligt (John, 2026-11-23: inte på en ruta;
+  hans aktivitetsfält och skrivbord är mörka). Byts loggan: kör verktyget igen, sedan `npm run package`. I en .ico läser Windows
   PNG bara vid 256; de mindre storlekarna är 32-bitars bitmappar (`tools/ico.js`), annars visar
   genvägen ett tomt ark. `Kajiba.exe` har fortfarande Electrons ikon i
   Utforskaren; att byta den kräver ett verktyg som skriver om exe-filen.
