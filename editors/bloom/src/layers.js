@@ -25,14 +25,23 @@
   // page loads first (in node it is fetched here).
   const Values = root.Values || require('./values.js');
 
+  // The text with no control characters and single spaces, by whole characters.
+  const cleanChars = (text) => Array.from(String(text === undefined || text === null ? '' : text)
+    .replace(/./gsu, (ch) => (Values.invisible(ch.codePointAt(0)) ? ' ' : ch))
+    .replace(/\s+/g, ' ')
+    .trim());
+
   // A layer name fit to show: no control characters, single spaces, not too long.
+  // Cut by whole characters, so that an emoji at the end is not cut in half.
   function cleanName(text, fallback) {
-    const name = String(text === undefined || text === null ? '' : text)
-      .replace(/./gsu, (ch) => (Values.invisible(ch.codePointAt(0)) ? ' ' : ch))
-      .replace(/\s+/g, ' ')
-      .trim();
-    // Cut by whole characters, so that an emoji at the end is not cut in half.
-    return Array.from(name).slice(0, MAX_NAME).join('').trim() || fallback;
+    return cleanChars(text).slice(0, MAX_NAME).join('').trim() || fallback;
+  }
+
+  // The same name for a line of text (the status line): with "…" where it was cut short,
+  // so a cut name does not read as a wrong one (UX review 2026-11-23, L13).
+  function shownName(text, fallback) {
+    const name = cleanName(text, fallback);
+    return cleanChars(text).length > MAX_NAME ? name + '…' : name;
   }
 
   // The layer `base` with the usable parts of `props` laid over it.
@@ -144,7 +153,7 @@
   }
 
   const api = {
-    BLEND_MODES, MAX_SIDE, validSize, cleanName, create, indexOf, get, activeLayer,
+    BLEND_MODES, MAX_SIDE, validSize, cleanName, shownName, create, indexOf, get, activeLayer,
     add, remove, duplicate, move, set, setActive, mergeDown, flatten, resize,
   };
   root.Layers = api;

@@ -93,6 +93,15 @@ test('the start page: projects folder, new project, list, into an editor', async
     assert.equal(shown.length, 11, 'Project 1 and 10 to 19: ' + shown.join(', '));
     await page.keyboard.press('2');
     assert.equal(await page.url().endsWith('launcher/index.html'), true, 'a digit typed in the search opens no editor');
+    // A search that finds nothing says so (UX review 2026-11-23, L7).
+    await page.fill('#find-project', 'zzz');
+    assert.equal(await page.textContent('#find-none'), 'No project has "zzz" in its name.');
+    await page.fill('#find-project', '');
+    assert.equal(await page.isHidden('#find-none'), true, 'and nothing when it finds');
+    // A click in the dialog's own empty space keeps it open (code review 2026-11-23).
+    const box = await page.locator('#all-projects').boundingBox();
+    await page.mouse.click(box.x + 4, box.y + box.height - 4);
+    assert.equal(await page.evaluate(() => document.getElementById('all-projects').open), true, 'a click inside, in the margin, keeps it open');
     await page.keyboard.press('Escape');
     assert.equal(await page.evaluate(() => document.getElementById('all-projects').open), false, 'Escape closes it');
 

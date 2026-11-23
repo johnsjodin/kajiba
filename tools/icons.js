@@ -10,7 +10,14 @@ const path = require('path');
 const DIR = path.join(__dirname, '..', 'shared', 'icons');
 const OUT = path.join(__dirname, '..', 'shared', 'icons.css');
 
-const names = () => fs.readdirSync(DIR).filter((f) => f.endsWith('.svg')).map((f) => f.slice(0, -4)).sort();
+// Only plain names (Phosphor's are lower case and hyphens): anything else would write CSS of
+// its own into icons.css, so it stops the tool (security review 2026-11-23, note A).
+function names() {
+  const files = fs.readdirSync(DIR).filter((f) => f.endsWith('.svg'));
+  const odd = files.filter((f) => !/^[a-z0-9-]+\.svg$/.test(f));
+  if (odd.length) throw new Error('shared/icons/ has names that are not plain: ' + odd.join(', '));
+  return files.map((f) => f.slice(0, -4)).sort();
+}
 
 // Three ways to show one:
 //   <span class="ic ic-x"></span>                an icon on its own

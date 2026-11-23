@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kajiba</title>
 <link rel="stylesheet" href="../shared/theme.css">
+<link rel="stylesheet" href="../shared/base.css">
 <link rel="stylesheet" href="../shared/icons.css">
 <link rel="stylesheet" href="launcher.css">
 </head>
@@ -40,7 +41,7 @@
       <span id="projects-root" class="root"></span>
       <button id="btn-change-root" type="button" hidden title="Pick another folder for Kajiba's projects. The projects already made stay where they are.">Change folder</button>
       <form id="new-project" class="new-project" hidden>
-        <label for="project-name" class="sr" title="The name of the new project's folder, for example Ada laughing">New project</label>
+        <label for="project-name" class="visually-hidden" title="The name of the new project's folder, for example Ada laughing">New project</label>
         <input id="project-name" type="text" maxlength="120" placeholder="New project, for example Ada laughing" title="The name of the new project's folder, for example Ada laughing" autocomplete="off">
         <button id="btn-create" type="submit" title="Make the project's folder. Open it in an editor from the list below.">Create</button>
       </form>
@@ -63,14 +64,17 @@
   <div class="dialog-head">
     <h2 id="all-projects-heading">All projects</h2>
     <span id="all-projects-count" class="root"></span>
-    <button id="btn-close-projects" type="button" class="icon-button" title="Close (Escape)"><span class="ic ic-x" aria-hidden="true"></span><span class="sr">Close</span></button>
+    <button id="btn-close-projects" type="button" class="ic-only ic-x icon-button" title="Close (Escape)">Close</button>
   </div>
-  <label class="find" title="Shows the projects whose name has these letters">
-    <span class="ic ic-magnifying-glass" aria-hidden="true"></span>
-    <span class="sr">Find a project</span>
-    <input id="find-project" type="text" placeholder="Find a project" autocomplete="off">
-  </label>
-  <ul id="all-project-list" class="project-list" aria-label="All projects, newest first"></ul>
+  <div class="dialog-body">
+    <label class="find" title="Shows the projects whose name has these letters">
+      <span class="ic ic-magnifying-glass" aria-hidden="true"></span>
+      <span class="visually-hidden">Find a project</span>
+      <input id="find-project" type="text" placeholder="Find a project" autocomplete="off">
+    </label>
+    <p id="find-none" class="find-none" role="status" hidden></p>
+    <ul id="all-project-list" class="project-list" aria-label="All projects, newest first"></ul>
+  </div>
 </dialog>
 <script src="../shared/session.js"></script>
 <script src="projects.js"></script>

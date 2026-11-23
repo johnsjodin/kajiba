@@ -150,7 +150,7 @@
   <aside id="layers-panel" class="panel" aria-label="Layers">
     <div class="fold fill" role="group" aria-labelledby="layers-title">
       <div class="fold-head">
-        <p class="fold-title" id="layers-title" title="The image is a stack of layers, the top one first in the list. Each can be painted, hidden and moved on its own.">Layers</p>
+        <p class="fold-title ic-text ic-stack" id="layers-title" title="The image is a stack of layers, the top one first in the list. Each can be painted, hidden and moved on its own.">Layers</p>
         <div class="row">
           <button id="btn-layer-add" class="ic-only ic-plus" title="Add a layer">Add</button>
           <button id="btn-layer-duplicate" class="ic-only ic-copy" title="Duplicate the layer">Duplicate</button>
@@ -167,7 +167,7 @@
     </div>
 
     <div class="fold" role="group" aria-labelledby="layer-title">
-      <p class="fold-title" id="layer-title" title="The layer that is picked in the list above. The tools work on it.">Active layer</p>
+      <p class="fold-title ic-text ic-sliders-horizontal" id="layer-title" title="The layer that is picked in the list above. The tools work on it.">Active layer</p>
       <div class="group-body">
         <label class="wide" title="The layer's name in the list.">Name <input id="layer-name" type="text" maxlength="60" spellcheck="false"></label>
         <label class="wide slide" title="How much of the layer shows: 100 is solid, 0 is invisible.">Opacity
@@ -231,11 +231,11 @@
     </div>
     <div id="view-wrap">
       <canvas id="view" role="img" aria-label="No image loaded">The image being edited</canvas>
-      <div id="drop-hint">Drop an image here, paste one with Ctrl+V, or click Open</div>
+      <div id="drop-hint">Drop an image here, paste one with Ctrl+V, or use Open file in the File menu (Ctrl+O)</div>
     </div>
     <div id="viewbar">
       <button id="btn-zoom-fit" class="ic-only ic-frame-corners" title="Fit: the whole image (Ctrl+0)">Fit</button>
-      <button id="btn-zoom-100" class="ic-only ic-magnifying-glass" title="100%: one image pixel per screen pixel (Ctrl+1)">100%</button>
+      <button id="btn-zoom-100" class="ic-only ic-number-circle-one" title="100%: one image pixel per screen pixel (Ctrl+1)">100%</button>
       <button id="btn-zoom-out" class="ic-only ic-magnifying-glass-minus" title="Zoom out (-)">Zoom out</button>
       <button id="btn-zoom-in" class="ic-only ic-magnifying-glass-plus" title="Zoom in (+)">Zoom in</button>
       <div class="spacer"></div>

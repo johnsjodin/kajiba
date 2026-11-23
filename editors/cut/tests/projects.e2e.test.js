@@ -321,7 +321,8 @@ test('Cut: files and projects', async (t) => {
   const pickProject = async (title, name) => {
     await page.waitForSelector('dialog.kajiba-dialog[open]');
     assert.equal(await page.textContent('dialog.kajiba-dialog h2'), title);
-    await page.click('dialog.kajiba-dialog .kajiba-project-list button:text-is("' + name + '")');
+    // The name is in a span of its own in the row (shared/project-ui.js), matched exactly.
+    await page.click('dialog.kajiba-dialog .kajiba-project-list button:has(.kajiba-project-name:text-is("' + name + '"))');
   };
   const json = (project) => fs.readFileSync(path.join(dirs.projects, project, 'video', 'project.json'), 'utf8');
 

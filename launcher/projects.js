@@ -14,8 +14,8 @@
 
   const when = (ms) => new Date(ms).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
-  // Each editor's icon, as on its card.
-  const ICONS = { cut: 'film-slate', bloom: 'flower', wave: 'waveform' };
+  // Each editor's icon, as on its card (whole class names, so tests/icons.test.js sees them).
+  const ICONS = { cut: 'ic-film-slate', bloom: 'ic-flower', wave: 'ic-waveform' };
 
   function row(project) {
     const li = document.createElement('li');
@@ -36,7 +36,7 @@
       a.dataset.editor = editor; // the chip takes the editor's colours from shared/theme.css
       a.href = Session.editorUrl(editor, project.name);
       const icon = document.createElement('span');
-      icon.className = 'ic ic-' + ICONS[editor];
+      icon.className = 'ic ' + ICONS[editor];
       icon.setAttribute('aria-hidden', 'true');
       a.append(icon, Session.NAMES[editor]);
       a.title = project.editors.includes(editor)
@@ -81,16 +81,31 @@
     for (const project of projects) list.append(row(project));
     $('all-projects-count').textContent = projects.length + ' projects, newest first';
     $('find-project').value = '';
+    $('find-none').hidden = true;
     $('all-projects').showModal();
     $('find-project').focus();
   }
   $('btn-all-projects').addEventListener('click', showAll);
   $('btn-close-projects').addEventListener('click', () => $('all-projects').close());
-  // A click outside the dialog, on its backdrop, closes it.
-  $('all-projects').addEventListener('click', (ev) => { if (ev.target === $('all-projects')) $('all-projects').close(); });
+  // A click outside the dialog, on its backdrop, closes it. Decided by where the pointer is,
+  // not by the target: a click in the dialog's own empty space has the dialog as its target
+  // too (code review 2026-11-23).
+  $('all-projects').addEventListener('click', (ev) => {
+    const box = $('all-projects').getBoundingClientRect();
+    const outside = ev.clientX < box.left || ev.clientX > box.right || ev.clientY < box.top || ev.clientY > box.bottom;
+    if (outside && ev.target === $('all-projects')) $('all-projects').close();
+  });
   $('find-project').addEventListener('input', () => {
-    const q = $('find-project').value.trim().toLowerCase();
-    for (const li of $('all-project-list').children) li.hidden = !li.querySelector('.project-name').textContent.toLowerCase().includes(q);
+    const typed = $('find-project').value.trim();
+    const q = typed.toLowerCase();
+    let shown = 0;
+    for (const li of $('all-project-list').children) {
+      li.hidden = !li.querySelector('.project-name').textContent.toLowerCase().includes(q);
+      if (!li.hidden) shown++;
+    }
+    // A search that finds nothing says so (UX review 2026-11-23, L7).
+    $('find-none').hidden = shown > 0;
+    $('find-none').textContent = shown ? '' : 'No project has "' + typed + '" in its name.';
   });
 
   async function setRoot(useDefault) {

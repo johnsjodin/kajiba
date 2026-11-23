@@ -5,6 +5,10 @@
    which adds only what is its own. The colours are theme.css's. */
 * { box-sizing: border-box; }
 
+/* Scroll bars thin and in the theme, not Chromium's grey ones (UX review 2026-11-23, L14). */
+html { scrollbar-width: thin; scrollbar-color: var(--control-border) transparent; }
+* { scrollbar-width: thin; scrollbar-color: var(--control-border) transparent; }
+
 [hidden] { display: none !important; }
 
 html, body { height: 100%; margin: 0; }
@@ -60,19 +64,27 @@ a.button {
   cursor: pointer;
 }
 
-button { cursor: pointer; white-space: nowrap; }
+/* A text button has a thin line under it in the edge colour, as a box one types in has, so it
+   reads as something to press and not as a label (3:1 and more; John, 2026-11-23, UX review M1).
+   Not icon buttons, menu commands or rows in a list: their place says what they are. */
+button { cursor: pointer; white-space: nowrap; border-bottom: 1px solid var(--control-border); }
+button.ic-only, .menu-item, .pick-list button { border-bottom: 0; }
 button:hover:not(:disabled), a.button:hover { background: var(--hover); }
 button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: default; }
 /* What is chosen or pressed, and the one main action, are filled with the accent. */
-button.primary, button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); }
+button.primary, button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); border-bottom-color: var(--accent); }
 button.primary:hover:not(:disabled), button[aria-pressed="true"]:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
 /* An icon button is square. */
 button.ic-only { width: var(--control-h); padding: 0; }
 
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* A row that fills its panel edge to edge has its ring inside it: outside, the panel cuts it
+   down to one line (UX review 2026-11-23, M4). */
+details.fold > summary:focus-visible, details.sub > summary:focus-visible, .pick-list button:focus-visible { outline-offset: -2px; }
 
 input[type="text"] { padding: 0 6px; min-width: 0; }
-input[type="color"] { width: 44px; padding: 3px; cursor: pointer; }
+/* A colour swatch has an edge, or a black one disappears into the bar (UX review 2026-11-23, L4). */
+input[type="color"] { width: 44px; padding: 3px; cursor: pointer; box-shadow: inset 0 0 0 1px var(--control-border); }
 input[type="checkbox"], input[type="range"] { accent-color: var(--accent); }
 
 .unit { color: var(--muted); margin-left: -4px; }
@@ -89,16 +101,21 @@ label.check { color: var(--text); }
 .fold { background: var(--panel); min-width: 0; flex: none; }
 .fold + .fold { border-top: 1px solid var(--seam); }
 summary { cursor: pointer; user-select: none; }
-details.fold > summary, .fold-title { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 4px 10px; margin: 0; font-weight: 500; color: var(--muted); list-style: none; }
+/* .ic-text (shared/icons.css, inline-flex) must not make a heading shrink to its words. */
+details.fold > summary, .fold-title, .fold-title.ic-text { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 4px 10px; margin: 0; font-weight: 500; color: var(--muted); list-style: none; }
 details.fold > summary::-webkit-details-marker { display: none; }
-details.fold > summary::after { content: "\25BE" / ""; margin-left: auto; color: var(--muted); }
+/* One marker for every group that folds, on the right: closed it points on, open it points
+   down (UX review 2026-11-23, L3). */
+details.fold > summary::after { content: "\25B8" / ""; margin-left: auto; color: var(--muted); }
+details.fold[open] > summary::after { content: "\25BE" / ""; }
 details.fold[open] > summary { background: var(--panel-2); color: var(--text); }
 details.fold[open] > summary::before { color: var(--accent); }
 details.fold > summary:hover { background: var(--hover); }
 .fold-head { display: flex; align-items: center; padding-right: 4px; }
 .fold-head .fold-title { flex: 1; }
 .fold-head .row { display: flex; gap: 0; flex-wrap: nowrap; align-items: center; }
-.fold-head .row button { width: 30px; height: 30px; padding: 0; background: none; color: var(--text); }
+/* 27 px wide (over WCAG's 24): Bloom's seven layer buttons beside "Layers" and its icon fit in 288 px. */
+.fold-head .row button { width: 27px; height: 30px; padding: 0; background: none; color: var(--text); }
 .fold-head .row button:hover:not(:disabled) { background: var(--hover); }
 .group-body { padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; min-width: 0; }
 

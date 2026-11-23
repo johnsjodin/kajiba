@@ -4,7 +4,7 @@ The image editor of Kajiba, for touching up pictures from image generators: laye
 
 ## Run
 
-Start Kajiba (`npm start` in the root of the repository) and pick Bloom, on its own or beside a project. Drop an image on the page, paste one with Ctrl+V, or click Open.
+Start Kajiba (`npm start` in the root of the repository) and pick Bloom, on its own or beside a project. Drop an image on the page, paste one with Ctrl+V, or use Open file in the File menu (Ctrl+O).
 
 ## Projects
 

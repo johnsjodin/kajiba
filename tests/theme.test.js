@@ -27,9 +27,12 @@ const lum = (hex) => {
 };
 const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
 
+// Every background text stands on: the panels, a row pointed at (--hover) and a chosen row
+// (--select). The code review of 2026-11-23 found muted text under 7:1 on the last two.
 const PAIRS = [
-  ['text', 'panel', 7], ['text', 'bg', 7], ['text', 'panel-2', 7], ['text', 'select', 7],
-  ['muted', 'panel', 7], ['muted', 'panel-2', 7], ['muted', 'bg', 7],
+  ['text', 'panel', 7], ['text', 'bg', 7], ['text', 'panel-2', 7], ['text', 'select', 7], ['text', 'hover', 7],
+  ['muted', 'panel', 7], ['muted', 'panel-2', 7], ['muted', 'bg', 7], ['muted', 'hover', 7], ['muted', 'select', 7],
+  ['accent', 'panel', 7], // the editor's name and the start page's card names are text in the accent
   ['accent-text', 'accent', 7],
   ['accent', 'panel-2', 3], ['control-border', 'panel', 3], ['control-border', 'bg', 3],
 ];
@@ -54,6 +57,34 @@ test('each editor page and its help page carry the editor\'s theme', () => {
       assert.match(html, new RegExp(`<html[^>]*data-editor="${editor}"`), `${editor}/${page}`);
     }
   }
+});
+
+// What the editors draw on a canvas takes the theme's colours too (UX review 2026-11-23, M2:
+// Bloom's checkerboard and curve were left in the old blue palette). Allowed in code: black and
+// white (marks that must show on any picture), a fallback right where a theme colour is read,
+// and the curve's channel colours, which mean red, green and blue.
+test('the editors\' code draws in the theme\'s colours, not colours of its own', () => {
+  const neutral = /^(#000|#fff|#000000|#ffffff|rgba?\((0, 0, 0|255, 255, 255)(, [\d.]+)?\))$/i;
+  const wrong = [];
+  for (const editor of ['bloom', 'cut', 'wave']) {
+    const lines = fs.readFileSync(path.join(ROOT, 'editors', editor, 'src', 'app.js'), 'utf8').split('\n');
+    lines.forEach((line, i) => {
+      if (/themeColour\(|getPropertyValue\(|CURVE_COLOURS = /.test(line)) return;
+      for (const m of line.matchAll(/'(#[0-9a-f]{3,8}|rgba?\([^)]*\))'/gi)) {
+        if (!neutral.test(m[1]) && !/rrggbb/.test(line)) wrong.push(`${editor}/src/app.js:${i + 1} ${m[1]}`);
+      }
+    });
+  }
+  assert.deepEqual(wrong, []);
+});
+
+// John, 2026-11-23 (UX review M1): a text button has a thin line in the edge colour under it,
+// as a box one types in has, so it is told from a label by more than its word.
+test('a text button has a line in the edge colour under it', () => {
+  const base = fs.readFileSync(path.join(ROOT, 'shared', 'base.css'), 'utf8');
+  assert.match(base, /\nbutton \{[^}]*border-bottom: 1px solid var\(--control-border\)/);
+  const dialog = fs.readFileSync(path.join(ROOT, 'shared', 'kajiba.css'), 'utf8');
+  assert.match(dialog, /\.kajiba-dialog button,\s*\.kajiba-dialog input\[type="text"\] \{[^}]*border-bottom: 1px solid var\(--control-border\)/);
 });
 
 test('the font is in the app with its licence, and every page uses it', () => {

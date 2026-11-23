@@ -1,23 +1,12 @@
 /* The start page (John, 2026-11-23, docs/look.md): neutral, a large logo, the three
    editors in the middle in their own colours, the newest projects at the bottom.
-   The colours come from ../shared/theme.css; a card or chip with data-editor takes
-   that editor's theme from there. */
-* { box-sizing: border-box; }
-
-html, body { height: 100%; margin: 0; }
-
-body {
-  background: var(--bg);
-  color: var(--text);
-  font: 14px/1.4 var(--font);
-  cursor: default;
-}
-
-[hidden] { display: none !important; }
-.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+   The page and its controls are ../shared/base.css's, the colours ../shared/theme.css's;
+   a card or chip with data-editor takes that editor's theme from there. This file has
+   only what is the start page's own. */
 
 /* The page fits the window; only a long list in the dialog scrolls. */
 main {
+  width: 100%;
   max-width: 1100px;
   height: 100%;
   margin: 0 auto;
@@ -26,9 +15,10 @@ main {
   flex-direction: column;
 }
 
-.brand { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+/* The logo and the name: not the editors' header with its menu bar and accent line. */
+header.brand { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 0; background: none; border: 0; flex-wrap: nowrap; }
 .logo { height: 150px; width: auto; }
-h1 { margin: 0; font-size: 30px; font-weight: 600; }
+h1 { margin: 0; font-size: 30px; font-weight: 600; color: var(--text); }
 .lede { margin: 0; color: var(--muted); }
 
 .middle { flex: 1; display: flex; align-items: center; min-height: 0; }
@@ -50,33 +40,8 @@ h1 { margin: 0; font-size: 30px; font-weight: 600; }
 .editor .ic { width: 34px; height: 34px; color: var(--accent); }
 .editor .name { display: block; font-size: 20px; font-weight: 600; color: var(--accent); margin-bottom: 4px; }
 .editor .what { display: block; font-size: 13px; color: var(--muted); }
-.editor:focus-visible, .chip:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-/* Controls: flat, no frame; a box one types in has a line under it. */
-button {
-  height: var(--control-h);
-  padding: 0 14px;
-  border: 0;
-  background: var(--panel-2);
-  color: var(--text);
-  font: inherit;
-  font-weight: 500;
-  white-space: nowrap;
-  flex: none;
-  cursor: pointer;
-}
-button:hover { background: var(--hover); }
-button.primary { background: var(--accent); color: var(--accent-text); }
-input[type="text"] {
-  height: var(--control-h);
-  padding: 0 10px;
-  border: 0;
-  border-bottom: 1px solid var(--control-border);
-  background: var(--field);
-  color: var(--text);
-  font: inherit;
-}
-input::placeholder { color: var(--muted); }
+button { flex: none; }
 
 #projects { background: var(--panel); padding: 14px 16px 12px; }
 .projects-head { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
@@ -120,10 +85,11 @@ h2 { margin: 0; font-size: 17px; font-weight: 600; }
 .chip.has { background: var(--accent); color: var(--accent-text); box-shadow: none; }
 
 .projects-foot { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
-.note { color: var(--muted); min-height: 1.4em; margin: 0; flex: 1; }
+.note { min-height: 1.4em; flex: 1; font-size: 14px; }
 .note.error { color: #ff8a8a; }
 
-/* Every project, with a search. Escape, the cross or a click outside closes it. */
+/* Every project, with a search. Escape, the cross or a click outside closes it. The space
+   inside is padding on a wrapper, so a click there is a click in the dialog, not outside. */
 dialog {
   width: 900px;
   max-width: calc(100vw - 48px);
@@ -137,10 +103,14 @@ dialog {
 dialog[open] { display: flex; flex-direction: column; }
 dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
 .dialog-head { display: flex; align-items: center; gap: 14px; padding: 12px 16px; background: var(--panel-2); }
-.icon-button { margin-left: auto; padding: 0 8px; background: none; display: inline-flex; align-items: center; }
-.find { display: flex; align-items: center; gap: 8px; margin: 12px 16px; padding: 0 10px; background: var(--field); border-bottom: 1px solid var(--control-border); color: var(--muted); }
+.icon-button { margin-left: auto; background: none; }
+.dialog-body { display: flex; flex-direction: column; gap: 12px; padding: 12px 16px 16px; min-height: 0; }
+.find { display: flex; align-items: center; gap: 8px; padding: 0 10px; background: var(--field); border-bottom: 1px solid var(--control-border); color: var(--muted); }
+/* The box draws no ring of its own; the row it sits in does, as every typing box has one (L7). */
+.find:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 .find input { flex: 1; border: 0; background: none; outline: none; }
-dialog .project-list { margin: 0 16px 16px; overflow-y: auto; min-height: 0; }
+.find-none { margin: 0; color: var(--muted); }
+dialog .project-list { overflow-y: auto; min-height: 0; }
 dialog .project { background: var(--bg); }
 dialog .project:hover { background: var(--panel-2); }
 

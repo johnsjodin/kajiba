@@ -498,7 +498,8 @@
     const needs = state.pending
       ? Project.build(state.pending.project, state.pending.sources.concat(state.clips.map((clip) => clip.source))).missing.join(', ')
       : '';
-    $('drop-hint').textContent = needs ? 'Drop ' + needs + ' here, or click Open file' : 'Drop video clips here, or click Open file';
+    const open = ', or use Open file in the File menu (Ctrl+O)';
+    $('drop-hint').textContent = needs ? 'Drop ' + needs + ' here' + open : 'Drop video clips here' + open;
     // Where Save project and Export go.
     KajibaProject.showIn($('project-name'));
     $('file-name').textContent = needs ? state.pending.name + ' needs ' + needs

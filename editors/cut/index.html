@@ -49,7 +49,7 @@
   <aside id="clips">
     <div class="fold fill" role="group" aria-labelledby="clips-title">
       <div class="fold-head">
-        <p class="fold-title" id="clips-title" title="The clips of the sequence, in the order they play. Click one to go to it.">Clips</p>
+        <p class="fold-title ic-text ic-film-strip" id="clips-title" title="The clips of the sequence, in the order they play. Click one to go to it.">Clips</p>
         <div class="row">
           <button id="btn-up" class="ic-only ic-arrow-up" title="Move the clip earlier">Move up</button>
           <button id="btn-down" class="ic-only ic-arrow-down" title="Move the clip later">Move down</button>
@@ -62,7 +62,7 @@
     </div>
 
     <div class="fold" id="made-with" role="group" aria-labelledby="made-with-title">
-      <p class="fold-title" id="made-with-title" title="What the program that made the current clip stored in its file: the prompt, the seed and the other settings.">Clip settings</p>
+      <p class="fold-title ic-text ic-info" id="made-with-title" title="What the program that made the current clip stored in its file: the prompt, the seed and the other settings.">Clip settings</p>
       <div id="clip-settings"></div>
     </div>
   </aside>
@@ -70,7 +70,7 @@
   <section id="stage">
     <div id="view-wrap">
       <canvas id="view" role="img" aria-label="No clip loaded"></canvas>
-      <div id="drop-hint">Drop video clips here, or click Open file</div>
+      <div id="drop-hint">Drop video clips here, or use Open file in the File menu (Ctrl+O)</div>
     </div>
     <div id="strip" role="slider" tabindex="0" aria-label="Position in the sequence" aria-valuemin="1" aria-valuemax="1" aria-valuenow="1">
       <canvas id="strip-thumbs"></canvas>
@@ -105,7 +105,7 @@
         <div class="row">
           <button id="btn-start-here" class="ic-only ic-arrow-line-left" title="Start here: the clip starts at the frame shown (I)">Start here</button>
           <button id="btn-end-here" class="ic-only ic-arrow-line-right" title="End here: the clip ends at the frame shown (O)">End here</button>
-          <button id="btn-trim-reset" class="ic-only ic-arrows-horizontal" title="Use all: every frame of the file again">Use all</button>
+          <button id="btn-trim-reset" class="ic-only ic-arrows-out-line-horizontal" title="Use all: every frame of the file again">Use all</button>
         </div>
       </div>
       <div class="group-body">
@@ -117,7 +117,7 @@
     </div>
 
     <div class="fold" role="group" aria-labelledby="direction-title">
-      <p class="fold-title" id="direction-title" title="Which way the current clip plays.">Direction</p>
+      <p class="fold-title ic-text ic-rewind" id="direction-title" title="Which way the current clip plays.">Direction</p>
       <div class="group-body">
         <label class="check" title="Plays the clip from its last frame to its first."><input id="reverse" type="checkbox"> Play this clip backwards</label>
       </div>

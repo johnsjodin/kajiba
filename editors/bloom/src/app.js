@@ -295,13 +295,22 @@
     });
   }
 
+  // A colour of the editor's theme (shared/theme.css, Forge) for what is drawn on a
+  // canvas, which CSS cannot reach. The stand-in browser of the tests has no styles
+  // and gets the grey given.
+  function themeColour(name, fallback) {
+    const root = document.documentElement;
+    const value = root && typeof getComputedStyle === 'function' ? getComputedStyle(root).getPropertyValue(name).trim() : '';
+    return value || fallback;
+  }
+
   function checkerPattern() {
     if (!checker) {
       const tile = makeCanvas(16, 16);
       const t = tile.getContext('2d');
-      t.fillStyle = '#3a3f4a';
+      t.fillStyle = themeColour('--hover', '#3a3a3a');
       t.fillRect(0, 0, 16, 16);
-      t.fillStyle = '#2b2f38';
+      t.fillStyle = themeColour('--panel-2', '#2b2b2b');
       t.fillRect(0, 0, 8, 8);
       t.fillRect(8, 8, 8, 8);
       checker = g.createPattern(tile, 'repeat');
@@ -356,7 +365,7 @@
     g.drawImage(composite(), x, y, dw, dh);
     // A thin line around the image, so the edge of a transparent one can be seen.
     g.lineWidth = 1;
-    g.strokeStyle = '#596173';
+    g.strokeStyle = themeColour('--control-border', '#808080');
     g.strokeRect(Math.round(x) - 0.5, Math.round(y) - 0.5, Math.round(dw) + 1, Math.round(dh) + 1);
 
     if (state.crop) {
@@ -365,7 +374,7 @@
       const cy = y + c.y * zoom;
       const cw = c.width * zoom;
       const ch = c.height * zoom;
-      g.fillStyle = 'rgba(8, 10, 14, 0.6)';
+      g.fillStyle = 'color-mix(in srgb, ' + themeColour('--stage', '#000') + ' 70%, transparent)'; // a canvas takes color-mix
       g.beginPath();
       g.rect(x, y, dw, dh);
       g.rect(cx, cy, cw, ch);
@@ -752,7 +761,7 @@
     let failed = false;
     try {
       for (const file of images) {
-        const shown = pastedName || Layers.cleanName(file.name, 'image');
+        const shown = pastedName || Layers.shownName(file.name, 'image');
         let bitmap;
         try {
           bitmap = await createImageBitmap(file);
@@ -1683,7 +1692,8 @@
   // ---------- light and colour ----------
 
   const ADJUST_SLIDERS = ['brightness', 'contrast', 'saturation', 'hue', 'red', 'green', 'blue'];
-  const CURVE_COLOURS = { rgb: '#e4e7ee', r: '#ff6b6b', g: '#6bd58a', b: '#5fb3ff' };
+  // A channel's own colour; all three together are drawn in the theme's text colour.
+  const CURVE_COLOURS = { rgb: null, r: '#ff6b6b', g: '#6bd58a', b: '#5fb3ff' };
   const CURVE_NAMES = { rgb: 'All', r: 'Red', g: 'Green', b: 'Blue' };
   const CURVE_PAD = 7;      // room inside the curve box, so the end points can be seen and grabbed
   const CURVE_REACH = 12;   // how near a click must be to take hold of a point, in screen pixels
@@ -2100,7 +2110,7 @@
     c.fillRect(sx(0), h - 4, iw, 3);
 
     c.lineWidth = 1;
-    c.strokeStyle = '#353a46';
+    c.strokeStyle = themeColour('--border', '#333333');
     c.beginPath();
     for (let i = 0; i <= 4; i++) {
       c.moveTo(Math.round(sx(i * 63.75)) + 0.5, sy(255));
@@ -2109,7 +2119,7 @@
       c.lineTo(sx(255), Math.round(sy(i * 63.75)) + 0.5);
     }
     c.stroke();
-    c.strokeStyle = '#596173';
+    c.strokeStyle = themeColour('--control-border', '#808080');
     c.beginPath();
     c.moveTo(sx(0), sy(0));
     c.lineTo(sx(255), sy(255));
@@ -2117,7 +2127,7 @@
 
     const points = curvePoints();
     const lut = Adjust.curveLut(points);
-    c.strokeStyle = CURVE_COLOURS[curveChannel()];
+    c.strokeStyle = CURVE_COLOURS[curveChannel()] || themeColour('--text', '#e8e8e8');
     c.lineWidth = 1.5;
     c.beginPath();
     for (let x = 0; x < 256; x++) {
@@ -2128,7 +2138,7 @@
     points.forEach((p, i) => {
       c.beginPath();
       c.arc(sx(p.x), sy(p.y), i === curvePoint ? 5 : 4, 0, Math.PI * 2);
-      c.fillStyle = i === curvePoint ? '#5fb3ff' : '#0f1115';
+      c.fillStyle = i === curvePoint ? themeColour('--accent', '#ffffff') : themeColour('--stage', '#000');
       c.fill();
       c.stroke();
     });

@@ -148,14 +148,18 @@ main { flex: 1; display: flex; gap: 1px; min-height: 0; background: var(--seam);
 .panel > .fold:last-child { border-bottom: 1px solid var(--seam); }
 /* The same width on both sides, so that the image is in the middle of the window. */
 #tools, #layers-panel { width: 288px; }
+/* Room for a scroll bar all the time, so the rows do not narrow when three groups are open
+   and it comes (UX review 2026-11-23, L12). */
+#tools { scrollbar-gutter: stable; }
 
 /* The groups (.fold, .fold-head, .group-body) are shared/base.css's. */
 details.sub > .group-body { padding: 6px 0 0; }
 details.sub > summary { display: flex; align-items: center; gap: 6px; font-weight: 500; padding: 2px 0; list-style: none; }
 details.sub > summary::-webkit-details-marker { display: none; }
-details.sub > summary::before { content: "\25B8" / ""; color: var(--muted); width: 10px; }
-details.sub[open] > summary::before { content: "\25BE" / ""; color: var(--accent); }
-details.sub > summary:hover { color: var(--accent); }
+/* The same marker as a group's, on the right (shared/base.css; UX review 2026-11-23, L3). */
+details.sub > summary::after { content: "\25B8" / ""; color: var(--muted); margin-left: auto; }
+details.sub[open] > summary::after { content: "\25BE" / ""; }
+details.sub > summary:hover { color: var(--text); } /* the accent as text on a hover is under 7:1 */
 
 /* The layer list takes the room that is left in its panel; the Layers heading has the layer buttons. */
 .fold.fill { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }

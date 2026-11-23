@@ -1,0 +1,90 @@
+'use strict';
+// The suite's rule (John, 2026-11-17): no panel or tool column may need scrolling in John's window
+// (1707 × 912), and the header is one row. Measured in the real app with material and names of 80
+// characters, with each folding group open in turn, in height and in width. Until 2026-11-23 this
+// was measured by hand at each review only, and an icon on Bloom's Layers heading made the panel
+// 13 px too wide with no test to say so.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const { launch } = require('./helpers/app.js');
+
+const LONG = 'wan2_1-i2v-480p_' + 'a'.repeat(20) + '-portrait_smile_' + 'b'.repeat(20) + '_00042';
+const FIXTURES = path.join(__dirname, '..', 'editors', 'cut', 'tests', 'fixtures');
+
+const load = {
+  bloom: (page) => page.evaluate(async (name) => {
+    const c = document.createElement('canvas');
+    c.width = 640;
+    c.height = 800;
+    c.getContext('2d').fillRect(0, 0, 640, 800);
+    await window.ImageEditor.openUrl(c.toDataURL());
+    for (let i = 0; i < 9; i++) document.getElementById('btn-layer-add').click();
+    const box = document.getElementById('layer-name');
+    box.value = name;
+    box.dispatchEvent(new Event('change'));
+  }, LONG),
+  cut: async (page) => {
+    for (const [file, name] of [['testsrc-12f-16fps.mp4', LONG + '.mp4'], ['described-3f.mp4', 'b.mp4']]) {
+      const bytes = Array.from(fs.readFileSync(path.join(FIXTURES, file)));
+      await page.evaluate(async ({ bytes, name }) => {
+        await window.VideoEditor.addUrl(URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'video/mp4' })), name);
+      }, { bytes, name });
+    }
+  },
+  wave: (page) => page.evaluate((name) => {
+    const n = 44100 * 2;
+    const l = new Float32Array(n);
+    for (let i = 0; i < n; i++) l[i] = Math.sin(i / 20) * 0.5;
+    window.AudioEditor.setDoc([l, l], 44100, name + '.wav');
+  }, LONG),
+};
+const READY = { bloom: 'ImageEditor', cut: 'VideoEditor', wave: 'AudioEditor' };
+
+test('no panel needs scrolling and the header is one row, with each group open in turn', async (t) => {
+  const { app, page, errors, close } = await launch();
+  t.after(close);
+  await app.evaluate(({ BrowserWindow }) => {
+    const win = BrowserWindow.getAllWindows()[0];
+    win.unmaximize();
+    win.setContentSize(1707, 912);
+  });
+
+  for (const editor of ['bloom', 'cut', 'wave']) {
+    await t.test(editor, async () => {
+      await page.goto('kajiba://app/editors/' + editor + '/index.html');
+      await page.waitForFunction((name) => window[name], READY[editor]);
+      await load[editor](page);
+      await page.waitForTimeout(300);
+      const seen = await page.evaluate(() => {
+        const problems = [];
+        const check = (when) => {
+          for (const el of document.querySelectorAll('main > aside, main > .panel, #tools, #clips, #edit')) {
+            if (el.scrollHeight > el.clientHeight + 1) problems.push(`${when}: #${el.id} scrolls, ${el.scrollHeight} in ${el.clientHeight}`);
+            if (el.scrollWidth > el.clientWidth + 1) problems.push(`${when}: #${el.id} too wide, ${el.scrollWidth} in ${el.clientWidth}`);
+          }
+          for (const el of document.querySelectorAll('header, #toolbar, #viewbar, #transport')) {
+            if (el.scrollWidth > el.clientWidth + 1) problems.push(`${when}: #${el.id || el.tagName} too wide`);
+          }
+        };
+        const folds = [...document.querySelectorAll('main details')].filter((d) => !d.closest('#menus') && !d.classList.contains('tool-more'));
+        for (const d of folds) d.open = false;
+        check('all closed');
+        for (const d of folds) {
+          d.open = true;
+          check((d.id || d.querySelector('summary').textContent.trim()) + ' open');
+          d.open = false;
+        }
+        return { problems, header: Math.round(document.querySelector('header').getBoundingClientRect().height), folds: folds.length };
+      });
+      assert.deepEqual(seen.problems, []);
+      assert.ok(seen.header <= 46, 'the header is one row: ' + seen.header + ' px');
+      if (editor !== 'wave') assert.ok(seen.folds >= 4, editor + ' has its folding groups: ' + seen.folds);
+    });
+  }
+
+  await t.test('no page reported an error', () => {
+    assert.deepEqual(errors, []);
+  });
+});

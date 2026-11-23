@@ -185,8 +185,10 @@ details.group > :not(summary) { margin: 6px 10px 0; }
 .row.together button { flex: none; }
 #scope { flex: none; margin: 0; padding: 8px 10px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-bottom: 1px solid var(--seam); }
 
-/* The export at the foot of the tools. */
+/* The export at the foot of the tools. The line under Format has room for its longest
+   text, three lines, so a format that says more moves nothing (UX review 2026-11-23, M3). */
 #export-group { margin-top: auto; border-top: 1px solid var(--seam); }
+#export-info { min-height: calc(3 * 1.4em); }
 
 /* A .pick-list (shared/base.css) that takes the room left in its group. */
 #clip-list {

@@ -30,8 +30,8 @@
       <summary title="Undo and redo (Alt+E)"><span class="ak">E</span>dit</summary>
       <div class="menu-panel">
         <p class="group-label">Edit</p>
-        <button id="btn-undo" class="menu-item" data-key="Ctrl+Z" title="Undo the last change (Ctrl+Z)">Undo</button>
-        <button id="btn-redo" class="menu-item" data-key="Ctrl+Y" title="Redo what was undone (Ctrl+Y, Ctrl+Shift+Z)">Redo</button>
+        <button id="btn-undo" class="menu-item" data-key="Ctrl+Z" title="Undo (Ctrl+Z)">Undo</button>
+        <button id="btn-redo" class="menu-item" data-key="Ctrl+Y" title="Redo (Ctrl+Y, Ctrl+Shift+Z)">Redo</button>
       </div>
     </details>
     <details class="menu" name="menu" id="menu-generate" data-access="g">
@@ -106,14 +106,14 @@
     <section class="tool" title="Remove the selection, or everything except it.">
       <div class="tool-head">
         <h2 class="ic-text ic-scissors">Cut</h2>
-        <button id="btn-delete" class="ic-only ic-scissors" title="Delete selection: what comes after moves up (Delete)">Delete selection</button>
+        <button id="btn-delete" class="ic-only ic-trash" title="Delete selection: what comes after moves up (Delete)">Delete selection</button>
         <button id="btn-crop" class="ic-only ic-crop" title="Keep selection only">Keep selection only</button>
       </div>
     </section>
 
     <section class="tool" title="Trim quiet ends away, add a pause, or mute a part.">
       <div class="tool-head">
-        <h2 class="ic-text ic-speaker-slash">Silence</h2>
+        <h2 class="ic-text ic-speaker-none">Silence</h2>
         <button id="btn-mute" class="ic-only ic-speaker-slash" title="Mute selection: silent, the same length">Mute selection</button>
       </div>
       <div class="row" data-apply="btn-trim">
@@ -128,7 +128,7 @@
 
     <section class="tool" title="Let the selection rise from silence or sink into it.">
       <div class="tool-head">
-        <h2 class="ic-text ic-chart-line-up">Fade and reverse</h2>
+        <h2 class="ic-text ic-chart-line">Fade and reverse</h2>
         <button id="btn-fade-in" class="ic-only ic-chart-line-up" title="Fade in">Fade in</button>
         <button id="btn-fade-out" class="ic-only ic-chart-line-down" title="Fade out">Fade out</button>
         <button id="btn-reverse" class="ic-only ic-swap" title="Reverse">Reverse</button>
@@ -180,7 +180,7 @@
       <label class="check" title="Repeat the selection, or the whole sound, until you stop"><input id="loop" type="checkbox"> Loop</label>
       <span class="divider"></span>
       <button id="btn-zoom-fit" class="ic-only ic-frame-corners" title="Show all (Ctrl+0)">Show all</button>
-      <button id="btn-zoom-sel" class="ic-only ic-magnifying-glass-plus" title="Zoom to selection">Zoom to selection</button>
+      <button id="btn-zoom-sel" class="ic-only ic-arrows-in-line-horizontal" title="Zoom to selection">Zoom to selection</button>
     </div>
     <dl id="readout">
       <dt>Cursor</dt><dd id="ro-cursor">-</dd>
@@ -211,7 +211,7 @@
     <section class="tool" title="Remove low rumble, high hiss, or both.">
       <div class="tool-head">
         <h2 class="ic-text ic-funnel">Filter</h2>
-        <button id="btn-filter-preview" class="ic-only ic-headphones" aria-label="Preview filter" title="Preview: listen without changing the sound">Preview</button>
+        <button id="btn-filter-preview" class="ic-only ic-headphones" aria-label="Preview filter" title="Preview the filter: listen without changing the sound">Preview</button>
         <button id="btn-filter" aria-label="Apply filter" title="Remove what is ticked below from the sound">Apply</button>
       </div>
       <div class="row" data-apply="btn-filter">
@@ -230,7 +230,7 @@
       <div class="tool-head">
         <h2 class="ic-text ic-broadcast">Echo</h2>
         <label class="check" title="Ticked: the echoes carry on after the end. Unticked: they are cut off where the sound ends"><input id="echo-tail" type="checkbox" checked> Ring out</label>
-        <button id="btn-echo-preview" class="ic-only ic-headphones" aria-label="Preview echo" title="Preview: listen without changing the sound">Preview</button>
+        <button id="btn-echo-preview" class="ic-only ic-headphones" aria-label="Preview echo" title="Preview the echo: listen without changing the sound">Preview</button>
         <button id="btn-echo" aria-label="Apply echo" title="Add the echo to the sound">Apply</button>
       </div>
       <div class="row" data-apply="btn-echo">
@@ -244,7 +244,7 @@
       <div class="tool-head">
         <h2 class="ic-text ic-cube">Reverb</h2>
         <label class="check" title="Ticked: the room sound carries on after the end. Unticked: it is cut off where the sound ends"><input id="room-tail" type="checkbox" checked> Ring out</label>
-        <button id="btn-room-preview" class="ic-only ic-headphones" aria-label="Preview reverb" title="Preview: listen without changing the sound">Preview</button>
+        <button id="btn-room-preview" class="ic-only ic-headphones" aria-label="Preview reverb" title="Preview the reverb: listen without changing the sound">Preview</button>
         <button id="btn-room" aria-label="Apply reverb" title="Add the room sound to the sound">Apply</button>
       </div>
       <div class="row" data-apply="btn-room">
@@ -257,7 +257,7 @@
     <section class="tool" title="Gritty, lo-fi sound, like an old game console.">
       <div class="tool-head">
         <h2 class="ic-text ic-wave-square">Bit crush</h2>
-        <button id="btn-crush-preview" class="ic-only ic-headphones" aria-label="Preview bit crush" title="Preview: listen without changing the sound">Preview</button>
+        <button id="btn-crush-preview" class="ic-only ic-headphones" aria-label="Preview bit crush" title="Preview the bit crush: listen without changing the sound">Preview</button>
         <button id="btn-crush" aria-label="Apply bit crush" title="Make the sound rough and lo-fi">Apply</button>
       </div>
       <div class="row" data-apply="btn-crush">

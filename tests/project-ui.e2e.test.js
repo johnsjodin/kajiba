@@ -85,6 +85,38 @@ test('the project box: first the folder, then pick or make a project', async (t)
     await page.evaluate(() => window.KajibaProject.setCurrent(null));
   });
 
+  // UX review 2026-11-23, M5: a name of 80 letters made the list scroll sideways and hid "(open now)".
+  await t.test('a long project name is cut short in the list, which does not scroll, and the open mark stays in view', async () => {
+    // In an editor: the box's looks are shared/kajiba.css's, which the start page does not load.
+    const long = 'wan2_1-i2v-480p_' + 'a'.repeat(30) + '-portrait_smile_' + 'b'.repeat(20) + '_00042';
+    fs.mkdirSync(path.join(projects, long));
+    try {
+      await page.goto('kajiba://app/editors/cut/index.html?project=' + encodeURIComponent(long));
+      await page.waitForFunction(() => window.KajibaProject);
+      const chosen = page.evaluate(() => window.KajibaProject.choose({}));
+      await page.waitForSelector('dialog.kajiba-dialog .kajiba-project-list button[aria-current="true"]');
+      const seen = await page.evaluate(() => {
+        const list = document.querySelector('dialog.kajiba-dialog .kajiba-project-list');
+        const open = list.querySelector('button[aria-current="true"]');
+        const name = open.querySelector('.kajiba-project-name');
+        return {
+          listScrolls: list.scrollWidth > list.clientWidth,
+          buttonOverflows: open.scrollWidth > open.clientWidth,
+          nameCut: name.scrollWidth > name.clientWidth,
+          mark: getComputedStyle(open, '::after').content,
+          title: open.title.endsWith(name.textContent),
+        };
+      });
+      assert.deepEqual(seen, { listScrolls: false, buttonOverflows: false, nameCut: true, mark: '"(open now)"', title: true });
+      await page.keyboard.press('Escape');
+      assert.equal(await chosen, null);
+    } finally {
+      fs.rmdirSync(path.join(projects, long));
+      await page.goto('kajiba://app/launcher/index.html');
+      await load(page);
+    }
+  });
+
   await t.test('the focus goes back where it was when a box closes, also to a button held disabled meanwhile', async () => {
     await page.evaluate(() => {
       const b = document.createElement('button');

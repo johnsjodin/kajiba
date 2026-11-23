@@ -22,7 +22,7 @@
   --border: #2f2f2f;     /* boxes and dividers */
   --control-border: #858585; /* 3:1 and more against what a control sits on */
   --text: #e8e8e8;
-  --muted: #b8b8b8;
+  --muted: #bdbdbd;
   --accent: #e8e8e8;
   --accent-text: #131313;
   --playhead: #ff6b6b;
@@ -44,7 +44,7 @@
   --border: #352d24;
   --control-border: #8a7a66;
   --text: #ece3d6;
-  --muted: #bcae99;
+  --muted: #c6b9a5;
   --accent: #f59a50;
   --accent-text: #140a02;
 }
@@ -62,7 +62,7 @@
   --border: #362b3a;
   --control-border: #928295;
   --text: #eee4ef;
-  --muted: #c3b5c5;
+  --muted: #c5b7c7;
   --accent: #f39bbf;
   --accent-text: #2a0716;
 }
@@ -80,7 +80,7 @@
   --border: #303333;
   --control-border: #808784;
   --text: #e6e8e6;
-  --muted: #b3b9b5;
+  --muted: #bdc2bf;
   --accent: #56d3ba;
   --accent-text: #03201a;
 }
