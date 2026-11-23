@@ -12,11 +12,19 @@ const OUT = path.join(__dirname, '..', 'shared', 'icons.css');
 
 const names = () => fs.readdirSync(DIR).filter((f) => f.endsWith('.svg')).map((f) => f.slice(0, -4)).sort();
 
+// Three ways to show one:
+//   <span class="ic ic-x"></span>                an icon on its own
+//   <button class="ic-only ic-x">Name</button>   only the icon shows; the name stays for a
+//                                                screen reader, the help and the tests
+//   <button class="ic-text ic-x">Name</button>   the icon before the name
 function css(list) {
   return [
     '/* Written by tools/icons.js from shared/icons/: do not edit by hand. */',
-    '.ic { display: inline-block; flex: none; width: 18px; height: 18px; background: currentColor;',
+    '.ic, .ic-only::before, .ic-text::before { display: inline-block; flex: none; width: 18px; height: 18px; background: currentColor;',
     '  -webkit-mask: var(--ic) center / contain no-repeat; mask: var(--ic) center / contain no-repeat; }',
+    '.ic-only::before, .ic-text::before { content: ""; }',
+    '.ic-only { font-size: 0 !important; display: inline-flex; align-items: center; justify-content: center; }',
+    '.ic-text { display: inline-flex; align-items: center; gap: 8px; }',
     ...list.map((n) => `.ic-${n} { --ic: url(icons/${n}.svg); }`),
     '',
   ].join('\n');

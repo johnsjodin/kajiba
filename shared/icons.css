@@ -1,6 +1,9 @@
 /* Written by tools/icons.js from shared/icons/: do not edit by hand. */
-.ic { display: inline-block; flex: none; width: 18px; height: 18px; background: currentColor;
+.ic, .ic-only::before, .ic-text::before { display: inline-block; flex: none; width: 18px; height: 18px; background: currentColor;
   -webkit-mask: var(--ic) center / contain no-repeat; mask: var(--ic) center / contain no-repeat; }
+.ic-only::before, .ic-text::before { content: ""; }
+.ic-only { font-size: 0 !important; display: inline-flex; align-items: center; justify-content: center; }
+.ic-text { display: inline-flex; align-items: center; gap: 8px; }
 .ic-arrow-clockwise { --ic: url(icons/arrow-clockwise.svg); }
 .ic-arrow-counter-clockwise { --ic: url(icons/arrow-counter-clockwise.svg); }
 .ic-arrow-down { --ic: url(icons/arrow-down.svg); }

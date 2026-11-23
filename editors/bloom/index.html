@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bloom</title>
 <link rel="stylesheet" href="../../shared/theme.css">
+<link rel="stylesheet" href="../../shared/base.css">
+<link rel="stylesheet" href="../../shared/icons.css">
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="../../shared/kajiba.css">
 </head>
@@ -147,19 +149,19 @@
 <main>
   <aside id="layers-panel" class="panel" aria-label="Layers">
     <div class="fold fill" role="group" aria-labelledby="layers-title">
-      <p class="fold-title" id="layers-title" title="The image is a stack of layers, the top one first in the list. Each can be painted, hidden and moved on its own.">Layers</p>
+      <div class="fold-head">
+        <p class="fold-title" id="layers-title" title="The image is a stack of layers, the top one first in the list. Each can be painted, hidden and moved on its own.">Layers</p>
+        <div class="row">
+          <button id="btn-layer-add" class="ic-only ic-plus" title="Add a layer">Add</button>
+          <button id="btn-layer-duplicate" class="ic-only ic-copy" title="Duplicate the layer">Duplicate</button>
+          <button id="btn-layer-up" class="ic-only ic-arrow-up" title="Move the layer up">Up</button>
+          <button id="btn-layer-down" class="ic-only ic-arrow-down" title="Move the layer down">Down</button>
+          <button id="btn-merge-down" class="ic-only ic-arrow-line-down" title="Merge: paint the layer into the one below it (not a hidden one)">Merge</button>
+          <button id="btn-flatten" class="ic-only ic-stack-simple" title="Flatten: everything that shows into one layer">Flatten</button>
+          <button id="btn-layer-remove" class="ic-only ic-trash" title="Remove the layer">Remove</button>
+        </div>
+      </div>
       <div class="group-body">
-        <div class="row">
-          <button id="btn-layer-add" title="Add an empty layer above the active one">Add</button>
-          <button id="btn-layer-duplicate" title="Add a copy of the active layer above it">Duplicate</button>
-          <button id="btn-layer-remove" title="Remove the active layer">Remove</button>
-        </div>
-        <div class="row">
-          <button id="btn-layer-up" title="Move the active layer up the stack">Up</button>
-          <button id="btn-layer-down" title="Move the active layer down the stack">Down</button>
-          <button id="btn-merge-down" title="Paint the active layer into the layer below it (not a hidden layer)">Merge</button>
-          <button id="btn-flatten" title="Make one layer of everything that shows">Flatten</button>
-        </div>
         <ol id="layer-list"></ol>
       </div>
     </div>
@@ -172,7 +174,7 @@
           <span class="slider"><input id="layer-opacity" type="range" min="0" max="100" step="1" value="100"><output aria-hidden="true" id="layer-opacity-out" for="layer-opacity">100%</output></span>
         </label>
         <label class="wide" title="How the layer's colours are mixed with the layers under it. Normal covers them; Multiply darkens, Screen lightens, Overlay and Soft light add contrast.">Blend mode <select id="layer-blend"></select></label>
-        <button id="btn-peek" aria-pressed="false" title="Show the image without the active layer, to compare; press again to bring it back (H)">Compare</button>
+        <button id="btn-peek" class="ic-text ic-square-split-horizontal" aria-pressed="false" title="Compare: the image without this layer; press again to bring it back (H)">Compare</button>
       </div>
     </div>
   </aside>
@@ -181,30 +183,30 @@
     <div id="toolbar">
       <div id="tool-buttons" role="group" aria-label="Tool">
         <span class="tool-group" id="group-paint">
-          <button id="tool-group-paint" class="tool-main" data-group="paint" title="The painting tool last picked of Brush and Bucket; the arrow shows both">Brush</button>
+          <button id="tool-group-paint" class="tool-main ic-only ic-paint-brush" data-group="paint" title="Brush (B)">Brush</button>
           <details class="tool-more" name="tool-more" id="more-paint">
-            <summary id="arrow-paint" title="Brush or Bucket: pick one" aria-label="Painting tools"></summary>
+            <summary id="arrow-paint" title="Brush or Bucket" aria-label="Painting tools"></summary>
             <div class="tool-panel">
-              <button id="tool-brush" class="menu-item" data-tool="brush" data-key="B" title="Paint on the active layer (B)">Brush</button>
-              <button id="tool-bucket" class="menu-item" data-tool="bucket" data-key="G" title="Fill the area of like colour you click with the brush colour (G)">Bucket</button>
+              <button id="tool-brush" class="menu-item ic-text ic-paint-brush" data-tool="brush" data-key="B" title="Brush (B)">Brush</button>
+              <button id="tool-bucket" class="menu-item ic-text ic-paint-bucket" data-tool="bucket" data-key="G" title="Bucket: fills the area of like colour you click (G)">Bucket</button>
             </div>
           </details>
         </span>
-        <button id="tool-eraser" data-tool="eraser" title="Rub the active layer out to transparent (E)">Eraser</button>
-        <button id="tool-pipette" data-tool="pipette" title="Pick a colour from the image (I, or Alt+click with the brush)">Pipette</button>
-        <button id="tool-move" data-tool="move" title="Drag the active layer, or what is selected on it (V)">Move</button>
+        <button id="tool-eraser" class="ic-only ic-eraser" data-tool="eraser" title="Eraser (E)">Eraser</button>
+        <button id="tool-pipette" class="ic-only ic-eyedropper" data-tool="pipette" title="Pipette (I, or Alt+click with the brush)">Pipette</button>
+        <button id="tool-move" class="ic-only ic-arrows-out-cardinal" data-tool="move" title="Move the layer, or what is selected on it (V)">Move</button>
         <span class="tool-group" id="group-select">
-          <button id="tool-group-select" class="tool-main" data-group="select" title="The selection tool last picked of Select, Lasso and Wand; the arrow shows all three">Select</button>
+          <button id="tool-group-select" class="tool-main ic-only ic-selection" data-group="select" title="Select (M)">Select</button>
           <details class="tool-more" name="tool-more" id="more-select">
-            <summary id="arrow-select" title="Select, Lasso or Wand: pick one" aria-label="Selection tools"></summary>
+            <summary id="arrow-select" title="Select, Lasso or Wand" aria-label="Selection tools"></summary>
             <div class="tool-panel">
-              <button id="tool-select" class="menu-item" data-tool="select" data-key="M" title="Drag a rectangle to select a part of the image (M)">Select</button>
-              <button id="tool-lasso" class="menu-item" data-tool="lasso" data-key="L" title="Draw round a part of the image to select it (L)">Lasso</button>
-              <button id="tool-wand" class="menu-item" data-tool="wand" data-key="W" title="Click to select the area of like colour; Shift+click adds to the selection, Alt+click takes away (W)">Wand</button>
+              <button id="tool-select" class="menu-item ic-text ic-selection" data-tool="select" data-key="M" title="Select (M)">Select</button>
+              <button id="tool-lasso" class="menu-item ic-text ic-lasso" data-tool="lasso" data-key="L" title="Lasso (L)">Lasso</button>
+              <button id="tool-wand" class="menu-item ic-text ic-magic-wand" data-tool="wand" data-key="W" title="Wand: selects the area of like colour you click; Shift adds to it, Alt takes away (W)">Wand</button>
             </div>
           </details>
         </span>
-        <button id="tool-crop" data-tool="crop" title="Drag a rectangle to crop the image to (C)">Crop</button>
+        <button id="tool-crop" class="ic-only ic-crop" data-tool="crop" title="Crop (C)">Crop</button>
       </div>
       <span class="divider"></span>
       <span id="brush-options" class="tool-options">
@@ -232,10 +234,10 @@
       <div id="drop-hint">Drop an image here, paste one with Ctrl+V, or click Open</div>
     </div>
     <div id="viewbar">
-      <button id="btn-zoom-fit" title="Show the whole image (Ctrl+0)">Fit</button>
-      <button id="btn-zoom-100" title="One image pixel per screen pixel (Ctrl+1)">100%</button>
-      <button id="btn-zoom-out" title="Zoom out (-)">Zoom out</button>
-      <button id="btn-zoom-in" title="Zoom in (+)">Zoom in</button>
+      <button id="btn-zoom-fit" class="ic-only ic-frame-corners" title="Fit: the whole image (Ctrl+0)">Fit</button>
+      <button id="btn-zoom-100" class="ic-only ic-magnifying-glass" title="100%: one image pixel per screen pixel (Ctrl+1)">100%</button>
+      <button id="btn-zoom-out" class="ic-only ic-magnifying-glass-minus" title="Zoom out (-)">Zoom out</button>
+      <button id="btn-zoom-in" class="ic-only ic-magnifying-glass-plus" title="Zoom in (+)">Zoom in</button>
       <div class="spacer"></div>
       <dl id="readout">
         <dt>Zoom</dt><dd id="ro-zoom">-</dd>
@@ -249,7 +251,7 @@
 
   <aside id="tools" class="panel" aria-label="Selection, light and colour, background, filters and mask">
     <details class="fold" id="grp-selection">
-      <summary title="A selected part of the image: the tools then work only inside it. Make one with Select or Lasso.">Selection</summary>
+      <summary class="ic-text ic-selection" title="A selected part of the image: the tools then work only inside it. Make one with Select or Lasso.">Selection</summary>
       <div class="group-body">
         <p id="sel-info" class="note">Nothing is selected: the tools work on the whole layer.</p>
         <div class="row">
@@ -285,7 +287,7 @@
     </details>
 
     <details class="fold" id="grp-colour" open>
-      <summary title="Make the active layer lighter or darker, and change its colours. Shown at once; Apply makes it part of the layer.">Light and colour</summary>
+      <summary class="ic-text ic-sun" title="Make the active layer lighter or darker, and change its colours. Shown at once; Apply makes it part of the layer.">Light and colour</summary>
       <div class="group-body">
         <p id="adjust-scope" class="note">Applies to: no layer</p>
         <label class="wide slide" title="Lighter to the right, darker to the left.">Brightness
@@ -343,7 +345,7 @@
     </details>
 
     <details class="fold" id="grp-background">
-      <summary title="Take away a background of one colour, so that only the figure is left on a see-through layer.">Background</summary>
+      <summary class="ic-text ic-selection-background" title="Take away a background of one colour, so that only the figure is left on a see-through layer.">Background</summary>
       <div class="group-body">
         <p id="mat-scope" class="note">Removes from: no layer</p>
         <p id="mat-info-row" class="note"><span id="mat-key" role="img" aria-label="The colour that is removed"></span><span id="mat-info">The colour to remove is taken from the border of the layer.</span></p>
@@ -382,7 +384,7 @@
     </details>
 
     <details class="fold" id="grp-filters">
-      <summary title="Effects on the active layer: blocks of pixels, blur, sharpen, grain and scanlines. Shown at once; Apply makes them part of the layer.">Filters</summary>
+      <summary class="ic-text ic-sparkle" title="Effects on the active layer: blocks of pixels, blur, sharpen, grain and scanlines. Shown at once; Apply makes them part of the layer.">Filters</summary>
       <div class="group-body">
         <p id="fx-scope" class="note">Applies to: no layer</p>
         <label class="wide slide">Pixel size
@@ -416,7 +418,7 @@
     </details>
 
     <details class="fold" id="grp-mask">
-      <summary title="For an inpainting tool: paint on a layer of its own what should be redone">Mask</summary>
+      <summary class="ic-text ic-circle-half" title="For an inpainting tool: paint on a layer of its own what should be redone">Mask</summary>
       <div class="group-body">
         <p id="mask-scope" class="note">The mask is what is painted on the active layer.</p>
         <div class="row">

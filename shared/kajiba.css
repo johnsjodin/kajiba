@@ -5,13 +5,12 @@
 .kajiba-home {
   color: var(--muted);
   text-decoration: none;
-  font-weight: 600;
+  font-weight: 500;
   padding: 2px 6px;
   margin-left: -6px;
-  border-radius: 4px;
   cursor: pointer;
 }
-.kajiba-home::after { content: " /"; color: var(--border); font-weight: 400; }
+.kajiba-home::after { content: " /"; color: var(--control-border); font-weight: 400; }
 .kajiba-home:hover { color: var(--text); }
 .kajiba-home:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
@@ -32,7 +31,9 @@
 /* The menu bar at the top of each editor (shared/menubar.js): File, Edit, the
    editor's own menus, and Help last. One menu open at a time, each a panel
    right under its heading, in every editor. */
-#menus { display: flex; align-items: center; gap: 4px; margin-left: 8px; }
+/* Flat, as a program's menu bar (John, 2026-11-23): the headings are words; the
+   open one has the panel's colour and a line in the accent. */
+#menus { display: flex; align-items: center; gap: 0; margin-left: 8px; }
 details.menu { position: relative; }
 details.menu > summary,
 #menus > a.menu-link {
@@ -40,9 +41,7 @@ details.menu > summary,
   align-items: center;
   height: var(--control-h);
   padding: 0 10px;
-  border: 1px solid var(--control-border);
-  border-radius: 5px;
-  background: var(--panel-2);
+  background: none;
   color: var(--text);
   font-weight: 400;
   list-style: none;
@@ -52,11 +51,10 @@ details.menu > summary,
 }
 details.menu > summary::-webkit-details-marker { display: none; }
 details.menu > summary::after { content: "\00a0\25BE" / ""; color: var(--muted); } /* the arrow is not read out */
-details.menu > summary:hover, #menus > a.menu-link:hover { border-color: var(--accent); }
+details.menu > summary:hover, #menus > a.menu-link:hover { background: var(--hover); }
 details.menu[open] > summary {
-  border-color: var(--accent);
-  box-shadow: inset 0 -3px 0 var(--accent);
-  background: color-mix(in srgb, var(--accent) 18%, var(--panel-2));
+  box-shadow: inset 0 -2px 0 var(--accent);
+  background: var(--panel-2);
 }
 #menus :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .menu-panel {
@@ -67,9 +65,7 @@ details.menu[open] > summary {
   width: 270px;
   padding: 10px;
   background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 0 0 1px var(--control-border), 0 6px 18px rgba(0, 0, 0, 0.5);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -80,7 +76,7 @@ details.menu[open] > summary {
 .menu-panel > .group-label { margin: 0; font-weight: 600; }
 /* A command: one under the other, as wide as the menu, never filled. */
 .menu-panel .menu-item { align-self: stretch; text-align: left; }
-.menu-panel .menu-item.primary { background: var(--panel-2); border-color: var(--control-border); color: var(--text); font-weight: 400; }
+.menu-panel .menu-item.primary { background: var(--panel-2); color: var(--text); font-weight: 400; }
 /* The letter Alt opens a menu with, underlined while Alt is down. */
 .kajiba-alt #menus .ak { text-decoration: underline; }
 
@@ -96,8 +92,8 @@ details.menu[open] > summary {
   padding: 20px;
   background: var(--panel);
   color: var(--text);
-  border: 1px solid var(--control-border);
-  border-radius: 8px;
+  border: 0;
+  box-shadow: 0 0 0 1px var(--control-border);
   cursor: default;
 }
 .kajiba-dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
@@ -116,19 +112,20 @@ details.menu[open] > summary {
 .kajiba-project-list button[aria-current="true"]::after { content: " (open now)"; color: var(--muted); }
 
 /* The box's controls look the same in all three editors, whatever an editor's
-   own styles.css says about buttons and fields (UX review 2026-11-22). */
+   own styles.css says about buttons and fields (UX review 2026-11-22): flat, as
+   shared/base.css has them, in each editor's colours. */
 .kajiba-dialog button,
 .kajiba-dialog input[type="text"] {
   height: var(--control-h);
   padding: 0 10px;
-  border: 1px solid var(--control-border);
-  border-radius: 5px;
+  border: 0;
+  border-radius: 0;
   background: var(--panel-2);
   color: var(--text);
   font: inherit;
 }
-.kajiba-dialog input[type="text"] { padding: 0 8px; cursor: text; }
+.kajiba-dialog input[type="text"] { padding: 0 8px; cursor: text; background: var(--field); border-bottom: 1px solid var(--control-border); }
 .kajiba-dialog button { cursor: pointer; }
-.kajiba-dialog button:hover:not(:disabled) { border-color: var(--accent); }
-.kajiba-dialog button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+.kajiba-dialog button:hover:not(:disabled) { background: var(--hover); }
+.kajiba-dialog button.primary { background: var(--accent); color: var(--accent-text); font-weight: 600; }
 .kajiba-dialog :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

@@ -28,6 +28,8 @@
     return $('tool-' + tool).title + '. The arrow shows ' + others;
   };
   const arrowOf = (moreId) => $(moreId.replace('more-', 'arrow-')); // a drop-down's summary
+  // A group button shows the icon of the tool it stands for (shared/icons.css).
+  const TOOL_ICONS = { brush: 'ic-paint-brush', bucket: 'ic-paint-bucket', select: 'ic-selection', lasso: 'ic-lasso', wand: 'ic-magic-wand' };
   const groupOf = (tool) => Object.keys(TOOL_GROUPS).find((g) => TOOL_GROUPS[g].includes(tool)) || null;
 
   // The document is state.doc (see layers.js). Each layer's pixels are a canvas
@@ -578,6 +580,7 @@
     for (const group of Object.keys(TOOL_GROUPS)) {
       const main = $('tool-group-' + group);
       main.textContent = $('tool-' + groupLast[group]).textContent;
+      for (const tool of TOOL_GROUPS[group]) main.classList.toggle(TOOL_ICONS[tool], tool === groupLast[group]);
       main.title = groupTitle(group);
       main.disabled = none;
       main.setAttribute('aria-pressed', String(TOOL_GROUPS[group].includes(state.tool)));

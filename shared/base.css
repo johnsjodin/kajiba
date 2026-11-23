@@ -1,0 +1,94 @@
+/* The ground every editor stands on (John, 2026-11-23, docs/look.md): the page,
+   the header and the controls, flat. A button is a plain area with no frame; what
+   is chosen or pressed is filled with the editor's accent; a box one types in has
+   a line under it. Loaded after theme.css and before the editor's own styles.css,
+   which adds only what is its own. The colours are theme.css's. */
+* { box-sizing: border-box; }
+
+[hidden] { display: none !important; }
+
+html, body { height: 100%; margin: 0; }
+
+body {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.4 var(--font);
+  /* The arrow over headings, labels and other text: the text cursor is for
+     boxes one can type in, which keep it on their own. */
+  cursor: default;
+}
+
+/* The header: the way home, the editor's name in its accent, the menus, a line in the accent under it. */
+header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 12px;
+  background: var(--panel);
+  border-bottom: 2px solid var(--accent);
+}
+h1 { margin: 0; font-size: 16px; font-weight: 600; color: var(--accent); }
+
+.spacer { flex: 1; }
+.divider { width: 1px; align-self: stretch; background: var(--seam); margin: 0 4px; }
+
+button, select, input[inputmode="decimal"], input[type="text"], input[type="color"] {
+  height: var(--control-h);
+  padding: 0 10px;
+  border: 0;
+  border-radius: 0;
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+}
+/* A box one types in: darker, with a line under it (3:1 against the panel). */
+input[inputmode="decimal"], input[type="text"] { background: var(--field); border-bottom: 1px solid var(--control-border); }
+select { border-bottom: 1px solid var(--control-border); }
+
+/* A link that stands among buttons and looks like one. */
+a.button {
+  display: inline-flex;
+  align-items: center;
+  height: var(--control-h);
+  padding: 0 10px;
+  background: var(--panel-2);
+  color: var(--text);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+button { cursor: pointer; white-space: nowrap; }
+button:hover:not(:disabled), a.button:hover { background: var(--hover); }
+button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: default; }
+/* What is chosen or pressed, and the one main action, are filled with the accent. */
+button.primary, button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); }
+button.primary:hover:not(:disabled), button[aria-pressed="true"]:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
+/* An icon button is square. */
+button.ic-only { width: var(--control-h); padding: 0; }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+input[type="text"] { padding: 0 6px; min-width: 0; }
+input[type="color"] { width: 44px; padding: 3px; cursor: pointer; }
+input[type="checkbox"], input[type="range"] { accent-color: var(--accent); }
+
+.unit { color: var(--muted); margin-left: -4px; }
+
+label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+label.check { color: var(--text); }
+
+.note { margin: 0; color: var(--muted); font-size: 12px; }
+
+/* For a screen reader only. */
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+
+footer {
+  padding: 5px 12px;
+  background: var(--panel);
+  border-top: 1px solid var(--seam);
+  color: var(--muted);
+  font-size: 12px;
+}

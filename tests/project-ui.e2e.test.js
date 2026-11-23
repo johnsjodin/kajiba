@@ -146,23 +146,24 @@ test('the project box: first the folder, then pick or make a project', async (t)
       looks.push(await page.evaluate(() => {
         // The theme's colours, as the browser writes them, to compare with what the box shows.
         const colour = (name) => { const el = document.createElement('i'); el.style.color = `var(${name})`; document.body.append(el); const c = getComputedStyle(el).color; el.remove(); return c; };
-        const theme = { panel2: colour('--panel-2'), edge: colour('--control-border') };
-        const form = (el) => { const s = getComputedStyle(el); return [s.borderTopWidth, s.height, s.fontSize, s.fontFamily].join(' | '); };
-        const colours = (el) => { const s = getComputedStyle(el); return [s.backgroundColor, s.borderTopColor].join(' | '); };
+        const theme = { panel2: colour('--panel-2'), field: colour('--field'), edge: colour('--control-border') };
+        const form = (el) => { const s = getComputedStyle(el); return [s.borderTopWidth, s.borderRadius, s.height, s.fontSize, s.fontFamily].join(' | '); };
         const box = document.querySelector('dialog.kajiba-dialog');
         const els = { input: box.querySelector('form input'), button: box.querySelector('form button'), cancel: box.querySelector('.kajiba-dialog-buttons button') };
+        const s = (el) => getComputedStyle(el);
         return {
           form: Object.fromEntries(Object.entries(els).map(([k, el]) => [k, form(el)])),
-          themed: Object.values(els).every((el) => colours(el) === theme.panel2 + ' | ' + theme.edge),
+          // Flat (John, 2026-11-23): the buttons a plain area, the field darker with a line under it.
+          themed: s(els.button).backgroundColor === theme.panel2 && s(els.cancel).backgroundColor === theme.panel2
+            && s(els.input).backgroundColor === theme.field && s(els.input).borderBottomColor === theme.edge,
         };
       }));
       await page.keyboard.press('Escape');
     }
     assert.deepEqual(looks[1].form, looks[0].form, 'Bloom as Cut');
     assert.deepEqual(looks[2].form, looks[0].form, 'Wave as Cut');
-    assert.deepEqual(looks.map((l) => l.themed), [true, true, true], '--panel-2 and --control-border of each editor\'s theme');
-    // The width is one device pixel's worth of a CSS pixel (0.67 px at 150 %), so it is not compared.
-    assert.match(looks[0].form.input, /^[\d.]+px \| 30px \| 14px \| Inter/, '--control-h, the size, --font');
+    assert.deepEqual(looks.map((l) => l.themed), [true, true, true], '--panel-2, --field and --control-border of each editor\'s theme');
+    assert.match(looks[0].form.button, /^0px \| 0px \| 30px \| 14px \| Inter/, 'flat, --control-h, the size, --font');
     assert.equal(looks[0].form.button, looks[0].form.cancel);
     await page.goto('kajiba://app/launcher/index.html');
   });

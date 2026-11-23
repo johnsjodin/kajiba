@@ -21,6 +21,9 @@ test('every icon asked for is in shared/icons/, and the licence is there', () =>
     .filter((f) => /\.(html|js)$/.test(f) && !/tests[\\/]|vendor[\\/]/.test(f));
   const asked = new Set();
   for (const f of files) for (const m of fs.readFileSync(path.join(ROOT, f), 'utf8').matchAll(/\bic-([a-z0-9-]+)/g)) asked.add(m[1]);
+  asked.delete('only'); // ic-only and ic-text say how an icon shows, not which (tools/icons.js)
+  asked.delete('text');
+  assert.ok(asked.size >= 20, 'icons asked for: ' + asked.size);
   for (const name of asked) assert.ok(have.has(name), `ic-${name} has no shared/icons/${name}.svg`);
   assert.match(fs.readFileSync(path.join(ROOT, 'shared', 'icons', 'LICENSE'), 'utf8'), /MIT License/);
 });
