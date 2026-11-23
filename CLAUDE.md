@@ -33,7 +33,9 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
 - **Loggan** (Johns, gjord i Bloom, projektet `kajiba-logo`): `shared/logo.png` (vit, på startsidan).
   `node tools/icon.js` gör `shared/icon.ico` (16–256, fönstrets och genvägens ikon) och
   `shared/icon.png` ur den: vit logga på en mörk rundad ruta, så den syns mot ljust och mörkt
-  aktivitetsfält. Byts loggan: kör verktyget igen. `Kajiba.exe` har fortfarande Electrons ikon i
+  aktivitetsfält. Byts loggan: kör verktyget igen, sedan `npm run package`. I en .ico läser Windows
+  PNG bara vid 256; de mindre storlekarna är 32-bitars bitmappar (`tools/ico.js`), annars visar
+  genvägen ett tomt ark. `Kajiba.exe` har fortfarande Electrons ikon i
   Utforskaren; att byta den kräver ett verktyg som skriver om exe-filen.
 
 ## Hur det hänger ihop
@@ -59,6 +61,12 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
 ## Köra och prova
 
 - `npm start` startar appen. `npm test` kör alla tester, också editorernas och e2e-testerna.
+- `npm run package` bygger `out/Kajiba/`, som Johns skrivbordsgenväg startar. Har han Kajiba
+  öppen fallerar det med EPERM: be honom stänga appen, bygg ingen omväg.
+- **Ett mätskript väntar på resultatet det mäter** (`waitForFunction` på det tillstånd som ska
+  ändras) och skriver ut värdet före och efter. Två gånger 2026-11-22 läste mitt skript innan
+  filtret kört, eller satte en kryssruta som en omritning sedan återställde, och siffrorna såg
+  rimliga ut. Lika siffror i två körningar eller en orimligt snabb körning betyder att inget hände.
 - **Testappar syns aldrig på Johns skärm:** `tests/helpers/app.js` startar med `KAJIBA_QUIET=1`
   (fönstret utanför skärmkanten, utan fokus, inte i aktivitetsfältet; `main/main.js` stänger av
   Chromiums strypning av dolda fönster så de ritar ändå), och varje testapp svarar Leave på "Leave
