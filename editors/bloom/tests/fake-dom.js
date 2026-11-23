@@ -23,6 +23,7 @@ function event(type, props) {
     stopped: false,
     preventDefault() { this.defaultPrevented = true; },
     stopPropagation() { this.stopped = true; },
+    stopImmediatePropagation() { this.stopped = true; },
     ...(props || {}),
   };
 }
@@ -379,6 +380,11 @@ function create() {
       return null;
     }
 
+    // Only the simple selectors the app asks about: '#id' or a tag name.
+    matches(selector) {
+      return selector.split(',').map((s) => s.trim()).some((s) => (s[0] === '#' ? this.id === s.slice(1) : this.tagName === s.toUpperCase()));
+    }
+
     setAttribute(name, value) { this.attributes[name] = String(value); }
     getAttribute(name) { return name in this.attributes ? this.attributes[name] : null; }
     removeAttribute(name) { delete this.attributes[name]; }
@@ -465,6 +471,7 @@ function create() {
     // A button's own words, as the page shows them (the tool groups take their name from them).
     if (m[1] === 'button') el.text = (/^([^<]*)/.exec(html.slice(m.index + m[0].length)) || ['', ''])[1].trim();
     el.open = /\sopen\b/.test(m[2]);
+    for (const d of m[2].matchAll(/\sdata-([\w-]+)="([^"]*)"/g)) el.dataset[d[1].replace(/-(\w)/g, (_, c) => c.toUpperCase())] = d[2];
     if (m[1] === 'select') {
       const block = html.slice(m.index, html.indexOf('</select>', m.index));
       const picked = /<option value="([^"]*)" selected/.exec(block) || /<option value="([^"]*)"/.exec(block);

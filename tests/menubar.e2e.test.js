@@ -103,6 +103,83 @@ test('the menu bar: Alt and a letter, arrows, Escape, commands', async (t) => {
     assert.equal(await page.evaluate(() => !!document.activeElement.closest('#menus')), false, 'the focus did not go to the menu bar');
   });
 
+  // John, 2026-11-23: a menu's list opens right under the menu bar, not in the work area.
+  await t.test('every menu opens right under its heading, inside the window, on top', async () => {
+    await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.unmaximize(); w.setContentSize(1707, 912); });
+    for (const editor of ['cut', 'bloom', 'wave']) {
+      await page.goto('kajiba://app/editors/' + editor + '/index.html');
+      await page.waitForSelector('#menus');
+      const menus = await page.evaluate(() => [...document.querySelectorAll('#menus details.menu')].map((d) => {
+        document.querySelectorAll('#menus details.menu').forEach((x) => { x.open = x === d; });
+        const heading = d.querySelector('summary').getBoundingClientRect();
+        const panel = d.querySelector('.menu-panel');
+        const box = panel.getBoundingClientRect();
+        const hit = document.elementFromPoint(box.left + box.width / 2, box.top + 20);
+        d.open = false;
+        return { id: d.id, gap: box.top - heading.bottom, left: box.left - heading.left,
+          inside: box.right <= innerWidth && box.bottom <= innerHeight, onTop: panel.contains(hit) };
+      }));
+      assert.ok(menus.length >= 2, editor + ' has its menus');
+      for (const m of menus) {
+        assert.ok(m.gap >= 0 && m.gap <= 8, `${editor} ${m.id}: ${m.gap} px under its heading`);
+        assert.equal(m.left, 0, `${editor} ${m.id}: lined up with its heading`);
+        assert.ok(m.inside, `${editor} ${m.id}: inside the window`);
+        assert.ok(m.onTop, `${editor} ${m.id}: nothing covers it`);
+      }
+    }
+  });
+
+  // John, 2026-11-23: switching menus and then closing took two clicks, and a
+  // click outside should close a menu.
+  await t.test('one click closes a menu that pointing opened; a click outside closes one', async () => {
+    for (const editor of ['cut', 'bloom', 'wave']) {
+      await page.goto('kajiba://app/editors/' + editor + '/index.html');
+      await page.waitForSelector('#menus');
+      await page.click('#menu-file > summary');
+      await page.hover('#menu-edit > summary');
+      assert.deepEqual(await open(page), ['menu-edit'], editor + ': pointing opened Edit');
+      await page.waitForTimeout(700); // longer than one movement
+      await page.click('#menu-edit > summary');
+      assert.deepEqual(await open(page), [], editor + ': one click closed it');
+
+      await page.click('#menu-file > summary');
+      await page.mouse.click(850, 500); // the work area
+      assert.deepEqual(await open(page), [], editor + ': a click outside closed it');
+    }
+  });
+
+  await t.test('Bloom: the Crop menu stays for a click on the picture; another menu closes, and the click paints nothing', async () => {
+    await page.goto('kajiba://app/editors/bloom/index.html');
+    await page.waitForFunction(() => window.ImageEditor);
+    await page.evaluate(async () => {
+      const c = document.createElement('canvas');
+      c.width = 64;
+      c.height = 64;
+      await window.ImageEditor.openUrl(c.toDataURL());
+    });
+    const box = await page.locator('#view').boundingBox();
+    const middle = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.click('#menu-crop > summary');
+    await page.mouse.click(...middle);
+    assert.deepEqual(await open(page), ['menu-crop'], 'Crop stays open');
+
+    // With the brush, a click on the picture is a dab, one more undo step.
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('b');
+    const steps = () => page.textContent('#ro-undo');
+    const before = await steps();
+    await page.mouse.click(...middle);
+    await page.waitForFunction((b) => document.getElementById('ro-undo').textContent !== b, before);
+    const painted = await steps();
+    assert.notEqual(painted, before, 'a click with the brush paints (the measure works)');
+
+    await page.click('#menu-file > summary');
+    await page.mouse.click(...middle);
+    assert.deepEqual(await open(page), [], 'File closed');
+    await page.waitForTimeout(200);
+    assert.equal(await steps(), painted, 'the click that closed it painted nothing');
+  });
+
   await t.test('no page reported an error', () => {
     assert.deepEqual(errors, []);
   });

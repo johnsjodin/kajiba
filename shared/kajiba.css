@@ -31,7 +31,7 @@
 
 /* The menu bar at the top of each editor (shared/menubar.js): File, Edit, the
    editor's own menus, and Help last. One menu open at a time, each a panel
-   under its heading. Bloom puts its panels over the corner of the view. */
+   right under its heading, in every editor. */
 #menus { display: flex; align-items: center; gap: 4px; margin-left: 8px; }
 details.menu { position: relative; }
 details.menu > summary,

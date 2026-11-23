@@ -231,14 +231,9 @@ details.sub > summary { font-weight: 600; padding: 2px 0; }
 .fold.fill { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .fold.fill > .group-body { flex: 1; min-height: 0; }
 
-/* The menu bar is shared/kajiba.css's. Bloom's panels lie over the top left
-   corner of the view, clear of an image that is shown whole. */
-#menus .menu-panel {
-  position: fixed;
-  top: 100px;
-  left: 308px; /* the left panel and the stage's padding, and a little air */
-  width: 260px;
-}
+/* The menu bar is shared/kajiba.css's: each panel opens right under its own
+   heading, as in Cut and Wave (John, 2026-11-23). */
+#menus .menu-panel { width: 260px; }
 
 .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: flex-end; }
 .panel button { padding: 0 8px; }

@@ -10,10 +10,14 @@
 //   heading. Only while the focus is on a heading or a command: a box in a menu
 //   keeps its own keys.
 // - A command (.menu-item) closes its menu once it is clicked.
-// - With an open menu, pointing at another heading opens that one instead.
+// - With an open menu, pointing at another heading opens that one instead. A
+//   click on that heading in the same movement keeps it open (M2); a later click
+//   closes it, as any click on an open menu's heading does (John, 2026-11-23:
+//   it took two clicks).
 // - With data-dismiss="outside" on #menus, a click or the focus going outside
-//   an open menu closes it (Cut and Wave; Bloom keeps its Crop menu open while
-//   the crop is dragged on the picture).
+//   an open menu closes it, in every editor. A menu with data-stay-for="<selector>"
+//   stays open for a click there (Bloom's Crop menu while the crop is dragged
+//   on the picture).
 //
 // One menu at a time comes from the browser: the menus share a name. Needs
 // shared/keys.js. The rules are pure and tested in node; attach() runs by itself
@@ -31,6 +35,11 @@
 
   // The index `dir` steps from `index` among `count`, round the ends.
   const around = (index, count, dir) => (count ? (index + dir + count) % count : -1);
+
+  // A click on a heading `ms` after pointing at it opened its menu: part of the
+  // same movement (keep it open) or a click of its own (close it).
+  const SAME_MOVE_MS = 500;
+  const sameMove = (ms) => ms >= 0 && ms < SAME_MOVE_MS;
 
   function attach(doc) {
     const win = doc.defaultView || root;
@@ -124,19 +133,22 @@
     });
 
     // With a menu open, pointing at another heading opens it, as in a menu
-    // bar; the click that follows must then not close it again (M2).
+    // bar; a click in the same movement must then not close it again (M2).
     let pointedOpen = null;
+    let pointedAt = 0;
+    const now = () => (win.performance ? win.performance.now() : Date.now());
     doc.addEventListener('pointerover', (ev) => {
       const summary = ev.target instanceof win.Element ? ev.target.closest('#menus > details.menu > summary') : null;
       const open = openNow();
       if (summary && open && summary.parentElement !== open) {
         openOnly(summary.parentElement);
         pointedOpen = summary.parentElement;
+        pointedAt = now();
       }
     });
     doc.addEventListener('click', (ev) => {
       const summary = ev.target instanceof win.Element ? ev.target.closest('#menus > details.menu > summary') : null;
-      if (summary && summary.parentElement === pointedOpen) ev.preventDefault();
+      if (summary && summary.parentElement === pointedOpen && sameMove(now() - pointedAt)) ev.preventDefault();
       pointedOpen = null;
     }, true);
 
@@ -145,16 +157,24 @@
     for (const entry of entries()) heading(entry).setAttribute('aria-label', heading(entry).textContent.trim());
 
     const dismissOutside = () => bar() && bar().dataset.dismiss === 'outside';
+    // Where the open menu stays open although it is outside it (data-stay-for).
+    const staysFor = (menu, node) => {
+      const where = menu && menu.dataset.stayFor;
+      const el = node instanceof win.Element ? node : node && node.parentElement;
+      return !!(where && el && el.closest(where));
+    };
     doc.addEventListener('pointerdown', (ev) => {
-      if (dismissOutside() && !(ev.target instanceof win.Element && ev.target.closest('#menus'))) openOnly(null);
+      if (!dismissOutside() || (ev.target instanceof win.Element && ev.target.closest('#menus'))) return;
+      if (!staysFor(openNow(), ev.target)) openOnly(null);
     });
     doc.addEventListener('focusout', (ev) => {
       const open = openNow();
-      if (dismissOutside() && open && open.contains(ev.target) && ev.relatedTarget instanceof win.Node && !open.contains(ev.relatedTarget)) open.open = false;
+      if (dismissOutside() && open && open.contains(ev.target) && ev.relatedTarget instanceof win.Node && !open.contains(ev.relatedTarget)
+        && !staysFor(open, ev.relatedTarget)) open.open = false;
     });
   }
 
-  const api = { letterOf, around, attach };
+  const api = { letterOf, around, sameMove, SAME_MOVE_MS, attach };
   root.KajibaMenus = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else if (root.document && root.document.addEventListener) attach(root.document);

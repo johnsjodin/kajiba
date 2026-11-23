@@ -23,7 +23,11 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   redigeringskommandon finns bara där och som kortkommandon, aldrig som knappar i sidhuvudet
   (`tests/menus.test.js`). Alt+bokstav öppnar en meny (`data-access`, samma bokstav i editorns
   tabell som `Keys.menu`), pilarna går i den, Escape stänger. En ensam Alt gör ingenting, så Blooms
-  Alt+mushjul fungerar; därför är det inte Windows egen menyrad.
+  Alt+mushjul fungerar; därför är det inte Windows egen menyrad. Panelen öppnas direkt under sin rubrik
+  i alla editorer (John, 2026-11-23). Ett klick utanför stänger (`data-dismiss="outside"` i alla tre); en
+  meny med `data-stay-for="<väljare>"` står kvar för klick där (Blooms Crop för bilden). Pekar man på en
+  annan rubrik öppnas den; ett klick i samma rörelse (under en halv sekund, `sameMove`) håller den öppen,
+  ett senare klick stänger. `tests/menubar.e2e.test.js`.
 - **Hjälpen** öppnas i ett fönster per editor (`main/main.js`, `helpOf` i `paths.js`); F1 igen
   visar samma fönster, och ett hjälpfönster går aldrig vidare till en editor.
 - `tests/`: appens egna tester; `*.e2e.test.js` startar den riktiga appen under Playwright
