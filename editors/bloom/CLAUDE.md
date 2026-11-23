@@ -61,8 +61,9 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
 - **Blooms menyer** (menyraden är svitens, se Kajibas `CLAUDE.md`): File (de fem filkommandona, Save
   each layer, och Export-formatet och kvaliteten under Export), Edit (Undo, Redo, Copy, Paste,
   Invert, Fill), Image, Canvas, Crop, Many files och Help; Alt+F, E, I, C, R, M, H. Menypanelerna
-  ligger över bildens övre vänstra hörn (`#menus .menu-panel`), och Bloom har inte
-  `data-dismiss="outside"`: Crop-menyn ska stå kvar medan rektangeln dras i bilden.
+  öppnas direkt under sin rubrik, som i Cut och Wave (John, 2026-11-23). Ett klick utanför stänger en
+  meny, utom Crop-menyn vid ett klick i bilden (`data-stay-for="#view"`): den ska stå kvar medan
+  rektangeln dras.
 - **Hovertext och hjälp** (svitens regler, se Kajibas `CLAUDE.md`): varje grupprubrik har också en
   hovertext. `tests/help.test.js` kräver dessutom att varje `<span class="ui">` är en text på sidan;
   en kontroll utan synligt namn står i `UNNAMED`, men lägg hellre en etikett på sidan.

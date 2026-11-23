@@ -3524,18 +3524,28 @@
     for (const other of MENUS) $(other).open = other === id;
   }
 
-  // A tool group dropped down closes when anything outside it is clicked
-  // (the header's menus stay: the Crop menu is used while the crop is dragged).
-  // A click on the picture that closes it does nothing else, as a Windows
-  // menu swallows the click that closes it (M1).
+  // A tool group dropped down closes when anything outside it is clicked; a
+  // header menu does too (shared/menubar.js), except the Crop menu for a click
+  // on the picture (data-stay-for), where the crop is dragged. A click on the
+  // picture that closes one does nothing else, as a Windows menu swallows the
+  // click that closes it (M1).
+  const HEADER_MENUS = MENUS.filter((id) => !TOOL_MORE.includes(id));
   window.addEventListener('pointerdown', (ev) => {
+    let closed = false;
     for (const id of TOOL_MORE) {
       if (!$(id).open || (ev.target instanceof Element && ev.target.closest('.tool-group') === $(id).parentElement)) continue;
       $(id).open = false;
-      if (ev.target === view) {
-        ev.preventDefault();
-        ev.stopImmediatePropagation();
+      closed = true;
+    }
+    if (ev.target === view) {
+      for (const id of HEADER_MENUS) {
+        const stays = $(id).dataset.stayFor && view.matches($(id).dataset.stayFor);
+        if ($(id).open && !stays) { $(id).open = false; closed = true; }
       }
+    }
+    if (closed && ev.target === view) {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
     }
   }, true);
   // One menu or drop-down open at a time, however it was opened (M3). The

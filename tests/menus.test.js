@@ -87,3 +87,20 @@ test('menubar: Alt and a letter, and stepping round the ends', () => {
   assert.equal(Menus.around(2, 3, 1), 0);
   assert.equal(Menus.around(0, 0, 1), -1);
 });
+
+test('menubar: a click right after pointing opened a menu keeps it, a later one closes it', () => {
+  assert.equal(Menus.sameMove(0), true);
+  assert.equal(Menus.sameMove(Menus.SAME_MOVE_MS - 1), true);
+  assert.equal(Menus.sameMove(Menus.SAME_MOVE_MS), false, 'half a second later is a click of its own');
+  assert.equal(Menus.sameMove(5000), false);
+  assert.equal(Menus.sameMove(-1), false, 'a clock that went back is not the same movement');
+});
+
+test('menubar: every editor closes a menu on a click outside it; Bloom keeps Crop for the picture', () => {
+  for (const editor of ['cut', 'bloom', 'wave']) {
+    const page = fs.readFileSync(path.join(__dirname, '..', 'editors', editor, 'index.html'), 'utf8');
+    assert.match(page, /<nav id="menus"[^>]*data-dismiss="outside"/, editor);
+  }
+  const bloom = fs.readFileSync(path.join(__dirname, '..', 'editors', 'bloom', 'index.html'), 'utf8');
+  assert.match(bloom, /id="menu-crop"[^>]*data-stay-for="#view"/);
+});
