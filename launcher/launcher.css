@@ -20,6 +20,27 @@ main {
    "gör namnet större"). */
 header.brand { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0; background: none; border: 0; flex-wrap: nowrap; }
 h1 { margin: 0; font-family: var(--font-name); font-size: 120px; font-weight: 900; line-height: 1; letter-spacing: 0.02em; color: var(--text); }
+
+/* The name takes the colour of the editor under the pointer or with the focus (John, 2026-11-23,
+   "Pale to colour"): a vertical gradient from the colour mixed with white at the top down to the
+   colour itself. launcher.js gives the h1 that card's data-editor, so the colour is the theme's
+   (shared/theme.css). The two ends are registered properties, so the change fades. */
+@property --name-top { syntax: "<color>"; inherits: false; initial-value: #e8e8e8; }
+@property --name-bottom { syntax: "<color>"; inherits: false; initial-value: #e8e8e8; }
+h1 {
+  --name-top: var(--text);
+  --name-bottom: var(--text);
+  background: linear-gradient(to bottom, var(--name-top), var(--name-bottom));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  transition: --name-top 0.25s ease, --name-bottom 0.25s ease;
+}
+h1[data-editor] {
+  --name-top: color-mix(in srgb, var(--accent) 35%, #ffffff);
+  --name-bottom: var(--accent);
+}
+@media (prefers-reduced-motion: reduce) { h1 { transition: none; } }
 .tag { margin: 0; font-family: var(--font-name); font-size: 36px; font-weight: 100; line-height: 1; letter-spacing: 0.08em; color: var(--text); }
 
 .middle { flex: 1; display: flex; align-items: center; min-height: 0; }

@@ -38,6 +38,32 @@ test('the start page: projects folder, new project, list, into an editor', async
     });
   });
 
+  // John, 2026-11-23 ("Pale to colour"): the name takes the colour of the card under the pointer.
+  await t.test('the name fades to the colour of the editor one points at or tabs to, and back to white', async () => {
+    const ends = () => page.evaluate(() => {
+      const s = getComputedStyle(document.querySelector('h1'));
+      return [s.getPropertyValue('--name-top'), s.getPropertyValue('--name-bottom')];
+    });
+    const accentOf = (id) => page.evaluate((card) => getComputedStyle(document.getElementById(card)).getPropertyValue('--accent').trim(), id);
+    const rgb = (hex) => 'rgb(' + [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ') + ')';
+    const white = await ends();
+    assert.equal(white[0], white[1], 'one colour while no card is pointed at');
+    for (const id of ['open-cut', 'open-bloom', 'open-wave']) {
+      await page.hover('#' + id);
+      const accent = rgb(await accentOf(id));
+      await page.waitForFunction((want) => getComputedStyle(document.querySelector('h1')).getPropertyValue('--name-bottom') === want, accent);
+      const [top, bottom] = await ends();
+      assert.equal(bottom, accent, id + ': the colour at the bottom');
+      assert.notEqual(top, bottom, id + ': lighter at the top');
+    }
+    await page.mouse.move(5, 5);
+    await page.waitForFunction((want) => getComputedStyle(document.querySelector('h1')).getPropertyValue('--name-bottom') === want, white[1]);
+    await page.focus('#open-wave');
+    await page.waitForFunction(() => document.querySelector('h1').dataset.editor === 'wave');
+    await page.evaluate(() => document.activeElement.blur());
+    assert.equal(await page.evaluate(() => 'editor' in document.querySelector('h1').dataset), false);
+  });
+
   await t.test('the first time, it asks where the projects go', async () => {
     assert.equal(await visible('first-run'), true);
     assert.equal(await visible('new-project'), false);
