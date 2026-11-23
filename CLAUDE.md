@@ -78,12 +78,16 @@ har bara det som är dess eget.
 - **`help.html` förklarar varje kontroll**, med exempel och hela arbetsflöden (John, 2026-11-17), i en
   post `<dt data-for="id id">Namn, Namn</dt>` med namnen som på sidan; `tests/help.test.js` gör en
   kontroll utan post, eller ett id som inte finns, rött. Varje påstående läses ur koden eller provas.
+  Avsnittet "With the other editors" är samma text i alla tre; editorn nämner sig själv utan länk
+  (`tests/help-together.test.js`).
 - **Kortkommandon finns bara i editorns `src/keys.js`**, en tabell på `shared/keys.js` som `keydown`
   frågar med `Keys.action(tabell, ev)`. En ny genväg är en rad i tabellen och en rad i hjälpens
   tangentavsnitt (`<kbd>Ctrl</kbd>+<kbd>Z</kbd>`), annars är `tests/help.test.js` rött.
 - **Ingen panel eller verktygskolumn får behöva rullas** i Johns fönster (1707 × 912; John,
   2026-11-17). Mät `scrollHeight` mot `clientHeight` i appen (Playwright eller `tools/shot.js`), inte i
   Chrome, också med ett filnamn på 80 tecken.
+- **Efter varje etapp körs `uicheck` och `codecheck`** (John, 2026-11-16) innan etappen räknas som
+  klar, i vilken editor det än gäller.
 - **`src/app.js` är bara gränssnittet:** en ny regel eller uträkning läggs i en ren fil i `src/` med test.
 - **Mutationstest:** `node ~/.claude/skills/safetynet/mutate.js <worktree> <lista.json> --in editors/<editor>`
   kopierar hela repot och kör `node --test` i editorns mapp; sökvägarna i listan räknas från roten.
