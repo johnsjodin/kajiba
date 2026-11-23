@@ -68,7 +68,6 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   en kontroll utan synligt namn står i `UNNAMED`, men lägg hellre en etikett på sidan.
   `shared/help.css` måste ta tillbaka `html`, `body` och `main` från `styles.css`; använd inte id:t
   `help` eller klasserna `.group`, `.row`, `.note`, `.sub`, `.fold`, `.panel` på hjälpsidan.
-  Avsnittet "With the other editors" är samma text i alla tre editorerna.
 - **Kortkommandona** (`BLOOM_KEYS`, svitens regel; Photoshop är förlagan): `keydown` avgör efter
   `Keys.action` bara om åtgärden gäller där tangenten trycktes (`typing()`, `onControl()`, Enter- och
   Escape-ordningen, Delete bara utan fokus på en kontroll). En kombination gäller exakt: Shift+B är
@@ -240,8 +239,7 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   så sätt `TEMP` och `TMP` till en mapp `<x>/editors` där `<x>/shared/keys.js` finns, och `KAJIBA_SKIP_E2E=1`.
 - Urklippet går inte att prova genom automation. Kajibas dialoger går: `answerDialogs` i
   `tests/helpers/app.js` svarar dem i huvudprocessen (`tests/bloom-files.e2e.test.js`).
-- **Efter varje etapp körs `uicheck` och `codecheck`** (John, 2026-11-16), innan etappen räknas som
-  klar. UI-agenten får `ImageEditor.openUrl` i sin brief.
+- Vid `uicheck` (svitens regel, se Kajibas `CLAUDE.md`) får UI-agenten `ImageEditor.openUrl` i sin brief.
 - **Vid en egen genomgång:** börja på den tomma sidan (där är nästan allt avstängt), och ett
   påstående om alla (alla par av grupper, alla lägen) kräver att alla finns med i mätningen.
 
