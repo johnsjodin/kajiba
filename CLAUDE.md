@@ -30,6 +30,11 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
 - `tests/`: appens egna tester; `*.e2e.test.js` startar den riktiga appen under Playwright
   (`tests/helpers/app.js`).
 - `tools/shot.js`: skärmbilder av appen i Johns fönsterstorlek (1707 × 912).
+- **Loggan** (Johns, gjord i Bloom, projektet `kajiba-logo`): `shared/logo.png` (vit, på startsidan).
+  `node tools/icon.js` gör `shared/icon.ico` (16–256, fönstrets och genvägens ikon) och
+  `shared/icon.png` ur den: vit logga på en mörk rundad ruta, så den syns mot ljust och mörkt
+  aktivitetsfält. Byts loggan: kör verktyget igen. `Kajiba.exe` har fortfarande Electrons ikon i
+  Utforskaren; att byta den kräver ett verktyg som skriver om exe-filen.
 
 ## Hur det hänger ihop
 

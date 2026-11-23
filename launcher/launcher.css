@@ -23,7 +23,10 @@ main {
 
 h1 { margin: 0; font-size: 28px; font-weight: 600; }
 
-.lede { margin: 4px 0 32px; color: var(--muted); }
+/* The logo (shared/logo.png, the white K and hammer) beside the name. */
+.brand { display: flex; align-items: center; gap: 20px; margin-bottom: 32px; }
+.logo { height: 72px; width: auto; flex: none; }
+.lede { margin: 4px 0 0; color: var(--muted); }
 
 .editors {
   display: grid;

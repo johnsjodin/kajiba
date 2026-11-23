@@ -10,6 +10,8 @@ const Ipc = require('./ipc.js');
 
 const ROOT = path.join(__dirname, '..');
 const BACKGROUND = '#15171c'; // the pages' --bg, so no white flash while a page loads
+// The window's icon, in its title bar and on the taskbar: Kajiba's logo (made by tools/icon.js).
+const ICON = path.join(ROOT, 'shared', 'icon.ico');
 
 // The tests give the app a settings folder of its own, so they never touch John's.
 if (process.env.KAJIBA_USER_DATA) app.setPath('userData', process.env.KAJIBA_USER_DATA);
@@ -84,7 +86,7 @@ function guard(contents) {
       return {
         action: 'allow',
         overrideBrowserWindowOptions: {
-          width: 1100, height: 900, backgroundColor: BACKGROUND, autoHideMenuBar: true, webPreferences,
+          width: 1100, height: 900, backgroundColor: BACKGROUND, icon: ICON, autoHideMenuBar: true, webPreferences,
           ...(QUIET ? { ...OUT_OF_SIGHT, show: false, focusable: false } : {}),
         },
       };
@@ -138,6 +140,7 @@ function createWindow() {
     show: false,
     backgroundColor: BACKGROUND,
     title: 'Kajiba',
+    icon: ICON,
     webPreferences: { ...webPreferences, backgroundThrottling: !QUIET },
     ...(QUIET ? { ...OUT_OF_SIGHT, focusable: false, skipTaskbar: true } : {}),
   });
