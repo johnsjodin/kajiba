@@ -78,6 +78,10 @@ sin indata.
   2026-11-17). Färgmatchningen är därför en kryssruta i "Fade and colour", och raden under
   fade-fältet högst två rader.
 - **Tre kolumner:** klippen, bilden, verktygen för det valda klippet. Bara kliplistan rullar.
+- **Utseendet** (svitens, se Kajibas `CLAUDE.md`): grunden och grupperna (`.fold`, `.fold-head`,
+  `.pick-list`) är `shared/base.css`, `styles.css` bara Cuts eget. Klippknapparna och Trims knappar är
+  ikoner i gruppens rubrikrad (`ic-only`, namnet kvar som text); Play-knappens namn och ikon sätts av
+  `showPlaying`. Beskärningsramen i bilden ritas i temats `--accent`.
 - **All ritning går genom `paintAt`** (förhandsvisning, miniatyrer, exporter, PNG frame), som tar
   beskärning och övertoning; rutan själv kommer ur `frameImage(clip, frame)` med klippets
   färgkorrigering på en delad reservcanvas: rita den innan nästa anrop.

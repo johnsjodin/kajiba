@@ -82,6 +82,33 @@ label.check { color: var(--text); }
 
 .note { margin: 0; color: var(--muted); font-size: 12px; }
 
+/* A side panel's groups lie one under the other with a seam between them, no
+   frames. A group is .fold: a heading (.fold-title, or the summary of a details
+   that folds) and its body. A heading with buttons is a .fold-head. A group's
+   icon (ic-text) is in the accent while the group is open. */
+.fold { background: var(--panel); min-width: 0; flex: none; }
+.fold + .fold { border-top: 1px solid var(--seam); }
+summary { cursor: pointer; user-select: none; }
+details.fold > summary, .fold-title { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 4px 10px; margin: 0; font-weight: 500; color: var(--muted); list-style: none; }
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary::after { content: "\25BE" / ""; margin-left: auto; color: var(--muted); }
+details.fold[open] > summary { background: var(--panel-2); color: var(--text); }
+details.fold[open] > summary::before { color: var(--accent); }
+details.fold > summary:hover { background: var(--hover); }
+.fold-head { display: flex; align-items: center; padding-right: 4px; }
+.fold-head .fold-title { flex: 1; }
+.fold-head .row { display: flex; gap: 0; flex-wrap: nowrap; align-items: center; }
+.fold-head .row button { width: 30px; height: 30px; padding: 0; background: none; color: var(--text); }
+.fold-head .row button:hover:not(:disabled) { background: var(--hover); }
+.group-body { padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; min-width: 0; }
+
+/* A list of things to pick (layers, clips): rows with no frames, the chosen one
+   in the chosen colour with a line in the accent. */
+.pick-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 1px; }
+.pick-list button { height: auto; min-height: var(--control-h); padding: 4px 8px; display: flex; flex-direction: column; align-items: flex-start; text-align: left; background: none; }
+.pick-list button:hover:not(:disabled) { background: var(--hover); }
+.pick-list button[aria-current="true"] { background: var(--select); box-shadow: inset 2px 0 0 var(--accent); }
+
 /* For a screen reader only. */
 .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 

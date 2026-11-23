@@ -145,21 +145,11 @@ main { flex: 1; display: flex; gap: 1px; min-height: 0; background: var(--seam);
   display: flex;
   flex-direction: column;
 }
-.panel > .fold + .fold { border-top: 1px solid var(--seam); }
 .panel > .fold:last-child { border-bottom: 1px solid var(--seam); }
 /* The same width on both sides, so that the image is in the middle of the window. */
 #tools, #layers-panel { width: 288px; }
 
-.fold { background: var(--panel); min-width: 0; flex: none; }
-summary { cursor: pointer; user-select: none; }
-details.fold > summary, .fold-title { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 4px 10px; margin: 0; font-weight: 500; color: var(--muted); list-style: none; }
-details.fold > summary::-webkit-details-marker { display: none; }
-/* A group's icon before its name, in the accent while it is open; a caret at the end. */
-details.fold > summary::after { content: "\25BE" / ""; margin-left: auto; color: var(--muted); }
-details.fold[open] > summary { background: var(--panel-2); color: var(--text); }
-details.fold[open] > summary::before { color: var(--accent); }
-details.fold > summary:hover { background: var(--hover); }
-.group-body { padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; min-width: 0; }
+/* The groups (.fold, .fold-head, .group-body) are shared/base.css's. */
 details.sub > .group-body { padding: 6px 0 0; }
 details.sub > summary { display: flex; align-items: center; gap: 6px; font-weight: 500; padding: 2px 0; list-style: none; }
 details.sub > summary::-webkit-details-marker { display: none; }
@@ -170,11 +160,6 @@ details.sub > summary:hover { color: var(--accent); }
 /* The layer list takes the room that is left in its panel; the Layers heading has the layer buttons. */
 .fold.fill { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .fold.fill > .group-body { flex: 1; min-height: 0; padding: 0; }
-.fold-head { display: flex; align-items: center; padding-right: 4px; }
-.fold-head .fold-title { flex: 1; }
-.fold-head .row { gap: 0; flex-wrap: nowrap; align-items: center; }
-.fold-head .row button { width: 30px; height: 30px; background: none; color: var(--text); }
-.fold-head .row button:hover:not(:disabled) { background: var(--hover); }
 
 /* The menu bar is shared/kajiba.css's: each panel opens right under its own
    heading, as in Cut and Wave (John, 2026-11-23). */
@@ -230,14 +215,9 @@ div.sub { display: flex; flex-direction: column; gap: 6px; align-items: flex-sta
 /* Two lines' room, so the fields below do not move when the text changes. */
 #crop-info, #sel-info { min-height: 2.8em; }
 
+/* A .pick-list (shared/base.css) that takes the room left in its group. */
 #layer-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
   align-self: stretch;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
   flex: 1;
   min-height: 40px;
   overflow-y: auto;
@@ -248,21 +228,7 @@ div.sub { display: flex; flex-direction: column; gap: 6px; align-items: flex-sta
 #layer-list li { display: flex; align-items: center; gap: 8px; padding-left: 10px; }
 #layer-list input[type="checkbox"] { width: 24px; height: 24px; margin: 0; flex: none; }
 
-#layer-list button {
-  flex: 1;
-  min-width: 0;
-  height: auto;
-  min-height: var(--control-h);
-  padding: 4px 8px;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  text-align: left;
-  background: none;
-}
-#layer-list button:hover:not(:disabled) { background: var(--hover); }
-/* The active layer: its row in the chosen colour, with a line in the accent. */
-#layer-list button[aria-current="true"] { background: var(--select); box-shadow: inset 2px 0 0 var(--accent); }
+#layer-list button { flex: 1; min-width: 0; }
 #layer-list .layer-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #layer-list .layer-info { color: var(--muted); font-size: 12px; }
 #layer-list li.hidden-layer .layer-name { color: var(--muted); }

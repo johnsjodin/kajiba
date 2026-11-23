@@ -140,7 +140,10 @@ test('Cut: the keyboard on two clips', async (t) => {
     await page.waitForFunction(() => innerWidth >= 1700);
     const lines = await page.evaluate(() => {
       const help = document.getElementById('help');
-      return Math.round(help.offsetHeight / parseFloat(getComputedStyle(help).lineHeight));
+      const s = getComputedStyle(help);
+      // The lines of text: the height inside the padding, over one line's height.
+      const text = help.clientHeight - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom);
+      return Math.round(text / parseFloat(s.lineHeight));
     });
     assert.equal(lines, 1);
   });
