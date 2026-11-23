@@ -3538,10 +3538,14 @@
       }
     }
   }, true);
-  // One menu or drop-down open at a time, however it was opened (M3).
+  // One menu or drop-down open at a time, however it was opened (M3). The
+  // click on a heading closes the others at once; `toggle` comes a little
+  // later (a task of its own), and covers a menu opened from the code.
+  const onlyOpen = (id) => { for (const other of MENUS) if (other !== id) $(other).open = false; };
   for (const id of MENUS) {
-    $(id).addEventListener('toggle', () => {
-      if ($(id).open) for (const other of MENUS) if (other !== id) $(other).open = false;
+    $(id).addEventListener('toggle', () => { if ($(id).open) onlyOpen(id); });
+    $(id).addEventListener('click', (ev) => {
+      if (!$(id).open && ev.target instanceof Element && ev.target.closest('summary') && ev.target.closest('details') === $(id)) onlyOpen(id);
     });
   }
 
