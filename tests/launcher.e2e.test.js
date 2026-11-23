@@ -15,6 +15,15 @@ test('the start page: projects folder, new project, list, into an editor', async
   t.after(async () => { await close(); fs.rmSync(work, { recursive: true, force: true }); });
   const visible = (id) => page.locator('#' + id).isVisible();
 
+  await t.test('the logo stands beside the name; the name is the heading a screen reader reads', async () => {
+    const logo = await page.evaluate(() => {
+      const img = document.getElementById('logo');
+      return { loaded: img.complete && img.naturalWidth > 0, alt: img.getAttribute('alt'), h: Math.round(img.getBoundingClientRect().height) };
+    });
+    assert.deepEqual(logo, { loaded: true, alt: '', h: 72 });
+    assert.equal(await page.textContent('h1'), 'Kajiba');
+  });
+
   await t.test('the first time, it asks where the projects go', async () => {
     assert.equal(await visible('first-run'), true);
     assert.equal(await visible('new-project'), false);
