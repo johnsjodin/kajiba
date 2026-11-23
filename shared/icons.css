@@ -29,6 +29,7 @@
 .ic-clipboard { --ic: url(icons/clipboard.svg); }
 .ic-copy { --ic: url(icons/copy.svg); }
 .ic-crop { --ic: url(icons/crop.svg); }
+.ic-cube { --ic: url(icons/cube.svg); }
 .ic-drop-half { --ic: url(icons/drop-half.svg); }
 .ic-equalizer { --ic: url(icons/equalizer.svg); }
 .ic-eraser { --ic: url(icons/eraser.svg); }
@@ -44,6 +45,7 @@
 .ic-flower { --ic: url(icons/flower.svg); }
 .ic-folder-open { --ic: url(icons/folder-open.svg); }
 .ic-frame-corners { --ic: url(icons/frame-corners.svg); }
+.ic-funnel { --ic: url(icons/funnel.svg); }
 .ic-gauge { --ic: url(icons/gauge.svg); }
 .ic-hand { --ic: url(icons/hand.svg); }
 .ic-headphones { --ic: url(icons/headphones.svg); }
@@ -76,6 +78,9 @@
 .ic-stop { --ic: url(icons/stop.svg); }
 .ic-sun { --ic: url(icons/sun.svg); }
 .ic-swap { --ic: url(icons/swap.svg); }
+.ic-timer { --ic: url(icons/timer.svg); }
 .ic-trash { --ic: url(icons/trash.svg); }
+.ic-wave-sine { --ic: url(icons/wave-sine.svg); }
+.ic-wave-square { --ic: url(icons/wave-square.svg); }
 .ic-waveform { --ic: url(icons/waveform.svg); }
 .ic-x { --ic: url(icons/x.svg); }

@@ -81,6 +81,11 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   (`#edit`): Cut, Silence, Fade, Seamless loop, Length, Pitch. Höger (`#tools`): Export, Filter, Echo,
   Room, Crush, Mix in file. Varje verktyg är en `<section class="tool">`; Apply och Preview sitter på
   rubrikraden (`.tool-head`).
+- **Utseendet** (svitens, se Kajibas `CLAUDE.md`): grunden är `shared/base.css`, `styles.css` bara
+  Waves eget. Verktygens namn har en ikon (`h2.ic-text`); knappar utan inställningar (Delete, Keep,
+  Mute, Fade, Reverse, Preview, uppspelningen, zoomen) är ikoner (`ic-only`, namnet kvar som text,
+  Preview har sin `aria-label`). Vågen och markeringen ritas i temats `--accent` (`--wave`,
+  `--selection` med `color-mix`, som canvas tar).
 - **Varje verktyg säger vad det gör, som hovertext** (John: "Vad gör 'room'? Ingen vet"): beskrivningen
   är `title` på `section.tool` (på `.menu-panel` i en meny). Inga förklarande rader i panelerna. Namn
   beskriver resultatet, inte tekniken (Reverb, Bit crush).

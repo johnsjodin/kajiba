@@ -112,7 +112,10 @@
     set('btn-save', has);
     set('btn-save-as', has);
     KajibaProject.showIn($('project-name'));
+    // The play button says, and shows as its icon, what a click does.
     $('btn-play').textContent = state.playing ? 'Stop' : 'Play';
+    $('btn-play').classList.toggle('ic-play', !state.playing);
+    $('btn-play').classList.toggle('ic-stop', !!state.playing);
     $('drop-hint').hidden = has;
     $('file-name').textContent = has ? state.name : 'No file loaded';
     $('file-name').title = has ? state.name : '';
