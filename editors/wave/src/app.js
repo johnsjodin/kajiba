@@ -1,4 +1,4 @@
-/* global DSP, FX, WAV, History, Sel, Len, Clock, View, Play, Mp3, Params, Keys, WaveKeys, WaveProject, KajibaProject, KajibaPrints, Session, NumberBox, lamejs */
+/* global DSP, FX, WAV, History, Sel, Len, Clock, View, Play, Mp3, Params, Keys, WaveKeys, WaveProject, KajibaProject, KajibaLeave, KajibaPrints, Session, NumberBox, lamejs */
 (function () {
   'use strict';
 
@@ -1576,12 +1576,8 @@
   window.addEventListener('keydown', onSpace, true);
   window.addEventListener('keyup', onSpace, true);
 
-  // Leaving with work that is not saved asks first (the main process asks Leave or Stay).
-  window.addEventListener('beforeunload', (ev) => {
-    if (!unsaved()) return;
-    ev.preventDefault();
-    ev.returnValue = '';
-  });
+  // Leaving with work that is not saved asks first: Save, Don't save, Cancel (shared/leave.js).
+  KajibaLeave.attach({ unsaved, save: () => saveProject(false) });
 
   new ResizeObserver(resizeCanvas).observe(wrap);
   updateUi();

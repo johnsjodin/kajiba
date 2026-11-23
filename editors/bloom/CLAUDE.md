@@ -202,7 +202,8 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
 - **Merge down kräver att båda lagren syns** (`mergeable()`). **Delete och Backspace rör bilden bara
   när ingen kontroll har fokus** (`onControl`). Windows-namnen (`Values.reserved`) prövas på delen
   före första punkten.
-- **Varning vid stängning:** `unsaved()` jämför historikens nuvarande steg med det som senast
+- **Varning vid stängning** (Kajibas ruta, `KajibaLeave`, svitens regel; i `fake-dom.js` en attrapp
+  som bara lägger `beforeunload`): `unsaved()` jämför historikens nuvarande steg med det som senast
   öppnades, sparades i projektet, exporterades eller kopierades ut (`state.savedEntry`).
 - **JPEG har ingen genomskinlighet** och läggs på vitt. WebP med kvalitet 100 är förlustfri.
 - Ett lagers canvas och dess ögonblicksbild kan skilja ±1 på halvgenomskinliga pixlar (kopiering

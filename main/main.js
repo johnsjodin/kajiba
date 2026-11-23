@@ -4,12 +4,12 @@
 'use strict';
 const path = require('path');
 const { pathToFileURL } = require('url');
-const { app, BrowserWindow, Menu, dialog, net, protocol, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, net, protocol, session, shell } = require('electron');
 const { START, fileFor, isAppAddress, helpOf } = require('./paths.js');
 const Ipc = require('./ipc.js');
 
 const ROOT = path.join(__dirname, '..');
-const BACKGROUND = '#15171c'; // the pages' --bg, so no white flash while a page loads
+const BACKGROUND = '#131313'; // the start page's --bg (shared/theme.css), so no white flash while a page loads
 // The window's icon, in its title bar and on the taskbar: Kajiba's logo (made by tools/icon.js).
 const ICON = path.join(ROOT, 'shared', 'icon.ico');
 
@@ -94,18 +94,29 @@ function guard(contents) {
     if (/^https?:\/\//.test(url)) shell.openExternal(url);
     return { action: 'deny' };
   });
-  // A page that warns before it is left (unsaved work) gets a real question:
-  // Electron would otherwise just stay on the page without a word.
+  // A page asks with its own box before a link or the window's close takes its unsaved work away
+  // (shared/leave.js). A new page has not asked yet.
+  contents.on('did-start-navigation', (details) => {
+    if (details.isMainFrame && !details.isSameDocument) asksOnClose.delete(contents.id);
+  });
+  // Any other way out of a page that still has work to lose (a test's page.goto) meets this box,
+  // quiet (no icon, no sound) and worded as programs word it; Electron would otherwise stay on the
+  // page without a word. Quitting the app leaves without asking: the window was asked already.
   contents.on('will-prevent-unload', (ev) => {
+    if (quitting) {
+      ev.preventDefault();
+      return;
+    }
     const win = BrowserWindow.fromWebContents(contents);
     const choice = dialog.showMessageBoxSync(win, {
-      type: 'question',
-      buttons: ['Leave', 'Stay'],
+      type: 'none',
+      noLink: true,
+      buttons: ['Leave', 'Cancel'],
       defaultId: 1,
       cancelId: 1,
       title: 'Kajiba',
       message: 'Leave without saving?',
-      detail: 'What was done since the last save is lost.',
+      detail: 'Your changes will be lost.',
     });
     if (choice === 0) ev.preventDefault();
   });
@@ -133,6 +144,27 @@ function guard(contents) {
 
 app.on('web-contents-created', (ev, contents) => guard(contents));
 
+// Closing a window whose page asks first (shared/leave.js, kajiba.window): the close goes to the
+// page, which shows Kajiba's box and closes the window itself when the answer lets it.
+const asksOnClose = new Set(); // webContents ids
+const mayClose = new Set();    // window ids the page has let go
+let quitting = false;
+app.on('before-quit', () => { quitting = true; });
+ipcMain.on('window:asks-on-close', (ev) => asksOnClose.add(ev.sender.id));
+ipcMain.on('window:close', (ev) => {
+  const win = BrowserWindow.fromWebContents(ev.sender);
+  if (!win) return;
+  mayClose.add(win.id);
+  win.close();
+});
+function askOnClose(win) {
+  win.on('close', (ev) => {
+    if (quitting || mayClose.has(win.id) || !asksOnClose.has(win.webContents.id)) return;
+    ev.preventDefault();
+    win.webContents.send('window:close-request');
+  });
+}
+
 function createWindow() {
   const win = new BrowserWindow({
     width: QUIET ? 1707 : 1400,
@@ -150,6 +182,7 @@ function createWindow() {
     win.maximize();
     win.once('ready-to-show', () => win.show());
   }
+  askOnClose(win);
   win.loadURL(START);
   return win;
 }

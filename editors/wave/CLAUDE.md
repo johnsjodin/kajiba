@@ -73,7 +73,7 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
 - **Osparat** (`WaveProject.unsaved`): ljudet som visas är inte det som senast öppnades, sparades
   eller exporterades helt (`state.savedDoc`; ångra tillbaka räknas som sparat). En öppning som
   ersätter osparat arbete behåller det gamla märket (`markAfterOpen`, som i Bloom). En export av
-  bara markeringen räknas inte. `beforeunload` frågar.
+  bara markeringen räknas inte. Kajibas ruta frågar innan det lämnas (`KajibaLeave`, svitens regel).
 - **Projektrutan (`shared/project-ui.js`) behåller alla tangenter:** varje tangentlyssnare i app.js
   börjar med `inDialog(ev)`, annars tar Space och pilarna namnfältet (ett projektnamn med mellanslag
   blev omöjligt att skriva). Filkommandona gör inget medan rutan är öppen.

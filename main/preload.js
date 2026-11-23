@@ -14,6 +14,16 @@ const call = (channel) => async (...args) => {
 };
 
 contextBridge.exposeInMainWorld('kajiba', {
+  // Closing the window when the page may have work to lose (shared/leave.js): the page says that
+  // it asks, the main process hands it the close, and the page closes the window when the answer
+  // lets it.
+  window: {
+    onCloseRequest(fn) {
+      ipcRenderer.on('window:close-request', () => fn());
+      ipcRenderer.send('window:asks-on-close');
+    },
+    close() { ipcRenderer.send('window:close'); },
+  },
   files: {
     open: call('files:open'),
     read: call('files:read'),

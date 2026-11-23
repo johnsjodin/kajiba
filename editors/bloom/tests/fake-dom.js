@@ -537,6 +537,18 @@ function create() {
       return confirms.answer;
     },
   };
+  // shared/leave.js: here only its safety net, beforeunload, which stops an unload while there
+  // is work to lose. Its box, the link and the window's close are tried in the real app
+  // (tests/leave.e2e.test.js).
+  const KajibaLeave = {
+    attach({ unsaved }) {
+      win.addEventListener('beforeunload', (ev) => {
+        if (!unsaved()) return;
+        ev.preventDefault();
+        ev.returnValue = '';
+      });
+    },
+  };
 
   // Workers that run src/filters-worker.js itself, in this thread. By default
   // an answer comes at once, inside postMessage; with `workers.hold` the
@@ -625,6 +637,7 @@ function create() {
       },
     },
     KajibaProject,
+    KajibaLeave,
     Element, HTMLElement, HTMLInputElement, HTMLSelectElement, HTMLButtonElement,
   };
 

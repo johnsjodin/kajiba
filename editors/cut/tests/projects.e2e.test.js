@@ -382,16 +382,19 @@ test('Cut: files and projects', async (t) => {
     assert.equal(await page.$('#replace-box'), null);
   });
 
-  await t.test('leaving with unsaved changes asks first; Stay keeps the page', async () => {
+  // Kajiba's own box (shared/leave.js), not Windows' (John, 2026-11-23).
+  await t.test('leaving with unsaved changes asks first, in Kajiba\'s box; Cancel keeps the page', async () => {
     await page.fill('#fps', '20');
     await page.press('#fps', 'Enter');
     assert.equal((await cut(page)).unsaved, true);
     const asked = await app.evaluate(() => globalThis.__asked);
     assert.equal(asked, 0, 'nothing before asked: every page change before was saved work');
-    await answerLeave(app, 1);
-    await page.evaluate(() => setTimeout(() => document.getElementById('btn-home').click()));
-    await new Promise((r) => setTimeout(r, 800));
-    assert.equal(await app.evaluate(() => globalThis.__asked), 1);
+    await page.click('#btn-home');
+    await page.waitForSelector('#leave-box[open]');
+    assert.equal(await page.textContent('#leave-box h2'), 'Save changes before leaving?');
+    await page.click('#btn-leave-cancel');
+    assert.equal(await page.isVisible('#leave-box'), false);
+    assert.equal(await app.evaluate(() => globalThis.__asked), 0, 'Windows\' box was not shown');
     assert.match(page.url(), /editors\/cut\/index\.html\?project=Ada(%20|\+)blinks$/);
   });
 

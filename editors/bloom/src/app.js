@@ -1,4 +1,4 @@
-/* global Layers, Geom, Values, Undo, Adjust, Select, Matte, Filters, Work, Batch, Mask, Keys, BLOOM_KEYS, BloomKeys, BloomProject, KajibaProject, KajibaPrints, Session, NumberBox */
+/* global Layers, Geom, Values, Undo, Adjust, Select, Matte, Filters, Work, Batch, Mask, Keys, BLOOM_KEYS, BloomKeys, BloomProject, KajibaProject, KajibaLeave, KajibaPrints, Session, NumberBox */
 (function () {
   'use strict';
 
@@ -3496,12 +3496,8 @@
   }
 
   // Leaving Bloom or closing Kajiba with changes that were neither saved in a
-  // project, exported nor copied out asks first: Kajiba asks Leave or Stay.
-  window.addEventListener('beforeunload', (ev) => {
-    if (!unsaved()) return;
-    ev.preventDefault();
-    ev.returnValue = '';
-  });
+  // project, exported nor copied out asks first: Save, Don't save, Cancel (shared/leave.js).
+  KajibaLeave.attach({ unsaved, save: () => saveProject(false) });
 
   // ---------- folding groups and header menus ----------
 

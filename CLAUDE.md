@@ -17,7 +17,8 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   ersätta, ångra över Open project, rubrikens etikett, vilken editor en fil hör till),
   `project-ui.js` (projektrutan och ersättningsrutan), `prints.js` (fingeravtryck), `history.js`,
   `keys.js`, `help.js` (hjälpfönstrets Close help), `kajiba.css` (det som ska se lika ut i alla tre),
-  `menubar.js` (menyraden), `number-box.js` (sifferrutorna).
+  `menubar.js` (menyraden), `number-box.js` (sifferrutorna), `leave.js` (rutan före osparat arbete
+  lämnas).
 - **Utseendet** (John, 2026-11-23; designen i `docs/look.md`, mockups i `docs/mockups/`): `shared/theme.css`
   har ett tema per editor på `<html data-editor="...">` (Bloom Forge, Cut Plum, Wave Patina; startsidan
   neutral), och ett element med `data-editor` tar den editorns färger. Text minst 7:1, kanter och
@@ -56,8 +57,14 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
 - **Ingen menyrad** (`Menu.setApplicationMenu(null)`): editorerna har sina menyer i sidan. Det tar
   också bort Electrons Ctrl+R, som tömmer en editor utan att fråga, och lämnar inget för en ensam
   Alt att aktivera (Bloom använder Alt+mushjul).
-- **En sida som varnar vid stängning** (osparat arbete) får en riktig fråga, Leave eller Stay
-  (`will-prevent-unload`); Electron stannar annars tyst kvar.
+- **Osparat arbete frågar i Kajibas egen ruta** (`shared/leave.js`, John, 2026-11-23: Windows ruta lät
+  och var konstigt formulerad): "Save changes before leaving?" med Save, Don't save och Cancel, i
+  editorns tema. Editorn kopplar in den med `KajibaLeave.attach({ unsaved, save })`. Huvudprocessen
+  vet aldrig vart en länk går (`will-prevent-unload` har ingen adress, och Windows ruta kommer före
+  den), så rutan fångar länkklicket i sidan, och fönstrets `close` stoppas i `main.js` och lämnas
+  till sidan (`kajiba.window.onCloseRequest`, `close`). Allt annat som lämnar en sida (ett tests
+  `page.goto`) möter `beforeunload` och huvudprocessens tysta reservruta, Leave eller Cancel.
+  `before-quit` (också testernas `app.close()`) lämnar utan att fråga. `tests/leave.e2e.test.js`.
 - **Länkar ut** öppnas i standardwebbläsaren; hjälpsidorna öppnas i ett eget fönster.
 - F12 öppnar utvecklarverktygen, bara när appen inte är paketerad.
 - **Sifferrutorna är textrutor** (`type="text" inputmode="decimal"`, `shared/number-box.js`): en
@@ -113,8 +120,9 @@ har bara det som är dess eget.
   rimliga ut. Lika siffror i två körningar eller en orimligt snabb körning betyder att inget hände.
 - **Testappar syns aldrig på Johns skärm:** `tests/helpers/app.js` startar med `KAJIBA_QUIET=1`
   (fönstret utanför skärmkanten, utan fokus, inte i aktivitetsfältet; `main/main.js` stänger av
-  Chromiums strypning av dolda fönster så de ritar ändå), och varje testapp svarar Leave på "Leave
-  without saving?" från början. Den som startar Electron på egen hand sätter `KAJIBA_QUIET=1`.
+  Chromiums strypning av dolda fönster så de ritar ändå), och varje testapp svarar Leave på huvudprocessens
+  reservruta från början (`answerLeave`; `globalThis.__asked` räknar den, så ett test kan visa att
+  den aldrig kom). Den som startar Electron på egen hand sätter `KAJIBA_QUIET=1`.
   2026-11-22 täckte tre agenters testkörningar hans skärm med fönster och riktiga dialogrutor.
   `launch({ visible: true })` visar fönstret när man vill titta.
 - **Prova i appen, inte i Chrome:** Claude in Chrome når inte en Electron-app. Playwright styr den
