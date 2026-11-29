@@ -8,19 +8,25 @@
   const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
   const { NAMES: WAVES } = need('EngineWaves', './waves.js');
   const { DEFAULTS: SYNTH, MAX_UNISON } = need('EngineSynth', './synth.js');
+  const EngineRecorded = need('EngineRecorded', './recorded.js');
+  const { DEFAULTS: SAMPLER, ZONE } = need('EngineSampler', './sampler.js');
+  const { PAD } = need('EngineDrums', './drums.js');
   const { DEFAULTS: FORMANT, VOWELS } = need('EngineFormant', './formant.js');
   const { DEFAULTS: LFO, SHAPES, REACH } = need('EngineLfo', './lfo.js');
   const { DEFAULTS: EFFECTS } = need('EngineEffects', './effects.js');
   const { clamp } = need('EngineFilters', './filters.js');
 
-  // The most of everything. An effect can hold four megabytes.
-  const MOST = { tracks: 32, effects: 8, allEffects: 96, order: 1000, rows: 200000, repeat: 64, samples: 268435456, looked: 400000, together: 32, id: 1e9 };
+  // The most of everything. An effect can hold four megabytes. `sounds` is how many samples the recorded
+  // sounds of a song may hold in all, made ready to be played (recorded.js): 600 MB.
+  const MOST = { tracks: 32, effects: 8, allEffects: 96, order: 1000, rows: 200000, repeat: 64, samples: 268435456, looked: 400000, together: 32, id: 1e9, zones: 128, pads: 64, sounds: 150000000 };
   // Anything smaller than this is 0: it cannot be heard, and numbers far below it make the processor slow.
   const INAUDIBLE = 1e-6;
 
   // [lowest, highest], or the names there are. Levels and mixes are 0 to 1.
   const ENVELOPE = { attack: [0, 10], decay: [0, 10], sustain: [0, 1], release: [0, 10] };
   const FILTERS = ['low', 'high', 'band'];
+  const FILTER = { type: FILTERS, cutoff: [20, 20000], resonance: [0, 1], envelope: [-8, 8], keyTrack: [0, 1] };
+  const PLACE = [0, 1e9]; // a sound's id, or a place in it (samples)
   const RANGES = {
     song: { tempo: [20, 400], swing: [0, 1], beatsPerBar: [2, 7], bars: [1, 16] },
     note: { key: [0, 127], strength: [0, 1], slide: [-48, 48] },
@@ -29,8 +35,21 @@
     oscillator: { wave: WAVES, octave: [-3, 3], level: [0, 1] },
     synth: {
       noise: [0, 1], unison: [1, MAX_UNISON], detune: [0, 100],
-      filter: { type: FILTERS, cutoff: [20, 20000], resonance: [0, 1], envelope: [-8, 8], keyTrack: [0, 1] },
-      volumeEnvelope: ENVELOPE, filterEnvelope: ENVELOPE,
+      filter: FILTER, volumeEnvelope: ENVELOPE, filterEnvelope: ENVELOPE,
+    },
+    sampler: { filter: FILTER, volumeEnvelope: ENVELOPE, filterEnvelope: ENVELOPE },
+    zone: {
+      sound: PLACE, low: [0, 127], high: [0, 127], root: [0, 127], tune: [-100, 100], level: [0, 1], start: PLACE, end: PLACE,
+      loop: { start: PLACE, end: PLACE, fade: PLACE },
+    },
+    pad: {
+      source: ['synth', 'sound'], choke: [0, 16], tune: [-48, 48], drive: [0, 1], volume: [-60, 12], pan: [-1, 1],
+      clip: { sound: PLACE, start: PLACE, end: PLACE },
+      synth: { tone: [20, 8000], body: [0, 1], bodyDecay: [0, 10], noise: [0, 1], metal: [0, 1], bright: [20, 20000], noiseDecay: [0, 10], click: [0, 1] },
+      drop: { amount: [-48, 48], time: [0, 2] },
+      filter: { type: FILTERS, cutoff: [20, 20000], resonance: [0, 1] },
+      envelope: { attack: [0, 10], decay: [0, 30], release: [0, 10] },
+      sends: { reverb: [0, 1], delay: [0, 1] },
     },
     formant: { mix: [0, 1], vowel: [0, VOWELS.length - 1], size: [-12, 12], glide: [0, 5] },
     lfo: { shape: SHAPES, rate: [0.01, 30], beats: [1 / 16, 64], depth: [0, 1] },
@@ -82,6 +101,50 @@
     return out;
   }
 
+  const NO_ROOM = 'The recorded sounds in the song are too long to be played together: at most about 14 minutes in stereo, or 28 in mono.';
+
+  // Those of the recorded sounds (each with its `chs`) that there is room for, the first ones first.
+  function soundsWithRoom(sounds) {
+    let room = MOST.sounds;
+    return sounds.filter(({ chs }) => {
+      const needs = EngineRecorded.roomOf(chs);
+      if (needs > room) return false;
+      room -= needs;
+      return true;
+    });
+  }
+
+  // Ids, keys and places are whole numbers.
+  function whole(thing, names) {
+    for (const name of names) thing[name] = Math.round(thing[name]);
+    return thing;
+  }
+
+  function sampler(data) {
+    const zones = listOf(own(data, 'zones'));
+    if (zones.length > MOST.zones) throw new Error('A sampler can have ' + MOST.zones + ' zones.');
+    return {
+      ...group(data, SAMPLER, RANGES.sampler),
+      zones: zones.map((given) => {
+        const zone = whole(group(given, ZONE, RANGES.zone), ['sound', 'low', 'high', 'root', 'start', 'end']);
+        whole(zone.loop, ['start', 'end', 'fade']);
+        return zone;
+      }),
+    };
+  }
+
+  function drums(data) {
+    const pads = listOf(own(data, 'pads')), ids = new Set();
+    if (pads.length > MOST.pads) throw new Error('A drum kit can have ' + MOST.pads + ' pads.');
+    return {
+      pads: pads.map((given) => {
+        const id = idOf(given, ids, 'pads'), pad = whole(group(given, PAD, RANGES.pad), ['choke']);
+        whole(pad.clip, ['sound', 'start', 'end']);
+        return { id, ...pad };
+      }),
+    };
+  }
+
   function lfo(data) {
     const { moves: usual, ...rest } = LFO;
     const out = group(data, rest, RANGES.lfo), moves = own(data, 'moves');
@@ -89,7 +152,7 @@
     return out;
   }
 
-  const INSTRUMENTS = { synth };
+  const INSTRUMENTS = { synth, sampler, drums };
 
   function idOf(thing, seen, what) {
     const id = own(thing, 'id');
@@ -150,7 +213,7 @@
     };
   }
 
-  const api = { MOST, RANGES, number, group, effectOf, soundOf, own, listOf };
+  const api = { MOST, RANGES, NO_ROOM, soundsWithRoom, number, group, effectOf, soundOf, own, listOf };
   root.EngineSong = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

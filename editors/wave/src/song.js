@@ -87,7 +87,7 @@
     ids.add(id);
     const out = newPattern(id, text(own(data, 'name'), 'Pattern'), whole(own(data, 'bars'), 4, RANGES.song.bars));
     for (const track of tracks) {
-      const pads = track.kind === 'drums' ? new Set(track.instrument.pads.map((pad) => pad.id)) : null;
+      const pads = track.kind === 'drums' ? new Set(track.instrument.drums.pads.map((pad) => pad.id)) : null;
       const from = own(data, pads ? 'hits' : 'notes'), notes = listOf(own(from, track.id));
       if (notes.length > MOST_NOTES) throw new Error('The song has more than ' + MOST_NOTES + ' notes in one pattern.');
       count.notes += notes.length;

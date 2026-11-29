@@ -4,12 +4,13 @@
 
   const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
   const { Engine, BLOCK } = need('EngineCore', './engine.js');
+  const { prepare } = need('EngineRecorded', './recorded.js');
   const { scoreOf, PPQ } = need('EngineScore', './score.js');
   const { DEFAULTS: SYNTH } = need('EngineSynth', './synth.js');
   const { DEFAULTS: FORMANT } = need('EngineFormant', './formant.js');
   const { DEFAULTS: LFO } = need('EngineLfo', './lfo.js');
   const { NAMES } = need('EngineEffects', './effects.js');
-  const { MOST } = need('EngineSong', './song.js');
+  const { MOST, NO_ROOM, soundsWithRoom } = need('EngineSong', './song.js');
 
   const QUIET = 1e-4; // -80 dB: the song has rung out when nothing has been louder than this
   const QUIET_SECONDS = 4.5; // for this long, which is longer than any delay
@@ -19,11 +20,14 @@
   // Renders `song`, or only the patterns in `order`. `end` is 'ring' (the last notes and effects ring out) or
   // 'loop' (made to be repeated: the end rings on into the start, so that no seam is heard).
   // `progress` is called now and then with how much is done, 0 to 1. Gives { left, right } (Float32Array),
-  // from the song's very start: what the limiter holds back is cut away. Throws when the song is so long
-  // that the sound could not be kept in memory, before it takes any.
-  function render(song, { order = song.order, rate = 44100, end = 'ring', progress = () => {} } = {}) {
+  // from the song's very start: what the limiter holds back is cut away. `sounds` are the recorded ones it
+  // plays, [{ id, sr, chs }]. Throws when they or the song are too long to be kept in memory, before it
+  // takes any.
+  function render(song, { order = song.order, rate = 44100, end = 'ring', sounds = [], progress = () => {} } = {}) {
     const score = scoreOf(song, order);
     const engine = new Engine(rate);
+    if (soundsWithRoom(sounds).length < sounds.length) throw new Error(NO_ROOM);
+    for (const sound of sounds) engine.setSound(sound.id, prepare(sound));
     engine.setSong(song);
     engine.setScore(score);
     const length = Math.round(score.length * engine.perTick);
@@ -95,15 +99,24 @@
   function warmUp(rate, blocks = 400) {
     const effects = NAMES.filter((type) => type !== 'limiter').map((type, i) => ({ id: i + 1, type, on: true, settings: {} }));
     const mix = { volume: 0, pan: 0, mute: false, solo: false };
+    const sound = prepare({ sr: rate, chs: [new Float32Array(4000).fill(0.1)] });
     const synth = { ...SYNTH, unison: 4, noise: 0.1, oscillators: SYNTH.oscillators.map((o) => ({ ...o, on: true })) };
+    const notes = Array.from({ length: 64 }, (_, i) => ({ start: (i * PPQ) / 16, length: PPQ / 4, key: 40 + (i % 30), strength: 0.2, slide: i % 2 }));
     const song = {
       seed: 1, tempo: 120, beatsPerBar: 4, swing: 0, order: [1],
-      tracks: [{ id: 1, kind: 'synth', effects, sends: { reverb: 0.5, delay: 0.5 }, mix, instrument: { synth, formant: { ...FORMANT, mix: 0.5 }, lfo: { ...LFO, depth: 0.5, moves: ['cutoff', 'vowel'] } } }],
-      patterns: [{ id: 1, bars: 1, hits: {}, notes: { 1: Array.from({ length: 64 }, (_, i) => ({ start: (i * PPQ) / 16, length: PPQ / 4, key: 40 + (i % 30), strength: 0.2, slide: i % 2 })) } }],
+      tracks: [
+        { id: 1, kind: 'synth', effects, sends: { reverb: 0.5, delay: 0.5 }, mix, instrument: { synth, formant: { ...FORMANT, mix: 0.5 }, lfo: { ...LFO, depth: 0.5, moves: ['cutoff', 'vowel'] } } },
+        { id: 2, kind: 'sampler', mix, instrument: { sampler: { zones: [{ sound: 1, high: 59, loop: { on: true, start: 500, end: 3000, fade: 400 } }, { sound: 1, reverse: true }] } } },
+        { id: 3, kind: 'drums', mix, instrument: { drums: { pads: ['synth', 'sound'].map((source, i) => ({
+          id: i + 1, source, drive: 0.3, clip: { sound: 1 }, synth: { noise: 0.5, metal: 0.5, click: 0.5 }, drop: { amount: 12, time: 0.1 }, sends: { reverb: 0.5, delay: 0.5 },
+        })) } } },
+      ],
+      patterns: [{ id: 1, bars: 1, notes: { 1: notes, 2: notes }, hits: { 3: notes.map((note, i) => ({ ...note, pad: 1 + (i % 2) })) } }],
       returns: { reverb: { effects, mix }, delay: { effects, mix } },
       master: { effects, mix, limiter: { on: true, ceiling: -1 } },
     };
     const engine = new Engine(rate);
+    engine.setSound(1, sound);
     engine.setSong(song);
     engine.setScore(scoreOf(song));
     engine.play(0, [0, 4 * PPQ]);

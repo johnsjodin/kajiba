@@ -6,13 +6,16 @@
   const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
   const { seedOf } = need('EngineRandom', './random.js');
   const { Synth } = need('EngineSynth', './synth.js');
+  const { Sampler } = need('EngineSampler', './sampler.js');
+  const { Drums } = need('EngineDrums', './drums.js');
   const { Formant } = need('EngineFormant', './formant.js');
   const { create } = need('EngineEffects', './effects.js');
   const { Ramp, gainOf, clamp, BLOCK } = need('EngineFilters', './filters.js');
   const { valueAt, turnsPerSecond, REACH } = need('EngineLfo', './lfo.js');
 
   const SILENT = -60; // a level this many dB down or more is off
-  const INSTRUMENTS = { synth: Synth };
+  // Each kind of instrument. `sounds` are the recorded ones (recorded.js), by their ids.
+  const INSTRUMENTS = { synth: (rate) => new Synth(rate), sampler: (rate, sounds) => new Sampler(rate, sounds), drums: (rate, sounds) => new Drums(rate, sounds) };
   // The voices that play what is played live get a seed of their own.
   const LIVE = 0x4c495645;
 
@@ -131,13 +134,13 @@
 
   // The instrument is { <kind>: its settings, formant, lfo }.
   class TrackStrip extends Strip {
-    constructor(rate, track) {
+    constructor(rate, track, sounds) {
       super(rate);
       this.id = track.id;
       this.kind = track.kind;
-      const Instrument = INSTRUMENTS[track.kind];
-      this.song = new Instrument(rate);
-      this.live = new Instrument(rate); // what is played by hand has its own voices and never cuts off the song
+      const make = INSTRUMENTS[track.kind];
+      this.song = make(rate, sounds);
+      this.live = make(rate, sounds); // what is played by hand has its own voices and never cuts off the song
       this.formant = new Formant(rate);
       this.sendTo = { reverb: 0, delay: 0 };
       this.sends = { reverb: new Ramp(), delay: new Ramp() };
@@ -147,6 +150,10 @@
       this.chased = 0; // notes that began before the place it was played from
       this.volume = 1; // from the LFO, with the pan
       this.panShift = 0;
+      // Pads have sends of their own, which are taken before the kit's effects but follow the track's level.
+      this.pads = track.kind === 'drums';
+      this.padLevel = new Ramp();
+      this.padFrom = this.padSlope = 0; // in this block
     }
 
     set(track, songSeed, tempo, heard) {
@@ -170,6 +177,7 @@
       this.formant.reset();
       this.sends.reverb.reset();
       this.sends.delay.reset();
+      this.padLevel.reset();
       this.sinceNote = 0;
     }
 
@@ -195,6 +203,10 @@
     // Before a block: what the LFO moves. `place` is how many samples into the song the block ends.
     begin(place) {
       this.clear();
+      if (this.pads) {
+        this.song.clearSends();
+        this.live.clearSends();
+      }
       this.at = 0;
       this.sinceNote += BLOCK;
       const { lfo, formant } = this;
@@ -221,10 +233,18 @@
       this.live.render(this.L, this.R, 0, BLOCK);
       this.formant.process(this.L, this.R, 0, BLOCK);
       this.finish(this.volume, this.panShift);
+      if (!this.pads) return;
+      this.padSlope = this.padLevel.slope(this.level * this.volume, BLOCK);
+      this.padFrom = this.padLevel.value;
+      this.padLevel.done();
     }
 
     // Adds what is sent to a return.
     send(name, bus) {
+      if (this.pads) {
+        if (this.song.sending[name]) this.sendPads(this.song.sends[name], bus);
+        if (this.live.sending[name]) this.sendPads(this.live.sends[name], bus);
+      }
       const ramp = this.sends[name], slope = ramp.slope(this.sendTo[name], BLOCK);
       if (ramp.value === 0 && slope === 0) return;
       const { L, R } = this;
@@ -235,6 +255,16 @@
         bus.R[i] += R[i] * amount;
       }
       ramp.done();
+    }
+
+    sendPads(from, bus) {
+      const { L, R } = from, slope = this.padSlope;
+      let level = this.padFrom;
+      for (let i = 0; i < BLOCK; i++) {
+        level += slope;
+        bus.L[i] += L[i] * level;
+        bus.R[i] += R[i] * level;
+      }
     }
   }
 

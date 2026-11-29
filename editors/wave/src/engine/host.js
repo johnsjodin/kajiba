@@ -1,11 +1,36 @@
 // What the page uses to play and render songs: starts the engine's AudioWorklet (live) and Worker (Render)
 // and talks to them. The sound itself is all in the engine's files. Not loaded in node.
-/* global EngineFiles, EngineScore, EngineSong, AudioContext, AudioWorkletNode */
+/* global EngineFiles, EngineScore, EngineSong, EngineRecorded, AudioContext, AudioWorkletNode */
 (function (root) {
   'use strict';
 
   const RATE = 44100; // songs always have this, live and rendered (docs/wave-compose.md)
   const HERE = new URL('.', document.currentScript.src).href;
+
+  // Makes recorded sounds ready, one at a time, on a thread that stays for the next one. Gives a promise of
+  // what engine.setSound() takes, or of null when it is not `wanted()` any more at its turn.
+  const preparing = { worker: null, last: Promise.resolve() };
+  function prepare({ sr, chs }, wanted) {
+    const job = preparing.last.then(() => new Promise((resolve, reject) => {
+      if (!wanted()) {
+        resolve(null);
+        return;
+      }
+      preparing.worker = preparing.worker || new Worker(HERE + 'render-worker.js');
+      const { worker } = preparing;
+      const fail = (message) => {
+        worker.terminate();
+        preparing.worker = null;
+        reject(new Error(message || 'The sound could not be made ready.'));
+      };
+      worker.onerror = (ev) => fail(ev.message);
+      worker.onmessageerror = () => fail();
+      worker.onmessage = ({ data }) => (data.sound ? resolve(data.sound) : fail(data.error));
+      worker.postMessage({ prepare: { sr, chs: chs.slice(0, 2) } });
+    }));
+    preparing.last = job.catch(() => {});
+    return job;
+  }
 
   // The engine, live. `onAt` is given what the worklet reports (see report() there) about the last play, and `onError` a sentence
   // when it refuses something (a song it cannot play) or stops. Call open() from a click or a key, or the
@@ -20,6 +45,7 @@
       this.volume = null;
       this.loudness = 1; // how much it is turned down, from 0 to 1 (setVolume)
       this.turn = 0; // how many times play has been sent
+      this.given = new Map(); // the recorded sounds it has, or is being given: each one's id to its doc
     }
 
     open() {
@@ -70,6 +96,7 @@
     async close() {
       const { context } = this;
       this.context = this.node = this.volume = this.opening = null;
+      this.given.clear();
       if (context && context.state !== 'closed') await context.close();
     }
 
@@ -86,6 +113,36 @@
 
     // Only what the sound is made of is sent: a song's notes would take the audio thread long to unpack.
     setSong(song) { return this.tell(() => this.send({ type: 'song', song: EngineSong.soundOf(song) })); }
+
+    // The recorded sounds the song plays, as [{ id, doc }], where a doc ({ sr, chs }) is never changed in place.
+    // Those that are new or others than before are made ready and sent, and the rest are taken away. A note
+    // that plays one before it has come is silent. Gives a promise that all of them have been sent.
+    setSounds(all) {
+      const { node, given } = this;
+      if (!node) return Promise.resolve();
+      const sounds = EngineSong.soundsWithRoom(all.map(({ id, doc }) => ({ id, doc, chs: doc.chs })));
+      if (sounds.length < all.length) this.onError(EngineSong.NO_ROOM);
+      const ids = new Set(sounds.map(({ id }) => id)), jobs = [];
+      for (const id of [...given.keys()]) {
+        if (ids.has(id)) continue;
+        given.delete(id);
+        this.send({ type: 'sound', id, sound: null });
+      }
+      for (const { id, doc } of sounds) {
+        if (given.get(id) === doc) continue;
+        given.set(id, doc);
+        // It may be changed again, or taken away, meanwhile.
+        const wanted = () => this.node === node && given.get(id) === doc;
+        jobs.push(prepare(doc, wanted).then((sound) => {
+          if (sound && wanted()) this.send({ type: 'sound', id, sound }, EngineRecorded.buffersOf(sound));
+        }, (err) => {
+          if (!wanted()) return;
+          given.delete(id); // it can be tried again
+          this.onError('A sound could not be made ready: ' + err.message);
+        }));
+      }
+      return Promise.all(jobs);
+    }
 
     setScore(song, order) {
       return this.tell(() => {

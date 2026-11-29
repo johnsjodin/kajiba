@@ -77,4 +77,53 @@ function worstSong({ unison = 4, bars = 8 } = {}) {
   return s;
 }
 
-module.exports = { track, strip, song, bigSong, worstSong };
+// The same with samplers and drum kits: three samplers with 16 looped notes each, from a stereo sound that
+// lies far from them, and three kits where 24 hits with everything on sound all the time. Its sounds are `sounds`.
+function worstRecordedSong({ bars = 8 } = {}) {
+  const s = worstSong({ bars }), BEAT = PPQ;
+  s.patterns[0].hits = {};
+  s.tracks.forEach((t, k) => {
+    const { formant, lfo } = t.instrument, filter = { type: 'low', cutoff: 5000, resonance: 0.5, envelope: 2, keyTrack: 1 };
+    if (k % 2 === 0) {
+      t.kind = 'sampler';
+      t.instrument = { sampler: { filter, volumeEnvelope: { sustain: 1 }, zones: [{ sound: 5, root: 47, loop: { on: true, start: 4000, end: 12000, fade: 4000 } }] }, formant, lfo };
+      return;
+    }
+    t.kind = 'drums';
+    const pad = { synth: { tone: 200, body: 1, bodyDecay: 10, noise: 0.5, metal: 0.5, bright: 5000, noiseDecay: 10, click: 1 }, drop: { amount: 12, time: 0.5 }, filter, envelope: { attack: 0, decay: 30, release: 1 },
+      drive: 0.5, tune: 3, pan: 0.3, sends: { reverb: 0.3, delay: 0.3 } };
+    t.instrument = { drums: { pads: Array.from({ length: 24 }, (_, i) => ({ id: i + 1, ...pad, ...(i % 4 ? {} : { source: 'sound', clip: { sound: 5 } }) })) }, formant, lfo };
+    delete s.patterns[0].notes[t.id];
+    s.patterns[0].hits[t.id] = Array.from({ length: bars }, (_, bar) => Array.from({ length: 24 }, (__, i) => ({ start: bar * 4 * BEAT, length: 1, pad: i + 1, strength: 0.2 }))).flat();
+  });
+  const sounds = [{ id: 5, sr: 48000, chs: [0, 1].map((side) => Float32Array.from({ length: 48000 * 6 }, (_, i) => 0.3 * Math.sin(i / (11 + side)))) }];
+  return { song: s, sounds };
+}
+
+// A song with everything recorded in it: a sampler with two zones, one of them looped, and a kit with both
+// kinds of pads. Its sounds are `sounds`.
+function recordedSong(more = {}) {
+  const sampler = track(1, { mix: { volume: -6 }, sends: { reverb: 0.3, delay: 0 } });
+  sampler.kind = 'sampler';
+  sampler.instrument = { sampler: { zones: [{ sound: 5, high: 59, root: 50, loop: { on: true, start: 4000, end: 9000, fade: 700 } }, { sound: 6, root: 72, reverse: true }] },
+    formant: { mix: 0.4, vowel: 2 }, lfo: { depth: 0.3, moves: ['pitch', 'cutoff'] } };
+  const drums = track(2, { mix: { volume: -3, pan: 0.2 } });
+  drums.kind = 'drums';
+  drums.instrument = { drums: { pads: [
+    { id: 1, synth: { tone: 55, body: 1, bodyDecay: 0.4, click: 0.5 }, drop: { amount: 24, time: 0.06 }, drive: 0.3 },
+    { id: 2, source: 'sound', clip: { sound: 5, start: 2000, end: 9000 }, tune: 5, sends: { reverb: 0.4, delay: 0 } },
+    { id: 3, synth: { body: 0, noise: 0.5, metal: 0.8, bright: 7000 }, choke: 1, pan: -0.5, sends: { reverb: 0, delay: 0.5 } },
+  ] } };
+  const base = song([sampler, drums], { 1: [[0, 1, 48], [1, 2, 55, 0.6, { slide: 5 }], [2.5, 1, 74], [3, 0.5, 90]] }, {
+    returns: { reverb: strip({ effects: [{ id: 1, type: 'reverb', on: true, settings: { mix: 1, decay: 0.6 } }] }), delay: strip({ effects: [{ id: 2, type: 'delay', on: true, settings: { mix: 1 } }] }) },
+    master: { ...strip(), limiter: { on: true, ceiling: -1 } }, ...more });
+  base.patterns[0].hits = { 2: Array.from({ length: 16 }, (_, i) => ({ start: (i * PPQ) / 4, length: 1, pad: [1, 3, 2, 3][i % 4], strength: i % 2 ? 0.6 : 1 })) };
+  const r = new Random(21);
+  const sounds = [
+    { id: 5, sr: 44100, chs: [Float32Array.from({ length: 20000 }, (_, i) => 0.5 * Math.sin(i / 20) + 0.1 * (r.next() - 0.5))] },
+    { id: 6, sr: 32000, chs: [0, 1].map((side) => Float32Array.from({ length: 30000 }, (_, i) => 0.4 * Math.sin(i / (9 + side)) * (1 - i / 30000))) },
+  ];
+  return { song: base, sounds };
+}
+
+module.exports = { track, strip, song, bigSong, worstSong, worstRecordedSong, recordedSong };

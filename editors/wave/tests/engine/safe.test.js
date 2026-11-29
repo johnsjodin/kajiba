@@ -14,7 +14,7 @@ const { DEFAULTS: EFFECTS, NAMES } = require('../../src/engine/effects.js');
 const { Random } = require('../../src/engine/random.js');
 const FX = require('../../src/fx.js');
 const { RATE, rms, peak } = require('./listen.js');
-const { track, strip, song, bigSong, worstSong } = require('./songs.js');
+const { track, strip, song, bigSong, worstSong, recordedSong } = require('./songs.js');
 
 const HOLD = { 1: [[0, 4, 57]] };
 const engineFor = (s) => { const e = new Engine(RATE); e.setSong(s); e.setScore(scoreOf(s)); return e; };
@@ -24,6 +24,53 @@ function run(engine, blocks) {
   return left;
 }
 const change = (s, fn) => { const c = structuredClone(s); fn(c, c.tracks[0]); return c; };
+
+test('recorded sounds that are too long together are refused before they take any memory', () => {
+  const { soundsWithRoom, NO_ROOM, MOST } = require('../../src/engine/song.js');
+  const { prepare, samplesOf, roomOf } = require('../../src/engine/recorded.js');
+  for (const length of [1, 63, 64, 65, 1000, 44100]) {
+    for (const sides of [1, 2, 3]) {
+      const chs = Array.from({ length: sides }, () => new Float32Array(length));
+      assert.ok(samplesOf(prepare({ sr: 44100, chs })) <= roomOf(chs), `${length} ${sides}`);
+    }
+  }
+  const sound = (id, seconds, sides = 2) => ({ id, sr: 44100, chs: Array(sides).fill({ length: seconds * 44100 }) });
+  assert.deepEqual(soundsWithRoom([sound(1, 600), sound(2, 600), sound(3, 100)]).map(({ id }) => id), [1, 3]);
+  assert.equal(soundsWithRoom([sound(1, 14 * 60)]).length, 1, 'what the sentence says');
+  assert.equal(soundsWithRoom([sound(1, 28 * 60, 1)]).length, 1);
+  assert.equal(soundsWithRoom([sound(1, 15 * 60)]).length, 0);
+  assert.ok(MOST.sounds * 4 <= 600e6);
+  assert.throws(() => render(song([], {}), { sounds: [sound(1, 600), sound(2, 600)] }), { message: NO_ROOM });
+});
+
+test('samplers and kits from a file: too much is refused, and whatever else is in them does no harm', () => {
+  const { song: s, sounds } = recordedSong();
+  const bad = (fn) => change(s, (c) => fn(c.tracks[0].instrument.sampler, c.tracks[1].instrument.drums));
+  assert.throws(() => soundOf(bad((sampler) => { sampler.zones = Array(129).fill({}); })), /128 zones/);
+  assert.throws(() => soundOf(bad((sampler, drums) => { drums.pads = Array.from({ length: 65 }, (_, i) => ({ id: i + 1 })); })), /64 pads/);
+  for (const ids of [[1, 1], [0], [-1], [1.5], ['1'], [1e10], [undefined]]) {
+    assert.throws(() => soundOf(bad((sampler, drums) => { drums.pads = ids.map((id) => ({ id })); })), /numbers its pads wrongly/, String(ids));
+  }
+  const values = [NaN, Infinity, -Infinity, 1e300, -1e300, 1e-300, 0.5, -1, 'x', null, undefined, {}, [], true, '__proto__'];
+  const r = new Random(8);
+  const spoil = (thing) => {
+    for (const key of Object.keys(thing)) {
+      if (key === 'id') continue;
+      if (thing[key] && typeof thing[key] === 'object' && r.next() < 0.7) spoil(thing[key]);
+      else if (r.next() < 0.5) thing[key] = values[Math.floor(r.next() * values.length)];
+    }
+  };
+  for (let n = 0; n < 150; n++) {
+    const c = bad((sampler, drums) => {
+      sampler.zones.forEach(spoil);
+      spoil(sampler);
+      drums.pads.forEach(spoil);
+    });
+    c.tracks[0].effects = c.tracks[1].effects = [];
+    const { left, right } = render({ ...c, master: { ...c.master, effects: [] }, order: [1] }, { sounds, end: 'loop' });
+    for (const x of [left, right]) assert.ok(x.every(Number.isFinite), 'song ' + n);
+  }
+});
 
 test('every number and name in the settings has a range, and the usual value is in it', () => {
   const check = (usual, ranges, where) => {
@@ -38,6 +85,9 @@ test('every number and name in the settings has a range, and the usual value is 
   const { oscillators, ...rest } = SYNTH;
   check(rest, RANGES.synth, 'synth');
   oscillators.forEach((osc) => check(osc, RANGES.oscillator, 'oscillator'));
+  check(require('../../src/engine/sampler.js').DEFAULTS, RANGES.sampler, 'sampler');
+  check(require('../../src/engine/sampler.js').ZONE, RANGES.zone, 'zone');
+  check(require('../../src/engine/drums.js').PAD, RANGES.pad, 'pad');
   check(FORMANT, RANGES.formant, 'formant');
   check(LFO, RANGES.lfo, 'lfo');
   for (const name of NAMES) check(EFFECTS[name], RANGES[name], name);

@@ -20,6 +20,7 @@
   class Engine {
     constructor(rate) {
       this.rate = rate;
+      this.sounds = new Map(); // the recorded ones, made ready (recorded.js), by their ids. The strips have it too
       this.tracks = [];
       this.returns = { reverb: new Strip(rate), delay: new Strip(rate) };
       this.master = new Strip(rate);
@@ -46,7 +47,7 @@
       this.mend();
       const solo = song.tracks.some((t) => t.mix.solo);
       this.tracks = song.tracks.map((track) => {
-        const strip = old.find((s) => s.id === track.id && s.kind === track.kind) || new TrackStrip(this.rate, track);
+        const strip = old.find((s) => s.id === track.id && s.kind === track.kind) || new TrackStrip(this.rate, track, this.sounds);
         strip.set(track, song.seed, tempo, !track.mix.mute && (!solo || track.mix.solo));
         if (!old.includes(strip)) strip.reset();
         return strip;
@@ -61,6 +62,12 @@
       this.limiter.set({ ceiling: song.master.limiter.ceiling });
       this.beatsPerBar = song.beatsPerBar;
       this.setTempo(tempo);
+    }
+
+    // A recorded sound that has been made ready, or null to take it away. What plays it goes on with the old one.
+    setSound(id, sound) {
+      if (sound) this.sounds.set(id, sound);
+      else this.sounds.delete(id);
     }
 
     setTempo(tempo) {

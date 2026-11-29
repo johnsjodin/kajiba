@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const { launch } = require('../../../tests/helpers/app.js');
 const { create } = require('../src/engine/effects.js');
 const { openWave } = require('./engine/page.js');
-const { bigSong, song, track, strip } = require('./engine/songs.js');
+const { bigSong, recordedSong, song, track, strip } = require('./engine/songs.js');
 
 const LATE = create('limiter', 44100).latency;
 
@@ -128,6 +128,42 @@ test('the song engine in the real app', async (t) => {
     assert.ok(result.steps.length > 5 && result.steps.at(-1) > 0.9);
     assert.equal(result.name, 'AbortError');
     assert.equal(result.wrong, 'no such instrument: kazoo');
+  });
+
+  await t.test('also with recorded sounds and drums, which are made ready without stopping the page', async () => {
+    const { song: played, sounds } = recordedSong();
+    const result = await page.evaluate(async ([s, list, n, late]) => {
+      const { live, EngineHost } = window;
+      const docs = list.map(({ id, sr, chs }) => ({ id, doc: { sr, chs: chs.map((x) => Float32Array.from(Object.values(x))) } }));
+      const rendered = await EngineHost.render(s, { sounds: docs.map(({ id, doc }) => ({ id, ...doc })) }, () => {}).done;
+      live.setSong(s);
+      live.setScore(s);
+      await live.setSounds(docs);
+      const tap = await new Promise((resolve) => { live.onTap = resolve; live.play(0, null, {}, { tap: n }); });
+      live.stop();
+      let differ = 0, most = 0;
+      for (let i = 0; i + late < n; i++) {
+        if (tap.left[i + late] !== rendered.left[i] || tap.right[i + late] !== rendered.right[i]) differ++;
+        most = Math.max(most, Math.abs(rendered.left[i]));
+      }
+      const kept = docs.every(({ doc }) => doc.chs.every((x) => x.length > 0)); // the page's own are copied, not taken
+      // A long sound, a minute in stereo: the page goes on meanwhile.
+      const long = { sr: 44100, chs: [0, 1].map(() => new Float32Array(44100 * 60)) };
+      let longest = 0, last = performance.now(), going = true;
+      const look = () => { const now = performance.now(); longest = Math.max(longest, now - last); last = now; if (going) setTimeout(look, 5); };
+      look();
+      await live.setSounds([...docs, { id: 9, doc: long }]);
+      going = false;
+      const had = [...live.given.keys()];
+      // Taken away again, and changed while it is made ready: only the last one counts.
+      const first = live.setSounds([{ id: 5, doc: docs[1].doc }]), second = live.setSounds([]);
+      await Promise.all([first, second]);
+      return { differ, most, kept, longest, had, left: live.given.size };
+    }, [played, sounds, 2 * 44100, LATE]);
+    assert.equal(result.differ, 0, 'samples that differ');
+    assert.ok(result.most > 0.1 && result.kept);
+    assert.deepEqual([result.had, result.left], [[5, 6, 9], 0]);
+    assert.ok(result.longest < 400, 'the page stood still for ' + result.longest + ' ms');
   });
 
   await t.test('it can be closed and opened again, also while it opens', async () => {

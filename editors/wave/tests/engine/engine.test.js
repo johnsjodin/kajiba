@@ -5,7 +5,7 @@ const { Engine } = require('../../src/engine/engine.js');
 const Score = require('../../src/engine/score.js');
 const Lfo = require('../../src/engine/lfo.js');
 const { RATE, dB, tone, rms, peak, jump } = require('./listen.js');
-const { track, strip, song, bigSong } = require('./songs.js');
+const { track, strip, song, bigSong, recordedSong } = require('./songs.js');
 
 const { PPQ, ROW, scoreOf, swung } = Score;
 const BEAT = RATE / 2; // samples, at 120 beats a minute
@@ -64,7 +64,7 @@ test('the score follows the order of the song, or the one it is given, and passe
 });
 
 test('a repeated note is as many short ones, and a hit plays its pad wherever the pad has been moved', () => {
-  const s = song([track(1), { ...track(2), kind: 'drums', instrument: { pads: [{ id: 30 }, { id: 10 }] } }], { 1: [[1, 1, 60, 1, { repeat: 4 }]] });
+  const s = song([track(1), { ...track(2), kind: 'drums', instrument: { drums: { pads: [{ id: 30 }, { id: 10 }] } } }], { 1: [[1, 1, 60, 1, { repeat: 4 }]] });
   s.patterns[0].hits[2] = [{ start: 0, length: 10, pad: 10, strength: 1 }, { start: 5, length: 10, pad: 44, strength: 1 }];
   const { rows } = scoreOf(s);
   assert.equal(rows.length / ROW, 5);
@@ -197,6 +197,43 @@ test('a new tempo while it plays goes on from where it is', () => {
   const { left } = run(e, beats(6), { [change]: () => e.setSong({ ...s, tempo: 60 }) });
   const found = starts(left), second = change * 128 + (2 * BEAT - change * 128) * 2;
   [0, BEAT, second, second + 2 * BEAT].forEach((want, i) => assert.ok(Math.abs(found[i] - want) <= 1.5, `${found[i]}, not ${want}`));
+});
+
+test('a sampler and a kit are played in a song, the same each time, and silent without their sounds', () => {
+  const { song: s, sounds } = recordedSong();
+  const { render } = require('../../src/engine/render.js');
+  const a = render(s, { sounds }), b = render(s, { sounds });
+  assert.deepEqual(a, b);
+  assert.ok(peak(a.left) > 0.1 && peak(a.left) < 2);
+  const only = (kind) => render({ ...s, tracks: s.tracks.map((t) => ({ ...t, mix: { ...t.mix, solo: t.kind === kind } })) }, { sounds });
+  assert.ok(peak(only('sampler').left) > 0.05 && peak(only('drums').left) > 0.05);
+  const without = render({ ...s, tracks: s.tracks.map((t) => ({ ...t, mix: { ...t.mix, solo: t.kind === 'sampler' } })) });
+  assert.equal(peak(without.left), 0);
+});
+
+test('what a pad sends follows its track\'s level, mute and LFO, but not the track\'s own effects or sends', () => {
+  const { prepare } = require('../../src/engine/recorded.js');
+  const steady = { sr: RATE, chs: [Float32Array.from({ length: RATE * 3 }, (_, i) => 0.5 * Math.sin((2 * Math.PI * 500 * i) / RATE))] };
+  const heard = (more, pad = {}) => {
+    const drums = { ...track(1, more), kind: 'drums', instrument: { ...track(1, more).instrument, drums: { pads: [{ id: 1, source: 'sound', clip: { sound: 1 }, sends: { reverb: 0.5, delay: 0 }, ...pad }] } } };
+    const s = song([drums], {});
+    s.patterns[0].hits = { 1: [{ start: 0, length: 1, pad: 1, strength: 1 }] };
+    const e = new Engine(RATE);
+    e.setSound(1, prepare(steady));
+    e.setSong(s);
+    e.setScore(scoreOf(s));
+    e.play();
+    const out = new Float64Array(200 * 128), L = new Float64Array(128), R = new Float64Array(128);
+    for (let b = 0; b < 200; b++) { e.render(L, R); out.set(e.returns.reverb.L, b * 128); }
+    return rms(out, 5000);
+  };
+  const full = heard({});
+  assert.ok(full > 0.03, String(full));
+  assert.ok(Math.abs(dB(heard({ mix: { volume: -12 } }) / full) + 12) < 0.1);
+  assert.equal(heard({ mix: { mute: true } }), 0);
+  assert.equal(heard({}, { sends: { reverb: 0, delay: 0 } }), 0);
+  assert.ok(Math.abs(dB(heard({ effects: [{ id: 9, type: 'filter', on: true, settings: { cutoff: 50 } }] }) / full)) < 0.1, 'before the kit\'s effects');
+  assert.ok(heard({ lfo: { depth: 1, rate: 3, moves: ['volume'] } }) < full * 0.9);
 });
 
 test('the metronome knocks exactly on the beats, with the first of a bar higher, also round a loop', () => {

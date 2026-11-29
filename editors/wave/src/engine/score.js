@@ -75,7 +75,7 @@
     const out = [], length = patternTicks(song, pattern);
     for (const [place, track] of song.tracks.entries()) {
       const id = own(track, 'id'), drums = own(track, 'kind') === 'drums';
-      const pads = drums ? new Map(listOf(own(track.instrument, 'pads')).map((pad, i) => [pad.id, i])) : null;
+      const pads = drums ? new Map(listOf(own(own(track.instrument, 'drums'), 'pads')).map((pad, i) => [pad.id, i])) : null;
       const given = listOf(own(own(pattern, drums ? 'hits' : 'notes'), id));
       work.looked += given.length;
       if (work.looked > MOST.looked) throw new Error('The song has more than ' + MOST.looked + ' notes.');

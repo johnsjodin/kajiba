@@ -126,6 +126,7 @@
       v.phase.fill(0);
       v.phase[BENT + 1] = v.phase[BENT + 3] = area(0);
       if (pad.source !== 'sound') {
+        v.sound = null;
         // Where the metal's waves are is chance, so two hits are not quite the same.
         for (let k = 0; k < METAL.length; k++) v.phase[RING + k] = v.random.next();
         return;
@@ -206,9 +207,9 @@
             if (synth.metal > 0) {
               let ring = 0;
               for (let m = 0; m < METAL.length; m++) {
-                const at = phase[RING + m];
+                const at = phase[RING + m], next = at + Math.min(0.45, METAL[m] * ringStep);
                 ring += at < 0.5 ? 1 : -1;
-                phase[RING + m] = (at + Math.min(0.45, METAL[m] * ringStep)) % 1;
+                phase[RING + m] = next >= 1 ? next - 1 : next;
               }
               y += (ring / METAL.length) * synth.metal;
             }
@@ -268,6 +269,12 @@
       // With no drive it is as it is. Between that and a little, the two are mixed.
       const wet0 = before.drive > 0 ? 1 : 0, wetSlope = ((pad.drive > 0 ? 1 : 0) - wet0) / BLOCK;
       this.driveSide(this.oneL, v.phase, BENT, start, slope, wet0 + wetSlope * from, wetSlope, from, n);
+      if (!v.sound) { // a calculated drum is the same on both sides
+        this.oneR.set(this.oneL);
+        v.phase[BENT + 2] = v.phase[BENT];
+        v.phase[BENT + 3] = v.phase[BENT + 1];
+        return;
+      }
       this.driveSide(this.oneR, v.phase, BENT + 2, start, slope, wet0 + wetSlope * from, wetSlope, from, n);
     }
 

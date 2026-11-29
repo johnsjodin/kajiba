@@ -39,6 +39,7 @@ class WaveEngine extends AudioWorkletProcessor {
     switch (message.type) {
       case 'song': engine.setSong(message.song); this.listStrips(); break;
       case 'score': engine.setScore(message.score); break;
+      case 'sound': engine.setSound(message.id, message.sound); break;
       case 'play':
         this.turn = message.turn;
         if (message.tap) this.tap = { left: new Float32Array(message.tap), right: new Float32Array(message.tap), at: 0 };

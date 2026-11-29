@@ -59,8 +59,13 @@
     return { rate: sr, length: chs[0].length, sizes };
   }
 
-  // How many samples a prepared sound holds, in all its sizes.
+  // How many samples a sound needs at most when it has been made ready, and how many it then holds: each size
+  // is half of the one before, so together they are less than two of the first.
+  const roomOf = (chs) => Math.min(chs.length, 2) * 2 * (chs[0].length + SIZES * (PAD + 1));
   const samplesOf = ({ sizes }) => sizes.reduce((sum, { left, right }) => sum + left.length + (right === left ? 0 : right.length), 0);
+
+  // Its memory, each piece once, to be handed over from one thread to another.
+  const buffersOf = ({ sizes }) => [...new Set(sizes.flatMap(({ left, right }) => [left.buffer, right.buffer]))];
 
   // Which size to play so many samples at a time from (`step`): the one where it is nearest to one at a time.
   const sizeFor = (sound, step) => clamp(Math.floor(Math.log2(Math.max(step, 1e-9)) + 0.5), 0, sound.sizes.length - 1);
@@ -117,7 +122,7 @@
     v.phase[0] = at;
   }
 
-  const api = { prepare, samplesOf, sizeFor, play, PAD };
+  const api = { prepare, roomOf, samplesOf, buffersOf, sizeFor, play, PAD };
   root.EngineRecorded = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
