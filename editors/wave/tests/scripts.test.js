@@ -6,6 +6,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
+const { CORE } = require('../src/engine/files.js');
+
 const page = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const scripts = [...page.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)].map((m) => m[1]);
 const at = (src) => scripts.indexOf(src);
@@ -15,10 +17,12 @@ const jsIn = (folder) => fs.readdirSync(path.join(src, folder)).filter((f) => f.
 // The page's own code: what the files in shell/ and edit/ put in WaveApp, and app.js.
 const PAGE = [...jsIn('shell'), ...jsIn('edit'), 'src/app.js'];
 
-// (The engine's files are loaded by its worklet and its worker: tests/engine/files.test.js.)
+// The engine's files come first, in the order its worklet and its worker load them (engine/files.js).
 test('every file in src is loaded by the page, app.js last and shell/base.js first of the page\'s own', () => {
   assert.deepEqual([...jsIn('.'), ...PAGE].filter((f) => at(f) < 0), []);
   assert.equal(scripts[scripts.length - 1], 'src/app.js');
+  const engine = ['files.js', ...CORE, 'host.js'].map((f) => 'src/engine/' + f);
+  assert.deepEqual(scripts.filter((f) => f.startsWith('src/engine/')), engine);
   assert.deepEqual(scripts.slice(at('src/shell/base.js')).sort(), [...PAGE].sort());
 });
 
@@ -51,6 +55,7 @@ test('each file comes after what it uses', () => {
     'src/params.js': ['src/fx.js'],
     'src/sounds.js': ['../../shared/history.js'],
     'src/project.js': ['src/sounds.js'],
+    'src/song.js': ['src/engine/song.js', 'src/engine/score.js'],
     'src/keys.js': ['../../shared/keys.js'],
     '../../shared/project-ui.js': ['../../shared/session.js'],
     'src/shell/base.js': ['../../shared/history.js', '../../shared/number-box.js', 'src/sel.js', 'src/len.js', 'src/clock.js', 'src/view.js', 'src/play.js', 'src/params.js', 'src/keys.js',

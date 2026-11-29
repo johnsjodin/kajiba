@@ -5,7 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { launch } = require('../../../tests/helpers/app.js');
 const { create } = require('../src/engine/effects.js');
-const { loadEngine } = require('./engine/page.js');
+const { openWave } = require('./engine/page.js');
 const { bigSong, song, track, strip } = require('./engine/songs.js');
 
 const LATE = create('limiter', 44100).latency;
@@ -13,7 +13,7 @@ const LATE = create('limiter', 44100).latency;
 test('the song engine in the real app', async (t) => {
   const { app, page, errors } = await launch();
   t.after(() => app.close());
-  await loadEngine(page);
+  await openWave(page);
   await page.evaluate(async () => {
     window.seen = [];
     window.told = [];
