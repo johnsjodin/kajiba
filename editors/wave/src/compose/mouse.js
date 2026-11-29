@@ -204,7 +204,7 @@
   // ---------- the wheel ----------
 
   $('lane-area').addEventListener('wheel', (ev) => {
-    if (ev.target.closest('#note-box') || state.busy) return;
+    if (ev.target.closest('.small-box') || state.busy) return;
     ev.preventDefault();
     const delta = ev.deltaY || ev.deltaX;
     if (ev.ctrlKey) setRows(WaveLanes.rowsNext(state.rows, delta > 0 ? -1 : 1));

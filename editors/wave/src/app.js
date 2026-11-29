@@ -137,9 +137,9 @@
     if (does) {
       if (act === 'play' || act === 'playStart' || !does[act] || ownKeys || state.busy) return;
       // Enter is the click of what has the keyboard, unless that is the grid.
-      if (['delete', 'noteBox', 'chooseMore'].includes(act) && t instanceof Element && t.closest('button, input, summary, a, #note-box')) return;
+      if (['delete', 'noteBox', 'chooseMore'].includes(act) && t instanceof Element && t.closest('button, input, summary, a, .small-box')) return;
       ev.preventDefault();
-      if (!ev.repeat || keys()[act].repeats) does[act]();
+      if ((!ev.repeat || keys()[act].repeats) && !(state.mode === 'compose' && WaveApp.curveKey(act))) does[act]();
       return;
     }
     if (!SOUND_KEYS[act] || ownKeys || !state.doc || state.busy) return;
@@ -159,7 +159,7 @@
   // with the notes' strength, and not a row in one of Sound's lists when that is where the click was (`clicked`): the arrows
   // go on from it, and have no other use there.)
   const letsGo = (el, clicked) => isTickBox(el) || isHeading(el)
-    || (state.mode !== 'edit' && el.matches('button, input[type="range"], [role="slider"]') && !el.closest('#note-box, dialog') && !(el.matches('#instrument .pick') && el.closest('ul').contains(clicked)));
+    || (state.mode !== 'edit' && el.matches('button, input[type="range"], [role="slider"]') && !el.closest('.small-box, dialog') && !(el.matches('#instrument .pick') && el.closest('ul').contains(clicked)));
   document.addEventListener('click', (ev) => {
     if (ev.detail > 0) {
       setTimeout(() => {

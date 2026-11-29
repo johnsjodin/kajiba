@@ -93,8 +93,9 @@
   // The settings of a track that have one in any pattern.
   const idsOf = (song, track) => [...new Set(song.patterns.flatMap((pattern) => Object.keys(curvesIn(pattern, track))))];
 
+  const without = (list, key) => Object.fromEntries(Object.entries(list).filter(([name]) => name !== String(key)));
   function withCurves(pattern, track, curves) {
-    const { [track]: old, ...rest } = pattern.automation;
+    const rest = without(pattern.automation, track);
     return { ...pattern, automation: Object.keys(curves).length ? { ...rest, [track]: curves } : rest };
   }
 
@@ -102,7 +103,7 @@
   function setPoints(song, pattern, track, id, points) {
     const patterns = song.patterns.map((one) => {
       if (one.id !== pattern) return one;
-      const { [id]: old, ...rest } = curvesIn(one, track);
+      const rest = without(curvesIn(one, track), id);
       return withCurves(one, track, points.length ? { ...rest, [id]: points } : rest);
     });
     if (points.length > pointsOf(song, pattern, track, id).length) check(counted(patterns));
@@ -125,7 +126,8 @@
 
   // ---- the points. Each gives { points, at }, where `at` is the place of the one it was about (or null).
 
-  const sameOr = (points, next) => (points.length === next.length && points.every((point, i) => JSON.stringify(point) === JSON.stringify(next[i])) ? points : next);
+  const same = (a, b) => a === b || (a.length === b.length && a.every(({ tick, value, step = false }, i) => tick === b[i].tick && value === b[i].value && step === !!b[i].step));
+  const sameOr = (points, next) => (same(points, next) ? points : next);
 
   // With one more. Where there is one at that tick, it gets the value.
   function add(points, tick, value) {
@@ -171,7 +173,7 @@
     return near <= reach ? far.indexOf(near) : -1;
   }
 
-  const api = { TOO_MANY, counted, check, readAutomation, renamed, pointsOf, patternsWith, idsOf, setPoints, pruned, add, remove, change, move, lineOf, valueAt, hit, targetOf, placeOf, valueOf };
+  const api = { TOO_MANY, counted, check, readAutomation, renamed, pointsOf, patternsWith, idsOf, setPoints, pruned, same, add, remove, change, move, lineOf, valueAt, hit, targetOf, placeOf, valueOf };
   root.WaveAutomation = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

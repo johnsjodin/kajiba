@@ -473,9 +473,23 @@
       <div id="heads"></div>
       <canvas id="keyboard" title="The keys of each lane, with the letters that play them. Click one to hear it. Drag sideways, or use the wheel, for other octaves"></canvas>
       <canvas id="grid" tabindex="0" role="application" aria-label="Notes of the chosen track" aria-describedby="grid-text"></canvas>
+      <div id="curve-head" role="group" aria-label="Automation" hidden>
+        <div class="top"><span>Automation</span><button id="btn-curve-close" class="ic-only ic-x" title="Close the automation lane. Its curves stay, and are still played">Close automation</button></div>
+        <label class="unseen" for="curve-control">What the curve changes</label>
+        <select id="curve-control"></select>
+        <div class="ends"><span id="curve-low"></span><span id="curve-high"></span></div>
+      </div>
+      <canvas id="curve" tabindex="0" role="application" aria-label="Automation" aria-describedby="curve-text" hidden></canvas>
     </div>
     <p id="grid-text" class="unseen" aria-live="polite"></p>
-    <div id="note-box" role="group" aria-labelledby="note-count" hidden>
+    <p id="curve-text" class="unseen" aria-live="polite"></p>
+    <div id="point-box" class="small-box" role="group" aria-labelledby="point-name" hidden>
+      <p id="point-name" class="group-label"></p>
+      <label title="What the setting is at this point, with its unit, such as 500 Hz or 70 ms">Value <input id="point-value" type="text" maxlength="40" autocomplete="off" spellcheck="false"></label>
+      <label class="check" title="The value stays here until the next point, and then jumps to it. Otherwise it goes evenly from this one to the next"><input id="point-step" type="checkbox"> Stay until the next point</label>
+      <div class="row"><button id="btn-point-delete" class="ic-text ic-trash" title="Remove this point, as Delete does in the lane">Remove point</button><button id="btn-point-done" title="Close this box">Done</button></div>
+    </div>
+    <div id="note-box" class="small-box" role="group" aria-labelledby="note-count" hidden>
       <p id="note-count" class="group-label"></p>
       <label title="How long the notes are, in rows of the grid. Half a row is 0.5">Length (rows) <input id="note-length" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0.05" max="1000" step="1"></label>
       <label title="How hard the notes are struck: how loud they are, and how solid they look">Strength <input id="note-strength" type="range" min="5" max="100" step="1"></label>
@@ -619,6 +633,7 @@
 <script src="src/compose/fields.js"></script>
 <script src="src/compose/lanes.js"></script>
 <script src="src/compose/grid.js"></script>
+<script src="src/compose/curve.js"></script>
 <script src="src/compose/mouse.js"></script>
 <script src="src/compose/commands.js"></script>
 <script src="src/compose/render.js"></script>

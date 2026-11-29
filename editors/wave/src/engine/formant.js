@@ -56,6 +56,7 @@
     set(settings) { this.settings = settings; }
 
     reset() {
+      this.vowelShift = 0; // what it was when it was played last would be heard in the next one's start
       this.mix.reset();
       this.empty();
       this.vowel = this.settings.vowel;

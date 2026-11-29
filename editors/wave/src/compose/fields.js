@@ -17,19 +17,21 @@
     else box.blur();
   }
 
-  // A number box. `read` gives its text, and `use` is given a number between its lowest and its highest.
-  // Others are refused in words, as in Edit. Escape takes back what has been typed.
+  // A number box. `read` gives its text, and `use` is given a number between its lowest and its highest. (Or what `parse`
+  // gives for it, when that is not null.) Others are refused in words, as in Edit: its name (or what `name` gives), and what
+  // `wrong` says. Escape takes back what has been typed.
   const boxes = [];
-  function numberBox(id, name, read, use, finished = done) {
+  const between = (box) => ' must be between ' + box.min + ' and ' + box.max + '.';
+  function numberBox(id, name, read, use, finished = done, { parse = numberIn, wrong = between } = {}) {
     const box = $(id);
     let typed = false;
     const show = () => { if (document.activeElement !== box && box.value !== read()) box.value = read(); };
     // Gives whether what is typed (if anything) could be used.
     function take() {
       if (!typed) return true;
-      const value = numberIn(box);
+      const value = parse(box);
       if (value === null) {
-        setStatus(name + ' must be between ' + box.min + ' and ' + box.max + '.', true);
+        setStatus((typeof name === 'string' ? name : name()) + wrong(box), true);
         box.setAttribute('aria-invalid', 'true');
         return false;
       }

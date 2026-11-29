@@ -1,7 +1,7 @@
 // Sound's controls: knobs, sliders, choices, ticks and pictures to drag in. Each is made once, from the tables in
 // controls.js, and is about the chosen track, and in it the chosen drum or the chosen sound. What one does
 // with it stays with what was chosen when it began.
-/* global WaveApp, WaveSong, WaveControls, WaveKnobs, WaveCurves */
+/* global WaveApp, WaveSong, WaveAutomation, WaveControls, WaveKnobs, WaveCurves */
 (function () {
   'use strict';
 
@@ -181,7 +181,8 @@
   const stepOf = (ev) => (ev.ctrlKey || ev.altKey || ev.metaKey ? undefined : TURNS[ev.key]);
 
   // A control as something that can be turned: { id (its element's), name, knob, does, called() (its whole name), now()
-  // (its value, or undefined), usual(), put(change, where, value) }, with changeSong or tryChange. And isOff(), when it can be off.
+  // (its value, or undefined), usual(), put(change, where, value) }, with changeSong or tryChange. And isOff(), when it can be off,
+  // and curve(), the id of its automation curve (or null when it can have none).
   function turnOf(group, id) {
     const { name, knob, does, full } = WaveControls.controlOf(group, id);
     return {
@@ -190,14 +191,21 @@
       now: () => valueOf(group, id),
       usual: () => WaveControls.usualOf(track().kind, group, id),
       put: (change, where, value) => setValue(change, name + ' of ' + ownerOf(group), where, group, id, value),
+      curve: () => WaveControls.curveId(track(), group, id, chosen()),
     };
+  }
+
+  // What is said about a setting that has curves. '' when it has none.
+  function curvedIn(id, which) {
+    const names = WaveAutomation.patternsWith(song(), id, which);
+    return names.length ? 'Its automation curve decides instead in ' + WaveSong.fewNames(names) : '';
   }
 
   // What knobs and sliders share: the keys, the wheel, and a double-click that goes back to the usual value.
   // What one does with one of them is one undo step, and nothing that is done with another is part of it.
   // Gives { set, say (what it is called now) }.
   function turns(el, turn) {
-    const { id, name, knob, does, called, now, usual, put } = turn;
+    const { id, name, knob, does, called, now, usual, put, curve = () => null } = turn;
     const set = (value, where = chosen()) => {
       if (!state.busy) put((label, fn) => tryChange(label, fn, {}, JSON.stringify([id, where])), where, value);
     };
@@ -225,11 +233,20 @@
       set(usual());
       keepChange();
     });
+    // A right click (or the menu key) goes to its curve in Compose.
+    el.addEventListener('contextmenu', (ev) => {
+      ev.preventDefault();
+      const which = curve();
+      if (state.busy || isTurning()) return;
+      if (which) App.automate(at().track, which);
+      else setStatus(name + ' cannot be automated.');
+    });
     const say = (value) => {
-      const text = WaveKnobs.textOf(knob, value);
-      attr(el, 'aria-label', called());
+      const text = WaveKnobs.textOf(knob, value), which = curve(), said = which ? curvedIn(at().track, which) : '';
+      attr(el, 'aria-label', called() + (said ? ', automated' : ''));
       attr(el, 'aria-valuetext', text);
-      titled(el, `${name}: ${text}. ${does}. A double-click: ${WaveKnobs.textOf(knob, usual())}`);
+      titled(el, `${name}: ${text}. ${does}. A double-click: ${WaveKnobs.textOf(knob, usual())}` + (said && '. ' + said) + (which ? '. Right click: draw a curve for it' : ''));
+      (el.closest('label') || el).classList.toggle('curved', !!said);
       return text;
     };
     return { set, say };
@@ -401,6 +418,6 @@
   }
 
   Object.assign(App, {
-    pad, chosen, valueOf, setValue, ownerOf, onShow, collect, draggable, isTurning, endTurn, endTyped, shape, attr, knob, slider, sliderOf, knobs, settingRow: row, press, buttons, choice, tick, picture,
+    pad, chosen, valueOf, setValue, ownerOf, curvedIn, onShow, collect, draggable, isTurning, endTurn, endTyped, shape, attr, knob, slider, sliderOf, knobs, settingRow: row, press, buttons, choice, tick, picture,
   });
 })();

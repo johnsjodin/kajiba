@@ -354,5 +354,5 @@
   grid.addEventListener('pointerdown', () => setByKeys(false));
   window.addEventListener('keydown', (ev) => { if (document.activeElement === grid && NAVIGATES.includes(ev.key)) setByKeys(true); }, true);
 
-  Object.assign(App, { colour, dpr, drawKeys, litKeys, sizeCanvases, drawGrid, headY, perTickY: perTick, tickAtY: tickAt, rowAt, cursorShown });
+  Object.assign(App, { colour, dpr, drawKeys, litKeys, sizeCanvases, drawGrid, rowsInView, headY, perTickY: perTick, tickAtY: tickAt, rowAt, cursorShown });
 })();

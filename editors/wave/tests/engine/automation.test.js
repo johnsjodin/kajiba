@@ -9,6 +9,8 @@ const Knobs = require('../../src/knobs.js');
 const { Engine } = require('../../src/engine/engine.js');
 const { scoreOf } = require('../../src/engine/score.js');
 const { render } = require('../../src/engine/render.js');
+const { prepare } = require('../../src/engine/recorded.js');
+const { bigSong, recordedSong, withCurves } = require('./songs.js');
 const { RATE, dB, rms, peak, jump, tone } = require('./listen.js');
 
 const PPQ = 960, BEAT = RATE / 2; // at 120
@@ -208,6 +210,40 @@ test('it is the same every time it is played, as in Render, and from wherever it
   engine.stop();
   assert.equal(engine.curveTick, -1);
   assert.deepEqual(played(2 * PPQ, 3), middle);
+});
+
+test('with a curve for every setting there is, and with an LFO, it sounds the same each time it is played, as in Render, to the last bit', () => {
+  const songs = [['synths', withCurves(bigSong()).song, []]], recorded = recordedSong();
+  for (const track1 of recorded.song.tracks) track1.effects = ['eq', 'compressor', 'drive', 'chorus', 'filter', 'delay', 'reverb'].map((type, i) => ({ id: i + 1, type, on: true, settings: {} }));
+  songs.push(['sampler and drums', withCurves(recorded.song).song, recorded.sounds]);
+  // With no curves too, where the LFO moves the vowel, and is somewhere else when it is played again.
+  const voices = bigSong();
+  for (const { instrument } of voices.tracks) Object.assign(instrument, { formant: { ...instrument.formant, mix: 0.7 }, lfo: { ...instrument.lfo, depth: 0.9, moves: ['vowel'] } });
+  songs.push(['an LFO on the vowel', voices, []]);
+  for (const [what, song, sounds] of songs.reverse()) {
+    const engine = new Engine(RATE), L = new Float64Array(128), R = new Float64Array(128), blocks = Math.round((3 * RATE) / 128);
+    engine.setSong(song);
+    engine.setScore(scoreOf(song));
+    for (const sound of sounds) engine.setSound(sound.id, prepare(sound));
+    const { left, right } = render(song, { sounds });
+    for (let turn = 0; turn < 3; turn++) {
+      engine.play(0);
+      while (engine.waiting) engine.render(L, R);
+      let differ = 0, first = -1;
+      for (let b = 0; b < blocks; b++) {
+        engine.render(L, R);
+        for (let i = 0; i < 128; i++) {
+          const at = b * 128 + i - engine.latency;
+          if (at < 0 || (Math.fround(L[i]) === left[at] && Math.fround(R[i]) === right[at])) continue;
+          differ++;
+          if (first < 0) first = at;
+        }
+      }
+      assert.deepEqual([differ, first], [0, -1], what + ', time ' + (turn + 1));
+      // From another place each time: where the curves are then must leave nothing behind.
+      for (let b = 0; b < 37 * (turn + 1); b++) engine.render(L, R);
+    }
+  }
 });
 
 test('at the end of the song what rings stays as it was, and when it is stopped it is as the knob says', () => {

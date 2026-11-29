@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const { launch } = require('../../../tests/helpers/app.js');
 const { create } = require('../src/engine/effects.js');
 const { openWave } = require('./engine/page.js');
-const { bigSong, recordedSong, song, track, strip } = require('./engine/songs.js');
+const { bigSong, recordedSong, withCurves, song, track, strip } = require('./engine/songs.js');
 
 const LATE = create('limiter', 44100).latency;
 
@@ -22,7 +22,7 @@ test('the song engine in the real app', async (t) => {
     window.live.volume.gain.value = 0;
   });
 
-  await t.test('what is heard live is what Render gives, to the last bit', async () => {
+  for (const [what, played] of [['', bigSong()], [', also with automation', withCurves(bigSong()).song]]) await t.test('what is heard live is what Render gives, to the last bit' + what, async () => {
     const seconds = 6;
     const result = await page.evaluate(async ([song, n, late]) => {
       const { live, EngineHost } = window;
@@ -50,7 +50,7 @@ test('the song engine in the real app', async (t) => {
       let same = 0;
       for (let i = 0; i < n; i++) if (other.left[i] === rendered.left[i]) same++;
       return { out, same: same / n, rate: live.context.sampleRate, length: rendered.left.length };
-    }, [bigSong(), seconds * 44100, LATE]);
+    }, [played, seconds * 44100, LATE]);
     assert.ok(result.same < 0.1, 'another seed is the same in ' + result.same);
     assert.equal(result.rate, 44100);
     assert.ok(result.length > seconds * 44100);

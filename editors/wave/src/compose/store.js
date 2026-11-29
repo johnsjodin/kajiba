@@ -42,6 +42,7 @@
   const isHeld = () => App.isTurning() || sliding; // a knob or a slider, with the mouse
   function finish(all = true) {
     App.endDrag(true);
+    App.endCurve(true);
     App.endTake();
     if (!all && isHeld()) return;
     era++;
@@ -167,7 +168,7 @@
     if (!trying || (key !== null && trying.key !== key)) return;
     const { before } = trying;
     trying = null;
-    put(before.song, { chosen: before.at.chosen });
+    put(before.song, { chosen: before.at.chosen, point: before.at.point });
   }
 
   // `s` with other notes in the chosen track and pattern, or `usual` when they are the ones it has.
@@ -225,7 +226,7 @@
     if (!moved) return false;
     state.work.songHistory = moved.history;
     const { pattern: p, track: t, zone } = moved.step.at;
-    put(moved.step.song, { pattern: p, track: t, zone, chosen: [] });
+    put(moved.step.song, { pattern: p, track: t, zone, chosen: [], point: null });
     App.updateUi();
     return true;
   }

@@ -47,6 +47,7 @@
         <li><a href="#ref-compose">Compose: how it works</a></li>
         <li><a href="#ref-record">Recording and the grid</a></li>
         <li><a href="#ref-notes">The chosen notes</a></li>
+        <li><a href="#ref-automation">Automation</a></li>
         <li><a href="#ref-lists">Tracks, patterns and the song</a></li>
         <li><a href="#ref-pattern">Pattern</a></li>
         <li><a href="#ref-track">Track</a></li>
@@ -513,6 +514,25 @@
 
   <dt data-for="btn-note-done">Done</dt>
   <dd>Closes the box, as do <kbd>Enter</kbd> in one of its boxes and <kbd>Escape</kbd>.</dd>
+</dl>
+
+<h3 id="ref-automation">Automation</h3>
+<p>An automation curve changes a setting while the pattern plays: it can open a filter, move a voice from one vowel to another, or pan a drum from side to side. The button with a line in the head of the wide lane opens a narrow lane beside it. Time goes down there too, and the value goes to the right, between the two that are written at the top.</p>
+<p><b>Points.</b> Click to add a point, on the nearest row, and drag it where you want it. The value goes evenly from each point to the next. Before the first point and after the last one it stays the same. Drag with <kbd>Shift</kbd> held to change only the value, or with <kbd>Alt</kbd> held to put a point between the rows. A point never goes past those beside it. A right click removes it. Each is one step for <kbd>Ctrl</kbd>+<kbd>Z</kbd>.</p>
+<p><b>A curve belongs to the pattern</b>, so it is played each time the pattern is, and a copy of the pattern has a copy of it. Where a setting has no curve, there is a dotted line where it is set, and that is what counts. A knob or a slider that has a curve in any pattern has a dot by its name, and its hover text says where. In those patterns the curve decides, and turning the knob is only heard in the others. A right click on a knob or a slider in <a href="#ref-instrument">Sound</a> goes straight to its curve. A song can have curves for 256 settings.</p>
+<p>Most settings can have one. What goes in whole steps cannot, such as <span class="ui">Octave</span> and <span class="ui">Unison</span>, and neither can what is on or off, or the LFO's <span class="ui">Rate</span> and <span class="ui">Beats</span>. A setting that takes effect when a note starts, such as <span class="ui">Attack</span>, is what the curve says then. When you stop the song, the settings are as they are set again.</p>
+<p><b>With the keyboard</b>, <kbd>Tab</kbd> goes from the grid to the lane, which then has a green frame. The keys do what they do in the grid, but to the points: <kbd>Up</kbd> and <kbd>Down</kbd> move the playhead, <kbd>Insert</kbd> adds a point there or removes the one that is there, and <kbd>Ctrl</kbd>+<kbd>Enter</kbd> chooses it. <kbd>Left</kbd> and <kbd>Right</kbd> change its value, and with <kbd>Shift</kbd> by more. With a point chosen, <kbd>Up</kbd> and <kbd>Down</kbd> move it. <kbd>Delete</kbd> removes it, and <kbd>Escape</kbd> lets go of it.</p>
+<dl class="ref">
+  <dt data-for="curve-control">What the curve changes</dt>
+  <dd>The list of the track's settings. A filled ring before a name means that it has a curve in this pattern, and an empty one that it has one in another. For a drum kit it has the chosen drum's settings, and those of the other drums that have a curve. Choose another drum in <span class="ui">Sound</span>, or by clicking it above the wide lane.
+    <p class="example"><b>Example:</b> a sound that opens. Draw a long note in a synth, press the button with a line, and keep <span class="ui">Cutoff</span>. Click at the top of the pattern, far to the left, and then at the last row, far to the right. Press <kbd>Space</kbd>: the sound starts dark and gets brighter until the pattern is over.</p></dd>
+
+  <dt data-for="point-value point-step btn-point-delete btn-point-done">Value, Stay until the next point, Remove point, Done</dt>
+  <dd>A double-click on a point, or <kbd>Enter</kbd>, opens its settings. Type the value with its unit, as for <a href="#ref-instrument">a knob</a>. With <span class="ui">Stay until the next point</span>, the value jumps when the next point comes, and the point is a square. <span class="ui">Done</span>, <kbd>Enter</kbd> in the box and <kbd>Escape</kbd> close it.
+    <p class="example"><b>Example:</b> a robot that says one vowel on each beat. Load the preset <span class="ui">Choir ahh</span> in <span class="ui">Sound</span>, go back to Compose with <kbd>F3</kbd>, and draw a note that is a bar long. Open the automation lane, choose <span class="ui">Vowel</span>, and add a point on each of the first four beats, in different places. Double-click each point, and tick <span class="ui">Stay until the next point</span>.</p></dd>
+
+  <dt data-for="btn-curve-close">Close automation</dt>
+  <dd>Closes the lane, as does the button in the head of the wide lane. The curves stay, and are still played.</dd>
 </dl>
 
 <h3 id="ref-lists">Tracks, patterns and the song</h3>

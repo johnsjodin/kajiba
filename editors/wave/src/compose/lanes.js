@@ -17,9 +17,9 @@
   let made = null, held = null;
   function lanes() {
     if (held) return held;
-    const s = song(), { track, low } = at(), room = area.clientWidth;
-    if (made && made.tracks === s.tracks && made.patterns === s.patterns && made.track === track && made.low === low && made.room === room) return made.lanes;
-    const all = WaveLanes.layout(s.tracks, track, room).map((lane) => {
+    const s = song(), { track, low, automating } = at(), room = area.clientWidth;
+    if (made && made.tracks === s.tracks && made.patterns === s.patterns && made.track === track && made.low === low && made.automating === automating && made.room === room) return made.lanes;
+    const all = WaveLanes.layout(s.tracks, track, room, automating).map((lane) => {
       const its = WaveSong.trackOf(s, lane.id), kit = its.kind === 'drums', edge = lane.wide ? WaveLanes.EDGE : 0;
       const finish = (from, to, keys) => ({ ...lane, kit, low: from, high: to, keys, places: new Map(keys.map((key) => [key.key, key])), track: its });
       if (kit) {
@@ -30,7 +30,7 @@
       const [from, to] = lane.wide ? WaveLanes.wideKeys(reach, Object.hasOwn(low, lane.id) ? low[lane.id] : null) : WaveLanes.narrowKeys(reach, lane.width);
       return finish(from, to, WaveLanes.keys(from, to, lane.width - 2 * edge, edge));
     });
-    made = { tracks: s.tracks, patterns: s.patterns, track, low, room, lanes: all };
+    made = { tracks: s.tracks, patterns: s.patterns, track, low, automating, room, lanes: all };
     return all;
   }
 
@@ -84,7 +84,9 @@
       text.textContent = said;
       box.setAttribute('aria-label', now.label + ' of ' + track.name);
       box.setAttribute('aria-valuetext', said);
-      label.title = now.label + ' of ' + track.name + ': ' + said;
+      const curved = App.curvedIn(track.id, now.path.join('.'));
+      label.classList.toggle('curved', !!curved);
+      label.title = now.label + ' of ' + track.name + ': ' + said + (curved && '. ' + curved);
     };
     return { label, knob };
   }
@@ -103,7 +105,9 @@
       button.addEventListener('click', () => setLow(wideLane().low + way * 12));
       return button;
     };
-    top.append(icon, name, octave(-1, 'Show lower keys'), keys, octave(1, 'Show higher keys'), make('span', 'spacer'), mute, solo);
+    const curves = make('button', 'automate ic-only ic-chart-line', { type: 'button', textContent: 'Automation' });
+    curves.addEventListener('click', () => visit({ automating: !at().automating }));
+    top.append(icon, name, octave(-1, 'Show lower keys'), keys, octave(1, 'Show higher keys'), make('span', 'spacer'), curves, mute, solo);
     quick.append(volume.label, main.label);
     el.append(top, quick);
     const flip = (label, what) => changeSong(label, (s) => WaveSong.changeTrack(s, id, (t) => ({ mix: { ...t.mix, [what]: !t.mix[what] } })));
@@ -111,12 +115,12 @@
     solo.addEventListener('click', () => flip('Solo', 'solo'));
     el.addEventListener('click', (ev) => { if (!ev.target.closest('button, label')) visit({ track: id }); });
     el.addEventListener('dblclick', (ev) => { if (!ev.target.closest('button, label')) App.setMode('sound'); });
-    parts.set(el, { top, quick, icon, name, keys, mute, solo, volume: volume.knob, main: main.knob });
+    parts.set(el, { top, quick, icon, name, keys, curves, mute, solo, volume: volume.knob, main: main.knob });
     return el;
   }
 
   function showHead(el, lane) {
-    const { top, quick, icon, name, keys, mute, solo, volume, main } = parts.get(el), track = trackOf(lane.id);
+    const { top, quick, icon, name, keys, curves, mute, solo, volume, main } = parts.get(el), track = trackOf(lane.id);
     const { mix } = track;
     el.classList.toggle('wide', lane.wide);
     el.classList.toggle('tiny', lane.width < TINY);
@@ -131,6 +135,8 @@
     for (const part of el.querySelectorAll('button, input')) part.tabIndex = lane.wide ? 0 : -1;
     write(keys, lane.kit ? lane.keys.length + (lane.keys.length === 1 ? ' drum' : ' drums') : WaveLanes.nameOf(lane.low) + ' to ' + WaveLanes.nameOf(lane.high));
     el.classList.toggle('kit', lane.kit);
+    curves.setAttribute('aria-pressed', String(at().automating));
+    titled(curves, at().automating ? 'Close the automation lane' : 'Automation: draw a curve that changes a setting while the pattern plays');
     const silent = WaveParts.missing(track, state.work.sounds);
     el.classList.toggle('silent', !!silent);
     titled(icon, silent);
@@ -158,9 +164,9 @@
   // Rolls the lanes sideways to the chosen one, when another has been chosen.
   let revealed = null;
   function reveal() {
-    const { id, x, width } = wideLane();
-    if (id === revealed) return;
-    revealed = id;
+    const { id, x, width: own, curve } = wideLane(), width = curve ? curve.x + curve.width - x : own, what = id + ' ' + !!curve;
+    if (what === revealed) return;
+    revealed = what;
     if (x < area.scrollLeft) area.scrollLeft = x;
     else if (x + width > area.scrollLeft + area.clientWidth) area.scrollLeft = x + width - area.clientWidth;
   }
@@ -193,11 +199,13 @@
       showItems(heads, lanes(), head, showHead);
       reveal();
       App.sizeCanvases();
+      App.showCurve();
       App.showNotes();
       App.showFields();
     }
     App.showPlace();
     App.drawGrid();
+    App.drawCurve();
   }
 
   function showCompose() { all = true; ask(); }

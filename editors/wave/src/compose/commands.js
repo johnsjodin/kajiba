@@ -135,8 +135,9 @@
 
   // Lets go of one thing at a time, and at last of all that sounds.
   function escape() {
-    if (dropSlide() || closeNoteBox() || cancelDrag()) return;
-    if (at().chosen.length) visit({ chosen: [] });
+    if (dropSlide() || closeNoteBox() || App.closePointBox() || cancelDrag() || App.endCurve(false)) return;
+    if (at().point !== null) visit({ point: null });
+    else if (at().chosen.length) visit({ chosen: [] });
     else silence();
   }
 
@@ -266,6 +267,7 @@
   function leaveCompose() {
     cancelDrag();
     closeNoteBox();
+    App.closePointBox();
     App.finish();
     App.releaseAll();
   }
