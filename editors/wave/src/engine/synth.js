@@ -8,6 +8,7 @@
   const { Random } = need('EngineRandom', './random.js');
   const Waves = need('EngineWaves', './waves.js');
   const { Envelope } = need('EngineEnvelope', './envelope.js');
+  const { calm } = need('EngineFilters', './filters.js');
 
   const BLOCK = 128; // the most samples worked out at a time, as in an AudioWorklet
   const STEP = 16; // the envelopes and the filter are worked out anew this often
@@ -222,7 +223,7 @@
         if (!v.volume.on) break; // faded out: the rest is silence
       }
       v.gain = gain;
-      v.l1 = l1; v.l2 = l2; v.r1 = r1; v.r2 = r2;
+      v.l1 = calm(l1); v.l2 = calm(l2); v.r1 = calm(r1); v.r2 = calm(r2);
       if (!v.volume.on) { v.held = v.cutOff = false; v.gain = 0; }
     }
   }
