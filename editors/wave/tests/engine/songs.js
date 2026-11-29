@@ -61,4 +61,20 @@ function bigSong(more = {}) {
   return base;
 }
 
-module.exports = { track, strip, song, bigSong };
+// The most a song may ask for (docs/wave-compose.md): six tracks with all 16 voices sounding all the time, 8
+// oscillators each, a filter, the formant and every effect, two returns and Master. Rendering it may take
+// at most half of real time on John's computer (tools/engine-load.js).
+function worstSong({ unison = 4, bars = 8 } = {}) {
+  const s = bigSong();
+  s.tracks.forEach((t) => {
+    t.instrument.synth.unison = unison;
+    t.instrument.formant.mix = 0.7;
+    t.sends = { reverb: 0.2, delay: 0.2 };
+    t.effects = EFFECTS.map(([type, settings], i) => ({ id: i + 1, type, on: true, settings }));
+  });
+  s.patterns[0].bars = bars;
+  s.patterns[0].notes = Object.fromEntries(s.tracks.map((t, k) => [t.id, Array.from({ length: 16 }, (_, i) => ({ start: 0, length: bars * 4 * PPQ, key: 36 + i * 2 + k, strength: 0.3 }))]));
+  return s;
+}
+
+module.exports = { track, strip, song, bigSong, worstSong };
