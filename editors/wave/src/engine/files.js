@@ -3,7 +3,7 @@
 (function (root) {
   'use strict';
 
-  const CORE = ['random.js', 'waves.js', 'envelope.js', 'filters.js', 'synth.js', 'formant.js', 'lfo.js', 'effects.js', 'song.js', 'score.js', 'strip.js', 'click.js', 'engine.js', 'render.js'];
+  const CORE = ['random.js', 'waves.js', 'envelope.js', 'filters.js', 'voices.js', 'synth.js', 'formant.js', 'lfo.js', 'effects.js', 'song.js', 'score.js', 'strip.js', 'click.js', 'engine.js', 'render.js'];
 
   const api = { CORE };
   root.EngineFiles = api;
