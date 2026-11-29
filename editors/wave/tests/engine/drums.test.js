@@ -1,0 +1,170 @@
+'use strict';
+// The drum kit.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const Recorded = require('../../src/engine/recorded.js');
+const { Drums, PAD } = require('../../src/engine/drums.js');
+const { RATE, dB, tone, rms, peak, jump, play } = require('./listen.js');
+
+const wave = (n, at) => Float32Array.from({ length: n }, (_, i) => at(i));
+// A pad with an id; what is an object is put over the usual one.
+function pad(id, more = {}) {
+  const out = { id, ...PAD };
+  for (const [key, value] of Object.entries(more)) out[key] = value && typeof value === 'object' ? { ...PAD[key], ...value } : value;
+  return out;
+}
+const kit = (pads, sounds = []) => new Drums(RATE, new Map(sounds.map((sound, i) => [i + 1, Recorded.prepare(sound)])), { pads });
+// Plays hits, [seconds, the pad's place, strength], in blocks as the engine does. `changes` run between two blocks.
+function hear(drums, seconds, hits, changes = []) {
+  const sends = { reverb: new Float64Array(Math.ceil(seconds * RATE) + 128), delay: new Float64Array(Math.ceil(seconds * RATE) + 128) };
+  let start = -128;
+  const block = {
+    render(L, R, from, to) {
+      if (from === 0) {
+        start += 128;
+        drums.move(0, 0);
+        drums.clearSends();
+      }
+      drums.render(L, R, from, to);
+      if (to === 128) for (const name of ['reverb', 'delay']) sends[name].set(drums.sends[name].L, start);
+    },
+  };
+  const events = hits.map(([at, place, strength = 1], i) => [at, () => drums.noteOn(i, place, strength, 100 + i, 10, 0)]);
+  const sound = play(block, seconds, [...events, ...changes.map(([at, fn]) => [(Math.round((at * RATE) / 128) * 128) / RATE, fn])]);
+  return { ...sound, sends };
+}
+const BODY = { body: 1, bodyDecay: 1, noise: 0, metal: 0, click: 0 };
+
+test('a hit sounds to its end, however short its note is and also when its key comes up, and then its voice is free', () => {
+  const drums = kit([pad(1, { synth: { ...BODY, tone: 200, bodyDecay: 0.3 } })]);
+  const { left } = hear(drums, 2, [[0, 0]], [[0.02, () => drums.noteOff(0)]]);
+  assert.ok(rms(left, 0.1 * RATE, 0.15 * RATE) > 0.05);
+  assert.ok(Math.abs(dB(rms(left, 0.29 * RATE, 0.31 * RATE) / rms(left, 0, 0.01 * RATE)) + 40) < 3, 'it has fallen by 40 dB in its time');
+  assert.equal(peak(left, 1.5 * RATE), 0);
+  assert.equal(drums.playing, 0);
+});
+
+test('the body has its tone, and a drop begins higher and falls to it', () => {
+  const still = hear(kit([pad(1, { synth: { ...BODY, tone: 200 } })]), 0.5, [[0, 0]]).left;
+  assert.ok(tone(still, 200, 0.05 * RATE, 0.4 * RATE) > 0.1);
+  const drop = hear(kit([pad(1, { synth: { ...BODY, tone: 100 }, drop: { amount: 24, time: 0.2 } })]), 0.6, [[0, 0]]).left;
+  const crossings = (from, to) => { let n = 0; for (let i = Math.round(from * RATE); i < to * RATE; i++) if (drop[i - 1] < 0 && drop[i] >= 0) n++; return n / (to - from); };
+  assert.ok(crossings(0.001, 0.02) > 230 && Math.abs(crossings(0.3, 0.6) - 100) < 5, crossings(0.001, 0.02) + ' ' + crossings(0.3, 0.6));
+  const tuned = hear(kit([pad(1, { tune: 12, synth: { ...BODY, tone: 200 } })]), 0.5, [[0, 0]]).left;
+  assert.ok(tone(tuned, 400, 0.05 * RATE, 0.4 * RATE) > 0.1);
+});
+
+test('noise and metal are only what is bright, have a fall of their own, and the click is short', () => {
+  for (const what of ['noise', 'metal']) {
+    const synth = { ...BODY, body: 0, [what]: 1, noiseDecay: 0.5 };
+    const bright = hear(kit([pad(1, { synth: { ...synth, bright: 7000 } })]), 0.3, [[0, 0]]).left;
+    const all = hear(kit([pad(1, { synth: { ...synth, bright: 200 } })]), 0.3, [[0, 0]]).left;
+    const low = (x) => [300, 500, 800, 1200].reduce((sum, hz) => sum + tone(x, hz, 100, 12000), 0);
+    assert.ok(low(bright) < low(all) / 20, what + ': ' + low(bright) + ' ' + low(all));
+    assert.ok(rms(bright) > 0.01, what);
+  }
+  const click = hear(kit([pad(1, { synth: { ...BODY, body: 0, click: 1 } })]), 0.3, [[0, 0]]).left;
+  assert.ok(peak(click, 0, 200) > 0.1 && peak(click, 0.02 * RATE) < 1e-4);
+});
+
+test('two hits with the same seed are the same, and with others not quite', () => {
+  const synth = { ...BODY, noise: 0.5, metal: 0.5 };
+  const hit = (seed) => { const drums = kit([pad(1, { synth })]); return play(drums, 0.1, [[0, () => drums.noteOn(1, 0, 1, seed)]]).left; };
+  assert.deepEqual(hit(5), hit(5));
+  assert.notDeepEqual(hit(5), hit(6));
+});
+
+test('a recorded sound is played from its part, tuned, dropped and backwards, and a missing one is silent', () => {
+  const sound = { sr: 22050, chs: [wave(22050, (i) => 0.8 * Math.sin((2 * Math.PI * 300 * i) / 22050)), wave(22050, () => 0)] };
+  const of = (more) => hear(kit([pad(1, { source: 'sound', clip: { sound: 1 }, ...more })], [sound]), 0.6, [[0, 0]]);
+  const { left, right } = of({});
+  assert.ok(tone(left, 300, 2000, 20000) > 0.2 && peak(right) === 0, 'in stereo');
+  assert.ok(tone(of({ tune: 12 }).left, 600, 2000, 16000) > 0.2);
+  const part = of({ clip: { sound: 1, start: 1000, end: 1000 + 2205 } }).left;
+  assert.ok(rms(part, 1000, 3500) > 0.1 && peak(part, 0.12 * RATE) === 0);
+  assert.ok(jump(part) < jump(left, 2000, 20000) * 1.6, 'no click at its ends');
+  assert.ok(tone(of({ clip: { sound: 1, reverse: true } }).left, 300, 2000, 20000) > 0.2);
+  assert.ok(peak(of({ drop: { amount: -24, time: 0.1 } }).left) > 0.1);
+  for (const gone of [{ clip: { sound: 7 } }, { clip: { sound: 0 } }]) assert.equal(peak(of(gone).left), 0);
+  assert.equal(peak(hear(kit([pad(1)]), 0.1, [[0, 1], [0, -1], [0, 1.5], [0, NaN]]).left), 0, 'nor is there a pad everywhere');
+});
+
+test('pads in the same choke group stop each other without a click, and others do not', () => {
+  const long = (id, choke, hz) => pad(id, { choke, synth: { ...BODY, tone: hz, bodyDecay: 5 } });
+  const heard = (chokes) => hear(kit([long(1, chokes[0], 300), long(2, chokes[1], 700)]), 1, [[0, 0], [0.3, 1]]).left;
+  const stopped = heard([1, 1]), both = heard([1, 2]), none = heard([0, 0]);
+  const open = (x) => tone(x, 300, 0.5 * RATE, 0.9 * RATE);
+  assert.ok(open(stopped) < 1e-4 && open(both) > 0.05 && open(none) > 0.05);
+  assert.ok(jump(stopped, 0.29 * RATE, 0.32 * RATE) < jump(both, 0.29 * RATE, 0.5 * RATE) * 1.3);
+  // Also a pad itself, which is how a break is cut up.
+  const again = hear(kit([long(1, 1, 300)]), 1, [[0, 0], [0.3, 0]]);
+  assert.ok(peak(again.left, 0.35 * RATE) < 0.6);
+});
+
+test('each pad has its own filter, drive, level, pan and sends', () => {
+  const synth = { ...BODY, tone: 1000, bodyDecay: 5 };
+  const one = (more) => hear(kit([pad(1, { synth, ...more })]), 0.3, [[0, 0]]);
+  const plain = one({});
+  assert.ok(rms(one({ filter: { cutoff: 100 } }).left, 4000) < rms(plain.left, 4000) / 30);
+  const near = (a, b) => Math.abs(dB(a / b)) < 0.1;
+  assert.ok(near(rms(one({ volume: -6 }).left), rms(plain.left) * 10 ** (-6 / 20)));
+  assert.equal(peak(one({ volume: -60 }).left), 0);
+  const panned = one({ pan: -1 });
+  assert.ok(near(rms(panned.left), rms(plain.left)) && peak(panned.right) < 1e-9);
+  const driven = one({ drive: 0.6 });
+  assert.ok(tone(driven.left, 3000, 1000) > 20 * tone(plain.left, 3000, 1000), 'the drive adds overtones');
+  assert.ok(Math.abs(dB(rms(driven.left) / rms(plain.left))) < 6, 'and is about as loud: ' + dB(rms(driven.left) / rms(plain.left)));
+  const sent = one({ volume: -6, sends: { reverb: 0.5, delay: 0 } });
+  assert.ok(near(rms(sent.sends.reverb), rms(sent.left) * 0.5 * Math.sqrt(sent.left.length / sent.sends.reverb.length)));
+  assert.equal(peak(sent.sends.delay), 0);
+  assert.equal(peak(plain.sends.reverb), 0);
+});
+
+test('what is sent is not there any more when the pads are silent', () => {
+  const { sends } = hear(kit([pad(1, { synth: { ...BODY, bodyDecay: 0.05 }, sends: { reverb: 1, delay: 1 } })]), 1, [[0, 0]]);
+  assert.ok(peak(sends.reverb) > 0.1);
+  assert.equal(peak(sends.reverb, 0.6 * RATE) + peak(sends.delay, 0.6 * RATE), 0);
+});
+
+test('a kit that is changed while it sounds does not click, and its pads can be moved and removed', () => {
+  const steady = { ...BODY, tone: 250, bodyDecay: 20 };
+  const changes = [{ volume: -20 }, { pan: 1 }, { drive: 0.8 }, { tune: 5 }, { synth: { ...steady, tone: 400 } }, { synth: { ...steady, body: 0.2 } }, { filter: { type: 'band', cutoff: 500 } },
+    { sends: { reverb: 1 } }, { source: 'sound' }, { choke: 3 }, { envelope: { attack: 0.5, decay: 1 } }];
+  for (const drive of [0, 0.5]) {
+    for (const change of changes) {
+      const drums = kit([pad(1, { drive, synth: steady })]);
+      const { left, right } = hear(drums, 0.5, [[0, 0]], [[0.25, () => drums.set({ pads: [pad(1, { drive, synth: steady, ...change })] })]]);
+      // A click is a jump that is larger than the sound's own, before and after.
+      for (const x of [left, right]) {
+        const own = Math.max(jump(x, 0.1 * RATE, 0.24 * RATE), jump(x, 0.27 * RATE, 0.5 * RATE)), most = jump(x, 0.24 * RATE, 0.27 * RATE);
+        assert.ok(most < own * 1.5, `${drive} ${JSON.stringify(change)}: ${most / own}`);
+      }
+    }
+  }
+  // Moved: what sounds is still its own pad. Removed: it ends.
+  const a = pad(1, { synth: { ...steady, tone: 300 } }), b = pad(2, { synth: { ...steady, tone: 900 } });
+  const moved = kit([a, b]);
+  const { left } = hear(moved, 1, [[0, 0]], [[0.3, () => moved.set({ pads: [b, a] })]]);
+  assert.ok(tone(left, 300, 0.5 * RATE) > 0.1 && tone(left, 900, 0.5 * RATE) < 1e-3);
+  const removed = kit([a, b]);
+  const gone = hear(removed, 1, [[0, 0], [0.5, 0]], [[0.3, () => removed.set({ pads: [b] })]]).left;
+  assert.ok(jump(gone, 0.28 * RATE, 0.35 * RATE) < jump(gone, 0.1 * RATE, 0.2 * RATE) * 2, 'without a click');
+  assert.ok(tone(gone, 300, 0.4 * RATE, 0.49 * RATE) < 1e-3 && tone(gone, 900, 0.6 * RATE) > 0.1, 'and its place is the next pad\'s');
+});
+
+test('Stop lets the hits go, and they fade in their release', () => {
+  const drums = kit([pad(1, { envelope: { attack: 0, decay: 10, release: 0.05 }, synth: { ...BODY, bodyDecay: 10 } })]);
+  const { left } = hear(drums, 1, [[0, 0]], [[0.3, () => drums.releaseAll()]]);
+  assert.ok(rms(left, 0.2 * RATE, 0.3 * RATE) > 0.1);
+  assert.equal(peak(left, 0.5 * RATE), 0);
+});
+
+test('whatever a pad is set to, it is finite and not too loud, with many hits at once', () => {
+  const extremes = { tone: [10, 20000], bodyDecay: [0, 10], noiseDecay: [0, 10], bright: [20, 20000], click: [0, 1], noise: [0, 1], metal: [0, 1], body: [0, 1] };
+  for (let n = 0; n < 16; n++) {
+    const synth = Object.fromEntries(Object.entries(extremes).map(([key, range], i) => [key, range[(n >> (i % 4)) & 1]]));
+    const more = { synth, drive: n % 3 ? 1 : 0, tune: [-48, 0, 48][n % 3], drop: { amount: [-48, 48][n % 2], time: n % 2 ? 0 : 2 }, filter: { type: ['low', 'high', 'band'][n % 3], cutoff: [20, 20000][n % 2], resonance: 1 } };
+    const { left } = hear(kit([pad(1, more)]), 0.4, Array.from({ length: 30 }, (_, i) => [i * 0.005, 0]));
+    assert.ok(left.every(Number.isFinite) && peak(left) < 200, n + ': ' + peak(left));
+  }
+});

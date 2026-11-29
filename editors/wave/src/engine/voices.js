@@ -42,7 +42,9 @@
       this.gain = 0; // the volume at the end of the last step
       this.l1 = this.l2 = this.r1 = this.r2 = 0; // the filter's memory, left and right
       this.what = -1; // which of its instrument's parts it plays: a zone, or a pad's id
-      this.sound = null; // the recorded sound it plays (sounds.js), and which of its sizes
+      this.part = null; // the settings it was played with last (partOf), to fade out with when they are gone
+      this.sound = null; // the recorded sound it plays (recorded.js), its id, and which of its sizes
+      this.soundId = 0;
       this.size = 0;
       this.ended = false; // it has come to the end of that
     }
@@ -130,6 +132,7 @@
       v.slide = length === Infinity ? 0 : slide;
       v.cutOff = false;
       v.ended = false;
+      v.part = null;
       v.gain = 0;
       v.l1 = v.l2 = v.r1 = v.r2 = 0;
       v.random.state = seed >>> 0;
@@ -172,7 +175,7 @@
         v.bright.stop();
         v.held = v.cutOff = false;
         v.gain = 0;
-        v.sound = null;
+        v.sound = v.part = null;
       }
       this.count = 0;
       this.bend = this.shiftFrom = this.shiftTo = 0;
@@ -199,8 +202,14 @@
 
     renderVoice(v, outL, outR, from, n) {
       const { left, right } = this;
-      const settings = this.partOf(this.settings, v) || this.partOf(this.before, v);
-      if (!settings) { // what it played is gone
+      let settings = this.partOf(this.settings, v);
+      if (settings) {
+        v.part = settings;
+      } else {
+        settings = v.part;
+        if (!v.cutOff) this.cut(v);
+      }
+      if (!settings) { // it was gone before it was heard
         this.silence(v);
         return;
       }
