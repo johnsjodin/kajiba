@@ -45,6 +45,7 @@ test('Sound in the real app', async (t) => {
     assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.card h2')].filter((el) => el.checkVisibility()).map((el) => el.textContent)), ['Kick', 'Filter', 'Drive', 'Volume envelope', 'Pitch', 'Output']);
     await page.selectOption('#sound-track', { index: 0 });
     await page.keyboard.press('PageUp');
+    await now();
     assert.match(await page.textContent('#sound-keys-text'), /octave 5/);
     await page.keyboard.press('PageDown');
     // A double-click on a lane's head in Compose gets here too.

@@ -176,15 +176,19 @@
 
   for (const [id, way] of [['btn-keys-lower', 'octaveDown'], ['btn-keys-higher', 'octaveUp']]) $(id).addEventListener('click', () => App.SOUND_DOES[way]());
 
-  // While the song plays, only what sounds changes. (Then this is all that is shown again, for each picture.)
+  // While the song plays, only what sounds changes, and then this is all that is shown again, for each picture. What
+  // is there now is kept by showPlaying, which everything that shows it goes through.
   let shown = '';
+  function seen() {
+    const { key, firstPad, zone } = at();
+    return JSON.stringify([track().id, state.octave, state.piano, firstPad, key, zone, ...lit()]);
+  }
   function showPlayed() {
-    const { key, firstPad, zone } = at(), now = JSON.stringify([track().id, state.octave, state.piano, firstPad, key, zone, ...lit()]);
-    if (now !== shown) showPlaying();
-    shown = now;
+    if (seen() !== shown) showPlaying();
   }
 
   function showPlaying() {
+    shown = seen();
     const kit = isKit();
     keys.hidden = kit;
     tiles.hidden = !kit;

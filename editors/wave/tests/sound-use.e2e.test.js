@@ -620,6 +620,35 @@ test('using Sound in the real app', async (t) => {
     await page.waitForFunction(() => !document.querySelector('.tile.lit'));
   });
 
+  await t.test('the keys are always as they are, whichever way they were shown last', async () => {
+    await open('synth');
+    const text = () => page.textContent('#sound-keys-text'), from = await page.evaluate(() => window.AudioEditor.state.octave);
+    await page.keyboard.press('PageUp');
+    await now();
+    assert.match(await text(), new RegExp('octave ' + (from + 1)));
+    // The octave goes back as all of Sound is shown again, and then up once more.
+    await page.evaluate(() => { window.WaveApp.SOUND_DOES.octaveDown(); window.WaveApp.showCompose(); });
+    await now();
+    assert.match(await text(), new RegExp('octave ' + from));
+    await page.keyboard.press('PageUp');
+    await now();
+    assert.match(await text(), new RegExp('octave ' + (from + 1)));
+    await page.keyboard.press('PageDown');
+    // The same for a drum that is played again.
+    await open('drums');
+    const lit = () => page.locator('.tile.lit').count();
+    for (let i = 0; i < 2; i++) {
+      await page.keyboard.down('KeyS');
+      await now();
+      assert.equal(await lit(), 1, 'time ' + (i + 1));
+      await page.evaluate(() => window.WaveApp.showCompose());
+      await page.keyboard.up('KeyS');
+      await page.evaluate(() => window.WaveApp.showCompose());
+      await now();
+      assert.equal(await lit(), 0);
+    }
+  });
+
   await t.test('Escape in a name takes back what was typed, and leaves the box or closes its menu', async () => {
     await open('drums');
     await page.fill('#pad-name', 'zz');

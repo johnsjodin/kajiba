@@ -120,7 +120,8 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
 - **Ett nytt reglage i Sound** är en rad i `controls.js` och en post i hjälpen. Testerna visar vad som saknas. Det som vrids på
   sätts med `setValue` och platsen det började på (`chosen()`), aldrig det som är valt nu. Det är en `turnOf` (också en som inte finns i tabellen, som
   Crossfade), så att hjul, tangenter, dubbelklick, Escape och skrivna värden fungerar likadant, och heter något eget (`fullName`).
-- **Medan det spelar visas bara det som ändras** (`drawCompose`: i Compose bilden, i Sound `showPlayed`), aldrig alla reglage.
+- **Medan det spelar visas bara det som ändras** (`drawCompose`: i Compose bilden, i Sound `showPlayed`), aldrig alla reglage. Ett minne av
+  vad som visas skrivs där det ritas, som all visning går genom, annars hoppas en ritning över.
 - **En samplers tangenter** delas ut efter grundtonerna tills man själv valt From eller to (`isSpread` i `parts.js`).
 - **En rad med knappar där en är vald är ett tabbstopp med pilar** (`arrows` och `press`).
 - **Listening volume** (`shell/listen.js`) är sist, för allt som hörs: ny uppspelning kopplas till `listenGain()` (Edit)
