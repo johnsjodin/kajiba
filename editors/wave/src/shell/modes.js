@@ -4,7 +4,7 @@
   'use strict';
 
   const App = WaveApp;
-  const { $, state, setStatus, closeMenus } = App;
+  const { $, MENUS, state, setStatus, closeMenus } = App;
 
   const MODES = Object.keys(WaveKeys.TABLES);
   const parts = [...document.querySelectorAll('[data-mode]')];
@@ -36,7 +36,24 @@
     if (mode !== 'edit' && songProblem) setStatus(songProblem.replace(/^t/, 'T') + '. To try again, open the project again.', true);
   }
 
+  // Whether the mouse was used last, and not the keyboard.
+  let byMouse = false;
+  window.addEventListener('pointerdown', () => { byMouse = true; }, true);
+  window.addEventListener('keydown', () => { byMouse = false; }, true);
+  const usedMouse = () => byMouse;
+
+  // Closes a menu one is done with. The focus goes back to its heading when the keyboard opened it, and in
+  // Compose to the grid when the mouse did: Space then plays.
+  let menuByMouse = false;
+  document.addEventListener('toggle', (ev) => { if (MENUS.includes(ev.target.id) && ev.target.open) menuByMouse = byMouse; }, true);
+  function leaveMenu(menu) {
+    const toGrid = menuByMouse && state.mode === 'compose';
+    closeMenus();
+    if (toGrid) $('grid').focus();
+    else menu.firstElementChild.focus();
+  }
+
   for (const mode of MODES) $('mode-' + mode).addEventListener('click', () => setMode(mode));
 
-  Object.assign(App, { keys, setMode });
+  Object.assign(App, { keys, setMode, usedMouse, leaveMenu });
 })();

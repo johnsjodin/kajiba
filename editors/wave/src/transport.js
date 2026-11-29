@@ -72,11 +72,18 @@
     return { start: Math.max(0, start), length: Math.min(length, Math.max(step ? Math.min(step, PPQ / 16) : 1, Math.round(held))), key, strength };
   }
 
+  // What a recording did, for the status line.
+  function takenText(added, removed) {
+    const some = (n) => n + (n === 1 ? ' note' : ' notes');
+    if (!removed) return added ? 'Recorded ' + some(added) : 'Nothing was recorded';
+    return (added ? 'Recorded ' + some(added) + ' and removed ' + some(removed) : 'Removed ' + some(removed) + ' and recorded none') + '. Undo takes it back (Ctrl+Z)';
+  }
+
   // Whether a start was passed as what is heard went from one tick to another, round the loop or not. Used to
   // record over what was there.
   const passed = (start, from, to) => (to >= from ? start >= from && start < to : start >= from || start < to);
 
-  const api = { samplesPerTick, tickAt, heardFrame, placeOf, startOf, planOf, isRecorded, recorded, passed };
+  const api = { samplesPerTick, tickAt, heardFrame, placeOf, startOf, planOf, isRecorded, recorded, takenText, passed };
   root.WaveTransport = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

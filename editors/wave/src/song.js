@@ -243,6 +243,19 @@
     return { sound: any(SOUND), played, shape: played && shapeOf(from) !== shapeOf(to) };
   }
 
+  // Where something in a list is when it is dropped before or after another one: its place once it is taken
+  // out from `from`.
+  function droppedAt(from, target, after) {
+    const to = target + (after ? 1 : 0);
+    return from < to ? to - 1 : to;
+  }
+
+  // At most three names, and how many more there are.
+  function fewNames(names) {
+    const more = names.length - 3;
+    return names.slice(0, 3).join(', ') + (more > 0 ? ' and ' + more + ' more' : '');
+  }
+
   // The names of the tracks that are not heard, because of mute and solo.
   function silent(song) {
     const solo = song.tracks.some((track) => track.mix.solo);
@@ -260,7 +273,7 @@
 
   const api = {
     FORMAT, VERSION, ENGINE, COLOURS, KINDS, LONGEST, LONGEST_NAME, freeName, blank, read,
-    patternTicks, trackOf, patternOf, changeTrack, changePattern, addTrack, removeTrack, moveTrack, moved, addPattern, removePattern, setOrder, notesOf, setNotes, changes, silent, text,
+    patternTicks, trackOf, patternOf, changeTrack, changePattern, addTrack, removeTrack, moveTrack, moved, addPattern, removePattern, setOrder, notesOf, setNotes, changes, droppedAt, fewNames, silent, text,
   };
   root.WaveSong = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

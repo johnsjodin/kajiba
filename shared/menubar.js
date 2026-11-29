@@ -10,6 +10,9 @@
 //   heading. Only while the focus is on a heading or a command: a box in a menu
 //   keeps its own keys.
 // - A command (.menu-item) closes its menu once it is clicked.
+// - A menu with data-focus="<a box's id>" opens with the keyboard in that box and its text selected, so that one
+//   can type at once (Wave's names). Otherwise Alt and the letter would go to its first command, which there
+//   is one that deletes.
 // - With an open menu, pointing at another heading opens that one instead. A
 //   click on that heading in the same movement keeps it open (M2); a later click
 //   closes it, as any click on an open menu's heading does (John, 2026-11-23:
@@ -60,9 +63,21 @@
         entry.click();
         return;
       }
+      remember();
       openOnly(entry);
       const list = commands(entry);
-      (list.length ? list[last ? list.length - 1 : 0] : heading(entry)).focus();
+      if (!focusFirst(entry)) (list.length ? list[last ? list.length - 1 : 0] : heading(entry)).focus(SEEN);
+    }
+
+    // The keyboard opened it, so the ring shows where the focus is, also when the mouse was used just before.
+    const SEEN = { focusVisible: true };
+
+    function focusFirst(menu) {
+      const box = menu.dataset.focus && doc.getElementById(menu.dataset.focus);
+      if (!box || box.disabled) return false;
+      box.focus();
+      box.select();
+      return true;
     }
 
     const altDown = (on) => doc.body && doc.body.classList.toggle('kajiba-alt', on);
@@ -113,11 +128,15 @@
     // Where the focus was before a menu opened: a command gives it back there,
     // so it is not lost when the menu closes (UX review 2026-11-22, M6).
     let focusBefore = null;
+    function remember() {
+      const now = doc.activeElement;
+      if (now && now !== doc.body && !bar().contains(now)) focusBefore = now;
+    }
     doc.addEventListener('toggle', (ev) => {
       const menu = ev.target;
       if (!(menu instanceof win.Element) || !menu.matches('#menus > details.menu') || !menu.open) return;
-      const now = doc.activeElement;
-      if (now && now !== doc.body && !bar().contains(now)) focusBefore = now;
+      remember();
+      if (!menu.contains(doc.activeElement) || doc.activeElement === heading(menu)) focusFirst(menu);
     }, true);
 
     // A command that was clicked closes its menu (after its own handler ran),
@@ -155,8 +174,8 @@
     }, true);
 
     // A heading's name for a screen reader and for speech is its word, not the
-    // split letters and the arrow (M8).
-    for (const entry of entries()) heading(entry).setAttribute('aria-label', heading(entry).textContent.trim());
+    // split letters and the arrow (M8). Also of those that are hidden now (Wave's other modes).
+    for (const entry of bar() ? bar().querySelectorAll(':scope > details.menu, :scope > a.menu-link') : []) heading(entry).setAttribute('aria-label', heading(entry).textContent.trim());
 
     const dismissOutside = () => bar() && bar().dataset.dismiss === 'outside';
     // Where the open menu stays open although it is outside it (data-stay-for).

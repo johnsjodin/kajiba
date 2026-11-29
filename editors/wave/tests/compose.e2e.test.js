@@ -3,7 +3,7 @@
 // playing, recording and Render. (Test apps are silent: main/main.js.)
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { launch, answerDialogs } = require('../../../tests/helpers/app.js');
+const { launch, sizePage, answerDialogs } = require('../../../tests/helpers/app.js');
 
 const PPQ = 960, STEP = 240, BAR = 4 * PPQ;
 
@@ -262,10 +262,10 @@ test('Compose in the real app', async (t) => {
     let s = await now();
     assert.deepEqual(keysOf(s), [[2 * STEP, 62, STEP]]);
     const said = () => page.textContent('#grid-text');
-    assert.equal(await said(), 'D4 at 1.1, 1 row, strength 80 %');
+    assert.equal(await said(), 'D4 at 1.1, row 3 of 4, 1 row long, strength 80 %');
     await page.keyboard.press('ArrowRight');
     await now();
-    assert.equal(await said(), 'D#4 at 1.1, empty');
+    assert.equal(await said(), 'D#4 at 1.1, row 3 of 4, empty');
     await page.keyboard.press('ArrowLeft');
     await page.keyboard.press('Enter');
     s = await now();
@@ -296,13 +296,14 @@ test('Compose in the real app', async (t) => {
     assert.deepEqual([s.tracks, s.at.track], [['Synth', 'Synth 2'], 5]);
     const before = s.undo;
     await page.keyboard.press('Alt+T');
-    await page.click('#track-name');
-    await page.keyboard.press('Control+A');
+    assert.equal((await now()).focus, 'track-name', 'one can type at once');
     await page.keyboard.type('Big bass z');
     s = await now();
     assert.deepEqual([s.tracks, s.notes.length, s.playing], [['Synth', 'Big bass z'], 0, false], 'a space and letters in a name are only that');
     await page.keyboard.press('Enter');
     assert.equal((await now()).undo, before + 1, 'a name is one undo step');
+    assert.equal(await page.evaluate(() => document.querySelectorAll('details.menu[open]').length), 0, 'and Enter closes the menu');
+    await page.click('#menu-track > summary');
     await page.click('#btn-track-left');
     assert.deepEqual((await now()).tracks, ['Big bass z', 'Synth']);
     await page.click('#menu-track > summary'); // a command closes its menu
@@ -334,26 +335,386 @@ test('Compose in the real app', async (t) => {
     assert.deepEqual([s.tracks, s.patterns, s.order, await unsaved()], [['Synth'], ['Pattern'], [2], false], 'the empty song again, with nothing to save');
   });
 
-  await t.test('a number box follows as one types, and refuses what it cannot be', async () => {
+  await t.test('a number is used when one is done with it, what it cannot be is refused in words, and Escape takes it back', async () => {
     await fresh();
+    const box = async (id) => [await page.inputValue(id), await page.getAttribute(id, 'aria-invalid')];
     await page.click('#song-tempo');
     await page.keyboard.press('Control+A');
-    await page.keyboard.type('1');
-    assert.equal((await now()).tempo, 120, 'on its way to 165');
-    await page.keyboard.type('65');
+    for (const digit of '200') {
+      await page.keyboard.type(digit);
+      assert.equal((await now()).tempo, 120, 'not on its way there');
+    }
+    await page.keyboard.press('Enter');
     let s = await now();
-    assert.deepEqual([s.tempo, await page.inputValue('#song-tempo')], [165, '165']);
-    await page.keyboard.press('ArrowUp');
+    assert.deepEqual([s.tempo, s.undo, s.focus], [200, 1, 'BODY'], 'and the letters play again');
+    await page.click('#song-tempo');
+    for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowUp');
+    assert.equal((await now()).tempo, 203, 'at once with Up and Down');
+    await page.click('#song-place');
+    assert.equal((await now()).undo, 2, 'which is one step');
+    await page.fill('#song-tempo', '1000');
+    await page.keyboard.press('Enter');
+    s = await now();
+    assert.deepEqual([s.tempo, s.focus, s.status], [203, 'song-tempo', 'Tempo must be between 20 and 400.']);
+    assert.deepEqual(await box('#song-tempo'), ['1000', 'true']);
     await page.click('#song-place');
     s = await now();
-    assert.deepEqual([s.tempo, s.undo], [166, 1], 'all of it is one step');
-    await page.fill('#song-tempo', '9999');
+    assert.deepEqual([s.tempo, s.status], [203, 'Tempo must be between 20 and 400.'], 'it is still said when the box shows the old one');
+    assert.deepEqual(await box('#song-tempo'), ['203', null]);
+    await page.fill('#song-tempo', '99');
+    await page.keyboard.press('Escape');
+    assert.deepEqual([await box('#song-tempo'), (await now()).tempo], [['203', null], 203]);
     await page.click('#song-place');
-    assert.deepEqual([(await now()).tempo, await page.inputValue('#song-tempo')], [166, '166']);
-    // Saving while one still types has it all.
+    // In a menu: 12 bars are never 1, where the playhead could not stay.
+    await page.evaluate(() => window.WaveApp.visit({ tick: 2 * 3840 }));
+    await page.click('#menu-pattern > summary');
+    await page.fill('#pattern-bars', '20');
+    await page.keyboard.press('Enter');
+    assert.equal((await now()).status, 'Bars must be between 1 and 16.');
+    await page.keyboard.press('Control+A');
+    await page.keyboard.type('12');
+    await page.keyboard.press('Enter');
+    s = await now();
+    assert.deepEqual([s.at.tick, await page.evaluate(() => [window.WaveApp.pattern().bars, document.querySelectorAll('details.menu[open]').length])], [2 * 3840, [12, 0]]);
+    // A save has what is still being typed.
     await page.fill('#song-tempo', '90');
-    await page.evaluate(() => window.WaveApp.keepChange());
-    assert.equal((await now()).undo, 2);
+    await page.evaluate(() => window.WaveApp.takeTyped());
+    assert.equal((await now()).tempo, 90);
+    await page.click('#song-place');
+  });
+
+  await t.test('the song in the help can be built click by click, and a place can be put anywhere', async () => {
+    await fresh();
+    const names = () => page.evaluate(() => [...document.querySelectorAll('#order-list .name')].map((one) => one.textContent).join(' '));
+    await page.evaluate(() => {
+      const { WaveApp: App, WaveSong: Song } = window;
+      App.changeSong('x', (song) => {
+        const s = Song.addPattern(Song.addPattern(song).song).song;
+        return Song.setOrder({ ...s, patterns: s.patterns.map((p, i) => ({ ...p, name: ['Intro', 'Verse', 'Chorus'][i] })) }, []);
+      });
+    });
+    const tops = () => page.evaluate(() => ['btn-track-add', 'btn-pattern-add', 'btn-order-add'].map((id) => Math.round(document.getElementById(id).getBoundingClientRect().top)));
+    const before = await tops();
+    for (const name of ['Intro', 'Verse', 'Verse', 'Chorus', 'Verse', 'Chorus']) {
+      await page.click('#pattern-list .pick:has-text("' + name + '")');
+      await page.click('#btn-order-add');
+    }
+    let s = await now();
+    assert.deepEqual([await names(), s.at.place, s.status], ['Intro Verse Verse Chorus Verse Chorus', 5, 'Added Chorus as place 6']);
+    await page.click('#btn-pattern-copy');
+    await page.click('#btn-track-add');
+    await now();
+    assert.deepEqual(await tops(), before, 'and nothing has moved');
+    // Dragged: one step to the right, last over the half that is after, and last over the empty part.
+    await page.evaluate(() => window.WaveApp.changeSong('x', (song) => window.WaveSong.setOrder(song, song.patterns.slice(0, 3).map((p) => p.id))));
+    const put = async (from, to, part) => {
+      await now();
+      const target = page.locator('#order-list > li').nth(to), { width, height } = await target.boundingBox();
+      await page.locator('#order-list > li').nth(from).dragTo(target, { targetPosition: { x: width * part, y: height / 2 } });
+      await now();
+      return names();
+    };
+    await now();
+    const start = (await names()).split(' ');
+    assert.equal(await put(0, 1, 0.8), [start[1], start[0], start[2]].join(' '));
+    assert.equal(await put(0, 2, 0.8), [start[0], start[2], start[1]].join(' '));
+    assert.equal(await put(2, 0, 0.2), [start[1], start[0], start[2]].join(' '));
+    const { height } = await page.locator('#order-list').boundingBox();
+    await page.locator('#order-list > li').first().dragTo(page.locator('#order-list'), { targetPosition: { x: 60, y: height - 12 } });
+    s = await now();
+    assert.deepEqual([await names(), s.at.place, s.status], [[start[0], start[2], start[1]].join(' '), 2, 'Moved ' + start[1] + ' to place 3']);
+    // And with clicks.
+    assert.deepEqual([await page.isDisabled('#btn-order-later'), await page.isDisabled('#btn-order-earlier')], [true, false]);
+    await page.click('#btn-order-earlier');
+    assert.equal((await now()).at.place, 1);
+    await page.click('#btn-order-remove');
+    s = await now();
+    assert.deepEqual([await names(), s.at.place], [[start[0], start[2]].join(' '), 1]);
+    assert.match(s.status, /^Removed .+ from place 2\. The pattern itself is still there$/);
+    await page.click('#btn-order-remove');
+    await page.click('#btn-order-remove');
+    s = await now();
+    assert.deepEqual([s.order, s.at.place, await page.isDisabled('#btn-order-remove')], [[], null, true]);
+  });
+
+  await t.test('a menu that begins with a name has it ready, deleting is never the first thing, and Space plays after it', async () => {
+    await fresh();
+    await page.click('#btn-pattern-add');
+    await page.mouse.click(700, 500); // the mouse was used last
+    await page.keyboard.press('Control+Z');
+    await page.keyboard.press('Alt+P');
+    assert.deepEqual([(await now()).focus, await page.evaluate(() => getSelection().toString())], ['pattern-name', 'Pattern 2']);
+    await page.keyboard.press('Enter');
+    let s = await now();
+    assert.deepEqual([s.patterns, s.focus], [['Pattern', 'Pattern 2'], 'SUMMARY'], 'nothing was deleted, and the keyboard is where it was');
+    await page.keyboard.press('Alt+F');
+    const ring = () => page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle);
+    assert.deepEqual([(await now()).focus, await ring()], ['btn-open', 'solid']);
+    await page.keyboard.press('Escape');
+    for (const end of ['Enter', 'Escape']) {
+      await page.click('#menu-pattern > summary');
+      await page.waitForFunction(() => document.activeElement.id === 'pattern-name');
+      await page.keyboard.type('Verse');
+      await page.keyboard.press(end);
+      s = await now();
+      assert.deepEqual([s.focus, s.patterns[1], await page.isVisible('#pattern-name')], ['grid', 'Verse', false], end);
+      await page.keyboard.press('Space');
+      assert.equal((await now()).playing, true, end);
+      await page.keyboard.press('Space');
+    }
+    for (const [id, name] of [['menu-pattern', 'Pattern'], ['menu-track', 'Track'], ['menu-song', 'Song'], ['menu-split', 'Split']]) {
+      assert.equal(await page.getAttribute('#' + id + ' > summary', 'aria-label'), name);
+    }
+  });
+
+  await t.test('the frame at the pointer is where a click puts the note, also when the grid has rolled under it', async () => {
+    await fresh();
+    const { x, y } = await spot(64, 6 * STEP + 30);
+    await page.mouse.move(x, y);
+    const pointed = () => page.evaluate(() => window.WaveApp.pointedAt());
+    assert.deepEqual(await pointed(), { key: 64, start: 6 * STEP });
+    await page.mouse.wheel(0, 100);
+    await page.waitForFunction((tick) => window.WaveApp.at().tick === tick, 3 * STEP);
+    const there = await pointed();
+    assert.deepEqual(there, { key: 64, start: 9 * STEP });
+    await page.mouse.click(x, y);
+    assert.equal((await now()).notes[0].start, there.start);
+    assert.equal(await pointed(), null, 'there is a note there now');
+  });
+
+  await t.test('one can see where the keyboard is: on a pressed button, on the chosen place, and on the grid', async () => {
+    await fresh();
+    const colours = (selector) => page.evaluate((s) => {
+      const style = getComputedStyle(document.querySelector(s));
+      return [style.outlineColor, style.backgroundColor, style.outlineStyle];
+    }, selector);
+    await page.focus('#mode-edit');
+    for (const id of ['btn-song-loop', 'btn-metronome']) {
+      while ((await now()).focus !== id) await page.keyboard.press('Tab');
+      const [line, ground, style] = await colours('#' + id);
+      assert.ok(style === 'solid' && line !== ground, id + ': ' + line + ' on ' + ground);
+    }
+    await page.focus('#order-list [aria-current]');
+    const [line, ground] = await colours('#order-list [aria-current]');
+    assert.notEqual(line, ground);
+    // On the grid it is for those who work with the keyboard, not for what plays.
+    const shown = () => page.evaluate(() => window.WaveApp.cursorShown());
+    await click(60, 50);
+    for (const key of ['z', ' ', 'Shift', ' ']) {
+      await page.keyboard.press(key);
+      assert.equal(await shown(), false, 'after ' + JSON.stringify(key));
+    }
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await shown(), true);
+    await click(62, 2000);
+    assert.equal(await shown(), false);
+    await page.focus('#mode-edit');
+    await page.keyboard.press('F6');
+    assert.deepEqual([(await now()).focus, await shown()], ['grid', true]);
+  });
+
+  await t.test('with the keyboard alone: every row is told apart, some notes can be chosen, and the cursor goes along', async () => {
+    await fresh();
+    await page.focus('#btn-song-loop');
+    await page.keyboard.press('F6');
+    const said = async () => { await now(); return page.textContent('#grid-text'); };
+    const seen = [await said()];
+    assert.equal(seen[0], 'C4 at 1.1, row 1 of 4, empty', 'also before anything is pressed');
+    for (let i = 0; i < 4; i++) {
+      await page.keyboard.press('ArrowDown');
+      seen.push(await said());
+    }
+    assert.equal(new Set(seen).size, 5, seen.join(' / '));
+    // Three notes, and two of them chosen.
+    await page.keyboard.press('Home');
+    for (let i = 0; i < 3; i++) for (const key of ['Insert', 'ArrowDown']) await page.keyboard.press(key);
+    await page.keyboard.press('Home');
+    await page.keyboard.press('Control+Enter');
+    await page.keyboard.press('Control+Enter');
+    await page.keyboard.press('Control+Enter');
+    assert.deepEqual((await now()).at.chosen, [0]);
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    let s = await now();
+    assert.deepEqual([s.notes[0].key, s.at.key], [62, 62], 'the cursor goes along with its note');
+    await page.keyboard.press('Escape');
+    assert.match(await said(), /^D4 at 1\.1, row 1 of 4, 1 row long/);
+    await page.keyboard.press('Delete');
+    s = await now();
+    assert.equal(s.notes.length, 2, 'Delete removes the one at the cursor');
+    await page.keyboard.press('Delete');
+    assert.match((await now()).status, /^Choose a note first/);
+    // Not many stops for Tab, however many tracks there are.
+    const stops = () => page.evaluate(() => [...document.querySelectorAll('button, input, select, a, summary, canvas')]
+      .filter((el) => el.tabIndex >= 0 && !el.disabled && el.checkVisibility() && !el.closest('.menu-panel')).length);
+    const few = await stops();
+    await page.evaluate(() => window.WaveApp.changeSong('x', (song) => { let t = song; while (t.tracks.length < 32) t = window.WaveSong.addTrack(t, 'synth').song; return t; }));
+    await now();
+    assert.ok(await stops() <= few + 1, few + ' and ' + await stops());
+  });
+
+  await t.test('the letters are a piano only while one wants them to be, and the lane shows the keys they play', async () => {
+    await fresh();
+    const held = () => page.evaluate(() => window.WaveApp.heldKeys());
+    await page.keyboard.press('PageDown');
+    await page.keyboard.press('PageDown');
+    await page.keyboard.down('KeyZ');
+    const [key] = await held();
+    assert.deepEqual([key, await page.evaluate((k) => window.WaveApp.wideLane().places.has(k) && window.WaveApp.wideLane().places.has(k + 23), key)], [36, true]);
+    await page.click('#btn-piano');
+    assert.deepEqual([await held(), await page.getAttribute('#btn-piano', 'aria-pressed')], [[], 'false'], 'and what is held is let go');
+    await page.keyboard.up('KeyZ');
+    await page.keyboard.down('KeyZ');
+    assert.deepEqual(await held(), []);
+    await page.keyboard.up('KeyZ');
+    await page.click('#btn-piano');
+    for (let i = 0; i < 2; i++) await page.keyboard.press('PageUp');
+  });
+
+  await t.test('what is done with notes is in the Edit menu too, and a double-click opens their settings', async () => {
+    await fresh();
+    await click(60, 50);
+    await page.keyboard.press('Escape');
+    const menu = async (id) => {
+      await page.click('#menu-edit > summary');
+      await page.click('#' + id);
+    };
+    await page.click('#menu-edit > summary');
+    assert.deepEqual([await page.isDisabled('#btn-note-copy'), await page.isDisabled('#btn-note-all')], [true, false], 'nothing is chosen');
+    await page.keyboard.press('Escape');
+    await menu('btn-note-all');
+    await menu('btn-note-duplicate');
+    await page.waitForFunction(() => window.WaveApp.notes().length === 2);
+    await menu('btn-note-settings');
+    await page.waitForFunction(() => document.activeElement.id === 'note-strength');
+    await page.fill('#note-length', '2.5');
+    await page.keyboard.press('Enter');
+    let s = await now();
+    assert.deepEqual([s.notes.map((n) => n.length), await page.isVisible('#note-box')], [[240, 600], false]);
+    await page.keyboard.press('Escape');
+    const { x, y } = await spot(60, 30);
+    await page.waitForTimeout(600);
+    await page.mouse.dblclick(x, y);
+    s = await now();
+    assert.deepEqual([s.notes.length, s.at.chosen, await page.isVisible('#note-box')], [2, [0], true]);
+    await page.keyboard.press('Escape');
+    // A double-click where there is nothing only adds a note, and one on a narrow lane adds none.
+    const empty = await spot(70, 3000);
+    await page.mouse.dblclick(empty.x, empty.y);
+    s = await now();
+    assert.deepEqual([s.notes.length, await page.isVisible('#note-box')], [3, false]);
+    await page.click('#btn-track-add');
+    await now();
+    const lane = await page.evaluate(() => { const one = window.WaveApp.lanes().find((l) => !l.wide), box = document.getElementById('grid').getBoundingClientRect(); return { x: box.x + one.x + 90, y: box.y + 400 }; });
+    await page.mouse.dblclick(lane.x, lane.y);
+    s = await now();
+    assert.deepEqual([s.at.track, s.notes.length], [1, 3]);
+    // But a click somewhere else right after it is one of its own.
+    const other = await page.evaluate(() => { const one = window.WaveApp.lanes().find((l) => !l.wide), box = document.getElementById('grid').getBoundingClientRect(); return { x: box.x + one.x + 90, y: box.y + 400 }; });
+    await page.mouse.click(other.x, other.y);
+    await now();
+    await click(65, 5000);
+    assert.equal((await now()).notes.length, 1);
+    assert.ok((await page.getAttribute('#grid', 'title')).length > 20);
+    // Nothing of this is in Edit.
+    await page.keyboard.press('F2');
+    await page.click('#menu-edit > summary');
+    assert.equal(await page.isVisible('#btn-note-copy'), false);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('F3');
+  });
+
+  await t.test('Replace says what it removed, and counting in is said too', async () => {
+    await fresh();
+    await page.evaluate(() => {
+      const { WaveApp: App, WaveSong: Song } = window;
+      App.changeSong('x', (s) => Song.changePattern({ ...s, tempo: 400 }, 2, () => ({ bars: 1 })));
+      window.told = [];
+      new MutationObserver(() => window.told.push(document.getElementById('status').textContent)).observe(document.getElementById('status'), { childList: true, characterData: true, subtree: true });
+    });
+    for (const row of [4, 8]) await click(72, row * STEP + 50);
+    await page.selectOption('#record-how', 'replace');
+    await page.keyboard.press('Control+R');
+    await page.waitForFunction(() => window.WaveApp.notes().length === 0);
+    await page.keyboard.press('Control+R');
+    assert.equal((await now()).status, 'Removed 2 notes and recorded none. Undo takes it back (Ctrl+Z)');
+    const told = await page.evaluate(() => window.told);
+    assert.deepEqual(told.slice(0, 5), ['Counting in: 4', 'Counting in: 3', 'Counting in: 2', 'Counting in: 1', 'Recording. Press Record again (Ctrl+R) to stop.']);
+    await page.selectOption('#record-how', 'add');
+    // It plays already, so there is no metronome. A key that is held is drawn as it grows.
+    await page.keyboard.press('Control+R');
+    assert.match((await now()).status, /^Recording, with no metronome/);
+    await page.keyboard.down('KeyZ');
+    await page.waitForTimeout(100);
+    const [one] = await page.evaluate(() => window.WaveApp.growing());
+    assert.ok(one.key === 60 && one.length > 100, JSON.stringify(one));
+    await page.keyboard.up('KeyZ');
+    assert.deepEqual(await page.evaluate(() => window.WaveApp.growing()), []);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+  });
+
+  await t.test('names that are nearly the same are told apart, and long ones stay in their place', async () => {
+    await sizePage(app, page);
+    await fresh();
+    const long = 'x'.repeat(80);
+    await page.evaluate((name) => {
+      const { WaveApp: App, WaveSong: Song } = window;
+      App.changeSong('x', (song) => { let t = song; while (t.tracks.length < 12) t = Song.addTrack(t, 'synth').song; return t; });
+    }, long);
+    await now();
+    // Their ends are in view in the narrowest lanes.
+    const ends = await page.evaluate(() => [...document.querySelectorAll('.lane-head:not(.wide) .name')].map((el) => {
+      const end = el.lastElementChild.getBoundingClientRect(), box = el.closest('.lane-head').getBoundingClientRect();
+      return [el.lastElementChild.textContent, end.width > 0 && end.right <= box.right + 1];
+    }));
+    assert.equal(new Set(ends.map(([text]) => text)).size, ends.length, JSON.stringify(ends));
+    assert.ok(ends.every(([, inside]) => inside), JSON.stringify(ends));
+    await page.evaluate((name) => window.WaveApp.changeSong('x', (s) => ({ ...s, tracks: s.tracks.map((one) => ({ ...one, name, mix: { ...one.mix, mute: true } })) })), long);
+    await page.click('#menu-song > summary');
+    await now();
+    const inside = await page.evaluate(() => {
+      const panel = document.querySelector('#menu-song .menu-panel');
+      return [panel.scrollWidth <= panel.clientWidth, panel.getBoundingClientRect().height < 500, document.getElementById('render-note').textContent.endsWith(' and 9 more')];
+    });
+    assert.deepEqual(inside, [true, true, true]);
+    await page.keyboard.press('Escape');
+  });
+
+  await t.test('a slider has steps one can use, and nothing moves when a button changes its name', async () => {
+    await fresh();
+    const volume = () => page.evaluate(() => window.WaveApp.song().tracks[0].mix.volume);
+    await page.locator('.lane-head.wide input.thin').first().focus();
+    const { undo } = await now();
+    for (let i = 0; i < 5; i++) await page.keyboard.down('ArrowRight');
+    await page.keyboard.up('ArrowRight');
+    assert.deepEqual([await volume(), (await now()).undo], [-3.5, undo + 1]);
+    await page.keyboard.press('PageUp');
+    assert.equal(await volume(), -0.5);
+    await click(60, 50);
+    await page.keyboard.press('F2');
+    const at = () => page.evaluate(() => document.getElementById('btn-song-loop').getBoundingClientRect().x);
+    const before = await at();
+    await page.keyboard.press('Control+Space');
+    await page.waitForFunction(() => document.getElementById('btn-song-play').textContent === 'Stop song');
+    assert.equal(await at(), before);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('F3');
+  });
+
+  await t.test('Shift+Space plays from the start, also when it plays already', async () => {
+    await fresh();
+    await page.evaluate(() => window.WaveApp.visit({ tick: 9000 }));
+    await page.keyboard.press('Shift+Space');
+    await page.waitForFunction(() => window.WaveApp.isPlaying() && window.WaveApp.at().tick > 300);
+    assert.ok((await now()).at.tick < 5000);
+    await page.evaluate(() => window.WaveApp.visit({ tick: 9000 }));
+    await page.waitForFunction(() => window.WaveApp.at().tick > 9000);
+    await page.keyboard.press('Shift+Space');
+    await page.waitForFunction(() => window.WaveApp.at().tick < 2000);
+    await page.keyboard.press('Space');
+    assert.equal((await now()).playing, false);
   });
 
   await t.test('mute, solo and the sliders of a lane, and a click on a narrow lane makes it the wide one', async () => {
@@ -563,7 +924,7 @@ test('Compose in the real app', async (t) => {
     await page.keyboard.press('Space');
     await page.keyboard.up('KeyN');
     s = await now();
-    assert.deepEqual([s.notes.map((n) => n.key), s.recording, s.playing, s.status], [[60, 69], false, false, 'Recorded 2 notes']);
+    assert.deepEqual([s.notes.map((n) => n.key), s.recording, s.playing, s.status], [[60, 69], false, false, 'Recorded 2 notes and removed 4 notes. Undo takes it back (Ctrl+Z)']);
     await page.keyboard.press('Control+Z');
     assert.deepEqual((await now()).notes.map((n) => n.key), [72, 72, 72, 72]);
     await page.selectOption('#record-how', 'add');
@@ -723,10 +1084,12 @@ test('Compose in the real app', async (t) => {
     await page.click('#btn-render');
     await page.waitForFunction(() => /%/.test(document.getElementById('status').textContent));
     assert.equal(await page.textContent('#btn-render'), 'Cancel');
+    assert.deepEqual(await page.evaluate(() => [document.getElementById('lane-area').inert, document.getElementById('song-beats').disabled, document.querySelector('#modebar .tools').inert]), [true, true, true]);
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => document.getElementById('status').textContent === 'Render cancelled');
     assert.deepEqual(await page.evaluate(() => [window.AudioEditor.state.work.sounds.length, window.AudioEditor.state.busy]), [before, false]);
     assert.equal(await page.textContent('#btn-render'), 'Render');
+    assert.equal(await page.evaluate(() => document.getElementById('lane-area').inert || document.getElementById('song-beats').disabled), false);
   });
 
   await t.test('the listening volume is for everything that is heard here, is kept, and is in no file', async () => {

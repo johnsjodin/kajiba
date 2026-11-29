@@ -21,6 +21,7 @@
     loop: true,       // Loop pattern: the pattern plays round and round, not the whole song
     rows: 4,          // for each beat, in Compose
     octave: 4,        // of the keys from Z, when the keyboard is a piano
+    piano: true,      // whether it is one, in Compose
     playing: null,
     busy: false,
     mix: null,        // the sound chosen in Mix in file: { chs, sr, name }
@@ -76,6 +77,17 @@
   const write = (el, text) => { if (el.textContent !== text) el.textContent = text; };
   const titled = (el, title) => { if (el.title !== title) el.title = title; };
 
+  // Writes a name that is cut in its middle when it does not fit (.cut in styles.css).
+  function cutName(el, name) {
+    const [first, last] = WaveSounds.nameParts(name);
+    if (!el.children.length) {
+      el.classList.add('cut');
+      el.append(document.createElement('span'), document.createElement('span'));
+    }
+    write(el.children[0], first);
+    write(el.children[1], last);
+  }
+
   const make = (tag, className, props = {}) => Object.assign(document.createElement(tag), { className, ...props });
 
   // Closes the menus. The focus goes to the button of a menu it was inside,
@@ -89,5 +101,5 @@
     }
   }
 
-  window.WaveApp = { $, UNDO_LIMIT, MENUS, EDITOR, kajiba, newWork, state, pause, bytesOf, project, setStatus, isText, showItems, write, titled, make, closeMenus };
+  window.WaveApp = { $, UNDO_LIMIT, MENUS, EDITOR, kajiba, newWork, state, pause, bytesOf, project, setStatus, isText, showItems, write, titled, cutName, make, closeMenus };
 })();

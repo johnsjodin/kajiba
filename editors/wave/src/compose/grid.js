@@ -5,11 +5,11 @@
   'use strict';
 
   const App = WaveApp;
-  const { $, state, song, at, step, length, lanes, shownTick, heldKeys, isPlaying, isRecording } = App;
+  const { $, state, song, at, step, length, lanes, shownTick, heldKeys, isPlaying, isRecording, growing } = App;
   const { PPQ } = EngineScore;
 
   const HEAD = 0.32; // how far down the playhead is
-  const EDGE = 4; // beside the wide lane (px)
+  const { EDGE } = WaveLanes;
   const WEAK = 0.52; // how solid the weakest note is: 3:1 against the grid in every colour (tests/styles.test.js)
 
   const MOST_DRAWN = 2000; // notes, with the lines of their repeats, in one lane: far more than can be told apart
@@ -121,20 +121,53 @@
   }
 
   // A place in the wide lane: the one under the pointer, or the keyboard's cursor.
-  function drawPlace(lane, keyNumber, tick, dashed) {
-    const key = lane.places.get(keyNumber);
+  function drawPlace(lane, { key: number, start }, isCursor) {
+    const key = lane.places.get(number);
     if (!key) return;
-    g.strokeStyle = colour(dashed ? 'accent' : 'control-border');
-    g.lineWidth = dashed ? 2 : 1;
-    g.strokeRect(lane.x + key.x + 1.5, Math.round(yOf(tick)) + 1.5, key.width - 3, Math.max(4, step() * perTick() - 3));
+    const frame = (inset, name, width) => {
+      g.strokeStyle = colour(name);
+      g.lineWidth = width;
+      g.strokeRect(lane.x + key.x + inset, Math.round(yOf(start)) + inset, key.width - 2 * inset, Math.max(3, step() * perTick() - 2 * inset));
+    };
+    if (isCursor) {
+      // A light line with a dark one round it is seen on every colour, and inside the edge of a chosen note.
+      frame(3, 'stage', 4);
+      frame(3, 'accent', 2);
+    } else {
+      frame(1.5, 'control-border', 1);
+    }
     g.lineWidth = 1;
   }
 
+  // The notes that are being recorded, as they grow.
+  function drawGrowing(lane) {
+    g.strokeStyle = trackColour(lane.track);
+    g.lineWidth = 2;
+    for (const { key: number, start, length: ticks } of growing()) {
+      const key = lane.places.get(number);
+      if (key) g.strokeRect(lane.x + key.x + 2, yOf(start) + 1, key.width - 4, Math.max(3, ticks * perTick() - 2));
+    }
+    g.lineWidth = 1;
+  }
+
+  // The keyboard works on the grid when it got here by Tab, or by a key that is for the notes or the cursor. The
+  // ones that play do not count: nearly every click is followed by one of them.
+  const NAVIGATES = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Insert', 'Enter', 'F6'];
+  let byKeys = false;
+  function setByKeys(on) {
+    byKeys = on;
+    App.drawCompose();
+  }
+  const cursorShown = () => byKeys && document.activeElement === grid;
+
   function drawGrid() {
     const s = song(), here = at(), width = grid.clientWidth, height = grid.clientHeight, all = lanes();
-    g.setTransform(dpr(), 0, 0, dpr(), 0, 0);
+    // All of it, also the part of a pixel that is below the last whole one.
+    g.setTransform(1, 0, 0, 1, 0, 0);
     g.fillStyle = colour('bg');
-    g.fillRect(0, 0, width, height);
+    g.fillRect(0, 0, grid.width, grid.height);
+    g.setTransform(dpr(), 0, 0, dpr(), 0, 0);
+    const pointed = App.pointedAt();
     const top = Math.max(0, Math.round(yOf(0))), bottom = Math.min(height, Math.round(yOf(length())));
     for (const lane of all) {
       g.fillStyle = colour('stage');
@@ -152,9 +185,9 @@
       g.rect(lane.x, 0, lane.width, height);
       g.clip();
       drawNotes(lane, WaveSong.notesOf(s, here.pattern, lane.id), lane.wide ? here.chosen : []);
-      const pointed = lane.wide ? App.pointedAt() : null;
-      if (pointed) drawPlace(lane, pointed.key, pointed.start, false);
-      if (lane.wide && document.activeElement === grid && grid.matches(':focus-visible') && !isPlaying()) drawPlace(lane, here.key, rowAt(), true);
+      if (lane.wide) drawGrowing(lane);
+      if (lane.wide && pointed) drawPlace(lane, pointed, false);
+      if (lane.wide && cursorShown() && !isPlaying()) drawPlace(lane, { key: here.key, start: rowAt() }, true);
       g.restore();
       g.fillStyle = colour('seam');
       g.fillRect(lane.x + lane.width, 0, WaveLanes.GAP, height);
@@ -162,6 +195,12 @@
       g.fillStyle = trackColour(lane.track);
       g.fillRect(lane.x, 0, EDGE, height);
       g.fillRect(lane.x + lane.width - EDGE, 0, EDGE, height);
+      if (cursorShown()) {
+        g.strokeStyle = colour('accent');
+        g.lineWidth = 2;
+        g.strokeRect(lane.x + EDGE + 1, 1, lane.width - 2 * EDGE - 2, height - 2);
+        g.lineWidth = 1;
+      }
     }
     drawBox();
     g.fillStyle = colour('playhead');
@@ -219,11 +258,11 @@
     return lit;
   }
 
-  const ROOMY = 15; // how wide the white keys are when there is room for letters on them all (px)
+  const ROOMY = 13; // how wide the white keys are when there is room for letters on them all (px)
   let keyboardNow = '';
   function drawKeyboard(all) {
     const lit = all.map(litKeys);
-    const now = JSON.stringify([state.octave, all.map((lane, i) => [lane.x, lane.width, lane.low, lane.high, lane.wide, lane.track.colour, ...lit[i]])]);
+    const now = JSON.stringify([state.octave, state.piano, all.map((lane, i) => [lane.x, lane.width, lane.low, lane.high, lane.wide, lane.track.colour, ...lit[i]])]);
     if (now === keyboardNow) return;
     keyboardNow = now;
     const height = keyboard.clientHeight, short = height * 0.6;
@@ -232,7 +271,7 @@
     k.fillRect(0, 0, keyboard.clientWidth, height);
     k.textAlign = 'center';
     all.forEach((lane, i) => {
-      const roomy = lane.wide && lane.keys[0].width >= ROOMY;
+      const white = lane.keys[0].width, roomy = lane.wide && white >= ROOMY, small = Math.max(9, Math.min(11, Math.floor(white * 0.7)));
       for (const black of [false, true]) {
         for (const key of lane.keys) {
           if (key.black !== black) continue;
@@ -240,23 +279,32 @@
           k.fillStyle = on ? trackColour(lane.track) : colour(black ? 'key-black' : 'key-white');
           if (black) k.fillRect(x, 0, key.width, short);
           else k.fillRect(x + 0.5, 0, key.width - 1, height);
-          if (!roomy) continue;
+          if (!lane.wide) continue;
           k.fillStyle = colour(on ? 'on-track' : black ? 'on-key-black' : 'on-key-white');
-          const typed = WaveTyping.labelFor(key.key, state.octave), isC = key.key % 12 === 0;
-          if (isC && key.width > 18) {
-            k.font = '600 11px ' + colour('font');
+          const typed = roomy && state.piano ? WaveTyping.labelFor(key.key, state.octave) : '', isC = key.key % 12 === 0;
+          if (isC) {
+            k.font = '600 ' + small + 'px ' + colour('font');
             k.fillText(WaveLanes.nameOf(key.key), x + key.width / 2, height - 5);
           }
           if (!typed) continue;
-          k.font = '11px ' + colour('font');
+          k.font = small + 'px ' + colour('font');
           k.fillText(typed, x + key.width / 2, black ? short - 6 : height - (isC ? 18 : 5));
         }
       }
+      if (!lane.wide) return;
+      k.fillStyle = trackColour(lane.track);
+      k.fillRect(lane.x, 0, EDGE, height);
+      k.fillRect(lane.x + lane.width - EDGE, 0, EDGE, height);
     });
   }
 
-  grid.addEventListener('focus', App.drawCompose);
-  grid.addEventListener('blur', App.drawCompose);
+  grid.addEventListener('focus', () => {
+    setByKeys(grid.matches(':focus-visible'));
+    App.showNotes(); // what is at the cursor is said at once
+  });
+  grid.addEventListener('blur', () => setByKeys(false));
+  grid.addEventListener('pointerdown', () => setByKeys(false));
+  window.addEventListener('keydown', (ev) => { if (document.activeElement === grid && NAVIGATES.includes(ev.key)) setByKeys(true); }, true);
 
-  Object.assign(App, { sizeCanvases, drawGrid, headY, perTickY: perTick, tickAtY: tickAt, rowAt });
+  Object.assign(App, { sizeCanvases, drawGrid, headY, perTickY: perTick, tickAtY: tickAt, rowAt, cursorShown });
 })();

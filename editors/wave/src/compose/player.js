@@ -106,6 +106,17 @@
     if (now) stopSong();
     else if (canPlay()) playSong();
   }
+  // From the start of the pattern, or of the song, also when it plays already.
+  function playStart() {
+    if (state.busy || !canPlay()) return;
+    const whole = !state.loop && song().order.length > 0;
+    if (now) App.visit(whole ? { place: 0, tick: 0 } : { tick: 0 });
+    else {
+      App.visit(whole ? { place: 0, tick: 0 } : { tick: 0 });
+      playSong();
+    }
+  }
+
   const isPlaying = () => !!now;
   // Whether the chosen pattern is going round and round, so that it can be recorded into at once.
   const isLooping = () => !!now && !!now.loop;
@@ -270,7 +281,7 @@
   window.addEventListener('blur', () => App.releaseKeys());
 
   Object.assign(App, {
-    live, sendSong, playSong, stopSong, silence, canPlay, toggleSong, isPlaying, isLooping, playFrom, extraDelay, setExtraDelay, heardFrame, perTick,
+    live, sendSong, playSong, stopSong, silence, canPlay, toggleSong, playStart, isPlaying, isLooping, playFrom, extraDelay, setExtraDelay, heardFrame, perTick,
     heardTick, countingIn, shownTick, noteOn, noteOff, tapKey, releaseAll, heldKeys, setLoop,
   });
 })();

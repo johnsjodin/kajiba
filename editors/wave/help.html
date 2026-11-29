@@ -97,15 +97,21 @@
 
 <h2 id="reference">Every control</h2>
 <p>First the top bar and the mode bar, then Edit in the order it stands on the page (its menus, the left panel, the sound in the middle, the right panel), and last Compose. Names are written as on the buttons. Where a number box is described, the limits are what the box accepts; a value outside them is refused, the box gets a red edge, and the line at the bottom of the page says what the limits are.</p>
-<p>Pressing <kbd>Enter</kbd> in a number box does the same as clicking the button the box belongs to.</p>
+<p>Pressing <kbd>Enter</kbd> in a number box does the same as clicking the button the box belongs to. In Compose the boxes have no button: the number is used when you press <kbd>Enter</kbd> or leave the box, and <kbd>Escape</kbd> takes back what you typed.</p>
 
 <h3 id="ref-header">The top bar</h3>
-<p>After <b>Kajiba</b> (back to the start page) and <b>Wave</b> comes the menu bar: <span class="ui">File</span> (described <a href="#ref-file">below</a>), <span class="ui">Edit</span>, <span class="ui">Generate</span>, <span class="ui">Channels</span>, <span class="ui">Split</span> (in Compose <span class="ui">Pattern</span>, <span class="ui">Track</span> and <span class="ui">Song</span>) and <span class="ui">Help</span>. <kbd>Alt</kbd> and the underlined letter open a menu, as in any Windows program; in a menu the arrows go from command to command and from menu to menu, and <kbd>Escape</kbd> closes it. Each command in File and Edit shows its shortcut on the right. Then come the name of the project, or <i>No project</i>, and the name of the sound that is shown.</p>
+<p>After <b>Kajiba</b> (back to the start page) and <b>Wave</b> comes the menu bar: <span class="ui">File</span> (described <a href="#ref-file">below</a>), <span class="ui">Edit</span>, <span class="ui">Generate</span>, <span class="ui">Channels</span>, <span class="ui">Split</span> (in Compose <span class="ui">Pattern</span>, <span class="ui">Track</span> and <span class="ui">Song</span>) and <span class="ui">Help</span>. <kbd>Alt</kbd> and the underlined letter open a menu, as in any Windows program; in a menu the arrows go from command to command and from menu to menu, and <kbd>Escape</kbd> closes it. Each command in File and Edit shows its shortcut on the right. Then come the name of the project, or <i>No project</i>, and in Edit the name of the sound that is shown.</p>
 <p>The <span class="ui">Edit</span> menu:</p>
 <dl class="ref">
   <dt data-for="btn-undo btn-redo">Undo, Redo</dt>
   <dd>Take the last change back, or put it in again (<kbd>Ctrl</kbd>+<kbd>Z</kbd>; <kbd>Ctrl</kbd>+<kbd>Y</kbd> or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd>). Every change to a sound is a step, and each sound has its own steps: undo takes back the last change to the sound that is shown. The last 50 steps of each sound are kept, as long as what they hold together stays within 512 MB (over 20 minutes of stereo at 48000 Hz); past that, the oldest steps are let go, whichever sound they are in. Moving the cursor, selecting, zooming and previewing are not steps.
     <p class="example"><b>Example:</b> you try an echo, do not like it, and click <span class="ui">Undo</span>. Then you change your mind: <span class="ui">Redo</span> puts the echo back.</p></dd>
+</dl>
+<p>In Compose, the menu also has what can be done with notes:</p>
+<dl class="ref">
+  <dt data-for="btn-note-cut btn-note-copy btn-note-paste btn-note-duplicate btn-note-delete btn-note-all btn-note-quantize btn-note-settings">Cut notes, Copy notes, Paste notes, Duplicate notes, Delete notes, Choose all notes, Quantize notes, Note settings</dt>
+  <dd><span class="ui">Cut notes</span> and <span class="ui">Copy notes</span> take the chosen notes, and <span class="ui">Paste notes</span> puts them in from the playhead on, also on another track or in another pattern. <span class="ui">Duplicate notes</span> puts a copy right after the chosen ones. <span class="ui">Quantize notes</span> moves them to the nearest rows. <span class="ui">Note settings</span> opens <a href="#ref-notes">their box</a>. Those that need chosen notes are off until there are some.
+    <p class="example"><b>Example:</b> choose the notes of the first bar with <kbd>Ctrl</kbd> and a drag, and click <span class="ui">Duplicate notes</span> three times to fill four bars.</p></dd>
 </dl>
 <p>In Edit, the mode bar says <b>Applies to: whole file</b> or <b>Applies to: selection</b> to the right. It is not a button: it tells you what the next tool will change. The volume is last in the top bar, also in Edit:</p>
 <dl class="ref">
@@ -450,16 +456,19 @@
 <p>The chosen track has the <b>wide lane</b>, with lines in its colour on both sides. That is where notes are drawn and changed, and it is the track you play. It shows three octaves, and more when its notes need it. The other lanes are narrow and show the keys their notes use. Click a lane, its head or its row in <span class="ui">Tracks</span> to choose it, or go to the next one with <kbd>Ctrl</kbd>+<kbd>Tab</kbd>. When there are more lanes than fit, <kbd>Shift</kbd> + wheel moves them sideways.</p>
 <p><b>Notes.</b> Click an empty place in the wide lane for a note. It starts at the row you click and is as long as the last note you added, clicked or gave another length. Drag a note to move it, or drag its lower edge to change its length. Drag it up or down with <kbd>Shift</kbd> held to change its strength: the stronger a note is, the more solid it looks. A right click removes it. Hold <kbd>Alt</kbd> to put, move or lengthen notes between the rows. <kbd>Escape</kbd> during a drag takes it back.</p>
 <p><b>Several notes.</b> Drag with <kbd>Ctrl</kbd> held to choose the notes in a box, or click with <kbd>Ctrl</kbd> to choose one more or one fewer. <kbd>Ctrl</kbd>+<kbd>A</kbd> chooses all the track's notes in the pattern. Chosen notes have a light edge. Drag one of them, and all of them move or change together. The arrows move them too, and the rest of the keys are in <a href="#keys">the list</a>.</p>
-<p><b>With the keyboard alone.</b> Put the keyboard on the grid with <kbd>Tab</kbd>. <kbd>Up</kbd> and <kbd>Down</kbd> move the playhead by a row, and <kbd>Left</kbd> and <kbd>Right</kbd> move the cursor (the green frame) to another key. <kbd>Insert</kbd> adds a note there, or removes the one that is there. <kbd>Enter</kbd> on a note chooses it and opens its box. A screen reader says what is at the cursor.</p>
-<p><b>Playing.</b> The computer's keyboard is a piano, laid out as in the old trackers. The row from <kbd>Z</kbd> to <kbd>M</kbd> is one octave, with its black keys in the row above it, and the row from <kbd>Q</kbd> is the next octave. It goes by where a key is, not by its letter. The letters are on the keyboard above the wide lane. <kbd>Page Up</kbd> and <kbd>Page Down</kbd> change the octave. In a box the keys write as usual. Many keyboards cannot send some combinations of keys at once, so a chord may lack a note. Click a key above the lane to hear it. Drag the keys sideways, or use the wheel there, for other octaves.</p>
-<p><b>The head of a lane</b> has the track's name, a speaker that mutes it, and <b>S</b> for solo: with solo on any track, only tracks with solo are heard. The slider is the volume: half way is about -12 dB, and all the way down is silent. The wide lane also shows its keys and the synth's <span class="ui">Cutoff</span>: lower is darker and softer, higher is brighter.</p>
+<p><b>With the keyboard alone.</b> Put the keyboard on the grid with <kbd>F6</kbd> or <kbd>Tab</kbd>. A green frame then shows round the wide lane. <kbd>Up</kbd> and <kbd>Down</kbd> move the playhead by a row, and <kbd>Left</kbd> and <kbd>Right</kbd> move the cursor (the green frame) to another key. <kbd>Insert</kbd> adds a note there, or removes the one that is there. <kbd>Enter</kbd> on a note chooses it and opens its settings. <kbd>Ctrl</kbd>+<kbd>Enter</kbd> chooses the note at the cursor too, or not any more, and <kbd>Delete</kbd> removes it when none are chosen. A screen reader says what is at the cursor, with its bar, beat and row. Only the wide lane's controls are on the way with <kbd>Tab</kbd>; for those of another track, choose it first (<kbd>Ctrl</kbd>+<kbd>Tab</kbd>).</p>
+<p><b>Playing.</b> The computer's keyboard is a piano, laid out as in the old trackers. The row from <kbd>Z</kbd> to <kbd>M</kbd> is one octave, with its black keys in the row above it, and the row from <kbd>Q</kbd> is the next octave. It goes by where a key is, not by its letter. The letters are on the keyboard above the wide lane. <kbd>Page Up</kbd> and <kbd>Page Down</kbd> change the octave, and the lane goes along. In a box the keys write as usual. Many keyboards cannot send some combinations of keys at once, so a chord may lack a note. Click a key above the lane to hear it. Drag the keys sideways, use the wheel there, or click the arrows beside the lane's range (such as C3 to B5), for other octaves.</p>
+<p><b>The head of a lane</b> has the track's name, a speaker that mutes it, and <b>S</b> for solo: with solo on any track, only tracks with solo are heard. The slider is the volume: half way is about -12 dB, and all the way down is silent. With the keyboard on a slider, the arrows change the volume by half a decibel and <kbd>Page Up</kbd> and <kbd>Page Down</kbd> by three. The wide lane also shows its keys and the synth's <span class="ui">Cutoff</span> (a semitone, or an octave): lower is darker and softer, higher is brighter.</p>
 <p>Undo in Compose is the song's own (<kbd>Ctrl</kbd>+<kbd>Z</kbd>), and each sound keeps its own in Edit. A drag, a recording, a key you hold down, and a name or number you type is one step each. Choosing notes, moving the playhead and playing are not steps.</p>
 
 <h3 id="ref-record">Recording and the grid</h3>
 <p>These are in the mode bar in Compose.</p>
 <dl class="ref">
+  <dt data-for="btn-piano">Play with the keyboard</dt>
+  <dd>While this is pressed, the letters and digits play notes. Turn it off if you write by voice, or if you do not want them to play. Wave remembers it on this computer. The other shortcuts work as before.</dd>
+
   <dt data-for="btn-record">Record</dt>
-  <dd>Records what you play with the letters into the chosen track and pattern (<kbd>Ctrl</kbd>+<kbd>R</kbd>). It turns on <span class="ui">Loop pattern</span>, and starts at the beginning of the bar the playhead is in. If the pattern is already going round, it starts at once, with no count-in or metronome. Press it again to stop recording while the pattern goes on playing. Going to another track or pattern also stops it, and so does any change to the song except moving a slider or typing in a box. All of it is one undo step (if you move a slider meanwhile, what you record after that is another one).
+  <dd>Records what you play with the letters into the chosen track and pattern (<kbd>Ctrl</kbd>+<kbd>R</kbd>). It turns on <span class="ui">Loop pattern</span>, and starts at the beginning of the bar the playhead is in. If the pattern is already going round, it starts at once, with no count-in or metronome. The line at the bottom counts the beats that are left, and then says that it records. A note is drawn as it grows while you hold its key, and when you stop, the line says what was recorded, and with Replace also what was removed. Press it again to stop recording while the pattern goes on playing. Going to another track or pattern also stops it, and so does any change to the song except moving a slider or typing in a box. All of it is one undo step (if you move a slider meanwhile, what you record after that is another one).
     <p class="example"><b>Example:</b> the bass goes round on its own track. Choose the track for the melody, press <kbd>Ctrl</kbd>+<kbd>R</kbd>, play, and press <kbd>Ctrl</kbd>+<kbd>R</kbd> again. If it went wrong, <kbd>Ctrl</kbd>+<kbd>Z</kbd> takes all of it away.</p></dd>
 
   <dt data-for="record-how">Recording</dt>
@@ -480,13 +489,16 @@
   <dd>Makes every other sixteenth come late, so that the rhythm rocks: 0 is straight, and 100 the most. The notes themselves are not moved, so you can always go back to 0.</dd>
 
   <dt data-for="rows-per-beat">Rows per beat</dt>
-  <dd>How many rows each beat is drawn with: 1, 2, 3, 4, 6, 8, 12 or 16 (<kbd>Ctrl</kbd> + wheel, or <kbd></kbd>+<kbd></kbd> and <kbd>-</kbd>). 4 is sixteenths, and 3 is triplets. It changes the grid that notes are placed on, never the notes themselves. With fewer rows, more of the pattern is in view.
-    <p class="example"><b>Example:</b> for a quick roll on the snare, choose 8, draw the roll, and go back to 4.</p></dd>
+  <dd>How many rows each beat is drawn with: 1, 2, 3, 4, 6, 8, 12 or 16 (<kbd>Ctrl</kbd> + wheel, or <kbd>+</kbd>, <kbd>=</kbd> and <kbd>-</kbd>). 4 is sixteenths, and 3 is triplets. It changes the grid that notes are placed on, never the notes themselves. With fewer rows, more of the pattern is in view.
+    <p class="example"><b>Example:</b> for a quick run of notes, choose 8, draw the run, and go back to 4.</p></dd>
 </dl>
 
 <h3 id="ref-notes">The chosen notes</h3>
-<p><kbd>Enter</kbd> opens a small box beside the wide lane for the chosen notes. It shows the values of the first one, and what you change there is changed in all of them.</p>
+<p>A double-click on a note, <kbd>Enter</kbd>, or <span class="ui">Note settings</span> in the <span class="ui">Edit</span> menu opens a small box beside the wide lane for the chosen notes. It shows the values of the first one, and what you change there is changed in all of them.</p>
 <dl class="ref">
+  <dt data-for="note-length">Length (rows)</dt>
+  <dd>How long the notes are, in rows of the grid: with 4 rows per beat, 4 is a beat and 0.5 is half a row.</dd>
+
   <dt data-for="note-strength note-slide note-repeat">Strength, Slide (semitones), Repeat (times)</dt>
   <dd><span class="ui">Strength</span> is how hard the notes are struck, from 5 to 100 percent. <span class="ui">Slide (semitones)</span> makes the pitch glide that far while the note plays, up or down, at most 48. A note with a slide has a line across it that leans the way it goes. <span class="ui">Repeat (times)</span> strikes the note up to 64 times in its length, and it is drawn cut into as many parts.
     <p class="example"><b>Example:</b> for a falling laser, draw a long high note, press <kbd>Enter</kbd>, and type -24 in <span class="ui">Slide (semitones)</span>. For a roll, set <span class="ui">Repeat (times)</span> to 4 on a note one beat long.</p></dd>
@@ -505,13 +517,16 @@
   <dd>Add an empty pattern as long as this one, or a copy of it with all its notes, right after it in the list. Neither is in the song until you put it there. A song can have up to 200 patterns.
     <p class="example"><b>Example:</b> the second verse should be like the first, but with another ending. Click <span class="ui">Copy pattern</span>, change the last bar, and click <span class="ui">Add to song</span>.</p></dd>
 
+  <dt data-for="btn-order-earlier btn-order-later">Move earlier, Move later</dt>
+  <dd>Move the chosen place one step in the song. You can also drag a place: it goes before or after the one you drop it on, on the side with the line, and last when you drop it on the empty part of the list. With the keyboard on a place, <kbd>Shift</kbd>+<kbd>Left</kbd> and <kbd>Shift</kbd>+<kbd>Right</kbd> move it.</dd>
+
   <dt data-for="btn-order-add btn-order-remove">Add to song, Remove from song</dt>
-  <dd><span class="ui">Add to song</span> puts the chosen pattern right after the chosen place in the song, or last when the pattern is not in it. <span class="ui">Remove from song</span> takes out the chosen place; the pattern itself stays. To move a place, drag it to another one, or choose it with the keyboard and press <kbd>Shift</kbd>+<kbd>Left</kbd> or <kbd>Shift</kbd>+<kbd>Right</kbd>. <kbd>Delete</kbd> takes it out.
-    <p class="example"><b>Example:</b> a song can be made of three patterns: intro, verse, verse, chorus, verse, chorus.</p></dd>
+  <dd><span class="ui">Add to song</span> puts the chosen pattern last in the song. <span class="ui">Remove from song</span> takes out the chosen place; the pattern itself stays. With the keyboard on a place, <kbd>Delete</kbd> takes it out.
+    <p class="example"><b>Example:</b> a song can be made of three patterns: intro, verse, verse, chorus, verse, chorus. Choose each one in <span class="ui">Patterns</span> and click <span class="ui">Add to song</span>, six times in all (the second verse in a row is only another click).</p></dd>
 </dl>
 
 <h3 id="ref-pattern">Pattern</h3>
-<p>This menu is for the chosen pattern.</p>
+<p>This menu is for the chosen pattern. It opens with the name ready to be replaced: type the new one and press <kbd>Enter</kbd>.</p>
 <dl class="ref">
   <dt data-for="pattern-name pattern-bars">Pattern name, Bars</dt>
   <dd>The pattern's name, and how many bars it has, 1 to 16. If you make it shorter, the notes after its end are kept and drawn as empty frames, but not played. Make it longer again and they are back.</dd>
@@ -521,7 +536,7 @@
 </dl>
 
 <h3 id="ref-track">Track</h3>
-<p>This menu is for the chosen track.</p>
+<p>This menu is for the chosen track. It opens with the name ready to be replaced: type the new one and press <kbd>Enter</kbd>.</p>
 <dl class="ref">
   <dt data-for="track-name track-colour">Track name, Colour</dt>
   <dd>The track's name, and the colour of its lane and notes. Tracks can have the same colour.</dd>
@@ -661,7 +676,7 @@
 <ol>
   <li>Press <kbd>F3</kbd> for Compose. There is a pattern of four bars and one synth. At 120 beats per minute, four bars are 8 seconds.</li>
   <li>Open the <span class="ui">Track</span> menu and type <i>Bass</i> in <span class="ui">Track name</span>. In the head of the lane, drag <span class="ui">Cutoff</span> down to about 500 Hz for a darker sound.</li>
-  <li>Click in the wide lane to draw a few long, low notes: one in each bar is enough. Drag a note's lower edge to make it longer. Press <kbd>Space</kbd> to hear them go round. You can go on drawing while they play.</li>
+  <li>Turn the wheel over the keyboard above the lane for lower keys. Click in the wide lane to draw a few long notes: one in each bar is enough. Turn the wheel over the grid to come to the later bars. Drag a note's lower edge to make it longer. Press <kbd>Space</kbd> to hear them go round. You can go on drawing while they play.</li>
   <li>Click the plus beside <span class="ui">Tracks</span> and name the new track <i>Melody</i>. Try things with the keys from <kbd>Z</kbd> to <kbd>M</kbd> while the bass plays.</li>
   <li>When you have something, press <kbd>Space</kbd> to stop and <kbd>Home</kbd> to go to the start. Press <kbd>Ctrl</kbd>+<kbd>R</kbd>, and play after the four knocks. Press <kbd>Ctrl</kbd>+<kbd>R</kbd> again when you are done. If it was no good, press <kbd>Ctrl</kbd>+<kbd>Z</kbd> and try again.</li>
   <li>Lower the louder track with its volume slider.</li>
@@ -757,6 +772,8 @@
 <table>
   <tr><th>Key</th><th>Does in Compose</th></tr>
   <tr><td><kbd>Space</kbd></td><td>Play or stop the song, or the pattern with <span class="ui">Loop pattern</span> pressed.</td></tr>
+  <tr><td><kbd>Shift</kbd>+<kbd>Space</kbd></td><td>Play from the start of the pattern, or of the song, also when it plays already.</td></tr>
+  <tr><td><kbd>F6</kbd></td><td>Put the keyboard on the grid.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>R</kbd></td><td>Record, or stop recording.</td></tr>
   <tr><td><kbd>Up</kbd>, <kbd>Down</kbd></td><td>The playhead a row up or down. Chosen notes: a row earlier or later.</td></tr>
   <tr><td><kbd>Left</kbd>, <kbd>Right</kbd></td><td>The cursor one key to the left or right. Chosen notes: a semitone lower or higher.</td></tr>
@@ -765,8 +782,9 @@
   <tr><td><kbd>Ctrl</kbd>+<kbd>Up</kbd>, <kbd>Ctrl</kbd>+<kbd>Down</kbd></td><td>The playhead a bar up or down.</td></tr>
   <tr><td><kbd>Home</kbd>, <kbd>End</kbd></td><td>The playhead to the start of the pattern, or to its last row.</td></tr>
   <tr><td><kbd>Insert</kbd></td><td>Add a note at the cursor, or remove the one there.</td></tr>
-  <tr><td><kbd>Delete</kbd></td><td>Remove the chosen notes.</td></tr>
-  <tr><td><kbd>Enter</kbd></td><td>Strength, slide and repeat of the chosen notes, or of the one at the cursor.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>Enter</kbd></td><td>Choose the note at the cursor too, or not any more.</td></tr>
+  <tr><td><kbd>Delete</kbd></td><td>Remove the chosen notes, or the one at the cursor.</td></tr>
+  <tr><td><kbd>Enter</kbd></td><td>The settings of the chosen notes, or of the one at the cursor: length, strength, slide and repeat.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>A</kbd></td><td>Choose all the track's notes in the pattern.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd>, <kbd>Ctrl</kbd>+<kbd>X</kbd>, <kbd>Ctrl</kbd>+<kbd>V</kbd></td><td>Copy or cut the chosen notes, or paste at the playhead. This also works from one track or pattern to another.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>D</kbd></td><td>Put a copy of the chosen notes right after them.</td></tr>
@@ -784,6 +802,7 @@
   <tr><td><kbd>Shift</kbd> + drag a note up or down</td><td>Changes its strength.</td></tr>
   <tr><td><kbd>Alt</kbd> + click or drag</td><td>The same, between the rows.</td></tr>
   <tr><td><kbd>Ctrl</kbd> + drag, <kbd>Ctrl</kbd> + click</td><td>Chooses the notes in a box, or one more or one fewer.</td></tr>
+  <tr><td>Double-click on a note</td><td>Opens its settings.</td></tr>
   <tr><td>Right click on a note</td><td>Removes it.</td></tr>
   <tr><td>Click in a narrow lane</td><td>Makes it the wide one.</td></tr>
   <tr><td>Wheel</td><td>Moves the playhead by rows (not while it plays). Over the keyboard: other octaves.</td></tr>

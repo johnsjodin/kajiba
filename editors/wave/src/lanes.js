@@ -5,6 +5,8 @@
 
   const WIDE = 560, NARROW = 72; // how wide the chosen lane is (three octaves), and the others at least (px)
   const GAP = 1; // between two lanes
+  const EDGE = 4; // the line in its colour on each side of the chosen one, outside its keys (px)
+  const FAT = 40; // an empty narrow lane shows more keys rather than white ones wider than this (px)
   const ROW = 13; // the height of a row (px)
   const ROWS_PER_BEAT = [1, 2, 3, 4, 6, 8, 12, 16];
   const OCTAVES = 3; // in the chosen lane
@@ -33,15 +35,30 @@
   const widthOf = (lanes) => (lanes.length ? lanes[lanes.length - 1].x + lanes[lanes.length - 1].width : 0);
 
   // The keys a narrow lane shows: from its lowest note to its highest with no gaps, at least a fifth, and
-  // white ones at both ends. `reach` is [lowest, highest], or null with no notes.
-  function narrowKeys(reach) {
-    if (!reach) return [60, 67];
-    let [low, high] = reach;
+  // white ones at both ends. One with room for it (`width`) shows more, in both directions. `reach` is
+  // [lowest, highest], or null with no notes.
+  function narrowKeys(reach, width = 0) {
+    let [low, high] = reach || [60, 67];
     high = Math.max(high, low + 7);
     if (high > 127) { low -= high - 127; high = 127; }
     if (isBlack(low)) low -= 1;
     if (isBlack(high)) high += 1;
+    let whites = 0;
+    for (let key = low; key <= high; key++) if (!isBlack(key)) whites++;
+    for (let up = true; width / whites > FAT && (low > 0 || high < 127); up = !up) {
+      if (up ? high === 127 : low === 0) continue;
+      if (up) high += isBlack(high + 1) ? 2 : 1;
+      else low -= isBlack(low - 1) ? 2 : 1;
+      whites++;
+    }
     return [low, high];
+  }
+
+  // The lowest key the chosen lane should show (it shows `low` to `high`) so that the two octaves one plays
+  // from `first` are in it, or null when they already are.
+  function lowFor(first, low, high) {
+    if (first < low) return first;
+    return first + 23 > high ? Math.max(0, first - (OCTAVES - 2) * 12) : null;
   }
 
   // The keys the chosen lane shows: three octaves from `low` (or from the ones its notes begin in), and as
@@ -54,14 +71,15 @@
   }
 
   // Where the keys from `low` to `high` are across `width`: [{ key, x, width, black }]. White keys are as
-  // wide as each other, and a black one lies over the line between two of them, as on a piano.
-  function keys(low, high, width) {
+  // wide as each other, and a black one lies over the line between two of them, as on a piano. They begin
+  // at `from`.
+  function keys(low, high, width, from = 0) {
     let whites = 0;
     for (let key = low; key <= high; key++) if (!isBlack(key)) whites++;
     const each = width / Math.max(1, whites), out = [];
     let n = 0;
     for (let key = low; key <= high; key++) {
-      out.push(isBlack(key) ? { key, x: n * each - each * 0.3, width: each * 0.6, black: true } : { key, x: n++ * each, width: each, black: false });
+      out.push(isBlack(key) ? { key, x: from + n * each - each * 0.3, width: each * 0.6, black: true } : { key, x: from + n++ * each, width: each, black: false });
     }
     return out;
   }
@@ -69,7 +87,7 @@
   // The keys at a place across them, the one on top (a black one) first. Past an edge, the last one there.
   function keysAt(all, x) {
     const inside = all.filter((k) => x >= k.x && x < k.x + k.width).sort((a, b) => b.black - a.black);
-    return inside.length ? inside.map((k) => k.key) : [(x < 0 ? all[0] : all[all.length - 1]).key];
+    return inside.length ? inside.map((k) => k.key) : [(x < all[0].x ? all[0] : all[all.length - 1]).key];
   }
   const keyAt = (all, x) => keysAt(all, x)[0];
 
@@ -89,7 +107,15 @@
     return Math.floor(beat / beatsPerBar) + 1 + '.' + ((beat % beatsPerBar) + 1);
   }
 
-  const api = { WIDE, NARROW, GAP, ROW, ROWS_PER_BEAT, isBlack, nameOf, layout, widthOf, narrowKeys, wideKeys, keys, keysAt, keyAt, perTick, stepOf, rowsNext, placeName };
+  // The same in full, for those who do not see the grid: also which row of the beat it is, or which one it
+  // comes after.
+  function spokenPlace(tick, beatsPerBar, ppq, step) {
+    const rows = Math.round(ppq / step), part = tick - Math.floor(tick / ppq + 1e-9) * ppq;
+    const row = Math.floor(part / step + 1e-6), on = Math.abs(part - row * step) < 0.5;
+    return placeName(tick, beatsPerBar, ppq) + (on && rows === 1 ? '' : (on ? ', row ' : ', after row ') + (row + 1) + ' of ' + rows);
+  }
+
+  const api = { WIDE, NARROW, GAP, EDGE, ROW, ROWS_PER_BEAT, isBlack, nameOf, layout, widthOf, narrowKeys, wideKeys, lowFor, keys, keysAt, keyAt, perTick, stepOf, rowsNext, placeName, spokenPlace };
   root.WaveLanes = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

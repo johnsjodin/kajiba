@@ -65,6 +65,12 @@ test('what is played in the count-in is not recorded, but a first note a little 
   assert.deepEqual([-241, -240].map((tick) => T.isRecorded(tick, 0)), [false, true], 'a sixteenth without Quantize');
 });
 
+test('what a recording did, also when it only removed notes', () => {
+  assert.deepEqual([T.takenText(0, 0), T.takenText(1, 0), T.takenText(3, 0)], ['Nothing was recorded', 'Recorded 1 note', 'Recorded 3 notes']);
+  assert.equal(T.takenText(2, 1), 'Recorded 2 notes and removed 1 note. Undo takes it back (Ctrl+Z)');
+  assert.equal(T.takenText(0, 2), 'Removed 2 notes and recorded none. Undo takes it back (Ctrl+Z)');
+});
+
 test('what was passed since the last time, also round the end', () => {
   assert.deepEqual([99, 100, 199, 200].map((t) => T.passed(t, 100, 200)), [false, true, true, false]);
   assert.deepEqual([3700, 3800, 0, 50, 100].map((t) => T.passed(t, 3800, 100)), [false, true, true, true, false]);

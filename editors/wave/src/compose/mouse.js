@@ -4,16 +4,20 @@
   'use strict';
 
   const App = WaveApp;
-  const { $, state, song, at, step, length, notes, visit, keepChange, dropChange, changeNotes, tryNotes, endTake, noteOn, noteOff, lanes, holdLanes,
+  const { $, state, titled, song, at, step, length, notes, visit, keepChange, dropChange, changeNotes, tryNotes, endTake, noteOn, noteOff, lanes, holdLanes,
     letLanesGo, setLow, setRows, drawCompose, perTickY, tickAtY, isPlaying } = App;
 
   const MOUSE = 1000; // the id of the note that is heard, after those of the keys (typing.js)
   const EDGE = 6; // how near a note's end is its end (px), at most a third of it
   const FULL = 120; // how far one drags from silent to full strength (px)
+  const DOUBLE = 500; // the second click of a double-click comes within this (ms)
+  const HINT = 'Click: add a note. Drag one to move it, or its lower edge to change its length. Right click: remove it. Double-click, or Enter: its settings';
 
   const grid = $('grid'), keyboard = $('keyboard');
   let drag = null; // what is being dragged: see the parts of pointerdown
-  let pointed = null; // where a click would put a note
+  let mouse = null; // where the pointer is over the grid, and the keys that are held: { offsetX, offsetY, ctrlKey, altKey, shiftKey }
+  let cameTo = null; // the click that chose the lane: { timeStamp, clientX, clientY }
+  let added = -Infinity; // when a click last added a note (ms)
   let heard = null; // the key that is heard
 
   function hear(key, strength) {
@@ -37,12 +41,21 @@
     return { lane, x, y, tick, key: note.key, hit, inside, atEnd: left <= Math.min(EDGE, size / 3) };
   }
 
-  function point(where, ev) {
-    const free = !!where && where.lane.wide && where.hit < 0 && where.inside && !ev.ctrlKey;
-    pointed = free ? { key: where.key, start: WaveNotes.floorTo(where.tick, step(), ev.altKey) } : null;
-    grid.style.cursor = !where || (where.lane.wide && !where.inside && where.hit < 0) ? 'default'
-      : !where.lane.wide ? 'pointer' : where.hit < 0 || ev.ctrlKey ? 'crosshair' : ev.shiftKey ? 'ns-resize' : where.atEnd ? 'row-resize' : 'move';
-    grid.title = where && !where.lane.wide ? where.lane.track.name + ': click to make its lane the wide one' : '';
+  // Where a click would put a note, as the grid is now (or null), and the pointer that says what it would
+  // do. Worked out each time the grid is drawn, since it also rolls under a mouse that stands still.
+  function pointedAt() {
+    if (drag || !mouse) return null;
+    const where = under(mouse), { ctrlKey, altKey, shiftKey } = mouse;
+    const cursor = !where || (where.lane.wide && !where.inside && where.hit < 0) ? 'default'
+      : !where.lane.wide ? 'pointer' : where.hit < 0 || ctrlKey ? 'crosshair' : shiftKey ? 'ns-resize' : where.atEnd ? 'row-resize' : 'move';
+    if (grid.style.cursor !== cursor) grid.style.cursor = cursor;
+    titled(grid, !where || where.lane.wide ? HINT : where.lane.track.name + ': click to make its lane the wide one');
+    const free = !!where && where.lane.wide && where.hit < 0 && where.inside && !ctrlKey;
+    return free ? { key: where.key, start: WaveNotes.floorTo(where.tick, step(), altKey) } : null;
+  }
+
+  function point(ev) {
+    mouse = ev && { offsetX: ev.offsetX, offsetY: ev.offsetY, ctrlKey: ev.ctrlKey, altKey: ev.altKey, shiftKey: ev.shiftKey };
     drawCompose();
   }
 
@@ -55,9 +68,13 @@
     keepChange();
     App.closeNoteBox();
     if (!where.lane.wide) {
-      if (ev.button === 0) visit({ track: where.lane.id });
+      if (ev.button !== 0) return;
+      visit({ track: where.lane.id });
+      cameTo = { timeStamp: ev.timeStamp, clientX: ev.clientX, clientY: ev.clientY };
       return;
     }
+    // The second click of a double-click on a narrow lane, which is the wide one now, adds nothing.
+    if (cameTo && ev.timeStamp - cameTo.timeStamp < DOUBLE && Math.hypot(ev.clientX - cameTo.clientX, ev.clientY - cameTo.clientY) < 5) return;
     if (ev.button === 2 && where.hit >= 0) changeNotes('Remove note', (list) => WaveNotes.remove(list, [where.hit]));
     if (ev.button !== 0 || (where.hit < 0 && !where.inside && !ev.ctrlKey)) return;
     grid.setPointerCapture(ev.pointerId);
@@ -67,13 +84,13 @@
       Object.assign(drag, { kind: 'choose', tick: where.tick, key: where.key, tick1: where.tick, x1: where.x });
     } else if (where.hit < 0) {
       draw(where, ev);
+      added = ev.timeStamp;
     } else {
       const { chosen } = at(), note = notes()[where.hit];
       Object.assign(drag, { kind: ev.shiftKey ? 'strength' : where.atEnd ? 'length' : 'move', list: notes(), chosen: chosen.includes(where.hit) ? chosen : [where.hit] });
       visit({ chosen: drag.chosen, key: note.key, noteLength: note.length });
       hear(note.key, note.strength);
     }
-    point(null, ev);
   });
 
   // A new note, as long as the last one. It can be moved at once.
@@ -124,7 +141,7 @@
 
   grid.addEventListener('pointermove', (ev) => {
     if (!drag) {
-      point(under(ev), ev);
+      point(ev);
       return;
     }
     const dx = ev.offsetX - drag.x, dy = ev.offsetY - drag.y;
@@ -155,8 +172,13 @@
   grid.addEventListener('pointerup', (ev) => { if (drag && ev.pointerId === drag.id) endDrag(true, true); });
   grid.addEventListener('pointercancel', () => endDrag(false));
   grid.addEventListener('lostpointercapture', () => endDrag(true));
-  grid.addEventListener('pointerleave', (ev) => { if (!drag) point(null, ev); });
+  grid.addEventListener('pointerleave', (ev) => { if (!drag) point(null); });
   grid.addEventListener('contextmenu', (ev) => ev.preventDefault());
+  // Not for a note that the first of the two clicks added.
+  grid.addEventListener('dblclick', (ev) => {
+    const where = under(ev);
+    if (where && where.lane.wide && where.hit >= 0 && ev.timeStamp - added > DOUBLE) App.openNoteBox();
+  });
 
   // Stops a drag, and takes back what it did. Gives whether there was one.
   function cancelDrag() {
@@ -212,8 +234,7 @@
     });
   }
 
-  // For the grid's picture: where a click would put a note, and the box that is drawn to choose notes.
-  const pointedAt = () => pointed;
+  // For the grid's picture: the box that is drawn to choose notes.
   const drawnBox = () => (drag && drag.kind === 'choose' && drag.moved ? { x0: drag.x, x1: drag.x1, tick0: drag.tick, tick1: drag.tick1 } : null);
 
   Object.assign(App, { pointedAt, drawnBox, endDrag, cancelDrag });

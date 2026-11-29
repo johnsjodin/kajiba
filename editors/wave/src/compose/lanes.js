@@ -4,7 +4,7 @@
   'use strict';
 
   const App = WaveApp;
-  const { $, state, showItems, make, ICONS, song, at, visit, changeSong, tryChange, keepChange } = App;
+  const { $, state, showItems, titled, cutName, make, ICONS, song, at, visit, changeSong, tryChange, keepChange } = App;
 
   const area = $('lanes'), heads = $('heads');
   const PLACES = 1000; // of a slider
@@ -19,8 +19,9 @@
     if (made && made.tracks === s.tracks && made.patterns === s.patterns && made.track === track && made.low === low && made.room === room) return made.lanes;
     const all = WaveLanes.layout(s.tracks, track, room).map((lane) => {
       const reach = WaveCompose.reachOf(s, lane.id);
-      const [from, to] = lane.wide ? WaveLanes.wideKeys(reach, Object.hasOwn(low, lane.id) ? low[lane.id] : null) : WaveLanes.narrowKeys(reach);
-      const keys = WaveLanes.keys(from, to, lane.width);
+      const [from, to] = lane.wide ? WaveLanes.wideKeys(reach, Object.hasOwn(low, lane.id) ? low[lane.id] : null) : WaveLanes.narrowKeys(reach, lane.width);
+      const edge = lane.wide ? WaveLanes.EDGE : 0;
+      const keys = WaveLanes.keys(from, to, lane.width - 2 * edge, edge);
       return { ...lane, low: from, high: to, keys, places: new Map(keys.map((key) => [key.key, key])), track: WaveSong.trackOf(s, lane.id) };
     });
     made = { tracks: s.tracks, patterns: s.patterns, track, low, room, lanes: all };
@@ -60,6 +61,16 @@
       tryChange(called + ' of ' + id, (s) => WaveSong.changeTrack(s, id, (t) => WaveKnobs.set(t, path, value)));
     });
     box.addEventListener('change', keepChange);
+    // The steps of a slider are too small to use from the keyboard. All the repeats of a key are one undo step.
+    box.addEventListener('keydown', (ev) => {
+      const way = { ArrowUp: 1, ArrowRight: 1, PageUp: 1, ArrowDown: -1, ArrowLeft: -1, PageDown: -1 }[ev.key];
+      if (!way || ev.ctrlKey || ev.altKey || ev.shiftKey) return;
+      ev.preventDefault();
+      const { knob: which, path, label: called } = knob.now;
+      const value = WaveKnobs.stepped(which, WaveKnobs.get(trackOf(id), path), way, ev.key.startsWith('Page'));
+      tryChange(called + ' of ' + id, (s) => WaveSong.changeTrack(s, id, (t) => WaveKnobs.set(t, path, value)));
+    });
+    box.addEventListener('keyup', keepChange);
     knob.show = (track, now) => {
       const value = WaveKnobs.get(track, now.path), said = WaveKnobs.textOf(now.knob, value);
       knob.now = now;
@@ -82,7 +93,12 @@
     const icon = make('span', 'ic'), name = make('span', 'name'), keys = make('span', 'keys');
     const mute = make('button', 'ic-only', { type: 'button' }), solo = make('button', '', { type: 'button', textContent: 'S' });
     const volume = slider(id, 'volume'), main = slider(id, 'main');
-    top.append(icon, name, keys, make('span', 'spacer'), mute, solo);
+    const octave = (way, title) => {
+      const button = make('button', 'octave ic-only ' + (way < 0 ? 'ic-caret-left' : 'ic-caret-right'), { type: 'button', title, textContent: title });
+      button.addEventListener('click', () => setLow(wideLane().low + way * 12));
+      return button;
+    };
+    top.append(icon, name, octave(-1, 'Show lower keys'), keys, octave(1, 'Show higher keys'), make('span', 'spacer'), mute, solo);
     quick.append(volume.label, main.label);
     el.append(top, quick);
     const flip = (label, what) => changeSong(label, (s) => WaveSong.changeTrack(s, id, (t) => ({ mix: { ...t.mix, [what]: !t.mix[what] } })));
@@ -103,8 +119,10 @@
     el.style.setProperty('--track', `var(--track-${track.colour})`);
     el.title = lane.wide ? '' : track.name + ': click to make its lane the wide one';
     icon.className = 'ic ' + ICONS[track.kind];
-    name.textContent = track.name;
-    name.title = track.name;
+    cutName(name, track.name);
+    titled(name, track.name);
+    // The other lanes' are not on Tab's way to the grid: Ctrl+Tab chooses another track.
+    for (const part of el.querySelectorAll('button, input')) part.tabIndex = lane.wide ? 0 : -1;
     keys.textContent = WaveLanes.nameOf(lane.low) + ' to ' + WaveLanes.nameOf(lane.high);
     // In a narrow lane the name has its row to itself.
     const row = lane.wide ? top : quick;

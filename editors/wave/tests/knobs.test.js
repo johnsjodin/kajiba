@@ -36,6 +36,16 @@ test('the values as text', () => {
   assert.deepEqual([20, 999.6, 1234, 20000].map((x) => Knobs.textOf('cutoff', x)), ['20 Hz', '1.00 kHz', '1.23 kHz', '20.0 kHz']);
 });
 
+test('a key press is a step one can use: half a decibel or three, a semitone or an octave', () => {
+  assert.deepEqual([Knobs.stepped('volume', -6, 1), Knobs.stepped('volume', -6, -1), Knobs.stepped('volume', -6, 1, true)], [-5.5, -6.5, -3]);
+  assert.deepEqual([Knobs.stepped('volume', 12, 1), Knobs.stepped('volume', -60, -1, true)], [12, -60]);
+  assert.deepEqual([Knobs.stepped('cutoff', 1000, 1, true), Knobs.stepped('cutoff', 1000, 1), Knobs.stepped('cutoff', 20, -1)], [2000, 1059, 20]);
+  for (const name of Object.keys(Knobs.KNOBS)) {
+    const [low, high] = Knobs.KNOBS[name].range;
+    for (let x = low, n = 0; x < high; x = Knobs.stepped(name, x, 1)) assert.ok(++n < 1000 && Knobs.stepped(name, x, 1) > x, name + ' gets stuck at ' + x);
+  }
+});
+
 test('the listening volume goes from silent to as it is, and never louder', () => {
   assert.deepEqual([Knobs.gainAt('listen', 0), Knobs.gainAt('listen', 1)], [0, 1]);
   assert.ok(Math.abs(Knobs.gainAt('listen', Knobs.placeOf('listen', -6)) - 0.501) < 0.01);

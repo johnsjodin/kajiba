@@ -4,7 +4,7 @@
   'use strict';
 
   const {
-    $, MENUS, kajiba, keys, setMode, isText, COMPOSE_DOES, escapeCompose, cancelRender, toggleSong, silence, state, project, setStatus, closeMenus, unsaved, len, place, selectBetween, setDoc, undo,
+    $, MENUS, kajiba, keys, setMode, usedMouse, leaveMenu, isText, COMPOSE_DOES, escapeCompose, cancelRender, toggleSong, silence, state, project, setStatus, unsaved, len, place, selectBetween, setDoc, undo,
     redo, wrap, zoomFit, zoomTo, zoomStep, resizeCanvas, draw, goTo, selectTo, moveCursor, stop, play, toStart,
     loadFiles, openFile, setMix, encodeMp3, build, exportAs, updateUi, deleteSelection, buildPieces, stepSound, closeSound, saveProject,
     openProject, live, showNow,
@@ -129,9 +129,9 @@
       return;
     }
     if (state.mode === 'compose') {
-      if (act === 'play' || !COMPOSE_DOES[act] || ownKeys || state.busy) return;
+      if (act === 'play' || act === 'playStart' || !COMPOSE_DOES[act] || ownKeys || state.busy) return;
       // Enter is the click of what has the keyboard, unless that is the grid.
-      if ((act === 'delete' || act === 'noteBox') && t instanceof Element && t.closest('button, input, summary, a, #note-box')) return;
+      if (['delete', 'noteBox', 'chooseMore'].includes(act) && t instanceof Element && t.closest('button, input, summary, a, #note-box')) return;
       ev.preventDefault();
       if (!ev.repeat || keys()[act].repeats) COMPOSE_DOES[act]();
       return;
@@ -173,16 +173,12 @@
       return;
     }
     ev.preventDefault();
-    closeMenus();
-    open.firstElementChild.focus();
+    leaveMenu(open);
   });
 
   // The same for a drop-down: a value picked with the mouse gives the focus up.
-  let byMouse = false;
-  window.addEventListener('pointerdown', () => { byMouse = true; }, true);
-  window.addEventListener('keydown', () => { byMouse = false; }, true);
   document.addEventListener('change', (ev) => {
-    if (byMouse && ev.target instanceof HTMLSelectElement) ev.target.blur();
+    if (usedMouse() && ev.target instanceof HTMLSelectElement) ev.target.blur();
   });
 
   // F1 opens the help page in a new tab, with or without a sound open, and
@@ -197,18 +193,19 @@
   // with keyboard focus keep it, everything else gives it up. Swallowing both
   // keydown and keyup keeps a focused button from also being clicked.
   const onSpace = (ev) => {
-    if (Keys.action(keys(), ev) !== 'play' || inDialog(ev) || isText(ev.target) || isTickBox(ev.target) || isHeading(ev.target) || ev.target instanceof HTMLSelectElement) return;
+    const act = Keys.action(keys(), ev);
+    if ((act !== 'play' && act !== 'playStart') || inDialog(ev) || isText(ev.target) || isTickBox(ev.target) || isHeading(ev.target) || ev.target instanceof HTMLSelectElement) return;
     ev.preventDefault();
     ev.stopPropagation();
     if (ev.type !== 'keydown' || ev.repeat || state.busy) return;
-    if (state.mode === 'compose') COMPOSE_DOES.play();
+    if (state.mode === 'compose') COMPOSE_DOES[act]();
     else if (state.doc || state.playing) state.playing ? stop() : play();
   };
   window.addEventListener('keydown', onSpace, true);
   window.addEventListener('keyup', onSpace, true);
 
   // Leaving with work that is not saved asks first: Save, Don't save, Cancel (shared/leave.js).
-  KajibaLeave.attach({ unsaved, save: () => saveProject(false) });
+  KajibaLeave.attach({ unsaved: () => { WaveApp.takeTyped(); return unsaved(); }, save: () => saveProject(false) });
 
   new ResizeObserver(resizeCanvas).observe(wrap);
   updateUi();

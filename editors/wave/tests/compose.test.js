@@ -173,10 +173,12 @@ test('the track or pattern beside another, round the ends', () => {
 
 test('what chosen notes are, for their sliders, and a note in words', () => {
   const notes = [note(0, 60), note(0, 64, STEP, 0.5, { slide: 3, repeat: 2 })];
-  assert.deepEqual(Compose.shared(notes, [1, 0]), { count: 2, strength: 0.5, slide: 3, repeat: 2 });
-  assert.deepEqual(Compose.shared(notes, [0]), { count: 1, strength: 0.8, slide: 0, repeat: 1 });
-  assert.equal(Compose.said(note(960, 60, 480), Lanes.nameOf, (t) => Lanes.placeName(t, 4, PPQ), STEP), 'C4 at 1.2, 2 rows, strength 80 %');
-  assert.equal(Compose.said(note(0, 61, 240), Lanes.nameOf, (t) => Lanes.placeName(t, 4, PPQ), STEP), 'C#4 at 1.1, 1 row, strength 80 %');
+  assert.deepEqual(Compose.shared(notes, [1, 0]), { count: 2, length: STEP, strength: 0.5, slide: 3, repeat: 2 });
+  assert.deepEqual(Compose.shared(notes, [0]), { count: 1, length: STEP, strength: 0.8, slide: 0, repeat: 1 });
+  assert.deepEqual([Compose.toggled([1, 3], 2), Compose.toggled([1, 3], 1)], [[1, 3, 2], [3]]);
+  const place = (t) => Lanes.spokenPlace(t, 4, PPQ, STEP);
+  assert.equal(Compose.said(note(960, 60, 480), Lanes.nameOf, place, STEP), 'C4 at 1.2, row 1 of 4, 2 rows long, strength 80 %');
+  assert.equal(Compose.said(note(250, 61, 240), Lanes.nameOf, place, STEP), 'C#4 at 1.1, after row 2 of 4, 1 row long, strength 80 %');
 });
 
 // ---- lanes
@@ -216,6 +218,39 @@ test('the chosen lane never leaves a note out, however far apart they are', () =
       }
     }
   }
+});
+
+test('every row of a beat is said in words of its own, also with three or one', () => {
+  const said = (tick, step) => Lanes.spokenPlace(tick, 4, PPQ, step);
+  assert.deepEqual([0, 240, 480, 720, 960, 4800].map((t) => said(t, 240)), ['1.1, row 1 of 4', '1.1, row 2 of 4', '1.1, row 3 of 4', '1.1, row 4 of 4', '1.2, row 1 of 4', '2.2, row 1 of 4']);
+  assert.deepEqual([320, 640, 641].map((t) => said(t, 320)), ['1.1, row 2 of 3', '1.1, row 3 of 3', '1.1, after row 3 of 3']);
+  assert.deepEqual([960, 1000].map((t) => said(t, 960)), ['1.2', '1.2, after row 1 of 1']);
+});
+
+test('an empty lane with much room shows more keys, not huge ones, and none is past the ends', () => {
+  for (const reach of [null, [60, 60], [0, 2], [120, 127], [61, 66]]) {
+    for (const width of [0, 72, 140, 280, 560]) {
+      const [low, high] = Lanes.narrowKeys(reach, width), white = Lanes.keys(low, high, width || 1).find((key) => !key.black).width;
+      assert.ok(low >= 0 && high <= 127 && !Lanes.isBlack(low) && !Lanes.isBlack(high) && (!reach || (low <= reach[0] && high >= reach[1])), [reach, width, low, high].join());
+      assert.ok(white <= 40 || width / 5 <= 40, white + ' px');
+    }
+  }
+  assert.deepEqual(Lanes.narrowKeys(null, 72), [60, 67]);
+});
+
+test('the lane goes along to the octaves one plays, and only when it has to', () => {
+  assert.deepEqual([48, 60].map((first) => Lanes.lowFor(first, 48, 83)), [null, null]);
+  assert.equal(Lanes.lowFor(24, 48, 83), 24);
+  assert.equal(Lanes.lowFor(72, 48, 83), 60);
+  for (let first = 12; first <= 96; first += 12) {
+    const low = Lanes.lowFor(first, 48, 83) ?? 48, [a, b] = Lanes.wideKeys(null, low);
+    assert.ok(first >= a && Math.min(first + 23, 127) <= b, first + ' in ' + a + '-' + b);
+  }
+});
+
+test('the keys lie between the lines of the chosen lane', () => {
+  const all = Lanes.keys(60, 71, 70, 4);
+  assert.deepEqual([all[0].x, Math.round(all[11].x + all[11].width), Lanes.keyAt(all, 2), Lanes.keyAt(all, 99)], [4, 74, 60, 71]);
 });
 
 test('a narrow lane shows its notes with no gaps, the chosen one three octaves from a C', () => {

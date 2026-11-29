@@ -110,6 +110,13 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   allt, när det inte finns något annat att stänga eller släppa.
 - **Inspelning:** Record slår på Loop pattern. Replace tar bara bort noter som fanns före inspelningen. Byter man spår
   eller mönster, eller ändrar låten på annat sätt än med reglage och rutor, slutar inspelningen.
+- **En sifferruta i Compose är `numberBox`** (`fields.js`): talet används vid Enter, när rutan lämnas eller direkt med Upp och Ned,
+  aldrig på vägen. Det som inte går nekas i ord, och Escape tar tillbaka det man skrev. `takeTyped()` före det som behöver talet (spara).
+  Enter i en meny stänger den (`leaveMenu`). Har musen öppnat den går fokus till rutnätet, så att Space spelar.
+- **Rutnätet rullar under en stillastående mus**, så det som beror på pekaren räknas ut när bilden ritas (`pointedAt`).
+  Tangentbordets ram och markör (`cursorShown`) visas efter Tab, F6, pilar, Insert och Enter, aldrig efter pianots tangenter.
+  Bara den breda banans kontroller är tabbstopp. Det som sägs om rutnätet säger också raden (`spokenPlace`).
+- **Namn kortas i mitten** (`cutName`), eftersom slutet skiljer dem åt, och långa uppräkningar går genom `fewNames`.
 - **Det som ritas** går genom `showCompose` (allt) eller `drawCompose` (bilden), en gång per bildruta. Medan det
   spelar ritas bilden varje bildruta, så där får inget räkna om hela låten (`reachOf` minns, banorna räknas om
   bara när något de beror på ändras). Breda banan visar alltid alla sina noter, och medan en not dras står banorna stilla.

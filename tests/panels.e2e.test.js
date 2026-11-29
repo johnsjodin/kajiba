@@ -8,7 +8,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
-const { launch } = require('./helpers/app.js');
+const { launch, sizePage } = require('./helpers/app.js');
 
 const LONG = 'wan2_1-i2v-480p_' + 'a'.repeat(20) + '-portrait_smile_' + 'b'.repeat(20) + '_00042';
 const FIXTURES = path.join(__dirname, '..', 'editors', 'cut', 'tests', 'fixtures');
@@ -57,11 +57,7 @@ const READY = { bloom: 'ImageEditor', cut: 'VideoEditor', wave: 'AudioEditor' };
 test('no panel needs scrolling and the header is one row, with each group open in turn', async (t) => {
   const { app, page, errors, close } = await launch();
   t.after(close);
-  await app.evaluate(({ BrowserWindow }) => {
-    const win = BrowserWindow.getAllWindows()[0];
-    win.unmaximize();
-    win.setContentSize(1707, 912);
-  });
+  await sizePage(app, page);
 
   for (const what of ['bloom', 'cut', 'wave', 'wave compose']) {
     const [editor, mode] = what.split(' ');

@@ -4,7 +4,7 @@
   'use strict';
 
   const App = WaveApp;
-  const { $, setStatus, showItems, write, titled, make, song, at, track, pattern, visit, changeSong } = App;
+  const { $, setStatus, showItems, write, titled, cutName, make, song, at, track, pattern, visit, changeSong } = App;
 
   const tracks = $('track-list'), patterns = $('pattern-list'), order = $('order-list');
   const ICONS = { synth: 'ic-wave-sawtooth' };
@@ -49,12 +49,13 @@
   function showTrack(li, t) {
     const [pick, show] = li.children, [icon, name] = pick.children, isChosen = t.id === at().track;
     icon.className = 'ic ' + ICONS[t.kind];
-    write(name.children[0], t.name);
+    cutName(name.children[0], t.name);
     write(name.children[1], WaveSong.KINDS[t.kind]);
     titled(pick, t.name + ': click to choose it, play it and make its lane the wide one');
     choose(li, pick, isChosen);
     li.style.setProperty('--track', `var(--track-${t.colour})`);
     li.classList.toggle('unshown', !t.visible);
+    show.tabIndex = isChosen ? 0 : -1; // one stop for Tab, however many tracks there are
     show.classList.toggle('ic-eye', t.visible);
     show.classList.toggle('ic-eye-slash', !t.visible);
     write(show, (t.visible ? 'Hide ' : 'Show ') + t.name);
@@ -73,7 +74,7 @@
 
   function showPattern(li, p) {
     const [pick] = li.children, [, name, bars] = pick.children;
-    write(name, p.name);
+    cutName(name, p.name);
     write(bars, barsOf(p));
     titled(pick, p.name + ', ' + barsOf(p) + ': click to show its notes');
     choose(li, pick, p.id === at().pattern);
@@ -82,17 +83,22 @@
   // ---------- the song's order ----------
 
   const PLACE_KEYS = '. Drag it, or press Shift+Left or Shift+Right, to move it. Delete takes it out of the song';
+  const nameAt = (place) => WaveSong.patternOf(song(), song().order[place]).name;
 
   // `to` is a place in what the order is without it.
   function movePlace(from, to) {
     const last = song().order.length - 1;
     if (from === to || to < 0 || to > last) return;
-    changeSong('Move in the song', (s) => WaveSong.setOrder(s, WaveSong.moved(s.order, from, to)), { place: to });
+    if (changeSong('Move in the song', (s) => WaveSong.setOrder(s, WaveSong.moved(s.order, from, to)), { place: to })) setStatus('Moved ' + nameAt(to) + ' to place ' + (to + 1));
   }
 
   function removePlace(place) {
     if (place === null) return;
-    changeSong('Remove from song', (s) => WaveSong.setOrder(s, s.order.filter((_, i) => i !== place)));
+    const name = nameAt(place), left = song().order.length - 1;
+    // Then the one that is there now is chosen, or the last one.
+    if (changeSong('Remove from song', (s) => WaveSong.setOrder(s, s.order.filter((_, i) => i !== place)), left ? { place: Math.min(place, left - 1) } : {})) {
+      setStatus('Removed ' + name + ' from place ' + (place + 1) + '. The pattern itself is still there');
+    }
   }
 
   let dragged = null;
@@ -119,26 +125,39 @@
       ev.dataTransfer.setData('text/plain', pick.textContent);
     });
     li.addEventListener('dragend', () => { dragged = null; });
-    li.addEventListener('dragover', (ev) => {
-      if (dragged === null) return;
-      ev.preventDefault();
-      li.classList.add('over');
-    });
-    li.addEventListener('dragleave', () => li.classList.remove('over'));
-    li.addEventListener('drop', (ev) => {
-      li.classList.remove('over');
-      if (dragged === null) return;
-      ev.preventDefault();
-      ev.stopPropagation(); // it is no file
-      movePlace(dragged, place > dragged ? place - 1 : place);
-    });
     return li;
   }
+
+  // Where it would be dropped: before or after the place the pointer is over, whichever half it is in, and
+  // last when it is over the empty part of the list.
+  function dropSpot(ev) {
+    const li = ev.target.closest('#order-list > li') || order.lastElementChild;
+    if (!li) return null;
+    const { left, width } = li.getBoundingClientRect(), over = li.contains(ev.target);
+    return { li, target: [...order.children].indexOf(li), after: !over || ev.clientX > left + width / 2 };
+  }
+  const unmark = () => { for (const li of order.querySelectorAll('.before, .after')) li.classList.remove('before', 'after'); };
+  order.addEventListener('dragover', (ev) => {
+    if (dragged === null) return;
+    ev.preventDefault();
+    const spot = dropSpot(ev);
+    unmark();
+    if (spot) spot.li.classList.add(spot.after ? 'after' : 'before');
+  });
+  order.addEventListener('dragleave', unmark);
+  order.addEventListener('drop', (ev) => {
+    unmark();
+    if (dragged === null) return;
+    ev.preventDefault();
+    ev.stopPropagation(); // it is no file
+    const spot = dropSpot(ev);
+    if (spot) movePlace(dragged, WaveSong.droppedAt(dragged, spot.target, spot.after));
+  });
 
   function showPlace(li, { id: place, pattern: id }) {
     const [pick] = li.children, [number, name] = pick.children, { name: called } = WaveSong.patternOf(song(), id), isChosen = place === at().place;
     write(number, String(place + 1).padStart(2, '0'));
-    write(name, called);
+    cutName(name, called);
     titled(pick, 'Place ' + (place + 1) + ' in the song plays ' + called + PLACE_KEYS);
     choose(li, pick, isChosen);
   }
@@ -179,9 +198,11 @@
   $('btn-pattern-add').addEventListener('click', () => add('Add pattern', 'pattern', (s) => WaveSong.addPattern(s, at().pattern)));
   $('btn-pattern-copy').addEventListener('click', () => add('Copy pattern', 'pattern', (s) => WaveSong.addPattern(s, at().pattern, true)));
   $('btn-order-add').addEventListener('click', () => {
-    const { pattern: id, place } = at(), to = place === null ? song().order.length : place + 1;
-    changeSong('Add to song', (s) => WaveSong.setOrder(s, [...s.order.slice(0, to), id, ...s.order.slice(to)]), { place: to });
+    const last = song().order.length;
+    if (changeSong('Add to song', (s) => WaveSong.setOrder(s, [...s.order, at().pattern]), { place: last })) setStatus('Added ' + nameAt(last) + ' as place ' + (last + 1));
   });
+  $('btn-order-earlier').addEventListener('click', () => movePlace(at().place, at().place - 1));
+  $('btn-order-later').addEventListener('click', () => movePlace(at().place, at().place + 1));
   $('btn-order-remove').addEventListener('click', () => removePlace(at().place));
 
   Object.assign(App, { showLists, ICONS });

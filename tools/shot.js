@@ -6,7 +6,7 @@
 // its projects folder.
 'use strict';
 const path = require('path');
-const { launch } = require('../tests/helpers/app.js');
+const { sizePage, launch } = require('../tests/helpers/app.js');
 
 (async () => {
   const [out, ...pages] = process.argv.slice(2);
@@ -14,11 +14,7 @@ const { launch } = require('../tests/helpers/app.js');
   const projectsRoot = process.env.KAJIBA_SHOT_PROJECTS || null;
   const { app, page, close } = await launch({ settings: projectsRoot ? { projectsRoot } : undefined });
   try {
-    await app.evaluate(({ BrowserWindow }) => {
-      const win = BrowserWindow.getAllWindows()[0];
-      win.unmaximize();
-      win.setContentSize(1707, 912);
-    });
+    await sizePage(app, page);
     for (const [i, address] of (pages.length ? pages : ['launcher/index.html']).entries()) {
       await page.goto('kajiba://app/' + address);
       await page.waitForTimeout(500);

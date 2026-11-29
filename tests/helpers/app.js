@@ -65,4 +65,21 @@ async function answerDialogs(app, { paths, file } = {}) {
   }, { paths: paths || null, file: file || null });
 }
 
-module.exports = { ROOT, launch, answerLeave, answerDialogs };
+// Makes the page exactly this large (John's full window, if nothing else is said), and throws if it is not:
+// setContentSize gave 1722 x 950 for 1707 x 912 (2026-11-29).
+async function sizePage(app, page, width = 1707, height = 912) {
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].unmaximize());
+  const inside = () => page.evaluate(() => [innerWidth, innerHeight]);
+  for (let turn = 0; turn < 10; turn++) {
+    const [w, h] = await inside();
+    if (Math.abs(w - width) <= 1 && Math.abs(h - height) <= 1) return;
+    await app.evaluate(({ BrowserWindow }, [dx, dy]) => {
+      const win = BrowserWindow.getAllWindows()[0], [nowX, nowY] = win.getSize();
+      win.setSize(nowX + dx, nowY + dy);
+    }, [width - w, height - h]);
+    await page.waitForTimeout(150);
+  }
+  throw new Error('the page is ' + (await inside()).join(' x ') + ', not ' + width + ' x ' + height);
+}
+
+module.exports = { ROOT, launch, sizePage, answerLeave, answerDialogs };

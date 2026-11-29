@@ -54,6 +54,17 @@ test('what has changed between two songs: the sound, what is played, and its sha
   assert.deepEqual(of(Song.setOrder(song, [2, 2])), [false, true, true]);
 });
 
+test('something dropped before or after another one, also right beside it and at the ends', () => {
+  const list = ['a', 'b', 'c'];
+  const drop = (from, target, after) => Song.moved(list, from, Song.droppedAt(from, target, after)).join('');
+  assert.deepEqual([drop(0, 1, true), drop(0, 2, true), drop(0, 2, false), drop(2, 0, false), drop(2, 1, false), drop(1, 2, true)], ['bac', 'bca', 'bac', 'cab', 'acb', 'acb']);
+  assert.deepEqual([drop(0, 0, false), drop(0, 0, true), drop(0, 1, false), drop(1, 0, true)], Array(4).fill('abc'));
+});
+
+test('a few names, and how many more', () => {
+  assert.deepEqual([[], ['a'], ['a', 'b', 'c'], ['a', 'b', 'c', 'd', 'e']].map(Song.fewNames), ['', 'a', 'a, b, c', 'a, b, c and 2 more']);
+});
+
 test('the tracks that are not heard, by mute and solo', () => {
   const song = example(), mix = (s, id, change) => Song.changeTrack(s, id, (t) => ({ mix: { ...t.mix, ...change } }));
   assert.deepEqual(Song.silent(song), []);

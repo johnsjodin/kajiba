@@ -27,11 +27,19 @@
       </div>
     </details>
     <details class="menu" name="menu" id="menu-edit" data-access="e">
-      <summary title="Undo and redo (Alt+E)"><span class="ak">E</span>dit</summary>
+      <summary title="Undo and redo, and in Compose what can be done with notes (Alt+E)"><span class="ak">E</span>dit</summary>
       <div class="menu-panel">
         <p class="group-label">Edit</p>
         <button id="btn-undo" class="menu-item" data-key="Ctrl+Z" title="Undo (Ctrl+Z)">Undo</button>
         <button id="btn-redo" class="menu-item" data-key="Ctrl+Y" title="Redo (Ctrl+Y, Ctrl+Shift+Z)">Redo</button>
+        <button id="btn-note-cut" class="menu-item" data-mode="compose" data-key="Ctrl+X" title="Copy the chosen notes and remove them (Ctrl+X)" hidden>Cut notes</button>
+        <button id="btn-note-copy" class="menu-item" data-mode="compose" data-key="Ctrl+C" title="Copy the chosen notes, to paste them somewhere else (Ctrl+C)" hidden>Copy notes</button>
+        <button id="btn-note-paste" class="menu-item" data-mode="compose" data-key="Ctrl+V" title="Paste what was copied, from the playhead on (Ctrl+V)" hidden>Paste notes</button>
+        <button id="btn-note-duplicate" class="menu-item" data-mode="compose" data-key="Ctrl+D" title="Put a copy of the chosen notes right after them (Ctrl+D)" hidden>Duplicate notes</button>
+        <button id="btn-note-delete" class="menu-item" data-mode="compose" data-key="Delete" title="Remove the chosen notes (Delete)" hidden>Delete notes</button>
+        <button id="btn-note-all" class="menu-item" data-mode="compose" data-key="Ctrl+A" title="Choose all of the track's notes in the pattern (Ctrl+A)" hidden>Choose all notes</button>
+        <button id="btn-note-quantize" class="menu-item" data-mode="compose" data-key="Ctrl+Q" title="Move the chosen notes to the nearest rows (Ctrl+Q)" hidden>Quantize notes</button>
+        <button id="btn-note-settings" class="menu-item" data-mode="compose" data-key="Enter" title="The length, strength, slide and repeat of the chosen notes. A double-click on a note opens them too (Enter)" hidden>Note settings</button>
       </div>
     </details>
     <details class="menu" name="menu" id="menu-generate" data-access="g" data-mode="edit">
@@ -86,7 +94,7 @@
         <p class="note" id="split-info">Find the pieces first. Each one is saved as a WAV file of its own.</p>
       </div>
     </details>
-    <details class="menu" name="menu" id="menu-pattern" data-access="p" data-mode="compose" hidden>
+    <details class="menu" name="menu" id="menu-pattern" data-access="p" data-focus="pattern-name" data-mode="compose" hidden>
       <summary title="The name and length of the chosen pattern, and removing it (Alt+P)"><span class="ak">P</span>attern</summary>
       <div class="menu-panel" title="A pattern is a few bars of notes for all the tracks. The song plays patterns one after the other.">
         <p class="group-label">Pattern</p>
@@ -97,7 +105,7 @@
         <button id="btn-pattern-delete" class="menu-item" title="Remove the pattern and its notes, also from the song. The last pattern stays">Delete pattern</button>
       </div>
     </details>
-    <details class="menu" name="menu" id="menu-track" data-access="t" data-mode="compose" hidden>
+    <details class="menu" name="menu" id="menu-track" data-access="t" data-focus="track-name" data-mode="compose" hidden>
       <summary title="The name, colour and place of the chosen track, and removing it (Alt+T)"><span class="ak">T</span>rack</summary>
       <div class="menu-panel" title="A track is one instrument, with notes of its own in every pattern.">
         <p class="group-label">Track</p>
@@ -172,6 +180,7 @@
   <button id="btn-song-play" class="ic-text ic-play" title="Play the song from the playhead, or stop. In Compose, Space does it too (Ctrl+Space)">Play song</button>
   <button id="btn-song-loop" class="ic-text ic-repeat" aria-pressed="true" title="Pressed: the pattern plays round and round. Not pressed: the whole song plays">Loop pattern</button>
   <div class="tools" data-mode="compose" hidden>
+    <button id="btn-piano" class="ic-only ic-piano-keys" aria-pressed="true" title="Play with the keyboard: while this is pressed, the letters and digits play notes">Play with the keyboard</button>
     <button id="btn-record" class="ic-only ic-record" aria-pressed="false" title="Record what you play on the keyboard into the pattern, which goes round and round. Again to stop recording (Ctrl+R)">Record</button>
     <label title="Add keeps the notes that are there. Replace removes the track's old notes as the playhead passes them">Recording
       <select id="record-how">
@@ -179,7 +188,7 @@
         <option value="replace">Replace</option>
       </select>
     </label>
-    <button id="btn-metronome" class="ic-only ic-metronome" aria-pressed="true" title="Metronome: knocks on every beat while you record">Metronome</button>
+    <button id="btn-metronome" class="ic-only ic-metronome" aria-pressed="true" title="Metronome: knocks on every beat while you record. Not when the pattern is already playing as you start">Metronome</button>
     <label class="check" title="One bar of knocks before the recording starts"><input id="count-in" type="checkbox" checked> Count-in</label>
     <label class="check" title="Recorded notes start on the nearest row"><input id="quantize" type="checkbox" checked> Quantize</label>
     <span class="divider"></span>
@@ -414,7 +423,9 @@
     <section class="list grow" title="The patterns the song plays, one after the other. The same one can be there many times.">
       <div class="tool-head">
         <h2>Song</h2>
-        <button id="btn-order-add" class="ic-only ic-plus" title="Add the chosen pattern to the song, after the chosen place">Add to song</button>
+        <button id="btn-order-earlier" class="ic-only ic-caret-left" title="Move the chosen place one earlier in the song">Move earlier</button>
+        <button id="btn-order-later" class="ic-only ic-caret-right" title="Move the chosen place one later in the song">Move later</button>
+        <button id="btn-order-add" class="ic-only ic-plus" title="Add the chosen pattern last in the song">Add to song</button>
         <button id="btn-order-remove" class="ic-only ic-trash" title="Take the chosen place out of the song. The pattern itself stays">Remove from song</button>
       </div>
       <ol id="order-list"></ol>
@@ -430,6 +441,7 @@
     <p id="grid-text" class="unseen" aria-live="polite"></p>
     <div id="note-box" role="group" aria-labelledby="note-count" hidden>
       <p id="note-count" class="group-label"></p>
+      <label title="How long the notes are, in rows of the grid. Half a row is 0.5">Length (rows) <input id="note-length" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0.05" max="1000" step="1"></label>
       <label title="How hard the notes are struck: how loud they are, and how solid they look">Strength <input id="note-strength" type="range" min="5" max="100" step="1"></label>
       <span id="note-strength-text" class="unit"></span>
       <label title="While the note plays, its pitch glides this many semitones: 12 is an octave up, -12 an octave down, 0 does not glide">Slide (semitones) <input id="note-slide" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="-48" max="48" step="1"></label>

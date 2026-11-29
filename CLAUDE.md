@@ -105,6 +105,11 @@ har bara det som är dess eget.
 - **Kortkommandon finns bara i editorns `src/keys.js`**, en tabell på `shared/keys.js` som `keydown`
   frågar med `Keys.action(tabell, ev)`. En ny genväg är en rad i tabellen och en rad i hjälpens
   tangentavsnitt (`<kbd>Ctrl</kbd>+<kbd>Z</kbd>`), annars är `tests/help.test.js` rött.
+- **Ett test ställer in fönstret med `sizePage`** (`tests/helpers/app.js`), som också kontrollerar storleken: `setContentSize` gav
+  1722 × 950 när testet bad om 1707 × 912.
+- **Ett exempel i hjälpen provas i appen klick för klick** innan det skrivs (2026-11-29: Composes exempel gick inte att bygga).
+- **En meny som börjar med en ruta** får `data-focus="<rutans id>"`: rutan får fokus med texten markerad. Annars går Alt+bokstav till
+  första kommandot, som aldrig får vara en borttagning.
 - **Ingen panel eller verktygskolumn får behöva rullas** i Johns fönster (1707 × 912; John,
   2026-11-17), varken på höjden eller i bredd, och sidhuvudet är en rad. `tests/panels.e2e.test.js`
   håller det med material, namn på 80 tecken och varje fällbar grupp öppen i tur och ordning.

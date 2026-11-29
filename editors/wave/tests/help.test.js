@@ -202,6 +202,10 @@ test('a button\'s hover text names the keys that do what the button does', () =>
   assert.deepStrictEqual(Object.keys(BUTTONS).filter((id) => !named.includes(id)), []);
 });
 
+test('every key in the help says which it is', () => {
+  assert.doesNotMatch(help, /<kbd>\s*<\/kbd>/);
+});
+
 test('the help is written the way the rest of the app is: no long dashes', () => {
   assert.ok(!/—/.test(help));
 });

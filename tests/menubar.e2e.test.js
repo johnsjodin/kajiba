@@ -4,7 +4,7 @@
 // Bloom's Alt+wheel, which a menu bar must not take.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { launch } = require('./helpers/app.js');
+const { sizePage, launch } = require('./helpers/app.js');
 
 const open = (page) => page.evaluate(() => [...document.querySelectorAll('#menus details.menu')].filter((d) => d.open).map((d) => d.id));
 const focused = (page) => page.evaluate(() => document.activeElement.id || document.activeElement.tagName);
@@ -105,7 +105,7 @@ test('the menu bar: Alt and a letter, arrows, Escape, commands', async (t) => {
 
   // John, 2026-11-23: a menu's list opens right under the menu bar, not in the work area.
   await t.test('every menu opens right under its heading, inside the window, on top', async () => {
-    await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.unmaximize(); w.setContentSize(1707, 912); });
+    await sizePage(app, page);
     for (const what of ['cut', 'bloom', 'wave', 'wave F3']) { // Compose has menus of its own
       const [editor, mode] = what.split(' ');
       await page.goto('kajiba://app/editors/' + editor + '/index.html');

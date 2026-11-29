@@ -55,6 +55,10 @@
   function updateCompose() {
     button.textContent = job ? 'Cancel' : 'Render';
     button.disabled = state.busy && !job;
+    // The song cannot be changed meanwhile, so nothing looks as if it could.
+    document.body.classList.toggle('rendering', !!job);
+    for (const part of [$('song-lists'), $('lane-area'), document.querySelector('#modebar .tools')]) part.inert = !!job;
+    for (const id of ['song-beats', 'extra-delay', 'render-what', 'render-end']) $(id).disabled = !!job;
     for (const id of ['btn-song-play', 'btn-song-loop', 'btn-track-add', 'btn-pattern-add', 'btn-pattern-copy', 'btn-order-add']) $(id).disabled = state.busy;
     for (const id of ['btn-song-play', 'btn-song-loop']) $(id).hidden = !App.canPlay() && !App.isPlaying();
     App.showCompose();

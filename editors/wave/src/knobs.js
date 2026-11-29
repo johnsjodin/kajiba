@@ -17,9 +17,9 @@
   const SILENT = RANGES.mix.volume[0]; // as in the engine, the lowest level is silence
   const level = (x) => (x <= SILENT ? 'silent' : (x > 0 ? '+' : '') + x + ' dB');
   const KNOBS = {
-    volume: { range: RANGES.mix.volume, curve: 'level', digits: 1, text: level },
-    listen: { range: [SILENT, 0], curve: 'level', digits: 0, text: level }, // how loud Wave plays: in no file
-    cutoff: { range: RANGES.synth.filter.cutoff, curve: 'log', digits: 0, text: hertz },
+    volume: { range: RANGES.mix.volume, curve: 'level', digits: 1, step: 0.5, page: 3, text: level },
+    listen: { range: [SILENT, 0], curve: 'level', digits: 0, step: 1, page: 3, text: level }, // how loud Wave plays: in no file
+    cutoff: { range: RANGES.synth.filter.cutoff, curve: 'log', digits: 0, step: 1 / 12, page: 1, text: hertz }, // octaves
   };
 
   const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
@@ -34,6 +34,13 @@
     const { range: [low, high], curve, digits } = KNOBS[name];
     const p = clamp(place, 0, 1);
     const x = curve === 'log' ? low * (high / low) ** p : low + CURVES[curve][1](p) * (high - low);
+    return clamp(Number(x.toFixed(digits)), low, high);
+  }
+
+  // The value a key press gives: `way` up (1) or down (-1), a step or a page. Those of a `log` knob are octaves.
+  function stepped(name, value, way, page) {
+    const { range: [low, high], curve, digits, step, page: large } = KNOBS[name], by = way * (page ? large : step);
+    const x = curve === 'log' ? value * 2 ** by : value + by;
     return clamp(Number(x.toFixed(digits)), low, high);
   }
 
@@ -62,7 +69,7 @@
     return copy;
   }
 
-  const api = { KNOBS, MAIN, placeOf, valueAt, gainAt, textOf, get, set };
+  const api = { KNOBS, MAIN, placeOf, valueAt, gainAt, stepped, textOf, get, set };
   root.WaveKnobs = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

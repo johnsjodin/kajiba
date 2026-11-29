@@ -6,7 +6,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { launch } = require('../../../tests/helpers/app.js');
+const { sizePage, launch } = require('../../../tests/helpers/app.js');
 
 // The fixtures are not served to the app: their bytes go in through page.evaluate.
 const fixture = (name) => Array.from(fs.readFileSync(path.join(__dirname, 'fixtures', name)));
@@ -132,12 +132,7 @@ test('Cut: the keyboard on two clips', async (t) => {
     assert.match(await page.textContent('#help'), /Up and Down jump between clips/);
     // One line in John's window (as tools/shot.js sizes it), as before Up, Down
     // and Delete were added: a second line takes 17 px from the picture.
-    await app.evaluate(({ BrowserWindow }) => {
-      const win = BrowserWindow.getAllWindows()[0];
-      win.unmaximize();
-      win.setContentSize(1707, 912);
-    });
-    await page.waitForFunction(() => innerWidth >= 1700);
+    await sizePage(app, page);
     const lines = await page.evaluate(() => {
       const help = document.getElementById('help');
       const s = getComputedStyle(help);

@@ -66,19 +66,22 @@
     return list[(at + by + list.length) % list.length].id;
   }
 
+  // `chosen` with one more, or without it when it was there.
+  const toggled = (chosen, i) => (chosen.includes(i) ? chosen.filter((one) => one !== i) : [...chosen, i]);
+
   // What the notes in `chosen` are, to show beside their sliders: the first one's, and how many they are.
   function shared(notes, chosen) {
-    const { strength = 0, slide = 0, repeat = 1 } = notes[chosen[0]] || {};
-    return { count: chosen.length, strength, slide, repeat };
+    const { length = 0, strength = 0, slide = 0, repeat = 1 } = notes[chosen[0]] || {};
+    return { count: chosen.length, length, strength, slide, repeat };
   }
 
-  // Where a note is, in words: "C4, at 2.3, 4 rows, strength 80 %" (for those who do not see the grid).
+  // A note in words: "C4 at 2.3, row 1 of 4, 4 rows long, strength 80 %" (for those who do not see the grid).
   function said(note, nameOf, placeName, step) {
     const rows = Math.round((note.length / step) * 100) / 100;
-    return `${nameOf(note.key)} at ${placeName(note.start)}, ${rows} ${rows === 1 ? 'row' : 'rows'}, strength ${Math.round(note.strength * 100)} %`;
+    return `${nameOf(note.key)} at ${placeName(note.start)}, ${rows} ${rows === 1 ? 'row' : 'rows'} long, strength ${Math.round(note.strength * 100)} %`;
   }
 
-  const api = { START, lengthOf, settle, reachOf, rowFrom, rowsOfWheel, beside, shared, said };
+  const api = { START, lengthOf, settle, reachOf, rowFrom, rowsOfWheel, beside, toggled, shared, said };
   root.WaveCompose = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

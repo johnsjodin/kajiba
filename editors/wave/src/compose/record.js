@@ -8,7 +8,8 @@
     noteOn, noteOff, releaseAll, setLoop } = App;
 
   // A recording that is going on: { pattern, track, old (the notes that were there), down (the keys that are
-  // held: which step of the keyboard to what it plays), last (the tick that was heard last), count }.
+  // held: which step of the keyboard to what it plays), last (the tick that was heard last), added, removed
+  // (how many notes), said (what the status line says) }.
   let take = null;
   let starting = false;
 
@@ -38,9 +39,20 @@
       }
     }
     starting = false;
-    take = { pattern: at().pattern, track: at().track, old: new Set(App.notes()), down: new Map(), last: last === null ? at().tick : last, count: 0 };
-    setStatus('Recording. Play with the keys from Z and from Q. Press Record again (Ctrl+R) to stop recording.');
+    take = { pattern: at().pattern, track: at().track, old: new Set(App.notes()), down: new Map(), last: last === null ? at().tick : last, added: 0, removed: 0, said: '' };
+    const clicks = metronome.getAttribute('aria-pressed') === 'true';
+    take.ready = 'Recording' + (last !== null && clicks ? ', with no metronome since the pattern was already playing' : '') + '. Press Record again (Ctrl+R) to stop.';
+    sayTake(heardTick());
     App.updateUi();
+  }
+
+  // What goes on, for those who cannot hear it too: the beats that are left of the count-in, and that it records.
+  function sayTake(tick) {
+    const beats = Math.ceil(countingIn(tick) / EngineScore.PPQ - 1e-6);
+    const text = beats > 0 ? 'Counting in: ' + beats : take.ready;
+    if (text === take.said) return;
+    take.said = text;
+    setStatus(text);
   }
 
   const tryTake = ({ pattern, track }, fn) => tryChange('Record', (s) => WaveSong.setNotes(s, pattern, track, fn(WaveSong.notesOf(s, pattern, track))), { chosen: [] });
@@ -49,7 +61,7 @@
     const held = (heardFrame() - frame) / perTick();
     const length = WaveSong.patternTicks(song(), WaveSong.patternOf(song(), one.pattern));
     const note = WaveTransport.recorded({ key, strength: WaveNotes.USUAL, from: tick, held, length, step: quantum() });
-    one.count++;
+    one.added++;
     tryTake(one, (list) => [...list, note]);
   }
 
@@ -65,10 +77,15 @@
   function takeStep() {
     if (!take) return;
     const tick = heardTick();
+    sayTake(tick);
     if (countingIn(tick)) return;
     if ($('record-how').value === 'replace') {
       const passed = (note) => take.old.has(note) && WaveTransport.passed(note.start, take.last, tick);
-      if (WaveSong.notesOf(song(), take.pattern, take.track).some(passed)) tryTake(take, (list) => list.filter((note) => !passed(note)));
+      const gone = WaveSong.notesOf(song(), take.pattern, take.track).filter(passed).length;
+      if (gone) {
+        take.removed += gone;
+        tryTake(take, (list) => list.filter((note) => !passed(note)));
+      }
     }
     take.last = tick;
   }
@@ -84,13 +101,19 @@
     const ended = take;
     take = null; // nothing that happens from here on is part of it
     writeHeld(ended);
-    const { count } = ended;
     keepChange();
-    setStatus(count ? 'Recorded ' + count + (count === 1 ? ' note' : ' notes') : 'Nothing was recorded');
+    setStatus(WaveTransport.takenText(ended.added, ended.removed));
     App.updateUi();
   }
 
   const isRecording = () => !!take;
+
+  // The notes of the keys that are held, as long as they are so far: [{ key, start, length }].
+  function growing() {
+    if (!take) return [];
+    const length = App.length(), now = heardFrame();
+    return [...take.down.values()].map(({ key, tick, frame }) => WaveTransport.recorded({ key, strength: 1, from: tick, held: (now - frame) / perTick(), length, step: quantum() }));
+  }
 
   // ---------- the piano ----------
 
@@ -121,15 +144,38 @@
   const keepsLetters = (el) => NumberBox.is(el) || App.isText(el) || el instanceof HTMLSelectElement;
 
   window.addEventListener('keydown', (ev) => {
-    if (state.mode !== 'compose' || ev.ctrlKey || ev.altKey || ev.metaKey || WaveTyping.stepOf(ev.code) === null) return;
+    if (state.mode !== 'compose' || !state.piano || ev.ctrlKey || ev.altKey || ev.metaKey || WaveTyping.stepOf(ev.code) === null) return;
     if (keepsLetters(ev.target) || state.busy || document.querySelector('dialog[open]')) return;
     ev.preventDefault();
     if (!ev.repeat) keyDown(ev.code);
   });
   window.addEventListener('keyup', (ev) => { if (WaveTyping.stepOf(ev.code) !== null) keyUp(ev.code); });
 
+  // The letters and digits are a piano only while one wants them to be: a voice that writes them would play too.
+  const PIANO = 'wave:piano', piano = $('btn-piano');
+  function setPiano(on) {
+    releaseKeys();
+    state.piano = on;
+    piano.setAttribute('aria-pressed', String(on));
+    App.drawCompose();
+  }
+  try {
+    if (localStorage.getItem(PIANO) === 'off') state.piano = false;
+  } catch (err) {
+    // It is on, as it is the first time.
+  }
+  piano.setAttribute('aria-pressed', String(state.piano));
+  piano.addEventListener('click', () => {
+    setPiano(!state.piano);
+    try {
+      localStorage.setItem(PIANO, state.piano ? 'on' : 'off');
+    } catch (err) {
+      // It is as it is until Wave is closed.
+    }
+  });
+
   $('btn-record').addEventListener('click', record);
   metronome.addEventListener('click', () => metronome.setAttribute('aria-pressed', String(metronome.getAttribute('aria-pressed') !== 'true')));
 
-  Object.assign(App, { record, takeStep, takeFrom, endTake, isRecording, releaseKeys });
+  Object.assign(App, { record, takeStep, takeFrom, endTake, isRecording, growing, releaseKeys });
 })();

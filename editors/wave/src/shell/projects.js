@@ -44,6 +44,7 @@
 
   // `as` asks for the project even when there is one.
   async function saveProject(as) {
+    App.takeTyped();
     App.finish(); // also what is being typed
     if (state.busy || !canSave()) return;
     closeMenus();
