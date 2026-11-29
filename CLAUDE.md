@@ -43,7 +43,8 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   visar samma fönster, och ett hjälpfönster går aldrig vidare till en editor.
 - `tests/`: appens egna tester; `*.e2e.test.js` startar den riktiga appen under Playwright
   (`tests/helpers/app.js`).
-- `tools/shot.js`: skärmbilder av appen i Johns fönsterstorlek (1707 × 912).
+- `tools/shot.js`: skärmbilder av appen i Johns fönsterstorlek (1707 × 912). `tools/engine-load.js` och
+  `tools/engine-prints.js`: hur tung Waves ljudmotor är, och om en ändring hörs (Waves `CLAUDE.md`).
 - **Ikonen** (John, 2026-11-23): K:et ur namnet, i Science Gothic Black, i editorernas tre färger
   uppifrån (Cut, Bloom, Wave, lästa ur temat), hoptryckt till 85 % av bredden och utan luft så att den
   är lika stor som grannarna i aktivitetsfältet, på genomskinligt (hans aktivitetsfält och skrivbord är
