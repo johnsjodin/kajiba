@@ -96,7 +96,15 @@
       this.gainR = new Ramp();
       this.level = 1;
       this.pan = 0; // -1 (left) to 1
-      this.peak = 0; // the highest since the meter last read it
+      this.peakL = this.peakR = 0; // the highest on each side since the meter last read them
+    }
+
+    get peak() { return Math.max(this.peakL, this.peakR); }
+
+    // How many dB one of its effects turns down right now. 0 for one that does not.
+    downOf(id) {
+      for (let i = 0; i < this.slots.length; i++) if (this.slots[i].id === id && this.slots[i].on && this.slots[i].fx) return this.slots[i].fx.reduction || 0;
+      return 0;
     }
 
     // `heard` is false when the strip is muted, or when another one is soloed.
@@ -120,7 +128,7 @@
       for (const slot of this.slots) slot.reset();
       this.gainL.reset();
       this.gainR.reset();
-      this.peak = 0;
+      this.peakL = this.peakR = 0;
     }
 
     clear() {
@@ -144,18 +152,20 @@
       // In the middle both sides are as they are. Panned, the other side is turned down.
       const slopeL = gainL.slope(level * (pan > 0 ? Math.cos((pan * Math.PI) / 2) : 1), BLOCK);
       const slopeR = gainR.slope(level * (pan < 0 ? Math.cos((pan * Math.PI) / 2) : 1), BLOCK);
-      let l = gainL.value, r = gainR.value, { peak } = this;
+      let l = gainL.value, r = gainR.value, { peakL, peakR } = this;
       for (let i = 0; i < BLOCK; i++) {
         l += slopeL;
         r += slopeR;
         L[i] *= l;
         R[i] *= r;
-        const most = Math.max(Math.abs(L[i]), Math.abs(R[i]));
-        if (most > peak) peak = most;
+        const a = Math.abs(L[i]), b = Math.abs(R[i]);
+        if (a > peakL) peakL = a;
+        if (b > peakR) peakR = b;
       }
       gainL.done();
       gainR.done();
-      this.peak = peak;
+      this.peakL = peakL;
+      this.peakR = peakR;
     }
   }
 

@@ -25,6 +25,7 @@
       this.returns = { reverb: new Strip(rate), delay: new Strip(rate) };
       this.master = new Strip(rate);
       this.limiter = create('limiter', rate);
+      this.outL = this.outR = 0; // the highest on each side, after the limiter, since the meter last read them
       this.limiting = true;
       this.click = new Click(rate);
       this.beatsPerBar = 4;
@@ -347,10 +348,16 @@
       master.finish();
       this.recover();
       if (this.limiting) this.limiter.process(master.L, master.R, 0, BLOCK);
+      let mostL = this.outL, mostR = this.outR;
       for (let i = 0; i < BLOCK; i++) {
-        outL[i] = master.L[i] + this.clickL[i];
-        outR[i] = master.R[i] + this.clickR[i];
+        const l = master.L[i], r = master.R[i], a = Math.abs(l), b = Math.abs(r);
+        if (a > mostL) mostL = a;
+        if (b > mostR) mostR = b;
+        outL[i] = l + this.clickL[i];
+        outR[i] = r + this.clickR[i];
       }
+      this.outL = mostL;
+      this.outR = mostR;
       this.frame += BLOCK;
       if (!this.waiting) return;
       for (let i = 0; i < BLOCK; i++) {

@@ -66,7 +66,7 @@ test('the song engine in the real app', async (t) => {
       window.live.play(960, [960, 3840]);
       await new Promise((r) => setTimeout(r, 600));
       window.live.stop();
-      return window.seen.filter((at) => at.playing).map((at) => ({ ...at, peaks: [...at.peaks] }));
+      return window.seen.filter((at) => at.playing).map((at) => ({ ...at, peaks: [...at.peaks], sides: [...at.sides] }));
     });
     assert.ok(seen.length > 5);
     for (let i = 1; i < seen.length; i++) {
@@ -75,6 +75,11 @@ test('the song engine in the real app', async (t) => {
       assert.ok(Math.abs((seen[i].tick - seen[i - 1].tick) / (seen[i].frame - seen[i - 1].frame) - 1920 / 44100) < 1e-6);
     }
     assert.equal(seen[0].peaks.length, 6 + 3);
+    assert.equal(seen[0].sides.length, 2 * (6 + 3));
+    // The two sides of each strip: the louder one is its peak. Master's are after the limiter.
+    for (const { peaks, sides } of seen) for (let i = 0; i < 8; i++) assert.equal(Math.max(sides[2 * i], sides[2 * i + 1]), peaks[i]);
+    assert.ok(seen.some(({ sides }) => Math.abs(sides[0] - sides[1]) > 0.001), 'the first track is panned');
+    assert.ok(seen.every(({ sides }) => Math.max(sides[16], sides[17]) < 0.9), 'the limiter keeps it under -1 dB');
     assert.ok(seen.some((at) => at.peaks.every((p) => p > 0)));
   });
 

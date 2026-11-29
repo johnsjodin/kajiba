@@ -48,6 +48,7 @@
       this.turn = 0; // how many times play has been sent
       this.given = new Map(); // the recorded sounds it has, or is being given: each one's id to its { doc, sent (a promise) }
       this.full = false; // whether there was no room for all of them
+      this.watched = null; // the effect whose work it reports (watch)
     }
 
     open() {
@@ -90,6 +91,7 @@
       });
       stillThis();
       this.node = node; // it has warmed up, and nothing has been heard
+      if (this.watched) this.send(this.watched);
       this.volume = volume;
       node.connect(volume).connect(context.destination);
       await context.resume();
@@ -172,6 +174,12 @@
     play(from = 0, loop = null, options = {}, more = {}) { this.send({ type: 'play', turn: ++this.turn, from, loop, options, ...more }); }
     stop() { this.send({ type: 'stop' }); }
     silence() { this.send({ type: 'silence' }); }
+    // Which effect it reports the work of: its strip's place (the tracks, the returns and Master), and its id, or 'limiter'.
+    watch(place, id) {
+      if (this.watched && this.watched.place === place && this.watched.id === id) return;
+      this.watched = { type: 'watch', place, id };
+      this.send(this.watched);
+    }
     noteOn(track, id, key, strength) { this.send({ type: 'on', track, id, key, strength }); }
     noteOff(track, id) { this.send({ type: 'off', track, id }); }
   }
