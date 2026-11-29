@@ -27,7 +27,19 @@
     return '';
   }
 
-  const api = { stepOf, keyFor, octaveNext, labelFor, OCTAVES };
+  // In a drum kit the same keys play its pads, in order from the one at `first`. There are more pads than
+  // keys in a large one, so Page Up and Page Down go on by as many as a row of the keyboard plays.
+  function padFor(code, first, count) {
+    const step = stepOf(code), pad = step === null ? null : first + step;
+    return pad === null || pad >= count ? null : pad;
+  }
+  const firstNext = (first, way, count) => {
+    const next = first + way * LOWER.length;
+    return next < 0 || next >= count || (way > 0 && count - first <= STEPS.size) ? first : next;
+  };
+  const labelOfPad = (pad, first) => (pad < first ? '' : labelFor(pad - first, -1));
+
+  const api = { stepOf, padFor, firstNext, labelOfPad, keyFor, octaveNext, labelFor, OCTAVES };
   root.WaveTyping = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

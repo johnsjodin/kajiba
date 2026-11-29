@@ -72,9 +72,8 @@
     return { start: Math.max(0, start), length: Math.min(length, Math.max(step ? Math.min(step, PPQ / 16) : 1, Math.round(held))), key, strength };
   }
 
-  // What a recording did, for the status line.
-  function takenText(added, removed) {
-    const some = (n) => n + (n === 1 ? ' note' : ' notes');
+  // What a recording did, for the status line. `some` says how many notes (or hits) they are.
+  function takenText(added, removed, some) {
     if (!removed) return added ? 'Recorded ' + some(added) : 'Nothing was recorded';
     return (added ? 'Recorded ' + some(added) + ' and removed ' + some(removed) : 'Removed ' + some(removed) + ' and recorded none') + '. Undo takes it back (Ctrl+Z)';
   }

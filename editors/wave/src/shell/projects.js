@@ -1,6 +1,6 @@
 // Projects: saving all the sounds in one, and opening them again (design: "Projektmappen"). The rules are in
 // project.js and sounds.js; this asks, reads and writes.
-/* global WaveApp, KajibaProject, WaveProject, WaveSounds, WaveSong, KajibaPrints, WAV, KajibaLeave */
+/* global WaveApp, KajibaProject, WaveProject, WaveSounds, WaveSong, WaveParts, KajibaPrints, WAV, KajibaLeave */
 (function () {
   'use strict';
 
@@ -315,7 +315,9 @@
     const wrong = saved.song ? await readSong(name, work, saved.song) : null;
     if (wrong) problems.unshift(wrong);
     if ((work.sounds.length || wrong) && !WaveSounds.hasSong(work) && work.sounds.every((s) => !s.doc)) throw new Error(problems.slice(0, 2).join('; ') + (problems.length > 2 ? '; and ' + (problems.length - 2) + ' more' : '') + '.');
-    work.nextId = saved.nextId;
+    const { song, next } = WaveParts.beside(work.song, saved.nextId, WaveSounds.LAST_ID / 2);
+    if (song !== work.song) work.song = work.savedSong = work.storedSong.song = song;
+    work.nextId = next;
     work.shown = work.sounds.find((s) => s.id === saved.shown) || work.shown;
     work.marked = WaveSounds.mark(work.sounds);
     return { work, problems };

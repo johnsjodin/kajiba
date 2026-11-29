@@ -1,6 +1,6 @@
 // The song: every change to it, its undo, and where one is in it. The rules are in song.js, notes.js and
 // compose.js. Nothing else sets work.song or work.at.
-/* global WaveApp, EngineScore, WaveCompose, WaveSong, History, WaveNotes */
+/* global WaveApp, EngineScore, WaveCompose, WaveSong, History, WaveNotes, WaveLanes */
 (function () {
   'use strict';
 
@@ -20,8 +20,19 @@
   const pattern = () => WaveSong.patternOf(song(), at().pattern);
   const track = () => WaveSong.trackOf(song(), at().track);
   const length = () => WaveCompose.lengthOf(song(), at());
-  const noteLength = () => at().noteLength || step(); // of the next note that is added
+  // Whether the chosen track (or another one) is a drum kit. Its hits are changed as notes, whose key is a
+  // pad's place (song.js).
+  const isKit = (id = at().track) => WaveSong.isDrums(song(), id);
+  const noteLength = () => (isKit() ? step() : at().noteLength || step()); // of the next note that is added
   const notes = () => WaveSong.notesOf(song(), at().pattern, at().track); // of the chosen track, in the chosen pattern
+  // A track's notes as they are drawn and pointed at, in the same order (notes.js).
+  function drawnNotes(id = at().track) {
+    const list = WaveSong.notesOf(song(), at().pattern, id);
+    return isKit(id) ? WaveNotes.asHits(list, step()) : list;
+  }
+  // What a key of the chosen track is called, and how many notes (or hits) there are, in words.
+  const keyName = (key) => (isKit() ? WaveSong.padsOf(track())[key].name : WaveLanes.nameOf(key));
+  const counted = (n) => WaveCompose.counted(n, isKit());
 
   // Whatever is going on ends, and is kept: a drag, a recording, typing, a key that is held down. It is about
   // the notes, the pattern and the track there were when it began, so it ends before any of them changes.
@@ -136,6 +147,17 @@
     tryNotes(label, fn(notes()));
   }
 
+  // A sound has been edited, or that was undone: `how` gives what a song becomes (points.js). The song, and all
+  // that undo and redo can go to, follow. It is no step in the song's history: undoing the edit undoes it.
+  function followSound(how) {
+    finish();
+    const { work } = state, { limit, undo, redo } = work.songHistory;
+    const each = (one) => ({ ...one, song: how(one.song) });
+    work.songHistory = { limit, undo: undo.map(each), redo: redo.map(each) };
+    const next = how(song());
+    if (next !== song()) put(next);
+  }
+
   // One step back or forward in the song's history. Gives whether there was one.
   function moveSong(way) {
     finish();
@@ -148,5 +170,5 @@
     return true;
   }
 
-  Object.assign(App, { song, at, step, pattern, track, length, noteLength, notes, visit, changeSong, tryChange, keepChange, dropChange, changeNotes, tryNotes, nudgeNotes, finish, moveSong });
+  Object.assign(App, { song, at, step, pattern, track, length, isKit, noteLength, notes, drawnNotes, keyName, counted, followSound, visit, changeSong, tryChange, keepChange, dropChange, changeNotes, tryNotes, nudgeNotes, finish, moveSong });
 })();

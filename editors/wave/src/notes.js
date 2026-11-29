@@ -48,13 +48,14 @@
   };
 
   // Moves the chosen notes in time and pitch, all as far: the one that comes to an edge first stops them all,
-  // so that what they are together is kept. A note must start before `length`, the pattern's.
-  function move(notes, chosen, ticks, keys, length) {
+  // so that what they are together is kept. A note must start before `length`, the pattern's, and `top` is
+  // the highest key there is.
+  function move(notes, chosen, ticks, keys, length, top = KEYS[1]) {
     if (!chosen.length) return { notes, chosen };
     const mine = chosen.map((i) => notes[i]);
     const starts = mine.map((note) => note.start), pitches = mine.map((note) => note.key);
     const lowest = -Math.min(...starts), latest = Math.max(lowest, length - 1 - Math.max(...starts));
-    const time = clamp(ticks, lowest, latest), pitch = clamp(keys, KEYS[0] - Math.min(...pitches), KEYS[1] - Math.max(...pitches));
+    const time = clamp(ticks, lowest, latest), pitch = clamp(keys, KEYS[0] - Math.min(...pitches), top - Math.max(...pitches));
     return each(notes, chosen, (note) => ({ start: note.start + time, key: note.key + pitch }));
   }
 
@@ -105,7 +106,18 @@
     return paste(notes, copy(notes, chosen), first + span, length);
   }
 
-  const SAME = ['start', 'length', 'key', 'pad', 'strength', 'slide', 'repeat'];
+  // Hits as they are drawn and pointed at: each in one row, whichever rows there are, since a hit has no length.
+  // But one that is repeated is as long as its repeats take. They are in the same order.
+  const rows = new WeakMap(); // a list to { step, shown }
+  function asHits(notes, step) {
+    const known = rows.get(notes);
+    if (known && known.step === step) return known.shown;
+    const shown = notes.map((note) => (note.repeat > 1 || note.length === step ? note : { ...note, length: step }));
+    rows.set(notes, { step, shown });
+    return shown;
+  }
+
+  const SAME = ['start', 'length', 'key', 'strength', 'slide', 'repeat'];
 
   // Whether two lists have the same notes in the same order, so that nothing has been done.
   function same(a, b) {
@@ -124,7 +136,7 @@
   const floorTo = (tick, step, free) => Math.max(0, free ? Math.round(tick) : Math.floor(tick / step + 1e-9) * step);
   const roundTo = (tick, step, free) => (free ? Math.round(tick) : Math.round(tick / step) * step);
 
-  const api = { WEAKEST, USUAL, at, hit, within, add, remove, move, stretch, stronger, set, quantize, copy, paste, duplicate, same, reach, floorTo, roundTo, endOf };
+  const api = { WEAKEST, USUAL, at, hit, within, add, remove, move, stretch, stronger, set, quantize, copy, paste, duplicate, asHits, same, reach, floorTo, roundTo, endOf };
   root.WaveNotes = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

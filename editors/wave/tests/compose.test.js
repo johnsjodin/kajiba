@@ -104,7 +104,7 @@ test('two lists of notes are the same when nothing has been done, also when they
   assert.ok(Notes.same(NOTES, NOTES));
   assert.ok(Notes.same(NOTES, Notes.move(NOTES, [0], -100, 0, LENGTH).notes), 'it was at the start already');
   assert.ok(!Notes.same(NOTES, NOTES.slice(1)));
-  for (const change of [{ start: 1 }, { length: 1 }, { key: 1 }, { strength: 0.1 }, { slide: 1 }, { repeat: 2 }, { pad: 1 }]) {
+  for (const change of [{ start: 1 }, { length: 1 }, { key: 1 }, { strength: 0.1 }, { slide: 1 }, { repeat: 2 }]) {
     assert.ok(!Notes.same(NOTES, NOTES.map((n, i) => (i === 2 ? { ...n, ...change } : n))), JSON.stringify(change));
   }
 });
@@ -119,7 +119,7 @@ function song() {
 }
 
 test('one starts at the first pattern of the song, on the first track', () => {
-  assert.deepEqual(Compose.settle(song()), { pattern: 6, track: 1, place: 0, tick: 0, key: 60, chosen: [], noteLength: null, low: {} });
+  assert.deepEqual(Compose.settle(song()), { pattern: 6, track: 1, place: 0, tick: 0, key: 60, kit: false, other: 0, chosen: [], noteLength: null, low: {} });
   assert.deepEqual([Compose.settle(Song.setOrder(song(), []))].map(({ pattern, place }) => [pattern, place]), [[2, null]]);
 });
 
@@ -156,6 +156,58 @@ test('the reach of a track is the same in every pattern', () => {
   s = Song.setNotes(s, 6, 1, [note(0, 40)]);
   assert.deepEqual(Compose.reachOf(s, 1), [40, 67]);
   assert.deepEqual(Compose.reachOf(Song.setNotes(s, 2, 1, []), 1), [40, 40]);
+});
+
+// The song above with a kit, its id, and hits on its Snare and its Hat in one pattern and its Kick in the other.
+function withKit() {
+  const { song: s, id } = Song.addTrack(song(), 'drums');
+  return { s: Song.setNotes(Song.setNotes(s, 2, id, [note(0, 3), note(480, 1)]), 6, id, [note(0, 0)]), id };
+}
+
+test('the cursor is on a key in one kind of track and on a pad in the other, and each is kept', () => {
+  const { s, id } = withKit();
+  const where = ({ key, kit }) => [key, kit];
+  const synth = Compose.settle(s, undefined, { key: 72 });
+  const kit = Compose.settle(s, synth, { track: id });
+  assert.deepEqual([where(synth), where(kit)], [[72, false], [0, true]]);
+  const hat = Compose.settle(s, kit, { key: 3 });
+  assert.deepEqual([where(hat), where(Compose.settle(s, hat, { key: 99 })), where(Compose.settle(s, hat, { key: -5 }))], [[3, true], [9, true], [0, true]]);
+  const back = Compose.settle(s, hat, { track: 5 });
+  assert.deepEqual([where(back), where(Compose.settle(s, back, { track: id }))], [[72, false], [3, true]]);
+  assert.deepEqual(where(Compose.settle(s, back, { track: id, key: 5 })), [5, true]);
+  assert.deepEqual(where(Compose.settle(Song.removeTrack(s, id), hat)), [72, false], 'the kit is gone');
+  const [pad] = Song.padsOf(Song.trackOf(s, id));
+  let few = s;
+  for (const { id: other } of Song.padsOf(Song.trackOf(s, id)).slice(1)) few = Song.removePad(few, id, other);
+  assert.deepEqual([where(Compose.settle(few, hat)), Compose.highestKey(Song.trackOf(few, id)), pad.name], [[0, true], 0, 'Kick']);
+});
+
+test('the pads a narrow lane shows are those played in any pattern, or all of them', () => {
+  const { s, id } = withKit();
+  assert.deepEqual(Compose.usedPads(s, id), [0, 1, 3]);
+  const hat = Song.padsOf(Song.trackOf(s, id))[3].id;
+  assert.deepEqual(Compose.usedPads(Song.movePad(s, id, hat, 9), id), [0, 1, 9]);
+  const empty = Song.addTrack(s, 'drums');
+  assert.equal(Compose.usedPads(empty.song, empty.id).length, 10);
+});
+
+test('hits: as they are shown, in words, and carried to another kit', () => {
+  const list = [note(0, 3, 10), note(480, 1, STEP), note(960, 0, 480, 0.5, { repeat: 4 })];
+  const shown = Notes.asHits(list, STEP);
+  assert.deepEqual(shown.map((n) => n.length), [STEP, STEP, 480]);
+  assert.equal(Notes.asHits(list, STEP), shown);
+  assert.deepEqual(Notes.asHits(list, 120).map((n) => n.length), [120, 120, 480]);
+  assert.deepEqual([Notes.at(shown, 200, 3), Notes.at(shown, 1300, 0), Notes.at(Notes.asHits(list, 120), 200, 3)], [0, 2, -1]);
+  const place = (t) => Lanes.spokenPlace(t, 4, PPQ, STEP), name = (key) => ['Kick', 'Snare'][key];
+  assert.equal(Compose.said(note(480, 1), name, place, STEP, true), 'Snare at 1.1, row 3 of 4, strength 80 %');
+  assert.equal(Compose.said(list[2], name, place, STEP, true), 'Kick at 1.2, row 1 of 4, 4 times over 2 rows, strength 50 %');
+  assert.deepEqual([Compose.counted(1, true), Compose.counted(2, true), Compose.counted(1), Compose.counted(0)], ['1 hit', '2 hits', '1 note', '0 notes']);
+  const keys = (...args) => Compose.carried(list, ...args).map((n) => n.key);
+  assert.deepEqual(keys([10, 11, 12, 13], [13, 10, 11], true), [0, 2, 1]);
+  assert.deepEqual(keys([10, 11, 12, 13], [13, 10], true), [0, 1]);
+  assert.deepEqual(keys([10, 11, 12, 13], [1, 2, 3], false), [1, 0]);
+  // They are all kept in the kit when they are moved.
+  assert.deepEqual(Notes.move(list, [0, 1], 0, 5, LENGTH, 4).notes.map((n) => n.key), [4, 2, 0]);
 });
 
 test('the playhead goes from row to row, from between them to the nearest that way, and stays in the pattern', () => {
@@ -282,6 +334,12 @@ test('keys are laid out as on a piano, and the one under the mouse is found', ()
   assert.deepEqual([60, 61, 69, 0, 127].map(Lanes.nameOf), ['C4', 'C#4', 'A4', 'C-1', 'G9']);
 });
 
+test('a kit has a column for each pad, side by side, and the one under the mouse is found', () => {
+  const all = Lanes.columns([0, 3, 7], 300, 4);
+  assert.deepEqual(all.map(({ key, x, width, black }) => [key, x, width, black]), [[0, 4, 100, false], [3, 104, 100, false], [7, 204, 100, false]]);
+  assert.deepEqual([0, 4, 103.9, 104, 250, 999].map((x) => Lanes.keyAt(all, x)), [0, 0, 0, 3, 7, 7]);
+});
+
 test('rows, steps and the name of a place', () => {
   assert.equal(Lanes.perTick(4, PPQ) * PPQ, 4 * Lanes.ROW);
   for (const rows of Lanes.ROWS_PER_BEAT) assert.ok(Number.isInteger(Lanes.stepOf(rows, PPQ)), `${rows} rows`);
@@ -299,4 +357,17 @@ test('the keyboard is a piano by where its keys are', () => {
   assert.deepEqual([Typing.octaveNext(4, 1), Typing.octaveNext(8, 1), Typing.octaveNext(0, -1)], [5, 8, 0]);
   assert.deepEqual([60, 61, 72, 73, 88, 59, 89].map((k) => Typing.labelFor(k, 4)), ['Z', 'S', 'Q', '2', 'P', '', '']);
   assert.equal(Typing.stepOf('KeyX'), 2);
+});
+
+test('the same keys play the pads of a kit in order, and all of them can be reached', () => {
+  assert.deepEqual(['KeyZ', 'KeyS', 'KeyN', 'KeyJ'].map((c) => Typing.padFor(c, 0, 10)), [0, 1, 9, null]);
+  assert.deepEqual(['KeyZ', 'KeyP', 'KeyA'].map((c) => Typing.padFor(c, 12, 64)), [12, 40, null]);
+  assert.deepEqual([0, 9, 12, 28, 29].map((pad) => Typing.labelOfPad(pad, 0)), ['Z', 'N', 'Q', 'P', '']);
+  assert.deepEqual([11, 12, 40, 41].map((pad) => Typing.labelOfPad(pad, 12)), ['', 'Z', 'P', '']);
+  assert.deepEqual([Typing.firstNext(0, 1, 10), Typing.firstNext(0, 1, 29), Typing.firstNext(0, 1, 30), Typing.firstNext(12, -1, 64), Typing.firstNext(0, -1, 64)], [0, 0, 12, 0, 0]);
+  for (let count = 1; count <= 64; count++) {
+    const reached = new Set();
+    for (let first = 0, last = -1; first !== last; last = first, first = Typing.firstNext(first, 1, count)) for (let pad = 0; pad < count; pad++) if (Typing.labelOfPad(pad, first)) reached.add(pad);
+    assert.equal(reached.size, count);
+  }
 });

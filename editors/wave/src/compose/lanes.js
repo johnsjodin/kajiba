@@ -1,16 +1,17 @@
 // Compose's lanes: which there are and how wide, their heads, and when all of Compose is shown again.
-/* global WaveApp, WaveLanes, WaveCompose, WaveSong, WaveKnobs */
+/* global WaveApp, WaveLanes, WaveCompose, WaveSong, WaveParts, WaveKnobs */
 (function () {
   'use strict';
 
   const App = WaveApp;
-  const { $, state, showItems, titled, cutName, make, ICONS, song, at, visit, changeSong, tryChange, keepChange } = App;
+  const { $, state, showItems, write, titled, cutName, make, ICONS, song, at, visit, changeSong, tryChange, keepChange } = App;
 
   const area = $('lanes'), heads = $('heads');
   const PLACES = 1000; // of a slider
   const TINY = 110; // a lane narrower than this has no room for a slider (px)
 
-  // Each lane: { id, x, width, wide, low, high, keys, places (key to which of them), track }. The same ones until something they are made
+  // Each lane: { id, x, width, wide, kit, low, high, keys, places (key to which of them), track }. In a drum kit
+  // (`kit`) the keys are its pads, which the others only show those of that are played. The same ones until something they are made
   // from changes. While a note is dragged they are held still, or the keys would move under the pointer.
   let made = null, held = null;
   function lanes() {
@@ -18,11 +19,15 @@
     const s = song(), { track, low } = at(), room = area.clientWidth;
     if (made && made.tracks === s.tracks && made.patterns === s.patterns && made.track === track && made.low === low && made.room === room) return made.lanes;
     const all = WaveLanes.layout(s.tracks, track, room).map((lane) => {
+      const its = WaveSong.trackOf(s, lane.id), kit = its.kind === 'drums', edge = lane.wide ? WaveLanes.EDGE : 0;
+      const finish = (from, to, keys) => ({ ...lane, kit, low: from, high: to, keys, places: new Map(keys.map((key) => [key.key, key])), track: its });
+      if (kit) {
+        const all = WaveSong.padsOf(its).map((_, i) => i);
+        return finish(0, all.length - 1, WaveLanes.columns(lane.wide ? all : WaveCompose.usedPads(s, lane.id), lane.width - 2 * edge, edge));
+      }
       const reach = WaveCompose.reachOf(s, lane.id);
       const [from, to] = lane.wide ? WaveLanes.wideKeys(reach, Object.hasOwn(low, lane.id) ? low[lane.id] : null) : WaveLanes.narrowKeys(reach, lane.width);
-      const edge = lane.wide ? WaveLanes.EDGE : 0;
-      const keys = WaveLanes.keys(from, to, lane.width - 2 * edge, edge);
-      return { ...lane, low: from, high: to, keys, places: new Map(keys.map((key) => [key.key, key])), track: WaveSong.trackOf(s, lane.id) };
+      return finish(from, to, WaveLanes.keys(from, to, lane.width - 2 * edge, edge));
     });
     made = { tracks: s.tracks, patterns: s.patterns, track, low, room, lanes: all };
     return all;
@@ -34,15 +39,15 @@
     // The wide lane goes on showing the octaves it did, as far as it can.
     const wide = held.find((lane) => lane.wide);
     held = null;
-    visit({ low: { ...at().low, [wide.id]: wide.low } });
+    if (!wide.kit) visit({ low: { ...at().low, [wide.id]: wide.low } });
   }
 
   const wideLane = () => lanes().find((lane) => lane.wide);
 
-  // Shows other octaves in the wide lane.
+  // Shows other octaves in the wide lane. A kit has none.
   function setLow(low) {
-    const { id } = wideLane();
-    visit({ low: { ...at().low, [id]: Math.max(0, Math.min(96, low)) } });
+    const { id, kit } = wideLane();
+    if (!kit) visit({ low: { ...at().low, [id]: Math.max(0, Math.min(96, low)) } });
   }
 
   // ---------- heads ----------
@@ -123,7 +128,11 @@
     titled(name, track.name);
     // The other lanes' are not on Tab's way to the grid: Ctrl+Tab chooses another track.
     for (const part of el.querySelectorAll('button, input')) part.tabIndex = lane.wide ? 0 : -1;
-    keys.textContent = WaveLanes.nameOf(lane.low) + ' to ' + WaveLanes.nameOf(lane.high);
+    write(keys, lane.kit ? lane.keys.length + (lane.keys.length === 1 ? ' sound' : ' sounds') : WaveLanes.nameOf(lane.low) + ' to ' + WaveLanes.nameOf(lane.high));
+    el.classList.toggle('kit', lane.kit);
+    const silent = WaveParts.missing(track, state.work.sounds);
+    el.classList.toggle('silent', !!silent);
+    titled(icon, silent);
     // In a narrow lane the name has its row to itself.
     const row = lane.wide ? top : quick;
     if (mute.parentNode !== row) {
@@ -170,7 +179,7 @@
       all = false;
       // From now on the wide lane shows these octaves, or they would change with its notes.
       const wide = wideLane();
-      if (!Object.hasOwn(at().low, wide.id)) setLow(wide.low);
+      if (!wide.kit && !Object.hasOwn(at().low, wide.id)) setLow(wide.low);
       App.showLists();
       heads.style.width = WaveLanes.widthOf(lanes()) + 'px';
       showItems(heads, lanes(), head, showHead);

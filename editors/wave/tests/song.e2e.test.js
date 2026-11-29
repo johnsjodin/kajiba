@@ -302,6 +302,42 @@ test('the song in a project', async (t) => {
     assert.deepEqual([s.keys, s.project], [[60, 61, 62], 'Copy']);
   });
 
+  await t.test('a kit that plays a sound is opened as it was, and a new sound never gets an id the song has', async () => {
+    await open();
+    await sound();
+    await page.evaluate(() => {
+      const { WaveApp: App, WaveSong, WaveParts } = window;
+      App.setMode('compose');
+      App.changeSong('test', (s) => {
+        const { song, id } = WaveSong.addTrack(s, 'drums'), pads = WaveSong.padsOf(WaveSong.trackOf(song, id));
+        return WaveParts.setPadSound(WaveParts.setPadSound(song, id, pads[1].id, 1), id, pads[2].id, 7);
+      });
+    });
+    await saveNew('Kit');
+    const before = json('Kit', 'song.json');
+    await open('Kit');
+    assert.deepEqual([(await now()).unsaved, await page.evaluate(() => window.WaveApp.song())], [false, before]);
+    const used = () => page.evaluate(() => window.AudioEditor.state.work.sounds.map(({ id }) => [id, window.WaveParts.usedBy(window.WaveApp.song(), id)]));
+    await sound();
+    assert.deepEqual(await used(), [[1, 'Drums (Snare)'], [8, '']]);
+    // An id no sound ever had, and where counting would end: it is left out, and the song can be saved.
+    const pads = before.tracks[1].instrument.drums.pads;
+    pads[2].clip.sound = 1e9;
+    write('Kit', 'song.json', JSON.stringify(before));
+    await open('Kit');
+    await sound();
+    assert.deepEqual(await used(), [[1, 'Drums (Snare)'], [2, '']]);
+    await save();
+    await open('Kit');
+    await sound();
+    assert.deepEqual((await used()).map(([id]) => id), [1, 2, 3]);
+    await compose(60);
+    await save();
+    assert.equal(json('Kit', songFile('Kit')).tracks[1].instrument.drums.pads[2].clip.sound, 0);
+    await open('Kit');
+    assert.equal((await now()).unsaved, false);
+  });
+
   await t.test('leaving with a song that is not saved asks, and Save saves it', async () => {
     await open('Copy');
     await compose(35);

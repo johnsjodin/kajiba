@@ -1,11 +1,11 @@
 // Compose's pictures: the notes in their lanes, the keyboard above them, and the bars and beats beside
 // them. The playhead stands still, and everything else rolls past it.
-/* global WaveApp, EngineScore, WaveLanes, WaveSong, WaveNotes, WaveTyping */
+/* global WaveApp, EngineScore, WaveLanes, WaveSong, WaveNotes, WaveTyping, WaveSounds */
 (function () {
   'use strict';
 
   const App = WaveApp;
-  const { $, state, song, at, step, length, lanes, shownTick, heldKeys, isPlaying, isRecording, growing } = App;
+  const { $, state, song, at, step, length, lanes, drawnNotes, shownTick, heldKeys, isPlaying, isRecording, growing } = App;
   const { PPQ } = EngineScore;
 
   const HEAD = 0.32; // how far down the playhead is
@@ -65,6 +65,14 @@
   }
 
   function drawLane(lane, top, bottom) {
+    if (lane.kit) {
+      // Every other column is darker, and all of them have a line between them when there is room.
+      lane.keys.forEach((key, i) => {
+        g.fillStyle = colour(i % 2 ? 'grid-black' : 'stage');
+        g.fillRect(lane.x + key.x, top, key.width, bottom - top);
+      });
+      return;
+    }
     g.fillStyle = colour('grid-black');
     for (const key of lane.keys) if (key.black) g.fillRect(lane.x + key.x, top, key.width, bottom - top);
     g.fillStyle = colour('grid-octave');
@@ -161,7 +169,7 @@
   const cursorShown = () => byKeys && document.activeElement === grid;
 
   function drawGrid() {
-    const s = song(), here = at(), width = grid.clientWidth, height = grid.clientHeight, all = lanes();
+    const here = at(), width = grid.clientWidth, height = grid.clientHeight, all = lanes();
     // All of it, also the part of a pixel that is below the last whole one.
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.fillStyle = colour('bg');
@@ -184,7 +192,7 @@
       g.beginPath();
       g.rect(lane.x, 0, lane.width, height);
       g.clip();
-      drawNotes(lane, WaveSong.notesOf(s, here.pattern, lane.id), lane.wide ? here.chosen : []);
+      drawNotes(lane, drawnNotes(lane.id), lane.wide ? here.chosen : []);
       if (lane.wide) drawGrowing(lane);
       if (lane.wide && pointed) drawPlace(lane, pointed, false);
       if (lane.wide && cursorShown() && !isPlaying()) drawPlace(lane, { key: here.key, start: rowAt() }, true);
@@ -253,7 +261,7 @@
     const lit = new Set(lane.wide ? heldKeys() : []);
     if (isPlaying()) {
       const tick = shownTick();
-      for (const note of WaveSong.notesOf(song(), at().pattern, lane.id)) if (tick >= note.start && tick < note.start + note.length) lit.add(note.key);
+      for (const note of drawnNotes(lane.id)) if (tick >= note.start && tick < note.start + note.length) lit.add(note.key);
     }
     return lit;
   }
@@ -262,7 +270,8 @@
   let keyboardNow = '';
   function drawKeyboard(all) {
     const lit = all.map(litKeys);
-    const now = JSON.stringify([state.octave, state.piano, all.map((lane, i) => [lane.x, lane.width, lane.low, lane.high, lane.wide, lane.track.colour, ...lit[i]])]);
+    const now = JSON.stringify([state.octave, state.firstPad, state.piano,
+      all.map((lane, i) => [lane.x, lane.width, lane.low, lane.high, lane.wide, lane.track.colour, lane.kit ? lane.keys.map((key) => padName(lane, key)) : 0, ...lit[i]])]);
     if (now === keyboardNow) return;
     keyboardNow = now;
     const height = keyboard.clientHeight, short = height * 0.6;
@@ -271,31 +280,79 @@
     k.fillRect(0, 0, keyboard.clientWidth, height);
     k.textAlign = 'center';
     all.forEach((lane, i) => {
-      const white = lane.keys[0].width, roomy = lane.wide && white >= ROOMY, small = Math.max(9, Math.min(11, Math.floor(white * 0.7)));
-      for (const black of [false, true]) {
-        for (const key of lane.keys) {
-          if (key.black !== black) continue;
-          const on = lit[i].has(key.key), x = lane.x + key.x;
-          k.fillStyle = on ? trackColour(lane.track) : colour(black ? 'key-black' : 'key-white');
-          if (black) k.fillRect(x, 0, key.width, short);
-          else k.fillRect(x + 0.5, 0, key.width - 1, height);
-          if (!lane.wide) continue;
-          k.fillStyle = colour(on ? 'on-track' : black ? 'on-key-black' : 'on-key-white');
-          const typed = roomy && state.piano ? WaveTyping.labelFor(key.key, state.octave) : '', isC = key.key % 12 === 0;
-          if (isC) {
-            k.font = '600 ' + small + 'px ' + colour('font');
-            k.fillText(WaveLanes.nameOf(key.key), x + key.width / 2, height - 5);
-          }
-          if (!typed) continue;
-          k.font = small + 'px ' + colour('font');
-          k.fillText(typed, x + key.width / 2, black ? short - 6 : height - (isC ? 18 : 5));
-        }
-      }
+      if (lane.kit) drawPads(lane, lit[i], height);
+      else drawKeys(lane, lit[i], height, short);
       if (!lane.wide) return;
       k.fillStyle = trackColour(lane.track);
       k.fillRect(lane.x, 0, EDGE, height);
       k.fillRect(lane.x + lane.width - EDGE, 0, EDGE, height);
     });
+  }
+
+  function drawKeys(lane, lit, height, short) {
+    const white = lane.keys[0].width, roomy = lane.wide && white >= ROOMY, small = Math.max(9, Math.min(11, Math.floor(white * 0.7)));
+    for (const black of [false, true]) {
+      for (const key of lane.keys) {
+        if (key.black !== black) continue;
+        const on = lit.has(key.key), x = lane.x + key.x;
+        k.fillStyle = on ? trackColour(lane.track) : colour(black ? 'key-black' : 'key-white');
+        if (black) k.fillRect(x, 0, key.width, short);
+        else k.fillRect(x + 0.5, 0, key.width - 1, height);
+        if (!lane.wide) continue;
+        k.fillStyle = colour(on ? 'on-track' : black ? 'on-key-black' : 'on-key-white');
+        const typed = roomy && state.piano ? WaveTyping.labelFor(key.key, state.octave) : '', isC = key.key % 12 === 0;
+        if (isC) {
+          k.font = '600 ' + small + 'px ' + colour('font');
+          k.fillText(WaveLanes.nameOf(key.key), x + key.width / 2, height - 5);
+        }
+        if (!typed) continue;
+        k.font = small + 'px ' + colour('font');
+        k.fillText(typed, x + key.width / 2, black ? short - 6 : height - (isC ? 18 : 5));
+      }
+    }
+  }
+
+  // The pads of a kit, with their names when there is room: across when they fit, or else down.
+  const padName = (lane, { key }) => WaveSong.padsOf(lane.track)[key].name;
+  const PAD_FONT = 11; // px
+  function drawPads(lane, lit, height) {
+    const { width } = lane.keys[0], typed = lane.wide && state.piano;
+    k.font = PAD_FONT + 'px ' + colour('font');
+    const across = lane.keys.every((key) => k.measureText(padName(lane, key)).width <= width - 4);
+    for (const key of lane.keys) {
+      const on = lit.has(key.key), x = lane.x + key.x, name = padName(lane, key), middle = x + key.width / 2;
+      k.fillStyle = on ? trackColour(lane.track) : colour('panel-2');
+      k.fillRect(x + (width > 4 ? 0.5 : 0), 0, width - (width > 4 ? 1 : 0), height);
+      if (width < PAD_FONT + 2) continue;
+      k.fillStyle = colour(on ? 'on-track' : 'text');
+      const label = typed && across ? WaveTyping.labelOfPad(key.key, state.firstPad) : '';
+      if (across) {
+        k.fillText(name, middle, label ? 19 : height / 2 + 4);
+        if (!on) k.fillStyle = colour('muted');
+        k.fillText(label, middle, height - 8);
+        continue;
+      }
+      k.save();
+      k.beginPath();
+      k.rect(x, 0, width, height);
+      k.clip();
+      k.translate(middle + PAD_FONT / 2 - 2, height - 3);
+      k.rotate(-Math.PI / 2);
+      k.textAlign = 'left';
+      k.fillText(shortened(name, height - 6), 0, 0);
+      k.restore();
+    }
+  }
+
+  // A name that fits in so many pixels, cut in its middle.
+  function shortened(name, room) {
+    if (k.measureText(name).width <= room) return name;
+    const [first, last] = WaveSounds.nameParts(name);
+    for (let n = first.length - 1; n > 0; n--) {
+      const cut = first.slice(0, n) + '…' + last.slice(-2);
+      if (k.measureText(cut).width <= room) return cut;
+    }
+    return name.slice(0, 1);
   }
 
   grid.addEventListener('focus', () => {

@@ -1,10 +1,10 @@
 // Edit: the sounds that are open, as a row of tabs above the wave, and as a list for when there are many.
-/* global WaveApp, WaveSounds, KajibaLeave */
+/* global WaveApp, WaveSounds, WaveParts, KajibaLeave */
 (function () {
   'use strict';
 
   const App = WaveApp;
-  const { $, state, project, setStatus, make: el, showSound, setDoc, removeSound } = App;
+  const { $, state, project, setStatus, write, titled, make: el, showSound, setDoc, removeSound } = App;
 
   const row = $('tabs');
   const list = $('sound-list');
@@ -70,6 +70,10 @@
     else $('wave-wrap').removeAttribute('aria-labelledby');
     // The one that had the focus is gone.
     if (hadFocus && !row.contains(document.activeElement)) (inRow ? parts.tab : $('menu-file').firstElementChild).focus();
+    const used = WaveParts.usedBy(state.work.song, shown.id);
+    write($('used-by'), used);
+    titled($('used-by-group'), used ? 'Used by ' + used + '. A change to the sound is heard there too. Make a Duplicate to change on its own' : '');
+    $('used-by-group').hidden = !used;
     showList();
   }
 
@@ -123,6 +127,11 @@
   // project, with all the sounds.)
   async function closeSound(sound) {
     if (state.busy || !state.work.sounds.includes(sound)) return;
+    const used = WaveParts.usedBy(state.work.song, sound.id);
+    if (used) {
+      setStatus(sound.name + ' is used by ' + used + '. Choose another sound there first, in Sound (F4).', true);
+      return;
+    }
     const goOn = await KajibaLeave.settle({
       unsaved: () => WaveSounds.changed(sound), save: () => App.saveProject(false),
       title: 'Save changes before closing ' + sound.name + '?',

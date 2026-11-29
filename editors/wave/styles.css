@@ -105,6 +105,8 @@ main { flex: 1; display: flex; gap: 1px; min-height: 0; background: var(--seam);
 /* A name for a screen reader only: the list shows the name of a sound, which says what it is. */
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 #sound-list { flex: none; width: 150px; height: 34px; border: 0; border-left: 1px solid var(--seam); }
+#used-by-group { margin-left: auto; min-width: 0; padding: 0 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); }
+#used-by { font-weight: 500; color: var(--text); }
 #btn-duplicate { flex: none; height: 34px; padding: 0 12px; background: none; border: 0; border-left: 1px solid var(--seam); }
 #btn-duplicate:hover:not(:disabled) { background: var(--hover); }
 /* Inside: the row cuts off what is outside. */
@@ -226,6 +228,7 @@ footer.error { color: #ff8f8f; }
 .list.grow { flex: 1 1 0; min-height: 0; }
 .list .tool-head { padding: 2px 6px 2px 10px; min-height: 34px; flex: none; }
 .list h2 { margin: 0; font-size: 14px; font-weight: 500; color: var(--muted); }
+.list .tool-head > .ic { color: var(--muted); }
 .list ul, .list ol { list-style: none; margin: 0; padding: 0; min-height: 0; overflow-y: auto; }
 .list li { display: flex; }
 .list li button { height: auto; background: none; border: 0; text-align: left; }
@@ -274,6 +277,10 @@ footer.error { color: #ff8f8f; }
 .lane-head .top { font-size: 13px; }
 .lane-head .top .ic { width: 15px; height: 15px; color: var(--track); }
 .lane-head.tiny .top .ic { display: none; }
+/* A track with a sound that is missing: it is said in words too, in the list and as a hover text. */
+.lane-head.silent .top .ic { color: var(--cursor); }
+#track-list li.silent small { color: var(--cursor); }
+.lane-head.kit .octave { display: none; }
 .lane-head .keys { color: var(--muted); font-size: 12px; white-space: nowrap; }
 .lane-head .spacer { min-width: 0; }
 .lane-head button { width: 24px; height: 24px; padding: 0; flex: none; background: none; border: 0; color: var(--muted); font-size: 13px; font-weight: 600; }

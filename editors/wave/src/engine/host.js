@@ -45,7 +45,7 @@
       this.volume = null;
       this.loudness = 1; // how much it is turned down, from 0 to 1 (setVolume)
       this.turn = 0; // how many times play has been sent
-      this.given = new Map(); // the recorded sounds it has, or is being given: each one's id to its doc
+      this.given = new Map(); // the recorded sounds it has, or is being given: each one's id to its { doc, sent (a promise) }
     }
 
     open() {
@@ -116,32 +116,34 @@
 
     // The recorded sounds the song plays, as [{ id, doc }], where a doc ({ sr, chs }) is never changed in place.
     // Those that are new or others than before are made ready and sent, and the rest are taken away. A note
-    // that plays one before it has come is silent. Gives a promise that all of them have been sent.
+    // that plays one before it has come is silent. Gives a promise that all of them have been sent, also those
+    // an earlier call began with.
     setSounds(all) {
       const { node, given } = this;
       if (!node) return Promise.resolve();
       const sounds = EngineSong.soundsWithRoom(all.map(({ id, doc }) => ({ id, doc, chs: doc.chs })));
       if (sounds.length < all.length) this.onError(EngineSong.NO_ROOM);
-      const ids = new Set(sounds.map(({ id }) => id)), jobs = [];
+      const ids = new Set(sounds.map(({ id }) => id));
       for (const id of [...given.keys()]) {
         if (ids.has(id)) continue;
         given.delete(id);
         this.send({ type: 'sound', id, sound: null });
       }
       for (const { id, doc } of sounds) {
-        if (given.get(id) === doc) continue;
-        given.set(id, doc);
+        if (given.has(id) && given.get(id).doc === doc) continue;
+        const mine = { doc, sent: null };
+        given.set(id, mine);
         // It may be changed again, or taken away, meanwhile.
-        const wanted = () => this.node === node && given.get(id) === doc;
-        jobs.push(prepare(doc, wanted).then((sound) => {
+        const wanted = () => this.node === node && given.get(id) === mine;
+        mine.sent = prepare(doc, wanted).then((sound) => {
           if (sound && wanted()) this.send({ type: 'sound', id, sound }, EngineRecorded.buffersOf(sound));
         }, (err) => {
           if (!wanted()) return;
           given.delete(id); // it can be tried again
           this.onError('A sound could not be made ready: ' + err.message);
-        }));
+        });
       }
-      return Promise.all(jobs);
+      return Promise.all([...given.values()].map(({ sent }) => sent));
     }
 
     setScore(song, order) {

@@ -1,0 +1,323 @@
+'use strict';
+// Drum kits and samplers in the real app: the drum lane, playing and recording it, and the sounds the song
+// plays as they are edited, closed and missing. (Test apps are silent: main/main.js.)
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { launch, answerDialogs } = require('../../../tests/helpers/app.js');
+const composePage = require('./compose-page.js');
+
+const STEP = 240;
+
+test('drum kits and samplers in the real app', async (t) => {
+  const { app, page, errors } = await launch();
+  t.after(() => app.close());
+  await answerDialogs(app, {});
+  await page.click('#open-wave');
+  await page.waitForURL('**/editors/wave/index.html');
+  await page.waitForFunction(() => window.AudioEditor);
+  const { now, keysOf, spot, click, drag, fresh } = composePage(page);
+  const setSong = async (fn, arg) => { await page.evaluate(([code, value]) => { const change = new Function('s', 'W', 'v', 'return (' + code + ')(s, W, v)'); window.WaveApp.changeSong('test', (s) => change(s, window, value)); }, [fn.toString(), arg]); return now(); };
+  const pads = () => page.evaluate(() => window.WaveSong.padsOf(window.WaveApp.track()).map(({ id, name, clip, moved }) => ({ id, name, clip, moved })));
+  // A new song in Compose, with a kit chosen.
+  const withKit = async () => {
+    await fresh();
+    await page.evaluate(() => window.AudioEditor.setMode('compose'));
+    await page.click('#btn-add-drums');
+    return now();
+  };
+  // A sound in the project's list, `seconds` long. Gives its id. Edit shows it.
+  const sound = (name, seconds = 1) => page.evaluate(([file, n]) => window.AudioEditor.setDoc([Float32Array.from({ length: n }, (_, i) => 0.5 * Math.sin(i / 20))], 44100, file).id, [name, seconds * 44100]);
+
+  await t.test('a kit is added with its sounds, and a click turns a hit on and off', async () => {
+    let s = await withKit();
+    assert.deepEqual([s.tracks, s.status, s.at.kit, s.at.key], [['Synth', 'Drums'], 'Added Drums', true, 0]);
+    assert.equal(await page.evaluate(() => window.WaveApp.wideLane().keys.length), 10);
+    assert.equal(await page.isVisible('.lane-head.wide .octave'), false);
+    assert.match(await page.textContent('.lane-head.wide .keys'), /10 sounds/);
+    await click(1, 4 * STEP + 60);
+    s = await now();
+    assert.deepEqual([keysOf(s), s.undo, s.at.key], [[[4 * STEP, 1, STEP]], 2, 1]);
+    await click(1, 4 * STEP + 60);
+    s = await now();
+    assert.deepEqual([keysOf(s), s.undo], [[], 3]);
+    // Two clicks in a row, as quick as a double-click: on and off, and no box.
+    const { x, y } = await spot(3, 100);
+    await page.mouse.dblclick(x, y);
+    s = await now();
+    assert.deepEqual([keysOf(s), await page.isVisible('#note-box')], [[], false]);
+    await click(3, 100);
+    await click(3, 100, { button: 'right' });
+    assert.deepEqual(keysOf(await now()), []);
+    assert.match(await page.getAttribute('#grid', 'title'), /add a hit, or remove it/);
+  });
+
+  await t.test('a hit is in one row whichever rows there are, and can be dragged to another sound but not out of the kit', async () => {
+    await withKit();
+    await click(0, 60);
+    await page.keyboard.press('+');
+    let s = await now();
+    await click(0, 3 * 160 + 20); // six rows per beat: another row than the hit's own
+    s = await now();
+    assert.deepEqual(keysOf(s).map(([start]) => start), [0, 480]);
+    await page.keyboard.press('-');
+    await now();
+    await drag([0, 60], [9, 60 + STEP]);
+    s = await now();
+    assert.deepEqual(keysOf(s)[0].slice(0, 2), [STEP, 9]);
+    assert.equal(s.notes.length, 2, 'a drag removes nothing');
+    const shift = async (from, to) => { await page.keyboard.down('Shift'); await drag(from, to); await page.keyboard.up('Shift'); };
+    await shift([9, STEP + 60], [9, 4 * STEP]);
+    s = await now();
+    assert.ok(s.notes[0].strength < 0.7, String(s.notes[0].strength));
+    assert.equal(s.notes.length, 2);
+    // Both are chosen and moved as far as the one at the edge can go.
+    await page.keyboard.press('Control+A');
+    await page.keyboard.press('ArrowRight');
+    assert.deepEqual(keysOf(await now()).map(([, key]) => key), [9, 0]);
+    await page.keyboard.press('ArrowLeft');
+    assert.deepEqual(keysOf(await now()).map(([, key]) => key), [9, 0], 'the other one is at the other edge');
+    await page.keyboard.press('Shift+ArrowRight');
+    s = await now();
+    assert.deepEqual([keysOf(s).map(([, key]) => key), s.status], [[9, 0], 'A drum kit has no octaves. Left and Right go to the sound beside.']);
+    await page.keyboard.press('Shift+ArrowDown');
+    s = await now();
+    assert.match(s.status, /A drum sounds to its end/);
+    assert.ok(s.notes.every((n) => n.length <= STEP));
+  });
+
+  await t.test('hits are chosen with Ctrl, repeated in their box without a slide, and said by the sound\'s name', async () => {
+    await withKit();
+    await click(1, 60);
+    await click(3, 60);
+    await page.keyboard.down('Control');
+    await click(1, 60);
+    await page.keyboard.up('Control');
+    let s = await now();
+    assert.deepEqual([s.notes.length, s.at.chosen], [2, [0]]);
+    await page.keyboard.press('F6');
+    await now();
+    assert.equal(await page.textContent('#grid-text'), 'Snare at 1.1, row 1 of 4, strength 80 %, chosen');
+    await page.keyboard.press('Enter');
+    assert.equal(await page.isVisible('#note-box'), true);
+    assert.deepEqual([await page.textContent('#note-count'), await page.isVisible('#note-slide'), await page.isVisible('#note-repeat')], ['1 hit', false, true]);
+    await page.fill('#note-repeat', '4');
+    await page.fill('#note-length', '2');
+    await page.keyboard.press('Enter');
+    s = await now();
+    assert.deepEqual([s.notes[0].repeat, s.notes[0].length], [4, 2 * STEP]);
+    assert.equal(await page.textContent('#grid-text'), 'Snare at 1.1, row 1 of 4, 4 times over 2 rows, strength 80 %, chosen');
+    await page.keyboard.press('Shift+ArrowDown');
+    assert.equal((await now()).notes[0].length, 3 * STEP, 'what is repeated has a length');
+    await page.keyboard.press('Shift+ArrowUp');
+    // The cursor, and Insert as a click.
+    await page.keyboard.press('Escape');
+    for (let i = 0; i < 12; i++) await page.keyboard.press('ArrowRight');
+    s = await now();
+    assert.equal(s.at.key, 9, 'it stays in the kit');
+    assert.match(await page.textContent('#grid-text'), /^Tom low at 1\.1, row 1 of 4, empty$/);
+    await page.keyboard.press('Insert');
+    assert.equal((await now()).notes.length, 3);
+    await page.keyboard.press('Insert');
+    assert.equal((await now()).notes.length, 2);
+    // A synth has its box as before, and its own cursor.
+    await page.keyboard.press('Control+Shift+Tab');
+    s = await now();
+    assert.deepEqual([s.at.kit, s.at.key], [false, 60]);
+    await page.keyboard.press('Insert');
+    await page.keyboard.press('Enter');
+    assert.equal(await page.isVisible('#note-slide'), true);
+    await page.keyboard.press('Escape');
+  });
+
+  await t.test('copied hits go by their sounds in their kit and by their places in another, and never to a synth', async () => {
+    await withKit();
+    await click(1, 60);
+    await click(3, STEP + 60);
+    await page.keyboard.press('Control+A');
+    await page.keyboard.press('Control+C');
+    assert.equal((await now()).status, 'Copied 2 hits');
+    const all = await pads();
+    await setSong((s, W, [hat, snare]) => W.WaveSong.removePad(W.WaveSong.movePad(s, W.WaveApp.at().track, hat, 0), W.WaveApp.at().track, snare), [all[3].id, all[1].id]);
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('End');
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Control+V');
+    let s = await now();
+    assert.match(s.status, /^Pasted 1 hit, but not 1 hit on sounds this kit does not have$/);
+    assert.equal(s.notes[s.at.chosen[0]].key, 0, 'the hat is first now');
+    await page.click('#btn-add-drums');
+    await now();
+    await page.keyboard.press('Control+V');
+    s = await now();
+    assert.deepEqual([s.notes.map((n) => n.key), s.status], [[1, 3], 'Pasted 2 hits']);
+    await page.locator('#track-list .pick').first().click();
+    await now();
+    await page.keyboard.press('Control+V');
+    s = await now();
+    assert.deepEqual([s.notes.length, s.status], [0, 'Those are drum hits, so they can only be pasted in a drum kit.']);
+    await page.keyboard.press('Home');
+    await now();
+    await click(60, 60);
+    await page.keyboard.press('Control+C');
+    assert.equal((await now()).status, 'Copied 1 note');
+    await page.locator('#track-list .pick').last().click();
+    await now();
+    await page.keyboard.press('Control+V');
+    s = await now();
+    assert.deepEqual([s.notes.length, s.status], [2, 'Those are notes, so they cannot be pasted in a drum kit.']);
+  });
+
+  await t.test('the letters play the kit\'s sounds in order, also the last ones of a large kit, and they are recorded', async () => {
+    let s = await withKit();
+    const held = () => page.evaluate(() => window.WaveApp.heldKeys());
+    await page.keyboard.down('KeyS');
+    assert.deepEqual(await held(), [1]);
+    await page.keyboard.up('KeyS');
+    await page.keyboard.down('KeyQ');
+    assert.deepEqual(await held(), [], 'there are only ten');
+    await page.keyboard.up('KeyQ');
+    await page.keyboard.press('PageUp');
+    assert.match((await now()).status, /already play the last sounds/);
+    await setSong((song, W) => { let out = song; for (let i = 0; i < 25; i++) out = W.WaveSong.addPad(out, W.WaveApp.at().track).song; return out; });
+    await page.keyboard.press('PageUp');
+    assert.match((await now()).status, /^Z now plays Pad 3, and the keys after it/);
+    await page.keyboard.down('KeyZ');
+    assert.deepEqual(await held(), [12]);
+    await page.keyboard.up('KeyZ');
+    await page.keyboard.press('PageDown');
+    await page.keyboard.press('Control+Z');
+
+    await page.uncheck('#count-in');
+    await page.click('#btn-record');
+    await page.waitForFunction(() => window.WaveApp.isRecording() && window.WaveApp.heardTick() > 300);
+    await page.keyboard.down('KeyD');
+    await page.waitForFunction((tick) => window.WaveApp.heardTick() > tick, 1400);
+    await page.keyboard.up('KeyD');
+    await page.click('#btn-record');
+    s = await now();
+    assert.equal(s.status, 'Recorded 1 hit');
+    assert.deepEqual(s.notes.map(({ key, length, start }) => [key, length, start % STEP]), [[3, STEP, 0]]);
+    await page.keyboard.press('Space');
+    await page.check('#count-in');
+  });
+
+  await t.test('a kit and a sampler play what is in the song, and Render has the same sounds', async () => {
+    await withKit();
+    const id = await sound('tone.wav');
+    await page.evaluate(() => window.AudioEditor.setMode('compose'));
+    await setSong((s, W, one) => {
+      const kit = W.WaveApp.at().track, made = W.WaveSong.addTrack(s, 'sampler');
+      let song = W.WaveParts.addZone(made.song, made.id, one).song;
+      song = W.WaveSong.setNotes(song, song.patterns[0].id, made.id, [{ start: 0, length: 960, key: 60, strength: 1 }]);
+      return W.WaveSong.changeTrack(song, kit, (track) => ({ mix: { ...track.mix, mute: true } }));
+    }, id);
+    const peakOf = async () => {
+      await page.click('#menu-song > summary');
+      await page.selectOption('#render-what', 'pattern');
+      await page.click('#btn-render');
+      await page.waitForFunction(() => window.AudioEditor.state.mode === 'edit' && !window.AudioEditor.state.busy);
+      const peak = await page.evaluate(() => { let p = 0; for (const x of window.AudioEditor.state.doc.chs[0]) p = Math.max(p, Math.abs(x)); return p; });
+      await page.evaluate(() => window.AudioEditor.setMode('compose'));
+      return peak;
+    };
+    assert.ok((await peakOf()) > 0.02);
+    // Live: the sampler's strip moves.
+    await page.evaluate(() => {
+      const { live } = window.WaveApp, send = live.onAt;
+      window.loudest = 0;
+      live.onAt = (at) => { window.loudest = Math.max(window.loudest, at.peaks[2]); send(at); };
+    });
+    await page.keyboard.press('Space');
+    await page.waitForFunction(() => window.loudest > 0.02);
+    await page.keyboard.press('Space');
+    assert.deepEqual(await page.evaluate(() => [...window.WaveApp.live.given.keys()].length), 1);
+  });
+
+  await t.test('a sound that is edited takes its places in the song with it, and undo brings the very same song back', async () => {
+    await withKit();
+    const id = await sound('tone.wav');
+    await page.evaluate(() => window.AudioEditor.setMode('compose'));
+    await setSong((s, W, one) => {
+      const kit = W.WaveApp.at().track, [, snare] = W.WaveSong.padsOf(W.WaveSong.trackOf(s, kit));
+      return W.WaveSong.changePad(W.WaveParts.setPadSound(s, kit, snare.id, one), kit, snare.id, (pad) => ({ clip: { ...pad.clip, start: 10000, end: 30000 } }));
+    }, id);
+    // A step that undo can go back to has places in the sound too.
+    await setSong((s) => ({ ...s, tempo: 99 }));
+    const places = async () => { const [, { clip, moved }] = await pads(); return [clip.start, clip.end, moved]; };
+    const given = () => page.evaluate(() => [...window.WaveApp.live.given.values()][0].doc === window.AudioEditor.state.work.sounds[0].doc);
+    const first = await page.evaluate(() => { window.firstSong = window.WaveApp.song(); return window.firstSong.tempo; });
+    assert.equal(first, 99);
+    await page.keyboard.press('F2');
+    assert.match(await page.textContent('#used-by-group'), /^Used by: Drums \(Snare\)$/);
+    assert.match(await page.getAttribute('#used-by-group', 'title'), /heard there too/);
+    const idle = () => page.waitForFunction(() => !window.AudioEditor.state.busy);
+    const edits = [
+      ['Delete before it', async () => { await page.evaluate(() => window.AudioEditor.select(0, 4000)); await page.click('#btn-delete'); }, [6000, 26000, false]],
+      ['Delete its start', async () => { await page.evaluate(() => window.AudioEditor.select(9000, 12000)); await page.click('#btn-delete'); }, [9000, 27000, true]],
+      ['Keep a part', async () => { await page.evaluate(() => window.AudioEditor.select(5000, 35000)); await page.click('#btn-crop'); }, [5000, 25000, false]],
+      ['Reverse', async () => { await page.evaluate(() => window.AudioEditor.select(3, 3)); await page.click('#btn-reverse'); }, [14100, 34100, false]],
+      ['Insert silence', async () => { await page.evaluate(() => window.AudioEditor.select(0, 0)); await page.fill('#silence-seconds', '1'); await page.click('#btn-insert-silence'); }, [54100, 74100, false]],
+      ['Length', async () => { await page.evaluate(() => window.AudioEditor.select(0, 0)); await page.uncheck('#len-keep-pitch'); await page.fill('#len-percent', '200'); await page.click('#btn-length'); }, [20000, 60000, false]],
+      ['Seamless loop', async () => { await page.evaluate(() => window.AudioEditor.select(0, 0)); await page.fill('#loop-seconds', '0.5'); await page.click('#btn-seamless'); }, [10000, 22050, true]],
+      ['Fade in', async () => { await page.evaluate(() => window.AudioEditor.select(0, 44100)); await page.click('#btn-fade-in'); }, [10000, 30000, false]],
+      ['Echo that rings out', async () => { await page.click('#btn-echo'); }, [10000, 30000, false]],
+    ];
+    for (const [name, act, after] of edits) {
+      await page.evaluate(() => { const { state } = window.AudioEditor; window.before = state.doc; });
+      await act();
+      await page.waitForFunction(() => window.AudioEditor.state.doc !== window.before);
+      await idle();
+      assert.deepEqual(await places(), after, name);
+      assert.equal(await given(), true, name + ': the engine has it as it is now');
+      await page.keyboard.press('Control+Z');
+      assert.deepEqual(await places(), [10000, 30000, false], name);
+      assert.equal(await page.evaluate(() => window.WaveApp.song() === window.firstSong), true, name);
+      await page.keyboard.press('Control+Y');
+      assert.deepEqual(await places(), after, name + ', again');
+      await page.keyboard.press('Control+Z');
+      assert.equal(await given(), true, name);
+    }
+    // Undo in Compose while the sound is edited: the song one comes back to fits it.
+    await page.evaluate(() => { window.before = window.AudioEditor.state.doc; window.AudioEditor.select(0, 4000); });
+    await page.click('#btn-delete');
+    await page.waitForFunction(() => window.AudioEditor.state.doc !== window.before);
+    await idle();
+    await page.keyboard.press('F3');
+    await page.keyboard.press('Control+Z');
+    assert.deepEqual([(await now()).tempo, await places()], [120, [6000, 26000, false]]);
+    await page.keyboard.press('F2');
+    await page.keyboard.press('Control+Z');
+    assert.deepEqual(await places(), [10000, 30000, false]);
+  });
+
+  await t.test('a sound the song uses cannot be closed until another is used there, and one that is missing is said', async () => {
+    await withKit();
+    const id = await sound('crack.wav'), other = await sound('other.wav');
+    await setSong((s, W, one) => { const kit = W.WaveApp.at().track; return W.WaveParts.setPadSound(s, kit, W.WaveSong.padsOf(W.WaveSong.trackOf(s, kit))[1].id, one); }, id);
+    await page.evaluate(() => { for (const s of window.AudioEditor.state.work.sounds) s.savedDoc = s.doc; });
+    await page.click('#tabs .sound-tab >> nth=0');
+    await page.keyboard.press('Control+w');
+    const count = () => page.evaluate(() => window.AudioEditor.state.work.sounds.length);
+    let s = await now();
+    assert.deepEqual([await count(), s.status], [2, 'crack.wav is used by Drums (Snare). Choose another sound there first, in Sound (F4).']);
+    await page.keyboard.press('F3');
+    assert.equal(await page.isVisible('#track-list li.silent'), false);
+    // A sound the project does not have: its save was interrupted, or the song is from somewhere else.
+    await setSong((song, W, gone) => { const kit = W.WaveApp.at().track; return W.WaveParts.setPadSound(song, kit, W.WaveSong.padsOf(W.WaveSong.trackOf(song, kit))[1].id, gone); }, other + 50);
+    assert.equal(await page.textContent('#track-list li.silent small'), 'No sound');
+    assert.match(await page.getAttribute('#track-list li.silent .pick', 'title'), /^These have no sound: Snare\./);
+    assert.equal(await page.getAttribute('.lane-head.silent .top .ic', 'title'), 'These have no sound: Snare');
+    await click(1, 60);
+    await page.keyboard.press('Space');
+    s = await now();
+    assert.equal(s.playing, true, 'the rest is heard');
+    await page.keyboard.press('Space');
+    await page.keyboard.press('F2');
+    assert.equal(await page.isVisible('#used-by-group'), false);
+    await page.keyboard.press('Control+w');
+    await page.waitForFunction(() => window.AudioEditor.state.work.sounds.length === 1);
+  });
+
+  assert.deepEqual(errors, []);
+});

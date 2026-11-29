@@ -1,5 +1,6 @@
 // Where one is in a song, as rules: { pattern, track (their ids), place (in the song's order, or null), tick
-// (in the pattern), key (of the keyboard's cursor), chosen (the chosen notes, as places in the list of the
+// (in the pattern), key (of the keyboard's cursor: in a kit a pad's place), kit (whether it is one) and other
+// (what it was on the other kind of track), chosen (the chosen notes, as places in the list of the
 // track's notes), noteLength (how long the next note is: as the one that was added, clicked or given another
 // length last; null is a row), low: { track id: the lowest key its wide lane shows } }. Nothing is changed in place. It
 // is no part of the song: changing it is no change to undo or save. No browser APIs.
@@ -7,12 +8,13 @@
   'use strict';
 
   const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
-  const { patternOf, trackOf, patternTicks, notesOf } = need('WaveSong', './song.js');
+  const { patternOf, trackOf, patternTicks, notesOf, isDrums, padsOf } = need('WaveSong', './song.js');
   const { reach } = need('WaveNotes', './notes.js');
 
-  const START = { pattern: null, track: null, place: null, tick: 0, key: 60, chosen: [], noteLength: null, low: {} };
+  const START = { pattern: null, track: null, place: null, tick: 0, key: 60, kit: false, other: 0, chosen: [], noteLength: null, low: {} };
   const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 
+  const highestKey = (track) => (track.kind === 'drums' ? padsOf(track).length - 1 : 127);
   const lengthOf = (song, at) => patternTicks(song, patternOf(song, at.pattern));
 
   // `at`, changed, as it can be in `song`: what is gone gives way to what is there, and the chosen notes are
@@ -27,6 +29,11 @@
       next.place = place < 0 ? null : place;
     }
     next.tick = clamp(next.tick, 0, lengthOf(song, next) - 1);
+    if (isDrums(song, next.track) !== next.kit) {
+      next.kit = !next.kit;
+      [next.key, next.other] = ['key' in change ? change.key : next.other, next.key];
+    }
+    next.key = clamp(next.key, 0, highestKey(trackOf(song, next.track)));
     const moved = next.pattern !== at.pattern || next.track !== at.track, count = notesOf(song, next.pattern, next.track).length;
     if (moved && !('chosen' in change)) next.chosen = [];
     if (next.chosen.some((i) => i >= count)) next.chosen = [];
@@ -48,6 +55,20 @@
       high = Math.max(high, found[1]);
     }
     return low > high ? null : [low, high];
+  }
+
+  // The places of a kit's pads that are played in any pattern, or of all its pads when none are.
+  const hitPads = new WeakMap(); // a list of hits to the ids of its pads
+  function usedPads(song, id) {
+    const used = new Set();
+    for (const { hits } of song.patterns) {
+      const list = hits[id];
+      if (!list) continue;
+      if (!hitPads.has(list)) hitPads.set(list, new Set(list.map((hit) => hit.pad)));
+      for (const pad of hitPads.get(list)) used.add(pad);
+    }
+    const pads = padsOf(trackOf(song, id)), places = pads.map((_, i) => i);
+    return used.size ? places.filter((i) => used.has(pads[i].id)) : places;
   }
 
   // The start of the row above (-1) or below (1) a tick, inside the pattern. `rows` is how many.
@@ -75,13 +96,25 @@
     return { count: chosen.length, length, strength, slide, repeat };
   }
 
-  // A note in words: "C4 at 2.3, row 1 of 4, 4 rows long, strength 80 %" (for those who do not see the grid).
-  function said(note, nameOf, placeName, step) {
-    const rows = Math.round((note.length / step) * 100) / 100;
-    return `${nameOf(note.key)} at ${placeName(note.start)}, ${rows} ${rows === 1 ? 'row' : 'rows'} long, strength ${Math.round(note.strength * 100)} %`;
+  const counted = (n, kit) => n + (kit ? ' hit' : ' note') + (n === 1 ? '' : 's');
+
+  // A note in words: "C4 at 2.3, row 1 of 4, 4 rows long, strength 80 %" (for those who do not see the grid). A
+  // hit has no length of its own, but what is repeated takes some time.
+  function said(note, nameOf, placeName, step, kit = false) {
+    const rows = Math.round((note.length / step) * 100) / 100, span = rows + (rows === 1 ? ' row' : ' rows');
+    const times = note.repeat > 1 ? ', ' + note.repeat + ' times' + (kit ? ' over ' + span : '') : '';
+    return `${nameOf(note.key)} at ${placeName(note.start)}${kit ? '' : ', ' + span + ' long'}${times}, strength ${Math.round(note.strength * 100)} %`;
   }
 
-  const api = { START, lengthOf, settle, reachOf, rowFrom, rowsOfWheel, beside, toggled, shared, said };
+  // Copied hits, for the kit they are put in. `from` and `to` are the ids of the pads of the two kits, then and
+  // now. In the kit they were copied in they go by their pads, also when those have been moved. In another
+  // kit they go by their places. What has no pad there is left out.
+  function carried(copied, from, to, same) {
+    const key = (note) => (same ? to.indexOf(from[note.key]) : note.key < to.length ? note.key : -1);
+    return copied.map((note) => ({ ...note, key: key(note) })).filter((note) => note.key >= 0);
+  }
+
+  const api = { START, highestKey, lengthOf, settle, reachOf, usedPads, rowFrom, rowsOfWheel, beside, toggled, shared, counted, said, carried };
   root.WaveCompose = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

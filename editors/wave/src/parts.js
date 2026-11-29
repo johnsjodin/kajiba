@@ -25,6 +25,22 @@
   const ids = (song, every) => new Set(song.tracks.flatMap((track) => usesOf(track).filter((use) => every || use.plays).map((use) => use.sound)));
   const highest = (song) => [...ids(song, true)].reduce((most, id) => Math.max(most, id), 0);
 
+  // A song that has been opened, beside sounds whose next id is `next`. The next one must also come after every
+  // id the song has: one that is not there (its save was interrupted, or its files are gone) would otherwise
+  // be another sound one day. An id far past any that is used (over `most`) is left out, or there
+  // would soon be none left. Gives { song, next }.
+  function beside(song, next, most) {
+    const wild = new Set([...ids(song, true)].filter((id) => id >= next && id > most));
+    if (wild.size) {
+      const fix = (clip) => (wild.has(clip.sound) ? { ...clip, sound: 0 } : clip);
+      for (const track of song.tracks) {
+        song = padsOf(track).reduce((s, pad) => changePad(s, track.id, pad.id, () => ({ clip: fix(pad.clip) })), song);
+        if (zonesOf(track).length) song = changeZones(song, track.id, (zones) => zones.map(fix));
+      }
+    }
+    return { song, next: Math.max(next, highest(song) + 1) };
+  }
+
   // The recorded sounds the engine needs to play a song, of those that are open, as [{ id, doc }].
   function played(song, sounds) {
     const heard = ids(song, false);
@@ -93,7 +109,7 @@
     });
   }
 
-  const api = { zonesOf, changeZone, ids, highest, played, usedBy, missing, setPadSound, setZoneSound, addZone, removeZone, setEdge };
+  const api = { zonesOf, changeZone, ids, highest, beside, played, usedBy, missing, setPadSound, setZoneSound, addZone, removeZone, setEdge };
   root.WaveParts = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

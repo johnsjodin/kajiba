@@ -84,6 +84,12 @@
     return out;
   }
 
+  // The same for a drum kit: a column for each of these pads (their places in the kit), all as wide.
+  function columns(places, width, from = 0) {
+    const each = width / places.length;
+    return places.map((key, i) => ({ key, x: from + i * each, width: each, black: false }));
+  }
+
   // The keys at a place across them, the one on top (a black one) first. Past an edge, the last one there.
   function keysAt(all, x) {
     const inside = all.filter((k) => x >= k.x && x < k.x + k.width).sort((a, b) => b.black - a.black);
@@ -115,7 +121,7 @@
     return placeName(tick, beatsPerBar, ppq) + (on && rows === 1 ? '' : (on ? ', row ' : ', after row ') + (row + 1) + ' of ' + rows);
   }
 
-  const api = { WIDE, NARROW, GAP, EDGE, ROW, ROWS_PER_BEAT, isBlack, nameOf, layout, widthOf, narrowKeys, wideKeys, lowFor, keys, keysAt, keyAt, perTick, stepOf, rowsNext, placeName, spokenPlace };
+  const api = { WIDE, NARROW, GAP, EDGE, ROW, ROWS_PER_BEAT, isBlack, nameOf, layout, widthOf, narrowKeys, wideKeys, lowFor, keys, columns, keysAt, keyAt, perTick, stepOf, rowsNext, placeName, spokenPlace };
   root.WaveLanes = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

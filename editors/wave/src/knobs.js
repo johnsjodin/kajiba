@@ -16,10 +16,12 @@
   const hertz = (x) => (x >= 1000 ? (x / 1000).toFixed(x >= 10000 ? 1 : 2) + ' kHz' : Math.round(x) + ' Hz');
   const SILENT = RANGES.mix.volume[0]; // as in the engine, the lowest level is silence
   const level = (x) => (x <= SILENT ? 'silent' : (x > 0 ? '+' : '') + x + ' dB');
+  const semitones = (x) => (x > 0 ? '+' : '') + x + ' st';
   const KNOBS = {
     volume: { range: RANGES.mix.volume, curve: 'level', digits: 1, step: 0.5, page: 3, text: level },
     listen: { range: [SILENT, 0], curve: 'level', digits: 0, step: 1, page: 3, text: level }, // how loud Wave plays: in no file
     cutoff: { range: RANGES.synth.filter.cutoff, curve: 'log', digits: 0, step: 1 / 12, page: 1, text: hertz }, // octaves
+    tune: { range: RANGES.drums.tune, curve: 'even', digits: 0, step: 1, page: 12, text: semitones },
   };
 
   const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
@@ -56,6 +58,8 @@
   // where its value is in the track.
   const MAIN = {
     synth: { name: 'Cutoff', knob: 'cutoff', path: ['instrument', 'synth', 'filter', 'cutoff'] },
+    sampler: { name: 'Cutoff', knob: 'cutoff', path: ['instrument', 'sampler', 'filter', 'cutoff'] },
+    drums: { name: 'Tune', knob: 'tune', path: ['instrument', 'drums', 'tune'] },
   };
 
   const get = (thing, path) => path.reduce((part, key) => part[key], thing);

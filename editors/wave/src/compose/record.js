@@ -1,13 +1,13 @@
 // The computer's keyboard as a piano (typing.js), and recording what one plays.
-/* global WaveApp, EngineScore, WaveSong, WaveTransport, WaveNotes, WaveTyping, NumberBox */
+/* global WaveApp, EngineScore, WaveSong, WaveTransport, WaveNotes, WaveTyping, WaveCompose, NumberBox */
 (function () {
   'use strict';
 
   const App = WaveApp;
-  const { $, state, setStatus, song, at, step, visit, tryChange, keepChange, playSong, stopSong, isPlaying, isLooping, heardFrame, perTick, heardTick, countingIn,
+  const { $, state, setStatus, song, at, step, track, isKit, visit, tryChange, keepChange, playSong, stopSong, isPlaying, isLooping, heardFrame, perTick, heardTick, countingIn,
     noteOn, noteOff, releaseAll, setLoop } = App;
 
-  // A recording that is going on: { pattern, track, old (the notes that were there), down (the keys that are
+  // A recording that is going on: { pattern, track, kit (whether that is one), old (the notes that were there), down (the keys that are
   // held: which step of the keyboard to what it plays), last (the tick that was heard last), added, removed
   // (how many notes), said (what the status line says) }.
   let take = null;
@@ -39,7 +39,7 @@
       }
     }
     starting = false;
-    take = { pattern: at().pattern, track: at().track, old: new Set(App.notes()), down: new Map(), last: last === null ? at().tick : last, added: 0, removed: 0, said: '' };
+    take = { pattern: at().pattern, track: at().track, kit: isKit(), old: new Set(App.notes()), down: new Map(), last: last === null ? at().tick : last, added: 0, removed: 0, said: '' };
     const clicks = metronome.getAttribute('aria-pressed') === 'true';
     take.ready = 'Recording' + (last !== null && clicks ? ', with no metronome since the pattern was already playing' : '') + '. Press Record again (Ctrl+R) to stop.';
     sayTake(heardTick());
@@ -60,7 +60,7 @@
   function write(one, { key, tick, frame }) {
     const held = (heardFrame() - frame) / perTick();
     const length = WaveSong.patternTicks(song(), WaveSong.patternOf(song(), one.pattern));
-    const note = WaveTransport.recorded({ key, strength: WaveNotes.USUAL, from: tick, held, length, step: quantum() });
+    const note = { ...WaveTransport.recorded({ key, strength: WaveNotes.USUAL, from: tick, held, length, step: quantum() }), ...(isKit(one.track) ? { length: step() } : {}) };
     one.added++;
     tryTake(one, (list) => [...list, note]);
   }
@@ -102,7 +102,7 @@
     take = null; // nothing that happens from here on is part of it
     writeHeld(ended);
     keepChange();
-    setStatus(WaveTransport.takenText(ended.added, ended.removed));
+    setStatus(WaveTransport.takenText(ended.added, ended.removed, (n) => WaveCompose.counted(n, ended.kit)));
     App.updateUi();
   }
 
@@ -110,7 +110,7 @@
 
   // The notes of the keys that are held, as long as they are so far: [{ key, start, length }].
   function growing() {
-    if (!take) return [];
+    if (!take || take.kit) return [];
     const length = App.length(), now = heardFrame();
     return [...take.down.values()].map(({ key, tick, frame }) => WaveTransport.recorded({ key, strength: 1, from: tick, held: (now - frame) / perTick(), length, step: quantum() }));
   }
@@ -118,7 +118,7 @@
   // ---------- the piano ----------
 
   function keyDown(code) {
-    const place = WaveTyping.stepOf(code), key = WaveTyping.keyFor(code, state.octave);
+    const place = WaveTyping.stepOf(code), key = isKit() ? WaveTyping.padFor(code, state.firstPad, WaveSong.padsOf(track()).length) : WaveTyping.keyFor(code, state.octave);
     if (key === null) return;
     const tick = take ? heardTick() : null;
     if (take && WaveTransport.isRecorded(-countingIn(tick), quantum())) take.down.set(place, { key, tick, frame: heardFrame() });

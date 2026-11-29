@@ -1,5 +1,5 @@
 // Edit: the tools in the panels and the menus.
-/* global WaveApp, Len, DSP, Params, FX, Keys, NumberBox */
+/* global WaveApp, WavePoints, Len, DSP, Params, FX, Keys, NumberBox */
 (function () {
   'use strict';
 
@@ -80,7 +80,7 @@
       .then((done) => { if (done) { $('pitch-semitones').value = 0; $('pitch-slider').value = 0; } });
   });
 
-  $('btn-reverse').addEventListener('click', () => editRange('Reverse', DSP.reverse));
+  $('btn-reverse').addEventListener('click', () => editRange('Reverse', DSP.reverse, WavePoints.reversed));
   $('btn-fade-in').addEventListener('click', () => editRange('Fade in', (seg) => DSP.fade(seg, true)));
   $('btn-fade-out').addEventListener('click', () => editRange('Fade out', (seg) => DSP.fade(seg, false)));
 
@@ -105,14 +105,14 @@
   function deleteSelection() {
     if (!state.sel) return;
     const { s, e } = state.sel;
-    edit('Delete', () => ({ chs: DSP.deleteRange(state.doc.chs, s, e), sel: null, cursor: s }));
+    edit('Delete', () => ({ chs: DSP.deleteRange(state.doc.chs, s, e), sel: null, cursor: s, moves: WavePoints.removed(s, e) }));
   }
 
   $('btn-delete').addEventListener('click', deleteSelection);
   $('btn-crop').addEventListener('click', () => {
     if (!state.sel) return;
     const { s, e } = state.sel;
-    edit('Keep selection', () => ({ chs: DSP.crop(state.doc.chs, s, e), sel: null, cursor: 0 })).then((done) => { if (done) zoomFit(); });
+    edit('Keep selection', () => ({ chs: DSP.crop(state.doc.chs, s, e), sel: null, cursor: 0, moves: WavePoints.kept(s, e, 0, len()) })).then((done) => { if (done) zoomFit(); });
   });
 
   // ---------- silence, loop, channels ----------
@@ -168,12 +168,14 @@
   $('btn-trim').addEventListener('click', () => {
     const db = field('trim-db', -90, -6, 'The silence level');
     if (db === null) return;
+    let bounds = null;
     editRange('Trim silence', (seg) => {
+      bounds = FX.soundBounds(seg, db);
       const out = FX.trimSilence(seg, db);
       if (!out[0].length) throw new Error('nothing but silence here.');
       if (out[0].length === seg[0].length) throw new Error('no silence at the ends to trim.');
       return out;
-    });
+    }, (s, e) => WavePoints.kept(s + bounds.s, s + bounds.e, s, e));
   });
 
   $('btn-insert-silence').addEventListener('click', () => {
@@ -182,7 +184,7 @@
     const at = state.sel ? state.sel.s : state.cursor;
     const n = Math.round(seconds * state.doc.sr);
     if (refuseSize(len() + n)) return;
-    edit('Insert silence', () => ({ chs: FX.insertSilence(state.doc.chs, at, n), sel: { s: at, e: at + n }, cursor: at }));
+    edit('Insert silence', () => ({ chs: FX.insertSilence(state.doc.chs, at, n), sel: { s: at, e: at + n }, cursor: at, moves: WavePoints.added(at, n) }));
   });
 
   $('btn-mute').addEventListener('click', () => { if (state.sel) editRange('Mute', FX.mute); });
@@ -197,7 +199,8 @@
       setStatus('The crossfade can be at most half the sound: ' + (most / state.doc.sr).toFixed(2) + ' seconds here.', true);
       return;
     }
-    editRange('Seamless loop', (seg) => FX.seamlessLoop(seg, fade));
+    // Its end is blended into its start, and is gone.
+    editRange('Seamless loop', (seg) => FX.seamlessLoop(seg, fade), (s, e, n) => WavePoints.removed(s + n, e));
   });
 
   // The channels are the whole file's, so these never work on the selection alone.
@@ -362,7 +365,7 @@
     const at = state.sel ? state.sel.s : state.cursor;
     edit('Insert ' + genLabel(), () => {
       const segs = state.doc.chs.map(() => sound.slice());
-      return { chs: DSP.replaceRange(state.doc.chs, at, at, segs), sel: { s: at, e: at + sound.length }, cursor: at };
+      return { chs: DSP.replaceRange(state.doc.chs, at, at, segs), sel: { s: at, e: at + sound.length }, cursor: at, moves: WavePoints.added(at, sound.length) };
     });
   });
 

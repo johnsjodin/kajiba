@@ -1,25 +1,25 @@
 // Compose's shortcuts (what each action in keys.js does), the box with the chosen notes' strength, slide
 // and repeat, and what is said to those who do not see the grid.
-/* global WaveApp, EngineScore, WaveNotes, WaveCompose, WaveTyping, WaveLanes, WaveKeys */
+/* global WaveApp, EngineScore, WaveSong, WaveNotes, WaveCompose, WaveTyping, WaveLanes, WaveKeys */
 (function () {
   'use strict';
 
   const App = WaveApp;
-  const { $, state, setStatus, song, at, step, length, notes, visit, keepChange, changeNotes, tryNotes, nudgeNotes, toggleSong, playStart, silence, record, setRows, wideLane, setLow, numberBox,
+  const { $, state, setStatus, song, at, step, length, track, isKit, notes, drawnNotes, keyName, counted, visit, keepChange, changeNotes, tryNotes, nudgeNotes, toggleSong, playStart, silence, record, setRows, wideLane, setLow, numberBox,
     rowAt, headY, noteLength, cancelDrag } = App;
   const { PPQ } = EngineScore;
 
-  let clip = []; // the notes that were copied last
+  // What was copied last: the notes, and the track they were in with its pads' ids when it is a kit.
+  let clip = { notes: [], kit: false, track: 0, pads: [] };
 
-  const some = (n) => n + (n === 1 ? ' note' : ' notes');
-
-  const CHOOSE = 'Choose a note first: click it, or drag a box round several with Ctrl held.';
+  const padIds = () => WaveSong.padsOf(track()).map((pad) => pad.id);
+  const choose = () => setStatus(isKit() ? 'Choose a hit first: click it with Ctrl held, or drag a box round several with Ctrl held.' : 'Choose a note first: click it, or drag a box round several with Ctrl held.');
 
   // Moves the chosen notes. When the cursor is on the only one, it goes along (but not while it plays, where the
   // playhead has its own way).
   function moveChosen(ticks, semitones) {
     const { chosen } = at(), along = chosen.length === 1 && cursorNote() === chosen[0] && !App.isPlaying();
-    nudgeNotes('Move notes', (list) => WaveNotes.move(list, chosen, ticks, semitones, length()));
+    nudgeNotes('Move notes', (list) => WaveNotes.move(list, chosen, ticks, semitones, length(), WaveCompose.highestKey(track())));
     if (along) visit({ key: notes()[chosen[0]].key, tick: notes()[chosen[0]].start });
   }
 
@@ -34,21 +34,30 @@
       moveChosen(0, semitones);
       return;
     }
-    const key = Math.min(127, Math.max(0, at().key + semitones)), lane = wideLane();
+    const key = Math.min(WaveCompose.highestKey(track()), Math.max(0, at().key + semitones)), lane = wideLane();
     // The lane goes along when the cursor would leave it.
     const low = key < lane.low ? key : key > lane.high ? key - 24 : null;
-    visit({ key, ...(low === null ? {} : { low: { ...at().low, [lane.id]: Math.floor(low / 12) * 12 } }) });
+    visit({ key, ...(low === null || isKit() ? {} : { low: { ...at().low, [lane.id]: Math.floor(low / 12) * 12 } }) });
   }
 
   const bar = () => song().beatsPerBar * PPQ;
   const goBar = (by) => visit({ tick: by < 0 ? Math.max(0, Math.ceil(at().tick / bar()) - 1) * bar() : Math.min(length() / bar() - 1, Math.floor(at().tick / bar()) + 1) * bar() });
 
-  // The next note is as long as these (the first of them).
-  function stretch(rows) {
-    nudgeNotes('Change length', (list) => WaveNotes.stretch(list, at().chosen, rows * step(), step()));
-    visit({ noteLength: notes()[at().chosen[0]].length });
+  function octave(way) {
+    if (isKit()) setStatus('A drum kit has no octaves. Left and Right go to the sound beside.');
+    else across(12 * way);
   }
-  const cursorNote = () => WaveNotes.at(notes(), at().tick, at().key);
+
+  // The next note is as long as these (the first of them). A hit has no length, but its repeats take some time.
+  function stretch(rows) {
+    if (isKit() && !at().chosen.some((i) => notes()[i].repeat > 1)) {
+      setStatus('A drum sounds to its end. Only repeated hits have a length: how long the repeats take (press Enter to repeat them).');
+      return;
+    }
+    nudgeNotes('Change length', (list) => WaveNotes.stretch(list, at().chosen, rows * step(), step()));
+    if (!isKit()) visit({ noteLength: notes()[at().chosen[0]].length });
+  }
+  const cursorNote = () => WaveNotes.at(drawnNotes(), at().tick, at().key);
 
   // The key that moved them has come up, or another window has taken the keys: that was one undo step.
   window.addEventListener('keyup', (ev) => { if (ev.key.startsWith('Arrow') && !(ev.target instanceof HTMLInputElement)) keepChange(); });
@@ -64,7 +73,7 @@
   // Chooses the note at the cursor too, or not any more.
   function chooseMore() {
     const there = cursorNote();
-    if (there < 0) setStatus('There is no note at the cursor.');
+    if (there < 0) setStatus('There is no ' + (isKit() ? 'hit' : 'note') + ' at the cursor.');
     else visit({ chosen: WaveCompose.toggled(at().chosen, there) });
   }
 
@@ -72,34 +81,48 @@
   function remove() {
     const there = App.cursorShown() ? cursorNote() : -1, gone = at().chosen.length ? at().chosen : there >= 0 ? [there] : [];
     if (gone.length) changeNotes('Remove notes', (list) => WaveNotes.remove(list, gone));
-    else setStatus(CHOOSE);
+    else choose();
   }
 
   function copy() {
     const { chosen } = at();
     if (!chosen.length) {
-      setStatus(CHOOSE);
+      choose();
       return false;
     }
-    clip = WaveNotes.copy(notes(), chosen);
-    setStatus('Copied ' + some(clip.length));
+    clip = { notes: WaveNotes.copy(notes(), chosen), kit: isKit(), track: at().track, pads: padIds() };
+    setStatus('Copied ' + counted(clip.notes.length));
     return true;
   }
 
   function cut() {
     if (!copy()) return;
     changeNotes('Cut', (list) => WaveNotes.remove(list, at().chosen));
-    setStatus('Cut ' + some(clip.length));
+    setStatus('Cut ' + counted(clip.notes.length));
   }
 
   function paste() {
-    if (!clip.length) return;
-    if (changeNotes('Paste', (list) => WaveNotes.paste(list, clip, rowAt(), length()))) setStatus('Pasted ' + some(at().chosen.length));
+    if (!clip.notes.length) return;
+    if (clip.kit !== isKit()) {
+      setStatus(clip.kit ? 'Those are drum hits, so they can only be pasted in a drum kit.' : 'Those are notes, so they cannot be pasted in a drum kit.', true);
+      return;
+    }
+    const copied = clip.kit ? WaveCompose.carried(clip.notes, clip.pads, padIds(), clip.track === at().track) : clip.notes;
+    const left = clip.notes.length - copied.length;
+    if (!copied.length) setStatus('This drum kit does not have those sounds.', true);
+    else if (changeNotes('Paste', (list) => WaveNotes.paste(list, copied, rowAt(), length()))) setStatus('Pasted ' + counted(at().chosen.length) + (left ? ', but not ' + counted(left) + ' on sounds this kit does not have' : ''), left > 0);
     else setStatus('There is no room for what was copied after the playhead.', true);
   }
 
   function setOctave(way) {
     App.releaseKeys();
+    if (isKit()) {
+      const pads = padIds().length, next = WaveTyping.firstNext(state.firstPad, way, pads);
+      setStatus(next === state.firstPad ? 'The keys from Z already play ' + (way > 0 ? 'the last' : 'the first') + ' sounds of this kit' : 'Z now plays ' + keyName(next) + ', and the keys after it the sounds after that');
+      state.firstPad = next;
+      App.drawCompose();
+      return;
+    }
     state.octave = WaveTyping.octaveNext(state.octave, way);
     setStatus('The keys from Z play octave ' + state.octave);
     // The lane goes along, so that one sees the keys one plays.
@@ -108,8 +131,8 @@
     App.drawCompose();
   }
 
-  const onChosen = (label, fn) => () => { if (at().chosen.length) changeNotes(label, fn); else setStatus(CHOOSE); };
-  const longer = (rows) => () => { if (at().chosen.length) stretch(rows); else setStatus(CHOOSE); };
+  const onChosen = (label, fn) => () => { if (at().chosen.length) changeNotes(label, fn); else choose(); };
+  const longer = (rows) => () => { if (at().chosen.length) stretch(rows); else choose(); };
 
   // Lets go of one thing at a time, and at last of all that sounds.
   function escape() {
@@ -124,8 +147,8 @@
     later: () => up(1),
     lower: () => across(-1),
     higher: () => across(1),
-    octaveLower: () => across(-12),
-    octaveHigher: () => across(12),
+    octaveLower: () => octave(-1),
+    octaveHigher: () => octave(1),
     shorter: longer(-1),
     longer: longer(1),
     barUp: () => goBar(-1),
@@ -167,7 +190,7 @@
     if (!at().chosen.length) {
       const there = cursorNote();
       if (there < 0) {
-        setStatus(CHOOSE);
+        choose();
         return;
       }
       visit({ chosen: [there] });
@@ -205,21 +228,22 @@
     const { count, strength: hard } = shared();
     if (!box.hidden) {
       const percent = Math.round(hard * 100);
-      $('note-count').textContent = some(count);
+      $('note-count').textContent = counted(count);
+      $('note-slide').closest('label').hidden = isKit(); // a drum does not slide
       strength.value = String(percent);
       $('note-strength-text').textContent = percent + ' %';
       placeBox();
     }
     for (const id of ['cut', 'copy', 'duplicate', 'delete', 'quantize', 'settings']) $('btn-note-' + id).disabled = !count || state.busy;
-    $('btn-note-paste').disabled = !clip.length || state.busy;
+    $('btn-note-paste').disabled = !clip.notes.length || state.busy;
     $('btn-note-all').disabled = !list.length || state.busy;
     if (document.activeElement !== $('grid')) return;
     const place = (t) => WaveLanes.spokenPlace(t, song().beatsPerBar, PPQ, step());
-    const say = (note) => WaveCompose.said(note, WaveLanes.nameOf, place, step());
+    const say = (note) => WaveCompose.said(note, keyName, place, step(), isKit());
     const there = cursorNote();
-    const text = count > 1 ? some(count) + ' chosen'
+    const text = count > 1 ? counted(count) + ' chosen'
       : count ? say(list[chosen[0]]) + ', chosen'
-        : there >= 0 ? say(list[there]) : WaveLanes.nameOf(key) + ' at ' + place(tick) + ', empty';
+        : there >= 0 ? say(list[there]) : keyName(key) + ' at ' + place(tick) + ', empty';
     if ($('grid-text').textContent !== text) $('grid-text').textContent = text;
   }
 

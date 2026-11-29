@@ -1,13 +1,13 @@
 // Compose's left side: the tracks, the patterns and the song's order.
-/* global WaveApp, WaveSong */
+/* global WaveApp, WaveSong, WaveParts */
 (function () {
   'use strict';
 
   const App = WaveApp;
-  const { $, setStatus, showItems, write, titled, cutName, make, song, at, track, pattern, visit, changeSong } = App;
+  const { $, state, setStatus, showItems, write, titled, cutName, make, song, at, track, pattern, visit, changeSong } = App;
 
   const tracks = $('track-list'), patterns = $('pattern-list'), order = $('order-list');
-  const ICONS = { synth: 'ic-wave-sawtooth' };
+  const ICONS = { synth: 'ic-wave-sawtooth', sampler: 'ic-piano-keys', drums: 'ic-metronome' };
   const barsOf = (p) => p.bars + (p.bars === 1 ? ' bar' : ' bars');
 
   // A list is one stop for Tab: its chosen row. The arrows go from there to the others and choose them.
@@ -50,8 +50,10 @@
     const [pick, show] = li.children, [icon, name] = pick.children, isChosen = t.id === at().track;
     icon.className = 'ic ' + ICONS[t.kind];
     cutName(name.children[0], t.name);
-    write(name.children[1], WaveSong.KINDS[t.kind]);
-    titled(pick, t.name + ': click to choose it, play it and make its lane the wide one');
+    const silent = WaveParts.missing(t, state.work.sounds);
+    write(name.children[1], silent ? 'No sound' : WaveSong.KINDS[t.kind]);
+    li.classList.toggle('silent', !!silent);
+    titled(pick, (silent ? silent + '. ' : '') + t.name + ': click to choose it, play it and make its lane the wide one');
     choose(li, pick, isChosen);
     li.style.setProperty('--track', `var(--track-${t.colour})`);
     li.classList.toggle('unshown', !t.visible);
@@ -194,7 +196,7 @@
     }
   }
 
-  $('btn-track-add').addEventListener('click', () => add('Add track', 'track', (s) => WaveSong.addTrack(s, 'synth')));
+  for (const kind of Object.keys(WaveSong.KINDS)) $('btn-add-' + kind).addEventListener('click', () => add('Add track', 'track', (s) => WaveSong.addTrack(s, kind)));
   $('btn-pattern-add').addEventListener('click', () => add('Add pattern', 'pattern', (s) => WaveSong.addPattern(s, at().pattern)));
   $('btn-pattern-copy').addEventListener('click', () => add('Copy pattern', 'pattern', (s) => WaveSong.addPattern(s, at().pattern, true)));
   $('btn-order-add').addEventListener('click', () => {

@@ -1,12 +1,12 @@
 // Playing the song, and notes by hand, with the live engine (engine/host.js). The engine has the song and
 // plays its notes by itself: this only tells it what has changed, and shows where one hears that it is
 // (transport.js).
-/* global WaveApp, EngineHost, WaveSong, WaveTransport, WaveSounds, WaveCompose, WaveNotes */
+/* global WaveApp, EngineHost, WaveParts, WaveSong, WaveTransport, WaveSounds, WaveCompose, WaveNotes */
 (function () {
   'use strict';
 
   const App = WaveApp;
-  const { $, state, setStatus, song, at, track } = App;
+  const { $, state, setStatus, song, at, track, isKit } = App;
 
   const DELAY = 'wave:extra-delay'; // ms, for headphones the browser knows too little about; no part of a song
 
@@ -23,6 +23,7 @@
   // Tells the engine what has changed in the song. Its notes are sent only while they are played.
   function sendSong() {
     if (!live.node) return true;
+    sendSounds();
     if (engine !== live.node) {
       engine = live.node;
       sent = null;
@@ -35,6 +36,9 @@
     else if (what.played) return live.setScore(next, now.order);
     return true;
   }
+
+  // Gives the engine the recorded sounds the song plays, as they are now. Gives a promise that it has them.
+  const sendSounds = () => live.setSounds(WaveParts.played(song(), state.work.sounds));
 
   // Starts from where one is (transport.js says what plays).
   function begin(options = {}) {
@@ -68,9 +72,12 @@
       return false;
     }
     if (now !== mine) return false; // stopped, or started again, while it waited
+    const ready = sendSong();
+    await sendSounds();
+    if (now !== mine) return false;
     let ok = false;
     try {
-      ok = sendSong() && begin(options);
+      ok = ready && begin(options);
     } catch (err) {
       setStatus('The song could not be played: ' + err.message, true);
     }
@@ -220,7 +227,12 @@
       }
       if (held.get(id) !== mine) return;
     }
-    if (sendSong()) live.noteOn(mine.track, id, key, strength);
+    if (!sendSong()) return;
+    if (WaveParts.zonesOf(track()).length || isKit()) {
+      await sendSounds();
+      if (held.get(id) !== mine) return;
+    }
+    live.noteOn(mine.track, id, key, strength);
   }
 
   function noteOff(id) {
@@ -281,7 +293,7 @@
   window.addEventListener('blur', () => App.releaseKeys());
 
   Object.assign(App, {
-    live, sendSong, playSong, stopSong, silence, canPlay, toggleSong, playStart, isPlaying, isLooping, playFrom, extraDelay, setExtraDelay, heardFrame, perTick,
+    live, sendSong, sendSounds, playSong, stopSong, silence, canPlay, toggleSong, playStart, isPlaying, isLooping, playFrom, extraDelay, setExtraDelay, heardFrame, perTick,
     heardTick, countingIn, shownTick, noteOn, noteOff, tapKey, releaseAll, heldKeys, setLoop,
   });
 })();

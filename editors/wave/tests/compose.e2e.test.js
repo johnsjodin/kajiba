@@ -4,6 +4,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { launch, sizePage, answerDialogs } = require('../../../tests/helpers/app.js');
+const composePage = require('./compose-page.js');
 
 const PPQ = 960, STEP = 240, BAR = 4 * PPQ;
 
@@ -16,44 +17,7 @@ test('Compose in the real app', async (t) => {
   await page.waitForFunction(() => window.AudioEditor);
   const unsaved = () => page.evaluate(() => window.AudioEditor.unsaved());
 
-  // The song and where one is in it, once everything has been shown.
-  const now = () => page.evaluate(() => new Promise((resolve) => {
-    const { WaveApp: App } = window;
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      const { state } = window.AudioEditor;
-      resolve({
-        mode: state.mode, notes: App.notes(), at: App.at(), tracks: App.song().tracks.map((one) => one.name), patterns: App.song().patterns.map((one) => one.name),
-        order: App.song().order, tempo: App.song().tempo, undo: state.work.songHistory.undo.length, playing: App.isPlaying(), recording: App.isRecording(),
-        status: document.getElementById('status').textContent, focus: document.activeElement.id || document.activeElement.tagName,
-      });
-    }));
-  }));
-  const keysOf = ({ notes }) => notes.map((n) => [n.start, n.key, n.length]);
-  // Where a key and a tick are on the page.
-  const spot = (key, tick) => page.evaluate(([k, at]) => {
-    const { WaveApp: App } = window, lane = App.wideLane(), one = lane.keys.find((x) => x.key === k), box = document.getElementById('grid').getBoundingClientRect();
-    return { x: box.x + lane.x + one.x + one.width / 2, y: box.y + App.headY() + (at - App.at().tick) * App.perTickY() };
-  }, [key, tick]);
-  const click = async (key, tick, options = {}) => { const { x, y } = await spot(key, tick); await page.mouse.click(x, y, options); };
-  // Drags from one key and tick to another, in two steps, as a hand does.
-  async function drag(from, to, { drop = true } = {}) {
-    const a = await spot(...from), b = await spot(...to);
-    await page.mouse.move(a.x, a.y);
-    await page.mouse.down();
-    await page.mouse.move((a.x + b.x) / 2, (a.y + b.y) / 2);
-    await page.mouse.move(b.x, b.y);
-    if (drop) await page.mouse.up();
-  }
-  // Starts over with an empty song, on its first track and pattern.
-  const fresh = async () => {
-    await page.evaluate(() => {
-      const { WaveApp: App } = window;
-      App.stopSong();
-      App.showWork(App.newWork());
-      App.setRows(4);
-    });
-    await now();
-  };
+  const { now, keysOf, spot, click, drag, fresh } = composePage(page);
 
   await t.test('F3 shows Compose with its own menus and tools, and F2 shows Edit as it was', async () => {
     const seen = () => page.evaluate(() => ['menu-generate', 'menu-pattern', 'tools', 'song-lists', 'btn-record', 'gain-slider', 'btn-song-play'].filter((id) => document.getElementById(id).checkVisibility()));
@@ -291,7 +255,7 @@ test('Compose in the real app', async (t) => {
 
   await t.test('tracks and patterns are added, named, moved and deleted, and it can all be undone', async () => {
     await fresh();
-    await page.click('#btn-track-add');
+    await page.click('#btn-add-synth');
     let s = await now();
     assert.deepEqual([s.tracks, s.at.track], [['Synth', 'Synth 2'], 5]);
     const before = s.undo;
@@ -393,7 +357,7 @@ test('Compose in the real app', async (t) => {
         return Song.setOrder({ ...s, patterns: s.patterns.map((p, i) => ({ ...p, name: ['Intro', 'Verse', 'Chorus'][i] })) }, []);
       });
     });
-    const tops = () => page.evaluate(() => ['btn-track-add', 'btn-pattern-add', 'btn-order-add'].map((id) => Math.round(document.getElementById(id).getBoundingClientRect().top)));
+    const tops = () => page.evaluate(() => ['btn-add-synth', 'btn-pattern-add', 'btn-order-add'].map((id) => Math.round(document.getElementById(id).getBoundingClientRect().top)));
     const before = await tops();
     for (const name of ['Intro', 'Verse', 'Verse', 'Chorus', 'Verse', 'Chorus']) {
       await page.click('#pattern-list .pick:has-text("' + name + '")');
@@ -402,7 +366,7 @@ test('Compose in the real app', async (t) => {
     let s = await now();
     assert.deepEqual([await names(), s.at.place, s.status], ['Intro Verse Verse Chorus Verse Chorus', 5, 'Added Chorus as place 6']);
     await page.click('#btn-pattern-copy');
-    await page.click('#btn-track-add');
+    await page.click('#btn-add-synth');
     await now();
     assert.deepEqual(await tops(), before, 'and nothing has moved');
     // Dragged: one step to the right, last over the half that is after, and last over the empty part.
@@ -604,7 +568,7 @@ test('Compose in the real app', async (t) => {
     await page.mouse.dblclick(empty.x, empty.y);
     s = await now();
     assert.deepEqual([s.notes.length, await page.isVisible('#note-box')], [3, false]);
-    await page.click('#btn-track-add');
+    await page.click('#btn-add-synth');
     await now();
     const lane = await page.evaluate(() => { const one = window.WaveApp.lanes().find((l) => !l.wide), box = document.getElementById('grid').getBoundingClientRect(); return { x: box.x + one.x + 90, y: box.y + 400 }; });
     await page.mouse.dblclick(lane.x, lane.y);
@@ -719,7 +683,7 @@ test('Compose in the real app', async (t) => {
 
   await t.test('mute, solo and the sliders of a lane, and a click on a narrow lane makes it the wide one', async () => {
     await fresh();
-    await page.click('#btn-track-add');
+    await page.click('#btn-add-synth');
     await now();
     const mix = () => page.evaluate(() => window.WaveApp.song().tracks.map((one) => [one.mix.mute, one.mix.solo, one.mix.volume]));
     await page.click('.lane-head.wide button[aria-label="Solo Synth 2"]');
@@ -953,7 +917,7 @@ test('Compose in the real app', async (t) => {
     for (const what of ['track', 'pattern', 'mode']) {
       await fresh();
       await fast();
-      await page.click('#btn-track-add');
+      await page.click('#btn-add-synth');
       await page.click('#btn-pattern-add');
       await page.evaluate(() => window.WaveApp.visit({ track: 1, pattern: 2 }));
       const { undo } = await now();

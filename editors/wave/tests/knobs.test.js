@@ -55,11 +55,14 @@ test('every kind of track has a main control, whose value is in the song and is 
   for (const kind of Object.keys(Song.KINDS)) {
     const { name, knob, path } = Knobs.MAIN[kind];
     assert.ok(name && Knobs.KNOBS[knob]);
-    const song = Song.blank(1), track = song.tracks[0];
-    const changed = Knobs.set(track, path, 432);
-    assert.equal(Knobs.get(changed, path), 432);
-    assert.notEqual(Knobs.get(track, path), 432, 'and not in place');
-    assert.equal(Knobs.get(soundOf({ ...song, tracks: [changed] }).tracks[0], path), 432);
+    const { song, id } = Song.addTrack(Song.blank(1), kind), track = Song.trackOf(song, id);
+    for (const value of Knobs.KNOBS[knob].range) {
+      const changed = Knobs.set(track, path, value);
+      assert.equal(Knobs.get(changed, path), value);
+      assert.equal(Knobs.get(soundOf({ ...song, tracks: [changed] }).tracks[0], path), value);
+    }
+    const changed = Knobs.set(track, path, 7);
+    assert.notEqual(Knobs.get(track, path), 7, 'and not in place');
     assert.equal(changed.mix, track.mix);
     assert.equal(changed.instrument.lfo, track.instrument.lfo);
   }

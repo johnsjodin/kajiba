@@ -1,5 +1,5 @@
 // Render: the song, or a pattern, becomes a new sound. And what Compose says when the page is updated.
-/* global WaveApp, WaveProject, EngineHost */
+/* global WaveApp, WaveProject, WaveParts, WaveSong, EngineHost */
 (function () {
   'use strict';
 
@@ -21,7 +21,7 @@
     const whole = $('render-what').value === 'song';
     const name = WaveProject.stem((whole ? project() || 'Song' : pattern().name) + '.wav') + '.wav';
     state.busy = true;
-    const mine = job = EngineHost.render(song(), { order: whole ? song().order : [at().pattern], end: $('render-end').value },
+    const mine = job = EngineHost.render(song(), { order: whole ? song().order : [at().pattern], end: $('render-end').value, sounds: WaveParts.played(song(), state.work.sounds).map(({ id, doc }) => ({ id, ...doc })) },
       (done) => { if (job === mine) setStatus('Rendering ' + name + ': ' + Math.round(done * 100) + ' %. Press Cancel or Escape to stop.'); });
     App.updateUi();
     setStatus('Rendering ' + name + '...');
@@ -59,7 +59,7 @@
     document.body.classList.toggle('rendering', !!job);
     for (const part of [$('song-lists'), $('lane-area'), document.querySelector('#modebar .tools')]) part.inert = !!job;
     for (const id of ['song-beats', 'extra-delay', 'render-what', 'render-end']) $(id).disabled = !!job;
-    for (const id of ['btn-song-play', 'btn-song-loop', 'btn-track-add', 'btn-pattern-add', 'btn-pattern-copy', 'btn-order-add']) $(id).disabled = state.busy;
+    for (const id of ['btn-song-play', 'btn-song-loop', ...Object.keys(WaveSong.KINDS).map((kind) => 'btn-add-' + kind), 'btn-pattern-add', 'btn-pattern-copy', 'btn-order-add']) $(id).disabled = state.busy;
     for (const id of ['btn-song-play', 'btn-song-loop']) $(id).hidden = !App.canPlay() && !App.isPlaying();
     App.showCompose();
   }

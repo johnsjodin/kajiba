@@ -40,6 +40,20 @@ test('which sounds a song plays, where, and what must be read back', () => {
   assert.deepEqual(Parts.played(song, open), [{ id: 3, doc: open[0].doc }]);
 });
 
+test('the next sound never gets an id the song has, and one far past all others is left out', () => {
+  const { song, kit, sampler, ids } = example();
+  assert.deepEqual(Parts.beside(song, 9, 1000), { song, next: 9 });
+  assert.deepEqual(Parts.beside(song, 4, 1000), { song, next: 6 }, 'its save was interrupted');
+  assert.deepEqual(Parts.beside(Song.blank(1), 3, 1000).next, 3);
+  const far = frozen(Parts.setZoneSound(Parts.setPadSound(Parts.setPadSound(song, kit, ids.Kick, 5000), kit, ids.Clap, 900), sampler, 1, 6000));
+  const out = Parts.beside(far, 4, 1000);
+  assert.equal(out.next, 901);
+  assert.deepEqual([...Parts.ids(out.song, true)].sort((a, b) => a - b), [3, 900]);
+  assert.deepEqual(Song.read(saved(out.song)), out.song);
+  // One that is there is never left out, however high its id is.
+  assert.deepEqual(Parts.beside(far, 7000, 1000), { song: far, next: 7000 });
+});
+
 test('what a track is silent for', () => {
   const { song, kit, sampler } = example();
   const of = (id, open) => Parts.missing(Song.trackOf(song, id), open);

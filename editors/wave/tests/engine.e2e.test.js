@@ -156,13 +156,17 @@ test('the song engine in the real app', async (t) => {
       going = false;
       const had = [...live.given.keys()];
       // Taken away again, and changed while it is made ready: only the last one counts.
-      const first = live.setSounds([{ id: 5, doc: docs[1].doc }]), second = live.setSounds([]);
-      await Promise.all([first, second]);
-      return { differ, most, kept, longest, had, left: live.given.size };
+      const first = live.setSounds([{ id: 5, doc: docs[1].doc }]), again = live.setSounds([{ id: 5, doc: docs[1].doc }]);
+      const order = [];
+      first.then(() => order.push('first'));
+      await again; // it waits for what the first call began with
+      const waited = order.join();
+      await Promise.all([live.setSounds([{ id: 5, doc: long }]), live.setSounds([])]);
+      return { differ, most, kept, longest, had, waited, left: live.given.size };
     }, [played, sounds, 2 * 44100, LATE]);
     assert.equal(result.differ, 0, 'samples that differ');
     assert.ok(result.most > 0.1 && result.kept);
-    assert.deepEqual([result.had, result.left], [[5, 6, 9], 0]);
+    assert.deepEqual([result.had, result.waited, result.left], [[5, 6, 9], 'first', 0]);
     assert.ok(result.longest < 400, 'the page stood still for ' + result.longest + ' ms');
   });
 

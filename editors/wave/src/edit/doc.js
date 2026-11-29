@@ -1,5 +1,5 @@
 // Edit: the open sound and its history, and how an edit is made.
-/* global WaveApp, WaveSounds, Sel, DSP, History, View, KajibaProject, Session */
+/* global WaveApp, WaveSounds, WavePoints, Sel, DSP, History, View, KajibaProject, Session */
 (function () {
   'use strict';
 
@@ -28,6 +28,20 @@
     Object.assign(state, Sel.between(anchor, to));
   }
 
+  // ---------- the song ----------
+
+  // What made each doc: { from (the doc before it), forward, back (points.js) }, when it moved places in it.
+  const madeBy = new WeakMap();
+
+  // The shown sound is another than it was (it was edited, or that was undone or redone). The places in it that
+  // the song has follow, and the engine gets it as it is now.
+  function soundChanged(from) {
+    const to = state.doc, made = madeBy.get(to), undone = madeBy.get(from);
+    if (made && made.from === from) App.followSound(made.forward);
+    else if (undone && undone.from === to) App.followSound(undone.back);
+    App.sendSounds();
+  }
+
   // ---------- history ----------
 
   function snapshot() {
@@ -36,7 +50,9 @@
 
   function restore(snap) {
     App.stop();
+    const before = state.doc;
     state.doc = snap.doc;
+    soundChanged(before);
     state.sel = snap.sel;
     state.cursor = snap.cursor;
     state.head = 'e';
@@ -93,6 +109,7 @@
     });
     work.sounds.push(sound);
     workChanged();
+    App.sendSounds();
     keepUndoInBudget();
     App.setMode('edit');
     showSound(sound);
@@ -123,7 +140,8 @@
 
   // ---------- edits ----------
 
-  // Run an edit. fn returns { chs, sel?, cursor? }; heavy work gets a repaint first.
+  // Run an edit. fn returns { chs, sel?, cursor?, moves? }, where `moves` is how the places in the sound move
+  // (points.js); heavy work gets a repaint first.
   // Resolves to true when the edit was made, false when it was refused or failed.
   async function edit(label, fn) {
     if (!state.doc || state.busy) return false;
@@ -145,6 +163,8 @@
       state.history = History.push(state.history, before);
       workChanged();
       state.doc = { sr: state.doc.sr, chs: res.chs };
+      if (res.moves && res.moves.length) madeBy.set(state.doc, { from: before.doc, ...WavePoints.link(state.work.shown.id, res.moves, before.doc.chs[0].length) });
+      soundChanged(before.doc);
       keepUndoInBudget();
       Object.assign(state, Sel.afterEdit(place(), res, len()));
       App.forgetBuffer();
@@ -161,13 +181,14 @@
     return done;
   }
 
-  // Apply fn to the selection (or the whole file) and keep the result selected.
-  function editRange(label, fn) {
+  // Apply fn to the selection (or the whole file) and keep the result selected. `moves` says how the places in
+  // it move, from where it was and how long it is now: evenly, when it is left out.
+  function editRange(label, fn, moves = WavePoints.stretched) {
     return edit(label, () => {
       const { s, e } = range();
       const seg = fn(DSP.crop(state.doc.chs, s, e));
       const chs = DSP.replaceRange(state.doc.chs, s, e, seg);
-      return { chs, sel: state.sel ? { s, e: s + seg[0].length } : null };
+      return { chs, sel: state.sel ? { s, e: s + seg[0].length } : null, moves: moves(s, e, seg[0].length) };
     });
   }
 

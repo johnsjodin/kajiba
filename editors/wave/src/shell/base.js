@@ -21,6 +21,7 @@
     loop: true,       // Loop pattern: the pattern plays round and round, not the whole song
     rows: 4,          // for each beat, in Compose
     octave: 4,        // of the keys from Z, when the keyboard is a piano
+    firstPad: 0,      // the place in a drum kit of the pad that Z plays
     piano: true,      // whether it is one, in Compose
     playing: null,
     busy: false,
