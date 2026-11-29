@@ -79,7 +79,7 @@
 
   function readPattern(data, ids, tracks) {
     const id = own(data, 'id');
-    if (!Number.isSafeInteger(id) || id < 1 || ids.has(id)) throw new Error('The song numbers its patterns wrongly.');
+    if (!Number.isInteger(id) || id < 1 || id > MOST.id || ids.has(id)) throw new Error('The song numbers its patterns wrongly.');
     ids.add(id);
     const out = newPattern(id, text(own(data, 'name'), 'Pattern'), whole(own(data, 'bars'), 4, RANGES.song.bars));
     for (const track of tracks) {
@@ -126,7 +126,7 @@
     // An id that has been used is never used again, also when what had it is gone.
     const strips = [...tracks, out.returns.reverb, out.returns.delay, out.master];
     const used = [...tracks, ...out.patterns, ...strips.flatMap((strip) => strip.effects)].map((thing) => thing.id);
-    out.nextId = Math.max(whole(own(data, 'nextId'), 1, [1, Number.MAX_SAFE_INTEGER - 1]), ...used.map((id) => id + 1));
+    out.nextId = Math.max(whole(own(data, 'nextId'), 1, [1, MOST.id]), ...used.map((id) => id + 1));
     return out;
   }
 

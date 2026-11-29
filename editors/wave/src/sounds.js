@@ -1,9 +1,11 @@
 // The sounds of a project as rules: what a sound is, its name in the list, which one is shown when one is
 // closed, what counts as unsaved, and how much undo they may hold together. No browser APIs.
 //
-// A work is what is open: { sounds, shown, nextId, marked, before, after }. `shown` is the sound Edit shows
+// A work is what is open: { sounds, shown, nextId, marked, touched, home, seen, before, after }. `shown` is the sound Edit shows
 // (one that is in no list, with nothing in it, when there are none). An id is never used again, not even
-// for a sound that has been closed, since the song points at sounds by id.
+// for a sound that has been closed, since the song points at sounds by id. `home` is the project it was
+// opened from or last saved in, and `seen` what project.json was then: a save asks before it replaces
+// anything else.
 (function (root) {
   'use strict';
 
@@ -11,6 +13,8 @@
   const History = need('History', '../../../shared/history.js');
 
   const MOST = 500; // sounds in a project
+  const MOST_BYTES = 2 * 1024 * 1024 * 1024; // of sound, in all of them (undo has its own limit)
+  const LAST_ID = 1e9; // far past any that will be used, and far below where numbers stop being exact
 
   // A sound: `doc` is { sr, chs }, or null when its files are missing (`missing` then says which).
   // `savedDoc` is the doc last opened, saved or exported, `stored` what a project has of it:
@@ -23,16 +27,26 @@
   }
 
   function work(limit) {
-    return { sounds: [], shown: sound({ limit }), nextId: 1, marked: mark([]), before: null, after: null };
+    return { sounds: [], shown: sound({ limit }), nextId: 1, marked: mark([]), touched: false, home: null, seen: null, before: null, after: null };
   }
 
-  // `name`, with a number before its extension when the list already has it: step.wav, step_2.wav.
+  // `name`, with a number before its extension when the list already has it: step.wav, step_2.wav. A copy
+  // of step_2.wav is step_3.wav when there is a step.wav. (step_04.wav with no step.wav is a name of its own.)
   function freeName(name, names) {
     const taken = new Set(names.map((n) => n.toLowerCase()));
-    const [, stem, ext] = /^(.*?)(\.[^.]*)?$/s.exec(name);
-    let out = name;
-    for (let n = 2; taken.has(out.toLowerCase()); n++) out = stem + '_' + n + (ext || '');
-    return out;
+    if (!taken.has(name.toLowerCase())) return name;
+    const [, stem, ext = ''] = /^(.*?)(\.[^.]*)?$/s.exec(name);
+    const base = stem.replace(/_\d+$/, '');
+    const from = taken.has((base + ext).toLowerCase()) ? base : stem;
+    for (let n = 2; ; n++) if (!taken.has((from + '_' + n + ext).toLowerCase())) return from + '_' + n + ext;
+  }
+
+  // A name in two parts, so that one that does not fit is cut in the middle: what tells names apart is
+  // often at the end (footstep_gravel_1.wav to 30).
+  function nameParts(name) {
+    const ext = (/\.[^.]{1,5}$/.exec(name) || [''])[0];
+    const last = Math.min(ext.length + 4, Math.floor(name.length / 2));
+    return [name.slice(0, name.length - last), name.slice(name.length - last)];
   }
 
   // The sound to show when `id` is closed: the one after it, or else the one before. Null when it is the last.
@@ -52,10 +66,30 @@
     return sounds.some(changed) || (!!project && mark(sounds) !== marked);
   }
 
-  // Whether nothing has been done in a work since it was opened. Only then does undo go back to what was
-  // open before it: otherwise one Ctrl+Z too many would swap the whole project.
-  function untouched({ sounds, marked }) {
-    return mark(sounds) === marked && sounds.every((s) => !s.history.undo.length);
+  // Whether nothing has been done in a work since it was opened: no change, no sound opened or closed, no
+  // save, also when it has been undone. Only then does undo go back to what was open before it: otherwise one
+  // Ctrl+Z too many would swap the whole project.
+  const untouched = ({ touched }) => !touched;
+
+  // A work (a project) is opened in place of another, which can be gone back to. Only that one: what was
+  // before it, or could be redone from it, is let go, or every project opened would stay in memory.
+  function openOver(work, old, project) {
+    old.before = old.after = null;
+    if (old.sounds.length) work.before = { work: old, project };
+  }
+
+  // The work (with its project) that undo goes back to from this one, whose project is `project`, or null.
+  // From there, redo comes back here.
+  function goBack(work, project) {
+    const to = untouched(work) ? work.before : null;
+    if (to) to.work.after = { work, project };
+    return to;
+  }
+
+  function goForward(work, project) {
+    const to = work.after;
+    if (to) to.work.before = { work, project };
+    return to;
   }
 
   // Keeps what the undo steps of all the sounds hold together within `limit`: the oldest go first,
@@ -78,7 +112,7 @@
     return free.filter((s) => undo.get(s) !== s.history.undo).map((s) => ({ sound: s, history: { ...s.history, undo: undo.get(s) } }));
   }
 
-  const api = { MOST, sound, work, freeName, next, mark, changed, unsaved, untouched, fitUndo };
+  const api = { MOST, MOST_BYTES, LAST_ID, sound, work, freeName, nameParts, next, mark, changed, unsaved, untouched, openOver, goBack, goForward, fitUndo };
   root.WaveSounds = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

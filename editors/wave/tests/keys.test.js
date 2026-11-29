@@ -103,9 +103,13 @@ test('the page does something with every action in the table', () => {
   const fileBlock = (/const FILE_KEYS = \{([\s\S]*?)\n {2}\};/.exec(app) || [])[1] || '';
   const files = [...fileBlock.matchAll(/^\s+(\w+):/gm)].map((m) => m[1]);
   assert.deepEqual(files.slice().sort(), Object.keys(Keys.FILES).sort(), 'FILE_KEYS in app.js');
+  // And the keys for the row of tabs are in TAB_KEYS.
+  const tabBlock = (/const TAB_KEYS = \{([\s\S]*?)\n {2}\};/.exec(app) || [])[1] || '';
+  const tabs = [...tabBlock.matchAll(/^\s+(\w+):/gm)].map((m) => m[1]);
+  assert.equal(tabs.length, 3);
   // Alt and a letter open a menu: shared/menubar.js does that from the page's
   // data-access letters (tests/menus.test.js in Kajiba's root holds them to the table).
   const menus = Object.keys(WAVE_KEYS).filter((name) => /^menu[A-Z]/.test(name));
-  const missing = Object.keys(WAVE_KEYS).filter((name) => !sound.includes(name) && !files.includes(name) && !menus.includes(name) && !all.includes("'" + name + "'"));
+  const missing = Object.keys(WAVE_KEYS).filter((name) => !sound.includes(name) && !files.includes(name) && !tabs.includes(name) && !menus.includes(name) && !all.includes("'" + name + "'"));
   assert.deepEqual(missing, [], 'nothing in the page does these');
 });

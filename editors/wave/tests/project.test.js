@@ -70,42 +70,80 @@ test('the project\'s own WAV: its old name again, else the first free one', () =
 const aPrint = (name, k = 1) => ({ name, size: k, sha256: String(k % 10).repeat(64) });
 const one = (id, more = {}) => ({ id, name: 's' + id + '.wav', sampleRate: 44100, channels: 1, samples: 10, source: null, edit: aPrint('s' + id + '-project.wav', id), ...more });
 
+test('the stem is always one the main process takes as a file name, whatever the sound is called', () => {
+  const fsx = require('node:fs'), os = require('node:os'), path = require('node:path');
+  const Projects = require('../../../main/projects.js');
+  const dir = fsx.mkdtempSync(path.join(os.tmpdir(), 'kajiba-stem-'));
+  Projects.create(dir, 'A');
+  const names = ['loop~120bpm.wav', 'a:b.wav', 'CON.wav', 'con.x.wav', 'nul', 'LPT1 .wav', '...', '   ', '', null, 'a/b\\c.wav', '<>|?*"', 'x\u0000\u001f.wav', 'x'.repeat(300), ' a. .wav',
+    'a'.repeat(99) + '😀.wav', 'a'.repeat(99) + '😎.wav', '\ud83d.wav', '~1~2', 'å ä ö (1).wav'];
+  for (const name of names) {
+    const stem = P.stem(name);
+    for (const end of ['-project.wav', '-project-9999.wav']) assert.doesNotThrow(() => Projects.fileIn(dir, 'A', 'wave', stem + end), JSON.stringify(name));
+    assert.ok(stem.length <= 100 && stem.isWellFormed() && stem === P.stem(stem + '.wav'), JSON.stringify(name));
+  }
+  fsx.rmSync(dir, { recursive: true });
+  assert.deepEqual(['laughing.wav', 'loop~120bpm.wav', 'con.x.wav', 'a.b.wav'].map(P.stem), ['laughing', 'loop-120bpm', '_con.x', 'a.b']);
+});
+
+test('before a save in a project: it may be other work, or changed by something else, and a newer one is refused', () => {
+  const raw = { app: 'wave', version: 2, sounds: [] }, seen = JSON.stringify(raw);
+  assert.equal(P.beforeSave(null, false, null), 'go');
+  assert.equal(P.beforeSave(raw, true, seen), 'go');
+  assert.equal(P.beforeSave(raw, false, seen), 'replace', 'also when it looks the same: it was not opened from there');
+  assert.equal(P.beforeSave({ ...raw, nextId: 5 }, true, seen), 'changed');
+  assert.equal(P.beforeSave(raw, true, null), 'changed');
+  for (const home of [true, false]) assert.throws(() => P.beforeSave({ version: 3 }, home, null), /newer version/);
+});
+
+test('each fingerprint is checked once, and the answers are put to the right ones', () => {
+  const a = f('a.wav'), other = f('a.wav', 11), b = f('b.wav');
+  const prints = P.toCheck([a, null, b, { ...a, copied: true }, other, undefined]);
+  assert.deepEqual(prints, [a, b, other]);
+  const checks = P.checked(prints, [{ name: 'a.wav', ok: true, missing: false }, { name: 'b.wav', ok: false, missing: true }, { name: 'a.wav', ok: false, missing: false }]);
+  assert.deepEqual([a, b, other].map((one) => P.fileState(one, checks, ['a.wav'])), ['ok', 'missing', 'changed'], 'two with the same name are told apart');
+  assert.deepEqual(P.checked([a], []), [{ ...a, ok: false, missing: true }]);
+});
+
 test('several WAVs at one save: each its own name, also when the sounds are called the same', () => {
-  const names = (sounds, listing = [], keep = [], earlier) => WaveProject.editNames(sounds, listing, keep, earlier);
+  const names = (sounds, listing = [], keep = []) => P.editNames(sounds, listing, keep);
   assert.deepEqual(names([{ stem: 'a' }, { stem: 'a' }, { stem: 'b' }]), ['a-project.wav', 'a-project-2.wav', 'b-project.wav']);
   // A sound's own WAV again, also when another one with its name comes before it.
   assert.deepEqual(names([{ stem: 'a' }, { stem: 'a', previous: 'a-project.wav' }], ['a-project.wav']), ['a-project-2.wav', 'a-project.wav']);
   assert.deepEqual(names([{ stem: 'a' }], [], ['A-project.wav']), ['a-project-2.wav'], 'one that is kept');
-  // What an earlier sound had is used again, once; another file never is.
-  assert.deepEqual(names([{ stem: 'a' }, { stem: 'a' }], ['a-project.wav', 'a-project-2.wav'], [], ['a-project.wav']), ['a-project.wav', 'a-project-3.wav']);
-  assert.deepEqual(names([{ stem: 'b' }], ['a-project.wav'], [], ['a-project.wav']), ['b-project.wav']);
+  // Any other file that is there is left alone, also one that another sound had and lost.
+  assert.deepEqual(names([{ stem: 'a' }, { stem: 'a' }], ['a-project.wav', 'a-project-2.wav']), ['a-project-3.wav', 'a-project-4.wav']);
+  assert.deepEqual(names([{ stem: 'b', previous: 'a-project.wav' }], ['a-project.wav']), ['b-project.wav'], 'a sound that has another name now');
 });
 
 test('project.json: what is written, and what is read back', () => {
   const sounds = [one(3, { source: { ...aPrint('click.wav', 7), copied: true } }), one(8)];
-  const data = JSON.parse(JSON.stringify(WaveProject.record({ nextId: 12, shown: 8, sounds })));
+  const data = JSON.parse(JSON.stringify(P.record({ nextId: 12, shown: 8, sounds })));
   assert.deepEqual(data, { app: 'wave', version: 2, nextId: 12, shown: 8, sounds: [one(3, { source: aPrint('click.wav', 7) }), one(8)] });
-  assert.deepEqual(WaveProject.read(data), { nextId: 12, shown: 8, sounds: data.sounds });
-  assert.deepEqual(WaveProject.read(JSON.parse(JSON.stringify(WaveProject.record({ nextId: 5, shown: null, sounds: [] })))), { nextId: 5, shown: null, sounds: [] });
+  assert.deepEqual(P.read(data), { nextId: 12, shown: 8, sounds: data.sounds });
+  assert.deepEqual(P.read(JSON.parse(JSON.stringify(P.record({ nextId: 5, shown: null, sounds: [] })))), { nextId: 5, shown: null, sounds: [] });
 });
 
 test('a project of version 1 is read as a list with its one sound', () => {
   const { id, ...old } = one(1, { source: aPrint('click.wav', 7) });
-  assert.deepEqual(WaveProject.read({ app: 'wave', version: 1, ...old }), { nextId: 2, shown: 1, sounds: [{ id, ...old }] });
-  assert.equal(WaveProject.read({ app: 'wave', version: 1, edit: aPrint('x-project.wav') }).sounds[0].name, 'x-project.wav');
+  assert.deepEqual(P.read({ app: 'wave', version: 1, ...old }), { nextId: 2, shown: 1, sounds: [{ id, ...old }] });
+  assert.equal(P.read({ app: 'wave', version: 1, edit: aPrint('x-project.wav') }).sounds[0].name, 'x-project.wav');
 });
 
 test('ids are never used again, and what is shown is there', () => {
-  const read = (more) => WaveProject.read({ app: 'wave', version: 2, sounds: [one(4), one(9)], ...more });
+  const read = (more) => P.read({ app: 'wave', version: 2, sounds: [one(4), one(9)], ...more });
   assert.equal(read({ nextId: 2 }).nextId, 10);
   assert.equal(read({ nextId: 'x' }).nextId, 10);
   assert.equal(read({ nextId: 30, shown: 5 }).nextId, 30);
+  assert.equal(read({ nextId: 9007199254740991 }).nextId, 10, 'one that is far too high is not one');
+  assert.equal(read({ nextId: 1e9 }).nextId, 1e9);
+  assert.equal(read({ sounds: [one(1, { name: 'n'.repeat(5000) })] }).sounds[0].name.length, 255);
   assert.equal(read({ shown: 5 }).shown, 4);
   assert.equal(read({ shown: 9 }).shown, 9);
 });
 
 test('project.json that is not a Wave project, is from a newer Wave, or has wrong sounds is refused with a sentence', () => {
-  const refuse = (data, why) => assert.throws(() => WaveProject.read(data), why);
+  const refuse = (data, why) => assert.throws(() => P.read(data), why);
   const v2 = (sounds) => ({ app: 'wave', version: 2, nextId: 1, sounds });
   for (const bad of [null, 5, {}, { app: 'cut' }]) refuse(bad, /not a Wave project/);
   refuse({ app: 'wave', version: 3, sounds: [] }, /newer version of Wave/);
@@ -114,21 +152,44 @@ test('project.json that is not a Wave project, is from a newer Wave, or has wron
   refuse(v2([one(1, { edit: { name: 'a', size: 1, sha256: 'no' } })]), /which file holds the edited sound/);
   refuse(v2([one(1, { source: { name: '' } })]), /source sound wrongly/);
   for (const ids of [[1, 1], [0], [-1], [1.5], ['1'], [undefined]]) refuse(v2(ids.map((id) => one(1, { id }))), /numbers its sounds wrongly/);
+  refuse(v2([one(1), one(2, { edit: aPrint('S1-PROJECT.wav') })]), /same file for two sounds/);
+  refuse(v2([one(1, { edit: aPrint('sub/x-project.wav') })]), /which file holds/);
+  refuse(v2([one(1, { edit: aPrint('x'.repeat(256)) })]), /which file holds/);
+  refuse(v2([one(1e9 + 1)]), /numbers its sounds wrongly/);
   refuse(v2(Array.from({ length: 501 }, (_, i) => one(i + 1))), /more than 500 sounds/);
 });
 
 test('what Save project says: the file of a single sound, else how many and which were written', () => {
-  const say = (files, written, copied = [], notes = []) => WaveProject.savedText('Ada', { files, written, copied, notes });
+  const say = (files, written, copied = [], notes = []) => P.savedText('Ada', { files, written, copied, notes });
   assert.equal(say(['a.wav'], []), 'Saved the project Ada: a.wav.');
   assert.equal(say(['a.wav'], ['a.wav'], ['x.mp3']), 'Saved the project Ada: a.wav, and x.mp3 copied in.');
   assert.equal(say([], []), 'Saved the project Ada: no sounds.');
   assert.equal(say(['a', 'b'], []), 'Saved the project Ada: 2 sounds, none of them changed.');
   assert.equal(say(['a', 'b', 'c'], ['a', 'c'], ['x', 'y', 'z'], ['One note.', 'Two.']), 'Saved the project Ada: 3 sounds, a and c written, and x, y and z copied in. One note. Two.');
   assert.equal(say(['a', 'b', 'c', 'd'], ['a', 'b', 'c', 'd']), 'Saved the project Ada: 4 sounds, 4 of them written.');
+  assert.equal(say(['a', 'b'], [], Array(30).fill('x')), 'Saved the project Ada: 2 sounds, none of them changed, and 30 source sounds copied in.');
+  assert.equal(say(['a'], ['a'], [], Array(24).fill('Gone.')), 'Saved the project Ada: a. Gone. Gone. And 22 more like this.');
+  for (const [removed, words] of [[1, '1 sound'], [2, '2 sounds']]) assert.equal(P.savedText('Ada', { files: ['a'], written: [], copied: [], removed, notes: [] }), 'Saved the project Ada: a, and ' + words + ' taken out.');
+});
+
+test('what Open project says about missing files is short', () => {
+  assert.equal(P.openedText('Ada', []), 'Opened the project Ada.');
+  assert.equal(P.openedText('Ada', ['a is missing', 'b is missing']), 'Opened the project Ada: a is missing; b is missing.');
+  assert.equal(P.openedText('Ada', Array(25).fill('x is missing')), 'Opened the project Ada: x is missing; x is missing; and 23 more (a name that is struck through is missing).');
+});
+
+test('at a save a sound is written, kept as it is, or left out', () => {
+  const doc = {}, other = {}, stored = { doc }, gone = { doc: null };
+  assert.equal(P.fate(doc, null, false), 'write', 'a new one');
+  assert.equal(P.fate(doc, { doc: other }, true), 'write', 'one that has changed');
+  assert.equal(P.fate(doc, stored, true), 'keep');
+  assert.equal(P.fate(doc, stored, false), 'write', 'its file is not as it was');
+  assert.equal(P.fate(null, gone, false), 'keep', 'a missing one, in its own project');
+  assert.equal(P.fate(null, null, false), 'leave out', 'and in another one');
 });
 
 test('a file is ok, changed (there, but not what was saved) or missing', () => {
-  const checks = [{ name: 'a.wav', ok: true }, { name: 'b.wav', ok: false }, { name: 'c.wav', ok: false }];
+  const checks = [{ ...f('a.wav'), ok: true }, { ...f('b.wav'), ok: false }, { ...f('c.wav'), ok: false }];
   assert.equal(P.fileState(f('a.wav'), checks, []), 'ok');
   assert.equal(P.fileState(f('b.wav'), checks, ['B.WAV']), 'changed');
   assert.equal(P.fileState(f('c.wav'), checks, ['b.wav']), 'missing');
@@ -137,8 +198,8 @@ test('a file is ok, changed (there, but not what was saved) or missing', () => {
 
 test('opening a project: the edited sound, else the source, and a word about what is wrong', () => {
   const project = { name: 'l.wav', source: f('l.wav'), edit: f('l-project.wav') };
-  const ok = (...names) => names.map((name) => ({ name, ok: true }));
-  const bad = (...names) => names.map((name) => ({ name, ok: false }));
+  const ok = (...names) => names.map((name) => ({ ...f(name), ok: true }));
+  const bad = (...names) => names.map((name) => ({ ...f(name), ok: false }));
   assert.deepEqual(P.plan(project, ok('l.wav', 'l-project.wav'), ['l.wav', 'l-project.wav']), { open: 'edit', problems: [], sourceThere: true });
   assert.deepEqual(P.plan(project, [...ok('l.wav'), ...bad('l-project.wav')], ['l.wav', 'l-project.wav']),
     { open: 'edit', problems: ['l-project.wav has changed since the project was saved'], sourceThere: true });

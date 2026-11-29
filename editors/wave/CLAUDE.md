@@ -86,16 +86,27 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   form, källa och redigerad fil med fingeravtryck. Version 1 läses som en lista med ett ljud och blir version 2 först
   när den sparas. En nyare version öppnas inte och skrivs inte över. Källan kopieras med `copyIn` (en gång per
   innehåll), och det redigerade ljudet skrivs som `<namn>-project.wav`, **bara när ljudet ändrats eller filen inte är som
-  den var** (`stored`, `P.check`). Namnen: ett ljud får sin egen WAV igen, eller en som ett ersatt ljud i samma projekt
-  hade, annars första lediga (`editNames`), så en export eller en annan fil skrivs aldrig över. `project.json` skrivs
+  den var** (`fate`, `stored`, `P.check`). Namnen: ett ljud får sin egen WAV igen **bara när filen är som den sparades (eller borta)**,
+  annars första lediga (`editNames`). En stängd eller ersatt fil, en export eller en fil som något annat ändrat skrivs
+  alltså aldrig över; krysset lovar det. `stem()` ger bara namn som huvudprocessen tar. `project.json` skrivs
   sist. En källa som inte går att kopiera stoppar inte sparningen; statusraden säger det en gång per projekt. Ett
   ljud vars filer saknas står kvar i listan utan ljud, och det projektet säger om det sparas tillbaka oförändrat; i ett
   annat projekt utelämnas det.
   En källa som saknades när projektet öppnades (`path: null`) behåller sitt fingeravtryck i det
   projektet, så att nästa öppning säger att den saknas, men följer inte med till ett annat.
+- **Före en sparning** (`WaveProject.beforeSave`): `work.home` är projektet arbetet öppnades ur eller sparades i, och
+  `work.seen` är `project.json` som den var då. Annat arbete (också när projektet i adressen inte gick att öppna) eller
+  en ändrad `project.json` frågar först; en som inte går att läsa, eller är från en nyare Wave, stoppar sparningen.
+- **Open project frågar först om något är osparat** (`KajibaLeave.settle`, samma ruta som när Wave lämnas). Krysset på
+  ett ändrat ljud frågar i samma ruta.
+- **Flikarna** (`tabs.js`) byggs aldrig om, så inget flyttar sig och fokus stannar. Alla är lika breda, och namnet
+  kortas i mitten (`nameParts`). Ett tabbstopp: kryssen är för musen, Delete, Ctrl+W och mittknappen stänger. Efter ett
+  musklick går tangenterna till ljudet. Statusraden är alltid en rad (hela texten är dess hovertext), och
+  meddelanden räknar i stället för att rada upp fler än några få namn.
 - **Ångra över Open project** (svitens regel): det som var öppet ligger i `work.before`, och Ctrl+Z går dit, med dess
-  projekt ("Undo: back in X"), **bara så länge inget gjorts i det öppnade projektet** (`untouched`); annars kunde ett
-  Ctrl+Z för mycket byta ut alla ljud. Gör om (`work.after`) går tillbaka tills något ändras.
+  projekt ("Undo: back in X"), **bara så länge inget gjorts i det öppnade projektet** (`touched` sätts av det första och
+  nollställs aldrig, inte heller av ångra eller spara); annars kunde ett Ctrl+Z för mycket byta ut alla ljud. Bara ett
+  steg bakåt och ett framåt sparas. Gör om (`work.after`) går tillbaka tills något ändras.
 - **WAV skrivs med 32767 för positiva sampel och 32768 för negativa** (`WAV.floatToInt16`), eftersom
   Chromium läser tillbaka just så (n / 32767 och n / 32768, visat i `tests/project.e2e.test.js`):
   ett ljud som öppnas och sparas om behåller varje sampel. Byt inte till 32768 åt båda hållen; det

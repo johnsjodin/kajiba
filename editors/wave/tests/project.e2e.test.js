@@ -60,6 +60,11 @@ const pickProject = async (page, name) => {
   await page.waitForSelector('dialog.kajiba-dialog .kajiba-project-list button');
   await page.click('dialog.kajiba-dialog .kajiba-project-list button >> text="' + name + '"');
 };
+// Open project in a flow that has unsaved work it does not want to keep.
+const pickOver = async (page, name) => {
+  await pickProject(page, name);
+  await page.click('#btn-leave-discard');
+};
 
 test('Wave with FFmpeg: open, save, export, pieces and open again', async (t) => {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-wave-'));
@@ -179,13 +184,13 @@ test('Wave with FFmpeg: open, save, export, pieces and open again', async (t) =>
     assert.deepEqual(sorted(path.join(ada, 'pieces', 'knocks_1')), ['knocks-01.wav', 'knocks-02.wav', 'knocks-03.wav']);
     // The knocks are new and not saved, so closing them asks first. The laugh is as it was saved.
     await page.click('.sound-tab.shown .close');
-    await page.waitForSelector('#close-box');
-    assert.equal(await page.textContent('#close-box h2'), 'Close knocks.wav?');
-    await page.click('#btn-close-no');
+    await page.waitForSelector('#leave-box[open]');
+    assert.equal(await page.textContent('#leave-box h2'), 'Save changes before closing knocks.wav?');
+    await page.click('#btn-leave-cancel');
     assert.equal((await now(page)).name, 'knocks.wav');
     await page.click('.sound-tab.shown .close');
-    await page.click('#btn-close-yes');
-    s = await until(page, /^Closed knocks\.wav$/);
+    await page.click('#btn-leave-discard');
+    s = await until(page, /^Closed knocks\.wav/);
     assert.deepEqual([s.name, s.unsaved, s.source], ['laugh.wav', false, path.join(ada, 'laugh.wav')]);
   });
 
@@ -293,7 +298,7 @@ test('Wave with FFmpeg: open, save, export, pieces and open again', async (t) =>
   await t.test('a source missing when the project was opened keeps its fingerprint there, and only there', async () => {
     // Ada again, whole: the edited sound was removed above, so the source opens; save writes it back.
     await page.keyboard.press('Control+Shift+O');
-    await pickProject(page, 'Ada skrattar');
+    await pickOver(page, 'Ada skrattar'); // the sounds opened in Ben are not saved
     await until(page, /^Opened the project Ada skrattar: the edited sound/);
     await page.keyboard.press('Control+S');
     await until(page, /^Saved the project Ada skrattar: laugh-project\.wav\.$/);
@@ -324,7 +329,7 @@ test('Wave with FFmpeg: open, save, export, pieces and open again', async (t) =>
       await page.keyboard.press('Control+Shift+S');
       await pickProject(page, 'Ada skrattar');
       await page.waitForSelector('#replace-box');
-      assert.equal(await page.textContent('#replace-box h2'), 'Replace the Wave sound in Ada skrattar?');
+      assert.equal(await page.textContent('#replace-box h2'), 'Replace the Wave sounds in Ada skrattar?');
       if (answer === 'Escape') await page.keyboard.press('Escape');
       else await page.click('#btn-replace-no');
       const s = await until(page, /^Save project cancelled$/);
@@ -461,12 +466,14 @@ test('Wave without FFmpeg, and with no project: dialogs for everything', async (
       { name: 'Sound', extensions: ['wav', 'mp3', 'ogg', 'oga', 'flac', 'm4a', 'aac', 'opus', 'weba'] },
       { name: 'All files', extensions: ['*'] },
     ]);
-    assert.equal(asked.title, 'Open a sound, or the sound of a video');
+    assert.equal(asked.title, 'Open sounds, or the sound of videos');
+    assert.ok(asked.properties.includes('multiSelections'));
   });
 
   await t.test('a generated sound is unsaved work, and Export with no project asks where', async () => {
     await page.click('#menu-generate > summary');
-    await page.click('#btn-generate');
+    assert.equal(await page.isDisabled('#btn-generate'), true, 'there is nothing to insert into');
+    await page.click('#btn-generate-new');
     let s = await until(page, /^Made a new sound/);
     assert.deepEqual([s.name, s.unsaved, s.source, s.project], ['generated.wav', true, null, 'No project']);
     const target = path.join(out, 'beep.wav');
@@ -509,7 +516,7 @@ test('Wave without FFmpeg, and with no project: dialogs for everything', async (
 
   await t.test('a generated sound saved in a project has no source', async () => {
     await page.click('.sound-tab.shown .close'); // the knocks
-    await page.click('#btn-close-yes');
+    await page.click('#btn-leave-discard');
     await until(page, /^Closed knocks/);
     await fileMenu(page, 'btn-save');
     await newProject(page, 'Beep');
@@ -524,8 +531,8 @@ test('Wave without FFmpeg, and with no project: dialogs for everything', async (
   // A row of sounds in one project, from a project of version 1.
   const dir = path.join(projects, 'Steps', 'audio');
   const steps = () => JSON.parse(fs.readFileSync(path.join(dir, 'project.json'), 'utf8'));
-  const tabs = () => page.$$eval('.sound-tab', (all) => all.map((one) => one.querySelector('[role="tab"]').textContent + (one.classList.contains('shown') ? ' <' : '')));
-  const tab = (name) => page.click('.sound-tab [role="tab"] >> text="' + name + '"');
+  const tabs = () => page.$$eval('.sound-tab', (all) => all.map((one) => (one.classList.contains('changed') ? '• ' : '') + one.querySelector('[role="tab"]').textContent + (one.classList.contains('shown') ? ' <' : '')));
+  const tab = (name) => page.click('.sound-tab [role="tab"][aria-label^="' + name.replace('• ', '') + '"]');
   const open = async (name, freq) => {
     const file = path.join(work, name);
     if (!fs.existsSync(file)) writeWav(file, [tone(4000, 8000, freq)], 8000);
@@ -618,22 +625,28 @@ test('Wave without FFmpeg, and with no project: dialogs for everything', async (
     await page.keyboard.press('Control+S');
     s = await until(page, /none of them changed/);
     assert.equal(s.status, 'Saved the project Steps: 3 sounds, none of them changed.');
-    // Someone else has written over one of them: it is written again.
+    // Something else has written over one of them: that file is left alone, and the sound gets a new one.
     const good = print(dir, 'left-project.wav');
     writeWav(path.join(dir, 'left-project.wav'), [tone(10, 8000, 100)], 8000);
+    const theirs = print(dir, 'left-project.wav');
     await page.keyboard.press('Control+S');
-    await until(page, /^Saved the project Steps: 3 sounds, left-project\.wav written\.$/);
-    assert.deepEqual(print(dir, 'left-project.wav'), good);
+    await until(page, /^Saved the project Steps: 3 sounds, left-project-2\.wav written\.$/);
+    assert.deepEqual(print(dir, 'left-project.wav'), theirs);
+    assert.deepEqual([print(dir, 'left-project-2.wav').sha256, steps().sounds[0].edit.name], [good.sha256, 'left-project-2.wav']);
+    // One that is gone is written again under its own name.
+    fs.rmSync(path.join(dir, 'left-project-2.wav'));
+    await page.keyboard.press('Control+S');
+    await until(page, /^Saved the project Steps: 3 sounds, left-project-2\.wav written\.$/);
   });
 
   await t.test('closing a sound takes it out of the project at the next save, its files stay, and its id is not used again', async () => {
     await tab('right_2.wav');
     await page.click('.sound-tab.shown .close');
-    let s = await until(page, /^Closed right_2\.wav$/);
+    let s = await until(page, /^Closed right_2\.wav\. It leaves Steps at the next save\. Its files stay there\.$/);
     assert.equal(s.name, 'right.wav', 'the one before the last is shown');
     assert.equal(s.unsaved, true);
     await page.keyboard.press('Control+S');
-    await until(page, /^Saved the project Steps: 2 sounds/);
+    await until(page, /^Saved the project Steps: 2 sounds, none of them changed, and 1 sound taken out\.$/);
     assert.equal(fs.existsSync(path.join(dir, 'right_2-project.wav')), true);
     await page.click('#btn-duplicate');
     await until(page, /^Made right_2\.wav$/);
@@ -648,16 +661,16 @@ test('Wave without FFmpeg, and with no project: dialogs for everything', async (
     assert.deepEqual(await tabs(), ['left.wav', 'right.wav', 'right_2.wav <']);
     assert.equal((await now(page)).unsaved, false);
     const before = steps();
-    fs.renameSync(path.join(dir, 'left-project.wav'), path.join(work, 'left-away.wav'));
+    fs.renameSync(path.join(dir, 'left-project-2.wav'), path.join(work, 'left-away.wav'));
     await openWave(page, 'Steps');
     let s = await now(page);
-    assert.equal(s.status, 'Opened the project Steps: the edited sound left-project.wav is missing.');
+    assert.equal(s.status, 'Opened the project Steps: the edited sound left-project-2.wav is missing.');
     assert.equal(s.error, true);
     assert.deepEqual(await tabs(), ['left.wav', 'right.wav', 'right_2.wav <']);
     await tab('left.wav');
     s = await now(page);
     assert.deepEqual([s.name, s.length, s.unsaved], ['left.wav', 0, false]);
-    assert.equal(await page.textContent('#drop-hint'), 'the edited sound left-project.wav is missing.');
+    assert.equal(await page.textContent('#drop-hint'), 'The files of this sound are missing: the edited sound left-project-2.wav is missing. Put them back in the project\'s audio folder and open the project again, or close the sound.');
     assert.equal(await page.isDisabled('#btn-play'), true);
     await page.keyboard.press('Control+S');
     await until(page, /^Saved the project Steps: 3 sounds, none of them changed\.$/);
@@ -667,9 +680,223 @@ test('Wave without FFmpeg, and with no project: dialogs for everything', async (
     await newProject(page, 'Steps two');
     s = await until(page, /^Saved the project Steps two/);
     assert.equal(s.status, 'Saved the project Steps two: 2 sounds, right-project.wav and right_2-project.wav written, and right.wav copied in. left.wav is missing, so it was left out.');
-    fs.renameSync(path.join(work, 'left-away.wav'), path.join(dir, 'left-project.wav'));
+    fs.renameSync(path.join(work, 'left-away.wav'), path.join(dir, 'left-project-2.wav'));
     await openWave(page, 'Steps');
     assert.equal((await now(page)).length, 4000, 'and when its file is back, so is the sound');
+  });
+
+  await t.test('Open project asks first when there is unsaved work, and Cancel and a save that fails stay', async () => {
+    const asked = async (button) => {
+      await page.keyboard.press('Control+Shift+O');
+      await pickProject(page, 'Beep');
+      await page.waitForSelector('#leave-box[open]');
+      assert.equal(await page.textContent('#leave-box h2'), 'Save changes before opening Beep?');
+      await page.click('#btn-leave-' + button);
+    };
+    const reverse = async () => {
+      await page.evaluate(() => window.AudioEditor.select(0, 500));
+      await page.click('#btn-reverse');
+      await until(page, /^Reverse done/);
+      assert.equal((await now(page)).unsaved, true);
+    };
+    await reverse();
+    const before = steps();
+    await asked('cancel');
+    let s = await until(page, /^Open project cancelled$/);
+    assert.deepEqual([s.project, s.unsaved], ['Steps', true]);
+    assert.deepEqual(steps(), before);
+    // Save saves where the work belongs, and then the other one opens.
+    await asked('save');
+    s = await until(page, /^Opened the project Beep/);
+    assert.equal(s.project, 'Beep');
+    assert.notDeepEqual(steps(), before);
+    // Don't save leaves the project as it was. The change is an undo away until something else is done.
+    await page.click('#wave', { position: { x: 30, y: 60 } });
+    await page.keyboard.press('Control+Z');
+    await until(page, /^Undo: back in Steps$/);
+    await reverse();
+    const kept = steps();
+    await asked('discard');
+    await until(page, /^Opened the project Beep/);
+    assert.deepEqual(steps(), kept);
+    await page.click('#wave', { position: { x: 30, y: 60 } });
+    await page.keyboard.press('Control+Z');
+    s = await until(page, /^Undo: back in Steps$/);
+    assert.equal(s.unsaved, true);
+    await page.keyboard.press('Control+S');
+    await until(page, /^Saved the project Steps: 3 sounds/);
+  });
+
+  await t.test('a file of a closed sound is never written over, also when its original is opened again', async () => {
+    const original = path.join(work, 'step.wav');
+    writeWav(original, [tone(4000, 8000, 700)], 8000);
+    const folder = path.join(projects, 'Over', 'audio');
+    fs.mkdirSync(path.join(projects, 'Over'));
+    await openWave(page, 'Over');
+    const cutAndSave = async () => {
+      await page.evaluate(() => window.AudioEditor.select(0, 1500));
+      await page.click('#btn-delete');
+      await until(page, /^Delete done/);
+      await page.keyboard.press('Control+S');
+      await until(page, /^Saved the project Over/);
+    };
+    await open('step.wav', 700);
+    await cutAndSave();
+    const edit = print(folder, 'step-project.wav');
+    await page.keyboard.press('Control+W');
+    await until(page, /^Closed step\.wav/);
+    await open('step.wav', 700);
+    await page.keyboard.press('Control+S');
+    await until(page, /^Saved the project Over/);
+    assert.deepEqual(print(folder, 'step-project.wav'), edit, 'the edit that was saved is still there');
+    // A changed copy that is closed, and then another copy with the same name.
+    await page.click('#btn-duplicate');
+    await cutAndSave();
+    const copy = print(folder, 'step_2-project.wav');
+    await page.keyboard.press('Control+W');
+    await until(page, /^Closed step_2\.wav/);
+    await page.click('#btn-duplicate');
+    await until(page, /^Made step_2\.wav$/);
+    await page.keyboard.press('Control+S');
+    await until(page, /^Saved the project Over: 2 sounds, step_2-project-2\.wav written, and 1 sound taken out\.$/);
+    assert.deepEqual(print(folder, 'step_2-project.wav'), copy);
+    await openWave(page, 'Steps');
+  });
+
+  await t.test('a project that did not open, or that something else has saved, is not replaced without a question', async () => {
+    const folder = path.join(projects, 'Broken', 'audio'), file = path.join(folder, 'project.json');
+    fs.mkdirSync(folder, { recursive: true });
+    const gone = { name: 'x-project.wav', size: 1, sha256: 'a'.repeat(64) };
+    const good = JSON.stringify({ app: 'wave', version: 2, nextId: 4, shown: 1, sounds: [1, 2, 3].map((id) => ({ id, name: id + '.wav', source: null, edit: { ...gone, name: id + '-project.wav' } })) });
+    const saveIsStopped = async (pattern) => {
+      const before = fs.readFileSync(file);
+      await page.keyboard.press('Control+S');
+      await until(page, pattern);
+      assert.deepEqual(fs.readFileSync(file), before);
+    };
+    const saveAsks = async (title) => {
+      const before = fs.readFileSync(file);
+      await page.keyboard.press('Control+S');
+      await page.waitForSelector('#replace-box');
+      assert.equal(await page.textContent('#replace-box h2'), title);
+      await page.click('#btn-replace-no');
+      await until(page, /^Save project cancelled$/);
+      assert.deepEqual(fs.readFileSync(file), before);
+    };
+    for (const [content, opens] of [[good, /^Could not open/], ['{"app":"wave","version":2,"sounds":[{}]}', /^Could not open/]]) {
+      fs.writeFileSync(file, content);
+      await openWave(page, 'Broken');
+      await until(page, opens);
+      await open('right.wav', 500);
+      await saveAsks('Replace the Wave sounds in Broken?');
+    }
+    // One that cannot be read at all may have anything in it.
+    fs.writeFileSync(file, '{"app":"wave", half a fi');
+    await saveIsStopped(/^Save project failed: project\.json in Broken cannot be read/);
+    // Replace puts this work there. After that it belongs there, until something else saves it.
+    fs.writeFileSync(file, good);
+    await page.keyboard.press('Control+S');
+    await page.click('#btn-replace-yes');
+    await until(page, /^Saved the project Broken/);
+    await page.keyboard.press('Control+S');
+    await until(page, /^Saved the project Broken/);
+    fs.writeFileSync(file, good);
+    await saveAsks('Replace what has changed in Broken?');
+    await openWave(page, 'Steps');
+  });
+
+  await t.test('a sound whose name cannot be a file name is saved, and so are the others', async () => {
+    fs.mkdirSync(path.join(projects, 'Names'));
+    await openWave(page, 'Names');
+    await page.evaluate(() => { for (const name of ['kick.wav', 'loop~120bpm.wav', 'a:b.wav']) window.AudioEditor.setDoc([new Float32Array(100).fill(0.1)], 8000, name); });
+    await page.keyboard.press('Control+S');
+    await until(page, /^Saved the project Names: 3 sounds/);
+    assert.deepEqual(sorted(path.join(projects, 'Names', 'audio')), ['a-b-project.wav', 'kick-project.wav', 'loop-120bpm-project.wav', 'project.json']);
+    await openWave(page, 'Names');
+    assert.deepEqual(await tabs(), ['kick.wav', 'loop~120bpm.wav', 'a:b.wav <']);
+    await openWave(page, 'Steps');
+  });
+
+  await t.test('several files open at once, and a file that cannot be read is said', async () => {
+    const bad = path.join(work, 'bad.wav');
+    fs.writeFileSync(bad, 'not a sound');
+    for (const name of ['one.wav', 'two.wav']) writeWav(path.join(work, name), [tone(100, 8000, 300)], 8000);
+    await answerDialogs(app, { paths: ['one.wav', 'bad.wav', 'two.wav'].map((name) => path.join(work, name)) });
+    await page.keyboard.press('Control+O');
+    const s = await until(page, /^Loaded 2 sounds/);
+    assert.match(s.status, /^Loaded 2 sounds\. Could not read bad\.wav: /);
+    assert.deepEqual([s.error, s.name], [true, 'two.wav']);
+    assert.deepEqual((await tabs()).slice(-2), ['one.wav', 'two.wav <']);
+    for (let k = 0; k < 2; k++) { await page.keyboard.press('Control+W'); await until(page, /^Closed/); }
+  });
+
+  await t.test('Ctrl+Tab goes between the sounds, and the list has them all', async () => {
+    const shown = async () => (await now(page)).name;
+    const first = await shown();
+    await page.keyboard.press('Control+Tab');
+    assert.notEqual(await shown(), first);
+    await page.keyboard.press('Control+Shift+Tab');
+    assert.equal(await shown(), first);
+    assert.deepEqual(await page.$$eval('#sound-list option', (all) => all.map((one) => one.textContent)), ['1. left.wav', '2. right.wav', '3. right_2.wav']);
+    await page.selectOption('#sound-list', { label: '1. left.wav' });
+    assert.equal(await shown(), 'left.wav');
+  });
+
+  await t.test('after a click on a tab the keys are the sound\'s; with the keyboard they are the row\'s, and Delete closes', async () => {
+    await tab('right.wav');
+    assert.equal(await page.evaluate(() => document.activeElement.tagName), 'BODY');
+    const before = await page.evaluate(() => window.AudioEditor.state.cursor);
+    await page.keyboard.press('ArrowRight');
+    const s = await now(page);
+    assert.equal(s.name, 'right.wav');
+    assert.ok((await page.evaluate(() => window.AudioEditor.state.cursor)) > before);
+    // One stop for Tab in the row of tabs, whatever the number of sounds.
+    assert.deepEqual(await page.$$eval('#tabs button', (all) => all.filter((one) => one.tabIndex === 0).map((one) => one.textContent)), ['right.wav']);
+    await page.click('#btn-duplicate');
+    await until(page, /^Made right_3\.wav$/);
+    await page.focus('.sound-tab.shown [role="tab"]');
+    await page.keyboard.press('Delete');
+    await page.click('#btn-leave-cancel');
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), 'right_3.wav', 'Cancel gives the keyboard back to the tab');
+    await page.keyboard.press('Delete');
+    await page.click('#btn-leave-discard');
+    await until(page, /^Closed right_3\.wav$/);
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-selected')), 'true');
+  });
+
+  await t.test('with many sounds no tab moves, the row stays where it is scrolled, and the status is one line', async () => {
+    const opened = await page.evaluate(() => {
+      for (let k = 1; k <= 30; k++) window.AudioEditor.setDoc([new Float32Array(800).fill(0.1)], 8000, 'footstep_gravel_' + k + '.wav', { opened: true });
+      return window.AudioEditor.state.work.sounds.length;
+    });
+    assert.equal(opened, 33);
+    const look = () => page.evaluate(() => {
+      const row = document.getElementById('tabs');
+      return { left: row.scrollLeft, widths: [...new Set([...row.children].map((one) => one.offsetWidth))], footer: document.getElementById('status').offsetHeight, play: document.getElementById('btn-play').getBoundingClientRect().y };
+    });
+    await page.evaluate(() => { document.getElementById('tabs').scrollLeft = 1000; });
+    const before = await look();
+    assert.equal(before.widths.length, 1);
+    await page.click('#btn-reverse');
+    await until(page, /^Reverse done/);
+    assert.deepEqual(await look(), before, 'an edit moves nothing');
+    const name = await page.evaluate(() => {
+      const row = document.getElementById('tabs').getBoundingClientRect();
+      const box = [...document.querySelectorAll('.sound-tab')].find((one) => one.getBoundingClientRect().x > row.x + 200);
+      window.scrollWas = document.getElementById('tabs').scrollLeft;
+      window.crossAt = box.querySelector('.close').getBoundingClientRect().toJSON();
+      return box.querySelector('[role="tab"]').textContent;
+    });
+    const at = await page.evaluate(() => [window.crossAt.x + 10, window.crossAt.y + 10]);
+    await page.mouse.click(...at);
+    await until(page, new RegExp('^Closed ' + name.replace('.', '\\.')));
+    assert.equal(await page.evaluate(([x, y]) => document.elementFromPoint(x, y).className, at), 'close ic-only ic-x', 'the next cross is under the pointer');
+    assert.equal(await page.evaluate(() => document.getElementById('tabs').scrollLeft === window.scrollWas), true);
+    await page.evaluate(() => { document.getElementById('status').textContent = 'A very long message. '.repeat(200); });
+    const long = await look();
+    assert.deepEqual([long.footer, long.play], [before.footer, before.play]);
+    assert.deepEqual(await page.$$eval('.sound-tab .end', (all) => all.slice(-2).map((one) => one.textContent)), ['l_29.wav', 'l_30.wav'], 'the names can be told apart');
+    await openWave(page, 'Steps');
   });
 
   await t.test('undo after Open project goes back only until something is done there', async () => {
@@ -690,9 +917,12 @@ test('Wave without FFmpeg, and with no project: dialogs for everything', async (
     await until(page, /^Reverse done/);
     await page.keyboard.press('Control+Z');
     await until(page, /^Undo$/);
-    // Undone again, nothing has been done in Beep, and undo goes back. After a sound is added, it does not.
-    await open('right.wav', 500);
+    // Something has been done in Beep, so one Ctrl+Z too many does not leave it, also when it has been saved.
     assert.equal(await page.isDisabled('#btn-undo'), true);
+    await page.keyboard.press('Control+Z');
+    assert.equal((await now(page)).project, 'Beep');
+    await page.keyboard.press('Control+S');
+    await until(page, /^Saved the project Beep/);
     await page.keyboard.press('Control+Z');
     assert.equal((await now(page)).project, 'Beep');
   });
@@ -708,8 +938,7 @@ test('Wave without FFmpeg, and with no project: dialogs for everything', async (
     assert.equal(s.project, 'Beep');
     await page.keyboard.press('Control+Shift+S');
     await pickProject(page, 'Newer');
-    await page.click('#btn-replace-yes');
-    s = await until(page, /^Save project failed/);
+    s = await until(page, /^Save project failed/); // and it does not even ask
     assert.equal(s.status, 'Save project failed: project.json was saved by a newer version of Wave');
     assert.equal(fs.readFileSync(file, 'utf8'), '{"app":"wave","version":3,"sounds":[]}');
   });

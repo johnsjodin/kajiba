@@ -7,7 +7,7 @@
   'use strict';
 
   const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
-  const { MOST } = need('WaveSounds', './sounds.js');
+  const { MOST, LAST_ID } = need('WaveSounds', './sounds.js');
 
   const VERSION = 2; // 1 had a single sound
 
@@ -50,10 +50,20 @@
     return text + '. FFmpeg is not there, so Wave opens only what the browser engine plays itself: WAV, MP3, OGG, FLAC, M4A and Opus.';
   }
 
-  // "laughing.wav" -> "laughing": what exported and saved files are named after.
+  // Names Windows keeps for itself, up to the first dot.
+  const RESERVED = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])\s*(\.|$)/i;
+
+  // "laughing.wav" -> "laughing": what exported and saved files are named after. It is always a name that
+  // the main process takes (main/projects.js, fileIn), whatever the sound is called: one that was not
+  // would stop every save. Cut by whole characters: half an emoji is another name on the disk.
   function stem(name) {
-    const s = String(name || '').replace(/\.[^.]+$/, '').trim();
-    return (s || 'audio').slice(0, 100);
+    const clean = String(name || '').toWellFormed().replace(/\.[^.]+$/, '').replace(/[<>:"/\\|?*\u0000-\u001f\ufffd]/g, '-').replace(/~(?=\d)/g, '-').replace(/^[. ]+/, '').trim();
+    let out = '';
+    for (const character of RESERVED.test(clean) ? '_' + clean : clean) {
+      if (out.length + character.length > 100) break;
+      out += character;
+    }
+    return out.trim() || 'audio';
   }
 
   const lower = (names) => new Set((names || []).map((n) => String(n).toLowerCase()));
@@ -81,22 +91,18 @@
 
   // The names of the WAVs for several sounds at one save: editName for each, in order, never the same one
   // twice and never one in `keep` (the sources, and the WAVs of sounds that are not written again). Each
-  // sound is { stem, previous }. One without a `previous` of its own may take over one of `earlier`: WAVs
-  // the project has from sounds that this save replaces.
-  function editNames(sounds, listing, keep, earlier = []) {
-    const used = [...keep], out = [];
-    const own = new Set(sounds.map((s) => s.previous).filter(Boolean));
-    for (const { stem: stemName, previous } of sounds) {
-      let name = null;
-      for (const old of previous ? [previous] : earlier.filter((e) => !own.has(e))) {
-        const again = editName(stemName, old, listing, used);
-        if (again === old) { name = old; break; }
-      }
-      if (!name) name = editName(stemName, null, listing, used);
-      used.push(name);
-      out.push(name);
-    }
-    return out;
+  // sound is { stem, previous }: its own WAV in this project, if it has one. A WAV that is not a sound's
+  // own is never replaced, not even one of a sound that has been closed or replaced: closing it
+  // promises that its file stays.
+  function editNames(sounds, listing, keep) {
+    const used = [...keep];
+    const own = new Map(sounds.map((sound) => [sound, sound.previous && editName(sound.stem, sound.previous, listing, used) === sound.previous ? sound.previous : null]));
+    used.push(...[...own.values()].filter(Boolean));
+    return sounds.map((sound) => {
+      const name = own.get(sound) || editName(sound.stem, null, listing, used);
+      if (!own.get(sound)) used.push(name);
+      return name;
+    });
   }
 
   // What project.json holds: the next id, which sound is shown, and for each sound its name, rate and
@@ -109,10 +115,10 @@
     };
   }
 
-  const isPrint = (f) => !!f && typeof f === 'object' && typeof f.name === 'string' && f.name.length > 0
+  const isPrint = (f) => !!f && typeof f === 'object' && typeof f.name === 'string' && f.name.length > 0 && f.name.length <= 255 && !/[/\\]/.test(f.name)
     && Number.isInteger(f.size) && f.size >= 0 && typeof f.sha256 === 'string' && /^[0-9a-f]{64}$/.test(f.sha256);
 
-  const isId = (n) => Number.isSafeInteger(n) && n > 0;
+  const isId = (n) => Number.isInteger(n) && n > 0 && n <= LAST_ID;
   const positive = (n) => (Number.isInteger(n) && n > 0 ? n : null);
 
   function readSound(data, id) {
@@ -120,7 +126,7 @@
     if (data.source !== null && data.source !== undefined && !isPrint(data.source)) throw new Error('project.json names its source sound wrongly');
     return {
       id,
-      name: typeof data.name === 'string' && data.name ? data.name : data.edit.name,
+      name: typeof data.name === 'string' && data.name ? data.name.slice(0, 255).toWellFormed() : data.edit.name,
       sampleRate: positive(data.sampleRate),
       channels: positive(data.channels),
       samples: positive(data.samples),
@@ -140,29 +146,75 @@
     const sounds = data.sounds.map((s) => readSound(s, s && s.id));
     const ids = new Set(sounds.map((s) => s.id));
     if (ids.size !== sounds.length || !sounds.every((s) => isId(s.id))) throw new Error('project.json numbers its sounds wrongly');
+    if (lower(sounds.map((s) => s.edit.name)).size !== sounds.length) throw new Error('project.json has the same file for two sounds');
     return {
-      nextId: Math.max(isId(data.nextId) ? data.nextId : 1, ...sounds.map((s) => s.id + 1)),
+      nextId: Math.min(LAST_ID + 1, Math.max(isId(data.nextId) ? data.nextId : 1, ...sounds.map((s) => s.id + 1))),
       shown: ids.has(data.shown) ? data.shown : sounds.length ? sounds[0].id : null,
       sounds,
     };
   }
 
+  // What a save does with a sound: 'write' its WAV, 'keep' the one the project has, or 'leave out' the sound.
+  // `doc` is the sound (null when its files are missing), `stored` what this project has of it (or null), and
+  // `asItWas` whether that file is still what was saved. A missing sound keeps what its own project says
+  // about it, so that the next open says so too. Another project has nothing to keep.
+  function fate(doc, stored, asItWas) {
+    if (!doc) return stored ? 'keep' : 'leave out';
+    return stored && stored.doc === doc && asItWas ? 'keep' : 'write';
+  }
+
   const andList = (names) => (names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1]);
 
+  // At most three of them, or how many: "a.wav, b.wav and c.wav", "30 sounds".
+  const few = (names, what) => (names.length > 3 ? names.length + ' ' + what : andList(names));
+
+  // Sentences one after another: the first two, and how many more there are.
+  const fewSentences = (list) => list.slice(0, 2).join(' ') + (list.length > 2 ? ' And ' + (list.length - 2) + ' more like this.' : '');
+
   // What Save project says it did. `files` are the WAVs of all the sounds, `written` the ones written now,
-  // `copied` the sources copied in and `notes` sentences about what could not be done.
-  function savedText(project, { files, written, copied, notes }) {
+  // `copied` the sources copied in, `removed` how many sounds the project had that are not in it any more,
+  // and `notes` sentences about what could not be done.
+  function savedText(project, { files, written, copied, removed = 0, notes }) {
     const sounds = files.length === 1 ? files[0]
       : !files.length ? 'no sounds'
-        : files.length + ' sounds, ' + (!written.length ? 'none of them changed' : written.length > 3 ? written.length + ' of them written' : andList(written) + ' written');
-    return 'Saved the project ' + project + ': ' + sounds + (copied.length ? ', and ' + andList(copied) + ' copied in' : '') + '.' + notes.map((n) => ' ' + n).join('');
+        : files.length + ' sounds, ' + (written.length ? few(written, 'of them') + ' written' : 'none of them changed');
+    return 'Saved the project ' + project + ': ' + sounds + (copied.length ? ', and ' + few(copied, 'source sounds') + ' copied in' : '')
+      + (removed ? ', and ' + removed + (removed === 1 ? ' sound' : ' sounds') + ' taken out' : '') + '.' + (notes.length ? ' ' + fewSentences(notes) : '');
+  }
+
+  // What Open project says about its files: the first two problems, and how many more there are.
+  function openedText(project, problems) {
+    const more = problems.length - 2;
+    return 'Opened the project ' + project + (problems.length ? ': ' + problems.slice(0, 2).join('; ') : '')
+      + (more > 0 ? '; and ' + more + ' more (a name that is struck through is missing)' : '') + '.';
+  }
+
+  // The fingerprints to check for these files, each once: many sounds may come from the same source.
+  function toCheck(entries) {
+    const seen = new Map();
+    for (const entry of entries) if (entry) seen.set([entry.name, entry.size, entry.sha256].join('|'), print(entry));
+    return [...seen.values()];
+  }
+
+  // Those with what was found, in the same order.
+  const checked = (prints, results) => prints.map((one, i) => ({ ...one, ok: !!results[i] && results[i].ok === true, missing: !results[i] || results[i].missing === true }));
+
+  // What to ask before a save in a project, from its project.json now (`raw`, null when there is none),
+  // whether the work belongs there (`home`) and what project.json was when it was opened or saved
+  // (`seen`): 'go', 'replace' (it is other work) or 'changed' (something else has saved it since). One
+  // from a newer Wave is never replaced.
+  function beforeSave(raw, home, seen) {
+    if (raw === null || raw === undefined) return 'go';
+    if (Number.isFinite(raw.version) && raw.version > VERSION) throw new Error('project.json was saved by a newer version of Wave');
+    if (!home) return 'replace';
+    return JSON.stringify(raw) === seen ? 'go' : 'changed';
   }
 
   // A file's state: 'ok', 'changed' (there under its name, but not what was
-  // saved) or 'missing'. `checks` is what kajiba.projects.check gave, `listing`
-  // what is in the folder.
+  // saved) or 'missing'. `checks` are the fingerprints that were checked with what
+  // kajiba.projects.check gave for each (checked()), `listing` what is in the folder.
   function fileState(file, checks, listing) {
-    const check = (checks || []).find((c) => c.name === file.name);
+    const check = (checks || []).find((c) => c.name === file.name && c.size === file.size && c.sha256 === file.sha256);
     if (check && check.ok) return 'ok';
     return lower(listing).has(file.name.toLowerCase()) ? 'changed' : 'missing';
   }
@@ -199,7 +251,7 @@
   // Whether to ask before replacing a project's sound is the suite's rule: Session.asksBeforeReplace.
   const api = {
     VERSION, BROWSER_AUDIO, FFMPEG_AUDIO, VIDEO,
-    ext, isVideo, steps, filters, openError, stem, editName, editNames, record, read, fileState, plan, savedText, clashes,
+    ext, isVideo, steps, filters, openError, stem, editName, editNames, record, read, toCheck, checked, beforeSave, fileState, plan, fate, savedText, openedText, fewSentences, clashes,
   };
   root.WaveProject = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

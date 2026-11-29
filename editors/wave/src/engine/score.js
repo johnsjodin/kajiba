@@ -4,7 +4,7 @@
   'use strict';
 
   const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
-  const { MOST, RANGES, number, listOf } = need('EngineSong', './song.js');
+  const { MOST, RANGES, number, own, listOf } = need('EngineSong', './song.js');
 
   const PPQ = 960; // ticks in a beat
   // One note is a row of this many numbers: start and end (ticks, with the swing in them), which track (its
@@ -33,13 +33,16 @@
   // Gives { rows, length }: all rows in one array, by start, and the length in ticks.
   // Throws as soon as there turn out to be more than MOST.rows notes, or MOST.order patterns.
   function scoreOf(song, order = song.order) {
-    if (order.length > MOST.order) throw new Error('The song is too long: more than ' + MOST.order + ' patterns.');
-    const patterns = new Map(song.patterns.map((pattern) => [pattern.id, pattern]));
-    const played = order.map((id) => patterns.get(id)).filter(Boolean);
+    const places = listOf(order), tracks = listOf(song.tracks);
+    if (places.length > MOST.order) throw new Error('The song is too long: more than ' + MOST.order + ' patterns.');
+    if (tracks.length > MOST.tracks) throw new Error('The song has more than ' + MOST.tracks + ' tracks.');
+    const patterns = new Map(listOf(song.patterns).map((pattern) => [own(pattern, 'id'), pattern]));
+    const played = places.map((id) => patterns.get(id)).filter(Boolean);
+    const work = { looked: 0 }; // at how many notes, also those that are left out
     const perPattern = new Map(); // the rows of each pattern, from its own start
     let count = 0;
     for (const pattern of played) {
-      if (!perPattern.has(pattern)) perPattern.set(pattern, rowsOf(song, pattern, MOST.rows));
+      if (!perPattern.has(pattern)) perPattern.set(pattern, rowsOf(song, pattern, work));
       count += perPattern.get(pattern).length;
       if (count > MOST.rows) throw new Error('The song has more than ' + MOST.rows + ' notes.');
     }
@@ -54,20 +57,30 @@
     }
     // Notes that start together are in the order of their tracks and keys, however they were drawn.
     notes.sort((a, b) => a[START] - b[START] || a[TRACK] - b[TRACK] || a[KEY] - b[KEY] || a[END] - b[END]);
-    const rows = new Float64Array(notes.length * ROW);
-    notes.forEach((note, i) => rows.set(note, i * ROW));
+    // No more of a track's notes start together than its voices could play, or one block would take too long.
+    let together = 0;
+    const kept = notes.filter((note, i) => {
+      together = i && note[START] === notes[i - 1][START] && note[TRACK] === notes[i - 1][TRACK] ? together + 1 : 1;
+      return together <= MOST.together;
+    });
+    const rows = new Float64Array(kept.length * ROW);
+    kept.forEach((note, i) => rows.set(note, i * ROW));
     return { rows, length: from };
   }
 
   // The notes and hits of one pattern as [start, end, track, key, strength, slide], repeated ones as many.
-  // Gives no more than one above `most`, so that a song with far too many is told apart without making them.
-  function rowsOf(song, pattern, most) {
+  // Gives no more than one above MOST.rows, so that a song with far too many is told apart without making
+  // them, and throws when there are far too many to look at (`work` counts them over all the patterns).
+  function rowsOf(song, pattern, work) {
     const out = [], length = patternTicks(song, pattern);
     for (const [place, track] of song.tracks.entries()) {
-      const drums = track.kind === 'drums';
-      const pads = drums ? new Map(listOf(track.instrument.pads).map((pad, i) => [pad.id, i])) : null;
-      const all = drums ? pattern.hits : pattern.notes;
-      for (const note of listOf(all && Object.hasOwn(all, track.id) ? all[track.id] : null)) {
+      const id = own(track, 'id'), drums = own(track, 'kind') === 'drums';
+      const pads = drums ? new Map(listOf(own(track.instrument, 'pads')).map((pad, i) => [pad.id, i])) : null;
+      const given = listOf(own(own(pattern, drums ? 'hits' : 'notes'), id));
+      work.looked += given.length;
+      if (work.looked > MOST.looked) throw new Error('The song has more than ' + MOST.looked + ' notes.');
+      for (const note of given) {
+        if (!note || typeof note !== 'object') continue;
         const key = drums ? pads.get(note.pad) : number(note.key, null, RANGES.note.key);
         if (key === undefined || key === null || !isTime(note.start) || !isTime(note.length) || note.start >= length) continue;
         const times = timesOf(note), each = note.length / times;
@@ -75,7 +88,7 @@
         for (let k = 0; k < times; k++) {
           const at = note.start + k * each;
           out.push([at, at + each, place, key, strength, slide]);
-          if (out.length > most) return out;
+          if (out.length > MOST.rows) return out;
         }
       }
     }

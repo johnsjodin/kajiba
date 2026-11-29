@@ -55,39 +55,43 @@
     throw new Error(WaveProject.openError(last && last.message, state.ffmpeg));
   }
 
-  // Opens a sound file, { path, name, data }, as one more sound.
-  async function loadFile(file) {
+  // Opens sound files, [{ path, name, data }], each as one more sound, and shows the last one.
+  async function loadFiles(list) {
+    if (!list.length) return;
     if (state.busy) {
-      setStatus('Busy with the job before. Open ' + file.name + ' again when it is done.', true);
+      setStatus('Busy with the job before. Open ' + list[0].name + ' again when it is done.', true);
       return;
     }
+    const loaded = [], failed = [];
     state.busy = true;
     App.updateUi();
-    setStatus('Loading ' + file.name + '...');
     try {
-      const { chs, sr } = await soundOf(file);
-      const { name } = setDoc(chs, sr, file.name, { source: file.path ? { path: file.path, entry: null } : null, opened: true });
-      setStatus('Loaded ' + file.name + (name === file.name ? '' : ' as ' + name));
-    } catch (err) {
-      setStatus('Could not read ' + file.name + ': ' + err.message, true);
+      for (const file of list) {
+        setStatus('Loading ' + file.name + '...');
+        try {
+          const { chs, sr } = await soundOf(file);
+          const { name } = setDoc(chs, sr, file.name, { source: file.path ? { path: file.path, entry: null } : null, opened: true });
+          loaded.push(file.name + (name === file.name ? '' : ' as ' + name));
+        } catch (err) {
+          failed.push('Could not read ' + file.name + ': ' + err.message);
+        }
+      }
+      const opened = loaded.length === 1 ? 'Loaded ' + loaded[0] : loaded.length ? 'Loaded ' + loaded.length + ' sounds' : '';
+      setStatus([opened, WaveProject.fewSentences(failed)].filter(Boolean).join('. '), failed.length > 0);
     } finally {
       state.busy = false;
       App.updateUi();
     }
   }
 
-  // Asks for a sound file in the main process's dialog: { path, name, data }, or null.
-  async function chooseSound(title) {
-    const [file] = await kajiba.files.open({ title, filters: WaveProject.filters(state.ffmpeg) });
-    return file || null;
-  }
+  // Asks for sound files (or one) in the main process's dialog: [{ path, name, data }], empty when cancelled.
+  const chooseSounds = (title, multiple) => kajiba.files.open({ title, filters: WaveProject.filters(state.ffmpeg), multiple });
 
   async function openFile() {
     if (state.busy) return;
     closeMenus();
     try {
-      const file = await chooseSound('Open a sound, or the sound of a video');
-      if (file) await loadFile(file);
+      await loadFiles(await chooseSounds('Open sounds, or the sound of videos', true));
     } catch (err) {
       setStatus('Could not open the file: ' + err.message, true);
     }
@@ -168,5 +172,5 @@
     }
   }
 
-  Object.assign(App, { soundOf, loadFile, chooseSound, openFile, setMix, loadMix, encodeMp3, build, exportAs });
+  Object.assign(App, { soundOf, loadFiles, chooseSounds, openFile, setMix, loadMix, encodeMp3, build, exportAs });
 })();

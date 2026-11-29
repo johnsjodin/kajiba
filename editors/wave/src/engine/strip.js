@@ -144,6 +144,7 @@
       this.sinceNote = 0; // samples
       this.seed = 0;
       this.at = 0; // how far into the block it has been played
+      this.chased = 0; // notes that began before the place it was played from
       this.volume = 1; // from the LFO, with the pan
       this.panShift = 0;
     }

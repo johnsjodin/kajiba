@@ -1,6 +1,6 @@
 // What the page uses to play and render songs: starts the engine's AudioWorklet (live) and Worker (Render)
 // and talks to them. The sound itself is all in the engine's files. Not loaded in node.
-/* global EngineFiles, EngineScore, AudioContext, AudioWorkletNode */
+/* global EngineFiles, EngineScore, EngineSong, AudioContext, AudioWorkletNode */
 (function (root) {
   'use strict';
 
@@ -76,11 +76,23 @@
 
     send(message, transfer = []) { if (this.node) this.node.port.postMessage(message, transfer); }
 
-    setSong(song) { this.send({ type: 'song', song }); }
+    // Only what the sound is made of is sent: a song's notes would take the audio thread long to unpack.
+    setSong(song) { this.tell(() => this.send({ type: 'song', song: EngineSong.soundOf(song) })); }
 
     setScore(song, order) {
-      const score = EngineScore.scoreOf(song, order);
-      this.send({ type: 'score', score }, [score.rows.buffer]);
+      this.tell(() => {
+        const score = EngineScore.scoreOf(song, order);
+        this.send({ type: 'score', score }, [score.rows.buffer]);
+      });
+    }
+
+    // A song that is refused is said in the same way wherever it is refused.
+    tell(job) {
+      try {
+        job();
+      } catch (err) {
+        this.onError(err.message);
+      }
     }
 
     play(from = 0, loop = null, options = {}) { this.send({ type: 'play', from, loop, options }); }

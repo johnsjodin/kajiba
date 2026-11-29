@@ -14,7 +14,7 @@
   const { clamp } = need('EngineFilters', './filters.js');
 
   // The most of everything. An effect can hold four megabytes.
-  const MOST = { tracks: 32, effects: 8, allEffects: 96, order: 1000, rows: 200000, repeat: 64, samples: 268435456 };
+  const MOST = { tracks: 32, effects: 8, allEffects: 96, order: 1000, rows: 200000, repeat: 64, samples: 268435456, looked: 400000, together: 32, id: 1e9 };
   // Anything smaller than this is 0: it cannot be heard, and numbers far below it make the processor slow.
   const INAUDIBLE = 1e-6;
 
@@ -93,14 +93,14 @@
 
   function idOf(thing, seen, what) {
     const id = own(thing, 'id');
-    if (!Number.isSafeInteger(id) || id < 1 || seen.has(id)) throw new Error('The song numbers its ' + what + ' wrongly.');
+    if (!Number.isInteger(id) || id < 1 || id > MOST.id || seen.has(id)) throw new Error('The song numbers its ' + what + ' wrongly.');
     seen.add(id);
     return id;
   }
 
   // One effect's settings, checked. (Throws for one there is no such effect as.)
   function effectOf(type, data) {
-    if (type === 'limiter' || !Object.hasOwn(EFFECTS, type)) throw new Error('no such effect: ' + type);
+    if (typeof type !== 'string' || type === 'limiter' || !Object.hasOwn(EFFECTS, type)) throw new Error('no such effect: ' + type);
     return group(data, EFFECTS[type], RANGES[type]);
   }
 
@@ -119,7 +119,7 @@
 
   function trackOf(data, ids, count) {
     const id = idOf(data, ids, 'tracks'), kind = own(data, 'kind'), instrument = own(data, 'instrument');
-    if (!Object.hasOwn(INSTRUMENTS, kind)) throw new Error('no such instrument: ' + kind);
+    if (typeof kind !== 'string' || !Object.hasOwn(INSTRUMENTS, kind)) throw new Error('no such instrument: ' + kind);
     const out = strip(data, count);
     out.mix.solo = own(own(data, 'mix'), 'solo') === true;
     return {

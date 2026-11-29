@@ -6,7 +6,7 @@
   const App = WaveApp;
   const {
     $, KEYS, state, setStatus, closeMenus, len, range, setDoc, edit, editRange, zoomFit, playSound, preview,
-    chooseSound, loadMix, updateUi,
+    chooseSounds, loadMix, updateUi,
   } = App;
 
   const NEW_RATE = 44100; // a sound generated with no file open
@@ -282,7 +282,7 @@
   $('btn-mix-choose').addEventListener('click', async () => {
     if (state.busy) return;
     try {
-      const file = await chooseSound('Choose a sound to mix in');
+      const [file] = await chooseSounds('Choose a sound to mix in', false);
       if (file) await loadMix(file);
     } catch (err) {
       setStatus('Could not open the file: ' + err.message, true);
@@ -304,12 +304,13 @@
 
   // ---------- generator ----------
 
-  // The sound the Generate menu describes, as one channel at the given rate, or null.
-  function generated(sr) {
+  // The sound the Generate menu describes, as one channel at the given rate, or null. `beside` is how many
+  // samples it goes in with.
+  function generated(sr, beside) {
     const noise = $('gen-wave').value === 'noise';
     const seconds = field('gen-seconds', 0.01, FX.MAX_SECONDS, 'Seconds');
     if (seconds === null) return null;
-    if (refuseSize((state.doc ? len() : 0) + seconds * sr)) return null;
+    if (refuseSize(beside + seconds * sr)) return null;
     const top = FX.topFrequency(sr);
     const freq = noise ? 440 : field('gen-freq', 20, top, 'From');
     if (freq === null) return null;
@@ -329,7 +330,7 @@
   $('btn-gen-preview').addEventListener('click', () => {
     if (state.busy) return;
     const sr = state.doc ? state.doc.sr : NEW_RATE;
-    const sound = generated(sr);
+    const sound = generated(sr, 0);
     if (!sound) return;
     try {
       playSound([sound], sr, state.doc ? (state.sel ? state.sel.s : state.cursor) : 0);
@@ -339,17 +340,25 @@
     }
   });
 
-  $('btn-generate').addEventListener('click', () => {
+  $('btn-generate-new').addEventListener('click', () => {
     if (state.busy) return;
     const sr = state.doc ? state.doc.sr : NEW_RATE;
-    const sound = generated(sr);
+    const sound = generated(sr, 0);
     if (!sound) return;
     closeMenus();
-    if (!state.doc) {
+    try {
       setDoc([sound], sr, 'generated.wav');
       setStatus('Made a new sound: ' + genLabel() + ', ' + (sound.length / sr).toFixed(2) + ' s.');
-      return;
+    } catch (err) {
+      setStatus('Could not make the sound: ' + err.message, true);
     }
+  });
+
+  $('btn-generate').addEventListener('click', () => {
+    if (state.busy || !state.doc) return;
+    const sound = generated(state.doc.sr, len());
+    if (!sound) return;
+    closeMenus();
     const at = state.sel ? state.sel.s : state.cursor;
     edit('Insert ' + genLabel(), () => {
       const segs = state.doc.chs.map(() => sound.slice());

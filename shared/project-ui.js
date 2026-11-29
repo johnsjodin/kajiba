@@ -158,34 +158,28 @@
     });
   }
 
-  // Asks before something is lost: a box in the page, never a system dialog (one of those waited on
-  // John's screen during the tests). `title` heads it, `text` says what happens, `yes` is the answer that
-  // does it, and `yesTitle` and `cancelTitle` are the buttons' hover texts. Resolves true for that answer,
-  // false for Cancel or Escape. Cancel has the focus, so Enter does nothing harmful, and the other button,
-  // which loses something, does not stand out (UX review 2026-11-22).
-  function ask({ title, text, yes, yesTitle, cancelTitle, id = 'ask' }) {
+  // Asks whether to replace what is saved in a project: a box in the page, never
+  // a system dialog (one of those waited on John's screen during the tests).
+  // `title` heads it, `text` says what happens, `replaceTitle` and `cancelTitle`
+  // are the buttons' hover texts. Resolves true for Replace, false for Cancel or
+  // Escape. Cancel has the focus, so Enter does nothing harmful, and Replace,
+  // which throws the other work away, does not stand out (UX review 2026-11-22).
+  function askReplace({ title, text, replaceTitle, cancelTitle }) {
     return new Promise((resolve) => {
-      const sure = el('button', { type: 'button', id: 'btn-' + id + '-yes', textContent: yes, title: yesTitle });
-      const cancel = el('button', { type: 'button', id: 'btn-' + id + '-no', textContent: 'Cancel', title: cancelTitle });
-      const box = modal(title, el('p', { textContent: text }), el('div', { className: 'kajiba-dialog-buttons' }, cancel, sure));
-      box.id = id + '-box';
-      const done = (answer) => {
+      const replace = el('button', { type: 'button', id: 'btn-replace-yes', textContent: 'Replace', title: replaceTitle || 'Replace what is saved there' });
+      const cancel = el('button', { type: 'button', id: 'btn-replace-no', textContent: 'Cancel', title: cancelTitle || 'Save nothing (Escape)' });
+      const box = modal(title, el('p', { textContent: text }), el('div', { className: 'kajiba-dialog-buttons' }, cancel, replace));
+      box.id = 'replace-box';
+      const done = (yes) => {
         box.closeAndReturn();
-        resolve(answer);
+        resolve(yes);
       };
-      sure.addEventListener('click', () => done(true));
+      replace.addEventListener('click', () => done(true));
       cancel.addEventListener('click', () => done(false));
       box.addEventListener('cancel', (ev) => { ev.preventDefault(); done(false); });
       cancel.focus();
     });
   }
 
-  // Asks whether to replace what is saved in a project.
-  const askReplace = ({ title, text, replaceTitle, cancelTitle }) => ask({
-    title, text, id: 'replace', yes: 'Replace',
-    yesTitle: replaceTitle || 'Replace what is saved there',
-    cancelTitle: cancelTitle || 'Save nothing (Escape)',
-  });
-
-  root.KajibaProject = { current, setCurrent, showIn, choose, ask, askReplace };
+  root.KajibaProject = { current, setCurrent, showIn, choose, askReplace };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

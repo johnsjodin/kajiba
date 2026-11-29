@@ -344,6 +344,17 @@ test('a change in the synth is heard for good after a block, and two in a row en
   assert.ok(Math.abs(changed[104 * 128] - right[104 * 128]) < 1e-3);
 });
 
+test('changes in one block after the other do not click, whatever they are', () => {
+  const at = (level) => song([track(1, { synth: { oscillators: [{ on: true, wave: 'sine', octave: 0, level }] } })], { 1: [[0, 4, A3]] });
+  for (const levels of [[0.25, 1], [0.25, 1, 0.25, 1], [0.1, 0.1, 1, 1, 0.5]]) {
+    const e = engineFor(at(1));
+    e.play();
+    const { left } = run(e, 200, Object.fromEntries(levels.map((level, k) => [100 + k, () => e.setSong(at(level))])));
+    const own = jump(left, 60 * 128, 99 * 128), there = jump(left, 99 * 128, 110 * 128);
+    assert.ok(there < own * 1.5, `${levels}: ${(there / own).toFixed(1)} times the tone's own`);
+  }
+});
+
 test('playing from the middle of a slide goes on from there', () => {
   const s = song([track(1)], { 1: [[0, 4, A3, 1, { slide: 12 }]] });
   const turns = (x, from, to) => { let n = 0; for (let i = Math.round(from) + 1; i < to; i++) if (x[i - 1] < 0 && x[i] >= 0) n++; return (n * RATE) / (to - from); };

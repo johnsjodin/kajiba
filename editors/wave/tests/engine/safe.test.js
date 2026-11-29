@@ -79,11 +79,11 @@ test('too much of something, wrong ids and unknown names are refused', () => {
   refuse({ tracks: tracks(MOST.tracks + 1) }, /more than 32 tracks/);
   refuse({ tracks: tracks(1, { effects: effects(MOST.effects + 1) }) }, /too many effects/);
   refuse({ tracks: tracks(13, { effects: effects(8) }) }, /too many effects/);
-  for (const id of [0, -1, 1.5, '1', null, 'constructor']) refuse({ tracks: [{ id, kind: 'synth' }] }, /numbers its tracks wrongly/);
+  for (const id of [0, -1, 1.5, '1', null, 'constructor', 1e9 + 1]) refuse({ tracks: [{ id, kind: 'synth' }] }, /numbers its tracks wrongly/);
   refuse({ tracks: [{ id: 1, kind: 'synth' }, { id: 1, kind: 'synth' }] }, /numbers its tracks wrongly/);
   refuse({ master: { effects: [{ id: 1, type: 'eq' }, { id: 1, type: 'eq' }] } }, /numbers its effects wrongly/);
-  for (const kind of ['kazoo', 'constructor', undefined]) refuse({ tracks: [{ id: 1, kind }] }, /no such instrument/);
-  for (const type of ['nope', '__proto__', 'limiter', undefined]) refuse({ master: { effects: [{ id: 1, type }] } }, /no such effect/);
+  for (const kind of ['kazoo', 'constructor', undefined, ['synth']]) refuse({ tracks: [{ id: 1, kind }] }, /no such instrument/);
+  for (const type of ['nope', '__proto__', 'limiter', undefined, ['delay'], ['limiter']]) refuse({ master: { effects: [{ id: 1, type }] } }, /no such effect/);
   assert.throws(() => effectOf('toString', {}), /no such effect/);
 });
 
@@ -139,16 +139,72 @@ test('stop lets every note go, also one played by hand, and silence ends all tha
   assert.deepEqual([longest.instrument.synth.volumeEnvelope.release, longest.effects[0].settings.decay], [10, 20]);
 });
 
+test('silence cannot be taken back by what comes before its block', () => {
+  const ringing = song([track(1, { effects: [{ id: 1, type: 'reverb', on: true, settings: { decay: 20, mix: 0.5 } }] })], HOLD);
+  for (const orders of ['silence', 'silence stop', 'stop silence', 'play silence', 'play silence stop', 'silence play stop', 'silence stop stop']) {
+    const e = engineFor(ringing);
+    e.play();
+    run(e, 300);
+    for (const order of orders.split(' ')) e[order]();
+    run(e, 1);
+    assert.equal(peak(run(e, 300)), 0, orders);
+  }
+  const e = engineFor(ringing);
+  e.play();
+  run(e, 300);
+  e.silence();
+  e.play();
+  run(e, 1);
+  assert.ok(peak(run(e, 100)) > 0.1, 'but a play after it plays');
+  assert.equal(e.playing, true);
+});
+
+test('a song that is too loud in every block is stopped, and is played again when it is changed', () => {
+  const eq = (id) => ({ id, type: 'eq', on: true, settings: { low: 24, mid: 24, high: 24 } });
+  const loud = song([track(1, { mix: { volume: 12 }, effects: [1, 2, 3, 4, 5, 6, 7, 8].map(eq) })], { 1: Array.from({ length: 64 }, (_, i) => [i / 16, 4, 40 + (i % 40)]) },
+    { master: { ...strip({ effects: [1, 2, 3, 4, 5, 6, 7, 8].map(eq) }), limiter: { on: true, ceiling: -1 } } });
+  const e = engineFor(loud);
+  e.play(0, [0, 3840]);
+  const out = run(e, 3000);
+  assert.ok(out.every((x) => Math.abs(x) <= 1));
+  assert.equal(e.broken, true);
+  assert.ok(e.failures < 300, String(e.failures));
+  e.setSong(change(loud, (c, t) => { t.effects = []; c.master.effects = []; }));
+  assert.equal(e.broken, false);
+  e.play();
+  assert.ok(peak(run(e, 100)) > 0.05);
+});
+
+test('no more notes start together on a track than it could play, also from the middle of them', () => {
+  const s = song([track(1), track(2)], { 1: Array.from({ length: 5000 }, () => [1, 2, 57]), 2: [[1, 2, 60]] });
+  assert.equal(scoreOf(s).rows.length / 7, MOST.together + 1);
+  const spread = song([track(1)], { 1: Array.from({ length: 5000 }, (_, i) => [i / 5000, 3, 57]) });
+  const e = engineFor(spread);
+  let started = 0;
+  const was = e.start;
+  e.start = function (...args) { started++; return was.apply(this, args); };
+  e.play(2 * 960);
+  assert.equal(started, MOST.together);
+});
+
 test('a small song cannot make a score that fills the memory', () => {
   const rows = (s) => scoreOf(s).rows.length / 7;
   const repeated = song([track(1)], { 1: [[0, 1, 57, 1, { repeat: 1e8 }]] });
   assert.equal(rows(repeated), MOST.repeat);
   for (const repeat of [Infinity, NaN, -5, 0, '9', null]) assert.equal(rows(song([track(1)], { 1: [[0, 1, 57, 1, { repeat }]] })), 1, String(repeat));
   const many = song([track(1)], { 1: Array.from({ length: 1000 }, (_, i) => [i / 300, 0.1, 57]) });
+  assert.equal(rows(many), 1000);
   many.order = Array(200).fill(1);
   assert.equal(rows(many), 200000);
   many.order.push(1);
   assert.throws(() => scoreOf(many), /more than 200000 notes/);
+  // Notes that are left out are looked at too, and tracks that are too many or the same one cannot multiply them.
+  const junk = song([track(1)], { 1: Array.from({ length: 5000 }, () => [NaN, 1, 57]) });
+  junk.patterns = Array.from({ length: 100 }, (_, i) => ({ ...junk.patterns[0], id: i + 1 }));
+  junk.order = junk.patterns.map((p) => p.id);
+  assert.throws(() => scoreOf(junk), /more than 400000 notes/);
+  assert.throws(() => scoreOf({ ...junk, tracks: Array(20000).fill(junk.tracks[0]) }), /more than 32 tracks/);
+  for (const shape of [{}, { tracks: 5, patterns: 'x', order: {} }, { tracks: [null], patterns: [null, { id: 1, notes: 5 }], order: [1, null] }]) assert.equal(scoreOf(shape).rows.length, 0);
   many.order = Array(MOST.order + 1).fill(99);
   assert.throws(() => scoreOf(many), /too long/);
   // Notes that make no sense are left out, and names that every object has are not notes.

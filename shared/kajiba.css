@@ -97,6 +97,8 @@ details.menu[open] > summary {
   cursor: default;
 }
 .kajiba-dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
+/* A name with nowhere to break would scroll the box sideways. */
+.kajiba-dialog h2, .kajiba-dialog p { overflow-wrap: anywhere; }
 .kajiba-dialog h2 { margin: 0 0 12px; font-size: 16px; font-weight: 600; }
 .kajiba-project-list { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
 /* A long name is cut with dots; the "(open now)" mark beside it never is (UX review 2026-11-23, M5). */

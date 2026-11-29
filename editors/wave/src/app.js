@@ -6,7 +6,7 @@
   const {
     $, MENUS, kajiba, KEYS, state, project, setStatus, closeMenus, unsaved, len, place, selectBetween, setDoc, undo,
     redo, wrap, zoomFit, zoomTo, zoomStep, resizeCanvas, draw, goTo, selectTo, moveCursor, stop, play, toStart,
-    loadFile, openFile, setMix, encodeMp3, build, exportAs, updateUi, deleteSelection, buildPieces, saveProject,
+    loadFiles, openFile, setMix, encodeMp3, build, exportAs, updateUi, deleteSelection, buildPieces, stepSound, closeSound, saveProject,
     openProject,
   } = WaveApp;
 
@@ -19,16 +19,21 @@
 
   window.addEventListener('dragover', (ev) => { ev.preventDefault(); wrap.classList.add('dragover'); });
   window.addEventListener('dragleave', () => wrap.classList.remove('dragover'));
-  // A dropped file is opened by its path (the main process lets the page read
-  // it), so Save project can copy it in.
+  // Dropped files are opened by their paths (the main process lets the page read
+  // them), so Save project can copy them in.
   window.addEventListener('drop', async (ev) => {
     ev.preventDefault();
     wrap.classList.remove('dragover');
-    const f = ev.dataTransfer.files[0];
-    if (!f) return;
-    const where = await kajiba.files.dropped(f);
-    if (!where) { setStatus(f.name + ' is not a sound or a video, so Wave cannot open it.', true); return; }
-    loadFile({ path: where, name: f.name, data: null });
+    const files = [], others = [];
+    for (const f of [...ev.dataTransfer.files]) {
+      const where = await kajiba.files.dropped(f);
+      if (where) files.push({ path: where, name: f.name, data: null });
+      else others.push(f.name);
+    }
+    await loadFiles(files);
+    if (!others.length) return;
+    setStatus((files.length ? $('status').textContent + '. ' : '') + (others.length === 1 ? others[0] + ' is not a sound or a video, so Wave cannot open it.'
+      : others.length + ' files are not sounds or videos, so Wave cannot open them.'), true);
   });
 
   // ---------- buttons ----------
@@ -82,15 +87,23 @@
     export: () => exportAs('wav'),
   };
 
+  // The same for the sounds in the row of tabs.
+  const TAB_KEYS = {
+    nextSound: () => stepSound(1),
+    previousSound: () => stepSound(-1),
+    closeSound: () => closeSound(state.work.shown),
+  };
+
   // The project box (shared/project-ui.js) keeps every key: its name box takes spaces, arrows and Ctrl+Z.
   const inDialog = (ev) => ev.target instanceof Element && !!ev.target.closest('dialog');
 
   window.addEventListener('keydown', (ev) => {
     const act = Keys.action(KEYS, ev);
-    if (!FILE_KEYS[act]) return;
+    const todo = FILE_KEYS[act] || TAB_KEYS[act];
+    if (!todo) return;
     ev.preventDefault();
     if (ev.repeat || document.querySelector('dialog[open]')) return;
-    FILE_KEYS[act]();
+    todo();
   });
 
   window.addEventListener('keydown', (ev) => {

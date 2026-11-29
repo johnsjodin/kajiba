@@ -9,11 +9,12 @@
   const { Strip, TrackStrip } = need('EngineStrip', './strip.js');
   const { create } = need('EngineEffects', './effects.js');
   const { Click } = need('EngineClick', './click.js');
-  const { soundOf, number, RANGES } = need('EngineSong', './song.js');
+  const { soundOf, number, MOST, RANGES } = need('EngineSong', './song.js');
   const { PPQ, ROW, START, END, TRACK, KEY, STRENGTH, SLIDE, WRITTEN } = need('EngineScore', './score.js');
 
   const RETURNS = ['reverb', 'delay'];
   const NOWHERE = Infinity;
+  const GIVE_UP = 8, CALM = 0.02; // it gives up when it has had to start over this often, less this much for each good block
   const TOO_LOUD = 1e6; // a sample above this, or one that is no number, means that something has gone wrong
 
   class Engine {
@@ -32,7 +33,9 @@
       this.rows = new Float64Array(0);
       this.length = 0; // of the score, in ticks
       this.perTick = rate / (2 * PPQ); // samples
-      this.failures = 0; // how many times it has had to start over (see recover())
+      this.failures = 0; // how many times it has had to start over (see recover()), and how often of late
+      this.strain = 0;
+      this.broken = false; // too often: silent until the song is changed or played again
       this.reset();
     }
 
@@ -40,6 +43,7 @@
     // before anything changes, so a song that is refused leaves everything as it was.
     setSong(given) {
       const song = soundOf(given), old = this.tracks, { tempo } = song;
+      this.mend();
       const solo = song.tracks.some((t) => t.mix.solo);
       this.tracks = song.tracks.map((track) => {
         const strip = old.find((s) => s.id === track.id && s.kind === track.kind) || new TrackStrip(this.rate, track);
@@ -84,6 +88,7 @@
     // each time, and Render could not give what was heard. If anything may be sounding, that fades out
     // over a block first.
     play(from = 0, loop = null, { clicks = false, countIn = 0 } = {}) {
+      this.mend();
       const isTime = (x) => Number.isFinite(x) && x >= 0;
       this.waiting = true;
       this.startNext = true;
@@ -95,10 +100,17 @@
       if (this.frame === 0) this.begin();
     }
 
-    // Silent within a block, whatever is ringing: everything fades out and starts over.
+    // Silent within a block, whatever is ringing: everything fades out and starts over. What comes after
+    // it before that block cannot take it back: play starts after it, and stop leaves it as it is.
     silence() {
       this.waiting = true;
+      this.silencing = true;
       this.startNext = false;
+    }
+
+    mend() {
+      this.strain = 0;
+      this.broken = false;
     }
 
     begin() {
@@ -116,12 +128,21 @@
       this.beat = Math.ceil(this.anchorTick / PPQ - 1e-9);
       this.next = this.firstAt(from);
       if (this.countIn) return;
-      for (let i = 0; i < this.next; i++) if (this.rows[i * ROW + END] > from) this.start(i, from);
+      // The latest first, and no more than a track's voices could play.
+      for (let t = 0; t < this.tracks.length; t++) this.tracks[t].chased = 0;
+      for (let i = this.next - 1; i >= 0; i--) {
+        const strip = this.tracks[this.rows[i * ROW + TRACK]];
+        if (strip && this.rows[i * ROW + END] > from && strip.chased < MOST.together) {
+          strip.chased++;
+          this.start(i, from);
+        }
+      }
     }
 
     // Lets every note go, the ones played by hand too, and what is ringing rings out. (silence() ends that.)
     stop() {
-      this.waiting = false;
+      this.startNext = false;
+      this.waiting = this.silencing;
       this.playing = false;
       for (let t = 0; t < this.tracks.length; t++) this.tracks[t].releaseAll();
     }
@@ -136,6 +157,7 @@
       this.anchorTick = 0; // counted from there, so that no rounding adds up
       this.loop = null;
       this.startNext = false;
+      this.silencing = false;
       this.clicks = false;
       this.beat = 0; // the next one the metronome knocks on, from the song's start
       this.click.reset();
@@ -171,16 +193,23 @@
 
     // Master's block must be sound: finite, and not louder than any sound is. Otherwise something
     // has gone wrong in an effect or a voice, and it would go round in there for ever. So the block is
-    // silent, everything is forgotten, and the song goes on with its next note.
+    // silent, everything is forgotten, and the song goes on with its next note. A song that does it
+    // again and again would hardly be heard, and forgetting so much each time takes too long, so it stops.
     recover() {
       const { L, R } = this.master;
       for (let i = 0; i < BLOCK; i++) {
         if (Math.abs(L[i]) < TOO_LOUD && Math.abs(R[i]) < TOO_LOUD) continue;
         this.failures++;
+        this.strain++;
+        if (this.strain >= GIVE_UP) {
+          this.broken = true;
+          this.playing = false;
+        }
         this.forget();
         this.master.clear();
         return;
       }
+      this.strain = Math.max(0, this.strain - CALM);
     }
 
     // How many samples the limiter holds everything back.
@@ -256,6 +285,12 @@
     // The next block, in two arrays of 128.
     render(outL, outR) {
       const { tracks, returns, master } = this;
+      if (this.broken) {
+        outL.fill(0);
+        outR.fill(0);
+        this.frame += BLOCK;
+        return;
+      }
       this.place += BLOCK;
       for (let t = 0; t < tracks.length; t++) tracks[t].begin(this.place);
       this.clickL.fill(0);

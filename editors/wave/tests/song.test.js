@@ -46,6 +46,7 @@ test('what is not a song, is from a newer Wave or has too much is refused with a
   for (const version of [2, 0, 1.5, 'x', undefined, null]) refuse((s) => { s.version = version; }, /newer version/);
   refuse((s) => { s.engine = 2; }, /newer version/);
   refuse((s) => { s.patterns[1].id = s.patterns[0].id; }, /numbers its patterns wrongly/);
+  refuse((s) => { s.patterns[0].id = 1e9 + 1; }, /numbers its patterns wrongly/);
   refuse((s) => { s.patterns[0].id = 1; }, /numbers its patterns wrongly/); // a track has it
   refuse((s) => { s.patterns[0].notes[1] = Array(5001).fill(note(0)); }, /more than 5000 notes/);
   refuse((s) => { s.patterns = Array.from({ length: 201 }, (_, i) => ({ id: 100 + i })); }, /more than 200 patterns/);

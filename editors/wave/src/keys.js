@@ -33,6 +33,9 @@
     zoomIn: { keys: ['+', '='], does: 'Zoom in' },
     zoomOut: { keys: ['-'], does: 'Zoom out' },
     zoomAll: { keys: ['Ctrl+0'], does: 'Show the whole sound' },
+    nextSound: { keys: ['Ctrl+Tab'], does: 'Show the next sound' },
+    previousSound: { keys: ['Ctrl+Shift+Tab'], does: 'Show the sound before' },
+    closeSound: { keys: ['Ctrl+W'], does: 'Close the sound' },
     apply: { keys: ['Enter'], does: 'In a number box: apply its tool' },
     closeMenu: { keys: ['Escape'], does: 'Close an open menu' },
   };

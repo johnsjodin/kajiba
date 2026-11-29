@@ -85,7 +85,8 @@
     // New settings. While it plays (with move() before each block) they take over from the old ones over
     // the next block: at once, another level, wave or number of copies would click.
     set(settings) {
-      if (this.settings && !this.before) this.before = this.settings;
+      // What is heard now is what fades out: the old settings, unless a block has already faded them out.
+      if (this.settings && (this.fading || !this.before)) this.before = this.settings;
       this.settings = settings;
       this.fading = false;
     }

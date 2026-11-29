@@ -10,12 +10,15 @@ const REPORT = 8; // blocks between reports: about 23 ms
 // not have it: the two differ only where a song without its limiter goes above full scale.
 const safe = (x) => (x > 1 ? 1 : x < -1 ? -1 : x === x ? x : 0);
 
+const BROKEN = { type: 'error', message: 'The song is far too loud to play, so it has stopped. Turn something down.' };
+
 class WaveEngine extends AudioWorkletProcessor {
   constructor() {
     super();
     this.L = new Float64Array(EngineCore.BLOCK);
     this.R = new Float64Array(EngineCore.BLOCK);
     this.blocks = 0;
+    this.toldBroken = false;
     this.tap = null; // what is played, kept for the test that compares it with Render
     EngineRender.warmUp(sampleRate);
     this.engine = new EngineCore.Engine(sampleRate);
@@ -61,6 +64,10 @@ class WaveEngine extends AudioWorkletProcessor {
     for (let i = 0; i < left.length; i++) {
       left[i] = safe(L[i]);
       right[i] = safe(R[i]);
+    }
+    if (engine.broken !== this.toldBroken) {
+      this.toldBroken = engine.broken;
+      if (engine.broken) this.port.postMessage(BROKEN);
     }
     if (tapping) this.keep(left, right);
     if (++this.blocks % REPORT === 0) this.report();

@@ -84,7 +84,7 @@
 <p>A few tools do not follow that rule, and their entries below say so: some need a selection and are greyed out without one (<span class="ui">Delete selection</span>, <span class="ui">Keep selection only</span>, <span class="ui">Mute selection</span>, <span class="ui">Fade in</span>, <span class="ui">Fade out</span>), some put something in at the cursor (<span class="ui">Insert</span>, <span class="ui">Insert at cursor</span>, <span class="ui">Mix in at cursor</span>), the Channels menu always changes the whole file, and Export saves the whole file unless <span class="ui">Selection only</span> is ticked.</p>
 <p>The file you opened is not changed by anything you do here. An export is a new file, its name ends in <code>-edit</code>, and it never replaces a file: when the name is taken, a number is added (<code>laugh-edit-2.wav</code>).</p>
 <p><b>Projects.</b> A project is a folder for one goal, such as <i>Ada laughing</i>, in the projects folder Kajiba asks for the first time. Wave keeps its part in the <code>audio</code> folder there: each sound you opened, copied in under its own name; each edited sound, as <code>&lt;name&gt;-project.wav</code>; and <code>project.json</code>, which says which is which. Exports and pieces go into the same folder. The project's name stands in the top bar, after Wave, so you can see where <span class="ui">Save project</span> goes; <i>No project</i> means it will ask.</p>
-<p>Leaving Wave (closing the window, or <b>Kajiba</b> to go back to the start page) with changes that were neither saved nor exported asks first: <i>Leave</i> lets them go, <i>Stay</i> keeps you here.</p>
+<p>Leaving Wave (closing the window, or <b>Kajiba</b> to go back to the start page) with changes that were neither saved nor exported asks first: <span class="ui">Save</span> saves the project and then leaves, <span class="ui">Don't save</span> lets the changes go, and <span class="ui">Cancel</span> keeps you here.</p>
 
 <h2 id="reference">Every control</h2>
 <p>In the order they stand on the page: the top bar and its menus, the left panel, the sound in the middle, the right panel. Names are written as on the buttons. Where a number box is described, the limits are what the box accepts; a value outside them is refused, the box gets a red edge, and the line at the bottom of the page says what the limits are.</p>
@@ -115,8 +115,13 @@
 <p>Last in the menu bar is <b>Help</b>, which opens this page in a window of its own (<kbd>F1</kbd> or <kbd>Alt</kbd>+<kbd>H</kbd>).</p>
 
 <h3 id="ref-sounds">The sounds</h3>
-<p>Above the wave is a tab for each sound that is open, in the order they were opened. Click a tab to show that sound; each keeps its own selection, zoom and undo steps. A dot before the name means that the sound has changes that are neither saved nor exported. The cross closes the sound (it asks first when there are such changes) and never removes a file. While a tab has the keyboard, <kbd>Left</kbd> and <kbd>Right</kbd> go to the next one, and <kbd>Home</kbd> and <kbd>End</kbd> to the first and the last. With many sounds, the mouse wheel moves the row sideways.</p>
+<p>Above the wave is a tab for each sound that is open, in the order they were opened. Click a tab to show that sound; each keeps its own selection, zoom and undo steps. A dot before the name means that the sound is not saved or exported as it is now. A name that does not fit is cut in its middle, and the whole name is its hover text. A name that is struck through belongs to a sound whose files are missing.</p>
+<p>The cross closes the sound, as does <kbd>Ctrl</kbd>+<kbd>W</kbd> or a click with the middle mouse button. If it has something that is not saved, it asks first: <span class="ui">Save</span> saves the project with all its sounds and then closes this one. Closing never removes a file. In a project, the sound is taken out at the next save, and its files stay in the folder.</p>
+<p><kbd>Ctrl</kbd>+<kbd>Tab</kbd> shows the next sound, and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> the one before. While a tab has the keyboard, <kbd>Left</kbd> and <kbd>Right</kbd> show the sounds beside it, <kbd>Home</kbd> and <kbd>End</kbd> the first and the last, and <kbd>Delete</kbd> closes it. With many sounds, the mouse wheel moves the row sideways.</p>
 <dl class="ref">
+  <dt data-for="sound-list">All sounds</dt>
+  <dd>A list of every sound that is open, with whole names. Pick one to show it.
+    <p class="example"><b>Example:</b> with thirty footsteps open, only a few tabs are in view. Pick <i>27. footstep_gravel_27.wav</i> in the list.</p></dd>
   <dt data-for="btn-duplicate">Duplicate</dt>
   <dd>Makes a copy of the sound that is shown, as it is now, in a tab of its own. After that, a change to one does not change the other. The copy starts without undo steps.
     <p class="example"><b>Example:</b> a footstep should also be heard as a heavier one. Click <span class="ui">Duplicate</span>, lower the pitch of <code>step_2.wav</code>, and both are saved with the project.</p></dd>
@@ -126,19 +131,19 @@
 <p>The first menu in the top bar: sounds in, and the project. Each has a key, so the menu is seldom needed. A project chosen on the Kajiba start page is opened as soon as Wave starts.</p>
 <dl class="ref">
   <dt data-for="btn-open">Open file</dt>
-  <dd>Opens a sound file from anywhere (<kbd>Ctrl</kbd>+<kbd>O</kbd>): WAV, MP3, OGG, FLAC, M4A, Opus, and with FFmpeg also AIFF, WMA and the sound of a video (MP4, MOV, MKV, WebM, AVI). Dropping a file on the page does the same. A WAV keeps its own sample rate. The sound gets a tab of its own, last in the row, and what was open stays open. If the row already has one with that name, the new one gets a number (<code>step_2.wav</code>). The file itself is never changed; <span class="ui">Save project</span> copies it into the project.
+  <dd>Opens a sound file from anywhere (<kbd>Ctrl</kbd>+<kbd>O</kbd>): WAV, MP3, OGG, FLAC, M4A, Opus, and with FFmpeg also AIFF, WMA and the sound of a video (MP4, MOV, MKV, WebM, AVI). You can pick several at once. Dropping files on the page does the same. A WAV keeps its own sample rate. The sound gets a tab of its own, last in the row, and what was open stays open. If the row already has one with that name, the new one gets a number (<code>step_2.wav</code>). The file itself is never changed; <span class="ui">Save project</span> copies it into the project.
     <p class="example"><b>Example:</b> you drop <code>door.wav</code> on the page while working on <code>steps.wav</code>. Both are open now: click a tab to go from one to the other.</p></dd>
 
   <dt data-for="btn-open-project">Open project</dt>
-  <dd>Opens the sounds saved in a project, as they were at the last save, in place of what is open (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd>). It checks the files against their fingerprints, and says so on the line at the bottom when one is missing or has been changed since: a changed edited sound is opened anyway, and when the edited sound is missing, the original is opened instead. When both are missing, the sound keeps its tab, with its name struck through, and the others are opened. A project with nothing from Wave in it yet becomes the one <span class="ui">Save project</span> saves to. Until you change, open or close something in the opened project, <kbd>Ctrl</kbd>+<kbd>Z</kbd> brings back what was open before, with its project.
+  <dd>Opens the sounds saved in a project, as they were at the last save, in place of what is open (it asks first when there is unsaved work) (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd>). It checks the files against their fingerprints, and says so on the line at the bottom when one is missing or has been changed since: a changed edited sound is opened anyway, and when the edited sound is missing, the original is opened instead. When both are missing, the sound keeps its tab, with its name struck through, and the others are opened. A project with nothing from Wave in it yet becomes the one <span class="ui">Save project</span> saves to. Until you change, open or close something in the opened project, <kbd>Ctrl</kbd>+<kbd>Z</kbd> brings back what was open before, with its project.
     <p class="example"><b>Example:</b> someone replaced <code>laugh-project.wav</code> in the folder with another sound of the same name. Open project opens it, and the bottom line says <i>laugh-project.wav has changed since the project was saved</i>.</p></dd>
 
   <dt data-for="btn-save">Save project</dt>
-  <dd>Saves the work so that it can be opened again as it is now (<kbd>Ctrl</kbd>+<kbd>S</kbd>): all the sounds in the row of tabs. Each file you opened is copied into the project's <code>audio</code> folder (only once, however often you save), each edited sound is written there as <code>&lt;name&gt;-project.wav</code> (replaced when it has changed since the last save), and <code>project.json</code> notes them, with a fingerprint of each so that a file swapped for another is noticed. A sound you have closed is no longer in the project, but its files stay in the folder. The undo steps are not saved. With no project yet, it asks which one: pick one in the list, or type a name and click <span class="ui">Create and use</span>. That project is then used for the next saves and exports. Greyed out while there is nothing to save.
+  <dd>Saves the work so that it can be opened again as it is now (<kbd>Ctrl</kbd>+<kbd>S</kbd>): all the sounds in the row of tabs. Each file you opened is copied into the project's <code>audio</code> folder (only once, however often you save), each edited sound is written there as <code>&lt;name&gt;-project.wav</code> (written again when it has changed since the last save; if another program has changed the file meanwhile, that file is left alone and a new one gets a number), and <code>project.json</code> notes them, with a fingerprint of each so that a file swapped for another is noticed. A sound you have closed is no longer in the project, but its files stay in the folder. The undo steps are not saved. With no project yet, it asks which one: pick one in the list, or type a name and click <span class="ui">Create and use</span>. That project is then used for the next saves and exports. Greyed out while there is nothing to save.
     <p class="example"><b>Example:</b> you opened <code>laugh.wav</code> from Forge's folder and trimmed it. <span class="ui">Save project</span> in the project <i>Ada laughing</i> gives <code>audio/laugh.wav</code> (the original), <code>audio/laugh-project.wav</code> (the trimmed sound) and <code>audio/project.json</code>.</p></dd>
 
   <dt data-for="btn-save-as">Save project as</dt>
-  <dd>Saves the work in another project, or a new one, and goes on in that one (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>). It always asks which. The project you came from keeps what it had. If the project you pick already has sounds from Wave, a box asks first: <span class="ui">Replace</span> saves what is open here in their place, <span class="ui">Cancel</span> (or <kbd>Escape</kbd>) saves nothing and leaves both as they were. The same box comes when <span class="ui">Save project</span>, with no project yet, is pointed at such a project. Picking the current project is a plain save.
+  <dd>Saves the work in another project, or a new one, and goes on in that one (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>). It always asks which. The project you came from keeps what it had. If the project you pick already has sounds from Wave, a box asks first: <span class="ui">Replace</span> saves what is open here in their place (the files there stay, but the project no longer opens them), <span class="ui">Cancel</span> (or <kbd>Escape</kbd>) saves nothing and leaves both as they were. The same box comes when <span class="ui">Save project</span>, with no project yet, is pointed at such a project. Picking the current project is a plain save.
     <p class="example"><b>Example:</b> a laugh made for <i>Ada laughing</i> also suits <i>Ben laughing</i>, but quieter. <span class="ui">Save project as</span>, type <i>Ben laughing</i>, then change the volume and save again: Ada's project still has the louder laugh.</p></dd>
 </dl>
 
@@ -161,8 +166,8 @@
   <dd>How loud, from 1 to 100. 100 is as loud as a sound can be, and the wave then fills its lane; 50 is half that height.
     <p class="example"><b>Example:</b> 50 (the starting value) leaves room to add an effect afterwards. 10 is quiet, for a sound that will lie under others.</p></dd>
 
-  <dt data-for="btn-gen-preview btn-generate">Preview, Insert at cursor</dt>
-  <dd><span class="ui">Preview</span> plays the sound as set, without putting it anywhere. <span class="ui">Insert at cursor</span> puts it into the open sound at the cursor, or at the start of the selection; what comes after moves later, nothing is replaced, and the new part is left selected. With no file open it becomes a new sound of its own, called <code>generated.wav</code>, in mono at 44100 Hz.
+  <dt data-for="btn-gen-preview btn-generate-new btn-generate">Preview, New sound, Insert at cursor</dt>
+  <dd><span class="ui">Preview</span> plays the sound as set, without putting it anywhere. <span class="ui">New sound</span> makes it a sound of its own, called <code>generated.wav</code>, in a tab of its own: in mono, at the sample rate of the sound that is shown, or at 44100 Hz with no sound open. <span class="ui">Insert at cursor</span> puts it into the sound that is shown at the cursor, or at the start of the selection; what comes after moves later, nothing is replaced, and the new part is left selected.
     <p class="example"><b>Example:</b> for a double beep, insert a 0.1 second beep, press <kbd>End</kbd>, insert 0.05 seconds of silence (see <a href="#ref-silence">Silence</a>), press <kbd>End</kbd> again, and insert the beep once more.</p></dd>
 </dl>
 
@@ -449,9 +454,9 @@
 <h3>A computer beep from nothing</h3>
 <p>The game needs a rough little beep for when a terminal accepts a command, and you have no recording.</p>
 <ol>
-  <li>With no file open, click <span class="ui">Generate</span> in the top bar.</li>
+  <li>Click <span class="ui">Generate</span> in the top bar.</li>
   <li>Set <span class="ui">Wave</span> to Sine, <span class="ui">Seconds</span> to 0.15, <span class="ui">From (Hz)</span> to 880, leave <span class="ui">To (Hz)</span> empty, and set <span class="ui">Level (%)</span> to 50.</li>
-  <li>Click <span class="ui">Preview</span> to hear it. Change the pitch until you like it, then click <span class="ui">Insert at cursor</span>. The beep is now a sound of its own.</li>
+  <li>Click <span class="ui">Preview</span> to hear it. Change the pitch until you like it, then click <span class="ui">New sound</span>. The beep is now a sound of its own.</li>
   <li>Click <span class="ui">Normalize</span>, so that the crush has the whole height of the wave to work on.</li>
   <li>Under Bit crush, type 4 in <span class="ui">Bits</span> and 8000 in <span class="ui">Sample rate (Hz)</span>. Click its <span class="ui">Preview</span>, then its <span class="ui">Apply</span>. The soft tone now has the buzz of an old machine.</li>
   <li>Press <kbd>End</kbd>, hold <kbd>Shift</kbd> and click about a third of the way from the end, and click <span class="ui">Fade out</span>. The beep now dies away instead of stopping dead.</li>
@@ -577,6 +582,9 @@
   <tr><td><kbd>Ctrl</kbd>+<kbd>0</kbd></td><td>Show the whole sound, as <span class="ui">Show all</span>.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>A</kbd></td><td>Select the whole sound.</td></tr>
   <tr><td><kbd>Delete</kbd></td><td>Delete the selection.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>Tab</kbd></td><td>Show the next sound.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd></td><td>Show the sound before.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>W</kbd></td><td>Close the sound.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>Undo.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>Y</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td>Redo.</td></tr>
   <tr><td><kbd>Enter</kbd></td><td>In a number box: do what the box belongs to, as if its button were clicked.</td></tr>
@@ -584,7 +592,7 @@
   <tr><td><kbd>Alt</kbd>+<kbd>F</kbd>, <kbd>Alt</kbd>+<kbd>E</kbd>, <kbd>Alt</kbd>+<kbd>G</kbd>, <kbd>Alt</kbd>+<kbd>C</kbd>, <kbd>Alt</kbd>+<kbd>S</kbd></td><td>Open the File, Edit, Generate, Channels or Split menu. In it, <kbd>Up</kbd> and <kbd>Down</kbd> go from command to command, <kbd>Left</kbd> and <kbd>Right</kbd> to the next menu, and <kbd>Escape</kbd> closes it.</td></tr>
   <tr><td><kbd>F1</kbd>, <kbd>Alt</kbd>+<kbd>H</kbd></td><td>Open this page.</td></tr>
 </table>
-<p>The keys for files and projects work from inside a box too. While a number box, a slider or a list has the keyboard, the arrows, <kbd>Home</kbd>, <kbd>End</kbd>, <kbd>Delete</kbd>, <kbd>+</kbd> and <kbd>-</kbd> belong to it, and in a number box <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes the typing. Click in the wave to give the keys back to the sound.</p>
+<p>The keys for files and projects work from inside a box too. While a number box, a slider, a list or a tab has the keyboard, the arrows, <kbd>Home</kbd>, <kbd>End</kbd>, <kbd>Delete</kbd>, <kbd>+</kbd> and <kbd>-</kbd> belong to it, and in a number box <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes the typing. Click in the wave to give the keys back to the sound.</p>
 <table>
   <tr><th>Mouse, in the wave</th><th>Does</th></tr>
   <tr><td>Click</td><td>Puts the cursor there and drops the selection.</td></tr>

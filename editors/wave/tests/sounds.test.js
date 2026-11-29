@@ -23,6 +23,15 @@ test('a name the list has gets a number before its extension, in any case', () =
   assert.equal(Sounds.freeName('step.wav', ['step.wav', 'step_2.wav']), 'step_3.wav');
   assert.equal(Sounds.freeName('audio', ['audio']), 'audio_2');
   assert.equal(Sounds.freeName('a.b.wav', ['a.b.wav']), 'a.b_2.wav');
+  assert.equal(Sounds.freeName('a_2.wav', ['a.wav', 'a_2.wav']), 'a_3.wav', 'a copy of a copy');
+  assert.equal(Sounds.freeName('step_04.wav', ['step_04.wav']), 'step_04_2.wav', 'a name with a number of its own');
+});
+
+test('a name is cut in its middle: its end and extension are kept', () => {
+  assert.deepEqual(Sounds.nameParts('footstep_gravel_30.wav'), ['footstep_grave', 'l_30.wav']);
+  assert.deepEqual(Sounds.nameParts('a.wav'), ['a.w', 'av']);
+  assert.deepEqual(Sounds.nameParts('generated'), ['gener', 'ated']);
+  for (const name of ['', 'x', 'a.b.c.flac', 'n'.repeat(80) + '.wav', 'ends.with.a.very_long_extension']) assert.equal(Sounds.nameParts(name).join(''), name);
 });
 
 test('closing a sound shows the one after it, or the one before the last', () => {
@@ -48,12 +57,43 @@ test('unsaved: a changed or new sound, and in a project a sound added or closed'
   assert.equal(Sounds.unsaved({ sounds: [Sounds.sound({ id: 2, doc: a })], marked: '' }, null), true, 'a generated sound');
 });
 
-test('a work is untouched until a sound is changed, added or closed', () => {
-  const list = [withUndo([]), withUndo([])].map((s, i) => ({ ...s, id: i + 1 }));
-  const w = { sounds: list, marked: Sounds.mark(list) };
+test('a work is untouched until something is done, and stays touched when that is undone or saved', () => {
+  const w = Sounds.work(50);
   assert.equal(Sounds.untouched(w), true);
-  assert.equal(Sounds.untouched({ ...w, sounds: list.slice(1) }), false);
-  assert.equal(Sounds.untouched({ ...w, sounds: [list[0], { ...list[1], history: { undo: [step(1)], redo: [] } }] }), false);
+  w.touched = true;
+  w.marked = Sounds.mark(w.sounds);
+  assert.equal(Sounds.untouched(w), false);
+});
+
+test('only one work before and one after are kept, however many projects are opened', () => {
+  // As they are when they have been opened: with a sound, and nothing done.
+  const opened = () => { const w = Sounds.work(50); w.sounds.push(Sounds.sound({ id: 1 })); w.marked = Sounds.mark(w.sounds); return w; };
+  const [a, b, c] = [opened(), opened(), opened()];
+  Sounds.openOver(b, a, 'A');
+  Sounds.openOver(c, b, 'B');
+  assert.deepEqual([c.before.work, c.before.project], [b, 'B']);
+  assert.equal(b.before, null, 'what was before that is let go');
+  const back = Sounds.goBack(c, 'C');
+  assert.deepEqual([back.work, back.project, b.after.work, b.after.project], [b, 'B', c, 'C']);
+  const forward = Sounds.goForward(b, 'B');
+  assert.deepEqual([forward.work, forward.project, c.before.work, c.before.project], [c, 'C', b, 'B']);
+  assert.equal(Sounds.goBack(a, 'A'), null);
+  assert.equal(Sounds.goForward(a, 'A'), null);
+  Sounds.openOver(Sounds.work(50), b, 'B');
+  assert.equal(b.after, null, 'and so is what could be redone');
+  const empty = Sounds.work(50);
+  Sounds.openOver(empty, Sounds.work(50), null);
+  assert.equal(empty.before, null, 'there is nothing to go back to when nothing was open');
+});
+
+test('a work that something has been done in is not gone back from', () => {
+  const a = Sounds.work(50), b = Sounds.work(50);
+  a.sounds.push(Sounds.sound({ id: 1 }));
+  Sounds.openOver(b, a, 'A');
+  assert.equal(b.before.work, a);
+  assert.equal(Sounds.untouched(b), true);
+  b.touched = true;
+  assert.equal(Sounds.goBack(b, 'B'), null);
 });
 
 test('undo is kept within its limit over all the sounds, and the oldest steps go first', () => {

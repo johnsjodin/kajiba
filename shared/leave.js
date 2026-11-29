@@ -10,7 +10,10 @@
 //   KajibaLeave.attach({ unsaved, save })
 //     unsaved()  true while there is work to lose
 //     save()     the editor's Save project; awaited, then unsaved() says whether it worked
-//   KajibaLeave.ask()  the box alone: 'save', 'discard' or 'cancel' (for tests and the console)
+//   KajibaLeave.settle({ unsaved, save, title, saveTitle, discardTitle, cancelTitle })
+//     asks in the same box before something else that loses unsaved work (Wave's Open project). Resolves
+//     to whether to go on: there is nothing to lose, Don't save, or a Save that worked.
+//   KajibaLeave.ask(words)  the box alone: 'save', 'discard' or 'cancel' (for tests and the console)
 (function (root) {
   'use strict';
 
@@ -26,15 +29,22 @@
 
   // The box: Save is the default (Enter), Escape is Cancel. Buttons and look are the project box's
   // (shared/kajiba.css, .kajiba-dialog).
-  function ask() {
+  const LEAVING = {
+    title: 'Save changes before leaving?',
+    saveTitle: 'Save the project, then leave',
+    discardTitle: 'Leave, and lose the changes',
+    cancelTitle: 'Stay here (Escape)',
+  };
+
+  function ask(words = LEAVING) {
     if (open) return open;
     const before = doc.activeElement;
     const box = el('dialog', { className: 'kajiba-dialog', id: 'leave-box' });
-    const title = el('h2', { id: 'leave-box-title', textContent: 'Save changes before leaving?' });
+    const title = el('h2', { id: 'leave-box-title', textContent: words.title });
     box.setAttribute('aria-labelledby', title.id);
-    const save = el('button', { type: 'button', id: 'btn-leave-save', className: 'primary', textContent: 'Save', title: 'Save the project, then leave' });
-    const discard = el('button', { type: 'button', id: 'btn-leave-discard', textContent: "Don't save", title: 'Leave, and lose the changes' });
-    const cancel = el('button', { type: 'button', id: 'btn-leave-cancel', textContent: 'Cancel', title: 'Stay here (Escape)' });
+    const save = el('button', { type: 'button', id: 'btn-leave-save', className: 'primary', textContent: 'Save', title: words.saveTitle });
+    const discard = el('button', { type: 'button', id: 'btn-leave-discard', textContent: "Don't save", title: words.discardTitle });
+    const cancel = el('button', { type: 'button', id: 'btn-leave-cancel', textContent: 'Cancel', title: words.cancelTitle });
     box.append(title, el('p', { textContent: "Your changes will be lost if you don't save them." }),
       el('div', { className: 'kajiba-dialog-buttons' }, save, discard, cancel));
     doc.body.append(box);
@@ -56,18 +66,19 @@
     return open;
   }
 
+  // Whether to go on: no work to lose, Don't save, or a Save that worked.
+  async function settle({ unsaved, save, ...words }) {
+    if (!unsaved()) return true;
+    const answer = await ask({ ...LEAVING, ...words });
+    if (answer === 'discard') return true;
+    if (answer === 'cancel') return false;
+    await save();
+    return !unsaved();
+  }
+
   function attach({ unsaved, save }) {
     let leaving = false;
-
-    // Whether to go on: no work to lose, Don't save, or a Save that worked.
-    async function mayLeave() {
-      if (!unsaved()) return true;
-      const answer = await ask();
-      if (answer === 'discard') return true;
-      if (answer === 'cancel') return false;
-      await save();
-      return !unsaved();
-    }
+    const mayLeave = () => settle({ unsaved, save });
 
     // The safety net for anything that unloads the page some other way.
     root.addEventListener('beforeunload', (ev) => {
@@ -103,7 +114,7 @@
     }
   }
 
-  const api = { attach, ask };
+  const api = { attach, settle, ask };
   root.KajibaLeave = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

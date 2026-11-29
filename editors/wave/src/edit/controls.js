@@ -22,7 +22,8 @@
       'btn-filter', 'btn-filter-preview', 'btn-crush', 'btn-crush-preview', 'btn-echo', 'btn-echo-preview',
       'btn-room', 'btn-room-preview', 'btn-split-find']) set(id, has);
     set('btn-play', has || !!state.playing); // a generated sound can be previewed, and stopped, with no file open
-    for (const id of ['btn-generate', 'btn-gen-preview', 'btn-mix-choose']) set(id, true);
+    for (const id of ['btn-generate-new', 'btn-gen-preview', 'btn-mix-choose']) set(id, true);
+    set('btn-generate', has);
     set('btn-mix', has && !!state.mix);
     $('mix-name').textContent = state.mix ? state.mix.name : 'No file chosen';
     $('mix-name').title = state.mix ? state.mix.name : '';
@@ -55,13 +56,13 @@
     $('btn-play').classList.toggle('ic-stop', !!state.playing);
     const { missing } = state.work.shown;
     $('drop-hint').hidden = has;
-    $('drop-hint').textContent = missing ? missing + '.' : DROP_HINT;
-    $('file-name').textContent = has || missing ? state.name : 'No file loaded';
+    $('drop-hint').textContent = missing ? 'The files of this sound are missing: ' + missing + '. Put them back in the project\'s audio folder and open the project again, or close the sound.' : DROP_HINT;
+    $('file-name').textContent = has || missing ? state.name : 'No sound open';
     $('file-name').title = has || missing ? state.name : '';
     $('scope').textContent = 'Applies to: ' + (sel ? 'selection' : 'whole file');
     canvas.setAttribute('aria-valuemax', String(len()));
     canvas.setAttribute('aria-valuenow', String(sel ? state.sel.s : state.cursor));
-    canvas.setAttribute('aria-valuetext', !has ? 'No file loaded'
+    canvas.setAttribute('aria-valuetext', !has ? (missing ? 'The files of this sound are missing' : 'No sound open')
       : sel ? 'Selection ' + fmtTime(state.sel.s) + ' to ' + fmtTime(state.sel.e) : 'Cursor at ' + fmtTime(state.cursor));
 
     if (has) {
