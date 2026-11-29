@@ -59,7 +59,14 @@
   const yOf = (tick) => headY() + (tick - shownTick()) * perTickY();
   const spotOf = ({ target }, { tick, value }) => [xOf(WaveAutomation.placeOf(target, value)), yOf(tick)];
   // Those that are played. One after the pattern's end, which has been made shorter, is not shown.
-  const shownPoints = (about) => points(about).filter(({ tick }) => tick < length());
+  const shownPoints = (about) => {
+    const all = points(about), count = WaveAutomation.countBefore(all, length());
+    return count === all.length ? all : all.slice(0, count);
+  };
+  const MOST_DRAWN = 1000; // points: more than that in view cannot be told apart, and only the line is seen
+
+  // Which of them are between two heights: from the first up to the second.
+  const inView = (shown, top, bottom) => [top, bottom].map((y) => WaveAutomation.countBefore(shown, tickAtY(y)));
 
   let drag = null; // what is being dragged: see pointerdown
   let mouse = null; // where the pointer is over it: { x, y }
@@ -100,15 +107,10 @@
     c.clip();
     c.beginPath();
     if (shown.length) {
-      const all = lineOf(about, shown, whole);
-      let begun = false;
-      for (let i = 0; i + 1 < all.length; i++) {
-        const y0 = yOf(all[i][0]), y1 = yOf(all[i + 1][0]);
-        if (y1 < -1 || y0 > height + 1) continue;
-        if (!begun) c.moveTo(xOf(all[i][1]), y0);
-        begun = true;
-        c.lineTo(xOf(all[i + 1][1]), y1);
-      }
+      // From the last of it above what is seen to the first of it below.
+      const all = lineOf(about, shown, whole), tickOf = ([tick]) => tick;
+      const from = Math.max(0, WaveAutomation.countBefore(all, tickAtY(-1), tickOf) - 1), to = Math.min(all.length, WaveAutomation.countBefore(all, tickAtY(height + 1), tickOf) + 1);
+      for (const [place, y] of WaveAutomation.thinned(all, from, to, yOf(0), perTickY())) c.lineTo(xOf(place), y);
     } else {
       // There is no curve: what the setting is counts.
       const x = xOf(WaveAutomation.placeOf(target, target.holder[target.key]));
@@ -120,9 +122,10 @@
     c.setLineDash([]);
     c.restore();
     const near = drag ? drag.at : mouse ? hitAt(mouse.x, mouse.y) : -1, { point } = at();
-    shown.forEach((one, i) => {
-      const [x, y] = spotOf(about, one);
-      if (y < -DOT - 2 || y > height + DOT + 2) return;
+    const [from, to] = inView(shown, -DOT - 2, height + DOT + 2), all = to - from <= MOST_DRAWN;
+    for (let i = from; i < to; i++) {
+      const one = shown[i], [x, y] = spotOf(about, one);
+      if (!all && i !== point) continue;
       c.fillStyle = colour('text');
       if (one.step) c.fillRect(x - DOT, y - DOT, 2 * DOT, 2 * DOT); // a square: the value stays
       else {
@@ -130,10 +133,10 @@
         c.arc(x, y, DOT, 0, 2 * Math.PI);
         c.fill();
       }
-      if (i !== point) return;
+      if (i !== point) continue;
       c.strokeStyle = colour('accent');
       c.strokeRect(x - DOT - 3, y - DOT - 3, 2 * DOT + 6, 2 * DOT + 6);
-    });
+    }
     c.fillStyle = colour('playhead');
     c.fillRect(0, headY() - 1, WIDTH, isRecording() ? 4 : 2);
     const said = near >= 0 && near < shown.length ? near : point;
@@ -160,7 +163,11 @@
 
   // ---------- the mouse ----------
 
-  const hitAt = (x, y, about = subject()) => WaveAutomation.hit(shownPoints(about).map((one) => spotOf(about, one)), x, y, NEAR);
+  function hitAt(x, y, about = subject()) {
+    const shown = shownPoints(about), [from, to] = inView(shown, y - NEAR, y + NEAR);
+    const near = WaveAutomation.hit(shown.slice(from, to).map((one) => spotOf(about, one)), x, y, NEAR);
+    return near < 0 ? -1 : from + near;
+  }
   const valueAt = ({ control }, x) => WaveKnobs.valueAt(control.knob, placeAt(x));
   const isInside = (tick) => tick >= 0 && tick < length();
 
@@ -346,6 +353,11 @@
     const about = subject(), { point } = at();
     closePointBox();
     changePoints('Remove point', about, WaveAutomation.remove(points(about), point));
+  });
+  $('btn-curve-delete').addEventListener('click', () => {
+    const about = subject(), { control, pattern: p, track: t, id } = about;
+    closePointBox();
+    if (changeSong('Remove curve', (s) => WaveAutomation.setPoints(s, p, t, id, []))) setStatus('Removed the curve for ' + control.name + ' in ' + pattern().name + '. Undo brings it back (Ctrl+Z)');
   });
   $('btn-point-done').addEventListener('click', closePointBox);
 

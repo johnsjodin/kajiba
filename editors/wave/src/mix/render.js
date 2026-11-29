@@ -45,7 +45,7 @@
       setStatus('Render failed: ' + refusal, true);
       return;
     }
-    const sounds = WaveParts.played(song(), work.sounds).map(({ id, doc }) => ({ id, ...doc }));
+    const soundsOf = (s) => WaveParts.played(s, work.sounds).map(({ id, doc }) => ({ id, ...doc }));
     const mine = job = { stop: () => {}, stopped: false }, made = [];
     state.busy = true;
     App.updateUi();
@@ -57,17 +57,19 @@
           if (job !== mine) return;
           setStatus('Rendering ' + nameOf(one) + (jobs.length > 1 ? ' (' + (i + 1) + ' of ' + jobs.length + ')' : '') + ': ' + Math.round(done * 100) + ' %. Press ' + (state.mode === 'mix' ? 'Cancel or ' : '') + 'Escape to stop.');
         };
-        const { done, stop } = EngineHost.render(one.song, { order: one.order, end, sounds }, said);
+        const { done, stop } = EngineHost.render(one.song, { order: one.order, end, sounds: soundsOf(one.song) }, said);
         mine.stop = stop;
         if (mine.stopped) stop();
         made.push(await done);
+        const left = WaveSounds.refusal(work, jobs.length, WaveRendering.bytesWhen(made, jobs.length));
+        if (left) throw new Error(left); // it rings out longer than was counted on
       }
       state.busy = false;
       if (!made[0].left.length) throw new Error('the song is empty.');
-      const all = WaveRendering.together(made), left = WaveSounds.refusal(work, all.length, all.reduce((sum, one) => sum + WaveSounds.bytesOf([one.left, one.right]), 0));
-      if (left) throw new Error(left); // it rings out longer than was counted on
+      const all = WaveRendering.together(made);
       const added = all.map((one, i) => setDoc([one.left, one.right], EngineHost.RATE, nameOf(jobs[i]), { show: i === all.length - 1 }));
-      text = 'Rendered ' + WaveSong.fewNames(added.map(({ name }) => name));
+      const names = added.map(({ name }) => name), over = WaveRendering.overText(names, all);
+      text = 'Rendered ' + WaveSong.fewNames(names) + (over && '. ' + over);
       closeMenus();
     } catch (err) {
       failed = err.name !== 'AbortError';

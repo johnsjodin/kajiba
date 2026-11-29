@@ -7,6 +7,7 @@ const Song = require('../src/song.js');
 const Effects = require('../src/effects.js');
 const { render } = require('../src/engine/render.js');
 const { rms } = require('./engine/listen.js');
+const { recordedSong, bigSong, withCurves } = require('./engine/songs.js');
 
 // Three tracks: two synths that send to both returns, and a kit, with something on Master.
 function threeTracks() {
@@ -29,7 +30,8 @@ test('one mix is the song as it is, and the tracks on their own are those that a
   assert.deepEqual(names(song), ['Tune - Synth', 'Tune - Synth 2', 'Tune - Drums']);
   const mixed = (id, mix) => Song.changeTrack(song, id, (track) => ({ mix: { ...track.mix, ...mix } }));
   assert.deepEqual([names(mixed(two.id, { mute: true })), names(mixed(kit.id, { solo: true })), names(mixed(kit.id, { solo: true, mute: true }))], [['Tune - Synth', 'Tune - Drums'], ['Tune - Drums'], []]);
-  for (const job of Rendering.jobsOf(mixed(one.id, { solo: true }), '', { each: true })) assert.deepEqual(job.song.tracks.map(({ mix }) => [mix.mute, mix.solo]), [[false, false], [true, false], [true, false]]);
+  // The others are not even played, which takes most of the time.
+  for (const job of Rendering.jobsOf(mixed(two.id, { solo: true }), '', { each: true })) assert.deepEqual(job.song.tracks.map(({ id, mix }) => [id, mix.mute, mix.solo]), [[two.id, false, false]]);
   assert.deepEqual([Rendering.lengthOf(song, null), Rendering.lengthOf({ ...song, order: [2, 2] }, null), Rendering.lengthOf(song, 2), Rendering.lengthOf({ ...song, order: [] }, null)], [88200, 176400, 88200, 0]);
   assert.deepEqual([Rendering.bytesOf(song, {}), Rendering.bytesOf(song, { each: true, pattern: 2 })], [88200 * 8, 3 * 88200 * 8]);
 });
@@ -46,6 +48,33 @@ test('the tracks on their own are together what the mix is without Master, when 
     }
     for (const { left } of parts) assert.ok(rms(left) > 0.001);
   }
+});
+
+test('a track on its own is the same to the last bit as with the others there and muted, whatever it is and wherever it is', () => {
+  const { song: recorded, sounds } = recordedSong(), [sampler, kit] = recorded.tracks;
+  const synths = bigSong().tracks.slice(0, 2).map((track, i) => ({ ...track, id: 50 + i, instrument: { ...track.instrument, lfo: { depth: 0.5, shape: 'random', moves: ['pitch', 'cutoff'] }, synth: { ...track.instrument.synth, noise: 0.3 } } }));
+  const all = { ...recorded, tracks: [synths[0], sampler, kit, synths[1]] };
+  const song = withCurves({ ...all, patterns: recorded.patterns.map((p) => ({ ...p, notes: { ...p.notes, 50: p.notes[1], 51: p.notes[1] } })) }).song;
+  const order = [song.patterns[0].id];
+  for (const { id } of song.tracks) {
+    const alone = Rendering.alone(song, id);
+    const muted = { ...alone, tracks: song.tracks.map((track) => ({ ...track, mix: { ...track.mix, mute: track.id !== id, solo: false } })) };
+    const [a, b] = [alone, muted].map((s) => render(s, { order, sounds }));
+    assert.ok(rms(a.left) > 1e-4, String(id));
+    assert.deepEqual([a.left.length, a.left.findIndex((x, i) => x !== b.left[i]), a.right.findIndex((x, i) => x !== b.right[i])], [b.left.length, -1, -1], String(id));
+  }
+});
+
+test('how much room they take is known after each one, with what rings out', () => {
+  const of = (length) => ({ left: new Float32Array(length), right: new Float32Array(length) });
+  assert.deepEqual([Rendering.bytesWhen([of(10)], 3), Rendering.bytesWhen([of(10), of(40)], 3), Rendering.bytesWhen([], 3)], [240, 960, 0]);
+});
+
+test('what goes over full level is told', () => {
+  const of = (...left) => ({ left: Float32Array.from(left), right: new Float32Array(1) });
+  assert.equal(Rendering.overText(['a', 'b'], [of(1), of(-0.5)]), '');
+  assert.equal(Rendering.overText(['a', 'b'], [of(-1.1), of(0.5)]), 'a is above full level, which a file cuts off. Normalize it in Edit before you export it');
+  assert.equal(Rendering.overText(['a', 'b'], [of(2), of(NaN)]), 'a, b are above full level, which a file cuts off. Normalize them in Edit before you export them');
 });
 
 test('sounds become as long as the longest one, which is not copied', () => {

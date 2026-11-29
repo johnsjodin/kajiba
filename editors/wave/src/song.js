@@ -188,11 +188,12 @@
     let nextId = 1;
     const give = (list) => new Map(list.map(({ id }) => [id, nextId++]));
     const tracks = give(song.tracks), patterns = give(song.patterns);
-    const effects = new Map(); // the old ids to the new
+    const effects = new Map(); // for each strip, the old ids to the new
     const strip = (one) => ({
       ...one,
       effects: one.effects.map((effect) => {
-        effects.set(effect.id, nextId);
+        if (!effects.has(one.id)) effects.set(one.id, new Map());
+        effects.get(one.id).set(effect.id, nextId);
         return { ...effect, id: nextId++ };
       }),
     });
@@ -203,7 +204,7 @@
     const out = {
       ...song,
       tracks: song.tracks.map((track) => ({ ...strip(kit(track)), id: tracks.get(track.id) })),
-      patterns: song.patterns.map((p) => ({ ...p, id: patterns.get(p.id), notes: part(p.notes), hits: part(p.hits, onPads), automation: part(p.automation, (curves, id) => renamed(curves, pads.get(id), effects)) })),
+      patterns: song.patterns.map((p) => ({ ...p, id: patterns.get(p.id), notes: part(p.notes), hits: part(p.hits, onPads), automation: part(p.automation, (curves, id) => renamed(curves, pads.get(id), effects.get(id) || new Map())) })),
       order: song.order.map((id) => patterns.get(id)),
       returns: { reverb: strip(song.returns.reverb), delay: strip(song.returns.delay) },
       master: strip(song.master),

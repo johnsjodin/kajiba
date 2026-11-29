@@ -40,7 +40,7 @@
 
   // A point, or null when it has no place. `longest` is the longest a pattern can be (ticks).
   function readPoint(data, target, longest) {
-    const tick = Math.round(own(data, 'tick')), value = own(data, 'value');
+    const tick = typeof own(data, 'tick') === 'number' ? Math.round(data.tick) : -1, value = own(data, 'value');
     if (!(tick >= 0 && tick < longest) || !Number.isFinite(value)) return null;
     const point = { tick, value: number(value, 0, target.range) };
     return own(data, 'step') === true ? { ...point, step: true } : point;
@@ -48,13 +48,17 @@
 
   // A pattern's automation, checked, for these tracks (that have been checked). Of points at the same tick the last one
   // counts. What there is no setting for is left out. `count` is what the patterns before had (see counted), and
-  // gets this one's too. Throws when there is too much.
+  // gets this one's too. Throws when there is too much, also of names that are no settings.
+  const MOST_NAMES = 60000; // in a song: more than 256 settings in 200 patterns
   function readAutomation(data, tracks, longest, count) {
     const out = {};
     for (const track of tracks) {
       const given = own(data, track.id);
       if (!given || typeof given !== 'object' || Array.isArray(given)) continue;
-      for (const id of Object.keys(given)) {
+      const names = Object.keys(given);
+      count.names = (count.names || 0) + names.length;
+      if (count.names > MOST_NAMES) throw new Error(TOO_MANY.curves);
+      for (const id of names) {
         const target = targetOf(track, id), list = target ? listOf(given[id]) : [];
         if (count.points + list.length > MOST.points) throw new Error(TOO_MANY.points);
         const points = new Map(list.map((point) => readPoint(point, target, longest)).filter(Boolean).map((point) => [point.tick, point]));
@@ -167,13 +171,43 @@
     return place < 0 ? null : valueOf(target, place);
   }
 
+  // How many of them come before a tick. They are in order, so few are looked at.
+  function countBefore(list, tick, tickOf = (one) => one.tick) {
+    let low = 0, high = list.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (tickOf(list[middle]) < tick) low = middle + 1;
+      else high = middle;
+    }
+    return low;
+  }
+
+  // Part of a line (lineOf), `from` up to `to`, as [place, height], with no more of it than can be seen: a tick is at
+  // `zero` and so many times `scale` down, and what lies in the same row of pixels goes from side to side once, and ends where
+  // it did.
+  function thinned(line, from, to, zero, scale) {
+    const out = [], heightAt = (i) => zero + line[i][0] * scale;
+    for (let i = from; i < to;) {
+      const row = Math.floor(heightAt(i)), first = i;
+      let low = line[i][1], high = low;
+      for (; i < to && Math.floor(heightAt(i)) === row; i++) {
+        const place = line[i][1];
+        if (place < low) low = place;
+        else if (place > high) high = place;
+      }
+      if (i - first <= 2) for (let k = first; k < i; k++) out.push([line[k][1], heightAt(k)]);
+      else out.push([low, row + 0.5], [high, row + 0.5], [line[i - 1][1], row + 0.5]);
+    }
+    return out;
+  }
+
   // The place of the point nearest to `x` and `y`, at most `reach` away, or -1. `spots` are [x, y].
   function hit(spots, x, y, reach) {
     const far = spots.map(([sx, sy]) => Math.hypot(sx - x, sy - y)), near = Math.min(Infinity, ...far);
     return near <= reach ? far.indexOf(near) : -1;
   }
 
-  const api = { TOO_MANY, counted, check, readAutomation, renamed, pointsOf, patternsWith, idsOf, setPoints, pruned, same, add, remove, change, move, lineOf, valueAt, hit, targetOf, placeOf, valueOf };
+  const api = { TOO_MANY, counted, check, readAutomation, renamed, pointsOf, patternsWith, idsOf, setPoints, pruned, same, add, remove, change, move, lineOf, valueAt, countBefore, thinned, hit, targetOf, placeOf, valueOf };
   root.WaveAutomation = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

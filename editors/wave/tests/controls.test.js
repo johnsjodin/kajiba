@@ -10,6 +10,7 @@ const Song = require('../src/song.js');
 const Parts = require('../src/parts.js');
 const Effects = require('../src/effects.js');
 const { soundOf, RANGES } = require('../src/engine/song.js');
+const { targetOf } = require('../src/engine/automation.js');
 const { Synth, DEFAULTS } = require('../src/engine/synth.js');
 const { Drums } = require('../src/engine/drums.js');
 const { RATE, rms, play } = require('./engine/listen.js');
@@ -69,6 +70,26 @@ test('every number the engine has a range for is a control, or is set in another
   look(RANGES.mix, [], (at) => 'track.mix.' + at);
   for (const part of ['formant', 'lfo', 'drums']) look(RANGES[part], [], (at) => `track.instrument.${part}.${at}`);
   assert.deepEqual(missing, []);
+});
+
+test('everything that can have a curve has a control, so that no curve is one that cannot be seen', () => {
+  const effects = Effects.TYPES.map((type, i) => ({ id: 90 + i, type }));
+  for (const kind of ['synth', 'sampler', 'drums']) {
+    const track = soundOf({ tracks: [{ id: 1, kind, effects: effects.slice(0, 8), instrument: { drums: { pads: [{ id: 7 }, { id: 9, source: 'sound' }] }, sampler: { zones: [{ sound: 1 }] } } }] }).tracks[0];
+    const ids = [];
+    const look = (thing, way) => {
+      for (const [key, value] of Object.entries(thing)) {
+        const named = Array.isArray(thing) && value && value.id ? String(value.id) : key;
+        if (value && typeof value === 'object') look(value, way.at(-2) === 'effects' && key === 'settings' ? way : [...way, named]);
+        else if (targetOf(track, [...way, named].join('.'))) ids.push([...way, named].join('.'));
+      }
+    };
+    look(track, []);
+    assert.ok(ids.length > 30, kind + ': ' + ids.length);
+    assert.deepEqual(ids.filter((id) => !Controls.controlOfCurve(track, id)), [], kind);
+    assert.equal(targetOf(track, 'instrument.drums.pads.7.envelope.release'), null);
+    assert.equal(!!targetOf(track, 'instrument.' + kind + '.volumeEnvelope.release'), kind !== 'drums');
+  }
 });
 
 test('every choice has all of the engine\'s values, and every switch is on or off in the song', () => {

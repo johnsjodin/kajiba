@@ -10,6 +10,10 @@ const REPORT = 8; // blocks between reports: about 23 ms
 // not have it: the two differ only where a song without its limiter goes above full scale.
 const safe = (x) => (x > 1 ? 1 : x < -1 ? -1 : x === x ? x : 0);
 
+// What is reported of how loud something is. A number too large for the message would become endless, and a meter never
+// comes down from there.
+const known = (x) => (x < 1e6 ? x : 1e6);
+
 const BROKEN = { type: 'error', message: 'The song is far too loud to play, so it has stopped. Turn something down.' };
 
 class WaveEngine extends AudioWorkletProcessor {
@@ -88,9 +92,9 @@ class WaveEngine extends AudioWorkletProcessor {
     this.blocks = 0;
     for (let i = 0; i < strips.length; i++) {
       const strip = strips[i];
-      at.peaks[i] = strip.peak;
-      at.sides[2 * i] = strip.peakL;
-      at.sides[2 * i + 1] = strip.peakR;
+      at.peaks[i] = known(strip.peak);
+      at.sides[2 * i] = known(strip.peakL);
+      at.sides[2 * i + 1] = known(strip.peakR);
       strip.peakL = strip.peakR = 0;
     }
     at.sides[2 * strips.length - 2] = engine.outL;

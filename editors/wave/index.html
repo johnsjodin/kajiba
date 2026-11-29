@@ -474,7 +474,8 @@
       <p id="point-name" class="group-label"></p>
       <label title="What the setting is at this point, with its unit, such as 500 Hz or 70 ms">Value <input id="point-value" type="text" maxlength="40" autocomplete="off" spellcheck="false"></label>
       <label class="check" title="The value stays here until the next point, and then jumps to it. Otherwise it goes evenly from this one to the next"><input id="point-step" type="checkbox"> Stay until the next point</label>
-      <div class="row"><button id="btn-point-delete" class="ic-text ic-trash" title="Remove this point, as Delete does in the lane">Remove point</button><button id="btn-point-done" title="Close this box">Done</button></div>
+      <div class="row"><button id="btn-point-delete" class="ic-text ic-trash" title="Remove this point, as Delete does in the lane">Remove point</button><button id="btn-curve-delete" title="Remove the whole curve: all its points in this pattern, also those after the pattern's end">Remove curve</button></div>
+      <button id="btn-point-done" title="Close this box">Done</button>
     </div>
     <div id="note-box" class="small-box" role="group" aria-labelledby="note-count" hidden>
       <p id="note-count" class="group-label"></p>

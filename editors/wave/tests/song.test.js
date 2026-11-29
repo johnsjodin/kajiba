@@ -139,6 +139,16 @@ test('a song that can be opened can be changed and saved, however high its ids a
     const plain = Song.read(saved(example()));
     assert.deepEqual(heard({ ...opened, order: opened.patterns.map((p) => p.id) }), heard({ ...plain, order: plain.patterns.map((p) => p.id) }), String(i));
   }
+  // Effects are told apart by their ids on their own track only, and each keeps its curves.
+  const twice = saved(example());
+  for (const [i, track] of twice.tracks.entries()) {
+    track.effects = [{ id: 9, type: 'filter', settings: {} }];
+    twice.patterns[0].automation[track.id] = { 'effects.9.cutoff': [{ tick: i, value: 500 }] };
+  }
+  twice.nextId = LAST;
+  const given = Song.read(twice), curves = given.tracks.map(({ id, effects }) => given.patterns[0].automation[id]['effects.' + effects[0].id + '.cutoff']);
+  assert.deepEqual(curves, [[{ tick: 0, value: 500 }], [{ tick: 1, value: 500 }]]);
+  assert.notEqual(given.tracks[0].effects[0].id, given.tracks[1].effects[0].id);
   // And should the ids run out, a sentence says so and nothing is made.
   const full = { ...example(), nextId: LAST + 1 };
   assert.throws(() => Song.addTrack(full, 'synth'), /Save the song and open it again/);

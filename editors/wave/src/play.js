@@ -38,7 +38,13 @@
     return { s, e: end, cut: end < e };
   }
 
-  const api = { plan, position, previewPart };
+  // What is played of a channel: never over full level, and silence for what is not a number, as when the song is
+  // played (engine/worklet.js). The listening volume comes after this, so it always turns down the loudest there
+  // can be. The channel itself is not changed, and mostly it is what is played.
+  const safe = (x) => (x > 1 ? 1 : x < -1 ? -1 : x === x ? x : 0);
+  const heard = (ch) => (ch.every((x) => x <= 1 && x >= -1) ? ch : ch.map(safe));
+
+  const api = { plan, position, previewPart, heard };
   root.Play = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

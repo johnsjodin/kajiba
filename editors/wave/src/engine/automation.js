@@ -27,13 +27,16 @@
   // place, so it would jump to another part of its wave all the time).
   const NEVER = ['octave', 'unison', 'choke', 'clip', 'zones'];
   const LFO_NEVER = ['rate', 'beats'];
+  // A hit sounds to its end, so a drum's release is never heard, and has no control.
+  const isHeard = (part, key) => !(part === 'drums' && key === 'release');
+  const LONGEST_ID = 100; // letters
 
   // The setting in a track that has been checked (song.js) with this id, which is the way to it: names, and for a
   // drum and an effect its own id. Gives { holder, key (where it is), range, scale, part (the kind of thing it
   // is in: an instrument's own name, formant, lfo, mix, sends or effects) and effect (its id, or null) }, or
   // null when there is none.
   function targetOf(track, id) {
-    if (typeof id !== 'string') return null;
+    if (typeof id !== 'string' || id.length > LONGEST_ID) return null;
     const way = id.split('.'), key = way.pop(), [first, second] = way;
     let holder = own(track, first), ranges = null, part = first, effect = null, rest = way.slice(1);
     if (first === 'instrument') {
@@ -70,7 +73,7 @@
     }
     const range = own(ranges, key);
     if (typeof own(holder, key) !== 'number' || !Array.isArray(range) || typeof range[0] !== 'number') return null;
-    if (NEVER.includes(key) || (part === 'lfo' && LFO_NEVER.includes(key))) return null;
+    if (NEVER.includes(key) || (part === 'lfo' && LFO_NEVER.includes(key)) || !isHeard(part, key)) return null;
     return { holder, key, range, scale: scaleOf(key), part, effect };
   }
 
@@ -99,7 +102,7 @@
 
   // The points in a file that can be used, by their ticks.
   const isPoint = (point) => Number.isFinite(own(point, 'tick')) && point.tick >= 0 && Number.isFinite(own(point, 'value'));
-  const pointsOf = (given) => listOf(given).filter(isPoint).sort((a, b) => a.tick - b.tick);
+  const pointsOf = (given, length) => listOf(given).filter((point) => isPoint(point) && point.tick < length).sort((a, b) => a.tick - b.tick);
 
   // The curves of a list of patterns that are played one after the other, each { automation, length (ticks) }:
   // [{ track (its place), id, rows }]. What there is no such setting for is left out. Throws when there is
@@ -108,8 +111,10 @@
     const found = new Map(), parts = new Map(); // what each curve in each pattern is, so that it is looked up once
     let from = 0, count = 0;
     for (const { automation, length } of patterns) {
-      if (automation && !parts.has(automation)) parts.set(automation, partsOf(tracks, automation));
-      for (const { key, track, id, target, points } of parts.get(automation) || []) {
+      if (automation && !parts.has(automation)) parts.set(automation, new Map());
+      const known = parts.get(automation);
+      if (known && !known.has(length)) known.set(length, partsOf(tracks, automation, length));
+      for (const { key, track, id, target, points } of known ? known.get(length) : []) {
         const rows = rowsOf(target, points, from, length);
         count += rows.length / ROW;
         if (count > MOST.curveRows) throw new Error('The song has too much automation to be played.');
@@ -123,13 +128,13 @@
     return [...found.values()].map((curve) => ({ ...curve, rows: Float64Array.from(curve.rows) }));
   }
 
-  function partsOf(tracks, automation) {
+  function partsOf(tracks, automation, length) {
     const out = [];
     for (const [place, track] of tracks.entries()) {
       const given = own(automation, own(track, 'id'));
       if (!given || typeof given !== 'object') continue;
       for (const id of Object.keys(given)) {
-        const target = targetOf(track, id), points = target ? pointsOf(given[id]) : [];
+        const target = targetOf(track, id), points = target ? pointsOf(given[id], length) : [];
         if (points.length) out.push({ key: place + ' ' + id, track: place, id, target, points });
       }
     }

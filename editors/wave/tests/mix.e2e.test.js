@@ -447,6 +447,36 @@ test('Mix in the real app', async (t) => {
     assert.ok(now1.effects[0].settings.lowCut === 150 && now1.effects[0].on && now1.sends.reverb > 0.1 && now1.mix.pan < 0);
   });
 
+  await t.test('what is far above full level as a sound of its own is told, and Edit does not play it any louder than that', async () => {
+    await mix();
+    await page.evaluate(() => {
+      const { WaveApp: App, WaveEffects } = window, [{ id }] = App.song().tracks;
+      App.changeSong('test', (s) => {
+        const { song: next, id: effect } = WaveEffects.add(s, id, 'eq');
+        return window.WaveSong.changeTrack(next, id, (track) => ({ mix: { ...track.mix, volume: 12 }, effects: track.effects.map((one) => (one.id === effect ? { ...one, settings: { ...one.settings, low: 24, mid: 24, high: 24 } } : one)) }));
+      });
+      App.visit({ track: id });
+    });
+    await page.click('#render-pattern');
+    await page.click('#render-tracks');
+    await page.click('#btn-render');
+    await page.waitForFunction(() => /^Rendered/.test(document.getElementById('status').textContent), null, { timeout: 30000 });
+    assert.match(await status(), / above full level, which a file cuts off\. Normalize /);
+    const heard = await page.evaluate(async () => {
+      const { AudioBuffer, AudioEditor: { state } } = window, loud = state.work.sounds.find(({ doc }) => doc.chs[0].some((x) => Math.abs(x) > 1));
+      const copied = [], usual = AudioBuffer.prototype.copyToChannel;
+      AudioBuffer.prototype.copyToChannel = function copy(ch, c) { copied.push(ch); usual.call(this, ch, c); };
+      window.WaveApp.showSound(loud);
+      window.WaveApp.play();
+      const whole = copied.length;
+      window.WaveApp.playSound(loud.doc.chs, 44100, 0);
+      window.WaveApp.stop();
+      AudioBuffer.prototype.copyToChannel = usual;
+      return [whole, copied.length, copied.every((ch) => ch.every((x) => Math.abs(x) <= 1)), loud.doc.chs[0].some((x) => Math.abs(x) > 1)];
+    });
+    assert.deepEqual(heard, [2, 4, true, true]);
+  });
+
   await t.test('with many tracks the strips roll sideways, and the returns, Master and the rest stay where they are', async () => {
     await mix();
     const where = () => page.evaluate(() => ['mix-ends', 'mix-side', 'render-panel', 'btn-render'].map((id) => { const { x, y, width } = document.getElementById(id).getBoundingClientRect(); return [x, y, width]; }));

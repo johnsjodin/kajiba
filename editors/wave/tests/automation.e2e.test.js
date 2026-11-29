@@ -376,6 +376,51 @@ test('automation in the real app', async (t) => {
 
   // ---------- the knobs ----------
 
+  await t.test('a whole curve is removed from a point\'s settings, also what comes after the pattern\'s end, and undo brings it back', async () => {
+    await withLane();
+    const all = [{ tick: 0, value: 500 }, { tick: 4 * STEP, value: 900 }, { tick: 30000, value: 700 }];
+    await set(all);
+    const steps = await undoSteps();
+    await page.focus('#curve');
+    await page.keyboard.press('Enter');
+    await now();
+    assert.equal(await page.isVisible('#point-box'), true);
+    assert.ok(await page.evaluate(() => [...document.querySelectorAll('#point-box button')].every((el) => el.getBoundingClientRect().right < document.getElementById('point-box').getBoundingClientRect().right - 8 && el.getBoundingClientRect().height < 34)));
+    await page.click('#btn-curve-delete');
+    await now();
+    assert.deepEqual([await points(), await undoSteps(), await page.isVisible('#point-box'), await status()], [[], steps + 1, false, 'Removed the curve for Cutoff in Pattern. Undo brings it back (Ctrl+Z)']);
+    await page.keyboard.press('Control+Z');
+    await now();
+    assert.deepEqual(await points(), all);
+  });
+
+  await t.test('with more points than can be told apart only the line is drawn, and no more of it than is seen', async () => {
+    await withLane();
+    const drawn = () => page.evaluate(() => {
+      const of = CanvasRenderingContext2D.prototype, usual = { lineTo: of.lineTo, arc: of.arc }, count = { lineTo: 0, arc: 0 };
+      for (const name of Object.keys(usual)) of[name] = function counting(...args) { count[name]++; return usual[name].apply(this, args); };
+      window.WaveApp.drawCurve();
+      Object.assign(of, usual);
+      return count;
+    });
+    await set(Array.from({ length: 10 }, (_, i) => ({ tick: 200 * i, value: i % 2 ? 20 : 20000 })));
+    await now();
+    const few = await drawn();
+    assert.ok(few.arc === 10 && few.lineTo >= 10 && few.lineTo <= 24, JSON.stringify(few));
+    await set(Array.from({ length: 15000 }, (_, i) => ({ tick: i, value: i % 2 ? 20 : 20000 })));
+    await now();
+    const many = await drawn(), height = await page.evaluate(() => document.getElementById('curve').clientHeight);
+    assert.ok(many.arc === 0 && many.lineTo > height / 2 && many.lineTo <= 3 * (height + 4), JSON.stringify(many));
+    // One of them can still be taken.
+    const box = await (await page.$('#curve')).boundingBox();
+    await page.evaluate(() => window.WaveApp.visit({ point: 5 }));
+    await now();
+    assert.equal((await drawn()).arc, 1);
+    await page.mouse.move(box.x + 10, box.y + box.height / 2 + 100);
+    await now();
+    assert.equal(await page.evaluate(() => document.getElementById('curve').style.cursor), 'move');
+  });
+
   await t.test('a knob with a curve has a dot and says where, and a right click goes to its curve', async () => {
     await open('synth');
     const said = (id) => page.evaluate((one) => { const el = document.getElementById(one), box = el.closest('label') || el; return [box.classList.contains('curved'), el.title.includes('Its automation curve decides instead in Pattern'), el.getAttribute('aria-label').endsWith(', automated')]; }, id);

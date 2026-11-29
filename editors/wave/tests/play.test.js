@@ -7,6 +7,15 @@ const Play = require('../src/play.js');
 const N = 1000;
 const SR = 100;
 
+test('what is played never goes over full level, whatever is in the sound, and the sound itself is not changed', () => {
+  const fine = Float32Array.from([0, 1, -1, 0.3]);
+  assert.equal(Play.heard(fine), fine, 'mostly it is the sound itself');
+  const bad = Float32Array.from([0.5, 5097, -540138, NaN, Infinity, -Infinity, 1.0001, -0.25]);
+  assert.deepEqual([...Play.heard(bad)], [0.5, 1, -1, 0, 1, -1, 1, -0.25]);
+  assert.deepEqual([bad[1], Number.isNaN(bad[3])], [5097, true]);
+  assert.equal(Play.heard(new Float32Array(0)).length, 0);
+});
+
 test('with nothing selected Play goes from the cursor to the end', () => {
   assert.deepEqual(Play.plan(null, 500, N, SR, false), {
     from: 500, loop: false, ls: 0, le: 1000, offset: 5, duration: 5, loopStart: 0, loopEnd: 10,

@@ -155,7 +155,7 @@
     setScore(song, order) {
       return this.tell(() => {
         const score = EngineScore.scoreOf(song, order);
-        this.send({ type: 'score', score }, [score.rows.buffer]);
+        this.send({ type: 'score', score }, [score.rows.buffer, ...score.curves.map(({ rows }) => rows.buffer)]);
       });
     }
 

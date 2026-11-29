@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const Song = require('../src/song.js');
 const Auto = require('../src/automation.js');
 const Presets = require('../src/presets.js');
-const { MOST } = require('../src/engine/song.js');
+const { MOST, soundOf } = require('../src/engine/song.js');
 const { scoreOf } = require('../src/engine/score.js');
 
 const VOLUME = 'mix.volume', CUTOFF = 'instrument.synth.filter.cutoff';
@@ -13,6 +13,34 @@ const p = (tick, value, step) => (step ? { tick, value, step: true } : { tick, v
 const read = (song) => Song.read(JSON.parse(JSON.stringify(song)));
 const put = (song, id, points, { track = song.tracks[0].id, pattern = song.patterns[0].id } = {}) => Auto.setPoints(song, pattern, track, id, points);
 const curves = (song, pattern = 0) => song.patterns[pattern].automation;
+
+test('what a file says about a point must be numbers, and names that are no settings are not looked at for long', () => {
+  const tracks = soundOf({ tracks: [{ id: 1, kind: 'synth' }] }).tracks, count = () => ({ points: 0, curves: new Set() });
+  const of = (tick) => Auto.readAutomation({ 1: { 'mix.volume': [{ tick, value: -3 }] } }, tracks, 10000, count());
+  for (const bad of ['1', [5], null, undefined, true, NaN, {}]) assert.deepEqual(of(bad), {}, String(bad));
+  assert.deepEqual(of(4.6), { 1: { 'mix.volume': [{ tick: 5, value: -3 }] } });
+  const many = (n, length) => Object.fromEntries(Array.from({ length: n }, (_, i) => [String(i).padStart(length, 'x.'), []]));
+  const began = performance.now();
+  assert.deepEqual(Auto.readAutomation({ 1: { ['x.'.repeat(5e6)]: [], 'mix.volume': [{ tick: 0, value: -3 }] } }, tracks, 10000, count()), { 1: { 'mix.volume': [{ tick: 0, value: -3 }] } });
+  assert.throws(() => Auto.readAutomation({ 1: many(100000, 20) }, tracks, 10000, count()), /automation curves for 256 settings/);
+  const shared = count();
+  Auto.readAutomation({ 1: many(40000, 20) }, tracks, 10000, shared);
+  assert.throws(() => Auto.readAutomation({ 1: many(40000, 20) }, tracks, 10000, shared), /automation curves for 256 settings/);
+  assert.ok(performance.now() - began < 1500);
+});
+
+test('the points and the part of the line in view are found without going through them all, and no more is drawn than is seen', () => {
+  const points = Array.from({ length: 1000 }, (_, i) => ({ tick: 10 * i, value: 0 }));
+  assert.deepEqual([-5, 0, 1, 10, 9990, 9991].map((tick) => Auto.countBefore(points, tick)), [0, 0, 1, 1, 999, 1000]);
+  assert.equal(Auto.countBefore([], 5), 0);
+  assert.deepEqual([0, 5, 6].map((tick) => Auto.countBefore([[0, 1], [5, 1], [5, 2], [9, 1]], tick, ([at]) => at)), [0, 1, 3]);
+  // What is in one row of pixels is drawn from side to side, once, and goes on from where it was last.
+  const line = [[0, 0.9], [2, 0.1], [4, 0.5], [6, 0.05], [9, 0.2], [40, 0.3], [90, 0.31], [99, 1]];
+  assert.deepEqual(Auto.thinned(line, 1, 7, 100, 0.1), [[0.05, 100.5], [0.5, 100.5], [0.2, 100.5], [0.3, 104], [0.31, 109]]);
+  const steep = Array.from({ length: 20000 }, (_, i) => [i, i % 2 ? 1 : 0]), drawn = Auto.thinned(steep, 0, 20000, 0, 1 / 30);
+  assert.ok(drawn.length <= 3 * Math.ceil(20000 / 30) && drawn.some(([x]) => x === 0) && drawn.some(([x]) => x === 1), String(drawn.length));
+  assert.deepEqual(Auto.thinned([], 0, 0, 0, 1), []);
+});
 
 test('a song\'s curves are saved and read back, and nothing else is', () => {
   const song = put(put(Song.blank(1), VOLUME, [p(0, -20), p(960, 0, true), p(1920, -6)]), CUTOFF, [p(0, 200)]);

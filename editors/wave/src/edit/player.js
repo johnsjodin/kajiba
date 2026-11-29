@@ -34,12 +34,15 @@
     return p ? Play.position(p, audioCtx.currentTime - p.t0, state.doc.sr, len()) : null;
   }
 
+  // Everything that is played is made here, so that none of it is louder than it may be.
+  function bufferOf(chs, sr) {
+    const buffer = getCtx().createBuffer(chs.length, Math.max(1, chs[0].length), sr);
+    chs.forEach((ch, c) => buffer.copyToChannel(Play.heard(ch), c));
+    return buffer;
+  }
+
   function getAudioBuffer() {
-    if (!audioBuffer) {
-      const d = state.doc;
-      audioBuffer = getCtx().createBuffer(d.chs.length, Math.max(1, len()), d.sr);
-      d.chs.forEach((ch, c) => audioBuffer.copyToChannel(ch, c));
-    }
+    if (!audioBuffer) audioBuffer = bufferOf(state.doc.chs, state.doc.sr);
     return audioBuffer;
   }
 
@@ -92,11 +95,8 @@
   function playSound(chs, sr, from) {
     stop();
     if (!chs.length || !chs[0].length) throw new Error('nothing to play.');
-    const ctx = getCtx();
-    const buffer = ctx.createBuffer(chs.length, chs[0].length, sr);
-    chs.forEach((ch, c) => buffer.copyToChannel(ch, c));
-    const src = ctx.createBufferSource();
-    src.buffer = buffer;
+    const src = getCtx().createBufferSource();
+    src.buffer = bufferOf(chs, sr);
     src.start(0);
     started(src, { from, loop: false });
   }

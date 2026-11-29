@@ -14,10 +14,11 @@
 
   const heard = (song) => song.tracks.filter((track) => !track.mix.mute && (track.mix.solo || !song.tracks.some(({ mix }) => mix.solo)));
 
-  // The song with only one of its tracks, with what it sends to the returns, and nothing on Master.
+  // The song with only one of its tracks, with what it sends to the returns, and nothing on Master. (The others would
+  // only take time: what a track plays never depends on them.)
   const alone = (song, id) => ({
     ...song,
-    tracks: song.tracks.map((track) => ({ ...track, mix: { ...track.mix, mute: track.id !== id, solo: false } })),
+    tracks: song.tracks.filter((track) => track.id === id).map((track) => ({ ...track, mix: { ...track.mix, mute: false, solo: false } })),
     master: { effects: [], mix: { volume: 0, pan: 0, mute: false }, limiter: { ...song.master.limiter, on: false } },
   });
 
@@ -34,16 +35,32 @@
   // How many bytes of sound it becomes, at least.
   const bytesOf = (song, options) => jobsOf(song, '', options).length * 2 * 4 * lengthOf(song, options.pattern === undefined ? null : options.pattern);
 
-  // Sounds ({ left, right }) as long as the longest of them, with silence after the others: then they fit together.
+  const longest = (sounds) => Math.max(0, ...sounds.map(({ left }) => left.length));
+  // How many bytes all of them will be at least, when these are ready: all become as long as the longest.
+  const bytesWhen = (sounds, count) => count * 2 * 4 * longest(sounds);
+
+  // What is said when any of them is above full level (`names` are theirs), or ''.
+  function overText(names, sounds) {
+    const over = names.filter((_, i) => [sounds[i].left, sounds[i].right].some((side) => !side.every((x) => x <= 1 && x >= -1))), one = over.length === 1;
+    return over.length ? fewNames(over) + (one ? ' is' : ' are') + ' above full level, which a file cuts off. Normalize ' + (one ? 'it' : 'them') + ' in Edit before you export ' + (one ? 'it' : 'them') : '';
+  }
+
+  // Sounds ({ left, right }) as long as the longest of them, with silence after the others: then they fit together. The
+  // list is emptied as they are made, so that there are never two of them all.
   function together(sounds) {
-    const length = Math.max(0, ...sounds.map(({ left }) => left.length));
+    const length = longest(sounds);
     const grown = (from) => {
       if (from.length === length) return from;
       const out = new Float32Array(length);
       out.set(from);
       return out;
     };
-    return sounds.map(({ left, right }) => ({ left: grown(left), right: grown(right) }));
+    const out = [];
+    while (sounds.length) {
+      const { left, right } = sounds.shift();
+      out.push({ left: grown(left), right: grown(right) });
+    }
+    return out;
   }
 
   // The effects on the returns that make the tracks' own sounds another thing together than the mix, in words: Drive on Reverb.
@@ -58,7 +75,7 @@
     return parts.join('. ') + '.';
   }
 
-  const api = { RATE, heard, alone, jobsOf, lengthOf, bytesOf, together, shared, noteOf };
+  const api = { RATE, heard, alone, jobsOf, lengthOf, bytesOf, bytesWhen, overText, together, shared, noteOf };
   root.WaveRendering = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
