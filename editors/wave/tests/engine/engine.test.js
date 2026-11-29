@@ -47,6 +47,11 @@ test('the score has the notes in order, with their tracks, and notes beyond the 
   ]);
 });
 
+test('notes that start together are in the same order however they were drawn', () => {
+  const notes = [[0, 1, 60], [0, 2, 60], [0, 1, 40], [1, 1, 50]], rows = (a, b) => [...scoreOf(song([track(1), track(2)], { 1: a, 2: b })).rows];
+  assert.deepEqual(rows(notes, notes), rows(notes.slice().reverse(), notes.slice().sort((a, b) => b[2] - a[2])));
+});
+
 test('the score follows the order of the song, or the one it is given, and passes over what is missing', () => {
   const s = song([track(1)], { 1: [[1, 1, 60]] });
   s.patterns.push({ id: 2, bars: 2, notes: { 1: [[0, 1]].map(() => ({ start: 0, length: 10, key: 70, strength: 1 })) }, hits: {} });
@@ -259,6 +264,47 @@ test('what changes in the mix while it plays does not click, and effects keep wh
   const { slots: [slot] } = e.tracks[0];
   e.setSong(changed(changes.moved));
   assert.equal(e.tracks[0].slots[1], slot);
+});
+
+test('what changes in the synth while a note sounds does not click', () => {
+  const plain = { oscillators: [{ on: true, wave: 'sine', octave: 0, level: 1 }, { on: false, wave: 'sine', octave: 0, level: 1 }], unison: 2, detune: 5, noise: 0 };
+  const base = song([track(1, { synth: { ...plain, filter: { type: 'low', cutoff: 3000, resonance: 0.3, envelope: 0, keyTrack: 0 } } })], { 1: [[0, 4, 45]] });
+  const changes = {
+    level: (s) => { s.oscillators[0].level = 0.2; }, 'the second one on': (s) => { s.oscillators[1].on = true; }, 'the first one off': (s) => { s.oscillators[0].on = false; },
+    wave: (s) => { s.oscillators[0].wave = 'triangle'; }, octave: (s) => { s.oscillators[0].octave = -1; }, unison: (s) => { s.unison = 5; }, detune: (s) => { s.detune = 100; },
+    cutoff: (s) => { s.filter.cutoff = 150; }, resonance: (s) => { s.filter.resonance = 0.9; }, type: (s) => { s.filter.type = 'band'; }, envelope: (s) => { s.filter.envelope = -4; }, keyTrack: (s) => { s.filter.keyTrack = 1; },
+    sustain: (s) => { s.volumeEnvelope.sustain = 0.3; },
+  };
+  for (const [name, fn] of Object.entries(changes)) {
+    const e = engineFor(base), s = structuredClone(base);
+    fn(s.tracks[0].instrument.synth);
+    e.play();
+    const { left } = run(e, 500, { 301: () => e.setSong(s) });
+    const own = Math.max(jump(left, 280 * 128, 300 * 128), jump(left, 310 * 128, 340 * 128)), there = jump(left, 300 * 128, 310 * 128);
+    assert.ok(there < own * 1.5, `${name}: ${(there / own).toFixed(1)} times the tone's own`);
+    assert.notDeepEqual(left.slice(310 * 128), played(base, 500 * 128 / BEAT).left.slice(310 * 128), name + ' changes something');
+  }
+});
+
+test('a change in the synth is heard for good after a block, and two in a row end at the last one', () => {
+  const at = (level) => song([track(1, { synth: { oscillators: [{ on: true, wave: 'sine', octave: 0, level }] } })], { 1: [[0, 4, A3]] });
+  const e = engineFor(at(1)), straight = engineFor(at(0.25));
+  e.play();
+  straight.play();
+  const changed = run(e, 400, { 100: () => { e.setSong(at(0.8)); e.setSong(at(0.25)); } }).left, right = run(straight, 400).left;
+  // (The filter remembers a little of the louder sound for a while.)
+  assert.ok(changed.subarray(110 * 128).every((x, i) => Math.abs(x - right[110 * 128 + i]) < 1e-9));
+  assert.ok(Math.abs(changed[104 * 128] - right[104 * 128]) < 1e-3);
+});
+
+test('playing from the middle of a slide goes on from there', () => {
+  const s = song([track(1)], { 1: [[0, 4, A3, 1, { slide: 12 }]] });
+  const turns = (x, from, to) => { let n = 0; for (let i = Math.round(from) + 1; i < to; i++) if (x[i - 1] < 0 && x[i] >= 0) n++; return (n * RATE) / (to - from); };
+  const { left } = played(s, 2, 2 * PPQ);
+  const start = turns(left, 0, BEAT * 0.2), end = turns(left, BEAT * 1.8, BEAT * 2);
+  assert.ok(Math.abs(start - 220 * 2 ** 0.525) < 12, String(start));
+  assert.ok(Math.abs(end - 220 * 2 ** 0.975) < 12, String(end));
+  assert.equal(peak(played(s, 3, 2 * PPQ).left, 2 * BEAT + 0.03 * RATE), 0, 'and it ends where it is written');
 });
 
 test('the limiter is last, and can be turned off', () => {

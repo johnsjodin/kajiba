@@ -5,6 +5,7 @@
 // live must have no breaks. Run it when nothing else is working, or it measures that too.
 'use strict';
 const { launch } = require('../tests/helpers/app.js');
+const { loadEngine } = require('../editors/wave/tests/engine/page.js');
 const { worstSong, bigSong } = require('../editors/wave/tests/engine/songs.js');
 
 const SECONDS = 20;
@@ -13,10 +14,7 @@ const LIMIT = 50; // % of real time
 (async () => {
   const { app, page, errors } = await launch();
   try {
-    await page.click('#open-wave');
-    await page.waitForURL('**/editors/wave/index.html');
-    for (const file of ['files.js', 'score.js', 'host.js']) await page.addScriptTag({ url: `kajiba://app/editors/wave/src/engine/${file}` });
-    await page.click('#wave', { position: { x: 5, y: 5 } });
+    await loadEngine(page);
     const opened = await page.evaluate(async () => {
       const t = performance.now();
       window.live = new window.EngineHost.Live();

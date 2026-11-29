@@ -7,12 +7,13 @@
   const RATE = 44100; // songs always have this, live and rendered (docs/wave-compose.md)
   const HERE = new URL('.', document.currentScript.src).href;
 
-  // The engine, live. `onAt` is given what the worklet reports (see report() there), `out` is an audio node
-  // to play through (the speakers when it is left out). Call open() from a click or a key, or the browser
-  // keeps it silent.
+  // The engine, live. `onAt` is given what the worklet reports (see report() there), and `onError` a sentence
+  // when it refuses something (a song it cannot play) or stops. Call open() from a click or a key, or the
+  // browser keeps it silent. After it has stopped, open() starts a new one, which needs the song again.
   class Live {
-    constructor({ onAt = () => {} } = {}) {
+    constructor({ onAt = () => {}, onError = () => {} } = {}) {
       this.onAt = onAt;
+      this.onError = onError;
       this.opening = null;
       this.context = null;
       this.node = null;
@@ -21,44 +22,59 @@
 
     open() {
       if (!this.opening) {
-        this.opening = this.start().catch((err) => {
-          this.opening = null; // it can be tried again
-          this.close();
+        const opening = this.start().catch((err) => {
+          if (this.opening === opening) this.close(); // it can be tried again
           throw err;
         });
+        this.opening = opening;
       }
       return this.opening;
     }
 
+    // Everything here works on its own context, so that a start that is closed while it waits does
+    // not take part in the next one.
     async start() {
-      this.context = new AudioContext({ sampleRate: RATE, latencyHint: 'interactive' });
-      const { audioWorklet } = this.context;
-      for (const file of [...EngineFiles.CORE, 'worklet.js']) await audioWorklet.addModule(HERE + file);
-      this.node = new AudioWorkletNode(this.context, 'wave-engine', { numberOfInputs: 0, outputChannelCount: [2] });
-      this.volume = new GainNode(this.context);
-      const ready = new Promise((resolve, reject) => {
-        this.node.port.onmessage = ({ data }) => {
+      const context = new AudioContext({ sampleRate: RATE, latencyHint: 'interactive' });
+      this.context = context;
+      const stillThis = () => { if (this.context !== context) throw new DOMException('The sound engine was closed.', 'AbortError'); };
+      for (const file of [...EngineFiles.CORE, 'worklet.js']) {
+        await context.audioWorklet.addModule(HERE + file);
+        stillThis();
+      }
+      const node = new AudioWorkletNode(context, 'wave-engine', { numberOfInputs: 0, outputChannelCount: [2] });
+      const volume = new GainNode(context);
+      await new Promise((resolve, reject) => {
+        node.port.onmessage = ({ data }) => {
           if (data.type === 'ready') resolve();
           else if (data.type === 'at') this.onAt(data);
+          else if (data.type === 'error') this.onError(data.message);
           else if (data.type === 'tap' && this.onTap) this.onTap(data);
         };
-        this.node.onprocessorerror = () => reject(new Error('The sound engine stopped.'));
+        node.onprocessorerror = () => {
+          const message = 'The sound engine stopped.';
+          reject(new Error(message));
+          if (this.context !== context || !this.node) return; // not ready yet: open() tells
+          this.close();
+          this.onError(message);
+        };
       });
-      await ready; // it has warmed up, and nothing has been heard
-      this.node.connect(this.volume).connect(this.context.destination);
-      await this.context.resume();
+      stillThis();
+      this.node = node; // it has warmed up, and nothing has been heard
+      this.volume = volume;
+      node.connect(volume).connect(context.destination);
+      await context.resume();
     }
 
     async close() {
       const { context } = this;
       this.context = this.node = this.volume = this.opening = null;
-      if (context) await context.close();
+      if (context && context.state !== 'closed') await context.close();
     }
 
     // How long after it is worked out the sound is heard, as far as the browser knows (seconds).
     get latency() { return this.context ? this.context.outputLatency || this.context.baseLatency || 0 : 0; }
 
-    send(message, transfer = []) { this.node.port.postMessage(message, transfer); }
+    send(message, transfer = []) { if (this.node) this.node.port.postMessage(message, transfer); }
 
     setSong(song) { this.send({ type: 'song', song }); }
 
@@ -69,6 +85,7 @@
 
     play(from = 0, loop = null) { this.send({ type: 'play', from, loop }); }
     stop() { this.send({ type: 'stop' }); }
+    silence() { this.send({ type: 'silence' }); }
     noteOn(track, id, key, strength) { this.send({ type: 'on', track, id, key, strength }); }
     noteOff(track, id) { this.send({ type: 'off', track, id }); }
   }
@@ -82,6 +99,7 @@
       const end = (fn, value) => { worker.terminate(); fn(value); };
       stop = () => end(reject, new DOMException('Rendering was stopped.', 'AbortError'));
       worker.onerror = (ev) => end(reject, new Error(ev.message || 'Rendering failed.'));
+      worker.onmessageerror = () => end(reject, new Error('Rendering failed.'));
       worker.onmessage = ({ data }) => {
         if (data.error) end(reject, new Error(data.error));
         else if (data.left) end(resolve, data);

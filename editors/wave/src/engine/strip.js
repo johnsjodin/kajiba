@@ -5,10 +5,10 @@
 
   const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
   const { seedOf } = need('EngineRandom', './random.js');
-  const { Synth, BLOCK } = need('EngineSynth', './synth.js');
+  const { Synth } = need('EngineSynth', './synth.js');
   const { Formant } = need('EngineFormant', './formant.js');
-  const { create, DEFAULTS } = need('EngineEffects', './effects.js');
-  const { Ramp, gainOf, clamp } = need('EngineFilters', './filters.js');
+  const { create } = need('EngineEffects', './effects.js');
+  const { Ramp, gainOf, clamp, BLOCK } = need('EngineFilters', './filters.js');
   const { valueAt, turnsPerSecond, REACH } = need('EngineLfo', './lfo.js');
 
   const SILENT = -60; // a level this many dB down or more is off
@@ -18,12 +18,14 @@
 
   const levelOf = (dB) => (dB > SILENT ? gainOf(dB) : 0);
 
-  // One effect in a chain. Turned on or off it fades over a block instead of clicking.
+  // One effect in a chain. Turned on or off it fades over a block instead of clicking. One that has never
+  // been on is not made, since it may hold megabytes.
   class Slot {
     constructor(id, type, rate) {
       this.id = id;
       this.type = type;
-      this.fx = create(type, rate);
+      this.rate = rate;
+      this.fx = null;
       this.on = false;
       this.wet = new Ramp();
       this.dryL = new Float64Array(BLOCK);
@@ -31,24 +33,25 @@
     }
 
     set(effect, tempo) {
-      this.on = effect.on !== false;
-      this.fx.set({ ...DEFAULTS[this.type], ...effect.settings }, tempo);
+      this.on = effect.on;
+      if (this.fx) this.fx.set(effect.settings, tempo);
+      else if (this.on) this.fx = create(this.type, this.rate, effect.settings, tempo);
     }
 
     reset() {
-      this.fx.reset();
+      if (this.fx) this.fx.reset();
       this.wet.reset();
     }
 
     process(L, R) {
-      const { wet, dryL, dryR } = this, goal = this.on ? 1 : 0, slope = wet.slope(goal, BLOCK);
+      const { fx, wet, dryL, dryR } = this, goal = this.on ? 1 : 0, slope = wet.slope(goal, BLOCK);
       if (goal === 0 && wet.value === 0) return;
       if (goal === 1 && wet.value === 1) {
-        this.fx.process(L, R, 0, BLOCK);
+        fx.process(L, R, 0, BLOCK);
       } else {
         dryL.set(L);
         dryR.set(R);
-        this.fx.process(L, R, 0, BLOCK);
+        fx.process(L, R, 0, BLOCK);
         let w = wet.value;
         for (let i = 0; i < BLOCK; i++) {
           w += slope;
@@ -57,7 +60,7 @@
         }
       }
       wet.done();
-      if (wet.value === 0) this.fx.reset(); // what it remembers is old when it is turned on again
+      if (wet.value === 0) fx.reset(); // what it remembers is old when it is turned on again
     }
   }
 
@@ -77,7 +80,7 @@
     // `heard` is false when the strip is muted, or when another one is soloed.
     setMix(mix, heard) {
       this.level = heard ? levelOf(mix.volume) : 0;
-      this.pan = mix.pan || 0;
+      this.pan = mix.pan;
     }
 
     // Effects keep what they remember when they are changed or moved: they are known by their id.
@@ -133,7 +136,6 @@
       this.id = track.id;
       this.kind = track.kind;
       const Instrument = INSTRUMENTS[track.kind];
-      if (!Instrument) throw new Error('no such instrument: ' + track.kind);
       this.song = new Instrument(rate);
       this.live = new Instrument(rate); // what is played by hand has its own voices and never cuts off the song
       this.formant = new Formant(rate);
@@ -170,15 +172,21 @@
       this.sinceNote = 0;
     }
 
-    // A note of the song. `written` is where it stands in the song, in ticks.
-    noteOn(key, strength, length, slide, written) {
+    // A note of the song. `written` is where it stands in the song, in ticks. `played` samples of its
+    // length have gone already.
+    noteOn(key, strength, length, slide, written, played) {
       this.sinceNote = 0;
-      this.song.noteOn(0, key, strength, seedOf(this.seed, written, key), length, slide);
+      this.song.noteOn(0, key, strength, seedOf(this.seed, written, key), length, slide, played);
     }
 
     liveOn(id, key, strength) {
       this.sinceNote = 0;
       this.live.noteOn(id, key, strength, seedOf(this.seed, LIVE, id, key));
+    }
+
+    releaseAll() {
+      this.song.releaseAll();
+      this.live.releaseAll();
     }
 
     moves(target) { return this.lfo.moves.includes(target) ? REACH[target] : 0; }

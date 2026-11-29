@@ -4,25 +4,27 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { launch } = require('../../../tests/helpers/app.js');
-const { bigSong } = require('./engine/songs.js');
+const { create } = require('../src/engine/effects.js');
+const { loadEngine } = require('./engine/page.js');
+const { bigSong, song, track, strip } = require('./engine/songs.js');
+
+const LATE = create('limiter', 44100).latency;
 
 test('the song engine in the real app', async (t) => {
   const { app, page, errors } = await launch();
   t.after(() => app.close());
-  await page.click('#open-wave');
-  await page.waitForURL('**/editors/wave/index.html');
-  for (const file of ['files.js', 'score.js', 'host.js']) await page.addScriptTag({ url: `kajiba://app/editors/wave/src/engine/${file}` });
-  await page.click('#wave', { position: { x: 5, y: 5 } }); // sound may only start after a click
+  await loadEngine(page);
   await page.evaluate(async () => {
     window.seen = [];
-    window.live = new window.EngineHost.Live({ onAt: (at) => window.seen.push(at) });
+    window.told = [];
+    window.live = new window.EngineHost.Live({ onAt: (at) => window.seen.push(at), onError: (message) => window.told.push(message) });
     await window.live.open();
     window.live.volume.gain.value = 0;
   });
 
   await t.test('what is heard live is what Render gives, to the last bit', async () => {
     const seconds = 6;
-    const result = await page.evaluate(async ([song, n]) => {
+    const result = await page.evaluate(async ([song, n, late]) => {
       const { live, EngineHost } = window;
       const heard = () => new Promise((resolve) => { live.onTap = resolve; live.send({ type: 'play', from: 0, loop: null, tap: n }); });
       const rendered = await EngineHost.render(song, {}, () => {}).done;
@@ -35,9 +37,10 @@ test('the song engine in the real app', async (t) => {
       for (let turn = 0; turn < 2; turn++) {
         const tap = await heard();
         let differ = 0, most = 0;
-        for (let i = 0; i < n; i++) {
-          if (tap.left[i] !== rendered.left[i] || tap.right[i] !== rendered.right[i]) differ++;
-          most = Math.max(most, Math.abs(tap.left[i]));
+        // Live is as late as the limiter holds it back; Render has cut that away.
+        for (let i = 0; i + late < n; i++) {
+          if (tap.left[i + late] !== rendered.left[i] || tap.right[i + late] !== rendered.right[i]) differ++;
+          most = Math.max(most, Math.abs(rendered.left[i]));
         }
         out.push({ differ, most });
       }
@@ -47,7 +50,7 @@ test('the song engine in the real app', async (t) => {
       let same = 0;
       for (let i = 0; i < n; i++) if (other.left[i] === rendered.left[i]) same++;
       return { out, same: same / n, rate: live.context.sampleRate, length: rendered.left.length };
-    }, [bigSong(), seconds * 44100]);
+    }, [bigSong(), seconds * 44100, LATE]);
     assert.ok(result.same < 0.1, 'another seed is the same in ' + result.same);
     assert.equal(result.rate, 44100);
     assert.ok(result.length > seconds * 44100);
@@ -75,6 +78,43 @@ test('the song engine in the real app', async (t) => {
     assert.ok(seen.some((at) => at.peaks.every((p) => p > 0)));
   });
 
+  await t.test('nothing above full scale reaches the volume, whatever the song says', async () => {
+    const loud = { mix: { volume: 12 } };
+    const s = song([1, 2, 3, 4].map((id) => track(id, loud)), Object.fromEntries([1, 2, 3, 4].map((id) => [id, [[0, 4, 57], [0, 4, 69]]])),
+      { master: { ...strip({ mix: { volume: 12 } }), limiter: { on: false, ceiling: 0 } } });
+    const most = await page.evaluate(async (loudSong) => {
+      const { live } = window;
+      live.setSong(loudSong);
+      live.setScore(loudSong);
+      const tap = await new Promise((resolve) => { live.onTap = resolve; live.send({ type: 'play', from: 0, loop: null, tap: 22050 }); });
+      live.silence();
+      return [Math.max(...tap.left), Math.min(...tap.left)];
+    }, s);
+    assert.deepEqual(most, [1, -1]);
+  });
+
+  await t.test('a song it cannot play is said, and the one before goes on', async () => {
+    const result = await page.evaluate(async (good) => {
+      const { live, told } = window;
+      live.setSong(good);
+      live.setScore(good);
+      live.play();
+      live.setSong({ ...good, tracks: [{ id: 1, kind: 'kazoo' }] });
+      await new Promise((r) => setTimeout(r, 300));
+      const [at] = window.seen.slice(-1);
+      live.silence();
+      await new Promise((r) => setTimeout(r, 200));
+      window.seen.length = 0;
+      await new Promise((r) => setTimeout(r, 200));
+      return { told: told.slice(), playing: at.playing, peaks: [...at.peaks], failures: at.failures, after: window.seen.map((one) => Math.max(...one.peaks)) };
+    }, bigSong());
+    assert.deepEqual(result.told, ['no such instrument: kazoo']);
+    assert.equal(result.playing, true);
+    assert.equal(result.peaks.length, 9);
+    assert.ok(Math.max(...result.peaks) > 0 && result.failures === 0);
+    assert.ok(result.after.length > 3 && result.after.every((p) => p === 0), 'and silence is silent');
+  });
+
   await t.test('Render says how far it has got, can be stopped, and says what went wrong', async () => {
     const result = await page.evaluate(async (song) => {
       const { EngineHost } = window, steps = [];
@@ -88,6 +128,20 @@ test('the song engine in the real app', async (t) => {
     assert.ok(result.steps.length > 5 && result.steps.at(-1) > 0.9);
     assert.equal(result.name, 'AbortError');
     assert.equal(result.wrong, 'no such instrument: kazoo');
+  });
+
+  await t.test('it can be closed and opened again, also while it opens', async () => {
+    const state = await page.evaluate(async () => {
+      const { live } = window;
+      await live.close();
+      live.play(); // nothing to send it to
+      const first = live.open().catch((err) => err.name);
+      await live.close();
+      await live.open();
+      live.volume.gain.value = 0;
+      return [await first, live.context.state];
+    });
+    assert.deepEqual(state, ['AbortError', 'running']);
   });
 
   await page.evaluate(() => window.live.close());

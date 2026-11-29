@@ -53,10 +53,15 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   laddningsordning) är rena och körs i en AudioWorklet (live, `worklet.js`), en Worker (Render, `render-worker.js`) och
   node. `host.js` är sidans väg dit. Regler, med test i `tests/engine/`:
   - **Ingen klocka, ingen egen slump** (`random.js`, med startvärde), **inga objekt medan den spelar** (block, noter).
-  - **Live och Render är lika på varje sampel** (`tests/engine.e2e.test.js`). Därför börjar Play alltid från noll.
+  - **Live och Render är lika på varje sampel** (`tests/engine.e2e.test.js`), utom limiterns väntan, som Render klipper
+    bort, och det som går över full nivå utan limiter. Därför börjar Play alltid från noll.
+  - **Motorn litar aldrig på en låt:** `song.js` har omfånget för varje värde (också för reglage och förinställningar),
+    och `setSong` kontrollerar och kopierar hela låten innan något ändras. En ny inställning får sitt omfång där. Live
+    går aldrig över ±1, vad låten än säger (`worklet.js`, `tests/engine/safe.test.js`).
   - **Allt som sparar sin egen utsignal går genom `calm()`**, annars blir tystnad dyrare än ljud (`tests/engine/tiny.js`).
   - **Det som ändras medan det spelar går jämnt** (`Ramp`, `Svf`), annars klickar det.
-  - Efter en ändring som kostar: `node tools/engine-load.js` i Kajibas rot (värsta låten på högst 50 % av realtid).
+  - **Mät i appen, aldrig bara i node:** en syntändring var lika snabb i node men 2,6 gånger långsammare i appen.
+    `node tools/engine-load.js` i Kajibas rot efter varje ändring i motorn (värsta låten på högst 50 % av realtid).
 - `vendor/lame.min.js`: lamejs 1.2.1 (LGPL-3.0) för MP3. Enda beroendet; exporterar inget i node.
 - `index.html` laddar skripten i beroendeordning; `tests/scripts.test.js` kollar att varje fil i `src/`
   laddas och efter det den använder.

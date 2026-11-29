@@ -12,14 +12,27 @@ const A3 = 57;
 
 test('Render gives what the engine plays, to the last bit', () => {
   const s = bigSong(), { left, right } = render(s);
-  const engine = new Engine(RATE), L = new Float32Array(128), R = new Float32Array(128);
+  const engine = new Engine(RATE), blocks = Math.floor(left.length / 128);
   engine.setSong(s);
   engine.setScore(scoreOf(s));
   engine.play();
-  for (let i = 0; i + 128 <= left.length; i += 128) {
-    engine.render(L, R);
-    assert.deepEqual(left.subarray(i, i + 128), L);
-    assert.deepEqual(right.subarray(i, i + 128), R);
+  const L = new Float32Array(blocks * 128), R = new Float32Array(blocks * 128);
+  for (let i = 0; i < L.length; i += 128) engine.render(L.subarray(i, i + 128), R.subarray(i, i + 128));
+  const late = engine.latency;
+  assert.ok(late > 0);
+  assert.deepEqual(left.subarray(0, L.length - late), L.subarray(late));
+  assert.deepEqual(right.subarray(0, R.length - late), R.subarray(late));
+});
+
+test('a rendered song starts at its start, also with the limiter on, and in a loop', () => {
+  for (const on of [false, true]) {
+    const s = song([track(1)], { 1: [[0, 0.5, 69], [1, 0.5, 69]] }, { master: { ...strip(), limiter: { on, ceiling: -1 } } });
+    for (const end of ['ring', 'loop']) {
+      const { left } = render(s, { end }), second = left.findIndex((x, i) => i > BEAT * 0.8 && x !== 0);
+      assert.ok(left[0] !== 0 || left[1] !== 0, `${on} ${end}`);
+      assert.ok(second === BEAT || second === BEAT + 1, `${on} ${end}: ${second}, not ${BEAT}`);
+      assert.equal(left.length, 4 * BEAT);
+    }
   }
 });
 

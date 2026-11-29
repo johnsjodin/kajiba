@@ -8,9 +8,8 @@
   const { Random } = need('EngineRandom', './random.js');
   const Waves = need('EngineWaves', './waves.js');
   const { Envelope } = need('EngineEnvelope', './envelope.js');
-  const { calm } = need('EngineFilters', './filters.js');
+  const { calm, BLOCK } = need('EngineFilters', './filters.js');
 
-  const BLOCK = 128; // the most samples worked out at a time, as in an AudioWorklet
   const STEP = 16; // the envelopes and the filter are worked out anew this often
   const POLYPHONY = 16; // notes at once
   const SPARE = 8; // more voices, for notes that were cut off and are fading out
@@ -36,6 +35,12 @@
   };
 
   const hz = (key) => 440 * Math.pow(2, (key - 69) / 12);
+
+  // A filter gives out this much of its input, minus this much (times its k) of the band, plus this much of
+  // the low part.
+  const inputOf = (type) => (type === 'high' ? 1 : 0);
+  const bandOf = (type) => (type === 'high' ? 1 : type === 'band' ? -1 : 0);
+  const lowOf = (type) => (type === 'high' ? -1 : type === 'low' ? 1 : 0);
 
   class Voice {
     constructor(rate) {
@@ -65,17 +70,31 @@
       this.voices = Array.from({ length: POLYPHONY + SPARE }, () => new Voice(rate));
       this.left = new Float64Array(BLOCK);
       this.right = new Float64Array(BLOCK);
+      this.oldL = new Float64Array(BLOCK);
+      this.oldR = new Float64Array(BLOCK);
+      this.phases = new Float64Array(PER_VOICE);
+      this.settings = null;
+      this.before = null; // the settings that are fading out, and whether they are in this block
+      this.fading = false;
       this.count = 0;
       this.bend = 0; // semitones
       this.shiftFrom = this.shiftTo = 0; // octaves the cutoff is moved, at the start and the end of the block
       this.set(settings);
     }
 
-    set(settings) { this.settings = settings; }
+    // New settings. While it plays (with move() before each block) they take over from the old ones over
+    // the next block: at once, another level, wave or number of copies would click.
+    set(settings) {
+      if (this.settings && !this.before) this.before = this.settings;
+      this.settings = settings;
+      this.fading = false;
+    }
 
     // For what moves the sound from outside (the LFO), once before each block: semitones, and octaves the
     // cutoff has moved when the block ends.
     move(bend, cutoffShift) {
+      if (this.fading) this.before = null;
+      this.fading = this.before !== null;
       this.bend = bend;
       this.shiftFrom = this.shiftTo;
       this.shiftTo = cutoffShift;
@@ -89,9 +108,10 @@
     }
 
     // Starts a note. `seed` decides where its waves start. It lets go by itself after `length` samples, or
-    // when noteOff is given its `id`. Its pitch moves `slide` semitones over its length. With all voices in
-    // use the oldest note is cut off, one that has been let go first.
-    noteOn(id, key, strength, seed, length = Infinity, slide = 0) {
+    // when noteOff is given its `id`. Its pitch moves `slide` semitones over its length, of which `played`
+    // samples have gone already. With all voices in use the oldest note is cut off, one that has been let
+    // go first.
+    noteOn(id, key, strength, seed, length = Infinity, slide = 0, played = 0) {
       let sounding = 0, oldest = null, free = null, quietest = this.voices[0];
       for (let i = 0; i < this.voices.length; i++) {
         const v = this.voices[i];
@@ -112,8 +132,9 @@
       v.strength = strength;
       v.age = ++this.count;
       v.held = true;
-      v.left = v.length = length;
-      v.played = 0;
+      v.length = length;
+      v.left = length - played;
+      v.played = played;
       v.slide = length === Infinity ? 0 : slide;
       v.cutOff = false;
       v.gain = 0;
@@ -154,6 +175,8 @@
       }
       this.count = 0;
       this.bend = this.shiftFrom = this.shiftTo = 0;
+      this.before = null;
+      this.fading = false;
     }
 
     // Adds the sound from place `from` up to `to` (at most BLOCK) in two arrays.
@@ -171,13 +194,39 @@
     }
 
     renderVoice(v, outL, outR, from, n) {
-      const { left, right, settings: s } = this;
-      left.fill(0, 0, n);
-      right.fill(0, 0, n);
-      const unison = Math.min(MAX_UNISON, Math.max(1, Math.round(s.unison)));
+      const { left, right, settings, before } = this;
       const base = hz(v.key + this.bend + (v.slide ? v.slide * Math.min(1, v.played / v.length) : 0));
       v.played += n;
       v.left -= n;
+      if (this.fading) {
+        // Both from the same place in their waves, and the noise from the same place in its row.
+        const { oldL, oldR, phases } = this, { state } = v.random;
+        phases.set(v.phase);
+        this.addSources(v, before, base, n);
+        for (let i = 0; i < n; i++) {
+          oldL[i] = left[i];
+          oldR[i] = right[i];
+        }
+        v.phase.set(phases);
+        v.random.state = state;
+        this.addSources(v, settings, base, n);
+        for (let i = 0; i < n; i++) {
+          const now = (from + i + 1) / BLOCK;
+          left[i] = oldL[i] + (left[i] - oldL[i]) * now;
+          right[i] = oldR[i] + (right[i] - oldR[i]) * now;
+        }
+      } else {
+        this.addSources(v, settings, base, n);
+      }
+      this.filterAndAdd(v, outL, outR, from, n);
+    }
+
+    // The oscillators and the noise of one voice, as these settings have them, in `left` and `right`.
+    addSources(v, s, base, n) {
+      const { left, right } = this;
+      left.fill(0, 0, n);
+      right.fill(0, 0, n);
+      const unison = Math.min(MAX_UNISON, Math.max(1, Math.round(s.unison)));
       const even = 1 / Math.sqrt(unison);
       for (let o = 0; o < OSCILLATORS; o++) {
         const osc = s.oscillators[o];
@@ -194,7 +243,6 @@
         }
       }
       if (s.noise > 0) this.addNoise(v.random, s.noise, n);
-      this.filterAndAdd(v, outL, outR, from, n);
     }
 
     // One oscillator added to the voice. The innermost loop of the whole engine.
@@ -226,23 +274,29 @@
     filterAndAdd(v, outL, outR, from, n) {
       const { left, right, rate } = this;
       const { filter, volumeEnvelope, filterEnvelope } = this.settings;
+      const old = this.fading ? this.before.filter : filter;
       const loud = LOUDNESS * v.strength;
-      const k = 2 - 1.96 * Math.min(1, Math.max(0, filter.resonance));
-      // The output is the input, the band and the low part, each this much.
-      const m0 = filter.type === 'high' ? 1 : 0;
-      const m1 = filter.type === 'high' ? -k : filter.type === 'band' ? k : 0;
-      const m2 = filter.type === 'high' ? -1 : filter.type === 'low' ? 1 : 0;
-      const open = Math.log2(Math.max(LOWEST, filter.cutoff)) + (filter.keyTrack * (v.key - 60)) / 12 + this.shiftFrom;
+      const k0 = 2 - 1.96 * Math.min(1, Math.max(0, old.resonance)), k1 = 2 - 1.96 * Math.min(1, Math.max(0, filter.resonance));
+      // How much of each part, from the old filter's to the new one's.
+      const slope0 = (inputOf(filter.type) - inputOf(old.type)) / BLOCK, slope1 = (bandOf(filter.type) - bandOf(old.type)) / BLOCK, slope2 = (lowOf(filter.type) - lowOf(old.type)) / BLOCK;
+      let m0 = inputOf(old.type) + slope0 * from, m1 = bandOf(old.type) + slope1 * from, m2 = lowOf(old.type) + slope2 * from;
+      const open0 = Math.log2(Math.max(LOWEST, old.cutoff)) + (old.keyTrack * (v.key - 60)) / 12 + this.shiftFrom;
+      const open1 = Math.log2(Math.max(LOWEST, filter.cutoff)) + (filter.keyTrack * (v.key - 60)) / 12 + this.shiftFrom;
       const shift = (this.shiftTo - this.shiftFrom) / BLOCK; // for each sample, from the block's start
       let { gain, l1, l2, r1, r2 } = v;
       for (let start = 0; start < n; start += STEP) {
         const end = Math.min(n, start + STEP);
-        const cutoff = Math.pow(2, open + shift * (from + end) + filter.envelope * v.bright.advance(end - start, filterEnvelope));
+        const now = (from + end) / BLOCK, k = k0 + (k1 - k0) * now;
+        const octaves = old.envelope + (filter.envelope - old.envelope) * now;
+        const cutoff = Math.pow(2, open0 + (open1 - open0) * now + shift * (from + end) + octaves * v.bright.advance(end - start, filterEnvelope));
         const g = Math.tan((Math.PI * Math.min(HIGHEST * rate, Math.max(LOWEST, cutoff))) / rate);
         const a1 = 1 / (1 + g * (g + k)), a2 = g * a1, a3 = g * a2;
         const slope = (v.volume.advance(end - start, volumeEnvelope) * loud - gain) / (end - start);
         for (let i = start; i < end; i++) {
           gain += slope;
+          m0 += slope0;
+          m1 += slope1;
+          m2 += slope2;
           const xl = left[i], xr = right[i];
           const l3 = xl - l2, bandL = a1 * l1 + a2 * l3, lowL = l2 + a2 * l1 + a3 * l3;
           l1 = 2 * bandL - l1;
@@ -250,8 +304,8 @@
           const r3 = xr - r2, bandR = a1 * r1 + a2 * r3, lowR = r2 + a2 * r1 + a3 * r3;
           r1 = 2 * bandR - r1;
           r2 = 2 * lowR - r2;
-          outL[from + i] += (m0 * xl + m1 * bandL + m2 * lowL) * gain;
-          outR[from + i] += (m0 * xr + m1 * bandR + m2 * lowR) * gain;
+          outL[from + i] += (m0 * xl - m1 * k * bandL + m2 * lowL) * gain;
+          outR[from + i] += (m0 * xr - m1 * k * bandR + m2 * lowR) * gain;
         }
         if (!v.volume.on) break; // faded out: the rest is silence
       }
@@ -261,7 +315,7 @@
     }
   }
 
-  const api = { Synth, DEFAULTS, BLOCK, STEP, POLYPHONY, MAX_UNISON, hz };
+  const api = { Synth, DEFAULTS, STEP, POLYPHONY, MAX_UNISON, hz };
   root.EngineSynth = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

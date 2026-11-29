@@ -3,6 +3,7 @@
 (function (root) {
   'use strict';
 
+  const BLOCK = 128; // the most samples worked out at a time, as in an AudioWorklet
   const STEP = 16; // a filter that moves is worked out anew this often
   const TOP = 0.45; // no filter goes higher than this part of the sample rate
   const TINY = 1e-20;
@@ -128,7 +129,7 @@
 
     // The change per sample over n samples. The first time, it starts where it should be.
     slope(target, n) {
-      if (this.value === null) this.value = target;
+      if (this.value === null || !Number.isFinite(this.value)) this.value = target;
       const gap = target - this.value;
       this.goal = Math.abs(gap) < 1e-6 ? target : this.value + gap * this.part;
       return (this.goal - this.value) / n;
@@ -162,7 +163,7 @@
     }
   }
 
-  const api = { Svf, Ramp, SLOW, DelayLine, clamp, calm, gainOf, STEP };
+  const api = { Svf, Ramp, SLOW, DelayLine, clamp, calm, gainOf, BLOCK, STEP };
   root.EngineFilters = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

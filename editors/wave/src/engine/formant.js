@@ -4,9 +4,8 @@
   'use strict';
 
   const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
-  const { Svf, Ramp, SLOW, STEP, clamp, gainOf } = need('EngineFilters', './filters.js');
+  const { Svf, Ramp, SLOW, BLOCK, STEP, clamp, gainOf } = need('EngineFilters', './filters.js');
 
-  const BLOCK = 128;
   const VOWELS = ['A', 'E', 'I', 'O', 'U'];
   const BANDS = 5;
   // The tenor in the Csound manual's "Formant Values" (csound.com/docs/manual/MiscFormants.html, checked

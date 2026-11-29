@@ -401,6 +401,17 @@ test('the limiter turns the level down evenly; it does not cut the peaks off', (
   assert.ok(most < 1 / late, `the level moved ${most} in one sample`);
 });
 
+test('the limiter has already turned down when the peak comes, and it is the peak that meets the ceiling', () => {
+  const at = 5000, fx = create('limiter', RATE, { ceiling: -6 }), x = new Float64Array(9000).fill(0.1);
+  x[at] = 4;
+  const y = run(fx, x.slice()).left, late = fx.latency, gain = (i) => y[i + late] / x[i], need = gainOf(-6) / 4;
+  near(gain(at), need, 1e-9, 'at the peak');
+  near(gain(at - 1), need, 0.02, 'right before it');
+  near(gain(at + 1), need, 0.02, 'right after it');
+  assert.ok(gain(at - Math.round(late / 2)) < 0.75 && gain(at - Math.round(late / 2)) > need * 1.5, 'half way down: ' + gain(at - Math.round(late / 2)));
+  near(gain(at - late - 2), 1, 1e-9, 'before it can be seen');
+});
+
 test('the limiter leaves what is below the ceiling alone, only later, and lets go after a peak', () => {
   const fx = create('limiter', RATE, { ceiling: -1 }), x = noise(0.5, 0.8), { left } = run(fx, x.slice());
   const late = fx.latency;

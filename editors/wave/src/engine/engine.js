@@ -5,13 +5,15 @@
   'use strict';
 
   const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
-  const { BLOCK } = need('EngineSynth', './synth.js');
+  const { BLOCK } = need('EngineFilters', './filters.js');
   const { Strip, TrackStrip } = need('EngineStrip', './strip.js');
   const { create } = need('EngineEffects', './effects.js');
+  const { soundOf, number, RANGES } = need('EngineSong', './song.js');
   const { PPQ, ROW, START, END, TRACK, KEY, STRENGTH, SLIDE, WRITTEN } = need('EngineScore', './score.js');
 
   const RETURNS = ['reverb', 'delay'];
   const NOWHERE = Infinity;
+  const TOO_LOUD = 1e6; // a sample above this, or one that is no number, means that something has gone wrong
 
   class Engine {
     constructor(rate) {
@@ -24,12 +26,14 @@
       this.rows = new Float64Array(0);
       this.length = 0; // of the score, in ticks
       this.perTick = rate / (2 * PPQ); // samples
+      this.failures = 0; // how many times it has had to start over (see recover())
       this.reset();
     }
 
-    // The song's sound: everything but its notes. Also while it plays.
-    setSong(song) {
-      const old = this.tracks, { tempo } = song;
+    // The song's sound: everything but its notes. Also while it plays. It is checked and copied (song.js)
+    // before anything changes, so a song that is refused leaves everything as it was.
+    setSong(given) {
+      const song = soundOf(given), old = this.tracks, { tempo } = song;
       const solo = song.tracks.some((t) => t.mix.solo);
       this.tracks = song.tracks.map((track) => {
         const strip = old.find((s) => s.id === track.id && s.kind === track.kind) || new TrackStrip(this.rate, track);
@@ -49,7 +53,7 @@
     }
 
     setTempo(tempo) {
-      const perTick = (this.rate * 60) / (tempo * PPQ);
+      const perTick = (this.rate * 60) / (number(tempo, 120, RANGES.song.tempo) * PPQ);
       if (perTick === this.perTick) return;
       // What has been played stays where it is, and the rest goes on from here in the new tempo.
       if (this.playing) {
@@ -72,13 +76,26 @@
     // each time, and Render could not give what was heard. If anything may be sounding, that fades out
     // over a block first.
     play(from = 0, loop = null) {
+      const isTime = (x) => Number.isFinite(x) && x >= 0;
       this.waiting = true;
-      this.from = from;
-      this.loopNext = loop && loop[1] - loop[0] >= 1 ? loop : null;
+      this.startNext = true;
+      this.from = isTime(from) ? from : 0;
+      // A loop is at least a block long, or one block could have to go round it without end.
+      this.loopNext = loop && isTime(loop[0]) && isTime(loop[1]) && (loop[1] - loop[0]) * this.perTick >= BLOCK ? loop : null;
       if (this.frame === 0) this.begin();
     }
 
+    // Silent within a block, whatever is ringing: everything fades out and starts over.
+    silence() {
+      this.waiting = true;
+      this.startNext = false;
+    }
+
     begin() {
+      if (!this.startNext) {
+        this.reset();
+        return;
+      }
       const loop = this.loopNext, from = loop && this.from >= loop[1] ? loop[0] : this.from;
       this.reset();
       this.playing = true;
@@ -89,11 +106,11 @@
       for (let i = 0; i < this.next; i++) if (this.rows[i * ROW + END] > from) this.start(i, from);
     }
 
+    // Lets every note go, the ones played by hand too, and what is ringing rings out. (silence() ends that.)
     stop() {
       this.waiting = false;
-      if (!this.playing) return;
       this.playing = false;
-      for (let t = 0; t < this.tracks.length; t++) this.tracks[t].song.releaseAll();
+      for (let t = 0; t < this.tracks.length; t++) this.tracks[t].releaseAll();
     }
 
     // Silent at once, with nothing left of what has been played: the next play sounds like the first.
@@ -105,12 +122,35 @@
       this.anchor = 0; // the tick `anchorTick` is at this sample (not always a whole one), and the rest are
       this.anchorTick = 0; // counted from there, so that no rounding adds up
       this.loop = null;
+      this.startNext = false;
       this.next = 0; // the first row that has not been played
-      for (const strip of this.tracks) strip.reset();
-      for (const name of RETURNS) this.returns[name].reset();
+      this.forget();
+    }
+
+    // Takes away everything that is sounding or ringing, but not where it is in the song.
+    forget() {
+      for (let t = 0; t < this.tracks.length; t++) this.tracks[t].reset();
+      for (let r = 0; r < RETURNS.length; r++) this.returns[RETURNS[r]].reset();
       this.master.reset();
       this.limiter.reset();
     }
+
+    // Master's block must be sound: finite, and not louder than any sound is. Otherwise something
+    // has gone wrong in an effect or a voice, and it would go round in there for ever. So the block is
+    // silent, everything is forgotten, and the song goes on with its next note.
+    recover() {
+      const { L, R } = this.master;
+      for (let i = 0; i < BLOCK; i++) {
+        if (Math.abs(L[i]) < TOO_LOUD && Math.abs(R[i]) < TOO_LOUD) continue;
+        this.failures++;
+        this.forget();
+        this.master.clear();
+        return;
+      }
+    }
+
+    // How many samples the limiter holds everything back.
+    get latency() { return this.limiting ? this.limiter.latency : 0; }
 
     // Where it is in the song, in ticks.
     get tick() { return this.tickOf(this.frame); }
@@ -133,8 +173,9 @@
     start(i, tick) {
       const { rows } = this, at = i * ROW, strip = this.tracks[rows[at + TRACK]];
       if (!strip) return;
-      const length = Math.max(1, Math.round((rows[at + END] - tick) * this.perTick));
-      strip.noteOn(rows[at + KEY], rows[at + STRENGTH], length, rows[at + SLIDE], rows[at + WRITTEN]);
+      const played = Math.round((tick - rows[at + START]) * this.perTick);
+      const length = Math.max(1, Math.round((rows[at + END] - tick) * this.perTick)) + played;
+      strip.noteOn(rows[at + KEY], rows[at + STRENGTH], length, rows[at + SLIDE], rows[at + WRITTEN], played);
     }
 
     // Starts what begins in this block. Each track is played up to each of its own notes first, so what
@@ -194,6 +235,7 @@
         this.add(returns[RETURNS[r]]);
       }
       master.finish();
+      this.recover();
       if (this.limiting) this.limiter.process(master.L, master.R, 0, BLOCK);
       outL.set(master.L);
       outR.set(master.R);
