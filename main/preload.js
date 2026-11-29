@@ -27,6 +27,7 @@ contextBridge.exposeInMainWorld('kajiba', {
   files: {
     open: call('files:open'),
     read: call('files:read'),
+    part: call('files:part'),
     saveAs: call('files:saveAs'),
     chooseFolder: call('files:chooseFolder'),
     writeNew: call('files:writeNew'),

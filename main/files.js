@@ -7,6 +7,7 @@ const path = require('path');
 const crypto = require('crypto');
 
 const MAX_NUMBER = 9999;
+const MOST_PART = 32 * 1024 * 1024; // bytes that are read at a time from a large file
 
 // Windows keeps these names for devices, whatever follows the first dot.
 const RESERVED = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])$/i;
@@ -190,7 +191,21 @@ function matches(file, print) {
   }
 }
 
+// A part of a file that is too large to read whole. It is shorter when the file ends in it.
+function readPart(file, from, length) {
+  if (!Number.isSafeInteger(from) || from < 0 || !Number.isInteger(length) || length < 1 || length > MOST_PART) throw new Error('There is no such part of ' + path.basename(file));
+  const out = new Uint8Array(length), fd = fs.openSync(file, 'r');
+  try {
+    let count = 0;
+    for (let n = -1; count < length && n !== 0; count += n) n = fs.readSync(fd, out, count, length - count, from + count);
+    return count < length ? out.slice(0, count) : out;
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 module.exports = {
+  MOST_PART, readPart,
   MAX_NUMBER, safeName, isSafeName, splitName, numbered, fit, linkFree, writeNew, makeFolder, makeNumberedFolder, writeWhole,
   fingerprint, copyIn, inside, matches, reserved,
 };

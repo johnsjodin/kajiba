@@ -41,6 +41,18 @@ test('window.kajiba: files and projects through the main process', async (t) => 
     assert.deepEqual(await k(() => window.kajiba.files.open({})), [], 'a cancelled dialog gives nothing');
   });
 
+  await t.test('a large file is read in parts once the user picked it, and is not among the recent ones', async () => {
+    const file = path.join(work, 'large.sf2');
+    fs.writeFileSync(file, Buffer.from([1, 2, 3, 4, 5]));
+    await assert.rejects(k((p) => window.kajiba.files.part(p, 0, 2), file), /may not read/);
+    await answerDialogs(app, { paths: [file] });
+    assert.deepEqual(await k(() => window.kajiba.files.open({ inParts: true })), [{ path: file, name: 'large.sf2', size: 5 }]);
+    assert.deepEqual(await k((p) => window.kajiba.files.part(p, 1, 3).then((d) => Array.from(d)), file), [2, 3, 4]);
+    await assert.rejects(k((p) => window.kajiba.files.part(p, 0, 1e9), file), /There is no such part/);
+    assert.ok(!(await k(() => window.kajiba.files.recent())).includes(file));
+    await answerDialogs(app, {});
+  });
+
   await t.test('new files go only where the user said, and never over a file', async () => {
     const out = path.join(work, 'out');
     fs.mkdirSync(out);

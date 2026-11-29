@@ -102,6 +102,8 @@ function register() {
     if (result.canceled) return [];
     return result.filePaths.map((file) => {
       access.grantFile(file);
+      // One that is read in parts (files:part) can be larger than what is read whole, and is not what an editor opens.
+      if (options.inParts) return { path: file, name: path.basename(file), size: fs.statSync(file).size };
       const opened = { path: file, name: path.basename(file), data: readFile(file) };
       // Into the recent list only once it has been read, and a list that cannot be saved does not stop the opening.
       try {
@@ -114,6 +116,10 @@ function register() {
   });
 
   handle('files:read', (win, file) => readFile(file));
+  handle('files:part', (win, file, from, length) => {
+    if (!access.canRead(file)) throw new Error('Kajiba may not read ' + file);
+    return Files.readPart(file, from, length);
+  });
 
   // A file dropped on a page: the page knows its path (preload's webUtils).
   handle('files:dropped', (win, file) => {
