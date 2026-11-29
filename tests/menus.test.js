@@ -18,7 +18,7 @@ const page = (editor) => fs.readFileSync(path.join(__dirname, '..', 'editors', e
 const TABLES = {
   cut: require('../editors/cut/src/keys.js').TABLE,
   bloom: require('../editors/bloom/src/keys.js').BLOOM_KEYS,
-  wave: { ...require('../editors/wave/src/keys.js').WAVE_KEYS, ...require('../editors/wave/src/keys.js').COMPOSE_KEYS }, // the menus of all its modes
+  wave: { ...require('../editors/wave/src/keys.js').WAVE_KEYS, ...require('../editors/wave/src/keys.js').COMPOSE_KEYS, ...require('../editors/wave/src/keys.js').SOUND_KEYS }, // the menus of all its modes
 };
 const buttons = (html) => [...html.matchAll(/<button\b([^>]*)>([^<]*)<\/button>/g)].map((m) => ({
   id: (/\bid="([^"]+)"/.exec(m[1]) || [])[1],

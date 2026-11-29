@@ -6,7 +6,7 @@
   const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
   const { BUILT_IN } = need('WaveFactory', './factory.js');
   const { MOST, own, listOf } = need('EngineSong', './engine/song.js');
-  const { trackOf, changeTrack, padsOf, roomForPads, newId, readInstrument } = need('WaveSong', './song.js');
+  const { text, trackOf, changeTrack, padsOf, roomForPads, newId, readInstrument } = need('WaveSong', './song.js');
   const { zonesOf, roomForZones, soundsOf } = need('WaveParts', './parts.js');
 
   const FORMAT = 'kajiba-wave-preset', VERSION = 1;
@@ -52,6 +52,9 @@
     if (kind === 'drums') return { ...instrument, drums: { ...instrument.drums, pads: instrument.drums.pads.map((pad) => ({ ...pad, clip: { ...pad.clip, sound: give(pad.clip.sound) } })) } };
     return instrument;
   }
+
+  // What the sounds in a file were called, the first one first.
+  const soundNames = (data) => listOf(own(data, 'sounds')).slice(0, MOST.zones + MOST.pads).map((name) => text(name, ''));
 
   // The instrument in a file, checked. Its sounds are numbered from 1 to `count`, and what plays any other has none.
   // Throws a sentence when it is no preset of this kind.
@@ -107,7 +110,7 @@
     return said(track.instrument) === said(instrument);
   }
 
-  const api = { MINE, ofWave, ofMine, list, builtIn, saved, withSounds, read, load, isAs };
+  const api = { MINE, ofWave, ofMine, list, builtIn, saved, withSounds, soundNames, read, load, isAs };
   root.WavePresets = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

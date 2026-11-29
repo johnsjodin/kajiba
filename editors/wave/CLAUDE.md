@@ -43,7 +43,8 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   `parts.js` (zoner och pads som spelar ljud: var ett ljud används, vad som saknas, zonernas tangenter), `points.js` (platserna
   som följer med en redigering), `kit.js` (startkitet), `lanes.js` (banornas bredd och tangenter), `typing.js` (tangentbordet som piano), `transport.js` (var man hör att
   låten är, och det man spelar in), `knobs.js` (reglagens skala och text, samma överallt), `controls.js` (**alla instrumentens reglage i en tabell**, med id:n som aldrig
-  ändras eftersom automationen använder dem), `curves.js` (bilderna av vad motorn gör, testade mot motorn). En låt ändras aldrig på plats:
+  ändras eftersom automationen använder dem), `curves.js` (bilderna av vad motorn gör, testade mot motorn), `factory.js` (Waves egna
+  förinställningar) och `presets.js` (`WavePresets`: läsa, ladda, spara och om spåret ändrats sedan dess). En låt ändras aldrig på plats:
   det som inte ändrats är samma objekt, och ångra, `changes` och "osparat" bygger på det.
 - **Sidans egen kod** rör DOM:en när den laddas och går inte att ladda i node, så **en regel där är otestad**.
   Filerna delar det andra behöver genom `WaveApp`: överst tar en fil det den behöver ur filerna före, sist lägger den
@@ -59,7 +60,7 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
     `record.js` (pianot och inspelning), `lists.js`, `fields.js`, `lanes.js` (banhuvudena, och `showCompose`),
     `grid.js` (bilden), `mouse.js`, `commands.js` (tangenterna, notrutan), `render.js`.
   - `src/sound/`: Sound. `controls.js` (knoppar, reglage, val och bilder att dra i), `source.js` (ett inspelat ljud: vilket, vågen
-    och linjerna, samplerns zoner), `cards.js` (korten för varje instrument), `mode.js` (kitets lista, tangenterna längst ned, och vad som visas).
+    och linjerna, samplerns zoner), `cards.js` (korten för varje instrument), `mode.js` (kitets lista, tangenterna längst ned, och vad som visas), `presets.js` (listan till vänster och menyn Preset).
   - `src/app.js`: skalet, sist: menyernas knappar, tangenterna, starten. `window.AudioEditor` finns för prov (`setDoc(chs, sr, name)` laddar
   en signal utan fil, `setMix`, `select(s, e)`, `build('wav'|'mp3')` och `buildPieces()` ger
   exporten utan spardialog, `ready` är löftet om att FFmpeg-frågan och `?project=` är klara,
@@ -122,6 +123,8 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   Crossfade), så att hjul, tangenter, dubbelklick, Escape och skrivna värden fungerar likadant, och heter något eget (`fullName`).
 - **Medan det spelar visas bara det som ändras** (`drawCompose`: i Compose bilden, i Sound `showPlayed`), aldrig alla reglage. Ett minne av
   vad som visas skrivs där det ritas, som all visning går genom, annars hoppas en ritning över.
+- **En ny förinställning** läggs i `factory.js`. Testerna visar om en inställning inte finns, och håller ljudstyrkan (LUFS, örats viktning) och kitens
+  nivåer. Att ladda en ändrar aldrig noter eller slag, och inget slag försvinner.
 - **En samplers tangenter** delas ut efter grundtonerna tills man själv valt From eller to (`isSpread` i `parts.js`).
 - **En rad med knappar där en är vald är ett tabbstopp med pilar** (`arrows` och `press`).
 - **Listening volume** (`shell/listen.js`) är sist, för allt som hörs: ny uppspelning kopplas till `listenGain()` (Edit)
@@ -260,7 +263,7 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   `page.click('#open-wave')`), laddar ett ljud med `window.AudioEditor.setDoc(...)`, trycker tangenter
   och läser `AudioEditor.state`.
 - `tests/compose.e2e.test.js`, `drums.e2e.test.js`, `sound.e2e.test.js` och `sound-use.e2e.test.js` provar lägena med riktig mus och riktiga tangenter
-  (hjälpen i `tests/compose-page.js` och `tests/sound-page.js`). Efter ett musklick släpps fokus en tick senare: vänta med `now()`. `spot(tangent, tick)` ger platsen
+  (hjälpen i `tests/compose-page.js` och `tests/sound-page.js`). Förinställningarna har `presets.e2e.test.js`, i testappens egen inställningsmapp. Efter ett musklick släpps fokus en tick senare: vänta med `now()`. `spot(tangent, tick)` ger platsen
   på sidan, `window.WaveApp` läser låten (`song()`, `notes()`, `at()`). Vänta på det som ska hända, aldrig på antal
   bildrutor: Johns skärm ritar 165 i sekunden. Testappar är tysta.
 - `tests/project.e2e.test.js` provar filer och projekt i appen: en egen projektmapp i temp, dialogerna

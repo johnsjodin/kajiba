@@ -8,7 +8,8 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
 ## Var saker bor
 
 - `main/`: huvudprocessen. `main.js` (fönstret, `kajiba://`, vakterna), `paths.js` (vilken fil en
-  adress serverar; ren, testad).
+  adress serverar; ren, testad), `presets.js` (Waves egna förinställningar i inställningsmappen; en sida når dem bara med sort och namn).
+  Ett namn från en sida kontrolleras med `Files.isSafeName`, aldrig genom att jämföra med `safeName` (`safeName(null)` är `null`).
 - `launcher/`: startsidan.
 - `editors/cut`, `editors/bloom`, `editors/wave`: editorerna, flyttade hit med historiken från
   `apps/video-editor`, `apps/image-editor` och `apps/audio-editor` (2026-11-22). Varje editor har

@@ -143,7 +143,7 @@ test('the page does something with every action in the table', () => {
   assert.deepEqual(modes, ['modeEdit', 'modeCompose', 'modeSound', 'playSong']);
   // What Sound does is some of what Compose does.
   const shared = [.../const SHARED = \[([^\]]*)\]/.exec(compose)[1].matchAll(/'(\w+)'/g)].map((m) => m[1]);
-  assert.deepEqual(shared.slice().sort(), Object.keys(SOUND_KEYS).filter((name) => ![...files, ...modes, ...Object.keys(Keys.COMMON), ...Object.keys(Keys.MENUS), 'closeMenu'].includes(name)).sort());
+  assert.deepEqual(shared.slice().sort(), Object.keys(SOUND_KEYS).filter((name) => ![...files, ...modes, ...Object.keys(Keys.COMMON), ...Object.keys(Keys.MENUS), 'closeMenu'].includes(name) && !/^menu[A-Z]/.test(name)).sort());
   const does = namesIn(compose, 'DOES');
   const elsewhere = new Set([...files, ...modes, 'undo', 'redo', 'help', 'closeMenu']);
   assert.deepEqual(does.slice().sort(), Object.keys(COMPOSE_KEYS).filter((name) => !elsewhere.has(name) && !/^menu[A-Z]/.test(name)).sort());

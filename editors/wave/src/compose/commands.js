@@ -60,7 +60,7 @@
   const cursorNote = () => WaveNotes.at(drawnNotes(), at().tick, at().key);
 
   // The key that moved them has come up, or another window has taken the keys: that was one undo step.
-  window.addEventListener('keyup', (ev) => { if (ev.key.startsWith('Arrow') && !(ev.target instanceof HTMLInputElement)) keepChange(); });
+  window.addEventListener('keyup', (ev) => { if (state.mode === 'compose' && ev.key.startsWith('Arrow') &&!(ev.target instanceof HTMLInputElement)) keepChange(); });
   window.addEventListener('blur', () => keepChange());
 
   // Adds a note at the cursor, or removes the one that is there.

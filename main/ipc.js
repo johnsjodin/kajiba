@@ -159,7 +159,7 @@ function register() {
   // A new folder for an export of many files: <folder>/<base>_1, _2, ... in the
   // editor's folder (Cut's PNG frames in frames/, Wave's pieces in pieces/).
   handle('projects:exportFolder', (win, name, editor, base, folder = 'frames') => {
-    if (Files.safeName(folder) !== folder) throw new Error('"' + folder + '" is not a folder a project can hold');
+    if (!Files.isSafeName(folder)) throw new Error('"' + folder + '" is not a folder a project can hold');
     const dir = path.join(Projects.editorDir(root(), name, editor), folder);
     return path.join(dir, Files.makeNumberedFolder(dir, base));
   });

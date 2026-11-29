@@ -56,14 +56,17 @@
   // "laughing.wav" -> "laughing": what exported and saved files are named after. It is always a name that
   // the main process takes (main/projects.js, fileIn), whatever the sound is called: one that was not
   // would stop every save. Cut by whole characters: half an emoji is another name on the disk.
-  function stem(name) {
-    const clean = String(name || '').toWellFormed().replace(/\.[^.]+$/, '').replace(/[<>:"/\\|?*\u0000-\u001f\ufffd]/g, '-').replace(/~(?=\d)/g, '-').replace(/^[. ]+/, '').trim();
+  const stem = (name) => fileName(String(name || '').toWellFormed().replace(/\.[^.]+$/, ''), 100) || 'audio';
+
+  // The same for a whole name, of a file or a folder, with at most so many characters. '' when nothing is left of it.
+  function fileName(name, most) {
+    const clean = String(name || '').toWellFormed().replace(/[<>:"/\\|?*\u0000-\u001f\ufffd]/g, '-').replace(/~(?=\d)/g, '-').replace(/^[. ]+/, '').trim();
     let out = '';
     for (const character of RESERVED.test(clean) ? '_' + clean : clean) {
-      if (out.length + character.length > 100) break;
+      if (out.length + character.length > most) break;
       out += character;
     }
-    return out.trim() || 'audio';
+    return out.replace(/[. ]+$/, '');
   }
 
   const lower = (names) => new Set((names || []).map((n) => String(n).toLowerCase()));
@@ -281,7 +284,7 @@
   // Whether to ask before replacing a project's sound is the suite's rule: Session.asksBeforeReplace.
   const api = {
     VERSION, BROWSER_AUDIO, FFMPEG_AUDIO, VIDEO,
-    ext, isVideo, steps, filters, openError, stem, editName, editNames, replacesSong, songFate, songName, record, read, toCheck, checked, beforeSave, fileState, plan, fate, savedText, openedText, fewSentences, clashes,
+    ext, isVideo, steps, filters, openError, stem, fileName, editName, editNames, replacesSong, songFate, songName, record, read, toCheck, checked, beforeSave, fileState, plan, fate, savedText, openedText, fewSentences, clashes,
   };
   root.WaveProject = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

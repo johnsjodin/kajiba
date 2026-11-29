@@ -95,6 +95,7 @@
   // In Sound the letters and digits play too. The arrows are for the knobs.
   const SOUND_KEYS = {
     ...EVERYWHERE,
+    menuPreset: Keys.menu('Preset', 'R'),
     play: COMPOSE_KEYS.play,
     playStart: COMPOSE_KEYS.playStart,
     octaveDown: COMPOSE_KEYS.octaveDown,

@@ -207,6 +207,14 @@
     if (next !== song()) put(next);
   }
 
+  // A change of something about the song that nobody hears, such as which preset a track has. It is no undo step.
+  function markSong(fn) {
+    finish();
+    put(fn(song()));
+    workChanged();
+    App.updateUi();
+  }
+
   // One step back or forward in the song's history. Gives whether there was one.
   function moveSong(way) {
     finish();
@@ -219,5 +227,5 @@
     return true;
   }
 
-  Object.assign(App, { song, at, step, pattern, track, length, isKit, noteLength, notes, drawnNotes, keyName, counted, followSound, visit, changeSong, tryChange, keepChange, keepSoon, dropChange, dropSlide, changeNotes, tryNotes, nudgeNotes, finish, onSlide, moveSong });
+  Object.assign(App, { song, at, step, pattern, track, length, isKit, noteLength, notes, drawnNotes, keyName, counted, followSound, markSong, visit, changeSong, tryChange, keepChange, keepSoon, dropChange, dropSlide, changeNotes, tryNotes, nudgeNotes, finish, onSlide, moveSong });
 })();

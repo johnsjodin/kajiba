@@ -321,7 +321,12 @@ footer.error { color: #ff8f8f; }
 
 /* Sound: the kit's drums to the left, and the cards of the chosen track's instrument. Its colour is in what
    moves: the knobs, the curves and what is chosen. */
-#pads { width: 250px; overflow: hidden; }
+#pads, #presets { width: 250px; overflow: hidden; }
+#preset-list { flex: 1; padding-bottom: 8px; }
+#preset-list .pick { height: 28px; padding: 0 12px 0 22px; }
+.preset-group { padding: 9px 12px 3px; color: var(--muted); font-size: 13px; }
+#preset-none { margin: 0; padding: 4px 12px; flex: 1000; }
+#btn-preset-save { min-width: 128px; }
 .pad-name { display: flex; align-items: center; gap: 8px; padding: 4px 10px 8px; color: var(--muted); }
 .pad-name input { flex: 1; min-width: 0; }
 #pad-list { flex: 1; }
@@ -345,7 +350,7 @@ footer.error { color: #ff8f8f; }
 .card.narrow { flex: 0 0 290px; }
 .card.source { flex: 0 0 444px; }
 .card.pad-source { flex: 0 0 586px; }
-.card.large { flex: 1.45; }
+.card.large { flex: 1.1; }
 .card-head { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; flex: none; }
 .card-head h2 { flex: 1; min-width: 0; margin: 0; overflow: hidden; white-space: nowrap; font-size: 15px; font-weight: 600; }
 .card-head h2::before { color: var(--track); background: var(--track); }
@@ -440,7 +445,7 @@ footer.error { color: #ff8f8f; }
 .setting > #zone-add { flex: none; width: 112px; }
 .setting > #zone-remove { height: 28px; }
 .card .key { width: 72px; padding: 0 4px; }
-.card .setting > .check { margin-right: 10px; }
+.card .setting > .check { margin-right: 6px; white-space: nowrap; }
 #sound-play { display: flex; align-items: center; flex: none; height: 108px; gap: 14px; padding-right: 14px; background: var(--panel); }
 #sound-play > div:first-child { flex: none; align-self: stretch; width: 240px; }
 #sound-play .tool-head { padding: 2px 6px 0 0; }

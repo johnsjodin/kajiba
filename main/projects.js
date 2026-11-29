@@ -44,12 +44,11 @@ function list(root) {
 // The folder of project `name` in `root`; throws when the name is not one a folder can have
 // or would lead out of `root`.
 function projectDir(root, name) {
-  const clean = Files.safeName(name);
-  if (!clean || clean !== name) throw new Error('"' + name + '" is not a name a project can have');
-  const dir = path.join(root, clean);
+  if (!Files.isSafeName(name)) throw new Error('"' + name + '" is not a name a project can have');
+  const dir = path.join(root, name);
   if (!Files.inside(root, dir) || dir === path.resolve(root)) throw new Error('"' + name + '" is not a name a project can have');
   // A project folder that is a link (a junction, a symbolic link) leads out of the projects folder.
-  if (!Files.linkFree(root, dir)) throw new Error(clean + ' is a link to somewhere else, not a project folder');
+  if (!Files.linkFree(root, dir)) throw new Error(name + ' is a link to somewhere else, not a project folder');
   return dir;
 }
 
@@ -103,7 +102,7 @@ function save(root, name, editor, data) {
 // Windows takes, never project.json (that is load/save's). Throws otherwise.
 function fileIn(root, name, editor, rel) {
   const parts = typeof rel === 'string' ? rel.split(/[\\/]/) : [];
-  if (!parts.length || parts.length > 2 || parts.some((part) => Files.safeName(part) !== part || SHORT_NAME.test(part))) {
+  if (!parts.length || parts.length > 2 || parts.some((part) => !Files.isSafeName(part) || SHORT_NAME.test(part))) {
     throw new Error('"' + String(rel) + '" is not a file a project can hold');
   }
   if (parts.length === 1 && parts[0].toLowerCase() === PROJECT_FILE) throw new Error(PROJECT_FILE + ' is written with Save project');

@@ -25,6 +25,9 @@ function safeName(name) {
   return trimmed;
 }
 
+// Whether a page's name is exactly one that can be used. (safeName(null) is null, so comparing the two says yes to it.)
+const isSafeName = (name) => typeof name === 'string' && safeName(name) === name;
+
 // "name.ext" split into its stem and extension (with the dot); a dot first is part of the stem.
 function splitName(name) {
   const dot = name.lastIndexOf('.');
@@ -163,7 +166,7 @@ function copyIn(dir, source, known) {
   // source's: the list comes from the page, so it is checked, not trusted
   // (code and security review 2026-11-22).
   const same = (known || []).find((k) => k && k.size === print.size && k.sha256 === print.sha256
-    && typeof k.name === 'string' && safeName(k.name) === k.name && matches(path.join(dir, k.name), print));
+    && isSafeName(k.name) && matches(path.join(dir, k.name), print));
   if (same) return { name: same.name, ...print, copied: false };
   const name = writeNew(dir, path.basename(source), fs.readFileSync(source));
   return { name, ...print, copied: true };
@@ -188,6 +191,6 @@ function matches(file, print) {
 }
 
 module.exports = {
-  MAX_NUMBER, safeName, splitName, numbered, fit, linkFree, writeNew, makeFolder, makeNumberedFolder, writeWhole,
+  MAX_NUMBER, safeName, isSafeName, splitName, numbered, fit, linkFree, writeNew, makeFolder, makeNumberedFolder, writeWhole,
   fingerprint, copyIn, inside, matches, reserved,
 };

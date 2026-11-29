@@ -12,6 +12,17 @@ function tempDir(t) {
   return dir;
 }
 
+test('a name from a page is one to use only when it is exactly that, and nothing that is no text is', () => {
+  assert.deepEqual(['Ada', 'layers', 'a.png'].map(Files.isSafeName), [true, true, true]);
+  assert.deepEqual([null, undefined, 7, {}, ['Ada'], '', ' Ada', 'Ada.', '..', 'a/b', 'con', 'x'.repeat(121)].map(Files.isSafeName), Array(12).fill(false));
+  // Nobody compares the two in another place.
+  const main = path.join(__dirname, '..', 'main');
+  for (const file of fs.readdirSync(main)) {
+    const code = fs.readFileSync(path.join(main, file), 'utf8').split('\n').filter((line) => !line.includes('const isSafeName =')).join('\n');
+    assert.deepEqual(code.match(/safeName\([^()]*\) [!=]==.*/g), null, file);
+  }
+});
+
 test('safeName takes what Windows takes and nothing else', () => {
   assert.equal(Files.safeName('Ada skrattar'), 'Ada skrattar');
   assert.equal(Files.safeName('  Ada  '), 'Ada', 'spaces round the name are taken away, not refused');

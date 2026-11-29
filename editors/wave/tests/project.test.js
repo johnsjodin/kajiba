@@ -49,6 +49,7 @@ test('the stem a file is named after', () => {
   assert.equal(P.stem('.wav'), 'audio');
   assert.equal(P.stem(''), 'audio');
   assert.equal(P.stem('x'.repeat(130) + '.wav'), 'x'.repeat(100));
+  assert.deepEqual(['Vol. 2', ' .. ', '', null, 'a/b:c', 'con', 'PROJEC~1', 'dots...', 'x'.repeat(70)].map((name) => P.fileName(name, 60)), ['Vol. 2', '', '', '', 'a-b-c', '_con', 'PROJEC-1', 'dots', 'x'.repeat(60)]);
 });
 
 test('the project\'s own WAV: its old name again, else the first free one', () => {

@@ -192,5 +192,5 @@
     }
   }
 
-  Object.assign(App, { soundOf, loadFiles, chooseSounds, openFile, openSound, setMix, loadMix, encodeMp3, build, exportAs });
+  Object.assign(App, { decode, soundOf, loadFiles, chooseSounds, openFile, openSound, setMix, loadMix, encodeMp3, build, exportAs });
 })();

@@ -156,6 +156,24 @@
         <p class="note" id="render-note"></p>
       </div>
     </details>
+    <details class="menu" name="menu" id="menu-preset" data-access="r" data-focus="preset-name" data-mode="sound" hidden>
+      <summary title="Save the track's sound as a preset of your own, load a drum kit, and delete a preset (Alt+R)">P<span class="ak">r</span>eset</summary>
+      <div class="menu-panel" title="A preset is all the settings of an instrument. Your own are in every project.">
+        <p class="group-label">Save as a preset</p>
+        <div class="row">
+          <label title="What your preset is to be called">Preset name <input id="preset-name" type="text" maxlength="60" autocomplete="off" spellcheck="false"></label>
+          <button id="btn-preset-save" title="Keep the track's settings, and the sounds it plays, as a preset of your own for every project. One with the same name is replaced, and the old one goes to the Recycle Bin">Save preset</button>
+        </div>
+        <div id="kit-presets">
+          <p class="group-label">Load a kit</p>
+          <div class="row">
+            <label title="Wave's own drum kits, and yours">Kit <select id="kit-preset"></select></label>
+            <button id="btn-kit-load" title="Replace all the kit's drums. Your beat plays the drums with the same names, and no hit is lost">Load kit</button>
+          </div>
+        </div>
+        <button id="btn-preset-delete" class="menu-item" title="Move the preset to the Recycle Bin: your own that the track has, or the kit that is picked. Wave's own cannot be deleted">Delete preset</button>
+      </div>
+    </details>
     <a id="btn-help" class="menu-link" data-access="h" href="help.html" target="_blank" rel="noopener" title="What every control does, with worked examples. Opens in a window of its own (F1, Alt+H)"><span class="ak">H</span>elp</a>
   </nav>
   <span id="project-name" title="No project yet: Save project asks for one, Export asks where. Pick one on the start page or with Open project.">No project</span>
@@ -469,6 +487,18 @@
 </main>
 
 <main id="instrument" data-mode="sound" hidden>
+  <aside id="presets" class="panel" aria-label="Presets" hidden>
+    <section class="list grow" title="Whole instruments to start from. Click one to load it, and go on changing it.">
+      <div class="tool-head">
+        <h2>Presets</h2>
+        <button id="btn-preset-as" class="ic-only ic-floppy-disk" title="Save this sound as a preset of your own, for every project">Save as a preset</button>
+      </div>
+      <label class="unseen" for="preset-find">Find a preset</label>
+      <div class="pad-name" title="Type a part of a name, or a group such as bass. Escape empties the box"><span class="ic ic-magnifying-glass"></span><input id="preset-find" type="text" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Find a preset"></div>
+      <ul id="preset-list"></ul>
+      <p id="preset-none" class="note" hidden>No preset is called that.</p>
+    </section>
+  </aside>
   <aside id="pads" class="panel" aria-label="The kit's drums" hidden>
     <section class="list grow" title="The kit's drums. Each has a column in Compose, in this order.">
       <div class="tool-head">
@@ -590,6 +620,7 @@
 <script src="src/sound/controls.js"></script>
 <script src="src/sound/source.js"></script>
 <script src="src/sound/cards.js"></script>
+<script src="src/sound/presets.js"></script>
 <script src="src/sound/mode.js"></script>
 <script src="src/shell/projects.js"></script>
 <script src="src/app.js"></script>

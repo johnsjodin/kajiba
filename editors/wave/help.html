@@ -52,6 +52,7 @@
         <li><a href="#ref-track">Track</a></li>
         <li><a href="#ref-song">Song</a></li>
         <li><a href="#ref-instrument">Sound: how it works</a></li>
+        <li><a href="#ref-presets">Presets</a></li>
         <li><a href="#ref-synth">Oscillators, Filter and Formant</a></li>
         <li><a href="#ref-movement">Envelopes, LFO and Output</a></li>
         <li><a href="#ref-sampler">A sampler's sounds</a></li>
@@ -106,7 +107,7 @@
 <p>Pressing <kbd>Enter</kbd> in a number box does the same as clicking the button the box belongs to. In Compose the boxes have no button: the number is used when you press <kbd>Enter</kbd> or leave the box, and <kbd>Escape</kbd> takes back what you typed.</p>
 
 <h3 id="ref-header">The top bar</h3>
-<p>After <b>Kajiba</b> (back to the start page) and <b>Wave</b> comes the menu bar: <span class="ui">File</span> (described <a href="#ref-file">below</a>), <span class="ui">Edit</span>, <span class="ui">Generate</span>, <span class="ui">Channels</span>, <span class="ui">Split</span> (in Compose <span class="ui">Pattern</span>, <span class="ui">Track</span> and <span class="ui">Song</span>) and <span class="ui">Help</span>. <kbd>Alt</kbd> and the underlined letter open a menu, as in any Windows program; in a menu the arrows go from command to command and from menu to menu, and <kbd>Escape</kbd> closes it. Each command in File and Edit shows its shortcut on the right. Then come the name of the project, or <i>No project</i>, and in Edit the name of the sound that is shown.</p>
+<p>After <b>Kajiba</b> (back to the start page) and <b>Wave</b> comes the menu bar: <span class="ui">File</span> (described <a href="#ref-file">below</a>), <span class="ui">Edit</span>, <span class="ui">Generate</span>, <span class="ui">Channels</span>, <span class="ui">Split</span> (in Compose <span class="ui">Pattern</span>, <span class="ui">Track</span> and <span class="ui">Song</span>, and in Sound <span class="ui">Preset</span>) and <span class="ui">Help</span>. <kbd>Alt</kbd> and the underlined letter open a menu, as in any Windows program; in a menu the arrows go from command to command and from menu to menu, and <kbd>Escape</kbd> closes it. Each command in File and Edit shows its shortcut on the right. Then come the name of the project, or <i>No project</i>, and in Edit the name of the sound that is shown.</p>
 <p>The <span class="ui">Edit</span> menu:</p>
 <dl class="ref">
   <dt data-for="btn-undo btn-redo">Undo, Redo</dt>
@@ -590,6 +591,27 @@
 
 </dl>
 
+<h3 id="ref-presets">Presets</h3>
+<p>To the left of a synth and a sampler are the presets: whole instruments to start from. Click one to load it. Its settings are copied into the track, so you can change anything, and nothing that happens to the preset later changes your song. The track's name, notes, volume and pan stay as they are. The preset you loaded is marked, and says <i>changed</i> when the sound is not like it any more. Click it again to go back to it. With the keyboard, the arrows go through the list and load each one, so you can play a note and listen your way through it. <kbd>Ctrl</kbd>+<kbd>Z</kbd> takes it back.</p>
+<p>A sampler's presets shape the sounds it already has: the recordings stay. One of your own can have recordings with it. Those are added to the project's sounds when you load it, unless they are open there already. The presets have no effects yet.</p>
+<dl class="ref">
+  <dt data-for="preset-find">Find a preset</dt>
+  <dd>Shows only the presets with what you type in their name or group. <kbd>Down</kbd> goes to the first one, and <kbd>Escape</kbd> empties the box.
+    <p class="example"><b>Example:</b> type <i>bass</i> to see all of them.</p></dd>
+
+  <dt data-for="btn-preset-as preset-name btn-preset-save">Save as a preset, Preset name, Save preset</dt>
+  <dd>The disk opens the <span class="ui">Preset</span> menu (<kbd>Alt</kbd>+<kbd>R</kbd>), where you type a name and press <kbd>Enter</kbd>. The track's settings, and the recordings it plays, are kept under <span class="ui">Mine</span>. They are on this computer and can be used in every project. When one of yours already has that name, the button says <span class="ui">Replace preset</span>, and the old one goes to the Recycle Bin. Characters that a folder cannot have become dashes.
+    <p class="example"><b>Example:</b> load <span class="ui">Strings to choir</span>, turn <span class="ui">Size</span> down to -5, and save it as <i>Giants</i>. Open another project, and it is under <span class="ui">Mine</span> there too.</p></dd>
+
+  <dt data-for="kit-preset btn-kit-load">Kit, Load kit</dt>
+  <dd>A drum kit's presets are in the <span class="ui">Preset</span> menu, since the list to the left has its drums. <span class="ui">Load kit</span> replaces all the drums. A beat you have written goes on with the drums that have the same names, so a kick is still a kick. Without one, a drum's hits go to the next new drum that is free. If there is none, the drum stays, last in the kit, so no hit is ever lost.
+    <p class="example"><b>Example:</b> write a beat with the starter kit. Let it play, pick <span class="ui">Hard kit</span>, and click <span class="ui">Load kit</span>. The same beat now sounds harder.</p></dd>
+
+  <dt data-for="btn-preset-delete">Delete preset</dt>
+  <dd>Moves one of your own to the Recycle Bin: the one the track has, or in a drum kit the one picked in <span class="ui">Kit</span>. Songs made with it stay as they are. Wave's own presets cannot be deleted.</dd>
+
+</dl>
+
 <h3 id="ref-synth">Oscillators, Filter and Formant</h3>
 <p>A synth starts from its oscillators, and a sampler from <a href="#ref-sampler">its sounds</a>. After that they have the same parts. A track can play 16 notes at once, and when there are more the oldest goes first.</p>
 <dl class="ref">
@@ -980,7 +1002,7 @@
   <tr><td><kbd>Ctrl</kbd> + wheel</td><td>More or fewer rows per beat.</td></tr>
   <tr><td><kbd>Shift</kbd> + wheel</td><td>Moves the lanes sideways when they do not all fit.</td></tr>
 </table>
-<p><b>In Sound</b>, these work as in Compose: <kbd>Space</kbd> and <kbd>Shift</kbd>+<kbd>Space</kbd>, <kbd>PageUp</kbd> and <kbd>PageDown</kbd>, <kbd>Ctrl</kbd>+<kbd>Tab</kbd> and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd>, and the letters and digits. While a knob or a slider has the keyboard, the arrows, <kbd>PageUp</kbd>, <kbd>PageDown</kbd>, <kbd>Home</kbd> and <kbd>End</kbd> turn it. <kbd>Escape</kbd> takes back a drag that is going on, and otherwise silences everything that sounds.</p>
+<p><b>In Sound</b>, <kbd>Alt</kbd>+<kbd>R</kbd> opens the Preset menu, and these work as in Compose: <kbd>Space</kbd> and <kbd>Shift</kbd>+<kbd>Space</kbd>, <kbd>PageUp</kbd> and <kbd>PageDown</kbd>, <kbd>Ctrl</kbd>+<kbd>Tab</kbd> and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd>, and the letters and digits. While a knob or a slider has the keyboard, the arrows, <kbd>PageUp</kbd>, <kbd>PageDown</kbd>, <kbd>Home</kbd> and <kbd>End</kbd> turn it. <kbd>Escape</kbd> takes back a drag that is going on, and otherwise silences everything that sounds.</p>
 <p>Rest the pointer on any button, box or heading to read what it does.</p>
 
 <h2 id="limits">Limits</h2>

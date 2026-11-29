@@ -26,7 +26,7 @@ function kindDir(dir, kind) {
 // The folder of a preset. Throws when the name is not one it can have.
 function folderOf(dir, kind, name) {
   const base = kindDir(dir, kind);
-  if (typeof name !== 'string' || Files.safeName(name) !== name || name.startsWith('.') || SHORT_NAME.test(name)) throw new Error('"' + String(name) + '" is not a name a preset can have');
+  if (!Files.isSafeName(name) || name.startsWith('.') || SHORT_NAME.test(name)) throw new Error('"' + String(name) + '" is not a name a preset can have');
   const full = path.join(base, name);
   if (!Files.linkFree(dir, full)) throw new Error(name + ' is a link to somewhere else');
   return full;

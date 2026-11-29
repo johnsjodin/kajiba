@@ -237,6 +237,7 @@
     const { kind } = track(), kit = isKit();
     $('pads').hidden = !kit;
     showTrack();
+    App.showPresets();
     showCards(kind);
     if (kit) {
       showItems(list, padsOf(), padRow, showPad);
