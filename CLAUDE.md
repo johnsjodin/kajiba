@@ -123,9 +123,9 @@ har bara det som är dess eget.
   ändras) och skriver ut värdet före och efter. Två gånger 2026-11-22 läste mitt skript innan
   filtret kört, eller satte en kryssruta som en omritning sedan återställde, och siffrorna såg
   rimliga ut. Lika siffror i två körningar eller en orimligt snabb körning betyder att inget hände.
-- **Testappar syns aldrig på Johns skärm:** `tests/helpers/app.js` startar med `KAJIBA_QUIET=1`
+- **Testappar syns och hörs aldrig hos John:** `tests/helpers/app.js` startar med `KAJIBA_QUIET=1`
   (fönstret utanför skärmkanten, utan fokus, inte i aktivitetsfältet; `main/main.js` stänger av
-  Chromiums strypning av dolda fönster så de ritar ändå), och varje testapp svarar Leave på huvudprocessens
+  Chromiums strypning av dolda fönster så de ritar ändå, och ljudet i dem), och varje testapp svarar Leave på huvudprocessens
   reservruta från början (`answerLeave`; `globalThis.__asked` räknar den, så ett test kan visa att
   den aldrig kom). Den som startar Electron på egen hand sätter `KAJIBA_QUIET=1`.
   2026-11-22 täckte tre agenters testkörningar hans skärm med fönster och riktiga dialogrutor.

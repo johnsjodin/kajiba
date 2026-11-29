@@ -29,27 +29,37 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
 - `src/play.js`: vad Play spelar (markeringen, från markören, loop), spelhuvudet i en loop, Previews del.
 - `src/params.js`: vad en effekts fält betyder (talen effekten får och texten i statusraden).
 - `src/len.js`: Length-verktygets siffror. `src/clock.js`: tid som `m:ss.mmm`.
-- `src/keys.js`: Waves kortkommandon (`WAVE_KEYS`) på `Keys.COMMON` och `Keys.FILES` ur
+- `src/keys.js`: Waves kortkommandon, en tabell per läge (`TABLES`: `WAVE_KEYS` i Edit, `COMPOSE_KEYS`), på `Keys.COMMON` och `Keys.FILES` ur
   `shared/keys.js`, och `BUTTONS`: knapparna vars hovertext nämner ett kortkommando.
 - `src/project.js` (`WaveProject`): filer och projekt som regler. Vägen en fil öppnas (`steps`:
   webbläsarmotorn eller FFmpeg), öppningsdialogens filter, felmeningen utan FFmpeg, namnet på
   projektets egen WAV (`editName`), vad `project.json` håller (`record`, `read`), vad Open project
   gör när en fil saknas eller ändrats (`plan`), vad sparningen säger (`savedText`), krockar vid Save pieces.
-- `src/sounds.js` (`WaveSounds`): ljudlistan som regler. Ett ljud, lediga namn, vad som visas när ett stängs, vad som
-  är osparat (`unsaved`), om inget gjorts sedan projektet öppnades (`untouched`), minnet för ångra (`fitUndo`).
+- `src/sounds.js` (`WaveSounds`): det som är öppet som regler (`work`: ljuden och låten). Ett ljud, lediga namn, vad som
+  visas när ett stängs, vad som är osparat (`unsaved`), om det finns en låt (`hasSong`), om inget gjorts sedan projektet
+  öppnades (`untouched`), minnet för ångra (`fitUndo`).
+- **Låten som regler:** `song.js` (`WaveSong`: en ny låt, `song.json` läst och kontrollerad, varje ändring,
+  `changes`: vad motorn behöver få), `notes.js` (noterna i en bana), `compose.js` (`WaveCompose`: var man är, `work.at`),
+  `lanes.js` (banornas bredd och tangenter), `typing.js` (tangentbordet som piano), `transport.js` (var man hör att
+  låten är, och det man spelar in), `knobs.js` (reglagens skala och text, samma överallt). En låt ändras aldrig på plats:
+  det som inte ändrats är samma objekt, och ångra, `changes` och "osparat" bygger på det.
 - **Sidans egen kod** rör DOM:en när den laddas och går inte att ladda i node, så **en regel där är otestad**.
   Filerna delar det andra behöver genom `WaveApp`: överst tar en fil det den behöver ur filerna före, sist lägger den
   till sitt eget, och det som kommer ur en senare fil anropas som `App.namn()` (`tests/scripts.test.js`).
   - `src/shell/base.js`: läget (`state`; `doc`, `history`, `sel` och de andra fälten är det visade ljudets),
-    statusraden, menyerna, det alla använder. `src/shell/projects.js`: spara och öppna projekt.
+    statusraden, menyerna, det alla använder (`showItems` gör rader en gång och ändrar dem sedan, så att inget
+    flyttar sig). `src/shell/modes.js`: lägena. `src/shell/projects.js`: spara och öppna projekt.
   - `src/edit/`: Edit. `doc.js` (ljudet, historiken, hur en ändring görs), `screen.js` (vågformen, vyn, musen),
     `player.js` (uppspelning, Preview), `files.js` (öppna, exportera), `controls.js` (`updateUi`), `tools.js`
     (verktygen), `split.js`, `tabs.js` (ljudens flikar, Duplicate).
+  - `src/compose/`: Compose. `store.js` (låten och dess ångra), `player.js` (uppspelning och toner för hand),
+    `record.js` (pianot och inspelning), `lists.js`, `fields.js`, `lanes.js` (banhuvudena, och `showCompose`),
+    `grid.js` (bilden), `mouse.js`, `commands.js` (tangenterna, notrutan), `render.js`.
   - `src/app.js`: skalet, sist: menyernas knappar, tangenterna, starten. `window.AudioEditor` finns för prov (`setDoc(chs, sr, name)` laddar
   en signal utan fil, `setMix`, `select(s, e)`, `build('wav'|'mp3')` och `buildPieces()` ger
   exporten utan spardialog, `ready` är löftet om att FFmpeg-frågan och `?project=` är klara,
   `unsaved()`, `state`).
-- `src/engine/`: **låtarnas ljudmotor**, som inget i sidan använder än. Filerna i `files.js` (`CORE`, i
+- `src/engine/`: **låtarnas ljudmotor**, som bara Compose använder. Filerna i `files.js` (`CORE`, i
   laddningsordning) är rena och körs i en AudioWorklet (live, `worklet.js`), en Worker (Render, `render-worker.js`) och
   node. `host.js` är sidans väg dit. Regler, med test i `tests/engine/`:
   - **Ingen klocka, ingen egen slump** (`random.js`, med startvärde), **inga objekt medan den spelar** (block, noter).
@@ -79,10 +89,29 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   webbläsarmotorn och till FFmpeg när den misslyckas (`WaveProject.steps`). Utan FFmpeg bara
   motorn, och felet säger det (`openError`). FFmpegs sista rad för en fil utan ljud är "Error
   opening output files", så `soundOf` frågar `media.probe` innan den säger "there is no sound in it".
+- **Lägena** (Edit F2, Compose F3): allt med `data-mode` på sidan finns bara i sitt läge, och en meny i ett annat läge
+  finns inte för `menubar.js`. Alt+bokstav är samma meny i alla lägen. I Compose spelar bokstäver och siffror
+  (`event.code`), så inget kortkommando är en av dem ensam. En öppnad fil visas i Edit, ett projekt med en låt i Compose.
+  Play song och Loop pattern syns i Edit först när det finns en låt (Wave får inte bli krångligare för små klipp).
+- **Bara `store.js` (och `player.js` medan det spelar) ändrar `work.at`, och bara `store.js` `work.song`.**
+  `changeSong` och `changeNotes` är ett ångra-steg var. Det som pågår (drag, reglage, skrivande, inspelning) är
+  `tryChange` med samma etikett, ett steg vid `keepChange` och inget vid `dropChange`. Varje del av ett drag räknas från
+  noterna som de var när det började. Spara och ångra kör `keepChange` först. `visit` är att gå någonstans, aldrig ett ångra-steg.
+- **Uppspelningen:** motorn har låten och räknar själv. Sidan skickar bara det som ändrats (`sendSong`). Varje
+  lägesrapport säger vilken Play den gäller (`turn`). Spelhuvudet och inspelningen går efter vad man **hör**
+  (`heardTick`), inte efter motorn. Noter som hålls ned släpps när fönstret tappar fokus eller läget byts. Escape tystar
+  allt, när det inte finns något annat att stänga eller släppa.
+- **Inspelning:** Record slår på Loop pattern. Replace tar bara bort noter som fanns före inspelningen. Byter man spår
+  eller mönster, eller ändrar låten på annat sätt än med reglage och rutor, slutar inspelningen.
+- **Det som ritas** går genom `showCompose` (allt) eller `drawCompose` (bilden), en gång per bildruta. Medan det
+  spelar ritas bilden varje bildruta, så där får inget räkna om hela låten (`reachOf` minns, banorna räknas om
+  bara när något de beror på ändras). Breda banan visar alltid alla sina noter, och medan en not dras står banorna stilla.
+- **I Compose släpper en knapp eller ett reglage fokus efter ett musklick**, så att Enter och Delete gäller noterna.
 - **Många ljud:** Open file, drop och Generate utan ljud lägger till ett ljud, sist, i en egen flik; inget ersätts. Varje
   ljud har sin egen ångra-historik, markering och vy. Krysset tar ljudet ur listan (frågar vid osparat) och raderar
   aldrig en fil. Ett id används aldrig igen.
-- **Projektet:** `audio/project.json`, version 2 (`WaveProject.record`): `nextId`, `shown` och för varje ljud id, namn,
+- **Projektet:** `audio/project.json`, version 2 (`WaveProject.record`): `nextId`, `shown`, `song` (låtens fil med
+  fingeravtryck, eller null) och för varje ljud id, namn,
   form, källa och redigerad fil med fingeravtryck. Version 1 läses som en lista med ett ljud och blir version 2 först
   när den sparas. En nyare version öppnas inte och skrivs inte över. Källan kopieras med `copyIn` (en gång per
   innehåll), och det redigerade ljudet skrivs som `<namn>-project.wav`, **bara när ljudet ändrats eller filen inte är som
@@ -94,6 +123,10 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   annat projekt utelämnas det.
   En källa som saknades när projektet öppnades (`path: null`) behåller sitt fingeravtryck i det
   projektet, så att nästa öppning säger att den saknas, men följer inte med till ett annat.
+- **Låten** ligger i `song.json` och följer ljudens regel: filen skrivs över bara när den är som den sparades (eller borta),
+  annars blir det `song-2.json` (`songName`). En låt som inte går att läsa öppnas inte men förblir projektets
+  (`storedSong.song` är null) tills en ny låt sparas i en egen fil. Den tomma låten som alla börjar med (`blank`)
+  sparas inte. Alla ordningar provas i `tests/song.e2e.test.js`; en ny väg får sin rad där.
 - **Före en sparning** (`WaveProject.beforeSave`): `work.home` är projektet arbetet öppnades ur eller sparades i, och
   `work.seen` är `project.json` som den var då. Annat arbete (också när projektet i adressen inte gick att öppna) eller
   en ändrad `project.json` frågar först; en som inte går att läsa, eller är från en nyare Wave, stoppar sparningen.
@@ -111,7 +144,7 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   Chromium läser tillbaka just så (n / 32767 och n / 32768, visat i `tests/project.e2e.test.js`):
   ett ljud som öppnas och sparas om behåller varje sampel. Byt inte till 32768 åt båda hållen; det
   är prövat och blir fel.
-- **Osparat** (`WaveSounds.unsaved`): något av ljuden är inte det som senast öppnades, sparades
+- **Osparat** (`WaveSounds.unsaved`): låten är inte den som senast öppnades eller sparades (Render räknas inte), något av ljuden är inte det som senast öppnades, sparades
   eller exporterades helt (`savedDoc`; ångra tillbaka räknas som sparat), eller, i ett projekt, ljud har
   lagts till eller stängts sedan det öppnades eller sparades. En export av
   bara markeringen räknas inte. Kajibas ruta frågar innan det lämnas (`KajibaLeave`, svitens regel).
@@ -187,6 +220,9 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
 - `tests/wave.e2e.test.js` startar den riktiga appen (`launch()` ur `tests/helpers/app.js`, sedan
   `page.click('#open-wave')`), laddar ett ljud med `window.AudioEditor.setDoc(...)`, trycker tangenter
   och läser `AudioEditor.state`.
+- `tests/compose.e2e.test.js` provar Compose med riktig mus och riktiga tangenter. `spot(tangent, tick)` ger platsen
+  på sidan, `window.WaveApp` läser låten (`song()`, `notes()`, `at()`). Vänta på det som ska hända, aldrig på antal
+  bildrutor: Johns skärm ritar 165 i sekunden. Testappar är tysta.
 - `tests/project.e2e.test.js` provar filer och projekt i appen: en egen projektmapp i temp, dialogerna
   besvarade med `answerDialogs`, filerna kollade på disk. Den andra halvan startar appen med FFmpeg
   borttagen ur PATH; FFmpeg-halvan hoppas över när FFmpeg saknas. Knapparna i File-menyn klickas
