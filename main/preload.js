@@ -62,7 +62,10 @@ contextBridge.exposeInMainWorld('kajiba', {
     list: call('presets:list'),
     read: call('presets:read'),
     sound: call('presets:sound'),
-    save: call('presets:save'),
+    begin: call('presets:begin'),
+    addSound: call('presets:addSound'),
+    finish: call('presets:finish'),
+    cancel: call('presets:cancel'),
     remove: call('presets:remove'),
   },
   media: {

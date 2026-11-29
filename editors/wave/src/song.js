@@ -92,7 +92,7 @@
   // An instrument of a kind from anywhere, checked: with nothing missing, nothing more and nothing out of range. The
   // drums of a kit are numbered from 1. Throws when there is too much in it.
   function readInstrument(kind, given) {
-    const pads = kind === 'drums' ? listOf(own(own(given, 'drums'), 'pads')).slice(0, MOST.pads + 1).map((pad, i) => ({ ...pad, id: i + 1 })) : [];
+    const pads = kind === 'drums' ? listOf(own(own(given, 'drums'), 'pads')).slice(0, MOST.pads + 1).map((pad, i) => ({ ...(typeof pad === 'object' && !Array.isArray(pad) ? pad : {}), id: i + 1 })) : [];
     const data = kind === 'drums' ? { formant: own(given, 'formant'), lfo: own(given, 'lfo'), drums: { tune: own(own(given, 'drums'), 'tune'), pads } } : given;
     return withWords(soundOf({ tracks: [{ id: 1, kind, instrument: data }] }).tracks[0], { instrument: data }).instrument;
   }

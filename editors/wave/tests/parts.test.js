@@ -76,6 +76,17 @@ test('each of a sampler\'s sounds plays the keys nearest to its root, in whateve
     const same = Parts.setRoot(song, id, 1, C[4]);
     assert.deepEqual([spans(same.song, id), same.place], [right, 1]);
   }
+  // Every key plays a sound whose root no other one's is nearer to, also when they are an odd number of keys apart.
+  for (const roots of [[60, 67], [10, 11], [0, 127], [40, 47, 60, 63]]) {
+    let { song: s, id: one } = Song.addTrack(Song.blank(7), 'sampler'), last = 0;
+    roots.forEach((root, i) => {
+      ({ song: s, place: last } = Parts.addZone(s, one, i + 1, last));
+      ({ song: s, place: last } = Parts.setRoot(s, one, last, root));
+    });
+    for (const { root, low, high } of zones({ song: s, sampler: one })) {
+      for (let key = low; key <= high; key++) assert.ok(roots.every((other) => Math.abs(other - key) >= Math.abs(root - key)), `${roots}: ${key} plays ${root}`);
+    }
+  }
   // At the top there is no key for a new root, so the keys are shared.
   let { song, id } = Song.addTrack(Song.blank(7), 'sampler');
   song = Parts.setRoot(Parts.addZone(song, id, 1).song, id, 0, 127).song;

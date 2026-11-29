@@ -229,12 +229,218 @@ test('presets in the real app', async (t) => {
     await row('Old tape strings').click();
     await said('Could not load Old tape strings:');
     assert.deepEqual([JSON.stringify(await track()) === before, await count(), await page.evaluate(() => window.AudioEditor.state.busy)], [true, sounds, false]);
-    for (const [text, wrong] of [['{"a":', 'Could not load Old tape strings: Old tape strings cannot be read'], ['{"format":"kajiba-wave-preset","version":9,"kind":"sampler"}', 'Could not load Old tape strings: it was saved by a newer version of Wave.'], ['[]', 'Could not load Old tape strings: it is not a preset']]) {
+    for (const [text, wrong] of [['{"a":', 'Could not load Old tape strings: its file cannot be read'], ['{"format":"kajiba-wave-preset","version":9,"kind":"sampler"}', 'Could not load Old tape strings: it was saved by a newer version of Wave.'], ['[]', 'Could not load Old tape strings: it is not a preset']]) {
       fs.writeFileSync(path.join(file, 'preset.json'), text);
       await row('Old tape strings').click();
       await said(wrong);
       assert.equal(JSON.stringify(await track()) === before, true);
     }
+  });
+
+  await t.test('one that is replaced is as the new one, and not changed', async () => {
+    await open('synth');
+    await row('Organ').click();
+    await saveAs('Same');
+    await said('Saved Same');
+    await row('Acid bass').click();
+    await saveAs('Same');
+    await said('Replaced Same');
+    await now();
+    await page.waitForFunction(() => document.querySelector('#preset-list .chosen'));
+    await grab('#set-voice-filter-cutoff', 0, -10);
+    assert.deepEqual(await chosen(), ['Same', 'changed']);
+    await page.keyboard.press('Control+Z');
+    await now();
+    assert.deepEqual(await chosen(), ['Same', '']);
+  });
+
+  // How long the app takes to read a preset or a sound: until the page says so.
+  const hold = () => app.evaluate(({ ipcMain }) => {
+    const { _invokeHandlers: handlers } = ipcMain, read = handlers.get('presets:read');
+    globalThis.letGo = null;
+    globalThis.reads = 0;
+    const wait = new Promise((resolve) => { globalThis.letGo = resolve; });
+    handlers.set('presets:read', async (...args) => {
+      globalThis.reads++;
+      await wait;
+      return read(...args);
+    });
+    globalThis.restore = () => handlers.set('presets:read', read);
+  });
+  const release = () => app.evaluate(() => { globalThis.restore(); globalThis.letGo(); return globalThis.reads; });
+
+  await t.test('a preset that comes when its track or the work has gone changes nothing', async () => {
+    await open('synth');
+    await row('Organ').click();
+    await saveAs('Late');
+    await said('Saved Late');
+    await page.reload();
+    await start();
+    await sizePage(app, page);
+    for (const gone of ['track', 'work']) {
+      await open('synth');
+      await page.waitForFunction(() => document.querySelector('#preset-list [aria-label="Late"]'));
+      await page.keyboard.press('F3');
+      await page.click('#btn-add-synth');
+      await page.keyboard.press('F4');
+      await now();
+      await hold();
+      await row('Late').click();
+      await page.waitForFunction(() => window.AudioEditor.state.busy);
+      await page.evaluate((what) => {
+        const { WaveApp: App, WaveSong } = window;
+        if (what === 'work') {
+          App.showWork(App.newWork());
+        } else {
+          App.state.work = { ...App.state.work, song: WaveSong.removeTrack(App.song(), App.at().track), at: null };
+        }
+        window.song = JSON.stringify(App.song());
+      }, gone);
+      await release();
+      await page.waitForFunction(() => !window.AudioEditor.state.busy);
+      assert.equal(await page.evaluate(() => JSON.stringify(window.WaveApp.song()) === window.song), true, gone);
+    }
+  });
+
+  await t.test('when there is no room for all of a preset\'s sounds, none of them stay', async () => {
+    await open('sampler');
+    for (const [name, seconds] of [['one.wav', 1], ['two.wav', 2]]) await sound(name, seconds);
+    await page.selectOption('#zone-sound', { label: 'one.wav' });
+    await page.selectOption('#zone-add', { label: 'two.wav' });
+    await saveAs('Two sounds');
+    await said('Saved Two sounds, with its 2 sounds');
+    await page.reload();
+    await start();
+    await sizePage(app, page);
+    await open('sampler');
+    const most = await page.evaluate(() => {
+      const { WaveSounds, AudioEditor } = window;
+      for (let i = 0; i < WaveSounds.MOST - 1; i++) AudioEditor.setDoc([new Float32Array(10).fill(i / 1000)], 44100, 's.wav', { show: false });
+      return WaveSounds.MOST;
+    });
+    const count = () => page.evaluate(() => window.AudioEditor.state.work.sounds.length), before = JSON.stringify(await track());
+    assert.equal(await count(), most - 1);
+    await page.waitForFunction(() => document.querySelector('#preset-list [aria-label="Two sounds"]'));
+    await row('Two sounds').click();
+    await said('Could not load Two sounds: there are already');
+    assert.deepEqual([await count(), JSON.stringify(await track()) === before], [most - 1, true]);
+  });
+
+  await t.test('what does not fit in memory is not even read, and nothing that can be undone is lost', async () => {
+    await open('sampler');
+    await page.waitForFunction(() => document.querySelector('#preset-list [aria-label="Two sounds"]'));
+    const reads = () => app.evaluate(({ ipcMain }) => {
+      const handlers = ipcMain._invokeHandlers, read = handlers.get('presets:sound');
+      globalThis.soundsRead = 0;
+      globalThis.restoreSound = () => handlers.set('presets:sound', read);
+      handlers.set('presets:sound', (...args) => { globalThis.soundsRead++; return read(...args); });
+    });
+    for (const [room, count] of [[0, 1], [1, 2]]) {
+      await reads();
+      const before = await page.evaluate((n) => {
+        // Room for so many sounds more, and no more than that.
+        const { WaveSounds, WaveApp: App } = window;
+        window.realRoom = WaveSounds.hasRoomFor;
+        let first = null;
+        WaveSounds.hasRoomFor = (sounds, bytes) => {
+          if (first === null) first = bytes;
+          return bytes <= n * first;
+        };
+        window.workBefore = [App.state.work.sounds.length, App.state.work.touched, JSON.stringify(App.song())];
+        return JSON.stringify(window.workBefore);
+      }, room);
+      await row('Two sounds').click();
+      await said('Could not load Two sounds: there is no room for more sound in memory');
+      const after = await page.evaluate(() => {
+        const { WaveSounds, WaveApp: App } = window;
+        WaveSounds.hasRoomFor = window.realRoom;
+        return JSON.stringify([App.state.work.sounds.length, App.state.work.touched, JSON.stringify(App.song())]);
+      });
+      assert.deepEqual([after, await app.evaluate(() => { globalThis.restoreSound(); return globalThis.soundsRead; })], [before, count], room + ' sounds fit');
+    }
+    // Something else than what Wave saves is not given to the browser at all.
+    fs.writeFileSync(path.join(saved, 'sampler', 'Two sounds', 'sound-1.wav'), Buffer.from('OggS and so on, which may be huge when it is opened'));
+    await row('Two sounds').click();
+    await said('Could not load Two sounds: its sound 1 is not one that Wave has saved.');
+  });
+
+  await t.test('another Kajiba\'s preset is not replaced without one knowing, and a song cannot choose which one is', async () => {
+    await open('synth');
+    await row('Organ').click();
+    await page.keyboard.press('Alt+r');
+    await page.fill('#preset-name', 'Elsewhere');
+    await now();
+    const other = path.join(saved, 'synth', 'Elsewhere');
+    fs.mkdirSync(other);
+    fs.writeFileSync(path.join(other, 'preset.json'), '{"theirs":true}');
+    assert.equal(await page.textContent('#btn-preset-save'), 'Save preset');
+    await page.keyboard.press('Enter');
+    await said('Could not save the preset: There is already a preset called Elsewhere');
+    assert.deepEqual([fs.readFileSync(path.join(other, 'preset.json'), 'utf8'), await page.textContent('#btn-preset-save')], ['{"theirs":true}', 'Replace preset']);
+    await page.keyboard.press('Enter');
+    await said('Replaced Elsewhere');
+    // Also one that came before the menu was opened.
+    fs.mkdirSync(path.join(saved, 'synth', 'Before'));
+    fs.writeFileSync(path.join(saved, 'synth', 'Before', 'preset.json'), '{"theirs":true}');
+    await page.keyboard.press('Alt+r');
+    await page.fill('#preset-name', 'Before');
+    await page.waitForFunction(() => document.getElementById('btn-preset-save').textContent === 'Replace preset');
+    await page.keyboard.press('Escape');
+
+    // A song from someone else says that its track has one of one's own, which it is nothing like.
+    await saveAs('My bass');
+    await said('Saved My bass');
+    await page.reload();
+    await start();
+    await sizePage(app, page);
+    await open('synth');
+    await page.waitForFunction(() => document.querySelector('#preset-list [aria-label="My bass"]'));
+    const says = (preset) => page.evaluate((id) => window.WaveApp.changeSong('test', (s) => window.WaveSong.changeTrack(s, window.WaveApp.at().track, () => ({ preset: id }))), preset);
+    const menu = async () => {
+      await page.keyboard.press('Alt+r');
+      await page.waitForTimeout(100);
+      const out = [await page.inputValue('#preset-name'), await page.textContent('#btn-preset-delete'), await page.isDisabled('#btn-preset-delete')];
+      await page.keyboard.press('Escape');
+      return out;
+    };
+    await says('mine:My bass');
+    await page.waitForFunction(() => { const el = document.querySelector('#preset-list .chosen small'); return el && el.textContent === 'changed'; });
+    assert.deepEqual(await menu(), ['', 'Delete preset', true]);
+    // When the track is still as it is, as in a song of one's own, or when it has been loaded here, it is suggested.
+    await row('Organ').click();
+    await says('mine:My bass');
+    await now();
+    assert.deepEqual([await chosen(), await menu()], [['My bass', ''], ['My bass', 'Delete My bass', false]]);
+    await row('Acid bass').click();
+    await row('My bass').click();
+    await said('Loaded My bass');
+    await grab('#set-voice-filter-cutoff', 0, 20);
+    assert.deepEqual([await chosen(), await menu()], [['My bass', 'changed'], ['My bass', 'Delete My bass', false]]);
+  });
+
+  await t.test('going past one\'s own with the arrows reads only the one where one stops', async () => {
+    await open('synth');
+    for (const name of ['zz 1', 'zz 2', 'zz 3']) {
+      await saveAs(name);
+      await said('Saved ' + name);
+    }
+    await page.reload();
+    await start();
+    await sizePage(app, page);
+    await open('synth');
+    await page.waitForFunction(() => document.querySelector('#preset-list [aria-label="zz 3"]'));
+    await hold();
+    t.after(() => release().catch(() => {}));
+    await row('zz 1').focus();
+    for (let i = 0; i < 2; i++) await page.keyboard.press('ArrowDown');
+    assert.equal(await page.evaluate(() => document.activeElement.textContent.startsWith('zz 3')), true);
+    await page.waitForFunction(() => window.AudioEditor.state.busy);
+    // One more while it is being read: that one comes after.
+    await page.keyboard.press('ArrowUp');
+    assert.equal(await release(), 1);
+    await said('Loaded zz 2');
+    await now();
+    assert.deepEqual([await chosen(), await page.evaluate(() => document.activeElement.textContent.startsWith('zz 2'))], [['zz 2', ''], true]);
   });
 
   await t.test('the help\'s example: a beat goes on with another kit, also while it plays, and one\'s own kit has its sound', async () => {

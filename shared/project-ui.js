@@ -181,5 +181,8 @@
     });
   }
 
-  root.KajibaProject = { current, setCurrent, showIn, choose, askReplace };
+  // What a project has of an editor's (its project.json), or null. This is the only way to read it.
+  const load = async (name, editor) => root.Session.parsed(await root.kajiba.projects.load(name, editor), name);
+
+  root.KajibaProject = { current, setCurrent, showIn, choose, askReplace, load };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

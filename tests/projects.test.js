@@ -22,7 +22,7 @@ test('a project is a folder with a folder per editor and the editor own project.
   assert.equal(Projects.editorDir(root, 'Ada skrattar', 'wave'), path.join(root, 'Ada skrattar', 'audio'));
   assert.equal(Projects.load(root, 'Ada skrattar', 'cut'), null, 'no project file yet');
   Projects.save(root, 'Ada skrattar', 'cut', { app: 'cut', clips: [1, 2] });
-  assert.deepEqual(Projects.load(root, 'Ada skrattar', 'cut'), { app: 'cut', clips: [1, 2] });
+  assert.deepEqual(JSON.parse(Projects.load(root, 'Ada skrattar', 'cut')), { app: 'cut', clips: [1, 2] });
   assert.equal(Projects.load(root, 'Ada skrattar', 'wave'), null, 'each editor its own file');
   assert.deepEqual(fs.readdirSync(video), ['project.json'], 'no half-written file left beside it');
 });
@@ -65,7 +65,7 @@ test('a project file that is not JSON says so', (t) => {
   const root = tempRoot(t);
   Projects.create(root, 'Ada');
   fs.writeFileSync(path.join(Projects.editorDir(root, 'Ada', 'cut'), 'project.json'), '{not json');
-  assert.throws(() => Projects.load(root, 'Ada', 'cut'), /project.json in Ada cannot be read/);
+  assert.equal(Projects.load(root, 'Ada', 'cut'), '{not json', 'the page reads it (Session.parsed)');
 });
 
 test('each PNG frame export gets a folder of its own, from _1', (t) => {

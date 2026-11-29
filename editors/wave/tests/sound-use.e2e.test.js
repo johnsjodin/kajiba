@@ -215,11 +215,15 @@ test('using Sound in the real app', async (t) => {
     await page.evaluate(() => document.activeElement.blur());
     assert.deepEqual([await value(), await undoSteps()], [1, 1]);
     const box = await boxOf(TRACK);
-    await page.mouse.dblclick(box.x + box.width * 0.4, box.y + box.height / 2);
-    await now();
-    assert.deepEqual([await value(), await undoSteps()], [0, 2]);
-    await page.keyboard.press('Control+Z');
-    assert.equal(await value(), 1);
+    for (const delay of [0, 60]) { // a hand takes its time
+      await page.mouse.click(box.x + box.width * 0.4, box.y + box.height / 2, { clickCount: 1, delay });
+      await page.waitForTimeout(2 * delay);
+      await page.mouse.click(box.x + box.width * 0.4, box.y + box.height / 2, { clickCount: 2, delay });
+      await now();
+      assert.deepEqual([await value(), await undoSteps()], [0, 2]);
+      await page.keyboard.press('Control+Z');
+      assert.equal(await value(), 1);
+    }
     // A single click is a step of its own, and two of them after each other are two.
     await page.mouse.click(box.x + box.width * 0.4, box.y + box.height / 2);
     await page.waitForFunction(() => window.AudioEditor.state.work.songHistory.undo.length === 2);
@@ -304,6 +308,52 @@ test('using Sound in the real app', async (t) => {
     await page.keyboard.press('F2');
     assert.deepEqual([(await synth()).filter.cutoff, await page.isVisible('#typed-value')], [600, false]);
     await page.keyboard.press('F4');
+  });
+
+  await t.test('a value that is typed is kept before anything else is changed, as a step of its own', async () => {
+    await open('synth');
+    const values = () => page.evaluate(() => { const { filter, noise } = window.WaveApp.track().instrument.synth; return [filter.cutoff, noise]; });
+    const type = async (text) => {
+      await page.click(CUTOFF + ' > span');
+      await page.fill('#typed-value', text);
+    };
+    const isOpen = () => page.isVisible('#typed-value');
+    await type('300');
+    // Something else changes the song, with the keyboard still in the box.
+    await page.evaluate(() => window.WaveApp.changeSong('test', (s) => window.WaveSong.changeTrack(s, window.WaveApp.at().track, (one) => window.WaveKnobs.set(one, ['instrument', 'synth', 'noise'], 0.5))));
+    assert.deepEqual([await values(), await undoSteps(), await isOpen()], [[300, 0.5], 2, false]);
+    await page.keyboard.press('Control+Z');
+    assert.deepEqual(await values(), [300, 0]);
+    await type('700');
+    await page.evaluate(() => window.WaveApp.undo());
+    await now();
+    assert.deepEqual([await values(), await isOpen()], [[300, 0], false], 'undo takes back what was typed, and nothing more');
+    await type('900');
+    await page.evaluate(() => window.WaveApp.takeTyped());
+    assert.deepEqual([await values(), await isOpen()], [[900, 0], false], 'and a save has it');
+  });
+
+  await t.test('a slider that is taken again right after a click is one drag, however long it is held', async () => {
+    await open('synth');
+    const box = await boxOf(NOISE), y = box.y + box.height / 2, noise = async () => (await track()).instrument.synth.noise;
+    await page.mouse.click(box.x + box.width * 0.3, y);
+    await page.mouse.move(box.x + box.width * 0.3, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.5, y);
+    await page.waitForTimeout(700); // longer than a click is waited for
+    assert.equal((await now()).undo, 0, 'it is still going on');
+    await page.mouse.move(box.x + box.width * 0.8, y);
+    await page.mouse.up();
+    await page.waitForFunction(() => window.AudioEditor.state.work.songHistory.undo.length === 1);
+    assert.ok((await noise()) > 0.6);
+    // Taken and let go of where it was: that too is kept, and nothing is left open.
+    await page.mouse.click(box.x + box.width * 0.3, y);
+    await page.mouse.down();
+    await page.mouse.up();
+    await page.waitForFunction(() => window.AudioEditor.state.work.songHistory.undo.length === 2);
+    await page.keyboard.press('Control+Z');
+    await page.keyboard.press('Control+Z');
+    assert.equal(await noise(), 0);
   });
 
   await t.test('things are called what they are, with nothing cut in two, and no two controls are called the same', async () => {

@@ -97,7 +97,7 @@
 
   // One box, over the value it is for. Enter, or going somewhere else, uses what is typed. Escape does not.
   let typing = null; // { turn (see turns), where, said (what it said at first), back (what had the keyboard) }
-  const box = make('input', 'typed', { id: 'typed-value', type: 'text', autocomplete: 'off', spellcheck: false, hidden: true });
+  const box = make('input', 'typed', { id: 'typed-value', type: 'text', maxLength: 40, autocomplete: 'off', spellcheck: false, hidden: true });
   $('instrument').append(box);
 
   function typeValue(turn, over, back) {
@@ -211,7 +211,7 @@
       ev.stopPropagation();
     });
     el.addEventListener('keyup', keepChange);
-    el.addEventListener('blur', keepChange);
+    el.addEventListener('blur', keepSoon); // a click lets go of the keyboard, and may be the first of two
     el.addEventListener('dblclick', () => {
       set(usual());
       keepChange();

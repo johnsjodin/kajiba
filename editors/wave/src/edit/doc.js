@@ -97,9 +97,8 @@
   // as saved (a generated sound does not).
   function setDoc(chs, sr, name, { source = null, opened = false, show = true } = {}) {
     const { work } = state;
-    if (work.sounds.length >= WaveSounds.MOST) throw new Error('there are already ' + WaveSounds.MOST + ' sounds here.');
-    if (work.nextId > WaveSounds.LAST_ID) throw new Error('this project has no numbers left for more sounds.');
-    if (!WaveSounds.hasRoom(work.sounds, chs)) throw new Error(WaveSounds.NO_ROOM);
+    const refusal = WaveSounds.refusal(work, 1, WaveSounds.bytesOf(chs));
+    if (refusal) throw new Error(refusal);
     const doc = { sr, chs };
     const sound = WaveSounds.sound({
       id: work.nextId++, name: WaveSounds.freeName(name, work.sounds.map((s) => s.name)), doc, source, savedDoc: opened ? doc : null, limit: UNDO_LIMIT,

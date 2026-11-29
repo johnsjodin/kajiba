@@ -224,3 +224,19 @@ test('heldBytes counts each channel array once, and leaves out the ones in use',
   assert.strictEqual(DSP.heldBytes([[a, b]], [a, b]), 0);
   assert.strictEqual(DSP.heldBytes([], []), 0);
 });
+
+test('how much memory a WAV takes when it is open is known from its file, whatever its header says', () => {
+  const file = (chs) => WAV.encodeWav(chs, 44100), of = (n, chs = 2) => file(Array.from({ length: chs }, () => new Float32Array(n)));
+  assert.equal(WAV.openBytes(of(1000)), 8000);
+  assert.equal(WAV.openBytes(of(1000, 1)), 4000);
+  const lying = of(1000);
+  new DataView(lying).setUint32(40, 0xffffffff, true);
+  assert.equal(WAV.openBytes(lying), 8000, 'no more than there is');
+  const other = of(1000);
+  new DataView(other).setUint16(20, 3, true); // other numbers than whole ones
+  assert.equal(WAV.openBytes(other), null);
+  const deep = of(1000);
+  new DataView(deep).setUint16(34, 24, true);
+  assert.equal(WAV.openBytes(deep), null);
+  for (const text of ['', 'RIFF', 'OggS and more of it here', 'RIFF1234WAVE', 'RIFF1234WAVEdata', 'RIFF1234WAVEdata1234', 'RIFF1234WAVEfmt 1234']) assert.equal(WAV.openBytes(new TextEncoder().encode(text).buffer), null, text);
+});

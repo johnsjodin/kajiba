@@ -76,18 +76,15 @@ function editorDir(root, name, editor) {
   return dir;
 }
 
-// The editor's project.json read and parsed, or null when there is none. A file
-// that is not JSON, or far too large to be a project, throws with a sentence.
+// The text of the editor's project.json, or null when there is none. The page reads it itself (KajibaProject.load): an
+// object with a million parts took the page 25 seconds to be given (security review 2026-11-29). A file far too
+// large to be a project throws with a sentence.
 function load(root, name, editor) {
   const file = path.join(projectDir(root, name), folderOf(editor), PROJECT_FILE);
   if (!Files.linkFree(root, file)) throw new Error('The ' + folderOf(editor) + ' folder in ' + name + ' is a link to somewhere else');
   if (!fs.existsSync(file)) return null;
   if (fs.statSync(file).size > MAX_PROJECT_FILE) throw new Error(PROJECT_FILE + ' in ' + name + ' is too large to be a project');
-  try {
-    return JSON.parse(fs.readFileSync(file, 'utf8'));
-  } catch (err) {
-    throw new Error(PROJECT_FILE + ' in ' + name + ' cannot be read: ' + err.message);
-  }
+  return fs.readFileSync(file, 'utf8');
 }
 
 // Writes the editor's project.json whole (never half a file).

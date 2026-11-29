@@ -140,3 +140,14 @@ test('undo is kept within its limit over all the sounds, and the oldest steps go
   const redo = withUndo([step(1, 10)], [step(9, 10)]);
   assert.deepEqual([...fit([redo, b], 5).entries()], [[b, []]]);
 });
+
+test('why more sounds cannot be opened is said before any is, or \'\' when they can', () => {
+  const one = { doc: { chs: [new Float32Array(10)] } }, work = (count, nextId = 5) => ({ sounds: Array.from({ length: count }, () => one), nextId });
+  assert.equal(Sounds.refusal(work(3), 1, 40), '');
+  assert.equal(Sounds.refusal(work(Sounds.MOST - 2), 2, 0), '');
+  assert.match(Sounds.refusal(work(Sounds.MOST - 1), 2, 0), new RegExp('already ' + (Sounds.MOST - 1) + ' sounds here, and there can be ' + Sounds.MOST));
+  assert.equal(Sounds.refusal(work(1, Sounds.LAST_ID), 1, 0), '');
+  assert.match(Sounds.refusal(work(1, Sounds.LAST_ID), 2, 0), /no numbers left/);
+  assert.equal(Sounds.refusal(work(2), 1, Sounds.MOST_BYTES - 80), '');
+  assert.equal(Sounds.refusal(work(2), 1, Sounds.MOST_BYTES - 79), Sounds.NO_ROOM);
+});

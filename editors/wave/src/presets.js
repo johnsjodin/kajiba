@@ -43,15 +43,19 @@
   function saved(track) {
     const sounds = soundsOf(track), numbered = (id) => (id ? sounds.indexOf(id) + 1 : 0);
     const { kind } = track;
-    return { data: { format: FORMAT, version: VERSION, kind, instrument: withSounds(kind, track.instrument, numbered) }, sounds };
+    return { data: { format: FORMAT, version: VERSION, kind, instrument: looked(kind, withSounds(kind, track.instrument, numbered)) }, sounds };
   }
 
-  // The instrument with other sounds: `give` gives each one's new id.
-  function withSounds(kind, instrument, give) {
-    if (kind === 'sampler') return { ...instrument, sampler: { ...instrument.sampler, zones: instrument.sampler.zones.map((zone) => ({ ...zone, sound: give(zone.sound) })) } };
-    if (kind === 'drums') return { ...instrument, drums: { ...instrument.drums, pads: instrument.drums.pads.map((pad) => ({ ...pad, clip: { ...pad.clip, sound: give(pad.clip.sound) } })) } };
+  // The instrument with other zones or pads.
+  function changed(kind, instrument, zone, pad) {
+    if (kind === 'sampler') return { ...instrument, sampler: { ...instrument.sampler, zones: instrument.sampler.zones.map(zone) } };
+    if (kind === 'drums') return { ...instrument, drums: { ...instrument.drums, pads: instrument.drums.pads.map(pad) } };
     return instrument;
   }
+  // With other sounds: `give` gives each one's new id.
+  const withSounds = (kind, instrument, give) => changed(kind, instrument, (zone) => ({ ...zone, sound: give(zone.sound) }), (pad) => ({ ...pad, clip: { ...pad.clip, sound: give(pad.clip.sound) } }));
+  // That an edit has moved its lines is about the project where that was.
+  const looked = (kind, instrument) => changed(kind, instrument, (zone) => ({ ...zone, moved: false }), (pad) => ({ ...pad, moved: false }));
 
   // What the sounds in a file were called, the first one first.
   const soundNames = (data) => listOf(own(data, 'sounds')).slice(0, MOST.zones + MOST.pads).map((name) => text(name, ''));
@@ -63,7 +67,23 @@
     const version = own(data, 'version');
     if (!Number.isInteger(version) || version < 1) throw new Error('it is not a preset.');
     if (version > VERSION) throw new Error('it was saved by a newer version of Wave.');
-    return withSounds(kind, readInstrument(kind, own(data, 'instrument')), (n) => (n <= count ? n : 0));
+    return looked(kind, withSounds(kind, readInstrument(kind, own(data, 'instrument')), (n) => (n <= count ? n : 0)));
+  }
+
+  // The same from the file's text: { instrument, names (of its sounds), needed (the numbers of those that are heard) }.
+  function readText(kind, text1, count) {
+    let data;
+    try {
+      data = JSON.parse(text1);
+    } catch (err) {
+      throw new Error('its file cannot be read: ' + err.message);
+    }
+    const instrument = read(kind, data, count), needed = new Set();
+    withSounds(kind, instrument, (n) => {
+      if (n) needed.add(n);
+      return n;
+    });
+    return { instrument, names: soundNames(data), needed: [...needed] };
   }
 
   // ---- loading one
@@ -83,14 +103,14 @@
   }
 
   // Each new drum takes the place, and so the hits, of the old one with its name, or else of the next one that is
-  // left. Old ones that are left are gone, but not those with hits: they come last.
+  // left. Old ones that are left are gone, but not those with hits: they come last. So there are never more than in
+  // the larger of the two.
   function loadKit(song, track, preset, instrument) {
     const { drums } = instrument, left = padsOf(track).slice(), take = (i) => (i < 0 ? null : left.splice(i, 1)[0].id);
     const named = drums.pads.map(({ name }) => take(left.findIndex((pad) => pad.name === name)));
     const places = named.map((pad) => pad || take(left.length ? 0 : -1));
     const hit = new Set(song.patterns.flatMap((pattern) => listOf(own(pattern.hits, track.id)).map(({ pad }) => pad)));
     const kept = left.filter((pad) => hit.has(pad.id)), fresh = places.filter((pad) => !pad).length;
-    if (drums.pads.length + kept.length > MOST.pads) throw new Error('A drum kit can have ' + MOST.pads + ' drums.');
     roomForPads(song, drums.pads.length + kept.length - padsOf(track).length);
     let nextId = fresh ? newId(song, fresh) : song.nextId;
     const made = [...drums.pads.map((pad, i) => ({ ...pad, id: places[i] || nextId++ })), ...kept];
@@ -103,14 +123,14 @@
   function isAs(track, instrument) {
     const { kind } = track;
     const plain = (one) => {
-      const same = withSounds(kind, one, () => 0);
+      const same = looked(kind, withSounds(kind, one, () => 0));
       return kind === 'sampler' && !instrument.sampler.zones.length ? { ...same, sampler: { ...same.sampler, zones: [] } } : same;
     };
-    const said = (one) => JSON.stringify(plain(one), (key, value) => (key === 'moved' || (key === 'id' && kind === 'drums') ? undefined : value));
+    const said = (one) => JSON.stringify(plain(one), (key, value) => (key === 'id' && kind === 'drums' ? undefined : value));
     return said(track.instrument) === said(instrument);
   }
 
-  const api = { MINE, ofWave, ofMine, list, builtIn, saved, withSounds, soundNames, read, load, isAs };
+  const api = { MINE, ofWave, ofMine, list, builtIn, saved, withSounds, soundNames, read, readText, load, isAs };
   root.WavePresets = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

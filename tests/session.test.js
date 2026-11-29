@@ -10,6 +10,12 @@ test('the start page opens an editor with the project in the address', () => {
   assert.throws(() => Session.editorUrl('photoshop', 'x'), /No editor called photoshop/);
 });
 
+test('a project.json is read from its text, and one that cannot be read is said', () => {
+  assert.equal(Session.parsed(null, 'Ada'), null);
+  assert.deepEqual(Session.parsed('{"a":[1]}', 'Ada'), { a: [1] });
+  assert.throws(() => Session.parsed('{not json', 'Ada'), /^Error: project\.json in Ada cannot be read: /);
+});
+
 test('asksBeforeReplace: only a project that has this editor part, and not the current one', () => {
   const listed = [
     { name: 'Ada laughing', editors: ['cut', 'bloom'] },

@@ -66,7 +66,7 @@
       if (out.length + character.length > most) break;
       out += character;
     }
-    return out.replace(/[. ]+$/, '');
+    return out.replace(/^[.\s]+|[.\s]+$/gu, '');
   }
 
   const lower = (names) => new Set((names || []).map((n) => String(n).toLowerCase()));

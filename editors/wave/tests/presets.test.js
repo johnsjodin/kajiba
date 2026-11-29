@@ -152,6 +152,26 @@ test('a sampler keeps its sounds when the preset has none, and gets the preset\'
   assert.deepEqual(Presets.read('sampler', stored(data), 1).sampler.zones.map((zone) => zone.sound), [1, 0]);
 });
 
+test('what an edit has moved is said in the project where it was, and not with a preset', () => {
+  const { song, id } = trackWith('sampler'), zoned = Parts.addZone(song, id, 4).song;
+  const shape = Presets.saved(at(zoned, id)), looked = Presets.read('sampler', stored(shape.data), 1);
+  const moved = Parts.changeZone(zoned, id, 0, () => ({ moved: true }));
+  const { data } = Presets.saved(at(moved, id));
+  assert.equal(data.instrument.sampler.zones[0].moved, false);
+  assert.equal(Presets.isAs(at(moved, id), looked), true, 'nor is it a change');
+  data.instrument.sampler.zones[0].moved = true;
+  assert.equal(Presets.read('sampler', stored(data), 1).sampler.zones[0].moved, false);
+  const kit = trackWith('drums'), [{ id: kick }] = Song.padsOf(at(kit.song, kit.id));
+  const drums = Presets.saved(at(Song.changePad(kit.song, kit.id, kick, () => ({ moved: true })), kit.id)).data;
+  assert.equal(drums.instrument.drums.pads[0].moved, false);
+});
+
+test('the names of a preset\'s sounds are only names, and no more than it can have', () => {
+  assert.deepEqual(Presets.soundNames({ sounds: ['a.wav', 5, null, '  ', 'b'] }), ['a.wav', '', '', '', 'b']);
+  for (const bad of [null, {}, { sounds: 'abc' }, { sounds: { length: 1e9 } }]) assert.deepEqual(Presets.soundNames(bad), []);
+  assert.ok(Presets.soundNames({ sounds: Array.from({ length: 1e5 }, () => 'x') }).length <= 192);
+});
+
 test('a drum that is calculated does not take the sound it played before with it', () => {
   const { song, id } = trackWith('drums'), [kick, snare] = Song.padsOf(at(song, id));
   let s = Parts.setPadSound(Parts.setPadSound(song, id, kick.id, 5), id, snare.id, 6);
@@ -239,6 +259,35 @@ test('a file that is no preset, or is made to do harm, is refused or comes out a
   // A kit with no drums leaves one, as a kit always has one.
   const none = read((d) => { d.instrument.drums.pads = []; return d; });
   assert.ok(Song.padsOf(at(Presets.load(song, id, '', none), id)).length >= 1);
+});
+
+test('a file\'s text is read, and one that is no preset is said', () => {
+  const { song, id } = trackWith('sampler'), { data } = Presets.saved(at(Parts.addZone(Parts.addZone(song, id, 7).song, id, 9).song, id));
+  const read = Presets.readText('sampler', JSON.stringify({ ...data, sounds: ['a.wav', 'b.wav'] }), 2);
+  assert.deepEqual([read.names, read.needed, read.instrument], [['a.wav', 'b.wav'], [1, 2], Presets.read('sampler', data, 2)]);
+  assert.deepEqual(Presets.readText('sampler', JSON.stringify(data), 1).needed, [1], 'one that is not there is not read');
+  assert.throws(() => Presets.readText('sampler', '{"a":', 0), /its file cannot be read/);
+  assert.throws(() => Presets.readText('synth', JSON.stringify(data), 0), /not a preset for this kind/);
+  // A text in the place of a drum is not taken apart.
+  const kit = Presets.saved(at(trackWith('drums').song, 5)).data;
+  kit.instrument.drums.pads[0] = 'x'.repeat(900000);
+  const start = performance.now();
+  assert.equal(Presets.readText('drums', JSON.stringify(kit), 0).instrument.drums.pads[0].name, 'Drum 1');
+  assert.ok(performance.now() - start < 300, (performance.now() - start) + ' ms');
+});
+
+test('the largest preset Wave can make is far below what can be saved and opened', () => {
+  const { MAX_FILE, MAX_SOUNDS } = require('../../../main/presets.js'), name = '\u{1f941}'.repeat(40);
+  const real = (x) => -Math.abs(x) - 1 / 3; // numbers that take as much room as they can
+  const sampler = trackWith('sampler'), [zone] = Parts.zonesOf(at(Parts.addZone(sampler.song, sampler.id, 1).song, sampler.id));
+  const zones = Array.from({ length: MOST.zones }, (_, i) => ({ ...zone, sound: i + 1, tune: real(i % 50), level: 1 / 3, start: 999999999, end: 999999999, loop: { ...zone.loop, start: 999999999, end: 999999999, fade: 999999999 } }));
+  const drums = trackWith('drums'), [pad] = Song.padsOf(at(drums.song, drums.id));
+  const pads = Array.from({ length: MOST.pads }, (_, i) => ({ ...JSON.parse(JSON.stringify(pad), (key, value) => (typeof value === 'number' ? value + 1 / 3 : value)), id: i + 1, name, clip: { ...pad.clip, sound: i + 1 } }));
+  for (const [kind, one] of [['sampler', { kind: 'sampler', instrument: { ...at(sampler.song, sampler.id).instrument, sampler: { ...at(sampler.song, sampler.id).instrument.sampler, zones } } }], ['drums', { kind: 'drums', instrument: { ...at(drums.song, drums.id).instrument, drums: { tune: 0, pads: pads.map((x) => ({ ...x, source: 'sound' })) } } }]]) {
+    const { data, sounds } = Presets.saved(one), text = JSON.stringify({ ...data, sounds: sounds.map(() => name) }, null, 1);
+    assert.ok(sounds.length <= MAX_SOUNDS, kind);
+    assert.ok(Buffer.byteLength(text) * 3 < MAX_FILE, `${kind}: ${Buffer.byteLength(text)} bytes`);
+  }
 });
 
 test('a song from before there were presets has none, and a name in a file is only a name', () => {

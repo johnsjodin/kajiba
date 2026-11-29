@@ -981,7 +981,7 @@
     settlePending(true);
     setBusy(true);
     try {
-      const data = await window.kajiba.projects.load(name, EDITOR);
+      const data = await KajibaProject.load(name, EDITOR);
       if (!data) {
         // As Cut and Wave say it; from the start page too, where the line said "Ready" (UX review 2026-11-22).
         KajibaProject.setCurrent(name);

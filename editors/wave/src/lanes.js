@@ -105,10 +105,11 @@
     return name.slice(0, 1);
   }
 
+  const MOST_WORDS = 8; // so that a strange name does not take long to fit
   // The same on one line, or on two when it has words: then the longest of them is as short as can be.
   function linesOf(name, room, widthOfText) {
-    const words = name.split(' ').filter(Boolean), longest = (pair) => Math.max(...pair.map(widthOfText));
-    if (words.length < 2 || widthOfText(name) <= room) return [cutTo(name, room, widthOfText)];
+    const words = name.split(' ', MOST_WORDS + 1).filter(Boolean), longest = (pair) => Math.max(...pair.map(widthOfText));
+    if (words.length < 2 || words.length > MOST_WORDS || widthOfText(name) <= room) return [cutTo(name, room, widthOfText)];
     const pairs = words.slice(1).map((_, i) => [words.slice(0, i + 1).join(' '), words.slice(i + 1).join(' ')]);
     return pairs.reduce((best, pair) => (longest(pair) < longest(best) ? pair : best)).map((part) => cutTo(part, room, widthOfText));
   }

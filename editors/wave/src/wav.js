@@ -56,7 +56,22 @@
     return null;
   }
 
-  const api = { floatToInt16, encodeWav, wavSampleRate };
+  // How much memory a 16-bit WAV's sound takes when it is open, or null when it is something else. It goes by what there
+  // is, and not only by what the header says.
+  function openBytes(buf) {
+    const v = new DataView(buf), tag = (off) => (off + 4 <= buf.byteLength ? String.fromCharCode(v.getUint8(off), v.getUint8(off + 1), v.getUint8(off + 2), v.getUint8(off + 3)) : '');
+    if (tag(0) !== 'RIFF' || tag(8) !== 'WAVE') return null;
+    let is16 = false;
+    for (let off = 12; off + 8 <= buf.byteLength;) {
+      const size = v.getUint32(off + 4, true);
+      if (tag(off) === 'fmt ' && off + 24 <= buf.byteLength) is16 = v.getUint16(off + 8, true) === 1 && v.getUint16(off + 22, true) === 16;
+      if (tag(off) === 'data') return is16 ? 2 * Math.min(size, buf.byteLength - off - 8) : null;
+      off += 8 + size + (size & 1);
+    }
+    return null;
+  }
+
+  const api = { floatToInt16, encodeWav, wavSampleRate, openBytes };
   root.WAV = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -85,7 +85,18 @@ test('window.kajiba: files and projects through the main process', async (t) => 
     assert.equal(again.copied, false);
 
     await k((c) => window.kajiba.projects.save('Ada skrattar', 'cut', { app: 'cut', files: [c] }), copied);
-    assert.deepEqual(await k(() => window.kajiba.projects.load('Ada skrattar', 'cut')), { app: 'cut', files: [copied] });
+    // A project file with very many parts does not freeze the page (it took 23 seconds as an object).
+    const audio = path.join(projects, 'Ada skrattar', 'audio');
+    fs.mkdirSync(audio, { recursive: true });
+    fs.writeFileSync(path.join(audio, 'project.json'), '{"junk":[' + '[],'.repeat(1390000) + '[]]}');
+    const [parts, ms] = await k(async () => {
+      const start = performance.now(), { junk } = window.Session.parsed(await window.kajiba.projects.load('Ada skrattar', 'wave'), 'Ada skrattar');
+      return [junk.length, performance.now() - start];
+    });
+    assert.equal(parts, 1390001);
+    assert.ok(ms < 4000, Math.round(ms) + ' ms');
+    fs.rmSync(audio, { recursive: true });
+    assert.deepEqual(JSON.parse(await k(() => window.kajiba.projects.load('Ada skrattar', 'cut'))), { app: 'cut', files: [copied] });
     assert.deepEqual(await k((c) => window.kajiba.projects.check('Ada skrattar', 'cut', [c, { name: '..\\x', size: 1, sha256: 'x' }]), copied),
       [{ name: 'clip.mp4', ok: true, missing: false }, { name: '..\\x', ok: false, missing: true }]);
     fs.writeFileSync(path.join(video, 'clip.mp4'), 'a clop');

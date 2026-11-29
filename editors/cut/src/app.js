@@ -900,7 +900,7 @@
     const projects = window.kajiba.projects;
     let project;
     try {
-      const data = await projects.load(name, 'cut');
+      const data = await KajibaProject.load(name, 'cut');
       if (!data) {
         KajibaProject.setCurrent(name);
         renderAll();
@@ -1012,7 +1012,7 @@
   // project.json, so copyIn need not copy them again.
   async function knownFiles(name) {
     try {
-      const data = await window.kajiba.projects.load(name, 'cut');
+      const data = await KajibaProject.load(name, 'cut');
       return data ? Project.prints(Project.parse(data)) : [];
     } catch (err) {
       return []; // a project.json that cannot be read is written over below

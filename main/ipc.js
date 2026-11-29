@@ -52,6 +52,44 @@ function register() {
     return fn(BrowserWindow.fromWebContents(ev.sender), ...args);
   });
 
+  // What a page has begun and goes on with in later calls. Only that page may, and when it goes away (another page,
+  // closed, crashed), it ends with `stop` (code review 2026-11-22).
+  function jobsOf(what, stop) {
+    const all = new Map();
+    let next = 1;
+    const jobOf = (win, id) => {
+      const entry = all.get(id);
+      if (!entry || entry.owner !== win.webContents) throw new Error('No ' + what + ' is under way');
+      return entry.job;
+    };
+    return {
+      jobOf,
+      add(win, job) {
+        const owner = win.webContents, id = next++;
+        all.set(id, { job, owner });
+        const end = () => { if (all.delete(id)) stop(job); };
+        owner.once('destroyed', end);
+        owner.once('did-start-navigation', end);
+        owner.once('render-process-gone', end);
+        return id;
+      },
+      // Its last call.
+      take(win, id) {
+        const job = jobOf(win, id);
+        all.delete(id);
+        return job;
+      },
+      cancel(win, id) {
+        const entry = all.get(id);
+        if (entry && entry.owner === win.webContents) {
+          all.delete(id);
+          stop(entry.job);
+        }
+        return true;
+      },
+    };
+  }
+
   // ---- files ----
 
   handle('files:open', async (win, options = {}) => {
@@ -160,7 +198,8 @@ function register() {
   // editor's folder (Cut's PNG frames in frames/, Wave's pieces in pieces/).
   handle('projects:exportFolder', (win, name, editor, base, folder = 'frames') => {
     if (!Files.isSafeName(folder)) throw new Error('"' + folder + '" is not a folder a project can hold');
-    const dir = path.join(Projects.editorDir(root(), name, editor), folder);
+    const home = Projects.editorDir(root(), name, editor), dir = path.join(home, folder);
+    if (!Files.linkFree(home, dir)) throw new Error('The ' + folder + ' folder in ' + name + ' is a link to somewhere else');
     return path.join(dir, Files.makeNumberedFolder(dir, base));
   });
 
@@ -173,15 +212,26 @@ function register() {
   // ---- Wave's presets, in the settings folder ----
 
   const presetsDir = path.join(settingsDir, 'presets');
-  // What is replaced or removed goes in the Recycle Bin. But not what a test made (it has a settings folder of its own).
+  // What is replaced or removed goes in the Recycle Bin. With a settings folder of its own (as the tests have), it goes
+  // in a folder there instead, so that nothing is ever deleted at once.
   const trash = async (folder) => {
-    if (process.env.KAJIBA_USER_DATA) fs.rmSync(folder, { recursive: true });
-    else await shell.trashItem(folder);
+    if (!process.env.KAJIBA_USER_DATA) {
+      await shell.trashItem(folder);
+      return;
+    }
+    const bin = path.join(settingsDir, 'recycled');
+    fs.mkdirSync(bin, { recursive: true });
+    fs.renameSync(folder, path.join(bin, Date.now() + '-' + path.basename(folder)));
   };
+  const saving = jobsOf('preset', (job) => job.cancel());
   handle('presets:list', (win, kind) => Presets.list(presetsDir, kind));
   handle('presets:read', (win, kind, name) => Presets.read(presetsDir, kind, name));
   handle('presets:sound', (win, kind, name, n) => Presets.sound(presetsDir, kind, name, n));
-  handle('presets:save', (win, kind, name, data, sounds) => Presets.save(presetsDir, kind, name, data, sounds, trash));
+  // One is saved in steps, with a sound in each: all of them at once took three times as much memory.
+  handle('presets:begin', (win, kind, name, replaces) => saving.add(win, Presets.begin(presetsDir, kind, name, replaces)));
+  handle('presets:addSound', (win, id, data) => { saving.jobOf(win, id).addSound(data); return true; });
+  handle('presets:finish', (win, id, data) => saving.take(win, id).finish(data, trash));
+  handle('presets:cancel', (win, id) => saving.cancel(win, id));
   handle('presets:remove', (win, kind, name) => Presets.remove(presetsDir, kind, name, trash));
 
   // ---- FFmpeg (shipped with the packaged app, else from KAJIBA_FFMPEG or the PATH) ----
@@ -201,50 +251,17 @@ function register() {
     if (!access.canRead(file)) throw new Error('Kajiba may not read ' + file);
     return file;
   };
-  const encoders = new Map();
-  let nextEncoder = 1;
+  // An export also has a temp folder, which goes when it stops.
+  const encoders = jobsOf('Theora export', (enc) => enc.cancel());
 
   handle('media:available', () => !!tools);
   handle('media:probe', (win, file) => FF.probe(needTools(), readable(file)));
   handle('media:toMp4', async (win, file) => new Uint8Array(await FF.toMp4(needTools(), readable(file))));
   handle('media:toWav', async (win, file) => new Uint8Array(await FF.toWav(needTools(), readable(file))));
-  // An export belongs to the page that started it: when that page goes away
-  // (another page, closed, crashed), the export stops and its temp folder goes
-  // (code review 2026-11-22). Only that page may feed, finish or cancel it.
-  handle('media:theoraStart', (win, options) => {
-    const owner = win.webContents;
-    const id = nextEncoder++;
-    encoders.set(id, { enc: FF.theora(needTools(), options || {}), owner });
-    const stop = () => {
-      const entry = encoders.get(id);
-      if (!entry) return;
-      encoders.delete(id);
-      entry.enc.cancel();
-    };
-    owner.once('destroyed', stop);
-    owner.once('did-start-navigation', stop);
-    owner.once('render-process-gone', stop);
-    return id;
-  });
-  const encoderOf = (win, id) => {
-    const entry = encoders.get(id);
-    if (!entry || entry.owner !== win.webContents) throw new Error('No Theora export is under way');
-    return entry.enc;
-  };
-  handle('media:theoraFrame', (win, id, rgba) => encoderOf(win, id).frame(rgba));
-  handle('media:theoraFinish', async (win, id) => {
-    const enc = encoderOf(win, id);
-    encoders.delete(id);
-    return new Uint8Array(await enc.finish());
-  });
-  handle('media:theoraCancel', (win, id) => {
-    const entry = encoders.get(id);
-    if (entry && entry.owner === win.webContents) {
-      encoders.delete(id);
-      entry.enc.cancel();
-    }
-    return true;
-  });
+  handle('media:theoraStart', (win, options) => encoders.add(win, FF.theora(needTools(), options || {})));
+  handle('media:theoraFrame', (win, id, rgba) => encoders.jobOf(win, id).frame(rgba));
+  handle('media:theoraFinish', async (win, id) => new Uint8Array(await encoders.take(win, id).finish()));
+  handle('media:theoraCancel', (win, id) => encoders.cancel(win, id));
 
   // Which of a project's files are missing or changed since they were fingerprinted.
   // A name may be one folder deep ("layers/eyes.png"), as a project's own files are.

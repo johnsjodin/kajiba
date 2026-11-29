@@ -24,6 +24,17 @@
     }
   }
 
+  // What the text of a project.json says (kajiba.projects.load), or null when there is none. Throws a sentence when it
+  // cannot be read.
+  function parsed(text, name) {
+    if (text === null) return null;
+    try {
+      return JSON.parse(text);
+    } catch (err) {
+      throw new Error('project.json in ' + name + ' cannot be read: ' + err.message);
+    }
+  }
+
   // Whether saving into project `chosen` (picked in the project box) must ask
   // before it replaces what `editor` already saved there: `listed` is
   // kajiba.projects.list(). Saving into the current project is a plain save and
@@ -98,7 +109,7 @@
   // The status line after an undo or redo: `label`, and the project it went back to when it moved.
   const saidAfter = (label, before, after) => (after && after !== before ? label + ': back in ' + after : label);
 
-  const api = { EDITORS, NAMES, editorUrl, projectFrom, asksBeforeReplace, editorFor, elsewhere, projectLabel, wayBack, projectAfter, crossing, projectUndone, projectRedone, saidAfter };
+  const api = { EDITORS, NAMES, editorUrl, projectFrom, parsed, asksBeforeReplace, editorFor, elsewhere, projectLabel, wayBack, projectAfter, crossing, projectUndone, projectRedone, saidAfter };
   root.Session = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

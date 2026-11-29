@@ -64,7 +64,7 @@
     // A project.json that cannot be read stops the save: it may have anything in it. What is not this
     // work's own is replaced only on a yes, also when this is the page's project: it may not have opened.
     const asks = await busy('Save project failed', async () => {
-      const answer = WaveProject.beforeSave(await P.load(name, EDITOR), work.home === name, work.seen);
+      const answer = WaveProject.beforeSave(await KajibaProject.load(name, EDITOR), work.home === name, work.seen);
       return answer === 'go' && WaveProject.replacesSong(songOf(work), songIn(name, work)) ? 'song' : answer;
     });
     if (!asks) return;
@@ -95,7 +95,7 @@
   // What the project held before: its files are known by fingerprint, so a source is copied in once. What
   // has been said yes to replacing need not be readable.
   async function savedIn(name) {
-    const raw = await P.load(name, EDITOR);
+    const raw = await KajibaProject.load(name, EDITOR);
     WaveProject.beforeSave(raw, false, null); // not one from a newer Wave
     try {
       return raw ? WaveProject.read(raw).sounds : [];
@@ -239,7 +239,7 @@
     }
     const opened = await busy('Could not open the project ' + name, async () => {
       setStatus('Opening the project ' + name + '...');
-      const raw = await P.load(name, EDITOR);
+      const raw = await KajibaProject.load(name, EDITOR);
       if (raw) return { ...(await read(name, WaveProject.read(raw))), seen: JSON.stringify(raw) };
       KajibaProject.setCurrent(name);
       state.work.home = name;
