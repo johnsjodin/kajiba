@@ -51,10 +51,10 @@
   }
 
   function pictureOf(type) {
-    const { of, low = 0, filled = true, marks = [], drags = {} } = WavePictures.PICTURES[type];
+    const { of, low = 0, filled = true, marks = [], above, guide, drags = {} } = WavePictures.PICTURES[type];
     const handles = type === 'filter' ? { cutoff: ['Drag sideways for the cutoff, and up or down for the resonance', filterDrag] }
       : Object.fromEntries(Object.entries(drags).map(([name, [title, moves]]) => [name, [title, dragging(type, moves)]]));
-    return picture(HEIGHT, settings, () => ({ ...of(settings()), low, filled }), { drags: handles, marks, isOff: () => !isOn() });
+    return picture(HEIGHT, settings, () => ({ ...of(settings()), low, filled }), { drags: handles, marks, above, guide, isOff: () => !isOn() });
   }
   const isOn = () => {
     const { effect } = at();
@@ -119,9 +119,10 @@
       showDown(0);
     }
     $('effect-icon').className = 'ic ic-' + (type ? EFFECTS[type].icon : 'sliders');
-    cutName($('effect-name'), type ? nameOfEffect({ strip, effect }) : 'Effect');
-    write($('effect-on'), type ? 'on ' + nameOfStrip(strip) : '');
-    titled($('effect-head'), type ? EFFECTS[type].does : 'The chosen effect');
+    const called = type ? nameOfEffect({ strip, effect }) : 'Effect', on = type ? 'on ' + nameOfStrip(strip) : '';
+    cutName($('effect-name'), called);
+    cutName($('effect-on'), on);
+    titled($('effect-head'), type ? called + ' ' + on + ': ' + EFFECTS[type].does : 'The chosen effect');
     const effects = WaveEffects.effectsOf(song(), strip), at1 = effects.findIndex(({ id }) => id === effect);
     $('btn-effect-earlier').disabled = at1 < 1 || state.busy;
     $('btn-effect-later').disabled = at1 < 0 || at1 === effects.length - 1 || state.busy;
@@ -141,5 +142,15 @@
     if (changeSong('Remove effect', (s) => WaveEffects.remove(s, strip, effect))) setStatus('Removed ' + name + ' from ' + nameOfStrip(strip) + '. Undo brings it back (Ctrl+Z)');
   });
 
-  Object.assign(App, { showEffect, showDown });
+  // The keyboard goes to the first thing one can change in the chosen effect. With `back`, it goes from there to the effect
+  // in its strip instead.
+  function toEffect(back = false) {
+    App.showNow();
+    const inStrip = document.querySelector('.strip.chosen .chain .chosen .pick');
+    if (!typeNow() || !inStrip) setStatus('No effect is chosen. Choose one in a strip first.');
+    else if (back && panel.contains(document.activeElement)) inStrip.focus();
+    else $('effect-body').querySelector('[tabindex="0"], input, button:not([tabindex="-1"])').focus();
+  }
+
+  Object.assign(App, { showEffect, showDown, toEffect });
 })();

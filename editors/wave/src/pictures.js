@@ -76,10 +76,11 @@
   // Across the picture of an EQ or a filter a pitch goes from 20 Hz to 20 kHz. What its knob goes over is less.
   const across = (low, high) => Math.log(1000) / Math.log(high / low);
   const HZ = [[100, '100 Hz'], [1000, '1 kHz'], [10000, '10 kHz']].map(([hz, text]) => [placeOfHz(hz), text]);
+  const SAME = [[0, 0], [1, 1]], LOUD = { marks: [[0.1, 'Quiet in'], [0.9, 'Loud in']], above: 'Loud out', guide: SAME, filled: false };
   const LOW_AT = placeOfHz(60), HIGH_AT = placeOfHz(13000); // where the shelves' handles are
 
   // Each effect's picture: of(settings) gives { curve, handles: { name: [x, y] } }, and `low`, `filled` and `marks` are as in
-  // controls.js. `drags` is { handle: [its hover text, { a control's id: how far its knob goes when the handle goes all the way
+  // controls.js, as are `above` and `guide`: where the curve would be if the effect did nothing. `drags` is { handle: [its hover text, { a control's id: how far its knob goes when the handle goes all the way
   // across (x), or up (y) }] }. The filter is dragged in a way of its own.
   const PICTURES = {
     eq: {
@@ -87,7 +88,7 @@
         const gain = eqGain(s);
         return { curve: points(N, (x) => heightOf(20 * Math.log10(Math.max(1e-6, gain(hzAt(x)))))), handles: { low: [LOW_AT, heightOf(s.low)], mid: [placeOfHz(s.midHz), heightOf(s.mid)], high: [HIGH_AT, heightOf(s.high)] } };
       },
-      marks: HZ, filled: false,
+      marks: HZ, guide: [[0, 0.5], [1, 0.5]], filled: false,
       drags: {
         low: ['Low: drag up or down', { low: { y: 1 } }],
         mid: ['Mid: drag sideways for its pitch, and up or down', { midHz: { x: across(50, 16000) }, mid: { y: 1 } }],
@@ -96,7 +97,7 @@
     },
     compressor: {
       of: (s) => ({ curve: inAndOut(QUIETEST, (dB) => compressed(s, dB)), handles: { threshold: [placeOfLevel(s.threshold, QUIETEST), placeOfLevel(compressed(s, s.threshold), QUIETEST)] } }),
-      marks: [[0.1, 'Quiet in'], [0.9, 'Loud in']], filled: false,
+      ...LOUD,
       drags: { threshold: ['Threshold: drag sideways. What is louder is turned down', { threshold: { x: 1 } }] },
     },
     drive: { of: (s) => ({ curve: points(N, (x) => clamp(driven(s, 2 * x - 1), -1, 1)) }), low: -1, filled: false },
@@ -111,7 +112,7 @@
     },
     limiter: {
       of: (s) => ({ curve: inAndOut(-24, (dB) => Math.min(dB, s.ceiling)), handles: { ceiling: [placeOfLevel(s.ceiling, -24), placeOfLevel(s.ceiling, -24)] } }),
-      marks: [[0.1, 'Quiet in'], [0.9, 'Loud in']], filled: false,
+      ...LOUD,
       drags: { ceiling: ['Ceiling: drag sideways. No peak is louder than this', { ceiling: { x: 1 } }] },
     },
   };

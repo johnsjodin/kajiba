@@ -66,13 +66,39 @@
   // The effects on the returns that make the tracks' own sounds another thing together than the mix, in words: Drive on Reverb.
   const shared = (song) => Object.entries(RETURNS).flatMap(([name, called]) => song.returns[name].effects.filter(({ type, on }) => on && TOGETHER.includes(type)).map(({ type }) => EFFECTS[type].name + ' on ' + called));
 
-  // What is said before it is made. `missing` is what has no sound (parts.js).
-  function noteOf(song, { each = false }, missing = '') {
-    const quiet = silent(song), parts = [];
-    parts.push(quiet.length ? 'Not heard (mute and solo): ' + fewNames(quiet) : 'All tracks are heard');
-    if (missing) parts.push('No sound: ' + missing);
-    if (each && shared(song).length) parts.push('Together they do not sound exactly like the mix, because of ' + fewNames(shared(song)));
-    return parts.join('. ') + '.';
+  // Why nothing at all would be heard because of what is muted, or because of the notes, or ''.
+  function muted(song) {
+    if (!heard(song).length) return 'Nothing is heard: every track is silent because of mute and solo';
+    return song.master.mix.mute ? 'Nothing is heard: Master is muted' : '';
+  }
+  function empty(song, pattern) {
+    const patterns = (pattern === null ? song.order : [pattern]).map((id) => patternOf(song, id));
+    const plays = (track) => patterns.some((one) => (one.notes[track.id] || one.hits[track.id] || []).some(({ start }) => start < patternTicks(song, one)));
+    return heard(song).some(plays) ? '' : 'Nothing is heard: there are no notes';
+  }
+
+  // The strips that are not heard because of mute and solo.
+  const quiet = (song) => [...silent(song), ...Object.entries(RETURNS).filter(([name]) => song.returns[name].mix.mute).map(([, called]) => called + ' return')];
+
+  const LONGEST = 16, ROOM = 34; // letters of a name, and of the names together, where there is little room
+  const brief = (name) => (name.length > LONGEST ? name.slice(0, 8) + '...' + name.slice(-5) : name);
+
+  // What is said before it is made, the most important first: { short, whole }, where `short` counts those that there is no
+  // room for. `missing` is what has no sound (parts.js).
+  function noteOf(song, { each = false, pattern = null }, missing = []) {
+    const all = muted(song), none = all || empty(song, pattern), shares = each ? shared(song) : [], silence = quiet(song);
+    const few = (names, what, cut = brief) => {
+      const text = names.map(cut).join(', ');
+      return names.length === 1 || text.length <= ROOM ? text : names.length + ' ' + what;
+    };
+    const parts = [
+      none && [none, none],
+      shares.length && ['Together not exactly the mix: ' + few(shares, 'effects on returns', (name) => name), 'Together they do not sound exactly like the mix, because of ' + shares.join(', ')],
+      !all && silence.length && ['Not heard (mute and solo): ' + few(silence, 'strips'), 'Not heard, because of mute and solo: ' + silence.join(', ')],
+      !all && missing.length && ['No sound: ' + few(missing, 'tracks'), 'These have no sound: ' + missing.join(', ')],
+      !none && !silence.length && !missing.length && ['All tracks are heard', 'All tracks are heard'],
+    ].filter(Boolean);
+    return { short: parts.map(([text]) => text).join('. ') + '.', whole: parts.map(([, text]) => text).join('. ') + '.' };
   }
 
   const api = { RATE, heard, alone, jobsOf, lengthOf, bytesOf, bytesWhen, overText, together, shared, noteOf };

@@ -78,8 +78,6 @@ input[type="range"].inline-range { width: 150px; }
 #modebar #btn-record[aria-pressed="true"], #modebar #btn-record[aria-pressed="true"]:hover { background: var(--playhead); }
 /* On the accent (or the red) a ring in the accent would not be seen. */
 #modebar [aria-pressed="true"]:focus-visible, #order-list .chosen :focus-visible { outline-color: var(--accent-text); outline-offset: -4px; }
-/* And on one of its own in a ticked box, so there it is outside. */
-:is(#modebar, #instrument) input[type="checkbox"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* As wide with either of its names, so that what comes after it stays where it is. */
 #btn-song-play.ic-text { min-width: 118px; }
 #btn-render { min-width: 76px; }
@@ -295,14 +293,20 @@ footer.error { color: #ff8f8f; }
 .lane-head button.ic-only::before { width: 15px; height: 15px; }
 .lane-head button[aria-pressed="true"], .lane-head button[aria-pressed="true"]:hover { background: var(--cursor); color: var(--on-track); }
 .lane-head button.automate[aria-pressed="true"], .lane-head button.automate[aria-pressed="true"]:hover { background: var(--track); }
-/* What has an automation curve: a dot before its name. */
-.curved > span:first-of-type::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 5px; border-radius: 50%; background: var(--track); vertical-align: 2px; }
+/* What has an automation curve: a dot, where it moves nothing. Beside a knob's ring, before a slider's name, and before the
+   value of a volume in Mix. */
+.knob, label:has(> .thin), .level-text .value { position: relative; }
+.knob.curved::before, label.curved::before, .fader-box:has(.curved) + .level-text .value::before { content: ''; position: absolute; width: 6px; height: 6px; border-radius: 50%; background: var(--track); }
+.knob.curved::before { top: 4px; right: 4px; }
+label.curved::before { left: -9px; top: calc(50% - 3px); }
+.fader-box:has(.curved) + .level-text .value::before { left: -4px; top: 9px; }
 .lane-head .quick .said { white-space: nowrap; }
 /* A value as long as any, so that the slider stays where it is. */
 .lane-head .quick .said:last-child { min-width: 8ch; font-variant-numeric: tabular-nums; }
 .lane-head .quick label { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; color: var(--muted); font-size: 12px; }
 .lane-head:not(.wide) .automate, .lane-head:not(.wide) .keys, .lane-head:not(.wide) .octave, .lane-head:not(.wide) .main, .lane-head:not(.wide) .quick .said { display: none; }
 .lane-head:not(.wide) .quick { gap: 2px; }
+.lane-head.wide .quick { padding-left: 7px; } /* for the dot of the first one */
 .lane-head.tiny .volume { display: none; }
 .lane-head :focus-visible { outline-offset: -2px; }
 /* A thin line with a small handle, as high as the row it is on, so that it is easy to take. */
@@ -317,6 +321,7 @@ footer.error { color: #ff8f8f; }
 #curve-head button:hover { background: var(--hover); color: var(--text); }
 #curve-head button::before { width: 15px; height: 15px; }
 #curve-head select { height: 28px; margin: 4px 6px 0; min-width: 0; font-size: 13px; }
+#curve-of { margin: 3px 8px 0; font-size: 12px; line-height: 16px; }
 #curve-head .ends { display: flex; justify-content: space-between; margin-top: auto; padding: 0 5px 4px; color: var(--muted); font-size: 12px; white-space: nowrap; }
 #curve { position: absolute; top: 98px; width: 120px; height: calc(100% - 98px); touch-action: none; box-shadow: 1px 0 0 var(--seam); }
 #curve:focus-visible { outline: none; } /* it is drawn (curve.js) */
@@ -327,7 +332,7 @@ footer.error { color: #ff8f8f; }
 #btn-point-done { align-self: flex-start; }
 #point-box label:not(.check) { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); }
 #point-box input[type="text"] { width: 130px; }
-#point-box button { background: var(--hover); }
+#point-box button { padding: 0 9px; background: var(--hover); }
 #note-box { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }
 #note-box > .group-label, #note-box > label, #note-box > button { grid-column: 1 / -1; }
 #note-box > label { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); }
@@ -424,6 +429,7 @@ footer.error { color: #ff8f8f; }
 .glyph { fill: none; stroke: currentColor; stroke-width: 2; }
 .picture { display: block; flex: none; width: 100%; background: var(--field); touch-action: none; }
 .picture .line { fill: none; stroke: var(--track); stroke-width: 2; }
+.picture .guide { fill: none; stroke: var(--control-border); stroke-dasharray: 4 5; }
 .picture .area { fill: var(--track); opacity: 0.16; }
 .picture .sound { fill: var(--track); opacity: 0.75; }
 .picture .left-out { fill: var(--field); opacity: 0.72; }
@@ -475,7 +481,7 @@ footer.error { color: #ff8f8f; }
 .zone > span { max-width: 100%; }
 .zone small { color: var(--muted); font-size: 12px; }
 .zone[aria-pressed="true"], .zone[aria-pressed="true"]:hover:not(:disabled) { background: var(--hover); border-bottom-color: var(--track); color: var(--text); filter: none; }
-.setting > #zone-add { flex: none; width: 112px; }
+.setting > #zone-add { flex: none; height: 28px; }
 .setting > #zone-remove { height: 28px; }
 .card .key { width: 72px; padding: 0 4px; }
 .card .setting > .check { margin-right: 6px; white-space: nowrap; }
@@ -503,11 +509,11 @@ footer.error { color: #ff8f8f; }
 #instrument :focus-visible { outline-offset: -2px; }
 
 /* Mix: a strip for each track, which roll sideways when there are many, then the returns and Master, and the chosen effect. */
-#mix { gap: 1px; background: var(--seam); }
-#mix-tracks, #mix-ends { display: flex; gap: 1px; min-width: 0; }
-#mix-tracks { flex: 1; overflow: auto hidden; background: var(--bg); }
+#mix { gap: 1px; background: var(--seam); container-type: size; }
+#mix-tracks, #mix-ends { display: flex; align-items: flex-start; gap: 1px; min-width: 0; background: var(--bg); }
+#mix-tracks { flex: 1; overflow: auto hidden; }
 #mix-ends { flex: none; }
-.strip { position: relative; display: flex; flex-direction: column; flex: none; width: 128px; min-height: 0; background: var(--panel); box-shadow: inset 0 3px 0 var(--track); }
+.strip { position: relative; display: flex; flex-direction: column; flex: none; width: 124px; height: calc(100cqh - 10px); min-height: 0; background: var(--panel); box-shadow: inset 0 3px 0 var(--track); } /* 10 px for a scrollbar */
 #mix-ends .strip { background: var(--panel-2); }
 .strip-head { flex: none; height: 50px; padding: 3px 0 0; }
 .strip.chosen .strip-head { background: var(--select); box-shadow: inset 0 3px 0 var(--track); }
@@ -518,29 +524,36 @@ footer.error { color: #ff8f8f; }
 .names { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; font-weight: 600; }
 .names small { color: var(--muted); font-size: 12px; font-weight: 400; }
 .strip.chosen .names small { color: var(--text); }
-.chain { display: flex; flex-direction: column; gap: 4px; padding: 0 6px; }
-.strip .chain { flex: none; height: 256px; } /* Master has nine */
+.chain { display: flex; flex-direction: column; gap: 4px; padding: 4px 6px 0; }
+.strip .chain { flex: none; height: 260px; } /* Master has nine */
 .chain ul { display: flex; flex-direction: column; gap: 1px; margin: 0; padding: 0; list-style: none; }
 .chain li { display: flex; align-items: center; background: var(--panel-2); }
 #mix-ends .chain li { background: var(--panel); }
-.chain li input { flex: none; margin: 0 0 0 6px; }
-.chain .pick { display: flex; align-items: center; flex: 1; min-width: 0; height: 24px; padding: 0 6px; background: none; border: 0; text-align: left; font-size: 13px; }
+.chain label { display: grid; place-items: center; flex: none; align-self: stretch; width: 25px; min-height: 24px; }
+.chain li input { margin: 0; }
+.chain .pick { display: flex; align-items: center; flex: 1; min-width: 0; height: 24px; padding: 0 6px 0 2px; background: none; border: 0; text-align: left; font-size: 13px; }
+.chain .pick:hover:not(:disabled) { background: none; } /* the row's is seen */
 .chain li:hover, #mix-ends .chain li:hover { background: var(--hover); }
-.chain li.chosen, #mix-ends .chain li.chosen { background: var(--select); box-shadow: inset 0 -2px 0 var(--track); }
+.chain li.chosen, #mix-ends .chain li.chosen, .card .chain li.chosen { background: var(--select); box-shadow: inset 0 -2px 0 var(--track); }
+.chain li.chosen:hover, #mix-ends .chain li.chosen:hover { background: var(--select-hover); }
 .chain li.is-off .name { color: var(--muted); text-decoration: line-through; }
 .chain li.chosen.is-off .name { color: var(--text); }
 .chain .pick small:empty { display: none; }
 .card .chain { padding: 0; }
-.card .chain li { background: var(--panel); }
+.card .chain li:not(.chosen) { background: var(--panel); }
+.card .chain li:not(.chosen):hover { background: var(--hover); }
 .card .chain .pick { flex-direction: column; align-items: flex-start; justify-content: center; height: 37px; line-height: 1.2; }
 .card .chain .pick > * { max-width: 100%; }
 .card .chain .pick small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
 .card .chain li:hover small, .card .chain li.chosen small { color: var(--text); }
 .chain li.before { box-shadow: 0 -2px 0 var(--accent); }
 .chain li.after { box-shadow: 0 2px 0 var(--accent); }
-.add-effect { width: 100%; height: 26px; padding: 0 6px; background: none; border: 0; color: var(--muted); font-size: 13px; }
+.add-effect { justify-content: flex-start; width: 100%; height: 26px; padding: 0 6px; background: none; border: 0; color: var(--muted); font-size: 13px; }
 .add-effect:hover:not(:disabled) { background: var(--hover); color: var(--text); }
-.add-effect option { background: var(--panel-2); color: var(--text); }
+#pick-menu { position: fixed; z-index: 5; min-width: 160px; max-width: 320px; padding: 4px; overflow-y: auto; background: var(--panel-2); box-shadow: 0 0 0 1px var(--control-border), 0 6px 18px rgba(0, 0, 0, 0.5); }
+#pick-menu button { display: block; width: 100%; height: 28px; padding: 0 10px; background: none; border: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+#pick-menu button:hover, #pick-menu button:focus { background: var(--hover); }
+#pick-menu button:focus-visible { outline-offset: -2px; }
 .strip .sends, .strip .pan { flex: none; display: flex; align-items: center; justify-content: center; height: 74px; }
 .strip .sends .knobs { gap: 4px; }
 .strip .sends p { margin: 0; padding: 0 10px; color: var(--muted); font-size: 12px; text-align: center; }
@@ -559,7 +572,6 @@ footer.error { color: #ff8f8f; }
 .level-text { flex: none; display: flex; justify-content: center; align-items: center; height: 24px; }
 .level-text .value { cursor: pointer; padding: 0 6px; line-height: 24px; font-variant-numeric: tabular-nums; }
 .level-text .value:hover { text-decoration: underline; }
-.strip .curved + .level-text::before { content: ''; }
 .strip-buttons { flex: none; display: flex; gap: 4px; padding: 2px 8px 8px; }
 .strip-buttons button { flex: 1; height: 28px; padding: 0; font-weight: 600; }
 .strip-buttons button:not(.peak)[aria-pressed="true"], .strip-buttons button:not(.peak)[aria-pressed="true"]:hover:not(:disabled) { background: var(--cursor); color: var(--on-track); filter: none; }
@@ -570,7 +582,7 @@ footer.error { color: #ff8f8f; }
 #mix-side .tool-head { gap: 4px; height: 38px; padding: 0 6px 0 12px; background: var(--panel-2); }
 #effect-panel { flex: 1; min-height: 0; }
 #effect-head .ic { color: var(--track); }
-#effect-name { flex: 0 1 auto; min-width: 0; margin: 0 6px; font-size: 15px; font-weight: 600; }
+#effect-head h2 { flex: 0 1 auto; min-width: 0; margin: 0 6px; font-size: 15px; font-weight: 600; }
 #effect-on { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #effect-head button { width: 30px; height: 30px; background: none; border: 0; }
 #effect-head button:hover:not(:disabled) { background: var(--hover); }
@@ -583,12 +595,16 @@ footer.error { color: #ff8f8f; }
 #effect-down .value { min-width: 64px; text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
 .bar { flex: 1; height: 5px; background: var(--field); box-shadow: 0 0 0 1px var(--control-border); }
 .bar i { display: block; height: 100%; background: var(--track); transform: scaleX(0); transform-origin: left; }
-#render-panel { flex: none; height: 262px; --track: var(--accent); }
+#render-panel { flex: none; height: 290px; --track: var(--accent); }
 #render-panel h2 { margin: 0; font-size: 15px; font-weight: 600; }
 #render-choices { display: flex; flex-direction: column; gap: 6px; padding: 10px 14px 4px; }
 #render-choices .setting-name { width: 40px; }
 #render-choices .choice button { background: var(--panel-2); }
 #render-choices .choice button[aria-pressed="true"], #render-choices .choice button[aria-pressed="true"]:hover:not(:disabled) { background: var(--hover); }
-#render-note { height: 54px; margin: 0; padding: 4px 14px; overflow: hidden; }
+#render-size { margin: 0; padding: 4px 14px 0; }
+#render-note { height: 60px; margin: 0; padding: 2px 14px 4px; overflow: hidden; }
 #btn-render { margin: 0 14px; min-width: 190px; }
 #mix :focus-visible { outline-offset: -2px; }
+#btn-render:focus-visible { outline-color: var(--accent-text); outline-offset: -4px; }
+/* On one in the accent in a ticked box the ring would not be seen, so there it is outside. */
+:is(#modebar, #instrument, #mix) input[type="checkbox"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

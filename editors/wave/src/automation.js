@@ -8,6 +8,7 @@
   const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
   const { MOST, own, listOf, number } = need('EngineSong', './engine/song.js');
   const { targetOf, placeOf, valueOf, rowsOf, placeAt } = need('EngineAutomation', './engine/automation.js');
+  const { PPQ } = need('EngineScore', './engine/score.js');
 
   const TOO_MANY = {
     curves: 'A song can have automation curves for ' + MOST.curves + ' settings.',
@@ -92,10 +93,16 @@
     return Object.hasOwn(curves, id) ? curves[id] : NONE;
   };
 
-  // The names of the patterns where a setting has a curve.
-  const patternsWith = (song, track, id) => song.patterns.filter((pattern) => Object.hasOwn(curvesIn(pattern, track), id)).map(({ name }) => name);
-  // The settings of a track that have one in any pattern.
-  const idsOf = (song, track) => [...new Set(song.patterns.flatMap((pattern) => Object.keys(curvesIn(pattern, track))))];
+  // Those of them that are played: the ones after the end of a pattern that has been made shorter are kept, but do nothing.
+  function playedOf(song, pattern, track, id) {
+    const all = pointsOf(song, pattern, track, id), one = patternOf(song, pattern), count = countBefore(all, one.bars * song.beatsPerBar * PPQ);
+    return count === all.length ? all : all.slice(0, count);
+  }
+  // The settings of a track that have a curve that is played, in one pattern or in any, and the names of the patterns
+  // where a setting has one.
+  const idsIn = (song, pattern, track) => Object.keys(curvesIn(patternOf(song, pattern), track)).filter((id) => playedOf(song, pattern, track, id).length);
+  const idsOf = (song, track) => [...new Set(song.patterns.flatMap(({ id }) => idsIn(song, id, track)))];
+  const patternsWith = (song, track, id) => song.patterns.filter((pattern) => playedOf(song, pattern.id, track, id).length).map(({ name }) => name);
 
   const without = (list, key) => Object.fromEntries(Object.entries(list).filter(([name]) => name !== String(key)));
   function withCurves(pattern, track, curves) {
@@ -207,7 +214,7 @@
     return near <= reach ? far.indexOf(near) : -1;
   }
 
-  const api = { TOO_MANY, counted, check, readAutomation, renamed, pointsOf, patternsWith, idsOf, setPoints, pruned, same, add, remove, change, move, lineOf, valueAt, countBefore, thinned, hit, targetOf, placeOf, valueOf };
+  const api = { TOO_MANY, counted, check, readAutomation, renamed, pointsOf, playedOf, patternsWith, idsIn, idsOf, setPoints, pruned, same, add, remove, change, move, lineOf, valueAt, countBefore, thinned, hit, targetOf, placeOf, valueOf };
   root.WaveAutomation = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

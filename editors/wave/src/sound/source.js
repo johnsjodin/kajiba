@@ -229,12 +229,17 @@
     list.setAttribute('role', 'group');
     list.setAttribute('aria-label', 'The sampler\'s sounds');
     arrows(list, '.zone');
-    const add = soundList({ id: 'zone-add', label: 'Add sound', title: 'Add another sound, which plays higher keys than the chosen one. Then choose its root', first: 'Add sound' }, () => '', (sound, where) => {
-      let made = null;
-      if (changeSong('Add sound', (s) => (made = WaveParts.addZone(s, where.track, sound.id, where.zone)).song)) {
-        visit({ zone: made.place });
-        setStatus('Added ' + sound.name + ', over ' + keysOf(zones()[made.place]));
-      }
+    const add = App.pickButton('ic-text ic-plus', { id: 'zone-add', textContent: 'Add sound', title: 'Add another sound, which plays higher keys than the chosen one. Then choose its root' }, {
+      where: chosen,
+      items: () => [...state.work.sounds.map(({ id, name }) => ({ value: String(id), name })), { value: OPEN, name: 'Open a file...', does: 'Open a sound file, which is added to the project\'s sounds too' }],
+      async use(value, where) {
+        const sound = value === OPEN ? await App.openSound('Choose a sound') : soundById(Number(value));
+        let made = null;
+        if (sound && changeSong('Add sound', (s) => (made = WaveParts.addZone(s, where.track, sound.id, where.zone)).song)) {
+          visit({ zone: made.place });
+          setStatus('Added ' + sound.name + ', over ' + keysOf(zones()[made.place]));
+        }
+      },
     });
     const remove = make('button', 'ic-only ic-trash', { id: 'zone-remove', type: 'button', textContent: 'Remove from the sampler', title: 'Take the chosen sound out of the sampler. It stays in the project' });
     remove.addEventListener('click', () => {

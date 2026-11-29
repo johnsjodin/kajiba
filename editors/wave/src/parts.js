@@ -81,10 +81,10 @@
     if (!count) return '';
     return track.kind === 'drums' ? some(' drum has no sound', ' drums have no sound') : some(' sound is missing', ' sounds are missing');
   }
-  const missingInSong = (song, sounds) => fewNames(song.tracks.map((track) => {
+  const missingInSong = (song, sounds) => song.tracks.map((track) => {
     const { count, all, names } = silentIn(track, sounds);
     return all || (count && !names.length) ? track.name : count ? track.name + ' (' + fewNames(names) + ')' : '';
-  }).filter(Boolean));
+  }).filter(Boolean);
 
   // Another sound in a pad or a zone (or none in a pad: 0). The places in the old one mean nothing in it, so it plays all of it.
   const setPadSound = (song, track, pad, sound) => changePad(song, track, pad, ({ clip }) => ({ source: 'sound', moved: false, clip: { ...clip, sound, start: 0, end: 0 } }));

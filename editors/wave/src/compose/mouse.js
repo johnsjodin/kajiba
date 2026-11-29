@@ -76,6 +76,7 @@
     endTake();
     keepChange();
     App.closeNoteBox();
+    App.closePointBox();
     if (!where.lane.wide) {
       if (ev.button !== 0) return;
       visit({ track: where.lane.id });

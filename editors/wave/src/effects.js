@@ -81,9 +81,12 @@
   const LIMITER = 'limiter'; // what it has instead of an id
   const TYPES = Object.keys(EFFECTS).filter((type) => type !== LIMITER); // those one can add
 
-  // A new effect, as the engine would have it, or the settings an effect of a kind usually has.
+  // The settings an effect of a kind usually has, as the engine would have it. On a return, a room and echoes are all that
+  // is heard, since the tracks themselves are heard beside it.
+  const ADDED = ['reverb', 'delay'];
+  const usual = (type, strip = null) => (ADDED.includes(type) && Object.hasOwn(RETURNS, String(strip)) ? { ...usualOf(type), mix: 1 } : usualOf(type));
   const fresh = new Map();
-  function usual(type) {
+  function usualOf(type) {
     if (!fresh.has(type)) {
       const song = type === LIMITER ? {} : { tracks: [{ id: 1, kind: 'synth', effects: [{ id: 1, type }] }] }, { tracks, master } = soundOf(song);
       fresh.set(type, type === LIMITER ? { ceiling: master.limiter.ceiling } : tracks[0].effects[0].settings);
@@ -148,7 +151,7 @@
     if (!TYPES.includes(type)) throw new Error('no such effect: ' + type);
     if (effectsOf(song, strip).length >= MOST.effects) throw new Error(TOO_MANY.one);
     if (countOf(song) >= MOST.allEffects) throw new Error(TOO_MANY.all);
-    const id = newId(song), effect = { id, type, on: true, settings: usual(type) };
+    const id = newId(song), effect = { id, type, on: true, settings: usual(type, strip) };
     return { song: { ...changeEffects(song, strip, (list) => [...list, effect]), nextId: id + 1 }, id };
   }
 

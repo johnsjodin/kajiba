@@ -22,7 +22,7 @@ test('Sound in the real app', async (t) => {
   await page.waitForURL('**/editors/wave/index.html');
   await page.waitForFunction(() => window.AudioEditor);
   await sizePage(app, page);
-  const { now, fresh, track, at, pads, undoSteps, sound, open, middle, grab } = soundPage(page);
+  const { pick, now, fresh, track, at, pads, undoSteps, sound, open, middle, grab } = soundPage(page);
   const CUTOFF = '#set-voice-filter-cutoff';
   const cutoff = async () => (await track()).instrument.synth.filter.cutoff;
 
@@ -158,7 +158,7 @@ test('Sound in the real app', async (t) => {
     await open('sampler');
     const ids = [await sound('a.wav'), await sound('b.wav')];
     await page.selectOption('#zone-sound', String(ids[0]));
-    await page.selectOption('#zone-add', String(ids[1]));
+    await pick('#zone-add', String(ids[1]));
     await page.click('.zone >> nth=0');
     await page.click('#zone-remove');
     await now();
@@ -412,10 +412,10 @@ test('Sound in the real app', async (t) => {
     await page.selectOption('#zone-sound', String(one));
     await now();
     assert.deepEqual((await zones()).map((zone) => [zone.sound, zone.low, zone.high]), [[one, 0, 127]]);
-    await page.selectOption('#zone-add', String(two));
+    await pick('#zone-add', String(two));
     let s = await now();
     assert.deepEqual([(await zones()).map((zone) => [zone.sound, zone.low, zone.high]), (await at()).zone, s.status], [[[one, 0, 66], [two, 67, 127]], 1, 'Added high.wav, over G4 to G9']);
-    assert.equal(await page.inputValue('#zone-add'), '');
+    assert.deepEqual([await page.getAttribute('#zone-add', 'aria-expanded'), await page.isVisible('#pick-menu')], ['false', false]);
     assert.equal(await page.getAttribute('.zone >> nth=1', 'aria-pressed'), 'true');
     await page.selectOption('#zone-low', '72');
     assert.deepEqual((await zones()).map((zone) => [zone.low, zone.high]), [[0, 71], [72, 127]]);

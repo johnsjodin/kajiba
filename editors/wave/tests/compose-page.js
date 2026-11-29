@@ -40,5 +40,10 @@ module.exports = function composePage(page) {
     });
     await now();
   };
-  return { now, keysOf, spot, click, drag, fresh };
+  // Opens the list of a button (a selector, or what Playwright found) and chooses by value, or by { label }.
+  const pick = async (button, what) => {
+    await (typeof button === 'string' ? page.locator(button) : button).click();
+    await (typeof what === 'string' ? page.locator(`#pick-menu [data-value="${what}"]`) : page.getByRole('menuitem', { name: what.label, exact: true })).click();
+  };
+  return { now, keysOf, spot, click, drag, fresh, pick };
 };

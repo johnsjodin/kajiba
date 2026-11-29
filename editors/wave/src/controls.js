@@ -193,7 +193,7 @@
     return EFFECTS[found.type].name + (same.indexOf(found) ? ' ' + (same.indexOf(found) + 1) : '');
   }
 
-  // The control a curve's id is of: { id, of (what it is in: a drum, an effect or a part of the instrument), name (there),
+  // The control a curve's id is of: { id, of (what it is in: an effect, or a part of the instrument or of a drum), name (there),
   // full (also elsewhere), knob, does }, or null when there is none.
   function controlOfCurve(track, id) {
     if (!targetOf(track, id)) return null;
@@ -209,7 +209,7 @@
     const control = CONTROLS[group][own], full = fullName(group, own, control[0]);
     if (!inPad) return as(sectionOf(group, own), control, control[0], full);
     const { name } = track.instrument.drums.pads.find((pad) => String(pad.id) === way[3]);
-    return as(name, control, full, name + ': ' + full);
+    return as(name + ', ' + sectionOf(group, own), control, control[0], name + ': ' + full);
   }
 
   // The controls of a track that can have a curve, in groups: [{ of, controls (see controlOfCurve) }]. Of a kit's drums it

@@ -640,9 +640,9 @@ test('Compose in the real app', async (t) => {
     await now();
     const inside = await page.evaluate(() => {
       const note = document.getElementById('render-note');
-      return [note.scrollWidth <= note.clientWidth, note.textContent.endsWith(' and 9 more.')];
+      return [note.scrollWidth <= note.clientWidth, note.scrollHeight <= note.clientHeight, note.textContent];
     });
-    assert.deepEqual(inside, [true, true]);
+    assert.deepEqual(inside, [true, true, 'Nothing is heard: every track is silent because of mute and solo.']);
     await page.keyboard.press('F3');
   });
 

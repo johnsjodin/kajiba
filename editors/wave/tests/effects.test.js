@@ -51,6 +51,16 @@ test('the help explains every effect, and everything there is to turn in it', ()
   }
 });
 
+test('on a return a room and echoes are all that is heard, and elsewhere they are mixed in', () => {
+  const mixOf = (strip, type) => { const { song, id } = Effects.add(Song.blank(1), strip, type); return Effects.effectsOf(song, strip).find((one) => one.id === id).settings.mix; };
+  for (const type of ['reverb', 'delay']) {
+    for (const strip of ['reverb', 'delay']) assert.equal(mixOf(strip, type), 1, strip + ' ' + type);
+    for (const strip of [1, 'master']) assert.ok(mixOf(strip, type) < 0.5, strip + ' ' + type);
+    assert.ok(Effects.usual(type).mix < 0.5 && Effects.usual(type, 1).mix < 0.5 && Effects.usual(type, 'reverb').mix === 1);
+  }
+  assert.equal(mixOf('reverb', 'drive'), Effects.usual('drive').mix);
+});
+
 test('every strip has a place in the song, and what is not there has none', () => {
   const { song, id } = Song.addTrack(Song.blank(1), 'drums');
   assert.deepEqual(Effects.stripsOf(song).map(({ strip, name }) => [strip, name]), [[1, 'Synth'], [id, 'Drums'], ['reverb', 'Reverb'], ['delay', 'Delay'], ['master', 'Master']]);

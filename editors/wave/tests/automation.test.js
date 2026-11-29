@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const Song = require('../src/song.js');
 const Auto = require('../src/automation.js');
 const Presets = require('../src/presets.js');
+const Compose = require('../src/compose.js');
 const { MOST, soundOf } = require('../src/engine/song.js');
 const { scoreOf } = require('../src/engine/score.js');
 
@@ -40,6 +41,18 @@ test('the points and the part of the line in view are found without going throug
   const steep = Array.from({ length: 20000 }, (_, i) => [i, i % 2 ? 1 : 0]), drawn = Auto.thinned(steep, 0, 20000, 0, 1 / 30);
   assert.ok(drawn.length <= 3 * Math.ceil(20000 / 30) && drawn.some(([x]) => x === 0) && drawn.some(([x]) => x === 1), String(drawn.length));
   assert.deepEqual(Auto.thinned([], 0, 0, 0, 1), []);
+});
+
+test('what comes after the end of a pattern does nothing, and is said to do nothing, but is kept', () => {
+  let song = Song.changePattern(put(put(Song.blank(1), VOLUME, [p(0, -20), p(9600, -6)]), CUTOFF, [p(9600, 500)]), 2, () => ({ bars: 1 }));
+  const of = (id) => [Auto.playedOf(song, 2, 1, id), Auto.patternsWith(song, 1, id)];
+  assert.deepEqual([of(VOLUME), of(CUTOFF)], [[[p(0, -20)], ['Pattern']], [[], []]]);
+  assert.deepEqual([Auto.idsIn(song, 2, 1), Auto.idsOf(song, 1), Auto.pointsOf(song, 2, 1, CUTOFF).length], [[VOLUME], [VOLUME], 1]);
+  // And no point that is not there can be the chosen one.
+  const point = (at) => Compose.settle(song, Compose.settle(song), { curves: { 1: VOLUME }, point: at }).point;
+  assert.deepEqual([point(0), point(1)], [0, null]);
+  song = Song.changePattern(song, 2, () => ({ bars: 4 }));
+  assert.deepEqual([Auto.idsIn(song, 2, 1), Auto.playedOf(song, 2, 1, VOLUME) === Auto.pointsOf(song, 2, 1, VOLUME), point(1)], [[VOLUME, CUTOFF], true, 1]);
 });
 
 test('a song\'s curves are saved and read back, and nothing else is', () => {

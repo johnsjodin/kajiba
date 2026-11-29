@@ -4,7 +4,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { launch, sizePage } = require('../../../tests/helpers/app.js');
-const soundPage = require('./sound-page.js');
+const mixPage = require('./mix-page.js');
 
 test('Mix in the real app', async (t) => {
   const { app, page, errors } = await launch();
@@ -15,37 +15,8 @@ test('Mix in the real app', async (t) => {
   await page.waitForFunction(() => window.AudioEditor);
   await page.evaluate(() => window.AudioEditor.ready);
   await sizePage(app, page);
-  const { now, at, fresh, middle, undoSteps, grab } = soundPage(page);
+  const { pick, now, at, middle, undoSteps, grab, status, song, effects, types, strip, rowOf, steps, mix, grow, play } = mixPage(page);
 
-  const status = () => page.textContent('#status');
-  const song = () => page.evaluate(() => window.WaveApp.song());
-  const effects = (strip) => page.evaluate((one) => window.WaveEffects.effectsOf(window.WaveApp.song(), one), strip);
-  const types = async (strip) => (await effects(strip)).map(({ type }) => type);
-  // The strips by their names, and a strip's own parts.
-  const strip = (name) => page.locator(`.strip[aria-label="${name}"]`);
-  const rowOf = (name, effect) => strip(name).locator('.chain li', { has: page.locator(`[role=img][aria-label="${effect}"]`) });
-  const steps = (n) => page.waitForFunction((want) => window.AudioEditor.state.work.songHistory.undo.length === want, n);
-
-  // A song with a synth (1), another one and a kit, with notes in all of them, in Mix.
-  const mix = async () => {
-    await fresh();
-    await page.evaluate(() => {
-      const { WaveApp: App, WaveSong } = window;
-      window.AudioEditor.setMode('mix');
-      App.changeSong('test', (s) => {
-        let next = WaveSong.addTrack(WaveSong.addTrack(s, 'synth').song, 'drums').song;
-        const [one, two, kit] = next.tracks.map(({ id }) => id), note = (start, key) => ({ start, length: 900, key, strength: 0.9 });
-        for (const [id, keys] of [[one, [60, 64]], [two, [48, 43]], [kit, [0, 1]]]) next = WaveSong.setNotes(next, 2, id, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map((n) => note(n * 960, keys[n % 2])));
-        return next;
-      });
-      App.visit({ track: App.song().tracks[0].id });
-    });
-    await now();
-  };
-  const play = async () => {
-    await page.keyboard.press('Space');
-    await page.waitForFunction(() => window.WaveApp.isPlaying());
-  };
   const height = (name, side) => page.evaluate(([called, i]) => {
     const el = document.querySelector(`.strip[aria-label="${called}"]`).querySelectorAll('.levels i')[i];
     const m = /scaleY\(([\d.]+)\)/.exec(el.style.transform);
@@ -103,7 +74,7 @@ test('Mix in the real app', async (t) => {
     await now();
     const muted = await song();
     assert.deepEqual([muted.tracks[1].mix.solo, muted.returns.reverb.mix.mute, await page.getByRole('button', { name: 'Mute Reverb', exact: true }).getAttribute('aria-pressed')], [true, true, 'true']);
-    assert.match(await page.textContent('#render-note'), /Not heard \(mute and solo\): Synth, Drums\.$/);
+    assert.match(await page.textContent('#render-note'), /^Not heard \(mute and solo\): Synth, Drums, Reverb return\.$/);
     // What is held is about the strip where it began, whatever happens meanwhile.
     await grab(`#mix-${one.id}-mix-pan`, 0, -40, { drop: false });
     await page.keyboard.press('Control+Tab');
@@ -142,10 +113,10 @@ test('Mix in the real app', async (t) => {
     const [{ id }] = (await song()).tracks, before = await undoSteps();
     assert.equal(await page.isVisible('#effect-none'), true);
     for (const type of ['compressor', 'eq', 'delay']) {
-      await strip('Synth').locator('.add-effect').selectOption(type);
+      await pick(strip('Synth').locator('.add-effect'), type);
       await now();
     }
-    assert.deepEqual([await types(id), await status(), await page.textContent('#effect-on'), await undoSteps()], [['compressor', 'eq', 'delay'], 'Added Delay to Synth', 'on Synth', before + 3]);
+    assert.deepEqual([await types(id), await status(), await page.textContent('#effect-on'), await undoSteps()], [['compressor', 'eq', 'delay'], 'Added Delay to Synth. F6 goes to its knobs', 'on Synth', before + 3]);
     // Delay shows beats, or seconds when it does not go by the song.
     assert.deepEqual([await page.isVisible('#fx-delay-beats'), await page.isVisible('#fx-delay-seconds')], [true, false]);
     await page.uncheck('#fx-delay-sync');
@@ -189,7 +160,7 @@ test('Mix in the real app', async (t) => {
     await page.keyboard.press('F4');
     await now();
     assert.deepEqual(await page.locator('.card .chain small').allTextContents(), ['Low 0 dB, Mid 0 dB, High 0 dB', 'Threshold -18 dB, Ratio 8:1']);
-    await page.locator('.card .chain .add-effect >> visible=true').selectOption('reverb');
+    await pick(page.locator('.card .chain .add-effect >> visible=true'), 'reverb');
     await now();
     assert.deepEqual([await types(id), await status(), (await now()).mode], [['eq', 'compressor', 'reverb'], 'Added Reverb to Synth. Click it to change it in Mix', 'sound']);
     await page.locator('.card .chain .pick >> visible=true').nth(1).click();
@@ -201,7 +172,7 @@ test('Mix in the real app', async (t) => {
     await mix();
     const names = (name) => strip(name).locator('.chain .name').evaluateAll((all) => all.map((el) => el.getAttribute('aria-label')));
     assert.deepEqual([await names('Reverb'), await names('Delay'), await names('Master')], [['Reverb'], ['Delay'], ['Limiter']]);
-    await strip('Master').locator('.add-effect').selectOption('eq');
+    await pick(strip('Master').locator('.add-effect'), 'eq');
     await now();
     assert.deepEqual(await names('Master'), ['EQ', 'Limiter']);
     await rowOf('Master', 'Limiter').locator('.pick').click();
@@ -238,7 +209,7 @@ test('Mix in the real app', async (t) => {
     }, title);
     for (const [type, title, dx, dy, ids] of [['eq', 'Mid', 40, -30, ['midHz', 'mid']], ['eq', 'Low', 0, 25, ['low']], ['eq', 'High', 0, -25, ['high']], ['compressor', 'Threshold', -60, 0, ['threshold']],
       ['filter', 'Drag', -50, -30, ['cutoff', 'resonance']]]) {
-      await strip('Synth 2').locator('.add-effect').selectOption(type);
+      await pick(strip('Synth 2').locator('.add-effect'), type);
       await now();
       const usual = await last(), from = await handle(title), before = await undoSteps();
       await page.mouse.move(from.x, from.y);
@@ -258,7 +229,7 @@ test('Mix in the real app', async (t) => {
   await t.test('an effect\'s knob has a curve, which goes with the effect', async () => {
     await mix();
     const [{ id }] = (await song()).tracks;
-    await strip('Synth').locator('.add-effect').selectOption('filter');
+    await pick(strip('Synth').locator('.add-effect'), 'filter');
     await now();
     const [{ id: filter }] = await effects(id);
     await page.click('#fx-filter-cutoff', { button: 'right' });
@@ -279,7 +250,7 @@ test('Mix in the real app', async (t) => {
     // The returns and Master have none.
     await page.click('#mix-master-mix-volume', { button: 'right' });
     s = await now();
-    assert.deepEqual([s.mode, s.status], ['mix', 'Volume cannot be automated.']);
+    assert.deepEqual([s.mode, s.status], ['mix', 'The returns and Master have no automation curves.']);
   });
 
   // ---------- how loud it is ----------
@@ -321,12 +292,12 @@ test('Mix in the real app', async (t) => {
   await t.test('a compressor says how much it turns down, and so does the limiter, but not another effect', async () => {
     await mix();
     const down = () => page.textContent('#effect-down .value');
-    await strip('Drums').locator('.add-effect').selectOption('compressor');
+    await pick(strip('Drums').locator('.add-effect'), 'compressor');
     await page.focus('#fx-compressor-threshold');
     await page.keyboard.press('Home');
     await play();
     await page.waitForFunction(() => Number(/-([\d.]+)/.exec(document.querySelector('#effect-down .value').textContent)?.[1]) > 5);
-    await strip('Drums').locator('.add-effect').selectOption('eq');
+    await pick(strip('Drums').locator('.add-effect'), 'eq');
     await now();
     assert.equal(await page.isVisible('#effect-down'), false);
     await rowOf('Master', 'Limiter').locator('.pick').click();
@@ -344,12 +315,13 @@ test('Mix in the real app', async (t) => {
     await mix();
     const sounds = () => page.evaluate(() => window.AudioEditor.state.work.sounds.map(({ name, doc }) => [name, doc.chs[0].length]));
     const [, two] = (await song()).tracks;
-    assert.equal(await page.textContent('#render-note'), '0:08.000 before it rings out. All tracks are heard.');
+    assert.equal(await page.textContent('#render-note'), 'All tracks are heard.');
     await page.click('#render-loop');
     await page.click('#render-tracks');
     await page.evaluate((id) => window.WaveApp.changeSong('test', (s) => window.WaveSong.changeTrack(s, id, (track) => ({ mix: { ...track.mix, mute: true } }))), two.id);
     await now();
-    assert.equal(await page.textContent('#render-note'), '0:08.000, 2 sounds without Master. Not heard (mute and solo): Synth 2.');
+    assert.equal(await page.textContent('#render-note'), 'Not heard (mute and solo): Synth 2.');
+    assert.equal(await page.textContent('#render-size'), '0:08.000, 2 sounds without Master.');
     assert.deepEqual(await page.locator('#render-choices [aria-pressed="true"]').allTextContents(), ['Song', 'Loop', 'A sound per track']);
     await page.click('#btn-render');
     await page.waitForFunction(() => window.AudioEditor.state.mode === 'edit', null, { timeout: 30000 });
@@ -394,7 +366,7 @@ test('Mix in the real app', async (t) => {
       ['Synth', 'delay', { beats: ['0.75', 0.75], feedback: ['35 %', 0.35], mix: ['20 %', 0.2] }],
       ['Reverb', 'reverb', { decay: ['6 s', 6], size: ['90 %', 0.9], preDelay: ['40 ms', 0.04] }],
     ]) {
-      await strip(name).locator('.add-effect').selectOption(type);
+      await pick(strip(name).locator('.add-effect'), type);
       await now();
       for (const [id, [text, value]] of Object.entries(values)) {
         await page.focus(`#fx-${type}-${id}`);
@@ -416,7 +388,7 @@ test('Mix in the real app', async (t) => {
       await page.keyboard.press('Home');
       for (let i = 0; i < 4; i++) await page.keyboard.press('PageUp');
     }
-    await strip('Synth').locator('.add-effect').selectOption('eq');
+    await pick(strip('Synth').locator('.add-effect'), 'eq');
     await now();
     await page.focus('#fx-eq-lowCut');
     await page.keyboard.press('Enter');
@@ -481,8 +453,7 @@ test('Mix in the real app', async (t) => {
     await mix();
     const where = () => page.evaluate(() => ['mix-ends', 'mix-side', 'render-panel', 'btn-render'].map((id) => { const { x, y, width } = document.getElementById(id).getBoundingClientRect(); return [x, y, width]; }));
     const before = await where();
-    await page.evaluate(() => window.WaveApp.changeSong('test', (s) => { let next = s; while (next.tracks.length < 32) next = window.WaveSong.addTrack(next, 'synth').song; return next; }));
-    await now();
+    await grow(32);
     assert.deepEqual(await where(), before);
     assert.equal(await page.locator('.strip').count(), 35);
     const inView = () => page.evaluate(() => { const box = document.getElementById('mix-tracks').getBoundingClientRect(), one = document.querySelector('.strip.chosen').getBoundingClientRect(); return one.left >= box.left - 1 && one.right <= box.right + 1; });
@@ -490,7 +461,7 @@ test('Mix in the real app', async (t) => {
     await now();
     assert.equal(await inView(), true);
     // No strip is any narrower, and every effect's panel is in its place.
-    assert.deepEqual(await page.evaluate(() => [...new Set([...document.querySelectorAll('.strip')].map((el) => el.getBoundingClientRect().width))]), [128]);
+    assert.deepEqual(await page.evaluate(() => [...new Set([...document.querySelectorAll('.strip')].map((el) => el.getBoundingClientRect().width))]), [124]);
     for (const type of await page.evaluate(() => window.WaveEffects.TYPES)) {
       await page.evaluate((what) => {
         const { WaveApp: App, WaveEffects } = window;

@@ -115,6 +115,7 @@
     octaveUp: COMPOSE_KEYS.octaveUp,
     nextTrack: { ...COMPOSE_KEYS.nextTrack, does: 'The next strip' },
     previousTrack: { ...COMPOSE_KEYS.previousTrack, does: 'The strip before' },
+    toEffect: { keys: ['F6'], does: 'The keyboard to the knobs of the chosen effect, or back to it in its strip' },
     closeMenu: SOUND_KEYS.closeMenu,
   };
 

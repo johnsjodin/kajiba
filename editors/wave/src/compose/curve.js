@@ -6,7 +6,7 @@
   'use strict';
 
   const App = WaveApp;
-  const { $, state, write, titled, make, setStatus, song, at, step, length, track, isKit, pattern, visit, changeSong, tryChange, keepChange, dropChange, wideLane, colour, dpr, headY, perTickY, tickAtY, shownTick, rowAt,
+  const { $, state, write, titled, cutName, make, setStatus, song, at, step, length, track, isKit, pattern, visit, changeSong, tryChange, keepChange, dropChange, wideLane, colour, dpr, headY, perTickY, tickAtY, shownTick, rowAt,
     isRecording, numberBox } = App;
   const { targetOf, pointsOf } = WaveAutomation;
   const { PPQ } = EngineScore;
@@ -59,10 +59,7 @@
   const yOf = (tick) => headY() + (tick - shownTick()) * perTickY();
   const spotOf = ({ target }, { tick, value }) => [xOf(WaveAutomation.placeOf(target, value)), yOf(tick)];
   // Those that are played. One after the pattern's end, which has been made shorter, is not shown.
-  const shownPoints = (about) => {
-    const all = points(about), count = WaveAutomation.countBefore(all, length());
-    return count === all.length ? all : all.slice(0, count);
-  };
+  const shownPoints = ({ pattern: p, track: t, id }) => WaveAutomation.playedOf(song(), p, t, id);
   const MOST_DRAWN = 1000; // points: more than that in view cannot be told apart, and only the line is seen
 
   // Which of them are between two heights: from the first up to the second.
@@ -169,15 +166,19 @@
     return near < 0 ? -1 : from + near;
   }
   const valueAt = ({ control }, x) => WaveKnobs.valueAt(control.knob, placeAt(x));
-  const isInside = (tick) => tick >= 0 && tick < length();
+  // The upper half of a point on the first row lies above the pattern.
+  const isInside = (tick) => tick >= -step() / 2 && tick < length();
+  // The nearest row (or with `free` the tick itself), which is never past the last one.
+  const rowNear = (tick, free) => Math.max(0, Math.min(free ? length() - 1 : WaveCompose.rowFrom(length() - 1, 0, step(), length()), WaveNotes.roundTo(tick, step(), free)));
 
   canvas.addEventListener('pointerdown', (ev) => {
     if (state.busy || drag) return;
-    const { offsetX: x, offsetY: y } = ev, about = subject(), from = points(about), here = hitAt(x, y, about);
+    const { offsetX: x, offsetY: y } = ev, pressed = hitAt(x, y); // as it is seen
     App.endTake();
     keepChange();
-    closePointBox();
+    closePointBox(); // what has been typed there is used, and from here on this is about the points as they are then
     setByKeys(false);
+    const about = subject(), from = points(about), here = pressed >= 0 ? pressed : hitAt(x, y, about);
     if (ev.button === 2 && here >= 0) changePoints('Remove point', about, WaveAutomation.remove(from, here));
     if (ev.button !== 0) return;
     const tick = tickAtY(y);
@@ -189,7 +190,7 @@
       visit({ point: here });
       return;
     }
-    const out = WaveAutomation.add(from, Math.min(length() - 1, WaveNotes.roundTo(tick, step(), ev.altKey)), valueAt(about, x));
+    const out = WaveAutomation.add(from, rowNear(tick, ev.altKey), valueAt(about, x));
     tryPoints('Add point', about, out);
     if (points(about).length !== out.points.length) return; // there are too many
     drag = { id: ev.pointerId, about, label: 'Add point', base: out.points, at: out.at, dx: 0, dy: 0, x, y, moved: false };
@@ -372,7 +373,7 @@
   // The settings to choose from, with a mark where there is a curve: a full one when it is in this pattern.
   let listed = '';
   function showChoices({ id }) {
-    const curves = WaveAutomation.idsOf(song(), at().track), here = new Set(Object.keys(pattern().automation[at().track] || {}));
+    const curves = WaveAutomation.idsOf(song(), at().track), here = new Set(WaveAutomation.idsIn(song(), at().pattern, at().track));
     const pad = isKit() ? WaveSong.padsOf(track())[at().key].id : null;
     const groups = WaveControls.automatable(track(), { pad, curves: [...curves, id] });
     const now = JSON.stringify(groups.map(({ of, controls }) => [of, ...controls.map((one) => [one.id, one.name, here.has(one.id), curves.includes(one.id)])]));
@@ -385,6 +386,8 @@
       }));
     }
     list.value = id;
+    // Which part of the sound, which drum or which effect it is in: many have settings with the same name.
+    cutName($('curve-of'), groups.find(({ controls }) => controls.some((one) => one.id === id)).of);
   }
 
   function showCurve() {

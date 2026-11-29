@@ -63,7 +63,7 @@
     const meter = make('div', 'levels', { title: 'How loud the left and the right side are now. The top of the line is +12 dB, as for the volume, and the mark is 0 dB' });
     for (let side = 0; side < 2; side++) {
       const bar = make('span', '');
-      bar.append(make('i', ''), make('b', ''));
+      bar.append(make('i', ''), make('b', '', { hidden: true }));
       meter.append(bar);
     }
     meters.set(strip, [...meter.children].map((bar) => ({ level: bar.children[0], held: bar.children[1], now: 0, top: 0, until: 0 })));
@@ -97,7 +97,7 @@
       head.append(names);
       names.addEventListener('click', () => visit({ strip: isTrack(strip) ? null : strip, effect: null, ...(isTrack(strip) ? { track: strip } : {}) }));
       if (isTrack(strip)) names.addEventListener('dblclick', () => App.setMode('sound'));
-      const { el: effects, show: showEffects } = effectChain(() => strip, { add: '+ Effect' });
+      const { el: effects, show: showEffects } = effectChain(() => strip, { add: 'Effect' });
       onShow(showEffects);
       const sends = isTrack(strip)
         ? settingRow('knobs small', ...['sends.reverb', 'sends.delay'].map((id) => knob('strip', id, { small: true, ...specOf(strip, id) })))
@@ -142,6 +142,7 @@
     } catch (err) {
       App.setStatus('It could not be remembered: ' + err.message, true);
     }
+    for (const both of meters.values()) for (const one of both) showHeld(one);
   });
 
   const decibels = (level) => (level > 0 ? 20 * Math.log10(level) : -Infinity);
@@ -195,11 +196,22 @@
     const set = (el, transform) => { if (el.style.transform !== transform) el.style.transform = transform; };
     set(one.level, `scaleY(${heightOf(one.now).toFixed(3)})`);
     one.level.parentNode.classList.toggle('over', one.top > 1);
-    one.held.hidden = !holds.checked || one.top === 0;
-    if (!one.held.hidden) one.held.style.bottom = (100 * heightOf(one.top)).toFixed(1) + '%';
+    showHeld(one);
+  }
+  function showHeld({ held, top }) {
+    held.hidden = !holds.checked || top === 0;
+    if (!held.hidden) held.style.bottom = (100 * heightOf(top)).toFixed(1) + '%';
   }
 
   // ---------- showing it all ----------
+
+  // Where nothing is turned, the wheel rolls the strips. What is typed over one of them is used, since it would not go with it.
+  tracks.addEventListener('wheel', (ev) => {
+    if (ev.ctrlKey || ev.shiftKey || ev.deltaX) return; // the browser rolls them itself
+    ev.preventDefault();
+    tracks.scrollLeft += ev.deltaY;
+  }, { passive: false });
+  tracks.addEventListener('scroll', () => App.endTyped(true));
 
   let revealed = null;
   function reveal() {
@@ -232,7 +244,7 @@
     if (!endTurn(false) && !dropSlide()) silence();
   }
 
-  const MIX_DOES = { ...App.SOUND_DOES, nextTrack: () => stripBy(1), previousTrack: () => stripBy(-1) };
+  const MIX_DOES = { ...App.SOUND_DOES, nextTrack: () => stripBy(1), previousTrack: () => stripBy(-1), toEffect: () => App.toEffect(true) };
 
   Object.assign(App, { stripNow, showMix, showLevels, escapeMix, MIX_DOES });
 })();

@@ -41,7 +41,7 @@
   // What it has in something new.
   function usualOf(group, id, { strip, effect }) {
     if (group === 'strip') return 0;
-    if (group === 'effect') return WaveEffects.usual(WaveEffects.typeOf(song(), strip, effect))[id];
+    if (group === 'effect') return WaveEffects.usual(WaveEffects.typeOf(song(), strip, effect), strip)[id];
     return WaveControls.usualOf(track().kind, group, id);
   }
 
@@ -208,7 +208,7 @@
   // A control as something that can be turned: { id (its element's), name, knob, does, called() (its whole name), now()
   // (its value, or undefined), usual(), put(change, where, value) }, with changeSong or tryChange. And isOff(), when it can be off,
   // and curve(), its automation curve as { track, id } (or null when it can have none). where() gives what it is about: what is
-  // chosen, unless something else is given. One that is not in the table is given with its { name, knob, does,
+  // chosen, unless something else is given, and inTrack() whether that is a track. One that is not in the table is given with its { name, knob, does,
   // full (see controlOf), element } too.
   function turnOf(group, id, { where = chosen, ...given } = {}) {
     const { name, knob, does, full, element } = given.name ? given : { ...WaveControls.controlOf(group, id), element: WaveControls.elementOf(group, id) };
@@ -218,6 +218,7 @@
       now: () => valueOf(group, id, where()),
       usual: () => usualOf(group, id, where()),
       put: (change, from, value) => setValue(change, name + ' of ' + ownerOf(group, from), from, group, id, value),
+      inTrack: () => trackIn(group, where()) !== null,
       curve() {
         const in1 = trackIn(group, where()), which = in1 && WaveControls.curveId(WaveSong.trackOf(song(), in1), group, id, where());
         return which ? { track: in1, id: which } : null;
@@ -235,14 +236,16 @@
   // What one does with one of them is one undo step, and nothing that is done with another is part of it.
   // Gives { set, say (what it is called now) }.
   function turns(el, turn) {
-    const { id, name, knob, does, called, now, usual, put, curve = () => null } = turn;
+    const { id, name, knob, does, called, now, usual, put, curve = () => null, inTrack = () => true } = turn;
     const set = (value, where = turn.where()) => {
       if (!state.busy) put((label, fn) => tryChange(label, fn, {}, JSON.stringify([id, where])), where, value);
     };
     const step = (way, page) => { if (now() !== undefined) set(WaveKnobs.stepped(knob, now(), way, page)); };
     el.addEventListener('wheel', (ev) => {
-      ev.preventDefault();
       ev.stopPropagation();
+      const strips = el.closest('#mix-tracks');
+      if (ev.shiftKey && strips && strips.scrollWidth > strips.clientWidth) return; // it rolls the strips
+      ev.preventDefault();
       step(ev.deltaY < 0 ? 1 : -1, ev.shiftKey);
       keepSoon();
     }, { passive: false });
@@ -269,7 +272,7 @@
       const which = curve();
       if (state.busy || isTurning()) return;
       if (which) App.automate(which.track, which.id);
-      else setStatus(name + ' cannot be automated.');
+      else setStatus(inTrack() ? name + ' cannot be automated.' : 'The returns and Master have no automation curves.');
     });
     const say = (value) => {
       const text = WaveKnobs.textOf(knob, value), which = curve(), said = which ? curvedIn(which.track, which.id) : '';
@@ -402,11 +405,12 @@
 
   // ---------- pictures ----------
 
-  // A picture of a curve, as wide as its card. `marks` are [how far across (0 to 1), a text], and `isOff` gives whether it
+  // A picture of a curve, as wide as its card. `marks` are [how far across (0 to 1), a text], `above` is a text at the top,
+  // `guide` is a line to compare the curve with ([[x, y]]), and `isOff` gives whether it
   // is of something that is not heard now. `draw` gives { curve, handles: { name: [x, y] } (if any), low, area } (curves.js), and is
   // only asked when `from()`, what it depends on, has changed. `drags` is { handle: [its hover text,
   // start] }, where start(where, the width) gives what draggable's does.
-  function picture(height, from, draw, { drags = {}, marks = [], isOff = () => false } = {}) {
+  function picture(height, from, draw, { drags = {}, marks = [], above = '', guide = null, isOff = () => false } = {}) {
     let width = 0;
     const svg = shape('svg', { class: 'picture', height, 'aria-hidden': 'true' });
     const area = shape('path', { class: 'area' }), line = shape('path', { class: 'line' });
@@ -415,7 +419,9 @@
       el.textContent = text;
       return el;
     });
-    svg.append(area, line, ...texts);
+    const beside = shape('path', { class: 'guide' }), top = shape('text', { class: 'mark', x: 10, y: 18 });
+    top.textContent = above;
+    svg.append(area, ...(guide ? [beside] : []), line, ...texts, ...(above ? [top] : []));
     const dots = new Map(Object.entries(drags).map(([name, [title, start]]) => {
       const dot = shape('circle', { class: 'handle', r: 7 }), said = shape('title');
       said.textContent = title;
@@ -439,6 +445,7 @@
       const { curve, handles = {}, low = 0, filled = true } = draw(), margin = 8; // as in cards.js
       const path = WaveCurves.pathOf(curve, width, height, { low, margin });
       line.setAttribute('d', path);
+      if (guide) beside.setAttribute('d', WaveCurves.pathOf(guide, width, height, { low, margin }));
       area.setAttribute('d', filled ? WaveCurves.areaOf(path, width, height) : '');
       marks.forEach(([place], i) => texts[i].setAttribute('x', String(Math.round(place * width))));
       for (const [name, [x, y]] of Object.entries(handles)) {

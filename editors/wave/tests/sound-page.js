@@ -3,7 +3,7 @@
 const composePage = require('./compose-page.js');
 
 module.exports = function soundPage(page) {
-  const { now, fresh } = composePage(page);
+  const { now, fresh, pick } = composePage(page);
   const track = () => page.evaluate(() => window.WaveApp.track());
   const at = () => page.evaluate(() => window.WaveApp.at());
   const pads = () => page.evaluate(() => window.WaveSong.padsOf(window.WaveApp.track()));
@@ -29,5 +29,5 @@ module.exports = function soundPage(page) {
     await page.mouse.up();
     await now();
   };
-  return { now, fresh, track, at, pads, undoSteps, sound, open, middle, grab };
+  return { now, fresh, pick, track, at, pads, undoSteps, sound, open, middle, grab };
 };

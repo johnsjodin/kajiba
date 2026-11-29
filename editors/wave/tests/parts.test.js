@@ -135,8 +135,8 @@ test('what a track is silent for', () => {
   const label = (s, id, open) => Parts.missingLabel(Song.trackOf(s, id), open);
   assert.deepEqual([label(song, 1, []), label(song, kit, [sound(3)]), label(none, kit, [sound(3)]), label(song, kit, [])], ['', '', '1 drum has no sound', '2 drums have no sound']);
   assert.deepEqual([label(song, sampler, [sound(3)]), label(song, sampler, []), label(empty.song, empty.id, [])], ['1 sound is missing', 'No sound', 'No sound']);
-  assert.equal(Parts.missingInSong(none, [sound(3)]), 'Drums (Kick), Strings');
-  assert.equal(Parts.missingInSong(song, [sound(3), sound(5)]), '');
+  assert.deepEqual(Parts.missingInSong(none, [sound(3)]), ['Drums (Kick)', 'Strings']);
+  assert.deepEqual(Parts.missingInSong(song, [sound(3), sound(5)]), []);
 });
 
 test('another sound in a pad or a zone is played from its start to its end', () => {

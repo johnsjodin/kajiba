@@ -110,10 +110,13 @@
     for (const [row, buttons] of Object.entries(ROWS)) for (const [value, id] of Object.entries(buttons)) press($(id), value === now[row]);
     $('render-song').disabled = !song().order.length;
     const { each } = options, count = WaveRendering.jobsOf(song(), '', options).length;
-    const length = Clock.format(WaveRendering.lengthOf(song(), options.pattern), WaveRendering.RATE) + (options.end === 'ring' ? ' before it rings out' : '');
-    const note = length + (each ? ', ' + count + (count === 1 ? ' sound' : ' sounds') + ' without Master' : '') + '. ' + WaveRendering.noteOf(song(), options, WaveParts.missingInSong(song(), state.work.sounds));
-    write($('render-note'), note);
-    titled($('render-note'), WaveSong.silent(song()).join(', '));
+    const length = Clock.format(WaveRendering.lengthOf(song(), options.pattern), WaveRendering.RATE) + (options.end === 'ring' ? ', and then it rings out' : '');
+    const size = length + (each ? ', ' + count + (count === 1 ? ' sound' : ' sounds') + ' without Master' : '') + '.';
+    const { short, whole } = WaveRendering.noteOf(song(), options, WaveParts.missingInSong(song(), state.work.sounds));
+    write($('render-size'), size);
+    write($('render-note'), short);
+    titled($('render-note'), whole);
+    titled($('render-song'), song().order.length ? 'The whole song' : 'There is nothing in the song yet. Add patterns to it in Compose');
   }
 
   // Part of updateUi(): the buttons that play are there in every mode.

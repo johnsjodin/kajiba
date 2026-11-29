@@ -59,7 +59,6 @@
 
   // Starts playing, once the engine is there. `options` are the engine's (the metronome and the count-in).
   async function playSong(options = {}) {
-    App.keepChange();
     const mine = { order: null };
     now = mine;
     showPlaying();

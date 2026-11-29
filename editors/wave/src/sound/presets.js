@@ -305,8 +305,8 @@
   function isChanged() {
     const one = track(), entry = presetOf(one), instrument = entry ? instrumentOf(one.kind, entry) : null;
     if (!instrument) return false;
-    if (!asked || asked[0] !== one.instrument || asked[1] !== instrument) {
-      asked = [one.instrument, instrument];
+    if (!asked || asked[0] !== one.instrument || asked[1] !== one.effects || asked[2] !== instrument) {
+      asked = [one.instrument, one.effects, instrument];
       answer = !WavePresets.isAs(one, instrument);
     }
     return answer;

@@ -20,7 +20,7 @@ test('using the presets', async (t) => {
   await page.waitForFunction(() => window.AudioEditor);
   await page.evaluate(() => window.AudioEditor.ready);
   await sizePage(app, page);
-  const { now, track, at, pads, undoSteps, sound, open, middle, grab } = soundPage(page);
+  const { pick, now, track, at, pads, undoSteps, sound, open, middle, grab } = soundPage(page);
   const { rows, chosen, row, isThere, focused, status, said, steps, saveAs } = presetPage(page);
 
   const CUTOFF = '#set-voice-filter-cutoff';
@@ -263,7 +263,7 @@ test('using the presets', async (t) => {
     const count = (await ids()).length;
 
     await page.selectOption('#zone-sound', String(mp3.id));
-    await page.selectOption('#zone-add', String(louder));
+    await pick('#zone-add', String(louder));
     await saveAs('From real');
     await said('Saved From real, with its 2 sounds');
     await grab('#set-voice-volumeEnvelope-attack', 0, -30);
@@ -314,7 +314,7 @@ test('using the presets', async (t) => {
       if (fs.existsSync(path.join(saved, 'sampler', 'own ' + i))) continue;
       for (const n of [1, 2]) await page.evaluate(([called, f]) => window.AudioEditor.setDoc([Float32Array.from({ length: 5000 }, (_, k) => 0.5 * Math.sin(k / f))], 44100, called, { show: false }), [`${i}-${n}.wav`, 5 * i + n]);
       await page.selectOption('#zone-sound', { label: i + '-1.wav' });
-      await page.selectOption('#zone-add', { label: i + '-2.wav' });
+      await pick('#zone-add', { label: i + '-2.wav' });
       await saveAs('own ' + i);
       await said('Saved own ' + i);
     }

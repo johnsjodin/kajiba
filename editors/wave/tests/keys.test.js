@@ -141,8 +141,9 @@ test('the page does something with every action in the table', () => {
   // The modes and the song are the same in every mode, and what Compose does is in its own list.
   const modes = namesIn(app, 'MODE_KEYS');
   assert.deepEqual(modes, ['modeEdit', 'modeCompose', 'modeSound', 'modeMix', 'playSong']);
-  // What Sound does is some of what Compose does, and Mix has the same keys.
-  assert.deepEqual(Object.keys(MIX_KEYS).sort(), Object.keys(SOUND_KEYS).filter((name) => name !== 'menuPreset').sort());
+  // What Sound does is some of what Compose does, and Mix has the same keys and one more.
+  assert.deepEqual(Object.keys(MIX_KEYS).sort(), [...Object.keys(SOUND_KEYS).filter((name) => name !== 'menuPreset'), 'toEffect'].sort());
+  assert.match(read('mix'), /\btoEffect: \(\) => App\.toEffect\(true\)/);
   const shared = [.../const SHARED = \[([^\]]*)\]/.exec(compose)[1].matchAll(/'(\w+)'/g)].map((m) => m[1]);
   assert.deepEqual(shared.slice().sort(), Object.keys(SOUND_KEYS).filter((name) => ![...files, ...modes, ...Object.keys(Keys.COMMON), ...Object.keys(Keys.MENUS), 'closeMenu'].includes(name) && !/^menu[A-Z]/.test(name)).sort());
   const does = namesIn(compose, 'DOES');

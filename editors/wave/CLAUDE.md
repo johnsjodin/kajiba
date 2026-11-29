@@ -53,6 +53,7 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   - `src/shell/base.js`: läget (`state`; `doc`, `history`, `sel` och de andra fälten är det visade ljudets),
     statusraden, menyerna, det alla använder (`showItems` gör rader en gång och ändrar dem sedan, så att inget
     flyttar sig). `src/shell/modes.js`: lägena. `src/shell/rows.js`: listornas rader (val, pilar, drag).
+    `src/shell/pick.js`: en knapp med en lista att lägga till från (**aldrig en `<select>` som gör något direkt**: där väljer varje pil).
     `src/shell/projects.js`: spara och öppna projekt.
   - `src/edit/`: Edit. `doc.js` (ljudet, historiken, hur en ändring görs), `screen.js` (vågformen, vyn, musen),
     `player.js` (uppspelning, Preview), `files.js` (öppna, exportera), `controls.js` (`updateUi`), `tools.js`
@@ -83,7 +84,7 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
     Play. Det rösterna spelar växlar mellan två färdiga kopior, så inget skapas medan den spelar. En effekt rör sig högst `LEAP` per block.
   - **Allt som minns något nollställs i `reset()`**, också det som sätts varje block (`vowelShift`). Testerna spelar om låten från olika ställen och jämför med Render.
   - **Mät i appen, aldrig bara i node:** en syntändring var lika snabb i node men 2,6 gånger långsammare i appen.
-    `node tools/engine-load.js` i Kajibas rot efter varje ändring i motorn (värsta låtarna på högst 50 % av realtid).
+    `node tools/engine-load.js` i Kajibas rot efter varje ändring i motorn (värsta låtarna på högst 50 % av realtid, och inga avbrott, inte heller medan en ratt vrids).
   - **En ändring som inte ska höras ändrar inget sampel:** `node tools/engine-prints.js save` före och `check` efter.
   - **Inspelade ljud** görs klara i Workern (`recorded.js`, `prepare`) innan ljudtråden får dem, i flera storlekar.
 - `vendor/lame.min.js`: lamejs 1.2.1 (LGPL-3.0) för MP3. Enda beroendet; exporterar inget i node.
@@ -129,7 +130,10 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   Crossfade), så att hjul, tangenter, dubbelklick, Escape och skrivna värden fungerar likadant, och heter något eget (`fullName`).
 - **Ett reglage kan gälla något annat än det valda:** `turnOf(grupp, id, { where })`, där grupperna också är `strip` och `effect`. Allt det gör går till `where()` där det började.
   En ny inställning i en effekt är en rad i `effects.js`, med en ratt, en post i hjälpen (testet visar vad som saknas) och vid behov en bild.
-- **En kurva hör till ett reglages id.** Det som tar bort en trumma, en effekt eller ett spår går genom `pruned` (`automation.js`), och en renumrering genom `renamed`.
+- **En ändring medan låten spelar skickar hela låten**, så `TrackStrip` jämför och rör bara det som ändrats, och en kurva fortsätter där den är (`bind`). Ett nytt
+  minne i en remsa måste klara det: testet skickar samma låt före varje block och kräver samma sampel.
+- **Ett test med kurvor använder en kontrollerad låt** (`soundOf`), annars finns inte inställningarna och kurvorna gör inget (`targetOf`).
+- **En kurva hör till ett reglages id.** Allt som kan ha en kurva har ett reglage (`tests/controls.test.js`). Punkter efter mönstrets slut sparas men räknas aldrig (`playedOf`). Det som tar bort en trumma, en effekt eller ett spår går genom `pruned` (`automation.js`), och en renumrering genom `renamed`.
 - **En rapport från motorn säger vad den gäller** (`turn` för Play, `choice` för den effekt som bevakas). Det som gäller något äldre visas inte.
 - **Medan det spelar visas bara det som ändras** (`drawCompose`: i Compose bilden, i Sound `showPlayed`), aldrig alla reglage. Ett minne av
   vad som visas skrivs där det ritas, som all visning går genom, annars hoppas en ritning över.
@@ -140,6 +144,7 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   nivåer. Att ladda en ändrar aldrig noter eller slag, och inget slag försvinner.
 - **En samplers tangenter** delas ut efter grundtonerna tills man själv valt From eller to (`isSpread` i `parts.js`).
 - **En rad med knappar där en är vald är ett tabbstopp med pilar** (`arrows` och `press`).
+- **Allt Edit spelar går genom `bufferOf`** (`Play.heard`: högst ±1), eftersom ett ljud kan vara långt över full nivå (Render utan limiter).
 - **Listening volume** (`shell/listen.js`) är sist, för allt som hörs: ny uppspelning kopplas till `listenGain()` (Edit)
   eller går genom `live`, aldrig direkt till högtalarna. Den är aldrig i en fil, och inget i en fil kan ändra den.
 - **Uppspelningen:** motorn har låten och räknar själv. Sidan skickar bara det som ändrats (`sendSong`). Varje
@@ -276,8 +281,8 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
 - `tests/wave.e2e.test.js` startar den riktiga appen (`launch()` ur `tests/helpers/app.js`, sedan
   `page.click('#open-wave')`), laddar ett ljud med `window.AudioEditor.setDoc(...)`, trycker tangenter
   och läser `AudioEditor.state`.
-- `tests/compose.e2e.test.js`, `drums.e2e.test.js`, `sound.e2e.test.js`, `sound-use.e2e.test.js`, `automation.e2e.test.js` och `mix.e2e.test.js` provar lägena med riktig mus och riktiga tangenter
-  (hjälpen i `tests/compose-page.js` och `tests/sound-page.js`). Förinställningarna har `presets.e2e.test.js` och `presets-use.e2e.test.js` (hjälpen i `tests/preset-page.js`), i testappens egen inställningsmapp. Efter ett musklick släpps fokus en tick senare: vänta med `now()`. `spot(tangent, tick)` ger platsen
+- `tests/compose.e2e.test.js`, `drums.e2e.test.js`, `sound.e2e.test.js`, `sound-use.e2e.test.js`, `automation.e2e.test.js`, `mix.e2e.test.js` och `mix-use.e2e.test.js` provar lägena med riktig mus och riktiga tangenter
+  (hjälpen i `tests/compose-page.js`, `sound-page.js` och `mix-page.js`). Förinställningarna har `presets.e2e.test.js` och `presets-use.e2e.test.js` (hjälpen i `tests/preset-page.js`), i testappens egen inställningsmapp. Efter ett musklick släpps fokus en tick senare: vänta med `now()`. `spot(tangent, tick)` ger platsen
   på sidan, `window.WaveApp` läser låten (`song()`, `notes()`, `at()`). Vänta på det som ska hända, aldrig på antal
   bildrutor: Johns skärm ritar 165 i sekunden. Testappar är tysta.
 - `tests/project.e2e.test.js` provar filer och projekt i appen: en egen projektmapp i temp, dialogerna

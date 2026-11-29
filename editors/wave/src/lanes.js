@@ -102,11 +102,11 @@
   function cutTo(name, room, widthOfText) {
     if (widthOfText(name) <= room) return name;
     const [first, last] = nameParts(name);
-    for (let n = first.length - 1; n > 0; n--) {
+    for (let n = first.length - 1; n > 2; n--) {
       const cut = first.slice(0, n) + '…' + last.slice(-2);
       if (widthOfText(cut) <= room) return cut;
     }
-    // Its start at least. A single letter would look as the key that plays it.
+    // With less room than that, only its start: T…gh is no word. A single letter would look as the key that plays it.
     for (let n = Math.min(name.length - 1, 12); n > 1; n--) if (widthOfText(name.slice(0, n) + '…') <= room) return name.slice(0, n) + '…';
     return '';
   }

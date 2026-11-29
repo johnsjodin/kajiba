@@ -15,7 +15,7 @@
   const { zonesOf } = need('WaveParts', './parts.js');
   const { reach } = need('WaveNotes', './notes.js');
   const { firstFor } = need('WaveTyping', './typing.js');
-  const { targetOf, pointsOf } = need('WaveAutomation', './automation.js');
+  const { targetOf, playedOf } = need('WaveAutomation', './automation.js');
   const { MAIN } = need('WaveKnobs', './knobs.js');
   const { RETURNS, typeOf } = need('WaveEffects', './effects.js');
 
@@ -63,7 +63,7 @@
     if (next.strip !== 'master' && !Object.hasOwn(RETURNS, String(next.strip))) next.strip = null;
     if (!typeOf(song, stripAt(next), next.effect)) next.effect = null;
     if (!('point' in change) && (moved || next.curves !== at.curves)) next.point = null;
-    if (next.point !== null && next.point >= pointsOf(song, next.pattern, next.track, curveOf(song, next)).length) next.point = null;
+    if (next.point !== null && next.point >= playedOf(song, next.pattern, next.track, curveOf(song, next)).length) next.point = null;
     return next;
   }
 

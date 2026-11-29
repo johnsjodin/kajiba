@@ -116,12 +116,12 @@ test('automation in the real app', async (t) => {
     await page.click('#btn-add-drums');
     await now();
     list = await options();
-    assert.deepEqual(list.map(([of]) => of), ['Mix', 'Whole kit', 'Kick']);
+    assert.deepEqual(list.map(([of]) => of), ['Mix', 'Whole kit', ...['Body', 'Noise and metal', 'Click', 'Filter', 'Drive', 'Volume envelope', 'Pitch', 'Output'].map((part) => 'Kick, ' + part)]);
     const snare = await page.evaluate(() => { const { WaveApp: App, WaveSong } = window; return WaveSong.padsOf(App.track())[1].id; });
     await set([{ tick: 0, value: 2 }], `instrument.drums.pads.${snare}.tune`);
     await now();
     list = await options();
-    assert.deepEqual([list.map(([of]) => of), list[3]], [['Mix', 'Whole kit', 'Kick', 'Snare'], ['Snare', '● Tune, Pitch']]);
+    assert.deepEqual([list.length, list.at(-1)], [11, ['Snare, Pitch', '● Tune']]);
     await page.keyboard.press('Control+Tab');
     await now();
     assert.equal(await page.inputValue('#curve-control'), 'mix.pan');
@@ -385,7 +385,8 @@ test('automation in the real app', async (t) => {
     await page.keyboard.press('Enter');
     await now();
     assert.equal(await page.isVisible('#point-box'), true);
-    assert.ok(await page.evaluate(() => [...document.querySelectorAll('#point-box button')].every((el) => el.getBoundingClientRect().right < document.getElementById('point-box').getBoundingClientRect().right - 8 && el.getBoundingClientRect().height < 34)));
+    assert.ok(await page.evaluate(() => [...document.querySelectorAll('#point-box button')].every((el) => el.getBoundingClientRect().right < document.getElementById('point-box').getBoundingClientRect().right - 8 && el.getBoundingClientRect().height < 34)
+      && document.getElementById('btn-point-delete').getBoundingClientRect().top === document.getElementById('btn-curve-delete').getBoundingClientRect().top));
     await page.click('#btn-curve-delete');
     await now();
     assert.deepEqual([await points(), await undoSteps(), await page.isVisible('#point-box'), await status()], [[], steps + 1, false, 'Removed the curve for Cutoff in Pattern. Undo brings it back (Ctrl+Z)']);
@@ -419,6 +420,123 @@ test('automation in the real app', async (t) => {
     await page.mouse.move(box.x + 10, box.y + box.height / 2 + 100);
     await now();
     assert.equal(await page.evaluate(() => document.getElementById('curve').style.cursor), 'move');
+  });
+
+  await t.test('what is typed for a point is used, and then the click is done, each as one step', async () => {
+    const first = { tick: 0, value: 632 }, second = { tick: 4 * STEP, value: 2000 };
+    const acts = {
+      'a click on an empty place': async () => { await click(8 * STEP, 0.3); },
+      'the other one is dragged': async () => { await drag([4 * STEP, await place(2000)], [6 * STEP, 0.4]); },
+      'the other one is removed': async () => { await click(4 * STEP, await place(2000), { button: 'right' }); },
+      'it is dragged itself': async () => { await drag([0, await place(632)], [2 * STEP, 0.3]); },
+    };
+    const place = (value) => page.evaluate((v) => window.WaveKnobs.placeOf('cutoff', v), value);
+    for (const [name, act] of Object.entries(acts)) {
+      await withLane();
+      await set([first, second]);
+      await now();
+      const steps = await undoSteps();
+      await page.evaluate(() => window.WaveApp.visit({ point: 0 }));
+      await page.focus('#curve');
+      await page.keyboard.press('Enter');
+      await page.fill('#point-value', '5 kHz');
+      await act();
+      await now();
+      assert.deepEqual([await undoSteps(), await page.isVisible('#point-box')], [steps + 2, false], name);
+      if (name === 'it is dragged itself') assert.deepEqual([(await ticks())[0], (await points()).length], [2 * STEP, 2], name);
+      else assert.equal((await points())[0].value, 5000, name);
+      assert.notDeepEqual(await points(), [{ ...first, value: 5000 }, second], name);
+      await page.keyboard.press('Control+Z');
+      await now();
+      assert.deepEqual(await points(), [{ ...first, value: 5000 }, second], name + ', and undo');
+    }
+    // A press in the grid closes the box too.
+    await page.focus('#curve');
+    await page.keyboard.press('Enter');
+    await page.evaluate(() => window.WaveApp.visit({ point: 0 }));
+    const grid = await page.locator('#grid').boundingBox();
+    await page.mouse.click(grid.x + 400, grid.y + grid.height / 2 + 150);
+    await now();
+    assert.equal(await page.isVisible('#point-box'), false);
+  });
+
+  await t.test('a point is always on a row, also from the upper half of the first one and the lower half of the last', async () => {
+    await withLane();
+    const y = async (tick) => (await spot(tick, 0.5)).y, { x } = await spot(0, 0.5);
+    const cursor = () => page.evaluate(() => document.getElementById('curve').style.cursor);
+    await page.mouse.move(x, (await y(0)) - 4);
+    await now();
+    assert.equal(await cursor(), 'crosshair');
+    await page.mouse.click(x, (await y(0)) - 4);
+    await now();
+    assert.deepEqual(await ticks(), [0]);
+    await page.mouse.click(x + 30, (await y(-STEP)) - 4);
+    await now();
+    assert.deepEqual(await ticks(), [0], 'but not far above it');
+    await page.keyboard.press('End');
+    await now();
+    const last = 16 * 960 - STEP;
+    await page.mouse.click(x, (await y(last)) + 0.8 * ((await y(last + STEP)) - (await y(last))));
+    await now();
+    assert.deepEqual(await ticks(), [0, last]);
+    await page.keyboard.down('Alt');
+    await page.mouse.click(x + 20, (await y(last)) + 0.8 * ((await y(last + STEP)) - (await y(last))));
+    await page.keyboard.up('Alt');
+    await now();
+    assert.ok((await ticks())[2] > last && (await ticks())[2] < 16 * 960);
+  });
+
+  await t.test('the lane says which part of the sound, which drum or which effect its setting is in', async () => {
+    const of = async () => { await now(); return page.getAttribute('#curve-of', 'aria-label'); };
+    await withLane();
+    assert.equal(await of(), 'Filter');
+    await page.selectOption('#curve-control', 'instrument.synth.volumeEnvelope.attack');
+    assert.equal(await of(), 'Volume envelope');
+    await page.selectOption('#curve-control', 'instrument.synth.filterEnvelope.attack');
+    assert.equal(await of(), 'Filter envelope');
+    await page.evaluate(() => window.WaveApp.changeSong('test', (s) => ['eq', 'eq'].reduce((next, type) => window.WaveEffects.add(next, 1, type).song, s)));
+    await now();
+    const second = await page.evaluate(() => window.WaveApp.track().effects[1].id);
+    await page.selectOption('#curve-control', 'effects.' + second + '.low');
+    assert.equal(await of(), 'EQ 2');
+    await page.click('#btn-add-drums');
+    await now();
+    const [kick, snare] = await page.evaluate(() => window.WaveSong.padsOf(window.WaveApp.track()).map(({ id }) => id));
+    await page.selectOption('#curve-control', 'instrument.drums.pads.' + kick + '.synth.tone');
+    assert.equal(await of(), 'Kick, Body');
+    assert.equal(await page.evaluate(() => document.getElementById('curve-control').selectedOptions[0].text), 'Pitch');
+    await set([{ tick: 0, value: 100 }], 'instrument.drums.pads.' + kick + '.synth.tone');
+    await page.evaluate(() => window.WaveApp.visit({ key: 1 }));
+    assert.equal(await of(), 'Kick, Body', 'also when another drum is chosen');
+    await page.evaluate(([pad, name]) => window.WaveApp.changeSong('test', (s) => window.WaveSong.changePad(s, window.WaveApp.at().track, pad, () => ({ name }))), [kick, 'W'.repeat(80)]);
+    await now();
+    assert.ok(snare && await page.evaluate(() => { const b = document.getElementById('curve-of').getBoundingClientRect(), head = document.getElementById('curve-head').getBoundingClientRect(), ends = document.querySelector('#curve-head .ends').getBoundingClientRect(); return b.right <= head.right && b.height < 20 && b.bottom <= ends.top + 1; }));
+  });
+
+  await t.test('a right click on a slider in a lane\'s head goes to its curve too', async () => {
+    await compose();
+    for (const [className, id] of [['main', CUTOFF], ['volume', 'mix.volume']]) {
+      await page.locator('.lane-head.wide .' + className + ' input').click({ button: 'right' });
+      await now();
+      assert.deepEqual([await page.isVisible('#curve'), await page.inputValue('#curve-control')], [true, id]);
+    }
+    assert.match(await page.getAttribute('.lane-head.wide .volume', 'title'), /Right click: draw a curve for it$/);
+  });
+
+  await t.test('Space in the middle of a point\'s or a note\'s drag plays, and the drag is still one step', async () => {
+    await withLane();
+    await set([{ tick: 8 * STEP, value: 632 }]);
+    await now();
+    const steps = await undoSteps(), at632 = await page.evaluate(() => window.WaveKnobs.placeOf('cutoff', 632));
+    await drag([8 * STEP, at632], [8 * STEP, 0.7], { drop: false });
+    await page.keyboard.press('Space');
+    await page.waitForFunction(() => window.WaveApp.isPlaying());
+    const { x, y } = await spot(8 * STEP, 0.9);
+    await page.mouse.move(x, y);
+    await page.mouse.up();
+    await now();
+    assert.equal(await undoSteps(), steps + 1);
+    await page.keyboard.press('Space');
   });
 
   await t.test('a knob with a curve has a dot and says where, and a right click goes to its curve', async () => {
@@ -458,8 +576,17 @@ test('automation in the real app', async (t) => {
       await page.mouse.click(x, y);
       await now();
     };
-    await withLane();
-    await note(60, 15360);
+    await compose();
+    const first = await place(60, 20);
+    await page.mouse.click(first.x, first.y);
+    await now();
+    await page.keyboard.press('Enter');
+    await page.fill('#note-length', '64');
+    await page.keyboard.press('Enter');
+    await now();
+    assert.deepEqual((await now()).notes.map(({ start, length }) => [start, length]), [[0, 15360]]);
+    await page.click('.lane-head.wide .automate');
+    await now();
     assert.equal(await page.inputValue('#curve-control'), CUTOFF);
     await click(10, 0.15);
     await page.evaluate(() => window.WaveApp.visit({ tick: 15360 - 240 }));

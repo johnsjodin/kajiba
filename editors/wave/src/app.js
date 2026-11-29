@@ -152,15 +152,16 @@
   });
 
   const isTickBox = (el) => el instanceof HTMLInputElement && el.type === 'checkbox';
+  const isMenuItem = (el) => el instanceof Element && el.getAttribute('role') === 'menuitem';
   const isHeading = (el) => el instanceof HTMLElement && el.tagName === 'SUMMARY';
 
   // A tick box or a group heading that was clicked with the mouse gives the
   // focus up again, so that Space goes back to play/stop; one reached with Tab keeps it. Outside Edit so does
   // a button, a slider and a knob, so that Enter, Delete and Page Up are for the notes and the piano. (But not in the box
-  // with the notes' strength, and not a row in one of Sound's or Mix's lists when that is where the click was (`clicked`): the arrows
+  // with the notes' strength, or in a list one adds from, and not a row in one of Sound's or Mix's lists when that is where the click was (`clicked`): the arrows
   // go on from it, and have no other use there.)
   const letsGo = (el, clicked) => isTickBox(el) || isHeading(el)
-    || (state.mode !== 'edit' && el.matches('button, input[type="range"], [role="slider"]') && !el.closest('.small-box, dialog') && !(el.matches('#instrument .pick, #mix .pick') && el.closest('ul').contains(clicked)));
+    || (state.mode !== 'edit' && el.matches('button, input[type="range"], [role="slider"]') && !el.closest('.small-box, dialog, [role="menu"]') && !(el.matches('#instrument .pick, #mix .pick') && el.closest('ul').contains(clicked)));
   document.addEventListener('click', (ev) => {
     if (ev.detail > 0) {
       setTimeout(() => {
@@ -202,7 +203,7 @@
   // keydown and keyup keeps a focused button from also being clicked.
   const onSpace = (ev) => {
     const act = Keys.action(keys(), ev);
-    if ((act !== 'play' && act !== 'playStart') || inDialog(ev) || isText(ev.target) || isTickBox(ev.target) || isHeading(ev.target) || ev.target instanceof HTMLSelectElement) return;
+    if ((act !== 'play' && act !== 'playStart') || inDialog(ev) || isText(ev.target) || isTickBox(ev.target) || isHeading(ev.target) || ev.target instanceof HTMLSelectElement || isMenuItem(ev.target)) return;
     ev.preventDefault();
     ev.stopPropagation();
     if (ev.type !== 'keydown' || ev.repeat || state.busy) return;

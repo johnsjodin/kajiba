@@ -14,7 +14,7 @@ test('using Sound in the real app', async (t) => {
   await page.waitForURL('**/editors/wave/index.html');
   await page.waitForFunction(() => window.AudioEditor);
   await sizePage(app, page);
-  const { now, fresh, track, at, pads, undoSteps, sound, open, middle, grab } = soundPage(page);
+  const { pick, now, fresh, track, at, pads, undoSteps, sound, open, middle, grab } = soundPage(page);
 
   const zones = async () => (await track()).instrument.sampler.zones;
   const boxOf = (selector) => page.locator(selector).boundingBox();
@@ -44,10 +44,10 @@ test('using Sound in the real app', async (t) => {
     for (const name of ['C2', 'C3', 'C4']) ids.push(await sound('cello ' + name + '.wav'));
     await page.selectOption('#zone-sound', { label: 'cello C2.wav' });
     await page.selectOption('#zone-root', { label: 'C2' });
-    await page.selectOption('#zone-add', { label: 'cello C3.wav' });
+    await pick('#zone-add', { label: 'cello C3.wav' });
     await now();
     assert.equal(await page.inputValue('#zone-root'), String(key('C3')));
-    await page.selectOption('#zone-add', { label: 'cello C4.wav' });
+    await pick('#zone-add', { label: 'cello C4.wav' });
     await now();
     assert.equal(await page.inputValue('#zone-root'), String(key('C4')));
     assert.deepEqual((await zones()).map((zone) => [zone.sound, zone.low, zone.high]), [[ids[0], 0, key('F#2')], [ids[1], key('G2'), key('F#3')], [ids[2], key('G3'), 127]]);
@@ -57,7 +57,7 @@ test('using Sound in the real app', async (t) => {
     for (const n of [0, 1, 2]) assert.ok(await inRow(n), 'sound ' + n);
     const before = [await boxOf('.zone >> nth=0'), await boxOf('#zone-sound')];
     for (let i = 0; i < 5; i++) {
-      await page.selectOption('#zone-add', { label: 'cello C2.wav' });
+      await pick('#zone-add', { label: 'cello C2.wav' });
       await now();
       assert.ok(await inRow((await at()).zone), 'the new one is seen');
     }
@@ -73,7 +73,7 @@ test('using Sound in the real app', async (t) => {
     await open('sampler');
     for (const name of ['a.wav', 'b.wav']) await sound(name);
     await page.selectOption('#zone-sound', { label: 'a.wav' });
-    await page.selectOption('#zone-add', { label: 'b.wav' });
+    await pick('#zone-add', { label: 'b.wav' });
     await now();
     await page.selectOption('#zone-root', { label: 'C2' });
     await now();
@@ -96,7 +96,7 @@ test('using Sound in the real app', async (t) => {
     await open('sampler');
     for (const name of ['a.wav', 'b.wav']) await sound(name);
     await page.selectOption('#zone-sound', { label: 'a.wav' });
-    await page.selectOption('#zone-add', { label: 'b.wav' });
+    await pick('#zone-add', { label: 'b.wav' });
     await now();
     await page.selectOption('#zone-low', { label: 'C5' });
     await page.selectOption('#zone-high', { label: 'C3' });
@@ -146,7 +146,7 @@ test('using Sound in the real app', async (t) => {
     assert.equal(await status(), 'Snare is calculated now');
     await page.keyboard.press('F5');
     await now();
-    assert.match(await page.textContent('#render-note'), /All tracks are heard\.$/);
+    assert.equal(await page.textContent('#render-note'), 'Nothing is heard: there are no notes.');
   });
 
   await t.test('after a drag with the mouse, Page Up is the piano\'s, and a knob one got to with Tab keeps it', async () => {

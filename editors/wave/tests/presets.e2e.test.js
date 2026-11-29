@@ -23,7 +23,7 @@ test('presets in the real app', async (t) => {
   await page.click('#open-wave');
   await start();
   await sizePage(app, page);
-  const { now, track, at, pads, undoSteps, sound, open, grab } = soundPage(page);
+  const { pick, now, track, at, pads, undoSteps, sound, open, grab } = soundPage(page);
 
   const { rows, chosen, row, focused, status, said, steps, saveAs } = presetPage(page);
   const synth = async () => (await track()).instrument.synth;
@@ -168,7 +168,7 @@ test('presets in the real app', async (t) => {
     await open('sampler');
     const low = await sound('low.wav'), high = await page.evaluate(() => window.AudioEditor.setDoc([Float32Array.from({ length: 9000 }, (_, i) => 0.4 * Math.sin(i / 9)), Float32Array.from({ length: 9000 }, (_, i) => 0.2 * Math.sin(i / 7))], 22050, 'high.wav', { show: false }).id);
     await page.selectOption('#zone-sound', String(low));
-    await page.selectOption('#zone-add', String(high));
+    await pick('#zone-add', String(high));
     await row('Old tape').click();
     await now();
     const zones = async () => (await track()).instrument.sampler.zones;
@@ -297,7 +297,7 @@ test('presets in the real app', async (t) => {
     await open('sampler');
     for (const [name, seconds] of [['one.wav', 1], ['two.wav', 2]]) await sound(name, seconds);
     await page.selectOption('#zone-sound', { label: 'one.wav' });
-    await page.selectOption('#zone-add', { label: 'two.wav' });
+    await pick('#zone-add', { label: 'two.wav' });
     await saveAs('Two sounds');
     await said('Saved Two sounds, with its 2 sounds');
     await page.reload();

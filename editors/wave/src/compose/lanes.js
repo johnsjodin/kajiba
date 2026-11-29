@@ -76,6 +76,10 @@
       tryChange(called + ' of ' + id, (s) => WaveSong.changeTrack(s, id, (t) => WaveKnobs.set(t, path, value)));
     });
     box.addEventListener('keyup', keepChange);
+    label.addEventListener('contextmenu', (ev) => {
+      ev.preventDefault();
+      if (!state.busy) App.automate(id, knob.now.path.join('.'));
+    });
     knob.show = (track, now) => {
       const value = WaveKnobs.get(track, now.path), said = WaveKnobs.textOf(now.knob, value);
       knob.now = now;
@@ -86,7 +90,7 @@
       box.setAttribute('aria-valuetext', said);
       const curved = App.curvedIn(track.id, now.path.join('.'));
       label.classList.toggle('curved', !!curved);
-      label.title = now.label + ' of ' + track.name + ': ' + said + (curved && '. ' + curved);
+      label.title = now.label + ' of ' + track.name + ': ' + said + (curved && '. ' + curved) + '. Right click: draw a curve for it';
     };
     return { label, knob };
   }

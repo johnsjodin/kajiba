@@ -225,8 +225,8 @@
     const moved = History[way](state.work.songHistory, { song: song(), at: at() });
     if (!moved) return false;
     state.work.songHistory = moved.history;
-    const { pattern: p, track: t, zone } = moved.step.at;
-    put(moved.step.song, { pattern: p, track: t, zone, chosen: [], point: null });
+    const { pattern: p, track: t, zone, strip, effect } = moved.step.at;
+    put(moved.step.song, { pattern: p, track: t, zone, strip, effect, chosen: [], point: null });
     App.updateUi();
     return true;
   }

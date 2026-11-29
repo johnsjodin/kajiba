@@ -276,5 +276,7 @@ test('every control that can have a curve says which one, and every curve says w
   // Another drum's is there when it has a curve, in a group of its own, also when they are called the same.
   const kit = trackOf('drums'), [kick, snare] = Song.padsOf(kit), same = Song.changePad({ tracks: [kit] }, kit.id, snare.id, () => ({ name: kick.name })).tracks[0];
   const groups = Controls.automatable(same, { pad: kick.id, curves: ['instrument.drums.pads.' + snare.id + '.tune', 'effects.7.mid', 'x'] });
-  assert.deepEqual(groups.map(({ of, controls }) => [of, controls.length > 1]), [['Mix', true], ['Whole kit', false], [kick.name, true], [kick.name, false]]);
+  assert.deepEqual(groups.map(({ of, controls }) => [of, controls.length > 1]), [
+    ['Mix', true], ['Whole kit', false], ...['Body', 'Noise and metal', 'Click', 'Filter', 'Drive', 'Volume envelope', 'Pitch', 'Output'].map((part) => [kick.name + ', ' + part, true]), [kick.name + ', Pitch', false],
+  ]);
 });
