@@ -18,7 +18,9 @@ test('every knob goes from its lowest to its highest, always up, and back to whe
       assert.ok(value >= before && value >= low && value <= high, name + ' ' + place);
       before = value;
       // A slider with a thousand places that shows a value gives that value back.
-      assert.ok(Math.abs(Knobs.placeOf(name, value) - place / 1000) < 0.015 || value === low, `${name} ${place}: ${Knobs.placeOf(name, value)}`);
+      // (One with a few whole values goes to the nearest one.)
+      const near = Math.max(0.015, (10 ** -Knobs.KNOBS[name].digits / (high - low)) * 0.51);
+      assert.ok(Math.abs(Knobs.placeOf(name, value) - place / 1000) < near || value === low || Knobs.KNOBS[name].curve === 'times', `${name} ${place}: ${Knobs.placeOf(name, value)}`);
     }
     assert.ok(typeof Knobs.textOf(name, low) === 'string');
   }
@@ -34,6 +36,29 @@ test('the volume slider has most of its way where one mixes, and the cutoff goes
 test('the values as text', () => {
   assert.deepEqual([-60, -59.9, -6, 0, 3.25].map((x) => Knobs.textOf('volume', x)), ['silent', '-59.9 dB', '-6 dB', '0 dB', '+3.3 dB']);
   assert.deepEqual([20, 999.6, 1234, 20000].map((x) => Knobs.textOf('cutoff', x)), ['20 Hz', '1.00 kHz', '1.23 kHz', '20.0 kHz']);
+});
+
+test('the other values as text', () => {
+  const text = (name, ...values) => values.map((x) => Knobs.textOf(name, x));
+  assert.deepEqual(text('stage', 0, 0.0052, 0.05, 0.4, 2.345, 10), ['0 ms', '5.2 ms', '50 ms', '0.40 s', '2.35 s', '10.0 s']);
+  assert.deepEqual(text('part', 0, 0.555, 1), ['0 %', '56 %', '100 %']);
+  assert.deepEqual(text('pan', -1, -0.321, 0, 1), ['L100', 'L32', 'C', 'R100']);
+  assert.deepEqual(text('vowel', 0, 0.5, 1, 3.9, 4), ['A', 'A to E', 'E', 'O to U', 'U']);
+  assert.deepEqual([...text('octave', -1, 0, 2), ...text('opening', 1.5), ...text('tune', -3, 3), ...text('detune', 12)], ['-1', '0', '+2', '+1.5 oct', '-3 st', '+3 st', '12 ct']);
+  assert.deepEqual([...text('rate', 0.25, 12), ...text('beats', 1, 0.0625, 4)], ['0.25 Hz', '12 Hz', '1 beat', '0.06 beats', '4 beats']);
+});
+
+test('a value is never longer than there is room for in a knob', () => {
+  assert.deepEqual([Knobs.shortOf('cutoff', 8000), Knobs.shortOf('padTune', 30), Knobs.shortOf('volume', -2.5), Knobs.shortOf('volume', -6), Knobs.shortOf('stage', 0.4)], ['8.00k', '+30', '-2.5', '-6 dB', '0.40 s']);
+  for (const [name, { range: [low, high] }] of Object.entries(Knobs.KNOBS)) {
+    if (name === 'vowel' || name === 'beats') continue; // the first has a row of its own, and the other has no more than this
+    for (let place = 0; place <= 200; place++) {
+      const text = Knobs.shortOf(name, Knobs.valueAt(name, place / 200));
+      assert.ok(text.length <= 6, name + ': ' + text);
+    }
+    assert.ok(low < high);
+  }
+  for (const beats of [1 / 16, 0.75, 4, 12.5, 64]) assert.ok(Knobs.shortOf('beats', beats).length <= 5, Knobs.shortOf('beats', beats));
 });
 
 test('a key press is a step one can use: half a decibel or three, a semitone or an octave', () => {

@@ -163,7 +163,8 @@
     copy,
     cut,
     paste,
-    duplicate: onChosen('Duplicate', (list) => WaveNotes.duplicate(list, at().chosen, step(), length())),
+    // A beat ends where its last hit does not: a kit's hits go on by whole beats.
+    duplicate: onChosen('Duplicate', (list) => WaveNotes.duplicate(list, at().chosen, isKit() ? PPQ : step(), length())),
     quantize: onChosen('Quantize', (list) => WaveNotes.quantize(list, at().chosen, step(), length())),
     octaveDown: () => setOctave(-1),
     octaveUp: () => setOctave(1),
@@ -272,5 +273,8 @@
     App.releaseAll();
   }
 
-  Object.assign(App, { COMPOSE_DOES: DOES, escapeCompose: escape, openNoteBox, closeNoteBox, showNotes, leaveCompose });
+  const SHARED = ['octaveDown', 'octaveUp', 'nextTrack', 'previousTrack', 'play', 'playStart']; // with Sound
+  const SOUND_DOES = Object.fromEntries(SHARED.map((act) => [act, DOES[act]]));
+
+  Object.assign(App, { COMPOSE_DOES: DOES, SOUND_DOES, escapeCompose: escape, openNoteBox, closeNoteBox, showNotes, leaveCompose });
 })();

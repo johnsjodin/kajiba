@@ -118,6 +118,28 @@
     return { forward: turn(there, home), back: turn(home, there) };
   }
 
+  // Where a clip's lines are, with its own ends and those of its loop as places.
+  function placesOf(clip, size) {
+    const end = clip.end ? Math.min(clip.end, size) : size, start = Math.min(clip.start, end), loop = clip.loop || { start: 0, end: 0 };
+    const within = (at) => Math.max(start, Math.min(end, at));
+    return { start, end, loopStart: within(loop.start), loopEnd: loop.end ? within(loop.end) : end };
+  }
+
+  // A clip with one of its lines at another place. It stops at the line before and after it, and the loop stays
+  // inside what is played. At the sound's (or the part's) own end it is that end, wherever it will be.
+  const SHORTEST = 16; // samples, of what is played and of a loop
+  function setPlace(clip, name, to, size) {
+    const { start, end, loopStart, loopEnd } = placesOf(clip, size), at = (low, high) => Math.round(Math.max(low, Math.min(high, to)));
+    if (name === 'start') return { ...clip, start: at(0, Math.max(0, end - SHORTEST)) };
+    if (name === 'end') {
+      const place = at(Math.min(size, start + SHORTEST), size);
+      return { ...clip, end: place === size ? 0 : place };
+    }
+    if (name === 'loopStart') return { ...clip, loop: { ...clip.loop, start: at(start, Math.max(start, loopEnd - SHORTEST)) } };
+    const place = at(Math.min(end, loopStart + SHORTEST), end);
+    return { ...clip, loop: { ...clip.loop, end: place === end ? 0 : place } };
+  }
+
   // What the tools in Edit do to a part of a sound that became another: `length` is how long it is now.
   const stretched = (from, to, length) => (length === to - from ? [] : [{ from, to, length }]);
   const removed = (from, to) => (to > from ? [{ from, to, length: 0 }] : []);
@@ -126,7 +148,7 @@
   // Only a part is kept, of a sound (or of a part from `first` to `last`).
   const kept = (from, to, first, last) => [...removed(to, last), ...removed(first, from)];
 
-  const api = { follow, link, stretched, removed, added, reversed, kept };
+  const api = { follow, link, placesOf, setPlace, stretched, removed, added, reversed, kept };
   root.WavePoints = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

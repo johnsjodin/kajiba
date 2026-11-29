@@ -14,8 +14,8 @@ const at = (src) => scripts.indexOf(src);
 
 const src = path.join(__dirname, '..', 'src');
 const jsIn = (folder) => fs.readdirSync(path.join(src, folder)).filter((f) => f.endsWith('.js')).map((f) => path.posix.join('src', folder, f));
-// The page's own code: what the files in shell/, edit/ and compose/ put in WaveApp, and app.js.
-const PAGE = [...jsIn('shell'), ...jsIn('edit'), ...jsIn('compose'), 'src/app.js'];
+// The page's own code: what the files in shell/ and the modes' folders put in WaveApp, and app.js.
+const PAGE = [...jsIn('shell'), ...jsIn('edit'), ...jsIn('compose'), ...jsIn('sound'), 'src/app.js'];
 
 // The engine's files come first, in the order its worklet and its worker load them (engine/files.js).
 test('every file in src is loaded by the page, app.js last and shell/base.js first of the page\'s own', () => {

@@ -4,7 +4,7 @@
   'use strict';
 
   const {
-    $, MENUS, kajiba, keys, setMode, usedMouse, leaveMenu, isText, COMPOSE_DOES, escapeCompose, cancelRender, toggleSong, silence, state, project, setStatus, unsaved, len, place, selectBetween, setDoc, undo,
+    $, MENUS, kajiba, keys, setMode, usedMouse, leaveMenu, isText, COMPOSE_DOES, escapeCompose, SOUND_DOES, escapeSound, cancelRender, toggleSong, silence, state, project, setStatus, unsaved, len, place, selectBetween, setDoc, undo,
     redo, wrap, zoomFit, zoomTo, zoomStep, resizeCanvas, draw, goTo, selectTo, moveCursor, stop, play, toStart,
     loadFiles, openFile, setMix, encodeMp3, build, exportAs, updateUi, deleteSelection, buildPieces, stepSound, closeSound, saveProject,
     openProject, live, showNow,
@@ -87,10 +87,15 @@
     export: () => exportAs('wav'),
   };
 
+  // What the other keys do in the modes that are about the song, and what Escape does when there is no menu to close.
+  const DOES = { compose: COMPOSE_DOES, sound: SOUND_DOES };
+  const ESCAPES = { edit: silence, compose: escapeCompose, sound: escapeSound };
+
   // The same for the modes, and for playing the song.
   const MODE_KEYS = {
     modeEdit: () => setMode('edit'),
     modeCompose: () => setMode('compose'),
+    modeSound: () => setMode('sound'),
     playSong: toggleSong,
   };
 
@@ -128,12 +133,13 @@
       else undo();
       return;
     }
-    if (state.mode === 'compose') {
-      if (act === 'play' || act === 'playStart' || !COMPOSE_DOES[act] || ownKeys || state.busy) return;
+    const does = DOES[state.mode];
+    if (does) {
+      if (act === 'play' || act === 'playStart' || !does[act] || ownKeys || state.busy) return;
       // Enter is the click of what has the keyboard, unless that is the grid.
       if (['delete', 'noteBox', 'chooseMore'].includes(act) && t instanceof Element && t.closest('button, input, summary, a, #note-box')) return;
       ev.preventDefault();
-      if (!ev.repeat || keys()[act].repeats) COMPOSE_DOES[act]();
+      if (!ev.repeat || keys()[act].repeats) does[act]();
       return;
     }
     if (!SOUND_KEYS[act] || ownKeys || !state.doc || state.busy) return;
@@ -148,10 +154,10 @@
   const isHeading = (el) => el instanceof HTMLElement && el.tagName === 'SUMMARY';
 
   // A tick box or a group heading that was clicked with the mouse gives the
-  // focus up again, so that Space goes back to play/stop; one reached with Tab keeps it. In Compose so does
+  // focus up again, so that Space goes back to play/stop; one reached with Tab keeps it. Outside Edit so does
   // a button, so that Enter and Delete are for the notes (but not in the box with the notes' strength).
   const letsGo = (el) => isTickBox(el) || isHeading(el)
-    || (state.mode === 'compose' && (el instanceof HTMLButtonElement || (el instanceof HTMLInputElement && el.type === 'range')) && !el.closest('#note-box, dialog'));
+    || (state.mode !== 'edit' && (el instanceof HTMLButtonElement || (el instanceof HTMLInputElement && el.type === 'range')) && !el.closest('#note-box, dialog'));
   document.addEventListener('click', (ev) => {
     if (ev.detail > 0) {
       setTimeout(() => {
@@ -168,8 +174,7 @@
     if (cancelRender()) return;
     const open = MENUS.map($).find((m) => m.open);
     if (!open) {
-      if (state.mode === 'compose') escapeCompose();
-      else silence();
+      ESCAPES[state.mode]();
       return;
     }
     ev.preventDefault();
@@ -198,7 +203,7 @@
     ev.preventDefault();
     ev.stopPropagation();
     if (ev.type !== 'keydown' || ev.repeat || state.busy) return;
-    if (state.mode === 'compose') COMPOSE_DOES[act]();
+    if (DOES[state.mode]) DOES[state.mode][act]();
     else if (state.doc || state.playing) state.playing ? stop() : play();
   };
   window.addEventListener('keydown', onSpace, true);

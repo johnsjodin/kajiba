@@ -1,4 +1,4 @@
-// The modes: which one is shown. Everything on the page with a data-mode is there only in that mode.
+// The modes: which one is shown. Everything on the page with a data-mode is there only in that mode (or those).
 /* global WaveApp, WaveKeys */
 (function () {
   'use strict';
@@ -18,7 +18,7 @@
     if (state.mode === 'edit') App.stop(); // what stops it is in Edit
     else App.leaveCompose();
     state.mode = mode;
-    for (const part of parts) part.hidden = part.dataset.mode !== mode;
+    for (const part of parts) part.hidden = !part.dataset.mode.split(' ').includes(mode);
     for (const one of MODES) {
       if (one === mode) $('mode-' + one).setAttribute('aria-current', 'true');
       else $('mode-' + one).removeAttribute('aria-current');

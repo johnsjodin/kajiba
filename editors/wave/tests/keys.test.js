@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const Keys = require('../../../shared/keys.js');
-const { WAVE_KEYS, COMPOSE_KEYS, TABLES, BUTTONS } = require('../src/keys.js');
+const { WAVE_KEYS, COMPOSE_KEYS, SOUND_KEYS, TABLES, BUTTONS } = require('../src/keys.js');
 const Typing = require('../src/typing.js');
 
 const ev = (key, mods = {}) => ({ key, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, ...mods });
@@ -31,10 +31,10 @@ test('the files and projects shortcuts are the shared ones', () => {
 });
 
 test('no combination is in a mode\'s table twice, and what every mode has is the same in all of them', () => {
-  assert.deepEqual(Object.keys(TABLES), ['edit', 'compose']);
+  assert.deepEqual(Object.keys(TABLES), ['edit', 'compose', 'sound']);
   for (const table of Object.values(TABLES)) {
     assert.deepEqual(Keys.clashes(table), []);
-    for (const name of [...Object.keys(Keys.COMMON), ...Object.keys(Keys.FILES), ...Object.keys(Keys.MENUS), 'modeEdit', 'modeCompose', 'playSong', 'closeMenu']) {
+    for (const name of [...Object.keys(Keys.COMMON), ...Object.keys(Keys.FILES), ...Object.keys(Keys.MENUS), 'modeEdit', 'modeCompose', 'modeSound', 'playSong', 'closeMenu']) {
       assert.deepEqual(table[name].keys, WAVE_KEYS[name].keys, name);
     }
   }
@@ -54,8 +54,8 @@ test('a key held down in Compose repeats only what moves something', () => {
   for (const name of ['earlier', 'higher', 'longer', 'barUp', 'octaveUp']) assert.ok(repeats.includes(name), name);
 });
 
-test('in Compose no letter or digit alone is a shortcut, since they play the piano', () => {
-  for (const { key } of Keys.all(COMPOSE_KEYS)) {
+test('in Compose and Sound no letter or digit alone is a shortcut, since they play the piano', () => {
+  for (const { key } of [...Keys.all(COMPOSE_KEYS), ...Keys.all(SOUND_KEYS)]) {
     if (/^[A-Z0-9]$/.test(key)) assert.fail(key);
   }
   assert.ok(Typing.stepOf('KeyZ') === 0);
@@ -140,7 +140,10 @@ test('the page does something with every action in the table', () => {
   assert.equal(tabs.length, 3);
   // The modes and the song are the same in every mode, and what Compose does is in its own list.
   const modes = namesIn(app, 'MODE_KEYS');
-  assert.deepEqual(modes, ['modeEdit', 'modeCompose', 'playSong']);
+  assert.deepEqual(modes, ['modeEdit', 'modeCompose', 'modeSound', 'playSong']);
+  // What Sound does is some of what Compose does.
+  const shared = [.../const SHARED = \[([^\]]*)\]/.exec(compose)[1].matchAll(/'(\w+)'/g)].map((m) => m[1]);
+  assert.deepEqual(shared.slice().sort(), Object.keys(SOUND_KEYS).filter((name) => ![...files, ...modes, ...Object.keys(Keys.COMMON), ...Object.keys(Keys.MENUS), 'closeMenu'].includes(name)).sort());
   const does = namesIn(compose, 'DOES');
   const elsewhere = new Set([...files, ...modes, 'undo', 'redo', 'help', 'closeMenu']);
   assert.deepEqual(does.slice().sort(), Object.keys(COMPOSE_KEYS).filter((name) => !elsewhere.has(name) && !/^menu[A-Z]/.test(name)).sort());

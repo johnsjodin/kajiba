@@ -1,6 +1,6 @@
 // Where one is in a song, as rules: { pattern, track (their ids), place (in the song's order, or null), tick
 // (in the pattern), key (of the keyboard's cursor: in a kit a pad's place), kit (whether it is one) and other
-// (what it was on the other kind of track), chosen (the chosen notes, as places in the list of the
+// (what it was on the other kind of track), zone (the place of the sampler's sound one works on), chosen (the chosen notes, as places in the list of the
 // track's notes), noteLength (how long the next note is: as the one that was added, clicked or given another
 // length last; null is a row), low: { track id: the lowest key its wide lane shows } }. Nothing is changed in place. It
 // is no part of the song: changing it is no change to undo or save. No browser APIs.
@@ -9,9 +9,10 @@
 
   const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
   const { patternOf, trackOf, patternTicks, notesOf, isDrums, padsOf } = need('WaveSong', './song.js');
+  const { zonesOf } = need('WaveParts', './parts.js');
   const { reach } = need('WaveNotes', './notes.js');
 
-  const START = { pattern: null, track: null, place: null, tick: 0, key: 60, kit: false, other: 0, chosen: [], noteLength: null, low: {} };
+  const START = { pattern: null, track: null, place: null, tick: 0, key: 60, kit: false, other: 0, zone: 0, chosen: [], noteLength: null, low: {} };
   const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 
   const highestKey = (track) => (track.kind === 'drums' ? padsOf(track).length - 1 : 127);
@@ -34,6 +35,7 @@
       [next.key, next.other] = ['key' in change ? change.key : next.other, next.key];
     }
     next.key = clamp(next.key, 0, highestKey(trackOf(song, next.track)));
+    next.zone = clamp(next.track === at.track || 'zone' in change ? next.zone : 0, 0, Math.max(0, zonesOf(trackOf(song, next.track)).length - 1));
     const moved = next.pattern !== at.pattern || next.track !== at.track, count = notesOf(song, next.pattern, next.track).length;
     if (moved && !('chosen' in change)) next.chosen = [];
     if (next.chosen.some((i) => i >= count)) next.chosen = [];

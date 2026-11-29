@@ -14,10 +14,14 @@ const text = (html) => html.replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').repla
 
 // The controls of the page: buttons, boxes, sliders, lists and tick boxes. File
 // pickers are hidden helpers of their buttons, and the Help link explains itself.
-const controls = [...page.matchAll(/<(button|select|input)\b([^>]*)>/g)]
+const inPage = [...page.matchAll(/<(button|select|input)\b([^>]*)>/g)]
   .filter((m) => !/type="file"/.test(m[2]))
   .map((m) => (/\bid="([^"]+)"/.exec(m[2]) || [])[1])
   .filter(Boolean);
+// Sound makes its knobs and sliders from tables (tests/sound.e2e.test.js checks that they are all there).
+const MADE = new Map(require('../src/controls.js').everyElement());
+MADE.delete('set-track-instrument-drums-tune'); // it is in a lane's head in Compose
+const controls = [...inPage, ...MADE.keys()];
 
 // Controls with no text of their own on the page: each stands right beside the
 // named control it belongs to and is read by a screen reader through aria-label.
@@ -34,6 +38,7 @@ const UNNAMED = {
 
 // The name a control has on the page: a button's own text, or its label's.
 function ownName(id) {
+  if (MADE.has(id)) return MADE.get(id);
   const esc = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const button = new RegExp('<button\\b[^>]*\\bid="' + esc + '"[^>]*>([^<]*)</button>').exec(page);
   if (button) return text(button[1]) || null;
@@ -94,7 +99,7 @@ test('a control without a name is explained together with the control it stands 
 });
 
 test('the help explains nothing that is not on the page', () => {
-  const ids = new Set([...page.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
+  const ids = new Set([...[...page.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]), ...MADE.keys()]);
   const gone = [...explained].filter((id) => !ids.has(id));
   assert.deepStrictEqual(gone, [], 'in help.html but not on the page: ' + gone.join(', '));
 });
@@ -103,8 +108,9 @@ test('the help calls every control what the page calls it', () => {
   const wrong = [];
   for (const entry of entries) {
     // One name per control, in order. A control without a name of its own adds
-    // none: it goes under the name of the control it stands beside.
-    const expected = entry.ids.filter((id) => !UNNAMED[id]).map(nameOf);
+    // none: it goes under the name of the control it stands beside. Those with the same name
+    // (in a drum and in a sampler) need it only once.
+    const expected = [...new Set(entry.ids.filter((id) => !UNNAMED[id]).map(nameOf))];
     if (JSON.stringify(expected) !== JSON.stringify(entry.names)) {
       wrong.push(entry.ids.join(' ') + ' is "' + expected.join(', ') + '" on the page and "' + entry.names.join(', ') + '" in the help');
     }
@@ -147,7 +153,7 @@ test('the page opens the help: a Help link last in the header, and F1', () => {
 
 // The keyboard shortcuts: the help and the hover texts say what the table in src/keys.js does.
 const Keys = require('../../../shared/keys.js');
-const { WAVE_KEYS, COMPOSE_KEYS, BUTTONS } = require('../src/keys.js');
+const { WAVE_KEYS, COMPOSE_KEYS, SOUND_KEYS, BUTTONS } = require('../src/keys.js');
 
 // A combination as the help writes it: 'Ctrl+Shift+Z' is <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd>.
 function written(key) {

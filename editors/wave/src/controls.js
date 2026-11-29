@@ -1,0 +1,169 @@
+// Every knob and slider of the instruments, in one table: its name, which knob it is (knobs.js), what it does and
+// where its value is. Its id is the way to the value from its group's start (`base`), and never changes:
+// automation is told by it. What goes by the same id is the same control wherever it is shown. No
+// browser APIs.
+(function (root) {
+  'use strict';
+
+  const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
+  const { get } = need('WaveKnobs', './knobs.js');
+  const { soundOf } = need('EngineSong', './engine/song.js');
+
+  const envelope = (of, what) => ({
+    [of + '.attack']: ['Attack', 'stage', 'How slowly ' + what + ' rises when a key is pressed'],
+    [of + '.decay']: ['Decay', 'stage', 'How fast ' + what + ' then falls to the sustain'],
+    [of + '.sustain']: ['Sustain', 'part', 'Where ' + what + ' stays while the key is held'],
+    [of + '.release']: ['Release', 'stage', 'How long ' + what + ' takes to fall when the key is let go'],
+  });
+  const oscillator = (n) => ({
+    [`oscillators.${n}.octave`]: ['Octave', 'octave', 'Plays this oscillator so many octaves up or down'],
+    [`oscillators.${n}.level`]: ['Level', 'part', 'How loud this oscillator is'],
+  });
+
+  // In each group: an id to [name, knob, what it does].
+  //   voice  a synth's or a sampler's own     pad   one drum of a kit
+  //   synth  what only a synth has            zone  one sound of a sampler
+  //   track  what every track has, and a kit's own
+  const CONTROLS = {
+    voice: {
+      'filter.cutoff': ['Cutoff', 'cutoff', 'Where the filter starts to take away'],
+      'filter.resonance': ['Resonance', 'part', 'A peak at the cutoff. High values whistle'],
+      'filter.envelope': ['Envelope', 'opening', 'How many octaves the filter envelope moves the cutoff, up or down'],
+      'filter.keyTrack': ['Key track', 'part', 'Moves the cutoff with the key, so that high notes are as bright as low ones'],
+      ...envelope('volumeEnvelope', 'the sound'),
+      ...envelope('filterEnvelope', 'what moves the filter'),
+    },
+    synth: {
+      ...oscillator(0),
+      ...oscillator(1),
+      noise: ['Noise', 'part', 'Hiss that is mixed in, for breath and air'],
+      detune: ['Detune', 'detune', 'How far apart the copies of Unison are, in hundredths of a semitone. More is wider'],
+      unison: ['Unison', 'unison', 'How many copies of each note play at once'],
+    },
+    zone: {
+      level: ['Level', 'part', 'How loud this sound is'],
+      tune: ['Tune', 'cents', 'Tunes this sound, in hundredths of a semitone'],
+    },
+    pad: {
+      'synth.tone': ['Pitch', 'tone', 'How high the body of the drum is. The metal follows it'],
+      'synth.bodyDecay': ['Decay', 'stage', 'How long the body rings'],
+      'synth.body': ['Level', 'part', 'How loud the body is'],
+      'synth.bright': ['Tone', 'cutoff', 'Lets through only the noise and the metal above this'],
+      'synth.noiseDecay': ['Decay', 'stage', 'How long the noise and the metal ring'],
+      'synth.noise': ['Noise', 'part', 'How much noise there is: the hiss of a snare, a clap or a hat'],
+      'synth.metal': ['Metal', 'part', 'How much metal there is: what rings in a hat or a cymbal'],
+      'synth.clickTone': ['Tone', 'clickTone', 'How high the click is'],
+      'synth.clickDecay': ['Length', 'clickDecay', 'How long the click is'],
+      'synth.click': ['Level', 'part', 'How loud the click is: the very first tick, which makes the hit clear'],
+      'filter.cutoff': ['Cutoff', 'cutoff', 'Where this drum\'s filter starts to take away'],
+      'filter.resonance': ['Resonance', 'part', 'A peak at the cutoff. High values whistle'],
+      drive: ['Drive', 'part', 'Pushes the sound until it gets rough'],
+      driveMix: ['Mix', 'part', 'How much of the driven sound is heard, and how much of the one before it'],
+      'envelope.attack': ['Attack', 'stage', 'How slowly the hit starts'],
+      'envelope.hold': ['Hold', 'stage', 'How long it stays as loud before it falls'],
+      'envelope.decay': ['Decay', 'hitDecay', 'How long it then takes to die away'],
+      tune: ['Tune', 'padTune', 'Higher or lower, in semitones. A kit has a Tune for all its drums too, in Compose'],
+      'drop.amount': ['Drop', 'padTune', 'How many semitones higher (or lower) the hit starts. A fast fall is what makes a kick a kick'],
+      'drop.time': ['Time', 'dropTime', 'How long it takes to fall to its own pitch'],
+      volume: ['Volume', 'volume', 'How loud this drum is in the kit'],
+      pan: ['Pan', 'pan', 'Left or right in the kit'],
+      'sends.reverb': ['Reverb', 'part', 'How much of this drum goes to the song\'s reverb, before the kit\'s effects'],
+      'sends.delay': ['Delay', 'part', 'How much of this drum goes to the song\'s delay, before the kit\'s effects'],
+    },
+    track: {
+      'instrument.formant.vowel': ['Vowel', 'vowel', 'The shape of the mouth, from A to U and between'],
+      'instrument.formant.mix': ['Mix', 'part', 'How much of the sound goes through the vowel. This is what makes strings or a synth sound like a choir'],
+      'instrument.formant.size': ['Size', 'size', 'A smaller throat, or a larger one below 0, in semitones'],
+      'instrument.formant.glide': ['Glide', 'glide', 'How long a change of vowel takes'],
+      'instrument.lfo.rate': ['Rate', 'rate', 'How many times it swings in a second'],
+      'instrument.lfo.beats': ['Beats', 'beats', 'How many beats one swing takes'],
+      'instrument.lfo.depth': ['Depth', 'part', 'How far it moves what it moves'],
+      'instrument.drums.tune': ['Tune', 'tune', 'Higher or lower for all the kit\'s drums, in semitones'],
+      'mix.volume': ['Volume', 'volume', 'How loud the track is: the same as in Compose'],
+      'mix.pan': ['Pan', 'pan', 'Left or right'],
+    },
+  };
+
+  const FILTERS = { low: ['Low pass', 'Lets what is below the cutoff through'], high: ['High pass', 'Lets what is above the cutoff through'], band: ['Band pass', 'Lets what is around the cutoff through'] };
+  const WAVES = { saw: ['Saw', 'Bright and full'], square: ['Square', 'Hollow, as a clarinet'], triangle: ['Triangle', 'Soft'], sine: ['Sine', 'One pure tone'] };
+  const SHAPES = { sine: ['Sine', 'Swings softly'], triangle: ['Triangle', 'Goes up and down evenly'], square: ['Square', 'Jumps between two places'], random: ['Random', 'Goes to a new place each time'] };
+
+  // What is one of a few: an id to [name, { value: [its name, what it does] }].
+  const CHOICES = {
+    voice: { 'filter.type': ['Filter type', FILTERS] },
+    synth: { 'oscillators.0.wave': ['Wave', WAVES], 'oscillators.1.wave': ['Wave', WAVES] },
+    pad: {
+      source: ['Source', { sound: ['Sound', 'A recorded sound from the project'], synth: ['Synth', 'A calculated drum, with no file'] }],
+      'filter.type': ['Filter type', FILTERS],
+    },
+    track: { 'instrument.lfo.shape': ['LFO shape', SHAPES] },
+  };
+
+  // What is on or off: an id to [name, what it does].
+  const SWITCHES = {
+    synth: { 'oscillators.0.on': ['Osc 1', 'Whether this oscillator is heard'], 'oscillators.1.on': ['Osc 2', 'Whether this oscillator is heard'] },
+    zone: { 'loop.on': ['Loop', 'The part between the loop\'s two lines is played again and again while the key is held'], reverse: ['Reverse', 'Plays it backwards'] },
+    pad: { 'clip.reverse': ['Reverse', 'Plays it backwards'] },
+    track: {
+      'instrument.lfo.sync': ['Sync to tempo', 'The LFO goes by the song\'s beats, and not by seconds'],
+      'instrument.lfo.restart': ['Start with each note', 'The LFO starts anew with each note, and does not go on with the song'],
+    },
+  };
+
+  // What the LFO can move.
+  const MOVES = {
+    vowel: ['Vowel', 'The LFO moves the vowel, as a mouth that slowly changes. Formant must be turned up'],
+    cutoff: ['Cutoff', 'The LFO opens and closes the filter'],
+    pitch: ['Pitch', 'The LFO bends the pitch: vibrato'],
+    volume: ['Volume', 'The LFO moves the volume: tremolo'],
+    pan: ['Pan', 'The LFO moves the sound between left and right'],
+  };
+
+  const wayOf = (id) => id.split('.');
+  const controlOf = (group, id) => {
+    const [name, knob, does] = CONTROLS[group][id];
+    return { group, id, name, knob, does };
+  };
+  // What a control's element is called on the page: the synth's and the sampler's share one.
+  const elementOf = (group, id) => ['set', group === 'synth' ? 'voice' : group, ...wayOf(id)].join('-');
+
+  // Where a group starts in a track (a list of keys), or null when that is not there (any more). `pad` is a pad's
+  // id and `zone` a zone's place.
+  function baseOf(track, group, { pad = null, zone = 0 } = {}) {
+    const { instrument, kind } = track;
+    if (group === 'track') return [];
+    if (group === 'pad') {
+      const place = kind === 'drums' ? instrument.drums.pads.findIndex((one) => one.id === pad) : -1;
+      return place < 0 ? null : ['instrument', 'drums', 'pads', place];
+    }
+    if (group === 'zone') return kind === 'sampler' && instrument.sampler.zones[zone] ? ['instrument', 'sampler', 'zones', zone] : null;
+    return kind === 'drums' || (group === 'synth' && kind !== 'synth') ? null : ['instrument', kind];
+  }
+
+  // What a control has in something new, to go back to.
+  const fresh = new Map();
+  function usualOf(kind, group, id) {
+    if (!fresh.has(kind)) fresh.set(kind, soundOf({ tracks: [{ id: 1, kind, instrument: { drums: { pads: [{ id: 1 }] }, sampler: { zones: [{}] } } }] }).tracks[0]);
+    const track = fresh.get(kind);
+    return get(track, [...baseOf(track, group, { pad: 1 }), ...wayOf(id)]);
+  }
+
+  // The rest of what Sound makes by itself (sound/source.js and sound/cards.js): an element to its name.
+  const OTHERS = {
+    'set-pad-choke': 'Choke',
+    'pad-sound': 'Sound', 'zone-sound': 'Sound', 'pad-edit': 'Edit sound', 'zone-edit': 'Edit sound', 'pad-copy': 'Duplicate', 'zone-copy': 'Duplicate', 'pad-seen': 'Looks right', 'zone-seen': 'Looks right',
+    'pad-start': 'Start', 'pad-end': 'End', 'zone-start': 'Start', 'zone-end': 'End', 'zone-loopStart': 'Loop from', 'zone-loopEnd': 'Loop to',
+    'zone-add': 'Add sound', 'zone-remove': 'Remove from the sampler', 'zone-root': 'Root', 'zone-low': 'From', 'zone-high': 'to', 'zone-fade': 'Crossfade',
+  };
+
+  // Every one of them, as [its element, its name].
+  const everyElement = () => [
+    ...Object.entries(OTHERS),
+    ...[CONTROLS, CHOICES, SWITCHES].flatMap((table) => Object.entries(table).flatMap(([group, list]) => Object.entries(list).map(([id, [name]]) => [elementOf(group, id), name]))),
+    ...Object.entries(MOVES).map(([what, [name]]) => [elementOf('track', 'instrument.lfo.moves.' + what), name]),
+  ];
+
+  const api = { CONTROLS, CHOICES, SWITCHES, MOVES, everyElement, wayOf, controlOf, elementOf, baseOf, usualOf };
+  root.WaveControls = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

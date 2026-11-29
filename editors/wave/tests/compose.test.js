@@ -119,7 +119,7 @@ function song() {
 }
 
 test('one starts at the first pattern of the song, on the first track', () => {
-  assert.deepEqual(Compose.settle(song()), { pattern: 6, track: 1, place: 0, tick: 0, key: 60, kit: false, other: 0, chosen: [], noteLength: null, low: {} });
+  assert.deepEqual(Compose.settle(song()), { pattern: 6, track: 1, place: 0, tick: 0, key: 60, kit: false, other: 0, zone: 0, chosen: [], noteLength: null, low: {} });
   assert.deepEqual([Compose.settle(Song.setOrder(song(), []))].map(({ pattern, place }) => [pattern, place]), [[2, null]]);
 });
 
@@ -180,6 +180,16 @@ test('the cursor is on a key in one kind of track and on a pad in the other, and
   let few = s;
   for (const { id: other } of Song.padsOf(Song.trackOf(s, id)).slice(1)) few = Song.removePad(few, id, other);
   assert.deepEqual([where(Compose.settle(few, hat)), Compose.highestKey(Song.trackOf(few, id)), pad.name], [[0, true], 0, 'Kick']);
+});
+
+test('the sound of a sampler one works on is one it has, and the first one on another track', () => {
+  const Parts = require('../src/parts.js');
+  let { song: s, id } = Song.addTrack(song(), 'sampler');
+  for (const sound of [1, 2, 3]) s = Parts.addZone(s, id, sound).song;
+  const zone = (at, change) => Compose.settle(s, at, change).zone;
+  const at = Compose.settle(s, undefined, { track: id, zone: 2 });
+  assert.deepEqual([at.zone, zone(at, { tick: 5 }), zone(at, { zone: 9 }), zone(at, { track: 1 }), zone(undefined, { track: id })], [2, 2, 2, 0, 0]);
+  assert.equal(Compose.settle(Parts.removeZone(s, id, 2), at).zone, 1);
 });
 
 test('the pads a narrow lane shows are those played in any pattern, or all of them', () => {

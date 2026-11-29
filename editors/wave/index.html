@@ -175,12 +175,25 @@
   <div id="modes" role="group" aria-label="Modes">
     <button id="mode-edit" class="mode ic-text ic-scissors" data-key="F2" aria-current="true" title="Edit: cut and change one sound (F2)">Edit</button>
     <button id="mode-compose" class="mode ic-text ic-grid-four" data-key="F3" title="Compose: write the notes of a song (F3)">Compose</button>
+    <button id="mode-sound" class="mode ic-text ic-waves" data-key="F4" title="Sound: shape the sound of a track (F4)">Sound</button>
   </div>
   <span class="divider"></span>
   <button id="btn-song-play" class="ic-text ic-play" title="Play the song from the playhead, or stop. In Compose, Space does it too (Ctrl+Space)">Play song</button>
   <button id="btn-song-loop" class="ic-text ic-repeat" aria-pressed="true" title="Pressed: the pattern plays round and round. Not pressed: the whole song plays">Loop pattern</button>
-  <div class="tools" data-mode="compose" hidden>
+  <div class="tools" data-mode="compose sound" hidden>
     <button id="btn-piano" class="ic-only ic-piano-keys" aria-pressed="true" title="Play with the keyboard: while this is pressed, the letters and digits play notes">Play with the keyboard</button>
+  </div>
+  <div id="sound-tools" class="tools" data-mode="sound" hidden>
+    <button id="btn-sound-solo" class="ic-text ic-headphones" aria-pressed="false" title="Solo: hear only this track, and the others with solo">Solo</button>
+    <span class="divider"></span>
+    <button id="btn-previous-track" class="ic-only ic-caret-left" title="The track before (Ctrl+Shift+Tab)">Previous track</button>
+    <span id="sound-track-icon" class="ic" aria-hidden="true"></span>
+    <label class="unseen" for="sound-track">Track</label>
+    <select id="sound-track" title="The track whose sound is shown. It is the one you play"></select>
+    <button id="btn-next-track" class="ic-only ic-caret-right" title="The next track (Ctrl+Tab)">Next track</button>
+    <span id="sound-silent"></span>
+  </div>
+  <div class="tools" data-mode="compose" hidden>
     <button id="btn-record" class="ic-only ic-record" aria-pressed="false" title="Record what you play on the keyboard into the pattern, which goes round and round. Again to stop recording (Ctrl+R)">Record</button>
     <label title="Add keeps the notes that are there. Replace removes the track's old notes as the playhead passes them">Recording
       <select id="record-how">
@@ -455,6 +468,39 @@
   </section>
 </main>
 
+<main id="instrument" data-mode="sound" hidden>
+  <aside id="pads" class="panel" aria-label="The kit's drums" hidden>
+    <section class="list grow" title="The kit's drums. Each has a column in Compose, in this order.">
+      <div class="tool-head">
+        <h2>Drums</h2>
+        <button id="btn-pad-add" class="ic-only ic-plus" title="Add a drum after the chosen one">Add drum</button>
+        <button id="btn-pad-copy" class="ic-only ic-copy" title="Make a copy of the chosen drum, to change on its own">Copy drum</button>
+        <button id="btn-pad-delete" class="ic-only ic-trash" title="Delete the chosen drum, and its hits in every pattern">Delete drum</button>
+      </div>
+      <label class="pad-name" title="The name of the chosen drum">Name <input id="pad-name" type="text" maxlength="80" autocomplete="off" spellcheck="false"></label>
+      <ul id="pad-list"></ul>
+    </section>
+  </aside>
+  <section id="cards">
+    <section id="path" class="band" aria-labelledby="path-name">
+      <h2 id="path-name" title="The sound passes through these, from left to right">Sound path</h2>
+      <div id="path-cards" class="cards"></div>
+    </section>
+    <section id="movement" class="band" aria-labelledby="movement-name">
+      <h2 id="movement-name" title="These change the sound while it plays, and last is what comes out">Movement</h2>
+      <div id="movement-cards" class="cards"></div>
+    </section>
+    <section id="sound-play" aria-labelledby="sound-play-name">
+      <div>
+        <h2 id="sound-play-name">Play</h2>
+        <p id="sound-keys-text"></p>
+      </div>
+      <canvas id="sound-keys" role="img" aria-label="Piano: click a key to hear it" title="Click a key to hear it, and drag over the others"></canvas>
+      <div id="sound-tiles" hidden></div>
+    </section>
+  </section>
+</main>
+
 <footer id="status" role="status">Ready</footer>
 
 <script src="vendor/lame.min.js"></script>
@@ -503,6 +549,8 @@
 <script src="src/transport.js"></script>
 <script src="src/compose.js"></script>
 <script src="src/knobs.js"></script>
+<script src="src/controls.js"></script>
+<script src="src/curves.js"></script>
 <script src="../../shared/number-box.js"></script>
 <script src="../../shared/menubar.js"></script>
 <script src="../../shared/session.js"></script>
@@ -510,6 +558,7 @@
 <script src="../../shared/project-ui.js"></script>
 <script src="../../shared/leave.js"></script>
 <script src="src/shell/base.js"></script>
+<script src="src/shell/rows.js"></script>
 <script src="src/shell/modes.js"></script>
 <script src="src/shell/listen.js"></script>
 <script src="src/edit/doc.js"></script>
@@ -530,6 +579,10 @@
 <script src="src/compose/mouse.js"></script>
 <script src="src/compose/commands.js"></script>
 <script src="src/compose/render.js"></script>
+<script src="src/sound/controls.js"></script>
+<script src="src/sound/source.js"></script>
+<script src="src/sound/cards.js"></script>
+<script src="src/sound/mode.js"></script>
 <script src="src/shell/projects.js"></script>
 <script src="src/app.js"></script>
 </body>

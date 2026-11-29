@@ -1,0 +1,78 @@
+// What the lists of rows have in common (tracks, patterns, the song's order, a kit's drums). A row is a <li>
+// with a button of the class `pick`, which chooses it.
+/* global WaveApp, WaveSong */
+(function () {
+  'use strict';
+
+  const App = WaveApp;
+
+  const WAYS = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 };
+
+  // A list is one stop for Tab: its chosen row. The arrows go from there to the others and choose them.
+  function choose(li, pick, isChosen) {
+    li.classList.toggle('chosen', isChosen);
+    if (isChosen) pick.setAttribute('aria-current', 'true');
+    else pick.removeAttribute('aria-current');
+    pick.tabIndex = isChosen ? 0 : -1;
+  }
+
+  function arrows(list) {
+    list.addEventListener('keydown', (ev) => {
+      if (!ev.target.classList.contains('pick') || ev.ctrlKey || ev.altKey || ev.shiftKey) return;
+      const all = [...list.querySelectorAll('.pick')], here = all.indexOf(ev.target);
+      const to = ev.key === 'Home' ? all[0] : ev.key === 'End' ? all[all.length - 1] : Object.hasOwn(WAYS, ev.key) ? all[here + WAYS[ev.key]] : null;
+      if (!to && !Object.hasOwn(WAYS, ev.key)) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (!to) return;
+      to.click();
+      to.focus();
+    });
+  }
+
+  // Rolls a list to its chosen row, when another has been chosen. (Not each time: one may have rolled away.)
+  const revealed = new Map();
+  function reveal(list, id) {
+    if (revealed.get(list) === id) return;
+    revealed.set(list, id);
+    const li = list.querySelector('.chosen');
+    if (li) li.scrollIntoView({ block: 'nearest' });
+  }
+
+  // Lets the rows of a list (made with draggable: true) be dragged to another place. `move` is given where from
+  // and where to. A row goes before or after the one it is dropped on, whichever half of it that is (`across`:
+  // left or right, otherwise above or below), and last when it is dropped on the empty part of the list.
+  function sortable(list, move, across) {
+    let dragged = null;
+    const unmark = () => { for (const li of list.querySelectorAll('.before, .after')) li.classList.remove('before', 'after'); };
+    function spotAt(ev) {
+      const inside = [...list.children].find((one) => one.contains(ev.target)), li = inside || list.lastElementChild;
+      const { left, top, width, height } = li.getBoundingClientRect();
+      return { li, target: [...list.children].indexOf(li), after: !inside || (across ? ev.clientX > left + width / 2 : ev.clientY > top + height / 2) };
+    }
+    list.addEventListener('dragstart', (ev) => {
+      dragged = [...list.children].findIndex((one) => one.contains(ev.target));
+      ev.dataTransfer.effectAllowed = 'move';
+      ev.dataTransfer.setData('text/plain', ev.target.textContent);
+    });
+    list.addEventListener('dragend', () => { dragged = null; });
+    list.addEventListener('dragover', (ev) => {
+      if (dragged === null) return;
+      ev.preventDefault();
+      const { li, after } = spotAt(ev);
+      unmark();
+      li.classList.add(after ? 'after' : 'before');
+    });
+    list.addEventListener('dragleave', unmark);
+    list.addEventListener('drop', (ev) => {
+      unmark();
+      if (dragged === null) return;
+      ev.preventDefault();
+      ev.stopPropagation(); // it is no file
+      const { target, after } = spotAt(ev);
+      move(dragged, WaveSong.droppedAt(dragged, target, after));
+    });
+  }
+
+  Object.assign(App, { WAYS, choose, arrows, reveal, sortable });
+})();

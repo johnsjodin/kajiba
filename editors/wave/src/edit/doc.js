@@ -97,9 +97,10 @@
   // Whether the sounds there are and one more (its channels) are no more than may be open at once.
   const hasRoom = (sounds, chs) => DSP.heldBytes([...sounds.filter((s) => s.doc).map((s) => s.doc.chs), chs], []) <= WaveSounds.MOST_BYTES;
 
-  // Adds a sound to the list, last, and shows it. `source` is where it came from (state.source); `opened`
-  // says it is a file as it is on disk, which counts as saved (a generated sound does not).
-  function setDoc(chs, sr, name, { source = null, opened = false } = {}) {
+  // Adds a sound to the list, last, and shows it in Edit (but not with `show` false, unless there was none).
+  // `source` is where it came from (state.source); `opened` says it is a file as it is on disk, which counts
+  // as saved (a generated sound does not).
+  function setDoc(chs, sr, name, { source = null, opened = false, show = true } = {}) {
     const { work } = state;
     if (work.sounds.length >= WaveSounds.MOST || work.nextId > WaveSounds.LAST_ID) throw new Error('there are already ' + WaveSounds.MOST + ' sounds here.');
     if (!hasRoom(work.sounds, chs)) throw new Error('there is no room for more sound in memory. Close some sounds first.');
@@ -111,8 +112,9 @@
     workChanged();
     App.sendSounds();
     keepUndoInBudget();
-    App.setMode('edit');
-    showSound(sound);
+    if (show) App.setMode('edit');
+    if (show || !work.sounds.includes(work.shown)) showSound(sound);
+    else App.updateUi();
     return sound;
   }
 

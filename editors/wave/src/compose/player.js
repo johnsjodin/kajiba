@@ -197,6 +197,7 @@
   const shownTick = () => at().tick - (now ? early : 0);
 
   function onAt(report) {
+    App.showLevel(report.peaks);
     if (!now || !now.order) return;
     now.report = report;
     App.takeStep();
@@ -279,10 +280,10 @@
   });
 
   // The engine takes a while to start, and may only after a click or a key. So it starts with the first one
-  // in Compose. What goes wrong is said when it is needed.
+  // outside Edit. What goes wrong is said when it is needed.
   let woken = false;
   function wake() {
-    if (woken || state.mode !== 'compose') return;
+    if (woken || state.mode === 'edit') return;
     woken = true;
     live.open().then(sendSong, () => {});
   }

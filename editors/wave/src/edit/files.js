@@ -55,14 +55,16 @@
     throw new Error(WaveProject.openError(last && last.message, state.ffmpeg));
   }
 
-  // Opens sound files, [{ path, name, data }], each as one more sound, and shows the last one.
-  async function loadFiles(list) {
-    if (!list.length) return;
+  // Opens sound files, [{ path, name, data }], each as one more sound, and shows the last one (or not). Gives it, or
+  // null.
+  async function loadFiles(list, show = true) {
+    if (!list.length) return null;
     if (state.busy) {
       setStatus('Busy with the job before. Open ' + list[0].name + ' again when it is done.', true);
-      return;
+      return null;
     }
     const loaded = [], failed = [];
+    let last = null;
     state.busy = true;
     App.updateUi();
     try {
@@ -70,7 +72,8 @@
         setStatus('Loading ' + file.name + '...');
         try {
           const { chs, sr } = await soundOf(file);
-          const { name } = setDoc(chs, sr, file.name, { source: file.path ? { path: file.path, entry: null } : null, opened: true });
+          last = setDoc(chs, sr, file.name, { source: file.path ? { path: file.path, entry: null } : null, opened: true, show });
+          const { name } = last;
           loaded.push(file.name + (name === file.name ? '' : ' as ' + name));
         } catch (err) {
           failed.push('Could not read ' + file.name + ': ' + err.message);
@@ -82,6 +85,7 @@
       state.busy = false;
       App.updateUi();
     }
+    return last;
   }
 
   // Asks for sound files (or one) in the main process's dialog: [{ path, name, data }], empty when cancelled.
@@ -94,6 +98,17 @@
       await loadFiles(await chooseSounds('Open sounds, or the sound of videos', true));
     } catch (err) {
       setStatus('Could not open the file: ' + err.message, true);
+    }
+  }
+
+  // Asks for one sound file and adds it, without showing it. Gives the sound, or null.
+  async function openSound(title) {
+    if (state.busy) return null;
+    try {
+      return await loadFiles(await chooseSounds(title, false), false);
+    } catch (err) {
+      setStatus('Could not open the file: ' + err.message, true);
+      return null;
     }
   }
 
@@ -177,5 +192,5 @@
     }
   }
 
-  Object.assign(App, { soundOf, loadFiles, chooseSounds, openFile, setMix, loadMix, encodeMp3, build, exportAs });
+  Object.assign(App, { soundOf, loadFiles, chooseSounds, openFile, openSound, setMix, loadMix, encodeMp3, build, exportAs });
 })();

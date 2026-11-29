@@ -4,34 +4,13 @@
   'use strict';
 
   const App = WaveApp;
-  const { $, state, setStatus, showItems, write, titled, cutName, make, song, at, track, pattern, visit, changeSong } = App;
+  const { $, WAYS, state, choose, arrows, reveal, sortable, setStatus, showItems, write, titled, cutName, make, song, at, track, pattern, visit, changeSong } = App;
 
   const tracks = $('track-list'), patterns = $('pattern-list'), order = $('order-list');
   const ICONS = { synth: 'ic-wave-sawtooth', sampler: 'ic-piano-keys', drums: 'ic-metronome' };
   const barsOf = (p) => p.bars + (p.bars === 1 ? ' bar' : ' bars');
 
-  // A list is one stop for Tab: its chosen row. The arrows go from there to the others and choose them.
-  function choose(li, pick, isChosen) {
-    li.classList.toggle('chosen', isChosen);
-    if (isChosen) pick.setAttribute('aria-current', 'true');
-    else pick.removeAttribute('aria-current');
-    pick.tabIndex = isChosen ? 0 : -1;
-  }
-
-  const WAYS = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 };
-  for (const list of [tracks, patterns, order]) {
-    list.addEventListener('keydown', (ev) => {
-      if (!ev.target.classList.contains('pick') || ev.ctrlKey || ev.altKey || ev.shiftKey) return;
-      const all = [...list.querySelectorAll('.pick')], here = all.indexOf(ev.target);
-      const to = ev.key === 'Home' ? all[0] : ev.key === 'End' ? all[all.length - 1] : Object.hasOwn(WAYS, ev.key) ? all[here + WAYS[ev.key]] : null;
-      if (!to && !Object.hasOwn(WAYS, ev.key)) return;
-      ev.preventDefault();
-      ev.stopPropagation();
-      if (!to) return;
-      to.click();
-      to.focus();
-    });
-  }
+  for (const list of [tracks, patterns, order]) arrows(list);
 
   // ---------- tracks ----------
 
@@ -103,7 +82,7 @@
     }
   }
 
-  let dragged = null;
+  sortable(order, movePlace, true);
   function placeRow(place) {
     const li = make('li', '', { draggable: true }), pick = make('button', 'pick', { type: 'button' });
     pick.append(make('b', ''), make('span', 'name'));
@@ -121,40 +100,8 @@
       const next = order.querySelector('[aria-current]') || all[Math.min(place, all.length - 1)] || $('btn-order-add');
       next.focus();
     });
-    li.addEventListener('dragstart', (ev) => {
-      dragged = place;
-      ev.dataTransfer.effectAllowed = 'move';
-      ev.dataTransfer.setData('text/plain', pick.textContent);
-    });
-    li.addEventListener('dragend', () => { dragged = null; });
     return li;
   }
-
-  // Where it would be dropped: before or after the place the pointer is over, whichever half it is in, and
-  // last when it is over the empty part of the list.
-  function dropSpot(ev) {
-    const li = ev.target.closest('#order-list > li') || order.lastElementChild;
-    if (!li) return null;
-    const { left, width } = li.getBoundingClientRect(), over = li.contains(ev.target);
-    return { li, target: [...order.children].indexOf(li), after: !over || ev.clientX > left + width / 2 };
-  }
-  const unmark = () => { for (const li of order.querySelectorAll('.before, .after')) li.classList.remove('before', 'after'); };
-  order.addEventListener('dragover', (ev) => {
-    if (dragged === null) return;
-    ev.preventDefault();
-    const spot = dropSpot(ev);
-    unmark();
-    if (spot) spot.li.classList.add(spot.after ? 'after' : 'before');
-  });
-  order.addEventListener('dragleave', unmark);
-  order.addEventListener('drop', (ev) => {
-    unmark();
-    if (dragged === null) return;
-    ev.preventDefault();
-    ev.stopPropagation(); // it is no file
-    const spot = dropSpot(ev);
-    if (spot) movePlace(dragged, WaveSong.droppedAt(dragged, spot.target, spot.after));
-  });
 
   function showPlace(li, { id: place, pattern: id }) {
     const [pick] = li.children, [number, name] = pick.children, { name: called } = WaveSong.patternOf(song(), id), isChosen = place === at().place;
@@ -162,15 +109,6 @@
     cutName(name, called);
     titled(pick, 'Place ' + (place + 1) + ' in the song plays ' + called + PLACE_KEYS);
     choose(li, pick, isChosen);
-  }
-
-  // Rolls a list to its chosen row, when another has been chosen. (Not each time: one may have rolled away.)
-  const revealed = new Map();
-  function reveal(list, id) {
-    if (revealed.get(list) === id) return;
-    revealed.set(list, id);
-    const li = list.querySelector('.chosen');
-    if (li) li.scrollIntoView({ block: 'nearest' });
   }
 
   function showLists() {

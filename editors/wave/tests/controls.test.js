@@ -1,0 +1,184 @@
+'use strict';
+// The instruments' controls (controls.js) against the engine's ranges, and their pictures (curves.js) against
+// what the engine does.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const Controls = require('../src/controls.js');
+const Curves = require('../src/curves.js');
+const Knobs = require('../src/knobs.js');
+const Song = require('../src/song.js');
+const Parts = require('../src/parts.js');
+const { soundOf, RANGES } = require('../src/engine/song.js');
+const { Synth, DEFAULTS } = require('../src/engine/synth.js');
+const { Drums } = require('../src/engine/drums.js');
+const { RATE, rms, play } = require('./engine/listen.js');
+
+const KINDS = { voice: ['synth', 'sampler'], synth: ['synth'], zone: ['sampler'], pad: ['drums'], track: ['synth', 'sampler', 'drums'] };
+const all = Object.entries(Controls.CONTROLS).flatMap(([group, list]) => Object.keys(list).map((id) => ({ ...Controls.controlOf(group, id) })));
+const trackOf = (kind) => {
+  const { song, id } = Song.addTrack(Song.blank(1), kind);
+  return Song.trackOf(kind === 'sampler' ? Parts.addZone(song, id, 1).song : song, id);
+};
+
+test('every control is in the song, has all of the engine\'s range and is kept by the engine', () => {
+  for (const { group, id, knob, name, does } of all) {
+    assert.ok(Knobs.KNOBS[knob], `${group} ${id}: ${knob}`);
+    assert.ok(name && does.length > 5 && !does.endsWith('.'), id);
+    for (const kind of id === 'instrument.drums.tune' ? ['drums'] : KINDS[group]) {
+      const track = trackOf(kind), pad = kind === 'drums' ? Song.padsOf(track)[2].id : null;
+      const way = [...Controls.baseOf(track, group, { pad, zone: 0 }), ...Controls.wayOf(id)];
+      assert.equal(typeof Knobs.get(track, way), 'number', `${kind} ${way}`);
+      const [low, high] = Knobs.KNOBS[knob].range;
+      const kept = (value) => Knobs.get(soundOf({ tracks: [Knobs.set(track, way, value)] }).tracks[0], way);
+      assert.deepEqual([kept(low), kept(high)], [low, high], `${kind} ${id}`);
+      assert.deepEqual([kept(low - 1000), kept(high + 1e6)], [low, high], `${kind} ${id}: its range is the engine's whole range`);
+      const usual = Controls.usualOf(kind, group, id);
+      assert.ok(usual >= low && usual <= high, `${kind} ${id}`);
+    }
+  }
+});
+
+test('where a group starts, and that it is told when it is not there', () => {
+  const [synth, sampler, drums] = ['synth', 'sampler', 'drums'].map(trackOf), pads = Song.padsOf(drums);
+  assert.deepEqual(Controls.baseOf(drums, 'pad', { pad: pads[3].id }), ['instrument', 'drums', 'pads', 3]);
+  assert.deepEqual([Controls.baseOf(drums, 'pad', { pad: 9999 }), Controls.baseOf(synth, 'pad', { pad: 1 }), Controls.baseOf(drums, 'voice')], [null, null, null]);
+  assert.deepEqual([Controls.baseOf(synth, 'voice'), Controls.baseOf(sampler, 'voice'), Controls.baseOf(sampler, 'synth')], [['instrument', 'synth'], ['instrument', 'sampler'], null]);
+  assert.deepEqual([Controls.baseOf(sampler, 'zone', { zone: 0 }), Controls.baseOf(sampler, 'zone', { zone: 1 }), Controls.baseOf(synth, 'zone')], [['instrument', 'sampler', 'zones', 0], null, null]);
+  assert.deepEqual(Controls.baseOf(drums, 'track'), []);
+  assert.deepEqual([Controls.usualOf('synth', 'voice', 'filter.cutoff'), Controls.usualOf('sampler', 'voice', 'filter.cutoff')], [8000, 20000]);
+});
+
+test('every number the engine has a range for is a control, or is set in another way', () => {
+  // What is a place in a sound, a note's, a key, or is set by a list.
+  const OTHERS = ['zone.sound', 'zone.low', 'zone.high', 'zone.root', 'zone.start', 'zone.end', 'zone.loop.start', 'zone.loop.end', 'zone.loop.fade', 'pad.choke', 'pad.clip.sound', 'pad.clip.start', 'pad.clip.end',
+    'pad.envelope.release'];
+  const there = new Set(all.map(({ group, id }) => `${group}.${id}`));
+  const missing = [];
+  const look = (thing, way, name) => {
+    for (const [key, range] of Object.entries(thing)) {
+      const at = [...way, key].join('.');
+      if (Array.isArray(range)) { if (typeof range[0] === 'number' && !there.has(name(at)) && !OTHERS.includes(name(at))) missing.push(name(at)); } else look(range, [...way, key], name);
+    }
+  };
+  look(RANGES.synth, [], (at) => (/^(noise|unison|detune)$/.test(at) ? 'synth.' : 'voice.') + at);
+  look(RANGES.sampler, [], (at) => 'voice.' + at);
+  look(RANGES.oscillator, [], (at) => 'synth.oscillators.1.' + at);
+  look(RANGES.zone, [], (at) => 'zone.' + at);
+  look(RANGES.pad, [], (at) => 'pad.' + at);
+  look(RANGES.mix, [], (at) => 'track.mix.' + at);
+  for (const part of ['formant', 'lfo', 'drums']) look(RANGES[part], [], (at) => `track.instrument.${part}.${at}`);
+  assert.deepEqual(missing, []);
+});
+
+test('every choice has all of the engine\'s values, and every switch is on or off in the song', () => {
+  const names = { 'filter.type': RANGES.pad.filter.type, wave: RANGES.oscillator.wave, source: RANGES.pad.source, 'instrument.lfo.shape': RANGES.lfo.shape };
+  const where = (group, id) => {
+    const track = trackOf(KINDS[group][0]), pad = group === 'pad' ? Song.padsOf(track)[2].id : null;
+    return Knobs.get(track, [...Controls.baseOf(track, group, { pad, zone: 0 }), ...Controls.wayOf(id)]);
+  };
+  for (const [group, list] of Object.entries(Controls.CHOICES)) {
+    for (const [id, [name, options]] of Object.entries(list)) {
+      assert.deepEqual(Object.keys(options).sort(), [...(names[id] || names[id.split('.').pop()])].sort(), id);
+      assert.ok(name && Object.hasOwn(options, where(group, id)), id);
+    }
+  }
+  for (const [group, list] of Object.entries(Controls.SWITCHES)) for (const id of Object.keys(list)) assert.equal(typeof where(group, id), 'boolean', id);
+  assert.deepEqual(Object.keys(Controls.MOVES).sort(), Object.keys(require('../src/engine/lfo.js').REACH).sort());
+});
+
+test('each control has an element of its own on the page, which the synth and the sampler share', () => {
+  const ids = Controls.everyElement().map(([id]) => id);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.equal(Controls.elementOf('voice', 'filter.cutoff'), 'set-voice-filter-cutoff');
+});
+
+// ---- the pictures
+
+test('the filter\'s picture is what the engine\'s filter does', () => {
+  const sine = (hz, filter) => {
+    const synth = new Synth(RATE, {
+      ...DEFAULTS, oscillators: [{ on: true, wave: 'sine', octave: 0, level: 0.1 }, { on: false, wave: 'saw', octave: 0, level: 0 }],
+      filter: { ...DEFAULTS.filter, envelope: 0, keyTrack: 0, ...filter }, volumeEnvelope: { attack: 0, decay: 0, sustain: 1, release: 0 },
+    });
+    return rms(play(synth, 0.6, [[0, () => synth.noteOn(1, 69 + 12 * Math.log2(hz / 440), 1, 1)]]).left, 0.3 * RATE);
+  };
+  for (const type of ['low', 'high', 'band']) {
+    for (const resonance of [0, 0.5, 0.9]) {
+      for (const hz of [220, 880, 1000, 3520]) {
+        const filter = { type, cutoff: 1000, resonance };
+        const all20 = sine(hz, { type: 'low', cutoff: 20000, resonance: 0.3 }) / Curves.filterGain({ type: 'low', cutoff: 20000, resonance: 0.3 }, hz);
+        const gain = 20 * Math.log10(sine(hz, filter) / all20), drawn = 20 * Math.log10(Curves.filterGain(filter, hz));
+        assert.ok(Math.abs(gain - drawn) < 1, `${type} ${resonance} ${hz}: ${gain.toFixed(2)} and ${drawn.toFixed(2)} dB`);
+      }
+    }
+  }
+  const [x, y] = Curves.filterHandle({ type: 'low', cutoff: 1000, resonance: 0.5 });
+  assert.ok(Math.abs(Curves.hzAt(x) - 1000) < 1e-9 && y > 0.4 && y < 0.7);
+});
+
+test('the drive\'s picture is what the engine\'s drive does', () => {
+  const of = (drive, driveMix) => {
+    const pads = [{ id: 1, drive, driveMix, synth: { body: 1, bodyDecay: 10, tone: 50 } }];
+    const kit = new Drums(RATE);
+    kit.set(soundOf({ tracks: [{ id: 1, kind: 'drums', instrument: { drums: { pads } } }] }).tracks[0].instrument.drums);
+    return play(kit, 0.2, [[0, () => kit.noteOn(1, 0, 1, 1)]]).left.subarray(0.05 * RATE, 0.1 * RATE);
+  };
+  const dry = of(0, 1);
+  for (const [drive, driveMix] of [[0.3, 1], [1, 1], [0.6, 0.4]]) {
+    const wet = of(drive, driveMix), curve = Curves.driveCurve({ drive, driveMix }, 1000);
+    for (let i = 50; i < dry.length; i += 97) {
+      const [, drawn] = curve[Math.round(((dry[i] + 1) / 2) * 1000)];
+      assert.ok(Math.abs(drawn - wet[i]) < 0.04, `${drive} ${driveMix}: ${dry[i]} becomes ${wet[i]}, drawn as ${drawn}`);
+    }
+  }
+});
+
+test('every picture stays inside its frame, from side to side', () => {
+  const inside = (curve, low, what) => {
+    assert.equal(curve[0][0], 0, what);
+    assert.equal(curve[curve.length - 1][0], 1, what);
+    curve.forEach(([x, y], i) => assert.ok(x >= 0 && x <= 1 && y >= low - 1e-9 && y <= 1 + 1e-9 && Number.isFinite(y) && (!i || x >= curve[i - 1][0] - 1e-9), `${what}: ${x} ${y}`));
+  };
+  for (const type of ['low', 'high', 'band']) for (const cutoff of [20, 900, 20000]) for (const resonance of [0, 1]) inside(Curves.filterCurve({ type, cutoff, resonance }, 100), 0, 'filter');
+  for (const vowel of [0, 1.5, 4]) for (const size of [-12, 0, 12]) inside(Curves.formantCurve({ vowel, size }, 100), 0, 'formant');
+  for (const a of [0, 0.5, 1]) {
+    for (const b of [0, 0.5, 1]) {
+      const { curve, handles } = Curves.envelopeCurve({ attack: a, decay: b, sustain: a, release: b });
+      inside(curve, 0, 'envelope');
+      inside(Curves.hitCurve({ attack: a, hold: b, decay: a }).curve, 0, 'hit');
+      for (const [x, y] of Object.values(handles)) assert.ok(x >= 0 && x <= 1 && y >= 0 && y <= 1);
+    }
+  }
+  for (const amount of [-48, 0, 48]) for (const time of [0, 2]) inside(Curves.dropCurve({ amount, time }, 50), 0, 'drop');
+  for (const wave of Object.keys(Curves.WAVES)) inside(Curves.waveCurve(wave, 3, 100), -1, wave);
+  for (const shape of ['sine', 'triangle', 'square', 'random']) inside(Curves.lfoCurve(shape, 3, 100), -1, shape);
+  for (const drive of [0, 1]) inside(Curves.driveCurve({ drive, driveMix: 1 }, 50), -1, 'drive');
+});
+
+test('what is dragged in an envelope\'s picture is as far across as its time\'s knob is turned', () => {
+  const at = (p) => Curves.envelopeCurve({ attack: 0.5, decay: 0.5, sustain: 0.7, release: 0.5, ...p }).handles;
+  for (const name of ['attack', 'decay', 'release']) {
+    const moved = at({ [name]: 1 })[name][0] - at({ [name]: 0 })[name][0];
+    assert.ok(Math.abs(moved - Curves.WIDTHS.envelope[name]) < 1e-9, name);
+  }
+  assert.equal(at({ attack: 1 }).release[0], at({ attack: 0 }).release[0], 'nothing else moves that far away');
+});
+
+test('a sound\'s outline has its lowest and highest in every part, however short it is, and is remembered', () => {
+  const doc = { sr: 44100, chs: [Float32Array.from([0, 0.5, -0.25, 0.1]), Float32Array.from([-3, 0, 0, 0])] };
+  const round = (list) => list.map((pair) => pair.map((x) => Math.round(x * 100) / 100));
+  assert.deepEqual(round(Curves.outline(doc, 2)), [[-1, 0.5], [-0.25, 0.1]]);
+  assert.equal(Curves.outline(doc, 2), Curves.outline(doc, 2));
+  assert.equal(Curves.outline(doc, 10).length, 10);
+  assert.equal(Curves.outline({ sr: 1, chs: [new Float32Array(1)] }, 5).length, 5);
+});
+
+test('curves and knobs as paths', () => {
+  assert.equal(Curves.pathOf([[0, 0], [0.5, 1], [1, 0.5]], 100, 48), 'M0 44L50 4L100 24');
+  assert.equal(Curves.pathOf([[0, -1], [1, 1]], 100, 48, { low: -1 }), 'M0 44L100 4');
+  assert.equal(Curves.areaOf('M0 1', 100, 48), 'M0 1L100 48L0 48Z');
+  const { whole, way, dot } = Curves.knobShape(60, 0.5);
+  assert.deepEqual([dot, way.split('A')[0] === whole.split('A')[0]], [[30, 5], true]);
+  assert.equal(Curves.knobShape(60, 0).way, '');
+  assert.ok(!/NaN/.test(JSON.stringify([0, 0.3, 1].map((p) => Curves.knobShape(52, p)))));
+});

@@ -144,7 +144,7 @@
   const keepsLetters = (el) => NumberBox.is(el) || App.isText(el) || el instanceof HTMLSelectElement;
 
   window.addEventListener('keydown', (ev) => {
-    if (state.mode !== 'compose' || !state.piano || ev.ctrlKey || ev.altKey || ev.metaKey || WaveTyping.stepOf(ev.code) === null) return;
+    if (state.mode === 'edit' || !state.piano || ev.ctrlKey || ev.altKey || ev.metaKey || WaveTyping.stepOf(ev.code) === null) return;
     if (keepsLetters(ev.target) || state.busy || document.querySelector('dialog[open]')) return;
     ev.preventDefault();
     if (!ev.repeat) keyDown(ev.code);

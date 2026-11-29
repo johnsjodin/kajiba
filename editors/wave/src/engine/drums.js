@@ -15,7 +15,6 @@
   const SILENT = -60; // a level this many dB down or more is off, as a track's
   // The metal is six square waves with nothing in common, as in the drum machines of 1980.
   const METAL = [205.3, 304.4, 369.6, 522.7, 540, 800]; // Hz, with the usual tone. They go up and down with it
-  const CLICK_HZ = 2400, CLICK_FALL = 900; // how high the click is, and how fast it dies away
   const USUAL = 0.5; // a drive gives back a sound this loud as loud as it was
   // Where each thing is kept in a voice's phases.
   const PLACE = 0, BODY = 1, RING = 2, FILTER = 8, BENT = 10, PHASES = 14;
@@ -23,12 +22,12 @@
   // A new pad. Levels are 0 to 1, times in seconds, `tone` and `bright` in Hz, `tune` and the drop in
   // semitones. `clip` is the part of a recorded sound (its id in the project's list), as a sampler's zone.
   const PAD = {
-    source: 'synth', choke: 0, tune: 0, drive: 0, volume: 0, pan: 0,
+    source: 'synth', choke: 0, tune: 0, drive: 0, driveMix: 1, volume: 0, pan: 0,
     clip: { sound: 0, start: 0, end: 0, reverse: false },
-    synth: { tone: 60, body: 1, bodyDecay: 0.4, noise: 0, metal: 0, bright: 3000, noiseDecay: 0.15, click: 0 },
+    synth: { tone: 60, body: 1, bodyDecay: 0.4, noise: 0, metal: 0, bright: 3000, noiseDecay: 0.15, click: 0, clickTone: 2400, clickDecay: 0.005 },
     drop: { amount: 0, time: 0.05 },
     filter: { type: 'low', cutoff: 20000, resonance: 0 },
-    envelope: { attack: 0, decay: 10, release: 0.05 },
+    envelope: { attack: 0, hold: 0, decay: 10, release: 0.05 },
     sends: { reverb: 0, delay: 0 },
   };
   const DEFAULTS = { tune: 0, pads: [] }; // `tune` is added to each pad's
@@ -55,6 +54,7 @@
       volumeEnvelope: { ...pad.envelope, sustain: 0 },
       filterEnvelope: { attack: 0, decay: 0, sustain: 0, release: 0 },
       push: pushOf(pad.drive),
+      wet: pad.drive > 0 ? pad.driveMix : 0, // with no drive it is as it is
       gainL: level * leftOf(pad.pan),
       gainR: level * rightOf(pad.pan),
       reverb: level * pad.sends.reverb,
@@ -187,8 +187,9 @@
     addSynth(v, pad, began, n) {
       const { left, right, rate } = this, { synth } = pad, { phase, random } = v;
       const fallBody = CLOSE / (Math.max(0.002, synth.bodyDecay) * rate), fallNoise = CLOSE / (Math.max(0.002, synth.noiseDecay) * rate);
-      const bodyEach = Math.exp(-fallBody), noiseEach = Math.exp(-fallNoise), clickEach = Math.exp(-CLICK_FALL / rate);
-      let body = synth.body * Math.exp(-fallBody * began), tail = Math.exp(-fallNoise * began), click = synth.click * Math.exp((-CLICK_FALL * began) / rate);
+      const fallClick = CLOSE / (Math.max(0.001, synth.clickDecay) * rate), clickTurn = (2 * Math.PI * synth.clickTone) / rate;
+      const bodyEach = Math.exp(-fallBody), noiseEach = Math.exp(-fallNoise), clickEach = Math.exp(-fallClick);
+      let body = synth.body * Math.exp(-fallBody * began), tail = Math.exp(-fallNoise * began), click = synth.click * Math.exp(-fallClick * began);
       const noisy = tail > OVER && (synth.noise > 0 || synth.metal > 0);
       // Two poles, without a resonance.
       const g = Math.tan((Math.PI * Math.min(0.45 * rate, synth.bright)) / rate), k = Math.SQRT2, a1 = 1 / (1 + g * (g + k)), a2 = g * a1, a3 = g * a2;
@@ -220,7 +221,7 @@
             l2 = 2 * low - l2;
             x += y - k * band - low;
           }
-          if (click > OVER) x += Math.sin((2 * Math.PI * CLICK_HZ * (began + i + 1)) / rate) * click;
+          if (click > OVER) x += Math.sin(clickTurn * (began + i + 1)) * click;
           left[i] = right[i] = x;
           body *= bodyEach;
           tail *= noiseEach;
@@ -238,7 +239,7 @@
       oneL.fill(0, from, to);
       oneR.fill(0, from, to);
       super.filterAndAdd(v, pad, before, oneL, oneR, from, n);
-      if (pad.drive > 0 || before.drive > 0) this.drive(v, pad, before, from, n);
+      if (pad.wet > 0 || before.wet > 0) this.drive(v, pad, before, from, n);
       const each = 1 / BLOCK;
       const slopeL = (pad.gainL - before.gainL) * each, slopeR = (pad.gainR - before.gainR) * each;
       let l = before.gainL + slopeL * from, r = before.gainR + slopeR * from;
@@ -267,8 +268,7 @@
 
     drive(v, pad, before, from, n) {
       const slope = (pad.push - before.push) / BLOCK, start = before.push + slope * from;
-      // With no drive it is as it is. Between that and a little, the two are mixed.
-      const wet0 = before.drive > 0 ? 1 : 0, wetSlope = ((pad.drive > 0 ? 1 : 0) - wet0) / BLOCK;
+      const wet0 = before.wet, wetSlope = (pad.wet - wet0) / BLOCK;
       this.driveSide(this.oneL, v.phase, BENT, start, slope, wet0 + wetSlope * from, wetSlope, from, n);
       if (!v.sound) { // a calculated drum is the same on both sides
         this.oneR.set(this.oneL);

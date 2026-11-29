@@ -319,5 +319,83 @@ test('drum kits and samplers in the real app', async (t) => {
     await page.waitForFunction(() => window.AudioEditor.state.work.sounds.length === 1);
   });
 
+  await t.test('the drum beat in the help, step by step', async () => {
+    await fresh();
+    await page.evaluate(() => {
+      window.AudioEditor.setMode('edit');
+      // Silence, and then a hit.
+      window.AudioEditor.setDoc([Float32Array.from({ length: 44100 }, (_, i) => (i < 8000 ? 0 : 0.8 * Math.sin(i / 8) * Math.exp(-(i - 8000) / 4000)))], 44100, 'door.wav');
+    });
+    await page.click('#btn-trim');
+    await page.waitForFunction(() => window.AudioEditor.state.doc.chs[0].length < 40000 && !window.AudioEditor.state.busy);
+    await page.keyboard.press('F3');
+    await page.click('#btn-add-drums');
+    await now();
+    const BEAT = 4 * STEP, column = async (name) => (await pads()).findIndex((pad) => pad.name === name);
+    for (const [name, rows] of [['Kick', [0, 8]], ['Snare', [4, 12]], ['Hat', [0, 2, 4, 6, 8, 10, 12, 14]]]) {
+      for (const row of rows) await click(await column(name), row * STEP + 60);
+    }
+    let s = await now();
+    const bar = s.notes.map((n) => [n.start, n.key]);
+    assert.equal(bar.length, 12);
+    await page.keyboard.press('Space');
+    assert.equal((await now()).playing, true);
+    await page.keyboard.press('Control+A');
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Control+D');
+    s = await now();
+    assert.deepEqual(s.notes.map((n) => [n.start, n.key]), [0, 1, 2, 3].flatMap((n) => bar.map(([start, key]) => [start + n * 4 * BEAT, key])));
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Space');
+    await page.keyboard.press('Home');
+    await now();
+    await page.keyboard.down('Shift');
+    await drag([3, 2 * STEP + 60], [3, 4 * STEP + 60]);
+    await page.keyboard.up('Shift');
+    s = await now();
+    assert.ok(s.notes.find((n) => n.key === 3 && n.start === 2 * STEP).strength < 0.7);
+    assert.equal(s.notes.length, 48);
+    await page.keyboard.press('F4');
+    await page.click('#pad-list .pick >> text=Snare');
+    await page.click('#set-pad-source >> text=Sound');
+    await page.selectOption('#pad-sound', { label: 'door.wav' });
+    s = await now();
+    assert.equal(s.status, 'It plays door.wav now');
+    const { x, y } = await page.locator('#pad-start').boundingBox();
+    await page.mouse.move(x + 6, y + 20);
+    await page.mouse.down();
+    await page.mouse.move(x + 30, y + 20);
+    await page.mouse.up();
+    assert.ok((await pads())[1].clip.start > 500);
+    await page.focus('#set-pad-tune');
+    await page.keyboard.press('ArrowUp');
+    await page.focus('#set-pad-sends-reverb');
+    await page.keyboard.press('PageUp');
+    await page.keyboard.press('Space');
+    await page.click('#pad-edit');
+    s = await now();
+    assert.deepEqual([s.mode, s.playing, await page.evaluate(() => window.AudioEditor.state.name)], ['edit', true, 'door.wav']);
+    await page.click('#btn-filter');
+    await page.waitForFunction(() => !window.AudioEditor.state.busy && [...window.WaveApp.live.given.values()][0].doc === window.AudioEditor.state.doc);
+    assert.equal((await now()).playing, true);
+    await page.keyboard.press('F4');
+    await page.keyboard.press('Space');
+    await page.keyboard.press('F3');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Home');
+    await now();
+    await page.keyboard.down('Control');
+    await click(1, 12 * STEP + 60);
+    await page.keyboard.up('Control');
+    await now();
+    await page.keyboard.press('Enter');
+    await page.fill('#note-repeat', '4');
+    await page.fill('#note-length', '2');
+    await page.keyboard.press('Enter');
+    s = await now();
+    const roll = s.notes.filter((n) => n.repeat);
+    assert.deepEqual(roll.map((n) => [n.key, n.start, n.repeat, n.length]), [[1, 12 * STEP, 4, 2 * STEP]]);
+    assert.equal(await page.isVisible('#note-box'), false);
+  });
+
   assert.deepEqual(errors, []);
 });

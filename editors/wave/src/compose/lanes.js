@@ -110,6 +110,7 @@
     mute.addEventListener('click', () => flip('Mute', 'mute'));
     solo.addEventListener('click', () => flip('Solo', 'solo'));
     el.addEventListener('click', (ev) => { if (!ev.target.closest('button, label')) visit({ track: id }); });
+    el.addEventListener('dblclick', (ev) => { if (!ev.target.closest('button, label')) App.setMode('sound'); });
     parts.set(el, { top, quick, icon, name, keys, mute, solo, volume: volume.knob, main: main.knob });
     return el;
   }
@@ -122,7 +123,7 @@
     el.style.left = lane.x + 'px';
     el.style.width = lane.width + 'px';
     el.style.setProperty('--track', `var(--track-${track.colour})`);
-    el.title = lane.wide ? '' : track.name + ': click to make its lane the wide one';
+    el.title = (lane.wide ? '' : track.name + ': click to make its lane the wide one. ') + 'Double-click to shape its sound (F4)';
     icon.className = 'ic ' + ICONS[track.kind];
     cutName(name, track.name);
     titled(name, track.name);
@@ -164,17 +165,23 @@
     else if (x + width > area.scrollLeft + area.clientWidth) area.scrollLeft = x + width - area.clientWidth;
   }
 
-  // Everything that has been asked to be shown is shown once, with the next picture.
+  // Everything that has been asked to be shown is shown once, with the next picture. Sound has its own part of it
+  // (sound/mode.js).
   let asked = false, all = false;
   function ask() {
-    if (asked || state.mode !== 'compose') return;
+    if (asked || state.mode === 'edit') return;
     asked = true;
     requestAnimationFrame(showNow);
   }
 
   function showNow() {
     asked = false;
-    if (state.mode !== 'compose') return;
+    if (state.mode === 'edit') return;
+    if (state.mode === 'sound') {
+      all = false;
+      App.showInstrument();
+      return;
+    }
     if (all) {
       all = false;
       // From now on the wide lane shows these octaves, or they would change with its notes.

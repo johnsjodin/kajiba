@@ -51,6 +51,11 @@
         <li><a href="#ref-pattern">Pattern</a></li>
         <li><a href="#ref-track">Track</a></li>
         <li><a href="#ref-song">Song</a></li>
+        <li><a href="#ref-instrument">Sound: how it works</a></li>
+        <li><a href="#ref-synth">Oscillators, Filter and Formant</a></li>
+        <li><a href="#ref-movement">Envelopes, LFO and Output</a></li>
+        <li><a href="#ref-sampler">A sampler's sounds</a></li>
+        <li><a href="#ref-kit">A drum kit</a></li>
       </ul>
     </li>
     <li><a href="#workflows">Workflows</a>
@@ -63,6 +68,7 @@
         <li><a href="#flow-room">Room and distance</a></li>
         <li><a href="#flow-length">Longer, shorter, higher, lower</a></li>
         <li><a href="#flow-tune">A small tune that goes round</a></li>
+        <li><a href="#flow-beat">A drum beat with your own snare</a></li>
         <li><a href="#flow-project">Stop now, go on tomorrow</a></li>
         <li><a href="#flow-video">The sound of a video</a></li>
       </ul>
@@ -78,7 +84,7 @@
 
 <h2 id="about">What this is</h2>
 <p>Wave changes sounds and writes songs. Several sounds can be open, each in a tab of its own, and the tools change the one that is shown. It is made for the short sounds of a game: cut a recording down to the part you want, make it louder, quieter, longer, shorter, higher or lower, give it an echo or the sound of a room, make a background sound that can repeat for ever, or make a beep from nothing. The result is saved as a WAV or an MP3 file.</p>
-<p>In its other mode, <a href="#ref-compose">Compose</a>, you write a song with notes for synths, with the mouse or by playing on the computer's keyboard, and make it into a sound. There is no recording from a microphone, and it is not for recordings of an hour.</p>
+<p>In <a href="#ref-compose">Compose</a> you write a song for synths, samplers and drum kits, with the mouse or by playing on the computer's keyboard, and make it into a sound. In <a href="#ref-instrument">Sound</a> you shape what those instruments sound like. The sounds in Edit can be played in the song. There is no recording from a microphone, and it is not for recordings of an hour.</p>
 
 <h2 id="start">Getting started</h2>
 <ol>
@@ -136,20 +142,20 @@
 <p>Last in the menu bar is <b>Help</b>, which opens this page in a window of its own (<kbd>F1</kbd> or <kbd>Alt</kbd>+<kbd>H</kbd>).</p>
 
 <h3 id="ref-modes">The modes</h3>
-<p>Under the top bar is the mode bar. <span class="ui">Edit</span> changes one sound at a time, and <span class="ui">Compose</span> is for writing a song. Going from one to the other changes nothing: the sounds and the song are open together, and are saved together in the project. A project with a song opens in Compose, and everything else in Edit. Each mode has its own menus between Edit and Help.</p>
+<p>Under the top bar is the mode bar. <span class="ui">Edit</span> changes one sound at a time, <span class="ui">Compose</span> is for writing a song, and <span class="ui">Sound</span> is for shaping its instruments. Going from one to another changes nothing: the sounds and the song are open together, and are saved together in the project. A project with a song opens in Compose, and everything else in Edit. Each mode has its own menus between Edit and Help.</p>
 <dl class="ref">
-  <dt data-for="mode-edit mode-compose">Edit, Compose</dt>
-  <dd>Show that mode (<kbd>F2</kbd>, <kbd>F3</kbd>).
+  <dt data-for="mode-edit mode-compose mode-sound">Edit, Compose, Sound</dt>
+  <dd>Show that mode (<kbd>F2</kbd>, <kbd>F3</kbd>, <kbd>F4</kbd>).
     <p class="example"><b>Example:</b> you are writing a song and want to trim a door sound. Drop the file on the page, which shows it in Edit, trim it, and press <kbd>F3</kbd> to go back to the song.</p></dd>
 
   <dt data-for="btn-song-play btn-song-loop">Play song, Loop pattern</dt>
-  <dd><span class="ui">Play song</span> plays from the playhead, or stops (<kbd>Ctrl</kbd>+<kbd>Space</kbd>, and in Compose also <kbd>Space</kbd>). Notes that ring on and the effects' tails die away by themselves; <kbd>Escape</kbd> silences them at once (with no menu open, and in Compose nothing else to let go of). With <span class="ui">Loop pattern</span> pressed, the chosen pattern plays round and round. Without it, the whole song plays from the chosen place and stops at its end. A chosen pattern that is not in the song makes it start from the beginning, and while there is nothing in the song the pattern plays once. In Edit both are there once there is a song, so that you can hear a sound and the song at the same time.
+  <dd><span class="ui">Play song</span> plays from the playhead, or stops (<kbd>Ctrl</kbd>+<kbd>Space</kbd>, and in Compose and Sound also <kbd>Space</kbd>). Notes that ring on and the effects' tails die away by themselves; <kbd>Escape</kbd> silences them at once (with no menu open, and in Compose nothing else to let go of). With <span class="ui">Loop pattern</span> pressed, the chosen pattern plays round and round. Without it, the whole song plays from the chosen place and stops at its end. A chosen pattern that is not in the song makes it start from the beginning, and while there is nothing in the song the pattern plays once. In Edit both are there once there is a song, so that you can hear a sound and the song at the same time.
     <p class="example"><b>Example:</b> you make a pattern longer while it plays. It goes on from where it was, with its new length.</p></dd>
 </dl>
 
 <h3 id="ref-sounds">The sounds</h3>
 <p>Above the wave is a tab for each sound that is open, in the order they were opened. Click a tab to show that sound; each keeps its own selection, zoom and undo steps. A dot before the name means that the sound is not saved or exported as it is now. A name that does not fit is cut in its middle, and the whole name is its hover text. A name that is struck through belongs to a sound whose files are missing.</p>
-<p>The cross closes the sound, as does <kbd>Ctrl</kbd>+<kbd>W</kbd> or a click with the middle mouse button. If it has something that is not saved, it asks first: <span class="ui">Save</span> saves the project with all its sounds and then closes this one. Closing never removes a file. In a project, the sound is taken out at the next save, and its files stay in the folder.</p>
+<p>The cross closes the sound, as does <kbd>Ctrl</kbd>+<kbd>W</kbd> or a click with the middle mouse button. If it has something that is not saved, it asks first: <span class="ui">Save</span> saves the project with all its sounds and then closes this one. Closing never removes a file. In a project, the sound is taken out at the next save, and its files stay in the folder. Under the wave, <i>Used by</i> says which tracks in the song play the sound. Such a sound cannot be closed until another one is chosen there, in <a href="#ref-sampler">Sound</a>.</p>
 <p><kbd>Ctrl</kbd>+<kbd>Tab</kbd> shows the next sound, and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> the one before. While a tab has the keyboard, <kbd>Left</kbd> and <kbd>Right</kbd> show the sounds beside it, <kbd>Home</kbd> and <kbd>End</kbd> the first and the last, and <kbd>Delete</kbd> closes it. With many sounds, the mouse wheel moves the row sideways.</p>
 <dl class="ref">
   <dt data-for="sound-list">All sounds</dt>
@@ -451,14 +457,15 @@
 </dl>
 
 <h3 id="ref-compose">Compose: how it works</h3>
-<p>A <b>track</b> is one instrument, so far a synth. A <b>pattern</b> is a few bars of notes for all the tracks. The <b>song</b> plays patterns one after the other, and the same pattern can be there many times: change it once, and it changes everywhere.</p>
+<p>A <b>track</b> is one instrument: a synth, a sampler or a drum kit. A <b>pattern</b> is a few bars of notes for all the tracks. The <b>song</b> plays patterns one after the other, and the same pattern can be there many times: change it once, and it changes everywhere.</p>
 <p>Each track has a <b>lane</b>. Time goes down and the pitch goes to the right, under a piano keyboard. The red line is the <b>playhead</b>. It stands still, and the notes roll up past it. Where they meet the line they are heard, and their keys light up. The numbers to the left are bar and beat: 2.3 is the third beat of the second bar. The mode bar says where the playhead is.</p>
 <p>The chosen track has the <b>wide lane</b>, with lines in its colour on both sides. That is where notes are drawn and changed, and it is the track you play. It shows three octaves, and more when its notes need it. The other lanes are narrow and show the keys their notes use. Click a lane, its head or its row in <span class="ui">Tracks</span> to choose it, or go to the next one with <kbd>Ctrl</kbd>+<kbd>Tab</kbd>. When there are more lanes than fit, <kbd>Shift</kbd> + wheel moves them sideways.</p>
 <p><b>Notes.</b> Click an empty place in the wide lane for a note. It starts at the row you click and is as long as the last note you added, clicked or gave another length. Drag a note to move it, or drag its lower edge to change its length. Drag it up or down with <kbd>Shift</kbd> held to change its strength: the stronger a note is, the more solid it looks. A right click removes it. Hold <kbd>Alt</kbd> to put, move or lengthen notes between the rows. <kbd>Escape</kbd> during a drag takes it back.</p>
 <p><b>Several notes.</b> Drag with <kbd>Ctrl</kbd> held to choose the notes in a box, or click with <kbd>Ctrl</kbd> to choose one more or one fewer. <kbd>Ctrl</kbd>+<kbd>A</kbd> chooses all the track's notes in the pattern. Chosen notes have a light edge. Drag one of them, and all of them move or change together. The arrows move them too, and the rest of the keys are in <a href="#keys">the list</a>.</p>
+<p><b>Drums.</b> The wide lane of a drum kit has a column for each of its drums, and a narrow one shows those that are played in any pattern. Click to add a hit, and click a hit to remove it. A hit is always one row, however many rows there are to a beat, since a drum plays to its end. Drag a hit to another row or drum, or up or down with <kbd>Shift</kbd> held to change its strength. Choose hits with <kbd>Ctrl</kbd>: click one, or drag a box round several. Then press <kbd>Enter</kbd> for their strength and repeats. <span class="ui">Length (rows)</span> is how long the repeats take together, and can also be changed by dragging the lower edge of a repeated hit. Left and Right move chosen hits to the drum beside. Copied hits go by their drums in the same kit, and by their columns in another kit. Notes and hits cannot be pasted into each other.</p>
 <p><b>With the keyboard alone.</b> Put the keyboard on the grid with <kbd>F6</kbd> or <kbd>Tab</kbd>. A green frame then shows round the wide lane. <kbd>Up</kbd> and <kbd>Down</kbd> move the playhead by a row, and <kbd>Left</kbd> and <kbd>Right</kbd> move the cursor (the green frame) to another key. <kbd>Insert</kbd> adds a note there, or removes the one that is there. <kbd>Enter</kbd> on a note chooses it and opens its settings. <kbd>Ctrl</kbd>+<kbd>Enter</kbd> chooses the note at the cursor too, or not any more, and <kbd>Delete</kbd> removes it when none are chosen. A screen reader says what is at the cursor, with its bar, beat and row. Only the wide lane's controls are on the way with <kbd>Tab</kbd>; for those of another track, choose it first (<kbd>Ctrl</kbd>+<kbd>Tab</kbd>).</p>
-<p><b>Playing.</b> The computer's keyboard is a piano, laid out as in the old trackers. The row from <kbd>Z</kbd> to <kbd>M</kbd> is one octave, with its black keys in the row above it, and the row from <kbd>Q</kbd> is the next octave. It goes by where a key is, not by its letter. The letters are on the keyboard above the wide lane. <kbd>Page Up</kbd> and <kbd>Page Down</kbd> change the octave, and the lane goes along. In a box the keys write as usual. Many keyboards cannot send some combinations of keys at once, so a chord may lack a note. Click a key above the lane to hear it. Drag the keys sideways, use the wheel there, or click the arrows beside the lane's range (such as C3 to B5), for other octaves.</p>
-<p><b>The head of a lane</b> has the track's name, a speaker that mutes it, and <b>S</b> for solo: with solo on any track, only tracks with solo are heard. The slider is the volume: half way is about -12 dB, and all the way down is silent. With the keyboard on a slider, the arrows change the volume by half a decibel and <kbd>Page Up</kbd> and <kbd>Page Down</kbd> by three. The wide lane also shows its keys and the synth's <span class="ui">Cutoff</span> (a semitone, or an octave): lower is darker and softer, higher is brighter.</p>
+<p><b>Playing.</b> The computer's keyboard is a piano, laid out as in the old trackers. The row from <kbd>Z</kbd> to <kbd>M</kbd> is one octave, with its black keys in the row above it, and the row from <kbd>Q</kbd> is the next octave. It goes by where a key is, not by its letter. The letters are on the keyboard above the wide lane. <kbd>Page Up</kbd> and <kbd>Page Down</kbd> change the octave, and the lane goes along. In a drum kit the same keys play its drums, in order from <kbd>Z</kbd>, and in one with more than 29 drums <kbd>Page Up</kbd> and <kbd>Page Down</kbd> go on to the others. In a box the keys write as usual. Many keyboards cannot send some combinations of keys at once, so a chord may lack a note. Click a key above the lane to hear it. Drag the keys sideways, use the wheel there, or click the arrows beside the lane's range (such as C3 to B5), for other octaves.</p>
+<p><b>The head of a lane</b> has the track's name, a speaker that mutes it, and <b>S</b> for solo: with solo on any track, only tracks with solo are heard. The slider is the volume: half way is about -12 dB, and all the way down is silent. With the keyboard on a slider, the arrows change the volume by half a decibel and <kbd>Page Up</kbd> and <kbd>Page Down</kbd> by three. The wide lane also shows its keys and one more slider: a synth's or a sampler's <span class="ui">Cutoff</span> (a semitone, or an octave), where lower is darker and softer and higher is brighter, or a drum kit's <span class="ui">Tune</span> for all its drums. Double-click the head to go to <a href="#ref-instrument">Sound</a>.</p>
 <p>Undo in Compose is the song's own (<kbd>Ctrl</kbd>+<kbd>Z</kbd>), and each sound keeps its own in Edit. A drag, a recording, a key you hold down, and a name or number you type is one step each. Choosing notes, moving the playhead and playing are not steps.</p>
 
 <h3 id="ref-record">Recording and the grid</h3>
@@ -562,6 +569,145 @@
   <dt data-for="render-what render-end btn-render">Render what, At its end, Render</dt>
   <dd><span class="ui">Render</span> makes the song or the chosen pattern into a new sound and shows it in Edit, where it can be changed and exported. It sounds as it does when it is played, with mute and solo as they are: the line under the button says which tracks are not heard. With <span class="ui">Ring out</span>, the last notes and effects die away after the end. With <span class="ui">Loop</span>, the sound is exactly as long as the music, and the end rings on into the start, so it can go round without a seam. The song itself is not changed. While it works, the button says Cancel, and <kbd>Escape</kbd> cancels it too.
     <p class="example"><b>Example:</b> background music for a game: choose <span class="ui">The song</span> and <span class="ui">Loop</span>, click <span class="ui">Render</span>, and export it as WAV.</p></dd>
+</dl>
+
+<h3 id="ref-instrument">Sound: how it works</h3>
+<p>Press <kbd>F4</kbd>, or double-click the head of a lane in Compose, to shape the sound of the chosen track. What the sound passes through is at the top, from left to right: where it comes from, the filter, and so on. Below is what moves it while it plays, and last what comes out. At the bottom you play it: with the same letters and digits as in Compose, or with the mouse. The song or the pattern can play meanwhile (<kbd>Space</kbd>), and you hear each change at once.</p>
+<p><b>A knob</b> is turned by dragging it up (or to the right) for more, and down for less. Hold <kbd>Shift</kbd> for finer steps. The mouse wheel turns it one step at a time, and a double-click goes back to what it has in a new instrument. With the keyboard, <kbd>Tab</kbd> goes from one control to the next, the arrows turn a knob or a slider one step, <kbd>Page Up</kbd> and <kbd>Page Down</kbd> ten (or an octave), and <kbd>Home</kbd> and <kbd>End</kbd> go to the ends. <kbd>Escape</kbd> during a drag takes it back. The white dots in the pictures can be dragged too: they turn the same knobs. Point at a control to read what it does and its whole value: a knob has room for little, so it says 8.00k for 8.00 kHz, and -2.5 for -2.5 dB.</p>
+<p>Each change is one step for <kbd>Ctrl</kbd>+<kbd>Z</kbd>, in the same order as what you do in Compose. A drag, or a key you hold down, is one step. It is saved with the song.</p>
+<dl class="ref">
+  <dt data-for="btn-previous-track sound-track btn-next-track">Previous track, Track, Next track</dt>
+  <dd>Which track's sound is shown (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> and <kbd>Ctrl</kbd>+<kbd>Tab</kbd> too). It is the chosen track in Compose as well. When something in it has no sound to play, it says so beside them.</dd>
+
+  <dt data-for="btn-sound-solo">Solo</dt>
+  <dd>Lets you hear only this track, and others with solo. It is the same solo as in Compose.
+    <p class="example"><b>Example:</b> the drums hide what you do with the bass. Press <span class="ui">Solo</span>, shape the bass, and press it again.</p></dd>
+
+</dl>
+
+<h3 id="ref-synth">Oscillators, Filter and Formant</h3>
+<p>A synth starts from its oscillators, and a sampler from <a href="#ref-sampler">its sounds</a>. After that they have the same parts. A track can play 16 notes at once, and when there are more the oldest goes first.</p>
+<dl class="ref">
+  <dt data-for="set-voice-oscillators-0-on set-voice-oscillators-1-on set-voice-oscillators-0-wave set-voice-oscillators-1-wave set-voice-oscillators-0-octave set-voice-oscillators-1-octave set-voice-oscillators-0-level set-voice-oscillators-1-level">Osc 1, Osc 2, Wave, Octave, Level</dt>
+  <dd>The two waves the sound is made of. Each has a tick that turns it on and off, its wave (saw, square, triangle or sine), how many octaves up or down it plays, up to three, and how loud it is. Saw is bright and full, square is hollow, triangle is soft, and sine is one pure tone.
+    <p class="example"><b>Example:</b> for a bass with weight, use a saw as <span class="ui">Osc 1</span>, tick <span class="ui">Osc 2</span>, choose the sine, and set its <span class="ui">Octave</span> to -1.</p></dd>
+
+  <dt data-for="set-voice-noise set-voice-detune set-voice-unison">Noise, Detune, Unison</dt>
+  <dd><span class="ui">Noise</span> mixes in hiss. <span class="ui">Unison</span> plays up to seven copies of each wave at once, and <span class="ui">Detune</span> is how far apart they are, in hundredths of a semitone (ct) from the lowest to the highest. With one copy, Detune does nothing.
+    <p class="example"><b>Example:</b> for a sound like many strings, choose the saw, set <span class="ui">Unison</span> to 5 and <span class="ui">Detune</span> to 25.</p></dd>
+
+  <dt data-for="set-voice-filter-type set-voice-filter-cutoff set-voice-filter-resonance set-pad-filter-type set-pad-filter-cutoff set-pad-filter-resonance">Filter type, Cutoff, Resonance</dt>
+  <dd>The filter takes away a part of the sound. <span class="ui">Low pass</span> keeps what is below the cutoff, <span class="ui">High pass</span> what is above it, and <span class="ui">Band pass</span> what is around it. <span class="ui">Cutoff</span> is from 20 Hz to 20 kHz. <span class="ui">Resonance</span> makes what is right at the cutoff louder, until it whistles. The picture shows what the filter lets through, and its dot is both knobs at once: sideways for the cutoff, and up for the resonance. Each drum in a kit has a filter of its own.
+    <p class="example"><b>Example:</b> for a sound as if from behind a door, choose <span class="ui">Low pass</span> and turn <span class="ui">Cutoff</span> down to about 400 Hz.</p></dd>
+
+  <dt data-for="set-voice-filter-envelope set-voice-filter-keyTrack">Envelope, Key track</dt>
+  <dd><span class="ui">Envelope</span> is how many octaves the filter's own envelope moves the cutoff, up to eight up or down. At 0 that envelope does nothing. <span class="ui">Key track</span> moves the cutoff with the key: at 100 % high notes are as bright as low ones.
+    <p class="example"><b>Example:</b> for a sound that starts bright and gets darker, turn <span class="ui">Cutoff</span> down to 500 Hz and <span class="ui">Envelope</span> up to +3, and give the filter's envelope a short <span class="ui">Decay</span> and no <span class="ui">Sustain</span>.</p></dd>
+
+  <dt data-for="set-track-instrument-formant-vowel set-track-instrument-formant-mix set-track-instrument-formant-size set-track-instrument-formant-glide">Vowel, Mix, Size, Glide</dt>
+  <dd>The formant is the shape of a mouth. Click a vowel, or drag <span class="ui">Vowel</span> to a place between two of them. <span class="ui">Mix</span> is how much of the sound goes through it: at 0 % it does nothing. <span class="ui">Size</span> makes the throat smaller, or larger below 0, in semitones. <span class="ui">Glide</span> is how long a change of vowel takes.
+    <p class="example"><b>Example:</b> for strings that sing, start with the strings above, turn <span class="ui">Mix</span> up to 70 %, choose A, and let the LFO move <span class="ui">Vowel</span> slowly.</p></dd>
+
+</dl>
+
+<h3 id="ref-movement">Envelopes, LFO and Output</h3>
+<dl class="ref">
+  <dt data-for="set-voice-volumeEnvelope-attack set-voice-volumeEnvelope-decay set-voice-volumeEnvelope-sustain set-voice-volumeEnvelope-release set-voice-filterEnvelope-attack set-voice-filterEnvelope-decay set-voice-filterEnvelope-sustain set-voice-filterEnvelope-release">Attack, Decay, Sustain, Release</dt>
+  <dd>There are two envelopes: choose <span class="ui">Volume</span> or <span class="ui">Filter</span> above the picture to see one of them. Both go on working. When a key is pressed, the sound rises during <span class="ui">Attack</span> and then falls during <span class="ui">Decay</span> to <span class="ui">Sustain</span>, where it stays while the key is held. When the key is let go, it dies away during <span class="ui">Release</span>. The times are up to 10 seconds. In the picture a time is as wide as its knob is turned, so short times can be seen as well as long ones.
+    <p class="example"><b>Example:</b> for a soft pad, set <span class="ui">Attack</span> to 0.5 s and <span class="ui">Release</span> to 1.5 s. For a plucked string, no <span class="ui">Sustain</span> and a <span class="ui">Decay</span> of 0.4 s.</p></dd>
+
+  <dt data-for="set-track-instrument-lfo-shape set-track-instrument-lfo-rate set-track-instrument-lfo-beats set-track-instrument-lfo-depth set-track-instrument-lfo-sync set-track-instrument-lfo-restart">LFO shape, Rate, Beats, Depth, Sync to tempo, Start with each note</dt>
+  <dd>The LFO is a slow wave that moves other controls by itself. Choose its shape, and how far it moves things with <span class="ui">Depth</span>: at 0 % it does nothing. <span class="ui">Rate</span> is how many times it swings in a second. With <span class="ui">Sync to tempo</span> it goes by the song instead, and the knob says how many <span class="ui">Beats</span> one swing takes. It follows the song's place, so it is the same each time. With <span class="ui">Start with each note</span> it starts over when a key is pressed.</dd>
+
+  <dt data-for="set-track-instrument-lfo-moves-vowel set-track-instrument-lfo-moves-cutoff set-track-instrument-lfo-moves-pitch set-track-instrument-lfo-moves-volume set-track-instrument-lfo-moves-pan">Vowel, Cutoff, Pitch, Volume, Pan</dt>
+  <dd>What the LFO moves. Press as many as you like. At a depth of 100 % it moves the vowel by two, the cutoff by three octaves and the pitch by two semitones each way, the volume down to silence, and the pan all the way to both sides.
+    <p class="example"><b>Example:</b> for vibrato, press <span class="ui">Pitch</span> alone, and set <span class="ui">Rate</span> to 5.5 and <span class="ui">Depth</span> to about 10 %.</p></dd>
+
+  <dt data-for="set-track-mix-volume set-track-mix-pan">Volume, Pan</dt>
+  <dd>How loud the track is, the same as in Compose, and whether it is to the left or to the right. The line below them shows how loud it is right now: full is 0 dB. In a kit these are for the whole kit.</dd>
+
+</dl>
+
+<h3 id="ref-sampler">A sampler's sounds</h3>
+<p>A sampler plays recorded sounds at any pitch. It can have one sound over all the keys, or up to 128 with keys of their own, so that high and low notes both sound natural. They are the sounds in the tabs in Edit: a change there is heard in the song at once. The recorded sounds that a song plays can be about 14 minutes long together in stereo, or 28 in mono.</p>
+<dl class="ref">
+  <dt data-for="zone-add zone-remove">Add sound, Remove from the sampler</dt>
+  <dd>The buttons at the top are the sampler's sounds, with the keys that play them. Click one to see and change it. <span class="ui">Add sound</span> adds another one, which gets the upper half of the chosen one's keys. Removing one gives its keys to the one beside it, and leaves the sound in the project.
+    <p class="example"><b>Example:</b> you have a cello recorded on C2, C3 and C4. Choose the first in <span class="ui">Sound</span>, add the others, and set <span class="ui">Root</span> for each to the key it was played on.</p></dd>
+
+  <dt data-for="pad-sound zone-sound pad-edit zone-edit">Sound, Edit sound</dt>
+  <dd><span class="ui">Sound</span> is which of the project's sounds it plays. <span class="ui">Open a file...</span>, last in the list, opens another one and uses it. A new sound is played from its start to its end. <span class="ui">Edit sound</span> shows it in Edit, where you can cut and change it while the song plays. Press <kbd>F4</kbd> to come back.
+    <p class="example"><b>Example:</b> the snare is too sharp. Click <span class="ui">Edit sound</span>, cut its treble with <span class="ui">Filter</span>, and press <kbd>F4</kbd>. All drums that use it have changed.</p></dd>
+
+  <dt data-for="pad-start pad-end zone-start zone-end zone-loopStart zone-loopEnd">Start, End, Loop from, Loop to</dt>
+  <dd>The lines in the wave say which part is played. Drag them, or use <kbd>Left</kbd> and <kbd>Right</kbd> (with <kbd>Shift</kbd> one sample at a time, and <kbd>Page Up</kbd> and <kbd>Page Down</kbd> for longer steps). <span class="ui">Start</span> and <span class="ui">End</span> are taken hold of in the upper half of the wave, and the loop's lines in the lower half. The lines are only for this drum or this sound, and the sound itself is not changed. When the sound is cut or changed in Edit, they follow along, and undoing the edit puts them back.</dd>
+
+  <dt data-for="set-zone-loop-on zone-fade">Loop, Crossfade</dt>
+  <dd>With <span class="ui">Loop</span> ticked, the part between the loop's lines is played again and again while the key is held. <span class="ui">Crossfade</span> blends the end of it into what comes before its start, up to a second, so that the seam is not heard. There must be as much sound before <span class="ui">Loop from</span> as the crossfade is long.
+    <p class="example"><b>Example:</b> a recorded string is only two seconds long. Tick <span class="ui">Loop</span>, put the lines round an even part in the middle, and turn up <span class="ui">Crossfade</span> until the seam is gone.</p></dd>
+
+  <dt data-for="set-zone-reverse set-pad-clip-reverse">Reverse</dt>
+  <dd>Plays it backwards, from the end line to the start line.</dd>
+
+  <dt data-for="zone-root zone-low zone-high">Root, From, to</dt>
+  <dd><span class="ui">Root</span> is the key that plays the sound as it is. Other keys play it higher or lower. <span class="ui">From</span> and <span class="ui">to</span> are the lowest and the highest key that play it. The sound beside it follows, so that no key is left silent between them.</dd>
+
+  <dt data-for="set-zone-level set-zone-tune">Level, Tune</dt>
+  <dd>How loud this sound is, and how much higher or lower it is, in hundredths of a semitone. Use them to make the sampler's sounds fit together.</dd>
+
+  <dt data-for="pad-copy zone-copy">Duplicate</dt>
+  <dd>Beside it stands what uses the sound: <i>Used by: Drums (Snare, Ghost)</i>. A change in Edit is heard in all of them. <span class="ui">Duplicate</span> makes a copy that only this one plays, to change on its own. A sound that the song uses cannot be closed until another is chosen there.
+    <p class="example"><b>Example:</b> the ghost hits should be duller than the snare. Choose <span class="ui">Ghost</span>, click <span class="ui">Duplicate</span> and then <span class="ui">Edit sound</span>, and change the copy.</p></dd>
+
+  <dt data-for="pad-seen zone-seen">Looks right</dt>
+  <dd>An edit that takes away what one of the lines was at moves the line to where the cut was made. The name is then yellow until you have dragged one of its lines, or clicked <span class="ui">Looks right</span> after listening.</dd>
+
+</dl>
+
+<h3 id="ref-kit">A drum kit</h3>
+<p>The kit's drums are in the list to the left, in the same order as their columns in Compose. A kit has ten calculated drums to start with and can have up to 64. Click one to change it: everything at the top, and <span class="ui">This drum</span> in <span class="ui">Output</span>, is for that drum alone. Click it at the bottom to hear it too. A hit always plays to its end, however short its note is, and a kit can play 24 hits at once. Drag a drum in the list, or press <kbd>Shift</kbd>+<kbd>Up</kbd> or <kbd>Shift</kbd>+<kbd>Down</kbd> on it, to move it. Its hits go with it.</p>
+<dl class="ref">
+  <dt data-for="btn-pad-add btn-pad-copy btn-pad-delete">Add drum, Copy drum, Delete drum</dt>
+  <dd>Add a new drum, or a copy of the chosen one, right after it. <span class="ui">Delete drum</span> also removes its hits in every pattern. Undo brings them back. A kit always has at least one drum.</dd>
+
+  <dt data-for="pad-name">Name</dt>
+  <dd>The name of the chosen drum, which is above its column in Compose.</dd>
+
+  <dt data-for="set-pad-source">Source</dt>
+  <dd><span class="ui">Synth</span> is a calculated drum, with no file. <span class="ui">Sound</span> plays one of <a href="#ref-sampler">the project's sounds</a>. Each keeps its settings while the other is used.
+    <p class="example"><b>Example:</b> to use your own snare, click <span class="ui">Snare</span>, click <span class="ui">Sound</span>, and choose it in the list.</p></dd>
+
+  <dt data-for="set-pad-synth-tone set-pad-synth-bodyDecay set-pad-synth-body">Pitch, Decay, Level</dt>
+  <dd>The <span class="ui">Body</span> is the tone of a calculated drum: how high it is, how long it rings, and how loud it is. How far the pitch falls is set in <span class="ui">Pitch</span>, under Movement.
+    <p class="example"><b>Example:</b> a deep kick is at about 48 Hz, and a tom at 100 to 160 Hz.</p></dd>
+
+  <dt data-for="set-pad-synth-bright set-pad-synth-noiseDecay set-pad-synth-noise set-pad-synth-metal">Tone, Decay, Noise, Metal</dt>
+  <dd><span class="ui">Noise</span> is the hiss in a snare or a clap, and <span class="ui">Metal</span> is what rings in a hi-hat or a cymbal. They share <span class="ui">Tone</span>, which lets through only what is above it, and <span class="ui">Decay</span>, how long they ring.
+    <p class="example"><b>Example:</b> a closed hi-hat is mostly <span class="ui">Metal</span> with a <span class="ui">Tone</span> of 7.5 kHz and a <span class="ui">Decay</span> of 70 ms. A longer <span class="ui">Decay</span> opens it.</p></dd>
+
+  <dt data-for="set-pad-synth-clickTone set-pad-synth-clickDecay set-pad-synth-click">Tone, Length, Level</dt>
+  <dd>The <span class="ui">Click</span> is the very first tick of a hit: how high it is, how long, and how loud. It makes a drum easier to hear among other sounds.</dd>
+
+  <dt data-for="set-pad-drive set-pad-driveMix">Drive, Mix</dt>
+  <dd><span class="ui">Drive</span> pushes the sound until it gets rough. A loud sound changes more than a quiet one. <span class="ui">Mix</span> is how much of the driven sound is heard, and how much of the one before it. The picture shows what comes out for what goes in: a straight line changes nothing.
+    <p class="example"><b>Example:</b> for a hard jungle kick, turn <span class="ui">Drive</span> up to 40 % and <span class="ui">Mix</span> down to 60 %, so that the deep part is kept.</p></dd>
+
+  <dt data-for="set-pad-envelope-attack set-pad-envelope-hold set-pad-envelope-decay">Attack, Hold, Decay</dt>
+  <dd>How slowly the hit starts, how long it then stays as loud, and how long it takes to die away. A new drum has a decay of 10 seconds, so that it is only as short as its sound is.
+    <p class="example"><b>Example:</b> to cut a long cymbal short, turn <span class="ui">Decay</span> down to 0.4 s.</p></dd>
+
+  <dt data-for="set-pad-tune set-pad-drop-amount set-pad-drop-time">Tune, Drop, Time</dt>
+  <dd><span class="ui">Tune</span> makes the drum higher or lower, in semitones, up to 48. <span class="ui">Drop</span> is how many semitones higher it starts, or lower below 0, and <span class="ui">Time</span> is how long it takes to come to its own pitch. In Compose, the kit's lane has a <span class="ui">Tune</span> for all its drums.
+    <p class="example"><b>Example:</b> for a laser, use a <span class="ui">Body</span> at 400 Hz with <span class="ui">Drop</span> at +30 and <span class="ui">Time</span> at 0.3 s.</p></dd>
+
+  <dt data-for="set-pad-volume set-pad-pan set-pad-sends-reverb set-pad-sends-delay">Volume, Pan, Reverb, Delay</dt>
+  <dd>For this drum alone: how loud it is, where it is between left and right, and how much of it goes to the song's reverb and delay. What is sent follows the kit's volume.
+    <p class="example"><b>Example:</b> give the snare some <span class="ui">Reverb</span>, and leave the kick dry.</p></dd>
+
+  <dt data-for="set-pad-choke">Choke</dt>
+  <dd>Drums in the same group stop each other. There are 16 groups. In a new kit, the two hi-hats are in group 1.
+    <p class="example"><b>Example:</b> the parts of a cut-up drum beat should not sound on top of each other. Put all of them in <span class="ui">Group 2</span>.</p></dd>
+
 </dl>
 
 <h2 id="workflows">Workflows</h2>
@@ -677,12 +823,29 @@
   <li>Press <kbd>F3</kbd> for Compose. There is a pattern of four bars and one synth. At 120 beats per minute, four bars are 8 seconds.</li>
   <li>Open the <span class="ui">Track</span> menu and type <i>Bass</i> in <span class="ui">Track name</span>. In the head of the lane, drag <span class="ui">Cutoff</span> down to about 500 Hz for a darker sound.</li>
   <li>Turn the wheel over the keyboard above the lane for lower keys. Click in the wide lane to draw a few long notes: one in each bar is enough. Turn the wheel over the grid to come to the later bars. Drag a note's lower edge to make it longer. Press <kbd>Space</kbd> to hear them go round. You can go on drawing while they play.</li>
-  <li>Click the plus beside <span class="ui">Tracks</span> and name the new track <i>Melody</i>. Try things with the keys from <kbd>Z</kbd> to <kbd>M</kbd> while the bass plays.</li>
+  <li>Click <span class="ui">Add synth</span> (the first icon after the plus beside <span class="ui">Tracks</span>) and name the new track <i>Melody</i>. Try things with the keys from <kbd>Z</kbd> to <kbd>M</kbd> while the bass plays.</li>
   <li>When you have something, press <kbd>Space</kbd> to stop and <kbd>Home</kbd> to go to the start. Press <kbd>Ctrl</kbd>+<kbd>R</kbd>, and play after the four knocks. Press <kbd>Ctrl</kbd>+<kbd>R</kbd> again when you are done. If it was no good, press <kbd>Ctrl</kbd>+<kbd>Z</kbd> and try again.</li>
   <li>Lower the louder track with its volume slider.</li>
   <li>Press <kbd>Ctrl</kbd>+<kbd>S</kbd> to keep the song in a project.</li>
   <li>In the <span class="ui">Song</span> menu, choose <span class="ui">The pattern</span> and <span class="ui">Loop</span>, and click <span class="ui">Render</span>. The sound opens in Edit. Tick <span class="ui">Loop</span> under the wave and press <kbd>Space</kbd> to hear that there is no seam.</li>
   <li>Click <span class="ui">WAV</span> under Export. An MP3 would put a gap where it goes round.</li>
+</ol>
+</section>
+
+<section class="flow" id="flow-beat">
+<h3>A drum beat with your own snare</h3>
+<p>You have a recording of a snare, or of something that could be one, and want a beat that plays it.</p>
+<ol>
+  <li>Drop the recording on the page. Trim it with <span class="ui">Trim silence</span>, and press <kbd>F3</kbd> for Compose.</li>
+  <li>Click <span class="ui">Add drum kit</span> (the last icon after the plus beside <span class="ui">Tracks</span>). Its lane is the wide one, with a column for each drum.</li>
+  <li>In the <span class="ui">Kick</span> column, click beside 1.1 and 1.3. In <span class="ui">Snare</span>, click beside 1.2 and 1.4. In <span class="ui">Hat</span>, click on every other row from 1.1 to 1.4. Press <kbd>Space</kbd> to hear the first bar go round with the rest of the pattern.</li>
+  <li>Press <kbd>Ctrl</kbd>+<kbd>A</kbd> to choose all the hits and <kbd>Ctrl</kbd>+<kbd>D</kbd> three times. Each time a copy of the bar is put after the one before, so the four bars are full.</li>
+  <li>Hold <kbd>Shift</kbd> and drag some of the hits in <span class="ui">Hat</span> down, to make them weaker.</li>
+  <li>Press <kbd>F4</kbd> for Sound. Click <span class="ui">Snare</span> in the list to the left and <span class="ui">Sound</span> in its <span class="ui">Source</span>, and choose your recording in the list below it. It plays your snare now.</li>
+  <li>Drag <span class="ui">Start</span> in the wave if the hit comes late. Turn <span class="ui">Tune</span> until it fits the kick, and give it some <span class="ui">Reverb</span>.</li>
+  <li>To change the recording itself, click <span class="ui">Edit sound</span>. Use the tools while the beat plays: what you change is heard in it. Press <kbd>F4</kbd> to come back.</li>
+  <li>For a roll, press <kbd>F3</kbd>, and <kbd>Escape</kbd> to let go of any chosen hits. Click a hit with <kbd>Ctrl</kbd> held, and press <kbd>Enter</kbd>. Type 4 in <span class="ui">Repeat (times)</span> and 2 in <span class="ui">Length (rows)</span>, and press <kbd>Enter</kbd>.</li>
+  <li>Press <kbd>Ctrl</kbd>+<kbd>S</kbd> to keep the song and the recording in a project.</li>
 </ol>
 </section>
 
@@ -753,7 +916,7 @@
   <tr><td><kbd>Enter</kbd></td><td>In a number box: do what the box belongs to, as if its button were clicked.</td></tr>
   <tr><td><kbd>Escape</kbd></td><td>Close an open menu. With none open, silence the song and what rings on after it.</td></tr>
   <tr><td><kbd>Alt</kbd>+<kbd>F</kbd>, <kbd>Alt</kbd>+<kbd>E</kbd>, <kbd>Alt</kbd>+<kbd>G</kbd>, <kbd>Alt</kbd>+<kbd>C</kbd>, <kbd>Alt</kbd>+<kbd>S</kbd></td><td>Open the File, Edit, Generate, Channels or Split menu. In it, <kbd>Up</kbd> and <kbd>Down</kbd> go from command to command, <kbd>Left</kbd> and <kbd>Right</kbd> to the next menu, and <kbd>Escape</kbd> closes it.</td></tr>
-  <tr><td><kbd>F2</kbd>, <kbd>F3</kbd></td><td>Show Edit or Compose.</td></tr>
+  <tr><td><kbd>F2</kbd>, <kbd>F3</kbd>, <kbd>F4</kbd></td><td>Show Edit, Compose or Sound.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>Space</kbd></td><td>Play or stop the song, in every mode, once there is one.</td></tr>
   <tr><td><kbd>F1</kbd>, <kbd>Alt</kbd>+<kbd>H</kbd></td><td>Open this page.</td></tr>
 </table>
@@ -787,7 +950,7 @@
   <tr><td><kbd>Enter</kbd></td><td>The settings of the chosen notes, or of the one at the cursor: length, strength, slide and repeat.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>A</kbd></td><td>Choose all the track's notes in the pattern.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd>, <kbd>Ctrl</kbd>+<kbd>X</kbd>, <kbd>Ctrl</kbd>+<kbd>V</kbd></td><td>Copy or cut the chosen notes, or paste at the playhead. This also works from one track or pattern to another.</td></tr>
-  <tr><td><kbd>Ctrl</kbd>+<kbd>D</kbd></td><td>Put a copy of the chosen notes right after them.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>D</kbd></td><td>Put a copy of the chosen notes right after them. Drum hits go on by whole beats, so that a copied bar starts on the next bar.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>Q</kbd></td><td>Move the chosen notes to the nearest rows.</td></tr>
   <tr><td><kbd>PageUp</kbd>, <kbd>PageDown</kbd></td><td>The letters play an octave higher or lower.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>Tab</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd></td><td>The next track, or the one before.</td></tr>
@@ -809,12 +972,13 @@
   <tr><td><kbd>Ctrl</kbd> + wheel</td><td>More or fewer rows per beat.</td></tr>
   <tr><td><kbd>Shift</kbd> + wheel</td><td>Moves the lanes sideways when they do not all fit.</td></tr>
 </table>
+<p><b>In Sound</b>, these work as in Compose: <kbd>Space</kbd> and <kbd>Shift</kbd>+<kbd>Space</kbd>, <kbd>PageUp</kbd> and <kbd>PageDown</kbd>, <kbd>Ctrl</kbd>+<kbd>Tab</kbd> and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd>, and the letters and digits. While a knob or a slider has the keyboard, the arrows, <kbd>PageUp</kbd>, <kbd>PageDown</kbd>, <kbd>Home</kbd> and <kbd>End</kbd> turn it. <kbd>Escape</kbd> takes back a drag that is going on, and otherwise silences everything that sounds.</p>
 <p>Rest the pointer on any button, box or heading to read what it does.</p>
 
 <h2 id="limits">Limits</h2>
 <ul>
-  <li><b>The sounds in the tabs are not heard together,</b> and cannot be used in a song yet. Two of them can be laid on top of each other with Mix in file, but they then become one.</li>
-  <li><b>A song</b> can have 32 tracks, 200 patterns, 1000 places, 5000 notes for a track in a pattern, and 200,000 notes in all. A track plays at most 16 notes at once. A song with a great many tracks may be too heavy to play live, but Render still makes it right.</li>
+  <li><b>The sounds in the tabs are not heard together in Edit.</b> In a song, samplers and drum kits can play any number of them. In Edit, two can be laid on top of each other with Mix in file, but they then become one.</li>
+  <li><b>A song</b> can have 32 tracks, 200 patterns, 1000 places, 5000 notes for a track in a pattern, and 200,000 notes in all. A synth or a sampler plays at most 16 notes at once, and a drum kit 24 hits. A kit can have 64 drums, and a sampler 128 sounds. A song with a great many tracks may be too heavy to play live, but Render still makes it right.</li>
   <li><b>Nothing is saved by itself.</b> Leaving Wave empties it, and the undo steps with it; it asks first when there are changes that were neither saved nor exported. <span class="ui">Save project</span> keeps the sounds and the song, not the undo steps. A song counts as saved only when the project is: rendering it does not. In a project, a sound that was added or closed counts as a change too.</li>
   <li><b>Louder than full is cut.</b> Inside the editor a wave can grow past the edges of its lane. An exported file cannot hold that: what sticks out is cut flat and sounds harsh. <span class="ui">Normalize</span> before exporting brings it back.</li>
   <li><b>WAV is always 16 bit</b>, at the sample rate the sound has in the editor.</li>

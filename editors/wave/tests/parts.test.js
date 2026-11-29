@@ -188,6 +188,23 @@ test('the sound\'s own start and end stay its own, and a loop follows', () => {
   assert.equal(Points.follow({ start: 0, end: 0, loop: { ...loop, on: false } }, Points.removed(300, 500), 1000).lost, false);
 });
 
+test('a line is moved as far as the one before and after it, and the loop stays inside what is played', () => {
+  const clip = frozen({ start: 100, end: 900, loop: { on: true, start: 300, end: 600, fade: 5 } }), size = 1000;
+  const places = (one) => { const { start, end, loopStart, loopEnd } = Points.placesOf(one, size); return [start, end, loopStart, loopEnd]; };
+  const set = (name, to, from = clip) => Points.setPlace(from, name, to, size);
+  assert.deepEqual(places(clip), [100, 900, 300, 600]);
+  assert.deepEqual(places({ start: 0, end: 0, loop: { start: 0, end: 0 } }), [0, 1000, 0, 1000]);
+  assert.deepEqual(places({ start: 50, end: 5000 }), [50, 1000, 50, 1000]);
+  assert.deepEqual([set('start', -5).start, set('start', 400.4).start, set('start', 5000).start], [0, 400, 884]);
+  assert.deepEqual(places(set('start', 400)), [400, 900, 400, 600], 'the loop begins no earlier');
+  assert.deepEqual([set('end', 0).end, set('end', 500).end, set('end', 5000).end], [116, 500, 0]);
+  assert.deepEqual([set('loopStart', 0).loop.start, set('loopStart', 5000).loop.start], [100, 584]);
+  assert.deepEqual([set('loopEnd', 0).loop.end, set('loopEnd', 5000).loop.end, set('loopEnd', 700).loop.end], [316, 0, 700]);
+  assert.deepEqual(set('loopEnd', 700).loop, { on: true, start: 300, end: 700, fade: 5 });
+  // Also in a sound that is shorter than the shortest part.
+  for (const name of ['start', 'end', 'loopStart', 'loopEnd']) for (const to of [-9, 3, 99]) places(Points.setPlace({ start: 0, end: 0, loop: { start: 0, end: 0 } }, name, to, 5)).forEach((x) => assert.ok(x >= 0, name));
+});
+
 test('an edit and its undo give back the very same song, also after it has been changed elsewhere', () => {
   const { song, kit, sampler, ids } = example();
   const base = frozen(Parts.changeZone(Song.changePad(song, kit, ids.Snare, (pad) => ({ clip: { ...pad.clip, start: 100, end: 500 } })), sampler, 0, () => ({ start: 10, end: 600 })));

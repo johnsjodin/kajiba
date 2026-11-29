@@ -113,6 +113,34 @@ test('pads in the same choke group stop each other without a click, and others d
   assert.ok(peak(again.left, 0.35 * RATE) < 0.6);
 });
 
+test('the click has its own tone and length', () => {
+  const click = (more) => hear(kit([pad(1, { synth: { body: 0, noise: 0, click: 1, ...more } })]), 0.3, [[0, 0]]).left;
+  const first = click({ clickTone: 3000, clickDecay: 0.02 }).subarray(0, 0.01 * RATE), other = click({ clickTone: 6000, clickDecay: 0.02 }).subarray(0, 0.01 * RATE);
+  assert.ok(tone(first, 3000) > 5 * tone(first, 6000) && tone(other, 6000) > 5 * tone(other, 3000));
+  const long = click({ clickDecay: 0.1 }), short = click({ clickDecay: 0.002 });
+  assert.ok(rms(long, 0.03 * RATE, 0.06 * RATE) > 0.01 && rms(short, 0.03 * RATE, 0.06 * RATE) < 1e-4);
+});
+
+test('a hit can be held at its top before it falls', () => {
+  const held = (hold, stop) => {
+    const drums = kit([pad(1, { synth: { ...BODY, bodyDecay: 10 }, envelope: { attack: 0.01, hold, decay: 0.05 } })]);
+    return hear(drums, 0.6, [[0, 0]], stop ? [[stop, () => drums.releaseAll()]] : []).left;
+  };
+  const none = held(0), some = held(0.2);
+  assert.ok(rms(none, 0.1 * RATE, 0.2 * RATE) < 0.02);
+  assert.ok(Math.abs(dB(rms(some, 0.15 * RATE, 0.2 * RATE) / rms(some, 0.03 * RATE, 0.08 * RATE))) < 1.5);
+  assert.ok(rms(some, 0.35 * RATE, 0.45 * RATE) < 0.02);
+  assert.ok(rms(held(5, 0.1), 0.3 * RATE) < 1e-3, 'Stop lets it go');
+});
+
+test('the mix of the drive is between the sound as it is and all of the drive', () => {
+  const through = (drive, driveMix) => hear(kit([pad(1, { drive, driveMix, synth: { ...BODY, tone: 200, bodyDecay: 10 } })]), 0.3, [[0, 0]]).left.subarray(0.1 * RATE, 0.2 * RATE);
+  const dry = through(0, 1), wet = through(0.8, 1), half = through(0.8, 0.5);
+  assert.deepEqual(through(0.8, 0), dry);
+  for (let i = 0; i < half.length; i += 50) assert.ok(Math.abs(half[i] - (dry[i] + wet[i]) / 2) < 1e-6);
+  assert.ok(tone(wet, 600) > 3 * tone(dry, 600));
+});
+
 test('each pad has its own filter, drive, level, pan and sends', () => {
   const synth = { ...BODY, tone: 1000, bodyDecay: 5 };
   const one = (more) => hear(kit([pad(1, { synth, ...more })]), 0.3, [[0, 0]]);

@@ -71,7 +71,7 @@
   function field(id, label, read, change, valueOf) {
     const box = $(id);
     let where = null;
-    const mark = () => { where = { pattern: at().pattern, track: at().track }; };
+    const mark = () => { where = { pattern: at().pattern, track: at().track, pad: App.isKit() ? App.pad().id : null }; };
     box.addEventListener('focus', mark);
     const show = () => { if (document.activeElement !== box && box.value !== read()) box.value = read(); };
     const left = () => {
@@ -169,5 +169,5 @@
     if (!order.length) $('render-what').value = 'pattern';
   }
 
-  Object.assign(App, { numberBox, takeTyped, showPlace, showFields, setRows });
+  Object.assign(App, { numberBox, nameField, takeTyped, showPlace, showFields, setRows });
 })();

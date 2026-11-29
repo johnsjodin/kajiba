@@ -15,6 +15,7 @@
     ...Keys.MENUS,
     modeEdit: { keys: ['F2'], does: 'Edit: cut and change one sound' },
     modeCompose: { keys: ['F3'], does: 'Compose: write the notes of a song' },
+    modeSound: { keys: ['F4'], does: 'Sound: shape the sound of a track' },
     playSong: { keys: ['Ctrl+Space'], does: 'Play or stop the song, or the pattern with Loop pattern on' },
   };
 
@@ -91,12 +92,27 @@
     closeMenu: { keys: ['Escape'], does: 'Close a menu or a box, stop a drag, let go of the chosen notes, or silence everything that sounds' },
   };
 
-  const TABLES = { edit: WAVE_KEYS, compose: COMPOSE_KEYS };
+  // In Sound the letters and digits play too. The arrows are for the knobs.
+  const SOUND_KEYS = {
+    ...EVERYWHERE,
+    play: COMPOSE_KEYS.play,
+    playStart: COMPOSE_KEYS.playStart,
+    octaveDown: COMPOSE_KEYS.octaveDown,
+    octaveUp: COMPOSE_KEYS.octaveUp,
+    nextTrack: COMPOSE_KEYS.nextTrack,
+    previousTrack: COMPOSE_KEYS.previousTrack,
+    closeMenu: { keys: ['Escape'], does: 'Close a menu, take back what a knob is being turned to, or silence everything that sounds' },
+  };
+
+  const TABLES = { edit: WAVE_KEYS, compose: COMPOSE_KEYS, sound: SOUND_KEYS };
 
   // The buttons whose hover text names a shortcut, and the action it is.
   const BUTTONS = {
     'mode-edit': 'modeEdit',
     'mode-compose': 'modeCompose',
+    'mode-sound': 'modeSound',
+    'btn-previous-track': 'previousTrack',
+    'btn-next-track': 'nextTrack',
     'btn-song-play': 'playSong',
     'btn-record': 'record',
     'btn-note-cut': 'cut',
@@ -122,7 +138,7 @@
     'btn-zoom-fit': 'zoomAll',
   };
 
-  const api = { WAVE_KEYS, COMPOSE_KEYS, TABLES, BUTTONS };
+  const api = { WAVE_KEYS, COMPOSE_KEYS, SOUND_KEYS, TABLES, BUTTONS };
   root.WaveKeys = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

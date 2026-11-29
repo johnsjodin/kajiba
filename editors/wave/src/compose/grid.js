@@ -281,7 +281,7 @@
     k.textAlign = 'center';
     all.forEach((lane, i) => {
       if (lane.kit) drawPads(lane, lit[i], height);
-      else drawKeys(lane, lit[i], height, short);
+      else drawKeys(k, lane, lit[i], height, short);
       if (!lane.wide) return;
       k.fillStyle = trackColour(lane.track);
       k.fillRect(lane.x, 0, EDGE, height);
@@ -289,7 +289,9 @@
     });
   }
 
-  function drawKeys(lane, lit, height, short) {
+  // The keys of a lane on a canvas (`k`), and what is printed on them when it is a wide one.
+  function drawKeys(k, lane, lit, height, short) {
+    k.textAlign = 'center';
     const white = lane.keys[0].width, roomy = lane.wide && white >= ROOMY, small = Math.max(9, Math.min(11, Math.floor(white * 0.7)));
     for (const black of [false, true]) {
       for (const key of lane.keys) {
@@ -363,5 +365,5 @@
   grid.addEventListener('pointerdown', () => setByKeys(false));
   window.addEventListener('keydown', (ev) => { if (document.activeElement === grid && NAVIGATES.includes(ev.key)) setByKeys(true); }, true);
 
-  Object.assign(App, { sizeCanvases, drawGrid, headY, perTickY: perTick, tickAtY: tickAt, rowAt, cursorShown });
+  Object.assign(App, { colour, dpr, drawKeys, sizeCanvases, drawGrid, headY, perTickY: perTick, tickAtY: tickAt, rowAt, cursorShown });
 })();

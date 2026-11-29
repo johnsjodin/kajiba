@@ -11,17 +11,50 @@
   const CURVES = {
     even: [(x) => x, (p) => p],
     level: [(x) => x ** 1.7, (p) => p ** (1 / 1.7)], // half way is -12 dB: most of it is where one mixes
+    times: [(x) => Math.cbrt(x), (p) => p ** 3], // half way is an eighth of the longest: most of it is short times
   };
 
   const hertz = (x) => (x >= 1000 ? (x / 1000).toFixed(x >= 10000 ? 1 : 2) + ' kHz' : Math.round(x) + ' Hz');
   const SILENT = RANGES.mix.volume[0]; // as in the engine, the lowest level is silence
   const level = (x) => (x <= SILENT ? 'silent' : (x > 0 ? '+' : '') + x + ' dB');
-  const semitones = (x) => (x > 0 ? '+' : '') + x + ' st';
+  const signed = (x) => (x > 0 ? '+' : '') + x;
+  const semitones = (x) => signed(x) + ' st';
+  const percent = (x) => Math.round(x * 100) + ' %';
+  const time = (x) => (x < 0.0005 ? '0 ms' : x < 0.01 ? (x * 1000).toFixed(1) + ' ms' : x < 0.1 ? Math.round(x * 1000) + ' ms' : x.toFixed(x < 9.995 ? 2 : 1) + ' s');
+  const side = (x) => (Math.abs(x) < 0.005 ? 'C' : (x < 0 ? 'L' : 'R') + Math.round(Math.abs(x) * 100));
+  const VOWELS = ['A', 'E', 'I', 'O', 'U'];
+  const between = (x) => (Number.isInteger(x) ? VOWELS[x] : VOWELS[Math.floor(x)] + ' to ' + VOWELS[Math.floor(x) + 1]);
+  // Kinds that are used for many values. Where there is no step, a key goes a fiftieth of the way, or a tenth.
+  const PART = { range: [0, 1], curve: 'even', digits: 3, step: 0.01, page: 0.1, text: percent };
+  const times = (range) => ({ range, curve: 'times', digits: 4, text: time });
+  const pitch = (range) => ({ range, curve: 'log', digits: 0, step: 1 / 12, page: 1, text: hertz });
+  const even = (range, text, digits = 0, page = 10) => ({ range, curve: 'even', digits, step: 10 ** -digits, page, text });
+  const { synth: SYNTH, pad: PAD, formant: FORMANT, lfo: LFO } = RANGES;
   const KNOBS = {
     volume: { range: RANGES.mix.volume, curve: 'level', digits: 1, step: 0.5, page: 3, text: level },
     listen: { range: [SILENT, 0], curve: 'level', digits: 0, step: 1, page: 3, text: level }, // how loud Wave plays: in no file
-    cutoff: { range: RANGES.synth.filter.cutoff, curve: 'log', digits: 0, step: 1 / 12, page: 1, text: hertz }, // octaves
-    tune: { range: RANGES.drums.tune, curve: 'even', digits: 0, step: 1, page: 12, text: semitones },
+    cutoff: pitch(SYNTH.filter.cutoff), // its steps are octaves, as are those of all that are pitches
+    tune: even(RANGES.drums.tune, semitones, 0, 12),
+    part: PART,
+    opening: even(SYNTH.filter.envelope, (x) => signed(x) + ' oct', 1, 1),
+    stage: times(SYNTH.volumeEnvelope.attack),
+    octave: even(RANGES.oscillator.octave, signed, 0, 1),
+    unison: even(SYNTH.unison, String, 0, 1),
+    detune: even(SYNTH.detune, (x) => x + ' ct'),
+    cents: even(RANGES.zone.tune, (x) => signed(x) + ' ct'),
+    pan: even(RANGES.mix.pan, side, 2, 0.1),
+    padTune: even(PAD.tune, semitones, 0, 12),
+    dropTime: times(PAD.drop.time),
+    hitDecay: times(PAD.envelope.decay),
+    tone: pitch(PAD.synth.tone),
+    clickTone: pitch(PAD.synth.clickTone),
+    clickDecay: times(PAD.synth.clickDecay),
+    vowel: even(FORMANT.vowel, between, 2, 1),
+    size: even(FORMANT.size, signed, 1, 1),
+    glide: times(FORMANT.glide),
+    fade: times([0, 1]), // the crossfade of a loop, in seconds
+    rate: { range: LFO.rate, curve: 'log', digits: 3, text: (x) => Number(x.toFixed(x < 10 ? 2 : 1)) + ' Hz' },
+    beats: { range: LFO.beats, curve: 'log', digits: 4, text: (x) => Number(x.toFixed(2)) + (x === 1 ? ' beat' : ' beats') },
   };
 
   const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
@@ -42,6 +75,10 @@
   // The value a key press gives: `way` up (1) or down (-1), a step or a page. Those of a `log` knob are octaves.
   function stepped(name, value, way, page) {
     const { range: [low, high], curve, digits, step, page: large } = KNOBS[name], by = way * (page ? large : step);
+    if (!step) {
+      const next = valueAt(name, placeOf(name, value) + way * (page ? 0.1 : 0.02)), least = 10 ** -digits;
+      return Math.abs(next - value) >= least / 2 ? next : clamp(Number((value + way * least).toFixed(digits)), low, high);
+    }
     const x = curve === 'log' ? value * 2 ** by : value + by;
     return clamp(Number(x.toFixed(digits)), low, high);
   }
@@ -53,6 +90,12 @@
   }
 
   const textOf = (name, value) => KNOBS[name].text(Number(value.toFixed(KNOBS[name].digits)));
+
+  // The same where there is little room, as in a knob, with its name beside it: 8.00k, +30, -2.5.
+  function shortOf(name, value) {
+    const text = textOf(name, value).replace(' kHz', 'k').replace(/ (Hz|st|oct|ct|beats?)$/, '');
+    return text.length > 6 ? text.replace(' dB', '') : text;
+  }
 
   // The control each kind of instrument has beside its volume in Compose: its name, which knob it is, and
   // where its value is in the track.
@@ -73,7 +116,7 @@
     return copy;
   }
 
-  const api = { KNOBS, MAIN, placeOf, valueAt, gainAt, stepped, textOf, get, set };
+  const api = { KNOBS, MAIN, placeOf, valueAt, gainAt, stepped, textOf, shortOf, get, set };
   root.WaveKnobs = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
