@@ -73,7 +73,7 @@
     if (names.length) return 'These have no sound: ' + fewNames(names);
     if (all && !count) return 'It has no sound yet';
     if (!count) return '';
-    return all && count === 1 ? 'Its sound is missing' : (all ? 'All' : count) + ' of its sounds are missing';
+    return all && count === 1 ? 'Its sound is missing' : (all ? 'All' : count) + ' of its sounds ' + (count === 1 ? 'is' : 'are') + ' missing';
   }
   function missingLabel(track, sounds) {
     const { count, all } = silentIn(track, sounds), some = (one, more) => count + (count === 1 ? one : more);

@@ -102,7 +102,9 @@
       const cut = first.slice(0, n) + '…' + last.slice(-2);
       if (widthOfText(cut) <= room) return cut;
     }
-    return name.slice(0, 1);
+    // Its start at least. A single letter would look as the key that plays it.
+    for (let n = Math.min(name.length - 1, 12); n > 1; n--) if (widthOfText(name.slice(0, n) + '…') <= room) return name.slice(0, n) + '…';
+    return '';
   }
 
   const MOST_WORDS = 8; // so that a strange name does not take long to fit

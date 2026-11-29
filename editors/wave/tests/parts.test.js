@@ -123,7 +123,7 @@ test('what a track is silent for', () => {
   const of = (id, open) => Parts.missing(Song.trackOf(song, id), open);
   assert.deepEqual([of(1, []), of(kit, [sound(3)]), of(sampler, [sound(3), sound(5)])], ['', '', '']);
   assert.equal(of(kit, [sound(3, 0)]), 'These have no sound: Snare, Ghost');
-  assert.equal(of(sampler, [sound(3)]), '1 of its sounds are missing');
+  assert.equal(of(sampler, [sound(3)]), '1 of its sounds is missing');
   assert.equal(of(sampler, []), 'All of its sounds are missing');
   const empty = Song.addTrack(song, 'sampler');
   assert.equal(Parts.missing(Song.trackOf(empty.song, empty.id), []), 'It has no sound yet');

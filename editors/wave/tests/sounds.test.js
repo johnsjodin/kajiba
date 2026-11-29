@@ -151,3 +151,25 @@ test('why more sounds cannot be opened is said before any is, or \'\' when they 
   assert.equal(Sounds.refusal(work(2), 1, Sounds.MOST_BYTES - 80), '');
   assert.equal(Sounds.refusal(work(2), 1, Sounds.MOST_BYTES - 79), Sounds.NO_ROOM);
 });
+
+test('the sounds that came with a preset are open as long as the song has them, and come back when that is undone', () => {
+  const make = (id, size = 10) => Sounds.sound({ id, name: 's' + id, doc: { sr: 44100, chs: [new Float32Array(size)] } });
+  const own = make(1), a = make(2), b = make(3), brought = new Map([a, b].map((sound) => [sound.id, { sound, doc: sound.doc }]));
+  const ids = (...list) => new Set(list), of = ({ sounds }) => sounds.map((sound) => sound.id);
+  let work = { sounds: [own, a, b], brought };
+  const step = (...args) => { work = Sounds.settle(work, ...args); return of(work); };
+  assert.deepEqual([step(ids(2, 3)), step(ids(3)), step(ids()), step(ids(2)), step(ids(1, 2, 3))], [[1, 2, 3], [1, 3], [1], [1, 2], [1, 2, 3]]);
+  assert.equal(work.sounds[1], a, 'the very same');
+  // What is looked at, or has been changed, is one's own.
+  assert.deepEqual([step(ids(2, 3), a), step(ids())], [[1, 2, 3], [1, 2]]);
+  step(ids(3));
+  b.doc = { ...b.doc };
+  assert.deepEqual([step(ids(3)), step(ids()), work.brought.size], [[1, 2, 3], [1, 2, 3], 0]);
+  // But not one that is away.
+  const c = make(4), d = make(5), away = { sounds: [own], brought: new Map([c, d].map((sound) => [sound.id, { sound, doc: sound.doc }])) };
+  assert.deepEqual(of(Sounds.settle(Sounds.settle(away, ids(), c), ids(4))), [1, 4]);
+  // Those that are away do not take too much room: the oldest goes first.
+  const kept = Sounds.settle(away, ids(), null, 40);
+  assert.deepEqual([...kept.brought.keys()], [5]);
+  assert.deepEqual([of(Sounds.settle(kept, ids(4, 5))), [...Sounds.settle(away, ids(4, 5), null, 0).brought.keys()]], [[1, 5], [4, 5]]);
+});

@@ -240,3 +240,16 @@ test('how much memory a WAV takes when it is open is known from its file, whatev
   assert.equal(WAV.openBytes(deep), null);
   for (const text of ['', 'RIFF', 'OggS and more of it here', 'RIFF1234WAVE', 'RIFF1234WAVEdata', 'RIFF1234WAVEdata1234', 'RIFF1234WAVEfmt 1234']) assert.equal(WAV.openBytes(new TextEncoder().encode(text).buffer), null, text);
 });
+
+test('a sound is the same as what its file becomes, also when it has more than 16 bits', () => {
+  const rough = Float32Array.from({ length: 500 }, (_, i) => 1.2 * Math.sin(i / 7)), doc = (chs, sr = 44100) => ({ chs, sr });
+  const opened = Float32Array.from(WAV.floatToInt16(rough), (n) => n / (n < 0 ? 32768 : 32767));
+  assert.equal(WAV.isSame(doc([rough]), doc([opened])), true);
+  assert.equal(WAV.isSame(doc([opened]), doc([rough])), true);
+  assert.equal(WAV.isSame(doc([rough, rough]), doc([rough])), false);
+  assert.equal(WAV.isSame(doc([rough]), doc([opened], 48000)), false);
+  assert.equal(WAV.isSame(doc([rough]), doc([opened.slice(1)])), false);
+  const other = opened.slice();
+  other[499] += 1 / 32767;
+  assert.equal(WAV.isSame(doc([rough]), doc([other])), false);
+});

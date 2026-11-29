@@ -367,3 +367,14 @@ test('a change leaves what it does not touch as the same object', () => {
   assert.notEqual(changed.patterns[0], song.patterns[0]);
   assert.equal(Song.changeTrack(song, 5, () => ({ name: 'x' })).tracks[0], song.tracks[0]);
 });
+
+test('a song that has been changed and changed back is the same, whatever it is made of', () => {
+  const { song, id } = Song.addTrack(Song.blank(1), 'drums'), copy = (s) => ({ ...s, tracks: JSON.parse(JSON.stringify(s.tracks)) });
+  assert.equal(Song.isSame(song, song), true);
+  assert.equal(Song.isSame(copy(song), song), true);
+  assert.equal(Song.isSame(Song.changeTrack(song, id, () => ({ name: 'x' })), song), false);
+  assert.equal(Song.isSame(Song.changeTrack(song, id, (track) => ({ mix: { ...track.mix, volume: -5 } })), song), false);
+  assert.equal(Song.isSame({ ...song, tempo: 99 }, song), false);
+  assert.equal(Song.isSame({ ...song, patterns: song.patterns.slice() }, song), false, 'notes are not compared: they can be very many');
+  assert.equal(Song.isSame(Song.removeTrack(song, id), song), false);
+});

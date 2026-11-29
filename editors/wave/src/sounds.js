@@ -28,6 +28,30 @@
   const hasRoom = (sounds, chs, most = MOST_BYTES) => hasRoomFor(sounds, bytesOf(chs), most);
   const hasRoomFor = (sounds, bytes, most = MOST_BYTES) => sounds.reduce((sum, { doc }) => sum + (doc ? bytesOf(doc.chs) : 0), bytes) <= most;
 
+  // The sounds that came with presets (`brought`: an id to { sound, doc }) are open as long as the song has something
+  // to do with them (`ids`), so that one can listen through presets without keeping all of their sounds. They come
+  // back under the same id, when that is undone. One that has been changed, or is looked at (`seen`), is
+  // one's own from then on. Those that are not open take no more than `most` bytes: the oldest go first.
+  // Gives { sounds, brought }.
+  const MOST_AWAY = 256 * 1024 * 1024;
+  function settle({ sounds, brought }, ids, seen = null, most = MOST_AWAY) {
+    const open = new Set(sounds), left = new Map();
+    for (const [id, { sound: one, doc }] of brought) {
+      if (open.has(one) && (one.doc !== doc || one === seen)) continue;
+      left.set(id, { sound: one, doc });
+      if (ids.has(id)) open.add(one);
+      else open.delete(one);
+    }
+    const away = [...left].filter(([, { sound: one }]) => !open.has(one));
+    let bytes = away.reduce((sum, [, { doc }]) => sum + bytesOf(doc.chs), 0);
+    for (const [id, { doc }] of away) {
+      if (bytes <= most) break;
+      bytes -= bytesOf(doc.chs);
+      left.delete(id);
+    }
+    return { sounds: [...open], brought: left };
+  }
+
   // Why so many more sounds, of so many bytes together, cannot be opened. '' when they can.
   function refusal({ sounds, nextId }, count, bytes) {
     if (sounds.length + count > MOST) return 'there are already ' + sounds.length + ' sounds here, and there can be ' + MOST + '.';
@@ -47,7 +71,7 @@
 
   function work(limit, song = null) {
     return {
-      sounds: [], shown: sound({ limit }), nextId: 1, marked: mark([]),
+      sounds: [], brought: new Map(), shown: sound({ limit }), nextId: 1, marked: mark([]),
       song, blank: song, savedSong: song, storedSong: null, songProblem: null, songHistory: History.create(limit), at: null,
       touched: false, home: null, seen: null, before: null, after: null,
     };
@@ -139,7 +163,7 @@
     return free.filter((s) => undo.get(s) !== s.history.undo).map((s) => ({ sound: s, history: { ...s.history, undo: undo.get(s) } }));
   }
 
-  const api = { MOST, MOST_BYTES, LAST_ID, NO_ROOM, bytesOf, hasRoom, hasRoomFor, refusal, sound, work, freeName, nameParts, next, mark, changed, hasSong, unsaved, untouched, openOver, goBack, goForward, fitUndo };
+  const api = { MOST, MOST_BYTES, LAST_ID, NO_ROOM, bytesOf, hasRoom, hasRoomFor, refusal, settle, sound, work, freeName, nameParts, next, mark, changed, hasSong, unsaved, untouched, openOver, goBack, goForward, fitUndo };
   root.WaveSounds = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

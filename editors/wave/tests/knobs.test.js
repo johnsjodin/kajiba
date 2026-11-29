@@ -49,20 +49,24 @@ test('the other values as text', () => {
 });
 
 test('a value can be typed with its unit, without it, or as it is written', () => {
-  const of = (name, now, ...typed) => typed.map((text) => Knobs.parse(name, text, now));
-  assert.deepEqual(of('stage', 0.05, '70', '70 ms', '0.5 s', '2s', '0,5 s', '11 s', '-1', 'x', '', '5 hz'), [0.07, 0.07, 0.5, 2, 0.5, null, null, null, null, null]);
-  assert.deepEqual(of('stage', 2, '3', '70ms'), [3, 0.07]);
-  assert.deepEqual(of('cutoff', 8000, '500', '5', '1.2k', '1.2 kHz', '440 Hz', '19', '50000'), [500, 5000, 1200, 1200, 440, 19000, null]);
-  assert.deepEqual(of('part', 0.2, '50', '50 %', '.5', '101', '-3'), [0.5, 0.5, 0.005, null, null]);
-  assert.deepEqual(of('pan', 0, 'L32', 'r', 'C', '-40', '40', 'l200'), [-0.32, 1, 0, -0.4, 0.4, null]);
-  assert.deepEqual(of('vowel', 0, 'o', '2.5', '9'), [3, 2.5, null]);
-  assert.deepEqual([...of('volume', -6, '-3', '+2 dB', 'silent', '30'), ...of('rate', 1, '5.5', '5.5 hz'), ...of('unison', 1, '5', '9'), ...of('padTune', 0, '-12', '+7 st')], [-3, 2, -60, null, 5.5, 5.5, 5, null, -12, 7]);
+  const of = (name, ...typed) => typed.map((text) => Knobs.parse(name, text));
+  assert.deepEqual(of('stage', '70', '70 ms', '0.5 s', '2s', '0,5 s', '11 s', '-1', 'x', '', '5 hz'), [0.07, 0.07, 0.5, 2, 0.5, null, null, null, null, null]);
+  // A time with no unit is never what it happened to be written with before.
+  assert.deepEqual(of('stage', '0.3', '.05', '0', '10.5', '250'), [0.3, 0.05, 0, 0.0105, 0.25]);
+  assert.deepEqual([...of('stage', '1', '2.5', '10'), ...of('clickDecay', '5', '0.05'), ...of('fade', '1', '1.5')], [null, null, null, 0.005, 0.05, null, 0.0015]);
+  assert.deepEqual(['1', '2,5', '10', '10.5', '0.9', '2 s', 'x', ''].map((text) => Knobs.unclear('stage', text)), ['1 s or 1 ms', '2.5 s or 2.5 ms', '10 s or 10 ms', '', '', '', '', '']);
+  assert.equal(Knobs.unclear('volume', '2'), '');
+  assert.deepEqual(of('cutoff', '500', '5', '1.2k', '1.2 kHz', '440 Hz', '19', '50000'), [500, 5000, 1200, 1200, 440, 19000, null]);
+  assert.deepEqual(of('part', '50', '50 %', '.5', '101', '-3'), [0.5, 0.5, 0.005, null, null]);
+  assert.deepEqual(of('pan', 'L32', 'r', 'C', '-40', '40', 'l200'), [-0.32, 1, 0, -0.4, 0.4, null]);
+  assert.deepEqual(of('vowel', 'o', '2.5', '9'), [3, 2.5, null]);
+  assert.deepEqual([...of('volume', '-3', '+2 dB', 'silent', '30'), ...of('rate', '5.5', '5.5 hz'), ...of('unison', '5', '9'), ...of('padTune', '-12', '+7 st')], [-3, 2, -60, null, 5.5, 5.5, 5, null, -12, 7]);
   assert.deepEqual(['volume', 'pan', 'stage', 'vowel'].map(Knobs.rangeText), ['silent to +12 dB', 'L100 to R100', '0 ms to 10.0 s', 'A to U']);
   // What is written can always be typed, and gives the same text again.
   for (const [name, { range: [low, high] }] of Object.entries(Knobs.KNOBS)) {
     if (name === 'vowel') continue; // between two vowels it is written in words
     for (let place = 0; place <= 60; place++) {
-      const value = Knobs.valueAt(name, place / 60), text = Knobs.textOf(name, value), back = Knobs.parse(name, text, value);
+      const value = Knobs.valueAt(name, place / 60), text = Knobs.textOf(name, value), back = Knobs.parse(name, text);
       assert.ok(back !== null && Knobs.textOf(name, back) === text, `${name}: ${value} is written ${text}, which is ${back}`);
     }
     assert.ok(low < high);

@@ -365,7 +365,8 @@ test('a kit has a column for each pad, side by side, and the one under the mouse
   assert.deepEqual([0, 4, 103.9, 104, 250, 999].map((x) => Lanes.keyAt(all, x)), [0, 0, 0, 3, 7, 7]);
   const of = (name, room) => Lanes.linesOf(name, room, (text) => text.length);
   assert.deepEqual([of('Kick', 8), of('Open hat', 8), of('Open hat', 7), of('Kick 808 deep', 8)], [['Kick'], ['Open hat'], ['Open', 'hat'], ['Kick', '808 deep']]);
-  assert.deepEqual([of('Kick 808_deep_room', 8), of('snare_dry_02.wav', 7), of('snare_dry_02.wav', 1), of('', 5), of('  ', 1)], [['Kick', '808_d…om'], ['snar…av'], ['s'], [''], [' ']]);
+  assert.deepEqual([of('Kick 808_deep_room', 8), of('snare_dry_02.wav', 7), of('snare_dry_02.wav', 1), of('', 5), of('  ', 1), of('Tom', 2)], [['Kick', '808_d…om'], ['snar…av'], [''], [''], [''], ['']]);
+  assert.deepEqual(['Tom low', 'Wood block', 'Ride'].map((name) => Lanes.cutTo(name, 3, (text) => text.length)), ['To…', 'Wo…', 'Ri…']);
   let asked = 0;
   assert.equal(Lanes.linesOf('a b '.repeat(20).trim(), 20, (text) => { asked++; return text.length; }).length, 1);
   assert.ok(asked < 100, 'a name of very many words does not take long: ' + asked);

@@ -2,14 +2,21 @@
 (function (root) {
   'use strict';
 
+  const int16 = (x) => {
+    const v = Math.max(-1, Math.min(1, x));
+    return Math.round(v < 0 ? v * 32768 : v * 32767) || 0;
+  };
+
   function floatToInt16(ch) {
     const out = new Int16Array(ch.length);
-    for (let i = 0; i < ch.length; i++) {
-      const v = Math.max(-1, Math.min(1, ch[i]));
-      out[i] = Math.round(v < 0 ? v * 32768 : v * 32767);
-    }
+    for (let i = 0; i < ch.length; i++) out[i] = int16(ch[i]);
     return out;
   }
+
+  // Whether two sounds, { sr, chs }, would be the same file: what has more than 16 bits (an MP3, or what has been edited)
+  // is never just the same when it has been saved and opened.
+  const isSame = (a, b) => a.sr === b.sr && a.chs.length === b.chs.length && a.chs[0].length === b.chs[0].length
+    && a.chs.every((ch, c) => ch.every((x, i) => x === b.chs[c][i] || int16(x) === int16(b.chs[c][i])));
 
   function encodeWav(chs, sampleRate) {
     const nch = chs.length;
@@ -71,7 +78,7 @@
     return null;
   }
 
-  const api = { floatToInt16, encodeWav, wavSampleRate, openBytes };
+  const api = { floatToInt16, isSame, encodeWav, wavSampleRate, openBytes };
   root.WAV = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -98,10 +98,11 @@
   }
 
   // A value that is typed, as a number with its unit or as it is written: 5.5, 70 ms, 1.2k, 50 %, L32, A, silent. With
-  // no unit it is the one that `now` is written with, and below what is possible in Hz it is kHz. Null when it
-  // is none of these, or is not in the knob's range.
+  // no unit, a time is in the only one it can be in: seconds below 1, and ms when it would be too long in
+  // seconds (see `unclear`). Below what is possible in Hz it is kHz. Null when it is none of these, or is not in
+  // the knob's range.
   const UNITS = { ms: 0.001, s: 1, k: 1000, khz: 1000, hz: 1, '%': 0.01 };
-  function parse(name, typed, now) {
+  function parse(name, typed) {
     const { range: [low, high], digits, text } = KNOBS[name], written = typed.trim().toLowerCase().replace(',', '.');
     const inRange = (x) => (Number.isFinite(x) && x >= low - 1e-9 && x <= high + 1e-9 ? clamp(Number(x.toFixed(digits)), low, high) : null);
     if (text === level && written === 'silent') return low;
@@ -112,9 +113,16 @@
     if (number === undefined) return null;
     const x = Number(number);
     if (text === percent || text === side) return unit === '' || unit === '%' ? inRange(x / 100) : null;
-    if (text === time) return inRange(x * (unit === '' ? (text(now).endsWith('ms') ? 0.001 : 1) : unit === 'ms' || unit === 's' ? UNITS[unit] : NaN));
+    if (text === time) return unit === '' ? (unclear(name, typed) ? null : inRange(x < 1 ? x : x / 1000)) : inRange(x * (unit === 'ms' || unit === 's' ? UNITS[unit] : NaN));
     if (text === hertz) return inRange(x * (unit === '' ? (x < low ? 1000 : 1) : ['k', 'khz', 'hz'].includes(unit) ? UNITS[unit] : NaN));
-    return unit === '' || textOf(name, now).toLowerCase().includes(unit) ? inRange(x) : null;
+    return unit === '' || textOf(name, low).toLowerCase().includes(unit) || textOf(name, high).toLowerCase().includes(unit) ? inRange(x) : null;
+  }
+
+  // A time that can be in seconds as well as in ms, as the two it can be: '2 s or 2 ms'. Otherwise ''.
+  function unclear(name, typed) {
+    const { range: [, high], text } = KNOBS[name], written = typed.trim().replace(',', '.');
+    if (text !== time || !/^(\d+\.?\d*|\.\d+)$/.test(written)) return '';
+    return Number(written) >= 1 && Number(written) <= high ? written + ' s or ' + written + ' ms' : '';
   }
 
   // What can be typed, in words.
@@ -139,7 +147,7 @@
     return copy;
   }
 
-  const api = { KNOBS, MAIN, placeOf, valueAt, gainAt, stepped, textOf, shortOf, parse, rangeText, get, set };
+  const api = { KNOBS, MAIN, placeOf, valueAt, gainAt, stepped, textOf, shortOf, parse, unclear, rangeText, get, set };
   root.WaveKnobs = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

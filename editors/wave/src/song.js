@@ -194,6 +194,10 @@
     return { ...out, nextId };
   }
 
+  // Whether two songs are the same, when one was made from the other by changes to its tracks.
+  const isSame = (a, b) => a === b || (Object.keys(b).every((key) => key === 'tracks' || a[key] === b[key]) && a.tracks.length === b.tracks.length
+    && a.tracks.every((track, i) => track === b.tracks[i] || JSON.stringify(track) === JSON.stringify(b.tracks[i])));
+
   // ---- changes
 
   const patternTicks = (song, pattern) => pattern.bars * song.beatsPerBar * PPQ;
@@ -373,7 +377,7 @@
 
   const api = {
     FORMAT, VERSION, ENGINE, COLOURS, KINDS, LONGEST, LONGEST_NAME, freeName, blank, read,
-    patternTicks, trackOf, patternOf, changeTrack, changePattern, addTrack, removeTrack, moveTrack, moved, isDrums, padsOf, roomForPads, newId, readInstrument, changePads, changePad, addPad, removePad, movePad, addPattern, removePattern, setOrder, notesOf, setNotes, changes, droppedAt, fewNames, silent, text,
+    isSame, patternTicks, trackOf, patternOf, changeTrack, changePattern, addTrack, removeTrack, moveTrack, moved, isDrums, padsOf, roomForPads, newId, readInstrument, changePads, changePad, addPad, removePad, movePad, addPattern, removePattern, setOrder, notesOf, setNotes, changes, droppedAt, fewNames, silent, text,
   };
   root.WaveSong = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
