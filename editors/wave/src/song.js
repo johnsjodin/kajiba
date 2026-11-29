@@ -203,9 +203,10 @@
     return { ...out, nextId };
   }
 
-  // Whether two songs are the same, when one was made from the other by changes to its tracks.
-  const isSame = (a, b) => a === b || (Object.keys(b).every((key) => key === 'tracks' || a[key] === b[key]) && a.tracks.length === b.tracks.length
-    && a.tracks.every((track, i) => track === b.tracks[i] || JSON.stringify(track) === JSON.stringify(b.tracks[i])));
+  // Whether two songs are the same, when one was made from the other by changes to what is in them, but not to their notes.
+  const alike = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
+  const isSame = (a, b) => a === b || (Object.keys(b).every((key) => ['tracks', 'returns', 'master'].includes(key) || a[key] === b[key]) && alike(a.returns, b.returns) && alike(a.master, b.master)
+    && a.tracks.length === b.tracks.length && a.tracks.every((track, i) => alike(track, b.tracks[i])));
 
   // ---- changes
 

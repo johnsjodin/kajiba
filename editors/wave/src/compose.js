@@ -4,7 +4,8 @@
 // track's notes), noteLength (how long the next note is: as the one that was added, clicked or given another
 // length last; null is a row), low: { track id: the lowest key its wide lane shows } }, and for automation: whether its lane is
 // shown (automating), curves: { track id: the setting whose curve it shows } and point (the chosen point's place in it,
-// or null). Nothing is changed in place. It
+// or null). In Mix: strip (the chosen one: 'reverb', 'delay' or 'master', or null for the chosen track's) and effect (the id
+// of the chosen one in it, or null). Nothing is changed in place. It
 // is no part of the song: changing it is no change to undo or save. No browser APIs.
 (function (root) {
   'use strict';
@@ -16,8 +17,9 @@
   const { firstFor } = need('WaveTyping', './typing.js');
   const { targetOf, pointsOf } = need('WaveAutomation', './automation.js');
   const { MAIN } = need('WaveKnobs', './knobs.js');
+  const { RETURNS, typeOf } = need('WaveEffects', './effects.js');
 
-  const START = { pattern: null, track: null, place: null, tick: 0, key: 60, kit: false, other: 0, firstPad: 0, zone: 0, chosen: [], noteLength: null, low: {}, automating: false, curves: {}, point: null };
+  const START = { pattern: null, track: null, place: null, tick: 0, key: 60, kit: false, other: 0, firstPad: 0, zone: 0, chosen: [], noteLength: null, low: {}, automating: false, curves: {}, point: null, strip: null, effect: null };
   const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 
   const highestKey = (track) => (track.kind === 'drums' ? padsOf(track).length - 1 : 127);
@@ -28,6 +30,9 @@
     const one = trackOf(song, track), id = Object.hasOwn(curves, track) ? curves[track] : null;
     return targetOf(one, id) ? id : MAIN[one.kind].path.join('.');
   }
+
+  // The strip one works on: the one that was chosen, or the chosen track's.
+  const stripAt = ({ strip, track }) => strip || track;
 
   // `at`, changed, as it can be in `song`: what is gone gives way to what is there, and the chosen notes are
   // let go when they are not in this track and pattern any more.
@@ -54,6 +59,9 @@
     const moved = next.pattern !== at.pattern || next.track !== at.track, count = notesOf(song, next.pattern, next.track).length;
     if (moved && !('chosen' in change)) next.chosen = [];
     if (next.chosen.some((i) => i >= count)) next.chosen = [];
+    if (next.track !== at.track && !('strip' in change)) next.strip = null;
+    if (next.strip !== 'master' && !Object.hasOwn(RETURNS, String(next.strip))) next.strip = null;
+    if (!typeOf(song, stripAt(next), next.effect)) next.effect = null;
     if (!('point' in change) && (moved || next.curves !== at.curves)) next.point = null;
     if (next.point !== null && next.point >= pointsOf(song, next.pattern, next.track, curveOf(song, next)).length) next.point = null;
     return next;
@@ -133,7 +141,7 @@
     return copied.map((note) => ({ ...note, key: key(note) })).filter((note) => note.key >= 0);
   }
 
-  const api = { START, highestKey, lengthOf, curveOf, settle, reachOf, usedPads, rowFrom, rowsOfWheel, beside, toggled, shared, counted, said, carried };
+  const api = { START, highestKey, lengthOf, curveOf, stripAt, settle, reachOf, usedPads, rowFrom, rowsOfWheel, beside, toggled, shared, counted, said, carried };
   root.WaveCompose = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -377,4 +377,6 @@ test('a song that has been changed and changed back is the same, whatever it is 
   assert.equal(Song.isSame({ ...song, tempo: 99 }, song), false);
   assert.equal(Song.isSame({ ...song, patterns: song.patterns.slice() }, song), false, 'notes are not compared: they can be very many');
   assert.equal(Song.isSame(Song.removeTrack(song, id), song), false);
+  for (const part of ['returns', 'master']) assert.equal(Song.isSame({ ...song, [part]: JSON.parse(JSON.stringify(song[part])) }, song), true, part);
+  assert.equal(Song.isSame({ ...song, master: { ...song.master, limiter: { on: false, ceiling: -1 } } }, song), false);
 });

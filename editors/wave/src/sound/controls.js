@@ -1,7 +1,7 @@
 // Sound's controls: knobs, sliders, choices, ticks and pictures to drag in. Each is made once, from the tables in
-// controls.js, and is about the chosen track, and in it the chosen drum or the chosen sound. What one does
-// with it stays with what was chosen when it began.
-/* global WaveApp, WaveSong, WaveAutomation, WaveControls, WaveKnobs, WaveCurves */
+// controls.js, and is about the chosen track, and in it the chosen drum or the chosen sound. In Mix it is about a strip or
+// an effect (effects.js). What one does with it stays with what was chosen when it began.
+/* global WaveApp, WaveSong, WaveAutomation, WaveCompose, WaveControls, WaveEffects, WaveKnobs, WaveCurves */
 (function () {
   'use strict';
 
@@ -14,32 +14,57 @@
   // ---------- values ----------
 
   const pad = () => (isKit() ? WaveSong.padsOf(track())[at().key] : null);
-  // What is chosen: { track, pad (its id, or null), zone (its place) }.
-  const chosen = () => ({ track: at().track, pad: isKit() ? pad().id : null, zone: at().zone });
+  // What is chosen: { track, pad (its id, or null), zone (its place), strip, effect (its id, or null) }.
+  const chosen = () => ({ track: at().track, pad: isKit() ? pad().id : null, zone: at().zone, strip: WaveCompose.stripAt(at()), effect: at().effect });
 
-  // The way to a value in its track, or null when that is not there (any more).
+  // The way to a value in the song, or null when that is not there (any more). The groups are the instruments'
+  // (controls.js), and 'strip' and 'effect'.
   function wayTo(s, where, group, id) {
-    const one = WaveSong.trackOf(s, where.track), base = one && WaveControls.baseOf(one, group, where);
-    return base && [...base, ...WaveControls.wayOf(id)];
+    if (group === 'strip') {
+      const way = WaveEffects.wayOfStrip(s, where.strip);
+      return way && [...way, ...WaveControls.wayOf(id)];
+    }
+    if (group === 'effect') {
+      const way = WaveEffects.wayOfEffect(s, where.strip, where.effect);
+      return way && [...way, id];
+    }
+    const place = s.tracks.findIndex((one) => one.id === where.track), base = place < 0 ? null : WaveControls.baseOf(s.tracks[place], group, where);
+    return base && ['tracks', place, ...base, ...WaveControls.wayOf(id)];
   }
 
-  // The value of what is chosen, or undefined.
-  function valueOf(group, id) {
-    const way = wayTo(song(), chosen(), group, id);
-    return way ? WaveKnobs.get(track(), way) : undefined;
+  // The value of what is chosen (or of something else), or undefined.
+  function valueOf(group, id, where = chosen()) {
+    const way = wayTo(song(), where, group, id);
+    return way ? WaveKnobs.get(song(), way) : undefined;
+  }
+
+  // What it has in something new.
+  function usualOf(group, id, { strip, effect }) {
+    if (group === 'strip') return id === 'mix.volume' && WaveSong.trackOf(song(), strip) ? WaveControls.usualOf('synth', 'track', id) : 0;
+    if (group === 'effect') return WaveEffects.usual(WaveEffects.typeOf(song(), strip, effect))[id];
+    return WaveControls.usualOf(track().kind, group, id);
   }
 
   // Sets a value, with changeSong (one undo step) or tryChange (one when it is kept).
   function setValue(change, label, where, group, id, value) {
     change(label, (s) => {
       const way = wayTo(s, where, group, id);
-      if (!way || WaveKnobs.get(WaveSong.trackOf(s, where.track), way) === value) return s;
-      return WaveSong.changeTrack(s, where.track, (one) => WaveKnobs.set(one, way, value));
+      return !way || WaveKnobs.get(s, way) === value ? s : WaveKnobs.set(s, way, value);
     });
   }
 
-  // Whose it is, in words: a drum's, or else the track's.
-  const ownerOf = (group) => (group === 'pad' && isKit() ? pad().name : track().name);
+  // Whose it is, in words: a drum's, a strip's, an effect's (with its strip), or else the track's.
+  const nameOfStrip = (strip) => WaveEffects.stripsOf(song()).find((one) => one.strip === strip).name;
+  function nameOfEffect({ strip, effect }) {
+    return effect === WaveEffects.LIMITER ? WaveEffects.EFFECTS.limiter.name : WaveControls.effectName(WaveEffects.effectsOf(song(), strip), effect);
+  }
+  function ownerOf(group, where = chosen()) {
+    if (group === 'strip') return nameOfStrip(where.strip);
+    if (group === 'effect') return nameOfEffect(where) + ' on ' + nameOfStrip(where.strip);
+    return group === 'pad' && isKit() ? pad().name : track().name;
+  }
+  // The id of the track a control is in, or null for the returns and Master, which have no curves.
+  const trackIn = (group, where) => (group !== 'strip' && group !== 'effect' ? where.track : WaveSong.trackOf(song(), where.strip) ? where.strip : null);
 
   // ---------- what is shown ----------
 
@@ -96,14 +121,14 @@
   // ---------- values that are typed ----------
 
   // One box, over the value it is for. Enter, or going somewhere else, uses what is typed. Escape does not.
-  let typing = null; // { turn (see turns), where, said (what it said at first), back (what had the keyboard) }
+  let typing = null; // { turn (see turns), where, said (what it said at first), back (what had the keyboard), mode (it was in) }
   const box = make('input', 'typed', { id: 'typed-value', type: 'text', maxLength: 40, autocomplete: 'off', spellcheck: false, hidden: true });
-  $('instrument').append(box);
+  document.body.append(box);
 
   function typeValue(turn, over, back) {
     endTyped(true);
     if (state.busy || turn.now() === undefined || (turn.isOff && turn.isOff())) return;
-    typing = { turn, where: chosen(), said: WaveKnobs.textOf(turn.knob, turn.now()), back: usedMouse() ? null : back };
+    typing = { turn, where: turn.where(), mode: state.mode, said: WaveKnobs.textOf(turn.knob, turn.now()), back: usedMouse() ? null : back };
     const { left, top, width, height } = over.getBoundingClientRect();
     box.style.left = Math.round(left + width / 2) + 'px';
     box.style.top = Math.round(top + height / 2) + 'px';
@@ -132,7 +157,7 @@
     typing = null;
     box.hidden = true;
     if (value !== null) mine.turn.put(changeSong, mine.where, value);
-    if (mine.back && state.mode === 'sound') mine.back.focus();
+    if (mine.back && state.mode === mine.mode) mine.back.focus();
   }
 
   // What Tab stops at, `by` further on than `el`. The box is last, so from there Tab would go to the top of the page.
@@ -182,16 +207,21 @@
 
   // A control as something that can be turned: { id (its element's), name, knob, does, called() (its whole name), now()
   // (its value, or undefined), usual(), put(change, where, value) }, with changeSong or tryChange. And isOff(), when it can be off,
-  // and curve(), the id of its automation curve (or null when it can have none).
-  function turnOf(group, id) {
-    const { name, knob, does, full } = WaveControls.controlOf(group, id);
+  // and curve(), its automation curve as { track, id } (or null when it can have none). where() gives what it is about: what is
+  // chosen, unless something else is given. One that is not in the table is given with its { name, knob, does,
+  // full (see controlOf), element } too.
+  function turnOf(group, id, { where = chosen, ...given } = {}) {
+    const { name, knob, does, full, element } = given.name ? given : { ...WaveControls.controlOf(group, id), element: WaveControls.elementOf(group, id) };
     return {
-      id: WaveControls.elementOf(group, id), name, knob, does,
-      called: () => full + ' of ' + ownerOf(group),
-      now: () => valueOf(group, id),
-      usual: () => WaveControls.usualOf(track().kind, group, id),
-      put: (change, where, value) => setValue(change, name + ' of ' + ownerOf(group), where, group, id, value),
-      curve: () => WaveControls.curveId(track(), group, id, chosen()),
+      id: element, name, knob, does, where,
+      called: () => full + ' of ' + ownerOf(group, where()),
+      now: () => valueOf(group, id, where()),
+      usual: () => usualOf(group, id, where()),
+      put: (change, from, value) => setValue(change, name + ' of ' + ownerOf(group, from), from, group, id, value),
+      curve() {
+        const in1 = trackIn(group, where()), which = in1 && WaveControls.curveId(WaveSong.trackOf(song(), in1), group, id, where());
+        return which ? { track: in1, id: which } : null;
+      },
     };
   }
 
@@ -206,7 +236,7 @@
   // Gives { set, say (what it is called now) }.
   function turns(el, turn) {
     const { id, name, knob, does, called, now, usual, put, curve = () => null } = turn;
-    const set = (value, where = chosen()) => {
+    const set = (value, where = turn.where()) => {
       if (!state.busy) put((label, fn) => tryChange(label, fn, {}, JSON.stringify([id, where])), where, value);
     };
     const step = (way, page) => { if (now() !== undefined) set(WaveKnobs.stepped(knob, now(), way, page)); };
@@ -238,11 +268,11 @@
       ev.preventDefault();
       const which = curve();
       if (state.busy || isTurning()) return;
-      if (which) App.automate(at().track, which);
+      if (which) App.automate(which.track, which.id);
       else setStatus(name + ' cannot be automated.');
     });
     const say = (value) => {
-      const text = WaveKnobs.textOf(knob, value), which = curve(), said = which ? curvedIn(at().track, which) : '';
+      const text = WaveKnobs.textOf(knob, value), which = curve(), said = which ? curvedIn(which.track, which.id) : '';
       attr(el, 'aria-label', called() + (said ? ', automated' : ''));
       attr(el, 'aria-valuetext', text);
       titled(el, `${name}: ${text}. ${does}. A double-click: ${WaveKnobs.textOf(knob, usual())}` + (said && '. ' + said) + (which ? '. Right click: draw a curve for it' : ''));
@@ -252,8 +282,8 @@
     return { set, say };
   }
 
-  function knob(group, id, { small = false } = {}) {
-    const spec = turnOf(group, id), size = small ? 52 : 62, { now } = spec;
+  function knob(group, id, { small = false, ...given } = {}) {
+    const spec = turnOf(group, id, given), size = small ? 52 : 62, { now } = spec;
     const el = make('div', 'knob', { id: spec.id, tabIndex: 0 }), called = make('span', '', { textContent: spec.name });
     el.setAttribute('role', 'slider');
     el.setAttribute('aria-valuemin', '0');
@@ -264,7 +294,8 @@
     el.append(svg, called);
     typesValue(called, spec);
     const { set, say } = turns(el, spec);
-    draggable(el, (_, where) => {
+    draggable(el, () => {
+      const where = spec.where();
       let place = WaveKnobs.placeOf(spec.knob, now());
       return (dx, dy, ev) => {
         place = Math.min(1, Math.max(0, place + (dx - dy) / (ev.shiftKey ? FINE : FULL)));
@@ -348,20 +379,21 @@
   }
 
   // `said` gives what the status line says when another one has been chosen.
-  function choice(group, id, { face, said } = {}) {
-    const [name, options] = WaveControls.CHOICES[group][id], full = WaveControls.fullName(group, id, name);
+  // The table, and what it is called, can be given, for what is not in controls.js.
+  function choice(group, id, { face, said, table = WaveControls.CHOICES[group][id], full = WaveControls.fullName(group, id, table[0]), element = WaveControls.elementOf(group, id) } = {}) {
+    const [name, options] = table;
     const el = buttons('choice', () => full + ' of ' + ownerOf(group), options, () => valueOf(group, id), (value) => {
       if (valueOf(group, id) === value) return;
       setValue(changeSong, name, chosen(), group, id, value);
       if (said) setStatus(said(value));
     }, face);
-    el.id = WaveControls.elementOf(group, id);
+    el.id = element;
     return el;
   }
 
-  function tick(group, id) {
-    const [name, does] = WaveControls.SWITCHES[group][id];
-    const label = make('label', 'check', { title: does }), box = make('input', '', { id: WaveControls.elementOf(group, id), type: 'checkbox' });
+  function tick(group, id, { table = WaveControls.SWITCHES[group][id], element = WaveControls.elementOf(group, id) } = {}) {
+    const [name, does] = table;
+    const label = make('label', 'check', { title: does }), box = make('input', '', { id: element, type: 'checkbox' });
     label.append(box, ' ' + name);
     box.addEventListener('change', () => setValue(changeSong, name, chosen(), group, id, box.checked));
     onShow(() => { box.checked = valueOf(group, id) === true; });
@@ -418,6 +450,6 @@
   }
 
   Object.assign(App, {
-    pad, chosen, valueOf, setValue, ownerOf, curvedIn, onShow, collect, draggable, isTurning, endTurn, endTyped, shape, attr, knob, slider, sliderOf, knobs, settingRow: row, press, buttons, choice, tick, picture,
+    pad, chosen, valueOf, setValue, ownerOf, nameOfStrip, nameOfEffect, curvedIn, turnOf, turns, typesValue, onShow, collect, draggable, isTurning, endTurn, endTyped, shape, attr, knob, slider, sliderOf, knobs, settingRow: row, press, buttons, choice, tick, picture,
   });
 })();

@@ -295,7 +295,7 @@
   // How long the end of the loop takes to turn into its start: in seconds here, and in the sound's samples in the song.
   const rateOf = (zone) => { const sound = soundById(zone.sound); return sound && sound.doc ? sound.doc.sr : 44100; };
   const FADE = {
-    id: 'zone-fade', name: 'Crossfade', knob: 'fade', does: 'Blends the end of the loop into what comes before its start, so that the seam is not heard',
+    id: 'zone-fade', name: 'Crossfade', knob: 'fade', where: chosen, does: 'Blends the end of the loop into what comes before its start, so that the seam is not heard',
     called: () => 'Crossfade, Source of ' + track().name,
     now: () => { const zone = zones()[at().zone]; return zone && zone.loop.fade / rateOf(zone); },
     usual: () => 0,
