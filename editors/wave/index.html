@@ -436,7 +436,7 @@
         <button id="btn-add-synth" class="ic-only ic-wave-sawtooth" title="Add a synth: every sound is calculated">Add synth</button>
         <button id="btn-add-sampler" class="ic-only ic-piano-keys" title="Add a sampler: it plays sounds from the project at any pitch">Add sampler</button>
         <button id="btn-add-drums" class="ic-only ic-metronome" title="Add a drum kit: ten drums to start with, and each can be a calculated sound or one from the project">Add drum kit</button>
-        <button id="btn-merge" class="ic-only ic-arrows-merge" aria-haspopup="dialog" aria-expanded="false" title="Merge tracks: those you choose become one sound for each pattern, on one track. They are kept, so it can be unpacked">Merge tracks</button>
+        <button id="btn-merge" class="ic-only ic-arrows-merge" aria-expanded="false" title="Merge tracks: those you choose become one sound for each pattern, on one track. They are kept, so it can be unpacked">Merge tracks</button>
       </div>
       <ul id="track-list"></ul>
     </section>
@@ -555,6 +555,7 @@
         <p><b id="chop-which"></b><span id="chop-said"></span></p>
         <button id="btn-cut-add" class="ic-only ic-plus" title="Cut the chosen slice in two, at its strongest hit or in its middle. A double-click on the wave cuts it there">Cut in two</button>
         <button id="btn-cut-remove" class="ic-only ic-trash" title="Remove the line where the chosen slice starts, so that it becomes a part of the one before">Remove line</button>
+        <button id="btn-cut-end" class="ic-only ic-arrow-line-right" title="End with the chosen slice: End moves to where it ends, and what comes after is left out. A double-click after End moves it there">End with this slice</button>
         <button id="btn-make-drums" class="ic-text ic-plus" title="Add a drum for each slice, last in this kit, all in one choke group">Make drums</button>
         <button id="btn-write-beat" class="primary ic-text ic-grid-four" title="Make the drums and put them in the chosen pattern, so that it plays as it did, in the song's tempo">Make drums and write the beat</button>
       </div>
@@ -618,6 +619,7 @@
 </main>
 
 <footer id="status" role="status">Ready</footer>
+<button id="btn-stop-job" title="Stop what is being made, as Escape does. Nothing is changed" hidden>Cancel</button>
 
 <script src="vendor/lame.min.js"></script>
 <script src="src/dsp.js"></script>

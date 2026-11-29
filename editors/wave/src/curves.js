@@ -6,9 +6,11 @@
 
   const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
   const { gainOf } = need('EngineFilters', './engine/filters.js');
+  const { openedTo } = need('EngineVoices', './engine/voices.js');
   const { bandsAt } = need('EngineFormant', './engine/formant.js');
   const { valueAt: lfoAt } = need('EngineLfo', './engine/lfo.js');
 
+  const RATE = 44100; // of a song
   const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
   const points = (n, at) => Array.from({ length: n + 1 }, (_, i) => [i / n, at(i / n)]);
 
@@ -18,9 +20,11 @@
   const placeOfHz = (hz, low = LOWEST, high = HIGHEST) => Math.log(hz / low) / Math.log(high / low);
   const hzAt = (place, low = LOWEST, high = HIGHEST) => low * (high / low) ** place;
 
-  // How much of a tone the engine's filter lets through (1 is all of it).
-  function filterGain({ type, cutoff, resonance }, hz) {
-    const r = hz / cutoff, k = 2 - 1.96 * clamp(resonance, 0, 1);
+  // How much of a tone the engine's filter lets through (1 is all of it). It opens more for a recorded sound (voices.js), and
+  // so near half the sample rate what is there is closer to it than it looks.
+  const bent = (hz) => Math.tan((Math.PI * Math.min(0.499 * RATE, hz)) / RATE);
+  function filterGain({ type, cutoff, resonance, isRecorded = false }, hz) {
+    const r = isRecorded ? bent(hz) / bent(openedTo(cutoff, RATE)) : hz / cutoff, k = 2 - 1.96 * clamp(resonance, 0, 1);
     const under = Math.sqrt((1 - r * r) ** 2 + (k * r) ** 2);
     return (type === 'high' ? r * r : type === 'band' ? k * r : 1) / under;
   }

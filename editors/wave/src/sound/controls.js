@@ -394,12 +394,18 @@
     return el;
   }
 
-  function tick(group, id, { table = WaveControls.SWITCHES[group][id], element = WaveControls.elementOf(group, id) } = {}) {
+  // `why()` gives why it is not used now, or nothing.
+  function tick(group, id, { table = WaveControls.SWITCHES[group][id], element = WaveControls.elementOf(group, id), why = () => '' } = {}) {
     const [name, does] = table;
     const label = make('label', 'check', { title: does }), box = make('input', '', { id: element, type: 'checkbox' });
     label.append(box, ' ' + name);
     box.addEventListener('change', () => setValue(changeSong, name, chosen(), group, id, box.checked));
-    onShow(() => { box.checked = valueOf(group, id) === true; });
+    onShow(() => {
+      const off = why();
+      box.checked = valueOf(group, id) === true;
+      box.disabled = !!off;
+      titled(label, off || does);
+    });
     return label;
   }
 

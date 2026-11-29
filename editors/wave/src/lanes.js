@@ -98,12 +98,13 @@
     return places.map((key, i) => ({ key, x: from + i * each, width: each, black: false }));
   }
 
-  // A name as it can be written in `room`, cut in its middle when it does not fit. `widthOfText` gives how wide a text is.
+  // A name as it can be written in `room`, cut in its middle when it does not fit. A number at its end tells it from
+  // others, so that is kept whole, with at least a letter before it. `widthOfText` gives how wide a text is.
   function cutTo(name, room, widthOfText) {
     if (widthOfText(name) <= room) return name;
-    const [first, last] = nameParts(name);
-    for (let n = first.length - 1; n > 2; n--) {
-      const cut = first.slice(0, n) + '…' + last.slice(-2);
+    const [, words, number] = /^(.*\D)(\d{1,4})$/.exec(name) || [null, nameParts(name)[0], ''], last = number || name.slice(-2);
+    for (let n = words.length - 1; n > (number ? 0 : 2); n--) {
+      const cut = words.slice(0, n) + '…' + last;
       if (widthOfText(cut) <= room) return cut;
     }
     // With less room than that, only its start: T…gh is no word. A single letter would look as the key that plays it.

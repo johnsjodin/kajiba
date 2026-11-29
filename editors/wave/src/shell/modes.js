@@ -44,6 +44,15 @@
   window.addEventListener('keydown', () => { byMouse = false; }, true);
   const usedMouse = () => byMouse;
 
+  // After something that took away what had the keyboard, gives it to the first of these that can have it. (Not after the
+  // mouse: then the keys are for the notes and the piano.)
+  function giveFocus(...all) {
+    const { activeElement: now } = document; // (one that has just been hidden still has it for a moment)
+    if (usedMouse() || (now !== document.body && now.checkVisibility() && !now.disabled)) return;
+    const el = all.find((one) => one && one !== document.body && one.isConnected && !one.disabled && one.checkVisibility() && !one.closest('[inert]'));
+    if (el) el.focus({ preventScroll: true });
+  }
+
   // Closes a menu one is done with. The focus goes back to its heading when the keyboard opened it, and in
   // Compose to the grid when the mouse did: Space then plays. In Sound and Mix Space plays then too, also after Alt and the menu's
   // letter: the focus goes to where it was, unless that was in the menus.
@@ -68,5 +77,5 @@
 
   for (const mode of MODES) $('mode-' + mode).addEventListener('click', () => setMode(mode));
 
-  Object.assign(App, { keys, setMode, usedMouse, leaveMenu });
+  Object.assign(App, { keys, setMode, usedMouse, giveFocus, leaveMenu });
 })();

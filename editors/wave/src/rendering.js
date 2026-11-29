@@ -86,25 +86,30 @@
   const LONGEST = 16, ROOM = 34; // letters of a name, and of the names together, where there is little room
   const brief = (name) => (name.length > LONGEST ? name.slice(0, 8) + '...' + name.slice(-5) : name);
 
+  // Names where there is little room, or how many there are.
+  function few(names, what, cut = brief) {
+    const text = names.map(cut).join(', ');
+    return names.length === 1 || text.length <= ROOM ? text : names.length + ' ' + what;
+  }
+  // Parts of a text, each short and whole, as { short, whole }.
+  const inBoth = (parts) => ({ short: parts.map(([text]) => text).join('. ') + '.', whole: parts.map(([, text]) => text).join('. ') + '.' });
+
   // What is said before it is made, the most important first: { short, whole }, where `short` counts those that there is no
-  // room for. `missing` is what has no sound (parts.js).
-  function noteOf(song, { each = false, pattern = null }, missing = []) {
+  // room for. `missing` is what has no sound (parts.js), and `stale` what is out of date (packing.js).
+  function noteOf(song, { each = false, pattern = null }, missing = [], stale = []) {
     const all = muted(song), none = all || empty(song, pattern), shares = each ? shared(song) : [], silence = quiet(song);
-    const few = (names, what, cut = brief) => {
-      const text = names.map(cut).join(', ');
-      return names.length === 1 || text.length <= ROOM ? text : names.length + ' ' + what;
-    };
     const parts = [
       none && [none, none],
       shares.length && ['Together not exactly the mix: ' + few(shares, 'effects on returns', (name) => name), 'Together they do not sound exactly like the mix, because of ' + shares.join(', ')],
       !all && silence.length && ['Not heard (mute and solo): ' + few(silence, 'strips'), 'Not heard, because of mute and solo: ' + silence.join(', ')],
       !all && missing.length && ['No sound: ' + few(missing, 'tracks'), 'These have no sound: ' + missing.join(', ')],
-      !none && !silence.length && !missing.length && ['All tracks are heard', 'All tracks are heard'],
+      !none && stale.length && ['Out of date: ' + few(stale, 'tracks'), 'These are out of date, and Update in Compose makes them again: ' + stale.join(', ')],
+      !none && !silence.length && !missing.length && !stale.length && ['All tracks are heard', 'All tracks are heard'],
     ].filter(Boolean);
-    return { short: parts.map(([text]) => text).join('. ') + '.', whole: parts.map(([, text]) => text).join('. ') + '.' };
+    return inBoth(parts);
   }
 
-  const api = { RATE, TOGETHER, PLAIN, heard, alone, jobsOf, lengthOf, bytesOf, bytesWhen, overText, together, shared, noteOf };
+  const api = { RATE, TOGETHER, PLAIN, heard, alone, jobsOf, lengthOf, bytesOf, bytesWhen, overText, together, shared, few, inBoth, noteOf };
   root.WaveRendering = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

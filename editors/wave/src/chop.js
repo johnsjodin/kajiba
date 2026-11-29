@@ -91,10 +91,19 @@
 
   // Cuts where the hits are, up to `end`. A higher `sensitivity` (0 to 1) finds weaker ones too. The first one is always there,
   // or else there is one at `from` and those after it.
-  function atHits(doc, sensitivity, end = doc.chs[0].length, from = null) {
+  function atHits(doc, sensitivity, end = doc.chs[0].length, from = null) { return placesOf(doc, sensitivity, end, from).slice(0, MOST_SLICES); }
+  function placesOf(doc, sensitivity, end, from) {
     const all = hits(doc), first = from === null ? all.slice(0, 1).map(({ at }) => at) : [from];
     const rest = all.filter(({ at, strength }) => strength >= 1 - sensitivity && (!first.length || at > first[0])).map(({ at }) => at);
-    return spaced([...first, ...rest], end, doc.sr).slice(0, MOST_SLICES);
+    return spaced([...first, ...rest], end, doc.sr);
+  }
+
+  // Whether there are more hits there than there can be slices. (Those that are too near another do not count.)
+  function isMore(doc, sensitivity, end = doc.chs[0].length, from = null) { return placesOf(doc, sensitivity, end, from).length > MOST_SLICES; }
+  // Where it ends when it is first cut: before the first hit that there is no slice for.
+  function endFor(doc, sensitivity) {
+    const end = doc.chs[0].length, places = placesOf(doc, sensitivity, end, null);
+    return places.length > MOST_SLICES ? places[MOST_SLICES] : end;
   }
 
   // Cuts in so many equal parts.
@@ -162,7 +171,7 @@
   // Gives { song, ids }.
   function makePads(song, track, part, { id: sound, doc: { sr, chs } }) {
     const pads = Song.padsOf(Song.trackOf(song, track)), list = slices(part), left = MOST.pads - pads.length;
-    if (list.length > left) throw new Error('a drum kit can have ' + MOST.pads + ' drums, and there is room for ' + left + ' more in this one. Remove some cuts, or use another kit.');
+    if (list.length > left) throw new Error('a drum kit can have ' + MOST.pads + ' drums, and there is room for ' + left + ' more in this one. Remove some lines, or use another kit.');
     Song.roomForPads(song, list.length);
     const first = Song.newId(song, list.length), choke = freeChoke(pads), [, longest] = RANGES.pad.envelope.hold;
     // Short names, since the columns in Compose are narrow. The kit's list says which sound it is.
@@ -190,7 +199,7 @@
     return { song: Song.setNotes(longer, pattern, track, [...Song.notesOf(longer, pattern, track), ...beat]), ids: made.ids, times };
   }
 
-  const api = { MOST_SLICES, BARS, hits, atHits, inParts, mostParts, move, add, remove, slices, sliceAt, tempoOf, barsOf, ticksOf, makePads, writeBeat };
+  const api = { MOST_SLICES, BARS, hits, atHits, isMore, endFor, inParts, mostParts, move, add, remove, slices, sliceAt, tempoOf, barsOf, ticksOf, makePads, writeBeat };
   root.WaveChop = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

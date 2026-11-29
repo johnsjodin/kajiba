@@ -276,6 +276,110 @@ test('it is saved as it is with as many patterns as there can be, however often 
   assert.ok(song.patterns.every((one) => made.has(one.id)) && made.size <= 200, String(made.size));
 });
 
+// When something begins in what is heard, in seconds: where it is loud after it was not.
+function beginnings(x) {
+  const size = 441, loud = [], most = peak(x);
+  for (let i = 0; i + size <= x.length; i += size) loud.push(rms(x, i, i + size) > 0.05 * most);
+  return loud.flatMap((is, i) => (is && !loud[i - 1] ? [Math.round(i / 10) / 10] : []));
+}
+// As Update does it.
+function update(song, id, sounds) {
+  const printOf = (sound) => (sounds.has(sound) ? Fingerprint.ofSound(sounds.get(sound)) : 'none');
+  let next = song;
+  for (let stale = Packing.nextStale(next, id, printOf), n = 0; stale !== null; stale = Packing.nextStale(next, id, printOf), n++) {
+    assert.ok(n < 20, 'it ends');
+    next = fill(next, stale, sounds).song;
+  }
+  return next;
+}
+
+test('what was made of something that was made is made again in the new tempo too, from what it all began with', () => {
+  const hits = (song, track) => Song.setNotes(song, 2, track, [0, 1, 2].map((beat) => note(960 * beat, 60, { length: 100 })));
+  const short = (track) => ({ instrument: { ...track.instrument, synth: { ...track.instrument.synth, volumeEnvelope: { attack: 0, decay: 0.05, sustain: 0, release: 0.02 } } } });
+  const two = Song.addTrack(Song.blank(1), 'synth'), [{ id: one }, { id: other }] = two.song.tracks;
+  const start = { ...hits(Song.changeTrack(Song.changeTrack(two.song, one, short), other, short), one), tempo: 120 };
+  const sampled = (song, track, sounds) => { const made = Packing.sample(song, { pattern: 2, track }); return { song: fill(made.song, made.id, sounds).song, id: made.id }; };
+  const merged = (song, ids, sounds) => { const made = Packing.merge(song, ids); return { song: fill(made.song, made.id, sounds).song, id: made.id }; };
+  const ways = {
+    'a sample of a sample': (sounds) => { const a = sampled(start, one, sounds); return sampled(a.song, a.id, sounds); },
+    'a sample of a sample of a sample': (sounds) => { const a = sampled(start, one, sounds), b = sampled(a.song, a.id, sounds); return sampled(b.song, b.id, sounds); },
+    'a sample of merged tracks': (sounds) => { const a = merged(start, [one, other], sounds); return sampled(a.song, a.id, sounds); },
+    'merged tracks of a sample of merged tracks': (sounds) => { const a = merged(start, [one], sounds), b = sampled(a.song, a.id, sounds); return merged(b.song, [b.id, other], sounds); },
+  };
+  for (const [name, make] of Object.entries(ways)) {
+    const sounds = new Map(), { song: made, id } = make(sounds);
+    isWhole(made, name);
+    assert.equal(update(made, id, sounds), made, name + ': nothing has changed');
+    assert.deepEqual(beginnings(heardOf(made, sounds, [2])), [0, 0.5, 1], name);
+    const slow = update({ ...made, tempo: 60 }, id, sounds);
+    assert.deepEqual(beginnings(heardOf(slow, sounds, [2])), [0, 1, 2], name + ', at half the tempo');
+    isWhole(slow, name);
+  }
+  // Unpacked, the notes go back, and the copies of what was inside are gone.
+  const sounds = new Map(), a = merged(start, [one, other], sounds), b = sampled(a.song, a.id, sounds), back = Packing.unpack(b.song, b.id);
+  assert.deepEqual([back.id, { ...back.song, nextId: 0 }], [a.id, { ...a.song, nextId: 0 }]);
+  // But not when the two are not the same any more: then it is a track of its own, with what is inside it.
+  const changed = { ...b.song, hidden: b.song.hidden.map((track) => (track.in === a.id ? { ...track, mix: { ...track.mix, pan: 0.5 } } : track)) }, apart1 = Packing.unpack(changed, b.id).song;
+  assert.equal(apart1.tracks.length, 2);
+  isWhole(apart1);
+  // All of it is counted.
+  assert.throws(() => Packing.sample({ ...a.song, hidden: [...a.song.hidden, ...Array.from({ length: 60 }, (_, i) => ({ ...a.song.hidden[0], id: 900 + i, in: 1 }))] }, { pattern: 2, track: a.id }), /64 tracks that others/);
+});
+
+test('it is heard as it was with mute and solo too', () => {
+  const { song, one, two, kit, verse } = example(), mix = (track, more) => (s) => Song.changeTrack(s, track, ({ mix: old }) => ({ mix: { ...old, ...more } }));
+  const ways = [[mix(one, { solo: true })], [mix(one, { mute: true })], [mix(one, { solo: true }), mix(kit, { solo: true })], [mix(two, { solo: true })], [mix(one, { mute: true, solo: true })]];
+  for (const [i, changes] of ways.entries()) {
+    const given = changes.reduce((s, change) => change(s), song), sounds = new Map(), made = Packing.sample(given, { pattern: verse, track: one, chosen: [0] });
+    const before = heardOf(given, sounds, [verse]), after = heardOf(fill(made.song, made.id, sounds).song, sounds, [verse]);
+    assert.ok(apart(before, after) < -45, i + ': ' + apart(before, after).toFixed(1) + ' dB');
+  }
+  // Tracks that are merged are heard when one of them is the one that is.
+  const solo = mix(one, { solo: true })(song), merged = Packing.merge(solo, [one, two]);
+  assert.deepEqual([Song.trackOf(merged.song, merged.id).mix.solo, Song.trackOf(merged.song, merged.id).mix.mute], [true, false]);
+});
+
+test('the same music is never played twice after Unpack without a word', () => {
+  const { song, one, two, verse } = example(), sounds = new Map();
+  const took = Packing.sample(song, { pattern: verse, track: one }), made = fill(took.song, took.id, sounds).song;
+  // The note it was given has been moved, or is longer: it is still that one.
+  for (const change of [{ start: 720 }, { length: 99, strength: 0.4 }]) {
+    const moved = Song.setNotes(made, verse, took.id, Song.notesOf(made, verse, took.id).map((each) => ({ ...each, ...change }))), out = Packing.unpack(moved, took.id);
+    assert.deepEqual([out.notes, out.song.tracks.length], [0, 3], JSON.stringify(change));
+  }
+  // With two notes that play the sound, and none where it was, they are one's own.
+  const both = Song.setNotes(made, verse, took.id, [note(100, 60), note(2000, 60)]);
+  assert.equal(Packing.unpack(both, took.id).notes, 2);
+  // What was moved in time is not moved back by Update.
+  const late = Song.setNotes(made, verse, took.id, Song.notesOf(made, verse, took.id).map((each) => ({ ...each, start: 720 })));
+  assert.equal(Song.notesOf(update({ ...late, tempo: 90 }, took.id, sounds), verse, took.id)[0].start, 720);
+  // Something else was made of its notes: that is unpacked first.
+  const merged = Packing.merge(song, [one, two]), whole = fill(merged.song, merged.id, sounds).song, sample = Packing.sample(whole, { pattern: verse, track: merged.id }), all = fill(sample.song, sample.id, sounds).song;
+  const { name } = Song.trackOf(all, sample.id);
+  assert.throws(() => Packing.unpack(all, merged.id), new RegExp('^Error: ' + name + ' is made of its notes\\. Unpack that first\\.$'));
+  const first = Packing.unpack(all, sample.id).song;
+  assert.equal(Packing.unpack(first, merged.id).song.hidden.length, 0);
+});
+
+test('what the box says before tracks are merged has room, and says what would be another', () => {
+  const { song, one, two, kit } = example(), say = (s, ids) => Packing.mergeNote(s, ids), mix = (s, id, more) => Song.changeTrack(s, id, ({ mix: old }) => ({ mix: { ...old, ...more } }));
+  assert.deepEqual(say(song, [one, two]), { short: 'One sound for each pattern.', whole: 'One sound for each pattern.', can: true });
+  assert.deepEqual([say(song, []).can, say(song, []).short], [false, 'Choose the tracks to merge.']);
+  const empty = Song.addTrack(song, 'synth');
+  assert.deepEqual([say(empty.song, [empty.id]).can, say(empty.song, [empty.id]).short, say(empty.song, [empty.id, one]).can], [false, 'There are no notes to make it from.', true]);
+  assert.match(say(mix(song, one, { mute: true }), [one, two]).short, /Silent now, but heard in it: Synth\./);
+  assert.doesNotMatch(say(mix(song, one, { mute: true }), [two]).short, /Silent/);
+  // With solo: those that are not, when the new track is.
+  assert.match(say(mix(song, one, { solo: true }), [one, kit]).short, /Silent now, but heard in it: Drums\./);
+  assert.doesNotMatch(say(mix(song, one, { solo: true }), [two, kit]).short, /Silent/);
+  let long = song;
+  while (long.tracks.length < 32) long = Song.addTrack(long, 'synth').song;
+  long = { ...long, tracks: long.tracks.map((track, i) => ({ ...track, name: 'W'.repeat(78) + i, mix: { ...track.mix, mute: true }, sends: { reverb: 0.5, delay: 0.5 } })) };
+  for (const type of ['compressor', 'drive']) for (const strip of ['reverb', 'delay']) long = Effects.add(long, strip, type).song;
+  const all = say(long, long.tracks.map(({ id }) => id));
+  assert.ok(all.short.length < 130 && all.short.includes('32 tracks') && all.short.includes('4 effects') && all.whole.includes('W31'), all.short);
+});
+
 test('what cannot be exactly as it was is told before', () => {
   const { song, one, two, kit } = example();
   const drive = (s, strip, type = 'drive') => Effects.add(s, strip, type).song;
@@ -333,8 +437,8 @@ test('what is asked for each time Compose is shown never fails, and takes as lit
     isWhole(read);
     assert.equal(Packing.unpack(many(2, from), whole.id).song.hidden.length, 0);
   }
-  // Only what a sample was made from is a copy of another track.
-  assert.deepEqual([many(1, () => 7).hidden[0].from, many(2, () => 7).hidden.map(({ from }) => from)], [0, [0, 0]]);
+  // Two in the same one are never numbered the same.
+  assert.deepEqual([many(1, () => 7).hidden[0].from, many(2, () => 7).hidden.map(({ from }) => from), many(2, (i) => 7 + i).hidden.map(({ from }) => from)], [7, [0, 0], [7, 8]]);
   const long = { ...made, patterns: made.patterns.map((p, i) => (i ? p : { ...p, notes: Object.fromEntries(Array.from({ length: 39 }, (_, k) => [2000 + k, Array.from({ length: 5000 }, (__, n) => note(n % 3000, 60))])) })) };
   const full = { ...long, hidden: Array.from({ length: 39 }, (_, k) => ({ ...made.hidden[0], id: 2000 + k })) };
   assert.equal(Packing.nextStale(full, whole.id, known), whole.id);

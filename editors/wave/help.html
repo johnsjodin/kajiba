@@ -549,10 +549,13 @@
 <dl class="ref">
   <dt data-for="btn-note-sample">Make sample</dt>
   <dd>Makes the chosen notes one sound (<kbd>Ctrl</kbd>+<kbd>M</kbd>, or the button with a wave above the wide lane). When none are chosen, it is all of the track's notes in the pattern. The new track plays it with one note, where the first of them was. It works for a drum kit's hits too.
-    <p class="example"><b>Example:</b> a tune that goes backwards. Draw a few notes in a synth, press <kbd>Ctrl</kbd>+<kbd>M</kbd>, and <kbd>F4</kbd> for Sound. Tick <span class="ui">Reverse</span>, and press <kbd>Space</kbd>. Press <kbd>F3</kbd>, and click a key further to the right to put in a note that plays it higher and faster.</p></dd>
+    <p class="example"><b>Example:</b> a tune that goes backwards. Draw a few notes in a synth. Press <kbd>Ctrl</kbd>+<kbd>A</kbd> to choose all of them (only the last one is chosen when you have drawn it), <kbd>Ctrl</kbd>+<kbd>M</kbd>, and <kbd>F4</kbd> for Sound. Tick <span class="ui">Reverse</span>, and press <kbd>Space</kbd>. Press <kbd>F3</kbd>, and click a key further to the right to put in a note that plays it higher and faster.</p></dd>
+
+  <dt data-for="btn-stop-job">Cancel</dt>
+  <dd>Down to the right while something is made, as <kbd>Escape</kbd>: it stops, and nothing is changed. In Mix, the Render button does it.</dd>
 
   <dt data-for="btn-merge btn-merge-tracks btn-merge-cancel">Merge tracks, Merge, Cancel</dt>
-  <dd>The button with the arrows that meet opens a box. Tick the tracks, and click <span class="ui">Merge</span>. They become one track, which plays one sound for each pattern. Patterns where they are the same share one. Each sound has its own key. Muted tracks are heard in it too, and the box says so.
+  <dd>The button with the arrows that meet opens a box. Tick the tracks, and click <span class="ui">Merge</span>. They become one track, which plays one sound for each pattern. Patterns where they are the same share one. Each sound has its own key. Tracks that are silent now, because of mute or solo, are heard in it too, and the box says so.
     <p class="example"><b>Example:</b> four tracks make the chords of a song, and they are finished. Merge them: they take one lane instead of four, and are lighter to play. When you want to change a chord, click <span class="ui">Unpack</span>.</p></dd>
 </dl>
 
@@ -792,27 +795,32 @@
 
 <h3 id="ref-chop">Chop a sound</h3>
 <p>This cuts a recording with a beat in it into <b>slices</b>, one for each hit. Each slice becomes a drum in the kit, so that you can play them in any order, or change one of them. Wave can also write the beat as it was played, and then it follows the song's tempo. <span class="ui">Chop a sound</span>, above the drums, opens it for a drum kit. Nothing in the song changes before you make the drums.</p>
-<p>A white line shows where each slice starts, and <span class="ui">End</span> is where the last one ends. Click a slice to hear it, or play them with the same letters as the drums. <kbd>PageUp</kbd> and <kbd>PageDown</kbd> go on when there are more slices than letters. Drag a line to move it. Double-click where you want another line, and right-click a line to remove it. What is before the first line or after <span class="ui">End</span> is left out.</p>
-<p><b>With the keyboard</b>, <kbd>Tab</kbd> goes to the line of the chosen slice, to <span class="ui">End</span>, and to the slices at the bottom. On a line, the arrows move it, <kbd>Shift</kbd> with them moves it a single sample, <kbd>PageUp</kbd> and <kbd>PageDown</kbd> move it further, and <kbd>Delete</kbd> removes it. On a slice at the bottom, the arrows go to the others, <kbd>Insert</kbd> cuts it in two, and <kbd>Delete</kbd> makes it a part of the one before.</p>
+<p>A white line shows where each slice starts, and <span class="ui">End</span> is where the last one ends. Click a slice to hear it, or play them with the same letters as the drums. <kbd>PageUp</kbd> and <kbd>PageDown</kbd> go on when there are more slices than letters. Drag a line to move it. Double-click where you want another line, or after <span class="ui">End</span> to move it there, and right-click a line to remove it. What is before the first line or after <span class="ui">End</span> is left out.</p>
+<p><b>Undo</b> (<kbd>Ctrl</kbd>+<kbd>Z</kbd>) and redo are about the lines and the settings here while Chop is open, and never change the song. <kbd>Escape</kbd> takes back a drag that is going on, and otherwise closes Chop. A click on a drum in the list to the left closes it too, and shows that drum. When you open Chop again it is as you left it, but with no undo steps.</p>
+<p><b>With the keyboard</b>, <kbd>Tab</kbd> goes to the line of the chosen slice, to <span class="ui">End</span>, and to the slices at the bottom. On a line, the arrows move it, <kbd>Shift</kbd> with them moves it a single sample, <kbd>PageUp</kbd> and <kbd>PageDown</kbd> move it further, and <kbd>Delete</kbd> removes it. On a slice at the bottom, the arrows go to the others, <kbd>Insert</kbd> cuts it in two, and <kbd>Delete</kbd> makes it a part of the one before (the first one is left out instead).</p>
 <dl class="ref">
   <dt data-for="btn-chop">Chop a sound</dt>
-  <dd>Opens it, and closes it again. <kbd>Escape</kbd> closes it too. It starts with the sound of the chosen drum, or else with the one shown in Edit.
+  <dd>Opens it, and closes it again. A slice is as loud as its drum will be. It starts with the sound of the chosen drum, or else with the one shown in Edit.
     <p class="example"><b>Example:</b> make jungle from an old drum beat. Open the recording, press <kbd>F3</kbd>, add a drum kit, and set <span class="ui">Tempo</span> to 165. Press <kbd>F4</kbd> and click <span class="ui">Chop a sound</span>. Check that <span class="ui">Length (bars)</span> is right, and click <span class="ui">Make drums and write the beat</span>. Press <kbd>Space</kbd> to hear it. In Compose you can now move the hits around.</p></dd>
 
   <dt data-for="chop-sound btn-chop-edit">Sound to chop, Edit sound</dt>
-  <dd>Which of the project's sounds it is. <span class="ui">Open a file...</span>, last in the list, adds one. <span class="ui">Edit sound</span> shows it in Edit, for example to remove what is before the beat. After a change there it is cut anew, so your own lines are lost. Drums that are made already go along with the change, as <a href="#ref-sampler">all the sounds' lines</a> do.</dd>
+  <dd>Which of the project's sounds it is. <span class="ui">Open a file...</span>, last in the list, adds one. <span class="ui">Edit sound</span> shows it in Edit, for example to remove what is before the beat. After a change there it is cut anew, so your own lines are lost, and so are the undo steps. Drums that are made already go along with the change, as <a href="#ref-sampler">all the sounds' lines</a> do.</dd>
 
   <dt data-for="chop-bars">Length (bars)</dt>
   <dd>How many of the song's bars it is from the first line to <span class="ui">End</span>, from 0.25 to 16. Wave guesses, and shows the tempo it was played in with that length. If that is half or twice of what you hear, double or halve the length. It decides where the hits are written, so move the first line to the first beat, and <span class="ui">End</span> to where the beat would start over.
-    <p class="example"><b>Example:</b> a beat of four bars says that it was played at 80 BPM, but it is fast. The length was guessed as 2, so type 4. It now says 160 BPM.</p></dd>
+    <p class="example"><b>Example:</b> a beat of four bars says that it was played at 90 BPM, but it is fast. The length was guessed as 2, so type 4 and press <kbd>Enter</kbd>. It now says 180 BPM.</p></dd>
 
   <dt data-for="chop-hits chop-parts">At the hits, Equal parts</dt>
   <dd>Where it is cut: where each hit starts, or into parts that are all as long. Both cut it anew from the first line to <span class="ui">End</span>, and so do the next two, so move your own lines last.
     <p class="example"><b>Example:</b> cut a chord that rings into 8 equal parts. Play them in another order, and it sounds chopped up.</p></dd>
 
   <dt data-for="chop-sense chop-count">Sensitivity, Parts</dt>
-  <dd><span class="ui">Sensitivity</span> decides how weak a hit may be. At 0 % there are only the strongest, and at 100 % nearly everything that begins. <span class="ui">Parts</span> is how many equal parts there are. There can be up to 64 slices, and none is shorter than 0.02 s.
+  <dd><span class="ui">Sensitivity</span> decides how weak a hit may be. At 0 % there are only the strongest, and at 100 % nearly everything that begins. <span class="ui">Parts</span> is how many equal parts there are. There can be up to 64 slices, and none is shorter than 0.02 s. With more hits than that, <span class="ui">End</span> starts after the 64th one, and Wave says so. Move the first line and <span class="ui">End</span> to the part you want, or cut that part out in Edit.
     <p class="example"><b>Example:</b> the quiet hits between the snares have no slices of their own. Drag <span class="ui">Sensitivity</span> up until they do.</p></dd>
+
+  <dt data-for="btn-cut-end">End with this slice</dt>
+  <dd>The chosen slice becomes the last one, and what comes after it is left out. With a double-click further on, you move <span class="ui">End</span> without dragging it.
+    <p class="example"><b>Example:</b> you only want the first bar of a beat. Click the last slice in that bar, click <span class="ui">End with this slice</span>, and type 1 in <span class="ui">Length (bars)</span>.</p></dd>
 
   <dt data-for="btn-cut-add btn-cut-remove">Cut in two, Remove line</dt>
   <dd><span class="ui">Cut in two</span> cuts the chosen slice at its strongest hit that has no line yet, or in its middle when it has none. <span class="ui">Remove line</span> removes the line where it starts, so it becomes a part of the one before. Without the first line, what comes before the next one is left out.</dd>

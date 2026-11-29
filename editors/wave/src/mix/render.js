@@ -81,7 +81,8 @@
     const { each } = options, count = WaveRendering.jobsOf(song(), '', options).length;
     const length = Clock.format(WaveRendering.lengthOf(song(), options.pattern), WaveRendering.RATE) + (options.end === 'ring' ? ', and then it rings out' : '');
     const size = length + (each ? ', ' + count + (count === 1 ? ' sound' : ' sounds') + ' without Master' : '') + '.';
-    const { short, whole } = WaveRendering.noteOf(song(), options, WaveParts.missingInSong(song(), state.work.sounds));
+    const stale = song().tracks.filter(App.isStale).map((track) => track.name);
+    const { short, whole } = WaveRendering.noteOf(song(), options, WaveParts.missingInSong(song(), state.work.sounds), stale);
     write($('render-size'), size);
     write($('render-note'), short);
     titled($('render-note'), whole);
@@ -95,6 +96,7 @@
     button.disabled = state.busy && !job;
     // The song cannot be changed meanwhile, so nothing looks as if it could.
     document.body.classList.toggle('rendering', job);
+    $('btn-stop-job').hidden = !job || state.mode === 'mix'; // there Render says Cancel
     for (const part of [$('song-lists'), $('lane-area'), $('instrument'), $('mix-tracks'), $('mix-ends'), $('effect-panel'), $('render-choices'), ...document.querySelectorAll('#modebar .tools')]) part.inert = job;
     for (const id of ['song-beats', 'extra-delay']) $(id).disabled = job;
     for (const id of ['btn-song-play', 'btn-song-loop', 'btn-to-render', ...Object.keys(WaveSong.KINDS).map((kind) => 'btn-add-' + kind), 'btn-pattern-add', 'btn-pattern-copy', 'btn-order-add']) $(id).disabled = state.busy;

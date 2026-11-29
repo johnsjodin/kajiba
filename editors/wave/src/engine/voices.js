@@ -19,6 +19,11 @@
   // rate. These are octaves (log2 of Hz). What is calculated has far more up there, and stays as it was made.
   const OPENS = Math.log2(14000), OPEN = Math.log2(20000), TOP = 0.499;
 
+  const stretchAt = (rate) => Math.max(0, (Math.log2(TOP * rate) - OPEN) / (OPEN - OPENS)); // how much further it goes on for each octave
+  const stretched = (octave, stretch) => (octave > OPENS ? octave + (octave - OPENS) * stretch : octave);
+  // Where the filter really is for a recorded sound (Hz).
+  const openedTo = (cutoff, rate) => Math.min(TOP * rate, Math.pow(2, stretched(Math.log2(cutoff), stretchAt(rate))));
+
   const hz = (key) => 440 * Math.pow(2, (key - 69) / 12);
 
   // A filter gives out this much of its input, minus this much (times its k) of the band, plus this much of
@@ -65,7 +70,7 @@
     // strength, so that a chord has room.
     constructor(rate, settings, { phases = 1, loudness = 0.25, polyphony = POLYPHONY } = {}) {
       this.rate = rate;
-      this.stretch = Math.max(0, (Math.log2(TOP * rate) - OPEN) / (OPEN - OPENS)); // how much further it goes on for each octave
+      this.stretch = stretchAt(rate);
       this.loudness = loudness;
       this.polyphony = polyphony;
       this.voices = Array.from({ length: polyphony + SPARE }, () => new Voice(rate, phases));
@@ -282,7 +287,7 @@
         const now = (from + end) / BLOCK, k = k0 + (k1 - k0) * now;
         const octaves = old.envelope + (filter.envelope - old.envelope) * now;
         const octave = open0 + (open1 - open0) * now + shift * (from + end) + octaves * v.bright.advance(end - start, filterEnvelope);
-        const cutoff = Math.pow(2, octave > OPENS ? octave + (octave - OPENS) * stretch : octave);
+        const cutoff = Math.pow(2, stretched(octave, stretch));
         const g = Math.tan((Math.PI * Math.min(highest, Math.max(LOWEST, cutoff))) / rate);
         const a1 = 1 / (1 + g * (g + k)), a2 = g * a1, a3 = g * a2;
         const slope = (v.volume.advance(end - start, volumeEnvelope) * loud - gain) / (end - start);
@@ -309,7 +314,7 @@
     }
   }
 
-  const api = { Voices, STEP, POLYPHONY, hz };
+  const api = { Voices, STEP, POLYPHONY, hz, openedTo };
   root.EngineVoices = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

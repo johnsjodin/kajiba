@@ -1,7 +1,7 @@
 // Compose's boxes: what they say about the song, and what typing in them does to it. A name follows as one
 // types. A number is used when Enter is pressed or the box is left, and at each step with Up and Down: what
 // one types on the way to 165 is not a tempo. Either way it is one undo step.
-/* global WaveApp, WaveSong, WaveLanes, EngineScore */
+/* global WaveApp, WavePacking, WaveSong, WaveLanes, EngineScore */
 (function () {
   'use strict';
 
@@ -56,18 +56,23 @@
       }
     });
     box.addEventListener('blur', () => {
-      take();
+      if (!take()) wasRefused = true;
       keepChange();
       reset();
     });
-    boxes.push(() => { if (document.activeElement === box) take(); });
+    boxes.push(() => document.activeElement !== box || take());
     shows.push(show);
   }
 
-  // Uses what has been typed but not left, before something that should have it (a save).
+  // Whether what was typed was refused as its box was left, by the press that is going on now.
+  let wasRefused = false;
+  for (const what of ['pointerdown', 'keydown']) window.addEventListener(what, () => { wasRefused = false; }, true);
+
+  // Uses what has been typed but not left, before something that should have it (a save). Gives whether all of it could be used.
   function takeTyped() {
-    for (const take of boxes) take();
+    const taken = boxes.map((take) => take());
     App.endTyped(true);
+    return !wasRefused && !taken.includes(false);
   }
 
   // A name box. Escape takes back what has been typed. `read` gives what it says, and `change` the song with what it says now (null when that is nothing
@@ -131,8 +136,8 @@
 
   // Removes something, and says what. It can be undone.
   function remove(label, what, fn) {
-    const { name } = what();
-    if (changeSong(label, fn)) setStatus('Deleted ' + name + '. Undo brings it back (Ctrl+Z)');
+    const { name, packed } = what(), from = packed ? ', and the ' + WavePacking.madeFrom(song(), what()) + ' it was made from' : '';
+    if (changeSong(label, fn)) setStatus('Deleted ' + name + from + '. Undo brings ' + (from ? 'them' : 'it') + ' back (Ctrl+Z)');
   }
   $('btn-track-delete').addEventListener('click', () => remove('Delete track', track, (s) => WaveSong.removeTrack(s, at().track)));
   $('btn-pattern-delete').addEventListener('click', () => remove('Delete pattern', pattern, (s) => WaveSong.removePattern(s, at().pattern)));
@@ -163,6 +168,7 @@
     set('btn-track-left', here > 0);
     set('btn-track-right', here < tracks.length - 1);
     set('btn-track-delete', tracks.length > 1);
+    titled($('btn-track-delete'), track().packed ? 'Remove the track, and the ' + WavePacking.madeFrom(song(), track()) + ' it was made from. Unpack brings those back instead' : 'Remove the track and its notes in every pattern. The last track stays');
     set('btn-pattern-delete', patterns.length > 1);
     set('btn-order-remove', at().place !== null);
     set('btn-order-earlier', at().place > 0);

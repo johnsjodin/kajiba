@@ -77,6 +77,21 @@ test('how many bars it is, and the tempo it was played in', () => {
   assert.ok(Chop.barsOf(part(0.01), 4, RATE) === 0.25 && Chop.barsOf(part(600), 4, RATE) === 16);
 });
 
+test('the help\'s example of a length that is guessed wrong: four bars at 180 BPM', () => {
+  const { doc } = beat(JUNGLE.map(([name, places, strength]) => [name, places.flatMap((place) => [place, place + 32]), strength]), { tempo: 180, bars: 4 }), part = { cuts: Chop.atHits(doc, 0.55), end: doc.chs[0].length };
+  const bars = Chop.barsOf(part, 4, RATE), tempo = (n) => Math.round(Chop.tempoOf(part, n, 4, RATE));
+  assert.deepEqual([bars, tempo(2), tempo(4)], [2, 90, 180]);
+});
+
+test('with more hits than there can be slices it says so', () => {
+  const r = new Random(3), clicks = (count) => ({ sr: RATE, chs: [Float32Array.from({ length: count * 9000 }, (_, i) => (r.next() - 0.5) * Math.exp(-(i % 9000) / 500))] });
+  for (const count of [63, 64]) assert.deepEqual([Chop.atHits(clicks(count), 1).length, Chop.isMore(clicks(count), 1)], [count, false], String(count));
+  const doc = clicks(65), all = doc.chs[0].length;
+  assert.deepEqual([Chop.atHits(doc, 1).length, Chop.isMore(doc, 1), Chop.isMore(doc, 1, all - 9500), Chop.isMore(doc, 1, all, 9500)], [64, true, false, false]);
+  // Where the last one ends when it is first cut: where the next hit begins.
+  assert.ok(Math.abs(Chop.endFor(doc, 1) - 64 * 9000) < 400 && Chop.endFor(clicks(64), 1) === 64 * 9000, String(Chop.endFor(doc, 1)));
+});
+
 test('each slice starts where it was, also when the song has swing', () => {
   const part = { cuts: [1000, 2000, 3500, 4000], end: 5000 };
   assert.deepEqual(Chop.ticksOf(part, 1, { beatsPerBar: 4, swing: 0 }), [0, 960, 2400, 2880, 3840]);
@@ -143,7 +158,7 @@ test('the drums are last in the kit, numbered and in a free group, and play thei
   assert.deepEqual(saved(again.song), again.song);
   assert.deepEqual(Song.notesOf(first.song, 2, kit), []);
   // With no room nothing is changed.
-  assert.throws(() => Chop.makePads(song, kit, { cuts: Chop.inParts(60, 0, length), end: length }, sound), /64 drums, and there is room for 54 more in this one/);
+  assert.throws(() => Chop.makePads(song, kit, { cuts: Chop.inParts(60, 0, length), end: length }, sound), /64 drums, and there is room for 54 more in this one\. Remove some lines/);
 });
 
 test('the beat is repeated as long as there is room, and a short pattern becomes longer', () => {

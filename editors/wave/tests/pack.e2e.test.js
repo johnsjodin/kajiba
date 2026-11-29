@@ -61,7 +61,7 @@ test('what is made from notes and tracks, in the real app', async (t) => {
     await page.focus('#grid');
     await page.keyboard.press('Control+m');
     await idle();
-    assert.equal(await status(), 'Made Lead sample from 2 notes. Unpack brings them back');
+    assert.equal(await status(), 'Made Lead sample from 2 of 4 notes. Unpack brings them back');
     assert.deepEqual([await names(), await undoSteps(), await sounds()], [['Lead', 'Lead sample', 'Bass', 'Drums'], before + 1, [[1, 'Lead sample.wav']]]);
     const made = await track(), s = await now();
     assert.deepEqual([made.name, made.instrument.sampler.zones.map(({ sound }) => sound), s.notes.map(({ start, length, key }) => [start, length, key]), (await at()).chosen], ['Lead sample', [1], [[480, 880, 60]], [0]]);
@@ -216,7 +216,7 @@ test('what is made from notes and tracks, in the real app', async (t) => {
     }));
     await page.click('#btn-merge');
     await tick('Bass').check();
-    assert.equal(await page.textContent('#merge-note'), 'One sound for each pattern. Muted now, but heard in it: Bass. It may sound a little different, because of Compressor on Reverb.');
+    assert.equal(await page.textContent('#merge-note'), 'One sound for each pattern. Silent now, but heard in it: Bass. It may sound a little different, because of Compressor on Reverb.');
     assert.ok(await page.evaluate(() => { const b = document.getElementById('merge-box').getBoundingClientRect(); return b.left > 0 && b.right < innerWidth && b.bottom < innerHeight; }));
     const was = await undoSteps();
     await page.click('#btn-merge-tracks');
@@ -338,7 +338,7 @@ test('what is made from notes and tracks, in the real app', async (t) => {
     await now();
     await row('Lead sample').getByRole('button', { name: 'Unpack Lead sample' }).click();
     await now();
-    assert.deepEqual([await status(), await names(), await small('Lead sample')], ['Unpacked Lead sample: 2 notes are back. It stays, as it has 1 note of its own. Undo packs it again (Ctrl+Z)', ['Lead', 'Lead sample', 'Bass', 'Drums'], 'Sampler']);
+    assert.deepEqual([await status(), await names(), await small('Lead sample')], ['Unpacked Lead sample: 2 notes are back. It stays, as it has 1 note of its own, so both are heard. Undo packs it again (Ctrl+Z)', ['Lead', 'Lead sample', 'Bass', 'Drums'], 'Sampler']);
   });
 
   await t.test('a sound that only what something was made from would play is in use, and goes nowhere', async () => {
@@ -401,6 +401,153 @@ test('what is made from notes and tracks, in the real app', async (t) => {
     assert.equal(all, 5, 'the four notes, and the one that was held');
   });
 
+  await t.test('what had the keyboard has it afterwards, or what is nearest', async () => {
+    await compose();
+    const focused = async () => (await now()).focus, label = () => page.evaluate(() => document.activeElement.querySelector('[role=img]').getAttribute('aria-label'));
+    await page.focus('#grid');
+    await page.keyboard.press('Control+a');
+    await page.keyboard.press('Control+m');
+    await idle();
+    assert.equal(await focused(), 'grid');
+    await page.fill('#song-tempo', '90');
+    await page.keyboard.press('Enter');
+    await now();
+    for (const key of ['Update', 'Unpack']) {
+      await row('Lead sample').getByRole('button', { name: key }).focus();
+      await page.keyboard.press('Enter');
+      await idle();
+      assert.equal(await label(), key === 'Update' ? 'Lead sample' : 'Lead', key);
+    }
+    await page.focus('#btn-merge');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Tab');
+    await page.focus('#btn-merge-tracks');
+    await page.keyboard.press('Enter');
+    await idle();
+    assert.equal(await focused(), 'btn-merge');
+    // After the mouse the keys are for the notes.
+    await page.click('.lane-head.wide .sample');
+    await idle();
+    assert.equal(await focused(), 'BODY');
+  });
+
+  await t.test('the wave in a note is of what it plays: its strength, its part, and backwards', async () => {
+    await compose();
+    await page.evaluate(() => {
+      const { WaveApp: App, WaveSong } = window;
+      App.changeSong('test', (s) => WaveSong.setNotes(s, 2, s.tracks[0].id, [{ start: 0, length: 200, key: 60, strength: 1 }, { start: 960, length: 900, key: 67, strength: 0.4 }]));
+    });
+    await now();
+    await page.click('.lane-head.wide .sample');
+    await idle();
+    await page.evaluate(() => window.WaveApp.visit({ chosen: [], tick: 0 }));
+    await page.mouse.move(5, 5);
+    const { x, y } = await spot(60, 0), picture = async () => { await now(); return (await page.screenshot({ clip: { x: x - 12, y: y + 2, width: 24, height: 80 }, scale: 'device' })).toString('base64'); };
+    const usual = await picture(), zone = (change) => page.evaluate((given) => { const { WaveApp: App, WaveParts } = window; App.changeSong('test', (s) => WaveParts.changeZone(s, App.at().track, 0, () => given)); }, change);
+    const seen = new Set([usual]);
+    for (const change of [{ reverse: true }, { reverse: false, start: 12000 }, { start: 0, end: 15000 }]) {
+      await zone(change);
+      seen.add(await picture());
+    }
+    await zone({ start: 0, end: 0 });
+    assert.equal(await picture(), usual);
+    await page.evaluate(() => { const { WaveApp: App } = window; App.changeSong('test', (s) => window.WaveSong.setNotes(s, 2, App.at().track, App.notes().map((note) => ({ ...note, strength: 0.1 })))); });
+    seen.add(await picture());
+    assert.equal(seen.size, 5, 'each is another picture');
+  });
+
+  await t.test('what is out of date is told in Mix too, and what goes with a track when it is deleted', async () => {
+    await compose();
+    await page.click('.lane-head.wide .sample');
+    await idle();
+    await page.keyboard.press('F5');
+    await now();
+    assert.equal(await page.textContent('#render-note'), 'All tracks are heard.');
+    await page.evaluate(() => window.WaveApp.changeSong('test', (s) => ({ ...s, tempo: 77 })));
+    await now();
+    assert.equal(await page.textContent('#render-note'), 'Out of date: Lead sample.');
+    assert.match(await page.locator('.strip[aria-label="Lead sample"] [title^="Lead sample. Out of date"]').first().getAttribute('title'), /Update in Compose/);
+    await page.keyboard.press('F3');
+    await now();
+    assert.match(await page.getAttribute('#btn-track-delete', 'title'), /and the 4 notes it was made from\. Unpack brings those back instead/);
+    await page.keyboard.press('Alt+t');
+    await page.click('#btn-track-delete');
+    assert.equal(await status(), 'Deleted Lead sample, and the 4 notes it was made from. Undo brings them back (Ctrl+Z)');
+    // Something else is made of its notes.
+    await compose();
+    await page.evaluate(() => window.WaveApp.visit({ track: window.WaveApp.song().tracks[0].id }));
+    for (let i = 0; i < 2; i++) {
+      await page.click('.lane-head.wide .sample');
+      await idle();
+    }
+    await row('Lead sample').getByRole('button', { name: 'Unpack' }).click();
+    assert.match(await status(), /Lead sample sample is made of its notes\. Unpack that first\./);
+  });
+
+  await t.test('the Merge box is as high whatever it says, and a track without notes cannot be merged', async () => {
+    await compose();
+    await page.evaluate(() => {
+      const { WaveApp: App, WaveSong: Song, WaveEffects } = window;
+      App.changeSong('test', (song) => {
+        let s = song;
+        while (s.tracks.length < 32) s = Song.addTrack(s, 'synth').song;
+        s = { ...s, tracks: s.tracks.map((one, i) => ({ ...one, name: 'W'.repeat(76) + i, mix: { ...one.mix, mute: i % 2 === 0 }, sends: { reverb: 0.5, delay: 0.5 } })) };
+        for (const type of ['compressor', 'drive']) s = WaveEffects.add(s, 'reverb', type).song;
+        return s;
+      });
+    });
+    await now();
+    await page.click('#btn-merge');
+    const places = () => page.evaluate(() => JSON.stringify(['btn-merge-tracks', 'btn-merge-cancel', 'merge-box'].map((id) => { const { x, y, bottom } = document.getElementById(id).getBoundingClientRect(); return [x, y, bottom]; })));
+    const ticks = page.locator('#merge-list input');
+    for (let i = 0; i < 32; i++) await ticks.nth(i).uncheck();
+    const before = await places();
+    for (let i = 0; i < 32; i++) {
+      await ticks.nth(i).check();
+      assert.equal(await places(), before, String(i));
+    }
+    const { bottom, over, note } = await page.evaluate(() => ({ bottom: document.getElementById('merge-box').getBoundingClientRect().bottom, over: document.documentElement.scrollHeight - innerHeight, note: document.getElementById('merge-note') && [document.getElementById('merge-note').scrollHeight, document.getElementById('merge-note').clientHeight] }));
+    assert.ok(bottom < 880 && over <= 0 && note[0] <= note[1], JSON.stringify([bottom, over, note]));
+    assert.match(await page.getAttribute('#merge-note', 'title'), /W{76}30/);
+    for (let i = 0; i < 32; i++) if (i !== 20) await ticks.nth(i).uncheck();
+    assert.deepEqual([await page.textContent('#merge-note'), await page.isDisabled('#btn-merge-tracks')], ['There are no notes to make it from.', true]);
+    await page.keyboard.press('Escape');
+  });
+
+  await t.test('with Play to the end there is no loop to set', async () => {
+    await compose();
+    await page.click('.lane-head.wide .sample');
+    await idle();
+    await page.keyboard.press('F4');
+    await now();
+    const loop = page.locator('#set-zone-loop-on'), label = page.locator('label:has(#set-zone-loop-on)');
+    assert.deepEqual([await loop.isDisabled(), await label.getAttribute('title'), await page.isDisabled('#zone-fade')], [true, 'Not used with Play to the end', true]);
+    await page.uncheck('#set-sampler-whole');
+    await loop.check();
+    await now();
+    assert.equal(await page.locator('.line.loopStart').isVisible(), true);
+    await page.check('#set-sampler-whole');
+    await now();
+    assert.deepEqual([await loop.isDisabled(), await page.locator('.line.loopStart').isVisible()], [true, false]);
+  });
+
+  await t.test('it can be stopped with the mouse, and nothing moves for the button', async () => {
+    await compose();
+    const place = () => page.evaluate(() => JSON.stringify(['grid', 'status', 'song-list', 'btn-merge'].map((id) => { const { x, y, width, height } = (document.getElementById(id) || document.body).getBoundingClientRect(); return [x, y, width, height]; })));
+    const before = await undoSteps(), where = await place();
+    assert.ok(!await page.isVisible('#btn-stop-job'));
+    await page.evaluate(() => {
+      const { WaveApp: App, WaveSong } = window;
+      App.changeSong('test', (s) => WaveSong.setNotes({ ...WaveSong.changePattern(s, 2, () => ({ bars: 16 })), tempo: 20 }, 2, s.tracks[0].id, [{ start: 0, length: 61000, key: 50, strength: 1 }]));
+      App.makeSample();
+    });
+    await page.waitForSelector('#btn-stop-job', { state: 'visible' });
+    assert.equal(await place(), where);
+    await page.click('#btn-stop-job');
+    await idle();
+    assert.deepEqual([await status(), await undoSteps(), await page.isVisible('#btn-stop-job')], ['Make sample cancelled', before + 1, false]);
+  });
+
   await t.test('it can be stopped with Escape, and then nothing has changed', async () => {
     await compose();
     const before = await undoSteps(), all = JSON.stringify(await song());
@@ -447,7 +594,7 @@ test('what is made from notes and tracks, in the real app', async (t) => {
       await click(key, tick + 20);
       await now();
     }
-    await page.keyboard.press('Escape'); // none are chosen
+    await page.keyboard.press('Control+a');
     await page.keyboard.press('Control+m');
     await idle();
     assert.equal(await status(), 'Made Synth sample from 3 notes. Unpack brings them back');

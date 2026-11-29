@@ -1,6 +1,6 @@
 // Compose's pictures: the notes in their lanes, the keyboard above them, and the bars and beats beside
 // them. The playhead stands still, and everything else rolls past it.
-/* global WaveApp, EngineScore, WaveLanes, WaveSong, WaveNotes, WaveParts, WaveCurves, WaveTyping */
+/* global WaveApp, EngineScore, WaveLanes, WaveSong, WaveNotes, WaveParts, WavePoints, WaveCurves, WaveTyping */
 (function () {
   'use strict';
 
@@ -81,9 +81,10 @@
 
   // How solid a note is shows its strength. The line across one that slides goes the way it slides, and
   // one that is repeated is cut in as many. One after the pattern's end, which is not played, is empty.
-  // A note that plays a sound made from others has that sound's wave in it, with time going down as in the grid, and as
-  // wide as the note where it is loudest.
+  // A note that plays a sound made from others has the wave of what it plays in it, with time going down as in the grid. It
+  // is as wide as the note where the sound is loudest, and narrower for a weak note.
   const PARTS = 2000; // of a sound's outline
+  const THIN = 0.25; // how wide the weakest note's wave is
   const MOST_ROWS = 20000; // of waves in one picture. Each is as a note to draw
   let rowsLeft = MOST_ROWS;
   const FAINT = 0.3; // how solid such a note is behind the wave: its edge shows where it is
@@ -104,19 +105,23 @@
     const played = playedBy(track, note.key, known);
     if (!played) return;
     const { zone, sound } = played;
-    const { sr, chs: [{ length: whole }] } = sound.doc, list = WaveCurves.outline(sound.doc, PARTS), middle = x + w / 2, half = (w / 2 - 2) / loudest(list);
-    // How many parts of the outline there are in each pixel.
-    const each = ((60 / song().tempo / PPQ / perTick()) * sr * 2 ** ((note.key - zone.root + zone.tune / 100) / 12) * PARTS) / whole;
+    const { sr, chs: [{ length: whole }] } = sound.doc, list = WaveCurves.outline(sound.doc, PARTS), middle = x + w / 2;
+    const half = ((w / 2 - 2) * (THIN + (1 - THIN) * note.strength)) / loudest(list);
+    const { start: from, end: to } = WavePoints.placesOf(zone, whole);
+    // How many samples there are in each pixel.
+    const each = (60 / song().tempo / PPQ / perTick()) * sr * 2 ** ((note.key - zone.root + zone.tune / 100) / 12);
     g.fillStyle = trackColour(track);
     for (let row = Math.max(0, Math.floor(-y)); row < Math.min(h, grid.clientHeight - y) && rowsLeft > 0; row++, rowsLeft--) {
-      const first = Math.floor(row * each), last = Math.max(first + 1, Math.floor((row + 1) * each));
-      if (first >= PARTS) break;
+      const played = row * each;
+      if (played >= to - from) break;
+      const at0 = zone.reverse ? Math.max(from, to - played - each) : from + played;
+      const first = Math.floor((at0 * PARTS) / whole), last = Math.max(first + 1, Math.floor(((at0 + each) * PARTS) / whole));
       let low = 0, high = 0;
       for (let i = first; i < last && i < PARTS; i++) {
         low = Math.min(low, list[i][0]);
         high = Math.max(high, list[i][1]);
       }
-      g.fillRect(middle + low * half, y + row, Math.max(1, (high - low) * half), 1);
+      g.fillRect(middle + low * half, Math.round(y) + row, Math.max(1, (high - low) * half), 1 + 1 / dpr()); // a little over the next row, or there would be a line between them
     }
   }
 

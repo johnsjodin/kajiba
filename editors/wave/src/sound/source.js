@@ -36,6 +36,8 @@
     },
   };
   const soundById = (id) => state.work.sounds.find((one) => one.id === id) || null;
+  // With Play to the end a sampler does not use its loops.
+  const isWhole = () => track().kind === 'sampler' && track().instrument.sampler.whole;
   const soundOfPart = (kind) => { const clip = PARTS[kind].clip(); return clip ? soundById(clip.sound) : null; };
 
   // ---------- which sound ----------
@@ -105,7 +107,7 @@
     box.style.height = height + 'px';
     const places = () => WavePoints.placesOf(PARTS[kind].clip(), soundOfPart(kind).doc.chs[0].length);
     const label = (name) => 'Move ' + LINES[name][0].toLowerCase();
-    const seen = (name) => !name.startsWith('loop') || PARTS[kind].clip().loop.on;
+    const seen = (name) => !name.startsWith('loop') || (PARTS[kind].clip().loop.on && !isWhole());
 
     // A press takes the nearest line: in the lower half the nearest of the loop's, when there are any. One that is
     // further away goes to the pointer.
@@ -304,7 +306,7 @@
     called: () => 'Crossfade, Source of ' + track().name,
     now: () => { const zone = zones()[at().zone]; return zone && zone.loop.fade / rateOf(zone); },
     usual: () => 0,
-    isOff: () => !zones()[at().zone].loop.on,
+    isOff: () => !zones()[at().zone].loop.on || isWhole(),
     put: (change, where, seconds) => change('Crossfade', (s) => {
       const zone = WaveParts.zonesOf(WaveSong.trackOf(s, where.track))[where.zone], fade = zone && Math.round(seconds * rateOf(zone));
       return !zone || zone.loop.fade === fade ? s : WaveParts.changeZone(s, where.track, where.zone, ({ loop }) => ({ loop: { ...loop, fade } }));
@@ -315,7 +317,7 @@
     const edge = (side) => (s, where, key) => ({ song: WaveParts.setEdge(s, where.track, where.zone, side, key), place: where.zone });
     const { list, add, remove } = zoneParts();
     const settings = row('',
-      row('setting', tick('zone', 'loop.on'), tick('zone', 'reverse'), make('span', 'spacer'), add, remove),
+      row('setting', tick('zone', 'loop.on', { why: () => (isWhole() ? 'Not used with Play to the end' : '') }), tick('zone', 'reverse'), make('span', 'spacer'), add, remove),
       row('setting', keyList('zone-root', 'Root', 'The key that plays the sound as it is. Until you set From or to, each key plays the sound with the nearest root', (zone) => zone.root, (s, where, root) => WaveParts.setRoot(s, where.track, where.zone, root)),
         keyList('zone-low', 'From', 'The lowest key that plays this sound. The sound beside it follows', (zone) => zone.low, edge('low')),
         keyList('zone-high', 'to', 'The highest key that plays this sound. The sound beside it follows', (zone) => zone.high, edge('high'))),

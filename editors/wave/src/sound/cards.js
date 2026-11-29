@@ -22,12 +22,12 @@
   }
   const part = (group, id, by) => ({ ...WaveControls.controlOf(group, id), by });
 
-  const filterOf = (group) => ({ type: valueOf(group, 'filter.type'), cutoff: valueOf(group, 'filter.cutoff'), resonance: valueOf(group, 'filter.resonance') });
+  const filterOf = (group) => ({ type: valueOf(group, 'filter.type'), cutoff: valueOf(group, 'filter.cutoff'), resonance: valueOf(group, 'filter.resonance'), isRecorded: group === 'pad' ? App.pad().source === 'sound' : App.track().kind === 'sampler' });
   const marksAt = (list, range) => list.map(([hz, text]) => [WaveCurves.placeOfHz(hz, ...range), text]);
   function filterPicture(group, height) {
     const start = (where, width) => {
       const along = dragging(where, [part(group, 'filter.cutoff', (dx) => dx / width)]), { type, resonance } = filterOf(group);
-      let [, y] = WaveCurves.filterHandle(filterOf(group)), turned = resonance;
+      let [, y] = WaveCurves.filterHandle({ ...filterOf(group), isRecorded: false }), turned = resonance; // as resonanceAt() takes it
       return (dx, dy) => {
         along(dx, dy);
         if (!dy) return;

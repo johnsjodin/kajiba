@@ -216,8 +216,10 @@
   // undo since Open project, undo goes back to what was open before, with its project, so that Save
   // project writes where it belongs (the suite's rule). Redo goes forward to the opened project again.
   const history = () => (state.mode === 'edit' ? state.history : state.work.songHistory);
-  const canUndo = () => history().undo.length > 0 || (!!state.work.before && WaveSounds.untouched(state.work));
-  const canRedo = () => history().redo.length > 0 || !!state.work.after;
+  const canUndo = () => (App.isChopping() ? App.canStepChop('back') : canUndoWork());
+  const canRedo = () => (App.isChopping() ? App.canStepChop('forward') : canRedoWork());
+  const canUndoWork = () => history().undo.length > 0 || (!!state.work.before && WaveSounds.untouched(state.work));
+  const canRedoWork = () => history().redo.length > 0 || !!state.work.after;
 
   function moveSound(way) {
     const moved = History[way](state.history, snapshot());
@@ -229,6 +231,10 @@
 
   function step(way, label) {
     if (state.busy) return;
+    if (App.isChopping()) {
+      App.stepChop(way, label);
+      return;
+    }
     if (state.mode === 'edit' ? moveSound(way) : App.moveSong(way)) {
       setStatus(label);
       return;

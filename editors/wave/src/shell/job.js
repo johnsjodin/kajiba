@@ -5,15 +5,16 @@
   'use strict';
 
   const App = WaveApp;
-  const { state, setStatus } = App;
+  const { $, state, setStatus } = App;
 
   let job = null; // the one that is going on: { stop (ends what it is at), stopped }
 
   // Runs `work(render)`, where render(song, options, name) renders as EngineHost.render does and says how it goes with
   // `name`. It gives a function that puts what was made in place, once things can be changed again, and gives what to say.
-  // `names` are what is said first, and when it fails or is stopped: { begins, failed, stopped }.
-  async function runJob({ begins, failed, stopped }, work) {
-    const mine = job = { stop: () => {}, stopped: false };
+  // `names` are what is said first, and when it fails or is stopped: { begins, failed, stopped }. What had the keyboard gets it
+  // back, or else what `then()` gives.
+  async function runJob({ begins, failed, stopped, then = () => null }, work) {
+    const mine = job = { stop: () => {}, stopped: false }, had = document.activeElement;
     state.busy = true;
     App.updateUi();
     setStatus(begins);
@@ -39,6 +40,8 @@
     state.busy = false;
     App.updateUi();
     setStatus(text, isError);
+    App.showNow();
+    App.giveFocus(had, then());
   }
 
   const isWorking = () => !!job;
@@ -50,6 +53,8 @@
     job.stop();
     return true;
   }
+
+  $('btn-stop-job').addEventListener('click', stopJob);
 
   Object.assign(App, { runJob, isWorking, stopJob });
 })();

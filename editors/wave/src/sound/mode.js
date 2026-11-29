@@ -18,7 +18,7 @@
   const padsOf = () => WaveSong.padsOf(track());
   function movePad(from, to) {
     const { track: id } = chosen(), pads = padsOf();
-    if (from === to || to < 0 || to >= pads.length) return;
+    if (App.isChopping() || from === to || to < 0 || to >= pads.length) return;
     // The same drum is chosen, at its new place.
     const { id: kept } = pad(), moved = pads[from];
     if (changeSong('Move drum', (s) => WaveSong.movePad(s, id, moved.id, to), { chosen: [] })) {
@@ -33,7 +33,10 @@
     const li = make('li', '', { draggable: true }), pick = make('button', 'pick', { type: 'button' });
     pick.append(make('span', 'ic'), make('span', 'name'), make('small', ''), make('kbd', ''));
     li.append(pick);
-    pick.addEventListener('click', () => visit({ key: placeOf(id) }));
+    pick.addEventListener('click', () => {
+      App.closeChop(); // to show the drum
+      visit({ key: placeOf(id) });
+    });
     pick.addEventListener('keydown', (ev) => {
       const way = ev.shiftKey && !ev.ctrlKey && !ev.altKey ? WAYS[ev.key] : 0;
       if (!way) return;
@@ -52,7 +55,7 @@
     icon.className = 'ic ic-' + (recorded ? 'waveform' : 'wave-sine');
     cutName(name, one.name);
     cutName(from, what);
-    write(key, state.piano ? WaveTyping.labelOfPad(place, at().firstPad) : '');
+    write(key, state.piano && !App.isChopping() ? WaveTyping.labelOfPad(place, at().firstPad) : ''); // in Chop the letters play its slices
     li.classList.toggle('silent', what === 'No sound');
     li.classList.toggle('moved', one.moved);
     titled(pick, one.name + ': ' + what + (one.moved ? '. An edit moved its lines: look at them' : '') + '. Drag it, or press Shift+Up or Shift+Down, to move it');
@@ -196,8 +199,8 @@
     tiles.hidden = !kit || chopping;
     $('chop-tiles').hidden = !chopping;
     const many = (chopping ? App.chopCount() : padsOf().length) > KEYS ? '. Page Up and Page Down go on to the others' : '', sampler = track().kind === 'sampler';
-    titled($('btn-keys-lower'), kit ? 'The drums before these (PageDown)' : 'One octave lower (PageDown)');
-    titled($('btn-keys-higher'), kit ? 'The drums after these (PageUp)' : 'One octave higher (PageUp)');
+    titled($('btn-keys-lower'), kit ? 'The ' + (chopping ? 'slices' : 'drums') + ' before these (PageDown)' : 'One octave lower (PageDown)');
+    titled($('btn-keys-higher'), kit ? 'The ' + (chopping ? 'slices' : 'drums') + ' after these (PageUp)' : 'One octave higher (PageUp)');
     for (const id of ['btn-keys-lower', 'btn-keys-higher']) $(id).disabled = state.busy || (kit && !many);
     titled(keys, 'Click a key to hear it, and drag over the others' + (sampler ? '. The line above the keys shows which of them play the chosen sound, and the mark on it is the root' : ''));
     write($('sound-keys-text'), !state.piano ? 'Play with the keyboard is off. Use the mouse here.'
@@ -245,10 +248,11 @@
     if (kit) {
       showItems(list, padsOf(), padRow, showPad);
       reveal(list, pad().id);
-      $('btn-pad-delete').disabled = padsOf().length < 2 || state.busy;
-      for (const id of ['btn-pad-add', 'btn-pad-copy']) $(id).disabled = state.busy;
-      $('btn-pad-up').disabled = at().key === 0 || state.busy;
-      $('btn-pad-down').disabled = at().key === padsOf().length - 1 || state.busy;
+      const isOff = state.busy || App.isChopping(); // in Chop the drums are not what one works on
+      $('btn-pad-delete').disabled = padsOf().length < 2 || isOff;
+      for (const id of ['btn-pad-add', 'btn-pad-copy', 'pad-name']) $(id).disabled = isOff;
+      $('btn-pad-up').disabled = at().key === 0 || isOff;
+      $('btn-pad-down').disabled = at().key === padsOf().length - 1 || isOff;
     }
     App.showFields();
     showPlaying();
@@ -256,7 +260,7 @@
 
   // Takes back what is being turned, or else silences everything.
   function escapeSound() {
-    if (!endTurn(false) && !dropSlide() && !App.closeChop()) silence();
+    if (!endTurn(false) && !dropSlide() && !App.dropCut() && !App.closeChop()) silence();
   }
 
   Object.assign(App, { showInstrument, showPlayed, escapeSound });

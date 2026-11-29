@@ -116,7 +116,7 @@
         icon.className = track ? iconOf(track) : 'ic ' + ICON[strip];
         cutName(name, called);
         write(kind, track ? WaveSong.KINDS[track.kind] : KIND[strip]);
-        titled(names, called + '. ' + (track ? 'Click to choose it: it is the track you play. Double-click to shape its sound (F4)' : WHAT[strip]));
+        titled(names, called + '. ' + (track && App.isStale(track) ? 'Out of date: Update in Compose makes it again. ' : '') + (track ? 'Click to choose it: it is the track you play. Double-click to shape its sound (F4)' : WHAT[strip]));
         if (stripNow() === strip) attr(names, 'aria-current', 'true');
         else names.removeAttribute('aria-current');
       });

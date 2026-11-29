@@ -23,6 +23,12 @@ function threeTracks() {
   return { ...song, master: { ...song.master, mix: { ...song.master.mix, volume: -3 } } };
 }
 
+test('what is out of date is told before it is rendered', () => {
+  const song = Song.setNotes(Song.blank(1), 2, 1, [{ start: 0, length: 100, key: 60, strength: 1 }]);
+  assert.equal(Rendering.noteOf(song, {}).short, 'All tracks are heard.');
+  assert.deepEqual(Rendering.noteOf(song, {}, [], ['Riff']), { short: 'Out of date: Riff.', whole: 'These are out of date, and Update in Compose makes them again: Riff.' });
+});
+
 test('one mix is the song as it is, and the tracks on their own are those that are heard', () => {
   const song = threeTracks(), [one, two, kit] = song.tracks;
   assert.deepEqual(Rendering.jobsOf(song, 'Tune', {}), [{ name: 'Tune', song, order: [2] }]);

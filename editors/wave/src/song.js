@@ -165,8 +165,8 @@
   }
 
   // The hidden tracks that are in one that there is, by way of others or not, and the rest with nothing about those that
-  // are not. (So there are none that are only in each other.) Only what a sample was made from, the one track in it, is
-  // a copy of another track.
+  // are not. (So there are none that are only in each other.) What is in the same one is
+  // never numbered the same (a copy is rendered with the id of what it is of).
   function settled(tracks, hidden) {
     const inside = new Set();
     const holders = new Set(tracks.filter(({ packed }) => packed).map(({ id }) => id));
@@ -181,8 +181,9 @@
     }
     const kept = hidden.filter((one) => inside.has(one)), full = new Set(kept.map((one) => one.in));
     const tidy = ({ packed, ...track }) => (packed && full.has(track.id) ? { ...track, packed } : track);
-    const isCopy = (one) => !one.packed && kept.filter((each) => each.in === one.in).length === 1 && [...tracks, ...kept].find(({ id }) => id === one.in).packed.of === 'notes';
-    return { tracks: tracks.map(tidy), hidden: kept.map(tidy).map((one) => (one.from && !isCopy(one) ? { ...one, from: 0 } : one)) };
+    const isTwice = (list) => new Set(list.map((one) => one.from || one.id)).size < list.length;
+    const same = new Set([...full].filter((id) => isTwice(kept.filter((one) => one.in === id))));
+    return { tracks: tracks.map(tidy), hidden: kept.map(tidy).map((one) => (one.from && same.has(one.in) ? { ...one, from: 0 } : one)) };
   }
 
   // What is saved. A song that has nothing of what is new in a version can be opened by the one before.

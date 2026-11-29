@@ -13,7 +13,9 @@ const { soundOf, RANGES } = require('../src/engine/song.js');
 const { targetOf } = require('../src/engine/automation.js');
 const { Synth, DEFAULTS } = require('../src/engine/synth.js');
 const { Drums } = require('../src/engine/drums.js');
-const { RATE, rms, play } = require('./engine/listen.js');
+const { Sampler, DEFAULTS: SAMPLER, ZONE } = require('../src/engine/sampler.js');
+const Recorded = require('../src/engine/recorded.js');
+const { RATE, rms, tone, play } = require('./engine/listen.js');
 
 const KINDS = { voice: ['synth', 'sampler'], synth: ['synth'], sampler: ['sampler'], zone: ['sampler'], pad: ['drums'], track: ['synth', 'sampler', 'drums'] };
 const all = Object.entries(Controls.CONTROLS).flatMap(([group, list]) => Object.keys(list).map((id) => ({ ...Controls.controlOf(group, id) })));
@@ -151,6 +153,21 @@ test('the filter\'s picture is what the engine\'s filter does', () => {
   }
   const [x, y] = Curves.filterHandle({ type: 'low', cutoff: 1000, resonance: 0.5 });
   assert.ok(Math.abs(Curves.hzAt(x) - 1000) < 1e-9 && y > 0.4 && y < 0.7);
+});
+
+test('the filter\'s picture for a recorded sound is what the engine does, also where it opens more', () => {
+  const seconds = 0.4;
+  for (const [cutoff, resonance] of [[20000, 0.3], [20000, 0], [17000, 0], [14000, 0.3], [5000, 0.6], [800, 0]]) {
+    for (const hz of [300, 2000, 6000, 10000, 15000, 18000]) {
+      const at = (i) => 0.4 * Math.sin((2 * Math.PI * hz * i) / RATE), doc = { sr: RATE, chs: [Float32Array.from({ length: RATE * seconds }, (_, i) => at(i))] };
+      const level = (filter) => {
+        const sampler = new Sampler(RATE, new Map([[1, Recorded.prepare(doc)]]), { ...SAMPLER, filter: { ...SAMPLER.filter, ...filter }, zones: [{ ...ZONE, sound: 1 }] });
+        return tone(play(sampler, seconds, [[0, () => sampler.noteOn(1, 60, 1, 5)]]).left, hz, 4000, 16000);
+      };
+      const is = 20 * Math.log10(level({ type: 'low', cutoff, resonance }) / (0.5 * 0.4)), drawn = 20 * Math.log10(Curves.filterGain({ type: 'low', cutoff, resonance, isRecorded: true }, hz));
+      assert.ok(Math.abs(is - drawn) < 0.3 || (is < -40 && drawn < -36), [cutoff, resonance, hz] + ': ' + is.toFixed(2) + ' dB, and ' + drawn.toFixed(2) + ' in the picture');
+    }
+  }
 });
 
 test('the resonance that puts the filter\'s handle at a height puts it there', () => {

@@ -89,7 +89,7 @@
       setStatus(label + ' failed: ' + err.message, true);
       return;
     }
-    await runJob({ begins: label + '...', failed: label + ' failed', stopped: label + ' cancelled' }, async (render) => {
+    await runJob({ begins: label + '...', failed: label + ' failed', stopped: label + ' cancelled', then: () => $('grid') }, async (render) => {
       const made = new Map(), next = await fill(render, began.song, began.id, made);
       return () => {
         place(label, before, next, made, { track: began.id, ...change });
@@ -107,7 +107,7 @@
       const { pattern, chosen } = at(), all = App.notes().length;
       id = at().track;
       left = chosen.length > 0 && chosen.length < all;
-      count = counted(chosen.length || all);
+      count = (left ? chosen.length + ' of ' : '') + counted(all);
       return WavePacking.sample(before, { pattern, track: id, chosen });
     }, { chosen: [0] }, ({ name }, before) => 'Made ' + name + ' from ' + count + '. Unpack brings them back' + maybe(WavePacking.otherwise(before, [id], left)));
   }
@@ -121,7 +121,7 @@
   async function updateTrack(id) {
     if (!ready()) return;
     const { name } = WaveSong.trackOf(song(), id), changed = new Set(WaveSong.trackOf(song(), id).packed.made.filter(({ sound, content }) => soundById(sound) && printOf()(sound) !== content).map(({ sound }) => soundById(sound).name));
-    await runJob({ begins: 'Updating ' + name + '...', failed: 'Could not update ' + name, stopped: 'Update cancelled' }, async (render) => {
+    await runJob({ begins: 'Updating ' + name + '...', failed: 'Could not update ' + name, stopped: 'Update cancelled', then: trackRow }, async (render) => {
       const made = new Map(), print = printOf(new Map());
       const now = (one) => (made.has(one) ? WaveFingerprint.ofSound(made.get(one).doc) : print(one));
       const before = song();
@@ -136,13 +136,17 @@
     });
   }
 
+  const trackRow = () => document.querySelector('#track-list .chosen .pick');
+
   function unpackTrack(id) {
     const before = WaveSong.trackOf(song(), id), from = WavePacking.madeFrom(song(), before);
     let out = null;
     if (!changeSong('Unpack', (s) => (out = WavePacking.unpack(s, id)).song)) return;
     visit({ track: out.id });
     setStatus('Unpacked ' + before.name + ': ' + from + (from.startsWith('1 ') ? ' is' : ' are') + ' back'
-      + (out.notes ? '. It stays, as it has ' + out.notes + (out.notes === 1 ? ' note' : ' notes') + ' of its own' : '') + '. Undo packs it again (Ctrl+Z)');
+      + (out.notes ? '. It stays, as it has ' + out.notes + (out.notes === 1 ? ' note' : ' notes') + ' of its own, so both are heard' : '') + '. Undo packs it again (Ctrl+Z)');
+    App.showNow();
+    App.giveFocus(trackRow());
   }
 
   // Whether a track should be made again. It is asked each time Compose is shown, and remembers what it can (packing.js).
@@ -207,7 +211,7 @@
   function showMerge() {
     opener.disabled = state.busy;
     if (box.hidden) return;
-    const s = song(), ids = s.tracks.map(({ id }) => id).filter((id) => picked.has(id)), chosen = s.tracks.filter(({ id }) => picked.has(id));
+    const s = song(), ids = s.tracks.map(({ id }) => id).filter((id) => picked.has(id));
     showItems(list, s.tracks, mergeRow, (li, one) => {
       const [tick, name] = li.firstElementChild.children;
       tick.checked = picked.has(one.id);
@@ -215,15 +219,10 @@
       titled(li.firstElementChild, 'Merge ' + one.name);
       li.style.setProperty('--track', `var(--track-${one.colour})`);
     });
-    const muted = chosen.filter((one) => WaveSong.silent(s).includes(one.name) && one.mix.mute).map(({ name }) => name), other = WavePacking.otherwise(s, ids);
-    const notes = [
-      ids.length ? 'One sound for each pattern' : 'Choose the tracks to merge',
-      muted.length ? 'Muted now, but heard in it: ' + WaveSong.fewNames(muted) : '',
-      other.length ? 'It may sound a little different, because of ' + WaveSong.fewNames(other) : '',
-    ].filter(Boolean).join('. ') + '.';
-    write($('merge-note'), notes);
-    titled($('merge-note'), notes);
-    $('btn-merge-tracks').disabled = !ids.length || state.busy;
+    const { short, whole, can } = WavePacking.mergeNote(s, ids);
+    write($('merge-note'), short);
+    titled($('merge-note'), whole);
+    $('btn-merge-tracks').disabled = !can || state.busy;
   }
 
   opener.addEventListener('click', openMergeBox);

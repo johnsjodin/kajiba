@@ -158,7 +158,7 @@
     releaseKeys();
     state.piano = on;
     piano.setAttribute('aria-pressed', String(on));
-    App.drawCompose();
+    App.showCompose(); // also the letters in Sound
   }
   try {
     if (localStorage.getItem(PIANO) === 'off') state.piano = false;

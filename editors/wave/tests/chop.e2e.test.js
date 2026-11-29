@@ -210,7 +210,7 @@ test('a sound is chopped, and its slices become drums, in the real app', async (
       await page.keyboard.press('Tab');
       stops.push(await page.evaluate(() => document.activeElement.getAttribute('aria-label') || document.activeElement.textContent));
     }
-    assert.deepEqual(stops.slice(0, 6), ['Start of slice 1', 'End', 'Cut in two', 'Remove line', 'Make drums', 'Make drums and write the beat']);
+    assert.deepEqual(stops.slice(0, 6), ['Start of slice 1', 'End', 'Cut in two', 'Remove line', 'End with this slice', 'Make drums']);
     await page.focus('#chop-lines .slice-line');
     await page.keyboard.press('Shift+ArrowRight');
     assert.equal((await lines())[0], all[0] + 1);
@@ -241,6 +241,7 @@ test('a sound is chopped, and its slices become drums, in the real app', async (
     await page.keyboard.press('Escape');
     assert.ok(!await shown());
     assert.equal((await pads()).length, 10, 'and no drum was deleted');
+    assert.equal((await now()).focus, 'btn-chop');
   });
 
   await t.test('the last line cannot be removed, and there can be 64', async () => {
@@ -265,11 +266,20 @@ test('a sound is chopped, and its slices become drums, in the real app', async (
   await t.test('a drag is over when there are other lines, or another sound', async () => {
     await openChop();
     const all = await lines();
-    await drag(all[4], (all[4] + all[5]) / 2, { drop: false });
+    // Escape takes back what is dragged, and Chop stays. Once more closes it.
+    for (const [which, place] of [[4, (all[4] + all[5]) / 2], [0, all[1] / 2], [20, (all[19] + all[20]) / 2]]) {
+      await drag(all[which], place, { drop: false });
+      assert.notDeepEqual(await lines(), all);
+      await page.keyboard.press('Escape');
+      assert.deepEqual([await lines(), await shown()], [all, true], 'line ' + which);
+      await page.mouse.move(400, 400);
+      await page.mouse.up();
+      assert.deepEqual(await lines(), all);
+    }
     await page.keyboard.press('Escape');
     assert.ok(!await shown());
-    await page.mouse.up();
     await page.click('#btn-chop');
+    assert.deepEqual(await lines(), all);
     await drag(all[8], (all[8] + all[9]) / 2, { drop: false });
     await page.evaluate(() => document.getElementById('btn-cut-remove').click());
     const left = await lines(), to = await spot(whole);
@@ -290,6 +300,144 @@ test('a sound is chopped, and its slices become drums, in the real app', async (
     await openChop();
     await page.evaluate(() => window.WaveApp.showWork({ ...window.AudioEditor.state.work }));
     assert.ok(!await shown());
+  });
+
+  await t.test('undo and redo are about Chop while it is open, one step for each thing, and never change the song', async () => {
+    await openChop();
+    await page.click('#btn-write-beat');
+    await page.click('#btn-chop');
+    const songNow = () => page.evaluate(() => JSON.stringify(window.WaveApp.song())), before = await songNow(), steps = await undoSteps(), all = await lines();
+    assert.ok(await page.isDisabled('#btn-undo'), 'nothing has been done here');
+    await page.keyboard.press('Control+z');
+    assert.equal(await status(), 'There is nothing more to undo in Chop. Close it to undo in the song (Escape).');
+    const seen = [], look = async () => JSON.stringify([await lines(), await page.inputValue('#chop-bars'), await page.inputValue('#chop-sense'), await page.getAttribute('#chop-hits', 'aria-pressed')]);
+    const acts = [
+      () => drag(all[2], (all[2] + all[3]) / 2),
+      () => drag(all[20], (all[19] + all[20]) / 2),
+      async () => { const { x, y } = await spot(all[9]); await page.mouse.click(x, y, { button: 'right' }); },
+      async () => { await page.click('#btn-cut-add'); },
+      async () => { await page.focus('#chop-tiles .chosen'); await page.keyboard.press('Delete'); },
+      async () => { await page.focus('#chop-lines .end'); for (let i = 0; i < 5; i++) await page.keyboard.down('ArrowLeft'); await page.keyboard.up('ArrowLeft'); },
+      async () => { await page.fill('#chop-bars', '4'); await page.keyboard.press('Enter'); },
+      async () => { await page.focus('#chop-sense'); for (let i = 0; i < 9; i++) await page.keyboard.down('ArrowLeft'); await page.keyboard.up('ArrowLeft'); },
+      () => page.click('#chop-parts'),
+      async () => { await page.click('#chop-slots .slice:nth-child(2)', { position: { x: 20, y: 300 } }); await page.click('#btn-cut-end'); },
+    ];
+    for (const act of acts) {
+      seen.push(await look());
+      await act();
+      assert.notEqual(await look(), seen.at(-1), 'it changed something: ' + act);
+    }
+    const last = await look();
+    for (let i = seen.length - 1; i >= 0; i--) {
+      await page.keyboard.press('Control+z');
+      assert.equal(await look(), seen[i], 'undo ' + i);
+    }
+    assert.ok(await page.isDisabled('#btn-undo'));
+    for (let i = 1; i <= seen.length; i++) {
+      await page.keyboard.press('Control+y');
+      assert.equal(await look(), seen[i] || last, 'redo ' + i);
+    }
+    // What is begun is a step too, and the menu does the same.
+    await page.keyboard.press('Control+z');
+    const here = await lines();
+    await drag(here[1], (here[1] + here[2]) / 2, { drop: false });
+    await page.keyboard.press('Control+z');
+    assert.deepEqual(await lines(), here);
+    await page.mouse.up();
+    await page.keyboard.press('Alt+e');
+    await page.click('#btn-undo');
+    assert.equal(await status(), 'Undo in Chop');
+    assert.deepEqual([await songNow(), await undoSteps()], [before, steps], 'the song is as it was');
+    // Closed, it is the song that is undone.
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Control+z');
+    assert.equal((await pads()).length, 10);
+  });
+
+  await t.test('what is played, said and shown while one chops is about the slices', async () => {
+    await openChop();
+    const letters = () => page.$$eval('#pad-list kbd', (all) => all.map((el) => el.textContent).join('')), tiles = () => page.$$eval('#chop-tiles b', (all) => all.map((el) => el.textContent).join(''));
+    assert.deepEqual([await letters(), (await tiles()).slice(0, 4)], ['', 'ZSXD']);
+    assert.match(await page.getAttribute('#btn-keys-higher', 'title'), /^The slices after these/);
+    for (const id of ['btn-pad-add', 'btn-pad-copy', 'btn-pad-delete', 'btn-pad-down', 'pad-name']) assert.ok(await page.isDisabled('#' + id), id);
+    await page.click('#btn-piano');
+    await now();
+    assert.equal(await tiles(), '');
+    await page.click('#btn-piano');
+    await now();
+    assert.equal((await tiles()).slice(0, 4), 'ZSXD');
+    // The first slice is not a part of any other.
+    assert.match(await page.getAttribute('#btn-cut-remove', 'title'), /it is left out/);
+    assert.match(await page.getAttribute('#chop-tiles .tile:first-child', 'title'), /Delete leaves it out/);
+    assert.match(await page.getAttribute('#chop-tiles .tile:nth-child(2)', 'title'), /a part of the one before/);
+    await page.focus('#chop-tiles .tile:first-child');
+    await page.keyboard.press('Delete');
+    assert.equal(await status(), 'Slice 1 is left out, and the beat starts at the next one. Played at 176 BPM.');
+    // End without a drag: with the button, and with two clicks further on.
+    const all = await lines(), there = await spot((all[3] + all[4]) / 2, 0.8);
+    await page.mouse.click(there.x, there.y);
+    await page.click('#btn-cut-end');
+    assert.deepEqual(await lines(), all.slice(0, 5));
+    assert.ok(await page.isDisabled('#btn-cut-end'));
+    const far = await spot(all[8]);
+    await page.mouse.click(far.x, far.y);
+    await page.waitForTimeout(90);
+    await page.mouse.click(far.x, far.y, { clickCount: 2 });
+    near((await lines()).at(-1), all[8]);
+    // A click on a drum shows it.
+    await page.click('#pad-list li:nth-child(3) .pick');
+    assert.deepEqual([await shown(), (await at()).key, await letters()], [false, 2, 'ZSXDCVGBHN']);
+  });
+
+  await t.test('a slice is as loud as its drum will be', async () => {
+    await openChop();
+    await page.evaluate(() => {
+      window.levels = [];
+      const { linearRampToValueAtTime: ramp } = AudioParam.prototype;
+      AudioParam.prototype.linearRampToValueAtTime = function spied(value, ...more) { window.levels.push(value); return ramp.call(this, value, ...more); };
+    });
+    await page.keyboard.press('x');
+    assert.ok(Math.abs(Math.max(...await page.evaluate(() => window.levels)) - 0.5 * 10 ** (-6 / 20)) < 0.001);
+  });
+
+  await t.test('with very many hits it says so, and ends after the last one there is a slice for', async () => {
+    await open('drums');
+    const clicks = (count, name) => page.evaluate(([n, called]) => window.AudioEditor.setDoc([Float32Array.from({ length: n * 9000 }, (_, i) => Math.sin(i * i) * Math.exp(-(i % 9000) / 500))], 44100, called, { show: false }).id, [count, name]);
+    await clicks(200, 'long-' + 'x'.repeat(70) + '.wav');
+    await page.click('#btn-chop');
+    assert.equal((await lines()).length, 65);
+    assert.ok(Math.abs((await lines()).at(-1) - 64 * 9000) < 400);
+    assert.match(await page.textContent('#chop-said'), /There are more hits than that: move the first line and End/);
+    assert.equal(await page.$eval('#chop-foot p', (el) => el.scrollWidth <= el.clientWidth), true, 'there is room for it');
+    assert.match(await page.getAttribute('#chop-sound', 'title'), /^long-x+\.wav\. /);
+    await page.selectOption('#chop-sound', String(await page.evaluate(() => window.AudioEditor.setDoc([new Float32Array(500).fill(0.1)], 44100, 'short.wav', { show: false }).id)));
+    await now();
+    assert.deepEqual([await page.textContent('#chop-tempo'), await page.textContent('#chop-slices')], ['Too short for a beat', '1 slice']);
+  });
+
+  await t.test('a length that is wrong stops it, and says why', async () => {
+    await openChop();
+    const steps = await undoSteps();
+    for (const wrong of ['99', '0', '']) {
+      await page.fill('#chop-bars', wrong);
+      await page.click('#btn-write-beat');
+      assert.match(await status(), /Length.*0\.25.*16/, wrong);
+      assert.deepEqual([await shown(), await undoSteps(), (await pads()).length], [true, steps, 10], wrong);
+    }
+    await page.click('#btn-write-beat');
+    assert.match(await status(), /^Made 20 drums/);
+  });
+
+  await t.test('the keyboard goes to the new drum, and the mouse to nothing', async () => {
+    await openChop();
+    await page.focus('#btn-make-drums');
+    await page.keyboard.press('Enter');
+    await now();
+    assert.equal(await page.evaluate(() => document.activeElement.closest('#pad-list') && document.activeElement.querySelector('[role=img]').getAttribute('aria-label')), 'Slice 1');
+    await page.click('#btn-chop');
+    await page.click('#btn-make-drums');
+    assert.equal((await now()).focus, 'BODY');
   });
 
   await t.test('it starts with the chosen drum\'s sound, or else the one in Edit', async () => {
