@@ -142,7 +142,15 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
 - **Inget renderas utan alla ljud det spelar** (`lacking`). Ett gjort ljud som saknas gör spåret inaktuellt, så att Update gör det igen, de inre först.
 - **Ett ljud som Wave har gjort** (`made: true` i `settle`) finns bara så länge låten spelar det eller när det är ändrat i Edit. Vad som gör ett spår för gammalt avgör `printOfJob`: något
   nytt som hörs i ett gjort ljud ska in där.
-- **Chop är bara på sidan** tills trummorna görs. Den öppna vyn tar pianots tangenter (`chopKey`, `chopPage`), och ett drag gäller linjerna som fanns när det började.
+- **Chop är bara på sidan** tills trummorna görs. Den öppna vyn tar pianots tangenter (`chopKey`, `chopPage`), Escape (`dropCut`) och ångra och gör om (`stepChop`, en egen
+  historik). Allt som ändrar något går genom `asStep`. Ett drag gäller linjerna som fanns när det började.
+- **En kopia av ett spår** (Make sample) har kopior av allt som ligger bakom det, och renderas med originalets id (`from || id`). Ett test av Update mäter när slagen kommer, inte
+  vad som sägs.
+- **Fokus efter ett kommando** som gömmer eller stänger av det som hade det: `giveFocus(...)` efter `showNow()`, bara för tangentbordet. `runJob` gör det själv (`then`).
+- **Fyllda knappar** har en egen fokusram, och `tests/focus.e2e.test.js` hittar dem i alla lägen och räknar bildpunkter. En ny vy eller ruta med en sådan knapp läggs till där.
+- **Ett e2e-test av ett exempel i hjälpen gör exakt stegen som står där**, inte ett till.
+- **`takeTyped()` ger falskt när något skrivet inte gick att använda.** Det som beror på en ruta stannar då.
+- **Det en bild visar av motorn räknas med motorns egen regel** (`openedTo` för filtret), så att en ändring i motorn följer med.
 - **Ett nytt klassnamn söks först i alla filer:** `.cut` fanns redan, så Chops linjer ritades över hela Wave, och inget test såg det.
 - **En rapport från motorn säger vad den gäller** (`turn` för Play, `choice` för den effekt som bevakas). Det som gäller något äldre visas inte.
 - **Medan det spelar visas bara det som ändras** (`drawCompose`: i Compose bilden, i Sound `showPlayed`), aldrig alla reglage. Ett minne av

@@ -316,7 +316,8 @@ test('the song in a project', async (t) => {
     await saveNew('Kit');
     const before = json('Kit', 'song.json');
     await open('Kit');
-    assert.deepEqual([(await now()).unsaved, await page.evaluate(() => window.WaveApp.song())], [false, before]);
+    assert.equal(before.version, 1, 'an older Wave can open a song that has nothing it would lose');
+    assert.deepEqual([(await now()).unsaved, await page.evaluate(() => window.WaveSong.fileOf(window.WaveApp.song()))], [false, before]);
     const used = () => page.evaluate(() => window.AudioEditor.state.work.sounds.map(({ id }) => [id, window.WaveParts.usedBy(window.WaveApp.song(), id)]));
     await sound();
     assert.deepEqual(await used(), [[1, 'Drums (Snare)'], [8, '']]);
