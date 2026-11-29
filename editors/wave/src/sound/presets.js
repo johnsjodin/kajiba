@@ -354,6 +354,7 @@
 
   find.addEventListener('input', () => App.showCompose());
   find.addEventListener('keydown', (ev) => {
+    App.showNow(); // what one has just typed may not have been used yet
     const first = list.querySelector('.pick');
     if (first && (ev.key === 'ArrowDown' || ev.key === 'Enter')) {
       first.click();

@@ -171,6 +171,18 @@ test('using the presets', async (t) => {
       assert.equal(await held(), 1, key);
       await page.keyboard.up('KeyC');
     }
+    // Also when one is so fast that the list has not been shown again.
+    for (const [words, key, name] of [['acid', 'Enter', 'Acid bass'], ['glass', 'ArrowDown', 'Glass pad']]) {
+      await page.evaluate(([text, which]) => {
+        const box = document.getElementById('preset-find');
+        box.focus();
+        box.value = text;
+        box.dispatchEvent(new Event('input', { bubbles: true }));
+        box.dispatchEvent(new KeyboardEvent('keydown', { key: which, code: which, bubbles: true, cancelable: true }));
+      }, [words, key]);
+      await now();
+      assert.deepEqual(await chosen(), [name, ''], key);
+    }
     await page.fill('#preset-find', 'zzz');
     await now();
     const before = await undoSteps();
@@ -635,8 +647,8 @@ test('using the presets', async (t) => {
     for (const kind of ['synth', 'sampler', 'drums']) {
       await open(kind);
       const small = await page.evaluate(() => [...document.querySelectorAll('#cards .knob > span')].filter((el) => el.checkVisibility() && !el.closest('[inert]')).filter((el) => {
-        const { left, width, top } = el.getBoundingClientRect(), x = left + width / 2;
-        for (let y = top + 1; y < top + 24; y++) if (document.elementFromPoint(x, y) !== el) return true;
+        const { left, width, bottom } = el.getBoundingClientRect(), x = left + width / 2;
+        for (let y = bottom - 1; y > bottom - 24; y--) if (document.elementFromPoint(x, y) !== el) return true;
         return false;
       }).map((el) => el.parentElement.id));
       assert.deepEqual(small, [], kind);

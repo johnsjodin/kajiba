@@ -5,6 +5,8 @@ const { DEFAULTS: FORMANT } = require('../../src/engine/formant.js');
 const { DEFAULTS: LFO } = require('../../src/engine/lfo.js');
 const { PPQ } = require('../../src/engine/score.js');
 const { Random } = require('../../src/engine/random.js');
+const { soundOf, MOST } = require('../../src/engine/song.js');
+const { targetOf, valueOf } = require('../../src/engine/automation.js');
 
 // A plain track: one sine with no slow edges, in the middle, with no effects. `more` is put over it.
 function track(id, more = {}) {
@@ -100,6 +102,37 @@ function worstRecordedSong({ bars = 8 } = {}) {
   return { song: s, sounds };
 }
 
+// The ids of all the settings in a track that can have a curve (automation.js).
+function automatable(track) {
+  const ids = [];
+  const look = (thing, way) => {
+    for (const [key, value] of Object.entries(thing)) {
+      const name = Array.isArray(thing) && value && value.id !== undefined ? String(value.id) : key, id = [...way, name].join('.');
+      if (way[0] === 'effects' && name === 'settings') look(value, way);
+      else if (value && typeof value === 'object') look(value, [...way, name]);
+      else if (targetOf(track, id)) ids.push(id);
+    }
+  };
+  look(track, []);
+  return ids;
+}
+
+// The song with as many curves as there can be, shared out between its tracks. They all move all the time.
+function withCurves(song) {
+  const { tracks } = soundOf(song), lists = tracks.map(automatable), automation = Object.fromEntries(tracks.map(({ id }) => [id, {}]));
+  const length = song.patterns[0].bars * song.beatsPerBar * PPQ;
+  let count = 0;
+  for (let n = 0; count < MOST.curves && lists.some((list) => n < list.length); n++) {
+    lists.forEach((list, k) => {
+      if (n >= list.length || count >= MOST.curves) return;
+      const target = targetOf(tracks[k], list[n]);
+      automation[tracks[k].id][list[n]] = Array.from({ length: 2 * song.patterns[0].bars }, (_, i) => ({ tick: (i * length) / (2 * song.patterns[0].bars), value: valueOf(target, i % 2 ? 0.75 : 0.35) }));
+      count++;
+    });
+  }
+  return { song: { ...song, patterns: [{ ...song.patterns[0], automation }, ...song.patterns.slice(1)] }, count };
+}
+
 // A song with everything recorded in it: a sampler with two zones, one of them looped, and a kit with both
 // kinds of pads. Its sounds are `sounds`.
 function recordedSong(more = {}) {
@@ -126,4 +159,4 @@ function recordedSong(more = {}) {
   return { song: base, sounds };
 }
 
-module.exports = { track, strip, song, bigSong, worstSong, worstRecordedSong, recordedSong };
+module.exports = { track, strip, song, bigSong, worstSong, worstRecordedSong, recordedSong, automatable, withCurves };

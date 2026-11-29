@@ -382,7 +382,7 @@ footer.error { color: #ff8f8f; }
 .small .knob { min-width: 56px; }
 .knob svg { display: block; }
 .knob > span { position: relative; padding: 0 4px; cursor: pointer; }
-.knob > span::after { content: ''; position: absolute; inset: 0 0 -6px; } /* 24 px high to click */
+.knob > span::after { content: ''; position: absolute; inset: -6px 0 0; } /* 24 px high to click: over it, the knob is open */
 .knob > span:hover, .setting .value:hover { text-decoration: underline; }
 .typed { position: fixed; z-index: 4; width: 84px; height: 28px; padding: 0 6px; transform: translate(-50%, -50%); background: var(--field); box-shadow: 0 0 0 1px var(--control-border), 0 4px 12px rgba(0, 0, 0, 0.5); text-align: center; }
 .typed[aria-invalid="true"] { box-shadow: 0 0 0 2px #ff8f8f; }

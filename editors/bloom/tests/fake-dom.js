@@ -267,7 +267,7 @@ function fakeKajiba() {
   call('files', 'dropped', (file) => file.path || null);
   call('projects', 'load', (name, editor) => {
     const bytes = get(join(editorDir(name, editor), 'project.json'));
-    return bytes ? JSON.parse(Buffer.from(bytes).toString()) : null;
+    return bytes ? Buffer.from(bytes).toString() : null; // the page reads it, as from main/projects.js
   });
   // As main/projects.js gives it: each project, and the editors with a project.json in it (order is not kept).
   call('projects', 'list', () => {
@@ -536,6 +536,7 @@ function create() {
       confirms.asked.push(options.title);
       return confirms.answer;
     },
+    load: async (name, editor) => require('../../../shared/session.js').parsed(await kajiba.projects.load(name, editor), name),
   };
   // shared/leave.js: here only its safety net, beforeunload, which stops an unload while there
   // is work to lose. Its box, the link and the window's close are tried in the real app
