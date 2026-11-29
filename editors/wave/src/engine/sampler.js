@@ -14,8 +14,10 @@
     loop: { on: false, start: 0, end: 0, fade: 0 },
   };
 
-  // A new sampler's settings (its zones are a list of the above).
+  // A new sampler's settings (its zones are a list of the above). With `whole` each note plays its sound once, to its
+  // end, however long the note is.
   const DEFAULTS = {
+    whole: false,
     filter: { type: 'low', cutoff: 20000, resonance: 0, envelope: 0, keyTrack: 0 },
     volumeEnvelope: { attack: 0, decay: 0.2, sustain: 1, release: 0.1 },
     filterEnvelope: { attack: 0.005, decay: 0.3, sustain: 0.3, release: 0.3 },
@@ -49,6 +51,8 @@
       v.soundId = zones[what].sound;
       v.size = sizeFor(sound, this.stepOf(zones[what], sound, hz(v.key + Math.max(0, v.slide))));
       v.phase[0] = v.played * this.stepOf(zones[what], sound, hz(v.key));
+      v.whole = this.settings.whole;
+      if (v.whole) v.left = Infinity;
     }
 
     keepSource(v) {

@@ -79,14 +79,14 @@
   // Puts n samples of a voice's sound in two arrays. `clip` is the part of it: { start, end (0: to its end),
   // reverse, loop: { on, start, end (0: to the part's end), fade } }, in samples of the sound. `step` is how
   // many of those each sample is. v.phase[0] is how far into the part it is, and v.ended says that it has
-  // come to its end. The first of them is at `first` in the arrays.
+  // come to its end. With v.whole the loop is not used, or it would never end. The first of them is at `first` in the arrays.
   function play(v, clip, step, level, left, right, n, first = 0) {
     const { sound } = v, size = sound.sizes[v.size], scale = 1 / (1 << v.size);
     const end = clip.end > 0 ? Math.min(clip.end, sound.length) : sound.length, start = Math.min(clip.start, end), length = end - start;
     // The loop, as far into the part as it is played.
     const { loop, reverse } = clip;
     let from = 0, to = 0, fade = 0;
-    if (loop.on) {
+    if (loop.on && !v.whole) {
       const a = clamp(loop.start, start, end), b = loop.end > 0 ? clamp(loop.end, a, end) : end;
       from = reverse ? end - b : a - start;
       to = reverse ? end - a : b - start;

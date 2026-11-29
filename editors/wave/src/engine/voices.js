@@ -14,6 +14,10 @@
   const POLYPHONY = 16; // notes at once
   const SPARE = 8; // more voices, for notes that were cut off and are fading out
   const LOWEST = 20, HIGHEST = 0.45; // the filter's cutoff: from this many Hz to this part of the sample rate
+  // At its highest cutoff (20 kHz) the filter lets a recorded sound through as it is: where it really was there, it took
+  // 0.7 dB of 15 kHz (measured 2026-11-29). So from 14 kHz the cutoff goes on evenly to almost half the sample
+  // rate. These are octaves (log2 of Hz). What is calculated has far more up there, and stays as it was made.
+  const OPENS = Math.log2(14000), OPEN = Math.log2(20000), TOP = 0.499;
 
   const hz = (key) => 440 * Math.pow(2, (key - 69) / 12);
 
@@ -34,6 +38,7 @@
       this.strength = 0;
       this.age = 0; // a higher number is a newer note
       this.held = false;
+      this.whole = false; // it sounds to its end, however long its note is
       this.left = Infinity; // samples until it lets go by itself
       this.length = Infinity;
       this.played = 0; // samples since it started
@@ -60,6 +65,7 @@
     // strength, so that a chord has room.
     constructor(rate, settings, { phases = 1, loudness = 0.25, polyphony = POLYPHONY } = {}) {
       this.rate = rate;
+      this.stretch = Math.max(0, (Math.log2(TOP * rate) - OPEN) / (OPEN - OPENS)); // how much further it goes on for each octave
       this.loudness = loudness;
       this.polyphony = polyphony;
       this.voices = Array.from({ length: polyphony + SPARE }, () => new Voice(rate, phases));
@@ -134,6 +140,7 @@
       v.strength = strength;
       v.age = ++this.count;
       v.held = true;
+      v.whole = false;
       v.length = length;
       v.left = length - played;
       v.played = played;
@@ -152,7 +159,7 @@
     noteOff(id) {
       for (let i = 0; i < this.voices.length; i++) {
         const v = this.voices[i];
-        if (v.id === id && v.held) this.letGo(v);
+        if (v.id === id && v.held && !v.whole) this.letGo(v);
       }
     }
 
@@ -258,6 +265,7 @@
     // The filter (a state variable filter, which stays stable while its cutoff moves) and the volume.
     filterAndAdd(v, settings, before, outL, outR, from, n) {
       const { left, right, rate } = this;
+      const stretch = v.sound ? this.stretch : 0, highest = (v.sound ? TOP : HIGHEST) * rate;
       const { filter, volumeEnvelope, filterEnvelope } = settings;
       const old = before.filter;
       const loud = this.loudness * v.strength;
@@ -273,8 +281,9 @@
         const end = Math.min(n, start + STEP);
         const now = (from + end) / BLOCK, k = k0 + (k1 - k0) * now;
         const octaves = old.envelope + (filter.envelope - old.envelope) * now;
-        const cutoff = Math.pow(2, open0 + (open1 - open0) * now + shift * (from + end) + octaves * v.bright.advance(end - start, filterEnvelope));
-        const g = Math.tan((Math.PI * Math.min(HIGHEST * rate, Math.max(LOWEST, cutoff))) / rate);
+        const octave = open0 + (open1 - open0) * now + shift * (from + end) + octaves * v.bright.advance(end - start, filterEnvelope);
+        const cutoff = Math.pow(2, octave > OPENS ? octave + (octave - OPENS) * stretch : octave);
+        const g = Math.tan((Math.PI * Math.min(highest, Math.max(LOWEST, cutoff))) / rate);
         const a1 = 1 / (1 + g * (g + k)), a2 = g * a1, a3 = g * a2;
         const slope = (v.volume.advance(end - start, volumeEnvelope) * loud - gain) / (end - start);
         for (let i = start; i < end; i++) {

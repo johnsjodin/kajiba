@@ -45,6 +45,47 @@ test('at the sound\'s own pitch and rate every sample is the sound\'s own', () =
   }
 });
 
+test('with an open filter a sound is as loud as it is, also far up', () => {
+  for (const freq of [100, 1000, 10000, 15000, 18000]) {
+    const { left } = hear(samplerOf([sine(freq)], [{ sound: 1 }]), 60);
+    const off = dB(tone(left, freq, 2000, 40000) / (0.5 * FULL));
+    assert.ok(Math.abs(off) < 0.01, freq + ' Hz: ' + off.toFixed(3) + ' dB');
+  }
+  // A cutoff below that is where it says.
+  const halfOpen = (cutoff) => ({ filter: { ...DEFAULTS.filter, cutoff } });
+  for (const cutoff of [1000, 8000]) {
+    const { left } = hear(samplerOf([sine(cutoff)], [{ sound: 1 }], halfOpen(cutoff)), 60);
+    assert.ok(Math.abs(dB(tone(left, cutoff, 2000, 40000) / (0.5 * FULL)) + 6.02) < 0.05, 'half of it at ' + cutoff + ' Hz, with no resonance');
+  }
+  // It closes evenly from there: never more open with a lower cutoff.
+  const through = [20000, 18000, 16000, 14500, 14000, 13500, 12000].map((cutoff) => tone(hear(samplerOf([sine(12000)], [{ sound: 1 }], halfOpen(cutoff)), 60, 0.3).left, 12000, 1000, 12000));
+  for (let i = 1; i < through.length; i++) assert.ok(through[i] < through[i - 1] && through[i] > through[i - 1] * 0.8, 'step ' + i + ': ' + through.map((x) => x.toFixed(3)));
+});
+
+test('what plays to the end goes on after its note, and ends with the sound, or when everything is let go', () => {
+  const short = { sr: RATE, chs: [sine(440, 0.5).chs[0]] };
+  const loudAt = (sampler, seconds, events) => { const { left } = hear(sampler, 60, 1, events); return rms(left, seconds * RATE, (seconds + 0.02) * RATE); };
+  const up = [[0.1, (s) => s.noteOff(1)]];
+  const events = (sampler) => up.map(([at, fn]) => [at, () => fn(sampler)]);
+  const usual = () => samplerOf([short], [{ sound: 1 }]), whole = () => samplerOf([short], [{ sound: 1 }], { whole: true });
+  let one = usual();
+  assert.ok(loudAt(one, 0.35, events(one)) < 0.001, 'usually it ends with the key');
+  one = whole();
+  assert.ok(Math.abs(loudAt(one, 0.35, events(one)) - loudAt(whole(), 0.05, [])) < 0.005, 'as loud as before');
+  one = whole();
+  assert.equal(loudAt(one, 0.6, events(one)), 0, 'it ends where the sound ends');
+  // A note in the song has a length.
+  const note = (sampler, at) => { const { left } = play(sampler, 1, [[0, () => sampler.noteOn(1, 60, 1, 5, Math.round(0.1 * RATE))]]); return rms(left, at * RATE, (at + 0.02) * RATE); };
+  assert.ok(note(whole(), 0.35) > 0.1 && note(usual(), 0.35) < 0.001);
+  // Stop lets everything go.
+  one = whole();
+  assert.ok(loudAt(one, 0.45, [[0.1, () => one.releaseAll()]]) < 0.001);
+  // It never goes round, or it would never end.
+  one = samplerOf([short], [{ sound: 1, loop: { on: true, start: 1000, end: 9000, fade: 0 } }], { whole: true });
+  assert.equal(loudAt(one, 0.6, events(one)), 0);
+  assert.equal(one.playing, 0);
+});
+
 test('far up there are no tones that are not in the sound', () => {
   // A high tone, which would come back as another one when it is played faster than it can be heard.
   for (const [freq, up] of [[9000, 24], [5000, 36], [15000, 12], [2000, 48]]) {
