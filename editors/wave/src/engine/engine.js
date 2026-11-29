@@ -92,10 +92,7 @@
       this.rows = rows;
       this.length = length;
       this.curves = curves;
-      this.tracks.forEach((strip, place) => {
-        const mine = this.curvesOn(place);
-        if (mine.length || strip.moving.length) strip.bind(mine);
-      });
+      this.tracks.forEach((strip, place) => strip.bind(this.curvesOn(place)));
       if (this.playing) this.next = this.firstAt(this.tickOf(this.frame - 0.5)); // as playNotes rounds
     }
 

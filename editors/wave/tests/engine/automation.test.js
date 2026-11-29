@@ -262,6 +262,109 @@ test('at the end of the song what rings stays as it was, and when it is stopped 
   assert.ok(peak(L) > 10 * playing);
 });
 
+// How a song sounds while `each(engine, block)` is done before every block.
+function playWith(given, blocks, each = () => {}, sounds = []) {
+  const engine = new Engine(RATE), out = new Float64Array(blocks * 128), L = new Float64Array(128), R = new Float64Array(128);
+  for (const sound of sounds) engine.setSound(sound.id, prepare(sound));
+  engine.setSong(given);
+  engine.setScore(scoreOf(given));
+  engine.play();
+  for (let b = 0; b < blocks; b++) {
+    each(engine, b);
+    engine.render(L, R);
+    out.set(L, b * 128);
+  }
+  return out;
+}
+
+test('a change while it plays never takes a setting away from its curve, not even for a moment', () => {
+  const song = (change = () => {}) => {
+    const one = {
+      seed: 1, tempo: 120, beatsPerBar: 4, swing: 0, order: [9],
+      tracks: [
+        {
+          id: 1, kind: 'synth', mix: { volume: -12 }, effects: [{ id: 5, type: 'compressor', settings: { threshold: 0, makeUp: 24 } }, { id: 6, type: 'filter', settings: { type: 'low', cutoff: 20000 } }],
+          instrument: { synth: { volumeEnvelope: { sustain: 1 }, noise: 1 }, formant: { mix: 0.5, vowel: 4 } },
+        },
+        { id: 2, kind: 'synth', mix: { volume: 0, mute: true } },
+      ],
+      patterns: [{
+        id: 9, bars: 4, notes: { 1: [{ start: 0, length: 15000, key: 50, strength: 1 }], 2: [{ start: 0, length: 15000, key: 50, strength: 1 }] },
+        automation: { 1: {
+          'effects.5.makeUp': [{ tick: 0, value: 0 }], 'effects.6.cutoff': [{ tick: 0, value: 300 }], 'instrument.synth.noise': [{ tick: 0, value: 0 }], 'mix.volume': [{ tick: 0, value: -20 }],
+          'instrument.synth.filter.cutoff': [{ tick: 0, value: 500 }], 'instrument.formant.vowel': [{ tick: 0, value: 1 }], 'instrument.formant.size': [{ tick: 0, value: 5 }],
+        } },
+      }],
+      master: { limiter: { on: false } },
+    };
+    change(one);
+    return { ...one, tracks: soundOf(one).tracks }; // with every setting, as the page has it
+  };
+  for (const id of Object.keys(song().patterns[0].automation[1])) assert.ok(Auto.targetOf(song().tracks[0], id), id);
+  const BLOCKS = 300, usual = playWith(song(), BLOCKS), late = 40 * 128; // from when all of them have got there
+  const same = (change, name) => {
+    const heard = playWith(song(), BLOCKS, change);
+    for (let i = 0; i < heard.length; i++) if (heard[i] !== usual[i]) assert.fail(name + ': sample ' + i + ', ' + heard[i] + ' and not ' + usual[i]);
+  };
+  same((engine) => engine.setSong(song()), 'the same song again and again');
+  same((engine) => engine.setScore(scoreOf(song())), 'the same score again and again');
+  same((engine, b) => { engine.setSong(song((s) => { s.tracks[1].mix.volume = -b % 12; })); engine.setScore(scoreOf(song())); }, 'a knob of another track');
+  same((engine, b) => engine.setScore(scoreOf(song((s) => s.patterns[0].notes[1].push({ start: 15000 + b, length: 10, key: 60, strength: 1 })))), 'a note far ahead');
+  // A knob of the same track: one that is not heard, and those that have the curves.
+  const near = (change, name) => {
+    const heard = playWith(song(), BLOCKS, (engine, b) => { if (b > 20) engine.setSong(song((s) => change(s.tracks[0], b))); });
+    const off = dB(rms(heard, late) / rms(usual, late)), top = dB(peak(heard, late) / peak(usual, late));
+    assert.ok(Math.abs(off) < 0.1 && Math.abs(top) < 0.2, name + ': ' + off.toFixed(2) + ' and ' + top.toFixed(2) + ' dB');
+  };
+  near((one, b) => { one.instrument.lfo = { depth: 0, rate: 1 + (b % 5) }; }, 'another knob');
+  near((one, b) => { one.effects[0].settings.makeUp = b % 24; }, 'the knob of an effect\'s curve');
+  near((one, b) => { one.effects[1].settings.cutoff = 5000 + 10 * b; }, 'the knob of a filter\'s curve');
+  near((one, b) => { one.mix.volume = -(b % 12); }, 'the volume\'s');
+  near((one, b) => { one.instrument.synth.noise = (b % 10) / 10; }, 'a voice\'s');
+  near((one, b) => { one.instrument.synth.filter = { cutoff: 1000 + 10 * b }; }, 'the cutoff\'s');
+  near((one, b) => { one.instrument.formant = { mix: 0.5, vowel: (b % 8) / 2, size: -5 }; }, 'the vowel\'s');
+  // Points that are dragged: the others stay, and the new place is gone to from where it was.
+  const dragged = playWith(song(), BLOCKS, (engine, b) => engine.setScore(scoreOf(song((s) => { s.patterns[0].automation[1]['sends.reverb'] = [{ tick: b, value: 0 }]; }))));
+  assert.ok(Math.abs(dB(rms(dragged, late) / rms(usual, late))) < 0.1);
+});
+
+test('a change that has nothing to do with a track leaves all of it alone, so that it takes no time', () => {
+  const { song: plain, sounds } = recordedSong(), { song } = withCurves(plain), engine = new Engine(RATE);
+  for (const sound of sounds) engine.setSound(sound.id, prepare(sound));
+  engine.setSong(song);
+  engine.setScore(scoreOf(song));
+  const settings = () => engine.tracks.map(({ song: voices, moving }) => [voices.settings, moving]);
+  const before = settings();
+  engine.setSong({ ...song, tracks: song.tracks.map((one, i) => (i ? one : { ...one, mix: { ...one.mix, pan: 0.5 } })) });
+  engine.setScore(scoreOf(song));
+  const after = settings();
+  assert.notEqual(after[0][1], before[0][1]);
+  for (let i = 1; i < before.length; i++) assert.deepEqual([after[i][0] === before[i][0], after[i][1] === before[i][1]], [true, true], 'track ' + i);
+  // But what they all share is heard in them: solo and the tempo.
+  engine.setSong({ ...song, tempo: song.tempo + 20, tracks: song.tracks.map((one, i) => (i ? one : { ...one, mix: { ...one.mix, solo: true } })) });
+  assert.deepEqual(engine.tracks.slice(1).map(({ level }) => level), engine.tracks.slice(1).map(() => 0));
+  assert.ok(engine.tracks.every(({ tempo }) => tempo === song.tempo + 20));
+});
+
+test('where a curve is costs the same wherever that is: before it, in it, between its parts and after it', () => {
+  // So long that going through it all in each block would be seen: it has a row for every tick.
+  const count = 50000, rows = new Float64Array(count * 4);
+  for (let i = 0; i < count; i++) rows.set([10 * i + (i >= count / 2 ? 1000 : 0), 10 * i + 10 + (i >= count / 2 ? 1000 : 0), 0.25, 0.5], i * 4);
+  let looked = 0;
+  const curve = { at: 0, rows: new Proxy(rows, { get: (of, key) => { if (key !== 'length') looked++; return of[key]; } }) };
+  const places = { 'at its start': 5, 'half way to the gap': 125005, 'before the gap': 249999, 'in the gap': 250500, 'in the gap again': 250600, 'after the gap': 251005, 'at its end': 500995, after: 600000, 'after that': 700000, 'before it': -5, 'at the start again': 5 };
+  const found = Object.fromEntries(Object.entries(places).map(([name, tick]) => {
+    looked = 0;
+    const place = Auto.placeAt(curve, tick);
+    assert.ok(looked < 60, name + ': looked at ' + looked + ' numbers');
+    return [name, place];
+  }));
+  assert.deepEqual(found, {
+    'at its start': 0.375, 'half way to the gap': 0.375, 'before the gap': 0.475, 'in the gap': -1, 'in the gap again': -1, 'after the gap': 0.375, 'at its end': 0.375, after: -1, 'after that': -1, 'before it': -1, 'at the start again': 0.375,
+  });
+  assert.equal(Auto.placeAt({ at: 0, rows: new Float64Array(0) }, 5), -1);
+});
+
 test('a curve that has been taken away, or whose setting has gone, leaves the knob\'s value', () => {
   const curve = { 'mix.volume': [{ tick: 0, value: -60 }], 'effects.5.mid': [{ tick: 0, value: -24 }], 'instrument.synth.noise': [{ tick: 0, value: 1 }] };
   const one = { ...SINE, effects: [{ id: 5, type: 'eq', settings: { midHz: 440 } }] };

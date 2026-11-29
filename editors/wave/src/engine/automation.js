@@ -140,11 +140,23 @@
   // in last. It makes nothing, since it is asked before each block.
   function placeAt(curve, tick) {
     const { rows } = curve, count = rows.length;
+    if (!count || !(tick >= rows[0]) || tick >= rows[count - ROW + 1]) return -1;
+    const isBefore = (row) => row < count && tick >= rows[row];
+    // The last row that has begun: mostly the same one as before, or the next.
     let { at } = curve;
-    if (at >= count || tick < rows[at]) at = 0;
-    while (at < count && tick >= rows[at + 1]) at += ROW;
+    if (!isBefore(at) || isBefore(at + 2 * ROW)) {
+      let low = 0, high = count / ROW - 1;
+      while (low < high) {
+        const middle = (low + high + 1) >> 1;
+        if (tick >= rows[middle * ROW]) low = middle;
+        else high = middle - 1;
+      }
+      at = low * ROW;
+    } else if (isBefore(at + ROW)) {
+      at += ROW;
+    }
     curve.at = at;
-    if (at >= count || !(tick >= rows[at])) return -1;
+    if (tick >= rows[at + 1]) return -1; // it is between two patterns that have one
     const part = (tick - rows[at]) / (rows[at + 1] - rows[at]);
     return rows[at + 2] + (rows[at + 3] - rows[at + 2]) * part;
   }

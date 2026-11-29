@@ -28,6 +28,20 @@
   // An effect's filter clicks when it goes from one end to the other at once. This is how far it goes in a block: all
   // the way takes about 20 ms, and slower is hardly any better (measured 2026-11-29). Nothing else has to wait.
   const LEAP = 0.15;
+  // Whether two settings, or two arrays of numbers, are the same.
+  function same(a, b) {
+    if (a === b) return true;
+    if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+    const keys = Object.keys(a);
+    if (keys.length !== Object.keys(b).length) return false;
+    for (const key of keys) if (!same(a[key], b[key])) return false;
+    return true;
+  }
+  function sameRows(a, b) {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    return true;
+  }
   const copyOf = (thing) => (Array.isArray(thing) ? thing.map(copyOf) : thing && typeof thing === 'object' ? Object.fromEntries(Object.entries(thing).map(([key, value]) => [key, copyOf(value)])) : thing);
 
   function wayOf({ part, key, holder }, track) {
@@ -195,33 +209,49 @@
       this.padLevel = new Ramp();
       this.padFrom = this.padSlope = 0; // in this block
       this.track = null; // its settings as they were given. Nothing changes them
+      this.stale = true; // whether bind() has not used them yet
       this.moving = []; // its curves: see bind()
       this.cutoffMove = this.vowelMove = 0; // from them, in octaves and vowels
     }
 
-    // Its settings. bind() comes after, and uses them.
+    // Its settings. bind() comes after, and uses them when anything is another than it was: every change of a song
+    // sends all of it, and making everything anew takes longer than a block (8 large kits, 2026-11-29).
     set(track, songSeed, tempo, heard) {
-      this.track = track;
       this.seed = seedOf(songSeed, track.id);
+      if (tempo === this.tempo && heard === this.heard && same(track, this.track)) return;
+      this.track = track;
       this.tempo = tempo;
       this.heard = heard;
+      this.stale = true;
     }
 
     // Its curves, [{ id, rows }], and its settings anew. What they move are copies of the settings: two for
-    // what the voices play, since they still play the old one when they get a new one.
+    // what the voices play, since they still play the old one when they get a new one. A curve that was there already
+    // goes on from where it is: from its knob, which may be far from there, it would be heard going back (19 dB
+    // louder, when a knob was dragged all the while, 2026-11-29).
     bind(curves) {
-      const { track } = this, copies = curves.length ? [copyOf(track), copyOf(track)] : [track];
+      const { track, moving: old } = this;
+      if (!this.stale && curves.length === old.length && curves.every(({ id, rows }, i) => id === old[i].id && sameRows(rows, old[i].rows))) return;
+      this.stale = false;
+      const copies = curves.length ? [copyOf(track), copyOf(track)] : [track];
       this.moving = curves.map(({ id, rows }) => {
         const targets = copies.map((copy) => targetOf(copy, id)), [target] = targets;
         if (!target) return null;
-        const [low, high] = target.range, basePlace = placeOf(target, target.holder[target.key]);
+        const [low, high] = target.range, { holder, key } = target, base = holder[key], basePlace = placeOf(target, base), scale = SCALES[target.scale][0];
+        const before = old.find((one) => one.id === id), place = before && before.place !== before.basePlace ? before.place : basePlace;
+        const value = place === basePlace ? base : clamp(scale(place, low, high), low, high);
         return {
-          rows, at: 0, place: basePlace, basePlace, scale: SCALES[target.scale][0], low, high, key: target.key, effect: target.effect,
-          way: wayOf(target, copies[0]), base: target.holder[target.key], value: target.holder[target.key],
-          holder: target.holder, holders: targets.map(({ holder }) => holder),
+          id, rows, at: 0, place, basePlace, scale, low, high, key, effect: target.effect,
+          // The formant glides to its vowel, so that one stays where it was, and the move makes up for it.
+          origin: before ? before.origin : base, way: wayOf(target, copies[0]), base, value, holder, holders: targets.map((one) => one.holder),
         };
       }).filter(Boolean);
       this.cutoffMove = this.vowelMove = 0;
+      for (const { way, base, origin, value, key, holders } of this.moving) {
+        if (way === CUTOFF) this.cutoffMove = Math.log2(value / base);
+        else for (const holder of holders) holder[key] = way === VOWEL ? origin : value;
+        if (way === VOWEL) this.vowelMove = value - origin;
+      }
       this.late = false; // whether the voices' settings have moved since they got them
       this.rest = 0; // blocks until they can get new ones
       this.using = 0; // which of the copies they have
@@ -261,7 +291,7 @@
         if (value === one.value || !(value >= one.low && value <= one.high)) continue;
         one.value = value;
         if (one.way === CUTOFF) this.cutoffMove = Math.log2(value / one.base);
-        else if (one.way === VOWEL) this.vowelMove = value - one.base;
+        else if (one.way === VOWEL) this.vowelMove = value - one.origin;
         else if (one.way === VOICE) this.late = true;
         else one.holder[one.key] = value;
         if (one.way === MIX) this.setMix(this.mix, this.heard);
@@ -276,7 +306,7 @@
       if (!moving.length) return;
       for (let i = 0; i < moving.length; i++) {
         const { holders, key, base, way, effect } = moving[i];
-        moving[i].value = base;
+        moving[i].value = moving[i].origin = base;
         moving[i].place = moving[i].basePlace;
         for (let h = 0; h < holders.length; h++) holders[h][key] = base;
         if (way === EFFECT) this.moved(effect, this.tempo);
