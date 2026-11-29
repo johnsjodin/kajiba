@@ -1,0 +1,55 @@
+// What renders, which takes a while: it says how far it has got, nothing else can be changed meanwhile, and it can be
+// stopped. Render in Mix and Compose's Make sample and Merge are such jobs.
+/* global WaveApp, EngineHost */
+(function () {
+  'use strict';
+
+  const App = WaveApp;
+  const { state, setStatus } = App;
+
+  let job = null; // the one that is going on: { stop (ends what it is at), stopped }
+
+  // Runs `work(render)`, where render(song, options, name) renders as EngineHost.render does and says how it goes with
+  // `name`. It gives a function that puts what was made in place, once things can be changed again, and gives what to say.
+  // `names` are what is said first, and when it fails or is stopped: { begins, failed, stopped }.
+  async function runJob({ begins, failed, stopped }, work) {
+    const mine = job = { stop: () => {}, stopped: false };
+    state.busy = true;
+    App.updateUi();
+    setStatus(begins);
+    const render = (song, options, name) => {
+      const { done, stop } = EngineHost.render(song, options, (part) => {
+        if (job === mine) setStatus(name + ': ' + Math.round(part * 100) + ' %. Press ' + (state.mode === 'mix' ? 'Cancel or ' : '') + 'Escape to stop.');
+      });
+      mine.stop = stop;
+      if (mine.stopped) stop();
+      return done;
+    };
+    let text, isError = false;
+    try {
+      const place = await work(render);
+      if (mine.stopped) throw new DOMException('It was stopped.', 'AbortError');
+      state.busy = false;
+      text = place();
+    } catch (err) {
+      isError = err.name !== 'AbortError';
+      text = isError ? failed + ': ' + err.message : stopped;
+    }
+    job = null;
+    state.busy = false;
+    App.updateUi();
+    setStatus(text, isError);
+  }
+
+  const isWorking = () => !!job;
+
+  // Stops it. Gives whether there was one.
+  function stopJob() {
+    if (!job) return false;
+    job.stopped = true;
+    job.stop();
+    return true;
+  }
+
+  Object.assign(App, { runJob, isWorking, stopJob });
+})();

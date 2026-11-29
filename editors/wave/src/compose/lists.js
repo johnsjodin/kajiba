@@ -1,5 +1,5 @@
 // Compose's left side: the tracks, the patterns and the song's order.
-/* global WaveApp, WaveSong, WaveParts */
+/* global WaveApp, WaveSong, WaveParts, WavePacking */
 (function () {
   'use strict';
 
@@ -8,6 +8,7 @@
 
   const tracks = $('track-list'), patterns = $('pattern-list'), order = $('order-list');
   const ICONS = { synth: 'ic-wave-sawtooth', sampler: 'ic-piano-keys', drums: 'ic-metronome' };
+  const iconOf = ({ kind, packed }) => 'ic ' + (packed ? 'ic-waveform' : ICONS[kind]);
   const barsOf = (p) => p.bars + (p.bars === 1 ? ' bar' : ' bars');
 
   for (const list of [tracks, patterns, order]) arrows(list);
@@ -16,23 +17,35 @@
 
   function trackRow(id) {
     const li = make('li', ''), pick = make('button', 'pick', { type: 'button' }), name = make('span', 'name');
-    const show = make('button', 'show ic-only', { type: 'button' });
+    const show = make('button', 'show ic-only', { type: 'button' }), update = make('button', 'show update ic-only ic-arrow-clockwise', { type: 'button' }), unpack = make('button', 'show ic-only ic-arrows-out', { type: 'button' });
     name.append(make('span', ''), make('small', ''));
     pick.append(make('span', 'ic'), name);
-    li.append(pick, show);
+    li.append(pick, update, unpack, show);
+    update.addEventListener('click', () => App.updateTrack(id));
+    unpack.addEventListener('click', () => App.unpackTrack(id));
     pick.addEventListener('click', () => visit({ track: id }));
     show.addEventListener('click', () => changeSong('Show track', (s) => WaveSong.changeTrack(s, id, (t) => ({ visible: !t.visible }))));
     return li;
   }
 
   function showTrack(li, t) {
-    const [pick, show] = li.children, [icon, name] = pick.children, isChosen = t.id === at().track;
-    icon.className = 'ic ' + ICONS[t.kind];
+    const [pick, update, unpack, show] = li.children, [icon, name] = pick.children, isChosen = t.id === at().track;
+    const { packed } = t, isStale = App.isStale(t), from = packed ? 'made from ' + WavePacking.madeFrom(song(), t) : '';
+    icon.className = iconOf(t);
     cutName(name.children[0], t.name);
     const silent = WaveParts.missing(t, state.work.sounds);
-    write(name.children[1], WaveParts.missingLabel(t, state.work.sounds) || WaveSong.KINDS[t.kind]);
-    li.classList.toggle('silent', !!silent);
-    titled(pick, (silent ? silent + '. ' : '') + t.name + ' (' + WaveSong.KINDS[t.kind].toLowerCase() + '): click to choose it, play it and make its lane the wide one');
+    write(name.children[1], WaveParts.missingLabel(t, state.work.sounds) || (isStale ? 'Out of date' : from ? from[0].toUpperCase() + from.slice(1) : WaveSong.KINDS[t.kind]));
+    li.classList.toggle('silent', !!silent || isStale);
+    for (const [button, isThere] of [[update, isStale], [unpack, !!packed]]) {
+      button.hidden = !isThere;
+      button.disabled = state.busy;
+      button.tabIndex = isChosen ? 0 : -1;
+    }
+    if (isStale) titled(update, 'Update: make ' + t.name + ' again. Something it was made with has changed, such as the tempo, the swing, the reverb or the delay');
+    if (packed) titled(unpack, 'Unpack: bring back the ' + WavePacking.madeFrom(song(), t) + ' that ' + t.name + ' was made from');
+    write(update, 'Update ' + t.name);
+    write(unpack, 'Unpack ' + t.name);
+    titled(pick, (silent ? silent + '. ' : '') + (isStale ? 'Out of date. ' : '') + t.name + ' (' + WaveSong.KINDS[t.kind].toLowerCase() + (from && ', ' + from) + '): click to choose it, play it and make its lane the wide one');
     choose(li, pick, isChosen);
     li.style.setProperty('--track', `var(--track-${t.colour})`);
     li.classList.toggle('unshown', !t.visible);
@@ -145,5 +158,5 @@
   $('btn-order-later').addEventListener('click', () => movePlace(at().place, at().place + 1));
   $('btn-order-remove').addEventListener('click', () => removePlace(at().place));
 
-  Object.assign(App, { showLists, ICONS });
+  Object.assign(App, { showLists, iconOf });
 })();

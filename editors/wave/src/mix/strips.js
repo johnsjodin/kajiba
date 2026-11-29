@@ -5,7 +5,7 @@
   'use strict';
 
   const App = WaveApp;
-  const { $, state, showItems, write, titled, cutName, make, ICONS, song, at, visit, changeSong, onShow, collect, attr, draggable, knob, turnOf, turns, typesValue, settingRow, setValue,
+  const { $, state, showItems, write, titled, cutName, make, iconOf, song, at, visit, changeSong, onShow, collect, attr, draggable, knob, turnOf, turns, typesValue, settingRow, setValue,
     nameOfStrip, effectChain, dropSlide, endTurn, silence, live } = App;
 
   const ICON = { reverb: 'ic-cube', delay: 'ic-broadcast', master: 'ic-speaker-high' };
@@ -113,7 +113,7 @@
         box.style.setProperty('--track', track ? `var(--track-${track.colour})` : 'var(--muted)');
         box.classList.toggle('chosen', stripNow() === strip);
         attr(box, 'aria-label', called);
-        icon.className = 'ic ' + (track ? ICONS[track.kind] : ICON[strip]);
+        icon.className = track ? iconOf(track) : 'ic ' + ICON[strip];
         cutName(name, called);
         write(kind, track ? WaveSong.KINDS[track.kind] : KIND[strip]);
         titled(names, called + '. ' + (track ? 'Click to choose it: it is the track you play. Double-click to shape its sound (F4)' : WHAT[strip]));

@@ -5,10 +5,9 @@
   'use strict';
 
   const App = WaveApp;
-  const { $, state, project, setStatus, write, titled, arrows, press, closeMenus, setDoc, song, at, pattern, keepChange, stopSong, endTake } = App;
+  const { $, state, project, setStatus, write, titled, arrows, press, closeMenus, setDoc, song, at, pattern, keepChange, stopSong, endTake, runJob, isWorking, stopJob } = App;
 
   const button = $('btn-render');
-  let job = null; // a render that is going on: { stop (ends what it is at), stopped }
 
   // What is chosen: { pattern (its id, or null for the whole song), end, each }. It is not in the song.
   const choices = { what: 'song', end: 'ring', as: 'mix' };
@@ -26,12 +25,7 @@
   }
 
   async function render() {
-    if (job) {
-      job.stopped = true;
-      job.stop();
-      return;
-    }
-    if (state.busy) return;
+    if (stopJob() || state.busy) return;
     App.finish();
     endTake();
     keepChange();
@@ -46,39 +40,22 @@
       return;
     }
     const soundsOf = (s) => WaveParts.played(s, work.sounds).map(({ id, doc }) => ({ id, ...doc }));
-    const mine = job = { stop: () => {}, stopped: false }, made = [];
-    state.busy = true;
-    App.updateUi();
-    setStatus('Rendering ' + what + '...');
-    let text, failed = false;
-    try {
+    await runJob({ begins: 'Rendering ' + what + '...', failed: 'Render failed', stopped: 'Render cancelled' }, async (renders) => {
+      const made = [];
       for (const [i, one] of jobs.entries()) {
-        const said = (done) => {
-          if (job !== mine) return;
-          setStatus('Rendering ' + nameOf(one) + (jobs.length > 1 ? ' (' + (i + 1) + ' of ' + jobs.length + ')' : '') + ': ' + Math.round(done * 100) + ' %. Press ' + (state.mode === 'mix' ? 'Cancel or ' : '') + 'Escape to stop.');
-        };
-        const { done, stop } = EngineHost.render(one.song, { order: one.order, end, sounds: soundsOf(one.song) }, said);
-        mine.stop = stop;
-        if (mine.stopped) stop();
-        made.push(await done);
+        made.push(await renders(one.song, { order: one.order, end, sounds: soundsOf(one.song) }, 'Rendering ' + nameOf(one) + (jobs.length > 1 ? ' (' + (i + 1) + ' of ' + jobs.length + ')' : '')));
         const left = WaveSounds.refusal(work, jobs.length, WaveRendering.bytesWhen(made, jobs.length));
         if (left) throw new Error(left); // it rings out longer than was counted on
       }
-      state.busy = false;
       if (!made[0].left.length) throw new Error('the song is empty.');
-      const all = WaveRendering.together(made);
-      const added = all.map((one, i) => setDoc([one.left, one.right], EngineHost.RATE, nameOf(jobs[i]), { show: i === all.length - 1 }));
-      const names = added.map(({ name }) => name), over = WaveRendering.overText(names, all);
-      text = 'Rendered ' + WaveSong.fewNames(names) + (over && '. ' + over);
-      closeMenus();
-    } catch (err) {
-      failed = err.name !== 'AbortError';
-      text = failed ? 'Render failed: ' + err.message : 'Render cancelled';
-    }
-    job = null;
-    state.busy = false;
-    App.updateUi();
-    setStatus(text, failed);
+      return () => {
+        const all = WaveRendering.together(made);
+        const added = all.map((one, i) => setDoc([one.left, one.right], EngineHost.RATE, nameOf(jobs[i]), { show: i === all.length - 1 }));
+        const names = added.map(({ name }) => name), over = WaveRendering.overText(names, all);
+        closeMenus();
+        return 'Rendered ' + WaveSong.fewNames(names) + (over && '. ' + over);
+      };
+    });
   }
 
   button.addEventListener('click', render);
@@ -95,14 +72,6 @@
     setStatus('Only sounds are exported. Render makes the song one, and opens it in Edit.');
   }
   $('btn-to-render').addEventListener('click', exportSong);
-
-  // Stops a render. Gives whether there was one.
-  function cancelRender() {
-    if (!job) return false;
-    job.stopped = true;
-    job.stop();
-    return true;
-  }
 
   // The panel in Mix.
   function showRender() {
@@ -121,16 +90,17 @@
 
   // Part of updateUi(): the buttons that play are there in every mode.
   function updateCompose() {
+    const job = isWorking();
     write(button, job ? 'Cancel' : 'Render and open in Edit');
     button.disabled = state.busy && !job;
     // The song cannot be changed meanwhile, so nothing looks as if it could.
-    document.body.classList.toggle('rendering', !!job);
-    for (const part of [$('song-lists'), $('lane-area'), $('instrument'), $('mix-tracks'), $('mix-ends'), $('effect-panel'), $('render-choices'), ...document.querySelectorAll('#modebar .tools')]) part.inert = !!job;
-    for (const id of ['song-beats', 'extra-delay']) $(id).disabled = !!job;
+    document.body.classList.toggle('rendering', job);
+    for (const part of [$('song-lists'), $('lane-area'), $('instrument'), $('mix-tracks'), $('mix-ends'), $('effect-panel'), $('render-choices'), ...document.querySelectorAll('#modebar .tools')]) part.inert = job;
+    for (const id of ['song-beats', 'extra-delay']) $(id).disabled = job;
     for (const id of ['btn-song-play', 'btn-song-loop', 'btn-to-render', ...Object.keys(WaveSong.KINDS).map((kind) => 'btn-add-' + kind), 'btn-pattern-add', 'btn-pattern-copy', 'btn-order-add']) $(id).disabled = state.busy;
     for (const id of ['btn-song-play', 'btn-song-loop']) $(id).hidden = !App.canPlay() && !App.isPlaying();
     App.showCompose();
   }
 
-  Object.assign(App, { updateCompose, cancelRender, exportSong, showRender });
+  Object.assign(App, { updateCompose, exportSong, showRender });
 })();

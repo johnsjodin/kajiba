@@ -15,7 +15,7 @@ const { Synth, DEFAULTS } = require('../src/engine/synth.js');
 const { Drums } = require('../src/engine/drums.js');
 const { RATE, rms, play } = require('./engine/listen.js');
 
-const KINDS = { voice: ['synth', 'sampler'], synth: ['synth'], zone: ['sampler'], pad: ['drums'], track: ['synth', 'sampler', 'drums'] };
+const KINDS = { voice: ['synth', 'sampler'], synth: ['synth'], sampler: ['sampler'], zone: ['sampler'], pad: ['drums'], track: ['synth', 'sampler', 'drums'] };
 const all = Object.entries(Controls.CONTROLS).flatMap(([group, list]) => Object.keys(list).map((id) => ({ ...Controls.controlOf(group, id) })));
 const trackOf = (kind) => {
   const { song, id } = Song.addTrack(Song.blank(1), kind);

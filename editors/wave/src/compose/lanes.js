@@ -4,7 +4,7 @@
   'use strict';
 
   const App = WaveApp;
-  const { $, state, showItems, write, titled, cutName, make, ICONS, song, at, visit, changeSong, tryChange, keepChange, onSlide } = App;
+  const { $, state, showItems, write, titled, cutName, make, iconOf, song, at, visit, changeSong, tryChange, keepChange, onSlide } = App;
 
   const area = $('lanes'), heads = $('heads');
   const PLACES = 1000; // of a slider
@@ -109,9 +109,11 @@
       button.addEventListener('click', () => setLow(wideLane().low + way * 12));
       return button;
     };
+    const sample = make('button', 'sample ic-only ic-waveform', { type: 'button', textContent: 'Make sample' });
+    sample.addEventListener('click', () => App.makeSample());
     const curves = make('button', 'automate ic-only ic-chart-line', { type: 'button', textContent: 'Automation' });
     curves.addEventListener('click', () => visit({ automating: !at().automating }));
-    top.append(icon, name, octave(-1, 'Show lower keys'), keys, octave(1, 'Show higher keys'), make('span', 'spacer'), curves, mute, solo);
+    top.append(icon, name, octave(-1, 'Show lower keys'), keys, octave(1, 'Show higher keys'), make('span', 'spacer'), sample, curves, mute, solo);
     quick.append(volume.label, main.label);
     el.append(top, quick);
     const flip = (label, what) => changeSong(label, (s) => WaveSong.changeTrack(s, id, (t) => ({ mix: { ...t.mix, [what]: !t.mix[what] } })));
@@ -119,12 +121,12 @@
     solo.addEventListener('click', () => flip('Solo', 'solo'));
     el.addEventListener('click', (ev) => { if (!ev.target.closest('button, label')) visit({ track: id }); });
     el.addEventListener('dblclick', (ev) => { if (!ev.target.closest('button, label')) App.setMode('sound'); });
-    parts.set(el, { top, quick, icon, name, keys, curves, mute, solo, volume: volume.knob, main: main.knob });
+    parts.set(el, { top, quick, icon, name, keys, sample, curves, mute, solo, volume: volume.knob, main: main.knob });
     return el;
   }
 
   function showHead(el, lane) {
-    const { top, quick, icon, name, keys, curves, mute, solo, volume, main } = parts.get(el), track = trackOf(lane.id);
+    const { top, quick, icon, name, keys, sample, curves, mute, solo, volume, main } = parts.get(el), track = trackOf(lane.id);
     const { mix } = track;
     el.classList.toggle('wide', lane.wide);
     el.classList.toggle('tiny', lane.width < TINY);
@@ -132,13 +134,15 @@
     el.style.width = lane.width + 'px';
     el.style.setProperty('--track', `var(--track-${track.colour})`);
     el.title = (lane.wide ? '' : track.name + ': click to make its lane the wide one. ') + 'Double-click to shape its sound (F4)';
-    icon.className = 'ic ' + ICONS[track.kind];
+    icon.className = iconOf(track);
     cutName(name, track.name);
     titled(name, track.name);
     // The other lanes' are not on Tab's way to the grid: Ctrl+Tab chooses another track.
     for (const part of el.querySelectorAll('button, input')) part.tabIndex = lane.wide ? 0 : -1;
     write(keys, lane.kit ? lane.keys.length + (lane.keys.length === 1 ? ' drum' : ' drums') : WaveLanes.nameOf(lane.low) + ' to ' + WaveLanes.nameOf(lane.high));
     el.classList.toggle('kit', lane.kit);
+    sample.disabled = state.busy;
+    titled(sample, 'Make sample: ' + (at().chosen.length ? 'the chosen ' + App.counted(at().chosen.length) + (at().chosen.length === 1 ? ' becomes' : ' become') : 'all of the track\'s notes in the pattern become') + ' one sound and one note, on a track of its own. Unpack brings them back (Ctrl+M)');
     curves.setAttribute('aria-pressed', String(at().automating));
     titled(curves, at().automating ? 'Close the automation lane' : 'Automation: draw a curve that changes a setting while the pattern plays');
     const silent = WaveParts.missing(track, state.work.sounds);
@@ -212,6 +216,7 @@
       App.showCurve();
       App.showNotes();
       App.showFields();
+      App.showMerge();
     }
     App.showPlace();
     App.drawGrid();

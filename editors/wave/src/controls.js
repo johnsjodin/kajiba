@@ -112,6 +112,7 @@
   // What is on or off: an id to [name, what it does].
   const SWITCHES = {
     synth: { 'oscillators.0.on': ['Osc 1', 'Whether this oscillator is heard'], 'oscillators.1.on': ['Osc 2', 'Whether this oscillator is heard'] },
+    sampler: { whole: ['Play to the end', 'Each note plays its whole sound once, however short the note is. Then Loop is not used'] },
     zone: { 'loop.on': ['Loop', 'The part between the loop\'s two lines is played again and again while the key is held'], reverse: ['Reverse', 'Plays it backwards'] },
     pad: { 'clip.reverse': ['Reverse', 'Plays it backwards'] },
     track: {
@@ -135,6 +136,7 @@
   const SECTIONS = {
     voice: { filterEnvelope: 'Filter envelope', volumeEnvelope: 'Volume envelope', filter: 'Filter' },
     synth: { 'oscillators.0': 'Osc 1', 'oscillators.1': 'Osc 2', '': 'Oscillators' },
+    sampler: { '': 'Envelopes' },
     zone: { '': 'Source' },
     pad: {
       source: 'Source', clip: 'Source', 'synth.tone': 'Body', 'synth.body': 'Body', 'synth.click': 'Click', synth: 'Noise and metal', filter: 'Filter', drive: 'Drive', envelope: 'Volume envelope', tune: 'Pitch', drop: 'Pitch', '': 'Output',
@@ -166,7 +168,7 @@
       return place < 0 ? null : ['instrument', 'drums', 'pads', place];
     }
     if (group === 'zone') return kind === 'sampler' && instrument.sampler.zones[zone] ? ['instrument', 'sampler', 'zones', zone] : null;
-    return kind === 'drums' || (group === 'synth' && kind !== 'synth') ? null : ['instrument', kind];
+    return kind === 'drums' || (['synth', 'sampler'].includes(group) && kind !== group) ? null : ['instrument', kind];
   }
 
   // What a control has in something new, to go back to.

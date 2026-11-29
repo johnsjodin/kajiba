@@ -135,7 +135,7 @@
 
   // Lets go of one thing at a time, and at last of all that sounds.
   function escape() {
-    if (dropSlide() || closeNoteBox() || App.closePointBox() || cancelDrag() || App.endCurve(false)) return;
+    if (dropSlide() || App.closeMergeBox() || closeNoteBox() || App.closePointBox() || cancelDrag() || App.endCurve(false)) return;
     if (at().point !== null) visit({ point: null });
     else if (at().chosen.length) visit({ chosen: [] });
     else silence();
@@ -166,6 +166,7 @@
     // A beat ends where its last hit does not: a kit's hits go on by whole beats.
     duplicate: onChosen('Duplicate', (list) => WaveNotes.duplicate(list, at().chosen, isKit() ? PPQ : step(), length())),
     quantize: onChosen('Quantize', (list) => WaveNotes.quantize(list, at().chosen, step(), length())),
+    sample: () => App.makeSample(),
     octaveDown: () => setOctave(-1),
     octaveUp: () => setOctave(1),
     nextTrack: () => visit({ track: WaveCompose.beside(song().tracks, at().track, 1) }),
@@ -268,6 +269,7 @@
     cancelDrag();
     closeNoteBox();
     App.closePointBox();
+    App.closeMergeBox();
     App.finish();
     App.releaseAll();
   }

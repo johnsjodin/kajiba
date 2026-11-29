@@ -6,7 +6,7 @@
 
   const App = WaveApp;
   const { $, WAYS, state, setStatus, showItems, write, titled, cutName, make, choose, arrows, reveal, sortable, colour, dpr, drawKeys, litKeys, song, at, track, isKit, visit, changeSong, pad, chosen,
-    endTurn, showCards, soundById, noteOn, noteOff, dropSlide, silence, ICONS, nameField } = App;
+    endTurn, showCards, soundById, noteOn, noteOff, dropSlide, silence, iconOf, nameField } = App;
 
   const MOUSE = 1001; // the id of the note the mouse plays here (the grid's is 1000)
 
@@ -218,13 +218,13 @@
   });
 
   function showTrack() {
-    const now = JSON.stringify(song().tracks.map((one) => [one.id, one.name, one.kind])), { kind, name, colour: number, mix } = track();
+    const now = JSON.stringify(song().tracks.map((one) => [one.id, one.name, one.kind])), { name, colour: number, mix } = track();
     if (now !== listed) {
       listed = now;
       tracks.replaceChildren(...song().tracks.map((one) => new Option(one.name + ' (' + WaveSong.KINDS[one.kind] + ')', String(one.id))));
     }
     tracks.value = String(at().track);
-    $('sound-track-icon').className = 'ic ' + ICONS[kind];
+    $('sound-track-icon').className = iconOf(track());
     $('btn-sound-solo').setAttribute('aria-pressed', String(!!mix.solo));
     titled(tracks, name + '. The track whose sound is shown. It is the one you play');
     for (const id of ['instrument', 'sound-tools']) $(id).style.setProperty('--track', `var(--track-${number})`);

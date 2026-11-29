@@ -310,7 +310,7 @@
       openPointBox();
     },
   };
-  for (const name of ['shorter', 'longer', 'selectAll', 'copy', 'cut', 'paste', 'duplicate', 'quantize']) CURVE_DOES[name] = () => setStatus('That is for notes, and the keyboard is in the automation lane. F6 goes to the notes.');
+  for (const name of ['shorter', 'longer', 'selectAll', 'copy', 'cut', 'paste', 'duplicate', 'quantize', 'sample']) CURVE_DOES[name] = () => setStatus('That is for notes, and the keyboard is in the automation lane. F6 goes to the notes.');
 
   // Gives whether the key was for the curve.
   function curveKey(act) {

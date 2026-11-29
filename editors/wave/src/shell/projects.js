@@ -318,6 +318,7 @@
     const { song, next } = WaveParts.beside(work.song, saved.nextId, WaveSounds.LAST_ID / 2);
     if (song !== work.song) work.song = work.savedSong = work.storedSong.song = song;
     work.nextId = next;
+    App.knowMade(work);
     work.shown = work.sounds.find((s) => s.id === saved.shown) || work.shown;
     work.marked = WaveSounds.mark(work.sounds);
     return { work, problems };

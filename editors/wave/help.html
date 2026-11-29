@@ -48,6 +48,7 @@
         <li><a href="#ref-record">Recording and the grid</a></li>
         <li><a href="#ref-notes">The chosen notes</a></li>
         <li><a href="#ref-automation">Automation</a></li>
+        <li><a href="#ref-pack">Make sample and Merge tracks</a></li>
         <li><a href="#ref-lists">Tracks, patterns and the song</a></li>
         <li><a href="#ref-pattern">Pattern</a></li>
         <li><a href="#ref-track">Track</a></li>
@@ -539,6 +540,21 @@
   <dd>Closes the lane, as does the button in the head of the wide lane. The curves stay, and are still played.</dd>
 </dl>
 
+<h3 id="ref-pack">Make sample and Merge tracks</h3>
+<p>Both turn notes into recorded sounds, on a new <b>sampler track</b> that plays them. The sound is what you heard before Master: with the track's effects, what it sends to the returns, its curves, and what rings out after the last note. So the song sounds the same, but now you can play it at another pitch, backwards, or with another filter. The sounds are among the project's sounds, and can be changed in Edit. A note that plays one has its wave in it.</p>
+<p><b>The notes are kept.</b> In the list of tracks it says what each was made from. <span class="ui">Unpack</span>, the four arrows in its row, brings that back and takes away the sound. If the new track has notes of its own, it stays with them. Notes that became a sample go back to their own track, or to one of their own if it is not there any more. If you remove the new track, what it was made from goes with it. Each is one step for <kbd>Ctrl</kbd>+<kbd>Z</kbd>.</p>
+<p><b>When something it was made with is changed</b>, such as the tempo, the swing, or a return it sends to, the track says <span class="ui">Out of date</span>. It still plays the sound as it was made, so it may not fit any more. <span class="ui">Update</span>, the round arrow in its row, makes the sound again. What you have set for it stays, and so do its notes. A sound you have changed in Edit is not lost: it stays among the sounds, but the track plays the new one.</p>
+<p><kbd>Escape</kbd> stops it while it works, and then nothing has changed. It is not exactly as it was in a few cases. A drive or a compressor works on everything that goes through it at once, so it becomes a little different when only some of it is made into a sound. Wave says so when there is one, in the track when you choose some of its notes, or on a return that it sends to. And what moves by itself all through the song, such as a chorus or an LFO, starts over in each sound.</p>
+<dl class="ref">
+  <dt data-for="btn-note-sample">Make sample</dt>
+  <dd>Makes the chosen notes one sound (<kbd>Ctrl</kbd>+<kbd>M</kbd>, or the button with a wave above the wide lane). When none are chosen, it is all of the track's notes in the pattern. The new track plays it with one note, where the first of them was. It works for a drum kit's hits too.
+    <p class="example"><b>Example:</b> a tune that goes backwards. Draw a few notes in a synth, press <kbd>Ctrl</kbd>+<kbd>M</kbd>, and <kbd>F4</kbd> for Sound. Tick <span class="ui">Reverse</span>, and press <kbd>Space</kbd>. Press <kbd>F3</kbd>, and click a key further to the right to put in a note that plays it higher and faster.</p></dd>
+
+  <dt data-for="btn-merge btn-merge-tracks btn-merge-cancel">Merge tracks, Merge, Cancel</dt>
+  <dd>The button with the arrows that meet opens a box. Tick the tracks, and click <span class="ui">Merge</span>. They become one track, which plays one sound for each pattern. Patterns where they are the same share one. Each sound has its own key. Muted tracks are heard in it too, and the box says so.
+    <p class="example"><b>Example:</b> four tracks make the chords of a song, and they are finished. Merge them: they take one lane instead of four, and are lighter to play. When you want to change a chord, click <span class="ui">Unpack</span>.</p></dd>
+</dl>
+
 <h3 id="ref-lists">Tracks, patterns and the song</h3>
 <p>To the left of the lanes are three lists. Click a row to choose it. With the keyboard, <kbd>Tab</kbd> goes to a list and the arrows go through it. The eye in a track's row hides its lane. A hidden track is still heard, and has a lane while it is chosen.</p>
 <dl class="ref">
@@ -665,6 +681,10 @@
   <dt data-for="set-voice-volumeEnvelope-attack set-voice-volumeEnvelope-decay set-voice-volumeEnvelope-sustain set-voice-volumeEnvelope-release set-voice-filterEnvelope-attack set-voice-filterEnvelope-decay set-voice-filterEnvelope-sustain set-voice-filterEnvelope-release">Attack, Decay, Sustain, Release</dt>
   <dd>There are two envelopes: choose <span class="ui">Volume</span> or <span class="ui">Filter</span> above the picture to see one of them. Both go on working. When a key is pressed, the sound rises during <span class="ui">Attack</span> and then falls during <span class="ui">Decay</span> to <span class="ui">Sustain</span>, where it stays while the key is held. When the key is let go, it dies away during <span class="ui">Release</span>. The times are up to 10 seconds. In the picture a time is as wide as its knob is turned, so short times can be seen as well as long ones.
     <p class="example"><b>Example:</b> for a soft pad, set <span class="ui">Attack</span> to 0.5 s and <span class="ui">Release</span> to 1.5 s. For a plucked string, no <span class="ui">Sustain</span> and a <span class="ui">Decay</span> of 0.4 s.</p></dd>
+
+  <dt data-for="set-sampler-whole">Play to the end</dt>
+  <dd>Only for a sampler. Each note plays its whole sound once, however short the note is, as a drum does. <span class="ui">Loop</span> is not used then. It is on for what <a href="#ref-pack">Make sample</a> and Merge make, so that they ring out. Stopping the song stops them.
+    <p class="example"><b>Example:</b> a sampler with a spoken line. Tick it, and one short press of a key says all of it.</p></dd>
 
   <dt data-for="set-track-instrument-lfo-shape set-track-instrument-lfo-rate set-track-instrument-lfo-beats set-track-instrument-lfo-depth set-track-instrument-lfo-sync set-track-instrument-lfo-restart">LFO shape, Rate, Beats, Depth, Sync to tempo, Start with each note</dt>
   <dd>The LFO is a slow wave that moves other controls by itself. Choose its shape, and how far it moves things with <span class="ui">Depth</span>: at 0 % it does nothing. <span class="ui">Rate</span> is how many times it swings in a second. With <span class="ui">Sync to tempo</span> it goes by the song instead, and the knob says how many <span class="ui">Beats</span> one swing takes. It follows the song's place, so it is the same each time. With <span class="ui">Start with each note</span> it starts over when a key is pressed.</dd>
@@ -1085,6 +1105,7 @@
   <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd>, <kbd>Ctrl</kbd>+<kbd>X</kbd>, <kbd>Ctrl</kbd>+<kbd>V</kbd></td><td>Copy or cut the chosen notes, or paste at the playhead. This also works from one track or pattern to another.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>D</kbd></td><td>Put a copy of the chosen notes right after them. Drum hits go on by whole beats, so that a copied bar starts on the next bar.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>Q</kbd></td><td>Move the chosen notes to the nearest rows.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>M</kbd></td><td>Make the chosen notes a sample, or all of the track's in the pattern when none are chosen.</td></tr>
   <tr><td><kbd>PageUp</kbd>, <kbd>PageDown</kbd></td><td>The letters play an octave higher or lower.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>Tab</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd></td><td>The next track, or the one before.</td></tr>
   <tr><td><kbd>+</kbd>, <kbd>=</kbd>, <kbd>-</kbd></td><td>More or fewer rows per beat.</td></tr>
@@ -1111,7 +1132,7 @@
 <h2 id="limits">Limits</h2>
 <ul>
   <li><b>The sounds in the tabs are not heard together in Edit.</b> In a song, samplers and drum kits can play any number of them. In Edit, two can be laid on top of each other with Mix in file, but they then become one.</li>
-  <li><b>A song</b> can have 32 tracks, 200 patterns, 1000 places, 5000 notes for a track in a pattern, and 200,000 notes in all. It can have 8 effects after each other and 96 in all, and automation curves for 256 settings, with 20,000 points in all. A synth or a sampler plays at most 16 notes at once, and a drum kit 24 hits. A kit can have 64 drums, and a sampler 128 sounds. All the kits in a song can have 512 drums together, and all its samplers 512 sounds. A song with a great many tracks may be too heavy to play live, but Render still makes it right.</li>
+  <li><b>A song</b> can have 32 tracks, 200 patterns, 1000 places, 5000 notes for a track in a pattern, and 200,000 notes in all. It can have 8 effects after each other and 96 in all, and automation curves for 256 settings, with 20,000 points in all. It can keep 64 tracks that others were made from, and they count in the other limits, but not among the 32. A synth or a sampler plays at most 16 notes at once, and a drum kit 24 hits. A kit can have 64 drums, and a sampler 128 sounds. All the kits in a song can have 512 drums together, and all its samplers 512 sounds. A song with a great many tracks may be too heavy to play live, but Render still makes it right.</li>
   <li><b>Nothing is saved by itself.</b> Leaving Wave empties it, and the undo steps with it; it asks first when there are changes that were neither saved nor exported. <span class="ui">Save project</span> keeps the sounds and the song, not the undo steps. A song counts as saved only when the project is: rendering it does not. In a project, a sound that was added or closed counts as a change too.</li>
   <li><b>Louder than full is cut.</b> Inside the editor a wave can grow past the edges of its lane. An exported file cannot hold that: what sticks out is cut flat and sounds harsh. <span class="ui">Normalize</span> before exporting brings it back.</li>
   <li><b>WAV is always 16 bit</b>, at the sample rate the sound has in the editor.</li>

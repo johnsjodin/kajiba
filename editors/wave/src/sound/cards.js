@@ -202,7 +202,12 @@
       picture(150, () => [valueOf('pad', 'drive'), valueOf('pad', 'driveMix')], () => ({ curve: WaveCurves.driveCurve({ drive: valueOf('pad', 'drive'), driveMix: valueOf('pad', 'driveMix') }, 80), low: -1, filled: false })),
       knobs(knob('pad', 'drive'), knob('pad', 'driveMix'))]],
     envelopes: ['large', 'chart-line', 'Envelopes', 'moves Volume, Filter', 'How the sound, and what moves its filter, rises when a key is pressed and falls when it is let go',
-      () => either({ volume: ['Volume', 'The envelope of the volume'], filter: ['Filter', 'The envelope that Envelope in Filter uses'] }, { volume: envelope('volumeEnvelope'), filter: envelope('filterEnvelope') })],
+      () => {
+        // A sampler can play its sounds to their ends. (A synth has none.)
+        const whole = settingRow('beside', tick('sampler', 'whole'));
+        onShow(() => { whole.hidden = App.track().kind !== 'sampler'; });
+        return [...either({ volume: ['Volume', 'The envelope of the volume'], filter: ['Filter', 'The envelope that Envelope in Filter uses'] }, { volume: envelope('volumeEnvelope'), filter: envelope('filterEnvelope') }), whole];
+      }],
     lfo: ['', 'wave-sine', 'LFO', 'moves what is pressed', 'A slow wave that moves other controls by itself', () => {
       const rate = knob('track', 'instrument.lfo.rate', { small: true }), beats = knob('track', 'instrument.lfo.beats', { small: true });
       onShow(() => { rate.hidden = lfo('sync'); beats.hidden = !lfo('sync'); });

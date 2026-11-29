@@ -34,6 +34,8 @@
     const part = partOf(track), { [track.id]: old, ...rest } = pattern[part];
     return old === list ? pattern : { ...pattern, [part]: list.length ? { ...rest, [track.id]: list } : rest };
   };
+  // A track that knows nothing of what it was made from.
+  const plain = (track) => Object.fromEntries(Object.entries(track).filter(([key]) => key !== 'packed'));
   const insert = (list, at, ...more) => [...list.slice(0, at), ...more, ...list.slice(at)];
 
   // ---------- making one
@@ -63,7 +65,7 @@
     Song.roomForPads(song, padsOf(source).length);
     if (countOf(song) + source.effects.length > MOST.allEffects) throw new Error(TOO_MANY.all);
     const made = addHolder(song, song.tracks.indexOf(source) + 1, source.name + ' sample', 'notes'), id = newId(made.song);
-    const { packed, ...copied } = source, copy = { ...copied, id, in: made.id, from: track };
+    const copy = { ...plain(source), id, in: made.id, from: track };
     const patterns = made.song.patterns.map((one) => {
       if (one.id !== pattern) return one;
       const next = withList(withList(one, source, left), copy, taken), curves = one.automation[track];
@@ -240,10 +242,9 @@
     const isGiven = (note) => made.some(({ start, key }) => note.start === start && note.key === key);
     let patterns = song.patterns.map((one) => (list.some((each) => listIn(one, each).length) ? withList(one, track, listIn(one, track).filter((note) => !isGiven(note))) : one));
     const notes = patterns.reduce((sum, one) => sum + listIn(one, track).length, 0), stays = notes > 0;
-    const { packed, ...plain } = track;
     const home = of === 'notes' && list.length === 1 ? trackOf(song, list[0].from) : null, drums = home ? new Set(padsOf(home).map((pad) => pad.id)) : null;
     const fits = home && home.id !== id && home.kind === list[0].kind && patterns.every((one) => listIn(one, list[0]).every((note) => home.kind !== 'drums' || drums.has(note.pad)));
-    let tracks = insert(song.tracks.filter((one) => one !== track), place, ...(stays ? [plain] : []));
+    let tracks = insert(song.tracks.filter((one) => one !== track), place, ...(stays ? [plain(track)] : []));
     if (fits) {
       patterns = patterns.map((one) => withoutTracks(withList(one, home, [...listIn(one, home), ...listIn(one, list[0])]), [list[0].id]));
       if (patterns.some((one) => listIn(one, home).length > Song.MOST_NOTES)) throw new Error('A track can have ' + Song.MOST_NOTES + ' notes in a pattern.');

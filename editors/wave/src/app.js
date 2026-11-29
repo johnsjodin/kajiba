@@ -4,7 +4,7 @@
   'use strict';
 
   const {
-    $, MENUS, kajiba, keys, setMode, usedMouse, leaveMenu, isText, COMPOSE_DOES, escapeCompose, SOUND_DOES, escapeSound, MIX_DOES, escapeMix, cancelRender, toggleSong, silence, state, project, setStatus, unsaved, len, place, selectBetween, setDoc, undo,
+    $, MENUS, kajiba, keys, setMode, usedMouse, leaveMenu, isText, COMPOSE_DOES, escapeCompose, SOUND_DOES, escapeSound, MIX_DOES, escapeMix, stopJob, toggleSong, silence, state, project, setStatus, unsaved, len, place, selectBetween, setDoc, undo,
     redo, wrap, zoomFit, zoomTo, zoomStep, resizeCanvas, draw, goTo, selectTo, moveCursor, stop, play, toStart,
     loadFiles, openFile, setMix, encodeMp3, build, exportAs, updateUi, deleteSelection, buildPieces, stepSound, closeSound, saveProject,
     openProject, live, showNow,
@@ -171,11 +171,11 @@
     }
   });
 
-  // Escape stops a render, or closes an open menu and puts the focus back on its button. With none, it
+  // Escape stops what is being rendered, or closes an open menu and puts the focus back on its button. With none, it
   // silences the song. In Compose it first lets go of what else there is.
   window.addEventListener('keydown', (ev) => {
     if (Keys.action(keys(), ev) !== 'closeMenu' || inDialog(ev)) return;
-    if (cancelRender()) return;
+    if (stopJob()) return;
     const open = MENUS.map($).find((m) => m.open);
     if (!open) {
       ESCAPES[state.mode]();

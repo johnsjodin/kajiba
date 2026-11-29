@@ -255,6 +255,8 @@ footer.error { color: #ff8f8f; }
 #track-list .pick { padding: 5px 4px 5px 14px; }
 #track-list .name { display: flex; flex-direction: column; line-height: 1.25; }
 #track-list .show { width: 34px; flex: none; align-self: stretch; color: var(--muted); }
+#track-list .update { color: var(--cursor); }
+#track-list [hidden] { display: none; }
 #track-list li.unshown .name { color: var(--muted); }
 #pattern-list .pick { height: 30px; }
 .list.grow ol { flex: 1; align-content: start; }
@@ -304,7 +306,7 @@ label.curved::before { left: -9px; top: calc(50% - 3px); }
 /* A value as long as any, so that the slider stays where it is. */
 .lane-head .quick .said:last-child { min-width: 8ch; font-variant-numeric: tabular-nums; }
 .lane-head .quick label { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; color: var(--muted); font-size: 12px; }
-.lane-head:not(.wide) .automate, .lane-head:not(.wide) .keys, .lane-head:not(.wide) .octave, .lane-head:not(.wide) .main, .lane-head:not(.wide) .quick .said { display: none; }
+.lane-head:not(.wide) .automate, .lane-head:not(.wide) .sample, .lane-head:not(.wide) .keys, .lane-head:not(.wide) .octave, .lane-head:not(.wide) .main, .lane-head:not(.wide) .quick .said { display: none; }
 .lane-head:not(.wide) .quick { gap: 2px; }
 .lane-head.wide .quick { padding-left: 7px; } /* for the dot of the first one */
 .lane-head.tiny .volume { display: none; }
@@ -327,6 +329,14 @@ label.curved::before { left: -9px; top: calc(50% - 3px); }
 #curve:focus-visible { outline: none; } /* it is drawn (curve.js) */
 
 .small-box { position: absolute; width: 250px; padding: 10px; z-index: 3; background: var(--panel-2); box-shadow: 0 0 0 1px var(--control-border), 0 6px 18px rgba(0, 0, 0, 0.5); }
+#merge-box { top: 46px; left: 8px; padding: 10px; }
+#merge-list { max-height: 420px; margin: 8px 0; padding: 0; overflow-y: auto; list-style: none; }
+#merge-list li { box-shadow: inset 3px 0 0 var(--track); }
+#merge-list label { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px; }
+#merge-list li:hover { background: var(--hover); }
+#merge-list input { flex: none; margin: 0; }
+#merge-list input:focus-visible { outline-offset: 2px; }
+#merge-note { min-height: 40px; margin: 0 0 8px; overflow-wrap: anywhere; }
 #point-box { display: flex; flex-direction: column; gap: 8px; }
 #point-box .row { justify-content: space-between; }
 #btn-point-done { align-self: flex-start; }
@@ -447,6 +457,9 @@ label.curved::before { left: -9px; top: calc(50% - 3px); }
 .vowels { display: flex; justify-content: space-between; }
 .vowels button { width: 40px; padding: 0; background: none; border: 0; color: var(--muted); font-size: 17px; font-weight: 700; }
 .vowels button[aria-pressed="true"], .vowels button[aria-pressed="true"]:hover:not(:disabled) { background: none; box-shadow: inset 0 -3px 0 var(--track); color: var(--track); filter: none; }
+/* To the right of what comes before it, where there is room. */
+.beside { position: relative; height: 0; }
+.beside label { position: absolute; right: 0; bottom: 30px; }
 .lfo { display: flex; align-items: flex-start; gap: 16px; padding-top: 4px; }
 .lfo-more { flex: 1; min-width: 0; }
 .moves { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; }

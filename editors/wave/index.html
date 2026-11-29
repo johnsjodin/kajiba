@@ -39,6 +39,7 @@
         <button id="btn-note-delete" class="menu-item" data-mode="compose" data-key="Delete" title="Remove the chosen notes (Delete)" hidden>Delete notes</button>
         <button id="btn-note-all" class="menu-item" data-mode="compose" data-key="Ctrl+A" title="Choose all of the track's notes in the pattern (Ctrl+A)" hidden>Choose all notes</button>
         <button id="btn-note-quantize" class="menu-item" data-mode="compose" data-key="Ctrl+Q" title="Move the chosen notes to the nearest rows (Ctrl+Q)" hidden>Quantize notes</button>
+        <button id="btn-note-sample" class="menu-item" data-mode="compose" data-key="Ctrl+M" title="Make the chosen notes one sound and one note, on a track of its own, or all of the track's in the pattern when none are chosen. The notes are kept, so it can be unpacked (Ctrl+M)" hidden>Make sample</button>
         <button id="btn-note-settings" class="menu-item" data-mode="compose" data-key="Enter" title="The length, strength, slide and repeat of the chosen notes. A double-click on a note opens them too (Enter)" hidden>Note settings</button>
       </div>
     </details>
@@ -432,6 +433,7 @@
         <button id="btn-add-synth" class="ic-only ic-wave-sawtooth" title="Add a synth: every sound is calculated">Add synth</button>
         <button id="btn-add-sampler" class="ic-only ic-piano-keys" title="Add a sampler: it plays sounds from the project at any pitch">Add sampler</button>
         <button id="btn-add-drums" class="ic-only ic-metronome" title="Add a drum kit: ten drums to start with, and each can be a calculated sound or one from the project">Add drum kit</button>
+        <button id="btn-merge" class="ic-only ic-arrows-merge" aria-haspopup="dialog" aria-expanded="false" title="Merge tracks: those you choose become one sound for each pattern, on one track. They are kept, so it can be unpacked">Merge tracks</button>
       </div>
       <ul id="track-list"></ul>
     </section>
@@ -471,6 +473,12 @@
     </div>
     <p id="grid-text" class="unseen" aria-live="polite"></p>
     <p id="curve-text" class="unseen" aria-live="polite"></p>
+    <div id="merge-box" class="small-box" role="group" aria-labelledby="merge-name" hidden>
+      <p id="merge-name" class="group-label">Merge tracks</p>
+      <ul id="merge-list" title="The tracks to merge, with their effects and all their patterns"></ul>
+      <p id="merge-note" class="note"></p>
+      <div class="row"><button id="btn-merge-tracks" class="primary" title="Make them one track, which plays one sound for each pattern">Merge</button><button id="btn-merge-cancel" title="Close this box and change nothing">Cancel</button></div>
+    </div>
     <div id="point-box" class="small-box" role="group" aria-labelledby="point-name" hidden>
       <p id="point-name" class="group-label"></p>
       <label title="What the setting is at this point, with its unit, such as 500 Hz or 70 ms">Value <input id="point-value" type="text" maxlength="40" autocomplete="off" spellcheck="false"></label>
@@ -646,6 +654,7 @@
 <script src="src/shell/pick.js"></script>
 <script src="src/shell/modes.js"></script>
 <script src="src/shell/listen.js"></script>
+<script src="src/shell/job.js"></script>
 <script src="src/edit/doc.js"></script>
 <script src="src/edit/screen.js"></script>
 <script src="src/edit/player.js"></script>
@@ -664,6 +673,7 @@
 <script src="src/compose/curve.js"></script>
 <script src="src/compose/mouse.js"></script>
 <script src="src/compose/commands.js"></script>
+<script src="src/compose/pack.js"></script>
 <script src="src/sound/controls.js"></script>
 <script src="src/sound/source.js"></script>
 <script src="src/sound/cards.js"></script>
