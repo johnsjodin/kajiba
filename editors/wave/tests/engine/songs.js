@@ -102,6 +102,17 @@ function worstRecordedSong({ bars = 8 } = {}) {
   return { song: s, sounds };
 }
 
+// As many drums as there can be, in eight kits, of which one plays: there is much to send when something is changed.
+function largeKits() {
+  const s = song(Array.from({ length: 8 }, (_, k) => {
+    const one = track(k + 1, { mix: { volume: -6 } });
+    return { ...one, kind: 'drums', instrument: { drums: { pads: Array.from({ length: 64 }, (__, i) => ({ id: i + 1 })) } } };
+  }), {}, { master: { ...strip(), limiter: { on: true, ceiling: -1 } } });
+  s.patterns[0].bars = 4;
+  s.patterns[0].hits = { 1: Array.from({ length: 64 }, (_, i) => ({ start: (i * PPQ) / 4, length: 1, pad: (i % 64) + 1, strength: 0.5 })) };
+  return s;
+}
+
 // The ids of all the settings in a track that can have a curve (automation.js).
 function automatable(track) {
   const ids = [];
@@ -159,4 +170,4 @@ function recordedSong(more = {}) {
   return { song: base, sounds };
 }
 
-module.exports = { track, strip, song, bigSong, worstSong, worstRecordedSong, recordedSong, automatable, withCurves };
+module.exports = { track, strip, song, bigSong, worstSong, worstRecordedSong, largeKits, recordedSong, automatable, withCurves };
