@@ -90,7 +90,7 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   - **Inspelade ljud** görs klara i Workern (`recorded.js`, `prepare`) innan ljudtråden får dem, i flera storlekar.
 - `vendor/lame.min.js`: lamejs 1.2.1 (LGPL-3.0) för MP3. Enda beroendet; exporterar inget i node.
 - `index.html` laddar skripten i beroendeordning; `tests/scripts.test.js` kollar att varje fil i `src/`
-  laddas och efter det den använder.
+  laddas och efter det den använder (varje `need(...)` läses ur koden).
 
 ## Regler
 
@@ -147,6 +147,8 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
 - **En kopia av ett spår** (Make sample) har kopior av allt som ligger bakom det, och renderas med originalets id (`from || id`). Ett test av Update mäter när slagen kommer, inte
   vad som sägs.
 - **Fokus efter ett kommando** som gömmer eller stänger av det som hade det: `giveFocus(...)` efter `showNow()`, bara för tangentbordet. `runJob` gör det själv (`then`).
+- **Ett element som sätts in på nytt i sidan tappar både fokus och musen som drar det.** `showItems` tar därför bort det som försvinner först.
+- **En SoundFont känns igen på sitt innehåll** (`print`), aldrig på filens namn.
 - **Fyllda knappar** har en egen fokusram, och `tests/focus.e2e.test.js` hittar dem i alla lägen och räknar bildpunkter. En ny vy eller ruta med en sådan knapp läggs till där.
 - **Ett e2e-test av ett exempel i hjälpen gör exakt stegen som står där**, inte ett till.
 - **`takeTyped()` ger falskt när något skrivet inte gick att använda.** Det som beror på en ruta stannar då.

@@ -619,6 +619,7 @@ test('what is made from notes and tracks, in the real app', async (t) => {
     await page.keyboard.press('F4');
     await now();
     await page.check('#set-zone-reverse');
+    await now(); // what is clicked lets go of the keyboard right after the click: Space was faster than that 9 times of 60
     await play();
     await page.keyboard.press('Space');
     await page.keyboard.press('F3');
