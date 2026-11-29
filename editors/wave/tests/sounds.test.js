@@ -168,6 +168,13 @@ test('the sounds that came with a preset are open as long as the song has them, 
   // But not one that is away.
   const c = make(4), d = make(5), away = { sounds: [own], brought: new Map([c, d].map((sound) => [sound.id, { sound, doc: sound.doc }])) };
   assert.deepEqual(of(Sounds.settle(Sounds.settle(away, ids(), c), ids(4))), [1, 4]);
+  // One that a project has is one's own too.
+  const e = make(6), ofProject = { sounds: [own, e], brought: new Map([[6, { sound: e, doc: e.doc }]]) };
+  e.stored = { project: 'x' };
+  assert.deepEqual([of(Sounds.settle(ofProject, ids())), Sounds.settle(ofProject, ids()).brought.size], [[1, 6], 0]);
+  // There are never more than there can be, also when one comes back.
+  const full = Array.from({ length: Sounds.MOST - 1 }, (_, i) => make(i + 10));
+  assert.equal(Sounds.settle({ sounds: full, brought: away.brought }, ids(4, 5)).sounds.length, Sounds.MOST);
   // Those that are away do not take too much room: the oldest goes first.
   const kept = Sounds.settle(away, ids(), null, 40);
   assert.deepEqual([...kept.brought.keys()], [5]);

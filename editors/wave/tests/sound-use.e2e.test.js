@@ -340,6 +340,9 @@ test('using Sound in the real app', async (t) => {
     await page.mouse.move(box.x + box.width * 0.3, y);
     await page.mouse.down();
     await page.mouse.move(box.x + box.width * 0.5, y);
+    // The keyboard can leave it meanwhile: the click before lets go of it a moment later, and so does going to another window.
+    await page.focus(NOISE);
+    await page.evaluate(() => document.activeElement.blur());
     await page.waitForTimeout(700); // longer than a click is waited for
     assert.equal((await now()).undo, 0, 'it is still going on');
     await page.mouse.move(box.x + box.width * 0.8, y);
@@ -441,16 +444,22 @@ test('using Sound in the real app', async (t) => {
     await page.click('#btn-keys-lower');
     await now();
     assert.equal(await z(), first);
-    // One more than there is room for in a row makes two, and from then on they stay where they are.
+    // One more than there is room for in a row makes two rows, as wide, until there are too many for those: then they
+    // are narrower. Otherwise they stay where they are.
     await open('drums');
     assert.deepEqual(await tile(), one);
     await page.click('#btn-pad-add');
     await now();
-    const two = await tile();
-    for (let i = 0; i < 18; i++) {
+    let two = await tile();
+    assert.equal(two.width, one.width);
+    for (let count = 12; count <= 29; count++) {
       await page.click('#btn-pad-add');
       await now();
-      assert.deepEqual(await tile(), two);
+      if (count === 21) {
+        assert.ok((await tile()).width < two.width);
+        two = { ...two, width: (await tile()).width };
+      }
+      assert.deepEqual(await tile(), two, count + ' drums');
     }
     await page.click('#btn-pad-delete');
     assert.equal(await page.isDisabled('#btn-keys-higher'), true, 'all of them have a key');

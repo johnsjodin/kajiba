@@ -28,6 +28,7 @@
       $(id).classList.toggle('ic-text', mode === 'edit');
       $(id).classList.toggle('ic-only', mode !== 'edit');
     }
+    App.settleSounds();
     App.updateUi();
     if (mode === 'edit') App.resizeCanvas();
     else App.showCompose();
@@ -43,14 +44,25 @@
   const usedMouse = () => byMouse;
 
   // Closes a menu one is done with. The focus goes back to its heading when the keyboard opened it, and in
-  // Compose to the grid when the mouse did: Space then plays.
+  // Compose to the grid when the mouse did: Space then plays. In Sound Space plays then too, also after Alt and the menu's
+  // letter: the focus goes to where it was, unless that was in the menus.
   let menuByMouse = false;
   document.addEventListener('toggle', (ev) => { if (MENUS.includes(ev.target.id) && ev.target.open) menuByMouse = byMouse; }, true);
+  // What had the keyboard before it came to the menus, and whether it came to a heading (with Tab, and not with Alt).
+  let entered = { from: null, isHeading: false };
+  $('menus').addEventListener('focusin', ({ target, relatedTarget: from }) => {
+    if (!$('menus').contains(from)) entered = { from, isHeading: target.matches('summary, a') };
+  });
   function leaveMenu(menu) {
-    const toGrid = menuByMouse && state.mode === 'compose';
     closeMenus();
-    if (toGrid) $('grid').focus();
-    else menu.firstElementChild.focus();
+    if (menuByMouse && state.mode === 'compose') {
+      $('grid').focus();
+    } else if (state.mode !== 'sound' || (!menuByMouse && entered.isHeading)) {
+      menu.firstElementChild.focus();
+    } else {
+      document.activeElement.blur();
+      if (!menuByMouse && entered.from) entered.from.focus();
+    }
   }
 
   for (const mode of MODES) $('mode-' + mode).addEventListener('click', () => setMode(mode));

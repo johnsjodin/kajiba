@@ -91,6 +91,17 @@ test('no panel needs scrolling and the header is one row, with each group open i
         const folds = [...document.querySelectorAll('main details')].filter((d) => !d.closest('#menus') && !d.classList.contains('tool-more'));
         for (const d of folds) d.open = false;
         check('all closed');
+        // The menus are over everything, so what is wider than one of them makes nothing scroll.
+        for (const menu of document.querySelectorAll('#menus > details')) {
+          if (!menu.checkVisibility()) continue;
+          menu.open = true;
+          const panel = menu.querySelector('.menu-panel'), { right, bottom } = panel.getBoundingClientRect();
+          if (bottom > innerHeight) problems.push(menu.id + ' is too high');
+          for (const el of panel.querySelectorAll('*')) {
+            if (el.checkVisibility() && !el.closest('select > *') && el.getBoundingClientRect().right > right + 1) problems.push(menu.id + ': #' + (el.id || el.className || el.tagName) + ' is outside it');
+          }
+          menu.open = false;
+        }
         for (const d of folds) {
           d.open = true;
           check((d.id || d.querySelector('summary').textContent.trim()) + ' open');

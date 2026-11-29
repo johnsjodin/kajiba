@@ -1,15 +1,16 @@
 // Sound's presets: the list to the left, for a synth and a sampler, and the Preset menu, which has the kits too. The
 // rules are in presets.js, and the files are the main process's (main/presets.js).
-/* global WaveApp, WavePresets, WaveProject, WaveSong, WaveSounds, WAV */
+/* global WaveApp, WaveParts, WavePresets, WaveProject, WaveSong, WaveSounds, WAV */
 (function () {
   'use strict';
 
   const App = WaveApp;
-  const { $, state, kajiba, make, write, titled, cutName, setStatus, showItems, choose, arrows, reveal, usedMouse, decode, setDoc, song, track, isKit, changeSong, tryChange, keepSoon, markSong,
-    chosen, soundById } = App;
+  const { $, state, kajiba, make, write, titled, attr, cutName, setStatus, clearError, showItems, choose, arrows, reveal, usedMouse, decode, setDoc, settleSounds, song, track, isKit, changeSong, tryChange, keepSoon,
+    markSong, finish, isHeld, chosen, soundById } = App;
 
-  const list = $('preset-list'), find = $('preset-find'), box = $('preset-name'), kits = $('kit-preset'), menu = $('menu-preset');
+  const list = $('preset-list'), find = $('preset-find'), box = $('preset-name'), kits = $('kit-preset'), menu = $('menu-preset'), gone = $('btn-preset-delete');
   const LONGEST = 60; // characters of a name
+  gone.replaceChildren(make('span', '', { textContent: 'Delete ' }), make('span', '')); // and which
   const HEADING = 'group:'; // before the id of a heading in the list
 
   // ---------- which there are ----------
@@ -48,21 +49,27 @@
 
   // ---------- loading one ----------
 
-  const sameSound = (a, b) => a.sr === b.sr && a.chs.length === b.chs.length && a.chs[0].length === b.chs[0].length && a.chs.every((ch, c) => ch.every((x, i) => x === b.chs[c][i]));
-
   // One's own is read from the disk, so going past it with the arrows does not load it: it is loaded where one stops
   // (or at once with the mouse). If something else is being done by then, it comes after that.
   const PAUSE = 350, AGAIN = 60; // ms
-  let wanted = 0;
+  let wanted = 0, isWaiting = false;
   function want(preset, where) {
+    const later = (ms) => { wanted = setTimeout(go, ms); };
+    function go() {
+      if (state.busy) {
+        later(AGAIN);
+        return;
+      }
+      isWaiting = false;
+      if (state.mode === 'sound' && chosen().track === where) load(preset);
+    }
     clearTimeout(wanted);
-    const go = () => {
-      if (state.busy) wanted = setTimeout(go, AGAIN);
-      else if (state.mode === 'sound' && chosen().track === where) load(preset);
-    };
-    if (preset.mine && !usedMouse()) wanted = setTimeout(go, PAUSE);
+    isWaiting = true;
+    if (preset.mine && !usedMouse()) later(PAUSE);
     else go();
   }
+
+  const already = (name) => setStatus(name + ' is already loaded');
 
   async function load(preset) {
     if (state.busy) return;
@@ -73,41 +80,43 @@
     }
     const instrument = WavePresets.builtIn(kind, preset.id);
     if (track().preset === preset.id && WavePresets.isAs(track(), instrument)) {
-      setStatus('It is as ' + preset.name + ' already');
+      already(preset.name);
       return;
     }
+    if (isHeld()) finish(); // what is being turned is about the old one
     // Going through the list with the arrows is one undo step, as long as one does not stop.
     tryChange('Load preset', (s) => WavePresets.load(s, where, preset.id, instrument), {}, 'preset ' + where);
     keepSoon();
     if (track().preset === preset.id) setStatus('Loaded ' + preset.name);
   }
 
-  // The sounds of one of one's own, in order: [{ n, doc, sound (the one that is open already, or null) }]. What there is
-  // room for is asked before each one is opened, and again when it is. Nothing is added to the work.
-  async function readSounds(kind, name, needed, work) {
-    const out = [];
-    let bytes = 0;
-    const check = (more) => {
-      const refusal = WaveSounds.refusal(work, out.filter(({ sound }) => !sound).length + 1, bytes + more);
-      if (refusal) throw new Error(refusal);
-    };
+  // The sounds of one of one's own, in order: [{ n, doc, sound (the one it is already, or null) }]. It can be one of the
+  // track's own, or another that is open, or one that came with a preset and is away. What there is room for is asked
+  // before each one is opened, and again when it is. Nothing is added to the work.
+  async function readSounds(kind, name, needed, work, where) {
+    const out = [], ofTrack = new Set(WaveParts.soundsOf(WaveSong.trackOf(work.song, where)));
+    const isOpen = (one) => work.sounds.includes(one), away = [...work.brought.values()].map(({ sound }) => sound).filter((one) => !isOpen(one));
+    const all = [...work.sounds.filter(({ doc }) => doc).sort((a, b) => ofTrack.has(b.id) - ofTrack.has(a.id)), ...away];
+    let bytes = 0, count = 0; // of what will be open that is not now
     for (const n of needed) {
       const file = await kajiba.presets.sound(kind, name, n), will = WAV.openBytes(file.buffer);
       if (will === null) throw new Error('its sound ' + n + ' is not one that Wave has saved.');
       // One that is open already needs no more room, but it must be opened to be known again.
       if (!WaveSounds.hasRoomFor(work.sounds, bytes + will)) throw new Error(WaveSounds.NO_ROOM);
-      const doc = await decode(file), sound = work.sounds.find((one) => one.doc && sameSound(one.doc, doc)) || null;
-      const twin = sound ? null : out.find((one) => !one.sound && sameSound(one.doc, doc));
-      if (!sound && !twin) {
-        check(WaveSounds.bytesOf(doc.chs));
+      const doc = await decode(file), sound = all.find((one) => WAV.isSame(one.doc, doc)) || null;
+      const twin = out.find((one) => (sound ? one.sound === sound : !one.sound && WAV.isSame(one.doc, doc)));
+      if (!twin && !(sound && isOpen(sound))) {
         bytes += WaveSounds.bytesOf(doc.chs);
+        count++;
+        const refusal = WaveSounds.refusal(work, count, bytes);
+        if (refusal) throw new Error(refusal);
       }
       out.push({ n, doc: twin ? twin.doc : doc, sound });
     }
     return out;
   }
 
-  // One of one's own, with its sounds. A sound that is open already is used again.
+  // One of one's own, with its sounds. They are in the work as long as the song has them (sounds.js).
   async function loadMine({ id, name }, where, kind) {
     const { work } = state, failed = (err) => setStatus('Could not load ' + name + ': ' + err.message, true);
     let preset = null, read = [];
@@ -117,7 +126,7 @@
     try {
       const { text, sounds } = await kajiba.presets.read(kind, name);
       preset = WavePresets.readText(kind, text, sounds);
-      read = await readSounds(kind, name, preset.needed, work);
+      read = await readSounds(kind, name, preset.needed, work, where);
     } catch (err) {
       failed(err);
       preset = null;
@@ -125,39 +134,59 @@
     state.busy = false;
     App.updateUi();
     if (!preset || state.work !== work || !WaveSong.trackOf(song(), where)) return;
-    const { instrument, names } = preset, added = [], ids = new Map(), byDoc = new Map();
+    const { instrument, names } = preset, before = work.sounds, count = before.length, ids = new Map(), byDoc = new Map();
+    let next = null;
     try {
       WavePresets.load(song(), where, id, instrument); // whether the song has room for it, before anything is added
-      for (const { n, doc, sound: open } of read) {
-        const sound = open || byDoc.get(doc) || setDoc(doc.chs, doc.sr, names[n - 1] || name + '.wav', { show: false });
-        if (!open && !byDoc.has(doc)) {
+      for (const { n, doc, sound: is } of read) {
+        let sound = is || byDoc.get(doc);
+        if (!sound) {
+          sound = setDoc(doc.chs, doc.sr, names[n - 1] || name + '.wav', { show: false });
+          work.brought.set(sound.id, { sound, doc: sound.doc });
           byDoc.set(doc, sound);
-          added.push(sound);
         }
         ids.set(n, sound.id);
       }
+      const here = WavePresets.withSounds(kind, instrument, (n) => ids.get(n) || 0);
+      next = (s) => WavePresets.load(s, where, id, here);
     } catch (err) {
+      settleSounds(); // none of them stay
       failed(err);
       return;
     }
     known.set(keyOf(kind, id), instrument);
     used.add(keyOf(kind, id));
-    const here = WavePresets.withSounds(kind, instrument, (n) => ids.get(n) || 0);
-    if (!changeSong('Load preset', (s) => WavePresets.load(s, where, id, here), { chosen: [], zone: 0 })) return;
-    setStatus('Loaded ' + name + (added.length ? ', and added ' + WaveSong.fewNames(added.map((sound) => sound.name)) + ' to the sounds' : ''));
+    const old = new Set(before.slice(0, count));
+    if (WaveSong.isSame(next(song()), song())) {
+      already(name);
+    } else if (changeSong('Load preset', next, { chosen: [], zone: 0 })) {
+      const added = work.sounds.filter((sound) => !old.has(sound));
+      setStatus('Loaded ' + name + (added.length ? ', and added ' + WaveSong.fewNames(added.map((sound) => sound.name)) + ' to the sounds' : ''));
+    }
+    settleSounds();
   }
 
   // ---------- saving and deleting ----------
 
   const typed = () => WaveProject.fileName(box.value, LONGEST);
+  // Marks the box as wrong, in words too, or as right again.
+  function setWrong(why) {
+    if (why) {
+      setStatus(why, true);
+      box.setAttribute('aria-invalid', 'true');
+      box.focus();
+    } else if (box.hasAttribute('aria-invalid')) {
+      box.removeAttribute('aria-invalid');
+      clearError();
+    }
+  }
   const same = (a, b) => a.toLowerCase() === b.toLowerCase(); // to Windows they are the same folder
 
   async function save() {
     const name = typed(), { track: where } = chosen(), { kind } = track(), { work } = state;
     if (state.busy) return;
     if (!name) {
-      setStatus('Type a name for the preset first.', true);
-      box.focus();
+      setWrong(box.value.trim() ? 'A name needs a letter or a digit.' : 'Type a name for the preset first.');
       return;
     }
     const { data, sounds } = WavePresets.saved(track()), found = sounds.map(soundById);
@@ -178,18 +207,18 @@
       failed = err;
       if (job !== null) kajiba.presets.cancel(job).catch(() => {}); // it may have ended already
     }
-    state.busy = false;
+    await refresh(); // also when it failed: there may be others now, and then the button says so
+    state.busy = false; // not before that: another Enter would save it again
     App.updateUi();
+    showMenu();
     if (failed) {
-      await refresh(); // there may be others now, and then the button says so
-      showMenu();
       setStatus('Could not save the preset: ' + failed.message, true);
       return;
     }
     known.delete(keyOf(kind, WavePresets.ofMine(name)));
     used.add(keyOf(kind, WavePresets.ofMine(name)));
+    find.value = ''; // it may have hidden the new one
     if (state.work === work && WaveSong.trackOf(song(), where)) markSong((s) => WaveSong.changeTrack(s, where, () => ({ preset: WavePresets.ofMine(name) })));
-    await refresh();
     if (menu.open) App.leaveMenu(menu);
     const many = found.length === 1 ? ', with its sound' : found.length ? ', with its ' + found.length + ' sounds' : '';
     setStatus((replaced ? 'Replaced ' : 'Saved ') + name + many + (replaced ? '. The old one is in the Recycle Bin' : '. It is in every project'));
@@ -210,17 +239,27 @@
     return WavePresets.list('drums', mine.drums).find((one) => one.mine && one.id === kits.value) || null;
   }
 
-  async function remove() {
-    const preset = deletable(), { kind } = track();
+  async function remove(preset) {
+    const { kind } = track();
     if (!preset || state.busy) return;
+    let failed = null;
+    state.busy = true; // another press of Delete is not about the next one
+    App.updateUi();
     try {
       await kajiba.presets.remove(kind, preset.name);
+      known.delete(keyOf(kind, preset.id));
     } catch (err) {
-      setStatus('Could not delete ' + preset.name + ': ' + err.message, true);
+      failed = err;
+    }
+    const row = document.activeElement.closest('#preset-list li'), beside = row && [row.nextElementSibling, row.previousElementSibling].find((li) => li && li.querySelector('.pick'));
+    await refresh();
+    state.busy = false;
+    App.updateUi();
+    if (failed) {
+      setStatus('Could not delete ' + preset.name + ': ' + failed.message, true);
       return;
     }
-    known.delete(keyOf(kind, preset.id));
-    await refresh();
+    if (beside) beside.querySelector('.pick').focus(); // it is not loaded
     if (menu.open) App.leaveMenu(menu);
     setStatus('Moved ' + preset.name + ' to the Recycle Bin. What you have made with it stays as it is');
   }
@@ -228,12 +267,15 @@
   // ---------- the list ----------
 
   arrows(list);
+  list.setAttribute('aria-label', 'Presets');
 
   const entries = new Map(); // an id in the list to its preset
+  const headingOf = (group) => 'preset-group-' + group.toLowerCase().replace(/\W+/g, '-');
   function makeRow(id) {
     const li = make('li', '');
     if (id.startsWith(HEADING)) {
       li.className = 'preset-group';
+      li.id = headingOf(id.slice(HEADING.length));
       li.textContent = id.slice(HEADING.length);
       return li;
     }
@@ -241,13 +283,27 @@
     pick.append(make('span', 'name'), make('small', ''));
     pick.addEventListener('click', () => want(entries.get(id), chosen().track));
     li.append(pick);
+    if (!entries.get(id).mine) return li;
+    // The bin is for the mouse. The keyboard has Delete, so that the list has one stop for Tab.
+    const bin = make('button', 'bin ic-only ic-trash', { type: 'button', tabIndex: -1, textContent: 'Delete' });
+    bin.setAttribute('aria-hidden', 'true');
+    bin.addEventListener('click', () => remove(entries.get(id)));
+    li.classList.add('mine');
+    li.append(bin);
+    pick.addEventListener('keydown', (ev) => {
+      if (ev.key !== 'Delete' || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (!ev.repeat) remove(entries.get(id));
+    });
     return li;
   }
 
   // Whether the track is not as its preset any more. (Worked out once for each instrument.)
   let asked = null, answer = false;
+  const presetOf = ({ kind, preset }) => WavePresets.list(kind, mine[kind]).find(({ id }) => id === preset) || null;
   function isChanged() {
-    const one = track(), entry = entries.get(one.preset), instrument = entry ? instrumentOf(one.kind, entry) : null;
+    const one = track(), entry = presetOf(one), instrument = entry ? instrumentOf(one.kind, entry) : null;
     if (!instrument) return false;
     if (!asked || asked[0] !== one.instrument || asked[1] !== instrument) {
       asked = [one.instrument, instrument];
@@ -256,6 +312,7 @@
     return answer;
   }
 
+  let last = null; // what was searched in, and the track's preset
   function showList(kind) {
     const found = WavePresets.list(kind, mine[kind], find.value), rows = [];
     entries.clear();
@@ -264,25 +321,44 @@
       rows.push(preset);
       entries.set(preset.id, preset);
     }
-    const { preset: now } = track(), changed = isChanged(), isShown = entries.has(now);
-    showItems(list, rows, makeRow, (li, { id, name, mine: isMine }, i) => {
-      const [pick] = li.children;
+    const { preset: now } = track(), { track: where } = chosen(), changed = isChanged(), isShown = entries.has(now), isAnother = !last || last.where !== where || last.now !== now;
+    last = { where, now };
+    showItems(list, rows, makeRow, (li, { id, name, group, mine: isMine }, i) => {
+      const [pick, bin] = li.children;
       if (!pick) return;
       cutName(pick.children[0], name);
       write(pick.children[1], id === now && changed ? 'changed' : '');
-      titled(pick, name + (isMine ? ', your own' : '') + ': click to load it. ' + (id === now && changed ? 'The sound has been changed since it was loaded. Loading it again takes that back' : 'Its settings are copied into the track'));
+      const said = id === now && changed, whole = name + (isMine ? ', your own' : '');
+      titled(pick, whole + ': click to load it. ' + (said ? 'The sound has been changed since it was loaded. Loading it again takes that back' : 'Its settings are copied into the track') + (isMine ? '. Delete moves it to the Recycle Bin' : ''));
+      attr(pick, 'aria-label', whole + (said ? ', changed' : ''));
+      attr(pick, 'aria-describedby', headingOf(group));
+      if (bin) titled(bin, 'Move ' + name + ' to the Recycle Bin. The track and your songs stay as they are (Delete, on its row)');
       choose(li, pick, id === now);
       if (!isShown && i === 1) pick.tabIndex = 0; // the first one
     });
+    const words = find.value.trim(), { activeElement: el } = document, row = list.querySelector('.chosen .pick');
     $('preset-none').hidden = found.length > 0;
-    reveal(list, [kind, now].join());
+    write($('preset-none'), `No preset matches "${words}"`);
+    write($('preset-found'), !words ? '' : found.length === 1 ? '1 preset' : (found.length || 'No') + ' presets');
+    reveal(list, [kind, now, words].join());
+    // Undo has gone to another one, and the arrows go on from there. (Not from what will be loaded in a moment.)
+    if (isAnother && row && el !== row && list.contains(el) && !isWaiting && !state.busy) row.focus();
+  }
+
+  // What one searches for is about one kind of track, in one work.
+  let sought = null;
+  function showFind(kind) {
+    if (sought && (sought.kind !== kind || sought.work !== state.work)) find.value = '';
+    sought = { kind, work: state.work };
   }
 
   find.addEventListener('input', () => App.showCompose());
   find.addEventListener('keydown', (ev) => {
     const first = list.querySelector('.pick');
-    if (ev.key === 'ArrowDown' && first) first.focus();
-    else if (ev.key !== 'Escape') return;
+    if (first && (ev.key === 'ArrowDown' || ev.key === 'Enter')) {
+      first.click();
+      first.focus(); // so that one can play it
+    } else if (ev.key !== 'Escape') return;
     else if (find.value) find.value = '';
     else find.blur();
     ev.preventDefault();
@@ -307,17 +383,25 @@
   }
 
   function showMenu() {
-    const { kind } = track(), gone = deletable(), name = typed();
+    const { kind } = track(), own = deletable(), name = typed(), now = presetOf(track());
     $('kit-presets').hidden = kind !== 'drums';
     showKits();
+    titled(kits, (kits.selectedIndex < 0 ? '' : kits.selectedOptions[0].text + '. ') + 'Wave\'s own drum kits, and yours');
+    const [, called, changed] = $('kit-now').children;
+    cutName(called, now ? now.name : 'no preset');
+    write(changed, now && isChanged() ? ', changed' : '');
+    titled($('kit-now'), now ? 'The kit has ' + now.name + (changed.textContent ? ', and has been changed since it was loaded' : '') : 'The kit has no preset, or one that is not here');
     write($('btn-preset-save'), mine[kind].some((one) => same(one, name)) ? 'Replace preset' : 'Save preset');
-    write($('btn-preset-delete'), gone ? 'Delete ' + gone.name : 'Delete preset');
+    cutName(gone.lastElementChild, own ? own.name : 'preset');
+    titled(gone, (own ? 'Move ' + own.name + ' to the Recycle Bin' : 'Move a preset to the Recycle Bin') + ': your own that the track has, or the kit that is picked. Wave\'s own cannot be deleted');
+    attr(gone, 'aria-label', 'Delete ' + (own ? own.name : 'preset'));
     for (const id of ['btn-preset-save', 'btn-kit-load', 'btn-preset-as']) $(id).disabled = state.busy;
-    $('btn-preset-delete').disabled = !gone || state.busy;
+    gone.disabled = !own || state.busy;
   }
 
   // It opens with the name of one's own that the track has, to be replaced.
   menu.addEventListener('toggle', () => {
+    setWrong('');
     if (!menu.open) return;
     const { preset, kind } = track(), own = ownOf(track());
     if (kind === 'drums' && [...kits.options].some((one) => one.value === preset)) kits.value = preset;
@@ -326,7 +410,10 @@
     showMenu();
     refresh(); // another Kajiba may have saved some
   });
-  box.addEventListener('input', showMenu);
+  box.addEventListener('input', () => {
+    setWrong('');
+    showMenu();
+  });
   box.addEventListener('keydown', (ev) => {
     if (ev.key !== 'Enter') return;
     ev.preventDefault();
@@ -334,7 +421,7 @@
   });
   kits.addEventListener('change', showMenu);
   $('btn-preset-save').addEventListener('click', save);
-  $('btn-preset-delete').addEventListener('click', remove);
+  gone.addEventListener('click', () => remove(deletable()));
   $('btn-kit-load').addEventListener('click', async () => {
     const preset = WavePresets.list('drums', mine.drums).find((one) => one.id === kits.value);
     if (!preset) return;
@@ -351,6 +438,7 @@
   function showPresets() {
     const { kind } = track();
     $('presets').hidden = kind === 'drums';
+    showFind(kind);
     if (kind !== 'drums') showList(kind);
     showMenu();
   }

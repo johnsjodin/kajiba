@@ -32,6 +32,7 @@ const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
 const PAIRS = [
   ['text', 'panel', 7], ['text', 'bg', 7], ['text', 'panel-2', 7], ['text', 'select', 7], ['text', 'hover', 7],
   ['muted', 'panel', 7], ['muted', 'panel-2', 7], ['muted', 'bg', 7], ['muted', 'hover', 7], ['muted', 'select', 7],
+  ['text', 'field', 7], ['muted', 'field', 7], // what one types, and what a box says when it is empty
   ['accent', 'panel', 7], // the editor's name and the start page's card names are text in the accent
   ['accent-text', 'accent', 7],
   ['accent', 'panel-2', 3], ['control-border', 'panel', 3], ['control-border', 'bg', 3],
@@ -51,6 +52,16 @@ test('every theme reads at 7:1 for text and 3:1 for edges and accent icons', () 
       assert.ok(r >= min, `${name}: --${fg} on --${bg} is ${r.toFixed(2)}:1, under ${min}:1`);
     }
   }
+});
+
+// The browser's own grey for it is 4.2:1 (UI review 2026-11-29).
+test('what an empty box says has the muted grey, at full strength, on every page', () => {
+  assert.match(fs.readFileSync(path.join(ROOT, 'shared', 'base.css'), 'utf8'), /^::placeholder \{ color: var\(--muted\); opacity: 1; \}/m);
+  const pages = ['launcher', 'editors/bloom', 'editors/cut', 'editors/wave'].map((page) => page + '/index.html');
+  for (const page of pages) assert.match(fs.readFileSync(path.join(ROOT, page), 'utf8'), /shared\/base\.css/, page);
+  const colours = fs.readdirSync(ROOT, { recursive: true }).map((file) => file.replace(/\\/g, '/')).filter((file) => /^(shared|launcher|editors)\/[^.]*\.css$/.test(file))
+    .filter((file) => file !== 'shared/base.css' && /::placeholder/.test(fs.readFileSync(path.join(ROOT, file), 'utf8')));
+  assert.deepEqual(colours, []);
 });
 
 // John, 2026-11-23: the editors have the start page's greys; the colour is only in the details,

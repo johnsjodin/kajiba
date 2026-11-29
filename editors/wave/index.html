@@ -166,8 +166,9 @@
         </div>
         <div id="kit-presets">
           <p class="group-label">Load a kit</p>
+          <p id="kit-now"><span>Now: </span><span></span><span></span></p>
           <div class="row">
-            <label title="Wave's own drum kits, and yours">Kit <select id="kit-preset"></select></label>
+            <label>Kit <select id="kit-preset" title="Wave's own drum kits, and yours"></select></label>
             <button id="btn-kit-load" title="Replace all the kit's drums. Your beat plays the drums with the same names, and no hit is lost">Load kit</button>
           </div>
         </div>
@@ -494,9 +495,10 @@
         <button id="btn-preset-as" class="ic-only ic-floppy-disk" title="Save this sound as a preset of your own, for every project">Save as a preset</button>
       </div>
       <label class="unseen" for="preset-find">Find a preset</label>
-      <div class="pad-name" title="Type a part of a name, or a group such as bass. Escape empties the box"><span class="ic ic-magnifying-glass"></span><input id="preset-find" type="text" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Find a preset"></div>
+      <div class="pad-name" title="Type a part of a name, or a group such as bass. Enter or Down loads the first one, and Escape empties the box"><span class="ic ic-magnifying-glass"></span><input id="preset-find" type="text" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Find a preset"></div>
       <ul id="preset-list"></ul>
-      <p id="preset-none" class="note" hidden>No preset is called that.</p>
+      <p id="preset-none" class="note" hidden></p>
+      <p id="preset-found" class="unseen" role="status"></p>
     </section>
   </aside>
   <aside id="pads" class="panel" aria-label="The kit's drums" hidden>

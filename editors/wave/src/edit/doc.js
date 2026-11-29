@@ -1,5 +1,5 @@
 // Edit: the open sound and its history, and how an edit is made.
-/* global WaveApp, WaveSounds, WavePoints, Sel, DSP, History, View, KajibaProject, Session */
+/* global WaveApp, WaveSounds, WaveParts, WavePoints, Sel, DSP, History, View, KajibaProject, Session */
 (function () {
   'use strict';
 
@@ -69,7 +69,7 @@
     const held = (steps) => DSP.heldBytes(steps.map((s) => s.doc.chs), shown);
     for (const way of ['after', 'before']) {
       const works = [work, work.before && work.before.work, work.after && work.after.work].filter(Boolean);
-      const all = works.flatMap(({ sounds }) => sounds.flatMap((s) => [s, ...History.steps(s.history)])).filter((s) => s.doc);
+      const all = works.flatMap(({ sounds, brought }) => [...brought.values(), ...sounds.flatMap((s) => [s, ...History.steps(s.history)])]).filter((s) => s.doc);
       if (held(all) > UNDO_BYTES) work[way] = null;
     }
     for (const { sound, history } of WaveSounds.fitUndo(work.sounds, held, UNDO_BYTES)) sound.history = history;
@@ -85,11 +85,28 @@
   function showSound(sound) {
     App.stop();
     state.work.shown = sound;
+    settleSounds();
     App.forgetBuffer();
     if (sound.view) App.clampView();
     else App.zoomFit();
     App.updateUi();
     App.draw();
+  }
+
+  // The sounds that came with presets come and go with the song (sounds.js). One that is looked at in Edit stays.
+  function settleSounds() {
+    const { work } = state, before = work.sounds;
+    if (!work.brought.size) return;
+    const { sounds, brought } = WaveSounds.settle(work, new Set(work.song.tracks.flatMap(WaveParts.soundsOf)), state.mode === 'edit' ? work.shown : null);
+    work.brought = brought;
+    if (sounds.length === before.length && sounds.every((sound, i) => sound === before[i])) return;
+    for (const sound of sounds) {
+      if (!before.includes(sound)) sound.name = WaveSounds.freeName(sound.name, sounds.filter((s) => s !== sound).map((s) => s.name)); // its name may have been given to another one
+    }
+    work.sounds = sounds;
+    keepUndoInBudget();
+    if (sounds.includes(work.shown)) App.updateUi();
+    else showSound(sounds[Math.min(Math.max(0, before.indexOf(work.shown)), sounds.length - 1)] || WaveSounds.sound({ limit: UNDO_LIMIT }));
   }
 
   // Adds a sound to the list, last, and shows it in Edit (but not with `show` false, unless there was none).
@@ -226,5 +243,5 @@
   const undo = () => step('back', 'Undo');
   const redo = () => step('forward', 'Redo');
 
-  Object.assign(App, { unsaved, workChanged, pieces, len, range, place, selectBetween, showSound, setDoc, removeSound, showWork, edit, editRange, canSave, canUndo, canRedo, undo, redo });
+  Object.assign(App, { unsaved, workChanged, pieces, len, range, place, selectBetween, showSound, settleSounds, setDoc, removeSound, showWork, edit, editRange, canSave, canUndo, canRedo, undo, redo });
 })();

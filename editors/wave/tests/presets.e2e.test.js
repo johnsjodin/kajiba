@@ -7,6 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const { launch, sizePage } = require('../../../tests/helpers/app.js');
 const soundPage = require('./sound-page.js');
+const presetPage = require('./preset-page.js');
 
 test('presets in the real app', async (t) => {
   const { app, page, errors } = await launch();
@@ -24,18 +25,8 @@ test('presets in the real app', async (t) => {
   await sizePage(app, page);
   const { now, track, at, pads, undoSteps, sound, open, grab } = soundPage(page);
 
-  const rows = () => page.locator('#preset-list .pick [role=img]').evaluateAll((all) => all.map((el) => el.getAttribute('aria-label')));
-  const chosen = () => page.evaluate(() => { const row = document.querySelector('#preset-list .chosen'); return row && [row.querySelector('[role=img]').getAttribute('aria-label'), row.querySelector('small').textContent]; });
-  const row = (name) => page.locator(`#preset-list .pick:has([aria-label="${name}"])`);
-  const status = () => page.textContent('#status');
-  const said = (text) => page.waitForFunction((want) => document.getElementById('status').textContent.startsWith(want), text);
+  const { rows, chosen, row, focused, status, said, steps, saveAs } = presetPage(page);
   const synth = async () => (await track()).instrument.synth;
-  const steps = (n) => page.waitForFunction((want) => window.AudioEditor.state.work.songHistory.undo.length === want, n);
-  const saveAs = async (name) => {
-    await page.keyboard.press('Alt+r');
-    await page.fill('#preset-name', name);
-    await page.keyboard.press('Enter');
-  };
 
   await t.test('a click loads one, it says when the sound has been changed, and another click takes that back', async () => {
     await open('synth');
@@ -53,7 +44,7 @@ test('presets in the real app', async (t) => {
     assert.deepEqual([await chosen(), JSON.stringify(await track()) === acid], [['Acid bass', ''], true]);
     await steps(3);
     await row('Acid bass').click();
-    assert.equal(await status(), 'It is as Acid bass already');
+    assert.equal(await status(), 'Acid bass is already loaded');
     // Undo goes back through them, also in what the list says.
     for (const want of [['Acid bass', 'changed'], ['Acid bass', ''], null]) {
       await page.keyboard.press('Control+Z');
@@ -93,7 +84,7 @@ test('presets in the real app', async (t) => {
     await now();
     assert.deepEqual([await rows(), await page.locator('.preset-group').allTextContents()], [['Sub bass', 'Reese bass', 'Acid bass'], ['Bass']]);
     await page.keyboard.press('ArrowDown');
-    assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Sub bass');
+    assert.equal(await focused(), 'Sub bass');
     await page.fill('#preset-find', 'zzz');
     await now();
     assert.deepEqual([await rows(), await page.isVisible('#preset-none')], [[], true]);
@@ -161,7 +152,7 @@ test('presets in the real app', async (t) => {
     await page.keyboard.press('Alt+r');
     await page.fill('#preset-name', ' .. ');
     await page.keyboard.press('Enter');
-    assert.deepEqual([await status(), (await now()).focus, fs.readdirSync(path.join(saved, 'synth'))], ['Type a name for the preset first.', 'preset-name', []]);
+    assert.deepEqual([await status(), (await now()).focus, fs.readdirSync(path.join(saved, 'synth'))], ['A name needs a letter or a digit.', 'preset-name', []]);
     await page.keyboard.press('Escape');
     for (const [typed, name] of [['..\\..\\up/and: away?', '-..-up-and- away-'], ['con', '_con'], ['Vol. 2', 'Vol. 2'], ['  dots... ', 'dots']]) {
       await saveAs(typed);
@@ -204,10 +195,10 @@ test('presets in the real app', async (t) => {
     assert.deepEqual([await chosen(), await page.textContent('#sound-silent'), (await now()).mode], [['Old tape strings', ''], '', 'sound']);
     await page.keyboard.press('Control+Z');
     await now();
-    assert.deepEqual([(await zones()).length, (await sounds()).length], [0, 3], 'the sounds are still open');
+    assert.deepEqual([(await zones()).length, (await sounds()).length], [0, 1], 'what nothing plays is not kept');
     await row('Old tape strings').click();
-    await page.waitForFunction(() => document.getElementById('status').textContent === 'Loaded Old tape strings');
-    assert.deepEqual([(await zones()).map((zone) => zone.sound), (await sounds()).length], [list.slice(1).map(([id]) => id), 3], 'they are used again');
+    await said('Loaded Old tape strings, and added low.wav, high.wav to the sounds');
+    assert.deepEqual([(await zones()).map((zone) => zone.sound), (await sounds()).length], [list.slice(1).map(([id]) => id), 3], 'they are the same ones again');
     // A kit is another kind, and has none of them.
     await page.click('#btn-previous-track');
     await now();

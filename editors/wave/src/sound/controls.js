@@ -118,9 +118,9 @@
 
   // The value that is typed, or null (and then it says what there can be).
   function typedValue({ turn, said }) {
-    const value = WaveKnobs.parse(turn.knob, box.value, turn.now() === undefined ? turn.usual() : turn.now());
+    const value = WaveKnobs.parse(turn.knob, box.value), unclear = WaveKnobs.unclear(turn.knob, box.value);
     if (value === null && box.value !== said) {
-      setStatus(turn.name + ' can be from ' + WaveKnobs.rangeText(turn.knob) + '.', true);
+      setStatus(unclear ? turn.name + ': type ' + unclear + '.' : turn.name + ' can be from ' + WaveKnobs.rangeText(turn.knob) + '.', true);
       box.setAttribute('aria-invalid', 'true');
     }
     return value;
@@ -135,12 +135,21 @@
     if (mine.back && state.mode === 'sound') mine.back.focus();
   }
 
+  // What Tab stops at, `by` further on than `el`. The box is last, so from there Tab would go to the top of the page.
+  function besides(el, by) {
+    const all = [...document.querySelectorAll('a[href], button, input, select, summary, [tabindex]')]
+      .filter((one) => one === el || (one.tabIndex >= 0 && one !== box && !one.disabled && one.checkVisibility() && !one.closest('[inert]')));
+    return all[all.indexOf(el) + by] || null;
+  }
+
   box.addEventListener('keydown', (ev) => {
-    if (ev.key !== 'Enter' && ev.key !== 'Escape') return;
+    if (!['Enter', 'Escape', 'Tab'].includes(ev.key)) return;
     ev.preventDefault();
     ev.stopPropagation();
-    if (ev.key === 'Enter' && box.value !== typing.said && typedValue(typing) === null) return;
-    endTyped(ev.key === 'Enter');
+    if (ev.key !== 'Escape' && box.value !== typing.said && typedValue(typing) === null) return;
+    const to = ev.key === 'Tab' ? besides($(typing.turn.id), ev.shiftKey ? -1 : 1) : null;
+    if (to) typing.back = to;
+    endTyped(ev.key !== 'Escape');
   });
   box.addEventListener('blur', () => {
     if (typing) typing.back = null; // one has gone somewhere else

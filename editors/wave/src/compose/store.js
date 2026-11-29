@@ -39,10 +39,11 @@
   // the notes, the pattern and the track there were when it began, so it ends before any of them changes.
   // When the song goes on to another pattern by itself, a knob or a slider is turned on (`all` is false).
   let era = 0; // how many times everything has ended
+  const isHeld = () => App.isTurning() || sliding; // a knob or a slider, with the mouse
   function finish(all = true) {
     App.endDrag(true);
     App.endTake();
-    if (!all && (App.isTurning() || sliding)) return;
+    if (!all && isHeld()) return;
     era++;
     App.endTurn(true);
     App.endTyped(true);
@@ -54,7 +55,7 @@
   let sliding = false;
   function onSlide(box, use, keep = keepChange) {
     let began = null;
-    box.addEventListener('pointerdown', () => { began = era; sliding = true; clearTimeout(soon); });
+    box.addEventListener('pointerdown', () => { began = era; sliding = true; });
     box.addEventListener('input', () => {
       if (began === null || began === era) use();
       else App.showCompose(); // it shows what the value is
@@ -83,6 +84,7 @@
   function put(next, change) {
     state.work.at = WaveCompose.settle(next, at(), change);
     state.work.song = next;
+    App.settleSounds();
     App.sendSong();
     App.showCompose();
   }
@@ -119,7 +121,7 @@
       refused(label, err);
       return false;
     }
-    if (next === before.song) return false;
+    if (WaveSong.isSame(next, before.song)) return false;
     clearError(); // not one that this change leads to
     put(next, change);
     keepStep(before);
@@ -148,15 +150,16 @@
     if (!trying) return;
     const { before } = trying;
     trying = null;
-    if (song() !== before.song) keepStep(before);
+    if (!WaveSong.isSame(song(), before.song)) keepStep(before);
+    else if (song() !== before.song) put(before.song); // it has come back to what it was
   }
 
-  // The same when nothing more has been done with it for a while.
+  // The same when nothing more has been done with it for a while. What the mouse still holds is kept when it lets go.
   let soon = 0;
   function keepSoon() {
     const mine = trying;
     clearTimeout(soon);
-    soon = setTimeout(() => { if (trying === mine) keepChange(); }, QUIET);
+    soon = setTimeout(() => { if (trying === mine && !isHeld()) keepChange(); }, QUIET);
   }
 
   // Takes back what has been tried (with `key`, if that is given).
@@ -227,5 +230,5 @@
     return true;
   }
 
-  Object.assign(App, { song, at, step, pattern, track, length, isKit, noteLength, notes, drawnNotes, keyName, counted, followSound, markSong, visit, changeSong, tryChange, keepChange, keepSoon, dropChange, dropSlide, changeNotes, tryNotes, nudgeNotes, finish, onSlide, moveSong });
+  Object.assign(App, { song, at, step, pattern, track, length, isKit, noteLength, notes, drawnNotes, keyName, counted, followSound, markSong, visit, changeSong, tryChange, keepChange, keepSoon, dropChange, dropSlide, changeNotes, tryNotes, nudgeNotes, finish, isHeld, onSlide, moveSong });
 })();

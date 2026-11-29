@@ -171,7 +171,7 @@
         attr(line, 'aria-valuemax', String(size));
         attr(line, 'aria-valuenow', String(now[name]));
         attr(line, 'aria-valuetext', text);
-        titled(line, `${does}: ${text}. Drag it, click where it should be, or use the arrows (with Shift one sample at a time)`);
+        titled(line, `${does}: ${text}. Drag it, click near it, or use the arrows (with Shift one sample at a time)`);
       }
     });
     return box;

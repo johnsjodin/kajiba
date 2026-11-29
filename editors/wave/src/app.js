@@ -155,15 +155,16 @@
 
   // A tick box or a group heading that was clicked with the mouse gives the
   // focus up again, so that Space goes back to play/stop; one reached with Tab keeps it. Outside Edit so does
-  // a button, a slider and a knob, so that Enter, Delete and Page Up are for the notes and the piano (but not in the box
-  // with the notes' strength).
-  const letsGo = (el) => isTickBox(el) || isHeading(el)
-    || (state.mode !== 'edit' && el.matches('button, input[type="range"], [role="slider"]') && !el.closest('#note-box, dialog'));
+  // a button, a slider and a knob, so that Enter, Delete and Page Up are for the notes and the piano. (But not in the box
+  // with the notes' strength, and not a row in one of Sound's lists when that is where the click was (`clicked`): the arrows
+  // go on from it, and have no other use there.)
+  const letsGo = (el, clicked) => isTickBox(el) || isHeading(el)
+    || (state.mode !== 'edit' && el.matches('button, input[type="range"], [role="slider"]') && !el.closest('#note-box, dialog') && !(el.matches('#instrument .pick') && el.closest('ul').contains(clicked)));
   document.addEventListener('click', (ev) => {
     if (ev.detail > 0) {
       setTimeout(() => {
         const el = document.activeElement;
-        if (letsGo(el)) el.blur();
+        if (letsGo(el, ev.target)) el.blur();
       }, 0);
     }
   });

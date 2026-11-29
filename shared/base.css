@@ -51,6 +51,7 @@ button, select, input[inputmode="decimal"], input[type="text"], input[type="colo
 /* A box one types in: darker, with a line under it (3:1 against the panel). */
 input[inputmode="decimal"], input[type="text"] { background: var(--field); border-bottom: 1px solid var(--control-border); }
 select { border-bottom: 1px solid var(--control-border); }
+::placeholder { color: var(--muted); opacity: 1; } /* the browser's own grey is 4.2:1 */
 
 /* A link that stands among buttons and looks like one. */
 a.button {

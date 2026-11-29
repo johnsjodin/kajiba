@@ -138,7 +138,8 @@
   });
   for (const el of [keys, tiles]) for (const what of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(what, () => hear(null));
 
-  // The drums the keys play, as many as there are keys for. A kit with no more than this has one row, and others two.
+  // The drums the keys play, as many as there are keys for: in one row, or in two, which are as wide until
+  // there are too many for them.
   const ONE_ROW = 10;
   arrows(tiles, '.tile');
   function tile(id) {
@@ -162,6 +163,7 @@
   function showTiles() {
     const now = lit(), all = padsOf().map((one, place) => ({ ...one, place })).filter(({ place }) => WaveTyping.labelOfPad(place, at().firstPad));
     tiles.classList.toggle('dense', padsOf().length > ONE_ROW);
+    tiles.classList.toggle('many', padsOf().length > 2 * ONE_ROW);
     const isShown = all.some(({ place }) => place === at().key);
     showItems(tiles, all, tile, (el, { name, place }, i) => {
       const key = WaveTyping.labelOfPad(place, at().firstPad);

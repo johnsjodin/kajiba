@@ -30,17 +30,19 @@
 
   // The sounds that came with presets (`brought`: an id to { sound, doc }) are open as long as the song has something
   // to do with them (`ids`), so that one can listen through presets without keeping all of their sounds. They come
-  // back under the same id, when that is undone. One that has been changed, or is looked at (`seen`), is
-  // one's own from then on. Those that are not open take no more than `most` bytes: the oldest go first.
-  // Gives { sounds, brought }.
+  // back under the same id, when that is undone (if there is room for them). One that has been changed or saved in a
+  // project, or is looked at (`seen`), is one's own from then on. Those that are not open take no more than
+  // `most` bytes: the oldest go first. Gives { sounds, brought }.
   const MOST_AWAY = 256 * 1024 * 1024;
   function settle({ sounds, brought }, ids, seen = null, most = MOST_AWAY) {
     const open = new Set(sounds), left = new Map();
     for (const [id, { sound: one, doc }] of brought) {
-      if (open.has(one) && (one.doc !== doc || one === seen)) continue;
+      if (open.has(one) && (one.doc !== doc || one === seen || one.stored)) continue;
       left.set(id, { sound: one, doc });
-      if (ids.has(id)) open.add(one);
-      else open.delete(one);
+      if (!ids.has(id)) open.delete(one);
+    }
+    for (const [id, { sound: one, doc }] of left) {
+      if (ids.has(id) && !open.has(one) && open.size < MOST && hasRoomFor([...open], bytesOf(doc.chs))) open.add(one);
     }
     const away = [...left].filter(([, { sound: one }]) => !open.has(one));
     let bytes = away.reduce((sum, [, { doc }]) => sum + bytesOf(doc.chs), 0);
