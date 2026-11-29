@@ -52,7 +52,11 @@
       v.size = sizeFor(sound, this.stepOf(zones[what], sound, hz(v.key + Math.max(0, v.slide))));
       v.phase[0] = v.played * this.stepOf(zones[what], sound, hz(v.key));
       v.whole = this.settings.whole;
-      if (v.whole) v.left = Infinity;
+      if (!v.whole) return;
+      v.left = Infinity;
+      // With no attack its very first samples are as they are too: otherwise each voice begins with a short rise.
+      const { start, reverse } = zones[what];
+      if (this.settings.volumeEnvelope.attack === 0 && start === 0 && !reverse && v.played === 0) v.gain = this.loudness * v.strength;
     }
 
     keepSource(v) {

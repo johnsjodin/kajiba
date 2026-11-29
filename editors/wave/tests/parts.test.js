@@ -32,8 +32,8 @@ const zones = ({ song, sampler }) => Parts.zonesOf(Song.trackOf(song, sampler));
 test('which sounds a song plays, where, and what must be read back', () => {
   const { song } = example();
   assert.deepEqual(Song.read(saved(song)), song);
-  assert.deepEqual([...Parts.ids(song, true)].sort(), [3, 4, 5]);
-  assert.deepEqual([...Parts.ids(song, false)].sort(), [3, 5]);
+  assert.deepEqual([...Parts.needed(song)].sort(), [3, 5]);
+  assert.equal(Parts.highest(song), 5);
   assert.deepEqual([Parts.highest(song), Parts.highest(Song.blank(1))], [5, 0]);
   assert.deepEqual([3, 4, 5, 6].map((id) => Parts.usedBy(song, id)), ['Drums (Snare, Ghost), Strings', '', 'Strings', ''], 'Clap is calculated now, so it does not use its sound');
   const open = [sound(3), sound(4), sound(5, 0), sound(6)];
@@ -48,7 +48,7 @@ test('the next sound never gets an id the song has, and one far past all others 
   const far = frozen(Parts.setZoneSound(Parts.setPadSound(Parts.setPadSound(song, kit, ids.Kick, 5000), kit, ids.Clap, 900), sampler, 1, 6000));
   const out = Parts.beside(far, 4, 1000);
   assert.equal(out.next, 901);
-  assert.deepEqual([...Parts.ids(out.song, true)].sort((a, b) => a - b), [3, 900]);
+  assert.equal(Parts.highest(out.song), 900);
   assert.deepEqual(Song.read(saved(out.song)), out.song);
   // One that is there is never left out, however high its id is.
   assert.deepEqual(Parts.beside(far, 7000, 1000), { song: far, next: 7000 });

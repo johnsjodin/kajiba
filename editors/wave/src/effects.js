@@ -143,7 +143,7 @@
   }
 
   // How many effects there are in all of the song.
-  const countOf = (song) => stripsOf(song).reduce((sum, { strip }) => sum + effectsOf(song, strip).length, 0);
+  const countOf = (song) => stripsOf(song).reduce((sum, { strip }) => sum + effectsOf(song, strip).length, song.hidden.reduce((sum, { effects }) => sum + effects.length, 0));
   const TOO_MANY = { one: 'There can be ' + MOST.effects + ' effects after each other.', all: 'A song can have ' + MOST.allEffects + ' effects in all.' };
 
   // A new one, last. Gives { song, id }.

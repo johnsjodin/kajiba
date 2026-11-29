@@ -47,6 +47,20 @@ test('it rings out until it is silent, but is never shorter than the song', () =
   assert.ok(endless.left.length < 4 * BEAT + 61 * RATE, 'it stops after a minute');
 });
 
+test('from a note it is what the whole song has from there, also with swing, to the last that is heard', () => {
+  for (const swing of [0, 0.6]) {
+    const s = { ...song([track(1)], { 1: [[1.25, 0.5, A3], [2, 0.5, A3 + 5]] }), swing }, whole = render(s), part = render(s, { from: 1.25 * 960 });
+    const start = whole.left.findIndex((x) => x !== 0);
+    assert.ok(Math.abs(start - Math.round((swing ? 1.25 + 0.25 * 0.5 * swing : 1.25) * BEAT)) <= 2, String(start / BEAT));
+    const at = start - part.left.findIndex((x) => x !== 0);
+    for (let i = 0; i < part.left.length && at + i < whole.left.length; i++) if (part.left[i] !== whole.left[at + i]) assert.fail('sample ' + i);
+    assert.ok(part.left.length < 2.5 * BEAT && part.left.findIndex((x) => x !== 0) < 3 && peak(part.left, part.left.length - 20) > QUIET / 20);
+  }
+  // What is never heard is still a sound.
+  const none = render(song([track(1, { mix: { volume: -60 } })], { 1: [[1, 1, A3]] }), { from: 960 });
+  assert.ok(none.left.length > 100 && none.left.length < RATE / 10 && peak(none.left) === 0);
+});
+
 test('a loop is as long as the song and repeats without a seam, with its end ringing in its start', () => {
   const s = song([track(1, { synth: { volumeEnvelope: { attack: 0.02, decay: 0.1, sustain: 1, release: 0.3 } } })], { 1: [[0, 0.5, A3], [3, 1, 69]] },
     { tempo: 133.7, returns: { reverb: strip({ effects: [{ id: 1, type: 'reverb', on: true, settings: { mix: 1 } }] }), delay: strip() } });

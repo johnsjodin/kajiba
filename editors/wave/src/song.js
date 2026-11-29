@@ -2,6 +2,10 @@
 // to its tracks, patterns and order. A song is never changed in place: each change gives a new one, and
 // what did not change is the same object, so that undo can keep many of them. What its notes can do is in
 // notes.js, and how its sound is checked in engine/song.js. No browser APIs.
+//
+// `hidden` are the tracks that others were made from (packing.js). Each has `in`, the id of the track it is in (which may
+// be hidden itself), and `from`, the id of the one it is a copy of, or 0. Their notes and automation are in the patterns,
+// as those of the others. Nothing else shows or plays them, but they count where there can only be so many.
 (function (root) {
   'use strict';
 
@@ -16,6 +20,7 @@
   const RATE = 44100;
   const COLOURS = 8; // --track-0 and on (styles.css)
   const MOST_PATTERNS = 200, MOST_NOTES = 5000; // notes of one track in one pattern
+  const MOST_HIDDEN = 64;
   const MOST_IN_ALL = 200000; // notes in a song, so that its file is never too large to open
   const ROOM = 1e6; // when there are no more ids than this left, a song that is opened gets new ones
   const LONGEST = RANGES.song.bars[1] * RANGES.song.beatsPerBar[1] * PPQ; // ticks, of a pattern or a note
@@ -51,6 +56,7 @@
       format: FORMAT, version: VERSION, engine: ENGINE, ppq: PPQ, sampleRate: RATE,
       seed, nextId: 5, tempo: 120, beatsPerBar: 4, swing: 0,
       tracks: [newTrack(1, 'synth', 'Synth', 0)],
+      hidden: [],
       patterns: [newPattern(2, 'Pattern', 4)],
       order: [2],
       ...soundReturns({
@@ -139,6 +145,43 @@
     return out;
   }
 
+  const isId = (id) => Number.isInteger(id) && id >= 1 && id <= MOST.id;
+  const PRINT = /^[0-9a-f]{16}$/; // of what something was made from (packing.js)
+
+  // What a track that was made from others knows about that, or nothing: { of ('notes' or 'tracks'), lift (dB of its volume
+  // that make up for how loud its sounds are kept), made: [{ pattern, sound, start, key (where its note was put), print (of
+  // what the sound was made from), content (of the sound as it was made) }] }.
+  function readPacked(data) {
+    const made = listOf(own(data, 'made')).slice(0, MOST.zones).filter((one) => isId(own(one, 'pattern')) && isId(own(one, 'sound')) && ['print', 'content'].every((name) => typeof own(one, name) === 'string' && PRINT.test(one[name])));
+    const of = own(data, 'of');
+    if (!made.length || (of !== 'notes' && of !== 'tracks')) return {};
+    return {
+      packed: {
+        of, lift: number(own(data, 'lift'), 0, [0, RANGES.mix.volume[1]]),
+        made: made.map((one) => ({ pattern: one.pattern, sound: one.sound, start: whole(own(one, 'start'), 0, [0, LONGEST - 1]), key: whole(own(one, 'key'), 60, RANGES.note.key), print: one.print, content: one.content })),
+      },
+    };
+  }
+
+  // The hidden tracks that are in one that there is, by way of others or not, and the rest with nothing about those that
+  // are not. (So there are none that are only in each other.)
+  function settled(tracks, hidden) {
+    const inside = new Set();
+    const holders = new Set(tracks.filter(({ packed }) => packed).map(({ id }) => id));
+    for (let found = true; found;) {
+      found = false;
+      for (const one of hidden) {
+        if (inside.has(one) || !holders.has(one.in)) continue;
+        inside.add(one);
+        if (one.packed) holders.add(one.id);
+        found = true;
+      }
+    }
+    const kept = hidden.filter((one) => inside.has(one)), full = new Set(kept.map((one) => one.in));
+    const tidy = ({ packed, ...track }) => (packed && full.has(track.id) ? { ...track, packed } : track);
+    return { tracks: tracks.map(tidy), hidden: kept.map(tidy) };
+  }
+
   // What song.json holds, read back and checked: a whole new song, with nothing it should not have. Throws
   // a sentence when it is not a song, is from a newer Wave (so that it is never saved over), or has too
   // much of something.
@@ -146,26 +189,32 @@
     if (own(data, 'format') !== FORMAT) throw new Error('song.json is not a Wave song.');
     const known = (value, newest) => Number.isInteger(value) && value >= 1 && value <= newest;
     if (!known(own(data, 'version'), VERSION) || !known(own(data, 'engine'), ENGINE)) throw new Error('song.json was saved by a newer version of Wave.');
-    const sound = soundOf(data), given = listOf(own(data, 'tracks'));
-    const tracks = sound.tracks.map((track, i) => ({
+    const shown = listOf(own(data, 'tracks')), given = [...shown, ...listOf(own(data, 'hidden'))];
+    if (shown.length > MOST.tracks) throw new Error('The song has more than ' + MOST.tracks + ' tracks.');
+    if (given.length - shown.length > MOST_HIDDEN) throw new Error('The song has more than ' + MOST_HIDDEN + ' tracks that others were made from.');
+    const sound = soundOf({ ...data, tracks: given }, MOST.tracks + MOST_HIDDEN);
+    const all = sound.tracks.map((track, i) => ({
       ...withWords(track, given[i]),
       name: text(own(given[i], 'name'), KINDS[track.kind]),
       colour: whole(own(given[i], 'colour'), i % COLOURS, [0, COLOURS - 1]),
       visible: own(given[i], 'visible') !== false,
       preset: text(own(given[i], 'preset'), ''), // which one its instrument was last loaded from or saved as (presets.js)
+      ...(track.kind === 'sampler' ? readPacked(own(given[i], 'packed')) : {}),
+      ...(i < shown.length ? {} : { in: own(given[i], 'in'), from: isId(own(given[i], 'from')) ? given[i].from : 0 }),
     }));
-    if (!tracks.length) throw new Error('The song has no tracks.');
+    if (!shown.length) throw new Error('The song has no tracks.');
+    const { tracks, hidden } = settled(all.slice(0, shown.length), all.slice(shown.length)), both = [...tracks, ...hidden];
     const patterns = listOf(own(data, 'patterns')), count = { notes: 0, points: 0, curves: new Set() };
     if (!patterns.length) throw new Error('The song has no patterns.');
     if (patterns.length > MOST_PATTERNS) throw new Error('The song has more than ' + MOST_PATTERNS + ' patterns.');
-    const ids = new Set(tracks.map((track) => track.id));
+    const ids = new Set(both.map((track) => track.id));
     const out = {
       format: FORMAT, version: VERSION, engine: ENGINE, ppq: PPQ, sampleRate: RATE,
       seed: sound.seed, nextId: 1, tempo: sound.tempo,
       beatsPerBar: whole(own(data, 'beatsPerBar'), 4, RANGES.song.beatsPerBar),
       swing: number(own(data, 'swing'), 0, RANGES.song.swing),
-      tracks,
-      patterns: patterns.map((pattern) => readPattern(pattern, ids, tracks, count)),
+      tracks, hidden,
+      patterns: patterns.map((pattern) => readPattern(pattern, ids, both, count)),
       order: [],
       returns: sound.returns, master: sound.master,
     };
@@ -173,13 +222,13 @@
     if (order.length > MOST.order) throw new Error('The song is too long: more than ' + MOST.order + ' patterns.');
     out.order = order.filter((id) => out.patterns.some((pattern) => pattern.id === id));
     // An id that has been used is never used again, also when what had it is gone.
-    const strips = [...tracks, out.returns.reverb, out.returns.delay, out.master];
-    const used = [...tracks, ...tracks.flatMap(padsOf), ...out.patterns, ...strips.flatMap((strip) => strip.effects)].map((thing) => thing.id);
+    const strips = [...both, out.returns.reverb, out.returns.delay, out.master];
+    const used = [...both, ...both.flatMap(padsOf), ...out.patterns, ...strips.flatMap((strip) => strip.effects)].map((thing) => thing.id);
     out.nextId = used.reduce((next, id) => Math.max(next, id + 1), whole(own(data, 'nextId'), 1, [1, MOST.id]));
     // Where the ids are nearly used up, everything gets a new one, or what is added could not be saved.
     const song = out.nextId > MOST.id - ROOM ? renumbered(out) : out;
     // A kit always has a pad, as a song always has a track.
-    song.tracks = song.tracks.map((track) => (track.kind === 'drums' && !padsOf(track).length ? withPads(track, [newPad(song.nextId++, 'Drum 1')]) : track));
+    for (const list of ['tracks', 'hidden']) song[list] = song[list].map((track) => (track.kind === 'drums' && !padsOf(track).length ? withPads(track, [newPad(song.nextId++, 'Drum 1')]) : track));
     return song;
   }
 
@@ -187,7 +236,7 @@
   function renumbered(song) {
     let nextId = 1;
     const give = (list) => new Map(list.map(({ id }) => [id, nextId++]));
-    const tracks = give(song.tracks), patterns = give(song.patterns);
+    const both = everyTrack(song), tracks = give(both), patterns = give(song.patterns);
     const effects = new Map(); // for each strip, the old ids to the new
     const strip = (one) => ({
       ...one,
@@ -197,13 +246,16 @@
         return { ...effect, id: nextId++ };
       }),
     });
-    const pads = new Map(song.tracks.map((track) => [track.id, give(padsOf(track))]));
+    const pads = new Map(both.map((track) => [track.id, give(padsOf(track))]));
     const part = (lists, change = (list) => list) => Object.fromEntries(Object.entries(lists).map(([id, list]) => [tracks.get(Number(id)), change(list, Number(id))]));
     const onPads = (hits, id) => hits.map((hit) => ({ ...hit, pad: pads.get(id).get(hit.pad) }));
     const kit = (track) => (track.kind === 'drums' ? withPads(track, padsOf(track).map((pad) => ({ ...pad, id: pads.get(track.id).get(pad.id) }))) : track);
+    const known = ({ packed }) => (packed ? { packed: { ...packed, made: packed.made.map((one) => ({ ...one, pattern: patterns.get(one.pattern) || MOST.id })) } } : {}); // (one that is gone stays gone)
+    const track = (one) => ({ ...strip(kit(one)), id: tracks.get(one.id), ...known(one) });
     const out = {
       ...song,
-      tracks: song.tracks.map((track) => ({ ...strip(kit(track)), id: tracks.get(track.id) })),
+      tracks: song.tracks.map(track),
+      hidden: song.hidden.map((one) => ({ ...track(one), in: tracks.get(one.in), from: tracks.get(one.from) || 0 })),
       patterns: song.patterns.map((p) => ({ ...p, id: patterns.get(p.id), notes: part(p.notes), hits: part(p.hits, onPads), automation: part(p.automation, (curves, id) => renamed(curves, pads.get(id), effects.get(id) || new Map())) })),
       order: song.order.map((id) => patterns.get(id)),
       returns: { reverb: strip(song.returns.reverb), delay: strip(song.returns.delay) },
@@ -223,6 +275,12 @@
   const trackOf = (song, id) => song.tracks.find((track) => track.id === id) || null;
   const patternOf = (song, id) => song.patterns.find((pattern) => pattern.id === id) || null;
   const replace = (list, id, change) => list.map((thing) => (thing.id === id ? { ...thing, ...change(thing) } : thing));
+
+  // The hidden tracks that are in one, and all that are in them in turn.
+  const within = (song, id) => song.hidden.filter((one) => one.in === id);
+  const allWithin = (song, id) => within(song, id).flatMap((one) => [one, ...allWithin(song, one.id)]);
+  // All the tracks, the hidden ones too.
+  const everyTrack = ({ tracks, hidden }) => (hidden.length ? [...tracks, ...hidden] : tracks);
 
   function changeTrack(song, id, change) { return { ...song, tracks: replace(song.tracks, id, change) }; }
   function changePattern(song, id, change) { return { ...song, patterns: replace(song.patterns, id, change) }; }
@@ -256,7 +314,7 @@
   const movePad = (song, id, pad, to) => changePads(song, id, (pads) => moved(pads, pads.findIndex((one) => one.id === pad), to));
 
   function roomForPads(song, more) {
-    if (song.tracks.reduce((sum, track) => sum + padsOf(track).length, more) > MOST.allPads) throw new Error(TOO_MANY.pads);
+    if (everyTrack(song).reduce((sum, track) => sum + padsOf(track).length, more) > MOST.allPads) throw new Error(TOO_MANY.pads);
   }
 
   // A new pad, or a copy of `like`, right after it in the kit (or last). Gives { song, id }.
@@ -286,15 +344,18 @@
     return gone === undefined ? part : rest;
   };
 
-  // Takes a track away, with its notes in every pattern. The last one stays.
+  // Takes a track away, with its notes in every pattern and what it was made from. The last one stays.
   function removeTrack(song, id) {
     if (song.tracks.length < 2) return song;
+    const gone = allWithin(song, id);
     return {
       ...song,
       tracks: song.tracks.filter((track) => track.id !== id),
-      patterns: song.patterns.map((p) => ({ ...p, notes: without(p.notes, id), hits: without(p.hits, id), automation: without(p.automation, id) })),
+      hidden: gone.length ? song.hidden.filter((track) => !gone.includes(track)) : song.hidden,
+      patterns: song.patterns.map((p) => withoutTracks(p, [id, ...gone.map((track) => track.id)])),
     };
   }
+  const withoutTracks = (p, ids) => ids.reduce((q, id) => ({ ...q, notes: without(q.notes, id), hits: without(q.hits, id), automation: without(q.automation, id) }), p);
 
   // Moves one thing in a list to another place.
   function moved(list, from, to) {
@@ -396,8 +457,8 @@
   }
 
   const api = {
-    FORMAT, VERSION, ENGINE, COLOURS, KINDS, LONGEST, LONGEST_NAME, freeName, blank, read,
-    isSame, patternTicks, trackOf, patternOf, changeTrack, changePattern, addTrack, removeTrack, moveTrack, moved, isDrums, padsOf, roomForPads, newId, readInstrument, readEffects, changePads, changePad, addPad, removePad, movePad, addPattern, removePattern, setOrder, notesOf, setNotes, changes, droppedAt, fewNames, silent, text,
+    FORMAT, VERSION, ENGINE, COLOURS, KINDS, LONGEST, LONGEST_NAME, MOST_HIDDEN, MOST_NOTES, freeName, blank, read,
+    isSame, within, allWithin, everyTrack, withoutTracks, patternTicks, trackOf, patternOf, changeTrack, changePattern, addTrack, removeTrack, moveTrack, moved, isDrums, padsOf, roomForPads, newId, readInstrument, readEffects, changePads, changePad, addPad, removePad, movePad, addPattern, removePattern, setOrder, notesOf, setNotes, changes, droppedAt, fewNames, silent, text,
   };
   root.WaveSong = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

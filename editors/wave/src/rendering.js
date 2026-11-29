@@ -14,12 +14,15 @@
 
   const heard = (song) => song.tracks.filter((track) => !track.mix.mute && (track.mix.solo || !song.tracks.some(({ mix }) => mix.solo)));
 
+  // Master as if it were not there.
+  const PLAIN = (song) => ({ effects: [], mix: { volume: 0, pan: 0, mute: false }, limiter: { ...song.master.limiter, on: false } });
+
   // The song with only one of its tracks, with what it sends to the returns, and nothing on Master. (The others would
   // only take time: what a track plays never depends on them.)
   const alone = (song, id) => ({
     ...song,
     tracks: song.tracks.filter((track) => track.id === id).map((track) => ({ ...track, mix: { ...track.mix, mute: false, solo: false } })),
-    master: { effects: [], mix: { volume: 0, pan: 0, mute: false }, limiter: { ...song.master.limiter, on: false } },
+    master: PLAIN(song),
   });
 
   // What is rendered: [{ name, song, order }]. With `each` there is one for each track that is heard, and otherwise one in all.
@@ -101,7 +104,7 @@
     return { short: parts.map(([text]) => text).join('. ') + '.', whole: parts.map(([, text]) => text).join('. ') + '.' };
   }
 
-  const api = { RATE, heard, alone, jobsOf, lengthOf, bytesOf, bytesWhen, overText, together, shared, noteOf };
+  const api = { RATE, TOGETHER, PLAIN, heard, alone, jobsOf, lengthOf, bytesOf, bytesWhen, overText, together, shared, noteOf };
   root.WaveRendering = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

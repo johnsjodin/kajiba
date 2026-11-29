@@ -102,15 +102,20 @@
     const there = way(changes, size), home = way(turned(changes), after);
     const turn = (mine, others) => (song) => {
       if (mine.songs.has(song)) return mine.songs.get(song);
-      const tracks = song.tracks.map((track) => {
+      const after = (track) => {
         if (!mine.tracks.has(track)) {
           const out = trackAfter(track, sound, mine.how, mine.from);
           mine.tracks.set(track, out);
           if (out !== track) others.tracks.set(out, track);
         }
         return mine.tracks.get(track);
-      });
-      const out = tracks.every((track, i) => track === song.tracks[i]) ? song : { ...song, tracks };
+      };
+      const each = (list) => {
+        const out = list.map(after);
+        return out.every((track, i) => track === list[i]) ? list : out;
+      };
+      const tracks = each(song.tracks), hidden = each(song.hidden);
+      const out = tracks === song.tracks && hidden === song.hidden ? song : { ...song, tracks, hidden };
       mine.songs.set(song, out);
       if (out !== song) others.songs.set(out, song);
       return out;

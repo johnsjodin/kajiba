@@ -1,0 +1,288 @@
+'use strict';
+// Make sample and Merge tracks (packing.js), also as the engine plays them.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const Packing = require('../src/packing.js');
+const Song = require('../src/song.js');
+const Parts = require('../src/parts.js');
+const Effects = require('../src/effects.js');
+const Automation = require('../src/automation.js');
+const Points = require('../src/points.js');
+const Fingerprint = require('../src/fingerprint.js');
+const { render } = require('../src/engine/render.js');
+const { MOST } = require('../src/engine/song.js');
+const { rms, peak, dB } = require('./engine/listen.js');
+
+const RATE = 44100;
+const note = (start, key, more = {}) => ({ start, length: 700, key, strength: 0.8, ...more });
+const saved = (song) => Song.read(JSON.parse(JSON.stringify(song)));
+const isWhole = (song, what) => assert.deepEqual(saved(song), song, what || 'it is saved as it is');
+
+// A song with two synths and a kit, with effects, sends, curves, an LFO and swing, in two patterns and a copy of the first.
+function example() {
+  let song = Song.addTrack(Song.addTrack(Song.blank(3), 'synth').song, 'drums').song;
+  const [one, two, kit] = song.tracks.map(({ id }) => id);
+  song = { ...Song.changePattern(song, 2, () => ({ bars: 1, name: 'Verse' })), swing: 0.4, tempo: 130 };
+  song = Song.setNotes(song, 2, one, [note(480, 60), note(720, 67, { strength: 0.5 }), note(1920, 64, { slide: 3 })]);
+  song = Song.setNotes(song, 2, two, [note(960, 48, { length: 1500 })]);
+  song = Song.setNotes(song, 2, kit, [note(0, 0), note(1920, 1), note(1200, 3)]);
+  song = Song.changeTrack(song, one, (track) => ({ sends: { reverb: 0.4, delay: 0.2 }, mix: { ...track.mix, pan: 0.3 }, instrument: { ...track.instrument, lfo: { ...track.instrument.lfo, depth: 0.4 } } }));
+  song = Song.changeTrack(song, kit, () => ({ sends: { reverb: 0.2, delay: 0 } }));
+  song = Effects.add(Effects.add(song, one, 'chorus').song, one, 'eq').song;
+  song = Automation.setPoints(song, 2, one, 'instrument.synth.filter.cutoff', [{ tick: 0, value: 800 }, { tick: 3000, value: 9000 }]);
+  const second = Song.addPattern(song, 2);
+  song = Song.setNotes(Song.changePattern(second.song, second.id, () => ({ name: 'Chorus' })), second.id, one, [note(0, 72), note(960, 76)]);
+  const copy = Song.addPattern(song, 2, true);
+  song = Song.setOrder(copy.song, [2, second.id, copy.id]);
+  return { song, one, two, kit, verse: 2, chorus: second.id, copy: copy.id };
+}
+
+// The page, in short: renders what must be made, as 16-bit sounds, and puts them in the song. `sounds` is a Map of an id to
+// { sr, chs }, which gets the new ones.
+function fill(song, id, sounds) {
+  const printOf = (sound) => (sounds.has(sound) ? Fingerprint.ofSound(sounds.get(sound)) : 'none');
+  const jobs = Packing.jobs(song, id, printOf), given = () => [...sounds].map(([one, doc]) => ({ id: one, ...doc }));
+  const rendered = jobs.map((job) => render(job.song, { order: job.order, from: job.from, sounds: given() }));
+  const { gain, lift } = Packing.gainFor(Math.max(...rendered.map(({ left, right }) => Math.max(peak(left), peak(right)))));
+  const results = jobs.map((job, i) => {
+    const doc = { sr: RATE, chs: [rendered[i].left, rendered[i].right].map((ch) => ch.map((x) => x * gain)) }, sound = 1 + Math.max(0, ...sounds.keys());
+    sounds.set(sound, doc);
+    return { ...job, sound, content: Fingerprint.ofSound(doc) };
+  });
+  return { song: Packing.filled(song, id, results, lift), printOf, results };
+}
+const heardOf = (song, sounds, order) => render(song, { order, sounds: [...sounds].filter(([id]) => Parts.needed(song).has(id)).map(([id, doc]) => ({ id, ...doc })) }).left;
+// How much two songs differ, in dB beside the first one.
+function apart(before, after) {
+  const n = Math.min(before.length, after.length);
+  let off = 0;
+  for (let i = 0; i < n; i++) off += (before[i] - after[i]) ** 2;
+  return 10 * Math.log10(off / n) - dB(rms(before.subarray(0, n)));
+}
+
+test('a sample of some notes sounds as the notes did, with effects, sends, curves and swing, and the rest is as it was', () => {
+  const { song, one, verse } = example(), sounds = new Map();
+  const began = Packing.sample(song, { pattern: verse, track: one, chosen: [1, 2] });
+  const { song: made } = fill(began.song, began.id, sounds);
+  const holder = Song.trackOf(made, began.id);
+  assert.deepEqual([holder.name, holder.kind, holder.instrument.sampler.whole, holder.mix.volume, made.tracks.indexOf(holder)], ['Synth sample', 'sampler', true, 0, 1]);
+  assert.deepEqual(Song.notesOf(made, verse, one), [song.patterns[0].notes[one][0]]);
+  assert.deepEqual(Song.notesOf(made, verse, began.id), [{ start: 720, length: 1900, key: 60, strength: 1 }]);
+  assert.equal(Packing.madeFrom(made, holder), '2 notes');
+  isWhole(made);
+  // What is left and what is made are together as they were.
+  const before = heardOf(song, sounds, [verse]), after = heardOf(made, sounds, [verse]);
+  assert.ok(apart(before, after) < -45, 'they differ by ' + apart(before, after).toFixed(1) + ' dB');
+  assert.ok(Math.abs(dB(rms(before) / rms(after))) < 0.02);
+  // All of them, when none are chosen. And nothing can be made of nothing.
+  assert.equal(Packing.sample(song, { pattern: verse, track: one }).song.patterns[0].notes[one], undefined);
+  assert.throws(() => Packing.sample(Song.setNotes(song, verse, one, []), { pattern: verse, track: one }), /no notes/);
+});
+
+test('tracks that are merged sound as they did, with one sound for each pattern that is not the same as another', () => {
+  const { song, one, two, kit, verse, chorus, copy } = example(), sounds = new Map();
+  const began = Packing.merge(song, [one, kit]);
+  const { song: made, results } = fill(began.song, began.id, sounds);
+  const holder = Song.trackOf(made, began.id);
+  assert.deepEqual([made.tracks.map(({ id }) => id), made.hidden.map(({ id }) => id), holder.name], [[began.id, two], [one, kit], 'Synth and Drums']);
+  assert.deepEqual(results.map((one1) => one1.patterns.map(({ pattern }) => pattern)), [[verse, copy], [chorus]]);
+  const given = (pattern) => Song.notesOf(made, pattern, began.id).map(({ start, key, length }) => [start, key, length]);
+  assert.deepEqual([given(verse), given(copy), given(chorus)], [[[0, 60, 2620]], [[0, 60, 2620]], [[0, 61, 1660]]]);
+  assert.deepEqual(Parts.zonesOf(holder).map(({ sound, root, low, high }) => [sound, root, low, high]), [[1, 60, 0, 60], [2, 61, 61, 127]]);
+  assert.equal(Packing.madeFrom(made, holder), '2 tracks');
+  isWhole(made);
+  const before = heardOf(song, sounds, [verse, chorus, copy]), after = heardOf(made, sounds, [verse, chorus, copy]);
+  // The chorus effect goes on through a song, and starts over in each sound, so its patterns are only nearly the same.
+  assert.ok(Math.abs(dB(rms(before) / rms(after))) < 0.3, String(dB(rms(before) / rms(after))));
+  const firstBefore = heardOf(song, sounds, [verse]), firstAfter = heardOf(made, sounds, [verse]);
+  assert.ok(apart(firstBefore, firstAfter) < -45, 'they differ by ' + apart(firstBefore, firstAfter).toFixed(1) + ' dB');
+  // Muted ones are heard in it, and one can be merged by itself.
+  const muted = Song.changeTrack(song, one, (track) => ({ mix: { ...track.mix, mute: true } })), alone = Packing.merge(muted, [one]);
+  assert.ok(rms(render(Packing.jobs(alone.song, alone.id, () => '')[0].song, { order: [verse] }).left) > 0.001);
+  assert.equal(Song.trackOf(alone.song, alone.id).name, 'Synth merged');
+  assert.throws(() => Packing.merge(song, []), /choose the tracks/);
+});
+
+test('a click at the very start is as it was, and what is very loud is kept without being cut off', () => {
+  let song = Song.addTrack(Song.blank(3), 'drums').song;
+  const kit = song.tracks[1].id;
+  song = Song.setNotes(Song.changePattern(song, 2, () => ({ bars: 1 })), 2, kit, [note(0, 0), note(1920, 0)]);
+  for (const volume of [-30, -6, 12]) {
+    const given = Song.changeTrack(song, kit, (track) => ({ mix: { ...track.mix, volume } })), sounds = new Map();
+    const quiet = { ...given, master: { ...given.master, limiter: { ...given.master.limiter, on: false } } };
+    const began = Packing.sample(quiet, { pattern: 2, track: kit }), { song: made } = fill(began.song, began.id, sounds);
+    const before = heardOf(quiet, sounds, [2]), after = heardOf(made, sounds, [2]);
+    assert.ok(apart(before.subarray(0, 400), after.subarray(0, 400)) < -50, volume + ': ' + apart(before.subarray(0, 400), after.subarray(0, 400)));
+    assert.ok(apart(before, after) < -50 && sounds.get(1).chs.every((ch) => peak(ch) <= 0.991));
+  }
+  assert.deepEqual(Packing.gainFor(0.25), { gain: 2, lift: 0 });
+  assert.deepEqual(Packing.gainFor(0), { gain: 2, lift: 0 });
+  const { gain, lift } = Packing.gainFor(1.5);
+  assert.ok(Math.abs(gain * 1.5 - 0.99) < 1e-9 && Math.abs(10 ** (lift / 20) * gain * Packing.LOUDNESS - 1) < 1e-9);
+  assert.throws(() => Packing.gainFor(5), /too loud to be kept in a file\. Turn it down by \d+ dB first/);
+});
+
+test('unpacking gives the very notes and tracks back, and what is one\'s own on the new track stays', () => {
+  const { song, one, two, kit, verse, chorus } = example(), sounds = new Map();
+  const same = (a, b) => { const { nextId, ...x } = a, { nextId: other, ...y } = b; assert.deepEqual(x, y); };
+  const took = Packing.sample(song, { pattern: verse, track: one, chosen: [1, 2] }), sampled = fill(took.song, took.id, sounds).song;
+  const back = Packing.unpack(sampled, took.id);
+  assert.deepEqual([back.id, back.notes], [one, 0]);
+  same(back.song, song);
+  const whole = Packing.merge(song, [one, kit]), merged = fill(whole.song, whole.id, sounds).song, apart1 = Packing.unpack(merged, whole.id);
+  assert.deepEqual([apart1.id, apart1.notes, apart1.song.tracks.map(({ id }) => id)], [one, 0, [one, kit, two]]);
+  same({ ...apart1.song, tracks: song.tracks }, song);
+  assert.deepEqual(apart1.song.tracks.map((track) => song.tracks.find(({ id }) => id === track.id)), apart1.song.tracks);
+  // A note of one's own on the new track: it stays, as an ordinary sampler track.
+  const played = Song.setNotes(merged, chorus, whole.id, [...Song.notesOf(merged, chorus, whole.id), note(1920, 61)]), kept = Packing.unpack(played, whole.id);
+  assert.deepEqual([kept.notes, Song.notesOf(kept.song, chorus, whole.id), Song.trackOf(kept.song, whole.id).packed, kept.song.tracks.map(({ id }) => id)], [1, [note(1920, 61)], undefined, [whole.id, one, kit, two]]);
+  isWhole(kept.song);
+  // When the track they were taken from is gone, they get one of their own, which sounds the same.
+  const gone = Packing.unpack(Song.removeTrack(sampled, one), took.id);
+  assert.deepEqual([gone.song.hidden, Song.trackOf(gone.song, gone.id).name, Song.notesOf(gone.song, verse, gone.id)], [[], 'Synth', song.patterns[0].notes[one].slice(1)]);
+  assert.deepEqual(Object.keys(gone.song.patterns[0].automation), [String(gone.id)]);
+  assert.ok(!('in' in Song.trackOf(gone.song, gone.id)) && !('from' in Song.trackOf(gone.song, gone.id)));
+  isWhole(gone.song);
+  // And so do hits on a drum that is not there any more.
+  const beat = Packing.sample(song, { pattern: verse, track: kit, chosen: [0] }), hits = fill(beat.song, beat.id, sounds).song, [kick] = Song.padsOf(Song.trackOf(hits, kit));
+  assert.equal(Packing.madeFrom(hits, Song.trackOf(hits, beat.id)), '1 hit');
+  same(Packing.unpack(hits, beat.id).song, { ...song, patterns: Packing.unpack(hits, beat.id).song.patterns });
+  const own = Packing.unpack(Song.removePad(hits, kit, kick.id), beat.id);
+  assert.equal(own.song.tracks.length, 4);
+  isWhole(own.song);
+});
+
+test('what it was made from goes with its track, and can itself be something that was made', () => {
+  const { song, one, two, kit, verse } = example(), sounds = new Map();
+  const took = Packing.sample(song, { pattern: verse, track: one, chosen: [1, 2] }), first = fill(took.song, took.id, sounds).song;
+  const whole = Packing.merge(first, [took.id, two]), second = fill(whole.song, whole.id, sounds).song;
+  assert.deepEqual([second.tracks.map(({ id }) => id), second.hidden.length, Song.allWithin(second, whole.id).length], [[one, whole.id, kit], 3, 3]);
+  isWhole(second);
+  const before = heardOf(first, sounds, [verse]), after = heardOf(second, sounds, [verse]);
+  assert.ok(apart(before, after) < -40, String(apart(before, after)));
+  const back = Packing.unpack(second, whole.id);
+  assert.deepEqual([back.song.tracks.map(({ id }) => id), back.song.hidden.map((track) => track.in)], [[one, took.id, two, kit], [took.id]]);
+  assert.deepEqual(Packing.unpack(back.song, took.id).song.patterns.map((p) => p.notes), song.patterns.map((p) => p.notes));
+  const removed = Song.removeTrack(second, whole.id), ids = new Set([one, kit]);
+  assert.deepEqual([removed.hidden, removed.patterns.every((p) => [p.notes, p.hits, p.automation].every((part) => Object.keys(part).every((id) => ids.has(Number(id)))))], [[], true]);
+  isWhole(removed);
+});
+
+test('it is out of date when anything that it depends on has changed, and not otherwise', () => {
+  const { song, one, two, kit, verse, chorus } = example(), sounds = new Map();
+  const whole = Packing.merge(song, [one]), { song: made, printOf } = fill(whole.song, whole.id, sounds);
+  const isStale = (s, print = printOf) => Packing.nextStale(s, whole.id, print) === whole.id;
+  assert.deepEqual([isStale(made), isStale(saved(made)), Packing.nextStale(made, two, printOf), Packing.nextStale(made, 999, printOf)], [false, false, null, null]);
+  const strip = (name, change) => ({ ...made, returns: { ...made.returns, [name]: { ...made.returns[name], ...change(made.returns[name]) } } });
+  const yes = {
+    tempo: { ...made, tempo: 131 }, swing: { ...made, swing: 0 }, seed: { ...made, seed: 4 },
+    'the reverb it sends to': strip('reverb', ({ mix }) => ({ mix: { ...mix, volume: -3 } })),
+    'an effect on it': strip('delay', ({ effects }) => ({ effects: effects.map((effect) => ({ ...effect, on: false })) })),
+    'its pattern is so short that notes are left out': Song.changePattern({ ...made, beatsPerBar: 2 }, verse, () => ({ bars: 1 })),
+  };
+  for (const [what, next] of Object.entries(yes)) assert.equal(isStale(next), true, what);
+  const no = {
+    'a name': Song.changeTrack(made, whole.id, () => ({ name: 'Riff', colour: 3 })), 'its own volume': Song.changeTrack(made, whole.id, (track) => ({ mix: { ...track.mix, volume: -20, mute: true } })),
+    'another track': Song.changeTrack(made, two, (track) => ({ mix: { ...track.mix, volume: -20 } })), 'another track\'s notes': Song.setNotes(made, verse, two, []),
+    Master: { ...made, master: { ...made.master, mix: { ...made.master.mix, volume: -9 } } }, 'the order': Song.setOrder(made, [verse]),
+    'its notes on the new track': Song.setNotes(made, chorus, whole.id, []), 'a pattern that is gone': Song.removePattern(made, chorus),
+    'a sound it does not play': Song.setNotes({ ...made, tempo: 99, tracks: made.tracks.map((track) => (track.id === whole.id ? { ...track, ...Parts.withZones(track, []) } : track)) }, verse, two, []),
+  };
+  for (const [what, next] of Object.entries(no)) assert.equal(isStale(next), false, what);
+  // The kit sends nothing to the delay, so that can change.
+  const beat = Packing.merge(song, [kit]), kitMade = fill(beat.song, beat.id, sounds);
+  const delay = { ...kitMade.song, returns: { ...kitMade.song.returns, delay: { ...kitMade.song.returns.delay, mix: { volume: -9, pan: 0, mute: false } } } };
+  assert.equal(Packing.nextStale(delay, beat.id, kitMade.printOf), null);
+});
+
+test('a sound that it plays belongs to what it depends on, also after an edit of it', () => {
+  let { song } = example();
+  const sampler = Song.addTrack(song, 'sampler'), sounds = new Map([[1, { sr: RATE, chs: [Float32Array.from({ length: 30000 }, (_, i) => 0.5 * Math.sin(i / 20))] }]]);
+  song = Song.setNotes(Parts.addZone(sampler.song, sampler.id, 1).song, 2, sampler.id, [note(0, 60)]);
+  const whole = Packing.merge(song, [sampler.id]), { song: made, printOf } = fill(whole.song, whole.id, sounds);
+  assert.deepEqual([[...Parts.needed(made)].sort(), Parts.usedBy(made, 1), Parts.highest(made)], [[1, 2], 'Sampler in Sampler merged', 2]);
+  assert.equal(Packing.nextStale(made, whole.id, printOf), null);
+  sounds.set(1, { sr: RATE, chs: [sounds.get(1).chs[0].map((x) => x / 2)] });
+  assert.equal(Packing.nextStale(made, whole.id, printOf), whole.id);
+  // Its places follow the edit, and come back to the very same song.
+  const link = Points.link(1, Points.removed(0, 1000), 30000), placed = { ...made, hidden: made.hidden.map((track) => ({ ...track, ...Parts.withZones(track, Parts.zonesOf(track).map((zone) => ({ ...zone, start: 5000 }))) })) };
+  const after = link.forward(placed);
+  assert.deepEqual([Parts.zonesOf(after.hidden[0])[0].start, link.back(after) === placed], [4000, true]);
+  // An id far past all others is left out there too.
+  const wild = JSON.parse(JSON.stringify(made));
+  wild.hidden[0].instrument.sampler.zones[0].sound = 900000000;
+  wild.tracks.find(({ id }) => id === whole.id).packed.made[0].sound = 900000001;
+  const { song: tame, next } = Parts.beside(Song.read(wild), 3, 1000);
+  assert.deepEqual([Parts.zonesOf(tame.hidden[0])[0].sound, Song.trackOf(tame, whole.id).packed.made[0].sound, next], [0, 0, 3]);
+});
+
+test('made again, it plays the new sounds where it played the old ones, and what one has set for them stays', () => {
+  const { song, one, verse, chorus, copy } = example(), sounds = new Map();
+  const whole = Packing.merge(song, [one]), { song: made, printOf } = fill(whole.song, whole.id, sounds), id = whole.id;
+  let next = Song.changeTrack({ ...made, tempo: 100 }, id, (track) => ({ mix: { ...track.mix, volume: -4 }, name: 'Riff' }));
+  next = Parts.changeZone(next, id, 1, () => ({ level: 0.5, start: 100, tune: 20 }));
+  next = Song.setNotes(next, chorus, id, [...Song.notesOf(next, chorus, id), note(1920, 70)]);
+  next = Song.setNotes(next, verse, id, []);
+  const stale = Packing.nextStale(next, id, printOf), again = fill(next, stale, sounds).song, track = Song.trackOf(again, id);
+  assert.equal(Packing.nextStale(again, id, printOf), null);
+  assert.deepEqual(Parts.zonesOf(track).map(({ sound, root, level, start, tune }) => [sound, root, level, start, tune]), [[3, 60, 1, 0, 0], [4, 61, 0.5, 0, 20]]);
+  assert.deepEqual([track.name, track.mix.volume, again.patterns.map((p) => p.notes[id])], ['Riff', -4, next.patterns.map((p) => p.notes[id])]);
+  isWhole(again);
+  // A pattern that was the same as another and is not any more gets a sound and a key of its own.
+  const short = Song.changePattern({ ...made, beatsPerBar: 4 }, copy, () => ({ bars: 1 }));
+  const other = { ...short, patterns: short.patterns.map((p) => (p.id === copy ? { ...p, notes: { ...p.notes, [one]: p.notes[one].slice(1) } } : p)) };
+  const split = fill(other, id, sounds).song, keys = split.patterns.map((p) => p.notes[id].map((n) => [n.start, n.key]));
+  assert.deepEqual([split.patterns.map(({ id: one1 }) => one1), keys], [[verse, copy, chorus], [[[480, 60]], [[720, 62]], [[0, 61]]]]);
+  isWhole(split);
+});
+
+test('what cannot be exactly as it was is told before', () => {
+  const { song, one, two, kit } = example();
+  const drive = (s, strip, type = 'drive') => Effects.add(s, strip, type).song;
+  assert.deepEqual([Packing.otherwise(song, [one]), Packing.otherwise(drive(song, one), [one]), Packing.otherwise(drive(song, one), [one], true)], [[], [], ['Drive on Synth']]);
+  const both = drive(drive(song, 'reverb', 'compressor'), 'delay');
+  assert.deepEqual([Packing.otherwise(both, [one]), Packing.otherwise(both, [kit]), Packing.otherwise(both, [two])], [['Compressor on Reverb', 'Drive on Delay'], ['Compressor on Reverb'], []]);
+});
+
+test('there can only be so much, and then nothing is changed', () => {
+  const { song, one, verse } = example();
+  const hidden = (n) => Array.from({ length: n }, (_, i) => ({ ...song.tracks[0], id: 1000 + i, in: 5, from: 0 }));
+  assert.throws(() => Packing.merge({ ...song, hidden: hidden(Song.MOST_HIDDEN) }, [one]), /64 tracks that others were made from/);
+  let full = song;
+  while (full.tracks.length < MOST.tracks) full = Song.addTrack(full, 'synth').song;
+  assert.throws(() => Packing.sample(full, { pattern: verse, track: one }), /32 tracks/);
+  const merged = Packing.merge(full, full.tracks.slice(0, 3).map(({ id }) => id));
+  assert.equal(merged.song.tracks.length, 30);
+  let more = merged.song;
+  while (more.tracks.length < MOST.tracks) more = Song.addTrack(more, 'synth').song;
+  assert.throws(() => Packing.unpack(more, merged.id), /no room for them/);
+});
+
+test('what a file says about hidden tracks is never trusted', () => {
+  const { song, one } = example(), sounds = new Map(), whole = Packing.merge(song, [one]), { song: made } = fill(whole.song, whole.id, sounds);
+  const odd = (change) => { const s = JSON.parse(JSON.stringify(made)); change(s, s.tracks.find(({ id }) => id === whole.id)); return Song.read(s); };
+  // Nothing is in what is not there, is no sampler that was made, is itself, or goes round.
+  for (const holder of [999, null, 'x', one, whole.id + 0.5, '__proto__', song.tracks[1].id]) {
+    const read = odd((s) => { s.hidden[0].in = holder; });
+    assert.deepEqual([read.hidden, read.tracks.some(({ packed }) => packed), read.patterns.some((p) => p.notes[one])], [[], false, false], String(holder));
+  }
+  const round = odd((s) => {
+    const base = { ...s.tracks.find(({ id }) => id === whole.id) };
+    s.hidden.push({ ...base, id: 900, in: 901 }, { ...base, id: 901, in: 900 });
+  });
+  assert.deepEqual(round.hidden.map(({ id }) => id), [one]);
+  const bad = [null, 5, [], {}, { of: 'x' }, { of: 'tracks', made: 5 }, { of: 'tracks', made: [{ pattern: 2, sound: 1, print: 'x', content: 'y' }] }, { of: 'tracks', made: [{ pattern: -1, sound: 1e99, print: '0'.repeat(16), content: '0'.repeat(16) }] }];
+  for (const packed of bad) assert.deepEqual([odd((s, track) => { track.packed = packed; }).hidden, odd((s, track) => { track.packed = packed; }).tracks.some((track) => 'packed' in track)], [[], false], JSON.stringify(packed));
+  const numbers = odd((s, track) => { Object.assign(track.packed, { lift: 1e9, extra: 1 }); Object.assign(track.packed.made[0], { start: -5, key: 'x', extra: 1 }); s.hidden[0].from = 'x'; s.hidden[0].packed = { of: 'tracks', made: track.packed.made }; });
+  const { packed } = numbers.tracks.find(({ id }) => id === whole.id);
+  assert.deepEqual([packed.lift, packed.extra, packed.made[0].start, packed.made[0].key, packed.made[0].extra, numbers.hidden[0].from, 'packed' in numbers.hidden[0]], [12, undefined, 0, 60, undefined, 0, false]);
+  isWhole(numbers);
+  assert.throws(() => odd((s) => { s.hidden = Array.from({ length: 65 }, (_, i) => ({ ...s.hidden[0], id: 1000 + i })); }), /64 tracks that others/);
+  assert.throws(() => odd((s) => { s.hidden[0].id = whole.id; }), /numbers its tracks wrongly/);
+  // New ids for everything: it is the same song, and can still be unpacked.
+  const high = odd((s) => { s.nextId = 1e9; }), holder = high.tracks.find((track) => track.packed);
+  assert.deepEqual([high.hidden.length, high.hidden[0].in, Packing.madeFrom(high, holder)], [1, holder.id, '1 track']);
+  assert.ok(holder.packed.made.every(({ pattern }) => high.patterns.some(({ id }) => id === pattern)));
+  assert.deepEqual(Packing.unpack(high, holder.id).song.tracks.map(({ name }) => name), song.tracks.map(({ name }) => name));
+  isWhole(high);
+});

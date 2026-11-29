@@ -97,7 +97,7 @@
   function settleSounds() {
     const { work } = state, before = work.sounds;
     if (!work.brought.size) return;
-    const { sounds, brought } = WaveSounds.settle(work, new Set(work.song.tracks.flatMap(WaveParts.soundsOf)), state.mode === 'edit' ? work.shown : null);
+    const { sounds, brought } = WaveSounds.settle(work, WaveParts.needed(work.song), state.mode === 'edit' ? work.shown : null);
     work.brought = brought;
     if (sounds.length === before.length && sounds.every((sound, i) => sound === before[i])) return;
     for (const sound of sounds) {

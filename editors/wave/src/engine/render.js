@@ -5,7 +5,7 @@
   const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
   const { Engine, BLOCK } = need('EngineCore', './engine.js');
   const { prepare } = need('EngineRecorded', './recorded.js');
-  const { scoreOf, PPQ } = need('EngineScore', './score.js');
+  const { scoreOf, swung, PPQ } = need('EngineScore', './score.js');
   const { DEFAULTS: SYNTH } = need('EngineSynth', './synth.js');
   const { DEFAULTS: FORMANT } = need('EngineFormant', './formant.js');
   const { DEFAULTS: LFO } = need('EngineLfo', './lfo.js');
@@ -15,6 +15,7 @@
   const QUIET = 1e-4; // -80 dB: the song has rung out when nothing has been louder than this
   const QUIET_SECONDS = 4.5; // for this long, which is longer than any delay
   const LONGEST_TAIL = 60; // seconds
+  const SHORTEST = 441; // samples, of a part where nothing is heard
   const CHUNK = 256; // blocks between two reports of how far it has got
 
   // Renders `song`, or only the patterns in `order`. `end` is 'ring' (the last notes and effects ring out) or
@@ -23,7 +24,8 @@
   // from the song's very start: what the limiter holds back is cut away. `sounds` are the recorded ones it
   // plays, [{ id, sr, chs }]. Throws when they or the song are too long to be kept in memory, before it
   // takes any.
-  function render(song, { order = song.order, rate = 44100, end = 'ring', sounds = [], progress = () => {} } = {}) {
+  // With `from` (a tick, as it is written) it is only from a note there to the last that is heard, and rings out.
+  function render(song, { order = song.order, rate = 44100, end = 'ring', from = null, sounds = [], progress = () => {} } = {}) {
     const score = scoreOf(song, order);
     const engine = new Engine(rate);
     if (soundsWithRoom(sounds).length < sounds.length) throw new Error(NO_ROOM);
@@ -33,7 +35,8 @@
     if (!(needed(length, rate) <= MOST.samples)) throw new Error('The song is too long to hold in memory.');
     if (length === 0) return { left: new Float32Array(0), right: new Float32Array(0) };
     for (const sound of sounds) engine.setSound(sound.id, prepare(sound));
-    return end === 'loop' ? renderLoop(engine, score, length, progress) : renderRing(engine, length, rate, progress);
+    if (end === 'loop') return renderLoop(engine, score, length, progress);
+    return renderRing(engine, length, rate, progress, from === null ? null : Math.round(swung(from, song.swing) * engine.perTick));
   }
 
   // The most samples rendering may hold at once, in both sides: what it has (which grows by half), and the
@@ -68,9 +71,12 @@
     return { left, right };
   }
 
-  function renderRing(engine, length, rate, progress) {
+  // `first` is the sample to begin at, or null for all of it. Such a part may be turned up afterwards, so it has rung out
+  // later.
+  function renderRing(engine, length, rate, progress, first) {
     const late = engine.latency;
     const most = Math.ceil((length + late + LONGEST_TAIL * rate) / BLOCK);
+    const quiet = first === null ? QUIET : QUIET / 10;
     let left = new Float32Array(length + 10 * rate), right = new Float32Array(left.length), last = 0;
     engine.play();
     run(engine, most, (L, R, place) => {
@@ -80,12 +86,12 @@
       }
       left.set(L, place);
       right.set(R, place);
-      for (let i = 0; i < BLOCK; i++) if (Math.abs(L[i]) > QUIET || Math.abs(R[i]) > QUIET) last = place + i + 1;
+      for (let i = 0; i < BLOCK; i++) if (Math.abs(L[i]) > quiet || Math.abs(R[i]) > quiet) last = place + i + 1;
       if ((place / BLOCK) % CHUNK === 0) progress(Math.min(1, place / length));
       return place < length + late || place - last < QUIET_SECONDS * rate;
     });
-    const end = Math.max(length + late, last);
-    return { left: left.slice(late, end), right: right.slice(late, end) };
+    const start = late + (first || 0), end = first === null ? Math.max(length + late, last) : Math.max(start + SHORTEST, last);
+    return { left: left.slice(start, end), right: right.slice(start, end) };
   }
 
   function grown(x) {

@@ -152,6 +152,17 @@ test('why more sounds cannot be opened is said before any is, or \'\' when they 
   assert.equal(Sounds.refusal(work(2), 1, Sounds.MOST_BYTES - 79), Sounds.NO_ROOM);
 });
 
+test('a sound that was made from the song goes when it is made again, also when it has been saved or looked at, but not when it has been changed', () => {
+  const make = (id) => Sounds.sound({ id, name: id + '.wav', doc: { sr: 44100, chs: [new Float32Array(10)] } });
+  const one = make(1), two = make(2), three = make(3);
+  for (const sound of [one, two, three]) sound.stored = { project: 'x', doc: sound.doc };
+  const work = { sounds: [one, two, three], brought: new Map([[1, { sound: one, doc: one.doc, made: true }], [2, { sound: two, doc: two.doc, made: true }], [3, { sound: three, doc: three.doc }]]) };
+  two.doc = { ...two.doc };
+  const after = Sounds.settle(work, new Set(), one);
+  assert.deepEqual([after.sounds, [...after.brought.keys()], after.brought.get(1).made], [[two, three], [1], true]);
+  assert.deepEqual(Sounds.settle(after, new Set([1])).sounds, [two, three, one]);
+});
+
 test('the sounds that came with a preset are open as long as the song has them, and come back when that is undone', () => {
   const make = (id, size = 10) => Sounds.sound({ id, name: 's' + id, doc: { sr: 44100, chs: [new Float32Array(size)] } });
   const own = make(1), a = make(2), b = make(3), brought = new Map([a, b].map((sound) => [sound.id, { sound, doc: sound.doc }]));

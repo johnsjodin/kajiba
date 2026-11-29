@@ -28,17 +28,19 @@
   const hasRoom = (sounds, chs, most = MOST_BYTES) => hasRoomFor(sounds, bytesOf(chs), most);
   const hasRoomFor = (sounds, bytes, most = MOST_BYTES) => sounds.reduce((sum, { doc }) => sum + (doc ? bytesOf(doc.chs) : 0), bytes) <= most;
 
-  // The sounds that came with presets (`brought`: an id to { sound, doc }) are open as long as the song has something
+  // The sounds that came with presets, or were made from the song (packing.js: `made` is true), are in `brought`: an id to
+  // { sound, doc, made }. They are open as long as the song has something
   // to do with them (`ids`), so that one can listen through presets without keeping all of their sounds. They come
   // back under the same id, when that is undone (if there is room for them). One that has been changed or saved in a
-  // project, or is looked at (`seen`), is one's own from then on. Those that are not open take no more than
+  // project, or is looked at (`seen`), is one's own from then on. One that was made from the song only when it has been
+  // changed: when it is made again, the old one is of no use. Those that are not open take no more than
   // `most` bytes: the oldest go first. Gives { sounds, brought }.
   const MOST_AWAY = 256 * 1024 * 1024;
   function settle({ sounds, brought }, ids, seen = null, most = MOST_AWAY) {
     const open = new Set(sounds), left = new Map();
-    for (const [id, { sound: one, doc }] of brought) {
-      if (open.has(one) && (one.doc !== doc || one === seen || one.stored)) continue;
-      left.set(id, { sound: one, doc });
+    for (const [id, { sound: one, doc, made = false }] of brought) {
+      if (open.has(one) && (one.doc !== doc || (!made && (one === seen || one.stored)))) continue;
+      left.set(id, { sound: one, doc, made });
       if (!ids.has(id)) open.delete(one);
     }
     for (const [id, { sound: one, doc }] of left) {

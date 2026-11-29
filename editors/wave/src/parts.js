@@ -5,7 +5,7 @@
   'use strict';
 
   const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
-  const { trackOf, changeTrack, padsOf, changePad, fewNames } = need('WaveSong', './song.js');
+  const { trackOf, changeTrack, padsOf, changePad, fewNames, everyTrack } = need('WaveSong', './song.js');
   const { soundOf, MOST, TOO_MANY } = need('EngineSong', './engine/song.js');
 
   const NO_LOOP = { on: false, start: 0, end: 0, fade: 0 };
@@ -21,40 +21,47 @@
     ...padsOf(track).map((pad) => ({ pad: pad.id, sound: pad.clip.sound, name: pad.name, plays: pad.source === 'sound' })),
   ].filter(({ sound }) => sound > 0);
 
-  // The ids of the sounds a song has anything to do with, and of those that are heard.
-  const ids = (song, every) => new Set(song.tracks.flatMap((track) => usesOf(track).filter((use) => every || use.plays).map((use) => use.sound)));
+  // The ids of the sounds that are heard, and of all that a song has anything to do with, also those that what others were
+  // made from (packing.js) would play.
+  const heard = (song) => new Set(song.tracks.flatMap(soundsOf));
+  const needed = (song) => new Set(everyTrack(song).flatMap(soundsOf));
+  const ids = (song) => new Set(everyTrack(song).flatMap((track) => [...usesOf(track), ...(track.packed ? track.packed.made : [])].map((use) => use.sound)));
   // Those that are heard in a track, in order, once each.
   const soundsOf = (track) => [...new Set(usesOf(track).filter((use) => use.plays).map((use) => use.sound))];
-  const highest = (song) => [...ids(song, true)].reduce((most, id) => Math.max(most, id), 0);
+  const highest = (song) => [...ids(song)].reduce((most, id) => Math.max(most, id), 0);
 
   // A song that has been opened, beside sounds whose next id is `next`. The next one must also come after every
   // id the song has: one that is not there (its save was interrupted, or its files are gone) would otherwise
   // be another sound one day. An id far past any that is used (over `most`) is left out, or there
   // would soon be none left. Gives { song, next }.
   function beside(song, next, most) {
-    const wild = new Set([...ids(song, true)].filter((id) => id >= next && id > most));
+    const wild = new Set([...ids(song)].filter((id) => id >= next && id > most));
     if (wild.size) {
       const fix = (clip) => (wild.has(clip.sound) ? { ...clip, sound: 0 } : clip);
-      for (const track of song.tracks) {
-        song = padsOf(track).reduce((s, pad) => changePad(s, track.id, pad.id, () => ({ clip: fix(pad.clip) })), song);
-        if (zonesOf(track).length) song = changeZones(song, track.id, (zones) => zones.map(fix));
-      }
+      const fixed = (track) => {
+        const { packed, instrument } = track, out = packed ? { ...track, packed: { ...packed, made: packed.made.map(fix) } } : track;
+        if (zonesOf(track).length) return { ...out, ...withZones(out, zonesOf(out).map(fix)) };
+        return padsOf(track).length ? { ...out, instrument: { ...instrument, drums: { ...instrument.drums, pads: padsOf(track).map((pad) => ({ ...pad, clip: fix(pad.clip) })) } } } : out;
+      };
+      song = { ...song, tracks: song.tracks.map(fixed), hidden: song.hidden.map(fixed) };
     }
     return { song, next: Math.max(next, highest(song) + 1) };
   }
 
   // The recorded sounds the engine needs to play a song, of those that are open, as [{ id, doc }].
   function played(song, sounds) {
-    const heard = ids(song, false);
-    return sounds.filter((sound) => sound.doc && heard.has(sound.id)).map(({ id, doc }) => ({ id, doc }));
+    const those = heard(song);
+    return sounds.filter((sound) => sound.doc && those.has(sound.id)).map(({ id, doc }) => ({ id, doc }));
   }
 
-  // Where a sound is played, in words: "Drums (Snare, Ghost), Strings". Empty when it is not.
+  // Where a sound is played, in words: "Drums (Snare, Ghost), Strings". Empty when it is not. What another track was
+  // made from would play it again: "Strings in Riff".
   function usedBy(song, id) {
-    return fewNames(song.tracks.map((track) => {
+    const all = everyTrack(song), nameOf = (one) => all.find((track) => track.id === one).name;
+    return fewNames(all.map((track) => {
       const uses = usesOf(track).filter((use) => use.plays && use.sound === id);
       const names = uses.filter((use) => use.name).map((use) => use.name);
-      return uses.length ? track.name + (names.length ? ' (' + fewNames(names) + ')' : '') : '';
+      return uses.length ? track.name + (track.in ? ' in ' + nameOf(track.in) : names.length ? ' (' + fewNames(names) + ')' : '') : '';
     }).filter(Boolean));
   }
 
@@ -119,7 +126,7 @@
   }
 
   function roomForZones(song, more) {
-    if (song.tracks.reduce((sum, track) => sum + zonesOf(track).length, more) > MOST.allZones) throw new Error(TOO_MANY.zones);
+    if (everyTrack(song).reduce((sum, track) => sum + zonesOf(track).length, more) > MOST.allZones) throw new Error(TOO_MANY.zones);
   }
 
   // A new zone with a sound, after the one at `from`. The first one is for all the keys. Spread zones are spread again
@@ -162,7 +169,10 @@
     });
   }
 
-  const api = { zonesOf, changeZone, soundsOf, roomForZones, ids, highest, beside, played, usedBy, missing, missingLabel, missingInSong, setPadSound, setZoneSound, setRoot, addZone, removeZone, setEdge };
+  // The zones of sounds ([{ sound, root }]), spread.
+  const zonesFor = (list) => spread(list.map(({ sound, root }) => ({ ...newZone(sound), root })));
+
+  const api = { zonesOf, withZones, zonesFor, changeZone, soundsOf, roomForZones, needed, highest, beside, played, usedBy, missing, missingLabel, missingInSong, setPadSound, setZoneSound, setRoot, addZone, removeZone, setEdge };
   root.WaveParts = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

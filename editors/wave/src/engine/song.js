@@ -211,10 +211,11 @@
   }
 
   // Everything in a song but its notes, as a new object with nothing missing, nothing more and nothing out of
-  // range. Throws a sentence when there is too much of something, or it names what there is not.
-  function soundOf(song) {
+  // range. Throws a sentence when there is too much of something, or it names what there is not. (A song's file may have
+  // more tracks than are played: `most`.)
+  function soundOf(song, most = MOST.tracks) {
     const tracks = listOf(own(song, 'tracks')), ids = new Set(), count = { effects: 0, zones: 0, pads: 0 };
-    if (tracks.length > MOST.tracks) throw new Error('The song has more than ' + MOST.tracks + ' tracks.');
+    if (tracks.length > most) throw new Error('The song has more than ' + most + ' tracks.');
     const seed = own(song, 'seed'), returns = own(song, 'returns'), master = own(song, 'master');
     const limiter = own(master, 'limiter');
     return {

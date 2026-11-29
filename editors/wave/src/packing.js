@@ -1,0 +1,289 @@
+// Make sample and Merge tracks, as rules. Notes, or whole tracks, become sounds that a new sampler track plays. What they
+// were made from is kept as hidden tracks (song.js), with their notes and curves in the patterns, so that it can be taken
+// back (unpack), and made again when something it depends on has changed (stale, jobs, filled). The page renders the jobs.
+// Nothing is changed in place. No browser APIs.
+//
+// A pattern's notes become one sound, which starts with the first of them and rings out after the last. The new track
+// plays it with one note. Patterns where they are the same share one sound. Each sound has a key of its own, which plays
+// it as it is.
+(function (root) {
+  'use strict';
+
+  const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
+  const Song = need('WaveSong', './song.js');
+  const { soundOf, MOST, RANGES } = need('EngineSong', './engine/song.js');
+  const { counted, check } = need('WaveAutomation', './automation.js');
+  const { zonesOf, zonesFor, withZones, soundsOf, roomForZones } = need('WaveParts', './parts.js');
+  const { RETURNS, EFFECTS, countOf, TOO_MANY } = need('WaveEffects', './effects.js');
+  const { TOGETHER, PLAIN } = need('WaveRendering', './rendering.js');
+  const { ofText } = need('WaveFingerprint', './fingerprint.js');
+
+  const { trackOf, patternOf, patternTicks, padsOf, within, everyTrack, withoutTracks, freeName, newId, MOST_HIDDEN } = Song;
+  const FIRST_KEY = 60, KEYS = 128;
+  const LOUDNESS = 0.5; // how loud the sampler plays a sound at full strength (engine/sampler.js)
+  const FULL = 0.99; // how loud a sound may be kept, so that its file does not cut anything off
+
+  const anyTrack = (song, id) => everyTrack(song).find((track) => track.id === id) || null;
+  const changeAny = (song, id, change) => {
+    const each = (list) => (list.some((track) => track.id === id) ? list.map((track) => (track.id === id ? { ...track, ...change(track) } : track)) : list);
+    return { ...song, tracks: each(song.tracks), hidden: each(song.hidden) };
+  };
+  const partOf = ({ kind }) => (kind === 'drums' ? 'hits' : 'notes');
+  const listIn = (pattern, track) => pattern[partOf(track)][track.id] || [];
+  const withList = (pattern, track, list) => {
+    const part = partOf(track), { [track.id]: old, ...rest } = pattern[part];
+    return old === list ? pattern : { ...pattern, [part]: list.length ? { ...rest, [track.id]: list } : rest };
+  };
+  const insert = (list, at, ...more) => [...list.slice(0, at), ...more, ...list.slice(at)];
+
+  // ---------- making one
+
+  function room(song, tracks, zones) {
+    if (song.hidden.length + tracks.length > MOST_HIDDEN) throw new Error('a song can keep ' + MOST_HIDDEN + ' tracks that others were made from. Unpack one first.');
+    roomForZones(song, zones);
+  }
+
+  // An empty sampler track for them, at a place among the tracks. It plays its sounds to their ends, at 0 dB.
+  function addHolder(song, place, name, of) {
+    const made = Song.addTrack(song, 'sampler'), track = trackOf(made.song, made.id), { sampler } = track.instrument;
+    const holder = {
+      ...track, name: freeName(name.slice(0, Song.LONGEST_NAME), song.tracks.map((one) => one.name)), mix: { ...track.mix, volume: 0 },
+      instrument: { ...track.instrument, sampler: { ...sampler, whole: true } }, packed: { of, lift: 0, made: [] },
+    };
+    return { song: { ...made.song, tracks: insert(song.tracks, place, holder) }, id: made.id };
+  }
+
+  // The song where some of a track's notes in a pattern (their places in its list, or all when there are none) are what a
+  // new track is made from. Gives { song, id (the new track's) }. It has no sounds before filled().
+  function sample(song, { pattern, track, chosen = [] }) {
+    const source = trackOf(song, track), all = listIn(patternOf(song, pattern), source), which = new Set(chosen);
+    const taken = which.size ? all.filter((_, i) => which.has(i)) : all, left = which.size ? all.filter((_, i) => !which.has(i)) : [];
+    if (!taken.length) throw new Error('there are no notes to make it from.');
+    room(song, [source], zonesOf(source).length + 1);
+    Song.roomForPads(song, padsOf(source).length);
+    if (countOf(song) + source.effects.length > MOST.allEffects) throw new Error(TOO_MANY.all);
+    const made = addHolder(song, song.tracks.indexOf(source) + 1, source.name + ' sample', 'notes'), id = newId(made.song);
+    const { packed, ...copied } = source, copy = { ...copied, id, in: made.id, from: track };
+    const patterns = made.song.patterns.map((one) => {
+      if (one.id !== pattern) return one;
+      const next = withList(withList(one, source, left), copy, taken), curves = one.automation[track];
+      return curves ? { ...next, automation: { ...next.automation, [id]: curves } } : next;
+    });
+    check(counted(patterns));
+    return { song: { ...made.song, nextId: id + 1, hidden: [...song.hidden, copy], patterns }, id: made.id };
+  }
+
+  // The same with whole tracks (their ids), in all the patterns.
+  function merge(song, ids) {
+    const list = song.tracks.filter((track) => ids.includes(track.id));
+    if (!list.length) throw new Error('choose the tracks to merge first.');
+    room(song, list, 1);
+    const place = song.tracks.indexOf(list[0]), rest = song.tracks.filter((track) => !list.includes(track));
+    const name = list.length > 2 ? list[0].name + ' and ' + (list.length - 1) + ' more' : list.map((track) => track.name).join(' and ');
+    const made = addHolder({ ...song, tracks: rest }, place, list.length === 1 ? name + ' merged' : name, 'tracks');
+    return { song: { ...made.song, hidden: [...song.hidden, ...list.map((track) => ({ ...track, in: made.id, from: 0 }))] }, id: made.id };
+  }
+
+  // ---------- what is rendered
+
+  // What a track's originals are in a pattern, as something to render: { pattern, song, order, from and to (ticks, of the
+  // first note and of the end of the last) }, or null when nothing of it would be played. Chance goes by a track's id, so
+  // a copy plays as the one it is of.
+  function jobOf(song, id, pattern) {
+    const one = patternOf(song, pattern), length = one ? patternTicks(song, one) : 0, list = within(song, id);
+    const notes = one ? list.flatMap((track) => listIn(one, track)).filter(({ start }) => start < length) : [];
+    if (!notes.length) return null;
+    const idOf = (track) => track.from || track.id;
+    const part = (name) => Object.fromEntries(list.filter((track) => one[name][track.id]).map((track) => [idOf(track), one[name][track.id]]));
+    return {
+      pattern, order: [pattern], from: Math.min(...notes.map(({ start }) => start)), to: Math.min(length, Math.max(...notes.map((note) => note.start + note.length))),
+      song: {
+        ...song, hidden: [], order: [pattern], master: PLAIN(song),
+        tracks: list.map((track) => ({ ...track, id: idOf(track), mix: { ...track.mix, mute: false, solo: false } })),
+        patterns: [{ ...one, notes: part('notes'), hits: part('hits'), automation: part('automation') }],
+      },
+    };
+  }
+
+  // What a job becomes depends on all of this, and on nothing else. `printOf` gives what tells a recorded sound (its id) from
+  // others.
+  function printOfJob({ song }, printOf) {
+    const [one] = song.patterns, length = patternTicks(song, one), { tempo, seed, tracks, returns } = soundOf(song);
+    const played = (lists) => Object.entries(lists).map(([id, list]) => [id, list.filter(({ start }) => start < length)]);
+    const sendsTo = (name) => tracks.some((track) => track.sends[name] > 0 || padsOf(track).some((pad) => pad.sends[name] > 0) || Object.keys(one.automation[track.id] || {}).some((id) => id.endsWith('sends.' + name)));
+    const curves = Object.keys(one.automation).length ? [length, one.automation] : [];
+    return ofText(JSON.stringify([
+      Song.ENGINE, tempo, seed, song.swing, tracks, Object.keys(RETURNS).filter(sendsTo).map((name) => [name, returns[name]]),
+      played(one.notes), played(one.hits), curves, song.tracks.flatMap(soundsOf).map(printOf),
+    ]));
+  }
+
+  // The same for what a track is made from in a pattern. It is remembered as long as everything it is made of is the same.
+  const remembered = new Map(); // a track and a pattern to { deps, print }
+  function printNow(song, id, pattern, printOf) {
+    const one = patternOf(song, pattern), list = within(song, id);
+    if (!one) return null;
+    const deps = [song.tempo, song.seed, song.swing, song.beatsPerBar, song.returns, one.bars,
+      ...list.flatMap((track) => [track, listIn(one, track), one.automation[track.id], ...soundsOf(track).map(printOf)])].map((x) => (Array.isArray(x) && !x.length ? null : x));
+    const key = id + ' ' + pattern, known = remembered.get(key);
+    if (known && known.deps.length === deps.length && deps.every((x, i) => x === known.deps[i])) return known.print;
+    const job = jobOf(song, id, pattern), print = job && printOfJob(job, printOf);
+    remembered.set(key, { deps, print });
+    return print;
+  }
+
+  // Whether what a track was made from would become something else now. A sound it does not play any more, or whose
+  // pattern is gone, does not count.
+  function isOwnStale(song, track, printOf) {
+    const plays = new Set(soundsOf(track));
+    return track.packed.made.some(({ pattern, sound, print }) => {
+      const now = plays.has(sound) ? printNow(song, track.id, pattern, printOf) : null;
+      return now !== null && now !== print;
+    });
+  }
+
+  // The first track that must be made again for this one to be as it should, with those inside it first, or null.
+  function nextStale(song, id, printOf) {
+    const track = anyTrack(song, id);
+    if (!track || !track.packed) return null;
+    for (const one of within(song, id)) {
+      const found = nextStale(song, one.id, printOf);
+      if (found !== null) return found;
+    }
+    return isOwnStale(song, track, printOf) ? id : null;
+  }
+
+  // What is rendered for a track: [{ ...a job, print, patterns: [{ pattern, from, to }] }], one for all the patterns where its
+  // originals are the same.
+  function jobs(song, id, printOf) {
+    const out = new Map();
+    for (const { id: pattern } of song.patterns) {
+      const job = jobOf(song, id, pattern);
+      if (!job) continue;
+      const print = printOfJob(job, printOf), { from, to } = job;
+      if (!out.has(print)) out.set(print, { ...job, print, patterns: [] });
+      out.get(print).patterns.push({ pattern, from, to });
+    }
+    if (!out.size) throw new Error('there are no notes to make it from.');
+    if (out.size > MOST.zones) throw new Error('that would be ' + out.size + ' sounds, and a sampler can have ' + MOST.zones + '.');
+    return [...out.values()];
+  }
+
+  // How much louder the sounds are kept than they were rendered, when the highest peak of them is \`peak\`, so that the
+  // sampler plays them as they were: { gain, lift }, where \`lift\` (dB) is what its volume must make up for, for loud ones.
+  function gainFor(peak) {
+    const gain = Math.min(1 / LOUDNESS, peak > 0 ? FULL / peak : Infinity), lift = Math.max(0, -20 * Math.log10(gain * LOUDNESS)), [, most] = RANGES.mix.volume;
+    if (lift > most) throw new Error('it is too loud to be kept in a file. Turn it down by ' + Math.ceil(lift - most) + ' dB first.');
+    return { gain, lift };
+  }
+
+  // ---------- with its sounds
+
+  // A key for each sound: the one it had, or else the next free one.
+  function keysFor(results, old) {
+    const taken = new Set(), keys = results.map(({ patterns: [{ pattern }] }) => {
+      const before = old.find((one) => one.pattern === pattern);
+      if (!before || taken.has(before.key)) return null;
+      taken.add(before.key);
+      return before.key;
+    });
+    let next = FIRST_KEY;
+    return keys.map((key) => {
+      if (key !== null) return key;
+      while (taken.has(next)) next = (next + 1) % KEYS;
+      taken.add(next);
+      return next;
+    });
+  }
+
+  // The song where a track plays what its jobs became: \`results\` are the jobs with \`sound\` (its id) and \`content\` (what tells
+  // it from others). The first time it gets a note for each pattern. After that, its notes and what has been set for its
+  // sounds stay, but a place in a sound means nothing in another.
+  function filled(song, id, results, lift) {
+    const track = anyTrack(song, id), { packed } = track, old = packed.made, keys = keysFor(results, old), isFirst = !old.length;
+    const made = results.flatMap(({ patterns, sound, print, content }, i) => patterns.map(({ pattern, from }) => ({ pattern, sound, start: from, key: keys[i], print, content })));
+    // Its zones: those that played an old sound play the new one instead.
+    const replaced = new Map(); // an old sound to the new
+    results.forEach(({ patterns: [{ pattern }], sound }) => {
+      const before = old.find((one) => one.pattern === pattern);
+      if (before && !replaced.has(before.sound)) replaced.set(before.sound, sound);
+    });
+    const mine = zonesOf(track).map((zone) => (replaced.has(zone.sound) ? { ...zone, sound: replaced.get(zone.sound), start: 0, end: 0, moved: false, loop: { ...zone.loop, on: false, start: 0, end: 0 } } : zone));
+    const playing = new Set([...replaced.values()]), added = results.map(({ sound }, i) => ({ sound, root: keys[i] })).filter(({ sound }) => !playing.has(sound));
+    roomForZones(song, added.length);
+    const zones = mine.length ? [...zonesFor(added).map((zone) => ({ ...zone, low: zone.root, high: zone.root })), ...mine] : zonesFor(added);
+    if (zones.length > MOST.zones) throw new Error('A sampler can have ' + MOST.zones + ' sounds.');
+    const [low, high] = RANGES.mix.volume, volume = Math.max(low, Math.min(high, track.mix.volume - packed.lift + lift));
+    const next = changeAny(song, id, () => ({ ...withZones(track, zones), mix: { ...track.mix, volume }, packed: { ...packed, lift, made } }));
+    const patterns = next.patterns.map((one) => {
+      const now = made.find(({ pattern }) => pattern === one.id), before = old.find(({ pattern }) => pattern === one.id);
+      if (!now) return one;
+      const list = listIn(one, track);
+      if (isFirst) {
+        const { to } = results.flatMap((result) => result.patterns).find(({ pattern }) => pattern === one.id);
+        return withList(one, track, [...list, { start: now.start, length: Math.max(1, to - now.start), key: now.key, strength: 1 }]);
+      }
+      if (!before || (before.start === now.start && before.key === now.key)) return one;
+      return withList(one, track, list.map((note) => (note.start === before.start && note.key === before.key ? { ...note, start: now.start, key: now.key } : note)));
+    });
+    return { ...next, patterns };
+  }
+
+  // ---------- taking it back
+
+  // The song where a track's originals are back, as { song, id (of a track to choose), notes (how many of its own the track
+  // still has, when it stays) }. The notes it was given go away, and the track too when it has no others. Notes that
+  // became a sample go back to their own track. When that is gone, or cannot play them, they get a track of
+  // their own.
+  function unpack(song, id) {
+    const track = trackOf(song, id), list = within(song, id), { made, of } = track.packed, place = song.tracks.indexOf(track);
+    const isGiven = (note) => made.some(({ start, key }) => note.start === start && note.key === key);
+    let patterns = song.patterns.map((one) => (list.some((each) => listIn(one, each).length) ? withList(one, track, listIn(one, track).filter((note) => !isGiven(note))) : one));
+    const notes = patterns.reduce((sum, one) => sum + listIn(one, track).length, 0), stays = notes > 0;
+    const { packed, ...plain } = track;
+    const home = of === 'notes' && list.length === 1 ? trackOf(song, list[0].from) : null, drums = home ? new Set(padsOf(home).map((pad) => pad.id)) : null;
+    const fits = home && home.id !== id && home.kind === list[0].kind && patterns.every((one) => listIn(one, list[0]).every((note) => home.kind !== 'drums' || drums.has(note.pad)));
+    let tracks = insert(song.tracks.filter((one) => one !== track), place, ...(stays ? [plain] : []));
+    if (fits) {
+      patterns = patterns.map((one) => withoutTracks(withList(one, home, [...listIn(one, home), ...listIn(one, list[0])]), [list[0].id]));
+      if (patterns.some((one) => listIn(one, home).length > Song.MOST_NOTES)) throw new Error('A track can have ' + Song.MOST_NOTES + ' notes in a pattern.');
+    } else {
+      const names = tracks.map((one) => one.name), back = list.map(({ in: holder, from, ...one }) => {
+        const name = freeName(one.name, names);
+        names.push(name);
+        return { ...one, name };
+      });
+      tracks = insert(tracks, place + (stays ? 1 : 0), ...back);
+      if (tracks.length > MOST.tracks) throw new Error('A song can have ' + MOST.tracks + ' tracks, so there is no room for them.');
+    }
+    if (!stays) patterns = patterns.map((one) => withoutTracks(one, [id]));
+    return { song: { ...song, tracks, hidden: song.hidden.filter((one) => !list.includes(one)), patterns }, id: fits ? home.id : list[0].id, notes: stays ? notes : 0 };
+  }
+
+  // ---------- in words
+
+  // What a track was made from: "12 notes", "3 tracks".
+  function madeFrom(song, { id, packed }) {
+    const list = within(song, id), some = (n, what) => n + ' ' + what + (n === 1 ? '' : 's');
+    if (packed.of === 'tracks') return some(list.length, 'track');
+    return some(song.patterns.reduce((sum, one) => sum + list.reduce((all, track) => all + listIn(one, track).length, 0), 0), list.some(({ kind }) => kind === 'drums') ? 'hit' : 'note');
+  }
+
+  // What makes the sound another than it was, since it works on everything at once, in words: those on the returns that these
+  // tracks send to, and (when only some of a track's notes are made into a sound) those on the track itself.
+  function otherwise(song, ids, isPart = false) {
+    const tracks = song.tracks.filter((track) => ids.includes(track.id));
+    const on = (effects, name) => effects.filter((one) => one.on && TOGETHER.includes(one.type)).map(({ type }) => EFFECTS[type].name + ' on ' + name);
+    const sendsTo = (name) => tracks.some((track) => track.sends[name] > 0 || padsOf(track).some((pad) => pad.sends[name] > 0)
+      || song.patterns.some((one) => Object.keys(one.automation[track.id] || {}).some((id) => id.endsWith('sends.' + name))));
+    return [...(isPart ? tracks.flatMap((track) => on(track.effects, track.name)) : []), ...Object.entries(RETURNS).filter(([name]) => sendsTo(name)).flatMap(([name, called]) => on(song.returns[name].effects, called))];
+  }
+
+  // The sounds a song's tracks have been made of, that are still as they were made: their ids. \`printOf\` gives what tells a
+  // sound from others now (or null).
+  const madeSounds = (song, printOf) => [...new Set(everyTrack(song).flatMap(({ packed }) => (packed ? packed.made : [])).filter(({ sound, content }) => printOf(sound) === content).map(({ sound }) => sound))];
+
+  const api = { LOUDNESS, sample, merge, jobOf, jobs, printOfJob, nextStale, gainFor, filled, unpack, madeFrom, otherwise, madeSounds };
+  root.WavePacking = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
