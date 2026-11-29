@@ -143,6 +143,7 @@
     return {
       seed: Number.isSafeInteger(seed) ? seed : 1,
       tempo: number(own(song, 'tempo'), 120, RANGES.song.tempo),
+      beatsPerBar: Math.round(number(own(song, 'beatsPerBar'), 4, RANGES.song.beatsPerBar)),
       tracks: tracks.map((track) => trackOf(track, ids, count)),
       returns: { reverb: strip(own(returns, 'reverb'), count), delay: strip(own(returns, 'delay'), count) },
       master: { ...strip(master, count), limiter: { on: own(limiter, 'on') !== false, ...group(limiter, EFFECTS.limiter, RANGES.limiter) } },

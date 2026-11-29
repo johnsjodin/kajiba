@@ -37,7 +37,7 @@ class WaveEngine extends AudioWorkletProcessor {
       case 'score': engine.setScore(message.score); break;
       case 'play':
         if (message.tap) this.tap = { left: new Float32Array(message.tap), right: new Float32Array(message.tap), at: 0 };
-        engine.play(message.from, message.loop);
+        engine.play(message.from, message.loop, message.options);
         break;
       case 'stop': engine.stop(); break;
       case 'silence': engine.silence(); break;
@@ -51,7 +51,7 @@ class WaveEngine extends AudioWorkletProcessor {
   listStrips() {
     const { tracks, returns, master } = this.engine;
     this.strips = [...tracks, returns.reverb, returns.delay, master];
-    this.at = { type: 'at', playing: false, tick: 0, frame: 0, failures: 0, peaks: new Float32Array(this.strips.length) };
+    this.at = { type: 'at', playing: false, round: false, tick: 0, frame: 0, failures: 0, peaks: new Float32Array(this.strips.length) };
   }
 
   process(inputs, outputs) {
@@ -75,6 +75,7 @@ class WaveEngine extends AudioWorkletProcessor {
       strips[i].peak = 0;
     }
     at.playing = engine.playing;
+    at.round = engine.round;
     at.tick = engine.tick;
     at.frame = currentFrame + EngineCore.BLOCK;
     at.failures = engine.failures;

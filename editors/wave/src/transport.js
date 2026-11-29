@@ -1,0 +1,66 @@
+// Where in the song one hears that it is, which is not where the engine has got to: what it works out is
+// heard a little later. The playhead and what is recorded both go by this. No browser APIs.
+(function (root) {
+  'use strict';
+
+  const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
+  const { PPQ } = need('EngineScore', './engine/score.js');
+
+  const samplesPerTick = (tempo, rate) => (rate * 60) / (tempo * PPQ);
+
+  // The tick that is heard at `frame`, from the engine's last word (`at`: at sample `frame` it is at
+  // `tick`). In a loop ([from, to]) it goes round: what is heard may still be the end of the turn before
+  // the one the engine is in.
+  function tickAt(at, frame, perTick, loop) {
+    const tick = at.tick + (frame - at.frame) / perTick;
+    if (!loop || tick >= loop[0] && tick < loop[1]) return tick;
+    const length = loop[1] - loop[0];
+    // Before the loop's start it may be the count-in, or a start before the loop, where it has not gone round.
+    if (tick < loop[0] && !at.round) return tick;
+    return loop[0] + ((((tick - loop[0]) % length) + length) % length);
+  }
+
+  // The sample that is heard now: the context's time, less what the browser says the sound takes to come
+  // out and what John has added for headphones it does not know enough about (both in seconds).
+  const heardFrame = (time, latency, extra, rate) => (time - latency - extra) * rate;
+
+  // Where a tick of the whole song is: { place (in the order), pattern (its id), tick (in the pattern) }.
+  // Past the end it is the end of the last one. Null when the song has nothing in it.
+  function placeOf(order, lengthOf, tick) {
+    if (!order.length) return null;
+    let from = 0;
+    for (let place = 0; place < order.length; place++) {
+      const length = lengthOf(order[place]);
+      if (tick < from + length || place === order.length - 1) return { place, pattern: order[place], tick: Math.max(0, Math.min(length, tick - from)) };
+      from += length;
+    }
+    return null;
+  }
+
+  // The tick of the whole song where one place in its order starts.
+  function startOf(order, lengthOf, place) {
+    let from = 0;
+    for (let i = 0; i < place && i < order.length; i++) from += lengthOf(order[i]);
+    return from;
+  }
+
+  // ---- recording
+
+  // A note that was played from one heard tick to another, in a pattern of this length that may have gone
+  // round meanwhile. `step` moves its start to the nearest one (0 does not); a start nearest to the end is
+  // the start of the next turn.
+  function recorded({ key, strength, from, to, round, length, step }) {
+    const held = round ? length - from + to : to - from;
+    let start = step ? Math.round(from / step) * step : Math.round(from);
+    if (start >= length) start = 0;
+    return { start: Math.max(0, start), length: Math.max(step ? Math.min(step, PPQ / 16) : 1, Math.round(held)), key, strength };
+  }
+
+  // Whether a start was passed as what is heard went from one tick to another, round the loop or not. Used to
+  // record over what was there.
+  const passed = (start, from, to) => (to >= from ? start >= from && start < to : start >= from || start < to);
+
+  const api = { samplesPerTick, tickAt, heardFrame, placeOf, startOf, recorded, passed };
+  root.WaveTransport = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

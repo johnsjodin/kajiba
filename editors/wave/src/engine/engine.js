@@ -8,6 +8,7 @@
   const { BLOCK } = need('EngineFilters', './filters.js');
   const { Strip, TrackStrip } = need('EngineStrip', './strip.js');
   const { create } = need('EngineEffects', './effects.js');
+  const { Click } = need('EngineClick', './click.js');
   const { soundOf, number, RANGES } = need('EngineSong', './song.js');
   const { PPQ, ROW, START, END, TRACK, KEY, STRENGTH, SLIDE, WRITTEN } = need('EngineScore', './score.js');
 
@@ -23,6 +24,11 @@
       this.master = new Strip(rate);
       this.limiter = create('limiter', rate);
       this.limiting = true;
+      this.click = new Click(rate);
+      this.beatsPerBar = 4;
+      this.clickL = new Float64Array(BLOCK);
+      this.clickR = new Float64Array(BLOCK);
+      this.clickAt = 0; // how far into the block it has been drawn
       this.rows = new Float64Array(0);
       this.length = 0; // of the score, in ticks
       this.perTick = rate / (2 * PPQ); // samples
@@ -49,6 +55,7 @@
       this.master.setMix(song.master.mix, true);
       this.limiting = song.master.limiter.on;
       this.limiter.set({ ceiling: song.master.limiter.ceiling });
+      this.beatsPerBar = song.beatsPerBar;
       this.setTempo(tempo);
     }
 
@@ -71,15 +78,18 @@
     }
 
     // Plays from a tick. With `loop` ([from, to] in ticks) it goes back to its start each time it gets to
-    // its end. A note that began earlier and has not ended is played for what is left of it.
+    // its end. A note that began earlier and has not ended is played for what is left of it. `clicks` is
+    // the metronome, and `countIn` how many ticks it counts before the song starts.
     // It always starts from nothing, or what moves by itself (a chorus, a reverb) would be somewhere else
     // each time, and Render could not give what was heard. If anything may be sounding, that fades out
     // over a block first.
-    play(from = 0, loop = null) {
+    play(from = 0, loop = null, { clicks = false, countIn = 0 } = {}) {
       const isTime = (x) => Number.isFinite(x) && x >= 0;
       this.waiting = true;
       this.startNext = true;
       this.from = isTime(from) ? from : 0;
+      this.clicksNext = clicks === true;
+      this.countIn = isTime(countIn) ? Math.min(countIn, 16 * PPQ) : 0;
       // A loop is at least a block long, or one block could have to go round it without end.
       this.loopNext = loop && isTime(loop[0]) && isTime(loop[1]) && (loop[1] - loop[0]) * this.perTick >= BLOCK ? loop : null;
       if (this.frame === 0) this.begin();
@@ -100,9 +110,12 @@
       this.reset();
       this.playing = true;
       this.loop = loop;
-      this.place = Math.round(from * this.perTick);
-      this.anchorTick = from;
+      this.clicks = this.clicksNext;
+      this.place = Math.round((from - this.countIn) * this.perTick);
+      this.anchorTick = from - this.countIn;
+      this.beat = Math.ceil(this.anchorTick / PPQ - 1e-9);
       this.next = this.firstAt(from);
+      if (this.countIn) return;
       for (let i = 0; i < this.next; i++) if (this.rows[i * ROW + END] > from) this.start(i, from);
     }
 
@@ -123,6 +136,10 @@
       this.anchorTick = 0; // counted from there, so that no rounding adds up
       this.loop = null;
       this.startNext = false;
+      this.clicks = false;
+      this.beat = 0; // the next one the metronome knocks on, from the song's start
+      this.click.reset();
+      this.round = false; // whether it has gone round its loop
       this.next = 0; // the first row that has not been played
       this.forget();
     }
@@ -133,6 +150,23 @@
       for (let r = 0; r < RETURNS.length; r++) this.returns[RETURNS[r]].reset();
       this.master.reset();
       this.limiter.reset();
+    }
+
+    // Knocks on the beats that come before a sample. It is drawn into a block of its own, since what is in it
+    // lies after Master.
+    knockTo(sample) {
+      for (;;) {
+        const at = Math.round(this.frameOf(this.beat * PPQ));
+        if (at >= sample) return;
+        this.drawClick(Math.max(this.clickAt, at - this.frame));
+        this.click.strike(((this.beat % this.beatsPerBar) + this.beatsPerBar) % this.beatsPerBar === 0);
+        this.beat++;
+      }
+    }
+
+    drawClick(to) {
+      this.click.render(this.clickL, this.clickR, this.clickAt, to);
+      this.clickAt = to;
     }
 
     // Master's block must be sound: finite, and not louder than any sound is. Otherwise something
@@ -188,8 +222,11 @@
         const endAt = this.loop ? NOWHERE : this.frameOf(this.length);
         if (this.loop && loopAt <= noteAt) {
           if (Math.round(loopAt) >= end) return;
+          this.round = true;
+          if (this.clicks) this.knockTo(Math.round(loopAt));
           this.anchor = loopAt;
           this.anchorTick = this.loop[0];
+          this.beat = Math.ceil(this.loop[0] / PPQ - 1e-9);
           this.next = this.firstAt(this.loop[0]);
         } else if (noteAt < endAt) {
           const sample = Math.round(noteAt);
@@ -221,7 +258,14 @@
       const { tracks, returns, master } = this;
       this.place += BLOCK;
       for (let t = 0; t < tracks.length; t++) tracks[t].begin(this.place);
-      if (this.playing) this.playNotes();
+      this.clickL.fill(0);
+      this.clickR.fill(0);
+      this.clickAt = 0;
+      if (this.playing) {
+        this.playNotes();
+        if (this.clicks && this.playing) this.knockTo(this.frame + BLOCK);
+      }
+      this.drawClick(BLOCK);
       master.clear();
       for (let r = 0; r < RETURNS.length; r++) returns[RETURNS[r]].clear();
       for (let t = 0; t < tracks.length; t++) {
@@ -237,8 +281,10 @@
       master.finish();
       this.recover();
       if (this.limiting) this.limiter.process(master.L, master.R, 0, BLOCK);
-      outL.set(master.L);
-      outR.set(master.R);
+      for (let i = 0; i < BLOCK; i++) {
+        outL[i] = master.L[i] + this.clickL[i];
+        outR[i] = master.R[i] + this.clickR[i];
+      }
       this.frame += BLOCK;
       if (!this.waiting) return;
       for (let i = 0; i < BLOCK; i++) {

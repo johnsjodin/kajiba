@@ -56,6 +56,7 @@ test('each file comes after what it uses', () => {
     'src/sounds.js': ['../../shared/history.js'],
     'src/project.js': ['src/sounds.js'],
     'src/song.js': ['src/engine/song.js', 'src/engine/score.js'],
+    'src/transport.js': ['src/engine/score.js'],
     'src/keys.js': ['../../shared/keys.js'],
     '../../shared/project-ui.js': ['../../shared/session.js'],
     'src/shell/base.js': ['../../shared/history.js', '../../shared/number-box.js', 'src/sel.js', 'src/len.js', 'src/clock.js', 'src/view.js', 'src/play.js', 'src/params.js', 'src/keys.js',

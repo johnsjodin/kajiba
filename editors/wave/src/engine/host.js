@@ -83,7 +83,7 @@
       this.send({ type: 'score', score }, [score.rows.buffer]);
     }
 
-    play(from = 0, loop = null) { this.send({ type: 'play', from, loop }); }
+    play(from = 0, loop = null, options = {}) { this.send({ type: 'play', from, loop, options }); }
     stop() { this.send({ type: 'stop' }); }
     silence() { this.send({ type: 'silence' }); }
     noteOn(track, id, key, strength) { this.send({ type: 'on', track, id, key, strength }); }

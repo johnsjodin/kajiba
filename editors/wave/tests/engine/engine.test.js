@@ -199,6 +199,53 @@ test('a new tempo while it plays goes on from where it is', () => {
   [0, BEAT, second, second + 2 * BEAT].forEach((want, i) => assert.ok(Math.abs(found[i] - want) <= 1.5, `${found[i]}, not ${want}`));
 });
 
+test('the metronome knocks exactly on the beats, with the first of a bar higher, also round a loop', () => {
+  for (const [tempo, beatsPerBar, loop, beatsHeard] of [[120, 4, null, 8], [133.7, 3, null, 8], [133.7, 4, [0, 1920], 9]]) {
+    const s = song([track(1)], {}, { tempo, beatsPerBar });
+    s.patterns[0].bars = 4;
+    const e = engineFor(s), beat = (60 * RATE) / tempo;
+    e.play(0, loop, { clicks: true });
+    const { left } = run(e, Math.ceil((beatsHeard * beat) / 128));
+    const found = starts(left, 2000).slice(0, beatsHeard);
+    assert.equal(found.length, beatsHeard);
+    found.forEach((f, k) => assert.ok(f - k * beat >= -1 && f - k * beat <= 2, `${tempo}, knock ${k}: ${f}, not ${k * beat}`));
+    const high = found.map((f) => tone(left, 1050, f, f + 600) > tone(left, 780, f, f + 600));
+    const inBar = loop ? 2 : beatsPerBar;
+    assert.deepEqual(high, found.map((_, k) => k % inBar === 0));
+    assert.ok(peak(left) > 0.05 && peak(left) < 0.2);
+  }
+});
+
+test('a count-in is only knocks, and then the song is exactly what it is without one', () => {
+  const s = bigSong(), plain = engineFor(s), counted = engineFor(s), bar = 4 * PPQ;
+  plain.play(0);
+  counted.play(0, null, { clicks: false, countIn: bar });
+  const late = Math.round(4 * BEAT), a = run(plain, 400).left, b = run(counted, 400 + Math.ceil(late / 128)).left;
+  assert.equal(peak(b, 0, late), 0);
+  assert.ok(peak(b, late + 200, late + 2000) > 0.01);
+  // Its chance and its LFOs are the song's, so the notes are the same ones (the blocks they lie in are not).
+  assert.ok(Math.abs(dB(rms(b, late, late + 40000) / rms(a, 0, 40000))) < 1);
+  const knocks = engineFor(song([track(1)], { 1: [[0, 1, A3]] }));
+  knocks.play(PPQ, null, { clicks: true, countIn: bar });
+  assert.equal(knocks.tick, PPQ - bar);
+  const heard = run(knocks, Math.ceil((4 * BEAT - 200) / 128)).left;
+  assert.deepEqual(starts(heard, 2000).map((f) => Math.round(f / BEAT)), [0, 1, 2, 3], 'and the note before is not played');
+  assert.ok(tone(heard, 1050, BEAT * 3, BEAT * 3 + 600) > 0.001, 'the first beat of the song is the high one');
+  for (const bad of [NaN, -5, Infinity, '9']) { const e = engineFor(s); e.play(0, null, { countIn: bad }); assert.equal(e.tick, 0); }
+});
+
+test('Render and a song without its metronome never have a knock in them', () => {
+  const s = song([track(1)], {}), e = engineFor(s);
+  e.play(0);
+  assert.equal(peak(run(e, 500).left), 0);
+  e.play(0, null, { clicks: true });
+  run(e, 2);
+  assert.ok(peak(run(e, 10).left) > 0);
+  e.silence();
+  run(e, 1);
+  assert.equal(peak(run(e, 100).left), 0);
+});
+
 // ---- the mixer
 
 const hold = { 1: [[0, 4, A3]], 2: [[0, 4, 69]] };
