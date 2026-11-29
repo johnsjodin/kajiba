@@ -158,8 +158,10 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
 - **Ljud som kommer med en förinställning** (`work.brought`) finns bland ljuden bara så länge låten spelar dem, och kommer tillbaka med samma id
   (`WaveSounds.settle`). `settleSounds()` går efter varje ändring av låten och när ett ljud visas i Edit. Lägg aldrig till sådana utan att registrera dem.
 - **Allt som laddas från disken med ljud** (egna förinställningar, SoundFonts) går genom `loadFrom()`, som frågar om plats före varje ljud. En ny källa
-  ger `open()` och `sound(n)`. En stor fil läses i delar (`files.part`), aldrig hel.
-- **Om två ljud är samma** avgör `WAV.isSame` (som 16-bitars filer), aldrig de exakta samplen.
+  ger `open()` och `sound(n)`, och kan stoppas (`beginTask`). En stor fil läses i delar (`files.part`), aldrig hel.
+- **En gräns för vad en fil får kosta räknar allt som läses och provas**, inte bara det som blir något, och testet använder det som inte ger något. Små filer kan
+  peka på samma rader hur många gånger som helst.
+- **Om två ljud är samma** avgör `WAV.isSame` (som 16-bitars filer), aldrig de exakta samplen. Många ljud jämförs med `WaveFingerprint.isSame`.
 - **En ny förinställning** läggs i `factory.js`. Testerna visar om en inställning inte finns, och håller ljudstyrkan (LUFS, örats viktning) och kitens
   nivåer. Att ladda en ändrar aldrig noter eller slag, och inget slag försvinner.
 - **En samplers tangenter** delas ut efter grundtonerna tills man själv valt From eller to (`isSpread` i `parts.js`).

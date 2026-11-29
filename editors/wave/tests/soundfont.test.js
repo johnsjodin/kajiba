@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const Font = require('../src/soundfont.js');
 const Presets = require('../src/presets.js');
+const WAV = require('../src/wav.js');
 const Song = require('../src/song.js');
 const { MOST } = require('../src/engine/song.js');
 const { MOST_PART } = require('../../../main/files.js');
@@ -45,6 +46,9 @@ test('a sound is read as it is, also in pieces, and only the ones the instrument
   const doc = await Font.soundOf(one.font, one.read, one.sounds[0]);
   assert.deepEqual([doc.sr, doc.chs.length, doc.chs[0].length, one.read.bytes, Font.bytesOf(one.sounds[0])], [22050, 1, 7001, 14002, 28004]);
   assert.ok(doc.chs[0].every((x, i) => Math.abs(x - b[i]) < 1e-4));
+  // Saved and opened again, each sample is as it was in the font.
+  const loudest = Float32Array.from([1, -1, 0.5, -0.5, 0]), full = await made([{ to: 0 }], [{ name: 'full', data: loudest }]), [ch] = (await Font.soundOf(full.font, full.read, full.sounds[0])).chs;
+  assert.deepEqual([...WAV.floatToInt16(ch)], [...loudest].map((x) => Math.round(x * 32767)));
   assert.ok(Font.PIECE <= MOST_PART && Font.MOST_TABLES <= MOST_PART, 'the main process reads that much at a time');
   const { PIECE } = Font, long = Float32Array.from({ length: PIECE / 2 + 100 }, (_, i) => (i % 1000) / 1000), two = await made([{ to: 0 }], [{ name: 'long', data: long }]);
   const whole = (await Font.soundOf(two.font, two.read, two.sounds[0])).chs[0];
@@ -182,8 +186,8 @@ test('a file that is not one, or not whole, says so', async () => {
   without.write('xxxx', without.indexOf('shdr'), 'latin1');
   await assert.rejects(open(without), /its table "shdr" is missing/);
   await assert.rejects(Font.open(async () => new Uint8Array(3), good.length), /it is not whole/);
-  // Compressed sounds (.sf3), and sounds that are in a sound card.
-  for (const type of [0x11, 0x8001]) {
+  // Sounds that are in a sound card.
+  for (const type of [0x8001]) {
     const { font } = await opened(simple([{ to: 0 }], [{ name: 'a', data: tone(440), type }]));
     assert.throws(() => Font.instrument(font, 0), /there is nothing in it that Wave can play/);
   }
@@ -202,6 +206,65 @@ test('more than a sampler can have is refused, and so is what would take very lo
   assert.ok(performance.now() - began < 2000);
   const names = Array.from({ length: 3000 }, (_, i) => ({ name: 'P' + i, zones: [{ to: 0 }] }));
   assert.equal((await opened({ presets: names, instruments: [{ name: 'I', zones: [{ to: 0 }] }], samples: sample })).font.presets.length, 2000);
+});
+
+test('a font is known by what is in it, and not by its name', async () => {
+  const of = (name, more = {}) => opened({ name: 'F', presets: [{ name, zones: [{ to: 0 }] }], instruments: [{ name: 'I', zones: [{ to: 0 }] }], samples: [{ name: 'a', data: tone(440, 500) }], ...more });
+  const [a, again, b] = [(await of('Piano')).font, (await of('Piano')).font, (await of('Flute')).font];
+  assert.deepEqual([a.print === again.print, a.print === b.print, /^[0-9a-f]{16}$/.test(a.print)], [true, false, true]);
+  const ids = (font) => Presets.list('sampler', [], '', font).filter(({ index }) => index !== undefined).map(({ id }) => id);
+  assert.deepEqual([ids({ ...a, file: 'x.sf2' }), ids({ ...a, file: 'x.sf2' })[0] === ids({ ...b, file: 'x.sf2' })[0]], [ids({ ...again, file: 'y.sf2' }), false]);
+});
+
+test('drum kits are found by that word, and two with the same name are told apart', async () => {
+  const zones = [{ to: 0 }], presets = [{ name: 'Grand piano', program: 0, zones }, { name: 'Grand piano', bank: 1, program: 3, zones }, { name: 'Flute', program: 5, zones }, { name: 'Standard', bank: 128, zones }, { name: 'Standard', bank: 128, program: 8, zones }];
+  const { font } = await opened({ name: 'F', presets, instruments: [{ name: 'I', zones }], samples: [{ name: 'a', data: tone(440, 500) }] });
+  const found = (words) => Presets.list('sampler', [], words, { ...font, file: 'x.sf2' }).filter(({ index }) => index !== undefined).map(({ name, note }) => [name, note]);
+  assert.deepEqual(found(''), [['Grand piano', '0:0'], ['Flute', ''], ['Grand piano', '1:3'], ['Standard', 'drums 128:0'], ['Standard', 'drums 128:8']]);
+  assert.deepEqual(found('drums'), [['Standard', 'drums 128:0'], ['Standard', 'drums 128:8']]);
+});
+
+test('compressed sounds are told as that, when it is opened or when one is chosen', async () => {
+  const zones = [{ to: 0 }, { to: 1 }], of = (...types) => opened({ presets: [{ name: 'P', zones: [{ to: 0 }] }, { name: 'Q', program: 1, zones: [{ to: 1 }] }], instruments: [{ name: 'I', zones: zones.slice(0, 1) }, { name: 'J', zones: zones.slice(1) }], samples: types.map((type) => ({ name: 'a', data: tone(440, 500), type })) });
+  await assert.rejects(of(0x11, 0x11), /its sounds are compressed \(\.sf3\), which Wave cannot read/);
+  const { font } = await of(0x11, 1);
+  assert.throws(() => Font.instrument(font, 0), /its sounds are compressed \(\.sf3\), which Wave cannot read/);
+  assert.equal(Font.instrument(font, 1).sounds.length, 1);
+});
+
+test('what nothing can play is counted too, and takes neither time nor room', async () => {
+  const all = (count, set, to = 0) => Array.from({ length: count }, () => ({ set, to })), sample = [{ name: 'a', data: tone(440, 2000) }], rom = [{ name: 'a', data: tone(440, 2000), type: 0x8001 }];
+  const many = (count, zones) => ({ presets: [{ name: 'P', zones: Array.from({ length: count }, (_, to) => ({ to })) }], instruments: Array.from({ length: count }, () => ({ name: 'I', zones })) });
+  const shared = { set: Array.from({ length: 200 }, (_, id) => [100 + id, 1]) };
+  const fonts = {
+    'a sound that is not in the file': [{ ...many(1, all(5000, [])), presets: [{ name: 'P', zones: all(5000, []) }], samples: rom }, /nothing in it that Wave can play/],
+    'keys that never meet': [{ ...many(1, all(4000, [keys(60, 70)])), presets: [{ name: 'P', zones: all(4000, [keys(1, 9)]) }], samples: sample }, /too many parts/],
+    'many instruments, with much that they share': [{ ...many(50, [shared, ...all(900, [])]), samples: rom }, /nothing in it that Wave can play/],
+  };
+  for (const [name, [given, why]] of Object.entries(fonts)) {
+    const { font } = await opened(given), began = performance.now(), before = process.memoryUsage().heapUsed;
+    assert.throws(() => Font.instrument(font, 0), why, name);
+    assert.ok(performance.now() - began < 1000 && process.memoryUsage().heapUsed - before < 200e6, name + ': ' + Math.round(performance.now() - began) + ' ms');
+  }
+  // As small as a file can be: every other instrument has the same 20,000 zones, which are only there once.
+  const file = makeFont({ presets: [{ name: 'P', zones: Array.from({ length: 200 }, (_, i) => ({ to: 2 * i })) }], instruments: Array.from({ length: 400 }, (_, i) => ({ name: 'I', zones: i ? [] : [shared, ...all(20000, [])] })), samples: rom });
+  const rows = file.indexOf('inst', file.indexOf('pdta')) + 8;
+  for (let i = 0; i < 400; i++) file.writeUInt16LE(i % 2 ? 20001 : 0, rows + 22 * i + 20);
+  const font = await Font.open(reader(file), file.length), began = performance.now(), before = process.memoryUsage().heapUsed;
+  assert.throws(() => Font.instrument(font, 0), /too many parts/);
+  assert.ok(file.length < 250000 && performance.now() - began < 1000 && process.memoryUsage().heapUsed - before < 400e6, file.length + ' bytes: ' + Math.round(performance.now() - began) + ' ms');
+});
+
+test('sounds that together are far more than what is in the file are refused, and a few that begin at other places are not', async () => {
+  const zones = (count) => Array.from({ length: count }, (_, i) => ({ set: [keys(i, i), [0, i]], to: 0 }));
+  await assert.rejects(made(zones(128), [{ name: 'a', data: new Float32Array(400000) }]), /Its sounds overlap too much|its sounds overlap too much/);
+  assert.equal((await made(zones(128), [{ name: 'a', data: tone(440, 30000) }])).sounds.length, 128);
+  assert.equal((await made(zones(2), [{ name: 'a', data: new Float32Array(12e6) }])).sounds.length, 2);
+});
+
+test('how many instruments there are is known, also those that there is no room for in the list', async () => {
+  const names = (count) => Array.from({ length: count }, (_, i) => ({ name: 'P' + i, zones: [{ to: 0 }] })), of = async (count) => (await opened({ presets: names(count), instruments: [{ name: 'I', zones: [{ to: 0 }] }], samples: [{ name: 'a', data: tone(440, 200) }] })).font;
+  assert.deepEqual([(await of(3)).total, (await of(2500)).total, (await of(2500)).presets.length], [3, 2500, 2000]);
 });
 
 test('whatever bytes are wrong in it, it is a sentence or a song that can be saved', async () => {

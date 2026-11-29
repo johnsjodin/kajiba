@@ -11,10 +11,13 @@
   const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
   const { MOST, RANGES } = need('EngineSong', './engine/song.js');
   const { readInstrument, LONGEST_NAME } = need('WaveSong', './song.js');
+  const { ofBytes } = need('WaveFingerprint', './fingerprint.js');
 
   const MOST_TABLES = 32 * 1024 * 1024; // bytes
   const MOST_PRESETS = 2000, MOST_CHUNKS = 100, MOST_SETTINGS = 200; // of a file, of a list, and of a zone
   const MOST_ZONES = 20000; // that one preset is made of
+  const MOST_WORK = 1000000; // zones and settings that are read for a preset, and pairs of them that are tried, also those that nothing plays
+  const FEW = 20000000; // samples that the sounds of an instrument may always have. With more, they are at most twice as many as in the file
   const PIECE = 16 * 1024 * 1024; // bytes that are read at a time
   const RATES = [4000, 192000]; // of a sample
 
@@ -30,6 +33,9 @@
 
   const USUAL_STRENGTH = 100; // of 127: the zones for this are used, since a sampler here has one sound for each key
   const DRUMS = 128; // the bank that drum kits are in
+
+  const PACKED = 16; // the types of samples that are compressed
+  const COMPRESSED = 'its sounds are compressed (.sf3), which Wave cannot read.';
 
   const clamp = (x, [lowest, highest]) => Math.min(highest, Math.max(lowest, x));
 
@@ -70,7 +76,9 @@
   // The tables, by their names, and how many bytes there are in a row.
   const ROWS = { phdr: 38, pbag: 4, pgen: 4, inst: 22, ibag: 4, igen: 4, shdr: 46 };
 
-  // Opens a SoundFont of `size` bytes. Gives { name, presets: [{ index, name, bank, program }], and what instrument() needs }.
+  // Opens a SoundFont of `size` bytes. Gives { name, total (how many presets it has), print (what tells it from
+  // others, whatever its file is called), presets: [{ index, name, bank,
+  // program }] (those there is room for), and what instrument() needs }.
   // Throws a sentence when it cannot be used.
   async function open(read, size) {
     const head = size >= 12 ? await look(read, size, 0, 12) : null;
@@ -94,11 +102,23 @@
       presets.push({ index, name: name || 'Preset ' + (index + 1), bank, program });
     }
     if (!presets.length) throw new Error('there are no instruments in it.');
-    return { ...font, presets: presets.sort((a, b) => a.bank - b.bank || a.program - b.program || a.index - b.index) };
+    const types = Array.from({ length: Math.max(0, tables.shdr.count - 1) }, (_, i) => tables.shdr.view.getUint16(i * ROWS.shdr + 44, true));
+    if (types.length && types.every(isPacked)) throw new Error(COMPRESSED);
+    return { ...font, total: count - 1, print: ofBytes(new Uint8Array(all.buffer, all.byteOffset, all.byteLength)), presets: presets.sort((a, b) => a.bank - b.bank || a.program - b.program || a.index - b.index) };
   }
 
   // ---------- what an instrument is made of
 
+  // Counts what is done for one preset, so that no file can take long or use much.
+  function counter() {
+    let left = MOST_WORK;
+    return (count) => {
+      left -= count;
+      if (left < 0) throw new Error('it has too many parts.');
+    };
+  }
+
+  const isPacked = (type) => type < 0x8000 && (type & PACKED) > 0;
   const signed = (amount) => (amount > 32767 ? amount - 65536 : amount);
 
   // The settings of a zone: a Map from their numbers to their amounts, as they are in the file. The last one counts.
@@ -109,15 +129,17 @@
   }
 
   // The zones of a preset or an instrument (a row of `heads`, where `at` is where it says its first zone): [{ target, set }].
-  function zonesIn(font, [heads, at, bags, gens], row, what) {
+  // In `set` the zone's own settings come before those that all of them share.
+  function zonesIn(font, [heads, at, bags, gens], row, what, work) {
     const { view, count } = font.tables[heads], last = font.tables[bags].count - 1, out = [];
     if (row + 1 >= count) return out;
     const from = view.getUint16(row * ROWS[heads] + at, true), to = Math.min(last, view.getUint16((row + 1) * ROWS[heads] + at, true));
     if (to - from > MOST_ZONES) throw new Error('it has too many parts.');
     let shared = new Map();
     for (let bag = from; bag < to; bag++) {
-      const set = settingsOf(font, bags, gens, bag);
-      if (set.has(what)) out.push({ target: set.get(what), set: new Map([...shared, ...set]) });
+      const set = settingsOf(font, bags, gens, bag), all = shared;
+      work(1 + set.size);
+      if (set.has(what)) out.push({ target: set.get(what), set: { has: (id) => set.has(id) || all.has(id), get: (id) => (set.has(id) ? set.get(id) : all.get(id)) } });
       else if (bag === from) shared = set;
     }
     return out;
@@ -140,7 +162,7 @@
   // One part of a preset: a sample, for some keys and strengths. Or null when nothing plays it.
   function partOf(font, outer, inner, sample) {
     const keys = both(between(outer, KEYS), between(inner, KEYS)), strengths = both(between(outer, STRENGTHS), between(inner, STRENGTHS));
-    if (!sample || keys[0] > keys[1] || strengths[0] > strengths[1]) return null;
+    if (keys[0] > keys[1] || strengths[0] > strengths[1]) return null;
     const value = (id) => (inner.has(id) ? signed(inner.get(id)) : USUALLY[id] || 0) + (outer.has(id) && !ONCE.has(id) ? signed(outer.get(id)) : 0);
     const moved = (place, [by, byMany]) => place + value(by) + 32768 * value(byMany);
     const start = clamp(moved(sample.start, START), [0, font.samples]), end = clamp(moved(sample.end, END), [0, font.samples]);
@@ -152,10 +174,12 @@
   }
 
   function partsOf(font, index) {
-    const out = [], known = new Map();
-    for (const { target, set } of zonesIn(font, PRESET, index, INSTRUMENT)) {
-      if (!known.has(target)) known.set(target, zonesIn(font, INSTRUMENTS, target, SAMPLE).map((zone) => ({ set: zone.set, sample: sampleAt(font, zone.target) })));
+    const out = [], known = new Map(), work = counter();
+    for (const { target, set } of zonesIn(font, PRESET, index, INSTRUMENT, work)) {
+      // Those without a sound that can be used are left out at once.
+      if (!known.has(target)) known.set(target, zonesIn(font, INSTRUMENTS, target, SAMPLE, work).map((zone) => ({ set: zone.set, sample: sampleAt(font, zone.target) })).filter(({ sample }) => sample));
       const zones = known.get(target);
+      work(zones.length);
       if (out.length + zones.length > MOST_ZONES) throw new Error('it has too many parts.');
       for (const zone of zones) {
         const part = partOf(font, set, zone.set, zone.sample);
@@ -163,6 +187,17 @@
       }
     }
     return out;
+  }
+
+  // Whether something in a preset is compressed.
+  function hasPacked(font, index) {
+    const work = counter(), { view, count } = font.tables.shdr, seen = new Set();
+    for (const { target } of zonesIn(font, PRESET, index, INSTRUMENT, work)) {
+      if (seen.has(target)) continue;
+      seen.add(target);
+      for (const zone of zonesIn(font, INSTRUMENTS, target, SAMPLE, work)) if (zone.target + 1 < count && isPacked(view.getUint16(zone.target * ROWS.shdr + 44, true))) return true;
+    }
+    return false;
   }
 
   // ---------- an instrument as a preset for a sampler
@@ -225,7 +260,7 @@
       if (last && last.high === key - 1 && played.length && played[0].scale === 100 && last.played.length === played.length && played.every((part, i) => part === last.played[i])) last.high = key;
       else if (played.length) runs.push({ low: key, high: key, played });
     }
-    if (!runs.length) throw new Error('there is nothing in it that Wave can play.');
+    if (!runs.length) throw new Error(preset && hasPacked(font, index) ? COMPRESSED : 'there is nothing in it that Wave can play.');
     if (runs.length > MOST.zones) throw new Error('it has ' + runs.length + ' parts, and a sampler can have ' + MOST.zones + ' sounds.');
     const sounds = [], numbers = new Map(), loudest = Math.max(...runs.map(({ played }) => loudness(played[0])));
     const zones = runs.map(({ low, high, played }) => {
@@ -238,6 +273,8 @@
       const loop = first.loop && first.loop[1] <= length ? first.loop : null;
       return { sound: numbers.get(which), low, high, ...tuned(first, low), level: loudness(first) / loudest, loop: loop ? { on: true, start: loop[0], end: loop[1], fade: 0 } : { on: false } };
     });
+    // Many sounds can be the same part of the file, begun at other places, and each is one of its own here.
+    if (sounds.reduce((sum, one) => sum + one.length * one.sides.length, 0) > Math.max(FEW, 2 * font.samples)) throw new Error('its sounds overlap too much.');
     // The rest is the same for all the keys in a sampler: as it is at the middle C, or at the key nearest to it.
     const near = runs.reduce((best, run) => (Math.max(0, run.low - 60, 60 - run.high) < Math.max(0, best.low - 60, 60 - best.high) ? run : best)), { value } = near.played[0];
     const ranges = RANGES.sampler, whole = preset.bank === DRUMS && zones.every(({ loop }) => !loop.on);
@@ -252,7 +289,10 @@
       const ch = new Float32Array(length);
       for (let at = 0; at < length; at += PIECE / 2) {
         const count = Math.min(PIECE / 2, length - at), view = await look(read, font.smpl.at + font.smpl.length, font.smpl.at + 2 * (side + at), 2 * count);
-        for (let i = 0; i < count; i++) ch[at + i] = view.getInt16(2 * i, true) / 32768;
+        for (let i = 0; i < count; i++) {
+          const sample = view.getInt16(2 * i, true);
+          ch[at + i] = sample / (sample < 0 ? 32768 : 32767); // as a WAV is read, so that each one stays as it is (wav.js)
+        }
       }
       chs.push(ch);
     }

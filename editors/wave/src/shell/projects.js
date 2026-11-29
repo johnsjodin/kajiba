@@ -44,7 +44,7 @@
 
   // `as` asks for the project even when there is one.
   async function saveProject(as) {
-    App.takeTyped();
+    const refused = App.takeTyped() ? '' : ' Not used: ' + App.whyRefused(); // what was typed, which is then not saved
     App.finish(); // also what is being typed
     if (state.busy || !canSave()) return;
     closeMenus();
@@ -77,7 +77,7 @@
       setStatus('Saving the project ' + name + '...');
       await pause();
       const { text, notes } = await write(name, work);
-      setStatus(text, notes);
+      setStatus(text + (refused && (text.endsWith('.') ? '' : '.') + refused), notes || !!refused);
     });
   }
 

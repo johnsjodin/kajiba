@@ -32,7 +32,7 @@
   // Chop has its own undo steps, as long as it is open, since nothing of it is in the song. A step is all that decides the
   // slices. A drag, or what one does with the keyboard or a slider until it is let go, is one.
   const SHAPE = ['sound', 'cuts', 'end', 'bars', 'how', 'sense', 'count'];
-  const stepNow = () => ({ ...Object.fromEntries(SHAPE.map((name) => [name, now[name]])), doc: now.doc, chosen: now.chosen });
+  const stepNow = () => ({ ...Object.fromEntries(SHAPE.map((name) => [name, now[name]])), of: now.doc && new WeakRef(now.doc), chosen: now.chosen });
   const isOther = (step) => SHAPE.some((name) => JSON.stringify(step[name]) !== JSON.stringify(now[name]));
   let steps = History.create(100);
   let begun = null; // how it was when what is going on began, as { what, step }
@@ -64,14 +64,14 @@
       setStatus('There is nothing more to ' + label.toLowerCase() + ' in Chop. Close it to ' + label.toLowerCase() + ' in the song (Escape).');
       return;
     }
-    const sound = soundById(moved.step.sound);
-    if (!sound || sound.doc !== moved.step.doc) {
+    const { of, ...step } = moved.step, sound = soundById(step.sound);
+    if (of && (!sound || sound.doc !== of.deref())) {
       forgetSteps();
       setStatus('That cannot be done: the sound has been changed or closed.');
     } else {
       steps = moved.history;
       quiet();
-      change(moved.step);
+      change({ ...step, doc: of ? sound.doc : null });
       setStatus(label + ' in Chop');
     }
     App.updateUi();
@@ -174,9 +174,9 @@
 
   const FADE = 0.003; // seconds, at each end
   let heard = null; // { source, gain }
-  // Gives when it is silent.
+  // Gives when it is silent, or null when it was. (Then nothing is opened for sound.)
   function quiet() {
-    if (!heard) return getCtx().currentTime;
+    if (!heard) return null;
     const { source, gain } = heard, { currentTime } = getCtx(), silent = currentTime + FADE;
     heard = null;
     gain.gain.cancelAndHoldAtTime(currentTime);
@@ -188,10 +188,10 @@
   // Plays a slice by itself, through the listening volume, as loud as its drum will be in this kit. Each one stops the one
   // before, as the drums will.
   function hear(place) {
-    const from = quiet(), slice = WaveChop.slices(part())[place];
+    const silent = quiet(), slice = WaveChop.slices(part())[place];
     if (!now.doc || !slice) return;
     if (buffer.doc !== now.doc) buffer = { doc: now.doc, made: bufferOf(now.doc.chs, now.doc.sr) };
-    const ctx = getCtx(), source = ctx.createBufferSource(), gain = new GainNode(ctx, { gain: 0 }), length = (slice.end - slice.start) / rate();
+    const ctx = getCtx(), source = ctx.createBufferSource(), gain = new GainNode(ctx, { gain: 0 }), length = (slice.end - slice.start) / rate(), from = silent === null ? ctx.currentTime : silent;
     const level = Math.min(1, WavePacking.LOUDNESS * 10 ** (track().mix.volume / 20));
     source.buffer = buffer.made;
     source.connect(gain).connect(listenGain());
@@ -247,7 +247,24 @@
     asStep(() => useCuts(WaveChop.remove(part(), place), Math.max(0, place - 1)));
     if (place === 0) setStatus('Slice 1 is left out, and the beat starts at the next one. ' + tempoText() + '.');
   }
-  const moveLine = (which, to) => useCuts(WaveChop.move(part(), which, to, now.doc));
+  // `of` are the lines as they were when a drag began: the first one and End take those they go past with them, and put them
+  // back when they go back.
+  const moveLine = (which, to, of = part()) => useCuts(WaveChop.move(of, which, to, now.doc));
+  const chosenTile = () => tiles.querySelector('.chosen');
+  // For the buttons, which can turn themselves off: the keyboard goes to the chosen slice then.
+  const thenTile = (fn) => () => {
+    fn();
+    App.showNow();
+    App.giveFocus(chosenTile());
+  };
+  // Where the chosen slice starts becomes where all of it starts.
+  function startHere() {
+    const { cuts, end, chosen: first } = now;
+    if (!now.doc || !first) return;
+    asStep(() => useCuts({ cuts: cuts.slice(first), end }, 0));
+    setStatus('It starts with what was slice ' + (first + 1) + '. ' + tempoText() + '.');
+  }
+  $('btn-cut-start').addEventListener('click', thenTile(startHere));
   // Where the chosen slice ends becomes where all of it ends.
   function endHere() {
     const { cuts, chosen: last } = now;
@@ -255,7 +272,7 @@
     asStep(() => useCuts({ cuts: cuts.slice(0, last + 1), end: cuts[last + 1] }));
     setStatus('It ends with slice ' + (last + 1) + '. ' + tempoText() + '.');
   }
-  $('btn-cut-end').addEventListener('click', endHere);
+  $('btn-cut-end').addEventListener('click', thenTile(endHere));
   // In two, where its strongest hit is, or else in its middle.
   function splitSlice() {
     if (!now.doc) return;
@@ -264,12 +281,12 @@
     addCut(inside.length ? inside.reduce((best, one) => (one.strength > best.strength ? one : best)).at : (start + end) / 2);
   }
   $('btn-cut-add').addEventListener('click', splitSlice);
-  $('btn-cut-remove').addEventListener('click', () => removeCut(now.chosen));
+  $('btn-cut-remove').addEventListener('click', thenTile(() => removeCut(now.chosen)));
 
-  // { which (a cut's place, or how many there are for the end), id (the pointer's), off (from the line), doc and count (of
-  // cuts) } as it began: when there are others, it is over.
+  // { which (a cut's place, or how many there are for the end), id (the pointer's), off (from the line), of (the lines as they
+  // were), doc and cuts (as it left them) }: when something else has changed them, it is over.
   let drag = null;
-  const isDragged = (id) => drag && drag.id === id && drag.doc === now.doc && drag.count === now.cuts.length;
+  const isDragged = (id) => drag && drag.id === id && drag.doc === now.doc && drag.cuts === now.cuts;
   function line(which) {
     const el = make('div', 'slice-line', { tabIndex: -1 });
     el.setAttribute('role', 'slider');
@@ -281,10 +298,13 @@
       el.setPointerCapture(ev.pointerId);
       ended();
       begun = { what: 'drag', step: stepNow() };
-      drag = { which: which(), id: ev.pointerId, off: placeOf(which()) - placeAt(ev.clientX), doc: now.doc, count: now.cuts.length };
+      drag = { which: which(), id: ev.pointerId, off: placeOf(which()) - placeAt(ev.clientX), of: part(), doc: now.doc, cuts: now.cuts };
       if (which() < now.cuts.length) change({ chosen: which() });
     });
-    el.addEventListener('pointermove', (ev) => { if (isDragged(ev.pointerId)) asStep(() => moveLine(drag.which, placeAt(ev.clientX) + drag.off), 'drag'); });
+    el.addEventListener('pointermove', (ev) => { if (!isDragged(ev.pointerId)) return;
+      asStep(() => moveLine(drag.which, placeAt(ev.clientX) + drag.off, drag.of), 'drag');
+      drag.cuts = now.cuts;
+    });
     for (const what of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(what, () => {
       if (!drag) return;
       drag = null;
@@ -321,7 +341,7 @@
   // Puts what is dragged back where it was. Gives whether something was.
   function dropCut() {
     if (!drag || !begun) return false;
-    const { step } = begun;
+    const step = { ...begun.step, of: null }; // (the sound is the same)
     drag = begun = null;
     change(step);
     return true;
@@ -334,7 +354,8 @@
   const [SLOWEST, FASTEST] = RANGES.song.tempo;
   function tempoText() {
     const tempo = tempoNow();
-    return tempo > FASTEST ? 'Too short for a beat' : tempo < SLOWEST ? 'Too long for a beat' : 'Played at ' + tempo + ' BPM';
+    const long = now.bars + (now.bars === 1 ? ' bar' : ' bars');
+    return tempo > FASTEST ? 'Too short for ' + long : tempo < SLOWEST ? 'Too long for ' + long : 'Played at ' + tempo + ' BPM';
   }
 
   // Makes the drums, and with `withBeat` writes the beat in the chosen pattern. Both are one undo step.
@@ -433,6 +454,7 @@
       drag = null;
       forgetSteps();
       useSound(sound);
+      queueMicrotask(App.updateUi); // there is nothing to undo any more
     }
     const { doc, cuts, end, how, sense } = now, whole = doc ? doc.chs[0].length : 1, slices = WaveChop.slices(part()), count = slices.length;
     showSounds();
@@ -448,6 +470,7 @@
     titled($('chop-tempo'), doc ? 'With this length it was played at ' + tempoNow() + ' BPM. The song goes at ' + song().tempo + ', and so will the beat. Another tempo is set in Compose' : '');
     for (const id of ['chop-sense', 'chop-count', 'chop-bars', 'chop-hits', 'chop-parts', 'btn-chop-edit', 'btn-cut-add', 'btn-make-drums', 'btn-write-beat']) $(id).disabled = !doc || state.busy;
     $('btn-cut-remove').disabled = !doc || count < 2 || state.busy;
+    $('btn-cut-start').disabled = !doc || !now.chosen || state.busy;
     $('btn-cut-end').disabled = !doc || now.chosen === count - 1 || state.busy;
     titled($('btn-cut-remove'), 'Remove the line where the chosen slice starts, so that ' + (now.chosen ? 'it becomes a part of the one before' : 'it is left out, and the beat starts at the next one'));
     $('chop-none').hidden = !!doc;
@@ -466,6 +489,7 @@
       el.style.left = left(place);
       const before = place - (i ? (i === count ? cuts[count - 1] : cuts[i - 1]) : -whole), after = (i === count ? 2 * whole : i + 1 === count ? end : cuts[i + 1]) - place;
       el.classList.toggle('end', id === 'end');
+      el.classList.toggle('edge', id === 'end' || i === 0);
       el.classList.toggle('roomy', (Math.min(before, after) / whole) * wave.clientWidth > 72);
       attr(el, 'aria-label', name);
       attr(el, 'aria-valuemin', '0');
@@ -476,8 +500,10 @@
       el.tabIndex = id === 'end' || i === now.chosen ? 0 : -1;
     });
     write($('chop-which'), doc ? 'Slice ' + (now.chosen + 1) : '');
-    const isMore = doc && how === 'hits' && WaveChop.isMore(doc, sense / 100, whole, cuts[0]);
-    write($('chop-said'), !doc ? '' : ' of ' + count + (isMore ? '. There are more hits than that: move the first line and End to choose a part, or cut it out in Edit.'
+    const isMore = doc && how === 'hits' && count === WaveChop.MOST_SLICES && WaveChop.isMore(doc, sense / 100, whole, cuts[0]);
+    const isShort = doc && end < whole - rate() / 20; // what is after End is more than one would miss
+    write($('chop-said'), !doc ? '' : ' of ' + count + (isMore ? '. There are more hits: move the first line and End to choose a part, and click At the hits.'
+      : isShort ? '. What is after End is left out. The slices are parts of the same sound, and stop each other.'
       : '. Every slice is a part of the same sound, so a change in Edit is heard in all of them. The slices stop each other.'));
     drawShape();
     showTiles();

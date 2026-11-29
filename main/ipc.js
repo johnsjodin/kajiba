@@ -103,7 +103,10 @@ function register() {
     return result.filePaths.map((file) => {
       access.grantFile(file);
       // One that is read in parts (files:part) can be larger than what is read whole, and is not what an editor opens.
-      if (options.inParts) return { path: file, name: path.basename(file), size: fs.statSync(file).size };
+      if (options.inParts) {
+        if (!fs.existsSync(file)) throw new Error(path.basename(file) + ' is not there any more');
+        return { path: file, name: path.basename(file), size: fs.statSync(file).size };
+      }
       const opened = { path: file, name: path.basename(file), data: readFile(file) };
       // Into the recent list only once it has been read, and a list that cannot be saved does not stop the opening.
       try {

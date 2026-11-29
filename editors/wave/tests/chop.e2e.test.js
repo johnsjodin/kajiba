@@ -59,6 +59,21 @@ test('a sound is chopped, and its slices become drums, in the real app', async (
   };
   await listen();
 
+  await t.test('nothing is opened for sound before something is played', async () => {
+    await page.addInitScript(() => {
+      window.opened = 0;
+      const Usual = window.AudioContext;
+      window.AudioContext = class extends Usual { constructor(...how) { super(...how); if (!how.length) window.opened++; } }; // (the song engine's has settings)
+    });
+    await page.reload();
+    await page.waitForFunction(() => window.AudioEditor);
+    await page.evaluate(() => window.AudioEditor.ready);
+    for (const key of ['F3', 'Escape', 'F4', 'Escape', 'F5', 'Escape', 'F2', 'Escape']) await page.keyboard.press(key);
+    await now();
+    assert.equal(await page.evaluate(() => window.opened), 0);
+    await listen();
+  });
+
   await t.test('only a kit has it, and without a sound it says what to do', async () => {
     await open('synth');
     assert.ok(!await page.isVisible('#btn-chop'));
@@ -171,7 +186,23 @@ test('a sound is chopped, and its slices become drums, in the real app', async (
     await drag(next[2], whole);
     next = await lines();
     assert.ok(next[2] < all[3] && next[2] > all[3] - 1000);
-    // The first one, and the end.
+    // The first one, and the end. They go past the others, and those come back when one drags back, or undoes.
+    const lined = await lines();
+    await drag(all[0], middle(5), { drop: false });
+    near((await lines())[0], middle(5));
+    assert.equal((await lines()).length, lined.length - 4);
+    const back = await spot(middle(1));
+    await page.mouse.move(back.x, back.y);
+    assert.equal((await lines()).length, lined.length);
+    await page.mouse.move((await spot(middle(6))).x, back.y);
+    await page.mouse.up();
+    assert.equal((await lines()).length, lined.length - 5);
+    await page.keyboard.press('Control+z');
+    assert.deepEqual(await lines(), lined);
+    await drag(whole, middle(18));
+    assert.equal((await lines()).length, lined.length - 2);
+    assert.match(await page.textContent('#chop-said'), /What is after End is left out/);
+    await page.keyboard.press('Control+z');
     await drag(all[0], middle(1));
     await drag(whole, middle(20));
     next = await lines();
@@ -211,6 +242,7 @@ test('a sound is chopped, and its slices become drums, in the real app', async (
       stops.push(await page.evaluate(() => document.activeElement.getAttribute('aria-label') || document.activeElement.textContent));
     }
     assert.deepEqual(stops.slice(0, 6), ['Start of slice 1', 'End', 'Cut in two', 'Remove line', 'End with this slice', 'Make drums']);
+    assert.ok(await page.isDisabled('#btn-cut-start'), 'it starts with this one');
     await page.focus('#chop-lines .slice-line');
     await page.keyboard.press('Shift+ArrowRight');
     assert.equal((await lines())[0], all[0] + 1);
@@ -385,7 +417,34 @@ test('a sound is chopped, and its slices become drums, in the real app', async (
     await page.waitForTimeout(90);
     await page.mouse.click(far.x, far.y, { clickCount: 2 });
     near((await lines()).at(-1), all[8]);
+    // And the start.
+    const some = await lines(), third = await spot((some[2] + some[3]) / 2, 0.8);
+    await page.mouse.click(third.x, third.y);
+    await page.click('#btn-cut-start');
+    assert.deepEqual([await lines(), await chosen()], [some.slice(2), 1]);
+    // With the keyboard it goes to the slice when the button has turned itself off.
+    for (const id of ['btn-cut-end', 'btn-cut-remove']) {
+      await openChop();
+      if (id === 'btn-cut-remove') await page.click('#chop-parts');
+      if (id === 'btn-cut-remove') { await page.fill('#chop-count', '2'); await page.keyboard.press('Enter'); await now(); }
+      await page.focus('#' + id);
+      await page.keyboard.press('Enter');
+      await now();
+      assert.equal(await page.evaluate(() => document.activeElement.className), 'tile chosen', id);
+    }
+    // After an edit of the sound there is nothing to undo, and it looks like that.
+    await openChop();
+    await page.click('#chop-parts');
+    assert.ok(!await page.isDisabled('#btn-undo'));
+    await page.click('#btn-chop-edit');
+    await page.evaluate(() => window.AudioEditor.select(0, 60000));
+    await page.click('#btn-crop');
+    await page.waitForFunction(() => !window.AudioEditor.state.busy && window.AudioEditor.state.doc.chs[0].length === 60000);
+    await page.keyboard.press('F4');
+    await now();
+    assert.ok(await page.isDisabled('#btn-undo'));
     // A click on a drum shows it.
+    await openChop();
     await page.click('#pad-list li:nth-child(3) .pick');
     assert.deepEqual([await shown(), (await at()).key, await letters()], [false, 2, 'ZSXDCVGBHN']);
   });
@@ -401,6 +460,23 @@ test('a sound is chopped, and its slices become drums, in the real app', async (
     assert.ok(Math.abs(Math.max(...await page.evaluate(() => window.levels)) - 0.5 * 10 ** (-6 / 20)) < 0.001);
   });
 
+  await t.test('the help\'s example: only the first bar of a beat', async () => {
+    const four = beat(JUNGLE.map(([name, places2, strength]) => [name, places2.flatMap((place) => [place, place + 32]), strength]), { tempo: 120, bars: 4 }).doc;
+    await open('drums');
+    await page.evaluate(([chs]) => window.AudioEditor.setDoc(chs.map((ch) => Float32Array.from(ch)), 44100, 'four.wav', { show: false }).id, [four.chs.map((ch) => Array.from(ch))]);
+    await page.click('#btn-chop');
+    const all = await lines(), bar = 4 * 22050, last = all.filter((place) => place < bar - 2000).length;
+    assert.equal(await page.inputValue('#chop-bars'), '4');
+    const box = await plot();
+    await page.mouse.click(box.x + ((all[last - 1] + 600) / four.chs[0].length) * box.width, box.y + box.height * 0.8);
+    await page.click('#btn-cut-end');
+    assert.equal(await status(), 'It ends with slice ' + last + '. Too short for 4 bars.');
+    await page.fill('#chop-bars', '1');
+    await page.keyboard.press('Enter');
+    await now();
+    assert.match(await page.textContent('#chop-tempo'), /^Played at 1(19|20|21) BPM$/);
+  });
+
   await t.test('with very many hits it says so, and ends after the last one there is a slice for', async () => {
     await open('drums');
     const clicks = (count, name) => page.evaluate(([n, called]) => window.AudioEditor.setDoc([Float32Array.from({ length: n * 9000 }, (_, i) => Math.sin(i * i) * Math.exp(-(i % 9000) / 500))], 44100, called, { show: false }).id, [count, name]);
@@ -408,12 +484,35 @@ test('a sound is chopped, and its slices become drums, in the real app', async (
     await page.click('#btn-chop');
     assert.equal((await lines()).length, 65);
     assert.ok(Math.abs((await lines()).at(-1) - 64 * 9000) < 400);
-    assert.match(await page.textContent('#chop-said'), /There are more hits than that: move the first line and End/);
+    assert.match(await page.textContent('#chop-said'), /There are more hits: move the first line and End to choose a part, and click At the hits/);
     assert.equal(await page.$eval('#chop-foot p', (el) => el.scrollWidth <= el.clientWidth), true, 'there is room for it');
+    // Not any more when one has chosen a part.
+    await page.click('#chop-tiles .tile:nth-child(8)');
+    await page.click('#btn-cut-end');
+    await now();
+    assert.match(await page.textContent('#chop-said'), /^ of 8\. What is after End is left out/);
     assert.match(await page.getAttribute('#chop-sound', 'title'), /^long-x+\.wav\. /);
     await page.selectOption('#chop-sound', String(await page.evaluate(() => window.AudioEditor.setDoc([new Float32Array(500).fill(0.1)], 44100, 'short.wav', { show: false }).id)));
     await now();
-    assert.deepEqual([await page.textContent('#chop-tempo'), await page.textContent('#chop-slices')], ['Too short for a beat', '1 slice']);
+    assert.deepEqual([await page.textContent('#chop-tempo'), await page.textContent('#chop-slices')], ['Too short for 0.25 bars', '1 slice']);
+    // As the help says it: the first line and End are moved to the part one wants, and it is cut there.
+    await page.selectOption('#chop-sound', { index: 1 });
+    assert.equal((await lines()).length, 65);
+    const size = 200 * 9000, at200 = async (hit) => { const box = await plot(); return { x: box.x + ((hit * 9000) / size) * box.width, y: box.y + box.height / 2 }; };
+    const far = await at200(150.5);
+    await page.mouse.click(far.x, far.y);
+    await page.waitForTimeout(90);
+    await page.mouse.click(far.x, far.y, { clickCount: 2 });
+    const zero = await at200(0), from = await at200(110.5);
+    await page.mouse.move(zero.x + 1, zero.y);
+    await page.mouse.down();
+    await page.mouse.move((zero.x + from.x) / 2, from.y);
+    await page.mouse.move(from.x + 1, from.y);
+    await page.mouse.up();
+    assert.equal((await lines()).length, 2);
+    await page.click('#chop-hits');
+    assert.equal((await lines()).length - 1, 41, 'the 40 hits that are there, after the first line');
+    assert.doesNotMatch(await page.textContent('#chop-said'), /more hits/);
   });
 
   await t.test('a length that is wrong stops it, and says why', async () => {

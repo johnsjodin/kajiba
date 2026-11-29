@@ -34,8 +34,8 @@
   // back under the same id, when that is undone (if there is room for them). One that has been changed or saved in a
   // project, or is looked at (`seen`), is one's own from then on. One that was made from the song only when it has been
   // changed: when it is made again, the old one is of no use. Those that are not open take no more than
-  // `most` bytes: the oldest go first. Gives { sounds, brought }.
-  const MOST_AWAY = 256 * 1024 * 1024;
+  // `most` bytes: the oldest go first. Gives { sounds, brought, gone (how many that cannot be made again went) }.
+  const MOST_AWAY = 512 * 1024 * 1024;
   function settle({ sounds, brought }, ids, seen = null, most = MOST_AWAY) {
     const open = new Set(sounds), left = new Map();
     for (const [id, { sound: one, doc, made = false }] of brought) {
@@ -47,13 +47,14 @@
       if (ids.has(id) && !open.has(one) && open.size < MOST && hasRoomFor([...open], bytesOf(doc.chs))) open.add(one);
     }
     const away = [...left].filter(([, { sound: one }]) => !open.has(one));
-    let bytes = away.reduce((sum, [, { doc }]) => sum + bytesOf(doc.chs), 0);
-    for (const [id, { doc }] of away) {
+    let bytes = away.reduce((sum, [, { doc }]) => sum + bytesOf(doc.chs), 0), gone = 0;
+    for (const [id, { doc, made }] of away) {
       if (bytes <= most) break;
       bytes -= bytesOf(doc.chs);
       left.delete(id);
+      if (!made) gone++;
     }
-    return { sounds: [...open], brought: left };
+    return { sounds: [...open], brought: left, gone };
   }
 
   // Why so many more sounds, of so many bytes together, cannot be opened. '' when they can.

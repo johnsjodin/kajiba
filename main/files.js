@@ -192,15 +192,16 @@ function matches(file, print) {
 }
 
 // A part of a file that is too large to read whole. It is shorter when the file ends in it.
-function readPart(file, from, length) {
+async function readPart(file, from, length) {
   if (!Number.isSafeInteger(from) || from < 0 || !Number.isInteger(length) || length < 1 || length > MOST_PART) throw new Error('There is no such part of ' + path.basename(file));
-  const out = new Uint8Array(length), fd = fs.openSync(file, 'r');
+  const gone = (err) => { throw err.code === 'ENOENT' ? new Error(path.basename(file) + ' is not there any more') : err; };
+  const out = new Uint8Array(length), opened = await fs.promises.open(file, 'r').catch(gone); // (a slow disk must not hold up every window)
   try {
     let count = 0;
-    for (let n = -1; count < length && n !== 0; count += n) n = fs.readSync(fd, out, count, length - count, from + count);
+    for (let n = -1; count < length && n !== 0; count += n) n = (await opened.read(out, count, length - count, from + count)).bytesRead;
     return count < length ? out.slice(0, count) : out;
   } finally {
-    fs.closeSync(fd);
+    await opened.close();
   }
 }
 

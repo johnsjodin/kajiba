@@ -62,10 +62,12 @@
   const isText = (el) => el instanceof HTMLInputElement && el.type === 'text' && !NumberBox.is(el);
 
   // Shows `items` (each with an id) in `box`, one element each. An element is made once, with make(id), and
-  // after that only changed, with update(el, item, i): so nothing moves, and the focus stays.
+  // after that only changed, with update(el, item, i): so nothing moves, and the focus stays. What goes is taken away first:
+  // one that is put in again loses the focus, and the pointer that drags it.
   const inBox = new WeakMap();
   function showItems(box, items, make, update) {
-    const old = inBox.get(box) || new Map(), now = new Map();
+    const old = inBox.get(box) || new Map(), now = new Map(), stay = new Set(items.map(({ id }) => id));
+    for (const [id, el] of old) if (!stay.has(id)) el.remove();
     items.forEach((item, i) => {
       const el = old.get(item.id) || make(item.id);
       now.set(item.id, el);

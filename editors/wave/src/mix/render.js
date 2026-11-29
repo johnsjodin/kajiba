@@ -25,7 +25,7 @@
   }
 
   async function render() {
-    if (stopJob() || state.busy) return;
+    if (stopJob() || state.busy || !App.takeTyped()) return; // it says why
     App.finish();
     endTake();
     keepChange();
@@ -40,7 +40,7 @@
       return;
     }
     const soundsOf = (s) => WaveParts.played(s, work.sounds).map(({ id, doc }) => ({ id, ...doc }));
-    await runJob({ begins: 'Rendering ' + what + '...', failed: 'Render failed', stopped: 'Render cancelled' }, async (renders) => {
+    await runJob({ begins: 'Rendering ' + what + '...', failed: 'Render failed', stopped: 'Render cancelled', then: () => document.querySelector('#tabs [aria-selected="true"]') }, async (renders) => {
       const made = [];
       for (const [i, one] of jobs.entries()) {
         made.push(await renders(one.song, { order: one.order, end, sounds: soundsOf(one.song) }, 'Rendering ' + nameOf(one) + (jobs.length > 1 ? ' (' + (i + 1) + ' of ' + jobs.length + ')' : '')));
@@ -96,7 +96,7 @@
     button.disabled = state.busy && !job;
     // The song cannot be changed meanwhile, so nothing looks as if it could.
     document.body.classList.toggle('rendering', job);
-    $('btn-stop-job').hidden = !job || state.mode === 'mix'; // there Render says Cancel
+    $('btn-stop-job').hidden = !App.canStop() || (job && state.mode === 'mix'); // there Render says Cancel
     for (const part of [$('song-lists'), $('lane-area'), $('instrument'), $('mix-tracks'), $('mix-ends'), $('effect-panel'), $('render-choices'), ...document.querySelectorAll('#modebar .tools')]) part.inert = job;
     for (const id of ['song-beats', 'extra-delay']) $(id).disabled = job;
     for (const id of ['btn-song-play', 'btn-song-loop', 'btn-to-render', ...Object.keys(WaveSong.KINDS).map((kind) => 'btn-add-' + kind), 'btn-pattern-add', 'btn-pattern-copy', 'btn-order-add']) $(id).disabled = state.busy;

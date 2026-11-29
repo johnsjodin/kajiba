@@ -7,8 +7,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
-const { launch, sizePage } = require('./helpers/app.js');
+const { launch, sizePage, answerDialogs } = require('./helpers/app.js');
+const { makeFont } = require('../editors/wave/tests/sf2.js');
 
 const LONG = 'wan2_1-i2v-480p_' + 'a'.repeat(20) + '-portrait_smile_' + 'b'.repeat(20) + '_00042';
 const FIXTURES = path.join(__dirname, '..', 'editors', 'cut', 'tests', 'fixtures');
@@ -60,6 +62,16 @@ const compose = (page, name, mode, kind) => page.evaluate(([long, shown, instrum
 // What is opened in them.
 const OPENED = {
   merge: (page) => page.click('#btn-merge'),
+  // A SoundFont with a long name, and instruments with long names.
+  async font(page, app) {
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-panels-')), 'W'.repeat(80) + '.sf2'), zones = [{ to: 0 }];
+    fs.writeFileSync(file, makeFont({ name: 'W'.repeat(80), presets: Array.from({ length: 300 }, (_, i) => ({ name: 'W'.repeat(20), program: i % 128, bank: i < 200 ? 0 : 128, zones })), instruments: [{ name: 'I', zones }], samples: [{ name: 'a', data: new Float32Array(100) }] }));
+    await answerDialogs(app, { paths: [file] });
+    await page.keyboard.press('Alt+r');
+    await page.click('#btn-font-open');
+    await page.waitForFunction(() => document.querySelectorAll('#preset-list .pick').length > 300);
+    fs.rmSync(path.dirname(file), { recursive: true });
+  },
   // As many slices as there can be, of a sound with a long name.
   async chop(page) {
     await load.wave(page);
@@ -78,13 +90,13 @@ test('no panel needs scrolling and the header is one row, with each group open i
   t.after(close);
   await sizePage(app, page);
 
-  for (const what of ['bloom', 'cut', 'wave', 'wave compose', 'wave compose drums', 'wave sound synth', 'wave sound sampler', 'wave sound drums', 'wave sound drums chop', 'wave compose synth merge', 'wave mix']) {
+  for (const what of ['bloom', 'cut', 'wave', 'wave compose', 'wave compose drums', 'wave sound synth', 'wave sound sampler', 'wave sound drums', 'wave sound drums chop', 'wave sound sampler font', 'wave compose synth merge', 'wave mix']) {
     const [editor, mode, kind, more] = what.split(' ');
     await t.test(what, async () => {
       await page.goto('kajiba://app/editors/' + editor + '/index.html');
       await page.waitForFunction((name) => window[name], READY[editor]);
       await (mode ? compose(page, LONG, mode, kind) : load[editor](page));
-      if (more) await OPENED[more](page);
+      if (more) await OPENED[more](page, app);
       await page.waitForTimeout(300);
       const seen = await page.evaluate(() => {
         const problems = [];
@@ -93,7 +105,7 @@ test('no panel needs scrolling and the header is one row, with each group open i
             if (el.scrollHeight > el.clientHeight + 1) problems.push(`${when}: #${el.id} scrolls, ${el.scrollHeight} in ${el.clientHeight}`);
             if (el.scrollWidth > el.clientWidth + 1) problems.push(`${when}: #${el.id} too wide, ${el.scrollWidth} in ${el.clientWidth}`);
           }
-          for (const el of document.querySelectorAll('header, #toolbar, #viewbar, #transport, #modebar')) {
+          for (const el of document.querySelectorAll('header, #toolbar, #viewbar, #transport, #modebar, #preset-list, #pad-list, #track-list, #pattern-list')) {
             if (el.scrollWidth > el.clientWidth + 1) problems.push(`${when}: #${el.id || el.tagName} too wide`);
           }
           // Text that goes on two lines does not make a row of a fixed height any higher, so its lines are counted.

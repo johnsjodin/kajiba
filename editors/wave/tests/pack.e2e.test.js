@@ -129,9 +129,9 @@ test('what is made from notes and tracks, in the real app', async (t) => {
       for (let i = from - 1; bright(i); i--) width++;
       return width;
     }, [px, py]);
-    const wide = await lit(x, y), end = await lit(far.x, far.y);
-    assert.ok(wide > 6, 'in the middle of a note: ' + wide);
-    assert.ok(end < wide, 'between two of them it is narrower: ' + end);
+    const widths = [];
+    for (let py = y; py < far.y; py++) widths.push(await lit(x, py));
+    assert.ok(Math.max(...widths) > 6 && Math.min(...widths) < Math.max(...widths) - 3, 'it is wide, and narrower between two notes: ' + widths);
   });
 
   await t.test('the waves in very many notes are only drawn as far as there is time for', async () => {
@@ -529,6 +529,24 @@ test('what is made from notes and tracks, in the real app', async (t) => {
     await page.check('#set-sampler-whole');
     await now();
     assert.deepEqual([await loop.isDisabled(), await page.locator('.line.loopStart').isVisible()], [true, false]);
+  });
+
+  await t.test('a tempo that cannot be used stops it, and is told when it is saved without it', async () => {
+    await compose();
+    const before = await undoSteps();
+    await page.fill('#song-tempo', '999');
+    await page.click('.lane-head.wide .sample');
+    await now();
+    assert.match(await status(), /Tempo must be between 20 and 400/);
+    assert.equal(await undoSteps(), before);
+    await page.fill('#song-tempo', '999');
+    await page.keyboard.press('Control+s');
+    await page.waitForSelector('dialog.kajiba-dialog form:not([hidden]) input');
+    await page.type('dialog.kajiba-dialog form input', 'Tempo');
+    await page.press('dialog.kajiba-dialog form input', 'Enter');
+    await page.waitForFunction(() => /^Saved the project.* Not used: Tempo must be between 20 and 400\.$/.test(document.getElementById('status').textContent));
+    await page.goto('kajiba://app/editors/wave/index.html');
+    await ready();
   });
 
   await t.test('it can be stopped with the mouse, and nothing moves for the button', async () => {

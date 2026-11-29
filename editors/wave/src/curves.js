@@ -32,8 +32,9 @@
   const FLOOR = -36, CEILING = 30; // dB, of the pictures
   const heightOf = (gain) => clamp((20 * Math.log10(Math.max(gain, 1e-6)) - FLOOR) / (CEILING - FLOOR), 0, 1);
   const filterCurve = (filter, n) => points(n, (x) => heightOf(filterGain(filter, hzAt(x))));
-  // The place to take hold of: on the curve at its cutoff.
-  const filterHandle = (filter) => [placeOfHz(filter.cutoff), heightOf(filterGain(filter, filter.cutoff))];
+  // The place to take hold of: on the curve at its cutoff. For a recorded sound it is where it would be without that it opens
+  // more: there the curve is as flat whatever the resonance is, and the handle follows the hand.
+  const filterHandle = ({ type, cutoff, resonance }) => [placeOfHz(cutoff), heightOf(filterGain({ type, cutoff, resonance }, cutoff))];
 
   // The resonance that puts the handle at a height. (With band pass it is always at 0 dB, so there it is `usual`.)
   function resonanceAt(type, height, usual) {

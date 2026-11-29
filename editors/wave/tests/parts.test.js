@@ -29,6 +29,18 @@ function example() {
 }
 const zones = ({ song, sampler }) => Parts.zonesOf(Song.trackOf(song, sampler));
 
+test('only what is played can be lacking', () => {
+  let { song, id } = Song.addTrack(Song.blank(1), 'sampler');
+  song = Parts.changeZone(Parts.addZone(Parts.addZone(song, id, 5).song, id, 6).song, id, 0, () => ({ low: 0, high: 59 }));
+  song = Parts.changeZone(song, id, 1, () => ({ low: 60, high: 127 }));
+  const note = (key) => ({ start: 0, length: 100, key, strength: 1 }), [first, second] = Parts.zonesOf(Song.trackOf(song, id)).map((zone) => zone.sound), open = (...ids) => ids.map((one) => ({ id: one, doc: {} }));
+  const low = Song.setNotes(song, 2, id, [note(40)]), both = Song.setNotes(song, 2, id, [note(40), note(80)]);
+  assert.deepEqual([Parts.lacking(song, []), Parts.lacking(low, open(first)), Parts.lacking(low, open(second)), Parts.lacking(both, open(first)), Parts.lacking(both, open(first, second))], [[], [], ['Sampler'], ['Sampler'], []]);
+  const kit = Song.addTrack(Song.blank(1), 'drums'), [a, b] = Song.padsOf(Song.trackOf(kit.song, kit.id));
+  const drums = Song.setNotes(Parts.setPadSound(Parts.setPadSound(kit.song, kit.id, a.id, 7), kit.id, b.id, 8), 2, kit.id, [note(1)]);
+  assert.deepEqual([Parts.lacking(drums, open(7)), Parts.lacking(drums, open(8)), Parts.lacking(drums, [{ id: 8, doc: null }])], [['Drums'], [], ['Drums']]);
+});
+
 test('which sounds a song plays, where, and what must be read back', () => {
   const { song } = example();
   assert.deepEqual(Song.read(saved(song)), song);

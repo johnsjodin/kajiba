@@ -58,7 +58,7 @@ test('equal parts, and cuts that are moved, added and removed, always leave ever
   const part = { cuts: [0, 30000, 60000], end: 90000 };
   assert.deepEqual([Chop.move(part, 1, 40000.4, doc).cuts, Chop.move(part, 1, 99999, doc).cuts, Chop.move(part, 1, -5, doc).cuts], [[0, 40000, 60000], [0, 60000 - gap, 60000], [0, gap, 60000]]);
   assert.deepEqual([Chop.move(part, 0, 5000, doc).cuts, Chop.move(part, 0, -9, doc).cuts[0], Chop.move(part, 2, 1e9, doc).cuts[2]], [[5000, 30000, 60000], 0, 90000 - gap]);
-  assert.deepEqual([Chop.move(part, 3, 1e9, doc), Chop.move(part, 3, 0, doc).end], [{ cuts: part.cuts, end: 100000 }, 60000 + gap]);
+  assert.deepEqual(Chop.move(part, 3, 1e9, doc), { cuts: part.cuts, end: 100000 });
   assert.deepEqual(Chop.add(part, 45000, doc), { cuts: [0, 30000, 45000, 60000], end: 90000, at: 2 });
   assert.deepEqual(Chop.add({ cuts: [5000], end: 90000 }, 1000, doc), { cuts: [1000, 5000], end: 90000, at: 0 });
   for (const to of [30000, 30500, 29500, 89900, 95000, -10]) assert.equal(Chop.add(part, to, doc), null, String(to));
@@ -81,6 +81,17 @@ test('the help\'s example of a length that is guessed wrong: four bars at 180 BP
   const { doc } = beat(JUNGLE.map(([name, places, strength]) => [name, places.flatMap((place) => [place, place + 32]), strength]), { tempo: 180, bars: 4 }), part = { cuts: Chop.atHits(doc, 0.55), end: doc.chs[0].length };
   const bars = Chop.barsOf(part, 4, RATE), tempo = (n) => Math.round(Chop.tempoOf(part, n, 4, RATE));
   assert.deepEqual([bars, tempo(2), tempo(4)], [2, 90, 180]);
+});
+
+test('the first line and End go past the others, which are left out then', () => {
+  const doc = { sr: RATE, chs: [new Float32Array(100000)] }, part = { cuts: [0, 30000, 60000], end: 90000 }, gap = 882;
+  assert.deepEqual(Chop.move(part, 0, 40000, doc), { cuts: [40000, 60000], end: 90000 });
+  assert.deepEqual(Chop.move(part, 0, 99999, doc), { cuts: [90000 - gap], end: 90000 });
+  assert.deepEqual(Chop.move(part, 0, 29900, doc), { cuts: [29900, 60000], end: 90000 }, 'a slice that would be too short goes');
+  assert.deepEqual(Chop.move(part, 3, 45000, doc), { cuts: [0, 30000], end: 45000 });
+  assert.deepEqual(Chop.move(part, 3, -5, doc), { cuts: [0], end: gap });
+  // One between them stops at those beside it.
+  assert.deepEqual(Chop.move(part, 1, 99999, doc).cuts, [0, 60000 - gap, 60000]);
 });
 
 test('with more hits than there can be slices it says so', () => {

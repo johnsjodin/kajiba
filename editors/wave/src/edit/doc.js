@@ -97,8 +97,9 @@
   function settleSounds() {
     const { work } = state, before = work.sounds;
     if (!work.brought.size) return;
-    const { sounds, brought } = WaveSounds.settle(work, WaveParts.needed(work.song), state.mode === 'edit' ? work.shown : null);
+    const { sounds, brought, gone } = WaveSounds.settle(work, WaveParts.needed(work.song), state.mode === 'edit' ? work.shown : null);
     work.brought = brought;
+    work.gone = (work.gone || 0) + gone; // which is told where one can do something about it (sound/presets.js)
     if (sounds.length === before.length && sounds.every((sound, i) => sound === before[i])) return;
     for (const sound of sounds) {
       if (!before.includes(sound)) sound.name = WaveSounds.freeName(sound.name, sounds.filter((s) => s !== sound).map((s) => s.name)); // its name may have been given to another one
@@ -235,6 +236,7 @@
       App.stepChop(way, label);
       return;
     }
+    if (way === 'back' && App.dropWanted()) return;
     if (state.mode === 'edit' ? moveSound(way) : App.moveSong(way)) {
       setStatus(label);
       return;

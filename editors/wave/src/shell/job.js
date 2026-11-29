@@ -20,7 +20,7 @@
     setStatus(begins);
     const render = (song, options, name) => {
       const { done, stop } = EngineHost.render(song, options, (part) => {
-        if (job === mine) setStatus(name + ': ' + Math.round(part * 100) + ' %. Press ' + (state.mode === 'mix' ? 'Cancel or ' : '') + 'Escape to stop.');
+        if (job === mine) setStatus(name + ': ' + Math.round(part * 100) + ' %. Press Cancel or Escape to stop.');
       });
       mine.stop = stop;
       if (mine.stopped) stop();
@@ -46,8 +46,24 @@
 
   const isWorking = () => !!job;
 
-  // Stops it. Gives whether there was one.
+  // Something else that takes a while and can be stopped, but leaves everything else as it is. check() throws when it has
+  // been, and end() is when it is done.
+  let task = null;
+  function beginTask() {
+    const mine = task = { stopped: false };
+    return {
+      check() { if (mine.stopped) throw new DOMException('It was stopped.', 'AbortError'); },
+      end() { if (task === mine) task = null; },
+    };
+  }
+  const canStop = () => !!job || !!task;
+
+  // Stops what is going on. Gives whether there was something.
   function stopJob() {
+    if (!job && task) {
+      task.stopped = true;
+      return true;
+    }
     if (!job) return false;
     job.stopped = true;
     job.stop();
@@ -56,5 +72,5 @@
 
   $('btn-stop-job').addEventListener('click', stopJob);
 
-  Object.assign(App, { runJob, isWorking, stopJob });
+  Object.assign(App, { runJob, beginTask, isWorking, canStop, stopJob });
 })();

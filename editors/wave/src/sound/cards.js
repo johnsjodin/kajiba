@@ -27,7 +27,7 @@
   function filterPicture(group, height) {
     const start = (where, width) => {
       const along = dragging(where, [part(group, 'filter.cutoff', (dx) => dx / width)]), { type, resonance } = filterOf(group);
-      let [, y] = WaveCurves.filterHandle({ ...filterOf(group), isRecorded: false }), turned = resonance; // as resonanceAt() takes it
+      let [, y] = WaveCurves.filterHandle(filterOf(group)), turned = resonance;
       return (dx, dy) => {
         along(dx, dy);
         if (!dy) return;

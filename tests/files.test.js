@@ -111,16 +111,16 @@ test('copyIn copies once per content, and numbers a different file of the same n
   assert.equal(outside.copied, true, 'a name that is a path is not looked at');
 });
 
-test('readPart reads a part of a file, as much of it as there is', (t) => {
+test('readPart reads a part of a file, as much of it as there is, without holding up the rest', async (t) => {
   const file = path.join(tempDir(t), 'large.sf2');
   fs.writeFileSync(file, Buffer.from(Array.from({ length: 200 }, (_, i) => i)));
-  assert.deepEqual([...Files.readPart(file, 10, 3)], [10, 11, 12]);
-  assert.deepEqual([...Files.readPart(file, 198, 10)], [198, 199]);
-  assert.deepEqual([Files.readPart(file, 200, 5).length, Files.readPart(file, 1e12, 5).length, Files.readPart(file, 0, 200).length], [0, 0, 200]);
+  assert.deepEqual([...await Files.readPart(file, 10, 3)], [10, 11, 12]);
+  assert.deepEqual([...await Files.readPart(file, 198, 10)], [198, 199]);
+  assert.deepEqual([(await Files.readPart(file, 200, 5)).length, (await Files.readPart(file, 1e12, 5)).length, (await Files.readPart(file, 0, 200)).length], [0, 0, 200]);
   for (const [from, length] of [[-1, 5], [0.5, 5], [0, 0], [0, -1], [0, 1.5], [0, Files.MOST_PART + 1], [NaN, 5], ['0', 5], [0, '5'], [null, 5], [0, undefined], [2 ** 60, 1]]) {
-    assert.throws(() => Files.readPart(file, from, length), /There is no such part of large\.sf2/, from + ' ' + length);
+    await assert.rejects(Files.readPart(file, from, length), /There is no such part of large\.sf2/, from + ' ' + length);
   }
-  assert.throws(() => Files.readPart(file + 'x', 0, 5), /ENOENT/);
+  await assert.rejects(Files.readPart(file + 'x', 0, 5), /^Error: large\.sf2x is not there any more$/);
 });
 
 test('matches says whether a file is still the one fingerprinted', (t) => {

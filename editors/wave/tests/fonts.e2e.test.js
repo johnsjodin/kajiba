@@ -149,6 +149,123 @@ test('the instruments of a SoundFont in the real app', async (t) => {
     assert.deepEqual([await zones(), (await sounds()).map(([, sides]) => sides)], [[[0, 59, 48], [60, 127, 72]], [1, 2]]);
   });
 
+  await t.test('what is changed is known also when the font has been closed, or the project opened again', async () => {
+    await openFont();
+    await row('Bright piano').click();
+    await said('Loaded Bright piano');
+    await page.locator('#set-voice-filter-cutoff').focus();
+    await page.keyboard.press('ArrowDown');
+    await now();
+    assert.deepEqual(await chosen(), ['Bright piano', 'changed']);
+    await menu('#btn-font-close');
+    await now();
+    assert.equal(await chosen(), null);
+    await openFont();
+    await isThere('Bright piano');
+    await now();
+    assert.deepEqual(await chosen(), ['Bright piano', 'changed']);
+    await page.keyboard.press('Control+s');
+    await page.waitForFunction(() => !window.AudioEditor.state.busy && /^Saved the project/.test(document.getElementById('status').textContent));
+    await page.reload();
+    await page.waitForFunction(() => window.AudioEditor && window.WaveApp.song().tracks.length === 2 && !window.AudioEditor.state.busy);
+    await page.evaluate(() => { const { WaveApp: App } = window; App.visit({ track: App.song().tracks[1].id }); App.setMode('sound'); });
+    await now();
+    await openFont();
+    await isThere('Bright piano');
+    await now();
+    assert.deepEqual(await chosen(), ['Bright piano', 'changed']);
+  });
+
+  await t.test('the same font is known in another folder, and another one with its name is not taken for it', async () => {
+    const a = path.join(work, 'a'), b = path.join(work, 'b');
+    for (const dir of [a, b]) fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(a, 'small.sf2'), makeFont(font));
+    fs.writeFileSync(path.join(b, 'small.sf2'), makeFont({ ...font, presets: [{ name: 'Oboe', zones: [{ to: 0 }] }, { name: 'Harp', program: 1, zones: [{ to: 0 }] }, { name: 'Flute', program: 2, zones: [{ to: 1 }] }] }));
+    await row('Bright piano').click();
+    await said('Loaded Bright piano');
+    await openFont(path.join(a, 'small.sf2'));
+    await now();
+    assert.deepEqual(await chosen(), ['Bright piano', '']);
+    await openFont(path.join(b, 'small.sf2'));
+    await isThere('Flute');
+    await now();
+    assert.equal(await chosen(), null);
+  });
+
+  await t.test('with the keyboard one goes on in the list that was opened, and from there when it is closed', async () => {
+    await row('Oboe').focus();
+    await answerDialogs(app, { paths: [file] });
+    await page.keyboard.press('Alt+r');
+    await page.focus('#btn-font-open');
+    await page.keyboard.press('Enter');
+    await isThere('Grand piano');
+    await now();
+    assert.equal((await now()).focus, 'preset-find');
+    await row('Bright piano').focus();
+    await page.keyboard.press('Alt+r');
+    await page.focus('#btn-font-close');
+    await page.keyboard.press('Enter');
+    await said('Closed small.sf2');
+    assert.notEqual((await now()).focus, 'BODY');
+    assert.notEqual(await focused(), '');
+  });
+
+  await t.test('Ctrl+Z right after Down is about what was to be loaded, and leaves what there was', async () => {
+    await openFont();
+    await isThere('Grand piano');
+    await row('Grand piano').click();
+    await said('Loaded Grand piano');
+    await now();
+    const steps = await undoSteps();
+    await row('Grand piano').focus();
+    await page.keyboard.press('ArrowDown');
+    await page.waitForTimeout(150);
+    await page.keyboard.press('Control+z');
+    await said('Bright piano was not loaded');
+    await page.waitForTimeout(600);
+    await now();
+    assert.deepEqual([await chosen(), await undoSteps(), await focused()], [['Grand piano', ''], steps, 'Grand piano']);
+  });
+
+  await t.test('a long name of a font is one line that can be read whole, and what is wrong is said in words', async () => {
+    const long = path.join(work, 'long.sf2'), packed = path.join(work, 'packed.sf2');
+    fs.writeFileSync(long, makeFont({ ...font, name: 'W'.repeat(80) }));
+    fs.writeFileSync(packed, makeFont({ ...font, samples: font.samples.map((one) => ({ ...one, type: 0x11 })) }));
+    await openFont(long);
+    await said('long.sf2 has');
+    await now();
+    const heading = await page.$eval('#preset-list .preset-group', (el) => [el.offsetHeight, el.parentElement.scrollWidth - el.parentElement.clientWidth, el.title]);
+    assert.ok(heading[0] < 34 && heading[1] <= 0 && heading[2] === 'SoundFont: ' + 'W'.repeat(80), JSON.stringify(heading));
+    await openFont(packed);
+    await said('Could not open packed.sf2: its sounds are compressed (.sf3), which Wave cannot read.');
+    assert.ok((await rows()).includes('Grand piano'), 'the one before is still open');
+    await openFont(path.join(work, 'nowhere.sf2'));
+    await said('Could not open the file: nowhere.sf2 is not there any more');
+    await page.fill('#preset-find', 'drums');
+    await now();
+    assert.equal((await rows())[0], 'Standard kit');
+    await page.fill('#preset-find', '');
+    await now();
+  });
+
+  await t.test('a loading can be stopped with Cancel or Escape, and then nothing has changed', async () => {
+    const large = path.join(work, 'large.sf2'), wave = Float32Array.from({ length: 300000 }, (_, i) => Math.sin(i));
+    fs.writeFileSync(large, makeFont({ ...font, presets: [{ name: 'Large', zones: [{ to: 0 }] }], instruments: [{ name: 'L', zones: Array.from({ length: 60 }, (_, i) => ({ set: [keys(i, i)], to: i })) }], samples: Array.from({ length: 60 }, (_, i) => ({ name: 'S' + i, data: wave.map((x) => x * (1 - i / 100)) })) }));
+    await openFont(large);
+    await isThere('Large');
+    const before = [await undoSteps(), (await sounds()).length];
+    for (const stop of [() => page.click('#btn-stop-job'), () => page.keyboard.press('Escape')]) {
+      await row('Large').click();
+      await page.waitForSelector('#btn-stop-job', { state: 'visible' });
+      await stop();
+      await said('Loading cancelled');
+      await now();
+      assert.deepEqual([await undoSteps(), (await sounds()).length, await page.isVisible('#btn-stop-job')], [...before, false]);
+    }
+    await openFont();
+    await isThere('Grand piano');
+  });
+
   await t.test('another SoundFont takes its place, also one with the same name', async () => {
     await openFont();
     await isThere('Grand piano');

@@ -49,6 +49,19 @@ test('what a page file uses from another one is there, and what it needs at once
   }
 });
 
+// A pure file takes what it uses with need('WaveX', './x.js'): read from the code, so that a new one is never forgotten.
+test('each pure file comes after those it needs, as its code says', () => {
+  let count = 0;
+  for (const file of scripts.filter((one) => one.startsWith('src/') && !PAGE.includes(one))) {
+    for (const [, , needed] of fs.readFileSync(path.join(__dirname, '..', file), 'utf8').matchAll(/\bneed\('(\w+)', '([^']+)'\)/g)) {
+      const other = path.posix.join(path.posix.dirname(file), needed);
+      assert.ok(at(other) >= 0 && at(other) < at(file), file + ' needs ' + other + ' before it');
+      count++;
+    }
+  }
+  assert.ok(count > 60, 'it finds them: ' + count);
+});
+
 test('each file comes after what it uses', () => {
   const NEEDS = {
     'src/fx.js': ['src/dsp.js'],

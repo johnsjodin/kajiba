@@ -171,6 +171,8 @@ test('the filter\'s picture for a recorded sound is what the engine does, also w
 });
 
 test('the resonance that puts the filter\'s handle at a height puts it there', () => {
+  // (Also for a recorded sound, where an open filter's curve is as flat whatever its resonance is.)
+  for (const cutoff of [700, 20000]) for (const resonance of [0.2, 0.8]) assert.ok(Math.abs(Curves.resonanceAt('low', Curves.filterHandle({ type: 'low', cutoff, resonance, isRecorded: true })[1], 0.5) - resonance) < 0.02, cutoff + ' ' + resonance);
   for (const type of ['low', 'high']) {
     for (const resonance of [0, 0.3, 0.8, 1]) {
       const [, y] = Curves.filterHandle({ type, cutoff: 700, resonance });

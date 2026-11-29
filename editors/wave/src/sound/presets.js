@@ -1,6 +1,6 @@
 // Sound's presets: the list to the left, for a synth and a sampler, and the Preset menu, which has the kits too. The
 // rules are in presets.js, and the files are the main process's (main/presets.js).
-/* global WaveApp, WaveParts, WavePresets, WaveProject, WaveSong, WaveSoundFont, WaveSounds, WAV */
+/* global WaveApp, WaveFingerprint, WaveParts, WavePresets, WaveProject, WaveSong, WaveSoundFont, WaveSounds, WAV */
 (function () {
   'use strict';
 
@@ -38,7 +38,10 @@
   // The instrument of a preset, or null while it is not known (or when there is none).
   function instrumentOf(kind, { id, name, mine: isMine, index }) {
     const key = keyOf(kind, id);
-    if (index !== undefined) return known.get(key) || null; // it has been loaded, when a track has it
+    if (index !== undefined) {
+      if (!known.has(key)) known.set(key, fontInstrument(index));
+      return known.get(key);
+    }
     if (!isMine) return WavePresets.builtIn(kind, id);
     if (!known.has(key)) {
       known.set(key, null);
@@ -50,13 +53,32 @@
     return known.get(key);
   }
 
+  // One in the SoundFont, or null when it cannot be played. (Its tables are in memory already.)
+  function fontInstrument(index) {
+    try {
+      return WaveSoundFont.instrument(font, index).instrument;
+    } catch (err) {
+      return null; // it is said when one loads it
+    }
+  }
+
   // ---------- loading one ----------
 
   // One's own, and one in a SoundFont, is read from the disk, so going past it with the arrows does not load it: it is loaded where one stops
   // (or at once with the mouse). If something else is being done by then, it comes after that.
   const PAUSE = 350, AGAIN = 60; // ms
   const isOnDisk = ({ mine: isMine, index }) => isMine || index !== undefined;
-  let wanted = 0, isWaiting = false;
+  let wanted = 0, isWaiting = false, waitsFor = '';
+  // Does not load what the arrows have just gone to after all. Gives whether it was waited for: undo is about that then.
+  function dropWanted() {
+    if (!isWaiting) return false;
+    clearTimeout(wanted);
+    isWaiting = false;
+    last = null; // the list goes back to what the track has
+    setStatus(waitsFor + ' was not loaded');
+    App.showCompose();
+    return true;
+  }
   function want(preset, where) {
     const later = (ms) => { wanted = setTimeout(go, ms); };
     function go() {
@@ -69,6 +91,7 @@
     }
     clearTimeout(wanted);
     isWaiting = true;
+    waitsFor = preset.name;
     if (isOnDisk(preset) && !usedMouse()) later(PAUSE);
     else go();
   }
@@ -125,17 +148,19 @@
   // Its sounds, in order: [{ n, doc, sound (the one it is already, or null) }]. It can be one of the
   // track's own, or another that is open, or one that came with a preset and is away. What there is room for is asked
   // before each one is opened, and again when it is. Nothing is added to the work.
-  async function readSounds(source, needed, work, where) {
+  async function readSounds(source, needed, work, where, check) {
     const out = [], ofTrack = new Set(WaveParts.soundsOf(WaveSong.trackOf(work.song, where)));
     const isOpen = (one) => work.sounds.includes(one), away = [...work.brought.values()].map(({ sound }) => sound).filter((one) => !isOpen(one));
     const all = [...work.sounds.filter(({ doc }) => doc).sort((a, b) => ofTrack.has(b.id) - ofTrack.has(a.id)), ...away];
     let bytes = 0, count = 0; // of what will be open that is not now
     for (const n of needed) {
       const { bytes: will, open } = await source.sound(n);
+      check();
       // One that is open already needs no more room, but it must be opened to be known again.
       if (!WaveSounds.hasRoomFor(work.sounds, bytes + will)) throw new Error(WaveSounds.NO_ROOM);
-      const doc = await open(), sound = all.find((one) => WAV.isSame(one.doc, doc)) || null;
-      const twin = out.find((one) => (sound ? one.sound === sound : !one.sound && WAV.isSame(one.doc, doc)));
+      const doc = await open(), isSame = (one) => WaveFingerprint.isSame(one.doc, doc), sound = all.find(isSame) || null;
+      const twin = out.find((one) => (sound ? one.sound === sound : !one.sound && isSame(one)));
+      check();
       if (!twin && !(sound && isOpen(sound))) {
         bytes += WaveSounds.bytesOf(doc.chs);
         count++;
@@ -149,18 +174,20 @@
 
   // One of these, with its sounds. They are in the work as long as the song has them (sounds.js).
   async function loadFrom(source, { id, name }, where, kind) {
-    const { work } = state, failed = (err) => setStatus('Could not load ' + name + ': ' + err.message, true);
+    const { work } = state, goneBefore = work.gone || 0, task = App.beginTask();
+    const failed = (err) => (err.name === 'AbortError' ? setStatus('Loading cancelled') : setStatus('Could not load ' + name + ': ' + err.message, true));
     let preset = null, read = [];
     state.busy = true;
     App.updateUi();
-    setStatus('Loading ' + name + '...');
+    setStatus('Loading ' + name + '... Press Cancel or Escape to stop.');
     try {
       preset = await source.open();
-      read = await readSounds(source, preset.needed, work, where);
+      read = await readSounds(source, preset.needed, work, where, task.check);
     } catch (err) {
       failed(err);
       preset = null;
     }
+    task.end();
     state.busy = false;
     App.updateUi();
     if (!preset || state.work !== work || !WaveSong.trackOf(song(), where)) return;
@@ -194,42 +221,55 @@
       setStatus('Loaded ' + name + (added.length ? ', and added ' + WaveSong.fewNames(added.map((sound) => sound.name)) + ' to the sounds' : ''));
     }
     settleSounds();
+    if (work.gone > goneBefore) setStatus('Loaded ' + name + '. There was no room to keep all the sounds before it, so undo cannot bring all of them back');
   }
 
   // ---------- SoundFonts ----------
 
+  function forgetFont() {
+    for (const key of known.keys()) if (key.startsWith(keyOf('sampler', 'font:'))) known.delete(key);
+  }
+
   async function openFont() {
     if (state.busy) return;
     App.leaveMenu(menu);
-    let file = null, opened = null;
+    let file = null, opened = null, mine = false;
     try {
       [file] = await kajiba.files.open({ title: 'Open a SoundFont', filters: [{ name: 'SoundFont', extensions: ['sf2'] }], inParts: true });
-      if (!file || state.busy) return;
-      state.busy = true;
+      if (!file) return;
+      if (state.busy) throw new Error('something else is being done. Open it again after that.');
+      state.busy = mine = true;
       App.updateUi();
       setStatus('Opening ' + file.name + '...');
       const { path, name, size } = file, read = (from, length) => kajiba.files.part(path, from, length);
       opened = { ...await WaveSoundFont.open(read, size), file: name, read };
-      setStatus(name + ' has ' + opened.presets.length + (opened.presets.length === 1 ? ' instrument' : ' instruments') + '. They are first in the list of a sampler\'s presets');
+      const { total, presets: { length } } = opened;
+      setStatus(name + ' has ' + total.toLocaleString('en') + (total === 1 ? ' instrument' : ' instruments') + '. ' + (length < total ? 'The first ' + length.toLocaleString('en') + ' of them' : 'They') + ' are first in the list of a sampler\'s presets');
     } catch (err) {
       setStatus('Could not open ' + (file ? file.name : 'the file') + ': ' + err.message, true);
     }
+    if (!mine) return;
     state.busy = false;
     App.updateUi();
     if (!opened) return;
-    for (const key of known.keys()) if (key.startsWith(keyOf('sampler', 'font:'))) known.delete(key); // another file can have that name
+    forgetFont();
     font = opened;
     find.value = ''; // it may hide them
-    list.scrollTop = 0;
     App.showCompose();
+    App.showNow();
+    list.scrollTop = 0;
+    if (!usedMouse()) find.focus(); // there one goes on
   }
   $('btn-font-open').addEventListener('click', openFont);
   $('btn-font-close').addEventListener('click', () => {
     const { file } = font;
+    forgetFont();
     font = null;
     App.leaveMenu(menu);
     setStatus('Closed ' + file + '. What you have loaded from it stays as it is');
     App.showCompose();
+    App.showNow();
+    App.giveFocus(list.querySelector('.chosen .pick'), list.querySelector('.pick'), find);
   });
 
   // ---------- saving and deleting ----------
@@ -342,7 +382,9 @@
     if (id.startsWith(HEADING)) {
       li.className = 'preset-group';
       li.id = headingOf(id.slice(HEADING.length));
-      li.textContent = id.slice(HEADING.length);
+      li.append(make('span', 'name'));
+      cutName(li.firstElementChild, id.slice(HEADING.length));
+      titled(li, id.slice(HEADING.length));
       return li;
     }
     const pick = make('button', 'pick', { type: 'button' });
@@ -389,12 +431,12 @@
     }
     const { preset: now } = track(), { track: where } = chosen(), changed = isChanged(), isShown = entries.has(now), isAnother = !last || last.where !== where || last.now !== now;
     last = { where, now };
-    showItems(list, rows, makeRow, (li, { id, name, group, mine: isMine, drums }, i) => {
+    showItems(list, rows, makeRow, (li, { id, name, group, mine: isMine, note }, i) => {
       const [pick, bin] = li.children;
-      if (!pick) return;
+      if (id.startsWith(HEADING)) return;
       cutName(pick.children[0], name);
-      write(pick.children[1], id === now && changed ? 'changed' : drums ? 'drums' : '');
-      const said = id === now && changed, whole = name + (isMine ? ', your own' : drums ? ', drums' : '');
+      write(pick.children[1], id === now && changed ? 'changed' : note || '');
+      const said = id === now && changed, whole = name + (isMine ? ', your own' : note ? ', ' + note : '');
       titled(pick, whole + ': click to load it. ' + (said ? 'The sound has been changed since it was loaded. Loading it again takes that back' : 'Its settings are copied into the track') + (isMine ? '. Delete moves it to the Recycle Bin' : ''));
       attr(pick, 'aria-label', whole + (said ? ', changed' : ''));
       attr(pick, 'aria-describedby', headingOf(group));
@@ -513,5 +555,5 @@
   }
 
   refresh();
-  Object.assign(App, { showPresets });
+  Object.assign(App, { showPresets, dropWanted });
 })();

@@ -112,10 +112,18 @@
   const mostParts = (start, end, sr) => Math.max(1, Math.min(MOST_SLICES, Math.floor((end - start) / shortest(sr))));
 
   const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
-  // Moves a cut (its place), or the end when that is as many as there are cuts. It stops at those beside it. Gives { cuts, end }.
+  // Moves a cut (its place), or the end when that is as many as there are cuts. The first one and the end go past others, which
+  // are left out then, since they say which part it is. Any other stops at those beside it. Gives { cuts, end }.
   function move({ cuts, end }, which, to, { sr, chs }) {
     const gap = shortest(sr), low = which ? cuts[which - 1] + gap : 0, length = chs[0].length;
-    if (which === cuts.length) return { cuts, end: Math.round(clamp(to, low, length)) };
+    if (which === cuts.length) {
+      const last = Math.round(clamp(to, Math.min(cuts[0] + gap, length), length));
+      return { cuts: cuts.filter((cut, i) => !i || cut <= last - gap), end: last };
+    }
+    if (which === 0) {
+      const first = Math.round(clamp(to, 0, Math.max(0, end - gap)));
+      return { cuts: [first, ...cuts.slice(1).filter((cut) => cut >= first + gap)], end };
+    }
     const high = (which + 1 < cuts.length ? cuts[which + 1] : end) - gap;
     return { cuts: cuts.map((cut, i) => (i === which ? Math.round(clamp(to, low, Math.max(low, high))) : cut)), end };
   }

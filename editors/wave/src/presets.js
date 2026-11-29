@@ -15,24 +15,26 @@
 
   const FORMAT = 'kajiba-wave-preset', VERSION = 1;
   const MINE = 'Mine';
-  // What a track remembers of its preset. (For one in a SoundFont: its file, and which it is there. It is at most as long as
-// a name in a song.)
-  const ofWave = (name) => 'wave:' + name, ofMine = (name) => 'mine:' + name, ofFont = (file, index) => 'font:' + index + ':' + file.slice(0, 60).trim();
+  // What a track remembers of its preset. (For one in a SoundFont: what tells its file from others, and which it is there.)
+  const ofWave = (name) => 'wave:' + name, ofMine = (name) => 'mine:' + name, ofFont = (print, index) => 'font:' + index + ':' + print;
 
   // ---- which there are
 
   // Wave's own and one's own (`mine` are their names), in order: [{ id, name, group, mine }]. For a sampler, those in an
-  // open SoundFont (`font`: { file, name, presets }, soundfont.js) are first, and have { index, drums } too. With words in
-  // `find`, those whose name or group has all of them.
+  // open SoundFont (`font`: { file, print, name, presets }, soundfont.js) are first, and have { index, note } too, where `note`
+  // says that it is a drum kit, and which one it is when there are more with that name. With words in `find`, those where the
+  // name, the note or the group has all of them.
   function list(kind, mine = [], find = '', font = null) {
-    const fonts = kind === 'sampler' && font ? font.presets : [];
+    const fonts = kind === 'sampler' && font ? font.presets : [], times = new Map();
+    for (const { name } of fonts) times.set(name, (times.get(name) || 0) + 1);
+    const noteOf = ({ name, bank, program }) => [bank === DRUMS ? 'drums' : '', times.get(name) > 1 ? bank + ':' + program : ''].filter(Boolean).join(' ');
     const all = [
-      ...fonts.map(({ index, name, bank }) => ({ id: ofFont(font.file, index), name, group: 'SoundFont: ' + (font.name || font.file), mine: false, index, drums: bank === DRUMS })),
+      ...fonts.map((one) => ({ id: ofFont(font.print, one.index), name: one.name, group: 'SoundFont: ' + (font.name || font.file), mine: false, index: one.index, note: noteOf(one) })),
       ...BUILT_IN[kind].flatMap(([group, presets]) => presets.map(({ name }) => ({ id: ofWave(name), name, group, mine: false }))),
       ...mine.map((name) => ({ id: ofMine(name), name, group: MINE, mine: true })),
     ];
     const words = find.toLowerCase().split(/\s+/).filter(Boolean);
-    return all.filter(({ name, group }) => words.every((word) => (name + ' ' + group).toLowerCase().includes(word)));
+    return all.filter(({ name, note = '', group }) => words.every((word) => (name + ' ' + note + ' ' + group).toLowerCase().includes(word)));
   }
 
   const whole = (kind, instrument, effects) => ({ ...readInstrument(kind, instrument), effects: readEffects(effects) });

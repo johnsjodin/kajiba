@@ -25,7 +25,7 @@
     const jobs = WavePacking.jobs(s, id, printOf(docs)), rendered = [];
     // Before anything is rendered: whether all that is played is there, and whether the song has room for what is made.
     const open = [...state.work.sounds, ...[...made].map(([one, { doc }]) => ({ id: one, doc }))];
-    const missing = [...new Set(jobs.flatMap((job) => WaveParts.lacking(job.song.tracks, open)))];
+    const missing = [...new Set(jobs.flatMap((job) => WaveParts.lacking(job.song, open)))];
     if (missing.length) throw new Error('some of its sounds are missing: ' + WaveSong.fewNames(missing) + '.');
     WaveParts.roomForZones(s, jobs.length - WaveParts.zonesOf(WaveSong.everyTrack(s).find((one) => one.id === id)).length);
     for (const [i, job] of jobs.entries()) {
@@ -69,7 +69,7 @@
 
   // Ends what is going on, and stops the song: it cannot be changed meanwhile.
   function ready() {
-    if (state.busy) return false;
+    if (state.busy || !App.takeTyped()) return false; // it says why
     App.finish();
     endTake();
     keepChange();
@@ -144,7 +144,7 @@
     if (!changeSong('Unpack', (s) => (out = WavePacking.unpack(s, id)).song)) return;
     visit({ track: out.id });
     setStatus('Unpacked ' + before.name + ': ' + from + (from.startsWith('1 ') ? ' is' : ' are') + ' back'
-      + (out.notes ? '. It stays, as it has ' + out.notes + (out.notes === 1 ? ' note' : ' notes') + ' of its own, so both are heard' : '') + '. Undo packs it again (Ctrl+Z)');
+      + (out.notes ? '. It stays, as it has ' + out.notes + (out.notes === 1 ? ' note' : ' notes') + ' of its own, so both are heard' : '') + (out.isOther ? '. They play as ' + track().name + ' is now' : '') + '. Undo packs it again (Ctrl+Z)');
     App.showNow();
     App.giveFocus(trackRow());
   }

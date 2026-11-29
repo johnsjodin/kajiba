@@ -31,7 +31,8 @@
       if (!typed) return true;
       const value = parse(box);
       if (value === null) {
-        setStatus((typeof name === 'string' ? name : name()) + wrong(box), true);
+        whyRefused = (typeof name === 'string' ? name : name()) + wrong(box);
+        setStatus(whyRefused, true);
         box.setAttribute('aria-invalid', 'true');
         return false;
       }
@@ -64,8 +65,8 @@
     shows.push(show);
   }
 
-  // Whether what was typed was refused as its box was left, by the press that is going on now.
-  let wasRefused = false;
+  // Whether what was typed was refused as its box was left, by the press that is going on now, and what was last said about it.
+  let wasRefused = false, whyRefused = '';
   for (const what of ['pointerdown', 'keydown']) window.addEventListener(what, () => { wasRefused = false; }, true);
 
   // Uses what has been typed but not left, before something that should have it (a save). Gives whether all of it could be used.
@@ -177,5 +178,5 @@
     $('btn-record').setAttribute('aria-pressed', String(App.isRecording()));
   }
 
-  Object.assign(App, { numberBox, nameField, takeTyped, showPlace, showFields, setRows });
+  Object.assign(App, { numberBox, nameField, takeTyped, whyRefused: () => whyRefused, showPlace, showFields, setRows });
 })();

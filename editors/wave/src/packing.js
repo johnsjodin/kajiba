@@ -50,11 +50,12 @@
   }
 
   // An empty sampler track for them, at a place among the tracks. It plays its sounds to their ends, at 0 dB, and is as muted
-  // and as solo as it says.
-  function addHolder(song, place, name, of, { mute, solo }) {
+  // and as solo as it says. Its name ends with `end`, also when there is only room for a part of the rest.
+  function addHolder(song, place, name, end, of, { mute, solo }) {
     const made = Song.addTrack(song, 'sampler'), track = trackOf(made.song, made.id), { sampler } = track.instrument;
     const holder = {
-      ...track, name: freeName(name.slice(0, Song.LONGEST_NAME), song.tracks.map((one) => one.name)), mix: { ...track.mix, volume: 0, mute, solo },
+      ...track, name: freeName(name.slice(0, Song.LONGEST_NAME - end.length - 4) + end, song.tracks.map((one) => one.name)), // (and a number)
+      mix: { ...track.mix, volume: 0, mute, solo },
       instrument: { ...track.instrument, sampler: { ...sampler, whole: true } }, packed: { of, lift: 0, made: [] },
     };
     return { song: { ...made.song, tracks: insert(song.tracks, place, holder) }, id: made.id };
@@ -72,7 +73,7 @@
     Song.roomForPads(song, sum((one) => padsOf(one).length));
     roomForNotes(song, 1 + song.patterns.reduce((total, one) => total + inner.reduce((more, each) => more + listIn(one, each).length, 0), 0));
     if (countOf(song) + sum((one) => one.effects.length) > MOST.allEffects) throw new Error(TOO_MANY.all);
-    const made = addHolder(song, song.tracks.indexOf(source) + 1, source.name + ' sample', 'notes', source.mix), id = newId(made.song, all1.length);
+    const made = addHolder(song, song.tracks.indexOf(source) + 1, source.name, ' sample', 'notes', source.mix), id = newId(made.song, all1.length);
     const ids = new Map(all1.map((one, i) => [one.id, id + i])), copy = { ...source, id, in: made.id, from: track };
     const copies = inner.map((one) => ({ ...one, id: ids.get(one.id), in: ids.get(one.in), from: one.from || one.id }));
     const patterns = made.song.patterns.map((one) => {
@@ -93,7 +94,7 @@
     roomForNotes(song, song.patterns.filter((one) => list.some((track) => listIn(one, track).length)).length);
     const place = song.tracks.indexOf(list[0]), rest = song.tracks.filter((track) => !list.includes(track));
     const name = list.length > 2 ? list[0].name + ' and ' + (list.length - 1) + ' more' : list.map((track) => track.name).join(' and ');
-    const made = addHolder({ ...song, tracks: rest }, place, list.length === 1 ? name + ' merged' : name, 'tracks', { mute: false, solo: list.some((track) => track.mix.solo) });
+    const made = addHolder({ ...song, tracks: rest }, place, name, list.length === 1 ? ' merged' : '', 'tracks', { mute: false, solo: list.some((track) => track.mix.solo) });
     return { song: { ...made.song, hidden: [...song.hidden, ...list.map((track) => ({ ...track, in: made.id, from: 0 }))] }, id: made.id };
   }
 
@@ -198,10 +199,11 @@
   // ---------- with its sounds
 
   // The note in a list that plays a pattern's own sound, as it was given, or null. When there are several, one that has not been
-  // changed. When there is none at its place, the only one that plays the sound has been moved from there.
+  // changed. When there is none at its place, the only one that plays the sound has been moved from there, if it is otherwise
+  // as it was given. (Any other is one's own.)
   function givenIn(list, { start, key }) {
-    const all = list.filter((note) => note.key === key), there = all.filter((note) => note.start === start);
-    return there.find((note) => note.strength === 1 && !note.repeat && !note.slide) || there[0] || (all.length === 1 ? all[0] : null);
+    const all = list.filter((note) => note.key === key), there = all.filter((note) => note.start === start), isPlain = (note) => note.strength === 1 && !note.repeat && !note.slide;
+    return there.find(isPlain) || there[0] || (all.length === 1 && isPlain(all[0]) ? all[0] : null);
   }
 
   // A key for each sound: the one it had, or else the next free one.
@@ -267,8 +269,8 @@
   }
 
   // The song where a track's originals are back, as { song, id (of a track to choose), notes (how many of its own the track
-  // still has, when it stays) }. The notes it was given go away, and the track too when it has no others. Notes that
-  // became a sample go back to their own track. When that is gone, or is not as it was, they get a track of
+  // still has, when it stays), isOther (whether they went back to a track that sounds another way now) }. The notes it was given go away, and the track too when it has no others. Notes that
+  // became a sample go back to their own track. When that is gone, or is made from something else now, they get a track of
   // their own. It cannot be done while something else is made of its notes: they would be heard twice.
   function unpack(song, id) {
     const other = song.hidden.find((one) => one.from === id);
@@ -286,6 +288,8 @@
     const home = of === 'notes' && list.length === 1 ? trackOf(song, list[0].from) : null, drums = home ? new Set(padsOf(home).map((pad) => pad.id)) : null;
     const inner = home ? allWithin(song, list[0].id) : [], isSame = home && inside(song, home) === inside(song, list[0]);
     const fits = home && home.id !== id && isSame && home.kind === list[0].kind && patterns.every((one) => listIn(one, list[0]).every((note) => home.kind !== 'drums' || drums.has(note.pad)));
+    const soundsAs = (one) => JSON.stringify([one.instrument, one.effects, song.patterns.filter((each) => listIn(each, list[0]).length).map((each) => each.automation[one.id] || null)]);
+    const isOther = !!fits && soundsAs(home) !== soundsAs(list[0]);
     let tracks = insert(song.tracks.filter((one) => one !== track), place, ...(stays ? [plain(track)] : []));
     if (fits) {
       patterns = patterns.map((one) => withoutTracks(withList(one, home, inOrder(listIn(one, home), listIn(one, list[0]))), [list[0].id, ...inner.map((each) => each.id)]));
@@ -300,7 +304,7 @@
       if (tracks.length > MOST.tracks) throw new Error('A song can have ' + MOST.tracks + ' tracks, so there is no room for them.');
     }
     if (!stays) patterns = patterns.map((one) => withoutTracks(one, [id]));
-    return { song: { ...song, tracks, hidden: song.hidden.filter((one) => !list.includes(one) && !(fits && inner.includes(one))), patterns }, id: fits ? home.id : list[0].id, notes: stays ? notes : 0 };
+    return { song: { ...song, tracks, hidden: song.hidden.filter((one) => !list.includes(one) && !(fits && inner.includes(one))), patterns }, id: fits ? home.id : list[0].id, notes: stays ? notes : 0, isOther };
   }
 
   // ---------- in words

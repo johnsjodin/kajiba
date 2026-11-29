@@ -93,11 +93,21 @@
     return all || (count && !names.length) ? track.name : count ? track.name + ' (' + fewNames(names) + ')' : '';
   }).filter(Boolean);
 
+  // The sounds that a track's notes or hits play: their ids. (Those in other zones or drums are never heard.)
+  function playedIn(song, track) {
+    const all = (part) => song.patterns.flatMap((pattern) => pattern[part][track.id] || []);
+    if (track.kind === 'drums') {
+      const hit = new Set(all('hits').map(({ pad }) => pad));
+      return padsOf(track).filter((pad) => hit.has(pad.id) && pad.source === 'sound').map((pad) => pad.clip.sound);
+    }
+    const keys = new Set(all('notes').map(({ key }) => key));
+    return [...keys].map((key) => zonesOf(track).find(({ low, high }) => key >= low && key <= high)).filter(Boolean).map((zone) => zone.sound);
+  }
   // The names of the tracks that play a sound which is not open, or has no file. (One that has not been chosen is none.)
-  const lacking = (tracks, sounds) => {
+  function lacking(song, sounds) {
     const open = new Set(sounds.filter((sound) => sound.doc).map((sound) => sound.id));
-    return tracks.filter((track) => soundsOf(track).some((id) => id && !open.has(id))).map((track) => track.name);
-  };
+    return song.tracks.filter((track) => playedIn(song, track).some((id) => id && !open.has(id))).map((track) => track.name);
+  }
 
   // Another sound in a pad or a zone (or none in a pad: 0). The places in the old one mean nothing in it, so it plays all of it.
   const setPadSound = (song, track, pad, sound) => changePad(song, track, pad, ({ clip }) => ({ source: 'sound', moved: false, clip: { ...clip, sound, start: 0, end: 0 } }));

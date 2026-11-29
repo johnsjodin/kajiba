@@ -153,7 +153,8 @@
   // what the sound was made from), content (of the sound as it was made) }] }.
   function readPacked(data) {
     // (With none that is known, the originals are still there.)
-    const made = listOf(own(data, 'made')).slice(0, MOST_PATTERNS).filter((one) => isId(own(one, 'pattern')) && isId(own(one, 'sound')) && ['print', 'content'].every((name) => typeof own(one, name) === 'string' && PRINT.test(one[name])));
+    const made = listOf(own(data, 'made')).slice(0, MOST_PATTERNS).filter((one) => isId(own(one, 'pattern')) && isId(own(one, 'sound')) && ['print', 'content'].every((name) => typeof own(one, name) === 'string' && PRINT.test(one[name])))
+      .filter((one, i, list) => list.findIndex(({ pattern }) => pattern === one.pattern) === i); // one for each
     const of = own(data, 'of');
     if (of !== 'notes' && of !== 'tracks') return {};
     return {
@@ -165,8 +166,9 @@
   }
 
   // The hidden tracks that are in one that there is, by way of others or not, and the rest with nothing about those that
-  // are not. (So there are none that are only in each other.) What is in the same one is
-  // never numbered the same (a copy is rendered with the id of what it is of).
+  // are not. (So there are none that are only in each other.) What is in the same one is never numbered the same (a copy is
+  // rendered with the id of what it is of), and no copy is of what it is in, or of what waits for it (unpack() in packing.js).
+  // `lost` are the rest.
   function settled(tracks, hidden) {
     const inside = new Set();
     const holders = new Set(tracks.filter(({ packed }) => packed).map(({ id }) => id));
@@ -181,9 +183,21 @@
     }
     const kept = hidden.filter((one) => inside.has(one)), full = new Set(kept.map((one) => one.in));
     const tidy = ({ packed, ...track }) => (packed && full.has(track.id) ? { ...track, packed } : track);
-    const isTwice = (list) => new Set(list.map((one) => one.from || one.id)).size < list.length;
+    for (const id of full) if (kept.filter((one) => one.in === id).length > MOST.tracks) throw new Error('The song has a track that was made from more than ' + MOST.tracks + ' others.');
+    const byId = new Map([...tracks, ...kept].map((track) => [track.id, track])), waits = new Map(); // a track to those that its notes are from
+    const leads = (from, to, seen = new Set()) => from === to || (!seen.has(from) && !!seen.add(from) && (waits.get(from) || []).some((next) => leads(next, to, seen)));
+    function isFree(one) {
+      const holders = [];
+      for (let at = byId.get(one.in); at; at = byId.get(at.in)) holders.push(at.id);
+      const top = holders[holders.length - 1];
+      if (holders.includes(one.from) || leads(one.from, top)) return false;
+      waits.set(top, [...(waits.get(top) || []), one.from]);
+      return true;
+    }
+    const copies = new Set(kept.filter((one) => one.from && isFree(one)));
+    const isTwice = (list) => new Set(list.map((one) => (copies.has(one) && one.from) || one.id)).size < list.length;
     const same = new Set([...full].filter((id) => isTwice(kept.filter((one) => one.in === id))));
-    return { tracks: tracks.map(tidy), hidden: kept.map(tidy).map((one) => (one.from && same.has(one.in) ? { ...one, from: 0 } : one)) };
+    return { tracks: tracks.map(tidy), hidden: kept.map((one) => (copies.has(one) && !same.has(one.in) ? tidy(one) : { ...tidy(one), from: 0 })), lost: hidden.filter((one) => !inside.has(one)) };
   }
 
   // What is saved. A song that has nothing of what is new in a version can be opened by the one before.
@@ -191,7 +205,8 @@
 
   // Whether a song that was read back from its file still has all of what its tracks were made from. (All of it may have new ids.)
   function keeps(song, back) {
-    const many = (one) => [notesInAll(one), ...everyTrack(one).map(({ packed }) => (packed ? packed.made.length : -1))];
+    const points = (one) => one.patterns.reduce((sum, { automation }) => Object.values(automation).reduce((all, curves) => Object.values(curves).reduce((more, list) => more + list.length, all), sum), 0);
+    const many = (one) => [notesInAll(one), points(one), ...everyTrack(one).map(({ packed }) => (packed ? packed.made.length : -1))];
     return song.hidden.length === back.hidden.length && JSON.stringify(many(song)) === JSON.stringify(many(back));
   }
 
@@ -216,7 +231,16 @@
       ...(i < shown.length ? {} : { in: own(given[i], 'in'), from: isId(own(given[i], 'from')) ? given[i].from : 0 }),
     }));
     if (!shown.length) throw new Error('The song has no tracks.');
-    const { tracks, hidden } = settled(all.slice(0, shown.length), all.slice(shown.length)), both = [...tracks, ...hidden];
+    // What has lost the track it was in is a track again, so that nothing of it is. It is muted, and so the song sounds as it did.
+    let whole1 = all.slice(0, shown.length), rest = all.slice(shown.length), found = settled(whole1, rest);
+    while (found.lost.length) {
+      const [first] = found.lost, one = Object.fromEntries(Object.entries(first).filter(([key]) => key !== 'in' && key !== 'from'));
+      whole1 = [...whole1, { ...one, visible: true, mix: { ...one.mix, mute: true, solo: false } }];
+      if (whole1.length > MOST.tracks) throw new Error('Something that its tracks were made from has lost its track, and there is no room for it.');
+      rest = rest.filter(({ id }) => id !== one.id);
+      found = settled(whole1, rest);
+    }
+    const { tracks, hidden } = found, both = [...tracks, ...hidden];
     const patterns = listOf(own(data, 'patterns')), count = { notes: 0, points: 0, curves: new Set() };
     if (!patterns.length) throw new Error('The song has no patterns.');
     if (patterns.length > MOST_PATTERNS) throw new Error('The song has more than ' + MOST_PATTERNS + ' patterns.');

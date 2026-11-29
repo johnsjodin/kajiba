@@ -366,7 +366,7 @@ label.curved::before { left: -9px; top: calc(50% - 3px); }
 #preset-list .mine .pick { padding-right: 34px; }
 #preset-list .bin { position: absolute; top: 0; right: 2px; width: 28px; height: 28px; opacity: 0; }
 #preset-list li:is(:hover, :focus-within) .bin { opacity: 1; }
-.preset-group { padding: 9px 12px 3px; color: var(--muted); font-size: 13px; }
+.preset-group { display: flex; padding: 9px 12px 3px; color: var(--muted); font-size: 13px; white-space: nowrap; }
 #preset-none { margin: 0; padding: 4px 12px; flex: 1000; overflow-wrap: anywhere; }
 #btn-preset-save { min-width: 128px; }
 #kit-presets { align-self: stretch; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -414,6 +414,8 @@ label.curved::before { left: -9px; top: calc(50% - 3px); }
 .slice.chosen { background: color-mix(in srgb, var(--track) 22%, var(--field)); }
 .slice-line { position: absolute; top: 0; bottom: 0; width: 13px; margin-left: -6px; cursor: ew-resize; touch-action: none; }
 .slice-line::before { content: ''; position: absolute; left: 5px; top: 0; bottom: 0; width: 2px; background: var(--text); }
+/* The first one and End say which part it is, and can be taken also when the others are near. */
+.slice-line.edge { z-index: 1; }
 .slice-line.roomy { width: 25px; margin-left: -12px; }
 .slice-line.roomy::before { left: 11px; }
 .slice-line.end::after { content: 'End'; position: absolute; right: 11px; bottom: 4px; padding: 0 3px; background: var(--field); font-size: 13px; font-weight: 600; pointer-events: none; }

@@ -85,7 +85,8 @@
   // is as wide as the note where the sound is loudest, and narrower for a weak note.
   const PARTS = 2000; // of a sound's outline
   const THIN = 0.25; // how wide the weakest note's wave is
-  const MOST_ROWS = 20000; // of waves in one picture. Each is as a note to draw
+  const MOST_ROWS = 20000; // of waves in one picture. Each is as a note to draw, and more the more parts of the outline it is of
+  const PER_ROW = 50; // parts that take as long as a row
   let rowsLeft = MOST_ROWS;
   const FAINT = 0.3; // how solid such a note is behind the wave: its edge shows where it is
   const highest = new WeakMap(); // an outline to its highest
@@ -111,11 +112,12 @@
     // How many samples there are in each pixel.
     const each = (60 / song().tempo / PPQ / perTick()) * sr * 2 ** ((note.key - zone.root + zone.tune / 100) / 12);
     g.fillStyle = trackColour(track);
-    for (let row = Math.max(0, Math.floor(-y)); row < Math.min(h, grid.clientHeight - y) && rowsLeft > 0; row++, rowsLeft--) {
+    for (let row = Math.max(0, Math.floor(-y)); row < Math.min(h, grid.clientHeight - y) && rowsLeft > 0; row++) {
       const played = row * each;
       if (played >= to - from) break;
       const at0 = zone.reverse ? Math.max(from, to - played - each) : from + played;
       const first = Math.floor((at0 * PARTS) / whole), last = Math.max(first + 1, Math.floor(((at0 + each) * PARTS) / whole));
+      rowsLeft -= 1 + (Math.min(PARTS, last) - first) / PER_ROW;
       let low = 0, high = 0;
       for (let i = first; i < last && i < PARTS; i++) {
         low = Math.min(low, list[i][0]);
@@ -125,10 +127,14 @@
     }
   }
 
+  // Only the lanes that are seen have their notes drawn.
+  $('lanes').addEventListener('scroll', () => App.drawCompose());
+
   function drawNotes(lane, list, chosen) {
     const end = length(), height = grid.clientHeight, mine = new Set(chosen);
     const scale = perTick(), zero = yOf(0), seen = [], known = new Map();
-    if (lane.x > grid.clientWidth) return;
+    const { scrollLeft, clientWidth } = $('lanes');
+    if (lane.x > scrollLeft + clientWidth || lane.x + lane.width < scrollLeft - 60) return; // (the ruler is over its left part)
     let budget = MOST_DRAWN;
     g.lineWidth = 1;
     for (let i = 0; i < list.length && budget > 0; i++) {
