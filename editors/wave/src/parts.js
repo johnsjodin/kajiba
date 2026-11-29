@@ -23,6 +23,8 @@
 
   // The ids of the sounds a song has anything to do with, and of those that are heard.
   const ids = (song, every) => new Set(song.tracks.flatMap((track) => usesOf(track).filter((use) => every || use.plays).map((use) => use.sound)));
+  // Those that are heard in a track, in order, once each.
+  const soundsOf = (track) => [...new Set(usesOf(track).filter((use) => use.plays).map((use) => use.sound))];
   const highest = (song) => [...ids(song, true)].reduce((most, id) => Math.max(most, id), 0);
 
   // A song that has been opened, beside sounds whose next id is `next`. The next one must also come after every
@@ -116,13 +118,17 @@
     return to > root ? to : null;
   }
 
+  function roomForZones(song, more) {
+    if (song.tracks.reduce((sum, track) => sum + zonesOf(track).length, more) > MOST.allZones) throw new Error(TOO_MANY.zones);
+  }
+
   // A new zone with a sound, after the one at `from`. The first one is for all the keys. Spread zones are spread again
   // with it. Otherwise, or when there is no root for it, it gets the upper half of that one's keys. Without one
   // at `from` it is last, over all the keys. Gives { song, place }.
   function addZone(song, id, sound, from = 0) {
     const zones = zonesOf(trackOf(song, id)), made = newZone(sound), old = zones[from];
     if (zones.length >= MOST.zones) throw new Error('A sampler can have ' + MOST.zones + ' sounds.');
-    if (song.tracks.reduce((sum, track) => sum + zonesOf(track).length, 1) > MOST.allZones) throw new Error(TOO_MANY.zones);
+    roomForZones(song, 1);
     if (!old) return { song: changeZones(song, id, () => [...zones, made]), place: zones.length };
     const root = isSpread(zones) ? rootAfter(zones, from) : null;
     if (root !== null) {
@@ -156,7 +162,7 @@
     });
   }
 
-  const api = { zonesOf, changeZone, ids, highest, beside, played, usedBy, missing, missingLabel, missingInSong, setPadSound, setZoneSound, setRoot, addZone, removeZone, setEdge };
+  const api = { zonesOf, changeZone, soundsOf, roomForZones, ids, highest, beside, played, usedBy, missing, missingLabel, missingInSong, setPadSound, setZoneSound, setRoot, addZone, removeZone, setEdge };
   root.WaveParts = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

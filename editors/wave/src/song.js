@@ -38,7 +38,7 @@
   function newTrack(id, kind, name, colour) {
     const pads = kind === 'drums' ? STARTER.map((pad, i) => ({ id: id + 1 + i, ...pad })) : [];
     const track = soundOf({ tracks: [{ id, kind, mix: { volume: -6 }, instrument: { drums: { pads } } }] }).tracks[0];
-    return { id, name, colour, kind, visible: true, ...withWords(track, { instrument: { drums: { pads } } }) };
+    return { id, name, colour, kind, visible: true, preset: '', ...withWords(track, { instrument: { drums: { pads } } }) };
   }
 
   const newPattern = (id, name, bars) => ({ id, name, bars, notes: {}, hits: {}, automation: {} });
@@ -89,6 +89,14 @@
     return track;
   }
 
+  // An instrument of a kind from anywhere, checked: with nothing missing, nothing more and nothing out of range. The
+  // drums of a kit are numbered from 1. Throws when there is too much in it.
+  function readInstrument(kind, given) {
+    const pads = kind === 'drums' ? listOf(own(own(given, 'drums'), 'pads')).slice(0, MOST.pads + 1).map((pad, i) => ({ ...pad, id: i + 1 })) : [];
+    const data = kind === 'drums' ? { formant: own(given, 'formant'), lfo: own(given, 'lfo'), drums: { tune: own(own(given, 'drums'), 'tune'), pads } } : given;
+    return withWords(soundOf({ tracks: [{ id: 1, kind, instrument: data }] }).tracks[0], { instrument: data }).instrument;
+  }
+
   // A note or a hit, or null when it has no place or no key.
   function readNote(data, pads) {
     const start = own(data, 'start'), length = own(data, 'length');
@@ -134,6 +142,7 @@
       name: text(own(given[i], 'name'), KINDS[track.kind]),
       colour: whole(own(given[i], 'colour'), i % COLOURS, [0, COLOURS - 1]),
       visible: own(given[i], 'visible') !== false,
+      preset: text(own(given[i], 'preset'), ''), // which one its instrument was last loaded from or saved as (presets.js)
     }));
     if (!tracks.length) throw new Error('The song has no tracks.');
     const patterns = listOf(own(data, 'patterns')), count = { notes: 0 };
@@ -364,7 +373,7 @@
 
   const api = {
     FORMAT, VERSION, ENGINE, COLOURS, KINDS, LONGEST, LONGEST_NAME, freeName, blank, read,
-    patternTicks, trackOf, patternOf, changeTrack, changePattern, addTrack, removeTrack, moveTrack, moved, isDrums, padsOf, changePads, changePad, addPad, removePad, movePad, addPattern, removePattern, setOrder, notesOf, setNotes, changes, droppedAt, fewNames, silent, text,
+    patternTicks, trackOf, patternOf, changeTrack, changePattern, addTrack, removeTrack, moveTrack, moved, isDrums, padsOf, roomForPads, newId, readInstrument, changePads, changePad, addPad, removePad, movePad, addPattern, removePattern, setOrder, notesOf, setNotes, changes, droppedAt, fewNames, silent, text,
   };
   root.WaveSong = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

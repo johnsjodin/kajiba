@@ -36,6 +36,28 @@ function peak(x, start = 0, end = x.length) {
   return most;
 }
 
+// How loud a sound is to the ear (LUFS) where it is loudest, over so many ms: ITU-R BS.1770, at 44100 Hz. Its two
+// filters make what is bright count more, and the deepest less.
+function biquad(x, b0, b1, b2, a1, a2) {
+  const out = new Float64Array(x.length);
+  let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+  for (let i = 0; i < x.length; i++) {
+    out[i] = b0 * x[i] + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+    x2 = x1;
+    x1 = x[i];
+    y2 = y1;
+    y1 = out[i];
+  }
+  return out;
+}
+const weighted = (x) => biquad(biquad(x, 1.5308412300498355, -2.6509799951536985, 1.1690790799210682, -1.6636551132560204, 0.7125954280732254), 1, -2, 1, -1.9891696736297957, 0.9891990357870394);
+function loudness({ left, right }, ms = 400) {
+  const sides = [weighted(left), weighted(right)], length = Math.round((ms / 1000) * RATE);
+  let most = 0;
+  for (let from = 0; from + length <= left.length; from += length >> 2) most = Math.max(most, sides.reduce((sum, side) => sum + rms(side, from, from + length) ** 2, 0));
+  return 10 * Math.log10(Math.max(1e-12, most)) - 0.691;
+}
+
 // The largest jump from one sample to the next: a click is one much larger than the sound's own.
 function jump(x, start = 1, end = x.length) {
   const [from, to] = span(x, start, end);
@@ -67,4 +89,4 @@ function play(instrument, seconds, events = []) {
   return { left, right };
 }
 
-module.exports = { RATE, dB, tone, rms, peak, jump, play };
+module.exports = { RATE, dB, tone, rms, loudness, peak, jump, play };

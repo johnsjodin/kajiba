@@ -1,0 +1,253 @@
+'use strict';
+// Presets: Wave's own, measured, and what loading, saving and reading one does to a song.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { BUILT_IN } = require('../src/factory.js');
+const Presets = require('../src/presets.js');
+const Song = require('../src/song.js');
+const Parts = require('../src/parts.js');
+const { STARTER } = require('../src/kit.js');
+const { MOST } = require('../src/engine/song.js');
+const { Drums } = require('../src/engine/drums.js');
+const { render } = require('../src/engine/render.js');
+const { RATE, dB, tone, peak, loudness, play } = require('./engine/listen.js');
+
+const frozen = (thing) => {
+  if (thing && typeof thing === 'object' && !Object.isFrozen(thing)) {
+    Object.freeze(thing);
+    Object.values(thing).forEach(frozen);
+  }
+  return thing;
+};
+const stored = (thing) => JSON.parse(JSON.stringify(thing));
+const all = (kind) => BUILT_IN[kind].flatMap(([group, presets]) => presets.map((preset) => ({ group, ...preset })));
+const trackWith = (kind) => {
+  const { song, id } = Song.addTrack(Song.blank(3), kind);
+  return { song: frozen(song), id };
+};
+const at = (song, id) => Song.trackOf(song, id);
+
+test('the meter of loudness says what the standard does', () => {
+  const sine = (hz, level) => Float32Array.from({ length: RATE }, (_, i) => level * Math.sin((2 * Math.PI * hz * i) / RATE));
+  const both = sine(997, 1), none = new Float32Array(RATE);
+  assert.ok(Math.abs(loudness({ left: both, right: both })) < 0.1, String(loudness({ left: both, right: both })));
+  assert.ok(Math.abs(loudness({ left: both, right: none }) + 3.01) < 0.1);
+  const deep = sine(40, 1), bright = sine(4000, 1);
+  assert.ok(loudness({ left: deep, right: deep }) < -3 && loudness({ left: bright, right: bright }) > 2.5);
+});
+
+test('every setting of Wave\'s own presets is one there is, inside its range, and kept as it was written', () => {
+  const check = (made, given, where) => {
+    for (const [name, value] of Object.entries(given)) {
+      assert.ok(name in made, where + ' has no ' + name);
+      if (Array.isArray(value) && typeof value[0] === 'string') assert.deepEqual(made[name], value, where + ' ' + name);
+      else if (value && typeof value === 'object') check(made[name], value, where + ' ' + name);
+      else assert.equal(made[name], value, where + ' ' + name);
+    }
+  };
+  for (const kind of Object.keys(BUILT_IN)) {
+    const names = [];
+    for (const { group, name, ...instrument } of all(kind)) {
+      check(Presets.builtIn(kind, Presets.ofWave(name)), instrument, name);
+      names.push(name);
+      assert.ok(group && name.length < 24, name);
+    }
+    assert.equal(new Set(names).size, names.length, kind);
+    assert.equal(Presets.builtIn(kind, 'wave:no such'), null);
+  }
+  assert.ok(all('synth').length >= 12 && all('sampler').length >= 4 && all('drums').length >= 3);
+});
+
+// A synth preset played as a song plays it: its track at -6 dB, and no limiter.
+function sing(name, keys, beats = 6) {
+  const song = Presets.load(Song.blank(1), 1, '', Presets.builtIn('synth', Presets.ofWave(name))), [pattern] = song.patterns;
+  return render({
+    ...song, master: { ...song.master, limiter: { ...song.master.limiter, on: false } },
+    patterns: [{ ...pattern, bars: 2, notes: { 1: keys.map((key) => ({ start: 0, length: beats * 960, key, strength: 0.8 })) } }],
+  }, {});
+}
+const high = (out) => dB(Math.max(peak(out.left), peak(out.right)));
+
+test('the synth presets are about as loud as each other to the ear, and a chord does not clip', () => {
+  for (const { group, name } of all('synth')) {
+    const low = group === 'Bass', level = loudness(sing(name, [low ? 48 : 60]));
+    assert.ok(Math.abs(level + 24.5) < 3, `${name}: ${level.toFixed(1)} LUFS`);
+    const chord = high(sing(name, low ? [48] : [60, 64, 67, 72]));
+    assert.ok(chord < -4, `${name}: a chord's peak is ${chord.toFixed(1)} dB`);
+  }
+});
+
+test('they play the note one plays, and die away', () => {
+  for (const { group, name } of all('synth')) {
+    if (group === 'Sound effects') continue;
+    const key = group === 'Bass' ? 48 : 60, hz = 440 * 2 ** ((key - 69) / 12), out = sing(name, [key], 2);
+    // Its own pitch, or the octave below it, is far louder than the notes beside them.
+    const from = 0.3 * RATE, to = 0.9 * RATE, heard = (x) => Math.max(tone(out.left, x, from, to), tone(out.left, x / 2, from, to));
+    assert.ok(heard(hz) > 3 * heard(hz * 2 ** (1 / 12)), name);
+    assert.ok(out.left.length / RATE < 1 + 4, name + ' rings for ' + (out.left.length / RATE - 1).toFixed(1) + ' s');
+  }
+});
+
+test('the drums of each kit are as loud beside its kick as they should be, and all the kits are as loud', () => {
+  const usual = { Kick: 0, Snare: 0, Ghost: 10, Hat: 11, 'Open hat': 11, Ride: 12, Crash: 6, Clap: 3, 'Tom high': 2.5, 'Tom low': 2 };
+  for (const { name } of all('drums')) {
+    const { drums } = Presets.builtIn('drums', Presets.ofWave(name));
+    const hit = (place) => {
+      const kit = new Drums(RATE, new Map(), drums), out = play(kit, 4, [[0, () => kit.noteOn(1, place, 1, 12345)]]);
+      return high(out);
+    };
+    const kick = hit(0);
+    assert.ok(kick > -8 && kick < -3, `${name}: the kick's peak is ${kick.toFixed(1)} dB`);
+    drums.pads.forEach((pad, i) => {
+      const below = kick - hit(i);
+      assert.ok(Math.abs(below - usual[pad.name]) < 2.5, `${name}, ${pad.name}: ${below.toFixed(1)} dB below the kick, and not ${usual[pad.name]}`);
+    });
+    assert.deepEqual(drums.pads.map((pad) => pad.name), STARTER.map((pad) => pad.name), name);
+  }
+});
+
+test('they are listed in groups, one\'s own last, and can be found by name and group', () => {
+  const list = Presets.list('synth', ['Cave choir']);
+  assert.deepEqual(list[0], { id: 'wave:Warm pad', name: 'Warm pad', group: 'Pads', mine: false });
+  assert.deepEqual(list[list.length - 1], { id: 'mine:Cave choir', name: 'Cave choir', group: 'Mine', mine: true });
+  assert.deepEqual(Presets.list('synth', ['Cave choir'], ' CHOIR ').map(({ name }) => name), ['Strings to choir', 'Choir ahh', 'Cave choir']);
+  assert.deepEqual(Presets.list('synth', ['Warm pad'], 'pad warm').map(({ id }) => id), ['wave:Warm pad', 'mine:Warm pad'], 'two with the same name are two');
+  assert.deepEqual(Presets.list('synth', [], 'bass acid').map(({ name }) => name), ['Acid bass']);
+  assert.deepEqual(Presets.list('synth', [], 'nothing like this'), []);
+});
+
+test('loading one copies all of it, and the track\'s name, mix and notes stay', () => {
+  const { song } = { song: frozen(Song.setNotes(Song.blank(1), 2, 1, [{ start: 0, length: 10, key: 60, strength: 1 }])) };
+  const id = Presets.ofWave('Acid bass'), acid = Presets.builtIn('synth', id), loaded = frozen(Presets.load(song, 1, id, acid));
+  const { instrument, preset, ...rest } = at(loaded, 1), { instrument: old, preset: none, ...before } = at(song, 1);
+  assert.deepEqual([instrument, preset, rest, none], [acid, id, before, '']);
+  assert.notDeepEqual(instrument, old);
+  assert.equal(loaded.patterns, song.patterns);
+  assert.deepEqual(Song.read(stored(loaded)), loaded, 'and it is in the file');
+  // It is as the preset until something in it is changed.
+  assert.equal(Presets.isAs(at(loaded, 1), acid), true);
+  const turned = Song.changeTrack(loaded, 1, (track) => ({ instrument: { ...track.instrument, formant: { ...track.instrument.formant, mix: 0.1 } } }));
+  assert.equal(Presets.isAs(at(turned, 1), acid), false);
+  assert.equal(Presets.isAs(at(Song.changeTrack(loaded, 1, () => ({ mix: { volume: 0 }, name: 'x' })), 1), acid), true, 'what is not in a preset does not count');
+});
+
+test('a sampler keeps its sounds when the preset has none, and gets the preset\'s when it has', () => {
+  const { song, id } = trackWith('sampler');
+  const own = frozen(Parts.setRoot(Parts.addZone(Parts.addZone(song, id, 7).song, id, 9).song, id, 0, 50).song);
+  const shape = Presets.builtIn('sampler', Presets.ofWave('Old tape'));
+  const shaped = frozen(Presets.load(own, id, 'wave:Old tape', shape));
+  assert.equal(at(shaped, id).instrument.sampler.zones, at(own, id).instrument.sampler.zones);
+  assert.equal(at(shaped, id).instrument.sampler.filter.cutoff, 3000);
+  assert.equal(Presets.isAs(at(shaped, id), shape), true);
+  // Saved, its sounds are numbered from 1. Read back, they get the ids they have there.
+  const { data, sounds } = Presets.saved(at(shaped, id));
+  assert.deepEqual([sounds, data.instrument.sampler.zones.map((zone) => zone.sound)], [[7, 9], [1, 2]]);
+  const back = Presets.read('sampler', stored(data), 2), here = Presets.withSounds('sampler', back, (n) => [0, 31, 32][n]);
+  const loaded = frozen(Presets.load(song, id, 'mine:Tape', here));
+  assert.deepEqual(Parts.zonesOf(at(loaded, id)).map((zone) => [zone.sound, zone.root]), [[31, 50], [32, 72]]);
+  assert.equal(Presets.isAs(at(loaded, id), back), true, 'whatever ids its sounds have here');
+  assert.equal(Presets.isAs(at(Parts.setRoot(loaded, id, 0, 51).song, id), back), false);
+  assert.deepEqual(Song.read(stored(loaded)), loaded);
+  // A sound that is not there plays nothing.
+  assert.deepEqual(Presets.read('sampler', stored(data), 1).sampler.zones.map((zone) => zone.sound), [1, 0]);
+});
+
+test('a drum that is calculated does not take the sound it played before with it', () => {
+  const { song, id } = trackWith('drums'), [kick, snare] = Song.padsOf(at(song, id));
+  let s = Parts.setPadSound(Parts.setPadSound(song, id, kick.id, 5), id, snare.id, 6);
+  s = frozen(Song.changePad(s, id, kick.id, () => ({ source: 'synth' })));
+  const { data, sounds } = Presets.saved(at(s, id));
+  assert.deepEqual([sounds, data.instrument.drums.pads.slice(0, 2).map((pad) => pad.clip.sound)], [[6], [0, 1]]);
+});
+
+test('another kit goes on playing the same beat', () => {
+  const { song, id } = trackWith('drums'), pads = Song.padsOf(at(song, id)), [kick, snare, , hat] = pads;
+  const beat = frozen(Song.setNotes(song, 2, id, [[0, 0], [1, 960], [3, 480]].map(([key, start]) => ({ start, length: 100, key, strength: 1 }))));
+  const deep = Presets.builtIn('drums', Presets.ofWave('Deep kit'));
+  const other = frozen(Presets.load(beat, id, 'wave:Deep kit', deep));
+  assert.deepEqual([other.patterns, other.nextId], [beat.patterns, beat.nextId]);
+  assert.deepEqual(Song.padsOf(at(other, id)).map((pad) => pad.id), pads.map((pad) => pad.id));
+  assert.equal(Song.padsOf(at(other, id))[0].synth.tone, deep.drums.pads[0].synth.tone);
+  assert.equal(Presets.isAs(at(other, id), deep), true);
+  assert.deepEqual(Song.read(stored(other)), other);
+
+  // Moved, and with a drum more that has hits, and one that has none: the first stays (last), and the second goes.
+  let odd = Song.movePad(beat, id, hat.id, 0);
+  const cow = Song.addPad(odd, id), spare = Song.addPad(cow.song, id);
+  odd = Song.changePad(spare.song, id, cow.id, () => ({ name: 'Cow bell' }));
+  const notes = Song.notesOf(odd, 2, id), place = Song.padsOf(at(odd, id)).findIndex((pad) => pad.id === cow.id);
+  odd = frozen(Song.setNotes(odd, 2, id, [...notes, { start: 1500, length: 100, key: place, strength: 1 }]));
+  const back = frozen(Presets.load(odd, id, 'wave:Deep kit', deep)), now = Song.padsOf(at(back, id));
+  assert.deepEqual(now.map((pad) => pad.name), [...STARTER.map((pad) => pad.name), 'Cow bell']);
+  assert.deepEqual([now[0].id, now[1].id, now[3].id, now[10].id], [kick.id, snare.id, hat.id, cow.id]);
+  assert.equal(back.patterns, odd.patterns, 'no hit is lost or played by another drum');
+  assert.deepEqual(Song.read(stored(back)), back);
+
+  // A kit with more drums and other names: those that are left take the next ones, and the new ones get new ids.
+  const break1 = { ...deep, drums: { ...deep.drums, pads: Array.from({ length: 14 }, (_, i) => ({ ...deep.drums.pads[i % 10], name: 'Slice ' + (i + 1) })) } };
+  const sliced = frozen(Presets.load(beat, id, 'mine:Break', break1)), ids = Song.padsOf(at(sliced, id)).map((pad) => pad.id);
+  assert.deepEqual(ids.slice(0, 10), pads.map((pad) => pad.id));
+  assert.deepEqual([ids.slice(10), sliced.nextId, new Set(ids).size], [[0, 1, 2, 3].map((n) => beat.nextId + n), beat.nextId + 4, 14]);
+  assert.deepEqual(Song.read(stored(sliced)), sliced);
+});
+
+test('a song stays one that can be saved, however many drums and sounds a preset has', () => {
+  const { song, id } = trackWith('drums'), kit = Presets.builtIn('drums', 'wave:Starter kit');
+  const large = (n) => ({ ...kit, drums: { ...kit.drums, pads: Array.from({ length: n }, (_, i) => ({ ...kit.drums.pads[0], name: 'D' + i })) } });
+  const beat = Song.setNotes(song, 2, id, STARTER.map((_, key) => ({ start: key, length: 10, key, strength: 1 })));
+  assert.equal(Song.padsOf(at(Presets.load(beat, id, '', large(MOST.pads)), id)).length, MOST.pads);
+  // Small kits cannot take all the drums with hits away.
+  const small = Presets.load(beat, id, '', large(2));
+  assert.equal(Song.padsOf(at(small, id)).length, 10);
+  assert.deepEqual(Song.read(stored(small)), small);
+  let full = song;
+  for (let i = 0; i < 7; i++) {
+    const more = Song.addTrack(full, 'drums');
+    full = Presets.load(more.song, more.id, '', large(MOST.pads));
+  }
+  full = Song.addTrack(full, 'drums').song;
+  assert.throws(() => Presets.load(full, id, '', large(MOST.pads)), /512 drums/);
+  const sampler = trackWith('sampler'), zones = (n) => ({ ...Presets.builtIn('sampler', 'wave:As recorded'), sampler: { ...Presets.builtIn('sampler', 'wave:As recorded').sampler, zones: Array.from({ length: n }, () => Parts.zonesOf(at(Parts.addZone(sampler.song, sampler.id, 1).song, sampler.id))[0]) } });
+  let many = sampler.song;
+  for (let i = 0; i < 4; i++) {
+    const more = Song.addTrack(many, 'sampler');
+    many = Presets.load(more.song, more.id, '', zones(MOST.zones));
+  }
+  assert.throws(() => Presets.load(many, sampler.id, '', zones(1)), /512 sampler sounds/);
+});
+
+test('a file that is no preset, or is made to do harm, is refused or comes out as a preset', () => {
+  const { data } = Presets.saved(at(trackWith('drums').song, 5));
+  const read = (change, kind = 'drums', count = 0) => Presets.read(kind, change(stored(data)), count);
+  assert.equal(read((d) => d).drums.pads.length, 10);
+  assert.throws(() => read((d) => d, 'synth'), /not a preset for this kind/);
+  for (const bad of [null, 7, 'text', [], {}, { format: 'kajiba-wave-song' }]) assert.throws(() => Presets.read('synth', bad, 0), /not a preset/, JSON.stringify(bad));
+  assert.throws(() => read((d) => ({ ...d, version: 2 })), /newer version/);
+  for (const version of [0, 1.5, '1', null]) assert.throws(() => read((d) => ({ ...d, version })), /not a preset/);
+  // Anything at all in the place of its parts.
+  for (const bad of [null, 7, 'text', [], { __proto__: null }, { drums: 5 }, { drums: { pads: 'abc' } }]) assert.equal(typeof read((d) => ({ ...d, instrument: bad })).drums.tune, 'number', JSON.stringify(bad));
+  const odd = read((d) => {
+    d.instrument.drums.pads = [null, 'x', { id: 1, name: 5, volume: 1e9, clip: { sound: 99, start: -5 }, synth: { tone: 'loud' }, extra: 1 }, { id: 1 }];
+    return d;
+  }, 'drums', 3);
+  assert.deepEqual(odd.drums.pads.map((pad) => [pad.id, pad.name, pad.clip.sound]), [[1, 'Drum 1', 0], [2, 'Drum 2', 0], [3, 'Drum 3', 0], [4, 'Drum 4', 0]]);
+  assert.deepEqual([odd.drums.pads[2].volume, 'extra' in odd.drums.pads[2]], [12, false]);
+  assert.throws(() => read((d) => { d.instrument.drums.pads = Array.from({ length: 1e5 }, () => ({})); return d; }), /64 drums/);
+  // And what comes out can be loaded and saved.
+  const { song, id } = trackWith('drums'), loaded = Presets.load(song, id, 'mine:odd', odd);
+  assert.deepEqual(Song.read(stored(loaded)), loaded);
+  // A kit with no drums leaves one, as a kit always has one.
+  const none = read((d) => { d.instrument.drums.pads = []; return d; });
+  assert.ok(Song.padsOf(at(Presets.load(song, id, '', none), id)).length >= 1);
+});
+
+test('a song from before there were presets has none, and a name in a file is only a name', () => {
+  const song = stored(Song.blank(1));
+  delete song.tracks[0].preset;
+  assert.equal(Song.read(song).tracks[0].preset, '');
+  for (const preset of [5, null, {}, 'x'.repeat(500)]) {
+    song.tracks[0].preset = preset;
+    const read = Song.read(song).tracks[0].preset;
+    assert.ok(typeof read === 'string' && read.length <= 100, JSON.stringify(read));
+  }
+});

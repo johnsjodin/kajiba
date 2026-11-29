@@ -57,6 +57,14 @@ contextBridge.exposeInMainWorld('kajiba', {
     export: call('projects:export'),
     exportFolder: call('projects:exportFolder'),
   },
+  // Wave's own presets, by their kind (a synth, a sampler or drums) and name.
+  presets: {
+    list: call('presets:list'),
+    read: call('presets:read'),
+    sound: call('presets:sound'),
+    save: call('presets:save'),
+    remove: call('presets:remove'),
+  },
   media: {
     available: call('media:available'),
     probe: call('media:probe'),

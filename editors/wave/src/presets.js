@@ -1,0 +1,113 @@
+// Presets as rules: Wave's own (factory.js) and those one has saved. A preset is an instrument of one kind. Loading
+// one copies all of it into a track, so a preset that is changed never changes a song. No browser APIs.
+(function (root) {
+  'use strict';
+
+  const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
+  const { BUILT_IN } = need('WaveFactory', './factory.js');
+  const { MOST, own, listOf } = need('EngineSong', './engine/song.js');
+  const { trackOf, changeTrack, padsOf, roomForPads, newId, readInstrument } = need('WaveSong', './song.js');
+  const { zonesOf, roomForZones, soundsOf } = need('WaveParts', './parts.js');
+
+  const FORMAT = 'kajiba-wave-preset', VERSION = 1;
+  const MINE = 'Mine';
+  const ofWave = (name) => 'wave:' + name, ofMine = (name) => 'mine:' + name; // what a track remembers of its preset
+
+  // ---- which there are
+
+  // Wave's own and one's own (`mine` are their names), in order: [{ id, name, group, mine }]. With words in `find`,
+  // those whose name or group has all of them.
+  function list(kind, mine = [], find = '') {
+    const all = [
+      ...BUILT_IN[kind].flatMap(([group, presets]) => presets.map(({ name }) => ({ id: ofWave(name), name, group, mine: false }))),
+      ...mine.map((name) => ({ id: ofMine(name), name, group: MINE, mine: true })),
+    ];
+    const words = find.toLowerCase().split(/\s+/).filter(Boolean);
+    return all.filter(({ name, group }) => words.every((word) => (name + ' ' + group).toLowerCase().includes(word)));
+  }
+
+  // One of Wave's own as a whole instrument, or null when there is none with that id. (Each is made once.)
+  const made = new Map();
+  function builtIn(kind, id) {
+    const key = kind + ' ' + id;
+    if (!made.has(key)) {
+      const found = BUILT_IN[kind].flatMap(([, presets]) => presets).find(({ name }) => ofWave(name) === id);
+      made.set(key, found ? readInstrument(kind, found) : null);
+    }
+    return made.get(key);
+  }
+
+  // ---- the file of one that is saved
+
+  // A track's instrument, to be saved: { data, sounds (their ids: the first is 1 in the file, and so on) }.
+  function saved(track) {
+    const sounds = soundsOf(track), numbered = (id) => (id ? sounds.indexOf(id) + 1 : 0);
+    const { kind } = track;
+    return { data: { format: FORMAT, version: VERSION, kind, instrument: withSounds(kind, track.instrument, numbered) }, sounds };
+  }
+
+  // The instrument with other sounds: `give` gives each one's new id.
+  function withSounds(kind, instrument, give) {
+    if (kind === 'sampler') return { ...instrument, sampler: { ...instrument.sampler, zones: instrument.sampler.zones.map((zone) => ({ ...zone, sound: give(zone.sound) })) } };
+    if (kind === 'drums') return { ...instrument, drums: { ...instrument.drums, pads: instrument.drums.pads.map((pad) => ({ ...pad, clip: { ...pad.clip, sound: give(pad.clip.sound) } })) } };
+    return instrument;
+  }
+
+  // The instrument in a file, checked. Its sounds are numbered from 1 to `count`, and what plays any other has none.
+  // Throws a sentence when it is no preset of this kind.
+  function read(kind, data, count) {
+    if (own(data, 'format') !== FORMAT || own(data, 'kind') !== kind) throw new Error('it is not a preset for this kind of track.');
+    const version = own(data, 'version');
+    if (!Number.isInteger(version) || version < 1) throw new Error('it is not a preset.');
+    if (version > VERSION) throw new Error('it was saved by a newer version of Wave.');
+    return withSounds(kind, readInstrument(kind, own(data, 'instrument')), (n) => (n <= count ? n : 0));
+  }
+
+  // ---- loading one
+
+  // The song with an instrument in a track. A sampler whose preset has no sounds keeps its own, and a kit's hits go
+  // on playing the drum with the same name.
+  function load(song, id, preset, instrument) {
+    const track = trackOf(song, id), { kind } = track;
+    if (kind === 'drums') return loadKit(song, track, preset, instrument);
+    let next = instrument;
+    if (kind === 'sampler') {
+      const zones = instrument.sampler.zones.length ? instrument.sampler.zones : zonesOf(track);
+      roomForZones(song, zones.length - zonesOf(track).length);
+      next = { ...instrument, sampler: { ...instrument.sampler, zones } };
+    }
+    return changeTrack(song, id, () => ({ preset, instrument: next }));
+  }
+
+  // Each new drum takes the place, and so the hits, of the old one with its name, or else of the next one that is
+  // left. Old ones that are left are gone, but not those with hits: they come last.
+  function loadKit(song, track, preset, instrument) {
+    const { drums } = instrument, left = padsOf(track).slice(), take = (i) => (i < 0 ? null : left.splice(i, 1)[0].id);
+    const named = drums.pads.map(({ name }) => take(left.findIndex((pad) => pad.name === name)));
+    const places = named.map((pad) => pad || take(left.length ? 0 : -1));
+    const hit = new Set(song.patterns.flatMap((pattern) => listOf(own(pattern.hits, track.id)).map(({ pad }) => pad)));
+    const kept = left.filter((pad) => hit.has(pad.id)), fresh = places.filter((pad) => !pad).length;
+    if (drums.pads.length + kept.length > MOST.pads) throw new Error('A drum kit can have ' + MOST.pads + ' drums.');
+    roomForPads(song, drums.pads.length + kept.length - padsOf(track).length);
+    let nextId = fresh ? newId(song, fresh) : song.nextId;
+    const made = [...drums.pads.map((pad, i) => ({ ...pad, id: places[i] || nextId++ })), ...kept];
+    const pads = made.length ? made : [padsOf(track)[0]]; // a kit always has one
+    return { ...changeTrack(song, track.id, () => ({ preset, instrument: { ...instrument, drums: { ...drums, pads } } })), nextId };
+  }
+
+  // Whether a track still is as its preset. Which sounds it plays does not count (they have other ids in each
+  // project), and neither do a sampler's own when the preset has none.
+  function isAs(track, instrument) {
+    const { kind } = track;
+    const plain = (one) => {
+      const same = withSounds(kind, one, () => 0);
+      return kind === 'sampler' && !instrument.sampler.zones.length ? { ...same, sampler: { ...same.sampler, zones: [] } } : same;
+    };
+    const said = (one) => JSON.stringify(plain(one), (key, value) => (key === 'moved' || (key === 'id' && kind === 'drums') ? undefined : value));
+    return said(track.instrument) === said(instrument);
+  }
+
+  const api = { MINE, ofWave, ofMine, list, builtIn, saved, withSounds, read, load, isAs };
+  root.WavePresets = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

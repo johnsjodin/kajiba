@@ -4,9 +4,10 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { app, dialog, ipcMain, BrowserWindow } = require('electron');
+const { app, dialog, ipcMain, shell, BrowserWindow } = require('electron');
 const Files = require('./files.js');
 const Projects = require('./projects.js');
+const Presets = require('./presets.js');
 const Settings = require('./settings.js');
 const Access = require('./access.js');
 const FF = require('./ffmpeg.js');
@@ -168,6 +169,20 @@ function register() {
     if (!access.canRead(source)) throw new Error('Kajiba may not read ' + source);
     return Files.copyIn(Projects.editorDir(root(), name, editor), source, known);
   });
+
+  // ---- Wave's presets, in the settings folder ----
+
+  const presetsDir = path.join(settingsDir, 'presets');
+  // What is replaced or removed goes in the Recycle Bin. But not what a test made (it has a settings folder of its own).
+  const trash = async (folder) => {
+    if (process.env.KAJIBA_USER_DATA) fs.rmSync(folder, { recursive: true });
+    else await shell.trashItem(folder);
+  };
+  handle('presets:list', (win, kind) => Presets.list(presetsDir, kind));
+  handle('presets:read', (win, kind, name) => Presets.read(presetsDir, kind, name));
+  handle('presets:sound', (win, kind, name, n) => Presets.sound(presetsDir, kind, name, n));
+  handle('presets:save', (win, kind, name, data, sounds) => Presets.save(presetsDir, kind, name, data, sounds, trash));
+  handle('presets:remove', (win, kind, name) => Presets.remove(presetsDir, kind, name, trash));
 
   // ---- FFmpeg (shipped with the packaged app, else from KAJIBA_FFMPEG or the PATH) ----
 
