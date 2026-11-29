@@ -10,6 +10,7 @@ const Files = require('./files.js');
 
 const FOLDERS = { cut: 'video', bloom: 'image', wave: 'audio' };
 const PROJECT_FILE = 'project.json';
+const MAX_DATA_FILE = 32 * 1024 * 1024; // another .json, such as Wave's song: read as a whole, it takes twenty times as much memory
 const MAX_PROJECT_FILE = 64 * 1024 * 1024; // a project.json is a list and some numbers; this is far above any real one
 
 const folderOf = (editor) => {
@@ -112,6 +113,11 @@ function fileIn(root, name, editor, rel) {
   return file;
 }
 
+// The most bytes one of the project's own files may have to be read into a page, besides the limit for all files.
+function mostBytes(rel) {
+  return /\.json$/i.test(rel) ? MAX_DATA_FILE : Infinity;
+}
+
 // Writes one of the project's own files whole, replacing what was there (the
 // layers of Bloom's project are rewritten at each save). Makes its folder.
 function writeFile(root, name, editor, rel, bytes) {
@@ -137,4 +143,4 @@ function prune(root, name, editor, folder, keep) {
   return removed;
 }
 
-module.exports = { FOLDERS, PROJECT_FILE, list, projectDir, create, editorDir, load, save, folderOf, fileIn, writeFile, prune };
+module.exports = { FOLDERS, PROJECT_FILE, list, projectDir, create, editorDir, load, save, folderOf, fileIn, mostBytes, writeFile, prune };

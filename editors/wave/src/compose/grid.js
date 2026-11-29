@@ -12,6 +12,9 @@
   const EDGE = 4; // beside the wide lane (px)
   const WEAK = 0.52; // how solid the weakest note is: 3:1 against the grid in every colour (tests/styles.test.js)
 
+  const MOST_DRAWN = 2000; // notes, with the lines of their repeats, in one lane: far more than can be told apart
+  const LINE = 3; // the lines of a repeated note are drawn when they are at least this far apart (px)
+
   const grid = $('grid'), keyboard = $('keyboard'), ruler = $('ruler');
   const g = grid.getContext('2d'), k = keyboard.getContext('2d'), r = ruler.getContext('2d');
 
@@ -72,12 +75,19 @@
   // one that is repeated is cut in as many. One after the pattern's end, which is not played, is empty.
   function drawNotes(lane, list, chosen) {
     const end = length(), height = grid.clientHeight, mine = new Set(chosen);
+    const scale = perTick(), zero = yOf(0), seen = [];
+    let budget = MOST_DRAWN;
     g.lineWidth = 1;
+    for (let i = 0; i < list.length && budget > 0; i++) {
+      const y = zero + list[i].start * scale;
+      if (y > height || y + list[i].length * scale < 0) continue;
+      seen.push(i);
+      budget--;
+    }
     const drawNote = (note, i, black) => {
       const key = lane.places.get(note.key);
       if (!key || key.black !== black) return;
-      const y = yOf(note.start) + 1, h = Math.max(3, note.length * perTick() - 2);
-      if (y > height || y + h < 0) return;
+      const y = zero + note.start * scale + 1, h = Math.max(3, note.length * scale - 2);
       const x = lane.x + key.x + 1, w = Math.max(2, key.width - 2);
       g.fillStyle = g.strokeStyle = trackColour(lane.track);
       if (note.start < end) {
@@ -88,7 +98,10 @@
         g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
       }
       g.fillStyle = g.strokeStyle = colour('stage');
-      for (let part = 1; part < (note.repeat || 1); part++) g.fillRect(x, y + (h * part) / note.repeat, w, 1);
+      const apart = h / (note.repeat || 1);
+      if (apart >= LINE) {
+        for (let line = y + apart * Math.max(1, Math.ceil(-y / apart)); line < Math.min(height, y + h - 1) && budget > 0; line += apart, budget--) g.fillRect(x, line, w, 1);
+      }
       if (note.slide) {
         const [from, to] = note.slide > 0 ? [x + 2, x + w - 2] : [x + w - 2, x + 2];
         g.beginPath();
@@ -104,7 +117,7 @@
       }
     };
     // The black keys' notes lie over the white ones'.
-    for (const black of [false, true]) list.forEach((note, i) => drawNote(note, i, black));
+    for (const black of [false, true]) for (const i of seen) drawNote(list[i], i, black);
   }
 
   // A place in the wide lane: the one under the pointer, or the keyboard's cursor.

@@ -14,6 +14,8 @@
   const RATE = 44100;
   const COLOURS = 8; // --track-0 and on (styles.css)
   const MOST_PATTERNS = 200, MOST_NOTES = 5000; // notes of one track in one pattern
+  const MOST_IN_ALL = 200000; // notes in a song, so that its file is never too large to open
+  const ROOM = 1e6; // when there are no more ids than this left, a song that is opened gets new ones
   const LONGEST = RANGES.song.bars[1] * RANGES.song.beatsPerBar[1] * PPQ; // ticks, of a pattern or a note
   const LONGEST_NAME = 80;
   const KINDS = { synth: 'Synth' };
@@ -77,7 +79,9 @@
     return out;
   }
 
-  function readPattern(data, ids, tracks) {
+  const tooMany = () => new Error('A song can have ' + MOST_IN_ALL.toLocaleString('en') + ' notes.');
+
+  function readPattern(data, ids, tracks, count) {
     const id = own(data, 'id');
     if (!Number.isInteger(id) || id < 1 || id > MOST.id || ids.has(id)) throw new Error('The song numbers its patterns wrongly.');
     ids.add(id);
@@ -86,6 +90,8 @@
       const pads = track.kind === 'drums' ? new Set(track.instrument.pads.map((pad) => pad.id)) : null;
       const from = own(data, pads ? 'hits' : 'notes'), notes = listOf(own(from, track.id));
       if (notes.length > MOST_NOTES) throw new Error('The song has more than ' + MOST_NOTES + ' notes in one pattern.');
+      count.notes += notes.length;
+      if (count.notes > MOST_IN_ALL) throw tooMany();
       const read = notes.map((note) => readNote(note, pads)).filter(Boolean);
       if (read.length) out[pads ? 'hits' : 'notes'][track.id] = read;
     }
@@ -106,7 +112,9 @@
       colour: whole(own(given[i], 'colour'), i % COLOURS, [0, COLOURS - 1]),
       visible: own(given[i], 'visible') !== false,
     }));
-    const patterns = listOf(own(data, 'patterns'));
+    if (!tracks.length) throw new Error('The song has no tracks.');
+    const patterns = listOf(own(data, 'patterns')), count = { notes: 0 };
+    if (!patterns.length) throw new Error('The song has no patterns.');
     if (patterns.length > MOST_PATTERNS) throw new Error('The song has more than ' + MOST_PATTERNS + ' patterns.');
     const ids = new Set(tracks.map((track) => track.id));
     const out = {
@@ -115,11 +123,10 @@
       beatsPerBar: whole(own(data, 'beatsPerBar'), 4, RANGES.song.beatsPerBar),
       swing: number(own(data, 'swing'), 0, RANGES.song.swing),
       tracks,
-      patterns: patterns.map((pattern) => readPattern(pattern, ids, tracks)),
+      patterns: patterns.map((pattern) => readPattern(pattern, ids, tracks, count)),
       order: [],
       returns: sound.returns, master: sound.master,
     };
-    if (!out.patterns.length) out.patterns.push(newPattern(Math.max(0, ...ids) + 1, 'Pattern', 4));
     const order = listOf(own(data, 'order'));
     if (order.length > MOST.order) throw new Error('The song is too long: more than ' + MOST.order + ' patterns.');
     out.order = order.filter((id) => out.patterns.some((pattern) => pattern.id === id));
@@ -127,7 +134,26 @@
     const strips = [...tracks, out.returns.reverb, out.returns.delay, out.master];
     const used = [...tracks, ...out.patterns, ...strips.flatMap((strip) => strip.effects)].map((thing) => thing.id);
     out.nextId = Math.max(whole(own(data, 'nextId'), 1, [1, MOST.id]), ...used.map((id) => id + 1));
-    return out;
+    // Where the ids are nearly used up, everything gets a new one, or what is added could not be saved.
+    return out.nextId > MOST.id - ROOM ? renumbered(out) : out;
+  }
+
+  // The same song with ids from 1 and on.
+  function renumbered(song) {
+    let nextId = 1;
+    const give = (list) => new Map(list.map(({ id }) => [id, nextId++]));
+    const tracks = give(song.tracks), patterns = give(song.patterns);
+    const strip = (one) => ({ ...one, effects: one.effects.map((effect) => ({ ...effect, id: nextId++ })) });
+    const part = (notes) => Object.fromEntries(Object.entries(notes).map(([id, list]) => [tracks.get(Number(id)), list]));
+    const out = {
+      ...song,
+      tracks: song.tracks.map((track) => ({ ...strip(track), id: tracks.get(track.id) })),
+      patterns: song.patterns.map((p) => ({ ...p, id: patterns.get(p.id), notes: part(p.notes), hits: part(p.hits), automation: part(p.automation) })),
+      order: song.order.map((id) => patterns.get(id)),
+      returns: { reverb: strip(song.returns.reverb), delay: strip(song.returns.delay) },
+      master: strip(song.master),
+    };
+    return { ...out, nextId };
   }
 
   // ---- changes
@@ -140,11 +166,20 @@
   function changeTrack(song, id, change) { return { ...song, tracks: replace(song.tracks, id, change) }; }
   function changePattern(song, id, change) { return { ...song, patterns: replace(song.patterns, id, change) }; }
 
+  // The id for something new.
+  function newId({ nextId }) {
+    if (nextId > MOST.id) throw new Error('There are no numbers left for tracks and patterns. Save the song and open it again.');
+    return nextId;
+  }
+
+  const notesIn = (pattern) => [...Object.values(pattern.notes), ...Object.values(pattern.hits)].reduce((sum, list) => sum + list.length, 0);
+  const notesInAll = (song) => song.patterns.reduce((sum, pattern) => sum + notesIn(pattern), 0);
+
   // A new track, last. Gives { song, id }. Its colour is the one fewest tracks have.
   function addTrack(song, kind) {
     if (song.tracks.length >= MOST.tracks) throw new Error('A song can have ' + MOST.tracks + ' tracks.');
     if (!Object.hasOwn(KINDS, kind)) throw new Error('no such instrument: ' + kind);
-    const id = song.nextId, uses = Array.from({ length: COLOURS }, (_, c) => song.tracks.filter((track) => track.colour === c).length);
+    const id = newId(song), uses = Array.from({ length: COLOURS }, (_, c) => song.tracks.filter((track) => track.colour === c).length);
     const track = newTrack(id, kind, freeName(KINDS[kind], song.tracks.map((t) => t.name)), uses.indexOf(Math.min(...uses)));
     return { song: { ...song, nextId: id + 1, tracks: [...song.tracks, track] }, id };
   }
@@ -176,7 +211,8 @@
   // A new pattern, or a copy of `like`, right after it in the list. Gives { song, id }.
   function addPattern(song, like = null, copy = false) {
     if (song.patterns.length >= MOST_PATTERNS) throw new Error('A song can have ' + MOST_PATTERNS + ' patterns.');
-    const id = song.nextId, from = patternOf(song, like), at = from ? song.patterns.indexOf(from) + 1 : song.patterns.length;
+    if (copy && notesInAll(song) + notesIn(patternOf(song, like)) > MOST_IN_ALL) throw tooMany();
+    const id = newId(song), from = patternOf(song, like), at = from ? song.patterns.indexOf(from) + 1 : song.patterns.length;
     const name = freeName(copy && from ? from.name : 'Pattern', song.patterns.map((p) => p.name));
     const pattern = copy && from ? { ...from, id, name } : newPattern(id, name, from ? from.bars : 4);
     return { song: { ...song, nextId: id + 1, patterns: [...song.patterns.slice(0, at), pattern, ...song.patterns.slice(at)] }, id };
@@ -217,7 +253,8 @@
   const notesOf = (song, pattern, track) => patternOf(song, pattern)[partName(song, track)][track] || [];
   function setNotes(song, pattern, track, notes) {
     if (notes.length > MOST_NOTES) throw new Error('A track can have ' + MOST_NOTES + ' notes in a pattern.');
-    const part = partName(song, track);
+    const part = partName(song, track), more = notes.length - notesOf(song, pattern, track).length;
+    if (more > 0 && notesInAll(song) + more > MOST_IN_ALL) throw tooMany();
     return changePattern(song, pattern, (p) => ({ [part]: notes.length ? { ...p[part], [track]: notes } : without(p[part], track) }));
   }
 

@@ -18,6 +18,7 @@
   const held = new Map(); // notes played by hand: id to { track, key }
 
   const live = new EngineHost.Live({ onAt, onError });
+  App.onListen((gain) => live.setVolume(gain));
 
   // Tells the engine what has changed in the song. Its notes are sent only while they are played.
   function sendSong() {
@@ -67,7 +68,12 @@
       return false;
     }
     if (now !== mine) return false; // stopped, or started again, while it waited
-    const ok = sendSong() && begin(options);
+    let ok = false;
+    try {
+      ok = sendSong() && begin(options);
+    } catch (err) {
+      setStatus('The song could not be played: ' + err.message, true);
+    }
     if (!ok) stopSong();
     else if (!following) requestAnimationFrame(follow);
     showPlaying();
@@ -160,7 +166,8 @@
     early = countingIn(tick);
     const place = WaveTransport.placeOf(now.order, (id) => now.lengths.get(id), early ? now.from : tick);
     const next = now.whole ? { place: place.place, tick: place.tick } : { tick: place.tick };
-    state.work.at = WaveCompose.settle(song(), here, next);
+    if (WaveCompose.settle(song(), here, next).pattern !== here.pattern) App.finish();
+    state.work.at = WaveCompose.settle(song(), at(), next);
     if (state.work.at.pattern !== here.pattern || state.work.at.place !== here.place) {
       App.showCompose();
     } else {

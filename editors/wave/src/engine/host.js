@@ -18,6 +18,7 @@
       this.context = null;
       this.node = null;
       this.volume = null;
+      this.loudness = 1; // how much it is turned down, from 0 to 1 (setVolume)
       this.turn = 0; // how many times play has been sent
     }
 
@@ -43,7 +44,7 @@
         stillThis();
       }
       const node = new AudioWorkletNode(context, 'wave-engine', { numberOfInputs: 0, outputChannelCount: [2] });
-      const volume = new GainNode(context);
+      const volume = new GainNode(context, { gain: this.loudness });
       await new Promise((resolve, reject) => {
         node.port.onmessage = ({ data }) => {
           if (data.type === 'ready') resolve();
@@ -70,6 +71,12 @@
       const { context } = this;
       this.context = this.node = this.volume = this.opening = null;
       if (context && context.state !== 'closed') await context.close();
+    }
+
+    // How loud the engine is heard. It comes after its limit (worklet.js), so it turns down whatever there is.
+    setVolume(loudness) {
+      this.loudness = loudness;
+      if (this.volume) this.volume.gain.setTargetAtTime(loudness, this.context.currentTime, 0.015);
     }
 
     // How long after it is worked out the sound is heard, as far as the browser knows (seconds).

@@ -4,7 +4,7 @@
   'use strict';
 
   const App = WaveApp;
-  const { $, state, closeMenus } = App;
+  const { $, state, setStatus, closeMenus } = App;
 
   const MODES = Object.keys(WaveKeys.TABLES);
   const parts = [...document.querySelectorAll('[data-mode]')];
@@ -31,6 +31,9 @@
     App.updateUi();
     if (mode === 'edit') App.resizeCanvas();
     else App.showCompose();
+    // It looks as if there were no song.
+    const { songProblem } = state.work;
+    if (mode !== 'edit' && songProblem) setStatus(songProblem.replace(/^t/, 'T') + '. To try again, open the project again.', true);
   }
 
   for (const mode of MODES) $('mode-' + mode).addEventListener('click', () => setMode(mode));

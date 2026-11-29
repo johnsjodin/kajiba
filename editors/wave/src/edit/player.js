@@ -17,6 +17,18 @@
     return audioCtx;
   }
 
+  // Everything that is heard in Edit goes through this: the listening volume (shell/listen.js).
+  let output = null;
+  function listenGain() {
+    const ctx = getCtx();
+    if (!output) {
+      output = new GainNode(ctx, { gain: App.listening() });
+      output.connect(ctx.destination);
+    }
+    return output;
+  }
+  App.onListen((gain) => { if (output) output.gain.setTargetAtTime(gain, audioCtx.currentTime, 0.015); });
+
   function playheadSample() {
     const p = state.playing;
     return p ? Play.position(p, audioCtx.currentTime - p.t0, state.doc.sr, len()) : null;
@@ -64,7 +76,7 @@
   // Marks src as what is playing and keeps the playhead moving while it does.
   function started(src, where) {
     const ctx = getCtx();
-    src.connect(ctx.destination);
+    src.connect(listenGain());
     src.onended = () => { if (state.playing && state.playing.src === src) stop(); };
     state.playing = Object.assign({ src, t0: ctx.currentTime }, where);
     App.updateUi();
@@ -122,5 +134,5 @@
 
   $('btn-to-start').addEventListener('click', toStart);
 
-  Object.assign(App, { getCtx, playheadSample, forgetBuffer, stop, play, playSound, preview, toStart });
+  Object.assign(App, { getCtx, listenGain, playheadSample, forgetBuffer, stop, play, playSound, preview, toStart });
 })();

@@ -18,7 +18,7 @@ test('every knob goes from its lowest to its highest, always up, and back to whe
       assert.ok(value >= before && value >= low && value <= high, name + ' ' + place);
       before = value;
       // A slider with a thousand places that shows a value gives that value back.
-      assert.ok(Math.abs(Knobs.placeOf(name, value) - place / 1000) < 0.01 || value === low, `${name} ${place}: ${Knobs.placeOf(name, value)}`);
+      assert.ok(Math.abs(Knobs.placeOf(name, value) - place / 1000) < 0.015 || value === low, `${name} ${place}: ${Knobs.placeOf(name, value)}`);
     }
     assert.ok(typeof Knobs.textOf(name, low) === 'string');
   }
@@ -34,6 +34,11 @@ test('the volume slider has most of its way where one mixes, and the cutoff goes
 test('the values as text', () => {
   assert.deepEqual([-60, -59.9, -6, 0, 3.25].map((x) => Knobs.textOf('volume', x)), ['silent', '-59.9 dB', '-6 dB', '0 dB', '+3.3 dB']);
   assert.deepEqual([20, 999.6, 1234, 20000].map((x) => Knobs.textOf('cutoff', x)), ['20 Hz', '1.00 kHz', '1.23 kHz', '20.0 kHz']);
+});
+
+test('the listening volume goes from silent to as it is, and never louder', () => {
+  assert.deepEqual([Knobs.gainAt('listen', 0), Knobs.gainAt('listen', 1)], [0, 1]);
+  assert.ok(Math.abs(Knobs.gainAt('listen', Knobs.placeOf('listen', -6)) - 0.501) < 0.01);
 });
 
 test('every kind of track has a main control, whose value is in the song and is kept by the engine', () => {

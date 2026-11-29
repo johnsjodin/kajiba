@@ -113,7 +113,7 @@
   function showWork(work) {
     App.stop();
     App.leaveCompose();
-    App.stopSong();
+    App.silence(); // nothing of the old song rings on in the new one
     state.work = work;
     keepUndoInBudget();
     showSound(work.shown);

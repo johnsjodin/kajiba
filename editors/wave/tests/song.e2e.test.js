@@ -138,9 +138,19 @@ test('the song in a project', async (t) => {
       await sound();
       await save();
       assert.deepEqual([songFile('Tune'), read('Tune', 'song-2.json')], ['song-2.json', text]);
-      // Another song takes its place, in a file of its own.
+      // Compose says so, and not only when it was opened.
+      await page.keyboard.press('F3');
+      assert.match((await now()).status, /^The song could not be opened .*open the project again\.$/);
+      // Another song takes its place only with a yes, in a file of its own.
       await compose(50);
-      s = await save();
+      await page.keyboard.press('Control+S');
+      assert.equal(await page.textContent('#replace-box h2'), 'Replace the song in Tune?');
+      await page.click('#btn-replace-no');
+      await until(/^Save project cancelled/);
+      assert.deepEqual([songFile('Tune'), read('Tune', 'song-2.json')], ['song-2.json', text]);
+      await page.keyboard.press('Control+S');
+      await page.click('#btn-replace-yes');
+      s = await until(/^Saved the project/);
       assert.equal(read('Tune', 'song-2.json'), text);
       assert.match(songFile('Tune'), /^song-[3-9]\.json$/);
       await open('Tune');
@@ -150,6 +160,44 @@ test('the song in a project', async (t) => {
       write('Tune', 'project.json', JSON.stringify({ ...project, song: { ...project.song, name: 'song-2.json' } }));
     });
   }
+
+  await t.test('Save as says that a song that could not be opened was left out', async () => {
+    write('Tune', 'song-2.json', 'x');
+    await open('Tune');
+    const s = await saveNew('Without', 'Control+Shift+S');
+    assert.match(s.status, /The song in Tune could not be opened, so it was left out\./);
+    assert.deepEqual([songFile('Without'), read('Tune', 'song-2.json')], [null, 'x']);
+  });
+
+  await t.test('a song that cannot be saved stops the save before any file is written', async () => {
+    await open();
+    await sound();
+    await compose(60);
+    await saveNew('Whole');
+    const list = () => files('Whole').map((f) => [f, read('Whole', f)]);
+    const before = list();
+    await page.evaluate(() => {
+      window.AudioEditor.setDoc([new Float32Array(500).fill(0.2)], 44100, 'new.wav');
+      window.AudioEditor.state.work.song = { ...window.AudioEditor.state.work.song, format: 'nonsense' }; // nothing in the page can
+    });
+    const s = await save(/^Save project failed/);
+    assert.match(s.status, /not a Wave song/);
+    assert.deepEqual(list(), before);
+  });
+
+  await t.test('a song.json that is far too large is not even read', async () => {
+    await open();
+    await sound();
+    await compose(60);
+    await saveNew('Large');
+    const big = fs.openSync(path.join(dir('Large'), 'song.json'), 'w');
+    fs.ftruncateSync(big, 64 * 1024 * 1024 + 1);
+    fs.closeSync(big);
+    await open('Large');
+    const s = await now();
+    assert.match(s.status, /the song could not be opened \(song\.json\): song\.json is too large to open/);
+    assert.deepEqual([s.sounds, s.song], [1, false]);
+  });
 
   await t.test('one that is missing: the sounds open, and nothing else is lost', async () => {
     const project = json('Tune', 'project.json');

@@ -31,10 +31,10 @@ function register() {
     return settings.projectsRoot;
   };
 
-  const readFile = (file) => {
+  const readFile = (file, most = Infinity) => {
     if (!access.canRead(file)) throw new Error('Kajiba may not read ' + file);
     const size = fs.statSync(file).size;
-    if (size > MAX_READ) throw new Error(path.basename(file) + ' is too large to open (' + Math.round(size / 1048576) + ' MB)');
+    if (size > Math.min(MAX_READ, most)) throw new Error(path.basename(file) + ' is too large to open (' + Math.round(size / 1048576) + ' MB)');
     return new Uint8Array(fs.readFileSync(file));
   };
   const toBytes = (data) => {
@@ -149,7 +149,7 @@ function register() {
   // The project's own files in the editor's folder (Bloom's layers, Wave's edited sound): replaced whole.
   // Gives back the file's fingerprint ({ name: rel, size, sha256 }) for the project file to hold.
   handle('projects:writeFile', (win, name, editor, rel, data) => ({ name: rel, ...Files.fingerprint(Projects.writeFile(root(), name, editor, rel, toBytes(data))) }));
-  handle('projects:readFile', (win, name, editor, rel) => readFile(Projects.fileIn(root(), name, editor, rel)));
+  handle('projects:readFile', (win, name, editor, rel) => readFile(Projects.fileIn(root(), name, editor, rel), Projects.mostBytes(rel)));
   handle('projects:prune', (win, name, editor, folder, keep) => Projects.prune(root(), name, editor, folder, keep));
 
   // An export into the editor's folder: a new file, never over one (a taken name gets a number).

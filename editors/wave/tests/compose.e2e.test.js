@@ -45,12 +45,15 @@ test('Compose in the real app', async (t) => {
     if (drop) await page.mouse.up();
   }
   // Starts over with an empty song, on its first track and pattern.
-  const fresh = () => page.evaluate(() => {
-    const { WaveApp: App } = window;
-    App.stopSong();
-    App.showWork(App.newWork());
-    App.setRows(4);
-  });
+  const fresh = async () => {
+    await page.evaluate(() => {
+      const { WaveApp: App } = window;
+      App.stopSong();
+      App.showWork(App.newWork());
+      App.setRows(4);
+    });
+    await now();
+  };
 
   await t.test('F3 shows Compose with its own menus and tools, and F2 shows Edit as it was', async () => {
     const seen = () => page.evaluate(() => ['menu-generate', 'menu-pattern', 'tools', 'song-lists', 'btn-record', 'gain-slider', 'btn-song-play'].filter((id) => document.getElementById(id).checkVisibility()));
@@ -139,6 +142,85 @@ test('Compose in the real app', async (t) => {
     await page.keyboard.press('Escape');
     s = await now();
     assert.deepEqual(s.at.chosen, []);
+  });
+
+  await t.test('a drag changes only the notes it began with, whatever happens meanwhile', async () => {
+    const notesIn = (pattern, track) => page.evaluate(([p, tr]) => window.WaveSong.notesOf(window.WaveApp.song(), p, tr).map((n) => [n.start, n.key]), [pattern, track]);
+    const setUp = async () => {
+      await fresh();
+      await page.evaluate(() => {
+        const { WaveApp: App, WaveSong: Song } = window;
+        const note = (start, key) => ({ start, length: 480, key, strength: 0.8 });
+        App.changeSong('x', (song) => {
+          let s = Song.addPattern(Song.addTrack(song, 'synth').song, 2).song; // the track is 5, the pattern 6
+          s = { ...s, tempo: 400, patterns: s.patterns.map((p) => ({ ...p, bars: 1 })) };
+          for (const [pattern, track, notes] of [[2, 1, [note(0, 60)]], [6, 1, [note(0, 50), note(480, 52)]], [2, 5, [note(0, 70)]]]) s = Song.setNotes(s, pattern, track, notes);
+          return Song.setOrder(s, [2, 6, 6, 6]);
+        });
+        App.visit({ place: 0, track: 1 });
+      });
+      await now();
+    };
+    const hold = async () => {
+      await drag([60, 100], [64, 100 + 4 * STEP], { drop: false });
+      assert.deepEqual(await notesIn(2, 1), [[4 * STEP, 64]]);
+    };
+    const letGo = async () => {
+      await page.mouse.move(700, 500);
+      await page.mouse.move(720, 520);
+      await page.mouse.up();
+    };
+    // The song goes on to its next pattern.
+    await setUp();
+    await page.click('#btn-song-loop');
+    await hold();
+    await page.evaluate(() => window.WaveApp.toggleSong());
+    await page.waitForFunction(() => window.WaveApp.at().pattern === 6);
+    await letGo();
+    assert.deepEqual([await notesIn(2, 1), await notesIn(6, 1)], [[[4 * STEP, 64]], [[0, 50], [480, 52]]], 'the next pattern');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await page.click('#btn-song-loop');
+    // Another track.
+    await setUp();
+    await hold();
+    await page.keyboard.press('Control+Tab');
+    await letGo();
+    assert.deepEqual([await notesIn(2, 1), await notesIn(2, 5)], [[[4 * STEP, 64]], [[0, 70]]], 'another track');
+    // What a key does to the notes stays done.
+    for (const [key, wanted] of [['Delete', []], ['Control+Z', [[0, 60]]], ['ArrowRight', [[4 * STEP, 65]]]]) {
+      await setUp();
+      await hold();
+      await page.keyboard.press(key);
+      await letGo();
+      assert.deepEqual(await notesIn(2, 1), wanted, key);
+    }
+  });
+
+  await t.test('a name that is typed while the song goes on to another pattern is the first one\'s', async () => {
+    await fresh();
+    await page.evaluate(() => {
+      const { WaveApp: App, WaveSong: Song } = window;
+      App.changeSong('x', (song) => {
+        const s = Song.addPattern(song, 2).song;
+        return Song.setOrder({ ...s, tempo: 400, patterns: s.patterns.map((p) => ({ ...p, bars: 1 })) }, [2, 5, 5, 5]);
+      });
+      App.visit({ place: 0 });
+    });
+    await page.click('#btn-song-loop');
+    await page.keyboard.press('Control+Space');
+    await page.click('#menu-pattern > summary');
+    await page.click('#pattern-name');
+    await page.keyboard.press('Control+A');
+    await page.keyboard.type('Ver');
+    await page.waitForFunction(() => window.WaveApp.at().pattern === 5);
+    await page.keyboard.type('se');
+    await page.keyboard.press('Enter');
+    assert.deepEqual((await now()).patterns, ['Verse', 'Pattern 2']);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Control+Space');
+    await page.click('#btn-song-loop');
+    if ((await now()).playing) await page.keyboard.press('Control+Space');
   });
 
   await t.test('Ctrl and a drag choose notes, and the keys work on them', async () => {
@@ -645,6 +727,79 @@ test('Compose in the real app', async (t) => {
     await page.waitForFunction(() => document.getElementById('status').textContent === 'Render cancelled');
     assert.deepEqual(await page.evaluate(() => [window.AudioEditor.state.work.sounds.length, window.AudioEditor.state.busy]), [before, false]);
     assert.equal(await page.textContent('#btn-render'), 'Render');
+  });
+
+  await t.test('the listening volume is for everything that is heard here, is kept, and is in no file', async () => {
+    await fresh();
+    const gains = () => page.evaluate(() => [window.WaveApp.live.volume.gain.value, window.WaveApp.listenGain().gain.value]);
+    const near = (list, wanted) => list.forEach((x) => assert.ok(Math.abs(x - wanted) < 0.001, list + ', not ' + wanted));
+    near(await gains(), 10 ** (-6 / 20)); // where it starts
+    await page.locator('#listen-volume').fill('0');
+    await page.waitForTimeout(300);
+    near(await gains(), 0);
+    await page.locator('#listen-volume').fill('1000');
+    await page.waitForTimeout(300);
+    near(await gains(), 1);
+    assert.equal(await page.getAttribute('#listen-volume', 'aria-valuetext'), '0 dB');
+    assert.deepEqual([(await now()).undo, await unsaved()], [0, false]);
+    await page.locator('#listen-volume').fill('0');
+    const project = await page.evaluate(() => JSON.stringify(window.WaveApp.song()));
+    assert.ok(!/listen/.test(project));
+    await page.reload();
+    await page.waitForFunction(() => window.AudioEditor);
+    assert.equal(await page.inputValue('#listen-volume'), '0');
+    await page.keyboard.press('F3');
+    await page.evaluate(() => window.WaveApp.live.open());
+    near(await gains(), 0);
+  });
+
+  await t.test('Escape in Edit silences the song and what rings on, and so does opening other work', async () => {
+    const ringing = () => page.evaluate(() => {
+      const { WaveApp: App, WaveSong: Song } = window;
+      App.changeSong('x', (s) => Song.changeTrack({ ...s, returns: { ...s.returns, reverb: { ...s.returns.reverb, effects: s.returns.reverb.effects.map((fx) => ({ ...fx, settings: { ...fx.settings, decay: 20 } })) } } }, 1, () => ({ sends: { reverb: 1, delay: 0 } })));
+      App.changeNotes('x', (list) => window.WaveNotes.add(list, { start: 0, length: 960, key: 60, strength: 1 }));
+      window.loudest = 0;
+      const { onAt } = App.live;
+      App.live.onAt = (at) => { window.loudest = Math.max(window.loudest, at.peaks[at.peaks.length - 1]); window.last = at.peaks[at.peaks.length - 1]; onAt(at); };
+      App.toggleSong();
+    });
+    const quiet = () => page.waitForFunction(() => window.last === 0, null, { timeout: 2000 });
+    await fresh();
+    await ringing();
+    await page.waitForFunction(() => window.loudest > 0.01);
+    await page.keyboard.press('F2');
+    await page.keyboard.press('Control+Space');
+    await page.waitForTimeout(300);
+    assert.ok(await page.evaluate(() => window.last > 0.0001), 'it rings');
+    await page.keyboard.press('Escape');
+    await quiet();
+    await page.keyboard.press('F3');
+    await page.keyboard.press('Space');
+    await page.waitForTimeout(600);
+    await page.keyboard.press('Space');
+    await page.waitForTimeout(200);
+    assert.ok(await page.evaluate(() => window.last > 0.0001), 'it rings again');
+    await page.evaluate(() => window.WaveApp.showWork(window.WaveApp.newWork()));
+    await quiet();
+  });
+
+  await t.test('a song with far too many notes to see is still drawn at once', async () => {
+    await fresh();
+    const ms = await page.evaluate(() => {
+      const { WaveApp: App, WaveSong: Song } = window;
+      const notes = Array.from({ length: 5000 }, (_, i) => ({ start: (i % 64) * 240, length: 15000, key: 36 + (i % 48), strength: 0.5, repeat: 64 }));
+      App.changeSong('x', (song) => {
+        let s = song;
+        while (s.tracks.length < 12) s = Song.addTrack(s, 'synth').song;
+        for (const { id } of s.tracks) s = Song.setNotes(s, 2, id, notes);
+        return s;
+      });
+      App.showNow();
+      const start = performance.now();
+      for (let i = 0; i < 5; i++) App.drawGrid();
+      return (performance.now() - start) / 5;
+    });
+    assert.ok(ms < 60, ms + ' ms');
   });
 
   await t.test('no page reported an error', () => {

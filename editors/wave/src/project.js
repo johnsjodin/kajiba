@@ -105,6 +105,9 @@
     });
   }
 
+  // Whether a save puts a song in place of one the project has that could not be opened. That is asked first.
+  const replacesSong = (song, stored) => !!song && !!stored && !stored.song;
+
   // What a save does with the song: { does: 'none', 'keep' (what the project has) or 'write', and `over` (the
   // name of the file that may be written over, or null) }. `song` is null when there is none to save,
   // `stored` what this project has of one: { song (null when it could not be opened), file } or null, and
@@ -278,7 +281,7 @@
   // Whether to ask before replacing a project's sound is the suite's rule: Session.asksBeforeReplace.
   const api = {
     VERSION, BROWSER_AUDIO, FFMPEG_AUDIO, VIDEO,
-    ext, isVideo, steps, filters, openError, stem, editName, editNames, songFate, songName, record, read, toCheck, checked, beforeSave, fileState, plan, fate, savedText, openedText, fewSentences, clashes,
+    ext, isVideo, steps, filters, openError, stem, editName, editNames, replacesSong, songFate, songName, record, read, toCheck, checked, beforeSave, fileState, plan, fate, savedText, openedText, fewSentences, clashes,
   };
   root.WaveProject = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

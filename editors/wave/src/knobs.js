@@ -14,8 +14,11 @@
   };
 
   const hertz = (x) => (x >= 1000 ? (x / 1000).toFixed(x >= 10000 ? 1 : 2) + ' kHz' : Math.round(x) + ' Hz');
+  const SILENT = RANGES.mix.volume[0]; // as in the engine, the lowest level is silence
+  const level = (x) => (x <= SILENT ? 'silent' : (x > 0 ? '+' : '') + x + ' dB');
   const KNOBS = {
-    volume: { range: RANGES.mix.volume, curve: 'level', digits: 1, text: (x) => (x <= RANGES.mix.volume[0] ? 'silent' : (x > 0 ? '+' : '') + x + ' dB') },
+    volume: { range: RANGES.mix.volume, curve: 'level', digits: 1, text: level },
+    listen: { range: [SILENT, 0], curve: 'level', digits: 0, text: level }, // how loud Wave plays: in no file
     cutoff: { range: RANGES.synth.filter.cutoff, curve: 'log', digits: 0, text: hertz },
   };
 
@@ -32,6 +35,12 @@
     const p = clamp(place, 0, 1);
     const x = curve === 'log' ? low * (high / low) ** p : low + CURVES[curve][1](p) * (high - low);
     return clamp(Number(x.toFixed(digits)), low, high);
+  }
+
+  // How much a level turns a sound down or up (1 is as it is).
+  function gainAt(name, place) {
+    const dB = valueAt(name, place);
+    return dB <= SILENT ? 0 : 10 ** (dB / 20);
   }
 
   const textOf = (name, value) => KNOBS[name].text(Number(value.toFixed(KNOBS[name].digits)));
@@ -53,7 +62,7 @@
     return copy;
   }
 
-  const api = { KNOBS, MAIN, placeOf, valueAt, textOf, get, set };
+  const api = { KNOBS, MAIN, placeOf, valueAt, gainAt, textOf, get, set };
   root.WaveKnobs = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -46,7 +46,7 @@
     previousSound: { keys: ['Ctrl+Shift+Tab'], does: 'Show the sound before' },
     closeSound: { keys: ['Ctrl+W'], does: 'Close the sound' },
     apply: { keys: ['Enter'], does: 'In a number box: apply its tool' },
-    closeMenu: { keys: ['Escape'], does: 'Close an open menu' },
+    closeMenu: { keys: ['Escape'], does: 'Close an open menu, or silence the song and what rings on' },
   };
 
   // With notes chosen, the arrows move them. With none, they move the playhead and the cursor on it. Only

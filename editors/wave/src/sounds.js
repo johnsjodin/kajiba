@@ -6,8 +6,8 @@
 // nothing in it, when there are none). An id is never used again, not even for a sound that has been
 // closed, since the song points at sounds by id. `song` is always there: until something is done in it, it
 // is `blank` (null when it was opened from a project). `savedSong` is the one last opened or saved,
-// `storedSong` what a project has of it: { project, song, file (fingerprint) }, and `at` where one is in it
-// (compose.js). `home` is the project it was
+// `storedSong` what a project has of it: { project, song, file (fingerprint) }, and `songProblem` why the
+// project's song could not be opened (or null), and `at` where one is in it (compose.js). `home` is the project it was
 // opened from or last saved in, and `seen` what project.json was then: a save asks before it replaces
 // anything else.
 (function (root) {
@@ -33,7 +33,7 @@
   function work(limit, song = null) {
     return {
       sounds: [], shown: sound({ limit }), nextId: 1, marked: mark([]),
-      song, blank: song, savedSong: song, storedSong: null, songHistory: History.create(limit), at: null,
+      song, blank: song, savedSong: song, storedSong: null, songProblem: null, songHistory: History.create(limit), at: null,
       touched: false, home: null, seen: null, before: null, after: null,
     };
   }

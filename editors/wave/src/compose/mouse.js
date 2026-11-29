@@ -136,7 +136,8 @@
     DRAGS[drag.kind](ev, dy / perTickY());
   });
 
-  function endDrag(keep) {
+  // Ends a drag, and keeps or takes back what it did. `clicked`: the button came up.
+  function endDrag(keep, clicked = false) {
     if (!drag) return;
     const { kind, hit, moved } = drag;
     drag = null;
@@ -144,14 +145,14 @@
     if (keep) keepChange();
     else dropChange();
     letLanesGo();
-    if (!keep || moved) return;
+    if (!clicked || moved) return;
     // A click: on one of the chosen notes it chooses only that one, and with Ctrl it adds it or takes it away.
     const { chosen } = at();
     if (kind === 'choose') visit({ chosen: hit < 0 ? [] : chosen.includes(hit) ? chosen.filter((i) => i !== hit) : [...chosen, hit] });
     else if (hit >= 0) visit({ chosen: [hit] });
   }
 
-  grid.addEventListener('pointerup', (ev) => { if (drag && ev.pointerId === drag.id) endDrag(true); });
+  grid.addEventListener('pointerup', (ev) => { if (drag && ev.pointerId === drag.id) endDrag(true, true); });
   grid.addEventListener('pointercancel', () => endDrag(false));
   grid.addEventListener('lostpointercapture', () => endDrag(true));
   grid.addEventListener('pointerleave', (ev) => { if (!drag) point(null, ev); });
@@ -215,5 +216,5 @@
   const pointedAt = () => pointed;
   const drawnBox = () => (drag && drag.kind === 'choose' && drag.moved ? { x0: drag.x, x1: drag.x1, tick0: drag.tick, tick1: drag.tick1 } : null);
 
-  Object.assign(App, { pointedAt, drawnBox, cancelDrag });
+  Object.assign(App, { pointedAt, drawnBox, endDrag, cancelDrag });
 })();

@@ -96,7 +96,14 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
 - **Bara `store.js` (och `player.js` medan det spelar) ändrar `work.at`, och bara `store.js` `work.song`.**
   `changeSong` och `changeNotes` är ett ångra-steg var. Det som pågår (drag, reglage, skrivande, inspelning) är
   `tryChange` med samma etikett, ett steg vid `keepChange` och inget vid `dropChange`. Varje del av ett drag räknas från
-  noterna som de var när det började. Spara och ångra kör `keepChange` först. `visit` är att gå någonstans, aldrig ett ångra-steg.
+  noterna som de var när det började. **Allt som pågår hör till noterna, mönstret och
+  spåret där det började**, så `finish()` avslutar det (och behåller det) innan något av dem ändras: i varje ändring, vid
+  ångra och spara, när man går till ett annat mönster eller spår, och när låten gör det medan den spelar. Nytt som pågår en
+  stund avslutas där, och provas med något mitt i (en tangent nere, en knapp nere, halvskriven text). Tangenter som hålls
+  ned är `nudgeNotes`, ett steg när de släpps; bara kommandon med `repeats` i `keys.js` upprepas. `visit` är
+  att gå någonstans, aldrig ett ångra-steg.
+- **Listening volume** (`shell/listen.js`) är sist, för allt som hörs: ny uppspelning kopplas till `listenGain()` (Edit)
+  eller går genom `live`, aldrig direkt till högtalarna. Den är aldrig i en fil, och inget i en fil kan ändra den.
 - **Uppspelningen:** motorn har låten och räknar själv. Sidan skickar bara det som ändrats (`sendSong`). Varje
   lägesrapport säger vilken Play den gäller (`turn`). Spelhuvudet och inspelningen går efter vad man **hör**
   (`heardTick`), inte efter motorn. Noter som hålls ned släpps när fönstret tappar fokus eller läget byts. Escape tystar
@@ -124,8 +131,10 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   En källa som saknades när projektet öppnades (`path: null`) behåller sitt fingeravtryck i det
   projektet, så att nästa öppning säger att den saknas, men följer inte med till ett annat.
 - **Låten** ligger i `song.json` och följer ljudens regel: filen skrivs över bara när den är som den sparades (eller borta),
-  annars blir det `song-2.json` (`songName`). En låt som inte går att läsa öppnas inte men förblir projektets
-  (`storedSong.song` är null) tills en ny låt sparas i en egen fil. Den tomma låten som alla börjar med (`blank`)
+  annars blir det `song-2.json` (`songFate`, `songName`). En låt som inte går att läsa öppnas inte men förblir projektets
+  (`storedSong.song` är null), och en ny låt ersätter den bara efter ett ja (`replacesSong`). **En låt som går att öppna går
+  alltid att spara:** `read` ger nya id när de nästan tagit slut, varje gräns i `read` gäller också när man ändrar, och låten
+  kontrolleras innan något skrivs. Den tomma låten som alla börjar med (`blank`)
   sparas inte. Alla ordningar provas i `tests/song.e2e.test.js`; en ny väg får sin rad där.
 - **Före en sparning** (`WaveProject.beforeSave`): `work.home` är projektet arbetet öppnades ur eller sparades i, och
   `work.seen` är `project.json` som den var då. Annat arbete (också när projektet i adressen inte gick att öppna) eller

@@ -121,6 +121,12 @@
   <dd>Makes the sound as loud as it can be without being cut: it finds the loudest moment in the selection, or in the whole file, and changes the volume of all of it by the same amount so that this moment reaches just under full (98 percent). A quiet recording gets louder; a sound that has grown past full comes back down. The balance inside the sound stays the same. Since it only looks at the loudest moment, a recording with one loud bang and otherwise quiet talk stays quiet. On pure silence it says so and does nothing.
     <p class="example"><b>Example:</b> a recording from a phone where the wave is a thin line in the middle. With nothing selected, click <span class="ui">Normalize</span> and the wave fills the lane.</p></dd>
 </dl>
+<p>Last in the mode bar, in every mode, beside the headphones:</p>
+<dl class="ref">
+  <dt data-for="listen-volume">Listening volume</dt>
+  <dd>How loud Wave plays here: the sounds, the song and the notes you play. It only turns down, after everything else, so no sound or song can be louder than it lets through. It starts at -6 dB, is kept on this computer, and changes no file: what you save, export or render is as loud as it would have been.
+    <p class="example"><b>Example:</b> you open a song from someone else. Turn this down before you play it, and up again when you have heard how loud it is.</p></dd>
+</dl>
 <p>Last in the menu bar is <b>Help</b>, which opens this page in a window of its own (<kbd>F1</kbd> or <kbd>Alt</kbd>+<kbd>H</kbd>).</p>
 
 <h3 id="ref-modes">The modes</h3>
@@ -131,7 +137,7 @@
     <p class="example"><b>Example:</b> you are writing a song and want to trim a door sound. Drop the file on the page, which shows it in Edit, trim it, and press <kbd>F3</kbd> to go back to the song.</p></dd>
 
   <dt data-for="btn-song-play btn-song-loop">Play song, Loop pattern</dt>
-  <dd><span class="ui">Play song</span> plays from the playhead, or stops (<kbd>Ctrl</kbd>+<kbd>Space</kbd>, and in Compose also <kbd>Space</kbd>). Notes that ring on and the effects' tails die away by themselves; <kbd>Escape</kbd> in Compose silences them at once. With <span class="ui">Loop pattern</span> pressed, the chosen pattern plays round and round. Without it, the whole song plays from the chosen place and stops at its end. A chosen pattern that is not in the song makes it start from the beginning, and while there is nothing in the song the pattern plays once. In Edit both are there once there is a song, so that you can hear a sound and the song at the same time.
+  <dd><span class="ui">Play song</span> plays from the playhead, or stops (<kbd>Ctrl</kbd>+<kbd>Space</kbd>, and in Compose also <kbd>Space</kbd>). Notes that ring on and the effects' tails die away by themselves; <kbd>Escape</kbd> silences them at once (with no menu open, and in Compose nothing else to let go of). With <span class="ui">Loop pattern</span> pressed, the chosen pattern plays round and round. Without it, the whole song plays from the chosen place and stops at its end. A chosen pattern that is not in the song makes it start from the beginning, and while there is nothing in the song the pattern plays once. In Edit both are there once there is a song, so that you can hear a sound and the song at the same time.
     <p class="example"><b>Example:</b> you make a pattern longer while it plays. It goes on from where it was, with its new length.</p></dd>
 </dl>
 
@@ -156,7 +162,7 @@
     <p class="example"><b>Example:</b> you drop <code>door.wav</code> on the page while working on <code>steps.wav</code>. Both are open now: click a tab to go from one to the other.</p></dd>
 
   <dt data-for="btn-open-project">Open project</dt>
-  <dd>Opens the sounds saved in a project, as they were at the last save, in place of what is open (it asks first when there is unsaved work) (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd>). It checks the files against their fingerprints, and says so on the line at the bottom when one is missing or has been changed since: a changed edited sound is opened anyway, and when the edited sound is missing, the original is opened instead. When both are missing, the sound keeps its tab, with its name struck through, and the others are opened. A project with nothing from Wave in it yet becomes the one <span class="ui">Save project</span> saves to. Until you change, open or close something in the opened project, <kbd>Ctrl</kbd>+<kbd>Z</kbd> brings back what was open before, with its project.
+  <dd>Opens the sounds saved in a project, as they were at the last save, in place of what is open (it asks first when there is unsaved work) (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd>). It checks the files against their fingerprints, and says so on the line at the bottom when one is missing or has been changed since: a changed edited sound is opened anyway, and when the edited sound is missing, the original is opened instead. When both are missing, the sound keeps its tab, with its name struck through, and the others are opened. A song that cannot be opened (its file is missing or damaged, or from a newer Wave) stays the project's, and is replaced by another one only if you say so; its file is never written over. A project with nothing from Wave in it yet becomes the one <span class="ui">Save project</span> saves to. Until you change, open or close something in the opened project, <kbd>Ctrl</kbd>+<kbd>Z</kbd> brings back what was open before, with its project.
     <p class="example"><b>Example:</b> someone replaced <code>laugh-project.wav</code> in the folder with another sound of the same name. Open project opens it, and the bottom line says <i>laugh-project.wav has changed since the project was saved</i>.</p></dd>
 
   <dt data-for="btn-save">Save project</dt>
@@ -730,7 +736,7 @@
   <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>Undo.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>Y</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td>Redo.</td></tr>
   <tr><td><kbd>Enter</kbd></td><td>In a number box: do what the box belongs to, as if its button were clicked.</td></tr>
-  <tr><td><kbd>Escape</kbd></td><td>Close an open menu.</td></tr>
+  <tr><td><kbd>Escape</kbd></td><td>Close an open menu. With none open, silence the song and what rings on after it.</td></tr>
   <tr><td><kbd>Alt</kbd>+<kbd>F</kbd>, <kbd>Alt</kbd>+<kbd>E</kbd>, <kbd>Alt</kbd>+<kbd>G</kbd>, <kbd>Alt</kbd>+<kbd>C</kbd>, <kbd>Alt</kbd>+<kbd>S</kbd></td><td>Open the File, Edit, Generate, Channels or Split menu. In it, <kbd>Up</kbd> and <kbd>Down</kbd> go from command to command, <kbd>Left</kbd> and <kbd>Right</kbd> to the next menu, and <kbd>Escape</kbd> closes it.</td></tr>
   <tr><td><kbd>F2</kbd>, <kbd>F3</kbd></td><td>Show Edit or Compose.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>Space</kbd></td><td>Play or stop the song, in every mode, once there is one.</td></tr>
@@ -789,7 +795,7 @@
 <h2 id="limits">Limits</h2>
 <ul>
   <li><b>The sounds in the tabs are not heard together,</b> and cannot be used in a song yet. Two of them can be laid on top of each other with Mix in file, but they then become one.</li>
-  <li><b>A song</b> can have 32 tracks, 200 patterns, 5000 notes for a track in a pattern, and 1000 places. A track plays at most 16 notes at once. A song with a great many tracks may be too heavy to play live, but Render still makes it right.</li>
+  <li><b>A song</b> can have 32 tracks, 200 patterns, 1000 places, 5000 notes for a track in a pattern, and 200,000 notes in all. A track plays at most 16 notes at once. A song with a great many tracks may be too heavy to play live, but Render still makes it right.</li>
   <li><b>Nothing is saved by itself.</b> Leaving Wave empties it, and the undo steps with it; it asks first when there are changes that were neither saved nor exported. <span class="ui">Save project</span> keeps the sounds and the song, not the undo steps. A song counts as saved only when the project is: rendering it does not. In a project, a sound that was added or closed counts as a change too.</li>
   <li><b>Louder than full is cut.</b> Inside the editor a wave can grow past the edges of its lane. An exported file cannot hold that: what sticks out is cut flat and sounds harsh. <span class="ui">Normalize</span> before exporting brings it back.</li>
   <li><b>WAV is always 16 bit</b>, at the sample rate the sound has in the editor.</li>

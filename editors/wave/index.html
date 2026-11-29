@@ -201,6 +201,12 @@
   <div class="spacer"></div>
   <span id="scope" data-mode="edit" title="What the tools change: the selection if there is one, otherwise the whole file">Applies to: whole file</span>
   <span id="song-place" data-mode="compose" title="Where the playhead is: its bar and beat, and the pattern" hidden></span>
+  <span class="divider"></span>
+  <span id="listen">
+    <label class="unseen" for="listen-volume">Listening volume</label>
+    <span class="ic ic-headphones" aria-hidden="true"></span>
+    <input id="listen-volume" type="range" min="0" max="1000" step="1" title="Listening volume: how loud Wave plays here. It changes no file">
+  </span>
 </div>
 
 <main data-mode="edit">
@@ -482,6 +488,7 @@
 <script src="../../shared/leave.js"></script>
 <script src="src/shell/base.js"></script>
 <script src="src/shell/modes.js"></script>
+<script src="src/shell/listen.js"></script>
 <script src="src/edit/doc.js"></script>
 <script src="src/edit/screen.js"></script>
 <script src="src/edit/player.js"></script>

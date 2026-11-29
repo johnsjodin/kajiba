@@ -10,17 +10,22 @@
   const shows = []; // what writes each box from the song
 
   // `read` gives what the box says, and `change` the song with what it says now (null when that is nothing
-  // it can be).
+  // it can be). It is about the pattern and the track there were when it was written, also when the song has
+  // gone on to another one since (`where`).
   function field(id, label, read, change, valueOf) {
     const box = $(id);
+    let where = null;
+    const mark = () => { where = { pattern: at().pattern, track: at().track }; };
+    box.addEventListener('focus', mark);
     const show = () => { if (document.activeElement !== box && box.value !== read()) box.value = read(); };
     const left = () => {
       keepChange();
       box.value = read();
+      mark();
     };
     box.addEventListener('input', () => {
       const value = valueOf(box);
-      if (value !== null) tryChange(label, (s) => change(s, value));
+      if (value !== null) tryChange(label, (s) => change(s, value, where || at()));
     });
     box.addEventListener('change', left); // Enter
     box.addEventListener('blur', left);
@@ -39,9 +44,9 @@
   numberField('song-tempo', 'Tempo', () => round(song().tempo), (s, tempo) => ({ ...s, tempo }));
   numberField('song-swing', 'Swing', () => round(song().swing * 100), (s, percent) => ({ ...s, swing: percent / 100 }));
   numberField('song-beats', 'Beats per bar', () => song().beatsPerBar, (s, beats) => ({ ...s, beatsPerBar: Math.round(beats) }));
-  numberField('pattern-bars', 'Bars', () => pattern().bars, (s, bars) => WaveSong.changePattern(s, at().pattern, () => ({ bars: Math.round(bars) })));
-  nameField('pattern-name', 'Pattern name', () => pattern().name, (s, name) => WaveSong.changePattern(s, at().pattern, () => ({ name })));
-  nameField('track-name', 'Track name', () => track().name, (s, name) => WaveSong.changeTrack(s, at().track, () => ({ name })));
+  numberField('pattern-bars', 'Bars', () => pattern().bars, (s, bars, where) => WaveSong.changePattern(s, where.pattern, () => ({ bars: Math.round(bars) })));
+  nameField('pattern-name', 'Pattern name', () => pattern().name, (s, name, where) => WaveSong.changePattern(s, where.pattern, () => ({ name })));
+  nameField('track-name', 'Track name', () => track().name, (s, name, where) => WaveSong.changeTrack(s, where.track, () => ({ name })));
 
   $('track-colour').addEventListener('change', () => {
     changeSong('Colour', (s) => WaveSong.changeTrack(s, at().track, () => ({ colour: Number($('track-colour').value) })));

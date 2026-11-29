@@ -65,6 +65,10 @@ test('the tracks that are not heard, by mute and solo', () => {
 test('what is not a song, is from a newer Wave or has too much is refused with a sentence', () => {
   const song = saved(example());
   const refuse = (change, why) => { const s = structuredClone(song); change(s); assert.throws(() => Song.read(s), why); };
+  for (const bad of [undefined, null, 5, [], {}]) {
+    refuse((s) => { s.tracks = bad; }, /no tracks/);
+    refuse((s) => { s.patterns = bad; }, /no patterns/);
+  }
   for (const bad of [null, 5, [], {}, { format: 'x' }]) assert.throws(() => Song.read(bad), /not a Wave song/);
   for (const version of [2, 0, 1.5, 'x', undefined, null]) refuse((s) => { s.version = version; }, /newer version/);
   refuse((s) => { s.engine = 2; }, /newer version/);
@@ -97,9 +101,59 @@ test('what is wrong or unknown in a song is left out or as usual, and ids are ne
   assert.deepEqual([out.patterns[0].bars, out.order, out.beatsPerBar, out.nextId], [16, [2, 6, 2], 4, 7]);
   song.nextId = 50;
   assert.equal(Song.read(song).nextId, 50);
-  const empty = Song.read({ ...saved(Song.blank(1)), patterns: [], order: [] });
-  assert.deepEqual([empty.patterns.length, empty.order], [1, []]);
-  assert.ok(empty.nextId > empty.patterns[0].id);
+});
+
+test('a song that can be opened can be changed and saved, however high its ids are', () => {
+  const LAST = 1e9;
+  const grow = (song) => {
+    let s = song;
+    for (let i = 0; i < 20; i++) s = Song.addPattern(Song.addTrack(s, 'synth').song).song;
+    return s;
+  };
+  const high = [
+    (s) => { s.nextId = LAST; },
+    (s) => { s.nextId = LAST + 5; },
+    (s) => { s.master.effects = [{ id: LAST, type: 'drive', settings: {} }]; },
+    (s) => { s.patterns[1].id = LAST; s.order = [LAST, 2]; },
+    (s) => { s.tracks[1].id = LAST - 3; s.patterns[1].notes = { [LAST - 3]: [note(480, 40)] }; },
+  ];
+  for (const [i, change] of high.entries()) {
+    const song = saved(example());
+    change(song);
+    const opened = Song.read(song);
+    assert.deepEqual(Song.read(saved(grow(opened))), grow(opened), String(i));
+    assert.deepEqual(Song.read(saved(opened)), opened, 'and once is enough: ' + i);
+    // It is the same song: the same patterns play, with the same notes on the same tracks.
+    const heard = (s) => s.order.map((id) => { const p = s.patterns.find((one) => one.id === id); return [p.name, s.tracks.map((t) => [t.name, p.notes[t.id] || []])]; });
+    const plain = Song.read(saved(example()));
+    assert.deepEqual(heard({ ...opened, order: opened.patterns.map((p) => p.id) }), heard({ ...plain, order: plain.patterns.map((p) => p.id) }), String(i));
+  }
+  // And should the ids run out, a sentence says so and nothing is made.
+  const full = { ...example(), nextId: LAST + 1 };
+  assert.throws(() => Song.addTrack(full, 'synth'), /Save the song and open it again/);
+  assert.throws(() => Song.addPattern(full), /Save the song and open it again/);
+});
+
+test('a song never has more notes than one that can be opened again', () => {
+  const many = Array(5000).fill(note(0));
+  let song = Song.blank(1);
+  for (let i = 0; i < 40; i++) {
+    const made = Song.addPattern(song);
+    song = Song.setNotes(made.song, made.id, 1, many);
+  }
+  assert.throws(() => Song.addPattern(song, 2 + 3, true), /200,000 notes/);
+  assert.throws(() => Song.setNotes(song, 2, 1, [note(0)]), /200,000 notes/);
+  assert.equal(Song.setNotes(song, song.patterns[1].id, 1, many.slice(1)).patterns.length, 41, 'fewer is always possible');
+  const text = JSON.stringify(song);
+  assert.equal(Song.read(JSON.parse(text)).patterns.length, 41);
+  const tooMany = JSON.parse(text);
+  tooMany.patterns[0].notes = { 1: [note(0)] };
+  assert.throws(() => Song.read(tooMany), /200,000 notes/);
+  // The largest one is well below what the main process reads (main/projects.js).
+  const { mostBytes } = require('../../../main/projects.js');
+  const longest = { start: 107519, length: 107520, key: 127, strength: 0.1234567890123456, slide: -48, repeat: 64 };
+  assert.ok(200000 * (JSON.stringify(longest).length + 1) < mostBytes('song-2.json'));
+  assert.equal(mostBytes('kick-project.wav'), Infinity);
 });
 
 test('tracks: a new one has its own id, name and colour, and one that goes takes its notes with it', () => {
