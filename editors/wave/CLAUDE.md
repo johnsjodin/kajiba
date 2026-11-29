@@ -29,7 +29,7 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
 - `src/play.js`: vad Play spelar (markeringen, från markören, loop), spelhuvudet i en loop, Previews del.
 - `src/params.js`: vad en effekts fält betyder (talen effekten får och texten i statusraden).
 - `src/len.js`: Length-verktygets siffror. `src/clock.js`: tid som `m:ss.mmm`.
-- `src/keys.js`: Waves kortkommandon, en tabell per läge (`TABLES`: `WAVE_KEYS` i Edit, `COMPOSE_KEYS`, `SOUND_KEYS`), på `Keys.COMMON` och `Keys.FILES` ur
+- `src/keys.js`: Waves kortkommandon, en tabell per läge (`TABLES`: `WAVE_KEYS` i Edit, `COMPOSE_KEYS`, `SOUND_KEYS`, `MIX_KEYS`), på `Keys.COMMON` och `Keys.FILES` ur
   `shared/keys.js`, och `BUTTONS`: knapparna vars hovertext nämner ett kortkommando.
 - `src/project.js` (`WaveProject`): filer och projekt som regler. Vägen en fil öppnas (`steps`:
   webbläsarmotorn eller FFmpeg), öppningsdialogens filter, felmeningen utan FFmpeg, namnet på
@@ -44,7 +44,8 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   som följer med en redigering), `kit.js` (startkitet), `lanes.js` (banornas bredd och tangenter), `typing.js` (tangentbordet som piano), `transport.js` (var man hör att
   låten är, och det man spelar in), `knobs.js` (reglagens skala och text, samma överallt), `controls.js` (**alla instrumentens reglage i en tabell**, med id:n som aldrig
   ändras eftersom automationen använder dem), `curves.js` (bilderna av vad motorn gör, testade mot motorn), `factory.js` (Waves egna
-  förinställningar) och `presets.js` (`WavePresets`: läsa, ladda, spara och om spåret ändrats sedan dess). En låt ändras aldrig på plats:
+  förinställningar) `presets.js` (`WavePresets`: läsa, ladda, spara och om spåret ändrats sedan dess), `automation.js` (kurvorna i låten och deras punkter), `effects.js` (**remsorna och alla
+  effekter i en tabell**), `pictures.js` (effekternas bilder, testade mot motorn) och `rendering.js` (vad Render gör). En låt ändras aldrig på plats:
   det som inte ändrats är samma objekt, och ångra, `changes` och "osparat" bygger på det.
 - **Sidans egen kod** rör DOM:en när den laddas och går inte att ladda i node, så **en regel där är otestad**.
   Filerna delar det andra behöver genom `WaveApp`: överst tar en fil det den behöver ur filerna före, sist lägger den
@@ -58,9 +59,11 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
     (verktygen), `split.js`, `tabs.js` (ljudens flikar, Duplicate).
   - `src/compose/`: Compose. `store.js` (låten och dess ångra), `player.js` (uppspelning och toner för hand),
     `record.js` (pianot och inspelning), `lists.js`, `fields.js`, `lanes.js` (banhuvudena, och `showCompose`),
-    `grid.js` (bilden), `mouse.js`, `commands.js` (tangenterna, notrutan), `render.js`.
+    `grid.js` (bilden), `curve.js` (automationsbanan), `mouse.js`, `commands.js` (tangenterna, notrutan).
   - `src/sound/`: Sound. `controls.js` (knoppar, reglage, val och bilder att dra i), `source.js` (ett inspelat ljud: vilket, vågen
     och linjerna, samplerns zoner), `cards.js` (korten för varje instrument), `mode.js` (kitets lista, tangenterna längst ned, och vad som visas), `presets.js` (listan till vänster och menyn Preset).
+  - `src/mix/`: Mix. `chain.js` (listan med effekter, också i Sound), `strips.js` (remsorna, mätarna och vad som visas), `effect.js` (den valda effekten),
+    `render.js` (Render, och `updateCompose`).
   - `src/app.js`: skalet, sist: menyernas knappar, tangenterna, starten. `window.AudioEditor` finns för prov (`setDoc(chs, sr, name)` laddar
   en signal utan fil, `setMix`, `select(s, e)`, `build('wav'|'mp3')` och `buildPieces()` ger
   exporten utan spardialog, `ready` är löftet om att FFmpeg-frågan och `?project=` är klara,
@@ -78,6 +81,7 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   - **Det som ändras medan det spelar går jämnt** (`Ramp`, `Svf`), annars klickar det.
   - **Automation** (`automation.js`, kurvor i mönstret): id:t är vägen i spåret. `strip.js` binder kurvorna, flyttar dem en gång per block och nollställer dem vid
     Play. Det rösterna spelar växlar mellan två färdiga kopior, så inget skapas medan den spelar. En effekt rör sig högst `LEAP` per block.
+  - **Allt som minns något nollställs i `reset()`**, också det som sätts varje block (`vowelShift`). Testerna spelar om låten från olika ställen och jämför med Render.
   - **Mät i appen, aldrig bara i node:** en syntändring var lika snabb i node men 2,6 gånger långsammare i appen.
     `node tools/engine-load.js` i Kajibas rot efter varje ändring i motorn (värsta låtarna på högst 50 % av realtid).
   - **En ändring som inte ska höras ändrar inget sampel:** `node tools/engine-prints.js save` före och `check` efter.
@@ -99,8 +103,8 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   webbläsarmotorn och till FFmpeg när den misslyckas (`WaveProject.steps`). Utan FFmpeg bara
   motorn, och felet säger det (`openError`). FFmpegs sista rad för en fil utan ljud är "Error
   opening output files", så `soundOf` frågar `media.probe` innan den säger "there is no sound in it".
-- **Lägena** (Edit F2, Compose F3, Sound F4): allt med `data-mode` på sidan finns bara i sitt läge (eller sina, `"compose sound"`), och en meny i ett annat läge
-  finns inte för `menubar.js`. Alt+bokstav är samma meny i alla lägen. I Compose och Sound spelar bokstäver och siffror
+- **Lägena** (Edit F2, Compose F3, Sound F4, Mix F5): allt med `data-mode` på sidan finns bara i sitt läge (eller sina, `"compose sound"`), och en meny i ett annat läge
+  finns inte för `menubar.js`. Alt+bokstav är samma meny i alla lägen. I Compose, Sound och Mix spelar bokstäver och siffror
   (`event.code`), så inget kortkommando är en av dem ensam. En öppnad fil visas i Edit, ett projekt med en låt i Compose.
   Play song och Loop pattern syns i Edit först när det finns en låt (Wave får inte bli krångligare för små klipp).
 - **Bara `store.js` (och `player.js` medan det spelar) ändrar `work.at`, och bara `store.js` `work.song`.**
@@ -123,6 +127,10 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
 - **Ett nytt reglage i Sound** är en rad i `controls.js` och en post i hjälpen. Testerna visar vad som saknas. Det som vrids på
   sätts med `setValue` och platsen det började på (`chosen()`), aldrig det som är valt nu. Det är en `turnOf` (också en som inte finns i tabellen, som
   Crossfade), så att hjul, tangenter, dubbelklick, Escape och skrivna värden fungerar likadant, och heter något eget (`fullName`).
+- **Ett reglage kan gälla något annat än det valda:** `turnOf(grupp, id, { where })`, där grupperna också är `strip` och `effect`. Allt det gör går till `where()` där det började.
+  En ny inställning i en effekt är en rad i `effects.js`, med en ratt, en post i hjälpen (testet visar vad som saknas) och vid behov en bild.
+- **En kurva hör till ett reglages id.** Det som tar bort en trumma, en effekt eller ett spår går genom `pruned` (`automation.js`), och en renumrering genom `renamed`.
+- **En rapport från motorn säger vad den gäller** (`turn` för Play, `choice` för den effekt som bevakas). Det som gäller något äldre visas inte.
 - **Medan det spelar visas bara det som ändras** (`drawCompose`: i Compose bilden, i Sound `showPlayed`), aldrig alla reglage. Ett minne av
   vad som visas skrivs där det ritas, som all visning går genom, annars hoppas en ritning över.
 - **Ljud som kommer med en förinställning** (`work.brought`) finns bland ljuden bara så länge låten spelar dem, och kommer tillbaka med samma id
@@ -268,7 +276,7 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
 - `tests/wave.e2e.test.js` startar den riktiga appen (`launch()` ur `tests/helpers/app.js`, sedan
   `page.click('#open-wave')`), laddar ett ljud med `window.AudioEditor.setDoc(...)`, trycker tangenter
   och läser `AudioEditor.state`.
-- `tests/compose.e2e.test.js`, `drums.e2e.test.js`, `sound.e2e.test.js` och `sound-use.e2e.test.js` provar lägena med riktig mus och riktiga tangenter
+- `tests/compose.e2e.test.js`, `drums.e2e.test.js`, `sound.e2e.test.js`, `sound-use.e2e.test.js`, `automation.e2e.test.js` och `mix.e2e.test.js` provar lägena med riktig mus och riktiga tangenter
   (hjälpen i `tests/compose-page.js` och `tests/sound-page.js`). Förinställningarna har `presets.e2e.test.js` och `presets-use.e2e.test.js` (hjälpen i `tests/preset-page.js`), i testappens egen inställningsmapp. Efter ett musklick släpps fokus en tick senare: vänta med `now()`. `spot(tangent, tick)` ger platsen
   på sidan, `window.WaveApp` läser låten (`song()`, `notes()`, `at()`). Vänta på det som ska hända, aldrig på antal
   bildrutor: Johns skärm ritar 165 i sekunden. Testappar är tysta.
