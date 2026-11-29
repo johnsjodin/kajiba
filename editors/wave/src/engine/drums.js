@@ -235,11 +235,11 @@
 
     // After its filter: the drive, the level and the pan, and what is sent.
     filterAndAdd(v, pad, before, outL, outR, from, n) {
-      const { oneL, oneR, sends } = this, to = from + n;
+      const { oneL, oneR, sends } = this, to = from + n, recorded = !!v.sound; // the voice may be silent after this
       oneL.fill(0, from, to);
       oneR.fill(0, from, to);
       super.filterAndAdd(v, pad, before, oneL, oneR, from, n);
-      if (pad.wet > 0 || before.wet > 0) this.drive(v, pad, before, from, n);
+      if (pad.wet > 0 || before.wet > 0) this.drive(v, pad, before, recorded, from, n);
       const each = 1 / BLOCK;
       const slopeL = (pad.gainL - before.gainL) * each, slopeR = (pad.gainR - before.gainR) * each;
       let l = before.gainL + slopeL * from, r = before.gainR + slopeR * from;
@@ -266,11 +266,11 @@
       if (delay) this.sending.delay = true;
     }
 
-    drive(v, pad, before, from, n) {
+    drive(v, pad, before, recorded, from, n) {
       const slope = (pad.push - before.push) / BLOCK, start = before.push + slope * from;
       const wet0 = before.wet, wetSlope = (pad.wet - wet0) / BLOCK;
       this.driveSide(this.oneL, v.phase, BENT, start, slope, wet0 + wetSlope * from, wetSlope, from, n);
-      if (!v.sound) { // a calculated drum is the same on both sides
+      if (!recorded) { // a calculated drum is the same on both sides
         this.oneR.set(this.oneL);
         v.phase[BENT + 2] = v.phase[BENT];
         v.phase[BENT + 3] = v.phase[BENT + 1];

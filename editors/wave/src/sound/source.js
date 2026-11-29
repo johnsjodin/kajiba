@@ -5,7 +5,7 @@
   'use strict';
 
   const App = WaveApp;
-  const { state, make, write, titled, cutName, setStatus, song, at, track, visit, changeSong, tryChange, keepChange, pad, chosen, onShow, draggable, stepOf, shape, attr, settingRow: row, slider, tick } = App;
+  const { state, make, write, titled, cutName, setStatus, song, at, track, visit, changeSong, tryChange, keepChange, onSlide, pad, chosen, onShow, draggable, stepOf, shape, attr, settingRow: row, slider, tick } = App;
 
   const OPEN = 'open'; // the choice that opens a file
 
@@ -54,7 +54,9 @@
       const { sounds } = state.work, now = JSON.stringify(sounds.map((one) => [one.id, one.name]));
       if (now !== listed) {
         listed = now;
-        list.replaceChildren(new Option(first, ''), ...sounds.map((one) => new Option(one.name, String(one.id))), new Option('Open a file...', OPEN));
+        const none = new Option(first, '');
+        none.disabled = true; // it says what the list is for
+        list.replaceChildren(none, ...sounds.map((one) => new Option(one.name, String(one.id))), new Option('Open a file...', OPEN));
       }
       const id = String(value());
       list.value = [...list.options].some((one) => one.value === id) ? id : '';
@@ -272,8 +274,7 @@
       const fade = Math.round(seconds * rate()), { track: id, zone } = chosen();
       tryChange('Crossfade', (s) => WaveParts.changeZone(s, id, zone, (one) => ({ loop: { ...one.loop, fade } })));
     }
-    box.addEventListener('input', () => set(WaveKnobs.valueAt('fade', Number(box.value) / 1000)));
-    box.addEventListener('change', keepChange);
+    onSlide(box, () => set(WaveKnobs.valueAt('fade', Number(box.value) / 1000)));
     // Near 0 the slider's own steps are less than a sample.
     box.addEventListener('keydown', (ev) => {
       const way = stepOf(ev);

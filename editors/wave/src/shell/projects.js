@@ -5,7 +5,7 @@
   'use strict';
 
   const App = WaveApp;
-  const { UNDO_LIMIT, EDITOR, kajiba, newWork, state, pause, project, setStatus, closeMenus, canSave, hasRoom, showWork, soundOf, updateUi } = App;
+  const { UNDO_LIMIT, EDITOR, kajiba, newWork, state, pause, project, setStatus, closeMenus, canSave, showWork, soundOf, updateUi } = App;
   const P = kajiba.projects;
 
   // Runs a job with the page busy. Gives what it gives; what it throws becomes `failed` in the status line.
@@ -295,7 +295,7 @@
         try {
           const data = await P.readFile(name, EDITOR, file.name);
           const { chs, sr } = await soundOf({ path: KajibaPrints.join(folder, file.name), name: file.name, data });
-          if (!hasRoom(work.sounds, chs)) throw new Error('there is no room for more sound in memory');
+          if (!WaveSounds.hasRoom(work.sounds, chs)) throw new Error('there is no room for more sound in memory');
           doc = { chs, sr };
           // One that has changed since it was saved is from now on what the sound was opened from.
           if (plan.open === 'edit') edit = { name: file.name, size: data.byteLength, sha256: await KajibaPrints.sha256(data, crypto.subtle) };

@@ -304,6 +304,62 @@ test('a kit from a file: names, hits on pads that are not there, no pads, and id
   assert.equal(Song.addTrack({ ...song, nextId: 1e9 - 5 }, 'sampler').id, 1e9 - 5);
 });
 
+test('a kit with no pads can be opened, also when the ids are nearly used up', () => {
+  const { song } = withKit(), LAST = 1e9;
+  const changes = [
+    (s) => { s.tracks[2].instrument.drums.pads = []; s.nextId = LAST; },
+    (s) => { s.tracks[2].instrument.drums.pads = []; s.tracks[0].id = LAST; s.patterns[0].notes = {}; },
+    (s) => { s.tracks[2].instrument.drums.pads = []; s.tracks.push({ ...structuredClone(s.tracks[2]), id: 500 }); s.nextId = LAST; },
+  ];
+  for (const [i, change] of changes.entries()) {
+    const data = saved(song);
+    change(data);
+    const opened = Song.read(data);
+    const ids = [...opened.tracks.map((t) => t.id), ...opened.tracks.flatMap((t) => Song.padsOf(t).map((pad) => pad.id)), ...opened.patterns.map((p) => p.id)];
+    assert.equal(new Set(ids).size, ids.length, String(i));
+    assert.ok(opened.nextId > Math.max(...ids) && opened.nextId < 1000, String(i));
+    assert.deepEqual(Song.read(saved(opened)), opened, String(i));
+  }
+});
+
+test('a song can have so many pads and zones in all, when it is opened and when it is changed', () => {
+  const Parts = require('../src/parts.js'), { MOST } = require('../src/engine/song.js');
+  assert.ok(MOST.allPads >= 256 && MOST.allZones >= 256, 'and that is far more than a song needs');
+  let pads = Song.blank(1), count = 0, kit = null;
+  const fill = () => {
+    for (;;) {
+      const made = Song.addTrack(pads, 'drums');
+      pads = made.song;
+      kit = made.id;
+      count += 10;
+      while (Song.padsOf(Song.trackOf(pads, kit)).length < 64) {
+        pads = Song.addPad(pads, kit).song;
+        count++;
+      }
+    }
+  };
+  assert.throws(fill, /A song can have \d+ drums in all/);
+  assert.equal(count, MOST.allPads);
+  assert.throws(() => Song.addTrack(pads, 'drums'), /drums in all/);
+  assert.ok(Song.addTrack(pads, 'synth').id);
+  assert.deepEqual(Song.read(saved(pads)), pads);
+  const more = saved(pads);
+  more.tracks.push({ ...structuredClone(more.tracks[1]), id: 99999 });
+  assert.throws(() => Song.read(more), /drums in all/);
+
+  let zones = Song.blank(1), made = null;
+  const spread = () => {
+    for (;;) {
+      made = Song.addTrack(zones, 'sampler');
+      zones = made.song;
+      for (let i = 0; i < 128; i++) zones = Parts.addZone(zones, made.id, 1, 999).song;
+    }
+  };
+  assert.throws(spread, /A song can have \d+ sampler sounds in all/);
+  assert.equal(zones.tracks.reduce((sum, track) => sum + Parts.zonesOf(track).length, 0), MOST.allZones);
+  assert.deepEqual(Song.read(saved(zones)), zones);
+});
+
 test('a change leaves what it does not touch as the same object', () => {
   const song = example(), changed = Song.setNotes(song, 2, 1, [note(5)]);
   assert.equal(changed.tracks, song.tracks);

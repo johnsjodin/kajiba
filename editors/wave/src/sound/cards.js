@@ -5,7 +5,7 @@
   'use strict';
 
   const App = WaveApp;
-  const { $, make, chosen, valueOf, setValue, tryChange, changeSong, ownerOf, onShow, collect, shape, knob, slider, knobs, settingRow, buttons, choice, tick, picture } = App;
+  const { $, make, chosen, valueOf, setValue, tryChange, changeSong, ownerOf, onShow, collect, endTurn, shape, knob, slider, knobs, settingRow, buttons, choice, tick, picture } = App;
 
   // ---------- the parts ----------
 
@@ -221,6 +221,7 @@
   let shown = null;
   function showCards(kind) {
     if (shown !== kind) {
+      endTurn(true); // what is dragged may go away
       shown = kind;
       for (const [band, names] of Object.entries(KINDS[kind])) {
         const parts = names.map((name) => card(name).el);

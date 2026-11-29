@@ -32,13 +32,14 @@
     return job;
   }
 
-  // The engine, live. `onAt` is given what the worklet reports (see report() there) about the last play, and `onError` a sentence
-  // when it refuses something (a song it cannot play) or stops. Call open() from a click or a key, or the
+  // The engine, live. `onAt` is given what the worklet reports (see report() there) about the last play, `onError` a sentence
+  // when it refuses something (a song it cannot play) or stops, and `onWarning` one when it goes on, but not all is heard. Call open() from a click or a key, or the
   // browser keeps it silent. After it has stopped, open() starts a new one, which needs the song again.
   class Live {
-    constructor({ onAt = () => {}, onError = () => {} } = {}) {
+    constructor({ onAt = () => {}, onError = () => {}, onWarning = () => {} } = {}) {
       this.onAt = onAt;
       this.onError = onError;
+      this.onWarning = onWarning;
       this.opening = null;
       this.context = null;
       this.node = null;
@@ -46,6 +47,7 @@
       this.loudness = 1; // how much it is turned down, from 0 to 1 (setVolume)
       this.turn = 0; // how many times play has been sent
       this.given = new Map(); // the recorded sounds it has, or is being given: each one's id to its { doc, sent (a promise) }
+      this.full = false; // whether there was no room for all of them
     }
 
     open() {
@@ -122,7 +124,9 @@
       const { node, given } = this;
       if (!node) return Promise.resolve();
       const sounds = EngineSong.soundsWithRoom(all.map(({ id, doc }) => ({ id, doc, chs: doc.chs })));
-      if (sounds.length < all.length) this.onError(EngineSong.NO_ROOM);
+      const full = sounds.length < all.length;
+      if (full && !this.full) this.onWarning(EngineSong.NO_ROOM); // once, not at each change
+      this.full = full;
       const ids = new Set(sounds.map(({ id }) => id));
       for (const id of [...given.keys()]) {
         if (ids.has(id)) continue;
@@ -140,7 +144,7 @@
         }, (err) => {
           if (!wanted()) return;
           given.delete(id); // it can be tried again
-          this.onError('A sound could not be made ready: ' + err.message);
+          this.onWarning('A sound could not be made ready: ' + err.message);
         });
       }
       return Promise.all([...given.values()].map(({ sent }) => sent));
@@ -174,7 +178,9 @@
 
   // Renders on a thread of its own (the options are in render.js). Gives { done, stop }: `done` is a promise
   // of { left, right }, and stop() ends it, after which `done` fails with an AbortError.
-  function render(song, options = {}, onProgress = () => {}) {
+  // What is too large is refused before anything is copied, and no more channels are than the engine uses.
+  function render(song, { sounds = [], ...options } = {}, onProgress = () => {}) {
+    if (EngineSong.soundsWithRoom(sounds).length < sounds.length) return { done: Promise.reject(new Error(EngineSong.NO_ROOM)), stop: () => {} };
     const worker = new Worker(HERE + 'render-worker.js');
     let stop;
     const done = new Promise((resolve, reject) => {
@@ -188,7 +194,7 @@
         else onProgress(data.progress);
       };
     });
-    worker.postMessage({ song, options });
+    worker.postMessage({ song, options: { ...options, sounds: sounds.map(({ id, sr, chs }) => ({ id, sr, chs: chs.slice(0, 2) })) } });
     return { done, stop };
   }
 

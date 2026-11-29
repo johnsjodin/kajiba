@@ -30,15 +30,13 @@
 
   // ---------- the song ----------
 
-  // What made each doc: { from (the doc before it), forward, back (points.js) }, when it moved places in it.
-  const madeBy = new WeakMap();
+  const links = WavePoints.links(); // what the edits that moved places in a sound did
 
   // The shown sound is another than it was (it was edited, or that was undone or redone). The places in it that
   // the song has follow, and the engine gets it as it is now.
   function soundChanged(from) {
-    const to = state.doc, made = madeBy.get(to), undone = madeBy.get(from);
-    if (made && made.from === from) App.followSound(made.forward);
-    else if (undone && undone.from === to) App.followSound(undone.back);
+    const how = links.between(from, state.doc);
+    if (how) App.followSound(how);
     App.sendSounds();
   }
 
@@ -94,16 +92,14 @@
     App.draw();
   }
 
-  // Whether the sounds there are and one more (its channels) are no more than may be open at once.
-  const hasRoom = (sounds, chs) => DSP.heldBytes([...sounds.filter((s) => s.doc).map((s) => s.doc.chs), chs], []) <= WaveSounds.MOST_BYTES;
-
   // Adds a sound to the list, last, and shows it in Edit (but not with `show` false, unless there was none).
   // `source` is where it came from (state.source); `opened` says it is a file as it is on disk, which counts
   // as saved (a generated sound does not).
   function setDoc(chs, sr, name, { source = null, opened = false, show = true } = {}) {
     const { work } = state;
-    if (work.sounds.length >= WaveSounds.MOST || work.nextId > WaveSounds.LAST_ID) throw new Error('there are already ' + WaveSounds.MOST + ' sounds here.');
-    if (!hasRoom(work.sounds, chs)) throw new Error('there is no room for more sound in memory. Close some sounds first.');
+    if (work.sounds.length >= WaveSounds.MOST) throw new Error('there are already ' + WaveSounds.MOST + ' sounds here.');
+    if (work.nextId > WaveSounds.LAST_ID) throw new Error('this project has no numbers left for more sounds.');
+    if (!WaveSounds.hasRoom(work.sounds, chs)) throw new Error(WaveSounds.NO_ROOM);
     const doc = { sr, chs };
     const sound = WaveSounds.sound({
       id: work.nextId++, name: WaveSounds.freeName(name, work.sounds.map((s) => s.name)), doc, source, savedDoc: opened ? doc : null, limit: UNDO_LIMIT,
@@ -162,10 +158,12 @@
       const showsAll = View.showsAll(state.view, len(), App.width());
       const res = fn();
       if (!res.chs[0].length) throw new Error('That would leave an empty file.');
+      const others = state.work.sounds.filter((s) => s !== state.work.shown), longer = res.chs[0].length * res.chs.length > len() * state.doc.chs.length;
+      if (longer && !WaveSounds.hasRoom(others, res.chs)) throw new Error(WaveSounds.NO_ROOM);
       state.history = History.push(state.history, before);
       workChanged();
       state.doc = { sr: state.doc.sr, chs: res.chs };
-      if (res.moves && res.moves.length) madeBy.set(state.doc, { from: before.doc, ...WavePoints.link(state.work.shown.id, res.moves, before.doc.chs[0].length) });
+      if (res.moves && res.moves.length) links.add(before.doc, state.doc, WavePoints.link(state.work.shown.id, res.moves, before.doc.chs[0].length));
       soundChanged(before.doc);
       keepUndoInBudget();
       Object.assign(state, Sel.afterEdit(place(), res, len()));
@@ -229,5 +227,5 @@
   const undo = () => step('back', 'Undo');
   const redo = () => step('forward', 'Redo');
 
-  Object.assign(App, { unsaved, workChanged, pieces, len, range, place, selectBetween, showSound, hasRoom, setDoc, removeSound, showWork, edit, editRange, canSave, canUndo, canRedo, undo, redo });
+  Object.assign(App, { unsaved, workChanged, pieces, len, range, place, selectBetween, showSound, setDoc, removeSound, showWork, edit, editRange, canSave, canUndo, canRedo, undo, redo });
 })();

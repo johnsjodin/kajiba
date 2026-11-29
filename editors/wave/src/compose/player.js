@@ -6,7 +6,7 @@
   'use strict';
 
   const App = WaveApp;
-  const { $, state, setStatus, song, at, track, isKit } = App;
+  const { $, state, setStatus, song, at, track } = App;
 
   const DELAY = 'wave:extra-delay'; // ms, for headphones the browser knows too little about; no part of a song
 
@@ -17,7 +17,7 @@
   let engine = null; // and which one that is: a new one has none
   const held = new Map(); // notes played by hand: id to { track, key }
 
-  const live = new EngineHost.Live({ onAt, onError });
+  const live = new EngineHost.Live({ onAt, onError, onWarning: (message) => setStatus(message, true) });
   App.onListen((gain) => live.setVolume(gain));
 
   // Tells the engine what has changed in the song. Its notes are sent only while they are played.
@@ -87,14 +87,17 @@
     return ok;
   }
 
-  // Lets all notes go. What is ringing rings out.
-  function stopSong() {
+  // Lets all notes go. What is ringing rings out. A song that has come to its end (`ended`) has stopped by itself, and
+  // its last notes are played to their ends, as in Render: then nothing is let go.
+  function stopSong(ended = false) {
     App.endTake();
     if (!now) return;
     if (now.order) moveAlong();
     now = null;
-    live.stop();
-    releaseAll();
+    if (!ended) {
+      live.stop();
+      releaseAll();
+    }
     showPlaying();
     App.showCompose();
   }
@@ -184,7 +187,7 @@
     early = countingIn(tick);
     const place = WaveTransport.placeOf(now.order, (id) => now.lengths.get(id), early ? now.from : tick);
     const next = now.whole ? { place: place.place, tick: place.tick } : { tick: place.tick };
-    if (WaveCompose.settle(song(), here, next).pattern !== here.pattern) App.finish();
+    if (WaveCompose.settle(song(), here, next).pattern !== here.pattern) App.finish(false);
     state.work.at = WaveCompose.settle(song(), at(), next);
     if (state.work.at.pattern !== here.pattern || state.work.at.place !== here.place) {
       App.showCompose();
@@ -201,12 +204,12 @@
     if (!now || !now.order) return;
     now.report = report;
     App.takeStep();
-    if (!report.playing) stopSong(); // the song has come to its end
+    if (!report.playing) stopSong(true);
   }
 
   function onError(message) {
     stopSong();
-    held.clear();
+    releaseAll();
     setStatus(message, true);
   }
 
@@ -229,10 +232,8 @@
       if (held.get(id) !== mine) return;
     }
     if (!sendSong()) return;
-    if (WaveParts.zonesOf(track()).length || isKit()) {
-      await sendSounds();
-      if (held.get(id) !== mine) return;
-    }
+    if (WaveSong.trackOf(song(), mine.track).kind !== 'synth') await sendSounds();
+    if (held.get(id) !== mine) return; // it has come up, or something has let go of it
     live.noteOn(mine.track, id, key, strength);
   }
 

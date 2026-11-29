@@ -41,6 +41,11 @@ test('recorded sounds that are too long together are refused before they take an
   assert.equal(soundsWithRoom([sound(1, 15 * 60)]).length, 0);
   assert.ok(MOST.sounds * 4 <= 600e6);
   assert.throws(() => render(song([], {}), { sounds: [sound(1, 600), sound(2, 600)] }), { message: NO_ROOM });
+  // A song that is refused for its length has not had its sounds made ready first.
+  const untouched = new Proxy([], { get: (_, key) => { if (key === 'length') return 1000; throw new Error('made ready too early: ' + String(key)); } });
+  const long = { ...song([track(1)], {}), tempo: 20, order: Array(1000).fill(1) };
+  long.patterns[0].bars = 16;
+  assert.throws(() => render(long, { sounds: [{ id: 1, sr: 44100, chs: [untouched] }] }), /too long to hold in memory/);
 });
 
 test('samplers and kits from a file: too much is refused, and whatever else is in them does no harm', () => {

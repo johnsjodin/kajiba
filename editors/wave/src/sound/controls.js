@@ -6,7 +6,7 @@
   'use strict';
 
   const App = WaveApp;
-  const { state, make, write, titled, song, at, track, isKit, changeSong, tryChange, keepChange, dropChange } = App;
+  const { state, make, write, titled, song, at, track, isKit, changeSong, tryChange, keepChange, dropChange, onSlide } = App;
 
   const PLACES = 1000; // of a slider
   const FULL = 180, FINE = 900; // how far one drags from lowest to highest, and with Shift held (px)
@@ -83,6 +83,8 @@
     });
     for (const what of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(what, () => { if (drag && drag.el === el) endTurn(true); });
   }
+
+  const isTurning = () => !!drag;
 
   // Ends a drag, and keeps or takes back what it did. Gives whether there was one.
   function endTurn(keep) {
@@ -184,8 +186,7 @@
     const box = make('input', 'thin', { id: WaveControls.elementOf(group, id), type: 'range', min: 0, max: PLACES, step: 1 }), text = make('span', 'value');
     label.append(make('span', 'setting-name', { textContent: spec.name }), box, text);
     const { now, set, say } = turns(box, spec);
-    box.addEventListener('input', () => set(WaveKnobs.valueAt(spec.knob, Number(box.value) / PLACES)));
-    box.addEventListener('change', keepChange);
+    onSlide(box, () => set(WaveKnobs.valueAt(spec.knob, Number(box.value) / PLACES)));
     onShow(() => {
       const value = now();
       if (value === undefined) return;
@@ -288,6 +289,6 @@
   }
 
   Object.assign(App, {
-    pad, chosen, valueOf, setValue, ownerOf, onShow, collect, draggable, stepOf, endTurn, shape, attr, knob, slider, knobs, settingRow: row, buttons, choice, tick, picture,
+    pad, chosen, valueOf, setValue, ownerOf, onShow, collect, draggable, stepOf, isTurning, endTurn, shape, attr, knob, slider, knobs, settingRow: row, buttons, choice, tick, picture,
   });
 })();

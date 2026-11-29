@@ -36,10 +36,30 @@
 
   // Whatever is going on ends, and is kept: a drag, a recording, typing, a key that is held down. It is about
   // the notes, the pattern and the track there were when it began, so it ends before any of them changes.
-  function finish() {
+  // When the song goes on to another pattern by itself, a knob or a slider is turned on (`all` is false).
+  let era = 0; // how many times everything has ended
+  function finish(all = true) {
     App.endDrag(true);
     App.endTake();
+    if (!all && (App.isTurning() || sliding)) return;
+    era++;
+    App.endTurn(true);
     keepChange();
+  }
+
+  // Uses a slider. Once something else has ended what it did, the mouse does no more with it until it comes up.
+  let sliding = false;
+  function onSlide(box, use) {
+    let began = null;
+    box.addEventListener('pointerdown', () => { began = era; sliding = true; });
+    box.addEventListener('input', () => {
+      if (began === null || began === era) use();
+      else App.showCompose(); // it shows what the value is
+    });
+    box.addEventListener('change', keepChange);
+    const end = () => { began = null; sliding = false; };
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
   }
 
   // Puts a song (and where one is in it) in place. This is no undo step.
@@ -170,5 +190,5 @@
     return true;
   }
 
-  Object.assign(App, { song, at, step, pattern, track, length, isKit, noteLength, notes, drawnNotes, keyName, counted, followSound, visit, changeSong, tryChange, keepChange, dropChange, changeNotes, tryNotes, nudgeNotes, finish, moveSong });
+  Object.assign(App, { song, at, step, pattern, track, length, isKit, noteLength, notes, drawnNotes, keyName, counted, followSound, visit, changeSong, tryChange, keepChange, dropChange, changeNotes, tryNotes, nudgeNotes, finish, onSlide, moveSong });
 })();

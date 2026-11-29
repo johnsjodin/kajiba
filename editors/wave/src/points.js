@@ -52,7 +52,7 @@
         ...clip,
         start: Math.min(start, Math.max(0, after - 1)),
         end: clip.end === 0 && stays(stop, after) ? 0 : Math.max(1, Math.min(stop, after)),
-        ...(clip.loop ? { loop: { ...loop, start: loopStart, end: loop.end === 0 && stays(loopStop, stop) ? 0 : Math.max(1, loopStop) } } : {}),
+        ...(clip.loop ? { loop: { ...loop, start: Math.min(loopStart, after), end: loop.end === 0 && stays(loopStop, stop) ? 0 : Math.max(1, Math.min(loopStop, after)) } } : {}),
       },
       lost,
       size: after,
@@ -118,6 +118,21 @@
     return { forward: turn(there, home), back: turn(home, there) };
   }
 
+  // What each edit did (a link), kept for undo and redo. A sound (a doc) does not keep the one it was made from: how
+  // long that stays in memory is for undo to say.
+  function links() {
+    const made = new WeakMap(); // a doc to the one before it, weakly, and the link between them
+    return {
+      add: (from, to, done) => made.set(to, { from: new WeakRef(from), done }),
+      // What a song becomes when the sound goes from one doc to another, or null when no edit did that.
+      between(from, to) {
+        const there = made.get(to), home = made.get(from);
+        if (there && there.from.deref() === from) return there.done.forward;
+        return home && home.from.deref() === to ? home.done.back : null;
+      },
+    };
+  }
+
   // Where a clip's lines are, with its own ends and those of its loop as places.
   function placesOf(clip, size) {
     const end = clip.end ? Math.min(clip.end, size) : size, start = Math.min(clip.start, end), loop = clip.loop || { start: 0, end: 0 };
@@ -148,7 +163,7 @@
   // Only a part is kept, of a sound (or of a part from `first` to `last`).
   const kept = (from, to, first, last) => [...removed(to, last), ...removed(first, from)];
 
-  const api = { follow, link, placesOf, setPlace, stretched, removed, added, reversed, kept };
+  const api = { follow, link, links, placesOf, setPlace, stretched, removed, added, reversed, kept };
   root.WavePoints = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

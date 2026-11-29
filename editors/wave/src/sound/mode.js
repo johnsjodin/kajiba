@@ -52,7 +52,7 @@
     icon.className = 'ic ic-' + (recorded ? 'waveform' : 'wave-sine');
     cutName(name, one.name);
     write(from, what);
-    write(key, state.piano ? WaveTyping.labelOfPad(place, state.firstPad) : '');
+    write(key, state.piano ? WaveTyping.labelOfPad(place, at().firstPad) : '');
     li.classList.toggle('silent', what === 'No sound');
     li.classList.toggle('moved', one.moved);
     titled(pick, one.name + ': ' + what + (one.moved ? '. An edit moved its lines: look at them' : '') + '. Drag it, or press Shift+Up or Shift+Down, to move it');
@@ -138,11 +138,11 @@
   }
 
   function showTiles() {
-    const lit = new Set(heldKeys()), all = padsOf().map((one, place) => ({ ...one, place })).filter(({ place }) => WaveTyping.labelOfPad(place, state.firstPad));
+    const lit = new Set(heldKeys()), all = padsOf().map((one, place) => ({ ...one, place })).filter(({ place }) => WaveTyping.labelOfPad(place, at().firstPad));
     tiles.style.gridTemplateColumns = `repeat(${all.length > 12 ? Math.ceil(all.length / 2) : Math.max(8, all.length)}, minmax(0, 1fr))`;
     tiles.classList.toggle('dense', all.length > 12);
     showItems(tiles, all, tile, (el, { name, place }) => {
-      const key = WaveTyping.labelOfPad(place, state.firstPad);
+      const key = WaveTyping.labelOfPad(place, at().firstPad);
       write(el.children[0], state.piano ? key : '');
       cutName(el.children[1], name);
       titled(el, name + (state.piano ? ', key ' + key : '') + ': click to hear it, and to change it');

@@ -17,7 +17,7 @@ test('the song engine in the real app', async (t) => {
   await page.evaluate(async () => {
     window.seen = [];
     window.told = [];
-    window.live = new window.EngineHost.Live({ onAt: (at) => window.seen.push(at), onError: (message) => window.told.push(message) });
+    window.live = new window.EngineHost.Live({ onAt: (at) => window.seen.push(at), onError: (message) => window.told.push(message), onWarning: (message) => window.told.push(message) });
     await window.live.open();
     window.live.volume.gain.value = 0;
   });
@@ -162,12 +162,41 @@ test('the song engine in the real app', async (t) => {
       await again; // it waits for what the first call began with
       const waited = order.join();
       await Promise.all([live.setSounds([{ id: 5, doc: long }]), live.setSounds([])]);
-      return { differ, most, kept, longest, had, waited, left: live.given.size };
+      // Sounds that there is no room for are said once, and again only after there has been room.
+      window.told.length = 0;
+      const huge = { sr: 44100, chs: [0, 1].map(() => new Float32Array(44100 * 60 * 15)) };
+      for (let k = 0; k < 3; k++) await live.setSounds([{ id: 11, doc: huge }]);
+      await live.setSounds([]);
+      await live.setSounds([{ id: 11, doc: huge }]);
+      const noRoom = window.told.length;
+      await live.setSounds([]);
+      return { differ, most, kept, longest, had, waited, noRoom, left: live.given.size };
     }, [played, sounds, 2 * 44100, LATE]);
     assert.equal(result.differ, 0, 'samples that differ');
     assert.ok(result.most > 0.1 && result.kept);
     assert.deepEqual([result.had, result.waited, result.left], [[5, 6, 9], 'first', 0]);
+    assert.equal(result.noRoom, 2);
     assert.ok(result.longest < 400, 'the page stood still for ' + result.longest + ' ms');
+  });
+
+  await t.test('Render refuses what is too large before anything is copied, and sends no more channels than are used', async () => {
+    const result = await page.evaluate(async (s) => {
+      const { post } = { post: Worker.prototype.postMessage }, sent = [];
+      Worker.prototype.postMessage = function (message, ...rest) { sent.push(message); return post.call(this, message, ...rest); };
+      const { EngineHost } = window, chs = Array.from({ length: 8 }, () => new Float32Array(1000));
+      try {
+        await EngineHost.render(s, { sounds: [{ id: 5, sr: 44100, chs }] }).done;
+        const channels = sent[0].options.sounds[0].chs.length;
+        sent.length = 0;
+        const huge = Array.from({ length: 2 }, () => new Float32Array(44100 * 60 * 15));
+        const refused = await EngineHost.render(s, { sounds: [{ id: 5, sr: 44100, chs: huge }] }).done.then(() => 'rendered', (err) => err.message);
+        return { channels, refused, sent: sent.length };
+      } finally {
+        Worker.prototype.postMessage = post;
+      }
+    }, recordedSong().song);
+    assert.match(result.refused, /too long to be played together/);
+    assert.deepEqual([result.channels, result.sent], [2, 0]);
   });
 
   await t.test('it can be closed and opened again, also while it opens', async () => {

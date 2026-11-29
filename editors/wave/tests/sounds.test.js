@@ -7,6 +7,14 @@ const doc = (name) => ({ name });
 const step = (turn, bytes = 1) => ({ turn, bytes });
 const withUndo = (undo, redo = []) => ({ ...Sounds.sound(), history: { limit: 50, undo, redo } });
 
+test('copies count in full, since each of them has a file and is opened on its own', () => {
+  const chs = [{ byteLength: 600 }, { byteLength: 600 }], sound = (one) => ({ doc: one });
+  const list = [sound({ chs }), sound({ chs }), sound(null)];
+  assert.equal(Sounds.hasRoom(list, chs, 3600), true);
+  assert.equal(Sounds.hasRoom(list, chs, 3599), false);
+  assert.equal(Sounds.hasRoom([], chs), true);
+});
+
 test('a new work has no sounds, shows one with nothing in it, and has nothing to save', () => {
   const w = Sounds.work(7);
   assert.deepEqual(w.sounds, []);

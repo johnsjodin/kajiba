@@ -16,9 +16,10 @@
   const { DEFAULTS: EFFECTS } = need('EngineEffects', './effects.js');
   const { clamp } = need('EngineFilters', './filters.js');
 
-  // The most of everything. An effect can hold four megabytes. `sounds` is how many samples the recorded
+  // The most of everything: of zones and pads, in one track and in all (each change sends them all to the
+  // audio thread). An effect can hold four megabytes. `sounds` is how many samples the recorded
   // sounds of a song may hold in all, made ready to be played (recorded.js): 600 MB.
-  const MOST = { tracks: 32, effects: 8, allEffects: 96, order: 1000, rows: 200000, repeat: 64, samples: 268435456, looked: 400000, together: 32, id: 1e9, zones: 128, pads: 64, sounds: 150000000 };
+  const MOST = { tracks: 32, effects: 8, allEffects: 96, order: 1000, rows: 200000, repeat: 64, samples: 268435456, looked: 400000, together: 32, id: 1e9, zones: 128, allZones: 512, pads: 64, allPads: 512, sounds: 150000000 };
   // Anything smaller than this is 0: it cannot be heard, and numbers far below it make the processor slow.
   const INAUDIBLE = 1e-6;
 
@@ -101,6 +102,11 @@
     });
     return out;
   }
+
+  const TOO_MANY = {
+    pads: 'A song can have ' + MOST.allPads + ' drums in all.',
+    zones: 'A song can have ' + MOST.allZones + ' sampler sounds in all.',
+  };
 
   const NO_ROOM = 'The recorded sounds in the song are too long to be played together: at most about 14 minutes in stereo, or 28 in mono.';
 
@@ -185,6 +191,11 @@
   function trackOf(data, ids, count) {
     const id = idOf(data, ids, 'tracks'), kind = own(data, 'kind'), instrument = own(data, 'instrument');
     if (typeof kind !== 'string' || !Object.hasOwn(INSTRUMENTS, kind)) throw new Error('no such instrument: ' + kind);
+    const what = { sampler: 'zones', drums: 'pads' }[kind];
+    if (what) {
+      count[what] += listOf(own(own(instrument, kind), what)).length;
+      if (count[what] > { zones: MOST.allZones, pads: MOST.allPads }[what]) throw new Error(TOO_MANY[what]);
+    }
     const out = strip(data, count);
     out.mix.solo = own(own(data, 'mix'), 'solo') === true;
     return {
@@ -201,7 +212,7 @@
   // Everything in a song but its notes, as a new object with nothing missing, nothing more and nothing out of
   // range. Throws a sentence when there is too much of something, or it names what there is not.
   function soundOf(song) {
-    const tracks = listOf(own(song, 'tracks')), ids = new Set(), count = { effects: 0 };
+    const tracks = listOf(own(song, 'tracks')), ids = new Set(), count = { effects: 0, zones: 0, pads: 0 };
     if (tracks.length > MOST.tracks) throw new Error('The song has more than ' + MOST.tracks + ' tracks.');
     const seed = own(song, 'seed'), returns = own(song, 'returns'), master = own(song, 'master');
     const limiter = own(master, 'limiter');
@@ -215,7 +226,7 @@
     };
   }
 
-  const api = { MOST, RANGES, NO_ROOM, soundsWithRoom, number, group, effectOf, soundOf, own, listOf };
+  const api = { MOST, TOO_MANY, RANGES, NO_ROOM, soundsWithRoom, number, group, effectOf, soundOf, own, listOf };
   root.EngineSong = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

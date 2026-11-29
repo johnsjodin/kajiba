@@ -27,12 +27,12 @@
     const score = scoreOf(song, order);
     const engine = new Engine(rate);
     if (soundsWithRoom(sounds).length < sounds.length) throw new Error(NO_ROOM);
-    for (const sound of sounds) engine.setSound(sound.id, prepare(sound));
     engine.setSong(song);
     engine.setScore(score);
     const length = Math.round(score.length * engine.perTick);
     if (!(needed(length, rate) <= MOST.samples)) throw new Error('The song is too long to hold in memory.');
     if (length === 0) return { left: new Float32Array(0), right: new Float32Array(0) };
+    for (const sound of sounds) engine.setSound(sound.id, prepare(sound));
     return end === 'loop' ? renderLoop(engine, score, length, progress) : renderRing(engine, length, rate, progress);
   }
 

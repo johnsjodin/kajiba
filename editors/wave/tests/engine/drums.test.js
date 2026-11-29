@@ -151,6 +151,8 @@ test('each pad has its own filter, drive, level, pan and sends', () => {
   assert.equal(peak(one({ volume: -60 }).left), 0);
   const panned = one({ pan: -1 });
   assert.ok(near(rms(panned.left), rms(plain.left)) && peak(panned.right) < 1e-9);
+  const right = one({ pan: 1 });
+  assert.ok(near(rms(right.right), rms(plain.right)) && peak(right.left) < 1e-9);
   const driven = one({ drive: 0.6 });
   assert.ok(tone(driven.left, 3000, 1000) > 20 * tone(plain.left, 3000, 1000), 'the drive adds overtones');
   assert.ok(Math.abs(dB(rms(driven.left) / rms(plain.left))) < 6, 'and is about as loud: ' + dB(rms(driven.left) / rms(plain.left)));
@@ -158,6 +160,15 @@ test('each pad has its own filter, drive, level, pan and sends', () => {
   assert.ok(near(rms(sent.sends.reverb), rms(sent.left) * 0.5 * Math.sqrt(sent.left.length / sent.sends.reverb.length)));
   assert.equal(peak(sent.sends.delay), 0);
   assert.equal(peak(plain.sends.reverb), 0);
+});
+
+test('a recorded drum in stereo stays in stereo to its very end, also through the drive, and is then let go', () => {
+  const stereo = { sr: RATE, chs: [wave(RATE, (i) => 0.5 * Math.sin(i / 10)), wave(RATE, () => 0)] };
+  const drums = kit([pad(1, { source: 'sound', clip: { sound: 1 }, drive: 0.5, envelope: { attack: 0, hold: 0, decay: 0.2 } })], [stereo]);
+  const { left, right } = hear(drums, 1, [[0, 0]]);
+  assert.ok(peak(left) > 0.05);
+  assert.equal(peak(right), 0);
+  assert.ok(drums.voices.every((v) => v.sound === null));
 });
 
 test('what is sent is not there any more when the pads are silent', () => {

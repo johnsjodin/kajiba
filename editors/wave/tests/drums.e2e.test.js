@@ -234,6 +234,101 @@ test('drum kits and samplers in the real app', async (t) => {
     assert.deepEqual(await page.evaluate(() => [...window.WaveApp.live.given.keys()].length), 1);
   });
 
+  await t.test('sounds that are too long together are said, and the rest of the song plays at the first press', async () => {
+    await withKit();
+    const id = await sound('long.wav');
+    await page.evaluate(() => window.AudioEditor.setMode('compose'));
+    const most = await page.evaluate(() => { const { MOST } = window.EngineSong, before = MOST.sounds; MOST.sounds = 1000; return before; });
+    await setSong((s, W, one) => { const kit = W.WaveApp.at().track; return W.WaveParts.setPadSound(s, kit, W.WaveSong.padsOf(W.WaveSong.trackOf(s, kit))[1].id, one); }, id);
+    assert.match((await now()).status, /^The recorded sounds in the song are too long/);
+    await page.keyboard.press('Space');
+    await page.waitForFunction(() => window.WaveApp.isPlaying() && window.WaveApp.heardTick() > 300);
+    // Said again while it plays and a key is held, after there has been room: it plays on, and the key comes up.
+    await page.locator('#track-list .pick').first().click();
+    await page.evaluate(() => {
+      const { live } = window.WaveApp, send = live.send.bind(live);
+      window.sent = [];
+      live.send = (message, ...rest) => { window.sent.push([message.type, message.id]); send(message, ...rest); };
+    });
+    const room = (samples) => page.evaluate((n) => { window.EngineSong.MOST.sounds = n; }, samples);
+    await room(most);
+    await setSong((s) => ({ ...s, tempo: 130 }));
+    await room(1000);
+    await page.keyboard.down('KeyZ');
+    assert.match((await now()).status, /^The recorded sounds in the song are too long/);
+    assert.equal((await now()).playing, true);
+    await page.keyboard.up('KeyZ');
+    const notes = () => page.evaluate(() => window.sent.filter(([type]) => type === 'on' || type === 'off').map(([type]) => type).join());
+    assert.equal(await notes(), 'on,off');
+    // Something that does stop the engine, with a key held: every note that was sent is ended.
+    await page.keyboard.down('KeyX');
+    await page.evaluate(() => window.WaveApp.live.onError('It stopped.'));
+    await page.keyboard.up('KeyX');
+    assert.deepEqual([(await now()).playing, await notes()], [false, 'on,off,on,off']);
+    // Also when nothing plays.
+    await page.keyboard.down('KeyC');
+    await page.evaluate(() => window.WaveApp.live.onError('It stopped.'));
+    await page.keyboard.up('KeyC');
+    assert.equal(await notes(), 'on,off,on,off,on,off');
+    await page.evaluate(() => { delete window.WaveApp.live.send; });
+    await page.evaluate((before) => { window.EngineSong.MOST.sounds = before; }, most);
+  });
+
+  await t.test('what rings at the end of a song rings out, as in Render, and a key that is held is not let go', async () => {
+    await withKit();
+    await setSong((s, W) => {
+      const kit = W.WaveApp.at().track, crash = W.WaveSong.padsOf(W.WaveSong.trackOf(s, kit)).findIndex((pad) => pad.name === 'Crash'), pattern = s.patterns[0].id;
+      const song = W.WaveSong.changePattern({ ...s, tempo: 240 }, pattern, () => ({ bars: 1 }));
+      return W.WaveSong.setNotes(song, pattern, kit, [{ start: 3 * 960, length: 240, key: crash, strength: 1 }]);
+    });
+    await page.evaluate(() => {
+      const { live } = window.WaveApp, send = live.send.bind(live), told = live.onAt;
+      window.sent = [];
+      window.after = [];
+      live.send = (message, ...rest) => { window.sent.push(message.type); send(message, ...rest); };
+      live.onAt = (at) => { if (!at.playing && window.sent.includes('play')) window.after.push(at.peaks[1]); told(at); };
+    });
+    await page.click('#btn-song-loop');
+    await page.keyboard.press('Space');
+    await page.waitForFunction(() => window.WaveApp.heardTick() > 1000);
+    await page.keyboard.down('KeyZ');
+    await page.waitForFunction(() => !window.WaveApp.isPlaying() && window.after.length > 25);
+    const { sent, after, held } = await page.evaluate(() => ({ sent: window.sent, after: window.after, held: window.WaveApp.heldKeys() }));
+    assert.equal(sent.includes('stop'), false, sent.join());
+    assert.ok(after[20] > after[0] / 10 && after[20] > 0.005, 'about half a second later it still rings: ' + after.slice(0, 25).map((x) => x.toFixed(3)));
+    assert.deepEqual(held, [0]);
+    await page.keyboard.up('KeyZ');
+    // One's own Stop lets the notes go, as before.
+    await page.keyboard.press('Space');
+    await page.waitForFunction(() => window.WaveApp.isPlaying());
+    await page.keyboard.press('Space');
+    assert.equal(await page.evaluate(() => window.sent.includes('stop')), true);
+    await page.click('#btn-song-loop');
+    await page.evaluate(() => { delete window.WaveApp.live.send; });
+  });
+
+  await t.test('the keys play the kit that is chosen, also after a larger one where they played the last drums', async () => {
+    await withKit();
+    await setSong((song, W) => { let out = song; for (let i = 0; i < 40; i++) out = W.WaveSong.addPad(out, W.WaveApp.at().track).song; return out; });
+    await page.keyboard.press('PageUp');
+    await page.keyboard.press('PageUp');
+    assert.match((await now()).status, /^Z now plays/);
+    await page.click('#btn-add-drums');
+    await now();
+    await page.keyboard.down('KeyZ');
+    assert.deepEqual(await page.evaluate(() => window.WaveApp.heldKeys()), [0]);
+    await page.keyboard.up('KeyZ');
+    await page.keyboard.press('F4');
+    await now();
+    assert.equal(await page.locator('.tile').count(), 10);
+    // Also when the kit itself gets smaller.
+    await page.keyboard.press('Control+Shift+Tab');
+    await page.keyboard.press('PageUp');
+    await page.keyboard.press('PageUp');
+    await setSong((song, W) => { const { track } = W.WaveApp.at(); let out = song; for (const pad of W.WaveSong.padsOf(W.WaveSong.trackOf(song, track)).slice(5)) out = W.WaveSong.removePad(out, track, pad.id); return out; });
+    assert.equal(await page.locator('.tile').count(), 5);
+  });
+
   await t.test('a sound that is edited takes its places in the song with it, and undo brings the very same song back', async () => {
     await withKit();
     const id = await sound('tone.wav');
@@ -296,6 +391,14 @@ test('drum kits and samplers in the real app', async (t) => {
     const id = await sound('crack.wav'), other = await sound('other.wav');
     await setSong((s, W, one) => { const kit = W.WaveApp.at().track; return W.WaveParts.setPadSound(s, kit, W.WaveSong.padsOf(W.WaveSong.trackOf(s, kit))[1].id, one); }, id);
     await page.evaluate(() => { for (const s of window.AudioEditor.state.work.sounds) s.savedDoc = s.doc; });
+    // A drum that is calculated does not use the sound it played before.
+    await setSong((song, W) => { const kit = W.WaveApp.at().track; return W.WaveSong.changePad(song, kit, W.WaveSong.padsOf(W.WaveSong.trackOf(song, kit))[1].id, () => ({ source: 'synth' })); });
+    await page.keyboard.press('F2');
+    assert.equal(await page.isVisible('#used-by-group'), false);
+    await page.keyboard.press('Control+Z');
+    await page.keyboard.press('F3');
+    await page.keyboard.press('Control+Z');
+    await page.keyboard.press('F2');
     await page.click('#tabs .sound-tab >> nth=0');
     await page.keyboard.press('Control+w');
     const count = () => page.evaluate(() => window.AudioEditor.state.work.sounds.length);

@@ -5,8 +5,8 @@
   'use strict';
 
   const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
-  const { trackOf, changeTrack, padsOf, changePad } = need('WaveSong', './song.js');
-  const { soundOf, MOST } = need('EngineSong', './engine/song.js');
+  const { trackOf, changeTrack, padsOf, changePad, fewNames } = need('WaveSong', './song.js');
+  const { soundOf, MOST, TOO_MANY } = need('EngineSong', './engine/song.js');
 
   const NO_LOOP = { on: false, start: 0, end: 0, fade: 0 };
 
@@ -47,13 +47,13 @@
     return sounds.filter((sound) => sound.doc && heard.has(sound.id)).map(({ id, doc }) => ({ id, doc }));
   }
 
-  // Where a sound is used, in words: "Drums (Snare, Ghost), Strings". Empty when it is not.
+  // Where a sound is played, in words: "Drums (Snare, Ghost), Strings". Empty when it is not.
   function usedBy(song, id) {
-    return song.tracks.map((track) => {
-      const uses = usesOf(track).filter((use) => use.sound === id);
+    return fewNames(song.tracks.map((track) => {
+      const uses = usesOf(track).filter((use) => use.plays && use.sound === id);
       const names = uses.filter((use) => use.name).map((use) => use.name);
-      return uses.length ? track.name + (names.length ? ' (' + names.join(', ') + ')' : '') : '';
-    }).filter(Boolean).join(', ');
+      return uses.length ? track.name + (names.length ? ' (' + fewNames(names) + ')' : '') : '';
+    }).filter(Boolean));
   }
 
   // What a track is silent for, in words: the zones and pads whose sound is not open (or has no file). Empty
@@ -63,7 +63,7 @@
     if (track.kind === 'sampler' && !zonesOf(track).length) return 'It has no sound yet';
     const gone = usesOf(track).filter((use) => use.plays && !open.has(use.sound)), empty = padsOf(track).filter((pad) => pad.source === 'sound' && !pad.clip.sound);
     const names = [...gone.map((use) => use.name), ...empty.map((pad) => pad.name)].filter(Boolean);
-    if (names.length) return 'These have no sound: ' + names.join(', ');
+    if (names.length) return 'These have no sound: ' + fewNames(names);
     if (!gone.length) return '';
     const all = zonesOf(track).length;
     return all === 1 ? 'Its sound is missing' : (gone.length === all ? 'All' : gone.length) + ' of its sounds are missing';
@@ -82,6 +82,7 @@
   function addZone(song, id, sound, from = 0) {
     const zones = zonesOf(trackOf(song, id)), made = newZone(sound), old = zones[from];
     if (zones.length >= MOST.zones) throw new Error('A sampler can have ' + MOST.zones + ' sounds.');
+    if (song.tracks.reduce((sum, track) => sum + zonesOf(track).length, 1) > MOST.allZones) throw new Error(TOO_MANY.zones);
     if (!old) return { song: changeZones(song, id, () => [...zones, made]), place: zones.length };
     if (old.high <= old.low) throw new Error('that sound has only one key, which cannot be shared. Give it more keys first.');
     const low = Math.ceil((old.low + old.high + 1) / 2), zone = { ...made, low, high: old.high, root: Math.round((low + old.high) / 2) };
@@ -103,9 +104,9 @@
     return changeZones(song, id, (zones) => {
       const zone = zones[place], up = side === 'high';
       const beside = zones.findIndex((one, i) => i !== place && (up ? one.low === zone.high + 1 : one.high === zone.low - 1));
-      const other = zones[beside], clamp = (lo, hi) => Math.max(lo, Math.min(hi, key));
+      const other = zones[beside], inside = (at) => Math.max(0, Math.min(127, at)), clamp = (lo, hi) => inside(Math.max(lo, Math.min(hi, key)));
       const to = up ? clamp(zone.low, other ? other.high - 1 : 127) : clamp(other ? other.low + 1 : 0, zone.high);
-      return zones.map((one, i) => (i === place ? { ...one, [side]: to } : i === beside ? { ...one, [up ? 'low' : 'high']: to + (up ? 1 : -1) } : one));
+      return zones.map((one, i) => (i === place ? { ...one, [side]: to } : i === beside ? { ...one, [up ? 'low' : 'high']: inside(to + (up ? 1 : -1)) } : one));
     });
   }
 

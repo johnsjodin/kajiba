@@ -138,6 +138,7 @@ test('Sound in the real app', async (t) => {
     await now();
     const first = (await track()).id;
     await grab(CUTOFF, 0, 40, { drop: false });
+    const turned = await cutoff();
     await page.keyboard.press('Control+Tab');
     const { x, y } = await middle(CUTOFF);
     await page.mouse.move(x, y + 80);
@@ -145,6 +146,7 @@ test('Sound in the real app', async (t) => {
     const values = await page.evaluate(() => window.WaveApp.song().tracks.map((one) => [one.id, one.instrument.synth.filter.cutoff]));
     assert.notEqual((await at()).track, first);
     for (const [id, value] of values) assert.ok(id === first ? value < 2000 : value === 8000, JSON.stringify(values));
+    assert.equal(values.find(([id]) => id === first)[1], turned, 'the drag ended when another track was chosen');
     // The track goes away in the middle of a drag: nothing happens, and nothing breaks.
     await page.keyboard.press('Control+Tab');
     await grab(CUTOFF, 0, -10, { drop: false });
@@ -153,6 +155,114 @@ test('Sound in the real app', async (t) => {
     await page.mouse.up();
     assert.equal(await page.evaluate(() => window.WaveApp.song().tracks.length), 1);
     assert.equal(await cutoff(), 8000);
+  });
+
+  await t.test('a drag ends when its knob goes away, with another kind of track or another mode, and the next one works', async () => {
+    await open('drums');
+    await page.keyboard.press('Control+Shift+Tab');
+    await now();
+    for (const [away, back] of [['Control+Tab', 'Control+Shift+Tab'], ['F3', 'F4']]) {
+      await page.mouse.dblclick(...Object.values(await middle(CUTOFF)));
+      await now();
+      await grab(CUTOFF, 0, 40, { drop: false });
+      const value = await cutoff();
+      assert.ok(value < 5000, String(value));
+      await page.keyboard.press(away);
+      await now();
+      await page.mouse.move(900, 300);
+      await page.mouse.up();
+      await page.keyboard.press(back);
+      await now();
+      assert.equal(await cutoff(), value, away + ': nothing more was changed');
+      await grab(CUTOFF, 0, -30);
+      assert.ok((await cutoff()) > value * 1.5, away + ': the next drag works');
+    }
+  });
+
+  await t.test('undo in the middle of a drag ends it: nothing more is changed, and redo is still there', async () => {
+    await open('sampler');
+    const ids = [await sound('a.wav'), await sound('b.wav')];
+    await page.selectOption('#zone-sound', String(ids[0]));
+    await page.selectOption('#zone-add', String(ids[1]));
+    await page.click('.zone >> nth=0');
+    await page.click('#zone-remove');
+    await now();
+    const zones = async () => (await track()).instrument.sampler.zones.map((zone) => [zone.sound, zone.start, zone.level]);
+    const redo = () => page.evaluate(() => window.AudioEditor.state.work.songHistory.redo.length);
+    const both = [[ids[0], 0, 1], [ids[1], 0, 1]];
+    const DRAGS = {
+      line: ['#zone-start', 60, 0],
+      knob: ['#set-voice-filter-cutoff', 0, 60],
+      slider: ['#set-zone-level', -60, 0],
+    };
+    for (const [what, [selector, dx, dy]] of Object.entries(DRAGS)) {
+      const before = JSON.stringify(await track());
+      // A slider is taken where its handle is: at its right end.
+      const box = await page.locator(selector).boundingBox();
+      const x = what === 'slider' ? box.x + box.width - 3 : box.x + box.width / 2, y = box.y + box.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + dx / 2, y + dy / 2);
+      await page.mouse.move(x + dx, y + dy);
+      assert.notEqual(JSON.stringify(await track()), before, what);
+      await page.keyboard.press('Control+Z');
+      assert.equal(JSON.stringify(await track()), before, what + ' is taken back');
+      await page.keyboard.press('Control+Z');
+      assert.deepEqual(await zones(), both, what + ': the one that was removed is back');
+      const steps = await redo();
+      await page.mouse.move(x + 2 * dx, y + 2 * dy);
+      await page.mouse.move(x + 3 * dx, y + 3 * dy);
+      await page.mouse.up();
+      await now();
+      assert.deepEqual([await zones(), await redo()], [both, steps], what);
+      await page.keyboard.press('Control+Y');
+      await page.mouse.move(5, 5);
+      await page.evaluate(() => document.activeElement.blur());
+    }
+    // And in other work, with the same track.
+    const { x, y } = await middle('#zone-start');
+    await grab('#zone-start', 60, 0, { drop: false });
+    const other = await page.evaluate(() => {
+      const { WaveApp: App } = window, work = App.newWork();
+      work.song = { ...App.song() };
+      work.sounds = App.state.work.sounds;
+      window.otherSong = work.song;
+      App.showWork(work);
+      return App.song() === window.otherSong;
+    });
+    assert.equal(other, true);
+    await page.mouse.move(x + 90, y);
+    await page.mouse.move(x + 120, y);
+    await page.mouse.up();
+    assert.equal(await page.evaluate(() => window.WaveApp.song() === window.otherSong), true);
+  });
+
+  await t.test('one drag of a knob is one undo step, also when the song goes on to another pattern meanwhile', async () => {
+    await open('synth');
+    await page.evaluate(() => {
+      const { WaveApp: App, WaveSong } = window;
+      App.changeSong('test', (s) => {
+        const made = WaveSong.addPattern({ ...s, tempo: 400 }, s.patterns[0].id), first = s.patterns[0].id;
+        let song = WaveSong.changePattern(WaveSong.changePattern(made.song, first, () => ({ bars: 1 })), made.id, () => ({ bars: 1 }));
+        song = WaveSong.setOrder(song, Array.from({ length: 20 }, (_, i) => (i % 2 ? made.id : first)));
+        return song;
+      });
+    });
+    await page.click('#btn-song-loop');
+    await page.keyboard.press('Space');
+    const before = await undoSteps(), place = async () => (await at()).place;
+    const from = await place();
+    await grab(CUTOFF, 0, 30, { drop: false });
+    const middleValue = await cutoff();
+    await page.waitForFunction((p) => window.WaveApp.at().place > p + 1, from);
+    const { x, y } = await middle(CUTOFF);
+    await page.mouse.move(x, y + 70);
+    await page.mouse.up();
+    await now();
+    assert.ok((await cutoff()) < middleValue);
+    assert.equal(await undoSteps(), before + 1);
+    await page.keyboard.press('Space');
+    await page.click('#btn-song-loop');
   });
 
   await t.test('the handles in the pictures turn the knobs', async () => {

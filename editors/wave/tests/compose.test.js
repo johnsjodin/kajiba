@@ -119,7 +119,7 @@ function song() {
 }
 
 test('one starts at the first pattern of the song, on the first track', () => {
-  assert.deepEqual(Compose.settle(song()), { pattern: 6, track: 1, place: 0, tick: 0, key: 60, kit: false, other: 0, zone: 0, chosen: [], noteLength: null, low: {} });
+  assert.deepEqual(Compose.settle(song()), { pattern: 6, track: 1, place: 0, tick: 0, key: 60, kit: false, other: 0, firstPad: 0, zone: 0, chosen: [], noteLength: null, low: {} });
   assert.deepEqual([Compose.settle(Song.setOrder(song(), []))].map(({ pattern, place }) => [pattern, place]), [[2, null]]);
 });
 
@@ -190,6 +190,18 @@ test('the sound of a sampler one works on is one it has, and the first one on an
   const at = Compose.settle(s, undefined, { track: id, zone: 2 });
   assert.deepEqual([at.zone, zone(at, { tick: 5 }), zone(at, { zone: 9 }), zone(at, { track: 1 }), zone(undefined, { track: id })], [2, 2, 2, 0, 0]);
   assert.equal(Compose.settle(Parts.removeZone(s, id, 2), at).zone, 1);
+});
+
+test('the keys begin with the first drum of a kit that is chosen, and never with one it does not have', () => {
+  let { s, id } = withKit();
+  for (let i = 0; i < 30; i++) s = Song.addPad(s, id).song;
+  const first = (song1, at, change) => Compose.settle(song1, at, change).firstPad;
+  const at = Compose.settle(s, undefined, { track: id, firstPad: 24 });
+  assert.deepEqual([at.firstPad, first(s, at, { tick: 5 }), first(s, at, { track: 1 })], [24, 24, 0]);
+  assert.equal(first(s, Compose.settle(s, at, { track: 1 }), { track: id }), 0);
+  let few = s;
+  for (const pad of Song.padsOf(Song.trackOf(s, id)).slice(20)) few = Song.removePad(few, id, pad.id);
+  assert.equal(first(few, at), 0);
 });
 
 test('the pads a narrow lane shows are those played in any pattern, or all of them', () => {

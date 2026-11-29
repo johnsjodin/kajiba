@@ -5,7 +5,7 @@
   'use strict';
 
   const App = WaveApp;
-  const { $, state, setStatus, song, at, step, length, track, isKit, notes, drawnNotes, keyName, counted, visit, keepChange, changeNotes, tryNotes, nudgeNotes, toggleSong, playStart, silence, record, setRows, wideLane, setLow, numberBox,
+  const { $, state, setStatus, song, at, step, length, track, isKit, notes, drawnNotes, keyName, counted, visit, keepChange, changeNotes, tryNotes, nudgeNotes, onSlide, toggleSong, playStart, silence, record, setRows, wideLane, setLow, numberBox,
     rowAt, headY, noteLength, cancelDrag } = App;
   const { PPQ } = EngineScore;
 
@@ -117,10 +117,9 @@
   function setOctave(way) {
     App.releaseKeys();
     if (isKit()) {
-      const pads = padIds().length, next = WaveTyping.firstNext(state.firstPad, way, pads);
-      setStatus(next === state.firstPad ? 'The keys from Z already play ' + (way > 0 ? 'the last' : 'the first') + ' sounds of this kit' : 'Z now plays ' + keyName(next) + ', and the keys after it the sounds after that');
-      state.firstPad = next;
-      App.drawCompose();
+      const pads = padIds().length, { firstPad } = at(), next = WaveTyping.firstNext(firstPad, way, pads);
+      setStatus(next === firstPad ? 'The keys from Z already play ' + (way > 0 ? 'the last' : 'the first') + ' sounds of this kit' : 'Z now plays ' + keyName(next) + ', and the keys after it the sounds after that');
+      visit({ firstPad: next });
       return;
     }
     state.octave = WaveTyping.octaveNext(state.octave, way);
@@ -249,8 +248,7 @@
   }
 
   const setNotes = (label, values) => { if (at().chosen.length) tryNotes(label, WaveNotes.set(notes(), at().chosen, values)); };
-  strength.addEventListener('input', () => setNotes('Strength', { strength: Number(strength.value) / 100 }));
-  strength.addEventListener('change', keepChange);
+  onSlide(strength, () => setNotes('Strength', { strength: Number(strength.value) / 100 }));
   const numbers = [
     ['note-length', 'Length', () => Number((shared().length / step()).toFixed(2)), (rows) => ({ length: Math.max(1, Math.round(rows * step())) })],
     ['note-slide', 'Slide', () => shared().slide, (slide) => ({ slide: Math.round(slide) })],
@@ -269,6 +267,7 @@
     cancelDrag();
     closeNoteBox();
     App.endTake();
+    App.endTurn(true);
     keepChange();
     App.releaseAll();
   }

@@ -118,7 +118,7 @@
   // ---------- the piano ----------
 
   function keyDown(code) {
-    const place = WaveTyping.stepOf(code), key = isKit() ? WaveTyping.padFor(code, state.firstPad, WaveSong.padsOf(track()).length) : WaveTyping.keyFor(code, state.octave);
+    const place = WaveTyping.stepOf(code), key = isKit() ? WaveTyping.padFor(code, at().firstPad, WaveSong.padsOf(track()).length) : WaveTyping.keyFor(code, state.octave);
     if (key === null) return;
     const tick = take ? heardTick() : null;
     if (take && WaveTransport.isRecorded(-countingIn(tick), quantum())) take.down.set(place, { key, tick, frame: heardFrame() });

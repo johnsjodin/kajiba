@@ -4,7 +4,7 @@
   'use strict';
 
   const App = WaveApp;
-  const { $, state, showItems, write, titled, cutName, make, ICONS, song, at, visit, changeSong, tryChange, keepChange } = App;
+  const { $, state, showItems, write, titled, cutName, make, ICONS, song, at, visit, changeSong, tryChange, keepChange, onSlide } = App;
 
   const area = $('lanes'), heads = $('heads');
   const PLACES = 1000; // of a slider
@@ -60,12 +60,11 @@
     const text = make('span', 'said');
     label.append(name, box, text);
     const knob = { name, box, text, show: null };
-    box.addEventListener('input', () => {
+    onSlide(box, () => {
       const { knob: which, path, label: called } = knob.now;
       const value = WaveKnobs.valueAt(which, Number(box.value) / PLACES);
       tryChange(called + ' of ' + id, (s) => WaveSong.changeTrack(s, id, (t) => WaveKnobs.set(t, path, value)));
     });
-    box.addEventListener('change', keepChange);
     // The steps of a slider are too small to use from the keyboard. All the repeats of a key are one undo step.
     box.addEventListener('keydown', (ev) => {
       const way = { ArrowUp: 1, ArrowRight: 1, PageUp: 1, ArrowDown: -1, ArrowLeft: -1, PageDown: -1 }[ev.key];

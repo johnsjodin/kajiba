@@ -35,7 +35,7 @@ test('which sounds a song plays, where, and what must be read back', () => {
   assert.deepEqual([...Parts.ids(song, true)].sort(), [3, 4, 5]);
   assert.deepEqual([...Parts.ids(song, false)].sort(), [3, 5]);
   assert.deepEqual([Parts.highest(song), Parts.highest(Song.blank(1))], [5, 0]);
-  assert.deepEqual([3, 4, 5, 6].map((id) => Parts.usedBy(song, id)), ['Drums (Snare, Ghost), Strings', 'Drums (Clap)', 'Strings', '']);
+  assert.deepEqual([3, 4, 5, 6].map((id) => Parts.usedBy(song, id)), ['Drums (Snare, Ghost), Strings', '', 'Strings', ''], 'Clap is calculated now, so it does not use its sound');
   const open = [sound(3), sound(4), sound(5, 0), sound(6)];
   assert.deepEqual(Parts.played(song, open), [{ id: 3, doc: open[0].doc }]);
 });
@@ -52,6 +52,31 @@ test('the next sound never gets an id the song has, and one far past all others 
   assert.deepEqual(Song.read(saved(out.song)), out.song);
   // One that is there is never left out, however high its id is.
   assert.deepEqual(Parts.beside(far, 7000, 1000), { song: far, next: 7000 });
+});
+
+test('where a sound is used and what is missing are never long lists', () => {
+  let song = Song.blank(1);
+  for (let t = 0; t < 6; t++) {
+    const made = Song.addTrack(song, 'drums');
+    song = made.song;
+    for (const pad of Song.padsOf(Song.trackOf(song, made.id))) song = Parts.setPadSound(song, made.id, pad.id, 3);
+  }
+  assert.equal(Parts.usedBy(song, 3), ['Drums', 'Drums 2', 'Drums 3'].map((name) => name + ' (Kick, Snare, Ghost and 7 more)').join(', ') + ' and 3 more');
+  assert.equal(Parts.missing(song.tracks[1], []), 'These have no sound: Kick, Snare, Ghost and 7 more');
+});
+
+test('places and keys stay inside their limits, whatever a song from a file says', () => {
+  const wild = { start: 5, end: 900000000, loop: { on: true, start: 1e9, end: 1e9, fade: 0 } };
+  for (const changes of [Points.added(0, 2000), Points.removed(10, 500), Points.reversed(0, 1000), Points.stretched(0, 1000, 3000)]) {
+    const { clip: { start, end, loop }, } = Points.follow(wild, changes, 1000);
+    for (const at of [start, end, loop.start, loop.end]) assert.ok(at >= 0 && at <= 4000, JSON.stringify([changes, start, end, loop]));
+  }
+  const { song, id } = Song.addTrack(Song.blank(1), 'sampler');
+  let odd = Parts.addZone(Parts.addZone(song, id, 1).song, id, 2).song;
+  odd = Parts.changeZone(Parts.changeZone(odd, id, 0, () => ({ low: 120, high: 127 })), id, 1, () => ({ low: 127, high: 5 })); // the wrong way round, as a file may have them
+  for (const [place, side, key] of [[0, 'high', 200], [0, 'low', -9], [1, 'low', 127], [1, 'high', 0]]) {
+    for (const zone of Parts.zonesOf(Song.trackOf(Parts.setEdge(odd, id, place, side, key), id))) assert.ok(zone.low >= 0 && zone.low <= 127 && zone.high >= 0 && zone.high <= 127, JSON.stringify([place, side, key, zone.low, zone.high]));
+  }
 });
 
 test('what a track is silent for', () => {
@@ -203,6 +228,28 @@ test('a line is moved as far as the one before and after it, and the loop stays 
   assert.deepEqual(set('loopEnd', 700).loop, { on: true, start: 300, end: 700, fade: 5 });
   // Also in a sound that is shorter than the shortest part.
   for (const name of ['start', 'end', 'loopStart', 'loopEnd']) for (const to of [-9, 3, 99]) places(Points.setPlace({ start: 0, end: 0, loop: { start: 0, end: 0 } }, name, to, 5)).forEach((x) => assert.ok(x >= 0, name));
+});
+
+test('what an edit did is known both ways, and an old version of a sound is not kept in memory by it', async () => {
+  require('v8').setFlagsFromString('--expose-gc');
+  const gc = require('vm').runInNewContext('gc');
+  const links = Points.links(), undo = [], weak = [];
+  let doc = { n: 0 };
+  for (let n = 1; n <= 12; n++) {
+    const next = { n }, link = { forward: () => 'forward ' + n, back: () => 'back ' + n };
+    links.add(doc, next, link);
+    assert.deepEqual([links.between(doc, next)(), links.between(next, doc)()], ['forward ' + n, 'back ' + n]);
+    weak.push(new WeakRef(doc));
+    if (n > 10) undo.push(doc);
+    doc = next;
+  }
+  assert.equal(links.between(doc, undo[0]), null, 'two edits apart');
+  for (let turn = 0; turn < 3; turn++) {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    gc();
+  }
+  assert.deepEqual(weak.map((one) => one.deref() !== undefined), [...Array(10).fill(false), true, true], 'only those that undo has are there');
+  assert.equal(links.between(undo[1], doc)(), 'forward 12');
 });
 
 test('an edit and its undo give back the very same song, also after it has been changed elsewhere', () => {

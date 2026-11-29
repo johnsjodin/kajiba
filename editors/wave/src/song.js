@@ -6,7 +6,7 @@
   'use strict';
 
   const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
-  const { soundOf, number, own, listOf, MOST, RANGES } = need('EngineSong', './engine/song.js');
+  const { soundOf, number, own, listOf, MOST, TOO_MANY, RANGES } = need('EngineSong', './engine/song.js');
   const { PPQ } = need('EngineScore', './engine/score.js');
   const { STARTER } = need('WaveKit', './kit.js');
 
@@ -157,10 +157,11 @@
     const strips = [...tracks, out.returns.reverb, out.returns.delay, out.master];
     const used = [...tracks, ...tracks.flatMap(padsOf), ...out.patterns, ...strips.flatMap((strip) => strip.effects)].map((thing) => thing.id);
     out.nextId = used.reduce((next, id) => Math.max(next, id + 1), whole(own(data, 'nextId'), 1, [1, MOST.id]));
-    // A kit always has a pad, as a song always has a track.
-    out.tracks = out.tracks.map((track) => (track.kind === 'drums' && !padsOf(track).length ? withPads(track, [newPad(out.nextId++, 'Pad 1')]) : track));
     // Where the ids are nearly used up, everything gets a new one, or what is added could not be saved.
-    return out.nextId > MOST.id - ROOM ? renumbered(out) : out;
+    const song = out.nextId > MOST.id - ROOM ? renumbered(out) : out;
+    // A kit always has a pad, as a song always has a track.
+    song.tracks = song.tracks.map((track) => (track.kind === 'drums' && !padsOf(track).length ? withPads(track, [newPad(song.nextId++, 'Pad 1')]) : track));
+    return song;
   }
 
   // The same song with ids from 1 and on.
@@ -207,6 +208,7 @@
   function addTrack(song, kind) {
     if (song.tracks.length >= MOST.tracks) throw new Error('A song can have ' + MOST.tracks + ' tracks.');
     if (!Object.hasOwn(KINDS, kind)) throw new Error('no such instrument: ' + kind);
+    if (kind === 'drums') roomForPads(song, STARTER.length);
     const id = newId(song, kind === 'drums' ? 1 + STARTER.length : 1), uses = Array.from({ length: COLOURS }, (_, c) => song.tracks.filter((track) => track.colour === c).length);
     const track = newTrack(id, kind, freeName(FIRST_NAMES[kind], song.tracks.map((t) => t.name)), uses.indexOf(Math.min(...uses)));
     return { song: { ...song, nextId: id + 1 + padsOf(track).length, tracks: [...song.tracks, track] }, id };
@@ -221,10 +223,15 @@
   const changePad = (song, id, pad, change) => changePads(song, id, (pads) => replace(pads, pad, change));
   const movePad = (song, id, pad, to) => changePads(song, id, (pads) => moved(pads, pads.findIndex((one) => one.id === pad), to));
 
+  function roomForPads(song, more) {
+    if (song.tracks.reduce((sum, track) => sum + padsOf(track).length, more) > MOST.allPads) throw new Error(TOO_MANY.pads);
+  }
+
   // A new pad, or a copy of `like`, right after it in the kit (or last). Gives { song, id }.
   function addPad(song, id, like = null, copy = false) {
     const pads = padsOf(trackOf(song, id));
     if (pads.length >= MOST.pads) throw new Error('A drum kit can have ' + MOST.pads + ' sounds.');
+    roomForPads(song, 1);
     const made = newId(song), from = pads.find((one) => one.id === like), at = from ? pads.indexOf(from) + 1 : pads.length;
     const pad = copy && from ? { ...from, id: made } : newPad(made, 'Pad');
     pad.name = freeName(pad.name, pads.map((one) => one.name));

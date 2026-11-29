@@ -244,6 +244,7 @@
       v.volume.stop();
       v.held = v.cutOff = false;
       v.gain = 0;
+      v.sound = v.part = null; // a sound that has been replaced can be let go
     }
 
     // The filter (a state variable filter, which stays stable while its cutoff moves) and the volume.

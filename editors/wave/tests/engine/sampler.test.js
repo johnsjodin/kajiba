@@ -152,6 +152,20 @@ test('what changes while a note sounds does not click, also when its zone or its
   assert.ok(tone(left, 440, 0.25 * RATE, 0.45 * RATE) > 0.2 && tone(left, 900, 0.7 * RATE, 0.95 * RATE) > 0.2);
 });
 
+test('a note does not go on in another sound when its zone gets one, and the next note plays it', () => {
+  const sampler = samplerOf([sine(440), sine(1000)], [{ sound: 1, root: 69 }]);
+  const { left } = hear(sampler, 69, 0.8, [[0.2, () => sampler.set(settings([{ sound: 2, root: 69 }]))], [0.5, () => sampler.noteOn(2, 69, 1, 5)]]);
+  assert.ok(tone(left, 440, 2000, 0.15 * RATE) > 0.2);
+  assert.ok(peak(left, 0.25 * RATE, 0.45 * RATE) < 1e-3, 'it has faded out: ' + peak(left, 0.25 * RATE, 0.45 * RATE));
+  assert.ok(tone(left, 1000, 0.55 * RATE, 0.75 * RATE) > 0.2);
+});
+
+test('a voice that is silent does not keep its sound, so one that has been replaced can be let go', () => {
+  const sampler = samplerOf([sine(440)], [{ sound: 1, root: 69 }]);
+  play(sampler, 1, [0, 1, 2, 3].flatMap((id) => [[0, () => sampler.noteOn(id, 60 + id, 1, 5)], [0.2, () => sampler.noteOff(id)]]));
+  assert.ok(sampler.voices.every((v) => !v.volume.on && v.sound === null && v.part === null));
+});
+
 test('a sound that is not sound does no harm, and one with nothing in it is silent', () => {
   const bad = { sr: RATE, chs: [wave(3000, (i) => [NaN, Infinity, -Infinity, 1e30, 0][i % 5])] };
   const ready = Recorded.prepare(bad);

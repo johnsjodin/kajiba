@@ -20,6 +20,13 @@
   const MOST_BYTES = 2 * 1024 * 1024 * 1024; // of sound, in all of them (undo has its own limit)
   const LAST_ID = 1e9; // far past any that will be used, and far below where numbers stop being exact
 
+  const NO_ROOM = 'there is no room for more sound in memory. Close some sounds first.';
+
+  // Whether the sounds there are and one more (its channels) are no more than may be open at once. A copy shares its
+  // channels with the sound it is a copy of, but it counts in full: each has a file, and is opened on its own.
+  const bytesOf = (chs) => chs.reduce((sum, ch) => sum + ch.byteLength, 0);
+  const hasRoom = (sounds, chs, most = MOST_BYTES) => sounds.reduce((sum, { doc }) => sum + (doc ? bytesOf(doc.chs) : 0), bytesOf(chs)) <= most;
+
   // A sound: `doc` is { sr, chs }, or null when its files are missing (`missing` then says which).
   // `savedDoc` is the doc last opened, saved or exported, `stored` what a project has of it:
   // { project, doc, edit (fingerprint) }. The rest is where one is in it.
@@ -124,7 +131,7 @@
     return free.filter((s) => undo.get(s) !== s.history.undo).map((s) => ({ sound: s, history: { ...s.history, undo: undo.get(s) } }));
   }
 
-  const api = { MOST, MOST_BYTES, LAST_ID, sound, work, freeName, nameParts, next, mark, changed, hasSong, unsaved, untouched, openOver, goBack, goForward, fitUndo };
+  const api = { MOST, MOST_BYTES, LAST_ID, NO_ROOM, hasRoom, sound, work, freeName, nameParts, next, mark, changed, hasSong, unsaved, untouched, openOver, goBack, goForward, fitUndo };
   root.WaveSounds = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -270,7 +270,7 @@
   let keyboardNow = '';
   function drawKeyboard(all) {
     const lit = all.map(litKeys);
-    const now = JSON.stringify([state.octave, state.firstPad, state.piano,
+    const now = JSON.stringify([state.octave, at().firstPad, state.piano,
       all.map((lane, i) => [lane.x, lane.width, lane.low, lane.high, lane.wide, lane.track.colour, lane.kit ? lane.keys.map((key) => padName(lane, key)) : 0, ...lit[i]])]);
     if (now === keyboardNow) return;
     keyboardNow = now;
@@ -327,7 +327,7 @@
       k.fillRect(x + (width > 4 ? 0.5 : 0), 0, width - (width > 4 ? 1 : 0), height);
       if (width < PAD_FONT + 2) continue;
       k.fillStyle = colour(on ? 'on-track' : 'text');
-      const label = typed && across ? WaveTyping.labelOfPad(key.key, state.firstPad) : '';
+      const label = typed && across ? WaveTyping.labelOfPad(key.key, at().firstPad) : '';
       if (across) {
         k.fillText(name, middle, label ? 19 : height / 2 + 4);
         if (!on) k.fillStyle = colour('muted');
