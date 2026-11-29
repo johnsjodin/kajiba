@@ -84,8 +84,8 @@
       return;
     }
     if (isHeld()) finish(); // what is being turned is about the old one
-    // Going through the list with the arrows is one undo step, as long as one does not stop.
-    tryChange('Load preset', (s) => WavePresets.load(s, where, preset.id, instrument), {}, 'preset ' + where);
+    // Going through the list with the arrows is one undo step, as long as one does not stop, and none when one comes back.
+    tryChange('Load preset', (s, before) => WavePresets.load(before, where, preset.id, instrument), {}, 'preset ' + where);
     keepSoon();
     if (track().preset === preset.id) setStatus('Loaded ' + preset.name);
   }

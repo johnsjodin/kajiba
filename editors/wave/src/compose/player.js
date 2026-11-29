@@ -201,6 +201,7 @@
 
   function onAt(report) {
     App.showLevel(report.peaks);
+    App.showLevels(report);
     if (!now || !now.order) return;
     now.report = report;
     App.takeStep();

@@ -56,6 +56,7 @@ test('a value can be typed with its unit, without it, or as it is written', () =
   assert.deepEqual([...of('stage', '1', '2.5', '10'), ...of('clickDecay', '5', '0.05'), ...of('fade', '1', '1.5')], [null, null, null, 0.005, 0.05, null, 0.0015]);
   assert.deepEqual(['1', '2,5', '10', '10.5', '0.9', '2 s', 'x', ''].map((text) => Knobs.unclear('stage', text)), ['1 s or 1 ms', '2.5 s or 2.5 ms', '10 s or 10 ms', '', '', '', '', '']);
   assert.equal(Knobs.unclear('volume', '2'), '');
+  for (const name of ['gain', 'threshold', 'makeUp', 'ceiling']) assert.deepEqual([Knobs.stepped(name, Knobs.KNOBS[name].range[0], 1, false), Knobs.stepped(name, Knobs.KNOBS[name].range[0], 1, true)].map((x) => x - Knobs.KNOBS[name].range[0]), [0.5, 3], name + ' goes in the same steps as the volume');
   assert.deepEqual(of('cutoff', '500', '5', '1.2k', '1.2 kHz', '440 Hz', '19', '50000'), [500, 5000, 1200, 1200, 440, 19000, null]);
   assert.deepEqual(of('part', '50', '50 %', '.5', '101', '-3'), [0.5, 0.5, 0.005, null, null]);
   assert.deepEqual(of('pan', 'L32', 'r', 'C', '-40', '40', 'l200'), [-0.32, 1, 0, -0.4, 0.4, null]);

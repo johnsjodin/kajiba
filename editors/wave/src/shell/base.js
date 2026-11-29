@@ -16,7 +16,7 @@
   const newWork = () => WaveSounds.work(UNDO_LIMIT, WaveSong.blank(crypto.getRandomValues(new Uint32Array(1))[0]));
 
   const state = {
-    mode: 'edit',     // or 'compose' or 'sound' (modes.js)
+    mode: 'edit',     // or 'compose', 'sound' or 'mix' (modes.js)
     work: newWork(),  // the sounds that are open, which one is shown, and the song (sounds.js)
     loop: true,       // Loop pattern: the pattern plays round and round, not the whole song
     rows: 4,          // for each beat, in Compose

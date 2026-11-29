@@ -40,7 +40,7 @@
 
   // What it has in something new.
   function usualOf(group, id, { strip, effect }) {
-    if (group === 'strip') return id === 'mix.volume' && WaveSong.trackOf(song(), strip) ? WaveControls.usualOf('synth', 'track', id) : 0;
+    if (group === 'strip') return 0;
     if (group === 'effect') return WaveEffects.usual(WaveEffects.typeOf(song(), strip, effect))[id];
     return WaveControls.usualOf(track().kind, group, id);
   }

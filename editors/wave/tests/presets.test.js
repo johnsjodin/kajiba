@@ -6,6 +6,8 @@ const { BUILT_IN } = require('../src/factory.js');
 const Presets = require('../src/presets.js');
 const Song = require('../src/song.js');
 const Parts = require('../src/parts.js');
+const Effects = require('../src/effects.js');
+const Auto = require('../src/automation.js');
 const { STARTER } = require('../src/kit.js');
 const { MOST } = require('../src/engine/song.js');
 const { Drums } = require('../src/engine/drums.js');
@@ -119,8 +121,9 @@ test('they are listed in groups, one\'s own last, and can be found by name and g
 test('loading one copies all of it, and the track\'s name, mix and notes stay', () => {
   const { song } = { song: frozen(Song.setNotes(Song.blank(1), 2, 1, [{ start: 0, length: 10, key: 60, strength: 1 }])) };
   const id = Presets.ofWave('Acid bass'), acid = Presets.builtIn('synth', id), loaded = frozen(Presets.load(song, 1, id, acid));
-  const { instrument, preset, ...rest } = at(loaded, 1), { instrument: old, preset: none, ...before } = at(song, 1);
-  assert.deepEqual([instrument, preset, rest, none], [acid, id, before, '']);
+  const { instrument, preset, effects, ...rest } = at(loaded, 1), { instrument: old, preset: none, effects: nothing, ...before } = at(song, 1), { effects: given, ...sound } = acid;
+  assert.deepEqual([instrument, preset, rest, none, nothing], [sound, id, before, '', []]);
+  assert.deepEqual([effects.map(({ type }) => type), effects[0].settings, effects[0].id], [['drive'], given[0].settings, song.nextId], 'with an id of the song\'s own');
   assert.notDeepEqual(instrument, old);
   assert.equal(loaded.patterns, song.patterns);
   assert.deepEqual(Song.read(stored(loaded)), loaded, 'and it is in the file');
@@ -129,6 +132,34 @@ test('loading one copies all of it, and the track\'s name, mix and notes stay', 
   const turned = Song.changeTrack(loaded, 1, (track) => ({ instrument: { ...track.instrument, formant: { ...track.instrument.formant, mix: 0.1 } } }));
   assert.equal(Presets.isAs(at(turned, 1), acid), false);
   assert.equal(Presets.isAs(at(Song.changeTrack(loaded, 1, () => ({ mix: { volume: 0 }, name: 'x' })), 1), acid), true, 'what is not in a preset does not count');
+});
+
+test('a preset\'s effects take the place of the track\'s, and those that stay the same keep their curves', () => {
+  const pad = Presets.builtIn('synth', 'wave:Warm pad'), organ = Presets.builtIn('synth', 'wave:Organ'), bass = Presets.builtIn('synth', 'wave:Sub bass');
+  let song = Presets.load(Song.blank(1), 1, 'wave:Warm pad', pad);
+  const types = (s) => at(s, 1).effects.map(({ type }) => type), [chorus, reverb] = at(song, 1).effects;
+  for (const effect of [chorus, reverb]) song = Auto.setPoints(song, 2, 1, 'effects.' + effect.id + '.mix', [{ tick: 0, value: 0.5 }]);
+  song = frozen(song);
+  assert.equal(Song.isSame(Presets.load(song, 1, 'wave:Warm pad', pad), song), true, 'loaded again it is just the same');
+  const other = frozen(Presets.load(song, 1, 'wave:Organ', organ));
+  assert.deepEqual([types(song), types(other), at(other, 1).effects[0].id, Auto.idsOf(other, 1)], [['chorus', 'reverb'], ['chorus'], chorus.id, ['effects.' + chorus.id + '.mix']]);
+  const none = Presets.load(song, 1, 'wave:Sub bass', bass);
+  assert.deepEqual([types(none), Auto.idsOf(none, 1)], [[], []]);
+  for (const s of [other, none]) assert.deepEqual(Song.read(stored(s)), s);
+  // It is changed when an effect has been: added, removed, moved, turned off, or turned.
+  assert.equal(Presets.isAs(at(song, 1), pad), true);
+  for (const changed of [Effects.add(song, 1, 'eq').song, Effects.remove(song, 1, chorus.id), Effects.move(song, 1, chorus.id, 1), Effects.setOn(song, 1, reverb.id, false)]) assert.equal(Presets.isAs(at(changed, 1), pad), false);
+  // Saved and read back they are the same, and from before there were any there are none.
+  const { data } = Presets.saved(at(song, 1)), back = Presets.read('synth', stored(data), 0);
+  assert.deepEqual([back.effects.map(({ id, type }) => [id, type]), Presets.isAs(at(song, 1), back)], [[[1, 'chorus'], [2, 'reverb']], true]);
+  delete data.effects;
+  assert.deepEqual(Presets.read('synth', stored(data), 0).effects, []);
+  for (const effects of [null, 5, 'abc', {}]) assert.deepEqual(Presets.read('synth', { ...stored(data), effects }, 0).effects, []);
+  assert.throws(() => Presets.read('synth', { ...stored(data), effects: [{ type: 'constructor' }] }, 0), /no such effect/);
+  assert.throws(() => Presets.read('synth', { ...stored(data), effects: [null] }, 0), /no such effect/);
+  assert.throws(() => Presets.read('synth', { ...stored(data), effects: Array.from({ length: 1e5 }, () => ({ type: 'eq' })) }, 0), /8 effects/);
+  const odd = Presets.read('synth', { ...stored(data), effects: [{ id: 99, type: 'eq', on: 0, settings: { low: 1e9, mid: 'x' }, more: 1 }] }, 0);
+  assert.deepEqual(odd.effects, [{ id: 1, type: 'eq', on: true, settings: { lowCut: 0, low: 24, mid: 0, midHz: 1000, high: 0 } }]);
 });
 
 test('a sampler keeps its sounds when the preset has none, and gets the preset\'s when it has', () => {

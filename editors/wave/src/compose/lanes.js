@@ -171,8 +171,8 @@
     else if (x + width > area.scrollLeft + area.clientWidth) area.scrollLeft = x + width - area.clientWidth;
   }
 
-  // Everything that has been asked to be shown is shown once, with the next picture. Sound has its own part of it
-  // (sound/mode.js).
+  // Everything that has been asked to be shown is shown once, with the next picture. Sound and Mix have their own parts
+  // of it (sound/mode.js and mix/strips.js).
   let asked = false, all = false;
   function ask() {
     if (asked || state.mode === 'edit') return;
@@ -186,6 +186,12 @@
     if (state.mode === 'sound') {
       if (all) App.showInstrument();
       else App.showPlayed();
+      all = false;
+      return;
+    }
+    if (state.mode === 'mix') {
+      if (all) App.showMix();
+      App.showPlace();
       all = false;
       return;
     }

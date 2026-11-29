@@ -40,6 +40,17 @@ test('the table has every effect and every setting the engine has, with all of i
     [['beats', 'feedback', 'tone', 'mix'], ['seconds', 'feedback', 'tone', 'mix'], ['drive', 'mix']]);
 });
 
+test('the help explains every effect, and everything there is to turn in it', () => {
+  const help = fs.readFileSync(path.join(__dirname, '..', 'help.html'), 'utf8').replace(/\r\n/g, '\n');
+  const section = help.slice(help.indexOf('<h3 id="ref-effects">'), help.indexOf('<h3 id="ref-render">'));
+  for (const { name, controls, choices = {}, switches = {} } of Object.values(Effects.EFFECTS)) {
+    const at = section.indexOf('<dt>' + name + '</dt>'), part = section.slice(at, section.indexOf('<dt', at + 5));
+    assert.ok(at > 0, name);
+    const names = [...Object.values(controls), ...Object.values(switches)].map(([called]) => called).concat(...Object.values(choices).map(([, options]) => Object.values(options).map(([called]) => called)));
+    for (const called of names) assert.ok(part.includes('<span class="ui">' + called + '</span>'), name + ': ' + called);
+  }
+});
+
 test('every strip has a place in the song, and what is not there has none', () => {
   const { song, id } = Song.addTrack(Song.blank(1), 'drums');
   assert.deepEqual(Effects.stripsOf(song).map(({ strip, name }) => [strip, name]), [[1, 'Synth'], [id, 'Drums'], ['reverb', 'Reverb'], ['delay', 'Delay'], ['master', 'Master']]);
@@ -101,6 +112,11 @@ test('there can be so many effects, in a strip and in all, as the engine allows'
   assert.deepEqual([effects.map(({ id }) => id), next.nextId], [[5, 6], 7]);
   const none = Song.blank(1);
   assert.equal(Effects.taken(none, 1, []).song, none);
+  // One of the same kind in the same place keeps its id.
+  const had = Effects.add(Effects.add(Song.blank(1), 1, 'drive').song, 1, 'eq'), ids = Effects.effectsOf(had.song, 1).map(({ id }) => id);
+  const mixed = Effects.taken(had.song, 1, some(3));
+  assert.deepEqual([mixed.effects.map(({ id }) => id), mixed.song.nextId], [[had.song.nextId, ids[1], had.song.nextId + 1], had.song.nextId + 2]);
+  assert.equal(Effects.taken(had.song, 1, Effects.effectsOf(had.song, 1)).song, had.song);
 });
 
 test('an effect\'s curves stay with it when it is moved or turned off, and go when it is removed', () => {

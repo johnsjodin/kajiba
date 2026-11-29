@@ -29,7 +29,7 @@
   const times = (range) => ({ range, curve: 'times', digits: 4, text: time });
   const pitch = (range) => ({ range, curve: 'log', digits: 0, step: 1 / 12, page: 1, text: hertz });
   const even = (range, text, digits = 0, page = 10) => ({ range, curve: 'even', digits, step: 10 ** -digits, page, text });
-  const decibels = (x) => signed(x) + ' dB';
+  const inDecibels = (range) => ({ range, curve: 'even', digits: 1, step: 0.5, page: 3, text: (x) => signed(x) + ' dB' }); // in the same steps as the volume
   const cut = (x) => (x < 1 ? 'off' : hertz(x)); // what is 0 takes nothing away
   const toOne = (x) => Number(x.toFixed(x < 10 ? 1 : 0)) + ':1';
   const beatsText = (x) => Number(x.toFixed(x < 1 ? 3 : 2)) + (x === 1 ? ' beat' : ' beats');
@@ -61,12 +61,12 @@
     rate: { range: LFO.rate, curve: 'log', digits: 3, text: perSecond },
     beats: { range: LFO.beats, curve: 'log', digits: 4, text: beatsText },
     // The effects' (effects.js).
-    gain: even(EQ.mid, decibels, 1, 3),
+    gain: inDecibels(EQ.mid),
     lowCut: { range: EQ.lowCut, curve: 'times', digits: 0, text: cut },
     midHz: pitch(EQ.midHz),
-    threshold: even(COMPRESSOR.threshold, decibels, 1, 3),
+    threshold: inDecibels(COMPRESSOR.threshold),
     ratio: { range: COMPRESSOR.ratio, curve: 'log', digits: 2, text: toOne },
-    makeUp: even(COMPRESSOR.makeUp, decibels, 1, 3),
+    makeUp: inDecibels(COMPRESSOR.makeUp),
     squeeze: times(COMPRESSOR.attack),
     letGo: times(COMPRESSOR.release),
     drift: { range: CHORUS.rate, curve: 'log', digits: 3, text: perSecond },
@@ -77,7 +77,7 @@
     ringOut: times(REVERB.decay),
     preDelay: times(REVERB.preDelay),
     roomTone: pitch(REVERB.tone),
-    ceiling: even(LIMITER.ceiling, decibels, 1, 3),
+    ceiling: inDecibels(LIMITER.ceiling),
   };
 
   const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));

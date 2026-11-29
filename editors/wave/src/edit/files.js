@@ -155,7 +155,7 @@
   async function exportAs(kind) {
     if (state.mode !== 'edit') {
       closeMenus();
-      setStatus('Only sounds are exported. Render the song to one first, in the Song menu.');
+      App.exportSong();
       return;
     }
     if (!state.doc || state.busy) return;

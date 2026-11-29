@@ -44,7 +44,7 @@
   const usedMouse = () => byMouse;
 
   // Closes a menu one is done with. The focus goes back to its heading when the keyboard opened it, and in
-  // Compose to the grid when the mouse did: Space then plays. In Sound Space plays then too, also after Alt and the menu's
+  // Compose to the grid when the mouse did: Space then plays. In Sound and Mix Space plays then too, also after Alt and the menu's
   // letter: the focus goes to where it was, unless that was in the menus.
   let menuByMouse = false;
   document.addEventListener('toggle', (ev) => { if (MENUS.includes(ev.target.id) && ev.target.open) menuByMouse = byMouse; }, true);
@@ -57,7 +57,7 @@
     closeMenus();
     if (menuByMouse && state.mode === 'compose') {
       $('grid').focus();
-    } else if (state.mode !== 'sound' || (!menuByMouse && entered.isHeading)) {
+    } else if (!['sound', 'mix'].includes(state.mode) || (!menuByMouse && entered.isHeading)) {
       menu.firstElementChild.focus();
     } else {
       document.activeElement.blur();

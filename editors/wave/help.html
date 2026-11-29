@@ -58,6 +58,9 @@
         <li><a href="#ref-movement">Envelopes, LFO and Output</a></li>
         <li><a href="#ref-sampler">A sampler's sounds</a></li>
         <li><a href="#ref-kit">A drum kit</a></li>
+        <li><a href="#ref-mixer">Mix</a></li>
+        <li><a href="#ref-effects">Effects</a></li>
+        <li><a href="#ref-render">Render</a></li>
       </ul>
     </li>
     <li><a href="#workflows">Workflows</a>
@@ -71,6 +74,7 @@
         <li><a href="#flow-length">Longer, shorter, higher, lower</a></li>
         <li><a href="#flow-tune">A small tune that goes round</a></li>
         <li><a href="#flow-beat">A drum beat with your own snare</a></li>
+        <li><a href="#flow-mixing">A song that is ready for a game</a></li>
         <li><a href="#flow-project">Stop now, go on tomorrow</a></li>
         <li><a href="#flow-video">The sound of a video</a></li>
       </ul>
@@ -144,14 +148,14 @@
 <p>Last in the menu bar is <b>Help</b>, which opens this page in a window of its own (<kbd>F1</kbd> or <kbd>Alt</kbd>+<kbd>H</kbd>).</p>
 
 <h3 id="ref-modes">The modes</h3>
-<p>Under the top bar is the mode bar. <span class="ui">Edit</span> changes one sound at a time, <span class="ui">Compose</span> is for writing a song, and <span class="ui">Sound</span> is for shaping its instruments. Going from one to another changes nothing: the sounds and the song are open together, and are saved together in the project. A project with a song opens in Compose, and everything else in Edit. Each mode has its own menus between Edit and Help.</p>
+<p>Under the top bar is the mode bar. <span class="ui">Edit</span> changes one sound at a time, <span class="ui">Compose</span> is for writing a song, <span class="ui">Sound</span> is for shaping its instruments, and <span class="ui">Mix</span> is for how loud everything is, for effects, and for making the song a sound. Going from one to another changes nothing: the sounds and the song are open together, and are saved together in the project. A project with a song opens in Compose, and everything else in Edit. Each mode has its own menus between Edit and Help.</p>
 <dl class="ref">
-  <dt data-for="mode-edit mode-compose mode-sound">Edit, Compose, Sound</dt>
-  <dd>Show that mode (<kbd>F2</kbd>, <kbd>F3</kbd>, <kbd>F4</kbd>).
+  <dt data-for="mode-edit mode-compose mode-sound mode-mix">Edit, Compose, Sound, Mix</dt>
+  <dd>Show that mode (<kbd>F2</kbd>, <kbd>F3</kbd>, <kbd>F4</kbd>, <kbd>F5</kbd>).
     <p class="example"><b>Example:</b> you are writing a song and want to trim a door sound. Drop the file on the page, which shows it in Edit, trim it, and press <kbd>F3</kbd> to go back to the song.</p></dd>
 
   <dt data-for="btn-song-play btn-song-loop">Play song, Loop pattern</dt>
-  <dd><span class="ui">Play song</span> plays from the playhead, or stops (<kbd>Ctrl</kbd>+<kbd>Space</kbd>, and in Compose and Sound also <kbd>Space</kbd>). Notes that ring on and the effects' tails die away by themselves; <kbd>Escape</kbd> silences them at once (with no menu open, and in Compose nothing else to let go of). With <span class="ui">Loop pattern</span> pressed, the chosen pattern plays round and round. Without it, the whole song plays from the chosen place and stops at its end. A chosen pattern that is not in the song makes it start from the beginning, and while there is nothing in the song the pattern plays once. In Edit both are there once there is a song, so that you can hear a sound and the song at the same time.
+  <dd><span class="ui">Play song</span> plays from the playhead, or stops (<kbd>Ctrl</kbd>+<kbd>Space</kbd>, and in Compose, Sound and Mix also <kbd>Space</kbd>). Notes that ring on and the effects' tails die away by themselves; <kbd>Escape</kbd> silences them at once (with no menu open, and in Compose nothing else to let go of). With <span class="ui">Loop pattern</span> pressed, the chosen pattern plays round and round. Without it, the whole song plays from the chosen place and stops at its end. A chosen pattern that is not in the song makes it start from the beginning, and while there is nothing in the song the pattern plays once. In Edit both are there once there is a song, so that you can hear a sound and the song at the same time.
     <p class="example"><b>Example:</b> you make a pattern longer while it plays. It goes on from where it was, with its new length.</p></dd>
 </dl>
 
@@ -587,13 +591,12 @@
   <dd>Sound always reaches your ears a little late. Wave moves what you record back by as much as the computer reports, but wireless headphones often have more delay than that. If your recorded notes end up late, type how late here, in thousandths of a second, up to 500. It is kept on this computer and is not part of the song. It makes the recording right, but it does not make the headphones faster, so wired headphones or speakers are best when you play.
     <p class="example"><b>Example:</b> with <span class="ui">Quantize</span> off, play exactly on the knocks for a bar. If the notes lie a little below the beat lines, try 100, and then more or less.</p></dd>
 
-  <dt data-for="render-what render-end btn-render">Render what, At its end, Render</dt>
-  <dd><span class="ui">Render</span> makes the song or the chosen pattern into a new sound and shows it in Edit, where it can be changed and exported. It sounds as it does when it is played, with mute and solo as they are: the line under the button says which tracks are not heard, and what has no sound to play. With <span class="ui">Ring out</span>, the last notes and effects die away after the end. With <span class="ui">Loop</span>, the sound is exactly as long as the music, and the end rings on into the start, so it can go round without a seam. The song itself is not changed. While it works, the button says Cancel, and <kbd>Escape</kbd> cancels it too, also in the other modes.
-    <p class="example"><b>Example:</b> background music for a game: choose <span class="ui">The song</span> and <span class="ui">Loop</span>, click <span class="ui">Render</span>, and export it as WAV.</p></dd>
+  <dt data-for="btn-to-render">Render in Mix</dt>
+  <dd>Goes to <a href="#ref-render">Render</a>, which makes the song a sound.</dd>
 </dl>
 
 <h3 id="ref-instrument">Sound: how it works</h3>
-<p>Press <kbd>F4</kbd>, or double-click the head of a lane in Compose, to shape the sound of the chosen track. What the sound passes through is at the top, from left to right: where it comes from, the filter, and so on. Below is what moves it while it plays, and last what comes out. At the bottom you play it: with the same letters and digits as in Compose, or with the mouse. The song or the pattern can play meanwhile (<kbd>Space</kbd>), and you hear each change at once.</p>
+<p>Press <kbd>F4</kbd>, or double-click the head of a lane in Compose, to shape the sound of the chosen track. What the sound passes through is at the top, from left to right: where it comes from, the filter, and so on. Last there is its list of <a href="#ref-effects">effects</a>, the same as in Mix: click one to change it there. Below is what moves it while it plays, and last what comes out. At the bottom you play it: with the same letters and digits as in Compose, or with the mouse. The song or the pattern can play meanwhile (<kbd>Space</kbd>), and you hear each change at once.</p>
 <p><b>A knob</b> is turned by dragging it up (or to the right) for more, and down for less. Hold <kbd>Shift</kbd> for finer steps. The mouse wheel turns it one step at a time, and a double-click goes back to what it has in a new instrument. With the keyboard, <kbd>Tab</kbd> goes from one control to the next, the arrows turn a knob or a slider one step (and choose in a row of buttons), <kbd>Page Up</kbd> and <kbd>Page Down</kbd> a larger one (an octave for a pitch), and <kbd>Home</kbd> and <kbd>End</kbd> go to the ends. <kbd>Escape</kbd> during a drag takes it back. After a click with the mouse, <kbd>Page Up</kbd> and <kbd>Page Down</kbd> are the piano's again.</p>
 <p><b>To type a value</b>, click the name under a knob or the value after a slider, or press <kbd>Enter</kbd> on one of them. Type it with or without its unit, such as 5.5, 70 ms, 1.2 kHz, 50 %, L30 or -6, and press <kbd>Enter</kbd>. A time with no unit is in seconds below 1, and in milliseconds when it would be too long in seconds: in <span class="ui">Attack</span>, 0.3 is 0.3 s and 70 is 70 ms. A number in between could be either, such as 5, so Wave asks you to type 5 s or 5 ms. <kbd>Escape</kbd> keeps the old value. <kbd>Tab</kbd> uses the new one and goes on to the next control.</p>
 <p> The white dots in the pictures can be dragged too: they turn the same knobs. Point at a control to read what it does and its whole value: a knob has room for little, so it says 8.00k for 8.00 kHz, and -2.5 for -2.5 dB. A picture that is dim is of something that is not heard now, such as Formant when its Mix is 0 %.</p>
@@ -612,8 +615,8 @@
 </dl>
 
 <h3 id="ref-presets">Presets</h3>
-<p>To the left of a synth and a sampler are the presets: whole instruments to start from. Click one to load it. Its settings are copied into the track, so you can change anything, and nothing that happens to the preset later changes your song. The track's name, notes, volume and pan stay as they are. The one you loaded is marked in the list, and says <i>changed</i> when the sound is not like it any more. Click it again to go back to it. After a click, or with the keyboard in the list, the arrows go on from there and load each one (your own when you stop on it), so you can play notes and listen your way through them. <kbd>Ctrl</kbd>+<kbd>Z</kbd> takes it back.</p>
-<p>A sampler's presets shape the sounds it already has: the recordings stay. One of your own can have recordings with it. Those are added to the project's sounds when you load it, unless they are open there already. If you go on to another preset, or undo, the added ones are taken away again when no track plays them. They stay for good when you open them in Edit, or save the project. The presets have no effects yet.</p>
+<p>To the left of a synth and a sampler are the presets: whole instruments to start from. Click one to load it. Its settings are copied into the track, so you can change anything, and nothing that happens to the preset later changes your song. The track's name, notes, volume, pan and sends stay as they are. The one you loaded is marked in the list, and says <i>changed</i> when the sound is not like it any more. Click it again to go back to it. After a click, or with the keyboard in the list, the arrows go on from there and load each one (your own when you stop on it), so you can play notes and listen your way through them. <kbd>Ctrl</kbd>+<kbd>Z</kbd> takes it back.</p>
+<p>A sampler's presets shape the sounds it already has: the recordings stay. One of your own can have recordings with it. Those are added to the project's sounds when you load it, unless they are open there already. If you go on to another preset, or undo, the added ones are taken away again when no track plays them. They stay for good when you open them in Edit, or save the project. The effects are part of a preset, so loading one puts its effects in the place of the track's own.</p>
 <dl class="ref">
   <dt data-for="preset-find">Find a preset</dt>
   <dd>Shows only the presets with what you type in their name or group. <kbd>Enter</kbd> or <kbd>Down</kbd> loads the first one, and then you can play it, or go on with the arrows. <kbd>Escape</kbd> empties the box. It is also emptied when you save a preset, and when you go to another kind of track.
@@ -760,6 +763,71 @@
 
 </dl>
 
+<h3 id="ref-mixer">Mix: how it works</h3>
+<p>Press <kbd>F5</kbd>. There is a <b>strip</b> for each track, in its colour. When there are more than fit, they roll sideways. Then come the two <b>returns</b>, Reverb and Delay, which all the tracks share, and last <span class="ui">Master</span>, which everything goes through. Click the name of a strip to choose it, or press <kbd>Ctrl</kbd>+<kbd>Tab</kbd>. The track you choose is the one you play, and a double-click shapes its sound (<kbd>F4</kbd>).</p>
+<p><b>From the top</b>, the sound goes through the strip's effects, then its volume and pan. The volume is the same as in Compose and Sound. Drag the handle (with <kbd>Shift</kbd> held for finer steps), double-click it for 0 dB, or click the value below it and type another. Beside it are the levels of the left and the right side, where the mark is 0 dB. The knobs work <a href="#ref-instrument">as in Sound</a>, also the right click that draws a curve. The returns and Master have no curves.</p>
+<p><b>The sends</b>, <span class="ui">Reverb</span> and <span class="ui">Delay</span>, say how much of the track goes to each return, after its volume. So a track that is turned down is turned down in the reverb too. Use the returns for a room that all the tracks are in, and an effect in a strip for something that only that track should have.</p>
+<p><span class="ui">M</span> mutes a strip. <span class="ui">S</span> is solo: only the tracks with solo are heard, with what they send to the returns. Below Master is the highest peak since you pressed play, after the limiter. Click it to start over.</p>
+<dl class="ref">
+  <dt data-for="hold-peaks">Hold peaks</dt>
+  <dd>Shows a line at the highest each side has been lately, which stays for a moment. Wave remembers it on this computer.</dd>
+</dl>
+
+<h3 id="ref-effects">Effects</h3>
+<p><span class="ui">+ Effect</span> in a strip, or <span class="ui">Add effect</span> in Sound, adds one last. There can be eight after each other. Untick one to hear the sound without it. Click its name to change it: its picture, its knobs and what else it has are to the right. The dots in the pictures can be dragged. Drag an effect in its list to move it. With the keyboard, <kbd>Tab</kbd> goes to the list, the arrows choose, <kbd>Shift</kbd>+<kbd>Up</kbd> and <kbd>Shift</kbd>+<kbd>Down</kbd> move the chosen one, and <kbd>Delete</kbd> removes it. Their order matters: a reverb before a drive becomes rough, and one after it does not.</p>
+<dl class="ref">
+  <dt data-for="btn-effect-earlier btn-effect-later btn-effect-remove">Move effect up, Move effect down, Remove effect</dt>
+  <dd>The same for the chosen effect. Its automation curves go with it when it is moved, and away when it is removed. Undo brings them back.</dd>
+
+  <dt>EQ</dt>
+  <dd>Turns parts of the sound up or down by at most 24 dB. <span class="ui">Low cut</span> takes away everything below it. <span class="ui">Low</span> is the bass, below about 150 Hz, and <span class="ui">High</span> the treble, above about 7 kHz. <span class="ui">Mid</span> is what is around <span class="ui">Mid pitch</span>.
+    <p class="example"><b>Example:</b> a pad makes the mix muddy. Set <span class="ui">Low cut</span> to 150 Hz, and the bass has that room for itself.</p></dd>
+
+  <dt>Compressor</dt>
+  <dd>Turns down what is louder than <span class="ui">Threshold</span>. <span class="ui">Ratio</span> is how hard: at 4:1, 4 dB over the threshold becomes 1. <span class="ui">Attack</span> is how fast it turns down, and <span class="ui">Release</span> how fast it lets go. <span class="ui">Make-up</span> turns all of it up again, and <span class="ui">Mix</span> blends in the sound as it was before. <i>Turned down</i> says how much it does now.
+    <p class="example"><b>Example:</b> put one on a drum kit, with <span class="ui">Threshold</span> at -24 dB, <span class="ui">Attack</span> at 20 ms so that the hits get through, and <span class="ui">Make-up</span> at 4 dB. The beat becomes denser.</p></dd>
+
+  <dt>Drive</dt>
+  <dd>Pushes the sound until it gets rough. <span class="ui">Drive</span> is how hard, and <span class="ui">Mix</span> blends in the clean sound.
+    <p class="example"><b>Example:</b> for a bass that is also heard in small speakers, set <span class="ui">Drive</span> to 40 % and <span class="ui">Mix</span> to 50 %.</p></dd>
+
+  <dt>Chorus</dt>
+  <dd>Blends in a copy that drifts in pitch, so that one sound becomes wide. <span class="ui">Rate</span> is how fast it drifts, <span class="ui">Depth</span> how far, and <span class="ui">Mix</span> how much of the copy there is.</dd>
+
+  <dt>Filter</dt>
+  <dd>Takes away the bright part (<span class="ui">Low pass</span>), the dark part (<span class="ui">High pass</span>) or both (<span class="ui">Band pass</span>). <span class="ui">Cutoff</span> is where, and <span class="ui">Resonance</span> makes a peak there.
+    <p class="example"><b>Example:</b> everything before the chorus is heard as through a wall. Put one on each track that should be, right click <span class="ui">Cutoff</span>, and draw a curve that opens it at the end of the pattern.</p></dd>
+
+  <dt>Delay</dt>
+  <dd>Repeats the sound as echoes. With <span class="ui">Sync to tempo</span> they go by the song: <span class="ui">Beats</span> is how many beats there are between them. Otherwise <span class="ui">Time</span> is. <span class="ui">Feedback</span> is how much of each echo is repeated, and each loses what is above <span class="ui">Tone</span>. With <span class="ui">Ping-pong</span> they go from side to side. <span class="ui">Mix</span> is how loud they are.
+    <p class="example"><b>Example:</b> for a lead, set <span class="ui">Beats</span> to 0.75, <span class="ui">Feedback</span> to 35 % and <span class="ui">Mix</span> to 20 %.</p></dd>
+
+  <dt>Reverb</dt>
+  <dd>The sound of a room. <span class="ui">Decay</span> is how long it rings, and <span class="ui">Size</span> how large it is. <span class="ui">Pre-delay</span> is how long it takes before the room answers, which keeps the sound itself clear. The room loses what is above <span class="ui">Tone</span>, and <span class="ui">Mix</span> is how much of it there is. On a return, <span class="ui">Mix</span> is 100 %, since the tracks themselves are heard beside it.
+    <p class="example"><b>Example:</b> for a cathedral, set <span class="ui">Decay</span> to 6 s, <span class="ui">Size</span> to 90 % and <span class="ui">Pre-delay</span> to 40 ms.</p></dd>
+
+  <dt>Limiter</dt>
+  <dd>Master's own, and always last. No peak is louder than its <span class="ui">Ceiling</span>, so the song never clips. It is on from the start. It can be turned off, but not moved or removed. If <i>Turned down</i> often says several dB, the song is too loud before it: turn Master down.</dd>
+</dl>
+
+<h3 id="ref-render">Render</h3>
+<p>Render makes a new sound of the song, or of a pattern, and shows it in Edit, where it can be changed and exported as WAV or MP3. It is exactly what you hear, with mute and solo as they are. The line above the button says how long it becomes, which tracks are not heard, and what has no sound to play. The song itself is not changed.</p>
+<dl class="ref">
+  <dt data-for="render-song render-pattern">Song, Pattern</dt>
+  <dd>The whole song, or only the chosen pattern. With nothing in the song there is only the pattern.</dd>
+
+  <dt data-for="render-ring render-loop">Let it ring out, Loop</dt>
+  <dd>With <span class="ui">Let it ring out</span>, the last notes and the effects die away after the end. With <span class="ui">Loop</span>, the sound is exactly as long as the music, and the end rings on into the start, so it can go round without a seam.
+    <p class="example"><b>Example:</b> background music for a game: choose <span class="ui">Song</span>, <span class="ui">Loop</span> and <span class="ui">One mix</span>, render it, and export it as WAV.</p></dd>
+
+  <dt data-for="render-mix render-tracks">One mix, A sound per track</dt>
+  <dd><span class="ui">One mix</span> is everything together. <span class="ui">A sound per track</span> makes one for each track that is heard, with what it sends to the returns and without Master. They are all as long, so they fit together. Together they are the mix before Master, unless there is a drive or a compressor on a return: what those do depends on all the tracks at once, and Wave says so. Without Master's limiter a loud track can go above full level, so turn it down before you export it.
+    <p class="example"><b>Example:</b> a game adds the drums when an enemy is near. Render with <span class="ui">Loop</span> and <span class="ui">A sound per track</span>, and export each of the sounds in Edit. The game starts all of them at the same time and turns the drums up and down.</p></dd>
+
+  <dt data-for="btn-render">Render and open in Edit</dt>
+  <dd>Starts it (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> in Mix; in Compose and Sound that goes here first). While it works, the button says Cancel. <kbd>Escape</kbd> cancels it too, also in the other modes.</dd>
+</dl>
+
 <h2 id="workflows">Workflows</h2>
 <p>Whole jobs from start to finish, each with the buttons in the order you press them.</p>
 
@@ -877,7 +945,7 @@
   <li>When you have something, press <kbd>Space</kbd> to stop and <kbd>Home</kbd> to go to the start. Press <kbd>Ctrl</kbd>+<kbd>R</kbd>, and play after the four knocks. Press <kbd>Ctrl</kbd>+<kbd>R</kbd> again when you are done. If it was no good, press <kbd>Ctrl</kbd>+<kbd>Z</kbd> and try again.</li>
   <li>Lower the louder track with its volume slider.</li>
   <li>Press <kbd>Ctrl</kbd>+<kbd>S</kbd> to keep the song in a project.</li>
-  <li>In the <span class="ui">Song</span> menu, choose <span class="ui">The pattern</span> and <span class="ui">Loop</span>, and click <span class="ui">Render</span>. The sound opens in Edit. Tick <span class="ui">Loop</span> under the wave and press <kbd>Space</kbd> to hear that there is no seam.</li>
+  <li>Press <kbd>F5</kbd> for Mix. Choose <span class="ui">Pattern</span> and <span class="ui">Loop</span>, and click <span class="ui">Render and open in Edit</span>. The sound opens in Edit. Tick <span class="ui">Loop</span> under the wave and press <kbd>Space</kbd> to hear that there is no seam.</li>
   <li>Click <span class="ui">WAV</span> under Export. An MP3 would put a gap where it goes round.</li>
 </ol>
 </section>
@@ -896,6 +964,21 @@
   <li>To change the recording itself, click <span class="ui">Edit sound</span>. Use the tools while the beat plays: what you change is heard in it. Press <kbd>F4</kbd> to come back.</li>
   <li>For a roll, press <kbd>F3</kbd>. Click a hit with <kbd>Ctrl</kbd> held, and press <kbd>Enter</kbd>. Type 4 in <span class="ui">Repeat (times)</span> and 2 in <span class="ui">Length (rows)</span>, and press <kbd>Enter</kbd>.</li>
   <li>Press <kbd>Ctrl</kbd>+<kbd>S</kbd> to keep the song and the recording in a project.</li>
+</ol>
+</section>
+
+<section class="flow" id="flow-mixing">
+<h3>A song that is ready for a game</h3>
+<p>You have a few tracks that play together, such as <a href="#flow-tune">a tune</a> and <a href="#flow-beat">a beat</a>. Now they should sound like one song, and go round in the game.</p>
+<ol>
+  <li>Press <kbd>F5</kbd> for Mix, and <kbd>Space</kbd> to play. Turn the volume of every track down, then up again one at a time, with the most important one first. It should never be hard to hear.</li>
+  <li>If two tracks are in each other's way, such as a pad and a bass, choose <span class="ui">+ Effect</span> and <span class="ui">EQ</span> in the pad's strip, and turn <span class="ui">Low cut</span> up to about 150 Hz. Untick the EQ to hear the difference, and tick it again.</li>
+  <li>Turn up <span class="ui">Reverb</span> a little on the tracks that should sound far away, and not on the bass or the kick. Now they are in the same room. Click <span class="ui">Reverb</span> in the strip of the Reverb return to make the room larger or smaller.</li>
+  <li>Turn <span class="ui">Pan</span> a little to the left on one track and a little to the right on another, so that there is room for both. Keep the bass and the kick in the middle.</li>
+  <li>Look at <span class="ui">Peak</span> below Master. If it says -1.0 dB all the time, click <span class="ui">Limiter</span> and look at <i>Turned down</i>. If it often says more than 3 dB, turn Master down.</li>
+  <li>For a sound that grows during a pattern, right click a knob, such as <span class="ui">Reverb</span> on a track, and draw a curve for it. Press <kbd>F5</kbd> to come back.</li>
+  <li>Choose <span class="ui">Song</span>, <span class="ui">Loop</span> and <span class="ui">One mix</span>, and click <span class="ui">Render and open in Edit</span>. In Edit, press <kbd>Space</kbd> with <span class="ui">Loop</span> on to hear that there is no seam.</li>
+  <li>Click <span class="ui">WAV</span>, and press <kbd>Ctrl</kbd>+<kbd>S</kbd> to keep the song too.</li>
 </ol>
 </section>
 
@@ -966,7 +1049,7 @@
   <tr><td><kbd>Enter</kbd></td><td>In a number box: do what the box belongs to, as if its button were clicked.</td></tr>
   <tr><td><kbd>Escape</kbd></td><td>Close an open menu. With none open, silence the song and what rings on after it.</td></tr>
   <tr><td><kbd>Alt</kbd>+<kbd>F</kbd>, <kbd>Alt</kbd>+<kbd>E</kbd>, <kbd>Alt</kbd>+<kbd>G</kbd>, <kbd>Alt</kbd>+<kbd>C</kbd>, <kbd>Alt</kbd>+<kbd>S</kbd></td><td>Open the File, Edit, Generate, Channels or Split menu. In it, <kbd>Up</kbd> and <kbd>Down</kbd> go from command to command, <kbd>Left</kbd> and <kbd>Right</kbd> to the next menu, and <kbd>Escape</kbd> closes it.</td></tr>
-  <tr><td><kbd>F2</kbd>, <kbd>F3</kbd>, <kbd>F4</kbd></td><td>Show Edit, Compose or Sound.</td></tr>
+  <tr><td><kbd>F2</kbd>, <kbd>F3</kbd>, <kbd>F4</kbd>, <kbd>F5</kbd></td><td>Show Edit, Compose, Sound or Mix.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>Space</kbd></td><td>Play or stop the song, in every mode, once there is one.</td></tr>
   <tr><td><kbd>F1</kbd>, <kbd>Alt</kbd>+<kbd>H</kbd></td><td>Open this page.</td></tr>
 </table>
@@ -1022,13 +1105,13 @@
   <tr><td><kbd>Ctrl</kbd> + wheel</td><td>More or fewer rows per beat.</td></tr>
   <tr><td><kbd>Shift</kbd> + wheel</td><td>Moves the lanes sideways when they do not all fit.</td></tr>
 </table>
-<p><b>In Sound</b>, <kbd>Alt</kbd>+<kbd>R</kbd> opens the Preset menu, and these work as in Compose: <kbd>Space</kbd> and <kbd>Shift</kbd>+<kbd>Space</kbd>, <kbd>PageUp</kbd> and <kbd>PageDown</kbd>, <kbd>Ctrl</kbd>+<kbd>Tab</kbd> and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd>, and the letters and digits. While a knob or a slider has the keyboard, the arrows, <kbd>PageUp</kbd>, <kbd>PageDown</kbd>, <kbd>Home</kbd> and <kbd>End</kbd> turn it. <kbd>Escape</kbd> takes back a drag that is going on, and otherwise silences everything that sounds.</p>
+<p><b>In Sound and Mix</b>, these work as in Compose (in Sound, <kbd>Alt</kbd>+<kbd>R</kbd> also opens the Preset menu, and in Mix the next track is the next strip): <kbd>Space</kbd> and <kbd>Shift</kbd>+<kbd>Space</kbd>, <kbd>PageUp</kbd> and <kbd>PageDown</kbd>, <kbd>Ctrl</kbd>+<kbd>Tab</kbd> and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd>, and the letters and digits. While a knob or a slider has the keyboard, the arrows, <kbd>PageUp</kbd>, <kbd>PageDown</kbd>, <kbd>Home</kbd> and <kbd>End</kbd> turn it. <kbd>Escape</kbd> takes back a drag that is going on, and otherwise silences everything that sounds.</p>
 <p>Rest the pointer on any button, box or heading to read what it does.</p>
 
 <h2 id="limits">Limits</h2>
 <ul>
   <li><b>The sounds in the tabs are not heard together in Edit.</b> In a song, samplers and drum kits can play any number of them. In Edit, two can be laid on top of each other with Mix in file, but they then become one.</li>
-  <li><b>A song</b> can have 32 tracks, 200 patterns, 1000 places, 5000 notes for a track in a pattern, and 200,000 notes in all. A synth or a sampler plays at most 16 notes at once, and a drum kit 24 hits. A kit can have 64 drums, and a sampler 128 sounds. All the kits in a song can have 512 drums together, and all its samplers 512 sounds. A song with a great many tracks may be too heavy to play live, but Render still makes it right.</li>
+  <li><b>A song</b> can have 32 tracks, 200 patterns, 1000 places, 5000 notes for a track in a pattern, and 200,000 notes in all. It can have 8 effects after each other and 96 in all, and automation curves for 256 settings, with 20,000 points in all. A synth or a sampler plays at most 16 notes at once, and a drum kit 24 hits. A kit can have 64 drums, and a sampler 128 sounds. All the kits in a song can have 512 drums together, and all its samplers 512 sounds. A song with a great many tracks may be too heavy to play live, but Render still makes it right.</li>
   <li><b>Nothing is saved by itself.</b> Leaving Wave empties it, and the undo steps with it; it asks first when there are changes that were neither saved nor exported. <span class="ui">Save project</span> keeps the sounds and the song, not the undo steps. A song counts as saved only when the project is: rendering it does not. In a project, a sound that was added or closed counts as a change too.</li>
   <li><b>Louder than full is cut.</b> Inside the editor a wave can grow past the edges of its lane. An exported file cannot hold that: what sticks out is cut flat and sounds harsh. <span class="ui">Normalize</span> before exporting brings it back.</li>
   <li><b>WAV is always 16 bit</b>, at the sample rate the sound has in the editor.</li>

@@ -133,14 +133,20 @@ test('using Sound in the real app', async (t) => {
     // What is missing is also said before one renders. The rest of the kit can be heard, and the list says so.
     await page.keyboard.press('F3');
     await now();
-    assert.equal(await page.textContent('#render-note'), 'No sound: Drums (Snare)');
+    await page.keyboard.press('F5');
+    await now();
+    assert.match(await page.textContent('#render-note'), /No sound: Drums \(Snare\)\.$/);
+    await page.keyboard.press('F3');
+    await now();
     assert.deepEqual(await page.locator('#track-list small').allTextContents(), ['Synth', '1 drum has no sound']);
     assert.match(await page.getAttribute('#track-list .chosen .pick', 'title'), /^These have no sound: Snare\. Drums \(drum kit\)/);
     await page.keyboard.press('F4');
     await page.click('#set-pad-source >> text=Synth');
     await now();
     assert.equal(await status(), 'Snare is calculated now');
-    assert.equal(await page.textContent('#render-note'), 'All tracks are heard.');
+    await page.keyboard.press('F5');
+    await now();
+    assert.match(await page.textContent('#render-note'), /All tracks are heard\.$/);
   });
 
   await t.test('after a drag with the mouse, Page Up is the piano\'s, and a knob one got to with Tab keeps it', async () => {

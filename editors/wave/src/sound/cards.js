@@ -169,6 +169,16 @@
     return label;
   }
 
+  // There is little room for a drum's.
+  const shortFilter = (type) => document.createTextNode({ low: 'Low', high: 'High', band: 'Band' }[type]);
+
+  // The track's effects, the same as in Mix.
+  function effects() {
+    const { el, show } = App.effectChain(() => App.at().track, { said: true });
+    onShow(show);
+    return [el];
+  }
+
   const filterKnobs = (group) => ['filter.cutoff', 'filter.resonance'].map((id) => knob(group, id));
   const HIT = ['attack', 'hold', 'decay'];
 
@@ -180,12 +190,14 @@
     padSource: ['pad-source', 'waveform', null, '1 Source', 'Where this drum gets its sound', padSource],
     filter: ['', 'funnel', 'Filter', '2 Shape', 'Takes away the bright or the dark part of the sound',
       () => [choice('voice', 'filter.type'), filterPicture('voice', 150), knobs(...filterKnobs('voice'), knob('voice', 'filter.envelope')), slider('voice', 'filter.keyTrack')]],
-    padFilter: ['', 'funnel', 'Filter', '2 Shape', 'This drum\'s own filter', () => [choice('pad', 'filter.type'), filterPicture('pad', 150), knobs(...filterKnobs('pad'))]],
+    padFilter: ['', 'funnel', 'Filter', '2 Shape', 'This drum\'s own filter', () => [choice('pad', 'filter.type', { face: shortFilter }), filterPicture('pad', 150), knobs(...filterKnobs('pad'))]],
     formant: ['', 'waves', 'Formant', '3 Voice', 'The shapes of a mouth (A, E, I, O, U). This is what makes strings or a synth sound like a choir', () => [
       picture(130, () => [valueOf('track', 'instrument.formant.vowel'), valueOf('track', 'instrument.formant.size')],
         () => ({ curve: WaveCurves.formantCurve({ vowel: valueOf('track', 'instrument.formant.vowel'), size: valueOf('track', 'instrument.formant.size') }, 170) }),
         { isOff: () => !valueOf('track', 'instrument.formant.mix'), marks: marksAt([[500, '500 Hz'], [1000, '1 kHz'], [2000, '2 kHz'], [4000, '4 kHz']], WaveCurves.VOICE) }),
       vowels(), knobs(...['mix', 'size', 'glide'].map((name) => knob('track', 'instrument.formant.' + name)))]],
+    effects: ['effects', 'sliders-horizontal', 'Effects', '4 Space', 'The track\'s effects, which its sound goes through last. They are the same as in Mix', effects],
+    kitEffects: ['effects', 'sliders-horizontal', 'Kit effects', '4 Whole kit', 'The effects for the whole kit, the same as in Mix. What each drum sends to the returns is taken before them', effects],
     drive: ['', 'wave-square', 'Drive', '3 Punch', 'Makes this drum harder and rougher', () => [
       picture(150, () => [valueOf('pad', 'drive'), valueOf('pad', 'driveMix')], () => ({ curve: WaveCurves.driveCurve({ drive: valueOf('pad', 'drive'), driveMix: valueOf('pad', 'driveMix') }, 80), low: -1, filled: false })),
       knobs(knob('pad', 'drive'), knob('pad', 'driveMix'))]],
@@ -212,9 +224,9 @@
   };
 
   const KINDS = {
-    synth: { path: ['oscillators', 'filter', 'formant'], movement: ['envelopes', 'lfo', 'output'] },
-    sampler: { path: ['source', 'filter', 'formant'], movement: ['envelopes', 'lfo', 'output'] },
-    drums: { path: ['padSource', 'padFilter', 'drive'], movement: ['padEnvelope', 'pitch', 'padOutput'] },
+    synth: { path: ['oscillators', 'filter', 'formant', 'effects'], movement: ['envelopes', 'lfo', 'output'] },
+    sampler: { path: ['source', 'filter', 'formant', 'effects'], movement: ['envelopes', 'lfo', 'output'] },
+    drums: { path: ['padSource', 'padFilter', 'drive', 'kitEffects'], movement: ['padEnvelope', 'pitch', 'padOutput'] },
   };
 
   // ---------- showing them ----------

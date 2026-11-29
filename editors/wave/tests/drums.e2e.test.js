@@ -213,8 +213,8 @@ test('drum kits and samplers in the real app', async (t) => {
       return W.WaveSong.changeTrack(song, kit, (track) => ({ mix: { ...track.mix, mute: true } }));
     }, id);
     const peakOf = async () => {
-      await page.click('#menu-song > summary');
-      await page.selectOption('#render-what', 'pattern');
+      await page.keyboard.press('F5');
+      await page.click('#render-pattern');
       await page.click('#btn-render');
       await page.waitForFunction(() => window.AudioEditor.state.mode === 'edit' && !window.AudioEditor.state.busy);
       const peak = await page.evaluate(() => { let p = 0; for (const x of window.AudioEditor.state.doc.chs[0]) p = Math.max(p, Math.abs(x)); return p; });

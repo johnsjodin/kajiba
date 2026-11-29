@@ -39,10 +39,10 @@ test('Sound in the real app', async (t) => {
     await page.click('#btn-previous-track');
     await now();
     assert.deepEqual(await seen(), ['instrument', 'btn-piano', 'sound-keys']);
-    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.card h2')].filter((el) => el.checkVisibility()).map((el) => el.textContent)), ['Oscillators', 'Filter', 'Formant', 'Envelopes', 'LFO', 'Output']);
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.card h2')].filter((el) => el.checkVisibility()).map((el) => el.textContent)), ['Oscillators', 'Filter', 'Formant', 'Effects', 'Envelopes', 'LFO', 'Output']);
     await page.keyboard.press('Control+Tab');
     await now();
-    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.card h2')].filter((el) => el.checkVisibility()).map((el) => el.textContent)), ['Kick', 'Filter', 'Drive', 'Volume envelope', 'Pitch', 'Output']);
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.card h2')].filter((el) => el.checkVisibility()).map((el) => el.textContent)), ['Kick', 'Filter', 'Drive', 'Kit effects', 'Volume envelope', 'Pitch', 'Output']);
     await page.selectOption('#sound-track', { index: 0 });
     await page.keyboard.press('PageUp');
     await now();

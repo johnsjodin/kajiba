@@ -4,7 +4,7 @@
   'use strict';
 
   const {
-    $, MENUS, kajiba, keys, setMode, usedMouse, leaveMenu, isText, COMPOSE_DOES, escapeCompose, SOUND_DOES, escapeSound, cancelRender, toggleSong, silence, state, project, setStatus, unsaved, len, place, selectBetween, setDoc, undo,
+    $, MENUS, kajiba, keys, setMode, usedMouse, leaveMenu, isText, COMPOSE_DOES, escapeCompose, SOUND_DOES, escapeSound, MIX_DOES, escapeMix, cancelRender, toggleSong, silence, state, project, setStatus, unsaved, len, place, selectBetween, setDoc, undo,
     redo, wrap, zoomFit, zoomTo, zoomStep, resizeCanvas, draw, goTo, selectTo, moveCursor, stop, play, toStart,
     loadFiles, openFile, setMix, encodeMp3, build, exportAs, updateUi, deleteSelection, buildPieces, stepSound, closeSound, saveProject,
     openProject, live, showNow,
@@ -88,14 +88,15 @@
   };
 
   // What the other keys do in the modes that are about the song, and what Escape does when there is no menu to close.
-  const DOES = { compose: COMPOSE_DOES, sound: SOUND_DOES };
-  const ESCAPES = { edit: silence, compose: escapeCompose, sound: escapeSound };
+  const DOES = { compose: COMPOSE_DOES, sound: SOUND_DOES, mix: MIX_DOES };
+  const ESCAPES = { edit: silence, compose: escapeCompose, sound: escapeSound, mix: escapeMix };
 
   // The same for the modes, and for playing the song.
   const MODE_KEYS = {
     modeEdit: () => setMode('edit'),
     modeCompose: () => setMode('compose'),
     modeSound: () => setMode('sound'),
+    modeMix: () => setMode('mix'),
     playSong: toggleSong,
   };
 
@@ -156,10 +157,10 @@
   // A tick box or a group heading that was clicked with the mouse gives the
   // focus up again, so that Space goes back to play/stop; one reached with Tab keeps it. Outside Edit so does
   // a button, a slider and a knob, so that Enter, Delete and Page Up are for the notes and the piano. (But not in the box
-  // with the notes' strength, and not a row in one of Sound's lists when that is where the click was (`clicked`): the arrows
+  // with the notes' strength, and not a row in one of Sound's or Mix's lists when that is where the click was (`clicked`): the arrows
   // go on from it, and have no other use there.)
   const letsGo = (el, clicked) => isTickBox(el) || isHeading(el)
-    || (state.mode !== 'edit' && el.matches('button, input[type="range"], [role="slider"]') && !el.closest('.small-box, dialog') && !(el.matches('#instrument .pick') && el.closest('ul').contains(clicked)));
+    || (state.mode !== 'edit' && el.matches('button, input[type="range"], [role="slider"]') && !el.closest('.small-box, dialog') && !(el.matches('#instrument .pick, #mix .pick') && el.closest('ul').contains(clicked)));
   document.addEventListener('click', (ev) => {
     if (ev.detail > 0) {
       setTimeout(() => {

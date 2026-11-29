@@ -130,30 +130,14 @@
       </div>
     </details>
     <details class="menu" name="menu" id="menu-song" data-access="o" data-mode="compose" hidden>
-      <summary title="The song's beats, the delay of your headphones, and making the song a sound (Alt+O)">S<span class="ak">o</span>ng</summary>
+      <summary title="The song's beats, and the delay of your headphones (Alt+O)">S<span class="ak">o</span>ng</summary>
       <div class="menu-panel">
         <p class="group-label">Song</p>
         <div class="row">
           <label title="How many beats a bar has in the whole song, 2 to 7. The notes stay on their beats">Beats per bar <input id="song-beats" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="2" max="7" step="1"></label>
           <label title="More than 0 moves what you record earlier. Only for headphones that make it come late, such as wireless ones. The same for every song">Extra delay (ms) <input id="extra-delay" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="500" step="5" value="0"></label>
         </div>
-        <p class="group-label">Render</p>
-        <div class="row">
-          <label title="The whole song, or only the chosen pattern">Render what
-            <select id="render-what">
-              <option value="song">The song</option>
-              <option value="pattern">The pattern</option>
-            </select>
-          </label>
-          <label title="Ring out: the last notes and effects die away. Loop: the end rings on into the start, so that it can go round without a seam">At its end
-            <select id="render-end">
-              <option value="ring">Ring out</option>
-              <option value="loop">Loop</option>
-            </select>
-          </label>
-        </div>
-        <button id="btn-render" title="Make it a new sound, as it sounds here, and show it in Edit. Export it as WAV or MP3 there">Render</button>
-        <p class="note" id="render-note"></p>
+        <button id="btn-to-render" class="menu-item" title="Go to Render in Mix, which makes the song or a pattern a sound">Render in Mix</button>
       </div>
     </details>
     <details class="menu" name="menu" id="menu-preset" data-access="r" data-focus="preset-name" data-mode="sound" hidden>
@@ -195,12 +179,16 @@
     <button id="mode-edit" class="mode ic-text ic-scissors" data-key="F2" aria-current="true" title="Edit: cut and change one sound (F2)">Edit</button>
     <button id="mode-compose" class="mode ic-text ic-grid-four" data-key="F3" title="Compose: write the notes of a song (F3)">Compose</button>
     <button id="mode-sound" class="mode ic-text ic-waves" data-key="F4" title="Sound: shape the sound of a track (F4)">Sound</button>
+    <button id="mode-mix" class="mode ic-text ic-faders" data-key="F5" title="Mix: the volumes, the effects and Render (F5)">Mix</button>
   </div>
   <span class="divider"></span>
   <button id="btn-song-play" class="ic-text ic-play" title="Play the song from the playhead, or stop. In Compose, Space does it too (Ctrl+Space)">Play song</button>
   <button id="btn-song-loop" class="ic-text ic-repeat" aria-pressed="true" title="Pressed: the pattern plays round and round. Not pressed: the whole song plays">Loop pattern</button>
-  <div class="tools" data-mode="compose sound" hidden>
+  <div class="tools" data-mode="compose sound mix" hidden>
     <button id="btn-piano" class="ic-only ic-piano-keys" aria-pressed="true" title="Play with the keyboard: while this is pressed, the letters and digits play notes">Play with the keyboard</button>
+  </div>
+  <div class="tools" data-mode="mix" hidden>
+    <label class="check" title="A line at the highest each side has been lately, which stays for a moment"><input id="hold-peaks" type="checkbox"> Hold peaks</label>
   </div>
   <div id="sound-tools" class="tools" data-mode="sound" hidden>
     <button id="btn-sound-solo" class="ic-text ic-headphones" aria-pressed="false" title="Solo: hear only this track, and the others with solo">Solo</button>
@@ -214,12 +202,11 @@
   </div>
   <div class="tools" data-mode="compose" hidden>
     <button id="btn-record" class="ic-only ic-record" aria-pressed="false" title="Record what you play on the keyboard into the pattern, which goes round and round. Again to stop recording (Ctrl+R)">Record</button>
-    <label title="Add keeps the notes that are there. Replace removes the track's old notes as the playhead passes them">Recording
-      <select id="record-how">
-        <option value="add">Add</option>
-        <option value="replace">Replace</option>
-      </select>
-    </label>
+    <label class="unseen" for="record-how">Recording</label>
+    <select id="record-how" title="Recording: Add keeps the notes that are there. Replace removes the track's old notes as the playhead passes them">
+      <option value="add">Add</option>
+      <option value="replace">Replace</option>
+    </select>
     <button id="btn-metronome" class="ic-only ic-metronome" aria-pressed="true" title="Metronome: knocks on every beat while you record. Not when the pattern is already playing as you start">Metronome</button>
     <label class="check" title="One bar of knocks before the recording starts"><input id="count-in" type="checkbox" checked> Count-in</label>
     <label class="check" title="Recorded notes start on the nearest row"><input id="quantize" type="checkbox" checked> Quantize</label>
@@ -241,7 +228,7 @@
   </div>
   <div class="spacer"></div>
   <span id="scope" data-mode="edit" title="What the tools change: the selection if there is one, otherwise the whole file">Applies to: whole file</span>
-  <span id="song-place" data-mode="compose" title="Where the playhead is: its bar and beat, and the pattern" hidden></span>
+  <span id="song-place" data-mode="compose mix" title="Where the playhead is: its bar and beat, and the pattern" hidden></span>
   <span class="divider"></span>
   <span id="listen">
     <label class="unseen" for="listen-volume">Listening volume</label>
@@ -553,6 +540,39 @@
   </section>
 </main>
 
+<main id="mix" data-mode="mix" hidden>
+  <div id="mix-tracks"></div>
+  <div id="mix-ends"></div>
+  <aside id="mix-side" class="panel" aria-label="The chosen effect, and Render">
+    <section id="effect-panel" aria-labelledby="effect-name">
+      <div id="effect-head" class="tool-head">
+        <span id="effect-icon" class="ic" aria-hidden="true"></span>
+        <h2 id="effect-name"></h2>
+        <span id="effect-on" class="tag"></span>
+        <button id="btn-effect-earlier" class="ic-only ic-arrow-up" title="Move the effect one place up: the sound comes to it earlier">Move effect up</button>
+        <button id="btn-effect-later" class="ic-only ic-arrow-down" title="Move the effect one place down: the sound comes to it later">Move effect down</button>
+        <button id="btn-effect-remove" class="ic-only ic-trash" title="Remove the effect">Remove effect</button>
+      </div>
+      <div id="effect-body"></div>
+      <p id="effect-none" class="note">No effect is chosen. Click one in a strip, or add one there.</p>
+      <div id="effect-down" class="setting" title="How much it turns down now" hidden><span class="setting-name">Turned down</span><span class="bar"><i></i></span><span class="value">0 dB</span></div>
+    </section>
+    <section id="render-panel" aria-labelledby="render-name" title="Makes a new sound of what you hear, with mute and solo as they are. It opens in Edit, where it can be changed and exported.">
+      <div class="tool-head"><h2 id="render-name" class="ic-text ic-export">Render</h2></div>
+      <div id="render-choices">
+        <div class="setting"><span class="setting-name">What</span>
+          <div id="render-what" class="choice" role="group" aria-label="What is rendered"><button id="render-song" title="The whole song">Song</button><button id="render-pattern" title="Only the chosen pattern">Pattern</button></div></div>
+        <div class="setting"><span class="setting-name">End</span>
+          <div id="render-end" class="choice" role="group" aria-label="How it ends"><button id="render-ring" title="The last notes and the effects die away">Let it ring out</button><button id="render-loop" title="Made to be repeated: the end rings on into the start, so that no seam is heard">Loop</button></div></div>
+        <div class="setting"><span class="setting-name">As</span>
+          <div id="render-as" class="choice" role="group" aria-label="As one sound or many"><button id="render-mix" title="Everything together, as one sound">One mix</button><button id="render-tracks" title="One sound for each track that is heard, all as long, with what it sends to the returns and without Master. For music that a game builds up in layers">A sound per track</button></div></div>
+      </div>
+      <p id="render-note" class="note"></p>
+      <button id="btn-render" class="primary" title="Make the sound, and show it in Edit (Ctrl+Shift+E)">Render and open in Edit</button>
+    </section>
+  </aside>
+</main>
+
 <footer id="status" role="status">Ready</footer>
 
 <script src="vendor/lame.min.js"></script>
@@ -605,6 +625,7 @@
 <script src="src/lanes.js"></script>
 <script src="src/typing.js"></script>
 <script src="src/transport.js"></script>
+<script src="src/rendering.js"></script>
 <script src="src/compose.js"></script>
 <script src="src/controls.js"></script>
 <script src="src/curves.js"></script>
@@ -637,12 +658,15 @@
 <script src="src/compose/curve.js"></script>
 <script src="src/compose/mouse.js"></script>
 <script src="src/compose/commands.js"></script>
-<script src="src/compose/render.js"></script>
 <script src="src/sound/controls.js"></script>
 <script src="src/sound/source.js"></script>
 <script src="src/sound/cards.js"></script>
 <script src="src/sound/presets.js"></script>
 <script src="src/sound/mode.js"></script>
+<script src="src/mix/chain.js"></script>
+<script src="src/mix/strips.js"></script>
+<script src="src/mix/effect.js"></script>
+<script src="src/mix/render.js"></script>
 <script src="src/shell/projects.js"></script>
 <script src="src/app.js"></script>
 </body>

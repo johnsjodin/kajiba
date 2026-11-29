@@ -636,14 +636,14 @@ test('Compose in the real app', async (t) => {
     assert.equal(new Set(ends.map(([text]) => text)).size, ends.length, JSON.stringify(ends));
     assert.ok(ends.every(([, inside]) => inside), JSON.stringify(ends));
     await page.evaluate((name) => window.WaveApp.changeSong('x', (s) => ({ ...s, tracks: s.tracks.map((one) => ({ ...one, name, mix: { ...one.mix, mute: true } })) })), long);
-    await page.click('#menu-song > summary');
+    await page.keyboard.press('F5');
     await now();
     const inside = await page.evaluate(() => {
-      const panel = document.querySelector('#menu-song .menu-panel');
-      return [panel.scrollWidth <= panel.clientWidth, panel.getBoundingClientRect().height < 500, document.getElementById('render-note').textContent.endsWith(' and 9 more')];
+      const note = document.getElementById('render-note');
+      return [note.scrollWidth <= note.clientWidth, note.textContent.endsWith(' and 9 more.')];
     });
-    assert.deepEqual(inside, [true, true, true]);
-    await page.keyboard.press('Escape');
+    assert.deepEqual(inside, [true, true]);
+    await page.keyboard.press('F3');
   });
 
   await t.test('a slider has steps one can use, and nothing moves when a button changes its name', async () => {
@@ -689,9 +689,11 @@ test('Compose in the real app', async (t) => {
     await page.click('.lane-head.wide button[aria-label="Solo Synth 2"]');
     await page.click('.lane-head:not(.wide) button.ic-speaker-high');
     assert.deepEqual(await mix(), [[true, false, -6], [false, true, -6]]);
-    await page.click('#menu-song > summary');
-    assert.equal(await page.textContent('#render-note'), 'Not heard (mute and solo): Synth');
-    await page.keyboard.press('Escape');
+    await page.keyboard.press('F5');
+    await now();
+    assert.match(await page.textContent('#render-note'), /Not heard \(mute and solo\): Synth\.$/);
+    await page.keyboard.press('F3');
+    await now();
     const undo = (await now()).undo;
     await page.locator('.lane-head.wide input.thin').first().fill('1000');
     assert.deepEqual([(await mix())[1][2], (await now()).undo], [12, undo + 1]);
@@ -1020,9 +1022,9 @@ test('Compose in the real app', async (t) => {
     await fresh();
     await fast();
     await click(60, 50);
-    await page.click('#menu-song > summary');
-    await page.selectOption('#render-what', 'pattern');
-    await page.selectOption('#render-end', 'loop');
+    await page.keyboard.press('F5');
+    await page.click('#render-pattern');
+    await page.click('#render-loop');
     await page.click('#btn-render');
     await page.waitForFunction(() => /^Rendered Pattern\.wav/.test(document.getElementById('status').textContent));
     const sound = await page.evaluate(() => {
@@ -1037,14 +1039,19 @@ test('Compose in the real app', async (t) => {
     await page.keyboard.press('F3');
     assert.equal((await now()).notes.length, 1);
     await page.keyboard.press('Control+Shift+E');
-    assert.match((await now()).status, /^Only sounds are exported/);
+    const s = await now();
+    assert.match(s.status, /^Only sounds are exported/);
+    assert.deepEqual([s.mode, s.focus], ['mix', 'btn-render']);
+    await page.keyboard.press('F3');
+    await page.click('#menu-song > summary');
+    await page.click('#btn-to-render');
+    assert.equal((await now()).mode, 'mix');
   });
 
   await t.test('a render can be cancelled, and leaves nothing behind', async () => {
     const before = await page.evaluate(() => window.AudioEditor.state.work.sounds.length);
     await page.evaluate(() => window.WaveApp.changeSong('x', (s) => window.WaveSong.setOrder({ ...s, tempo: 20 }, Array(40).fill(2))));
-    await page.click('#menu-song > summary');
-    await page.selectOption('#render-what', 'song');
+    await page.click('#render-song');
     await page.click('#btn-render');
     await page.waitForFunction(() => /%/.test(document.getElementById('status').textContent));
     assert.equal(await page.textContent('#btn-render'), 'Cancel');
@@ -1052,8 +1059,9 @@ test('Compose in the real app', async (t) => {
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => document.getElementById('status').textContent === 'Render cancelled');
     assert.deepEqual(await page.evaluate(() => [window.AudioEditor.state.work.sounds.length, window.AudioEditor.state.busy]), [before, false]);
-    assert.equal(await page.textContent('#btn-render'), 'Render');
+    assert.equal(await page.textContent('#btn-render'), 'Render and open in Edit');
     assert.equal(await page.evaluate(() => document.getElementById('lane-area').inert || document.getElementById('song-beats').disabled), false);
+    await page.keyboard.press('F3');
   });
 
   await t.test('the listening volume is for everything that is heard here, is kept, and is in no file', async () => {

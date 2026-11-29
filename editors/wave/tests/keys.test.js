@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const Keys = require('../../../shared/keys.js');
-const { WAVE_KEYS, COMPOSE_KEYS, SOUND_KEYS, TABLES, BUTTONS } = require('../src/keys.js');
+const { WAVE_KEYS, COMPOSE_KEYS, SOUND_KEYS, MIX_KEYS, TABLES, BUTTONS } = require('../src/keys.js');
 const Typing = require('../src/typing.js');
 
 const ev = (key, mods = {}) => ({ key, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, ...mods });
@@ -31,7 +31,7 @@ test('the files and projects shortcuts are the shared ones', () => {
 });
 
 test('no combination is in a mode\'s table twice, and what every mode has is the same in all of them', () => {
-  assert.deepEqual(Object.keys(TABLES), ['edit', 'compose', 'sound']);
+  assert.deepEqual(Object.keys(TABLES), ['edit', 'compose', 'sound', 'mix']);
   for (const table of Object.values(TABLES)) {
     assert.deepEqual(Keys.clashes(table), []);
     for (const name of [...Object.keys(Keys.COMMON), ...Object.keys(Keys.FILES), ...Object.keys(Keys.MENUS), 'modeEdit', 'modeCompose', 'modeSound', 'playSong', 'closeMenu']) {
@@ -140,8 +140,9 @@ test('the page does something with every action in the table', () => {
   assert.equal(tabs.length, 3);
   // The modes and the song are the same in every mode, and what Compose does is in its own list.
   const modes = namesIn(app, 'MODE_KEYS');
-  assert.deepEqual(modes, ['modeEdit', 'modeCompose', 'modeSound', 'playSong']);
-  // What Sound does is some of what Compose does.
+  assert.deepEqual(modes, ['modeEdit', 'modeCompose', 'modeSound', 'modeMix', 'playSong']);
+  // What Sound does is some of what Compose does, and Mix has the same keys.
+  assert.deepEqual(Object.keys(MIX_KEYS).sort(), Object.keys(SOUND_KEYS).filter((name) => name !== 'menuPreset').sort());
   const shared = [.../const SHARED = \[([^\]]*)\]/.exec(compose)[1].matchAll(/'(\w+)'/g)].map((m) => m[1]);
   assert.deepEqual(shared.slice().sort(), Object.keys(SOUND_KEYS).filter((name) => ![...files, ...modes, ...Object.keys(Keys.COMMON), ...Object.keys(Keys.MENUS), 'closeMenu'].includes(name) && !/^menu[A-Z]/.test(name)).sort());
   const does = namesIn(compose, 'DOES');

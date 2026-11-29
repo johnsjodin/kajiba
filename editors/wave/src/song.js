@@ -98,6 +98,14 @@
     return withWords(soundOf({ tracks: [{ id: 1, kind, instrument: data }] }).tracks[0], { instrument: data }).instrument;
   }
 
+  // A list of effects from anywhere, checked in the same way. They are numbered from 1. Throws when there are too many, or
+  // one that there is no such effect as.
+  function readEffects(given) {
+    const effects = listOf(given).slice(0, MOST.effects + 1).map((effect, i) => ({ id: i + 1, type: own(effect, 'type'), on: own(effect, 'on'), settings: own(effect, 'settings') }));
+    if (effects.length > MOST.effects) throw new Error('There can be ' + MOST.effects + ' effects after each other.');
+    return soundOf({ tracks: [{ id: 1, kind: 'synth', effects }] }).tracks[0].effects;
+  }
+
   // A note or a hit, or null when it has no place or no key.
   function readNote(data, pads) {
     const start = own(data, 'start'), length = own(data, 'length');
@@ -388,7 +396,7 @@
 
   const api = {
     FORMAT, VERSION, ENGINE, COLOURS, KINDS, LONGEST, LONGEST_NAME, freeName, blank, read,
-    isSame, patternTicks, trackOf, patternOf, changeTrack, changePattern, addTrack, removeTrack, moveTrack, moved, isDrums, padsOf, roomForPads, newId, readInstrument, changePads, changePad, addPad, removePad, movePad, addPattern, removePattern, setOrder, notesOf, setNotes, changes, droppedAt, fewNames, silent, text,
+    isSame, patternTicks, trackOf, patternOf, changeTrack, changePattern, addTrack, removeTrack, moveTrack, moved, isDrums, padsOf, roomForPads, newId, readInstrument, readEffects, changePads, changePad, addPad, removePad, movePad, addPattern, removePattern, setOrder, notesOf, setNotes, changes, droppedAt, fewNames, silent, text,
   };
   root.WaveSong = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

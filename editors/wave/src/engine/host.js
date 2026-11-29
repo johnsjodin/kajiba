@@ -176,8 +176,9 @@
     silence() { this.send({ type: 'silence' }); }
     // Which effect it reports the work of: its strip's place (the tracks, the returns and Master), and its id, or 'limiter'.
     watch(place, id) {
+      // What was reported before this comes to the engine is about another one (`choice` says which).
       if (this.watched && this.watched.place === place && this.watched.id === id) return;
-      this.watched = { type: 'watch', place, id };
+      this.watched = { type: 'watch', place, id, choice: (this.watched ? this.watched.choice : 0) + 1 };
       this.send(this.watched);
     }
     noteOn(track, id, key, strength) { this.send({ type: 'on', track, id, key, strength }); }

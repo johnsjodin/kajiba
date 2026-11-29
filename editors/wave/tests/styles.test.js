@@ -50,6 +50,11 @@ test('in Sound, the meter, the lines in a wave and the marks in the pictures are
   }
 });
 
+test('the mark beside each volume is at 0 dB, as the handle is there', () => {
+  const [, at] = /\.levels::after \{[^}]*bottom: ([\d.]+)%/.exec(read('styles.css'));
+  assert.ok(Math.abs(Number(at) - 100 * require('../src/knobs.js').placeOf('volume', 0)) < 0.05, at);
+});
+
 test('a chosen row that is pointed at is still a chosen one, and its text reads', () => {
   const select = /\[data-editor="wave"\][^}]*--select: (#[0-9a-f]{6})/.exec(read('..', '..', 'shared', 'theme.css'))[1];
   assert.notEqual(vars['select-hover'], select);

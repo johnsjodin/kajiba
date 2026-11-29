@@ -184,14 +184,18 @@
     return said.map((id) => controls[id][0] + ' ' + textOf(controls[id][1], settings[id])).join(', ');
   }
 
-  // ---- presets: a preset's effects get ids of the song's own. Gives { song, effects }.
+  // ---- presets
+
+  // A preset's effects with ids of the song's own, to take the place of a strip's. One of the same kind in the same place
+  // keeps its id, and so its curves. Gives { song, effects }.
 
   function taken(song, strip, effects) {
     if (effects.length > MOST.effects) throw new Error(TOO_MANY.one);
     if (countOf(song) - effectsOf(song, strip).length + effects.length > MOST.allEffects) throw new Error(TOO_MANY.all);
-    if (!effects.length) return { song, effects };
-    const first = newId(song, effects.length);
-    return { song: { ...song, nextId: first + effects.length }, effects: effects.map((one, i) => ({ ...one, id: first + i })) };
+    const old = effectsOf(song, strip), isKept = (one, i) => i < old.length && old[i].type === one.type, count = effects.filter((one, i) => !isKept(one, i)).length;
+    let nextId = count ? newId(song, count) : song.nextId;
+    const made = effects.map((one, i) => ({ ...one, id: isKept(one, i) ? old[i].id : nextId++ }));
+    return { song: count ? { ...song, nextId } : song, effects: made };
   }
 
   const api = { EFFECTS, TYPES, LIMITER, RETURNS, TOO_MANY, usual, stripsOf, wayOfStrip, stripOf, effectsOf, wayOfEffect, typeOf, countOf, add, remove, move, setOn, shown, saidOf, taken };

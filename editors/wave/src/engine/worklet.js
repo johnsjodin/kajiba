@@ -20,7 +20,7 @@ class WaveEngine extends AudioWorkletProcessor {
     this.blocks = 0;
     this.toldBroken = false;
     this.turn = 0; // which play message what it reports is about
-    this.watched = { place: -1, id: 0 }; // the effect whose work is reported: its strip's place, and its id
+    this.watched = { place: -1, id: 0, choice: 0 }; // the effect whose work is reported: its strip's place, its id, and which message said so
     this.tap = null; // what is played, kept for the test that compares it with Render
     EngineRender.warmUp(sampleRate);
     this.engine = new EngineCore.Engine(sampleRate);
@@ -50,7 +50,7 @@ class WaveEngine extends AudioWorkletProcessor {
       case 'silence': engine.silence(); break;
       case 'on': engine.liveOn(message.track, message.id, message.key, message.strength); break;
       case 'off': engine.liveOff(message.track, message.id); break;
-      case 'watch': this.watched = { place: message.place, id: message.id }; break;
+      case 'watch': this.watched = { place: message.place, id: message.id, choice: message.choice }; break;
       default: throw new Error('no such message: ' + message.type);
     }
   }
@@ -59,7 +59,7 @@ class WaveEngine extends AudioWorkletProcessor {
   listStrips() {
     const { tracks, returns, master } = this.engine;
     this.strips = [...tracks, returns.reverb, returns.delay, master];
-    this.at = { type: 'at', playing: false, turn: 0, round: false, tick: 0, frame: 0, failures: 0, peaks: new Float32Array(this.strips.length), sides: new Float32Array(2 * this.strips.length), down: 0 };
+    this.at = { type: 'at', playing: false, turn: 0, round: false, tick: 0, frame: 0, failures: 0, peaks: new Float32Array(this.strips.length), sides: new Float32Array(2 * this.strips.length), down: 0, choice: 0 };
   }
 
   process(inputs, outputs) {
@@ -82,7 +82,7 @@ class WaveEngine extends AudioWorkletProcessor {
 
   // `frame` is the context's time (in samples) at which `tick` is played. `peaks` are the strips' highest, and `sides` those of the
   // left and the right, after each other. For Master, which is last, those are after the limiter. `down` is how many dB the
-  // effect that is watched turns down. (The browser copies the message.)
+  // effect that is watched turns down, and `choice` which watch message that is about. (The browser copies the message.)
   report() {
     const { engine, strips, at } = this;
     this.blocks = 0;
@@ -96,7 +96,8 @@ class WaveEngine extends AudioWorkletProcessor {
     at.sides[2 * strips.length - 2] = engine.outL;
     at.sides[2 * strips.length - 1] = engine.outR;
     engine.outL = engine.outR = 0;
-    const { place, id } = this.watched;
+    const { place, id, choice } = this.watched;
+    at.choice = choice;
     at.down = id === 'limiter' ? (engine.limiting ? engine.limiter.reduction : 0) : place >= 0 && place < strips.length ? strips[place].downOf(id) : 0;
     at.playing = engine.playing;
     at.turn = this.turn;

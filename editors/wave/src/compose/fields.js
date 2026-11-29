@@ -1,7 +1,7 @@
 // Compose's boxes: what they say about the song, and what typing in them does to it. A name follows as one
 // types. A number is used when Enter is pressed or the box is left, and at each step with Up and Down: what
 // one types on the way to 165 is not a tempo. Either way it is one undo step.
-/* global WaveApp, WaveSong, WaveParts, WaveLanes, EngineScore */
+/* global WaveApp, WaveSong, WaveLanes, EngineScore */
 (function () {
   'use strict';
 
@@ -169,12 +169,6 @@
     set('btn-order-later', at().place !== null && at().place < order.length - 1);
     set('btn-record', true);
     $('btn-record').setAttribute('aria-pressed', String(App.isRecording()));
-    const silent = WaveSong.silent(song()), missing = WaveParts.missingInSong(song(), state.work.sounds);
-    const notes = [silent.length ? 'Not heard (mute and solo): ' + WaveSong.fewNames(silent) : '', missing ? 'No sound: ' + missing : ''].filter(Boolean);
-    write($('render-note'), notes.join('. ') || 'All tracks are heard.');
-    titled($('render-note'), silent.join(', '));
-    $('render-what').options[0].disabled = !order.length;
-    if (!order.length) $('render-what').value = 'pattern';
   }
 
   Object.assign(App, { numberBox, nameField, takeTyped, showPlace, showFields, setRows });

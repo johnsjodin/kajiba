@@ -16,6 +16,7 @@
     modeEdit: { keys: ['F2'], does: 'Edit: cut and change one sound' },
     modeCompose: { keys: ['F3'], does: 'Compose: write the notes of a song' },
     modeSound: { keys: ['F4'], does: 'Sound: shape the sound of a track' },
+    modeMix: { keys: ['F5'], does: 'Mix: the volumes, the effects and Render' },
     playSong: { keys: ['Ctrl+Space'], does: 'Play or stop the song, or the pattern with Loop pattern on' },
   };
 
@@ -105,13 +106,27 @@
     closeMenu: { keys: ['Escape'], does: 'Close a menu, take back what a knob or a slider is being turned to, or silence everything that sounds' },
   };
 
-  const TABLES = { edit: WAVE_KEYS, compose: COMPOSE_KEYS, sound: SOUND_KEYS };
+  // In Mix the same, where the next track is the next strip.
+  const MIX_KEYS = {
+    ...EVERYWHERE,
+    play: COMPOSE_KEYS.play,
+    playStart: COMPOSE_KEYS.playStart,
+    octaveDown: COMPOSE_KEYS.octaveDown,
+    octaveUp: COMPOSE_KEYS.octaveUp,
+    nextTrack: { ...COMPOSE_KEYS.nextTrack, does: 'The next strip' },
+    previousTrack: { ...COMPOSE_KEYS.previousTrack, does: 'The strip before' },
+    closeMenu: SOUND_KEYS.closeMenu,
+  };
+
+  const TABLES = { edit: WAVE_KEYS, compose: COMPOSE_KEYS, sound: SOUND_KEYS, mix: MIX_KEYS };
 
   // The buttons whose hover text names a shortcut, and the action it is.
   const BUTTONS = {
     'mode-edit': 'modeEdit',
     'mode-compose': 'modeCompose',
     'mode-sound': 'modeSound',
+    'mode-mix': 'modeMix',
+    'btn-render': 'export',
     'btn-previous-track': 'previousTrack',
     'btn-next-track': 'nextTrack',
     'btn-keys-lower': 'octaveDown',
@@ -141,7 +156,7 @@
     'btn-zoom-fit': 'zoomAll',
   };
 
-  const api = { WAVE_KEYS, COMPOSE_KEYS, SOUND_KEYS, TABLES, BUTTONS };
+  const api = { WAVE_KEYS, COMPOSE_KEYS, SOUND_KEYS, MIX_KEYS, TABLES, BUTTONS };
   root.WaveKeys = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
