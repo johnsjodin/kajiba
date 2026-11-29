@@ -5,7 +5,7 @@
   'use strict';
 
   const App = WaveApp;
-  const { $, state, setStatus, song, at, step, length, track, isKit, notes, drawnNotes, keyName, counted, visit, keepChange, changeNotes, tryNotes, nudgeNotes, onSlide, toggleSong, playStart, silence, record, setRows, wideLane, setLow, numberBox,
+  const { $, state, setStatus, song, at, step, length, track, isKit, notes, drawnNotes, keyName, counted, visit, keepChange, changeNotes, tryNotes, nudgeNotes, onSlide, dropSlide, toggleSong, playStart, silence, record, setRows, wideLane, setLow, numberBox,
     rowAt, headY, noteLength, cancelDrag } = App;
   const { PPQ } = EngineScore;
 
@@ -109,8 +109,8 @@
     }
     const copied = clip.kit ? WaveCompose.carried(clip.notes, clip.pads, padIds(), clip.track === at().track) : clip.notes;
     const left = clip.notes.length - copied.length;
-    if (!copied.length) setStatus('This drum kit does not have those sounds.', true);
-    else if (changeNotes('Paste', (list) => WaveNotes.paste(list, copied, rowAt(), length()))) setStatus('Pasted ' + counted(at().chosen.length) + (left ? ', but not ' + counted(left) + ' on sounds this kit does not have' : ''), left > 0);
+    if (!copied.length) setStatus('This drum kit does not have those drums.', true);
+    else if (changeNotes('Paste', (list) => WaveNotes.paste(list, copied, rowAt(), length()))) setStatus('Pasted ' + counted(at().chosen.length) + (left ? ', but not ' + counted(left) + ' on drums this kit does not have' : ''), left > 0);
     else setStatus('There is no room for what was copied after the playhead.', true);
   }
 
@@ -118,7 +118,7 @@
     App.releaseKeys();
     if (isKit()) {
       const pads = padIds().length, { firstPad } = at(), next = WaveTyping.firstNext(firstPad, way, pads);
-      setStatus(next === firstPad ? 'The keys from Z already play ' + (way > 0 ? 'the last' : 'the first') + ' sounds of this kit' : 'Z now plays ' + keyName(next) + ', and the keys after it the sounds after that');
+      setStatus(next === firstPad ? 'The keys from Z already play ' + (way > 0 ? 'the last' : 'the first') + ' drums of this kit' : 'Z now plays ' + keyName(next) + ', and the keys after it the drums after that');
       visit({ firstPad: next });
       return;
     }
@@ -135,7 +135,7 @@
 
   // Lets go of one thing at a time, and at last of all that sounds.
   function escape() {
-    if (closeNoteBox() || cancelDrag()) return;
+    if (dropSlide() || closeNoteBox() || cancelDrag()) return;
     if (at().chosen.length) visit({ chosen: [] });
     else silence();
   }
@@ -266,9 +266,7 @@
   function leaveCompose() {
     cancelDrag();
     closeNoteBox();
-    App.endTake();
-    App.endTurn(true);
-    keepChange();
+    App.finish();
     App.releaseAll();
   }
 

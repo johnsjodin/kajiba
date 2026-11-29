@@ -30,9 +30,9 @@
     icon.className = 'ic ' + ICONS[t.kind];
     cutName(name.children[0], t.name);
     const silent = WaveParts.missing(t, state.work.sounds);
-    write(name.children[1], silent ? 'No sound' : WaveSong.KINDS[t.kind]);
+    write(name.children[1], WaveParts.missingLabel(t, state.work.sounds) || WaveSong.KINDS[t.kind]);
     li.classList.toggle('silent', !!silent);
-    titled(pick, (silent ? silent + '. ' : '') + t.name + ': click to choose it, play it and make its lane the wide one');
+    titled(pick, (silent ? silent + '. ' : '') + t.name + ' (' + WaveSong.KINDS[t.kind].toLowerCase() + '): click to choose it, play it and make its lane the wide one');
     choose(li, pick, isChosen);
     li.style.setProperty('--track', `var(--track-${t.colour})`);
     li.classList.toggle('unshown', !t.visible);

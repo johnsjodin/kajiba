@@ -198,6 +198,9 @@ test('the keys begin with the first drum of a kit that is chosen, and never with
   const first = (song1, at, change) => Compose.settle(song1, at, change).firstPad;
   const at = Compose.settle(s, undefined, { track: id, firstPad: 24 });
   assert.deepEqual([at.firstPad, first(s, at, { tick: 5 }), first(s, at, { track: 1 })], [24, 24, 0]);
+  // They go along with a drum that is chosen, when they do not play it already.
+  assert.deepEqual([first(s, at, { key: 30 }), first(s, at, { key: 3 }), first(s, at, { key: 3, firstPad: 12 })], [24, 0, 12]);
+  assert.ok(Typing.labelOfPad(30, first(s, { ...at, firstPad: 0 }, { key: 30 })));
   assert.equal(first(s, Compose.settle(s, at, { track: 1 }), { track: id }), 0);
   let few = s;
   for (const pad of Song.padsOf(Song.trackOf(s, id)).slice(20)) few = Song.removePad(few, id, pad.id);
@@ -360,6 +363,10 @@ test('a kit has a column for each pad, side by side, and the one under the mouse
   const all = Lanes.columns([0, 3, 7], 300, 4);
   assert.deepEqual(all.map(({ key, x, width, black }) => [key, x, width, black]), [[0, 4, 100, false], [3, 104, 100, false], [7, 204, 100, false]]);
   assert.deepEqual([0, 4, 103.9, 104, 250, 999].map((x) => Lanes.keyAt(all, x)), [0, 0, 0, 3, 7, 7]);
+  const of = (name, room) => Lanes.linesOf(name, room, (text) => text.length);
+  assert.deepEqual([of('Kick', 8), of('Open hat', 8), of('Open hat', 7), of('Kick 808 deep', 8)], [['Kick'], ['Open hat'], ['Open', 'hat'], ['Kick', '808 deep']]);
+  assert.deepEqual([of('Kick 808_deep_room', 8), of('snare_dry_02.wav', 7), of('snare_dry_02.wav', 1), of('', 5), of('  ', 1)], [['Kick', '808_d…om'], ['snar…av'], ['s'], [''], [' ']]);
+  assert.deepEqual(Lanes.columns([2, 5], 500, 4, 56).map(({ x, width }) => [x, width]), [[4, 56], [60, 56]]);
 });
 
 test('rows, steps and the name of a place', () => {
@@ -386,6 +393,16 @@ test('the same keys play the pads of a kit in order, and all of them can be reac
   assert.deepEqual(['KeyZ', 'KeyP', 'KeyA'].map((c) => Typing.padFor(c, 12, 64)), [12, 40, null]);
   assert.deepEqual([0, 9, 12, 28, 29].map((pad) => Typing.labelOfPad(pad, 0)), ['Z', 'N', 'Q', 'P', '']);
   assert.deepEqual([11, 12, 40, 41].map((pad) => Typing.labelOfPad(pad, 12)), ['', 'Z', 'P', '']);
+  // The keys go on as far as they have to for a drum that is chosen, and no further.
+  for (const count of [1, 10, 29, 30, 64]) {
+    for (let first = 0, last = -1; first !== last; last = first, first = Typing.firstNext(first, 1, count)) {
+      for (let pad = 0; pad < count; pad++) {
+        const now = Typing.firstFor(pad, first, count);
+        assert.ok(Typing.labelOfPad(pad, now), [count, first, pad, now].join());
+        if (Typing.labelOfPad(pad, first)) assert.equal(now, first);
+      }
+    }
+  }
   assert.deepEqual([Typing.firstNext(0, 1, 10), Typing.firstNext(0, 1, 29), Typing.firstNext(0, 1, 30), Typing.firstNext(12, -1, 64), Typing.firstNext(0, -1, 64)], [0, 0, 12, 0, 0]);
   for (let count = 1; count <= 64; count++) {
     const reached = new Set();

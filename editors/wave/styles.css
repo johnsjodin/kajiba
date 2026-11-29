@@ -6,6 +6,7 @@
   --wave: var(--accent);
   --selection: color-mix(in srgb, var(--accent) 22%, transparent);
   --cursor: #ffd166;
+  --select-hover: #27443d; /* a chosen row that is pointed at */
   /* A colour for each track: icons and notes at 3:1 and more against what they lie on, and dark text
      on them at 7:1 (tests/styles.test.js). */
   --track-0: #f2a65a;
@@ -58,6 +59,8 @@ input[type="range"].inline-range { width: 150px; }
 /* The modes, and what plays the song: the same in every mode. Then the mode's own tools. */
 #modebar { display: flex; align-items: center; flex: none; height: 38px; background: var(--panel-2); border-bottom: 1px solid var(--seam); }
 #modes, #modebar .tools { display: flex; align-items: center; height: 100%; }
+#modebar > *, #modebar .tools > * { flex: none; white-space: nowrap; }
+#modebar > .spacer { flex: 1 1 0; }
 #modebar button { height: 37px; background: none; border: 0; }
 #modebar button:hover:not(:disabled) { background: var(--hover); }
 #modebar button.ic-only { width: 38px; margin-right: 1px; } /* two pressed ones are still two */
@@ -75,6 +78,8 @@ input[type="range"].inline-range { width: 150px; }
 #modebar #btn-record[aria-pressed="true"], #modebar #btn-record[aria-pressed="true"]:hover { background: var(--playhead); }
 /* On the accent (or the red) a ring in the accent would not be seen. */
 #modebar [aria-pressed="true"]:focus-visible, #order-list .chosen :focus-visible { outline-color: var(--accent-text); outline-offset: -4px; }
+/* And on one of its own in a ticked box, so there it is outside. */
+:is(#modebar, #instrument) input[type="checkbox"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* As wide with either of its names, so that what comes after it stays where it is. */
 #btn-song-play.ic-text { min-width: 118px; }
 #btn-render { min-width: 76px; }
@@ -169,7 +174,7 @@ main { flex: 1; display: flex; gap: 1px; min-height: 0; background: var(--seam);
 }
 
 #scope, #song-place { padding: 0 14px; color: var(--muted); white-space: nowrap; }
-#song-place { flex: 0 0 240px; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: right; font-variant-numeric: tabular-nums; }
+#modebar > #song-place { flex: 0 1 172px; padding-left: 4px; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: right; font-variant-numeric: tabular-nums; }
 
 .tool {
   padding: 6px 10px 10px;
@@ -242,6 +247,8 @@ footer.error { color: #ff8f8f; }
 .cut > :last-child { flex: none; }
 .list small { color: var(--muted); font-size: 12px; }
 .list li.chosen { background: var(--select); }
+.list li.chosen button:hover { background: var(--select-hover); }
+:is(.list, #pad-list) li.chosen button:hover :is(small, kbd) { color: var(--text); } /* the grey would not read at 7:1 */
 .list li.chosen .ic { color: var(--accent); }
 .list li .ic { color: var(--muted); }
 #track-list li { position: relative; border-top: 1px solid var(--seam); }
@@ -319,8 +326,8 @@ footer.error { color: #ff8f8f; }
 .pad-name input { flex: 1; min-width: 0; }
 #pad-list { flex: 1; }
 #pad-list .pick { height: 34px; padding: 0 10px; }
-#pad-list .pick .name { flex: 2; }
-#pad-list small { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
+#pad-list .pick .name { flex: 0 1 auto; max-width: 62%; }
+#pad-list small { flex: 1; justify-content: flex-end; }
 #pad-list kbd { min-width: 18px; color: var(--muted); font: 600 12px var(--font); text-align: center; }
 #pad-list li.silent small { color: var(--cursor); }
 #pad-list li.moved .name, .zone.moved small { color: var(--cursor); }
@@ -340,7 +347,7 @@ footer.error { color: #ff8f8f; }
 .card.pad-source { flex: 0 0 586px; }
 .card.large { flex: 1.45; }
 .card-head { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; flex: none; }
-.card-head h2 { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 600; }
+.card-head h2 { flex: 1; min-width: 0; margin: 0; overflow: hidden; white-space: nowrap; font-size: 15px; font-weight: 600; }
 .card-head h2::before { color: var(--track); background: var(--track); }
 .tag { color: var(--muted); font-size: 12px; white-space: nowrap; }
 .card-body { display: flex; flex-direction: column; gap: 3px; min-height: 0; padding: 0 14px 10px; }
@@ -349,15 +356,19 @@ footer.error { color: #ff8f8f; }
 .card select { height: 28px; }
 .setting { display: flex; align-items: center; gap: 10px; min-height: 25px; color: var(--muted); }
 .setting .check, .setting b { color: var(--text); }
-.setting-name { flex: none; width: 66px; color: var(--muted); }
+.setting-name { flex: none; width: 70px; color: var(--muted); }
 .setting .thin { flex: 1; }
-.setting .value { flex: none; min-width: 52px; text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
+.setting .value { cursor: pointer; flex: none; min-width: 52px; text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
 .halves { display: grid; grid-template-columns: 1fr; }
 .knobs { display: flex; justify-content: space-around; gap: 6px; }
 .knobs.small { justify-content: flex-start; gap: 14px; }
 .knob { display: flex; flex-direction: column; align-items: center; min-width: 62px; color: var(--muted); font-size: 13px; cursor: ns-resize; touch-action: none; }
 .small .knob { min-width: 56px; }
 .knob svg { display: block; }
+.knob > span { padding: 0 4px; cursor: pointer; }
+.knob > span:hover, .setting .value:hover { text-decoration: underline; }
+.typed { position: fixed; z-index: 4; width: 84px; height: 28px; padding: 0 6px; transform: translate(-50%, -50%); background: var(--field); box-shadow: 0 0 0 1px var(--control-border), 0 4px 12px rgba(0, 0, 0, 0.5); text-align: center; }
+.typed[aria-invalid="true"] { box-shadow: 0 0 0 2px #ff8f8f; }
 .knob path { fill: none; stroke-width: 5; stroke-linecap: round; }
 .knob .whole { stroke: #3a3a3a; }
 .knob .way { stroke: var(--track); }
@@ -378,16 +389,20 @@ footer.error { color: #ff8f8f; }
 .picture .area { fill: var(--track); opacity: 0.16; }
 .picture .sound { fill: var(--track); opacity: 0.75; }
 .picture .left-out { fill: var(--field); opacity: 0.72; }
+.picture .mark { fill: var(--text); font-size: 11px; pointer-events: none; }
+/* Of something that is not heard now. What is written in it is still read. */
+.picture.dim .line { opacity: 0.35; }
+.picture.dim .area { opacity: 0.05; }
 .handle { fill: var(--text); cursor: grab; }
 .handle:active { cursor: grabbing; }
 .drum-parts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 4px; }
 .drum-part { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; background: var(--panel); }
 .drum-part .setting { gap: 6px; }
 .drum-part .setting-name { width: 42px; }
-.drum-part .value { min-width: 40px; }
+.drum-part .value { min-width: 46px; }
 .vowels { display: flex; justify-content: space-between; }
 .vowels button { width: 40px; padding: 0; background: none; border: 0; color: var(--muted); font-size: 17px; font-weight: 700; }
-.vowels button.near { color: var(--track); }
+.vowels button[aria-pressed="true"], .vowels button[aria-pressed="true"]:hover:not(:disabled) { background: none; box-shadow: inset 0 -3px 0 var(--track); color: var(--track); filter: none; }
 .lfo { display: flex; align-items: flex-start; gap: 16px; padding-top: 4px; }
 .lfo-more { flex: 1; min-width: 0; }
 .moves { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; }
@@ -395,7 +410,7 @@ footer.error { color: #ff8f8f; }
 .moves button { height: 26px; padding: 0 7px; }
 .moves button[aria-pressed="true"], .moves button[aria-pressed="true"]:hover:not(:disabled) { background: var(--hover); border-bottom: 2px solid var(--track); color: var(--text); filter: none; }
 .outputs { display: flex; gap: 22px; }
-.meter { height: 5px; margin-top: 8px; background: var(--control-border); }
+.meter { height: 5px; margin: 9px 1px 1px; background: var(--field); box-shadow: 0 0 0 1px var(--control-border); }
 .meter i { display: block; height: 100%; background: var(--track); transform: scaleX(0); transform-origin: left; }
 .sounds { flex: 1; min-width: 0; }
 .used-by { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
@@ -405,37 +420,41 @@ footer.error { color: #ff8f8f; }
 .setting.moved button { margin-left: auto; }
 .card .ic-text { white-space: nowrap; }
 .card-body > .off, .card-body .off { opacity: 0.45; }
-.wave-box { position: relative; flex: none; margin: 4px 0; background: var(--field); overflow: clip; }
+.wave-box { position: relative; flex: none; margin: 4px 0; background: var(--field); overflow: clip; cursor: pointer; touch-action: none; }
 .wave-box .none { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--muted); }
-/* Start and end are taken hold of in the upper half and the loop's lines in the lower, where their names are, so
-   that each can be taken also where they are at the same place. */
-.line { position: absolute; top: 0; left: -6px; width: 12px; height: 50%; cursor: ew-resize; touch-action: none; }
-.line::before { content: ''; position: absolute; left: 5px; width: 2px; height: 200%; background: var(--text); pointer-events: none; }
-.line span { position: absolute; top: 1px; left: 11px; padding: 0 2px; background: var(--field); font-size: 11px; white-space: nowrap; pointer-events: none; }
-.line.flipped span { left: auto; right: 9px; }
+/* Start and end are taken hold of in the upper half and the loop's lines in the lower, where their names are. The
+   nearest one is taken, so that each can be taken also where they lie on each other (WavePoints.taken). */
+.line { position: absolute; top: 0; left: -12px; width: 24px; height: 50%; cursor: ew-resize; touch-action: none; }
+.line::before { content: ''; position: absolute; left: 11px; width: 2px; height: 200%; background: var(--text); box-shadow: 0 0 0 1px var(--field); pointer-events: none; }
+.line span { position: absolute; top: 1px; left: 17px; padding: 0 2px; background: var(--field); font-size: 11px; white-space: nowrap; pointer-events: none; }
+.line.flipped span { left: auto; right: 15px; }
 .line:is(.loopStart, .loopEnd) { top: 50%; }
 .line:is(.loopStart, .loopEnd)::before { top: -100%; background: var(--cursor); }
 .line:is(.loopStart, .loopEnd) span { top: auto; bottom: 1px; }
-.zone-row { display: flex; gap: 4px; }
-.zones { flex: 1; min-width: 0; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
-.zone { flex: 1 0 96px; min-width: 0; height: 38px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; padding: 0 8px; background: var(--panel); border-bottom: 2px solid transparent; line-height: 1.25; }
+/* Three are seen at a time. There is always room for the scrollbar, and each is always as wide. */
+.zones { display: flex; gap: 2px; width: 416px; height: 48px; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
+.zone { flex: none; width: 137px; height: 38px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; padding: 0 8px; background: var(--panel); border-bottom: 2px solid transparent; line-height: 1.25; }
 .zone > span { max-width: 100%; }
 .zone small { color: var(--muted); font-size: 12px; }
 .zone[aria-pressed="true"], .zone[aria-pressed="true"]:hover:not(:disabled) { background: var(--hover); border-bottom-color: var(--track); color: var(--text); filter: none; }
-.zone-row > select { flex: none; width: 116px; height: 38px; }
-.zone-row > button { height: 38px; }
+.setting > #zone-add { flex: none; width: 112px; }
+.setting > #zone-remove { height: 28px; }
 .card .key { width: 72px; padding: 0 4px; }
 .card .setting > .check { margin-right: 10px; }
 #sound-play { display: flex; align-items: center; flex: none; height: 108px; gap: 14px; padding-right: 14px; background: var(--panel); }
-#sound-play > div:first-child { flex: none; width: 240px; }
-#sound-play h2 { color: var(--text); font-weight: 600; }
+#sound-play > div:first-child { flex: none; align-self: stretch; width: 240px; }
+#sound-play .tool-head { padding: 2px 6px 0 0; }
+#sound-play .tool-head button { height: 28px; }
+#sound-play h2 { padding-top: 0; height: auto; color: var(--text); font-weight: 600; }
 #sound-play p { margin: 0; padding: 0 14px; color: var(--muted); font-size: 13px; }
 #sound-keys { flex: 1; min-width: 0; height: 88px; cursor: pointer; touch-action: none; }
-#sound-tiles { flex: 1; min-width: 0; display: grid; gap: 5px; height: 88px; }
+/* As wide with few drums as with many, so that none moves when one is added. */
+#sound-tiles { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 5px; height: 88px; }
+#sound-tiles.dense { grid-template-columns: repeat(15, minmax(0, 1fr)); grid-template-rows: 1fr 1fr; }
 .tile { min-width: 0; height: auto; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; padding: 6px 9px; border: 0; border-top: 3px solid var(--control-border); }
 .tile b { color: var(--muted); }
 .tile > span { max-width: 100%; }
-.tile.chosen { border-top-color: var(--track); background: var(--hover); }
+.tile.chosen { border-top-color: var(--track); box-shadow: inset 0 4px 0 var(--track); background: var(--hover); }
 .tile.lit { background: var(--track); color: var(--on-track); }
 .tile.lit b { color: var(--on-track); }
 .dense .tile { flex-direction: row; align-items: center; justify-content: flex-start; gap: 6px; padding: 0 6px; font-size: 13px; }

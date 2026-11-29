@@ -142,7 +142,7 @@
 
   function drums(data) {
     const pads = listOf(own(data, 'pads')), ids = new Set();
-    if (pads.length > MOST.pads) throw new Error('A drum kit can have ' + MOST.pads + ' pads.');
+    if (pads.length > MOST.pads) throw new Error('A drum kit can have ' + MOST.pads + ' drums.');
     return {
       ...group(data, DRUMS, RANGES.drums),
       pads: pads.map((given) => {

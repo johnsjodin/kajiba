@@ -77,6 +77,14 @@ test('no panel needs scrolling and the header is one row, with each group open i
           for (const el of document.querySelectorAll('header, #toolbar, #viewbar, #transport, #modebar')) {
             if (el.scrollWidth > el.clientWidth + 1) problems.push(`${when}: #${el.id || el.tagName} too wide`);
           }
+          // Text that goes on two lines does not make a row of a fixed height any higher, so its lines are counted.
+          const texts = document.createTreeWalker(document.getElementById('modebar') || document.createElement('div'), NodeFilter.SHOW_TEXT);
+          while (texts.nextNode()) {
+            const range = document.createRange(), { parentElement: el } = texts.currentNode;
+            range.selectNodeContents(texts.currentNode);
+            if (el.closest('select, .unseen') || !el.checkVisibility()) continue;
+            if (new Set([...range.getClientRects()].map((box) => Math.round(box.top))).size > 1) problems.push(`${when}: "${texts.currentNode.data.trim()}" is on more than one line`);
+          }
         };
         const folds = [...document.querySelectorAll('main details')].filter((d) => !d.closest('#menus') && !d.classList.contains('tool-more'));
         for (const d of folds) d.open = false;

@@ -55,6 +55,9 @@
     $('status').classList.toggle('error', !!isError);
   }
 
+  // An error that is there has been read when something else is done.
+  const clearError = () => { if ($('status').classList.contains('error')) setStatus('Ready'); };
+
   // A box one types words in (not a number box): it has a use of its own for most keys.
   const isText = (el) => el instanceof HTMLInputElement && el.type === 'text' && !NumberBox.is(el);
 
@@ -77,15 +80,18 @@
   const write = (el, text) => { if (el.textContent !== text) el.textContent = text; };
   const titled = (el, title) => { if (el.title !== title) el.title = title; };
 
-  // Writes a name that is cut in its middle when it does not fit (.cut in styles.css).
+  // Writes a name that is cut in its middle when it does not fit (.cut in styles.css). Its two parts would be read as
+  // two words, so what it is called is said as that of a picture.
   function cutName(el, name) {
     const [first, last] = WaveSounds.nameParts(name);
     if (!el.children.length) {
       el.classList.add('cut');
+      el.setAttribute('role', 'img');
       el.append(document.createElement('span'), document.createElement('span'));
     }
     write(el.children[0], first);
     write(el.children[1], last);
+    if (el.getAttribute('aria-label') !== name) el.setAttribute('aria-label', name);
   }
 
   const make = (tag, className, props = {}) => Object.assign(document.createElement(tag), { className, ...props });
@@ -101,5 +107,5 @@
     }
   }
 
-  window.WaveApp = { $, UNDO_LIMIT, MENUS, EDITOR, kajiba, newWork, state, pause, bytesOf, project, setStatus, isText, showItems, write, titled, cutName, make, closeMenus };
+  window.WaveApp = { $, UNDO_LIMIT, MENUS, EDITOR, kajiba, newWork, state, pause, bytesOf, project, setStatus, clearError, isText, showItems, write, titled, cutName, make, closeMenus };
 })();

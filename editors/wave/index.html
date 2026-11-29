@@ -473,6 +473,8 @@
     <section class="list grow" title="The kit's drums. Each has a column in Compose, in this order.">
       <div class="tool-head">
         <h2>Drums</h2>
+        <button id="btn-pad-up" class="ic-only ic-arrow-up" title="Move the chosen drum one place up in the list, and to the left in Compose">Move up</button>
+        <button id="btn-pad-down" class="ic-only ic-arrow-down" title="Move the chosen drum one place down in the list, and to the right in Compose">Move down</button>
         <button id="btn-pad-add" class="ic-only ic-plus" title="Add a drum after the chosen one">Add drum</button>
         <button id="btn-pad-copy" class="ic-only ic-copy" title="Make a copy of the chosen drum, to change on its own">Copy drum</button>
         <button id="btn-pad-delete" class="ic-only ic-trash" title="Delete the chosen drum, and its hits in every pattern">Delete drum</button>
@@ -492,7 +494,11 @@
     </section>
     <section id="sound-play" aria-labelledby="sound-play-name">
       <div>
-        <h2 id="sound-play-name">Play</h2>
+        <div class="tool-head">
+          <h2 id="sound-play-name">Play</h2>
+          <button id="btn-keys-lower" class="ic-only ic-caret-left" title="One octave lower (PageDown)">Lower keys</button>
+          <button id="btn-keys-higher" class="ic-only ic-caret-right" title="One octave higher (PageUp)">Higher keys</button>
+        </div>
         <p id="sound-keys-text"></p>
       </div>
       <canvas id="sound-keys" role="img" aria-label="Piano: click a key to hear it" title="Click a key to hear it, and drag over the others"></canvas>

@@ -155,9 +155,10 @@
 
   // A tick box or a group heading that was clicked with the mouse gives the
   // focus up again, so that Space goes back to play/stop; one reached with Tab keeps it. Outside Edit so does
-  // a button, so that Enter and Delete are for the notes (but not in the box with the notes' strength).
+  // a button, a slider and a knob, so that Enter, Delete and Page Up are for the notes and the piano (but not in the box
+  // with the notes' strength).
   const letsGo = (el) => isTickBox(el) || isHeading(el)
-    || (state.mode !== 'edit' && (el instanceof HTMLButtonElement || (el instanceof HTMLInputElement && el.type === 'range')) && !el.closest('#note-box, dialog'));
+    || (state.mode !== 'edit' && el.matches('button, input[type="range"], [role="slider"]') && !el.closest('#note-box, dialog'));
   document.addEventListener('click', (ev) => {
     if (ev.detail > 0) {
       setTimeout(() => {

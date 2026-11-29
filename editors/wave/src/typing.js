@@ -8,6 +8,7 @@
   const UPPER = ['KeyQ', 'Digit2', 'KeyW', 'Digit3', 'KeyE', 'KeyR', 'Digit5', 'KeyT', 'Digit6', 'KeyY', 'Digit7', 'KeyU',
     'KeyI', 'Digit9', 'KeyO', 'Digit0', 'KeyP'];
   const STEPS = new Map([...LOWER.map((code, i) => [code, i]), ...UPPER.map((code, i) => [code, 12 + i])]);
+  const KEYS = STEPS.size; // how many keys there are
   const OCTAVES = [0, 8]; // the lowest and the highest one the row from Z can be
 
   // How many semitones above the lowest key this one is (or which pad in a drum kit), or null.
@@ -35,11 +36,20 @@
   }
   const firstNext = (first, way, count) => {
     const next = first + way * LOWER.length;
-    return next < 0 || next >= count || (way > 0 && count - first <= STEPS.size) ? first : next;
+    return next < 0 || next >= count || (way > 0 && count - first <= KEYS) ? first : next;
   };
+  // Which pad the first key plays when one is chosen, so that a key plays it: the same as now, if it does.
+  function firstFor(pad, first, count) {
+    for (let next = first; ;) {
+      if (labelOfPad(pad, next)) return next;
+      const on = firstNext(next, pad < next ? -1 : 1, count);
+      if (on === next) return next;
+      next = on;
+    }
+  }
   const labelOfPad = (pad, first) => (pad < first ? '' : labelFor(pad - first, -1));
 
-  const api = { stepOf, padFor, firstNext, labelOfPad, keyFor, octaveNext, labelFor, OCTAVES };
+  const api = { stepOf, padFor, firstNext, firstFor, labelOfPad, keyFor, octaveNext, labelFor, KEYS, OCTAVES };
   root.WaveTyping = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

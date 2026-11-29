@@ -45,7 +45,28 @@ test('the other values as text', () => {
   assert.deepEqual(text('pan', -1, -0.321, 0, 1), ['L100', 'L32', 'C', 'R100']);
   assert.deepEqual(text('vowel', 0, 0.5, 1, 3.9, 4), ['A', 'A to E', 'E', 'O to U', 'U']);
   assert.deepEqual([...text('octave', -1, 0, 2), ...text('opening', 1.5), ...text('tune', -3, 3), ...text('detune', 12)], ['-1', '0', '+2', '+1.5 oct', '-3 st', '+3 st', '12 ct']);
-  assert.deepEqual([...text('rate', 0.25, 12), ...text('beats', 1, 0.0625, 4)], ['0.25 Hz', '12 Hz', '1 beat', '0.06 beats', '4 beats']);
+  assert.deepEqual([...text('rate', 0.25, 12), ...text('beats', 1, 0.0625, 4)], ['0.25 Hz', '12 Hz', '1 beat', '0.063 beats', '4 beats']);
+});
+
+test('a value can be typed with its unit, without it, or as it is written', () => {
+  const of = (name, now, ...typed) => typed.map((text) => Knobs.parse(name, text, now));
+  assert.deepEqual(of('stage', 0.05, '70', '70 ms', '0.5 s', '2s', '0,5 s', '11 s', '-1', 'x', '', '5 hz'), [0.07, 0.07, 0.5, 2, 0.5, null, null, null, null, null]);
+  assert.deepEqual(of('stage', 2, '3', '70ms'), [3, 0.07]);
+  assert.deepEqual(of('cutoff', 8000, '500', '5', '1.2k', '1.2 kHz', '440 Hz', '19', '50000'), [500, 5000, 1200, 1200, 440, 19000, null]);
+  assert.deepEqual(of('part', 0.2, '50', '50 %', '.5', '101', '-3'), [0.5, 0.5, 0.005, null, null]);
+  assert.deepEqual(of('pan', 0, 'L32', 'r', 'C', '-40', '40', 'l200'), [-0.32, 1, 0, -0.4, 0.4, null]);
+  assert.deepEqual(of('vowel', 0, 'o', '2.5', '9'), [3, 2.5, null]);
+  assert.deepEqual([...of('volume', -6, '-3', '+2 dB', 'silent', '30'), ...of('rate', 1, '5.5', '5.5 hz'), ...of('unison', 1, '5', '9'), ...of('padTune', 0, '-12', '+7 st')], [-3, 2, -60, null, 5.5, 5.5, 5, null, -12, 7]);
+  assert.deepEqual(['volume', 'pan', 'stage', 'vowel'].map(Knobs.rangeText), ['silent to +12 dB', 'L100 to R100', '0 ms to 10.0 s', 'A to U']);
+  // What is written can always be typed, and gives the same text again.
+  for (const [name, { range: [low, high] }] of Object.entries(Knobs.KNOBS)) {
+    if (name === 'vowel') continue; // between two vowels it is written in words
+    for (let place = 0; place <= 60; place++) {
+      const value = Knobs.valueAt(name, place / 60), text = Knobs.textOf(name, value), back = Knobs.parse(name, text, value);
+      assert.ok(back !== null && Knobs.textOf(name, back) === text, `${name}: ${value} is written ${text}, which is ${back}`);
+    }
+    assert.ok(low < high);
+  }
 });
 
 test('a value is never longer than there is room for in a knob', () => {

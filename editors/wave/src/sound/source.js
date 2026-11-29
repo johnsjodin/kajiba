@@ -1,13 +1,15 @@
 // The recorded sound of a drum, or of one of a sampler's sounds: which one it is, its wave with the lines for
 // where it starts, ends and loops, and for a sampler which keys play it.
-/* global WaveApp, WaveSong, WaveParts, WavePoints, WaveCurves, WaveLanes, WaveKnobs, Clock */
+/* global WaveApp, WaveSong, WaveParts, WavePoints, WaveCurves, WaveLanes, Clock */
 (function () {
   'use strict';
 
   const App = WaveApp;
-  const { state, make, write, titled, cutName, setStatus, song, at, track, visit, changeSong, tryChange, keepChange, onSlide, pad, chosen, onShow, draggable, stepOf, shape, attr, settingRow: row, slider, tick } = App;
+  const { state, make, write, titled, cutName, setStatus, arrows, reveal, song, at, track, visit, changeSong, tryChange, keepChange, pad, chosen, onShow, draggable, shape, attr, settingRow: row, press, slider, sliderOf, tick } = App;
 
   const OPEN = 'open'; // the choice that opens a file
+  const NONE = { id: 0, name: 'no sound' };
+  const NEAR = 12; // how near one of the lines is taken, and does not go to the pointer (px)
 
   const LINES = {
     start: ['Start', 'Where it starts'],
@@ -38,15 +40,16 @@
 
   // ---------- which sound ----------
 
-  // A list of the project's sounds. `pick` is given the one that is picked, also when it is opened from a file,
-  // and what was chosen when the list was used.
-  function soundList(id, label, title, first, value, pick) {
-    const list = make('select', 'sounds', { id, title });
+  // A list of the project's sounds. `first` is what it says when none of them is picked. With `canBeNone` one can pick
+  // that too. `pick` is given the one that is picked (or NONE), also when it is opened from a file, and what was
+  // chosen when the list was used.
+  function soundList({ id, label, title, first, canBeNone = false }, value, pick) {
+    const list = make('select', 'sounds', { id });
     list.setAttribute('aria-label', label);
     let listed = '';
     list.addEventListener('change', async () => {
       const where = chosen(), { value: picked } = list;
-      const sound = picked === OPEN ? await App.openSound('Choose a sound') : soundById(Number(picked));
+      const sound = picked === OPEN ? await App.openSound('Choose a sound') : Number(picked) === NONE.id ? NONE : soundById(Number(picked));
       if (sound) pick(sound, where);
       App.showCompose();
     });
@@ -55,11 +58,13 @@
       if (now !== listed) {
         listed = now;
         const none = new Option(first, '');
-        none.disabled = true; // it says what the list is for
-        list.replaceChildren(none, ...sounds.map((one) => new Option(one.name, String(one.id))), new Option('Open a file...', OPEN));
+        none.disabled = true; // it says what the list is for, or that its sound is not here
+        none.hidden = canBeNone;
+        list.replaceChildren(none, ...(canBeNone ? [new Option('No sound', String(NONE.id))] : []), ...sounds.map((one) => new Option(one.name, String(one.id))), new Option('Open a file...', OPEN));
       }
-      const id = String(value());
-      list.value = [...list.options].some((one) => one.value === id) ? id : '';
+      const now1 = String(value());
+      list.value = [...list.options].some((one) => one.value === now1) ? now1 : '';
+      titled(list, (list.value ? list.selectedOptions[0].text + '. ' : '') + title);
       list.disabled = state.busy;
     });
     return list;
@@ -72,7 +77,8 @@
   };
 
   function picker(kind) {
-    const list = soundList(kind + '-sound', 'Sound', 'Which of the project\'s sounds it plays. Or open a file to add one', 'Choose a sound', () => { const clip = PARTS[kind].clip(); return clip ? clip.sound : 0; },
+    const ofPad = kind === 'pad', title = 'Which of the project\'s sounds it plays. Or open a file to add one';
+    const list = soundList({ id: kind + '-sound', label: 'Sound', title, first: ofPad ? 'Its sound is not here' : 'Choose a sound', canBeNone: ofPad }, () => { const clip = PARTS[kind].clip(); return clip ? clip.sound : 0; },
       (sound, where) => { if (changeSong('Choose sound', (s) => PARTS[kind].setSound(s, where, sound.id))) setStatus('It plays ' + sound.name + ' now'); });
     const edit = button(kind + '-edit', 'scissors', 'Edit sound', 'Open this sound in Edit. The song can go on playing. What you change is heard wherever the sound is used', () => {
       const sound = soundOfPart(kind);
@@ -99,28 +105,38 @@
     box.style.height = height + 'px';
     const places = () => WavePoints.placesOf(PARTS[kind].clip(), soundOfPart(kind).doc.chs[0].length);
     const label = (name) => 'Move ' + LINES[name][0].toLowerCase();
+    const seen = (name) => !name.startsWith('loop') || PARTS[kind].clip().loop.on;
+
+    // A press takes the nearest line: in the lower half the nearest of the loop's, when there are any. One that is
+    // further away goes to the pointer.
+    draggable(box, (ev, where) => {
+      const sound = soundOfPart(kind);
+      if (!sound || !sound.doc) return null;
+      const size = sound.doc.chs[0].length, { left, top } = box.getBoundingClientRect(), now = places();
+      const shown = names.filter(seen), loops = shown.filter((name) => name.startsWith('loop'));
+      const here = ev.clientY - top > height / 2 && loops.length ? loops : shown.filter((name) => !loops.includes(name));
+      const pressed = ev.clientX - left, line = WavePoints.taken(here.map((name) => [name, (now[name] / size) * width]), pressed, width, NEAR);
+      const go = () => tryChange(label(line.name), placed(kind, where, line.name, Math.round((Math.min(width, Math.max(0, line.x)) / width) * size), size));
+      if (line.x === pressed) go();
+      return (dx) => {
+        line.x += dx;
+        go();
+      };
+    });
+    svg.append(shape('title'));
+    svg.lastChild.textContent = 'Click to move the nearest line here' + (names.includes('loopStart') ? ': Start and End in the upper half, and those of the loop in the lower' : '');
+
     const lines = new Map(names.map((name) => {
       const [called, does] = LINES[name], line = make('div', 'line ' + name, { id: kind + '-' + name, tabIndex: 0 });
       line.append(make('span', '', { textContent: called }));
       line.setAttribute('role', 'slider');
-      line.setAttribute('aria-label', called);
-      draggable(line, (_, where) => {
-        const sound = soundOfPart(kind);
-        if (!sound || !sound.doc) return null;
-        const size = sound.doc.chs[0].length;
-        let x = (places()[name] / size) * width;
-        return (dx) => {
-          x += dx;
-          tryChange(label(name), placed(kind, where, name, Math.round((Math.min(width, Math.max(0, x)) / width) * size), size));
-        };
-      });
       line.addEventListener('keydown', (ev) => {
-        const way = { ArrowLeft: -1, ArrowRight: 1, PageDown: -20, PageUp: 20 }[ev.key], sound = soundOfPart(kind);
+        const way = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -20, PageUp: 20, Home: -Infinity, End: Infinity }[ev.key], sound = soundOfPart(kind);
         if (!way || ev.ctrlKey || ev.altKey || !sound || !sound.doc) return;
         ev.preventDefault();
         ev.stopPropagation();
         const size = sound.doc.chs[0].length, step = ev.shiftKey ? 1 : Math.max(1, Math.round(size / width));
-        tryChange(label(name), placed(kind, chosen(), name, places()[name] + way * step, size));
+        tryChange(label(name), placed(kind, chosen(), name, Math.max(0, Math.min(size, places()[name] + way * step)), size));
       });
       line.addEventListener('keyup', keepChange);
       line.addEventListener('blur', keepChange);
@@ -134,7 +150,7 @@
       svg.hidden = !doc;
       svg.style.visibility = doc ? '' : 'hidden';
       write(none, !clip || !clip.sound ? 'No sound yet: choose one above.' : 'Its sound is not here. Choose another one above.');
-      for (const [name, { line }] of lines) line.hidden = !doc || (name.startsWith('loop') && !clip.loop.on);
+      for (const [name, { line }] of lines) line.hidden = !doc || !seen(name);
       if (!doc) return;
       if (drawn !== doc) {
         drawn = doc;
@@ -150,11 +166,12 @@
         const text = Clock.format(now[name], doc.sr), left = xOf(now[name]);
         line.style.transform = `translateX(${Math.max(1, Math.min(width - 1, left))}px)`; // all of it is seen
         line.classList.toggle('flipped', left > width - 70);
+        attr(line, 'aria-label', LINES[name][0] + ' of ' + (kind === 'pad' ? pad().name : sound.name));
         attr(line, 'aria-valuemin', '0');
         attr(line, 'aria-valuemax', String(size));
         attr(line, 'aria-valuenow', String(now[name]));
         attr(line, 'aria-valuetext', text);
-        titled(line, `${does}: ${text}. Drag it, or use Left and Right (with Shift one sample at a time)`);
+        titled(line, `${does}: ${text}. Drag it, click where it should be, or use the arrows (with Shift one sample at a time)`);
       }
     });
     return box;
@@ -206,10 +223,13 @@
   const zones = () => WaveParts.zonesOf(track());
   const keysOf = ({ low, high }) => WaveLanes.nameOf(low) + ' to ' + WaveLanes.nameOf(high);
 
-  // The sampler's sounds, each a button over its keys.
-  function zoneRow() {
-    const el = row('zone-row'), list = make('div', 'zones', { title: 'The sampler\'s sounds, each over its own keys. Click one to change it' });
-    const add = soundList('zone-add', 'Add sound', 'Add another sound. It takes half of the keys of the one that is chosen', 'Add sound', () => '', (sound, where) => {
+  // The sampler's sounds, each a button that says its keys, and what adds and removes one.
+  function zoneParts() {
+    const list = make('div', 'zones', { title: 'The sampler\'s sounds, each over its own keys. Click one to change it' });
+    list.setAttribute('role', 'group');
+    list.setAttribute('aria-label', 'The sampler\'s sounds');
+    arrows(list, '.zone');
+    const add = soundList({ id: 'zone-add', label: 'Add sound', title: 'Add another sound, which plays higher keys than the chosen one. Then choose its root', first: 'Add sound' }, () => '', (sound, where) => {
       let made = null;
       if (changeSong('Add sound', (s) => (made = WaveParts.addZone(s, where.track, sound.id, where.zone)).song)) {
         visit({ zone: made.place });
@@ -221,7 +241,6 @@
       const { track: id, zone } = chosen();
       if (changeSong('Remove sound', (s) => WaveParts.removeZone(s, id, zone))) setStatus('Took it out of the sampler. The sound is still in the project');
     });
-    el.append(list, add, remove);
     list.addEventListener('wheel', (ev) => {
       ev.preventDefault();
       list.scrollLeft += ev.deltaX || ev.deltaY;
@@ -237,23 +256,32 @@
         const sound = soundById(zone.sound), name = sound ? sound.name : 'No sound';
         cutName(one.children[0], name);
         write(one.children[1], keysOf(zone));
-        one.setAttribute('aria-pressed', String(id === at().zone));
+        press(one, id === at().zone);
+        one.classList.toggle('chosen', id === at().zone);
         titled(one, name + ', over ' + keysOf(zone) + (zone.moved ? '. An edit moved its lines: look at them' : ''));
         one.classList.toggle('moved', zone.moved);
       });
+      reveal(list, [at().track, at().zone, zones().length].join());
       remove.disabled = !zones().length || state.busy;
       add.disabled = !zones().length || state.busy;
     });
-    return el;
+    return { list, add, remove };
   }
 
-  // A list of all the keys there are.
+  // A list of all the keys there are. `set` gives { song, place }: where the sound is then.
   function keyList(id, name, title, value, set) {
     const label = make('label', '', { title }), list = make('select', 'key', { id });
     list.append(...Array.from({ length: 128 }, (_, key) => new Option(WaveLanes.nameOf(key), String(key))));
     list.addEventListener('change', () => {
-      const where = chosen();
-      changeSong(name, (s) => set(s, where, Number(list.value)));
+      const where = chosen(), key = Number(list.value);
+      let place = where.zone;
+      if (changeSong(name, (s) => {
+        const made = set(s, where, key);
+        place = made.place;
+        return made.song;
+      })) visit({ zone: place });
+      const now = value(zones()[place]);
+      if (now !== key) setStatus(`${name} cannot be ${WaveLanes.nameOf(key)}: every sound keeps at least one key, so it is ${WaveLanes.nameOf(now)}`);
       App.showCompose();
     });
     label.append(name + ' ', list);
@@ -264,45 +292,31 @@
     return label;
   }
 
-  // How long the end of the loop takes to turn into its start, in seconds here and in the sound's samples in the song.
-  function fadeSlider() {
-    const label = make('label', 'setting', { title: 'Crossfade: blends the end of the loop into what comes before its start, so that the seam is not heard' });
-    const box = make('input', 'thin', { id: 'zone-fade', type: 'range', min: 0, max: 1000, step: 5 }), text = make('span', 'value');
-    const rate = () => { const sound = soundOfPart('zone'); return sound && sound.doc ? sound.doc.sr : 44100; };
-    label.append(make('span', 'setting-name', { textContent: 'Crossfade' }), box, text);
-    function set(seconds) {
-      const fade = Math.round(seconds * rate()), { track: id, zone } = chosen();
-      tryChange('Crossfade', (s) => WaveParts.changeZone(s, id, zone, (one) => ({ loop: { ...one.loop, fade } })));
-    }
-    onSlide(box, () => set(WaveKnobs.valueAt('fade', Number(box.value) / 1000)));
-    // Near 0 the slider's own steps are less than a sample.
-    box.addEventListener('keydown', (ev) => {
-      const way = stepOf(ev);
-      if (!way) return;
-      ev.preventDefault();
-      set(WaveKnobs.stepped('fade', zones()[at().zone].loop.fade / rate(), way, ev.key.startsWith('Page')));
-    });
-    box.addEventListener('keyup', keepChange);
-    onShow(() => {
-      const zone = zones()[at().zone], seconds = zone ? zone.loop.fade / rate() : 0;
-      box.disabled = !zone || !zone.loop.on;
-      box.value = String(Math.round(WaveKnobs.placeOf('fade', seconds) * 1000));
-      write(text, WaveKnobs.textOf('fade', seconds));
-      attr(box, 'aria-valuetext', text.textContent);
-    });
-    return label;
-  }
+  // How long the end of the loop takes to turn into its start: in seconds here, and in the sound's samples in the song.
+  const rateOf = (zone) => { const sound = soundById(zone.sound); return sound && sound.doc ? sound.doc.sr : 44100; };
+  const FADE = {
+    id: 'zone-fade', name: 'Crossfade', knob: 'fade', does: 'Blends the end of the loop into what comes before its start, so that the seam is not heard',
+    called: () => 'Crossfade, Source of ' + track().name,
+    now: () => { const zone = zones()[at().zone]; return zone && zone.loop.fade / rateOf(zone); },
+    usual: () => 0,
+    isOff: () => !zones()[at().zone].loop.on,
+    put: (change, where, seconds) => change('Crossfade', (s) => {
+      const zone = WaveParts.zonesOf(WaveSong.trackOf(s, where.track))[where.zone], fade = zone && Math.round(seconds * rateOf(zone));
+      return !zone || zone.loop.fade === fade ? s : WaveParts.changeZone(s, where.track, where.zone, ({ loop }) => ({ loop: { ...loop, fade } }));
+    }),
+  };
 
   function samplerSource() {
-    const edge = (side) => (s, where, key) => WaveParts.setEdge(s, where.track, where.zone, side, key);
+    const edge = (side) => (s, where, key) => ({ song: WaveParts.setEdge(s, where.track, where.zone, side, key), place: where.zone });
+    const { list, add, remove } = zoneParts();
     const settings = row('',
-      row('setting', tick('zone', 'loop.on'), tick('zone', 'reverse')),
-      row('setting', keyList('zone-root', 'Root', 'The key that plays the sound as it is', (zone) => zone.root, (s, where, root) => WaveParts.changeZone(s, where.track, where.zone, () => ({ root }))),
+      row('setting', tick('zone', 'loop.on'), tick('zone', 'reverse'), make('span', 'spacer'), add, remove),
+      row('setting', keyList('zone-root', 'Root', 'The key that plays the sound as it is. Until you set From or to, each key plays the sound with the nearest root', (zone) => zone.root, (s, where, root) => WaveParts.setRoot(s, where.track, where.zone, root)),
         keyList('zone-low', 'From', 'The lowest key that plays this sound. The sound beside it follows', (zone) => zone.low, edge('low')),
         keyList('zone-high', 'to', 'The highest key that plays this sound. The sound beside it follows', (zone) => zone.high, edge('high'))),
-      row('halves', fadeSlider(), slider('zone', 'level'), slider('zone', 'tune')));
+      row('halves', sliderOf(FADE), slider('zone', 'level'), slider('zone', 'tune')));
     onShow(() => { settings.inert = !zones().length; settings.classList.toggle('off', !zones().length); });
-    return [zoneRow(), picker('zone'), wave('zone', 416, 86, ['loopStart', 'loopEnd', 'start', 'end']), settings, usedBy('zone'), movedNote('zone')];
+    return [list, picker('zone'), wave('zone', 416, 78, ['loopStart', 'loopEnd', 'start', 'end']), settings, usedBy('zone'), movedNote('zone')];
   }
 
   Object.assign(App, { soundSource, samplerSource, soundById });

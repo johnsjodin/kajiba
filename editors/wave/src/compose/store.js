@@ -5,10 +5,11 @@
   'use strict';
 
   const App = WaveApp;
-  const { state, setStatus, workChanged } = App;
+  const { state, setStatus, clearError, workChanged } = App;
   const { PPQ } = EngineScore;
+  const QUIET = 500; // a turn of the wheel, or a click that may be the first of two, is done when it has been still for this long (ms)
 
-  let trying = null; // a change that is going on, such as a drag: { label, before }
+  let trying = null; // a change that is going on, such as a drag: { key, before }
 
   const song = () => state.work.song;
   const at = () => {
@@ -44,22 +45,38 @@
     if (!all && (App.isTurning() || sliding)) return;
     era++;
     App.endTurn(true);
+    App.endTyped(true);
     keepChange();
   }
 
-  // Uses a slider. Once something else has ended what it did, the mouse does no more with it until it comes up.
+  // Uses a slider. `keep` is what is done when it is let go. Once something else has ended what it did, the mouse does
+  // no more with it until it comes up.
   let sliding = false;
-  function onSlide(box, use) {
+  function onSlide(box, use, keep = keepChange) {
     let began = null;
-    box.addEventListener('pointerdown', () => { began = era; sliding = true; });
+    box.addEventListener('pointerdown', () => { began = era; sliding = true; clearTimeout(soon); });
     box.addEventListener('input', () => {
       if (began === null || began === era) use();
       else App.showCompose(); // it shows what the value is
     });
-    box.addEventListener('change', keepChange);
-    const end = () => { began = null; sliding = false; };
+    box.addEventListener('change', keep);
+    const end = () => {
+      if (began !== null) keep();
+      began = null;
+      sliding = false;
+    };
     window.addEventListener('pointerup', end);
     window.addEventListener('pointercancel', end);
+  }
+
+  // Takes back what a slider has done since the mouse took it. Gives whether it had.
+  function dropSlide() {
+    if (!sliding) return false;
+    sliding = false;
+    era++;
+    dropChange();
+    App.showCompose();
+    return true;
   }
 
   // Puts a song (and where one is in it) in place. This is no undo step.
@@ -103,21 +120,25 @@
       return false;
     }
     if (next === before.song) return false;
+    clearError(); // not one that this change leads to
     put(next, change);
     keepStep(before);
     return true;
   }
 
   // The same for a change that goes on for a while (a drag, a slider, a recording, typing a name): every
-  // try with the same label is one undo step, which is made when keepChange() is called.
-  function tryChange(label, fn, change) {
+  // try with the same key is one undo step, which is made when keepChange() is called.
+  function tryChange(label, fn, change, key = label) {
     if (state.busy) return;
-    if (!trying || trying.label !== label) {
+    const first = !trying || trying.key !== key;
+    if (first) {
       keepChange();
-      trying = { label, before: { song: song(), at: at() } };
+      trying = { key, before: { song: song(), at: at() } };
     }
     try {
-      put(fn(song(), trying.before.song), change);
+      const next = fn(song(), trying.before.song);
+      if (first && next !== song()) clearError();
+      put(next, change);
     } catch (err) {
       refused(label, err);
     }
@@ -130,9 +151,17 @@
     if (song() !== before.song) keepStep(before);
   }
 
-  // Takes back what has been tried.
-  function dropChange() {
-    if (!trying) return;
+  // The same when nothing more has been done with it for a while.
+  let soon = 0;
+  function keepSoon() {
+    const mine = trying;
+    clearTimeout(soon);
+    soon = setTimeout(() => { if (trying === mine) keepChange(); }, QUIET);
+  }
+
+  // Takes back what has been tried (with `key`, if that is given).
+  function dropChange(key = null) {
+    if (!trying || (key !== null && trying.key !== key)) return;
     const { before } = trying;
     trying = null;
     put(before.song, { chosen: before.at.chosen });
@@ -184,11 +213,11 @@
     const moved = History[way](state.work.songHistory, { song: song(), at: at() });
     if (!moved) return false;
     state.work.songHistory = moved.history;
-    const { pattern: p, track: t } = moved.step.at;
-    put(moved.step.song, { pattern: p, track: t, chosen: [] });
+    const { pattern: p, track: t, zone } = moved.step.at;
+    put(moved.step.song, { pattern: p, track: t, zone, chosen: [] });
     App.updateUi();
     return true;
   }
 
-  Object.assign(App, { song, at, step, pattern, track, length, isKit, noteLength, notes, drawnNotes, keyName, counted, followSound, visit, changeSong, tryChange, keepChange, dropChange, changeNotes, tryNotes, nudgeNotes, finish, onSlide, moveSong });
+  Object.assign(App, { song, at, step, pattern, track, length, isKit, noteLength, notes, drawnNotes, keyName, counted, followSound, visit, changeSong, tryChange, keepChange, keepSoon, dropChange, dropSlide, changeNotes, tryNotes, nudgeNotes, finish, onSlide, moveSong });
 })();

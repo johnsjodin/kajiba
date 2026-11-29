@@ -6,11 +6,10 @@
   'use strict';
 
   const App = WaveApp;
-  const { state, make, write, titled, song, at, track, isKit, changeSong, tryChange, keepChange, dropChange, onSlide } = App;
+  const { $, state, make, write, titled, setStatus, arrows, usedMouse, song, at, track, isKit, changeSong, tryChange, keepChange, keepSoon, dropChange, onSlide } = App;
 
   const PLACES = 1000; // of a slider
   const FULL = 180, FINE = 900; // how far one drags from lowest to highest, and with Shift held (px)
-  const QUIET = 500; // a turn of the wheel is done when it has been still for this long (ms)
 
   // ---------- values ----------
 
@@ -62,16 +61,15 @@
   let drag = null; // { el, id (of the pointer), move }
 
   // `start` is given the pointer and what is chosen, and gives what each move does: move(dx, dy, ev), in px since the
-  // last one.
+  // last one. (Or nothing, when there is nothing to drag.) The keyboard stays where it was: the piano has Page Up.
   function draggable(el, start) {
     el.addEventListener('pointerdown', (ev) => {
       if (ev.button !== 0 || state.busy || drag) return;
+      keepChange();
       const move = start(ev, chosen());
       if (!move) return;
       ev.preventDefault();
-      keepChange();
       el.setPointerCapture(ev.pointerId);
-      if (el.tabIndex >= 0) el.focus();
       drag = { el, id: ev.pointerId, move, x: ev.clientX, y: ev.clientY };
     });
     el.addEventListener('pointermove', (ev) => {
@@ -95,6 +93,70 @@
     return true;
   }
 
+  // ---------- values that are typed ----------
+
+  // One box, over the value it is for. Enter, or going somewhere else, uses what is typed. Escape does not.
+  let typing = null; // { turn (see turns), where, said (what it said at first), back (what had the keyboard) }
+  const box = make('input', 'typed', { id: 'typed-value', type: 'text', autocomplete: 'off', spellcheck: false, hidden: true });
+  $('instrument').append(box);
+
+  function typeValue(turn, over, back) {
+    endTyped(true);
+    if (state.busy || turn.now() === undefined || (turn.isOff && turn.isOff())) return;
+    typing = { turn, where: chosen(), said: WaveKnobs.textOf(turn.knob, turn.now()), back: usedMouse() ? null : back };
+    const { left, top, width, height } = over.getBoundingClientRect();
+    box.style.left = Math.round(left + width / 2) + 'px';
+    box.style.top = Math.round(top + height / 2) + 'px';
+    box.value = typing.said;
+    box.title = turn.name + ': type a value from ' + WaveKnobs.rangeText(turn.knob) + ', and press Enter';
+    box.setAttribute('aria-label', turn.called());
+    box.removeAttribute('aria-invalid');
+    box.hidden = false;
+    box.focus();
+    box.select();
+  }
+
+  // The value that is typed, or null (and then it says what there can be).
+  function typedValue({ turn, said }) {
+    const value = WaveKnobs.parse(turn.knob, box.value, turn.now() === undefined ? turn.usual() : turn.now());
+    if (value === null && box.value !== said) {
+      setStatus(turn.name + ' can be from ' + WaveKnobs.rangeText(turn.knob) + '.', true);
+      box.setAttribute('aria-invalid', 'true');
+    }
+    return value;
+  }
+
+  function endTyped(keep) {
+    if (!typing) return;
+    const mine = typing, changed = box.value !== mine.said, value = keep && changed ? typedValue(mine) : null;
+    typing = null;
+    box.hidden = true;
+    if (value !== null) mine.turn.put(changeSong, mine.where, value);
+    if (mine.back && state.mode === 'sound') mine.back.focus();
+  }
+
+  box.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Enter' && ev.key !== 'Escape') return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (ev.key === 'Enter' && box.value !== typing.said && typedValue(typing) === null) return;
+    endTyped(ev.key === 'Enter');
+  });
+  box.addEventListener('blur', () => {
+    if (typing) typing.back = null; // one has gone somewhere else
+    endTyped(true);
+  });
+
+  // A click on this types the value.
+  function typesValue(el, turn) {
+    el.title = 'Click to type a value';
+    for (const what of ['pointerdown', 'dblclick']) el.addEventListener(what, (ev) => ev.stopPropagation()); // it is not turned here
+    el.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      typeValue(turn, el, null);
+    });
+  }
+
   // ---------- knobs and sliders ----------
 
   const SVG = 'http://www.w3.org/2000/svg';
@@ -109,27 +171,40 @@
   const TURNS = { ArrowUp: 1, ArrowRight: 1, PageUp: 1, ArrowDown: -1, ArrowLeft: -1, PageDown: -1 };
   const stepOf = (ev) => (ev.ctrlKey || ev.altKey || ev.metaKey ? undefined : TURNS[ev.key]);
 
+  // A control as something that can be turned: { id (its element's), name, knob, does, called() (its whole name), now()
+  // (its value, or undefined), usual(), put(change, where, value) }, with changeSong or tryChange. And isOff(), when it can be off.
+  function turnOf(group, id) {
+    const { name, knob, does, full } = WaveControls.controlOf(group, id);
+    return {
+      id: WaveControls.elementOf(group, id), name, knob, does,
+      called: () => full + ' of ' + ownerOf(group),
+      now: () => valueOf(group, id),
+      usual: () => WaveControls.usualOf(track().kind, group, id),
+      put: (change, where, value) => setValue(change, name + ' of ' + ownerOf(group), where, group, id, value),
+    };
+  }
+
   // What knobs and sliders share: the keys, the wheel, and a double-click that goes back to the usual value.
-  // Gives { now (its value), set, say (what it is called now) }.
-  function turns(el, { group, id, name, knob, does }) {
-    const labelOf = (owner) => name + ' of ' + owner;
-    const now = () => valueOf(group, id);
-    const set = (value, where = chosen(), change = tryChange) => { if (!state.busy) setValue(change, labelOf(ownerOf(group)), where, group, id, value); };
-    const usual = () => WaveControls.usualOf(track().kind, group, id);
+  // What one does with one of them is one undo step, and nothing that is done with another is part of it.
+  // Gives { set, say (what it is called now) }.
+  function turns(el, turn) {
+    const { id, name, knob, does, called, now, usual, put } = turn;
+    const set = (value, where = chosen()) => {
+      if (!state.busy) put((label, fn) => tryChange(label, fn, {}, JSON.stringify([id, where])), where, value);
+    };
     const step = (way, page) => { if (now() !== undefined) set(WaveKnobs.stepped(knob, now(), way, page)); };
-    let still = 0;
     el.addEventListener('wheel', (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
       step(ev.deltaY < 0 ? 1 : -1, ev.shiftKey);
-      clearTimeout(still);
-      still = setTimeout(keepChange, QUIET);
+      keepSoon();
     }, { passive: false });
     el.addEventListener('keydown', (ev) => {
       if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
       const [low, high] = WaveKnobs.KNOBS[knob].range;
       if (ev.key === 'Home') set(low);
       else if (ev.key === 'End') set(high);
+      else if (ev.key === 'Enter') typeValue(turn, el.querySelector('svg') || el, el);
       else if (stepOf(ev)) step(stepOf(ev), ev.key.startsWith('Page'));
       else return;
       ev.preventDefault();
@@ -137,28 +212,32 @@
     });
     el.addEventListener('keyup', keepChange);
     el.addEventListener('blur', keepChange);
-    el.addEventListener('dblclick', () => set(usual(), chosen(), changeSong));
+    el.addEventListener('dblclick', () => {
+      set(usual());
+      keepChange();
+    });
     const say = (value) => {
       const text = WaveKnobs.textOf(knob, value);
-      attr(el, 'aria-label', labelOf(ownerOf(group)));
+      attr(el, 'aria-label', called());
       attr(el, 'aria-valuetext', text);
       titled(el, `${name}: ${text}. ${does}. A double-click: ${WaveKnobs.textOf(knob, usual())}`);
       return text;
     };
-    return { now, set, say };
+    return { set, say };
   }
 
   function knob(group, id, { small = false } = {}) {
-    const spec = WaveControls.controlOf(group, id), size = small ? 52 : 62;
-    const el = make('div', 'knob', { id: WaveControls.elementOf(group, id), tabIndex: 0 });
+    const spec = turnOf(group, id), size = small ? 52 : 62, { now } = spec;
+    const el = make('div', 'knob', { id: spec.id, tabIndex: 0 }), called = make('span', '', { textContent: spec.name });
     el.setAttribute('role', 'slider');
     el.setAttribute('aria-valuemin', '0');
     el.setAttribute('aria-valuemax', '100');
     const svg = shape('svg', { width: size, height: size, 'aria-hidden': 'true' });
     const way = shape('path', { class: 'way' }), dot = shape('circle', { class: 'dot', r: 4 }), text = shape('text', { x: size / 2, y: size / 2 + 4, 'text-anchor': 'middle' });
     svg.append(shape('path', { class: 'whole', d: WaveCurves.knobShape(size, 0).whole }), way, dot, text);
-    el.append(svg, make('span', '', { textContent: spec.name }));
-    const { now, set, say } = turns(el, spec);
+    el.append(svg, called);
+    typesValue(called, spec);
+    const { set, say } = turns(el, spec);
     draggable(el, (_, where) => {
       let place = WaveKnobs.placeOf(spec.knob, now());
       return (dx, dy, ev) => {
@@ -180,22 +259,26 @@
     return el;
   }
 
-  // A thin slider in a row, between its name and its value.
-  function slider(group, id) {
-    const spec = WaveControls.controlOf(group, id), label = make('label', 'setting');
-    const box = make('input', 'thin', { id: WaveControls.elementOf(group, id), type: 'range', min: 0, max: PLACES, step: 1 }), text = make('span', 'value');
-    label.append(make('span', 'setting-name', { textContent: spec.name }), box, text);
-    const { now, set, say } = turns(box, spec);
-    onSlide(box, () => set(WaveKnobs.valueAt(spec.knob, Number(box.value) / PLACES)));
+  // A thin slider in a row, between its name and its value. What it turns is as turnOf gives it. A click may be the first
+  // of a double-click, so it is kept a little later.
+  function sliderOf(spec) {
+    const label = make('label', 'setting'), { now } = spec;
+    const range = make('input', 'thin', { id: spec.id, type: 'range', min: 0, max: PLACES, step: 1 }), text = make('span', 'value');
+    label.append(make('span', 'setting-name', { textContent: spec.name }), range, text);
+    typesValue(text, spec);
+    const { set, say } = turns(range, spec);
+    onSlide(range, () => set(WaveKnobs.valueAt(spec.knob, Number(range.value) / PLACES)), keepSoon);
     onShow(() => {
       const value = now();
       if (value === undefined) return;
       const place = String(Math.round(WaveKnobs.placeOf(spec.knob, value) * PLACES));
-      if (box.value !== place) box.value = place;
+      if (range.value !== place) range.value = place;
+      range.disabled = !!spec.isOff && spec.isOff();
       write(text, say(value));
     });
     return label;
   }
+  const slider = (group, id) => sliderOf(turnOf(group, id));
 
   const row = (className, ...parts) => {
     const el = make('div', className);
@@ -206,11 +289,18 @@
 
   // ---------- choices and ticks ----------
 
-  // A row of buttons where one is pressed. `options` is { value: [name, what it does] }. `face` can put something
+  // Shows whether one of a row of buttons is the pressed one, which is the one Tab stops at.
+  function press(button, isPressed) {
+    attr(button, 'aria-pressed', String(isPressed));
+    button.tabIndex = isPressed ? 0 : -1;
+  }
+
+  // A row of buttons where one is pressed: one stop for Tab, and the arrows choose another. `options` is { value: [name, what it does] }. `face` can put something
   // else than the name on a button.
   function buttons(className, name, options, now, pick, face) {
     const el = make('div', className), all = new Map();
     el.setAttribute('role', 'group');
+    arrows(el, 'button');
     for (const [value, [called, does]] of Object.entries(options)) {
       const button = make('button', '', { type: 'button', title: called + ': ' + does[0].toLowerCase() + does.slice(1) });
       if (face) {
@@ -226,14 +316,19 @@
     onShow(() => {
       const value = now();
       attr(el, 'aria-label', name());
-      for (const [one, button] of all) attr(button, 'aria-pressed', String(one === value));
+      for (const [one, button] of all) press(button, one === value);
     });
     return el;
   }
 
-  function choice(group, id, face) {
-    const [name, options] = WaveControls.CHOICES[group][id];
-    const el = buttons('choice', () => name + ' of ' + ownerOf(group), options, () => valueOf(group, id), (value) => setValue(changeSong, name, chosen(), group, id, value), face);
+  // `said` gives what the status line says when another one has been chosen.
+  function choice(group, id, { face, said } = {}) {
+    const [name, options] = WaveControls.CHOICES[group][id], full = WaveControls.fullName(group, id, name);
+    const el = buttons('choice', () => full + ' of ' + ownerOf(group), options, () => valueOf(group, id), (value) => {
+      if (valueOf(group, id) === value) return;
+      setValue(changeSong, name, chosen(), group, id, value);
+      if (said) setStatus(said(value));
+    }, face);
     el.id = WaveControls.elementOf(group, id);
     return el;
   }
@@ -249,14 +344,20 @@
 
   // ---------- pictures ----------
 
-  // A picture of a curve, as wide as its card. `draw` gives { curve, handles: { name: [x, y] } (if any), low, area } (curves.js), and is
+  // A picture of a curve, as wide as its card. `marks` are [how far across (0 to 1), a text], and `isOff` gives whether it
+  // is of something that is not heard now. `draw` gives { curve, handles: { name: [x, y] } (if any), low, area } (curves.js), and is
   // only asked when `from()`, what it depends on, has changed. `drags` is { handle: [its hover text,
   // start] }, where start(where, the width) gives what draggable's does.
-  function picture(height, from, draw, drags = {}) {
+  function picture(height, from, draw, { drags = {}, marks = [], isOff = () => false } = {}) {
     let width = 0;
     const svg = shape('svg', { class: 'picture', height, 'aria-hidden': 'true' });
     const area = shape('path', { class: 'area' }), line = shape('path', { class: 'line' });
-    svg.append(area, line);
+    const texts = marks.map(([, text]) => {
+      const el = shape('text', { class: 'mark', y: height - 5, 'text-anchor': 'middle' });
+      el.textContent = text;
+      return el;
+    });
+    svg.append(area, line, ...texts);
     const dots = new Map(Object.entries(drags).map(([name, [title, start]]) => {
       const dot = shape('circle', { class: 'handle', r: 7 }), said = shape('title');
       said.textContent = title;
@@ -273,13 +374,15 @@
       App.showCompose();
     }).observe(svg);
     onShow(() => {
+      svg.classList.toggle('dim', isOff());
       const now = JSON.stringify(from());
       if (now === last || now === undefined || !width) return;
       last = now;
-      const { curve, handles = {}, low = 0, filled = true } = draw(), margin = 8;
+      const { curve, handles = {}, low = 0, filled = true } = draw(), margin = 8; // as in cards.js
       const path = WaveCurves.pathOf(curve, width, height, { low, margin });
       line.setAttribute('d', path);
       area.setAttribute('d', filled ? WaveCurves.areaOf(path, width, height) : '');
+      marks.forEach(([place], i) => texts[i].setAttribute('x', String(Math.round(place * width))));
       for (const [name, [x, y]] of Object.entries(handles)) {
         dots.get(name).setAttribute('cx', String(Math.min(width - margin, Math.max(margin, x * width))));
         dots.get(name).setAttribute('cy', String(height - margin - y * (height - 2 * margin)));
@@ -289,6 +392,6 @@
   }
 
   Object.assign(App, {
-    pad, chosen, valueOf, setValue, ownerOf, onShow, collect, draggable, stepOf, isTurning, endTurn, shape, attr, knob, slider, knobs, settingRow: row, buttons, choice, tick, picture,
+    pad, chosen, valueOf, setValue, ownerOf, onShow, collect, draggable, isTurning, endTurn, endTyped, shape, attr, knob, slider, sliderOf, knobs, settingRow: row, press, buttons, choice, tick, picture,
   });
 })();

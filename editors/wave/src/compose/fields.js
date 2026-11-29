@@ -1,12 +1,12 @@
 // Compose's boxes: what they say about the song, and what typing in them does to it. A name follows as one
 // types. A number is used when Enter is pressed or the box is left, and at each step with Up and Down: what
 // one types on the way to 165 is not a tempo. Either way it is one undo step.
-/* global WaveApp, WaveSong, WaveLanes, EngineScore */
+/* global WaveApp, WaveSong, WaveParts, WaveLanes, EngineScore */
 (function () {
   'use strict';
 
   const App = WaveApp;
-  const { $, state, write, titled, song, at, track, pattern, changeSong, tryChange, keepChange, setStatus } = App;
+  const { $, state, write, titled, song, at, track, pattern, changeSong, tryChange, keepChange, dropChange, setStatus } = App;
 
   const shows = []; // what writes each box from the song
 
@@ -62,10 +62,13 @@
     shows.push(show);
   }
 
-  // Uses a number that has been typed but not left, before something that should have it (a save).
-  function takeTyped() { for (const take of boxes) take(); }
+  // Uses what has been typed but not left, before something that should have it (a save).
+  function takeTyped() {
+    for (const take of boxes) take();
+    App.endTyped(true);
+  }
 
-  // A name box. `read` gives what it says, and `change` the song with what it says now (null when that is nothing
+  // A name box. Escape takes back what has been typed. `read` gives what it says, and `change` the song with what it says now (null when that is nothing
   // it can be). It is about the pattern and the track there were when it was written, also when the song has
   // gone on to another one since (`where`).
   function field(id, label, read, change, valueOf) {
@@ -85,8 +88,10 @@
     });
     box.addEventListener('blur', left);
     box.addEventListener('keydown', (ev) => {
-      if (ev.key !== 'Enter') return;
+      if (ev.key !== 'Enter' && ev.key !== 'Escape') return;
       ev.preventDefault();
+      ev.stopPropagation();
+      if (ev.key === 'Escape') dropChange(label);
       done(box);
     });
     shows.push(show);
@@ -162,8 +167,9 @@
     set('btn-order-later', at().place !== null && at().place < order.length - 1);
     set('btn-record', true);
     $('btn-record').setAttribute('aria-pressed', String(App.isRecording()));
-    const silent = WaveSong.silent(song());
-    write($('render-note'), silent.length ? 'Not heard (mute and solo): ' + WaveSong.fewNames(silent) : 'All tracks are heard.');
+    const silent = WaveSong.silent(song()), missing = WaveParts.missingInSong(song(), state.work.sounds);
+    const notes = [silent.length ? 'Not heard (mute and solo): ' + WaveSong.fewNames(silent) : '', missing ? 'No sound: ' + missing : ''].filter(Boolean);
+    write($('render-note'), notes.join('. ') || 'All tracks are heard.');
     titled($('render-note'), silent.join(', '));
     $('render-what').options[0].disabled = !order.length;
     if (!order.length) $('render-what').value = 'pattern';

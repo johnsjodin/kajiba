@@ -254,8 +254,8 @@ test('pads can be moved, renamed, copied, added and removed, and their hits foll
   assert.deepEqual([names(renamed)[3], keys(renamed)], ['Tss', [0, 3]]);
 
   const copied = Song.addPad(base, id, ids.Kick, true), added = Song.addPad(copied.song, id, ids.Kick), last = Song.addPad(added.song, id);
-  assert.deepEqual(names(last.song).slice(0, 4), ['Kick', 'Pad', 'Kick 2', 'Snare']);
-  assert.equal(names(last.song)[12], 'Pad 2');
+  assert.deepEqual(names(last.song).slice(0, 4), ['Kick', 'Drum', 'Kick 2', 'Snare']);
+  assert.equal(names(last.song)[12], 'Drum 2');
   assert.deepEqual(keys(last.song), [0, 5]);
   assert.equal(new Set(Song.padsOf(Song.trackOf(last.song, id)).map((pad) => pad.id)).size, 13);
   assert.deepEqual(Song.read(saved(last.song)), last.song);
@@ -268,7 +268,7 @@ test('pads can be moved, renamed, copied, added and removed, and their hits foll
   assert.deepEqual([names(few), Song.removePad(few, id, ids['Tom low']) === few], [['Tom low'], true]);
   let many = base;
   while (names(many).length < 64) many = Song.addPad(many, id).song;
-  assert.throws(() => Song.addPad(many, id), /64 sounds/);
+  assert.throws(() => Song.addPad(many, id), /64 drums/);
   assert.deepEqual(Song.read(saved(many)), many);
 });
 
@@ -283,12 +283,12 @@ test('a kit from a file: names, hits on pads that are not there, no pads, and id
   pads[2].extra = 1;
   data.patterns[0].hits[id].push({ start: 0, length: 1, pad: 999 }, { start: 0, length: 1 });
   const opened = Song.read(data), read = Song.padsOf(Song.trackOf(opened, id));
-  assert.deepEqual(read.slice(0, 3).map(({ name, moved, extra }) => [name, moved, extra]), [['Pad 1', false, undefined], ['Crack', true, undefined], ['Ghost', false, undefined]]);
+  assert.deepEqual(read.slice(0, 3).map(({ name, moved, extra }) => [name, moved, extra]), [['Drum 1', false, undefined], ['Crack', true, undefined], ['Ghost', false, undefined]]);
   assert.equal(opened.patterns[0].hits[id].length, 2);
 
   data.tracks[2].instrument.drums.pads = [];
   const empty = Song.read(data), [only] = Song.padsOf(Song.trackOf(empty, id));
-  assert.deepEqual([only.name, only.id, empty.nextId, empty.patterns[0].hits], ['Pad 1', song.nextId, song.nextId + 1, {}]);
+  assert.deepEqual([only.name, only.id, empty.nextId, empty.patterns[0].hits], ['Drum 1', song.nextId, song.nextId + 1, {}]);
   assert.deepEqual(Song.read(saved(empty)), empty);
 
   // A pad with the highest id there is: everything gets a new one, and the hits still play the same pads.

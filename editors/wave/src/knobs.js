@@ -54,7 +54,7 @@
     glide: times(FORMANT.glide),
     fade: times([0, 1]), // the crossfade of a loop, in seconds
     rate: { range: LFO.rate, curve: 'log', digits: 3, text: (x) => Number(x.toFixed(x < 10 ? 2 : 1)) + ' Hz' },
-    beats: { range: LFO.beats, curve: 'log', digits: 4, text: (x) => Number(x.toFixed(2)) + (x === 1 ? ' beat' : ' beats') },
+    beats: { range: LFO.beats, curve: 'log', digits: 4, text: (x) => Number(x.toFixed(x < 1 ? 3 : 2)) + (x === 1 ? ' beat' : ' beats') },
   };
 
   const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
@@ -97,6 +97,29 @@
     return text.length > 6 ? text.replace(' dB', '') : text;
   }
 
+  // A value that is typed, as a number with its unit or as it is written: 5.5, 70 ms, 1.2k, 50 %, L32, A, silent. With
+  // no unit it is the one that `now` is written with, and below what is possible in Hz it is kHz. Null when it
+  // is none of these, or is not in the knob's range.
+  const UNITS = { ms: 0.001, s: 1, k: 1000, khz: 1000, hz: 1, '%': 0.01 };
+  function parse(name, typed, now) {
+    const { range: [low, high], digits, text } = KNOBS[name], written = typed.trim().toLowerCase().replace(',', '.');
+    const inRange = (x) => (Number.isFinite(x) && x >= low - 1e-9 && x <= high + 1e-9 ? clamp(Number(x.toFixed(digits)), low, high) : null);
+    if (text === level && written === 'silent') return low;
+    if (text === between && VOWELS.includes(written.toUpperCase())) return VOWELS.indexOf(written.toUpperCase());
+    const [, letter, amount] = /^([clr])\s*(\d*\.?\d*)$/.exec(written) || [];
+    if (text === side && letter) return letter === 'c' ? inRange(0) : inRange((letter === 'l' ? -1 : 1) * Number(amount || 100) / 100);
+    const [, number, unit] = /^([+-]?(?:\d+\.?\d*|\.\d+))\s*(%|[a-z]*)$/.exec(written) || [];
+    if (number === undefined) return null;
+    const x = Number(number);
+    if (text === percent || text === side) return unit === '' || unit === '%' ? inRange(x / 100) : null;
+    if (text === time) return inRange(x * (unit === '' ? (text(now).endsWith('ms') ? 0.001 : 1) : unit === 'ms' || unit === 's' ? UNITS[unit] : NaN));
+    if (text === hertz) return inRange(x * (unit === '' ? (x < low ? 1000 : 1) : ['k', 'khz', 'hz'].includes(unit) ? UNITS[unit] : NaN));
+    return unit === '' || textOf(name, now).toLowerCase().includes(unit) ? inRange(x) : null;
+  }
+
+  // What can be typed, in words.
+  const rangeText = (name) => KNOBS[name].range.map((value) => textOf(name, value)).join(' to ');
+
   // The control each kind of instrument has beside its volume in Compose: its name, which knob it is, and
   // where its value is in the track.
   const MAIN = {
@@ -116,7 +139,7 @@
     return copy;
   }
 
-  const api = { KNOBS, MAIN, placeOf, valueAt, gainAt, stepped, textOf, shortOf, get, set };
+  const api = { KNOBS, MAIN, placeOf, valueAt, gainAt, stepped, textOf, shortOf, parse, rangeText, get, set };
   root.WaveKnobs = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

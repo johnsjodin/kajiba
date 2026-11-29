@@ -16,10 +16,11 @@
     pick.tabIndex = isChosen ? 0 : -1;
   }
 
-  function arrows(list) {
+  // `which` are what they go between: rows, or the buttons of a choice.
+  function arrows(list, which = '.pick') {
     list.addEventListener('keydown', (ev) => {
-      if (!ev.target.classList.contains('pick') || ev.ctrlKey || ev.altKey || ev.shiftKey) return;
-      const all = [...list.querySelectorAll('.pick')], here = all.indexOf(ev.target);
+      if (!ev.target.matches(which) || ev.ctrlKey || ev.altKey || ev.shiftKey) return;
+      const all = [...list.querySelectorAll(which)], here = all.indexOf(ev.target);
       const to = ev.key === 'Home' ? all[0] : ev.key === 'End' ? all[all.length - 1] : Object.hasOwn(WAYS, ev.key) ? all[here + WAYS[ev.key]] : null;
       if (!to && !Object.hasOwn(WAYS, ev.key)) return;
       ev.preventDefault();

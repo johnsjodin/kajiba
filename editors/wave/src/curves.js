@@ -31,8 +31,16 @@
   // The place to take hold of: on the curve at its cutoff.
   const filterHandle = (filter) => [placeOfHz(filter.cutoff), heightOf(filterGain(filter, filter.cutoff))];
 
+  // The resonance that puts the handle at a height. (With band pass it is always at 0 dB, so there it is `usual`.)
+  function resonanceAt(type, height, usual) {
+    if (type === 'band') return usual;
+    const gain = 10 ** ((FLOOR + clamp(height, 0, 1) * (CEILING - FLOOR)) / 20);
+    return clamp((2 - 1 / gain) / 1.96, 0, 1);
+  }
+
   // What the vowel lets through, from 200 Hz to 5 kHz.
-  const VOICE = [200, 5000], BANDS = new Float64Array(15);
+  const VOICE = [200, 5000], // Hz
+    BANDS = new Float64Array(15);
   function formantCurve({ vowel, size }, n) {
     bandsAt(vowel, size, BANDS);
     return points(n, (x) => {
@@ -61,12 +69,13 @@
       handles: { attack: [top, 1], decay: [held, p.sustain], release: [end, 0] },
     };
   }
+  const BESIDE = 0.05; // how far beside its place Hold's handle is
   // The same for a hit: attack, hold and decay. It always falls to nothing.
   function hitCurve(p) {
     const top = 0.2 * p.attack, held = top + 0.2 * p.hold, end = held + 0.6 * p.decay;
     return {
       curve: [[0, 0], [top, 1], [held, 1], ...falling(1, 0, held, end), [1, 0]],
-      handles: { attack: [top, 1], hold: [held, 1], decay: [end, 0] },
+      handles: { attack: [top, 1], hold: [Math.min(1, held + BESIDE), 1], decay: [end, 0] }, // so that both can be taken at 0
     };
   }
   // How far each of them goes across, to drag them by.
@@ -139,7 +148,7 @@
     return { whole: arc(0, 1), way: place > 0.001 ? arc(0, place) : '', dot: spot(place) };
   }
 
-  const api = { WAVES, WIDTHS, placeOfHz, hzAt, filterGain, heightOf, filterCurve, filterHandle, formantCurve, envelopeCurve, hitCurve, dropCurve, waveCurve, lfoCurve, driveCurve, outline, pathOf, areaOf, knobShape };
+  const api = { WAVES, WIDTHS, VOICE, placeOfHz, hzAt, filterGain, heightOf, filterCurve, filterHandle, resonanceAt, formantCurve, envelopeCurve, hitCurve, dropCurve, waveCurve, lfoCurve, driveCurve, outline, pathOf, areaOf, knobShape };
   root.WaveCurves = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

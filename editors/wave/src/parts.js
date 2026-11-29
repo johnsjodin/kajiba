@@ -56,20 +56,35 @@
     }).filter(Boolean));
   }
 
-  // What a track is silent for, in words: the zones and pads whose sound is not open (or has no file). Empty
-  // when nothing is missing. A sampler with no sound yet says so too.
-  function missing(track, sounds) {
+  // What in a track is silent because its sound is not open (or has no file, or has not been chosen): { count, all
+  // (whether that is everything in the track), names (of the drums) }.
+  function silentIn(track, sounds) {
     const open = new Set(sounds.filter((sound) => sound.doc).map((sound) => sound.id));
-    if (track.kind === 'sampler' && !zonesOf(track).length) return 'It has no sound yet';
-    const gone = usesOf(track).filter((use) => use.plays && !open.has(use.sound)), empty = padsOf(track).filter((pad) => pad.source === 'sound' && !pad.clip.sound);
-    const names = [...gone.map((use) => use.name), ...empty.map((pad) => pad.name)].filter(Boolean);
-    if (names.length) return 'These have no sound: ' + fewNames(names);
-    if (!gone.length) return '';
-    const all = zonesOf(track).length;
-    return all === 1 ? 'Its sound is missing' : (gone.length === all ? 'All' : gone.length) + ' of its sounds are missing';
+    const pads = padsOf(track).filter((pad) => pad.source === 'sound' && !open.has(pad.clip.sound)), zones = zonesOf(track).filter((zone) => !open.has(zone.sound));
+    const count = pads.length + zones.length;
+    return { count, all: track.kind !== 'synth' && count === padsOf(track).length + zonesOf(track).length, names: pads.map((pad) => pad.name) };
   }
 
-  // Another sound in a pad or a zone. The places in the old one mean nothing in it, so it plays all of it.
+  // The same in words, or '' when nothing is: in a sentence, for the list of tracks, and for a whole song.
+  function missing(track, sounds) {
+    const { count, all, names } = silentIn(track, sounds);
+    if (names.length) return 'These have no sound: ' + fewNames(names);
+    if (all && !count) return 'It has no sound yet';
+    if (!count) return '';
+    return all && count === 1 ? 'Its sound is missing' : (all ? 'All' : count) + ' of its sounds are missing';
+  }
+  function missingLabel(track, sounds) {
+    const { count, all } = silentIn(track, sounds), some = (one, more) => count + (count === 1 ? one : more);
+    if (all) return 'No sound';
+    if (!count) return '';
+    return track.kind === 'drums' ? some(' drum has no sound', ' drums have no sound') : some(' sound is missing', ' sounds are missing');
+  }
+  const missingInSong = (song, sounds) => fewNames(song.tracks.map((track) => {
+    const { count, all, names } = silentIn(track, sounds);
+    return all || (count && !names.length) ? track.name : count ? track.name + ' (' + fewNames(names) + ')' : '';
+  }).filter(Boolean));
+
+  // Another sound in a pad or a zone (or none in a pad: 0). The places in the old one mean nothing in it, so it plays all of it.
   const setPadSound = (song, track, pad, sound) => changePad(song, track, pad, ({ clip }) => ({ source: 'sound', moved: false, clip: { ...clip, sound, start: 0, end: 0 } }));
   const setZoneSound = (song, track, place, sound) => changeZone(song, track, place, () => ({ sound, moved: false, start: 0, end: 0, loop: NO_LOOP }));
 
@@ -77,22 +92,53 @@
 
   const newZone = (sound) => ({ ...soundOf({ tracks: [{ id: 1, kind: 'sampler', instrument: { sampler: { zones: [{ sound }] } } }] }).tracks[0].instrument.sampler.zones[0], moved: false });
 
-  // A new zone with a sound. The first one is for all the keys. After that it gets the upper half of the keys
-  // of the zone at `from`, and its middle key plays it as it is. Gives { song, place }.
+  // Zones whose keys have not been set by hand are spread: they are in order of their roots, and each has the keys
+  // that are nearest to its own root, so that a sound is played as little higher or lower as can be.
+  const middle = (a, b) => Math.floor((a.root + b.root) / 2);
+  const apart = (zones) => new Set(zones.map((zone) => zone.root)).size === zones.length;
+  function spread(zones) {
+    const list = zones.slice().sort((a, b) => a.root - b.root), last = list.length - 1;
+    return list.map((zone, i) => ({ ...zone, low: i ? middle(list[i - 1], zone) + 1 : 0, high: i < last ? middle(zone, list[i + 1]) : 127 }));
+  }
+  const isSpread = (zones) => apart(zones) && spread(zones).every((zone, i) => zone.root === zones[i].root && zone.low === zones[i].low && zone.high === zones[i].high);
+
+  // Sets the key that plays a zone as it is. Spread zones are spread again. Gives { song, place }, where it is then.
+  function setRoot(song, id, place, root) {
+    const zones = zonesOf(trackOf(song, id)), next = zones.map((zone, i) => (i === place ? { ...zone, root } : zone));
+    if (!isSpread(zones) || !apart(next)) return { song: changeZones(song, id, () => next), place };
+    const list = spread(next);
+    return { song: changeZones(song, id, () => list), place: list.findIndex((zone) => zone.root === root) };
+  }
+
+  // The root of a new zone after this one: an octave up, or half way to the next one. Null when there is none.
+  function rootAfter(zones, place) {
+    const { root } = zones[place], next = zones[place + 1], to = next ? middle(zones[place], next) : Math.min(127, root + 12);
+    return to > root ? to : null;
+  }
+
+  // A new zone with a sound, after the one at `from`. The first one is for all the keys. Spread zones are spread again
+  // with it. Otherwise, or when there is no root for it, it gets the upper half of that one's keys. Without one
+  // at `from` it is last, over all the keys. Gives { song, place }.
   function addZone(song, id, sound, from = 0) {
     const zones = zonesOf(trackOf(song, id)), made = newZone(sound), old = zones[from];
     if (zones.length >= MOST.zones) throw new Error('A sampler can have ' + MOST.zones + ' sounds.');
     if (song.tracks.reduce((sum, track) => sum + zonesOf(track).length, 1) > MOST.allZones) throw new Error(TOO_MANY.zones);
     if (!old) return { song: changeZones(song, id, () => [...zones, made]), place: zones.length };
+    const root = isSpread(zones) ? rootAfter(zones, from) : null;
+    if (root !== null) {
+      const list = spread([...zones, { ...made, root }]);
+      return { song: changeZones(song, id, () => list), place: from + 1 };
+    }
     if (old.high <= old.low) throw new Error('that sound has only one key, which cannot be shared. Give it more keys first.');
     const low = Math.ceil((old.low + old.high + 1) / 2), zone = { ...made, low, high: old.high, root: Math.round((low + old.high) / 2) };
     const next = zones.map((one, i) => (i === from ? { ...one, high: low - 1 } : one));
     return { song: changeZones(song, id, () => [...next.slice(0, from + 1), zone, ...next.slice(from + 1)]), place: from + 1 };
   }
 
-  // Takes a zone away. Its keys go to the one that lies against it, if any.
+  // Takes a zone away. Spread zones are spread again. Otherwise its keys go to the one that lies against it, if any.
   function removeZone(song, id, place) {
     return changeZones(song, id, (zones) => {
+      if (isSpread(zones)) return spread(zones.filter((_, i) => i !== place));
       const gone = zones[place], below = zones.findIndex((zone) => zone.high === gone.low - 1), above = zones.findIndex((zone) => zone.low === gone.high + 1);
       return zones.map((zone, i) => (i === below ? { ...zone, high: gone.high } : i === above && below < 0 ? { ...zone, low: gone.low } : zone)).filter((_, i) => i !== place);
     });
@@ -110,7 +156,7 @@
     });
   }
 
-  const api = { zonesOf, changeZone, ids, highest, beside, played, usedBy, missing, setPadSound, setZoneSound, addZone, removeZone, setEdge };
+  const api = { zonesOf, changeZone, ids, highest, beside, played, usedBy, missing, missingLabel, missingInSong, setPadSound, setZoneSound, setRoot, addZone, removeZone, setEdge };
   root.WaveParts = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -54,6 +54,34 @@ test('the next sound never gets an id the song has, and one far past all others 
   assert.deepEqual(Parts.beside(far, 7000, 1000), { song: far, next: 7000 });
 });
 
+test('each of a sampler\'s sounds plays the keys nearest to its root, in whatever order they come', () => {
+  const C = { 2: 36, 3: 48, 4: 60 };
+  const spans = (song, id) => zones({ song, sampler: id }).map((zone) => [zone.sound, zone.low, zone.high]);
+  const right = [[2, 0, 42], [3, 43, 54], [4, 55, 127]];
+  // As in the help: each is added, and then its root is set.
+  for (const order of [[2, 3, 4], [4, 3, 2], [3, 4, 2], [2, 4, 3]]) {
+    let { song, id } = Song.addTrack(Song.blank(7), 'sampler'), place = 0;
+    for (const octave of order) {
+      ({ song, place } = Parts.addZone(song, id, octave, place));
+      ({ song, place } = Parts.setRoot(song, id, place, C[octave]));
+      assert.equal(zones({ song, sampler: id })[place].sound, octave, 'the chosen one is still the same');
+    }
+    assert.deepEqual(spans(song, id), right, order.join());
+    assert.deepEqual(Song.read(saved(song)), song);
+    assert.deepEqual(spans(Parts.removeZone(song, id, 1), id), [[2, 0, 48], [4, 49, 127]]);
+    // Keys that have been set by hand are kept, and so are the roots' other places then.
+    const hand = Parts.setEdge(song, id, 0, 'high', 40);
+    assert.deepEqual(spans(Parts.setRoot(hand, id, 2, 70).song, id), [[2, 0, 40], [3, 41, 54], [4, 55, 127]]);
+    // Two sounds on the same root cannot both be nearest to it.
+    const same = Parts.setRoot(song, id, 1, C[4]);
+    assert.deepEqual([spans(same.song, id), same.place], [right, 1]);
+  }
+  // At the top there is no key for a new root, so the keys are shared.
+  let { song, id } = Song.addTrack(Song.blank(7), 'sampler');
+  song = Parts.setRoot(Parts.addZone(song, id, 1).song, id, 0, 127).song;
+  assert.deepEqual(spans(Parts.addZone(song, id, 2, 0).song, id), [[1, 0, 63], [2, 64, 127]]);
+});
+
 test('where a sound is used and what is missing are never long lists', () => {
   let song = Song.blank(1);
   for (let t = 0; t < 6; t++) {
@@ -92,6 +120,12 @@ test('what a track is silent for', () => {
   assert.equal(Parts.missing(Song.trackOf(one, empty.id), []), 'Its sound is missing');
   const none = Song.changePad(song, kit, Song.padsOf(Song.trackOf(song, kit))[0].id, () => ({ source: 'sound' }));
   assert.equal(Parts.missing(Song.trackOf(none, kit), [sound(3)]), 'These have no sound: Kick');
+  // For the list of tracks, where a kit with nine drums that work is not a kit with no sound; and for the song.
+  const label = (s, id, open) => Parts.missingLabel(Song.trackOf(s, id), open);
+  assert.deepEqual([label(song, 1, []), label(song, kit, [sound(3)]), label(none, kit, [sound(3)]), label(song, kit, [])], ['', '', '1 drum has no sound', '2 drums have no sound']);
+  assert.deepEqual([label(song, sampler, [sound(3)]), label(song, sampler, []), label(empty.song, empty.id, [])], ['1 sound is missing', 'No sound', 'No sound']);
+  assert.equal(Parts.missingInSong(none, [sound(3)]), 'Drums (Kick), Strings');
+  assert.equal(Parts.missingInSong(song, [sound(3), sound(5)]), '');
 });
 
 test('another sound in a pad or a zone is played from its start to its end', () => {
@@ -110,9 +144,14 @@ test('zones share the keys between them, whichever edge is moved, and the keys o
   const spans = () => zones({ song, sampler }).map((zone) => [zone.sound, zone.low, zone.high]);
   const add = (id, from) => { const out = Parts.addZone(song, sampler, id, from); song = frozen(out.song); return out.place; };
   assert.deepEqual([add(1), spans()], [0, [[1, 0, 127]]]);
-  assert.deepEqual([add(2, 0), spans()], [1, [[1, 0, 63], [2, 64, 127]]]);
-  assert.deepEqual([add(3, 0), spans()], [1, [[1, 0, 31], [3, 32, 63], [2, 64, 127]]]);
-  assert.equal(zones({ song, sampler })[1].root, 48);
+  assert.deepEqual([add(2, 0), spans()], [1, [[1, 0, 66], [2, 67, 127]]]);
+  assert.deepEqual([add(3, 0), spans()], [1, [[1, 0, 63], [3, 64, 69], [2, 70, 127]]]);
+  assert.deepEqual(zones({ song, sampler }).map((zone) => zone.root), [60, 66, 72]);
+  song = frozen(Parts.setEdge(Parts.setEdge(song, sampler, 1, 'high', 63 + 1), sampler, 1, 'low', 32)); // by hand
+  assert.deepEqual(spans().map(([, low, high]) => [low, high]), [[0, 31], [32, 64], [65, 127]]);
+  assert.deepEqual([add(4, 2), spans()[3]], [3, [4, 97, 127]], 'then a new one gets half of the keys of the one it comes after');
+  song = frozen(Parts.removeZone(song, sampler, 3));
+  assert.deepEqual(spans()[2], [2, 65, 127]);
   const edge = (place, side, key) => { song = frozen(Parts.setEdge(song, sampler, place, side, key)); return spans().map(([, low, high]) => [low, high]); };
   assert.deepEqual(edge(1, 'high', 70), [[0, 31], [32, 70], [71, 127]]);
   assert.deepEqual(edge(1, 'low', 40), [[0, 39], [40, 70], [71, 127]]);
@@ -228,6 +267,19 @@ test('a line is moved as far as the one before and after it, and the loop stays 
   assert.deepEqual(set('loopEnd', 700).loop, { on: true, start: 300, end: 700, fade: 5 });
   // Also in a sound that is shorter than the shortest part.
   for (const name of ['start', 'end', 'loopStart', 'loopEnd']) for (const to of [-9, 3, 99]) places(Points.setPlace({ start: 0, end: 0, loop: { start: 0, end: 0 } }, name, to, 5)).forEach((x) => assert.ok(x >= 0, name));
+});
+
+test('a press takes the nearest line, and of two on each other the one that can be moved', () => {
+  const take = (start, end, x) => Points.taken([['start', start], ['end', end]], x, 400, 12);
+  assert.deepEqual([take(0, 400, 5), take(0, 400, 150), take(0, 400, 250), take(0, 400, 395)],
+    [{ name: 'start', x: 0 }, { name: 'start', x: 150 }, { name: 'end', x: 250 }, { name: 'end', x: 400 }]);
+  // Both at one end: the one that can go from there, wherever one presses.
+  for (const x of [380, 395, 399.5, 400]) assert.equal(take(399.8, 400, x).name, 'start', String(x));
+  for (const x of [0, 0.5, 8, 20]) assert.equal(take(0, 0.3, x).name, 'end', String(x));
+  // Both in the middle: the one on the pointer's side.
+  assert.deepEqual([take(100, 100.2, 94), take(100, 100.2, 107)], [{ name: 'start', x: 100 }, { name: 'end', x: 100.2 }]);
+  assert.deepEqual(take(100, 110, 108), { name: 'end', x: 110 }, 'lines near each other can both be taken');
+  assert.deepEqual(take(100, 110, 103), { name: 'start', x: 100 });
 });
 
 test('what an edit did is known both ways, and an old version of a sound is not kept in memory by it', async () => {

@@ -155,6 +155,17 @@
     return { ...clip, loop: { ...clip.loop, end: place === end ? 0 : place } };
   }
 
+  // Which line a press at `x` takes: the nearest of `lines` ([[name, where it is]], as they come). Of those that lie on
+  // each other it is the one on the pointer's side, or at an end of the picture (`width`) the one that can be
+  // moved. Gives { name, x }, where it is now: one that is within `near` of the press stays where it was.
+  function taken(lines, x, width, near) {
+    const nearest = lines.reduce((best, line) => (Math.abs(line[1] - x) < Math.abs(best[1] - x) ? line : best));
+    const together = lines.filter((line) => Math.abs(line[1] - nearest[1]) <= 1);
+    const first = Math.abs(x - nearest[1]) > 1 ? x < nearest[1] : nearest[1] > width / 2;
+    const [name, at] = together[first ? 0 : together.length - 1];
+    return { name, x: Math.abs(at - x) <= near ? at : x };
+  }
+
   // What the tools in Edit do to a part of a sound that became another: `length` is how long it is now.
   const stretched = (from, to, length) => (length === to - from ? [] : [{ from, to, length }]);
   const removed = (from, to) => (to > from ? [{ from, to, length: 0 }] : []);
@@ -163,7 +174,7 @@
   // Only a part is kept, of a sound (or of a part from `first` to `last`).
   const kept = (from, to, first, last) => [...removed(to, last), ...removed(first, from)];
 
-  const api = { follow, link, links, placesOf, setPlace, stretched, removed, added, reversed, kept };
+  const api = { follow, link, links, placesOf, setPlace, taken, stretched, removed, added, reversed, kept };
   root.WavePoints = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

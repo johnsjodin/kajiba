@@ -86,6 +86,21 @@ test('every choice has all of the engine\'s values, and every switch is on or of
   assert.deepEqual(Object.keys(Controls.MOVES).sort(), Object.keys(require('../src/engine/lfo.js').REACH).sort());
 });
 
+test('every control says which part it is of, so that no two in a view are called the same', () => {
+  for (const kind of ['synth', 'sampler', 'drums']) {
+    const groups = Object.keys(KINDS).filter((group) => KINDS[group].includes(kind));
+    for (const own of [['pad'], groups.filter((group) => group !== 'pad')]) {
+      const tables = [Controls.CONTROLS, Controls.CHOICES, Controls.SWITCHES];
+      const names = own.flatMap((group) => tables.flatMap((table) => Object.entries(table[group] || {}).map(([id, [name]]) => Controls.fullName(group, id, name))));
+      assert.deepEqual(names.filter((name, i) => names.indexOf(name) !== i), [], kind);
+    }
+  }
+  const said = (group, id) => Controls.controlOf(group, id).full;
+  assert.deepEqual([said('pad', 'synth.bodyDecay'), said('pad', 'synth.noiseDecay'), said('pad', 'envelope.decay'), said('synth', 'oscillators.1.octave'), said('voice', 'filterEnvelope.attack'), said('voice', 'filter.cutoff')],
+    ['Decay, Body', 'Decay, Noise and metal', 'Decay, Volume envelope', 'Octave, Osc 2', 'Attack, Filter envelope', 'Cutoff, Filter']);
+  assert.deepEqual([said('pad', 'drive'), Controls.fullName('synth', 'oscillators.1.wave', 'Wave'), Controls.fullName('pad', 'source', 'Source')], ['Drive', 'Wave, Osc 2', 'Source']);
+});
+
 test('each control has an element of its own on the page, which the synth and the sampler share', () => {
   const ids = Controls.everyElement().map(([id]) => id);
   assert.equal(new Set(ids).size, ids.length);
@@ -114,6 +129,25 @@ test('the filter\'s picture is what the engine\'s filter does', () => {
   }
   const [x, y] = Curves.filterHandle({ type: 'low', cutoff: 1000, resonance: 0.5 });
   assert.ok(Math.abs(Curves.hzAt(x) - 1000) < 1e-9 && y > 0.4 && y < 0.7);
+});
+
+test('the resonance that puts the filter\'s handle at a height puts it there', () => {
+  for (const type of ['low', 'high']) {
+    for (const resonance of [0, 0.3, 0.8, 1]) {
+      const [, y] = Curves.filterHandle({ type, cutoff: 700, resonance });
+      assert.ok(Math.abs(Curves.resonanceAt(type, y, 0.5) - resonance) < 0.02, type + ' ' + resonance);
+    }
+    assert.equal(Curves.resonanceAt(type, 0, 0.5), 0);
+    assert.ok(Curves.resonanceAt(type, 1, 0.5) > 0.98);
+  }
+  assert.equal(Curves.resonanceAt('band', 0.9, 0.4), 0.4);
+});
+
+test('the handles of a hit are never in the same place', () => {
+  for (const attack of [0, 0.5, 1]) for (const hold of [0, 0.01, 1]) {
+    const { handles } = Curves.hitCurve({ attack, hold, decay: 0 });
+    assert.ok(handles.hold[0] - handles.attack[0] > 0.04);
+  }
 });
 
 test('the drive\'s picture is what the engine\'s drive does', () => {

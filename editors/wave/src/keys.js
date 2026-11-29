@@ -101,7 +101,7 @@
     octaveUp: COMPOSE_KEYS.octaveUp,
     nextTrack: COMPOSE_KEYS.nextTrack,
     previousTrack: COMPOSE_KEYS.previousTrack,
-    closeMenu: { keys: ['Escape'], does: 'Close a menu, take back what a knob is being turned to, or silence everything that sounds' },
+    closeMenu: { keys: ['Escape'], does: 'Close a menu, take back what a knob or a slider is being turned to, or silence everything that sounds' },
   };
 
   const TABLES = { edit: WAVE_KEYS, compose: COMPOSE_KEYS, sound: SOUND_KEYS };
@@ -113,6 +113,8 @@
     'mode-sound': 'modeSound',
     'btn-previous-track': 'previousTrack',
     'btn-next-track': 'nextTrack',
+    'btn-keys-lower': 'octaveDown',
+    'btn-keys-higher': 'octaveUp',
     'btn-song-play': 'playSong',
     'btn-record': 'record',
     'btn-note-cut': 'cut',

@@ -3,6 +3,9 @@
 (function (root) {
   'use strict';
 
+  const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
+  const { nameParts } = need('WaveSounds', './sounds.js');
+
   const WIDE = 560, NARROW = 72; // how wide the chosen lane is (three octaves), and the others at least (px)
   const GAP = 1; // between two lanes
   const EDGE = 4; // the line in its colour on each side of the chosen one, outside its keys (px)
@@ -84,10 +87,30 @@
     return out;
   }
 
-  // The same for a drum kit: a column for each of these pads (their places in the kit), all as wide.
-  function columns(places, width, from = 0) {
-    const each = width / places.length;
+  // The same for a drum kit: a column for each of these pads (their places in the kit), all as wide, and none wider
+  // than `most`: a hit is no long note.
+  function columns(places, width, from = 0, most = Infinity) {
+    const each = Math.min(most, width / places.length);
     return places.map((key, i) => ({ key, x: from + i * each, width: each, black: false }));
+  }
+
+  // A name as it can be written in `room`, cut in its middle when it does not fit. `widthOfText` gives how wide a text is.
+  function cutTo(name, room, widthOfText) {
+    if (widthOfText(name) <= room) return name;
+    const [first, last] = nameParts(name);
+    for (let n = first.length - 1; n > 0; n--) {
+      const cut = first.slice(0, n) + '…' + last.slice(-2);
+      if (widthOfText(cut) <= room) return cut;
+    }
+    return name.slice(0, 1);
+  }
+
+  // The same on one line, or on two when it has words: then the longest of them is as short as can be.
+  function linesOf(name, room, widthOfText) {
+    const words = name.split(' ').filter(Boolean), longest = (pair) => Math.max(...pair.map(widthOfText));
+    if (words.length < 2 || widthOfText(name) <= room) return [cutTo(name, room, widthOfText)];
+    const pairs = words.slice(1).map((_, i) => [words.slice(0, i + 1).join(' '), words.slice(i + 1).join(' ')]);
+    return pairs.reduce((best, pair) => (longest(pair) < longest(best) ? pair : best)).map((part) => cutTo(part, room, widthOfText));
   }
 
   // The keys at a place across them, the one on top (a black one) first. Past an edge, the last one there.
@@ -121,7 +144,7 @@
     return placeName(tick, beatsPerBar, ppq) + (on && rows === 1 ? '' : (on ? ', row ' : ', after row ') + (row + 1) + ' of ' + rows);
   }
 
-  const api = { WIDE, NARROW, GAP, EDGE, ROW, ROWS_PER_BEAT, isBlack, nameOf, layout, widthOf, narrowKeys, wideKeys, lowFor, keys, columns, keysAt, keyAt, perTick, stepOf, rowsNext, placeName, spokenPlace };
+  const api = { WIDE, NARROW, GAP, EDGE, ROW, ROWS_PER_BEAT, isBlack, nameOf, layout, widthOf, narrowKeys, wideKeys, lowFor, keys, columns, cutTo, linesOf, keysAt, keyAt, perTick, stepOf, rowsNext, placeName, spokenPlace };
   root.WaveLanes = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

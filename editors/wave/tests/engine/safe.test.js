@@ -52,7 +52,7 @@ test('samplers and kits from a file: too much is refused, and whatever else is i
   const { song: s, sounds } = recordedSong();
   const bad = (fn) => change(s, (c) => fn(c.tracks[0].instrument.sampler, c.tracks[1].instrument.drums));
   assert.throws(() => soundOf(bad((sampler) => { sampler.zones = Array(129).fill({}); })), /128 zones/);
-  assert.throws(() => soundOf(bad((sampler, drums) => { drums.pads = Array.from({ length: 65 }, (_, i) => ({ id: i + 1 })); })), /64 pads/);
+  assert.throws(() => soundOf(bad((sampler, drums) => { drums.pads = Array.from({ length: 65 }, (_, i) => ({ id: i + 1 })); })), /64 drums/);
   for (const ids of [[1, 1], [0], [-1], [1.5], ['1'], [1e10], [undefined]]) {
     assert.throws(() => soundOf(bad((sampler, drums) => { drums.pads = ids.map((id) => ({ id })); })), /numbers its pads wrongly/, String(ids));
   }

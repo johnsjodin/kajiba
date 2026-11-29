@@ -9,7 +9,7 @@ const path = require('path');
 const { launch, answerDialogs, sizePage } = require('../../../tests/helpers/app.js');
 const WAV = require('../src/wav.js');
 const Controls = require('../src/controls.js');
-const composePage = require('./compose-page.js');
+const soundPage = require('./sound-page.js');
 
 test('Sound in the real app', async (t) => {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-sound-'));
@@ -22,33 +22,7 @@ test('Sound in the real app', async (t) => {
   await page.waitForURL('**/editors/wave/index.html');
   await page.waitForFunction(() => window.AudioEditor);
   await sizePage(app, page);
-  const { now, fresh } = composePage(page);
-
-  const track = () => page.evaluate(() => window.WaveApp.track());
-  const at = () => page.evaluate(() => window.WaveApp.at());
-  const pads = () => page.evaluate(() => window.WaveSong.padsOf(window.WaveApp.track()));
-  const undoSteps = async () => (await now()).undo;
-  const sound = (name, seconds = 1) => page.evaluate(([called, n]) => window.AudioEditor.setDoc([Float32Array.from({ length: n }, (_, i) => 0.5 * Math.sin(i / 20))], 44100, called, { show: false }).id, [name, seconds * 44100]);
-  // A new song with one more track of a kind, which is shown in Sound.
-  const open = async (kind) => {
-    await fresh();
-    await page.evaluate(() => window.AudioEditor.setMode('compose'));
-    if (kind !== 'synth') await page.click('#btn-add-' + kind);
-    await page.keyboard.press('F4');
-    await now();
-  };
-  const middle = async (selector) => { const box = await page.locator(selector).boundingBox(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; };
-  // (What is clicked lets go of the keyboard right after the click: now() waits for that.)
-  const grab = async (selector, dx, dy, { drop = true } = {}) => {
-    const { x, y } = await middle(selector);
-    await page.mouse.move(x, y);
-    await page.mouse.down();
-    await page.mouse.move(x + dx / 2, y + dy / 2);
-    await page.mouse.move(x + dx, y + dy);
-    if (!drop) return;
-    await page.mouse.up();
-    await now();
-  };
+  const { now, fresh, track, at, pads, undoSteps, sound, open, middle, grab } = soundPage(page);
   const CUTOFF = '#set-voice-filter-cutoff';
   const cutoff = async () => (await track()).instrument.synth.filter.cutoff;
 
@@ -115,7 +89,7 @@ test('Sound in the real app', async (t) => {
     await page.mouse.dblclick(x, y);
     assert.equal(await cutoff(), 8000);
     assert.match(await page.getAttribute(CUTOFF, 'title'), /^Cutoff: 8\.00 kHz\. .*A double-click: 8\.00 kHz$/);
-    assert.deepEqual([await page.getAttribute(CUTOFF, 'role'), await page.getAttribute(CUTOFF, 'aria-label'), await page.getAttribute(CUTOFF, 'aria-valuetext')], ['slider', 'Cutoff of Synth', '8.00 kHz']);
+    assert.deepEqual([await page.getAttribute(CUTOFF, 'role'), await page.getAttribute(CUTOFF, 'aria-label'), await page.getAttribute(CUTOFF, 'aria-valuetext')], ['slider', 'Cutoff, Filter of Synth', '8.00 kHz']);
   });
 
   await t.test('Escape takes back what is being turned, and then nothing more is changed by that drag', async () => {
@@ -350,10 +324,10 @@ test('Sound in the real app', async (t) => {
     await now();
     assert.deepEqual([(await names()).slice(0, 3), (await at()).key], [['Kick', 'Snare', 'Cra'], 0], 'the Kick is still the chosen one');
     await page.click('#btn-pad-add');
-    assert.equal((await names())[1], 'Pad');
+    assert.equal((await names())[1], 'Drum');
     await page.click('#btn-pad-delete');
     s = await now();
-    assert.equal(s.status, 'Deleted Pad, and its hits in every pattern. Undo brings it back (Ctrl+Z)');
+    assert.equal(s.status, 'Deleted Drum, and its hits in every pattern. Undo brings it back (Ctrl+Z)');
     assert.equal((await names()).length, 11);
     await page.selectOption('#set-pad-choke', '3');
     assert.equal((await pads())[(await at()).key].choke, 3);
@@ -439,7 +413,7 @@ test('Sound in the real app', async (t) => {
     assert.deepEqual((await zones()).map((zone) => [zone.sound, zone.low, zone.high]), [[one, 0, 127]]);
     await page.selectOption('#zone-add', String(two));
     let s = await now();
-    assert.deepEqual([(await zones()).map((zone) => [zone.sound, zone.low, zone.high]), (await at()).zone, s.status], [[[one, 0, 63], [two, 64, 127]], 1, 'Added high.wav, over E4 to G9']);
+    assert.deepEqual([(await zones()).map((zone) => [zone.sound, zone.low, zone.high]), (await at()).zone, s.status], [[[one, 0, 66], [two, 67, 127]], 1, 'Added high.wav, over G4 to G9']);
     assert.equal(await page.inputValue('#zone-add'), '');
     assert.equal(await page.getAttribute('.zone >> nth=1', 'aria-pressed'), 'true');
     await page.selectOption('#zone-low', '72');

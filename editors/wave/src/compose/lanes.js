@@ -8,6 +8,7 @@
 
   const area = $('lanes'), heads = $('heads');
   const PLACES = 1000; // of a slider
+  const WIDEST = 90, WIDEST_NARROW = 56; // of a drum's column, in the wide lane and in the others (px)
   const TINY = 110; // a lane narrower than this has no room for a slider (px)
 
   // Each lane: { id, x, width, wide, kit, low, high, keys, places (key to which of them), track }. In a drum kit
@@ -23,7 +24,7 @@
       const finish = (from, to, keys) => ({ ...lane, kit, low: from, high: to, keys, places: new Map(keys.map((key) => [key.key, key])), track: its });
       if (kit) {
         const all = WaveSong.padsOf(its).map((_, i) => i);
-        return finish(0, all.length - 1, WaveLanes.columns(lane.wide ? all : WaveCompose.usedPads(s, lane.id), lane.width - 2 * edge, edge));
+        return finish(0, all.length - 1, WaveLanes.columns(lane.wide ? all : WaveCompose.usedPads(s, lane.id), lane.width - 2 * edge, edge, lane.wide ? WIDEST : WIDEST_NARROW));
       }
       const reach = WaveCompose.reachOf(s, lane.id);
       const [from, to] = lane.wide ? WaveLanes.wideKeys(reach, Object.hasOwn(low, lane.id) ? low[lane.id] : null) : WaveLanes.narrowKeys(reach, lane.width);
@@ -128,7 +129,7 @@
     titled(name, track.name);
     // The other lanes' are not on Tab's way to the grid: Ctrl+Tab chooses another track.
     for (const part of el.querySelectorAll('button, input')) part.tabIndex = lane.wide ? 0 : -1;
-    write(keys, lane.kit ? lane.keys.length + (lane.keys.length === 1 ? ' sound' : ' sounds') : WaveLanes.nameOf(lane.low) + ' to ' + WaveLanes.nameOf(lane.high));
+    write(keys, lane.kit ? lane.keys.length + (lane.keys.length === 1 ? ' drum' : ' drums') : WaveLanes.nameOf(lane.low) + ' to ' + WaveLanes.nameOf(lane.high));
     el.classList.toggle('kit', lane.kit);
     const silent = WaveParts.missing(track, state.work.sounds);
     el.classList.toggle('silent', !!silent);
@@ -177,8 +178,9 @@
     asked = false;
     if (state.mode === 'edit') return;
     if (state.mode === 'sound') {
+      if (all) App.showInstrument();
+      else App.showPlayed();
       all = false;
-      App.showInstrument();
       return;
     }
     if (all) {

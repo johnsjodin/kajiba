@@ -1,5 +1,5 @@
 // The mouse in Compose: drawing, moving and choosing notes, the wheel, and the keyboard above the lanes.
-/* global WaveApp, WaveLanes, WaveNotes, WaveCompose */
+/* global WaveApp, WaveLanes, WaveNotes, WaveCompose, WaveTyping */
 (function () {
   'use strict';
 
@@ -35,11 +35,18 @@
     if (!lane) return null;
     const keys = WaveLanes.keysAt(lane.keys, x - lane.x), tick = tickAtY(y);
     const hit = lane.wide ? WaveNotes.hit(drawnNotes(), tick, keys) : -1;
-    const inside = tick >= 0 && tick < length();
+    const { x: at1, width } = lane.keys[lane.keys.length - 1];
+    const inside = tick >= 0 && tick < length() && (!lane.kit || x - lane.x < at1 + width); // a small kit's columns do not take all of its lane
     if (hit < 0) return { lane, x, y, tick, key: keys[0], hit, inside, atEnd: false };
     const note = drawnNotes()[hit], size = note.length * perTickY();
     const left = (WaveNotes.endOf(note) - tick) * perTickY();
     return { lane, x, y, tick, key: note.key, hit, inside, atEnd: left <= Math.min(EDGE, size / 3) && (!lane.kit || note.repeat > 1) };
+  }
+
+  // A drum of the chosen kit, with the key that plays it.
+  function drumName(place) {
+    const letter = state.piano ? WaveTyping.labelOfPad(place, at().firstPad) : '';
+    return App.keyName(place) + (letter && ', key ' + letter);
   }
 
   // Where a click would put a note, as the grid is now (or null), and the pointer that says what it would
@@ -50,7 +57,8 @@
     const cursor = !where || (where.lane.wide && !where.inside && where.hit < 0) ? 'default'
       : !where.lane.wide ? 'pointer' : where.hit < 0 || ctrlKey ? 'crosshair' : shiftKey ? 'ns-resize' : where.atEnd ? 'row-resize' : 'move';
     if (grid.style.cursor !== cursor) grid.style.cursor = cursor;
-    titled(grid, !where || where.lane.wide ? (isKit() ? KIT_HINT : HINT) : where.lane.track.name + ': click to make its lane the wide one');
+    const drum = where && where.lane.wide && where.lane.kit && (where.inside || where.hit >= 0) ? drumName(where.key) + '. ' : '';
+    titled(grid, !where || where.lane.wide ? (isKit() ? drum + KIT_HINT : HINT) : where.lane.track.name + ': click to make its lane the wide one');
     const free = !!where && where.lane.wide && where.hit < 0 && where.inside && !ctrlKey;
     return free ? { key: where.key, start: WaveNotes.floorTo(where.tick, step(), altKey) } : null;
   }
@@ -225,7 +233,11 @@
     visit({ key });
     hear(key, WaveNotes.USUAL);
   });
+  const KEYS_HINT = 'The keys of each lane, with the letters that play them. Click one to hear it. Drag sideways, or use the wheel, for other octaves';
   keyboard.addEventListener('pointermove', (ev) => {
+    const lane = lanes().find((one) => ev.offsetX >= one.x && ev.offsetX < one.x + one.width);
+    titled(keyboard, !lane || (lane.wide && !lane.kit) ? KEYS_HINT : !lane.wide ? lane.track.name + ': click to make its lane the wide one'
+      : drumName(WaveLanes.keyAt(lane.keys, ev.offsetX - lane.x)) + ': click to hear it');
     if (!keys) return;
     const octaves = Math.round((keys.x - ev.offsetX) / keys.width);
     if (octaves || heard === null) {

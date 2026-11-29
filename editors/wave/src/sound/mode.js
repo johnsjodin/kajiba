@@ -5,8 +5,8 @@
   'use strict';
 
   const App = WaveApp;
-  const { $, WAYS, state, setStatus, showItems, write, titled, cutName, make, choose, arrows, reveal, sortable, colour, dpr, drawKeys, song, at, track, isKit, visit, changeSong, pad, chosen,
-    endTurn, showCards, soundById, noteOn, noteOff, heldKeys, silence, ICONS, nameField } = App;
+  const { $, WAYS, state, setStatus, showItems, write, titled, cutName, make, choose, arrows, reveal, sortable, colour, dpr, drawKeys, litKeys, song, at, track, isKit, visit, changeSong, pad, chosen,
+    endTurn, showCards, soundById, noteOn, noteOff, dropSlide, silence, ICONS, nameField } = App;
 
   const MOUSE = 1001; // the id of the note the mouse plays here (the grid's is 1000)
 
@@ -51,7 +51,7 @@
     const sound = recorded ? soundById(one.clip.sound) : null, what = !recorded ? 'Synth' : sound && sound.doc ? sound.name : 'No sound';
     icon.className = 'ic ic-' + (recorded ? 'waveform' : 'wave-sine');
     cutName(name, one.name);
-    write(from, what);
+    cutName(from, what);
     write(key, state.piano ? WaveTyping.labelOfPad(place, at().firstPad) : '');
     li.classList.toggle('silent', what === 'No sound');
     li.classList.toggle('moved', one.moved);
@@ -66,6 +66,7 @@
     if (made.id) visit({ key: placeOf(made.id) });
     setStatus(said());
   };
+  for (const [id, by] of [['btn-pad-up', -1], ['btn-pad-down', 1]]) $(id).addEventListener('click', () => movePad(at().key, at().key + by));
   $('btn-pad-add').addEventListener('click', () => onKit('Add drum', (s, id, one) => WaveSong.addPad(s, id, one), () => 'Added ' + pad().name));
   $('btn-pad-copy').addEventListener('click', () => onKit('Copy drum', (s, id, one) => WaveSong.addPad(s, id, one, true), () => 'Made ' + pad().name));
   $('btn-pad-delete').addEventListener('click', () => {
@@ -78,6 +79,7 @@
 
   const keys = $('sound-keys'), k = keys.getContext('2d'), tiles = $('sound-tiles');
   const OCTAVES = 4;
+  const KEYS = WaveTyping.KEYS; // as many drums as one can play at a time
 
   let heard = null;
   function hear(key) {
@@ -86,6 +88,9 @@
     if (key === null) noteOff(MOUSE);
     else noteOn(MOUSE, key, WaveNotes.USUAL);
   }
+
+  // The keys (or drums) that are held, or that the song plays.
+  const lit = () => litKeys({ wide: true, id: at().track });
 
   // Four octaves, from the one below the keys one plays with.
   function keyLane() {
@@ -103,7 +108,21 @@
     k.setTransform(scale, 0, 0, scale, 0, 0);
     k.fillStyle = colour('bg');
     k.fillRect(0, 0, width, height);
-    drawKeys(k, keyLane(), new Set(heldKeys()), height, height * 0.6);
+    const lane = keyLane();
+    drawKeys(k, lane, lit(), height, height * 0.6);
+    drawZone(lane);
+  }
+
+  // The keys that play a sampler's chosen sound: a line above them, with a mark at its root.
+  function drawZone(lane) {
+    const zone = WaveParts.zonesOf(track())[at().zone], mine = zone ? lane.keys.filter(({ key }) => key >= zone.low && key <= zone.high) : [];
+    if (!mine.length) return;
+    const from = Math.min(...mine.map((key) => key.x)), to = Math.max(...mine.map((key) => key.x + key.width)), root = mine.find(({ key }) => key === zone.root);
+    for (const [name, edge] of [['bg', 1], ['track-' + track().colour, 0]]) { // a dark edge, to be seen on the white keys
+      k.fillStyle = colour(name);
+      k.fillRect(from, 0, to - from, 5 + edge);
+      if (root) k.fillRect(root.x + root.width / 2 - 4 - edge, 0, 8 + 2 * edge, 12 + edge);
+    }
   }
 
   keys.addEventListener('pointerdown', (ev) => {
@@ -119,7 +138,9 @@
   });
   for (const el of [keys, tiles]) for (const what of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(what, () => hear(null));
 
-  // The drums the keys play, as many as there are keys for.
+  // The drums the keys play, as many as there are keys for. A kit with no more than this has one row, and others two.
+  const ONE_ROW = 10;
+  arrows(tiles, '.tile');
   function tile(id) {
     const el = make('button', 'tile', { type: 'button' });
     el.append(make('b', ''), make('span', ''));
@@ -132,31 +153,46 @@
     el.addEventListener('click', (ev) => {
       if (ev.detail > 0) return; // that was the mouse
       visit({ key: placeOf(id) });
+      App.showNow();
       App.tapKey(placeOf(id));
     });
     return el;
   }
 
   function showTiles() {
-    const lit = new Set(heldKeys()), all = padsOf().map((one, place) => ({ ...one, place })).filter(({ place }) => WaveTyping.labelOfPad(place, at().firstPad));
-    tiles.style.gridTemplateColumns = `repeat(${all.length > 12 ? Math.ceil(all.length / 2) : Math.max(8, all.length)}, minmax(0, 1fr))`;
-    tiles.classList.toggle('dense', all.length > 12);
-    showItems(tiles, all, tile, (el, { name, place }) => {
+    const now = lit(), all = padsOf().map((one, place) => ({ ...one, place })).filter(({ place }) => WaveTyping.labelOfPad(place, at().firstPad));
+    tiles.classList.toggle('dense', padsOf().length > ONE_ROW);
+    const isShown = all.some(({ place }) => place === at().key);
+    showItems(tiles, all, tile, (el, { name, place }, i) => {
       const key = WaveTyping.labelOfPad(place, at().firstPad);
       write(el.children[0], state.piano ? key : '');
       cutName(el.children[1], name);
       titled(el, name + (state.piano ? ', key ' + key : '') + ': click to hear it, and to change it');
-      el.classList.toggle('chosen', place === at().key);
-      el.classList.toggle('lit', lit.has(place));
-      el.tabIndex = place === at().key ? 0 : -1;
+      choose(el, el, place === at().key);
+      if (!isShown && i === 0) el.tabIndex = 0;
+      el.classList.toggle('lit', now.has(place));
     });
+  }
+
+  for (const [id, way] of [['btn-keys-lower', 'octaveDown'], ['btn-keys-higher', 'octaveUp']]) $(id).addEventListener('click', () => App.SOUND_DOES[way]());
+
+  // While the song plays, only what sounds changes. (Then this is all that is shown again, for each picture.)
+  let shown = '';
+  function showPlayed() {
+    const { key, firstPad, zone } = at(), now = JSON.stringify([track().id, state.octave, state.piano, firstPad, key, zone, ...lit()]);
+    if (now !== shown) showPlaying();
+    shown = now;
   }
 
   function showPlaying() {
     const kit = isKit();
     keys.hidden = kit;
     tiles.hidden = !kit;
-    const many = padsOf().length > 29 ? '. Page Up and Page Down go on to the others' : '';
+    const many = padsOf().length > KEYS ? '. Page Up and Page Down go on to the others' : '', sampler = track().kind === 'sampler';
+    titled($('btn-keys-lower'), kit ? 'The drums before these (PageDown)' : 'One octave lower (PageDown)');
+    titled($('btn-keys-higher'), kit ? 'The drums after these (PageUp)' : 'One octave higher (PageUp)');
+    for (const id of ['btn-keys-lower', 'btn-keys-higher']) $(id).disabled = state.busy || (kit && !many);
+    titled(keys, 'Click a key to hear it, and drag over the others' + (sampler ? '. The line above the keys shows which of them play the chosen sound, and the mark on it is the root' : ''));
     write($('sound-keys-text'), !state.piano ? 'Play with the keyboard is off. Use the mouse here.'
       : kit ? 'The kit\'s drums, in order, on the same keys as the piano' + many : `Z to M play octave ${state.octave}, and Q to P the next one. Page Up and Page Down change octave`);
     if (kit) showTiles();
@@ -176,7 +212,7 @@
   });
 
   function showTrack() {
-    const now = JSON.stringify(song().tracks.map((one) => [one.id, one.name, one.kind])), { kind, colour: number, mix } = track();
+    const now = JSON.stringify(song().tracks.map((one) => [one.id, one.name, one.kind])), { kind, name, colour: number, mix } = track();
     if (now !== listed) {
       listed = now;
       tracks.replaceChildren(...song().tracks.map((one) => new Option(one.name + ' (' + WaveSong.KINDS[one.kind] + ')', String(one.id))));
@@ -184,6 +220,7 @@
     tracks.value = String(at().track);
     $('sound-track-icon').className = 'ic ' + ICONS[kind];
     $('btn-sound-solo').setAttribute('aria-pressed', String(!!mix.solo));
+    titled(tracks, name + '. The track whose sound is shown. It is the one you play');
     for (const id of ['instrument', 'sound-tools']) $(id).style.setProperty('--track', `var(--track-${number})`);
     const silent = WaveParts.missing(track(), state.work.sounds);
     write($('sound-silent'), silent);
@@ -202,6 +239,8 @@
       reveal(list, pad().id);
       $('btn-pad-delete').disabled = padsOf().length < 2 || state.busy;
       for (const id of ['btn-pad-add', 'btn-pad-copy']) $(id).disabled = state.busy;
+      $('btn-pad-up').disabled = at().key === 0 || state.busy;
+      $('btn-pad-down').disabled = at().key === padsOf().length - 1 || state.busy;
     }
     App.showFields();
     showPlaying();
@@ -209,8 +248,8 @@
 
   // Takes back what is being turned, or else silences everything.
   function escapeSound() {
-    if (!endTurn(false)) silence();
+    if (!endTurn(false) && !dropSlide()) silence();
   }
 
-  Object.assign(App, { showInstrument, escapeSound });
+  Object.assign(App, { showInstrument, showPlayed, escapeSound });
 })();

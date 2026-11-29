@@ -40,6 +40,23 @@ test('every track colour can be told from what it lies on, also in the weakest n
   assert.equal((page.match(/<select id="track-colour">([\s\S]*?)<\/select>/)[1].match(/<option/g) || []).length, COLOURS);
 });
 
+test('in Sound, the meter, the lines in a wave and the marks in the pictures are seen in every track colour', () => {
+  const solid = Number(/\.picture \.area \{[^}]*opacity: ([\d.]+)/.exec(read('styles.css'))[1]);
+  assert.ok(ratio(vars['control-border'], vars.panel) >= 3, 'the edge of the meter');
+  for (const line of ['text', 'cursor']) assert.ok(ratio(vars[line], vars.field) >= 3, 'a line and its dark edges');
+  for (let i = 0; i < COLOURS; i++) {
+    assert.ok(ratio(vars['track-' + i], vars.field) >= 3, 'the meter in --track-' + i);
+    assert.ok(ratio(vars.text, over(vars['track-' + i], vars.field, solid)) >= 7, 'a mark over --track-' + i);
+  }
+});
+
+test('a chosen row that is pointed at is still a chosen one, and its text reads', () => {
+  const select = /\[data-editor="wave"\][^}]*--select: (#[0-9a-f]{6})/.exec(read('..', '..', 'shared', 'theme.css'))[1];
+  assert.notEqual(vars['select-hover'], select);
+  assert.ok(ratio(vars.text, vars['select-hover']) >= 7);
+  assert.ok(ratio(vars.muted, vars['select-hover']) >= 3, 'its icons');
+});
+
 test('the letters on the keys read at 7:1', () => {
   assert.ok(ratio(vars['on-key-white'], vars['key-white']) >= 7);
   assert.ok(ratio(vars['on-key-black'], vars['key-black']) >= 7);

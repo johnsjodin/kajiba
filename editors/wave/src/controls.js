@@ -120,9 +120,28 @@
   };
 
   const wayOf = (id) => id.split('.');
+
+  // Which part of the instrument a control is in, by how its id begins: the first that fits.
+  const SECTIONS = {
+    voice: { filterEnvelope: 'Filter envelope', volumeEnvelope: 'Volume envelope', filter: 'Filter' },
+    synth: { 'oscillators.0': 'Osc 1', 'oscillators.1': 'Osc 2', '': 'Oscillators' },
+    zone: { '': 'Source' },
+    pad: {
+      source: 'Source', clip: 'Source', 'synth.tone': 'Body', 'synth.body': 'Body', 'synth.click': 'Click', synth: 'Noise and metal', filter: 'Filter', drive: 'Drive', envelope: 'Volume envelope', tune: 'Pitch', drop: 'Pitch', '': 'Output',
+    },
+    track: { 'instrument.formant': 'Formant', 'instrument.lfo': 'LFO', 'instrument.drums': 'Whole kit', '': 'Output' },
+  };
+  const sectionOf = (group, id) => Object.entries(SECTIONS[group]).find(([start]) => id.startsWith(start))[1];
+
+  // What one is called where one does not see which part it is in: its name, and the part unless it says so itself.
+  const fullName = (group, id, name) => {
+    const part = sectionOf(group, id);
+    return name.startsWith(part) ? name : name + ', ' + part;
+  };
+
   const controlOf = (group, id) => {
     const [name, knob, does] = CONTROLS[group][id];
-    return { group, id, name, knob, does };
+    return { group, id, name, knob, does, full: fullName(group, id, name) };
   };
   // What a control's element is called on the page: the synth's and the sampler's share one.
   const elementOf = (group, id) => ['set', group === 'synth' ? 'voice' : group, ...wayOf(id)].join('-');
@@ -163,7 +182,7 @@
     ...Object.entries(MOVES).map(([what, [name]]) => [elementOf('track', 'instrument.lfo.moves.' + what), name]),
   ];
 
-  const api = { CONTROLS, CHOICES, SWITCHES, MOVES, everyElement, wayOf, controlOf, elementOf, baseOf, usualOf };
+  const api = { CONTROLS, CHOICES, SWITCHES, MOVES, everyElement, wayOf, fullName, controlOf, elementOf, baseOf, usualOf };
   root.WaveControls = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

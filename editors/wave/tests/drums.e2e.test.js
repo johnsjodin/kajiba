@@ -33,7 +33,7 @@ test('drum kits and samplers in the real app', async (t) => {
     assert.deepEqual([s.tracks, s.status, s.at.kit, s.at.key], [['Synth', 'Drums'], 'Added Drums', true, 0]);
     assert.equal(await page.evaluate(() => window.WaveApp.wideLane().keys.length), 10);
     assert.equal(await page.isVisible('.lane-head.wide .octave'), false);
-    assert.match(await page.textContent('.lane-head.wide .keys'), /10 sounds/);
+    assert.match(await page.textContent('.lane-head.wide .keys'), /10 drums/);
     await click(1, 4 * STEP + 60);
     s = await now();
     assert.deepEqual([keysOf(s), s.undo, s.at.key], [[[4 * STEP, 1, STEP]], 2, 1]);
@@ -144,7 +144,7 @@ test('drum kits and samplers in the real app', async (t) => {
     await page.keyboard.press('ArrowUp');
     await page.keyboard.press('Control+V');
     let s = await now();
-    assert.match(s.status, /^Pasted 1 hit, but not 1 hit on sounds this kit does not have$/);
+    assert.match(s.status, /^Pasted 1 hit, but not 1 hit on drums this kit does not have$/);
     assert.equal(s.notes[s.at.chosen[0]].key, 0, 'the hat is first now');
     await page.click('#btn-add-drums');
     await now();
@@ -178,10 +178,10 @@ test('drum kits and samplers in the real app', async (t) => {
     assert.deepEqual(await held(), [], 'there are only ten');
     await page.keyboard.up('KeyQ');
     await page.keyboard.press('PageUp');
-    assert.match((await now()).status, /already play the last sounds/);
+    assert.match((await now()).status, /already play the last drums/);
     await setSong((song, W) => { let out = song; for (let i = 0; i < 25; i++) out = W.WaveSong.addPad(out, W.WaveApp.at().track).song; return out; });
     await page.keyboard.press('PageUp');
-    assert.match((await now()).status, /^Z now plays Pad 3, and the keys after it/);
+    assert.match((await now()).status, /^Z now plays Drum 3, and the keys after it the drums after that$/);
     await page.keyboard.down('KeyZ');
     assert.deepEqual(await held(), [12]);
     await page.keyboard.up('KeyZ');
@@ -403,12 +403,12 @@ test('drum kits and samplers in the real app', async (t) => {
     await page.keyboard.press('Control+w');
     const count = () => page.evaluate(() => window.AudioEditor.state.work.sounds.length);
     let s = await now();
-    assert.deepEqual([await count(), s.status], [2, 'crack.wav is used by Drums (Snare). Choose another sound there first, in Sound (F4).']);
+    assert.deepEqual([await count(), s.status], [2, 'crack.wav is used by Drums (Snare). Let go of it there first, in Sound (F4).']);
     await page.keyboard.press('F3');
     assert.equal(await page.isVisible('#track-list li.silent'), false);
     // A sound the project does not have: its save was interrupted, or the song is from somewhere else.
     await setSong((song, W, gone) => { const kit = W.WaveApp.at().track; return W.WaveParts.setPadSound(song, kit, W.WaveSong.padsOf(W.WaveSong.trackOf(song, kit))[1].id, gone); }, other + 50);
-    assert.equal(await page.textContent('#track-list li.silent small'), 'No sound');
+    assert.equal(await page.textContent('#track-list li.silent small'), '1 drum has no sound');
     assert.match(await page.getAttribute('#track-list li.silent .pick', 'title'), /^These have no sound: Snare\./);
     assert.equal(await page.getAttribute('.lane-head.silent .top .ic', 'title'), 'These have no sound: Snare');
     await click(1, 60);
@@ -448,14 +448,17 @@ test('drum kits and samplers in the real app', async (t) => {
     s = await now();
     assert.deepEqual(s.notes.map((n) => [n.start, n.key]), [0, 1, 2, 3].flatMap((n) => bar.map(([start, key]) => [start + n * 4 * BEAT, key])));
     await page.keyboard.press('Escape');
+    assert.equal((await now()).playing, true, 'that let go of the copy, and nothing else');
     await page.keyboard.press('Space');
-    await page.keyboard.press('Home');
+    const last = 3 * 4 * BEAT;
+    await page.evaluate((tick) => window.WaveApp.visit({ tick }), last);
     await now();
     await page.keyboard.down('Shift');
-    await drag([3, 2 * STEP + 60], [3, 4 * STEP + 60]);
+    await drag([3, last + 2 * STEP + 60], [3, last + 4 * STEP + 60]);
     await page.keyboard.up('Shift');
     s = await now();
-    assert.ok(s.notes.find((n) => n.key === 3 && n.start === 2 * STEP).strength < 0.7);
+    assert.deepEqual(s.notes.filter((n) => n.strength < 0.7).map((n) => [n.key, n.start]), [[3, last + 2 * STEP]]);
+    await page.keyboard.press('Escape');
     assert.equal(s.notes.length, 48);
     await page.keyboard.press('F4');
     await page.click('#pad-list .pick >> text=Snare');
@@ -464,9 +467,9 @@ test('drum kits and samplers in the real app', async (t) => {
     s = await now();
     assert.equal(s.status, 'It plays door.wav now');
     const { x, y } = await page.locator('#pad-start').boundingBox();
-    await page.mouse.move(x + 6, y + 20);
+    await page.mouse.move(x + 14, y + 20);
     await page.mouse.down();
-    await page.mouse.move(x + 30, y + 20);
+    await page.mouse.move(x + 38, y + 20);
     await page.mouse.up();
     assert.ok((await pads())[1].clip.start > 500);
     await page.focus('#set-pad-tune');
@@ -483,7 +486,6 @@ test('drum kits and samplers in the real app', async (t) => {
     await page.keyboard.press('F4');
     await page.keyboard.press('Space');
     await page.keyboard.press('F3');
-    await page.keyboard.press('Escape');
     await page.keyboard.press('Home');
     await now();
     await page.keyboard.down('Control');

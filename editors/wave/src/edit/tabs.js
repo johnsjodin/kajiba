@@ -129,7 +129,7 @@
     if (state.busy || !state.work.sounds.includes(sound)) return;
     const used = WaveParts.usedBy(state.work.song, sound.id);
     if (used) {
-      setStatus(sound.name + ' is used by ' + used + '. Choose another sound there first, in Sound (F4).', true);
+      setStatus(sound.name + ' is used by ' + used + '. Let go of it there first, in Sound (F4).', true);
       return;
     }
     const goOn = await KajibaLeave.settle({

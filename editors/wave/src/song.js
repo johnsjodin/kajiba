@@ -78,7 +78,7 @@
     const moved = (data) => ({ moved: own(data, 'moved') === true });
     if (track.kind === 'drums') {
       const list = listOf(own(own(from, 'drums'), 'pads'));
-      const pads = instrument.drums.pads.map((pad, i) => ({ ...pad, name: text(own(list[i], 'name'), 'Pad ' + (i + 1)), ...moved(list[i]) }));
+      const pads = instrument.drums.pads.map((pad, i) => ({ ...pad, name: text(own(list[i], 'name'), 'Drum ' + (i + 1)), ...moved(list[i]) }));
       return { ...track, instrument: { ...instrument, drums: { ...instrument.drums, pads } } };
     }
     if (track.kind === 'sampler') {
@@ -160,7 +160,7 @@
     // Where the ids are nearly used up, everything gets a new one, or what is added could not be saved.
     const song = out.nextId > MOST.id - ROOM ? renumbered(out) : out;
     // A kit always has a pad, as a song always has a track.
-    song.tracks = song.tracks.map((track) => (track.kind === 'drums' && !padsOf(track).length ? withPads(track, [newPad(song.nextId++, 'Pad 1')]) : track));
+    song.tracks = song.tracks.map((track) => (track.kind === 'drums' && !padsOf(track).length ? withPads(track, [newPad(song.nextId++, 'Drum 1')]) : track));
     return song;
   }
 
@@ -230,10 +230,10 @@
   // A new pad, or a copy of `like`, right after it in the kit (or last). Gives { song, id }.
   function addPad(song, id, like = null, copy = false) {
     const pads = padsOf(trackOf(song, id));
-    if (pads.length >= MOST.pads) throw new Error('A drum kit can have ' + MOST.pads + ' sounds.');
+    if (pads.length >= MOST.pads) throw new Error('A drum kit can have ' + MOST.pads + ' drums.');
     roomForPads(song, 1);
     const made = newId(song), from = pads.find((one) => one.id === like), at = from ? pads.indexOf(from) + 1 : pads.length;
-    const pad = copy && from ? { ...from, id: made } : newPad(made, 'Pad');
+    const pad = copy && from ? { ...from, id: made } : newPad(made, 'Drum');
     pad.name = freeName(pad.name, pads.map((one) => one.name));
     return { song: { ...changePads(song, id, () => [...pads.slice(0, at), pad, ...pads.slice(at)]), nextId: made + 1 }, id: made };
   }

@@ -5,26 +5,40 @@
   'use strict';
 
   const App = WaveApp;
-  const { $, make, chosen, valueOf, setValue, tryChange, changeSong, ownerOf, onShow, collect, endTurn, shape, knob, slider, knobs, settingRow, buttons, choice, tick, picture } = App;
+  const { $, make, titled, cutName, arrows, chosen, valueOf, setValue, tryChange, changeSong, ownerOf, onShow, collect, endTurn, shape, knob, slider, knobs, settingRow, press, buttons, choice, tick, picture } = App;
 
   // ---------- the parts ----------
 
-  // A handle's drag: a value goes as far as the pointer, in the picture's own size.
+  const MARGIN = 8; // over and under the curve in a picture (controls.js)
+
+  // A handle's drag: a value goes as far as the pointer, in the picture's own size, and is where the pointer is also
+  // when that has been outside.
   function dragging(where, parts) {
     const places = parts.map(({ group, id, knob: which }) => WaveKnobs.placeOf(which, valueOf(group, id)));
     return (dx, dy) => parts.forEach(({ group, id, knob: which, by }, i) => {
-      places[i] = Math.min(1, Math.max(0, places[i] + by(dx, dy)));
+      places[i] += by(dx, dy);
       setValue(tryChange, 'Drag in the picture of ' + ownerOf(group), where, group, id, WaveKnobs.valueAt(which, places[i]));
     });
   }
   const part = (group, id, by) => ({ ...WaveControls.controlOf(group, id), by });
 
   const filterOf = (group) => ({ type: valueOf(group, 'filter.type'), cutoff: valueOf(group, 'filter.cutoff'), resonance: valueOf(group, 'filter.resonance') });
+  const marksAt = (list, range) => list.map(([hz, text]) => [WaveCurves.placeOfHz(hz, ...range), text]);
   function filterPicture(group, height) {
+    const start = (where, width) => {
+      const along = dragging(where, [part(group, 'filter.cutoff', (dx) => dx / width)]), { type, resonance } = filterOf(group);
+      let [, y] = WaveCurves.filterHandle(filterOf(group)), turned = resonance;
+      return (dx, dy) => {
+        along(dx, dy);
+        if (!dy) return;
+        y -= dy / (height - 2 * MARGIN);
+        turned -= dy / (height * 0.6); // with band pass the handle is always as high
+        setValue(tryChange, 'Drag in the picture of ' + ownerOf(group), where, group, 'filter.resonance', WaveKnobs.valueAt('part', WaveCurves.resonanceAt(type, y, turned)));
+      };
+    };
     return picture(height, () => filterOf(group), () => ({ curve: WaveCurves.filterCurve(filterOf(group), 120), handles: { cutoff: WaveCurves.filterHandle(filterOf(group)) } }), {
-      cutoff: ['Drag sideways for the cutoff, and up or down for the resonance', (where, width) => dragging(where, [
-        part(group, 'filter.cutoff', (dx) => dx / width), part(group, 'filter.resonance', (dx, dy) => -dy / (height * 0.6)),
-      ])],
+      drags: { cutoff: ['Drag sideways for the cutoff, and up or down for the resonance', start] },
+      marks: marksAt([[100, '100 Hz'], [1000, '1 kHz'], [10000, '10 kHz']], []),
     });
   }
 
@@ -37,10 +51,10 @@
       name[0].toUpperCase() + name.slice(1) + ': drag sideways' + (name === 'decay' && !isHit ? ', and up or down for the sustain' : ''),
       (where, width) => dragging(where, [
         part(group, of + '.' + name, (dx) => dx / (widths[name] * width)),
-        ...(name === 'decay' && !isHit ? [part(group, of + '.sustain', (dx, dy) => -dy / (height - 16))] : []),
+        ...(name === 'decay' && !isHit ? [part(group, of + '.sustain', (dx, dy) => -dy / (height - 2 * MARGIN))] : []),
       ]),
     ]]));
-    return picture(height, () => [of, places()], () => (isHit ? WaveCurves.hitCurve : WaveCurves.envelopeCurve)(places()), drags);
+    return picture(height, () => [of, places()], () => (isHit ? WaveCurves.hitCurve : WaveCurves.envelopeCurve)(places()), { drags });
   }
 
   const waveFace = (wave) => {
@@ -51,8 +65,8 @@
 
   function oscillator(n) {
     const id = (name) => `oscillators.${n}.${name}`;
-    const wave = picture(26, () => valueOf('synth', id('wave')), () => ({ curve: WaveCurves.waveCurve(valueOf('synth', id('wave')), 3, 240), low: -1, filled: false }));
-    return settingRow('oscillator', settingRow('setting', tick('synth', id('on')), choice('synth', id('wave'), waveFace)), wave, slider('synth', id('octave')), slider('synth', id('level')));
+    const wave = picture(26, () => valueOf('synth', id('wave')), () => ({ curve: WaveCurves.waveCurve(valueOf('synth', id('wave')), 3, 240), low: -1, filled: false }), { isOff: () => !valueOf('synth', id('on')) });
+    return settingRow('oscillator', settingRow('setting', tick('synth', id('on')), choice('synth', id('wave'), { face: waveFace })), wave, slider('synth', id('octave')), slider('synth', id('level')));
   }
 
   // Two things in one place, where a choice of what is shown decides which. It is not in the song.
@@ -89,10 +103,13 @@
   // A slider with the five vowels on it, which are buttons too.
   function vowels() {
     const el = make('div', 'vowels'), id = 'instrument.formant.vowel';
+    el.setAttribute('role', 'group');
+    el.setAttribute('aria-label', 'The nearest vowel');
+    arrows(el, 'button');
     'AEIOU'.split('').forEach((vowel, i) => {
       const button = make('button', '', { type: 'button', textContent: vowel, title: 'The vowel ' + vowel });
       button.addEventListener('click', () => setValue(changeSong, 'Vowel', chosen(), 'track', id, i));
-      onShow(() => button.classList.toggle('near', Math.round(valueOf('track', id)) === i));
+      onShow(() => press(button, Math.round(valueOf('track', id)) === i));
       el.append(button);
     });
     return settingRow('', el, slider('track', id));
@@ -123,6 +140,8 @@
   const padPart = (name, title, two, ...sliders) => {
     const el = settingRow('drum-part', make('h3', '', { textContent: name }), knobs(...two.map((id) => knob('pad', id))), ...sliders.map((id) => slider('pad', id)));
     el.title = title;
+    el.setAttribute('role', 'group');
+    el.setAttribute('aria-label', name);
     return el;
   };
 
@@ -137,7 +156,8 @@
       recorded.hidden = valueOf('pad', 'source') !== 'sound';
       synth.hidden = !recorded.hidden;
     });
-    return [choice('pad', 'source'), recorded, synth];
+    const said = (value) => ownerOf('pad') + (value === 'synth' ? ' is calculated now' : ' plays a recorded sound now');
+    return [choice('pad', 'source', { said }), recorded, synth];
   }
 
   function choke() {
@@ -163,7 +183,8 @@
     padFilter: ['', 'funnel', 'Filter', '2 Shape', 'This drum\'s own filter', () => [choice('pad', 'filter.type'), filterPicture('pad', 150), knobs(...filterKnobs('pad'))]],
     formant: ['', 'waves', 'Formant', '3 Voice', 'The shapes of a mouth (A, E, I, O, U). This is what makes strings or a synth sound like a choir', () => [
       picture(130, () => [valueOf('track', 'instrument.formant.vowel'), valueOf('track', 'instrument.formant.size')],
-        () => ({ curve: WaveCurves.formantCurve({ vowel: valueOf('track', 'instrument.formant.vowel'), size: valueOf('track', 'instrument.formant.size') }, 170) })),
+        () => ({ curve: WaveCurves.formantCurve({ vowel: valueOf('track', 'instrument.formant.vowel'), size: valueOf('track', 'instrument.formant.size') }, 170) }),
+        { isOff: () => !valueOf('track', 'instrument.formant.mix'), marks: marksAt([[500, '500 Hz'], [1000, '1 kHz'], [2000, '2 kHz'], [4000, '4 kHz']], WaveCurves.VOICE) }),
       vowels(), knobs(...['mix', 'size', 'glide'].map((name) => knob('track', 'instrument.formant.' + name)))]],
     drive: ['', 'wave-square', 'Drive', '3 Punch', 'Makes this drum harder and rougher', () => [
       picture(150, () => [valueOf('pad', 'drive'), valueOf('pad', 'driveMix')], () => ({ curve: WaveCurves.driveCurve({ drive: valueOf('pad', 'drive'), driveMix: valueOf('pad', 'driveMix') }, 80), low: -1, filled: false })),
@@ -173,7 +194,7 @@
     lfo: ['', 'wave-sine', 'LFO', 'moves what is pressed', 'A slow wave that moves other controls by itself', () => {
       const rate = knob('track', 'instrument.lfo.rate', { small: true }), beats = knob('track', 'instrument.lfo.beats', { small: true });
       onShow(() => { rate.hidden = lfo('sync'); beats.hidden = !lfo('sync'); });
-      return [choice('track', 'instrument.lfo.shape'), picture(46, () => lfo('shape'), () => ({ curve: WaveCurves.lfoCurve(lfo('shape'), 3, 240), low: -1, filled: false })),
+      return [choice('track', 'instrument.lfo.shape'), picture(46, () => lfo('shape'), () => ({ curve: WaveCurves.lfoCurve(lfo('shape'), 3, 240), low: -1, filled: false }), { isOff: () => !lfo('depth') || !lfo('moves').length }),
         settingRow('lfo', settingRow('knobs small', rate, beats, knob('track', 'instrument.lfo.depth', { small: true })),
           settingRow('lfo-more', moves(), settingRow('setting', tick('track', 'instrument.lfo.sync'), tick('track', 'instrument.lfo.restart'))))];
     }],
@@ -206,8 +227,15 @@
     const [className, icon, title, tag, does, build] = CARDS[name];
     const { made: el, show } = collect(() => {
       const box = make('section', 'card ' + className), head = make('div', 'card-head', { title: does }), heading = make('h2', 'ic-text ic-' + icon, { id: 'card-' + name });
-      heading.textContent = title || '';
-      if (!title) onShow(() => { heading.textContent = App.pad().name; });
+      if (title) {
+        heading.textContent = title;
+      } else {
+        const name = heading.appendChild(make('span', ''));
+        onShow(() => {
+          cutName(name, App.pad().name);
+          titled(heading, App.pad().name);
+        });
+      }
       head.append(heading, make('span', 'tag', { textContent: tag }));
       box.setAttribute('role', 'group');
       box.setAttribute('aria-labelledby', heading.id);

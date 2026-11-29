@@ -22,7 +22,7 @@
     const name = WaveProject.stem((whole ? project() || 'Song' : pattern().name) + '.wav') + '.wav';
     state.busy = true;
     const mine = job = EngineHost.render(song(), { order: whole ? song().order : [at().pattern], end: $('render-end').value, sounds: WaveParts.played(song(), state.work.sounds).map(({ id, doc }) => ({ id, ...doc })) },
-      (done) => { if (job === mine) setStatus('Rendering ' + name + ': ' + Math.round(done * 100) + ' %. Press Cancel or Escape to stop.'); });
+      (done) => { if (job === mine) setStatus('Rendering ' + name + ': ' + Math.round(done * 100) + ' %. Press ' + (state.mode === 'compose' ? 'Cancel or ' : '') + 'Escape to stop.'); });
     App.updateUi();
     setStatus('Rendering ' + name + '...');
     let text, failed = false;

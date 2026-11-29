@@ -11,6 +11,7 @@
   const { patternOf, trackOf, patternTicks, notesOf, isDrums, padsOf } = need('WaveSong', './song.js');
   const { zonesOf } = need('WaveParts', './parts.js');
   const { reach } = need('WaveNotes', './notes.js');
+  const { firstFor } = need('WaveTyping', './typing.js');
 
   const START = { pattern: null, track: null, place: null, tick: 0, key: 60, kit: false, other: 0, firstPad: 0, zone: 0, chosen: [], noteLength: null, low: {} };
   const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
@@ -35,8 +36,10 @@
       [next.key, next.other] = ['key' in change ? change.key : next.other, next.key];
     }
     next.key = clamp(next.key, 0, highestKey(trackOf(song, next.track)));
-    const kept = next.track === at.track || 'firstPad' in change;
-    if (!kept || next.firstPad >= padsOf(trackOf(song, next.track)).length) next.firstPad = 0;
+    const kept = next.track === at.track || 'firstPad' in change, pads = padsOf(trackOf(song, next.track)).length;
+    if (!kept || next.firstPad >= pads) next.firstPad = 0;
+    // A drum that is chosen can be played with the keys.
+    if (next.kit && 'key' in change && !('firstPad' in change)) next.firstPad = firstFor(next.key, next.firstPad, pads);
     next.zone = clamp(next.track === at.track || 'zone' in change ? next.zone : 0, 0, Math.max(0, zonesOf(trackOf(song, next.track)).length - 1));
     const moved = next.pattern !== at.pattern || next.track !== at.track, count = notesOf(song, next.pattern, next.track).length;
     if (moved && !('chosen' in change)) next.chosen = [];
