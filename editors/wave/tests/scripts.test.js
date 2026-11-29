@@ -10,10 +10,38 @@ const page = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const scripts = [...page.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)].map((m) => m[1]);
 const at = (src) => scripts.indexOf(src);
 
-test('every file in src is loaded by the page, and app.js last', () => {
-  const files = fs.readdirSync(path.join(__dirname, '..', 'src')).filter((f) => f.endsWith('.js')).map((f) => 'src/' + f);
-  assert.deepEqual(files.filter((f) => at(f) < 0), []);
+const src = path.join(__dirname, '..', 'src');
+const jsIn = (folder) => fs.readdirSync(path.join(src, folder)).filter((f) => f.endsWith('.js')).map((f) => path.posix.join('src', folder, f));
+// The page's own code: what the files in shell/ and edit/ put in WaveApp, and app.js.
+const PAGE = [...jsIn('shell'), ...jsIn('edit'), 'src/app.js'];
+
+// (The engine's files are loaded by its worklet and its worker: tests/engine/files.test.js.)
+test('every file in src is loaded by the page, app.js last and shell/base.js first of the page\'s own', () => {
+  assert.deepEqual([...jsIn('.'), ...PAGE].filter((f) => at(f) < 0), []);
   assert.equal(scripts[scripts.length - 1], 'src/app.js');
+  assert.deepEqual(scripts.slice(at('src/shell/base.js')).sort(), [...PAGE].sort());
+});
+
+// What a file puts in WaveApp, and what it takes: at its top from the files before it, and as App.name() from
+// any file, once all of them have loaded.
+test('what a page file uses from another one is there, and what it needs at once is loaded before it', () => {
+  const list = (s) => s.split(',').map((n) => n.trim()).filter(Boolean);
+  const gives = {};
+  const order = PAGE.slice().sort((a, b) => at(a) - at(b));
+  const code = Object.fromEntries(order.map((f) => [f, fs.readFileSync(path.join(__dirname, '..', f), 'utf8')]));
+  for (const f of order) {
+    const taken = list((/const \{([^}]*)\} = (?:App|WaveApp);/.exec(code[f]) || ['', ''])[1]);
+    for (const name of taken) assert.ok(Object.hasOwn(gives, name), f + ' needs ' + name + ' from a file before it');
+    const given = list((/(?:window\.WaveApp = |Object\.assign\(App, )\{([^}]*)\}/.exec(code[f]) || ['', ''])[1]);
+    for (const name of given) {
+      assert.ok(!Object.hasOwn(gives, name), name + ' comes from both ' + gives[name] + ' and ' + f);
+      gives[name] = f;
+    }
+  }
+  assert.ok(Object.keys(gives).length > 30);
+  for (const f of order) {
+    for (const [, name] of code[f].replace(/\/\/.*$/gm, '').matchAll(/\bApp\.(\w+)/g)) assert.ok(Object.hasOwn(gives, name), f + ' uses App.' + name + ', which no file gives');
+  }
 });
 
 test('each file comes after what it uses', () => {
@@ -23,7 +51,7 @@ test('each file comes after what it uses', () => {
     'src/params.js': ['src/fx.js'],
     'src/keys.js': ['../../shared/keys.js'],
     '../../shared/project-ui.js': ['../../shared/session.js'],
-    'src/app.js': ['../../shared/history.js', '../../shared/number-box.js', 'src/sel.js', 'src/len.js', 'src/clock.js', 'src/view.js', 'src/play.js', 'src/params.js', 'src/keys.js',
+    'src/shell/base.js': ['../../shared/history.js', '../../shared/number-box.js', 'src/sel.js', 'src/len.js', 'src/clock.js', 'src/view.js', 'src/play.js', 'src/params.js', 'src/keys.js',
       'src/wav.js', 'src/project.js', '../../shared/session.js', '../../shared/prints.js', '../../shared/project-ui.js'],
   };
   for (const [file, needs] of Object.entries(NEEDS)) {

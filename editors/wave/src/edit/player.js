@@ -1,0 +1,126 @@
+// Edit: playing the sound, and previews of what a tool would do.
+/* global WaveApp, Play, DSP, View */
+(function () {
+  'use strict';
+
+  const App = WaveApp;
+  const { $, state, setStatus, len, range, width, setView, draw } = App;
+
+  const PREVIEW_SECONDS = 15;
+
+  let audioCtx = null;
+  let audioBuffer = null;
+
+  function getCtx() {
+    if (!audioCtx) audioCtx = new AudioContext();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    return audioCtx;
+  }
+
+  function playheadSample() {
+    const p = state.playing;
+    return p ? Play.position(p, audioCtx.currentTime - p.t0, state.doc.sr, len()) : null;
+  }
+
+  function getAudioBuffer() {
+    if (!audioBuffer) {
+      const d = state.doc;
+      audioBuffer = getCtx().createBuffer(d.chs.length, Math.max(1, len()), d.sr);
+      d.chs.forEach((ch, c) => audioBuffer.copyToChannel(ch, c));
+    }
+    return audioBuffer;
+  }
+
+  // The sound that is open has changed: what was made of it to play is old.
+  function forgetBuffer() { audioBuffer = null; }
+  function stop() {
+    const p = state.playing;
+    if (!p) return;
+    state.playing = null;
+    p.src.onended = null;
+    try { p.src.stop(); } catch (e) { /* already stopped */ }
+    App.updateUi();
+    draw();
+  }
+
+  function play() {
+    stop();
+    if (!state.doc || !len()) return;
+    const ctx = getCtx();
+    const src = ctx.createBufferSource();
+    src.buffer = getAudioBuffer();
+    const p = Play.plan(state.sel, state.cursor, len(), state.doc.sr, $('loop').checked);
+    if (p.loop) {
+      src.loop = true;
+      src.loopStart = p.loopStart;
+      src.loopEnd = p.loopEnd;
+      src.start(0, p.offset);
+    } else {
+      src.start(0, p.offset, p.duration);
+    }
+    started(src, { from: p.from, loop: p.loop, ls: p.ls, le: p.le });
+  }
+
+  // Marks src as what is playing and keeps the playhead moving while it does.
+  function started(src, where) {
+    const ctx = getCtx();
+    src.connect(ctx.destination);
+    src.onended = () => { if (state.playing && state.playing.src === src) stop(); };
+    state.playing = Object.assign({ src, t0: ctx.currentTime }, where);
+    App.updateUi();
+    const tick = () => {
+      if (!state.playing || state.playing.src !== src) return;
+      draw();
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+
+  // Plays channels that are not the open sound; the playhead runs from sample `from`.
+  function playSound(chs, sr, from) {
+    stop();
+    if (!chs.length || !chs[0].length) throw new Error('nothing to play.');
+    const ctx = getCtx();
+    const buffer = ctx.createBuffer(chs.length, chs[0].length, sr);
+    chs.forEach((ch, c) => buffer.copyToChannel(ch, c));
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.start(0);
+    started(src, { from, loop: false });
+  }
+
+  // Plays what an effect would make of the selection (or the whole file)
+  // without changing the sound: at most the first PREVIEW_SECONDS of it.
+  async function preview(label, fn) {
+    if (!state.doc || state.busy || !len()) return;
+    stop();
+    const sr = state.doc.sr;
+    const r = range();
+    const part = Play.previewPart(r.s, r.e, sr, PREVIEW_SECONDS);
+    setStatus('Preview: ' + label + '...');
+    await new Promise((done) => setTimeout(done, 20));
+    try {
+      playSound(fn(DSP.crop(state.doc.chs, part.s, part.e)), sr, part.s);
+      setStatus('Preview: ' + label + (part.cut ? ' (the first ' + PREVIEW_SECONDS + ' seconds)' : '') + '. Nothing is changed until you apply.');
+    } catch (err) {
+      setStatus('Preview failed: ' + err.message, true);
+    }
+  }
+
+  // Cursor back to the very start, selection cleared, view scrolled there.
+  function toStart() {
+    if (!state.doc) return;
+    const wasPlaying = !!state.playing;
+    stop();
+    state.sel = null;
+    state.cursor = 0;
+    setView(View.clamp({ start: 0, spp: state.view.spp }, len(), width()));
+    App.updateUi();
+    draw();
+    if (wasPlaying) play();
+  }
+
+  $('btn-to-start').addEventListener('click', toStart);
+
+  Object.assign(App, { getCtx, playheadSample, forgetBuffer, stop, play, playSound, preview, toStart });
+})();

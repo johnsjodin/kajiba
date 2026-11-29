@@ -6,7 +6,10 @@ startsidan.
 
 ## Filerna
 
-Varje fil i `src/` utom `app.js` är ren: inga webbläsar-API:er, mönstret
+**Wave blir hela ljudkittet** (Edit, Compose, Sound, Mix). Designen och etapperna: Kajibas
+`docs/wave-compose.md`, som läses före en ändring i Wave.
+
+Varje fil direkt i `src/` utom `app.js` är ren: inga webbläsar-API:er, mönstret
 `(function (root) { ... root.X = api; module.exports = api })(globalThis)`, så att samma fil laddas
 som klassiskt skript i sidan och med `require` i node-testerna. En fil som behöver en annan tar den
 från `root` först och `require` sedan (som `fx.js` tar `DSP`).
@@ -33,11 +36,25 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   projektets egen WAV (`editName`), vad `project.json` håller (`record`, `read`), vad Open project
   gör när en fil saknas eller ändrats (`plan`), krockar vid Save pieces, `unsaved` och sparmärket
   efter en öppning (`markAfterOpen`).
-- `src/app.js`: gränssnittet, vågformen på canvas, uppspelning, export. Den rör DOM:en när den laddas
-  och går inte att ladda i node, så **en regel här är otestad**. `window.AudioEditor` finns för prov (`setDoc(chs, sr, name)` laddar
+- **Sidans egen kod** rör DOM:en när den laddas och går inte att ladda i node, så **en regel där är otestad**.
+  Filerna delar det andra behöver genom `WaveApp`: överst tar en fil det den behöver ur filerna före, sist lägger den
+  till sitt eget, och det som kommer ur en senare fil anropas som `App.namn()` (`tests/scripts.test.js`).
+  - `src/shell/base.js`: läget (`state`), statusraden, menyerna, det alla använder.
+  - `src/edit/`: Edit. `doc.js` (ljudet, historiken, hur en ändring görs), `screen.js` (vågformen, vyn, musen),
+    `player.js` (uppspelning, Preview), `files.js` (öppna, exportera), `controls.js` (`updateUi`), `tools.js`
+    (verktygen), `split.js`.
+  - `src/app.js`: skalet, sist: projekt, menyernas knappar, tangenterna, starten. `window.AudioEditor` finns för prov (`setDoc(chs, sr, name)` laddar
   en signal utan fil, `setMix`, `select(s, e)`, `build('wav'|'mp3')` och `buildPieces()` ger
   exporten utan spardialog, `ready` är löftet om att FFmpeg-frågan och `?project=` är klara,
   `unsaved()`, `state`).
+- `src/engine/`: **låtarnas ljudmotor**, som inget i sidan använder än. Filerna i `files.js` (`CORE`, i
+  laddningsordning) är rena och körs i en AudioWorklet (live, `worklet.js`), en Worker (Render, `render-worker.js`) och
+  node. `host.js` är sidans väg dit. Regler, med test i `tests/engine/`:
+  - **Ingen klocka, ingen egen slump** (`random.js`, med startvärde), **inga objekt medan den spelar** (block, noter).
+  - **Live och Render är lika på varje sampel** (`tests/engine.e2e.test.js`). Därför börjar Play alltid från noll.
+  - **Allt som sparar sin egen utsignal går genom `calm()`**, annars blir tystnad dyrare än ljud (`tests/engine/tiny.js`).
+  - **Det som ändras medan det spelar går jämnt** (`Ramp`, `Svf`), annars klickar det.
+  - Efter en ändring som kostar: `node tools/engine-load.js` i Kajibas rot (värsta låten på högst 50 % av realtid).
 - `vendor/lame.min.js`: lamejs 1.2.1 (LGPL-3.0) för MP3. Enda beroendet; exporterar inget i node.
 - `index.html` laddar skripten i beroendeordning; `tests/scripts.test.js` kollar att varje fil i `src/`
   laddas och efter det den använder.
@@ -94,7 +111,7 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   Varje tal i hjälpen läses ur koden, och ändras ett gränsvärde eller startvärde ändras hjälpen med
   det (testet ser inte tal). Använd inte id:t `help` i hjälpen (appens `#help`).
 - **Kortkommandona** (`WAVE_KEYS`, svitens regel; Wave följer Audacity, Kajibas `docs/design.md`,
-  "Kortkommandon"): app.js jämför aldrig tangentsträngar själv; det som rör ljudet står i `SOUND_KEYS`
+  "Kortkommandon"): koden jämför aldrig tangentsträngar själv; det som rör ljudet står i `SOUND_KEYS`
   i `app.js`, undo, redo, Space, Enter, F1 och Escape har egna lyssnare med egna fokusregler. En ny
   genväg kräver också en hanterare och, om en knapp gör samma sak, tangenten sist i knappens `title`
   och knappen i `BUTTONS` (`tests/keys.test.js`, `tests/help.test.js`). En kombination med en modifierare till

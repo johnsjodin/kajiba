@@ -1,0 +1,173 @@
+// Edit: sound files in (open, drop, Mix in file) and out (WAV and MP3).
+/* global WaveApp, WAV, Session, WaveProject, Mp3, lamejs, DSP */
+(function () {
+  'use strict';
+
+  const App = WaveApp;
+  const { $, EDITOR, kajiba, state, pause, bytesOf, project, setStatus, closeMenus, setDoc, getCtx } = App;
+
+  // ---------- opening ----------
+
+  // The bytes of a file (ArrayBuffer or Uint8Array) as { chs, sr }, through the browser engine.
+  async function decode(bytes) {
+    const buf = bytes instanceof ArrayBuffer ? bytes : bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+    // Decode at the file's own rate when we can read it; otherwise the device rate.
+    const rate = WAV.wavSampleRate(buf) || getCtx().sampleRate;
+    let decoded;
+    try {
+      decoded = await new OfflineAudioContext(1, 1, rate).decodeAudioData(buf.slice(0));
+    } catch (e) {
+      decoded = await getCtx().decodeAudioData(buf.slice(0));
+    }
+    const chs = [];
+    for (let c = 0; c < decoded.numberOfChannels; c++) chs.push(decoded.getChannelData(c).slice());
+    return { chs, sr: decoded.sampleRate };
+  }
+
+  // The sound in a file, { path, name, data }, as { chs, sr }: through the
+  // browser engine or FFmpeg, in the order project.js gives. `data` (the bytes)
+  // may be missing; it is read when the browser engine needs it. Throws a
+  // sentence that says why, and whether FFmpeg was there.
+  async function soundOf(file) {
+    const other = Session.elsewhere(file.name, 'wave'); // a picture: Bloom is named
+    if (other) throw new Error(other + '.');
+    let last = null;
+    for (const way of WaveProject.steps(file.name, state.ffmpeg)) {
+      try {
+        let sound;
+        if (way === 'ffmpeg') {
+          setStatus('Taking the sound out of ' + file.name + ' with FFmpeg...');
+          sound = await decode(await kajiba.media.toWav(file.path).catch(async (err) => {
+            // FFmpeg's last line for a file with no sound is "Error opening output
+            // files": ask ffprobe what the file has before saying why.
+            const info = await kajiba.media.probe(file.path).catch(() => null);
+            throw info && !info.audio ? new Error('there is no sound in it.') : err;
+          }));
+        } else {
+          sound = await decode(file.data || await kajiba.files.read(file.path));
+        }
+        if (!sound.chs.length || !sound.chs[0].length) throw new Error('there is no sound in it.');
+        return sound;
+      } catch (err) {
+        last = err;
+      }
+    }
+    throw new Error(WaveProject.openError(last && last.message, state.ffmpeg));
+  }
+
+  // Opens a sound file, { path, name, data }, in place of the one that is open.
+  async function loadFile(file) {
+    if (state.busy) {
+      setStatus('Busy with the job before. Open ' + file.name + ' again when it is done.', true);
+      return;
+    }
+    state.busy = true;
+    App.updateUi();
+    setStatus('Loading ' + file.name + '...');
+    try {
+      const { chs, sr } = await soundOf(file);
+      const previous = state.doc ? state.name : null;
+      setDoc(chs, sr, file.name, { source: file.path ? { path: file.path, entry: null } : null, opened: true });
+      setStatus('Loaded ' + file.name + (previous ? '. Ctrl+Z brings back ' + previous + '.' : ''));
+    } catch (err) {
+      setStatus('Could not read ' + file.name + ': ' + err.message, true);
+    } finally {
+      state.busy = false;
+      App.updateUi();
+    }
+  }
+
+  // Asks for a sound file in the main process's dialog: { path, name, data }, or null.
+  async function chooseSound(title) {
+    const [file] = await kajiba.files.open({ title, filters: WaveProject.filters(state.ffmpeg) });
+    return file || null;
+  }
+
+  async function openFile() {
+    if (state.busy) return;
+    closeMenus();
+    try {
+      const file = await chooseSound('Open a sound, or the sound of a video');
+      if (file) await loadFile(file);
+    } catch (err) {
+      setStatus('Could not open the file: ' + err.message, true);
+    }
+  }
+
+  // The sound that Mix in file lays on top of the open one.
+  function setMix(chs, sr, name) {
+    state.mix = { chs, sr, name };
+    App.updateUi();
+  }
+
+  async function loadMix(file) {
+    if (state.busy) return;
+    state.busy = true;
+    App.updateUi();
+    setStatus('Loading ' + file.name + '...');
+    try {
+      const { chs, sr } = await soundOf(file);
+      setMix(chs, sr, file.name);
+      setStatus('Chose ' + file.name + ' (' + (chs[0].length / sr).toFixed(2) + ' s) to mix in.');
+    } catch (err) {
+      setStatus('Could not read ' + file.name + ': ' + err.message, true);
+    } finally {
+      state.busy = false;
+      App.updateUi();
+    }
+  }
+
+  // ---------- export ----------
+
+  // The rules (channels, rate, frames) are in mp3.js; lamejs does the encoding.
+  const encodeMp3 = (chs, sr, kbps) => new Blob(Mp3.encode(chs, sr, kbps, lamejs.Mp3Encoder), { type: 'audio/mpeg' });
+
+  // The file an export writes, without the save dialog.
+  function build(kind) {
+    const d = state.doc;
+    const chs = $('export-selection').checked && state.sel ? DSP.crop(d.chs, state.sel.s, state.sel.e) : d.chs;
+    return kind === 'wav'
+      ? new Blob([WAV.encodeWav(chs, d.sr)], { type: 'audio/wav' })
+      : encodeMp3(chs, d.sr, Number($('mp3-bitrate').value));
+  }
+
+  // Exports into the project's audio folder with no dialog (never over a file:
+  // a taken name gets a number), or with no project where the save dialog says.
+  // An export of the whole sound counts as saved; one of the selection does not.
+  async function exportAs(kind) {
+    if (!state.doc || state.busy) return;
+    closeMenus();
+    const fileName = WaveProject.stem(state.name) + '-edit.' + kind;
+    const where = project();
+    const doc = state.doc;
+    const whole = !($('export-selection').checked && state.sel);
+    state.busy = true;
+    App.updateUi();
+    try {
+      setStatus('Encoding ' + kind.toUpperCase() + '...');
+      await pause();
+      const bytes = await bytesOf(build(kind));
+      let written;
+      if (where) {
+        written = (await kajiba.projects.export(where, EDITOR, fileName, bytes)) + ' in the project ' + where;
+      } else {
+        written = await kajiba.files.saveAs({
+          title: 'Export ' + kind.toUpperCase(),
+          suggestedName: fileName,
+          filters: [{ name: kind === 'wav' ? 'WAV audio' : 'MP3 audio', extensions: [kind] }],
+          data: bytes,
+        });
+        if (!written) { setStatus('Export cancelled'); return; }
+      }
+      if (whole) state.savedDoc = doc;
+      setStatus('Exported ' + written + ' (' + Math.round(bytes.length / 1024) + ' kB)');
+    } catch (err) {
+      setStatus('Export failed: ' + err.message, true);
+    } finally {
+      state.busy = false;
+      App.updateUi();
+    }
+  }
+
+  Object.assign(App, { soundOf, loadFile, chooseSound, openFile, setMix, loadMix, encodeMp3, build, exportAs });
+})();

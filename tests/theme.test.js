@@ -79,12 +79,14 @@ test('each editor page and its help page carry the editor\'s theme', () => {
 test('the editors\' code draws in the theme\'s colours, not colours of its own', () => {
   const neutral = /^(#000|#fff|#000000|#ffffff|rgba?\((0, 0, 0|255, 255, 255)(, [\d.]+)?\))$/i;
   const wrong = [];
-  for (const editor of ['bloom', 'cut', 'wave']) {
-    const lines = fs.readFileSync(path.join(ROOT, 'editors', editor, 'src', 'app.js'), 'utf8').split('\n');
+  // Wave's page code is also in src/shell and src/edit; the other two have all of it in app.js.
+  const inFolder = (editor, folder) => fs.readdirSync(path.join(ROOT, 'editors', editor, 'src', folder)).map((f) => [editor, folder + '/' + f]);
+  for (const [editor, file] of [['bloom', 'app.js'], ['cut', 'app.js'], ['wave', 'app.js'], ...inFolder('wave', 'shell'), ...inFolder('wave', 'edit')]) {
+    const lines = fs.readFileSync(path.join(ROOT, 'editors', editor, 'src', file), 'utf8').split('\n');
     lines.forEach((line, i) => {
       if (/themeColour\(|getPropertyValue\(|CURVE_COLOURS = /.test(line)) return;
       for (const m of line.matchAll(/'(#[0-9a-f]{3,8}|rgba?\([^)]*\))'/gi)) {
-        if (!neutral.test(m[1]) && !/rrggbb/.test(line)) wrong.push(`${editor}/src/app.js:${i + 1} ${m[1]}`);
+        if (!neutral.test(m[1]) && !/rrggbb/.test(line)) wrong.push(`${editor}/src/${file}:${i + 1} ${m[1]}`);
       }
     });
   }

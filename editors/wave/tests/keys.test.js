@@ -90,9 +90,11 @@ test('the buttons named here do actions that are in the table', () => {
   for (const [id, action] of Object.entries(BUTTONS)) assert.ok(WAVE_KEYS[action], id + ': ' + action);
 });
 
-test('app.js does something with every action in the table', () => {
+test('the page does something with every action in the table', () => {
   // The actions on the sound are the keys of SOUND_KEYS; the others have a handler that names them.
-  const app = fs.readFileSync(path.join(__dirname, '..', 'src', 'app.js'), 'utf8');
+  const src = path.join(__dirname, '..', 'src');
+  const app = fs.readFileSync(path.join(src, 'app.js'), 'utf8');
+  const all = app + fs.readdirSync(path.join(src, 'edit')).map((f) => fs.readFileSync(path.join(src, 'edit', f), 'utf8')).join('\n');
   const block = (/const SOUND_KEYS = \{([\s\S]*?)\n {2}\};/.exec(app) || [])[1] || '';
   const sound = [...block.matchAll(/^\s+(\w+):/gm)].map((m) => m[1]);
   assert.ok(sound.length >= 10, 'SOUND_KEYS not found in app.js');
@@ -104,6 +106,6 @@ test('app.js does something with every action in the table', () => {
   // Alt and a letter open a menu: shared/menubar.js does that from the page's
   // data-access letters (tests/menus.test.js in Kajiba's root holds them to the table).
   const menus = Object.keys(WAVE_KEYS).filter((name) => /^menu[A-Z]/.test(name));
-  const missing = Object.keys(WAVE_KEYS).filter((name) => !sound.includes(name) && !files.includes(name) && !menus.includes(name) && !app.includes("'" + name + "'"));
-  assert.deepEqual(missing, [], 'nothing in app.js does these');
+  const missing = Object.keys(WAVE_KEYS).filter((name) => !sound.includes(name) && !files.includes(name) && !menus.includes(name) && !all.includes("'" + name + "'"));
+  assert.deepEqual(missing, [], 'nothing in the page does these');
 });
