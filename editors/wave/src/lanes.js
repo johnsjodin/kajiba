@@ -7,6 +7,7 @@
   const { nameParts } = need('WaveSounds', './sounds.js');
 
   const WIDE = 560, NARROW = 72; // how wide the chosen lane is (three octaves), and the others at least (px)
+  const CURVE = 120; // the lane with an automation curve, beside the chosen one (px)
   const GAP = 1; // between two lanes
   const EDGE = 4; // the line in its colour on each side of the chosen one, outside its keys (px)
   const FAT = 40; // an empty narrow lane shows more keys rather than white ones wider than this (px)
@@ -21,21 +22,24 @@
 
   // The lanes of the visible tracks: [{ id, x, width, wide }]. The others share what the chosen one leaves,
   // and none is wider than it. When even the narrowest do not fit, they go on past `room` and the grid scrolls.
-  function layout(tracks, chosen, room) {
+  // With `curve` there is room for one right after the chosen lane, which then has its { x, width } as `curve`.
+  function layout(tracks, chosen, room, curve = false) {
     const shown = tracks.filter((track) => track.visible || track.id === chosen);
     const others = shown.filter((track) => track.id !== chosen).length, hasWide = others < shown.length;
-    const space = room - GAP * Math.max(0, shown.length - 1);
+    const beside = hasWide && curve ? GAP + CURVE : 0, space = room - beside - GAP * Math.max(0, shown.length - 1);
     const wide = hasWide ? Math.min(WIDE, Math.max(WIDE / 2, room)) : 0;
     const narrow = others ? Math.max(NARROW, Math.min(WIDE, Math.floor((space - wide) / others))) : 0;
     let x = 0;
     return shown.map((track) => {
       const isWide = track.id === chosen, lane = { id: track.id, x, width: isWide ? wide : narrow, wide: isWide };
       x += lane.width + GAP;
-      return lane;
+      if (!isWide || !beside) return lane;
+      x += beside;
+      return { ...lane, curve: { x: lane.x + wide + GAP, width: CURVE } };
     });
   }
 
-  const widthOf = (lanes) => (lanes.length ? lanes[lanes.length - 1].x + lanes[lanes.length - 1].width : 0);
+  const widthOf = (lanes) => Math.max(0, ...lanes.map(({ x, width, curve }) => (curve ? curve.x + curve.width : x + width)));
 
   // The keys a narrow lane shows: from its lowest note to its highest with no gaps, at least a fifth, and
   // white ones at both ends. One with room for it (`width`) shows more, in both directions. `reach` is
@@ -147,7 +151,7 @@
     return placeName(tick, beatsPerBar, ppq) + (on && rows === 1 ? '' : (on ? ', row ' : ', after row ') + (row + 1) + ' of ' + rows);
   }
 
-  const api = { WIDE, NARROW, GAP, EDGE, ROW, ROWS_PER_BEAT, isBlack, nameOf, layout, widthOf, narrowKeys, wideKeys, lowFor, keys, columns, cutTo, linesOf, keysAt, keyAt, perTick, stepOf, rowsNext, placeName, spokenPlace };
+  const api = { WIDE, NARROW, CURVE, GAP, EDGE, ROW, ROWS_PER_BEAT, isBlack, nameOf, layout, widthOf, narrowKeys, wideKeys, lowFor, keys, columns, cutTo, linesOf, keysAt, keyAt, perTick, stepOf, rowsNext, placeName, spokenPlace };
   root.WaveLanes = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

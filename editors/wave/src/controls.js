@@ -8,6 +8,8 @@
   const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
   const { get } = need('WaveKnobs', './knobs.js');
   const { soundOf } = need('EngineSong', './engine/song.js');
+  const { targetOf } = need('EngineAutomation', './engine/automation.js');
+  const { EFFECTS } = need('WaveEffects', './effects.js');
 
   const envelope = (of, what) => ({
     [of + '.attack']: ['Attack', 'stage', 'How slowly ' + what + ' rises when a key is pressed'],
@@ -82,6 +84,14 @@
       'mix.volume': ['Volume', 'volume', 'How loud the track is: the same as in Compose'],
       'mix.pan': ['Pan', 'pan', 'Left or right'],
     },
+  };
+
+  // What a track's strip in Mix has besides its effects. The first two are in `track` too: they are the same.
+  const STRIP = {
+    'mix.volume': ['Volume', 'volume', 'How loud the track is: the same as in Compose and Sound'],
+    'mix.pan': ['Pan', 'pan', 'Left or right'],
+    'sends.reverb': ['Reverb', 'part', 'How much of the track goes to the Reverb return, after its volume'],
+    'sends.delay': ['Delay', 'part', 'How much of the track goes to the Delay return, after its volume'],
   };
 
   const FILTERS = { low: ['Low pass', 'Lets what is below the cutoff through'], high: ['High pass', 'Lets what is above the cutoff through'], band: ['Band pass', 'Lets what is around the cutoff through'] };
@@ -167,6 +177,64 @@
     return get(track, [...baseOf(track, group, { pad: 1 }), ...wayOf(id)]);
   }
 
+  // ---- automation
+
+  // The id of a control's curve (engine/automation.js), or null when it can have none. `pad` and `effect` are the ids
+  // of the drum or the effect it is in.
+  function curveId(track, group, id, { pad = null, effect = null } = {}) {
+    const start = { track: '', strip: '', pad: 'instrument.drums.pads.' + pad + '.', effect: 'effects.' + effect + '.' }[group];
+    const whole = (start === undefined ? 'instrument.' + track.kind + '.' : start) + id;
+    return group !== 'zone' && targetOf(track, whole) ? whole : null;
+  }
+
+  // What an effect is called in its track: EQ, and EQ 2 when there is one before it.
+  function effectName(effects, id) {
+    const found = effects.find((one) => one.id === id), same = effects.filter(({ type }) => type === found.type);
+    return EFFECTS[found.type].name + (same.indexOf(found) ? ' ' + (same.indexOf(found) + 1) : '');
+  }
+
+  // The control a curve's id is of: { id, of (what it is in: a drum, an effect or a part of the instrument), name (there),
+  // full (also elsewhere), knob, does }, or null when there is none.
+  function controlOfCurve(track, id) {
+    if (!targetOf(track, id)) return null;
+    const way = id.split('.'), as = (of, [name, knob, does], whole, full) => ({ id, of, name: whole, full, knob, does });
+    if (Object.hasOwn(STRIP, id)) return as('Mix', STRIP[id], STRIP[id][0], id.startsWith('sends') ? STRIP[id][0] + ' send' : STRIP[id][0]);
+    if (way[0] === 'effects') {
+      const effect = track.effects.find((one) => String(one.id) === way[1]), control = EFFECTS[effect.type].controls[way[2]], of = effectName(track.effects, effect.id);
+      return as(of, control, control[0], control[0] + ', ' + of);
+    }
+    const inPad = way[2] === 'pads', group = inPad ? 'pad' : ['voice', 'synth', 'track'].find((one) => Object.hasOwn(CONTROLS[one], one === 'track' ? id : way.slice(2).join('.')));
+    const own = inPad ? way.slice(4).join('.') : group === 'track' ? id : way.slice(2).join('.');
+    if (!group || !Object.hasOwn(CONTROLS[group], own)) return null;
+    const control = CONTROLS[group][own], full = fullName(group, own, control[0]);
+    if (!inPad) return as(sectionOf(group, own), control, control[0], full);
+    const { name } = track.instrument.drums.pads.find((pad) => String(pad.id) === way[3]);
+    return as(name, control, full, name + ': ' + full);
+  }
+
+  // The controls of a track that can have a curve, in groups: [{ of, controls (see controlOfCurve) }]. Of a kit's drums it
+  // is only `pad`'s, but those of `curves` (ids) are always there.
+  function automatable(track, { pad = null, curves = [] } = {}) {
+    const { kind, effects } = track, isKit = kind === 'drums', in1 = (group, start) => Object.keys(CONTROLS[group]).map((id) => start + id);
+    const ids = [
+      ...Object.keys(STRIP),
+      ...(isKit ? ['instrument.drums.tune', ...in1('pad', 'instrument.drums.pads.' + pad + '.')]
+        : [...(kind === 'synth' ? in1('synth', 'instrument.synth.') : []), ...in1('voice', 'instrument.' + kind + '.'), ...in1('track', '').filter((id) => /formant|lfo/.test(id))]),
+      ...effects.flatMap(({ id, type }) => Object.keys(EFFECTS[type].controls).map((name) => 'effects.' + id + '.' + name)),
+      ...curves,
+    ];
+    const groups = new Map();
+    for (const id of new Set(ids)) {
+      const control = controlOfCurve(track, id);
+      if (!control) continue;
+      // Two drums can have the same name.
+      const key = control.of + (id.includes('.pads.') ? id.split('.')[3] : '');
+      if (!groups.has(key)) groups.set(key, { of: control.of, controls: [] });
+      groups.get(key).controls.push(control);
+    }
+    return [...groups.values()];
+  }
+
   // The rest of what Sound makes by itself (sound/source.js and sound/cards.js): an element to its name.
   const OTHERS = {
     'set-pad-choke': 'Choke',
@@ -182,7 +250,7 @@
     ...Object.entries(MOVES).map(([what, [name]]) => [elementOf('track', 'instrument.lfo.moves.' + what), name]),
   ];
 
-  const api = { CONTROLS, CHOICES, SWITCHES, MOVES, everyElement, wayOf, fullName, controlOf, elementOf, baseOf, usualOf };
+  const api = { CONTROLS, STRIP, CHOICES, SWITCHES, MOVES, everyElement, curveId, controlOfCurve, automatable, effectName, wayOf, fullName, controlOf, elementOf, baseOf, usualOf };
   root.WaveControls = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

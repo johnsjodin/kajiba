@@ -29,7 +29,12 @@
   const times = (range) => ({ range, curve: 'times', digits: 4, text: time });
   const pitch = (range) => ({ range, curve: 'log', digits: 0, step: 1 / 12, page: 1, text: hertz });
   const even = (range, text, digits = 0, page = 10) => ({ range, curve: 'even', digits, step: 10 ** -digits, page, text });
-  const { synth: SYNTH, pad: PAD, formant: FORMANT, lfo: LFO } = RANGES;
+  const decibels = (x) => signed(x) + ' dB';
+  const cut = (x) => (x < 1 ? 'off' : hertz(x)); // what is 0 takes nothing away
+  const toOne = (x) => Number(x.toFixed(x < 10 ? 1 : 0)) + ':1';
+  const beatsText = (x) => Number(x.toFixed(x < 1 ? 3 : 2)) + (x === 1 ? ' beat' : ' beats');
+  const perSecond = (x) => Number(x.toFixed(x < 10 ? 2 : 1)) + ' Hz';
+  const { synth: SYNTH, pad: PAD, formant: FORMANT, lfo: LFO, eq: EQ, compressor: COMPRESSOR, chorus: CHORUS, delay: DELAY, reverb: REVERB, limiter: LIMITER } = RANGES;
   const KNOBS = {
     volume: { range: RANGES.mix.volume, curve: 'level', digits: 1, step: 0.5, page: 3, text: level },
     listen: { range: [SILENT, 0], curve: 'level', digits: 0, step: 1, page: 3, text: level }, // how loud Wave plays: in no file
@@ -53,8 +58,26 @@
     size: even(FORMANT.size, signed, 1, 1),
     glide: times(FORMANT.glide),
     fade: times([0, 1]), // the crossfade of a loop, in seconds
-    rate: { range: LFO.rate, curve: 'log', digits: 3, text: (x) => Number(x.toFixed(x < 10 ? 2 : 1)) + ' Hz' },
-    beats: { range: LFO.beats, curve: 'log', digits: 4, text: (x) => Number(x.toFixed(x < 1 ? 3 : 2)) + (x === 1 ? ' beat' : ' beats') },
+    rate: { range: LFO.rate, curve: 'log', digits: 3, text: perSecond },
+    beats: { range: LFO.beats, curve: 'log', digits: 4, text: beatsText },
+    // The effects' (effects.js).
+    gain: even(EQ.mid, decibels, 1, 3),
+    lowCut: { range: EQ.lowCut, curve: 'times', digits: 0, text: cut },
+    midHz: pitch(EQ.midHz),
+    threshold: even(COMPRESSOR.threshold, decibels, 1, 3),
+    ratio: { range: COMPRESSOR.ratio, curve: 'log', digits: 2, text: toOne },
+    makeUp: even(COMPRESSOR.makeUp, decibels, 1, 3),
+    squeeze: times(COMPRESSOR.attack),
+    letGo: times(COMPRESSOR.release),
+    drift: { range: CHORUS.rate, curve: 'log', digits: 3, text: perSecond },
+    echoBeats: { range: DELAY.beats, curve: 'log', digits: 4, text: beatsText },
+    echoTime: times(DELAY.seconds),
+    feedback: { ...PART, range: DELAY.feedback },
+    echoTone: pitch(DELAY.tone),
+    ringOut: times(REVERB.decay),
+    preDelay: times(REVERB.preDelay),
+    roomTone: pitch(REVERB.tone),
+    ceiling: even(LIMITER.ceiling, decibels, 1, 3),
   };
 
   const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
@@ -105,7 +128,8 @@
   function parse(name, typed) {
     const { range: [low, high], digits, text } = KNOBS[name], written = typed.trim().toLowerCase().replace(',', '.');
     const inRange = (x) => (Number.isFinite(x) && x >= low - 1e-9 && x <= high + 1e-9 ? clamp(Number(x.toFixed(digits)), low, high) : null);
-    if (text === level && written === 'silent') return low;
+    if ((text === level && written === 'silent') || (text === cut && written === 'off')) return low;
+    if (text === toOne) return inRange(Number(written.replace(/\s*:\s*1$/, '') || NaN));
     if (text === between && VOWELS.includes(written.toUpperCase())) return VOWELS.indexOf(written.toUpperCase());
     const [, letter, amount] = /^([clr])\s*(\d*\.?\d*)$/.exec(written) || [];
     if (text === side && letter) return letter === 'c' ? inRange(0) : inRange((letter === 'l' ? -1 : 1) * Number(amount || 100) / 100);
@@ -114,7 +138,7 @@
     const x = Number(number);
     if (text === percent || text === side) return unit === '' || unit === '%' ? inRange(x / 100) : null;
     if (text === time) return unit === '' ? (unclear(name, typed) ? null : inRange(x < 1 ? x : x / 1000)) : inRange(x * (unit === 'ms' || unit === 's' ? UNITS[unit] : NaN));
-    if (text === hertz) return inRange(x * (unit === '' ? (x < low ? 1000 : 1) : ['k', 'khz', 'hz'].includes(unit) ? UNITS[unit] : NaN));
+    if (text === hertz || text === cut) return inRange(x * (unit === '' ? (x < low ? 1000 : 1) : ['k', 'khz', 'hz'].includes(unit) ? UNITS[unit] : NaN));
     return unit === '' || textOf(name, low).toLowerCase().includes(unit) || textOf(name, high).toLowerCase().includes(unit) ? inRange(x) : null;
   }
 

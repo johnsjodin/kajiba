@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const Compose = require('../src/compose.js');
 const Song = require('../src/song.js');
+const Auto = require('../src/automation.js');
 const Notes = require('../src/notes.js');
 const Lanes = require('../src/lanes.js');
 const Typing = require('../src/typing.js');
@@ -413,4 +414,42 @@ test('the same keys play the pads of a kit in order, and all of them can be reac
     for (let first = 0, last = -1; first !== last; last = first, first = Typing.firstNext(first, 1, count)) for (let pad = 0; pad < count; pad++) if (Typing.labelOfPad(pad, first)) reached.add(pad);
     assert.equal(reached.size, count);
   }
+});
+
+// ---- automation
+
+test('the lane with a curve is right after the chosen one, and the others share what is left', () => {
+  const tracks = (count) => Array.from({ length: count }, (_, i) => ({ id: i + 1, visible: true }));
+  for (const [count, chosen] of [[1, 1], [2, 1], [5, 3], [5, 5], [30, 4]]) {
+    const before = Lanes.layout(tracks(count), chosen, 1400), lanes = Lanes.layout(tracks(count), chosen, 1400, true), wide = lanes.find((lane) => lane.wide);
+    assert.equal(before.some((lane) => lane.curve), false);
+    assert.deepEqual([wide.width, wide.x >= 0, wide.curve], [Lanes.WIDE, true, { x: wide.x + wide.width + Lanes.GAP, width: Lanes.CURVE }]);
+    let x = 0;
+    for (const lane of lanes) {
+      assert.equal(lane.x, x, count + ' ' + lane.id);
+      x += lane.width + Lanes.GAP + (lane.curve ? Lanes.CURVE + Lanes.GAP : 0);
+    }
+    assert.equal(Lanes.widthOf(lanes), x - Lanes.GAP);
+    if (count <= 5) assert.ok(Lanes.widthOf(lanes) <= 1400);
+  }
+  assert.deepEqual([Lanes.layout(tracks(2), null, 1400, true).some((lane) => lane.curve), Lanes.widthOf([])], [false, 0]);
+});
+
+test('the automation lane shows what was picked for the track, or its main control, and lets go of a point that is not there', () => {
+  let { song: s, id } = Song.addTrack(Song.blank(1), 'drums');
+  const p = (tick) => ({ tick, value: 0 }), pan = 'mix.pan';
+  s = Auto.setPoints(Auto.setPoints(s, 2, 1, pan, [p(0), p(100), p(200)]), 2, id, 'instrument.drums.tune', [p(0)]);
+  let at = Compose.settle(s);
+  assert.deepEqual([at.automating, at.point, Compose.curveOf(s, at)], [false, null, 'instrument.synth.filter.cutoff']);
+  at = Compose.settle(s, at, { curves: { 1: pan }, automating: true });
+  at = Compose.settle(s, at, { point: 2 });
+  assert.deepEqual([Compose.curveOf(s, at), at.point], [pan, 2]);
+  assert.equal(Compose.settle(s, at, { tick: 5, chosen: [] }).point, 2);
+  assert.equal(Compose.settle(s, at, { point: 3 }).point, null);
+  assert.equal(Compose.settle(Auto.setPoints(s, 2, 1, pan, [p(0)]), at).point, null);
+  assert.equal(Compose.settle(s, at, { curves: { 1: 'mix.volume' } }).point, null);
+  const other = Compose.settle(s, at, { track: id });
+  assert.deepEqual([other.point, Compose.curveOf(s, other), other.automating], [null, 'instrument.drums.tune', true]);
+  assert.equal(Compose.curveOf(s, Compose.settle(s, other, { track: 1 })), pan, 'it is remembered for each track');
+  for (const strange of ['effects.5.mid', 'mix.mute', '', null, 7]) assert.equal(Compose.curveOf(s, { ...at, curves: { 1: strange } }), 'instrument.synth.filter.cutoff', String(strange));
 });

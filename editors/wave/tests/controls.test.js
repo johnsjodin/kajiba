@@ -8,6 +8,7 @@ const Curves = require('../src/curves.js');
 const Knobs = require('../src/knobs.js');
 const Song = require('../src/song.js');
 const Parts = require('../src/parts.js');
+const Effects = require('../src/effects.js');
 const { soundOf, RANGES } = require('../src/engine/song.js');
 const { Synth, DEFAULTS } = require('../src/engine/synth.js');
 const { Drums } = require('../src/engine/drums.js');
@@ -215,4 +216,44 @@ test('curves and knobs as paths', () => {
   assert.deepEqual([dot, way.split('A')[0] === whole.split('A')[0]], [[30, 5], true]);
   assert.equal(Curves.knobShape(60, 0).way, '');
   assert.ok(!/NaN/.test(JSON.stringify([0, 0.3, 1].map((p) => Curves.knobShape(52, p)))));
+});
+
+test('every control that can have a curve says which one, and every curve says which control it is of', () => {
+  let seen = 0;
+  for (const kind of ['synth', 'sampler', 'drums']) {
+    const track = { ...trackOf(kind), effects: [{ id: 90, type: 'eq', on: true, settings: Effects.usual('eq') }, { id: 91, type: 'delay', on: true, settings: Effects.usual('delay') }, { id: 92, type: 'eq', on: true, settings: Effects.usual('eq') }] };
+    const pads = Song.padsOf(track), pad = kind === 'drums' ? pads[1].id : null, groups = Object.keys(KINDS).filter((group) => KINDS[group].includes(kind));
+    for (const { group, id, knob, name } of all.filter((one) => groups.includes(one.group))) {
+      const curve = Controls.curveId(track, group, id, { pad });
+      if (!curve) {
+        assert.ok(group === 'zone' || /octave$|unison$|lfo\.(rate|beats)$|drums\.tune$/.test(id), kind + ' ' + group + ' ' + id);
+        continue;
+      }
+      seen++;
+      const control = Controls.controlOfCurve(track, curve);
+      assert.equal(control.knob, knob, curve);
+      assert.ok(control.full.includes(name) && control.name.includes(name) && control.of && control.does, curve);
+    }
+    for (const id of Object.keys(Controls.STRIP)) assert.equal(Controls.controlOfCurve(track, Controls.curveId(track, 'strip', id)).of, 'Mix');
+    assert.deepEqual(['90', '92', '91'].map((id) => Controls.controlOfCurve(track, 'effects.' + id + '.' + (id === '91' ? 'tone' : 'mid')).full), ['Mid, EQ', 'Mid, EQ 2', 'Tone, Delay']);
+    assert.equal(Controls.curveId(track, 'effect', 'mid', { effect: 92 }), 'effects.92.mid');
+    assert.deepEqual([Controls.curveId(track, 'effect', 'mid', { effect: 99 }), Controls.controlOfCurve(track, 'effects.99.mid'), Controls.controlOfCurve(track, 'mix.mute'), Controls.controlOfCurve(track, '')], [null, null, null, null]);
+
+    // The menu has all of them once, and no others.
+    const menu = Controls.automatable(track, { pad }), ids = menu.flatMap(({ controls }) => controls.map(({ id }) => id));
+    assert.equal(new Set(ids).size, ids.length);
+    assert.equal(menu[0].of, 'Mix');
+    for (const { group, id } of all.filter((one) => groups.includes(one.group))) {
+      const curve = Controls.curveId(track, group, id, { pad });
+      if (curve && !(kind === 'drums' && /formant|lfo/.test(id))) assert.ok(ids.includes(curve), curve);
+    }
+    for (const { of, controls } of menu) assert.equal(new Set(controls.map(({ name }) => name)).size, controls.length, of);
+    const fulls = menu.flatMap(({ controls }) => controls.map(({ full }) => full));
+    assert.deepEqual(fulls.filter((full, i) => fulls.indexOf(full) !== i), [], kind);
+  }
+  assert.ok(seen > 70);
+  // Another drum's is there when it has a curve, in a group of its own, also when they are called the same.
+  const kit = trackOf('drums'), [kick, snare] = Song.padsOf(kit), same = Song.changePad({ tracks: [kit] }, kit.id, snare.id, () => ({ name: kick.name })).tracks[0];
+  const groups = Controls.automatable(same, { pad: kick.id, curves: ['instrument.drums.pads.' + snare.id + '.tune', 'effects.7.mid', 'x'] });
+  assert.deepEqual(groups.map(({ of, controls }) => [of, controls.length > 1]), [['Mix', true], ['Whole kit', false], [kick.name, true], [kick.name, false]]);
 });
