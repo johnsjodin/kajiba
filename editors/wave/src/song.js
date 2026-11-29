@@ -9,6 +9,7 @@
   const { soundOf, number, own, listOf, MOST, TOO_MANY, RANGES } = need('EngineSong', './engine/song.js');
   const { PPQ } = need('EngineScore', './engine/score.js');
   const { STARTER } = need('WaveKit', './kit.js');
+  const { counted, check, readAutomation, renamed, pruned } = need('WaveAutomation', './automation.js');
 
   const FORMAT = 'kajiba-song', VERSION = 1;
   const ENGINE = 1; // the engine the song was made with: a change that can be heard gets a new number
@@ -126,6 +127,7 @@
       const read = notes.map((note) => readNote(note, pads)).filter(Boolean);
       if (read.length) out[pads ? 'hits' : 'notes'][track.id] = read;
     }
+    out.automation = readAutomation(own(data, 'automation'), tracks, LONGEST, count);
     return out;
   }
 
@@ -145,7 +147,7 @@
       preset: text(own(given[i], 'preset'), ''), // which one its instrument was last loaded from or saved as (presets.js)
     }));
     if (!tracks.length) throw new Error('The song has no tracks.');
-    const patterns = listOf(own(data, 'patterns')), count = { notes: 0 };
+    const patterns = listOf(own(data, 'patterns')), count = { notes: 0, points: 0, curves: new Set() };
     if (!patterns.length) throw new Error('The song has no patterns.');
     if (patterns.length > MOST_PATTERNS) throw new Error('The song has more than ' + MOST_PATTERNS + ' patterns.');
     const ids = new Set(tracks.map((track) => track.id));
@@ -178,7 +180,14 @@
     let nextId = 1;
     const give = (list) => new Map(list.map(({ id }) => [id, nextId++]));
     const tracks = give(song.tracks), patterns = give(song.patterns);
-    const strip = (one) => ({ ...one, effects: one.effects.map((effect) => ({ ...effect, id: nextId++ })) });
+    const effects = new Map(); // the old ids to the new
+    const strip = (one) => ({
+      ...one,
+      effects: one.effects.map((effect) => {
+        effects.set(effect.id, nextId);
+        return { ...effect, id: nextId++ };
+      }),
+    });
     const pads = new Map(song.tracks.map((track) => [track.id, give(padsOf(track))]));
     const part = (lists, change = (list) => list) => Object.fromEntries(Object.entries(lists).map(([id, list]) => [tracks.get(Number(id)), change(list, Number(id))]));
     const onPads = (hits, id) => hits.map((hit) => ({ ...hit, pad: pads.get(id).get(hit.pad) }));
@@ -186,7 +195,7 @@
     const out = {
       ...song,
       tracks: song.tracks.map((track) => ({ ...strip(kit(track)), id: tracks.get(track.id) })),
-      patterns: song.patterns.map((p) => ({ ...p, id: patterns.get(p.id), notes: part(p.notes), hits: part(p.hits, onPads), automation: part(p.automation) })),
+      patterns: song.patterns.map((p) => ({ ...p, id: patterns.get(p.id), notes: part(p.notes), hits: part(p.hits, onPads), automation: part(p.automation, (curves, id) => renamed(curves, pads.get(id), effects)) })),
       order: song.order.map((id) => patterns.get(id)),
       returns: { reverb: strip(song.returns.reverb), delay: strip(song.returns.delay) },
       master: strip(song.master),
@@ -259,7 +268,7 @@
       if (left.length === hits.length) return p;
       return { ...p, hits: left.length ? { ...p.hits, [id]: left } : without(p.hits, id) };
     });
-    return { ...changePads(song, id, (pads) => pads.filter((one) => one.id !== pad)), patterns };
+    return pruned({ ...changePads(song, id, (pads) => pads.filter((one) => one.id !== pad)), patterns }, id);
   }
 
   const without = (part, id) => {
@@ -290,6 +299,7 @@
   function addPattern(song, like = null, copy = false) {
     if (song.patterns.length >= MOST_PATTERNS) throw new Error('A song can have ' + MOST_PATTERNS + ' patterns.');
     if (copy && notesInAll(song) + notesIn(patternOf(song, like)) > MOST_IN_ALL) throw tooMany();
+    if (copy) check(counted([...song.patterns, patternOf(song, like)]));
     const id = newId(song), from = patternOf(song, like), at = from ? song.patterns.indexOf(from) + 1 : song.patterns.length;
     const name = freeName(copy && from ? from.name : 'Pattern', song.patterns.map((p) => p.name));
     const pattern = copy && from ? { ...from, id, name } : newPattern(id, name, from ? from.bars : 4);

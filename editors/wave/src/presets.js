@@ -8,6 +8,7 @@
   const { MOST, own, listOf } = need('EngineSong', './engine/song.js');
   const { text, trackOf, changeTrack, padsOf, roomForPads, newId, readInstrument } = need('WaveSong', './song.js');
   const { zonesOf, roomForZones, soundsOf } = need('WaveParts', './parts.js');
+  const { pruned } = need('WaveAutomation', './automation.js');
 
   const FORMAT = 'kajiba-wave-preset', VERSION = 1;
   const MINE = 'Mine';
@@ -115,7 +116,7 @@
     let nextId = fresh ? newId(song, fresh) : song.nextId;
     const made = [...drums.pads.map((pad, i) => ({ ...pad, id: places[i] || nextId++ })), ...kept];
     const pads = made.length ? made : [padsOf(track)[0]]; // a kit always has one
-    return { ...changeTrack(song, track.id, () => ({ preset, instrument: { ...instrument, drums: { ...drums, pads } } })), nextId };
+    return pruned({ ...changeTrack(song, track.id, () => ({ preset, instrument: { ...instrument, drums: { ...drums, pads } } })), nextId }, track.id);
   }
 
   // Whether a track still is as its preset. Which sounds it plays does not count (they have other ids in each
