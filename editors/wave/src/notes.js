@@ -6,6 +6,7 @@
   'use strict';
 
   const KEYS = [0, 127], WEAKEST = 0.05;
+  const USUAL = 0.8; // the strength of a note that is drawn or played on the keyboard
   const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
   const endOf = (note) => note.start + note.length;
 
@@ -13,6 +14,16 @@
   function at(notes, tick, key) {
     for (let i = notes.length - 1; i >= 0; i--) {
       if (notes[i].key === key && tick >= notes[i].start && tick < endOf(notes[i])) return i;
+    }
+    return -1;
+  }
+
+  // The note under the pointer, or -1. `keys` are the ones that are there, the one on top first: a white
+  // key's notes go on under its black neighbours.
+  function hit(notes, tick, keys) {
+    for (const key of keys) {
+      const i = at(notes, tick, key);
+      if (i >= 0) return i;
     }
     return -1;
   }
@@ -94,6 +105,13 @@
     return paste(notes, copy(notes, chosen), first + span, length);
   }
 
+  const SAME = ['start', 'length', 'key', 'pad', 'strength', 'slide', 'repeat'];
+
+  // Whether two lists have the same notes in the same order, so that nothing has been done.
+  function same(a, b) {
+    return a === b || (a.length === b.length && a.every((note, i) => note === b[i] || SAME.every((what) => note[what] === b[i][what])));
+  }
+
   // The lowest and the highest key, or null when there are no notes.
   function reach(notes) {
     if (!notes.length) return null;
@@ -106,7 +124,7 @@
   const floorTo = (tick, step, free) => Math.max(0, free ? Math.round(tick) : Math.floor(tick / step + 1e-9) * step);
   const roundTo = (tick, step, free) => (free ? Math.round(tick) : Math.round(tick / step) * step);
 
-  const api = { WEAKEST, at, within, add, remove, move, stretch, stronger, set, quantize, copy, paste, duplicate, reach, floorTo, roundTo, endOf };
+  const api = { WEAKEST, USUAL, at, hit, within, add, remove, move, stretch, stronger, set, quantize, copy, paste, duplicate, same, reach, floorTo, roundTo, endOf };
   root.WaveNotes = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

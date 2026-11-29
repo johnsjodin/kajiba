@@ -19,6 +19,8 @@
 //   stays open for a click there (Bloom's Crop menu while the crop is dragged
 //   on the picture).
 //
+// A menu that is hidden (one of another mode, in Wave) is not there for any of this.
+//
 // One menu at a time comes from the browser: the menus share a name. Needs
 // shared/keys.js. The rules are pure and tested in node; attach() runs by itself
 // when the file loads in a page.
@@ -44,7 +46,7 @@
   function attach(doc) {
     const win = doc.defaultView || root;
     const bar = () => doc.getElementById('menus');
-    const entries = () => (bar() ? Array.from(bar().children).filter((el) => el.matches('details.menu, a.menu-link')) : []);
+    const entries = () => (bar() ? Array.from(bar().children).filter((el) => !el.hidden && el.matches('details.menu, a.menu-link')) : []);
     const menusOf = () => entries().filter((el) => el.tagName === 'DETAILS');
     const commands = (menu) => Array.from(menu.querySelectorAll('.menu-panel .menu-item')).filter((b) => !b.disabled && !b.hidden);
     const heading = (entry) => (entry.tagName === 'DETAILS' ? entry.querySelector('summary') : entry);

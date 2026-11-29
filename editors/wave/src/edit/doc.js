@@ -94,6 +94,7 @@
     work.sounds.push(sound);
     workChanged();
     keepUndoInBudget();
+    App.setMode('edit');
     showSound(sound);
     return sound;
   }
@@ -111,9 +112,13 @@
   // Shows other work (a project that was opened, or what was open before it).
   function showWork(work) {
     App.stop();
+    App.leaveCompose();
+    App.stopSong();
     state.work = work;
     keepUndoInBudget();
     showSound(work.shown);
+    App.sendSong();
+    App.showCompose();
   }
 
   // ---------- edits ----------
@@ -166,21 +171,27 @@
     });
   }
 
-  // Whether there is anything to save: sounds, or a project that has had its last one closed.
-  const canSave = () => state.work.sounds.length > 0 || unsaved();
+  // Whether there is anything to save: sounds, a song, or a project that has had its last sound closed.
+  const canSave = () => state.work.sounds.length > 0 || WaveSounds.hasSong(state.work) || unsaved();
 
-  // Undo and redo are the shown sound's own. With nothing to undo in any sound, undo after Open project
-  // goes back to what was open before, with its project, so that Save project writes where it belongs
-  // (the suite's rule). Redo goes forward to the opened project again.
-  const canUndo = () => state.history.undo.length > 0 || (!!state.work.before && WaveSounds.untouched(state.work));
-  const canRedo = () => state.history.redo.length > 0 || !!state.work.after;
+  // Undo and redo are the shown sound's own in Edit, and the song's in the other modes. With nothing to
+  // undo since Open project, undo goes back to what was open before, with its project, so that Save
+  // project writes where it belongs (the suite's rule). Redo goes forward to the opened project again.
+  const history = () => (state.mode === 'edit' ? state.history : state.work.songHistory);
+  const canUndo = () => history().undo.length > 0 || (!!state.work.before && WaveSounds.untouched(state.work));
+  const canRedo = () => history().redo.length > 0 || !!state.work.after;
+
+  function moveSound(way) {
+    const moved = History[way](state.history, snapshot());
+    if (!moved) return false;
+    state.history = moved.history;
+    restore(moved.step);
+    return true;
+  }
 
   function step(way, label) {
     if (state.busy) return;
-    const moved = History[way](state.history, snapshot());
-    if (moved) {
-      state.history = moved.history;
-      restore(moved.step);
+    if (state.mode === 'edit' ? moveSound(way) : App.moveSong(way)) {
       setStatus(label);
       return;
     }
@@ -195,5 +206,5 @@
   const undo = () => step('back', 'Undo');
   const redo = () => step('forward', 'Redo');
 
-  Object.assign(App, { unsaved, pieces, len, range, place, selectBetween, showSound, hasRoom, setDoc, removeSound, showWork, edit, editRange, canSave, canUndo, canRedo, undo, redo });
+  Object.assign(App, { unsaved, workChanged, pieces, len, range, place, selectBetween, showSound, hasRoom, setDoc, removeSound, showWork, edit, editRange, canSave, canUndo, canRedo, undo, redo });
 })();

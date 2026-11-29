@@ -1,0 +1,59 @@
+// What a slider or a knob does: from where it stands (0 to 1) to the value in the song and back, and the
+// value as text. The same for every control that shows the same value. The ranges are the engine's
+// (engine/song.js). No browser APIs.
+(function (root) {
+  'use strict';
+
+  const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
+  const { RANGES } = need('EngineSong', './engine/song.js');
+
+  // How the value goes from its lowest to its highest: [from 0 to 1, and back].
+  const CURVES = {
+    even: [(x) => x, (p) => p],
+    level: [(x) => x ** 1.7, (p) => p ** (1 / 1.7)], // half way is -12 dB: most of it is where one mixes
+  };
+
+  const hertz = (x) => (x >= 1000 ? (x / 1000).toFixed(x >= 10000 ? 1 : 2) + ' kHz' : Math.round(x) + ' Hz');
+  const KNOBS = {
+    volume: { range: RANGES.mix.volume, curve: 'level', digits: 1, text: (x) => (x <= RANGES.mix.volume[0] ? 'silent' : (x > 0 ? '+' : '') + x + ' dB') },
+    cutoff: { range: RANGES.synth.filter.cutoff, curve: 'log', digits: 0, text: hertz },
+  };
+
+  const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+
+  function placeOf(name, value) {
+    const { range: [low, high], curve } = KNOBS[name];
+    const x = clamp(value, low, high);
+    return curve === 'log' ? Math.log(x / low) / Math.log(high / low) : CURVES[curve][0]((x - low) / (high - low));
+  }
+
+  function valueAt(name, place) {
+    const { range: [low, high], curve, digits } = KNOBS[name];
+    const p = clamp(place, 0, 1);
+    const x = curve === 'log' ? low * (high / low) ** p : low + CURVES[curve][1](p) * (high - low);
+    return clamp(Number(x.toFixed(digits)), low, high);
+  }
+
+  const textOf = (name, value) => KNOBS[name].text(Number(value.toFixed(KNOBS[name].digits)));
+
+  // The control each kind of instrument has beside its volume in Compose: its name, which knob it is, and
+  // where its value is in the track.
+  const MAIN = {
+    synth: { name: 'Cutoff', knob: 'cutoff', path: ['instrument', 'synth', 'filter', 'cutoff'] },
+  };
+
+  const get = (thing, path) => path.reduce((part, key) => part[key], thing);
+
+  // `thing` with another value at `path`. What is not on the way there stays the same object.
+  function set(thing, [key, ...rest], value) {
+    const next = rest.length ? set(thing[key], rest, value) : value;
+    if (!Array.isArray(thing)) return { ...thing, [key]: next };
+    const copy = thing.slice();
+    copy[key] = next;
+    return copy;
+  }
+
+  const api = { KNOBS, MAIN, placeOf, valueAt, textOf, get, set };
+  root.WaveKnobs = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

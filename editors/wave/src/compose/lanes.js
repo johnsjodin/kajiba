@@ -1,0 +1,172 @@
+// Compose's lanes: which there are and how wide, their heads, and when all of Compose is shown again.
+/* global WaveApp, WaveLanes, WaveCompose, WaveSong, WaveKnobs */
+(function () {
+  'use strict';
+
+  const App = WaveApp;
+  const { $, state, showItems, make, ICONS, song, at, visit, changeSong, tryChange, keepChange } = App;
+
+  const area = $('lanes'), heads = $('heads');
+  const PLACES = 1000; // of a slider
+  const TINY = 110; // a lane narrower than this has no room for a slider (px)
+
+  // Each lane: { id, x, width, wide, low, high, keys, places (key to which of them), track }. The same ones until something they are made
+  // from changes. While a note is dragged they are held still, or the keys would move under the pointer.
+  let made = null, held = null;
+  function lanes() {
+    if (held) return held;
+    const s = song(), { track, low } = at(), room = area.clientWidth;
+    if (made && made.tracks === s.tracks && made.patterns === s.patterns && made.track === track && made.low === low && made.room === room) return made.lanes;
+    const all = WaveLanes.layout(s.tracks, track, room).map((lane) => {
+      const reach = WaveCompose.reachOf(s, lane.id);
+      const [from, to] = lane.wide ? WaveLanes.wideKeys(reach, Object.hasOwn(low, lane.id) ? low[lane.id] : null) : WaveLanes.narrowKeys(reach);
+      const keys = WaveLanes.keys(from, to, lane.width);
+      return { ...lane, low: from, high: to, keys, places: new Map(keys.map((key) => [key.key, key])), track: WaveSong.trackOf(s, lane.id) };
+    });
+    made = { tracks: s.tracks, patterns: s.patterns, track, low, room, lanes: all };
+    return all;
+  }
+
+  const holdLanes = () => { held = lanes(); };
+  function letLanesGo() {
+    if (!held) return;
+    // The wide lane goes on showing the octaves it did, as far as it can.
+    const wide = held.find((lane) => lane.wide);
+    held = null;
+    visit({ low: { ...at().low, [wide.id]: wide.low } });
+  }
+
+  const wideLane = () => lanes().find((lane) => lane.wide);
+
+  // Shows other octaves in the wide lane.
+  function setLow(low) {
+    const { id } = wideLane();
+    visit({ low: { ...at().low, [id]: Math.max(0, Math.min(96, low)) } });
+  }
+
+  // ---------- heads ----------
+
+  const trackOf = (id) => WaveSong.trackOf(song(), id);
+
+  // A thin slider for a value of a track. Its name, and the value as text, are beside it in the wide lane.
+  function slider(id, className) {
+    const label = make('label', className), name = make('span', 'said'), box = make('input', 'thin', { type: 'range', min: 0, max: PLACES, step: 1 });
+    const text = make('span', 'said');
+    label.append(name, box, text);
+    const knob = { name, box, text, show: null };
+    box.addEventListener('input', () => {
+      const { knob: which, path, label: called } = knob.now;
+      const value = WaveKnobs.valueAt(which, Number(box.value) / PLACES);
+      tryChange(called + ' of ' + id, (s) => WaveSong.changeTrack(s, id, (t) => WaveKnobs.set(t, path, value)));
+    });
+    box.addEventListener('change', keepChange);
+    knob.show = (track, now) => {
+      const value = WaveKnobs.get(track, now.path), said = WaveKnobs.textOf(now.knob, value);
+      knob.now = now;
+      box.value = String(Math.round(WaveKnobs.placeOf(now.knob, value) * PLACES));
+      name.textContent = now.label;
+      text.textContent = said;
+      box.setAttribute('aria-label', now.label + ' of ' + track.name);
+      box.setAttribute('aria-valuetext', said);
+      label.title = now.label + ' of ' + track.name + ': ' + said;
+    };
+    return { label, knob };
+  }
+
+  const VOLUME = { knob: 'volume', path: ['mix', 'volume'], label: 'Volume' };
+  const parts = new WeakMap();
+
+  function head(id) {
+    const el = make('div', 'lane-head');
+    const top = make('div', 'top'), quick = make('div', 'quick');
+    const icon = make('span', 'ic'), name = make('span', 'name'), keys = make('span', 'keys');
+    const mute = make('button', 'ic-only', { type: 'button' }), solo = make('button', '', { type: 'button', textContent: 'S' });
+    const volume = slider(id, 'volume'), main = slider(id, 'main');
+    top.append(icon, name, keys, make('span', 'spacer'), mute, solo);
+    quick.append(volume.label, main.label);
+    el.append(top, quick);
+    const flip = (label, what) => changeSong(label, (s) => WaveSong.changeTrack(s, id, (t) => ({ mix: { ...t.mix, [what]: !t.mix[what] } })));
+    mute.addEventListener('click', () => flip('Mute', 'mute'));
+    solo.addEventListener('click', () => flip('Solo', 'solo'));
+    el.addEventListener('click', (ev) => { if (!ev.target.closest('button, label')) visit({ track: id }); });
+    parts.set(el, { top, quick, icon, name, keys, mute, solo, volume: volume.knob, main: main.knob });
+    return el;
+  }
+
+  function showHead(el, lane) {
+    const { top, quick, icon, name, keys, mute, solo, volume, main } = parts.get(el), track = trackOf(lane.id);
+    const { mix } = track;
+    el.classList.toggle('wide', lane.wide);
+    el.classList.toggle('tiny', lane.width < TINY);
+    el.style.left = lane.x + 'px';
+    el.style.width = lane.width + 'px';
+    el.style.setProperty('--track', `var(--track-${track.colour})`);
+    el.title = lane.wide ? '' : track.name + ': click to make its lane the wide one';
+    icon.className = 'ic ' + ICONS[track.kind];
+    name.textContent = track.name;
+    name.title = track.name;
+    keys.textContent = WaveLanes.nameOf(lane.low) + ' to ' + WaveLanes.nameOf(lane.high);
+    // In a narrow lane the name has its row to itself.
+    const row = lane.wide ? top : quick;
+    if (mute.parentNode !== row) {
+      if (lane.wide) row.append(mute, solo);
+      else row.prepend(mute, solo);
+    }
+    mute.classList.toggle('ic-speaker-high', !mix.mute);
+    mute.classList.toggle('ic-speaker-slash', mix.mute);
+    mute.textContent = 'Mute ' + track.name;
+    mute.title = mix.mute ? 'Muted. Press to hear ' + track.name : 'Mute ' + track.name;
+    mute.setAttribute('aria-pressed', String(mix.mute));
+    solo.title = mix.solo ? 'Only the tracks with solo are heard. Press to end it for ' + track.name : 'Solo: hear only ' + track.name;
+    solo.setAttribute('aria-label', 'Solo ' + track.name);
+    solo.setAttribute('aria-pressed', String(!!mix.solo));
+    volume.show(track, VOLUME);
+    const { knob, path, name: called } = WaveKnobs.MAIN[track.kind];
+    main.show(track, { knob, path, label: called });
+  }
+
+  // ---------- showing it all ----------
+
+  // Rolls the lanes sideways to the chosen one, when another has been chosen.
+  let revealed = null;
+  function reveal() {
+    const { id, x, width } = wideLane();
+    if (id === revealed) return;
+    revealed = id;
+    if (x < area.scrollLeft) area.scrollLeft = x;
+    else if (x + width > area.scrollLeft + area.clientWidth) area.scrollLeft = x + width - area.clientWidth;
+  }
+
+  // Everything that has been asked to be shown is shown once, with the next picture.
+  let asked = false, all = false;
+  function ask() {
+    if (asked || state.mode !== 'compose') return;
+    asked = true;
+    requestAnimationFrame(showNow);
+  }
+
+  function showNow() {
+    asked = false;
+    if (state.mode !== 'compose') return;
+    if (all) {
+      all = false;
+      // From now on the wide lane shows these octaves, or they would change with its notes.
+      const wide = wideLane();
+      if (!Object.hasOwn(at().low, wide.id)) setLow(wide.low);
+      App.showLists();
+      heads.style.width = WaveLanes.widthOf(lanes()) + 'px';
+      showItems(heads, lanes(), head, showHead);
+      reveal();
+      App.sizeCanvases();
+      App.showNotes();
+    }
+    App.showFields();
+    App.drawGrid();
+  }
+
+  function showCompose() { all = true; ask(); }
+  function drawCompose() { ask(); }
+  new ResizeObserver(showCompose).observe(area);
+
+  Object.assign(App, { lanes, wideLane, holdLanes, letLanesGo, setLow, showNow, showCompose, drawCompose });
+})();

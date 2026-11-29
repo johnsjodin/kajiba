@@ -39,6 +39,29 @@ test('a song with everything in it is read back as it was', () => {
   assert.deepEqual(Song.read(saved(edited)), edited);
 });
 
+test('what has changed between two songs: the sound, what is played, and its shape', () => {
+  const song = example();
+  const of = (to) => { const { sound, played, shape } = Song.changes(song, to); return [sound, played, shape]; };
+  assert.deepEqual(of(song), [false, false, false]);
+  assert.deepEqual(Song.changes(null, song), { sound: true, played: true, shape: true });
+  assert.deepEqual(of(Song.setNotes(song, 2, 1, [])), [false, true, false]);
+  assert.deepEqual(of({ ...song, tempo: 99 }), [true, false, false]);
+  assert.deepEqual(of({ ...song, swing: 0.5 }), [false, true, false]);
+  assert.deepEqual(of({ ...song, beatsPerBar: 3 }), [true, true, true]);
+  assert.deepEqual(of(Song.changeTrack(song, 1, () => ({ name: 'x' }))), [true, true, false]);
+  assert.deepEqual(of(Song.changePattern(song, 2, () => ({ bars: 1 }))), [false, true, true]);
+  assert.deepEqual(of(Song.changePattern(song, 2, () => ({ name: 'x' }))), [false, true, false]);
+  assert.deepEqual(of(Song.setOrder(song, [2, 2])), [false, true, true]);
+});
+
+test('the tracks that are not heard, by mute and solo', () => {
+  const song = example(), mix = (s, id, change) => Song.changeTrack(s, id, (t) => ({ mix: { ...t.mix, ...change } }));
+  assert.deepEqual(Song.silent(song), []);
+  assert.deepEqual(Song.silent(mix(song, 5, { mute: true })), ['Synth 2']);
+  assert.deepEqual(Song.silent(mix(song, 5, { solo: true })), ['Synth']);
+  assert.deepEqual(Song.silent(mix(mix(song, 5, { solo: true }), 5, { mute: true })), ['Synth', 'Synth 2']);
+});
+
 test('what is not a song, is from a newer Wave or has too much is refused with a sentence', () => {
   const song = saved(example());
   const refuse = (change, why) => { const s = structuredClone(song); change(s); assert.throws(() => Song.read(s), why); };

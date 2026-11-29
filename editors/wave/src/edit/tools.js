@@ -5,7 +5,7 @@
 
   const App = WaveApp;
   const {
-    $, KEYS, state, setStatus, closeMenus, len, range, setDoc, edit, editRange, zoomFit, playSound, preview,
+    $, keys, state, setStatus, closeMenus, len, range, setDoc, edit, editRange, zoomFit, playSound, preview,
     chooseSounds, loadMix, updateUi,
   } = App;
 
@@ -148,7 +148,7 @@
   // the tool, the row or the menu names the button).
   window.addEventListener('keydown', (ev) => {
     const t = ev.target;
-    if (Keys.action(KEYS, ev) !== 'apply' || !NumberBox.is(t)) return;
+    if (Keys.action(keys(), ev) !== 'apply' || !NumberBox.is(t)) return;
     const host = t.closest('[data-apply]');
     const button = host && $(host.dataset.apply);
     if (!button || button.disabled) return;

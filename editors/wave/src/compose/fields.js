@@ -1,0 +1,98 @@
+// Compose's boxes: what they say about the song, and what typing in them does to it. While one types, the
+// song follows and the box is left alone. All of it is one undo step, made when the box is left.
+/* global WaveApp, WaveSong, WaveLanes, EngineScore */
+(function () {
+  'use strict';
+
+  const App = WaveApp;
+  const { $, state, song, at, track, pattern, changeSong, tryChange, keepChange, setStatus } = App;
+
+  const shows = []; // what writes each box from the song
+
+  // `read` gives what the box says, and `write` changes the song to what it says now (null when that is
+  // nothing it can be).
+  function field(id, label, read, write, valueOf) {
+    const box = $(id);
+    const show = () => { if (document.activeElement !== box && box.value !== read()) box.value = read(); };
+    const left = () => {
+      keepChange();
+      box.value = read();
+    };
+    box.addEventListener('input', () => {
+      const value = valueOf(box);
+      if (value !== null) tryChange(label, (s) => write(s, value));
+    });
+    box.addEventListener('change', left); // Enter
+    box.addEventListener('blur', left);
+    shows.push(show);
+  }
+
+  // A number between the box's lowest and highest. Others are on their way, or wrong, and change nothing.
+  const numberIn = (box) => {
+    const value = box.value.trim() === '' ? NaN : Number(box.value);
+    return value >= Number(box.min) && value <= Number(box.max) ? value : null;
+  };
+  const numberField = (id, label, read, write) => field(id, label, () => String(read()), write, numberIn);
+  const nameField = (id, label, read, write) => field(id, label, read, write, (box) => WaveSong.text(box.value, null));
+  const round = (x, digits = 2) => Number(x.toFixed(digits));
+
+  numberField('song-tempo', 'Tempo', () => round(song().tempo), (s, tempo) => ({ ...s, tempo }));
+  numberField('song-swing', 'Swing', () => round(song().swing * 100), (s, percent) => ({ ...s, swing: percent / 100 }));
+  numberField('song-beats', 'Beats per bar', () => song().beatsPerBar, (s, beats) => ({ ...s, beatsPerBar: Math.round(beats) }));
+  numberField('pattern-bars', 'Bars', () => pattern().bars, (s, bars) => WaveSong.changePattern(s, at().pattern, () => ({ bars: Math.round(bars) })));
+  nameField('pattern-name', 'Pattern name', () => pattern().name, (s, name) => WaveSong.changePattern(s, at().pattern, () => ({ name })));
+  nameField('track-name', 'Track name', () => track().name, (s, name) => WaveSong.changeTrack(s, at().track, () => ({ name })));
+
+  $('track-colour').addEventListener('change', () => {
+    changeSong('Colour', (s) => WaveSong.changeTrack(s, at().track, () => ({ colour: Number($('track-colour').value) })));
+  });
+
+  const placeOf = () => song().tracks.indexOf(track());
+  for (const [id, by] of [['btn-track-left', -1], ['btn-track-right', 1]]) {
+    $(id).addEventListener('click', () => changeSong('Move track', (s) => WaveSong.moveTrack(s, at().track, placeOf() + by)));
+  }
+
+  // Removes something, and says what. It can be undone.
+  function remove(label, what, fn) {
+    const { name } = what();
+    if (changeSong(label, fn)) setStatus('Deleted ' + name + '. Undo brings it back (Ctrl+Z)');
+  }
+  $('btn-track-delete').addEventListener('click', () => remove('Delete track', track, (s) => WaveSong.removeTrack(s, at().track)));
+  $('btn-pattern-delete').addEventListener('click', () => remove('Delete pattern', pattern, (s) => WaveSong.removePattern(s, at().pattern)));
+
+  // Not in the song: how it is shown, and how late these headphones are.
+  const rows = $('rows-per-beat'), delay = $('extra-delay');
+  function setRows(n) {
+    state.rows = n;
+    rows.value = String(n);
+    App.showCompose();
+  }
+  rows.addEventListener('change', () => setRows(Number(rows.value)));
+  delay.value = String(App.extraDelay());
+  delay.addEventListener('input', () => { if (numberIn(delay) !== null) App.setExtraDelay(numberIn(delay)); });
+  delay.addEventListener('blur', () => { delay.value = String(App.extraDelay()); });
+
+  function showFields() {
+    const { tracks, patterns, order, beatsPerBar } = song(), here = placeOf();
+    for (const show of shows) show();
+    if (document.activeElement !== $('track-colour')) $('track-colour').value = String(track().colour);
+    const set = (id, on) => { $(id).disabled = !on || state.busy; };
+    set('btn-track-left', here > 0);
+    set('btn-track-right', here < tracks.length - 1);
+    set('btn-track-delete', tracks.length > 1);
+    set('btn-pattern-delete', patterns.length > 1);
+    set('btn-order-remove', at().place !== null);
+    set('btn-record', true);
+    $('btn-record').setAttribute('aria-pressed', String(App.isRecording()));
+    const silent = WaveSong.silent(song());
+    $('render-note').textContent = silent.length ? 'Not heard (mute and solo): ' + silent.join(', ') : 'All tracks are heard.';
+    $('render-what').options[0].disabled = !order.length;
+    if (!order.length) $('render-what').value = 'pattern';
+    // What changes all the time comes first, so that it stays where it is and is never cut.
+    const where = WaveLanes.placeName(at().tick, beatsPerBar, EngineScore.PPQ) + ' of ' + pattern().bars + (pattern().bars === 1 ? ' bar' : ' bars');
+    $('song-place').textContent = where + ', ' + pattern().name;
+    $('song-place').title = 'Where the playhead is: bar and beat ' + where + ' in ' + pattern().name;
+  }
+
+  Object.assign(App, { showFields, setRows, numberIn });
+})();

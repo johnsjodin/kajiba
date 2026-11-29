@@ -105,11 +105,24 @@
     });
   }
 
-  // What project.json holds: the next id, which sound is shown, and for each sound its name, rate and
-  // shape, the source copied in and the edited sound, with their fingerprints. Not the undo history.
-  function record({ nextId, shown, sounds }) {
+  // The name of the project's song: song.json, or song-2.json and on when that is not the one the project
+  // has, as it was saved (`previous`; null when there is none, or something else has changed it since).
+  function songName(previous, listing) {
+    if (typeof previous === 'string' && /^song(-\d+)?\.json$/i.test(previous)) return previous;
+    const taken = lower(listing);
+    for (let n = 1; n <= 9999; n++) {
+      const name = 'song' + (n === 1 ? '' : '-' + n) + '.json';
+      if (!taken.has(name)) return name;
+    }
+    throw new Error('Every name from song.json to song-9999.json is taken');
+  }
+
+  // What project.json holds: the next id, which sound is shown, the song's file (or null), and for each
+  // sound its name, rate and shape, the source copied in and the edited sound. Files with their
+  // fingerprints. Not the undo history.
+  function record({ nextId, shown, song = null, sounds }) {
     return {
-      app: 'wave', version: VERSION, nextId, shown,
+      app: 'wave', version: VERSION, nextId, shown, song: print(song),
       sounds: sounds.map(({ id, name, sampleRate, channels, samples, source, edit }) => (
         { id, name, sampleRate, channels, samples, source: print(source), edit: print(edit) })),
     };
@@ -135,13 +148,15 @@
     };
   }
 
-  // project.json read back, checked: { nextId, shown, sounds }. Version 1 had one sound, which gets id 1.
+  // project.json read back, checked: { nextId, shown, song, sounds }. Version 1 had one sound, which gets id 1.
   // Throws a sentence when it is not a Wave project, lacks what is needed, or is from a newer Wave (so
   // that a save never replaces what this one does not know about).
   function read(data) {
     if (!data || typeof data !== 'object' || data.app !== 'wave') throw new Error('project.json is not a Wave project');
     if (Number.isFinite(data.version) && data.version > VERSION) throw new Error('project.json was saved by a newer version of Wave');
-    if (!Array.isArray(data.sounds)) return { nextId: 2, shown: 1, sounds: [readSound(data, 1)] };
+    if (!Array.isArray(data.sounds)) return { nextId: 2, shown: 1, song: null, sounds: [readSound(data, 1)] };
+    const song = data.song === undefined ? null : data.song;
+    if (song !== null && !isPrint(song)) throw new Error('project.json names its song wrongly');
     if (data.sounds.length > MOST) throw new Error('project.json has more than ' + MOST + ' sounds');
     const sounds = data.sounds.map((s) => readSound(s, s && s.id));
     const ids = new Set(sounds.map((s) => s.id));
@@ -150,6 +165,7 @@
     return {
       nextId: Math.min(LAST_ID + 1, Math.max(isId(data.nextId) ? data.nextId : 1, ...sounds.map((s) => s.id + 1))),
       shown: ids.has(data.shown) ? data.shown : sounds.length ? sounds[0].id : null,
+      song: print(song),
       sounds,
     };
   }
@@ -173,12 +189,12 @@
 
   // What Save project says it did. `files` are the WAVs of all the sounds, `written` the ones written now,
   // `copied` the sources copied in, `removed` how many sounds the project had that are not in it any more,
-  // and `notes` sentences about what could not be done.
-  function savedText(project, { files, written, copied, removed = 0, notes }) {
+  // `song` the song's file, if there is one, and `notes` sentences about what could not be done.
+  function savedText(project, { files, written, copied, removed = 0, song = null, notes }) {
     const sounds = files.length === 1 ? files[0]
-      : !files.length ? 'no sounds'
+      : !files.length ? (song ? '' : 'no sounds')
         : files.length + ' sounds, ' + (written.length ? few(written, 'of them') + ' written' : 'none of them changed');
-    return 'Saved the project ' + project + ': ' + sounds + (copied.length ? ', and ' + few(copied, 'source sounds') + ' copied in' : '')
+    return 'Saved the project ' + project + ': ' + [song ? 'the song (' + song + ')' : '', sounds].filter(Boolean).join(', and ') + (copied.length ? ', and ' + few(copied, 'source sounds') + ' copied in' : '')
       + (removed ? ', and ' + removed + (removed === 1 ? ' sound' : ' sounds') + ' taken out' : '') + '.' + (notes.length ? ' ' + fewSentences(notes) : '');
   }
 
@@ -251,7 +267,7 @@
   // Whether to ask before replacing a project's sound is the suite's rule: Session.asksBeforeReplace.
   const api = {
     VERSION, BROWSER_AUDIO, FFMPEG_AUDIO, VIDEO,
-    ext, isVideo, steps, filters, openError, stem, editName, editNames, record, read, toCheck, checked, beforeSave, fileState, plan, fate, savedText, openedText, fewSentences, clashes,
+    ext, isVideo, steps, filters, openError, stem, editName, editNames, songName, record, read, toCheck, checked, beforeSave, fileState, plan, fate, savedText, openedText, fewSentences, clashes,
   };
   root.WaveProject = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

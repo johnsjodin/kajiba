@@ -106,10 +106,15 @@ test('the menu bar: Alt and a letter, arrows, Escape, commands', async (t) => {
   // John, 2026-11-23: a menu's list opens right under the menu bar, not in the work area.
   await t.test('every menu opens right under its heading, inside the window, on top', async () => {
     await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.unmaximize(); w.setContentSize(1707, 912); });
-    for (const editor of ['cut', 'bloom', 'wave']) {
+    for (const what of ['cut', 'bloom', 'wave', 'wave F3']) { // Compose has menus of its own
+      const [editor, mode] = what.split(' ');
       await page.goto('kajiba://app/editors/' + editor + '/index.html');
       await page.waitForSelector('#menus');
-      const menus = await page.evaluate(() => [...document.querySelectorAll('#menus details.menu')].map((d) => {
+      if (mode) {
+        await page.keyboard.press(mode);
+        await page.waitForSelector('#menu-song');
+      }
+      const menus = await page.evaluate(() => [...document.querySelectorAll('#menus details.menu:not([hidden])')].map((d) => {
         document.querySelectorAll('#menus details.menu').forEach((x) => { x.open = x === d; });
         const heading = d.querySelector('summary').getBoundingClientRect();
         const panel = d.querySelector('.menu-panel');

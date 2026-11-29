@@ -142,12 +142,12 @@ test('most entries have an example', () => {
 test('the page opens the help: a Help link last in the header, and F1', () => {
   assert.match(page, /<a\b[^>]*\bid="btn-help"[^>]*\bhref="help\.html"[^>]*\btarget="_blank"[^>]*><span class="ak">H<\/span>elp<\/a>\s*<\/nav>/, 'last in the menu bar');
   assert.deepStrictEqual(require('../src/keys.js').WAVE_KEYS.help.keys, ['F1', 'Alt+H']);
-  assert.match(read('src/app.js'), /Keys\.action\(KEYS, ev\) !== 'help'\) return;\s*ev\.preventDefault\(\);\s*\$\('btn-help'\)\.click\(\);/);
+  assert.match(read('src/app.js'), /Keys\.action\(keys\(\), ev\) !== 'help'\) return;\s*ev\.preventDefault\(\);\s*\$\('btn-help'\)\.click\(\);/);
 });
 
 // The keyboard shortcuts: the help and the hover texts say what the table in src/keys.js does.
 const Keys = require('../../../shared/keys.js');
-const { WAVE_KEYS, BUTTONS } = require('../src/keys.js');
+const { WAVE_KEYS, COMPOSE_KEYS, BUTTONS } = require('../src/keys.js');
 
 // A combination as the help writes it: 'Ctrl+Shift+Z' is <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd>.
 function written(key) {
@@ -156,9 +156,13 @@ function written(key) {
 }
 
 const keysSection = (/<h2\b[^>]*\bid="keys"[^>]*>([\s\S]*?)(?=<h2\b)/.exec(help) || [])[1] || '';
-// The key column of the section's first table: a key named only in the text around it does not count.
-const keyTable = (/<table\b[\s\S]*?<\/table>/.exec(keysSection) || [''])[0];
-const keyCells = [...keyTable.matchAll(/<tr>\s*<td>([\s\S]*?)<\/td>/g)].map((m) => m[1]).join('\n');
+// The key column of a table in the section: a key named only in the text around it does not count. The
+// first table has the keys of Edit and of every mode, the one headed "Does in Compose" Compose's own.
+const keyTables = keysSection.match(/<table\b[\s\S]*?<\/table>/g) || [];
+const cellsOf = (table = '') => [...table.matchAll(/<tr>\s*<td>([\s\S]*?)<\/td>/g)].map((m) => m[1]).join('\n');
+const keyCells = cellsOf(keyTables[0]);
+const composeCells = cellsOf(keyTables.find((table) => table.includes('<th>Does in Compose</th>')));
+const COMPOSE_OWN = Object.fromEntries(Object.entries(COMPOSE_KEYS).filter(([name, { keys, does }]) => !WAVE_KEYS[name] || WAVE_KEYS[name].does !== does || WAVE_KEYS[name].keys.join() !== keys.join()));
 
 test('written: how a combination looks in the help', () => {
   assert.strictEqual(written('Ctrl+Shift+Z'), '<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd>');
@@ -172,21 +176,25 @@ test('every shortcut in the table is in the key column of the help\'s keyboard t
   assert.ok(/<kbd>Space<\/kbd>/.test(keyCells) && !/Play or stop/.test(keyCells), 'the key column was not found');
   const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   // On its own: <kbd>Left</kbd> inside <kbd>Ctrl</kbd>+<kbd>Left</kbd> does not count for Left.
-  const missing = Keys.all(WAVE_KEYS)
-    .filter(({ key }) => !new RegExp('(?<!\\+)' + esc(written(key)) + '(?!\\+<kbd>)').test(keyCells))
-    .map(({ action, key }) => key + ' (' + action + ')');
-  assert.deepStrictEqual(missing, [], 'not in the help: ' + missing.join(', '));
+  assert.ok(Object.keys(COMPOSE_OWN).length > 25 && !COMPOSE_OWN.undo && !COMPOSE_OWN.modeEdit);
+  for (const [table, cells] of [[WAVE_KEYS, keyCells], [COMPOSE_OWN, composeCells]]) {
+    const missing = Keys.all(table)
+      .filter(({ key }) => !new RegExp('(?<!\\+)' + esc(written(key)) + '(?!\\+<kbd>)').test(cells))
+      .map(({ action, key }) => key + ' (' + action + ')');
+    assert.deepStrictEqual(missing, [], 'not in the help: ' + missing.join(', '));
+  }
   assert.deepStrictEqual(Keys.clashes(WAVE_KEYS), []);
 });
 
 test('a button\'s hover text names the keys that do what the button does', () => {
   const titleOf = (id) => (new RegExp('<(?:button|a)\\b[^>]*\\bid="' + id + '"[^>]*\\btitle="([^"]*)"').exec(page) || [])[1] || '';
+  const keysOf = (action) => (WAVE_KEYS[action] || COMPOSE_KEYS[action]).keys.join(', ');
   const wrong = Object.entries(BUTTONS)
-    .filter(([id, action]) => !titleOf(id).endsWith('(' + WAVE_KEYS[action].keys.join(', ') + ')'))
-    .map(([id, action]) => id + ': "' + titleOf(id) + '", but ' + action + ' is ' + WAVE_KEYS[action].keys.join(', '));
+    .filter(([id, action]) => !titleOf(id).endsWith('(' + keysOf(action) + ')'))
+    .map(([id, action]) => id + ': "' + titleOf(id) + '", but ' + action + ' is ' + keysOf(action));
   assert.deepStrictEqual(wrong, []);
   // A hover text that names a key in brackets is one of those buttons.
-  const known = new Set(Keys.all(WAVE_KEYS).map(({ key }) => key));
+  const known = new Set([...Keys.all(WAVE_KEYS), ...Keys.all(COMPOSE_KEYS)].map(({ key }) => key));
   const named = [...page.matchAll(/\bid="([^"]+)"[^>]*\btitle="[^"]*\(([^)"]*)\)"/g)]
     .filter((m) => m[2].split(', ').some((k) => known.has(k) || /^(Ctrl|Alt|Shift)\+/.test(k)))
     .map((m) => m[1]);

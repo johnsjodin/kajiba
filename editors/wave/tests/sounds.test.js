@@ -17,6 +17,30 @@ test('a new work has no sounds, shows one with nothing in it, and has nothing to
   assert.equal(Sounds.untouched(w), true);
 });
 
+test('the song every work has is nothing to save until something is done in it', () => {
+  const blank = { tempo: 120 }, other = { tempo: 99 };
+  const w = Sounds.work(7, blank);
+  assert.deepEqual([w.song, Sounds.hasSong(w), Sounds.unsaved(w, null), Sounds.unsaved(w, 'Ada')], [blank, false, false, false]);
+  w.song = other;
+  assert.deepEqual([Sounds.hasSong(w), Sounds.unsaved(w, null)], [true, true]);
+  w.savedSong = other;
+  assert.deepEqual([Sounds.hasSong(w), Sounds.unsaved(w, null)], [true, false]);
+  w.song = blank; // everything undone after it was saved
+  assert.equal(Sounds.unsaved(w, null), true);
+  // One that was opened is a song, whatever it has.
+  const opened = { ...Sounds.work(7, blank), blank: null };
+  assert.deepEqual([Sounds.hasSong(opened), Sounds.unsaved(opened, 'Ada')], [true, false]);
+});
+
+test('a project opened over a song alone can be gone back from, over nothing it cannot', () => {
+  const opened = Sounds.work(7), song = { ...Sounds.work(7, {}), song: {} };
+  Sounds.openOver(opened, song, 'Ada');
+  assert.equal(Sounds.goBack(opened, 'Bea').work, song);
+  const other = Sounds.work(7);
+  Sounds.openOver(other, Sounds.work(7, {}), 'Ada');
+  assert.equal(Sounds.goBack(other, 'Bea'), null);
+});
+
 test('a name the list has gets a number before its extension, in any case', () => {
   assert.equal(Sounds.freeName('step.wav', []), 'step.wav');
   assert.equal(Sounds.freeName('step.wav', ['Step.WAV']), 'step_2.wav');

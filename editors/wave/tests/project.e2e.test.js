@@ -111,7 +111,7 @@ test('Wave with FFmpeg: open, save, export, pieces and open again', async (t) =>
     assert.deepEqual(sorted(ada), ['laugh-project.wav', 'laugh.wav', 'project.json']);
     assert.deepEqual(fs.readFileSync(path.join(ada, 'laugh.wav')), fs.readFileSync(laugh), 'the source copied as it is');
     assert.deepEqual(json(), {
-      app: 'wave', version: 2, nextId: 2, shown: 1,
+      app: 'wave', version: 2, nextId: 2, shown: 1, song: null,
       sounds: [{ id: 1, name: 'laugh.wav', sampleRate: SR, channels: 1, samples: N - 1025, source: print(ada, 'laugh.wav'), edit: print(ada, 'laugh-project.wav') }],
     });
     assert.equal(fs.statSync(path.join(ada, 'laugh-project.wav')).size, 44 + (N - 1025) * 2);
@@ -329,7 +329,7 @@ test('Wave with FFmpeg: open, save, export, pieces and open again', async (t) =>
       await page.keyboard.press('Control+Shift+S');
       await pickProject(page, 'Ada skrattar');
       await page.waitForSelector('#replace-box');
-      assert.equal(await page.textContent('#replace-box h2'), 'Replace the Wave sounds in Ada skrattar?');
+      assert.equal(await page.textContent('#replace-box h2'), 'Replace what Wave has in Ada skrattar?');
       if (answer === 'Escape') await page.keyboard.press('Escape');
       else await page.click('#btn-replace-no');
       const s = await until(page, /^Save project cancelled$/);
@@ -553,7 +553,7 @@ test('Wave without FFmpeg, and with no project: dialogs for everything', async (
     await page.keyboard.press('Control+S');
     await until(page, /^Saved the project Steps: left-project\.wav\.$/);
     const { name, sampleRate, channels, samples, source, edit } = old;
-    assert.deepEqual(steps(), { app: 'wave', version: 2, nextId: 2, shown: 1, sounds: [{ id: 1, name, sampleRate, channels, samples, source, edit }] });
+    assert.deepEqual(steps(), { app: 'wave', version: 2, nextId: 2, shown: 1, song: null, sounds: [{ id: 1, name, sampleRate, channels, samples, source, edit }] });
   });
 
   await t.test('opened files are added, each with its own undo, and in a project they are unsaved work', async () => {
@@ -788,7 +788,7 @@ test('Wave without FFmpeg, and with no project: dialogs for everything', async (
       await openWave(page, 'Broken');
       await until(page, opens);
       await open('right.wav', 500);
-      await saveAsks('Replace the Wave sounds in Broken?');
+      await saveAsks('Replace what Wave has in Broken?');
     }
     // One that cannot be read at all may have anything in it.
     fs.writeFileSync(file, '{"app":"wave", half a fi');
@@ -947,7 +947,7 @@ test('Wave without FFmpeg, and with no project: dialogs for everything', async (
     fs.mkdirSync(path.join(projects, 'Empty'));
     await openWave(page, 'Empty');
     const s = await now(page);
-    assert.equal(s.status, 'The project Empty has no sound from Wave yet. Save project saves the sound there.');
+    assert.equal(s.status, 'The project Empty has nothing from Wave yet. Save project saves what is open here there.');
     assert.equal(s.project, 'Empty');
     assert.equal(s.length, 0);
   });

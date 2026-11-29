@@ -59,6 +59,8 @@ const permitted = (permission, url) => ALLOWED_PERMISSIONS.has(permission) && is
 const helpWindows = new Map();
 
 function guard(contents) {
+  // A test app is never heard on John's computer either, whatever a test plays.
+  if (QUIET) contents.setAudioMuted(true);
   // A link out of the app opens in the default browser; inside, only the app's
   // own pages. A help window stays help: going on from it to an editor would
   // make a second, empty editor in front of the one with the work.

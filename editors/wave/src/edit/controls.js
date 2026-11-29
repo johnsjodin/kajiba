@@ -17,10 +17,11 @@
     const set = (id, on) => { $(id).disabled = !on || lock; };
     set('btn-undo', canUndo());
     set('btn-redo', canRedo());
-    for (const id of ['btn-export-wav', 'btn-file-export', 'btn-export-mp3', 'btn-to-start', 'btn-zoom-fit', 'btn-length',
+    for (const id of ['btn-export-wav', 'btn-export-mp3', 'btn-to-start', 'btn-zoom-fit', 'btn-length',
       'btn-pitch', 'btn-reverse', 'btn-gain', 'btn-normalize', 'btn-trim', 'btn-insert-silence', 'btn-seamless',
       'btn-filter', 'btn-filter-preview', 'btn-crush', 'btn-crush-preview', 'btn-echo', 'btn-echo-preview',
       'btn-room', 'btn-room-preview', 'btn-split-find']) set(id, has);
+    set('btn-file-export', has || state.mode !== 'edit');
     set('btn-play', has || !!state.playing); // a generated sound can be previewed, and stopped, with no file open
     for (const id of ['btn-generate-new', 'btn-gen-preview', 'btn-mix-choose']) set(id, true);
     set('btn-generate', has);
@@ -77,6 +78,7 @@
       for (const id of ['ro-cursor', 'ro-selection', 'ro-length', 'ro-format']) $(id).textContent = '-';
     }
     App.syncLengthInputs('refresh');
+    App.updateCompose();
   }
 
   Object.assign(App, { updateUi });

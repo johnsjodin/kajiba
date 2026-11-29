@@ -14,7 +14,7 @@
 <header>
   <a id="btn-home" class="kajiba-home" href="../../launcher/index.html" title="Back to the Kajiba start page, where you pick an editor">Kajiba</a>
   <h1>Wave</h1>
-  <nav id="menus" aria-label="File, Edit, Generate, Channels, Split and Help" data-dismiss="outside">
+  <nav id="menus" aria-label="Menus" data-dismiss="outside">
     <details class="menu" name="menu" id="menu-file" data-access="f">
       <summary title="Open a sound or a project, save the project, export the sound (Alt+F)"><span class="ak">F</span>ile</summary>
       <div class="menu-panel" title="A project is a folder for one goal, such as Ada laughing. Wave keeps its part in the audio folder there.">
@@ -34,7 +34,7 @@
         <button id="btn-redo" class="menu-item" data-key="Ctrl+Y" title="Redo (Ctrl+Y, Ctrl+Shift+Z)">Redo</button>
       </div>
     </details>
-    <details class="menu" name="menu" id="menu-generate" data-access="g">
+    <details class="menu" name="menu" id="menu-generate" data-access="g" data-mode="edit">
       <summary title="Make a new sound from nothing: a beep, a sweep or noise (Alt+G)"><span class="ak">G</span>enerate</summary>
       <div class="menu-panel" data-apply="btn-generate-new" title="Makes a beep, a sweep or noise from nothing, for clicks, alarms and lasers.">
         <p class="group-label">Generate</p>
@@ -62,7 +62,7 @@
         </div>
       </div>
     </details>
-    <details class="menu" name="menu" id="menu-channels" data-access="c">
+    <details class="menu" name="menu" id="menu-channels" data-access="c" data-mode="edit">
       <summary title="Mono or stereo, and which side is which. Always the whole file (Alt+C)"><span class="ak">C</span>hannels</summary>
       <div class="menu-panel" title="Mono is one channel, stereo is left and right. These change the whole file.">
         <p class="group-label">Channels</p>
@@ -71,7 +71,7 @@
         <button id="btn-swap" title="Left becomes right and right becomes left">Swap left and right</button>
       </div>
     </details>
-    <details class="menu" name="menu" id="menu-split" data-access="s">
+    <details class="menu" name="menu" id="menu-split" data-access="s" data-mode="edit">
       <summary title="Cut a recording with several sounds into one file per sound (Alt+S)"><span class="ak">S</span>plit</summary>
       <div class="menu-panel" data-apply="btn-split-find" title="For a file with several sounds and pauses between them: saves each sound as a file of its own.">
         <p class="group-label">Split at silence</p>
@@ -86,13 +86,74 @@
         <p class="note" id="split-info">Find the pieces first. Each one is saved as a WAV file of its own.</p>
       </div>
     </details>
+    <details class="menu" name="menu" id="menu-pattern" data-access="p" data-mode="compose" hidden>
+      <summary title="The name and length of the chosen pattern, and removing it (Alt+P)"><span class="ak">P</span>attern</summary>
+      <div class="menu-panel" title="A pattern is a few bars of notes for all the tracks. The song plays patterns one after the other.">
+        <p class="group-label">Pattern</p>
+        <div class="row">
+          <label title="What the pattern is called in the lists">Pattern name <input id="pattern-name" type="text" maxlength="80" autocomplete="off" spellcheck="false"></label>
+          <label title="How many bars the pattern has, 1 to 16. Notes after its end are kept but not played">Bars <input id="pattern-bars" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="16" step="1"></label>
+        </div>
+        <button id="btn-pattern-delete" class="menu-item" title="Remove the pattern and its notes, also from the song. The last pattern stays">Delete pattern</button>
+      </div>
+    </details>
+    <details class="menu" name="menu" id="menu-track" data-access="t" data-mode="compose" hidden>
+      <summary title="The name, colour and place of the chosen track, and removing it (Alt+T)"><span class="ak">T</span>rack</summary>
+      <div class="menu-panel" title="A track is one instrument, with notes of its own in every pattern.">
+        <p class="group-label">Track</p>
+        <div class="row">
+          <label title="What the track is called">Track name <input id="track-name" type="text" maxlength="80" autocomplete="off" spellcheck="false"></label>
+          <label title="The colour of its lane and its notes">Colour
+            <select id="track-colour">
+              <option value="0">Orange</option>
+              <option value="1">Violet</option>
+              <option value="2">Blue</option>
+              <option value="3">Yellow</option>
+              <option value="4">Green</option>
+              <option value="5">Orchid</option>
+              <option value="6">Pink</option>
+              <option value="7">Sand</option>
+            </select>
+          </label>
+        </div>
+        <button id="btn-track-left" class="menu-item" title="Move its lane one place to the left">Move left</button>
+        <button id="btn-track-right" class="menu-item" title="Move its lane one place to the right">Move right</button>
+        <button id="btn-track-delete" class="menu-item" title="Remove the track and its notes in every pattern. The last track stays">Delete track</button>
+      </div>
+    </details>
+    <details class="menu" name="menu" id="menu-song" data-access="o" data-mode="compose" hidden>
+      <summary title="The song's beats, the delay of your headphones, and making the song a sound (Alt+O)">S<span class="ak">o</span>ng</summary>
+      <div class="menu-panel">
+        <p class="group-label">Song</p>
+        <div class="row">
+          <label title="How many beats a bar has in the whole song, 2 to 7. The notes stay on their beats">Beats per bar <input id="song-beats" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="2" max="7" step="1"></label>
+          <label title="More than 0 moves what you record earlier. Only for headphones that make it come late, such as wireless ones. The same for every song">Extra delay (ms) <input id="extra-delay" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="500" step="5" value="0"></label>
+        </div>
+        <p class="group-label">Render</p>
+        <div class="row">
+          <label title="The whole song, or only the chosen pattern">Render what
+            <select id="render-what">
+              <option value="song">The song</option>
+              <option value="pattern">The pattern</option>
+            </select>
+          </label>
+          <label title="Ring out: the last notes and effects die away. Loop: the end rings on into the start, so that it can go round without a seam">At its end
+            <select id="render-end">
+              <option value="ring">Ring out</option>
+              <option value="loop">Loop</option>
+            </select>
+          </label>
+        </div>
+        <button id="btn-render" title="Make it a new sound, as it sounds here, and show it in Edit. Export it as WAV or MP3 there">Render</button>
+        <p class="note" id="render-note"></p>
+      </div>
+    </details>
     <a id="btn-help" class="menu-link" data-access="h" href="help.html" target="_blank" rel="noopener" title="What every control does, with worked examples. Opens in a window of its own (F1, Alt+H)"><span class="ak">H</span>elp</a>
   </nav>
   <span id="project-name" title="No project yet: Save project asks for one, Export asks where. Pick one on the start page or with Open project.">No project</span>
-  <span id="file-name">No sound open</span>
-  <span id="scope" title="What the tools change: the selection if there is one, otherwise the whole file">Applies to: whole file</span>
+  <span id="file-name" data-mode="edit">No sound open</span>
   <div class="spacer"></div>
-  <span class="group" data-apply="btn-gain">
+  <span class="group" data-apply="btn-gain" data-mode="edit">
     <label for="gain-slider">Volume</label>
     <input id="gain-slider" class="inline-range" type="range" min="-24" max="24" step="0.5" value="0" title="Louder or quieter, in dB: +6 is about twice as loud, -6 half">
     <input id="gain-db" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="-48" max="48" step="0.5" value="0" aria-label="Volume in dB" title="Louder or quieter, in dB: +6 is about twice as loud, -6 half">
@@ -102,7 +163,47 @@
   </span>
 </header>
 
-<main>
+<div id="modebar">
+  <div id="modes" role="group" aria-label="Modes">
+    <button id="mode-edit" class="mode ic-text ic-scissors" data-key="F2" aria-current="true" title="Edit: cut and change one sound (F2)">Edit</button>
+    <button id="mode-compose" class="mode ic-text ic-grid-four" data-key="F3" title="Compose: write the notes of a song (F3)">Compose</button>
+  </div>
+  <span class="divider"></span>
+  <button id="btn-song-play" class="ic-text ic-play" title="Play the song from the playhead, or stop. In Compose, Space does it too (Ctrl+Space)">Play song</button>
+  <button id="btn-song-loop" class="ic-text ic-repeat" aria-pressed="true" title="Pressed: the pattern plays round and round. Not pressed: the whole song plays">Loop pattern</button>
+  <div class="tools" data-mode="compose" hidden>
+    <button id="btn-record" class="ic-only ic-record" aria-pressed="false" title="Record what you play on the keyboard into the pattern, which goes round and round. Again to stop recording (Ctrl+R)">Record</button>
+    <label title="Add keeps the notes that are there. Replace removes the track's old notes as the playhead passes them">Recording
+      <select id="record-how">
+        <option value="add">Add</option>
+        <option value="replace">Replace</option>
+      </select>
+    </label>
+    <button id="btn-metronome" class="ic-only ic-metronome" aria-pressed="true" title="Metronome: knocks on every beat while you record">Metronome</button>
+    <label class="check" title="One bar of knocks before the recording starts"><input id="count-in" type="checkbox" checked> Count-in</label>
+    <label class="check" title="Recorded notes start on the nearest row"><input id="quantize" type="checkbox" checked> Quantize</label>
+    <span class="divider"></span>
+    <label title="Beats per minute, 20 to 400, in the whole song">Tempo <input id="song-tempo" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="20" max="400" step="1"></label>
+    <label title="Every other sixteenth comes a little late, 0 to 100 %. The notes themselves are not moved">Swing (%) <input id="song-swing" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="100" step="5"></label>
+    <label title="How many rows a beat is drawn with. It changes the grid, never the notes (Ctrl + wheel, or + and -)">Rows per beat
+      <select id="rows-per-beat">
+        <option>1</option>
+        <option>2</option>
+        <option>3</option>
+        <option selected>4</option>
+        <option>6</option>
+        <option>8</option>
+        <option>12</option>
+        <option>16</option>
+      </select>
+    </label>
+  </div>
+  <div class="spacer"></div>
+  <span id="scope" data-mode="edit" title="What the tools change: the selection if there is one, otherwise the whole file">Applies to: whole file</span>
+  <span id="song-place" data-mode="compose" title="Where the playhead is: its bar and beat, and the pattern" hidden></span>
+</div>
+
+<main data-mode="edit">
   <aside id="edit" class="panel" aria-label="Edit">
     <section class="tool" title="Remove the selection, or everything except it.">
       <div class="tool-head">
@@ -287,6 +388,51 @@
   </aside>
 </main>
 
+<main id="compose" data-mode="compose" hidden>
+  <aside id="song-lists" class="panel" aria-label="Tracks, patterns and the song">
+    <section class="list" title="One instrument each. The chosen one has the wide lane, and is the one you play.">
+      <div class="tool-head">
+        <h2>Tracks</h2>
+        <button id="btn-track-add" class="ic-only ic-plus" title="Add a track: a synth">Add track</button>
+      </div>
+      <ul id="track-list"></ul>
+    </section>
+    <section class="list" title="A few bars of notes for all the tracks. The song is made of patterns.">
+      <div class="tool-head">
+        <h2>Patterns</h2>
+        <button id="btn-pattern-add" class="ic-only ic-plus" title="Add an empty pattern after this one, as long as it">Add pattern</button>
+        <button id="btn-pattern-copy" class="ic-only ic-copy" title="Add a copy of this pattern after it, to change on its own">Copy pattern</button>
+      </div>
+      <ul id="pattern-list"></ul>
+    </section>
+    <section class="list grow" title="The patterns the song plays, one after the other. The same one can be there many times.">
+      <div class="tool-head">
+        <h2>Song</h2>
+        <button id="btn-order-add" class="ic-only ic-plus" title="Add the chosen pattern to the song, after the chosen place">Add to song</button>
+        <button id="btn-order-remove" class="ic-only ic-trash" title="Take the chosen place out of the song. The pattern itself stays">Remove from song</button>
+      </div>
+      <ol id="order-list"></ol>
+    </section>
+  </aside>
+  <section id="lane-area">
+    <canvas id="ruler" aria-hidden="true"></canvas>
+    <div id="lanes">
+      <div id="heads"></div>
+      <canvas id="keyboard" title="The keys of each lane, with the letters that play them. Click one to hear it. Drag sideways, or use the wheel, for other octaves"></canvas>
+      <canvas id="grid" tabindex="0" role="application" aria-label="Notes of the chosen track" aria-describedby="grid-text"></canvas>
+    </div>
+    <p id="grid-text" class="unseen" aria-live="polite"></p>
+    <div id="note-box" role="group" aria-labelledby="note-count" hidden>
+      <p id="note-count" class="group-label"></p>
+      <label title="How hard the notes are struck: how loud they are, and how solid they look">Strength <input id="note-strength" type="range" min="5" max="100" step="1"></label>
+      <span id="note-strength-text" class="unit"></span>
+      <label title="While the note plays, its pitch glides this many semitones: 12 is an octave up, -12 an octave down, 0 does not glide">Slide (semitones) <input id="note-slide" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="-48" max="48" step="1"></label>
+      <label title="The note is struck this many times in its length, for rolls: 1 to 64">Repeat (times) <input id="note-repeat" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="64" step="1"></label>
+      <button id="btn-note-done" title="Close this box">Done</button>
+    </div>
+  </section>
+</main>
+
 <footer id="status" role="status">Ready</footer>
 
 <script src="vendor/lame.min.js"></script>
@@ -326,6 +472,8 @@
 <script src="src/lanes.js"></script>
 <script src="src/typing.js"></script>
 <script src="src/transport.js"></script>
+<script src="src/compose.js"></script>
+<script src="src/knobs.js"></script>
 <script src="../../shared/number-box.js"></script>
 <script src="../../shared/menubar.js"></script>
 <script src="../../shared/session.js"></script>
@@ -333,6 +481,7 @@
 <script src="../../shared/project-ui.js"></script>
 <script src="../../shared/leave.js"></script>
 <script src="src/shell/base.js"></script>
+<script src="src/shell/modes.js"></script>
 <script src="src/edit/doc.js"></script>
 <script src="src/edit/screen.js"></script>
 <script src="src/edit/player.js"></script>
@@ -341,6 +490,16 @@
 <script src="src/edit/tools.js"></script>
 <script src="src/edit/split.js"></script>
 <script src="src/edit/tabs.js"></script>
+<script src="src/compose/store.js"></script>
+<script src="src/compose/player.js"></script>
+<script src="src/compose/record.js"></script>
+<script src="src/compose/lists.js"></script>
+<script src="src/compose/fields.js"></script>
+<script src="src/compose/lanes.js"></script>
+<script src="src/compose/grid.js"></script>
+<script src="src/compose/mouse.js"></script>
+<script src="src/compose/commands.js"></script>
+<script src="src/compose/render.js"></script>
 <script src="src/shell/projects.js"></script>
 <script src="src/app.js"></script>
 </body>

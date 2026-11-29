@@ -80,6 +80,7 @@ test('the stem is always one the main process takes as a file name, whatever the
   for (const name of names) {
     const stem = P.stem(name);
     for (const end of ['-project.wav', '-project-9999.wav']) assert.doesNotThrow(() => Projects.fileIn(dir, 'A', 'wave', stem + end), JSON.stringify(name));
+    assert.doesNotThrow(() => Projects.fileIn(dir, 'A', 'wave', 'song-9999.json'));
     assert.ok(stem.length <= 100 && stem.isWellFormed() && stem === P.stem(stem + '.wav'), JSON.stringify(name));
   }
   fsx.rmSync(dir, { recursive: true });
@@ -116,17 +117,31 @@ test('several WAVs at one save: each its own name, also when the sounds are call
   assert.deepEqual(names([{ stem: 'b', previous: 'a-project.wav' }], ['a-project.wav']), ['b-project.wav'], 'a sound that has another name now');
 });
 
+test('the song keeps its own file, and never takes another one', () => {
+  assert.equal(P.songName(null, []), 'song.json');
+  assert.equal(P.songName('song.json', ['song.json']), 'song.json');
+  assert.equal(P.songName('song-3.json', ['song-3.json']), 'song-3.json');
+  assert.equal(P.songName(null, ['Song.json', 'song-2.JSON']), 'song-3.json');
+  // Whatever project.json says its name is, nothing but a song's file is written over.
+  for (const bad of ['project.json', 'a-project.wav', 'song.json.wav', 'song-.json', '', 5, undefined]) assert.equal(P.songName(bad, ['song.json']), 'song-2.json');
+});
+
 test('project.json: what is written, and what is read back', () => {
   const sounds = [one(3, { source: { ...aPrint('click.wav', 7), copied: true } }), one(8)];
   const data = JSON.parse(JSON.stringify(P.record({ nextId: 12, shown: 8, sounds })));
-  assert.deepEqual(data, { app: 'wave', version: 2, nextId: 12, shown: 8, sounds: [one(3, { source: aPrint('click.wav', 7) }), one(8)] });
-  assert.deepEqual(P.read(data), { nextId: 12, shown: 8, sounds: data.sounds });
-  assert.deepEqual(P.read(JSON.parse(JSON.stringify(P.record({ nextId: 5, shown: null, sounds: [] })))), { nextId: 5, shown: null, sounds: [] });
+  assert.deepEqual(data, { app: 'wave', version: 2, nextId: 12, shown: 8, song: null, sounds: [one(3, { source: aPrint('click.wav', 7) }), one(8)] });
+  assert.deepEqual(P.read(data), { nextId: 12, shown: 8, song: null, sounds: data.sounds });
+  const song = aPrint('song-2.json', 90);
+  assert.deepEqual(P.read(JSON.parse(JSON.stringify(P.record({ nextId: 5, shown: null, song: { ...song, extra: 1 }, sounds: [] })))).song, song);
+  const { song: none, ...before } = data; // one saved before there were songs
+  assert.equal(P.read(before).song, none);
+  for (const bad of [5, 'song.json', {}, { ...song, name: '../song.json' }, { ...song, sha256: 'x' }]) assert.throws(() => P.read({ ...data, song: bad }), /names its song wrongly/);
+  assert.deepEqual(P.read(JSON.parse(JSON.stringify(P.record({ nextId: 5, shown: null, sounds: [] })))), { nextId: 5, shown: null, song: null, sounds: [] });
 });
 
 test('a project of version 1 is read as a list with its one sound', () => {
   const { id, ...old } = one(1, { source: aPrint('click.wav', 7) });
-  assert.deepEqual(P.read({ app: 'wave', version: 1, ...old }), { nextId: 2, shown: 1, sounds: [{ id, ...old }] });
+  assert.deepEqual(P.read({ app: 'wave', version: 1, ...old }), { nextId: 2, shown: 1, song: null, sounds: [{ id, ...old }] });
   assert.equal(P.read({ app: 'wave', version: 1, edit: aPrint('x-project.wav') }).sounds[0].name, 'x-project.wav');
 });
 
@@ -169,6 +184,9 @@ test('what Save project says: the file of a single sound, else how many and whic
   assert.equal(say(['a', 'b', 'c', 'd'], ['a', 'b', 'c', 'd']), 'Saved the project Ada: 4 sounds, 4 of them written.');
   assert.equal(say(['a', 'b'], [], Array(30).fill('x')), 'Saved the project Ada: 2 sounds, none of them changed, and 30 source sounds copied in.');
   assert.equal(say(['a'], ['a'], [], Array(24).fill('Gone.')), 'Saved the project Ada: a. Gone. Gone. And 22 more like this.');
+  const song = (files) => P.savedText('Ada', { files, written: [], copied: [], song: 'song.json', notes: [] });
+  assert.equal(song([]), 'Saved the project Ada: the song (song.json).');
+  assert.equal(song(['a.wav']), 'Saved the project Ada: the song (song.json), and a.wav.');
   for (const [removed, words] of [[1, '1 sound'], [2, '2 sounds']]) assert.equal(P.savedText('Ada', { files: ['a'], written: [], copied: [], removed, notes: [] }), 'Saved the project Ada: a, and ' + words + ' taken out.');
 });
 

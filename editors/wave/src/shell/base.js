@@ -2,19 +2,25 @@
 // WaveApp. A file takes what it needs from the files before it at its top, and calls what comes from a
 // later file as App.name(). app.js is last. They touch the page when they load, so node cannot load them:
 // rules belong in the pure files right under src/, which have tests.
-/* global WaveKeys, WaveSounds, KajibaProject */
+/* global WaveSounds, WaveSong, KajibaProject, NumberBox */
 (function () {
   'use strict';
 
   const $ = (id) => document.getElementById(id);
   const UNDO_LIMIT = 50;
-  const MENUS = ['menu-file', 'menu-edit', 'menu-generate', 'menu-channels', 'menu-split'];
+  const MENUS = [...document.querySelectorAll('#menus > details.menu')].map((menu) => menu.id);
   const EDITOR = 'wave'; // Wave's folder in a project is audio/ (main/projects.js)
   const kajiba = window.kajiba; // the main process: files, projects, FFmpeg (main/preload.js)
-  const KEYS = WaveKeys.WAVE_KEYS;
+
+  // New work, with an empty song. Its seed decides all of the song's chance, and is saved with it.
+  const newWork = () => WaveSounds.work(UNDO_LIMIT, WaveSong.blank(crypto.getRandomValues(new Uint32Array(1))[0]));
 
   const state = {
-    work: WaveSounds.work(UNDO_LIMIT), // the sounds that are open, and which one is shown (sounds.js)
+    mode: 'edit',     // or 'compose' (modes.js)
+    work: newWork(),  // the sounds that are open, which one is shown, and the song (sounds.js)
+    loop: true,       // Loop pattern: the pattern plays round and round, not the whole song
+    rows: 4,          // for each beat, in Compose
+    octave: 4,        // of the keys from Z, when the keyboard is a piano
     playing: null,
     busy: false,
     mix: null,        // the sound chosen in Mix in file: { chs, sr, name }
@@ -48,6 +54,26 @@
     $('status').classList.toggle('error', !!isError);
   }
 
+  // A box one types words in (not a number box): it has a use of its own for most keys.
+  const isText = (el) => el instanceof HTMLInputElement && el.type === 'text' && !NumberBox.is(el);
+
+  // Shows `items` (each with an id) in `box`, one element each. An element is made once, with make(id), and
+  // after that only changed, with update(el, item, i): so nothing moves, and the focus stays.
+  const inBox = new WeakMap();
+  function showItems(box, items, make, update) {
+    const old = inBox.get(box) || new Map(), now = new Map();
+    items.forEach((item, i) => {
+      const el = old.get(item.id) || make(item.id);
+      now.set(item.id, el);
+      update(el, item, i);
+      if (box.children[i] !== el) box.insertBefore(el, box.children[i] || null);
+    });
+    while (box.children.length > items.length) box.lastElementChild.remove();
+    inBox.set(box, now);
+  }
+
+  const make = (tag, className, props = {}) => Object.assign(document.createElement(tag), { className, ...props });
+
   // Closes the menus. The focus goes to the button of a menu it was inside,
   // so that it is not lost when what was focused disappears.
   function closeMenus() {
@@ -59,5 +85,5 @@
     }
   }
 
-  window.WaveApp = { $, UNDO_LIMIT, MENUS, EDITOR, kajiba, KEYS, state, pause, bytesOf, project, setStatus, closeMenus };
+  window.WaveApp = { $, UNDO_LIMIT, MENUS, EDITOR, kajiba, newWork, state, pause, bytesOf, project, setStatus, isText, showItems, make, closeMenus };
 })();

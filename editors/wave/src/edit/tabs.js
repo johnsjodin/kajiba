@@ -4,7 +4,7 @@
   'use strict';
 
   const App = WaveApp;
-  const { $, state, project, setStatus, showSound, setDoc, removeSound } = App;
+  const { $, state, project, setStatus, make: el, showSound, setDoc, removeSound } = App;
 
   const row = $('tabs');
   const list = $('sound-list');
@@ -12,8 +12,6 @@
   const made = new WeakMap(); // each sound's parts in the row
   let scrolledTo = null; // the sound the row was last scrolled to
   let listed = '';
-
-  const el = (tag, className, props = {}) => Object.assign(document.createElement(tag), { className }, props);
 
   // A tab and its cross. The cross is for the mouse: the keyboard closes with Delete, so the row has
   // one stop for Tab however many sounds there are.

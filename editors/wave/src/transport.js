@@ -46,21 +46,25 @@
 
   // ---- recording
 
-  // A note that was played from one heard tick to another, in a pattern of this length that may have gone
-  // round meanwhile. `step` moves its start to the nearest one (0 does not); a start nearest to the end is
-  // the start of the next turn.
-  function recorded({ key, strength, from, to, round, length, step }) {
-    const held = round ? length - from + to : to - from;
+  const EARLY = PPQ / 4; // how much too early a first note may be, without steps to go by
+
+  // Whether a note that starts at a tick is recorded: not in the count-in (before 0), but a first note is
+  // often played a little too early.
+  const isRecorded = (tick, step) => tick >= -(step ? step / 2 : EARLY);
+
+  // A note that was heard from a tick and `held` as many, in a pattern of this length. `step` moves its
+  // start to the nearest one (0 does not); a start nearest to the end is the start of the next turn.
+  function recorded({ key, strength, from, held, length, step }) {
     let start = step ? Math.round(from / step) * step : Math.round(from);
     if (start >= length) start = 0;
-    return { start: Math.max(0, start), length: Math.max(step ? Math.min(step, PPQ / 16) : 1, Math.round(held)), key, strength };
+    return { start: Math.max(0, start), length: Math.min(length, Math.max(step ? Math.min(step, PPQ / 16) : 1, Math.round(held))), key, strength };
   }
 
   // Whether a start was passed as what is heard went from one tick to another, round the loop or not. Used to
   // record over what was there.
   const passed = (start, from, to) => (to >= from ? start >= from && start < to : start >= from || start < to);
 
-  const api = { samplesPerTick, tickAt, heardFrame, placeOf, startOf, recorded, passed };
+  const api = { samplesPerTick, tickAt, heardFrame, placeOf, startOf, isRecorded, recorded, passed };
   root.WaveTransport = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

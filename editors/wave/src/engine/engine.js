@@ -83,7 +83,7 @@
 
     // Plays from a tick. With `loop` ([from, to] in ticks) it goes back to its start each time it gets to
     // its end. A note that began earlier and has not ended is played for what is left of it. `clicks` is
-    // the metronome, and `countIn` how many ticks it counts before the song starts.
+    // the metronome, and `countIn` how many ticks it counts before the song starts (also when it is off).
     // It always starts from nothing, or what moves by itself (a chorus, a reverb) would be somewhere else
     // each time, and Render could not give what was heard. If anything may be sounding, that fades out
     // over a block first.
@@ -122,7 +122,7 @@
       this.reset();
       this.playing = true;
       this.loop = loop;
-      this.clicks = this.clicksNext;
+      this.clicksEnd = this.clicksNext ? NOWHERE : Math.round(this.countIn * this.perTick);
       this.place = Math.round((from - this.countIn) * this.perTick);
       this.anchorTick = from - this.countIn;
       this.beat = Math.ceil(this.anchorTick / PPQ - 1e-9);
@@ -158,7 +158,7 @@
       this.loop = null;
       this.startNext = false;
       this.silencing = false;
-      this.clicks = false;
+      this.clicksEnd = 0; // the metronome knocks before this sample
       this.beat = 0; // the next one the metronome knocks on, from the song's start
       this.click.reset();
       this.round = false; // whether it has gone round its loop
@@ -177,9 +177,10 @@
     // Knocks on the beats that come before a sample. It is drawn into a block of its own, since what is in it
     // lies after Master.
     knockTo(sample) {
+      if (this.frame >= this.clicksEnd) return; // the beats have not been followed, so they may lie before this
       for (;;) {
         const at = Math.round(this.frameOf(this.beat * PPQ));
-        if (at >= sample) return;
+        if (at >= sample || at >= this.clicksEnd) return;
         this.drawClick(Math.max(this.clickAt, at - this.frame));
         this.click.strike(((this.beat % this.beatsPerBar) + this.beatsPerBar) % this.beatsPerBar === 0);
         this.beat++;
@@ -252,7 +253,7 @@
         if (this.loop && loopAt <= noteAt) {
           if (Math.round(loopAt) >= end) return;
           this.round = true;
-          if (this.clicks) this.knockTo(Math.round(loopAt));
+          this.knockTo(Math.round(loopAt));
           this.anchor = loopAt;
           this.anchorTick = this.loop[0];
           this.beat = Math.ceil(this.loop[0] / PPQ - 1e-9);
@@ -298,7 +299,7 @@
       this.clickAt = 0;
       if (this.playing) {
         this.playNotes();
-        if (this.clicks && this.playing) this.knockTo(this.frame + BLOCK);
+        if (this.playing) this.knockTo(this.frame + BLOCK);
       }
       this.drawClick(BLOCK);
       master.clear();

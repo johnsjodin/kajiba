@@ -1,11 +1,11 @@
 // Projects: saving all the sounds in one, and opening them again (design: "Projektmappen"). The rules are in
 // project.js and sounds.js; this asks, reads and writes.
-/* global WaveApp, KajibaProject, WaveProject, WAV, KajibaPrints, WaveSounds, KajibaLeave */
+/* global WaveApp, KajibaProject, WaveProject, WaveSounds, WaveSong, KajibaPrints, WAV, KajibaLeave */
 (function () {
   'use strict';
 
   const App = WaveApp;
-  const { UNDO_LIMIT, EDITOR, kajiba, state, pause, project, setStatus, closeMenus, canSave, hasRoom, showWork, soundOf, updateUi } = App;
+  const { UNDO_LIMIT, EDITOR, kajiba, newWork, state, pause, project, setStatus, closeMenus, canSave, hasRoom, showWork, soundOf, updateUi } = App;
   const P = kajiba.projects;
 
   // Runs a job with the page busy. Gives what it gives; what it throws becomes `failed` in the status line.
@@ -29,15 +29,17 @@
   // other sounds, or ones something else has saved since they were opened here ('changed'). The box is
   // the suite's (shared/project-ui.js); the page is busy while it is open.
   const askReplace = (name, why) => busy('Save project failed', () => KajibaProject.askReplace({
-    title: why === 'changed' ? 'Replace what has changed in ' + name + '?' : 'Replace the Wave sounds in ' + name + '?',
-    text: (why === 'changed' ? 'Something else has saved the Wave sounds in ' + name + ' since they were opened here.' : name + ' already has sounds from Wave.')
-      + ' Saving puts what is open here in their place. All the files in its audio folder stay, but the project no longer opens the sounds it has now.',
+    title: why === 'changed' ? 'Replace what has changed in ' + name + '?' : 'Replace what Wave has in ' + name + '?',
+    text: (why === 'changed' ? 'Something else has saved what Wave has in ' + name + ' since it was opened here.' : name + ' already has sounds or a song from Wave.')
+      + ' Saving puts what is open here in their place. All the files in its audio folder stay, but the project no longer opens what it has now.',
     replaceTitle: 'Save what is open here in ' + name + ' in place of what is there',
     cancelTitle: 'Save nothing: both stay as they are (Escape)',
   }));
 
   // `as` asks for the project even when there is one.
   async function saveProject(as) {
+    App.endTake();
+    App.keepChange(); // also what is being typed
     if (state.busy || !canSave()) return;
     closeMenus();
     const { work } = state;
@@ -101,9 +103,26 @@
     return { entry: null, note: 'The source sound ' + source.entry.name + ' is missing, so the project has only the edited sound.' };
   }
 
-  // Writes the project: the sources, then the sounds that have changed since they were last written there
-  // (or whose file is not as it was), and project.json last, so that it never names a file that is not
-  // there yet.
+  // The song written into the project, when it has changed since it was last written there (or its file is
+  // not as it was). Gives what work.storedSong is then (sounds.js), or null when there is none. As for a sound's WAV,
+  // a file that is not the song's own, as it was saved, is never written over. A song that could not be
+  // opened stays what the project has, until there is another one.
+  async function writeSong(name, work, folder) {
+    const { song, storedSong } = work, here = storedSong && storedSong.project === name ? storedSong : null;
+    if (!WaveSounds.hasSong(work)) return here && !here.song ? here : null;
+    const [found] = here ? await P.check(name, EDITOR, [here.file]) : [];
+    if (found && found.ok && here.song === song) return here;
+    const file = WaveProject.songName(found && here.song && (found.ok || found.missing) ? here.file.name : null, await kajiba.files.list(folder));
+    const text = JSON.stringify(song);
+    WaveSong.read(JSON.parse(text)); // never save what could not be opened
+    const bytes = new TextEncoder().encode(text);
+    await P.writeFile(name, EDITOR, file, bytes);
+    return { project: name, song, file: { name: file, size: bytes.length, sha256: await KajibaPrints.sha256(bytes, crypto.subtle) } };
+  }
+
+  // Writes the project: the sources, then the sounds and the song that have changed since they were last
+  // written there (or whose file is not as it was), and project.json last, so that it never names a file
+  // that is not there yet.
   async function write(name, work) {
     const home = work.home === name, all = work.sounds.slice();
     const folder = await P.folder(name, EDITOR);
@@ -146,8 +165,10 @@
       await P.writeFile(name, EDITOR, names[i], bytes);
       one.edit = { name: names[i], size: bytes.length, sha256: await KajibaPrints.sha256(bytes, crypto.subtle) };
     }
+    const song = await writeSong(name, work, folder);
     const data = WaveProject.record({
       nextId: work.nextId,
+      song: song && song.file,
       shown: work.shown.id || null,
       sounds: saving.map(({ sound, doc, here, entry, edit }) => ({
         ...(doc ? { sampleRate: doc.sr, channels: doc.chs.length, samples: doc.chs[0].length } : here.shape), id: sound.id, name: sound.name, source: entry, edit,
@@ -162,11 +183,13 @@
       // From now on the source is the copy in the project, which stays where it is.
       if (entry && sound.source.path) sound.source = { path: KajibaPrints.join(folder, entry.name), entry };
     }
+    work.storedSong = song;
+    work.savedSong = work.song; // nothing changes it while the page is busy
     work.marked = WaveSounds.mark(all);
     work.touched = true;
     work.home = name;
     work.seen = JSON.stringify(data);
-    return { text: WaveProject.savedText(name, { files: saving.map((s) => s.edit.name), written: names, copied, removed, notes }), notes: notes.length > 0 };
+    return { text: WaveProject.savedText(name, { files: saving.map((s) => s.edit.name), written: names, copied, removed, song: song && song.file.name, notes }), notes: notes.length > 0 };
   }
 
   // ---------- opening ----------
@@ -196,7 +219,7 @@
       if (raw) return { ...(await read(name, WaveProject.read(raw))), seen: JSON.stringify(raw) };
       KajibaProject.setCurrent(name);
       state.work.home = name;
-      setStatus('The project ' + name + ' has no sound from Wave yet. Save project saves the sound there.');
+      setStatus('The project ' + name + ' has nothing from Wave yet. Save project saves what is open here there.');
       return undefined;
     });
     if (!opened) return;
@@ -207,18 +230,37 @@
     WaveSounds.openOver(work, state.work, project());
     KajibaProject.setCurrent(name);
     showWork(work);
+    App.setMode(WaveSounds.hasSong(work) ? 'compose' : 'edit');
     setStatus(WaveProject.openedText(name, problems), problems.length > 0);
   }
 
-  // The sounds of a saved project, read into a new work. One whose files are gone is in the list but has
-  // no sound; only when that is all of them is nothing opened.
+  // The song of a saved project put in a work. Gives a problem, or null. A song that cannot be read is not
+  // opened, and its file stays what the project has until another one is saved.
+  async function readSong(name, work, file) {
+    work.storedSong = { project: name, song: null, file };
+    try {
+      const data = await P.readFile(name, EDITOR, file.name);
+      const now = { name: file.name, size: data.byteLength, sha256: await KajibaPrints.sha256(data, crypto.subtle) };
+      const song = WaveSong.read(JSON.parse(new TextDecoder().decode(data)));
+      // One that has changed since it was saved is from now on what was opened.
+      work.storedSong = { project: name, song, file: now };
+      work.song = work.savedSong = song;
+      work.blank = null;
+      return now.sha256 === file.sha256 ? null : file.name + ' has changed since the project was saved';
+    } catch (err) {
+      return 'the song could not be opened (' + file.name + '): ' + err.message.replace(/\.$/, '');
+    }
+  }
+
+  // The sounds and the song of a saved project, read into a new work. A sound whose files are gone is in the
+  // list but has no sound; only when there is nothing else is nothing opened.
   async function read(name, saved) {
     const folder = await P.folder(name, EDITOR);
     const prints = WaveProject.toCheck(saved.sounds.flatMap((s) => [s.edit, s.source]));
     const checks = WaveProject.checked(prints, await P.check(name, EDITOR, prints));
     const listing = await kajiba.files.list(folder);
     const problems = [];
-    const work = WaveSounds.work(UNDO_LIMIT);
+    const work = newWork();
     for (const one of saved.sounds) {
       const plan = WaveProject.plan(one, checks, listing);
       problems.push(...plan.problems);
@@ -245,7 +287,9 @@
         stored: { project: name, doc: plan.open === 'edit' ? doc : null, edit, shape: { sampleRate, channels, samples } },
       }));
     }
-    if (work.sounds.length && work.sounds.every((s) => !s.doc)) throw new Error(problems.slice(0, 2).join('; ') + (problems.length > 2 ? '; and ' + (problems.length - 2) + ' more' : '') + '.');
+    const wrong = saved.song ? await readSong(name, work, saved.song) : null;
+    if (wrong) problems.unshift(wrong);
+    if ((work.sounds.length || wrong) && !WaveSounds.hasSong(work) && work.sounds.every((s) => !s.doc)) throw new Error(problems.slice(0, 2).join('; ') + (problems.length > 2 ? '; and ' + (problems.length - 2) + ' more' : '') + '.');
     work.nextId = saved.nextId;
     work.shown = work.sounds.find((s) => s.id === saved.shown) || work.shown;
     work.marked = WaveSounds.mark(work.sounds);

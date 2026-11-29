@@ -194,6 +194,25 @@
   }
 
   // The notes (or hits) of a track in a pattern, and a song with other ones there.
+  // What has changed from one song (or null) to another: its sound, what is played (its notes and order), and
+  // its shape, by which a place in it is told: the patterns in its order, and how long they are. They
+  // share what did not change, so this is quick.
+  const SOUND = ['tracks', 'returns', 'master', 'tempo', 'beatsPerBar', 'seed'];
+  const PLAYED = ['patterns', 'order', 'tracks', 'beatsPerBar', 'swing'];
+  const shapeOf = (song) => JSON.stringify([song.order, song.patterns.map((p) => [p.id, patternTicks(song, p)])]);
+  function changes(from, to) {
+    if (!from) return { sound: true, played: true, shape: true };
+    const any = (names) => names.some((name) => from[name] !== to[name]);
+    const played = any(PLAYED);
+    return { sound: any(SOUND), played, shape: played && shapeOf(from) !== shapeOf(to) };
+  }
+
+  // The names of the tracks that are not heard, because of mute and solo.
+  function silent(song) {
+    const solo = song.tracks.some((track) => track.mix.solo);
+    return song.tracks.filter(({ mix }) => mix.mute || (solo && !mix.solo)).map((track) => track.name);
+  }
+
   const partName = (song, track) => (trackOf(song, track).kind === 'drums' ? 'hits' : 'notes');
   const notesOf = (song, pattern, track) => patternOf(song, pattern)[partName(song, track)][track] || [];
   function setNotes(song, pattern, track, notes) {
@@ -204,7 +223,7 @@
 
   const api = {
     FORMAT, VERSION, ENGINE, COLOURS, KINDS, LONGEST, LONGEST_NAME, freeName, blank, read,
-    patternTicks, trackOf, patternOf, changeTrack, changePattern, addTrack, removeTrack, moveTrack, moved, addPattern, removePattern, setOrder, notesOf, setNotes, text,
+    patternTicks, trackOf, patternOf, changeTrack, changePattern, addTrack, removeTrack, moveTrack, moved, addPattern, removePattern, setOrder, notesOf, setNotes, changes, silent, text,
   };
   root.WaveSong = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

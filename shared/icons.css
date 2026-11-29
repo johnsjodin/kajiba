@@ -39,6 +39,7 @@
 .ic-eye { --ic: url(icons/eye.svg); }
 .ic-eye-slash { --ic: url(icons/eye-slash.svg); }
 .ic-eyedropper { --ic: url(icons/eyedropper.svg); }
+.ic-faders { --ic: url(icons/faders.svg); }
 .ic-film-slate { --ic: url(icons/film-slate.svg); }
 .ic-film-strip { --ic: url(icons/film-strip.svg); }
 .ic-flip-horizontal { --ic: url(icons/flip-horizontal.svg); }
@@ -49,6 +50,7 @@
 .ic-frame-corners { --ic: url(icons/frame-corners.svg); }
 .ic-funnel { --ic: url(icons/funnel.svg); }
 .ic-gauge { --ic: url(icons/gauge.svg); }
+.ic-grid-four { --ic: url(icons/grid-four.svg); }
 .ic-hand { --ic: url(icons/hand.svg); }
 .ic-headphones { --ic: url(icons/headphones.svg); }
 .ic-image { --ic: url(icons/image.svg); }
@@ -59,6 +61,7 @@
 .ic-magnifying-glass { --ic: url(icons/magnifying-glass.svg); }
 .ic-magnifying-glass-minus { --ic: url(icons/magnifying-glass-minus.svg); }
 .ic-magnifying-glass-plus { --ic: url(icons/magnifying-glass-plus.svg); }
+.ic-metronome { --ic: url(icons/metronome.svg); }
 .ic-number-circle-one { --ic: url(icons/number-circle-one.svg); }
 .ic-paint-brush { --ic: url(icons/paint-brush.svg); }
 .ic-paint-bucket { --ic: url(icons/paint-bucket.svg); }
@@ -67,6 +70,7 @@
 .ic-plus { --ic: url(icons/plus.svg); }
 .ic-plus-circle { --ic: url(icons/plus-circle.svg); }
 .ic-question { --ic: url(icons/question.svg); }
+.ic-record { --ic: url(icons/record.svg); }
 .ic-repeat { --ic: url(icons/repeat.svg); }
 .ic-rewind { --ic: url(icons/rewind.svg); }
 .ic-rows { --ic: url(icons/rows.svg); }
@@ -88,6 +92,7 @@
 .ic-swap { --ic: url(icons/swap.svg); }
 .ic-timer { --ic: url(icons/timer.svg); }
 .ic-trash { --ic: url(icons/trash.svg); }
+.ic-wave-sawtooth { --ic: url(icons/wave-sawtooth.svg); }
 .ic-wave-sine { --ic: url(icons/wave-sine.svg); }
 .ic-wave-square { --ic: url(icons/wave-square.svg); }
 .ic-waveform { --ic: url(icons/waveform.svg); }

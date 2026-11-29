@@ -6,7 +6,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const Keys = require('../../../shared/keys.js');
-const { WAVE_KEYS, BUTTONS } = require('../src/keys.js');
+const { WAVE_KEYS, COMPOSE_KEYS, TABLES, BUTTONS } = require('../src/keys.js');
+const Typing = require('../src/typing.js');
 
 const ev = (key, mods = {}) => ({ key, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, ...mods });
 const is = (key, mods) => Keys.action(WAVE_KEYS, ev(key, mods));
@@ -29,8 +30,29 @@ test('the files and projects shortcuts are the shared ones', () => {
   assert.equal(is('e', { ctrlKey: true }), null);
 });
 
-test('no combination is in the table twice', () => {
-  assert.deepEqual(Keys.clashes(WAVE_KEYS), []);
+test('no combination is in a mode\'s table twice, and what every mode has is the same in all of them', () => {
+  assert.deepEqual(Object.keys(TABLES), ['edit', 'compose']);
+  for (const table of Object.values(TABLES)) {
+    assert.deepEqual(Keys.clashes(table), []);
+    for (const name of [...Object.keys(Keys.COMMON), ...Object.keys(Keys.FILES), ...Object.keys(Keys.MENUS), 'modeEdit', 'modeCompose', 'playSong', 'closeMenu']) {
+      assert.deepEqual(table[name].keys, WAVE_KEYS[name].keys, name);
+    }
+  }
+  // Alt and a letter is the same menu in every mode.
+  const menus = new Map();
+  for (const table of Object.values(TABLES)) {
+    for (const { action, key } of Keys.all(table).filter((one) => /^Alt\+/.test(one.key))) {
+      assert.ok(!menus.has(key) || menus.get(key) === action, key);
+      menus.set(key, action);
+    }
+  }
+});
+
+test('in Compose no letter or digit alone is a shortcut, since they play the piano', () => {
+  for (const { key } of Keys.all(COMPOSE_KEYS)) {
+    if (/^[A-Z0-9]$/.test(key)) assert.fail(key);
+  }
+  assert.ok(Typing.stepOf('KeyZ') === 0);
 });
 
 test('Up and Down go to the start and the end, like Home and End; with Shift they select', () => {
@@ -80,36 +102,45 @@ test('Alt and other modifiers make another combination, which is no shortcut', (
 });
 
 test('every entry says what it does', () => {
-  for (const [name, entry] of Object.entries(WAVE_KEYS)) {
+  for (const [name, entry] of [...Object.entries(WAVE_KEYS), ...Object.entries(COMPOSE_KEYS)]) {
     assert.ok(entry.keys.length > 0, name);
     assert.ok(typeof entry.does === 'string' && entry.does.length > 3, name);
   }
 });
 
 test('the buttons named here do actions that are in the table', () => {
-  for (const [id, action] of Object.entries(BUTTONS)) assert.ok(WAVE_KEYS[action], id + ': ' + action);
+  for (const [id, action] of Object.entries(BUTTONS)) assert.ok(WAVE_KEYS[action] || COMPOSE_KEYS[action], id + ': ' + action);
 });
 
 test('the page does something with every action in the table', () => {
   // The actions on the sound are the keys of SOUND_KEYS; the others have a handler that names them.
   const src = path.join(__dirname, '..', 'src');
   const app = fs.readFileSync(path.join(src, 'app.js'), 'utf8');
-  const all = app + fs.readdirSync(path.join(src, 'edit')).map((f) => fs.readFileSync(path.join(src, 'edit', f), 'utf8')).join('\n');
-  const block = (/const SOUND_KEYS = \{([\s\S]*?)\n {2}\};/.exec(app) || [])[1] || '';
-  const sound = [...block.matchAll(/^\s+(\w+):/gm)].map((m) => m[1]);
+  const read = (folder) => fs.readdirSync(path.join(src, folder)).map((f) => fs.readFileSync(path.join(src, folder, f), 'utf8')).join('\n');
+  const compose = read('compose');
+  const all = app + read('edit');
+  const namesIn = (code, name) => {
+    const block = (new RegExp('const ' + name + ' = \\{([\\s\\S]*?)\\n {2}\\};').exec(code) || [])[1] || '';
+    return [...block.matchAll(/^ {4}(\w+)[:,]/gm)].map((m) => m[1]);
+  };
+  const sound = namesIn(app, 'SOUND_KEYS');
   assert.ok(sound.length >= 10, 'SOUND_KEYS not found in app.js');
   for (const name of sound) assert.ok(WAVE_KEYS[name], 'SOUND_KEYS has ' + name + ', which the table has not');
   // The files and projects keys are in FILE_KEYS, which works from inside a box too.
-  const fileBlock = (/const FILE_KEYS = \{([\s\S]*?)\n {2}\};/.exec(app) || [])[1] || '';
-  const files = [...fileBlock.matchAll(/^\s+(\w+):/gm)].map((m) => m[1]);
+  const files = namesIn(app, 'FILE_KEYS');
   assert.deepEqual(files.slice().sort(), Object.keys(Keys.FILES).sort(), 'FILE_KEYS in app.js');
   // And the keys for the row of tabs are in TAB_KEYS.
-  const tabBlock = (/const TAB_KEYS = \{([\s\S]*?)\n {2}\};/.exec(app) || [])[1] || '';
-  const tabs = [...tabBlock.matchAll(/^\s+(\w+):/gm)].map((m) => m[1]);
+  const tabs = namesIn(app, 'TAB_KEYS');
   assert.equal(tabs.length, 3);
+  // The modes and the song are the same in every mode, and what Compose does is in its own list.
+  const modes = namesIn(app, 'MODE_KEYS');
+  assert.deepEqual(modes, ['modeEdit', 'modeCompose', 'playSong']);
+  const does = namesIn(compose, 'DOES');
+  const elsewhere = new Set([...files, ...modes, 'undo', 'redo', 'help', 'closeMenu']);
+  assert.deepEqual(does.slice().sort(), Object.keys(COMPOSE_KEYS).filter((name) => !elsewhere.has(name) && !/^menu[A-Z]/.test(name)).sort());
   // Alt and a letter open a menu: shared/menubar.js does that from the page's
   // data-access letters (tests/menus.test.js in Kajiba's root holds them to the table).
   const menus = Object.keys(WAVE_KEYS).filter((name) => /^menu[A-Z]/.test(name));
-  const missing = Object.keys(WAVE_KEYS).filter((name) => !sound.includes(name) && !files.includes(name) && !tabs.includes(name) && !menus.includes(name) && !all.includes("'" + name + "'"));
+  const missing = Object.keys(WAVE_KEYS).filter((name) => !sound.includes(name) && !files.includes(name) && !modes.includes(name) && !tabs.includes(name) && !menus.includes(name) && !all.includes("'" + name + "'"));
   assert.deepEqual(missing, [], 'nothing in the page does these');
 });

@@ -14,8 +14,8 @@ const at = (src) => scripts.indexOf(src);
 
 const src = path.join(__dirname, '..', 'src');
 const jsIn = (folder) => fs.readdirSync(path.join(src, folder)).filter((f) => f.endsWith('.js')).map((f) => path.posix.join('src', folder, f));
-// The page's own code: what the files in shell/ and edit/ put in WaveApp, and app.js.
-const PAGE = [...jsIn('shell'), ...jsIn('edit'), 'src/app.js'];
+// The page's own code: what the files in shell/, edit/ and compose/ put in WaveApp, and app.js.
+const PAGE = [...jsIn('shell'), ...jsIn('edit'), ...jsIn('compose'), 'src/app.js'];
 
 // The engine's files come first, in the order its worklet and its worker load them (engine/files.js).
 test('every file in src is loaded by the page, app.js last and shell/base.js first of the page\'s own', () => {
@@ -29,13 +29,14 @@ test('every file in src is loaded by the page, app.js last and shell/base.js fir
 // What a file puts in WaveApp, and what it takes: at its top from the files before it, and as App.name() from
 // any file, once all of them have loaded.
 test('what a page file uses from another one is there, and what it needs at once is loaded before it', () => {
-  const list = (s) => s.split(',').map((n) => n.trim()).filter(Boolean);
+  const list = (s) => s.split(',').map((n) => n.split(':')[0].trim()).filter(Boolean);
   const gives = {};
   const order = PAGE.slice().sort((a, b) => at(a) - at(b));
   const code = Object.fromEntries(order.map((f) => [f, fs.readFileSync(path.join(__dirname, '..', f), 'utf8')]));
   for (const f of order) {
     const taken = list((/const \{([^}]*)\} = (?:App|WaveApp);/.exec(code[f]) || ['', ''])[1]);
     for (const name of taken) assert.ok(Object.hasOwn(gives, name), f + ' needs ' + name + ' from a file before it');
+    // (A name taken as another one, `make: el`, is the first of them.)
     const given = list((/(?:window\.WaveApp = |Object\.assign\(App, )\{([^}]*)\}/.exec(code[f]) || ['', ''])[1]);
     for (const name of given) {
       assert.ok(!Object.hasOwn(gives, name), name + ' comes from both ' + gives[name] + ' and ' + f);
@@ -57,6 +58,8 @@ test('each file comes after what it uses', () => {
     'src/project.js': ['src/sounds.js'],
     'src/song.js': ['src/engine/song.js', 'src/engine/score.js'],
     'src/transport.js': ['src/engine/score.js'],
+    'src/compose.js': ['src/song.js', 'src/notes.js'],
+    'src/knobs.js': ['src/engine/song.js'],
     'src/keys.js': ['../../shared/keys.js'],
     '../../shared/project-ui.js': ['../../shared/session.js'],
     'src/shell/base.js': ['../../shared/history.js', '../../shared/number-box.js', 'src/sel.js', 'src/len.js', 'src/clock.js', 'src/view.js', 'src/play.js', 'src/params.js', 'src/keys.js',

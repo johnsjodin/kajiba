@@ -26,7 +26,7 @@ test('the song engine in the real app', async (t) => {
     const seconds = 6;
     const result = await page.evaluate(async ([song, n, late]) => {
       const { live, EngineHost } = window;
-      const heard = () => new Promise((resolve) => { live.onTap = resolve; live.send({ type: 'play', from: 0, loop: null, tap: n }); });
+      const heard = () => new Promise((resolve) => { live.onTap = resolve; live.play(0, null, {}, { tap: n }); });
       const rendered = await EngineHost.render(song, {}, () => {}).done;
       live.setSong(song);
       live.setScore(song);

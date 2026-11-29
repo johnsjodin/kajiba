@@ -35,17 +35,24 @@ test('a place in the song, from its ticks and back', () => {
 });
 
 test('a recorded note starts where it was heard, or at the nearest step, and is as long as it was held', () => {
-  const rec = (from, to, more = {}) => { const { start, length } = T.recorded({ key: 60, strength: 0.8, from, to, round: false, length: 3840, step: 0, ...more }); return [start, length]; };
-  assert.deepEqual(rec(100.4, 350.2), [100, 250]);
-  assert.deepEqual(rec(100, 350, { step: 240 }), [0, 250]);
-  assert.deepEqual(rec(130, 350, { step: 240 }), [240, 220]);
-  assert.deepEqual(rec(3800, 3830, { step: 240 }), [0, 60], 'nearest to the end is the start, and a touch is not too short');
-  assert.deepEqual(rec(3000, 200, { round: true }), [3000, 1040], 'held past the end');
-  assert.deepEqual(rec(-5, 10), [0, 15]);
-  assert.deepEqual(T.recorded({ key: 61, strength: 0.5, from: 0, to: 10, length: 100, step: 0 }), { start: 0, length: 10, key: 61, strength: 0.5 });
+  const rec = (from, held, step = 0) => { const { start, length } = T.recorded({ key: 60, strength: 0.8, from, held, length: 3840, step }); return [start, length]; };
+  assert.deepEqual(rec(100.4, 249.8), [100, 250]);
+  assert.deepEqual(rec(100, 250, 240), [0, 250]);
+  assert.deepEqual(rec(130, 220, 240), [240, 220]);
+  assert.deepEqual(rec(3800, 30, 240), [0, 60], 'nearest to the end is the start, and a touch is not too short');
+  assert.deepEqual(rec(3000, 1040), [3000, 1040], 'held past the end');
+  assert.deepEqual(rec(3000, 99999), [3000, 3840], 'never longer than the pattern');
+  assert.deepEqual(rec(-5, 15), [0, 15]);
+  assert.deepEqual(T.recorded({ key: 61, strength: 0.5, from: 0, held: 10, length: 100, step: 0 }), { start: 0, length: 10, key: 61, strength: 0.5 });
+});
+
+test('what is played in the count-in is not recorded, but a first note a little too early is', () => {
+  assert.deepEqual([-960, -121, -120, -1, 0, 500].map((tick) => T.isRecorded(tick, 240)), [false, false, true, true, true, true]);
+  assert.deepEqual([-241, -240].map((tick) => T.isRecorded(tick, 0)), [false, true], 'a sixteenth without Quantize');
 });
 
 test('what was passed since the last time, also round the end', () => {
   assert.deepEqual([99, 100, 199, 200].map((t) => T.passed(t, 100, 200)), [false, true, true, false]);
   assert.deepEqual([3700, 3800, 0, 50, 100].map((t) => T.passed(t, 3800, 100)), [false, true, true, true, false]);
+  assert.equal(T.passed(100, 100, 100), false, 'nothing is passed while it stands still');
 });

@@ -3,7 +3,7 @@
 (function (root) {
   'use strict';
 
-  const WIDE = 560, NARROW = 72; // the chosen lane is never wider (three octaves), the others never narrower (px)
+  const WIDE = 560, NARROW = 72; // how wide the chosen lane is (three octaves), and the others at least (px)
   const GAP = 1; // between two lanes
   const ROW = 13; // the height of a row (px)
   const ROWS_PER_BEAT = [1, 2, 3, 4, 6, 8, 12, 16];
@@ -14,13 +14,13 @@
   const isBlack = (key) => BLACK.includes(key % 12);
   const nameOf = (key) => NAMES[key % 12] + (Math.floor(key / 12) - 1);
 
-  // The lanes of the visible tracks: [{ id, x, width, wide }]. The chosen one has up to WIDE, and the others
-  // share what is left. When even the narrowest do not fit, they go on past `room` and the grid scrolls.
+  // The lanes of the visible tracks: [{ id, x, width, wide }]. The others share what the chosen one leaves,
+  // and none is wider than it. When even the narrowest do not fit, they go on past `room` and the grid scrolls.
   function layout(tracks, chosen, room) {
     const shown = tracks.filter((track) => track.visible || track.id === chosen);
     const others = shown.filter((track) => track.id !== chosen).length, hasWide = others < shown.length;
     const space = room - GAP * Math.max(0, shown.length - 1);
-    const wide = hasWide ? Math.round(Math.min(WIDE, Math.max(WIDE / 2, space - others * NARROW))) : 0;
+    const wide = hasWide ? Math.min(WIDE, Math.max(WIDE / 2, room)) : 0;
     const narrow = others ? Math.max(NARROW, Math.min(WIDE, Math.floor((space - wide) / others))) : 0;
     let x = 0;
     return shown.map((track) => {
@@ -44,12 +44,13 @@
     return [low, high];
   }
 
-  // The keys the chosen lane shows: three octaves from `low`, or the ones its notes begin in.
+  // The keys the chosen lane shows: three octaves from `low` (or from the ones its notes begin in), and as
+  // many more as it takes to show all of its notes.
   function wideKeys(reach, low = null) {
-    const span = OCTAVES * 12, top = 132 - span;
-    const wanted = low !== null ? low : reach ? reach[0] : 48;
-    const from = Math.max(0, Math.min(top, Math.floor(wanted / 12) * 12));
-    return [from, Math.min(127, from + span - 1)];
+    const span = OCTAVES * 12, top = 132 - span, octave = (key) => Math.floor(key / 12) * 12;
+    const wanted = Math.max(0, Math.min(top, octave(low !== null ? low : reach ? reach[0] : 48)));
+    const from = reach ? Math.min(wanted, octave(reach[0])) : wanted;
+    return [from, Math.min(127, Math.max(wanted + span, reach ? octave(reach[1]) + 12 : 0) - 1)];
   }
 
   // Where the keys from `low` to `high` are across `width`: [{ key, x, width, black }]. White keys are as
@@ -65,13 +66,12 @@
     return out;
   }
 
-  // The key at a place across them: a black one lies on top. Past an edge, the last one there.
-  function keyAt(all, x) {
-    const inside = all.filter((k) => x >= k.x && x < k.x + k.width);
-    const found = inside.find((k) => k.black) || inside[0];
-    if (found) return found.key;
-    return x < 0 ? all[0].key : all[all.length - 1].key;
+  // The keys at a place across them, the one on top (a black one) first. Past an edge, the last one there.
+  function keysAt(all, x) {
+    const inside = all.filter((k) => x >= k.x && x < k.x + k.width).sort((a, b) => b.black - a.black);
+    return inside.length ? inside.map((k) => k.key) : [(x < 0 ? all[0] : all[all.length - 1]).key];
   }
+  const keyAt = (all, x) => keysAt(all, x)[0];
 
   // Down the grid: the pixels of a tick, and the ticks of a row.
   const perTick = (rowsPerBeat, ppq) => (ROW * rowsPerBeat) / ppq;
@@ -89,7 +89,7 @@
     return Math.floor(beat / beatsPerBar) + 1 + '.' + ((beat % beatsPerBar) + 1);
   }
 
-  const api = { WIDE, NARROW, GAP, ROW, ROWS_PER_BEAT, isBlack, nameOf, layout, widthOf, narrowKeys, wideKeys, keys, keyAt, perTick, stepOf, rowsNext, placeName };
+  const api = { WIDE, NARROW, GAP, ROW, ROWS_PER_BEAT, isBlack, nameOf, layout, widthOf, narrowKeys, wideKeys, keys, keysAt, keyAt, perTick, stepOf, rowsNext, placeName };
   root.WaveLanes = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

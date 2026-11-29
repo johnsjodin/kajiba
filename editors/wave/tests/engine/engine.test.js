@@ -216,12 +216,20 @@ test('the metronome knocks exactly on the beats, with the first of a bar higher,
   }
 });
 
-test('a count-in is only knocks, and then the song is exactly what it is without one', () => {
+test('a count-in is only knocks, also with the metronome off, and then the song is what it is without one', () => {
   const s = bigSong(), plain = engineFor(s), counted = engineFor(s), bar = 4 * PPQ;
   plain.play(0);
   counted.play(0, null, { clicks: false, countIn: bar });
   const late = Math.round(4 * BEAT), a = run(plain, 400).left, b = run(counted, 400 + Math.ceil(late / 128)).left;
-  assert.equal(peak(b, 0, late), 0);
+  assert.deepEqual(starts(b.slice(0, late - 200), 2000).map((f) => Math.round(f / BEAT)), [0, 1, 2, 3]);
+  assert.ok(peak(b, Math.round(3.5 * BEAT), late) < 1e-4, 'and nothing else');
+  // After it the metronome is silent, also when the song goes round.
+  const quiet = engineFor(song([track(1)], {}));
+  quiet.play(0, [0, 2 * PPQ], { clicks: false, countIn: bar });
+  assert.equal(starts(run(quiet, Math.ceil((4 * BEAT) / 128) - 2).left, 2000).length, 4);
+  assert.ok(peak(run(quiet, Math.ceil((6 * BEAT) / 128)).left, 2000) < 1e-4);
+  quiet.setTempo(60);
+  assert.ok(peak(run(quiet, Math.ceil((6 * BEAT) / 128)).left) < 1e-4, 'nor in a new tempo');
   assert.ok(peak(b, late + 200, late + 2000) > 0.01);
   // Its chance and its LFOs are the song's, so the notes are the same ones (the blocks they lie in are not).
   assert.ok(Math.abs(dB(rms(b, late, late + 40000) / rms(a, 0, 40000))) < 1);

@@ -1,13 +1,13 @@
 // The shell of Wave: the buttons and menus for the whole page, the keyboard, and the start.
-/* global WaveApp, Sel, View, Keys, NumberBox, KajibaLeave */
+/* global WaveApp, Sel, View, Keys, NumberBox, KajibaLeave, WaveSounds */
 (function () {
   'use strict';
 
   const {
-    $, MENUS, kajiba, KEYS, state, project, setStatus, closeMenus, unsaved, len, place, selectBetween, setDoc, undo,
+    $, MENUS, kajiba, keys, setMode, isText, COMPOSE_DOES, escapeCompose, cancelRender, toggleSong, state, project, setStatus, closeMenus, unsaved, len, place, selectBetween, setDoc, undo,
     redo, wrap, zoomFit, zoomTo, zoomStep, resizeCanvas, draw, goTo, selectTo, moveCursor, stop, play, toStart,
     loadFiles, openFile, setMix, encodeMp3, build, exportAs, updateUi, deleteSelection, buildPieces, stepSound, closeSound, saveProject,
-    openProject,
+    openProject, live, showNow,
   } = WaveApp;
 
   // ---------- opening and drag and drop ----------
@@ -87,7 +87,14 @@
     export: () => exportAs('wav'),
   };
 
-  // The same for the sounds in the row of tabs.
+  // The same for the modes, and for playing the song.
+  const MODE_KEYS = {
+    modeEdit: () => setMode('edit'),
+    modeCompose: () => setMode('compose'),
+    playSong: toggleSong,
+  };
+
+  // The same for the sounds in the row of tabs (in Edit).
   const TAB_KEYS = {
     nextSound: () => stepSound(1),
     previousSound: () => stepSound(-1),
@@ -98,8 +105,8 @@
   const inDialog = (ev) => ev.target instanceof Element && !!ev.target.closest('dialog');
 
   window.addEventListener('keydown', (ev) => {
-    const act = Keys.action(KEYS, ev);
-    const todo = FILE_KEYS[act] || TAB_KEYS[act];
+    const act = Keys.action(keys(), ev);
+    const todo = FILE_KEYS[act] || MODE_KEYS[act] || TAB_KEYS[act];
     if (!todo) return;
     ev.preventDefault();
     if (ev.repeat || document.querySelector('dialog[open]')) return;
@@ -109,16 +116,24 @@
   window.addEventListener('keydown', (ev) => {
     const t = ev.target;
     if (inDialog(ev)) return;
-    // A number box keeps its own Ctrl+Z; a number box, a slider and a drop-down
-    // keep the arrows, Home, End, Delete, + and -.
-    const typing = NumberBox.is(t);
+    // A box keeps its own Ctrl+Z; a box, a slider and a drop-down keep the arrows, Home, End, Delete, +
+    // and -.
+    const typing = NumberBox.is(t) || isText(t);
     const ownKeys = typing || (t instanceof HTMLInputElement && t.type === 'range') || t instanceof HTMLSelectElement;
-    const act = Keys.action(KEYS, ev);
+    const act = Keys.action(keys(), ev);
     if (act === 'undo' || act === 'redo') {
       if (typing) return;
       ev.preventDefault();
       if (act === 'redo') redo();
       else undo();
+      return;
+    }
+    if (state.mode === 'compose') {
+      if (act === 'play' || !COMPOSE_DOES[act] || ownKeys || state.busy) return;
+      // Enter is the click of what has the keyboard, unless that is the grid.
+      if ((act === 'delete' || act === 'noteBox') && t instanceof Element && t.closest('button, input, summary, a, #note-box')) return;
+      ev.preventDefault();
+      COMPOSE_DOES[act]();
       return;
     }
     if (!SOUND_KEYS[act] || ownKeys || !state.doc || state.busy) return;
@@ -133,21 +148,29 @@
   const isHeading = (el) => el instanceof HTMLElement && el.tagName === 'SUMMARY';
 
   // A tick box or a group heading that was clicked with the mouse gives the
-  // focus up again, so that Space goes back to play/stop; one reached with Tab keeps it.
+  // focus up again, so that Space goes back to play/stop; one reached with Tab keeps it. In Compose so does
+  // a button, so that Enter and Delete are for the notes (but not in the box with the notes' strength).
+  const letsGo = (el) => isTickBox(el) || isHeading(el)
+    || (state.mode === 'compose' && (el instanceof HTMLButtonElement || (el instanceof HTMLInputElement && el.type === 'range')) && !el.closest('#note-box, dialog'));
   document.addEventListener('click', (ev) => {
     if (ev.detail > 0) {
       setTimeout(() => {
         const el = document.activeElement;
-        if (isTickBox(el) || isHeading(el)) el.blur();
+        if (letsGo(el)) el.blur();
       }, 0);
     }
   });
 
-  // Escape closes an open menu and puts the focus back on its button.
+  // Escape stops a render, or closes an open menu and puts the focus back on its button. In Compose it lets
+  // go of what else there is.
   window.addEventListener('keydown', (ev) => {
-    if (Keys.action(KEYS, ev) !== 'closeMenu') return;
+    if (Keys.action(keys(), ev) !== 'closeMenu' || inDialog(ev)) return;
+    if (cancelRender()) return;
     const open = MENUS.map($).find((m) => m.open);
-    if (!open) return;
+    if (!open) {
+      if (state.mode === 'compose') escapeCompose();
+      return;
+    }
     ev.preventDefault();
     closeMenus();
     open.firstElementChild.focus();
@@ -164,7 +187,7 @@
   // F1 opens the help page in a new tab, with or without a sound open, and
   // from inside a box or a menu too: no control has a use of its own for it.
   window.addEventListener('keydown', (ev) => {
-    if (Keys.action(KEYS, ev) !== 'help') return;
+    if (Keys.action(keys(), ev) !== 'help') return;
     ev.preventDefault();
     $('btn-help').click();
   });
@@ -173,10 +196,12 @@
   // with keyboard focus keep it, everything else gives it up. Swallowing both
   // keydown and keyup keeps a focused button from also being clicked.
   const onSpace = (ev) => {
-    if (Keys.action(KEYS, ev) !== 'play' || inDialog(ev) || isTickBox(ev.target) || isHeading(ev.target) || ev.target instanceof HTMLSelectElement) return;
+    if (Keys.action(keys(), ev) !== 'play' || inDialog(ev) || isText(ev.target) || isTickBox(ev.target) || isHeading(ev.target) || ev.target instanceof HTMLSelectElement) return;
     ev.preventDefault();
     ev.stopPropagation();
-    if (ev.type === 'keydown' && !ev.repeat && (state.doc || state.playing) && !state.busy) state.playing ? stop() : play();
+    if (ev.type !== 'keydown' || ev.repeat || state.busy) return;
+    if (state.mode === 'compose') COMPOSE_DOES.play();
+    else if (state.doc || state.playing) state.playing ? stop() : play();
   };
   window.addEventListener('keydown', onSpace, true);
   window.addEventListener('keyup', onSpace, true);
@@ -209,5 +234,5 @@
     draw();
   }
 
-  window.AudioEditor = { state, ready, unsaved, setDoc, setMix, select, encodeMp3, build, buildPieces, play, stop, draw, undo, redo };
+  window.AudioEditor = { state, ready, unsaved, setDoc, setMix, select, encodeMp3, build, buildPieces, play, stop, draw, undo, redo, setMode, live, showNow, hasSong: () => WaveSounds.hasSong(state.work) };
 })();

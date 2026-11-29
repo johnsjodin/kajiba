@@ -79,9 +79,9 @@ test('each editor page and its help page carry the editor\'s theme', () => {
 test('the editors\' code draws in the theme\'s colours, not colours of its own', () => {
   const neutral = /^(#000|#fff|#000000|#ffffff|rgba?\((0, 0, 0|255, 255, 255)(, [\d.]+)?\))$/i;
   const wrong = [];
-  // Wave's page code is also in src/shell and src/edit; the other two have all of it in app.js.
+  // Wave's page code is also in folders of its own; the other two have all of it in app.js.
   const inFolder = (editor, folder) => fs.readdirSync(path.join(ROOT, 'editors', editor, 'src', folder)).map((f) => [editor, folder + '/' + f]);
-  for (const [editor, file] of [['bloom', 'app.js'], ['cut', 'app.js'], ['wave', 'app.js'], ...inFolder('wave', 'shell'), ...inFolder('wave', 'edit')]) {
+  for (const [editor, file] of [['bloom', 'app.js'], ['cut', 'app.js'], ['wave', 'app.js'], ...inFolder('wave', 'shell'), ...inFolder('wave', 'edit'), ...inFolder('wave', 'compose')]) {
     const lines = fs.readFileSync(path.join(ROOT, 'editors', editor, 'src', file), 'utf8').split('\n');
     lines.forEach((line, i) => {
       if (/themeColour\(|getPropertyValue\(|CURVE_COLOURS = /.test(line)) return;

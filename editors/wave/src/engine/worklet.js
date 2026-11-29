@@ -19,6 +19,7 @@ class WaveEngine extends AudioWorkletProcessor {
     this.R = new Float64Array(EngineCore.BLOCK);
     this.blocks = 0;
     this.toldBroken = false;
+    this.turn = 0; // which play message what it reports is about
     this.tap = null; // what is played, kept for the test that compares it with Render
     EngineRender.warmUp(sampleRate);
     this.engine = new EngineCore.Engine(sampleRate);
@@ -39,6 +40,7 @@ class WaveEngine extends AudioWorkletProcessor {
       case 'song': engine.setSong(message.song); this.listStrips(); break;
       case 'score': engine.setScore(message.score); break;
       case 'play':
+        this.turn = message.turn;
         if (message.tap) this.tap = { left: new Float32Array(message.tap), right: new Float32Array(message.tap), at: 0 };
         engine.play(message.from, message.loop, message.options);
         break;
@@ -54,7 +56,7 @@ class WaveEngine extends AudioWorkletProcessor {
   listStrips() {
     const { tracks, returns, master } = this.engine;
     this.strips = [...tracks, returns.reverb, returns.delay, master];
-    this.at = { type: 'at', playing: false, round: false, tick: 0, frame: 0, failures: 0, peaks: new Float32Array(this.strips.length) };
+    this.at = { type: 'at', playing: false, turn: 0, round: false, tick: 0, frame: 0, failures: 0, peaks: new Float32Array(this.strips.length) };
   }
 
   process(inputs, outputs) {
@@ -70,18 +72,21 @@ class WaveEngine extends AudioWorkletProcessor {
       if (engine.broken) this.port.postMessage(BROKEN);
     }
     if (tapping) this.keep(left, right);
-    if (++this.blocks % REPORT === 0) this.report();
+    // Not while it waits to start: where it is would be where it was before.
+    if (++this.blocks >= REPORT && !engine.waiting) this.report();
     return true;
   }
 
   // `frame` is the context's time (in samples) at which `tick` is played. (The browser copies the message.)
   report() {
     const { engine, strips, at } = this;
+    this.blocks = 0;
     for (let i = 0; i < strips.length; i++) {
       at.peaks[i] = strips[i].peak;
       strips[i].peak = 0;
     }
     at.playing = engine.playing;
+    at.turn = this.turn;
     at.round = engine.round;
     at.tick = engine.tick;
     at.frame = currentFrame + EngineCore.BLOCK;

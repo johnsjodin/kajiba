@@ -1,7 +1,9 @@
 'use strict';
-// The rules of Compose: notes.js, lanes.js and typing.js.
+// The rules of Compose: compose.js, notes.js, lanes.js and typing.js.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const Compose = require('../src/compose.js');
+const Song = require('../src/song.js');
 const Notes = require('../src/notes.js');
 const Lanes = require('../src/lanes.js');
 const Typing = require('../src/typing.js');
@@ -19,6 +21,15 @@ test('the note at a place is the one on top, up to but not at its end', () => {
   assert.equal(Notes.at(NOTES, 480, 60), -1);
   assert.equal(Notes.at(NOTES, 10, 61), -1);
   assert.equal(Notes.at([...NOTES, note(100, 60)], 120, 60), 4);
+});
+
+test('the note under the pointer: one on a black key lies over its white neighbours', () => {
+  const all = Lanes.keys(60, 71, 70); // ten pixels for each white key
+  assert.deepEqual([5, 8, 12, 14, -3, 999].map((x) => Lanes.keysAt(all, x)), [[60], [61, 60], [61, 62], [62], [60], [71]]);
+  const notes = [note(0, 61), note(0, 60, 960)];
+  assert.equal(Notes.hit(notes, 100, [61, 60]), 0);
+  assert.equal(Notes.hit(notes, 500, [61, 60]), 1, 'the white one goes on under the black key');
+  assert.equal(Notes.hit(notes, 1000, [61, 60]), -1);
 });
 
 test('a drawn box takes every note it touches', () => {
@@ -89,21 +100,101 @@ test('the reach of the notes, and where the mouse puts things', () => {
   assert.equal(Notes.floorTo(PPQ / 3 * 2, PPQ / 3), PPQ / 3 * 2, 'a third of a beat is not rounded below itself');
 });
 
+test('two lists of notes are the same when nothing has been done, also when they are new lists', () => {
+  assert.ok(Notes.same(NOTES, NOTES));
+  assert.ok(Notes.same(NOTES, Notes.move(NOTES, [0], -100, 0, LENGTH).notes), 'it was at the start already');
+  assert.ok(!Notes.same(NOTES, NOTES.slice(1)));
+  for (const change of [{ start: 1 }, { length: 1 }, { key: 1 }, { strength: 0.1 }, { slide: 1 }, { repeat: 2 }, { pad: 1 }]) {
+    assert.ok(!Notes.same(NOTES, NOTES.map((n, i) => (i === 2 ? { ...n, ...change } : n))), JSON.stringify(change));
+  }
+});
+
+// ---- where one is
+
+// Two tracks (1 and 5), and the patterns 2 and 6, where the song is 6, 2, 6.
+function song() {
+  let s = Song.addTrack(Song.blank(1), 'synth').song;
+  s = Song.setOrder(Song.addPattern(s, 2).song, [6, 2, 6]);
+  return Song.setNotes(s, 2, 1, [...NOTES]);
+}
+
+test('one starts at the first pattern of the song, on the first track', () => {
+  assert.deepEqual(Compose.settle(song()), { pattern: 6, track: 1, place: 0, tick: 0, key: 60, chosen: [], noteLength: null, low: {} });
+  assert.deepEqual([Compose.settle(Song.setOrder(song(), []))].map(({ pattern, place }) => [pattern, place]), [[2, null]]);
+});
+
+test('a place in the song shows its pattern, and a pattern its first place unless it is there already', () => {
+  const s = song(), at = Compose.settle(s);
+  const where = (...change) => { const { pattern, place } = Compose.settle(s, ...change); return [pattern, place]; };
+  assert.deepEqual(where(at, { place: 1 }), [2, 1]);
+  assert.deepEqual(where(at, { place: 2 }), [6, 2]);
+  assert.deepEqual(where(Compose.settle(s, at, { place: 2 }), { tick: 5 }), [6, 2], 'it stays at its place');
+  assert.deepEqual(where(at, { pattern: 2 }), [2, 1]);
+  const without = Song.setOrder(s, [6]);
+  assert.deepEqual([Compose.settle(without, at, { pattern: 2 })].map(({ pattern, place }) => [pattern, place]), [[2, null]], 'a pattern that is not in the song');
+  assert.deepEqual([Compose.settle(without, Compose.settle(s, at, { place: 1 }))].map(({ pattern, place }) => [pattern, place]), [[2, null]], 'its place is gone, but not the pattern');
+});
+
+test('what is gone gives way, the playhead stays in the pattern, and chosen notes are let go when they are not here', () => {
+  const s = song(), at = { ...Compose.settle(s, undefined, { pattern: 2 }), chosen: [1, 3] };
+  assert.deepEqual(Compose.settle(s, at, { tick: 99 }).chosen, [1, 3]);
+  assert.deepEqual(Compose.settle(s, at, { track: 5 }).chosen, []);
+  assert.deepEqual(Compose.settle(s, at, { pattern: 6 }).chosen, []);
+  assert.deepEqual(Compose.settle(s, { ...at, pattern: 6 }, { pattern: 2, chosen: [2] }).chosen, [2]);
+  assert.deepEqual(Compose.settle(Song.setNotes(s, 2, 1, NOTES.slice(0, 2)), at).chosen, [], 'one of them has been removed');
+  assert.equal(Compose.settle(s, at, { tick: 1e9 }).tick, 16 * PPQ - 1);
+  assert.equal(Compose.settle(s, at, { tick: -5 }).tick, 0);
+  const gone = Compose.settle(Song.removeTrack(Song.removePattern(s, 2), 1), at);
+  assert.deepEqual([gone.track, gone.pattern, gone.place], [5, 6, 1]);
+  assert.ok(Object.isFrozen(Object.freeze(at)) && Compose.settle(s, at, { tick: 5 }) !== at);
+});
+
+test('the reach of a track is the same in every pattern', () => {
+  let s = song();
+  assert.deepEqual(Compose.reachOf(s, 1), [60, 67]);
+  assert.equal(Compose.reachOf(s, 5), null);
+  s = Song.setNotes(s, 6, 1, [note(0, 40)]);
+  assert.deepEqual(Compose.reachOf(s, 1), [40, 67]);
+  assert.deepEqual(Compose.reachOf(Song.setNotes(s, 2, 1, []), 1), [40, 40]);
+});
+
+test('the playhead goes from row to row, from between them to the nearest that way, and stays in the pattern', () => {
+  const go = (tick, rows) => Compose.rowFrom(tick, rows, STEP, LENGTH);
+  assert.deepEqual([go(0, 1), go(240, -1), go(100, 1), go(100, -1), go(0, -1), go(250, -2)], [240, 0, 240, 0, 0, 0]);
+  assert.deepEqual([go(3600, 1), go(3700, 1), go(0, 999), go(3839, -1)], [3600, 3600, 3600, 3600]);
+  assert.equal(Compose.rowFrom(2 * (PPQ / 3), 1, PPQ / 3, LENGTH), PPQ, 'also with three rows per beat');
+  assert.deepEqual([100, -100, 260, 4, -4, 0].map(Compose.rowsOfWheel), [3, -3, 8, 1, -1, 0]);
+});
+
+test('the track or pattern beside another, round the ends', () => {
+  const list = [{ id: 4 }, { id: 9 }, { id: 2 }];
+  assert.deepEqual([Compose.beside(list, 4, 1), Compose.beside(list, 2, 1), Compose.beside(list, 4, -1)], [9, 4, 2]);
+});
+
+test('what chosen notes are, for their sliders, and a note in words', () => {
+  const notes = [note(0, 60), note(0, 64, STEP, 0.5, { slide: 3, repeat: 2 })];
+  assert.deepEqual(Compose.shared(notes, [1, 0]), { count: 2, strength: 0.5, slide: 3, repeat: 2 });
+  assert.deepEqual(Compose.shared(notes, [0]), { count: 1, strength: 0.8, slide: 0, repeat: 1 });
+  assert.equal(Compose.said(note(960, 60, 480), Lanes.nameOf, (t) => Lanes.placeName(t, 4, PPQ), STEP), 'C4 at 1.2, 2 rows, strength 80 %');
+  assert.equal(Compose.said(note(0, 61, 240), Lanes.nameOf, (t) => Lanes.placeName(t, 4, PPQ), STEP), 'C#4 at 1.1, 1 row, strength 80 %');
+});
+
 // ---- lanes
 
 const tracks = (n, hidden = []) => Array.from({ length: n }, (_, i) => ({ id: i + 1, visible: !hidden.includes(i + 1) }));
 
-test('the chosen lane is wide, up to its limit, and the others share the rest', () => {
-  for (const [count, room] of [[1, 1400], [2, 1400], [5, 1400], [8, 1400], [12, 1400], [3, 700]]) {
+test('the chosen lane is wide, always as wide, and the others share the rest', () => {
+  for (const [count, room] of [[1, 1400], [2, 1400], [5, 1400], [8, 1400], [12, 1400], [3, 710]]) {
     const lanes = Lanes.layout(tracks(count), 2 <= count ? 2 : 1, room), wide = lanes.find((l) => l.wide);
     assert.equal(lanes.length, count);
-    assert.ok(wide.width <= Lanes.WIDE && lanes.every((l) => l.wide || l.width >= Lanes.NARROW));
+    assert.ok(wide.width === Lanes.WIDE && lanes.every((l) => l.wide || l.width >= Lanes.NARROW));
     assert.equal(new Set(lanes.filter((l) => !l.wide).map((l) => l.width)).size <= 1, true);
     lanes.forEach((lane, i) => { if (i) assert.equal(lane.x, lanes[i - 1].x + lanes[i - 1].width + Lanes.GAP); });
     assert.ok(Lanes.widthOf(lanes) <= room, `${count} in ${room}: ${Lanes.widthOf(lanes)}`);
   }
   assert.deepEqual(Lanes.layout(tracks(5), 1, 1400).map((l) => l.width), [560, 209, 209, 209, 209]);
   assert.ok(Lanes.widthOf(Lanes.layout(tracks(30), 1, 1400)) > 1400, 'too many scroll');
+  assert.equal(Lanes.layout(tracks(30), 1, 1400)[0].width, Lanes.WIDE, 'also then');
   assert.deepEqual(Lanes.layout(tracks(3), 1, 99999).map((l) => l.width), [560, 560, 560], 'and none is wider than the chosen one');
 });
 
@@ -111,6 +202,20 @@ test('a hidden track has no lane, unless it is chosen', () => {
   assert.deepEqual(Lanes.layout(tracks(4, [2, 3]), 3, 1400).map((l) => l.id), [1, 3, 4]);
   assert.deepEqual(Lanes.layout(tracks(2, [1, 2]), null, 1400), []);
   assert.equal(Lanes.widthOf([]), 0);
+});
+
+test('the chosen lane never leaves a note out, however far apart they are', () => {
+  assert.deepEqual(Lanes.wideKeys([30, 90]), [24, 95]);
+  assert.deepEqual(Lanes.wideKeys([60, 90], 12), [12, 95]);
+  assert.deepEqual(Lanes.wideKeys([0, 127]), [0, 127]);
+  for (let low = 0; low < 128; low += 5) {
+    for (let high = low; high < 128; high += 7) {
+      for (const from of [null, 0, 36, 96]) {
+        const [a, b] = Lanes.wideKeys([low, high], from);
+        assert.ok(a <= low && b >= high && a % 12 === 0 && a >= 0 && b <= 127 && b - a >= 31 && !Lanes.isBlack(b), [low, high, from, a, b].join());
+      }
+    }
+  }
 });
 
 test('a narrow lane shows its notes with no gaps, the chosen one three octaves from a C', () => {
@@ -126,7 +231,7 @@ test('a narrow lane shows its notes with no gaps, the chosen one three octaves f
       if (reach[0] === reach[1]) assert.ok(c <= low && d >= low, `${reach}: ${c}-${d}`);
     }
   }
-  assert.deepEqual([Lanes.wideKeys(null), Lanes.wideKeys([62, 70]), Lanes.wideKeys([40, 100]), Lanes.wideKeys([62, 70], 37)], [[48, 83], [60, 95], [36, 71], [36, 71]]);
+  assert.deepEqual([Lanes.wideKeys(null), Lanes.wideKeys([62, 70]), Lanes.wideKeys([40, 100]), Lanes.wideKeys([62, 70], 37)], [[48, 83], [60, 95], [36, 107], [36, 71]]);
 });
 
 test('keys are laid out as on a piano, and the one under the mouse is found', () => {

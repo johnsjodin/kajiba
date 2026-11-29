@@ -6,6 +6,27 @@
   --wave: var(--accent);
   --selection: color-mix(in srgb, var(--accent) 22%, transparent);
   --cursor: #ffd166;
+  /* A colour for each track: icons and notes at 3:1 and more against what they lie on, and dark text
+     on them at 7:1 (tests/styles.test.js). */
+  --track-0: #f2a65a;
+  --track-1: #b9a3ff;
+  --track-2: #7cc7ef;
+  --track-3: #e8d36a;
+  --track-4: #8fd68a;
+  --track-5: #e39ad0;
+  --track-6: #f28fb3;
+  --track-7: #cdbfa3;
+  --on-track: #131313;
+  /* The grid in Compose: the columns of the black keys, the line at each C, and the rows. */
+  --grid-black: #0a0a0a;
+  --grid-octave: #2c2c2c;
+  --grid-bar: #4c4c4c;
+  --grid-beat: #2c2c2c;
+  --grid-row: #1b1b1b;
+  --key-white: #d9d9d9;
+  --key-black: #1a1a1a;
+  --on-key-white: #333333;
+  --on-key-black: #d9d9d9;
 }
 
 /* A long name is cut with an ellipsis (the whole name is in the tooltip), so the header stays on one row. */
@@ -27,12 +48,31 @@
 .group { display: inline-flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
 
 /* Headings, labels and notes are not text to mark: a drag over them selects nothing. */
-header, .panel, #transport, #help { user-select: none; }
+header, #modebar, .panel, #transport, #help, #lane-area { user-select: none; }
 input[inputmode="decimal"] { user-select: text; }
 
 input[inputmode="decimal"] { width: 84px; padding: 0 6px; }
 input[type="range"] { width: 100%; }
 input[type="range"].inline-range { width: 150px; }
+
+/* The modes, and what plays the song: the same in every mode. Then the mode's own tools. */
+#modebar { display: flex; align-items: center; flex: none; height: 38px; background: var(--panel-2); border-bottom: 1px solid var(--seam); }
+#modes, #modebar .tools { display: flex; align-items: center; height: 100%; }
+#modebar button { height: 37px; background: none; border: 0; }
+#modebar button:hover:not(:disabled) { background: var(--hover); }
+#modebar button.ic-only { width: 38px; }
+#modebar button[aria-pressed="true"], #modebar button[aria-pressed="true"]:hover:not(:disabled) { background: var(--accent); }
+#modebar .divider { margin: 0; }
+#modebar .tools > label { padding: 0 8px; }
+#modebar .tools label:not(.check) { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+#modebar .tools input[inputmode="decimal"] { width: 54px; }
+#modebar :focus-visible { outline-offset: -2px; }
+.mode { padding: 0 12px; color: var(--muted); }
+.mode::after { content: attr(data-key); margin-left: 2px; color: var(--muted); font-size: 12px; }
+#modebar .mode[aria-current="true"] { background: var(--panel); color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
+#btn-record[aria-pressed="true"] { animation: recording 1s steps(2, jump-none) infinite; }
+@keyframes recording { to { background: var(--playhead); } }
+@media (prefers-reduced-motion: reduce) { #btn-record[aria-pressed="true"] { animation: none; } }
 
 /* Three columns with a seam between them: editing, the sound, export and effects. */
 main { flex: 1; display: flex; gap: 1px; min-height: 0; background: var(--seam); }
@@ -121,7 +161,8 @@ main { flex: 1; display: flex; gap: 1px; min-height: 0; background: var(--seam);
   flex-direction: column;
 }
 
-#scope { margin-left: 8px; color: var(--muted); white-space: nowrap; }
+#scope, #song-place { padding: 0 14px; color: var(--muted); white-space: nowrap; }
+#song-place { flex: 0 0 240px; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: right; font-variant-numeric: tabular-nums; }
 
 .tool {
   padding: 6px 10px 10px;
@@ -170,3 +211,81 @@ input[inputmode="decimal"][aria-invalid="true"] { border-bottom-color: #ff8f8f; 
 /* One line, always: a long message must not move the wave. The whole of it is its hover text. */
 footer { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
 footer.error { color: #ff8f8f; }
+
+/* Compose: the lists to the left, then the lanes, one for each track. */
+#song-lists { width: 250px; gap: 1px; background: var(--seam); overflow: hidden; }
+/* Each list has the height it needs up to its share, and then scrolls by itself. The song has the rest. */
+.list { display: flex; flex-direction: column; flex: 0 0 auto; background: var(--panel); }
+.list:nth-child(1) { max-height: 45%; }
+.list:nth-child(2) { max-height: 30%; }
+.list.grow { flex: 1 1 0; min-height: 0; }
+.list .tool-head { padding: 2px 6px 2px 10px; min-height: 34px; flex: none; }
+.list h2 { margin: 0; font-size: 14px; font-weight: 500; color: var(--muted); }
+.list ul, .list ol { list-style: none; margin: 0; padding: 0; min-height: 0; overflow-y: auto; }
+.list li { display: flex; }
+.list li button { height: auto; background: none; border: 0; text-align: left; }
+.list li button:hover { background: var(--hover); }
+.list li :focus-visible, .list li:focus-visible { outline-offset: -2px; }
+.list .pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0 8px; }
+.list .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.list small { color: var(--muted); font-size: 12px; }
+.list li.chosen { background: var(--select); }
+.list li.chosen .ic { color: var(--accent); }
+.list li .ic { color: var(--muted); }
+#track-list li { border-top: 1px solid var(--seam); box-shadow: inset 6px 0 0 var(--track); }
+#track-list .pick { padding: 5px 4px 5px 14px; }
+#track-list .name { display: flex; flex-direction: column; line-height: 1.25; }
+#track-list .name span { overflow: hidden; text-overflow: ellipsis; }
+#track-list .show { width: 34px; flex: none; align-self: stretch; color: var(--muted); }
+#track-list li.unshown .name { color: var(--muted); }
+#pattern-list .pick { height: 30px; }
+#order-list { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 0 10px 10px; }
+#order-list li { min-width: 0; background: var(--panel-2); }
+#order-list .pick { gap: 8px; height: 28px; font-size: 13px; }
+#order-list .pick b { font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
+#order-list li.chosen :is(.pick, .pick:hover, b) { background: var(--accent); color: var(--accent-text); }
+#order-list li.over { box-shadow: -3px 0 0 var(--accent); }
+
+#lane-area { position: relative; flex: 1; min-width: 0; display: flex; background: var(--stage); }
+#ruler { flex: none; width: 46px; height: 100%; }
+#lanes { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: auto hidden; }
+#heads { position: relative; flex: none; height: 48px; }
+#keyboard, #grid { flex: none; display: block; touch-action: none; }
+#keyboard { height: 48px; cursor: pointer; }
+#grid { flex: 1; min-height: 0; cursor: crosshair; }
+#grid:focus-visible { outline-offset: -2px; }
+.lane-head { position: absolute; top: 0; height: 48px; padding: 2px 4px 0 6px; overflow: hidden; background: var(--panel); box-shadow: inset 0 2px 0 var(--track); }
+.lane-head.wide { background: var(--select); box-shadow: inset 0 2px 0 var(--track), inset 4px 0 0 var(--track), inset -4px 0 0 var(--track); padding: 2px 8px 0 10px; }
+.lane-head:not(.wide) { cursor: pointer; }
+.lane-head:not(.wide):hover { background: var(--hover); }
+.lane-head .top, .lane-head .quick { display: flex; align-items: center; gap: 6px; height: 23px; }
+.lane-head .top { font-size: 13px; }
+.lane-head .top .ic { width: 15px; height: 15px; color: var(--track); }
+.lane-head .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lane-head .keys { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.lane-head .spacer { min-width: 0; }
+.lane-head button { width: 24px; height: 22px; padding: 0; flex: none; background: none; border: 0; color: var(--muted); font-size: 13px; font-weight: 600; }
+.lane-head button:hover { background: var(--hover); color: var(--text); }
+.lane-head button.ic-only::before { width: 15px; height: 15px; }
+.lane-head button[aria-pressed="true"], .lane-head button[aria-pressed="true"]:hover { background: var(--cursor); color: var(--on-track); }
+.lane-head .quick .said { white-space: nowrap; }
+/* A value as long as any, so that the slider stays where it is. */
+.lane-head .quick .said:last-child { min-width: 8ch; font-variant-numeric: tabular-nums; }
+.lane-head .quick label { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; color: var(--muted); font-size: 12px; }
+.lane-head:not(.wide) .keys, .lane-head:not(.wide) .main, .lane-head:not(.wide) .quick .said { display: none; }
+.lane-head:not(.wide) .quick { gap: 2px; }
+.lane-head.tiny .volume { display: none; }
+.lane-head :focus-visible { outline-offset: -2px; }
+/* A thin line with a small handle, as high as the row it is on, so that it is easy to take. */
+.thin { -webkit-appearance: none; appearance: none; height: 22px; background: none; min-width: 0; margin: 0; cursor: pointer; }
+.thin::-webkit-slider-runnable-track { height: 3px; background: var(--control-border); }
+.thin::-webkit-slider-thumb { -webkit-appearance: none; width: 5px; height: 15px; margin-top: -6px; background: var(--text); }
+
+#note-box { position: absolute; width: 250px; padding: 10px; z-index: 3; display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center;
+  background: var(--panel-2); box-shadow: 0 0 0 1px var(--control-border), 0 6px 18px rgba(0, 0, 0, 0.5); }
+#note-box > .group-label, #note-box > label, #note-box > button { grid-column: 1 / -1; }
+#note-box > label { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); }
+#note-box > label:has(#note-strength) { grid-column: 1; }
+#note-box > button { justify-self: end; background: var(--hover); }
+#note-strength-text { min-width: 5ch; text-align: right; }
+.menu-panel input[type="text"]:not([inputmode]) { width: 150px; }

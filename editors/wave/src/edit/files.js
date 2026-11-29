@@ -138,6 +138,11 @@
   // a taken name gets a number), or with no project where the save dialog says.
   // An export of the whole sound counts as saved; one of the selection does not.
   async function exportAs(kind) {
+    if (state.mode !== 'edit') {
+      closeMenus();
+      setStatus('Only sounds are exported. Render the song to one first, in the Song menu.');
+      return;
+    }
     if (!state.doc || state.busy) return;
     closeMenus();
     const fileName = WaveProject.stem(state.name) + '-edit.' + kind;

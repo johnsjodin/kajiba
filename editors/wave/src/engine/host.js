@@ -7,7 +7,7 @@
   const RATE = 44100; // songs always have this, live and rendered (docs/wave-compose.md)
   const HERE = new URL('.', document.currentScript.src).href;
 
-  // The engine, live. `onAt` is given what the worklet reports (see report() there), and `onError` a sentence
+  // The engine, live. `onAt` is given what the worklet reports (see report() there) about the last play, and `onError` a sentence
   // when it refuses something (a song it cannot play) or stops. Call open() from a click or a key, or the
   // browser keeps it silent. After it has stopped, open() starts a new one, which needs the song again.
   class Live {
@@ -18,6 +18,7 @@
       this.context = null;
       this.node = null;
       this.volume = null;
+      this.turn = 0; // how many times play has been sent
     }
 
     open() {
@@ -46,7 +47,7 @@
       await new Promise((resolve, reject) => {
         node.port.onmessage = ({ data }) => {
           if (data.type === 'ready') resolve();
-          else if (data.type === 'at') this.onAt(data);
+          else if (data.type === 'at') { if (data.turn === this.turn) this.onAt(data); }
           else if (data.type === 'error') this.onError(data.message);
           else if (data.type === 'tap' && this.onTap) this.onTap(data);
         };
@@ -77,25 +78,28 @@
     send(message, transfer = []) { if (this.node) this.node.port.postMessage(message, transfer); }
 
     // Only what the sound is made of is sent: a song's notes would take the audio thread long to unpack.
-    setSong(song) { this.tell(() => this.send({ type: 'song', song: EngineSong.soundOf(song) })); }
+    setSong(song) { return this.tell(() => this.send({ type: 'song', song: EngineSong.soundOf(song) })); }
 
     setScore(song, order) {
-      this.tell(() => {
+      return this.tell(() => {
         const score = EngineScore.scoreOf(song, order);
         this.send({ type: 'score', score }, [score.rows.buffer]);
       });
     }
 
-    // A song that is refused is said in the same way wherever it is refused.
+    // A song that is refused is said in the same way wherever it is refused. Gives whether it was not.
     tell(job) {
       try {
         job();
+        return true;
       } catch (err) {
         this.onError(err.message);
+        return false;
       }
     }
 
-    play(from = 0, loop = null, options = {}) { this.send({ type: 'play', from, loop, options }); }
+    // What was reported before this comes to the engine is not about it, so it is not passed on.
+    play(from = 0, loop = null, options = {}, more = {}) { this.send({ type: 'play', turn: ++this.turn, from, loop, options, ...more }); }
     stop() { this.send({ type: 'stop' }); }
     silence() { this.send({ type: 'silence' }); }
     noteOn(track, id, key, strength) { this.send({ type: 'on', track, id, key, strength }); }

@@ -40,6 +40,18 @@ const load = {
     window.AudioEditor.setDoc([l, l], 44100, name + '.wav');
   }, LONG),
 };
+// Compose with as many tracks, patterns and places as a song often has, and more, all with long names.
+const compose = (page, name) => page.evaluate((long) => {
+  const { WaveApp: App, WaveSong: Song } = window;
+  window.AudioEditor.setMode('compose');
+  App.changeSong('a long song', (song) => {
+    let s = song;
+    while (s.tracks.length < 32) s = Song.addTrack(s, 'synth').song;
+    while (s.patterns.length < 40) s = Song.addPattern(s).song;
+    s = { ...s, tracks: s.tracks.map((t) => ({ ...t, name: long })), patterns: s.patterns.map((p) => ({ ...p, name: long })) };
+    return Song.setOrder(s, Array.from({ length: 200 }, (_, i) => s.patterns[i % 40].id));
+  });
+}, name);
 const READY = { bloom: 'ImageEditor', cut: 'VideoEditor', wave: 'AudioEditor' };
 
 test('no panel needs scrolling and the header is one row, with each group open in turn', async (t) => {
@@ -51,20 +63,21 @@ test('no panel needs scrolling and the header is one row, with each group open i
     win.setContentSize(1707, 912);
   });
 
-  for (const editor of ['bloom', 'cut', 'wave']) {
-    await t.test(editor, async () => {
+  for (const what of ['bloom', 'cut', 'wave', 'wave compose']) {
+    const [editor, mode] = what.split(' ');
+    await t.test(what, async () => {
       await page.goto('kajiba://app/editors/' + editor + '/index.html');
       await page.waitForFunction((name) => window[name], READY[editor]);
-      await load[editor](page);
+      await (mode ? compose(page, LONG) : load[editor](page));
       await page.waitForTimeout(300);
       const seen = await page.evaluate(() => {
         const problems = [];
         const check = (when) => {
-          for (const el of document.querySelectorAll('main > aside, main > .panel, #tools, #clips, #edit')) {
+          for (const el of document.querySelectorAll('main > aside, main > .panel, #tools, #clips, #edit, .lane-head')) {
             if (el.scrollHeight > el.clientHeight + 1) problems.push(`${when}: #${el.id} scrolls, ${el.scrollHeight} in ${el.clientHeight}`);
             if (el.scrollWidth > el.clientWidth + 1) problems.push(`${when}: #${el.id} too wide, ${el.scrollWidth} in ${el.clientWidth}`);
           }
-          for (const el of document.querySelectorAll('header, #toolbar, #viewbar, #transport')) {
+          for (const el of document.querySelectorAll('header, #toolbar, #viewbar, #transport, #modebar')) {
             if (el.scrollWidth > el.clientWidth + 1) problems.push(`${when}: #${el.id || el.tagName} too wide`);
           }
         };

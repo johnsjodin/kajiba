@@ -1,9 +1,13 @@
 // The sounds of a project as rules: what a sound is, its name in the list, which one is shown when one is
 // closed, what counts as unsaved, and how much undo they may hold together. No browser APIs.
 //
-// A work is what is open: { sounds, shown, nextId, marked, touched, home, seen, before, after }. `shown` is the sound Edit shows
-// (one that is in no list, with nothing in it, when there are none). An id is never used again, not even
-// for a sound that has been closed, since the song points at sounds by id. `home` is the project it was
+// A work is what is open: { sounds, shown, nextId, marked, song, blank, savedSong, storedSong, songHistory,
+// at, touched, home, seen, before, after }. `shown` is the sound Edit shows (one that is in no list, with
+// nothing in it, when there are none). An id is never used again, not even for a sound that has been
+// closed, since the song points at sounds by id. `song` is always there: until something is done in it, it
+// is `blank` (null when it was opened from a project). `savedSong` is the one last opened or saved,
+// `storedSong` what a project has of it: { project, song, file (fingerprint) }, and `at` where one is in it
+// (compose.js). `home` is the project it was
 // opened from or last saved in, and `seen` what project.json was then: a save asks before it replaces
 // anything else.
 (function (root) {
@@ -26,9 +30,16 @@
     };
   }
 
-  function work(limit) {
-    return { sounds: [], shown: sound({ limit }), nextId: 1, marked: mark([]), touched: false, home: null, seen: null, before: null, after: null };
+  function work(limit, song = null) {
+    return {
+      sounds: [], shown: sound({ limit }), nextId: 1, marked: mark([]),
+      song, blank: song, savedSong: song, storedSong: null, songHistory: History.create(limit), at: null,
+      touched: false, home: null, seen: null, before: null, after: null,
+    };
   }
+
+  // Whether there is a song to save: not just the empty one everything starts with.
+  const hasSong = ({ song, blank }) => song !== blank;
 
   // `name`, with a number before its extension when the list already has it: step.wav, step_2.wav. A copy
   // of step_2.wav is step_3.wav when there is a step.wav. (step_04.wav with no step.wav is a name of its own.)
@@ -60,10 +71,11 @@
 
   const changed = (s) => s.doc !== s.savedDoc;
 
-  // Whether there is work that would be lost: a sound that was changed or made and is not saved or
-  // exported, or, in a project, sounds added or closed since it was opened or saved.
-  function unsaved({ sounds, marked }, project) {
-    return sounds.some(changed) || (!!project && mark(sounds) !== marked);
+  // Whether there is work that would be lost: a song that is not as it was opened or saved, a sound that was
+  // changed or made and is not saved or exported, or, in a project, sounds added or closed since it was
+  // opened or saved.
+  function unsaved({ sounds, marked, song, savedSong }, project) {
+    return song !== savedSong || sounds.some(changed) || (!!project && mark(sounds) !== marked);
   }
 
   // Whether nothing has been done in a work since it was opened: no change, no sound opened or closed, no
@@ -75,7 +87,7 @@
   // before it, or could be redone from it, is let go, or every project opened would stay in memory.
   function openOver(work, old, project) {
     old.before = old.after = null;
-    if (old.sounds.length) work.before = { work: old, project };
+    if (old.sounds.length || hasSong(old)) work.before = { work: old, project };
   }
 
   // The work (with its project) that undo goes back to from this one, whose project is `project`, or null.
@@ -112,7 +124,7 @@
     return free.filter((s) => undo.get(s) !== s.history.undo).map((s) => ({ sound: s, history: { ...s.history, undo: undo.get(s) } }));
   }
 
-  const api = { MOST, MOST_BYTES, LAST_ID, sound, work, freeName, nameParts, next, mark, changed, unsaved, untouched, openOver, goBack, goForward, fitUndo };
+  const api = { MOST, MOST_BYTES, LAST_ID, sound, work, freeName, nameParts, next, mark, changed, hasSong, unsaved, untouched, openOver, goBack, goForward, fitUndo };
   root.WaveSounds = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
