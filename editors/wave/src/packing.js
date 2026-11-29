@@ -36,6 +36,9 @@
   };
   // A track that knows nothing of what it was made from.
   const plain = (track) => Object.fromEntries(Object.entries(track).filter(([key]) => key !== 'packed'));
+  // Notes that are put back among others, in the order they are played. (The order in a list means nothing: the engine sorts
+  // them, and chance goes by a note's place and key. But what was in order is so again.)
+  const inOrder = (notes, more) => (more.length ? [...notes, ...more].sort((a, b) => a.start - b.start || a.key - b.key || a.pad - b.pad || 0) : notes);
   const insert = (list, at, ...more) => [...list.slice(0, at), ...more, ...list.slice(at)];
 
   // ---------- making one
@@ -246,7 +249,7 @@
     const fits = home && home.id !== id && home.kind === list[0].kind && patterns.every((one) => listIn(one, list[0]).every((note) => home.kind !== 'drums' || drums.has(note.pad)));
     let tracks = insert(song.tracks.filter((one) => one !== track), place, ...(stays ? [plain(track)] : []));
     if (fits) {
-      patterns = patterns.map((one) => withoutTracks(withList(one, home, [...listIn(one, home), ...listIn(one, list[0])]), [list[0].id]));
+      patterns = patterns.map((one) => withoutTracks(withList(one, home, inOrder(listIn(one, home), listIn(one, list[0]))), [list[0].id]));
       if (patterns.some((one) => listIn(one, home).length > Song.MOST_NOTES)) throw new Error('A track can have ' + Song.MOST_NOTES + ' notes in a pattern.');
     } else {
       const names = tracks.map((one) => one.name), back = list.map(({ in: holder, from, ...one }) => {

@@ -79,11 +79,25 @@ test('how many bars it is, and the tempo it was played in', () => {
 
 test('each slice starts where it was, also when the song has swing', () => {
   const part = { cuts: [1000, 2000, 3500, 4000], end: 5000 };
-  assert.deepEqual(Chop.ticksOf(part, 1, { beatsPerBar: 4, swing: 0 }), [0, 960, 2400, 2880]);
+  assert.deepEqual(Chop.ticksOf(part, 1, { beatsPerBar: 4, swing: 0 }), [0, 960, 2400, 2880, 3840]);
   for (const swing of [0.3, 1]) {
     const cuts = Array.from({ length: 64 }, (_, i) => 100 * i), ticks = Chop.ticksOf({ cuts, end: 6400 }, 1, { beatsPerBar: 4, swing });
     ticks.forEach((tick, i) => assert.ok(Math.abs(swung(tick, swing) - i * 60) <= 1.5, swing + ': ' + i));
     for (let i = 1; i < ticks.length; i++) assert.ok(ticks[i] > ticks[i - 1]);
+  }
+});
+
+test('each time the beat is repeated it starts where it was, also when it is not a whole number of eighths', () => {
+  const doc = { sr: RATE, chs: [new Float32Array(72000)] }, part = { cuts: [0, 12000, 24000, 48000, 60000], end: 72000 };
+  for (const [beats, bars, swing] of [[3, 0.25, 0.6], [5, 0.25, 1], [7, 0.75, 0.4], [4, 0.5, 0.5], [3, 0.3, 0.5]]) {
+    const made = Song.addTrack(Song.blank(1), 'drums'), song = { ...Song.changePattern(made.song, 2, () => ({ bars: 2 })), beatsPerBar: beats, swing };
+    const out = Chop.writeBeat(song, made.id, 2, part, bars, { id: 7, doc }), whole = bars * beats * 960, hits = Song.notesOf(out.song, 2, made.id);
+    assert.equal(hits.length, 5 * out.times);
+    hits.forEach(({ start }, i) => {
+      const at = (Math.floor(i / 5) + part.cuts[i % 5] / 72000) * whole;
+      assert.ok(Math.abs(swung(start, swing) - at) <= 2, [beats, bars, swing, i] + ': ' + swung(start, swing) + ' and not ' + at);
+    });
+    assert.ok(hits.every(({ start, length }, i) => i + 1 === hits.length || start + length === hits[i + 1].start), 'each lasts until the next');
   }
 });
 

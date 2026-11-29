@@ -41,8 +41,10 @@
   }
 
   // Puts a song with new sounds in place, as one undo step. They are open as long as the song plays them (sounds.js).
-  function place(label, next, made, change) {
+  // (`from` is the song that it was made of, which nothing can have changed meanwhile.)
+  function place(label, from, next, made, change) {
     const { work } = state, added = [];
+    if (song() !== from) throw new Error('the song has been changed meanwhile.');
     try {
       for (const [id, { doc, name }] of made) {
         const sound = setDoc(doc.chs, doc.sr, WaveProject.stem(name + '.wav') + '.wav', { show: false });
@@ -68,12 +70,14 @@
     return true;
   }
 
-  // `begin()` gives { song, id } (packing.js), and `says(track)` what is said when it is done.
+  // `begin(song)` gives { song, id } (packing.js), and `says(track, before)` what is said when it is done. What was going on is
+  // a part of the song by then.
   async function makeTrack(label, begin, change, says) {
     if (!ready()) return;
+    const before = song();
     let began;
     try {
-      began = begin();
+      began = begin(before);
     } catch (err) {
       setStatus(label + ' failed: ' + err.message, true);
       return;
@@ -81,8 +85,8 @@
     await runJob({ begins: label + '...', failed: label + ' failed', stopped: label + ' cancelled' }, async (render) => {
       const made = new Map(), next = await fill(render, began.song, began.id, made);
       return () => {
-        place(label, next, made, { track: began.id, ...change });
-        return says(track());
+        place(label, before, next, made, { track: began.id, ...change });
+        return says(track(), before);
       };
     });
   }
@@ -91,16 +95,19 @@
 
   // The chosen notes become a sample, or all of the track's in the pattern when none are chosen.
   function makeSample() {
-    const { track: id, pattern: where, chosen } = at(), left = chosen.length > 0 && chosen.length < App.notes().length;
-    const before = song(), count = counted(chosen.length || App.notes().length);
-    makeTrack('Make sample', () => WavePacking.sample(before, { pattern: where, track: id, chosen }), { chosen: [0] },
-      ({ name }) => 'Made ' + name + ' from ' + count + '. Unpack brings them back' + maybe(WavePacking.otherwise(before, [id], left)));
+    let id = 0, left = false, count = '';
+    makeTrack('Make sample', (before) => {
+      const { pattern, chosen } = at(), all = App.notes().length;
+      id = at().track;
+      left = chosen.length > 0 && chosen.length < all;
+      count = counted(chosen.length || all);
+      return WavePacking.sample(before, { pattern, track: id, chosen });
+    }, { chosen: [0] }, ({ name }, before) => 'Made ' + name + ' from ' + count + '. Unpack brings them back' + maybe(WavePacking.otherwise(before, [id], left)));
   }
 
   function mergeTracks(ids) {
-    const before = song();
-    makeTrack('Merge tracks', () => WavePacking.merge(before, ids), { chosen: [] },
-      (one) => 'Made ' + one.name + ' from ' + WavePacking.madeFrom(song(), one) + '. Unpack brings them back' + maybe(WavePacking.otherwise(before, ids)));
+    makeTrack('Merge tracks', (before) => WavePacking.merge(before, ids), { chosen: [] },
+      (one, before) => 'Made ' + one.name + ' from ' + WavePacking.madeFrom(song(), one) + '. Unpack brings them back' + maybe(WavePacking.otherwise(before, ids)));
   }
 
   // Makes a track again, as what it was made from is now, with those inside it first.
@@ -110,13 +117,14 @@
     await runJob({ begins: 'Updating ' + name + '...', failed: 'Could not update ' + name, stopped: 'Update cancelled' }, async (render) => {
       const made = new Map(), print = printOf(new Map());
       const now = (one) => (made.has(one) ? WaveFingerprint.ofSound(made.get(one).doc) : print(one));
-      let next = song();
+      const before = song();
+      let next = before;
       const missing = WaveParts.missingInSong({ tracks: WaveSong.allWithin(next, id).filter(({ packed }) => !packed) }, state.work.sounds);
       if (missing.length) throw new Error('what it was made from has no sound any more: ' + WaveSong.fewNames(missing) + '.');
       for (let stale = WavePacking.nextStale(next, id, now); stale !== null; stale = WavePacking.nextStale(next, id, now)) next = await fill(render, next, stale, made);
       return () => {
-        if (next === song()) return name + ' is already up to date';
-        place('Update', next, made, {});
+        if (next === before) return name + ' is already up to date';
+        place('Update', before, next, made, {});
         // Those that have been changed in Edit are one's own, and are not lost.
         return 'Updated ' + name + (changed.size ? '. What you had changed in Edit is still there: ' + WaveSong.fewNames([...changed]) : '');
       };

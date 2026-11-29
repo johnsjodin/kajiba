@@ -137,11 +137,11 @@
     return [0.25, 0.5, 1, 2, 4, 8, 16].reduce((best, bars) => (off(bars) < off(best) ? bars : best));
   }
 
-  // Where each slice starts (ticks), from the start of the beat. Swing moves every other sixteenth of the song later, and the
-  // beat has its own already, so they are put where they end up where they were.
-  function ticksOf({ cuts, end }, bars, { beatsPerBar, swing }) {
+  // Where each slice starts (ticks) the first time the beat is played, or another time (from 0), and where it is over. Swing moves
+  // every other sixteenth of the song later, and the beat has its own already, so they are put where they end up where they were.
+  function ticksOf({ cuts, end }, bars, { beatsPerBar, swing }, time = 0) {
     const whole = bars * beatsPerBar * PPQ;
-    return cuts.map((cut) => Math.round(unswung(((cut - cuts[0]) / (end - cuts[0])) * whole, swing)));
+    return [...cuts, end].map((cut) => Math.round(unswung((time + (cut - cuts[0]) / (end - cuts[0])) * whole, swing)));
   }
   function unswung(tick, swing) {
     if (!(swing > 0)) return tick;
@@ -180,11 +180,12 @@
   function writeBeat(song, track, pattern, part, bars, sound) {
     const made = makePads(song, track, part, sound), { bars: had } = Song.patternOf(song, pattern), long = Math.max(had, Math.ceil(bars));
     const longer = long === had ? made.song : Song.changePattern(made.song, pattern, () => ({ bars: long }));
-    const ticks = ticksOf(part, bars, song), whole = bars * song.beatsPerBar * PPQ, times = Math.max(1, Math.floor(long / bars + 1e-9));
+    const times = Math.max(1, Math.floor(long / bars + 1e-9));
     const places = new Map(Song.padsOf(Song.trackOf(longer, track)).map(({ id }, i) => [id, i]));
-    const hitsOf = (time) => ticks.map((tick, i) => ({
-      start: Math.round(time * whole) + tick, length: Math.max(1, (i + 1 < ticks.length ? ticks[i + 1] : Math.round(whole)) - tick), key: places.get(made.ids[i]), strength: 1,
-    }));
+    const hitsOf = (time) => {
+      const ticks = ticksOf(part, bars, song, time);
+      return made.ids.map((id, i) => ({ start: ticks[i], length: Math.max(1, ticks[i + 1] - ticks[i]), key: places.get(id), strength: 1 }));
+    };
     const beat = Array.from({ length: times }, (_, time) => hitsOf(time)).flat();
     return { song: Song.setNotes(longer, pattern, track, [...Song.notesOf(longer, pattern, track), ...beat]), ids: made.ids, times };
   }

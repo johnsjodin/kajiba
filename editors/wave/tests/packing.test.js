@@ -25,7 +25,7 @@ function example() {
   song = { ...Song.changePattern(song, 2, () => ({ bars: 1, name: 'Verse' })), swing: 0.4, tempo: 130 };
   song = Song.setNotes(song, 2, one, [note(480, 60), note(720, 67, { strength: 0.5 }), note(1920, 64, { slide: 3 })]);
   song = Song.setNotes(song, 2, two, [note(960, 48, { length: 1500 })]);
-  song = Song.setNotes(song, 2, kit, [note(0, 0), note(1920, 1), note(1200, 3)]);
+  song = Song.setNotes(song, 2, kit, [note(0, 0), note(1200, 3), note(1920, 1)]);
   song = Song.changeTrack(song, one, (track) => ({ sends: { reverb: 0.4, delay: 0.2 }, mix: { ...track.mix, pan: 0.3 }, instrument: { ...track.instrument, lfo: { ...track.instrument.lfo, depth: 0.4 } } }));
   song = Song.changeTrack(song, kit, () => ({ sends: { reverb: 0.2, delay: 0 } }));
   song = Effects.add(Effects.add(song, one, 'chorus').song, one, 'eq').song;
@@ -129,6 +129,10 @@ test('unpacking gives the very notes and tracks back, and what is one\'s own on 
   const back = Packing.unpack(sampled, took.id);
   assert.deepEqual([back.id, back.notes], [one, 0]);
   same(back.song, song);
+  for (const chosen of [[0], [1], [0, 2]]) {
+    const some = Packing.sample(song, { pattern: verse, track: one, chosen });
+    same(Packing.unpack(fill(some.song, some.id, sounds).song, some.id).song, song);
+  }
   const whole = Packing.merge(song, [one, kit]), merged = fill(whole.song, whole.id, sounds).song, apart1 = Packing.unpack(merged, whole.id);
   assert.deepEqual([apart1.id, apart1.notes, apart1.song.tracks.map(({ id }) => id)], [one, 0, [one, kit, two]]);
   same({ ...apart1.song, tracks: song.tracks }, song);
@@ -146,7 +150,7 @@ test('unpacking gives the very notes and tracks back, and what is one\'s own on 
   // And so do hits on a drum that is not there any more.
   const beat = Packing.sample(song, { pattern: verse, track: kit, chosen: [0] }), hits = fill(beat.song, beat.id, sounds).song, [kick] = Song.padsOf(Song.trackOf(hits, kit));
   assert.equal(Packing.madeFrom(hits, Song.trackOf(hits, beat.id)), '1 hit');
-  same(Packing.unpack(hits, beat.id).song, { ...song, patterns: Packing.unpack(hits, beat.id).song.patterns });
+  same(Packing.unpack(hits, beat.id).song, song);
   const own = Packing.unpack(Song.removePad(hits, kit, kick.id), beat.id);
   assert.equal(own.song.tracks.length, 4);
   isWhole(own.song);
@@ -234,6 +238,42 @@ test('made again, it plays the new sounds where it played the old ones, and what
   const split = fill(other, id, sounds).song, keys = split.patterns.map((p) => p.notes[id].map((n) => [n.start, n.key]));
   assert.deepEqual([split.patterns.map(({ id: one1 }) => one1), keys], [[verse, copy, chorus], [[[480, 60]], [[720, 62]], [[0, 61]]]]);
   isWhole(split);
+});
+
+test('a pattern that is copied later is a part of it too', () => {
+  const { song, one, verse } = example(), sounds = new Map();
+  const began = Packing.sample(song, { pattern: verse, track: one }), { song: made, printOf } = fill(began.song, began.id, sounds), { id } = began;
+  const second = Song.addPattern(made, verse, true), copy = second.id;
+  assert.equal(Packing.nextStale(second.song, id, printOf), null);
+  isWhole(second.song);
+  // A change in the copy alone: another end, as when it is shorter.
+  const moved = { ...second.song, patterns: second.song.patterns.map((p) => (p.id === copy ? { ...p, automation: {} } : p)) };
+  assert.equal(Packing.nextStale(moved, id, printOf), id);
+  const again = fill(moved, id, sounds).song, keyOf = (pattern) => Song.notesOf(again, pattern, id).map(({ start, key }) => [start, key]);
+  assert.deepEqual([keyOf(verse), keyOf(copy)], [[[480, 60]], [[480, 61]]]);
+  const soundAt = (key) => Parts.zonesOf(Song.trackOf(again, id)).find(({ low, high }) => key >= low && key <= high).sound;
+  assert.notEqual(soundAt(60), soundAt(61));
+  assert.equal(Packing.nextStale(again, id, printOf), null);
+  // Each pattern sounds as its notes would.
+  for (const pattern of [verse, copy]) {
+    const notes = heardOf(Packing.unpack(again, id).song, sounds, [pattern]), heard = heardOf(again, sounds, [pattern]);
+    assert.ok(apart(notes, heard) < -45, pattern + ': ' + apart(notes, heard).toFixed(1) + ' dB');
+  }
+  isWhole(again);
+});
+
+test('it is saved as it is with as many patterns as there can be, however often they are copied and deleted', () => {
+  let song = Song.setNotes(Song.changePattern(Song.blank(1), 2, () => ({ bars: 1 })), 2, 1, [note(0, 60)]);
+  const { id } = Packing.merge(song, [1]), sounds = new Map();
+  song = fill(Packing.merge(song, [1]).song, id, sounds).song;
+  while (song.patterns.length < 200) song = Song.addPattern(song, 2, true).song;
+  for (let n = 0; n < 60; n++) {
+    song = Song.removePattern(song, song.patterns[5].id);
+    song = Song.addPattern(song, 2, true).song;
+  }
+  isWhole(song);
+  const made = new Set(Song.trackOf(song, id).packed.made.map(({ pattern }) => pattern));
+  assert.ok(song.patterns.every((one) => made.has(one.id)) && made.size <= 200, String(made.size));
 });
 
 test('what cannot be exactly as it was is told before', () => {

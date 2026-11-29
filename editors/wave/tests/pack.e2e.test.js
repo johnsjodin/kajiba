@@ -319,6 +319,34 @@ test('what is made from notes and tracks, in the real app', async (t) => {
     assert.equal(await small('Sampler merged'), 'Out of date');
   });
 
+  await t.test('what is going on when it begins is a part of it: a drag, and a key that is held while one records', async () => {
+    await compose();
+    const before = (await now()).notes.length, from = await spot(60, 0), to = await spot(62, 0);
+    await page.mouse.move(from.x, from.y + 4);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y + 4, { steps: 3 });
+    await page.keyboard.press('Control+m');
+    await idle();
+    await page.mouse.up();
+    const packed = await page.evaluate(() => { const { WaveApp: App } = window, [one] = App.song().hidden; return App.song().patterns[0].notes[one.id].map(({ start, key }) => [start, key]); });
+    assert.deepEqual(packed, [[0, 62]], 'the note that was dragged, where it was dragged to');
+    assert.equal(before, 4);
+    // A take that has nothing else in it.
+    await compose();
+    await page.uncheck('#count-in');
+    await page.focus('#grid');
+    await page.keyboard.press('Control+r');
+    await page.waitForFunction(() => window.WaveApp.isRecording());
+    await page.keyboard.down('m');
+    await page.waitForTimeout(400);
+    await page.keyboard.press('Control+m');
+    await idle();
+    await page.keyboard.up('m');
+    await page.check('#count-in');
+    const all = await page.evaluate(() => { const { WaveApp: App } = window; return App.song().patterns[0].notes[App.song().hidden[0].id].length; });
+    assert.equal(all, 5, 'the four notes, and the one that was held');
+  });
+
   await t.test('it can be stopped with Escape, and then nothing has changed', async () => {
     await compose();
     const before = await undoSteps(), all = JSON.stringify(await song());

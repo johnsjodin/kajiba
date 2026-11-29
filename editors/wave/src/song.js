@@ -152,7 +152,7 @@
   // that make up for how loud its sounds are kept), made: [{ pattern, sound, start, key (where its note was put), print (of
   // what the sound was made from), content (of the sound as it was made) }] }.
   function readPacked(data) {
-    const made = listOf(own(data, 'made')).slice(0, MOST.zones).filter((one) => isId(own(one, 'pattern')) && isId(own(one, 'sound')) && ['print', 'content'].every((name) => typeof own(one, name) === 'string' && PRINT.test(one[name])));
+    const made = listOf(own(data, 'made')).slice(0, MOST_PATTERNS).filter((one) => isId(own(one, 'pattern')) && isId(own(one, 'sound')) && ['print', 'content'].every((name) => typeof own(one, name) === 'string' && PRINT.test(one[name])));
     const of = own(data, 'of');
     if (!made.length || (of !== 'notes' && of !== 'tracks')) return {};
     return {
@@ -373,8 +373,15 @@
     if (copy) check(counted([...song.patterns, patternOf(song, like)]));
     const id = newId(song), from = patternOf(song, like), at = from ? song.patterns.indexOf(from) + 1 : song.patterns.length;
     const name = freeName(copy && from ? from.name : 'Pattern', song.patterns.map((p) => p.name));
-    const pattern = copy && from ? { ...from, id, name } : newPattern(id, name, from ? from.bars : 4);
-    return { song: { ...song, nextId: id + 1, patterns: [...song.patterns.slice(0, at), pattern, ...song.patterns.slice(at)] }, id };
+    const pattern = copy && from ? { ...from, id, name } : newPattern(id, name, from ? from.bars : 4), patterns = [...song.patterns.slice(0, at), pattern, ...song.patterns.slice(at)];
+    // What a track was made from is in the copy too, and became the same sound. (Those of patterns that are gone go, or
+    // there could be any number of them.)
+    const copied = (track) => {
+      const mine = track.packed && copy && from ? track.packed.made.find((one) => one.pattern === from.id) : null;
+      return mine ? { ...track, packed: { ...track.packed, made: [...track.packed.made.filter((one) => patterns.some((each) => each.id === one.pattern)), { ...mine, pattern: id }] } } : track;
+    };
+    const each = (list) => (list.some((track) => copied(track) !== track) ? list.map(copied) : list);
+    return { song: { ...song, nextId: id + 1, tracks: each(song.tracks), hidden: each(song.hidden), patterns }, id };
   }
 
   // Takes a pattern away, also from the song's order. The last one stays.
