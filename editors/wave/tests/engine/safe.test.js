@@ -88,6 +88,7 @@ test('every number and name in the settings has a range, and the usual value is 
   check(require('../../src/engine/sampler.js').DEFAULTS, RANGES.sampler, 'sampler');
   check(require('../../src/engine/sampler.js').ZONE, RANGES.zone, 'zone');
   check(require('../../src/engine/drums.js').PAD, RANGES.pad, 'pad');
+  check({ tune: require('../../src/engine/drums.js').DEFAULTS.tune }, RANGES.drums, 'drums');
   check(FORMANT, RANGES.formant, 'formant');
   check(LFO, RANGES.lfo, 'lfo');
   for (const name of NAMES) check(EFFECTS[name], RANGES[name], name);

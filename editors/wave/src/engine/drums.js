@@ -31,7 +31,7 @@
     envelope: { attack: 0, decay: 10, release: 0.05 },
     sends: { reverb: 0, delay: 0 },
   };
-  const DEFAULTS = { pads: [] };
+  const DEFAULTS = { tune: 0, pads: [] }; // `tune` is added to each pad's
   const NO_LOOP = { on: false, start: 0, end: 0, fade: 0 };
 
   // How the drive bends a sound, and the area under that: a step between two samples is worked out from how
@@ -45,10 +45,11 @@
   const rightOf = (pan) => (pan < 0 ? Math.cos((pan * Math.PI) / 2) : 1);
 
   // What a voice needs of a pad, worked out once for each pad when the kit is set.
-  function ready(pad) {
+  function ready(pad, tune) {
     const level = levelOf(pad.volume);
     return {
       ...pad,
+      tune: pad.tune + tune,
       clip: { ...pad.clip, loop: NO_LOOP },
       filter: { ...pad.filter, envelope: 0, keyTrack: 0 },
       volumeEnvelope: { ...pad.envelope, sustain: 0 },
@@ -76,7 +77,7 @@
       this.sending = { reverb: false, delay: false }; // whether there is anything there in this block
     }
 
-    set(settings) { super.set({ pads: settings.pads.map(ready) }); }
+    set(settings) { super.set({ pads: settings.pads.map((pad) => ready(pad, settings.tune)) }); }
 
     // A voice plays its pad by the pad's id, so the pads can be moved while it sounds.
     partOf(settings, v) {

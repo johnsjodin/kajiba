@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const Recorded = require('../../src/engine/recorded.js');
-const { Drums, PAD } = require('../../src/engine/drums.js');
+const { Drums, DEFAULTS, PAD } = require('../../src/engine/drums.js');
 const { RATE, dB, tone, rms, peak, jump, play } = require('./listen.js');
 
 const wave = (n, at) => Float32Array.from({ length: n }, (_, i) => at(i));
@@ -13,7 +13,7 @@ function pad(id, more = {}) {
   for (const [key, value] of Object.entries(more)) out[key] = value && typeof value === 'object' ? { ...PAD[key], ...value } : value;
   return out;
 }
-const kit = (pads, sounds = []) => new Drums(RATE, new Map(sounds.map((sound, i) => [i + 1, Recorded.prepare(sound)])), { pads });
+const kit = (pads, sounds = []) => new Drums(RATE, new Map(sounds.map((sound, i) => [i + 1, Recorded.prepare(sound)])), { ...DEFAULTS, pads });
 // Plays hits, [seconds, the pad's place, strength], in blocks as the engine does. `changes` run between two blocks.
 function hear(drums, seconds, hits, changes = []) {
   const sends = { reverb: new Float64Array(Math.ceil(seconds * RATE) + 128), delay: new Float64Array(Math.ceil(seconds * RATE) + 128) };
@@ -52,6 +52,18 @@ test('the body has its tone, and a drop begins higher and falls to it', () => {
   assert.ok(crossings(0.001, 0.02) > 230 && Math.abs(crossings(0.3, 0.6) - 100) < 5, crossings(0.001, 0.02) + ' ' + crossings(0.3, 0.6));
   const tuned = hear(kit([pad(1, { tune: 12, synth: { ...BODY, tone: 200 } })]), 0.5, [[0, 0]]).left;
   assert.ok(tone(tuned, 400, 0.05 * RATE, 0.4 * RATE) > 0.1);
+});
+
+test('the tune of the kit is added to each pad\'s, calculated and recorded', () => {
+  const steady = { sr: RATE, chs: [wave(RATE, (i) => 0.5 * Math.sin((2 * Math.PI * 300 * i) / RATE))] };
+  const pads = [pad(1, { tune: -5, synth: { ...BODY, tone: 200 } }), pad(2, { source: 'sound', clip: { sound: 1 } })];
+  const drums = kit(pads, [steady]);
+  drums.set({ tune: 12, pads });
+  const { left } = hear(drums, 1, [[0, 0], [0.5, 1]]);
+  const first = left.subarray(0.1 * RATE, 0.3 * RATE), second = left.subarray(0.7 * RATE, 0.9 * RATE);
+  const up = 200 * 2 ** (7 / 12);
+  assert.ok(tone(first, up) > 20 * tone(first, 200), 'calculated');
+  assert.ok(tone(second, 600) > 20 * tone(second, 300), 'recorded');
 });
 
 test('noise and metal are only what is bright, have a fall of their own, and the click is short', () => {
@@ -133,7 +145,7 @@ test('a kit that is changed while it sounds does not click, and its pads can be 
   for (const drive of [0, 0.5]) {
     for (const change of changes) {
       const drums = kit([pad(1, { drive, synth: steady })]);
-      const { left, right } = hear(drums, 0.5, [[0, 0]], [[0.25, () => drums.set({ pads: [pad(1, { drive, synth: steady, ...change })] })]]);
+      const { left, right } = hear(drums, 0.5, [[0, 0]], [[0.25, () => drums.set({ ...DEFAULTS, pads: [pad(1, { drive, synth: steady, ...change })] })]]);
       // A click is a jump that is larger than the sound's own, before and after.
       for (const x of [left, right]) {
         const own = Math.max(jump(x, 0.1 * RATE, 0.24 * RATE), jump(x, 0.27 * RATE, 0.5 * RATE)), most = jump(x, 0.24 * RATE, 0.27 * RATE);
@@ -144,10 +156,10 @@ test('a kit that is changed while it sounds does not click, and its pads can be 
   // Moved: what sounds is still its own pad. Removed: it ends.
   const a = pad(1, { synth: { ...steady, tone: 300 } }), b = pad(2, { synth: { ...steady, tone: 900 } });
   const moved = kit([a, b]);
-  const { left } = hear(moved, 1, [[0, 0]], [[0.3, () => moved.set({ pads: [b, a] })]]);
+  const { left } = hear(moved, 1, [[0, 0]], [[0.3, () => moved.set({ ...DEFAULTS, pads: [b, a] })]]);
   assert.ok(tone(left, 300, 0.5 * RATE) > 0.1 && tone(left, 900, 0.5 * RATE) < 1e-3);
   const removed = kit([a, b]);
-  const gone = hear(removed, 1, [[0, 0], [0.5, 0]], [[0.3, () => removed.set({ pads: [b] })]]).left;
+  const gone = hear(removed, 1, [[0, 0], [0.5, 0]], [[0.3, () => removed.set({ ...DEFAULTS, pads: [b] })]]).left;
   assert.ok(jump(gone, 0.28 * RATE, 0.35 * RATE) < jump(gone, 0.1 * RATE, 0.2 * RATE) * 2, 'without a click');
   assert.ok(tone(gone, 300, 0.4 * RATE, 0.49 * RATE) < 1e-3 && tone(gone, 900, 0.6 * RATE) > 0.1, 'and its place is the next pad\'s');
 });

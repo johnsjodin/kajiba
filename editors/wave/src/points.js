@@ -1,0 +1,132 @@
+// When a recorded sound is edited, the places in it that the song has must follow: where each zone and pad starts
+// and ends in it, and where its loop is. An edit is a list of changes, one after the other, each of them
+//   { from, to, length }          that part became this long, evenly (0: it was removed)
+//   { from, to, reversed: true }  that part was turned round
+// in samples. A place that was in a removed part goes to the cut. What it played is not there any more, so it
+// is marked (`moved`) until one has looked at it. No browser APIs.
+(function (root) {
+  'use strict';
+
+  const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
+  const { zonesOf } = need('WaveParts', './parts.js');
+  const { padsOf } = need('WaveSong', './song.js');
+
+  // Where a place is after a part became another length. Beside what is put in, a start goes on after it and
+  // an end stays before it, so that what is played is the same. But a start of 0 is the sound's own.
+  function placeAfter(at, isEnd, { from, to, length }) {
+    if (!isEnd && at === 0) return 0;
+    if (at < from || (at === from && (isEnd || to > from))) return at;
+    if (at >= to) return at + length - (to - from);
+    return from + Math.round(((at - from) * length) / (to - from));
+  }
+  // Whether what it played just after a start, or just before an end, has been removed.
+  const isLost = (at, isEnd, { from, to, length }) => length === 0 && (isEnd ? at > from && at <= to : at >= from && at < to && at > 0);
+
+  // One change to a clip: { start, end (0: the sound's own end), loop }. `size` is how long the sound was.
+  function clipAfter(clip, change, size) {
+    const { from, to } = change, loop = clip.loop || { start: 0, end: 0 };
+    const end = clip.end || size, loopEnd = loop.end || end;
+    let places, lost = false;
+    if (change.reversed) {
+      const turned = (at) => from + to - at;
+      if (clip.start >= from && end <= to) {
+        places = [turned(end), turned(clip.start), turned(loopEnd), turned(loop.start)];
+      } else {
+        places = [clip.start, end, loop.start, loopEnd];
+        // It is as it was when all of the part that was turned is in what it plays, and its loop too, or none of it.
+        const across = (low, high) => from < high && to > low && (from < low || to > high);
+        lost = across(clip.start, end) || (!!loop.on && across(loop.start, loopEnd));
+      }
+    } else {
+      const given = [clip.start, end, loop.start, loopEnd];
+      places = given.map((at, i) => placeAfter(at, i % 2 === 1, change));
+      const own = [false, clip.end === 0, false, loop.end === 0]; // they are wherever the sound or the part ends
+      lost = given.some((at, i) => !own[i] && isLost(at, i % 2 === 1, change) && (i < 2 || loop.on)) || places[1] <= places[0];
+    }
+    const after = size + (change.reversed ? 0 : change.length - (to - from));
+    const [start, stop, loopStart, loopStop] = places;
+    // An end of 0 is the sound's (or the part's) own. Turned round, it may not be there any more.
+    const stays = (place, last) => !change.reversed || place >= last;
+    return {
+      clip: {
+        ...clip,
+        start: Math.min(start, Math.max(0, after - 1)),
+        end: clip.end === 0 && stays(stop, after) ? 0 : Math.max(1, Math.min(stop, after)),
+        ...(clip.loop ? { loop: { ...loop, start: loopStart, end: loop.end === 0 && stays(loopStop, stop) ? 0 : Math.max(1, loopStop) } } : {}),
+      },
+      lost,
+      size: after,
+    };
+  }
+
+  // A clip after a whole edit, and whether any of its places was lost.
+  function follow(clip, changes, size) {
+    let now = { clip, size }, lost = false;
+    for (const change of changes) {
+      now = clipAfter(now.clip, change, now.size);
+      lost = lost || now.lost;
+    }
+    return { clip: now.clip, lost };
+  }
+
+  const PLACES = ['start', 'end'];
+  const same = (a, b) => PLACES.every((name) => a[name] === b[name]) && (!a.loop || PLACES.every((name) => a.loop[name] === b.loop[name]));
+
+  function trackAfter(track, sound, changes, size) {
+    let any = false;
+    const part = (one, clipOf, withClip) => {
+      const clip = clipOf(one);
+      if (clip.sound !== sound) return one;
+      const out = follow(clip, changes, size);
+      if (!out.lost && same(out.clip, clip)) return one;
+      any = true;
+      return { ...withClip(one, out.clip), moved: one.moved || out.lost };
+    };
+    const { instrument } = track;
+    const zones = zonesOf(track).map((zone) => part(zone, (one) => one, (one, clip) => clip));
+    const pads = padsOf(track).map((pad) => part(pad, (one) => one.clip, (one, clip) => ({ ...one, clip })));
+    if (!any) return track;
+    return { ...track, instrument: zones.length ? { ...instrument, sampler: { ...instrument.sampler, zones } } : { ...instrument, drums: { ...instrument.drums, pads } } };
+  }
+
+  // The edit the other way: how the places go back when it is undone.
+  const turned = (changes) => changes.slice().reverse().map((change) => (change.reversed ? change : { from: change.from, to: change.from + change.length, length: change.to - change.from }));
+
+  // What one edit of a sound (its id, what was done and how long it was) does to songs: { forward, back }, each
+  // given a song and giving the one it becomes. Undo keeps many songs, and what they share is still shared
+  // afterwards. Going back gives the very songs and tracks one came from, unless they have been changed
+  // since: then no place is lost, and a song that was saved is again.
+  function link(sound, changes, size) {
+    const after = changes.reduce((sum, change) => sum + (change.reversed ? 0 : change.length - (change.to - change.from)), size);
+    const way = (how, from) => ({ how, from, tracks: new WeakMap(), songs: new WeakMap() });
+    const there = way(changes, size), home = way(turned(changes), after);
+    const turn = (mine, others) => (song) => {
+      if (mine.songs.has(song)) return mine.songs.get(song);
+      const tracks = song.tracks.map((track) => {
+        if (!mine.tracks.has(track)) {
+          const out = trackAfter(track, sound, mine.how, mine.from);
+          mine.tracks.set(track, out);
+          if (out !== track) others.tracks.set(out, track);
+        }
+        return mine.tracks.get(track);
+      });
+      const out = tracks.every((track, i) => track === song.tracks[i]) ? song : { ...song, tracks };
+      mine.songs.set(song, out);
+      if (out !== song) others.songs.set(out, song);
+      return out;
+    };
+    return { forward: turn(there, home), back: turn(home, there) };
+  }
+
+  // What the tools in Edit do to a part of a sound that became another: `length` is how long it is now.
+  const stretched = (from, to, length) => (length === to - from ? [] : [{ from, to, length }]);
+  const removed = (from, to) => (to > from ? [{ from, to, length: 0 }] : []);
+  const added = (at, length) => [{ from: at, to: at, length }];
+  const reversed = (from, to) => [{ from, to, reversed: true }];
+  // Only a part is kept, of a sound (or of a part from `first` to `last`).
+  const kept = (from, to, first, last) => [...removed(to, last), ...removed(first, from)];
+
+  const api = { follow, link, stretched, removed, added, reversed, kept };
+  root.WavePoints = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

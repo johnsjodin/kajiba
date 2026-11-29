@@ -204,6 +204,106 @@ test('patterns: a new one, a copy that changes on its own, and one that goes lea
   assert.throws(() => Song.setNotes(one, 2, 1, Array(5001).fill(note(0))), /5000 notes/);
 });
 
+// The example with a drum kit, its id, and its pads' ids by their names.
+function withKit() {
+  const { song, id } = Song.addTrack(example(), 'drums');
+  const pads = Song.padsOf(Song.trackOf(song, id));
+  return { song: frozen(song), id, ids: Object.fromEntries(pads.map((pad) => [pad.name, pad.id])) };
+}
+
+test('a new drum track has the starter kit, and it is read back as it was and heard', () => {
+  const { song, id, ids } = withKit();
+  const track = Song.trackOf(song, id), pads = Song.padsOf(track);
+  assert.deepEqual([track.name, track.kind, pads.length], ['Drums', 'drums', 10]);
+  assert.equal(new Set([...Object.values(ids), ...song.tracks.map((t) => t.id), ...song.patterns.map((p) => p.id)]).size, 10 + 3 + 2);
+  assert.ok(song.nextId > Math.max(...Object.values(ids)));
+  const hits = frozen(Song.setNotes(song, 2, id, [note(0, 0), note(480, 3, { repeat: 4 })]));
+  assert.deepEqual(hits.patterns[0].hits[id].map((hit) => [hit.start, hit.pad, hit.key]), [[0, ids.Kick, undefined], [480, ids.Hat, undefined]]);
+  assert.deepEqual(Song.read(saved(hits)), hits);
+  const { left } = render({ ...hits, tracks: hits.tracks.map((t) => ({ ...t, mix: { ...t.mix, solo: t.id === id } })), order: [2] });
+  assert.ok(peak(left) > 0.1 && peak(left) < 0.9, String(peak(left)));
+});
+
+test('hits are shown as notes whose key is the pad\'s place, the same ones until something changes', () => {
+  const { song, id } = withKit();
+  const list = frozen([note(0, 0), note(480, 3)]);
+  const one = frozen(Song.setNotes(song, 2, id, list));
+  assert.equal(Song.notesOf(one, 2, id), list, 'the notes that were set are the ones one gets');
+  const opened = Song.read(saved(one));
+  assert.deepEqual(Song.notesOf(opened, 2, id), list);
+  assert.equal(Song.notesOf(opened, 2, id), Song.notesOf(opened, 2, id));
+  const tuned = Song.changePad(one, id, one.patterns[0].hits[id][0].pad, () => ({ tune: 3 }));
+  assert.equal(Song.notesOf(tuned, 2, id), list, 'also when a pad has been changed');
+  assert.deepEqual(Song.notesOf(one, 2, 1), one.patterns[0].notes[1]);
+  assert.deepEqual(Song.notesOf(one, 6, id), []);
+});
+
+test('pads can be moved, renamed, copied, added and removed, and their hits follow them', () => {
+  const { song, id, ids } = withKit();
+  const base = frozen(Song.setNotes(Song.setNotes(song, 2, id, [note(0, 0), note(480, 3)]), 6, id, [note(0, 3)]));
+  const names = (s) => Song.padsOf(Song.trackOf(s, id)).map((pad) => pad.name);
+  const keys = (s, pattern = 2) => Song.notesOf(s, pattern, id).map(({ key }) => key);
+
+  const moved = frozen(Song.movePad(base, id, ids.Hat, 0));
+  assert.deepEqual(names(moved).slice(0, 4), ['Hat', 'Kick', 'Snare', 'Ghost']);
+  assert.deepEqual([keys(moved), keys(moved, 6), keys(base)], [[1, 0], [0], [0, 3]]);
+  assert.equal(moved.patterns, base.patterns);
+  assert.deepEqual(scoreOf({ ...moved, order: [2] }).rows.filter((_, i) => i % 7 === 3).sort().join(), '0,1,60,72,72,72');
+
+  const renamed = Song.changePad(base, id, ids.Hat, () => ({ name: 'Tss' }));
+  assert.deepEqual([names(renamed)[3], keys(renamed)], ['Tss', [0, 3]]);
+
+  const copied = Song.addPad(base, id, ids.Kick, true), added = Song.addPad(copied.song, id, ids.Kick), last = Song.addPad(added.song, id);
+  assert.deepEqual(names(last.song).slice(0, 4), ['Kick', 'Pad', 'Kick 2', 'Snare']);
+  assert.equal(names(last.song)[12], 'Pad 2');
+  assert.deepEqual(keys(last.song), [0, 5]);
+  assert.equal(new Set(Song.padsOf(Song.trackOf(last.song, id)).map((pad) => pad.id)).size, 13);
+  assert.deepEqual(Song.read(saved(last.song)), last.song);
+
+  const removed = frozen(Song.removePad(base, id, ids.Hat));
+  assert.deepEqual([names(removed).length, keys(removed), removed.patterns[1].hits], [9, [0], {}]);
+  assert.deepEqual(Song.read(saved(removed)), removed);
+  let few = base;
+  for (const pad of Object.values(ids)) few = Song.removePad(few, id, pad);
+  assert.deepEqual([names(few), Song.removePad(few, id, ids['Tom low']) === few], [['Tom low'], true]);
+  let many = base;
+  while (names(many).length < 64) many = Song.addPad(many, id).song;
+  assert.throws(() => Song.addPad(many, id), /64 sounds/);
+  assert.deepEqual(Song.read(saved(many)), many);
+});
+
+test('a kit from a file: names, hits on pads that are not there, no pads, and ids that must be new', () => {
+  const { song, id, ids } = withKit();
+  const data = saved(Song.setNotes(song, 2, id, [note(0, 0), note(480, 3)]));
+  const pads = data.tracks[2].instrument.drums.pads;
+  pads[0].name = 5;
+  pads[1].name = ' Crack ';
+  pads[1].moved = true;
+  pads[2].moved = 'x';
+  pads[2].extra = 1;
+  data.patterns[0].hits[id].push({ start: 0, length: 1, pad: 999 }, { start: 0, length: 1 });
+  const opened = Song.read(data), read = Song.padsOf(Song.trackOf(opened, id));
+  assert.deepEqual(read.slice(0, 3).map(({ name, moved, extra }) => [name, moved, extra]), [['Pad 1', false, undefined], ['Crack', true, undefined], ['Ghost', false, undefined]]);
+  assert.equal(opened.patterns[0].hits[id].length, 2);
+
+  data.tracks[2].instrument.drums.pads = [];
+  const empty = Song.read(data), [only] = Song.padsOf(Song.trackOf(empty, id));
+  assert.deepEqual([only.name, only.id, empty.nextId, empty.patterns[0].hits], ['Pad 1', song.nextId, song.nextId + 1, {}]);
+  assert.deepEqual(Song.read(saved(empty)), empty);
+
+  // A pad with the highest id there is: everything gets a new one, and the hits still play the same pads.
+  const high = saved(Song.setNotes(song, 2, id, [note(0, 0), note(480, 3)]));
+  high.tracks[2].instrument.drums.pads[3].id = 1e9;
+  high.patterns[0].hits[id][1].pad = 1e9;
+  const low = Song.read(high), [kick, hat] = [0, 3].map((i) => Song.padsOf(low.tracks[2])[i]);
+  assert.deepEqual([kick.name, hat.name], ['Kick', 'Hat']);
+  assert.deepEqual(Object.values(low.patterns[0].hits)[0].map((hit) => hit.pad), [kick.id, hat.id]);
+  assert.ok(low.nextId < 100 && hat.id !== ids.Hat + 1e8);
+  assert.deepEqual(Song.read(saved(low)), low);
+  assert.throws(() => Song.addTrack({ ...song, nextId: 1e9 - 5 }, 'drums'), /Save the song and open it again/);
+  assert.equal(Song.addTrack({ ...song, nextId: 1e9 - 5 }, 'sampler').id, 1e9 - 5);
+});
+
 test('a change leaves what it does not touch as the same object', () => {
   const song = example(), changed = Song.setNotes(song, 2, 1, [note(5)]);
   assert.equal(changed.tracks, song.tracks);

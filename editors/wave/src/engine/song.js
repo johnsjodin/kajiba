@@ -10,7 +10,7 @@
   const { DEFAULTS: SYNTH, MAX_UNISON } = need('EngineSynth', './synth.js');
   const EngineRecorded = need('EngineRecorded', './recorded.js');
   const { DEFAULTS: SAMPLER, ZONE } = need('EngineSampler', './sampler.js');
-  const { PAD } = need('EngineDrums', './drums.js');
+  const { DEFAULTS: DRUMS, PAD } = need('EngineDrums', './drums.js');
   const { DEFAULTS: FORMANT, VOWELS } = need('EngineFormant', './formant.js');
   const { DEFAULTS: LFO, SHAPES, REACH } = need('EngineLfo', './lfo.js');
   const { DEFAULTS: EFFECTS } = need('EngineEffects', './effects.js');
@@ -42,6 +42,7 @@
       sound: PLACE, low: [0, 127], high: [0, 127], root: [0, 127], tune: [-100, 100], level: [0, 1], start: PLACE, end: PLACE,
       loop: { start: PLACE, end: PLACE, fade: PLACE },
     },
+    drums: { tune: [-24, 24] },
     pad: {
       source: ['synth', 'sound'], choke: [0, 16], tune: [-48, 48], drive: [0, 1], volume: [-60, 12], pan: [-1, 1],
       clip: { sound: PLACE, start: PLACE, end: PLACE },
@@ -137,6 +138,7 @@
     const pads = listOf(own(data, 'pads')), ids = new Set();
     if (pads.length > MOST.pads) throw new Error('A drum kit can have ' + MOST.pads + ' pads.');
     return {
+      ...group(data, DRUMS, RANGES.drums),
       pads: pads.map((given) => {
         const id = idOf(given, ids, 'pads'), pad = whole(group(given, PAD, RANGES.pad), ['choke']);
         whole(pad.clip, ['sound', 'start', 'end']);
