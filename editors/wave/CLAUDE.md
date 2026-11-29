@@ -45,7 +45,8 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   låten är, och det man spelar in), `knobs.js` (reglagens skala och text, samma överallt), `controls.js` (**alla instrumentens reglage i en tabell**, med id:n som aldrig
   ändras eftersom automationen använder dem), `curves.js` (bilderna av vad motorn gör, testade mot motorn), `factory.js` (Waves egna
   förinställningar) `presets.js` (`WavePresets`: läsa, ladda, spara och om spåret ändrats sedan dess), `automation.js` (kurvorna i låten och deras punkter), `effects.js` (**remsorna och alla
-  effekter i en tabell**), `pictures.js` (effekternas bilder, testade mot motorn) och `rendering.js` (vad Render gör). En låt ändras aldrig på plats:
+  effekter i en tabell**), `pictures.js` (effekternas bilder, testade mot motorn), `rendering.js` (vad Render gör), `packing.js` (Make sample, Merge, Update
+  och Unpack), `fingerprint.js` (när något har ändrats) och `chop.js` (anslagen, skivorna och beatet). En låt ändras aldrig på plats:
   det som inte ändrats är samma objekt, och ångra, `changes` och "osparat" bygger på det.
 - **Sidans egen kod** rör DOM:en när den laddas och går inte att ladda i node, så **en regel där är otestad**.
   Filerna delar det andra behöver genom `WaveApp`: överst tar en fil det den behöver ur filerna före, sist lägger den
@@ -54,15 +55,15 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
     statusraden, menyerna, det alla använder (`showItems` gör rader en gång och ändrar dem sedan, så att inget
     flyttar sig). `src/shell/modes.js`: lägena. `src/shell/rows.js`: listornas rader (val, pilar, drag).
     `src/shell/pick.js`: en knapp med en lista att lägga till från (**aldrig en `<select>` som gör något direkt**: där väljer varje pil).
-    `src/shell/projects.js`: spara och öppna projekt.
+    `src/shell/job.js`: ett jobb med framsteg och avbrott (`runJob`, för Render, Make sample och Merge). `src/shell/projects.js`: spara och öppna projekt.
   - `src/edit/`: Edit. `doc.js` (ljudet, historiken, hur en ändring görs), `screen.js` (vågformen, vyn, musen),
     `player.js` (uppspelning, Preview), `files.js` (öppna, exportera), `controls.js` (`updateUi`), `tools.js`
     (verktygen), `split.js`, `tabs.js` (ljudens flikar, Duplicate).
   - `src/compose/`: Compose. `store.js` (låten och dess ångra), `player.js` (uppspelning och toner för hand),
     `record.js` (pianot och inspelning), `lists.js`, `fields.js`, `lanes.js` (banhuvudena, och `showCompose`),
-    `grid.js` (bilden), `curve.js` (automationsbanan), `mouse.js`, `commands.js` (tangenterna, notrutan).
+    `grid.js` (bilden), `curve.js` (automationsbanan), `pack.js` (Make sample och Merge), `mouse.js`, `commands.js` (tangenterna, notrutan).
   - `src/sound/`: Sound. `controls.js` (knoppar, reglage, val och bilder att dra i), `source.js` (ett inspelat ljud: vilket, vågen
-    och linjerna, samplerns zoner), `cards.js` (korten för varje instrument), `mode.js` (kitets lista, tangenterna längst ned, och vad som visas), `presets.js` (listan till vänster och menyn Preset).
+    och linjerna, samplerns zoner), `cards.js` (korten för varje instrument), `slices.js` (Chop), `mode.js` (kitets lista, tangenterna längst ned, och vad som visas), `presets.js` (listan till vänster och menyn Preset).
   - `src/mix/`: Mix. `chain.js` (listan med effekter, också i Sound), `strips.js` (remsorna, mätarna och vad som visas), `effect.js` (den valda effekten),
     `render.js` (Render, och `updateCompose`).
   - `src/app.js`: skalet, sist: menyernas knappar, tangenterna, starten. `window.AudioEditor` finns för prov (`setDoc(chs, sr, name)` laddar
@@ -134,6 +135,12 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   minne i en remsa måste klara det: testet skickar samma låt före varje block och kräver samma sampel.
 - **Ett test med kurvor använder en kontrollerad låt** (`soundOf`), annars finns inte inställningarna och kurvorna gör inget (`targetOf`).
 - **En kurva hör till ett reglages id.** Allt som kan ha en kurva har ett reglage (`tests/controls.test.js`). Punkter efter mönstrets slut sparas men räknas aldrig (`playedOf`). Det som tar bort en trumma, en effekt eller ett spår går genom `pruned` (`automation.js`), och en renumrering genom `renamed`.
+- **Originalen bakom Make sample och Merge** är spår i `song.hidden`, och deras noter, slag och kurvor ligger kvar i mönstren. Motorn får dem aldrig. Det som gäller *alla* spår
+  (id:n, ljud som används, gränser, platser som följer med en redigering) går genom `everyTrack`, och det som tar bort spår genom `withoutTracks`.
+- **Ett ljud som Wave har gjort** (`made: true` i `settle`) finns bara så länge låten spelar det eller när det är ändrat i Edit. Vad som gör ett spår för gammalt avgör `printOfJob`: något
+  nytt som hörs i ett gjort ljud ska in där.
+- **Chop är bara på sidan** tills trummorna görs. Den öppna vyn tar pianots tangenter (`chopKey`, `chopPage`), och ett drag gäller linjerna som fanns när det började.
+- **Ett nytt klassnamn söks först i alla filer:** `.cut` fanns redan, så Chops linjer ritades över hela Wave, och inget test såg det.
 - **En rapport från motorn säger vad den gäller** (`turn` för Play, `choice` för den effekt som bevakas). Det som gäller något äldre visas inte.
 - **Medan det spelar visas bara det som ändras** (`drawCompose`: i Compose bilden, i Sound `showPlayed`), aldrig alla reglage. Ett minne av
   vad som visas skrivs där det ritas, som all visning går genom, annars hoppas en ritning över.
@@ -281,7 +288,7 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
 - `tests/wave.e2e.test.js` startar den riktiga appen (`launch()` ur `tests/helpers/app.js`, sedan
   `page.click('#open-wave')`), laddar ett ljud med `window.AudioEditor.setDoc(...)`, trycker tangenter
   och läser `AudioEditor.state`.
-- `tests/compose.e2e.test.js`, `drums.e2e.test.js`, `sound.e2e.test.js`, `sound-use.e2e.test.js`, `automation.e2e.test.js`, `mix.e2e.test.js` och `mix-use.e2e.test.js` provar lägena med riktig mus och riktiga tangenter
+- `tests/compose.e2e.test.js`, `drums.e2e.test.js`, `sound.e2e.test.js`, `sound-use.e2e.test.js`, `automation.e2e.test.js`, `mix.e2e.test.js`, `mix-use.e2e.test.js`, `pack.e2e.test.js` och `chop.e2e.test.js` (beatet i `tests/beat.js`) provar lägena med riktig mus och riktiga tangenter
   (hjälpen i `tests/compose-page.js`, `sound-page.js` och `mix-page.js`). Förinställningarna har `presets.e2e.test.js` och `presets-use.e2e.test.js` (hjälpen i `tests/preset-page.js`), i testappens egen inställningsmapp. Efter ett musklick släpps fokus en tick senare: vänta med `now()`. `spot(tangent, tick)` ger platsen
   på sidan, `window.WaveApp` läser låten (`song()`, `notes()`, `at()`). Vänta på det som ska hända, aldrig på antal
   bildrutor: Johns skärm ritar 165 i sekunden. Testappar är tysta.
