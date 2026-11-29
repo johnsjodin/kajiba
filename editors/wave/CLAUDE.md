@@ -76,6 +76,8 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
     går aldrig över ±1, vad låten än säger (`worklet.js`, `tests/engine/safe.test.js`).
   - **Allt som sparar sin egen utsignal går genom `calm()`**, annars blir tystnad dyrare än ljud (`tests/engine/tiny.js`).
   - **Det som ändras medan det spelar går jämnt** (`Ramp`, `Svf`), annars klickar det.
+  - **Automation** (`automation.js`, kurvor i mönstret): id:t är vägen i spåret. `strip.js` binder kurvorna, flyttar dem en gång per block och nollställer dem vid
+    Play. Det rösterna spelar växlar mellan två färdiga kopior, så inget skapas medan den spelar. En effekt rör sig högst `LEAP` per block.
   - **Mät i appen, aldrig bara i node:** en syntändring var lika snabb i node men 2,6 gånger långsammare i appen.
     `node tools/engine-load.js` i Kajibas rot efter varje ändring i motorn (värsta låtarna på högst 50 % av realtid).
   - **En ändring som inte ska höras ändrar inget sampel:** `node tools/engine-prints.js save` före och `check` efter.
@@ -104,7 +106,7 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
 - **Bara `store.js` (och `player.js` medan det spelar) ändrar `work.at`, och bara `store.js` `work.song`.**
   `changeSong` och `changeNotes` är ett ångra-steg var. Det som pågår (drag, reglage, skrivande, inspelning) är
   `tryChange` med samma nyckel (annars etiketten), ett steg vid `keepChange` och inget vid `dropChange`. Det som kan fortsätta strax (hjulet, första klicket
-  i ett dubbelklick) sparas med `keepSoon`, aldrig med en egen timer. Varje del av ett drag räknas från
+  i ett dubbelklick) sparas med `keepSoon`, aldrig med en egen timer (den sparar aldrig det som musen håller). Varje del av ett drag räknas från
   noterna som de var när det började. **Allt som pågår hör till noterna, mönstret och
   spåret där det började**, så `finish()` avslutar det (och behåller det) innan något av dem ändras: i varje ändring, vid
   ångra och spara, när man går till ett annat mönster eller spår, och när låten gör det medan den spelar. Nytt som pågår en
@@ -123,6 +125,9 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   Crossfade), så att hjul, tangenter, dubbelklick, Escape och skrivna värden fungerar likadant, och heter något eget (`fullName`).
 - **Medan det spelar visas bara det som ändras** (`drawCompose`: i Compose bilden, i Sound `showPlayed`), aldrig alla reglage. Ett minne av
   vad som visas skrivs där det ritas, som all visning går genom, annars hoppas en ritning över.
+- **Ljud som kommer med en förinställning** (`work.brought`) finns bland ljuden bara så länge låten spelar dem, och kommer tillbaka med samma id
+  (`WaveSounds.settle`). `settleSounds()` går efter varje ändring av låten och när ett ljud visas i Edit. Lägg aldrig till sådana utan att registrera dem.
+- **Om två ljud är samma** avgör `WAV.isSame` (som 16-bitars filer), aldrig de exakta samplen.
 - **En ny förinställning** läggs i `factory.js`. Testerna visar om en inställning inte finns, och håller ljudstyrkan (LUFS, örats viktning) och kitens
   nivåer. Att ladda en ändrar aldrig noter eller slag, och inget slag försvinner.
 - **En samplers tangenter** delas ut efter grundtonerna tills man själv valt From eller to (`isSpread` i `parts.js`).
@@ -146,7 +151,8 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   spelar ritas bilden varje bildruta, så där får inget räkna om hela låten (`reachOf` minns, banorna räknas om
   bara när något de beror på ändras). Breda banan visar alltid alla sina noter, och medan en not dras står banorna stilla.
 - **I Compose och Sound släpper en knapp, ett reglage eller en knopp fokus efter ett musklick** (`letsGo`), så att Enter, Delete och Page Up
-  gäller noterna och pianot.
+  gäller noterna och pianot. En rad i Sounds listor behåller det när klicket var i listan, så att pilarna fortsätter därifrån. I Sound går fokus från en
+  meny dit det var (med musen: till sidan), aldrig till rubriken, om man inte kom dit med Tab (`leaveMenu`).
 - **Många ljud:** Open file, drop och Generate utan ljud lägger till ett ljud, sist, i en egen flik; inget ersätts. Varje
   ljud har sin egen ångra-historik, markering och vy. Krysset tar ljudet ur listan (frågar vid osparat) och raderar
   aldrig en fil. Ett id används aldrig igen.
@@ -263,7 +269,7 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   `page.click('#open-wave')`), laddar ett ljud med `window.AudioEditor.setDoc(...)`, trycker tangenter
   och läser `AudioEditor.state`.
 - `tests/compose.e2e.test.js`, `drums.e2e.test.js`, `sound.e2e.test.js` och `sound-use.e2e.test.js` provar lägena med riktig mus och riktiga tangenter
-  (hjälpen i `tests/compose-page.js` och `tests/sound-page.js`). Förinställningarna har `presets.e2e.test.js`, i testappens egen inställningsmapp. Efter ett musklick släpps fokus en tick senare: vänta med `now()`. `spot(tangent, tick)` ger platsen
+  (hjälpen i `tests/compose-page.js` och `tests/sound-page.js`). Förinställningarna har `presets.e2e.test.js` och `presets-use.e2e.test.js` (hjälpen i `tests/preset-page.js`), i testappens egen inställningsmapp. Efter ett musklick släpps fokus en tick senare: vänta med `now()`. `spot(tangent, tick)` ger platsen
   på sidan, `window.WaveApp` läser låten (`song()`, `notes()`, `at()`). Vänta på det som ska hända, aldrig på antal
   bildrutor: Johns skärm ritar 165 i sekunden. Testappar är tysta.
 - `tests/project.e2e.test.js` provar filer och projekt i appen: en egen projektmapp i temp, dialogerna

@@ -8,7 +8,8 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
 ## Var saker bor
 
 - `main/`: huvudprocessen. `main.js` (fönstret, `kajiba://`, vakterna), `paths.js` (vilken fil en
-  adress serverar; ren, testad), `presets.js` (Waves egna förinställningar i inställningsmappen; en sida når dem bara med sort och namn).
+  adress serverar; ren, testad), `presets.js` (Waves egna förinställningar i inställningsmappen; en sida når dem bara med sort och namn. Den nya har ett synligt namn innan den
+  gamla hamnar i papperskorgen, och inget ersätts som sidan inte visste om).
   Ett namn från en sida kontrolleras med `Files.isSafeName`, aldrig genom att jämföra med `safeName` (`safeName(null)` är `null`).
 - `launcher/`: startsidan.
 - `editors/cut`, `editors/bloom`, `editors/wave`: editorerna, flyttade hit med historiken från
@@ -90,6 +91,8 @@ har bara det som är dess eget.
   System Access; `<input type=file>` bara i Blooms Many files. Inget skrivs över: ett taget namn får
   en siffra (`main/files.js`).
 - **Export** i ett projekt utan dialog (`projects.export`), utan projekt med `files.saveAs`.
+- **En fil går till sidan som text, aldrig som ett objekt** (ett stort objekt genom IPC och `contextBridge` fryser sidan i upp till 25 s). `project.json` läses bara med
+  `KajibaProject.load(namn, editor)`.
 - **Spara i ett annat projekt som redan har editorns arbete frågar först** (`Session.asksBeforeReplace`),
   i sidans ruta (`KajibaProject.askReplace`), aldrig en systemdialog.
 - **Ångra och gör om över Open project tar med projektet** (`shared/session.js`: `wayBack`/`projectAfter`
@@ -110,6 +113,7 @@ har bara det som är dess eget.
 - **Ett test ställer in fönstret med `sizePage`** (`tests/helpers/app.js`), som också kontrollerar storleken: `setContentSize` gav
   1722 × 950 när testet bad om 1707 × 912.
 - **Ett exempel i hjälpen provas i appen klick för klick** innan det skrivs (2026-11-29: Composes exempel gick inte att bygga).
+- **En knapp som sparar eller tar bort gör `busy` till falskt först när listan är läst om**, annars gör ett andra Enter det en gång till.
 - **En meny som börjar med en ruta** får `data-focus="<rutans id>"`: rutan får fokus med texten markerad. Annars går Alt+bokstav till
   första kommandot, som aldrig får vara en borttagning.
 - **Ingen panel eller verktygskolumn får behöva rullas** i Johns fönster (1707 × 912; John,
