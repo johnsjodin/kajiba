@@ -183,7 +183,7 @@
   let shown = '';
   function seen() {
     const { key, firstPad, zone } = at();
-    return JSON.stringify([track().id, state.octave, state.piano, firstPad, key, zone, ...lit()]);
+    return JSON.stringify([track().id, state.octave, state.piano, firstPad, key, zone, App.isChopping(), ...lit()]);
   }
   function showPlayed() {
     if (seen() !== shown) showPlaying();
@@ -191,18 +191,19 @@
 
   function showPlaying() {
     shown = seen();
-    const kit = isKit();
+    const kit = isKit(), chopping = App.isChopping();
     keys.hidden = kit;
-    tiles.hidden = !kit;
-    const many = padsOf().length > KEYS ? '. Page Up and Page Down go on to the others' : '', sampler = track().kind === 'sampler';
+    tiles.hidden = !kit || chopping;
+    $('chop-tiles').hidden = !chopping;
+    const many = (chopping ? App.chopCount() : padsOf().length) > KEYS ? '. Page Up and Page Down go on to the others' : '', sampler = track().kind === 'sampler';
     titled($('btn-keys-lower'), kit ? 'The drums before these (PageDown)' : 'One octave lower (PageDown)');
     titled($('btn-keys-higher'), kit ? 'The drums after these (PageUp)' : 'One octave higher (PageUp)');
     for (const id of ['btn-keys-lower', 'btn-keys-higher']) $(id).disabled = state.busy || (kit && !many);
     titled(keys, 'Click a key to hear it, and drag over the others' + (sampler ? '. The line above the keys shows which of them play the chosen sound, and the mark on it is the root' : ''));
     write($('sound-keys-text'), !state.piano ? 'Play with the keyboard is off. Use the mouse here.'
-      : kit ? 'The kit\'s drums, in order, on the same keys as the piano' + many : `Z to M play octave ${state.octave}, and Q to P the next one. Page Up and Page Down change octave`);
-    if (kit) showTiles();
-    else drawPiano();
+      : kit ? (chopping ? 'The slices' : 'The kit\'s drums') + ', in order, on the same keys as the piano' + many : `Z to M play octave ${state.octave}, and Q to P the next one. Page Up and Page Down change octave`);
+    if (kit && !chopping) showTiles();
+    else if (!kit) drawPiano();
   }
   new ResizeObserver(() => { if (state.mode === 'sound') drawPiano(); }).observe(keys);
 
@@ -240,7 +241,7 @@
     $('pads').hidden = !kit;
     showTrack();
     App.showPresets();
-    showCards(kind);
+    if (!App.showChop()) showCards(kind);
     if (kit) {
       showItems(list, padsOf(), padRow, showPad);
       reveal(list, pad().id);
@@ -255,7 +256,7 @@
 
   // Takes back what is being turned, or else silences everything.
   function escapeSound() {
-    if (!endTurn(false) && !dropSlide()) silence();
+    if (!endTurn(false) && !dropSlide() && !App.closeChop()) silence();
   }
 
   Object.assign(App, { showInstrument, showPlayed, escapeSound });

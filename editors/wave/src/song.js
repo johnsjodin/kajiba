@@ -458,7 +458,7 @@
 
   const api = {
     FORMAT, VERSION, ENGINE, COLOURS, KINDS, LONGEST, LONGEST_NAME, MOST_HIDDEN, MOST_NOTES, freeName, blank, read,
-    isSame, within, allWithin, everyTrack, withoutTracks, patternTicks, trackOf, patternOf, changeTrack, changePattern, addTrack, removeTrack, moveTrack, moved, isDrums, padsOf, roomForPads, newId, readInstrument, readEffects, changePads, changePad, addPad, removePad, movePad, addPattern, removePattern, setOrder, notesOf, setNotes, changes, droppedAt, fewNames, silent, text,
+    isSame, within, allWithin, everyTrack, withoutTracks, patternTicks, trackOf, patternOf, changeTrack, changePattern, addTrack, removeTrack, moveTrack, moved, isDrums, padsOf, roomForPads, newId, readInstrument, readEffects, newPad, changePads, changePad, addPad, removePad, movePad, addPattern, removePattern, setOrder, notesOf, setNotes, changes, droppedAt, fewNames, silent, text,
   };
   root.WaveSong = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

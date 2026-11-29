@@ -103,6 +103,7 @@
 
   // Stops, and silences what is ringing too.
   function silence() {
+    App.quietChop();
     stopSong();
     releaseAll();
     live.silence();

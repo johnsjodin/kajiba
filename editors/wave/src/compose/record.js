@@ -118,6 +118,7 @@
   // ---------- the piano ----------
 
   function keyDown(code) {
+    if (App.chopKey(WaveTyping.stepOf(code))) return;
     const place = WaveTyping.stepOf(code), key = isKit() ? WaveTyping.padFor(code, at().firstPad, WaveSong.padsOf(track()).length) : WaveTyping.keyFor(code, state.octave);
     if (key === null) return;
     const tick = take ? heardTick() : null;

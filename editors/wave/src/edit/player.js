@@ -134,5 +134,5 @@
 
   $('btn-to-start').addEventListener('click', toStart);
 
-  Object.assign(App, { getCtx, listenGain, playheadSample, forgetBuffer, stop, play, playSound, preview, toStart });
+  Object.assign(App, { getCtx, listenGain, bufferOf, playheadSample, forgetBuffer, stop, play, playSound, preview, toStart });
 })();

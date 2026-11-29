@@ -116,6 +116,7 @@
 
   function setOctave(way) {
     App.releaseKeys();
+    if (App.chopPage(way)) return;
     if (isKit()) {
       const pads = padIds().length, { firstPad } = at(), next = WaveTyping.firstNext(firstPad, way, pads);
       setStatus(next === firstPad ? 'The keys from Z already play ' + (way > 0 ? 'the last' : 'the first') + ' drums of this kit' : 'Z now plays ' + keyName(next) + ', and the keys after it the drums after that');

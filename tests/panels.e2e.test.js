@@ -57,6 +57,20 @@ const compose = (page, name, mode, kind) => page.evaluate(([long, shown, instrum
   });
   if (instrument) App.visit({ track: App.song().tracks.find((t) => t.kind === instrument).id });
 }, [name, mode, kind]);
+// What is opened in them.
+const OPENED = {
+  merge: (page) => page.click('#btn-merge'),
+  // As many slices as there can be, of a sound with a long name.
+  async chop(page) {
+    await load.wave(page);
+    await page.keyboard.press('F4');
+    await page.click('#btn-chop');
+    await page.click('#chop-parts');
+    await page.fill('#chop-count', '64');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('#chop-slots .slice:nth-child(64)');
+  },
+};
 const READY = { bloom: 'ImageEditor', cut: 'VideoEditor', wave: 'AudioEditor' };
 
 test('no panel needs scrolling and the header is one row, with each group open in turn', async (t) => {
@@ -64,17 +78,18 @@ test('no panel needs scrolling and the header is one row, with each group open i
   t.after(close);
   await sizePage(app, page);
 
-  for (const what of ['bloom', 'cut', 'wave', 'wave compose', 'wave compose drums', 'wave sound synth', 'wave sound sampler', 'wave sound drums', 'wave mix']) {
-    const [editor, mode, kind] = what.split(' ');
+  for (const what of ['bloom', 'cut', 'wave', 'wave compose', 'wave compose drums', 'wave sound synth', 'wave sound sampler', 'wave sound drums', 'wave sound drums chop', 'wave compose synth merge', 'wave mix']) {
+    const [editor, mode, kind, more] = what.split(' ');
     await t.test(what, async () => {
       await page.goto('kajiba://app/editors/' + editor + '/index.html');
       await page.waitForFunction((name) => window[name], READY[editor]);
       await (mode ? compose(page, LONG, mode, kind) : load[editor](page));
+      if (more) await OPENED[more](page);
       await page.waitForTimeout(300);
       const seen = await page.evaluate(() => {
         const problems = [];
         const check = (when) => {
-          for (const el of document.querySelectorAll('main > aside, main > .panel, #tools, #clips, #edit, .lane-head, .band, .card, .card-body, .strip, .chain, #mix-side section')) {
+          for (const el of document.querySelectorAll('main > aside, main > .panel, #tools, #clips, #edit, .lane-head, .band, .card, .card-body, .strip, .chain, #mix-side section, #chop, #chop-tools, #chop-foot, #chop-foot p, #sound-play, .tile, #merge-box')) {
             if (el.scrollHeight > el.clientHeight + 1) problems.push(`${when}: #${el.id} scrolls, ${el.scrollHeight} in ${el.clientHeight}`);
             if (el.scrollWidth > el.clientWidth + 1) problems.push(`${when}: #${el.id} too wide, ${el.scrollWidth} in ${el.clientWidth}`);
           }
@@ -82,7 +97,7 @@ test('no panel needs scrolling and the header is one row, with each group open i
             if (el.scrollWidth > el.clientWidth + 1) problems.push(`${when}: #${el.id || el.tagName} too wide`);
           }
           // Text that goes on two lines does not make a row of a fixed height any higher, so its lines are counted.
-          for (const part of document.querySelectorAll('#modebar, #modebar ~ main .card, #presets, #pads, .strip, #mix-side')) {
+          for (const part of document.querySelectorAll('#modebar, #modebar ~ main .card, #presets, #pads, .strip, #mix-side, #chop')) {
             const texts = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
             while (texts.nextNode()) {
               const range = document.createRange(), { parentElement: el } = texts.currentNode;

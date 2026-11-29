@@ -199,6 +199,7 @@
     <label class="unseen" for="sound-track">Track</label>
     <select id="sound-track" title="The track whose sound is shown. It is the one you play"></select>
     <button id="btn-next-track" class="ic-only ic-caret-right" title="The next track (Ctrl+Tab)">Next track</button>
+    <button id="btn-chop" class="ic-text ic-scissors" aria-pressed="false" title="Chop: cut a sound with a beat into slices, and make each one a drum of this kit. Again to go back to the drums" hidden>Chop a sound</button>
     <span id="sound-silent"></span>
   </div>
   <div class="tools" data-mode="compose" hidden>
@@ -527,6 +528,35 @@
     </section>
   </aside>
   <section id="cards">
+    <section id="chop" aria-label="Chop a sound" hidden>
+      <div id="chop-tools">
+        <label class="unseen" for="chop-sound">Sound to chop</label>
+        <select id="chop-sound" title="Which of the project's sounds to cut. Or open a file to add one"></select>
+        <button id="btn-chop-edit" class="ic-text ic-scissors" title="Open this sound in Edit. A change there cuts it anew here">Edit sound</button>
+        <label title="How many bars of the song it is, from the first line to End. It decides where the beat is written">Length (bars) <input id="chop-bars" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0.25" max="16" step="1"></label>
+        <span id="chop-tempo" class="tag"></span>
+        <div id="chop-how" class="choice" role="group" aria-label="Where it is cut"><button id="chop-hits" title="Cut it where each hit starts">At the hits</button><button id="chop-parts" title="Cut it into parts that are as long, from the first line to End">Equal parts</button></div>
+        <label id="chop-sense-label" title="How weak a hit may be. Higher finds weaker ones too">Sensitivity <input id="chop-sense" class="thin" type="range" min="0" max="100" step="1"><span id="chop-sense-text" class="value"></span></label>
+        <label id="chop-count-label" title="How many parts, 1 to 64" hidden>Parts <input id="chop-count" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="64" step="1"></label>
+        <span class="spacer"></span>
+        <b id="chop-slices" role="status"></b>
+      </div>
+      <div id="chop-wave">
+        <div id="chop-plot">
+          <div id="chop-slots"></div>
+          <svg id="chop-svg" aria-hidden="true"><path id="chop-shape"></path></svg>
+          <div id="chop-lines"></div>
+        </div>
+        <p id="chop-none" class="none">Choose a sound with a beat in it above, or open a file there.</p>
+      </div>
+      <div id="chop-foot">
+        <p><b id="chop-which"></b><span id="chop-said"></span></p>
+        <button id="btn-cut-add" class="ic-only ic-plus" title="Cut the chosen slice in two, at its strongest hit or in its middle. A double-click on the wave cuts it there">Cut in two</button>
+        <button id="btn-cut-remove" class="ic-only ic-trash" title="Remove the line where the chosen slice starts, so that it becomes a part of the one before">Remove line</button>
+        <button id="btn-make-drums" class="ic-text ic-plus" title="Add a drum for each slice, last in this kit, all in one choke group">Make drums</button>
+        <button id="btn-write-beat" class="primary ic-text ic-grid-four" title="Make the drums and put them in the chosen pattern, so that it plays as it did, in the song's tempo">Make drums and write the beat</button>
+      </div>
+    </section>
     <section id="path" class="band" aria-labelledby="path-name">
       <h2 id="path-name" title="The sound passes through these, from left to right">Sound path</h2>
       <div id="path-cards" class="cards"></div>
@@ -545,7 +575,8 @@
         <p id="sound-keys-text"></p>
       </div>
       <canvas id="sound-keys" role="img" aria-label="Piano: click a key to hear it" title="Click a key to hear it, and drag over the others"></canvas>
-      <div id="sound-tiles" hidden></div>
+      <div id="sound-tiles" class="tiles" hidden></div>
+      <div id="chop-tiles" class="tiles" hidden></div>
     </section>
   </section>
 </main>
@@ -639,6 +670,7 @@
 <script src="src/rendering.js"></script>
 <script src="src/fingerprint.js"></script>
 <script src="src/packing.js"></script>
+<script src="src/chop.js"></script>
 <script src="src/compose.js"></script>
 <script src="src/controls.js"></script>
 <script src="src/curves.js"></script>
@@ -678,6 +710,7 @@
 <script src="src/sound/source.js"></script>
 <script src="src/sound/cards.js"></script>
 <script src="src/sound/presets.js"></script>
+<script src="src/sound/slices.js"></script>
 <script src="src/sound/mode.js"></script>
 <script src="src/mix/chain.js"></script>
 <script src="src/mix/strips.js"></script>

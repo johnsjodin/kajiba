@@ -145,6 +145,7 @@
     App.stop();
     App.leaveCompose();
     App.silence(); // nothing of the old song rings on in the new one
+    App.forgetChop();
     state.work = work;
     keepUndoInBudget();
     showSound(work.shown);

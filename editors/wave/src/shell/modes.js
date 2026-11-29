@@ -28,6 +28,7 @@
       $(id).classList.toggle('ic-text', mode === 'edit');
       $(id).classList.toggle('ic-only', mode !== 'edit');
     }
+    if (mode !== 'sound') App.quietChop();
     App.settleSounds();
     App.updateUi();
     if (mode === 'edit') App.resizeCanvas();
