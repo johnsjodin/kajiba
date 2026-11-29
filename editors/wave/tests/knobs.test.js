@@ -58,6 +58,8 @@ test('a value can be typed with its unit, without it, or as it is written', () =
   assert.equal(Knobs.unclear('volume', '2'), '');
   for (const name of ['gain', 'threshold', 'makeUp', 'ceiling']) assert.deepEqual([Knobs.stepped(name, Knobs.KNOBS[name].range[0], 1, false), Knobs.stepped(name, Knobs.KNOBS[name].range[0], 1, true)].map((x) => x - Knobs.KNOBS[name].range[0]), [0.5, 3], name + ' goes in the same steps as the volume');
   assert.deepEqual(of('cutoff', '500', '5', '1.2k', '1.2 kHz', '440 Hz', '19', '50000'), [500, 5000, 1200, 1200, 440, 19000, null]);
+  // As for the other pitches, and what nobody cuts below is kHz.
+  assert.deepEqual(of('lowCut', '1.5', '0.15', '150', '150 Hz', '1.5 kHz', '0', 'off', '5', '3000'), [1500, 150, 150, 150, 1500, 0, 0, null, null]);
   assert.deepEqual(of('part', '50', '50 %', '.5', '101', '-3'), [0.5, 0.5, 0.005, null, null]);
   assert.deepEqual(of('pan', 'L32', 'r', 'C', '-40', '40', 'l200'), [-0.32, 1, 0, -0.4, 0.4, null]);
   assert.deepEqual(of('vowel', 'o', '2.5', '9'), [3, 2.5, null]);

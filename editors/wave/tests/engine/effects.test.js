@@ -229,7 +229,11 @@ test('the compressor turns down what is over the threshold by its ratio, both si
     return { ...run(fx, x, x.map((v) => v / 2)), fx };
   };
   near(dB(peak(steady(gainOf(-8)).left, RATE / 2)), -17, 0.05, '12 dB over by 4 to 1: ');
-  near(steady(gainOf(-8)).fx.reduction, 9, 0.05, 'the meter: ');
+  near(steady(gainOf(-8)).fx.turnedDown(), 9, 0.05, 'the meter: ');
+  near(steady(gainOf(-8), { mix: 0 }).fx.turnedDown(), 0, 1e-9, 'the meter, with none of it heard: ');
+  const half = steady(gainOf(-8), { mix: 0.5 });
+  near(dB(peak(half.left, RATE / 2)), -8 - half.fx.turnedDown(), 0.05, 'half of it heard: ');
+  near(steady(gainOf(-8), { makeUp: 6 }).fx.turnedDown(), 9, 0.05, 'the make-up is not counted: ');
   near(dB(peak(steady(gainOf(-30)).left, RATE / 2)), -30, 1e-6, 'below: ');
   near(dB(peak(steady(gainOf(-30), { makeUp: 6 }).left, RATE / 2)), -24, 1e-6, 'made up: ');
   const { left, right } = steady(gainOf(-8));

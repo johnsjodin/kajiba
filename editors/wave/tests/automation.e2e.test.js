@@ -294,7 +294,13 @@ test('automation in the real app', async (t) => {
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('ArrowUp');
     assert.deepEqual([(await ticks())[0], (await at()).tick], [5 * STEP, 4 * STEP], 'the point goes, and not the playhead');
-    for (const key of ['Shift+ArrowDown', 'Control+A']) await page.keyboard.press(key);
+    const kept = JSON.stringify([await points(), (await at()).chosen]);
+    for (const key of ['Shift+ArrowUp', 'Shift+ArrowDown', 'Control+A', 'Control+C', 'Control+X', 'Control+V', 'Control+D', 'Control+Q']) {
+      await page.keyboard.press(key);
+      await now();
+      assert.equal(await status(), 'That is for notes, and the keyboard is in the automation lane. F6 goes to the notes.', key);
+      assert.deepEqual([JSON.stringify((await now()).notes), JSON.stringify([await points(), (await at()).chosen])], [notes, kept], key);
+    }
     await page.keyboard.press('Escape');
     assert.deepEqual([(await at()).point, (await at()).chosen], [null, [0]]);
     await page.keyboard.press('ArrowDown');

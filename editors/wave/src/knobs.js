@@ -122,7 +122,7 @@
 
   // A value that is typed, as a number with its unit or as it is written: 5.5, 70 ms, 1.2k, 50 %, L32, A, silent. With
   // no unit, a time is in the only one it can be in: seconds below 1, and ms when it would be too long in
-  // seconds (see `unclear`). Below what is possible in Hz it is kHz. Null when it is none of these, or is not in
+  // seconds (see `unclear`). Below what is possible (or of any use, for a low cut) in Hz it is kHz. Null when it is none of these, or is not in
   // the knob's range.
   const UNITS = { ms: 0.001, s: 1, k: 1000, khz: 1000, hz: 1, '%': 0.01 };
   function parse(name, typed) {
@@ -138,7 +138,7 @@
     const x = Number(number);
     if (text === percent || text === side) return unit === '' || unit === '%' ? inRange(x / 100) : null;
     if (text === time) return unit === '' ? (unclear(name, typed) ? null : inRange(x < 1 ? x : x / 1000)) : inRange(x * (unit === 'ms' || unit === 's' ? UNITS[unit] : NaN));
-    if (text === hertz || text === cut) return inRange(x * (unit === '' ? (x < low ? 1000 : 1) : ['k', 'khz', 'hz'].includes(unit) ? UNITS[unit] : NaN));
+    if (text === hertz || text === cut) return inRange(x * (unit === '' ? (x < (text === cut ? 20 : low) ? 1000 : 1) : ['k', 'khz', 'hz'].includes(unit) ? UNITS[unit] : NaN));
     return unit === '' || textOf(name, low).toLowerCase().includes(unit) || textOf(name, high).toLowerCase().includes(unit) ? inRange(x) : null;
   }
 

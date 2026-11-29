@@ -70,10 +70,13 @@
     }
 
     reset() {
-      this.reduction = 0; // how many dB it turns down right now, for the meter
+      this.reduction = 0; // how many dB it turns down right now
       this.mix.reset();
       this.lift.reset();
     }
+
+    // How many dB of it is heard, for the meter: its mix blends in the sound as it was. The make-up is not counted.
+    turnedDown() { return -20 * Math.log10(1 + (gainOf(-this.reduction) - 1) * (this.mix.value || 0)); }
 
     // Both sides are turned down alike, by the louder one, so the sound does not move sideways.
     process(L, R, from, to) {

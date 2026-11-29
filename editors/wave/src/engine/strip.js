@@ -103,7 +103,10 @@
 
     // How many dB one of its effects turns down right now. 0 for one that does not.
     downOf(id) {
-      for (let i = 0; i < this.slots.length; i++) if (this.slots[i].id === id && this.slots[i].on && this.slots[i].fx) return this.slots[i].fx.reduction || 0;
+      for (let i = 0; i < this.slots.length; i++) {
+        const { id: one, on, fx } = this.slots[i];
+        if (one === id && on && fx && fx.turnedDown) return fx.turnedDown();
+      }
       return 0;
     }
 
