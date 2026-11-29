@@ -105,6 +105,17 @@
     });
   }
 
+  // What a save does with the song: { does: 'none', 'keep' (what the project has) or 'write', and `over` (the
+  // name of the file that may be written over, or null) }. `song` is null when there is none to save,
+  // `stored` what this project has of one: { song (null when it could not be opened), file } or null, and
+  // `found` what that file is now ({ ok, missing }, null with no file). One that could not be opened stays
+  // what the project has, until there is another one.
+  function songFate(song, stored, found) {
+    if (!song) return { does: stored && !stored.song ? 'keep' : 'none' };
+    if (stored && stored.song === song && found.ok) return { does: 'keep' };
+    return { does: 'write', over: stored && stored.song && (found.ok || found.missing) ? stored.file.name : null };
+  }
+
   // The name of the project's song: song.json, or song-2.json and on when that is not the one the project
   // has, as it was saved (`previous`; null when there is none, or something else has changed it since).
   function songName(previous, listing) {
@@ -267,7 +278,7 @@
   // Whether to ask before replacing a project's sound is the suite's rule: Session.asksBeforeReplace.
   const api = {
     VERSION, BROWSER_AUDIO, FFMPEG_AUDIO, VIDEO,
-    ext, isVideo, steps, filters, openError, stem, editName, editNames, songName, record, read, toCheck, checked, beforeSave, fileState, plan, fate, savedText, openedText, fewSentences, clashes,
+    ext, isVideo, steps, filters, openError, stem, editName, editNames, songFate, songName, record, read, toCheck, checked, beforeSave, fileState, plan, fate, savedText, openedText, fewSentences, clashes,
   };
   root.WaveProject = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

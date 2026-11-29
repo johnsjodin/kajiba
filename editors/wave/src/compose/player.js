@@ -35,17 +35,11 @@
     return true;
   }
 
-  // Starts from where one is: the song, or with Loop pattern on its pattern round and round. The song starts
-  // from its beginning when the chosen pattern is not in it, and with nothing in it the pattern plays once.
+  // Starts from where one is (transport.js says what plays).
   function begin(options = {}) {
-    const s = song(), here = at(), whole = !state.loop && s.order.length > 0;
-    const order = whole ? s.order : [here.pattern];
-    const lengths = new Map(s.patterns.map((p) => [p.id, WaveSong.patternTicks(s, p)]));
-    const total = WaveTransport.startOf(order, (id) => lengths.get(id), order.length);
-    const from = !whole ? here.tick : here.place === null ? 0 : WaveTransport.startOf(order, (id) => lengths.get(id), here.place) + here.tick;
-    const loop = whole || !state.loop ? null : [0, total];
-    now = { whole, order, lengths, loop, from, total, options, report: null, first: from - (options.countIn || 0) };
-    if (!live.setScore(s, order)) {
+    const plan = WaveTransport.planOf(song(), at(), state.loop), { order, loop, from } = plan;
+    now = { ...plan, options, report: null, first: from - (options.countIn || 0) };
+    if (!live.setScore(song(), order)) {
       now = null;
       return false;
     }
@@ -168,7 +162,6 @@
     const next = now.whole ? { place: place.place, tick: place.tick } : { tick: place.tick };
     state.work.at = WaveCompose.settle(song(), here, next);
     if (state.work.at.pattern !== here.pattern || state.work.at.place !== here.place) {
-      App.placeChanged();
       App.showCompose();
     } else {
       App.drawCompose();

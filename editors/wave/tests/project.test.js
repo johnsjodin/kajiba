@@ -117,6 +117,21 @@ test('several WAVs at one save: each its own name, also when the sounds are call
   assert.deepEqual(names([{ stem: 'b', previous: 'a-project.wav' }], ['a-project.wav']), ['b-project.wav'], 'a sound that has another name now');
 });
 
+test('what a save does with the song', () => {
+  const song = {}, other = {}, file = aPrint('song-2.json'), stored = { song, file };
+  const ok = { ok: true, missing: false }, missing = { ok: false, missing: true }, changed = { ok: false, missing: false };
+  const fate = (now, has, found) => P.songFate(now, has, found);
+  assert.deepEqual(fate(null, null, null), { does: 'none' });
+  assert.deepEqual(fate(null, stored, ok), { does: 'none' }, 'undone to nothing');
+  assert.deepEqual(fate(null, { song: null, file }, changed), { does: 'keep' }, 'one that could not be opened');
+  assert.deepEqual(fate(song, stored, ok), { does: 'keep' });
+  assert.deepEqual(fate(other, stored, ok), { does: 'write', over: 'song-2.json' });
+  assert.deepEqual(fate(song, stored, missing), { does: 'write', over: 'song-2.json' }, 'gone, so nothing is written over');
+  assert.deepEqual([fate(song, stored, changed), fate(other, stored, changed)], Array(2).fill({ does: 'write', over: null }), 'changed by something else');
+  assert.deepEqual(fate(other, { song: null, file }, ok), { does: 'write', over: null }, 'what could not be opened is not its own');
+  assert.deepEqual(fate(song, null, null), { does: 'write', over: null });
+});
+
 test('the song keeps its own file, and never takes another one', () => {
   assert.equal(P.songName(null, []), 'song.json');
   assert.equal(P.songName('song.json', ['song.json']), 'song.json');

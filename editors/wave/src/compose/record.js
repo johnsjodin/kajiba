@@ -43,14 +43,21 @@
     App.updateUi();
   }
 
-  const tryTake = (fn) => tryChange('Record', (s) => WaveSong.setNotes(s, take.pattern, take.track, fn(WaveSong.notesOf(s, take.pattern, take.track))), { chosen: [] });
+  const tryTake = ({ pattern, track }, fn) => tryChange('Record', (s) => WaveSong.setNotes(s, pattern, track, fn(WaveSong.notesOf(s, pattern, track))), { chosen: [] });
 
-  function write({ key, tick, frame }) {
+  function write(one, { key, tick, frame }) {
     const held = (heardFrame() - frame) / perTick();
-    const length = WaveSong.patternTicks(song(), WaveSong.patternOf(song(), take.pattern));
+    const length = WaveSong.patternTicks(song(), WaveSong.patternOf(song(), one.pattern));
     const note = WaveTransport.recorded({ key, strength: WaveNotes.USUAL, from: tick, held, length, step: quantum() });
-    take.count++;
-    tryTake((list) => [...list, note]);
+    one.count++;
+    tryTake(one, (list) => [...list, note]);
+  }
+
+  // Writes the keys that are held, and lets go of them first: each is written once, whatever that leads to.
+  function writeHeld(one) {
+    const held = [...one.down.values()];
+    one.down.clear();
+    for (const key of held) write(one, key);
   }
 
   // With Replace, the notes that were there before the recording go away as the playhead passes them, but
@@ -61,7 +68,7 @@
     if (countingIn(tick)) return;
     if ($('record-how').value === 'replace') {
       const passed = (note) => take.old.has(note) && WaveTransport.passed(note.start, take.last, tick);
-      if (WaveSong.notesOf(song(), take.pattern, take.track).some(passed)) tryTake((list) => list.filter((note) => !passed(note)));
+      if (WaveSong.notesOf(song(), take.pattern, take.track).some(passed)) tryTake(take, (list) => list.filter((note) => !passed(note)));
     }
     take.last = tick;
   }
@@ -74,17 +81,13 @@
   // Stops recording, but not playing. All of it is one undo step.
   function endTake() {
     if (!take) return;
-    for (const one of take.down.values()) write(one);
-    const { count } = take;
-    take = null;
+    const ended = take;
+    take = null; // nothing that happens from here on is part of it
+    writeHeld(ended);
+    const { count } = ended;
     keepChange();
     setStatus(count ? 'Recorded ' + count + (count === 1 ? ' note' : ' notes') : 'Nothing was recorded');
     App.updateUi();
-  }
-
-  // Another pattern or track is chosen.
-  function checkTake() {
-    if (take && (take.pattern !== at().pattern || take.track !== at().track)) endTake();
   }
 
   const isRecording = () => !!take;
@@ -105,15 +108,13 @@
     if (!take || !take.down.has(place)) return;
     const one = take.down.get(place);
     take.down.delete(place);
-    write(one);
+    write(take, one);
   }
 
   // Lets go of everything that is held, and records it.
   function releaseKeys() {
     releaseAll();
-    if (!take) return;
-    for (const one of take.down.values()) write(one);
-    take.down.clear();
+    if (take) writeHeld(take);
   }
 
   // A box one types in and a list keep the letters and the digits.
@@ -130,5 +131,5 @@
   $('btn-record').addEventListener('click', record);
   metronome.addEventListener('click', () => metronome.setAttribute('aria-pressed', String(metronome.getAttribute('aria-pressed') !== 'true')));
 
-  Object.assign(App, { record, takeStep, takeFrom, endTake, checkTake, isRecording, releaseKeys });
+  Object.assign(App, { record, takeStep, takeFrom, endTake, isRecording, releaseKeys });
 })();

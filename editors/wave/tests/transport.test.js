@@ -34,6 +34,20 @@ test('a place in the song, from its ticks and back', () => {
   assert.deepEqual([0, 1, 2, 3, 9].map((place) => T.startOf(order, lengthOf, place)), [0, 1000, 1500, 2500, 2500]);
 });
 
+test('what plays, and from where: the pattern round and round, or the song from its chosen place', () => {
+  const Song = require('../src/song.js'), Compose = require('../src/compose.js');
+  let s = Song.addPattern(Song.blank(1)).song; // 2 has four bars (15360 ticks), and 5 as many
+  s = Song.setOrder(Song.changePattern(s, 5, () => ({ bars: 1 })), [2, 5, 2]);
+  const plan = (song, loop, change) => { const { lengths, ...rest } = T.planOf(song, Compose.settle(song, undefined, change), loop); return rest; };
+  assert.deepEqual(plan(s, true, { pattern: 5, tick: 960 }), { whole: false, order: [5], loop: [0, 3840], from: 960 });
+  assert.deepEqual(plan(s, false, { place: 1, tick: 960 }), { whole: true, order: [2, 5, 2], loop: null, from: 15360 + 960 });
+  assert.deepEqual(plan(s, false, { place: 2, tick: 0 }), { whole: true, order: [2, 5, 2], loop: null, from: 15360 + 3840 });
+  const only2 = Song.setOrder(s, [2]);
+  assert.deepEqual(plan(only2, false, { pattern: 5, tick: 960 }), { whole: true, order: [2], loop: null, from: 0 }, 'a pattern that is not in it');
+  assert.deepEqual(plan(Song.setOrder(s, []), false, { pattern: 5, tick: 960 }), { whole: false, order: [5], loop: null, from: 960 }, 'nothing in the song: the pattern once');
+  assert.deepEqual([...T.planOf(s, Compose.settle(s), true).lengths], [[2, 15360], [5, 3840]]);
+});
+
 test('a recorded note starts where it was heard, or at the nearest step, and is as long as it was held', () => {
   const rec = (from, held, step = 0) => { const { start, length } = T.recorded({ key: 60, strength: 0.8, from, held, length: 3840, step }); return [start, length]; };
   assert.deepEqual(rec(100.4, 249.8), [100, 250]);

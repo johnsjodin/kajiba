@@ -48,6 +48,12 @@ test('no combination is in a mode\'s table twice, and what every mode has is the
   }
 });
 
+test('a key held down in Compose repeats only what moves something', () => {
+  const repeats = Object.keys(COMPOSE_KEYS).filter((name) => COMPOSE_KEYS[name].repeats);
+  for (const name of ['paste', 'cut', 'duplicate', 'put', 'record', 'noteBox', 'delete', 'quantize', 'play']) assert.ok(!repeats.includes(name), name);
+  for (const name of ['earlier', 'higher', 'longer', 'barUp', 'octaveUp']) assert.ok(repeats.includes(name), name);
+});
+
 test('in Compose no letter or digit alone is a shortcut, since they play the piano', () => {
   for (const { key } of Keys.all(COMPOSE_KEYS)) {
     if (/^[A-Z0-9]$/.test(key)) assert.fail(key);

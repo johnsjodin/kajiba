@@ -57,7 +57,7 @@
     button.disabled = state.busy && !job;
     for (const id of ['btn-song-play', 'btn-song-loop', 'btn-track-add', 'btn-pattern-add', 'btn-pattern-copy', 'btn-order-add']) $(id).disabled = state.busy;
     for (const id of ['btn-song-play', 'btn-song-loop']) $(id).hidden = !App.canPlay() && !App.isPlaying();
-    App.drawCompose();
+    App.showCompose();
   }
 
   Object.assign(App, { updateCompose, cancelRender });

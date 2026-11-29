@@ -4,13 +4,11 @@
   'use strict';
 
   const App = WaveApp;
-  const { $, setStatus, showItems, make, song, at, track, pattern, visit, changeSong } = App;
+  const { $, setStatus, showItems, write, titled, make, song, at, track, pattern, visit, changeSong } = App;
 
   const tracks = $('track-list'), patterns = $('pattern-list'), order = $('order-list');
   const ICONS = { synth: 'ic-wave-sawtooth' };
   const barsOf = (p) => p.bars + (p.bars === 1 ? ' bar' : ' bars');
-  const titled = (el, title) => { if (el.title !== title) el.title = title; };
-  const write = (el, text) => { if (el.textContent !== text) el.textContent = text; };
 
   // A list is one stop for Tab: its chosen row. The arrows go from there to the others and choose them.
   function choose(li, pick, isChosen) {

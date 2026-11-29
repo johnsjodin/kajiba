@@ -49,7 +49,8 @@
     closeMenu: { keys: ['Escape'], does: 'Close an open menu' },
   };
 
-  // With notes chosen, the arrows move them. With none, they move the playhead and the cursor on it.
+  // With notes chosen, the arrows move them. With none, they move the playhead and the cursor on it. Only
+  // what `repeats` is done again and again while its keys are held down.
   const COMPOSE_KEYS = {
     ...EVERYWHERE,
     menuPattern: Keys.menu('Pattern', 'P'),
@@ -57,16 +58,16 @@
     menuSong: Keys.menu('Song', 'O'),
     play: { keys: ['Space'], does: 'Play or stop the song, or the pattern with Loop pattern on' },
     record: { keys: ['Ctrl+R'], does: 'Record what you play into the pattern, or stop recording' },
-    earlier: { keys: ['Up'], does: 'The playhead a row up. Chosen notes: a row earlier' },
-    later: { keys: ['Down'], does: 'The playhead a row down. Chosen notes: a row later' },
-    lower: { keys: ['Left'], does: 'The cursor a key to the left. Chosen notes: a semitone lower' },
-    higher: { keys: ['Right'], does: 'The cursor a key to the right. Chosen notes: a semitone higher' },
-    octaveLower: { keys: ['Shift+Left'], does: 'The same, an octave' },
-    octaveHigher: { keys: ['Shift+Right'], does: 'The same, an octave' },
-    shorter: { keys: ['Shift+Up'], does: 'Chosen notes: a row shorter' },
-    longer: { keys: ['Shift+Down'], does: 'Chosen notes: a row longer' },
-    barUp: { keys: ['Ctrl+Up'], does: 'The playhead a bar up' },
-    barDown: { keys: ['Ctrl+Down'], does: 'The playhead a bar down' },
+    earlier: { repeats: true, keys: ['Up'], does: 'The playhead a row up. Chosen notes: a row earlier' },
+    later: { repeats: true, keys: ['Down'], does: 'The playhead a row down. Chosen notes: a row later' },
+    lower: { repeats: true, keys: ['Left'], does: 'The cursor a key to the left. Chosen notes: a semitone lower' },
+    higher: { repeats: true, keys: ['Right'], does: 'The cursor a key to the right. Chosen notes: a semitone higher' },
+    octaveLower: { repeats: true, keys: ['Shift+Left'], does: 'The same, an octave' },
+    octaveHigher: { repeats: true, keys: ['Shift+Right'], does: 'The same, an octave' },
+    shorter: { repeats: true, keys: ['Shift+Up'], does: 'Chosen notes: a row shorter' },
+    longer: { repeats: true, keys: ['Shift+Down'], does: 'Chosen notes: a row longer' },
+    barUp: { repeats: true, keys: ['Ctrl+Up'], does: 'The playhead a bar up' },
+    barDown: { repeats: true, keys: ['Ctrl+Down'], does: 'The playhead a bar down' },
     start: { keys: ['Home'], does: 'The playhead to the start of the pattern' },
     end: { keys: ['End'], does: 'The playhead to the last row' },
     put: { keys: ['Insert'], does: 'Add a note at the cursor, or remove the one there' },
@@ -78,12 +79,12 @@
     paste: { keys: ['Ctrl+V'], does: 'Paste notes at the playhead' },
     duplicate: { keys: ['Ctrl+D'], does: 'Put a copy of the chosen notes right after them' },
     quantize: { keys: ['Ctrl+Q'], does: 'Move the chosen notes to the nearest rows' },
-    octaveDown: { keys: ['PageDown'], does: 'The keys you play with: an octave lower' },
-    octaveUp: { keys: ['PageUp'], does: 'The keys you play with: an octave higher' },
-    nextTrack: { keys: ['Ctrl+Tab'], does: 'The next track' },
-    previousTrack: { keys: ['Ctrl+Shift+Tab'], does: 'The track before' },
-    moreRows: { keys: ['+', '='], does: 'More rows per beat' },
-    fewerRows: { keys: ['-'], does: 'Fewer rows per beat' },
+    octaveDown: { repeats: true, keys: ['PageDown'], does: 'The keys you play with: an octave lower' },
+    octaveUp: { repeats: true, keys: ['PageUp'], does: 'The keys you play with: an octave higher' },
+    nextTrack: { repeats: true, keys: ['Ctrl+Tab'], does: 'The next track' },
+    previousTrack: { repeats: true, keys: ['Ctrl+Shift+Tab'], does: 'The track before' },
+    moreRows: { repeats: true, keys: ['+', '='], does: 'More rows per beat' },
+    fewerRows: { repeats: true, keys: ['-'], does: 'Fewer rows per beat' },
     closeMenu: { keys: ['Escape'], does: 'Close a menu or a box, stop a drag, let go of the chosen notes, or silence everything that sounds' },
   };
 

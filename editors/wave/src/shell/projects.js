@@ -109,10 +109,10 @@
   // opened stays what the project has, until there is another one.
   async function writeSong(name, work, folder) {
     const { song, storedSong } = work, here = storedSong && storedSong.project === name ? storedSong : null;
-    if (!WaveSounds.hasSong(work)) return here && !here.song ? here : null;
-    const [found] = here ? await P.check(name, EDITOR, [here.file]) : [];
-    if (found && found.ok && here.song === song) return here;
-    const file = WaveProject.songName(found && here.song && (found.ok || found.missing) ? here.file.name : null, await kajiba.files.list(folder));
+    const [found = null] = here ? await P.check(name, EDITOR, [here.file]) : [];
+    const fate = WaveProject.songFate(WaveSounds.hasSong(work) ? song : null, here, found);
+    if (fate.does !== 'write') return fate.does === 'keep' ? here : null;
+    const file = WaveProject.songName(fate.over, await kajiba.files.list(folder));
     const text = JSON.stringify(song);
     WaveSong.read(JSON.parse(text)); // never save what could not be opened
     const bytes = new TextEncoder().encode(text);

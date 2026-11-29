@@ -5,13 +5,13 @@
   'use strict';
 
   const App = WaveApp;
-  const { $, state, song, at, track, pattern, changeSong, tryChange, keepChange, setStatus } = App;
+  const { $, state, write, titled, song, at, track, pattern, changeSong, tryChange, keepChange, setStatus } = App;
 
   const shows = []; // what writes each box from the song
 
-  // `read` gives what the box says, and `write` changes the song to what it says now (null when that is
-  // nothing it can be).
-  function field(id, label, read, write, valueOf) {
+  // `read` gives what the box says, and `change` the song with what it says now (null when that is nothing
+  // it can be).
+  function field(id, label, read, change, valueOf) {
     const box = $(id);
     const show = () => { if (document.activeElement !== box && box.value !== read()) box.value = read(); };
     const left = () => {
@@ -20,7 +20,7 @@
     };
     box.addEventListener('input', () => {
       const value = valueOf(box);
-      if (value !== null) tryChange(label, (s) => write(s, value));
+      if (value !== null) tryChange(label, (s) => change(s, value));
     });
     box.addEventListener('change', left); // Enter
     box.addEventListener('blur', left);
@@ -32,8 +32,8 @@
     const value = box.value.trim() === '' ? NaN : Number(box.value);
     return value >= Number(box.min) && value <= Number(box.max) ? value : null;
   };
-  const numberField = (id, label, read, write) => field(id, label, () => String(read()), write, numberIn);
-  const nameField = (id, label, read, write) => field(id, label, read, write, (box) => WaveSong.text(box.value, null));
+  const numberField = (id, label, read, change) => field(id, label, () => String(read()), change, numberIn);
+  const nameField = (id, label, read, change) => field(id, label, read, change, (box) => WaveSong.text(box.value, null));
   const round = (x, digits = 2) => Number(x.toFixed(digits));
 
   numberField('song-tempo', 'Tempo', () => round(song().tempo), (s, tempo) => ({ ...s, tempo }));
@@ -72,8 +72,16 @@
   delay.addEventListener('input', () => { if (numberIn(delay) !== null) App.setExtraDelay(numberIn(delay)); });
   delay.addEventListener('blur', () => { delay.value = String(App.extraDelay()); });
 
+  // Where the playhead is. What changes all the time comes first, so that it stays where it is and is never cut.
+  function showPlace() {
+    const { bars, name } = pattern();
+    const where = WaveLanes.placeName(at().tick, song().beatsPerBar, EngineScore.PPQ) + ' of ' + bars + (bars === 1 ? ' bar' : ' bars');
+    write($('song-place'), where + ', ' + name);
+    titled($('song-place'), 'Where the playhead is: bar and beat ' + where + ' in ' + name);
+  }
+
   function showFields() {
-    const { tracks, patterns, order, beatsPerBar } = song(), here = placeOf();
+    const { tracks, patterns, order } = song(), here = placeOf();
     for (const show of shows) show();
     if (document.activeElement !== $('track-colour')) $('track-colour').value = String(track().colour);
     const set = (id, on) => { $(id).disabled = !on || state.busy; };
@@ -85,14 +93,10 @@
     set('btn-record', true);
     $('btn-record').setAttribute('aria-pressed', String(App.isRecording()));
     const silent = WaveSong.silent(song());
-    $('render-note').textContent = silent.length ? 'Not heard (mute and solo): ' + silent.join(', ') : 'All tracks are heard.';
+    write($('render-note'), silent.length ? 'Not heard (mute and solo): ' + silent.join(', ') : 'All tracks are heard.');
     $('render-what').options[0].disabled = !order.length;
     if (!order.length) $('render-what').value = 'pattern';
-    // What changes all the time comes first, so that it stays where it is and is never cut.
-    const where = WaveLanes.placeName(at().tick, beatsPerBar, EngineScore.PPQ) + ' of ' + pattern().bars + (pattern().bars === 1 ? ' bar' : ' bars');
-    $('song-place').textContent = where + ', ' + pattern().name;
-    $('song-place').title = 'Where the playhead is: bar and beat ' + where + ' in ' + pattern().name;
   }
 
-  Object.assign(App, { showFields, setRows, numberIn });
+  Object.assign(App, { showPlace, showFields, setRows, numberIn });
 })();

@@ -72,6 +72,10 @@
     inBox.set(box, now);
   }
 
+  // Writes a text or a hover text, unless it is there already: what is written again has to be laid out again.
+  const write = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+  const titled = (el, title) => { if (el.title !== title) el.title = title; };
+
   const make = (tag, className, props = {}) => Object.assign(document.createElement(tag), { className, ...props });
 
   // Closes the menus. The focus goes to the button of a menu it was inside,
@@ -85,5 +89,5 @@
     }
   }
 
-  window.WaveApp = { $, UNDO_LIMIT, MENUS, EDITOR, kajiba, newWork, state, pause, bytesOf, project, setStatus, isText, showItems, make, closeMenus };
+  window.WaveApp = { $, UNDO_LIMIT, MENUS, EDITOR, kajiba, newWork, state, pause, bytesOf, project, setStatus, isText, showItems, write, titled, make, closeMenus };
 })();

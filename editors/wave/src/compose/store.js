@@ -27,17 +27,20 @@
   function put(next, change) {
     state.work.at = WaveCompose.settle(next, at(), change);
     state.work.song = next;
-    App.placeChanged();
     App.sendSong();
     App.showCompose();
   }
 
-  // Goes somewhere in the song: any of what is in `at` (compose.js).
+  // Goes somewhere in the song: any of what is in `at` (compose.js). A recording, or anything else that is
+  // going on, ends before one is in another pattern or on another track, and only then.
   function visit(change) {
+    const { pattern: p, track: t } = WaveCompose.settle(song(), at(), change);
+    if (p !== at().pattern || t !== at().track) {
+      App.endTake();
+      keepChange();
+    }
     const before = at();
-    keepChange();
     state.work.at = WaveCompose.settle(song(), before, change);
-    App.placeChanged();
     App.playFrom(before);
     App.showCompose();
   }
@@ -122,6 +125,13 @@
     tryChange(label, (s, before) => withNotes(s, before, out.notes), { chosen: out.chosen });
   }
 
+  // The same for a key that may be held down: all its repeats are one undo step, which is made when it
+  // comes up (commands.js).
+  function nudgeNotes(label, fn) {
+    App.endTake();
+    tryNotes(label, fn(notes()));
+  }
+
   // One step back or forward in the song's history. Gives whether there was one.
   function moveSong(way) {
     App.endTake();
@@ -135,5 +145,5 @@
     return true;
   }
 
-  Object.assign(App, { song, at, step, pattern, track, length, noteLength, notes, visit, changeSong, tryChange, keepChange, dropChange, changeNotes, tryNotes, moveSong });
+  Object.assign(App, { song, at, step, pattern, track, length, noteLength, notes, visit, changeSong, tryChange, keepChange, dropChange, changeNotes, tryNotes, nudgeNotes, moveSong });
 })();

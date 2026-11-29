@@ -133,7 +133,7 @@
       // Enter is the click of what has the keyboard, unless that is the grid.
       if ((act === 'delete' || act === 'noteBox') && t instanceof Element && t.closest('button, input, summary, a, #note-box')) return;
       ev.preventDefault();
-      COMPOSE_DOES[act]();
+      if (!ev.repeat || keys()[act].repeats) COMPOSE_DOES[act]();
       return;
     }
     if (!SOUND_KEYS[act] || ownKeys || !state.doc || state.busy) return;

@@ -5,7 +5,7 @@
   'use strict';
 
   const App = WaveApp;
-  const { $, state, setStatus, song, at, step, length, notes, visit, keepChange, changeNotes, tryNotes, toggleSong, silence, record, setRows, wideLane,
+  const { $, state, setStatus, song, at, step, length, notes, visit, keepChange, changeNotes, tryNotes, nudgeNotes, toggleSong, silence, record, setRows, wideLane,
     rowAt, headY, noteLength, cancelDrag, numberIn } = App;
   const { PPQ } = EngineScore;
 
@@ -15,13 +15,13 @@
 
   // The chosen notes move, or with none chosen the playhead or the cursor.
   function up(rows) {
-    if (at().chosen.length) changeNotes('Move notes', (list) => WaveNotes.move(list, at().chosen, rows * step(), 0, length()));
+    if (at().chosen.length) nudgeNotes('Move notes', (list) => WaveNotes.move(list, at().chosen, rows * step(), 0, length()));
     else visit({ tick: WaveCompose.rowFrom(at().tick, rows, step(), length()) });
   }
 
   function across(semitones) {
     if (at().chosen.length) {
-      changeNotes('Move notes', (list) => WaveNotes.move(list, at().chosen, 0, semitones, length()));
+      nudgeNotes('Move notes', (list) => WaveNotes.move(list, at().chosen, 0, semitones, length()));
       return;
     }
     const key = Math.min(127, Math.max(0, at().key + semitones)), lane = wideLane();
@@ -35,10 +35,14 @@
 
   // The next note is as long as these (the first of them).
   function stretch(rows) {
-    changeNotes('Change length', (list) => WaveNotes.stretch(list, at().chosen, rows * step(), step()));
+    nudgeNotes('Change length', (list) => WaveNotes.stretch(list, at().chosen, rows * step(), step()));
     visit({ noteLength: notes()[at().chosen[0]].length });
   }
   const cursorNote = () => WaveNotes.at(notes(), at().tick, at().key);
+
+  // The key that moved them has come up, or another window has taken the keys: that was one undo step.
+  window.addEventListener('keyup', (ev) => { if (ev.key.startsWith('Arrow')) keepChange(); });
+  window.addEventListener('blur', () => keepChange());
 
   // Adds a note at the cursor, or removes the one that is there.
   function put() {
@@ -205,8 +209,5 @@
     App.releaseAll();
   }
 
-  // Another track or pattern may be chosen.
-  function placeChanged() { App.checkTake(); }
-
-  Object.assign(App, { COMPOSE_DOES: DOES, escapeCompose: escape, closeNoteBox, showNotes, leaveCompose, placeChanged });
+  Object.assign(App, { COMPOSE_DOES: DOES, escapeCompose: escape, closeNoteBox, showNotes, leaveCompose });
 })();

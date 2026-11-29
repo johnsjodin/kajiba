@@ -159,8 +159,9 @@
       reveal();
       App.sizeCanvases();
       App.showNotes();
+      App.showFields();
     }
-    App.showFields();
+    App.showPlace();
     App.drawGrid();
   }
 

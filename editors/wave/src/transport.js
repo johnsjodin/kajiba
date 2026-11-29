@@ -5,6 +5,7 @@
 
   const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
   const { PPQ } = need('EngineScore', './engine/score.js');
+  const { patternTicks } = need('WaveSong', './song.js');
 
   const samplesPerTick = (tempo, rate) => (rate * 60) / (tempo * PPQ);
 
@@ -44,6 +45,17 @@
     return from;
   }
 
+  // What Play plays from where one is (`at`, compose.js): { whole, order, lengths (of the patterns, by their
+  // id), loop, from }. With `loop` the chosen pattern goes round and round. Otherwise the song plays from
+  // the chosen place, or from its start when the chosen pattern is not in it. With nothing in the song, the
+  // pattern plays once.
+  function planOf(song, at, loop) {
+    const whole = !loop && song.order.length > 0, order = whole ? song.order : [at.pattern];
+    const lengths = new Map(song.patterns.map((p) => [p.id, patternTicks(song, p)]));
+    const before = whole && at.place !== null ? startOf(order, (id) => lengths.get(id), at.place) : 0;
+    return { whole, order, lengths, loop: loop ? [0, lengths.get(at.pattern)] : null, from: whole && at.place === null ? 0 : before + at.tick };
+  }
+
   // ---- recording
 
   const EARLY = PPQ / 4; // how much too early a first note may be, without steps to go by
@@ -64,7 +76,7 @@
   // record over what was there.
   const passed = (start, from, to) => (to >= from ? start >= from && start < to : start >= from || start < to);
 
-  const api = { samplesPerTick, tickAt, heardFrame, placeOf, startOf, isRecorded, recorded, passed };
+  const api = { samplesPerTick, tickAt, heardFrame, placeOf, startOf, planOf, isRecorded, recorded, passed };
   root.WaveTransport = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

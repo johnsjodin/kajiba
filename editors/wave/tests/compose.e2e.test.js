@@ -506,6 +506,93 @@ test('Compose in the real app', async (t) => {
     await page.click('#count-in');
   });
 
+  await t.test('going to another track or pattern with a key held ends the recording: its note is written once, where it was played', async () => {
+    for (const what of ['track', 'pattern', 'mode']) {
+      await fresh();
+      await fast();
+      await page.click('#btn-track-add');
+      await page.click('#btn-pattern-add');
+      await page.evaluate(() => window.WaveApp.visit({ track: 1, pattern: 2 }));
+      const { undo } = await now();
+      await page.click('#count-in');
+      await page.keyboard.press('Control+R');
+      await page.waitForFunction(() => window.WaveApp.isRecording());
+      await play('KeyX', 60);
+      // None of these makes another undo step of it.
+      await page.keyboard.press('Home');
+      await page.click('#keyboard', { position: { x: 300, y: 40 } });
+      await play('KeyX', 60);
+      await page.keyboard.down('KeyZ');
+      await page.waitForTimeout(60);
+      if (what === 'track') await page.keyboard.press('Control+Tab');
+      else if (what === 'pattern') await page.click('#pattern-list li:nth-child(2) .pick');
+      else await page.keyboard.press('F2');
+      await page.keyboard.up('KeyZ');
+      if (what === 'mode') await page.keyboard.press('F3');
+      const s = await now();
+      const written = await page.evaluate(() => window.WaveSong.notesOf(window.WaveApp.song(), 2, 1).map((n) => n.key));
+      assert.deepEqual([written, s.recording, s.status], [[62, 62, 60], false, 'Recorded 3 notes'], what);
+      assert.equal(s.undo, undo + 1, what + ': one undo step');
+      assert.deepEqual(s.notes.length, what === 'mode' ? 3 : 0, 'and nothing where one is now');
+      await page.evaluate(() => window.WaveApp.silence());
+      await page.click('#count-in');
+    }
+  });
+
+  await t.test('a key that is held down too long does its command once, and a held arrow is one undo step', async () => {
+    await fresh();
+    await click(60, 50);
+    await page.keyboard.press('Control+C');
+    const hold = async (key, times = 6) => {
+      for (let i = 0; i < times; i++) await page.keyboard.down(key); // all but the first are repeats
+      await page.keyboard.up(key);
+    };
+    const with2 = async (modifier, key) => {
+      await page.keyboard.down(modifier);
+      await hold(key);
+      await page.keyboard.up(modifier);
+    };
+    await with2('Control', 'v');
+    assert.equal((await now()).notes.length, 2);
+    await with2('Control', 'd');
+    assert.equal((await now()).notes.length, 3);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('End');
+    await hold('Insert', 5);
+    assert.equal((await now()).notes.length, 4);
+    await page.keyboard.press('Control+A');
+    const before = await now();
+    await hold('ArrowDown');
+    let s = await now();
+    assert.deepEqual([s.notes[0].start - before.notes[0].start > 0, s.undo], [true, before.undo + 1]);
+    await page.keyboard.press('Control+Z');
+    assert.deepEqual(keysOf(await now()), keysOf(before));
+    // With nothing chosen a held arrow goes on moving the playhead.
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Home');
+    await hold('ArrowDown', 5);
+    s = await now();
+    assert.equal(s.at.tick, 5 * STEP);
+  });
+
+  await t.test('while it plays, only what changes on the page is written', async () => {
+    await fresh();
+    await page.keyboard.press('Space');
+    await page.waitForFunction(() => window.WaveApp.at().tick > 100);
+    const written = await page.evaluate(async () => {
+      const seen = new Map();
+      const watch = new MutationObserver((list) => { for (const { target } of list) { const el = target.id ? target : target.parentElement; seen.set(el.id, (seen.get(el.id) || 0) + 1); } });
+      watch.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
+      await new Promise((r) => setTimeout(r, 1200));
+      watch.disconnect();
+      return Object.fromEntries(seen);
+    });
+    await page.keyboard.press('Space');
+    // At 120 beats a minute, the place changes twice a second.
+    assert.deepEqual(Object.keys(written), ['song-place'], JSON.stringify(written));
+    assert.ok(written['song-place'] <= 8, JSON.stringify(written));
+  });
+
   await t.test('deleting the pattern or the track that is recorded into ends the recording', async () => {
     await fresh();
     await fast();
