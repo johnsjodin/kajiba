@@ -71,9 +71,11 @@
   // Opening a project is an undo step, and undoing it must bring the earlier
   // project back with the earlier work, or the next Save project writes that
   // work into the opened project without asking (UX review 2026-11-22). The
-  // same rule in all three editors, in the two shapes their histories have.
+  // same rule in all three editors, in the shapes their histories have.
 
-  // Cut and Wave keep a stack of snapshots, each the state to go back to. The
+  // (Wave keeps the whole work that was open instead: editors/wave/src/edit/doc.js.)
+
+  // Cut keeps a stack of snapshots, each the state to go back to. The
   // step Open project keeps carries the project that was current before it
   // (`crosses`, `project`). Undoing or redoing to such a step brings that
   // project back, and the step kept for the way back (`now`, the snapshot taken

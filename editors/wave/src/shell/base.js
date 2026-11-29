@@ -2,7 +2,7 @@
 // WaveApp. A file takes what it needs from the files before it at its top, and calls what comes from a
 // later file as App.name(). app.js is last. They touch the page when they load, so node cannot load them:
 // rules belong in the pure files right under src/, which have tests.
-/* global WaveKeys, History, KajibaProject */
+/* global WaveKeys, WaveSounds, KajibaProject */
 (function () {
   'use strict';
 
@@ -14,24 +14,29 @@
   const KEYS = WaveKeys.WAVE_KEYS;
 
   const state = {
-    doc: null,        // { sr, chs: Float32Array[] }
-    name: 'audio',
-    sel: null,        // { s, e } in samples, s < e
-    head: 'e',        // the end of the selection that moves with Shift (see sel.js)
-    cursor: 0,
-    view: { start: 0, spp: 1 }, // left edge sample, samples per CSS pixel
-    history: History.create(UNDO_LIMIT), // steps are snapshot()s (see history.js)
+    work: WaveSounds.work(UNDO_LIMIT), // the sounds that are open, and which one is shown (sounds.js)
     playing: null,
     busy: false,
     mix: null,        // the sound chosen in Mix in file: { chs, sr, name }
     pieces: null,     // what Find pieces found: { doc, list: [{ s, e }], scope }
-    // Where the open sound came from: { path, entry } (path: a file the main
-    // process lets the page read, entry: its fingerprint in a project), or null
-    // for a generated sound. Save project copies it in.
-    source: null,
-    savedDoc: null,   // the doc last opened, saved or exported (see WaveProject.unsaved)
     ffmpeg: false,    // whether kajiba.media can turn files into WAV
   };
+
+  // The shown sound's own fields, as if they were the state's: Edit works on one sound at a time.
+  //   doc      { sr, chs: Float32Array[] }, or null with no sound
+  //   sel      { s, e } in samples, s < e; head: the end that moves with Shift (sel.js); cursor
+  //   view     { start, spp }: the left edge's sample, and samples per CSS pixel; null before it is shown
+  //   history  of steps that are snapshot()s (history.js)
+  //   source   where it came from: { path, entry } (path: a file the main process lets the page read, entry:
+  //            its fingerprint in a project), or null for a generated sound. Save project copies it in.
+  //   savedDoc the doc last opened, saved or exported
+  for (const field of ['doc', 'name', 'sel', 'head', 'cursor', 'view', 'history', 'source', 'savedDoc']) {
+    Object.defineProperty(state, field, {
+      get: () => state.work.shown[field],
+      set: (value) => { state.work.shown[field] = value; },
+      enumerable: true,
+    });
+  }
 
   const pause = () => new Promise((r) => setTimeout(r, 20)); // lets the status line be painted first
   const bytesOf = async (blob) => new Uint8Array(await blob.arrayBuffer());

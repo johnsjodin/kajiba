@@ -1,5 +1,5 @@
 // Edit: the open sound and its history, and how an edit is made.
-/* global WaveApp, WaveProject, Sel, History, DSP, View, Session, KajibaProject */
+/* global WaveApp, WaveSounds, Sel, DSP, History, View, KajibaProject, Session */
 (function () {
   'use strict';
 
@@ -10,7 +10,8 @@
   // steps are let go. Ten minutes of stereo at 48 kHz is 230 MB.
   const UNDO_BYTES = 512 * 1024 * 1024;
 
-  const unsaved = () => WaveProject.unsaved(state.doc, state.savedDoc);
+  const unsaved = () => WaveSounds.unsaved(state.work, project());
+  let turn = 0; // the steps are numbered in the order they are made, over all the sounds
 
   // The pieces found, as long as the sound they were found in is still the one open.
   const pieces = () => (state.pieces && state.pieces.doc === state.doc ? state.pieces.list : null);
@@ -30,53 +31,80 @@
   // ---------- history ----------
 
   function snapshot() {
-    return { doc: state.doc, name: state.name, sel: state.sel, cursor: state.cursor, source: state.source };
+    return { doc: state.doc, sel: state.sel, cursor: state.cursor, turn: ++turn };
   }
 
   function restore(snap) {
     App.stop();
-    const otherFile = snap.name !== state.name;
     state.doc = snap.doc;
-    state.name = snap.name;
-    state.source = snap.source;
     state.sel = snap.sel;
     state.cursor = snap.cursor;
     state.head = 'e';
     App.forgetBuffer();
-    if (otherFile) App.zoomFit();
-    else App.clampView();
+    App.clampView();
     App.updateUi();
     App.draw();
   }
 
-  // Lets go of the oldest undo steps while the sound only they hold passes
-  // UNDO_BYTES. Run after a change, once the new sound is in place.
+  // Lets go of the oldest undo steps, in any of the sounds, while what only they hold passes UNDO_BYTES.
+  // What was open before Open project goes first. Run after a change, once the new sound is in place.
   function keepUndoInBudget() {
-    state.history = History.fit(state.history, (steps) => DSP.heldBytes(steps.map((step) => step.doc.chs), state.doc.chs), UNDO_BYTES);
+    const { work } = state;
+    const shown = work.sounds.filter((s) => s.doc).flatMap((s) => s.doc.chs);
+    const held = (steps) => DSP.heldBytes(steps.map((s) => s.doc.chs), shown);
+    if (work.before) {
+      const all = [work, work.before.work].flatMap(({ sounds }) => sounds.flatMap((s) => [s, ...History.steps(s.history)])).filter((s) => s.doc);
+      if (held(all) > UNDO_BYTES) work.before = null;
+    }
+    for (const { sound, history } of WaveSounds.fitUndo(work.sounds, held, UNDO_BYTES)) sound.history = history;
   }
 
-  // Opens a new sound. The one that was open, with its edits, becomes an undo
-  // step, so a file opened or dropped by mistake costs one Ctrl+Z.
-  // `source` is where it came from (state.source); `opened` says it is a file or
-  // a project as it is on disk, which counts as saved (a generated sound does not).
-  // `fromProject` (Open project): the project current before it, which an undo
-  // of this step brings back (Session.wayBack).
-  function setDoc(chs, sr, name, { source = null, opened = false, fromProject } = {}) {
+  // Something has been done since this work was gone back to: it cannot be redone out of it any more.
+  const workChanged = () => { state.work.after = null; };
+
+  // Shows one of the sounds (one that is in no list when there are none).
+  function showSound(sound) {
     App.stop();
-    const hadWork = unsaved();
-    const kept = fromProject === undefined ? snapshot() : { ...snapshot(), crosses: true, project: fromProject || null };
-    state.history = state.doc ? History.push(state.history, kept) : History.create(UNDO_LIMIT);
-    state.doc = { sr, chs };
-    keepUndoInBudget();
-    if (opened) state.savedDoc = WaveProject.markAfterOpen(hadWork, state.doc, state.savedDoc);
-    state.name = name;
-    state.source = source;
-    state.sel = null;
-    state.head = 'e';
-    state.cursor = 0;
+    state.work.shown = sound;
     App.forgetBuffer();
-    App.zoomFit();
+    if (sound.view) App.clampView();
+    else App.zoomFit();
     App.updateUi();
+    App.draw();
+  }
+
+  // Adds a sound to the list, last, and shows it. `source` is where it came from (state.source); `opened`
+  // says it is a file as it is on disk, which counts as saved (a generated sound does not).
+  function setDoc(chs, sr, name, { source = null, opened = false } = {}) {
+    const { work } = state;
+    if (work.sounds.length >= WaveSounds.MOST) throw new Error('there are already ' + WaveSounds.MOST + ' sounds here.');
+    const doc = { sr, chs };
+    const sound = WaveSounds.sound({
+      id: work.nextId++, name: WaveSounds.freeName(name, work.sounds.map((s) => s.name)), doc, source, savedDoc: opened ? doc : null, limit: UNDO_LIMIT,
+    });
+    work.sounds.push(sound);
+    workChanged();
+    keepUndoInBudget();
+    showSound(sound);
+    return sound;
+  }
+
+  // Takes a sound out of the list. Its files stay where they are.
+  function removeSound(sound) {
+    const { work } = state;
+    const next = WaveSounds.next(work.sounds, sound.id);
+    work.sounds = work.sounds.filter((s) => s !== sound);
+    workChanged();
+    if (work.shown === sound) showSound(next || WaveSounds.sound({ limit: UNDO_LIMIT }));
+    else App.updateUi();
+  }
+
+  // Shows other work (a project that was opened, or what was open before it).
+  function showWork(work) {
+    App.stop();
+    state.work = work;
+    keepUndoInBudget();
+    showSound(work.shown);
   }
 
   // ---------- edits ----------
@@ -101,6 +129,7 @@
       const res = fn();
       if (!res.chs[0].length) throw new Error('That would leave an empty file.');
       state.history = History.push(state.history, before);
+      workChanged();
       state.doc = { sr: state.doc.sr, chs: res.chs };
       keepUndoInBudget();
       Object.assign(state, Sel.afterEdit(place(), res, len()));
@@ -128,22 +157,37 @@
     });
   }
 
-  // `target` is the step a move goes to: an undo or redo across Open project
-  // brings that step's project back (Session.wayBack, the suite's rule).
-  function step(move, target, label) {
+  // Whether there is anything to save: sounds, or a project that has had its last one closed.
+  const canSave = () => state.work.sounds.length > 0 || unsaved();
+
+  // Undo and redo are the shown sound's own. With nothing to undo in any sound, undo after Open project
+  // goes back to what was open before, with its project, so that Save project writes where it belongs
+  // (the suite's rule). Redo goes forward to the opened project again.
+  const other = (way) => (way === 'back' ? (WaveSounds.untouched(state.work) ? state.work.before : null) : state.work.after);
+  const canUndo = () => state.history.undo.length > 0 || !!other('back');
+  const canRedo = () => state.history.redo.length > 0 || !!other('forward');
+
+  function step(way, label) {
     if (state.busy) return;
-    const before = project();
-    const moved = move(state.history, Session.wayBack(snapshot(), target, before));
-    if (!moved) return;
-    state.history = moved.history;
-    const after = Session.projectAfter(moved.step, before);
-    if (after !== before) KajibaProject.setCurrent(after);
-    restore(moved.step);
-    setStatus(Session.saidAfter(label, before, after));
+    const moved = History[way](state.history, snapshot());
+    if (moved) {
+      state.history = moved.history;
+      restore(moved.step);
+      setStatus(label);
+      return;
+    }
+    const to = other(way);
+    if (!to) return;
+    const before = project(), from = { work: state.work, project: before };
+    if (way === 'back') to.work.after = from;
+    else to.work.before = from;
+    KajibaProject.setCurrent(to.project);
+    showWork(to.work);
+    setStatus(Session.saidAfter(label, before, to.project));
   }
 
-  const undo = () => step(History.back, state.history.undo[state.history.undo.length - 1], 'Undo');
-  const redo = () => step(History.forward, state.history.redo[state.history.redo.length - 1], 'Redo');
+  const undo = () => step('back', 'Undo');
+  const redo = () => step('forward', 'Redo');
 
-  Object.assign(App, { unsaved, pieces, len, range, place, selectBetween, setDoc, edit, editRange, undo, redo });
+  Object.assign(App, { unsaved, pieces, len, range, place, selectBetween, showSound, setDoc, removeSound, showWork, edit, editRange, canSave, canUndo, canRedo, undo, redo });
 })();

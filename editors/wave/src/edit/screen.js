@@ -34,7 +34,7 @@
     if (next !== state.view) setView(next);
   }
 
-  const clampView = () => setView(View.clamp(state.view, len(), width()));
+  const clampView = () => setView(View.clamp(state.view || View.fit(len(), width()), len(), width()));
 
   function zoomFit() {
     setView(View.fit(len(), width()));

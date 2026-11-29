@@ -91,7 +91,7 @@ har bara det som är dess eget.
 - **Spara i ett annat projekt som redan har editorns arbete frågar först** (`Session.asksBeforeReplace`),
   i sidans ruta (`KajibaProject.askReplace`), aldrig en systemdialog.
 - **Ångra och gör om över Open project tar med projektet** (`shared/session.js`: `wayBack`/`projectAfter`
-  i Cut och Wave, `crossing`/`projectUndone`/`projectRedone` i Bloom); annars sparar Ctrl+S fel arbete
+  i Cut, `crossing`/`projectUndone`/`projectRedone` i Bloom, hela arbetet i Wave); annars sparar Ctrl+S fel arbete
   i det öppnade projektet.
 - **Varje kontroll har en hovertext** (`title` på kontrollen eller etiketten den står i) **och all
   text pil som markör** (`body { cursor: default }` i `shared/base.css`; fält man skriver i

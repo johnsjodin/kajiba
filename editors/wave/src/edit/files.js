@@ -55,7 +55,7 @@
     throw new Error(WaveProject.openError(last && last.message, state.ffmpeg));
   }
 
-  // Opens a sound file, { path, name, data }, in place of the one that is open.
+  // Opens a sound file, { path, name, data }, as one more sound.
   async function loadFile(file) {
     if (state.busy) {
       setStatus('Busy with the job before. Open ' + file.name + ' again when it is done.', true);
@@ -66,9 +66,8 @@
     setStatus('Loading ' + file.name + '...');
     try {
       const { chs, sr } = await soundOf(file);
-      const previous = state.doc ? state.name : null;
-      setDoc(chs, sr, file.name, { source: file.path ? { path: file.path, entry: null } : null, opened: true });
-      setStatus('Loaded ' + file.name + (previous ? '. Ctrl+Z brings back ' + previous + '.' : ''));
+      const { name } = setDoc(chs, sr, file.name, { source: file.path ? { path: file.path, entry: null } : null, opened: true });
+      setStatus('Loaded ' + file.name + (name === file.name ? '' : ' as ' + name));
     } catch (err) {
       setStatus('Could not read ' + file.name + ': ' + err.message, true);
     } finally {

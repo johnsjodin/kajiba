@@ -19,9 +19,9 @@
       <summary title="Open a sound or a project, save the project, export the sound (Alt+F)"><span class="ak">F</span>ile</summary>
       <div class="menu-panel" title="A project is a folder for one goal, such as Ada laughing. Wave keeps its part in the audio folder there.">
         <p class="group-label">File</p>
-        <button id="btn-open" class="menu-item" data-key="Ctrl+O" title="Open a sound file, or the sound of a video. You can also drop one on the page (Ctrl+O)">Open file</button>
-        <button id="btn-open-project" class="menu-item" data-key="Ctrl+Shift+O" title="Open the sound saved in a project, as it was when it was saved (Ctrl+Shift+O)">Open project</button>
-        <button id="btn-save" class="menu-item" data-key="Ctrl+S" title="Save the work in the project, so it can be opened again: the source sound is copied in and the edited sound is written as a WAV. With no project, asks which one (Ctrl+S)">Save project</button>
+        <button id="btn-open" class="menu-item" data-key="Ctrl+O" title="Open a sound file, or the sound of a video, as one more sound. You can also drop one on the page (Ctrl+O)">Open file</button>
+        <button id="btn-open-project" class="menu-item" data-key="Ctrl+Shift+O" title="Open the sounds saved in a project, as they were when they were saved (Ctrl+Shift+O)">Open project</button>
+        <button id="btn-save" class="menu-item" data-key="Ctrl+S" title="Save all the sounds in the project, so they can be opened again: the source sounds are copied in and each edited sound is written as a WAV. With no project, asks which one (Ctrl+S)">Save project</button>
         <button id="btn-save-as" class="menu-item" data-key="Ctrl+Shift+S" title="Save the work in another project, or in a new one, and go on in that one (Ctrl+Shift+S)">Save project as</button>
         <button id="btn-file-export" class="menu-item" data-key="Ctrl+Shift+E" title="Export the sound as WAV, as the WAV button beside the wave does: into the project, or where you pick when there is none (Ctrl+Shift+E)">Export WAV</button>
       </div>
@@ -169,6 +169,10 @@
   </aside>
 
   <section id="stage">
+    <div id="sounds">
+      <div id="tabs" role="tablist" aria-label="Sounds" title="The sounds that are open. In a project they are all saved together"></div>
+      <button id="btn-duplicate" class="ic-text ic-copy" title="Make a copy of this sound to change on its own">Duplicate</button>
+    </div>
     <div id="wave-wrap">
       <canvas id="wave" tabindex="0" role="slider" aria-label="Cursor and selection in the sound" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"></canvas>
       <div id="drop-hint">Drop a sound or a video here, or use Open file in the File menu (Ctrl+O)</div>
@@ -296,6 +300,7 @@
 <script src="src/params.js"></script>
 <script src="../../shared/keys.js"></script>
 <script src="src/keys.js"></script>
+<script src="src/sounds.js"></script>
 <script src="src/project.js"></script>
 <script src="../../shared/number-box.js"></script>
 <script src="../../shared/menubar.js"></script>
@@ -311,6 +316,8 @@
 <script src="src/edit/controls.js"></script>
 <script src="src/edit/tools.js"></script>
 <script src="src/edit/split.js"></script>
+<script src="src/edit/tabs.js"></script>
+<script src="src/shell/projects.js"></script>
 <script src="src/app.js"></script>
 </body>
 </html>

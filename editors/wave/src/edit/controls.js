@@ -4,7 +4,9 @@
   'use strict';
 
   const App = WaveApp;
-  const { $, state, pieces, len, canvas } = App;
+  const { $, state, pieces, len, canvas, canUndo, canRedo, canSave } = App;
+
+  const DROP_HINT = $('drop-hint').textContent;
 
   const fmtTime = (samples) => Clock.format(samples, state.doc.sr);
 
@@ -13,8 +15,8 @@
     const sel = !!state.sel;
     const lock = state.busy;
     const set = (id, on) => { $(id).disabled = !on || lock; };
-    set('btn-undo', state.history.undo.length > 0);
-    set('btn-redo', state.history.redo.length > 0);
+    set('btn-undo', canUndo());
+    set('btn-redo', canRedo());
     for (const id of ['btn-export-wav', 'btn-file-export', 'btn-export-mp3', 'btn-to-start', 'btn-zoom-fit', 'btn-length',
       'btn-pitch', 'btn-reverse', 'btn-gain', 'btn-normalize', 'btn-trim', 'btn-insert-silence', 'btn-seamless',
       'btn-filter', 'btn-filter-preview', 'btn-crush', 'btn-crush-preview', 'btn-echo', 'btn-echo-preview',
@@ -42,16 +44,20 @@
     if (!sel) $('export-selection').checked = false;
     $('btn-open').disabled = lock;
     $('btn-open-project').disabled = lock;
-    set('btn-save', has);
-    set('btn-save-as', has);
+    set('btn-save', canSave());
+    set('btn-save-as', canSave());
+    set('btn-duplicate', has);
+    App.showTabs();
     KajibaProject.showIn($('project-name'));
     // The play button says, and shows as its icon, what a click does.
     $('btn-play').textContent = state.playing ? 'Stop' : 'Play';
     $('btn-play').classList.toggle('ic-play', !state.playing);
     $('btn-play').classList.toggle('ic-stop', !!state.playing);
+    const { missing } = state.work.shown;
     $('drop-hint').hidden = has;
-    $('file-name').textContent = has ? state.name : 'No file loaded';
-    $('file-name').title = has ? state.name : '';
+    $('drop-hint').textContent = missing ? missing + '.' : DROP_HINT;
+    $('file-name').textContent = has || missing ? state.name : 'No file loaded';
+    $('file-name').title = has || missing ? state.name : '';
     $('scope').textContent = 'Applies to: ' + (sel ? 'selection' : 'whole file');
     canvas.setAttribute('aria-valuemax', String(len()));
     canvas.setAttribute('aria-valuenow', String(sel ? state.sel.s : state.cursor));

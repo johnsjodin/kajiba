@@ -207,9 +207,8 @@ test('Wave: shortcuts and the view in the real app', async (t) => {
     });
     assert.ok(sizes.mono > 1000, 'mono: ' + sizes.mono);
     assert.ok(sizes.odd > 1000, 'three channels at 96 kHz: ' + sizes.odd);
-    await clickWave(100); // out of the Seconds box, which keeps Ctrl+Z for its own typing
-    await page.keyboard.press('Control+Z');
-    assert.equal((await now()).length, N, 'the file before is one undo away');
+    await page.click('.sound-tab [role="tab"] >> text=/tone\\.wav/');
+    assert.equal((await now()).length, N, 'the sound before is still open');
   });
 
   await t.test('nothing went wrong in the page', async () => {

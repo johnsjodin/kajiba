@@ -34,16 +34,18 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
 - `src/project.js` (`WaveProject`): filer och projekt som regler. Vägen en fil öppnas (`steps`:
   webbläsarmotorn eller FFmpeg), öppningsdialogens filter, felmeningen utan FFmpeg, namnet på
   projektets egen WAV (`editName`), vad `project.json` håller (`record`, `read`), vad Open project
-  gör när en fil saknas eller ändrats (`plan`), krockar vid Save pieces, `unsaved` och sparmärket
-  efter en öppning (`markAfterOpen`).
+  gör när en fil saknas eller ändrats (`plan`), vad sparningen säger (`savedText`), krockar vid Save pieces.
+- `src/sounds.js` (`WaveSounds`): ljudlistan som regler. Ett ljud, lediga namn, vad som visas när ett stängs, vad som
+  är osparat (`unsaved`), om inget gjorts sedan projektet öppnades (`untouched`), minnet för ångra (`fitUndo`).
 - **Sidans egen kod** rör DOM:en när den laddas och går inte att ladda i node, så **en regel där är otestad**.
   Filerna delar det andra behöver genom `WaveApp`: överst tar en fil det den behöver ur filerna före, sist lägger den
   till sitt eget, och det som kommer ur en senare fil anropas som `App.namn()` (`tests/scripts.test.js`).
-  - `src/shell/base.js`: läget (`state`), statusraden, menyerna, det alla använder.
+  - `src/shell/base.js`: läget (`state`; `doc`, `history`, `sel` och de andra fälten är det visade ljudets),
+    statusraden, menyerna, det alla använder. `src/shell/projects.js`: spara och öppna projekt.
   - `src/edit/`: Edit. `doc.js` (ljudet, historiken, hur en ändring görs), `screen.js` (vågformen, vyn, musen),
     `player.js` (uppspelning, Preview), `files.js` (öppna, exportera), `controls.js` (`updateUi`), `tools.js`
-    (verktygen), `split.js`.
-  - `src/app.js`: skalet, sist: projekt, menyernas knappar, tangenterna, starten. `window.AudioEditor` finns för prov (`setDoc(chs, sr, name)` laddar
+    (verktygen), `split.js`, `tabs.js` (ljudens flikar, Duplicate).
+  - `src/app.js`: skalet, sist: menyernas knappar, tangenterna, starten. `window.AudioEditor` finns för prov (`setDoc(chs, sr, name)` laddar
   en signal utan fil, `setMix`, `select(s, e)`, `build('wav'|'mp3')` och `buildPieces()` ger
   exporten utan spardialog, `ready` är löftet om att FFmpeg-frågan och `?project=` är klara,
   `unsaved()`, `state`).
@@ -67,29 +69,35 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   meny där (`details.menu`, en öppen åt gången). Export finns också som WAV- och MP3-knapparna i
   högerpanelen. Efter menyerna kommer projektets namn (fast bredd), filnamnet och "Applies to". Ett
   nytt element i sidhuvudet: mät igen.
-- **Filer** (svitens regel): sökvägen följer med det som öppnats (`state.source = { path, entry }`)
-  och hör till ångra-steget, så att Save project kopierar in rätt fil.
+- **Filer** (svitens regel): sökvägen hör till ljudet (`source = { path, entry }`), så att Save project kopierar in rätt fil.
 - **Öppna en fil:** en video går först till FFmpeg (`kajiba.media.toWav`), annat ljud till
   webbläsarmotorn och till FFmpeg när den misslyckas (`WaveProject.steps`). Utan FFmpeg bara
   motorn, och felet säger det (`openError`). FFmpegs sista rad för en fil utan ljud är "Error
   opening output files", så `soundOf` frågar `media.probe` innan den säger "there is no sound in it".
-- **Projektet:** `audio/project.json` (`WaveProject.record`), källan kopierad med `copyIn` (en gång
-  per innehåll) och det redigerade ljudet som `<namn>-project.wav` med `projects.writeFile`. Den
-  WAV:en skrivs över vid varje sparning, men bara när `project.json` redan pekar på den och namnet
-  hör till samma ljud; annars tas första lediga namn (`editName`), så en export eller en annan fil
-  i mappen skrivs aldrig över. Fingeravtrycket för den räknas i sidan (`crypto.subtle`). En källa
-  som inte går att kopiera stoppar inte sparningen; statusraden säger det och `source` blir `null`.
+- **Många ljud:** Open file, drop och Generate utan ljud lägger till ett ljud, sist, i en egen flik; inget ersätts. Varje
+  ljud har sin egen ångra-historik, markering och vy. Krysset tar ljudet ur listan (frågar vid osparat) och raderar
+  aldrig en fil. Ett id används aldrig igen.
+- **Projektet:** `audio/project.json`, version 2 (`WaveProject.record`): `nextId`, `shown` och för varje ljud id, namn,
+  form, källa och redigerad fil med fingeravtryck. Version 1 läses som en lista med ett ljud och blir version 2 först
+  när den sparas. En nyare version öppnas inte och skrivs inte över. Källan kopieras med `copyIn` (en gång per
+  innehåll), och det redigerade ljudet skrivs som `<namn>-project.wav`, **bara när ljudet ändrats eller filen inte är som
+  den var** (`stored`, `P.check`). Namnen: ett ljud får sin egen WAV igen, eller en som ett ersatt ljud i samma projekt
+  hade, annars första lediga (`editNames`), så en export eller en annan fil skrivs aldrig över. `project.json` skrivs
+  sist. En källa som inte går att kopiera stoppar inte sparningen; statusraden säger det en gång per projekt. Ett
+  ljud vars filer saknas står kvar i listan utan ljud, och det projektet säger om det sparas tillbaka oförändrat; i ett
+  annat projekt utelämnas det.
   En källa som saknades när projektet öppnades (`path: null`) behåller sitt fingeravtryck i det
   projektet, så att nästa öppning säger att den saknas, men följer inte med till ett annat.
-- **Ångra över Open project** (svitens regel): `setDoc` med `fromProject` lägger ett steg med
-  `crosses`, och ångra och gör om säger "Undo: back in X".
+- **Ångra över Open project** (svitens regel): det som var öppet ligger i `work.before`, och Ctrl+Z går dit, med dess
+  projekt ("Undo: back in X"), **bara så länge inget gjorts i det öppnade projektet** (`untouched`); annars kunde ett
+  Ctrl+Z för mycket byta ut alla ljud. Gör om (`work.after`) går tillbaka tills något ändras.
 - **WAV skrivs med 32767 för positiva sampel och 32768 för negativa** (`WAV.floatToInt16`), eftersom
   Chromium läser tillbaka just så (n / 32767 och n / 32768, visat i `tests/project.e2e.test.js`):
   ett ljud som öppnas och sparas om behåller varje sampel. Byt inte till 32768 åt båda hållen; det
   är prövat och blir fel.
-- **Osparat** (`WaveProject.unsaved`): ljudet som visas är inte det som senast öppnades, sparades
-  eller exporterades helt (`state.savedDoc`; ångra tillbaka räknas som sparat). En öppning som
-  ersätter osparat arbete behåller det gamla märket (`markAfterOpen`, som i Bloom). En export av
+- **Osparat** (`WaveSounds.unsaved`): något av ljuden är inte det som senast öppnades, sparades
+  eller exporterades helt (`savedDoc`; ångra tillbaka räknas som sparat), eller, i ett projekt, ljud har
+  lagts till eller stängts sedan det öppnades eller sparades. En export av
   bara markeringen räknas inte. Kajibas ruta frågar innan det lämnas (`KajibaLeave`, svitens regel).
 - **Projektrutan (`shared/project-ui.js`) behåller alla tangenter:** varje tangentlyssnare i app.js
   börjar med `inDialog(ev)`, annars tar Space och pilarna namnfältet (ett projektnamn med mellanslag
@@ -145,9 +153,9 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   det som gör ljudet längre (tystnad, generator, inblandning, Length, Pitch) nekas över `FX.tooLarge`
   innan något allokeras (`Len.lengthAfter`, `Len.pitchPeak`). Ett nytt verktyg som gör ljudet längre,
   också på vägen, ska ha samma spärr.
-- **Ett filbyte är ett ångra-steg** (`setDoc` lägger det gamla dokumentet i historiken).
-- **Ångra håller högst 512 MB ljud som bara ångra-steg använder** (`UNDO_BYTES`, `History.fit` med
-  `DSP.heldBytes`, körs i `edit` och `setDoc` när det nya ljudet är på plats).
+- **Ångra håller högst 512 MB ljud som bara ångra-steg använder, i alla ljud tillsammans** (`UNDO_BYTES`,
+  `WaveSounds.fitUndo` med `DSP.heldBytes`, efter varje ändring). Det som var öppet före Open project släpps först,
+  sedan de äldsta stegen i vilket ljud som helst (`turn`).
 - **En vy som visar hela ljudet visar hela ljudet också när det blir längre** (`View.afterChange`), så
   att ett eko som klingar ut syns.
 - **WSOLA-sökningen räknas i tid, inte i sampel**: över 48 kHz tar den vart `sampleRate / 48000`:e sampel
