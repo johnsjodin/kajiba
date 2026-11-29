@@ -127,7 +127,8 @@ har bara det som är dess eget.
 
 ## Köra och prova
 
-- `npm start` startar appen. `npm test` kör alla tester, också editorernas och e2e-testerna.
+- `npm start` startar appen. `npm test` kör alla tester, också editorernas och e2e-testerna. **En ändring i `shared/`, `main/` eller i
+  hur filer läses provas med alla editorers tester**, inte bara e2e (Blooms node-tester har egna ersättare för `KajibaProject`).
 - `npm run package` bygger `out/Kajiba/`, som Johns skrivbordsgenväg startar. Har han Kajiba
   öppen fallerar det med EPERM: be honom stänga appen, bygg ingen omväg.
 - **Ett mätskript väntar på resultatet det mäter** (`waitForFunction` på det tillstånd som ska
