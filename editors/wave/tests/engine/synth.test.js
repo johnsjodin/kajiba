@@ -189,6 +189,50 @@ test('a note that is let go dies away and frees its voice', () => {
   assert.ok(synth.voices.every((v) => !v.volume.on));
 });
 
+test('a note with a length lets go by itself, exactly there, as if its key had been let go', () => {
+  const at = 5001; // not at the start of a block or of a step
+  const own = new Synth(RATE, PLAIN), key = new Synth(RATE, PLAIN);
+  own.noteOn(1, 69, 1, 5, at);
+  key.noteOn(1, 69, 1, 5);
+  const a = play(own, 0.5).left, b = play(key, 0.5, [[at / RATE, () => key.noteOff(1)]]).left;
+  assert.deepEqual(a.slice(0, at), b.slice(0, at));
+  assert.ok(a.every((v, i) => Math.abs(v - b[i]) < 1e-9));
+  assert.equal(own.playing, 0);
+  assert.equal(peak(a, 0.4 * RATE), 0);
+  const early = new Synth(RATE, PLAIN); // let go by its key first: nothing more happens at its length
+  early.noteOn(1, 69, 1, 5, at);
+  const same = new Synth(RATE, PLAIN);
+  same.noteOn(1, 69, 1, 5);
+  const off = (synth) => play(synth, 0.5, [[0.01, () => synth.noteOff(1)]]).left;
+  assert.deepEqual(off(early), off(same));
+});
+
+test('a slide moves the pitch over the length of the note', () => {
+  const synth = new Synth(RATE, PLAIN);
+  synth.noteOn(1, 57, 1, 5, RATE, 12);
+  const { left } = play(synth, 1);
+  const turns = (from, to) => { let n = 0; for (let i = from + 1; i < to; i++) if (left[i - 1] < 0 && left[i] >= 0) n++; return (n * RATE) / (to - from); };
+  assert.ok(Math.abs(turns(0, RATE / 10) - 220 * 2 ** 0.05) < 12);
+  assert.ok(Math.abs(turns(RATE * 0.45, RATE * 0.55) - 220 * 2 ** 0.5) < 12);
+  assert.ok(Math.abs(turns(RATE * 0.9, RATE) - 220 * 2 ** 0.95) < 12);
+});
+
+test('what moves the synth from outside bends the pitch and opens the filter, with no steps', () => {
+  const bent = new Synth(RATE, PLAIN);
+  bent.move(12, 0);
+  bent.noteOn(1, 57, 1, 5);
+  assert.ok(tone(play(bent, 0.5).left, 440, RATE / 4) > 0.2);
+  const run = (shift) => {
+    const synth = new Synth(RATE, { ...PLAIN, filter: { ...PLAIN.filter, cutoff: 500 } }), out = new Float64Array(RATE), L = new Float64Array(128);
+    synth.noteOn(1, 57, 1, 5);
+    for (let i = 0; i + 128 <= RATE; i += 128) { synth.move(0, i > RATE / 2 ? shift : 0); L.fill(0); synth.render(L, new Float64Array(128), 0, 128); out.set(L, i); }
+    return out;
+  };
+  const still = run(0), moved = run(3);
+  assert.ok(rms(moved, RATE * 0.75, RATE * 0.99) > rms(still, RATE * 0.75, RATE * 0.99) * 1.05);
+  assert.ok(jump(moved, RATE * 0.49, RATE * 0.6) < jump(moved, RATE * 0.75, RATE * 0.99) * 1.5); // at once: 5.9 times
+});
+
 test('one note too many cuts off the oldest, one already let go first, with no click', () => {
   const synth = new Synth(RATE, PLAIN);
   for (let i = 0; i < POLYPHONY; i++) synth.noteOn(i, 48 + i, 0.5, i);

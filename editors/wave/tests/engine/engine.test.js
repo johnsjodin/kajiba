@@ -1,0 +1,322 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { Engine } = require('../../src/engine/engine.js');
+const Score = require('../../src/engine/score.js');
+const Lfo = require('../../src/engine/lfo.js');
+const { RATE, dB, tone, rms, peak, jump } = require('./listen.js');
+const { track, strip, song, bigSong } = require('./songs.js');
+
+const { PPQ, ROW, scoreOf, swung } = Score;
+const BEAT = RATE / 2; // samples, at 120 beats a minute
+const A3 = 57; // 220 Hz
+
+const engineFor = (s) => { const e = new Engine(RATE); e.setSong(s); e.setScore(scoreOf(s)); return e; };
+
+// Renders `blocks` of 128. `at` is { block: fn }, each run before its block.
+function run(engine, blocks, at = {}) {
+  const left = new Float64Array(blocks * 128), right = new Float64Array(blocks * 128);
+  for (let b = 0; b < blocks; b++) {
+    if (at[b]) at[b]();
+    engine.render(left.subarray(b * 128, b * 128 + 128), right.subarray(b * 128, b * 128 + 128));
+  }
+  return { left, right };
+}
+const beats = (n) => Math.ceil((n * BEAT) / 128);
+const played = (s, n, from, loop) => { const e = engineFor(s); e.play(from, loop); return run(e, beats(n)); };
+// Where the sound begins after at least `quiet` silent samples.
+function starts(x, quiet = 1000) {
+  const found = [];
+  let silent = quiet;
+  for (let i = 0; i < x.length; i++) {
+    if (Math.abs(x[i]) > 1e-12) { if (silent >= quiet) found.push(i); silent = 0; } else silent++;
+  }
+  return found;
+}
+
+// ---- the score
+
+test('the score has the notes in order, with their tracks, and notes beyond the pattern left out', () => {
+  const s = song([track(5), track(9)], { 5: [[1, 1, 60], [0, 1, 50], [4, 1, 1]], 9: [[0, 2, 40, 0.5, { slide: 7 }]], 77: [[0, 1, 1]] });
+  const { rows, length } = scoreOf(s);
+  assert.equal(length, 4 * PPQ);
+  assert.deepEqual([...rows], [
+    0, PPQ, 0, 50, 1, 0, 0,
+    0, 2 * PPQ, 1, 40, 0.5, 7, 0,
+    PPQ, 2 * PPQ, 0, 60, 1, 0, PPQ,
+  ]);
+});
+
+test('the score follows the order of the song, or the one it is given, and passes over what is missing', () => {
+  const s = song([track(1)], { 1: [[1, 1, 60]] });
+  s.patterns.push({ id: 2, bars: 2, notes: { 1: [[0, 1]].map(() => ({ start: 0, length: 10, key: 70, strength: 1 })) }, hits: {} });
+  s.order = [2, 99, 1, 2];
+  const { rows, length } = scoreOf(s);
+  assert.equal(length, (8 + 4 + 8) * PPQ);
+  assert.deepEqual([0, 1, 2].map((i) => rows[i * ROW]), [0, 9 * PPQ, 12 * PPQ]);
+  assert.equal(scoreOf(s, [1]).length, 4 * PPQ);
+  assert.deepEqual(scoreOf(s, []), { rows: new Float64Array(0), length: 0 });
+});
+
+test('a repeated note is as many short ones, and a hit plays its pad wherever the pad has been moved', () => {
+  const s = song([track(1), { ...track(2), kind: 'drums', instrument: { pads: [{ id: 30 }, { id: 10 }] } }], { 1: [[1, 1, 60, 1, { repeat: 4 }]] });
+  s.patterns[0].hits[2] = [{ start: 0, length: 10, pad: 10, strength: 1 }, { start: 5, length: 10, pad: 44, strength: 1 }];
+  const { rows } = scoreOf(s);
+  assert.equal(rows.length / ROW, 5);
+  assert.deepEqual([...rows.slice(0, 4)], [0, 10, 1, 1]);
+  assert.deepEqual([1, 2, 3, 4].map((i) => [rows[i * ROW], rows[i * ROW + 1]]), [0, 1, 2, 3].map((k) => [PPQ * (1 + k / 4), PPQ * (1.25 + k / 4)]));
+});
+
+test('swing moves every other sixteenth, keeps the order and leaves the eighths alone', () => {
+  for (const swing of [0, 0.12, 1]) {
+    for (let beat = 0; beat < 4; beat += 0.5) assert.equal(swung(beat * PPQ, swing), beat * PPQ);
+    for (let t = 1; t < PPQ; t++) assert.ok(swung(t, swing) > swung(t - 1, swing));
+    assert.equal(swung(PPQ / 4, swing), PPQ / 4 + (swing * PPQ) / 8);
+  }
+  const s = song([track(1)], { 1: [[0.25, 0.25, 60]] }, { swing: 1 });
+  assert.deepEqual([...scoreOf(s).rows.slice(0, 2)], [PPQ * 0.375, PPQ * 0.5]);
+  assert.equal(scoreOf(s).rows[6], PPQ * 0.25, 'chance follows where the note is written');
+});
+
+// ---- the LFO
+
+test('the LFO has its shapes between -1 and 1, and its chance is the same each time', () => {
+  for (const [shape, values] of [['sine', [0, 1, 0, -1]], ['triangle', [0, 1, 0, -1]], ['square', [1, 1, -1, -1]]]) {
+    values.forEach((v, k) => assert.ok(Math.abs(Lfo.valueAt(shape, 3 + k / 4, 1) - v) < 1e-9, `${shape} ${k}`));
+  }
+  const row = (seed) => Array.from({ length: 400 }, (_, i) => Lfo.valueAt('random', i / 4, seed));
+  assert.deepEqual(row(3), row(3));
+  assert.notDeepEqual(row(3), row(4));
+  assert.equal(new Set(row(3)).size, 100, 'one value for each turn');
+  assert.ok(row(3).every((v) => v >= -1 && v <= 1));
+  assert.ok(Math.abs(row(3).reduce((a, b) => a + b) / 400) < 0.2);
+  assert.equal(Lfo.turnsPerSecond({ sync: true, beats: 2, rate: 99 }, 120), 1);
+  assert.equal(Lfo.turnsPerSecond({ sync: false, beats: 2, rate: 3 }, 120), 3);
+});
+
+test('the LFO moves the pitch, the volume and the pan', () => {
+  const at = (lfo) => played(song([track(1, { lfo: { shape: 'square', rate: 1, depth: 1, ...lfo } })], { 1: [[0, 4, A3]] }), 2);
+  const up = at({ moves: ['pitch'] }).left;
+  assert.ok(tone(up, 220 * 2 ** (2 / 12), 2000, BEAT - 500) > 0.2 && tone(up, 220 * 2 ** (-2 / 12), BEAT + 500, 2 * BEAT - 500) > 0.2);
+  const soft = at({ moves: ['volume'] }).left;
+  assert.ok(peak(soft, 2000, BEAT - 500) > 0.2 && peak(soft, BEAT + 500, 2 * BEAT - 500) < 1e-6);
+  const { left, right } = at({ moves: ['pan'] });
+  assert.ok(peak(left, 2000, BEAT - 500) < 1e-6 && peak(right, 2000, BEAT - 500) > 0.2);
+  assert.ok(peak(left, BEAT + 500, 2 * BEAT - 500) > 0.2 && peak(right, BEAT + 500, 2 * BEAT - 500) < 1e-6);
+});
+
+test('the LFO follows the song, or starts anew with each note', () => {
+  const lfo = { shape: 'square', sync: true, beats: 4, depth: 1, moves: ['volume'] };
+  const heard = (restart) => { const { left } = played(song([track(1, { lfo: { ...lfo, restart } })], { 1: [[0, 1, A3], [2.5, 1, A3]] }), 4); return peak(left, 2.7 * BEAT, 3.3 * BEAT) > 0.2; };
+  assert.equal(heard(false), false); // the second half of the bar is silent
+  assert.equal(heard(true), true);
+});
+
+// ---- playing
+
+test('notes start exactly where they are written, also at tempos where a beat is not a whole sample', () => {
+  for (const tempo of [60, 120, 133.7, 174]) {
+    const times = [0, 1.25, 2, 3.75];
+    const s = song([track(1)], { 1: times.map((t) => [t, 0.1, 69]) }, { tempo });
+    const { left } = played(s, (4 * 120) / tempo);
+    // A sine starts where its chance says, so its first sample may be 0: one sample late is allowed.
+    const found = starts(left), wanted = times.map((t) => Math.round((t * 60 * RATE) / tempo));
+    assert.equal(found.length, wanted.length);
+    found.forEach((f, i) => assert.ok(f - wanted[i] >= 0 && f - wanted[i] <= 1, `${tempo}: ${f}, not ${wanted[i]}`));
+  }
+});
+
+test('a note lasts as long as it is written', () => {
+  const { left } = played(song([track(1)], { 1: [[0, 1.5, A3]] }), 3);
+  assert.ok(rms(left, 1.4 * BEAT, 1.5 * BEAT) > 0.1);
+  assert.equal(peak(left, 1.5 * BEAT + 0.03 * RATE), 0);
+});
+
+test('a loop goes round without drifting, and the end stops the song', () => {
+  const s = song([track(1)], { 1: [[0, 0.1, 69], [3, 0.1, 69]] }, { tempo: 133.7 });
+  const beat = (60 * RATE) / 133.7;
+  const { left } = played(s, 60, 0, [0, 2 * PPQ]);
+  const found = starts(left);
+  assert.ok(found.length > 30);
+  found.forEach((f, k) => assert.ok(Math.abs(f - k * 2 * beat) <= 1.5, `turn ${k}: ${f}, not ${k * 2 * beat}`));
+  const once = engineFor(s);
+  once.play();
+  run(once, beats(3.5));
+  assert.equal(once.playing, true);
+  run(once, beats(1));
+  assert.equal(once.playing, false);
+  const outside = engineFor(s);
+  outside.play(3 * PPQ, [0, 2 * PPQ]);
+  assert.equal(outside.tick, 0);
+});
+
+test('playing from the middle plays what is left of a long note, and only that', () => {
+  const s = song([track(1)], { 1: [[0, 2, A3], [0, 0.5, 69], [1, 0.5, 81]] });
+  const { left } = played(s, 3, PPQ);
+  assert.ok(tone(left, 220, 2000, 0.9 * BEAT) > 0.2 && tone(left, 880, 2000, 0.4 * BEAT) > 0.2);
+  assert.ok(tone(left, 440, 2000, 0.9 * BEAT) < 0.001);
+  assert.equal(peak(left, BEAT + 0.03 * RATE), 0, 'it ends where it is written');
+});
+
+test('stop lets the notes go without a click, and play starts from nothing', () => {
+  const s = song([track(1, { effects: [{ id: 1, type: 'delay', on: true, settings: { mix: 0.5 } }] })], { 1: [[0, 4, A3]] });
+  const e = engineFor(s);
+  e.play();
+  const { left } = run(e, 900, { 300: () => e.stop(), 500: () => e.play() });
+  const own = jump(left, 5000, 300 * 128);
+  assert.equal(e.playing, true);
+  assert.ok(jump(left, 5000, 501 * 128) < own * 1.5, `${jump(left, 5000, 501 * 128) / own} times the tone's own`);
+  // One block fades out what was still heard, and then it is the same as the first time, to the last bit.
+  assert.ok(peak(left, 499 * 128, 500 * 128) > 0.01);
+  assert.ok(left[501 * 128 - 1] === 0);
+  assert.deepEqual(left.slice(501 * 128, 800 * 128), left.slice(0, 299 * 128));
+});
+
+test('a changed score goes on from where it is: nothing is played twice or lost', () => {
+  const times = Array.from({ length: 32 }, (_, i) => i / 8);
+  const s = song([track(1)], { 1: times.map((t) => [t, 0.01, 69]) }, { tempo: 133.7 });
+  const score = scoreOf(s), same = {};
+  for (let b = 1; b < 700; b++) same[b] = () => e.setScore(score);
+  const e = engineFor(s);
+  e.play();
+  const { left } = run(e, 700, same);
+  assert.deepEqual(left, (() => { const f = engineFor(s); f.play(); return run(f, 700).left; })());
+  assert.equal(starts(left, 500).length, 32);
+});
+
+test('a new tempo while it plays goes on from where it is', () => {
+  const s = song([track(1)], { 1: [0, 1, 2, 3].map((t) => [t, 0.05, 69]) });
+  const e = engineFor(s);
+  e.play();
+  const change = beats(1.5);
+  const { left } = run(e, beats(6), { [change]: () => e.setSong({ ...s, tempo: 60 }) });
+  const found = starts(left), second = change * 128 + (2 * BEAT - change * 128) * 2;
+  [0, BEAT, second, second + 2 * BEAT].forEach((want, i) => assert.ok(Math.abs(found[i] - want) <= 1.5, `${found[i]}, not ${want}`));
+});
+
+// ---- the mixer
+
+const hold = { 1: [[0, 4, A3]], 2: [[0, 4, 69]] };
+const levels = ({ left, right }) => [tone(left, 220, BEAT, 2 * BEAT), tone(right, 220, BEAT, 2 * BEAT), tone(left, 440, BEAT, 2 * BEAT), tone(right, 440, BEAT, 2 * BEAT)];
+const mixed = (a, b = {}, more = {}) => levels(played(song([track(1, a), track(2, b)], hold, more), 3));
+
+test('volume, pan, mute and solo', () => {
+  const [l, r, l2] = mixed({});
+  assert.ok(l > 0.2 && Math.abs(l - r) < 1e-12);
+  assert.ok(Math.abs(dB(mixed({ mix: { volume: -6 } })[0] / l) + 6) < 0.01);
+  assert.equal(mixed({ mix: { volume: -60 } })[0] < 1e-4, true);
+  const [pl, pr] = mixed({ mix: { pan: 1 } });
+  assert.ok(pl < 1e-6 && Math.abs(pr - r) < 1e-9);
+  const [ml, , other] = mixed({ mix: { mute: true } });
+  assert.ok(ml < 1e-6 && Math.abs(other - l2) < 1e-6);
+  const [sl, , not] = mixed({ mix: { solo: true } });
+  assert.ok(Math.abs(sl - l) < 1e-6 && not < 1e-6);
+  const both = mixed({ mix: { solo: true, mute: true } });
+  assert.ok(both[0] < 1e-6 && both[2] < 1e-6, 'a muted track that is soloed is still muted');
+});
+
+test('sends follow the level, and go to their own return, which solo leaves alone', () => {
+  const wet = (effect) => strip({ effects: [{ id: 1, type: effect, on: true, settings: effect === 'filter' ? { type: 'high', cutoff: 20000 } : { mix: 1 } }] });
+  const back = (a, b, name) => { // only what comes back: everything direct is panned hard left
+    const returns = { reverb: strip({ mix: { mute: true } }), delay: strip({ mix: { mute: true } }) };
+    returns[name] = strip({ mix: { pan: 0 } });
+    return mixed({ ...a, mix: { pan: 0, ...a.mix } }, b, { returns });
+  };
+  const direct = mixed({})[0];
+  assert.ok(Math.abs(back({ sends: { reverb: 0.5, delay: 0 } }, {}, 'reverb')[0] - direct * 1.5) < 1e-3);
+  assert.ok(Math.abs(back({ sends: { reverb: 0.5, delay: 0 } }, {}, 'delay')[0] - direct) < 1e-3);
+  assert.ok(Math.abs(back({ sends: { reverb: 1, delay: 0 }, mix: { volume: -20 } }, {}, 'reverb')[0] - direct * 0.2) < 1e-3);
+  assert.ok(Math.abs(back({ sends: { reverb: 1, delay: 0 }, mix: { solo: true } }, {}, 'reverb')[0] - direct * 2) < 1e-3);
+  assert.ok(back({ sends: { reverb: 1, delay: 0 }, mix: { mute: true } }, {}, 'reverb')[0] < 1e-6);
+  assert.ok(peak(played(song([track(1, { sends: { reverb: 1, delay: 0 } })], { 1: [[0, 0.5, A3]] }, { returns: { reverb: wet('reverb'), delay: strip() } }), 3).left, BEAT, 2 * BEAT) > 0.001, 'the reverb rings on');
+});
+
+test('effects are in their order, and one that is off is not heard', () => {
+  const cut = { id: 1, type: 'filter', on: true, settings: { type: 'high', cutoff: 12000 } };
+  assert.ok(mixed({ effects: [cut] })[0] < 0.001);
+  assert.ok(Math.abs(mixed({ effects: [{ ...cut, on: false }] })[0] - mixed({})[0]) < 1e-12);
+  const quiet = { id: 2, type: 'eq', on: true, settings: { low: -24, mid: -24, high: -24 } }, squeeze = { id: 3, type: 'compressor', on: true, settings: { threshold: -40, ratio: 20 } };
+  assert.ok(Math.abs(dB(mixed({ effects: [quiet, squeeze] })[0] / mixed({ effects: [squeeze, quiet] })[0])) > 6);
+});
+
+test('what changes in the mix while it plays does not click, and effects keep what they remember', () => {
+  const delay = { id: 4, type: 'delay', on: true, settings: { mix: 0.5 } }, base = song([track(1, { effects: [delay] })], { 1: [[0, 4, A3]] });
+  const changed = (fn) => { const s = structuredClone(base); fn(s.tracks[0], s); return s; };
+  const changes = {
+    volume: (t) => { t.mix.volume = -20; }, pan: (t) => { t.mix.pan = 1; }, mute: (t) => { t.mix.mute = true; }, send: (t) => { t.sends.reverb = 1; },
+    off: (t) => { t.effects[0].on = false; }, moved: (t) => { t.effects.unshift({ id: 9, type: 'eq', on: true, settings: {} }); },
+    master: (t, s) => { s.master.mix.volume = -20; }, vowel: (t) => { t.instrument.formant.mix = 1; },
+  };
+  for (const [name, fn] of Object.entries(changes)) {
+    const e = engineFor(base);
+    e.play();
+    const { left } = run(e, 500, { 300: () => e.setSong(changed(fn)) });
+    // Against the tone's own right before and right after: later, the echo is louder or softer.
+    const own = Math.max(jump(left, 280 * 128, 299 * 128), jump(left, 305 * 128, 325 * 128)), there = jump(left, 299 * 128, 305 * 128);
+    assert.ok(there < own * 1.2, `${name}: ${(there / own).toFixed(1)} times`);
+  }
+  const e = engineFor(base);
+  const { slots: [slot] } = e.tracks[0];
+  e.setSong(changed(changes.moved));
+  assert.equal(e.tracks[0].slots[1], slot);
+});
+
+test('the limiter is last, and can be turned off', () => {
+  const loud = { mix: { volume: 12 } };
+  const most = (limiter) => peak(played(song([track(1, loud), track(2, loud)], hold, { master: { ...strip(), limiter } }), 2).left);
+  assert.ok(most({ on: true, ceiling: -1 }) <= 10 ** (-1 / 20) && most({ on: true, ceiling: -1 }) > 0.85);
+  assert.ok(most({ on: false, ceiling: -1 }) > 1);
+});
+
+test('what is played live has voices of its own, and the meter keeps the highest peak', () => {
+  const s = song([track(1)], { 1: Array.from({ length: 16 }, (_, i) => [0, 4, 40 + i, 0.2]) });
+  const e = engineFor(s);
+  e.play();
+  run(e, 100);
+  for (let i = 0; i < 20; i++) e.liveOn(1, i, 90 + i, 0.1);
+  run(e, 10);
+  assert.equal(e.tracks[0].song.playing, 16);
+  assert.equal(e.tracks[0].live.playing, 16);
+  for (let i = 0; i < 20; i++) e.liveOff(1, i);
+  assert.equal(e.tracks[0].live.playing, 0);
+  e.liveOn(99, 1, 60, 1); // a track that is not there
+  const { left } = run(e, 200);
+  assert.ok(e.tracks[0].peak >= peak(left) * 0.99);
+});
+
+// ---- the same every time
+
+test('the same song is the same to the last bit, whatever was played before', () => {
+  const s = bigSong(), blocks = beats(10);
+  const first = engineFor(s);
+  first.play();
+  const a = run(first, blocks);
+  assert.ok(peak(a.left) > 0.1 && peak(a.left) <= 10 ** (-1 / 20) && a.left.every(Number.isFinite));
+  const second = engineFor(s);
+  second.liveOn(2, 1, 60, 1);
+  run(second, 333); // it has been on for a while, and something was played
+  second.play(3 * PPQ);
+  run(second, 200);
+  second.play();
+  run(second, 1); // the block that fades out
+  const b = run(second, blocks);
+  assert.deepEqual(b.left, a.left);
+  assert.deepEqual(b.right, a.right);
+});
+
+test('a track sounds the same to the last bit with or without the others', () => {
+  const s = bigSong({ returns: { reverb: strip({ mix: { mute: true } }), delay: strip({ mix: { mute: true } }) }, master: { ...strip(), limiter: { on: false, ceiling: -1 } } });
+  const only = (id) => { const c = structuredClone(s); for (const t of c.tracks) t.mix.solo = t.id === id; return played(c, 8).left; };
+  const alone = (id) => played({ ...structuredClone(s), tracks: s.tracks.filter((t) => t.id === id) }, 8).left;
+  for (const id of [1, 4, 5]) assert.deepEqual(only(id), alone(id));
+});
+
+test('a song that has rung out leaves nothing to work on', () => {
+  const { tiny } = require('./tiny.js');
+  const s = bigSong(), e = engineFor(s);
+  e.play(14 * PPQ);
+  run(e, beats(4));
+  run(e, beats(120));
+  assert.deepEqual(tiny(e.tracks.map((t) => [t.song, t.live, t.formant, t.slots, t.L])), []);
+  assert.deepEqual(tiny([e.returns, e.master, e.limiter]), []);
+});

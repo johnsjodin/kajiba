@@ -1,0 +1,221 @@
+// The engine: plays a song's score through its tracks, the two returns and Master, 128 samples at a time. The
+// same code runs in an AudioWorklet (live), in a Worker (Render) and in node (tests), and has no other way
+// to know the time than to count its samples. That is why Render gives what was heard.
+(function (root) {
+  'use strict';
+
+  const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
+  const { BLOCK } = need('EngineSynth', './synth.js');
+  const { Strip, TrackStrip } = need('EngineStrip', './strip.js');
+  const { create } = need('EngineEffects', './effects.js');
+  const { PPQ, ROW, START, END, TRACK, KEY, STRENGTH, SLIDE, WRITTEN } = need('EngineScore', './score.js');
+
+  const RETURNS = ['reverb', 'delay'];
+  const NOWHERE = Infinity;
+
+  class Engine {
+    constructor(rate) {
+      this.rate = rate;
+      this.tracks = [];
+      this.returns = { reverb: new Strip(rate), delay: new Strip(rate) };
+      this.master = new Strip(rate);
+      this.limiter = create('limiter', rate);
+      this.limiting = true;
+      this.rows = new Float64Array(0);
+      this.length = 0; // of the score, in ticks
+      this.perTick = rate / (2 * PPQ); // samples
+      this.reset();
+    }
+
+    // The song's sound: everything but its notes. Also while it plays.
+    setSong(song) {
+      const old = this.tracks, { tempo } = song;
+      const solo = song.tracks.some((t) => t.mix.solo);
+      this.tracks = song.tracks.map((track) => {
+        const strip = old.find((s) => s.id === track.id && s.kind === track.kind) || new TrackStrip(this.rate, track);
+        strip.set(track, song.seed, tempo, !track.mix.mute && (!solo || track.mix.solo));
+        if (!old.includes(strip)) strip.reset();
+        return strip;
+      });
+      for (const name of RETURNS) {
+        this.returns[name].setEffects(song.returns[name].effects, tempo);
+        this.returns[name].setMix(song.returns[name].mix, !song.returns[name].mix.mute);
+      }
+      this.master.setEffects(song.master.effects, tempo);
+      this.master.setMix(song.master.mix, true);
+      this.limiting = song.master.limiter.on;
+      this.limiter.set({ ceiling: song.master.limiter.ceiling });
+      this.setTempo(tempo);
+    }
+
+    setTempo(tempo) {
+      const perTick = (this.rate * 60) / (tempo * PPQ);
+      if (perTick === this.perTick) return;
+      // What has been played stays where it is, and the rest goes on from here in the new tempo.
+      if (this.playing) {
+        this.anchorTick = this.tick;
+        this.anchor = this.frame;
+      }
+      this.perTick = perTick;
+    }
+
+    // The notes (score.js). A new score while it plays goes on from where it is.
+    setScore({ rows, length }) {
+      this.rows = rows;
+      this.length = length;
+      if (this.playing) this.next = this.firstAt(this.tickOf(this.frame - 0.5)); // as playNotes rounds
+    }
+
+    // Plays from a tick. With `loop` ([from, to] in ticks) it goes back to its start each time it gets to
+    // its end. A note that began earlier and has not ended is played for what is left of it.
+    // It always starts from nothing, or what moves by itself (a chorus, a reverb) would be somewhere else
+    // each time, and Render could not give what was heard. If anything may be sounding, that fades out
+    // over a block first.
+    play(from = 0, loop = null) {
+      this.waiting = true;
+      this.from = from;
+      this.loopNext = loop && loop[1] - loop[0] >= 1 ? loop : null;
+      if (this.frame === 0) this.begin();
+    }
+
+    begin() {
+      const loop = this.loopNext, from = loop && this.from >= loop[1] ? loop[0] : this.from;
+      this.reset();
+      this.playing = true;
+      this.loop = loop;
+      this.place = Math.round(from * this.perTick);
+      this.anchorTick = from;
+      this.next = this.firstAt(from);
+      for (let i = 0; i < this.next; i++) if (this.rows[i * ROW + END] > from) this.start(i, from);
+    }
+
+    stop() {
+      this.waiting = false;
+      if (!this.playing) return;
+      this.playing = false;
+      for (let t = 0; t < this.tracks.length; t++) this.tracks[t].song.releaseAll();
+    }
+
+    // Silent at once, with nothing left of what has been played: the next play sounds like the first.
+    reset() {
+      this.frame = 0; // samples since the reset
+      this.playing = false;
+      this.waiting = false; // to play, when the block that fades out is done
+      this.place = 0; // samples into the song, for the LFOs; it goes on through a loop and while stopped
+      this.anchor = 0; // the tick `anchorTick` is at this sample (not always a whole one), and the rest are
+      this.anchorTick = 0; // counted from there, so that no rounding adds up
+      this.loop = null;
+      this.next = 0; // the first row that has not been played
+      for (const strip of this.tracks) strip.reset();
+      for (const name of RETURNS) this.returns[name].reset();
+      this.master.reset();
+      this.limiter.reset();
+    }
+
+    // Where it is in the song, in ticks.
+    get tick() { return this.tickOf(this.frame); }
+
+    tickOf(frame) { return this.anchorTick + (frame - this.anchor) / this.perTick; }
+
+    frameOf(tick) { return this.anchor + (tick - this.anchorTick) * this.perTick; }
+
+    // The first row that starts at `tick` or later.
+    firstAt(tick) {
+      let low = 0, high = this.rows.length / ROW;
+      while (low < high) {
+        const middle = (low + high) >> 1;
+        if (this.rows[middle * ROW + START] < tick) low = middle + 1; else high = middle;
+      }
+      return low;
+    }
+
+    // Starts the note in row `i`, for what is left of it from `tick`.
+    start(i, tick) {
+      const { rows } = this, at = i * ROW, strip = this.tracks[rows[at + TRACK]];
+      if (!strip) return;
+      const length = Math.max(1, Math.round((rows[at + END] - tick) * this.perTick));
+      strip.noteOn(rows[at + KEY], rows[at + STRENGTH], length, rows[at + SLIDE], rows[at + WRITTEN]);
+    }
+
+    // Starts what begins in this block. Each track is played up to each of its own notes first, so what
+    // one track plays never changes how another one is worked out.
+    playNotes() {
+      const { rows } = this, end = this.frame + BLOCK;
+      for (;;) {
+        const loopAt = this.loop ? this.frameOf(this.loop[1]) : NOWHERE;
+        const noteAt = this.next * ROW < rows.length ? this.frameOf(rows[this.next * ROW + START]) : NOWHERE;
+        const endAt = this.loop ? NOWHERE : this.frameOf(this.length);
+        if (this.loop && loopAt <= noteAt) {
+          if (Math.round(loopAt) >= end) return;
+          this.anchor = loopAt;
+          this.anchorTick = this.loop[0];
+          this.next = this.firstAt(this.loop[0]);
+        } else if (noteAt < endAt) {
+          const sample = Math.round(noteAt);
+          if (sample >= end) return;
+          const strip = this.tracks[rows[this.next * ROW + TRACK]];
+          if (strip) {
+            strip.playTo(sample - this.frame);
+            this.start(this.next, rows[this.next * ROW + START]);
+          }
+          this.next++;
+        } else {
+          if (Math.round(endAt) < end) this.playing = false; // its last notes ring out by themselves
+          return;
+        }
+      }
+    }
+
+    // A note played by hand on a track (by its id), until liveOff is given the same `id`.
+    liveOn(track, id, key, strength) {
+      for (let t = 0; t < this.tracks.length; t++) if (this.tracks[t].id === track) this.tracks[t].liveOn(id, key, strength);
+    }
+
+    liveOff(track, id) {
+      for (let t = 0; t < this.tracks.length; t++) if (this.tracks[t].id === track) this.tracks[t].live.noteOff(id);
+    }
+
+    // The next block, in two arrays of 128.
+    render(outL, outR) {
+      const { tracks, returns, master } = this;
+      this.place += BLOCK;
+      for (let t = 0; t < tracks.length; t++) tracks[t].begin(this.place);
+      if (this.playing) this.playNotes();
+      master.clear();
+      for (let r = 0; r < RETURNS.length; r++) returns[RETURNS[r]].clear();
+      for (let t = 0; t < tracks.length; t++) {
+        const strip = tracks[t];
+        strip.end();
+        this.add(strip);
+        for (let r = 0; r < RETURNS.length; r++) strip.send(RETURNS[r], returns[RETURNS[r]]);
+      }
+      for (let r = 0; r < RETURNS.length; r++) {
+        returns[RETURNS[r]].finish();
+        this.add(returns[RETURNS[r]]);
+      }
+      master.finish();
+      if (this.limiting) this.limiter.process(master.L, master.R, 0, BLOCK);
+      outL.set(master.L);
+      outR.set(master.R);
+      this.frame += BLOCK;
+      if (!this.waiting) return;
+      for (let i = 0; i < BLOCK; i++) {
+        outL[i] *= 1 - (i + 1) / BLOCK;
+        outR[i] *= 1 - (i + 1) / BLOCK;
+      }
+      this.begin();
+    }
+
+    add(strip) {
+      const { L, R } = this.master;
+      for (let i = 0; i < BLOCK; i++) {
+        L[i] += strip.L[i];
+        R[i] += strip.R[i];
+      }
+    }
+  }
+
+  const api = { Engine, BLOCK, RETURNS };
+  root.EngineCore = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

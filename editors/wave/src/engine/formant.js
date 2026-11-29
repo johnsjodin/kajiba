@@ -4,7 +4,7 @@
   'use strict';
 
   const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
-  const { Svf, STEP, clamp, gainOf } = need('EngineFilters', './filters.js');
+  const { Svf, Ramp, SLOW, STEP, clamp, gainOf } = need('EngineFilters', './filters.js');
 
   const BLOCK = 128;
   const VOWELS = ['A', 'E', 'I', 'O', 'U'];
@@ -49,6 +49,7 @@
       this.bands = new Float64Array(BANDS * 3);
       this.gains = new Float64Array(BANDS); // each band's at the end of the last step
       this.vowelShift = 0; // for the LFO and automation
+      this.mix = new Ramp(SLOW); // turned on faster, its narrow bands click as they start in the middle of a sound
       this.set(settings);
       this.reset();
     }
@@ -56,11 +57,15 @@
     set(settings) { this.settings = settings; }
 
     reset() {
-      for (let b = 0; b < BANDS; b++) { this.left[b].reset(); this.right[b].reset(); }
+      this.mix.reset();
+      this.empty();
       this.vowel = this.settings.vowel;
-      this.mix = this.settings.mix;
       this.shape(this.vowel + this.vowelShift, this.settings.size);
       for (let b = 0; b < BANDS; b++) this.gains[b] = this.bands[b * 3 + 1] * LIFT;
+    }
+
+    empty() {
+      for (let b = 0; b < BANDS; b++) { this.left[b].reset(); this.right[b].reset(); }
     }
 
     // Puts the bands where this vowel and size have them.
@@ -77,18 +82,22 @@
 
     process(L, R, from, to) {
       const { settings: s, wetL, wetR } = this;
-      const n = to - from;
-      if (s.mix <= 0 && this.mix <= 0) { this.vowel = s.vowel; return; }
+      const goal = clamp(s.mix, 0, 1), slope = this.mix.slope(goal, to - from);
+      let mix = this.mix.value;
+      if (goal === 0 && mix === 0) {
+        this.vowel = s.vowel;
+        return;
+      }
       wetL.fill(0, from, to);
       wetR.fill(0, from, to);
       for (let at = from; at < to; at += STEP) this.addBands(L, R, at, Math.min(to, at + STEP));
-      const slope = (clamp(s.mix, 0, 1) - this.mix) / n;
       for (let i = from; i < to; i++) {
-        this.mix += slope;
-        L[i] += (wetL[i] - L[i]) * this.mix;
-        R[i] += (wetR[i] - R[i]) * this.mix;
+        mix += slope;
+        L[i] += (wetL[i] - L[i]) * mix;
+        R[i] += (wetR[i] - R[i]) * mix;
       }
-      this.mix = clamp(s.mix, 0, 1);
+      this.mix.done();
+      if (this.mix.value === 0) this.empty(); // what they remember is old when it is turned on again
     }
 
     // One step: the vowel glides on, and the bands are added to the wet sound.

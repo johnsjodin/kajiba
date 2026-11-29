@@ -1,0 +1,59 @@
+// The score: all the notes of a song, or of one pattern, in the order they are played. The page (or the one
+// who renders) makes it, and the engine only reads it, so that nothing is worked out on the audio thread.
+(function (root) {
+  'use strict';
+
+  const PPQ = 960; // ticks in a beat
+  // One note is a row of this many numbers: start and end (ticks, with the swing in them), which track (its
+  // place in the song), key (in a drum kit: the pad's place), strength, slide (semitones), and the start
+  // without the swing. Chance depends on the last one, so more swing does not change the sound.
+  const ROW = 7;
+  const START = 0, END = 1, TRACK = 2, KEY = 3, STRENGTH = 4, SLIDE = 5, WRITTEN = 6;
+
+  const barTicks = (song) => song.beatsPerBar * PPQ;
+  const patternTicks = (song, pattern) => pattern.bars * barTicks(song);
+
+  // Swing: every other sixteenth comes late. 0 is straight, and 1 puts it three quarters into its eighth.
+  // What lies between is stretched evenly, so notes keep their order.
+  function swung(tick, swing) {
+    if (!(swing > 0)) return tick;
+    const pair = PPQ / 2, middle = 0.5 + Math.min(1, swing) * 0.25;
+    const whole = Math.floor(tick / pair), part = tick / pair - whole;
+    return (whole + (part < 0.5 ? part * 2 * middle : middle + (part - 0.5) * 2 * (1 - middle))) * pair;
+  }
+
+  // The score of `order`, a list of pattern ids (the song's own when it is left out). A note longer than
+  // its pattern rings on into the next. A note that is repeated is as many short ones, one after the other.
+  // Gives { rows, length }: all rows in one array, by start, and the length in ticks.
+  function scoreOf(song, order = song.order) {
+    const notes = [];
+    let from = 0;
+    for (const id of order) {
+      const pattern = song.patterns.find((p) => p.id === id);
+      if (!pattern) continue;
+      const length = patternTicks(song, pattern);
+      song.tracks.forEach((track, place) => {
+        const drums = track.kind === 'drums';
+        for (const note of (drums ? pattern.hits : pattern.notes)[track.id] || []) {
+          const key = drums ? track.instrument.pads.findIndex((pad) => pad.id === note.pad) : note.key;
+          if (key < 0 || note.start < 0 || note.start >= length) continue;
+          const times = Math.max(1, Math.round(note.repeat || 1)), each = note.length / times;
+          for (let k = 0; k < times; k++) {
+            const at = from + note.start + k * each;
+            notes.push([swung(at, song.swing), swung(at + each, song.swing), place, key, note.strength, note.slide || 0, at]);
+          }
+        }
+      });
+      from += length;
+    }
+    // Notes that start together are in the order of their tracks and keys, however they were drawn.
+    notes.sort((a, b) => a[START] - b[START] || a[TRACK] - b[TRACK] || a[KEY] - b[KEY] || a[END] - b[END]);
+    const rows = new Float64Array(notes.length * ROW);
+    notes.forEach((note, i) => rows.set(note, i * ROW));
+    return { rows, length: from };
+  }
+
+  const api = { PPQ, ROW, START, END, TRACK, KEY, STRENGTH, SLIDE, WRITTEN, scoreOf, swung, barTicks, patternTicks };
+  root.EngineScore = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

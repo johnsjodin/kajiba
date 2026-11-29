@@ -12,12 +12,13 @@
   }
 
   // A seed made of several whole numbers, such as the song's seed, the track, where a note starts and its
-  // key. It depends only on them, so a note is the same whatever was played before it.
-  function seedOf(...parts) {
-    let h = 0x9e3779b9;
-    for (const part of parts) h = mix((Math.imul(h, 31) + (part | 0) + 0x6d2b79f5) | 0);
-    return h;
+  // key. It depends only on them, so a note is the same whatever was played before it. (Four at most, and
+  // no list of them: it is used on the audio thread, where nothing may make objects.)
+  function seedOf(a, b = 0, c = 0, d = 0) {
+    return add(add(add(add(0x9e3779b9, a), b), c), d);
   }
+
+  const add = (h, part) => mix((Math.imul(h, 31) + (part | 0) + 0x6d2b79f5) | 0);
 
   // Numbers from 0 up to 1. `state` can be read and set.
   class Random {

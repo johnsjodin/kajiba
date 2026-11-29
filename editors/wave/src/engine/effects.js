@@ -8,7 +8,7 @@
   'use strict';
 
   const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
-  const { Svf, DelayLine, clamp, calm, gainOf } = need('EngineFilters', './filters.js');
+  const { Svf, Ramp, SLOW, DelayLine, clamp, calm, gainOf } = need('EngineFilters', './filters.js');
 
   const TURN = 2 * Math.PI;
 
@@ -23,29 +23,6 @@
     reverb: { decay: 2, size: 0.5, preDelay: 0.01, tone: 6000, mix: 0.3 },
     limiter: { ceiling: -1 },
   };
-
-  const SLOW = 0.06; // the part of a Ramp's way that is left it takes in each block: most of it in 0.1 seconds
-
-  // A value that moves evenly over each block instead of jumping, which would click: all the way to what
-  // it should be, or `part` of what is left of it. Call slope() first in a block and done() last.
-  class Ramp {
-    constructor(part = 1) {
-      this.part = part;
-      this.value = this.goal = null;
-    }
-
-    reset() { this.value = null; }
-
-    // The change per sample over n samples. The first time, it starts where it should be.
-    slope(target, n) {
-      if (this.value === null) this.value = target;
-      const gap = target - this.value;
-      this.goal = Math.abs(gap) < 1e-6 ? target : this.value + gap * this.part;
-      return (this.goal - this.value) / n;
-    }
-
-    done() { this.value = this.goal; }
-  }
 
   class Eq {
     constructor(rate) {

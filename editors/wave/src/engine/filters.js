@@ -1,5 +1,5 @@
-// What the formant and the effects are made of: a filter and a delay line. Each works on one channel and
-// keeps its own memory.
+// What the rest of the engine is made of: a filter, a ramp and a delay line. The filter and the line work on
+// one channel and keep its memory.
 (function (root) {
   'use strict';
 
@@ -114,6 +114,29 @@
     }
   }
 
+  const SLOW = 0.06; // the part of a Ramp's way that is left it takes in each block: most of it in 0.1 seconds
+
+  // A value that moves evenly over each block instead of jumping, which would click: all the way to what
+  // it should be, or `part` of what is left of it. Call slope() first in a block and done() last.
+  class Ramp {
+    constructor(part = 1) {
+      this.part = part;
+      this.value = this.goal = null;
+    }
+
+    reset() { this.value = null; }
+
+    // The change per sample over n samples. The first time, it starts where it should be.
+    slope(target, n) {
+      if (this.value === null) this.value = target;
+      const gap = target - this.value;
+      this.goal = Math.abs(gap) < 1e-6 ? target : this.value + gap * this.part;
+      return (this.goal - this.value) / n;
+    }
+
+    done() { this.value = this.goal; }
+  }
+
   // A line of samples read some time back, between two samples when the time is not a whole number.
   class DelayLine {
     constructor(longest) {
@@ -139,7 +162,7 @@
     }
   }
 
-  const api = { Svf, DelayLine, clamp, calm, gainOf, STEP };
+  const api = { Svf, Ramp, SLOW, DelayLine, clamp, calm, gainOf, STEP };
   root.EngineFilters = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -48,6 +48,10 @@
       this.strength = 0;
       this.age = 0; // a higher number is a newer note
       this.held = false;
+      this.left = Infinity; // samples until it lets go by itself
+      this.length = Infinity;
+      this.played = 0; // samples since it started
+      this.slide = 0; // semitones its pitch moves over its length
       this.cutOff = false; // made to stop for a newer note
       this.gain = 0; // the volume at the end of the last step
       this.l1 = this.l2 = this.r1 = this.r2 = 0; // the filter's memory, left and right
@@ -62,12 +66,20 @@
       this.left = new Float64Array(BLOCK);
       this.right = new Float64Array(BLOCK);
       this.count = 0;
-      this.bend = 0; // semitones, and the octaves the cutoff is moved, for the LFO and automation
-      this.cutoffShift = 0;
+      this.bend = 0; // semitones
+      this.shiftFrom = this.shiftTo = 0; // octaves the cutoff is moved, at the start and the end of the block
       this.set(settings);
     }
 
     set(settings) { this.settings = settings; }
+
+    // For what moves the sound from outside (the LFO), once before each block: semitones, and octaves the
+    // cutoff has moved when the block ends.
+    move(bend, cutoffShift) {
+      this.bend = bend;
+      this.shiftFrom = this.shiftTo;
+      this.shiftTo = cutoffShift;
+    }
 
     // Notes sounding, not counting those that were cut off.
     get playing() {
@@ -76,9 +88,10 @@
       return n;
     }
 
-    // Starts a note. `id` is given again to noteOff; `seed` decides where its waves start. With all
-    // voices in use the oldest note is cut off, one that has been let go first.
-    noteOn(id, key, strength, seed) {
+    // Starts a note. `seed` decides where its waves start. It lets go by itself after `length` samples, or
+    // when noteOff is given its `id`. Its pitch moves `slide` semitones over its length. With all voices in
+    // use the oldest note is cut off, one that has been let go first.
+    noteOn(id, key, strength, seed, length = Infinity, slide = 0) {
       let sounding = 0, oldest = null, free = null, quietest = this.voices[0];
       for (let i = 0; i < this.voices.length; i++) {
         const v = this.voices[i];
@@ -99,6 +112,9 @@
       v.strength = strength;
       v.age = ++this.count;
       v.held = true;
+      v.left = v.length = length;
+      v.played = 0;
+      v.slide = length === Infinity ? 0 : slide;
       v.cutOff = false;
       v.gain = 0;
       v.l1 = v.l2 = v.r1 = v.r2 = 0;
@@ -111,16 +127,20 @@
     noteOff(id) {
       for (let i = 0; i < this.voices.length; i++) {
         const v = this.voices[i];
-        if (v.id !== id || !v.held) continue;
-        v.held = false;
-        v.volume.release();
-        v.bright.release();
+        if (v.id === id && v.held) this.letGo(v);
       }
+    }
+
+    letGo(v) {
+      v.held = false;
+      v.left = Infinity;
+      v.volume.release();
+      v.bright.release();
     }
 
     // Lets every note go, as when the keys are released.
     releaseAll() {
-      for (let i = 0; i < this.voices.length; i++) if (this.voices[i].held) this.noteOff(this.voices[i].id);
+      for (let i = 0; i < this.voices.length; i++) if (this.voices[i].held) this.letGo(this.voices[i]);
     }
 
     // Silent at once, with nothing left in memory.
@@ -133,11 +153,21 @@
         v.gain = 0;
       }
       this.count = 0;
+      this.bend = this.shiftFrom = this.shiftTo = 0;
     }
 
     // Adds the sound from place `from` up to `to` (at most BLOCK) in two arrays.
     render(outL, outR, from, to) {
-      for (let i = 0; i < this.voices.length; i++) if (this.voices[i].volume.on) this.renderVoice(this.voices[i], outL, outR, from, to - from);
+      for (let i = 0; i < this.voices.length; i++) {
+        const v = this.voices[i];
+        let at = from;
+        if (v.volume.on && v.left <= to - from) {
+          at = from + v.left;
+          if (at > from) this.renderVoice(v, outL, outR, from, at - from);
+          this.letGo(v);
+        }
+        if (v.volume.on && at < to) this.renderVoice(v, outL, outR, at, to - at);
+      }
     }
 
     renderVoice(v, outL, outR, from, n) {
@@ -145,7 +175,9 @@
       left.fill(0, 0, n);
       right.fill(0, 0, n);
       const unison = Math.min(MAX_UNISON, Math.max(1, Math.round(s.unison)));
-      const base = hz(v.key + this.bend);
+      const base = hz(v.key + this.bend + (v.slide ? v.slide * Math.min(1, v.played / v.length) : 0));
+      v.played += n;
+      v.left -= n;
       const even = 1 / Math.sqrt(unison);
       for (let o = 0; o < OSCILLATORS; o++) {
         const osc = s.oscillators[o];
@@ -200,11 +232,12 @@
       const m0 = filter.type === 'high' ? 1 : 0;
       const m1 = filter.type === 'high' ? -k : filter.type === 'band' ? k : 0;
       const m2 = filter.type === 'high' ? -1 : filter.type === 'low' ? 1 : 0;
-      const open = Math.log2(Math.max(LOWEST, filter.cutoff)) + (filter.keyTrack * (v.key - 60)) / 12 + this.cutoffShift;
+      const open = Math.log2(Math.max(LOWEST, filter.cutoff)) + (filter.keyTrack * (v.key - 60)) / 12 + this.shiftFrom;
+      const shift = (this.shiftTo - this.shiftFrom) / BLOCK; // for each sample, from the block's start
       let { gain, l1, l2, r1, r2 } = v;
       for (let start = 0; start < n; start += STEP) {
         const end = Math.min(n, start + STEP);
-        const cutoff = Math.pow(2, open + filter.envelope * v.bright.advance(end - start, filterEnvelope));
+        const cutoff = Math.pow(2, open + shift * (from + end) + filter.envelope * v.bright.advance(end - start, filterEnvelope));
         const g = Math.tan((Math.PI * Math.min(HIGHEST * rate, Math.max(LOWEST, cutoff))) / rate);
         const a1 = 1 / (1 + g * (g + k)), a2 = g * a1, a3 = g * a2;
         const slope = (v.volume.advance(end - start, volumeEnvelope) * loud - gain) / (end - start);
