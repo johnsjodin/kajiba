@@ -650,6 +650,12 @@
   <dt data-for="btn-preset-delete">Delete preset</dt>
   <dd>Moves one of your own to the Recycle Bin: the one the track has, or in a drum kit the one picked in <span class="ui">Kit</span>. Songs made with it stay as they are. Wave's own presets cannot be deleted. In the list to the left you can delete any of your own without loading it: point at it and click the bin, or press <kbd>Delete</kbd> on its row.</dd>
 
+  <dt data-for="btn-font-open btn-font-close">Open SoundFont, Close SoundFont</dt>
+  <dd>A <b>SoundFont</b> is a file that ends in <i>.sf2</i> and has recorded instruments in it, often more than a hundred: pianos, strings, brass, drums. There are many free ones on the web. Wave has none of its own, so read what each one lets you do, above all if you will sell what you make. Choose a sampler track, open the <span class="ui">Preset</span> menu (<kbd>Alt</kbd>+<kbd>R</kbd>), and click <span class="ui">Open SoundFont</span>. Its instruments are then first in the list, until you close it, open another one, or leave Wave. Drum kits say <i>drums</i>: in those, each key is a drum.
+    <p>Loading one works as loading one of your own, so only the recordings it needs are added to the project's sounds. The song does not need the file any more. To have an instrument in other projects too, save it as a preset of your own. The files can be very large, but only what is needed is read.</p>
+    <p>A sampler in Wave is simpler than a SoundFont can be. Each key plays one recording, the one for a note of usual strength, so a hard note is the same recording played louder. When the file has two at the same time, such as a piano with strings, you hear the first one. The envelopes and the filter are the same for all keys, as they are at the middle C (or the key nearest to it). Vibrato and effects are left out, and you can make your own with <span class="ui">LFO</span> and <span class="ui">Effects</span>. A file that ends in <i>.sf3</i>, or has compressed sounds in it, cannot be used.</p>
+    <p class="example"><b>Example:</b> open a SoundFont, and type <i>piano</i> in <span class="ui">Find a preset</span>. Press <kbd>Down</kbd>: the first one is loaded. Play it with the letters, and press <kbd>Down</kbd> to go on to the next one.</p></dd>
+
 </dl>
 
 <h3 id="ref-synth">Oscillators, Filter and Formant</h3>
@@ -684,7 +690,7 @@
     <p class="example"><b>Example:</b> for a soft pad, set <span class="ui">Attack</span> to 0.5 s and <span class="ui">Release</span> to 1.5 s. For a plucked string, no <span class="ui">Sustain</span> and a <span class="ui">Decay</span> of 0.4 s.</p></dd>
 
   <dt data-for="set-sampler-whole">Play to the end</dt>
-  <dd>Only for a sampler. Each note plays its whole sound once, however short the note is, as a drum does. <span class="ui">Loop</span> is not used then. It is on for what <a href="#ref-pack">Make sample</a> and Merge make, so that they ring out. Stopping the song stops them.
+  <dd>Only for a sampler. Each note plays its whole sound once, however short the note is, as a drum does. <span class="ui">Loop</span> is not used then. It is on for what <a href="#ref-pack">Make sample</a> and Merge make, so that they ring out. Stopping the song stops them, and <kbd>Escape</kbd> silences one that you play yourself.
     <p class="example"><b>Example:</b> a sampler with a spoken line. Tick it, and one short press of a key says all of it.</p></dd>
 
   <dt data-for="set-track-instrument-lfo-shape set-track-instrument-lfo-rate set-track-instrument-lfo-beats set-track-instrument-lfo-depth set-track-instrument-lfo-sync set-track-instrument-lfo-restart">LFO shape, Rate, Beats, Depth, Sync to tempo, Start with each note</dt>

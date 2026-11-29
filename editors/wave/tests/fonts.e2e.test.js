@@ -1,0 +1,164 @@
+'use strict';
+// SoundFonts in the real app: opening one, going through its instruments, and what is in the project then. (Test apps are silent:
+// main/main.js.)
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { launch, sizePage, answerDialogs } = require('../../../tests/helpers/app.js');
+const { makeFont, keys } = require('./sf2.js');
+const soundPage = require('./sound-page.js');
+const presetPage = require('./preset-page.js');
+
+const tone = (hz) => Float32Array.from({ length: 20000 }, (_, i) => 0.5 * Math.sin((2 * Math.PI * hz * i) / 44100));
+const font = {
+  name: 'Small font',
+  presets: [{ name: 'Standard kit', bank: 128, zones: [{ to: 2 }] }, { name: 'Grand piano', program: 0, zones: [{ to: 0 }] }, { name: 'Bright piano', program: 1, zones: [{ to: 1 }] }, { name: 'Nothing', program: 2, zones: [] },
+    ...Array.from({ length: 120 }, (_, i) => ({ name: 'More ' + (i + 1), program: 3 + i, zones: [{ to: 1 }] }))],
+  instruments: [
+    { name: 'Grand', zones: [{ set: [keys(0, 59)], to: 0 }, { set: [keys(60, 127), [17, -500]], to: 1 }, { set: [keys(60, 127), [17, 500]], to: 2 }] },
+    { name: 'Bright', zones: [{ set: [[8, 9000]], to: 1 }] },
+    { name: 'Kit', zones: [{ set: [keys(60, 60)], to: 0 }, { set: [keys(61, 61)], to: 1 }] },
+  ],
+  samples: [{ name: 'Low C3', data: tone(130), root: 48 }, { name: 'High C5 L', data: tone(523), root: 72 }, { name: 'High C5 R', data: tone(526), root: 72 }],
+};
+
+test('the instruments of a SoundFont in the real app', async (t) => {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-fonts-')), projects = path.join(work, 'projects'), file = path.join(work, 'small.sf2'), wrong = path.join(work, 'wrong.sf2');
+  fs.mkdirSync(projects);
+  fs.writeFileSync(file, makeFont(font));
+  fs.writeFileSync(wrong, 'this is no SoundFont at all');
+  const { app, page, errors } = await launch({ settings: { projectsRoot: projects } });
+  t.after(async () => { await app.close(); fs.rmSync(work, { recursive: true, force: true }); });
+  page.setDefaultTimeout(5000);
+  await page.click('#open-wave');
+  await page.waitForURL('**/editors/wave/index.html');
+  await page.evaluate(() => window.AudioEditor.ready);
+  await sizePage(app, page);
+  const { now, track, undoSteps, open } = soundPage(page), { rows, chosen, row, isThere, focused, said, saveAs } = presetPage(page);
+  const sounds = () => page.evaluate(() => window.AudioEditor.state.work.sounds.map(({ name, doc }) => [name, doc.chs.length]));
+  const menu = async (id) => { await page.keyboard.press('Alt+r'); await page.click(id); };
+  const openFont = async (from = file) => { await answerDialogs(app, { paths: [from] }); await menu('#btn-font-open'); };
+  const zones = async () => (await track()).instrument.sampler.zones.map(({ low, high, root }) => [low, high, root]);
+
+  await t.test('it is for a sampler, and a file that is none says so', async () => {
+    await open('synth');
+    await page.keyboard.press('Alt+r');
+    assert.ok(await page.isDisabled('#btn-font-open') && await page.isDisabled('#btn-font-close'));
+    await page.keyboard.press('Escape');
+    await open('sampler');
+    const before = await rows();
+    await openFont(wrong);
+    await said('Could not open wrong.sf2: it is not a SoundFont (.sf2).');
+    assert.deepEqual(await rows(), before);
+    await answerDialogs(app, {});
+    await menu('#btn-font-open');
+    await now();
+    assert.deepEqual(await rows(), before, 'the dialog was cancelled');
+  });
+
+  await t.test('its instruments are first, can be found, and only what is needed is added', async () => {
+    const before = await rows();
+    await openFont();
+    await said('small.sf2 has 124 instruments');
+    await isThere('Grand piano');
+    assert.deepEqual((await rows()).slice(0, 3), ['Grand piano', 'Bright piano', 'Nothing']);
+    assert.deepEqual((await rows()).slice(124), before);
+    assert.equal(await page.textContent('#preset-list li:first-child'), 'SoundFont: Small font');
+    assert.equal(await row('Standard kit').locator('small').textContent(), 'drums');
+    assert.deepEqual([await sounds(), await undoSteps()], [[], 1]);
+    await row('Grand piano').click();
+    await said('Loaded Grand piano, and added Low C3.wav, High C5.wav to the sounds');
+    await now();
+    assert.deepEqual([await sounds(), await zones(), await chosen(), await undoSteps()], [[['Low C3.wav', 1], ['High C5.wav', 2]], [[0, 59, 48], [60, 127, 72]], ['Grand piano', ''], 2]);
+    await page.keyboard.press('z');
+    await page.keyboard.press('Control+z');
+    await now();
+    assert.deepEqual([await sounds(), await zones()], [[], []]);
+    await page.keyboard.press('Control+y');
+    await now();
+    assert.deepEqual([(await sounds()).length, await chosen()], [2, ['Grand piano', '']]);
+    // A change is seen, and loading it again takes it back.
+    await page.locator('#set-voice-filter-cutoff').focus();
+    await page.keyboard.press('ArrowDown');
+    await now();
+    assert.deepEqual(await chosen(), ['Grand piano', 'changed']);
+    await row('Grand piano').click();
+    await said('Loaded Grand piano');
+    await now();
+    assert.deepEqual([await chosen(), (await sounds()).length], [['Grand piano', ''], 2]);
+  });
+
+  await t.test('with the keyboard: find, Down, and on with the arrows', async () => {
+    await page.click('#preset-find');
+    await page.keyboard.type('piano');
+    await page.keyboard.press('ArrowDown');
+    await now();
+    assert.deepEqual(await rows(), ['Grand piano', 'Bright piano']);
+    assert.equal(await focused(), 'Grand piano');
+    await page.keyboard.press('ArrowDown');
+    await said('Loaded Bright piano');
+    await now();
+    assert.deepEqual([await focused(), await chosen(), (await sounds()).map(([name]) => name)], ['Bright piano', ['Bright piano', ''], ['High C5 L.wav']]);
+    const { filter } = (await track()).instrument.sampler;
+    assert.ok(Math.abs(filter.cutoff - 1480) < 2);
+    await page.keyboard.press('Control+z');
+    await now();
+    assert.deepEqual([(await sounds()).length, await chosen()], [2, ['Grand piano', '']]);
+  });
+
+  await t.test('a drum kit plays each drum to its end, and one with nothing in it says so', async () => {
+    await page.fill('#preset-find', '');
+    await now();
+    await row('Nothing').click();
+    await said('Could not load Nothing: there is nothing in it that Wave can play.');
+    assert.equal((await sounds()).length, 2);
+    await row('Standard kit').click();
+    await said('Loaded Standard kit');
+    await now();
+    assert.deepEqual([await zones(), (await track()).instrument.sampler.whole], [[[60, 60, 48], [61, 61, 72]], true]);
+  });
+
+  await t.test('it is saved with the project, and as a preset of one\'s own, and needs the file no more', async () => {
+    await row('Grand piano').click();
+    await said('Loaded Grand piano');
+    await saveAs('My piano');
+    await said('Saved My piano, with its 2 sounds');
+    await page.keyboard.press('Control+s');
+    await page.waitForSelector('dialog.kajiba-dialog form:not([hidden]) input');
+    await page.type('dialog.kajiba-dialog form input', 'Fonts');
+    await page.press('dialog.kajiba-dialog form input', 'Enter');
+    await page.waitForFunction(() => !window.AudioEditor.state.busy && /^Saved the project/.test(document.getElementById('status').textContent));
+    assert.equal(await page.evaluate(() => new URLSearchParams(location.search).get('project')), 'Fonts');
+    // The file is gone: what is read from it says so, and the rest is as it was.
+    fs.renameSync(file, file + '.away');
+    await row('Bright piano').click();
+    await said('Could not load Bright piano: ');
+    assert.deepEqual([(await sounds()).length, await chosen()], [2, ['My piano', '']]);
+    fs.renameSync(file + '.away', file);
+    await menu('#btn-font-close');
+    await said('Closed small.sf2');
+    await now();
+    assert.ok(!(await rows()).includes('Grand piano') && (await rows()).includes('My piano'));
+    assert.deepEqual([(await sounds()).length, await chosen()], [2, ['My piano', '']]);
+    await page.reload();
+    await page.waitForFunction(() => window.AudioEditor && window.WaveApp.song().tracks.length === 2 && !window.AudioEditor.state.busy);
+    await page.evaluate(() => { const { WaveApp: App } = window; App.visit({ track: App.song().tracks[1].id }); App.setMode('sound'); });
+    await now();
+    assert.deepEqual([await zones(), (await sounds()).map(([, sides]) => sides)], [[[0, 59, 48], [60, 127, 72]], [1, 2]]);
+  });
+
+  await t.test('another SoundFont takes its place, also one with the same name', async () => {
+    await openFont();
+    await isThere('Grand piano');
+    fs.writeFileSync(file, makeFont({ ...font, name: '', presets: [{ name: 'Only one', zones: [{ to: 1 }] }] }));
+    await openFont();
+    await said('small.sf2 has 1 instrument.');
+    await now();
+    assert.equal((await rows())[0], 'Only one');
+    assert.equal(await page.textContent('#preset-list li:first-child'), 'SoundFont: small.sf2');
+  });
+
+  await t.test('no page reported an error', () => assert.deepEqual(errors, []));
+});

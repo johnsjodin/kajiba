@@ -6,6 +6,7 @@ const Font = require('../src/soundfont.js');
 const Presets = require('../src/presets.js');
 const Song = require('../src/song.js');
 const { MOST } = require('../src/engine/song.js');
+const { MOST_PART } = require('../../../main/files.js');
 const { prepare } = require('../src/engine/recorded.js');
 const { Sampler } = require('../src/engine/sampler.js');
 const { Envelope } = require('../src/engine/envelope.js');
@@ -44,6 +45,7 @@ test('a sound is read as it is, also in pieces, and only the ones the instrument
   const doc = await Font.soundOf(one.font, one.read, one.sounds[0]);
   assert.deepEqual([doc.sr, doc.chs.length, doc.chs[0].length, one.read.bytes, Font.bytesOf(one.sounds[0])], [22050, 1, 7001, 14002, 28004]);
   assert.ok(doc.chs[0].every((x, i) => Math.abs(x - b[i]) < 1e-4));
+  assert.ok(Font.PIECE <= MOST_PART && Font.MOST_TABLES <= MOST_PART, 'the main process reads that much at a time');
   const { PIECE } = Font, long = Float32Array.from({ length: PIECE / 2 + 100 }, (_, i) => (i % 1000) / 1000), two = await made([{ to: 0 }], [{ name: 'long', data: long }]);
   const whole = (await Font.soundOf(two.font, two.read, two.sounds[0])).chs[0];
   for (const i of [0, 999, PIECE / 2 - 1, PIECE / 2, PIECE / 2 + 99]) assert.ok(Math.abs(whole[i] - long[i]) < 1e-4, String(i));

@@ -1,6 +1,6 @@
 // Sound's presets: the list to the left, for a synth and a sampler, and the Preset menu, which has the kits too. The
 // rules are in presets.js, and the files are the main process's (main/presets.js).
-/* global WaveApp, WaveParts, WavePresets, WaveProject, WaveSong, WaveSounds, WAV */
+/* global WaveApp, WaveParts, WavePresets, WaveProject, WaveSong, WaveSoundFont, WaveSounds, WAV */
 (function () {
   'use strict';
 
@@ -21,6 +21,8 @@
   const known = new Map();
   const keyOf = (kind, id) => kind + ' ' + id;
   const used = new Set(); // what has been loaded or saved here: a song from someone else can only name one
+  // The SoundFont that is open, or null: { file (its name), read, and what WaveSoundFont.open() gives }.
+  let font = null;
 
   async function refresh() {
     for (const kind of Object.keys(mine)) {
@@ -34,9 +36,10 @@
   }
 
   // The instrument of a preset, or null while it is not known (or when there is none).
-  function instrumentOf(kind, { id, name, mine: isMine }) {
-    if (!isMine) return WavePresets.builtIn(kind, id);
+  function instrumentOf(kind, { id, name, mine: isMine, index }) {
     const key = keyOf(kind, id);
+    if (index !== undefined) return known.get(key) || null; // it has been loaded, when a track has it
+    if (!isMine) return WavePresets.builtIn(kind, id);
     if (!known.has(key)) {
       known.set(key, null);
       kajiba.presets.read(kind, name).then(({ text, sounds }) => {
@@ -49,9 +52,10 @@
 
   // ---------- loading one ----------
 
-  // One's own is read from the disk, so going past it with the arrows does not load it: it is loaded where one stops
+  // One's own, and one in a SoundFont, is read from the disk, so going past it with the arrows does not load it: it is loaded where one stops
   // (or at once with the mouse). If something else is being done by then, it comes after that.
   const PAUSE = 350, AGAIN = 60; // ms
+  const isOnDisk = ({ mine: isMine, index }) => isMine || index !== undefined;
   let wanted = 0, isWaiting = false;
   function want(preset, where) {
     const later = (ms) => { wanted = setTimeout(go, ms); };
@@ -65,7 +69,7 @@
     }
     clearTimeout(wanted);
     isWaiting = true;
-    if (preset.mine && !usedMouse()) later(PAUSE);
+    if (isOnDisk(preset) && !usedMouse()) later(PAUSE);
     else go();
   }
 
@@ -74,8 +78,8 @@
   async function load(preset) {
     if (state.busy) return;
     const { track: where } = chosen(), { kind } = track();
-    if (preset.mine) {
-      await loadMine(preset, where, kind);
+    if (isOnDisk(preset)) {
+      await loadFrom(preset.mine ? ofMine(preset, kind) : ofFont(preset), preset, where, kind);
       return;
     }
     const instrument = WavePresets.builtIn(kind, preset.id);
@@ -90,20 +94,47 @@
     if (track().preset === preset.id) setStatus('Loaded ' + preset.name);
   }
 
-  // The sounds of one of one's own, in order: [{ n, doc, sound (the one it is already, or null) }]. It can be one of the
+  // A preset that is on the disk, as what loadFrom() needs: open() gives { instrument, needed (the numbers of its sounds),
+  // names (of all of them) }, and then sound(n) gives { bytes (that it needs when it is open), open() }.
+  function ofMine({ name }, kind) {
+    return {
+      async open() {
+        const { text, sounds } = await kajiba.presets.read(kind, name);
+        return WavePresets.readText(kind, text, sounds);
+      },
+      async sound(n) {
+        const file = await kajiba.presets.sound(kind, name, n), bytes = WAV.openBytes(file.buffer);
+        if (bytes === null) throw new Error('its sound ' + n + ' is not one that Wave has saved.');
+        return { bytes, open: () => decode(file) };
+      },
+    };
+  }
+  function ofFont({ index }) {
+    const from = font;
+    let sounds = [];
+    return {
+      async open() {
+        const found = WaveSoundFont.instrument(from, index);
+        ({ sounds } = found);
+        return { instrument: found.instrument, names: sounds.map((one) => one.name), needed: sounds.map((_, i) => i + 1) };
+      },
+      async sound(n) { return { bytes: WaveSoundFont.bytesOf(sounds[n - 1]), open: () => WaveSoundFont.soundOf(from, from.read, sounds[n - 1]) }; },
+    };
+  }
+
+  // Its sounds, in order: [{ n, doc, sound (the one it is already, or null) }]. It can be one of the
   // track's own, or another that is open, or one that came with a preset and is away. What there is room for is asked
   // before each one is opened, and again when it is. Nothing is added to the work.
-  async function readSounds(kind, name, needed, work, where) {
+  async function readSounds(source, needed, work, where) {
     const out = [], ofTrack = new Set(WaveParts.soundsOf(WaveSong.trackOf(work.song, where)));
     const isOpen = (one) => work.sounds.includes(one), away = [...work.brought.values()].map(({ sound }) => sound).filter((one) => !isOpen(one));
     const all = [...work.sounds.filter(({ doc }) => doc).sort((a, b) => ofTrack.has(b.id) - ofTrack.has(a.id)), ...away];
     let bytes = 0, count = 0; // of what will be open that is not now
     for (const n of needed) {
-      const file = await kajiba.presets.sound(kind, name, n), will = WAV.openBytes(file.buffer);
-      if (will === null) throw new Error('its sound ' + n + ' is not one that Wave has saved.');
+      const { bytes: will, open } = await source.sound(n);
       // One that is open already needs no more room, but it must be opened to be known again.
       if (!WaveSounds.hasRoomFor(work.sounds, bytes + will)) throw new Error(WaveSounds.NO_ROOM);
-      const doc = await decode(file), sound = all.find((one) => WAV.isSame(one.doc, doc)) || null;
+      const doc = await open(), sound = all.find((one) => WAV.isSame(one.doc, doc)) || null;
       const twin = out.find((one) => (sound ? one.sound === sound : !one.sound && WAV.isSame(one.doc, doc)));
       if (!twin && !(sound && isOpen(sound))) {
         bytes += WaveSounds.bytesOf(doc.chs);
@@ -116,17 +147,16 @@
     return out;
   }
 
-  // One of one's own, with its sounds. They are in the work as long as the song has them (sounds.js).
-  async function loadMine({ id, name }, where, kind) {
+  // One of these, with its sounds. They are in the work as long as the song has them (sounds.js).
+  async function loadFrom(source, { id, name }, where, kind) {
     const { work } = state, failed = (err) => setStatus('Could not load ' + name + ': ' + err.message, true);
     let preset = null, read = [];
     state.busy = true;
     App.updateUi();
     setStatus('Loading ' + name + '...');
     try {
-      const { text, sounds } = await kajiba.presets.read(kind, name);
-      preset = WavePresets.readText(kind, text, sounds);
-      read = await readSounds(kind, name, preset.needed, work, where);
+      preset = await source.open();
+      read = await readSounds(source, preset.needed, work, where);
     } catch (err) {
       failed(err);
       preset = null;
@@ -165,6 +195,42 @@
     }
     settleSounds();
   }
+
+  // ---------- SoundFonts ----------
+
+  async function openFont() {
+    if (state.busy) return;
+    App.leaveMenu(menu);
+    let file = null, opened = null;
+    try {
+      [file] = await kajiba.files.open({ title: 'Open a SoundFont', filters: [{ name: 'SoundFont', extensions: ['sf2'] }], inParts: true });
+      if (!file || state.busy) return;
+      state.busy = true;
+      App.updateUi();
+      setStatus('Opening ' + file.name + '...');
+      const { path, name, size } = file, read = (from, length) => kajiba.files.part(path, from, length);
+      opened = { ...await WaveSoundFont.open(read, size), file: name, read };
+      setStatus(name + ' has ' + opened.presets.length + (opened.presets.length === 1 ? ' instrument' : ' instruments') + '. They are first in the list of a sampler\'s presets');
+    } catch (err) {
+      setStatus('Could not open ' + (file ? file.name : 'the file') + ': ' + err.message, true);
+    }
+    state.busy = false;
+    App.updateUi();
+    if (!opened) return;
+    for (const key of known.keys()) if (key.startsWith(keyOf('sampler', 'font:'))) known.delete(key); // another file can have that name
+    font = opened;
+    find.value = ''; // it may hide them
+    list.scrollTop = 0;
+    App.showCompose();
+  }
+  $('btn-font-open').addEventListener('click', openFont);
+  $('btn-font-close').addEventListener('click', () => {
+    const { file } = font;
+    font = null;
+    App.leaveMenu(menu);
+    setStatus('Closed ' + file + '. What you have loaded from it stays as it is');
+    App.showCompose();
+  });
 
   // ---------- saving and deleting ----------
 
@@ -301,7 +367,7 @@
 
   // Whether the track is not as its preset any more. (Worked out once for each instrument.)
   let asked = null, answer = false;
-  const presetOf = ({ kind, preset }) => WavePresets.list(kind, mine[kind]).find(({ id }) => id === preset) || null;
+  const presetOf = ({ kind, preset }) => WavePresets.list(kind, mine[kind], '', font).find(({ id }) => id === preset) || null;
   function isChanged() {
     const one = track(), entry = presetOf(one), instrument = entry ? instrumentOf(one.kind, entry) : null;
     if (!instrument) return false;
@@ -314,7 +380,7 @@
 
   let last = null; // what was searched in, and the track's preset
   function showList(kind) {
-    const found = WavePresets.list(kind, mine[kind], find.value), rows = [];
+    const found = WavePresets.list(kind, mine[kind], find.value, font), rows = [];
     entries.clear();
     for (const preset of found) {
       if (!entries.size || rows[rows.length - 1].group !== preset.group) rows.push({ id: HEADING + preset.group, group: preset.group });
@@ -323,12 +389,12 @@
     }
     const { preset: now } = track(), { track: where } = chosen(), changed = isChanged(), isShown = entries.has(now), isAnother = !last || last.where !== where || last.now !== now;
     last = { where, now };
-    showItems(list, rows, makeRow, (li, { id, name, group, mine: isMine }, i) => {
+    showItems(list, rows, makeRow, (li, { id, name, group, mine: isMine, drums }, i) => {
       const [pick, bin] = li.children;
       if (!pick) return;
       cutName(pick.children[0], name);
-      write(pick.children[1], id === now && changed ? 'changed' : '');
-      const said = id === now && changed, whole = name + (isMine ? ', your own' : '');
+      write(pick.children[1], id === now && changed ? 'changed' : drums ? 'drums' : '');
+      const said = id === now && changed, whole = name + (isMine ? ', your own' : drums ? ', drums' : '');
       titled(pick, whole + ': click to load it. ' + (said ? 'The sound has been changed since it was loaded. Loading it again takes that back' : 'Its settings are copied into the track') + (isMine ? '. Delete moves it to the Recycle Bin' : ''));
       attr(pick, 'aria-label', whole + (said ? ', changed' : ''));
       attr(pick, 'aria-describedby', headingOf(group));
@@ -398,6 +464,8 @@
     attr(gone, 'aria-label', 'Delete ' + (own ? own.name : 'preset'));
     for (const id of ['btn-preset-save', 'btn-kit-load', 'btn-preset-as']) $(id).disabled = state.busy;
     gone.disabled = !own || state.busy;
+    $('btn-font-open').disabled = kind !== 'sampler' || state.busy;
+    $('btn-font-close').disabled = !font || state.busy;
   }
 
   // It opens with the name of one's own that the track has, to be replaced.

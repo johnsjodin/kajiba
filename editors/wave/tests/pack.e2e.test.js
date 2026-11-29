@@ -391,11 +391,11 @@ test('what is made from notes and tracks, in the real app', async (t) => {
     await page.focus('#grid');
     await page.keyboard.press('Control+r');
     await page.waitForFunction(() => window.WaveApp.isRecording());
-    await page.keyboard.down('m');
+    await page.keyboard.down('v');
     await page.waitForTimeout(400);
     await page.keyboard.press('Control+m');
     await idle();
-    await page.keyboard.up('m');
+    await page.keyboard.up('v');
     await page.check('#count-in');
     const all = await page.evaluate(() => { const { WaveApp: App } = window; return App.song().patterns[0].notes[App.song().hidden[0].id].length; });
     assert.equal(all, 5, 'the four notes, and the one that was held');

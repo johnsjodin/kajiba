@@ -11,17 +11,23 @@
   const { zonesOf, roomForZones, soundsOf } = need('WaveParts', './parts.js');
   const { pruned } = need('WaveAutomation', './automation.js');
   const { taken } = need('WaveEffects', './effects.js');
+  const { DRUMS } = need('WaveSoundFont', './soundfont.js');
 
   const FORMAT = 'kajiba-wave-preset', VERSION = 1;
   const MINE = 'Mine';
-  const ofWave = (name) => 'wave:' + name, ofMine = (name) => 'mine:' + name; // what a track remembers of its preset
+  // What a track remembers of its preset. (For one in a SoundFont: its file, and which it is there. It is at most as long as
+// a name in a song.)
+  const ofWave = (name) => 'wave:' + name, ofMine = (name) => 'mine:' + name, ofFont = (file, index) => 'font:' + index + ':' + file.slice(0, 60).trim();
 
   // ---- which there are
 
-  // Wave's own and one's own (`mine` are their names), in order: [{ id, name, group, mine }]. With words in `find`,
-  // those whose name or group has all of them.
-  function list(kind, mine = [], find = '') {
+  // Wave's own and one's own (`mine` are their names), in order: [{ id, name, group, mine }]. For a sampler, those in an
+  // open SoundFont (`font`: { file, name, presets }, soundfont.js) are first, and have { index, drums } too. With words in
+  // `find`, those whose name or group has all of them.
+  function list(kind, mine = [], find = '', font = null) {
+    const fonts = kind === 'sampler' && font ? font.presets : [];
     const all = [
+      ...fonts.map(({ index, name, bank }) => ({ id: ofFont(font.file, index), name, group: 'SoundFont: ' + (font.name || font.file), mine: false, index, drums: bank === DRUMS })),
       ...BUILT_IN[kind].flatMap(([group, presets]) => presets.map(({ name }) => ({ id: ofWave(name), name, group, mine: false }))),
       ...mine.map((name) => ({ id: ofMine(name), name, group: MINE, mine: true })),
     ];
@@ -140,7 +146,7 @@
     return said({ ...track.instrument, effects: track.effects || [] }) === said(instrument);
   }
 
-  const api = { MINE, ofWave, ofMine, list, builtIn, saved, withSounds, soundNames, read, readText, load, isAs };
+  const api = { MINE, ofWave, ofMine, ofFont, list, builtIn, saved, withSounds, soundNames, read, readText, load, isAs };
   root.WavePresets = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

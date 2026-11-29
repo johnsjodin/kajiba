@@ -261,7 +261,7 @@
 
   const bytesOf = ({ length, sides }) => 4 * length * sides.length; // that a sound needs when it is open
 
-  const api = { DRUMS, PIECE, open, instrument, soundOf, bytesOf };
+  const api = { DRUMS, PIECE, MOST_TABLES, open, instrument, soundOf, bytesOf };
   root.WaveSoundFont = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

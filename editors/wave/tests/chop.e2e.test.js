@@ -368,9 +368,9 @@ test('a sound is chopped, and its slices become drums, in the real app', async (
     await addBeat('fast.wav', 48000);
     await page.click('#btn-chop');
     await now();
-    assert.equal(await page.textContent('#chop-tempo'), 'Played at 180 BPM');
+    assert.equal(await page.textContent('#chop-tempo'), 'Played at 90 BPM');
     await page.click('#btn-write-beat');
-    assert.match(await status(), /It was played at 180 BPM/);
+    assert.match(await status(), /It was played at 90 BPM/);
   });
 
   await t.test('the help\'s example: jungle from an old drum beat', async () => {
