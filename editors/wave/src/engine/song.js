@@ -18,8 +18,9 @@
 
   // The most of everything: of zones and pads, in one track and in all (each change sends them all to the
   // audio thread). An effect can hold four megabytes. `sounds` is how many samples the recorded
-  // sounds of a song may hold in all, made ready to be played (recorded.js): 600 MB.
-  const MOST = { tracks: 32, effects: 8, allEffects: 96, order: 1000, rows: 200000, repeat: 64, samples: 268435456, looked: 400000, together: 32, id: 1e9, zones: 128, allZones: 512, pads: 64, allPads: 512, sounds: 150000000 };
+  // sounds of a song may hold in all, made ready to be played (recorded.js): 600 MB. `curves` and `points`
+  // are of automation, in one song, and `curveRows` how many parts of curves a score may have.
+  const MOST = { tracks: 32, effects: 8, allEffects: 96, order: 1000, rows: 200000, repeat: 64, samples: 268435456, looked: 400000, together: 32, id: 1e9, zones: 128, allZones: 512, pads: 64, allPads: 512, sounds: 150000000, curves: 256, points: 20000, curveRows: 200000 };
   // Anything smaller than this is 0: it cannot be heard, and numbers far below it make the processor slow.
   const INAUDIBLE = 1e-6;
 

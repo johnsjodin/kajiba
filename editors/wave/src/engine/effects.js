@@ -32,7 +32,7 @@
 
     set(s) {
       for (let side = 0; side < 2; side++) {
-        const [cut, low, mid, high] = this.bands.map((pair) => pair[side]);
+        const { bands } = this, cut = bands[0][side], low = bands[1][side], mid = bands[2][side], high = bands[3][side];
         if (s.lowCut > 0) cut.setK('high', s.lowCut, Math.SQRT2);
         else cut.pass();
         low.setEq('lowshelf', 150, Math.SQRT1_2, s.low);
@@ -222,6 +222,7 @@
       this.left = new DelayLine(0.03 * rate);
       this.right = new DelayLine(0.03 * rate);
       this.mix = new Ramp();
+      this.swing = new Ramp(); // samples
       this.set(DEFAULTS.chorus);
       this.reset();
     }
@@ -233,15 +234,17 @@
       this.right.reset();
       this.turn = 0; // where its slow wave is, 0 to 1
       this.mix.reset();
+      this.swing.reset();
     }
 
     process(L, R, from, to) {
       const { rate, left, right } = this, s = this.settings;
       const slope = this.mix.slope(s.mix, to - from);
-      const middle = CHORUS_MIDDLE * rate, swing = CHORUS_SWING * rate * clamp(s.depth, 0, 1), step = s.rate / rate;
-      let wet = this.mix.value, { turn } = this;
+      const middle = CHORUS_MIDDLE * rate, step = s.rate / rate, swingSlope = this.swing.slope(CHORUS_SWING * rate * clamp(s.depth, 0, 1), to - from);
+      let wet = this.mix.value, swing = this.swing.value, { turn } = this;
       for (let i = from; i < to; i++) {
         wet += slope;
+        swing += swingSlope;
         left.write(L[i]);
         right.write(R[i]);
         // The two sides swing a quarter of a turn apart, which makes it wide.
@@ -252,6 +255,7 @@
       }
       this.turn = turn;
       this.mix.done();
+      this.swing.done();
     }
   }
 

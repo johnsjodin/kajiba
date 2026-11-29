@@ -5,6 +5,7 @@
 
   const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
   const { MOST, RANGES, number, own, listOf } = need('EngineSong', './song.js');
+  const { curvesOf } = need('EngineAutomation', './automation.js');
 
   const PPQ = 960; // ticks in a beat
   // One note is a row of this many numbers: start and end (ticks, with the swing in them), which track (its
@@ -30,7 +31,8 @@
 
   // The score of `order`, a list of pattern ids (the song's own when it is left out). A note longer than
   // its pattern rings on into the next. A note that is repeated is as many short ones, one after the other.
-  // Gives { rows, length }: all rows in one array, by start, and the length in ticks.
+  // Gives { rows, length, curves }: all rows in one array, by start, the length in ticks, and the automation
+  // (automation.js), which has no swing.
   // Throws as soon as there turn out to be more than MOST.rows notes, or MOST.order patterns.
   function scoreOf(song, order = song.order) {
     const places = listOf(order), tracks = listOf(song.tracks);
@@ -65,7 +67,8 @@
     });
     const rows = new Float64Array(kept.length * ROW);
     kept.forEach((note, i) => rows.set(note, i * ROW));
-    return { rows, length: from };
+    const curves = curvesOf(tracks, played.map((pattern) => ({ automation: own(pattern, 'automation'), length: patternTicks(song, pattern) })));
+    return { rows, length: from, curves };
   }
 
   // The notes and hits of one pattern as [start, end, track, key, strength, slide], repeated ones as many.

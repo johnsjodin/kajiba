@@ -32,6 +32,7 @@
       this.clickR = new Float64Array(BLOCK);
       this.clickAt = 0; // how far into the block it has been drawn
       this.rows = new Float64Array(0);
+      this.curves = [];
       this.length = 0; // of the score, in ticks
       this.perTick = rate / (2 * PPQ); // samples
       this.failures = 0; // how many times it has had to start over (see recover()), and how often of late
@@ -46,9 +47,10 @@
       const song = soundOf(given), old = this.tracks, { tempo } = song;
       this.mend();
       const solo = song.tracks.some((t) => t.mix.solo);
-      this.tracks = song.tracks.map((track) => {
+      this.tracks = song.tracks.map((track, place) => {
         const strip = old.find((s) => s.id === track.id && s.kind === track.kind) || new TrackStrip(this.rate, track, this.sounds);
         strip.set(track, song.seed, tempo, !track.mix.mute && (!solo || track.mix.solo));
+        strip.bind(this.curvesOn(place));
         if (!old.includes(strip)) strip.reset();
         return strip;
       });
@@ -63,6 +65,9 @@
       this.beatsPerBar = song.beatsPerBar;
       this.setTempo(tempo);
     }
+
+    // The curves of the track at a place in the song.
+    curvesOn(place) { return this.curves.filter(({ track }) => track === place); }
 
     // A recorded sound that has been made ready, or null to take it away. What plays it goes on with the old one.
     setSound(id, sound) {
@@ -81,10 +86,15 @@
       this.perTick = perTick;
     }
 
-    // The notes (score.js). A new score while it plays goes on from where it is.
-    setScore({ rows, length }) {
+    // The notes and the automation (score.js). A new score while it plays goes on from where it is.
+    setScore({ rows, length, curves = [] }) {
       this.rows = rows;
       this.length = length;
+      this.curves = curves;
+      this.tracks.forEach((strip, place) => {
+        const mine = this.curvesOn(place);
+        if (mine.length || strip.moving.length) strip.bind(mine);
+      });
       if (this.playing) this.next = this.firstAt(this.tickOf(this.frame - 0.5)); // as playNotes rounds
     }
 
@@ -148,6 +158,7 @@
 
     // Lets every note go, the ones played by hand too, and what is ringing rings out. (silence() ends that.)
     stop() {
+      this.ended = false;
       this.startNext = false;
       this.waiting = this.silencing;
       this.playing = false;
@@ -158,6 +169,7 @@
     reset() {
       this.frame = 0; // samples since the reset
       this.playing = false;
+      this.ended = false; // it has played to the end, and what rings rings out
       this.waiting = false; // to play, when the block that fades out is done
       this.place = 0; // samples into the song, for the LFOs; it goes on through a loop and while stopped
       this.anchor = 0; // the tick `anchorTick` is at this sample (not always a whole one), and the rest are
@@ -223,6 +235,10 @@
     // How many samples the limiter holds everything back.
     get latency() { return this.limiting ? this.limiter.latency : 0; }
 
+    // Where it is in the song's automation. When it has come to the end, that stays where it was. Nowhere (-1) when it
+    // does not play.
+    get curveTick() { return this.playing ? this.tick : this.ended ? this.length - 1 : -1; }
+
     // Where it is in the song, in ticks.
     get tick() { return this.tickOf(this.frame); }
 
@@ -275,7 +291,10 @@
           }
           this.next++;
         } else {
-          if (Math.round(endAt) < end) this.playing = false; // its last notes ring out by themselves
+          if (Math.round(endAt) < end) { // its last notes ring out by themselves
+            this.playing = false;
+            this.ended = true;
+          }
           return;
         }
       }
@@ -300,7 +319,11 @@
         return;
       }
       this.place += BLOCK;
-      for (let t = 0; t < tracks.length; t++) tracks[t].begin(this.place);
+      const tick = this.curveTick;
+      for (let t = 0; t < tracks.length; t++) {
+        tracks[t].automate(tick);
+        tracks[t].begin(this.place);
+      }
       this.clickL.fill(0);
       this.clickR.fill(0);
       this.clickAt = 0;

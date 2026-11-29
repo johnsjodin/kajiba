@@ -43,23 +43,34 @@
   const leftOf = (pan) => (pan > 0 ? Math.cos((pan * Math.PI) / 2) : 1);
   const rightOf = (pan) => (pan < 0 ? Math.cos((pan * Math.PI) / 2) : 1);
 
-  // What a voice needs of a pad, worked out once for each pad when the kit is set.
-  function ready(pad, tune) {
-    const level = levelOf(pad.volume);
-    return {
-      ...pad,
-      tune: pad.tune + tune,
-      clip: { ...pad.clip, loop: NO_LOOP },
-      filter: { ...pad.filter, envelope: 0, keyTrack: 0 },
-      volumeEnvelope: { ...pad.envelope, sustain: 0 },
-      filterEnvelope: { attack: 0, decay: 0, sustain: 0, release: 0 },
-      push: pushOf(pad.drive),
-      wet: pad.drive > 0 ? pad.driveMix : 0, // with no drive it is as it is
-      gainL: level * leftOf(pad.pan),
-      gainR: level * rightOf(pad.pan),
-      reverb: level * pad.sends.reverb,
-      delay: level * pad.sends.delay,
-    };
+  // What a voice needs of a pad, worked out once for each pad when the kit is set. `drop` and `synth` are the pad's own.
+  const ready = (pad, tune) => work({
+    ...pad,
+    clip: { ...pad.clip, loop: NO_LOOP },
+    filter: { ...pad.filter, envelope: 0, keyTrack: 0 },
+    volumeEnvelope: { ...pad.envelope, sustain: 0 },
+    filterEnvelope: { attack: 0, decay: 0, sustain: 0, release: 0 },
+    push: 0, wet: 0, gainL: 0, gainR: 0, reverb: 0, delay: 0,
+  }, pad, tune);
+
+  // The same for one that is there already, without making anything. What cannot be moved by automation stays.
+  function work(out, pad, tune) {
+    const level = levelOf(pad.volume), { filter, volumeEnvelope } = out, { envelope } = pad;
+    out.tune = pad.tune + tune;
+    out.drive = pad.drive;
+    filter.cutoff = pad.filter.cutoff;
+    filter.resonance = pad.filter.resonance;
+    volumeEnvelope.attack = envelope.attack;
+    volumeEnvelope.hold = envelope.hold;
+    volumeEnvelope.decay = envelope.decay;
+    volumeEnvelope.release = envelope.release;
+    out.push = pushOf(pad.drive);
+    out.wet = pad.drive > 0 ? pad.driveMix : 0; // with no drive it is as it is
+    out.gainL = level * leftOf(pad.pan);
+    out.gainR = level * rightOf(pad.pan);
+    out.reverb = level * pad.sends.reverb;
+    out.delay = level * pad.sends.delay;
+    return out;
   }
 
   class Drums extends Voices {
@@ -77,7 +88,11 @@
       this.sending = { reverb: false, delay: false }; // whether there is anything there in this block
     }
 
-    set(settings) { super.set({ pads: settings.pads.map((pad) => ready(pad, settings.tune)) }); }
+    make(settings) { return { pads: settings.pads.map((pad) => ready(pad, settings.tune)) }; }
+
+    remake(made, settings) {
+      for (let i = 0; i < made.pads.length; i++) work(made.pads[i], settings.pads[i], settings.tune);
+    }
 
     // A voice plays its pad by the pad's id, so the pads can be moved while it sounds.
     partOf(settings, v) {

@@ -60,7 +60,7 @@ test('the score follows the order of the song, or the one it is given, and passe
   assert.equal(length, (8 + 4 + 8) * PPQ);
   assert.deepEqual([0, 1, 2].map((i) => rows[i * ROW]), [0, 9 * PPQ, 12 * PPQ]);
   assert.equal(scoreOf(s, [1]).length, 4 * PPQ);
-  assert.deepEqual(scoreOf(s, []), { rows: new Float64Array(0), length: 0 });
+  assert.deepEqual(scoreOf(s, []), { rows: new Float64Array(0), length: 0, curves: [] });
 });
 
 test('a repeated note is as many short ones, and a hit plays its pad wherever the pad has been moved', () => {

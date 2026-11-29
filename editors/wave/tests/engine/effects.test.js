@@ -420,3 +420,30 @@ test('the limiter leaves what is below the ceiling alone, only later, and lets g
   const after = run(create('limiter', RATE, { ceiling: -1 }), sine(1000, 2, 0.5).map((v, i) => (i < 1000 ? v * 6 : v))).left;
   near(tone(after, 1000, RATE, 2 * RATE), 0.5, 0.001, 'a second later');
 });
+
+test('the chorus does not click as its depth is turned', () => {
+  const chorus = create('chorus', RATE, { rate: 0.8, depth: 0, mix: 1 }, 120), L = new Float64Array(128), R = new Float64Array(128);
+  let n = 0, last = 0;
+  // The largest step between two samples, as the depth goes to `depth` over 20 blocks, or stays there.
+  const jumpOf = (from, to) => {
+    let most = 0;
+    for (let b = 0; b < 20; b++) {
+      chorus.set({ rate: 0.8, depth: from + ((to - from) * (b + 1)) / 20, mix: 1 }, 120);
+      for (let i = 0; i < 128; i++, n++) L[i] = R[i] = 0.25 * Math.sin((2 * Math.PI * 440 * n) / RATE);
+      chorus.process(L, R, 0, 128);
+      for (const x of L) {
+        most = Math.max(most, Math.abs(x - last));
+        last = x;
+      }
+    }
+    return most;
+  };
+  for (let k = 0; k < 10; k++) jumpOf(0, 0);
+  const still = jumpOf(0, 0);
+  for (let k = 0; k < 4; k++) {
+    for (const [from, to] of [[0, 1], [1, 1], [1, 0], [0, 0]]) {
+      const jump1 = jumpOf(from, to);
+      assert.ok(jump1 < 1.6 * still, `from ${from} to ${to}: ${(jump1 / still).toFixed(2)} times as large`);
+    }
+  }
+});

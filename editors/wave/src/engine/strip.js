@@ -12,12 +12,29 @@
   const { create } = need('EngineEffects', './effects.js');
   const { Ramp, gainOf, clamp, BLOCK } = need('EngineFilters', './filters.js');
   const { valueAt, turnsPerSecond, REACH } = need('EngineLfo', './lfo.js');
+  const { SCALES, targetOf, placeOf, placeAt } = need('EngineAutomation', './automation.js');
 
   const SILENT = -60; // a level this many dB down or more is off
   // Each kind of instrument. `sounds` are the recorded ones (recorded.js), by their ids.
   const INSTRUMENTS = { synth: (rate) => new Synth(rate), sampler: (rate, sounds) => new Sampler(rate, sounds), drums: (rate, sounds) => new Drums(rate, sounds) };
   // The voices that play what is played live get a seed of their own.
   const LIVE = 0x4c495645;
+
+  // How a curve moves its setting. What the voices play takes over from what they played over a block, which costs
+  // as much again, and the old settings must be let go of first. So that is done at most this often.
+  const CUTOFF = 0, VOWEL = 1, VOICE = 2, FORMANT = 3, LFO = 4, MIX = 5, SENDS = 6, EFFECT = 7;
+  const WAYS = { formant: FORMANT, lfo: LFO, mix: MIX, sends: SENDS, effects: EFFECT };
+  const REST = 4; // blocks: about 12 ms
+  // An effect's filter clicks when it goes from one end to the other at once. This is how far it goes in a block: all
+  // the way takes about 20 ms, and slower is hardly any better (measured 2026-11-29). Nothing else has to wait.
+  const LEAP = 0.15;
+  const copyOf = (thing) => (Array.isArray(thing) ? thing.map(copyOf) : thing && typeof thing === 'object' ? Object.fromEntries(Object.entries(thing).map(([key, value]) => [key, copyOf(value)])) : thing);
+
+  function wayOf({ part, key, holder }, track) {
+    if (part === 'formant' && key === 'vowel') return VOWEL;
+    if (part === track.kind && part !== 'drums' && holder === track.instrument[part].filter && key === 'cutoff') return CUTOFF;
+    return Object.hasOwn(WAYS, part) ? WAYS[part] : VOICE;
+  }
 
   const levelOf = (dB) => (dB > SILENT ? gainOf(dB) : 0);
 
@@ -29,6 +46,7 @@
       this.type = type;
       this.rate = rate;
       this.fx = null;
+      this.given = null; // its settings
       this.on = false;
       this.wet = new Ramp();
       this.dryL = new Float64Array(BLOCK);
@@ -37,6 +55,7 @@
 
     set(effect, tempo) {
       this.on = effect.on;
+      this.given = effect.settings;
       if (this.fx) this.fx.set(effect.settings, tempo);
       else if (this.on) this.fx = create(this.type, this.rate, effect.settings, tempo);
     }
@@ -109,6 +128,14 @@
       this.R.fill(0);
     }
 
+    // An effect's settings have moved (they are the ones it was given).
+    moved(id, tempo) {
+      for (let i = 0; i < this.slots.length; i++) {
+        const slot = this.slots[i];
+        if (slot.id === id && slot.fx) slot.fx.set(slot.given, tempo);
+      }
+    }
+
     // The effects, the level and the pan, on what is in L and R.
     finish(volume = 1, panShift = 0) {
       const { L, R, gainL, gainR } = this;
@@ -154,24 +181,121 @@
       this.pads = track.kind === 'drums';
       this.padLevel = new Ramp();
       this.padFrom = this.padSlope = 0; // in this block
+      this.track = null; // its settings as they were given. Nothing changes them
+      this.moving = []; // its curves: see bind()
+      this.cutoffMove = this.vowelMove = 0; // from them, in octaves and vowels
     }
 
+    // Its settings. bind() comes after, and uses them.
     set(track, songSeed, tempo, heard) {
-      const { instrument } = track;
-      this.song.set(instrument[track.kind]);
-      this.live.set(instrument[track.kind]);
+      this.track = track;
+      this.seed = seedOf(songSeed, track.id);
+      this.tempo = tempo;
+      this.heard = heard;
+    }
+
+    // Its curves, [{ id, rows }], and its settings anew. What they move are copies of the settings: two for
+    // what the voices play, since they still play the old one when they get a new one.
+    bind(curves) {
+      const { track } = this, copies = curves.length ? [copyOf(track), copyOf(track)] : [track];
+      this.moving = curves.map(({ id, rows }) => {
+        const targets = copies.map((copy) => targetOf(copy, id)), [target] = targets;
+        if (!target) return null;
+        const [low, high] = target.range, basePlace = placeOf(target, target.holder[target.key]);
+        return {
+          rows, at: 0, place: basePlace, basePlace, scale: SCALES[target.scale][0], low, high, key: target.key, effect: target.effect,
+          way: wayOf(target, copies[0]), base: target.holder[target.key], value: target.holder[target.key],
+          holder: target.holder, holders: targets.map(({ holder }) => holder),
+        };
+      }).filter(Boolean);
+      this.cutoffMove = this.vowelMove = 0;
+      this.late = false; // whether the voices' settings have moved since they got them
+      this.rest = 0; // blocks until they can get new ones
+      this.using = 0; // which of the copies they have
+      this.parts = null;
+      if (this.moving.some(({ way }) => way === VOICE)) {
+        this.parts = copies.map(({ instrument }) => {
+          const given = instrument[this.kind];
+          return { given, song: this.song.make(given), live: this.live.make(given) };
+        });
+        this.song.use(this.parts[0].song);
+        this.live.use(this.parts[0].live);
+      } else {
+        this.song.set(track.instrument[this.kind]);
+        this.live.set(track.instrument[this.kind]);
+      }
+      const [{ instrument, effects, mix, sends }] = copies;
       this.formant.set(instrument.formant);
       this.lfo = instrument.lfo;
-      this.lfoTurns = turnsPerSecond(instrument.lfo, tempo) / this.rate; // for each sample
-      this.seed = seedOf(songSeed, track.id);
-      this.setEffects(track.effects, tempo);
-      this.setMix(track.mix, heard);
-      this.sendTo.reverb = track.sends.reverb;
-      this.sendTo.delay = track.sends.delay;
+      this.lfoTurns = turnsPerSecond(instrument.lfo, this.tempo) / this.rate; // for each sample
+      this.setEffects(effects, this.tempo);
+      this.mix = mix;
+      this.setMix(mix, this.heard);
+      this.sendTo = sends;
+    }
+
+    // Before a block: moves what has a curve at `tick`. The rest is as it was set. (-1 is nowhere.)
+    automate(tick) {
+      const { moving } = this;
+      if (this.rest > 0) this.rest--;
+      for (let i = 0; i < moving.length; i++) {
+        const one = moving[i], there = placeAt(one, tick);
+        let place = there < 0 ? one.basePlace : there < 1 ? there : 1;
+        if (one.way === EFFECT) place = clamp(place, one.place - LEAP, one.place + LEAP);
+        if (!(place >= 0)) continue;
+        one.place = place;
+        const value = place === one.basePlace ? one.base : one.scale(place, one.low, one.high);
+        if (value === one.value || !(value >= one.low && value <= one.high)) continue;
+        one.value = value;
+        if (one.way === CUTOFF) this.cutoffMove = Math.log2(value / one.base);
+        else if (one.way === VOWEL) this.vowelMove = value - one.base;
+        else if (one.way === VOICE) this.late = true;
+        else one.holder[one.key] = value;
+        if (one.way === MIX) this.setMix(this.mix, this.heard);
+        else if (one.way === EFFECT) this.moved(one.effect, this.tempo);
+      }
+      if (this.late && this.rest === 0) this.moveVoices();
+    }
+
+    // Everything is as it was set, as if no curve had moved it.
+    unmove() {
+      const { moving, parts } = this;
+      if (!moving.length) return;
+      for (let i = 0; i < moving.length; i++) {
+        const { holders, key, base, way, effect } = moving[i];
+        moving[i].value = base;
+        moving[i].place = moving[i].basePlace;
+        for (let h = 0; h < holders.length; h++) holders[h][key] = base;
+        if (way === EFFECT) this.moved(effect, this.tempo);
+      }
+      this.cutoffMove = this.vowelMove = 0;
+      this.setMix(this.mix, this.heard);
+      this.late = false;
+      this.rest = this.using = 0;
+      if (!parts) return;
+      for (let p = 0; p < parts.length; p++) {
+        this.song.remake(parts[p].song, parts[p].given);
+        this.live.remake(parts[p].live, parts[p].given);
+      }
+      this.song.use(parts[0].song);
+      this.live.use(parts[0].live);
+    }
+
+    moveVoices() {
+      const { moving } = this, next = 1 - this.using, part = this.parts[next];
+      for (let i = 0; i < moving.length; i++) if (moving[i].way === VOICE) moving[i].holders[next][moving[i].key] = moving[i].value;
+      this.song.remake(part.song, part.given);
+      this.live.remake(part.live, part.given);
+      this.song.use(part.song);
+      this.live.use(part.live);
+      this.using = next;
+      this.rest = REST;
+      this.late = false;
     }
 
     reset() {
       super.reset();
+      this.unmove();
       this.song.reset();
       this.live.reset();
       this.formant.reset();
@@ -211,10 +335,10 @@
       this.sinceNote += BLOCK;
       const { lfo, formant } = this;
       const value = lfo.depth > 0 ? lfo.depth * valueAt(lfo.shape, (lfo.restart ? this.sinceNote : place) * this.lfoTurns, this.seed) : 0;
-      const bend = value * this.moves('pitch'), cutoff = value * this.moves('cutoff');
+      const bend = value * this.moves('pitch'), cutoff = value * this.moves('cutoff') + this.cutoffMove;
       this.song.move(bend, cutoff);
       this.live.move(bend, cutoff);
-      formant.vowelShift = value * this.moves('vowel');
+      formant.vowelShift = value * this.moves('vowel') + this.vowelMove;
       // Volume only goes down from its level: at full depth, the wave's lowest point is silence.
       this.volume = this.moves('volume') ? 1 - (lfo.depth - value) / 2 : 1;
       this.panShift = value * this.moves('pan');

@@ -76,9 +76,17 @@
       this.set(settings);
     }
 
-    // New settings. While it plays (with move() before each block) they take over from the old ones over
-    // the next block: at once, another level, wave or number of copies would click.
-    set(settings) {
+    // Settings made ready to be played, and the same ones worked out again after something in `settings` has
+    // changed, without making anything. (Most instruments play them as they are.)
+    make(settings) { return settings; }
+    remake() {}
+
+    set(settings) { this.use(this.make(settings)); }
+
+    // New settings that have been made ready. While it plays (with move() before each block) they take over from
+    // the old ones over the next block: at once, another level, wave or number of copies would click. The
+    // old ones are not used any more after two blocks.
+    use(settings) {
       // What is heard now is what fades out: the old settings, unless a block has already faded them out.
       if (this.settings && (this.fading || !this.before)) this.before = this.settings;
       this.settings = settings;
