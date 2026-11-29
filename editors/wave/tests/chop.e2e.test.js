@@ -26,7 +26,7 @@ test('a sound is chopped, and its slices become drums, in the real app', async (
   const { now, at, pads, sound, open, undoSteps } = soundPage(page);
   const status = async () => (await now()).status;
   // The beat among the sounds.
-  const addBeat = (name = 'break.wav') => page.evaluate(([chs, sr, called]) => window.AudioEditor.setDoc(chs.map((ch) => Float32Array.from(ch)), sr, called, { show: false }).id, [doc.chs.map((ch) => Array.from(ch)), RATE, name]);
+  const addBeat = (name = 'break.wav', rate = RATE) => page.evaluate(([chs, sr, called]) => window.AudioEditor.setDoc(chs.map((ch) => Float32Array.from(ch)), sr, called, { show: false }).id, [doc.chs.map((ch) => Array.from(ch)), rate, name]);
   // Where the lines are (samples, the last one is End), and which slice is chosen (from 1).
   const lines = async () => { await now(); return page.$$eval('#chop-lines .slice-line', (all) => all.map((el) => Number(el.getAttribute('aria-valuenow')))); };
   const chosen = async () => { await now(); return page.$$eval('#chop-slots .slice', (all) => all.findIndex((el) => el.classList.contains('chosen')) + 1); };
@@ -363,6 +363,14 @@ test('a sound is chopped, and its slices become drums, in the real app', async (
     await page.click('#btn-write-beat');
     const { notes } = await now();
     assert.ok(notes.length === 20 && notes.at(-1).start > 2 * 4 * 960, 'it was written as four bars');
+    // At another rate it goes at another tempo, which is what it says too.
+    await open('drums');
+    await addBeat('fast.wav', 48000);
+    await page.click('#btn-chop');
+    await now();
+    assert.equal(await page.textContent('#chop-tempo'), 'Played at 180 BPM');
+    await page.click('#btn-write-beat');
+    assert.match(await status(), /It was played at 180 BPM/);
   });
 
   await t.test('the help\'s example: jungle from an old drum beat', async () => {

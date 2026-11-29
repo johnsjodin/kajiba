@@ -134,6 +134,60 @@ test('what is made from notes and tracks, in the real app', async (t) => {
     assert.ok(end < wide, 'between two of them it is narrower: ' + end);
   });
 
+  await t.test('the waves in very many notes are only drawn as far as there is time for', async () => {
+    await compose();
+    await page.click('.lane-head.wide .sample');
+    await idle();
+    const drawn = () => page.evaluate(() => {
+      const of = CanvasRenderingContext2D.prototype, usual = of.fillRect;
+      let count = 0;
+      of.fillRect = function counting(...args) { count++; return usual.apply(this, args); };
+      const began = performance.now();
+      window.WaveApp.showNow();
+      const ms = performance.now() - began;
+      of.fillRect = usual;
+      return { count, ms };
+    });
+    const few = await drawn();
+    assert.ok(few.count > 100 && few.count < 5000, JSON.stringify(few));
+    await page.evaluate(() => { const { WaveApp: App, WaveSong } = window; App.changeSong('test', (s) => WaveSong.setNotes(s, 2, App.at().track, Array.from({ length: 2000 }, () => ({ start: 0, length: 3800, key: 60, strength: 1 })))); });
+    await now();
+    const many = await drawn();
+    assert.ok(many.count < 30000, JSON.stringify(many));
+  });
+
+  await t.test('nothing is made when a sound it plays is missing, and the list is shown whatever goes wrong', async () => {
+    await compose();
+    const before = await undoSteps();
+    const id = await page.evaluate(() => {
+      const { WaveApp: App, WaveSong, WaveParts } = window;
+      const one = window.AudioEditor.setDoc([new Float32Array(1000).fill(0.1)], 44100, 'gone.wav', { show: false });
+      App.changeSong('test', (s) => {
+        const made = WaveSong.addTrack(s, 'sampler'), next = WaveParts.addZone(made.song, made.id, one.id).song;
+        return WaveSong.setNotes(next, 2, made.id, [{ start: 0, length: 500, key: 60, strength: 1 }]);
+      });
+      one.doc = null; // as when its file is gone
+      App.visit({ track: App.song().tracks.at(-1).id, chosen: [] });
+      return App.at().track;
+    });
+    await now();
+    await page.focus('#grid');
+    await page.keyboard.press('Control+m');
+    await idle();
+    assert.equal(await status(), 'Make sample failed: some of its sounds are missing: ' + (await page.evaluate((one) => window.WaveSong.trackOf(window.WaveApp.song(), one).name, id)) + '.');
+    assert.equal(await undoSteps(), before + 1);
+    // When it cannot be told whether a track is out of date, it can still be unpacked.
+    await compose();
+    await page.click('.lane-head.wide .sample');
+    await idle();
+    await page.evaluate(() => { window.usual = window.WavePacking.nextStale; window.WavePacking.nextStale = () => { throw new Error('test'); }; window.WaveApp.showCompose(); });
+    await now();
+    assert.deepEqual([await small('Lead sample'), await page.locator('#track-list li').count()], ['Out of date', 4]);
+    await page.evaluate(() => { window.WavePacking.nextStale = window.usual; window.WaveApp.showCompose(); });
+    await now();
+    assert.equal(await small('Lead sample'), 'Made from 4 notes');
+  });
+
   // ---------- merging ----------
 
   await t.test('Merge tracks: the tracks are ticked in a box, with the mouse or the keyboard, and Escape or a click elsewhere changes nothing', async () => {

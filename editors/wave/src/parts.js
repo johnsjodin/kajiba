@@ -39,7 +39,7 @@
     if (wild.size) {
       const fix = (clip) => (wild.has(clip.sound) ? { ...clip, sound: 0 } : clip);
       const fixed = (track) => {
-        const { packed, instrument } = track, out = packed ? { ...track, packed: { ...packed, made: packed.made.map(fix) } } : track;
+        const { packed, instrument } = track, out = packed ? { ...track, packed: { ...packed, made: packed.made.filter(({ sound }) => !wild.has(sound)) } } : track;
         if (zonesOf(track).length) return { ...out, ...withZones(out, zonesOf(out).map(fix)) };
         return padsOf(track).length ? { ...out, instrument: { ...instrument, drums: { ...instrument.drums, pads: padsOf(track).map((pad) => ({ ...pad, clip: fix(pad.clip) })) } } } : out;
       };
@@ -57,7 +57,7 @@
   // Where a sound is played, in words: "Drums (Snare, Ghost), Strings". Empty when it is not. What another track was
   // made from would play it again: "Strings in Riff".
   function usedBy(song, id) {
-    const all = everyTrack(song), nameOf = (one) => all.find((track) => track.id === one).name;
+    const all = everyTrack(song), nameOf = (one) => (all.find((track) => track.id === one) || { name: 'another track' }).name;
     return fewNames(all.map((track) => {
       const uses = usesOf(track).filter((use) => use.plays && use.sound === id);
       const names = uses.filter((use) => use.name).map((use) => use.name);
@@ -92,6 +92,12 @@
     const { count, all, names } = silentIn(track, sounds);
     return all || (count && !names.length) ? track.name : count ? track.name + ' (' + fewNames(names) + ')' : '';
   }).filter(Boolean);
+
+  // The names of the tracks that play a sound which is not open, or has no file. (One that has not been chosen is none.)
+  const lacking = (tracks, sounds) => {
+    const open = new Set(sounds.filter((sound) => sound.doc).map((sound) => sound.id));
+    return tracks.filter((track) => soundsOf(track).some((id) => id && !open.has(id))).map((track) => track.name);
+  };
 
   // Another sound in a pad or a zone (or none in a pad: 0). The places in the old one mean nothing in it, so it plays all of it.
   const setPadSound = (song, track, pad, sound) => changePad(song, track, pad, ({ clip }) => ({ source: 'sound', moved: false, clip: { ...clip, sound, start: 0, end: 0 } }));
@@ -172,7 +178,7 @@
   // The zones of sounds ([{ sound, root }]), spread.
   const zonesFor = (list) => spread(list.map(({ sound, root }) => ({ ...newZone(sound), root })));
 
-  const api = { zonesOf, withZones, zonesFor, changeZone, soundsOf, roomForZones, needed, highest, beside, played, usedBy, missing, missingLabel, missingInSong, setPadSound, setZoneSound, setRoot, addZone, removeZone, setEdge };
+  const api = { zonesOf, withZones, zonesFor, changeZone, soundsOf, roomForZones, needed, highest, beside, played, usedBy, missing, missingLabel, missingInSong, lacking, setPadSound, setZoneSound, setRoot, addZone, removeZone, setEdge };
   root.WaveParts = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

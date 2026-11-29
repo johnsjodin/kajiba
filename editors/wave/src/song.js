@@ -15,7 +15,7 @@
   const { STARTER } = need('WaveKit', './kit.js');
   const { counted, check, readAutomation, renamed, pruned } = need('WaveAutomation', './automation.js');
 
-  const FORMAT = 'kajiba-song', VERSION = 1;
+  const FORMAT = 'kajiba-song', VERSION = 2; // of the file. 2 has what tracks were made from, which an older Wave would lose
   const ENGINE = 1; // the engine the song was made with: a change that can be heard gets a new number
   const RATE = 44100;
   const COLOURS = 8; // --track-0 and on (styles.css)
@@ -152,9 +152,10 @@
   // that make up for how loud its sounds are kept), made: [{ pattern, sound, start, key (where its note was put), print (of
   // what the sound was made from), content (of the sound as it was made) }] }.
   function readPacked(data) {
+    // (With none that is known, the originals are still there.)
     const made = listOf(own(data, 'made')).slice(0, MOST_PATTERNS).filter((one) => isId(own(one, 'pattern')) && isId(own(one, 'sound')) && ['print', 'content'].every((name) => typeof own(one, name) === 'string' && PRINT.test(one[name])));
     const of = own(data, 'of');
-    if (!made.length || (of !== 'notes' && of !== 'tracks')) return {};
+    if (of !== 'notes' && of !== 'tracks') return {};
     return {
       packed: {
         of, lift: number(own(data, 'lift'), 0, [0, RANGES.mix.volume[1]]),
@@ -164,7 +165,8 @@
   }
 
   // The hidden tracks that are in one that there is, by way of others or not, and the rest with nothing about those that
-  // are not. (So there are none that are only in each other.)
+  // are not. (So there are none that are only in each other.) Only what a sample was made from, the one track in it, is
+  // a copy of another track.
   function settled(tracks, hidden) {
     const inside = new Set();
     const holders = new Set(tracks.filter(({ packed }) => packed).map(({ id }) => id));
@@ -179,7 +181,17 @@
     }
     const kept = hidden.filter((one) => inside.has(one)), full = new Set(kept.map((one) => one.in));
     const tidy = ({ packed, ...track }) => (packed && full.has(track.id) ? { ...track, packed } : track);
-    return { tracks: tracks.map(tidy), hidden: kept.map(tidy) };
+    const isCopy = (one) => !one.packed && kept.filter((each) => each.in === one.in).length === 1 && [...tracks, ...kept].find(({ id }) => id === one.in).packed.of === 'notes';
+    return { tracks: tracks.map(tidy), hidden: kept.map(tidy).map((one) => (one.from && !isCopy(one) ? { ...one, from: 0 } : one)) };
+  }
+
+  // What is saved. A song that has nothing of what is new in a version can be opened by the one before.
+  const fileOf = (song) => ({ ...song, version: song.hidden.length ? VERSION : 1 });
+
+  // Whether a song that was read back from its file still has all of what its tracks were made from. (All of it may have new ids.)
+  function keeps(song, back) {
+    const many = (one) => [notesInAll(one), ...everyTrack(one).map(({ packed }) => (packed ? packed.made.length : -1))];
+    return song.hidden.length === back.hidden.length && JSON.stringify(many(song)) === JSON.stringify(many(back));
   }
 
   // What song.json holds, read back and checked: a whole new song, with nothing it should not have. Throws
@@ -294,6 +306,10 @@
   const notesIn = (pattern) => [...Object.values(pattern.notes), ...Object.values(pattern.hits)].reduce((sum, list) => sum + list.length, 0);
   const notesInAll = (song) => song.patterns.reduce((sum, pattern) => sum + notesIn(pattern), 0);
 
+  function roomForNotes(song, more) {
+    if (more > 0 && notesInAll(song) + more > MOST_IN_ALL) throw tooMany();
+  }
+
   // A new track, last. Gives { song, id }. Its colour is the one fewest tracks have.
   function addTrack(song, kind) {
     if (song.tracks.length >= MOST.tracks) throw new Error('A song can have ' + MOST.tracks + ' tracks.');
@@ -369,7 +385,7 @@
   // A new pattern, or a copy of `like`, right after it in the list. Gives { song, id }.
   function addPattern(song, like = null, copy = false) {
     if (song.patterns.length >= MOST_PATTERNS) throw new Error('A song can have ' + MOST_PATTERNS + ' patterns.');
-    if (copy && notesInAll(song) + notesIn(patternOf(song, like)) > MOST_IN_ALL) throw tooMany();
+    if (copy) roomForNotes(song, notesIn(patternOf(song, like)));
     if (copy) check(counted([...song.patterns, patternOf(song, like)]));
     const id = newId(song), from = patternOf(song, like), at = from ? song.patterns.indexOf(from) + 1 : song.patterns.length;
     const name = freeName(copy && from ? from.name : 'Pattern', song.patterns.map((p) => p.name));
@@ -458,13 +474,13 @@
   function setNotes(song, pattern, track, notes) {
     if (notes.length > MOST_NOTES) throw new Error('A track can have ' + MOST_NOTES + ' notes in a pattern.');
     const part = isDrums(song, track) ? 'hits' : 'notes', more = notes.length - notesOf(song, pattern, track).length;
-    if (more > 0 && notesInAll(song) + more > MOST_IN_ALL) throw tooMany();
+    roomForNotes(song, more);
     const list = isDrums(song, track) ? hitsOfNotes(trackOf(song, track), notes) : notes;
     return changePattern(song, pattern, (p) => ({ [part]: list.length ? { ...p[part], [track]: list } : without(p[part], track) }));
   }
 
   const api = {
-    FORMAT, VERSION, ENGINE, COLOURS, KINDS, LONGEST, LONGEST_NAME, MOST_HIDDEN, MOST_NOTES, freeName, blank, read,
+    FORMAT, VERSION, ENGINE, COLOURS, KINDS, LONGEST, LONGEST_NAME, MOST_HIDDEN, MOST_NOTES, freeName, blank, read, fileOf, keeps, roomForNotes,
     isSame, within, allWithin, everyTrack, withoutTracks, patternTicks, trackOf, patternOf, changeTrack, changePattern, addTrack, removeTrack, moveTrack, moved, isDrums, padsOf, roomForPads, newId, readInstrument, readEffects, newPad, changePads, changePad, addPad, removePad, movePad, addPattern, removePattern, setOrder, notesOf, setNotes, changes, droppedAt, fewNames, silent, text,
   };
   root.WaveSong = api;

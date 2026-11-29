@@ -81,7 +81,7 @@ test('what is not a song, is from a newer Wave or has too much is refused with a
     refuse((s) => { s.patterns = bad; }, /no patterns/);
   }
   for (const bad of [null, 5, [], {}, { format: 'x' }]) assert.throws(() => Song.read(bad), /not a Wave song/);
-  for (const version of [2, 0, 1.5, 'x', undefined, null]) refuse((s) => { s.version = version; }, /newer version/);
+  for (const version of [Song.VERSION + 1, 0, 1.5, 'x', undefined, null]) refuse((s) => { s.version = version; }, /newer version/);
   refuse((s) => { s.engine = 2; }, /newer version/);
   refuse((s) => { s.patterns[1].id = s.patterns[0].id; }, /numbers its patterns wrongly/);
   refuse((s) => { s.patterns[0].id = 1e9 + 1; }, /numbers its patterns wrongly/);

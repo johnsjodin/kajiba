@@ -27,6 +27,7 @@
   }
 
   let buffer = { doc: null, made: null }; // what plays it, made once
+  let kept = null; // which one it was when it was closed, as long as something else has it: a WeakRef to its doc
 
   // ---------- which sound, and where it is cut ----------
 
@@ -81,6 +82,7 @@
     now.track = at().track;
     const pad = App.pad(), mine = pad.source === 'sound' ? soundById(pad.clip.sound) : null, { shown, sounds } = state.work;
     const before = soundById(now.sound);
+    if (before && kept && kept.deref() === before.doc) now.doc = before.doc;
     if (!before || before.doc !== now.doc) useSound([mine, shown, ...sounds].find((one) => one && one.doc && sounds.includes(one)) || null);
     App.showCompose();
   }
@@ -88,10 +90,15 @@
   // Gives whether it was open.
   function closeChop() {
     const was = isChopping();
-    quiet();
-    now.track = null;
+    leave();
     if (was) App.showCompose();
     return was;
+  }
+  function leave() {
+    quiet();
+    if (now.doc) kept = new WeakRef(now.doc);
+    Object.assign(now, { track: null, doc: null });
+    buffer = { doc: null, made: null };
   }
   $('btn-chop').addEventListener('click', toggleChop);
   // Other work is shown, with other sounds.
@@ -105,29 +112,30 @@
 
   const FADE = 0.003; // seconds, at each end
   let heard = null; // { source, gain }
+  // Gives when it is silent.
   function quiet() {
-    if (!heard) return;
-    const { source, gain } = heard, { currentTime } = getCtx();
+    if (!heard) return getCtx().currentTime;
+    const { source, gain } = heard, { currentTime } = getCtx(), silent = currentTime + FADE;
     heard = null;
-    gain.gain.cancelScheduledValues(currentTime);
-    gain.gain.setTargetAtTime(0, currentTime, FADE);
-    source.stop(currentTime + 8 * FADE);
+    gain.gain.cancelAndHoldAtTime(currentTime);
+    gain.gain.linearRampToValueAtTime(0, silent);
+    source.stop(silent);
+    return silent;
   }
 
   // Plays a slice by itself, through the listening volume. Each one stops the one before, as the drums will.
   function hear(place) {
-    quiet();
-    const slice = WaveChop.slices(part())[place];
+    const from = quiet(), slice = WaveChop.slices(part())[place];
     if (!now.doc || !slice) return;
     if (buffer.doc !== now.doc) buffer = { doc: now.doc, made: bufferOf(now.doc.chs, now.doc.sr) };
-    const ctx = getCtx(), source = ctx.createBufferSource(), gain = new GainNode(ctx, { gain: 0 }), length = (slice.end - slice.start) / rate(), { currentTime } = ctx;
+    const ctx = getCtx(), source = ctx.createBufferSource(), gain = new GainNode(ctx, { gain: 0 }), length = (slice.end - slice.start) / rate();
     source.buffer = buffer.made;
     source.connect(gain).connect(listenGain());
-    gain.gain.setValueAtTime(0, currentTime);
-    gain.gain.linearRampToValueAtTime(1, currentTime + FADE / 3);
-    gain.gain.setValueAtTime(1, currentTime + Math.max(FADE / 3, length - FADE));
-    gain.gain.linearRampToValueAtTime(0, currentTime + length);
-    source.start(currentTime, slice.start / rate(), length);
+    gain.gain.setValueAtTime(0, from);
+    gain.gain.linearRampToValueAtTime(1, from + FADE / 3);
+    gain.gain.setValueAtTime(1, from + Math.max(FADE / 3, length - FADE));
+    gain.gain.linearRampToValueAtTime(0, from + length);
+    source.start(from, slice.start / rate(), length);
     heard = { source, gain };
     const mine = heard;
     source.onended = () => { if (heard === mine) heard = null; };
@@ -230,6 +238,7 @@
   function makeDrums(withBeat) {
     App.takeTyped();
     const { track: kit } = chosen(), where = at().pattern, sound = soundById(now.sound), had = pattern().bars;
+    const tempo = now.doc ? tempoNow() : 0;
     if (!sound || !now.doc) {
       setStatus('Choose a sound first.', true);
       return;
@@ -242,7 +251,7 @@
     if (!done) return;
     closeChop();
     visit({ key: WaveSong.padsOf(track()).findIndex(({ id }) => id === out.ids[0]) });
-    const { length } = out.ids, { name, bars } = pattern(), tempo = tempoNow(), { tempo: mine } = song();
+    const { length } = out.ids, { name, bars } = pattern(), { tempo: mine } = song();
     setStatus('Made ' + length + (length === 1 ? ' drum' : ' drums')
       + (withBeat ? ' and wrote the beat in ' + name + (out.times > 1 ? ', ' + out.times + ' times' : '') + (bars > had ? ', which has ' + bars + ' bars now' : '') + '. '
         + (Math.abs(tempo - mine) < 1 ? '' : 'It was played at ' + tempo + ' BPM, and the song goes at ' + mine + '. ') + 'F3 shows it' : ' from ' + sound.name));
@@ -302,7 +311,7 @@
   // Part of showInstrument(). Gives whether it is shown.
   function showChop() {
     const on = isChopping(), button = $('btn-chop');
-    if (!on && now.track !== null && now.track !== at().track) now.track = null; // another track has been chosen
+    if (!on && now.track !== null && now.track !== at().track) leave(); // another track has been chosen
     button.hidden = !isKit();
     button.disabled = state.busy;
     attr(button, 'aria-pressed', String(on));

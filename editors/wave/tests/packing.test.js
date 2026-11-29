@@ -217,7 +217,7 @@ test('a sound that it plays belongs to what it depends on, also after an edit of
   wild.hidden[0].instrument.sampler.zones[0].sound = 900000000;
   wild.tracks.find(({ id }) => id === whole.id).packed.made[0].sound = 900000001;
   const { song: tame, next } = Parts.beside(Song.read(wild), 3, 1000);
-  assert.deepEqual([Parts.zonesOf(tame.hidden[0])[0].sound, Song.trackOf(tame, whole.id).packed.made[0].sound, next], [0, 0, 3]);
+  assert.deepEqual([Parts.zonesOf(tame.hidden[0])[0].sound, Song.trackOf(tame, whole.id).packed.made, next], [0, [], 3]);
 });
 
 test('made again, it plays the new sounds where it played the old ones, and what one has set for them stays', () => {
@@ -264,8 +264,8 @@ test('a pattern that is copied later is a part of it too', () => {
 
 test('it is saved as it is with as many patterns as there can be, however often they are copied and deleted', () => {
   let song = Song.setNotes(Song.changePattern(Song.blank(1), 2, () => ({ bars: 1 })), 2, 1, [note(0, 60)]);
-  const { id } = Packing.merge(song, [1]), sounds = new Map();
-  song = fill(Packing.merge(song, [1]).song, id, sounds).song;
+  const { song: begun, id } = Packing.merge(song, [1]), sounds = new Map();
+  song = fill(begun, id, sounds).song;
   while (song.patterns.length < 200) song = Song.addPattern(song, 2, true).song;
   for (let n = 0; n < 60; n++) {
     song = Song.removePattern(song, song.patterns[5].id);
@@ -298,6 +298,116 @@ test('there can only be so much, and then nothing is changed', () => {
   assert.throws(() => Packing.unpack(more, merged.id), /no room for them/);
 });
 
+test('when one of its sounds is missing it is made again, with those inside it first', () => {
+  const { song, one, two, verse } = example(), sounds = new Map();
+  const inner = Packing.sample(song, { pattern: verse, track: one }), sampled = fill(inner.song, inner.id, sounds).song;
+  const outer = Packing.merge(sampled, [inner.id, two]), { song: made, printOf } = fill(outer.song, outer.id, sounds), kept = new Map(sounds);
+  const before = heardOf(made, sounds, [verse]);
+  assert.equal(Packing.nextStale(made, outer.id, printOf), null);
+  sounds.delete(1);
+  assert.equal(Packing.nextStale(made, outer.id, printOf), inner.id);
+  const next = fill(made, inner.id, sounds).song;
+  assert.ok(apart(before, heardOf(fill(next, outer.id, sounds).song, sounds, [verse])) < -80);
+  // The outer one's own, as after Update and undo.
+  sounds.clear();
+  for (const [id, doc] of kept) if (id === 1) sounds.set(id, doc);
+  assert.equal(Packing.nextStale(made, outer.id, printOf), outer.id);
+  const again = fill(made, outer.id, sounds).song;
+  assert.equal(Packing.nextStale(again, outer.id, printOf), null);
+  // One that cannot be made again, since its notes are gone, is not asked for again and again.
+  assert.equal(Packing.nextStale({ ...made, patterns: made.patterns.map((p) => ({ ...p, notes: {} })) }, outer.id, () => Packing.MISSING), null);
+  assert.equal(Packing.MISSING, printOf(999), 'what tells a missing one here and in the page is the same');
+});
+
+test('what is asked for each time Compose is shown never fails, and takes as little for a large song', () => {
+  const { song, one } = example(), sounds = new Map(), whole = Packing.merge(song, [one]), { song: made } = fill(whole.song, whole.id, sounds), known = () => '0'.repeat(16);
+  const odd = (change) => { const s = JSON.parse(JSON.stringify(made)); change(s); return Song.read(s); };
+  const many = (count, from) => odd((s) => {
+    s.hidden = Array.from({ length: count }, (_, i) => ({ ...s.hidden[0], id: 1000 + i, from: from(i), effects: [] }));
+    for (const { id } of s.hidden) s.patterns[0].notes[id] = [note(0, 60)];
+  });
+  for (const [count, from] of [[2, () => 1], [2, (i) => 1000 + i], [2, (i) => 1001 - i], [3, () => 1001], [33, () => 0], [64, (i) => i]]) {
+    const read = many(count, from);
+    assert.equal(read.hidden.length, count);
+    assert.equal(Packing.nextStale(read, whole.id, known), whole.id);
+    isWhole(read);
+    assert.equal(Packing.unpack(many(2, from), whole.id).song.hidden.length, 0);
+  }
+  // Only what a sample was made from is a copy of another track.
+  assert.deepEqual([many(1, () => 7).hidden[0].from, many(2, () => 7).hidden.map(({ from }) => from)], [0, [0, 0]]);
+  const long = { ...made, patterns: made.patterns.map((p, i) => (i ? p : { ...p, notes: Object.fromEntries(Array.from({ length: 39 }, (_, k) => [2000 + k, Array.from({ length: 5000 }, (__, n) => note(n % 3000, 60))])) })) };
+  const full = { ...long, hidden: Array.from({ length: 39 }, (_, k) => ({ ...made.hidden[0], id: 2000 + k })) };
+  assert.equal(Packing.nextStale(full, whole.id, known), whole.id);
+  assert.equal(Packing.jobOf(full, whole.id, full.patterns[0].id).from, 0);
+});
+
+test('Unpack and Update leave a note of one\'s own alone, also one that plays another pattern\'s sound where that one does', () => {
+  const { song: empty, id: second } = Song.addPattern(Song.blank(1), 2), [{ id: one }] = empty.tracks, sounds = new Map();
+  const song = Song.setNotes(Song.setNotes(empty, 2, one, [note(0, 60)]), second, one, [note(0, 64)]), began = Packing.merge(song, [one]), { song: made } = fill(began.song, began.id, sounds), mine = { start: 0, length: 77, key: 60, strength: 0.3, repeat: 4 };
+  const layered = Song.setNotes(made, second, began.id, [mine, ...Song.notesOf(made, second, began.id)]), out = Packing.unpack(layered, began.id);
+  assert.deepEqual([out.notes, Song.notesOf(out.song, second, began.id), Song.notesOf(out.song, 2, began.id)], [1, [mine], []]);
+  // Twice in its own pattern: one of them was given.
+  const twice = Song.setNotes(made, 2, began.id, [...Song.notesOf(made, 2, began.id), mine]), left = Packing.unpack(twice, began.id);
+  assert.deepEqual([left.notes, Song.notesOf(left.song, 2, began.id)], [1, [mine]]);
+});
+
+test('with as many notes as a song can have there is no room for more, and it says so before anything is rendered', () => {
+  let song = Song.blank(1);
+  while (song.tracks.length < 2) song = Song.addTrack(song, 'synth').song;
+  while (song.patterns.length < 20) song = Song.addPattern(song).song;
+  const all = (count) => ({ ...song, patterns: song.patterns.map((p, i) => ({ ...p, notes: Object.fromEntries(song.tracks.map(({ id }, k) => [id, Array.from({ length: i + k ? 5000 : 5000 - count }, () => note(0, 60))])) })) });
+  const { id } = song.tracks[1];
+  assert.throws(() => Packing.sample(all(0), { pattern: 2, track: id, chosen: [0] }), /200,000 notes/);
+  assert.throws(() => Packing.merge(all(19), [id]), /200,000 notes/);
+  Packing.sample(all(1), { pattern: 2, track: id, chosen: [0] });
+  Packing.merge(all(20), [id]);
+  const began = Packing.merge(all(20), [id]), result = { patterns: song.patterns.map((p) => ({ pattern: p.id, from: 0, to: 700 })), sound: 1, print: '0'.repeat(16), content: '0'.repeat(16) };
+  isWhole(Packing.filled(began.song, began.id, [result], 0));
+  assert.throws(() => Packing.filled({ ...began.song, patterns: all(0).patterns }, began.id, [result], 0), /200,000 notes/);
+});
+
+test('an id that is far too high for a sound takes nothing of what it was made from away', () => {
+  const { song, one } = example(), sounds = new Map(), whole = Packing.merge(song, [one]), { song: made } = fill(whole.song, whole.id, sounds);
+  const wild = { ...made, tracks: made.tracks.map((track) => (track.packed ? { ...track, packed: { ...track.packed, made: track.packed.made.map((each) => ({ ...each, sound: 9e8 })) } } : track)) };
+  const { song: opened, next } = Parts.beside(wild, 5, 5e8), back = saved(opened);
+  assert.deepEqual([back.hidden.length, back.patterns[0].notes[one], next < 100], [1, song.patterns[0].notes[one], true]);
+  isWhole(opened);
+});
+
+test('what is inside something that is inside is never left without it', () => {
+  const { song, one, two, verse } = example(), sounds = new Map();
+  const first = Packing.merge(song, [two]), inner = fill(first.song, first.id, sounds).song;
+  const second = Packing.sample(inner, { pattern: verse, track: one }), made = fill(second.song, second.id, sounds).song;
+  // As no Wave makes it: what the sample was made from has something in it itself, and is a copy of another track.
+  const file = JSON.parse(JSON.stringify(made)), original = file.hidden.find(({ in: holder }) => holder === second.id), holder1 = file.tracks.find(({ id }) => id === first.id);
+  Object.assign(original, { kind: 'sampler', instrument: holder1.instrument, packed: holder1.packed, from: first.id });
+  file.hidden.find(({ in: holder }) => holder === first.id).in = original.id;
+  for (const given of [Song.read(file), file]) {
+    const out = Packing.unpack(given, second.id).song, all = new Set(Song.everyTrack(out).map(({ id }) => id));
+    assert.ok(out.hidden.length === 1 && out.hidden.every((track) => all.has(track.in)), JSON.stringify(out.hidden.map((track) => track.in)));
+    assert.equal(saved(out).hidden.length, 1);
+    assert.equal(typeof Parts.usedBy(out, 1), 'string');
+  }
+  assert.equal(typeof Parts.usedBy({ ...made, hidden: made.hidden.map((track) => ({ ...track, in: 12345, instrument: holder1.instrument, kind: 'sampler' })) }, 1), 'string');
+});
+
+test('an older Wave does not open a song with originals in it, and what would be lost is never saved', () => {
+  const { song, one } = example(), sounds = new Map(), whole = Packing.merge(song, [one]), { song: made } = fill(whole.song, whole.id, sounds);
+  assert.deepEqual([Song.fileOf(song).version, Song.fileOf(made).version, Song.VERSION], [1, 2, 2]);
+  for (const version of [1, 2]) assert.deepEqual(Song.read(JSON.parse(JSON.stringify({ ...made, version }))), made);
+  assert.throws(() => Song.read({ ...made, version: 3 }), /newer version of Wave/);
+  assert.ok(Song.keeps(made, saved(made)) && Song.keeps(song, saved(song)));
+  assert.ok(!Song.keeps(made, { ...made, hidden: [] }));
+  const less = { ...made, tracks: made.tracks.map((track) => (track.packed ? { ...track, packed: { ...track.packed, made: track.packed.made.slice(1) } } : track)) };
+  assert.ok(!Song.keeps(made, less) && !Song.keeps(made, { ...made, patterns: made.patterns.map((p) => ({ ...p, notes: {} })) }));
+  // New ids for everything are no loss.
+  assert.ok(Song.keeps({ ...made, nextId: 1e9 }, saved({ ...made, nextId: 1e9 })));
+});
+
+test('what cannot be kept as a sound says so', () => {
+  for (const peak1 of [Infinity, NaN, -Infinity]) assert.throws(() => Packing.gainFor(peak1), /it is too loud to be kept in a file\.$/, String(peak1));
+});
+
 test('what a file says about hidden tracks is never trusted', () => {
   const { song, one } = example(), sounds = new Map(), whole = Packing.merge(song, [one]), { song: made } = fill(whole.song, whole.id, sounds);
   const odd = (change) => { const s = JSON.parse(JSON.stringify(made)); change(s, s.tracks.find(({ id }) => id === whole.id)); return Song.read(s); };
@@ -311,8 +421,15 @@ test('what a file says about hidden tracks is never trusted', () => {
     s.hidden.push({ ...base, id: 900, in: 901 }, { ...base, id: 901, in: 900 });
   });
   assert.deepEqual(round.hidden.map(({ id }) => id), [one]);
-  const bad = [null, 5, [], {}, { of: 'x' }, { of: 'tracks', made: 5 }, { of: 'tracks', made: [{ pattern: 2, sound: 1, print: 'x', content: 'y' }] }, { of: 'tracks', made: [{ pattern: -1, sound: 1e99, print: '0'.repeat(16), content: '0'.repeat(16) }] }];
+  const bad = [null, 5, [], {}, { of: 'x' }];
   for (const packed of bad) assert.deepEqual([odd((s, track) => { track.packed = packed; }).hidden, odd((s, track) => { track.packed = packed; }).tracks.some((track) => 'packed' in track)], [[], false], JSON.stringify(packed));
+  // Without a sound that is known, the originals are still there, and can be unpacked.
+  for (const list of [undefined, 5, [], [{ pattern: 2, sound: 1, print: 'x', content: 'y' }], [{ pattern: -1, sound: 1e99, print: '0'.repeat(16), content: '0'.repeat(16) }]]) {
+    const read = odd((s, track) => { track.packed.made = list; });
+    assert.deepEqual([read.hidden.length, Song.trackOf(read, whole.id).packed.made, Packing.nextStale(read, whole.id, () => 'none')], [1, [], null], JSON.stringify(list));
+    isWhole(read);
+    assert.equal(Packing.unpack(read, whole.id).song.hidden.length, 0);
+  }
   const numbers = odd((s, track) => { Object.assign(track.packed, { lift: 1e9, extra: 1 }); Object.assign(track.packed.made[0], { start: -5, key: 'x', extra: 1 }); s.hidden[0].from = 'x'; s.hidden[0].packed = { of: 'tracks', made: track.packed.made }; });
   const { packed } = numbers.tracks.find(({ id }) => id === whole.id);
   assert.deepEqual([packed.lift, packed.extra, packed.made[0].start, packed.made[0].key, packed.made[0].extra, numbers.hidden[0].from, 'packed' in numbers.hidden[0]], [12, undefined, 0, 60, undefined, 0, false]);

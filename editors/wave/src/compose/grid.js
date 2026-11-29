@@ -84,21 +84,31 @@
   // A note that plays a sound made from others has that sound's wave in it, with time going down as in the grid, and as
   // wide as the note where it is loudest.
   const PARTS = 2000; // of a sound's outline
+  const MOST_ROWS = 20000; // of waves in one picture. Each is as a note to draw
+  let rowsLeft = MOST_ROWS;
   const FAINT = 0.3; // how solid such a note is behind the wave: its edge shows where it is
   const highest = new WeakMap(); // an outline to its highest
   function loudest(list) {
     if (!highest.has(list)) highest.set(list, Math.max(0.001, ...list.flat().map(Math.abs)));
     return highest.get(list);
   }
-  function drawWave(track, note, x, y, w, h) {
-    const zone = WaveParts.zonesOf(track).find(({ low, high }) => note.key >= low && note.key <= high);
-    const sound = zone && state.work.sounds.find(({ id }) => id === zone.sound);
-    if (!sound || !sound.doc) return;
+  // What a key plays, as { zone, sound }, or null. It is looked up once for each key in `known`.
+  function playedBy(track, key, known) {
+    if (!known.has(key)) {
+      const zone = WaveParts.zonesOf(track).find(({ low, high }) => key >= low && key <= high), sound = zone && state.work.sounds.find(({ id }) => id === zone.sound);
+      known.set(key, sound && sound.doc ? { zone, sound } : null);
+    }
+    return known.get(key);
+  }
+  function drawWave(track, note, x, y, w, h, known) {
+    const played = playedBy(track, note.key, known);
+    if (!played) return;
+    const { zone, sound } = played;
     const { sr, chs: [{ length: whole }] } = sound.doc, list = WaveCurves.outline(sound.doc, PARTS), middle = x + w / 2, half = (w / 2 - 2) / loudest(list);
     // How many parts of the outline there are in each pixel.
     const each = ((60 / song().tempo / PPQ / perTick()) * sr * 2 ** ((note.key - zone.root + zone.tune / 100) / 12) * PARTS) / whole;
     g.fillStyle = trackColour(track);
-    for (let row = Math.max(0, Math.floor(-y)); row < Math.min(h, grid.clientHeight - y); row++) {
+    for (let row = Math.max(0, Math.floor(-y)); row < Math.min(h, grid.clientHeight - y) && rowsLeft > 0; row++, rowsLeft--) {
       const first = Math.floor(row * each), last = Math.max(first + 1, Math.floor((row + 1) * each));
       if (first >= PARTS) break;
       let low = 0, high = 0;
@@ -112,7 +122,8 @@
 
   function drawNotes(lane, list, chosen) {
     const end = length(), height = grid.clientHeight, mine = new Set(chosen);
-    const scale = perTick(), zero = yOf(0), seen = [];
+    const scale = perTick(), zero = yOf(0), seen = [], known = new Map();
+    if (lane.x > grid.clientWidth) return;
     let budget = MOST_DRAWN;
     g.lineWidth = 1;
     for (let i = 0; i < list.length && budget > 0; i++) {
@@ -133,7 +144,7 @@
         g.globalAlpha = 1;
         if (lane.track.packed) {
           g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
-          drawWave(lane.track, note, x, y, w, h);
+          drawWave(lane.track, note, x, y, w, h, known);
         }
       } else {
         g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
@@ -209,6 +220,7 @@
     g.fillRect(0, 0, grid.width, grid.height);
     g.setTransform(dpr(), 0, 0, dpr(), 0, 0);
     const pointed = App.pointedAt();
+    rowsLeft = MOST_ROWS;
     const top = Math.max(0, Math.round(yOf(0))), bottom = Math.min(height, Math.round(yOf(length())));
     for (const lane of all) {
       g.fillStyle = colour('stage');

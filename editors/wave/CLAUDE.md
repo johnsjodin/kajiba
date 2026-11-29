@@ -44,7 +44,7 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   som följer med en redigering), `kit.js` (startkitet), `lanes.js` (banornas bredd och tangenter), `typing.js` (tangentbordet som piano), `transport.js` (var man hör att
   låten är, och det man spelar in), `knobs.js` (reglagens skala och text, samma överallt), `controls.js` (**alla instrumentens reglage i en tabell**, med id:n som aldrig
   ändras eftersom automationen använder dem), `curves.js` (bilderna av vad motorn gör, testade mot motorn), `factory.js` (Waves egna
-  förinställningar) `presets.js` (`WavePresets`: läsa, ladda, spara och om spåret ändrats sedan dess), `automation.js` (kurvorna i låten och deras punkter), `effects.js` (**remsorna och alla
+  förinställningar) `soundfont.js` (`WaveSoundFont`: instrumenten i en `.sf2`, och ett av dem som en förinställning), `presets.js` (`WavePresets`: läsa, ladda, spara och om spåret ändrats sedan dess), `automation.js` (kurvorna i låten och deras punkter), `effects.js` (**remsorna och alla
   effekter i en tabell**), `pictures.js` (effekternas bilder, testade mot motorn), `rendering.js` (vad Render gör), `packing.js` (Make sample, Merge, Update
   och Unpack), `fingerprint.js` (när något har ändrats) och `chop.js` (anslagen, skivorna och beatet). En låt ändras aldrig på plats:
   det som inte ändrats är samma objekt, och ångra, `changes` och "osparat" bygger på det.
@@ -137,6 +137,9 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
 - **En kurva hör till ett reglages id.** Allt som kan ha en kurva har ett reglage (`tests/controls.test.js`). Punkter efter mönstrets slut sparas men räknas aldrig (`playedOf`). Det som tar bort en trumma, en effekt eller ett spår går genom `pruned` (`automation.js`), och en renumrering genom `renamed`.
 - **Originalen bakom Make sample och Merge** är spår i `song.hidden`, och deras noter, slag och kurvor ligger kvar i mönstren. Motorn får dem aldrig. Det som gäller *alla* spår
   (id:n, ljud som används, gränser, platser som följer med en redigering) går genom `everyTrack`, och det som tar bort spår genom `withoutTracks`.
+- **Det som inte får gå förlorat kontrolleras när låten sparas** (`keeps`), och ett fält som en äldre Wave skulle tappa höjer filens version, men bara i de låtar
+  som har det (`fileOf`). Vad som är fel i `packed.made` avgör aldrig om originalen blir kvar.
+- **Inget renderas utan alla ljud det spelar** (`lacking`). Ett gjort ljud som saknas gör spåret inaktuellt, så att Update gör det igen, de inre först.
 - **Ett ljud som Wave har gjort** (`made: true` i `settle`) finns bara så länge låten spelar det eller när det är ändrat i Edit. Vad som gör ett spår för gammalt avgör `printOfJob`: något
   nytt som hörs i ett gjort ljud ska in där.
 - **Chop är bara på sidan** tills trummorna görs. Den öppna vyn tar pianots tangenter (`chopKey`, `chopPage`), och ett drag gäller linjerna som fanns när det började.
@@ -146,6 +149,8 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   vad som visas skrivs där det ritas, som all visning går genom, annars hoppas en ritning över.
 - **Ljud som kommer med en förinställning** (`work.brought`) finns bland ljuden bara så länge låten spelar dem, och kommer tillbaka med samma id
   (`WaveSounds.settle`). `settleSounds()` går efter varje ändring av låten och när ett ljud visas i Edit. Lägg aldrig till sådana utan att registrera dem.
+- **Allt som laddas från disken med ljud** (egna förinställningar, SoundFonts) går genom `loadFrom()`, som frågar om plats före varje ljud. En ny källa
+  ger `open()` och `sound(n)`. En stor fil läses i delar (`files.part`), aldrig hel.
 - **Om två ljud är samma** avgör `WAV.isSame` (som 16-bitars filer), aldrig de exakta samplen.
 - **En ny förinställning** läggs i `factory.js`. Testerna visar om en inställning inte finns, och håller ljudstyrkan (LUFS, örats viktning) och kitens
   nivåer. Att ladda en ändrar aldrig noter eller slag, och inget slag försvinner.

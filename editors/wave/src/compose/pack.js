@@ -8,10 +8,13 @@
 
   const soundById = (id) => state.work.sounds.find((sound) => sound.id === id) || null;
   // What tells a sound from others: one of `made` ({ id: a doc }), or of those that are open.
-  const printOf = (made = new Map()) => (id) => {
-    const sound = soundById(id), doc = made.get(id) || (sound && sound.doc);
-    return doc ? WaveFingerprint.ofSound(doc) : 'none';
-  };
+  function printOf(made = new Map()) {
+    const open = new Map(state.work.sounds.map((sound) => [sound.id, sound.doc]));
+    return (id) => {
+      const doc = made.get(id) || open.get(id);
+      return doc ? WaveFingerprint.ofSound(doc) : WavePacking.MISSING;
+    };
+  }
 
   // ---------- making the sounds ----------
 
@@ -20,8 +23,12 @@
   async function fill(render, s, id, made) {
     const docs = new Map([...made].map(([one, { doc }]) => [one, doc])), { name } = WaveSong.everyTrack(s).find((one) => one.id === id);
     const jobs = WavePacking.jobs(s, id, printOf(docs)), rendered = [];
+    // Before anything is rendered: whether all that is played is there, and whether the song has room for what is made.
+    const open = [...state.work.sounds, ...[...made].map(([one, { doc }]) => ({ id: one, doc }))];
+    const missing = [...new Set(jobs.flatMap((job) => WaveParts.lacking(job.song.tracks, open)))];
+    if (missing.length) throw new Error('some of its sounds are missing: ' + WaveSong.fewNames(missing) + '.');
+    WaveParts.roomForZones(s, jobs.length - WaveParts.zonesOf(WaveSong.everyTrack(s).find((one) => one.id === id)).length);
     for (const [i, job] of jobs.entries()) {
-      const open = [...state.work.sounds, ...[...made].map(([one, { doc }]) => ({ id: one, doc }))];
       const sounds = WaveParts.played(job.song, open).map(({ id: one, doc }) => ({ id: one, ...doc }));
       rendered.push(await render(job.song, { order: job.order, from: job.from, sounds }, 'Making ' + name + (jobs.length > 1 ? ' (' + (i + 1) + ' of ' + jobs.length + ')' : '')));
       const bytes = [...rendered.map(({ left, right }) => [left, right]), ...[...made.values()].map(({ doc }) => doc.chs)].reduce((sum, chs) => sum + WaveSounds.bytesOf(chs), 0);
@@ -119,8 +126,6 @@
       const now = (one) => (made.has(one) ? WaveFingerprint.ofSound(made.get(one).doc) : print(one));
       const before = song();
       let next = before;
-      const missing = WaveParts.missingInSong({ tracks: WaveSong.allWithin(next, id).filter(({ packed }) => !packed) }, state.work.sounds);
-      if (missing.length) throw new Error('what it was made from has no sound any more: ' + WaveSong.fewNames(missing) + '.');
       for (let stale = WavePacking.nextStale(next, id, now); stale !== null; stale = WavePacking.nextStale(next, id, now)) next = await fill(render, next, stale, made);
       return () => {
         if (next === before) return name + ' is already up to date';
@@ -141,7 +146,15 @@
   }
 
   // Whether a track should be made again. It is asked each time Compose is shown, and remembers what it can (packing.js).
-  const isStale = (one) => !!one.packed && WavePacking.nextStale(song(), one.id, printOf()) !== null;
+  // When it cannot be told, Update says why, and the rest is shown.
+  function isStale(one) {
+    if (!one.packed) return false;
+    try {
+      return WavePacking.nextStale(song(), one.id, printOf()) !== null;
+    } catch (err) {
+      return true;
+    }
+  }
 
   // The sounds of a project that were made from its song, and have not been changed: they go when they are made again.
   function knowMade(work) {

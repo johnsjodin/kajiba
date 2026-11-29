@@ -87,8 +87,8 @@
 
   // The song as its file holds it. Throws a sentence when it could not be opened again.
   function textOf(song) {
-    const text = JSON.stringify(song);
-    WaveSong.read(JSON.parse(text));
+    const text = JSON.stringify(WaveSong.fileOf(song));
+    if (!WaveSong.keeps(song, WaveSong.read(JSON.parse(text)))) throw new Error('something that its tracks were made from would be lost. Unpack them, and save again.');
     return text;
   }
 
