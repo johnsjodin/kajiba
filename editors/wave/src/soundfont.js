@@ -25,13 +25,15 @@
   const PAN = 17, INSTRUMENT = 41, KEYS = 43, STRENGTHS = 44, LOOPS = 54, SAMPLE = 53, ROOT = 58;
   const START = [0, 4], END = [1, 12], LOOP_START = [2, 45], LOOP_END = [3, 50]; // samples, and 32768 of them
   const COARSE = 51, FINE = 52, SCALE = 56, QUIETER = 48; // semitones, cents, cents for each key, and tenths of a dB
-  const CUTOFF = 8, RESONANCE = 9, TO_CUTOFF = 11;
+  const CUTOFF = 8, RESONANCE = 9, TO_CUTOFF = 11, TO_PITCH = 7; // the last two: how much the other envelope moves them (cents)
   const VOLUME = { attack: 34, hold: 35, decay: 36, sustain: 37, release: 38 }, OTHER = { attack: 26, hold: 27, decay: 28, sustain: 29, release: 30 };
   const USUALLY = { [SCALE]: 100, [CUTOFF]: 13500 };
   for (const { attack, hold, decay, release } of [VOLUME, OTHER]) for (const id of [attack, hold, decay, release]) USUALLY[id] = -12000;
   const ONCE = new Set([INSTRUMENT, KEYS, STRENGTHS, LOOPS, SAMPLE, ROOT, ...START, ...END, ...LOOP_START, ...LOOP_END]); // those a preset does not add to
 
   const USUAL_STRENGTH = 100; // of 127: the zones for this are used, since a sampler here has one sound for each key
+  const NEARLY = 10 ** (-6 / 20); // how loud one must be, beside the loudest, to be used before it
+  const HELD = 400; // tenths of a dB: what falls further than this while a key is held is only a beginning
   const DRUMS = 128; // the bank that drum kits are in
 
   const PACKED = 16; // the types of samples that are compressed
@@ -159,6 +161,8 @@
   const between = (set, id) => (set.has(id) ? [set.get(id) % 256, Math.floor(set.get(id) / 256)] : [0, 127]);
   const both = ([a, b], [c, d]) => [Math.max(a, c), Math.min(b, d)];
 
+  const loudness = (quieter) => 10 ** ((-0.4 * clamp(quieter, [-1000, 1440])) / 200); // as the sound cards did
+
   // One part of a preset: a sample, for some keys and strengths. Or null when nothing plays it.
   function partOf(font, outer, inner, sample) {
     const keys = both(between(outer, KEYS), between(inner, KEYS)), strengths = both(between(outer, STRENGTHS), between(inner, STRENGTHS));
@@ -170,7 +174,11 @@
     const loop = [moved(sample.loopStart, LOOP_START) - start, moved(sample.loopEnd, LOOP_END) - start];
     const loops = value(LOOPS) % 2 === 1 && loop[0] >= 0 && loop[1] > loop[0] && loop[1] <= end - start;
     const given = value(ROOT), root1 = inner.has(ROOT) && given >= 0 && given <= 127 ? given : sample.root;
-    return { keys, strengths, sample, start, end, loop: loops ? loop : null, root: root1, cents: value(COARSE) * 100 + value(FINE) + sample.cents, scale: value(SCALE), pan: value(PAN), value };
+    // The other envelope can also move the pitch. There is none for that here, so it is where the envelope stays: some
+    // fonts tune a sound down and let the envelope lift it up again.
+    const stays = value(TO_PITCH) * (1 - clamp(value(OTHER.sustain), [0, 1000]) / 1000);
+    const by = value(COARSE) * 100 + value(FINE) + stays; // cents from its own tuning
+    return { keys, strengths, sample, start, end, loop: loops ? loop : null, root: root1, by, cents: by + sample.cents, scale: value(SCALE), pan: value(PAN), loudness: loudness(value(QUIETER)), isHeld: loops && value(VOLUME.sustain) < HELD, value };
   }
 
   function partsOf(font, index) {
@@ -209,13 +217,28 @@
       || (Math.abs(a.pan) >= FAR && Math.abs(b.pan) >= FAR && a.pan * b.pan < 0));
   const isRight = ({ sample, pan }) => (sample.type === LEFT || sample.type === RIGHT ? sample.type === RIGHT : pan > 0);
 
-  // What plays a key: one part, or two that are left and right, as a list. The first one for a note of usual strength, or
-  // else for the nearest one. (A sampler here plays one sound at a time for each key.)
-  function playedBy(parts, key) {
+  // How a part is in tune with its key, as far as the file says: 0, or 1 when it is octaves from it, or else 2.
+  function outOfTune({ sample, root: root1, by, scale }, key) {
+    const off = Math.abs(100 * (sample.root - root1) + by + (scale - 100) * (key - root1)), over = off % 1200;
+    return off < 60 ? 0 : Math.min(over, 1200 - over) < 60 ? 1 : 2;
+  }
+  // The one to use of several that play at once. Of drums, which are tuned to anything, it is the loudest. Of an instrument it
+  // is one of those that are nearly as loud as that: one in tune, since what is at another pitch is there to colour it. Then
+  // one that goes on as long as the key is held, since a short one is there to begin it. And then the loudest of them.
+  function best(parts, key, isKit) {
+    const loudest = parts.reduce((most, part) => Math.max(most, part.loudness), 0);
+    if (isKit) return parts.find((part) => part.loudness === loudest);
+    const off = (part) => 2 * outOfTune(part, key) + (part.isHeld ? 0 : 1);
+    return parts.filter((part) => part.loudness >= NEARLY * loudest).reduce((a, b) => (off(b) < off(a) || (off(b) === off(a) && b.loudness > a.loudness) ? b : a));
+  }
+
+  // What plays a key: one part, or two that are left and right, as a list. They are for a note of usual strength, or else
+  // for the nearest one. (A sampler here plays one sound at a time for each key.)
+  function playedBy(parts, key, isKit) {
     const there = parts.filter(({ keys }) => key >= keys[0] && key <= keys[1]), off = ({ strengths: [low, high] }) => Math.max(0, low - USUAL_STRENGTH, USUAL_STRENGTH - high);
     if (!there.length) return [];
     const nearest = there.reduce((least, part) => Math.min(least, off(part)), Infinity), here = there.filter((part) => off(part) === nearest);
-    const [first] = here, second = here.find((part) => isPair(first, part));
+    const first = best(here, key, isKit), second = here.find((part) => isPair(first, part));
     return !second ? [first] : isRight(first) ? [second, first] : [first, second];
   }
 
@@ -248,21 +271,20 @@
     };
   }
 
-  const loudness = ({ value }) => 10 ** ((-0.4 * Math.max(-1000, Math.min(1440, value(QUIETER)))) / 200); // as the sound cards did
   const plain = (name) => name.replace(/[ _-]*(\((L|R)\)|[ _-](L|R))$/, '').trim();
 
   // One of the font's presets as a preset for a sampler, whose sounds are numbered from 1, and the sounds: { instrument,
   // sounds: [{ name, rate, length (samples), sides: where they start (samples in the file), one or two }] }.
   function instrument(font, index) {
-    const preset = font.presets.find((one) => one.index === index), parts = preset ? partsOf(font, index) : [], runs = [];
+    const preset = font.presets.find((one) => one.index === index), isKit = !!preset && preset.bank === DRUMS, parts = preset ? partsOf(font, index) : [], runs = [];
     for (let key = 0; key <= 127; key++) {
-      const played = playedBy(parts, key), last = runs[runs.length - 1];
+      const played = playedBy(parts, key, isKit), last = runs[runs.length - 1];
       if (last && last.high === key - 1 && played.length && played[0].scale === 100 && last.played.length === played.length && played.every((part, i) => part === last.played[i])) last.high = key;
       else if (played.length) runs.push({ low: key, high: key, played });
     }
     if (!runs.length) throw new Error(preset && hasPacked(font, index) ? COMPRESSED : 'there is nothing in it that Wave can play.');
     if (runs.length > MOST.zones) throw new Error('it has ' + runs.length + ' parts, and a sampler can have ' + MOST.zones + ' sounds.');
-    const sounds = [], numbers = new Map(), loudest = Math.max(...runs.map(({ played }) => loudness(played[0])));
+    const sounds = [], numbers = new Map(), loudest = Math.max(...runs.map(({ played }) => played[0].loudness));
     const zones = runs.map(({ low, high, played }) => {
       const [first] = played, which = JSON.stringify(played.map(({ start, end }) => [start, end])), length = Math.min(...played.map(({ start, end }) => end - start));
       if (!numbers.has(which)) {
@@ -271,13 +293,13 @@
         sounds.push({ name: (name || preset.name + ' ' + (sounds.length + 1)) + '.wav', rate: first.sample.rate, length, sides: played.map(({ start }) => start) });
       }
       const loop = first.loop && first.loop[1] <= length ? first.loop : null;
-      return { sound: numbers.get(which), low, high, ...tuned(first, low), level: loudness(first) / loudest, loop: loop ? { on: true, start: loop[0], end: loop[1], fade: 0 } : { on: false } };
+      return { sound: numbers.get(which), low, high, ...tuned(first, low), level: first.loudness / loudest, loop: loop ? { on: true, start: loop[0], end: loop[1], fade: 0 } : { on: false } };
     });
     // Many sounds can be the same part of the file, begun at other places, and each is one of its own here.
     if (sounds.reduce((sum, one) => sum + one.length * one.sides.length, 0) > Math.max(FEW, 2 * font.samples)) throw new Error('its sounds overlap too much.');
     // The rest is the same for all the keys in a sampler: as it is at the middle C, or at the key nearest to it.
     const near = runs.reduce((best, run) => (Math.max(0, run.low - 60, 60 - run.high) < Math.max(0, best.low - 60, 60 - best.high) ? run : best)), { value } = near.played[0];
-    const ranges = RANGES.sampler, whole = preset.bank === DRUMS && zones.every(({ loop }) => !loop.on);
+    const ranges = RANGES.sampler, whole = isKit && zones.every(({ loop }) => !loop.on);
     const sampler = { whole, zones, filter: filterOf(value), volumeEnvelope: envelope(value, VOLUME, ranges.volumeEnvelope, true), filterEnvelope: envelope(value, OTHER, ranges.filterEnvelope, false) };
     return { instrument: { ...readInstrument('sampler', { sampler }), effects: [] }, sounds };
   }

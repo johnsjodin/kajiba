@@ -92,9 +92,48 @@ test('with several for a key, it is the one for a usual strength, or else the ne
     { set: [keys(100, 127), strengths(0, 20)], to: 0 }, { set: [keys(100, 127), strengths(112, 127)], to: 2 },
   ], samples);
   assert.deepEqual([one.sounds.map(({ name }) => name), zonesOf(one).map(({ low, high, sound }) => [low, high, sound])], [['usual.wav', 'hard.wav'], [[0, 99, 1], [100, 127, 2]]]);
-  // Two at once: the first of them.
+  // Two at once that are as loud and in tune: the first of them.
   const both = await made([{ to: 1 }, { to: 0 }], samples);
   assert.deepEqual(both.sounds.map(({ name }) => name), ['usual.wav']);
+});
+
+test('of several at once, it is the loudest, or one in tune that is nearly as loud', async () => {
+  const samples = ['first', 'second', 'third'].map((name, i) => ({ name, data: tone(200 + i), root: 60 })), QUIETER = 48, COARSE = 51, ROOT = 58;
+  const chosen = async (zones, more) => (await made(zones.map((set, to) => ({ set, to })), samples, more)).sounds.map(({ name }) => name.replace('.wav', '')).join();
+  // 100 there is 4 dB, and 150 is 6 dB.
+  assert.equal(await chosen([[[QUIETER, 100]], []]), 'second', 'the loudest');
+  assert.equal(await chosen([[[COARSE, 7]], [[QUIETER, 100]], []]), 'third', 'of two in tune, the first in the file is not always the loudest');
+  assert.equal(await chosen([[[COARSE, 7]], [[QUIETER, 100]]]), 'second', 'in tune, and 4 dB less');
+  assert.equal(await chosen([[[COARSE, 7]], [[QUIETER, 250]]]), 'first', 'in tune, but 10 dB less');
+  assert.equal(await chosen([[[COARSE, 12]], []]), 'second', 'in tune before an octave');
+  assert.equal(await chosen([[[COARSE, 7]], [[COARSE, -12]]]), 'second', 'an octave before a fifth');
+  assert.equal(await chosen([[[ROOT, 53]], []]), 'second', 'another root makes another tone as well');
+  assert.equal(await chosen([[[ROOT, 53], [COARSE, -7]], []]), 'first', 'unless it is tuned back');
+  // A tone that goes on as long as the key is held, before a short one that is only its beginning (an organ and its click).
+  const SUSTAIN = 37, LOOPS = 54, held = [[QUIETER, 100], [LOOPS, 1]], looped = samples.map((one) => ({ ...one, loop: [0, 22000] }));
+  const kept = async (zones, more) => (await made(zones.map((set, to) => ({ set, to })), looped, more)).sounds[0].name.replace('.wav', '');
+  assert.equal(await kept([[], held]), 'second');
+  assert.equal(await kept([[[LOOPS, 1], [SUSTAIN, 960]], held]), 'second', 'one that falls away is short, also with a loop');
+  assert.equal(await kept([[], [...held, [COARSE, 7]]]), 'first', 'in tune before held');
+  assert.equal(await kept([[], [[QUIETER, 250], [LOOPS, 1]]]), 'first', 'not when it is much weaker');
+  assert.equal(await kept([[], held], { bank: 128 }), 'first', 'not for drums');
+  // Drums are often tuned to something else on purpose.
+  assert.equal(await chosen([[[COARSE, 7]], [[QUIETER, 100]]], { bank: 128 }), 'first');
+  assert.equal(await chosen([[[QUIETER, 100]], [[COARSE, 7]]], { bank: 128 }), 'second');
+});
+
+test('a tone that the other envelope keeps higher or lower is played where it stays', async () => {
+  // Tuned a fifth down, and the envelope lifts it up again, so that each tone begins with a slide.
+  const PITCH = 7, SUSTAIN = 29, samples = [{ name: 'Ocarina', data: tone(440), root: 69, loop: [0, 22000] }];
+  const tuneOf = async (set) => { const [{ root, tune }] = zonesOf(await made([{ set, to: 0 }], samples)); return Math.round(100 * root - tune); };
+  assert.equal(await tuneOf([[51, -7], [PITCH, 700]]), 6900, 'it stays at the top');
+  assert.equal(await tuneOf([[51, -7], [PITCH, 700], [SUSTAIN, 1000]]), 7600, 'it falls all the way');
+  assert.equal(await tuneOf([[PITCH, 400], [SUSTAIN, 250]]), 6600, 'it stays at three quarters');
+  const one = await made([{ set: [[51, -7], [PITCH, 700]], to: 0 }], samples), left = await hear(one, 69, 0.25);
+  assert.ok(levelAt(left, 440, 1000, 10000) > 0.2 && levelAt(left, 440 * 2 ** (-7 / 12), 1000, 10000) < 0.02);
+  // What it does to the tone also says which one is in tune.
+  const two = await made([{ set: [[51, 5]], to: 0 }, { set: [[51, -7], [PITCH, 700], [48, 100]], to: 1 }], [...samples, { name: 'second', data: tone(440), root: 69 }]);
+  assert.deepEqual(two.sounds.map(({ name }) => name), ['second.wav']);
 });
 
 test('left and right are one sound with two channels, however the file says it', async () => {
