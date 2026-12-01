@@ -148,7 +148,8 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   vad som sägs.
 - **Fokus efter ett kommando** som gömmer eller stänger av det som hade det: `giveFocus(...)` efter `showNow()`, bara för tangentbordet. `runJob` gör det själv (`then`).
 - **Ett element som sätts in på nytt i sidan tappar både fokus och musen som drar det.** `showItems` tar därför bort det som försvinner först.
-- **En SoundFont känns igen på sitt innehåll** (`print`), aldrig på filens namn.
+- **En SoundFont känns igen på sitt innehåll** (`print`), aldrig på filens namn. **En ändrad regel för vad som spelas mäts mot en hel riktig fil**
+  (GeneralUser GS i Johns `Musik\SoundFonts`): testernas filer visade varken lager, kitens filter eller kurvan för tonhöjden (Kajibas `docs/session-log/2026-12-01.md`).
 - **Fyllda knappar** har en egen fokusram, och `tests/focus.e2e.test.js` hittar dem i alla lägen och räknar bildpunkter. En ny vy eller ruta med en sådan knapp läggs till där.
 - **Ett e2e-test av ett exempel i hjälpen gör exakt stegen som står där**, inte ett till.
 - **`takeTyped()` ger falskt när något skrivet inte gick att använda.** Det som beror på en ruta stannar då.
