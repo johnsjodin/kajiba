@@ -262,9 +262,10 @@
   }
 
   // A filter's cutoff (Hz, from cents above 8.176 Hz), and its resonance from dB above none.
-  function filterOf(value) {
+  // Each drum of a kit has its own, and a sampler has one for all keys, so a kit has none.
+  function filterOf(value, isKit) {
     const { cutoff, resonance, envelope: reach } = RANGES.sampler.filter, hz = 8.176 * seconds(value(CUTOFF)), by = value(TO_CUTOFF) / 1200;
-    const isOpen = hz >= 0.95 * cutoff[1] && by >= 0;
+    const isOpen = isKit || (hz >= 0.95 * cutoff[1] && by >= 0);
     return {
       type: 'low', cutoff: isOpen ? cutoff[1] : clamp(hz, cutoff), keyTrack: 0, envelope: isOpen ? 0 : clamp(by, reach),
       resonance: isOpen ? 0 : clamp((2 - Math.SQRT2 / 10 ** (clamp(value(RESONANCE), [0, 960]) / 200)) / 1.96, resonance),
@@ -300,7 +301,7 @@
     // The rest is the same for all the keys in a sampler: as it is at the middle C, or at the key nearest to it.
     const near = runs.reduce((best, run) => (Math.max(0, run.low - 60, 60 - run.high) < Math.max(0, best.low - 60, 60 - best.high) ? run : best)), { value } = near.played[0];
     const ranges = RANGES.sampler, whole = isKit && zones.every(({ loop }) => !loop.on);
-    const sampler = { whole, zones, filter: filterOf(value), volumeEnvelope: envelope(value, VOLUME, ranges.volumeEnvelope, true), filterEnvelope: envelope(value, OTHER, ranges.filterEnvelope, false) };
+    const sampler = { whole, zones, filter: filterOf(value, isKit), volumeEnvelope: envelope(value, VOLUME, ranges.volumeEnvelope, true), filterEnvelope: envelope(value, OTHER, ranges.filterEnvelope, false) };
     return { instrument: { ...readInstrument('sampler', { sampler }), effects: [] }, sounds };
   }
 

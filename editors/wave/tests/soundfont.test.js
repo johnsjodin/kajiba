@@ -207,6 +207,16 @@ test('a drum kit plays each sound to its end', async () => {
   assert.equal((await made(zones, samples)).instrument.sampler.whole, false);
 });
 
+test('the filter of one drum is not the filter of the whole kit', async () => {
+  // The middle C is a dull bongo, and the others are bright.
+  const zones = [{ set: [keys(60, 60), [8, 9400], [11, 600], [9, 100]], to: 0 }, { set: [keys(42, 42)], to: 1 }], samples = [{ name: 'Bongo', data: tone(200) }, { name: 'Hi-hat', data: tone(8000), root: 42 }];
+  const heard = async (more) => { const one = await made(zones, samples, more); return { filter: one.instrument.sampler.filter, level: levelAt(await hear(one, 42, 0.25), 8000, 1000, 10000) }; };
+  const kit = await heard({ bank: 128 }), other = await heard();
+  assert.deepEqual(kit.filter, { type: 'low', cutoff: 20000, resonance: 0, envelope: 0, keyTrack: 0 });
+  assert.ok(kit.level > 0.2, 'the hi-hat in a kit: ' + kit.level);
+  assert.ok(other.filter.cutoff < 2000 && other.level < 0.1, 'an instrument has the filter of its middle C: ' + other.level);
+});
+
 test('it can be loaded as a preset, saved as one, and is checked as a song is', async () => {
   const one = await made([{ set: [keys(0, 59)], to: 0 }, { set: [keys(60, 127)], to: 1 }], [{ name: 'a', data: tone(440) }, { name: 'b', data: tone(440) }]);
   const { song, id } = Song.addTrack(Song.blank(4), 'sampler'), loaded = Presets.load(song, id, 'font:x', Presets.withSounds('sampler', one.instrument, (n) => n + 10));
