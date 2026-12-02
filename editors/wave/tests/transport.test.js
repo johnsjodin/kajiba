@@ -23,6 +23,15 @@ test('in a loop it goes round both ways, but not before it has gone round once',
   assert.equal(tick(1900, 960 * 3 + 30), 970);
 });
 
+test('started in the middle of a loop, it is heard from its start once it has gone round', () => {
+  const loop = [0, 1920], heard = (tick, frames, round) => T.heardTick(900, { tick, frame: 0, round }, frames * PER, PER, loop);
+  assert.equal(T.heardTick(900, null, 0, PER, loop), 900, 'before the engine has said anything');
+  assert.equal(heard(900, -30, false), 900, 'what is heard has not reached where it starts');
+  assert.equal(heard(1000, 0, false), 1000);
+  assert.equal(heard(0, 100, true), 100, 'the second turn starts at 0, not at 900');
+  assert.equal(heard(10, -30, true), 1900, 'the end of the turn before');
+});
+
 test('a place in the song, from its ticks and back', () => {
   const order = [2, 6, 2], lengths = { 2: 1000, 6: 500 }, lengthOf = (id) => lengths[id];
   assert.deepEqual(T.placeOf(order, lengthOf, 0), { place: 0, pattern: 2, tick: 0 });

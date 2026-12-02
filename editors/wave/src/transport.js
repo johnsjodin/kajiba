@@ -21,6 +21,15 @@
     return loop[0] + ((((tick - loop[0]) % length) + length) % length);
   }
 
+  // The tick that is heard at `frame` while it plays from `first` (where it starts, less the count-in), from
+  // the engine's last word (`report`, or null before it has said anything). Until it has gone round a loop,
+  // what is heard before `first` is still the silence before the start. After that, a loop starts at its start.
+  function heardTick(first, report, frame, perTick, loop) {
+    if (!report) return first;
+    const tick = tickAt(report, frame, perTick, loop);
+    return report.round ? tick : Math.max(first, tick);
+  }
+
   // The sample that is heard now: the context's time, less what the browser says the sound takes to come
   // out and what John has added for headphones it does not know enough about (both in seconds).
   const heardFrame = (time, latency, extra, rate) => (time - latency - extra) * rate;
@@ -82,7 +91,7 @@
   // record over what was there.
   const passed = (start, from, to) => (to >= from ? start >= from && start < to : start >= from || start < to);
 
-  const api = { samplesPerTick, tickAt, heardFrame, placeOf, startOf, planOf, isRecorded, recorded, takenText, passed };
+  const api = { samplesPerTick, tickAt, heardTick, heardFrame, placeOf, startOf, planOf, isRecorded, recorded, takenText, passed };
   root.WaveTransport = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

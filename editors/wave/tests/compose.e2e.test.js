@@ -187,6 +187,20 @@ test('Compose in the real app', async (t) => {
     if ((await now()).playing) await page.keyboard.press('Control+Space');
   });
 
+  await t.test('a loop played from the middle of its pattern is shown from its start the next time round', async () => {
+    await fresh();
+    await page.evaluate(() => {
+      const { WaveApp: App } = window;
+      App.changeSong('x', (song) => ({ ...song, tempo: 400, patterns: song.patterns.map((p) => ({ ...p, bars: 1 })) }));
+      App.visit({ tick: 2 * 960 });
+    });
+    await page.keyboard.press('Control+Space');
+    await page.waitForFunction(() => window.WaveApp.isPlaying() && window.WaveApp.isLooping());
+    // A bar is 0.6 s at 400 beats a minute, so it has gone round long before the wait is over.
+    await page.waitForFunction(() => window.WaveApp.at().tick < 960, null, { timeout: 4000 });
+    await page.keyboard.press('Control+Space');
+  });
+
   await t.test('Ctrl and a drag choose notes, and the keys work on them', async () => {
     await fresh();
     for (const [key, row] of [[60, 0], [64, 2], [67, 4], [72, 8]]) await click(key, row * STEP + 50);

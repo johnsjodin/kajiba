@@ -164,8 +164,7 @@
   const perTick = () => WaveTransport.samplesPerTick(song().tempo, EngineHost.RATE);
   function heardTick() {
     if (!now || !now.order) return null;
-    if (!now.report) return now.first;
-    return Math.max(now.first, WaveTransport.tickAt(now.report, heardFrame(), perTick(), now.loop));
+    return WaveTransport.heardTick(now.first, now.report, heardFrame(), perTick(), now.loop);
   }
 
   // How far before its start it is, in ticks, while it counts in. 0 when it does not.
