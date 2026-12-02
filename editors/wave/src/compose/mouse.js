@@ -63,6 +63,12 @@
     return free ? { key: where.key, start: WaveNotes.floorTo(where.tick, step(), altKey) } : null;
   }
 
+  // The key (or pad) of the wide lane's column under the pointer, also over a note and while it drags. Null elsewhere.
+  function pointedKey() {
+    const where = mouse && under(mouse);
+    return where && where.lane.wide ? where.key : null;
+  }
+
   function point(ev) {
     mouse = ev && { offsetX: ev.offsetX, offsetY: ev.offsetY, ctrlKey: ev.ctrlKey, altKey: ev.altKey, shiftKey: ev.shiftKey };
     drawCompose();
@@ -256,5 +262,5 @@
   // For the grid's picture: the box that is drawn to choose notes.
   const drawnBox = () => (drag && drag.kind === 'choose' && drag.moved ? { x0: drag.x, x1: drag.x1, tick0: drag.tick, tick1: drag.tick1 } : null);
 
-  Object.assign(App, { pointedAt, drawnBox, endDrag, cancelDrag });
+  Object.assign(App, { pointedAt, pointedKey, drawnBox, endDrag, cancelDrag });
 })();

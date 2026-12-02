@@ -223,6 +223,15 @@
   }
   const cursorShown = () => byKeys && document.activeElement === grid;
 
+  // The key (or pad) whose column the pointer is in, or else the keyboard's cursor's: it is framed on the keys
+  // and its column is tinted, so that one can see which key a place is.
+  const COLUMN = 0.12; // how much of the track's colour the column has
+  function markedKey() {
+    const pointed = App.pointedKey();
+    if (pointed !== null) return pointed;
+    return cursorShown() && !isPlaying() ? at().key : null;
+  }
+
   function drawGrid() {
     const here = at(), width = grid.clientWidth, height = grid.clientHeight, all = lanes();
     // All of it, also the part of a pixel that is below the last whole one.
@@ -230,13 +239,20 @@
     g.fillStyle = colour('bg');
     g.fillRect(0, 0, grid.width, grid.height);
     g.setTransform(dpr(), 0, 0, dpr(), 0, 0);
-    const pointed = App.pointedAt();
+    const pointed = App.pointedAt(), marked = markedKey();
     rowsLeft = MOST_ROWS;
     const top = Math.max(0, Math.round(yOf(0))), bottom = Math.min(height, Math.round(yOf(length())));
     for (const lane of all) {
       g.fillStyle = colour('stage');
       g.fillRect(lane.x, 0, lane.width, height);
       if (bottom > top) drawLane(lane, top, bottom);
+      const column = lane.wide && marked !== null && lane.places.get(marked);
+      if (column) {
+        g.globalAlpha = COLUMN;
+        g.fillStyle = trackColour(lane.track);
+        g.fillRect(lane.x + column.x, 0, column.width, height);
+        g.globalAlpha = 1;
+      }
     }
     const rows = rowsInView(), to = WaveLanes.widthOf(all);
     for (const { y, what } of rows) {
@@ -325,8 +341,8 @@
   const ROOMY = 13; // how wide the white keys are when there is room for letters on them all (px)
   let keyboardNow = '';
   function drawKeyboard(all) {
-    const lit = all.map(litKeys);
-    const now = JSON.stringify([state.octave, at().firstPad, state.piano,
+    const lit = all.map(litKeys), marked = markedKey();
+    const now = JSON.stringify([state.octave, at().firstPad, state.piano, marked,
       all.map((lane, i) => [lane.x, lane.width, lane.low, lane.high, lane.wide, lane.track.colour, lane.kit ? lane.keys.map((key) => padName(lane, key)) : 0, ...lit[i]])]);
     if (now === keyboardNow) return;
     keyboardNow = now;
@@ -336,8 +352,9 @@
     k.fillRect(0, 0, keyboard.clientWidth, height);
     k.textAlign = 'center';
     all.forEach((lane, i) => {
-      if (lane.kit) drawPads(lane, lit[i], height);
-      else drawKeys(k, lane, lit[i], height, short);
+      const mark = lane.wide ? marked : null;
+      if (lane.kit) drawPads(lane, lit[i], height, mark);
+      else drawKeys(k, lane, lit[i], height, short, mark);
       if (!lane.wide) return;
       k.fillStyle = trackColour(lane.track);
       k.fillRect(lane.x, 0, EDGE, height);
@@ -345,8 +362,17 @@
     });
   }
 
-  // The keys of a lane on a canvas (`k`), and what is printed on them when it is a wide one.
-  function drawKeys(k, lane, lit, height, short) {
+  // A frame inside a key or pad, in the colour of what is written on it, so that it is as easy to see.
+  const FRAME = 2; // px
+  function frameKey(k, name, x, width, height) {
+    k.strokeStyle = colour(name);
+    k.lineWidth = FRAME;
+    k.strokeRect(x + FRAME / 2 + 1, FRAME / 2 + 1, width - FRAME - 2, height - FRAME - 2);
+    k.lineWidth = 1;
+  }
+
+  // The keys of a lane on a canvas (`k`), and what is printed on them when it is a wide one. The `marked` key is framed.
+  function drawKeys(k, lane, lit, height, short, marked = null) {
     k.textAlign = 'center';
     const white = lane.keys[0].width, roomy = lane.wide && white >= ROOMY, small = Math.max(9, Math.min(11, Math.floor(white * 0.7)));
     for (const black of [false, true]) {
@@ -356,6 +382,7 @@
         k.fillStyle = on ? trackColour(lane.track) : colour(black ? 'key-black' : 'key-white');
         if (black) k.fillRect(x, 0, key.width, short);
         else k.fillRect(x + 0.5, 0, key.width - 1, height);
+        if (key.key === marked) frameKey(k, on ? 'on-track' : black ? 'on-key-black' : 'on-key-white', black ? x : x + 0.5, black ? key.width : key.width - 1, black ? short : height);
         if (!lane.wide) continue;
         k.fillStyle = colour(on ? 'on-track' : black ? 'on-key-black' : 'on-key-white');
         const typed = roomy && state.piano ? WaveTyping.labelFor(key.key, state.octave) : '', isC = key.key % 12 === 0;
@@ -376,13 +403,14 @@
   const PAD_FONT = 11, SMALL = 9; // px
   const ACROSS = 34, DOWN = 13, LEAST = 8; // how wide a column is at least for a name across, for one down, and for a letter (px)
   const widthOfText = (text) => k.measureText(text).width;
-  function drawPads(lane, lit, height) {
+  function drawPads(lane, lit, height, marked = null) {
     const { width } = lane.keys[0], typed = lane.wide && state.piano, font = colour('font'), seam = width > 4 ? 0.5 : 0;
     for (const key of lane.keys) {
       const on = lit.has(key.key), x = lane.x + key.x, name = padName(lane, key), middle = x + width / 2;
       const label = typed && width >= LEAST ? WaveTyping.labelOfPad(key.key, at().firstPad) : '';
       k.fillStyle = on ? trackColour(lane.track) : colour('panel-2');
       k.fillRect(x + seam, 0, width - 2 * seam, height);
+      if (key.key === marked) frameKey(k, on ? 'on-track' : 'text', x + seam, width - 2 * seam, height);
       k.font = (width < DOWN ? SMALL : PAD_FONT) + 'px ' + font;
       k.fillStyle = colour(on ? 'on-track' : 'muted');
       if (label) k.fillText(label, middle, height - 4);

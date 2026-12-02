@@ -187,6 +187,35 @@ test('Compose in the real app', async (t) => {
     if ((await now()).playing) await page.keyboard.press('Control+Space');
   });
 
+  await t.test('the key of the place under the pointer, or at the keyboard\'s cursor, is marked on the keys and down the grid', async () => {
+    await fresh();
+    // The colour near the left edge of a key (below the black ones, where a frame would be) and of the middle of its
+    // column in the grid, a few rows down.
+    const look = (key) => page.evaluate((k) => {
+      const { WaveApp: App } = window, lane = App.wideLane(), one = lane.keys.find((x) => x.key === k), d = window.devicePixelRatio || 1;
+      const pixel = (id, x, y) => [...document.getElementById(id).getContext('2d').getImageData(Math.floor(x * d), Math.floor(y * d), 1, 1).data].join();
+      const x = lane.x + one.x;
+      return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve({
+        key: pixel('keyboard', x + 2.5, 32), column: pixel('grid', x + one.width / 2, App.headY() + 4.5 * 240 * App.perTickY()),
+      }))));
+    }, key);
+    const away = await look(64);
+    assert.deepEqual(await look(65), away, 'two white keys and their columns are alike');
+    const { x, y } = await spot(64, 120);
+    await page.mouse.move(x, y);
+    const pointed = await look(64);
+    assert.notEqual(pointed.key, away.key, 'the key');
+    assert.notEqual(pointed.column, away.column, 'its column');
+    assert.deepEqual(await look(65), away, 'not the one beside it');
+    await page.mouse.move(5, 5);
+    assert.deepEqual(await look(64), away, 'gone when the pointer is');
+    // The keyboard's cursor.
+    await page.focus('#grid');
+    await page.keyboard.press('ArrowDown');
+    const key = (await now()).at.key;
+    assert.notDeepEqual(await look(key), await look(key === 64 ? 65 : 64), 'at the cursor');
+  });
+
   await t.test('a loop played from the middle of its pattern is shown from its start the next time round', async () => {
     await fresh();
     await page.evaluate(() => {
