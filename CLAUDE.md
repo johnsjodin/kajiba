@@ -142,6 +142,8 @@ har bara det som är dess eget.
   den aldrig kom). Den som startar Electron på egen hand sätter `KAJIBA_QUIET=1`.
   2026-11-22 täckte tre agenters testkörningar hans skärm med fönster och riktiga dialogrutor.
   `launch({ visible: true })` visar fönstret när man vill titta.
+  **En testapp stängs med `app.close()`** (eller `close()` ur `launch`), också i ett mätskript: `app.process().kill()` och
+  `process.kill(pid)` stänger bara den yttersta processen på Windows, och resten blir kvar (två gånger 2026-12-01 och 12-02).
 - **Prova i appen, inte i Chrome:** Claude in Chrome når inte en Electron-app. Playwright styr den
   (`tests/helpers/app.js`), och `node tools/shot.js <mapp> <sökväg>` ger skärmbilder.
 - I e2e-testerna: Playwrights `page.click` väntar på en sidbyte som aldrig kommer när appen nekar
