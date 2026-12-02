@@ -127,6 +127,8 @@ har bara det som är dess eget.
 
 ## Köra och prova
 
+- **Kommandot till John** startar appen fristående: `Start-Process "C:\CKG\apps\kajiba\node_modules\electron\dist\electron.exe" "C:\CKG\apps\kajiba"`.
+  Med `&` i Claude-appens terminal hänger Kajiba på terminalen och stängs när Claude-appen startar om (2026-12-02: såg ut som en krasch).
 - `npm start` startar appen. `npm test` kör alla tester, också editorernas och e2e-testerna. **En ändring i `shared/`, `main/` eller i
   hur filer läses provas med alla editorers tester**, inte bara e2e (Blooms node-tester har egna ersättare för `KajibaProject`).
 - `npm run package` bygger `out/Kajiba/`, som Johns skrivbordsgenväg startar. Har han Kajiba
