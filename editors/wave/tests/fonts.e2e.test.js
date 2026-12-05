@@ -328,6 +328,51 @@ test('a SoundFont\'s drum kits are in a drum track\'s Kit, and a beat goes on wi
   assert.deepEqual(errors, []);
 });
 
+// As GeneralUser GS's 808 kit: 61 drums on the keys 27 to 87, whose recordings say nothing of what they are, in columns about 13 px wide.
+test('in Compose, the hover text says which drum of a large SoundFont kit the pointer is at, with General MIDI\'s name', async (t) => {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-font-names-')), file = path.join(work, '808.sf2');
+  fs.writeFileSync(file, makeFont({
+    name: 'Big kit',
+    presets: [{ name: '808', bank: 128, program: 25, zones: [{ to: 0 }] }],
+    instruments: [{ name: 'Kit', zones: Array.from({ length: 61 }, (_, i) => ({ set: [keys(27 + i, 27 + i)], to: 0 })) }],
+    samples: [{ name: 'Sine', data: tone(100), root: 60 }],
+  }));
+  const { app, page, errors } = await launch();
+  t.after(async () => { await app.close(); fs.rmSync(work, { recursive: true, force: true }); });
+  page.setDefaultTimeout(5000);
+  await page.click('#open-wave');
+  await page.waitForURL('**/editors/wave/index.html');
+  await page.evaluate(() => window.AudioEditor.ready);
+  await sizePage(app, page);
+  const { now, open } = soundPage(page), { said } = presetPage(page);
+  await open('drums');
+  await answerDialogs(app, { paths: [file] });
+  await page.keyboard.press('Alt+r');
+  await page.click('#btn-font-open');
+  await said('808.sf2 has');
+  await page.keyboard.press('Alt+r');
+  await page.click('#btn-kit-load');
+  await said('Loaded 808');
+  await page.keyboard.press('F3');
+  await now();
+  // The middle of a drum's column, on the keys above the lanes and in the grid.
+  const column = (name) => page.evaluate((called) => {
+    const { WaveApp: App, WaveSong: Song } = window, lane = App.wideLane(), place = Song.padsOf(App.track()).findIndex((pad) => pad.name === called), one = lane.keys[place];
+    const keyboard = document.getElementById('keyboard').getBoundingClientRect(), grid = document.getElementById('grid').getBoundingClientRect();
+    return { x: keyboard.x + lane.x + one.x + one.width / 2, keys: keyboard.y + 20, grid: grid.y + App.headY() + 8, width: one.width };
+  }, name);
+  const hat = await column('Open Hi-Hat'), far = await column('Sine 40');
+  assert.ok(hat.width < 20, 'the columns are narrow: ' + hat.width);
+  await page.mouse.move(hat.x, hat.keys);
+  assert.match(await page.getAttribute('#keyboard', 'title'), /^Open Hi-Hat, key \w: click to hear it$/);
+  await page.mouse.move(hat.x, hat.grid);
+  await now();
+  assert.match(await page.getAttribute('#grid', 'title'), /^Open Hi-Hat, key \w\. Click: add a hit/);
+  await page.mouse.move(far.x, far.keys);
+  assert.equal(await page.getAttribute('#keyboard', 'title'), 'Sine 40: click to hear it', 'past the 29 letters, the name alone');
+  assert.deepEqual(errors, []);
+});
+
 test('Open SoundFont opens in the SoundFonts folder in Music the first time, and then where the last one was opened', async (t) => {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-font-folder-')), music = path.join(work, 'music'), fonts = path.join(music, 'SoundFonts'), other = path.join(work, 'other');
   fs.mkdirSync(fonts, { recursive: true });

@@ -2,7 +2,7 @@
 // The starter kit, measured: nobody can hear a test, so this is what can be said about how it sounds.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { STARTER } = require('../src/kit.js');
+const { STARTER, GM, kindOf, drumName } = require('../src/kit.js');
 const Song = require('../src/song.js');
 const { Drums, PAD } = require('../src/engine/drums.js');
 const { RATE, dB, rms, play } = require('./engine/listen.js');
@@ -23,6 +23,12 @@ function hit(place, strength = 1) {
   }
   return { top: dB(top), seconds: last / RATE, left, right };
 }
+
+test('a drum in a General MIDI kit is called what its key has when its own name says no kind of drum, or only a hat', () => {
+  for (const [key, name] of Object.entries(GM)) assert.ok(kindOf(name), key + ': ' + name + ' says what kind of drum it is');
+  const named = [['Sine', 41], ['TR-808 Hat 3', 44], ['Hat', 46], ['Hat', 42], ['Hat', 36], ['Open hat', 46], ['Kick', 38], ['Snare 2', 38], ['Bongo', 60], ['Sine', 37]];
+  assert.deepEqual(named.map(([name, key]) => drumName(name, key)), ['Low Floor Tom', 'Pedal Hi-Hat', 'Open Hi-Hat', 'Hat', 'Hat', 'Open hat', 'Kick', 'Snare 2', 'Bongo', 'Sine']);
+});
 
 test('every setting of the starter kit is one a pad has, inside its range, and kept as it was written', () => {
   const pads = Song.padsOf({ kind: 'drums', instrument: { drums: kit() } });

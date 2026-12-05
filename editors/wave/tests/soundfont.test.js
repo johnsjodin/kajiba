@@ -226,7 +226,7 @@ test('a drum kit is a kit of drums: one for each key, with its own sound, pitch,
   const samples = [{ name: 'Kick', data: tone(60), root: 36 }, { name: 'Snare', data: tone(200), root: 38 }, { name: 'Hat', data: tone(8000), root: 42 }];
   const kit = await kitOf(zones, samples), pads = padsOf(kit);
   assert.deepEqual(pads.map(({ name, source, clip, choke, tune }) => [name, source, clip.sound, choke, tune]), [
-    ['Kick', 'sound', 1, 0, 0], ['Snare', 'sound', 2, 0, 0], ['Hat', 'sound', 3, 1, 0], ['Hat 2', 'sound', 3, 2, 2], ['Hat 3', 'sound', 3, 1, 4],
+    ['Kick', 'sound', 1, 0, 0], ['Snare', 'sound', 2, 0, 0], ['Hat', 'sound', 3, 1, 0], ['Pedal Hi-Hat', 'sound', 3, 2, 2], ['Open Hi-Hat', 'sound', 3, 1, 4], // the hats that their keys are
   ]);
   assert.deepEqual(kit.sounds.map(({ name, length }) => [name, length]), [['Kick.wav', 22050], ['Snare.wav', 22050], ['Hat.wav', 22050]]);
   assert.deepEqual([pads[1].pan, Math.round(10 * pads[1].volume) / 10, pads[0].volume, pads[0].pan], [-0.5, -2.4, 0, 0]);
@@ -241,6 +241,18 @@ test('a drum kit is a kit of drums: one for each key, with its own sound, pitch,
   assert.deepEqual(Song.padsOf(Song.trackOf(loaded, id)).map((pad) => pad.clip.sound), [11, 12, 13, 13, 13]);
   assert.ok(Presets.isAs(Song.trackOf(loaded, id), kit.instrument));
   assert.deepEqual(Song.read(JSON.parse(JSON.stringify(loaded))), loaded);
+});
+
+// As in GeneralUser GS: its 808 kit (program 25) calls its drums after its recordings, and its orchestra's kit (48) has timpani
+// where a usual kit has toms.
+test('a drum whose name says no kind of drum, or only a hat, is called what General MIDI has on its key, except in the orchestra\'s and the effects\' kits', async () => {
+  const recorded = ['WhiteNoiseWave', 'Standard Snare 1', 'Sine', 'TR-808 Hat 3', 'TR-808 Cymbal'];
+  const zones = [28, 38, 41, 46, 49].map((key, i) => ({ set: [keys(key, key)], to: i })), samples = recorded.map((name) => ({ name, data: tone(200, 1000) }));
+  const kitIn = async (program) => { const { font } = await opened(simple(zones, samples, { bank: 128, program })); return Font.kit(font, 0); };
+  const kit = await kitIn(25);
+  assert.deepEqual(padsOf(kit).map(({ name }) => name), ['WhiteNoiseWave', 'Standard Snare 1', 'Low Floor Tom', 'Open Hi-Hat', 'Crash Cymbal 1']);
+  assert.deepEqual(kit.sounds.map(({ name }) => name), recorded.map((name) => name + '.wav'), 'the sounds keep the names of the recordings');
+  for (const program of [48, 56]) assert.deepEqual(padsOf(await kitIn(program)).map(({ name }) => name), recorded, 'program ' + program);
 });
 
 test('each drum rings as long as the file lets it, and one that goes round is played out into its sound', async () => {
@@ -297,7 +309,7 @@ test('of the groups of drums that stop each other, there is room for 16, and a d
 });
 
 test('a kit with more drums than a kit can have keeps the first of them, and says which are left', async () => {
-  const zones = Array.from({ length: MOST.pads + 3 }, (_, i) => ({ set: [keys(20 + i, 20 + i)], to: 0 }));
+  const zones = Array.from({ length: MOST.pads + 3 }, (_, i) => ({ set: [keys(61 + i, 61 + i)], to: 0 })); // above General MIDI's kinds of drums
   const kit = await kitOf(zones, [{ name: 'Drum', data: tone(200, 1000) }]);
   assert.deepEqual([padsOf(kit).length, kit.sounds.length, kit.left], [MOST.pads, 1, ['Drum 65', 'Drum 66', 'Drum 67']]);
   assert.deepEqual(padsOf(kit).slice(0, 2).map(({ name }) => name), ['Drum', 'Drum 2']);

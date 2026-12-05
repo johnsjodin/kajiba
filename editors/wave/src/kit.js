@@ -31,7 +31,20 @@
   // How high a name says that a drum is: 1, -1, or 0 when it does not say.
   const heightOf = (name) => (/high|\bhi\b/i.test(name) ? 1 : /low|\blo\b|floor/i.test(name) ? -1 : 0);
 
-  const api = { STARTER, kindOf, heightOf };
+  // What General MIDI has on a key of a drum kit, where that is a kind of drum (kindOf). Most SoundFont kits follow it.
+  const GM = {
+    35: 'Acoustic Bass Drum', 36: 'Bass Drum 1', 38: 'Acoustic Snare', 39: 'Hand Clap', 40: 'Electric Snare', 41: 'Low Floor Tom', 42: 'Closed Hi-Hat',
+    43: 'High Floor Tom', 44: 'Pedal Hi-Hat', 45: 'Low Tom', 46: 'Open Hi-Hat', 47: 'Low-Mid Tom', 48: 'Hi-Mid Tom', 49: 'Crash Cymbal 1', 50: 'High Tom',
+    51: 'Ride Cymbal 1', 53: 'Ride Bell', 57: 'Crash Cymbal 2', 59: 'Ride Cymbal 2',
+  };
+  // A drum on a key of a kit that follows General MIDI: its own name when that says what kind of drum it is (a recording's
+  // name often says none, "Sine"), otherwise the one the key has. A hat is the open or pedal one that the key says.
+  function drumName(name, key) {
+    const own = kindOf(name), its = Object.hasOwn(GM, key) ? GM[key] : '';
+    return its && (!own || (own === 'hat' && ['open hat', 'pedal hat'].includes(kindOf(its)))) ? its : name;
+  }
+
+  const api = { STARTER, GM, kindOf, heightOf, drumName };
   root.WaveKit = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

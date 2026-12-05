@@ -12,6 +12,7 @@
   const { MOST, RANGES } = need('EngineSong', './engine/song.js');
   const { readInstrument, LONGEST_NAME } = need('WaveSong', './song.js');
   const { ofBytes } = need('WaveFingerprint', './fingerprint.js');
+  const { drumName } = need('WaveKit', './kit.js');
 
   const MOST_TABLES = 32 * 1024 * 1024; // bytes
   const MOST_PRESETS = 2000, MOST_CHUNKS = 100, MOST_SETTINGS = 200; // of a file, of a list, and of a zone
@@ -35,6 +36,7 @@
   const NEARLY = 10 ** (-6 / 20); // how loud one must be, beside the loudest, to be used before it
   const HELD = 400; // tenths of a dB: what falls further than this while a key is held is only a beginning
   const DRUMS = 128; // the bank that drum kits are in
+  const NOT_GM = [48, 56]; // the kits whose keys are not General MIDI's drums, as in GS: the orchestra's (timpani) and the effects'
   // A drum is not let go when its note ends, as in the GS kits, so it rings as long as its volume lets it.
   const FADES = 400; // tenths of a dB: a drum whose volume falls this far fades by itself
   const HOLDS = 1; // s that a drum which never fades, and goes round, is held before it is let go
@@ -369,7 +371,8 @@
       if (played.length) drums.push({ key, played });
     }
     if (!drums.length) throw new Error(preset && hasPacked(font, index) ? COMPRESSED : 'there is nothing in it that Wave can play.');
-    const names = unique(drums.map(({ played }) => nameOf(played) || preset.name));
+    const gm = !NOT_GM.includes(preset.program);
+    const names = unique(drums.map(({ key, played }) => { const name = nameOf(played) || preset.name; return gm ? drumName(name, key) : name; }));
     const loudest = Math.max(...drums.map(({ played }) => played[0].loudness)), { pad } = RANGES;
     // The drums and their sounds, when what goes round is played out to at most `longest` seconds.
     function padsOf(longest) {
