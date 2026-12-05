@@ -15,7 +15,7 @@ test('drum kits and samplers in the real app', async (t) => {
   await page.click('#open-wave');
   await page.waitForURL('**/editors/wave/index.html');
   await page.waitForFunction(() => window.AudioEditor);
-  const { now, keysOf, spot, click, drag, fresh } = composePage(page);
+  const { now, keysOf, spot, click, drag, fresh, tick } = composePage(page);
   const setSong = async (fn, arg) => { await page.evaluate(([code, value]) => { const change = new Function('s', 'W', 'v', 'return (' + code + ')(s, W, v)'); window.WaveApp.changeSong('test', (s) => change(s, window, value)); }, [fn.toString(), arg]); return now(); };
   const pads = () => page.evaluate(() => window.WaveSong.padsOf(window.WaveApp.track()).map(({ id, name, clip, moved }) => ({ id, name, clip, moved })));
   // A new song in Compose, with a kit chosen.
@@ -188,7 +188,7 @@ test('drum kits and samplers in the real app', async (t) => {
     await page.keyboard.press('PageDown');
     await page.keyboard.press('Control+Z');
 
-    await page.uncheck('#count-in');
+    await tick('count-in', false);
     await page.click('#btn-record');
     await page.waitForFunction(() => window.WaveApp.isRecording() && window.WaveApp.heardTick() > 300);
     await page.keyboard.down('KeyD');
@@ -199,7 +199,7 @@ test('drum kits and samplers in the real app', async (t) => {
     assert.equal(s.status, 'Recorded 1 hit');
     assert.deepEqual(s.notes.map(({ key, length, start }) => [key, length, start % STEP]), [[3, STEP, 0]]);
     await page.keyboard.press('Space');
-    await page.check('#count-in');
+    await tick('count-in', true);
   });
 
   await t.test('a kit and a sampler play what is in the song, and Render has the same sounds', async () => {

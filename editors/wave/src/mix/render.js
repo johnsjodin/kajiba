@@ -98,7 +98,7 @@
     document.body.classList.toggle('rendering', job);
     $('btn-stop-job').hidden = !App.canStop() || (job && state.mode === 'mix'); // there Render says Cancel
     for (const part of [$('song-lists'), $('lane-area'), $('instrument'), $('mix-tracks'), $('mix-ends'), $('effect-panel'), $('render-choices'), ...document.querySelectorAll('#modebar .tools')]) part.inert = job;
-    for (const id of ['song-beats', 'extra-delay']) $(id).disabled = job;
+    for (const id of ['song-beats', 'extra-delay', 'count-in', 'quantize']) $(id).disabled = job;
     for (const id of ['btn-song-play', 'btn-song-loop', 'btn-to-render', ...Object.keys(WaveSong.KINDS).map((kind) => 'btn-add-' + kind), 'btn-pattern-add', 'btn-pattern-copy', 'btn-order-add']) $(id).disabled = state.busy;
     for (const id of ['btn-song-play', 'btn-song-loop']) $(id).hidden = !App.canPlay() && !App.isPlaying();
     App.showCompose();

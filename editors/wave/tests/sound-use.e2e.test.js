@@ -395,14 +395,16 @@ test('using Sound in the real app', async (t) => {
 
   await t.test('the ring round a ticked box is outside it, where it can be seen', async () => {
     await open('synth');
-    for (const [mode, id] of [['F4', 'set-voice-oscillators-0-on'], ['F3', 'quantize']]) {
+    for (const [mode, id, menu] of [['F4', 'set-voice-oscillators-0-on'], ['F3', 'count-in', 'Alt+d']]) {
       await page.keyboard.press(mode);
       await now();
-      await page.focus('#' + id);
+      if (menu) await page.keyboard.press(menu); // the menu opens with the keyboard there
+      else await page.focus('#' + id);
       await page.keyboard.press('Shift');
       const ring = await page.evaluate((one) => { const el = document.getElementById(one), { outlineStyle, outlineOffset, outlineWidth } = getComputedStyle(el); return [el.checked, el.matches(':focus-visible'), outlineStyle, outlineWidth, parseFloat(outlineOffset) > 0]; }, id);
       assert.deepEqual([ring[0], ring[1], ring[2], parseFloat(ring[3]) > 1, ring[4]], [true, true, 'solid', true, true], id);
     }
+    await page.keyboard.press('Escape');
     await page.keyboard.press('F4');
   });
 

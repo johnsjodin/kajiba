@@ -17,7 +17,7 @@ test('Compose in the real app', async (t) => {
   await page.waitForFunction(() => window.AudioEditor);
   const unsaved = () => page.evaluate(() => window.AudioEditor.unsaved());
 
-  const { now, keysOf, spot, click, drag, fresh } = composePage(page);
+  const { now, keysOf, spot, click, drag, fresh, tick } = composePage(page);
 
   await t.test('F3 shows Compose with its own menus and tools, and F2 shows Edit as it was', async () => {
     const seen = () => page.evaluate(() => ['menu-generate', 'menu-pattern', 'tools', 'song-lists', 'btn-record', 'gain-slider', 'btn-song-play'].filter((id) => document.getElementById(id).checkVisibility()));
@@ -38,6 +38,25 @@ test('Compose in the real app', async (t) => {
     assert.deepEqual(await seen(), ['menu-generate', 'tools', 'gain-slider']);
     await page.click('#mode-compose');
     assert.equal(await unsaved(), false, 'the empty song is nothing to save');
+  });
+
+  await t.test('Count-in and Quantize are in the Recording menu: Alt+D goes to Count-in, and a click on one leaves the menu open', async () => {
+    const shown = async () => [await page.evaluate(() => ['count-in', 'quantize'].map((id) => document.getElementById(id).checked).concat(document.getElementById('menu-recording').open)), (await now()).focus];
+    await page.keyboard.press('Alt+D');
+    assert.deepEqual(await shown(), [[true, true, true], 'count-in']);
+    await page.keyboard.press('Space');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Space');
+    assert.deepEqual(await shown(), [[false, false, true], 'quantize']);
+    assert.equal((await now()).playing, false, 'Space was for the boxes');
+    await page.keyboard.press('Escape');
+    assert.deepEqual(await shown(), [[false, false, false], 'SUMMARY']);
+    await page.click('#menu-recording > summary');
+    await page.click('#count-in');
+    await page.click('#menu-recording label:has(#quantize)');
+    assert.deepEqual((await shown())[0], [true, true, true]);
+    await page.keyboard.press('Escape');
+    assert.deepEqual(await shown(), [[true, true, false], 'grid'], 'the mouse opened it, so the keyboard goes to the grid, where Space plays');
   });
 
   await t.test('a click puts a note in the row and on the key it is in, and the next one is as long as the box says, not as the last', async () => {
@@ -1145,7 +1164,7 @@ test('Compose in the real app', async (t) => {
   await t.test('a key that is held when the recording ends is written, and what is recorded does not go away in the next round', async () => {
     await fresh();
     await fast();
-    await page.click('#count-in'); // off
+    await tick('count-in', false);
     for (const row of [0, 8, 16, 24]) await click(72, row * STEP + 50);
     await page.selectOption('#record-how', 'replace');
     await page.keyboard.press('Control+R');
@@ -1165,13 +1184,13 @@ test('Compose in the real app', async (t) => {
     await page.keyboard.press('Control+Z');
     assert.deepEqual((await now()).notes.map((n) => n.key), [72, 72, 72, 72]);
     await page.selectOption('#record-how', 'add');
-    await page.click('#count-in');
+    await tick('count-in', true);
   });
 
   await t.test('going somewhere else while recording with Replace removes nothing in between', async () => {
     await fresh();
     await fast();
-    await page.click('#count-in');
+    await tick('count-in', false);
     for (const row of [4, 12, 28]) await click(72, row * STEP + 50);
     await page.selectOption('#record-how', 'replace');
     await page.evaluate(() => window.WaveApp.visit({ tick: 3840 }));
@@ -1183,7 +1202,7 @@ test('Compose in the real app', async (t) => {
     await page.keyboard.press('Escape');
     assert.ok(s.notes.some((n) => n.start === 28 * STEP), JSON.stringify(keysOf(s)));
     await page.selectOption('#record-how', 'add');
-    await page.click('#count-in');
+    await tick('count-in', true);
   });
 
   await t.test('going to another track or pattern with a key held ends the recording: its note is written once, where it was played', async () => {
@@ -1194,7 +1213,7 @@ test('Compose in the real app', async (t) => {
       await page.click('#btn-pattern-add');
       await page.evaluate(() => window.WaveApp.visit({ track: 1, pattern: 2 }));
       const { undo } = await now();
-      await page.click('#count-in');
+      await tick('count-in', false);
       await page.keyboard.press('Control+R');
       await page.waitForFunction(() => window.WaveApp.isRecording());
       await play('KeyX', 60);
@@ -1215,7 +1234,7 @@ test('Compose in the real app', async (t) => {
       assert.equal(s.undo, undo + 1, what + ': one undo step');
       assert.deepEqual(s.notes.length, what === 'mode' ? 3 : 0, 'and nothing where one is now');
       await page.evaluate(() => window.WaveApp.silence());
-      await page.click('#count-in');
+      await tick('count-in', true);
     }
   });
 
@@ -1326,12 +1345,12 @@ test('Compose in the real app', async (t) => {
     await page.click('#btn-render');
     await page.waitForFunction(() => /%/.test(document.getElementById('status').textContent));
     assert.equal(await page.textContent('#btn-render'), 'Cancel');
-    assert.deepEqual(await page.evaluate(() => [document.getElementById('lane-area').inert, document.getElementById('song-beats').disabled, document.querySelector('#modebar .tools').inert]), [true, true, true]);
+    assert.deepEqual(await page.evaluate(() => [document.getElementById('lane-area').inert, document.getElementById('song-beats').disabled, document.querySelector('#modebar .tools').inert, document.getElementById('count-in').disabled]), [true, true, true, true]);
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => document.getElementById('status').textContent === 'Render cancelled');
     assert.deepEqual(await page.evaluate(() => [window.AudioEditor.state.work.sounds.length, window.AudioEditor.state.busy]), [before, false]);
     assert.equal(await page.textContent('#btn-render'), 'Render and open in Edit');
-    assert.equal(await page.evaluate(() => document.getElementById('lane-area').inert || document.getElementById('song-beats').disabled), false);
+    assert.equal(await page.evaluate(() => document.getElementById('lane-area').inert || document.getElementById('song-beats').disabled || document.getElementById('count-in').disabled), false);
     await page.keyboard.press('F3');
   });
 

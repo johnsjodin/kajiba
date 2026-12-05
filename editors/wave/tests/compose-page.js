@@ -46,5 +46,8 @@ module.exports = function composePage(page) {
     await (typeof button === 'string' ? page.locator(button) : button).click();
     await (typeof what === 'string' ? page.locator(`#pick-menu [data-value="${what}"]`) : page.getByRole('menuitem', { name: what.label, exact: true })).click();
   };
-  return { now, keysOf, spot, click, drag, fresh, pick };
+  // Count-in or Quantize, ticked or not, for a test of what is recorded. They are in the Recording menu, which a test of its
+  // own opens (compose.e2e.test.js); here the menu stays shut, so that the keyboard is where the test left it.
+  const tick = (id, on) => page.evaluate(([one, value]) => { document.getElementById(one).checked = value; }, [id, on]);
+  return { now, keysOf, spot, click, drag, fresh, pick, tick };
 };

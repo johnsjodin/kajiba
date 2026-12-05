@@ -141,6 +141,14 @@
         <button id="btn-to-render" class="menu-item" title="Go to Render in Mix, which makes the song or a pattern a sound">Render in Mix</button>
       </div>
     </details>
+    <details class="menu" name="menu" id="menu-recording" data-access="d" data-focus="count-in" data-mode="compose" hidden>
+      <summary title="How a recording starts, and where the notes you play are put (Alt+D)">Recor<span class="ak">d</span>ing</summary>
+      <div class="menu-panel" title="Record is in the bar below the menus, with Add or Replace and the metronome.">
+        <p class="group-label">Recording</p>
+        <label class="check" title="One bar of knocks before the recording starts"><input id="count-in" type="checkbox" checked> Count-in</label>
+        <label class="check" title="Recorded notes start on the nearest row"><input id="quantize" type="checkbox" checked> Quantize</label>
+      </div>
+    </details>
     <details class="menu" name="menu" id="menu-preset" data-access="r" data-focus="preset-name" data-mode="sound" hidden>
       <summary title="Save the track's sound as a preset of your own, load a drum kit, and delete a preset (Alt+R)">P<span class="ak">r</span>eset</summary>
       <div class="menu-panel" title="A preset is all the settings of an instrument. Your own are in every project.">
@@ -212,8 +220,6 @@
       <option value="replace">Replace</option>
     </select>
     <button id="btn-metronome" class="ic-only ic-metronome" aria-pressed="true" title="Metronome: knocks on every beat while you record. Not when the pattern is already playing as you start">Metronome</button>
-    <label class="check" title="One bar of knocks before the recording starts"><input id="count-in" type="checkbox" checked> Count-in</label>
-    <label class="check" title="Recorded notes start on the nearest row"><input id="quantize" type="checkbox" checked> Quantize</label>
     <span class="divider"></span>
     <label title="Beats per minute, 20 to 400, in the whole song">Tempo <input id="song-tempo" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="20" max="400" step="1"></label>
     <label title="Every other sixteenth comes a little late, 0 to 100 %. The notes themselves are not moved">Swing (%) <input id="song-swing" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="100" step="5"></label>

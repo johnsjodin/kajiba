@@ -53,6 +53,7 @@
         <li><a href="#ref-pattern">Pattern</a></li>
         <li><a href="#ref-track">Track</a></li>
         <li><a href="#ref-song">Song</a></li>
+        <li><a href="#ref-recording">Recording</a></li>
         <li><a href="#ref-instrument">Sound: how it works</a></li>
         <li><a href="#ref-presets">Presets</a></li>
         <li><a href="#ref-synth">Oscillators, Filter and Formant</a></li>
@@ -114,7 +115,7 @@
 <p>Pressing <kbd>Enter</kbd> in a number box does the same as clicking the button the box belongs to. In Compose the boxes have no button: the number is used when you press <kbd>Enter</kbd> or leave the box, and <kbd>Escape</kbd> takes back what you typed.</p>
 
 <h3 id="ref-header">The top bar</h3>
-<p>After <b>Kajiba</b> (back to the start page) and <b>Wave</b> comes the menu bar: <span class="ui">File</span> (described <a href="#ref-file">below</a>), <span class="ui">Edit</span>, <span class="ui">Generate</span>, <span class="ui">Channels</span>, <span class="ui">Split</span> (in Compose <span class="ui">Pattern</span>, <span class="ui">Track</span> and <span class="ui">Song</span>, and in Sound <span class="ui">Preset</span>) and <span class="ui">Help</span>. <kbd>Alt</kbd> and the underlined letter open a menu, as in any Windows program; in a menu the arrows go from command to command and from menu to menu, and <kbd>Escape</kbd> closes it. Each command in File and Edit shows its shortcut on the right. Then come the name of the project, or <i>No project</i>, and in Edit the name of the sound that is shown.</p>
+<p>After <b>Kajiba</b> (back to the start page) and <b>Wave</b> comes the menu bar: <span class="ui">File</span> (described <a href="#ref-file">below</a>), <span class="ui">Edit</span>, <span class="ui">Generate</span>, <span class="ui">Channels</span>, <span class="ui">Split</span> (in Compose <span class="ui">Pattern</span>, <span class="ui">Track</span>, <span class="ui">Song</span> and <span class="ui">Recording</span>, and in Sound <span class="ui">Preset</span>) and <span class="ui">Help</span>. <kbd>Alt</kbd> and the underlined letter open a menu, as in any Windows program; in a menu the arrows go from command to command and from menu to menu, and <kbd>Escape</kbd> closes it. Each command in File and Edit shows its shortcut on the right. Then come the name of the project, or <i>No project</i>, and in Edit the name of the sound that is shown.</p>
 <p>The <span class="ui">Edit</span> menu:</p>
 <dl class="ref">
   <dt data-for="btn-undo btn-redo">Undo, Redo</dt>
@@ -477,7 +478,7 @@
 <p>Undo in Compose is the song's own (<kbd>Ctrl</kbd>+<kbd>Z</kbd>), and each sound keeps its own in Edit. A drag, a recording, a key you hold down, and a name or number you type is one step each. Choosing notes, moving the playhead and playing are not steps.</p>
 
 <h3 id="ref-record">Recording and the grid</h3>
-<p>These are in the mode bar in Compose.</p>
+<p>These are in the mode bar in Compose. How a recording starts and where its notes go is in the <a href="#ref-recording">Recording</a> menu.</p>
 <dl class="ref">
   <dt data-for="btn-piano">Play with the keyboard</dt>
   <dd>While this is pressed, the letters and digits play notes. Turn it off if you write by voice, or if you do not want them to play. Wave remembers it on this computer. The other shortcuts work as before.</dd>
@@ -489,12 +490,8 @@
   <dt data-for="record-how">Recording</dt>
   <dd><span class="ui">Add</span> keeps the notes that are there. <span class="ui">Replace</span> removes the track's old notes as the playhead passes them. It never removes what you have just recorded, however many times the pattern goes round.</dd>
 
-  <dt data-for="btn-metronome count-in">Metronome, Count-in</dt>
-  <dd>While recording, <span class="ui">Metronome</span> knocks on every beat, a little higher on the first one in a bar. <span class="ui">Count-in</span> gives one bar of knocks before the recording starts, also with the metronome off. What you play during the count-in is heard but not recorded, except a first note that comes just a little too early. Neither is ever in a rendered sound.</dd>
-
-  <dt data-for="quantize">Quantize</dt>
-  <dd>Recorded notes start on the nearest row. Their lengths stay as you played them. To do the same with notes that are already there, choose them and press <kbd>Ctrl</kbd>+<kbd>Q</kbd>.
-    <p class="example"><b>Example:</b> you play slightly unevenly, but want everything on the sixteenths. Keep <span class="ui">Rows per beat</span> at 4 and <span class="ui">Quantize</span> ticked.</p></dd>
+  <dt data-for="btn-metronome">Metronome</dt>
+  <dd>While recording, it knocks on every beat, a little higher on the first one in a bar. It is never in a rendered sound.</dd>
 
   <dt data-for="song-tempo">Tempo</dt>
   <dd>Beats per minute, 20 to 400, for the whole song. It can be changed while the song plays.
@@ -624,6 +621,17 @@
 
   <dt data-for="btn-to-render">Render in Mix</dt>
   <dd>Goes to <a href="#ref-render">Render</a>, which makes the song a sound.</dd>
+</dl>
+
+<h3 id="ref-recording">Recording</h3>
+<p>This menu is for <a href="#ref-record">Record</a>. It opens with the keyboard on <span class="ui">Count-in</span>: <kbd>Space</kbd> ticks it or not, <kbd>Tab</kbd> goes to <span class="ui">Quantize</span>, and <kbd>Escape</kbd> closes the menu.</p>
+<dl class="ref">
+  <dt data-for="count-in">Count-in</dt>
+  <dd>One bar of knocks before the recording starts, also with the <span class="ui">Metronome</span> off. What you play during the count-in is heard but not recorded, except a first note that comes just a little too early. It is never in a rendered sound.</dd>
+
+  <dt data-for="quantize">Quantize</dt>
+  <dd>Recorded notes start on the nearest row. Their lengths stay as you played them. To do the same with notes that are already there, choose them and press <kbd>Ctrl</kbd>+<kbd>Q</kbd>.
+    <p class="example"><b>Example:</b> you play slightly unevenly, but want everything on the sixteenths. Keep <span class="ui">Rows per beat</span> at 4 and <span class="ui">Quantize</span> ticked.</p></dd>
 </dl>
 
 <h3 id="ref-instrument">Sound: how it works</h3>
@@ -1169,7 +1177,7 @@
   <tr><td><kbd>Ctrl</kbd>+<kbd>Tab</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd></td><td>The next track, or the one before.</td></tr>
   <tr><td><kbd>+</kbd>, <kbd>=</kbd>, <kbd>-</kbd></td><td>More or fewer rows per beat.</td></tr>
   <tr><td><kbd>Escape</kbd></td><td>One thing at a time: cancel a render, close a menu or the box with the chosen notes, take back a drag, or let go of the chosen notes. With none of these, silence everything that sounds.</td></tr>
-  <tr><td><kbd>Alt</kbd>+<kbd>P</kbd>, <kbd>Alt</kbd>+<kbd>T</kbd>, <kbd>Alt</kbd>+<kbd>O</kbd></td><td>Open the Pattern, Track or Song menu.</td></tr>
+  <tr><td><kbd>Alt</kbd>+<kbd>P</kbd>, <kbd>Alt</kbd>+<kbd>T</kbd>, <kbd>Alt</kbd>+<kbd>O</kbd>, <kbd>Alt</kbd>+<kbd>D</kbd></td><td>Open the Pattern, Track, Song or Recording menu.</td></tr>
 </table>
 <table>
   <tr><th>Mouse, in Compose</th><th>Does</th></tr>

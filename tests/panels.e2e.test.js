@@ -110,6 +110,14 @@ test('no panel needs scrolling and the header is one row, with each group open i
           for (const el of document.querySelectorAll('header, #toolbar, #viewbar, #transport, #modebar, #preset-list, #pad-list, #track-list, #pattern-list')) {
             if (el.scrollWidth > el.clientWidth + 1) problems.push(`${when}: #${el.id || el.tagName} too wide`);
           }
+          // Wave's mode bar: where the playhead is comes first in its text, so that only the pattern's name is cut (fields.js). The longest there is.
+          const place = document.getElementById('song-place');
+          if (place && place.checkVisibility()) {
+            const was = place.textContent;
+            place.textContent = '16.7 of 16 bars';
+            if (place.scrollWidth > place.clientWidth) problems.push(`${when}: the playhead's place is cut, ${place.scrollWidth} in ${place.clientWidth}`);
+            place.textContent = was;
+          }
           // Text that goes on two lines does not make a row of a fixed height any higher, so its lines are counted.
           for (const part of document.querySelectorAll('#modebar, #modebar ~ main .card, #presets, #pads, .strip, #mix-side, #chop')) {
             const texts = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);

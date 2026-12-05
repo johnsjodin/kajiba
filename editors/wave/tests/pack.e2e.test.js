@@ -24,7 +24,7 @@ test('what is made from notes and tracks, in the real app', async (t) => {
   await page.waitForURL('**/editors/wave/index.html');
   await ready();
   await sizePage(app, page);
-  const { now, at, song, status, steps, undoSteps, track, play, click, spot } = { ...mixPage(page), ...require('./compose-page.js')(page) };
+  const { now, at, song, status, steps, undoSteps, track, play, click, spot, tick } = { ...mixPage(page), ...require('./compose-page.js')(page) };
   const sounds = () => page.evaluate(() => window.AudioEditor.state.work.sounds.map(({ id, name }) => [id, name]));
   const names = async () => (await song()).tracks.map(({ name }) => name);
   const idle = async () => { await page.waitForFunction(() => !window.AudioEditor.state.busy, null, { timeout: 30000 }); await now(); };
@@ -387,7 +387,7 @@ test('what is made from notes and tracks, in the real app', async (t) => {
     assert.equal(before, 4);
     // A take that has nothing else in it.
     await compose();
-    await page.uncheck('#count-in');
+    await tick('count-in', false);
     await page.focus('#grid');
     await page.keyboard.press('Control+r');
     await page.waitForFunction(() => window.WaveApp.isRecording());
@@ -396,7 +396,7 @@ test('what is made from notes and tracks, in the real app', async (t) => {
     await page.keyboard.press('Control+m');
     await idle();
     await page.keyboard.up('v');
-    await page.check('#count-in');
+    await tick('count-in', true);
     const all = await page.evaluate(() => { const { WaveApp: App } = window; return App.song().patterns[0].notes[App.song().hidden[0].id].length; });
     assert.equal(all, 5, 'the four notes, and the one that was held');
   });

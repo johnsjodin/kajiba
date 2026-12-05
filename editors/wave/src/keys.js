@@ -58,6 +58,7 @@
     menuPattern: Keys.menu('Pattern', 'P'),
     menuTrack: Keys.menu('Track', 'T'),
     menuSong: Keys.menu('Song', 'O'),
+    menuRecording: Keys.menu('Recording', 'D'),
     play: { keys: ['Space'], does: 'Play or stop the song, or the pattern with Loop pattern on' },
     playStart: { keys: ['Shift+Space'], does: 'Play from the start of the pattern, or of the song' },
     toGrid: { keys: ['F6'], does: 'The keyboard to the grid' },
