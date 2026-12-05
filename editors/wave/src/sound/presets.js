@@ -487,7 +487,7 @@
 
   let last = null; // what was searched in, and the track's preset
   function showList(kind) {
-    const found = WavePresets.list(kind, mine[kind], find.value, font), rows = [];
+    const found = WavePresets.list(kind, mine[kind], find.value, font).filter(({ id }) => !WavePresets.isShape(kind, id)), rows = [];
     entries.clear();
     for (const preset of found) {
       if (!entries.size || rows[rows.length - 1].group !== preset.group) rows.push({ id: HEADING + preset.group, group: preset.group });
@@ -511,7 +511,7 @@
     });
     const words = find.value.trim(), { activeElement: el } = document, row = list.querySelector('.chosen .pick');
     $('preset-none').hidden = found.length > 0;
-    write($('preset-none'), `No preset matches "${words}"`);
+    write($('preset-none'), words ? `No preset matches "${words}"` : 'A sampler\'s presets here are recorded instruments: open a SoundFont or an SFZ folder in the Preset menu (Alt+R). Your own come here when you save them');
     write($('preset-found'), !words ? '' : found.length === 1 ? '1 preset' : (found.length || 'No') + ' presets');
     reveal(list, [kind, now, words].join());
     // Undo has gone to another one, and the arrows go on from there. (Not from what will be loaded in a moment.)
@@ -616,11 +616,36 @@
     box.focus();
   });
 
+  // ---------- a sampler's shapes ----------
+
+  // Wave's own for a sampler, in the bar beside the track (John, 2026-12-05: in the list they were among the recorded
+  // instruments). The first choice is never picked: it says what the sampler has when that is no shape, or one that has been
+  // changed, so that picking that one again loads it.
+  const shape = $('sound-shape'), unpicked = new Option('', '');
+  unpicked.disabled = unpicked.hidden = true;
+  shape.replaceChildren(unpicked, ...WavePresets.SHAPES.map(({ id, name }) => new Option(name, id)));
+  shape.addEventListener('change', () => {
+    const preset = WavePresets.SHAPES.find(({ id }) => id === shape.value);
+    if (preset) want({ ...preset, mine: false }, chosen().track);
+  });
+
+  function showShape(kind) {
+    $('sound-shape-label').hidden = kind !== 'sampler';
+    if (kind !== 'sampler') return;
+    const { preset } = track(), one = WavePresets.SHAPES.find(({ id }) => id === preset), changed = !!one && isChanged();
+    write(unpicked, !one ? 'Choose a shape' : one.name + ', changed');
+    shape.value = one && !changed ? one.id : '';
+    shape.disabled = state.busy;
+    titled(shape, (!one ? 'The sampler has no shape of Wave\'s. ' : 'The sampler has ' + one.name + (changed ? ', and has been changed since. Pick it again to go back to it. ' : '. '))
+      + 'Pick one to load it. The recordings stay, and the rest of the sound is the shape\'s, with its effects');
+  }
+
   function showPresets() {
     const { kind } = track();
     $('presets').hidden = kind === 'drums';
     showFind(kind);
     if (kind !== 'drums') showList(kind);
+    showShape(kind);
     showMenu();
   }
 

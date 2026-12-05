@@ -95,6 +95,81 @@ test('presets in the real app', async (t) => {
     assert.equal((await now()).focus, 'BODY');
   });
 
+  // John, 2026-12-05: in the list they were among the recorded instruments.
+  const shown = () => page.locator('#sound-shape').evaluate((el) => [el.value, el.selectedOptions[0].text]);
+  const SHAPES = await page.evaluate(() => window.WavePresets.SHAPES.map(({ name }) => name));
+  await t.test('a sampler\'s shapes are in Shape beside the track and not in the list, and load as the list\'s presets do', async () => {
+    for (const kind of ['synth', 'drums']) {
+      await open(kind);
+      assert.equal(await page.isVisible('#sound-shape-label'), false, kind);
+    }
+    await open('sampler');
+    assert.deepEqual([await rows(), await page.isVisible('#preset-none'), await page.isVisible('#sound-shape'), await shown()], [[], true, true, ['', 'Choose a shape']]);
+    assert.match(await page.textContent('#preset-none'), /^A sampler's presets here are recorded instruments: open a SoundFont or an SFZ folder in the Preset menu/);
+    assert.deepEqual(await page.locator('#sound-shape option:not([hidden])').allTextContents(), SHAPES);
+    // The longest it can say has room beside the drop-down's arrow, and the bar has room for it.
+    const room = await page.evaluate((names) => {
+      const box = document.getElementById('sound-shape'), style = getComputedStyle(box), pen = document.createElement('canvas').getContext('2d'), bar = document.getElementById('modebar');
+      pen.font = style.font;
+      const widest = Math.max(...[...names.map((name) => name + ', changed'), 'Choose a shape'].map((text) => pen.measureText(text).width));
+      return [box.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 24 - widest > 0, bar.scrollWidth <= bar.clientWidth];
+    }, SHAPES);
+    assert.deepEqual(room, [true, true]);
+    await page.fill('#preset-find', 'tape');
+    await now();
+    assert.deepEqual([await rows(), await page.textContent('#preset-none')], [[], 'No preset matches "tape"']);
+    await page.fill('#preset-find', '');
+    // One is loaded when it is picked, as one undo step. (It is made when nothing more has been done for a moment.)
+    const base = await undoSteps();
+    await page.selectOption('#sound-shape', { label: 'Old tape' });
+    await said('Loaded Old tape');
+    await steps(base + 1);
+    const loaded = JSON.stringify(await track());
+    assert.deepEqual([(await track()).preset, (await track()).instrument.sampler.filter.cutoff, await shown(), await chosen()], ['wave:Old tape', 3000, ['wave:Old tape', 'Old tape'], null]);
+    // It says when the sound has been changed, and picking it again takes that back.
+    await grab('#set-voice-filter-cutoff', 0, -30);
+    assert.deepEqual(await shown(), ['', 'Old tape, changed']);
+    await steps(base + 2);
+    assert.match(await page.getAttribute('#sound-shape', 'title'), /^The sampler has Old tape, and has been changed since\. Pick it again/);
+    await page.selectOption('#sound-shape', { label: 'Old tape' });
+    await now();
+    assert.deepEqual([await shown(), JSON.stringify(await track()) === loaded], [['wave:Old tape', 'Old tape'], true]);
+    await steps(base + 3);
+    // With the keyboard, the arrows load each one as they go, which is one undo step, and the keyboard stays there.
+    await page.focus('#sound-shape');
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('ArrowUp');
+    await now();
+    assert.deepEqual([(await track()).preset, await shown(), (await now()).focus], ['wave:Short pluck', ['wave:Short pluck', 'Short pluck'], 'sound-shape']);
+    await steps(base + 4);
+    await page.keyboard.press('Control+Z');
+    await now();
+    assert.deepEqual([JSON.stringify(await track()) === loaded, await shown()], [true, ['wave:Old tape', 'Old tape']]);
+    // Undo goes back to no shape, and a preset from the list is no shape.
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Control+Z');
+    await now();
+    assert.deepEqual([(await track()).preset, await shown(), await undoSteps()], ['', ['', 'Choose a shape'], base]);
+    await open('synth');
+    await row('Warm pad').click();
+    await now();
+    assert.equal(await page.isVisible('#sound-shape-label'), false);
+  });
+
+  await t.test('the help\'s example: a sound behind a door, and as recorded again', async () => {
+    await open('sampler');
+    const voice = await sound('voice.wav');
+    await page.selectOption('#zone-sound', String(voice));
+    await page.selectOption('#sound-shape', { label: 'Behind a door' });
+    await said('Loaded Behind a door');
+    const sampler = async () => (await track()).instrument.sampler;
+    assert.deepEqual([(await sampler()).filter.cutoff, (await sampler()).zones.map((zone) => zone.sound)], [450, [voice]]);
+    await page.selectOption('#sound-shape', { label: 'As recorded' });
+    await said('Loaded As recorded');
+    const plain = await page.evaluate(() => window.WavePresets.builtIn('sampler', 'wave:As recorded'));
+    assert.deepEqual([(await sampler()).filter, (await sampler()).zones.map((zone) => zone.sound), (await track()).effects], [plain.sampler.filter, [voice], []]);
+    assert.ok(plain.sampler.filter.cutoff >= 20000, 'plain is open');
+  });
+
   await t.test('the help\'s example: Giants is saved, and is in every project', async () => {
     await open('synth');
     await row('Strings to choir').click();
@@ -169,10 +244,10 @@ test('presets in the real app', async (t) => {
     const low = await sound('low.wav'), high = await page.evaluate(() => window.AudioEditor.setDoc([Float32Array.from({ length: 9000 }, (_, i) => 0.4 * Math.sin(i / 9)), Float32Array.from({ length: 9000 }, (_, i) => 0.2 * Math.sin(i / 7))], 22050, 'high.wav', { show: false }).id);
     await page.selectOption('#zone-sound', String(low));
     await pick('#zone-add', String(high));
-    await row('Old tape').click();
+    await page.selectOption('#sound-shape', { label: 'Old tape' });
     await now();
     const zones = async () => (await track()).instrument.sampler.zones;
-    assert.deepEqual([(await zones()).map((zone) => zone.sound), (await track()).instrument.sampler.filter.cutoff, await chosen()], [[low, high], 3000, ['Old tape', '']]);
+    assert.deepEqual([(await zones()).map((zone) => zone.sound), (await track()).instrument.sampler.filter.cutoff, await shown()], [[low, high], 3000, ['wave:Old tape', 'Old tape']]);
     await saveAs('Old tape strings');
     await said('Saved Old tape strings, with its 2 sounds. It is in every project');
     assert.deepEqual(fs.readdirSync(path.join(saved, 'sampler', 'Old tape strings')), ['preset.json', 'sound-1.wav', 'sound-2.wav']);

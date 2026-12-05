@@ -39,6 +39,11 @@
     return all.filter(({ name, note = '', group }) => words.every((word) => (name + ' ' + note + ' ' + group).toLowerCase().includes(word)));
   }
 
+  // Wave's own for a sampler have no sounds (factory.js): they shape the sounds it has. Sound shows them in a drop-down of
+  // their own, Shape (John, 2026-12-05), and its list has the others.
+  const SHAPES = Object.freeze(BUILT_IN.sampler.flatMap(([, presets]) => presets.map(({ name }) => Object.freeze({ id: ofWave(name), name }))));
+  const isShape = (kind, id) => kind === 'sampler' && SHAPES.some((one) => one.id === id);
+
   const whole = (kind, instrument, effects) => ({ ...readInstrument(kind, instrument), effects: readEffects(effects) });
 
   // One of Wave's own as a whole preset, or null when there is none with that id. (Each is made once.)
@@ -167,7 +172,7 @@
     return said({ ...track.instrument, effects: track.effects || [] }) === said(instrument);
   }
 
-  const api = { MINE, ofWave, ofMine, ofFont, list, builtIn, saved, withSounds, soundNames, read, readText, load, isAs };
+  const api = { MINE, SHAPES, ofWave, ofMine, ofFont, list, isShape, builtIn, saved, withSounds, soundNames, read, readText, load, isAs };
   root.WavePresets = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -118,6 +118,23 @@ test('they are listed in groups, one\'s own last, and can be found by name and g
   assert.deepEqual(Presets.list('synth', [], 'nothing like this'), []);
 });
 
+test('a sampler\'s shapes are all of Wave\'s own for it and nothing else, and have no sounds', () => {
+  const own = all('sampler');
+  assert.deepEqual(Presets.SHAPES, own.map(({ name }) => ({ id: Presets.ofWave(name), name })));
+  assert.ok(Presets.SHAPES.length > 1 && Object.isFrozen(Presets.SHAPES) && Presets.SHAPES.every(Object.isFrozen));
+  for (const { id } of Presets.SHAPES) {
+    assert.equal(Presets.isShape('sampler', id), true, id);
+    assert.deepEqual(Presets.builtIn('sampler', id).sampler.zones, [], id + ' says nothing about the sounds, which stay');
+  }
+  const font = { file: 'a.sf2', print: 'p', name: 'A', presets: [{ index: 0, name: 'As recorded', bank: 0, program: 0 }] };
+  const others = [...Presets.list('sampler', ['As recorded'], '', font), ...Presets.list('synth', ['As recorded']), ...Presets.list('drums', ['As recorded'])]
+    .filter(({ group }) => group !== own[0].group);
+  assert.ok(others.length > 3);
+  for (const { id } of others) assert.equal(Presets.isShape('sampler', id), false, id);
+  for (const kind of ['synth', 'drums']) assert.equal(Presets.isShape(kind, Presets.SHAPES[0].id), false, kind);
+  assert.equal(Presets.isShape('sampler', undefined), false, 'a sampler with no preset');
+});
+
 test('loading one copies all of it, and the track\'s name, mix and notes stay', () => {
   const { song } = { song: frozen(Song.setNotes(Song.blank(1), 2, 1, [{ start: 0, length: 10, key: 60, strength: 1 }])) };
   const id = Presets.ofWave('Acid bass'), acid = Presets.builtIn('synth', id), loaded = frozen(Presets.load(song, 1, id, acid));
