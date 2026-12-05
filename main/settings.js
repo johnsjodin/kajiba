@@ -30,11 +30,12 @@ function load(dir) {
 // The folders with this kind's as the one `file` is in.
 const withFolder = (folders, kind, file) => ({ ...folders, [kind]: path.dirname(file) });
 
-// Where a dialog for this kind opens: where one was opened last, or else `first`, if they are folders (`isDir`), or else
-// undefined, and Windows chooses.
-function folderFor(folders, kind, first, isDir) {
+// Where a dialog for this kind opens: where one was opened last, or else `first`, if they are folders (`isDir`, which
+// answers in a promise), or else undefined, and Windows chooses.
+async function folderFor(folders, kind, first, isDir) {
   const last = Object.prototype.hasOwnProperty.call(folders, kind) ? folders[kind] : null;
-  return [last, first].find((dir) => dir && isDir(dir)) || undefined;
+  for (const dir of [last, first]) if (dir && (await isDir(dir))) return dir;
+  return undefined;
 }
 
 function save(dir, settings) {

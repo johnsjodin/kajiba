@@ -94,18 +94,23 @@ function register() {
 
   // A kind of file whose dialog opens where the last one was opened (`remember`), and the first time here.
   const FIRST_FOLDERS = { soundfonts: () => path.join(app.getPath('music'), 'SoundFonts') };
-  const isDir = (dir) => { try { return fs.statSync(dir).isDirectory(); } catch (err) { return false; } };
+  // Without waiting here: a folder on a network that cannot be reached can take long to answer, and every window waits for this process.
+  const isDir = (dir) => fs.promises.stat(dir).then((stat) => stat.isDirectory(), () => false);
 
   handle('files:open', async (win, options = {}) => {
     const kind = Object.prototype.hasOwnProperty.call(FIRST_FOLDERS, options.remember) ? options.remember : null;
     const result = await dialog.showOpenDialog(win, {
       title: options.title,
-      defaultPath: kind ? Settings.folderFor(settings.folders, kind, FIRST_FOLDERS[kind](), isDir) : options.defaultPath,
+      defaultPath: kind ? await Settings.folderFor(settings.folders, kind, FIRST_FOLDERS[kind](), isDir) : options.defaultPath,
       filters: options.filters,
       properties: ['openFile'].concat(options.multiple ? ['multiSelections'] : []),
     });
     if (result.canceled) return [];
-    if (kind && result.filePaths.length) remember({ folders: Settings.withFolder(settings.folders, kind, result.filePaths[0]) });
+    try {
+      if (kind && result.filePaths.length) remember({ folders: Settings.withFolder(settings.folders, kind, result.filePaths[0]) });
+    } catch (err) {
+      // where the dialog opens is a convenience too
+    }
     return result.filePaths.map((file) => {
       access.grantFile(file);
       // One that is read in parts (files:part) can be larger than what is read whole, and is not what an editor opens.

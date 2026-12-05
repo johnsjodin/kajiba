@@ -89,14 +89,15 @@ test('settings: defaults when there are none or they are broken, and kept as wri
   assert.deepEqual(Settings.load(dir), { projectsRoot: P('Docs', 'projects'), recent: [P('b.png')], folders: {} });
 });
 
-test('a dialog opens where a file of its kind was last opened, or else in the first folder for it, when they are there', () => {
-  const there = new Set([P('Music', 'SoundFonts'), P('Fonts')]), isDir = (dir) => there.has(dir);
-  assert.equal(Settings.folderFor({}, 'soundfonts', P('Music', 'SoundFonts'), isDir), P('Music', 'SoundFonts'), 'the first time');
+test('a dialog opens where a file of its kind was last opened, or else in the first folder for it, when they are there', async () => {
+  // Whether a folder is there is asked without waiting for it, since a folder on a network can take long to answer.
+  const there = new Set([P('Music', 'SoundFonts'), P('Fonts')]), isDir = async (dir) => there.has(dir);
+  assert.equal(await Settings.folderFor({}, 'soundfonts', P('Music', 'SoundFonts'), isDir), P('Music', 'SoundFonts'), 'the first time');
   const folders = Settings.withFolder({}, 'soundfonts', P('Fonts', 'GeneralUser.sf2'));
   assert.deepEqual(folders, { soundfonts: P('Fonts') });
-  assert.equal(Settings.folderFor(folders, 'soundfonts', P('Music', 'SoundFonts'), isDir), P('Fonts'), 'then where the last one was');
-  assert.equal(Settings.folderFor({ soundfonts: P('Gone') }, 'soundfonts', P('Music', 'SoundFonts'), isDir), P('Music', 'SoundFonts'), 'one that is gone is passed over');
-  assert.equal(Settings.folderFor({}, 'soundfonts', P('Nowhere'), isDir), undefined, 'and Windows chooses when neither is there');
+  assert.equal(await Settings.folderFor(folders, 'soundfonts', P('Music', 'SoundFonts'), isDir), P('Fonts'), 'then where the last one was');
+  assert.equal(await Settings.folderFor({ soundfonts: P('Gone') }, 'soundfonts', P('Music', 'SoundFonts'), isDir), P('Music', 'SoundFonts'), 'one that is gone is passed over');
+  assert.equal(await Settings.folderFor({}, 'soundfonts', P('Nowhere'), isDir), undefined, 'and Windows chooses when neither is there');
 });
 
 test('the recent list has the newest first, once, and at most twelve', () => {

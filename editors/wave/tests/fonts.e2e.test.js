@@ -373,5 +373,15 @@ test('Open SoundFont opens in the SoundFonts folder in Music the first time, and
     assert.equal(await openedIn(), undefined, 'a dialog of no known kind is as before: ' + remember);
   }
   assert.deepEqual(saved(), { soundfonts: other });
+
+  // Settings that cannot be saved do not stop a SoundFont from opening: the folder is only a convenience.
+  await page.keyboard.press('Alt+r');
+  await page.click('#btn-font-close');
+  await said('Closed small.sf2');
+  fs.rmSync(path.join(userData, 'settings.json'));
+  fs.mkdirSync(path.join(userData, 'settings.json'));
+  fs.copyFileSync(path.join(other, 'small.sf2'), path.join(fonts, 'small.sf2'));
+  await openFont([path.join(fonts, 'small.sf2')]);
+  await said('small.sf2 has');
   assert.deepEqual(errors, []);
 });
