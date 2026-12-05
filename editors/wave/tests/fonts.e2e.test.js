@@ -279,3 +279,51 @@ test('the instruments of a SoundFont in the real app', async (t) => {
 
   await t.test('no page reported an error', () => assert.deepEqual(errors, []));
 });
+
+test('Open SoundFont opens in the SoundFonts folder in Music the first time, and then where the last one was opened', async (t) => {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-font-folder-')), music = path.join(work, 'music'), fonts = path.join(music, 'SoundFonts'), other = path.join(work, 'other');
+  fs.mkdirSync(fonts, { recursive: true });
+  fs.mkdirSync(other);
+  fs.writeFileSync(path.join(other, 'small.sf2'), makeFont(font));
+  const { app, page, errors, userData } = await launch();
+  t.after(async () => { await app.close(); fs.rmSync(work, { recursive: true, force: true }); });
+  page.setDefaultTimeout(5000);
+  // The dialog answers `paths` (or Cancel) and keeps where it was asked to open; Music is a folder of the test's own.
+  const answer = (paths) => app.evaluate(({ app: electron, dialog }, [given, home]) => {
+    electron.setPath('music', home);
+    globalThis.__opened = null;
+    dialog.showOpenDialog = async (win, options) => { globalThis.__opened = { at: options.defaultPath }; return given ? { canceled: false, filePaths: given } : { canceled: true, filePaths: [] }; };
+  }, [paths, music]);
+  const openedIn = async () => {
+    for (let turn = 0; turn < 250; turn++) {
+      const asked = await app.evaluate(() => globalThis.__opened);
+      if (asked) return asked.at;
+      await page.waitForTimeout(20);
+    }
+    throw new Error('no dialog was opened');
+  };
+  const saved = () => JSON.parse(fs.readFileSync(path.join(userData, 'settings.json'), 'utf8')).folders;
+  await page.click('#open-wave');
+  await page.waitForURL('**/editors/wave/index.html');
+  await page.evaluate(() => window.AudioEditor.ready);
+  await sizePage(app, page);
+  const { open } = soundPage(page), { said } = presetPage(page);
+  const openFont = async (paths) => { await answer(paths); await page.keyboard.press('Alt+r'); await page.click('#btn-font-open'); };
+  await open('sampler');
+
+  await openFont([path.join(other, 'small.sf2')]);
+  await said('small.sf2 has');
+  assert.equal(await openedIn(), fonts, 'the first time');
+  assert.deepEqual(saved(), { soundfonts: other });
+  await openFont(null);
+  assert.equal(await openedIn(), other, 'then where the last one was');
+  assert.deepEqual(saved(), { soundfonts: other }, 'Cancel changes nothing');
+
+  for (const remember of [undefined, '__proto__', 'nothing']) {
+    await answer(null);
+    await page.evaluate((kind) => window.kajiba.files.open({ title: 'Open', remember: kind }), remember);
+    assert.equal(await openedIn(), undefined, 'a dialog of no known kind is as before: ' + remember);
+  }
+  assert.deepEqual(saved(), { soundfonts: other });
+  assert.deepEqual(errors, []);
+});

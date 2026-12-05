@@ -235,7 +235,7 @@
     App.leaveMenu(menu);
     let file = null, opened = null, mine = false;
     try {
-      [file] = await kajiba.files.open({ title: 'Open a SoundFont', filters: [{ name: 'SoundFont', extensions: ['sf2'] }], inParts: true });
+      [file] = await kajiba.files.open({ title: 'Open a SoundFont', filters: [{ name: 'SoundFont', extensions: ['sf2'] }], inParts: true, remember: 'soundfonts' });
       if (!file) return;
       if (state.busy) throw new Error('something else is being done. Open it again after that.');
       state.busy = mine = true;

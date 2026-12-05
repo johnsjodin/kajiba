@@ -8,20 +8,33 @@ const Files = require('./files.js');
 const FILE = 'settings.json';
 const MAX_RECENT = 12;
 
-const DEFAULTS = Object.freeze({ projectsRoot: null, recent: [] });
+const DEFAULTS = Object.freeze({ projectsRoot: null, recent: [], folders: {} });
+const KIND = /^[a-z]+$/; // a kind of file that a dialog remembers its folder for, such as soundfonts
 
 // The settings in `dir`, or the defaults when there are none or the file is
 // broken (a broken settings file must not stop the app from starting).
 function load(dir) {
   try {
     const raw = JSON.parse(fs.readFileSync(path.join(dir, FILE), 'utf8'));
+    const given = raw.folders && typeof raw.folders === 'object' ? raw.folders : {};
     return {
       projectsRoot: typeof raw.projectsRoot === 'string' && path.isAbsolute(raw.projectsRoot) ? raw.projectsRoot : null,
       recent: Array.isArray(raw.recent) ? raw.recent.filter((p) => typeof p === 'string' && path.isAbsolute(p)).slice(0, MAX_RECENT) : [],
+      folders: Object.fromEntries(Object.entries(given).filter(([kind, dir]) => KIND.test(kind) && typeof dir === 'string' && path.isAbsolute(dir))),
     };
   } catch (err) {
-    return { ...DEFAULTS, recent: [] };
+    return { ...DEFAULTS, recent: [], folders: {} };
   }
+}
+
+// The folders with this kind's as the one `file` is in.
+const withFolder = (folders, kind, file) => ({ ...folders, [kind]: path.dirname(file) });
+
+// Where a dialog for this kind opens: where one was opened last, or else `first`, if they are folders (`isDir`), or else
+// undefined, and Windows chooses.
+function folderFor(folders, kind, first, isDir) {
+  const last = Object.prototype.hasOwnProperty.call(folders, kind) ? folders[kind] : null;
+  return [last, first].find((dir) => dir && isDir(dir)) || undefined;
 }
 
 function save(dir, settings) {
@@ -35,4 +48,4 @@ function withRecent(recent, file) {
   return [file].concat(recent.filter((p) => key(p) !== key(file))).slice(0, MAX_RECENT);
 }
 
-module.exports = { FILE, MAX_RECENT, DEFAULTS, load, save, withRecent };
+module.exports = { FILE, MAX_RECENT, DEFAULTS, KIND, load, save, withRecent, withFolder, folderFor };
