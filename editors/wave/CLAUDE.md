@@ -185,7 +185,8 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   allt, när det inte finns något annat att stänga eller släppa.
 - **Inspelning:** Record slår på Loop pattern. Replace tar bara bort noter som fanns före inspelningen. Byter man spår
   eller mönster, eller ändrar låten på annat sätt än med reglage och rutor, slutar inspelningen.
-- **En sifferruta i Compose är `numberBox`** (`fields.js`): talet används vid Enter, när rutan lämnas eller direkt med Upp och Ned,
+- **En sifferruta i Compose är `numberBox`** (`fields.js`): talet används vid Enter, när rutan lämnas eller direkt med Upp och Ned
+  och pilarna bredvid (`step`, Kajibas `CLAUDE.md`; en ruta som ändrar låten och får pilar behöver `keepSoon`, eftersom den då inte har fokus),
   aldrig på vägen. Det som inte går nekas i ord, och Escape tar tillbaka det man skrev. `takeTyped()` före det som behöver talet (spara).
   Enter i en meny stänger den (`leaveMenu`). Har musen öppnat den går fokus till rutnätet, så att Space spelar.
 - **Rutnätet rullar under en stillastående mus**, så det som beror på pekaren räknas ut när bilden ritas (`pointedAt`).

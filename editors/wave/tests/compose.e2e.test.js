@@ -402,6 +402,40 @@ test('Compose in the real app', async (t) => {
     assert.deepEqual([await label(), await page.inputValue(box)], ['Every', '3'], 'the kit got what was typed there');
   });
 
+  await t.test('the arrows beside the box step it with the mouse, and take no focus', async () => {
+    await fresh();
+    const box = '#new-note-rows', newNote = () => page.evaluate(() => ({ ...window.WaveApp.state.newNote }));
+    await page.focus('#grid');
+    const before = (await now()).undo;
+    await page.click('#new-note-more');
+    let s = await now();
+    assert.deepEqual([await page.inputValue(box), (await newNote()).notes, s.focus], ['2', 2, 'grid'], 'one more, and the keys stay with the notes');
+    await page.click('#new-note-more', { modifiers: ['Shift'] });
+    await page.click('#new-note-fewer');
+    assert.deepEqual([await page.inputValue(box), (await newNote()).notes], ['11', 11], 'ten with Shift, and one fewer');
+    await click(60, 0);
+    assert.deepEqual(keysOf(await now()), [[0, 60, 11 * STEP]], 'a note clicked in is as long as the box says');
+    assert.equal((await now()).undo, before + 1, 'the arrows change no song, so only the note is an undo step');
+    for (let i = 0; i < 2; i++) await page.click('#new-note-fewer', { modifiers: ['Shift'] });
+    assert.deepEqual([await page.inputValue(box), (await newNote()).notes], ['1', 1], 'never below the lowest');
+    // In the box, an arrow goes on from what is typed, and the box keeps the keys.
+    await page.fill(box, '');
+    await page.focus(box);
+    await page.keyboard.type('5');
+    await page.click('#new-note-more');
+    s = await now();
+    assert.deepEqual([await page.inputValue(box), (await newNote()).notes, s.focus], ['6', 6, 'new-note-rows']);
+    await page.keyboard.press('Tab');
+    assert.ok(!['new-note-fewer', 'new-note-more'].includes((await now()).focus), 'Tab goes past them: Up and Down in the box do what they do');
+    // In a drum kit it is the box's other number, which can be 0, and the synth keeps its own.
+    await page.click('#btn-add-drums');
+    await now();
+    await page.click('#new-note-fewer');
+    assert.deepEqual([await page.inputValue(box), await newNote()], ['0', { notes: 6, hits: 0 }], 'Every stops at 0');
+    await page.click('#new-note-more');
+    assert.deepEqual([await page.inputValue(box), await newNote()], ['1', { notes: 6, hits: 1 }]);
+  });
+
   await t.test('the help\'s example of Every: a hi-hat on every eighth, and a crash at the start of each bar', async () => {
     await fresh();
     await page.click('#btn-add-drums');

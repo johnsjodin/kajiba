@@ -1,5 +1,5 @@
 // Compose's boxes: what they say about the song, and what typing in them does to it. A name follows as one
-// types. A number is used when Enter is pressed or the box is left, and at each step with Up and Down: what
+// types. A number is used when Enter is pressed or the box is left, and at each step with Up and Down (or its arrows): what
 // one types on the way to 165 is not a tempo. Either way it is one undo step.
 /* global WaveApp, WavePacking, WaveSong, WaveLanes, EngineScore */
 (function () {
@@ -50,9 +50,9 @@
       box.value = read();
     }
     box.addEventListener('input', () => { typed = true; });
+    box.addEventListener('step', take); // with Up, Down or an arrow beside it (number-box.js)
     box.addEventListener('keydown', (ev) => {
-      if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') take(); // it has been stepped already (number-box.js)
-      else if (ev.key === 'Escape' && typed) reset();
+      if (ev.key === 'Escape' && typed) reset();
       else if (ev.key === 'Enter') { if (take()) finished(box); }
       else return;
       if (ev.key === 'Enter' || ev.key === 'Escape') {

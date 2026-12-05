@@ -81,6 +81,9 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   inputen valideras korrekt". `NumberBox` tar bara siffror, en punkt och minus där min är under
   noll, gör ett komma till punkt, och stegar med upp och ned inom min och max. En ny sifferruta
   skrivs likadant; kod frågar `NumberBox.is(el)`, CSS väljer `input[inputmode="decimal"]`.
+  Pilar att klicka på bredvid en ruta (John, 2026-12-05) är knappar med `data-step="1"` eller `"-1"` och
+  `data-box="<rutans id>"`: de stegar som upp och ned (Shift: tio), tar inget fokus och är inga tabbstopp
+  (`tabindex="-1"`), eftersom upp och ned i rutan gör samma sak. Varje steg ger `input` och sedan `step`.
 
 ## Gemensamt för editorerna
 
