@@ -40,12 +40,15 @@ test('a value goes on to the next setting or header, or the end of its line', ()
 test('reading a file takes as long as it is, however it is made', { timeout: 30000 }, () => {
   // Each of these took hours at MOST_TEXT when the text was read with expressions that looked ahead from each character
   // (security review 2026-12-05; 2.9 s for 40 kB of the first).
-  const n = Sfz.MOST_TEXT, made = ['a=' + ' '.repeat(n - 3) + 'b', '\n'.repeat(n), '/* '.repeat(n / 4), '<region> ' + 'a=1 '.repeat(n / 4 - 3), ' x'.repeat(n / 2), '<a'.repeat(n / 2)];
-  for (const text of made) {
-    const at = process.hrtime.bigint();
-    Sfz.parse(text);
-    const ms = Number(process.hrtime.bigint() - at) / 1e6;
-    assert.ok(ms < 2000, text.slice(0, 12).replace(/\n/g, '\\n') + ': ' + ms.toFixed(0) + ' ms');
+  // 200 kB first, where they took from 2 to 70 s, so that the test is red soon if they come back; then as long as can be read.
+  const made = (n) => ['/* '.repeat(n / 4), '\n'.repeat(n), 'a=' + ' '.repeat(n - 3) + 'b', '<region> ' + 'a=1 '.repeat(n / 4 - 3), ' x'.repeat(n / 2), '<a'.repeat(n / 2)];
+  for (const [n, most] of [[200 * 1024, 500], [Sfz.MOST_TEXT, 2000]]) {
+    for (const text of made(n)) {
+      const at = process.hrtime.bigint();
+      Sfz.parse(text);
+      const ms = Number(process.hrtime.bigint() - at) / 1e6;
+      assert.ok(ms < most, text.slice(0, 12).replace(/\n/g, '\\n') + ' (' + n + ' bytes): ' + ms.toFixed(0) + ' ms');
+    }
   }
 });
 
