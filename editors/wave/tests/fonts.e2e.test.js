@@ -180,6 +180,7 @@ test('the instruments of a SoundFont in the real app', async (t) => {
     await row('Bright piano').click();
     await said('Loaded Bright piano');
     await openFont(path.join(a, 'small.sf2'));
+    await said('small.sf2 has'); // its rows are there already, but it is still being opened
     await now();
     assert.deepEqual(await chosen(), ['Bright piano', '']);
     await openFont(path.join(b, 'small.sf2'));
@@ -258,8 +259,7 @@ test('the instruments of a SoundFont in the real app', async (t) => {
   });
 
   await t.test('another SoundFont takes its place, also one with the same name', async () => {
-    await openFont();
-    await isThere('Grand piano');
+    assert.ok((await rows()).includes('Grand piano'), 'small.sf2 is open, and nothing is being opened'); // (opening it again would not be waited for: its rows are there)
     fs.writeFileSync(file, makeFont({ ...font, name: '', presets: [{ name: 'Only one', zones: [{ to: 1 }] }] }));
     await openFont();
     await said('small.sf2 has 1 instrument.');
@@ -297,6 +297,12 @@ test('a SoundFont\'s drum kits are in a drum track\'s Kit, and a beat goes on wi
 
   await open('drums');
   await page.evaluate(() => window.WaveApp.changeNotes('test', () => ({ notes: [0, 1, 3].map((key, i) => ({ start: i * 480, key, length: 100, strength: 0.8 })), chosen: [] })));
+  // A kit of Wave's own, which the menu would show otherwise.
+  await page.keyboard.press('Alt+r');
+  await page.selectOption('#kit-preset', { label: 'Hard kit' });
+  await page.click('#btn-kit-load');
+  await said('Loaded Hard kit');
+  await now();
   const before = await pads(), song = await beat();
   await answerDialogs(app, { paths: [file] });
   await menu('#btn-font-open');
