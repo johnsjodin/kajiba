@@ -19,7 +19,8 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
 - `src/fx.js`: effekter och generator (tystnad, kanaler, sömlös loop, filter, bitkross, eko, rumsklang,
   inblandning, ton, brus, svep). Kastar aldrig på dålig indata: tal kläms in, ett sampel som inte är
   ett ändligt tal räknas som tystnad i allt som har minne.
-- `src/wav.js`: WAV-kodning (16 bitar) och samplingsfrekvensen ur huvudet.
+- `src/wav.js`: WAV-kodning (16 bitar), samplingsfrekvensen ur huvudet och var ljudet ligger i en fil (`layoutOf`, som bara läser
+  styckenas huvuden och bara tar okomprimerat ljud, eftersom platsen den räknar ut annars inte stämmer).
 - `src/mp3.js`: vad MP3-kodaren får (högst två kanaler, en frekvens en MP3 kan ha, annars 44100) och i
   vilka bitar (1152 sampel). Kodaren skickas in (`lamejs.Mp3Encoder` i sidan, en attrapp i testet).
 - `src/sel.js`: markör och markering (ankare, rörlig ände, pilar, Shift+klick), `range` (markeringen
@@ -44,7 +45,7 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   som följer med en redigering), `kit.js` (startkitet, vilken sorts trumma ett namn säger: `kindOf`, `heightOf`, och GM-namnet en SoundFont-trumma får när dess eget inte säger någon sort: `drumName`, utom i program 48 och 56), `lanes.js` (banornas bredd och tangenter), `typing.js` (tangentbordet som piano), `transport.js` (var man hör att
   låten är, och det man spelar in), `knobs.js` (reglagens skala och text, samma överallt), `controls.js` (**alla instrumentens reglage i en tabell**, med id:n som aldrig
   ändras eftersom automationen använder dem), `curves.js` (bilderna av vad motorn gör, testade mot motorn), `factory.js` (Waves egna
-  förinställningar) `soundfont.js` (`WaveSoundFont`: instrumenten i en `.sf2`, och ett av dem som en förinställning), `presets.js` (`WavePresets`: läsa, ladda, spara och om spåret ändrats sedan dess), `automation.js` (kurvorna i låten och deras punkter), `effects.js` (**remsorna och alla
+  förinställningar) `soundfont.js` (`WaveSoundFont`: instrumenten i en `.sf2`, och ett av dem som en förinställning), `sfz.js` (`WaveSfz`: en mapp med `.sfz`-filer, och en av dem som en förinställning), `presets.js` (`WavePresets`: läsa, ladda, spara och om spåret ändrats sedan dess), `automation.js` (kurvorna i låten och deras punkter), `effects.js` (**remsorna och alla
   effekter i en tabell**), `pictures.js` (effekternas bilder, testade mot motorn), `rendering.js` (vad Render gör), `packing.js` (Make sample, Merge, Update
   och Unpack), `fingerprint.js` (när något har ändrats) och `chop.js` (anslagen, skivorna och beatet). En låt ändras aldrig på plats:
   det som inte ändrats är samma objekt, och ångra, `changes` och "osparat" bygger på det.
@@ -150,6 +151,12 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
 - **Ett element som sätts in på nytt i sidan tappar både fokus och musen som drar det.** `showItems` tar därför bort det som försvinner först.
 - **En SoundFont känns igen på sitt innehåll** (`print`), aldrig på filens namn. **En ändrad regel för vad som spelas mäts mot en hel riktig fil**
   (GeneralUser GS i Johns `Musik\SoundFonts`): testernas filer visade varken lager, kitens filter eller kurvan för tonhöjden (Kajibas `docs/session-log/2026-12-01.md`).
+- **En SFZ-mapp** (`sfz.js`, designen i Kajibas `docs/wave-sfz.md`) läses bara överst, högst `MOST_FILES` filer och `MOST_READ` text, och tar samma plats
+  som en SoundFont. Inspelningarna läses först när ett instrument laddas (`recording` i `sound/presets.js`), och en sökväg ut ur mappen blir ingen zon (`pathOf`).
+  En ändrad regel mäts mot hela VSCO 2 CE (Johns `Musik\SoundFonts\VSCO 2 CE`), som har 75 filer och 3 GB inspelningar.
+- **Text ur en fil läses i en takt som växer med längden:** inget reguljärt uttryck som tittar framåt eller backar från varje tecken
+  (`tokens` i `sfz.js`; de förra tog timmar för 4 MB). En gräns i byte begränsar inte tiden, så ett nytt sådant läsande får ett prov med
+  gjord text vid gränsen (`tests/sfz.test.js`).
 - **Fyllda knappar** har en egen fokusram, och `tests/focus.e2e.test.js` hittar dem i alla lägen och räknar bildpunkter. En ny vy eller ruta med en sådan knapp läggs till där.
 - **Ett e2e-test av ett exempel i hjälpen gör exakt stegen som står där**, inte ett till.
 - **`takeTyped()` ger falskt när något skrivet inte gick att använda.** Det som beror på en ruta stannar då.

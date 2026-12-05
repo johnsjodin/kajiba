@@ -22,15 +22,16 @@
   // ---- which there are
 
   // Wave's own and one's own (`mine` are their names), in order: [{ id, name, group, mine }]. Those in an open SoundFont
-  // (`font`: { file, print, name, presets }, soundfont.js) are first, its instruments for a sampler and its drum kits for a
-  // kit, and have { index, note } too, where `note` says which one it is when there are more with that name. With words in
-  // `find`, those where the name, the note or the group has all of them.
+  // (`font`: { file, print, name, presets }, soundfont.js), or in a folder of SFZ instruments (sfz.js, with `sfz`), are first,
+  // the instruments for a sampler and the drum kits for a kit, and have { index, note } too, where `note` says which one it is
+  // when there are more with that name. With words in `find`, those where the name, the note or the group has all of them.
   function list(kind, mine = [], find = '', font = null) {
     const fonts = font && (kind === 'sampler' || kind === 'drums') ? font.presets.filter(({ bank }) => (bank === DRUMS) === (kind === 'drums')) : [], times = new Map();
     for (const { name } of fonts) times.set(name, (times.get(name) || 0) + 1);
     const noteOf = ({ name, bank, program }) => (times.get(name) > 1 ? bank + ':' + program : '');
+    const group = font && (font.sfz ? 'SFZ: ' : 'SoundFont: ') + (font.name || font.file);
     const all = [
-      ...fonts.map((one) => ({ id: ofFont(font.print, one.index), name: one.name, group: 'SoundFont: ' + (font.name || font.file), mine: false, index: one.index, note: noteOf(one) })),
+      ...fonts.map((one) => ({ id: ofFont(font.print, one.index), name: one.name, group, mine: false, index: one.index, note: noteOf(one) })),
       ...BUILT_IN[kind].flatMap(([group, presets]) => presets.map(({ name }) => ({ id: ofWave(name), name, group, mine: false }))),
       ...mine.map((name) => ({ id: ofMine(name), name, group: MINE, mine: true })),
     ];
