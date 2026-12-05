@@ -90,7 +90,8 @@
         const strength = number(note.strength, 1, RANGES.note.strength), slide = number(note.slide, 0, RANGES.note.slide);
         for (let k = 0; k < times; k++) {
           const at = note.start + k * each;
-          out.push([at, at + each, place, key, strength, slide]);
+          if (at >= length) break; // what goes on past the pattern's end is not played, or it would ring into what comes next
+          out.push([at, Math.min(at + each, length), place, key, strength, slide]);
           if (out.length > MOST.rows) return out;
         }
       }

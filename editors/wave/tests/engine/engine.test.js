@@ -47,6 +47,13 @@ test('the score has the notes in order, with their tracks, and notes beyond the 
   ]);
 });
 
+test('a note that goes on past the end of its pattern stops there, and so do the parts of a repeated one', () => {
+  const s = song([track(1)], { 1: [[3, 8, 60], [2, 4, 50, 1, { repeat: 4 }]] });
+  const { rows } = scoreOf(s), ends = [];
+  for (let i = 0; i < rows.length / ROW; i++) ends.push([rows[i * ROW], rows[i * ROW + 1], rows[i * ROW + 3]]);
+  assert.deepEqual(ends, [[2 * PPQ, 3 * PPQ, 50], [3 * PPQ, 4 * PPQ, 50], [3 * PPQ, 4 * PPQ, 60]], 'nothing goes on into the next round');
+});
+
 test('notes that start together are in the same order however they were drawn', () => {
   const notes = [[0, 1, 60], [0, 2, 60], [0, 1, 40], [1, 1, 50]], rows = (a, b) => [...scoreOf(song([track(1), track(2)], { 1: a, 2: b })).rows];
   assert.deepEqual(rows(notes, notes), rows(notes.slice().reverse(), notes.slice().sort((a, b) => b[2] - a[2])));

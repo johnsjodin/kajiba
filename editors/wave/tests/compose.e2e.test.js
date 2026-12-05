@@ -216,6 +216,35 @@ test('Compose in the real app', async (t) => {
     assert.notDeepEqual(await look(key), await look(key === 64 ? 65 : 64), 'at the cursor');
   });
 
+  await t.test('the part of a note after the pattern\'s end is an empty frame, and a marked column stops at the end', async () => {
+    await fresh();
+    await page.evaluate(() => {
+      const { WaveApp: App, WaveSong: Song } = window;
+      App.changeSong('x', (song) => ({ ...song, patterns: song.patterns.map((p) => ({ ...p, bars: 1 })) }));
+      App.changeSong('x', (song) => Song.setNotes(song, App.at().pattern, App.at().track, [{ start: 15 * 240, length: 4 * 240, key: 60, strength: 1 }]));
+      App.visit({ tick: 15 * 240, key: 71 }); // the cursor is away from the keys that are looked at
+    });
+    // The middle of a key's column at a tick, or null when it is not on the canvas.
+    const look = (key, tick) => page.evaluate(([k, at]) => {
+      const { WaveApp: App } = window, lane = App.wideLane(), one = lane.keys.find((x) => x.key === k), d = window.devicePixelRatio || 1;
+      const canvas = document.getElementById('grid'), x = lane.x + one.x + one.width / 2, y = App.headY() + (at - App.at().tick) * App.perTickY();
+      return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => {
+        resolve(y < 0 || y > canvas.clientHeight ? null : [...canvas.getContext('2d').getImageData(Math.floor(x * d), Math.floor(y * d), 1, 1).data].join());
+      })));
+    }, [key, tick]);
+    const before = 15.5 * 240, after = 17.5 * 240;
+    await page.mouse.move(5, 5);
+    assert.ok(await look(62, after), 'the place after the end is seen');
+    assert.equal(await look(65, before), await look(62, before), 'no column is marked yet');
+    assert.notEqual(await look(60, before), await look(62, before), 'the note is filled before the end');
+    assert.equal(await look(60, after), await look(62, after), 'and empty after it');
+    const { x, y } = await spot(64, 14 * 240);
+    await page.mouse.move(x, y);
+    assert.notEqual(await look(64, before), await look(65, before), 'the column is marked in the pattern');
+    assert.equal(await look(64, after), await look(65, after), 'but not after its end');
+    await page.mouse.move(5, 5);
+  });
+
   await t.test('a loop played from the middle of its pattern is shown from its start the next time round', async () => {
     await fresh();
     await page.evaluate(() => {

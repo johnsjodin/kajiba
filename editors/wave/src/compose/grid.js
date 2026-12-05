@@ -150,13 +150,15 @@
       const x = lane.x + key.x + 1, w = Math.max(2, key.width - 2);
       g.fillStyle = g.strokeStyle = trackColour(lane.track);
       if (note.start < end) {
+        const played = Math.min(h, zero + end * scale - y); // the part before the pattern's end; the rest is not played
         g.globalAlpha = lane.track.packed ? FAINT : WEAK + (1 - WEAK) * note.strength;
-        g.fillRect(x, y, w, h);
+        g.fillRect(x, y, w, played);
         g.globalAlpha = 1;
         if (lane.track.packed) {
-          g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
-          drawWave(lane.track, note, x, y, w, h, known);
+          g.strokeRect(x + 0.5, y + 0.5, w - 1, played - 1);
+          drawWave(lane.track, note, x, y, w, played, known);
         }
+        if (played < h) g.strokeRect(x + 0.5, y + played + 0.5, w - 1, h - played - 1);
       } else {
         g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
       }
@@ -250,7 +252,7 @@
       if (column) {
         g.globalAlpha = COLUMN;
         g.fillStyle = trackColour(lane.track);
-        g.fillRect(lane.x + column.x, 0, column.width, height);
+        g.fillRect(lane.x + column.x, top, column.width, bottom - top); // only the pattern, as the rows
         g.globalAlpha = 1;
       }
     }
