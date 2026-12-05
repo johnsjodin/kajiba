@@ -272,6 +272,8 @@ footer.error { color: #ff8f8f; }
 #order-list li.after { box-shadow: 3px 0 0 var(--accent); }
 #pattern-list li.before { box-shadow: 0 -2px 0 var(--accent); }
 #pattern-list li.after { box-shadow: 0 2px 0 var(--accent); }
+/* The line where a dragged row goes is drawn over the row next to it, also when that one is chosen and painted after it. */
+:is(#order-list, #pattern-list, #pad-list, .chain) li:is(.before, .after) { position: relative; z-index: 1; }
 
 #lane-area { position: relative; flex: 1; min-width: 0; display: flex; background: var(--stage); }
 #ruler { flex: none; width: 46px; height: 100%; }

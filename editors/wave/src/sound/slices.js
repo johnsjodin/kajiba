@@ -319,7 +319,7 @@
       const way = { ArrowLeft: -step, ArrowDown: -step, ArrowRight: step, ArrowUp: step, PageDown: -20 * step, PageUp: 20 * step }[ev.key];
       if (way && drag) return;
       if (way) asStep(() => moveLine(which(), placeOf(which()) + way), 'keys');
-      else if (ev.key === 'Delete' && which() < now.cuts.length) removeCut(which());
+      else if (ev.key === 'Delete' && which() < now.cuts.length) { if (!ev.repeat) removeCut(which()); } // held down: once, as only what moves goes on (keys.js)
       else return;
       ev.preventDefault();
       ev.stopPropagation();
@@ -398,6 +398,7 @@
       if (ev.ctrlKey || ev.altKey || ev.metaKey || ev.shiftKey || (ev.key !== 'Insert' && ev.key !== 'Delete')) return;
       ev.preventDefault();
       ev.stopPropagation();
+      if (ev.repeat) return; // held down: once
       if (ev.key === 'Insert') splitSlice();
       else removeCut(id);
       App.showNow();

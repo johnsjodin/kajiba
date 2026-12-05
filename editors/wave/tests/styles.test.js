@@ -81,3 +81,13 @@ test('a box in Compose takes just what the engine does', () => {
   const rows = [...page.match(/<select id="rows-per-beat">([\s\S]*?)<\/select>/)[1].matchAll(/<option[^>]*>(\d+)/g)].map((m) => Number(m[1]));
   assert.deepEqual(rows, Lanes.ROWS_PER_BEAT);
 });
+
+test('buttons with the same name have the same icon', () => {
+  const icons = new Map();
+  for (const [, attributes, name] of page.matchAll(/<button\b([^>]*)>([^<]*)<\/button>/g)) {
+    const icon = (/class="([^"]*)"/.exec(attributes) || ['', ''])[1].split(/\s+/).filter((one) => one.startsWith('ic-') && one !== 'ic-only').join(' ');
+    if (icon) icons.set(name.trim(), [...new Set([...(icons.get(name.trim()) || []), icon])]);
+  }
+  assert.ok(icons.size > 40, String(icons.size));
+  assert.deepEqual([...icons].filter(([, all]) => all.length > 1), []);
+});

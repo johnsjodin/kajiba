@@ -450,6 +450,80 @@ test('Compose in the real app', async (t) => {
     assert.deepEqual((await now()).tracks, ['Synth', kit], 'undo brings it back');
   });
 
+  await t.test('in the lists, a Delete held down removes one row, Shift and an arrow move a track, and the keyboard stays in the list', async () => {
+    await fresh();
+    // A good number in the box takes back what was said about a wrong one.
+    const status = () => page.evaluate(() => [document.getElementById('status').classList.contains('error'), document.getElementById('status').textContent]);
+    await page.fill('#new-note-rows', '0');
+    await page.keyboard.press('Enter');
+    assert.deepEqual(await status(), [true, 'Length must be between 1 and 999.']);
+    await page.fill('#new-note-rows', '6');
+    await page.keyboard.press('Enter');
+    assert.equal((await status())[0], false, 'no error after a good value');
+    // The line where a dragged row goes is seen also just above the chosen row.
+    for (let i = 0; i < 3; i++) await page.click('#btn-pattern-add');
+    await page.click('#pattern-list li:nth-child(3) .pick');
+    await now();
+    const [a, b] = [await page.locator('#pattern-list li:nth-child(1)').boundingBox(), await page.locator('#pattern-list li:nth-child(2)').boundingBox()];
+    await page.mouse.move(a.x + 60, a.y + a.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(a.x + 60, a.y + a.height / 2 + 8, { steps: 3 });
+    await page.mouse.move(b.x + 60, b.y + b.height * 0.8, { steps: 6 });
+    await now();
+    const line = await page.evaluate(() => {
+      const li = document.querySelector('#pattern-list li.after'), r = li.getBoundingClientRect();
+      return { x: Math.round(r.x + 120), y: Math.round(r.bottom), next: li.nextElementSibling.classList.contains('chosen'), colour: getComputedStyle(li).boxShadow.match(/rgb\((\d+), (\d+), (\d+)\)/).slice(1).map(Number) };
+    });
+    const shot = await page.screenshot({ clip: { x: line.x, y: line.y - 2, width: 1, height: 4 }, scale: 'css' });
+    const pixels = await page.evaluate(async (data) => {
+      const img = new Image();
+      img.src = 'data:image/png;base64,' + data;
+      await img.decode();
+      const c = document.createElement('canvas');
+      [c.width, c.height] = [img.width, img.height];
+      c.getContext('2d').drawImage(img, 0, 0);
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+      return Array.from({ length: c.height }, (_, y) => [...d.slice(4 * y * c.width, 4 * y * c.width + 3)]);
+    }, shot.toString('base64'));
+    await page.mouse.up();
+    assert.ok(line.next && pixels.some((px) => px.every((v, i) => Math.abs(v - line.colour[i]) < 12)), JSON.stringify([line, pixels]));
+    // A Delete held down removes one row, in each list.
+    for (const kind of ['synth', 'drums', 'sampler', 'synth']) await page.click('#btn-add-' + kind);
+    for (let i = 0; i < 2; i++) await page.click('#btn-order-add');
+    let s = await now();
+    assert.deepEqual([s.tracks.length, s.patterns.length, s.order.length], [5, 4, 3]);
+    const hold = async (selector, times) => {
+      await page.focus(selector);
+      for (let i = 0; i < times; i++) await page.keyboard.down('Delete'); // the second and later ones are repeats
+      await page.keyboard.up('Delete');
+    };
+    await hold('#order-list li:first-child .pick', 4);
+    await hold('#pattern-list li:first-child .pick', 4);
+    await hold('#track-list li:first-child .pick', 6);
+    s = await now();
+    assert.deepEqual([s.tracks.length, s.patterns.length, s.order.length], [4, 3, 2], 'one row each, however long the key is held');
+    // Shift and an arrow move a track, as they move a pattern, and the keyboard goes along.
+    const focusIn = (id) => page.evaluate((list) => [...document.querySelectorAll('#' + list + ' .pick')].indexOf(document.activeElement), id), before = s.tracks;
+    await page.focus('#track-list li:first-child .pick');
+    await page.keyboard.press('Shift+ArrowDown');
+    s = await now();
+    assert.deepEqual([s.tracks, await focusIn('track-list')], [[before[1], before[0], ...before.slice(2)], 1]);
+    await page.keyboard.press('Shift+ArrowUp');
+    await page.keyboard.press('Shift+ArrowUp');
+    s = await now();
+    assert.deepEqual([s.tracks, await focusIn('track-list')], [before, 0], 'and back, and no further');
+    assert.doesNotMatch(s.status, /^Choose/, 'the key is not one for the notes');
+    // A button in a list's head that turns itself off leaves the keyboard on the list's chosen row.
+    const keyboardOn = () => page.evaluate(() => { const el = document.activeElement; return el.matches('.pick[aria-current]') ? el.closest('ul, ol').id : el.id || el.tagName; });
+    for (const [list, row, button, presses] of [['pattern-list', 2, 'btn-pattern-up', 1], ['order-list', 2, 'btn-order-earlier', 1], ['track-list', 1, 'btn-tracks-delete', 3]]) {
+      await page.click(`#${list} li:nth-child(${row}) .pick`);
+      await page.focus('#' + button);
+      for (let i = 0; i < presses; i++) await page.keyboard.press('Enter');
+      await now();
+      assert.deepEqual([await page.isDisabled('#' + button), await keyboardOn()], [true, list], button);
+    }
+  });
+
   await t.test('tracks and patterns are added, named, moved and deleted, and it can all be undone', async () => {
     await fresh();
     await page.click('#btn-add-synth');

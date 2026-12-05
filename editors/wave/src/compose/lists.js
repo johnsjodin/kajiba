@@ -25,8 +25,17 @@
     unpack.addEventListener('click', () => App.unpackTrack(id));
     pick.addEventListener('click', () => visit({ track: id }));
     show.addEventListener('click', () => changeSong('Show track', (s) => WaveSong.changeTrack(s, id, (t) => ({ visible: !t.visible }))));
-    listKeys(pick, tracks, { remove: () => { visit({ track: id }); App.deleteTrack(); } });
+    listKeys(pick, tracks, {
+      remove: () => { visit({ track: id }); App.deleteTrack(); },
+      move: (way) => moveTrack(id, way),
+    });
     return li;
+  }
+
+  // As Move left and Move right in the Track menu do (fields.js), from the list's row.
+  function moveTrack(id, way) {
+    const from = song().tracks.findIndex((t) => t.id === id), to = from + way;
+    if (to >= 0 && to < song().tracks.length) changeSong('Move track', (s) => WaveSong.moveTrack(s, id, to), { track: id });
   }
 
   function showTrack(li, t) {
@@ -46,7 +55,7 @@
     if (packed) titled(unpack, 'Unpack: bring back the ' + WavePacking.madeFrom(song(), t) + ' that ' + t.name + ' was made from');
     write(update, 'Update ' + t.name);
     write(unpack, 'Unpack ' + t.name);
-    titled(pick, (silent ? silent + '. ' : '') + (isStale ? 'Out of date. ' : '') + t.name + ' (' + WaveSong.KINDS[t.kind].toLowerCase() + (from && ', ' + from) + '): click to choose it, play it and make its lane the wide one. Delete removes it');
+    titled(pick, (silent ? silent + '. ' : '') + (isStale ? 'Out of date. ' : '') + t.name + ' (' + WaveSong.KINDS[t.kind].toLowerCase() + (from && ', ' + from) + '): click to choose it, play it and make its lane the wide one. Shift+Up or Shift+Down moves it, and Delete removes it');
     choose(li, pick, isChosen);
     li.style.setProperty('--track', `var(--track-${t.colour})`);
     li.classList.toggle('unshown', !t.visible);
@@ -68,13 +77,15 @@
   }
   const patternPlace = () => song().patterns.indexOf(pattern());
 
-  // Delete removes the chosen one, and Shift with an arrow moves a pattern. Focus stays in the list.
+  // Delete removes the chosen one, and Shift with an arrow moves it. Focus stays in the list. A Delete that is held down
+  // removes one, as only what moves is done again while its key is held (keys.js).
   function listKeys(pick, list, keys) {
     pick.addEventListener('keydown', (ev) => {
       const way = ev.shiftKey && !ev.ctrlKey && !ev.altKey ? WAYS[ev.key] : 0, does = ev.key === 'Delete' ? keys.remove : way && keys.move;
       if (!does || ev.ctrlKey || ev.altKey) return;
       ev.preventDefault();
       ev.stopPropagation();
+      if (ev.repeat && ev.key === 'Delete') return;
       const was = [...list.children].findIndex((li) => li.contains(pick));
       does(way);
       App.showNow();
@@ -136,6 +147,7 @@
       if (!way && ev.key !== 'Delete') return;
       ev.preventDefault();
       ev.stopPropagation();
+      if (ev.repeat && !way) return; // as in the other lists
       if (way) movePlace(place, place + way);
       else removePlace(place);
       App.showNow();

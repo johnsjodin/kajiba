@@ -24,7 +24,7 @@
   const between = (box) => ' must be between ' + box.min + ' and ' + box.max + '.';
   function numberBox(id, name, read, use, finished = done, { parse = numberIn, wrong = between } = {}) {
     const box = $(id);
-    let typed = false;
+    let typed = false, refused = false; // (aria-invalid goes as soon as one types: edit/tools.js)
     const show = () => { if (document.activeElement !== box && box.value !== read()) box.value = read(); };
     // Gives whether what is typed (if anything) could be used.
     function take() {
@@ -34,9 +34,12 @@
         whyRefused = (typeof name === 'string' ? name : name()) + wrong(box);
         setStatus(whyRefused, true);
         box.setAttribute('aria-invalid', 'true');
+        refused = true;
         return false;
       }
       typed = false;
+      if (refused) App.clearError(); // what it said about a wrong one, as a change in the song does (store.js)
+      refused = false;
       use(value);
       return true;
     }

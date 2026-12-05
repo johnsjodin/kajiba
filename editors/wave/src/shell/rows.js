@@ -75,5 +75,14 @@
     });
   }
 
+  // A button in a list's head that the keyboard used, and that has turned itself off (Move up at the top, the bin when one
+  // row is left): the keyboard goes to the list's chosen row, which the button was for. (Not after the mouse: modes.js.)
+  document.addEventListener('click', ({ target }) => {
+    const button = target instanceof Element ? target.closest('section.list > .tool-head button') : null;
+    if (!button || App.usedMouse()) return;
+    App.showNow();
+    if (button.disabled) App.giveFocus(button.closest('section.list').querySelector('.pick[aria-current]'));
+  });
+
   Object.assign(App, { WAYS, choose, arrows, reveal, sortable });
 })();

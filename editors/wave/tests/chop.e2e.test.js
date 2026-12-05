@@ -270,6 +270,17 @@ test('a sound is chopped, and its slices become drums, in the real app', async (
     assert.deepEqual([(await lines()).length, await chosen()], [21, 3]);
     assert.deepEqual((await lines()).slice(1, -1), all.slice(1, -1), 'the same ones as before');
     assert.equal(await page.evaluate(() => document.activeElement.lastElementChild.textContent), 'Slice 3');
+    // A key that is held down does it once, as in Compose, on a slice and on a line.
+    const hold = async (key) => {
+      const before = (await lines()).length;
+      for (let i = 0; i < 4; i++) await page.keyboard.down(key); // the second and later ones are repeats
+      await page.keyboard.up(key);
+      return (await lines()).length - before;
+    };
+    assert.deepEqual([await hold('Insert'), await hold('Delete')], [1, -1], 'on a slice');
+    await page.focus('#chop-lines .slice-line:nth-child(3)');
+    assert.equal(await hold('Delete'), -1, 'on a line');
+    await page.focus('#chop-tiles .chosen');
     await page.keyboard.press('Escape');
     assert.ok(!await shown());
     assert.equal((await pads()).length, 10, 'and no drum was deleted');
