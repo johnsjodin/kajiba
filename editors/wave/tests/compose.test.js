@@ -80,6 +80,15 @@ test('quantize moves starts to the nearest step, inside the pattern, and keeps l
   assert.deepEqual(short(Notes.quantize(off, [1], STEP, LENGTH))[0], [100, 60, 333]);
 });
 
+test('a hit with copies a number of rows apart, to the end of the pattern, where there is none already', () => {
+  const hit = note(STEP, 2);
+  assert.deepEqual(Notes.fill(NOTES, hit, 0, LENGTH), Notes.add(NOTES, hit), '0 apart is one hit');
+  const out = Notes.fill([note(960, 2), note(960, 3)], hit, 3 * STEP, LENGTH);
+  assert.deepEqual(short(out), [[960, 2, STEP], [960, 3, STEP], [240, 2, STEP], [1680, 2, STEP], [2400, 2, STEP], [3120, 2, STEP]], 'every third row from the click, but not twice on one place');
+  assert.deepEqual(out.chosen, [2, 3, 4, 5], 'the new ones are chosen');
+  assert.deepEqual(short(Notes.fill([], note(3600, 2), STEP, LENGTH)), [[3600, 2, STEP]], 'none after the end');
+});
+
 test('copy, paste and duplicate', () => {
   const copied = Notes.copy(NOTES, [1, 3]);
   assert.deepEqual(copied.map((n) => n.start), [0, 960]);
@@ -120,7 +129,7 @@ function song() {
 }
 
 test('one starts at the first pattern of the song, on the first track', () => {
-  assert.deepEqual(Compose.settle(song()), { pattern: 6, track: 1, place: 0, tick: 0, key: 60, kit: false, other: 0, firstPad: 0, zone: 0, chosen: [], noteLength: null, low: {}, automating: false, curves: {}, point: null, strip: null, effect: null });
+  assert.deepEqual(Compose.settle(song()), { pattern: 6, track: 1, place: 0, tick: 0, key: 60, kit: false, other: 0, firstPad: 0, zone: 0, chosen: [], low: {}, automating: false, curves: {}, point: null, strip: null, effect: null });
   assert.deepEqual([Compose.settle(Song.setOrder(song(), []))].map(({ pattern, place }) => [pattern, place]), [[2, null]]);
 });
 

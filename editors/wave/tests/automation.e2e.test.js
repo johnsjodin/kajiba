@@ -571,7 +571,7 @@ test('automation in the real app', async (t) => {
   await t.test('the help\'s examples: a sound that opens, and a robot that says one vowel on each beat', async () => {
     const { spot: place } = require('./compose-page.js')(page);
     const note = async (key, length) => {
-      await page.evaluate((ticks) => window.WaveApp.visit({ noteLength: ticks }), length);
+      await page.evaluate((ticks) => { window.WaveApp.state.newNote.notes = ticks / window.WaveApp.step(); }, length); // the box in the bar
       const { x, y } = await place(key, 20);
       await page.mouse.click(x, y);
       await now();

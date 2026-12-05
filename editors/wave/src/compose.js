@@ -1,8 +1,7 @@
 // Where one is in a song, as rules: { pattern, track (their ids), place (in the song's order, or null), tick
 // (in the pattern), key (of the keyboard's cursor: in a kit a pad's place), kit (whether it is one) and other
 // (what it was on the other kind of track), firstPad (the place of the drum that the first key plays), zone (the place of the sampler's sound one works on), chosen (the chosen notes, as places in the list of the
-// track's notes), noteLength (how long the next note is: as the one that was added, clicked or given another
-// length last; null is a row), low: { track id: the lowest key its wide lane shows } }, and for automation: whether its lane is
+// track's notes), low: { track id: the lowest key its wide lane shows } }, and for automation: whether its lane is
 // shown (automating), curves: { track id: the setting whose curve it shows } and point (the chosen point's place in it,
 // or null). In Mix: strip (the chosen one: 'reverb', 'delay' or 'master', or null for the chosen track's) and effect (the id
 // of the chosen one in it, or null). Nothing is changed in place. It
@@ -19,7 +18,7 @@
   const { MAIN } = need('WaveKnobs', './knobs.js');
   const { RETURNS, typeOf } = need('WaveEffects', './effects.js');
 
-  const START = { pattern: null, track: null, place: null, tick: 0, key: 60, kit: false, other: 0, firstPad: 0, zone: 0, chosen: [], noteLength: null, low: {}, automating: false, curves: {}, point: null, strip: null, effect: null };
+  const START = { pattern: null, track: null, place: null, tick: 0, key: 60, kit: false, other: 0, firstPad: 0, zone: 0, chosen: [], low: {}, automating: false, curves: {}, point: null, strip: null, effect: null };
   const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 
   const highestKey = (track) => (track.kind === 'drums' ? padsOf(track).length - 1 : 127);

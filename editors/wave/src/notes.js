@@ -37,6 +37,17 @@
 
   function add(notes, note) { return { notes: [...notes, note], chosen: [notes.length] }; }
 
+  // A note, and when `apart` (ticks) is more than 0, copies of it that far apart up to `end`, the pattern's: a drum kit's
+  // hits every few rows. No copy goes where one on the same key starts already. The new ones are chosen.
+  function fill(notes, note, apart, end) {
+    if (!(apart > 0)) return add(notes, note);
+    const added = [note];
+    for (let start = note.start + apart; start < end; start += apart) {
+      if (!notes.some((one) => one.key === note.key && one.start === start)) added.push({ ...note, start });
+    }
+    return { notes: [...notes, ...added], chosen: added.map((_, i) => notes.length + i) };
+  }
+
   function remove(notes, chosen) {
     const gone = new Set(chosen);
     return { notes: notes.filter((_, i) => !gone.has(i)), chosen: [] };
@@ -136,7 +147,7 @@
   const floorTo = (tick, step, free) => Math.max(0, free ? Math.round(tick) : Math.floor(tick / step + 1e-9) * step);
   const roundTo = (tick, step, free) => (free ? Math.round(tick) : Math.round(tick / step) * step);
 
-  const api = { WEAKEST, USUAL, at, hit, within, add, remove, move, stretch, stronger, set, quantize, copy, paste, duplicate, asHits, same, reach, floorTo, roundTo, endOf };
+  const api = { WEAKEST, USUAL, at, hit, within, add, fill, remove, move, stretch, stronger, set, quantize, copy, paste, duplicate, asHits, same, reach, floorTo, roundTo, endOf };
   root.WaveNotes = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

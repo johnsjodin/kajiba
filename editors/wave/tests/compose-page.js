@@ -37,6 +37,7 @@ module.exports = function composePage(page) {
       App.stopSong();
       App.showWork(App.newWork());
       App.setRows(4);
+      Object.assign(App.state.newNote, { notes: 1, hits: 0 }); // the box in the bar, which a new song keeps
     });
     await now();
   };

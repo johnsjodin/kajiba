@@ -69,6 +69,7 @@ input[type="range"].inline-range { width: 150px; }
 #modebar .tools > label { padding: 0 8px; }
 #modebar .tools label:not(.check) { display: flex; align-items: center; gap: 6px; color: var(--muted); }
 #modebar .tools input[inputmode="decimal"] { width: 54px; }
+#modebar .tools #new-note { min-width: 122px; justify-content: flex-end; } /* Length or Every: the box does not move when the track is another kind */
 #listen { display: flex; align-items: center; gap: 8px; padding: 0 12px; color: var(--muted); }
 #listen input { width: 100px; }
 #modebar :focus-visible { outline-offset: -2px; }

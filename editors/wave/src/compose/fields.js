@@ -119,6 +119,25 @@
   const nameField = (id, label, read, change) => field(id, label, read, change, (box) => WaveSong.text(box.value, null));
   const round = (x, digits = 2) => Number(x.toFixed(digits));
 
+  // The box for new notes (state.newNote, store.js): their length in rows, or in a drum kit how many rows apart a click puts
+  // hits. What is typed goes to the kind of track that was chosen when the box got the focus.
+  const sortOf = () => (App.isKit() ? 'hits' : 'notes');
+  let newSort = null;
+  const newBox = $('new-note-rows');
+  newBox.addEventListener('focus', () => { newSort = sortOf(); });
+  const newName = () => ((newSort || sortOf()) === 'hits' ? 'Every' : 'Length');
+  numberBox('new-note-rows', newName, () => String(state.newNote[sortOf()]), (rows) => { state.newNote[newSort || sortOf()] = Math.round(rows); });
+  newBox.addEventListener('blur', () => { newSort = null; }); // after the box has used what was typed
+  function showNewNote() {
+    const kit = sortOf() === 'hits';
+    if (!newSort) newBox.min = kit ? '0' : '1';
+    const name = $('new-note').firstChild; // the label's text, before the box
+    if (name.nodeValue !== newName() + ' ') name.nodeValue = newName() + ' ';
+    titled($('new-note'), kit
+      ? 'How many rows apart a click puts hits of the drum, from where you click to the end of the pattern. 0 is one hit'
+      : 'How many rows long a note is when you click it in, or put it with Insert. Dragging the end of a note changes only that note');
+  }
+
   numberField('song-tempo', 'Tempo', () => round(song().tempo), (s, tempo) => ({ ...s, tempo }));
   numberField('song-swing', 'Swing', () => round(song().swing * 100), (s, percent) => ({ ...s, swing: percent / 100 }));
   numberField('song-beats', 'Beats per bar', () => song().beatsPerBar, (s, beats) => ({ ...s, beatsPerBar: Math.round(beats) }));
@@ -166,6 +185,7 @@
 
   function showFields() {
     const { tracks, patterns, order } = song(), here = placeOf();
+    showNewNote();
     for (const show of shows) show();
     if (document.activeElement !== $('track-colour')) $('track-colour').value = String(track().colour);
     const set = (id, on) => { $(id).disabled = !on || state.busy; };

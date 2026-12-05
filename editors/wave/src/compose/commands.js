@@ -6,7 +6,7 @@
 
   const App = WaveApp;
   const { $, state, setStatus, song, at, step, length, track, isKit, notes, drawnNotes, keyName, counted, visit, keepChange, changeNotes, tryNotes, nudgeNotes, onSlide, dropSlide, toggleSong, playStart, silence, record, setRows, wideLane, setLow, numberBox,
-    rowAt, headY, noteLength, cancelDrag } = App;
+    rowAt, headY, cancelDrag } = App;
   const { PPQ } = EngineScore;
 
   // What was copied last: the notes, and the track they were in with its pads' ids when it is a kit.
@@ -48,14 +48,13 @@
     else across(12 * way);
   }
 
-  // The next note is as long as these (the first of them). A hit has no length, but its repeats take some time.
+  // A hit has no length, but its repeats take some time.
   function stretch(rows) {
     if (isKit() && !at().chosen.some((i) => notes()[i].repeat > 1)) {
       setStatus('A drum sounds to its end. Only repeated hits have a length: how long the repeats take (press Enter to repeat them).');
       return;
     }
     nudgeNotes('Change length', (list) => WaveNotes.stretch(list, at().chosen, rows * step(), step()));
-    if (!isKit()) visit({ noteLength: notes()[at().chosen[0]].length });
   }
   const cursorNote = () => WaveNotes.at(drawnNotes(), at().tick, at().key);
 
@@ -67,7 +66,7 @@
   function put() {
     const there = cursorNote(), { key } = at();
     if (there >= 0) changeNotes('Remove note', (list) => WaveNotes.remove(list, [there]));
-    else if (changeNotes('Add note', (list) => ({ ...WaveNotes.add(list, { start: rowAt(), length: noteLength(), key, strength: WaveNotes.USUAL }), chosen: [] }))) App.tapKey(key);
+    else if (changeNotes('Add note', (list) => ({ ...App.newNotes(list, rowAt(), key), chosen: [] }))) App.tapKey(key);
   }
 
   // Chooses the note at the cursor too, or not any more.

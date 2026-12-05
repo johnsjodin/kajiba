@@ -104,15 +104,15 @@
     } else {
       const { chosen } = at(), note = notes()[where.hit];
       Object.assign(drag, { kind: ev.shiftKey ? 'strength' : where.atEnd ? 'length' : 'move', list: notes(), chosen: chosen.includes(where.hit) ? chosen : [where.hit] });
-      visit({ chosen: drag.chosen, key: note.key, ...(isKit() ? {} : { noteLength: note.length }) });
+      visit({ chosen: drag.chosen, key: note.key });
       hear(note.key, note.strength);
     }
   });
 
-  // A new note, as long as the last one. It can be moved at once.
+  // A new note, as long as the box in the bar says, or in a kit a hit and those after it. They can be moved at once.
   function draw(where, ev) {
     const start = WaveNotes.floorTo(where.tick, step(), ev.altKey);
-    const out = WaveNotes.add(notes(), { start, length: App.noteLength(), key: where.key, strength: WaveNotes.USUAL });
+    const out = App.newNotes(notes(), start, where.key);
     tryNotes('Add note', out);
     if (notes().length === out.notes.length) {
       Object.assign(drag, { kind: 'move', label: 'Add note', hit: out.chosen[0], list: out.notes, chosen: out.chosen });
@@ -140,7 +140,6 @@
       const end = WaveNotes.endOf(drag.list[drag.hit]);
       const out = WaveNotes.stretch(drag.list, drag.chosen, WaveNotes.roundTo(end + ticks, step(), ev.altKey) - end, ev.altKey ? 1 : Math.min(step(), drag.list[drag.hit].length));
       tryNotes('Change length', out);
-      if (!isKit()) goAlong({ noteLength: out.notes[drag.hit].length });
     },
     strength(ev) {
       tryNotes('Change strength', WaveNotes.stronger(drag.list, drag.chosen, (drag.y - ev.offsetY) / FULL));

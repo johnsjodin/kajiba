@@ -24,7 +24,13 @@
   // Whether the chosen track (or another one) is a drum kit. Its hits are changed as notes, whose key is a
   // pad's place (song.js).
   const isKit = (id = at().track) => WaveSong.isDrums(song(), id);
-  const noteLength = () => (isKit() ? step() : at().noteLength || step()); // of the next note that is added
+  // The box in the bar (fields.js): how many rows long a new note is, and in a drum kit how many rows apart a click puts
+  // hits, to the end of the pattern. 0 is one hit. Not in the song.
+  state.newNote = { notes: 1, hits: 0 };
+  const noteLength = () => (isKit() ? step() : state.newNote.notes * step()); // of the next note that is added
+  const hitsApart = () => (isKit() ? state.newNote.hits * step() : 0); // in ticks, 0 for one
+  // A new note where it is clicked or put with Insert, and in a kit the hits after it (notes.js).
+  const newNotes = (list, start, key) => WaveNotes.fill(list, { start, length: noteLength(), key, strength: WaveNotes.USUAL }, hitsApart(), length());
   const notes = () => WaveSong.notesOf(song(), at().pattern, at().track); // of the chosen track, in the chosen pattern
   // A track's notes as they are drawn and pointed at, in the same order (notes.js).
   function drawnNotes(id = at().track) {
@@ -231,5 +237,5 @@
     return true;
   }
 
-  Object.assign(App, { song, at, step, pattern, track, length, isKit, noteLength, notes, drawnNotes, keyName, counted, followSound, markSong, visit, changeSong, tryChange, keepChange, keepSoon, dropChange, dropSlide, changeNotes, tryNotes, nudgeNotes, finish, isHeld, onSlide, moveSong });
+  Object.assign(App, { song, at, step, pattern, track, length, isKit, noteLength, newNotes, notes, drawnNotes, keyName, counted, followSound, markSong, visit, changeSong, tryChange, keepChange, keepSoon, dropChange, dropSlide, changeNotes, tryNotes, nudgeNotes, finish, isHeld, onSlide, moveSong });
 })();

@@ -40,7 +40,7 @@ test('Compose in the real app', async (t) => {
     assert.equal(await unsaved(), false, 'the empty song is nothing to save');
   });
 
-  await t.test('a click puts a note in the row and on the key it is in, and the next one is as long', async () => {
+  await t.test('a click puts a note in the row and on the key it is in, and the next one is as long as the box says, not as the last', async () => {
     await click(60, 100);
     let s = await now();
     assert.deepEqual(keysOf(s), [[0, 60, STEP]]);
@@ -49,7 +49,7 @@ test('Compose in the real app', async (t) => {
     await page.keyboard.press('Shift+ArrowDown');
     await click(61, 2 * STEP + 10);
     s = await now();
-    assert.deepEqual(keysOf(s), [[0, 60, STEP * 2], [STEP * 2, 61, STEP * 2]]);
+    assert.deepEqual(keysOf(s), [[0, 60, STEP * 2], [STEP * 2, 61, STEP]], 'one row, as Length is 1 (John, 2026-12-05: a click fills one box)');
     assert.equal(s.at.low[1], 48, 'the lane does not move when its notes change');
     await page.keyboard.press('Control+Z');
     assert.deepEqual(keysOf(await now()), [[0, 60, STEP * 2]]);
@@ -323,6 +323,60 @@ test('Compose in the real app', async (t) => {
     assert.ok(await page.evaluate(() => window.WaveApp.wideLane().places.has(110)));
     for (const key of ['End', 'ArrowDown']) await page.keyboard.press(key);
     assert.equal((await now()).at.tick, 4 * BAR - STEP);
+  });
+
+  await t.test('the box in the bar: a new note\'s length on a synth, and in a drum kit how many rows apart a click puts hits', async () => {
+    await fresh();
+    const box = '#new-note-rows', label = () => page.evaluate(() => document.getElementById('new-note').firstChild.nodeValue.trim());
+    const type = async (text) => { await page.fill(box, ''); await page.focus(box); await page.keyboard.type(text); await page.keyboard.press('Enter'); };
+    assert.deepEqual([await label(), await page.inputValue(box)], ['Length', '1']);
+    await click(60, 0);
+    assert.deepEqual(keysOf(await now()), [[0, 60, STEP]], 'one row to start with');
+    await type('10');
+    await click(64, 0);
+    assert.deepEqual(keysOf(await now()).map(([, key, length]) => [key, length]), [[60, STEP], [64, 10 * STEP]]);
+    // Dragging the end of a note changes only that note.
+    await drag([60, STEP - 20], [60, 5 * STEP - 20]);
+    await click(67, 0);
+    let s = await now();
+    assert.deepEqual([s.notes.map((n) => n.length), await page.inputValue(box)], [[5 * STEP, 10 * STEP, 10 * STEP], '10']);
+    // Insert at the cursor uses it too.
+    await page.focus('#grid');
+    await page.keyboard.press('Escape'); // lets go of the new note, so that the arrows move the cursor
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Insert');
+    s = await now();
+    assert.deepEqual([s.notes.length, s.notes.at(-1).key, s.notes.at(-1).length], [4, 69, 10 * STEP], 'with Insert');
+    // A drum kit has its own number, and a click there puts hits so many rows apart.
+    await page.click('#btn-add-drums');
+    assert.deepEqual([await label(), await page.inputValue(box)], ['Every', '0']);
+    await click(2, 0);
+    assert.deepEqual((await now()).notes.map((n) => n.start), [0], '0 is one hit');
+    await type('16');
+    let before = (await now()).undo;
+    await click(3, 4 * STEP);
+    s = await now();
+    const hitsOf = (state) => state.notes.filter((n) => n.key === 3).map((n) => n.start), length = await page.evaluate(() => window.WaveApp.length());
+    const every = Array.from({ length: Math.ceil((length - 4 * STEP) / (16 * STEP)) }, (_, i) => (4 + 16 * i) * STEP);
+    assert.deepEqual(hitsOf(s), every, 'every 16 rows from the click to the end');
+    assert.equal(s.undo, before + 1, 'one undo step');
+    await page.keyboard.press('Control+Z');
+    // Dragged at once, they all move.
+    before = (await now()).undo;
+    await drag([3, 4 * STEP + 20], [3, 5 * STEP + 20]);
+    s = await now();
+    assert.deepEqual([hitsOf(s), s.undo], [every.map((t) => t + STEP), before + 1], 'a drag in the same press moves them all, in the same step');
+    await page.keyboard.press('Control+Z');
+    assert.deepEqual((await now()).notes.map((n) => n.start), [0]);
+    // What is typed goes to the kind of track that was chosen when typing began.
+    await page.fill(box, '');
+    await page.focus(box);
+    await page.keyboard.type('3');
+    await page.click('#track-list li:first-child .pick');
+    assert.deepEqual([await label(), await page.inputValue(box)], ['Length', '10'], 'the synth keeps its own');
+    await page.click('#track-list li:nth-child(2) .pick');
+    assert.equal(await page.inputValue(box), '3', 'the kit got what was typed there');
   });
 
   await t.test('in the lists, patterns are moved and deleted, and so are tracks, with the buttons, the keys and a drag', async () => {
