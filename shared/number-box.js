@@ -8,7 +8,8 @@
 // A box takes digits, one point, and a minus first when its min is below zero
 // (or it has none); a comma typed or pasted becomes a point; anything else is
 // refused. Up and down step it by its step (Shift: ten steps) within its min
-// and max, as a number box did. The rules are pure (tested in node); attach()
+// and max, as a number box did, and so do arrow buttons beside it (data-step,
+// data-box; John, 2026-12-05). The rules are pure (tested in node); attach()
 // puts them on a page, and runs by itself when this file loads in one.
 (function (root) {
   'use strict';
@@ -59,7 +60,24 @@
 
   // Puts the rules on the number boxes of `doc` (all of them, also ones added later).
   function attach(doc) {
-    const fire = (el) => el.dispatchEvent(new (doc.defaultView || root).Event('input', { bubbles: true }));
+    const fire = (el, type = 'input') => el.dispatchEvent(new (doc.defaultView || root).Event(type, { bubbles: true }));
+    // Steps a box as Up (`dir` 1) and Down (-1) do, and says so: `input`, as typing does, and then `step`, for a page that
+    // uses a box's number as soon as it is stepped (Wave's Compose).
+    const step = (el, dir, times) => {
+      el.value = stepped(el.value, dir, { min: el.getAttribute('min'), max: el.getAttribute('max'), step: el.getAttribute('step'), times });
+      el.setSelectionRange(el.value.length, el.value.length); // the caret at the end, as in a number box
+      fire(el);
+      fire(el, 'step');
+    };
+    // Arrows beside a box: a button with data-step="1" (or "-1") and data-box="<the box's id>". A click steps the box as Up
+    // and Down do (with Shift ten steps), and the button takes no focus, so the keys stay where they were.
+    const arrowOf = (target) => (target && target.closest ? target.closest('button[data-step][data-box]') : null);
+    doc.addEventListener('pointerdown', (ev) => { if (arrowOf(ev.target)) ev.preventDefault(); }, true);
+    doc.addEventListener('click', (ev) => {
+      const arrow = arrowOf(ev.target), box = arrow && doc.getElementById(arrow.dataset.box);
+      if (!is(box)) return;
+      step(box, Number(arrow.dataset.step) < 0 ? -1 : 1, ev.shiftKey ? 10 : 1);
+    });
     doc.addEventListener('beforeinput', (ev) => {
       const el = ev.target;
       if (!is(el) || !String(ev.inputType || '').startsWith('insert')) return;
@@ -82,11 +100,7 @@
       if (!is(el) || ev.defaultPrevented || ev.ctrlKey || ev.altKey || ev.metaKey) return;
       if (ev.key !== 'ArrowUp' && ev.key !== 'ArrowDown') return;
       ev.preventDefault();
-      el.value = stepped(el.value, ev.key === 'ArrowUp' ? 1 : -1, {
-        min: el.getAttribute('min'), max: el.getAttribute('max'), step: el.getAttribute('step'), times: ev.shiftKey ? 10 : 1,
-      });
-      el.setSelectionRange(el.value.length, el.value.length); // the caret at the end, as in a number box
-      fire(el);
+      step(el, ev.key === 'ArrowUp' ? 1 : -1, ev.shiftKey ? 10 : 1);
     }, true);
   }
 
