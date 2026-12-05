@@ -1,0 +1,206 @@
+// SFZ instruments, as rules: what a .sfz file says, and one as a preset for a sampler (presets.js) with the WAV files it needs,
+// as a SoundFont's instrument is (soundfont.js). A folder of them is opened as a SoundFont is: each .sfz is an instrument. No
+// browser APIs.
+//
+// The format: text with headers (<control>, <global>, <master>, <group>, <region>) and settings after them (name=value). A
+// region is a recording for some keys and strengths, and has what the headers above it say, unless it says otherwise.
+(function (root) {
+  'use strict';
+
+  const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
+  const { RANGES } = need('EngineSong', './engine/song.js');
+  const { readInstrument, LONGEST_NAME } = need('WaveSong', './song.js');
+  const { ofText } = need('WaveFingerprint', './fingerprint.js');
+
+  const MOST_TEXT = 4 * 1024 * 1024; // bytes of a .sfz that are read
+  const MOST_READ = 64 * 1024 * 1024; // bytes of all the .sfz in a folder that are read, also those that are left out
+  const MOST_FILES = 2000; // .sfz in a folder that are read
+  const MOST_REGIONS = 20000; // of a file
+  const MOST_SETTINGS = 200; // of a header
+  const USUAL_STRENGTH = 100; // of 127: the regions for this are used, since a sampler here has one sound for each key
+  const LEVELS = ['control', 'global', 'master', 'group']; // the headers that what comes after has, in order
+  const NOTES = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
+
+  const clamp = (x, [lowest, highest]) => Math.min(highest, Math.max(lowest, x));
+  const isSfz = (name) => /\.sfz$/i.test(name);
+
+  // ---------- reading a file
+
+  // A key, as a number or a note (c4 is 60, c#4 and db4 are 61), or NaN.
+  function keyOf(value) {
+    if (/^\d+$/.test(value)) return Number(value);
+    const note = /^([a-g])(#|b)?(-?\d+)$/i.exec(value);
+    return note ? NOTES[note[1].toLowerCase()] + (note[2] === '#' ? 1 : note[2] ? -1 : 0) + 12 * (Number(note[3]) + 1) : NaN;
+  }
+
+  // A file's regions: [{ settings (a Map of the region's own and what the headers above it say), path }], and whether it has
+  // key switches (one key changes what the others play). Throws a sentence when there are too many.
+  function parse(text) {
+    const plain = text.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/.*$/gm, '').replace(/^\s*#.*$/gm, '');
+    const heads = Object.fromEntries(LEVELS.map((level) => [level, new Map()])), regions = [];
+    let now = null, switches = false;
+    // A header, or a setting, whose value goes on to the next one or the end of the line (a file name can have spaces).
+    const token = /<(\w+)>|(?<=^|[\s>])([A-Za-z0-9_]+)=([^\r\n]*?)(?=\s+[A-Za-z0-9_]+=|\s*<\w+>|[ \t]*(?:[\r\n]|$))/gm;
+    for (const [, header, name, value] of plain.matchAll(token)) {
+      if (header) {
+        const level = header.toLowerCase();
+        if (level === 'region') {
+          if (regions.length >= MOST_REGIONS) throw new Error('it has too many parts.');
+          now = new Map([...LEVELS.flatMap((one) => [...heads[one]])]);
+          regions.push(now);
+        } else if (LEVELS.includes(level)) {
+          // A header begins again what it says, and what the headers under it say (<control> is beside the others).
+          for (const one of level === 'control' ? [level] : LEVELS.slice(LEVELS.indexOf(level))) heads[one] = new Map();
+          now = heads[level];
+        } else now = null; // one that Wave does not use, as <curve> and <effect>
+        continue;
+      }
+      if (/^sw_/i.test(name)) switches = true;
+      if (now && now.size < MOST_SETTINGS) now.set(name.toLowerCase(), value.trim());
+    }
+    return { regions, switches };
+  }
+
+  // Where a region's recording is in the folder, as parts of a path ('Strings/Violin/a.wav' is ['Strings', 'Violin', 'a.wav']),
+  // or null when it is outside it or is none (*sine and the like are made by other samplers).
+  function pathOf(settings) {
+    const sample = settings.get('sample');
+    if (!sample || sample.startsWith('*')) return null;
+    const whole = (settings.get('default_path') || '') + sample;
+    if (/^([a-z]:|[\\/])/i.test(whole)) return null;
+    const parts = [];
+    for (const part of whole.split(/[\\/]+/)) {
+      if (part === '..') {
+        if (!parts.length) return null;
+        parts.pop();
+      } else if (part && part !== '.') parts.push(part);
+    }
+    return parts.length ? parts : null;
+  }
+
+  // ---------- an instrument as a preset for a sampler
+
+  // A region as what plays a key: { keys, strengths, path, root, cents, scale, loudness, value (a setting as a number, or what it
+  // is when there is none) }, or null when it is not played by a key, or not at first (a release, another take of a round robin).
+  function partOf(settings) {
+    const number = (name, usual) => (settings.has(name) && Number.isFinite(Number(settings.get(name))) ? Number(settings.get(name)) : usual);
+    const offset = number('note_offset', 0) + 12 * number('octave_offset', 0);
+    const key = (name, usual) => (settings.has(name) ? keyOf(settings.get(name)) + offset : usual);
+    const one = key('key', NaN), keys = [key('lokey', Number.isNaN(one) ? 0 : one), key('hikey', Number.isNaN(one) ? 127 : one)];
+    const strengths = [number('lovel', 0), number('hivel', 127)], path = pathOf(settings), trigger = (settings.get('trigger') || 'attack').toLowerCase();
+    if (!path || (settings.has('key') && Number.isNaN(one)) || keys.some(Number.isNaN) || keys[0] > keys[1] || keys[0] > 127 || keys[1] < 0 || strengths[0] > strengths[1] || (trigger !== 'attack' && trigger !== 'first')) return null;
+    // Of the takes that go round, the first; of those picked at random, the one for 0.
+    if (number('seq_length', 1) > 1 && number('seq_position', 1) !== 1) return null;
+    if (number('lorand', 0) > 0 || number('hirand', 1) <= 0) return null;
+    const root1 = key('pitch_keycenter', Number.isNaN(one) ? 60 : one);
+    return {
+      keys: [clamp(keys[0], [0, 127]), clamp(keys[1], [0, 127])], strengths, path, root: Number.isNaN(root1) ? 60 : root1,
+      cents: number('tune', 0) + 100 * number('transpose', 0), scale: number('pitch_keytrack', 100), loudness: 10 ** (clamp(number('volume', 0), [-144, 48]) / 20), value: number,
+    };
+  }
+
+  // What plays a key: of the regions for it, those for a note of usual strength (or else the nearest one), and of them the loudest.
+  function playedBy(parts, key) {
+    const there = parts.filter(({ keys }) => key >= keys[0] && key <= keys[1]), off = ({ strengths: [low, high] }) => Math.max(0, low - USUAL_STRENGTH, USUAL_STRENGTH - high);
+    if (!there.length) return null;
+    const nearest = Math.min(...there.map(off));
+    return there.filter((part) => off(part) === nearest).reduce((a, b) => (b.loudness > a.loudness ? b : a));
+  }
+
+  // Which note a key's sound is played as it is: { root, tune }. With another scale than 100 each key has its own.
+  function tuned({ root: root1, cents, scale }, key) {
+    const exact = scale === 100 ? root1 - cents / 100 : key - ((key - root1) * scale + cents) / 100;
+    const whole = clamp(Math.round(exact), RANGES.zone.root);
+    return { root: whole, tune: clamp((whole - exact) * 100, RANGES.zone.tune) };
+  }
+
+  // The volume's envelope (seconds, and the sustain in percent there). There is no hold here, so it is a part of the decay.
+  function envelope(number, { attack, decay, release }) {
+    return {
+      attack: clamp(number('ampeg_attack', 0), attack), decay: clamp(number('ampeg_hold', 0) + number('ampeg_decay', 0), decay),
+      sustain: clamp(number('ampeg_sustain', 100) / 100, [0, 1]), release: clamp(number('ampeg_release', 0), release),
+    };
+  }
+
+  const nameOf = (path) => path[path.length - 1].slice(0, LONGEST_NAME);
+
+  // One .sfz as a preset for a sampler, whose sounds are numbered from 1, and the sounds: { instrument, sounds: [{ name, path }] }.
+  // Throws a sentence when it cannot be played, also why it could not be read (`why`, from folder()).
+  function instrument({ regions, why }) {
+    if (why) throw new Error(why);
+    const parts = regions.map(partOf).filter(Boolean), runs = [];
+    for (let key = 0; key <= 127; key++) {
+      const played = playedBy(parts, key), last = runs[runs.length - 1];
+      if (last && last.high === key - 1 && played === last.played && played.scale === 100) last.high = key;
+      else if (played) runs.push({ low: key, high: key, played });
+    }
+    if (!runs.length) throw new Error('there is nothing in it that Wave can play.'); // (there are never more than a sampler has room for: one for each key)
+    const sounds = [], numbers = new Map(), loudest = Math.max(...runs.map(({ played }) => played.loudness));
+    const number = ({ path }) => {
+      const which = path.join('/');
+      if (!numbers.has(which)) {
+        sounds.push({ name: nameOf(path), path });
+        numbers.set(which, sounds.length);
+      }
+      return numbers.get(which);
+    };
+    const zones = runs.map(({ low, high, played }) => ({ sound: number(played), low, high, ...tuned(played, low), level: played.loudness / loudest, loop: { on: false } }));
+    // The rest is the same for all the keys in a sampler: as it is at the middle C, or at the key nearest to it.
+    const near = runs.reduce((best, run) => (Math.max(0, run.low - 60, 60 - run.high) < Math.max(0, best.low - 60, 60 - best.high) ? run : best));
+    const ranges = RANGES.sampler, open = { type: 'low', cutoff: ranges.filter.cutoff[1], keyTrack: 0, envelope: 0, resonance: 0 };
+    const sampler = { zones, filter: open, volumeEnvelope: envelope(near.played.value, ranges.volumeEnvelope), filterEnvelope: { attack: 0, decay: 0, sustain: 1, release: 0 } };
+    return { instrument: { ...readInstrument('sampler', { sampler }), effects: [] }, sounds };
+  }
+
+  // ---------- a folder
+
+  // The .sfz files of a folder that are read, by their names: those there is room for, in order.
+  function toRead(names) {
+    return names.filter(isSfz).sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base', numeric: true })).slice(0, MOST_FILES);
+  }
+
+  // The instruments in a folder, from [{ name (of its .sfz), text, or null and why it could not be read }]: { name, print
+  // (what tells it from others, whatever it is called), presets: [{ index, name, bank, program }] as a SoundFont has them, files
+  // (what instrument() needs), switches (how many have key switches and are left out: a sampler here cannot switch), read (how
+  // many were read), total (.sfz files there are) }. Throws a sentence when there is nothing to use.
+  function folder(name, files, total = files.length) {
+    if (!total) throw new Error('there is no .sfz file in it. Choose the folder that they are in.');
+    const kept = [];
+    let switches = 0;
+    for (const { name: file, text, why } of files) {
+      let parsed;
+      try {
+        parsed = text === null ? { regions: [], switches: false, why } : parse(text);
+      } catch (err) {
+        parsed = { regions: [], switches: false, why: err.message }; // it is said when one loads it
+      }
+      if (parsed.switches) switches++;
+      else kept.push({ name: file.replace(/\.sfz$/i, '').slice(0, LONGEST_NAME) || file, parsed });
+    }
+    if (!kept.length) throw new Error('all its .sfz files have key switches, and a sampler in Wave cannot switch between sounds.');
+    const presets = kept.map((one, index) => ({ index, name: one.name, bank: 0, program: index }));
+    return { name, print: ofText(files.map((one) => one.name + '\n' + one.text).join('\n')), presets, files: kept.map(({ parsed }) => parsed), switches, read: files.length, total };
+  }
+
+  // The same from what is in the folder (`names`), whose .sfz are read with `read(name, length)` (at most so many of its bytes),
+  // as many as there is room for.
+  async function readFolder(name, names, read) {
+    const all = names.filter(isSfz), files = [];
+    let bytes = 0;
+    for (const file of toRead(all)) {
+      if (bytes > MOST_READ) break;
+      try {
+        const got = await read(file, MOST_TEXT + 1);
+        bytes += got.length;
+        files.push(got.length > MOST_TEXT ? { name: file, text: null, why: 'it is too long.' } : { name: file, text: new TextDecoder().decode(got) });
+      } catch (err) {
+        files.push({ name: file, text: null, why: 'it cannot be read: ' + err.message });
+      }
+    }
+    return folder(name, files, all.length);
+  }
+
+  const api = { MOST_TEXT, MOST_READ, MOST_FILES, keyOf, parse, pathOf, instrument, toRead, folder, readFolder };
+  root.WaveSfz = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

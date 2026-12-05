@@ -1,0 +1,136 @@
+'use strict';
+// SFZ instruments: what a .sfz says, and one as a preset for a sampler, as a SoundFont's instrument is (soundfont.test.js).
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const Sfz = require('../src/sfz.js');
+const Presets = require('../src/presets.js');
+const { MOST } = require('../src/engine/song.js');
+
+const zonesOf = (made) => made.instrument.sampler.zones.map(({ sound, low, high, root, tune, level }) => [sound, low, high, root, Math.round(tune), Math.round(level * 1000) / 1000]);
+const of = (text) => Sfz.instrument(Sfz.parse(text));
+
+test('a key is a number or a note, where c4 is 60', () => {
+  assert.deepEqual(['60', 'c4', 'C#4', 'db4', 'a-1', 'g9', 'b3', 'h4', '', '4c', '60.5'].map(Sfz.keyOf), [60, 60, 61, 61, 9, 127, 59, NaN, NaN, NaN, NaN]);
+});
+
+test('a region has what the headers above it say, unless it says otherwise', () => {
+  const text = [
+    '// a comment', '<control>', 'default_path=Strings\\Violin\\', '', '<global> ampeg_release=0.8 volume=-3 /* a', 'longer comment */',
+    '<group> lovel=0 hivel=64', '<region> sample=Vln A2 soft.wav lokey=56 hikey=57 pitch_keycenter=57', '<region>sample=Vln B2.wav key=59 volume=2',
+    '<group>', '<curve> volume=12', '<region> sample=Vln C3.wav key=c4\r', '#define $X 1',
+  ].join('\r\n');
+  const { regions, switches } = Sfz.parse(text), plain = regions.map((one) => Object.fromEntries(one));
+  assert.equal(switches, false);
+  assert.deepEqual(plain, [
+    { default_path: 'Strings\\Violin\\', ampeg_release: '0.8', volume: '-3', lovel: '0', hivel: '64', sample: 'Vln A2 soft.wav', lokey: '56', hikey: '57', pitch_keycenter: '57' },
+    { default_path: 'Strings\\Violin\\', ampeg_release: '0.8', volume: '2', lovel: '0', hivel: '64', sample: 'Vln B2.wav', key: '59' },
+    { default_path: 'Strings\\Violin\\', ampeg_release: '0.8', volume: '-3', sample: 'Vln C3.wav', key: 'c4' }, // a new <group>, and <curve> is not Wave's
+  ]);
+});
+
+test('<control> is beside the others, and each header begins again what it and those under it say', () => {
+  const text = '<control> default_path=a/ <global> volume=1 <group> tune=5 <region> sample=1.wav <control> default_path=b/ <region> sample=2.wav <global> <region> sample=3.wav';
+  assert.deepEqual(Sfz.parse(text).regions.map((one) => Object.fromEntries(one)), [
+    { default_path: 'a/', volume: '1', tune: '5', sample: '1.wav' },
+    { default_path: 'b/', volume: '1', tune: '5', sample: '2.wav' },
+    { default_path: 'b/', sample: '3.wav' },
+  ]);
+});
+
+test('key switches are seen, and a file with too many regions is refused', () => {
+  assert.equal(Sfz.parse('<group> sw_lokey=c2 sw_hikey=d2 sw_last=c2 <region> sample=a.wav').switches, true);
+  assert.equal(Sfz.parse('<region> sample=a.wav').regions.length, 1);
+  assert.throws(() => Sfz.parse('<region> sample=a.wav\n'.repeat(20001)), /too many parts/);
+});
+
+test('a recording is in the folder, or it is none', () => {
+  const at = (sample, path = '') => Sfz.pathOf(new Map([['sample', sample], ['default_path', path]]));
+  assert.deepEqual(at('a.wav', 'Strings\\Violin Section\\susVib\\'), ['Strings', 'Violin Section', 'susVib', 'a.wav']);
+  assert.deepEqual(at('../Viola/./b.wav', 'Strings/Violin/'), ['Strings', 'Viola', 'b.wav']);
+  assert.deepEqual([at('../a.wav'), at('x/../../a.wav'), at('C:\\a.wav'), at('/a.wav'), at('\\\\pc\\a.wav'), at('*sine'), at('')], [null, null, null, null, null, null, null]);
+});
+
+test('each key plays the region for a note of usual strength, the first take of a round robin, and never a release', () => {
+  const made = of([
+    '<global> ampeg_release=0.5',
+    '<group> lovel=0 hivel=62', '<region> sample=soft A2.wav lokey=56 hikey=58 pitch_keycenter=57',
+    '<group> lovel=63 hivel=127 seq_length=2', '<region> sample=loud A2 1.wav lokey=56 hikey=58 pitch_keycenter=57 seq_position=1', '<region> sample=loud A2 2.wav lokey=56 hikey=58 pitch_keycenter=57 seq_position=2',
+    '<group> lovel=63 hivel=127', '<region> sample=C3 1.wav lokey=59 hikey=61 pitch_keycenter=60 lorand=0 hirand=0.5', '<region> sample=C3 2.wav lokey=59 hikey=61 pitch_keycenter=60 lorand=0.5 hirand=1',
+    '<region> sample=noise.wav lokey=56 hikey=61 trigger=release volume=12',
+    // Only for soft notes: then the nearest strength is used.
+    '<group>', '<region> sample=E3.wav lokey=62 hikey=64 pitch_keycenter=64 hivel=40',
+  ].join('\n'));
+  assert.deepEqual(made.sounds, [{ name: 'loud A2 1.wav', path: ['loud A2 1.wav'] }, { name: 'C3 1.wav', path: ['C3 1.wav'] }, { name: 'E3.wav', path: ['E3.wav'] }]);
+  assert.deepEqual(zonesOf(made), [[1, 56, 58, 57, 0, 1], [2, 59, 61, 60, 0, 1], [3, 62, 64, 64, 0, 1]]);
+  assert.equal(made.instrument.sampler.volumeEnvelope.release, 0.5);
+});
+
+test('the levels are beside the loudest, the tuning is in the zones, and the envelope is as at the middle C', () => {
+  const made = of([
+    '<region> sample=a.wav lokey=40 hikey=50 pitch_keycenter=45 volume=-6 tune=-30 ampeg_attack=1',
+    '<region> sample=b.wav lokey=58 hikey=63 pitch_keycenter=60 volume=0 transpose=1 ampeg_attack=0.25 ampeg_hold=0.5 ampeg_decay=1 ampeg_sustain=50 ampeg_release=2',
+    '<region> sample=a.wav lokey=70 hikey=70 pitch_keycenter=70 volume=-12',
+  ].join('\n'));
+  assert.deepEqual(made.sounds.map(({ name }) => name), ['a.wav', 'b.wav'], 'one sound for each recording');
+  // 30 cents down is played as 45.3 would be: from 45, 30 cents down. One up is played as 59 would be.
+  assert.deepEqual(zonesOf(made), [[1, 40, 50, 45, -30, 0.501], [2, 58, 63, 59, 0, 1], [1, 70, 70, 70, 0, 0.251]]);
+  assert.deepEqual(made.instrument.sampler.volumeEnvelope, { attack: 0.25, decay: 1.5, sustain: 0.5, release: 2 });
+  assert.equal(made.instrument.sampler.filter.cutoff, 20000, 'the filter is open');
+});
+
+test('a recording that does not follow the key is a zone for each key, as it is', () => {
+  const made = of('<region> sample=hit.wav lokey=36 hikey=38 pitch_keycenter=36 pitch_keytrack=0');
+  assert.deepEqual(zonesOf(made), [[1, 36, 36, 36, 0, 1], [1, 37, 37, 37, 0, 1], [1, 38, 38, 38, 0, 1]]);
+});
+
+test('one that cannot be played says why', () => {
+  assert.throws(() => of(''), /there is nothing in it that Wave can play/);
+  assert.throws(() => of('<region> sample=../outside.wav key=60 <region> sample=*sine key=61 <region> sample=a.wav key=x'), /there is nothing in it that Wave can play/);
+  assert.throws(() => of('<region> sample=a.wav lokey=128 hikey=130 <region> sample=b.wav lokey=-5 hikey=-1'), /there is nothing in it that Wave can play/, 'no key plays them');
+  // Each key with a sound of its own is as many zones as a sampler can have, so there are never too many.
+  assert.ok(MOST.zones >= 128);
+  const many = Array.from({ length: 128 }, (_, i) => '<region> sample=' + (i % 2) + '.wav key=' + i).join('\n');
+  assert.equal(zonesOf(of(many)).length, MOST.zones);
+});
+
+test('a folder: its .sfz files in order, the ones with key switches left out, and known by what is in them', () => {
+  assert.deepEqual(Sfz.toRead(['b.sfz', 'a.wav', 'Violin 10.sfz', 'Violin 9.SFZ', 'A.sfz', 'notes.txt']), ['A.sfz', 'b.sfz', 'Violin 9.SFZ', 'Violin 10.sfz']);
+  const many = Sfz.toRead(Array.from({ length: Sfz.MOST_FILES + 5 }, (_, i) => 'x' + (Sfz.MOST_FILES + 4 - i) + '.sfz'));
+  assert.deepEqual([many.length, many[0], many[many.length - 1]], [Sfz.MOST_FILES, 'x0.sfz', 'x' + (Sfz.MOST_FILES - 1) + '.sfz'], 'the first ones in order, and no more');
+  const files = [
+    { name: 'Cello.sfz', text: '<region> sample=a.wav' }, { name: 'Cello-KS.sfz', text: '<group> sw_last=c2 <region> sample=a.wav' },
+    { name: 'Odd.sfz', text: '<region> sample=a.wav\n'.repeat(20001) }, { name: 'Long.sfz', text: null, why: 'it is too long.' },
+  ];
+  const found = Sfz.folder('VSCO', files, 6);
+  assert.deepEqual([found.name, found.presets.map(({ name, bank, program }) => [name, bank, program]), found.switches, found.read, found.total], ['VSCO', [['Cello', 0, 0], ['Odd', 0, 1], ['Long', 0, 2]], 1, 4, 6]);
+  // What is wrong is said when one loads it.
+  assert.deepEqual([1, 2].map((i) => { try { Sfz.instrument(found.files[i]); } catch (err) { return err.message; } return ''; }), ['it has too many parts.', 'it is too long.']);
+  assert.equal(Sfz.folder('Another name', files).print, found.print);
+  assert.notEqual(Sfz.folder('VSCO', [{ ...files[0], text: '<region> sample=b.wav' }]).print, found.print);
+  assert.throws(() => Sfz.folder('Empty', []), /there is no \.sfz file in it/);
+  assert.throws(() => Sfz.folder('Switches', [files[1]]), /all its \.sfz files have key switches/);
+});
+
+test('a folder is read as far as there is room: what is read counts, also what is too long or cannot be used', async () => {
+  const asked = [], sizes = { 'a.sfz': 10, 'b.sfz': Sfz.MOST_TEXT + 1, 'c.sfz': -1 };
+  const read = async (name, length) => {
+    asked.push([name, length]);
+    if (sizes[name] < 0) throw new Error('c.sfz is not there any more');
+    return new TextEncoder().encode('<region> sample=x.wav'.padEnd(sizes[name] || Sfz.MOST_TEXT, ' ')).subarray(0, length);
+  };
+  const names = ['notes.txt', 'c.sfz', 'b.sfz', 'a.sfz', ...Array.from({ length: 30 }, (_, i) => 'z' + String(i).padStart(2, '0') + '.sfz')];
+  const found = await Sfz.readFolder('Big', names, read);
+  assert.deepEqual(asked.slice(0, 3), [['a.sfz', Sfz.MOST_TEXT + 1], ['b.sfz', Sfz.MOST_TEXT + 1], ['c.sfz', Sfz.MOST_TEXT + 1]], 'in order, and never more than one may have');
+  // 4 MB each: a, b and 15 of the others are read, and then no more.
+  assert.equal(Sfz.MOST_READ / Sfz.MOST_TEXT, 16);
+  assert.deepEqual([found.read, found.total, found.presets.length, asked.length], [18, 33, 18, 18]);
+  const why = (i) => { try { Sfz.instrument(found.files[i]); return ''; } catch (err) { return err.message; } };
+  assert.deepEqual([why(0), why(1), why(2)], ['', 'it is too long.', 'it cannot be read: c.sfz is not there any more']);
+});
+
+test('in the list of presets they are a sampler\'s, under the folder\'s name', () => {
+  const found = { ...Sfz.folder('VSCO', [{ name: 'Cello.sfz', text: '<region> sample=a.wav' }]), file: 'VSCO', sfz: true };
+  const listed = Presets.list('sampler', [], '', found);
+  assert.deepEqual(listed[0], { id: Presets.ofFont(found.print, 0), name: 'Cello', group: 'SFZ: VSCO', mine: false, index: 0, note: '' });
+  assert.equal(Presets.list('drums', [], '', found).filter(({ index }) => index !== undefined).length, 0);
+});

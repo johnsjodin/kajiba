@@ -1,4 +1,4 @@
-// WAV helpers: 16-bit PCM encoding and reading the sample rate from a header.
+// WAV helpers: 16-bit PCM encoding, and reading the sample rate and where the sound is from a header.
 (function (root) {
   'use strict';
 
@@ -78,7 +78,41 @@
     return null;
   }
 
-  const api = { floatToInt16, isSame, encodeWav, wavSampleRate, openBytes };
+  // Where the sound of a WAV file is, read with `read(from, length)` (which gives fewer bytes where the file ends), without
+  // reading the sound: { rate, channels, bits, dataAt, dataLength, bytes (that it needs when it is open), end (of what is read
+  // to open it) }. Any kind of WAV the browser can open: what is in its sound is not looked at. Throws a sentence.
+  const MOST_CHUNKS = 100;
+  async function layoutOf(read) {
+    const look = async (from, length) => {
+      const bytes = await read(from, length);
+      return bytes.length < length ? null : new DataView(bytes.buffer, bytes.byteOffset, length);
+    };
+    const tag = (v, off) => String.fromCharCode(v.getUint8(off), v.getUint8(off + 1), v.getUint8(off + 2), v.getUint8(off + 3));
+    const head = await look(0, 12);
+    if (!head || tag(head, 0) !== 'RIFF' || tag(head, 8) !== 'WAVE') throw new Error('it is not a WAV file.');
+    let format = null;
+    for (let at = 12, n = 0; n < MOST_CHUNKS; n++) {
+      const chunk = await look(at, 8);
+      if (!chunk) break;
+      const id = tag(chunk, 0), size = chunk.getUint32(4, true);
+      if (id === 'fmt ') {
+        const v = size >= 16 ? await look(at + 8, 16) : null;
+        if (!v) throw new Error('its header is not whole.');
+        format = { channels: v.getUint16(2, true), rate: v.getUint32(4, true), bits: v.getUint16(14, true) };
+      } else if (id === 'data') {
+        if (!format || !format.channels || !format.bits || !format.rate) throw new Error('it does not say what its sound is like.');
+        // Then the bytes of its sound are never more than it needs when it is open, which is what there must be room for.
+        if (format.bits > 32) throw new Error('its sound has ' + format.bits + ' bits to a sample, and Wave reads at most 32.');
+        const frame = format.channels * Math.ceil(format.bits / 8), frames = Math.floor(size / frame);
+        if (!frames) throw new Error('there is no sound in it.');
+        return { ...format, dataAt: at + 8, dataLength: frames * frame, bytes: 4 * frames * format.channels, end: at + 8 + frames * frame };
+      }
+      at += 8 + size + (size & 1);
+    }
+    throw new Error('there is no sound in it.');
+  }
+
+  const api = { floatToInt16, isSame, encodeWav, wavSampleRate, openBytes, layoutOf };
   root.WAV = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -96,21 +96,27 @@ function register() {
   const FIRST_FOLDERS = { soundfonts: () => path.join(app.getPath('music'), 'SoundFonts') };
   // Without waiting here: a folder on a network that cannot be reached can take long to answer, and every window waits for this process.
   const isDir = (dir) => fs.promises.stat(dir).then((stat) => stat.isDirectory(), () => false);
+  const kindOf = ({ remember: kind }) => (Object.prototype.hasOwnProperty.call(FIRST_FOLDERS, kind) ? kind : null);
+  const startIn = async (kind, given) => (kind ? Settings.folderFor(settings.folders, kind, FIRST_FOLDERS[kind](), isDir) : given);
+  // The next one opens in the folder that `picked` is in (a file, or a folder that was picked).
+  function keepFolder(kind, picked) {
+    try {
+      if (kind && picked) remember({ folders: Settings.withFolder(settings.folders, kind, picked) });
+    } catch (err) {
+      // where the dialog opens is a convenience too
+    }
+  }
 
   handle('files:open', async (win, options = {}) => {
-    const kind = Object.prototype.hasOwnProperty.call(FIRST_FOLDERS, options.remember) ? options.remember : null;
+    const kind = kindOf(options);
     const result = await dialog.showOpenDialog(win, {
       title: options.title,
-      defaultPath: kind ? await Settings.folderFor(settings.folders, kind, FIRST_FOLDERS[kind](), isDir) : options.defaultPath,
+      defaultPath: await startIn(kind, options.defaultPath),
       filters: options.filters,
       properties: ['openFile'].concat(options.multiple ? ['multiSelections'] : []),
     });
     if (result.canceled) return [];
-    try {
-      if (kind && result.filePaths.length) remember({ folders: Settings.withFolder(settings.folders, kind, result.filePaths[0]) });
-    } catch (err) {
-      // where the dialog opens is a convenience too
-    }
+    keepFolder(kind, result.filePaths[0]);
     return result.filePaths.map((file) => {
       access.grantFile(file);
       // One that is read in parts (files:part) can be larger than what is read whole, and is not what an editor opens.
@@ -156,8 +162,10 @@ function register() {
   });
 
   handle('files:chooseFolder', async (win, options = {}) => {
-    const result = await dialog.showOpenDialog(win, { title: options.title, defaultPath: options.defaultPath, properties: ['openDirectory', 'createDirectory'] });
+    const kind = kindOf(options);
+    const result = await dialog.showOpenDialog(win, { title: options.title, defaultPath: await startIn(kind, options.defaultPath), properties: ['openDirectory', 'createDirectory'] });
     if (result.canceled || !result.filePaths.length) return null;
+    keepFolder(kind, result.filePaths[0]);
     access.grantFolder(result.filePaths[0]);
     return result.filePaths[0];
   });

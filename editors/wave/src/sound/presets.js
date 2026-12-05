@@ -1,6 +1,6 @@
 // Sound's presets: the list to the left, for a synth and a sampler, and the Preset menu, which has the kits too. The
 // rules are in presets.js, and the files are the main process's (main/presets.js).
-/* global WaveApp, WaveFingerprint, WaveParts, WavePresets, WaveProject, WaveSong, WaveSoundFont, WaveSounds, WAV */
+/* global WaveApp, WaveFingerprint, WaveParts, WavePresets, WaveProject, WaveSfz, WaveSong, WaveSoundFont, WaveSounds, WAV */
 (function () {
   'use strict';
 
@@ -21,7 +21,8 @@
   const known = new Map();
   const keyOf = (kind, id) => kind + ' ' + id;
   const used = new Set(); // what has been loaded or saved here: a song from someone else can only name one
-  // The SoundFont that is open, or null: { file (its name), read, and what WaveSoundFont.open() gives }.
+  // The SoundFont that is open, or the folder of SFZ instruments, or null: { file (its name), read, and what
+  // WaveSoundFont.open() gives }, or { file, folder (where it is), sfz: true, and what WaveSfz.folder() gives }.
   let font = null;
   let fontKit = null; // the kit that Open SoundFont picked in a drum track: the menu shows it when it opens next
 
@@ -54,8 +55,9 @@
     return known.get(key);
   }
 
-  // One in the SoundFont, an instrument or a drum kit, with its sounds. (Its tables are in memory already.)
-  const fromFont = (from, kind, index) => (kind === 'drums' ? WaveSoundFont.kit : WaveSoundFont.instrument)(from, index);
+  // One in the SoundFont, an instrument or a drum kit, or one of the folder's SFZ instruments, with its sounds. (Its tables, or
+  // its .sfz, are in memory already.)
+  const fromFont = (from, kind, index) => (from.sfz ? WaveSfz.instrument(from.files[index]) : (kind === 'drums' ? WaveSoundFont.kit : WaveSoundFont.instrument)(from, index));
   // Its instrument, or null when it cannot be played.
   function fontInstrument(kind, index) {
     try {
@@ -145,8 +147,27 @@
         ({ sounds } = found);
         return { instrument: found.instrument, names: sounds.map((one) => one.name), needed: sounds.map((_, i) => i + 1), left: found.left || [] };
       },
-      async sound(n) { return { bytes: WaveSoundFont.bytesOf(sounds[n - 1]), open: () => WaveSoundFont.soundOf(from, from.read, sounds[n - 1]) }; },
+      async sound(n) { return from.sfz ? recording(from, sounds[n - 1]) : { bytes: WaveSoundFont.bytesOf(sounds[n - 1]), open: () => WaveSoundFont.soundOf(from, from.read, sounds[n - 1]) }; },
     };
+  }
+  // A recording of an SFZ instrument, as loadFrom() needs it: its header is read first, and it is opened as Open file opens a WAV.
+  // The file is read in parts.
+  async function recording({ folder }, { path }) {
+    const where = path.join('\\'), file = folder + '\\' + where, read = (from, length) => kajiba.files.part(file, from, length);
+    const unread = (err) => new Error('its recording ' + where + ' cannot be read: ' + err.message);
+    const { bytes: needs, end } = await WAV.layoutOf(read).catch((err) => { throw unread(err); });
+    async function open() {
+      const bytes = new Uint8Array(end);
+      let at = 0;
+      while (at < end) {
+        const got = await read(at, Math.min(WaveSoundFont.PIECE, end - at));
+        if (!got.length) break; // it ends before its header says
+        bytes.set(got, at);
+        at += got.length;
+      }
+      return decode(bytes.subarray(0, at)).catch((err) => { throw unread(err); });
+    }
+    return { bytes: needs, open };
   }
 
   // Its sounds, in order: [{ n, doc, sound (the one it is already, or null) }]. It can be one of the
@@ -243,22 +264,30 @@
       + (presets.length < total ? ' in the first ' + presets.length.toLocaleString('en') + ' of its ' + total.toLocaleString('en') + ' presets' : '') + '. ' + where;
   }
 
-  async function openFont() {
+  // What is in a folder of SFZ instruments that has been opened.
+  function foundInFolder({ file, presets, switches, read, total }) {
+    const many = (n, one) => n.toLocaleString('en') + ' ' + one + (n === 1 ? '' : 's');
+    return file + ' has ' + many(presets.length, 'SFZ instrument') + (read < total ? ' in the first ' + read.toLocaleString('en') + ' of its ' + many(total, '.sfz file') : '')
+      + '. They are first in the list of a sampler\'s presets' + (switches ? '. ' + many(switches, 'other') + ' with key switches ' + (switches === 1 ? 'is' : 'are') + ' left out, since a sampler in Wave cannot switch between sounds' : '');
+  }
+
+  // A SoundFont, or a folder of SFZ instruments: `pick()` asks which, and gives { name, open() } or null, and open() gives what
+  // is in it. It is then in the lists instead of the one before.
+  async function openOne(pick, what, describe) {
     if (state.busy) return;
     App.leaveMenu(menu);
-    let file = null, opened = null, mine = false;
+    let picked = null, opened = null, mine = false;
     try {
-      [file] = await kajiba.files.open({ title: 'Open a SoundFont', filters: [{ name: 'SoundFont', extensions: ['sf2'] }], inParts: true, remember: 'soundfonts' });
-      if (!file) return;
+      picked = await pick();
+      if (!picked) return;
       if (state.busy) throw new Error('something else is being done. Open it again after that.');
       state.busy = mine = true;
       App.updateUi();
-      setStatus('Opening ' + file.name + '...');
-      const { path, name, size } = file, read = (from, length) => kajiba.files.part(path, from, length);
-      opened = { ...await WaveSoundFont.open(read, size), file: name, read };
-      setStatus(foundIn(opened));
+      setStatus('Opening ' + picked.name + '...');
+      opened = await picked.open();
+      setStatus(describe(opened));
     } catch (err) {
-      setStatus('Could not open ' + (file ? file.name : 'the file') + ': ' + err.message, true);
+      setStatus('Could not open ' + (picked ? picked.name : what) + ': ' + err.message, true);
     }
     if (!mine) return;
     state.busy = false;
@@ -277,7 +306,24 @@
       showMenu();
     } else if (!usedMouse()) find.focus(); // there one goes on
   }
+
+  const openFont = () => openOne(async () => {
+    const [file] = await kajiba.files.open({ title: 'Open a SoundFont', filters: [{ name: 'SoundFont', extensions: ['sf2'] }], inParts: true, remember: 'soundfonts' });
+    if (!file) return null;
+    const { path, name, size } = file, read = (from, length) => kajiba.files.part(path, from, length);
+    return { name, open: async () => ({ ...await WaveSoundFont.open(read, size), file: name, read }) };
+  }, 'the file', foundIn);
+
+  // Each .sfz in the folder is read now, as many as there is room for. Their recordings are read when one is loaded.
+  const openSfz = () => openOne(async () => {
+    const dir = await kajiba.files.chooseFolder({ title: 'Open a folder of SFZ instruments', remember: 'soundfonts' });
+    if (!dir) return null;
+    const name = dir.split(/[\\/]/).filter(Boolean).pop() || dir, read = (file, length) => kajiba.files.part(dir + '\\' + file, 0, length);
+    return { name, open: async () => ({ ...await WaveSfz.readFolder(name, await kajiba.files.list(dir), read), file: name, folder: dir, sfz: true }) };
+  }, 'the folder', foundInFolder);
+
   $('btn-font-open').addEventListener('click', openFont);
+  $('btn-sfz-open').addEventListener('click', openSfz);
   $('btn-font-close').addEventListener('click', () => {
     const { file } = font;
     forgetFont();
@@ -512,7 +558,7 @@
     const { kind } = track(), own = deletable(), name = typed(), now = presetOf(track());
     $('kit-presets').hidden = kind !== 'drums';
     showKits();
-    titled(kits, (kits.selectedIndex < 0 ? '' : kits.selectedOptions[0].text + '. ') + 'Wave\'s own drum kits, and yours' + (font ? ', and those in ' + font.file : ''));
+    titled(kits, (kits.selectedIndex < 0 ? '' : kits.selectedOptions[0].text + '. ') + 'Wave\'s own drum kits, and yours' + (font && !font.sfz ? ', and those in ' + font.file : ''));
     const [, called, changed] = $('kit-now').children;
     cutName(called, now ? now.name : 'no preset');
     write(changed, now && isChanged() ? ', changed' : '');
@@ -524,7 +570,11 @@
     for (const id of ['btn-preset-save', 'btn-kit-load', 'btn-preset-as']) $(id).disabled = state.busy;
     gone.disabled = !own || state.busy;
     $('btn-font-open').disabled = (kind !== 'sampler' && kind !== 'drums') || state.busy;
-    $('btn-font-close').disabled = !font || state.busy;
+    $('btn-sfz-open').disabled = kind !== 'sampler' || state.busy;
+    const close = $('btn-font-close'), isFolder = font && font.sfz;
+    close.disabled = !font || state.busy;
+    write(close, isFolder ? 'Close SFZ folder' : 'Close SoundFont');
+    titled(close, isFolder ? 'Take the folder\'s SFZ instruments out of the list. The ones you have loaded stay as they are' : 'Take the SoundFont\'s instruments and kits out of the lists. The ones you have loaded stay as they are');
   }
 
   // It opens with the name of one's own that the track has, to be replaced.
