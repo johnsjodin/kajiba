@@ -562,5 +562,20 @@ test('presets in the real app', async (t) => {
     assert.deepEqual(wide, []);
   });
 
+  await t.test('Shape cannot be picked while a preset of one\'s own is being read, and then says it is no shape', async () => {
+    await open('sampler');
+    await saveAs('Held');
+    await said('Saved Held');
+    await open('sampler');
+    await hold();
+    await row('Held').click();
+    await page.waitForFunction(() => window.AudioEditor.state.busy);
+    assert.equal(await page.isDisabled('#sound-shape'), true);
+    await release();
+    await said('Loaded Held');
+    await now();
+    assert.deepEqual([await page.isDisabled('#sound-shape'), await shown(), await chosen()], [false, ['', 'Choose a shape'], ['Held', '']]);
+  });
+
   await t.test('no page error', () => assert.deepEqual(errors, []));
 });
