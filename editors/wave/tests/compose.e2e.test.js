@@ -329,6 +329,7 @@ test('Compose in the real app', async (t) => {
     await fresh();
     const box = '#new-note-rows', label = () => page.evaluate(() => document.getElementById('new-note').firstChild.nodeValue.trim());
     const type = async (text) => { await page.fill(box, ''); await page.focus(box); await page.keyboard.type(text); await page.keyboard.press('Enter'); };
+    await now();
     assert.deepEqual([await label(), await page.inputValue(box)], ['Length', '1']);
     await click(60, 0);
     assert.deepEqual(keysOf(await now()), [[0, 60, STEP]], 'one row to start with');
@@ -350,6 +351,7 @@ test('Compose in the real app', async (t) => {
     assert.deepEqual([s.notes.length, s.notes.at(-1).key, s.notes.at(-1).length], [4, 69, 10 * STEP], 'with Insert');
     // A drum kit has its own number, and a click there puts hits so many rows apart.
     await page.click('#btn-add-drums');
+    await now(); // the box and its label are written when the page is drawn
     assert.deepEqual([await label(), await page.inputValue(box)], ['Every', '0']);
     await click(2, 0);
     assert.deepEqual((await now()).notes.map((n) => n.start), [0], '0 is one hit');
@@ -374,9 +376,11 @@ test('Compose in the real app', async (t) => {
     await page.focus(box);
     await page.keyboard.type('3');
     await page.click('#track-list li:first-child .pick');
+    await now();
     assert.deepEqual([await label(), await page.inputValue(box)], ['Length', '10'], 'the synth keeps its own');
     await page.click('#track-list li:nth-child(2) .pick');
-    assert.equal(await page.inputValue(box), '3', 'the kit got what was typed there');
+    await now();
+    assert.deepEqual([await label(), await page.inputValue(box)], ['Every', '3'], 'the kit got what was typed there');
   });
 
   await t.test('in the lists, patterns are moved and deleted, and so are tracks, with the buttons, the keys and a drag', async () => {

@@ -62,14 +62,16 @@ const compose = (page, name, mode, kind) => page.evaluate(([long, shown, instrum
 // What is opened in them.
 const OPENED = {
   merge: (page) => page.click('#btn-merge'),
-  // A SoundFont with a long name, and instruments with long names.
+  // A SoundFont with a long name, and instruments and drum kits with long names (a sampler lists the instruments, and a drum
+  // track's Kit the kits).
   async font(page, app) {
     const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-panels-')), 'W'.repeat(80) + '.sf2'), zones = [{ to: 0 }];
-    fs.writeFileSync(file, makeFont({ name: 'W'.repeat(80), presets: Array.from({ length: 300 }, (_, i) => ({ name: 'W'.repeat(20), program: i % 128, bank: i < 200 ? 0 : 128, zones })), instruments: [{ name: 'I', zones }], samples: [{ name: 'a', data: new Float32Array(100) }] }));
+    fs.writeFileSync(file, makeFont({ name: 'W'.repeat(80), presets: Array.from({ length: 400 }, (_, i) => ({ name: 'W'.repeat(20), program: i % 128, bank: i < 300 ? 0 : 128, zones })), instruments: [{ name: 'I', zones }], samples: [{ name: 'a', data: new Float32Array(100) }] }));
     await answerDialogs(app, { paths: [file] });
     await page.keyboard.press('Alt+r');
     await page.click('#btn-font-open');
-    await page.waitForFunction(() => document.querySelectorAll('#preset-list .pick').length > 300);
+    await page.waitForFunction(() => !window.AudioEditor.state.busy && /^W+\.sf2 has/.test(document.getElementById('status').textContent)
+      && (document.querySelectorAll('#preset-list .pick').length > 300 || [...document.querySelectorAll('#kit-preset option')].filter((one) => one.value.startsWith('font:')).length === 100));
     fs.rmSync(path.dirname(file), { recursive: true });
   },
   // As many slices as there can be, of a sound with a long name.
@@ -90,7 +92,7 @@ test('no panel needs scrolling and the header is one row, with each group open i
   t.after(close);
   await sizePage(app, page);
 
-  for (const what of ['bloom', 'cut', 'wave', 'wave compose', 'wave compose drums', 'wave sound synth', 'wave sound sampler', 'wave sound drums', 'wave sound drums chop', 'wave sound sampler font', 'wave compose synth merge', 'wave mix']) {
+  for (const what of ['bloom', 'cut', 'wave', 'wave compose', 'wave compose drums', 'wave sound synth', 'wave sound sampler', 'wave sound drums', 'wave sound drums chop', 'wave sound sampler font', 'wave sound drums font','wave compose synth merge', 'wave mix']) {
     const [editor, mode, kind, more] = what.split(' ');
     await t.test(what, async () => {
       await page.goto('kajiba://app/editors/' + editor + '/index.html');
