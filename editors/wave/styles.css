@@ -564,6 +564,7 @@ label.curved::before { left: -9px; top: calc(50% - 3px); }
 .tile.lit b { color: var(--on-track); }
 .dense .tile { flex-direction: row; align-items: center; justify-content: flex-start; gap: 6px; padding: 0 6px; font-size: 13px; }
 #sound-track { width: 190px; }
+#sound-shape { width: 212px; } /* "Behind a door, changed" (tests/presets.e2e.test.js) */
 #sound-track-icon { margin: 0 2px 0 8px; color: var(--track); }
 #sound-silent { padding: 0 10px; max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--cursor); }
 #instrument :focus-visible { outline-offset: -2px; }

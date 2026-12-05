@@ -55,7 +55,7 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   - `src/shell/base.js`: läget (`state`; `doc`, `history`, `sel` och de andra fälten är det visade ljudets),
     statusraden, menyerna, det alla använder (`showItems` gör rader en gång och ändrar dem sedan, så att inget
     flyttar sig). `src/shell/modes.js`: lägena. `src/shell/rows.js`: listornas rader (val, pilar, drag).
-    `src/shell/pick.js`: en knapp med en lista att lägga till från (**aldrig en `<select>` som gör något direkt**: där väljer varje pil).
+    `src/shell/pick.js`: en knapp med en lista att lägga till från (**aldrig en `<select>` som lägger till något direkt**: där väljer varje pil). En `<select>` som ersätter (spåret, Shape) går, när pilarna blir ett ångra-steg.
     `src/shell/job.js`: ett jobb med framsteg och avbrott (`runJob`, för Render, Make sample och Merge). `src/shell/projects.js`: spara och öppna projekt.
   - `src/edit/`: Edit. `doc.js` (ljudet, historiken, hur en ändring görs), `screen.js` (vågformen, vyn, musen),
     `player.js` (uppspelning, Preview), `files.js` (öppna, exportera), `controls.js` (`updateUi`), `tools.js`
@@ -174,6 +174,9 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
 - **Om två ljud är samma** avgör `WAV.isSame` (som 16-bitars filer), aldrig de exakta samplen. Många ljud jämförs med `WaveFingerprint.isSame`.
 - **En ny förinställning** läggs i `factory.js`. Testerna visar om en inställning inte finns, och håller ljudstyrkan (LUFS, örats viktning) och kitens
   nivåer. Att ladda en ändrar aldrig noter eller slag, och inget slag försvinner.
+- **Waves egna förinställningar för en sampler är former** (inga ljud, `WavePresets.SHAPES`) och finns bara i Shape i Sounds rad, aldrig i listan
+  (`isShape`; John, 2026-12-05). Listan har inspelade instrument och ens egna. Rutans dolda första val säger vad samplern har när det
+  inte är en form, eller en ändrad form, så att ett nytt val av den laddar om den.
 - **En samplers tangenter** delas ut efter grundtonerna tills man själv valt From eller to (`isSpread` i `parts.js`).
 - **En rad med knappar där en är vald är ett tabbstopp med pilar** (`arrows` och `press`).
 - **Allt Edit spelar går genom `bufferOf`** (`Play.heard`: högst ±1), eftersom ett ljud kan vara långt över full nivå (Render utan limiter).

@@ -208,7 +208,9 @@ test('using the presets', async (t) => {
     await page.click('#btn-add-sampler');
     await page.keyboard.press('F4');
     await now();
-    assert.deepEqual([await found(), (await rows()).length >= 6, await page.isVisible('#preset-none')], ['', true, false]);
+    // (A sampler's list has only recorded instruments and one's own, and here there are none: it says where they come from.)
+    assert.deepEqual([await found(), await rows(), await page.isVisible('#preset-none')], ['', [], true]);
+    assert.match(await page.textContent('#preset-none'), /^A sampler's presets here are recorded instruments/);
     await open('synth');
     await page.fill('#preset-find', 'bass');
     await open('synth');
