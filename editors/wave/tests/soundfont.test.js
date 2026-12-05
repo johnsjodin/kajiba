@@ -109,7 +109,7 @@ test('with several for a key, it is the one for a usual strength, or else the ne
 
 test('of several at once, it is the loudest, or one in tune that is nearly as loud', async () => {
   const samples = ['first', 'second', 'third'].map((name, i) => ({ name, data: tone(200 + i), root: 60 })), QUIETER = 48, COARSE = 51, ROOT = 58;
-  const chosen = async (zones, more) => (await made(zones.map((set, to) => ({ set, to })), samples, more)).sounds.map(({ name }) => name.replace('.wav', '')).join();
+  const chosen = async (zones, more, given = samples) => (await made(zones.map((set, to) => ({ set, to })), given, more)).sounds.map(({ name }) => name.replace('.wav', '')).join();
   // 100 there is 4 dB, and 150 is 6 dB.
   assert.equal(await chosen([[[QUIETER, 100]], []]), 'second', 'the loudest');
   assert.equal(await chosen([[[COARSE, 7]], [[QUIETER, 100]], []]), 'third', 'of two in tune, the first in the file is not always the loudest');
@@ -119,6 +119,10 @@ test('of several at once, it is the loudest, or one in tune that is nearly as lo
   assert.equal(await chosen([[[COARSE, 7]], [[COARSE, -12]]]), 'second', 'an octave before a fifth');
   assert.equal(await chosen([[[ROOT, 53]], []]), 'second', 'another root makes another tone as well');
   assert.equal(await chosen([[[ROOT, 53], [COARSE, -7]], []]), 'first', 'unless it is tuned back');
+  // A sample's own correction of its pitch tunes it too.
+  const FINE = 52, corrected = samples.map((one, i) => (i ? one : { ...one, cents: 80 }));
+  assert.equal(await chosen([[], [[QUIETER, 100]]], undefined, corrected), 'second', 'a sample that is 80 cents off');
+  assert.equal(await chosen([[[FINE, -80]], [[QUIETER, 100]]], undefined, corrected), 'first', 'and one that the zone tunes back');
   // A tone that goes on as long as the key is held, before a short one that is only its beginning (an organ and its click).
   const SUSTAIN = 37, LOOPS = 54, held = [[QUIETER, 100], [LOOPS, 1]], looped = samples.map((one) => ({ ...one, loop: [0, 22000] }));
   const kept = async (zones, more) => (await made(zones.map((set, to) => ({ set, to })), looped, more)).sounds[0].name.replace('.wav', '');
@@ -262,6 +266,34 @@ test('each drum rings as long as the file lets it, and one that goes round is pl
   const left = await hearDrum(kit, 2, 1.5), at = (s) => dB(rms(left, s * RATE, (s + 0.05) * RATE));
   assert.ok(Math.abs(at(0.4) - at(0) + 20) < 2.5 && at(1.25) - at(0) < -55, [at(0), at(0.4), at(1.25)].join(' '));
   assert.ok(jump(a) <= 1.05 * jump(a, 1, 4400), 'no click where it goes round');
+});
+
+test('a drum whose loop is past the end of its other side does not go round, and plays to its end', async () => {
+  const pair = [
+    { name: 'Tom (R)', data: tone(500, 4800), link: 1, type: 2, loop: [400, 4700] },
+    { name: 'Tom (L)', data: tone(300, 5000), link: 0, type: 4, loop: [400, 4900] },
+  ];
+  const kit = await kitOf([{ set: [keys(36, 36), [54, 1]], to: 0 }, { set: [keys(36, 36), [54, 1]], to: 1 }], pair), { envelope } = padsOf(kit)[0];
+  assert.deepEqual(kit.sounds, [{ name: 'Tom.wav', rate: RATE, length: 4800, sides: [4846, 0] }]);
+  assert.deepEqual([envelope.hold, envelope.decay], [10, 30], 'as a drum that plays to its end');
+});
+
+test('drums that would be too long together are played out shorter, and only those that go round', async () => {
+  // Each one goes round and rings for longer than 10 s, and 64 of them would be 28 million samples.
+  const samples = Array.from({ length: MOST.pads }, (_, i) => ({ name: 'Bell ' + i, data: tone(441, 4410), root: 69, loop: [400, 4400] }));
+  const zones = samples.map((_, i) => ({ set: [keys(i, i), [54, 1], [36, 8000], [37, 1000]], to: i }));
+  const ring = await kitOf(zones, samples);
+  assert.equal(padsOf(ring).length, MOST.pads);
+  assert.deepEqual([...new Set(ring.sounds.map(({ length }) => length))], [5 * RATE], 'half of 10 s is short enough');
+  // Those that do not go round are as long as their recordings.
+  const plain = await kitOf([...zones.slice(0, 40), { set: [keys(40, 40)], to: 40 }], [...samples.slice(0, 40), { name: 'Thud', data: tone(100, 30000) }]);
+  assert.deepEqual([plain.sounds.length, plain.sounds[0].length, plain.sounds[40].length], [41, 10 * RATE, 30000], 'and these are short enough at 10 s');
+});
+
+test('of the groups of drums that stop each other, there is room for 16, and a drum in another one stops none', async () => {
+  const zones = Array.from({ length: 17 }, (_, i) => ({ set: [keys(20 + i, 20 + i), [57, 100 + i]], to: 0 }));
+  const kit = await kitOf(zones, [{ name: 'Hat', data: tone(8000, 1000) }]);
+  assert.deepEqual(padsOf(kit).map(({ choke }) => choke), [...Array.from({ length: 16 }, (_, i) => i + 1), 0]);
 });
 
 test('a kit with more drums than a kit can have keeps the first of them, and says which are left', async () => {

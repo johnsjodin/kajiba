@@ -39,6 +39,7 @@
   const FADES = 400; // tenths of a dB: a drum whose volume falls this far fades by itself
   const HOLDS = 1; // s that a drum which never fades, and goes round, is held before it is let go
   const LONGEST = 10; // s that a sound which goes round is played out to, at most
+  const SHORTEST = LONGEST / 8; // when a kit's drums are too long together, half as long, and so on to this
   const TAIL = 1.5; // times the time that a fall of 40 dB takes: then it has fallen 60 dB, and its sound can end
   const SOFT = 0.01; // s at the end of a sound that is played out, where it falls to nothing
 
@@ -183,8 +184,8 @@
     // The other envelope can also move the pitch. There is none for that here, so it is where the envelope stays: some
     // fonts tune a sound down and let the envelope lift it up again.
     const stays = value(TO_PITCH) * (1 - clamp(value(OTHER.sustain), [0, 1000]) / 1000);
-    const by = value(COARSE) * 100 + value(FINE) + stays; // cents from its own tuning
-    return { keys, strengths, sample, start, end, loop: loops ? loop : null, root: root1, by, cents: by + sample.cents, scale: value(SCALE), pan: value(PAN), loudness: loudness(value(QUIETER)), isHeld: loops && value(VOLUME.sustain) < HELD, value };
+    const by = value(COARSE) * 100 + value(FINE) + stays; // cents from its own tuning, to which the sample's own correction is added
+    return { keys, strengths, sample, start, end, loop: loops ? loop : null, root: root1, cents: by + sample.cents, scale: value(SCALE), pan: value(PAN), loudness: loudness(value(QUIETER)), isHeld: loops && value(VOLUME.sustain) < HELD, value };
   }
 
   function partsOf(font, index) {
@@ -224,8 +225,8 @@
   const isRight = ({ sample, pan }) => (sample.type === LEFT || sample.type === RIGHT ? sample.type === RIGHT : pan > 0);
 
   // How a part is in tune with its key, as far as the file says: 0, or 1 when it is octaves from it, or else 2.
-  function outOfTune({ sample, root: root1, by, scale }, key) {
-    const off = Math.abs(100 * (sample.root - root1) + by + (scale - 100) * (key - root1)), over = off % 1200;
+  function outOfTune({ sample, root: root1, cents, scale }, key) {
+    const off = Math.abs(100 * (sample.root - root1) + cents + (scale - 100) * (key - root1)), over = off % 1200;
     return off < 60 ? 0 : Math.min(over, 1200 - over) < 60 ? 1 : 2;
   }
   // The one to use of several that play at once. Of drums, which are tuned to anything, it is the loudest. Of an instrument it
@@ -304,8 +305,9 @@
   }
 
   // Many sounds can be the same part of the file, begun at other places, and each is one of its own here.
+  const fits = (font, sounds) => sounds.reduce((sum, one) => sum + one.length * one.sides.length, 0) <= Math.max(FEW, 2 * font.samples);
   function checked(font, sounds, why) {
-    if (sounds.reduce((sum, one) => sum + one.length * one.sides.length, 0) > Math.max(FEW, 2 * font.samples)) throw new Error(why);
+    if (!fits(font, sounds)) throw new Error(why);
     return sounds;
   }
 
@@ -367,20 +369,28 @@
       if (played.length) drums.push({ key, played });
     }
     if (!drums.length) throw new Error(preset && hasPacked(font, index) ? COMPRESSED : 'there is nothing in it that Wave can play.');
-    const names = unique(drums.map(({ played }) => nameOf(played) || preset.name)), { sounds, number } = soundList(preset);
-    const loudest = Math.max(...drums.map(({ played }) => played[0].loudness)), groups = new Map(), { pad } = RANGES;
-    const pads = drums.slice(0, MOST.pads).map(({ key, played }, i) => {
-      const [first] = played, envelope = shapeOf(first), length = lengthOf(played), loop = first.loop && first.loop[1] <= length ? first.loop : null;
-      // What goes round is played out until it has fallen 60 dB.
-      const rate = first.sample.rate, out = loop ? Math.max(loop[1], Math.min(Math.round((envelope.attack + envelope.hold + TAIL * envelope.decay) * rate), Math.round(LONGEST * rate))) : length;
-      const group = first.value(EXCLUSIVE);
-      if (group && !groups.has(group) && groups.size < pad.choke[1]) groups.set(group, groups.size + 1);
-      return {
-        name: names[i], source: 'sound', clip: { sound: number(played, out, loop), start: 0, end: 0, reverse: false }, choke: groups.get(group) || 0,
-        tune: clamp(((key - first.root) * first.scale + first.cents) / 100, pad.tune), volume: clamp(20 * Math.log10(first.loudness / loudest), pad.volume),
-        pan: played.length > 1 ? 0 : clamp(first.pan / 500, pad.pan), filter: drumFilter(first.value), envelope,
-      };
-    });
+    const names = unique(drums.map(({ played }) => nameOf(played) || preset.name));
+    const loudest = Math.max(...drums.map(({ played }) => played[0].loudness)), { pad } = RANGES;
+    // The drums and their sounds, when what goes round is played out to at most `longest` seconds.
+    function padsOf(longest) {
+      const { sounds, number } = soundList(preset), groups = new Map();
+      const pads = drums.slice(0, MOST.pads).map(({ key, played }, i) => {
+        const [first] = played, length = lengthOf(played), loop = first.loop && first.loop[1] <= length ? first.loop : null, envelope = shapeOf({ value: first.value, loop });
+        // What goes round is played out until it has fallen 60 dB.
+        const rate = first.sample.rate, out = loop ? Math.max(loop[1], Math.min(Math.round((envelope.attack + envelope.hold + TAIL * envelope.decay) * rate), Math.round(longest * rate))) : length;
+        const group = first.value(EXCLUSIVE);
+        if (group && !groups.has(group) && groups.size < pad.choke[1]) groups.set(group, groups.size + 1);
+        return {
+          name: names[i], source: 'sound', clip: { sound: number(played, out, loop), start: 0, end: 0, reverse: false }, choke: groups.get(group) || 0,
+          tune: clamp(((key - first.root) * first.scale + first.cents) / 100, pad.tune), volume: clamp(20 * Math.log10(first.loudness / loudest), pad.volume),
+          pan: played.length > 1 ? 0 : clamp(first.pan / 500, pad.pan), filter: drumFilter(first.value), envelope,
+        };
+      });
+      return { pads, sounds };
+    }
+    let made = padsOf(LONGEST);
+    for (let longest = LONGEST / 2; !fits(font, made.sounds) && longest >= SHORTEST; longest /= 2) made = padsOf(longest);
+    const { pads, sounds } = made;
     checked(font, sounds, 'its drums are too long together.');
     return { instrument: { ...readInstrument('drums', { drums: { tune: 0, pads } }), effects: [] }, sounds, left: names.slice(MOST.pads) };
   }

@@ -237,5 +237,5 @@
     return true;
   }
 
-  Object.assign(App, { song, at, step, pattern, track, length, isKit, noteLength, newNotes, notes, drawnNotes, keyName, counted, followSound, markSong, visit, changeSong, tryChange, keepChange, keepSoon, dropChange, dropSlide, changeNotes, tryNotes, nudgeNotes, finish, isHeld, onSlide, moveSong });
+  Object.assign(App, { song, at, step, pattern, track, length, isKit, newNotes, notes, drawnNotes, keyName, counted, followSound, markSong, visit, changeSong, tryChange, keepChange, keepSoon, dropChange, dropSlide, changeNotes, tryNotes, nudgeNotes, finish, isHeld, onSlide, moveSong });
 })();

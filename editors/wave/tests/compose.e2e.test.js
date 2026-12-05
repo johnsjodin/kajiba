@@ -383,6 +383,22 @@ test('Compose in the real app', async (t) => {
     assert.deepEqual([await label(), await page.inputValue(box)], ['Every', '3'], 'the kit got what was typed there');
   });
 
+  await t.test('the help\'s example of Every: a hi-hat on every eighth, and a crash at the start of each bar', async () => {
+    await fresh();
+    await page.click('#btn-add-drums');
+    await now();
+    const pads = await page.evaluate(() => window.WaveSong.padsOf(window.WaveApp.track()).map((pad) => pad.name)), hat = pads.indexOf('Hat'), crash = pads.indexOf('Crash');
+    const hitsOf = async (key) => (await now()).notes.filter((n) => n.key === key).map((n) => n.start / STEP);
+    const every = async (text) => { await page.click('#new-note-rows', { clickCount: 3 }); await page.keyboard.type(text); await page.keyboard.press('Enter'); };
+    assert.deepEqual(await page.evaluate(() => [window.WaveApp.step(), window.WaveApp.length()]), [STEP, 64 * STEP], '4 rows per beat, and 4 bars of 4 beats');
+    await every('2');
+    await click(hat, 0);
+    assert.deepEqual(await hitsOf(hat), Array.from({ length: 32 }, (_, i) => 2 * i), 'every eighth: every other row');
+    await every('16');
+    await click(crash, 0);
+    assert.deepEqual(await hitsOf(crash), [0, 16, 32, 48], 'the first row of each bar');
+  });
+
   await t.test('in the lists, patterns are moved and deleted, and so are tracks, with the buttons, the keys and a drag', async () => {
     await fresh();
     await page.click('#btn-pattern-add');
