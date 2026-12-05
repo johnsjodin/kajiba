@@ -242,6 +242,27 @@ test('another kit goes on playing the same beat', () => {
   assert.deepEqual(Song.read(stored(sliced)), sliced);
 });
 
+test('a beat goes on with the same kind of drum when the new kit calls it something else', () => {
+  const { song, id } = trackWith('drums'), pads = Song.padsOf(at(song, id));
+  const beat = frozen(Song.setNotes(song, 2, id, pads.map((_, key) => ({ start: 10 * key, length: 5, key, strength: 1 }))));
+  const starter = Presets.builtIn('drums', Presets.ofWave('Starter kit'));
+  // As the drums of a SoundFont's kit are called: by their recordings, in the order of their keys.
+  const names = ['Filter Snap', 'Standard Kick 2', 'Bass Drum', 'Standard Snare 1', 'Hand Clap', 'Snare 3', 'Standard Tom 5', 'Hi-Hat Closed Soft', 'Standard Tom 4', 'Hi-Hat Pedal', 'Hi-Hat Open', 'Standard Tom 1', 'Crash Cymbal', 'Ride Cymbal'];
+  const other = { ...starter, drums: { ...starter.drums, pads: names.map((name) => ({ ...starter.drums.pads[0], name })) } };
+  const loaded = frozen(Presets.load(beat, id, 'font:0:x', other)), now = Song.padsOf(at(loaded, id));
+  const playing = (name) => now.find((pad) => pad.id === pads.find((one) => one.name === name).id).name;
+  assert.deepEqual(STARTER.map(({ name }) => [name, playing(name)]), [
+    ['Kick', 'Standard Kick 2'], ['Snare', 'Standard Snare 1'], ['Ghost', 'Snare 3'], ['Hat', 'Hi-Hat Closed Soft'], ['Open hat', 'Hi-Hat Open'],
+    ['Ride', 'Ride Cymbal'], ['Crash', 'Crash Cymbal'], ['Clap', 'Hand Clap'], ['Tom high', 'Standard Tom 1'], ['Tom low', 'Standard Tom 5'],
+  ]);
+  assert.equal(loaded.patterns, beat.patterns, 'no hit is lost or played by another drum');
+  assert.deepEqual(Song.read(stored(loaded)), loaded);
+  // A tom that says how high it is goes to one that says the same.
+  const said = { ...other, drums: { ...other.drums, pads: ['High Tom', 'Low Tom', 'Mid Tom'].map((name) => ({ ...starter.drums.pads[0], name })) } };
+  const toms = Song.padsOf(at(Presets.load(beat, id, '', said), id));
+  assert.deepEqual(['Tom high', 'Tom low'].map((name) => toms.find((pad) => pad.id === pads.find((one) => one.name === name).id).name), ['High Tom', 'Low Tom']);
+});
+
 test('a song stays one that can be saved, however many drums and sounds a preset has', () => {
   const { song, id } = trackWith('drums'), kit = Presets.builtIn('drums', 'wave:Starter kit');
   const large = (n) => ({ ...kit, drums: { ...kit.drums, pads: Array.from({ length: n }, (_, i) => ({ ...kit.drums.pads[0], name: 'D' + i })) } });

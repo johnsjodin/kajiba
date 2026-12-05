@@ -12,6 +12,7 @@
   const { pruned } = need('WaveAutomation', './automation.js');
   const { taken } = need('WaveEffects', './effects.js');
   const { DRUMS } = need('WaveSoundFont', './soundfont.js');
+  const { kindOf, heightOf } = need('WaveKit', './kit.js');
 
   const FORMAT = 'kajiba-wave-preset', VERSION = 1;
   const MINE = 'Mine';
@@ -20,14 +21,14 @@
 
   // ---- which there are
 
-  // Wave's own and one's own (`mine` are their names), in order: [{ id, name, group, mine }]. For a sampler, those in an
-  // open SoundFont (`font`: { file, print, name, presets }, soundfont.js) are first, and have { index, note } too, where `note`
-  // says that it is a drum kit, and which one it is when there are more with that name. With words in `find`, those where the
-  // name, the note or the group has all of them.
+  // Wave's own and one's own (`mine` are their names), in order: [{ id, name, group, mine }]. Those in an open SoundFont
+  // (`font`: { file, print, name, presets }, soundfont.js) are first, its instruments for a sampler and its drum kits for a
+  // kit, and have { index, note } too, where `note` says which one it is when there are more with that name. With words in
+  // `find`, those where the name, the note or the group has all of them.
   function list(kind, mine = [], find = '', font = null) {
-    const fonts = kind === 'sampler' && font ? font.presets : [], times = new Map();
+    const fonts = font && (kind === 'sampler' || kind === 'drums') ? font.presets.filter(({ bank }) => (bank === DRUMS) === (kind === 'drums')) : [], times = new Map();
     for (const { name } of fonts) times.set(name, (times.get(name) || 0) + 1);
-    const noteOf = ({ name, bank, program }) => [bank === DRUMS ? 'drums' : '', times.get(name) > 1 ? bank + ':' + program : ''].filter(Boolean).join(' ');
+    const noteOf = ({ name, bank, program }) => (times.get(name) > 1 ? bank + ':' + program : '');
     const all = [
       ...fonts.map((one) => ({ id: ofFont(font.print, one.index), name: one.name, group: 'SoundFont: ' + (font.name || font.file), mine: false, index: one.index, note: noteOf(one) })),
       ...BUILT_IN[kind].flatMap(([group, presets]) => presets.map(({ name }) => ({ id: ofWave(name), name, group, mine: false }))),
@@ -120,13 +121,30 @@
     return changeTrack(song, id, () => ({ preset, instrument: next }));
   }
 
-  // Each new drum takes the place, and so the hits, of the old one with its name, or else of the next one that is
-  // left. Old ones that are left are gone, but not those with hits: they come last. So there are never more than in
-  // the larger of the two.
+  // The place of a free new drum (`places` has those that are taken) of the kind a name says, or -1.
+  function likeIn(pads, places, name) {
+    const kind = kindOf(name), height = heightOf(name), free = pads.map((_, i) => i).filter((i) => kind && !places[i] && kindOf(pads[i].name) === kind);
+    const as = free.filter((i) => height && heightOf(pads[i].name) === height);
+    if (!free.length) return -1;
+    return as.length ? as[0] : height > 0 ? free[free.length - 1] : free[0];
+  }
+
+  // Each new drum takes the place, and so the hits, of the old one with its name. An old one that is left goes to a new one
+  // of the same kind (kindOf in kit.js), and a tom to one as high, or else to the highest or the lowest. Then each new one takes
+  // the next one that is left. Old ones that are left are gone, but not those with hits: they come last. So there are never
+  // more than in the larger of the two.
   function loadKit(song, track, preset, instrument) {
-    const { drums } = instrument, left = padsOf(track).slice(), take = (i) => (i < 0 ? null : left.splice(i, 1)[0].id);
-    const named = drums.pads.map(({ name }) => take(left.findIndex((pad) => pad.name === name)));
-    const places = named.map((pad) => pad || take(left.length ? 0 : -1));
+    const { drums } = instrument, left = padsOf(track).slice(), places = drums.pads.map(() => null);
+    const take = (i, pad) => { places[i] = pad.id; left.splice(left.indexOf(pad), 1); };
+    for (const pad of left.slice()) {
+      const i = places.findIndex((place, j) => !place && drums.pads[j].name === pad.name);
+      if (i >= 0) take(i, pad);
+    }
+    for (const pad of left.slice()) {
+      const i = likeIn(drums.pads, places, pad.name);
+      if (i >= 0) take(i, pad);
+    }
+    for (let i = 0; i < places.length && left.length; i++) if (!places[i]) take(i, left[0]);
     const hit = new Set(song.patterns.flatMap((pattern) => listOf(own(pattern.hits, track.id)).map(({ pad }) => pad)));
     const kept = left.filter((pad) => hit.has(pad.id)), fresh = places.filter((pad) => !pad).length;
     roomForPads(song, drums.pads.length + kept.length - padsOf(track).length);

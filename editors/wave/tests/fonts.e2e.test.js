@@ -42,7 +42,7 @@ test('the instruments of a SoundFont in the real app', async (t) => {
   const openFont = async (from = file) => { await answerDialogs(app, { paths: [from] }); await menu('#btn-font-open'); };
   const zones = async () => (await track()).instrument.sampler.zones.map(({ low, high, root }) => [low, high, root]);
 
-  await t.test('it is for a sampler, and a file that is none says so', async () => {
+  await t.test('it is for a sampler or a drum track, and a file that is none says so', async () => {
     await open('synth');
     await page.keyboard.press('Alt+r');
     assert.ok(await page.isDisabled('#btn-font-open') && await page.isDisabled('#btn-font-close'));
@@ -61,12 +61,12 @@ test('the instruments of a SoundFont in the real app', async (t) => {
   await t.test('its instruments are first, can be found, and only what is needed is added', async () => {
     const before = await rows();
     await openFont();
-    await said('small.sf2 has 124 instruments');
+    await said('small.sf2 has 123 instruments and 1 drum kit. The instruments are first in the list of a sampler\'s presets, and the kits are in the Preset menu of a drum track');
     await isThere('Grand piano');
     assert.deepEqual((await rows()).slice(0, 3), ['Grand piano', 'Bright piano', 'Nothing']);
-    assert.deepEqual((await rows()).slice(124), before);
+    assert.deepEqual((await rows()).slice(123), before);
     assert.equal(await page.textContent('#preset-list li:first-child'), 'SoundFont: Small font');
-    assert.equal(await row('Standard kit').locator('small').textContent(), 'drums');
+    assert.ok(!(await rows()).includes('Standard kit'), 'a kit is a drum track\'s');
     assert.deepEqual([await sounds(), await undoSteps()], [[], 1]);
     await row('Grand piano').click();
     await said('Loaded Grand piano, and added Low C3.wav, High C5.wav to the sounds');
@@ -108,21 +108,17 @@ test('the instruments of a SoundFont in the real app', async (t) => {
     assert.deepEqual([(await sounds()).length, await chosen()], [2, ['Grand piano', '']]);
   });
 
-  await t.test('a drum kit plays each drum to its end, and one with nothing in it says so', async () => {
+  await t.test('one with nothing in it says so', async () => {
     await page.fill('#preset-find', '');
     await now();
     await row('Nothing').click();
     await said('Could not load Nothing: there is nothing in it that Wave can play.');
     assert.equal((await sounds()).length, 2);
-    await row('Standard kit').click();
-    await said('Loaded Standard kit');
-    await now();
-    assert.deepEqual([await zones(), (await track()).instrument.sampler.whole], [[[60, 60, 48], [61, 61, 72]], true]);
   });
 
   await t.test('it is saved with the project, and as a preset of one\'s own, and needs the file no more', async () => {
     await row('Grand piano').click();
-    await said('Loaded Grand piano');
+    await said('Grand piano is already loaded');
     await saveAs('My piano');
     await said('Saved My piano, with its 2 sounds');
     await page.keyboard.press('Control+s');
@@ -241,11 +237,6 @@ test('the instruments of a SoundFont in the real app', async (t) => {
     assert.ok((await rows()).includes('Grand piano'), 'the one before is still open');
     await openFont(path.join(work, 'nowhere.sf2'));
     await said('Could not open the file: nowhere.sf2 is not there any more');
-    await page.fill('#preset-find', 'drums');
-    await now();
-    assert.equal((await rows())[0], 'Standard kit');
-    await page.fill('#preset-find', '');
-    await now();
   });
 
   await t.test('a loading can be stopped with Cancel or Escape, and then nothing has changed', async () => {
@@ -278,6 +269,57 @@ test('the instruments of a SoundFont in the real app', async (t) => {
   });
 
   await t.test('no page reported an error', () => assert.deepEqual(errors, []));
+});
+
+test('a SoundFont\'s drum kits are in a drum track\'s Kit, and a beat goes on with the same kind of drum', async (t) => {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-font-kits-')), file = path.join(work, 'kits.sf2');
+  fs.writeFileSync(file, makeFont({
+    name: 'Drum font',
+    presets: [{ name: 'Standard kit', bank: 128, zones: [{ to: 0 }] }, { name: 'Standard kit', bank: 128, program: 8, zones: [{ to: 1 }] }, { name: 'Piano', zones: [{ to: 1 }] }],
+    instruments: [
+      { name: 'Kit', zones: [{ set: [keys(36, 36)], to: 0 }, { set: [keys(38, 38)], to: 1 }, { set: [keys(42, 42)], to: 2 }] },
+      { name: 'One', zones: [{ set: [keys(36, 36)], to: 0 }] },
+    ],
+    samples: [{ name: 'Bass Drum 1', data: tone(60), root: 36 }, { name: 'Acoustic Snare', data: tone(200), root: 38 }, { name: 'Closed Hi-Hat', data: tone(3000), root: 42 }],
+  }));
+  const { app, page, errors } = await launch();
+  t.after(async () => { await app.close(); fs.rmSync(work, { recursive: true, force: true }); });
+  page.setDefaultTimeout(5000);
+  await page.click('#open-wave');
+  await page.waitForURL('**/editors/wave/index.html');
+  await page.evaluate(() => window.AudioEditor.ready);
+  await sizePage(app, page);
+  const { now, open, pads } = soundPage(page), { said } = presetPage(page);
+  const sounds = () => page.evaluate(() => window.AudioEditor.state.work.sounds.map(({ name }) => name));
+  const beat = () => page.evaluate(() => JSON.stringify(window.WaveApp.song().patterns));
+  const kit = () => page.evaluate(() => { const box = document.getElementById('kit-preset'), one = box.selectedOptions[0]; return [one.parentElement.label, one.text, [...box.options].filter((option) => option.value.startsWith('font:')).length]; });
+  const menu = async (id) => { await page.keyboard.press('Alt+r'); await page.click(id); };
+
+  await open('drums');
+  await page.evaluate(() => window.WaveApp.changeNotes('test', () => ({ notes: [0, 1, 3].map((key, i) => ({ start: i * 480, key, length: 100, strength: 0.8 })), chosen: [] })));
+  const before = await pads(), song = await beat();
+  await answerDialogs(app, { paths: [file] });
+  await menu('#btn-font-open');
+  await said('kits.sf2 has 1 instrument and 2 drum kits. The instruments are first in the list of a sampler\'s presets, and the kits are in the Preset menu of a drum track');
+  await page.keyboard.press('Alt+r');
+  assert.deepEqual(await kit(), ['SoundFont: Drum font', 'Standard kit (128:0)', 2], 'its first kit is picked');
+  await page.click('#btn-kit-load');
+  await said('Loaded Standard kit');
+  await now();
+  const after = await pads();
+  assert.deepEqual(after.map(({ id, name }) => [id, name]), [[before[0].id, 'Bass Drum 1'], [before[1].id, 'Acoustic Snare'], [before[3].id, 'Closed Hi-Hat']], 'Kick, Snare and Hat');
+  assert.equal(await beat(), song);
+  assert.deepEqual(await sounds(), ['Bass Drum 1.wav', 'Acoustic Snare.wav', 'Closed Hi-Hat.wav']);
+  assert.deepEqual(after.map(({ source, clip, tune }) => [source, clip.end, tune]), [['sound', 0, 0], ['sound', 0, 0], ['sound', 0, 0]]);
+  await page.keyboard.press('Control+z');
+  await now();
+  assert.deepEqual([(await pads()).map(({ name }) => name), await sounds()], [before.map(({ name }) => name), []]);
+  await menu('#btn-font-close');
+  await said('Closed kits.sf2');
+  await page.keyboard.press('Alt+r');
+  assert.equal((await kit())[2], 0, 'its kits are gone from the menu');
+  await page.keyboard.press('Escape');
+  assert.deepEqual(errors, []);
 });
 
 test('Open SoundFont opens in the SoundFonts folder in Music the first time, and then where the last one was opened', async (t) => {

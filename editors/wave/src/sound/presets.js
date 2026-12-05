@@ -23,6 +23,7 @@
   const used = new Set(); // what has been loaded or saved here: a song from someone else can only name one
   // The SoundFont that is open, or null: { file (its name), read, and what WaveSoundFont.open() gives }.
   let font = null;
+  let fontKit = null; // the kit that Open SoundFont picked in a drum track: the menu shows it when it opens next
 
   async function refresh() {
     for (const kind of Object.keys(mine)) {
@@ -39,7 +40,7 @@
   function instrumentOf(kind, { id, name, mine: isMine, index }) {
     const key = keyOf(kind, id);
     if (index !== undefined) {
-      if (!known.has(key)) known.set(key, fontInstrument(index));
+      if (!known.has(key)) known.set(key, fontInstrument(kind, index));
       return known.get(key);
     }
     if (!isMine) return WavePresets.builtIn(kind, id);
@@ -53,10 +54,12 @@
     return known.get(key);
   }
 
-  // One in the SoundFont, or null when it cannot be played. (Its tables are in memory already.)
-  function fontInstrument(index) {
+  // One in the SoundFont, an instrument or a drum kit, with its sounds. (Its tables are in memory already.)
+  const fromFont = (from, kind, index) => (kind === 'drums' ? WaveSoundFont.kit : WaveSoundFont.instrument)(from, index);
+  // Its instrument, or null when it cannot be played.
+  function fontInstrument(kind, index) {
     try {
-      return WaveSoundFont.instrument(font, index).instrument;
+      return fromFont(font, kind, index).instrument;
     } catch (err) {
       return null; // it is said when one loads it
     }
@@ -102,7 +105,7 @@
     if (state.busy) return;
     const { track: where } = chosen(), { kind } = track();
     if (isOnDisk(preset)) {
-      await loadFrom(preset.mine ? ofMine(preset, kind) : ofFont(preset), preset, where, kind);
+      await loadFrom(preset.mine ? ofMine(preset, kind) : ofFont(preset, kind), preset, where, kind);
       return;
     }
     const instrument = WavePresets.builtIn(kind, preset.id);
@@ -118,7 +121,8 @@
   }
 
   // A preset that is on the disk, as what loadFrom() needs: open() gives { instrument, needed (the numbers of its sounds),
-  // names (of all of them) }, and then sound(n) gives { bytes (that it needs when it is open), open() }.
+  // names (of all of them), left (the drums of a kit there was no room for) }, and then sound(n) gives { bytes (that it needs
+  // when it is open), open() }.
   function ofMine({ name }, kind) {
     return {
       async open() {
@@ -132,14 +136,14 @@
       },
     };
   }
-  function ofFont({ index }) {
+  function ofFont({ index }, kind) {
     const from = font;
     let sounds = [];
     return {
       async open() {
-        const found = WaveSoundFont.instrument(from, index);
+        const found = fromFont(from, kind, index);
         ({ sounds } = found);
-        return { instrument: found.instrument, names: sounds.map((one) => one.name), needed: sounds.map((_, i) => i + 1) };
+        return { instrument: found.instrument, names: sounds.map((one) => one.name), needed: sounds.map((_, i) => i + 1), left: found.left || [] };
       },
       async sound(n) { return { bytes: WaveSoundFont.bytesOf(sounds[n - 1]), open: () => WaveSoundFont.soundOf(from, from.read, sounds[n - 1]) }; },
     };
@@ -217,8 +221,9 @@
     if (WaveSong.isSame(next(song()), song())) {
       already(name);
     } else if (changeSong('Load preset', next, { chosen: [], zone: 0 })) {
-      const added = work.sounds.filter((sound) => !old.has(sound));
-      setStatus('Loaded ' + name + (added.length ? ', and added ' + WaveSong.fewNames(added.map((sound) => sound.name)) + ' to the sounds' : ''));
+      const added = work.sounds.filter((sound) => !old.has(sound)), { left = [] } = preset;
+      setStatus('Loaded ' + name + (added.length ? ', and added ' + WaveSong.fewNames(added.map((sound) => sound.name)) + ' to the sounds' : '')
+        + (left.length ? '. There was no room in the kit for ' + WaveSong.fewNames(left) : ''));
     }
     settleSounds();
     if (work.gone > goneBefore) setStatus('Loaded ' + name + '. There was no room to keep all the sounds before it, so undo cannot bring all of them back');
@@ -227,7 +232,15 @@
   // ---------- SoundFonts ----------
 
   function forgetFont() {
-    for (const key of known.keys()) if (key.startsWith(keyOf('sampler', 'font:'))) known.delete(key);
+    for (const key of known.keys()) if (key.startsWith(keyOf('sampler', 'font:')) || key.startsWith(keyOf('drums', 'font:'))) known.delete(key);
+  }
+
+  // What is in a SoundFont that has been opened, and where it is.
+  function foundIn({ file, total, presets }) {
+    const many = (n, one) => n.toLocaleString('en') + ' ' + one + (n === 1 ? '' : 's'), kits = presets.filter(({ bank }) => bank === WaveSoundFont.DRUMS).length, others = presets.length - kits;
+    const where = !kits ? 'They are first in the list of a sampler\'s presets' : !others ? 'They are in the Preset menu of a drum track' : 'The instruments are first in the list of a sampler\'s presets, and the kits are in the Preset menu of a drum track';
+    return file + ' has ' + [others ? many(others, 'instrument') : '', kits ? many(kits, 'drum kit') : ''].filter(Boolean).join(' and ')
+      + (presets.length < total ? ' in the first ' + presets.length.toLocaleString('en') + ' of its ' + total.toLocaleString('en') + ' presets' : '') + '. ' + where;
   }
 
   async function openFont() {
@@ -243,8 +256,7 @@
       setStatus('Opening ' + file.name + '...');
       const { path, name, size } = file, read = (from, length) => kajiba.files.part(path, from, length);
       opened = { ...await WaveSoundFont.open(read, size), file: name, read };
-      const { total, presets: { length } } = opened;
-      setStatus(name + ' has ' + total.toLocaleString('en') + (total === 1 ? ' instrument' : ' instruments') + '. ' + (length < total ? 'The first ' + length.toLocaleString('en') + ' of them' : 'They') + ' are first in the list of a sampler\'s presets');
+      setStatus(foundIn(opened));
     } catch (err) {
       setStatus('Could not open ' + (file ? file.name : 'the file') + ': ' + err.message, true);
     }
@@ -258,7 +270,12 @@
     App.showCompose();
     App.showNow();
     list.scrollTop = 0;
-    if (!usedMouse()) find.focus(); // there one goes on
+    if (isKit()) {
+      // Its first kit is the one to load.
+      const first = [...kits.options].find((one) => one.value.startsWith('font:'));
+      if (first) kits.value = fontKit = first.value;
+      showMenu();
+    } else if (!usedMouse()) find.focus(); // there one goes on
   }
   $('btn-font-open').addEventListener('click', openFont);
   $('btn-font-close').addEventListener('click', () => {
@@ -479,13 +496,13 @@
 
   let listed = '';
   function showKits() {
-    const now = JSON.stringify(mine.drums);
+    const now = JSON.stringify([mine.drums, font && font.print]);
     if (now === listed) return;
     listed = now;
     const before = kits.value, groups = new Map();
-    for (const { id, name, group } of WavePresets.list('drums', mine.drums)) {
+    for (const { id, name, group, note } of WavePresets.list('drums', mine.drums, '', font)) {
       if (!groups.has(group)) groups.set(group, make('optgroup', '', { label: group }));
-      groups.get(group).append(new Option(name, id));
+      groups.get(group).append(new Option(name + (note ? ' (' + note + ')' : ''), id));
     }
     kits.replaceChildren(...groups.values());
     if ([...kits.options].some((one) => one.value === before)) kits.value = before;
@@ -495,7 +512,7 @@
     const { kind } = track(), own = deletable(), name = typed(), now = presetOf(track());
     $('kit-presets').hidden = kind !== 'drums';
     showKits();
-    titled(kits, (kits.selectedIndex < 0 ? '' : kits.selectedOptions[0].text + '. ') + 'Wave\'s own drum kits, and yours');
+    titled(kits, (kits.selectedIndex < 0 ? '' : kits.selectedOptions[0].text + '. ') + 'Wave\'s own drum kits, and yours' + (font ? ', and those in ' + font.file : ''));
     const [, called, changed] = $('kit-now').children;
     cutName(called, now ? now.name : 'no preset');
     write(changed, now && isChanged() ? ', changed' : '');
@@ -506,7 +523,7 @@
     attr(gone, 'aria-label', 'Delete ' + (own ? own.name : 'preset'));
     for (const id of ['btn-preset-save', 'btn-kit-load', 'btn-preset-as']) $(id).disabled = state.busy;
     gone.disabled = !own || state.busy;
-    $('btn-font-open').disabled = kind !== 'sampler' || state.busy;
+    $('btn-font-open').disabled = (kind !== 'sampler' && kind !== 'drums') || state.busy;
     $('btn-font-close').disabled = !font || state.busy;
   }
 
@@ -514,8 +531,9 @@
   menu.addEventListener('toggle', () => {
     setWrong('');
     if (!menu.open) return;
-    const { preset, kind } = track(), own = ownOf(track());
-    if (kind === 'drums' && [...kits.options].some((one) => one.value === preset)) kits.value = preset;
+    const { preset, kind } = track(), own = ownOf(track()), shown = kind === 'drums' && [fontKit, preset].find((id) => [...kits.options].some((one) => one.value === id));
+    if (shown) kits.value = shown;
+    fontKit = null;
     box.value = own ? own.name : '';
     box.select();
     showMenu();
@@ -534,7 +552,7 @@
   $('btn-preset-save').addEventListener('click', save);
   gone.addEventListener('click', () => remove(deletable()));
   $('btn-kit-load').addEventListener('click', async () => {
-    const preset = WavePresets.list('drums', mine.drums).find((one) => one.id === kits.value);
+    const preset = WavePresets.list('drums', mine.drums, '', font).find((one) => one.id === kits.value);
     if (!preset) return;
     App.leaveMenu(menu);
     await load(preset);

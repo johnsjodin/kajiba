@@ -1,5 +1,5 @@
 // SoundFonts (.sf2), as rules: which instruments a file has, and one of them as a preset for a sampler (presets.js) with the
-// sounds it needs. The file can be very large, so it is read in parts: `read(from, length)` gives some of its bytes.
+// sounds it needs, or a drum kit as a kit for a drum track. The file can be very large, so it is read in parts: `read(from, length)` gives some of its bytes.
 // Only the tables are read to open it, and then only the sounds of the instrument one chooses. No browser APIs.
 //
 // The format: the file has presets (what one chooses), which are made of instruments, which are made of samples. Each
@@ -22,19 +22,25 @@
   const RATES = [4000, 192000]; // of a sample
 
   // Which setting is which, by its number in the file, and what it is when there is none.
-  const PAN = 17, INSTRUMENT = 41, KEYS = 43, STRENGTHS = 44, LOOPS = 54, SAMPLE = 53, ROOT = 58;
+  const PAN = 17, INSTRUMENT = 41, KEYS = 43, STRENGTHS = 44, LOOPS = 54, SAMPLE = 53, ROOT = 58, EXCLUSIVE = 57; // the last: drums that stop each other
   const START = [0, 4], END = [1, 12], LOOP_START = [2, 45], LOOP_END = [3, 50]; // samples, and 32768 of them
   const COARSE = 51, FINE = 52, SCALE = 56, QUIETER = 48; // semitones, cents, cents for each key, and tenths of a dB
   const CUTOFF = 8, RESONANCE = 9, TO_CUTOFF = 11, TO_PITCH = 7; // the last two: how much the other envelope moves them (cents)
   const VOLUME = { attack: 34, hold: 35, decay: 36, sustain: 37, release: 38 }, OTHER = { attack: 26, hold: 27, decay: 28, sustain: 29, release: 30 };
   const USUALLY = { [SCALE]: 100, [CUTOFF]: 13500 };
   for (const { attack, hold, decay, release } of [VOLUME, OTHER]) for (const id of [attack, hold, decay, release]) USUALLY[id] = -12000;
-  const ONCE = new Set([INSTRUMENT, KEYS, STRENGTHS, LOOPS, SAMPLE, ROOT, ...START, ...END, ...LOOP_START, ...LOOP_END]); // those a preset does not add to
+  const ONCE = new Set([INSTRUMENT, KEYS, STRENGTHS, LOOPS, SAMPLE, ROOT, EXCLUSIVE, ...START, ...END, ...LOOP_START, ...LOOP_END]); // those a preset does not add to
 
   const USUAL_STRENGTH = 100; // of 127: the zones for this are used, since a sampler here has one sound for each key
   const NEARLY = 10 ** (-6 / 20); // how loud one must be, beside the loudest, to be used before it
   const HELD = 400; // tenths of a dB: what falls further than this while a key is held is only a beginning
   const DRUMS = 128; // the bank that drum kits are in
+  // A drum is not let go when its note ends, as in the GS kits, so it rings as long as its volume lets it.
+  const FADES = 400; // tenths of a dB: a drum whose volume falls this far fades by itself
+  const HOLDS = 1; // s that a drum which never fades, and goes round, is held before it is let go
+  const LONGEST = 10; // s that a sound which goes round is played out to, at most
+  const TAIL = 1.5; // times the time that a fall of 40 dB takes: then it has fallen 60 dB, and its sound can end
+  const SOFT = 0.01; // s at the end of a sound that is played out, where it falls to nothing
 
   const PACKED = 16; // the types of samples that are compressed
   const COMPRESSED = 'its sounds are compressed (.sf3), which Wave cannot read.';
@@ -208,7 +214,7 @@
     return false;
   }
 
-  // ---------- an instrument as a preset for a sampler
+  // ---------- an instrument as a preset for a sampler, and what a drum kit has in common with one
 
   const LEFT = 4, RIGHT = 2, FAR = 400; // the types of samples that belong together, and how far to a side others are (of 500)
   // Whether two parts are the two sides of one recording.
@@ -262,60 +268,138 @@
   }
 
   // A filter's cutoff (Hz, from cents above 8.176 Hz), and its resonance from dB above none.
-  // Each drum of a kit has its own, and a sampler has one for all keys, so a kit has none.
-  function filterOf(value, isKit) {
-    const { cutoff, resonance, envelope: reach } = RANGES.sampler.filter, hz = 8.176 * seconds(value(CUTOFF)), by = value(TO_CUTOFF) / 1200;
-    const isOpen = isKit || (hz >= 0.95 * cutoff[1] && by >= 0);
-    return {
-      type: 'low', cutoff: isOpen ? cutoff[1] : clamp(hz, cutoff), keyTrack: 0, envelope: isOpen ? 0 : clamp(by, reach),
-      resonance: isOpen ? 0 : clamp((2 - Math.SQRT2 / 10 ** (clamp(value(RESONANCE), [0, 960]) / 200)) / 1.96, resonance),
-    };
+  const cutoffOf = (value) => 8.176 * seconds(value(CUTOFF));
+  const resonanceOf = (value, range) => clamp((2 - Math.SQRT2 / 10 ** (clamp(value(RESONANCE), [0, 960]) / 200)) / 1.96, range);
+  // A sampler's, which is the same for all its keys, and has the other envelope.
+  function filterOf(value) {
+    const { cutoff, resonance, envelope: reach } = RANGES.sampler.filter, hz = cutoffOf(value), by = value(TO_CUTOFF) / 1200, isOpen = hz >= 0.95 * cutoff[1] && by >= 0;
+    return { type: 'low', cutoff: isOpen ? cutoff[1] : clamp(hz, cutoff), keyTrack: 0, envelope: isOpen ? 0 : clamp(by, reach), resonance: isOpen ? 0 : resonanceOf(value, resonance) };
+  }
+  // A drum's own, which has no envelope.
+  function drumFilter(value) {
+    const { cutoff, resonance } = RANGES.pad.filter, hz = cutoffOf(value), isOpen = hz >= 0.95 * cutoff[1];
+    return { type: 'low', cutoff: isOpen ? cutoff[1] : clamp(hz, cutoff), resonance: isOpen ? 0 : resonanceOf(value, resonance) };
   }
 
   const plain = (name) => name.replace(/[ _-]*(\((L|R)\)|[ _-](L|R))$/, '').trim();
+  const nameOf = (played) => (played.length > 1 ? plain(played[0].sample.name) : played[0].sample.name);
+  const lengthOf = (played) => Math.min(...played.map(({ start, end }) => end - start));
 
-  // One of the font's presets as a preset for a sampler, whose sounds are numbered from 1, and the sounds: { instrument,
-  // sounds: [{ name, rate, length (samples), sides: where they start (samples in the file), one or two }] }.
+  // The sounds of a preset, numbered from 1 as they are first asked for: number(played, length, loop) gives the one that plays
+  // these parts, as long as the longest that has been asked for, and `sounds` has them (instrument() says how they are).
+  function soundList(preset) {
+    const sounds = [], numbers = new Map();
+    function number(played, length, loop = null) {
+      const which = JSON.stringify([played.map(({ start, end }) => [start, end]), loop]);
+      if (!numbers.has(which)) {
+        numbers.set(which, sounds.length + 1);
+        const [first] = played;
+        sounds.push({ name: (nameOf(played) || preset.name + ' ' + (sounds.length + 1)) + '.wav', rate: first.sample.rate, length, sides: played.map(({ start }) => start), ...(loop ? { loop } : {}) });
+      }
+      const sound = sounds[numbers.get(which) - 1];
+      sound.length = Math.max(sound.length, length);
+      return numbers.get(which);
+    }
+    return { sounds, number };
+  }
+
+  // Many sounds can be the same part of the file, begun at other places, and each is one of its own here.
+  function checked(font, sounds, why) {
+    if (sounds.reduce((sum, one) => sum + one.length * one.sides.length, 0) > Math.max(FEW, 2 * font.samples)) throw new Error(why);
+    return sounds;
+  }
+
+  // One of the font's instruments as a preset for a sampler, whose sounds are numbered from 1, and the sounds: { instrument,
+  // sounds: [{ name, rate, length (samples), sides: where they start (samples in the file), one or two, and in a drum kit's
+  // `loop`: [start, end], when it goes round and is played out to its length }] }.
   function instrument(font, index) {
-    const preset = font.presets.find((one) => one.index === index), isKit = !!preset && preset.bank === DRUMS, parts = preset ? partsOf(font, index) : [], runs = [];
+    const preset = font.presets.find((one) => one.index === index), parts = preset ? partsOf(font, index) : [], runs = [];
     for (let key = 0; key <= 127; key++) {
-      const played = playedBy(parts, key, isKit), last = runs[runs.length - 1];
+      const played = playedBy(parts, key, false), last = runs[runs.length - 1];
       if (last && last.high === key - 1 && played.length && played[0].scale === 100 && last.played.length === played.length && played.every((part, i) => part === last.played[i])) last.high = key;
       else if (played.length) runs.push({ low: key, high: key, played });
     }
     if (!runs.length) throw new Error(preset && hasPacked(font, index) ? COMPRESSED : 'there is nothing in it that Wave can play.');
     if (runs.length > MOST.zones) throw new Error('it has ' + runs.length + ' parts, and a sampler can have ' + MOST.zones + ' sounds.');
-    const sounds = [], numbers = new Map(), loudest = Math.max(...runs.map(({ played }) => played[0].loudness));
+    const { sounds, number } = soundList(preset), loudest = Math.max(...runs.map(({ played }) => played[0].loudness));
     const zones = runs.map(({ low, high, played }) => {
-      const [first] = played, which = JSON.stringify(played.map(({ start, end }) => [start, end])), length = Math.min(...played.map(({ start, end }) => end - start));
-      if (!numbers.has(which)) {
-        numbers.set(which, sounds.length + 1);
-        const name = played.length > 1 ? plain(first.sample.name) : first.sample.name;
-        sounds.push({ name: (name || preset.name + ' ' + (sounds.length + 1)) + '.wav', rate: first.sample.rate, length, sides: played.map(({ start }) => start) });
-      }
-      const loop = first.loop && first.loop[1] <= length ? first.loop : null;
-      return { sound: numbers.get(which), low, high, ...tuned(first, low), level: first.loudness / loudest, loop: loop ? { on: true, start: loop[0], end: loop[1], fade: 0 } : { on: false } };
+      const [first] = played, length = lengthOf(played), loop = first.loop && first.loop[1] <= length ? first.loop : null;
+      return { sound: number(played, length), low, high, ...tuned(first, low), level: first.loudness / loudest, loop: loop ? { on: true, start: loop[0], end: loop[1], fade: 0 } : { on: false } };
     });
-    // Many sounds can be the same part of the file, begun at other places, and each is one of its own here.
-    if (sounds.reduce((sum, one) => sum + one.length * one.sides.length, 0) > Math.max(FEW, 2 * font.samples)) throw new Error('its sounds overlap too much.');
+    checked(font, sounds, 'its sounds overlap too much.');
     // The rest is the same for all the keys in a sampler: as it is at the middle C, or at the key nearest to it.
     const near = runs.reduce((best, run) => (Math.max(0, run.low - 60, 60 - run.high) < Math.max(0, best.low - 60, 60 - best.high) ? run : best)), { value } = near.played[0];
-    const ranges = RANGES.sampler, whole = isKit && zones.every(({ loop }) => !loop.on);
-    const sampler = { whole, zones, filter: filterOf(value, isKit), volumeEnvelope: envelope(value, VOLUME, ranges.volumeEnvelope, true), filterEnvelope: envelope(value, OTHER, ranges.filterEnvelope, false) };
+    const ranges = RANGES.sampler;
+    const sampler = { zones, filter: filterOf(value), volumeEnvelope: envelope(value, VOLUME, ranges.volumeEnvelope, true), filterEnvelope: envelope(value, OTHER, ranges.filterEnvelope, false) };
     return { instrument: { ...readInstrument('sampler', { sampler }), effects: [] }, sounds };
   }
 
-  // One of its sounds, as { sr, chs }.
-  async function soundOf(font, read, { rate, length, sides }) {
-    const chs = [];
+  // ---------- a drum kit as a kit for a drum track
+
+  // How a drum's volume goes, as a drum has it: { attack, hold, decay }. One that fades by itself falls as fast as the file
+  // says (100 dB there is 40 dB here). One that does not plays to its end, as loud as it is for as long as a drum can hold, or
+  // when it goes round, is held for a while and let go.
+  function shapeOf({ value, loop }) {
+    const ranges = RANGES.pad.envelope, time = (id) => seconds(value(id)), quick = (x, range) => (x < 0.002 ? 0 : clamp(x, range));
+    const attack = quick(time(VOLUME.attack), ranges.attack), hold = value(VOLUME.hold) > -12000 ? time(VOLUME.hold) : 0;
+    if (clamp(value(VOLUME.sustain), [0, 1000]) >= FADES) return { attack, hold: quick(hold, ranges.hold), decay: quick(0.4 * time(VOLUME.decay), ranges.decay) };
+    if (!loop) return { attack, hold: ranges.hold[1], decay: ranges.decay[1] };
+    return { attack, hold: quick(hold + HOLDS, ranges.hold), decay: quick(0.4 * time(VOLUME.release), ranges.decay) };
+  }
+
+  // The names, each once: the second with a name gets 2 after it, and so on.
+  function unique(names) {
+    const taken = new Set();
+    return names.map((name) => {
+      let out = name;
+      for (let n = 2; taken.has(out.toLowerCase()); n++) out = name + ' ' + n;
+      taken.add(out.toLowerCase());
+      return out;
+    });
+  }
+
+  // One of the font's drum kits as a kit for a drum track, with a drum for each key that plays something, in their order, and
+  // its sounds numbered from 1: { instrument, sounds (as instrument() has them), left (the names of the drums there is no room for) }.
+  function kit(font, index) {
+    const preset = font.presets.find((one) => one.index === index), parts = preset ? partsOf(font, index) : [], drums = [];
+    for (let key = 0; key <= 127; key++) {
+      const played = playedBy(parts, key, true);
+      if (played.length) drums.push({ key, played });
+    }
+    if (!drums.length) throw new Error(preset && hasPacked(font, index) ? COMPRESSED : 'there is nothing in it that Wave can play.');
+    const names = unique(drums.map(({ played }) => nameOf(played) || preset.name)), { sounds, number } = soundList(preset);
+    const loudest = Math.max(...drums.map(({ played }) => played[0].loudness)), groups = new Map(), { pad } = RANGES;
+    const pads = drums.slice(0, MOST.pads).map(({ key, played }, i) => {
+      const [first] = played, envelope = shapeOf(first), length = lengthOf(played), loop = first.loop && first.loop[1] <= length ? first.loop : null;
+      // What goes round is played out until it has fallen 60 dB.
+      const rate = first.sample.rate, out = loop ? Math.max(loop[1], Math.min(Math.round((envelope.attack + envelope.hold + TAIL * envelope.decay) * rate), Math.round(LONGEST * rate))) : length;
+      const group = first.value(EXCLUSIVE);
+      if (group && !groups.has(group) && groups.size < pad.choke[1]) groups.set(group, groups.size + 1);
+      return {
+        name: names[i], source: 'sound', clip: { sound: number(played, out, loop), start: 0, end: 0, reverse: false }, choke: groups.get(group) || 0,
+        tune: clamp(((key - first.root) * first.scale + first.cents) / 100, pad.tune), volume: clamp(20 * Math.log10(first.loudness / loudest), pad.volume),
+        pan: played.length > 1 ? 0 : clamp(first.pan / 500, pad.pan), filter: drumFilter(first.value), envelope,
+      };
+    });
+    checked(font, sounds, 'its drums are too long together.');
+    return { instrument: { ...readInstrument('drums', { drums: { tune: 0, pads } }), effects: [] }, sounds, left: names.slice(MOST.pads) };
+  }
+
+  // One of its sounds, as { sr, chs }. One that goes round is played out, and falls to nothing at its end.
+  async function soundOf(font, read, { rate, length, sides, loop }) {
+    const chs = [], have = loop ? Math.min(length, loop[1]) : length, soft = loop ? Math.min(length, Math.round(SOFT * rate)) : 0;
     for (const side of sides) {
       const ch = new Float32Array(length);
-      for (let at = 0; at < length; at += PIECE / 2) {
-        const count = Math.min(PIECE / 2, length - at), view = await look(read, font.smpl.at + font.smpl.length, font.smpl.at + 2 * (side + at), 2 * count);
+      for (let at = 0; at < have; at += PIECE / 2) {
+        const count = Math.min(PIECE / 2, have - at), view = await look(read, font.smpl.at + font.smpl.length, font.smpl.at + 2 * (side + at), 2 * count);
         for (let i = 0; i < count; i++) {
           const sample = view.getInt16(2 * i, true);
           ch[at + i] = sample / (sample < 0 ? 32768 : 32767); // as a WAV is read, so that each one stays as it is (wav.js)
         }
+      }
+      if (loop) {
+        for (let i = have; i < length; i++) ch[i] = ch[loop[0] + ((i - loop[0]) % (loop[1] - loop[0]))];
+        for (let i = 0; i < soft; i++) ch[length - 1 - i] *= i / soft;
       }
       chs.push(ch);
     }
@@ -324,7 +408,7 @@
 
   const bytesOf = ({ length, sides }) => 4 * length * sides.length; // that a sound needs when it is open
 
-  const api = { DRUMS, PIECE, MOST_TABLES, open, instrument, soundOf, bytesOf };
+  const api = { DRUMS, PIECE, MOST_TABLES, open, instrument, kit, soundOf, bytesOf };
   root.WaveSoundFont = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

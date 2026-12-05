@@ -19,7 +19,19 @@
     { name: 'Tom low', volume: -1.5, pan: 0.15, synth: { tone: 98, body: 0.95, bodyDecay: 0.55, noise: 0.06, bright: 2500, noiseDecay: 0.05, click: 0.1 }, drop: { amount: 7, time: 0.11 } },
   ];
 
-  const api = { STARTER };
+  // The kind of drum a name says, or '' when it says none: so that a beat goes on with a kick when another kit calls it something else.
+  function kindOf(name) {
+    const words = name.toLowerCase();
+    if (/kick|\bbd\b|bass ?drum/.test(words)) return 'kick';
+    if (/snare|\bsd\b|ghost/.test(words)) return 'snare';
+    if (/hat|\bhh\b/.test(words)) return /open/.test(words) ? 'open hat' : /pedal|foot/.test(words) ? 'pedal hat' : 'hat';
+    for (const kind of ['ride', 'crash', 'clap', 'tom']) if (words.includes(kind)) return kind;
+    return '';
+  }
+  // How high a name says that a drum is: 1, -1, or 0 when it does not say.
+  const heightOf = (name) => (/high|\bhi\b/i.test(name) ? 1 : /low|\blo\b|floor/i.test(name) ? -1 : 0);
+
+  const api = { STARTER, kindOf, heightOf };
   root.WaveKit = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

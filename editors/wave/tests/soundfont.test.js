@@ -10,6 +10,7 @@ const { MOST } = require('../src/engine/song.js');
 const { MOST_PART } = require('../../../main/files.js');
 const { prepare } = require('../src/engine/recorded.js');
 const { Sampler } = require('../src/engine/sampler.js');
+const { Drums } = require('../src/engine/drums.js');
 const { Envelope } = require('../src/engine/envelope.js');
 const { makeFont, reader, keys, strengths } = require('./sf2.js');
 const { RATE, rms, dB, jump, play, tone: levelAt } = require('./engine/listen.js');
@@ -25,6 +26,15 @@ async function hear({ font, read, sounds, instrument }, key, seconds) {
   const ready = new Map(await Promise.all(sounds.map(async (sound, i) => [i + 1, prepare(await Font.soundOf(font, read, sound))])));
   const sampler = new Sampler(RATE, ready, instrument.sampler);
   return play(sampler, seconds, [[0, () => sampler.noteOn(1, key, 1, 5)]]).left;
+}
+// A font with one drum kit.
+const kitOf = async (zones, samples) => { const { font, read } = await opened(simple(zones, samples, { bank: 128 })); return { font, read, ...Font.kit(font, 0) }; };
+const padsOf = ({ instrument }) => instrument.drums.pads;
+// How a drum sounds in the engine, by its place in the kit.
+async function hearDrum({ font, read, sounds, instrument }, place, seconds) {
+  const ready = new Map(await Promise.all(sounds.map(async (sound, i) => [i + 1, prepare(await Font.soundOf(font, read, sound))])));
+  const drums = new Drums(RATE, ready, instrument.drums), block = { render(L, R, from, to) { if (from === 0) drums.move(0, 0); drums.render(L, R, from, to); } };
+  return play(block, seconds, [[0, () => drums.noteOn(1, place, 1, 5, 10, 0)]]).left;
 }
 
 test('what is in it is listed, in the order of its banks and programs, without reading the sounds', async () => {
@@ -116,10 +126,11 @@ test('of several at once, it is the loudest, or one in tune that is nearly as lo
   assert.equal(await kept([[[LOOPS, 1], [SUSTAIN, 960]], held]), 'second', 'one that falls away is short, also with a loop');
   assert.equal(await kept([[], [...held, [COARSE, 7]]]), 'first', 'in tune before held');
   assert.equal(await kept([[], [[QUIETER, 250], [LOOPS, 1]]]), 'first', 'not when it is much weaker');
-  assert.equal(await kept([[], held], { bank: 128 }), 'first', 'not for drums');
-  // Drums are often tuned to something else on purpose.
-  assert.equal(await chosen([[[COARSE, 7]], [[QUIETER, 100]]], { bank: 128 }), 'first');
-  assert.equal(await chosen([[[QUIETER, 100]], [[COARSE, 7]]], { bank: 128 }), 'second');
+  // Of a drum in a kit it is the loudest, since drums are often tuned to something else on purpose.
+  const drum = async (zones, given = samples) => (await kitOf(zones.map((set, to) => ({ set, to })), given)).sounds[0].name.replace('.wav', '');
+  assert.equal(await drum([[], held], looped), 'first', 'not held before loud');
+  assert.equal(await drum([[[COARSE, 7]], [[QUIETER, 100]]]), 'first');
+  assert.equal(await drum([[[QUIETER, 100]], [[COARSE, 7]]]), 'second');
 });
 
 test('a tone that the other envelope keeps higher or lower is played where it stays', async () => {
@@ -200,21 +211,64 @@ test('the filter is as the file says, and an open one is open', async () => {
   assert.ok(Math.abs((await filter([8, 9000])).resonance - 0.3) < 0.01, 'none is as flat as it can be');
 });
 
-test('a drum kit plays each sound to its end', async () => {
-  const zones = [35, 36].map((key, i) => ({ set: [keys(key, key), [58, key]], to: i })), samples = [{ name: 'Kick', data: tone(60) }, { name: 'Snare', data: tone(200) }];
-  const kit = await made(zones, samples, { bank: 128 });
-  assert.deepEqual([kit.instrument.sampler.whole, zonesOf(kit).map(({ low, high, root }) => [low, high, root])], [true, [[35, 35, 35], [36, 36, 36]]]);
-  assert.equal((await made(zones, samples)).instrument.sampler.whole, false);
+test('a drum kit is a kit of drums: one for each key, with its own sound, pitch, level, pan, filter and choke', async () => {
+  const zones = [
+    { set: [keys(36, 36), [58, 36]], to: 0 },
+    { set: [keys(38, 38), [58, 38], [17, -250], [48, 60]], to: 1 }, // to the left, and 2.4 dB down
+    { set: [keys(42, 42), [58, 42], [57, 3], [8, 9000], [9, 60]], to: 2 }, // a dull closed hat, which an open one stops
+    { set: [keys(44, 44), [58, 42], [57, 9]], to: 2 }, // two semitones up, and in another group
+    { set: [keys(46, 46), [57, 3]], to: 2 }, // the sound's own root is 42
+  ];
+  const samples = [{ name: 'Kick', data: tone(60), root: 36 }, { name: 'Snare', data: tone(200), root: 38 }, { name: 'Hat', data: tone(8000), root: 42 }];
+  const kit = await kitOf(zones, samples), pads = padsOf(kit);
+  assert.deepEqual(pads.map(({ name, source, clip, choke, tune }) => [name, source, clip.sound, choke, tune]), [
+    ['Kick', 'sound', 1, 0, 0], ['Snare', 'sound', 2, 0, 0], ['Hat', 'sound', 3, 1, 0], ['Hat 2', 'sound', 3, 2, 2], ['Hat 3', 'sound', 3, 1, 4],
+  ]);
+  assert.deepEqual(kit.sounds.map(({ name, length }) => [name, length]), [['Kick.wav', 22050], ['Snare.wav', 22050], ['Hat.wav', 22050]]);
+  assert.deepEqual([pads[1].pan, Math.round(10 * pads[1].volume) / 10, pads[0].volume, pads[0].pan], [-0.5, -2.4, 0, 0]);
+  assert.deepEqual(pads[0].filter, { type: 'low', cutoff: 20000, resonance: 0 });
+  assert.ok(Math.abs(pads[2].filter.cutoff - 1480) < 2 && pads[2].filter.resonance > 0.6 && pads[2].filter.resonance < 0.7, JSON.stringify(pads[2].filter));
+  assert.deepEqual(kit.left, []);
+  // The filter of one drum is not the others': the open hat is bright, and the closed one is dull.
+  const open = levelAt(await hearDrum(kit, 4, 0.25), 8000 * 2 ** (4 / 12), 1000, 10000), closed = levelAt(await hearDrum(kit, 2, 0.25), 8000, 1000, 10000);
+  assert.ok(open > 0.2 && closed < 0.1 * open, open + ' and ' + closed);
+  // It is a kit for a drum track, which a song can have and save.
+  const { song, id } = Song.addTrack(Song.blank(4), 'drums'), loaded = Presets.load(song, id, 'font:x', Presets.withSounds('drums', kit.instrument, (n) => n + 10));
+  assert.deepEqual(Song.padsOf(Song.trackOf(loaded, id)).map((pad) => pad.clip.sound), [11, 12, 13, 13, 13]);
+  assert.ok(Presets.isAs(Song.trackOf(loaded, id), kit.instrument));
+  assert.deepEqual(Song.read(JSON.parse(JSON.stringify(loaded))), loaded);
 });
 
-test('the filter of one drum is not the filter of the whole kit', async () => {
-  // The middle C is a dull bongo, and the others are bright.
-  const zones = [{ set: [keys(60, 60), [8, 9400], [11, 600], [9, 100]], to: 0 }, { set: [keys(42, 42)], to: 1 }], samples = [{ name: 'Bongo', data: tone(200) }, { name: 'Hi-hat', data: tone(8000), root: 42 }];
-  const heard = async (more) => { const one = await made(zones, samples, more); return { filter: one.instrument.sampler.filter, level: levelAt(await hear(one, 42, 0.25), 8000, 1000, 10000) }; };
-  const kit = await heard({ bank: 128 }), other = await heard();
-  assert.deepEqual(kit.filter, { type: 'low', cutoff: 20000, resonance: 0, envelope: 0, keyTrack: 0 });
-  assert.ok(kit.level > 0.2, 'the hi-hat in a kit: ' + kit.level);
-  assert.ok(other.filter.cutoff < 2000 && other.level < 0.1, 'an instrument has the filter of its middle C: ' + other.level);
+test('each drum rings as long as the file lets it, and one that goes round is played out into its sound', async () => {
+  const cents = (s) => Math.round(1200 * Math.log2(s)), round = (sample) => ({ name: sample, data: tone(441, 4410), root: 69, loop: [400, 4400] }); // 100 samples in each turn
+  const zones = [
+    { set: [keys(36, 36)], to: 0 }, // plays to its end
+    { set: [keys(37, 37), [36, cents(1)], [37, 1000]], to: 0 }, // falls 100 dB in a second, and 40 dB in 0.4 s
+    { set: [keys(38, 38), [54, 1], [36, cents(2)], [37, 960]], to: 1 }, // goes round, and falls
+    { set: [keys(39, 39), [54, 1], [38, cents(2)]], to: 2 }, // goes round and never falls: it is held for a second, and let go
+    { set: [keys(40, 40), [54, 1], [36, cents(100)], [37, 1000]], to: 3 }, // would ring very long
+    { set: [keys(41, 41), [54, 1], [36, cents(0.5)], [37, 1000]], to: 1 }, // the same sound as 38, and shorter
+  ];
+  const kit = await kitOf(zones, [{ name: 'Thud', data: tone(100, 44100) }, round('A'), round('B'), round('C')]), pads = padsOf(kit);
+  assert.deepEqual(pads.map(({ envelope: { attack, hold, decay } }) => [attack, hold, Math.round(1000 * decay) / 1000]), [[0, 10, 30], [0, 0, 0.4], [0, 0, 0.8], [0, 1, 0.8], [0, 0, 30], [0, 0, 0.2]]);
+  // The one that plays to its end is as loud at its end as the recording is.
+  const thud = await hearDrum(kit, 0, 1.1), level = (s) => dB(rms(thud, s * RATE, (s + 0.05) * RATE));
+  assert.ok(Math.abs(level(0.9) - level(0.1)) < 0.2, level(0.1) + ' and ' + level(0.9));
+  // As long as it takes to fall 60 dB, and at most ten seconds.
+  assert.deepEqual(kit.sounds.map(({ name, length }) => [name, length]), [['Thud.wav', 44100], ['A.wav', 52920], ['B.wav', 97020], ['C.wav', 441000]]);
+  const { chs: [a] } = await Font.soundOf(kit.font, kit.read, kit.sounds[1]);
+  assert.ok(a.length === 52920 && Math.abs(a[20000] - a[20000 - 4000]) < 1e-6 && a[a.length - 1] === 0 && Math.abs(a[a.length - 1000]) > 0, 'the loop goes on in it, and it ends softly');
+  // The loop of 4410 samples is heard as a drum that falls, without a click, and is gone by the time it has fallen 60 dB.
+  const left = await hearDrum(kit, 2, 1.5), at = (s) => dB(rms(left, s * RATE, (s + 0.05) * RATE));
+  assert.ok(Math.abs(at(0.4) - at(0) + 20) < 2.5 && at(1.25) - at(0) < -55, [at(0), at(0.4), at(1.25)].join(' '));
+  assert.ok(jump(a) <= 1.05 * jump(a, 1, 4400), 'no click where it goes round');
+});
+
+test('a kit with more drums than a kit can have keeps the first of them, and says which are left', async () => {
+  const zones = Array.from({ length: MOST.pads + 3 }, (_, i) => ({ set: [keys(20 + i, 20 + i)], to: 0 }));
+  const kit = await kitOf(zones, [{ name: 'Drum', data: tone(200, 1000) }]);
+  assert.deepEqual([padsOf(kit).length, kit.sounds.length, kit.left], [MOST.pads, 1, ['Drum 65', 'Drum 66', 'Drum 67']]);
+  assert.deepEqual(padsOf(kit).slice(0, 2).map(({ name }) => name), ['Drum', 'Drum 2']);
 });
 
 test('it can be loaded as a preset, saved as one, and is checked as a song is', async () => {
@@ -265,12 +319,23 @@ test('a font is known by what is in it, and not by its name', async () => {
   assert.deepEqual([ids({ ...a, file: 'x.sf2' }), ids({ ...a, file: 'x.sf2' })[0] === ids({ ...b, file: 'x.sf2' })[0]], [ids({ ...again, file: 'y.sf2' }), false]);
 });
 
-test('drum kits are found by that word, and two with the same name are told apart', async () => {
-  const zones = [{ to: 0 }], presets = [{ name: 'Grand piano', program: 0, zones }, { name: 'Grand piano', bank: 1, program: 3, zones }, { name: 'Flute', program: 5, zones }, { name: 'Standard', bank: 128, zones }, { name: 'Standard', bank: 128, program: 8, zones }];
+test('the drum kits are a drum track\'s and the instruments a sampler\'s, and two with the same name are told apart', async () => {
+  const zones = [{ to: 0 }], presets = [{ name: 'Grand piano', program: 0, zones }, { name: 'Grand piano', bank: 1, program: 3, zones }, { name: 'Flute', program: 5, zones }, { name: 'Standard', bank: 128, zones }, { name: 'Standard', bank: 128, program: 8, zones }, { name: 'Flute', bank: 128, program: 9, zones }];
   const { font } = await opened({ name: 'F', presets, instruments: [{ name: 'I', zones }], samples: [{ name: 'a', data: tone(440, 500) }] });
-  const found = (words) => Presets.list('sampler', [], words, { ...font, file: 'x.sf2' }).filter(({ index }) => index !== undefined).map(({ name, note }) => [name, note]);
-  assert.deepEqual(found(''), [['Grand piano', '0:0'], ['Flute', ''], ['Grand piano', '1:3'], ['Standard', 'drums 128:0'], ['Standard', 'drums 128:8']]);
-  assert.deepEqual(found('drums'), [['Standard', 'drums 128:0'], ['Standard', 'drums 128:8']]);
+  const found = (kind, words = '') => Presets.list(kind, [], words, { ...font, file: 'x.sf2' }).filter(({ index }) => index !== undefined).map(({ name, note }) => [name, note]);
+  assert.deepEqual(found('sampler'), [['Grand piano', '0:0'], ['Flute', ''], ['Grand piano', '1:3']]);
+  assert.deepEqual(found('drums'), [['Standard', '128:0'], ['Standard', '128:8'], ['Flute', '']]);
+  assert.deepEqual([found('sampler', 'standard'), found('synth')], [[], []]);
+  assert.equal(Presets.list('drums', [], '', { ...font, file: 'x.sf2' })[0].group, 'SoundFont: F', 'first, as in a sampler');
+});
+
+test('a kit with nothing that can be played, or no kit at all, says so', async () => {
+  for (const type of [0x8001, 0x11]) {
+    const { font } = await opened(simple([{ set: [keys(36, 36)], to: 0 }], [{ name: 'a', data: tone(440), type }, { name: 'b', data: tone(440) }], { bank: 128 }));
+    assert.throws(() => Font.kit(font, 0), type === 0x11 ? /its sounds are compressed/ : /there is nothing in it that Wave can play/);
+  }
+  const { font } = await opened(simple([{ to: 0 }], [{ name: 'a', data: tone(440) }], { bank: 128 }));
+  for (const index of [-1, 1, NaN, undefined]) assert.throws(() => Font.kit(font, index), /nothing in it/);
 });
 
 test('compressed sounds are told as that, when it is opened or when one is chosen', async () => {
@@ -318,7 +383,7 @@ test('how many instruments there are is known, also those that there is no room 
 
 test('whatever bytes are wrong in it, it is a sentence or a song that can be saved', async () => {
   const good = makeFont({
-    presets: [{ name: 'A', zones: [{ set: [[51, 2]] }, { set: [keys(20, 80)], to: 0 }, { to: 1 }] }, { name: 'B', program: 4, zones: [{ to: 1 }] }],
+    presets: [{ name: 'A', zones: [{ set: [[51, 2]] }, { set: [keys(20, 80)], to: 0 }, { to: 1 }] }, { name: 'B', program: 4, zones: [{ to: 1 }] }, { name: 'K', bank: 128, zones: [{ set: [[57, 2]] }, { set: [keys(30, 40)], to: 0 }, { to: 1 }] }],
     instruments: [{ name: 'I', zones: [{ set: [[54, 1]] }, { set: [keys(0, 50), [17, -500]], to: 0 }, { set: [keys(0, 50), [17, 500]], to: 1 }, { to: 1 }] }, { name: 'J', zones: [{ set: [[56, 0], keys(1, 9)], to: 1 }] }],
     samples: [{ name: 'a', data: tone(440, 400), loop: [100, 200] }, { name: 'b', data: tone(440, 300), loop: [10, 290] }],
   });
@@ -331,8 +396,8 @@ test('whatever bytes are wrong in it, it is a sentence or a song that can be sav
     const read = reader(file);
     try {
       const font = await Font.open(read, file.length);
-      for (const { index } of font.presets) {
-        const { instrument, sounds } = Font.instrument(font, index), { song, id } = Song.addTrack(Song.blank(4), 'sampler');
+      for (const { index, bank } of font.presets) {
+        const kind = bank === Font.DRUMS ? 'drums' : 'sampler', { instrument, sounds } = (kind === 'drums' ? Font.kit : Font.instrument)(font, index), { song, id } = Song.addTrack(Song.blank(4), kind);
         const loaded = Presets.load(song, id, 'font:x', instrument);
         assert.deepEqual(Song.read(JSON.parse(JSON.stringify(loaded))), loaded);
         for (const sound of sounds) {
