@@ -411,6 +411,7 @@ test('using the presets', async (t) => {
   await t.test('any of one\'s own can be deleted without loading it, with the bin or with Delete, and the track stays as it is', async () => {
     await open('synth');
     await row('Wind').click();
+    await steps(1); // a click is an undo step when it has been still for a while (keepSoon), so it is not counted in the middle
     for (const name of ['bin me', 'key me', 'keep me']) fs.cpSync(path.join(saved, 'synth', 'Growl'), path.join(saved, 'synth', name), { recursive: true });
     await page.keyboard.press('Alt+r');
     await isThere('keep me');
