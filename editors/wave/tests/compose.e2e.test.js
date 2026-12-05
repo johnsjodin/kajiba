@@ -479,6 +479,16 @@ test('Compose in the real app', async (t) => {
     await page.fill('#new-note-rows', '6');
     await page.keyboard.press('Enter');
     assert.equal((await status())[0], false, 'no error after a good value');
+    // But not another error, that came after the box was left (code review 2026-12-05-2, finding 2).
+    await page.fill('#new-note-rows', '0');
+    await page.keyboard.press('Escape');
+    await page.fill('#new-note-rows', '0');
+    await page.keyboard.press('Tab');
+    await page.evaluate(() => window.WaveApp.setStatus('Something else went wrong.', true));
+    await page.fill('#new-note-rows', '1');
+    await page.keyboard.press('Enter');
+    assert.deepEqual(await status(), [true, 'Something else went wrong.'], 'an error that is not about the box stays');
+    await page.evaluate(() => window.WaveApp.setStatus('Ready'));
     // The line where a dragged row goes is seen also just above the chosen row.
     for (let i = 0; i < 3; i++) await page.click('#btn-pattern-add');
     await page.click('#pattern-list li:nth-child(3) .pick');
