@@ -41,7 +41,7 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
 - **Låten som regler:** `song.js` (`WaveSong`: en ny låt, `song.json` läst och kontrollerad, varje ändring,
   `changes`: vad motorn behöver få), `notes.js` (noterna i en bana), `compose.js` (`WaveCompose`: var man är, `work.at`),
   `parts.js` (zoner och pads som spelar ljud: var ett ljud används, vad som saknas, zonernas tangenter), `points.js` (platserna
-  som följer med en redigering), `kit.js` (startkitet, och vilken sorts trumma ett namn säger: `kindOf`, `heightOf`), `lanes.js` (banornas bredd och tangenter), `typing.js` (tangentbordet som piano), `transport.js` (var man hör att
+  som följer med en redigering), `kit.js` (startkitet, vilken sorts trumma ett namn säger: `kindOf`, `heightOf`, och GM-namnet en SoundFont-trumma får när dess eget inte säger någon sort: `drumName`, utom i program 48 och 56), `lanes.js` (banornas bredd och tangenter), `typing.js` (tangentbordet som piano), `transport.js` (var man hör att
   låten är, och det man spelar in), `knobs.js` (reglagens skala och text, samma överallt), `controls.js` (**alla instrumentens reglage i en tabell**, med id:n som aldrig
   ändras eftersom automationen använder dem), `curves.js` (bilderna av vad motorn gör, testade mot motorn), `factory.js` (Waves egna
   förinställningar) `soundfont.js` (`WaveSoundFont`: instrumenten i en `.sf2`, och ett av dem som en förinställning), `presets.js` (`WavePresets`: läsa, ladda, spara och om spåret ändrats sedan dess), `automation.js` (kurvorna i låten och deras punkter), `effects.js` (**remsorna och alla
