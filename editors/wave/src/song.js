@@ -406,6 +406,8 @@
   }
 
   const moveTrack = (song, id, to) => ({ ...song, tracks: moved(song.tracks, song.tracks.findIndex((track) => track.id === id), to) });
+  // Only the list changes: the song is its order, which has the patterns' ids.
+  const movePattern = (song, id, to) => ({ ...song, patterns: moved(song.patterns, song.patterns.findIndex((p) => p.id === id), to) });
 
   // A new pattern, or a copy of `like`, right after it in the list. Gives { song, id }.
   function addPattern(song, like = null, copy = false) {
@@ -506,7 +508,7 @@
 
   const api = {
     FORMAT, VERSION, ENGINE, COLOURS, KINDS, LONGEST, LONGEST_NAME, MOST_HIDDEN, MOST_NOTES, freeName, blank, read, fileOf, keeps, roomForNotes,
-    isSame, within, allWithin, everyTrack, withoutTracks, patternTicks, trackOf, patternOf, changeTrack, changePattern, addTrack, removeTrack, moveTrack, moved, isDrums, padsOf, roomForPads, newId, readInstrument, readEffects, newPad, changePads, changePad, addPad, removePad, movePad, addPattern, removePattern, setOrder, notesOf, setNotes, changes, droppedAt, fewNames, silent, text,
+    isSame, within, allWithin, everyTrack, withoutTracks, patternTicks, trackOf, patternOf, changeTrack, changePattern, addTrack, removeTrack, moveTrack, moved, isDrums, padsOf, roomForPads, newId, readInstrument, readEffects, newPad, changePads, changePad, addPad, removePad, movePad, addPattern, removePattern, movePattern, setOrder, notesOf, setNotes, changes, droppedAt, fewNames, silent, text,
   };
   root.WaveSong = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -325,6 +325,57 @@ test('Compose in the real app', async (t) => {
     assert.equal((await now()).at.tick, 4 * BAR - STEP);
   });
 
+  await t.test('in the lists, patterns are moved and deleted, and so are tracks, with the buttons, the keys and a drag', async () => {
+    await fresh();
+    await page.click('#btn-pattern-add');
+    await page.click('#pattern-list li:first-child .pick');
+    await page.click('#btn-pattern-copy');
+    let s = await now();
+    assert.deepEqual([s.patterns, s.order], [['Pattern', 'Pattern 3', 'Pattern 2'], [2]], 'a copy lands after its original');
+    assert.equal(await page.isDisabled('#btn-pattern-down'), false);
+    await page.click('#btn-pattern-down');
+    s = await now();
+    assert.deepEqual([s.patterns, s.order, await page.isDisabled('#btn-pattern-down')], [['Pattern', 'Pattern 2', 'Pattern 3'], [2], true], 'Move down puts it last, and the song is as it was');
+    await page.click('#btn-pattern-up');
+    assert.deepEqual((await now()).patterns, ['Pattern', 'Pattern 3', 'Pattern 2']);
+    // With the keys in the list: Shift and an arrow move it, and focus goes along.
+    await page.focus('#pattern-list [aria-current]');
+    await page.keyboard.press('Shift+ArrowUp');
+    s = await now();
+    const focused = () => page.evaluate(() => [...document.querySelectorAll('#pattern-list .pick')].indexOf(document.activeElement));
+    assert.deepEqual([s.patterns, await focused()], [['Pattern 3', 'Pattern', 'Pattern 2'], 0]);
+    // A drag puts it where it is dropped.
+    const box = (n) => page.locator(`#pattern-list li:nth-child(${n})`).boundingBox();
+    const [from, to] = [await box(1), await box(3)];
+    await page.mouse.move(from.x + 20, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(to.x + 20, to.y + to.height / 2, { steps: 5 });
+    await page.mouse.move(to.x + 20, to.y + to.height - 2, { steps: 2 });
+    await page.mouse.up();
+    assert.deepEqual((await now()).patterns, ['Pattern', 'Pattern 2', 'Pattern 3'], 'dragged last');
+    // Delete on a row, and the bin.
+    await page.focus('#pattern-list li:nth-child(2) .pick');
+    await page.keyboard.press('Delete');
+    s = await now();
+    const chosen = await page.evaluate(() => [...document.querySelectorAll('#pattern-list .pick')].indexOf(document.querySelector('#pattern-list [aria-current]')));
+    assert.deepEqual([s.patterns, await focused()], [['Pattern', 'Pattern 3'], chosen], 'focus stays in the list, on the chosen one');
+    await page.click('#btn-patterns-delete');
+    s = await now();
+    assert.deepEqual([s.patterns.length, await page.isDisabled('#btn-patterns-delete'), await page.isDisabled('#btn-pattern-up')], [1, true, true], 'the last one stays');
+    await page.click('#btn-add-drums');
+    await page.click('#btn-add-sampler');
+    const [, kit, sampler] = (await now()).tracks;
+    await page.click('#btn-tracks-delete');
+    assert.deepEqual((await now()).tracks, ['Synth', kit], 'the bin removes the chosen one, ' + sampler);
+    await page.focus('#track-list li:first-child .pick');
+    await page.keyboard.press('Delete');
+    s = await now();
+    assert.deepEqual([s.tracks, await page.isDisabled('#btn-tracks-delete')], [[kit], true], 'Delete on a row removes that one');
+    assert.match(s.status, /^Deleted Synth\. Undo brings it back/);
+    await page.keyboard.press('Control+Z');
+    assert.deepEqual((await now()).tracks, ['Synth', kit], 'undo brings it back');
+  });
+
   await t.test('tracks and patterns are added, named, moved and deleted, and it can all be undone', async () => {
     await fresh();
     await page.click('#btn-add-synth');

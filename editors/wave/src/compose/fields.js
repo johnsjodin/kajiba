@@ -140,8 +140,11 @@
     const { name, packed } = what(), from = packed ? ', and the ' + WavePacking.madeFrom(song(), what()) + ' it was made from' : '';
     if (changeSong(label, fn)) setStatus('Deleted ' + name + from + '. Undo brings ' + (from ? 'them' : 'it') + ' back (Ctrl+Z)');
   }
-  $('btn-track-delete').addEventListener('click', () => remove('Delete track', track, (s) => WaveSong.removeTrack(s, at().track)));
-  $('btn-pattern-delete').addEventListener('click', () => remove('Delete pattern', pattern, (s) => WaveSong.removePattern(s, at().pattern)));
+  // From the menus, the lists' heads and Delete in the lists. The last one stays.
+  const deleteTrack = () => { if (song().tracks.length > 1) remove('Delete track', track, (s) => WaveSong.removeTrack(s, at().track)); };
+  const deletePattern = () => { if (song().patterns.length > 1) remove('Delete pattern', pattern, (s) => WaveSong.removePattern(s, at().pattern)); };
+  for (const id of ['btn-track-delete', 'btn-tracks-delete']) $(id).addEventListener('click', deleteTrack);
+  for (const id of ['btn-pattern-delete', 'btn-patterns-delete']) $(id).addEventListener('click', deletePattern);
 
   // Not in the song: how it is shown, and how late these headphones are.
   const rows = $('rows-per-beat');
@@ -168,9 +171,13 @@
     const set = (id, on) => { $(id).disabled = !on || state.busy; };
     set('btn-track-left', here > 0);
     set('btn-track-right', here < tracks.length - 1);
-    set('btn-track-delete', tracks.length > 1);
-    titled($('btn-track-delete'), track().packed ? 'Remove the track, and the ' + WavePacking.madeFrom(song(), track()) + ' it was made from. Unpack brings those back instead' : 'Remove the track and its notes in every pattern. The last track stays');
-    set('btn-pattern-delete', patterns.length > 1);
+    const removes = track().packed ? 'Remove the track, and the ' + WavePacking.madeFrom(song(), track()) + ' it was made from. Unpack brings those back instead' : 'Remove the track and its notes in every pattern. The last track stays';
+    for (const [id, more] of [['btn-track-delete', ''], ['btn-tracks-delete', '. Delete on a row does it too']]) {
+      set(id, tracks.length > 1);
+      titled($(id), removes + more);
+    }
+    const shown = patterns.indexOf(pattern());
+    for (const [id, on] of [['btn-pattern-delete', patterns.length > 1], ['btn-patterns-delete', patterns.length > 1], ['btn-pattern-up', shown > 0], ['btn-pattern-down', shown < patterns.length - 1]]) set(id, on);
     set('btn-order-remove', at().place !== null);
     set('btn-order-earlier', at().place > 0);
     set('btn-order-later', at().place !== null && at().place < order.length - 1);
@@ -178,5 +185,5 @@
     $('btn-record').setAttribute('aria-pressed', String(App.isRecording()));
   }
 
-  Object.assign(App, { numberBox, nameField, takeTyped, whyRefused: () => whyRefused, showPlace, showFields, setRows });
+  Object.assign(App, { numberBox, nameField, takeTyped, whyRefused: () => whyRefused, showPlace, showFields, setRows, deleteTrack, deletePattern });
 })();

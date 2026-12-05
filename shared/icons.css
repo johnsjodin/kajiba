@@ -24,6 +24,7 @@
 .ic-caret-down { --ic: url(icons/caret-down.svg); }
 .ic-caret-left { --ic: url(icons/caret-left.svg); }
 .ic-caret-right { --ic: url(icons/caret-right.svg); }
+.ic-caret-up { --ic: url(icons/caret-up.svg); }
 .ic-chart-line { --ic: url(icons/chart-line.svg); }
 .ic-chart-line-down { --ic: url(icons/chart-line-down.svg); }
 .ic-chart-line-up { --ic: url(icons/chart-line-up.svg); }

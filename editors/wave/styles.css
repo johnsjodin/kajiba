@@ -269,6 +269,8 @@ footer.error { color: #ff8f8f; }
 #order-list li.chosen :is(.pick, .pick:hover, b) { background: var(--accent); color: var(--accent-text); }
 #order-list li.before { box-shadow: -3px 0 0 var(--accent); }
 #order-list li.after { box-shadow: 3px 0 0 var(--accent); }
+#pattern-list li.before { box-shadow: 0 -2px 0 var(--accent); }
+#pattern-list li.after { box-shadow: 0 2px 0 var(--accent); }
 
 #lane-area { position: relative; flex: 1; min-width: 0; display: flex; background: var(--stage); }
 #ruler { flex: none; width: 46px; height: 100%; }

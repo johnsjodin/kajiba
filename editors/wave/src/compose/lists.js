@@ -25,6 +25,7 @@
     unpack.addEventListener('click', () => App.unpackTrack(id));
     pick.addEventListener('click', () => visit({ track: id }));
     show.addEventListener('click', () => changeSong('Show track', (s) => WaveSong.changeTrack(s, id, (t) => ({ visible: !t.visible }))));
+    listKeys(pick, tracks, { remove: () => { visit({ track: id }); App.deleteTrack(); } });
     return li;
   }
 
@@ -45,7 +46,7 @@
     if (packed) titled(unpack, 'Unpack: bring back the ' + WavePacking.madeFrom(song(), t) + ' that ' + t.name + ' was made from');
     write(update, 'Update ' + t.name);
     write(unpack, 'Unpack ' + t.name);
-    titled(pick, (silent ? silent + '. ' : '') + (isStale ? 'Out of date. ' : '') + t.name + ' (' + WaveSong.KINDS[t.kind].toLowerCase() + (from && ', ' + from) + '): click to choose it, play it and make its lane the wide one');
+    titled(pick, (silent ? silent + '. ' : '') + (isStale ? 'Out of date. ' : '') + t.name + ' (' + WaveSong.KINDS[t.kind].toLowerCase() + (from && ', ' + from) + '): click to choose it, play it and make its lane the wide one. Delete removes it');
     choose(li, pick, isChosen);
     li.style.setProperty('--track', `var(--track-${t.colour})`);
     li.classList.toggle('unshown', !t.visible);
@@ -58,11 +59,40 @@
 
   // ---------- patterns ----------
 
+  // `to` is a place in what the list is without it. The song plays as before: only the list changes.
+  function movePattern(from, to) {
+    const list = song().patterns;
+    if (from === to || to < 0 || to > list.length - 1) return;
+    const { id, name } = list[from];
+    if (changeSong('Move pattern', (s) => WaveSong.movePattern(s, id, to), { pattern: id })) setStatus('Moved ' + name + ' to place ' + (to + 1) + ' in the list');
+  }
+  const patternPlace = () => song().patterns.indexOf(pattern());
+
+  // Delete removes the chosen one, and Shift with an arrow moves a pattern. Focus stays in the list.
+  function listKeys(pick, list, keys) {
+    pick.addEventListener('keydown', (ev) => {
+      const way = ev.shiftKey && !ev.ctrlKey && !ev.altKey ? WAYS[ev.key] : 0, does = ev.key === 'Delete' ? keys.remove : way && keys.move;
+      if (!does || ev.ctrlKey || ev.altKey) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const was = [...list.children].findIndex((li) => li.contains(pick));
+      does(way);
+      App.showNow();
+      const all = list.querySelectorAll('.pick');
+      (list.querySelector('[aria-current]') || all[Math.min(was, all.length - 1)]).focus();
+    });
+  }
+
+  sortable(patterns, movePattern);
   function patternRow(id) {
-    const li = make('li', ''), pick = make('button', 'pick', { type: 'button' });
+    const li = make('li', '', { draggable: true }), pick = make('button', 'pick', { type: 'button' });
     pick.append(make('span', 'ic ic-grid-four'), make('span', 'name'), make('small', ''));
     li.append(pick);
     pick.addEventListener('click', () => visit({ pattern: id }));
+    listKeys(pick, patterns, {
+      remove: () => { visit({ pattern: id }); App.deletePattern(); },
+      move: (way) => { const from = song().patterns.findIndex((p) => p.id === id); movePattern(from, from + way); },
+    });
     return li;
   }
 
@@ -70,7 +100,7 @@
     const [pick] = li.children, [, name, bars] = pick.children;
     cutName(name, p.name);
     write(bars, barsOf(p));
-    titled(pick, p.name + ', ' + barsOf(p) + ': click to show its notes');
+    titled(pick, p.name + ', ' + barsOf(p) + ': click to show its notes. Drag it, or press Shift+Up or Shift+Down, to move it in the list. Delete removes it');
     choose(li, pick, p.id === at().pattern);
   }
 
@@ -154,6 +184,8 @@
     const last = song().order.length;
     if (changeSong('Add to song', (s) => WaveSong.setOrder(s, [...s.order, at().pattern]), { place: last })) setStatus('Added ' + nameAt(last) + ' as place ' + (last + 1));
   });
+  $('btn-pattern-up').addEventListener('click', () => movePattern(patternPlace(), patternPlace() - 1));
+  $('btn-pattern-down').addEventListener('click', () => movePattern(patternPlace(), patternPlace() + 1));
   $('btn-order-earlier').addEventListener('click', () => movePlace(at().place, at().place - 1));
   $('btn-order-later').addEventListener('click', () => movePlace(at().place, at().place + 1));
   $('btn-order-remove').addEventListener('click', () => removePlace(at().place));

@@ -209,6 +209,9 @@ test('patterns: a new one, a copy that changes on its own, and one that goes lea
   assert.deepEqual([gone.patterns.map((p) => p.id), gone.order], [[id, 6], [6, id]]);
   const one = Song.blank(1);
   assert.equal(Song.removePattern(one, 2), one, 'the last one stays');
+  const moved = Song.movePattern(frozen(gone), 6, 0);
+  assert.deepEqual([moved.patterns.map((p) => p.id), moved.order], [[6, id], [6, id]], 'a pattern moves in the list, and the song plays as before');
+  assert.deepEqual(Song.movePattern(gone, id, 99).patterns.map((p) => p.id), [6, id], 'as far as there is room');
   assert.equal(Song.addPattern(Song.changePattern(one, 2, () => ({ bars: 7 })), 2).song.patterns[1].bars, 7, 'a new one is as long as the one before');
   assert.throws(() => Song.setOrder(one, Array(1001).fill(2)), /1000 patterns long/);
   assert.throws(() => Song.setNotes(one, 2, 1, Array(5001).fill(note(0))), /5000 notes/);
