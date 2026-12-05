@@ -251,7 +251,8 @@
     return !second ? [first] : isRight(first) ? [second, first] : [first, second];
   }
 
-  // Which note a key's sound is played as it is: { root, tune }. With another scale than 100 each key has its own.
+  // Which note a key's sound is played as it is: { root, tune }. With another scale than 100 each key has its own. (Also for
+  // the regions of an SFZ instrument, sfz.js.)
   function tuned({ root: root1, cents, scale }, key) {
     const exact = scale === 100 ? root1 - cents / 100 : key - ((key - root1) * scale + cents) / 100;
     const whole = clamp(Math.round(exact), RANGES.zone.root);
@@ -421,7 +422,7 @@
 
   const bytesOf = ({ length, sides }) => 4 * length * sides.length; // that a sound needs when it is open
 
-  const api = { DRUMS, PIECE, MOST_TABLES, open, instrument, kit, soundOf, bytesOf };
+  const api = { DRUMS, PIECE, MOST_TABLES, open, instrument, kit, soundOf, bytesOf, tuned };
   root.WaveSoundFont = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

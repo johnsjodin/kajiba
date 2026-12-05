@@ -7,7 +7,7 @@ const Presets = require('../src/presets.js');
 const { MOST } = require('../src/engine/song.js');
 
 const zonesOf = (made) => made.instrument.sampler.zones.map(({ sound, low, high, root, tune, level }) => [sound, low, high, root, Math.round(tune), Math.round(level * 1000) / 1000]);
-const of = (text) => Sfz.instrument(Sfz.parse(text));
+const of = (text) => Sfz.instrument({ text });
 
 test('a key is a number or a note, where c4 is 60', () => {
   assert.deepEqual(['60', 'c4', 'C#4', 'db4', 'a-1', 'g9', 'b3', 'h4', '', '4c', '60.5'].map(Sfz.keyOf), [60, 60, 61, 61, 9, 127, 59, NaN, NaN, NaN, NaN]);
@@ -35,6 +35,26 @@ test('<control> is beside the others, and each header begins again what it and t
     { default_path: 'b/', volume: '1', tune: '5', sample: '2.wav' },
     { default_path: 'b/', sample: '3.wav' },
   ]);
+});
+
+test('what a header says costs the same however many regions there are under it', () => {
+  // 199 settings in <global> and 19999 regions under it: a file of 180 kB. When each region had a copy, five of them in a folder
+  // took gigabytes (code review 2026-12-05).
+  const big = '<global> ' + Array.from({ length: 199 }, (_, i) => 'x' + i + '=1').join(' ') + ' sample=a.wav\n' + '<region>\n'.repeat(19999);
+  const files = Array.from({ length: 5 }, (_, i) => ({ name: i + '.sfz', text: big + '// ' + i }));
+  const before = process.memoryUsage().heapUsed, found = Sfz.folder('Big', files), grew = (process.memoryUsage().heapUsed - before) / 1e6;
+  assert.ok(grew < 200, grew.toFixed(0) + ' MB');
+  const { regions } = Sfz.parse(big);
+  assert.deepEqual([regions.length, regions[19998].get('sample'), regions[19998].get('x198'), regions[0].has('x0'), regions[0].has('y')], [19999, 'a.wav', '1', true, false]);
+  assert.equal(zonesOf(Sfz.instrument(found.files[4])).length, 1);
+});
+
+test('a region says what it says also under headers with as many settings as there can be, and a setting said again is changed', () => {
+  const full = (header) => header + ' ' + Array.from({ length: 200 }, (_, i) => 'x' + i + '=1').join(' ');
+  const made = of([full('<global>'), full('<group>'), '<region> sample=a.wav key=60 x5=2'].join('\n'));
+  assert.deepEqual(zonesOf(made), [[1, 60, 60, 60, 0, 1]]);
+  const { regions } = Sfz.parse(full('<region>') + ' x0=2 sample=b.wav');
+  assert.deepEqual([regions[0].get('x0'), regions[0].has('sample')], ['2', false], 'its own are at most 200, and one said again is changed');
 });
 
 test('key switches are seen, and a file with too many regions is refused', () => {

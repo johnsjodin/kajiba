@@ -11,12 +11,13 @@
   const { RANGES } = need('EngineSong', './engine/song.js');
   const { readInstrument, LONGEST_NAME } = need('WaveSong', './song.js');
   const { ofText } = need('WaveFingerprint', './fingerprint.js');
+  const { tuned } = need('WaveSoundFont', './soundfont.js');
 
   const MOST_TEXT = 4 * 1024 * 1024; // bytes of a .sfz that are read
   const MOST_READ = 64 * 1024 * 1024; // bytes of all the .sfz in a folder that are read, also those that are left out
   const MOST_FILES = 2000; // .sfz in a folder that are read
   const MOST_REGIONS = 20000; // of a file
-  const MOST_SETTINGS = 200; // of a header
+  const MOST_SETTINGS = 200; // of a header or a region, of its own
   const USUAL_STRENGTH = 100; // of 127: the regions for this are used, since a sampler here has one sound for each key
   const LEVELS = ['control', 'global', 'master', 'group']; // the headers that what comes after has, in order
   const NOTES = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
@@ -33,8 +34,31 @@
     return note ? NOTES[note[1].toLowerCase()] + (note[2] === '#' ? 1 : note[2] ? -1 : 0) + 12 * (Number(note[3]) + 1) : NaN;
   }
 
-  // A file's regions: [{ settings (a Map of the region's own and what the headers above it say), path }], and whether it has
-  // key switches (one key changes what the others play). Throws a sentence when there are too many.
+  // A region's settings, read as a Map is (get, has, and its entries): its own, and then what the headers above it say, the
+  // nearest first. What the headers say is not copied into each region, so a file costs what its text is, however many it has.
+  class Settings {
+    constructor(own, above) {
+      this.own = own;
+      this.above = above;
+    }
+
+    has(name) {
+      return this.own.has(name) || this.above.some((head) => head.has(name));
+    }
+
+    get(name) {
+      if (this.own.has(name)) return this.own.get(name);
+      const head = this.above.find((one) => one.has(name));
+      return head && head.get(name);
+    }
+
+    * [Symbol.iterator]() {
+      yield* new Map([...[...this.above].reverse().flatMap((head) => [...head]), ...this.own]);
+    }
+  }
+
+  // A file's regions, each its settings (a Settings), and whether it has key switches (one key changes what the others play).
+  // Throws a sentence when there are too many.
   function parse(text) {
     const plain = text.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/.*$/gm, '').replace(/^\s*#.*$/gm, '');
     const heads = Object.fromEntries(LEVELS.map((level) => [level, new Map()])), regions = [];
@@ -46,8 +70,8 @@
         const level = header.toLowerCase();
         if (level === 'region') {
           if (regions.length >= MOST_REGIONS) throw new Error('it has too many parts.');
-          now = new Map([...LEVELS.flatMap((one) => [...heads[one]])]);
-          regions.push(now);
+          now = new Map();
+          regions.push(new Settings(now, LEVELS.map((one) => heads[one]).reverse()));
         } else if (LEVELS.includes(level)) {
           // A header begins again what it says, and what the headers under it say (<control> is beside the others).
           for (const one of level === 'control' ? [level] : LEVELS.slice(LEVELS.indexOf(level))) heads[one] = new Map();
@@ -56,7 +80,8 @@
         continue;
       }
       if (/^sw_/i.test(name)) switches = true;
-      if (now && now.size < MOST_SETTINGS) now.set(name.toLowerCase(), value.trim());
+      const setting = name.toLowerCase();
+      if (now && (now.has(setting) || now.size < MOST_SETTINGS)) now.set(setting, value.trim());
     }
     return { regions, switches };
   }
@@ -107,13 +132,6 @@
     return there.filter((part) => off(part) === nearest).reduce((a, b) => (b.loudness > a.loudness ? b : a));
   }
 
-  // Which note a key's sound is played as it is: { root, tune }. With another scale than 100 each key has its own.
-  function tuned({ root: root1, cents, scale }, key) {
-    const exact = scale === 100 ? root1 - cents / 100 : key - ((key - root1) * scale + cents) / 100;
-    const whole = clamp(Math.round(exact), RANGES.zone.root);
-    return { root: whole, tune: clamp((whole - exact) * 100, RANGES.zone.tune) };
-  }
-
   // The volume's envelope (seconds, and the sustain in percent there). There is no hold here, so it is a part of the decay.
   function envelope(number, { attack, decay, release }) {
     return {
@@ -124,11 +142,11 @@
 
   const nameOf = (path) => path[path.length - 1].slice(0, LONGEST_NAME);
 
-  // One .sfz as a preset for a sampler, whose sounds are numbered from 1, and the sounds: { instrument, sounds: [{ name, path }] }.
-  // Throws a sentence when it cannot be played, also why it could not be read (`why`, from folder()).
-  function instrument({ regions, why }) {
+  // One .sfz ({ text, or why it could not be read }, as folder() keeps it) as a preset for a sampler, whose sounds are numbered
+  // from 1, and the sounds: { instrument, sounds: [{ name, path }] }. Throws a sentence when it cannot be played.
+  function instrument({ text, why }) {
     if (why) throw new Error(why);
-    const parts = regions.map(partOf).filter(Boolean), runs = [];
+    const parts = parse(text).regions.map(partOf).filter(Boolean), runs = [];
     for (let key = 0; key <= 127; key++) {
       const played = playedBy(parts, key), last = runs[runs.length - 1];
       if (last && last.high === key - 1 && played === last.played && played.scale === 100) last.high = key;
@@ -161,25 +179,28 @@
 
   // The instruments in a folder, from [{ name (of its .sfz), text, or null and why it could not be read }]: { name, print
   // (what tells it from others, whatever it is called), presets: [{ index, name, bank, program }] as a SoundFont has them, files
-  // (what instrument() needs), switches (how many have key switches and are left out: a sampler here cannot switch), read (how
-  // many were read), total (.sfz files there are) }. Throws a sentence when there is nothing to use.
+  // (what instrument() needs: the text, which is read again when one is loaded, so that an open folder costs no more than its text),
+  // switches (how many have key switches and are left out: a sampler here cannot switch), read (how many were read), total (.sfz
+  // files there are) }. Throws a sentence when there is nothing to use.
   function folder(name, files, total = files.length) {
     if (!total) throw new Error('there is no .sfz file in it. Choose the folder that they are in.');
     const kept = [];
     let switches = 0;
     for (const { name: file, text, why } of files) {
-      let parsed;
+      let one = { text, why };
       try {
-        parsed = text === null ? { regions: [], switches: false, why } : parse(text);
+        if (text !== null && parse(text).switches) {
+          switches++;
+          continue;
+        }
       } catch (err) {
-        parsed = { regions: [], switches: false, why: err.message }; // it is said when one loads it
+        one = { text: null, why: err.message }; // it is said when one loads it
       }
-      if (parsed.switches) switches++;
-      else kept.push({ name: file.replace(/\.sfz$/i, '').slice(0, LONGEST_NAME) || file, parsed });
+      kept.push({ name: file.replace(/\.sfz$/i, '').slice(0, LONGEST_NAME) || file, one });
     }
     if (!kept.length) throw new Error('all its .sfz files have key switches, and a sampler in Wave cannot switch between sounds.');
     const presets = kept.map((one, index) => ({ index, name: one.name, bank: 0, program: index }));
-    return { name, print: ofText(files.map((one) => one.name + '\n' + one.text).join('\n')), presets, files: kept.map(({ parsed }) => parsed), switches, read: files.length, total };
+    return { name, print: ofText(files.map((one) => one.name + '\n' + one.text).join('\n')), presets, files: kept.map(({ one }) => one), switches, read: files.length, total };
   }
 
   // The same from what is in the folder (`names`), whose .sfz are read with `read(name, length)` (at most so many of its bytes),
