@@ -15,6 +15,21 @@ test('the sound of any kind of WAV, after the other chunks there are, and what i
   }
 });
 
+test('only sound that is not compressed, said once: then what is open is as many samples as there are bytes for', async () => {
+  for (const float of [false, true]) {
+    const layout = await WAV.layoutOf(readerOf(makeWav({ chs: [ramp(1000), ramp(1000)], bits: float ? 32 : 24, float, extensible: true })));
+    assert.deepEqual([layout.dataAt, layout.bytes], [12 + 48 + 8, 8000], 'the longer header, ' + (float ? 'floats' : 'PCM'));
+  }
+  const fails = (file) => WAV.layoutOf(readerOf(file)).then(() => 'no error', (err) => err.message);
+  const kindIs = (kind, extensible = false) => { const one = makeWav({ chs: [ramp(100)], extensible }); one.writeUInt16LE(kind, extensible ? 44 : 20); return one; };
+  // MP3, ADPCM and A-law in a WAV: a few bytes can be many samples.
+  for (const [kind, extensible] of [[0x55, false], [2, false], [6, false], [0x55, true], [0, true]]) {
+    assert.equal(await fails(kindIs(kind, extensible)), 'its sound is compressed, and Wave reads only WAV files whose sound is not.', kind + (extensible ? ' in the longer header' : ''));
+  }
+  const fmt = makeWav({ chs: [ramp(10)], bits: 8 }).subarray(20, 36);
+  assert.equal(await fails(makeWav({ chs: [ramp(100)], bits: 32, before: [['fmt ', fmt]] })), 'it says twice what its sound is like.');
+});
+
 test('a header that says more than 32 bits is refused, so what is read is never more than there was room for', async () => {
   const file = makeWav({ chs: [ramp(1000)] }), says = (bits) => { const one = Buffer.from(file); one.writeUInt16LE(bits, 34); return one; };
   // 65535 bits would make 1000 bytes of sound a frame of 8 KB: then a small file could ask for gigabytes while it needed little room.

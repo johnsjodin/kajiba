@@ -80,8 +80,9 @@
 
   // Where the sound of a WAV file is, read with `read(from, length)` (which gives fewer bytes where the file ends), without
   // reading the sound: { rate, channels, bits, dataAt, dataLength, bytes (that it needs when it is open), end (of what is read
-  // to open it) }. Any kind of WAV the browser can open: what is in its sound is not looked at. Throws a sentence.
-  const MOST_CHUNKS = 100;
+  // to open it) }. Only sound that is not compressed (PCM or floating point, as recordings are), since only then is `bytes`
+  // what it needs: a compressed one can be many times larger when it is open (security review 2026-12-05). Throws a sentence.
+  const MOST_CHUNKS = 100, PCM = 1, FLOAT = 3, EXTENSIBLE = 0xfffe;
   async function layoutOf(read) {
     const look = async (from, length) => {
       const bytes = await read(from, length);
@@ -96,8 +97,15 @@
       if (!chunk) break;
       const id = tag(chunk, 0), size = chunk.getUint32(4, true);
       if (id === 'fmt ') {
+        if (format) throw new Error('it says twice what its sound is like.'); // and which one the browser goes by is not known
         const v = size >= 16 ? await look(at + 8, 16) : null;
         if (!v) throw new Error('its header is not whole.');
+        let kind = v.getUint16(0, true);
+        if (kind === EXTENSIBLE) {
+          const sub = size >= 26 ? await look(at + 8 + 24, 2) : null;
+          kind = sub ? sub.getUint16(0, true) : 0;
+        }
+        if (kind !== PCM && kind !== FLOAT) throw new Error('its sound is compressed, and Wave reads only WAV files whose sound is not.');
         format = { channels: v.getUint16(2, true), rate: v.getUint32(4, true), bits: v.getUint16(14, true) };
       } else if (id === 'data') {
         if (!format || !format.channels || !format.bits || !format.rate) throw new Error('it does not say what its sound is like.');

@@ -28,6 +28,27 @@ test('a region has what the headers above it say, unless it says otherwise', () 
   ]);
 });
 
+test('a value goes on to the next setting or header, or the end of its line', () => {
+  const plain = (text) => Sfz.parse(text).regions.map((one) => Object.fromEntries(one));
+  assert.deepEqual(plain('<region>sample=a b.wav  key=60<region> sample=x>y=1.wav\r\nkey=c4 hikey=\n<region>sample=c.wav<group>'), [
+    { sample: 'a b.wav', key: '60' }, { sample: 'x>y=1.wav', key: 'c4', hikey: '' }, { sample: 'c.wav' },
+  ]);
+  // A comment that is never closed goes to the end.
+  assert.deepEqual(plain('<region> sample=a.wav /* key=1\n<region> sample=b.wav'), [{ sample: 'a.wav' }]);
+});
+
+test('reading a file takes as long as it is, however it is made', { timeout: 30000 }, () => {
+  // Each of these took hours at MOST_TEXT when the text was read with expressions that looked ahead from each character
+  // (security review 2026-12-05; 2.9 s for 40 kB of the first).
+  const n = Sfz.MOST_TEXT, made = ['a=' + ' '.repeat(n - 3) + 'b', '\n'.repeat(n), '/* '.repeat(n / 4), '<region> ' + 'a=1 '.repeat(n / 4 - 3), ' x'.repeat(n / 2), '<a'.repeat(n / 2)];
+  for (const text of made) {
+    const at = process.hrtime.bigint();
+    Sfz.parse(text);
+    const ms = Number(process.hrtime.bigint() - at) / 1e6;
+    assert.ok(ms < 2000, text.slice(0, 12).replace(/\n/g, '\\n') + ': ' + ms.toFixed(0) + ' ms');
+  }
+});
+
 test('<control> is beside the others, and each header begins again what it and those under it say', () => {
   const text = '<control> default_path=a/ <global> volume=1 <group> tune=5 <region> sample=1.wav <control> default_path=b/ <region> sample=2.wav <global> <region> sample=3.wav';
   assert.deepEqual(Sfz.parse(text).regions.map((one) => Object.fromEntries(one)), [
@@ -68,6 +89,13 @@ test('a recording is in the folder, or it is none', () => {
   assert.deepEqual(at('a.wav', 'Strings\\Violin Section\\susVib\\'), ['Strings', 'Violin Section', 'susVib', 'a.wav']);
   assert.deepEqual(at('../Viola/./b.wav', 'Strings/Violin/'), ['Strings', 'Viola', 'b.wav']);
   assert.deepEqual([at('../a.wav'), at('x/../../a.wav'), at('C:\\a.wav'), at('/a.wav'), at('\\\\pc\\a.wav'), at('*sine'), at('')], [null, null, null, null, null, null, null]);
+  // Only this keeps a recording in the folder: the main process reads in any folder that has been chosen (security review
+  // 2026-12-05). So whatever a file says, a path is parts that each name something in the folder above, or none.
+  const odd = ['..\\a.wav', 'x\\..\\..\\a.wav', 'C:a.wav', '\\\\?\\C:\\a.wav', '\\\\.\\CON', 'x/./../../a', '..', '.', './', 'x//y', 'x\\\\..\\..\\y', 'D:\\x', '/', 'x\\C:\\y', 'a.wav:hidden', 'x\\a.wav::$DATA'];
+  for (const [sample, path] of [...odd.map((one) => [one, '']), ...odd.map((one) => ['a.wav', one + '\\'])]) {
+    const parts = at(sample, path);
+    assert.ok(parts === null || parts.every((part) => part && part !== '.' && part !== '..' && !/[\\/:]/.test(part)), JSON.stringify([sample, path, parts]));
+  }
 });
 
 test('each key plays the region for a note of usual strength, the first take of a round robin, and never a release', () => {

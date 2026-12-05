@@ -57,15 +57,37 @@
     }
   }
 
+  // What a .sfz says, in order: [header] or [null, name, value], without its comments. A value goes on to the next header or
+  // setting, or to the end of the line (a file name can have spaces). Each character is looked at a few times at most, however
+  // the text is made: expressions that looked ahead from each character took hours for 4 MB (security review 2026-12-05).
+  function* tokens(text) {
+    const plain = text.replace(/\/\*[\s\S]*?(?:\*\/|$)/g, ' ').replace(/\/\/[^\r\n]*/g, '').replace(/^[ \t]*#[^\r\n]*/gm, '');
+    const start = /<(\w+)>|(?<=^|\s|<\w+>)([A-Za-z0-9_]+)=/gm, newline = /[\r\n]/g;
+    let setting = null, lineEnd = -1;
+    const value = (to) => plain.slice(setting.from, Math.min(to, lineEnd)).trim();
+    for (const found of plain.matchAll(start)) {
+      if (setting) yield [null, setting.name, value(found.index)];
+      setting = null;
+      if (found[1]) {
+        yield [found[1]];
+        continue;
+      }
+      const from = found.index + found[0].length;
+      if (from > lineEnd) {
+        newline.lastIndex = from;
+        lineEnd = newline.exec(plain) ? newline.lastIndex - 1 : plain.length;
+      }
+      setting = { name: found[2], from };
+    }
+    if (setting) yield [null, setting.name, value(plain.length)];
+  }
+
   // A file's regions, each its settings (a Settings), and whether it has key switches (one key changes what the others play).
   // Throws a sentence when there are too many.
   function parse(text) {
-    const plain = text.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/.*$/gm, '').replace(/^\s*#.*$/gm, '');
     const heads = Object.fromEntries(LEVELS.map((level) => [level, new Map()])), regions = [];
     let now = null, switches = false;
-    // A header, or a setting, whose value goes on to the next one or the end of the line (a file name can have spaces).
-    const token = /<(\w+)>|(?<=^|[\s>])([A-Za-z0-9_]+)=([^\r\n]*?)(?=\s+[A-Za-z0-9_]+=|\s*<\w+>|[ \t]*(?:[\r\n]|$))/gm;
-    for (const [, header, name, value] of plain.matchAll(token)) {
+    for (const [header, name, value] of tokens(text)) {
       if (header) {
         const level = header.toLowerCase();
         if (level === 'region') {
@@ -81,7 +103,7 @@
       }
       if (/^sw_/i.test(name)) switches = true;
       const setting = name.toLowerCase();
-      if (now && (now.has(setting) || now.size < MOST_SETTINGS)) now.set(setting, value.trim());
+      if (now && (now.has(setting) || now.size < MOST_SETTINGS)) now.set(setting, value);
     }
     return { regions, switches };
   }
@@ -95,6 +117,7 @@
     if (/^([a-z]:|[\\/])/i.test(whole)) return null;
     const parts = [];
     for (const part of whole.split(/[\\/]+/)) {
+      if (part.includes(':')) return null; // a drive, or a stream in a file: never a name in a folder
       if (part === '..') {
         if (!parts.length) return null;
         parts.pop();

@@ -18,8 +18,14 @@ test('Open SFZ folder: its instruments in a sampler\'s list, one loaded with its
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-sfz-')), music = path.join(work, 'Music'), fonts = path.join(music, 'SoundFonts');
   const folder = path.join(fonts, 'Little orchestra'), strings = path.join(folder, 'Strings'), empty = path.join(work, 'Nothing here');
   for (const dir of [strings, empty]) fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(strings, 'low C3.wav'), makeWav({ chs: LOW, bits: 16 }));
-  fs.writeFileSync(path.join(strings, 'high C5.wav'), makeWav({ chs: HIGH, bits: 24, rate: 48000, before: [['bext', Buffer.alloc(602)]] }));
+  // Its header says 50 MB of sound, and the file has 8820 bytes of it: what is there is read, and no more is kept.
+  const low = makeWav({ chs: LOW, bits: 16 }), squeezed = makeWav({ chs: LOW });
+  low.writeUInt32LE(50e6, 40);
+  fs.writeFileSync(path.join(strings, 'low C3.wav'), low);
+  squeezed.writeUInt16LE(0x55, 20); // MP3 in a WAV
+  fs.writeFileSync(path.join(strings, 'squeezed.wav'), squeezed);
+  // The longer header, as many 24-bit recordings have it, so that it is seen that the browser opens it too.
+  fs.writeFileSync(path.join(strings, 'high C5.wav'), makeWav({ chs: HIGH, bits: 24, rate: 48000, extensible: true, before: [['bext', Buffer.alloc(602)]] }));
   fs.writeFileSync(path.join(strings, 'notes.txt'), 'not a sound');
   fs.writeFileSync(path.join(work, 'outside.wav'), makeWav({ chs: LOW }));
   const sfz = {
@@ -28,6 +34,7 @@ test('Open SFZ folder: its instruments in a sampler\'s list, one loaded with its
     'Away.sfz': '<region> sample=../outside.wav key=60',
     'Gone.sfz': '<region> sample=Strings/gone.wav key=60',
     'Words.sfz': '<region> sample=Strings/notes.txt key=60',
+    'Squeezed.sfz': '<region> sample=Strings/squeezed.wav key=60',
   };
   for (const [name, text] of Object.entries(sfz)) fs.writeFileSync(path.join(folder, name), text);
   const { app, page, errors, userData } = await launch();
@@ -67,10 +74,10 @@ test('Open SFZ folder: its instruments in a sampler\'s list, one loaded with its
   await t.test('its instruments are first in the list, and those with key switches are left out', async () => {
     const before = await rows();
     await openFolder(folder);
-    await said('Little orchestra has 4 SFZ instruments. They are first in the list of a sampler\'s presets. 1 other with key switches is left out, since a sampler in Wave cannot switch between sounds');
+    await said('Little orchestra has 5 SFZ instruments. They are first in the list of a sampler\'s presets. 1 other with key switches is left out, since a sampler in Wave cannot switch between sounds');
     assert.equal(await page.textContent('#preset-list li:first-child'), 'SFZ: Little orchestra');
-    assert.deepEqual((await rows()).slice(0, 4), ['Away', 'Gone', 'Violin', 'Words']);
-    assert.deepEqual((await rows()).slice(4), before);
+    assert.deepEqual((await rows()).slice(0, 5), ['Away', 'Gone', 'Squeezed', 'Violin', 'Words']);
+    assert.deepEqual((await rows()).slice(5), before);
     assert.deepEqual(saved(), { soundfonts: fonts }, 'the next one opens where this one is');
     await openFolder(null);
     assert.equal((await opened()).at, fonts);
@@ -92,7 +99,7 @@ test('Open SFZ folder: its instruments in a sampler\'s list, one loaded with its
   });
 
   await t.test('what cannot be used says why, and nothing is added', async () => {
-    for (const [name, why] of [['Away', 'there is nothing in it that Wave can play.'], ['Gone', 'its recording Strings\\gone.wav cannot be read: gone.wav is not there any more'], ['Words', 'its recording Strings\\notes.txt cannot be read: it is not a WAV file.']]) {
+    for (const [name, why] of [['Away', 'there is nothing in it that Wave can play.'], ['Gone', 'its recording Strings\\gone.wav cannot be read: gone.wav is not there any more'], ['Words', 'its recording Strings\\notes.txt cannot be read: it is not a WAV file.'], ['Squeezed', 'its recording Strings\\squeezed.wav cannot be read: its sound is compressed, and Wave reads only WAV files whose sound is not.']]) {
       await row(name).click();
       await said('Could not load ' + name + ': ' + why);
       assert.equal((await sounds()).length, 2, name);

@@ -20,7 +20,7 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   inblandning, ton, brus, svep). Kastar aldrig på dålig indata: tal kläms in, ett sampel som inte är
   ett ändligt tal räknas som tystnad i allt som har minne.
 - `src/wav.js`: WAV-kodning (16 bitar), samplingsfrekvensen ur huvudet och var ljudet ligger i en fil (`layoutOf`, som bara läser
-  styckenas huvuden).
+  styckenas huvuden och bara tar okomprimerat ljud, eftersom platsen den räknar ut annars inte stämmer).
 - `src/mp3.js`: vad MP3-kodaren får (högst två kanaler, en frekvens en MP3 kan ha, annars 44100) och i
   vilka bitar (1152 sampel). Kodaren skickas in (`lamejs.Mp3Encoder` i sidan, en attrapp i testet).
 - `src/sel.js`: markör och markering (ankare, rörlig ände, pilar, Shift+klick), `range` (markeringen
@@ -154,6 +154,9 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
 - **En SFZ-mapp** (`sfz.js`, designen i Kajibas `docs/wave-sfz.md`) läses bara överst, högst `MOST_FILES` filer och `MOST_READ` text, och tar samma plats
   som en SoundFont. Inspelningarna läses först när ett instrument laddas (`recording` i `sound/presets.js`), och en sökväg ut ur mappen blir ingen zon (`pathOf`).
   En ändrad regel mäts mot hela VSCO 2 CE (Johns `Musik\SoundFonts\VSCO 2 CE`), som har 75 filer och 3 GB inspelningar.
+- **Text ur en fil läses i en takt som växer med längden:** inget reguljärt uttryck som tittar framåt eller backar från varje tecken
+  (`tokens` i `sfz.js`; de förra tog timmar för 4 MB). En gräns i byte begränsar inte tiden, så ett nytt sådant läsande får ett prov med
+  gjord text vid gränsen (`tests/sfz.test.js`).
 - **Fyllda knappar** har en egen fokusram, och `tests/focus.e2e.test.js` hittar dem i alla lägen och räknar bildpunkter. En ny vy eller ruta med en sådan knapp läggs till där.
 - **Ett e2e-test av ett exempel i hjälpen gör exakt stegen som står där**, inte ett till.
 - **`takeTyped()` ger falskt när något skrivet inte gick att använda.** Det som beror på en ruta stannar då.

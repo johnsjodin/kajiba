@@ -156,16 +156,18 @@
     const where = path.join('\\'), file = folder + '\\' + where, read = (from, length) => kajiba.files.part(file, from, length);
     const unread = (err) => new Error('its recording ' + where + ' cannot be read: ' + err.message);
     const { bytes: needs, end } = await WAV.layoutOf(read).catch((err) => { throw unread(err); });
+    // Only what is read is kept: a header can say more than the file has (security review 2026-12-05).
     async function open() {
-      const bytes = new Uint8Array(end);
-      let at = 0;
-      while (at < end) {
+      const pieces = [];
+      for (let at = 0; at < end;) {
         const got = await read(at, Math.min(WaveSoundFont.PIECE, end - at));
         if (!got.length) break; // it ends before its header says
-        bytes.set(got, at);
+        pieces.push(got);
         at += got.length;
       }
-      return decode(bytes.subarray(0, at)).catch((err) => { throw unread(err); });
+      const bytes = new Uint8Array(pieces.reduce((sum, { length }) => sum + length, 0));
+      pieces.reduce((at, piece) => { bytes.set(piece, at); return at + piece.length; }, 0);
+      return decode(bytes).catch((err) => { throw unread(err); });
     }
     return { bytes: needs, open };
   }
