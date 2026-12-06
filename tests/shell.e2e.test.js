@@ -50,18 +50,78 @@ test('Kajiba: the start page, the editors and back, help, guards', async (t) => 
     await help.close();
   });
 
-  // Chromium keeps one zoom for each origin, so a help window is drawn as much smaller as the main window's page (main/fit.js).
-  await t.test('a help window is drawn at the zoom of the main window', async () => {
+  // UX review 2026-12-06-5, M3: Chromium keeps one zoom for each origin, and the help on the app's was drawn as much smaller as the
+  // main window's page (main/fit.js), though its window is as large. It has an origin of its own, and its window fits the screen (L4).
+  await t.test('a help window is drawn at its own zoom, whatever the main window\'s, and fits the screen', async () => {
     const drawn = await sizePage(app, page, 1280, 650);
+    assert.ok(drawn.zoom < 1, 'the page is drawn smaller: ' + drawn.zoom);
     const opened = app.waitForEvent('window');
     await page.keyboard.press('F1');
     const help = await opened;
-    await help.waitForLoadState('domcontentloaded');
-    const ratio = (one) => one.evaluate(() => window.devicePixelRatio);
-    assert.ok(drawn.zoom < 1, 'the page is drawn smaller: ' + drawn.zoom);
-    assert.equal(await ratio(help), await ratio(page));
+    await help.waitForLoadState('load');
+    const helpWindow = () => app.evaluate(({ BrowserWindow, screen }, href) => {
+      const win = BrowserWindow.getAllWindows().find((one) => one.webContents.getURL() === href);
+      return { inside: win.getContentBounds(), outside: win.getBounds(), zoom: win.webContents.getZoomFactor(), area: screen.getDisplayMatching(win.getBounds()).workArea };
+    }, help.url());
+    const cssWidth = () => help.evaluate(() => window.innerWidth);
+    const first = await helpWindow();
+    assert.equal(first.zoom, 1);
+    assert.ok(Math.abs(await cssWidth() - first.inside.width) <= 1, (await cssWidth()) + ' css px in ' + first.inside.width);
+    assert.ok(first.outside.width <= first.area.width * 0.9 && first.outside.height <= first.area.height * 0.9, JSON.stringify(first));
+    assert.equal(await help.evaluate(() => location.origin), 'kajiba://help');
+    assert.equal(await help.evaluate(() => typeof window.kajiba), 'undefined', 'no bridge to the main process');
+    // The main window keeps its zoom, and a change of it is not the help's.
+    assert.equal(await page.evaluate(() => window.innerWidth), drawn.width);
+    await sizePage(app, page, 1366, 698);
+    assert.equal((await helpWindow()).zoom, 1);
+    assert.ok(Math.abs(await cssWidth() - first.inside.width) <= 1);
     await help.close();
     await sizePage(app, page);
+  });
+
+  // UX review 2026-12-06-5, L3: Cut's tree of files made the page scroll sideways in a narrow help window, in two columns and in
+  // one (below 760 px, where 1fr made the column as wide as the tree). Help may scroll down.
+  await t.test('a help page in a narrow window scrolls only downwards', async () => {
+    for (const [id] of EDITORS) {
+      await page.goto('kajiba://app/editors/' + id + '/index.html');
+      const opened = app.waitForEvent('window');
+      await page.keyboard.press('F1');
+      const help = await opened;
+      try {
+        await help.waitForLoadState('load');
+        for (const width of [800, 600]) {
+          await app.evaluate(({ BrowserWindow }, [href, w]) => BrowserWindow.getAllWindows().find((one) => one.webContents.getURL() === href).setSize(w, 500), [help.url(), width]);
+          await help.waitForFunction((w) => window.innerWidth <= w, width);
+          assert.deepEqual(await help.evaluate(() => {
+            const root = document.documentElement;
+            return [root.scrollWidth <= root.clientWidth, [...document.querySelectorAll('pre')].every((pre) => getComputedStyle(pre).overflowX === 'auto')];
+          }), [true, true], id + ' ' + width);
+        }
+      } finally {
+        await help.close();
+      }
+    }
+    await page.goto('kajiba://app/editors/cut/index.html');
+  });
+
+  // Before, the link did nothing: a help window does not go on to another page.
+  await t.test('a link in one help page to another editor\'s opens that one\'s help window, and leaves the first', async () => {
+    const opened = app.waitForEvent('window');
+    await page.keyboard.press('F1');
+    const cut = await opened;
+    try {
+      await cut.waitForLoadState('load');
+      const next = app.waitForEvent('window');
+      await cut.evaluate(() => setTimeout(() => document.querySelector('a[href="../wave/help.html"]').click()));
+      const wave = await next;
+      await wave.waitForLoadState('load');
+      // Read from the windows: Playwright loses the first page's title after the navigation the app stopped.
+      const shown = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((one) => [one.webContents.getURL(), one.getTitle()]).sort());
+      await wave.close();
+      assert.deepEqual(shown, [['kajiba://app/editors/cut/index.html', 'Cut'], ['kajiba://help/editors/cut/help.html', 'Cut: Help'], ['kajiba://help/editors/wave/help.html', 'Wave: Help']]);
+    } finally {
+      await cut.close();
+    }
   });
 
   await t.test('each editor has one help window: F1 and Help again open no other, and Close help closes it', async () => {
@@ -83,7 +143,7 @@ test('Kajiba: the start page, the editors and back, help, guards', async (t) => 
       await help.evaluate(() => setTimeout(() => { location.href = 'index.html'; }));
       await help.waitForTimeout(300);
       assert.deepEqual(await help.evaluate(() => [location.href, document.title, !!document.getElementById('help-close')]),
-        ['kajiba://app/editors/' + id + '/help.html', name + ': Help', true], name + ': still the help');
+        ['kajiba://help/editors/' + id + '/help.html', name + ': Help', true], name + ': still the help');
       assert.equal(await help.textContent('#help-close'), 'Close help');
       const closed = help.waitForEvent('close');
       await help.evaluate(() => setTimeout(() => document.getElementById('help-close').click()));

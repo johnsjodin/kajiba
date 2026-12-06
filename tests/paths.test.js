@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');
-const { START, fileFor, isAppAddress, helpOf } = require('../main/paths.js');
+const { START, fileFor, isAppAddress, helpOf, helpAddress } = require('../main/paths.js');
 
 const ROOT = path.resolve(__dirname, '..');
 const under = (...parts) => path.join(ROOT, ...parts);
@@ -55,10 +55,25 @@ test('only the app own pages count as inside the app', () => {
   }
 });
 
-test('helpOf names an editor\'s help page, whatever its anchor, and nothing else', () => {
+// UX review 2026-12-06-5, M3: a help page on the app's origin was drawn at the main window's zoom.
+test('a help page has an origin of its own, with the same files, and it is not inside the app', () => {
+  assert.equal(helpAddress('editors/cut/help.html'), 'kajiba://help/editors/cut/help.html');
+  // Node gives a scheme it does not know the origin "null"; Chromium, where kajiba is a standard scheme, the scheme and the host.
+  assert.notEqual(new URL(helpAddress('editors/cut/help.html')).host, new URL(START).host);
+  for (const file of ['editors/cut/help.html', 'editors/cut/styles.css', 'shared/help.css', 'shared/help.js', 'shared/fonts/Inter.woff2']) {
+    assert.equal(fileFor(ROOT, 'kajiba://help/' + file), fileFor(ROOT, 'kajiba://app/' + file), file);
+    assert.ok(fileFor(ROOT, 'kajiba://help/' + file), file);
+  }
+  for (const file of ['main/main.js', 'editors/cut/tests/help.test.js', 'editors/x%2F..%2F..%2Fdocs%2Fdesign.md']) assert.equal(fileFor(ROOT, 'kajiba://help/' + file), null, file);
+  assert.equal(isAppAddress(helpAddress('editors/cut/help.html')), false);
+});
+
+test('helpOf names an editor\'s help page, whatever its anchor and origin, and nothing else', () => {
   assert.equal(helpOf('kajiba://app/editors/cut/help.html'), 'editors/cut/help.html');
+  assert.equal(helpOf('kajiba://help/editors/cut/help.html'), 'editors/cut/help.html');
   assert.equal(helpOf('kajiba://app/editors/wave/help.html#keys'), 'editors/wave/help.html');
   assert.equal(helpOf('kajiba://app/editors/bloom/help.html?x=1'), 'editors/bloom/help.html');
+  for (const help of ['editors/cut/help.html', 'editors/bloom/help.html', 'editors/wave/help.html']) assert.equal(helpOf(helpAddress(help)), help);
   for (const url of ['kajiba://app/editors/cut/index.html', 'kajiba://app/launcher/help.html', 'kajiba://other/editors/cut/help.html',
     'https://example.com/editors/cut/help.html', 'kajiba://app/editors/cut/help.html/x', 'not a url', null]) {
     assert.equal(helpOf(url), null, String(url));
