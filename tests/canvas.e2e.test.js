@@ -62,9 +62,18 @@ const EDITORS = {
     });
   },
 };
+// What is drawn again after each size, when a window's size does not do it: Bloom's curve is drawn when its group opens.
+const AGAIN = {
+  async bloom(page) {
+    const fold = page.locator('#grp-curve');
+    await fold.evaluate((d) => { d.open = false; });
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
+    await fold.evaluate((d) => { d.open = true; });
+  },
+};
 const READY = { bloom: 'ImageEditor', cut: 'VideoEditor', wave: 'AudioEditor' };
 // What each one must have been seen to clear or fill whole, so that the test cannot pass by seeing nothing.
-const DRAWN = { bloom: ['#view'], cut: ['#strip-thumbs'], wave: ['#wave', '#grid', '#ruler', '#keyboard', '#sound-keys'] };
+const DRAWN = { bloom: ['#view', '#curve'], cut: ['#strip-thumbs'], wave: ['#wave', '#grid', '#ruler', '#keyboard', '#sound-keys'] };
 
 test('every canvas drawn at the screen\'s pixels is cleared or filled whole, in its own pixels, in a page drawn smaller', async (t) => {
   const { app, page, errors, close } = await launch();
@@ -80,6 +89,7 @@ test('every canvas drawn at the screen\'s pixels is cleared or filled whole, in 
         for (const [w, h] of SMALLER) {
           const drawn = await sizePage(app, page, w, h);
           assert.ok(drawn.zoom < 1, w + ' x ' + h + ' is drawn smaller');
+          if (AGAIN[editor]) await AGAIN[editor](page);
           await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
         }
       }
