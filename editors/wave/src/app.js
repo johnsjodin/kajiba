@@ -24,16 +24,20 @@
   window.addEventListener('drop', async (ev) => {
     ev.preventDefault();
     wrap.classList.remove('dragover');
-    const files = [], others = [];
+    // What went wrong on the way to the main process is said, not a promise nobody hears (code review 2026-12-06).
+    const files = [], others = [], failed = [];
     for (const f of [...ev.dataTransfer.files]) {
-      const where = await kajiba.files.dropped(f);
+      let wrong = null;
+      const where = await kajiba.files.dropped(f).catch((err) => { wrong = err; return null; });
       if (where) files.push({ path: where, name: f.name, data: null });
+      else if (wrong) failed.push(f.name + ' (' + wrong.message + ')');
       else others.push(f.name);
     }
     await loadFiles(files);
-    if (!others.length) return;
-    setStatus((files.length ? $('status').textContent + '. ' : '') + (others.length === 1 ? others[0] + ' is not a sound or a video, so Wave cannot open it.'
-      : others.length + ' files are not sounds or videos, so Wave cannot open them.'), true);
+    if (!others.length && !failed.length) return;
+    setStatus((files.length ? $('status').textContent + '. ' : '') + (failed.length ? 'Wave could not open ' + failed.join(', ') + '. ' : '')
+      + (!others.length ? '' : others.length === 1 ? others[0] + ' is not a sound or a video, so Wave cannot open it.'
+        : others.length + ' files are not sounds or videos, so Wave cannot open them.'), true);
   });
 
   // ---------- buttons ----------
@@ -111,6 +115,7 @@
   const inDialog = (ev) => ev.target instanceof Element && !!ev.target.closest('dialog');
 
   window.addEventListener('keydown', (ev) => {
+    if (inDialog(ev)) return;
     const act = Keys.action(keys(), ev);
     const todo = FILE_KEYS[act] || MODE_KEYS[act] || TAB_KEYS[act];
     if (!todo) return;

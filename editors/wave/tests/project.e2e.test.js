@@ -105,6 +105,18 @@ test('Wave with FFmpeg: open, save, export, pieces and open again', async (t) =>
     assert.equal(s.length, N - 1025);
     assert.equal(s.unsaved, true);
     await page.keyboard.press('Control+S');
+    // No key Wave has is taken from the box (Kajiba's CLAUDE.md; code review 2026-12-06: the modes' keys were). F1 opens the help from anywhere.
+    await page.waitForSelector('dialog.kajiba-dialog form:not([hidden]) input');
+    const taken = await page.evaluate(async () => {
+      const box = document.querySelector('dialog.kajiba-dialog form input'), out = [];
+      const seen = (ev) => out.push(ev.key + (ev.ctrlKey ? '+Ctrl' : '') + ': ' + ev.defaultPrevented);
+      window.addEventListener('keydown', seen);
+      for (const [key, ctrlKey] of [['F3', false], ['F5', false], ['w', true], [' ', true], ['Tab', true]]) box.dispatchEvent(new KeyboardEvent('keydown', { key, code: key === ' ' ? 'Space' : key === 'w' ? 'KeyW' : key, ctrlKey, bubbles: true, cancelable: true }));
+      window.removeEventListener('keydown', seen);
+      return out;
+    });
+    assert.deepEqual(taken, ['F3: false', 'F5: false', 'w+Ctrl: false', ' +Ctrl: false', 'Tab+Ctrl: false']);
+    assert.equal(await page.evaluate(() => window.AudioEditor.state.mode), 'edit');
     await newProject(page, 'Ada skrattar'); // a space in the box is typed, not played
     s = await until(page, /^Saved the project/);
     assert.equal(s.status, 'Saved the project Ada skrattar: laugh-project.wav, and laugh.wav copied in.');

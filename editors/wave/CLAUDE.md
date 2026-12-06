@@ -248,7 +248,8 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   bara markeringen räknas inte. Kajibas ruta frågar innan det lämnas (`KajibaLeave`, svitens regel).
 - **Projektrutan (`shared/project-ui.js`) behåller alla tangenter:** varje tangentlyssnare i app.js
   börjar med `inDialog(ev)`, annars tar Space och pilarna namnfältet (ett projektnamn med mellanslag
-  blev omöjligt att skriva). Filkommandona gör inget medan rutan är öppen.
+  blev omöjligt att skriva). Filkommandona gör inget medan rutan är öppen. Undantaget är F1, som öppnar hjälpen var man än är.
+  `tests/project.e2e.test.js` provar lägenas, flikarnas och filernas tangenter i rutan.
 - **Två paneler, inget som fälls** (John, 2026-11-17; ett dragspel provades och valdes bort). Vänster
   (`#edit`): Cut, Silence, Fade, Seamless loop, Length, Pitch. Höger (`#tools`): Export, Filter, Echo,
   Room, Crush, Mix in file. Varje verktyg är en `<section class="tool">`; Apply och Preview sitter på
