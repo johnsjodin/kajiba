@@ -117,6 +117,14 @@ test('Wave with FFmpeg: open, save, export, pieces and open again', async (t) =>
     });
     assert.deepEqual(taken, ['F3: false', 'F5: false', 'w+Ctrl: false', ' +Ctrl: false', 'Tab+Ctrl: false']);
     assert.equal(await page.evaluate(() => window.AudioEditor.state.mode), 'edit');
+    // With real keys: Space with Ctrl (Play song) or Shift never presses the box's buttons (UX review 2026-12-06 (2), M1: Ctrl+Space
+    // made the project once the box kept Wave's keys from it).
+    await page.fill('dialog.kajiba-dialog form input', 'Ada skrattar');
+    await page.focus('dialog.kajiba-dialog form button[type=submit]');
+    for (const key of ['Control+Space', 'Shift+Space']) await page.keyboard.press(key);
+    await page.waitForTimeout(100);
+    assert.deepEqual([await page.isVisible('dialog.kajiba-dialog'), fs.existsSync(ada)], [true, false]);
+    await page.fill('dialog.kajiba-dialog form input', '');
     await newProject(page, 'Ada skrattar'); // a space in the box is typed, not played
     s = await until(page, /^Saved the project/);
     assert.equal(s.status, 'Saved the project Ada skrattar: laugh-project.wav, and laugh.wav copied in.');
