@@ -191,7 +191,8 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
 - **En sifferruta i Compose är `numberBox`** (`fields.js`): talet används vid Enter, när rutan lämnas eller direkt med Upp och Ned
   och pilarna bredvid (`step`, Kajibas `CLAUDE.md`; en ruta som ändrar låten och får pilar behöver `keepSoon`, eftersom den då inte har fokus),
   aldrig på vägen. Det som inte går nekas i ord, och Escape tar tillbaka det man skrev. `takeTyped()` före det som behöver talet (spara).
-  Enter i en meny stänger den (`leaveMenu`). Har musen öppnat den går fokus till rutnätet, så att Space spelar.
+  Enter i en meny stänger den (`leaveMenu`). Har musen öppnat den går fokus till rutnätet, så att Space spelar; med Alt och bokstaven
+  dit fokus var, som i Sound, och till rubriken bara när man kom dit med Tab.
 - **Rutnätet rullar under en stillastående mus**, så det som beror på pekaren räknas ut när bilden ritas (`pointedAt`).
   Tangentbordets ram och markör (`cursorShown`) visas efter Tab, F6, pilar, Insert och Enter, aldrig efter pianots tangenter.
   Bara den breda banans kontroller är tabbstopp. Det som sägs om rutnätet säger också raden (`spokenPlace`).

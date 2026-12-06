@@ -75,8 +75,9 @@
     function focusFirst(menu) {
       const box = menu.dataset.focus && doc.getElementById(menu.dataset.focus);
       if (!box || box.disabled) return false;
-      box.focus();
-      box.select();
+      // With its ring also after the mouse: a tick box shows it otherwise only for Tab (UX review 2026-12-06, M1).
+      box.focus(SEEN);
+      if (typeof box.select === 'function') box.select(); // (a drop-down has none)
       return true;
     }
 

@@ -52,10 +52,14 @@ test('Wave: shortcuts and the view in the real app', async (t) => {
     await clickWave(200);
   });
 
+  // (A menu of commands: one that begins with a box has it ready, also for the mouse, as the menu test says.)
   await t.test('a menu heading clicked with the mouse gives the focus up, so Space plays', async () => {
-    await page.click('#menu-split > summary');
+    await page.click('#menu-channels > summary');
     await page.waitForTimeout(50);
     assert.equal((await now()).focus, 'BODY');
+    await page.keyboard.press('Escape');
+    await page.click('#menu-split > summary');
+    await page.waitForFunction(() => document.activeElement.id === 'split-db');
     await page.keyboard.press('Escape');
     await clickWave(200);
   });

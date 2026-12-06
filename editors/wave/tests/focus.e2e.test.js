@@ -48,6 +48,18 @@ test('one sees where the keyboard is on every button that is filled', async (t) 
       }
     });
   }
+  // A tick box showed its ring only when the keyboard had brought it there (UX review 2026-12-06, M1: 0 pixels, and Space
+  // took away the count-in one did not see one stood in). `focusFirst` in Kajiba's menubar.js, for all three.
+  await t.test('a menu opened with Alt and its letter after a mouse click shows where the keyboard is', async () => {
+    await page.keyboard.press('F3');
+    await page.click('#song-tempo'); // the mouse was used last
+    await page.keyboard.press('Alt+D');
+    await page.waitForFunction(() => document.activeElement.id === 'count-in');
+    const pixels = await ringOf.asIs(page, page.locator('#count-in'));
+    assert.ok(pixels > 100, 'count-in: ' + pixels);
+    await page.keyboard.press('Escape');
+  });
+
   await t.test('the ones that matter most were among them, and no page reported an error', () => {
     for (const id of ['btn-write-beat', 'btn-chop', 'btn-merge-tracks', 'btn-render']) assert.ok(seen.has(id), id + ' of ' + [...seen]);
     assert.deepEqual(errors, []);
