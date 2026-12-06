@@ -62,6 +62,22 @@ test('each pure file comes after those it needs, as its code says', () => {
   assert.ok(count > 60, 'it finds them: ' + count);
 });
 
+// Waves CLAUDE.md: only store.js (and player.js while it plays) sets work.at, and only store.js work.song, so that a change
+// is one undo step. projects.js puts a song in a work that is not shown yet. (Code review 2026-12-06: mouse.js set work.at.)
+test('only store.js sets where one is and the song, and player.js where one is while it plays', () => {
+  const ALLOWED = { 'src/compose/store.js': ['at', 'song'], 'src/compose/player.js': ['at'], 'src/shell/projects.js': ['song'] };
+  const found = [];
+  for (const f of PAGE) {
+    const code = fs.readFileSync(path.join(__dirname, '..', f), 'utf8').replace(/\/\/.*$/gm, '');
+    for (const [, field] of code.matchAll(/\bwork\.(at|song)\s*=(?!=)/g)) found.push([f, field]);
+    for (const [, fields] of code.matchAll(/Object\.assign\([^,]*\bwork\s*,\s*\{([^}]*)\}/g)) {
+      for (const field of ['at', 'song']) if (new RegExp('\\b' + field + '\\b').test(fields)) found.push([f, field]);
+    }
+  }
+  assert.deepEqual(found.filter(([f, field]) => !(ALLOWED[f] || []).includes(field)), []);
+  assert.ok(found.length >= 6, 'it finds them: ' + found.length);
+});
+
 test('each file comes after what it uses', () => {
   const NEEDS = {
     'src/fx.js': ['src/dsp.js'],

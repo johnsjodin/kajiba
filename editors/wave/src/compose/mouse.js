@@ -4,7 +4,7 @@
   'use strict';
 
   const App = WaveApp;
-  const { $, state, titled, song, at, step, length, track, isKit, notes, drawnNotes, visit, keepChange, dropChange, changeNotes, tryNotes, endTake, noteOn, noteOff, lanes, holdLanes,
+  const { $, state, titled, at, step, length, track, isKit, notes, drawnNotes, visit, goAlong, keepChange, dropChange, changeNotes, tryNotes, endTake, noteOn, noteOff, lanes, holdLanes,
     letLanesGo, setLow, setRows, drawCompose, perTickY, tickAtY, isPlaying } = App;
 
   const MOUSE = 1000; // the id of the note that is heard, after those of the keys (typing.js)
@@ -122,9 +122,6 @@
       drag.kind = 'none'; // there are too many
     }
   }
-
-  // The cursor goes along with a drag, which is not kept yet.
-  function goAlong(change) { state.work.at = WaveCompose.settle(song(), at(), change); }
 
   // Each part of the drag is worked out from what the notes were when it began.
   const DRAGS = {
