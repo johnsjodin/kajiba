@@ -26,9 +26,15 @@ test('Key and Scale in the real app', async (t) => {
   const drawn = (where, keys, index = null) => page.evaluate(([at, wanted, laneAt]) => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => {
     const { WaveApp: App, WaveLanes } = window, ratio = window.devicePixelRatio, style = getComputedStyle(document.documentElement);
     const hex = (id, x, y) => '#' + [...document.getElementById(id).getContext('2d').getImageData(Math.floor(x * ratio), Math.floor(y * ratio), 1, 1).data.slice(0, 3)].map((v) => v.toString(16).padStart(2, '0')).join('');
-    const names = Object.fromEntries(['stage', 'grid-black', 'grid-octave', 'grid-root', 'key-white', 'key-white-out', 'key-black', 'key-black-out', 'on-key-white', 'on-key-white-out']
-      .map((name) => [style.getPropertyValue('--' + name).trim().toLowerCase(), name]));
-    const named = (colour) => names[colour] || colour;
+    // The grid's and the pianos' names apart, as two can be the same colour (--grid-in and --key-black are).
+    const table = (list) => {
+      const all = Object.fromEntries(list.map((name) => [style.getPropertyValue('--' + name).trim().toLowerCase(), name]));
+      if (Object.keys(all).length !== list.length) throw new Error('two of these have one colour, so a pixel cannot be named: ' + list);
+      return all;
+    };
+    const inGrid = table(['stage', 'grid-black', 'grid-in', 'grid-row', 'grid-row-in', 'grid-octave', 'grid-root']);
+    const onKeys = table(['key-white', 'key-white-out', 'key-black', 'key-black-out', 'on-key-white', 'on-key-white-out']);
+    const named = (colour) => ((['column', 'row', 'line'].includes(at) ? inGrid : onKeys)[colour] || colour);
     const lane = laneAt === null ? App.wideLane() : App.lanes()[laneAt];
     const keyIn = (one, k) => one.keys.find((key) => key.key === k);
     const piano = (id, one, k, height) => {
@@ -39,6 +45,8 @@ test('Key and Scale in the real app', async (t) => {
       // In the middle of the first row, between the lines across (four rows a beat, App.setRows in fresh()).
       const y = App.headY() + App.perTickY() * 120;
       if (at === 'column') { const key = keyIn(lane, k); return named(hex('grid', lane.x + key.x + key.width / 2, y)); }
+      // The line across, below the first row, in the key's column.
+      if (at === 'row') { const key = keyIn(lane, k), line = App.rowsInView().find((one) => one.what === 'row' && one.tick > 0); return named(hex('grid', lane.x + key.x + key.width / 2, line.y + 0.5)); }
       // A line where the key's own part of the lane begins (a white key's after the black one over its edge), or none.
       if (at === 'line') {
         const i = lane.keys.findIndex((key) => key.key === k), colour = named(hex('grid', Math.round(lane.x + WaveLanes.ownX(lane.keys, i)) + 0.5, y));
@@ -57,6 +65,7 @@ test('Key and Scale in the real app', async (t) => {
     await page.mouse.move(1, 1); // nothing pointed at in the grid, so no column is marked
     assert.deepEqual(await scaleOf(), [0, 'chromatic']);
     assert.deepEqual(await drawn('column', [60, 61, 62, 63, 64, 65, 66]), ['stage', 'grid-black', 'stage', 'grid-black', 'stage', 'stage', 'grid-black']);
+    assert.deepEqual(await drawn('row', [62, 63]), ['grid-row', 'grid-row']);
     assert.deepEqual(await drawn('line', [60, 62, 72]), ['grid-octave', 'none', 'grid-octave']);
     assert.deepEqual(await drawn('piano', [64, 65, 66, 63]), ['key-white', 'key-white', 'key-black', 'key-black']);
   });
@@ -84,8 +93,10 @@ test('Key and Scale in the real app', async (t) => {
   });
 
   await t.test('in D major the columns and keys outside the scale are toned down, and each D is marked', async () => {
-    assert.deepEqual(await drawn('column', D_MAJOR_IN), D_MAJOR_IN.map(() => 'stage'));
+    // Its columns are lighter than the stage, so that the scale is seen (UX review 2026-12-06-7, M2), and the lines across with them.
+    assert.deepEqual(await drawn('column', D_MAJOR_IN), D_MAJOR_IN.map(() => 'grid-in'));
     assert.deepEqual(await drawn('column', D_MAJOR_OUT), D_MAJOR_OUT.map(() => 'grid-black'));
+    assert.deepEqual(await drawn('row', [62, 63]), ['grid-row-in', 'grid-row-in']);
     assert.deepEqual(await drawn('line', [50, 62, 74, 60, 64]), ['grid-root', 'grid-root', 'grid-root', 'grid-octave', 'none']);
     assert.deepEqual(await drawn('piano', [64, 65, 66, 63, 61]), ['key-white', 'key-white-out', 'key-black', 'key-black-out', 'key-black']);
     assert.deepEqual(await drawn('foot', [62, 64, 65]), ['on-key-white', 'key-white', 'key-white-out'], 'a line along the foot of each D, in the colour of its letters');
@@ -105,11 +116,13 @@ test('Key and Scale in the real app', async (t) => {
   await t.test('Undo and Redo take the scale back and forth, and the pictures with it', async () => {
     await page.keyboard.press('Control+z');
     assert.deepEqual(await scaleOf(), [2, 'chromatic']);
-    assert.deepEqual(await drawn('column', [63, 65]), ['grid-black', 'stage']);
+    assert.deepEqual(await drawn('column', [63, 65, 64]), ['grid-black', 'stage', 'stage']);
+    assert.deepEqual(await drawn('row', [64]), ['grid-row']);
     assert.deepEqual(await drawn('piano', [65, 63]), ['key-white', 'key-black']);
     await page.keyboard.press('Control+y');
     assert.deepEqual(await scaleOf(), [2, 'major']);
-    assert.deepEqual(await drawn('column', [63, 65]), ['grid-black', 'grid-black']);
+    assert.deepEqual(await drawn('column', [63, 65, 64]), ['grid-black', 'grid-black', 'grid-in']);
+    assert.deepEqual(await drawn('row', [64]), ['grid-row-in']);
     assert.deepEqual(await drawn('piano', [65]), ['key-white-out']);
   });
 

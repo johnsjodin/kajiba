@@ -29,8 +29,11 @@
   --on-key-white: #333333;
   --on-key-black: #d9d9d9;
   /* With a scale (src/scale.js): the line at its key's notes in the grid, and the keys outside it toned down, nearer each other's
-     grey, with their letters at 7:1 still (tests/styles.test.js). */
+     grey, with their letters at 7:1 still (tests/styles.test.js). Its notes' columns are lighter than the stage, and the lines
+     between rows with them (John, 2026-12-06: level C of the picture sheet in Kajiba's docs/mockups/grid-levels.html). */
   --grid-root: #6e6e6e;
+  --grid-in: #1a1a1a;
+  --grid-row-in: #252525;
   --key-white-out: #a6a6a6;
   --on-key-white-out: #141414;
   --key-black-out: #404040;

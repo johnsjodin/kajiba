@@ -74,16 +74,17 @@
       });
       return;
     }
-    // Without a scale the black keys are the dark columns. With one its notes are the light ones and the others dark, each in
-    // its own part: a black key lies over the line between two white ones, so it is drawn after them, light or dark. The key's
-    // notes have a line of their own, where their own part begins (WaveLanes.ownX).
-    const s = song(), tinted = s.scale !== WaveScale.CHROMATIC;
+    // Without a scale the black keys are the dark columns. With one its notes are the light ones, lighter than the stage so that
+    // the scale is seen (--grid-in), and the others dark, each in its own part: a black key lies over the line between two white
+    // ones, so it is drawn after them, light or dark. The key's notes have a line of their own, where their own part begins
+    // (WaveLanes.ownX).
+    const s = song(), tinted = WaveScale.hasScale(s);
     for (const black of [false, true]) {
       for (const key of lane.keys) {
         if (key.black !== black) continue;
         const dark = tinted ? !WaveScale.isIn(s, key.key) : black;
-        if (!dark && !(tinted && black)) continue; // the stage is already there
-        g.fillStyle = colour(dark ? 'grid-black' : 'stage');
+        if (!dark && !tinted) continue; // a white key's column without a scale: the stage is already there
+        g.fillStyle = colour(dark ? 'grid-black' : 'grid-in');
         g.fillRect(lane.x + key.x, top, key.width, bottom - top);
       }
     }
@@ -270,9 +271,10 @@
         g.globalAlpha = 1;
       }
     }
-    const rows = rowsInView(), to = WaveLanes.widthOf(all);
+    // In a scale the lines between rows are lighter too, or they would be lost in its lighter columns.
+    const rows = rowsInView(), to = WaveLanes.widthOf(all), rowLine = WaveScale.hasScale(song()) ? 'grid-row-in' : 'grid-row';
     for (const { y, what } of rows) {
-      g.fillStyle = colour('grid-' + what);
+      g.fillStyle = colour(what === 'row' ? rowLine : 'grid-' + what);
       g.fillRect(0, y, to, 1);
     }
     for (const lane of all) {

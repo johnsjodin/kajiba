@@ -37,6 +37,8 @@ test('a note is in the scale in every octave, and the key\'s own note is marked'
   assert.deepEqual([2, 50, 62, 74, 60].map((note) => Scale.isRoot(dMajor, note)), [true, true, true, true, false]);
   const chromatic = { key: 2, scale: 'chromatic' };
   assert.ok([0, 61, 127].every((note) => Scale.isIn(chromatic, note) && !Scale.isRoot(chromatic, note)), 'with Chromatic nothing is toned down or marked');
+  // Which the grid asks before it draws the columns of a scale and the lines across them (grid.js).
+  assert.deepEqual([Scale.hasScale(dMajor), Scale.hasScale(chromatic), Scale.hasScale({ key: 0, scale: 'blues' })], [true, false, true]);
   assert.deepEqual([Scale.NAMES.length, Scale.NAMES[0], Scale.NAMES[11]], [12, 'C', 'B']);
 });
 
