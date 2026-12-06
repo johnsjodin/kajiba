@@ -118,6 +118,23 @@ test('the help calls every control what the page calls it', () => {
   assert.deepStrictEqual(wrong, []);
 });
 
+// "Click <name> (the first icon after <heading>)": the help finds a button by its place, and the place is counted on the page,
+// from the heading. (It said "the last icon after the plus beside Tracks" for Add drum kit, with two buttons after it; the plus
+// was taken away on 2026-12-06.)
+test('a button the help finds by its place is in that place after its heading', () => {
+  const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth'];
+  const claims = [...help.matchAll(/<span class="ui">([^<]+)<\/span> \(the (\w+) icon after <span class="ui">([^<]+)<\/span>\)/g)];
+  assert.ok(claims.length >= 2, 'the test finds the places the help names: ' + claims.length);
+  const wrong = [];
+  for (const [, name, ordinal, heading] of claims) {
+    const head = new RegExp('<h2[^>]*>' + heading + '</h2>([\\s\\S]*?)</div>').exec(page);
+    const buttons = head ? [...head[1].matchAll(/<(\w+)\b[^>]*>([^<]*)<\/\1>/g)].map((m) => (m[1] === 'button' ? text(m[2]) : '<' + m[1] + '>')) : [];
+    const at = ordinal === 'last' ? buttons.length - 1 : ORDINALS.indexOf(ordinal);
+    if (buttons[at] !== name) wrong.push(`${name} is not the ${ordinal} after ${heading}: ${buttons.join(', ') || 'no such heading'}`);
+  }
+  assert.deepStrictEqual(wrong, []);
+});
+
 test('every link inside the help leads somewhere, and every section is in the contents', () => {
   const ids = new Set([...help.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
   const dead = [...help.matchAll(/href="#([^"]+)"/g)].map((m) => m[1]).filter((id) => !ids.has(id));
