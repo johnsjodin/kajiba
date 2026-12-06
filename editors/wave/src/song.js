@@ -28,6 +28,13 @@
   const KINDS = { synth: 'Synth', sampler: 'Sampler', drums: 'Drum kit' };
   const FIRST_NAMES = { ...KINDS, drums: 'Drums' };
 
+  // A track's name where its kind is said too, as in Sound's drop-down: Bass (Synth), but Sampler 2 and Drums, which say it
+  // already (UX review 2026-12-06, L9: "Sampler (Sampler)").
+  function nameWithKind({ name, kind }) {
+    const base = name.replace(/ \d+$/, '').toLowerCase();
+    return [KINDS[kind], FIRST_NAMES[kind]].some((word) => word.toLowerCase() === base) ? name : name + ' (' + KINDS[kind] + ')';
+  }
+
   // A name the others do not have: Verse, Verse 2, Verse 3.
   function freeName(name, names) {
     const base = name.replace(/ \d+$/, ''), taken = new Set(names);
@@ -398,8 +405,10 @@
   }
   const withoutTracks = (p, ids) => ids.reduce((q, id) => ({ ...q, notes: without(q.notes, id), hits: without(q.hits, id), automation: without(q.automation, id) }), p);
 
-  // Moves one thing in a list to another place.
+  // Moves one thing in a list to another place. A place that is not in it (an id that has gone: findIndex gives -1) moves
+  // nothing, where splice would take the last one (code review 2026-12-06).
   function moved(list, from, to) {
+    if (!(from >= 0 && from < list.length)) return list;
     const out = list.slice();
     out.splice(Math.max(0, Math.min(out.length - 1, to)), 0, ...out.splice(from, 1));
     return out;
@@ -507,7 +516,7 @@
   }
 
   const api = {
-    FORMAT, VERSION, ENGINE, COLOURS, KINDS, LONGEST, LONGEST_NAME, MOST_HIDDEN, MOST_NOTES, freeName, blank, read, fileOf, keeps, roomForNotes,
+    FORMAT, VERSION, ENGINE, COLOURS, KINDS, LONGEST, LONGEST_NAME, MOST_HIDDEN, MOST_NOTES, nameWithKind, freeName, blank, read, fileOf, keeps, roomForNotes,
     isSame, within, allWithin, everyTrack, withoutTracks, patternTicks, trackOf, patternOf, changeTrack, changePattern, addTrack, removeTrack, moveTrack, moved, isDrums, padsOf, roomForPads, newId, readInstrument, readEffects, newPad, changePads, changePad, addPad, removePad, movePad, addPattern, removePattern, movePattern, setOrder, notesOf, setNotes, changes, droppedAt, fewNames, silent, text,
   };
   root.WaveSong = api;
