@@ -121,9 +121,7 @@
   numberBox('chop-bars', 'Length (bars)', () => String(now.bars), (bars) => asStep(() => change({ bars })));
   $('btn-chop-edit').addEventListener('click', () => {
     const sound = soundById(now.sound);
-    if (!sound) return;
-    App.setMode('edit');
-    App.showSound(sound);
+    if (sound) App.editSound(sound);
   });
 
   // Opens it for the chosen kit, or closes it.

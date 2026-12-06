@@ -235,6 +235,36 @@ test('a sampler remembers the instrument under its shape, and which of the two h
   assert.deepEqual([at(synth, 1).preset, at(synth, 1).shape], ['wave:Acid bass', '']);
 });
 
+// The mark on the preset's row (code review 2026-12-06-6, findings 3 and 5) and a shape no Wave has (security review).
+test('the preset is changed by its recordings under a shape and by anything without one, and a shape is one of Wave\'s on a sampler', () => {
+  const { song, id } = trackWith('sampler');
+  const own = frozen(Parts.addZone(Parts.addZone(song, id, 7).song, id, 9).song);
+  const cello = Presets.withSounds('sampler', Presets.read('sampler', stored(Presets.saved(at(own, id)).data), 2), (n) => [0, 7, 9][n]);
+  const tape = Presets.builtIn('sampler', Presets.ofWave('Old tape'));
+  const shaped = frozen(Presets.load(Presets.load(own, id, 'mine:Cello', cello), id, 'wave:Old tape', tape));
+  const knob = Song.changeTrack(shaped, id, (one) => ({ instrument: { ...one.instrument, sampler: { ...one.instrument.sampler, filter: { ...one.instrument.sampler.filter, cutoff: 500 } } } }));
+  const changed = (s) => Presets.presetChanged(at(s, id), cello);
+  assert.deepEqual([changed(shaped), changed(knob), changed(Parts.setRoot(shaped, id, 0, 51).song)], [false, false, true], 'under a shape only the recordings');
+  const plain = Presets.load(own, id, 'mine:Cello', cello);
+  assert.deepEqual([changed(plain), changed(Song.changeTrack(plain, id, (one) => ({ instrument: { ...one.instrument, sampler: { ...one.instrument.sampler, filter: { ...one.instrument.sampler.filter, cutoff: 500 } } } })))], [false, true], 'without one, a knob too');
+  // A preset with no recordings keeps the sampler's own, and they are as it whatever they are, also under a shape.
+  const bare = Presets.read('sampler', stored(Presets.saved(at(song, id)).data), 0);
+  assert.equal(bare.sampler.zones.length, 0);
+  const keptOwn = Presets.load(Presets.load(own, id, 'mine:Bare', bare), id, 'wave:Old tape', tape);
+  assert.equal(at(keptOwn, id).instrument.sampler.zones.length, 2);
+  assert.deepEqual([Presets.zonesAs(at(keptOwn, id), bare), Presets.presetChanged(at(keptOwn, id), bare)], [true, false]);
+  // A file can name any shape on any track: only one of Wave's on a sampler is one.
+  const named = (kind, shape) => Presets.shapeOf({ kind, shape, preset: '' });
+  assert.deepEqual([named('sampler', 'wave:Old tape'), named('sampler', 'wave:No such shape'), named('synth', 'wave:Old tape'), named('drums', 'wave:Old tape')], ['wave:Old tape', '', '', '']);
+  const others = stored(Song.addTrack(Song.addTrack(shaped, 'synth').song, 'drums').song);
+  others.tracks = others.tracks.map((one) => ({ ...one, shape: 'wave:Old tape' }));
+  const kinds = Song.read(others).tracks.map((one) => [one.kind, one.shape]);
+  assert.deepEqual(kinds, kinds.map(([kind]) => [kind, kind === 'sampler' ? 'wave:Old tape' : '']), 'read only for a sampler');
+  assert.deepEqual(['synth', 'drums', 'sampler'].map((kind) => kinds.some((one) => one[0] === kind)), [true, true, true]);
+  const acid = Presets.builtIn('synth', Presets.ofWave('Acid bass')), loadedSynth = Presets.load(Song.blank(1), 1, 'wave:Acid bass', acid);
+  assert.equal(Presets.presetChanged({ ...at(loadedSynth, 1), shape: 'wave:Old tape' }, acid), false, 'a synth with a shape in its file is still compared whole');
+});
+
 test('what an edit has moved is said in the project where it was, and not with a preset', () => {
   const { song, id } = trackWith('sampler'), zoned = Parts.addZone(song, id, 4).song;
   const shape = Presets.saved(at(zoned, id)), looked = Presets.read('sampler', stored(shape.data), 1);

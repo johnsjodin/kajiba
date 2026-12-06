@@ -331,7 +331,7 @@ test('using the presets', async (t) => {
     for (let i = 1; i <= 4; i++) {
       if (i === 1) await row('own 1').click();
       else await page.keyboard.press('ArrowDown');
-      await said('Loaded own ' + i + ': 2 recordings, in its list of sounds. Edit sound opens one in Edit');
+      await said('Loaded own ' + i + ': 2 recordings, in Source. Edit sound there opens one in Edit');
       assert.deepEqual(await names(), ['mine.wav', i + '-1.wav', i + '-2.wav']);
       seen.push(await zonesNow());
     }

@@ -84,9 +84,7 @@
       (sound, where) => { if (changeSong('Choose sound', (s) => PARTS[kind].setSound(s, where, sound.id))) setStatus('It plays ' + sound.name + ' now'); });
     const edit = button(kind + '-edit', 'scissors', 'Edit sound', 'Open this sound in Edit. The song can go on playing. What you change is heard wherever the sound is used', () => {
       const sound = soundOfPart(kind);
-      if (!sound) return;
-      App.setMode('edit');
-      App.showSound(sound);
+      if (sound) App.editSound(sound);
     });
     onShow(() => { edit.disabled = !soundOfPart(kind) || state.busy; });
     return row('setting', list, edit);
@@ -196,8 +194,10 @@
       const sound = soundOfPart(kind), where = chosen();
       if (!sound || !sound.doc || state.busy) return;
       try {
-        // The channels are never changed in place (dsp.js), so the copy can share them.
-        const made = App.setDoc(sound.doc.chs, sound.doc.sr, sound.name, { source: sound.source, show: false });
+        // The channels are never changed in place (dsp.js), so the copy can share them. It is the song's, as the sound it is a copy
+        // of: no tab until Edit sound, and gone when nothing plays it (sounds.js; code review 2026-12-06-6, finding 4).
+        const made = App.setDoc(sound.doc.chs, sound.doc.sr, sound.name, { source: sound.source, show: false, tab: false });
+        state.work.brought.set(made.id, { sound: made, doc: made.doc });
         changeSong('Duplicate sound', (s) => PARTS[kind].change(s, where, (clip, withClip) => withClip({ ...clip, sound: made.id })));
         setStatus('It plays a copy of its own now: ' + made.name);
       } catch (err) {

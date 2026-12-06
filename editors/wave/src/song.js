@@ -234,7 +234,8 @@
       colour: whole(own(given[i], 'colour'), i % COLOURS, [0, COLOURS - 1]),
       visible: own(given[i], 'visible') !== false,
       preset: text(own(given[i], 'preset'), ''), // which one its instrument was last loaded from or saved as (presets.js)
-      shape: text(own(given[i], 'shape'), ''), // a sampler's shape on top of that one; an older Wave leaves it out, and no sound is lost
+      // A sampler's shape on top of that one; an older Wave leaves it out, and no sound is lost. Which shapes there are is presets.js's.
+      shape: track.kind === 'sampler' ? text(own(given[i], 'shape'), '') : '',
       ...(track.kind === 'sampler' ? readPacked(own(given[i], 'packed')) : {}),
       ...(i < shown.length ? {} : { in: own(given[i], 'in'), from: isId(own(given[i], 'from')) ? given[i].from : 0 }),
     }));

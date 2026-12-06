@@ -85,7 +85,7 @@ test('Open SFZ folder: its instruments in a sampler\'s list, one loaded with its
 
   await t.test('one is loaded with its recordings, as they are in the files', async () => {
     await row('Violin').click();
-    await said('Loaded Violin: 2 recordings, in its list of sounds. Edit sound opens one in Edit');
+    await said('Loaded Violin: 2 recordings, in Source. Edit sound there opens one in Edit');
     await now();
     const { zones, volumeEnvelope } = (await track()).instrument.sampler;
     assert.deepEqual(zones.map(({ low, high, root, level }) => [low, high, root, Math.round(level * 1000) / 1000]), [[0, 59, 48, 1], [60, 127, 72, 0.501]]);

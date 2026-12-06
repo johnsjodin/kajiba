@@ -149,7 +149,8 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
 - **Det som inte får gå förlorat kontrolleras när låten sparas** (`keeps`), och ett fält som en äldre Wave skulle tappa höjer filens version, men bara i de låtar
   som har det (`fileOf`). Vad som är fel i `packed.made` avgör aldrig om originalen blir kvar.
 - **Inget renderas utan alla ljud det spelar** (`lacking`). Ett gjort ljud som saknas gör spåret inaktuellt, så att Update gör det igen, de inre först.
-- **Ett ljud som Wave har gjort** (`made: true` i `settle`) finns bara så länge låten spelar det eller när det är ändrat i Edit. Vad som gör ett spår för gammalt avgör `printOfJob`: något
+- **Ett ljud som Wave har gjort** (`made: true` i `settle`) finns bara så länge låten spelar det, eller när det har en flik eller är ändrat i Edit (samma
+  regel som för andra ljud, John 2026-12-06: "Ja, samma regel"). Fliken på ett ändrat ljud som låten spelar stängs först efter Kajibas ruta (`closeSound`). Vad som gör ett spår för gammalt avgör `printOfJob`: något
   nytt som hörs i ett gjort ljud ska in där.
 - **Chop är bara på sidan** tills trummorna görs. Den öppna vyn tar pianots tangenter (`chopKey`, `chopPage`), Escape (`dropCut`) och ångra och gör om (`stepChop`, en egen
   historik). Allt som ändrar något går genom `asStep`. Ett drag gäller linjerna som fanns när det började.

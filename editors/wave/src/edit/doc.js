@@ -122,7 +122,7 @@
     if (refusal) throw new Error(refusal);
     const doc = { sr, chs };
     const sound = WaveSounds.sound({
-      id: work.nextId++, name: WaveSounds.freeName(name, work.sounds.map((s) => s.name)), doc, source, savedDoc: opened ? doc : null, tab, limit: UNDO_LIMIT,
+      id: work.nextId++, name: WaveSounds.freeName(name, work.sounds.map((s) => s.name)), doc, source, savedDoc: opened ? doc : null, tab, cameDoc: tab ? null : doc, limit: UNDO_LIMIT,
     });
     const shows = tab && (show || !isOpen(work.shown));
     work.sounds.push(sound);

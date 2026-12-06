@@ -179,9 +179,14 @@
   // Whether a sampler's recordings are still as a preset's, as isAs counts. Under a shape they are all that is the preset's: the rest
   // of the sound is the shape's.
   function zonesAs(track, instrument) {
+    if (!instrument.sampler.zones.length) return true; // one with none keeps the sampler's own, as in isAs
     const zones = (one) => said(soundless('sampler', one).sampler.zones);
     return zones(track.instrument) === zones(instrument);
   }
+
+  // Whether a track is no longer as its preset (`instrument`): the mark on its row. Under a shape only the preset's recordings
+  // count, since the rest is the shape's (Kajiba's docs/wave-shape-memory.md); the shape has a mark of its own (isAs with it).
+  const presetChanged = (track, instrument) => (isShape(track.kind, track.shape) ? !zonesAs(track, instrument) : !isAs(track, instrument));
 
   // The preset a track has; every reader of it asks here. A kit with none began as Wave's Starter kit (song.js and factory.js
   // give a new kit the same drums), so it has that one, and once it is changed it is "Starter kit, changed", as a loaded kit
@@ -189,9 +194,10 @@
   const STARTER_KIT = ofWave('Starter kit');
   const presetIdOf = (track) => track.preset || (track.kind === 'drums' ? STARTER_KIT : '');
   // The shape a sampler has on top, or ''. In a song from before shapes were remembered on their own, the shape was its preset.
-  const shapeOf = (track) => track.shape || (isShape(track.kind, track.preset) ? track.preset : '');
+  // Only a sampler has one, and only one of Wave's: a song file can say anything.
+  const shapeOf = (track) => (isShape(track.kind, track.shape) ? track.shape : isShape(track.kind, track.preset) ? track.preset : '');
 
-  const api = { MINE, SHAPES, STARTER_KIT, ofWave, ofMine, ofFont, list, isShape, builtIn, saved, withSounds, soundNames, read, readText, load, isAs, zonesAs, presetIdOf, shapeOf };
+  const api = { MINE, SHAPES, STARTER_KIT, ofWave, ofMine, ofFont, list, isShape, builtIn, saved, withSounds, soundNames, read, readText, load, isAs, zonesAs, presetChanged, presetIdOf, shapeOf };
   root.WavePresets = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

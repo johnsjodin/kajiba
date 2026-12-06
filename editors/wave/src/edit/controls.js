@@ -112,15 +112,15 @@
     $('btn-play').textContent = state.playing ? 'Stop' : 'Play';
     $('btn-play').classList.toggle('ic-play', !state.playing);
     $('btn-play').classList.toggle('ic-stop', !!state.playing);
-    const { missing } = state.work.shown;
+    const { missing } = state.work.shown, empty = WaveSounds.emptyWords(state.work.sounds, DROP_HINT);
     $('drop-hint').hidden = has;
-    $('drop-hint').textContent = missing ? 'The files of this sound are missing: ' + missing + '. Put them back in the project\'s audio folder and open the project again, or close the sound.' : DROP_HINT;
-    $('file-name').textContent = has || missing ? state.name : 'No sound open';
+    $('drop-hint').textContent = missing ? 'The files of this sound are missing: ' + missing + '. Put them back in the project\'s audio folder and open the project again, or close the sound.' : empty.hint;
+    $('file-name').textContent = has || missing ? state.name : empty.name;
     $('file-name').title = has || missing ? state.name : '';
     $('scope').textContent = 'Applies to: ' + (sel ? 'selection' : 'whole file');
     canvas.setAttribute('aria-valuemax', String(len()));
     canvas.setAttribute('aria-valuenow', String(sel ? state.sel.s : state.cursor));
-    canvas.setAttribute('aria-valuetext', !has ? (missing ? 'The files of this sound are missing' : 'No sound open')
+    canvas.setAttribute('aria-valuetext', !has ? (missing ? 'The files of this sound are missing' : empty.name)
       : sel ? 'Selection ' + fmtTime(state.sel.s) + ' to ' + fmtTime(state.sel.e) : 'Cursor at ' + fmtTime(state.cursor));
 
     if (has) {
