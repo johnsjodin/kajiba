@@ -120,8 +120,9 @@ har bara det som är dess eget.
   ritats för den: utanför skärmen missar `useContentSize` och `setContentSize` med fönstrets kanter, så storleken nås med `setSize`
   och uppmätt ram (också i `main.js` för testappens fönster). De vanliga storlekarna står i `tests/helpers/sizes.js`.
 - **Ett mindre fönster ritar sidorna mindre** (`main/fit.js`; John, 2026-12-06: "Ja, rita mindre"): zoomen är
-  `min(1, bredd / 1707, höjd / 889)`, sidan i Johns maximerade fönster, och aldrig större. Varje sida har alltså alltid Johns yta,
-  och layouten provas bara där. Chromium har en zoom per ursprung, så hjälpfönstren (också `kajiba://app`) ritas som huvudfönstret.
+  `min(1, bredd / 1707, höjd / 889)`, sidan i Johns maximerade fönster, och aldrig större. Varje editorsida har alltså Johns yta
+  (på en halv procent när, `NEAR`: en zoom strax under 1 gör bara texten suddig), och layouten provas bara där. Chromium har en zoom
+  per ursprung, så hjälpfönstren (också `kajiba://app`) ritas i huvudfönstrets zoom, vilken storlek de själva än har; hjälpen får rulla.
 - **En canvas i skärmens pixlar rensas och fylls hel i sina egna pixlar** (`setTransform(1, 0, 0, 1, 0, 0)`, `clearRect(0, 0,
   canvas.width, canvas.height)`, sedan skalan igen). Med zoom är dess CSS-storlek gånger skärmens skala sällan ett heltal, och en
   rensning i CSS-px lämnar sista raden halvt kvar, så att en rörlig linje drar spår. `tests/canvas.e2e.test.js` hittar varje sådan själv.

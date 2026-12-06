@@ -72,18 +72,21 @@ const AGAIN = {
   },
 };
 const READY = { bloom: 'ImageEditor', cut: 'VideoEditor', wave: 'AudioEditor' };
-// What each one must have been seen to clear or fill whole, so that the test cannot pass by seeing nothing.
-const DRAWN = { bloom: ['#view', '#curve'], cut: ['#strip-thumbs'], wave: ['#wave', '#grid', '#ruler', '#keyboard', '#sound-keys'] };
+
+// Every canvas that can be seen now, by its id: each of them must have been seen cleared or filled whole, so that a new one is
+// held too, and the test cannot pass by seeing nothing.
+const shown = () => [...document.querySelectorAll('canvas')].filter((c) => c.checkVisibility() && c.width && c.height).map((c) => '#' + c.id);
 
 test('every canvas drawn at the screen\'s pixels is cleared or filled whole, in its own pixels, in a page drawn smaller', async (t) => {
   const { app, page, errors, close } = await launch();
   t.after(close);
   for (const editor of Object.keys(EDITORS)) {
-    await t.test(editor, async () => {
+    await t.test(editor, async (st) => {
       await page.goto('kajiba://app/editors/' + editor + '/index.html');
       await page.waitForFunction((name) => window[name], READY[editor]);
       await page.evaluate(watch);
       await EDITORS[editor](page);
+      const visible = new Set();
       for (const mode of editor === 'wave' ? ['edit', 'compose', 'sound'] : [null]) {
         if (mode) await page.evaluate((m) => window.AudioEditor.setMode(m), mode);
         for (const [w, h] of SMALLER) {
@@ -91,11 +94,14 @@ test('every canvas drawn at the screen\'s pixels is cleared or filled whole, in 
           assert.ok(drawn.zoom < 1, w + ' x ' + h + ' is drawn smaller');
           if (AGAIN[editor]) await AGAIN[editor](page);
           await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+          for (const id of await page.evaluate(shown)) visible.add(id);
         }
       }
       const seen = await page.evaluate(() => window.__covered);
       assert.deepEqual(seen.short, [], 'cleared or filled in CSS pixels, short of the whole canvas');
-      for (const id of DRAWN[editor]) assert.ok(seen.whole.includes(id), id + ' was seen drawn whole: ' + seen.whole.join(', '));
+      st.diagnostic('canvases seen: ' + [...visible].join(', '));
+      assert.ok(visible.size > 0, 'a canvas was seen');
+      for (const id of visible) assert.ok(seen.whole.includes(id), id + ' was seen drawn whole: ' + seen.whole.join(', '));
     });
   }
   await sizePage(app, page);

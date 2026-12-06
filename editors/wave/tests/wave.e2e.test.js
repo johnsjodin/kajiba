@@ -4,7 +4,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { launch, sizePage, answerDialogs } = require('../../../tests/helpers/app.js');
-const { USUAL } = require('../../../tests/helpers/sizes.js');
+const { EVERY } = require('../../../tests/helpers/sizes.js');
 
 const SR = 44100;
 const N = SR * 4; // four seconds
@@ -477,7 +477,9 @@ test('Wave: shortcuts and the view in the real app', async (t) => {
 
   // Each value under the wave has room from the start for the longest it can say, so that a selection, the cursor or a
   // loudness being measured moves nothing in the line, and never the wave under the pointer (UX review 2026-12-06-4, M2:
-  // in 1366 to 1536 px a selection put the line on two rows, and the wave shrank by 25 px in the middle of a drag).
+  // in 1366 to 1536 px a selection put the line on two rows, and the wave shrank by 25 px in the middle of a drag). Since a
+  // smaller window draws the page smaller (Kajiba's main/fit.js), the usual sizes all give the page John's room: they show
+  // that the zoom keeps it so, and the larger window that more room moves nothing either.
   await t.test('nothing in the readout moves, and the wave keeps its size, whatever the readout says, in the usual window sizes', async () => {
     const n = 70 * SR;
     await page.evaluate((n) => { const a = Float32Array.from({ length: n }, (_, i) => 0.3 * Math.sin(i / 9)); window.AudioEditor.setDoc([a, a.slice()], 44100, 'seventy.wav'); }, n);
@@ -491,7 +493,7 @@ test('Wave: shortcuts and the view in the real app', async (t) => {
       if (loudness !== null) document.getElementById('ro-loudness').textContent = loudness;
       return [...document.querySelectorAll('#readout dd')].map((dd) => dd.textContent).join(' | ');
     }, what);
-    for (const [w, h] of [...USUAL, [1920, 1000]]) {
+    for (const [w, h] of EVERY) {
       await sizePage(app, page, w, h);
       await says([0, 0, null, null]);
       const before = await where();

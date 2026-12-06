@@ -35,7 +35,8 @@
   color: var(--muted);
   margin-left: 8px;
   /* A width from the window, never from the name, so that what follows it stays put when another file is opened: 24ch
-     where there is room, and less, down to 8ch, before the header goes onto two rows (in 1536 px; UX review 2026-12-06-4,
+     where there is room, as there is in John's room, which every page has (Kajiba's main/fit.js), and less, down to 8ch,
+     before the header would go onto two rows (it did in 1536 px before the pages were drawn smaller; UX review 2026-12-06-4,
      M1). A row is broken by the basis, so it is 0, and the name takes the room before the spacer does. */
   flex: 1000 1 0;
   min-width: 8ch;

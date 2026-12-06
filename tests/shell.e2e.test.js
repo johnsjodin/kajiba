@@ -4,7 +4,7 @@
 // unsaved work is left.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { launch, answerLeave } = require('./helpers/app.js');
+const { launch, answerLeave, sizePage } = require('./helpers/app.js');
 
 const EDITORS = [['cut', 'Cut'], ['bloom', 'Bloom'], ['wave', 'Wave']];
 
@@ -48,6 +48,20 @@ test('Kajiba: the start page, the editors and back, help, guards', async (t) => 
     await help.waitForLoadState('domcontentloaded');
     assert.equal(await help.title(), 'Cut: Help');
     await help.close();
+  });
+
+  // Chromium keeps one zoom for each origin, so a help window is drawn as much smaller as the main window's page (main/fit.js).
+  await t.test('a help window is drawn at the zoom of the main window', async () => {
+    const drawn = await sizePage(app, page, 1280, 650);
+    const opened = app.waitForEvent('window');
+    await page.keyboard.press('F1');
+    const help = await opened;
+    await help.waitForLoadState('domcontentloaded');
+    const ratio = (one) => one.evaluate(() => window.devicePixelRatio);
+    assert.ok(drawn.zoom < 1, 'the page is drawn smaller: ' + drawn.zoom);
+    assert.equal(await ratio(help), await ratio(page));
+    await help.close();
+    await sizePage(app, page);
   });
 
   await t.test('each editor has one help window: F1 and Help again open no other, and Close help closes it', async () => {

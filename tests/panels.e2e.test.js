@@ -10,7 +10,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { launch, sizePage, answerDialogs } = require('./helpers/app.js');
-const { USUAL } = require('./helpers/sizes.js');
+const { EVERY } = require('./helpers/sizes.js');
 const { ROOM } = require('../main/fit.js');
 const { makeFont } = require('../editors/wave/tests/sf2.js');
 
@@ -170,7 +170,7 @@ test('no panel needs scrolling and the header is one row, with each group open i
 test('in the usual window sizes the page has John\'s room, Wave\'s header in Edit is one row, and the file name has all its room', async (t) => {
   const { app, page, errors, close } = await launch();
   t.after(close);
-  for (const [w, h] of [...USUAL, [1920, 1000]]) {
+  for (const [w, h] of EVERY) {
     await page.goto('kajiba://app/editors/wave/index.html');
     await page.waitForFunction(() => window.AudioEditor);
     const drawn = await sizePage(app, page, w, h);
