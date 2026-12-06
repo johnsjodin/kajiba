@@ -15,21 +15,21 @@
   const loudness = new WeakMap();
   const AT_ONCE = 2e6; // samples of all channels together, about 14 ms
   const PIECE = 5e5; // the same in one piece, about 3 ms
-  let measured = null; // the doc that is being measured a piece at a time
+  let measuring = null; // the one measurement a piece at a time that goes on: { doc }
   function showLoudness(doc) {
     const out = $('ro-loudness');
     if (!doc) { out.textContent = '-'; return; }
     if (!loudness.has(doc) && doc.chs.length * doc.chs[0].length <= AT_ONCE) loudness.set(doc, WaveLoudness.integrated(doc.chs, doc.sr));
     if (loudness.has(doc)) { out.textContent = WaveLoudness.say(loudness.get(doc)); return; }
     out.textContent = 'measuring...';
-    if (measured === doc) return;
-    measured = doc;
+    if (measuring && measuring.doc === doc) return;
+    const mine = (measuring = { doc });
     const work = WaveLoudness.measuring(doc.chs, doc.sr), count = Math.max(1, Math.floor(PIECE / doc.chs.length));
     const next = () => {
-      if (measured !== doc) return; // another sound is being measured now
-      if (state.doc !== doc) { measured = null; return; } // it is measured again if it is shown again
+      if (measuring !== mine) return; // another one has begun since
+      if (state.doc !== doc) { measuring = null; return; } // it is measured again if it is shown again
       if (!work.step(count)) { setTimeout(next, 0); return; }
-      measured = null;
+      measuring = null;
       loudness.set(doc, work.result());
       out.textContent = WaveLoudness.say(loudness.get(doc));
     };
