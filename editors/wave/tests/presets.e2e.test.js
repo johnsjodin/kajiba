@@ -162,6 +162,27 @@ test('presets in the real app', async (t) => {
     assert.equal(await page.isVisible('#sound-shape-label'), false);
   });
 
+  // "2 Shape" over the filter was the Shape box's name (UX review 2026-12-06, L7), and "2 Tone" then a kit's knobs' (second
+  // round, L4). A numbered step names its own card ("2 Filter" over Filter, whose envelope is also "Filter") or no control on
+  // the page. (The other cards' tags say what they move, as "moves Volume, Filter"; a heading is no control: "Whole kit" over
+  // the kit's knobs in Output is the same kit as "4 Whole kit".)
+  await t.test('a step over the cards is named as its card or as no control on the page, in every kind of track', async () => {
+    for (const kind of ['synth', 'sampler', 'drums']) {
+      await open(kind);
+      const [steps, clash] = await page.evaluate(() => {
+        const shown = (el) => el.checkVisibility();
+        const steps = [...document.querySelectorAll('#instrument .card-head .tag')].filter(shown)
+          .map((el) => [/^\d+ (.+)$/.exec(el.textContent), el.parentElement.querySelector('h2').textContent.trim()])
+          .filter(([step]) => step).map(([step, card]) => ({ word: step[1], card }));
+        const names = new Set([...document.querySelectorAll('#modebar *, #instrument *')].filter((el) => shown(el) && !el.closest('.card-head, h1, h2, h3, h4'))
+          .flatMap((el) => [...el.childNodes].filter((one) => one.nodeType === Node.TEXT_NODE).map((one) => one.textContent.trim())));
+        return [steps.map((step) => step.word), steps.filter((step) => step.word !== step.card && names.has(step.word)).map((step) => step.word + ' over ' + step.card)];
+      });
+      assert.ok(steps.length >= 3, kind + ': ' + steps);
+      assert.deepEqual(clash, [], kind);
+    }
+  });
+
   await t.test('the help\'s example: a sound behind a door, and as recorded again', async () => {
     await open('sampler');
     const voice = await sound('voice.wav');
@@ -554,7 +575,7 @@ test('presets in the real app', async (t) => {
 
   // Every reader of a track's preset goes through presetIdOf (code review 2026-12-06: the menu said Starter kit, and Load
   // took it for another kit).
-  await t.test('a new kit has Starter kit, so loading that is no undo step', async () => {
+  await t.test('a new kit has Starter kit, so loading that is no undo step, and once changed it says so', async () => {
     await open('drums');
     const undo = await undoSteps();
     await page.keyboard.press('Alt+r');
@@ -563,6 +584,13 @@ test('presets in the real app', async (t) => {
     await page.click('#btn-kit-load');
     await said('Starter kit is already loaded');
     assert.deepEqual([await undoSteps(), (await track()).preset], [undo, '']);
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => { const { WaveApp: App, WaveSong: Song } = window, id = App.track().id, kick = Song.padsOf(App.track())[0]; App.changeSong('test', (s) => Song.changePad(s, id, kick.id, () => ({ volume: kick.volume + 3 }))); });
+    await page.keyboard.press('Alt+r');
+    assert.equal(await page.getAttribute('#kit-now', 'title'), 'The kit has Starter kit, and has been changed since it was loaded');
+    await page.click('#btn-kit-load');
+    await said('Loaded Starter kit');
+    await steps(undo + 2); // the change, and loading it again
     await page.keyboard.press('Escape');
   });
 

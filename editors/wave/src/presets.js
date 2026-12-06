@@ -174,16 +174,11 @@
 
   // The preset a track has. A kit with none has Wave's Starter kit while it is as that one: a new kit is (song.js and
   // factory.js give it the same drums), and Sound says so (UX review 2026-12-06, L9: "Now: no preset" beside Starter kit).
-  // Every reader of a track's preset asks here. Worked out once for each instrument and its effects, since Sound asks every
-  // frame while a knob is turned, and a song is never changed in place (code review 2026-12-06).
+  // The preset a track has; every reader of it asks here. A kit with none began as Wave's Starter kit (song.js and factory.js
+  // give a new kit the same drums), so it has that one, and once it is changed it is "Starter kit, changed", as a loaded kit
+  // is (UX review 2026-12-06: "Now: no preset" beside Starter kit, and in the second round "no preset" after one change).
   const STARTER_KIT = ofWave('Starter kit');
-  const asStarter = new WeakMap(); // a kit's instrument: [its effects, whether it is the Starter kit]
-  function presetIdOf(track) {
-    if (track.preset || track.kind !== 'drums') return track.preset || '';
-    let seen = asStarter.get(track.instrument);
-    if (!seen || seen[0] !== track.effects) asStarter.set(track.instrument, (seen = [track.effects, isAs(track, builtIn('drums', STARTER_KIT))]));
-    return seen[1] ? STARTER_KIT : '';
-  }
+  const presetIdOf = (track) => track.preset || (track.kind === 'drums' ? STARTER_KIT : '');
 
   const api = { MINE, SHAPES, STARTER_KIT, ofWave, ofMine, ofFont, list, isShape, builtIn, saved, withSounds, soundNames, read, readText, load, isAs, presetIdOf };
   root.WavePresets = api;

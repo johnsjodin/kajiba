@@ -259,35 +259,25 @@ test('another kit goes on playing the same beat', () => {
   assert.deepEqual(Song.read(stored(sliced)), sliced);
 });
 
-test('a new kit has Wave\'s Starter kit until it is changed, and other tracks have the preset they say', () => {
+// A kit with no preset began as the Starter kit, and is it, changed or not, as a loaded kit is (UX review 2026-12-06, second
+// round: "no preset" after one change). Sound asks every frame while a knob is turned, so it is no heavy question.
+test('a new kit has Wave\'s Starter kit, also once it is changed, and other tracks have the preset they say', (t) => {
   const { song, id } = trackWith('drums');
   assert.deepEqual([at(song, id).preset, Presets.presetIdOf(at(song, id))], ['', Presets.STARTER_KIT]);
-  assert.ok(Presets.builtIn('drums', Presets.STARTER_KIT), 'there is one');
+  assert.ok(Presets.isAs(at(song, id), Presets.builtIn('drums', Presets.STARTER_KIT)), 'a new kit is the Starter kit, as it is');
   const kick = Song.padsOf(at(song, id))[0];
-  const louder = Song.changePad(song, id, kick.id, () => ({ volume: kick.volume + 3 }));
-  assert.equal(Presets.presetIdOf(at(louder, id)), '', 'a changed one is no preset');
+  const louder = at(Song.changePad(song, id, kick.id, () => ({ volume: kick.volume + 3 })), id);
+  const written = t.mock.method(JSON, 'stringify');
+  assert.equal(Presets.presetIdOf(louder), Presets.STARTER_KIT, 'a changed one has it too');
+  assert.equal(written.mock.callCount(), 0);
+  written.mock.restore();
+  assert.equal(Presets.isAs(louder, Presets.builtIn('drums', Presets.STARTER_KIT)), false, 'and is not as it, so Sound says changed');
   const deep = Presets.load(song, id, 'wave:Deep kit', Presets.builtIn('drums', Presets.ofWave('Deep kit')));
   assert.equal(Presets.presetIdOf(at(deep, id)), 'wave:Deep kit');
   for (const kind of ['synth', 'sampler']) {
     const other = trackWith(kind);
     assert.equal(Presets.presetIdOf(at(other.song, other.id)), '', kind);
   }
-});
-
-// Sound asks for it every frame while a knob is turned (code review 2026-12-06: it wrote both instruments as JSON each time).
-test('whether a kit is the Starter kit is worked out once for each instrument', (t) => {
-  const { song, id } = trackWith('drums'), kit = at(song, id);
-  const written = t.mock.method(JSON, 'stringify');
-  assert.equal(Presets.presetIdOf(kit), Presets.STARTER_KIT);
-  const once = written.mock.callCount();
-  assert.ok(once > 0, 'it was worked out');
-  for (let i = 0; i < 5; i++) Presets.presetIdOf({ ...kit, mix: { ...kit.mix } });
-  assert.equal(written.mock.callCount(), once, 'the same instrument and effects');
-  const kick = Song.padsOf(kit)[0], louder = at(Song.changePad(song, id, kick.id, () => ({ volume: kick.volume + 3 })), id);
-  assert.equal(Presets.presetIdOf(louder), '');
-  assert.ok(written.mock.callCount() > once, 'another instrument is worked out again');
-  const echo = { ...kit, effects: [...(kit.effects || []), { id: 99, type: 'delay', on: true, settings: {} }] };
-  assert.equal(Presets.presetIdOf(echo), '', 'other effects are another answer');
 });
 
 test('a beat goes on with the same kind of drum when the new kit calls it something else', () => {
