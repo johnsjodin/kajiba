@@ -152,42 +152,70 @@ test('why more sounds cannot be opened is said before any is, or \'\' when they 
   assert.equal(Sounds.refusal(work(2), 1, Sounds.MOST_BYTES - 79), Sounds.NO_ROOM);
 });
 
-test('a sound that was made from the song goes when it is made again, also when it has been saved or looked at, but not when it has been changed', () => {
-  const make = (id) => Sounds.sound({ id, name: id + '.wav', doc: { sr: 44100, chs: [new Float32Array(10)] } });
-  const one = make(1), two = make(2), three = make(3);
+test('a sound that was made from the song goes when it is made again, also when it has a tab or has been saved, but not when it has been changed', () => {
+  const make = (id, tab) => Sounds.sound({ id, name: id + '.wav', tab, doc: { sr: 44100, chs: [new Float32Array(10)] } });
+  const one = make(1, true), two = make(2, false), three = make(3, false);
   for (const sound of [one, two, three]) sound.stored = { project: 'x', doc: sound.doc };
   const work = { sounds: [one, two, three], brought: new Map([[1, { sound: one, doc: one.doc, made: true }], [2, { sound: two, doc: two.doc, made: true }], [3, { sound: three, doc: three.doc }]]) };
   two.doc = { ...two.doc };
-  const after = Sounds.settle(work, new Set(), one);
-  assert.deepEqual([after.sounds, [...after.brought.keys()], after.brought.get(1).made], [[two, three], [1], true]);
-  assert.deepEqual(Sounds.settle(after, new Set([1])).sounds, [two, three, one]);
+  const after = Sounds.settle(work, new Set());
+  assert.deepEqual([after.sounds, [...after.brought.keys()], after.brought.get(1).made], [[two], [1, 3], true]);
+  assert.deepEqual(Sounds.settle(after, new Set([1, 3])).sounds, [two, one, three]);
 });
 
 test('the sounds that came with a preset are open as long as the song has them, and come back when that is undone', () => {
-  const make = (id, size = 10) => Sounds.sound({ id, name: 's' + id, doc: { sr: 44100, chs: [new Float32Array(size)] } });
-  const own = make(1), a = make(2), b = make(3), brought = new Map([a, b].map((sound) => [sound.id, { sound, doc: sound.doc }]));
+  const make = (id, tab = false, size = 10) => Sounds.sound({ id, name: 's' + id, tab, doc: { sr: 44100, chs: [new Float32Array(size)] } });
+  const own = make(1, true), a = make(2), b = make(3), brought = new Map([a, b].map((sound) => [sound.id, { sound, doc: sound.doc }]));
   const ids = (...list) => new Set(list), of = ({ sounds }) => sounds.map((sound) => sound.id);
   let work = { sounds: [own, a, b], brought };
   const step = (...args) => { work = Sounds.settle(work, ...args); return of(work); };
   assert.deepEqual([step(ids(2, 3)), step(ids(3)), step(ids()), step(ids(2)), step(ids(1, 2, 3))], [[1, 2, 3], [1, 3], [1], [1, 2], [1, 2, 3]]);
   assert.equal(work.sounds[1], a, 'the very same');
-  // What is looked at, or has been changed, is one's own.
-  assert.deepEqual([step(ids(2, 3), a), step(ids())], [[1, 2, 3], [1, 2]]);
+  // What has been given a tab (Edit sound), or has been changed, is one's own.
+  a.tab = true;
+  assert.deepEqual([step(ids(2, 3)), step(ids())], [[1, 2, 3], [1, 2]]);
   step(ids(3));
   b.doc = { ...b.doc };
   assert.deepEqual([step(ids(3)), step(ids()), work.brought.size], [[1, 2, 3], [1, 2, 3], 0]);
-  // But not one that is away.
-  const c = make(4), d = make(5), away = { sounds: [own], brought: new Map([c, d].map((sound) => [sound.id, { sound, doc: sound.doc }])) };
-  assert.deepEqual(of(Sounds.settle(Sounds.settle(away, ids(), c), ids(4))), [1, 4]);
-  // One that a project has is one's own too.
+  // One that a project has, with no tab, still follows the song: saving it does not make it one's own (John, 2026-12-06).
   const e = make(6), ofProject = { sounds: [own, e], brought: new Map([[6, { sound: e, doc: e.doc }]]) };
   e.stored = { project: 'x' };
-  assert.deepEqual([of(Sounds.settle(ofProject, ids())), Sounds.settle(ofProject, ids()).brought.size], [[1, 6], 0]);
+  assert.deepEqual([of(Sounds.settle(ofProject, ids())), [...Sounds.settle(ofProject, ids()).brought.keys()]], [[1], [6]]);
   // There are never more than there can be, also when one comes back.
-  const full = Array.from({ length: Sounds.MOST - 1 }, (_, i) => make(i + 10));
+  const c = make(4), d = make(5), away = { sounds: [own], brought: new Map([c, d].map((sound) => [sound.id, { sound, doc: sound.doc }])) };
+  const full = Array.from({ length: Sounds.MOST - 1 }, (_, i) => make(i + 10, true));
   assert.equal(Sounds.settle({ sounds: full, brought: away.brought }, ids(4, 5)).sounds.length, Sounds.MOST);
   // Those that are away do not take too much room: the oldest goes first.
-  const kept = Sounds.settle(away, ids(), null, 40);
+  const kept = Sounds.settle(away, ids(), 40);
   assert.deepEqual([...kept.brought.keys()], [5]);
-  assert.deepEqual([of(Sounds.settle(kept, ids(4, 5))), [...Sounds.settle(away, ids(4, 5), null, 0).brought.keys()]], [[1, 5], [4, 5]]);
+  assert.deepEqual([of(Sounds.settle(kept, ids(4, 5))), [...Sounds.settle(away, ids(4, 5), 0).brought.keys()]], [[1, 5], [4, 5]]);
+});
+
+test('a sound whose tab is closed while the song plays it follows the song from then on, as one that came with a preset', () => {
+  const make = (id, tab = true) => Sounds.sound({ id, name: 's' + id, tab, doc: { sr: 44100, chs: [new Float32Array(10)] } });
+  const ids = (...list) => new Set(list), of = ({ sounds }) => sounds.map((one) => one.id);
+  const own = make(1), played = make(2), quiet = make(3, false);
+  assert.deepEqual(Sounds.tabbed([own, quiet, played]), [own, played]);
+  assert.equal(Sounds.sound().tab, true, 'a sound has a tab unless it is told otherwise');
+  played.tab = false;
+  let work = { sounds: [own, played], brought: Sounds.untabbed(new Map(), played) };
+  assert.deepEqual([...work.brought], [[2, { sound: played, doc: played.doc, made: false }]]);
+  assert.deepEqual(of(work = Sounds.settle(work, ids(2))), [1, 2], 'it stays while the song plays it');
+  assert.deepEqual(of(work = Sounds.settle(work, ids())), [1], 'and goes when it does not');
+  assert.deepEqual(of(Sounds.settle(work, ids(2))), [1, 2], 'and comes back with undo');
+  // One that Wave made stays one that Wave made, unless it has been changed: then it is held to what it is now.
+  const made = make(4), byWave = new Map([[4, { sound: made, doc: made.doc, made: true }]]);
+  assert.equal(Sounds.untabbed(byWave, made).get(4).made, true);
+  made.doc = { ...made.doc };
+  assert.deepEqual([Sounds.untabbed(byWave, made).get(4).made, Sounds.untabbed(byWave, made).get(4).doc], [false, made.doc]);
+  assert.equal(byWave.get(4).doc !== made.doc, true, 'the map it was given is not changed');
+});
+
+test('when the sound shown goes, the one shown instead has a tab, at its place among those that had one', () => {
+  const make = (id, tab = true) => Sounds.sound({ id, tab });
+  const [a, b, c, d] = [make(1), make(2, false), make(3), make(4)];
+  assert.equal(Sounds.shownAfter([a, b, c, d], [a, b, d], c), d);
+  assert.equal(Sounds.shownAfter([a, b, c, d], [a, b, c], d), c, 'the last goes: the one before it');
+  assert.equal(Sounds.shownAfter([a, b, c, d], [a, b, c, d], Sounds.sound()), a, 'none was shown: the first');
+  assert.equal(Sounds.shownAfter([a, b], [b], a), null, 'none has a tab');
 });

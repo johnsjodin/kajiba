@@ -278,7 +278,12 @@ test('what is made from notes and tracks, in the real app', async (t) => {
     await compose();
     await page.click('.lane-head.wide .sample');
     await idle();
-    await page.keyboard.press('F2');
+    // What Wave makes has no tab until Edit sound (John, 2026-12-06: "Ja, samma regel").
+    assert.equal(await page.locator('#tabs .sound-tab').count(), 0);
+    await page.keyboard.press('F4');
+    await now();
+    await page.click('#zone-edit');
+    assert.deepEqual([(await now()).mode, await page.locator('#tabs .sound-tab').count()], ['edit', 1]);
     await page.click('#btn-normalize');
     await idle();
     await page.keyboard.press('F3');
@@ -363,9 +368,10 @@ test('what is made from notes and tracks, in the real app', async (t) => {
     assert.equal(await page.textContent('#used-by'), 'Sampler in Sampler merged');
     await page.keyboard.press('Control+w');
     await now();
-    assert.equal((await sounds()).length, 2);
-    assert.match(await status(), /Sampler in Sampler merged/);
+    assert.equal((await sounds()).length, 2, 'only its tab is closed');
+    assert.match(await status(), /^cello\.wav is still played by Sampler in Sampler merged/);
     // An edit of it makes what was made of it out of date.
+    await page.evaluate(() => window.WaveApp.showSound(window.AudioEditor.state.work.sounds[0]));
     await page.click('#btn-reverse');
     await idle();
     await page.keyboard.press('F3');

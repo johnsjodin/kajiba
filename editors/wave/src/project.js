@@ -208,13 +208,14 @@
   }
 
   // What project.json holds: the next id, which sound is shown, the song's file (or null), and for each
-  // sound its name, rate and shape, the source copied in and the edited sound. Files with their
-  // fingerprints. Not the undo history.
+  // sound its name, rate and shape, the source copied in and the edited sound, and `tab: false` for one that has no tab in Edit
+  // (sounds.js: it follows the song). Files with their fingerprints. Not the undo history. An older Wave reads no `tab`, and
+  // shows every sound in a tab, as it did: nothing is lost, so the version stays.
   function record({ nextId, shown, song = null, sounds }) {
     return {
       app: 'wave', version: VERSION, nextId, shown, song: print(song),
-      sounds: sounds.map(({ id, name, sampleRate, channels, samples, source, edit }) => (
-        { id, name, sampleRate, channels, samples, source: print(source), edit: print(edit) })),
+      sounds: sounds.map(({ id, name, sampleRate, channels, samples, source, edit, tab = true }) => (
+        { id, name, sampleRate, channels, samples, source: print(source), edit: print(edit), ...(tab ? {} : { tab: false }) })),
     };
   }
 
@@ -235,10 +236,12 @@
       samples: positive(data.samples),
       source: data.source ? print(data.source) : null,
       edit: print(data.edit),
+      tab: data.tab !== false,
     };
   }
 
-  // project.json read back, checked: { nextId, shown, song, sounds }. Version 1 had one sound, which gets id 1.
+  // project.json read back, checked: { nextId, shown, song, sounds }. Version 1 had one sound, which gets id 1. The sound
+  // shown has a tab: when the one it names has none, the first that has one (or null).
   // Throws a sentence when it is not a Wave project, lacks what is needed, or is from a newer Wave (so
   // that a save never replaces what this one does not know about).
   function read(data) {
@@ -252,9 +255,10 @@
     const ids = new Set(sounds.map((s) => s.id));
     if (ids.size !== sounds.length || !sounds.every((s) => isId(s.id))) throw new Error('project.json numbers its sounds wrongly');
     if (lower(sounds.map((s) => s.edit.name)).size !== sounds.length) throw new Error('project.json has the same file for two sounds');
+    const tabs = sounds.filter((s) => s.tab).map((s) => s.id);
     return {
       nextId: Math.min(LAST_ID + 1, Math.max(isId(data.nextId) ? data.nextId : 1, ...sounds.map((s) => s.id + 1))),
-      shown: ids.has(data.shown) ? data.shown : sounds.length ? sounds[0].id : null,
+      shown: tabs.includes(data.shown) ? data.shown : tabs.length ? tabs[0] : null,
       song: print(song),
       sounds,
     };

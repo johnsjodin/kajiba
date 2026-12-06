@@ -1,5 +1,5 @@
 // Edit: sound files in (open, drop, Mix in file) and out (WAV and MP3).
-/* global WaveApp, WAV, Session, WaveProject, Mp3, lamejs, DSP */
+/* global WaveApp, WAV, Session, WaveProject, WaveSounds, Mp3, lamejs, DSP */
 (function () {
   'use strict';
 
@@ -209,11 +209,12 @@
     }
   }
 
-  // Every sound there is a sound of (one whose files are missing has none), each as a file of its own named as the
-  // sound is: in a project into its audio folder, with none into a folder the user picks. Never over a file: a name
-  // that is taken gets a number (main/files.js, writeNew), and the status line says how many did.
+  // Every sound in a tab there is a sound of (one whose files are missing has none; one with no tab follows the song,
+  // sounds.js), each as a file of its own named as the sound is: in a project into its audio folder, with none into a folder
+  // the user picks. Never over a file: a name that is taken gets a number (main/files.js, writeNew), and the status line says
+  // how many did.
   async function exportAll(kind) {
-    const sounds = state.work.sounds.filter((s) => s.doc);
+    const tabs = WaveSounds.tabbed(state.work.sounds), sounds = tabs.filter((s) => s.doc);
     if (!sounds.length) return;
     closeMenus();
     const where = project();
@@ -237,7 +238,7 @@
         sound.savedDoc = doc;
         written++;
       }
-      setStatus(WaveProject.exportedText({ count: written, kind, where: where ? 'the project ' + where : dir, numbered, left: state.work.sounds.length - sounds.length }));
+      setStatus(WaveProject.exportedText({ count: written, kind, where: where ? 'the project ' + where : dir, numbered, left: tabs.length - sounds.length }));
     } catch (err) {
       setStatus('Export failed after ' + written + ' of ' + sounds.length + ' sounds: ' + err.message, true);
     } finally {

@@ -54,7 +54,7 @@
     if (song() !== from) throw new Error('the song has been changed meanwhile.');
     try {
       for (const [id, { doc, name }] of made) {
-        const sound = setDoc(doc.chs, doc.sr, WaveProject.stem(name + '.wav') + '.wav', { show: false });
+        const sound = setDoc(doc.chs, doc.sr, WaveProject.stem(name + '.wav') + '.wav', { show: false, tab: false }); // no tab until Edit sound (John, 2026-12-06: "Ja, samma regel")
         if (sound.id !== id) throw new Error('something else was opened meanwhile.');
         work.brought.set(id, { sound, doc: sound.doc, made: true });
         added.push([sound, name]);

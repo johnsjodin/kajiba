@@ -218,18 +218,19 @@
     state.busy = false;
     App.updateUi();
     if (!preset || state.work !== work || !WaveSong.trackOf(song(), where)) return;
-    const { instrument, names } = preset, before = work.sounds, count = before.length, ids = new Map(), byDoc = new Map();
+    const { instrument, names } = preset, ids = new Map(), byDoc = new Map(), got = new Set();
     let next = null;
     try {
       WavePresets.load(song(), where, id, instrument); // whether the song has room for it, before anything is added
       for (const { n, doc, sound: is } of read) {
         let sound = is || byDoc.get(doc);
         if (!sound) {
-          sound = setDoc(doc.chs, doc.sr, names[n - 1] || name + '.wav', { show: false });
+          sound = setDoc(doc.chs, doc.sr, names[n - 1] || name + '.wav', { show: false, tab: false }); // no tab (sounds.js)
           work.brought.set(sound.id, { sound, doc: sound.doc });
           byDoc.set(doc, sound);
         }
         ids.set(n, sound.id);
+        got.add(sound);
       }
       const here = WavePresets.withSounds(kind, instrument, (n) => ids.get(n) || 0);
       next = (s) => WavePresets.load(s, where, id, here);
@@ -240,13 +241,13 @@
     }
     known.set(keyOf(kind, id), instrument);
     used.add(keyOf(kind, id));
-    const old = new Set(before.slice(0, count));
     if (WaveSong.isSame(next(song()), song())) {
       already(name);
     } else if (changeSong('Load preset', next, { chosen: [], zone: 0 })) {
-      const added = work.sounds.filter((sound) => !old.has(sound)), { left = [] } = preset;
-      setStatus('Loaded ' + name + (added.length ? ', and added ' + WaveSong.fewNames(added.map((sound) => sound.name)) + ' to the sounds' : '')
-        + (left.length ? '. There was no room in the kit for ' + WaveSong.fewNames(left) : ''));
+      // Those of its recordings that have no tab are not seen in Edit, so it says where they are (Kajiba's docs/wave-brought-tabs.md).
+      const recordings = [...got].filter((one) => !one.tab).length, { left = [] } = preset;
+      setStatus('Loaded ' + name + (recordings ? ': ' + recordings + (recordings === 1 ? ' recording, ' : ' recordings, ') + (kind === 'drums' ? 'played by its drums' : 'in its list of sounds')
+        + '. Edit sound opens one in Edit' : '') + (left.length ? '. There was no room in the kit for ' + WaveSong.fewNames(left) : ''));
     }
     settleSounds();
     if (work.gone > goneBefore) setStatus('Loaded ' + name + '. There was no room to keep all the sounds before it, so undo cannot bring all of them back');

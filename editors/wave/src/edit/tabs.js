@@ -4,7 +4,7 @@
   'use strict';
 
   const App = WaveApp;
-  const { $, state, project, setStatus, write, titled, make: el, showSound, setDoc, removeSound } = App;
+  const { $, state, project, setStatus, write, titled, make: el, showSound, setDoc, removeSound, closeTab } = App;
 
   const row = $('tabs');
   const list = $('sound-list');
@@ -45,7 +45,7 @@
 
   // updateUi runs often, so what is there is changed and not made anew: nothing moves, and the focus stays.
   function showTabs() {
-    const { sounds, shown } = state.work;
+    const { shown } = state.work, sounds = WaveSounds.tabbed(state.work.sounds); // the others follow the song (sounds.js)
     const hadFocus = row.contains(document.activeElement);
     sounds.forEach((sound, i) => {
       const { box, tab, start, end } = made.get(sound) || make(sound);
@@ -82,7 +82,7 @@
   }
 
   function showList() {
-    const { sounds, shown } = state.work;
+    const { shown } = state.work, sounds = WaveSounds.tabbed(state.work.sounds);
     const now = JSON.stringify(sounds.map((s) => [s.id, s.name]));
     if (now !== listed) {
       listed = now;
@@ -99,7 +99,7 @@
 
   // Shows the sound this many tabs on, round the ends.
   function stepSound(by) {
-    const { sounds, shown } = state.work;
+    const { shown } = state.work, sounds = WaveSounds.tabbed(state.work.sounds);
     if (sounds.length < 2 || state.busy) return;
     showSound(sounds[(sounds.indexOf(shown) + by + sounds.length) % sounds.length]);
   }
@@ -107,7 +107,7 @@
   // The keys of a row of tabs, while one has the keyboard. The sound's own keys (app.js) do not get them then.
   row.addEventListener('keydown', (ev) => {
     if (ev.target.getAttribute('role') !== 'tab' || ev.ctrlKey || ev.shiftKey || ev.altKey || state.busy) return;
-    const { sounds, shown } = state.work, at = sounds.indexOf(shown);
+    const { shown } = state.work, sounds = WaveSounds.tabbed(state.work.sounds), at = sounds.indexOf(shown);
     const act = {
       ArrowLeft: () => stepSound(-1), ArrowRight: () => stepSound(1),
       Home: () => stepSound(-at), End: () => stepSound(sounds.length - 1 - at),
@@ -127,12 +127,13 @@
   }, { passive: false });
 
   // Closes a sound, after the suite's box when it has something that would be lost. (Save saves the whole
-  // project, with all the sounds.)
+  // project, with all the sounds.) One that the song plays only loses its tab: nothing is lost, so nothing is asked.
   async function closeSound(sound) {
-    if (state.busy || !state.work.sounds.includes(sound)) return;
+    if (state.busy || !state.work.sounds.includes(sound) || !sound.tab) return;
     const used = WaveParts.usedBy(state.work.song, sound.id);
     if (used) {
-      setStatus(sound.name + ' is used by ' + used + '. Let go of it there first, in Sound (F4).', true);
+      closeTab(sound);
+      setStatus(sound.name + ' is still played by ' + used + ', in Sound (F4). Edit sound there opens it again');
       return;
     }
     const goOn = await KajibaLeave.settle({

@@ -81,10 +81,12 @@
     state.work.after = null;
   }
 
-  // Shows one of the sounds (one that is in no list when there are none).
+  // Shows one of the sounds (one that is in no list when there are none). One that had no tab gets one (Edit sound), and is
+  // one's own from then on (sounds.js).
   function showSound(sound) {
     App.stop();
     state.work.shown = sound;
+    if (state.work.sounds.includes(sound)) sound.tab = true;
     settleSounds();
     App.forgetBuffer();
     if (sound.view) App.clampView();
@@ -93,11 +95,11 @@
     App.draw();
   }
 
-  // The sounds that came with presets come and go with the song (sounds.js). One that is looked at in Edit stays.
+  // The sounds with no tab come and go with the song (sounds.js).
   function settleSounds() {
     const { work } = state, before = work.sounds;
     if (!work.brought.size) return;
-    const { sounds, brought, gone } = WaveSounds.settle(work, WaveParts.needed(work.song), state.mode === 'edit' ? work.shown : null);
+    const { sounds, brought, gone } = WaveSounds.settle(work, WaveParts.needed(work.song));
     work.brought = brought;
     work.gone = (work.gone || 0) + gone; // which is told where one can do something about it (sound/presets.js)
     if (sounds.length === before.length && sounds.every((sound, i) => sound === before[i])) return;
@@ -107,36 +109,52 @@
     work.sounds = sounds;
     keepUndoInBudget();
     if (sounds.includes(work.shown)) App.updateUi();
-    else showSound(sounds[Math.min(Math.max(0, before.indexOf(work.shown)), sounds.length - 1)] || WaveSounds.sound({ limit: UNDO_LIMIT }));
+    else showSound(WaveSounds.shownAfter(before, sounds, work.shown) || WaveSounds.sound({ limit: UNDO_LIMIT }));
   }
 
   // Adds a sound to the list, last, and shows it in Edit (but not with `show` false, unless there was none).
   // `source` is where it came from (state.source); `opened` says it is a file as it is on disk, which counts
-  // as saved (a generated sound does not).
-  function setDoc(chs, sr, name, { source = null, opened = false, show = true } = {}) {
+  // as saved (a generated sound does not). One with `tab` false (the recordings of a preset, what Wave makes for the song)
+  // is never shown, and has to be registered in `work.brought` (sounds.js).
+  function setDoc(chs, sr, name, { source = null, opened = false, show = true, tab = true } = {}) {
     const { work } = state;
     const refusal = WaveSounds.refusal(work, 1, WaveSounds.bytesOf(chs));
     if (refusal) throw new Error(refusal);
     const doc = { sr, chs };
     const sound = WaveSounds.sound({
-      id: work.nextId++, name: WaveSounds.freeName(name, work.sounds.map((s) => s.name)), doc, source, savedDoc: opened ? doc : null, limit: UNDO_LIMIT,
+      id: work.nextId++, name: WaveSounds.freeName(name, work.sounds.map((s) => s.name)), doc, source, savedDoc: opened ? doc : null, tab, limit: UNDO_LIMIT,
     });
+    const shows = tab && (show || !isOpen(work.shown));
     work.sounds.push(sound);
     workChanged();
     App.sendSounds();
     keepUndoInBudget();
-    if (show) App.setMode('edit');
-    if (show || !work.sounds.includes(work.shown)) showSound(sound);
+    if (show && tab) App.setMode('edit');
+    if (shows) showSound(sound);
     else App.updateUi();
     return sound;
   }
 
+  // Whether a sound is open, in a tab (and so is what Edit shows, when it is that one).
+  const isOpen = (sound) => sound.tab && state.work.sounds.includes(sound);
+
   // Takes a sound out of the list. Its files stay where they are.
   function removeSound(sound) {
     const { work } = state;
-    const next = WaveSounds.next(work.sounds, sound.id);
+    const next = WaveSounds.next(WaveSounds.tabbed(work.sounds), sound.id);
     work.sounds = work.sounds.filter((s) => s !== sound);
     workChanged();
+    if (work.shown === sound) showSound(next || WaveSounds.sound({ limit: UNDO_LIMIT }));
+    else App.updateUi();
+  }
+
+  // Takes away the tab of a sound that the song plays: the sound stays as long as the song plays it (sounds.js), and Edit
+  // sound in Sound gives it a tab again (John, 2026-12-06: "Ja, bara fliken"). Like showing another sound, it is no change.
+  function closeTab(sound) {
+    const { work } = state;
+    const next = WaveSounds.next(WaveSounds.tabbed(work.sounds), sound.id);
+    sound.tab = false;
+    work.brought = WaveSounds.untabbed(work.brought, sound);
     if (work.shown === sound) showSound(next || WaveSounds.sound({ limit: UNDO_LIMIT }));
     else App.updateUi();
   }
@@ -266,5 +284,5 @@
   const undo = () => step('back', 'Undo');
   const redo = () => step('forward', 'Redo');
 
-  Object.assign(App, { unsaved, workChanged, pieces, len, range, place, selectBetween, showSound, settleSounds, setDoc, removeSound, showWork, edit, busyWith, editRange, canSave, canUndo, canRedo, undo, redo });
+  Object.assign(App, { unsaved, workChanged, pieces, len, range, place, selectBetween, showSound, settleSounds, setDoc, removeSound, closeTab, showWork, edit, busyWith, editRange, canSave, canUndo, canRedo, undo, redo });
 })();

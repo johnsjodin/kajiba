@@ -133,8 +133,8 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   avgör det som skiljer. `at.key` är då padens plats, och `at.other` minns den andra sortens plats.
 - **En redigering av ett ljud flyttar platserna i låten** (`followSound` i `store.js`). Ett nytt verktyg i Edit som ändrar var något
   är i ljudet (klipper, skjuter in, sträcker, vänder) ger `moves` (`points.js`), och sin rad i `tests/drums.e2e.test.js`.
-- **Ljuden till motorn** går genom `sendSounds()`, som bara skickar det som ändrats. Uppspelning väntar på dem. Ett ljud som
-  låten använder går inte att stänga. Det som saknas syns i listan, banans rubrik och Sound.
+- **Ljuden till motorn** går genom `sendSounds()`, som bara skickar det som ändrats. Uppspelning väntar på dem. Krysset på ett ljud som
+  låten använder stänger bara fliken (`closeTab`). Det som saknas syns i listan, banans rubrik och Sound.
 - **Ett nytt reglage i Sound** är en rad i `controls.js` och en post i hjälpen. Testerna visar vad som saknas. Det som vrids på
   sätts med `setValue` och platsen det började på (`chosen()`), aldrig det som är valt nu. Det är en `turnOf` (också en som inte finns i tabellen, som
   Crossfade), så att hjul, tangenter, dubbelklick, Escape och skrivna värden fungerar likadant, och heter något eget (`fullName`).
@@ -180,6 +180,10 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   med det: `tests/engine/automation.test.js` ändrar varje tal, namn och kryssruta i spåren ett i taget och kräver samma poäng.
 - **Ljud som kommer med en förinställning** (`work.brought`) finns bland ljuden bara så länge låten spelar dem, och kommer tillbaka med samma id
   (`WaveSounds.settle`). `settleSounds()` går efter varje ändring av låten och när ett ljud visas i Edit. Lägg aldrig till sådana utan att registrera dem.
+- **Ett ljud har en flik eller inte** (`sound.tab`; John, 2026-12-06: "Ja, bara fliken"). En förinställnings inspelningar och det Make sample och
+  Merge gör har ingen (`setDoc(..., { tab: false })`), Edit sound ger en, och krysset på ett ljud som låten spelar tar bara fliken (`untabbed`).
+  Ett ljud utan flik lever bara medan låten spelar det; ett med flik är ens eget om det inte är gjort och oändrat. Att spara gör inget ljud
+  till ens eget. Fliken är en vy, som `shown`: den gör inget osparat. Flikraden, listan, Ctrl+Tab och Every sound går genom `WaveSounds.tabbed`.
 - **Allt som laddas från disken med ljud** (egna förinställningar, SoundFonts) går genom `loadFrom()`, som frågar om plats före varje ljud. En ny källa
   ger `open()` och `sound(n)`, och kan stoppas (`beginTask`). En stor fil läses i delar (`files.part`), aldrig hel.
 - **En gräns för vad en fil får kosta räknar allt som läses och provas**, inte bara det som blir något, och testet använder det som inte ger något. Små filer kan
@@ -217,11 +221,11 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
 - **I Compose och Sound släpper en knapp, ett reglage eller en knopp fokus efter ett musklick** (`letsGo`), så att Enter, Delete och Page Up
   gäller noterna och pianot. En rad i Sounds listor behåller det när klicket var i listan, så att pilarna fortsätter därifrån.
 - **Många ljud:** Open file, drop och Generate utan ljud lägger till ett ljud, sist, i en egen flik; inget ersätts. Varje
-  ljud har sin egen ångra-historik, markering och vy. Krysset tar ljudet ur listan (frågar vid osparat) och raderar
-  aldrig en fil. Ett id används aldrig igen.
+  ljud har sin egen ångra-historik, markering och vy. Krysset tar ljudet ur listan (frågar vid osparat), eller bara
+  fliken när låten spelar det, och raderar aldrig en fil. Ett id används aldrig igen.
 - **Projektet:** `audio/project.json`, version 2 (`WaveProject.record`): `nextId`, `shown`, `song` (låtens fil med
   fingeravtryck, eller null) och för varje ljud id, namn,
-  form, källa och redigerad fil med fingeravtryck. Version 1 läses som en lista med ett ljud och blir version 2 först
+  form, källa och redigerad fil med fingeravtryck, och `tab: false` för ett ljud utan flik (utelämnat annars, så ingen ny version). Version 1 läses som en lista med ett ljud och blir version 2 först
   när den sparas. En nyare version öppnas inte och skrivs inte över. Källan kopieras med `copyIn` (en gång per
   innehåll), och det redigerade ljudet skrivs som `<namn>-project.wav`, **bara när ljudet ändrats eller filen inte är som
   den var** (`fate`, `stored`, `P.check`). Namnen: ett ljud får sin egen WAV igen **bara när filen är som den sparades (eller borta)**,

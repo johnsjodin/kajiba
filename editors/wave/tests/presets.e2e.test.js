@@ -354,7 +354,7 @@ test('presets in the real app', async (t) => {
     await open('sampler');
     await page.evaluate(() => window.AudioEditor.setDoc([new Float32Array(100)], 44100, 'other.wav', { show: false }));
     await row('Old tape strings').click();
-    await said('Loaded Old tape strings, and added low.wav, high.wav to the sounds');
+    await said('Loaded Old tape strings: 2 recordings, in its list of sounds. Edit sound opens one in Edit');
     await now();
     const sounds = () => page.evaluate(() => window.AudioEditor.state.work.sounds.map((one) => [one.id, one.name, one.doc.sr, one.doc.chs.length, one.doc.chs[0].length]));
     const list = await sounds();
@@ -366,7 +366,7 @@ test('presets in the real app', async (t) => {
     await now();
     assert.deepEqual([(await zones()).length, (await sounds()).length], [0, 1], 'what nothing plays is not kept');
     await row('Old tape strings').click();
-    await said('Loaded Old tape strings, and added low.wav, high.wav to the sounds');
+    await said('Loaded Old tape strings: 2 recordings, in its list of sounds. Edit sound opens one in Edit');
     assert.deepEqual([(await zones()).map((zone) => zone.sound), (await sounds()).length], [list.slice(1).map(([id]) => id), 3], 'they are the same ones again');
     // A kit is another kind, and has none of them.
     await page.click('#btn-previous-track');

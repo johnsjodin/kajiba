@@ -219,7 +219,7 @@ test('project.json: what is written, and what is read back', () => {
   const sounds = [one(3, { source: { ...aPrint('click.wav', 7), copied: true } }), one(8)];
   const data = JSON.parse(JSON.stringify(P.record({ nextId: 12, shown: 8, sounds })));
   assert.deepEqual(data, { app: 'wave', version: 2, nextId: 12, shown: 8, song: null, sounds: [one(3, { source: aPrint('click.wav', 7) }), one(8)] });
-  assert.deepEqual(P.read(data), { nextId: 12, shown: 8, song: null, sounds: data.sounds });
+  assert.deepEqual(P.read(data), { nextId: 12, shown: 8, song: null, sounds: data.sounds.map((s) => ({ ...s, tab: true })) });
   const song = aPrint('song-2.json', 90);
   assert.deepEqual(P.read(JSON.parse(JSON.stringify(P.record({ nextId: 5, shown: null, song: { ...song, extra: 1 }, sounds: [] })))).song, song);
   const { song: none, ...before } = data; // one saved before there were songs
@@ -228,9 +228,21 @@ test('project.json: what is written, and what is read back', () => {
   assert.deepEqual(P.read(JSON.parse(JSON.stringify(P.record({ nextId: 5, shown: null, sounds: [] })))), { nextId: 5, shown: null, song: null, sounds: [] });
 });
 
+// A sound with no tab follows the song (sounds.js). Only that is written, so a project from before has every sound in a tab, as an
+// older Wave shows them all.
+test('project.json says which sounds have no tab, and the one shown has one', () => {
+  const sounds = [one(3, { tab: false }), one(8), one(9, { tab: false })];
+  const data = JSON.parse(JSON.stringify(P.record({ nextId: 12, shown: 8, sounds })));
+  assert.deepEqual(data.sounds.map((s) => s.tab), [false, undefined, false]);
+  assert.deepEqual(P.read(data).sounds.map((s) => s.tab), [false, true, false]);
+  assert.equal(P.read({ ...data, shown: 3 }).shown, 8, 'one with no tab is not shown');
+  assert.equal(P.read({ ...data, sounds: [data.sounds[0], data.sounds[2]] }).shown, null, 'with none in a tab, none is');
+  for (const odd of [0, null, 'false', true]) assert.equal(P.read({ ...data, sounds: [{ ...data.sounds[0], tab: odd }] }).sounds[0].tab, true, 'only false is no tab: ' + odd);
+});
+
 test('a project of version 1 is read as a list with its one sound', () => {
   const { id, ...old } = one(1, { source: aPrint('click.wav', 7) });
-  assert.deepEqual(P.read({ app: 'wave', version: 1, ...old }), { nextId: 2, shown: 1, song: null, sounds: [{ id, ...old }] });
+  assert.deepEqual(P.read({ app: 'wave', version: 1, ...old }), { nextId: 2, shown: 1, song: null, sounds: [{ id, ...old, tab: true }] });
   assert.equal(P.read({ app: 'wave', version: 1, edit: aPrint('x-project.wav') }).sounds[0].name, 'x-project.wav');
 });
 

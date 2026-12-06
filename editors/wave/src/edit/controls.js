@@ -1,5 +1,5 @@
 // Edit: which controls can be used, and what the page says about the sound.
-/* global WaveApp, Clock, KajibaProject, WaveLoudness */
+/* global WaveApp, Clock, KajibaProject, WaveLoudness, WaveSounds */
 (function () {
   'use strict';
 
@@ -48,11 +48,11 @@
     setTimeout(next, 30);
   }
 
-  // What Export can be of (#export-what): its selection only while there is one, and every sound while one of them
-  // has a sound. A choice that cannot be goes back to the shown sound, as the box once was unticked.
+  // What Export can be of (#export-what): its selection only while there is one, and every sound while one of those in a
+  // tab has a sound (exportAll). A choice that cannot be goes back to the shown sound, as the box once was unticked.
   function showExport(has, sel) {
     const box = $('export-what');
-    const any = state.work.sounds.some((s) => s.doc);
+    const any = WaveSounds.tabbed(state.work.sounds).some((s) => s.doc);
     box.querySelector('option[value="selection"]').disabled = !sel;
     box.querySelector('option[value="all"]').disabled = !any;
     if (box.selectedOptions[0] && box.selectedOptions[0].disabled) box.value = 'sound';
