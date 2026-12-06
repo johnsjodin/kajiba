@@ -366,7 +366,12 @@ test('what is made from notes and tracks, in the real app', async (t) => {
     await page.keyboard.press('F2');
     await page.evaluate(() => window.WaveApp.showSound(window.AudioEditor.state.work.sounds[0]));
     assert.equal(await page.textContent('#used-by'), 'Sampler in Sampler merged');
+    // It was made here and is saved nowhere, so its tab asks first (code review 2026-12-06-6, finding 1); Don't save closes the tab.
     await page.keyboard.press('Control+w');
+    await page.waitForSelector('#leave-box[open]');
+    assert.equal(await page.textContent('#leave-box h2'), 'Save changes to cello.wav before closing its tab?');
+    await page.click('#btn-leave-discard');
+    await page.waitForSelector('#leave-box', { state: 'detached' });
     await now();
     assert.equal((await sounds()).length, 2, 'only its tab is closed');
     assert.match(await status(), /^cello\.wav is still played by Sampler in Sampler merged/);
