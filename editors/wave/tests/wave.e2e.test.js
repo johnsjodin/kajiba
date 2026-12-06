@@ -4,6 +4,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { launch, sizePage, answerDialogs } = require('../../../tests/helpers/app.js');
+const { USUAL } = require('../../../tests/helpers/sizes.js');
 
 const SR = 44100;
 const N = SR * 4; // four seconds
@@ -490,7 +491,7 @@ test('Wave: shortcuts and the view in the real app', async (t) => {
       if (loudness !== null) document.getElementById('ro-loudness').textContent = loudness;
       return [...document.querySelectorAll('#readout dd')].map((dd) => dd.textContent).join(' | ');
     }, what);
-    for (const [w, h] of [[1366, 768], [1440, 900], [1536, 864], [1707, 912]]) {
+    for (const [w, h] of [...USUAL, [1920, 1000]]) {
       await sizePage(app, page, w, h);
       await says([0, 0, null, null]);
       const before = await where();

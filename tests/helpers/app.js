@@ -7,6 +7,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { _electron: electron } = require('playwright-core');
+const { ROOM, zoomFor } = require('../../main/fit.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 
@@ -65,21 +66,36 @@ async function answerDialogs(app, { paths, file } = {}) {
   }, { paths: paths || null, file: file || null });
 }
 
-// Makes the page exactly this large (John's full window, if nothing else is said), and throws if it is not:
-// setContentSize gave 1722 x 950 for 1707 x 912 (2026-11-29).
-async function sizePage(app, page, width = 1707, height = 912) {
+// Makes the inside of the window this large (the page in John's maximized window, if nothing else is said; main/fit.js),
+// waits until the page is drawn for it, and returns the page's own size. It throws when either is not reached:
+// setContentSize gave 1722 x 950 for 1707 x 912 (2026-11-29), so the size is reached in turns.
+// A window smaller than John's draws its page smaller, so that the page is then larger than the window, as large as John's.
+async function sizePage(app, page, width = ROOM.width, height = ROOM.height) {
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].unmaximize());
-  const inside = () => page.evaluate(() => [innerWidth, innerHeight]);
-  for (let turn = 0; turn < 10; turn++) {
-    const [w, h] = await inside();
-    if (Math.abs(w - width) <= 1 && Math.abs(h - height) <= 1) return;
+  const inside = () => app.evaluate(({ BrowserWindow }) => {
+    const bounds = BrowserWindow.getAllWindows()[0].getContentBounds();
+    return [bounds.width, bounds.height];
+  });
+  const near = ([w, h]) => Math.abs(w - width) <= 1 && Math.abs(h - height) <= 1;
+  let now = await inside();
+  for (let turn = 0; turn < 10 && !near(now); turn++) {
     await app.evaluate(({ BrowserWindow }, [dx, dy]) => {
       const win = BrowserWindow.getAllWindows()[0], [nowX, nowY] = win.getSize();
       win.setSize(nowX + dx, nowY + dy);
-    }, [width - w, height - h]);
+    }, [width - now[0], height - now[1]]);
     await page.waitForTimeout(150);
+    now = await inside();
   }
-  throw new Error('the page is ' + (await inside()).join(' x ') + ', not ' + width + ' x ' + height);
+  if (!near(now)) throw new Error('the window is ' + now.join(' x ') + ' inside, not ' + width + ' x ' + height);
+  const zoom = zoomFor(now[0], now[1]), want = [now[0] / zoom, now[1] / zoom];
+  const drawn = () => page.evaluate(() => [innerWidth, innerHeight]);
+  try {
+    await page.waitForFunction(([w, h]) => Math.abs(innerWidth - w) <= 2 && Math.abs(innerHeight - h) <= 2, want, { timeout: 5000 });
+  } catch (err) {
+    throw new Error('the page is ' + (await drawn()).join(' x ') + ', not ' + want.map(Math.round).join(' x ') + ' (zoom ' + zoom + ')');
+  }
+  const [w, h] = await drawn();
+  return { width: w, height: h, zoom };
 }
 
 module.exports = { ROOT, launch, sizePage, answerLeave, answerDialogs };

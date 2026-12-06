@@ -108,9 +108,10 @@
       keys.width = Math.round(width * scale);
       keys.height = Math.round(height * scale);
     }
-    k.setTransform(scale, 0, 0, scale, 0, 0);
+    k.setTransform(1, 0, 0, 1, 0, 0); // all of it, also a part of a pixel past the last whole one (Compose's drawGrid)
     k.fillStyle = colour('bg');
-    k.fillRect(0, 0, width, height);
+    k.fillRect(0, 0, keys.width, keys.height);
+    k.setTransform(scale, 0, 0, scale, 0, 0);
     const lane = keyLane();
     drawKeys(k, lane, lit(), height, height * 0.6);
     drawZone(lane);

@@ -218,8 +218,11 @@
     const dpr = window.devicePixelRatio || 1;
     const W = canvas.clientWidth;
     const H = canvas.clientHeight;
+    // All of it, in its own pixels: W and H are whole CSS pixels, and the canvas can end in a part of one (633.33 at 150 %),
+    // whose last row was left half cleared, with a trail of the cursor before in it (2026-12-06).
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, canvas.width, canvas.height);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.clearRect(0, 0, W, H);
     if (!state.doc) {
       drawn = null;
       return;

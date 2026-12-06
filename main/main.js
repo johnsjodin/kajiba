@@ -6,6 +6,7 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 const { app, BrowserWindow, Menu, dialog, ipcMain, net, protocol, session, shell } = require('electron');
 const { START, fileFor, isAppAddress, helpOf } = require('./paths.js');
+const { ROOM, zoomFor } = require('./fit.js');
 const Ipc = require('./ipc.js');
 
 const ROOT = path.join(__dirname, '..');
@@ -167,10 +168,22 @@ function askOnClose(win) {
   });
 }
 
+// A window smaller than John's draws its pages smaller (fit.js), whenever its size changes and when a page has loaded.
+// Chromium keeps one zoom for each origin, so the help windows (kajiba://app too) are drawn as the main window is.
+function fitPages(win) {
+  const fit = () => {
+    if (win.isDestroyed()) return;
+    const { width, height } = win.getContentBounds(), zoom = zoomFor(width, height);
+    if (zoom !== null && Math.abs(win.webContents.getZoomFactor() - zoom) > 1e-6) win.webContents.setZoomFactor(zoom);
+  };
+  win.on('resize', fit);
+  win.webContents.on('did-finish-load', fit);
+}
+
 function createWindow() {
   const win = new BrowserWindow({
-    width: QUIET ? 1707 : 1400,
-    height: QUIET ? 912 : 900,
+    width: 1400,
+    height: 900,
     show: false,
     backgroundColor: BACKGROUND,
     title: 'Kajiba',
@@ -179,12 +192,18 @@ function createWindow() {
     ...(QUIET ? { ...OUT_OF_SIGHT, focusable: false, skipTaskbar: true } : {}),
   });
   if (QUIET) {
+    // A test app's page is as large as the one in John's maximized window, so that nothing is drawn smaller. Out of sight,
+    // useContentSize and setContentSize miss by the window's edges (1694 x 875 and 1722 x 928 for 1707 x 889, measured
+    // 2026-12-06), so the edges are measured and the whole window is sized.
+    const inside = win.getContentBounds(), outside = win.getBounds();
+    win.setSize(ROOM.width + outside.width - inside.width, ROOM.height + outside.height - inside.height);
     win.once('ready-to-show', () => win.showInactive());
   } else {
     win.maximize();
     win.once('ready-to-show', () => win.show());
   }
   askOnClose(win);
+  fitPages(win);
   win.loadURL(START);
   return win;
 }

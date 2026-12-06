@@ -303,9 +303,9 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
 - **Enter i ett sifferfält tillämpar verktyget**: `data-apply="<knappens id>"` på raden, verktyget eller
   menypanelen. Ett fält med fel värde får `aria-invalid`, röd kant och fokus (`field()`).
 - **Det som ändrar sig får inte flytta något:** filnamnets bredd kommer från fönstret, aldrig från namnet (24ch, ned till 8ch innan
-  sidhuvudet bryts, så att Edit är en rad ned till 1536 px; `tests/panels.e2e.test.js`), `#readout` har en egen rad och varje värde
+  sidhuvudet bryts; sidan har Johns yta i de vanliga storlekarna, Kajibas `main/fit.js`, `tests/panels.e2e.test.js`), `#readout` har en egen rad och varje värde
   där har plats för det längsta det kan säga från början (`room()` i `edit/controls.js`, `data-room` i CSS:en; `tests/wave.e2e.test.js`
-  provar 1366 till 1707 px), Play och Stop är lika breda.
+  provar de vanliga storlekarna, `tests/helpers/sizes.js`), Play och Stop är lika breda.
 - **Ett avstängt läge sätts i `updateUi`**, aldrig i en klickhanterare.
 - **`updateUi` körs ofta** (uppspelning som börjar eller slutar, varje ändring), så det den skriver får
   inte ta något användaren håller på med: Length-fälten skrivs bara om när markeringens längd är en

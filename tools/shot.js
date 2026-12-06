@@ -1,7 +1,7 @@
 // Screenshots of the running app for a look while building:
 //   node tools/shot.js <out-dir> [address ...]
 // Each address is a path under kajiba://app/ (default: the start page). The
-// window is the size of John's screen (1707 x 912 CSS pixels). The app starts
+// page is as large as in John's maximized window (1707 x 889 CSS pixels, main/fit.js). The app starts
 // with a settings folder of its own (never John's); KAJIBA_SHOT_PROJECTS sets
 // its projects folder.
 'use strict';

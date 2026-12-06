@@ -83,7 +83,8 @@
   }
 
   const ADSR = ['attack', 'decay', 'sustain', 'release'];
-  const envelope = (of) => settingRow('', envelopePicture('voice', of, ADSR, 84), settingRow('knobs small', ...ADSR.map((name) => knob('voice', of + '.' + name, { small: true }))));
+  // 64 px high, so that the card has room in John's window, 1707 x 889 (Kajiba's main/fit.js).
+  const envelope = (of) => settingRow('', envelopePicture('voice', of, ADSR, 64),settingRow('knobs small', ...ADSR.map((name) => knob('voice', of + '.' + name, { small: true }))));
 
   const lfo = (name) => valueOf('track', 'instrument.lfo.' + name);
   function moves() {

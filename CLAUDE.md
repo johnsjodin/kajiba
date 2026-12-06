@@ -48,7 +48,7 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   visar samma fönster, och ett hjälpfönster går aldrig vidare till en editor.
 - `tests/`: appens egna tester; `*.e2e.test.js` startar den riktiga appen under Playwright
   (`tests/helpers/app.js`).
-- `tools/shot.js`: skärmbilder av appen i Johns fönsterstorlek (1707 × 912). `tools/engine-load.js` och
+- `tools/shot.js`: skärmbilder av appen i Johns fönsterstorlek (sidan 1707 × 889). `tools/engine-load.js` och
   `tools/engine-prints.js`: hur tung Waves ljudmotor är, och om en ändring hörs (Waves `CLAUDE.md`).
 - **Ikonen** (John, 2026-11-23): K:et ur namnet, i Science Gothic Black, i editorernas tre färger
   uppifrån (Cut, Bloom, Wave, lästa ur temat), hoptryckt till 85 % av bredden och utan luft så att den
@@ -116,15 +116,19 @@ har bara det som är dess eget.
 - **Kortkommandon finns bara i editorns `src/keys.js`**, en tabell på `shared/keys.js` som `keydown`
   frågar med `Keys.action(tabell, ev)`. En ny genväg är en rad i tabellen och en rad i hjälpens
   tangentavsnitt (`<kbd>Ctrl</kbd>+<kbd>Z</kbd>`), annars är `tests/help.test.js` rött.
-- **Ett test ställer in fönstret med `sizePage`** (`tests/helpers/app.js`), som också kontrollerar storleken: `setContentSize` gav
-  1722 × 950 när testet bad om 1707 × 912.
+- **Ett test ställer in fönstret med `sizePage`** (`tests/helpers/app.js`), som också kontrollerar storleken och väntar tills sidan
+  ritats för den: utanför skärmen missar `useContentSize` och `setContentSize` med fönstrets kanter, så storleken nås med `setSize`
+  och uppmätt ram (också i `main.js` för testappens fönster). De vanliga storlekarna står i `tests/helpers/sizes.js`.
+- **Ett mindre fönster ritar sidorna mindre** (`main/fit.js`; John, 2026-12-06: "Ja, rita mindre"): zoomen är
+  `min(1, bredd / 1707, höjd / 889)`, sidan i Johns maximerade fönster, och aldrig större. Varje sida har alltså alltid Johns yta,
+  och layouten provas bara där. Chromium har en zoom per ursprung, så hjälpfönstren (också `kajiba://app`) ritas som huvudfönstret.
 - **Ett exempel i hjälpen provas i appen klick för klick** innan det skrivs (2026-11-29: Composes exempel gick inte att bygga).
 - **En knapp som sparar eller tar bort gör `busy` till falskt först när listan är läst om**, annars gör ett andra Enter det en gång till.
 - **En meny som börjar med en ruta** får `data-focus="<rutans id>"`: rutan får fokus med texten markerad. Annars går Alt+bokstav till
   första kommandot, som aldrig får vara en borttagning.
 - **Det en meny skriver i sina rutor när den öppnas skrivs när `open` ändras** (en `MutationObserver`), aldrig vid `toggle`, som kommer en
   uppgift senare: det man hunnit skriva skrevs över (Waves Preset-meny, 3 gånger av 150 i ett prov 2026-12-06).
-- **Ingen panel eller verktygskolumn får behöva rullas** i Johns fönster (1707 × 912; John,
+- **Ingen panel eller verktygskolumn får behöva rullas** i Johns fönster (sidan 1707 × 889; John,
   2026-11-17), varken på höjden eller i bredd, och sidhuvudet är en rad. `tests/panels.e2e.test.js`
   håller det med material, namn på 80 tecken och varje fällbar grupp öppen i tur och ordning.
 - **Efter varje etapp körs `uicheck` och `codecheck`** (John, 2026-11-16) innan etappen räknas som

@@ -305,9 +305,10 @@
 
   function drawRuler(rows) {
     const width = ruler.clientWidth, height = ruler.clientHeight;
-    r.setTransform(dpr(), 0, 0, dpr(), 0, 0);
+    r.setTransform(1, 0, 0, 1, 0, 0); // all of it (drawGrid)
     r.fillStyle = colour('bg');
-    r.fillRect(0, 0, width, height);
+    r.fillRect(0, 0, ruler.width, ruler.height);
+    r.setTransform(dpr(), 0, 0, dpr(), 0, 0);
     r.save();
     r.beginPath();
     r.rect(0, rulerTop(), width, height);
@@ -349,9 +350,10 @@
     if (now === keyboardNow) return;
     keyboardNow = now;
     const height = keyboard.clientHeight, short = height * 0.6;
-    k.setTransform(dpr(), 0, 0, dpr(), 0, 0);
+    k.setTransform(1, 0, 0, 1, 0, 0); // all of it (drawGrid)
     k.fillStyle = colour('bg');
-    k.fillRect(0, 0, keyboard.clientWidth, height);
+    k.fillRect(0, 0, keyboard.width, keyboard.height);
+    k.setTransform(dpr(), 0, 0, dpr(), 0, 0);
     k.textAlign = 'center';
     all.forEach((lane, i) => {
       const mark = lane.wide ? marked : null;
