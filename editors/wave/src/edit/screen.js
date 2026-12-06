@@ -107,7 +107,8 @@
   }
 
   // The theme's colours that are drawn with, read at once for each drawing.
-  const COLOURS = { panel: '--panel', muted: '--muted', border: '--border', wave: '--wave', selection: '--selection', accent: '--accent', cursor: '--cursor', playhead: '--playhead' };
+  // And the font, the suite's as in Compose's ruler.
+  const COLOURS = { panel: '--panel', muted: '--muted', border: '--border', wave: '--wave', selection: '--selection', accent: '--accent', cursor: '--cursor', playhead: '--playhead', font: '--font' };
   function coloursNow() {
     const style = getComputedStyle(document.documentElement), out = {};
     for (const [name, property] of Object.entries(COLOURS)) out[name] = style.getPropertyValue(property).trim();
@@ -119,7 +120,7 @@
     c.fillRect(0, 0, W, RULER);
     c.fillStyle = colours.muted;
     c.strokeStyle = colours.border;
-    c.font = '11px system-ui, sans-serif';
+    c.font = '11px ' + colours.font;
     c.textBaseline = 'middle';
     for (const { x, text } of View.ruler(state.view, state.doc.sr, W).marks) {
       c.beginPath();
@@ -194,7 +195,7 @@
   const lg = layer.getContext('2d');
   let drawn = null; // what the layer shows (and nothing when no sound is shown, so that a closed one is let go)
   function waveLayer(W, H, dpr, colours) {
-    const shows = [state.doc, state.view.start, state.view.spp, canvas.width, canvas.height, W, H, dpr, colours.panel, colours.muted, colours.border, colours.wave];
+    const shows = [state.doc, state.view.start, state.view.spp, canvas.width, canvas.height, W, H, dpr, colours.panel, colours.muted, colours.border, colours.wave, colours.font];
     if (drawn && shows.every((one, i) => one === drawn[i])) return layer;
     drawn = shows;
     layer.width = canvas.width;

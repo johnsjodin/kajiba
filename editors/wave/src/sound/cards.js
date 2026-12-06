@@ -83,8 +83,11 @@
   }
 
   const ADSR = ['attack', 'decay', 'sustain', 'release'];
-  // 64 px high, so that the card has room in John's window, 1707 x 889 (Kajiba's main/fit.js).
-  const envelope = (of) => settingRow('', envelopePicture('voice', of, ADSR, 64),settingRow('knobs small', ...ADSR.map((name) => knob('voice', of + '.' + name, { small: true }))));
+  // A picture of an envelope is 64 px high, so that the synth's card has room in John's window, 1707 x 889 (Kajiba's main/fit.js),
+  // and as high in every instrument's card, the drum's too, since it is in the same place when the track is changed (UX review
+  // 2026-12-06-5, L5).
+  const ENVELOPE_HEIGHT = 64;
+  const envelope = (of) => settingRow('', envelopePicture('voice', of, ADSR, ENVELOPE_HEIGHT), settingRow('knobs small', ...ADSR.map((name) => knob('voice', of + '.' + name, { small: true }))));
 
   const lfo = (name) => valueOf('track', 'instrument.lfo.' + name);
   function moves() {
@@ -221,9 +224,9 @@
     }],
     output: ['narrow', 'speaker-high', 'Output', '', 'What comes out of the track', () => [mixKnobs(), levelMeter()]],
     padEnvelope: ['', 'chart-line', 'Volume envelope', 'moves Volume', 'How the hit starts and dies away',
-      () => [envelopePicture('pad', 'envelope', HIT, 88), settingRow('knobs small', ...HIT.map((name) => knob('pad', 'envelope.' + name, { small: true })))]],
+      () => [envelopePicture('pad', 'envelope', HIT, ENVELOPE_HEIGHT), settingRow('knobs small', ...HIT.map((name) => knob('pad', 'envelope.' + name, { small: true })))]],
     pitch: ['', 'chart-line-down', 'Pitch', 'moves Pitch', 'A fast fall is what makes a kick a kick', () => [
-      picture(88, () => [valueOf('pad', 'drop.amount'), valueOf('pad', 'drop.time')], () => ({ curve: WaveCurves.dropCurve({ amount: valueOf('pad', 'drop.amount'), time: valueOf('pad', 'drop.time') }, 120), filled: false })),
+      picture(ENVELOPE_HEIGHT, () => [valueOf('pad', 'drop.amount'), valueOf('pad', 'drop.time')], () => ({ curve: WaveCurves.dropCurve({ amount: valueOf('pad', 'drop.amount'), time: valueOf('pad', 'drop.time') }, 120), filled: false })),
       settingRow('knobs small', ...['tune', 'drop.amount', 'drop.time'].map((id) => knob('pad', id, { small: true })))]],
     padOutput: ['', 'speaker-high', 'Output', '', 'What comes out of this drum, and of the whole kit', () => [
       settingRow('outputs',

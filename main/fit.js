@@ -19,4 +19,15 @@ function zoomFor(width, height) {
   return zoom >= NEAR ? 1 : Math.max(LEAST, Math.floor(zoom * 1000) / 1000);
 }
 
-module.exports = { ROOM, zoomFor };
+// A help window is drawn at zoom 1 and may scroll (its own origin, main/paths.js). It is as large as it was made, but never more
+// than 90 % of the work area of the screen it opens on, and in its middle: a 1280 × 720 screen has about 670 pixels to show, and
+// the bottom of a window 900 high went under the taskbar (UX review 2026-12-06-5, L4).
+const HELP = Object.freeze({ width: 1100, height: 900 });
+const HELP_SHARE = 0.9;
+
+function helpBounds(area) {
+  const width = Math.min(HELP.width, Math.floor(area.width * HELP_SHARE)), height = Math.min(HELP.height, Math.floor(area.height * HELP_SHARE));
+  return { x: area.x + Math.floor((area.width - width) / 2), y: area.y + Math.floor((area.height - height) / 2), width, height };
+}
+
+module.exports = { ROOM, HELP, zoomFor, helpBounds };
