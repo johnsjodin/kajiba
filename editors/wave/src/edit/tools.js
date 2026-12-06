@@ -135,10 +135,13 @@
 
   // Normalize to the target beside it, in dB peak or in LUFS (loudness.js). Each unit keeps a target of its own in
   // the box: -1 dB peak, -23 LUFS at first.
+  // Only a target Normalize can take is kept for a unit, so that what comes back is never wrong with no mark on it (UX
+  // review 2026-12-06-4, L9).
   const normTargets = { peak: '-1', lufs: '-23' };
+  const NORM_LOW = -60, NORM_HIGH = 0;
   let normUnit = $('norm-unit').value;
   $('norm-unit').addEventListener('change', () => {
-    normTargets[normUnit] = $('norm-target').value;
+    if (FX.inRange($('norm-target').value, NORM_LOW, NORM_HIGH) !== null) normTargets[normUnit] = $('norm-target').value;
     normUnit = $('norm-unit').value;
     $('norm-target').value = normTargets[normUnit];
     $('norm-target').removeAttribute('aria-invalid');
@@ -147,7 +150,7 @@
   $('btn-normalize').addEventListener('click', () => {
     if (!state.doc) return;
     const unit = $('norm-unit').value;
-    const target = field('norm-target', -60, 0, 'Normalize to');
+    const target = field('norm-target', NORM_LOW, NORM_HIGH, 'Normalize to');
     if (target === null) return;
     const sr = state.doc.sr;
     editRange('Normalize to ' + target + (unit === 'lufs' ? ' LUFS' : ' dB peak'), (seg) => {

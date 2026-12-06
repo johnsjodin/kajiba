@@ -577,7 +577,7 @@ test('Wave without FFmpeg, and with no project: dialogs for everything', async (
     assert.deepEqual([s.name, s.unsaved, s.source, s.project], ['generated.wav', true, null, 'No project']);
     // FFmpeg makes an OGG, so without it the button is off and says why.
     assert.deepEqual([await page.isDisabled('#btn-export-ogg'), await page.isDisabled('#btn-export-wav'), await page.isDisabled('#ogg-quality')], [true, false, true]);
-    assert.match(await page.getAttribute('#btn-export-ogg', 'title'), /\. FFmpeg makes it, and Kajiba did not find FFmpeg$/);
+    for (const id of ['#btn-export-ogg', '#ogg-quality']) assert.match(await page.getAttribute(id, 'title'), /\. FFmpeg makes it, and Kajiba did not find FFmpeg$/, id);
     const target = path.join(out, 'beep.wav');
     await answerDialogs(app, { file: target });
     await page.click('#btn-export-wav');
@@ -942,6 +942,14 @@ test('Wave without FFmpeg, and with no project: dialogs for everything', async (
     assert.deepEqual(await page.$$eval('#sound-list option', (all) => all.map((one) => one.textContent)), ['1. left.wav', '2. right.wav', '3. right_2.wav']);
     await page.selectOption('#sound-list', { label: '1. left.wav' });
     assert.equal(await shown(), 'left.wav');
+    // With the keyboard in the row, it goes with the sound that is shown, so that Delete closes the one it is on (UX review
+    // 2026-12-06-4, M5).
+    await page.focus('.sound-tab.shown [role="tab"]');
+    for (const key of ['Control+Tab', 'Control+Tab', 'Control+Shift+Tab']) {
+      await page.keyboard.press(key);
+      assert.ok(await page.evaluate(() => document.activeElement === document.querySelector('.sound-tab.shown [role="tab"]')), key + ' to ' + await shown());
+    }
+    await page.evaluate(() => document.activeElement.blur());
   });
 
   await t.test('after a click on a tab the keys are the sound\'s; with the keyboard they are the row\'s, and Delete closes', async () => {
@@ -1099,7 +1107,7 @@ test('Wave with no project: Rename, the names exports get, and Every sound into 
     await page.keyboard.press('Enter');
     const s = await until(page, /^Renamed/);
     assert.equal(s.name, 'coin-pickup.wav');
-    assert.equal(s.status, 'Renamed take3.wav to coin-pickup.wav. Its exports are called coin-pickup.wav and so on.');
+    assert.equal(s.status, 'Renamed take3.wav to coin-pickup.wav.');
     assert.deepEqual([await tabBox.count(), await focused()], [0, 'tab'], 'the box is gone, and the keys are the tab\'s');
     assert.equal(await page.textContent('#file-name'), 'coin-pickup.wav');
     await page.click('#btn-export-wav');
@@ -1117,7 +1125,7 @@ test('Wave with no project: Rename, the names exports get, and Every sound into 
     await page.keyboard.type('coin-pickup.WAV');
     await page.keyboard.press('Enter');
     let s = await until(page, /^Renamed/);
-    assert.equal(s.status, 'Renamed door.wav to coin-pickup_2.wav, since another sound is called coin-pickup.wav. Its exports are called coin-pickup_2.wav and so on.');
+    assert.equal(s.status, 'Renamed door.wav to coin-pickup_2.wav, since another sound is called coin-pickup.wav.');
     await page.click('#btn-rename');
     await page.keyboard.press('Delete');
     await page.click('#wave', { position: { x: 400, y: 120 } }); // leaving the box takes what is in it
@@ -1131,6 +1139,28 @@ test('Wave with no project: Rename, the names exports get, and Every sound into 
     await page.keyboard.press('F2');
     await page.waitForFunction(() => window.AudioEditor.state.mode === 'edit');
     assert.deepEqual([(await now(page)).name, await tabBox.count()], ['door.wav', 0]);
+  });
+
+  await t.test('Rename looks as Duplicate does, and a middle click while a name is typed takes it first', async () => {
+    // As the tabs beside them: as high, flat, with a seam (UX review 2026-12-06-4, M4). The mouse is not over either.
+    await page.mouse.move(600, 400);
+    const looks = await page.evaluate(() => ['btn-rename', 'btn-duplicate'].map((id) => {
+      const el = document.getElementById(id), { top, height } = el.getBoundingClientRect(), s = getComputedStyle(el);
+      return [Math.round(top), Math.round(height), s.backgroundColor, s.borderLeft, s.borderBottomWidth];
+    }));
+    assert.deepEqual(looks[0], looks[1]);
+    // The box asks about the sound by the name it has just been given (L6).
+    await page.click('#btn-rename');
+    await page.keyboard.type('middle');
+    await page.click('.sound-tab.shown', { button: 'middle' });
+    await page.waitForSelector('#leave-box[open]');
+    assert.equal(await page.textContent('#leave-box h2'), 'Save changes before closing middle.wav?');
+    await page.click('#btn-leave-cancel');
+    assert.deepEqual([(await now(page)).name, await tabBox.count()], ['middle.wav', 0]);
+    await page.click('#btn-rename');
+    await page.keyboard.type('door.ogg'); // as the next test has it, and an ending Wave opens is left out (L5)
+    await page.keyboard.press('Enter');
+    await until(page, /^Renamed middle\.wav to door\.wav\. The ending stays \.wav\.$/);
   });
 
   await t.test('Its selection only while there is one, and Every sound into a folder, never over a file', async () => {

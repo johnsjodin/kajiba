@@ -40,7 +40,7 @@
   // Gives the engine the recorded sounds the song plays, as they are now. Gives a promise that it has them.
   const sendSounds = () => live.setSounds(WaveParts.played(song(), state.work.sounds));
 
-  // Starts from where one is (transport.js says what plays), with the metronome as its button is.
+  // Starts from where one is (transport.js says what plays), with the metronome as its button is in Compose (record.js).
   function begin(given = {}) {
     const plan = WaveTransport.planOf(song(), at(), state.loop), { order, loop, from } = plan;
     const options = { ...given, clicks: App.metronomeOn() };

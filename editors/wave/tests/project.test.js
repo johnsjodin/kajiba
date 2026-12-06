@@ -72,7 +72,11 @@ test('Rename: what is typed is the name, a file\'s name, and the extension stays
   assert.deepEqual(P.nameParts('a.b.mp3'), ['a.b', '.mp3']);
   assert.equal(P.renamed('laugh.wav', 'coin_pickup'), 'coin_pickup.wav');
   assert.equal(P.renamed('laugh.wav', '  coin.WAV '), 'coin.wav', 'its own extension typed');
-  assert.equal(P.renamed('laugh.wav', 'coin.ogg'), 'coin.ogg.wav', 'another is part of the name');
+  // An ending Wave opens is left out, so that the exports are coin.wav and coin.ogg (UX review 2026-12-06-4, L5).
+  for (const typed of ['coin.ogg', 'coin.MP3', 'coin.aiff', 'coin.mp4']) assert.equal(P.renamed('laugh.wav', typed), 'coin.wav', typed);
+  assert.equal(P.renamed('laugh.wav', 'coin.ogg.wav'), 'coin.ogg.wav', 'one ending is left out');
+  assert.equal(P.renamed('laugh.wav', 'v1.2'), 'v1.2.wav', 'what is not an ending is part of the name');
+  assert.equal(P.renamed('Vol. 2', 'coin.ogg'), 'coin.ogg', 'a sound with no ending of its own keeps what is typed');
   assert.equal(P.renamed('Vol. 2', 'Vol. 3'), 'Vol. 3');
   assert.equal(P.renamed('laugh.wav', 'a/b:c'), 'a-b-c.wav');
   assert.equal(P.renamed('laugh.wav', 'con'), '_con.wav');
@@ -84,6 +88,17 @@ test('Rename: what is typed is the name, a file\'s name, and the extension stays
     assert.equal(P.exportName(name, 'wav', null), P.stem(name) + '.wav');
     assert.ok(P.stem(name).length <= 100);
   }
+});
+
+// The status line is one row, so it says what one would not guess and nothing more (UX review 2026-12-06-4, L6).
+test('what Rename says: the old name and the new, why there is a number, an ending left out, and -edit', () => {
+  const said = (typed, more = {}) => P.renamedText({ old: 'take3.wav', name: P.renamed('take3.wav', typed), clash: '', typed, source: null, ...more });
+  assert.equal(said('coin'), 'Renamed take3.wav to coin.wav.');
+  assert.equal(said('coin.WAV'), 'Renamed take3.wav to coin.wav.', 'its own ending is no news');
+  assert.equal(said('coin.ogg'), 'Renamed take3.wav to coin.wav. The ending stays .wav.');
+  assert.equal(said('coin', { name: 'coin_2.wav', clash: 'coin.mp3' }), 'Renamed take3.wav to coin_2.wav, since another sound is called coin.mp3.');
+  assert.equal(said('laugh', { source: { path: 'C:\\sfx\\laugh.wav', entry: null } }),
+    'Renamed take3.wav to laugh.wav. Its exports are called laugh-edit.wav and so on, so as not to take the name of the file it came from.');
 });
 
 // Exports are named after the stem, so coin.wav and coin.mp3 would both be coin.ogg (code review 2026-12-06).

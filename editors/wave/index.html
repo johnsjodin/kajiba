@@ -23,7 +23,7 @@
         <button id="btn-open-project" class="menu-item" data-key="Ctrl+Shift+O" title="Open the sounds saved in a project, as they were when they were saved (Ctrl+Shift+O)">Open project</button>
         <button id="btn-save" class="menu-item" data-key="Ctrl+S" title="Save all the sounds in the project, so they can be opened again: the source sounds are copied in and each edited sound is written as a WAV. With no project, asks which one (Ctrl+S)">Save project</button>
         <button id="btn-save-as" class="menu-item" data-key="Ctrl+Shift+S" title="Save the work in another project, or in a new one, and go on in that one (Ctrl+Shift+S)">Save project as</button>
-        <button id="btn-file-export" class="menu-item" data-key="Ctrl+Shift+E" title="Export the sound as WAV, as the WAV button beside the wave does: into the project, or where you pick when there is none (Ctrl+Shift+E)">Export WAV</button>
+        <button id="btn-file-export" class="menu-item" data-key="Ctrl+Shift+E" title="Export as WAV what is picked under Export (this sound, its selection or every sound), as the WAV button beside the wave does: into the project, or where you pick when there is none (Ctrl+Shift+E)">Export WAV</button>
       </div>
     </details>
     <details class="menu" name="menu" id="menu-edit" data-access="e">
@@ -32,9 +32,9 @@
         <p class="group-label">Edit</p>
         <button id="btn-undo" class="menu-item" data-key="Ctrl+Z" title="Undo (Ctrl+Z)">Undo</button>
         <button id="btn-redo" class="menu-item" data-key="Ctrl+Y" title="Redo (Ctrl+Y, Ctrl+Shift+Z)">Redo</button>
-        <button id="btn-cut" class="menu-item" data-mode="edit" data-key="Ctrl+X" title="Copy the selection and remove it: what comes after moves up (Ctrl+X)">Cut</button>
-        <button id="btn-copy" class="menu-item" data-mode="edit" data-key="Ctrl+C" title="Copy the selection, to paste it into this sound or another (Ctrl+C)">Copy</button>
-        <button id="btn-paste" class="menu-item" data-mode="edit" data-key="Ctrl+V" title="Put what was copied in at the cursor, or in place of the selection (Ctrl+V)">Paste</button>
+        <button id="btn-cut" class="menu-item" data-mode="edit" data-key="Ctrl+X" title="Cut (Ctrl+X)">Cut</button>
+        <button id="btn-copy" class="menu-item" data-mode="edit" data-key="Ctrl+C" title="Copy (Ctrl+C)">Copy</button>
+        <button id="btn-paste" class="menu-item" data-mode="edit" data-key="Ctrl+V" title="Paste (Ctrl+V)">Paste</button>
         <button id="btn-paste-mix" class="menu-item" data-mode="edit" data-key="Ctrl+Shift+V" title="Lay what was copied on top of the sound, from the cursor or the start of the selection, at the Level of Mix in file (Ctrl+Shift+V)">Paste as mix</button>
         <button id="btn-note-cut" class="menu-item" data-mode="compose" data-key="Ctrl+X" title="Copy the chosen notes and remove them (Ctrl+X)" hidden>Cut notes</button>
         <button id="btn-note-copy" class="menu-item" data-mode="compose" data-key="Ctrl+C" title="Copy the chosen notes, to paste them somewhere else (Ctrl+C)" hidden>Copy notes</button>
@@ -234,7 +234,7 @@
       <option value="add">Add</option>
       <option value="replace">Replace</option>
     </select>
-    <button id="btn-metronome" class="ic-only ic-metronome" aria-pressed="false" title="Metronome: knocks on every beat while the song plays, also while you record. Never in a rendered sound">Metronome</button>
+    <button id="btn-metronome" class="ic-only ic-metronome" aria-pressed="false" title="Metronome: knocks on every beat while the song plays in Compose, also while you record. Quiet in Sound and Mix, and never in a rendered sound">Metronome</button>
     <span class="divider"></span>
     <label title="Beats per minute, 20 to 400, in the whole song">Tempo <input id="song-tempo" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="20" max="400" step="1"></label>
     <label title="Every other sixteenth comes a little late, 0 to 100 %. The notes themselves are not moved">Swing (%) <input id="song-swing" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="100" step="5"></label>
@@ -361,7 +361,7 @@
       <dt>Selection</dt><dd id="ro-selection">-</dd>
       <dt>Length</dt><dd id="ro-length">-</dd>
       <dt>Format</dt><dd id="ro-format">-</dd>
-      <dt>Loudness</dt><dd id="ro-loudness" title="How loud the whole sound sounds to the ear, in LUFS (EBU R 128): pauses are not counted. Higher is louder">-</dd>
+      <dt>Loudness</dt><dd id="ro-loudness" title="How loud the whole sound sounds to the ear, in LUFS (EBU R 128): pauses are not counted. Higher is louder. Not measured under 8000 Hz, where Normalize works in dB peak">-</dd>
     </dl>
     <p id="help">Drag to select, drag an edge to adjust. Click places the cursor, Shift + click selects up to there. Double-click selects all. Wheel or + and - zoom, Shift + wheel scrolls. Space plays or stops. Arrows move the cursor, with Shift they select. Hold the pointer over a button or a box to see what it does.</p>
   </section>

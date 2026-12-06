@@ -3,7 +3,7 @@
 // focus rules around them, and the wiring of the rules moved out of app.js.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { launch, answerDialogs } = require('../../../tests/helpers/app.js');
+const { launch, sizePage, answerDialogs } = require('../../../tests/helpers/app.js');
 
 const SR = 44100;
 const N = SR * 4; // four seconds
@@ -395,8 +395,14 @@ test('Wave: shortcuts and the view in the real app', async (t) => {
     await page.fill('#norm-target', '-1');
     await page.click('#btn-normalize');
     await page.waitForFunction(() => /failed/.test(document.getElementById('status').textContent));
-    assert.match(await status(), /^Normalize to -1 LUFS failed: at -1 LUFS its loudest sample would be \d+\.\d\d dB over full level and clip\. Choose a quieter target\.$/);
+    const [, fits] = /^Normalize to -1 LUFS failed: -1 LUFS would clip by \d+\.\d\d dB\. (-\d+\.\d) LUFS or lower fits\.$/.exec(await status()) || [];
+    assert.ok(fits, await status());
     assert.equal(await peak(), before);
+    // What it says fits does (UX review 2026-12-06-4, L2).
+    await page.fill('#norm-target', fits);
+    await page.click('#btn-normalize');
+    await page.waitForFunction((n) => document.getElementById('status').textContent === 'Normalize to ' + n + ' LUFS done', Number(fits));
+    assert.ok(await peak() <= 1, 'no sample over full level');
     // Each unit keeps its number.
     await page.fill('#norm-target', '-16');
     await page.selectOption('#norm-unit', 'peak');
@@ -408,6 +414,15 @@ test('Wave: shortcuts and the view in the real app', async (t) => {
     assert.equal(await status(), 'Normalize to must be between -60 and 0.');
     assert.equal(await page.getAttribute('#norm-target', 'aria-invalid'), 'true');
     await page.selectOption('#norm-unit', 'peak');
+    // A number it cannot take is not kept: the last that it can comes back, with no mark (L9).
+    for (const wrong of ['', '-70']) {
+      await page.selectOption('#norm-unit', 'lufs');
+      await page.fill('#norm-target', wrong);
+      await page.selectOption('#norm-unit', 'peak');
+      await page.selectOption('#norm-unit', 'lufs');
+      assert.deepEqual([await page.inputValue('#norm-target'), await page.getAttribute('#norm-target', 'aria-invalid')], ['-16', null], JSON.stringify(wrong));
+      await page.selectOption('#norm-unit', 'peak');
+    }
     // Silence, and a long sound that is measured after the page is drawn.
     await page.evaluate(() => window.AudioEditor.setDoc([new Float32Array(1000)], 44100, 'nothing.wav'));
     assert.equal(await level(), 'silent');
@@ -448,14 +463,44 @@ test('Wave: shortcuts and the view in the real app', async (t) => {
     assert.equal(measured.shown, measured.whole);
     // Under 8000 Hz there is none (tests/loudness.test.js), and Normalize to LUFS says why.
     await page.evaluate(() => window.AudioEditor.setDoc([Float32Array.from({ length: 6000 }, (_, i) => 0.3 * Math.sin(i / 3))], 6000, 'phone.wav'));
-    assert.equal(await level(), 'not under 8 kHz');
+    assert.equal(await level(), 'not measured');
+    assert.match(await page.getAttribute('#ro-loudness', 'title'), /Not measured under 8000 Hz/);
     await page.selectOption('#norm-unit', 'lufs');
     await page.fill('#norm-target', '-16');
     await page.click('#btn-normalize');
     await page.waitForFunction(() => /LUFS failed/.test(document.getElementById('status').textContent));
-    assert.equal(await status(), 'Normalize to -16 LUFS failed: how loud it sounds is not measured under 8000 Hz, and this sound is 6000 Hz.');
+    assert.equal(await status(), 'Normalize to -16 LUFS failed: how loud it sounds is not measured under 8000 Hz, and this sound is 6000 Hz. Normalize it in dB peak instead.');
     await page.selectOption('#norm-unit', 'peak');
     await page.click('.sound-tab [role="tab"] >> text=/tone\\.wav/');
+  });
+
+  // Each value under the wave has room from the start for the longest it can say, so that a selection, the cursor or a
+  // loudness being measured moves nothing in the line, and never the wave under the pointer (UX review 2026-12-06-4, M2:
+  // in 1366 to 1536 px a selection put the line on two rows, and the wave shrank by 25 px in the middle of a drag).
+  await t.test('nothing in the readout moves, and the wave keeps its size, whatever the readout says, in the usual window sizes', async () => {
+    const n = 70 * SR;
+    await page.evaluate((n) => { const a = Float32Array.from({ length: n }, (_, i) => 0.3 * Math.sin(i / 9)); window.AudioEditor.setDoc([a, a.slice()], 44100, 'seventy.wav'); }, n);
+    await page.waitForFunction(() => /LUFS$/.test(document.getElementById('ro-loudness').textContent));
+    const where = () => page.evaluate(() => [...document.querySelectorAll('#readout > *'), document.getElementById('wave')]
+      .map((el) => { const r = el.getBoundingClientRect(); return (el.id || el.textContent) + ' ' + [r.left, r.top, r.width, r.height].map(Math.round).join(' '); }));
+    const says = (what) => page.evaluate(([s, e, cursor, loudness]) => {
+      const { AudioEditor, WaveApp } = window;
+      AudioEditor.select(s, e);
+      if (cursor !== null) { AudioEditor.state.cursor = cursor; WaveApp.updateUi(); }
+      if (loudness !== null) document.getElementById('ro-loudness').textContent = loudness;
+      return [...document.querySelectorAll('#readout dd')].map((dd) => dd.textContent).join(' | ');
+    }, what);
+    for (const [w, h] of [[1366, 768], [1440, 900], [1536, 864], [1707, 912]]) {
+      await sizePage(app, page, w, h);
+      await says([0, 0, null, null]);
+      const before = await where();
+      for (const what of [[1, n, null, null], [n - SR, n, null, null], [0, 0, n, null], ...['measuring...', 'not measured', 'silent', '-70.0 LUFS', '-'].map((text) => [0, 0, null, text])]) {
+        const said = await says(what);
+        assert.deepEqual(await where(), before, w + ' x ' + h + ': ' + said);
+      }
+    }
+    await says([0, 0, null, null]);
+    await sizePage(app, page);
   });
 
   await t.test('nothing went wrong in the page', async () => {

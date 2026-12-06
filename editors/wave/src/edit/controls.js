@@ -7,7 +7,19 @@
   const { $, state, pieces, len, canvas, canUndo, canRedo, canSave } = App;
 
   const DROP_HINT = $('drop-hint').textContent;
-  const OGG_TITLE = $('btn-export-ogg').title;
+  const OGG_TITLES = { 'btn-export-ogg': $('btn-export-ogg').title, 'ogg-quality': $('ogg-quality').title };
+  const MEASURING = 'measuring...';
+
+  // The widest each value in the readout can come to say is its width from the start (data-room, styles.css), so that
+  // nothing there moves, or goes onto a second row and moves the wave, while the cursor, the selection or the loudness
+  // changes (UX review 2026-12-06-4, M2). No texts: no room.
+  function room(id, texts) {
+    const all = texts.join('\n');
+    if (!all) $(id).removeAttribute('data-room');
+    else if ($(id).dataset.room !== all) $(id).dataset.room = all;
+  }
+  // The lowest loudness there is is -70 LUFS, where blocks are no longer counted (loudness.js).
+  room('ro-loudness', ['-', MEASURING, WaveLoudness.say(null), WaveLoudness.say(WaveLoudness.SILENT), WaveLoudness.say(-70)]);
 
   // The readout's Loudness of each doc, measured once: a doc is never changed (dsp.js). A short sound is measured at
   // once. A longer one is measured a piece at a time between frames, and only while it is shown: ten minutes of stereo
@@ -21,7 +33,7 @@
     if (!doc) { out.textContent = '-'; return; }
     if (!loudness.has(doc) && doc.chs.length * doc.chs[0].length <= AT_ONCE) loudness.set(doc, WaveLoudness.integrated(doc.chs, doc.sr));
     if (loudness.has(doc)) { out.textContent = WaveLoudness.say(loudness.get(doc)); return; }
-    out.textContent = 'measuring...';
+    out.textContent = MEASURING;
     if (measuring && measuring.doc === doc) return;
     const mine = (measuring = { doc });
     const work = WaveLoudness.measuring(doc.chs, doc.sr), count = Math.max(1, Math.floor(PIECE / doc.chs.length));
@@ -46,10 +58,10 @@
     if (box.selectedOptions[0] && box.selectedOptions[0].disabled) box.value = 'sound';
     const can = box.value === 'all' ? any : has;
     for (const id of ['btn-export-wav', 'btn-export-mp3']) $(id).disabled = !can || state.busy;
-    // Ogg Vorbis is made by FFmpeg, so without it the button says why it cannot.
+    // Ogg Vorbis is made by FFmpeg, so without it the button and its quality say why they cannot (UX review 2026-12-06-4, L8).
     $('btn-export-ogg').disabled = !can || !state.ffmpeg || state.busy;
-    $('btn-export-ogg').title = state.ffmpeg ? OGG_TITLE : OGG_TITLE + '. FFmpeg makes it, and Kajiba did not find FFmpeg';
     $('ogg-quality').disabled = !state.ffmpeg || state.busy;
+    for (const [id, title] of Object.entries(OGG_TITLES)) $(id).title = state.ffmpeg ? title : title + '. FFmpeg makes it, and Kajiba did not find FFmpeg';
   }
 
   const fmtTime = (samples) => Clock.format(samples, state.doc.sr);
@@ -112,15 +124,18 @@
       : sel ? 'Selection ' + fmtTime(state.sel.s) + ' to ' + fmtTime(state.sel.e) : 'Cursor at ' + fmtTime(state.cursor));
 
     if (has) {
-      const d = state.doc;
+      const d = state.doc, end = len();
+      const selected = (s, e, n = e - s) => fmtTime(s) + ' to ' + fmtTime(e) + ' (' + (n / d.sr).toFixed(3) + ' s)';
       $('ro-cursor').textContent = fmtTime(state.cursor);
-      $('ro-selection').textContent = sel
-        ? fmtTime(state.sel.s) + ' to ' + fmtTime(state.sel.e) + ' (' + ((state.sel.e - state.sel.s) / d.sr).toFixed(3) + ' s)'
-        : 'none';
-      $('ro-length').textContent = fmtTime(len());
+      $('ro-selection').textContent = sel ? selected(state.sel.s, state.sel.e) : 'none';
+      // Nothing in the sound has more digits than its end.
+      room('ro-cursor', [fmtTime(end)]);
+      room('ro-selection', [selected(end, end, end)]);
+      $('ro-length').textContent = fmtTime(end);
       $('ro-format').textContent = d.sr + ' Hz, ' + (d.chs.length === 1 ? 'mono' : d.chs.length === 2 ? 'stereo' : d.chs.length + ' ch');
     } else {
       for (const id of ['ro-cursor', 'ro-selection', 'ro-length', 'ro-format']) $(id).textContent = '-';
+      for (const id of ['ro-cursor', 'ro-selection']) room(id, []);
     }
     showLoudness(state.doc);
     App.syncLengthInputs('refresh');

@@ -30,7 +30,8 @@
     close.addEventListener('click', (ev) => { mouseLetsGo(ev); closeSound(sound); });
     // The middle button closes, as in other programs with tabs.
     box.addEventListener('pointerdown', (ev) => { if (ev.button === 1) ev.preventDefault(); });
-    box.addEventListener('auxclick', (ev) => { if (ev.button === 1) closeSound(sound); });
+    // A name half typed is taken first, as Ctrl+W does (app.js), so that the box asks about the sound by its new name.
+    box.addEventListener('auxclick', (ev) => { if (ev.button === 1) { endRename(); closeSound(sound); } });
     box.append(tab, close);
     made.set(sound, parts);
     return parts;
@@ -69,8 +70,10 @@
     scrolledTo = shown;
     if (inRow) $('wave-wrap').setAttribute('aria-labelledby', parts.tab.id);
     else $('wave-wrap').removeAttribute('aria-labelledby');
-    // The one that had the focus is gone.
-    if (hadFocus && !row.contains(document.activeElement)) (inRow ? parts.tab : $('menu-file').firstElementChild).focus();
+    // The one that had the focus is gone, or another sound is shown (Ctrl+Tab, the list): the row's keys are the shown
+    // sound's, so the focus goes with it, and Delete never closes another than the one that has it (UX review 2026-12-06-4, M5).
+    const focused = document.activeElement;
+    if (hadFocus && (!row.contains(focused) || (focused.getAttribute('role') === 'tab' && !(inRow && focused === parts.tab)))) (inRow ? parts.tab : $('menu-file').firstElementChild).focus();
     const used = WaveParts.usedBy(state.work.song, shown.id);
     write($('used-by'), used);
     titled($('used-by-group'), used ? 'Used by ' + used + '. A change to the sound is heard there too. Make a Duplicate to change on its own' : '');
@@ -113,8 +116,7 @@
     if (!Object.hasOwn(act, ev.key)) return;
     ev.preventDefault();
     ev.stopPropagation();
-    act[ev.key]();
-    if (made.has(state.work.shown) && ev.key !== 'Delete') made.get(state.work.shown).tab.focus();
+    act[ev.key](); // the focus goes with the sound that is shown (showTabs)
   });
 
   // The wheel goes sideways over tabs that do not all fit.
@@ -203,7 +205,7 @@
     const old = sound.name;
     sound.name = name;
     App.workChanged();
-    setStatus('Renamed ' + old + ' to ' + name + (clash ? ', since another sound is called ' + clash : '') + '. Its exports are called ' + WaveProject.exportName(name, 'wav', sound.source) + ' and so on.');
+    setStatus(WaveProject.renamedText({ old, name, clash, typed, source: sound.source }));
     App.updateUi();
   }
 

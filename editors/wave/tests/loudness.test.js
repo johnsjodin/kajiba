@@ -64,8 +64,8 @@ test('a sound under 8000 Hz has no loudness, and Normalize to LUFS says why', ()
   near(at(8000), at(48000), 0.25, 'at 8000 Hz');
   const tone = sine(8000, 5, 440, 0.5);
   for (const sr of [7999, 6000, 3300, 3000, 0, NaN]) assert.equal(L.integrated([tone], sr), null, sr + ' Hz');
-  assert.equal(L.say(null), 'not under 8 kHz');
-  assert.equal(L.normalizing([tone], 3300, -23, 'lufs').why, 'how loud it sounds is not measured under 8000 Hz, and this sound is 3300 Hz');
+  assert.equal(L.say(null), 'not measured');
+  assert.equal(L.normalizing([tone], 3300, -23, 'lufs').why, 'how loud it sounds is not measured under 8000 Hz, and this sound is 3300 Hz. Normalize it in dB peak instead');
   near(20 * Math.log10(L.peakOf([tone]) * L.normalizing([tone], 3300, -1, 'peak').factor), -1, 1e-9, 'a peak is a peak at any rate');
 });
 
@@ -117,10 +117,14 @@ test('Normalize: to a peak, or to a loudness when that does not clip, and never 
   const { factor } = L.normalizing([tone], sr, -14, 'lufs');
   near(dB(factor), 9, 0.06, 'to -14 LUFS');
   near(L.integrated([tone.map((x) => x * factor)], sr), -14, 0.01, 'measured after');
-  // -1 LUFS would put the tone's peak 2 dB or so over full level: refused, and it says by how much.
+  // -1 LUFS would put the tone's peak 2 dB or so over full level: refused, and it says by how much, and the highest target
+  // in tenths that fits, which does, where a tenth more does not.
   const loud = L.normalizing([tone], sr, -1, 'lufs');
   assert.equal(loud.factor, undefined);
-  assert.match(loud.why, /^at -1 LUFS its loudest sample would be \d+\.\d\d dB over full level and clip/);
+  const [, fits] = /^-1 LUFS would clip by \d+\.\d\d dB\. (-\d+\.\d) LUFS or lower fits$/.exec(loud.why) || [];
+  assert.ok(fits, loud.why);
+  assert.ok(L.normalizing([tone], sr, Number(fits), 'lufs').factor > 0, fits + ' fits');
+  assert.ok(L.normalizing([tone], sr, Number(fits) + 0.1, 'lufs').why, 'a tenth more does not');
   // Silence, a sound under the gate, and samples that are not numbers.
   for (const chs of [[new Float32Array(sr)], [Float32Array.of(NaN, Infinity, -Infinity)]]) assert.match(L.normalizing(chs, sr, -1, 'peak').why, /silence/);
   assert.match(L.normalizing([sine(sr, 2, 1000, 0.0001)], sr, -23, 'lufs').why, /too quiet/);

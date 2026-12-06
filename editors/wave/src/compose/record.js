@@ -175,10 +175,12 @@
   });
 
   $('btn-record').addEventListener('click', record);
-  // Whenever the song plays, but never in Render (review 2026-12-06, 2.7). A turn while it plays is heard from the next beat.
-  const metronomeOn = () => metronome.getAttribute('aria-pressed') === 'true';
+  // Whenever the song plays in Compose, where its button is, but never in Sound and Mix, where nothing shows it is on, and
+  // never in Render (review 2026-12-06, 2.7; UX review 2026-12-06-4, M3). A turn while it plays is heard from the next beat;
+  // so is a change of mode (setMode).
+  const metronomeOn = () => state.mode === 'compose' && metronome.getAttribute('aria-pressed') === 'true';
   metronome.addEventListener('click', () => {
-    metronome.setAttribute('aria-pressed', String(!metronomeOn()));
+    metronome.setAttribute('aria-pressed', String(metronome.getAttribute('aria-pressed') !== 'true'));
     App.live.clicks(metronomeOn());
   });
 

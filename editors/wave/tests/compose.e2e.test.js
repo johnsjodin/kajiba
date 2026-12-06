@@ -970,7 +970,7 @@ test('Compose in the real app', async (t) => {
     await page.keyboard.press('Escape');
   });
 
-  await t.test('the metronome is for any playing, is off at first, and a press while it plays is sent at once', async () => {
+  await t.test('the metronome is for any playing in Compose, is off at first, and a press while it plays is sent at once', async () => {
     await fresh();
     const sent = () => page.evaluate(() => window.sent.splice(0).filter((m) => m.type === 'play' || m.type === 'clicks').map((m) => (m.type === 'play' ? 'play ' + m.options.clicks : 'clicks ' + m.on)));
     await page.evaluate(() => {
@@ -988,6 +988,19 @@ test('Compose in the real app', async (t) => {
     await page.keyboard.press(' ');
     await page.waitForFunction(() => window.WaveApp.isPlaying());
     assert.deepEqual(await sent(), ['play true'], 'and the next time it plays');
+    // Sound and Mix have no button for it, so it is quiet there, also when the song plays on (UX review 2026-12-06-4, M3).
+    await page.keyboard.press('F4');
+    assert.deepEqual(await sent(), ['clicks false'], 'quiet in Sound while the song plays on');
+    await page.keyboard.press('F5');
+    assert.deepEqual(await sent(), ['clicks false'], 'and in Mix');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !window.WaveApp.isPlaying());
+    await page.click('#btn-song-play');
+    await page.waitForFunction(() => window.WaveApp.isPlaying());
+    assert.deepEqual(await sent(), ['play false'], 'a song started in Mix');
+    await page.keyboard.press('F3');
+    assert.deepEqual(await sent(), ['clicks true'], 'back in Compose it knocks again');
+    assert.equal(await page.getAttribute('#btn-metronome', 'aria-pressed'), 'true');
     await page.click('#btn-metronome');
     assert.deepEqual(await sent(), ['clicks false']);
     await page.keyboard.press('Escape');
@@ -1400,7 +1413,9 @@ test('Compose in the real app', async (t) => {
     await page.waitForFunction(() => window.WaveApp.at().tick > 100);
     const written = await page.evaluate(async () => {
       const seen = new Map();
-      const watch = new MutationObserver((list) => { for (const { target } of list) { const el = target.id ? target : target.parentElement; seen.set(el.id, (seen.get(el.id) || 0) + 1); } });
+      // An element with no id is told by its tag, class and what changed, so that a failure says what was written.
+      const named = (el, what) => el.id || el.tagName.toLowerCase() + '.' + el.className + (what ? ' @' + what : '');
+      const watch = new MutationObserver((list) => { for (const { target, attributeName } of list) { const el = target.id ? target : target.parentElement, key = named(el, attributeName); seen.set(key, (seen.get(key) || 0) + 1); } });
       watch.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
       await new Promise((r) => setTimeout(r, 1200));
       watch.disconnect();

@@ -18,6 +18,7 @@
     if (state.mode === 'edit') App.stop(); // what stops it is in Edit
     else App.leaveCompose();
     state.mode = mode;
+    App.live.clicks(App.metronomeOn()); // heard in Compose only, also when the song plays on in another mode
     for (const part of parts) part.hidden = !part.dataset.mode.split(' ').includes(mode);
     for (const one of MODES) {
       if (one === mode) $('mode-' + one).setAttribute('aria-current', 'true');

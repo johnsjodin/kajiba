@@ -104,15 +104,35 @@
   // or digits is one (laugh.wav), so that "Vol. 2" is all name.
   const nameParts = (name) => { const [ext = ''] = /\.[a-z0-9]{1,5}$/i.exec(String(name)) || []; return [String(name).slice(0, String(name).length - ext.length), ext]; };
 
+  // The ending typed at the end of a new name that a sound called `old` does not take: its own, or another that Wave
+  // opens (a game's code names coin.ogg, and coin.ogg.wav would export as coin.ogg.ogg; UX review 2026-12-06-4, L5).
+  // '' when there is none, or when the sound has no ending of its own to keep.
+  function typedEnding(old, typed) {
+    const [, own] = nameParts(old);
+    const name = String(typed || '').trim();
+    if (!own) return '';
+    if (name.toLowerCase().endsWith(own.toLowerCase())) return name.slice(name.length - own.length);
+    const other = ext(name);
+    return BROWSER_AUDIO.concat(FFMPEG_AUDIO, VIDEO).includes(other) ? name.slice(name.length - other.length - 1) : '';
+  }
+
   // The name a sound called `old` gets when `typed` is given to it: one a file can have, since exports are named after
-  // it, with the old extension kept (laugh.wav and "coin" give coin.wav; "coin.wav" is the same). '' when nothing is
-  // left of it.
+  // it, with the old extension kept (laugh.wav and "coin" give coin.wav; "coin.wav" and "coin.ogg" are the same). ''
+  // when nothing is left of it.
   function renamed(old, typed) {
-    const [, ext] = nameParts(old);
-    let name = String(typed || '').trim();
-    if (ext && name.toLowerCase().endsWith(ext.toLowerCase())) name = name.slice(0, name.length - ext.length);
-    name = fileName(name, 100);
-    return name ? name + ext : '';
+    const [, own] = nameParts(old);
+    const name = String(typed || '').trim();
+    const kept = fileName(name.slice(0, name.length - typedEnding(old, typed).length), 100);
+    return kept ? kept + own : '';
+  }
+
+  // What the status line says after Rename: the old name and the new (Rename is no undo step), why it got a number, an
+  // ending that was left out, and what the exports are called only when it is not what one would guess (-edit).
+  function renamedText({ old, name, clash, typed, source }) {
+    const left = typedEnding(old, typed), [, own] = nameParts(name), exported = exportName(name, 'wav', source);
+    return 'Renamed ' + old + ' to ' + name + (clash ? ', since another sound is called ' + clash : '') + '.'
+      + (left && left.toLowerCase() !== own.toLowerCase() ? ' The ending stays ' + own + '.' : '')
+      + (exported === stem(name) + '.wav' ? '' : ' Its exports are called ' + exported + ' and so on, so as not to take the name of the file it came from.');
   }
 
   // The name Rename gives: `wanted`, or with a number when another sound's exports would have its name, also with
@@ -337,7 +357,7 @@
   // Whether to ask before replacing a project's sound is the suite's rule: Session.asksBeforeReplace.
   const api = {
     VERSION, BROWSER_AUDIO, FFMPEG_AUDIO, VIDEO,
-    ext, isVideo, steps, filters, openError, stem, fileName, exportName, exportedText, nameParts, renamed, unclashed, editName, editNames, replacesSong, songFate, songName, record, read, toCheck, checked, beforeSave, fileState, plan, fate, savedText, openedText, fewSentences, clashes,
+    ext, isVideo, steps, filters, openError, stem, fileName, exportName, exportedText, nameParts, typedEnding, renamed, renamedText, unclashed, editName, editNames, replacesSong, songFate, songName, record, read, toCheck, checked, beforeSave, fileState, plan, fate, savedText, openedText, fewSentences, clashes,
   };
   root.WaveProject = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

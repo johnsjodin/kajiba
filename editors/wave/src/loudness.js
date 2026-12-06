@@ -121,8 +121,9 @@
   // The factor that brings a sound from `now` to `target` (both in dB, of LUFS or of peak); null when it is silent.
   const factorTo = (now, target) => (Number.isFinite(now) ? Math.pow(10, (target - now) / 20) : null);
 
-  // A loudness as the readout and the status line say it: -18.3 LUFS, silent, or none at the sound's rate.
-  const say = (lufs) => (lufs === null ? 'not under ' + LOWEST_RATE / 1000 + ' kHz' : Number.isFinite(lufs) ? (Math.round(lufs * 10) / 10).toFixed(1) + ' LUFS' : 'silent');
+  // A loudness as the readout and the status line say it: -18.3 LUFS, silent, or not measured at the sound's rate (the
+  // readout's hover text says why; UX review 2026-12-06-4, L3).
+  const say = (lufs) => (lufs === null ? 'not measured' : Number.isFinite(lufs) ? (Math.round(lufs * 10) / 10).toFixed(1) + ' LUFS' : 'silent');
 
   // The loudest sample of channels, as a level (1 is full). What is not a finite number counts as silence.
   function peakOf(chs) {
@@ -139,11 +140,13 @@
     if (!peak) return { why: 'there is nothing but silence here' };
     if (unit !== 'lufs') return { factor: Math.pow(10, target / 20) / peak };
     const lufs = integrated(chs, sr);
-    if (lufs === null) return { why: 'how loud it sounds is not measured under ' + LOWEST_RATE + ' Hz, and this sound is ' + sr + ' Hz' };
+    // A refusal says what does work (UX review 2026-12-06-4, L2).
+    if (lufs === null) return { why: 'how loud it sounds is not measured under ' + LOWEST_RATE + ' Hz, and this sound is ' + sr + ' Hz. Normalize it in dB peak instead' };
     const factor = factorTo(lufs, target);
     if (factor === null) return { why: 'it is too quiet here to tell how loud it sounds' };
     const over = 20 * Math.log10(peak * factor);
-    if (over > 0) return { why: 'at ' + target + ' LUFS its loudest sample would be ' + over.toFixed(2) + ' dB over full level and clip. Choose a quieter target' };
+    // The highest target in tenths that does not clip.
+    if (over > 0) return { why: target + ' LUFS would clip by ' + over.toFixed(2) + ' dB. ' + (Math.floor((target - over) * 10) / 10).toFixed(1) + ' LUFS or lower fits' };
     return { factor };
   }
 

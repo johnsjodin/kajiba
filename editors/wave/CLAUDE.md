@@ -245,7 +245,8 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   ett ändrat ljud frågar i samma ruta.
 - **Flikarna** (`tabs.js`) byggs aldrig om, så inget flyttar sig och fokus stannar. Alla är lika breda, och namnet
   kortas i mitten (`nameParts`). Ett tabbstopp: kryssen är för musen, Delete, Ctrl+W och mittknappen stänger. Efter ett
-  musklick går tangenterna till ljudet. Statusraden är alltid en rad (hela texten är dess hovertext), och
+  musklick går tangenterna till ljudet. Har raden fokus följer det med ljudet som visas (`showTabs`), hur det än byts, så att
+  Delete gäller det som har fokus. Statusraden är alltid en rad (hela texten är dess hovertext), och
   meddelanden räknar i stället för att rada upp fler än några få namn.
 - **Ångra över Open project** (svitens regel): det som var öppet ligger i `work.before`, och Ctrl+Z går dit, med dess
   projekt ("Undo: back in X"), **bara så länge inget gjorts i det öppnade projektet** (`touched` sätts av det första och
@@ -301,8 +302,10 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   följer (`FX.spliceWithTail`), så en effekt på en markering flyttar aldrig resten av ljudet.
 - **Enter i ett sifferfält tillämpar verktyget**: `data-apply="<knappens id>"` på raden, verktyget eller
   menypanelen. Ett fält med fel värde får `aria-invalid`, röd kant och fokus (`field()`).
-- **Det som ändrar sig får inte flytta något:** filnamnet har fast bredd, `#readout` har en egen rad,
-  Play och Stop är lika breda.
+- **Det som ändrar sig får inte flytta något:** filnamnets bredd kommer från fönstret, aldrig från namnet (24ch, ned till 8ch innan
+  sidhuvudet bryts, så att Edit är en rad ned till 1536 px; `tests/panels.e2e.test.js`), `#readout` har en egen rad och varje värde
+  där har plats för det längsta det kan säga från början (`room()` i `edit/controls.js`, `data-room` i CSS:en; `tests/wave.e2e.test.js`
+  provar 1366 till 1707 px), Play och Stop är lika breda.
 - **Ett avstängt läge sätts i `updateUi`**, aldrig i en klickhanterare.
 - **`updateUi` körs ofta** (uppspelning som börjar eller slutar, varje ändring), så det den skriver får
   inte ta något användaren håller på med: Length-fälten skrivs bara om när markeringens längd är en
@@ -327,13 +330,14 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   (spelets kod pekar på filnamnet). `#export-what` säger vad: ljudet, markeringen eller alla (`exportAll`, utan projekt i en vald
   mapp med `writeNew`). OGG görs av FFmpeg (`kajiba.media.toOgg`); webbläsarens avkodare läser tillbaka den 144 sampel för kort i
   slutet (mätt i `tests/project.e2e.test.js`), men filens sista sida säger exakt längd.
-- **Rename** skriver i en ruta i fliken (`startRename` i `tabs.js`): namnet utan ändelsen, som står kvar (`WaveProject.renamed`).
-  Krockar exportnamnet (stammen) med ett annat ljuds, också med en annan ändelse, får det en siffra (`WaveProject.unclashed`).
-  En fil- eller lägestangent tar ett halvskrivet namn först (`endRename`). Inget ångra-steg; i ett projekt är det osparat (`mark`).
+- **Rename** skriver i en ruta i fliken (`startRename` i `tabs.js`): namnet utan ändelsen, som står kvar (`WaveProject.renamed`);
+  en skriven ändelse som Wave öppnar (coin.ogg) tas bort (`typedEnding`). Krockar exportnamnet (stammen) med ett annat ljuds, också
+  med en annan ändelse, får det en siffra (`WaveProject.unclashed`). En fil- eller lägestangent och mittknappen tar ett halvskrivet
+  namn först (`endRename`). Inget ångra-steg, så statusraden säger det gamla namnet (`renamedText`); i ett projekt är det osparat (`mark`).
 - **Kopiera och klistra in i Edit** (`state.clip`, `tools.js`): en kopia av samplen, till vilket ljud som helst (`FX.conform`).
   Paste ger `moves` som Delete och Insert, Paste as mix inga.
-- **Metronomen** gäller all uppspelning av låten (`metronomeOn()` i `record.js`, `live.clicks` medan den spelar), är av när Wave
-  startar och hörs aldrig i en rendering.
+- **Metronomen** hörs när låten spelar i Compose, där dess knapp finns, aldrig i Sound och Mix (`metronomeOn()` i `record.js` frågar
+  läget, och `setMode` skickar `live.clicks` vid varje byte), är av när Wave startar och hörs aldrig i en rendering.
 - **Seconds-fältet gäller exakt** (`lenTyped`); Percent visar det bara avrundat.
 
 ## Prova

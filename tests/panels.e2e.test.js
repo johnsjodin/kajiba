@@ -160,3 +160,28 @@ test('no panel needs scrolling and the header is one row, with each group open i
     assert.deepEqual(errors, []);
   });
 });
+
+// In the usual laptop sizes too: Normalize's box and list put Wave's header in Edit on two rows at 1536 and 1600 px (UX
+// review 2026-12-06-4, M1). The file name gives way first, down to 8ch, and its width is the window's, never the name's,
+// so that what follows it stays put; in John's window it is as wide as before.
+test('Wave\'s header in Edit is one row down to 1536 px, and the file name\'s width is the window\'s, not the name\'s', async (t) => {
+  const { app, page, errors, close } = await launch();
+  t.after(close);
+  for (const [w, h] of [[1536, 864], [1600, 900], [1707, 912]]) {
+    await sizePage(app, page, w, h);
+    await page.goto('kajiba://app/editors/wave/index.html');
+    await page.waitForFunction(() => window.AudioEditor);
+    const seen = [];
+    for (const name of [LONG + '.wav', 'a.wav']) {
+      await page.evaluate((name) => window.AudioEditor.setDoc([new Float32Array(4410)], 44100, name), name);
+      seen.push(await page.evaluate(() => {
+        const file = document.getElementById('file-name'), box = (el) => el.getBoundingClientRect();
+        return { header: Math.round(box(document.querySelector('header')).height), file: Math.round(box(file).width), most: Math.round(parseFloat(getComputedStyle(file).maxWidth)), gain: Math.round(box(document.getElementById('btn-gain')).left) };
+      }));
+    }
+    assert.ok(seen[0].header <= 46, w + ' px: the header is one row, ' + seen[0].header + ' px');
+    assert.deepEqual(seen[1], seen[0], w + ' px: nothing moves with the name');
+    if (w === 1707) assert.equal(seen[0].file, seen[0].most, 'in John\'s window the name has all its room');
+  }
+  assert.deepEqual(errors, []);
+});
