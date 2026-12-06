@@ -161,7 +161,9 @@ har bara det som är dess eget.
   reservruta från början (`answerLeave`; `globalThis.__asked` räknar den, så ett test kan visa att
   den aldrig kom). Den som startar Electron på egen hand sätter `KAJIBA_QUIET=1`.
   2026-11-22 täckte tre agenters testkörningar hans skärm med fönster och riktiga dialogrutor.
-  `launch({ visible: true })` visar fönstret när man vill titta.
+  `launch({ visible: true })` visar fönstret när man vill titta. **Ett testfönster flyttas aldrig**, bara dess storlek ändras
+  (`setSize`): Windows lade ett som flyttades 37 px, fortfarande utanför skärmen, på (0, 0) hos John (2026-12-06). En sida kan
+  inte flytta sitt fönster (`content-bounds-updated` stoppas i `main.js`).
   **En testapp stängs med `app.close()`** (eller `close()` ur `launch`), också i ett mätskript: `app.process().kill()` och
   `process.kill(pid)` stänger bara den yttersta processen på Windows, och resten blir kvar (två gånger 2026-12-01 och 12-02).
 - **Prova i appen, inte i Chrome:** Claude in Chrome når inte en Electron-app. Playwright styr den
