@@ -601,8 +601,12 @@
     titled(close, isFolder ? 'Take the folder\'s SFZ instruments out of the list. The ones you have loaded stay as they are' : 'Take the SoundFont\'s instruments and kits out of the lists. The ones you have loaded stay as they are');
   }
 
-  // It opens with the name of one's own that the track has, to be replaced.
-  menu.addEventListener('toggle', () => {
+  // It opens with the name of one's own that the track has, to be replaced. That is written as it opens (an observer comes
+  // before anything else can), never at its toggle event, which comes a task later: a name typed by then was lost (2026-12-06).
+  let opened = menu.open;
+  new MutationObserver(() => {
+    if (menu.open === opened) return;
+    opened = menu.open;
     setWrong('');
     if (!menu.open) return;
     const { preset, kind } = track(), own = ownOf(track()), shown = kind === 'drums' && [fontKit, preset].find((id) => [...kits.options].some((one) => one.value === id));
@@ -612,7 +616,7 @@
     box.select();
     showMenu();
     refresh(); // another Kajiba may have saved some
-  });
+  }).observe(menu, { attributes: true, attributeFilter: ['open'] });
   box.addEventListener('input', () => {
     setWrong('');
     showMenu();

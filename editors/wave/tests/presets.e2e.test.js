@@ -103,6 +103,23 @@ test('presets in the real app', async (t) => {
     await now();
   });
 
+  // What the Preset menu's box has is set as it opens, not at its toggle event, which comes a task later: what was typed
+  // in between was lost (2026-12-06: 3 times in 150 in the test below, as "Type a name for the preset first.").
+  await t.test('what is typed into the Preset menu right as it opens is kept', async () => {
+    await open('synth');
+    await page.evaluate(async () => {
+      document.getElementById('menu-preset').open = true; // as Alt+R or a click does
+      await null; // a key comes in later than that, and may come before the menu's toggle event
+      const box = document.getElementById('preset-name');
+      box.value = 'Typed at once';
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await now();
+    assert.deepEqual([await page.inputValue('#preset-name'), await page.evaluate(() => document.getElementById('menu-preset').open)], ['Typed at once', true]);
+    await page.evaluate(() => { document.getElementById('menu-preset').open = false; });
+    await now();
+  });
+
   await t.test('the arrows load each one as one listens, which is one undo step, and the notes one plays have it', async () => {
     await open('synth');
     const before = JSON.stringify((await track()).instrument);
