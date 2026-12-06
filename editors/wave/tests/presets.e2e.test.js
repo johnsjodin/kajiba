@@ -552,6 +552,20 @@ test('presets in the real app', async (t) => {
     assert.equal((await at()).track, (await track()).id);
   });
 
+  // Every reader of a track's preset goes through presetIdOf (code review 2026-12-06: the menu said Starter kit, and Load
+  // took it for another kit).
+  await t.test('a new kit has Starter kit, so loading that is no undo step', async () => {
+    await open('drums');
+    const undo = await undoSteps();
+    await page.keyboard.press('Alt+r');
+    await page.selectOption('#kit-preset', { label: 'Starter kit' });
+    assert.equal(await page.getAttribute('#kit-now', 'title'), 'The kit has Starter kit');
+    await page.click('#btn-kit-load');
+    await said('Starter kit is already loaded');
+    assert.deepEqual([await undoSteps(), (await track()).preset], [undo, '']);
+    await page.keyboard.press('Escape');
+  });
+
   await t.test('nothing in Sound moves when one goes to a kit, and long names and many presets stay in the list', async () => {
     const long = 'wan2_1-i2v-480p_' + 'a'.repeat(34) + '_0042';
     await open('drums');

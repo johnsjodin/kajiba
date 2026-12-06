@@ -274,6 +274,22 @@ test('a new kit has Wave\'s Starter kit until it is changed, and other tracks ha
   }
 });
 
+// Sound asks for it every frame while a knob is turned (code review 2026-12-06: it wrote both instruments as JSON each time).
+test('whether a kit is the Starter kit is worked out once for each instrument', (t) => {
+  const { song, id } = trackWith('drums'), kit = at(song, id);
+  const written = t.mock.method(JSON, 'stringify');
+  assert.equal(Presets.presetIdOf(kit), Presets.STARTER_KIT);
+  const once = written.mock.callCount();
+  assert.ok(once > 0, 'it was worked out');
+  for (let i = 0; i < 5; i++) Presets.presetIdOf({ ...kit, mix: { ...kit.mix } });
+  assert.equal(written.mock.callCount(), once, 'the same instrument and effects');
+  const kick = Song.padsOf(kit)[0], louder = at(Song.changePad(song, id, kick.id, () => ({ volume: kick.volume + 3 })), id);
+  assert.equal(Presets.presetIdOf(louder), '');
+  assert.ok(written.mock.callCount() > once, 'another instrument is worked out again');
+  const echo = { ...kit, effects: [...(kit.effects || []), { id: 99, type: 'delay', on: true, settings: {} }] };
+  assert.equal(Presets.presetIdOf(echo), '', 'other effects are another answer');
+});
+
 test('a beat goes on with the same kind of drum when the new kit calls it something else', () => {
   const { song, id } = trackWith('drums'), pads = Song.padsOf(at(song, id));
   const beat = frozen(Song.setNotes(song, 2, id, pads.map((_, key) => ({ start: 10 * key, length: 5, key, strength: 1 }))));

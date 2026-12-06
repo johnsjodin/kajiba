@@ -116,7 +116,8 @@ test('a menu opens with the keyboard on its first box (data-focus) or on a comma
       count++;
     }
   }
-  // Bloom's, which nothing is built in unasked (John): put to him 2026-12-06. Any other menu in Bloom is held to it.
+  // Bloom's, which nothing is built in unasked (John): put to him 2026-12-06. Any other menu in Bloom is held to it. One that
+  // is put right turns this red: take its line away here.
   const ASKED = ['bloom menu-image: data-focus="scale-w"', 'bloom menu-canvas: data-focus="add-left"', 'bloom menu-crop: data-focus="crop-x"',
     'bloom menu-batch: its first button is no command (.menu-item)'];
   assert.deepEqual(wrong, ASKED);
