@@ -54,7 +54,8 @@ function fit(name) {
 function linkFree(base, target) {
   const from = path.resolve(base);
   const rel = path.relative(from, path.resolve(target));
-  if (rel.startsWith('..') || path.isAbsolute(rel)) return false;
+  // Out of the folder is a first part that is "..", not a name that starts with two dots ("..intro.wav").
+  if (rel.split(path.sep)[0] === '..' || path.isAbsolute(rel)) return false;
   let at = from;
   for (const part of rel.split(path.sep).filter(Boolean)) {
     at = path.join(at, part);

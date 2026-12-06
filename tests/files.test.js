@@ -137,6 +137,19 @@ test('matches says whether a file is still the one fingerprinted', (t) => {
   assert.equal(Files.matches(file, print), false, 'gone');
 });
 
+// The first part of the way down is "..", out of the folder. A name that starts with two dots is in it (code review
+// 2026-12-05: "..intro.wav" could never be read).
+test('linkFree takes a name that starts with two dots, and nothing out of the folder', (t) => {
+  const base = tempDir(t);
+  fs.writeFileSync(path.join(base, '..intro.wav'), 'x');
+  assert.equal(Files.linkFree(base, path.join(base, '..intro.wav')), true);
+  assert.equal(Files.linkFree(base, path.join(base, '..sounds', 'a.wav')), true, 'a folder too, not there yet');
+  assert.equal(Files.linkFree(base, base), true);
+  for (const out of [path.join(base, '..'), path.join(base, '..', 'other'), path.join(base, '..', path.basename(base) + '-x', 'a.wav'), path.parse(base).root]) {
+    assert.equal(Files.linkFree(base, out), false, out);
+  }
+});
+
 test('inside tells a path in a folder from one outside it', () => {
   const root = path.resolve('/projects');
   assert.equal(Files.inside(root, path.join(root, 'Ada', 'video', 'a.mp4')), true);

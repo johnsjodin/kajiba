@@ -60,10 +60,16 @@ test('a link inside a granted folder is not followed, and no part may end in a d
   assert.equal(a.canRead(path.join(base, 'linked', 'private.txt')), false);
   assert.equal(a.canWriteIn(path.join(base, 'linked')), false);
   assert.equal(a.canWriteIn(path.join(base, 'real')), true, 'a folder that is not there yet is fine');
-  for (const odd of [path.join(base, '.. '), path.join(base, 'x.'), path.join(base, 'a ', 'b')]) {
-    assert.equal(a.canWriteIn(odd), false, odd);
-    assert.equal(a.canRead(path.join(odd, 'f.png')), false, odd);
+  fs.writeFileSync(path.join(base, '..intro.wav'), 'x');
+  assert.equal(a.canRead(path.join(base, '..intro.wav')), true, 'a name that starts with two dots is in it');
+  // Nor a colon or a control character after the drive: NTFS reads "..::$INDEX_ALLOCATION" as "..", and linkFree refuses
+  // only ".." itself (security review 2026-12-06 (2)). The drive's own colon is fine.
+  const streams = ['..::$INDEX_ALLOCATION', '..:$I30:$INDEX_ALLOCATION', '..:', '..::$DATA', 'a:b', '..\t', 'a\u0001b'];
+  for (const odd of [path.join(base, '.. '), path.join(base, 'x.'), path.join(base, 'a ', 'b'), ...streams.map((part) => path.join(base, part))]) {
+    assert.equal(a.canWriteIn(odd), false, JSON.stringify(odd));
+    assert.equal(a.canRead(path.join(odd, 'f.png')), false, JSON.stringify(odd));
   }
+  assert.equal(a.canRead(path.join(base, '.. intro.wav')), true, 'a name with another space after the dots is in it');
 });
 
 test('the projects folder may be read and written in', () => {

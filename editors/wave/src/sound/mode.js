@@ -225,7 +225,7 @@
     const now = JSON.stringify(song().tracks.map((one) => [one.id, one.name, one.kind])), { name, colour: number, mix } = track();
     if (now !== listed) {
       listed = now;
-      tracks.replaceChildren(...song().tracks.map((one) => new Option(one.name + ' (' + WaveSong.KINDS[one.kind] + ')', String(one.id))));
+      tracks.replaceChildren(...song().tracks.map((one) => new Option(WaveSong.nameWithKind(one), String(one.id))));
     }
     tracks.value = String(at().track);
     $('sound-track-icon').className = iconOf(track());

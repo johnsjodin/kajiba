@@ -41,6 +41,11 @@
     const box = el('dialog', { className: 'kajiba-dialog' }, el('h2', { id, textContent: heading }), ...children);
     box.setAttribute('aria-labelledby', id);
     const before = root.document.activeElement;
+    // Space with Ctrl, Alt, Shift or Meta is an editor's shortcut (Wave's Play song), never a press of one of the box's
+    // buttons: Ctrl+Space opened or made a project (UX review 2026-12-06 (2), M1). Plain Space presses, and a box one types in keeps it.
+    box.addEventListener('keydown', (ev) => {
+      if (ev.key === ' ' && (ev.ctrlKey || ev.altKey || ev.shiftKey || ev.metaKey) && !(ev.target instanceof root.HTMLInputElement)) ev.preventDefault();
+    });
     root.document.body.append(box);
     box.showModal();
     box.closeAndReturn = () => {

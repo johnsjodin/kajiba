@@ -105,8 +105,15 @@ test('presets in the real app', async (t) => {
     }
     await open('sampler');
     assert.deepEqual([await rows(), await page.isVisible('#preset-none'), await page.isVisible('#sound-shape'), await shown()], [[], true, true, ['', 'Choose a shape']]);
-    assert.match(await page.textContent('#preset-none'), /^A sampler's presets here are recorded instruments: open a SoundFont or an SFZ folder in the Preset menu/);
+    assert.match(await page.textContent('#preset-none'), /^A sampler's presets here are recorded instruments: open a SoundFont or an SFZ folder in the Preset menu.*\.$/);
     assert.deepEqual(await page.locator('#sound-shape option:not([hidden])').allTextContents(), SHAPES);
+    // With no sound its key lists name no key (UX review 2026-12-06, L9: they said C-1).
+    const keys = await page.evaluate(() => ['zone-root', 'zone-low', 'zone-high'].map((id) => { const one = document.getElementById(id); return [one.disabled, one.selectedIndex]; }));
+    assert.deepEqual(keys, [[true, -1], [true, -1], [true, -1]]);
+    // Nothing else on the page is called Shape (the filter's card said "2 Shape": UX review 2026-12-06, L7).
+    const named = await page.evaluate(() => [...document.querySelectorAll('#modebar *, #instrument *')].filter((el) => el.checkVisibility()
+      && [...el.childNodes].some((one) => one.nodeType === Node.TEXT_NODE && /\bShape\b/.test(one.textContent))).map((el) => el.id || el.className));
+    assert.deepEqual(named, ['sound-shape-label']);
     // The longest it can say has room beside the drop-down's arrow, and the bar has room for it.
     const room = await page.evaluate((names) => {
       const box = document.getElementById('sound-shape'), style = getComputedStyle(box), pen = document.createElement('canvas').getContext('2d'), bar = document.getElementById('modebar');
@@ -153,6 +160,27 @@ test('presets in the real app', async (t) => {
     await row('Warm pad').click();
     await now();
     assert.equal(await page.isVisible('#sound-shape-label'), false);
+  });
+
+  // "2 Shape" over the filter was the Shape box's name (UX review 2026-12-06, L7), and "2 Tone" then a kit's knobs' (second
+  // round, L4). A numbered step names its own card ("2 Filter" over Filter, whose envelope is also "Filter") or no control on
+  // the page. (The other cards' tags say what they move, as "moves Volume, Filter"; a heading is no control: "Whole kit" over
+  // the kit's knobs in Output is the same kit as "4 Whole kit".)
+  await t.test('a step over the cards is named as its card or as no control on the page, in every kind of track', async () => {
+    for (const kind of ['synth', 'sampler', 'drums']) {
+      await open(kind);
+      const [steps, clash] = await page.evaluate(() => {
+        const shown = (el) => el.checkVisibility();
+        const steps = [...document.querySelectorAll('#instrument .card-head .tag')].filter(shown)
+          .map((el) => [/^\d+ (.+)$/.exec(el.textContent), el.parentElement.querySelector('h2').textContent.trim()])
+          .filter(([step]) => step).map(([step, card]) => ({ word: step[1], card }));
+        const names = new Set([...document.querySelectorAll('#modebar *, #instrument *')].filter((el) => shown(el) && !el.closest('.card-head, h1, h2, h3, h4'))
+          .flatMap((el) => [...el.childNodes].filter((one) => one.nodeType === Node.TEXT_NODE).map((one) => one.textContent.trim())));
+        return [steps.map((step) => step.word), steps.filter((step) => step.word !== step.card && names.has(step.word)).map((step) => step.word + ' over ' + step.card)];
+      });
+      assert.ok(steps.length >= 3, kind + ': ' + steps);
+      assert.deepEqual(clash, [], kind);
+    }
   });
 
   await t.test('the help\'s example: a sound behind a door, and as recorded again', async () => {
@@ -543,6 +571,27 @@ test('presets in the real app', async (t) => {
     const [, snare] = await pads();
     assert.deepEqual([snare.source, snare.id, await page.evaluate((one) => window.WaveApp.soundById(one).name, snare.clip.sound)], ['sound', before[1].id, (await page.evaluate(() => window.AudioEditor.state.work.sounds.map((one) => one.name))).slice(-1)[0]]);
     assert.equal((await at()).track, (await track()).id);
+  });
+
+  // Every reader of a track's preset goes through presetIdOf (code review 2026-12-06: the menu said Starter kit, and Load
+  // took it for another kit).
+  await t.test('a new kit has Starter kit, so loading that is no undo step, and once changed it says so', async () => {
+    await open('drums');
+    const undo = await undoSteps();
+    await page.keyboard.press('Alt+r');
+    await page.selectOption('#kit-preset', { label: 'Starter kit' });
+    assert.equal(await page.getAttribute('#kit-now', 'title'), 'The kit has Starter kit');
+    await page.click('#btn-kit-load');
+    await said('Starter kit is already loaded');
+    assert.deepEqual([await undoSteps(), (await track()).preset], [undo, '']);
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => { const { WaveApp: App, WaveSong: Song } = window, id = App.track().id, kick = Song.padsOf(App.track())[0]; App.changeSong('test', (s) => Song.changePad(s, id, kick.id, () => ({ volume: kick.volume + 3 }))); });
+    await page.keyboard.press('Alt+r');
+    assert.equal(await page.getAttribute('#kit-now', 'title'), 'The kit has Starter kit, and has been changed since it was loaded');
+    await page.click('#btn-kit-load');
+    await said('Loaded Starter kit');
+    await steps(undo + 2); // the change, and loading it again
+    await page.keyboard.press('Escape');
   });
 
   await t.test('nothing in Sound moves when one goes to a kit, and long names and many presets stay in the list', async () => {

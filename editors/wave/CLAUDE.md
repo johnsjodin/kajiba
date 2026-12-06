@@ -191,7 +191,9 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
 - **En sifferruta i Compose är `numberBox`** (`fields.js`): talet används vid Enter, när rutan lämnas eller direkt med Upp och Ned
   och pilarna bredvid (`step`, Kajibas `CLAUDE.md`; en ruta som ändrar låten och får pilar behöver `keepSoon`, eftersom den då inte har fokus),
   aldrig på vägen. Det som inte går nekas i ord, och Escape tar tillbaka det man skrev. `takeTyped()` före det som behöver talet (spara).
-  Enter i en meny stänger den (`leaveMenu`). Har musen öppnat den går fokus till rutnätet, så att Space spelar.
+- **En meny man är klar med** (Enter i en ruta, ett kommando, Escape) stängs med `leaveMenu` i alla lägen; menyraden lämnar över den
+  genom `menuleave`. Fokus går dit det var före Alt och bokstaven, med musen till rutnätet i Compose och till sidan annars, och till
+  rubriken bara när man kom dit med Tab, så att Space spelar efteråt (`tests/wave.e2e.test.js`, `compose.e2e.test.js`).
 - **Rutnätet rullar under en stillastående mus**, så det som beror på pekaren räknas ut när bilden ritas (`pointedAt`).
   Tangentbordets ram och markör (`cursorShown`) visas efter Tab, F6, pilar, Insert och Enter, aldrig efter pianots tangenter.
   Bara den breda banans kontroller är tabbstopp. Det som sägs om rutnätet säger också raden (`spokenPlace`).
@@ -200,8 +202,7 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   spelar ritas bilden varje bildruta, så där får inget räkna om hela låten (`reachOf` minns, banorna räknas om
   bara när något de beror på ändras). Breda banan visar alltid alla sina noter, och medan en not dras står banorna stilla.
 - **I Compose och Sound släpper en knapp, ett reglage eller en knopp fokus efter ett musklick** (`letsGo`), så att Enter, Delete och Page Up
-  gäller noterna och pianot. En rad i Sounds listor behåller det när klicket var i listan, så att pilarna fortsätter därifrån. I Sound går fokus från en
-  meny dit det var (med musen: till sidan), aldrig till rubriken, om man inte kom dit med Tab (`leaveMenu`).
+  gäller noterna och pianot. En rad i Sounds listor behåller det när klicket var i listan, så att pilarna fortsätter därifrån.
 - **Många ljud:** Open file, drop och Generate utan ljud lägger till ett ljud, sist, i en egen flik; inget ersätts. Varje
   ljud har sin egen ångra-historik, markering och vy. Krysset tar ljudet ur listan (frågar vid osparat) och raderar
   aldrig en fil. Ett id används aldrig igen.
@@ -247,7 +248,8 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   bara markeringen räknas inte. Kajibas ruta frågar innan det lämnas (`KajibaLeave`, svitens regel).
 - **Projektrutan (`shared/project-ui.js`) behåller alla tangenter:** varje tangentlyssnare i app.js
   börjar med `inDialog(ev)`, annars tar Space och pilarna namnfältet (ett projektnamn med mellanslag
-  blev omöjligt att skriva). Filkommandona gör inget medan rutan är öppen.
+  blev omöjligt att skriva). Filkommandona gör inget medan rutan är öppen. Undantaget är F1, som öppnar hjälpen var man än är.
+  `tests/project.e2e.test.js` provar lägenas, flikarnas och filernas tangenter i rutan.
 - **Två paneler, inget som fälls** (John, 2026-11-17; ett dragspel provades och valdes bort). Vänster
   (`#edit`): Cut, Silence, Fade, Seamless loop, Length, Pitch. Höger (`#tools`): Export, Filter, Echo,
   Room, Crush, Mix in file. Varje verktyg är en `<section class="tool">`; Apply och Preview sitter på

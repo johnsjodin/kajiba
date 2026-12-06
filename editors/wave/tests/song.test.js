@@ -197,6 +197,31 @@ test('tracks: a new one has its own id, name and colour, and one that goes takes
   assert.throws(() => Song.addTrack(song, 'synth'), /can have 32 tracks/);
 });
 
+// An id that has gone (a drop after a delete, an undo in a drag) is not found: -1, which splice takes as the last one.
+test('moving something that is not there moves nothing, in every list', () => {
+  const song = example(), ids = (list) => list.map((one) => one.id);
+  assert.deepEqual(ids(Song.moveTrack(song, 99, 0).tracks), ids(song.tracks));
+  assert.deepEqual(ids(Song.movePattern(song, 99, 0).patterns), ids(song.patterns));
+  const { song: kit, id } = withKit(), pads = ids(Song.padsOf(Song.trackOf(kit, id)));
+  assert.deepEqual(ids(Song.padsOf(Song.trackOf(Song.movePad(kit, id, 9999, 0), id))), pads);
+  assert.deepEqual([Song.moved(['a', 'b', 'c'], -1, 0), Song.moved(['a', 'b', 'c'], 3, 0), Song.moved(['a', 'b', 'c'], 2, 0)], [['a', 'b', 'c'], ['a', 'b', 'c'], ['c', 'a', 'b']]);
+  // The very same list, since what has not changed in a song is the same object (undo and "unsaved" go by it).
+  const list = ['a', 'b', 'c'];
+  for (const from of [-1, 3, 7, NaN]) assert.equal(Song.moved(list, from, 0), list, String(from));
+});
+
+test('a track\'s name says its kind beside it, unless the name says it already', () => {
+  const said = (name, kind) => Song.nameWithKind({ name, kind });
+  assert.deepEqual([said('Bass', 'synth'), said('Synth', 'synth'), said('Synth 3', 'synth'), said('Sampler', 'sampler'), said('sampler 2', 'sampler')],
+    ['Bass (Synth)', 'Synth', 'Synth 3', 'Sampler', 'sampler 2']);
+  assert.deepEqual([said('Drums', 'drums'), said('Drum kit 2', 'drums'), said('Drums', 'synth'), said('Synthetic', 'synth'), said('Synth 2b', 'synth')],
+    ['Drums', 'Drum kit 2', 'Drums (Synth)', 'Synthetic (Synth)', 'Synth 2b (Synth)']);
+  // The first names a new track gets say it.
+  let song = example();
+  for (const kind of Object.keys(Song.KINDS)) ({ song } = Song.addTrack(song, kind));
+  assert.deepEqual(song.tracks.slice(-3).map(Song.nameWithKind), song.tracks.slice(-3).map((t) => t.name));
+});
+
 test('patterns: a new one, a copy that changes on its own, and one that goes leaves the order too', () => {
   let { song, id } = Song.addPattern(example(), 2, true);
   assert.deepEqual(song.patterns.map((p) => [p.id, p.name]), [[2, 'Pattern'], [id, 'Pattern 3'], [6, 'Pattern 2']]);

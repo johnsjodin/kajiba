@@ -57,6 +57,9 @@ function create() {
 // A part of a path that ends in a dot or a space ("x.", ".. "): Windows would
 // read it as another name, and Explorer cannot remove such a folder
 // (security review 2026-11-22). "." and ".." themselves are folded by resolve.
-const oddPart = (p) => p.split(/[\\/]/).slice(1).some((part) => part && part !== '.' && part !== '..' && /[. ]$/.test(part));
+// Nor a part with a colon or a control character after the drive: NTFS reads
+// "..::$INDEX_ALLOCATION" as "..", and Files.linkFree refuses only ".." itself
+// (security review 2026-12-06 (2)).
+const oddPart = (p) => p.split(/[\\/]/).slice(1).some((part) => part && part !== '.' && part !== '..' && (/[. ]$/.test(part) || /[:\u0000-\u001f]/.test(part)));
 
 module.exports = { create, DROPPABLE };

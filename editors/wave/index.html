@@ -43,7 +43,7 @@
         <button id="btn-note-settings" class="menu-item" data-mode="compose" data-key="Enter" title="The length, strength, slide and repeat of the chosen notes. A double-click on a note opens them too (Enter)" hidden>Note settings</button>
       </div>
     </details>
-    <details class="menu" name="menu" id="menu-generate" data-access="g" data-mode="edit">
+    <details class="menu" name="menu" id="menu-generate" data-access="g" data-focus="gen-wave" data-mode="edit">
       <summary title="Make a new sound from nothing: a beep, a sweep or noise (Alt+G)"><span class="ak">G</span>enerate</summary>
       <div class="menu-panel" data-apply="btn-generate-new" title="Makes a beep, a sweep or noise from nothing, for clicks, alarms and lasers.">
         <p class="group-label">Generate</p>
@@ -75,12 +75,12 @@
       <summary title="Mono or stereo, and which side is which. Always the whole file (Alt+C)"><span class="ak">C</span>hannels</summary>
       <div class="menu-panel" title="Mono is one channel, stereo is left and right. These change the whole file.">
         <p class="group-label">Channels</p>
-        <button id="btn-mono" title="Mix left and right into one channel. Halves the file size">Make mono</button>
-        <button id="btn-stereo" title="Give a mono sound a left and a right channel, both the same">Make stereo</button>
-        <button id="btn-swap" title="Left becomes right and right becomes left">Swap left and right</button>
+        <button id="btn-mono" class="menu-item" title="Mix left and right into one channel. Halves the file size">Make mono</button>
+        <button id="btn-stereo" class="menu-item" title="Give a mono sound a left and a right channel, both the same">Make stereo</button>
+        <button id="btn-swap" class="menu-item" title="Left becomes right and right becomes left">Swap left and right</button>
       </div>
     </details>
-    <details class="menu" name="menu" id="menu-split" data-access="s" data-mode="edit">
+    <details class="menu" name="menu" id="menu-split" data-access="s" data-focus="split-db" data-mode="edit">
       <summary title="Cut a recording with several sounds into one file per sound (Alt+S)"><span class="ak">S</span>plit</summary>
       <div class="menu-panel" data-apply="btn-split-find" title="For a file with several sounds and pauses between them: saves each sound as a file of its own.">
         <p class="group-label">Split at silence</p>
@@ -130,7 +130,7 @@
         <button id="btn-track-delete" class="menu-item" title="Remove the track and its notes in every pattern. The last track stays">Delete track</button>
       </div>
     </details>
-    <details class="menu" name="menu" id="menu-song" data-access="o" data-mode="compose" hidden>
+    <details class="menu" name="menu" id="menu-song" data-access="o" data-focus="song-beats" data-mode="compose" hidden>
       <summary title="The song's beats, and the delay of your headphones (Alt+O)">S<span class="ak">o</span>ng</summary>
       <div class="menu-panel">
         <p class="group-label">Song</p>
@@ -443,7 +443,6 @@
     <section class="list" title="One instrument each. The chosen one has the wide lane, and is the one you play.">
       <div class="tool-head">
         <h2>Tracks</h2>
-        <span class="ic ic-plus" title="Add a track"></span>
         <button id="btn-add-synth" class="ic-only ic-wave-sawtooth" title="Add a synth: every sound is calculated">Add synth</button>
         <button id="btn-add-sampler" class="ic-only ic-piano-keys" title="Add a sampler: it plays sounds from the project at any pitch">Add sampler</button>
         <button id="btn-add-drums" class="ic-only ic-metronome" title="Add a drum kit: ten drums to start with, and each can be a calculated sound or one from the project">Add drum kit</button>

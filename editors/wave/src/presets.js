@@ -172,7 +172,15 @@
     return said({ ...track.instrument, effects: track.effects || [] }) === said(instrument);
   }
 
-  const api = { MINE, SHAPES, ofWave, ofMine, ofFont, list, isShape, builtIn, saved, withSounds, soundNames, read, readText, load, isAs };
+  // The preset a track has. A kit with none has Wave's Starter kit while it is as that one: a new kit is (song.js and
+  // factory.js give it the same drums), and Sound says so (UX review 2026-12-06, L9: "Now: no preset" beside Starter kit).
+  // The preset a track has; every reader of it asks here. A kit with none began as Wave's Starter kit (song.js and factory.js
+  // give a new kit the same drums), so it has that one, and once it is changed it is "Starter kit, changed", as a loaded kit
+  // is (UX review 2026-12-06: "Now: no preset" beside Starter kit, and in the second round "no preset" after one change).
+  const STARTER_KIT = ofWave('Starter kit');
+  const presetIdOf = (track) => track.preset || (track.kind === 'drums' ? STARTER_KIT : '');
+
+  const api = { MINE, SHAPES, STARTER_KIT, ofWave, ofMine, ofFont, list, isShape, builtIn, saved, withSounds, soundNames, read, readText, load, isAs, presetIdOf };
   root.WavePresets = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

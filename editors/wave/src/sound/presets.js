@@ -111,7 +111,7 @@
       return;
     }
     const instrument = WavePresets.builtIn(kind, preset.id);
-    if (track().preset === preset.id && WavePresets.isAs(track(), instrument)) {
+    if (WavePresets.presetIdOf(track()) === preset.id && WavePresets.isAs(track(), instrument)) {
       already(preset.name);
       return;
     }
@@ -119,7 +119,7 @@
     // Going through the list with the arrows is one undo step, as long as one does not stop, and none when one comes back.
     tryChange('Load preset', (s, before) => WavePresets.load(before, where, preset.id, instrument), {}, 'preset ' + where);
     keepSoon();
-    if (track().preset === preset.id) setStatus('Loaded ' + preset.name);
+    if (WavePresets.presetIdOf(track()) === preset.id) setStatus('Loaded ' + preset.name);
   }
 
   // A preset that is on the disk, as what loadFrom() needs: open() gives { instrument, needed (the numbers of its sounds),
@@ -474,7 +474,7 @@
 
   // Whether the track is not as its preset any more. (Worked out once for each instrument.)
   let asked = null, answer = false;
-  const presetOf = ({ kind, preset }) => WavePresets.list(kind, mine[kind], '', font).find(({ id }) => id === preset) || null;
+  const presetOf = (one) => { const preset = WavePresets.presetIdOf(one); return WavePresets.list(one.kind, mine[one.kind], '', font).find(({ id }) => id === preset) || null; };
   function isChanged() {
     const one = track(), entry = presetOf(one), instrument = entry ? instrumentOf(one.kind, entry) : null;
     if (!instrument) return false;
@@ -494,7 +494,7 @@
       rows.push(preset);
       entries.set(preset.id, preset);
     }
-    const { preset: now } = track(), { track: where } = chosen(), changed = isChanged(), isShown = entries.has(now), isAnother = !last || last.where !== where || last.now !== now;
+    const now = WavePresets.presetIdOf(track()), { track: where } = chosen(), changed = isChanged(), isShown = entries.has(now), isAnother = !last || last.where !== where || last.now !== now;
     last = { where, now };
     showItems(list, rows, makeRow, (li, { id, name, group, mine: isMine, note }, i) => {
       const [pick, bin] = li.children;
@@ -511,7 +511,7 @@
     });
     const words = find.value.trim(), { activeElement: el } = document, row = list.querySelector('.chosen .pick');
     $('preset-none').hidden = found.length > 0;
-    write($('preset-none'), words ? `No preset matches "${words}"` : 'A sampler\'s presets here are recorded instruments: open a SoundFont or an SFZ folder in the Preset menu (Alt+R). Your own come here when you save them');
+    write($('preset-none'), words ? `No preset matches "${words}"` : 'A sampler\'s presets here are recorded instruments: open a SoundFont or an SFZ folder in the Preset menu (Alt+R). Your own come here when you save them.');
     write($('preset-found'), !words ? '' : found.length === 1 ? '1 preset' : (found.length || 'No') + ' presets');
     reveal(list, [kind, now, words].join());
     // Undo has gone to another one, and the arrows go on from there. (Not from what will be loaded in a moment.)
@@ -632,7 +632,7 @@
   function showShape(kind) {
     $('sound-shape-label').hidden = kind !== 'sampler';
     if (kind !== 'sampler') return;
-    const { preset } = track(), one = WavePresets.SHAPES.find(({ id }) => id === preset), changed = !!one && isChanged();
+    const preset = WavePresets.presetIdOf(track()), one = WavePresets.SHAPES.find(({ id }) => id === preset), changed = !!one && isChanged();
     write(unpicked, !one ? 'Choose a shape' : one.name + ', changed');
     shape.value = one && !changed ? one.id : '';
     shape.disabled = state.busy;

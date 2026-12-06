@@ -52,11 +52,65 @@ test('Wave: shortcuts and the view in the real app', async (t) => {
     await clickWave(200);
   });
 
+  // (A menu of commands: one that begins with a box has it ready, also for the mouse, as the menu test says.)
   await t.test('a menu heading clicked with the mouse gives the focus up, so Space plays', async () => {
-    await page.click('#menu-split > summary');
+    await page.click('#menu-channels > summary');
     await page.waitForTimeout(50);
     assert.equal((await now()).focus, 'BODY');
     await page.keyboard.press('Escape');
+    await page.click('#menu-split > summary');
+    await page.waitForFunction(() => document.activeElement.id === 'split-db');
+    await page.keyboard.press('Escape');
+    await clickWave(200);
+  });
+
+  // A menu one is done with leaves the keys where they were, so Space plays: after a command and after Escape, by keyboard
+  // and by mouse (UX review 2026-12-06, second round, L2: Channels and Generate left them on the heading).
+  await t.test('after a command or Escape in a menu the keys are where they were, and Space plays', async () => {
+    const plays = async (how) => {
+      assert.deepEqual([(await now()).focus, await page.evaluate(() => !!document.querySelector('details.menu[open]'))], ['BODY', false], how);
+      await page.keyboard.press('Space');
+      await page.waitForFunction(() => !!window.AudioEditor.state.playing);
+      await page.keyboard.press('Space');
+      await page.waitForFunction(() => !window.AudioEditor.state.playing);
+    };
+    // An edit is busy for a moment after its click, and gives the focus back to its button when it is done (if it can have it).
+    const steps = () => page.evaluate(() => window.AudioEditor.state.history.undo.length);
+    const edited = async (step, channels) => {
+      await page.waitForFunction(() => !window.AudioEditor.state.busy);
+      assert.deepEqual([await steps(), await page.evaluate(() => window.AudioEditor.state.doc.chs.length)], [step, channels]);
+    };
+    await clickWave(200);
+    const before = await steps();
+    await page.keyboard.press('Alt+C');
+    assert.equal((await now()).focus, 'btn-stereo', 'the first that can be used on a mono sound');
+    await page.keyboard.press('Enter');
+    await edited(before + 1, 2);
+    await plays('Channels, Enter');
+    await page.keyboard.press('Alt+C');
+    await page.focus('#btn-swap'); // a command that can still be used after it
+    await page.keyboard.press('Enter');
+    await edited(before + 2, 2);
+    await plays('Channels, Swap with Enter');
+    await page.keyboard.press('Alt+G');
+    await page.keyboard.press('Escape');
+    await plays('Generate, Escape');
+    await page.keyboard.press('Alt+F');
+    await page.keyboard.press('Escape');
+    await plays('File, Escape');
+    await page.click('#menu-channels > summary');
+    await page.click('#btn-swap');
+    await edited(before + 3, 2);
+    await plays('Channels, Swap with the mouse');
+    // Generate's own buttons close it in the same way.
+    await page.keyboard.press('Alt+G');
+    await page.focus('#btn-generate');
+    await page.keyboard.press('Enter');
+    await edited(before + 4, 2);
+    await plays('Generate, Insert at cursor');
+    for (let i = 0; i < 4; i++) await page.keyboard.press('Control+Z');
+    await edited(before, 1);
+    assert.equal((await now()).length, N);
     await clickWave(200);
   });
 

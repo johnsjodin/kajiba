@@ -9,7 +9,8 @@
 //   the menu before or after, and Escape closes it with the focus back on its
 //   heading. Only while the focus is on a heading or a command: a box in a menu
 //   keeps its own keys.
-// - A command (.menu-item) closes its menu once it is clicked.
+// - A command (.menu-item) closes its menu once it is clicked. After a command or Escape, an editor with a rule
+//   of its own for where the focus goes takes the "menuleave" event (Wave does).
 // - A menu with data-focus="<a box's id>" opens with the keyboard in that box and its text selected, so that one
 //   can type at once (Wave's names). Otherwise Alt and the letter would go to its first command, which there
 //   is one that deletes.
@@ -75,8 +76,9 @@
     function focusFirst(menu) {
       const box = menu.dataset.focus && doc.getElementById(menu.dataset.focus);
       if (!box || box.disabled) return false;
-      box.focus();
-      box.select();
+      // With its ring also after the mouse: a tick box shows it otherwise only for Tab (UX review 2026-12-06, M1).
+      box.focus(SEEN);
+      if (typeof box.select === 'function') box.select(); // (a drop-down has none)
       return true;
     }
 
@@ -119,7 +121,7 @@
           else { openOnly(null); heading(next).focus(); }
         });
       } else if (pressed === 'Escape' && entry.tagName === 'DETAILS' && entry.open) {
-        go(() => { entry.open = false; heading(entry).focus(); });
+        go(() => { entry.open = false; leave(entry, heading(entry)); });
       }
     }, true);
     win.addEventListener('keyup', (ev) => { if (ev.key === 'Alt') altDown(false); }, true);
@@ -150,8 +152,15 @@
       menu.open = false;
       const back = focusBefore && focusBefore.isConnected && !focusBefore.disabled ? focusBefore : heading(menu);
       focusBefore = null;
-      back.focus();
+      leave(menu, back);
     });
+
+    // Where the focus goes when a menu is left with Escape or a command: `fallback`, unless the editor has a rule of its own
+    // and takes the cancelable "menuleave" event on the menu (Wave: back where it was, so that Space plays; UX review
+    // 2026-12-06 (2), L1 and L2).
+    function leave(menu, fallback) {
+      if (menu.dispatchEvent(new win.Event('menuleave', { bubbles: true, cancelable: true }))) fallback.focus();
+    }
 
     // With a menu open, pointing at another heading opens it, as in a menu
     // bar; a click in the same movement must then not close it again (M2).

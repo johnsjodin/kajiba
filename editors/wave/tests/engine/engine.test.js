@@ -196,6 +196,21 @@ test('a changed score goes on from where it is: nothing is played twice or lost'
   assert.equal(starts(left, 500).length, 32);
 });
 
+// A new track's strip starts from nothing (reset() in setSong). Without it, its formant glided in from another vowel
+// (code review 2026-12-06: the line could be taken away and no test saw it; 24808 samples were then another).
+test('a track added while it plays is heard as when it was there from the start, also with a formant', () => {
+  for (const vowel of [0.6, 4]) {
+    const s = song([track(1), track(2, { formant: { mix: 1, vowel } })], { 1: [[0, 4, A3]], 2: [[1, 1, 64]] }), first = { ...s, tracks: s.tracks.slice(0, 1) };
+    const whole = played(s, 3).left, e = engineFor(first);
+    e.play();
+    const { left } = run(e, beats(3), { [Math.floor(BEAT / 128) - 2]: () => { e.setSong(s); e.setScore(scoreOf(s)); } });
+    let differ = 0;
+    for (let i = BEAT; i < left.length; i++) if (left[i] !== whole[i]) differ++;
+    assert.ok(peak(whole, BEAT) > 0.1, 'its note is heard');
+    assert.equal(differ, 0, 'vowel ' + vowel);
+  }
+});
+
 test('a new tempo while it plays goes on from where it is', () => {
   const s = song([track(1)], { 1: [0, 1, 2, 3].map((t) => [t, 0.05, 69]) });
   const e = engineFor(s);

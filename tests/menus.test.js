@@ -97,6 +97,33 @@ test('menubar: a click right after pointing opened a menu keeps it, a later one 
   assert.equal(Menus.sameMove(-1), false, 'a clock that went back is not the same movement');
 });
 
+// Alt and the letter go to the first thing in a menu: a box (data-focus, with its text chosen) or a command the arrows
+// go on from. Otherwise the keyboard stays on the heading (UX reviews 2026-12-05 and 2026-12-06: Song, Generate,
+// Channels and Split). Read from the pages, so that a new menu is never left out.
+test('a menu opens with the keyboard on its first box (data-focus) or on a command, in all three', () => {
+  const wrong = [];
+  let count = 0;
+  for (const editor of EDITORS) {
+    const html = bar(page(editor));
+    for (const [, attrs, inner] of html.matchAll(/<details\b([^>]*\bclass="menu"[^>]*)>([\s\S]*?)<\/details>/g)) {
+      const id = (/\bid="([^"]+)"/.exec(attrs) || [])[1], focus = (/\bdata-focus="([^"]+)"/.exec(attrs) || [])[1];
+      const first = /<(input|select|textarea|button)\b([^>]*)>/.exec(inner.slice(inner.indexOf('</summary>')));
+      if (!first) continue;
+      const firstId = (/\bid="([^"]+)"/.exec(first[2]) || [])[1];
+      if (first[1] === 'button' ? !/\bclass="[^"]*\bmenu-item\b/.test(first[2]) : focus !== firstId) {
+        wrong.push(editor + ' ' + id + (first[1] === 'button' ? ': its first button is no command (.menu-item)' : ': data-focus="' + firstId + '"'));
+      }
+      count++;
+    }
+  }
+  // Bloom's, which nothing is built in unasked (John): put to him 2026-12-06. Any other menu in Bloom is held to it. One that
+  // is put right turns this red: take its line away here.
+  const ASKED = ['bloom menu-image: data-focus="scale-w"', 'bloom menu-canvas: data-focus="add-left"', 'bloom menu-crop: data-focus="crop-x"',
+    'bloom menu-batch: its first button is no command (.menu-item)'];
+  assert.deepEqual(wrong, ASKED);
+  assert.ok(count > 15, 'it finds the menus: ' + count);
+});
+
 test('menubar: every editor closes a menu on a click outside it; Bloom keeps Crop for the picture', () => {
   for (const editor of ['cut', 'bloom', 'wave']) {
     const page = fs.readFileSync(path.join(__dirname, '..', 'editors', editor, 'index.html'), 'utf8');

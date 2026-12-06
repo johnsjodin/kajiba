@@ -60,21 +60,26 @@
   // Uses a slider. `keep` is what is done when it is let go. Once something else has ended what it did, the mouse does
   // no more with it until it comes up.
   let sliding = false;
+  // What lets go of the sliders the mouse holds, when it comes up anywhere. One listener for all of them, so that a slider
+  // whose lane head is made again leaves nothing on the window (code review 2026-12-06: four more each time).
+  const held = new Set();
+  const letGo = () => { for (const end of [...held]) end(); };
+  window.addEventListener('pointerup', letGo);
+  window.addEventListener('pointercancel', letGo);
   function onSlide(box, use, keep = keepChange) {
     let began = null;
-    box.addEventListener('pointerdown', () => { began = era; sliding = true; });
+    const end = () => {
+      held.delete(end);
+      if (began !== null) keep();
+      began = null;
+      sliding = false;
+    };
+    box.addEventListener('pointerdown', () => { began = era; sliding = true; held.add(end); });
     box.addEventListener('input', () => {
       if (began === null || began === era) use();
       else App.showCompose(); // it shows what the value is
     });
     box.addEventListener('change', keep);
-    const end = () => {
-      if (began !== null) keep();
-      began = null;
-      sliding = false;
-    };
-    window.addEventListener('pointerup', end);
-    window.addEventListener('pointercancel', end);
   }
 
   // Takes back what a slider has done since the mouse took it. Gives whether it had.
@@ -95,6 +100,9 @@
     App.sendSong();
     App.showCompose();
   }
+
+  // The cursor goes along with a drag, which is not kept yet (mouse.js): nothing ends, and nothing is played or shown.
+  function goAlong(change) { state.work.at = WaveCompose.settle(song(), at(), change); }
 
   // Goes somewhere in the song: any of what is in `at` (compose.js). What is going
   // on ends before one is in another pattern or on another track, and only then.
@@ -237,5 +245,5 @@
     return true;
   }
 
-  Object.assign(App, { song, at, step, pattern, track, length, isKit, newNotes, notes, drawnNotes, keyName, counted, followSound, markSong, visit, changeSong, tryChange, keepChange, keepSoon, dropChange, dropSlide, changeNotes, tryNotes, nudgeNotes, finish, isHeld, onSlide, moveSong });
+  Object.assign(App, { song, at, step, pattern, track, length, isKit, newNotes, notes, drawnNotes, keyName, counted, followSound, markSong, goAlong, visit, changeSong, tryChange, keepChange, keepSoon, dropChange, dropSlide, changeNotes, tryNotes, nudgeNotes, finish, isHeld, onSlide, moveSong });
 })();

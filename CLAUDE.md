@@ -40,7 +40,8 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   i alla editorer (John, 2026-11-23). Ett klick utanför stänger (`data-dismiss="outside"` i alla tre); en
   meny med `data-stay-for="<väljare>"` står kvar för klick där (Blooms Crop för bilden). Pekar man på en
   annan rubrik öppnas den; ett klick i samma rörelse (under en halv sekund, `sameMove`) håller den öppen,
-  ett senare klick stänger. `tests/menubar.e2e.test.js`.
+  ett senare klick stänger. Efter Escape eller ett kommando går fokus till rubriken eller dit det var, utom när
+  editorn har en egen regel och tar händelsen `menuleave` (Wave). `tests/menubar.e2e.test.js`.
 - **Hjälpen** öppnas i ett fönster per editor (`main/main.js`, `helpOf` i `paths.js`); F1 igen
   visar samma fönster, och ett hjälpfönster går aldrig vidare till en editor.
 - `tests/`: appens egna tester; `*.e2e.test.js` startar den riktiga appen under Playwright

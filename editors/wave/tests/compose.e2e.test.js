@@ -42,6 +42,7 @@ test('Compose in the real app', async (t) => {
 
   await t.test('Count-in and Quantize are in the Recording menu: Alt+D goes to Count-in, and a click on one leaves the menu open', async () => {
     const shown = async () => [await page.evaluate(() => ['count-in', 'quantize'].map((id) => document.getElementById(id).checked).concat(document.getElementById('menu-recording').open)), (await now()).focus];
+    const was = (await now()).focus;
     await page.keyboard.press('Alt+D');
     assert.deepEqual(await shown(), [[true, true, true], 'count-in']);
     await page.keyboard.press('Space');
@@ -50,7 +51,9 @@ test('Compose in the real app', async (t) => {
     assert.deepEqual(await shown(), [[false, false, true], 'quantize']);
     assert.equal((await now()).playing, false, 'Space was for the boxes');
     await page.keyboard.press('Escape');
-    assert.deepEqual(await shown(), [[false, false, false], 'SUMMARY']);
+    // Back where it was, as in Sound: on the heading, Space opened the menu again (UX review 2026-12-06, L4).
+    assert.notEqual(was, 'SUMMARY');
+    assert.deepEqual(await shown(), [[false, false, false], was]);
     await page.click('#menu-recording > summary');
     await page.click('#count-in');
     await page.click('#menu-recording label:has(#quantize)');
@@ -740,15 +743,27 @@ test('Compose in the real app', async (t) => {
     await page.click('#btn-pattern-add');
     await page.mouse.click(700, 500); // the mouse was used last
     await page.keyboard.press('Control+Z');
+    const was = (await now()).focus;
+    assert.notEqual(was, 'SUMMARY');
     await page.keyboard.press('Alt+P');
     assert.deepEqual([(await now()).focus, await page.evaluate(() => getSelection().toString())], ['pattern-name', 'Pattern 2']);
     await page.keyboard.press('Enter');
     let s = await now();
-    assert.deepEqual([s.patterns, s.focus], [['Pattern', 'Pattern 2'], 'SUMMARY'], 'nothing was deleted, and the keyboard is where it was');
+    // Not on the heading, where Space opened the menu again (UX review 2026-12-06, L4).
+    assert.deepEqual([s.patterns, s.focus], [['Pattern', 'Pattern 2'], was], 'nothing was deleted, and the keyboard is back where it was');
+    await page.keyboard.press('Space');
+    assert.equal((await now()).playing, true, 'Space plays after Alt and the letter too');
+    await page.keyboard.press('Space');
+    assert.equal((await now()).playing, false);
     await page.keyboard.press('Alt+F');
     const ring = () => page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle);
     assert.deepEqual([(await now()).focus, await ring()], ['btn-open', 'solid']);
     await page.keyboard.press('Escape');
+    // A menu of commands too: the menu bar's Escape put it on the heading (UX review 2026-12-06, second round, L1).
+    assert.equal((await now()).focus, was, 'File and Escape');
+    await page.keyboard.press('Space');
+    assert.equal((await now()).playing, true, 'Space plays after File and Escape');
+    await page.keyboard.press('Space');
     for (const end of ['Enter', 'Escape']) {
       await page.click('#menu-pattern > summary');
       await page.waitForFunction(() => document.activeElement.id === 'pattern-name');
@@ -1013,6 +1028,28 @@ test('Compose in the real app', async (t) => {
     await page.waitForFunction(() => window.WaveApp.at().tick < 2000);
     await page.keyboard.press('Space');
     assert.equal((await now()).playing, false);
+  });
+
+  // Each slider in a lane head put two listeners on the window that stayed when the head went, and kept it alive (code
+  // review 2026-12-06, 3.8). store.js has one pair for all of them now.
+  await t.test('lanes that come and go leave no listeners on the window', async () => {
+    await fresh();
+    await page.evaluate(() => {
+      const { addEventListener: add, removeEventListener: remove } = window;
+      window.listening = 0;
+      window.addEventListener = function (type, ...rest) { if (type.startsWith('pointer')) window.listening++; return add.call(window, type, ...rest); };
+      window.removeEventListener = function (type, ...rest) { if (type.startsWith('pointer')) window.listening--; return remove.call(window, type, ...rest); };
+    });
+    const sliders = () => page.locator('.lane-head input.thin').count(), first = await sliders();
+    for (let i = 0; i < 3; i++) {
+      await page.click('#btn-add-synth');
+      await now();
+      assert.ok(await sliders() > first, 'a lane came, with its sliders');
+      await page.keyboard.press('Control+Z');
+      await now();
+    }
+    const left = await page.evaluate(() => { delete window.addEventListener; delete window.removeEventListener; return window.listening; });
+    assert.deepEqual([await sliders(), left], [first, 0]);
   });
 
   await t.test('mute, solo and the sliders of a lane, and a click on a narrow lane makes it the wide one', async () => {

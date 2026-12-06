@@ -6,7 +6,7 @@
 
   const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
   const { MOST, soundOf } = need('EngineSong', './engine/song.js');
-  const { newId, changeTrack, trackOf } = need('WaveSong', './song.js');
+  const { newId, changeTrack, trackOf, moved } = need('WaveSong', './song.js');
   const { pruned } = need('WaveAutomation', './automation.js');
   const { textOf } = need('WaveKnobs', './knobs.js');
 
@@ -159,12 +159,7 @@
 
   // Moves one to another place. It stays the same one, so its curves do too.
   function move(song, strip, id, to) {
-    return changeEffects(song, strip, (list) => {
-      const from = list.findIndex((one) => one.id === id), out = list.slice();
-      if (from < 0) return list;
-      out.splice(Math.max(0, Math.min(out.length - 1, to)), 0, ...out.splice(from, 1));
-      return out;
-    });
+    return changeEffects(song, strip, (list) => moved(list, list.findIndex((one) => one.id === id), to));
   }
 
   // Turns one on or off. One that is off is as if it were not there.
