@@ -86,6 +86,22 @@ test('Rename: what is typed is the name, a file\'s name, and the extension stays
   }
 });
 
+// Exports are named after the stem, so coin.wav and coin.mp3 would both be coin.ogg (code review 2026-12-06).
+test('Rename: a name whose exports another sound has gets a number, also with another extension', () => {
+  assert.deepEqual(P.unclashed('coin.wav', ['laugh.wav']), { name: 'coin.wav', clash: '' });
+  assert.deepEqual(P.unclashed('coin.wav', ['COIN.mp3']), { name: 'coin_2.wav', clash: 'COIN.mp3' }, 'both would be coin.ogg');
+  assert.deepEqual(P.unclashed('coin.wav', ['coin.wav', 'coin_2.ogg']), { name: 'coin_3.wav', clash: 'coin.wav' });
+  assert.deepEqual(P.unclashed('step_2.wav', ['step.wav', 'step_2.ogg']), { name: 'step_3.wav', clash: 'step_2.ogg' }, 'numbered on from step');
+  assert.deepEqual(P.unclashed('step_04.wav', ['step_04.mp3']), { name: 'step_04_2.wav', clash: 'step_04.mp3' }, 'with no step, step_04 is a name of its own');
+  // However long the name or wherever its dot, the number is part of what its exports are called, and there is one.
+  const long = 'x'.repeat(100) + '.wav';
+  assert.equal(P.unclashed(long, [long, 'x'.repeat(98) + '_2.mp3']).name, 'x'.repeat(98) + '_3.wav');
+  for (const [wanted, others] of [['Vol. 2', ['Vol.wav']], ['a.b', ['a.c', 'a_2']], [long, [long]]]) {
+    const { name } = P.unclashed(wanted, others);
+    assert.ok(others.every((one) => P.stem(one).toLowerCase() !== P.stem(name).toLowerCase()), wanted + ' became ' + name);
+  }
+});
+
 test('what exporting every sound says', () => {
   assert.equal(P.exportedText({ count: 1, kind: 'ogg', where: 'C:\\game' }), 'Exported 1 sound as OGG in C:\\game.');
   assert.equal(P.exportedText({ count: 3, kind: 'wav', where: 'the project A', numbered: 1, left: 2 }),

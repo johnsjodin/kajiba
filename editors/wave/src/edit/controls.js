@@ -9,20 +9,31 @@
   const DROP_HINT = $('drop-hint').textContent;
   const OGG_TITLE = $('btn-export-ogg').title;
 
-  // The readout's Loudness of each doc, measured once: a doc is never changed (dsp.js). updateUi runs often, so a
-  // long sound is measured after the page is painted (ten minutes of stereo take about a third of a second).
+  // The readout's Loudness of each doc, measured once: a doc is never changed (dsp.js). A short sound is measured at
+  // once. A longer one is measured a piece at a time between frames, and only while it is shown: ten minutes of stereo
+  // take about a third of a second, and the largest sound Wave holds about two (6.8 ns a sample in node, 2026-12-06).
   const loudness = new WeakMap();
-  const AT_ONCE = 2e6; // samples of all channels together, a few milliseconds
+  const AT_ONCE = 2e6; // samples of all channels together, about 14 ms
+  const PIECE = 5e5; // the same in one piece, about 3 ms
+  let measured = null; // the doc that is being measured a piece at a time
   function showLoudness(doc) {
     const out = $('ro-loudness');
     if (!doc) { out.textContent = '-'; return; }
     if (!loudness.has(doc) && doc.chs.length * doc.chs[0].length <= AT_ONCE) loudness.set(doc, WaveLoudness.integrated(doc.chs, doc.sr));
     if (loudness.has(doc)) { out.textContent = WaveLoudness.say(loudness.get(doc)); return; }
     out.textContent = 'measuring...';
-    setTimeout(() => {
-      if (!loudness.has(doc)) loudness.set(doc, WaveLoudness.integrated(doc.chs, doc.sr));
-      if (state.doc === doc) out.textContent = WaveLoudness.say(loudness.get(doc));
-    }, 30);
+    if (measured === doc) return;
+    measured = doc;
+    const work = WaveLoudness.measuring(doc.chs, doc.sr), count = Math.max(1, Math.floor(PIECE / doc.chs.length));
+    const next = () => {
+      if (measured !== doc) return; // another sound is being measured now
+      if (state.doc !== doc) { measured = null; return; } // it is measured again if it is shown again
+      if (!work.step(count)) { setTimeout(next, 0); return; }
+      measured = null;
+      loudness.set(doc, work.result());
+      out.textContent = WaveLoudness.say(loudness.get(doc));
+    };
+    setTimeout(next, 30);
   }
 
   // What Export can be of (#export-what): its selection only while there is one, and every sound while one of them

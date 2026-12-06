@@ -23,6 +23,8 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   styckenas huvuden och bara tar okomprimerat ljud, eftersom platsen den räknar ut annars inte stämmer).
 - `src/loudness.js` (`WaveLoudness`): hur starkt ett ljud låter (LUFS enligt BS.1770-4, K-viktning för varje frekvens,
   mätt mot FFmpegs ebur128 i `tests/loudness.test.js`) och vad Normalize gör (`normalizing`: dB topp eller LUFS, nekar det som skulle klippa).
+  Under `LOWEST_RATE` (8000 Hz) ger den `null`: hyllan vid 1,7 kHz håller inte under 3364 Hz. `measuring` mäter i bitar;
+  sidans Loudness mäter ett långt ljud så, mellan bildrutorna, och bara medan det visas (`showLoudness` i `edit/controls.js`).
 - `src/mp3.js`: vad MP3-kodaren får (högst två kanaler, en frekvens en MP3 kan ha, annars 44100) och i
   vilka bitar (1152 sampel). Kodaren skickas in (`lamejs.Mp3Encoder` i sidan, en attrapp i testet).
 - `src/sel.js`: markör och markering (ankare, rörlig ände, pilar, Shift+klick), `range` (markeringen
@@ -326,6 +328,7 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   mapp med `writeNew`). OGG görs av FFmpeg (`kajiba.media.toOgg`); webbläsarens avkodare läser tillbaka den 144 sampel för kort i
   slutet (mätt i `tests/project.e2e.test.js`), men filens sista sida säger exakt längd.
 - **Rename** skriver i en ruta i fliken (`startRename` i `tabs.js`): namnet utan ändelsen, som står kvar (`WaveProject.renamed`).
+  Krockar exportnamnet (stammen) med ett annat ljuds, också med en annan ändelse, får det en siffra (`WaveProject.unclashed`).
   En fil- eller lägestangent tar ett halvskrivet namn först (`endRename`). Inget ångra-steg; i ett projekt är det osparat (`mark`).
 - **Kopiera och klistra in i Edit** (`state.clip`, `tools.js`): en kopia av samplen, till vilket ljud som helst (`FX.conform`).
   Paste ger `moves` som Delete och Insert, Paste as mix inga.

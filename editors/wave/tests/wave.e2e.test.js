@@ -414,12 +414,41 @@ test('Wave: shortcuts and the view in the real app', async (t) => {
     await page.click('#btn-normalize');
     await page.waitForFunction(() => /failed/.test(document.getElementById('status').textContent));
     assert.equal(await status(), 'Normalize to -6 dB peak failed: there is nothing but silence here.');
+    // A long one is measured a piece at a time after the page is drawn, and only while it is shown: one that is left
+    // at once is not measured at all (code review 2026-12-06), so the page does not stand still for it.
     const shown = await page.evaluate(() => {
-      window.AudioEditor.setDoc([Float32Array.from({ length: 3e6 }, (_, i) => 0.1 * Math.sin(i / 7))], 44100, 'long.wav');
+      const { AudioEditor, WaveLoudness } = window;
+      const real = (window.realMeasuring = WaveLoudness.measuring);
+      window.steps = {};
+      WaveLoudness.measuring = (chs, sr) => {
+        const work = real(chs, sr), key = chs[0].length;
+        window.steps[key] = 0;
+        return { step: (count) => { window.steps[key]++; return work.step(count); }, result: work.result };
+      };
+      const tone = (n) => Float32Array.from({ length: n }, (_, i) => 0.1 * Math.sin(i / 7));
+      AudioEditor.setDoc([tone(3e6)], 44100, 'left.wav');
+      AudioEditor.setDoc([tone(3e6 + 1)], 44100, 'long.wav');
       return document.getElementById('ro-loudness').textContent;
     });
     assert.equal(shown, 'measuring...');
     await page.waitForFunction(() => /LUFS$/.test(document.getElementById('ro-loudness').textContent));
+    const measured = await page.evaluate(() => {
+      const { AudioEditor, WaveLoudness } = window;
+      WaveLoudness.measuring = window.realMeasuring;
+      return { steps: window.steps, shown: document.getElementById('ro-loudness').textContent, whole: WaveLoudness.say(WaveLoudness.integrated(AudioEditor.state.doc.chs, 44100)) };
+    });
+    assert.equal(measured.steps[3e6], 0, 'the one left is not measured');
+    assert.ok(measured.steps[3e6 + 1] > 1, measured.steps[3e6 + 1] + ' pieces');
+    assert.equal(measured.shown, measured.whole);
+    // Under 8000 Hz there is none (tests/loudness.test.js), and Normalize to LUFS says why.
+    await page.evaluate(() => window.AudioEditor.setDoc([Float32Array.from({ length: 6000 }, (_, i) => 0.3 * Math.sin(i / 3))], 6000, 'phone.wav'));
+    assert.equal(await level(), 'not under 8 kHz');
+    await page.selectOption('#norm-unit', 'lufs');
+    await page.fill('#norm-target', '-16');
+    await page.click('#btn-normalize');
+    await page.waitForFunction(() => /LUFS failed/.test(document.getElementById('status').textContent));
+    assert.equal(await status(), 'Normalize to -16 LUFS failed: how loud it sounds is not measured under 8000 Hz, and this sound is 6000 Hz.');
+    await page.selectOption('#norm-unit', 'peak');
     await page.click('.sound-tab [role="tab"] >> text=/tone\\.wav/');
   });
 

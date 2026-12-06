@@ -376,6 +376,26 @@ test('conform changes rate and channels to fit', () => {
   assert.strictEqual(same[0].length, other[0].length);
 });
 
+// Paste and Mix in file check the size of the result only, so nothing on the way may be larger than the clip or the
+// result: a minute at 768 kHz in mono doubled to 32 channels before it was made 3 kHz was 5.8 GB (security review
+// 2026-12-06). So the rate is changed first when there are to be more channels, and the channels first when fewer.
+test('conform changes first what makes the clip smaller', () => {
+  const DSP = require('../src/dsp.js');
+  const real = DSP.resample, given = [];
+  DSP.resample = (chs, n) => { given.push(chs.length); return real(chs, n); };
+  try {
+    const mono = [sine(440, 0.1, 0.5, 96000)];
+    const up = FX.conform(mono, 96000, 8, 8000);
+    const down = FX.conform([mono[0], mono[0], mono[0]], 96000, 1, 8000);
+    assert.deepStrictEqual(given, [1, 1], 'the rate of one channel, each time');
+    assert.deepStrictEqual([up.length, up[0].length, down.length, down[0].length], [8, 800, 1, 800]);
+    assert.ok(up.every((ch) => ch.every((x, i) => x === up[0][i])), 'eight equal channels');
+    assert.strictEqual(new Set(up).size, 8, 'each its own');
+  } finally {
+    DSP.resample = real;
+  }
+});
+
 test('spliceWithTail replaces the range and lays the tail over what follows', () => {
   const a = Float32Array.from([1, 1, 1, 1, 1, 1]);
   const fx = Float32Array.from([5, 5, 0.5, 0.25]); // two samples of result, two of tail
@@ -655,6 +675,11 @@ test('mixedLength is the length mixIn gives after conform', () => {
   for (const [at, rate] of [[0, SR], [900, SR], [1000, SR], [500, 22050], [990, 88200]]) {
     const out = FX.mixIn(a, at, FX.conform(other, rate, 1, SR), 1);
     assert.strictEqual(FX.mixedLength(1000, at, 300, rate, SR), out[0].length, 'at ' + at + ', rate ' + rate);
+  }
+  // A clip of a sample or two made so much slower that it would round to none: conform keeps one sample, and Paste
+  // takes its selection and the song's places from mixedLength (code review 2026-12-06).
+  for (const [n, rate] of [[1, 6 * SR], [2, 8 * SR], [3, 4 * SR], [0, 6 * SR]]) {
+    assert.strictEqual(FX.mixedLength(0, 0, n, rate, SR), FX.conform([new Float32Array(n).fill(0.5)], rate, 2, SR)[0].length, n + ' samples at ' + rate);
   }
   // A crafted header: a long file at a very low rate into a very high one.
   assert.ok(FX.tooLarge(FX.mixedLength(1000, 0, 44100 * 3600, 8000, 768000), 32));

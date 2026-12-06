@@ -54,7 +54,37 @@ test('a sound shorter than a block has a loudness too, and silence has none', ()
   assert.equal(L.integrated([Float32Array.from({ length: sr }, () => 1e-5)], sr), L.SILENT, 'below -70 is nothing');
   assert.equal(L.integrated([], sr), L.SILENT);
   assert.equal(L.integrated([new Float32Array(0)], sr), L.SILENT);
-  assert.equal(L.integrated([click], 0), L.SILENT);
+});
+
+// The K-weighting's shelf at 1.7 kHz needs room under half the rate: under 3364 Hz the filter does not hold (3300 Hz
+// read as silent, or as +2393 LUFS, and Normalize then made the sound silent; security review 2026-12-06). Measured
+// against the same tone at 48 kHz: 0.22 dB apart at 8000 Hz, 0.30 at 6000, 0.56 at 3400 (scratch lufs-low-rate.js).
+test('a sound under 8000 Hz has no loudness, and Normalize to LUFS says why', () => {
+  const at = (sr) => L.integrated([sine(sr, 5, 440, 0.5)], sr);
+  near(at(8000), at(48000), 0.25, 'at 8000 Hz');
+  const tone = sine(8000, 5, 440, 0.5);
+  for (const sr of [7999, 6000, 3300, 3000, 0, NaN]) assert.equal(L.integrated([tone], sr), null, sr + ' Hz');
+  assert.equal(L.say(null), 'not under 8 kHz');
+  assert.equal(L.normalizing([tone], 3300, -23, 'lufs').why, 'how loud it sounds is not measured under 8000 Hz, and this sound is 3300 Hz');
+  near(20 * Math.log10(L.peakOf([tone]) * L.normalizing([tone], 3300, -1, 'peak').factor), -1, 1e-9, 'a peak is a peak at any rate');
+});
+
+// The page measures a long sound a piece at a time between frames (edit/controls.js).
+test('measured a piece at a time, the loudness is the same to the last bit', () => {
+  const sr = 44100, tone = sine(sr, 3, 440, 0.3), withPause = new Float32Array(5 * sr);
+  withPause.set(tone);
+  for (const chs of [[withPause, withPause.map((x) => x / 2)], [sine(sr, 0.05, 1000, 0.5)], [new Float32Array(sr)], [new Float32Array(0)]]) {
+    const whole = L.integrated(chs, sr), n = chs[0].length;
+    for (const count of [1, 999, 4410, 44100, Infinity]) {
+      const work = L.measuring(chs, sr);
+      let steps = 1;
+      while (!work.step(count)) steps++;
+      assert.equal(work.result(), whole, n + ' samples in pieces of ' + count);
+      assert.equal(steps, Math.max(1, Math.ceil(n / count)), 'in so many steps');
+    }
+  }
+  const low = L.measuring([tone], 4000);
+  assert.deepEqual([low.step(1), low.result()], [true, null], 'under 8000 Hz at once');
 });
 
 test('a sample that is not a number is silence, and nothing is changed', () => {

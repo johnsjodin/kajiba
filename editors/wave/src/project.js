@@ -115,6 +115,24 @@
     return name ? name + ext : '';
   }
 
+  // The name Rename gives: `wanted`, or with a number when another sound's exports would have its name, also with
+  // another extension (coin.wav and coin.mp3 would both be coin.ogg): coin_2.wav, numbered as a copy is (sounds.js
+  // freeName). The number goes where the stem ends, so that each number is another export name. { name, clash }: clash
+  // is the other sound's name, or ''.
+  function unclashed(wanted, others) {
+    const key = (name) => stem(name).toLowerCase();
+    const taken = new Map(others.map((one) => [key(one), one]));
+    const clash = taken.get(key(wanted));
+    if (clash === undefined) return { name: wanted, clash: '' };
+    const [, base, ext = ''] = /^(.*?)(\.[^.]+)?$/s.exec(wanted);
+    const bare = base.replace(/_\d+$/, '');
+    const from = taken.has(key(bare + ext)) ? bare : base;
+    for (let n = 2; ; n++) {
+      const name = fileName(from, 99 - String(n).length) + '_' + n + ext;
+      if (!taken.has(key(name))) return { name, clash };
+    }
+  }
+
   // What exporting every sound says: how many, where, how many names were taken (and got a number), and how
   // many sounds were left out because their files are missing.
   function exportedText({ count, kind, where, numbered = 0, left = 0 }) {
@@ -319,7 +337,7 @@
   // Whether to ask before replacing a project's sound is the suite's rule: Session.asksBeforeReplace.
   const api = {
     VERSION, BROWSER_AUDIO, FFMPEG_AUDIO, VIDEO,
-    ext, isVideo, steps, filters, openError, stem, fileName, exportName, exportedText, nameParts, renamed, editName, editNames, replacesSong, songFate, songName, record, read, toCheck, checked, beforeSave, fileState, plan, fate, savedText, openedText, fewSentences, clashes,
+    ext, isVideo, steps, filters, openError, stem, fileName, exportName, exportedText, nameParts, renamed, unclashed, editName, editNames, replacesSong, songFate, songName, record, read, toCheck, checked, beforeSave, fileState, plan, fate, savedText, openedText, fewSentences, clashes,
   };
   root.WaveProject = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

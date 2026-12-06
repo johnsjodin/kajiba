@@ -198,12 +198,12 @@
     const others = state.work.sounds.filter((one) => one !== sound).map((one) => one.name);
     const wanted = WaveProject.renamed(sound.name, typed);
     if (!wanted) { setStatus('A sound needs a name: ' + sound.name + ' kept its own.', true); return; }
-    const name = WaveSounds.freeName(wanted, others);
+    const { name, clash } = WaveProject.unclashed(wanted, others);
     if (name === sound.name) return;
     const old = sound.name;
     sound.name = name;
     App.workChanged();
-    setStatus('Renamed ' + old + ' to ' + name + (name === wanted ? '' : ', since another sound is called ' + wanted) + '. Its exports are called ' + WaveProject.exportName(name, 'wav', sound.source) + ' and so on.');
+    setStatus('Renamed ' + old + ' to ' + name + (clash ? ', since another sound is called ' + clash : '') + '. Its exports are called ' + WaveProject.exportName(name, 'wav', sound.source) + ' and so on.');
     App.updateUi();
   }
 
