@@ -122,6 +122,9 @@ har bara det som är dess eget.
 - **Ett mindre fönster ritar sidorna mindre** (`main/fit.js`; John, 2026-12-06: "Ja, rita mindre"): zoomen är
   `min(1, bredd / 1707, höjd / 889)`, sidan i Johns maximerade fönster, och aldrig större. Varje sida har alltså alltid Johns yta,
   och layouten provas bara där. Chromium har en zoom per ursprung, så hjälpfönstren (också `kajiba://app`) ritas som huvudfönstret.
+- **En canvas i skärmens pixlar rensas och fylls hel i sina egna pixlar** (`setTransform(1, 0, 0, 1, 0, 0)`, `clearRect(0, 0,
+  canvas.width, canvas.height)`, sedan skalan igen). Med zoom är dess CSS-storlek gånger skärmens skala sällan ett heltal, och en
+  rensning i CSS-px lämnar sista raden halvt kvar, så att en rörlig linje drar spår. `tests/canvas.e2e.test.js` hittar varje sådan själv.
 - **Ett exempel i hjälpen provas i appen klick för klick** innan det skrivs (2026-11-29: Composes exempel gick inte att bygga).
 - **En knapp som sparar eller tar bort gör `busy` till falskt först när listan är läst om**, annars gör ett andra Enter det en gång till.
 - **En meny som börjar med en ruta** får `data-focus="<rutans id>"`: rutan får fokus med texten markerad. Annars går Alt+bokstav till
