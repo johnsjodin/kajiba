@@ -64,7 +64,7 @@
     return out;
   }
 
-  const ROOT_LINE = 2; // px: the line at each note of the scale's key, wider than the one at each C
+  const ROOT_LINE = 2; // px: the line at each note of the scale's key in the wide lane, wider than the one at each C
   function drawLane(lane, top, bottom) {
     if (lane.kit) {
       // Every other column is darker.
@@ -90,8 +90,11 @@
     }
     g.fillStyle = colour('grid-octave');
     for (const key of lane.keys) if (key.key % 12 === 0 && key.key !== lane.low) g.fillRect(Math.round(lane.x + key.x), top, 1, bottom - top);
-    g.fillStyle = colour('grid-root');
-    lane.keys.forEach((key, i) => { if (WaveScale.isRoot(s, key.key) && key.key !== lane.low) g.fillRect(Math.round(lane.x + WaveLanes.ownX(lane.keys, i)), top, ROOT_LINE, bottom - top); });
+    // In a narrow lane the key's line is as thin as a bar's, in its grey: wider, it read as the edge between two lanes (UX review
+    // 2026-12-06-7, L3; John chose it from docs/mockups/grid-narrow-line.html).
+    const [rootColour, rootWidth] = lane.wide ? ['grid-root', ROOT_LINE] : ['grid-bar', 1];
+    g.fillStyle = colour(rootColour);
+    lane.keys.forEach((key, i) => { if (WaveScale.isRoot(s, key.key) && key.key !== lane.low) g.fillRect(Math.round(lane.x + WaveLanes.ownX(lane.keys, i)), top, rootWidth, bottom - top); });
   }
 
   // How solid a note is shows its strength. The line across one that slides goes the way it slides, and

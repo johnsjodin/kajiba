@@ -32,9 +32,9 @@ test('Key and Scale in the real app', async (t) => {
       if (Object.keys(all).length !== list.length) throw new Error('two of these have one colour, so a pixel cannot be named: ' + list);
       return all;
     };
-    const inGrid = table(['stage', 'grid-black', 'grid-in', 'grid-row', 'grid-row-in', 'grid-octave', 'grid-root']);
+    const inGrid = table(['stage', 'grid-black', 'grid-in', 'grid-row', 'grid-row-in', 'grid-octave', 'grid-root', 'grid-bar']);
     const onKeys = table(['key-white', 'key-white-out', 'key-black', 'key-black-out', 'on-key-white', 'on-key-white-out']);
-    const named = (colour) => ((['column', 'row', 'line'].includes(at) ? inGrid : onKeys)[colour] || colour);
+    const named = (colour) => ((['column', 'row', 'line', 'beside'].includes(at) ? inGrid : onKeys)[colour] || colour);
     const lane = laneAt === null ? App.wideLane() : App.lanes()[laneAt];
     const keyIn = (one, k) => one.keys.find((key) => key.key === k);
     const piano = (id, one, k, height) => {
@@ -47,10 +47,11 @@ test('Key and Scale in the real app', async (t) => {
       if (at === 'column') { const key = keyIn(lane, k); return named(hex('grid', lane.x + key.x + key.width / 2, y)); }
       // The line across, below the first row, in the key's column.
       if (at === 'row') { const key = keyIn(lane, k), line = App.rowsInView().find((one) => one.what === 'row' && one.tick > 0); return named(hex('grid', lane.x + key.x + key.width / 2, line.y + 0.5)); }
-      // A line where the key's own part of the lane begins (a white key's after the black one over its edge), or none.
-      if (at === 'line') {
-        const i = lane.keys.findIndex((key) => key.key === k), colour = named(hex('grid', Math.round(lane.x + WaveLanes.ownX(lane.keys, i)) + 0.5, y));
-        return colour === 'grid-root' || colour === 'grid-octave' ? colour : 'none';
+      // A line where the key's own part of the lane begins (a white key's after the black one over its edge), or none; or what is
+      // a pixel to the right of where it begins, which is the line still when it is 2 px wide.
+      if (at === 'line' || at === 'beside') {
+        const i = lane.keys.findIndex((key) => key.key === k), colour = named(hex('grid', Math.round(lane.x + WaveLanes.ownX(lane.keys, i)) + (at === 'line' ? 0.5 : 1.5), y));
+        return at === 'beside' || ['grid-root', 'grid-octave', 'grid-bar'].includes(colour) ? colour : 'none';
       }
       if (at === 'foot') { const key = keyIn(lane, k), box = document.getElementById('keyboard'); return named(hex('keyboard', lane.x + key.x + key.width / 2, box.clientHeight - 0.7)); }
       if (at === 'piano') return named(piano('keyboard', lane, k, document.getElementById('keyboard').clientHeight));
@@ -98,6 +99,7 @@ test('Key and Scale in the real app', async (t) => {
     assert.deepEqual(await drawn('column', D_MAJOR_OUT), D_MAJOR_OUT.map(() => 'grid-black'));
     assert.deepEqual(await drawn('row', [62, 63]), ['grid-row-in', 'grid-row-in']);
     assert.deepEqual(await drawn('line', [50, 62, 74, 60, 64]), ['grid-root', 'grid-root', 'grid-root', 'grid-octave', 'none']);
+    assert.deepEqual(await drawn('beside', [62, 74]), ['grid-root', 'grid-root'], 'in the wide lane it is 2 px wide');
     assert.deepEqual(await drawn('piano', [64, 65, 66, 63, 61]), ['key-white', 'key-white-out', 'key-black', 'key-black-out', 'key-black']);
     assert.deepEqual(await drawn('foot', [62, 64, 65]), ['on-key-white', 'key-white', 'key-white-out'], 'a line along the foot of each D, in the colour of its letters');
     // And in words (L2): the piano's and Scale's hover texts, and the grid's text for a key outside it.
@@ -180,6 +182,12 @@ test('Key and Scale in the real app', async (t) => {
     assert.ok(kit >= 0);
     const pads = await page.evaluate((i) => window.WaveApp.lanes()[i].keys.map((key) => key.key), kit);
     const inMajor = await drawn('column', pads, kit);
+    // The synth's lane is narrow now: its line at each D is a thin one in the grey of a bar's (UX review 2026-12-06-7, L3).
+    const narrow = await page.evaluate(() => window.WaveApp.lanes().findIndex((lane) => !lane.kit && !lane.wide));
+    const ds = await page.evaluate((i) => { const lane = window.WaveApp.lanes()[i]; return lane.keys.map((key) => key.key).filter((k) => k % 12 === 2 && k !== lane.low); }, narrow);
+    assert.ok(narrow >= 0 && ds.length > 0, 'a narrow lane with a D in it: ' + narrow + ', ' + ds);
+    assert.deepEqual(await drawn('line', ds, narrow), ds.map(() => 'grid-bar'));
+    assert.deepEqual(await drawn('beside', ds, narrow), ds.map(() => 'grid-in'), 'and 1 px wide');
     await page.evaluate(() => { const list = document.getElementById('song-scale'); list.value = 'chromatic'; list.dispatchEvent(new Event('change')); });
     assert.deepEqual(await scaleOf(), [2, 'chromatic']);
     assert.deepEqual(await drawn('column', pads, kit), inMajor);
