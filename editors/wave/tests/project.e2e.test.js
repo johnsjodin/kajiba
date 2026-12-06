@@ -155,6 +155,24 @@ test('Wave with FFmpeg: open, save, export, pieces and open again', async (t) =>
     saved = await page.evaluate(() => Array.from(window.AudioEditor.state.doc.chs[0].filter((v, i) => i % 97 === 0)));
   });
 
+  // Ctrl+S from the box keeps the focus there, so only taking the name first (endRename in app.js) saves it.
+  await t.test('a name half typed in its tab when Ctrl+S is pressed is the name that is saved', async () => {
+    await page.evaluate(() => window.WaveApp.setStatus('-'));
+    await page.click('#btn-rename');
+    await page.keyboard.type('ada-laugh');
+    await page.keyboard.press('Control+S');
+    await until(page, /^Saved the project/);
+    assert.deepEqual([json().sounds[0].name, await page.locator('.sound-tab input.rename').count()], ['ada-laugh.wav', 0]);
+    // And back, for what follows.
+    await page.click('#btn-rename');
+    await page.keyboard.type('laugh');
+    await page.keyboard.press('Enter');
+    await until(page, /^Renamed ada-laugh\.wav to laugh\.wav/);
+    await page.keyboard.press('Control+S');
+    await until(page, /^Saved the project/);
+    assert.deepEqual([json().sounds[0].name, sorted(ada)], ['laugh.wav', ['laugh-project.wav', 'laugh.wav', 'project.json']]);
+  });
+
   await t.test('Export goes into the project with no dialog, and never over a file', async () => {
     await answerDialogs(app, {}); // a dialog would be cancelled, and the export would fail
     await page.keyboard.press('Control+Shift+E');

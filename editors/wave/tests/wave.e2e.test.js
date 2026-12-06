@@ -417,22 +417,22 @@ test('Wave: shortcuts and the view in the real app', async (t) => {
     // A long one is measured a piece at a time after the page is drawn, and only while it is shown: one that is left
     // at once is not measured at all (code review 2026-12-06), so the page does not stand still for it.
     const shown = await page.evaluate(async () => {
-      const { AudioEditor, WaveLoudness } = window;
+      const { AudioEditor, WaveApp: App, WaveLoudness } = window;
       const real = (window.realMeasuring = WaveLoudness.measuring);
-      window.steps = {};
+      window.steps = {}; // for each length, the pieces each measurement of it went through
       WaveLoudness.measuring = (chs, sr) => {
-        const work = real(chs, sr), key = chs[0].length;
-        window.steps[key] = 0;
-        return { step: (count) => { window.steps[key]++; return work.step(count); }, result: work.result };
+        const work = real(chs, sr), key = chs[0].length, mine = (window.steps[key] = window.steps[key] || []).push(0) - 1;
+        return { step: (count) => { window.steps[key][mine]++; return work.step(count); }, result: work.result };
       };
       const tone = (n) => Float32Array.from({ length: n }, (_, i) => 0.1 * Math.sin(i / 7));
       // Left for a short one: not measured, also after its first piece was due (a later timer comes after it).
       AudioEditor.setDoc([tone(3e6)], 44100, 'left.wav');
       AudioEditor.setDoc([tone(1000)], 44100, 'brief.wav');
       await new Promise((done) => setTimeout(done, 100));
-      // Left for another long one: only that one is measured.
-      AudioEditor.setDoc([tone(3e6 + 2)], 44100, 'other.wav');
+      // Left for another long one and shown again: measured once, by the measurement begun last.
+      const { id } = AudioEditor.setDoc([tone(3e6 + 2)], 44100, 'other.wav');
       AudioEditor.setDoc([tone(3e6 + 1)], 44100, 'long.wav');
+      App.showSound(App.soundById(id));
       return document.getElementById('ro-loudness').textContent;
     });
     assert.equal(shown, 'measuring...');
@@ -442,8 +442,9 @@ test('Wave: shortcuts and the view in the real app', async (t) => {
       WaveLoudness.measuring = window.realMeasuring;
       return { steps: window.steps, shown: document.getElementById('ro-loudness').textContent, whole: WaveLoudness.say(WaveLoudness.integrated(AudioEditor.state.doc.chs, 44100)) };
     });
-    assert.deepEqual([measured.steps[3e6], measured.steps[3e6 + 2]], [0, 0], 'the ones left are not measured');
-    assert.ok(measured.steps[3e6 + 1] > 1, measured.steps[3e6 + 1] + ' pieces');
+    const [first, again, ...more] = measured.steps[3e6 + 2];
+    assert.deepEqual([measured.steps[3e6], measured.steps[3e6 + 1], first, more], [[0], [0], 0, []], 'the ones left are not measured');
+    assert.ok(again > 1, again + ' pieces');
     assert.equal(measured.shown, measured.whole);
     // Under 8000 Hz there is none (tests/loudness.test.js), and Normalize to LUFS says why.
     await page.evaluate(() => window.AudioEditor.setDoc([Float32Array.from({ length: 6000 }, (_, i) => 0.3 * Math.sin(i / 3))], 6000, 'phone.wav'));
