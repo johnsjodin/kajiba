@@ -103,12 +103,14 @@
 
   // Plays what an effect would make of the selection (or the whole file)
   // without changing the sound: at most the first PREVIEW_SECONDS of it.
-  // fn may give a promise (Length and Pitch, on the Worker); one that is stopped plays nothing.
-  async function preview(label, fn) {
+  // fn may give a promise (Length and Pitch, on the Worker); one that is stopped plays nothing. `refuses(samples)` says
+  // whether what is made of that many would be too large, and why, as Apply's check does (security review 2026-12-06-3).
+  async function preview(label, fn, refuses = () => false) {
     if (!state.doc || state.busy || !len()) return;
-    stop();
     const { doc } = state, { sr } = doc, r = range();
     const part = Play.previewPart(r.s, r.e, sr, PREVIEW_SECONDS);
+    if (refuses(part.e - part.s)) return;
+    stop();
     const chs = await busyWith('Preview: ' + label, async () => {
       try {
         const made = await fn(DSP.crop(doc.chs, part.s, part.e));

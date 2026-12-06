@@ -72,7 +72,7 @@
     const factor = lengthFactor();
     if (factor === null || factor === 1) return;
     const label = lengthLabel();
-    preview(label, lengthOf('Preview: ' + label, factor));
+    preview(label, lengthOf('Preview: ' + label, factor), (span) => refuseSize(Len.lengthAfter(span, span, factor)));
   });
 
   // Length and Pitch take long (seconds for a minute of sound), so they are worked out on the Worker, with Cancel
@@ -107,7 +107,7 @@
   });
   $('btn-pitch-preview').addEventListener('click', () => {
     const semi = pitchSteps();
-    if (semi) preview('Change pitch', pitchOf('Preview: Change pitch', semi));
+    if (semi) preview('Change pitch', pitchOf('Preview: Change pitch', semi), (span) => refuseSize(Len.pitchPeak(span, span, semi)));
   });
 
   $('btn-reverse').addEventListener('click', () => editRange('Reverse', DSP.reverse, WavePoints.reversed));

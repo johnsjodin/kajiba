@@ -509,7 +509,6 @@
     const from = [kind, find.value, font, mine[kind], where, now, changed];
     if (last && from.every((one, i) => one === last.from[i])) return;
     const isAnother = !last || last.where !== where || last.now !== now;
-    last = { from, where, now };
     const found = WavePresets.list(kind, mine[kind], find.value, font).filter(({ id }) => !WavePresets.isShape(kind, id)), rows = [];
     entries.clear();
     for (const preset of found) {
@@ -538,6 +537,7 @@
     reveal(list, [kind, now, words].join());
     // Undo has gone to another one, and the arrows go on from there. (Not from what will be loaded in a moment.)
     if (isAnother && row && el !== row && list.contains(el) && !isWaiting && !state.busy) row.focus();
+    last = { from, where, now }; // only once it is shown: one that failed is tried again (code review 2026-12-06-3)
   }
 
   // What one searches for is about one kind of track, in one work.

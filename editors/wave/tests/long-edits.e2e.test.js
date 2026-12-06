@@ -136,5 +136,92 @@ test('Wave: Length and Pitch on the Worker', async (t) => {
     assert.deepEqual([after.same, after.steps, after.playing, after.status], [true, 0, false, 'Preview cancelled.']);
   });
 
+  // A preview makes as much of what it plays as Apply would, so it is refused in the same way, before anything is made
+  // (security review 2026-12-06-3: it was not). Here more than 16 seconds is too long; a preview plays the first 15.
+  await t.test('Preview refuses what would be too long to hold, as Apply does, for the part it plays', async () => {
+    await load(20, 2);
+    await page.evaluate((most) => {
+      window.__tooLarge = window.FX.tooLarge;
+      window.FX.tooLarge = (samples) => samples > most;
+    }, 16 * SR);
+    const refused = 'That would make the sound too long to hold in memory.';
+    try {
+      for (const [box, value, button] of [['#pitch-semitones', '12', '#btn-pitch-preview'], ['#len-percent', '200', '#btn-length-preview'], ['#pitch-semitones', '12', '#btn-pitch'], ['#len-percent', '200', '#btn-length']]) {
+        await page.fill(box, value);
+        await page.click(button);
+        const after = await now();
+        assert.deepEqual([after.same, after.steps, after.busy, after.playing, after.status], [true, 0, false, false, refused], button);
+      }
+      // 105 percent of the whole sound is 21 seconds, and of what a preview plays 15.75.
+      await page.fill('#len-percent', '105');
+      await page.click('#btn-length');
+      assert.equal((await now()).status, refused);
+      await page.click('#btn-length-preview');
+      await page.waitForFunction(() => !!window.AudioEditor.state.playing);
+      assert.equal((await now()).status, 'Preview: Change length (pitch kept) (the first 15 seconds). Nothing is changed until you apply.');
+      await page.evaluate(() => window.WaveApp.stop());
+    } finally {
+      await page.evaluate(() => { window.FX.tooLarge = window.__tooLarge; });
+    }
+  });
+
+  // A Worker that cannot be started is no job that goes on: nothing is left waiting for a Cancel that would stop nothing,
+  // and the rest of Wave is not held still (code review 2026-12-06-3).
+  await t.test('when the Worker cannot be started, it says so, and nothing is left waiting', async () => {
+    await load(3, 1);
+    await page.evaluate(() => {
+      window.__change = window.EngineHost.change;
+      window.EngineHost.change = () => { throw new Error('no Worker here'); };
+    });
+    const left = () => page.evaluate(() => ({
+      rendering: document.body.classList.contains('rendering'), working: window.WaveApp.isWorking(), held: document.getElementById('lane-area').inert,
+    }));
+    const free = { rendering: false, working: false, held: false };
+    try {
+      await page.fill('#pitch-semitones', '5');
+      for (const [button, said] of [['#btn-pitch', 'Change pitch failed: no Worker here'], ['#btn-pitch-preview', 'Preview failed: no Worker here']]) {
+        await page.click(button);
+        await idle();
+        const after = await now();
+        assert.deepEqual([after.same, after.steps, after.cancel, after.playing, after.status, await left()], [true, 0, false, false, said, free], button);
+      }
+    } finally {
+      await page.evaluate(() => { window.EngineHost.change = window.__change; });
+    }
+    await page.click('#btn-pitch');
+    await idle();
+    assert.equal((await now()).status, 'Change pitch done', 'and it can be tried again');
+  });
+
+  // On a selection, only it is changed, and it stays selected, as long as it is now.
+  await t.test('on a selection, Pitch and Length change only it, and keep it selected', async () => {
+    const s = Math.round(0.5 * SR), e = Math.round(1.5 * SR);
+    const madeIn = (name, extra) => page.evaluate(([fn, more, from, to]) => {
+      const { chs, sr } = window.__before, { state } = window.AudioEditor, made = state.doc.chs;
+      const seg = window.DSP[fn](window.DSP.crop(chs, from, to), more, sr);
+      const want = window.DSP.replaceRange(chs, from, to, seg);
+      const same = want.length === made.length && want.every((ch, c) => ch.length === made[c].length && ch.every((v, i) => v === made[c][i]));
+      return { same, sel: state.sel && [state.sel.s, state.sel.e], made: seg[0].length };
+    }, [name, extra, s, e]);
+    const select = () => page.evaluate(([from, to]) => window.AudioEditor.select(from, to), [s, e]);
+
+    await load(3, 2);
+    await select();
+    await page.fill('#pitch-semitones', '-4');
+    await page.click('#btn-pitch');
+    await idle();
+    let made = await madeIn('pitchShift', -4);
+    assert.deepEqual([made.same, made.sel, (await now()).steps], [true, [s, e], 1]);
+
+    await load(3, 2);
+    await select();
+    assert.ok(await page.isChecked('#len-keep-pitch'));
+    await page.fill('#len-percent', '150');
+    await page.click('#btn-length');
+    await idle();
+    made = await madeIn('stretch', 1.5);
+    assert.deepEqual([made.same, made.sel, made.made > e - s], [true, [s, s + made.made], true]);
+  });
+
   assert.deepEqual(errors, []);
 });

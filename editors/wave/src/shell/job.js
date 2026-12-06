@@ -49,13 +49,14 @@
   // One of Edit's long changes on the Worker (EngineHost.change), as the job that is going on: Cancel and Escape stop it, and
   // the status line says how far it has got. Gives a promise of the channels, which fails with an AbortError when it was
   // stopped. What calls it keeps everything else as it is meanwhile (state.busy).
+  // (It is the job only once the Worker has it: one that cannot be started is no job that goes on. Code review 2026-12-06-3.)
   function away(label, name, args) {
     const mine = { stop: () => {}, stopped: false };
-    job = mine;
     const { done, stop } = EngineHost.change(name, args, (part) => {
       if (job === mine) setStatus(label + ': ' + Math.round(part * 100) + ' %. Press Cancel or Escape to stop.');
     });
     mine.stop = stop;
+    job = mine;
     App.updateUi();
     return done.finally(() => {
       if (job === mine) job = null;

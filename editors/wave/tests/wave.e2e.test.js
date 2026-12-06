@@ -186,8 +186,10 @@ test('Wave: shortcuts and the view in the real app', async (t) => {
   await t.test('while it plays the wave is copied on each frame, not drawn, and it is drawn anew when the sound or the view changes', async () => {
     await clickWave(100);
     const played = await page.evaluate(async () => {
-      const P = CanvasRenderingContext2D.prototype, fill = P.fillRect, counts = { rects: 0, frames: 0 };
+      const P = CanvasRenderingContext2D.prototype, fill = P.fillRect, style = window.getComputedStyle, counts = { rects: 0, frames: 0, styles: 0 };
       P.fillRect = function (...args) { counts.rects++; return fill.apply(this, args); };
+      // The theme's colours are read once for each drawing (code review 2026-12-06-3: it was seven times).
+      window.getComputedStyle = (el, ...more) => { if (el === document.documentElement) counts.styles++; return style(el, ...more); };
       window.WaveApp.play();
       while (counts.frames < 20) {
         await new Promise((r) => requestAnimationFrame(r));
@@ -196,9 +198,11 @@ test('Wave: shortcuts and the view in the real app', async (t) => {
       counts.playing = !!window.AudioEditor.state.playing;
       window.WaveApp.stop();
       P.fillRect = fill;
+      window.getComputedStyle = style;
       return counts;
     });
     assert.ok(played.playing && played.rects < played.frames, 'drawn while it played: ' + JSON.stringify(played) + ' (the wave is ' + (await now()).width + ' rectangles)');
+    assert.ok(played.styles <= played.frames + 2, 'the colours read while it played: ' + JSON.stringify(played));
     const image = () => page.evaluate(() => {
       const c = document.getElementById('wave'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
       let h = 0;
@@ -218,6 +222,16 @@ test('Wave: shortcuts and the view in the real app', async (t) => {
     assert.notEqual(await image(), shown, 'edited');
     await page.keyboard.press('Control+Z');
     assert.equal(await image(), shown, 'undone');
+    // Another colour of the wave (a theme) draws it anew.
+    const colour = (value) => page.evaluate((v) => {
+      if (v) document.documentElement.style.setProperty('--wave', v);
+      else document.documentElement.style.removeProperty('--wave');
+      window.WaveApp.draw();
+    }, value);
+    await colour('rgb(255, 0, 0)');
+    assert.notEqual(await image(), shown, 'in another colour');
+    await colour(null);
+    assert.equal(await image(), shown, 'in its own colour again');
   });
 
   await t.test('Ctrl+Z undoes, Ctrl+Y and Ctrl+Shift+Z redo', async () => {

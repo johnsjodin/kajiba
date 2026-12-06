@@ -83,6 +83,26 @@ test('presets in the real app', async (t) => {
     await page.evaluate(() => window.__unlist());
   });
 
+  // What it was shown from is kept only once it is shown, so a list that failed is made at the next chance (code review
+  // 2026-12-06-3: it was kept before, and the list stood as it was until something else changed).
+  await t.test('a list that could not be made is made the next time Sound is shown', async () => {
+    await open('synth');
+    await page.evaluate(() => {
+      const list = window.WavePresets.list;
+      window.WavePresets.list = () => { window.WavePresets.list = list; throw new Error('listing failed'); };
+    });
+    await page.fill('#preset-find', 'acid');
+    await now();
+    await page.evaluate(() => window.WaveApp.showCompose());
+    await now();
+    assert.deepEqual(await rows(), ['Acid bass']);
+    const failed = errors.findIndex((one) => one.includes('listing failed'));
+    assert.ok(failed >= 0, 'it did fail once: ' + JSON.stringify(errors));
+    errors.splice(failed, 1);
+    await page.fill('#preset-find', '');
+    await now();
+  });
+
   await t.test('the arrows load each one as one listens, which is one undo step, and the notes one plays have it', async () => {
     await open('synth');
     const before = JSON.stringify((await track()).instrument);

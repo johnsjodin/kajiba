@@ -226,7 +226,12 @@
       };
     });
     const given = new Set(args.flatMap((arg) => (Array.isArray(arg) ? arg.map((ch) => ch.buffer) : [])));
-    worker.postMessage({ change: { name, args } }, [...given]);
+    try {
+      worker.postMessage({ change: { name, args } }, [...given]);
+    } catch (err) {
+      worker.terminate();
+      throw err;
+    }
     return { done, stop };
   }
 

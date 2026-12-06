@@ -106,8 +106,12 @@
     draw();
   }
 
-  function css(name) {
-    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  // The theme's colours that are drawn with, read at once for each drawing.
+  const COLOURS = { panel: '--panel', muted: '--muted', border: '--border', wave: '--wave', selection: '--selection', accent: '--accent', cursor: '--cursor', playhead: '--playhead' };
+  function coloursNow() {
+    const style = getComputedStyle(document.documentElement), out = {};
+    for (const [name, property] of Object.entries(COLOURS)) out[name] = style.getPropertyValue(property).trim();
+    return out;
   }
 
   function drawRuler(c, W, colours) {
@@ -188,10 +192,9 @@
   // they show changes, and each frame only copies it (review 2026-12-06, 3.1: the whole wave was drawn on each frame).
   const layer = document.createElement('canvas');
   const lg = layer.getContext('2d');
-  let drawn = null; // what the layer shows
-  function waveLayer(W, H, dpr) {
-    const colours = { panel: css('--panel'), muted: css('--muted'), border: css('--border'), wave: css('--wave') };
-    const shows = [state.doc, state.view.start, state.view.spp, canvas.width, canvas.height, W, H, dpr, ...Object.values(colours)];
+  let drawn = null; // what the layer shows (and nothing when no sound is shown, so that a closed one is let go)
+  function waveLayer(W, H, dpr, colours) {
+    const shows = [state.doc, state.view.start, state.view.spp, canvas.width, canvas.height, W, H, dpr, colours.panel, colours.muted, colours.border, colours.wave];
     if (drawn && shows.every((one, i) => one === drawn[i])) return layer;
     drawn = shows;
     layer.width = canvas.width;
@@ -217,30 +220,34 @@
     const H = canvas.clientHeight;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, W, H);
-    if (!state.doc) return;
+    if (!state.doc) {
+      drawn = null;
+      return;
+    }
+    const colours = coloursNow();
 
     // The selection under the wave (and below the ruler), then the wave, then the lines.
     if (state.sel) {
       const x0 = Math.max(0, sampleToX(state.sel.s));
       const x1 = Math.min(W, sampleToX(state.sel.e));
       if (x1 > x0) {
-        g.fillStyle = css('--selection');
+        g.fillStyle = colours.selection;
         g.fillRect(x0, RULER, x1 - x0, H - RULER);
       }
     }
     g.setTransform(1, 0, 0, 1, 0, 0); // pixel for pixel
-    g.drawImage(waveLayer(W, H, dpr), 0, 0);
+    g.drawImage(waveLayer(W, H, dpr, colours), 0, 0);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (state.sel) {
-      vline(sampleToX(state.sel.s), css('--accent'), H);
-      vline(sampleToX(state.sel.e), css('--accent'), H);
+      vline(sampleToX(state.sel.s), colours.accent, H);
+      vline(sampleToX(state.sel.e), colours.accent, H);
     } else {
-      vline(sampleToX(state.cursor), css('--cursor'), H);
+      vline(sampleToX(state.cursor), colours.cursor, H);
     }
     // The pieces Find pieces found: a bar under the ruler over each one.
     const found = pieces();
     if (found) {
-      g.fillStyle = css('--cursor');
+      g.fillStyle = colours.cursor;
       for (const p of found) {
         const x0 = Math.max(0, sampleToX(p.s));
         const x1 = Math.min(W, sampleToX(p.e));
@@ -248,7 +255,7 @@
       }
     }
     const ph = App.playheadSample();
-    if (ph !== null) vline(sampleToX(ph), css('--playhead'), H);
+    if (ph !== null) vline(sampleToX(ph), colours.playhead, H);
   }
 
   // ---------- mouse ----------
