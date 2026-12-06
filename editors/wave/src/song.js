@@ -51,7 +51,7 @@
   function newTrack(id, kind, name, colour) {
     const pads = kind === 'drums' ? STARTER.map((pad, i) => ({ id: id + 1 + i, ...pad })) : [];
     const track = soundOf({ tracks: [{ id, kind, mix: { volume: -6 }, instrument: { drums: { pads } } }] }).tracks[0];
-    return { id, name, colour, kind, visible: true, preset: '', ...withWords(track, { instrument: { drums: { pads } } }) };
+    return { id, name, colour, kind, visible: true, preset: '', shape: '', ...withWords(track, { instrument: { drums: { pads } } }) };
   }
 
   const newPattern = (id, name, bars) => ({ id, name, bars, notes: {}, hits: {}, automation: {} });
@@ -234,6 +234,7 @@
       colour: whole(own(given[i], 'colour'), i % COLOURS, [0, COLOURS - 1]),
       visible: own(given[i], 'visible') !== false,
       preset: text(own(given[i], 'preset'), ''), // which one its instrument was last loaded from or saved as (presets.js)
+      shape: text(own(given[i], 'shape'), ''), // a sampler's shape on top of that one; an older Wave leaves it out, and no sound is lost
       ...(track.kind === 'sampler' ? readPacked(own(given[i], 'packed')) : {}),
       ...(i < shown.length ? {} : { in: own(given[i], 'in'), from: isId(own(given[i], 'from')) ? given[i].from : 0 }),
     }));

@@ -110,8 +110,8 @@
       await loadFrom(preset.mine ? ofMine(preset, kind) : ofFont(preset, kind), preset, where, kind);
       return;
     }
-    const instrument = WavePresets.builtIn(kind, preset.id);
-    if (WavePresets.presetIdOf(track()) === preset.id && WavePresets.isAs(track(), instrument)) {
+    const instrument = WavePresets.builtIn(kind, preset.id), has = WavePresets.isShape(kind, preset.id) ? WavePresets.shapeOf : WavePresets.presetIdOf;
+    if (has(track()) === preset.id && WavePresets.isAs(track(), instrument)) {
       already(preset.name);
       return;
     }
@@ -119,7 +119,7 @@
     // Going through the list with the arrows is one undo step, as long as one does not stop, and none when one comes back.
     tryChange('Load preset', (s, before) => WavePresets.load(before, where, preset.id, instrument), {}, 'preset ' + where);
     keepSoon();
-    if (WavePresets.presetIdOf(track()) === preset.id) setStatus('Loaded ' + preset.name);
+    if (has(track()) === preset.id) setStatus('Loaded ' + preset.name);
   }
 
   // A preset that is on the disk, as what loadFrom() needs: open() gives { instrument, needed (the numbers of its sounds),
@@ -390,7 +390,8 @@
     known.delete(keyOf(kind, WavePresets.ofMine(name)));
     used.add(keyOf(kind, WavePresets.ofMine(name)));
     find.value = ''; // it may have hidden the new one
-    if (state.work === work && WaveSong.trackOf(song(), where)) markSong((s) => WaveSong.changeTrack(s, where, () => ({ preset: WavePresets.ofMine(name) })));
+    // It is the track's from now on, as if it had been loaded: a whole instrument, so with no shape on top (wave-shape-memory.md).
+    if (state.work === work && WaveSong.trackOf(song(), where)) markSong((s) => WaveSong.changeTrack(s, where, () => ({ preset: WavePresets.ofMine(name), shape: '' })));
     if (menu.open) App.leaveMenu(menu);
     const many = found.length === 1 ? ', with its sound' : found.length ? ', with its ' + found.length + ' sounds' : '';
     setStatus((replaced ? 'Replaced ' : 'Saved ') + name + many + (replaced ? '. The old one is in the Recycle Bin' : '. It is in every project'));
@@ -489,17 +490,30 @@
   // One's own of a kind with an id, or null.
   const mineOf = (kind, id) => { const one = presetsOf(kind).get(id); return one && one.mine ? one : null; };
 
-  // Whether the track is not as its preset any more. (Worked out once for each instrument.)
-  let asked = null, answer = false;
+  // `work()` again only when something in `key` is another than the last time: it is asked for each step of a knob.
+  function remembered() {
+    let asked = null, answer = false;
+    return (key, work) => {
+      if (!asked || key.some((one, i) => one !== asked[i])) {
+        asked = key;
+        answer = work();
+      }
+      return answer;
+    };
+  }
+  const presetChanged = remembered(), shapeChanged = remembered();
   const presetOf = (one) => presetsOf(one.kind).get(WavePresets.presetIdOf(one)) || null;
+  // Whether the track is not as its preset any more. Under a shape only its recordings count: the rest is the shape's
+  // (Kajiba's docs/wave-shape-memory.md).
   function isChanged() {
     const one = track(), entry = presetOf(one), instrument = entry ? instrumentOf(one.kind, entry) : null;
     if (!instrument) return false;
-    if (!asked || asked[0] !== one.instrument || asked[1] !== one.effects || asked[2] !== instrument) {
-      asked = [one.instrument, one.effects, instrument];
-      answer = !WavePresets.isAs(one, instrument);
-    }
-    return answer;
+    return presetChanged([one.instrument, one.effects, instrument, one.shape], () => (one.shape ? !WavePresets.zonesAs(one, instrument) : !WavePresets.isAs(one, instrument)));
+  }
+  // Whether a sampler is not as its shape `id` any more.
+  function isShapeChanged(id) {
+    const one = track(), instrument = WavePresets.builtIn('sampler', id);
+    return shapeChanged([one.instrument, one.effects, instrument], () => !WavePresets.isAs(one, instrument));
   }
 
   // The list is shown again only when something it shows comes from has changed: it is asked for each step of a knob,
@@ -659,7 +673,7 @@
   function showShape(kind) {
     $('sound-shape-label').hidden = kind !== 'sampler';
     if (kind !== 'sampler') return;
-    const preset = WavePresets.presetIdOf(track()), one = WavePresets.SHAPES.find(({ id }) => id === preset), changed = !!one && isChanged();
+    const id = WavePresets.shapeOf(track()), one = WavePresets.SHAPES.find((shaped) => shaped.id === id), changed = !!one && isShapeChanged(id);
     write(unpicked, !one ? 'Choose a shape' : one.name + ', changed');
     shape.value = one && !changed ? one.id : '';
     shape.disabled = state.busy;

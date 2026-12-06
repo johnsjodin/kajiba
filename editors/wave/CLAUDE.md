@@ -193,7 +193,9 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   nivåer. Att ladda en ändrar aldrig noter eller slag, och inget slag försvinner.
 - **Waves egna förinställningar för en sampler är former** (inga ljud, `WavePresets.SHAPES`) och finns bara i Shape i Sounds rad, aldrig i listan
   (`isShape`; John, 2026-12-05). Listan har inspelade instrument och ens egna. Rutans dolda första val säger vad samplern har när det
-  inte är en form, eller en ändrad form, så att ett nytt val av den laddar om den.
+  inte är en form, eller en ändrad form, så att ett nytt val av den laddar om den. **Spåret minns formen för sig** (`shape`, läst med
+  `shapeOf`) och instrumentet under den i `preset`, som listan markerar; under en form räknas bara zonerna som en ändring av
+  instrumentet (`zonesAs`). Allt annat som laddas, och Save preset, tömmer `shape`. Ingen ny filversion: en äldre Wave tappar bara namnet.
 - **En samplers tangenter** delas ut efter grundtonerna tills man själv valt From eller to (`isSpread` i `parts.js`).
 - **En rad med knappar där en är vald är ett tabbstopp med pilar** (`arrows` och `press`).
 - **Allt Edit spelar går genom `bufferOf`** (`Play.heard`: högst ±1), eftersom ett ljud kan vara långt över full nivå (Render utan limiter).
