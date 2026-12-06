@@ -259,6 +259,11 @@ test('presets in the real app', async (t) => {
     await page.keyboard.press('Control+Z');
     await now();
     assert.deepEqual(await marks(), ['mine:Cello', 'wave:Old tape', ['Cello', ''], ['wave:Old tape', 'Old tape']]);
+    // Saved, it is a whole instrument of its own, as it sounds, and the name of the shape does not go with it.
+    await saveAs('Taped cello');
+    await said('Saved Taped cello');
+    await now();
+    assert.deepEqual(await marks(), ['mine:Taped cello', '', ['Taped cello', ''], ['', 'Choose a shape']]);
   });
 
   // "2 Shape" over the filter was the Shape box's name (UX review 2026-12-06, L7), and "2 Tone" then a kit's knobs' (second
