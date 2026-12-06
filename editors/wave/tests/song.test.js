@@ -205,6 +205,9 @@ test('moving something that is not there moves nothing, in every list', () => {
   const { song: kit, id } = withKit(), pads = ids(Song.padsOf(Song.trackOf(kit, id)));
   assert.deepEqual(ids(Song.padsOf(Song.trackOf(Song.movePad(kit, id, 9999, 0), id))), pads);
   assert.deepEqual([Song.moved(['a', 'b', 'c'], -1, 0), Song.moved(['a', 'b', 'c'], 3, 0), Song.moved(['a', 'b', 'c'], 2, 0)], [['a', 'b', 'c'], ['a', 'b', 'c'], ['c', 'a', 'b']]);
+  // The very same list, since what has not changed in a song is the same object (undo and "unsaved" go by it).
+  const list = ['a', 'b', 'c'];
+  for (const from of [-1, 3, 7, NaN]) assert.equal(Song.moved(list, from, 0), list, String(from));
 });
 
 test('a track\'s name says its kind beside it, unless the name says it already', () => {
