@@ -259,10 +259,15 @@ test('presets in the real app', async (t) => {
     await page.keyboard.press('Control+Z');
     await now();
     assert.deepEqual(await marks(), ['mine:Cello', 'wave:Old tape', ['Cello', ''], ['wave:Old tape', 'Old tape']]);
-    // Saved, it is a whole instrument of its own, as it sounds, and the name of the shape does not go with it.
+    // Its row says that a click takes the shape away (UX review 2026-12-06-6, L3).
+    assert.match(await page.getAttribute('#preset-list .chosen .pick', 'title'), /^Cello, your own: click to load it as it came, without Old tape\. /);
+    // Saved, it is a whole instrument of its own, as it sounds, and the name of the shape does not go with it. From the keyboard
+    // the focus goes back to where it was before the menu (UX review 2026-12-06-6, L6).
+    await page.focus('#sound-shape');
     await saveAs('Taped cello');
     await said('Saved Taped cello');
     await now();
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'sound-shape');
     assert.deepEqual(await marks(), ['mine:Taped cello', '', ['Taped cello', ''], ['', 'Choose a shape']]);
   });
 
@@ -394,7 +399,7 @@ test('presets in the real app', async (t) => {
     await open('sampler');
     await page.evaluate(() => window.AudioEditor.setDoc([new Float32Array(100)], 44100, 'other.wav', { show: false }));
     await row('Old tape strings').click();
-    await said('Loaded Old tape strings: 2 recordings, in its list of sounds. Edit sound opens one in Edit');
+    await said('Loaded Old tape strings: 2 recordings, in Source. Edit sound there opens one in Edit');
     await now();
     const sounds = () => page.evaluate(() => window.AudioEditor.state.work.sounds.map((one) => [one.id, one.name, one.doc.sr, one.doc.chs.length, one.doc.chs[0].length]));
     const list = await sounds();
@@ -406,7 +411,7 @@ test('presets in the real app', async (t) => {
     await now();
     assert.deepEqual([(await zones()).length, (await sounds()).length], [0, 1], 'what nothing plays is not kept');
     await row('Old tape strings').click();
-    await said('Loaded Old tape strings: 2 recordings, in its list of sounds. Edit sound opens one in Edit');
+    await said('Loaded Old tape strings: 2 recordings, in Source. Edit sound there opens one in Edit');
     assert.deepEqual([(await zones()).map((zone) => zone.sound), (await sounds()).length], [list.slice(1).map(([id]) => id), 3], 'they are the same ones again');
     // A kit is another kind, and has none of them.
     await page.click('#btn-previous-track');

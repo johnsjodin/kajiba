@@ -340,9 +340,9 @@
 
   <section id="stage">
     <div id="sounds">
-      <div id="tabs" role="tablist" aria-label="Sounds" title="The sounds that are open. In a project they are all saved together. The wheel moves the row when they do not all fit"></div>
-      <label class="unseen" for="sound-list">All sounds</label>
-      <select id="sound-list" title="All the sounds that are open: pick one to show it. Ctrl+Tab shows the next one"></select>
+      <div id="tabs" role="tablist" aria-label="Sounds" title="The sounds that have a tab. In a project every sound is saved together, also those the song plays with no tab. The wheel moves the row when they do not all fit"></div>
+      <label class="unseen" for="sound-list">Sounds with a tab</label>
+      <select id="sound-list" title="Every sound that has a tab: pick one to show it. Ctrl+Tab shows the next one"></select>
       <button id="btn-duplicate" class="ic-text ic-copy" title="Make a copy of this sound to change on its own">Duplicate</button>
       <button id="btn-rename" title="Give the sound another name, which its exports get. A double-click on its tab does it too">Rename</button>
     </div>
@@ -375,7 +375,7 @@
       <div class="tool-head">
         <h2 class="ic-text ic-export">Export</h2>
         <label class="unseen" for="export-what">What to export</label>
-        <select id="export-what" title="What is saved: the sound that is shown, only its selection, or every sound that is open, each as a file of its own">
+        <select id="export-what" title="What is saved: the sound that is shown, only its selection, or every sound that has a tab, each as a file of its own">
           <option value="sound">This sound</option>
           <option value="selection">Its selection</option>
           <option value="all">Every sound</option>

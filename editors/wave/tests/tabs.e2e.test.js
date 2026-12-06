@@ -49,6 +49,13 @@ test('tabs: an instrument\'s recordings have none until Edit sound, the cross le
     await page.waitForFunction(() => /^Opened the project/.test(document.getElementById('status').textContent));
   };
   const saved = () => page.waitForFunction(() => !window.AudioEditor.state.busy && /^Saved the project/.test(document.getElementById('status').textContent));
+  const editSound = async () => {
+    await page.focus('#zone-edit');
+    await page.keyboard.press('Enter');
+    await now();
+  };
+  const focused = () => page.evaluate(() => [document.activeElement.getAttribute('role'), document.activeElement.textContent]);
+  const unsaved = () => page.evaluate(() => window.AudioEditor.unsaved());
 
   await t.test('loading an instrument gives its recordings no tab, and Sound stays where it is', async () => {
     await open('sampler');
@@ -56,7 +63,7 @@ test('tabs: an instrument\'s recordings have none until Edit sound, the cross le
     await page.click('#btn-sfz-open');
     await said('Strings has 1 SFZ instrument');
     await row('Violin').click();
-    await said('Loaded Violin: 2 recordings, in its list of sounds. Edit sound opens one in Edit');
+    await said('Loaded Violin: 2 recordings, in Source. Edit sound there opens one in Edit');
     assert.deepEqual([await names(), await tabs(), (await now()).mode], [['low.wav', 'high.wav'], [], 'sound']);
     assert.equal((await track()).instrument.sampler.zones.length, 2);
   });
@@ -67,11 +74,18 @@ test('tabs: an instrument\'s recordings have none until Edit sound, the cross le
     await page.click('.sound-tab.shown .close');
     await now();
     assert.match(await status(), /^low\.wav is still played by .+, in Sound \(F4\)\. Edit sound there opens it again$/);
-    assert.deepEqual([await names(), await tabs(), await shown(), await played()], [['low.wav', 'high.wav'], [], ['edit', 'No sound open'], [true, true]]);
+    assert.deepEqual([await names(), await tabs(), await shown(), await played()], [['low.wav', 'high.wav'], [], ['edit', 'No sound shown'], [true, true]]);
+    // Edit says where the song's sounds are (UX review 2026-12-06-6, M1).
+    assert.match(await page.textContent('#drop-hint'), /^The song has 2 sounds that have no tab\. Edit sound in Sound \(F4\) opens one here\. Or drop sounds or videos here/);
     await page.keyboard.press('F4');
     await now();
-    await page.click('#zone-edit');
+    // From the keyboard the tab has it afterwards, since the button is gone with Sound (L5).
+    await editSound();
     assert.deepEqual([await shown(), await tabs()], [['edit', 'low.wav'], ['low.wav']]);
+    assert.deepEqual(await focused(), ['tab', 'low.wav']);
+    // Its cross and tab say that only the tab goes (L2).
+    assert.match(await page.getAttribute('.sound-tab.shown .close', 'title'), /^Close the tab\. .+ still plays the sound, and no file is removed \(Ctrl\+W\)$/);
+    assert.match(await page.getAttribute('.sound-tab.shown [role="tab"]', 'title'), /Delete to close its tab$/);
   });
 
   await t.test('a project keeps which have a tab, and the song plays the others', async () => {
@@ -89,7 +103,6 @@ test('tabs: an instrument\'s recordings have none until Edit sound, the cross le
   });
 
   await t.test('with no tab left, the project opens with none, and its sounds go with the track that plays them', async () => {
-    const unsaved = () => page.evaluate(() => window.AudioEditor.unsaved());
     assert.equal(await unsaved(), false);
     await page.keyboard.press('Control+w');
     await now();
@@ -100,7 +113,7 @@ test('tabs: an instrument\'s recordings have none until Edit sound, the cross le
     assert.deepEqual(json().sounds.map(({ tab }) => tab), [false, false]);
     await ready('Strings song');
     await page.keyboard.press('F2');
-    assert.deepEqual([await names(), await tabs(), await shown(), await played()], [['low.wav', 'high.wav'], [], ['edit', 'No sound open'], [true, true]]);
+    assert.deepEqual([await names(), await tabs(), await shown(), await played()], [['low.wav', 'high.wav'], [], ['edit', 'No sound shown'], [true, true]]);
     // They are the song's: when no track plays them any more, they are not in the project.
     await page.keyboard.press('F3');
     await page.evaluate(() => { const { WaveApp: W } = window, kit = W.song().tracks.find((one) => one.kind === 'sampler'); W.visit({ track: kit.id }); W.deleteTrack(); });
@@ -109,6 +122,61 @@ test('tabs: an instrument\'s recordings have none until Edit sound, the cross le
     await page.keyboard.press('Control+z');
     await now();
     assert.deepEqual([await names(), await tabs()], [['low.wav', 'high.wav'], []]);
+  });
+
+  // Without a tab a sound goes when the song no longer plays it, and changes that are not saved with it (code review 2026-12-06-6,
+  // finding 1).
+  await t.test('the tab of a changed sound that the song plays closes after the box, and Don\'t save leaves the changes with the song', async () => {
+    const low = (what) => page.evaluate((how) => {
+      const one = window.AudioEditor.state.work.sounds.find((sound) => sound.name === 'low.wav');
+      return how === 'length' ? one.doc.chs[0].length : window.WaveSounds.unkept(one);
+    }, what);
+    const length = () => low('length');
+    const cross = async () => {
+      await page.click('.sound-tab.shown .close');
+      await page.waitForSelector('#leave-box[open]');
+      return page.textContent('#leave-box h2');
+    };
+    await page.keyboard.press('F4');
+    await now();
+    await editSound();
+    assert.deepEqual([await shown(), await tabs(), await low('unkept')], [['edit', 'low.wav'], ['low.wav'], false]);
+    // As it was opened, its tab closes with no box (the second test); changed, it asks.
+    await page.evaluate(() => window.AudioEditor.select(0, 410));
+    await page.click('#btn-delete');
+    await page.waitForFunction(() => !window.AudioEditor.state.busy); // an edit runs on its own
+    assert.deepEqual([await length(), await low('unkept')], [4000, true]);
+    assert.equal(await cross(), 'Save changes to low.wav before closing its tab?');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#leave-box', { state: 'detached' });
+    assert.deepEqual(await tabs(), ['low.wav'], 'Cancel keeps the tab');
+    await cross();
+    await page.click('#btn-leave-discard');
+    await page.waitForFunction(() => /still played by/.test(document.getElementById('status').textContent));
+    assert.match(await status(), /^low\.wav is still played by .+, in Sound \(F4\)\. Edit sound there opens it again$/);
+    assert.deepEqual([await tabs(), await length(), await low('unkept'), await unsaved()], [[], 4000, true, true], 'the song plays the changes, and they are not saved');
+    // Save saves the project, and then the tab closes.
+    await page.keyboard.press('F4');
+    await now();
+    await editSound();
+    await cross();
+    await page.click('#btn-leave-save');
+    await page.waitForFunction(() => !window.AudioEditor.state.busy && /still played by/.test(document.getElementById('status').textContent));
+    assert.deepEqual([await tabs(), await unsaved()], [[], false], 'a tab is a view: closing it after the save loses nothing');
+    assert.deepEqual(json().sounds.map(({ name, tab, samples }) => [name, tab, samples]), [['low.wav', undefined, 4000], ['high.wav', false, 2205]], 'saved with its changes, while it still had its tab');
+  });
+
+  // A copy for one zone alone is the song's too (code review 2026-12-06-6, finding 4).
+  await t.test('Duplicate in Sound makes a copy with no tab, and Edit sound gives it one', async () => {
+    await page.keyboard.press('F4');
+    await now();
+    assert.deepEqual([await names(), await tabs()], [['low.wav', 'high.wav'], []]);
+    await page.click('#zone-copy');
+    await now();
+    // The zone plays the copy, and nothing plays low.wav, which has no tab either: it goes, and undo brings it back.
+    assert.deepEqual([await names(), await tabs()], [['high.wav', 'low_2.wav'], []]);
+    await editSound();
+    assert.deepEqual([await tabs(), await focused()], [['low_2.wav'], ['tab', 'low_2.wav']]);
   });
 
   await t.test('no page reported an error', () => {

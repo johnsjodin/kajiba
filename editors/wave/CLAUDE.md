@@ -152,7 +152,8 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
 - **En svart tangent ligger över gränsen mellan två vita** (`WaveLanes.keys`, som ett piano). Det som fylls per tangent i en bana ritas vita först och svarta
   sedan, och en linje vid en tangents kant går där dess egen del börjar (`ownX`); annars täcker en vit tangents färg halva grannens kolumn (skalan, 2026-12-06).
 - **Inget renderas utan alla ljud det spelar** (`lacking`). Ett gjort ljud som saknas gör spåret inaktuellt, så att Update gör det igen, de inre först.
-- **Ett ljud som Wave har gjort** (`made: true` i `settle`) finns bara så länge låten spelar det eller när det är ändrat i Edit. Vad som gör ett spår för gammalt avgör `printOfJob`: något
+- **Ett ljud som Wave har gjort** (`made: true` i `settle`) finns bara så länge låten spelar det, eller när det har en flik eller är ändrat i Edit (samma
+  regel som för andra ljud, John 2026-12-06: "Ja, samma regel"). Fliken på ett ändrat ljud som låten spelar stängs först efter Kajibas ruta (`closeSound`). Vad som gör ett spår för gammalt avgör `printOfJob`: något
   nytt som hörs i ett gjort ljud ska in där.
 - **Chop är bara på sidan** tills trummorna görs. Den öppna vyn tar pianots tangenter (`chopKey`, `chopPage`), Escape (`dropCut`) och ångra och gör om (`stepChop`, en egen
   historik). Allt som ändrar något går genom `asStep`. Ett drag gäller linjerna som fanns när det började.

@@ -246,8 +246,7 @@
     } else if (changeSong('Load preset', next, { chosen: [], zone: 0 })) {
       // Those of its recordings that have no tab are not seen in Edit, so it says where they are (Kajiba's docs/wave-brought-tabs.md).
       const recordings = [...got].filter((one) => !one.tab).length, { left = [] } = preset;
-      setStatus('Loaded ' + name + (recordings ? ': ' + recordings + (recordings === 1 ? ' recording, ' : ' recordings, ') + (kind === 'drums' ? 'played by its drums' : 'in its list of sounds')
-        + '. Edit sound opens one in Edit' : '') + (left.length ? '. There was no room in the kit for ' + WaveSong.fewNames(left) : ''));
+      setStatus('Loaded ' + name + (recordings ? ': ' + recordings + (recordings === 1 ? ' recording, ' : ' recordings, ') + (kind === 'drums' ? 'played by its drums. Edit sound opens one in Edit' : 'in Source. Edit sound there opens one in Edit') : '') + (left.length ? '. There was no room in the kit for ' + WaveSong.fewNames(left) : ''));
     }
     settleSounds();
     if (work.gone > goneBefore) setStatus('Loaded ' + name + '. There was no room to keep all the sounds before it, so undo cannot bring all of them back');
@@ -392,6 +391,9 @@
     find.value = ''; // it may have hidden the new one
     // It is the track's from now on, as if it had been loaded: a whole instrument, so with no shape on top (wave-shape-memory.md).
     if (state.work === work && WaveSong.trackOf(song(), where)) markSong((s) => WaveSong.changeTrack(s, where, () => ({ preset: WavePresets.ofMine(name), shape: '' })));
+    // Sound is shown with the next picture, and until then what had the keyboard before the menu is still off from the save
+    // (UX review 2026-12-06-6, L6: the Shape box, and the focus went to the page).
+    App.showNow();
     if (menu.open) App.leaveMenu(menu);
     const many = found.length === 1 ? ', with its sound' : found.length ? ', with its ' + found.length + ' sounds' : '';
     setStatus((replaced ? 'Replaced ' : 'Saved ') + name + many + (replaced ? '. The old one is in the Recycle Bin' : '. It is in every project'));
@@ -503,12 +505,11 @@
   }
   const presetChanged = remembered(), shapeChanged = remembered();
   const presetOf = (one) => presetsOf(one.kind).get(WavePresets.presetIdOf(one)) || null;
-  // Whether the track is not as its preset any more. Under a shape only its recordings count: the rest is the shape's
-  // (Kajiba's docs/wave-shape-memory.md).
+  // Whether the track is not as its preset any more (WavePresets.presetChanged).
   function isChanged() {
     const one = track(), entry = presetOf(one), instrument = entry ? instrumentOf(one.kind, entry) : null;
     if (!instrument) return false;
-    return presetChanged([one.instrument, one.effects, instrument, one.shape], () => (one.shape ? !WavePresets.zonesAs(one, instrument) : !WavePresets.isAs(one, instrument)));
+    return presetChanged([one.instrument, one.effects, instrument, one.shape], () => WavePresets.presetChanged(one, instrument));
   }
   // Whether a sampler is not as its shape `id` any more.
   function isShapeChanged(id) {
@@ -521,7 +522,9 @@
   let last = null; // what it was shown from: the kind, what was searched for, the presets, the track and its preset
   function showList(kind) {
     const now = WavePresets.presetIdOf(track()), { track: where } = chosen(), changed = isChanged();
-    const from = [kind, find.value, font, mine[kind], where, now, changed];
+    // A shape on top of the chosen one goes when it is loaded (wave-shape-memory.md), and its row says so (UX review 2026-12-06-6, L3).
+    const top = WavePresets.isShape(kind, track().shape) ? WavePresets.SHAPES.find((one) => one.id === track().shape).name : '';
+    const from = [kind, find.value, font, mine[kind], where, now, changed, top];
     if (last && from.every((one, i) => one === last.from[i])) return;
     const isAnother = !last || last.where !== where || last.now !== now;
     const found = WavePresets.list(kind, mine[kind], find.value, font).filter(({ id }) => !WavePresets.isShape(kind, id)), rows = [];
@@ -538,7 +541,7 @@
       cutName(pick.children[0], name);
       write(pick.children[1], id === now && changed ? 'changed' : note || '');
       const said = id === now && changed, whole = name + (isMine ? ', your own' : note ? ', ' + note : '');
-      titled(pick, whole + ': click to load it. ' + (said ? 'The sound has been changed since it was loaded. Loading it again takes that back' : 'Its settings are copied into the track') + (isMine ? '. Delete moves it to the Recycle Bin' : ''));
+      titled(pick, whole + ': click to load it' + (id === now && top ? ' as it came, without ' + top : '') + '. ' + (said ? 'The sound has been changed since it was loaded. Loading it again takes that back' : 'Its settings are copied into the track') + (isMine ? '. Delete moves it to the Recycle Bin' : ''));
       attr(pick, 'aria-label', whole + (said ? ', changed' : ''));
       attr(pick, 'aria-describedby', headingOf(group));
       if (bin) titled(bin, 'Move ' + name + ' to the Recycle Bin. The track and your songs stay as they are (Delete, on its row)');

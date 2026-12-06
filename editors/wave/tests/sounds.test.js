@@ -152,15 +152,18 @@ test('why more sounds cannot be opened is said before any is, or \'\' when they 
   assert.equal(Sounds.refusal(work(2), 1, Sounds.MOST_BYTES - 79), Sounds.NO_ROOM);
 });
 
-test('a sound that was made from the song goes when it is made again, also when it has a tab or has been saved, but not when it has been changed', () => {
+// A sound with a tab exists until the tab is closed, also one that Wave made (John, 2026-12-06: "Ja, samma regel"; code review
+// 2026-12-06-6, finding 2).
+test('a sound that was made from the song goes when it is made again, also when it has been saved, but not when it has a tab or has been changed', () => {
   const make = (id, tab) => Sounds.sound({ id, name: id + '.wav', tab, doc: { sr: 44100, chs: [new Float32Array(10)] } });
-  const one = make(1, true), two = make(2, false), three = make(3, false);
-  for (const sound of [one, two, three]) sound.stored = { project: 'x', doc: sound.doc };
-  const work = { sounds: [one, two, three], brought: new Map([[1, { sound: one, doc: one.doc, made: true }], [2, { sound: two, doc: two.doc, made: true }], [3, { sound: three, doc: three.doc }]]) };
+  const one = make(1, true), two = make(2, false), three = make(3, false), four = make(4, false);
+  for (const sound of [one, two, three, four]) sound.stored = { project: 'x', doc: sound.doc };
+  const made = (sound) => [sound.id, { sound, doc: sound.doc, made: true }];
+  const work = { sounds: [one, two, three, four], brought: new Map([made(one), made(two), [3, { sound: three, doc: three.doc }], made(four)]) };
   two.doc = { ...two.doc };
   const after = Sounds.settle(work, new Set());
-  assert.deepEqual([after.sounds, [...after.brought.keys()], after.brought.get(1).made], [[two], [1, 3], true]);
-  assert.deepEqual(Sounds.settle(after, new Set([1, 3])).sounds, [two, one, three]);
+  assert.deepEqual([after.sounds, [...after.brought.keys()], after.brought.get(4).made], [[one, two], [3, 4], true]);
+  assert.deepEqual(Sounds.settle(after, new Set([3, 4])).sounds, [one, two, three, four]);
 });
 
 test('the sounds that came with a preset are open as long as the song has them, and come back when that is undone', () => {
@@ -209,6 +212,26 @@ test('a sound whose tab is closed while the song plays it follows the song from 
   made.doc = { ...made.doc };
   assert.deepEqual([Sounds.untabbed(byWave, made).get(4).made, Sounds.untabbed(byWave, made).get(4).doc], [false, made.doc]);
   assert.equal(byWave.get(4).doc !== made.doc, true, 'the map it was given is not changed');
+});
+
+test('a sound has what is kept nowhere else when it is changed since it was opened or saved, and since it came with the song', () => {
+  const doc = { sr: 44100, chs: [new Float32Array(10)] }, edited = { ...doc };
+  const of = (fields) => Sounds.unkept(Sounds.sound({ doc, ...fields }));
+  assert.deepEqual([of({ savedDoc: doc }), of({ tab: false, cameDoc: doc }), of({}), of({ tab: false, cameDoc: edited })], [false, false, true, true]);
+  const recording = Sounds.sound({ doc, tab: false, cameDoc: doc });
+  assert.deepEqual([Sounds.changed(recording), Sounds.unkept(recording)], [true, false], 'a preset\'s recording is not saved in the project, and nothing of it is lost');
+  recording.doc = edited;
+  assert.equal(Sounds.unkept(recording), true);
+  recording.savedDoc = edited;
+  assert.equal(Sounds.unkept(recording), false);
+});
+
+test('with no sound shown, Edit says how many of the song\'s sounds have no tab and where they are opened', () => {
+  const plain = 'Drop sounds here, or use Open file';
+  const make = (tab) => Sounds.sound({ tab });
+  assert.deepEqual(Sounds.emptyWords([], plain), { hint: plain, name: 'No sound open' });
+  assert.deepEqual(Sounds.emptyWords([make(false)], plain), { hint: 'The song has a sound that has no tab. Edit sound in Sound (F4) opens one here. Or drop sounds here, or use Open file', name: 'No sound shown' });
+  assert.match(Sounds.emptyWords([make(false), make(true), make(false)], plain).hint, /^The song has 2 sounds that have no tab\. /);
 });
 
 test('when the sound shown goes, the one shown instead has a tab, at its place among those that had one', () => {

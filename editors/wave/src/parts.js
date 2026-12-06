@@ -65,6 +65,19 @@
     }).filter(Boolean));
   }
 
+  // When only tracks that others were made from play a sound (Make sample, Merge), the names of the shown tracks they went into:
+  // Sound shows only those, and Edit sound there opens what they made, not this sound. Empty when a shown track plays it.
+  function madeInto(song, id) {
+    const all = everyTrack(song), byId = new Map(all.map((track) => [track.id, track]));
+    const users = all.filter((track) => usesOf(track).some((use) => use.plays && use.sound === id));
+    if (!users.length || users.some((track) => !track.in)) return '';
+    const top = (track) => {
+      for (let n = 0; track.in && byId.has(track.in) && n < all.length; n++) track = byId.get(track.in);
+      return track.in ? 'another track' : track.name;
+    };
+    return fewNames([...new Set(users.map(top))]);
+  }
+
   // What in a track is silent because its sound is not open (or has no file, or has not been chosen): { count, all
   // (whether that is everything in the track), names (of the drums) }.
   function silentIn(track, sounds) {
@@ -188,7 +201,7 @@
   // The zones of sounds ([{ sound, root }]), spread.
   const zonesFor = (list) => spread(list.map(({ sound, root }) => ({ ...newZone(sound), root })));
 
-  const api = { zonesOf, withZones, zonesFor, changeZone, soundsOf, roomForZones, needed, highest, beside, played, usedBy, missing, missingLabel, missingInSong, lacking, setPadSound, setZoneSound, setRoot, addZone, removeZone, setEdge };
+  const api = { zonesOf, withZones, zonesFor, changeZone, soundsOf, roomForZones, needed, highest, beside, played, usedBy, madeInto, missing, missingLabel, missingInSong, lacking, setPadSound, setZoneSound, setRoot, addZone, removeZone, setEdge };
   root.WaveParts = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

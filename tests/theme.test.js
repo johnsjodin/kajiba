@@ -87,14 +87,16 @@ test('each editor page and its help page carry the editor\'s theme', () => {
 // Bloom's checkerboard and curve were left in the old blue palette). Allowed in code: black and
 // white (marks that must show on any picture), a fallback right where a theme colour is read,
 // and the curve's channel colours, which mean red, green and blue.
-test('the editors\' code draws in the theme\'s colours, not colours of its own', () => {
+// And in the theme's font: Edit's ruler was drawn in system-ui beside Compose's in Inter (UX review 2026-12-06-5, L2).
+test('the editors\' code draws in the theme\'s colours and font, not its own', () => {
   const neutral = /^(#000|#fff|#000000|#ffffff|rgba?\((0, 0, 0|255, 255, 255)(, [\d.]+)?\))$/i;
-  const wrong = [];
+  const wrong = [], fonts = [];
   // Wave's page code is also in folders of its own; the other two have all of it in app.js.
   const inFolder = (editor, folder) => fs.readdirSync(path.join(ROOT, 'editors', editor, 'src', folder)).map((f) => [editor, folder + '/' + f]);
   for (const [editor, file] of [['bloom', 'app.js'], ['cut', 'app.js'], ['wave', 'app.js'], ...inFolder('wave', 'shell'), ...inFolder('wave', 'edit'), ...inFolder('wave', 'compose'), ...inFolder('wave', 'sound'), ...inFolder('wave', 'mix')]) {
     const lines = fs.readFileSync(path.join(ROOT, 'editors', editor, 'src', file), 'utf8').split('\n');
     lines.forEach((line, i) => {
+      if (/\.font = /.test(line) && /['"`][^'"`]*\b(serif|sans-serif|system-ui|monospace|Inter|Arial|Segoe)\b/i.test(line)) fonts.push(`${editor}/src/${file}:${i + 1}`);
       if (/themeColour\(|getPropertyValue\(|CURVE_COLOURS = /.test(line)) return;
       for (const m of line.matchAll(/'(#[0-9a-f]{3,8}|rgba?\([^)]*\))'/gi)) {
         if (!neutral.test(m[1]) && !/rrggbb/.test(line)) wrong.push(`${editor}/src/${file}:${i + 1} ${m[1]}`);
@@ -102,6 +104,7 @@ test('the editors\' code draws in the theme\'s colours, not colours of its own',
     });
   }
   assert.deepEqual(wrong, []);
+  assert.deepEqual(fonts, [], 'a canvas font names its own family, not --font');
 });
 
 // John, 2026-11-23 (UX review M1): a text button has a thin line in the edge colour under it,

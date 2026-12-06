@@ -33,15 +33,15 @@
   // (packing.js: `made` is true), have none, and are in `brought`: an id to { sound, doc, made }. So is a sound whose tab was
   // closed while the song played it (`untabbed`). They are open as long as the song has something to do with them (`ids`), so
   // that one can listen through presets without keeping all of their sounds, and they come back under the same id when that is
-  // undone (if there is room for them). One that has been changed, or given a tab (Edit sound), is one's own from then on. One
-  // that was made from the song only when it has been changed: when it is made again, the old one is of no use. Those that are
-  // not open take no more than `most` bytes: the oldest go first. Gives { sounds, brought, gone (how many that cannot be made
-  // again went) }.
+  // undone (if there is room for them). One that has been changed, or given a tab (Edit sound), is one's own from then on, also
+  // one that Wave made ("Ja, samma regel"): otherwise, when it is made again, the old one is of no use. Those that are not open
+  // take no more than `most` bytes: the oldest go first. Gives { sounds, brought, gone (how many that cannot be made again
+  // went) }.
   const MOST_AWAY = 512 * 1024 * 1024;
   function settle({ sounds, brought }, ids, most = MOST_AWAY) {
     const open = new Set(sounds), left = new Map();
     for (const [id, { sound: one, doc, made = false }] of brought) {
-      if (open.has(one) && (one.doc !== doc || (!made && one.tab))) continue;
+      if (open.has(one) && (one.doc !== doc || one.tab)) continue;
       left.set(id, { sound: one, doc, made });
       if (!ids.has(id)) open.delete(one);
     }
@@ -61,6 +61,15 @@
 
   // The sounds that have a tab: those of the row of tabs, the list beside it, Ctrl+Tab and Export's Every sound.
   const tabbed = (sounds) => sounds.filter((one) => one.tab);
+
+  // What Edit says when it shows no sound (`plain`: how to open one), and the name in its place: the sounds of the song that have
+  // no tab are somewhere, and Edit sound opens them (UX review 2026-12-06-6, M1).
+  function emptyWords(sounds, plain) {
+    const away = sounds.filter((one) => !one.tab).length;
+    if (!away) return { hint: plain, name: 'No sound open' };
+    const which = away === 1 ? 'a sound that has' : away + ' sounds that have';
+    return { hint: 'The song has ' + which + ' no tab. Edit sound in Sound (F4) opens one here. Or ' + plain[0].toLowerCase() + plain.slice(1), name: 'No sound shown' };
+  }
 
   // `brought` with a sound whose tab is closed while the song plays it: it is open from now on as long as the song plays it,
   // as one that came with a preset. One that Wave made, and that has not been changed, stays one that Wave made.
@@ -85,10 +94,11 @@
 
   // A sound: `doc` is { sr, chs }, or null when its files are missing (`missing` then says which).
   // `savedDoc` is the doc last opened, saved or exported, `stored` what a project has of it:
-  // { project, doc, edit (fingerprint) }. `tab` is whether it has a tab in Edit (see settle). The rest is where one is in it.
-  function sound({ id = 0, name = 'audio', doc = null, source = null, savedDoc = null, stored = null, missing = null, tab = true, limit = 50 } = {}) {
+  // { project, doc, edit (fingerprint) }. `tab` is whether it has a tab in Edit (see settle); `cameDoc` the doc it came with when it
+  // had none (a preset's recording, what Wave made, a copy for one zone), which the song can get again. The rest is where one is in it.
+  function sound({ id = 0, name = 'audio', doc = null, source = null, savedDoc = null, stored = null, missing = null, tab = true, cameDoc = null, limit = 50 } = {}) {
     return {
-      id, name, doc, source, savedDoc, stored, missing, tab,
+      id, name, doc, source, savedDoc, stored, missing, tab, cameDoc,
       history: History.create(limit), sel: null, head: 'e', cursor: 0, view: null,
     };
   }
@@ -138,6 +148,9 @@
   function mark(sounds) { return JSON.stringify(sounds.map((s) => [s.id, s.name])); }
 
   const changed = (s) => s.doc !== s.savedDoc;
+  // Whether a sound has what is kept nowhere else: changed since it was opened, saved or exported, and since it came with the song.
+  // Closing the tab of one that the song plays asks first only then (code review 2026-12-06-6, finding 1).
+  const unkept = (s) => changed(s) && s.doc !== s.cameDoc;
 
   // Whether there is work that would be lost: a song that is not as it was opened or saved, a sound that was
   // changed or made and is not saved or exported, or, in a project, sounds added or closed since it was
@@ -192,7 +205,7 @@
     return free.filter((s) => undo.get(s) !== s.history.undo).map((s) => ({ sound: s, history: { ...s.history, undo: undo.get(s) } }));
   }
 
-  const api = { MOST, MOST_BYTES, LAST_ID, NO_ROOM, SONG_UNDO, bytesOf, hasRoom, hasRoomFor, refusal, settle, tabbed, untabbed, shownAfter, sound, work, freeName, nameParts, next, mark, changed, hasSong, unsaved, untouched, openOver, goBack, goForward, fitUndo };
+  const api = { MOST, MOST_BYTES, LAST_ID, NO_ROOM, SONG_UNDO, bytesOf, hasRoom, hasRoomFor, refusal, settle, tabbed, emptyWords, untabbed, shownAfter, sound, work, freeName, nameParts, next, mark, changed, unkept, hasSong, unsaved, untouched, openOver, goBack, goForward, fitUndo };
   root.WaveSounds = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

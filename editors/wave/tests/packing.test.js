@@ -205,6 +205,12 @@ test('a sound that it plays belongs to what it depends on, also after an edit of
   song = Song.setNotes(Parts.addZone(sampler.song, sampler.id, 1).song, 2, sampler.id, [note(0, 60)]);
   const whole = Packing.merge(song, [sampler.id]), { song: made, printOf } = fill(whole.song, whole.id, sounds);
   assert.deepEqual([[...Parts.needed(made)].sort(), Parts.usedBy(made, 1), Parts.highest(made)], [[1, 2], 'Sampler in Sampler merged', 2]);
+  // Only what went into Sampler merged plays it, so Sound has no track to edit it from (UX review 2026-12-06-6, L1).
+  assert.deepEqual([Parts.madeInto(made, 1), Parts.madeInto(made, 99)], ['Sampler merged', '']);
+  const shown = Song.addTrack(made, 'sampler');
+  assert.equal(Parts.madeInto(Parts.addZone(shown.song, shown.id, 1).song, 1), '', 'a shown track plays it too');
+  const lost = { ...made, hidden: made.hidden.map((track) => ({ ...track, in: 12345 })) }, round = { ...made, hidden: made.hidden.map((track) => ({ ...track, in: track.id })) };
+  assert.deepEqual([Parts.madeInto(lost, 1), Parts.madeInto(round, 1)], ['another track', 'another track'], 'what a file says it is in can be wrong');
   assert.equal(Packing.nextStale(made, whole.id, printOf), null);
   sounds.set(1, { sr: RATE, chs: [sounds.get(1).chs[0].map((x) => x / 2)] });
   assert.equal(Packing.nextStale(made, whole.id, printOf), whole.id);
