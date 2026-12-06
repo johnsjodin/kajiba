@@ -70,19 +70,21 @@ async function answerDialogs(app, { paths, file } = {}) {
 // waits until the page is drawn for it, and returns the page's own size. It throws when either is not reached:
 // setContentSize gave 1722 x 950 for 1707 x 912 (2026-11-29), so the size is reached in turns.
 // A window smaller than John's draws its page smaller, so that the page is then larger than the window, as large as John's.
+// The window is the page's, found by its address: with a help window open, it is not always the first (2026-12-06).
 async function sizePage(app, page, width = ROOM.width, height = ROOM.height) {
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].unmaximize());
-  const inside = () => app.evaluate(({ BrowserWindow }) => {
-    const bounds = BrowserWindow.getAllWindows()[0].getContentBounds();
+  const href = page.url();
+  await app.evaluate(({ BrowserWindow }, at) => BrowserWindow.getAllWindows().find((one) => one.webContents.getURL() === at).unmaximize(), href);
+  const inside = () => app.evaluate(({ BrowserWindow }, at) => {
+    const bounds = BrowserWindow.getAllWindows().find((one) => one.webContents.getURL() === at).getContentBounds();
     return [bounds.width, bounds.height];
-  });
+  }, href);
   const near = ([w, h]) => Math.abs(w - width) <= 1 && Math.abs(h - height) <= 1;
   let now = await inside();
   for (let turn = 0; turn < 10 && !near(now); turn++) {
-    await app.evaluate(({ BrowserWindow }, [dx, dy]) => {
-      const win = BrowserWindow.getAllWindows()[0], [nowX, nowY] = win.getSize();
+    await app.evaluate(({ BrowserWindow }, [at, dx, dy]) => {
+      const win = BrowserWindow.getAllWindows().find((one) => one.webContents.getURL() === at), [nowX, nowY] = win.getSize();
       win.setSize(nowX + dx, nowY + dy);
-    }, [width - now[0], height - now[1]]);
+    }, [href, width - now[0], height - now[1]]);
     await page.waitForTimeout(150);
     now = await inside();
   }

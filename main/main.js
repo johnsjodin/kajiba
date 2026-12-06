@@ -4,9 +4,9 @@
 'use strict';
 const path = require('path');
 const { pathToFileURL } = require('url');
-const { app, BrowserWindow, Menu, dialog, ipcMain, net, protocol, session, shell } = require('electron');
-const { START, fileFor, isAppAddress, helpOf } = require('./paths.js');
-const { ROOM, zoomFor } = require('./fit.js');
+const { app, BrowserWindow, Menu, dialog, ipcMain, net, protocol, screen, session, shell } = require('electron');
+const { START, fileFor, isAppAddress, helpOf, helpAddress } = require('./paths.js');
+const { ROOM, zoomFor, helpBounds } = require('./fit.js');
 const Ipc = require('./ipc.js');
 
 const ROOT = path.join(__dirname, '..');
@@ -59,6 +59,29 @@ const permitted = (permission, url) => ALLOWED_PERMISSIONS.has(permission) && is
 // one already open instead of opening another (UX review 2026-11-22).
 const helpWindows = new Map();
 
+// A help page is shown from an origin of its own (paths.js), so that it is drawn at its own zoom, 1, and may scroll, and not at
+// the main window's (UX review 2026-12-06-5, M3), and with no bridge to the main process, which it does not need. Its window fits
+// the screen of the window it was opened from (fit.js, L4).
+const HELP_PREFERENCES = { contextIsolation: true, nodeIntegration: false, sandbox: true };
+
+function openHelp(help, opener) {
+  const open = helpWindows.get(help);
+  if (open && !open.isDestroyed()) {
+    if (open.isMinimized()) open.restore();
+    if (!QUIET) open.focus(); // a test app never takes the focus
+    return;
+  }
+  const from = BrowserWindow.fromWebContents(opener);
+  const { workArea } = from ? screen.getDisplayMatching(from.getBounds()) : screen.getPrimaryDisplay();
+  const win = new BrowserWindow({
+    ...helpBounds(workArea), backgroundColor: BACKGROUND, icon: ICON, autoHideMenuBar: true, webPreferences: HELP_PREFERENCES,
+    ...(QUIET ? { ...OUT_OF_SIGHT, show: false, focusable: false } : {}),
+  });
+  helpWindows.set(help, win);
+  win.on('closed', () => { if (helpWindows.get(help) === win) helpWindows.delete(help); });
+  win.loadURL(helpAddress(help));
+}
+
 function guard(contents) {
   // A test app is never heard on John's computer either, whatever a test plays.
   if (QUIET) contents.setAudioMuted(true);
@@ -67,37 +90,20 @@ function guard(contents) {
   contents.on('content-bounds-updated', (ev) => ev.preventDefault());
   // A link out of the app opens in the default browser; inside, only the app's
   // own pages. A help window stays help: going on from it to an editor would
-  // make a second, empty editor in front of the one with the work.
+  // make a second, empty editor in front of the one with the work. A link in it
+  // to another editor's help opens that one's window.
   contents.on('will-navigate', (ev, url) => {
-    const help = helpOf(contents.getURL());
-    if (isAppAddress(url) && (!help || helpOf(url) === help)) return;
+    const help = helpOf(contents.getURL()), to = helpOf(url);
+    if (help ? to === help && !isAppAddress(url) : isAppAddress(url)) return;
     ev.preventDefault();
-    if (/^https?:\/\//.test(url)) shell.openExternal(url);
+    if (to) openHelp(to, contents);
+    else if (/^https?:\/\//.test(url)) shell.openExternal(url);
   });
-  contents.on('did-create-window', (win, { url }) => {
-    const help = helpOf(url);
-    if (!help) return;
-    helpWindows.set(help, win);
-    win.on('closed', () => { if (helpWindows.get(help) === win) helpWindows.delete(help); });
-  });
-  // The help pages open in a window of their own, like the new tab they had in the browser.
+  // The help pages open in a window of their own, like the new tab they had in the browser; nothing else does.
   contents.setWindowOpenHandler(({ url }) => {
-    const open = helpWindows.get(helpOf(url));
-    if (open && !open.isDestroyed()) {
-      if (open.isMinimized()) open.restore();
-      if (!QUIET) open.focus(); // a test app never takes the focus
-      return { action: 'deny' };
-    }
-    if (isAppAddress(url)) {
-      return {
-        action: 'allow',
-        overrideBrowserWindowOptions: {
-          width: 1100, height: 900, backgroundColor: BACKGROUND, icon: ICON, autoHideMenuBar: true, webPreferences,
-          ...(QUIET ? { ...OUT_OF_SIGHT, show: false, focusable: false } : {}),
-        },
-      };
-    }
-    if (/^https?:\/\//.test(url)) shell.openExternal(url);
+    const help = helpOf(url);
+    if (help) openHelp(help, contents);
+    else if (/^https?:\/\//.test(url)) shell.openExternal(url);
     return { action: 'deny' };
   });
   // A page asks with its own box before a link or the window's close takes its unsaved work away
@@ -172,7 +178,7 @@ function askOnClose(win) {
 }
 
 // A window smaller than John's draws its pages smaller (fit.js), whenever its size changes and when a page has loaded.
-// Chromium keeps one zoom for each origin, so the help windows (kajiba://app too) are drawn as the main window is.
+// Chromium keeps one zoom for each origin, so the help windows have one of their own (openHelp).
 function fitPages(win) {
   const fit = () => {
     if (win.isDestroyed()) return;

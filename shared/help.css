@@ -78,6 +78,15 @@ code {
   font: 13px ui-monospace, Consolas, monospace;
 }
 
+/* A tree of files as it is written: in a narrow window it scrolls by itself, never the page (UX review 2026-12-06-5, L3). */
+pre {
+  overflow-x: auto;
+  padding: 8px 12px;
+  border-radius: 4px;
+  background: var(--panel);
+  font: 13px/1.5 ui-monospace, Consolas, monospace;
+}
+
 dl.ref { margin: 10px 0; }
 dl.ref dt { margin-top: 14px; font-weight: 600; }
 dl.ref dd { margin: 2px 0 0; padding-left: 14px; border-left: 2px solid var(--border); }
@@ -100,6 +109,6 @@ th, td { padding: 6px 10px; border-bottom: 1px solid var(--border); text-align: 
 th { color: var(--muted); font-weight: 600; }
 
 @media (max-width: 760px) {
-  .help-layout { grid-template-columns: 1fr; }
+  .help-layout { grid-template-columns: minmax(0, 1fr); } /* not 1fr, whose least is as wide as the widest line in it */
   .help-nav { position: static; max-height: none; }
 }

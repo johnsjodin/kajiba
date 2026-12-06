@@ -9,6 +9,10 @@
 const path = require('path');
 
 const HOST = 'app';
+// The help pages are served from an origin of their own, kajiba://help/editors/<name>/help.html, so that Chromium, which keeps
+// one zoom for each origin, draws them at their own zoom and not at the main window's (main/fit.js; UX review 2026-12-06-5, M3).
+// The same files are served there, but a page there has no bridge to the main process (main.js) and is never inside the app.
+const HELP_HOST = 'help';
 const SERVED = ['launcher', 'editors', 'shared'];
 const NEVER = new Set(['tests', 'docs', 'node_modules']);
 
@@ -22,7 +26,7 @@ function fileFor(root, url) {
   } catch (err) {
     return null;
   }
-  if (address.protocol !== 'kajiba:' || address.host !== HOST) return null;
+  if (address.protocol !== 'kajiba:' || (address.host !== HOST && address.host !== HELP_HOST)) return null;
   let parts;
   try {
     parts = address.pathname.split('/').filter(Boolean).map(decodeURIComponent);
@@ -46,7 +50,7 @@ function fileFor(root, url) {
 // Whether a page may go to `url` inside the app's window.
 const isAppAddress = (url) => typeof url === 'string' && url.startsWith('kajiba://' + HOST + '/');
 
-// The help page an address shows ('editors/cut/help.html'), or null when it is
+// The help page an address shows ('editors/cut/help.html'), on either origin, or null when it is
 // not one: an editor has one help window, found again by this (UX review 2026-11-22).
 function helpOf(url) {
   let address;
@@ -55,9 +59,12 @@ function helpOf(url) {
   } catch (err) {
     return null;
   }
-  if (address.protocol !== 'kajiba:' || address.host !== HOST) return null;
+  if (address.protocol !== 'kajiba:' || (address.host !== HOST && address.host !== HELP_HOST)) return null;
   const m = /^\/editors\/([a-z]+)\/help\.html$/.exec(address.pathname);
   return m ? 'editors/' + m[1] + '/help.html' : null;
 }
 
-module.exports = { HOST, START, fileFor, isAppAddress, helpOf };
+// Where a help window shows the help page that helpOf names.
+const helpAddress = (help) => 'kajiba://' + HELP_HOST + '/' + help;
+
+module.exports = { HOST, HELP_HOST, START, fileFor, isAppAddress, helpOf, helpAddress };
