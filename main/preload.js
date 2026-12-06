@@ -74,6 +74,7 @@ contextBridge.exposeInMainWorld('kajiba', {
     probe: call('media:probe'),
     toMp4: call('media:toMp4'),
     toWav: call('media:toWav'),
+    toOgg: call('media:toOgg'),
     theora: {
       start: call('media:theoraStart'),
       frame: call('media:theoraFrame'),

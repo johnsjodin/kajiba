@@ -801,12 +801,14 @@ test('Compose in the real app', async (t) => {
       const style = getComputedStyle(document.querySelector(s));
       return [style.outlineColor, style.backgroundColor, style.outlineStyle];
     }, selector);
+    await page.click('#btn-metronome'); // pressed, as Loop pattern is
     await page.focus('#mode-edit');
     for (const id of ['btn-song-loop', 'btn-metronome']) {
       while ((await now()).focus !== id) await page.keyboard.press('Tab');
       const [line, ground, style] = await colours('#' + id);
       assert.ok(style === 'solid' && line !== ground, id + ': ' + line + ' on ' + ground);
     }
+    await page.click('#btn-metronome');
     await page.focus('#order-list [aria-current]');
     const [line, ground] = await colours('#order-list [aria-current]');
     assert.notEqual(line, ground);
@@ -955,9 +957,9 @@ test('Compose in the real app', async (t) => {
     const told = await page.evaluate(() => window.told);
     assert.deepEqual(told.slice(0, 5), ['Counting in: 4', 'Counting in: 3', 'Counting in: 2', 'Counting in: 1', 'Recording. Press Record again (Ctrl+R) to stop.']);
     await page.selectOption('#record-how', 'add');
-    // It plays already, so there is no metronome. A key that is held is drawn as it grows.
+    // It plays already, so it starts at once. A key that is held is drawn as it grows.
     await page.keyboard.press('Control+R');
-    assert.match((await now()).status, /^Recording, with no metronome/);
+    assert.equal((await now()).status, 'Recording. Press Record again (Ctrl+R) to stop.');
     await page.keyboard.down('KeyZ');
     await page.waitForTimeout(100);
     const [one] = await page.evaluate(() => window.WaveApp.growing());
@@ -966,6 +968,56 @@ test('Compose in the real app', async (t) => {
     assert.deepEqual(await page.evaluate(() => window.WaveApp.growing()), []);
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
+  });
+
+  await t.test('the metronome is for any playing in Compose, is off at first, and a press while it plays is sent at once', async () => {
+    await fresh();
+    const sent = () => page.evaluate(() => window.sent.splice(0).filter((m) => m.type === 'play' || m.type === 'clicks').map((m) => (m.type === 'play' ? 'play ' + m.options.clicks : 'clicks ' + m.on)));
+    await page.evaluate(() => {
+      window.sent = [];
+      const { live } = window.WaveApp, send = live.send.bind(live);
+      live.send = (message, transfer) => { window.sent.push(message); send(message, transfer); };
+    });
+    assert.equal(await page.getAttribute('#btn-metronome', 'aria-pressed'), 'false');
+    await page.keyboard.press(' ');
+    await page.waitForFunction(() => window.WaveApp.isPlaying());
+    assert.deepEqual(await sent(), ['play false']);
+    await page.click('#btn-metronome');
+    assert.deepEqual(await sent(), ['clicks true'], 'heard from the next beat');
+    await page.keyboard.press(' ');
+    await page.keyboard.press(' ');
+    await page.waitForFunction(() => window.WaveApp.isPlaying());
+    assert.deepEqual(await sent(), ['play true'], 'and the next time it plays');
+    // Sound and Mix have no button for it, so it is quiet there, also when the song plays on (UX review 2026-12-06-4, M3).
+    await page.keyboard.press('F4');
+    assert.deepEqual(await sent(), ['clicks false'], 'quiet in Sound while the song plays on');
+    await page.keyboard.press('F5');
+    assert.deepEqual(await sent(), ['clicks false'], 'and in Mix');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !window.WaveApp.isPlaying());
+    await page.click('#btn-song-play');
+    await page.waitForFunction(() => window.WaveApp.isPlaying());
+    assert.deepEqual(await sent(), ['play false'], 'a song started in Mix');
+    await page.keyboard.press('F3');
+    assert.deepEqual(await sent(), ['clicks true'], 'back in Compose it knocks again');
+    assert.equal(await page.getAttribute('#btn-metronome', 'aria-pressed'), 'true');
+    await page.click('#btn-metronome');
+    assert.deepEqual(await sent(), ['clicks false']);
+    await page.keyboard.press('Escape');
+  });
+
+  await t.test('the song keeps 500 undo steps, where a sound keeps 50', async () => {
+    await fresh();
+    const tempos = await page.evaluate(() => {
+      const { WaveApp: App, AudioEditor: W } = window, seen = [];
+      for (let i = 0; i < 520; i++) App.changeSong('tempo', (s) => ({ ...s, tempo: 30 + i }));
+      seen.push(App.song().tempo);
+      for (let i = 0; i < 520; i++) W.undo();
+      seen.push(App.song().tempo, W.state.work.songHistory.undo.length, W.state.work.songHistory.redo.length);
+      return seen;
+    });
+    assert.deepEqual(tempos, [549, 49, 0, 500], 'back to the tempo before the 20 oldest');
+    assert.equal(await page.evaluate(() => window.AudioEditor.state.history.limit), 50);
   });
 
   await t.test('names that are nearly the same are told apart, and long ones stay in their place', async () => {
@@ -1361,7 +1413,9 @@ test('Compose in the real app', async (t) => {
     await page.waitForFunction(() => window.WaveApp.at().tick > 100);
     const written = await page.evaluate(async () => {
       const seen = new Map();
-      const watch = new MutationObserver((list) => { for (const { target } of list) { const el = target.id ? target : target.parentElement; seen.set(el.id, (seen.get(el.id) || 0) + 1); } });
+      // An element with no id is told by its tag, class and what changed, so that a failure says what was written.
+      const named = (el, what) => el.id || el.tagName.toLowerCase() + '.' + el.className + (what ? ' @' + what : '');
+      const watch = new MutationObserver((list) => { for (const { target, attributeName } of list) { const el = target.id ? target : target.parentElement, key = named(el, attributeName); seen.set(key, (seen.get(key) || 0) + 1); } });
       watch.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
       await new Promise((r) => setTimeout(r, 1200));
       watch.disconnect();

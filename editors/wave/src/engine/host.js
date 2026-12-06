@@ -174,6 +174,7 @@
     play(from = 0, loop = null, options = {}, more = {}) { this.send({ type: 'play', turn: ++this.turn, from, loop, options, ...more }); }
     stop() { this.send({ type: 'stop' }); }
     silence() { this.send({ type: 'silence' }); }
+    clicks(on) { this.send({ type: 'clicks', on }); } // the metronome, also while it plays
     // Which effect it reports the work of: its strip's place (the tracks, the returns and Master), and its id, or 'limiter'.
     watch(place, id) {
       // What was reported before this comes to the engine is about another one (`choice` says which).

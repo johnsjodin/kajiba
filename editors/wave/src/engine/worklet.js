@@ -50,6 +50,7 @@ class WaveEngine extends AudioWorkletProcessor {
         if (message.tap) this.tap = { left: new Float32Array(message.tap), right: new Float32Array(message.tap), at: 0 };
         engine.play(message.from, message.loop, message.options);
         break;
+      case 'clicks': engine.setClicks(message.on); break;
       case 'stop': engine.stop(); break;
       case 'silence': engine.silence(); break;
       case 'on': engine.liveOn(message.track, message.id, message.key, message.strength); break;

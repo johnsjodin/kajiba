@@ -155,6 +155,24 @@ test('Wave with FFmpeg: open, save, export, pieces and open again', async (t) =>
     saved = await page.evaluate(() => Array.from(window.AudioEditor.state.doc.chs[0].filter((v, i) => i % 97 === 0)));
   });
 
+  // Ctrl+S from the box keeps the focus there, so only taking the name first (endRename in app.js) saves it.
+  await t.test('a name half typed in its tab when Ctrl+S is pressed is the name that is saved', async () => {
+    await page.evaluate(() => window.WaveApp.setStatus('-'));
+    await page.click('#btn-rename');
+    await page.keyboard.type('ada-laugh');
+    await page.keyboard.press('Control+S');
+    await until(page, /^Saved the project/);
+    assert.deepEqual([json().sounds[0].name, await page.locator('.sound-tab input.rename').count()], ['ada-laugh.wav', 0]);
+    // And back, for what follows.
+    await page.click('#btn-rename');
+    await page.keyboard.type('laugh');
+    await page.keyboard.press('Enter');
+    await until(page, /^Renamed ada-laugh\.wav to laugh\.wav/);
+    await page.keyboard.press('Control+S');
+    await until(page, /^Saved the project/);
+    assert.deepEqual([json().sounds[0].name, sorted(ada)], ['laugh.wav', ['laugh-project.wav', 'laugh.wav', 'project.json']]);
+  });
+
   await t.test('Export goes into the project with no dialog, and never over a file', async () => {
     await answerDialogs(app, {}); // a dialog would be cancelled, and the export would fail
     await page.keyboard.press('Control+Shift+E');
@@ -163,25 +181,64 @@ test('Wave with FFmpeg: open, save, export, pieces and open again', async (t) =>
     await page.keyboard.press('Control+Shift+E');
     s = await until(page, /^Exported laugh-edit-2/);
     await page.click('#btn-export-mp3');
-    s = await until(page, /^Exported laugh-edit\.mp3/);
-    assert.deepEqual(sorted(ada), ['laugh-edit-2.wav', 'laugh-edit.mp3', 'laugh-edit.wav', 'laugh-project.wav', 'laugh.wav', 'project.json']);
+    s = await until(page, /^Export/);
+    assert.match(s.status, /^Exported laugh\.mp3 /, 'another kind than the source\'s takes no name of it');
+    assert.deepEqual(sorted(ada), ['laugh-edit-2.wav', 'laugh-edit.wav', 'laugh-project.wav', 'laugh.mp3', 'laugh.wav', 'project.json']);
     assert.deepEqual(fs.readFileSync(path.join(ada, 'laugh-edit.wav')), fs.readFileSync(path.join(ada, 'laugh-edit-2.wav')));
-    assert.equal(fs.readFileSync(path.join(ada, 'laugh-edit.mp3')).length > 500, true);
+    assert.equal(fs.readFileSync(path.join(ada, 'laugh.mp3')).length > 500, true);
   });
 
   await t.test('an export of the selection alone does not count as saved; of the whole sound it does', async () => {
     await page.evaluate(() => window.AudioEditor.select(0, 2000));
     await page.click('#btn-reverse');
     await until(page, /^Reverse done/);
-    await page.check('#export-selection');
+    await page.selectOption('#export-what', 'selection');
     await page.click('#btn-export-wav');
     let s = await until(page, /^Exported laugh-edit-3/);
     assert.equal(s.unsaved, true);
-    await page.uncheck('#export-selection');
+    await page.selectOption('#export-what', 'sound');
     await page.click('#btn-export-wav');
     s = await until(page, /^Exported laugh-edit-4/);
     assert.equal(s.unsaved, false);
     assert.equal(fs.statSync(path.join(ada, 'laugh-edit-3.wav')).size, 44 + 2000 * 2);
+  });
+
+  await t.test('OGG through FFmpeg: named as the sound, every sample in it, and opened again from its start', async (st) => {
+    await page.evaluate(() => window.AudioEditor.select(0, 0));
+    const { length } = await now(page);
+    await page.selectOption('#ogg-quality', '3');
+    await page.click('#btn-export-ogg');
+    let s = await until(page, /^Export/);
+    assert.match(s.status, /^Exported laugh\.ogg in the project Ada skrattar \(\d+ kB\)$/, 'another kind than the source has its own name');
+    const ogg = fs.readFileSync(path.join(ada, 'laugh.ogg'));
+    assert.equal(ogg.toString('latin1', 0, 4), 'OggS');
+    const last = ogg.lastIndexOf('OggS', ogg.length, 'latin1');
+    assert.equal(ogg.readUInt32LE(last + 6) + ogg.readUInt32LE(last + 10) * 2 ** 32, length, 'its last page says how many samples it has');
+    assert.equal(s.unsaved, false);
+    // The browser engine reads it itself. Its decoder (FFmpeg's, as FFmpeg's own) stops a little before the end that the file
+    // gives, so it comes back shorter: measured 144 samples at 22050 Hz (2026-12-06). It starts where the sound starts.
+    await answerDialogs(app, { paths: [path.join(ada, 'laugh.ogg')] });
+    await page.keyboard.press('Control+O');
+    s = await until(page, /^Loaded laugh\.ogg/);
+    const back = await page.evaluate(async ([file, sr]) => {
+      const bytes = await window.kajiba.files.read(file);
+      const got = (await new OfflineAudioContext(1, 1, sr).decodeAudioData(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength))).getChannelData(0);
+      const want = window.AudioEditor.state.work.sounds.find((one) => one.name === 'laugh.wav').doc.chs[0];
+      let best = 0, lag = 0;
+      for (let k = -300; k <= 300; k++) {
+        let sum = 0;
+        for (let i = 300; i < 4000; i++) sum += want[i] * got[i + k];
+        if (sum > best) { best = sum; lag = k; }
+      }
+      return { lag, lost: want.length - got.length };
+    }, [path.join(ada, 'laugh.ogg'), SR]);
+    assert.equal(back.lag, 0, 'no silence before it');
+    assert.ok(back.lost >= 0 && back.lost <= 256, back.lost + ' samples fewer at the end');
+    st.diagnostic('the OGG read back by the browser engine: ' + back.lost + ' samples fewer at the end, of ' + length);
+    await page.click('#wave', { position: { x: 400, y: 120 } });
+    await page.keyboard.press('Control+W'); // nothing changed in it, so it asks nothing
+    await until(page, /^Closed laugh\.ogg/);
+    await page.selectOption('#ogg-quality', '5');
   });
 
   await t.test('Save pieces in a project: a numbered folder of its own each time', async () => {
@@ -428,6 +485,28 @@ test('Wave with FFmpeg: open, save, export, pieces and open again', async (t) =>
     assert.deepEqual(data(), Buffer.from(ints.buffer), 'the second save, after opening the first');
   });
 
+  await t.test('Every sound into the project, each as an OGG named as it is, and a taken name numbered', async () => {
+    await page.evaluate(() => {
+      for (const name of ['coin.wav', 'door.wav']) window.AudioEditor.setDoc([Float32Array.from({ length: 4000 }, (_, i) => 0.3 * Math.sin(i / 7))], 8000, name);
+    });
+    // The project has the sounds saved in it before too: each is named as WaveProject.exportName says (tests/project.test.js).
+    const names = await page.evaluate(() => window.AudioEditor.state.work.sounds.filter((one) => one.doc).map((one) => window.WaveProject.exportName(one.name, 'ogg', one.source)));
+    assert.ok(names.length > 3 && ['coin.ogg', 'door.ogg', 'loud.ogg'].every((name) => names.includes(name)) && new Set(names).size === names.length, names.join(', '));
+    await page.selectOption('#export-what', 'all');
+    await page.click('#btn-export-ogg');
+    let s = await until(page, /^Export/);
+    assert.equal(s.status, 'Exported ' + names.length + ' sounds as OGG in the project Loud.');
+    const dir = path.join(projects, 'Loud', 'audio');
+    const oggs = () => sorted(dir).filter((f) => f.endsWith('.ogg'));
+    assert.deepEqual(oggs(), [...names].sort());
+    for (const f of oggs()) assert.equal(fs.readFileSync(path.join(dir, f)).toString('latin1', 0, 4), 'OggS', f);
+    await page.click('#btn-export-ogg');
+    s = await until(page, /^Export/);
+    assert.equal(s.status, 'Exported ' + names.length + ' sounds as OGG in the project Loud. ' + names.length + ' names were taken, so they got a number.');
+    assert.deepEqual(oggs(), [...names, ...names.map((name) => name.replace(/\.ogg$/, '-2.ogg'))].sort());
+    await page.selectOption('#export-what', 'sound');
+  });
+
   await t.test('no page reported an error', () => {
     assert.deepEqual(errors, []);
   });
@@ -496,6 +575,9 @@ test('Wave without FFmpeg, and with no project: dialogs for everything', async (
     await page.click('#btn-generate-new');
     let s = await until(page, /^Made a new sound/);
     assert.deepEqual([s.name, s.unsaved, s.source, s.project], ['generated.wav', true, null, 'No project']);
+    // FFmpeg makes an OGG, so without it the button is off and says why.
+    assert.deepEqual([await page.isDisabled('#btn-export-ogg'), await page.isDisabled('#btn-export-wav'), await page.isDisabled('#ogg-quality')], [true, false, true]);
+    for (const id of ['#btn-export-ogg', '#ogg-quality']) assert.match(await page.getAttribute(id, 'title'), /\. FFmpeg makes it, and Kajiba did not find FFmpeg$/, id);
     const target = path.join(out, 'beep.wav');
     await answerDialogs(app, { file: target });
     await page.click('#btn-export-wav');
@@ -860,6 +942,14 @@ test('Wave without FFmpeg, and with no project: dialogs for everything', async (
     assert.deepEqual(await page.$$eval('#sound-list option', (all) => all.map((one) => one.textContent)), ['1. left.wav', '2. right.wav', '3. right_2.wav']);
     await page.selectOption('#sound-list', { label: '1. left.wav' });
     assert.equal(await shown(), 'left.wav');
+    // With the keyboard in the row, it goes with the sound that is shown, so that Delete closes the one it is on (UX review
+    // 2026-12-06-4, M5).
+    await page.focus('.sound-tab.shown [role="tab"]');
+    for (const key of ['Control+Tab', 'Control+Tab', 'Control+Shift+Tab']) {
+      await page.keyboard.press(key);
+      assert.ok(await page.evaluate(() => document.activeElement === document.querySelector('.sound-tab.shown [role="tab"]')), key + ' to ' + await shown());
+    }
+    await page.evaluate(() => document.activeElement.blur());
   });
 
   await t.test('after a click on a tab the keys are the sound\'s; with the keyboard they are the row\'s, and Delete closes', async () => {
@@ -970,6 +1060,132 @@ test('Wave without FFmpeg, and with no project: dialogs for everything', async (
     assert.equal(s.status, 'The project Empty has nothing from Wave yet. Save project saves what is open here there.');
     assert.equal(s.project, 'Empty');
     assert.equal(s.length, 0);
+  });
+
+  await t.test('no page reported an error', () => {
+    assert.deepEqual(errors, []);
+  });
+});
+
+test('Wave with no project: Rename, the names exports get, and Every sound into a folder', async (t) => {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-wave-'));
+  const projects = path.join(work, 'projects');
+  const out = path.join(work, 'out');
+  fs.mkdirSync(projects);
+  fs.mkdirSync(out);
+  const { app, page, errors, close } = await launch({ settings: { projectsRoot: projects } });
+  t.after(async () => { await close(); fs.rmSync(work, { recursive: true, force: true }); });
+  await answerDialogs(app, {});
+  await openWave(page);
+  if (!(await page.evaluate(() => window.AudioEditor.state.ffmpeg))) {
+    t.skip('FFmpeg is not installed here');
+    return;
+  }
+  const take = path.join(work, 'take3.wav');
+  writeWav(take, [tone(4410, 44100, 440)], 44100);
+  // The save dialog answers with a new file in `out`, and keeps what it was asked.
+  const answerSave = () => app.evaluate(({ dialog }, dir) => {
+    let n = 0;
+    dialog.showSaveDialog = async (win, options) => { globalThis.__save = options; return { canceled: false, filePath: dir + '\\saved-' + (++n) + '.wav' }; };
+  }, out);
+  const tabBox = page.locator('.sound-tab.shown input.rename');
+  const focused = () => page.evaluate(() => document.activeElement && (document.activeElement.getAttribute('role') || document.activeElement.tagName));
+  const suggested = async () => (await app.evaluate(() => globalThis.__save.defaultPath)).split(/[\\/]/).pop();
+
+  await t.test('an opened file exports with -edit; renamed in its tab, it exports with the new name', async () => {
+    await answerDialogs(app, { paths: [take] });
+    await page.keyboard.press('Control+O');
+    await until(page, /^Loaded take3\.wav/);
+    await answerSave();
+    await page.click('#btn-export-wav');
+    await until(page, /^Exported/);
+    assert.equal(await suggested(), 'take3-edit.wav', 'not the name of the file it came from');
+    await page.dblclick('.sound-tab.shown [role="tab"]');
+    assert.equal(await tabBox.inputValue(), 'take3', 'the name without its ending');
+    assert.equal(await focused(), 'INPUT');
+    await page.keyboard.type('coin:pickup'); // the name is selected, so it is replaced
+    await page.keyboard.press('Enter');
+    const s = await until(page, /^Renamed/);
+    assert.equal(s.name, 'coin-pickup.wav');
+    assert.equal(s.status, 'Renamed take3.wav to coin-pickup.wav.');
+    assert.deepEqual([await tabBox.count(), await focused()], [0, 'tab'], 'the box is gone, and the keys are the tab\'s');
+    assert.equal(await page.textContent('#file-name'), 'coin-pickup.wav');
+    await page.click('#btn-export-wav');
+    await until(page, /^Exported/);
+    assert.equal(await suggested(), 'coin-pickup.wav');
+  });
+
+  await t.test('Escape keeps the old name, another sound\'s name gets a number, and an empty one is refused', async () => {
+    await page.click('#btn-rename');
+    await page.keyboard.type('nope');
+    await page.keyboard.press('Escape');
+    assert.deepEqual([(await now(page)).name, await tabBox.count()], ['coin-pickup.wav', 0]);
+    await page.evaluate(() => window.AudioEditor.setDoc([new Float32Array(800).fill(0.2)], 8000, 'door.wav'));
+    await page.click('#btn-rename');
+    await page.keyboard.type('coin-pickup.WAV');
+    await page.keyboard.press('Enter');
+    let s = await until(page, /^Renamed/);
+    assert.equal(s.status, 'Renamed door.wav to coin-pickup_2.wav, since another sound is called coin-pickup.wav.');
+    await page.click('#btn-rename');
+    await page.keyboard.press('Delete');
+    await page.click('#wave', { position: { x: 400, y: 120 } }); // leaving the box takes what is in it
+    s = await until(page, /^A sound needs/);
+    assert.deepEqual([s.status, s.error, s.name], ['A sound needs a name: coin-pickup_2.wav kept its own.', true, 'coin-pickup_2.wav']);
+    // A mode key takes a name half typed first, and the box is not left behind.
+    await page.click('#btn-rename');
+    await page.keyboard.type('door');
+    await page.keyboard.press('F3');
+    await page.waitForFunction(() => window.AudioEditor.state.mode === 'compose');
+    await page.keyboard.press('F2');
+    await page.waitForFunction(() => window.AudioEditor.state.mode === 'edit');
+    assert.deepEqual([(await now(page)).name, await tabBox.count()], ['door.wav', 0]);
+  });
+
+  await t.test('Rename looks as Duplicate does, and a middle click while a name is typed takes it first', async () => {
+    // As the tabs beside them: as high, flat, with a seam (UX review 2026-12-06-4, M4). The mouse is not over either.
+    await page.mouse.move(600, 400);
+    const looks = await page.evaluate(() => ['btn-rename', 'btn-duplicate'].map((id) => {
+      const el = document.getElementById(id), { top, height } = el.getBoundingClientRect(), s = getComputedStyle(el);
+      return [Math.round(top), Math.round(height), s.backgroundColor, s.borderLeft, s.borderBottomWidth];
+    }));
+    assert.deepEqual(looks[0], looks[1]);
+    // The box asks about the sound by the name it has just been given (L6).
+    await page.click('#btn-rename');
+    await page.keyboard.type('middle');
+    await page.click('.sound-tab.shown', { button: 'middle' });
+    await page.waitForSelector('#leave-box[open]');
+    assert.equal(await page.textContent('#leave-box h2'), 'Save changes before closing middle.wav?');
+    await page.click('#btn-leave-cancel');
+    assert.deepEqual([(await now(page)).name, await tabBox.count()], ['middle.wav', 0]);
+    await page.click('#btn-rename');
+    await page.keyboard.type('door.ogg'); // as the next test has it, and an ending Wave opens is left out (L5)
+    await page.keyboard.press('Enter');
+    await until(page, /^Renamed middle\.wav to door\.wav\. The ending stays \.wav\.$/);
+  });
+
+  await t.test('Its selection only while there is one, and Every sound into a folder, never over a file', async () => {
+    await page.evaluate(() => window.AudioEditor.select(0, 100));
+    await page.selectOption('#export-what', 'selection');
+    await page.click('#wave', { position: { x: 400, y: 120 } }); // a click lets go of the selection
+    await page.waitForFunction(() => !window.AudioEditor.state.sel);
+    assert.deepEqual([await page.inputValue('#export-what'), await page.isDisabled('#export-what option[value="selection"]')], ['sound', true]);
+    await page.selectOption('#export-what', 'all');
+    await answerDialogs(app, { paths: [out] });
+    await page.click('#btn-export-ogg');
+    let s = await until(page, /^Export/);
+    assert.equal(s.status, 'Exported 2 sounds as OGG in ' + out + '.');
+    const oggs = () => sorted(out).filter((f) => f.endsWith('.ogg'));
+    assert.deepEqual(oggs(), ['coin-pickup.ogg', 'door.ogg']);
+    await page.click('#btn-export-ogg');
+    s = await until(page, /^Export/);
+    assert.equal(s.status, 'Exported 2 sounds as OGG in ' + out + '. 2 names were taken, so they got a number.');
+    assert.deepEqual(oggs(), ['coin-pickup-2.ogg', 'coin-pickup.ogg', 'door-2.ogg', 'door.ogg']);
+    assert.equal((await now(page)).unsaved, false, 'every sound exported whole counts as saved');
+    await answerDialogs(app, {});
+    await page.click('#btn-export-wav');
+    s = await until(page, /^Export/);
+    assert.equal(s.status, 'Export cancelled');
+    await page.selectOption('#export-what', 'sound');
   });
 
   await t.test('no page reported an error', () => {

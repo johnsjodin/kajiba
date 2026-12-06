@@ -32,7 +32,7 @@
       setLoop(true);
       const bar = song().beatsPerBar * EngineScore.PPQ;
       visit({ tick: Math.floor(at().tick / bar) * bar });
-      const ok = await playSong({ clicks: metronome.getAttribute('aria-pressed') === 'true', countIn: $('count-in').checked ? bar : 0 });
+      const ok = await playSong({ countIn: $('count-in').checked ? bar : 0 });
       if (!ok) {
         starting = false;
         return;
@@ -40,8 +40,7 @@
     }
     starting = false;
     take = { pattern: at().pattern, track: at().track, kit: isKit(), old: new Set(App.notes()), down: new Map(), last: last === null ? at().tick : last, added: 0, removed: 0, said: '' };
-    const clicks = metronome.getAttribute('aria-pressed') === 'true';
-    take.ready = 'Recording' + (last !== null && clicks ? ', with no metronome since the pattern was already playing' : '') + '. Press Record again (Ctrl+R) to stop.';
+    take.ready = 'Recording. Press Record again (Ctrl+R) to stop.';
     sayTake(heardTick());
     App.updateUi();
   }
@@ -176,7 +175,14 @@
   });
 
   $('btn-record').addEventListener('click', record);
-  metronome.addEventListener('click', () => metronome.setAttribute('aria-pressed', String(metronome.getAttribute('aria-pressed') !== 'true')));
+  // Whenever the song plays in Compose, where its button is, but never in Sound and Mix, where nothing shows it is on, and
+  // never in Render (review 2026-12-06, 2.7; UX review 2026-12-06-4, M3). A turn while it plays is heard from the next beat;
+  // so is a change of mode (setMode).
+  const metronomeOn = () => state.mode === 'compose' && metronome.getAttribute('aria-pressed') === 'true';
+  metronome.addEventListener('click', () => {
+    metronome.setAttribute('aria-pressed', String(metronome.getAttribute('aria-pressed') !== 'true'));
+    App.live.clicks(metronomeOn());
+  });
 
-  Object.assign(App, { record, takeStep, takeFrom, endTake, isRecording, growing, releaseKeys });
+  Object.assign(App, { record, takeStep, takeFrom, endTake, isRecording, growing, releaseKeys, metronomeOn });
 })();

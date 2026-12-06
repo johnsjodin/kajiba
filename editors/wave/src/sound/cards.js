@@ -5,7 +5,7 @@
   'use strict';
 
   const App = WaveApp;
-  const { $, make, titled, cutName, arrows, chosen, valueOf, setValue, tryChange, changeSong, ownerOf, onShow, collect, endTurn, shape, knob, slider, knobs, settingRow, press, buttons, choice, tick, picture } = App;
+  const { $, state, make, titled, cutName, arrows, chosen, valueOf, setValue, tryChange, changeSong, ownerOf, onShow, collect, endTurn, shape, knob, slider, knobs, settingRow, press, buttons, choice, tick, picture } = App;
 
   // ---------- the parts ----------
 
@@ -125,7 +125,9 @@
     return mine;
   }
 
-  // The level of the chosen track (and not another's), from the engine: it falls slowly, so that one can see it.
+  // The level of the chosen track (and not another's), from the engine: it falls slowly, so that one can see it. As Mix's
+  // meters (strips.js), it is written only in Sound, where it is seen, and only when it changes: while the song plays in
+  // Compose it was written on every report after Sound had been shown (compose.e2e, "only what changes is written").
   let level = 0, levelOf = null;
   function showLevel(peaks) {
     if (!meter) return;
@@ -134,7 +136,8 @@
     levelOf = id;
     // 0 dB is the right edge, and -48 the left.
     const width = level > 0 ? Math.max(0, Math.min(1, 1 + (20 * Math.log10(level)) / 48)) : 0;
-    meter.firstChild.style.transform = `scaleX(${width.toFixed(3)})`;
+    const transform = `scaleX(${width.toFixed(3)})`;
+    if (state.mode === 'sound' && meter.firstChild.style.transform !== transform) meter.firstChild.style.transform = transform;
   }
 
   const padPart = (name, title, two, ...sliders) => {

@@ -286,6 +286,8 @@ function register() {
   handle('media:probe', (win, file) => FF.probe(needTools(), readable(file)));
   handle('media:toMp4', async (win, file) => new Uint8Array(await FF.toMp4(needTools(), readable(file))));
   handle('media:toWav', async (win, file) => new Uint8Array(await FF.toWav(needTools(), readable(file))));
+  // Bytes the page made, never a file: there is nothing to read past Kajiba's access rules.
+  handle('media:toOgg', async (win, wav, quality) => new Uint8Array(await FF.toOgg(needTools(), wav instanceof Uint8Array ? wav : null, quality)));
   handle('media:theoraStart', (win, options) => encoders.add(win, FF.theora(needTools(), options || {})));
   handle('media:theoraFrame', (win, id, rgba) => encoders.jobOf(win, id).frame(rgba));
   handle('media:theoraFinish', async (win, id) => new Uint8Array(await encoders.take(win, id).finish()));

@@ -52,6 +52,79 @@ test('the stem a file is named after', () => {
   assert.deepEqual(['Vol. 2', ' .. ', '', null, 'a/b:c', 'con', 'PROJEC~1', 'dots...', '\u00a0.\ufeffodd\u00a0.\u00a0', 'x'.repeat(70)].map((name) => P.fileName(name, 60)), ['Vol. 2', '', '', '', 'a-b-c', '_con', 'PROJEC-1', 'dots', 'odd', 'x'.repeat(60)]);
 });
 
+test('an export is named as the sound is, and -edit only when that is the name of the file it came from', () => {
+  const file = (where) => ({ path: where, entry: null });
+  assert.equal(P.exportName('Tone', 'wav', null), 'Tone.wav', 'a made sound');
+  assert.equal(P.exportName('coin_pickup', 'ogg', file('C:\\sfx\\laugh.wav')), 'coin_pickup.ogg', 'a renamed sound');
+  assert.equal(P.exportName('laugh.wav', 'wav', file('C:\\sfx\\laugh.wav')), 'laugh-edit.wav', 'its source');
+  assert.equal(P.exportName('laugh.wav', 'wav', file('C:/sfx/LAUGH.WAV')), 'laugh-edit.wav', 'in any case, after either slash');
+  assert.equal(P.exportName('laugh.wav', 'ogg', file('C:\\sfx\\laugh.wav')), 'laugh.ogg', 'another kind is another file');
+  assert.equal(P.exportName('laugh.wav', 'mp3', file('C:\\sfx\\laugh.mp3')), 'laugh-edit.mp3');
+  assert.equal(P.exportName('laugh_2.wav', 'wav', file('C:\\sfx\\laugh.wav')), 'laugh_2.wav', 'a second copy');
+  assert.equal(P.exportName('laugh.wav', 'wav', { path: null, entry: { name: 'laugh.wav' } }), 'laugh-edit.wav', 'a source missing in a project');
+  assert.equal(P.exportName('a/b:c', 'wav', null), 'a-b-c.wav', 'always a name a file can have');
+  assert.equal(P.exportName('', 'wav', null), 'audio.wav');
+});
+
+test('Rename: what is typed is the name, a file\'s name, and the extension stays', () => {
+  assert.deepEqual(P.nameParts('laugh.wav'), ['laugh', '.wav']);
+  assert.deepEqual(P.nameParts('Vol. 2'), ['Vol. 2', '']);
+  assert.deepEqual(P.nameParts('a.b.mp3'), ['a.b', '.mp3']);
+  assert.equal(P.renamed('laugh.wav', 'coin_pickup'), 'coin_pickup.wav');
+  assert.equal(P.renamed('laugh.wav', '  coin.WAV '), 'coin.wav', 'its own extension typed');
+  // An ending Wave opens is left out, so that the exports are coin.wav and coin.ogg (UX review 2026-12-06-4, L5).
+  for (const typed of ['coin.ogg', 'coin.MP3', 'coin.aiff', 'coin.mp4']) assert.equal(P.renamed('laugh.wav', typed), 'coin.wav', typed);
+  assert.equal(P.renamed('laugh.wav', 'coin.ogg.wav'), 'coin.ogg.wav', 'one ending is left out');
+  assert.equal(P.renamed('laugh.wav', 'v1.2'), 'v1.2.wav', 'what is not an ending is part of the name');
+  assert.equal(P.renamed('Vol. 2', 'coin.ogg'), 'coin.ogg', 'a sound with no ending of its own keeps what is typed');
+  assert.equal(P.renamed('Vol. 2', 'Vol. 3'), 'Vol. 3');
+  assert.equal(P.renamed('laugh.wav', 'a/b:c'), 'a-b-c.wav');
+  assert.equal(P.renamed('laugh.wav', 'con'), '_con.wav');
+  assert.equal(P.renamed('laugh.wav', 'x'.repeat(130)), 'x'.repeat(100) + '.wav');
+  for (const empty of ['', '   ', '.wav', '...', null]) assert.equal(P.renamed('laugh.wav', empty), '', JSON.stringify(empty));
+  // Whatever it is called, its exports are named after it.
+  for (const typed of ['coin', 'a.b', 'Vol. 2', 'x'.repeat(130)]) {
+    const name = P.renamed('laugh.wav', typed);
+    assert.equal(P.exportName(name, 'wav', null), P.stem(name) + '.wav');
+    assert.ok(P.stem(name).length <= 100);
+  }
+});
+
+// The status line is one row, so it says what one would not guess and nothing more (UX review 2026-12-06-4, L6).
+test('what Rename says: the old name and the new, why there is a number, an ending left out, and -edit', () => {
+  const said = (typed, more = {}) => P.renamedText({ old: 'take3.wav', name: P.renamed('take3.wav', typed), clash: '', typed, source: null, ...more });
+  assert.equal(said('coin'), 'Renamed take3.wav to coin.wav.');
+  assert.equal(said('coin.WAV'), 'Renamed take3.wav to coin.wav.', 'its own ending is no news');
+  assert.equal(said('coin.ogg'), 'Renamed take3.wav to coin.wav. The ending stays .wav.');
+  assert.equal(said('coin', { name: 'coin_2.wav', clash: 'coin.mp3' }), 'Renamed take3.wav to coin_2.wav, since another sound is called coin.mp3.');
+  assert.equal(said('laugh', { source: { path: 'C:\\sfx\\laugh.wav', entry: null } }),
+    'Renamed take3.wav to laugh.wav. Its exports are called laugh-edit.wav and so on, so as not to take the name of the file it came from.');
+});
+
+// Exports are named after the stem, so coin.wav and coin.mp3 would both be coin.ogg (code review 2026-12-06).
+test('Rename: a name whose exports another sound has gets a number, also with another extension', () => {
+  assert.deepEqual(P.unclashed('coin.wav', ['laugh.wav']), { name: 'coin.wav', clash: '' });
+  assert.deepEqual(P.unclashed('coin.wav', ['COIN.mp3']), { name: 'coin_2.wav', clash: 'COIN.mp3' }, 'both would be coin.ogg');
+  assert.deepEqual(P.unclashed('coin.wav', ['coin.wav', 'coin_2.ogg']), { name: 'coin_3.wav', clash: 'coin.wav' });
+  assert.deepEqual(P.unclashed('step_2.wav', ['step.wav', 'step_2.ogg']), { name: 'step_3.wav', clash: 'step_2.ogg' }, 'numbered on from step');
+  assert.deepEqual(P.unclashed('step_04.wav', ['step_04.mp3']), { name: 'step_04_2.wav', clash: 'step_04.mp3' }, 'with no step, step_04 is a name of its own');
+  // However long the name or wherever its dot, the number is part of what its exports are called, and there is one.
+  const long = 'x'.repeat(100) + '.wav';
+  assert.equal(P.unclashed(long, [long, 'x'.repeat(98) + '_2.mp3']).name, 'x'.repeat(98) + '_3.wav');
+  for (const [wanted, others] of [['Vol. 2', ['Vol.wav']], ['a.b', ['a.c', 'a_2']], [long, [long]]]) {
+    const { name } = P.unclashed(wanted, others);
+    assert.ok(others.every((one) => P.stem(one).toLowerCase() !== P.stem(name).toLowerCase()), wanted + ' became ' + name);
+  }
+});
+
+test('what exporting every sound says', () => {
+  assert.equal(P.exportedText({ count: 1, kind: 'ogg', where: 'C:\\game' }), 'Exported 1 sound as OGG in C:\\game.');
+  assert.equal(P.exportedText({ count: 3, kind: 'wav', where: 'the project A', numbered: 1, left: 2 }),
+    'Exported 3 sounds as WAV in the project A. 1 name was taken, so it got a number. 2 sounds have no files and were left out.');
+  assert.equal(P.exportedText({ count: 4, kind: 'mp3', where: 'D:\\x', numbered: 4, left: 1 }),
+    'Exported 4 sounds as MP3 in D:\\x. 4 names were taken, so they got a number. 1 sound has no files and was left out.');
+});
+
 test('the project\'s own WAV: its old name again, else the first free one', () => {
   assert.equal(P.editName('laughing', null, [], []), 'laughing-project.wav');
   assert.equal(P.editName('laughing', 'laughing-project.wav', ['laughing-project.wav', 'project.json'], ['laughing.wav']), 'laughing-project.wav');

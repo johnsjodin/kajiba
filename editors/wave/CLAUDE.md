@@ -21,6 +21,10 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   ett ändligt tal räknas som tystnad i allt som har minne.
 - `src/wav.js`: WAV-kodning (16 bitar), samplingsfrekvensen ur huvudet och var ljudet ligger i en fil (`layoutOf`, som bara läser
   styckenas huvuden och bara tar okomprimerat ljud, eftersom platsen den räknar ut annars inte stämmer).
+- `src/loudness.js` (`WaveLoudness`): hur starkt ett ljud låter (LUFS enligt BS.1770-4, K-viktning för varje frekvens,
+  mätt mot FFmpegs ebur128 i `tests/loudness.test.js`) och vad Normalize gör (`normalizing`: dB topp eller LUFS, nekar det som skulle klippa).
+  Under `LOWEST_RATE` (8000 Hz) ger den `null`: hyllan vid 1,7 kHz håller inte under 3364 Hz. `measuring` mäter i bitar;
+  sidans Loudness mäter ett långt ljud så, mellan bildrutorna, och bara medan det visas (`showLoudness` i `edit/controls.js`).
 - `src/mp3.js`: vad MP3-kodaren får (högst två kanaler, en frekvens en MP3 kan ha, annars 44100) och i
   vilka bitar (1152 sampel). Kodaren skickas in (`lamejs.Mp3Encoder` i sidan, en attrapp i testet).
 - `src/sel.js`: markör och markering (ankare, rörlig ände, pilar, Shift+klick), `range` (markeringen
@@ -100,7 +104,7 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
 ## Regler
 
 - **Sidhuvudet:** Volume ligger där med avsikt (John). Menyraden (svitens, se Kajibas `CLAUDE.md`):
-  File (Open file, Open project, Save project, Save project as, Export WAV), Edit (Undo, Redo),
+  File (Open file, Open project, Save project, Save project as, Export WAV), Edit (Undo, Redo, Cut, Copy, Paste, Paste as mix),
   Generate, Channels, Split och Help sist; Alt+F, E, G, C, S, H. Ett nytt sällsynt verktyg blir en
   meny där (`details.menu`, en öppen åt gången). Export finns också som WAV- och MP3-knapparna i
   högerpanelen. Efter menyerna kommer projektets namn (fast bredd), filnamnet och "Applies to". Ett
@@ -241,7 +245,8 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   ett ändrat ljud frågar i samma ruta.
 - **Flikarna** (`tabs.js`) byggs aldrig om, så inget flyttar sig och fokus stannar. Alla är lika breda, och namnet
   kortas i mitten (`nameParts`). Ett tabbstopp: kryssen är för musen, Delete, Ctrl+W och mittknappen stänger. Efter ett
-  musklick går tangenterna till ljudet. Statusraden är alltid en rad (hela texten är dess hovertext), och
+  musklick går tangenterna till ljudet. Har raden fokus följer det med ljudet som visas (`showTabs`), hur det än byts, så att
+  Delete gäller det som har fokus. Statusraden är alltid en rad (hela texten är dess hovertext), och
   meddelanden räknar i stället för att rada upp fler än några få namn.
 - **Ångra över Open project** (svitens regel): det som var öppet ligger i `work.before`, och Ctrl+Z går dit, med dess
   projekt ("Undo: back in X"), **bara så länge inget gjorts i det öppnade projektet** (`touched` sätts av det första och
@@ -297,8 +302,10 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   följer (`FX.spliceWithTail`), så en effekt på en markering flyttar aldrig resten av ljudet.
 - **Enter i ett sifferfält tillämpar verktyget**: `data-apply="<knappens id>"` på raden, verktyget eller
   menypanelen. Ett fält med fel värde får `aria-invalid`, röd kant och fokus (`field()`).
-- **Det som ändrar sig får inte flytta något:** filnamnet har fast bredd, `#readout` har en egen rad,
-  Play och Stop är lika breda.
+- **Det som ändrar sig får inte flytta något:** filnamnets bredd kommer från fönstret, aldrig från namnet (24ch, ned till 8ch innan
+  sidhuvudet bryts, så att Edit är en rad ned till 1536 px; `tests/panels.e2e.test.js`), `#readout` har en egen rad och varje värde
+  där har plats för det längsta det kan säga från början (`room()` i `edit/controls.js`, `data-room` i CSS:en; `tests/wave.e2e.test.js`
+  provar 1366 till 1707 px), Play och Stop är lika breda.
 - **Ett avstängt läge sätts i `updateUi`**, aldrig i en klickhanterare.
 - **`updateUi` körs ofta** (uppspelning som börjar eller slutar, varje ändring), så det den skriver får
   inte ta något användaren håller på med: Length-fälten skrivs bara om när markeringens längd är en
@@ -312,14 +319,25 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   också på vägen, ska ha samma spärr.
 - **Ångra håller högst 512 MB ljud som bara ångra-steg använder, i alla ljud tillsammans** (`UNDO_BYTES`,
   `WaveSounds.fitUndo` med `DSP.heldBytes`, efter varje ändring). Det som var öppet före Open project släpps först,
-  sedan de äldsta stegen i vilket ljud som helst (`turn`).
+  sedan de äldsta stegen i vilket ljud som helst (`turn`). Ett ljud har 50 steg, låten 500 (`SONG_UNDO`, minnet mätt i `sounds.js`).
 - **En vy som visar hela ljudet visar hela ljudet också när det blir längre** (`View.afterChange`), så
   att ett eko som klingar ut syns.
 - **WSOLA-sökningen räknas i tid, inte i sampel**: över 48 kHz tar den vart `sampleRate / 48000`:e sampel
   och skärper sedan.
 - **Tid visas med `Clock.format`**, som avrundar till hela millisekunder först.
 - **Export** (svitens regel) går i ett projekt till `audio/`; `files.saveAs` tar datan direkt, så
-  kodningen görs före dialogen.
+  kodningen görs före dialogen. Filen heter som ljudet (`WaveProject.exportName`), med `-edit` bara när det är källfilens namn
+  (spelets kod pekar på filnamnet). `#export-what` säger vad: ljudet, markeringen eller alla (`exportAll`, utan projekt i en vald
+  mapp med `writeNew`). OGG görs av FFmpeg (`kajiba.media.toOgg`); webbläsarens avkodare läser tillbaka den 144 sampel för kort i
+  slutet (mätt i `tests/project.e2e.test.js`), men filens sista sida säger exakt längd.
+- **Rename** skriver i en ruta i fliken (`startRename` i `tabs.js`): namnet utan ändelsen, som står kvar (`WaveProject.renamed`);
+  en skriven ändelse som Wave öppnar (coin.ogg) tas bort (`typedEnding`). Krockar exportnamnet (stammen) med ett annat ljuds, också
+  med en annan ändelse, får det en siffra (`WaveProject.unclashed`). En fil- eller lägestangent och mittknappen tar ett halvskrivet
+  namn först (`endRename`). Inget ångra-steg, så statusraden säger det gamla namnet (`renamedText`); i ett projekt är det osparat (`mark`).
+- **Kopiera och klistra in i Edit** (`state.clip`, `tools.js`): en kopia av samplen, till vilket ljud som helst (`FX.conform`).
+  Paste ger `moves` som Delete och Insert, Paste as mix inga.
+- **Metronomen** hörs när låten spelar i Compose, där dess knapp finns, aldrig i Sound och Mix (`metronomeOn()` i `record.js` frågar
+  läget, och `setMode` skickar `live.clicks` vid varje byte), är av när Wave startar och hörs aldrig i en rendering.
 - **Seconds-fältet gäller exakt** (`lenTyped`); Percent visar det bara avrundat.
 
 ## Prova

@@ -1,5 +1,5 @@
 // Edit: the sounds that are open, as a row of tabs above the wave, and as a list for when there are many.
-/* global WaveApp, WaveSounds, WaveParts, KajibaLeave */
+/* global WaveApp, WaveSounds, WaveParts, WaveProject, KajibaLeave */
 (function () {
   'use strict';
 
@@ -26,10 +26,12 @@
     box.setAttribute('role', 'presentation');
     close.setAttribute('aria-hidden', 'true');
     tab.addEventListener('click', (ev) => { if (!state.busy) showSound(sound); mouseLetsGo(ev); });
+    tab.addEventListener('dblclick', () => { if (sound === state.work.shown) startRename(); });
     close.addEventListener('click', (ev) => { mouseLetsGo(ev); closeSound(sound); });
     // The middle button closes, as in other programs with tabs.
     box.addEventListener('pointerdown', (ev) => { if (ev.button === 1) ev.preventDefault(); });
-    box.addEventListener('auxclick', (ev) => { if (ev.button === 1) closeSound(sound); });
+    // A name half typed is taken first, as Ctrl+W does (app.js), so that the box asks about the sound by its new name.
+    box.addEventListener('auxclick', (ev) => { if (ev.button === 1) { endRename(); closeSound(sound); } });
     box.append(tab, close);
     made.set(sound, parts);
     return parts;
@@ -68,8 +70,10 @@
     scrolledTo = shown;
     if (inRow) $('wave-wrap').setAttribute('aria-labelledby', parts.tab.id);
     else $('wave-wrap').removeAttribute('aria-labelledby');
-    // The one that had the focus is gone.
-    if (hadFocus && !row.contains(document.activeElement)) (inRow ? parts.tab : $('menu-file').firstElementChild).focus();
+    // The one that had the focus is gone, or another sound is shown (Ctrl+Tab, the list): the row's keys are the shown
+    // sound's, so the focus goes with it, and Delete never closes another than the one that has it (UX review 2026-12-06-4, M5).
+    const focused = document.activeElement;
+    if (hadFocus && (!row.contains(focused) || (focused.getAttribute('role') === 'tab' && !(inRow && focused === parts.tab)))) (inRow ? parts.tab : $('menu-file').firstElementChild).focus();
     const used = WaveParts.usedBy(state.work.song, shown.id);
     write($('used-by'), used);
     titled($('used-by-group'), used ? 'Used by ' + used + '. A change to the sound is heard there too. Make a Duplicate to change on its own' : '');
@@ -112,8 +116,7 @@
     if (!Object.hasOwn(act, ev.key)) return;
     ev.preventDefault();
     ev.stopPropagation();
-    act[ev.key]();
-    if (made.has(state.work.shown) && ev.key !== 'Delete') made.get(state.work.shown).tab.focus();
+    act[ev.key](); // the focus goes with the sound that is shown (showTabs)
   });
 
   // The wheel goes sideways over tabs that do not all fit.
@@ -154,5 +157,59 @@
     }
   });
 
-  Object.assign(App, { showTabs, stepSound, closeSound });
+  // ---------- rename ----------
+
+  // The shown sound's name, typed in a box in its tab: the name without its extension, which stays (laugh.wav becomes
+  // coin.wav). Enter or leaving the box takes it, Escape keeps the old one, and a file or mode key takes it first
+  // (endRename, from app.js). Exports are named after it (WaveProject.exportName), so it is a name a file can have, and
+  // never another sound's. It is no undo step: no sound is changed, and in a project it is saved with the rest.
+  let renaming = null;
+
+  function startRename() {
+    const sound = state.work.shown;
+    if (state.busy || renaming || !made.has(sound) || !state.work.sounds.includes(sound)) return;
+    const box = el('input', 'rename', { type: 'text', value: WaveProject.nameParts(sound.name)[0], spellcheck: false, autocomplete: 'off',
+      title: 'The new name of ' + sound.name + '. Enter takes it, Escape keeps the old one' });
+    box.setAttribute('aria-label', 'New name of ' + sound.name);
+    renaming = { sound, box };
+    made.get(sound).box.classList.add('renaming');
+    made.get(sound).box.append(box);
+    box.focus();
+    box.select();
+    box.addEventListener('keydown', (ev) => {
+      if (ev.key !== 'Enter' && ev.key !== 'Escape') return;
+      ev.preventDefault();
+      ev.stopPropagation(); // Escape would stop the sound, Enter play it
+      endRename(ev.key === 'Enter');
+    });
+    box.addEventListener('blur', () => endRename(true));
+  }
+
+  function endRename(take = true) {
+    if (!renaming) return;
+    const { sound, box } = renaming;
+    renaming = null; // first: taking the box away makes it lose the focus, which ends it again
+    const keys = document.activeElement === box;
+    made.get(sound).box.classList.remove('renaming');
+    box.remove();
+    if (take) rename(sound, box.value);
+    if (keys && state.work.sounds.includes(sound)) made.get(sound).tab.focus();
+  }
+
+  function rename(sound, typed) {
+    const others = state.work.sounds.filter((one) => one !== sound).map((one) => one.name);
+    const wanted = WaveProject.renamed(sound.name, typed);
+    if (!wanted) { setStatus('A sound needs a name: ' + sound.name + ' kept its own.', true); return; }
+    const { name, clash } = WaveProject.unclashed(wanted, others);
+    if (name === sound.name) return;
+    const old = sound.name;
+    sound.name = name;
+    App.workChanged();
+    setStatus(WaveProject.renamedText({ old, name, clash, typed, source: sound.source }));
+    App.updateUi();
+  }
+
+  $('btn-rename').addEventListener('click', startRename);
+
+  Object.assign(App, { showTabs, stepSound, closeSound, endRename });
 })();

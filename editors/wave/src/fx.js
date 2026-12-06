@@ -335,14 +335,20 @@
     });
   }
 
+  // How long `n` samples at otherRate are at sampleRate, as conform makes them: never none of a sound that has some.
+  const conformedLength = (n, otherRate, sampleRate) => (n > 0 ? Math.max(1, Math.round((n * num(sampleRate, 1, 1e7, 44100)) / num(otherRate, 1, 1e7, 44100))) : 0);
+
   // Another sound made to fit this one: its rate changed from otherRate to
-  // sampleRate, and its channels mixed down or doubled to `count`.
+  // sampleRate, and its channels mixed down or doubled to `count`. Of the two,
+  // what makes it smaller is done first, so that nothing on the way is larger
+  // than the other sound or the result, which is what the callers check.
   function conform(other, otherRate, count, sampleRate) {
-    const fitted = fitChannels(other, count);
     const from = num(otherRate, 1, 1e7, 44100);
     const to = num(sampleRate, 1, 1e7, 44100);
-    if (from === to || !lengthOf(fitted)) return fitted;
-    return DSP.resample(fitted, Math.max(1, Math.round((lengthOf(fitted) * to) / from)));
+    const n = lengthOf(other);
+    if (from === to || !n) return fitChannels(other, count);
+    const rated = (chs) => DSP.resample(chs, conformedLength(n, from, to));
+    return whole(count, 1, 32, 1) > other.length ? fitChannels(rated(other), count) : rated(fitChannels(other, count));
   }
 
   // The samples [s, e) of chs replaced by `processed`, an effect's result for
@@ -408,8 +414,7 @@
   // How long a sound gets when `other` (otherLength samples at otherRate) is
   // mixed into n samples at sampleRate from sample `at`.
   function mixedLength(n, at, otherLength, otherRate, sampleRate) {
-    const fitted = Math.round((num(otherLength, 0, Infinity, 0) * num(sampleRate, 1, 1e7, 44100)) / num(otherRate, 1, 1e7, 44100));
-    return Math.max(n, whole(at, 0, n, 0) + fitted);
+    return Math.max(n, whole(at, 0, n, 0) + conformedLength(num(otherLength, 0, Infinity, 0), otherRate, sampleRate));
   }
 
   // File names for the pieces of a sound that was split: the sound's own name

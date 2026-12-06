@@ -140,36 +140,53 @@
   // The rules (channels, rate, frames) are in mp3.js; lamejs does the encoding.
   const encodeMp3 = (chs, sr, kbps) => new Blob(Mp3.encode(chs, sr, kbps, lamejs.Mp3Encoder), { type: 'audio/mpeg' });
 
-  // The file an export writes, without the save dialog.
+  const KINDS = { wav: 'WAV audio', mp3: 'MP3 audio', ogg: 'Ogg Vorbis audio' };
+
+  // What an export is of (#export-what): the shown sound, its selection, or every sound. updateUi keeps the choice
+  // to one that can be: no selection, no "Its selection".
+  const exportWhat = () => $('export-what').value;
+  const ofSelection = () => exportWhat() === 'selection' && !!state.sel;
+
+  // A WAV or an MP3 of the shown sound, or of its selection, as an export writes it, without the save dialog.
   function build(kind) {
     const d = state.doc;
-    const chs = $('export-selection').checked && state.sel ? DSP.crop(d.chs, state.sel.s, state.sel.e) : d.chs;
+    const chs = ofSelection() ? DSP.crop(d.chs, state.sel.s, state.sel.e) : d.chs;
     return kind === 'wav'
       ? new Blob([WAV.encodeWav(chs, d.sr)], { type: 'audio/wav' })
       : encodeMp3(chs, d.sr, Number($('mp3-bitrate').value));
   }
 
+  // The bytes of a file of `kind`. An Ogg Vorbis is made by FFmpeg from the WAV (main/ffmpeg.js, toOgg).
+  async function bytesFor(kind, chs, sr) {
+    if (kind !== 'ogg') return bytesOf(kind === 'wav' ? new Blob([WAV.encodeWav(chs, sr)]) : encodeMp3(chs, sr, Number($('mp3-bitrate').value)));
+    return kajiba.media.toOgg(new Uint8Array(WAV.encodeWav(chs, sr)), Number($('ogg-quality').value));
+  }
+
   // Exports into the project's audio folder with no dialog (never over a file:
   // a taken name gets a number), or with no project where the save dialog says.
-  // An export of the whole sound counts as saved; one of the selection does not.
+  // The file is named as the sound is (WaveProject.exportName). An export of the
+  // whole sound counts as saved; one of the selection does not.
   async function exportAs(kind) {
     if (state.mode !== 'edit') {
       closeMenus();
       App.exportSong();
       return;
     }
-    if (!state.doc || state.busy) return;
+    if (state.busy) return;
+    if (exportWhat() === 'all') return exportAll(kind);
+    if (!state.doc) return;
     closeMenus();
-    const fileName = WaveProject.stem(state.name) + '-edit.' + kind;
+    const sound = state.work.shown;
+    const fileName = WaveProject.exportName(sound.name, kind, sound.source);
     const where = project();
-    const doc = state.doc;
-    const whole = !($('export-selection').checked && state.sel);
+    const doc = sound.doc;
+    const sel = ofSelection() ? state.sel : null;
     state.busy = true;
     App.updateUi();
     try {
       setStatus('Encoding ' + kind.toUpperCase() + '...');
       await pause();
-      const bytes = await bytesOf(build(kind));
+      const bytes = await bytesFor(kind, sel ? DSP.crop(doc.chs, sel.s, sel.e) : doc.chs, doc.sr);
       let written;
       if (where) {
         written = (await kajiba.projects.export(where, EDITOR, fileName, bytes)) + ' in the project ' + where;
@@ -177,15 +194,52 @@
         written = await kajiba.files.saveAs({
           title: 'Export ' + kind.toUpperCase(),
           suggestedName: fileName,
-          filters: [{ name: kind === 'wav' ? 'WAV audio' : 'MP3 audio', extensions: [kind] }],
+          filters: [{ name: KINDS[kind], extensions: [kind] }],
           data: bytes,
         });
         if (!written) { setStatus('Export cancelled'); return; }
       }
-      if (whole) state.savedDoc = doc;
+      if (!sel) sound.savedDoc = doc;
       setStatus('Exported ' + written + ' (' + Math.round(bytes.length / 1024) + ' kB)');
     } catch (err) {
       setStatus('Export failed: ' + err.message, true);
+    } finally {
+      state.busy = false;
+      App.updateUi();
+    }
+  }
+
+  // Every sound there is a sound of (one whose files are missing has none), each as a file of its own named as the
+  // sound is: in a project into its audio folder, with none into a folder the user picks. Never over a file: a name
+  // that is taken gets a number (main/files.js, writeNew), and the status line says how many did.
+  async function exportAll(kind) {
+    const sounds = state.work.sounds.filter((s) => s.doc);
+    if (!sounds.length) return;
+    closeMenus();
+    const where = project();
+    state.busy = true;
+    App.updateUi();
+    let written = 0, numbered = 0;
+    try {
+      let dir = null;
+      if (!where) {
+        dir = await kajiba.files.chooseFolder({ title: 'Export every sound as ' + kind.toUpperCase() + ' in which folder?' });
+        if (!dir) { setStatus('Export cancelled'); return; }
+      }
+      for (const sound of sounds) {
+        setStatus('Encoding ' + kind.toUpperCase() + ' ' + (written + 1) + ' of ' + sounds.length + '...');
+        await pause();
+        const doc = sound.doc;
+        const name = WaveProject.exportName(sound.name, kind, sound.source);
+        const bytes = await bytesFor(kind, doc.chs, doc.sr);
+        const used = where ? await kajiba.projects.export(where, EDITOR, name, bytes) : await kajiba.files.writeNew(dir, name, bytes);
+        if (used !== name) numbered++;
+        sound.savedDoc = doc;
+        written++;
+      }
+      setStatus(WaveProject.exportedText({ count: written, kind, where: where ? 'the project ' + where : dir, numbered, left: state.work.sounds.length - sounds.length }));
+    } catch (err) {
+      setStatus('Export failed after ' + written + ' of ' + sounds.length + ' sounds: ' + err.message, true);
     } finally {
       state.busy = false;
       App.updateUi();

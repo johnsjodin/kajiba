@@ -357,6 +357,12 @@ test('drum kits and samplers in the real app', async (t) => {
       ['Seamless loop', async () => { await page.evaluate(() => window.AudioEditor.select(0, 0)); await page.fill('#loop-seconds', '0.5'); await page.click('#btn-seamless'); }, [10000, 22050, true]],
       ['Fade in', async () => { await page.evaluate(() => window.AudioEditor.select(0, 44100)); await page.click('#btn-fade-in'); }, [10000, 30000, false]],
       ['Echo that rings out', async () => { await page.click('#btn-echo'); }, [10000, 30000, false]],
+      // Cut is copy and delete; what it copied stays for the pastes after it (undo does not take it back).
+      ['Cut before it', async () => { await page.evaluate(() => window.AudioEditor.select(0, 4000)); await page.keyboard.press('Control+X'); }, [6000, 26000, false]],
+      ['Paste in its middle', async () => { await page.evaluate(() => window.AudioEditor.select(15000, 15000)); await page.keyboard.press('Control+V'); }, [10000, 34000, false]],
+      // Its start was in what the paste replaced: it goes on after what is put in, and is marked.
+      ['Paste over its start', async () => { await page.evaluate(() => window.AudioEditor.select(9000, 12000)); await page.keyboard.press('Control+V'); }, [13000, 31000, true]],
+      ['Paste as mix', async () => { await page.evaluate(() => window.AudioEditor.select(0, 0)); await page.keyboard.press('Control+Shift+V'); }, [10000, 30000, false]],
     ];
     for (const [name, act, after] of edits) {
       await page.evaluate(() => { const { state } = window.AudioEditor; window.before = state.doc; });
