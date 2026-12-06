@@ -83,6 +83,9 @@ test('tabs: an instrument\'s recordings have none until Edit sound, the cross le
     await editSound();
     assert.deepEqual([await shown(), await tabs()], [['edit', 'low.wav'], ['low.wav']]);
     assert.deepEqual(await focused(), ['tab', 'low.wav']);
+    // Its cross and tab say that only the tab goes (L2).
+    assert.match(await page.getAttribute('.sound-tab.shown .close', 'title'), /^Close the tab\. .+ still plays the sound, and no file is removed \(Ctrl\+W\)$/);
+    assert.match(await page.getAttribute('.sound-tab.shown [role="tab"]', 'title'), /Delete to close its tab$/);
   });
 
   await t.test('a project keeps which have a tab, and the song plays the others', async () => {
