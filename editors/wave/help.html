@@ -316,8 +316,8 @@
   <dd>The same thing, given as the length you want to end up with. The box shows how long the selection, or the whole file, will be at the percent set; type a number and the percent follows. What you type is used exactly, also when the percent beside it is shown rounded. The limits are the same as for Percent: between a tenth of the length now and ten times it.
     <p class="example"><b>Example:</b> an animation lasts 1.5 seconds and its sound is 1.82 seconds long. Type 1.5 and click <span class="ui">Apply</span>.</p></dd>
 
-  <dt data-for="btn-length">Apply</dt>
-  <dd>Changes the length to what is set. Percent then goes back to 100. With <span class="ui">Keep pitch</span> ticked this is heavy work: on a long sound the page stands still until it is done.
+  <dt data-for="btn-length-preview btn-length">Preview, Apply</dt>
+  <dd><span class="ui">Preview</span> plays what the selection (or the whole sound) would sound like at the length set, at most the first 15 seconds of it, without changing anything; <span class="ui">Apply</span> changes the length to it, and Percent then goes back to 100. At 100 percent there is nothing to do, and the status line says so. On a long sound this takes a while: the status line says how far it has got, nothing else can be changed meanwhile, and <span class="ui">Cancel</span> or Escape stops it with nothing changed.
     <p class="example"><b>Example:</b> to speed up one slow word in a line, select the word, set 80 and click <span class="ui">Apply</span>. The rest of the line moves up to meet it.</p></dd>
 </dl>
 
@@ -328,8 +328,8 @@
   <dd>How far up or down, typed in the box or set with the slider beside it. A semitone is the step from one piano key to the next, so 12 is one octave higher, -12 one octave lower, and 0 changes nothing. Half steps are allowed. The slider goes from -12 to 12; the box takes -24 to 24.
     <p class="example"><b>Example:</b> a voice at -3 sounds like a larger person, at +4 like a smaller or younger one, at +12 like a cartoon mouse. To get three different footsteps out of one, save it at -2, 0 and +2.</p></dd>
 
-  <dt data-for="btn-pitch">Apply</dt>
-  <dd>Changes the pitch by the semitones set. The box then goes back to 0. This is the slowest tool in the app: on a sound of a minute the page can stand still for many seconds while it works.
+  <dt data-for="btn-pitch-preview btn-pitch">Preview, Apply</dt>
+  <dd><span class="ui">Preview</span> plays what the selection (or the whole sound) would sound like at the pitch set, at most the first 15 seconds of it, without changing anything; <span class="ui">Apply</span> changes the pitch by the semitones set, and the box then goes back to 0. At 0 there is nothing to do, and the status line says so. This is the slowest tool in the app, a few seconds for a minute of sound: the status line says how far it has got, nothing else can be changed meanwhile, and <span class="ui">Cancel</span> or Escape stops it with nothing changed.
     <p class="example"><b>Example:</b> a coin sound used for both small and large rewards: select nothing, set 5, click <span class="ui">Apply</span>, and export the brighter one as the small reward.</p></dd>
 </dl>
 
@@ -553,7 +553,7 @@
     <p class="example"><b>Example:</b> a tune that goes backwards. Draw a few notes in a synth. Press <kbd>Ctrl</kbd>+<kbd>A</kbd> to choose all of them (only the last one is chosen when you have drawn it), <kbd>Ctrl</kbd>+<kbd>M</kbd>, and <kbd>F4</kbd> for Sound. Tick <span class="ui">Reverse</span>, and press <kbd>Space</kbd>. Press <kbd>F3</kbd>, and click a key further to the right to put in a note that plays it higher and faster.</p></dd>
 
   <dt data-for="btn-stop-job">Cancel</dt>
-  <dd>Down to the right while something is made, or loaded with its sounds, as <kbd>Escape</kbd>: it stops, and nothing is changed. In Mix, the Render button does it.</dd>
+  <dd>Down to the right while something is made (also <span class="ui">Length</span> and <span class="ui">Pitch</span> in Edit), or loaded with its sounds, as <kbd>Escape</kbd>: it stops, and nothing is changed. It comes after a moment, so a short one is done without it. In Mix, the Render button does it for a render.</dd>
 
   <dt data-for="btn-merge btn-merge-tracks btn-merge-cancel">Merge tracks, Merge, Cancel</dt>
   <dd>The button with the arrows that meet opens a box. Tick the tracks, and click <span class="ui">Merge</span>. They become one track, which plays one sound for each pattern. Patterns where they are the same share one. Each sound has its own key. Tracks that are silent now, because of mute or solo, are heard in it too, and the box says so.
@@ -1143,7 +1143,7 @@
   <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>Undo.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>Y</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td>Redo.</td></tr>
   <tr><td><kbd>Enter</kbd></td><td>In a number box: do what the box belongs to, as if its button were clicked.</td></tr>
-  <tr><td><kbd>Escape</kbd></td><td>Close an open menu. With none open, silence the song and what rings on after it.</td></tr>
+  <tr><td><kbd>Escape</kbd></td><td>Close an open menu. With none open, stop Length or Pitch while they work, or else silence the song and what rings on after it.</td></tr>
   <tr><td><kbd>Alt</kbd>+<kbd>F</kbd>, <kbd>Alt</kbd>+<kbd>E</kbd>, <kbd>Alt</kbd>+<kbd>G</kbd>, <kbd>Alt</kbd>+<kbd>C</kbd>, <kbd>Alt</kbd>+<kbd>S</kbd></td><td>Open the File, Edit, Generate, Channels or Split menu. In it, <kbd>Up</kbd> and <kbd>Down</kbd> go from command to command, <kbd>Left</kbd> and <kbd>Right</kbd> to the next menu, and <kbd>Escape</kbd> closes it.</td></tr>
   <tr><td><kbd>F2</kbd>, <kbd>F3</kbd>, <kbd>F4</kbd>, <kbd>F5</kbd></td><td>Show Edit, Compose, Sound or Mix.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>Space</kbd></td><td>Play or stop the song, in every mode, once there is one.</td></tr>
@@ -1185,7 +1185,7 @@
   <tr><td><kbd>PageUp</kbd>, <kbd>PageDown</kbd></td><td>The letters play an octave higher or lower.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>Tab</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd></td><td>The next track, or the one before.</td></tr>
   <tr><td><kbd>+</kbd>, <kbd>=</kbd>, <kbd>-</kbd></td><td>More or fewer rows per beat.</td></tr>
-  <tr><td><kbd>Escape</kbd></td><td>One thing at a time: cancel a render, close a menu or the box with the chosen notes, take back a drag, or let go of the chosen notes. With none of these, silence everything that sounds.</td></tr>
+  <tr><td><kbd>Escape</kbd></td><td>One thing at a time: close a menu, cancel a render, close the box with the chosen notes, take back a drag, or let go of the chosen notes. With none of these, silence everything that sounds.</td></tr>
   <tr><td><kbd>Alt</kbd>+<kbd>P</kbd>, <kbd>Alt</kbd>+<kbd>T</kbd>, <kbd>Alt</kbd>+<kbd>O</kbd>, <kbd>Alt</kbd>+<kbd>D</kbd></td><td>Open the Pattern, Track, Song or Recording menu.</td></tr>
 </table>
 <table>
@@ -1216,7 +1216,7 @@
   <li><b>No OGG export.</b> OGG files can be opened, not saved.</li>
   <li><b>A WAV file keeps its sample rate</b> when opened, and so does a file read through FFmpeg (a video, AIFF, WMA). MP3, OGG, FLAC and the like are opened at the rate of the computer's sound device, often 48000 Hz.</li>
   <li><b>Video and the less common sound files need FFmpeg.</b> Kajiba comes with it; if it is missing, the open dialog offers only WAV, MP3, OGG, FLAC, M4A, AAC and Opus, and a file Wave cannot read says so.</li>
-  <li><b>Long sounds are slow.</b> Everything is held in memory, and Pitch and Length with <span class="ui">Keep pitch</span> ticked make the page stand still while they work. A tool that would make the sound longer than the editor can hold (about 50 minutes of stereo at 44100 Hz) is refused.</li>
+  <li><b>Long sounds are slow.</b> Everything is held in memory, and Pitch and Length take a few seconds for a minute of sound, with how far they have got in the status line and <span class="ui">Cancel</span> to stop them. A tool that would make the sound longer than the editor can hold (about 50 minutes of stereo at 44100 Hz) is refused.</li>
   <li><b>Preview plays at most 15 seconds.</b></li>
   <li><b>Split saves at most 999 pieces</b>, and never replaces a file.</li>
 </ul>

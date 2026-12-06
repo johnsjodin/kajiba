@@ -181,6 +181,59 @@ test('Wave: shortcuts and the view in the real app', async (t) => {
     assert.equal((await now()).spp, N / z.width, 'no further out than the whole sound');
   });
 
+  // While it plays only the playhead moves, so the wave is drawn once and copied on each frame (review 2026-12-06, 3.1:
+  // all of it was drawn again on each one). It is drawn anew when the sound or the view changes, and is then as it was.
+  await t.test('while it plays the wave is copied on each frame, not drawn, and it is drawn anew when the sound or the view changes', async () => {
+    await clickWave(100);
+    const played = await page.evaluate(async () => {
+      const P = CanvasRenderingContext2D.prototype, fill = P.fillRect, style = window.getComputedStyle, counts = { rects: 0, frames: 0, styles: 0 };
+      P.fillRect = function (...args) { counts.rects++; return fill.apply(this, args); };
+      // The theme's colours are read once for each drawing (code review 2026-12-06-3: it was seven times).
+      window.getComputedStyle = (el, ...more) => { if (el === document.documentElement) counts.styles++; return style(el, ...more); };
+      window.WaveApp.play();
+      while (counts.frames < 20) {
+        await new Promise((r) => requestAnimationFrame(r));
+        counts.frames++;
+      }
+      counts.playing = !!window.AudioEditor.state.playing;
+      window.WaveApp.stop();
+      P.fillRect = fill;
+      window.getComputedStyle = style;
+      return counts;
+    });
+    assert.ok(played.playing && played.rects < played.frames, 'drawn while it played: ' + JSON.stringify(played) + ' (the wave is ' + (await now()).width + ' rectangles)');
+    assert.ok(played.styles <= played.frames + 2, 'the colours read while it played: ' + JSON.stringify(played));
+    const image = () => page.evaluate(() => {
+      const c = document.getElementById('wave'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+      let h = 0;
+      for (let i = 0; i < d.length; i++) h = (Math.imul(h, 31) + d[i]) | 0;
+      return h;
+    });
+    // The first reading turns the canvas from the graphics card to the processor, which smooths edges a little otherwise,
+    // so the image to compare with is the one drawn after it (measured 2026-12-06: 127 pixels told them apart).
+    await image();
+    await page.evaluate(() => window.WaveApp.draw());
+    const shown = await image();
+    await page.keyboard.press('+');
+    assert.notEqual(await image(), shown, 'zoomed in');
+    await page.keyboard.press('Control+0');
+    assert.equal(await image(), shown, 'the whole sound again');
+    await page.evaluate(() => window.WaveApp.edit('Halve', () => ({ chs: window.AudioEditor.state.doc.chs.map((ch) => ch.map((v) => v / 2)) })));
+    assert.notEqual(await image(), shown, 'edited');
+    await page.keyboard.press('Control+Z');
+    assert.equal(await image(), shown, 'undone');
+    // Another colour of the wave (a theme) draws it anew.
+    const colour = (value) => page.evaluate((v) => {
+      if (v) document.documentElement.style.setProperty('--wave', v);
+      else document.documentElement.style.removeProperty('--wave');
+      window.WaveApp.draw();
+    }, value);
+    await colour('rgb(255, 0, 0)');
+    assert.notEqual(await image(), shown, 'in another colour');
+    await colour(null);
+    assert.equal(await image(), shown, 'in its own colour again');
+  });
+
   await t.test('Ctrl+Z undoes, Ctrl+Y and Ctrl+Shift+Z redo', async () => {
     await page.evaluate(() => window.AudioEditor.select(0, 44100));
     await page.keyboard.press('Delete');

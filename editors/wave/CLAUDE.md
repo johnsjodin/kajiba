@@ -56,7 +56,11 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
     statusraden, menyerna, det alla använder (`showItems` gör rader en gång och ändrar dem sedan, så att inget
     flyttar sig). `src/shell/modes.js`: lägena. `src/shell/rows.js`: listornas rader (val, pilar, drag).
     `src/shell/pick.js`: en knapp med en lista att lägga till från (**aldrig en `<select>` som lägger till något direkt**: där väljer varje pil). En `<select>` som ersätter (spåret, Shape) går, när pilarna blir ett ångra-steg.
-    `src/shell/job.js`: ett jobb med framsteg och avbrott (`runJob`, för Render, Make sample och Merge). `src/shell/projects.js`: spara och öppna projekt.
+    `src/shell/job.js`: ett jobb med framsteg och avbrott (`runJob`, för Render, Make sample och Merge; `away`, för Edits Length och Pitch,
+    som räknas i Workern med `EngineHost.change` så att sidan inte står still). `edit()` och `preview()` tar då en `fn` som ger ett löfte, och
+    kanalerna som skickas dit lämnas över: skicka en kopia (`DSP.crop`). Ett jobb gör Edits paneler och ljud, och de andra lägenas delar,
+    `inert` från början (`updateCompose`), men syns (dämpat, Cancel, procenten) först efter `SHOWN_AFTER` (300 ms), så att ett kort inte
+    blinkar. Render-knappen blir Cancel bara för en rendering (`isRendering`). Escape stänger en öppen meny före ett jobb. `src/shell/projects.js`: spara och öppna projekt.
   - `src/edit/`: Edit. `doc.js` (ljudet, historiken, hur en ändring görs), `screen.js` (vågformen, vyn, musen),
     `player.js` (uppspelning, Preview), `files.js` (öppna, exportera), `controls.js` (`updateUi`), `tools.js`
     (verktygen), `split.js`, `tabs.js` (ljudens flikar, Duplicate).
@@ -164,7 +168,12 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
 - **Ett nytt klassnamn söks först i alla filer:** `.cut` fanns redan, så Chops linjer ritades över hela Wave, och inget test såg det.
 - **En rapport från motorn säger vad den gäller** (`turn` för Play, `choice` för den effekt som bevakas). Det som gäller något äldre visas inte.
 - **Medan det spelar visas bara det som ändras** (`drawCompose`: i Compose bilden, i Sound `showPlayed`), aldrig alla reglage. Ett minne av
-  vad som visas skrivs där det ritas, som all visning går genom, annars hoppas en ritning över.
+  vad som visas skrivs där det ritas, som all visning går genom, annars hoppas en ritning över. I Edit ritas linjalen och vågen i ett eget
+  lager (`waveLayer` i `screen.js`), om bara när ljudet, vyn, storleken eller färgerna ändras; något nytt som de beror på hör till dess nyckel.
+  Sounds lista görs om bara när det den visar kommer ur har ändrats (`showList`), och alla förinställningar listas en gång (`presetsOf`).
+- **Poängen görs om bara när det den läser ur spåren ändras** (`EngineScore.readOf`: id, sort, pads, effekter och vilka inställningar som
+  finns, inga tal), så att en ratt som vrids medan låten spelar bara skickar låten. Läser `score.js` något nytt ur ett spår, ska `readOf` ta
+  med det: `tests/engine/automation.test.js` ändrar varje tal, namn och kryssruta i spåren ett i taget och kräver samma poäng.
 - **Ljud som kommer med en förinställning** (`work.brought`) finns bland ljuden bara så länge låten spelar dem, och kommer tillbaka med samma id
   (`WaveSounds.settle`). `settleSounds()` går efter varje ändring av låten och när ett ljud visas i Edit. Lägg aldrig till sådana utan att registrera dem.
 - **Allt som laddas från disken med ljud** (egna förinställningar, SoundFonts) går genom `loadFrom()`, som frågar om plats före varje ljud. En ny källa

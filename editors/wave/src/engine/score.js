@@ -99,7 +99,25 @@
     return out;
   }
 
-  const api = { PPQ, ROW, START, END, TRACK, KEY, STRENGTH, SLIDE, WRITTEN, scoreOf, swung, barTicks, patternTicks, timesOf };
+  // What the score reads from a track, as text: tracks that give the same make the same score. That is its id and kind,
+  // the ids of its pads and effects, the types of its effects, and which settings it has for a curve to move (that one
+  // is a number), but no number, name or tick box in it: a knob turned while the song plays changes how it sounds,
+  // never the score, and making the score again took 20 ms for each step of the knob (review 2026-12-06, 3.2).
+  // Remembered for each track, since a track is never changed.
+  const KEPT = ['id', 'kind', 'type'];
+  const prints = new WeakMap();
+  function readOf(track) {
+    if (!track || typeof track !== 'object') return String(track);
+    if (!prints.has(track)) {
+      prints.set(track, JSON.stringify(track, (key, value) => {
+        if (typeof value === 'object' || (KEPT.includes(key) && typeof value !== 'boolean')) return value;
+        return { number: 0, string: '', boolean: false }[typeof value];
+      }));
+    }
+    return prints.get(track);
+  }
+
+  const api = { PPQ, ROW, START, END, TRACK, KEY, STRENGTH, SLIDE, WRITTEN, scoreOf, readOf, swung, barTicks, patternTicks, timesOf };
   root.EngineScore = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

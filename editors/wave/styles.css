@@ -364,8 +364,8 @@ label.curved::before { left: -9px; top: calc(50% - 3px); }
 #note-strength-text { min-width: 5ch; text-align: right; }
 .menu-panel input[type="text"]:not([inputmode]) { width: 150px; }
 #render-note { overflow-wrap: anywhere; }
-/* Nothing in the song can be changed while it is rendered. */
-.rendering :is(#song-lists, #lane-area, #instrument, #mix-tracks, #mix-ends, #effect-panel, #render-choices, #modebar .tools) { opacity: 0.45; }
+/* Nothing in the song or the sound can be changed while it is rendered, or while Edit's Length or Pitch works. */
+.rendering :is(#song-lists, #lane-area, #instrument, #mix-tracks, #mix-ends, #effect-panel, #render-choices, #edit, #stage, #tools, #modebar .tools) { opacity: 0.45; }
 
 /* Sound: the kit's drums to the left, and the cards of the chosen track's instrument. Its colour is in what
    moves: the knobs, the curves and what is chosen. */

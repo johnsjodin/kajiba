@@ -176,18 +176,18 @@
     }
   });
 
-  // Escape stops what is being rendered, or closes an open menu and puts the focus back on its button. With none, it
-  // silences the song. In Compose it first lets go of what else there is.
+  // Escape closes an open menu and puts the focus back where it was, and with none it stops what is being worked out (the
+  // nearest first: from a box in a menu it stopped the job and left the menu open; UX review 2026-12-06-3, L2). With neither,
+  // it silences the song. In Compose it first lets go of what else there is.
   window.addEventListener('keydown', (ev) => {
     if (Keys.action(keys(), ev) !== 'closeMenu' || inDialog(ev)) return;
-    if (stopJob()) return;
     const open = MENUS.map($).find((m) => m.open);
-    if (!open) {
-      ESCAPES[state.mode]();
+    if (open) {
+      ev.preventDefault();
+      leaveMenu(open);
       return;
     }
-    ev.preventDefault();
-    leaveMenu(open);
+    if (!stopJob()) ESCAPES[state.mode]();
   });
 
   // The same for a drop-down: a value picked with the mouse gives the focus up.

@@ -54,6 +54,72 @@ test('presets in the real app', async (t) => {
     assert.equal(await undoSteps(), 0);
   });
 
+  // The presets are listed again only when what the list shows has changed, never for each step of a knob (review
+  // 2026-12-06, 3.3: a SoundFont's 2000 rows took 5 ms each time), and the list still follows what it shows.
+  await t.test('a knob that is turned lists no presets, and the list still follows what it shows', async () => {
+    await open('synth');
+    await row('Acid bass').click();
+    await now();
+    await page.evaluate(() => {
+      const list = window.WavePresets.list;
+      window.__listed = 0;
+      window.WavePresets.list = (...args) => { window.__listed++; return list(...args); };
+      window.__unlist = () => { window.WavePresets.list = list; };
+    });
+    const listed = () => page.evaluate(() => window.__listed);
+    await grab('#set-voice-filter-cutoff', 0, -30);
+    assert.deepEqual([await chosen(), await listed()], [['Acid bass', 'changed'], 1], 'once, for the step that made it say changed');
+    await grab('#set-voice-filter-cutoff', 0, 40);
+    await grab('#set-voice-filter-resonance', 0, -20);
+    assert.deepEqual([await chosen(), await listed()], [['Acid bass', 'changed'], 1], 'not for the steps after it');
+    await page.fill('#preset-find', 'acid');
+    await now();
+    assert.deepEqual([await rows(), await chosen(), await listed()], [['Acid bass'], ['Acid bass', 'changed'], 2]);
+    await page.fill('#preset-find', '');
+    await now();
+    await row('Acid bass').click();
+    await now();
+    assert.deepEqual(await chosen(), ['Acid bass', '']);
+    await page.evaluate(() => window.__unlist());
+  });
+
+  // What it was shown from is kept only once it is shown, so a list that failed is made at the next chance (code review
+  // 2026-12-06-3: it was kept before, and the list stood as it was until something else changed).
+  await t.test('a list that could not be made is made the next time Sound is shown', async () => {
+    await open('synth');
+    await page.evaluate(() => {
+      const list = window.WavePresets.list;
+      window.WavePresets.list = () => { window.WavePresets.list = list; throw new Error('listing failed'); };
+    });
+    await page.fill('#preset-find', 'acid');
+    await now();
+    await page.evaluate(() => window.WaveApp.showCompose());
+    await now();
+    assert.deepEqual(await rows(), ['Acid bass']);
+    const failed = errors.findIndex((one) => one.includes('listing failed'));
+    assert.ok(failed >= 0, 'it did fail once: ' + JSON.stringify(errors));
+    errors.splice(failed, 1);
+    await page.fill('#preset-find', '');
+    await now();
+  });
+
+  // What the Preset menu's box has is set as it opens, not at its toggle event, which comes a task later: what was typed
+  // in between was lost (2026-12-06: 3 times in 150 in the test below, as "Type a name for the preset first.").
+  await t.test('what is typed into the Preset menu right as it opens is kept', async () => {
+    await open('synth');
+    await page.evaluate(async () => {
+      document.getElementById('menu-preset').open = true; // as Alt+R or a click does
+      await null; // a key comes in later than that, and may come before the menu's toggle event
+      const box = document.getElementById('preset-name');
+      box.value = 'Typed at once';
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await now();
+    assert.deepEqual([await page.inputValue('#preset-name'), await page.evaluate(() => document.getElementById('menu-preset').open)], ['Typed at once', true]);
+    await page.evaluate(() => { document.getElementById('menu-preset').open = false; });
+    await now();
+  });
+
   await t.test('the arrows load each one as one listens, which is one undo step, and the notes one plays have it', async () => {
     await open('synth');
     const before = JSON.stringify((await track()).instrument);

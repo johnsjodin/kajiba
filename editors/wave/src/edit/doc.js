@@ -156,57 +156,71 @@
 
   // ---------- edits ----------
 
-  // Run an edit. fn returns { chs, sel?, cursor?, moves? }, where `moves` is how the places in the sound move
-  // (points.js); heavy work gets a repaint first.
-  // Resolves to true when the edit was made, false when it was refused or failed.
+  // Run an edit. fn returns { chs, sel?, cursor?, moves? }, or a promise of it (one that is worked out on the Worker), where
+  // `moves` is how the places in the sound move (points.js); heavy work gets a repaint first. One that is stopped
+  // (App.away) changes nothing, and so does one whose sound is not shown any more when it is done.
+  // Resolves to true when the edit was made, false when it was refused, failed or was stopped.
   async function edit(label, fn) {
     if (!state.doc || state.busy) return false;
     App.stop();
-    // The buttons are disabled while it runs, which drops the keyboard focus.
+    return busyWith(label, async () => {
+      try {
+        const before = snapshot();
+        // A view that shows the whole sound keeps showing all of it when the
+        // sound gets longer (an echo ringing out would otherwise end up out of view).
+        const showsAll = View.showsAll(state.view, len(), App.width());
+        const res = await fn();
+        if (state.doc !== before.doc) throw new Error('the sound was changed meanwhile.');
+        if (!res.chs[0].length) throw new Error('That would leave an empty file.');
+        const others = state.work.sounds.filter((s) => s !== state.work.shown), longer = res.chs[0].length * res.chs.length > len() * state.doc.chs.length;
+        if (longer && !WaveSounds.hasRoom(others, res.chs)) throw new Error(WaveSounds.NO_ROOM);
+        state.history = History.push(state.history, before);
+        workChanged();
+        state.doc = { sr: state.doc.sr, chs: res.chs };
+        if (res.moves && res.moves.length) links.add(before.doc, state.doc, WavePoints.link(state.work.shown.id, res.moves, before.doc.chs[0].length));
+        soundChanged(before.doc);
+        keepUndoInBudget();
+        Object.assign(state, Sel.afterEdit(place(), res, len()));
+        App.forgetBuffer();
+        App.setView(View.afterChange(state.view, showsAll, len(), App.width()));
+        setStatus(label + ' done'); // the milliseconds meant nothing to the user (UX review 2026-11-22)
+        return true;
+      } catch (err) {
+        if (err.name === 'AbortError') setStatus(label + ' cancelled. Nothing was changed.');
+        else setStatus(label + ' failed: ' + err.message, true);
+        return false;
+      }
+    });
+  }
+
+  // Something in Edit that takes a while (an edit, a preview): it is said in the status line, the page is drawn first, and
+  // nothing else can be changed meanwhile. The buttons are disabled then, which drops the keyboard focus, so it is given
+  // back. Gives what work() gives.
+  async function busyWith(label, work) {
     const focused = document.activeElement;
-    let done = false;
     state.busy = true;
     App.updateUi();
     setStatus(label + '...');
     await new Promise((r) => setTimeout(r, 20));
     try {
-      const before = snapshot();
-      // A view that shows the whole sound keeps showing all of it when the
-      // sound gets longer (an echo ringing out would otherwise end up out of view).
-      const showsAll = View.showsAll(state.view, len(), App.width());
-      const res = fn();
-      if (!res.chs[0].length) throw new Error('That would leave an empty file.');
-      const others = state.work.sounds.filter((s) => s !== state.work.shown), longer = res.chs[0].length * res.chs.length > len() * state.doc.chs.length;
-      if (longer && !WaveSounds.hasRoom(others, res.chs)) throw new Error(WaveSounds.NO_ROOM);
-      state.history = History.push(state.history, before);
-      workChanged();
-      state.doc = { sr: state.doc.sr, chs: res.chs };
-      if (res.moves && res.moves.length) links.add(before.doc, state.doc, WavePoints.link(state.work.shown.id, res.moves, before.doc.chs[0].length));
-      soundChanged(before.doc);
-      keepUndoInBudget();
-      Object.assign(state, Sel.afterEdit(place(), res, len()));
-      App.forgetBuffer();
-      App.setView(View.afterChange(state.view, showsAll, len(), App.width()));
-      setStatus(label + ' done'); // the milliseconds meant nothing to the user (UX review 2026-11-22)
-      done = true;
-    } catch (err) {
-      setStatus(label + ' failed: ' + err.message, true);
+      return await work();
+    } finally {
+      state.busy = false;
+      App.updateUi();
+      App.draw();
+      if (focused && focused !== document.body && document.activeElement === document.body && !focused.disabled) focused.focus();
     }
-    state.busy = false;
-    App.updateUi();
-    App.draw();
-    if (focused && focused !== document.body && document.activeElement === document.body && !focused.disabled) focused.focus();
-    return done;
   }
 
   // Apply fn to the selection (or the whole file) and keep the result selected. `moves` says how the places in
   // it move, from where it was and how long it is now: evenly, when it is left out.
+  // (fn may give a promise, as edit's may. The range is the one there was when it began.)
   function editRange(label, fn, moves = WavePoints.stretched) {
-    return edit(label, () => {
-      const { s, e } = range();
-      const seg = fn(DSP.crop(state.doc.chs, s, e));
-      const chs = DSP.replaceRange(state.doc.chs, s, e, seg);
-      return { chs, sel: state.sel ? { s, e: s + seg[0].length } : null, moves: moves(s, e, seg[0].length) };
+    return edit(label, async () => {
+      const { s, e } = range(), { doc, sel } = state;
+      const seg = await fn(DSP.crop(doc.chs, s, e));
+      const chs = DSP.replaceRange(doc.chs, s, e, seg);
+      return { chs, sel: sel ? { s, e: s + seg[0].length } : null, moves: moves(s, e, seg[0].length) };
     });
   }
 
@@ -252,5 +266,5 @@
   const undo = () => step('back', 'Undo');
   const redo = () => step('forward', 'Redo');
 
-  Object.assign(App, { unsaved, workChanged, pieces, len, range, place, selectBetween, showSound, settleSounds, setDoc, removeSound, showWork, edit, editRange, canSave, canUndo, canRedo, undo, redo });
+  Object.assign(App, { unsaved, workChanged, pieces, len, range, place, selectBetween, showSound, settleSounds, setDoc, removeSound, showWork, edit, busyWith, editRange, canSave, canUndo, canRedo, undo, redo });
 })();

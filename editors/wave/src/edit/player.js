@@ -4,7 +4,7 @@
   'use strict';
 
   const App = WaveApp;
-  const { $, state, setStatus, len, range, width, setView, draw } = App;
+  const { $, state, setStatus, len, range, width, setView, draw, busyWith } = App;
 
   const PREVIEW_SECONDS = 15;
 
@@ -103,16 +103,28 @@
 
   // Plays what an effect would make of the selection (or the whole file)
   // without changing the sound: at most the first PREVIEW_SECONDS of it.
-  async function preview(label, fn) {
+  // fn may give a promise (Length and Pitch, on the Worker); one that is stopped plays nothing. `refuses(samples)` says
+  // whether what is made of that many would be too large, and why, as Apply's check does (security review 2026-12-06-3).
+  async function preview(label, fn, refuses = () => false) {
     if (!state.doc || state.busy || !len()) return;
-    stop();
-    const sr = state.doc.sr;
-    const r = range();
+    const { doc } = state, { sr } = doc, r = range();
     const part = Play.previewPart(r.s, r.e, sr, PREVIEW_SECONDS);
-    setStatus('Preview: ' + label + '...');
-    await new Promise((done) => setTimeout(done, 20));
+    if (refuses(part.e - part.s)) return;
+    stop();
+    const chs = await busyWith('Preview: ' + label, async () => {
+      try {
+        const made = await fn(DSP.crop(doc.chs, part.s, part.e));
+        if (state.doc !== doc) throw new Error('the sound was changed meanwhile.');
+        return made;
+      } catch (err) {
+        if (err.name === 'AbortError') setStatus('Preview: ' + label + ' cancelled.'); // as an edit says which
+        else setStatus('Preview failed: ' + err.message, true);
+        return null;
+      }
+    });
+    if (!chs) return;
     try {
-      playSound(fn(DSP.crop(state.doc.chs, part.s, part.e)), sr, part.s);
+      playSound(chs, sr, part.s);
       setStatus('Preview: ' + label + (part.cut ? ' (the first ' + PREVIEW_SECONDS + ' seconds)' : '') + '. Nothing is changed until you apply.');
     } catch (err) {
       setStatus('Preview failed: ' + err.message, true);

@@ -142,6 +142,51 @@ test('pitchShift up an octave keeps length and doubles frequency', () => {
   assert.ok(Math.abs(estimateFreq(out) - 880) < 10, 'freq ' + estimateFreq(out));
 });
 
+// resample as it was written before its sine and cosine were turned from tap to tap (2026-12-06): each one worked out.
+function resampleByFormula(x, outLen) {
+  const n = x.length, step = n / outLen, fc = Math.min(1, 1 / step), half = 8 / fc;
+  const out = new Float32Array(outLen);
+  for (let j = 0; j < outLen; j++) {
+    const t = j * step;
+    let acc = 0, wsum = 0;
+    for (let i = Math.max(0, Math.ceil(t - half)); i <= Math.min(n - 1, Math.floor(t + half)); i++) {
+      const a = Math.PI * (i - t) * fc;
+      const k = (a === 0 ? 1 : Math.sin(a) / a) * (0.5 + 0.5 * Math.cos((Math.PI * (i - t)) / half));
+      acc += k * x[i];
+      wsum += k;
+    }
+    out[j] = Math.abs(wsum) > 1e-6 ? acc / wsum : 0;
+  }
+  return out;
+}
+
+test('resample gives what the formula gives, up or down, also where an output sample falls on an input one', () => {
+  const x = new Float32Array(6000);
+  for (let i = 0; i < x.length; i++) x[i] = Math.sin(i / 7) * 0.6 + Math.sin(i * 1.3) * 0.3;
+  for (const factor of [0.1, 0.37, 0.5, 1, 1.5, 2.9]) {
+    const outLen = Math.round(x.length * factor), got = DSP.resample([x], outLen)[0], want = resampleByFormula(x, outLen);
+    const worst = got.reduce((most, v, i) => Math.max(most, Math.abs(v - want[i])), 0);
+    assert.ok(worst < 1e-6, 'x' + factor + ' is off by ' + worst);
+  }
+});
+
+test('resample, stretch and pitchShift say how far they have got, from 0 towards 1, and make the same with it as without', () => {
+  const x = sine(440, 4), y = sine(660, 4);
+  const runs = {
+    resample: (progress) => DSP.resample([x, y], Math.round(x.length * 1.5), progress),
+    stretch: (progress) => DSP.stretch([x, y], 1.5, SR, progress),
+    pitchShift: (progress) => DSP.pitchShift([x, y], 5, SR, progress),
+  };
+  for (const [name, run] of Object.entries(runs)) {
+    const said = [];
+    const got = run((done) => said.push(done));
+    assert.ok(said.length >= 4, name + ' said it ' + said.length + ' times');
+    assert.ok(said.every((done, i) => done >= 0 && done <= 1 && (i === 0 || done >= said[i - 1])), name + ': ' + said.join(', '));
+    assert.ok(said[said.length - 1] > 0.8, name + ' got to ' + said[said.length - 1]);
+    assert.deepStrictEqual(got, run(), name + ' made something else');
+  }
+});
+
 test('encodeWav writes a valid header and interleaved samples', () => {
   const buf = WAV.encodeWav([Float32Array.from([0, 1]), Float32Array.from([-1, 0.5])], 22050);
   const v = new DataView(buf);

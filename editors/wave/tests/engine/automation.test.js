@@ -7,7 +7,7 @@ const Auto = require('../../src/engine/automation.js');
 const Controls = require('../../src/controls.js');
 const Knobs = require('../../src/knobs.js');
 const { Engine } = require('../../src/engine/engine.js');
-const { scoreOf } = require('../../src/engine/score.js');
+const { scoreOf, readOf } = require('../../src/engine/score.js');
 const { render } = require('../../src/engine/render.js');
 const { prepare } = require('../../src/engine/recorded.js');
 const { bigSong, recordedSong, withCurves } = require('./songs.js');
@@ -309,6 +309,7 @@ test('a change while it plays never takes a setting away from its curve, not eve
   same((engine) => engine.setSong(song()), 'the same song again and again');
   same((engine) => engine.setScore(scoreOf(song())), 'the same score again and again');
   same((engine, b) => { engine.setSong(song((s) => { s.tracks[1].mix.volume = -b % 12; })); engine.setScore(scoreOf(song())); }, 'a knob of another track');
+  same((engine, b) => engine.setSong(song((s) => { s.tracks[1].mix.volume = -b % 12; })), 'a knob of another track, with no new score (as the page sends it)');
   same((engine, b) => engine.setScore(scoreOf(song((s) => s.patterns[0].notes[1].push({ start: 15000 + b, length: 10, key: 60, strength: 1 })))), 'a note far ahead');
   // A knob of the same track: one that is not heard, and those that have the curves.
   const near = (change, name) => {
@@ -344,6 +345,52 @@ test('a change that has nothing to do with a track leaves all of it alone, so th
   engine.setSong({ ...song, tempo: song.tempo + 20, tracks: song.tracks.map((one, i) => (i ? one : { ...one, mix: { ...one.mix, solo: true } })) });
   assert.deepEqual(engine.tracks.slice(1).map(({ level }) => level), engine.tracks.slice(1).map(() => 0));
   assert.ok(engine.tracks.every(({ tempo }) => tempo === song.tempo + 20));
+});
+
+// The page makes the score again while it plays only when what it reads of the tracks has changed (readOf), so a track
+// that reads the same must make the same score: every number, name and tick box in it, one at a time, in synths,
+// samplers and drums with every effect and a curve on every setting there is.
+test('a track that reads the same to the score makes the same score, whatever number, name or tick box in it is changed', () => {
+  const recorded = recordedSong().song;
+  for (const one of recorded.tracks) one.effects = ['eq', 'compressor', 'drive', 'chorus', 'filter', 'delay', 'reverb'].map((type, i) => ({ id: i + 1, type, on: true, settings: {} }));
+  const leaves = (thing, way = []) => Object.entries(thing).flatMap(([key, value]) => (value && typeof value === 'object' ? leaves(value, [...way, key]) : [[...way, key]]));
+  const changedAt = (thing, [key, ...rest]) => {
+    const copy = Array.isArray(thing) ? [...thing] : { ...thing }, value = thing[key];
+    copy[key] = rest.length ? changedAt(value, rest) : { number: value * 1.5 + 1, string: value + 'x', boolean: !value }[typeof value];
+    return copy;
+  };
+  const kinds = new Set();
+  for (const given of [withCurves(bigSong()).song, withCurves(recorded).song]) {
+    // With every setting, as the page has it, and a name.
+    const song = { ...given, tracks: soundOf(given).tracks.map((one) => ({ ...one, name: 'Track ' + one.id })) }, want = scoreOf(song);
+    assert.ok(want.curves.length > 100, want.curves.length + ' curves');
+    for (const one of song.tracks) kinds.add(one.kind);
+    let tried = 0;
+    song.tracks.forEach((track, place) => {
+      for (const way of leaves(track)) {
+        const other = changedAt(track, way);
+        if (readOf(other) !== readOf(track)) continue; // an id, a kind or a type: the score is made again
+        assert.deepEqual(scoreOf({ ...song, tracks: song.tracks.map((one, i) => (i === place ? other : one)) }), want, way.join('.'));
+        tried++;
+      }
+    });
+    assert.ok(tried > 200, tried + ' tried'); // (392 and 244, 2026-12-06)
+  }
+  assert.deepEqual([...kinds].sort(), ['drums', 'sampler', 'synth']);
+});
+
+test('a track reads otherwise to the score when what it reads changes: its id, kind, pads, effects or which settings it has', () => {
+  const kit = { ...soundOf({ tracks: [{ id: 1, kind: 'drums', instrument: { drums: { pads: [{ id: 7 }, { id: 9 }] } }, effects: [{ id: 31, type: 'eq' }] }] }).tracks[0], name: 'Drums' };
+  const changed = (change) => { const copy = structuredClone(kit); change(copy); return readOf(copy) !== readOf(kit); };
+  assert.equal(readOf(kit), readOf(structuredClone(kit)), 'a copy reads the same');
+  assert.deepEqual([
+    changed((t) => { t.id = 2; }), changed((t) => { t.kind = 'synth'; }), changed((t) => { t.instrument.drums.pads[1].id = 8; }),
+    changed((t) => { t.instrument.drums.pads.reverse(); }), changed((t) => { t.instrument.drums.pads.pop(); }), changed((t) => { t.effects[0].type = 'delay'; }),
+    changed((t) => { t.effects[0].id = 32; }), changed((t) => { t.effects.pop(); }), changed((t) => { delete t.mix.volume; }), changed((t) => { t.mix.volume = 'loud'; }),
+  ], Array(10).fill(true));
+  assert.deepEqual([
+    changed((t) => { t.mix.volume = -3; }), changed((t) => { t.name = 'Kick'; }), changed((t) => { t.mix.mute = !t.mix.mute; }), changed((t) => { t.instrument.lfo.shape = 'square'; }),
+  ], [false, false, false, false]);
 });
 
 test('where a curve is costs the same wherever that is: before it, in it, between its parts and after it', () => {

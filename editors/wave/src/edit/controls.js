@@ -17,8 +17,8 @@
     const set = (id, on) => { $(id).disabled = !on || lock; };
     set('btn-undo', canUndo());
     set('btn-redo', canRedo());
-    for (const id of ['btn-export-wav', 'btn-export-mp3', 'btn-to-start', 'btn-zoom-fit', 'btn-length',
-      'btn-pitch', 'btn-reverse', 'btn-gain', 'btn-normalize', 'btn-trim', 'btn-insert-silence', 'btn-seamless',
+    for (const id of ['btn-export-wav', 'btn-export-mp3', 'btn-to-start', 'btn-zoom-fit', 'btn-length', 'btn-length-preview',
+      'btn-pitch', 'btn-pitch-preview', 'btn-reverse', 'btn-gain', 'btn-normalize', 'btn-trim', 'btn-insert-silence', 'btn-seamless',
       'btn-filter', 'btn-filter-preview', 'btn-crush', 'btn-crush-preview', 'btn-echo', 'btn-echo-preview',
       'btn-room', 'btn-room-preview', 'btn-split-find']) set(id, has);
     set('btn-file-export', has || state.mode !== 'edit');

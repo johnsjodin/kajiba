@@ -398,7 +398,7 @@
   // One's own that the track has, or null. It counts when it has been loaded or saved here, or when the track is still as it
   // is. Otherwise a song from someone else could choose which of one's presets Replace and Delete are about.
   function ownOf({ kind, preset, ...one }) {
-    const own = WavePresets.list(kind, mine[kind]).find(({ id, mine: isMine }) => isMine && id === preset) || null;
+    const own = mineOf(kind, preset);
     if (!own || used.has(keyOf(kind, own.id))) return own;
     const instrument = instrumentOf(kind, own);
     return instrument && WavePresets.isAs({ kind, ...one }, instrument) ? own : null;
@@ -407,7 +407,7 @@
   // The one that can be deleted: the track's, or in a kit the one that is picked in the list. Or null.
   function deletable() {
     if (!isKit()) return ownOf(track());
-    return WavePresets.list('drums', mine.drums).find((one) => one.mine && one.id === kits.value) || null;
+    return mineOf('drums', kits.value);
   }
 
   async function remove(preset) {
@@ -472,9 +472,25 @@
     return li;
   }
 
+  // All the presets of a kind, as WavePresets.list gives them, by their ids. Listed again only when what they come from
+  // changes: a SoundFont has thousands, and they were listed for each step of a knob (review 2026-12-06, 3.3).
+  let everyPreset = null;
+  function presetsOf(kind) {
+    const was = everyPreset;
+    if (!was || was.kind !== kind || was.mine !== mine[kind] || was.font !== font) {
+      const byId = new Map();
+      for (const one of WavePresets.list(kind, mine[kind], '', font)) if (!byId.has(one.id)) byId.set(one.id, one);
+      everyPreset = { kind, mine: mine[kind], font, byId };
+    }
+    return everyPreset.byId;
+  }
+
+  // One's own of a kind with an id, or null.
+  const mineOf = (kind, id) => { const one = presetsOf(kind).get(id); return one && one.mine ? one : null; };
+
   // Whether the track is not as its preset any more. (Worked out once for each instrument.)
   let asked = null, answer = false;
-  const presetOf = (one) => { const preset = WavePresets.presetIdOf(one); return WavePresets.list(one.kind, mine[one.kind], '', font).find(({ id }) => id === preset) || null; };
+  const presetOf = (one) => presetsOf(one.kind).get(WavePresets.presetIdOf(one)) || null;
   function isChanged() {
     const one = track(), entry = presetOf(one), instrument = entry ? instrumentOf(one.kind, entry) : null;
     if (!instrument) return false;
@@ -485,8 +501,14 @@
     return answer;
   }
 
-  let last = null; // what was searched in, and the track's preset
+  // The list is shown again only when something it shows comes from has changed: it is asked for each step of a knob,
+  // and a SoundFont's thousands of rows took 5 ms each time (review 2026-12-06, 3.3).
+  let last = null; // what it was shown from: the kind, what was searched for, the presets, the track and its preset
   function showList(kind) {
+    const now = WavePresets.presetIdOf(track()), { track: where } = chosen(), changed = isChanged();
+    const from = [kind, find.value, font, mine[kind], where, now, changed];
+    if (last && from.every((one, i) => one === last.from[i])) return;
+    const isAnother = !last || last.where !== where || last.now !== now;
     const found = WavePresets.list(kind, mine[kind], find.value, font).filter(({ id }) => !WavePresets.isShape(kind, id)), rows = [];
     entries.clear();
     for (const preset of found) {
@@ -494,8 +516,7 @@
       rows.push(preset);
       entries.set(preset.id, preset);
     }
-    const now = WavePresets.presetIdOf(track()), { track: where } = chosen(), changed = isChanged(), isShown = entries.has(now), isAnother = !last || last.where !== where || last.now !== now;
-    last = { where, now };
+    const isShown = entries.has(now);
     showItems(list, rows, makeRow, (li, { id, name, group, mine: isMine, note }, i) => {
       const [pick, bin] = li.children;
       if (id.startsWith(HEADING)) return;
@@ -516,6 +537,7 @@
     reveal(list, [kind, now, words].join());
     // Undo has gone to another one, and the arrows go on from there. (Not from what will be loaded in a moment.)
     if (isAnother && row && el !== row && list.contains(el) && !isWaiting && !state.busy) row.focus();
+    last = { from, where, now }; // only once it is shown: one that failed is tried again (code review 2026-12-06-3)
   }
 
   // What one searches for is about one kind of track, in one work.
@@ -579,8 +601,12 @@
     titled(close, isFolder ? 'Take the folder\'s SFZ instruments out of the list. The ones you have loaded stay as they are' : 'Take the SoundFont\'s instruments and kits out of the lists. The ones you have loaded stay as they are');
   }
 
-  // It opens with the name of one's own that the track has, to be replaced.
-  menu.addEventListener('toggle', () => {
+  // It opens with the name of one's own that the track has, to be replaced. That is written as it opens (an observer comes
+  // before anything else can), never at its toggle event, which comes a task later: a name typed by then was lost (2026-12-06).
+  let opened = menu.open;
+  new MutationObserver(() => {
+    if (menu.open === opened) return;
+    opened = menu.open;
     setWrong('');
     if (!menu.open) return;
     const { preset, kind } = track(), own = ownOf(track()), shown = kind === 'drums' && [fontKit, preset].find((id) => [...kits.options].some((one) => one.value === id));
@@ -590,7 +616,7 @@
     box.select();
     showMenu();
     refresh(); // another Kajiba may have saved some
-  });
+  }).observe(menu, { attributes: true, attributeFilter: ['open'] });
   box.addEventListener('input', () => {
     setWrong('');
     showMenu();
@@ -604,7 +630,7 @@
   $('btn-preset-save').addEventListener('click', save);
   gone.addEventListener('click', () => remove(deletable()));
   $('btn-kit-load').addEventListener('click', async () => {
-    const preset = WavePresets.list('drums', mine.drums, '', font).find((one) => one.id === kits.value);
+    const preset = presetsOf('drums').get(kits.value);
     if (!preset) return;
     App.leaveMenu(menu);
     await load(preset);

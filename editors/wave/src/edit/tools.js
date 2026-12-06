@@ -46,38 +46,75 @@
   $('len-seconds').addEventListener('input', () => syncLengthInputs('seconds'));
   $('len-slider').addEventListener('input', () => syncLengthInputs('slider'));
 
-  $('btn-length').addEventListener('click', () => {
+  // The factor Length is set to, or null when it cannot be one (and it says why).
+  function lengthFactor() {
     const base = lengthBase();
     const factor = Len.factor(lenTyped, $('len-percent').value, base);
-    if (!Len.allowed(factor)) {
-      const limits = Len.range(base);
-      setStatus(lenTyped.seconds !== null
-        ? 'Length must be between ' + limits.min + ' and ' + limits.max + ' seconds here (10 to 1000 percent).'
-        : 'Length must be between 10 and 1000 percent.', true);
-      return;
-    }
-    if (factor === 1) return;
+    if (Len.allowed(factor)) return factor;
+    const limits = Len.range(base);
+    setStatus(lenTyped.seconds !== null
+      ? 'Length must be between ' + limits.min + ' and ' + limits.max + ' seconds here (10 to 1000 percent).'
+      : 'Length must be between 10 and 1000 percent.', true);
+    return null;
+  }
+  const lengthLabel = () => ($('len-keep-pitch').checked ? 'Change length (pitch kept)' : 'Change length (pitch follows)');
+
+  // What Length and Pitch say when they are set to change nothing, as they are to begin with (UX review 2026-12-06-3, L4).
+  const SAME_LENGTH = 'Set a length other than 100 percent first.';
+  const SAME_PITCH = 'Set a pitch other than 0 semitones first.';
+
+  $('btn-length').addEventListener('click', () => {
+    const factor = lengthFactor();
+    if (factor === 1) setStatus(SAME_LENGTH, true);
+    if (factor === null || factor === 1) return;
     const { s, e } = range();
     if (refuseSize(Len.lengthAfter(len(), e - s, factor))) return;
-    const keep = $('len-keep-pitch').checked;
-    const sr = state.doc.sr;
-    editRange(keep ? 'Change length (pitch kept)' : 'Change length (pitch follows)', (seg) => (
-      keep ? DSP.stretch(seg, factor, sr) : DSP.resample(seg, Math.max(1, Math.round(seg[0].length * factor)))
-    )).then((done) => { if (done) { $('len-percent').value = 100; syncLengthInputs('percent'); } });
+    const label = lengthLabel();
+    editRange(label, lengthOf(label, factor))
+      .then((done) => { if (done) { $('len-percent').value = 100; syncLengthInputs('percent'); } });
   });
+  $('btn-length-preview').addEventListener('click', () => {
+    const factor = lengthFactor();
+    if (factor === 1) setStatus(SAME_LENGTH, true);
+    if (factor === null || factor === 1) return;
+    const label = lengthLabel();
+    preview(label, lengthOf('Preview: ' + label, factor), (span) => refuseSize(Len.lengthAfter(span, span, factor)));
+  });
+
+  // Length and Pitch take long (seconds for a minute of sound), so they are worked out on the Worker, with Cancel
+  // (review 2026-12-06, 3.4: a minute of stereo stood the page still for up to 9 seconds). Each gives what editRange takes.
+  function lengthOf(label, factor) {
+    const keep = $('len-keep-pitch').checked, sr = state.doc.sr;
+    return (seg) => (keep ? App.away(label, 'stretch', [seg, factor, sr]) : App.away(label, 'resample', [seg, Math.max(1, Math.round(seg[0].length * factor))]));
+  }
+  function pitchOf(label, semi) {
+    const sr = state.doc.sr;
+    return (seg) => App.away(label, 'pitchShift', [seg, semi, sr]);
+  }
 
   $('pitch-slider').addEventListener('input', () => { $('pitch-semitones').value = $('pitch-slider').value; });
   $('pitch-semitones').addEventListener('input', () => { $('pitch-slider').value = $('pitch-semitones').value; });
 
-  $('btn-pitch').addEventListener('click', () => {
+  // The semitones Pitch is set to, or null when they cannot be or are 0 (and it says why).
+  function pitchSteps() {
     const semi = Number($('pitch-semitones').value);
-    if (!(semi >= -24 && semi <= 24)) { setStatus('Pitch must be between -24 and 24 semitones.', true); return; }
+    if (semi === 0) setStatus(SAME_PITCH, true);
+    else if (semi >= -24 && semi <= 24) return semi;
+    else setStatus('Pitch must be between -24 and 24 semitones.', true);
+    return null;
+  }
+
+  $('btn-pitch').addEventListener('click', () => {
+    const semi = pitchSteps();
     if (!semi) return;
     const { s, e } = range();
     if (refuseSize(Len.pitchPeak(len(), e - s, semi))) return;
-    const sr = state.doc.sr;
-    editRange('Change pitch', (seg) => DSP.pitchShift(seg, semi, sr))
+    editRange('Change pitch', pitchOf('Change pitch', semi))
       .then((done) => { if (done) { $('pitch-semitones').value = 0; $('pitch-slider').value = 0; } });
+  });
+  $('btn-pitch-preview').addEventListener('click', () => {
+    const semi = pitchSteps();
+    if (semi) preview('Change pitch', pitchOf('Preview: Change pitch', semi), (span) => refuseSize(Len.pitchPeak(span, span, semi)));
   });
 
   $('btn-reverse').addEventListener('click', () => editRange('Reverse', DSP.reverse, WavePoints.reversed));

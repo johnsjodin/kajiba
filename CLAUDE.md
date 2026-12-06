@@ -120,6 +120,8 @@ har bara det som är dess eget.
 - **En knapp som sparar eller tar bort gör `busy` till falskt först när listan är läst om**, annars gör ett andra Enter det en gång till.
 - **En meny som börjar med en ruta** får `data-focus="<rutans id>"`: rutan får fokus med texten markerad. Annars går Alt+bokstav till
   första kommandot, som aldrig får vara en borttagning.
+- **Det en meny skriver i sina rutor när den öppnas skrivs när `open` ändras** (en `MutationObserver`), aldrig vid `toggle`, som kommer en
+  uppgift senare: det man hunnit skriva skrevs över (Waves Preset-meny, 3 gånger av 150 i ett prov 2026-12-06).
 - **Ingen panel eller verktygskolumn får behöva rullas** i Johns fönster (1707 × 912; John,
   2026-11-17), varken på höjden eller i bredd, och sidhuvudet är en rad. `tests/panels.e2e.test.js`
   håller det med material, namn på 80 tecken och varje fällbar grupp öppen i tur och ordning.
