@@ -181,6 +181,45 @@ test('Wave: shortcuts and the view in the real app', async (t) => {
     assert.equal((await now()).spp, N / z.width, 'no further out than the whole sound');
   });
 
+  // While it plays only the playhead moves, so the wave is drawn once and copied on each frame (review 2026-12-06, 3.1:
+  // all of it was drawn again on each one). It is drawn anew when the sound or the view changes, and is then as it was.
+  await t.test('while it plays the wave is copied on each frame, not drawn, and it is drawn anew when the sound or the view changes', async () => {
+    await clickWave(100);
+    const played = await page.evaluate(async () => {
+      const P = CanvasRenderingContext2D.prototype, fill = P.fillRect, counts = { rects: 0, frames: 0 };
+      P.fillRect = function (...args) { counts.rects++; return fill.apply(this, args); };
+      window.WaveApp.play();
+      while (counts.frames < 20) {
+        await new Promise((r) => requestAnimationFrame(r));
+        counts.frames++;
+      }
+      counts.playing = !!window.AudioEditor.state.playing;
+      window.WaveApp.stop();
+      P.fillRect = fill;
+      return counts;
+    });
+    assert.ok(played.playing && played.rects < played.frames, 'drawn while it played: ' + JSON.stringify(played) + ' (the wave is ' + (await now()).width + ' rectangles)');
+    const image = () => page.evaluate(() => {
+      const c = document.getElementById('wave'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+      let h = 0;
+      for (let i = 0; i < d.length; i++) h = (Math.imul(h, 31) + d[i]) | 0;
+      return h;
+    });
+    // The first reading turns the canvas from the graphics card to the processor, which smooths edges a little otherwise,
+    // so the image to compare with is the one drawn after it (measured 2026-12-06: 127 pixels told them apart).
+    await image();
+    await page.evaluate(() => window.WaveApp.draw());
+    const shown = await image();
+    await page.keyboard.press('+');
+    assert.notEqual(await image(), shown, 'zoomed in');
+    await page.keyboard.press('Control+0');
+    assert.equal(await image(), shown, 'the whole sound again');
+    await page.evaluate(() => window.WaveApp.edit('Halve', () => ({ chs: window.AudioEditor.state.doc.chs.map((ch) => ch.map((v) => v / 2)) })));
+    assert.notEqual(await image(), shown, 'edited');
+    await page.keyboard.press('Control+Z');
+    assert.equal(await image(), shown, 'undone');
+  });
+
   await t.test('Ctrl+Z undoes, Ctrl+Y and Ctrl+Shift+Z redo', async () => {
     await page.evaluate(() => window.AudioEditor.select(0, 44100));
     await page.keyboard.press('Delete');

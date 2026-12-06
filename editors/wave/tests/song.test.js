@@ -48,7 +48,12 @@ test('what has changed between two songs: the sound, what is played, and its sha
   assert.deepEqual(of({ ...song, tempo: 99 }), [true, false, false]);
   assert.deepEqual(of({ ...song, swing: 0.5 }), [false, true, false]);
   assert.deepEqual(of({ ...song, beatsPerBar: 3 }), [true, true, true]);
-  assert.deepEqual(of(Song.changeTrack(song, 1, () => ({ name: 'x' }))), [true, true, false]);
+  // A track is played as the score reads it (engine/score.js readOf): a knob turned while it plays is only heard.
+  assert.deepEqual(of(Song.changeTrack(song, 1, () => ({ name: 'x' }))), [true, false, false]);
+  assert.deepEqual(of(Song.changeTrack(song, 1, (t) => ({ mix: { ...t.mix, volume: -7 } }))), [true, false, false]);
+  assert.deepEqual(of({ ...song, tracks: [...song.tracks].reverse() }), [true, true, false]);
+  assert.deepEqual(of({ ...song, tracks: song.tracks.slice(1) }), [true, true, false]);
+  assert.deepEqual(of(Song.changeTrack(song, 1, (t) => ({ effects: [...t.effects, { id: 99, type: 'eq', on: true, settings: {} }] }))), [true, true, false]);
   assert.deepEqual(of(Song.changePattern(song, 2, () => ({ bars: 1 }))), [false, true, true]);
   assert.deepEqual(of(Song.changePattern(song, 2, () => ({ name: 'x' }))), [false, true, false]);
   assert.deepEqual(of(Song.setOrder(song, [2, 2])), [false, true, true]);

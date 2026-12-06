@@ -54,6 +54,35 @@ test('presets in the real app', async (t) => {
     assert.equal(await undoSteps(), 0);
   });
 
+  // The presets are listed again only when what the list shows has changed, never for each step of a knob (review
+  // 2026-12-06, 3.3: a SoundFont's 2000 rows took 5 ms each time), and the list still follows what it shows.
+  await t.test('a knob that is turned lists no presets, and the list still follows what it shows', async () => {
+    await open('synth');
+    await row('Acid bass').click();
+    await now();
+    await page.evaluate(() => {
+      const list = window.WavePresets.list;
+      window.__listed = 0;
+      window.WavePresets.list = (...args) => { window.__listed++; return list(...args); };
+      window.__unlist = () => { window.WavePresets.list = list; };
+    });
+    const listed = () => page.evaluate(() => window.__listed);
+    await grab('#set-voice-filter-cutoff', 0, -30);
+    assert.deepEqual([await chosen(), await listed()], [['Acid bass', 'changed'], 1], 'once, for the step that made it say changed');
+    await grab('#set-voice-filter-cutoff', 0, 40);
+    await grab('#set-voice-filter-resonance', 0, -20);
+    assert.deepEqual([await chosen(), await listed()], [['Acid bass', 'changed'], 1], 'not for the steps after it');
+    await page.fill('#preset-find', 'acid');
+    await now();
+    assert.deepEqual([await rows(), await chosen(), await listed()], [['Acid bass'], ['Acid bass', 'changed'], 2]);
+    await page.fill('#preset-find', '');
+    await now();
+    await row('Acid bass').click();
+    await now();
+    assert.deepEqual(await chosen(), ['Acid bass', '']);
+    await page.evaluate(() => window.__unlist());
+  });
+
   await t.test('the arrows load each one as one listens, which is one undo step, and the notes one plays have it', async () => {
     await open('synth');
     const before = JSON.stringify((await track()).instrument);

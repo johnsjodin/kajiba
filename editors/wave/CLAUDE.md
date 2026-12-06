@@ -166,7 +166,12 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
 - **Ett nytt klassnamn söks först i alla filer:** `.cut` fanns redan, så Chops linjer ritades över hela Wave, och inget test såg det.
 - **En rapport från motorn säger vad den gäller** (`turn` för Play, `choice` för den effekt som bevakas). Det som gäller något äldre visas inte.
 - **Medan det spelar visas bara det som ändras** (`drawCompose`: i Compose bilden, i Sound `showPlayed`), aldrig alla reglage. Ett minne av
-  vad som visas skrivs där det ritas, som all visning går genom, annars hoppas en ritning över.
+  vad som visas skrivs där det ritas, som all visning går genom, annars hoppas en ritning över. I Edit ritas linjalen och vågen i ett eget
+  lager (`waveLayer` i `screen.js`), om bara när ljudet, vyn, storleken eller färgerna ändras; något nytt som de beror på hör till dess nyckel.
+  Sounds lista görs om bara när det den visar kommer ur har ändrats (`showList`), och alla förinställningar listas en gång (`presetsOf`).
+- **Poängen görs om bara när det den läser ur spåren ändras** (`EngineScore.readOf`: id, sort, pads, effekter och vilka inställningar som
+  finns, inga tal), så att en ratt som vrids medan låten spelar bara skickar låten. Läser `score.js` något nytt ur ett spår, ska `readOf` ta
+  med det: `tests/engine/automation.test.js` ändrar varje tal, namn och kryssruta i spåren ett i taget och kräver samma poäng.
 - **Ljud som kommer med en förinställning** (`work.brought`) finns bland ljuden bara så länge låten spelar dem, och kommer tillbaka med samma id
   (`WaveSounds.settle`). `settleSounds()` går efter varje ändring av låten och när ett ljud visas i Edit. Lägg aldrig till sådana utan att registrera dem.
 - **Allt som laddas från disken med ljud** (egna förinställningar, SoundFonts) går genom `loadFrom()`, som frågar om plats före varje ljud. En ny källa

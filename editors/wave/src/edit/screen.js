@@ -110,49 +110,49 @@
     return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   }
 
-  function drawRuler(W) {
-    g.fillStyle = css('--panel');
-    g.fillRect(0, 0, W, RULER);
-    g.fillStyle = css('--muted');
-    g.strokeStyle = css('--border');
-    g.font = '11px system-ui, sans-serif';
-    g.textBaseline = 'middle';
+  function drawRuler(c, W, colours) {
+    c.fillStyle = colours.panel;
+    c.fillRect(0, 0, W, RULER);
+    c.fillStyle = colours.muted;
+    c.strokeStyle = colours.border;
+    c.font = '11px system-ui, sans-serif';
+    c.textBaseline = 'middle';
     for (const { x, text } of View.ruler(state.view, state.doc.sr, W).marks) {
-      g.beginPath();
-      g.moveTo(Math.round(x) + 0.5, RULER - 6);
-      g.lineTo(Math.round(x) + 0.5, RULER);
-      g.stroke();
-      g.fillText(text, x + 4, RULER / 2);
+      c.beginPath();
+      c.moveTo(Math.round(x) + 0.5, RULER - 6);
+      c.lineTo(Math.round(x) + 0.5, RULER);
+      c.stroke();
+      c.fillText(text, x + 4, RULER / 2);
     }
   }
 
-  function drawChannel(ch, top, h, W) {
+  function drawChannel(c, ch, top, h, W, colours) {
     const { start, spp } = state.view;
     const mid = top + h / 2;
     const amp = h / 2 - 3;
-    g.strokeStyle = css('--border');
-    g.beginPath();
-    g.moveTo(0, Math.round(mid) + 0.5);
-    g.lineTo(W, Math.round(mid) + 0.5);
-    g.stroke();
+    c.strokeStyle = colours.border;
+    c.beginPath();
+    c.moveTo(0, Math.round(mid) + 0.5);
+    c.lineTo(W, Math.round(mid) + 0.5);
+    c.stroke();
 
-    g.strokeStyle = css('--wave');
-    g.fillStyle = css('--wave');
+    c.strokeStyle = colours.wave;
+    c.fillStyle = colours.wave;
     const n = ch.length;
 
     if (spp < 1) {
       // Zoomed in past one sample per pixel: draw a line through the samples.
       const i0 = Math.max(0, Math.floor(start) - 1);
       const i1 = Math.min(n - 1, Math.ceil(start + W * spp) + 1);
-      g.beginPath();
+      c.beginPath();
       for (let i = i0; i <= i1; i++) {
         const x = (i - start) / spp;
         const y = mid - ch[i] * amp;
-        if (i === i0) g.moveTo(x, y); else g.lineTo(x, y);
+        if (i === i0) c.moveTo(x, y); else c.lineTo(x, y);
       }
-      g.stroke();
+      c.stroke();
       if (spp < 0.2) {
-        for (let i = i0; i <= i1; i++) g.fillRect((i - start) / spp - 1.5, mid - ch[i] * amp - 1.5, 3, 3);
+        for (let i = i0; i <= i1; i++) c.fillRect((i - start) / spp - 1.5, mid - ch[i] * amp - 1.5, 3, 3);
       }
       return;
     }
@@ -180,8 +180,27 @@
       if (mn > mx) continue;
       const y0 = mid - mx * amp;
       const y1 = mid - mn * amp;
-      g.fillRect(x, y0, 1, Math.max(1, y1 - y0));
+      c.fillRect(x, y0, 1, Math.max(1, y1 - y0));
     }
+  }
+
+  // The ruler and the wave stay as they are while the sound plays, so they are drawn into a canvas of their own when what
+  // they show changes, and each frame only copies it (review 2026-12-06, 3.1: the whole wave was drawn on each frame).
+  const layer = document.createElement('canvas');
+  const lg = layer.getContext('2d');
+  let drawn = null; // what the layer shows
+  function waveLayer(W, H, dpr) {
+    const colours = { panel: css('--panel'), muted: css('--muted'), border: css('--border'), wave: css('--wave') };
+    const shows = [state.doc, state.view.start, state.view.spp, canvas.width, canvas.height, W, H, dpr, ...Object.values(colours)];
+    if (drawn && shows.every((one, i) => one === drawn[i])) return layer;
+    drawn = shows;
+    layer.width = canvas.width;
+    layer.height = canvas.height;
+    lg.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawRuler(lg, W, colours);
+    const { chs } = state.doc, h = (H - RULER) / chs.length;
+    chs.forEach((ch, c) => drawChannel(lg, ch, RULER + c * h, h, W, colours));
+    return layer;
   }
 
   function vline(x, color, H) {
@@ -200,7 +219,7 @@
     g.clearRect(0, 0, W, H);
     if (!state.doc) return;
 
-    drawRuler(W);
+    // The selection under the wave (and below the ruler), then the wave, then the lines.
     if (state.sel) {
       const x0 = Math.max(0, sampleToX(state.sel.s));
       const x1 = Math.min(W, sampleToX(state.sel.e));
@@ -209,9 +228,9 @@
         g.fillRect(x0, RULER, x1 - x0, H - RULER);
       }
     }
-    const chs = state.doc.chs;
-    const h = (H - RULER) / chs.length;
-    chs.forEach((ch, c) => drawChannel(ch, RULER + c * h, h, W));
+    g.setTransform(1, 0, 0, 1, 0, 0); // pixel for pixel
+    g.drawImage(waveLayer(W, H, dpr), 0, 0);
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (state.sel) {
       vline(sampleToX(state.sel.s), css('--accent'), H);
       vline(sampleToX(state.sel.e), css('--accent'), H);

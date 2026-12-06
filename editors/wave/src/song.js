@@ -11,7 +11,7 @@
 
   const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
   const { soundOf, number, own, listOf, MOST, TOO_MANY, RANGES } = need('EngineSong', './engine/song.js');
-  const { PPQ } = need('EngineScore', './engine/score.js');
+  const { PPQ, readOf } = need('EngineScore', './engine/score.js');
   const { STARTER } = need('WaveKit', './kit.js');
   const { counted, check, readAutomation, renamed, pruned } = need('WaveAutomation', './automation.js');
 
@@ -450,13 +450,15 @@
   // What has changed from one song (or null) to another: its sound, what is played (its notes and order), and
   // its shape, by which a place in it is told: the patterns in its order, and how long they are. They
   // share what did not change, so this is quick.
+  // The tracks are played only as the score reads them (EngineScore.readOf), so a knob turned in one is not.
   const SOUND = ['tracks', 'returns', 'master', 'tempo', 'beatsPerBar', 'seed'];
-  const PLAYED = ['patterns', 'order', 'tracks', 'beatsPerBar', 'swing'];
+  const PLAYED = ['patterns', 'order', 'beatsPerBar', 'swing'];
   const shapeOf = (song) => JSON.stringify([song.order, song.patterns.map((p) => [p.id, patternTicks(song, p)])]);
+  const readOtherwise = (from, to) => from !== to && (from.length !== to.length || from.some((track, i) => readOf(track) !== readOf(to[i])));
   function changes(from, to) {
     if (!from) return { sound: true, played: true, shape: true };
     const any = (names) => names.some((name) => from[name] !== to[name]);
-    const played = any(PLAYED);
+    const played = any(PLAYED) || readOtherwise(from.tracks, to.tracks);
     return { sound: any(SOUND), played, shape: played && shapeOf(from) !== shapeOf(to) };
   }
 
