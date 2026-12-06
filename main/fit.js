@@ -8,12 +8,15 @@
 
 const ROOM = Object.freeze({ width: 1707, height: 889 });
 const NEAR = 0.995;
+// Chromium draws nothing smaller, and Electron throws at 0 (measured 2026-12-06): a window smaller than a quarter of the room has a
+// page larger than itself.
+const LEAST = 0.25;
 
 // The zoom for a window whose inside is this large (in the screen's own pixels), or null for one that has no size (minimized).
 function zoomFor(width, height) {
   if (!(width > 0 && height > 0)) return null;
   const zoom = Math.min(1, width / ROOM.width, height / ROOM.height);
-  return zoom >= NEAR ? 1 : Math.floor(zoom * 1000) / 1000;
+  return zoom >= NEAR ? 1 : Math.max(LEAST, Math.floor(zoom * 1000) / 1000);
 }
 
 module.exports = { ROOM, zoomFor };

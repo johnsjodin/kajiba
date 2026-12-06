@@ -165,6 +165,24 @@ test('Kajiba: the start page, the editors and back, help, guards', async (t) => 
     for (let i = errors.length - 1; i >= 0; i--) if (/unsafe-eval|Content Security Policy/.test(errors[i])) errors.splice(i, 1);
   });
 
+  // A test app's window is off the screen (KAJIBA_QUIET), and its size sets the page's zoom (main/fit.js): a page that could
+  // move it would bring it onto John's screen. Asked to move a little, off the screen still, it came to 0, 0 there (2026-12-06), so
+  // the test's own listener, after the app's, always stops the move and only reads whether the app had stopped it already.
+  await t.test('a page cannot move or size its own window', async () => {
+    await app.evaluate(({ BrowserWindow }) => {
+      globalThis.__moves = [];
+      BrowserWindow.getAllWindows()[0].webContents.on('content-bounds-updated', (ev) => { globalThis.__moves.push(ev.defaultPrevented); ev.preventDefault(); });
+    });
+    const bounds = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getBounds());
+    const before = await bounds();
+    await page.evaluate(({ x, y, width, height }) => { window.moveTo(x + 37, y + 11); window.resizeTo(width - 101, height - 53); }, before);
+    await page.waitForTimeout(300);
+    const moves = await app.evaluate(() => globalThis.__moves);
+    assert.ok(moves.length > 0, 'the page asked');
+    assert.ok(moves.every(Boolean), 'and the app said no each time: ' + moves);
+    assert.deepEqual(await bounds(), before);
+  });
+
   await t.test('no page reported an error', () => {
     assert.deepEqual(errors, []);
   });

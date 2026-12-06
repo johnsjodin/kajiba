@@ -62,6 +62,9 @@ const helpWindows = new Map();
 function guard(contents) {
   // A test app is never heard on John's computer either, whatever a test plays.
   if (QUIET) contents.setAudioMuted(true);
+  // A page never moves or sizes its own window (window.moveTo, resizeTo). A test app's would come onto John's screen: Windows put
+  // one asked to move a little, off the screen still, at 0, 0 (2026-12-06). And the size sets the page's zoom (fit.js).
+  contents.on('content-bounds-updated', (ev) => ev.preventDefault());
   // A link out of the app opens in the default browser; inside, only the app's
   // own pages. A help window stays help: going on from it to an editor would
   // make a second, empty editor in front of the one with the work.

@@ -22,6 +22,14 @@ test('a window within a few pixels of the room is drawn as it is, not blurred by
   assert.ok(zoomFor(1707, 880) < 1);
 });
 
+// Electron refuses a zoom of 0 with an error, which in the main process's resize listener is a dialog on the screen, and Chromium
+// draws nothing smaller than 0.25 (both measured 2026-12-06). A window so small has a page larger than itself, as before.
+test('a very small window is drawn at the smallest zoom Chromium has, never at 0', () => {
+  for (const [w, h] of [[1, 889], [1707, 1], [1, 1], [300, 200], [426, 889]]) assert.equal(zoomFor(w, h), 0.25, w + ' x ' + h);
+  assert.equal(zoomFor(428, 889), 0.25);
+  assert.equal(zoomFor(440, 889), 0.257);
+});
+
 test('a window without a size (minimized) leaves the zoom as it was', () => {
   for (const [w, h] of [[0, 0], [0, 889], [1707, 0], [NaN, 889], [-5, 10]]) assert.equal(zoomFor(w, h), null, w + ' x ' + h);
 });
