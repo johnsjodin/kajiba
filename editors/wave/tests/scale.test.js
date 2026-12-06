@@ -40,6 +40,16 @@ test('a note is in the scale in every octave, and the key\'s own note is marked'
   assert.deepEqual([Scale.NAMES.length, Scale.NAMES[0], Scale.NAMES[11]], [12, 'C', 'B']);
 });
 
+// UX review 2026-12-06-7, L2: the scale is not only a colour.
+test('the scale is said in words: its name, its notes, what the pianos tone down, and a note outside it', () => {
+  const dMajor = { key: 2, scale: 'major' }, chromatic = { key: 2, scale: 'chromatic' }, blues = { key: 9, scale: 'blues' };
+  assert.deepEqual([Scale.said(dMajor), Scale.said(chromatic), Scale.said(blues), Scale.said({ key: 6, scale: 'minor-pentatonic' })], ['D major', '', 'A blues', 'F# minor pentatonic']);
+  assert.deepEqual([Scale.notesOf(dMajor), Scale.notesOf(blues)], ['D, E, F#, G, A, B and C#', 'A, C, D, D#, E and G']);
+  assert.deepEqual([Scale.toned(dMajor), Scale.toned(chromatic)], ['. Keys outside D major are toned down (Key and Scale in the Song menu, Alt+O)', '']);
+  assert.deepEqual([63, 62, 73].map((note) => Scale.outside(dMajor, note)), [', outside D major', '', '']);
+  assert.equal(Scale.outside(chromatic, 63), '', 'with Chromatic nothing is outside');
+});
+
 test('a song has C and Chromatic to begin with, its file keeps another, and what it cannot be is C and Chromatic', () => {
   const blank = Song.blank(1);
   assert.deepEqual([blank.key, blank.scale], [0, 'chromatic']);

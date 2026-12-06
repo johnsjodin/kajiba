@@ -231,6 +231,7 @@ main { flex: 1; display: flex; gap: 1px; min-height: 0; background: var(--seam);
 .group-label { margin: 0; font-weight: 600; }
 .menu-panel input[inputmode="decimal"] { width: 76px; }
 .menu-panel .row label select { font-size: 14px; }
+#song-key { width: 76px; } /* as wide as the number box above it, so that Scale stands under Extra delay */
 /* The name of a chosen file: cut with an ellipsis, the whole name in the tooltip. */
 .file-label { flex: 1; min-width: 0; line-height: var(--control-h); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 

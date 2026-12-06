@@ -30,7 +30,17 @@
   // Whether a note is the key's own, where the scale begins. With Chromatic none is marked.
   const isRoot = ({ key, scale }, note) => scale !== CHROMATIC && above(key, note) === 0;
 
-  const api = { NAMES, SCALES, CHROMATIC, scaleOf, readKey, readScale, isIn, isRoot };
+  // The same in words, for hover texts and for those who do not see the colours (UX review 2026-12-06-7, L2): "D major", or ''
+  // with Chromatic; its notes, "D, E, F#, G, A, B and C#"; what the pianos say about it; and ", outside D major" for a note outside.
+  const said = ({ key, scale }) => (scale === CHROMATIC ? '' : NAMES[key] + ' ' + scaleOf(scale).name.toLowerCase());
+  function notesOf({ key, scale }) {
+    const names = scaleOf(scale).steps.map((step) => NAMES[(key + step) % 12]);
+    return names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
+  }
+  const toned = (song) => (said(song) ? '. Keys outside ' + said(song) + ' are toned down (Key and Scale in the Song menu, Alt+O)' : '');
+  const outside = (song, note) => (said(song) && !isIn(song, note) ? ', outside ' + said(song) : '');
+
+  const api = { NAMES, SCALES, CHROMATIC, scaleOf, readKey, readScale, isIn, isRoot, said, notesOf, toned, outside };
   root.WaveScale = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

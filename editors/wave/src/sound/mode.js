@@ -1,6 +1,6 @@
 // Sound: the chosen track's instrument, with the kit's drums to the left, and the keys to play it with below. What
 // it all shows, and when.
-/* global WaveApp, WaveSong, WaveParts, WaveTyping, WaveLanes, WaveNotes */
+/* global WaveApp, WaveSong, WaveParts, WaveTyping, WaveLanes, WaveNotes, WaveScale */
 (function () {
   'use strict';
 
@@ -203,7 +203,7 @@
     titled($('btn-keys-lower'), kit ? 'The ' + (chopping ? 'slices' : 'drums') + ' before these (PageDown)' : 'One octave lower (PageDown)');
     titled($('btn-keys-higher'), kit ? 'The ' + (chopping ? 'slices' : 'drums') + ' after these (PageUp)' : 'One octave higher (PageUp)');
     for (const id of ['btn-keys-lower', 'btn-keys-higher']) $(id).disabled = state.busy || (kit && !many);
-    titled(keys, 'Click a key to hear it, and drag over the others' + (sampler ? '. The line above the keys shows which of them play the chosen sound, and the mark on it is the root' : ''));
+    titled(keys, 'Click a key to hear it, and drag over the others' + (sampler ? '. The line above the keys shows which of them play the chosen sound, and the mark on it is the root' : '') + (kit ? '' : WaveScale.toned(song())));
     write($('sound-keys-text'), !state.piano ? 'Play with the keyboard is off. Use the mouse here.'
       : kit ? (chopping ? 'The slices' : 'The kit\'s drums') + ', in order, on the same keys as the piano' + many : `Z to M play octave ${state.octave}, and Q to P the next one. Page Up and Page Down change octave`);
     if (kit && !chopping) showTiles();

@@ -70,6 +70,9 @@ test('Key and Scale in the real app', async (t) => {
     await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'song-scale');
     await page.keyboard.press('ArrowDown');
+    // The second row stands under the first (UX review 2026-12-06-7, L4).
+    const lefts = await page.evaluate(() => ['song-beats', 'extra-delay', 'song-key', 'song-scale'].map((id) => Math.round(document.getElementById(id).closest('label').getBoundingClientRect().left)));
+    assert.deepEqual([lefts[2], lefts[3]], [lefts[0], lefts[1]]);
     await page.keyboard.press('Escape');
     await page.mouse.move(1, 1);
     assert.deepEqual(await scaleOf(), [2, 'major']);
@@ -86,6 +89,17 @@ test('Key and Scale in the real app', async (t) => {
     assert.deepEqual(await drawn('line', [50, 62, 74, 60, 64]), ['grid-root', 'grid-root', 'grid-root', 'grid-octave', 'none']);
     assert.deepEqual(await drawn('piano', [64, 65, 66, 63, 61]), ['key-white', 'key-white-out', 'key-black', 'key-black-out', 'key-black']);
     assert.deepEqual(await drawn('foot', [62, 64, 65]), ['on-key-white', 'key-white', 'key-white-out'], 'a line along the foot of each D, in the colour of its letters');
+    // And in words (L2): the piano's and Scale's hover texts, and the grid's text for a key outside it.
+    const titles = await page.evaluate(() => [document.getElementById('keyboard').title, document.getElementById('song-scale').closest('label').title]);
+    assert.match(titles[0], /\. Keys outside D major are toned down \(Key and Scale in the Song menu, Alt\+O\)$/);
+    assert.match(titles[1], /\. Now D major: D, E, F#, G, A, B and C#$/);
+    const said = async (key) => {
+      await page.evaluate((k) => window.WaveApp.visit({ key: k }), key);
+      return page.waitForFunction((k) => { const text = document.getElementById('grid-text').textContent; return text.startsWith(window.WaveLanes.nameOf(k)) && text; }, key).then((handle) => handle.jsonValue());
+    };
+    await page.focus('#grid');
+    assert.deepEqual([(await said(63)).endsWith(', empty, outside D major'), (await said(62)).endsWith(', empty')], [true, true]);
+    await said(81); // the cursor's column is tinted: away from the keys the next tests read
   });
 
   await t.test('Undo and Redo take the scale back and forth, and the pictures with it', async () => {
@@ -99,10 +113,49 @@ test('Key and Scale in the real app', async (t) => {
     assert.deepEqual(await drawn('piano', [65]), ['key-white-out']);
   });
 
+  // UX review 2026-12-06-7, M1: the list showed the old scale after Ctrl+Z, and the next arrow went on from it.
+  await t.test('after Ctrl+Z in the list it shows the song\'s scale, and the next arrow goes on from that', async () => {
+    const listed = () => page.evaluate(() => document.getElementById('song-scale').value);
+    const kept = (want) => page.waitForFunction((n) => window.AudioEditor.state.work.songHistory.undo.length === n, want);
+    const before = await undoSteps();
+    await page.keyboard.press('Alt+O');
+    await page.waitForFunction(() => document.activeElement.id === 'song-beats'); // the menu gives it to its first box
+    await page.focus('#song-scale');
+    await page.keyboard.press('ArrowDown');
+    await kept(before + 1);
+    assert.deepEqual(await scaleOf(), [2, 'minor']);
+    await page.keyboard.press('Control+z');
+    await page.waitForFunction(() => document.getElementById('song-scale').value === 'major');
+    assert.deepEqual([await scaleOf(), await listed(), await page.evaluate(() => document.activeElement.id)], [[2, 'major'], 'major', 'song-scale']);
+    await page.keyboard.press('ArrowDown');
+    await kept(before + 1);
+    assert.deepEqual([await scaleOf(), await listed()], [[2, 'minor'], 'minor'], 'Minor again, not the one after it');
+    await page.keyboard.press('Control+z');
+    await page.waitForFunction(() => document.getElementById('song-scale').value === 'major');
+    await page.keyboard.press('Escape');
+    await page.mouse.move(1, 1);
+    assert.deepEqual(await scaleOf(), [2, 'major']);
+    // The track's Colour had the same fault before.
+    const colour = () => page.evaluate(() => [window.WaveApp.track().colour, document.getElementById('track-colour').value]);
+    const [was] = await colour();
+    await page.keyboard.press('Alt+T');
+    await page.waitForFunction(() => document.activeElement.id === 'track-name');
+    await page.focus('#track-colour');
+    await page.keyboard.press('ArrowDown');
+    await page.waitForFunction((c) => window.WaveApp.track().colour !== c, was);
+    await page.keyboard.press('Control+z');
+    await page.waitForFunction((c) => window.WaveApp.track().colour === c, was);
+    await page.waitForFunction(() => document.getElementById('track-colour').value === String(window.WaveApp.track().colour));
+    assert.deepEqual(await colour(), [was, String(was)]);
+    await page.keyboard.press('Escape');
+    await page.mouse.move(1, 1);
+  });
+
   await t.test('Sound\'s piano is toned down as Compose\'s is', async () => {
     await page.keyboard.press('F4');
     await page.waitForFunction(() => window.AudioEditor.state.mode === 'sound');
     assert.deepEqual(await drawn('sound', [64, 65, 66, 63]), ['key-white', 'key-white-out', 'key-black', 'key-black-out']);
+    assert.match(await page.getAttribute('#sound-keys', 'title'), /\. Keys outside D major are toned down \(Key and Scale in the Song menu, Alt\+O\)$/);
     await page.keyboard.press('F3');
     await page.waitForFunction(() => window.AudioEditor.state.mode === 'compose');
   });

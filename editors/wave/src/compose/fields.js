@@ -164,8 +164,17 @@
       tryChange(label, (s) => change(s, list.value));
       App.keepSoon();
     });
-    shows.push(() => { if (document.activeElement !== list) list.value = read(); });
+    // Also while it has the keyboard: a list has nothing half typed, as a number box has, and Ctrl+Z there goes to the song
+    // (UX review 2026-12-06-7, M1: after Ctrl+Z the list showed the old scale, and the next arrow went on from it).
+    shows.push(() => { if (list.value !== read()) list.value = read(); });
   }
+  // The scale in words, also outside the menu (UX review 2026-12-06-7, L2).
+  const scaleLabel = $('song-scale').closest('label'), SCALE_TITLE = scaleLabel.title, KEYBOARD_TITLE = $('keyboard').title;
+  shows.push(() => {
+    const s = song(), name = WaveScale.said(s);
+    titled(scaleLabel, SCALE_TITLE + (name ? '. Now ' + name + ': ' + WaveScale.notesOf(s) : ''));
+    titled($('keyboard'), KEYBOARD_TITLE + WaveScale.toned(s));
+  });
 
   const placeOf = () => song().tracks.indexOf(track());
   for (const [id, by] of [['btn-track-left', -1], ['btn-track-right', 1]]) {
@@ -205,7 +214,7 @@
     const { tracks, patterns, order } = song(), here = placeOf();
     showNewNote();
     for (const show of shows) show();
-    if (document.activeElement !== $('track-colour')) $('track-colour').value = String(track().colour);
+    if ($('track-colour').value !== String(track().colour)) $('track-colour').value = String(track().colour); // as Key and Scale
     const set = (id, on) => { $(id).disabled = !on || state.busy; };
     set('btn-track-left', here > 0);
     set('btn-track-right', here < tracks.length - 1);
