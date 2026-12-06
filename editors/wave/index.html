@@ -135,12 +135,16 @@
       </div>
     </details>
     <details class="menu" name="menu" id="menu-song" data-access="o" data-focus="song-beats" data-mode="compose" hidden>
-      <summary title="The song's beats, and the delay of your headphones (Alt+O)">S<span class="ak">o</span>ng</summary>
+      <summary title="The song's beats, key and scale, and the delay of your headphones (Alt+O)">S<span class="ak">o</span>ng</summary>
       <div class="menu-panel">
         <p class="group-label">Song</p>
         <div class="row">
           <label title="How many beats a bar has in the whole song, 2 to 7. The notes stay on their beats">Beats per bar <input id="song-beats" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="2" max="7" step="1"></label>
           <label title="More than 0 moves what you record earlier. Only for headphones that make it come late, such as wireless ones. The same for every song">Extra delay (ms) <input id="extra-delay" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="500" step="5" value="0"></label>
+        </div>
+        <div class="row">
+          <label title="The note the scale begins on. Its keys have a line at their foot in the piano and a line in the grid">Key <select id="song-key"></select></label>
+          <label title="The notes that belong to the song. The others are toned down in the grid and the piano, and can still be played and written. Chromatic has them all">Scale <select id="song-scale"></select></label>
         </div>
         <button id="btn-to-render" class="menu-item" title="Go to Render in Mix, which makes the song or a pattern a sound">Render in Mix</button>
       </div>
@@ -708,6 +712,7 @@
 <script src="src/engine/render.js"></script>
 <script src="src/engine/host.js"></script>
 <script src="src/kit.js"></script>
+<script src="src/scale.js"></script>
 <script src="src/automation.js"></script>
 <script src="src/song.js"></script>
 <script src="src/parts.js"></script>

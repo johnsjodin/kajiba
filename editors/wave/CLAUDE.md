@@ -148,6 +148,9 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   (id:n, ljud som används, gränser, platser som följer med en redigering) går genom `everyTrack`, och det som tar bort spår genom `withoutTracks`.
 - **Det som inte får gå förlorat kontrolleras när låten sparas** (`keeps`), och ett fält som en äldre Wave skulle tappa höjer filens version, men bara i de låtar
   som har det (`fileOf`). Vad som är fel i `packed.made` avgör aldrig om originalen blir kvar.
+  Det som bara syns (låtens `key` och `scale`, ett instruments `shape`) höjer den inte: en äldre Wave tappar det, men öppnar låten.
+- **En svart tangent ligger över gränsen mellan två vita** (`WaveLanes.keys`, som ett piano). Det som fylls per tangent i en bana ritas vita först och svarta
+  sedan, och en linje vid en tangents kant går där dess egen del börjar (`ownX`); annars täcker en vit tangents färg halva grannens kolumn (skalan, 2026-12-06).
 - **Inget renderas utan alla ljud det spelar** (`lacking`). Ett gjort ljud som saknas gör spåret inaktuellt, så att Update gör det igen, de inre först.
 - **Ett ljud som Wave har gjort** (`made: true` i `settle`) finns bara så länge låten spelar det eller när det är ändrat i Edit. Vad som gör ett spår för gammalt avgör `printOfJob`: något
   nytt som hörs i ett gjort ljud ska in där.

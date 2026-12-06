@@ -1,0 +1,36 @@
+// The song's key and scale (Kajiba's docs/wave-scale.md): which notes are in it, so that Compose and Sound can tone down the
+// others. It is only for people: the engine never reads it, and any note can still be played and written (John, 2026-12-06:
+// "Bara tonas ned"). No browser APIs.
+(function (root) {
+  'use strict';
+
+  const NAMES = Object.freeze(['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']);
+  const CHROMATIC = 'chromatic';
+  // Each scale's notes, as steps above its key. Chromatic has them all, and tones nothing down. A new one is a row here.
+  const SCALES = Object.freeze([
+    [CHROMATIC, 'Chromatic', [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]],
+    ['major', 'Major', [0, 2, 4, 5, 7, 9, 11]],
+    ['minor', 'Minor', [0, 2, 3, 5, 7, 8, 10]],
+    ['major-pentatonic', 'Major pentatonic', [0, 2, 4, 7, 9]],
+    ['minor-pentatonic', 'Minor pentatonic', [0, 3, 5, 7, 10]],
+    ['blues', 'Blues', [0, 3, 5, 6, 7, 10]],
+    ['harmonic-minor', 'Harmonic minor', [0, 2, 3, 5, 7, 8, 11]],
+    ['dorian', 'Dorian', [0, 2, 3, 5, 7, 9, 10]],
+    ['mixolydian', 'Mixolydian', [0, 2, 4, 5, 7, 9, 10]],
+  ].map(([id, name, steps]) => Object.freeze({ id, name, steps: Object.freeze(steps) })));
+
+  const scaleOf = (id) => SCALES.find((one) => one.id === id) || SCALES[0];
+  // A song's key and scale as a file has them: anything else is C, and Chromatic.
+  const readKey = (value) => (Number.isInteger(value) && value >= 0 && value < NAMES.length ? value : 0);
+  const readScale = (value) => (SCALES.some((one) => one.id === value) ? value : CHROMATIC);
+
+  const above = (key, note) => (((note - key) % 12) + 12) % 12;
+  // Whether a note (a MIDI key) is in the song's scale. With Chromatic, all are.
+  const isIn = ({ key, scale }, note) => scaleOf(scale).steps.includes(above(key, note));
+  // Whether a note is the key's own, where the scale begins. With Chromatic none is marked.
+  const isRoot = ({ key, scale }, note) => scale !== CHROMATIC && above(key, note) === 0;
+
+  const api = { NAMES, SCALES, CHROMATIC, scaleOf, readKey, readScale, isIn, isRoot };
+  root.WaveScale = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

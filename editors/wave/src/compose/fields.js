@@ -1,7 +1,7 @@
 // Compose's boxes: what they say about the song, and what typing in them does to it. A name follows as one
 // types. A number is used when Enter is pressed or the box is left, and at each step with Up and Down (or its arrows): what
 // one types on the way to 165 is not a tempo. Either way it is one undo step.
-/* global WaveApp, WavePacking, WaveSong, WaveLanes, EngineScore */
+/* global WaveApp, WavePacking, WaveSong, WaveLanes, WaveScale, EngineScore */
 (function () {
   'use strict';
 
@@ -152,6 +152,20 @@
   $('track-colour').addEventListener('change', () => {
     changeSong('Colour', (s) => WaveSong.changeTrack(s, at().track, () => ({ colour: Number($('track-colour').value) })));
   });
+
+  // The song's key and scale (Kajiba's docs/wave-scale.md): the keys out of the scale are only toned down (John, 2026-12-06:
+  // "Bara tonas ned"). The arrows through a closed list are one undo step, as in Sound's Shape.
+  const scaleLists = [['song-key', 'Key', WaveScale.NAMES.map((name, key) => [String(key), name]), (s, value) => ({ ...s, key: Number(value) }), () => String(song().key)],
+    ['song-scale', 'Scale', WaveScale.SCALES.map(({ id, name }) => [id, name]), (s, value) => ({ ...s, scale: value }), () => song().scale]];
+  for (const [id, label, options, change, read] of scaleLists) {
+    const list = $(id);
+    for (const [value, name] of options) list.add(new Option(name, value));
+    list.addEventListener('change', () => {
+      tryChange(label, (s) => change(s, list.value));
+      App.keepSoon();
+    });
+    shows.push(() => { if (document.activeElement !== list) list.value = read(); });
+  }
 
   const placeOf = () => song().tracks.indexOf(track());
   for (const [id, by] of [['btn-track-left', -1], ['btn-track-right', 1]]) {

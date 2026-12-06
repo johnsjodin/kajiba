@@ -67,6 +67,18 @@ test('the letters on the keys read at 7:1', () => {
   assert.ok(ratio(vars['on-key-black'], vars['key-black']) >= 7);
 });
 
+// Kajiba's docs/wave-scale.md: the keys outside the song's scale are toned down, toward each other's grey (grid.js drawKeys).
+test('with a scale, the keys outside it are toned down and still read, and the line at its key is clearer than an octave\'s', () => {
+  const white = vars['key-white-out'], black = vars['key-black-out'];
+  assert.ok(ratio(vars['on-key-white-out'], white) >= 7, 'the letters on a white key outside it');
+  assert.ok(ratio(vars['on-key-black'], black) >= 7, 'on a black one');
+  assert.ok(lum(white) < lum(vars['key-white']) && ratio(white, vars['key-white']) >= 1.5, 'a white key outside it is darker, and seen to be');
+  assert.ok(lum(black) > lum(vars['key-black']) && ratio(black, vars['key-black']) >= 1.5, 'a black one lighter');
+  assert.ok(ratio(white, black) >= 3, 'and white and black keys are still told apart');
+  for (const ground of ['stage', 'grid-black']) assert.ok(ratio(vars['grid-root'], vars[ground]) >= 3, 'the key\'s line on --' + ground);
+  assert.ok(ratio(vars['grid-root'], vars.stage) > ratio(vars['grid-octave'], vars.stage));
+});
+
 test('a box in Compose takes just what the engine does', () => {
   const limits = (id) => {
     const tag = new RegExp('<input id="' + id + '"[^>]*>').exec(page)[0];

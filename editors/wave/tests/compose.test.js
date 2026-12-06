@@ -33,6 +33,16 @@ test('the note under the pointer: one on a black key lies over its white neighbo
   assert.equal(Notes.hit(notes, 1000, [61, 60]), -1);
 });
 
+test('a key\'s own part of the lane begins after the black key that lies over it, where the line at the scale\'s key goes', () => {
+  const all = Lanes.keys(60, 71, 70), at = (key) => Lanes.ownX(all, all.findIndex((one) => one.key === key));
+  assert.deepEqual([60, 61, 62, 64, 65, 66, 67].map(at), [0, 7, 13, 23, 30, 37, 43]);
+  for (const [i, key] of all.entries()) {
+    const there = Lanes.keysAt(all, Lanes.ownX(all, i) + 0.5);
+    assert.equal(there[0], key.key, key.key + ' is on top there');
+    if (!key.black) assert.equal(there.length, 1, 'and a white one alone');
+  }
+});
+
 test('a drawn box takes every note it touches', () => {
   assert.deepEqual(Notes.within(NOTES, 400, 500, 60, 64), [0, 1]);
   assert.deepEqual(Notes.within(NOTES, 0, 9999, 67, 67), [2]);

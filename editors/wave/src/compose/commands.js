@@ -58,8 +58,9 @@
   }
   const cursorNote = () => WaveNotes.at(drawnNotes(), at().tick, at().key);
 
-  // The key that moved them has come up, or another window has taken the keys: that was one undo step.
-  window.addEventListener('keyup', (ev) => { if (state.mode === 'compose' && ev.key.startsWith('Arrow') &&!(ev.target instanceof HTMLInputElement)) keepChange(); });
+  // The key that moved them has come up, or another window has taken the keys: that was one undo step. Not in a box or a list,
+  // where the arrows go through what it has: there going on is one step (Key and Scale, keepSoon).
+  window.addEventListener('keyup', (ev) => { if (state.mode === 'compose' && ev.key.startsWith('Arrow') && !(ev.target instanceof HTMLInputElement || ev.target instanceof HTMLSelectElement)) keepChange(); });
   window.addEventListener('blur', () => keepChange());
 
   // Adds a note at the cursor, or removes the one that is there.

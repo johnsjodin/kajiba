@@ -91,6 +91,13 @@
     return out;
   }
 
+  // Where the part of the lane that only key `i` of `all` has begins: a white key that a black one before it lies over begins
+  // where that one ends. (The line at the scale's key is drawn there, not in the middle of the black key before it.)
+  function ownX(all, i) {
+    const key = all[i], before = all[i - 1];
+    return !key.black && before && before.black ? before.x + before.width : key.x;
+  }
+
   // The same for a drum kit: a column for each of these pads (their places in the kit), all as wide, and none wider
   // than `most`: a hit is no long note.
   function columns(places, width, from = 0, most = Infinity) {
@@ -152,7 +159,7 @@
     return placeName(tick, beatsPerBar, ppq) + (on && rows === 1 ? '' : (on ? ', row ' : ', after row ') + (row + 1) + ' of ' + rows);
   }
 
-  const api = { WIDE, NARROW, CURVE, GAP, EDGE, ROW, ROWS_PER_BEAT, isBlack, nameOf, layout, widthOf, narrowKeys, wideKeys, lowFor, keys, columns, cutTo, linesOf, keysAt, keyAt, perTick, stepOf, rowsNext, placeName, spokenPlace };
+  const api = { WIDE, NARROW, CURVE, GAP, EDGE, ROW, ROWS_PER_BEAT, isBlack, nameOf, layout, widthOf, narrowKeys, wideKeys, lowFor, keys, ownX, columns, cutTo, linesOf, keysAt, keyAt, perTick, stepOf, rowsNext, placeName, spokenPlace };
   root.WaveLanes = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

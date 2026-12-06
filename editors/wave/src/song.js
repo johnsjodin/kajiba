@@ -13,6 +13,7 @@
   const { soundOf, number, own, listOf, MOST, TOO_MANY, RANGES } = need('EngineSong', './engine/song.js');
   const { PPQ, readOf } = need('EngineScore', './engine/score.js');
   const { STARTER } = need('WaveKit', './kit.js');
+  const WaveScale = need('WaveScale', './scale.js');
   const { counted, check, readAutomation, renamed, pruned } = need('WaveAutomation', './automation.js');
 
   const FORMAT = 'kajiba-song', VERSION = 2; // of the file. 2 has what tracks were made from, which an older Wave would lose
@@ -61,7 +62,7 @@
   function blank(seed) {
     return {
       format: FORMAT, version: VERSION, engine: ENGINE, ppq: PPQ, sampleRate: RATE,
-      seed, nextId: 5, tempo: 120, beatsPerBar: 4, swing: 0,
+      seed, nextId: 5, tempo: 120, beatsPerBar: 4, swing: 0, key: 0, scale: WaveScale.CHROMATIC,
       tracks: [newTrack(1, 'synth', 'Synth', 0)],
       hidden: [],
       patterns: [newPattern(2, 'Pattern', 4)],
@@ -258,6 +259,8 @@
       seed: sound.seed, nextId: 1, tempo: sound.tempo,
       beatsPerBar: whole(own(data, 'beatsPerBar'), 4, RANGES.song.beatsPerBar),
       swing: number(own(data, 'swing'), 0, RANGES.song.swing),
+      // Only seen (scale.js). An older Wave leaves them out, so they raise no version: it would not open the song at all then.
+      key: WaveScale.readKey(own(data, 'key')), scale: WaveScale.readScale(own(data, 'scale')),
       tracks, hidden,
       patterns: patterns.map((pattern) => readPattern(pattern, ids, both, count)),
       order: [],
