@@ -133,7 +133,81 @@ test('Wave: Length and Pitch on the Worker', async (t) => {
     await page.keyboard.press('Escape');
     await idle();
     after = await now();
-    assert.deepEqual([after.same, after.steps, after.playing, after.status], [true, 0, false, 'Preview cancelled.']);
+    assert.deepEqual([after.same, after.steps, after.playing, after.status], [true, 0, false, 'Preview: Change pitch cancelled.']);
+  });
+
+  // UX review 2026-12-06-3. M1: Edit's boxes, wave and tabs were live while it worked, and what was typed or dragged there was
+  // lost. L2: Escape in a menu's box stopped the job and left the menu open. L6: Mix's Render button said Cancel for it.
+  await t.test('while it works nothing else in Edit can be changed, Escape closes a menu first, and Render is not its Cancel', async () => {
+    await load(60, 2);
+    await page.fill('#pitch-semitones', '5');
+    await page.click('#btn-pitch');
+    await counting('Change pitch');
+    const held = () => page.evaluate(() => ['edit', 'stage', 'tools'].map((id) => document.getElementById(id).inert).concat(document.body.classList.contains('rendering')));
+    assert.deepEqual(await held(), [true, true, true, true], 'Edit is held, and looks it');
+    const box = await page.locator('#wave').boundingBox();
+    await page.mouse.move(box.x + 200, box.y + 300);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 500, box.y + 300, { steps: 5 });
+    await page.mouse.up();
+    assert.equal(await page.evaluate(() => window.AudioEditor.state.sel), null, 'a drag in the wave selects nothing');
+
+    await page.keyboard.press('Alt+g');
+    await page.waitForFunction(() => document.getElementById('menu-generate').open);
+    await page.keyboard.press('Escape');
+    let after = await now();
+    assert.deepEqual([await page.evaluate(() => document.getElementById('menu-generate').open), after.busy], [false, true], 'the menu closes, and it goes on');
+
+    await page.keyboard.press('F5');
+    await page.waitForFunction(() => window.AudioEditor.state.mode === 'mix');
+    const render = await page.evaluate(() => { const b = document.getElementById('btn-render'); return [b.textContent, b.disabled, b.title]; });
+    assert.deepEqual([render, (await now()).cancel], [['Render and open in Edit', true, 'Make the sound, and show it in Edit (Ctrl+Shift+E)'], true], 'in Mix it is stopped as in Edit');
+    await page.keyboard.press('Escape');
+    await idle();
+    after = await now();
+    assert.deepEqual([after.same, after.status, await held()], [true, 'Change pitch cancelled. Nothing was changed.', [false, false, false, false]]);
+    await page.keyboard.press('F2');
+    await page.waitForFunction(() => window.AudioEditor.state.mode === 'edit');
+  });
+
+  // L3: a job is shown (Cancel, the dimming, how far it has got) only once it has gone on for 300 ms, so that a short one does
+  // not flash them. What is shown, and how long after it began, is counted; a busy computer can only make it come later.
+  await t.test('a short one is done without Cancel or the dimming coming and going', async () => {
+    await load(0.5, 2);
+    await page.evaluate(() => {
+      window.__shown = [];
+      window.__watch = new MutationObserver(() => {
+        const after = Math.round(performance.now() - window.__began);
+        if (!document.getElementById('btn-stop-job').hidden) window.__shown.push(['cancel', after]);
+        if (document.body.classList.contains('rendering')) window.__shown.push(['dimmed', after]);
+        if (/ %\./.test(document.getElementById('status').textContent)) window.__shown.push(['how far', after]);
+      });
+      window.__watch.observe(document.body, { attributes: true, subtree: true, childList: true, characterData: true });
+    });
+    for (const [box, value, button, said] of [['#pitch-semitones', '3', '#btn-pitch', 'Change pitch done'], ['#len-percent', '150', '#btn-length', 'Change length (pitch kept) done']]) {
+      await page.fill(box, value);
+      await page.evaluate(() => { window.__began = performance.now(); });
+      await page.click(button);
+      await idle();
+      assert.equal((await now()).status, said);
+    }
+    const shown = await page.evaluate(() => { window.__watch.disconnect(); return window.__shown; });
+    assert.ok(shown.every(([, after]) => after >= 300), 'shown too soon: ' + JSON.stringify(shown));
+  });
+
+  // L4: set as they are to begin with, Length and Pitch change nothing, and say so.
+  await t.test('at 100 percent and 0 semitones Preview and Apply say why they do nothing', async () => {
+    await load(3, 1);
+    for (const [box, value, buttons, said] of [['#len-percent', '100', ['#btn-length-preview', '#btn-length'], 'Set a length other than 100 percent first.'],
+      ['#pitch-semitones', '0', ['#btn-pitch-preview', '#btn-pitch'], 'Set a pitch other than 0 semitones first.']]) {
+      await page.fill(box, value);
+      for (const button of buttons) {
+        await page.evaluate(() => window.WaveApp.setStatus('Ready'));
+        await page.click(button);
+        const after = await now();
+        assert.deepEqual([after.same, after.busy, after.playing, after.status], [true, false, false, said], button);
+      }
+    }
   });
 
   // A preview makes as much of what it plays as Apply would, so it is refused in the same way, before anything is made

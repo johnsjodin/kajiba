@@ -59,8 +59,13 @@
   }
   const lengthLabel = () => ($('len-keep-pitch').checked ? 'Change length (pitch kept)' : 'Change length (pitch follows)');
 
+  // What Length and Pitch say when they are set to change nothing, as they are to begin with (UX review 2026-12-06-3, L4).
+  const SAME_LENGTH = 'Set a length other than 100 percent first.';
+  const SAME_PITCH = 'Set a pitch other than 0 semitones first.';
+
   $('btn-length').addEventListener('click', () => {
     const factor = lengthFactor();
+    if (factor === 1) setStatus(SAME_LENGTH, true);
     if (factor === null || factor === 1) return;
     const { s, e } = range();
     if (refuseSize(Len.lengthAfter(len(), e - s, factor))) return;
@@ -70,6 +75,7 @@
   });
   $('btn-length-preview').addEventListener('click', () => {
     const factor = lengthFactor();
+    if (factor === 1) setStatus(SAME_LENGTH, true);
     if (factor === null || factor === 1) return;
     const label = lengthLabel();
     preview(label, lengthOf('Preview: ' + label, factor), (span) => refuseSize(Len.lengthAfter(span, span, factor)));
@@ -89,11 +95,12 @@
   $('pitch-slider').addEventListener('input', () => { $('pitch-semitones').value = $('pitch-slider').value; });
   $('pitch-semitones').addEventListener('input', () => { $('pitch-slider').value = $('pitch-semitones').value; });
 
-  // The semitones Pitch is set to, or null when they cannot be (and it says why).
+  // The semitones Pitch is set to, or null when they cannot be or are 0 (and it says why).
   function pitchSteps() {
     const semi = Number($('pitch-semitones').value);
-    if (semi >= -24 && semi <= 24) return semi;
-    setStatus('Pitch must be between -24 and 24 semitones.', true);
+    if (semi === 0) setStatus(SAME_PITCH, true);
+    else if (semi >= -24 && semi <= 24) return semi;
+    else setStatus('Pitch must be between -24 and 24 semitones.', true);
     return null;
   }
 

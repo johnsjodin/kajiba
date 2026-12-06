@@ -117,7 +117,7 @@
         if (state.doc !== doc) throw new Error('the sound was changed meanwhile.');
         return made;
       } catch (err) {
-        if (err.name === 'AbortError') setStatus('Preview cancelled.');
+        if (err.name === 'AbortError') setStatus('Preview: ' + label + ' cancelled.'); // as an edit says which
         else setStatus('Preview failed: ' + err.message, true);
         return null;
       }

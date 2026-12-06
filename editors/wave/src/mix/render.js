@@ -25,7 +25,7 @@
   }
 
   async function render() {
-    if (stopJob() || state.busy || !App.takeTyped()) return; // it says why
+    if ((App.isRendering() && stopJob()) || state.busy || !App.takeTyped()) return; // it says why
     App.finish();
     endTake();
     keepChange();
@@ -91,13 +91,16 @@
 
   // Part of updateUi(): the buttons that play are there in every mode.
   function updateCompose() {
-    const job = isWorking();
-    write(button, job ? 'Cancel' : 'Render and open in Edit');
-    button.disabled = state.busy && !job;
-    // The song cannot be changed meanwhile, so nothing looks as if it could.
-    document.body.classList.toggle('rendering', job);
-    $('btn-stop-job').hidden = !App.canStop() || (job && state.mode === 'mix'); // there Render says Cancel
-    for (const part of [$('song-lists'), $('lane-area'), $('instrument'), $('mix-tracks'), $('mix-ends'), $('effect-panel'), $('render-choices'), ...document.querySelectorAll('#modebar .tools')]) part.inert = job;
+    const job = isWorking(), rendering = App.isRendering();
+    // It says Cancel only for what it stops: a render, not Length or Pitch in Edit (UX review 2026-12-06-3, L6).
+    write(button, rendering ? 'Cancel' : 'Render and open in Edit');
+    titled(button, rendering ? 'Stop the render. Nothing is changed (Escape)' : 'Make the sound, and show it in Edit (Ctrl+Shift+E)');
+    button.disabled = state.busy && !rendering;
+    // Neither the song nor the sound can be changed meanwhile, so nothing looks as if it could: Edit's panels and its
+    // sound too, where what was typed or dragged meanwhile was lost (UX review 2026-12-06-3, M1).
+    document.body.classList.toggle('rendering', App.isShown());
+    $('btn-stop-job').hidden = !App.showsCancel() || (rendering && state.mode === 'mix'); // there Render says Cancel
+    for (const part of [$('song-lists'), $('lane-area'), $('instrument'), $('mix-tracks'), $('mix-ends'), $('effect-panel'), $('render-choices'), $('edit'), $('stage'), $('tools'), ...document.querySelectorAll('#modebar .tools')]) part.inert = job;
     for (const id of ['song-beats', 'extra-delay', 'count-in', 'quantize']) $(id).disabled = job;
     for (const id of ['btn-song-play', 'btn-song-loop', 'btn-to-render', ...Object.keys(WaveSong.KINDS).map((kind) => 'btn-add-' + kind), 'btn-pattern-add', 'btn-pattern-copy', 'btn-order-add']) $(id).disabled = state.busy;
     for (const id of ['btn-song-play', 'btn-song-loop']) $(id).hidden = !App.canPlay() && !App.isPlaying();
