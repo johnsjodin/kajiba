@@ -1025,6 +1025,28 @@ test('Compose in the real app', async (t) => {
     assert.equal((await now()).playing, false);
   });
 
+  // Each slider in a lane head put two listeners on the window that stayed when the head went, and kept it alive (code
+  // review 2026-12-06, 3.8). store.js has one pair for all of them now.
+  await t.test('lanes that come and go leave no listeners on the window', async () => {
+    await fresh();
+    await page.evaluate(() => {
+      const { addEventListener: add, removeEventListener: remove } = window;
+      window.listening = 0;
+      window.addEventListener = function (type, ...rest) { if (type.startsWith('pointer')) window.listening++; return add.call(window, type, ...rest); };
+      window.removeEventListener = function (type, ...rest) { if (type.startsWith('pointer')) window.listening--; return remove.call(window, type, ...rest); };
+    });
+    const sliders = () => page.locator('.lane-head input.thin').count(), first = await sliders();
+    for (let i = 0; i < 3; i++) {
+      await page.click('#btn-add-synth');
+      await now();
+      assert.ok(await sliders() > first, 'a lane came, with its sliders');
+      await page.keyboard.press('Control+Z');
+      await now();
+    }
+    const left = await page.evaluate(() => { delete window.addEventListener; delete window.removeEventListener; return window.listening; });
+    assert.deepEqual([await sliders(), left], [first, 0]);
+  });
+
   await t.test('mute, solo and the sliders of a lane, and a click on a narrow lane makes it the wide one', async () => {
     await fresh();
     await page.click('#btn-add-synth');

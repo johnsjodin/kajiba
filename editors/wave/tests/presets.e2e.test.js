@@ -107,6 +107,9 @@ test('presets in the real app', async (t) => {
     assert.deepEqual([await rows(), await page.isVisible('#preset-none'), await page.isVisible('#sound-shape'), await shown()], [[], true, true, ['', 'Choose a shape']]);
     assert.match(await page.textContent('#preset-none'), /^A sampler's presets here are recorded instruments: open a SoundFont or an SFZ folder in the Preset menu.*\.$/);
     assert.deepEqual(await page.locator('#sound-shape option:not([hidden])').allTextContents(), SHAPES);
+    // With no sound its key lists name no key (UX review 2026-12-06, L9: they said C-1).
+    const keys = await page.evaluate(() => ['zone-root', 'zone-low', 'zone-high'].map((id) => { const one = document.getElementById(id); return [one.disabled, one.selectedIndex]; }));
+    assert.deepEqual(keys, [[true, -1], [true, -1], [true, -1]]);
     // Nothing else on the page is called Shape (the filter's card said "2 Shape": UX review 2026-12-06, L7).
     const named = await page.evaluate(() => [...document.querySelectorAll('#modebar *, #instrument *')].filter((el) => el.checkVisibility()
       && [...el.childNodes].some((one) => one.nodeType === Node.TEXT_NODE && /\bShape\b/.test(one.textContent))).map((el) => el.id || el.className));
