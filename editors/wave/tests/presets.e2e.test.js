@@ -105,8 +105,12 @@ test('presets in the real app', async (t) => {
     }
     await open('sampler');
     assert.deepEqual([await rows(), await page.isVisible('#preset-none'), await page.isVisible('#sound-shape'), await shown()], [[], true, true, ['', 'Choose a shape']]);
-    assert.match(await page.textContent('#preset-none'), /^A sampler's presets here are recorded instruments: open a SoundFont or an SFZ folder in the Preset menu/);
+    assert.match(await page.textContent('#preset-none'), /^A sampler's presets here are recorded instruments: open a SoundFont or an SFZ folder in the Preset menu.*\.$/);
     assert.deepEqual(await page.locator('#sound-shape option:not([hidden])').allTextContents(), SHAPES);
+    // Nothing else on the page is called Shape (the filter's card said "2 Shape": UX review 2026-12-06, L7).
+    const named = await page.evaluate(() => [...document.querySelectorAll('#modebar *, #instrument *')].filter((el) => el.checkVisibility()
+      && [...el.childNodes].some((one) => one.nodeType === Node.TEXT_NODE && /\bShape\b/.test(one.textContent))).map((el) => el.id || el.className));
+    assert.deepEqual(named, ['sound-shape-label']);
     // The longest it can say has room beside the drop-down's arrow, and the bar has room for it.
     const room = await page.evaluate((names) => {
       const box = document.getElementById('sound-shape'), style = getComputedStyle(box), pen = document.createElement('canvas').getContext('2d'), bar = document.getElementById('modebar');

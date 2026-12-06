@@ -474,7 +474,7 @@
 
   // Whether the track is not as its preset any more. (Worked out once for each instrument.)
   let asked = null, answer = false;
-  const presetOf = ({ kind, preset }) => WavePresets.list(kind, mine[kind], '', font).find(({ id }) => id === preset) || null;
+  const presetOf = (one) => { const preset = WavePresets.presetIdOf(one); return WavePresets.list(one.kind, mine[one.kind], '', font).find(({ id }) => id === preset) || null; };
   function isChanged() {
     const one = track(), entry = presetOf(one), instrument = entry ? instrumentOf(one.kind, entry) : null;
     if (!instrument) return false;
@@ -511,7 +511,7 @@
     });
     const words = find.value.trim(), { activeElement: el } = document, row = list.querySelector('.chosen .pick');
     $('preset-none').hidden = found.length > 0;
-    write($('preset-none'), words ? `No preset matches "${words}"` : 'A sampler\'s presets here are recorded instruments: open a SoundFont or an SFZ folder in the Preset menu (Alt+R). Your own come here when you save them');
+    write($('preset-none'), words ? `No preset matches "${words}"` : 'A sampler\'s presets here are recorded instruments: open a SoundFont or an SFZ folder in the Preset menu (Alt+R). Your own come here when you save them.');
     write($('preset-found'), !words ? '' : found.length === 1 ? '1 preset' : (found.length || 'No') + ' presets');
     reveal(list, [kind, now, words].join());
     // Undo has gone to another one, and the arrows go on from there. (Not from what will be loaded in a moment.)

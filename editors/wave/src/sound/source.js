@@ -294,7 +294,7 @@
     label.append(name + ' ', list);
     onShow(() => {
       list.disabled = !zones().length;
-      if (zones().length) list.value = String(value(zones()[at().zone]));
+      list.value = zones().length ? String(value(zones()[at().zone])) : ''; // with no sound it names no key (UX review 2026-12-06, L9: it said C-1)
     });
     return label;
   }

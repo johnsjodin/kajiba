@@ -259,6 +259,21 @@ test('another kit goes on playing the same beat', () => {
   assert.deepEqual(Song.read(stored(sliced)), sliced);
 });
 
+test('a new kit has Wave\'s Starter kit until it is changed, and other tracks have the preset they say', () => {
+  const { song, id } = trackWith('drums');
+  assert.deepEqual([at(song, id).preset, Presets.presetIdOf(at(song, id))], ['', Presets.STARTER_KIT]);
+  assert.ok(Presets.builtIn('drums', Presets.STARTER_KIT), 'there is one');
+  const kick = Song.padsOf(at(song, id))[0];
+  const louder = Song.changePad(song, id, kick.id, () => ({ volume: kick.volume + 3 }));
+  assert.equal(Presets.presetIdOf(at(louder, id)), '', 'a changed one is no preset');
+  const deep = Presets.load(song, id, 'wave:Deep kit', Presets.builtIn('drums', Presets.ofWave('Deep kit')));
+  assert.equal(Presets.presetIdOf(at(deep, id)), 'wave:Deep kit');
+  for (const kind of ['synth', 'sampler']) {
+    const other = trackWith(kind);
+    assert.equal(Presets.presetIdOf(at(other.song, other.id)), '', kind);
+  }
+});
+
 test('a beat goes on with the same kind of drum when the new kit calls it something else', () => {
   const { song, id } = trackWith('drums'), pads = Song.padsOf(at(song, id));
   const beat = frozen(Song.setNotes(song, 2, id, pads.map((_, key) => ({ start: 10 * key, length: 5, key, strength: 1 }))));

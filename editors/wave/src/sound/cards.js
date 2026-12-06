@@ -188,9 +188,9 @@
       () => [oscillator(0), oscillator(1), slider('synth', 'noise'), knobs(knob('synth', 'detune'), knob('synth', 'unison'))]],
     source: ['source', 'waveform', 'Source', '1 Source', 'The recorded sounds, spread over the keys', () => App.samplerSource()],
     padSource: ['pad-source', 'waveform', null, '1 Source', 'Where this drum gets its sound', padSource],
-    filter: ['', 'funnel', 'Filter', '2 Shape', 'Takes away the bright or the dark part of the sound',
+    filter: ['', 'funnel', 'Filter', '2 Tone', 'Takes away the bright or the dark part of the sound',
       () => [choice('voice', 'filter.type'), filterPicture('voice', 150), knobs(...filterKnobs('voice'), knob('voice', 'filter.envelope')), slider('voice', 'filter.keyTrack')]],
-    padFilter: ['', 'funnel', 'Filter', '2 Shape', 'This drum\'s own filter', () => [choice('pad', 'filter.type', { face: shortFilter }), filterPicture('pad', 150), knobs(...filterKnobs('pad'))]],
+    padFilter: ['', 'funnel', 'Filter', '2 Tone', 'This drum\'s own filter', () => [choice('pad', 'filter.type', { face: shortFilter }), filterPicture('pad', 150), knobs(...filterKnobs('pad'))]],
     formant: ['', 'waves', 'Formant', '3 Voice', 'The shapes of a mouth (A, E, I, O, U). This is what makes strings or a synth sound like a choir', () => [
       picture(130, () => [valueOf('track', 'instrument.formant.vowel'), valueOf('track', 'instrument.formant.size')],
         () => ({ curve: WaveCurves.formantCurve({ vowel: valueOf('track', 'instrument.formant.vowel'), size: valueOf('track', 'instrument.formant.size') }, 170) }),
