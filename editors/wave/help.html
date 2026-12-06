@@ -71,6 +71,7 @@
         <li><a href="#flow-clean">Clean up a recording</a></li>
         <li><a href="#flow-loop">A background sound that goes round</a></li>
         <li><a href="#flow-beep">A computer beep from nothing</a></li>
+        <li><a href="#flow-coin">A coin sound, and two more like it</a></li>
         <li><a href="#flow-split">One file per sound</a></li>
         <li><a href="#flow-mix">Two sounds on top of each other</a></li>
         <li><a href="#flow-room">Room and distance</a></li>
@@ -208,10 +209,26 @@
 </dl>
 
 <h3 id="ref-generate">Generate</h3>
-<p>A menu in the top bar. It makes a sound from nothing: a beep, a tone that slides up or down, or hiss. Good for clicks, alarms, lasers and computer sounds. It works with no file open.</p>
+<p>A menu in the top bar. It makes a sound from nothing: a beep, a tone that slides up or down, hiss, or a sound for a game such as a coin or a laser. Good for clicks, alarms, pickups and computer sounds. It works with no file open.</p>
 <dl class="ref">
+  <dt data-for="gen-tone gen-game">Tone, Game sound</dt>
+  <dd>What the menu makes. <span class="ui">Tone</span> (the starting choice) makes a beep, a sweep or hiss exactly as its boxes say. <span class="ui">Game sound</span> shows nine buttons instead, which make a sound for a game at random, the way the old program sfxr does (DrPetter, 2007): each click is a new one, and it plays at once. The arrows go between the two. Which one is chosen, and the last game sound, are forgotten when Kajiba is closed.
+    <p class="example"><b>Example:</b> Tone for a menu beep of a pitch you know, Game sound when you want a coin sound and do not mind which, as long as it sounds right.</p></dd>
+
+  <dt data-for="gen-coin gen-jump gen-laser gen-explosion gen-powerup gen-hit gen-blip">Coin, Jump, Laser, Explosion, Power-up, Hit, Blip</dt>
+  <dd>Each makes a new sound of its sort, at random, and plays it. <b>Coin</b> is a quick bright blip, often with a jump up in pitch, for a pickup. <b>Jump</b> is a tone that slides up. <b>Laser</b> is a sharp tone that falls fast, for a shot. <b>Explosion</b> is noise that bursts and dies away. <b>Power-up</b> rises, often in steps or with a wobble. <b>Hit</b> is a short rough knock, for being hurt. <b>Blip</b> is a short beep, for a menu. Click the same button again for another of the sort; the last one stays until then, for <span class="ui">Preview</span>, <span class="ui">New sound</span>, <span class="ui">Insert at cursor</span> and <span class="ui">Mutate</span>. They are short: from a few hundredths of a second to under one second.
+    <p class="example"><b>Example:</b> click <span class="ui">Coin</span> five or six times and stop at the one that sounds most like a coin in your game, then click <span class="ui">New sound</span>.</p></dd>
+
+  <dt data-for="gen-random">Random</dt>
+  <dd>A sound with every setting at random: anything from a beep to a growl, up to a few seconds long, and sometimes so quiet it is almost nothing. For ideas, and for sounds no other button makes.
+    <p class="example"><b>Example:</b> a strange computer in a game: click <span class="ui">Random</span> until something sounds alive, then <span class="ui">Mutate</span> it a few times.</p></dd>
+
+  <dt data-for="gen-mutate">Mutate</dt>
+  <dd>Changes the last game sound a little and plays it: some of its settings move a bit, so that it is nearly the same sound. Mutate again to go on from there; the sound before it is not kept. Greyed out until a game sound has been made.
+    <p class="example"><b>Example:</b> a jump sound you like, but the game wants three of them so that the jumps do not all sound alike: <span class="ui">New sound</span>, then <span class="ui">Mutate</span> and <span class="ui">New sound</span> twice more.</p></dd>
+
   <dt data-for="gen-wave">Wave</dt>
-  <dd>The character of the tone. <b>Sine</b> is soft and pure, like a whistle or a tuning fork. <b>Square</b> is hollow and buzzy, the beep of an old computer or game console. <b>Saw</b> is the sharpest and brightest buzz. <b>Triangle</b> is in between sine and square: soft with a little edge. <b>Noise</b> is hiss with no pitch at all, like a radio between stations, and is new each time; with Noise the two pitch boxes are greyed out.
+  <dd>The character of the tone. <b>Sine</b> is soft and pure, like a whistle or a tuning fork. <b>Square</b> is hollow and buzzy, the beep of an old computer or game console. <b>Saw</b> is the sharpest and brightest buzz. <b>Triangle</b> is in between sine and square: soft with a little edge. <b>Noise</b> is hiss with no pitch at all, like a radio between stations; with Noise the two pitch boxes are greyed out. The hiss is the same each time until a box in the menu is changed, so that <span class="ui">New sound</span> gives the hiss that <span class="ui">Preview</span> played.
     <p class="example"><b>Example:</b> Square for a menu click or an alarm, Sine for a soft notification, Noise as the raw material for wind, steam or an explosion. The page starts on Square.</p></dd>
 
   <dt data-for="gen-seconds">Seconds</dt>
@@ -227,7 +244,7 @@
     <p class="example"><b>Example:</b> 50 (the starting value) leaves room to add an effect afterwards. 10 is quiet, for a sound that will lie under others.</p></dd>
 
   <dt data-for="btn-gen-preview btn-generate-new btn-generate">Preview, New sound, Insert at cursor</dt>
-  <dd><span class="ui">Preview</span> plays the sound as set, without putting it anywhere. <span class="ui">New sound</span> makes it a sound of its own, called <code>generated.wav</code>, in a tab of its own: in mono, at the sample rate of the sound that is shown, or at 44100 Hz with no sound open. <span class="ui">Insert at cursor</span> puts it into the sound that is shown at the cursor, or at the start of the selection; what comes after moves later, nothing is replaced, and the new part is left selected.
+  <dd><span class="ui">Preview</span> plays the sound as set, without putting it anywhere; with <span class="ui">Game sound</span> it plays the last game sound again. <span class="ui">New sound</span> makes it a sound of its own, in a tab of its own and in mono: a tone is called <code>generated.wav</code> and has the sample rate of the sound that is shown, or 44100 Hz with no sound open; a game sound is called after its sort (<code>coin.wav</code>, then <code>coin_2.wav</code>) and is always at 44100 Hz. It is exactly what was heard. <span class="ui">Insert at cursor</span> puts it into the sound that is shown at the cursor, or at the start of the selection, in all its channels and at its sample rate; what comes after moves later, nothing is replaced, and the new part is left selected. With <span class="ui">Game sound</span>, the three are greyed out until a game sound has been made.
     <p class="example"><b>Example:</b> for a double beep, insert a 0.1 second beep, press <kbd>End</kbd>, insert 0.05 seconds of silence (see <a href="#ref-silence">Silence</a>), press <kbd>End</kbd> again, and insert the beep once more.</p></dd>
 </dl>
 
@@ -990,6 +1007,20 @@
   <li>Export with <span class="ui">WAV</span>.</li>
 </ol>
 <p>A sine is used because the crush is heard best on a soft wave; a square wave is already as rough as it gets, and few bits change it little. For a beep that rises, type 1760 in <span class="ui">To (Hz)</span> in step 2. For an error sound, use Square at 220 for 0.3 seconds.</p>
+</section>
+
+<section class="flow" id="flow-coin">
+<h3>A coin sound, and two more like it</h3>
+<p>The game needs a sound for picking up a coin, and coins are picked up often, so a few that are nearly alike sound less tiring than one.</p>
+<ol>
+  <li>Click <span class="ui">Generate</span> in the top bar, then <span class="ui">Game sound</span>.</li>
+  <li>Click <span class="ui">Coin</span>. A coin sound plays at once. Click it again for another, until one sounds right.</li>
+  <li>Click <span class="ui">New sound</span>. That coin is now <code>coin.wav</code>, in a tab of its own, exactly as you heard it.</li>
+  <li>Open <span class="ui">Generate</span> again (it is still on <span class="ui">Game sound</span>) and click <span class="ui">Mutate</span>: nearly the same coin plays. Click <span class="ui">New sound</span>: <code>coin_2.wav</code>.</li>
+  <li>Once more: <span class="ui">Generate</span>, <span class="ui">Mutate</span>, <span class="ui">New sound</span> gives <code>coin_3.wav</code>.</li>
+  <li>Export each with <span class="ui">WAV</span>, or save the project to keep all three.</li>
+</ol>
+<p>Each <span class="ui">Mutate</span> goes on from the last sound, so after many the coin can drift far from where it began. <span class="ui">Preview</span> plays the last one again without making a new one.</p>
 </section>
 
 <section class="flow" id="flow-split">

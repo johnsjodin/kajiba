@@ -79,14 +79,11 @@
       'btn-room', 'btn-room-preview', 'btn-split-find']) set(id, has);
     set('btn-file-export', has || state.mode !== 'edit');
     set('btn-play', has || !!state.playing); // a generated sound can be previewed, and stopped, with no file open
-    for (const id of ['btn-generate-new', 'btn-gen-preview', 'btn-mix-choose']) set(id, true);
-    set('btn-generate', has);
+    App.syncGenerate(set, has);
+    set('btn-mix-choose', true);
     set('btn-mix', has && !!state.mix);
     $('mix-name').textContent = state.mix ? state.mix.name : 'No file chosen';
     $('mix-name').title = state.mix ? state.mix.name : '';
-    const noise = $('gen-wave').value === 'noise';
-    $('gen-freq').disabled = noise;
-    $('gen-freq-end').disabled = noise;
     const found = pieces();
     set('btn-split-save', !!found && found.length > 0);
     $('split-info').textContent = !found ? 'Find the pieces first. Each one is saved as a WAV file of its own.'

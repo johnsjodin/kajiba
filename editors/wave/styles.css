@@ -234,6 +234,10 @@ main { flex: 1; display: flex; gap: 1px; min-height: 0; background: var(--seam);
 .group-label { margin: 0; font-weight: 600; }
 .menu-panel input[inputmode="decimal"] { width: 76px; }
 .menu-panel .row label select { font-size: 14px; }
+/* Generate: Tone or Game sound over the menu's whole width, and the game sounds three by three, each with its picture over its name. */
+#gen-kind { flex: none; align-self: stretch; }
+.gen-sorts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; align-self: stretch; }
+.gen-sorts button { display: flex; flex-direction: column; justify-content: center; gap: 4px; height: 52px; padding: 4px 2px; }
 #song-key { width: 76px; } /* as wide as the number box above it, so that Scale stands under Extra delay */
 /* The name of a chosen file: cut with an ellipsis, the whole name in the tooltip. */
 .file-label { flex: 1; min-width: 0; line-height: var(--control-h); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -5,11 +5,9 @@
 
   const App = WaveApp;
   const {
-    $, keys, state, setStatus, leaveMenu, len, range, setDoc, edit, editRange, zoomFit, playSound, preview,
+    $, keys, state, setStatus, leaveMenu, len, range, edit, editRange, zoomFit, preview,
     chooseSounds, loadMix, updateUi,
   } = App;
-
-  const NEW_RATE = 44100; // a sound generated with no file open
 
   // ---------- length and pitch ----------
 
@@ -422,73 +420,5 @@
     });
   });
 
-  // ---------- generator ----------
-
-  // The sound the Generate menu describes, as one channel at the given rate, or null. `beside` is how many
-  // samples it goes in with.
-  function generated(sr, beside) {
-    const noise = $('gen-wave').value === 'noise';
-    const seconds = field('gen-seconds', 0.01, FX.MAX_SECONDS, 'Seconds');
-    if (seconds === null) return null;
-    if (refuseSize(beside + seconds * sr)) return null;
-    const top = FX.topFrequency(sr);
-    const freq = noise ? 440 : field('gen-freq', 20, top, 'From');
-    if (freq === null) return null;
-    const freqEnd = noise || $('gen-freq-end').value === '' ? freq : field('gen-freq-end', 20, top, 'To');
-    if (freqEnd === null) return null;
-    const level = field('gen-level', 1, 100, 'Level');
-    if (level === null) return null;
-    return FX.generate(sr, {
-      wave: $('gen-wave').value, freq, freqEnd, seconds, level: level / 100, seed: Math.floor(Math.random() * 4294967296),
-    });
-  }
-
-  const genLabel = () => $('gen-wave').selectedOptions[0].textContent + ($('gen-wave').value === 'noise' ? '' : ' wave');
-
-  $('gen-wave').addEventListener('change', updateUi);
-
-  $('btn-gen-preview').addEventListener('click', () => {
-    if (state.busy) return;
-    const sr = state.doc ? state.doc.sr : NEW_RATE;
-    const sound = generated(sr, 0);
-    if (!sound) return;
-    try {
-      playSound([sound], sr, state.doc ? (state.sel ? state.sel.s : state.cursor) : 0);
-      setStatus('Preview: ' + genLabel() + ', ' + (sound.length / sr).toFixed(2) + ' s.');
-    } catch (err) {
-      setStatus('Preview failed: ' + err.message, true);
-    }
-  });
-
-  // Done in the Generate menu: it is closed as any menu one is done with, so that Space plays what was made (UX review
-  // 2026-12-06 (2), L2: the focus was left on the heading, and Space opened the menu again).
-  const doneGenerating = () => { if ($('menu-generate').open) leaveMenu($('menu-generate')); };
-
-  $('btn-generate-new').addEventListener('click', () => {
-    if (state.busy) return;
-    const sr = state.doc ? state.doc.sr : NEW_RATE;
-    const sound = generated(sr, 0);
-    if (!sound) return;
-    doneGenerating();
-    try {
-      setDoc([sound], sr, 'generated.wav');
-      setStatus('Made a new sound: ' + genLabel() + ', ' + (sound.length / sr).toFixed(2) + ' s.');
-    } catch (err) {
-      setStatus('Could not make the sound: ' + err.message, true);
-    }
-  });
-
-  $('btn-generate').addEventListener('click', () => {
-    if (state.busy || !state.doc) return;
-    const sound = generated(state.doc.sr, len());
-    if (!sound) return;
-    doneGenerating();
-    const at = state.sel ? state.sel.s : state.cursor;
-    edit('Insert ' + genLabel(), () => {
-      const segs = state.doc.chs.map(() => sound.slice());
-      return { chs: DSP.replaceRange(state.doc.chs, at, at, segs), sel: { s: at, e: at + sound.length }, cursor: at, moves: WavePoints.added(at, sound.length) };
-    });
-  });
-
-  Object.assign(App, { syncLengthInputs, deleteSelection, copySelection, cutSelection, paste, pasteMix, field });
+  Object.assign(App, { syncLengthInputs, deleteSelection, copySelection, cutSelection, paste, pasteMix, field, refuseSize });
 })();
