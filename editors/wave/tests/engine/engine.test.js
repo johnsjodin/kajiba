@@ -301,6 +301,46 @@ test('a count-in is only knocks, also with the metronome off, and then the song 
   for (const bad of [NaN, -5, Infinity, '9']) { const e = engineFor(s); e.play(0, null, { countIn: bad }); assert.equal(e.tick, 0); }
 });
 
+test('the metronome turned on while it plays knocks where it would have from the start, and turned off it stops, but not a count-in', () => {
+  const s = song([track(1)], {}, { tempo: 133.7, beatsPerBar: 3 });
+  s.patterns[0].bars = 4;
+  const beat = (60 * RATE) / 133.7, blocks = (beats) => Math.ceil((beats * beat) / 128);
+  for (const loop of [null, [0, 1920]]) {
+    const all = engineFor(s), later = engineFor(s);
+    all.play(0, loop, { clicks: true });
+    later.play(0, loop, { clicks: false });
+    const a = run(all, blocks(9)).left, from = blocks(3.5) * 128, heard = new Float64Array(a.length);
+    heard.set(run(later, blocks(3.5)).left);
+    later.setClicks(true);
+    heard.set(run(later, blocks(9) - blocks(3.5)).left, from);
+    const knocks = starts(a, 2000).filter((f) => f >= from);
+    assert.ok(knocks.length >= 4, String(knocks));
+    assert.deepEqual(starts(heard, 2000), knocks, (loop ? 'round a loop' : 'in the song') + ': the same knocks from then on, and none before');
+    let differs = -1; // from the first knock: before it, the tail of the one before the switch, which was not played
+    for (let i = knocks[0]; i < a.length && differs < 0; i++) if (heard[i] !== a[i]) differs = i;
+    assert.equal(differs, -1, 'on the very samples');
+    // Off again: nothing more after what rings of the last one.
+    later.setClicks(false);
+    run(later, blocks(0.5)); // the knock on beat 9 rings out
+    assert.ok(peak(run(later, blocks(4)).left) < 1e-4);
+  }
+  // During a count-in it goes on to the count-in's end, and the song is silent after it.
+  const bar = 3 * PPQ, counted = engineFor(s);
+  counted.play(0, null, { clicks: true, countIn: bar });
+  run(counted, blocks(1.2));
+  counted.setClicks(false);
+  const rest = run(counted, blocks(6)).left;
+  const after = starts(rest, 2000).filter((f) => f > 0); // at 0: what rings of beat 1
+  assert.deepEqual(after.map((f) => Math.round((f + blocks(1.2) * 128) / beat)), [2], 'the count-in\'s last beat');
+  // Stopped, it is what the next play has.
+  const next = engineFor(s);
+  next.setClicks(true);
+  next.play(0, null, { clicks: false });
+  assert.equal(peak(run(next, blocks(2)).left), 0, 'play says it again');
+  next.setClicks(true);
+  assert.ok(peak(run(next, blocks(2)).left) > 0.05);
+});
+
 test('Render and a song without its metronome never have a knock in them', () => {
   const s = song([track(1)], {}), e = engineFor(s);
   e.play(0);

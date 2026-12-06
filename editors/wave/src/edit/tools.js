@@ -1,5 +1,5 @@
 // Edit: the tools in the panels and the menus.
-/* global WaveApp, WavePoints, Len, DSP, Params, FX, Keys, NumberBox */
+/* global WaveApp, WavePoints, Len, DSP, Params, FX, Keys, NumberBox, WaveLoudness */
 (function () {
   'use strict';
 
@@ -133,17 +133,94 @@
   $('gain-slider').addEventListener('input', () => { $('gain-db').value = $('gain-slider').value; });
   $('gain-db').addEventListener('input', () => { $('gain-slider').value = $('gain-db').value; });
 
-  $('btn-normalize').addEventListener('click', () => editRange('Normalize', (seg) => {
-    const p = DSP.peak(seg);
-    if (!p) throw new Error('nothing but silence here.');
-    return DSP.gain(seg, 0.98 / p);
-  }));
+  // Normalize to the target beside it, in dB peak or in LUFS (loudness.js). Each unit keeps a target of its own in
+  // the box: -1 dB peak, -23 LUFS at first.
+  const normTargets = { peak: '-1', lufs: '-23' };
+  let normUnit = $('norm-unit').value;
+  $('norm-unit').addEventListener('change', () => {
+    normTargets[normUnit] = $('norm-target').value;
+    normUnit = $('norm-unit').value;
+    $('norm-target').value = normTargets[normUnit];
+    $('norm-target').removeAttribute('aria-invalid');
+  });
+
+  $('btn-normalize').addEventListener('click', () => {
+    if (!state.doc) return;
+    const unit = $('norm-unit').value;
+    const target = field('norm-target', -60, 0, 'Normalize to');
+    if (target === null) return;
+    const sr = state.doc.sr;
+    editRange('Normalize to ' + target + (unit === 'lufs' ? ' LUFS' : ' dB peak'), (seg) => {
+      const { factor, why } = WaveLoudness.normalizing(seg, sr, target, unit);
+      if (why) throw new Error(why + '.');
+      return DSP.gain(seg, factor);
+    });
+  });
 
   function deleteSelection() {
     if (!state.sel) return;
     const { s, e } = state.sel;
     edit('Delete', () => ({ chs: DSP.deleteRange(state.doc.chs, s, e), sel: null, cursor: s, moves: WavePoints.removed(s, e) }));
   }
+
+  // ---------- copy, cut and paste ----------
+
+  // What Copy and Cut took (state.clip: { chs, sr, name }), for any sound: Paste puts it in at the cursor or in place
+  // of the selection, Paste as mix lays it on top as Mix in file does. A copy of the samples, so no sound is held by it.
+  function copySelection() {
+    if (!state.doc) return false;
+    if (!state.sel) { setStatus('Select a part of the sound first, then copy it.', true); return false; }
+    const { s, e } = state.sel;
+    state.clip = { chs: DSP.crop(state.doc.chs, s, e), sr: state.doc.sr, name: state.name };
+    setStatus('Copied ' + ((e - s) / state.doc.sr).toFixed(3) + ' s of ' + state.name + '. Ctrl+V puts it in.');
+    updateUi();
+    return true;
+  }
+
+  function cutSelection() {
+    if (!state.sel || !copySelection()) return;
+    const { s, e } = state.sel;
+    edit('Cut', () => ({ chs: DSP.deleteRange(state.doc.chs, s, e), sel: null, cursor: s, moves: WavePoints.removed(s, e) }));
+  }
+
+  // How long the copied part is in the shown sound's rate (FX.conform makes it so), or null when there is none, said.
+  function clipLength() {
+    if (!state.doc) return null;
+    if (!state.clip) { setStatus('Nothing has been copied yet: select a part of a sound and copy it (Ctrl+C).', true); return null; }
+    return FX.mixedLength(0, 0, state.clip.chs[0].length, state.clip.sr, state.doc.sr);
+  }
+
+  function paste() {
+    const n = clipLength();
+    if (n === null) return;
+    const { s, e } = state.sel || { s: state.cursor, e: state.cursor };
+    if (refuseSize(len() - (e - s) + n)) return;
+    const clip = state.clip;
+    edit(state.sel ? 'Paste over the selection' : 'Paste', () => {
+      const other = FX.conform(clip.chs, clip.sr, state.doc.chs.length, state.doc.sr);
+      return { chs: DSP.replaceRange(state.doc.chs, s, e, other), sel: { s, e: s + n }, cursor: s, moves: [...WavePoints.removed(s, e), ...WavePoints.added(s, n)] };
+    });
+  }
+
+  function pasteMix() {
+    const n = clipLength();
+    if (n === null) return;
+    const level = field('mix-level', 1, 400, 'The level of Mix in file');
+    if (level === null) return;
+    const at = state.sel ? state.sel.s : state.cursor;
+    if (refuseSize(FX.mixedLength(len(), at, state.clip.chs[0].length, state.clip.sr, state.doc.sr))) return;
+    const clip = state.clip;
+    edit('Paste as mix', () => {
+      const other = FX.conform(clip.chs, clip.sr, state.doc.chs.length, state.doc.sr);
+      return { chs: FX.mixIn(state.doc.chs, at, other, level / 100), sel: { s: at, e: at + n }, cursor: at };
+    });
+  }
+
+  // Menu commands: the menu bar closes the Edit menu after them (as for the channels below).
+  $('btn-cut').addEventListener('click', cutSelection);
+  $('btn-copy').addEventListener('click', copySelection);
+  $('btn-paste').addEventListener('click', paste);
+  $('btn-paste-mix').addEventListener('click', pasteMix);
 
   $('btn-delete').addEventListener('click', deleteSelection);
   $('btn-crop').addEventListener('click', () => {
@@ -410,5 +487,5 @@
     });
   });
 
-  Object.assign(App, { syncLengthInputs, deleteSelection, field });
+  Object.assign(App, { syncLengthInputs, deleteSelection, copySelection, cutSelection, paste, pasteMix, field });
 })();

@@ -7,7 +7,7 @@
     $, MENUS, kajiba, keys, setMode, usedMouse, leaveMenu, isText, COMPOSE_DOES, escapeCompose, SOUND_DOES, escapeSound, MIX_DOES, escapeMix, stopJob, toggleSong, silence, state, project, setStatus, unsaved, len, place, selectBetween, setDoc, undo,
     redo, wrap, zoomFit, zoomTo, zoomStep, resizeCanvas, draw, goTo, selectTo, moveCursor, stop, play, toStart,
     loadFiles, openFile, setMix, encodeMp3, build, exportAs, updateUi, deleteSelection, buildPieces, stepSound, closeSound, saveProject,
-    openProject, live, showNow,
+    openProject, live, showNow, copySelection, cutSelection, paste, pasteMix, endRename,
   } = WaveApp;
 
   // ---------- opening and drag and drop ----------
@@ -53,6 +53,7 @@
   $('btn-export-wav').addEventListener('click', () => exportAs('wav'));
   $('btn-file-export').addEventListener('click', () => exportAs('wav'));
   $('btn-export-mp3').addEventListener('click', () => exportAs('mp3'));
+  $('btn-export-ogg').addEventListener('click', () => exportAs('ogg'));
 
   // ---------- keyboard ----------
 
@@ -76,6 +77,10 @@
     selectFineRight: () => arrow(1, true, true),
     selectAll: () => { selectBetween(0, len()); updateUi(); draw(); },
     delete: deleteSelection,
+    cut: cutSelection,
+    copy: copySelection,
+    paste,
+    pasteMix,
     zoomIn: () => zoomStep(1),
     zoomOut: () => zoomStep(-1),
     zoomAll: zoomFit,
@@ -121,6 +126,7 @@
     if (!todo) return;
     ev.preventDefault();
     if (ev.repeat || document.querySelector('dialog[open]')) return;
+    endRename(); // a name half typed in a tab is taken first, so that it is saved, and the box is not left behind
     todo();
   });
 

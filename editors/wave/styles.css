@@ -53,6 +53,7 @@ header, #modebar, .panel, #transport, #help, #lane-area { user-select: none; }
 input[inputmode="decimal"] { user-select: text; }
 
 input[inputmode="decimal"] { width: 84px; padding: 0 6px; }
+#norm-target { width: 54px; } /* the header is one row: what Normalize aims at is a short number */
 input[type="range"] { width: 100%; }
 input[type="range"].inline-range { width: 150px; }
 
@@ -112,6 +113,9 @@ main { flex: 1; display: flex; gap: 1px; min-height: 0; background: var(--seam);
 .sound-tab.missing .start, .sound-tab.missing .end { text-decoration: line-through; }
 .sound-tab .close { width: 28px; flex: none; padding: 0; color: var(--muted); }
 .sound-tab .close:hover { color: var(--text); }
+/* Rename: the box takes the tab's place, as wide, while the name is typed. */
+.sound-tab.renaming > button { display: none; }
+.sound-tab > input.rename { flex: 1; min-width: 0; height: 26px; margin: 0 4px; }
 /* A name for a screen reader only: the list shows the name of a sound, which says what it is. */
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 #sound-list { flex: none; width: 150px; height: 34px; border: 0; border-left: 1px solid var(--seam); }

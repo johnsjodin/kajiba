@@ -1,7 +1,8 @@
 // FFmpeg for what the browser engine cannot do (design: stage 5): read the
 // exact frame count of any video, turn a video Chromium cannot play into an MP4
 // it can, take the sound out of any file as WAV, and write Ogg Theora (.ogv),
-// which Redot plays. Node only (child_process), tested in node when FFmpeg is there.
+// which Redot plays, and Ogg Vorbis (.ogg) from a WAV. Node only (child_process),
+// tested in node when FFmpeg is there.
 'use strict';
 const fs = require('fs');
 const os = require('os');
@@ -36,9 +37,12 @@ const TIMEOUT = 10 * 60 * 1000;
 
 // Runs a program and gives { stdout (Buffer), stderr (text) }; throws with the
 // last line FFmpeg wrote when it fails, or when it ran past `timeout` ms.
-function run(program, args, timeout = TIMEOUT) {
+// `input` (bytes) is what it reads from its stdin.
+function run(program, args, timeout = TIMEOUT, input = null) {
   return new Promise((resolve, reject) => {
     const child = spawn(program, args, { windowsHide: true });
+    // A program that stops before it has read all of it breaks the pipe: its own last line says why.
+    child.stdin.on('error', () => {});
     const out = [];
     const err = [];
     let late = false;
@@ -53,7 +57,7 @@ function run(program, args, timeout = TIMEOUT) {
       else if (code === 0) resolve({ stdout: Buffer.concat(out), stderr });
       else reject(new Error(lastLine(stderr) || path.basename(program) + ' stopped with code ' + code));
     });
-    child.stdin.end();
+    child.stdin.end(input || undefined);
   });
 }
 
@@ -198,6 +202,22 @@ function toWav(tools, file) {
   });
 }
 
+// A WAV as Ogg Vorbis, the format Godot and Redot want for music: a small file that loops with no gap. `quality` is
+// Vorbis's own, 0 to 10 (OGG_QUALITY when it is not a number). The bytes come from a page, so FFmpeg reads them as a WAV
+// and nothing else (`-f wav`, from the pipe only), and what is not one is refused before FFmpeg starts.
+const OGG_QUALITY = 5;
+const isWav = (bytes) => bytes.length >= 44 && bytes.toString('latin1', 0, 4) === 'RIFF' && bytes.toString('latin1', 8, 12) === 'WAVE';
+function toOgg(tools, wav, quality) {
+  const bytes = Buffer.isBuffer(wav) ? wav : wav instanceof Uint8Array ? Buffer.from(wav.buffer, wav.byteOffset, wav.byteLength) : null;
+  if (!bytes || !isWav(bytes)) return Promise.reject(new Error('only a WAV can be made Ogg Vorbis'));
+  const given = Number(quality), q = Math.min(10, Math.max(0, Math.round(Number.isFinite(given) ? given : OGG_QUALITY)));
+  return withTemp('.ogg', async (out) => {
+    await run(tools.ffmpeg, ['-v', 'error', '-y', '-f', 'wav', '-protocol_whitelist', 'pipe', '-i', 'pipe:0', '-map', '0:a:0',
+      '-c:a', 'libvorbis', '-q:a', String(q), '-fs', MAX_OUTPUT, out], TIMEOUT, bytes);
+    return fs.readFileSync(out);
+  });
+}
+
 // Ogg Theora from raw RGBA frames, fed one at a time:
 //   const t = theora(tools, { width, height, fps }); t.frame(rgba) ...; const bytes = await t.finish();
 // `quality` is Theora's 0 to 10 (default 8).
@@ -257,4 +277,4 @@ function theora(tools, { width, height, fps, quality }) {
   };
 }
 
-module.exports = { locate, run, rate, describe, plain, probe, toMp4, toWav, theora, sweepTemp, TEMP_PREFIXES };
+module.exports = { locate, run, rate, describe, plain, probe, toMp4, toWav, toOgg, OGG_QUALITY, theora, sweepTemp, TEMP_PREFIXES };

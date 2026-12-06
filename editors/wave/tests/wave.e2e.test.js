@@ -318,6 +318,111 @@ test('Wave: shortcuts and the view in the real app', async (t) => {
     assert.equal((await now()).length, N, 'the sound before is still open');
   });
 
+  const status = () => page.textContent('#status');
+  const doc = () => page.evaluate(() => { const { doc: d, sel } = window.AudioEditor.state; return { sel, chs: d.chs.map((ch) => Array.from(ch)), sr: d.sr }; });
+
+  await t.test('copy and paste go between sounds, at the other one\'s rate and channels; Paste as mix lays it on top', async () => {
+    await clickWave(100);
+    await page.keyboard.press('Control+V');
+    assert.match(await status(), /^Nothing has been copied yet/);
+    assert.equal(await page.isDisabled('#btn-paste'), true);
+    await page.keyboard.press('Control+C');
+    assert.match(await status(), /^Select a part of the sound first/);
+    await page.evaluate(() => window.AudioEditor.select(0, 4410));
+    await page.keyboard.press('Control+C');
+    assert.equal(await status(), 'Copied 0.100 s of tone.wav. Ctrl+V puts it in.');
+    assert.deepEqual([(await now()).length, await page.isDisabled('#btn-paste')], [N, false], 'Copy changes nothing');
+    // Into a stereo sound at half the rate, at the cursor: half as many samples, in both channels.
+    await page.evaluate(() => { const ch = new Float32Array(22050); window.AudioEditor.setDoc([ch, ch.slice()], 22050, 'quiet.wav'); });
+    await clickWave(100);
+    await page.evaluate(() => window.AudioEditor.select(1000, 1000));
+    await page.keyboard.press('Control+V');
+    await page.waitForFunction(() => window.AudioEditor.state.doc.chs[0].length === 22050 + 2205);
+    let d = await doc();
+    assert.deepEqual(d.sel, { s: 1000, e: 3205 }, 'what was pasted is selected');
+    assert.deepEqual([d.chs.length, d.chs[0][999], d.chs[0][3205]], [2, 0, 0], 'nothing moved over what was there');
+    for (const c of [0, 1]) assert.ok(Math.abs(d.chs[c][1000 + 1100] - Math.sin(2200 / 20) * 0.5) < 0.02, 'channel ' + c + ': ' + d.chs[c][2100]);
+    assert.equal(await status(), 'Paste done');
+    // Over a selection: it takes the selection's place.
+    await page.evaluate(() => window.AudioEditor.select(0, 22050 + 2205));
+    await page.keyboard.press('Control+V');
+    await page.waitForFunction(() => window.AudioEditor.state.doc.chs[0].length === 2205);
+    const pasted = (await doc()).chs[0];
+    // As a mix at a Level of 50: on top of it, and nothing moves.
+    await page.fill('#mix-level', '50');
+    await clickWave(100);
+    await page.evaluate(() => window.AudioEditor.select(0, 0));
+    await page.keyboard.press('Control+Shift+V');
+    await page.waitForFunction(() => /^Paste as mix done/.test(document.getElementById('status').textContent));
+    d = await doc();
+    assert.equal(d.chs[0].length, 2205);
+    assert.ok(d.chs[0].every((v, i) => Math.abs(v - 1.5 * pasted[i]) < 1e-6), 'one and a half times what was there');
+    await page.keyboard.press('Control+Z');
+    assert.deepEqual((await doc()).chs[0], pasted, 'one undo step');
+    // Cut takes it out and keeps it.
+    await page.evaluate(() => window.AudioEditor.select(0, 1000));
+    await page.keyboard.press('Control+X');
+    await page.waitForFunction(() => window.AudioEditor.state.doc.chs[0].length === 1205);
+    assert.equal(await status(), 'Cut done');
+    await page.fill('#mix-level', '100');
+  });
+
+  await t.test('Normalize to a peak or a loudness, Enter in its box, and Loudness under the wave', async () => {
+    const level = () => page.textContent('#ro-loudness');
+    const peak = () => page.evaluate(() => window.AudioEditor.state.doc.chs[0].reduce((top, v) => Math.max(top, Math.abs(v)), 0));
+    // 1 kHz at 0.1 in mono is -23.0 LUFS, as FFmpeg measures it (tests/loudness.test.js).
+    await page.evaluate(() => window.AudioEditor.setDoc([Float32Array.from({ length: 5 * 44100 }, (_, i) => 0.1 * Math.sin((2 * Math.PI * 1000 * i) / 44100))], 44100, 'norm.wav'));
+    assert.equal(await level(), '-23.0 LUFS');
+    const top = await peak();
+    await page.click('#btn-normalize');
+    await page.waitForFunction(() => /^Normalize to -1 dB peak done$/.test(document.getElementById('status').textContent));
+    assert.ok(Math.abs(20 * Math.log10(await peak()) + 1) < 1e-4, 'its peak at -1 dB');
+    assert.equal(await level(), (-23 + 20 * Math.log10(10 ** (-1 / 20) / top)).toFixed(1) + ' LUFS', 'as much louder as the peak');
+    // Enter in the box is Normalize, not Apply gain beside it.
+    await page.fill('#norm-target', '-6');
+    await page.press('#norm-target', 'Enter');
+    await page.waitForFunction(() => /^Normalize to -6 dB peak done$/.test(document.getElementById('status').textContent));
+    assert.ok(Math.abs(20 * Math.log10(await peak()) + 6) < 1e-4, 'its peak at -6 dB, and no gain after it');
+    // LUFS: its own number in the box, -23 at first.
+    await page.selectOption('#norm-unit', 'lufs');
+    assert.equal(await page.inputValue('#norm-target'), '-23');
+    await page.fill('#norm-target', '-14');
+    await page.click('#btn-normalize');
+    await page.waitForFunction(() => /^Normalize to -14 LUFS done$/.test(document.getElementById('status').textContent));
+    assert.equal(await level(), '-14.0 LUFS');
+    // So loud that its peak would go over full: refused, and nothing is changed.
+    const before = await peak();
+    await page.fill('#norm-target', '-1');
+    await page.click('#btn-normalize');
+    await page.waitForFunction(() => /failed/.test(document.getElementById('status').textContent));
+    assert.match(await status(), /^Normalize to -1 LUFS failed: at -1 LUFS its loudest sample would be \d+\.\d\d dB over full level and clip\. Choose a quieter target\.$/);
+    assert.equal(await peak(), before);
+    // Each unit keeps its number.
+    await page.fill('#norm-target', '-16');
+    await page.selectOption('#norm-unit', 'peak');
+    assert.equal(await page.inputValue('#norm-target'), '-6');
+    await page.selectOption('#norm-unit', 'lufs');
+    assert.equal(await page.inputValue('#norm-target'), '-16');
+    await page.fill('#norm-target', '-70');
+    await page.click('#btn-normalize');
+    assert.equal(await status(), 'Normalize to must be between -60 and 0.');
+    assert.equal(await page.getAttribute('#norm-target', 'aria-invalid'), 'true');
+    await page.selectOption('#norm-unit', 'peak');
+    // Silence, and a long sound that is measured after the page is drawn.
+    await page.evaluate(() => window.AudioEditor.setDoc([new Float32Array(1000)], 44100, 'nothing.wav'));
+    assert.equal(await level(), 'silent');
+    await page.click('#btn-normalize');
+    await page.waitForFunction(() => /failed/.test(document.getElementById('status').textContent));
+    assert.equal(await status(), 'Normalize to -6 dB peak failed: there is nothing but silence here.');
+    const shown = await page.evaluate(() => {
+      window.AudioEditor.setDoc([Float32Array.from({ length: 3e6 }, (_, i) => 0.1 * Math.sin(i / 7))], 44100, 'long.wav');
+      return document.getElementById('ro-loudness').textContent;
+    });
+    assert.equal(shown, 'measuring...');
+    await page.waitForFunction(() => /LUFS$/.test(document.getElementById('ro-loudness').textContent));
+    await page.click('.sound-tab [role="tab"] >> text=/tone\\.wav/');
+  });
+
   await t.test('nothing went wrong in the page', async () => {
     assert.deepEqual(errors, []);
   });

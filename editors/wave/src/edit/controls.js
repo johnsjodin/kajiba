@@ -1,5 +1,5 @@
 // Edit: which controls can be used, and what the page says about the sound.
-/* global WaveApp, Clock, KajibaProject */
+/* global WaveApp, Clock, KajibaProject, WaveLoudness */
 (function () {
   'use strict';
 
@@ -7,6 +7,39 @@
   const { $, state, pieces, len, canvas, canUndo, canRedo, canSave } = App;
 
   const DROP_HINT = $('drop-hint').textContent;
+  const OGG_TITLE = $('btn-export-ogg').title;
+
+  // The readout's Loudness of each doc, measured once: a doc is never changed (dsp.js). updateUi runs often, so a
+  // long sound is measured after the page is painted (ten minutes of stereo take about a third of a second).
+  const loudness = new WeakMap();
+  const AT_ONCE = 2e6; // samples of all channels together, a few milliseconds
+  function showLoudness(doc) {
+    const out = $('ro-loudness');
+    if (!doc) { out.textContent = '-'; return; }
+    if (!loudness.has(doc) && doc.chs.length * doc.chs[0].length <= AT_ONCE) loudness.set(doc, WaveLoudness.integrated(doc.chs, doc.sr));
+    if (loudness.has(doc)) { out.textContent = WaveLoudness.say(loudness.get(doc)); return; }
+    out.textContent = 'measuring...';
+    setTimeout(() => {
+      if (!loudness.has(doc)) loudness.set(doc, WaveLoudness.integrated(doc.chs, doc.sr));
+      if (state.doc === doc) out.textContent = WaveLoudness.say(loudness.get(doc));
+    }, 30);
+  }
+
+  // What Export can be of (#export-what): its selection only while there is one, and every sound while one of them
+  // has a sound. A choice that cannot be goes back to the shown sound, as the box once was unticked.
+  function showExport(has, sel) {
+    const box = $('export-what');
+    const any = state.work.sounds.some((s) => s.doc);
+    box.querySelector('option[value="selection"]').disabled = !sel;
+    box.querySelector('option[value="all"]').disabled = !any;
+    if (box.selectedOptions[0] && box.selectedOptions[0].disabled) box.value = 'sound';
+    const can = box.value === 'all' ? any : has;
+    for (const id of ['btn-export-wav', 'btn-export-mp3']) $(id).disabled = !can || state.busy;
+    // Ogg Vorbis is made by FFmpeg, so without it the button says why it cannot.
+    $('btn-export-ogg').disabled = !can || !state.ffmpeg || state.busy;
+    $('btn-export-ogg').title = state.ffmpeg ? OGG_TITLE : OGG_TITLE + '. FFmpeg makes it, and Kajiba did not find FFmpeg';
+    $('ogg-quality').disabled = !state.ffmpeg || state.busy;
+  }
 
   const fmtTime = (samples) => Clock.format(samples, state.doc.sr);
 
@@ -17,7 +50,7 @@
     const set = (id, on) => { $(id).disabled = !on || lock; };
     set('btn-undo', canUndo());
     set('btn-redo', canRedo());
-    for (const id of ['btn-export-wav', 'btn-export-mp3', 'btn-to-start', 'btn-zoom-fit', 'btn-length', 'btn-length-preview',
+    for (const id of ['btn-to-start', 'btn-zoom-fit', 'btn-length', 'btn-length-preview',
       'btn-pitch', 'btn-pitch-preview', 'btn-reverse', 'btn-gain', 'btn-normalize', 'btn-trim', 'btn-insert-silence', 'btn-seamless',
       'btn-filter', 'btn-filter-preview', 'btn-crush', 'btn-crush-preview', 'btn-echo', 'btn-echo-preview',
       'btn-room', 'btn-room-preview', 'btn-split-find']) set(id, has);
@@ -36,19 +69,20 @@
     $('split-info').textContent = !found ? 'Find the pieces first. Each one is saved as a WAV file of its own.'
       : !found.length ? 'No sound found in ' + state.pieces.scope + ' at these settings.'
         : found.length + (found.length === 1 ? ' piece' : ' pieces') + ' found in ' + state.pieces.scope + ', marked in the sound.';
-    for (const id of ['btn-delete', 'btn-crop', 'btn-fade-in', 'btn-fade-out', 'btn-zoom-sel', 'btn-mute']) set(id, has && sel);
+    for (const id of ['btn-delete', 'btn-crop', 'btn-fade-in', 'btn-fade-out', 'btn-zoom-sel', 'btn-mute', 'btn-cut', 'btn-copy']) set(id, has && sel);
+    for (const id of ['btn-paste', 'btn-paste-mix']) set(id, has && !!state.clip);
     // What the channel buttons can do follows the sound that is open.
     const nch = has ? state.doc.chs.length : 0;
     set('btn-mono', nch > 1);
     set('btn-stereo', nch === 1);
     set('btn-swap', nch === 2);
-    $('export-selection').disabled = !sel;
-    if (!sel) $('export-selection').checked = false;
+    showExport(has, sel);
     $('btn-open').disabled = lock;
     $('btn-open-project').disabled = lock;
     set('btn-save', canSave());
     set('btn-save-as', canSave());
     set('btn-duplicate', has);
+    set('btn-rename', state.work.sounds.includes(state.work.shown));
     App.showTabs();
     KajibaProject.showIn($('project-name'));
     // The play button says, and shows as its icon, what a click does.
@@ -77,6 +111,7 @@
     } else {
       for (const id of ['ro-cursor', 'ro-selection', 'ro-length', 'ro-format']) $(id).textContent = '-';
     }
+    showLoudness(state.doc);
     App.syncLengthInputs('refresh');
     App.updateCompose();
   }

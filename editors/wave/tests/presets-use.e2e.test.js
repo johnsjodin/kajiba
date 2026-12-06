@@ -259,7 +259,7 @@ test('using the presets', async (t) => {
     const louder = await sound('louder.wav');
     await page.evaluate((id) => { const { WaveApp: App } = window; App.setMode('edit'); App.showSound(App.soundById(id)); }, louder);
     await page.click('#btn-normalize');
-    await said('Normalize done');
+    await said('Normalize to -1 dB peak done');
     await page.keyboard.press('F4');
     await now();
     const count = (await ids()).length;

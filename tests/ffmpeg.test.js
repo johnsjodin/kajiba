@@ -122,6 +122,37 @@ test('with FFmpeg: probe, MP4, WAV and Theora', { skip: !tools && 'FFmpeg is not
     assert.equal((await FF.probe(tools, secret)).frames, 12);
   });
 
+  await t.test('a WAV becomes Ogg Vorbis that says it has every sample, and nothing else is read', async () => {
+    const WAV = require('../editors/wave/src/wav.js');
+    // The last page's granule position is how many samples the file has. (FFmpeg's own decoder drops up to 256 at the end
+    // of some lengths, measured 2026-12-06 with both FFmpegs here, so what it decodes is not the measure.)
+    const granule = (buf) => { const at = buf.lastIndexOf('OggS', buf.length, 'latin1'); return buf.readUInt32LE(at + 10) * 4294967296 + buf.readUInt32LE(at + 6); };
+    for (const [rate, channels, samples] of [[44100, 2, 44100], [22050, 1, 12345], [48000, 2, 4801]]) {
+      const chs = Array.from({ length: channels }, (_, c) => Float32Array.from({ length: samples }, (_, i) => 0.5 * Math.sin((i * (440 + 110 * c) * 2 * Math.PI) / rate)));
+      const ogg = await FF.toOgg(tools, Buffer.from(WAV.encodeWav(chs, rate)), 4);
+      assert.equal(ogg.toString('latin1', 0, 4), 'OggS');
+      assert.equal(granule(ogg), samples, 'every sample, so a loop has no gap');
+      const file = path.join(dir, 'a.ogg');
+      fs.writeFileSync(file, ogg);
+      const back = await FF.toWav(tools, file);
+      assert.deepEqual([back.readUInt32LE(24), back.readUInt16LE(22)], [rate, channels], 'its rate and channels');
+    }
+    const small = await FF.toOgg(tools, Buffer.from(WAV.encodeWav([new Float32Array(44100)], 44100)), 0);
+    const large = await FF.toOgg(tools, Buffer.from(WAV.encodeWav([Float32Array.from({ length: 44100 }, () => Math.random() - 0.5)], 44100)), 10);
+    assert.ok(large.length > small.length * 4, 'quality 10 of noise is larger than quality 0 of silence');
+    // What is not a WAV never reaches FFmpeg as anything else: a playlist or a concat list that names other files.
+    const secret = path.join(dir, 'secret.wav');
+    fs.writeFileSync(secret, Buffer.from(WAV.encodeWav([new Float32Array(100)], 8000)));
+    for (const bad of [Buffer.from('ffconcat version 1.0\nfile ' + secret.replace(/\\/g, '/') + '\n'), Buffer.from('#EXTM3U\n' + secret + '\n'), Buffer.alloc(10), 'RIFF....WAVE', null, undefined, {}]) {
+      await assert.rejects(FF.toOgg(tools, bad, 5), /only a WAV can be made Ogg Vorbis/);
+    }
+    // A header that says WAV with nothing sound after it is FFmpeg's to refuse, in its own words.
+    const broken = Buffer.from(WAV.encodeWav([new Float32Array(100)], 8000)).subarray(0, 44);
+    broken.write('junk', 36, 'latin1');
+    await assert.rejects(FF.toOgg(tools, broken, 5));
+    for (const q of [NaN, -3, 99, '7', undefined]) assert.equal((await FF.toOgg(tools, Buffer.from(WAV.encodeWav([new Float32Array(800)], 8000)), q)).toString('latin1', 0, 4), 'OggS', String(q));
+  });
+
   await t.test('raw frames become Ogg Theora with the same count and rate', async () => {
     const enc = FF.theora(tools, { width: 32, height: 16, fps: 16 });
     const warnings = [];

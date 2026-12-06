@@ -25,6 +25,7 @@
     playing: null,
     busy: false,
     mix: null,        // the sound chosen in Mix in file: { chs, sr, name }
+    clip: null,       // what Copy or Cut took in Edit, for any sound: { chs, sr, name }
     pieces: null,     // what Find pieces found: { doc, list: [{ s, e }], scope }
     ffmpeg: false,    // whether kajiba.media can turn files into WAV
   };

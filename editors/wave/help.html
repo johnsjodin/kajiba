@@ -105,8 +105,8 @@
   <li>Click <span class="ui">WAV</span> under Export in the right panel for the finished file. It goes into the project's <code>audio</code> folder; with no project it asks where to save.</li>
 </ol>
 <p><b>The one rule to know:</b> a tool changes the selection if there is one, and otherwise the whole file. The bar under the top bar always says which, to the right: <i>Applies to: selection</i> or <i>Applies to: whole file</i>. To have nothing selected, click once in the wave. To select everything, double-click it.</p>
-<p>A few tools do not follow that rule, and their entries below say so: some need a selection and are greyed out without one (<span class="ui">Delete selection</span>, <span class="ui">Keep selection only</span>, <span class="ui">Mute selection</span>, <span class="ui">Fade in</span>, <span class="ui">Fade out</span>), some put something in at the cursor (<span class="ui">Insert</span>, <span class="ui">Insert at cursor</span>, <span class="ui">Mix in at cursor</span>), the Channels menu always changes the whole file, and Export saves the whole file unless <span class="ui">Selection only</span> is ticked.</p>
-<p>The file you opened is not changed by anything you do here. An export is a new file, its name ends in <code>-edit</code>, and it never replaces a file: when the name is taken, a number is added (<code>laugh-edit-2.wav</code>).</p>
+<p>A few tools do not follow that rule, and their entries below say so: some need a selection and are greyed out without one (<span class="ui">Delete selection</span>, <span class="ui">Keep selection only</span>, <span class="ui">Mute selection</span>, <span class="ui">Fade in</span>, <span class="ui">Fade out</span>), some put something in at the cursor (<span class="ui">Insert</span>, <span class="ui">Insert at cursor</span>, <span class="ui">Mix in at cursor</span>), the Channels menu always changes the whole file, and Export saves the whole file unless <span class="ui">Its selection</span> is picked.</p>
+<p>The file you opened is not changed by anything you do here. An export is a new file named as the sound is, with <code>-edit</code> after the name while that is the name of the file you opened (<code>laugh-edit.wav</code>), and it never replaces a file: when the name is taken, a number is added (<code>laugh-edit-2.wav</code>).</p>
 <p><b>Projects.</b> A project is a folder for one goal, such as <i>Ada laughing</i>, in the projects folder Kajiba asks for the first time. Wave keeps its part in the <code>audio</code> folder there: each sound you opened, copied in under its own name; each edited sound, as <code>&lt;name&gt;-project.wav</code>; the song, if there is one, as <code>song.json</code>; and <code>project.json</code>, which says which is which. Exports and pieces go into the same folder. The project's name stands in the top bar, after Wave, so you can see where <span class="ui">Save project</span> goes; <i>No project</i> means it will ask.</p>
 <p>Leaving Wave (closing the window, or <b>Kajiba</b> to go back to the start page) with changes that were neither saved nor exported asks first: <span class="ui">Save</span> saves the project and then leaves, <span class="ui">Don't save</span> lets the changes go, and <span class="ui">Cancel</span> keeps you here.</p>
 
@@ -119,8 +119,12 @@
 <p>The <span class="ui">Edit</span> menu:</p>
 <dl class="ref">
   <dt data-for="btn-undo btn-redo">Undo, Redo</dt>
-  <dd>Take the last change back, or put it in again (<kbd>Ctrl</kbd>+<kbd>Z</kbd>; <kbd>Ctrl</kbd>+<kbd>Y</kbd> or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd>). Every change to a sound is a step, and each sound has its own steps: undo takes back the last change to the sound that is shown. The last 50 steps of each sound are kept, as long as what they hold together stays within 512 MB (over 20 minutes of stereo at 48000 Hz); past that, the oldest steps are let go, whichever sound they are in. Moving the cursor, selecting, zooming and previewing are not steps.
+  <dd>Take the last change back, or put it in again (<kbd>Ctrl</kbd>+<kbd>Z</kbd>; <kbd>Ctrl</kbd>+<kbd>Y</kbd> or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd>). Every change to a sound is a step, and each sound has its own steps: undo takes back the last change to the sound that is shown. The last 50 steps of each sound are kept, as long as what they hold together stays within 512 MB (over 20 minutes of stereo at 48000 Hz); past that, the oldest steps are let go, whichever sound they are in. Moving the cursor, selecting, zooming and previewing are not steps, and neither is <span class="ui">Rename</span>. In Compose, Sound and Mix, undo takes back changes to the song instead: every note, drag and knob is a step there, and the song keeps its last 500.
     <p class="example"><b>Example:</b> you try an echo, do not like it, and click <span class="ui">Undo</span>. Then you change your mind: <span class="ui">Redo</span> puts the echo back.</p></dd>
+
+  <dt data-for="btn-cut btn-copy btn-paste btn-paste-mix">Cut, Copy, Paste, Paste as mix</dt>
+  <dd><span class="ui">Copy</span> keeps the selected part (<kbd>Ctrl</kbd>+<kbd>C</kbd>), and <span class="ui">Cut</span> keeps it and removes it, so that what comes after moves up (<kbd>Ctrl</kbd>+<kbd>X</kbd>). Both need a selection. <span class="ui">Paste</span> puts what was kept in at the cursor, so that what comes after moves later, or in place of the selection when there is one (<kbd>Ctrl</kbd>+<kbd>V</kbd>). <span class="ui">Paste as mix</span> lays it on top of the sound instead, from the cursor or the start of the selection, and nothing moves (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd>): as loud as <span class="ui">Level (%)</span> under <a href="#ref-mix">Mix in file</a> says, and the sound gets longer only when it runs past the end. Either way what was pasted is left selected. What was kept can go into any sound that is open, also one with another sample rate or another number of channels, and it stays until you copy again. It is Wave's own, so it does not reach other programs.
+    <p class="example"><b>Example:</b> a door creak should be heard twice. Select the creak, press <kbd>Ctrl</kbd>+<kbd>C</kbd>, click just after it, and press <kbd>Ctrl</kbd>+<kbd>V</kbd>. For a crowd from one voice, copy the voice, click a little way in, and press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> a few times at different places.</p></dd>
 </dl>
 <p>In Compose, the menu also has what can be done with notes:</p>
 <dl class="ref">
@@ -138,9 +142,14 @@
   <dd>Makes the selection, or the whole file, louder or quieter by the number in the Volume box. The box then goes back to 0, so clicking twice at +6 is +12 in all. Nothing stops the wave from growing past the top and bottom of its lane. What sticks out is cut flat when you export, and that sounds harsh and crackly, so if the wave touches the edges, take the step back or use <span class="ui">Normalize</span>.
     <p class="example"><b>Example:</b> the second word of a line is much louder than the rest. Select that word, set Volume to -4 and click <span class="ui">Apply gain</span>.</p></dd>
 
-  <dt data-for="btn-normalize">Normalize</dt>
-  <dd>Makes the sound as loud as it can be without being cut: it finds the loudest moment in the selection, or in the whole file, and changes the volume of all of it by the same amount so that this moment reaches just under full (98 percent). A quiet recording gets louder; a sound that has grown past full comes back down. The balance inside the sound stays the same. Since it only looks at the loudest moment, a recording with one loud bang and otherwise quiet talk stays quiet. On pure silence it says so and does nothing.
-    <p class="example"><b>Example:</b> a recording from a phone where the wave is a thin line in the middle. With nothing selected, click <span class="ui">Normalize</span> and the wave fills the lane.</p></dd>
+  <dt data-for="btn-normalize norm-target norm-unit">Normalize, Normalize to, Normalize by</dt>
+  <dd>Changes the volume of the selection, or of the whole file, by the same amount all through, so that it ends up where the box beside it says. The balance inside the sound stays the same. The list after the box says what is measured:
+    <ul>
+      <li><b>dB peak</b> (the starting choice): the loudest moment. It is put that many dB under full: 0 is full, and -1 (the starting value) leaves a little room, since an MP3 or an OGG can come out a little louder than the sound it was made from. A quiet recording gets louder, and a sound that has grown past full comes back down. Since only the loudest moment counts, a recording with one loud bang and otherwise quiet talk stays quiet.</li>
+      <li><b>LUFS</b>: how loud it sounds to the ear over its whole length, the same measure as <i>Loudness</i> under the wave. -23 (the starting value here) is quiet and -14 loud. If the loudest moment would then go over full and be cut, it says by how much and changes nothing: choose a lower number.</li>
+    </ul>
+    The box takes -60 to 0, and each choice in the list keeps a number of its own: going from one to the other and back brings yours back. On pure silence, or a sound too quiet to measure, it says so and does nothing.
+    <p class="example"><b>Example:</b> a recording from a phone where the wave is a thin line in the middle. With nothing selected, click <span class="ui">Normalize</span> and the wave fills the lane. For forty footsteps recorded at different distances, pick <span class="ui">LUFS</span>, type -18 and normalize each one: they then sound as strong as each other, where at the same peak one with a sharp click would sound quieter than the rest.</p></dd>
 </dl>
 <p>Last in the mode bar, in every mode, beside the headphones:</p>
 <dl class="ref">
@@ -173,6 +182,9 @@
   <dt data-for="btn-duplicate">Duplicate</dt>
   <dd>Makes a copy of the sound that is shown, as it is now, in a tab of its own. After that, a change to one does not change the other. The copy starts without undo steps.
     <p class="example"><b>Example:</b> a footstep should also be heard as a heavier one. Click <span class="ui">Duplicate</span>, lower the pitch of <code>step_2.wav</code>, and both are saved with the project.</p></dd>
+  <dt data-for="btn-rename">Rename</dt>
+  <dd>Gives the sound that is shown another name, typed in its tab; a double-click on the tab does the same. The box has the name without its ending, which stays: <code>laugh.wav</code> and <i>coin_pickup</i> give <code>coin_pickup.wav</code>. <kbd>Enter</kbd>, or a click somewhere else, takes the name, and <kbd>Escape</kbd> keeps the old one. A sign that a file name cannot have, such as <code>:</code> or <code>?</code>, becomes <code>-</code>, and a name another sound has gets a number (<code>coin_pickup_2.wav</code>). Exports are named after the sound (see <a href="#ref-export">Export</a>), and in a project the new name is saved with it. The sound itself is not changed, so it is not an undo step.
+    <p class="example"><b>Example:</b> the game's code plays <code>coin_pickup.ogg</code>. Open the recording <code>take3.wav</code>, rename it <i>coin_pickup</i>, and <span class="ui">OGG</span> under Export writes <code>coin_pickup.ogg</code>.</p></dd>
 </dl>
 
 <h3 id="ref-file">File</h3>
@@ -351,14 +363,14 @@
   <dd><span class="ui">Show all</span> zooms out so that the whole sound is in view (<kbd>Ctrl</kbd>+<kbd>0</kbd>). <span class="ui">Zoom to selection</span> zooms in so that the selection fills the view, and needs a selection. The mouse wheel zooms too, around the pointer, and so do <kbd>+</kbd> and <kbd>-</kbd>, around the cursor; the bar under the wave scrolls sideways.
     <p class="example"><b>Example:</b> to cut exactly at the start of a word, select roughly around it, click <span class="ui">Zoom to selection</span>, and drag the edge of the selection to where the wave starts to grow.</p></dd>
 </dl>
-<p>The line under the buttons reads out where you are: <b>Cursor</b> is the place of the cursor, <b>Selection</b> is where the selection starts and ends and how many seconds it is, <b>Length</b> is the length of the whole sound, and <b>Format</b> is its sample rate and whether it is mono or stereo. Times are written as minutes, seconds and thousandths: <i>0:01.250</i> is one and a quarter seconds. The line at the very bottom of the page says what was last done, or what went wrong.</p>
+<p>The line under the buttons reads out where you are: <b>Cursor</b> is the place of the cursor, <b>Selection</b> is where the selection starts and ends and how many seconds it is, <b>Length</b> is the length of the whole sound, <b>Format</b> is its sample rate and whether it is mono or stereo, and <b>Loudness</b> is how loud the whole sound sounds to the ear, in LUFS: a higher number is louder, and two sounds with the same number sound about as strong. It is measured as the EBU R 128 standard says: the treble counts a little more than the bass, and pauses do not count. A sound shorter than four tenths of a second is measured as a whole, and <i>silent</i> means there is nothing to hear. A long sound shows <i>measuring...</i> for a moment first. Times are written as minutes, seconds and thousandths: <i>0:01.250</i> is one and a quarter seconds. The line at the very bottom of the page says what was last done, or what went wrong.</p>
 
 <h3 id="ref-export">Export</h3>
-<p>The right panel starts here. Export saves the finished sound as a new file, named after the file you opened with <code>-edit</code> added. In a project it goes straight into the project's <code>audio</code> folder, with no dialog, and never over a file: when the name is taken, a number is added (<code>laugh-edit-2.wav</code>). With no project it asks where to save. An export of the whole sound counts as saved when you leave; one of the selection only does not.</p>
+<p>The right panel starts here. Export saves the finished sound as a new file, named as the sound is in its tab (see <a href="#ref-sounds">Rename</a>): <code>coin_pickup.wav</code>, <code>coin_pickup.ogg</code>. Only when that is the name of the file it was opened from does <code>-edit</code> come after the name (<code>laugh-edit.wav</code>), so that the export never takes the original's name. In a project it goes straight into the project's <code>audio</code> folder, with no dialog, and never over a file: when the name is taken, a number is added (<code>coin_pickup-2.wav</code>). With no project it asks where to save. An export of the whole sound counts as saved when you leave; one of the selection only does not.</p>
 <dl class="ref">
-  <dt data-for="export-selection">Selection only</dt>
-  <dd>Ticked: only the selected part is saved. Unticked (as the page starts): the whole sound is saved, whatever is selected. It can only be ticked while there is a selection, and unticks itself when the selection is gone.
-    <p class="example"><b>Example:</b> one good scream in a long recording: select it, tick <span class="ui">Selection only</span>, click <span class="ui">WAV</span>. The recording itself stays open and whole, ready for the next piece.</p></dd>
+  <dt data-for="export-what">What to export</dt>
+  <dd>What the buttons under it save. <b>This sound</b> (as the page starts): the sound that is shown, whole, whatever is selected. <b>Its selection</b>: only the selected part; it can only be picked while there is a selection, and goes back to <b>This sound</b> when the selection is gone. <b>Every sound</b>: each sound that is open, as a file of its own named after it, in a project into its <code>audio</code> folder and with no project into a folder you pick. Nothing is replaced there either: a name that is taken gets a number, and the line at the bottom says how many did. A sound whose files are missing is left out. What <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> exports follows it too.
+    <p class="example"><b>Example:</b> one good scream in a long recording: select it, pick <span class="ui">Its selection</span>, click <span class="ui">WAV</span>. The recording itself stays open and whole, ready for the next piece. For the twenty sounds of a level, rename each as the game's code calls it, pick <span class="ui">Every sound</span> and click <span class="ui">OGG</span>.</p></dd>
 
   <dt data-for="btn-export-wav btn-file-export">WAV, Export WAV</dt>
   <dd>Saves as a WAV file: the sound exactly as it is here (16 bit, at the sound's own sample rate, mono or stereo as it is), in a larger file. This is the usual choice for sound effects in a game, and what <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> and <span class="ui">Export WAV</span> in the File menu export.
@@ -367,6 +379,10 @@
   <dt data-for="btn-export-mp3 mp3-bitrate">MP3</dt>
   <dd>Saves as an MP3 file: a much smaller file where a little of the sound is thrown away. The list beside the button sets the quality in kilobits per second, 128, 192 (as the page starts) or 320: a higher number sounds better and gives a larger file. See <a href="#formats">File formats</a> for when to pick which.
     <p class="example"><b>Example:</b> a three minute piece of music is about 4.3 MB at 192 kbps, against about 32 MB as a stereo WAV. For music, 192 is a good middle; for a spoken line where size matters, 128 is enough.</p></dd>
+
+  <dt data-for="btn-export-ogg ogg-quality">OGG, OGG quality</dt>
+  <dd>Saves as an Ogg Vorbis file: small like an MP3, but the file says exactly how many samples the sound has, so no silence is added at its ends and it can loop with no gap. Godot's own guide (and so Redot, which is made from it) suggests it for music, speech and long sounds, and WAV for short ones that are played often. The list beside it sets the quality, from 3 to 8 (5 as the page starts): a higher number sounds better and gives a larger file. FFmpeg, which comes with Kajiba, makes the file; without it the button is greyed out, and its hover text says why.
+    <p class="example"><b>Example:</b> at quality 5, the stereo sounds tried here (music-like, and noise) took 14 to 21 kB per second, against 172 for the WAV, and a spoken mono line about 5. A three minute background loop is then 2.5 to 3.7 MB instead of 31.</p></dd>
 </dl>
 
 <h3 id="ref-filter">Filter</h3>
@@ -484,14 +500,14 @@
   <dd>While this is pressed, the letters and digits play notes. Turn it off if you write by voice, or if you do not want them to play. Wave remembers it on this computer. The other shortcuts work as before.</dd>
 
   <dt data-for="btn-record">Record</dt>
-  <dd>Records what you play with the letters into the chosen track and pattern (<kbd>Ctrl</kbd>+<kbd>R</kbd>). It turns on <span class="ui">Loop pattern</span>, and starts at the beginning of the bar the playhead is in. If the pattern is already going round, it starts at once, with no count-in or metronome. The line at the bottom counts the beats that are left, and then says that it records. A note is drawn as it grows while you hold its key, and when you stop, the line says what was recorded, and with Replace also what was removed. Press it again to stop recording while the pattern goes on playing. Going to another track or pattern also stops it, and so does any change to the song except moving a slider or typing in a box. All of it is one undo step (if you move a slider meanwhile, what you record after that is another one).
+  <dd>Records what you play with the letters into the chosen track and pattern (<kbd>Ctrl</kbd>+<kbd>R</kbd>). It turns on <span class="ui">Loop pattern</span>, and starts at the beginning of the bar the playhead is in. If the pattern is already going round, it starts at once, with no count-in. The line at the bottom counts the beats that are left, and then says that it records. A note is drawn as it grows while you hold its key, and when you stop, the line says what was recorded, and with Replace also what was removed. Press it again to stop recording while the pattern goes on playing. Going to another track or pattern also stops it, and so does any change to the song except moving a slider or typing in a box. All of it is one undo step (if you move a slider meanwhile, what you record after that is another one).
     <p class="example"><b>Example:</b> the bass goes round on its own track. Choose the track for the melody, press <kbd>Ctrl</kbd>+<kbd>R</kbd>, play, and press <kbd>Ctrl</kbd>+<kbd>R</kbd> again. If it went wrong, <kbd>Ctrl</kbd>+<kbd>Z</kbd> takes all of it away.</p></dd>
 
   <dt data-for="record-how">Recording</dt>
   <dd><span class="ui">Add</span> keeps the notes that are there. <span class="ui">Replace</span> removes the track's old notes as the playhead passes them. It never removes what you have just recorded, however many times the pattern goes round.</dd>
 
   <dt data-for="btn-metronome">Metronome</dt>
-  <dd>While recording, it knocks on every beat, a little higher on the first one in a bar. It is never in a rendered sound.</dd>
+  <dd>Pressed, it knocks on every beat whenever the song plays, and while you record, a little higher on the first one in a bar. It is off when Wave starts. Pressed while the song plays, it knocks from the next beat on, and let go, it stops. It is never in a rendered sound.</dd>
 
   <dt data-for="song-tempo">Tempo</dt>
   <dd>Beats per minute, 20 to 400, for the whole song. It can be changed while the song plays.
@@ -937,7 +953,7 @@
   <li>Press <kbd>Home</kbd>, then hold <kbd>Shift</kbd> and click a hair to the right of the start, so that <i>Selection</i> under the wave shows about 0.01 seconds. Zoom in with the mouse wheel or <kbd>+</kbd> if that is hard to hit. Click <span class="ui">Fade in</span>.</li>
   <li>Press <kbd>End</kbd>, hold <kbd>Shift</kbd> and click a little before the end, about 0.05 seconds, and click <span class="ui">Fade out</span>.</li>
   <li>Press <kbd>Home</kbd> and <kbd>Space</kbd> to listen.</li>
-  <li>Under Export, click <span class="ui">WAV</span>, with <span class="ui">Selection only</span> not ticked.</li>
+  <li>Under Export, click <span class="ui">WAV</span>, with <span class="ui">This sound</span> in the list above it.</li>
 </ol>
 <p>If there is a low rumble in the recording, tick <span class="ui">Cut bass below</span> under Filter with 100 and click its <span class="ui">Apply</span> before step 3.</p>
 </section>
@@ -1098,7 +1114,7 @@
   <li>Press <kbd>Ctrl</kbd>+<kbd>O</kbd> (<span class="ui">Open file</span> in the File menu) and pick the clip (an MP4, MOV, MKV, WebM or AVI), or drop it on the page.</li>
   <li>Wave takes the sound out of it; the clip itself is not changed. A clip without sound says so on the line at the bottom.</li>
   <li>Edit the sound as any other: trim, fade, normalize.</li>
-  <li>Export with <span class="ui">WAV</span>. It is named after the clip: <code>clip-edit.wav</code>.</li>
+  <li>Export with <span class="ui">WAV</span>. It is named after the clip: <code>clip.wav</code> for <code>clip.mp4</code>.</li>
 </ol>
 <p>The same works in Mix in file: <span class="ui">Choose file</span> takes the sound of a video too.</p>
 </section>
@@ -1111,6 +1127,7 @@
   <tr><td>MP3, 128 kbps</td><td>A little of the sound is thrown away to make the file small: 16 kB per second.</td><td>Speech, or when size matters most.</td></tr>
   <tr><td>MP3, 192 kbps</td><td>24 kB per second. Hard to tell from the WAV for most sounds.</td><td>Music and long background sounds that do not have to loop without a gap.</td></tr>
   <tr><td>MP3, 320 kbps</td><td>40 kB per second, the best an MP3 can be.</td><td>Music where quality matters more than size.</td></tr>
+  <tr><td>OGG, quality 5</td><td>Ogg Vorbis, made by FFmpeg: about 14 to 21 kB per second in stereo for the sounds tried here. It adds no silence at its ends.</td><td>Music, speech and long sounds in a game, also those that loop.</td></tr>
   <tr><td>Pieces</td><td><span class="ui">Save pieces</span> always writes WAV files, numbered <code>name-01.wav</code> and up.</td><td>One recording with several sounds in it.</td></tr>
 </table>
 <p>Every time a sound is saved as MP3 and opened again, a little more is lost. Keep a WAV of anything you may want to work on later.</p>
@@ -1137,6 +1154,10 @@
   <tr><td><kbd>Ctrl</kbd>+<kbd>0</kbd></td><td>Show the whole sound, as <span class="ui">Show all</span>.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>A</kbd></td><td>Select the whole sound.</td></tr>
   <tr><td><kbd>Delete</kbd></td><td>Delete the selection.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd></td><td>Copy the selection, as <span class="ui">Copy</span>.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>X</kbd></td><td>Copy the selection and remove it, as <span class="ui">Cut</span>.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>V</kbd></td><td>Put what was copied in at the cursor, or in place of the selection, as <span class="ui">Paste</span>.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd></td><td>Lay what was copied on top of the sound, as <span class="ui">Paste as mix</span>.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>Tab</kbd></td><td>Show the next sound.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd></td><td>Show the sound before.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>W</kbd></td><td>Close the sound.</td></tr>
@@ -1213,7 +1234,8 @@
   <li><b>Louder than full is cut.</b> Inside the editor a wave can grow past the edges of its lane. An exported file cannot hold that: what sticks out is cut flat and sounds harsh. <span class="ui">Normalize</span> before exporting brings it back.</li>
   <li><b>WAV is always 16 bit</b>, at the sample rate the sound has in the editor.</li>
   <li><b>MP3 is mono or stereo</b>, and a sound at an unusual sample rate (96000 Hz, for example) is saved at 44100 Hz.</li>
-  <li><b>No OGG export.</b> OGG files can be opened, not saved.</li>
+  <li><b>OGG is made by FFmpeg.</b> Without it, OGG files can be opened but not saved.</li>
+  <li><b>An OGG opened in Wave is a little short at its end</b>, also one Wave made: the browser engine's decoder stops before the last samples the file has (144 samples, or 6.5 thousandths of a second, of a sound at 22050 Hz when it was measured). The start is where it was, and the file itself is whole. Keep a WAV of a sound you will edit again.</li>
   <li><b>A WAV file keeps its sample rate</b> when opened, and so does a file read through FFmpeg (a video, AIFF, WMA). MP3, OGG, FLAC and the like are opened at the rate of the computer's sound device, often 48000 Hz.</li>
   <li><b>Video and the less common sound files need FFmpeg.</b> Kajiba comes with it; if it is missing, the open dialog offers only WAV, MP3, OGG, FLAC, M4A, AAC and Opus, and a file Wave cannot read says so.</li>
   <li><b>Long sounds are slow.</b> Everything is held in memory, and Pitch and Length take a few seconds for a minute of sound, with how far they have got in the status line and <span class="ui">Cancel</span> to stop them. A tool that would make the sound longer than the editor can hold (about 50 minutes of stereo at 44100 Hz) is refused.</li>

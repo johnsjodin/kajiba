@@ -115,6 +115,19 @@
       if (this.frame === 0) this.begin();
     }
 
+    // The metronome turned on or off while it plays, and so for the next play too. Turned on, it knocks from the next beat;
+    // a count-in knocks to its end either way.
+    setClicks(on) {
+      this.clicksNext = on === true;
+      if (!this.playing || this.waiting) return; // begin() takes it
+      if (!this.clicksNext) {
+        this.clicksEnd = Math.max(Math.round(this.countIn * this.perTick), this.frame);
+      } else if (this.clicksEnd !== NOWHERE) {
+        if (this.frame >= this.clicksEnd) this.beat = Math.ceil(this.tickOf(this.frame) / PPQ - 1e-9); // not followed since
+        this.clicksEnd = NOWHERE;
+      }
+    }
+
     // Silent within a block, whatever is ringing: everything fades out and starts over. What comes after
     // it before that block cannot take it back: play starts after it, and stop leaves it as it is.
     silence() {

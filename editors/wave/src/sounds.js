@@ -74,10 +74,15 @@
     };
   }
 
+  // The song's undo steps: in Compose every note, drag and knob is one, so 50 was a few minutes of work (review 2026-12-06,
+  // 2.5). A song is never changed in place, so a step holds only what it changed: 500 steps that each move all 5000 notes
+  // of a pattern held 191 MB, and 500 that each add a note there 29 MB (measured 2026-12-06). `limit` is each sound's.
+  const SONG_UNDO = 500;
+
   function work(limit, song = null) {
     return {
       sounds: [], brought: new Map(), shown: sound({ limit }), nextId: 1, marked: mark([]),
-      song, blank: song, savedSong: song, storedSong: null, songProblem: null, songHistory: History.create(limit), at: null,
+      song, blank: song, savedSong: song, storedSong: null, songProblem: null, songHistory: History.create(SONG_UNDO), at: null,
       touched: false, home: null, seen: null, before: null, after: null,
     };
   }
@@ -168,7 +173,7 @@
     return free.filter((s) => undo.get(s) !== s.history.undo).map((s) => ({ sound: s, history: { ...s.history, undo: undo.get(s) } }));
   }
 
-  const api = { MOST, MOST_BYTES, LAST_ID, NO_ROOM, bytesOf, hasRoom, hasRoomFor, refusal, settle, sound, work, freeName, nameParts, next, mark, changed, hasSong, unsaved, untouched, openOver, goBack, goForward, fitUndo };
+  const api = { MOST, MOST_BYTES, LAST_ID, NO_ROOM, SONG_UNDO, bytesOf, hasRoom, hasRoomFor, refusal, settle, sound, work, freeName, nameParts, next, mark, changed, hasSong, unsaved, untouched, openOver, goBack, goForward, fitUndo };
   root.WaveSounds = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

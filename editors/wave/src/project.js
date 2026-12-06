@@ -90,6 +90,41 @@
     throw new Error('Every name from ' + stemName + '-project.wav to ' + stemName + '-project-9999.wav is taken');
   }
 
+  // The name an export of a sound gets: its own name with the kind's extension (coin.wav, coin.ogg), so that the
+  // file a game's code names is the sound's name. Only when that is the name of the file the sound came from
+  // (`source`: { path, entry }, or null) is it <stem>-edit.<kind>, so that an export never takes the source's name:
+  // without a project the save dialog would offer to replace it, and in one the export would be numbered after it.
+  function exportName(name, kind, source) {
+    const own = stem(name) + '.' + kind;
+    const from = source && (source.path ? String(source.path).split(/[\\/]/).pop() : source.entry && source.entry.name);
+    return from && String(from).toLowerCase() === own.toLowerCase() ? stem(name) + '-edit.' + kind : own;
+  }
+
+  // A sound's name as Rename shows it: [what is typed, the extension that stays]. Only an extension of a few letters
+  // or digits is one (laugh.wav), so that "Vol. 2" is all name.
+  const nameParts = (name) => { const [ext = ''] = /\.[a-z0-9]{1,5}$/i.exec(String(name)) || []; return [String(name).slice(0, String(name).length - ext.length), ext]; };
+
+  // The name a sound called `old` gets when `typed` is given to it: one a file can have, since exports are named after
+  // it, with the old extension kept (laugh.wav and "coin" give coin.wav; "coin.wav" is the same). '' when nothing is
+  // left of it.
+  function renamed(old, typed) {
+    const [, ext] = nameParts(old);
+    let name = String(typed || '').trim();
+    if (ext && name.toLowerCase().endsWith(ext.toLowerCase())) name = name.slice(0, name.length - ext.length);
+    name = fileName(name, 100);
+    return name ? name + ext : '';
+  }
+
+  // What exporting every sound says: how many, where, how many names were taken (and got a number), and how
+  // many sounds were left out because their files are missing.
+  function exportedText({ count, kind, where, numbered = 0, left = 0 }) {
+    const many = (n, one, more) => n + ' ' + (n === 1 ? one : more);
+    return ['Exported ' + many(count, 'sound', 'sounds') + ' as ' + kind.toUpperCase() + ' in ' + where,
+      numbered ? many(numbered, 'name was', 'names were') + ' taken, so ' + (numbered === 1 ? 'it' : 'they') + ' got a number' : '',
+      left ? many(left, 'sound has', 'sounds have') + ' no files and ' + (left === 1 ? 'was' : 'were') + ' left out' : '',
+    ].filter(Boolean).join('. ') + '.';
+  }
+
   const print = (f) => (f ? { name: f.name, size: f.size, sha256: f.sha256 } : null);
 
   // The names of the WAVs for several sounds at one save: editName for each, in order, never the same one
@@ -284,7 +319,7 @@
   // Whether to ask before replacing a project's sound is the suite's rule: Session.asksBeforeReplace.
   const api = {
     VERSION, BROWSER_AUDIO, FFMPEG_AUDIO, VIDEO,
-    ext, isVideo, steps, filters, openError, stem, fileName, editName, editNames, replacesSong, songFate, songName, record, read, toCheck, checked, beforeSave, fileState, plan, fate, savedText, openedText, fewSentences, clashes,
+    ext, isVideo, steps, filters, openError, stem, fileName, exportName, exportedText, nameParts, renamed, editName, editNames, replacesSong, songFate, songName, record, read, toCheck, checked, beforeSave, fileState, plan, fate, savedText, openedText, fewSentences, clashes,
   };
   root.WaveProject = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

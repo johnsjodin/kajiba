@@ -11,6 +11,8 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   adress serverar; ren, testad), `presets.js` (Waves egna förinställningar i inställningsmappen; en sida når dem bara med sort och namn. Den nya har ett synligt namn innan den
   gamla hamnar i papperskorgen, och inget ersätts som sidan inte visste om).
   Ett namn från en sida kontrolleras med `Files.isSafeName`, aldrig genom att jämföra med `safeName` (`safeName(null)` är `null`).
+  `ffmpeg.js`: FFmpeg och ffprobe (probe, toWav, toMp4, Theora, toOgg). Det en sida skickar som bytes går in genom stdin
+  med ett tvingat format (`-f wav -protocol_whitelist pipe`), och `isWav` nekar annat först, så att inga filer eller listor läses.
 - `launcher/`: startsidan.
 - `editors/cut`, `editors/bloom`, `editors/wave`: editorerna, flyttade hit med historiken från
   `apps/video-editor`, `apps/image-editor` och `apps/audio-editor` (2026-11-22). Varje editor har
