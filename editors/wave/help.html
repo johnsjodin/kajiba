@@ -316,8 +316,8 @@
   <dd>The same thing, given as the length you want to end up with. The box shows how long the selection, or the whole file, will be at the percent set; type a number and the percent follows. What you type is used exactly, also when the percent beside it is shown rounded. The limits are the same as for Percent: between a tenth of the length now and ten times it.
     <p class="example"><b>Example:</b> an animation lasts 1.5 seconds and its sound is 1.82 seconds long. Type 1.5 and click <span class="ui">Apply</span>.</p></dd>
 
-  <dt data-for="btn-length">Apply</dt>
-  <dd>Changes the length to what is set. Percent then goes back to 100. With <span class="ui">Keep pitch</span> ticked this is heavy work: on a long sound the page stands still until it is done.
+  <dt data-for="btn-length-preview btn-length">Preview, Apply</dt>
+  <dd><span class="ui">Preview</span> plays what the selection would sound like at the length set, without changing anything; <span class="ui">Apply</span> changes the length to it, and Percent then goes back to 100. On a long sound this takes a while: the status line says how far it has got, and <span class="ui">Cancel</span> or Escape stops it with nothing changed.
     <p class="example"><b>Example:</b> to speed up one slow word in a line, select the word, set 80 and click <span class="ui">Apply</span>. The rest of the line moves up to meet it.</p></dd>
 </dl>
 
@@ -328,8 +328,8 @@
   <dd>How far up or down, typed in the box or set with the slider beside it. A semitone is the step from one piano key to the next, so 12 is one octave higher, -12 one octave lower, and 0 changes nothing. Half steps are allowed. The slider goes from -12 to 12; the box takes -24 to 24.
     <p class="example"><b>Example:</b> a voice at -3 sounds like a larger person, at +4 like a smaller or younger one, at +12 like a cartoon mouse. To get three different footsteps out of one, save it at -2, 0 and +2.</p></dd>
 
-  <dt data-for="btn-pitch">Apply</dt>
-  <dd>Changes the pitch by the semitones set. The box then goes back to 0. This is the slowest tool in the app: on a sound of a minute the page can stand still for many seconds while it works.
+  <dt data-for="btn-pitch-preview btn-pitch">Preview, Apply</dt>
+  <dd><span class="ui">Preview</span> plays what the selection would sound like at the pitch set, without changing anything; <span class="ui">Apply</span> changes the pitch by the semitones set, and the box then goes back to 0. This is the slowest tool in the app, a few seconds for a minute of sound: the status line says how far it has got, and <span class="ui">Cancel</span> or Escape stops it with nothing changed.
     <p class="example"><b>Example:</b> a coin sound used for both small and large rewards: select nothing, set 5, click <span class="ui">Apply</span>, and export the brighter one as the small reward.</p></dd>
 </dl>
 
@@ -553,7 +553,7 @@
     <p class="example"><b>Example:</b> a tune that goes backwards. Draw a few notes in a synth. Press <kbd>Ctrl</kbd>+<kbd>A</kbd> to choose all of them (only the last one is chosen when you have drawn it), <kbd>Ctrl</kbd>+<kbd>M</kbd>, and <kbd>F4</kbd> for Sound. Tick <span class="ui">Reverse</span>, and press <kbd>Space</kbd>. Press <kbd>F3</kbd>, and click a key further to the right to put in a note that plays it higher and faster.</p></dd>
 
   <dt data-for="btn-stop-job">Cancel</dt>
-  <dd>Down to the right while something is made, or loaded with its sounds, as <kbd>Escape</kbd>: it stops, and nothing is changed. In Mix, the Render button does it.</dd>
+  <dd>Down to the right while something is made (also <span class="ui">Length</span> and <span class="ui">Pitch</span> in Edit), or loaded with its sounds, as <kbd>Escape</kbd>: it stops, and nothing is changed. In Mix, the Render button does it.</dd>
 
   <dt data-for="btn-merge btn-merge-tracks btn-merge-cancel">Merge tracks, Merge, Cancel</dt>
   <dd>The button with the arrows that meet opens a box. Tick the tracks, and click <span class="ui">Merge</span>. They become one track, which plays one sound for each pattern. Patterns where they are the same share one. Each sound has its own key. Tracks that are silent now, because of mute or solo, are heard in it too, and the box says so.

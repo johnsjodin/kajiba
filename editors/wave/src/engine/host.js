@@ -1,5 +1,5 @@
-// What the page uses to play and render songs: starts the engine's AudioWorklet (live) and Worker (Render)
-// and talks to them. The sound itself is all in the engine's files. Not loaded in node.
+// What the page uses to play and render songs: starts the engine's AudioWorklet (live) and Worker (Render, and
+// Edit's long changes) and talks to them. The sound itself is all in the engine's files. Not loaded in node.
 /* global EngineFiles, EngineScore, EngineSong, EngineRecorded, AudioContext, AudioWorkletNode */
 (function (root) {
   'use strict';
@@ -207,5 +207,28 @@
     return { done, stop };
   }
 
-  root.EngineHost = { Live, render, RATE };
+  // One of Edit's long changes (Pitch and Length: a function of dsp.js, which render-worker.js names) on the same thread
+  // as Render, so that the page does not stand still. `args` are all it takes before its progress, and the channels in
+  // them are handed over (they cannot be used here afterwards). Gives { done, stop }, as render() does: `done` is a
+  // promise of the channels.
+  function change(name, args, onProgress = () => {}) {
+    const worker = new Worker(HERE + 'render-worker.js');
+    let stop;
+    const done = new Promise((resolve, reject) => {
+      const end = (fn, value) => { worker.terminate(); fn(value); };
+      stop = () => end(reject, new DOMException('It was stopped.', 'AbortError'));
+      worker.onerror = (ev) => end(reject, new Error(ev.message || 'It failed.'));
+      worker.onmessageerror = () => end(reject, new Error('It failed.'));
+      worker.onmessage = ({ data }) => {
+        if (data.error) end(reject, new Error(data.error));
+        else if (data.chs) end(resolve, data.chs);
+        else onProgress(data.progress);
+      };
+    });
+    const given = new Set(args.flatMap((arg) => (Array.isArray(arg) ? arg.map((ch) => ch.buffer) : [])));
+    worker.postMessage({ change: { name, args } }, [...given]);
+    return { done, stop };
+  }
+
+  root.EngineHost = { Live, render, change, RATE };
 })(globalThis);

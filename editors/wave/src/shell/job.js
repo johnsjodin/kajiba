@@ -46,6 +46,23 @@
 
   const isWorking = () => !!job;
 
+  // One of Edit's long changes on the Worker (EngineHost.change), as the job that is going on: Cancel and Escape stop it, and
+  // the status line says how far it has got. Gives a promise of the channels, which fails with an AbortError when it was
+  // stopped. What calls it keeps everything else as it is meanwhile (state.busy).
+  function away(label, name, args) {
+    const mine = { stop: () => {}, stopped: false };
+    job = mine;
+    const { done, stop } = EngineHost.change(name, args, (part) => {
+      if (job === mine) setStatus(label + ': ' + Math.round(part * 100) + ' %. Press Cancel or Escape to stop.');
+    });
+    mine.stop = stop;
+    App.updateUi();
+    return done.finally(() => {
+      if (job === mine) job = null;
+      App.updateUi();
+    });
+  }
+
   // Something else that takes a while and can be stopped, but leaves everything else as it is. check() throws when it has
   // been, and end() is when it is done.
   let task = null;
@@ -72,5 +89,5 @@
 
   $('btn-stop-job').addEventListener('click', stopJob);
 
-  Object.assign(App, { runJob, beginTask, isWorking, canStop, stopJob });
+  Object.assign(App, { runJob, away, beginTask, isWorking, canStop, stopJob });
 })();

@@ -56,7 +56,9 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
     statusraden, menyerna, det alla använder (`showItems` gör rader en gång och ändrar dem sedan, så att inget
     flyttar sig). `src/shell/modes.js`: lägena. `src/shell/rows.js`: listornas rader (val, pilar, drag).
     `src/shell/pick.js`: en knapp med en lista att lägga till från (**aldrig en `<select>` som lägger till något direkt**: där väljer varje pil). En `<select>` som ersätter (spåret, Shape) går, när pilarna blir ett ångra-steg.
-    `src/shell/job.js`: ett jobb med framsteg och avbrott (`runJob`, för Render, Make sample och Merge). `src/shell/projects.js`: spara och öppna projekt.
+    `src/shell/job.js`: ett jobb med framsteg och avbrott (`runJob`, för Render, Make sample och Merge; `away`, för Edits Length och Pitch,
+    som räknas i Workern med `EngineHost.change` så att sidan inte står still). `edit()` och `preview()` tar då en `fn` som ger ett löfte, och
+    kanalerna som skickas dit lämnas över: skicka en kopia (`DSP.crop`). `src/shell/projects.js`: spara och öppna projekt.
   - `src/edit/`: Edit. `doc.js` (ljudet, historiken, hur en ändring görs), `screen.js` (vågformen, vyn, musen),
     `player.js` (uppspelning, Preview), `files.js` (öppna, exportera), `controls.js` (`updateUi`), `tools.js`
     (verktygen), `split.js`, `tabs.js` (ljudens flikar, Duplicate).

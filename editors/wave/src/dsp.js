@@ -58,39 +58,61 @@
     return p;
   }
 
+  // How often a long change says how far it has got, in samples or frames.
+  const EVERY = 32768;
+  // How much of the time of a pitch shift its stretch takes; the resampling takes the rest (62 to 79 %, measured 2026-12-06).
+  const STRETCH_SHARE = 0.75;
+
   // Windowed-sinc resampling of one channel to outLen samples. Changes length
   // and pitch together (like changing tape speed). Low-passes when shortening.
-  function resampleChannel(x, outLen) {
+  // `part(done)` is told how far it has got, from 0 to 1, now and then.
+  function resampleChannel(x, outLen, part) {
     const n = x.length;
     const out = new Float32Array(Math.max(0, outLen));
     if (!n || outLen <= 0) return out;
     const step = n / outLen;
     const fc = Math.min(1, 1 / step);
     const half = 8 / fc;
+    // The sine of the sinc and the cosine of the window go from tap to tap by turning them, since each tap is one
+    // sample further: two of them for each output sample instead of two for each tap (each took most of the time:
+    // a minute of stereo made 50 % longer stood the page still for 9 seconds, 2026-12-06).
+    const turnA = Math.PI * fc, turnB = Math.PI / half;
+    const sinA = Math.sin(turnA), cosA = Math.cos(turnA), sinB = Math.sin(turnB), cosB = Math.cos(turnB);
     for (let j = 0; j < outLen; j++) {
       const t = j * step;
       const i0 = Math.max(0, Math.ceil(t - half));
       const i1 = Math.min(n - 1, Math.floor(t + half));
       let acc = 0;
       let wsum = 0;
+      let s = Math.sin(turnA * (i0 - t)), c = Math.cos(turnA * (i0 - t));
+      let ws = Math.sin(turnB * (i0 - t)), wc = Math.cos(turnB * (i0 - t));
       for (let i = i0; i <= i1; i++) {
-        const d = i - t;
-        const a = Math.PI * d * fc;
-        const sinc = a === 0 ? 1 : Math.sin(a) / a;
-        const k = sinc * (0.5 + 0.5 * Math.cos((Math.PI * d) / half));
+        const a = Math.PI * (i - t) * fc;
+        // (Near 0 the sine is worked out, since what is turned is a little off, and a is small.)
+        const sinc = a === 0 ? 1 : Math.abs(a) < 1e-3 ? Math.sin(a) / a : s / a;
+        const k = sinc * (0.5 + 0.5 * wc);
         acc += k * x[i];
         wsum += k;
+        const s2 = s * cosA + c * sinA;
+        c = c * cosA - s * sinA;
+        s = s2;
+        const w2 = ws * cosB + wc * sinB;
+        wc = wc * cosB - ws * sinB;
+        ws = w2;
       }
       out[j] = Math.abs(wsum) > 1e-6 ? acc / wsum : 0;
+      if (part && j % EVERY === 0) part(j / outLen);
     }
     return out;
   }
 
-  const resample = (chs, outLen) => chs.map((ch) => resampleChannel(ch, outLen));
+  // `progress(done)`, if it is given, is told how far it has got, from 0 to 1, now and then.
+  const resample = (chs, outLen, progress) => chs.map((ch, c) => resampleChannel(ch, outLen, progress && ((done) => progress((c + done) / chs.length))));
 
   // WSOLA time stretch: changes length by `factor`, keeps pitch. Frame offsets
   // are chosen on the mono mix and shared by all channels to keep stereo phase.
-  function stretch(chs, factor, sampleRate) {
+  // `progress`, if it is given, is told how far it has got, as resample's is.
+  function stretch(chs, factor, sampleRate, progress) {
     const n = chs[0].length;
     if (!n) return empty(chs);
     const outLen = Math.max(1, Math.round(n * factor));
@@ -168,6 +190,7 @@
       }
       for (let i = 0; i < N; i++) wacc[o + i] += win[i];
       prev = start;
+      if (progress && k % 64 === 0) progress(k / frames); // (a frame is 20 ms of what it makes)
     }
 
     return acc.map((a) => {
@@ -181,10 +204,13 @@
   }
 
   // Shift pitch by semitones, keeping length: stretch, then resample back.
-  function pitchShift(chs, semitones, sampleRate) {
+  // `progress`, if it is given, is told how far it has got, as resample's is.
+  function pitchShift(chs, semitones, sampleRate, progress) {
     const n = chs[0].length;
     if (!n || !semitones) return chs.map((ch) => ch.slice());
-    return resample(stretch(chs, Math.pow(2, semitones / 12), sampleRate), n);
+    const first = STRETCH_SHARE;
+    const stretched = stretch(chs, Math.pow(2, semitones / 12), sampleRate, progress && ((done) => progress(done * first)));
+    return resample(stretched, n, progress && ((done) => progress(first + done * (1 - first))));
   }
 
   // Bytes held by the channel arrays in `lists` (each a list of channels, such
