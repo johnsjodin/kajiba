@@ -5,7 +5,7 @@
 
   const App = WaveApp;
   const {
-    $, keys, state, setStatus, closeMenus, len, range, setDoc, edit, editRange, zoomFit, playSound, preview,
+    $, keys, state, setStatus, leaveMenu, len, range, setDoc, edit, editRange, zoomFit, playSound, preview,
     chooseSounds, loadMix, updateUi,
   } = App;
 
@@ -203,9 +203,9 @@
     editRange('Seamless loop', (seg) => FX.seamlessLoop(seg, fade), (s, e, n) => WavePoints.removed(s + n, e));
   });
 
-  // The channels are the whole file's, so these never work on the selection alone.
+  // The channels are the whole file's, so these never work on the selection alone. They are menu commands: the menu bar
+  // closes the menu after them and leaves the focus to leaveMenu (closing it here put the focus on the heading first).
   function channels(label, fn) {
-    closeMenus();
     edit(label, () => ({ chs: fn(state.doc.chs) }));
   }
 
@@ -343,12 +343,16 @@
     }
   });
 
+  // Done in the Generate menu: it is closed as any menu one is done with, so that Space plays what was made (UX review
+  // 2026-12-06 (2), L2: the focus was left on the heading, and Space opened the menu again).
+  const doneGenerating = () => { if ($('menu-generate').open) leaveMenu($('menu-generate')); };
+
   $('btn-generate-new').addEventListener('click', () => {
     if (state.busy) return;
     const sr = state.doc ? state.doc.sr : NEW_RATE;
     const sound = generated(sr, 0);
     if (!sound) return;
-    closeMenus();
+    doneGenerating();
     try {
       setDoc([sound], sr, 'generated.wav');
       setStatus('Made a new sound: ' + genLabel() + ', ' + (sound.length / sr).toFixed(2) + ' s.');
@@ -361,7 +365,7 @@
     if (state.busy || !state.doc) return;
     const sound = generated(state.doc.sr, len());
     if (!sound) return;
-    closeMenus();
+    doneGenerating();
     const at = state.sel ? state.sel.s : state.cursor;
     edit('Insert ' + genLabel(), () => {
       const segs = state.doc.chs.map(() => sound.slice());

@@ -13,10 +13,11 @@ test('the menu bar: Alt and a letter, arrows, Escape, commands', async (t) => {
   const { app, page, errors, close } = await launch();
   t.after(close);
 
-  for (const [editor, firstFile, next] of [
-    ['cut', 'btn-open', 'btn-help'],
-    ['bloom', 'btn-file-open', 'menu-image'],
-    ['wave', 'btn-open', 'menu-generate'],
+  // Where Escape leaves the focus: on the menu's heading, or (Wave, which takes "menuleave") where it was before the menu.
+  for (const [editor, firstFile, next, escapeTo] of [
+    ['cut', 'btn-open', 'btn-help', 'heading'],
+    ['bloom', 'btn-file-open', 'menu-image', 'heading'],
+    ['wave', 'btn-open', 'menu-generate', 'before'],
   ]) {
     await t.test(editor, async () => {
       await page.goto('kajiba://app/editors/' + editor + '/index.html');
@@ -44,7 +45,8 @@ test('the menu bar: Alt and a letter, arrows, Escape, commands', async (t) => {
       assert.equal(await page.evaluate(() => document.activeElement.closest('#menu-edit') !== null), true, 'the focus in Edit');
       await page.keyboard.press('Escape');
       assert.deepEqual(await open(page), [], 'Escape closes it');
-      assert.equal(await page.evaluate(() => document.activeElement.closest('#menu-edit') !== null), true, 'the focus back on its heading');
+      if (escapeTo === 'heading') assert.equal(await page.evaluate(() => document.activeElement.closest('#menu-edit') !== null), true, 'the focus back on its heading');
+      else assert.equal(await page.evaluate(() => document.activeElement === document.body), true, 'the focus back where it was: the page');
 
       await page.keyboard.press('Alt+e');
       assert.deepEqual(await open(page), ['menu-edit']);

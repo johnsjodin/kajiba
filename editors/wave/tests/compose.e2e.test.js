@@ -759,6 +759,11 @@ test('Compose in the real app', async (t) => {
     const ring = () => page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle);
     assert.deepEqual([(await now()).focus, await ring()], ['btn-open', 'solid']);
     await page.keyboard.press('Escape');
+    // A menu of commands too: the menu bar's Escape put it on the heading (UX review 2026-12-06, second round, L1).
+    assert.equal((await now()).focus, was, 'File and Escape');
+    await page.keyboard.press('Space');
+    assert.equal((await now()).playing, true, 'Space plays after File and Escape');
+    await page.keyboard.press('Space');
     for (const end of ['Enter', 'Escape']) {
       await page.click('#menu-pattern > summary');
       await page.waitForFunction(() => document.activeElement.id === 'pattern-name');

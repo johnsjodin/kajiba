@@ -53,10 +53,10 @@
     if (el) el.focus({ preventScroll: true });
   }
 
-  // Closes a menu one is done with. In Compose the focus goes to the grid when the mouse opened it: Space then plays. In
-  // Compose, Sound and Mix Space plays then too, also after Alt and the menu's letter: the focus goes to where it was, unless
-  // that was in the menus (UX review 2026-12-06, L4: in Compose it went to the heading, and Space opened the menu again). It
-  // goes to the heading in Edit, and when Tab came to it.
+  // Closes a menu one is done with, in every mode alike: Space plays afterwards. The focus goes back to where it was before
+  // Alt and the menu's letter; when the mouse opened it, to the grid in Compose and to the page elsewhere; to the heading only
+  // when Tab came to it. (UX review 2026-12-06, L4: in Compose it went to the heading, and Space opened the menu again; in the
+  // second round the same after Escape or a command in File, Edit, Channels and Generate, which the menu bar leaves here.)
   let menuByMouse = false;
   document.addEventListener('toggle', (ev) => { if (MENUS.includes(ev.target.id) && ev.target.open) menuByMouse = byMouse; }, true);
   // What had the keyboard before it came to the menus, and whether it came to a heading (with Tab, and not with Alt).
@@ -68,13 +68,18 @@
     closeMenus();
     if (menuByMouse && state.mode === 'compose') {
       $('grid').focus();
-    } else if (state.mode === 'edit' || (!menuByMouse && entered.isHeading)) {
+    } else if (!menuByMouse && entered.isHeading) {
       menu.firstElementChild.focus();
     } else {
       document.activeElement.blur();
       if (!menuByMouse && entered.from) entered.from.focus();
     }
   }
+  // Escape on a heading or a command, and a command that was used, come here from the menu bar.
+  document.addEventListener('menuleave', (ev) => {
+    ev.preventDefault();
+    leaveMenu(ev.target);
+  });
 
   for (const mode of MODES) $('mode-' + mode).addEventListener('click', () => setMode(mode));
 
