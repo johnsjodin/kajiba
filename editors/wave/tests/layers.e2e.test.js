@@ -1,6 +1,7 @@
 'use strict';
 // A sampler's layers in Sound, in the real app: the row of buttons above its sounds, Add layer, Delete layer and Up to, the
-// strength the piano plays, and SFZ instruments with layers. The rules are tested in layers.test.js and the readers' tests.
+// strength the piano plays, and SFZ instruments with layers; then a drum's, which have one sound each. The rules are tested in
+// layers.test.js, drum-layers.test.js and the readers' tests.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -116,18 +117,22 @@ test('a sampler\'s layers in Sound', async (t) => {
     assert.deepEqual([(await layers()).map(([to]) => to), await upTo()], [[0.6, 1], ['60', false]]);
   });
 
-  await t.test('the piano plays as hard as the chosen layer goes, and a usual note where that plays it', async () => {
-    await page.evaluate(async () => {
-      const { live } = window.WaveApp, real = live.noteOn.bind(live);
+  // The keys and strengths the letters play: [[key, strength]]. The engine is listened to once, however many tests use it.
+  const play = async (code = 'KeyZ') => {
+    await page.evaluate(() => {
+      const { live } = window.WaveApp;
       window.played = [];
-      live.noteOn = (track, id, key, strength) => { window.played.push([key, strength]); return real(track, id, key, strength); };
+      if (live.noteOn.heard) return;
+      const real = live.noteOn.bind(live);
+      live.noteOn = Object.assign((track, id, key, strength) => { window.played.push([key, strength]); return real(track, id, key, strength); }, { heard: true });
     });
-    const play = async () => {
-      await page.keyboard.down('KeyZ');
-      await page.waitForFunction(() => window.played.length);
-      await page.keyboard.up('KeyZ');
-      return page.evaluate(() => window.played.splice(0));
-    };
+    await page.keyboard.down(code);
+    await page.waitForFunction(() => window.played.length);
+    await page.keyboard.up(code);
+    return page.evaluate(() => window.played.splice(0));
+  };
+
+  await t.test('the piano plays as hard as the chosen layer goes, and a usual note where that plays it', async () => {
     await page.click('#instrument .layer >> text=Soft'); // (not in Up to, where Z would choose)
     assert.equal((await at()).layer, 0);
     assert.deepEqual(await play(), [[60, 0.6]], 'Soft goes up to 60 %');
@@ -266,6 +271,79 @@ test('a sampler\'s layers in Sound', async (t) => {
       return b.left >= box.left - 1 && b.right <= box.right + 1;
     }, before.id + 1);
     assert.deepEqual([(await at()).zone, next], [before.id + 1, true]);
+  });
+
+  // A drum's layers have the same row, above its one sound (WORDS in sound/source.js).
+  const padButtons = () => drawn(() => [...document.querySelectorAll('.layer')].filter((el) => el.checkVisibility()).map((el) => (el.getAttribute('aria-pressed') === 'true' ? '*' : '') + el.textContent));
+  const padLayers = () => page.evaluate(() => {
+    const { WaveApp: App, WaveParts } = window;
+    return WaveParts.layersAt(App.track(), App.pad().id).map(({ to, clip }) => [to, App.soundById(clip.sound).name, clip.reverse]);
+  });
+  const padSound = async () => { await now(); return page.inputValue('#pad-sound'); };
+  const padTitle = (name) => drawn((called) => [...document.querySelectorAll('.layer')].find((el) => el.textContent === called).title, name);
+  let soft, hard;
+  const tooLarge = () => drawn(() => [...document.querySelectorAll('#modebar, #instrument, #pads, #cards, .band, .card, .card-body, .card-body > *, .layer-row > *')]
+    .filter((el) => el.checkVisibility() && !el.matches('.zones, .wave-box, .layers') && (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1) && !(el instanceof SVGElement) && getComputedStyle(el).display !== 'inline')
+    .map((el) => `${el.id || el.className}: ${el.scrollWidth} x ${el.scrollHeight} in ${el.clientWidth} x ${el.clientHeight}`));
+
+  await t.test('a drum that plays a sound has one layer, and Add layer splits it: the new one, for harder hits, has the same sound', async () => {
+    await open('drums');
+    soft = await sound('Soft snare.wav');
+    hard = await sound('Hard snare.wav');
+    await page.click('#pad-list .pick >> nth=1');
+    await page.click('#set-pad-source >> text=Sound');
+    await page.selectOption('#pad-sound', String(soft));
+    assert.deepEqual([await padButtons(), await upTo(), await why()], [['*Every strength'], ['100', true], ['The one layer goes up to 100 %. Add layer splits it by strength', 'A drum has at least one layer']]);
+    assert.deepEqual(await tooLarge(), []);
+    await page.click('#layer-add');
+    const s = await now();
+    assert.equal(s.status, 'Added a layer for hits from 50 to 100 % strength. Choose its sound');
+    assert.deepEqual([await padButtons(), s.at.layer, await padSound()], [['Soft', '*Hard'], 1, String(soft)]);
+    await page.selectOption('#pad-sound', String(hard));
+    assert.deepEqual(await padLayers(), [[0.5, 'Soft snare.wav', false], [1, 'Hard snare.wav', false]]);
+    assert.deepEqual(await tooLarge(), [], 'the row fits in the card');
+  });
+
+  await t.test('a drum\'s layer button shows its sound, Reverse is that layer\'s, and Up to moves where it ends', async () => {
+    await page.click('.layer >> text=Soft');
+    assert.deepEqual([await padButtons(), await padSound(), await padTitle('Soft')], [['*Soft', 'Hard'], String(soft), 'Soft: hits from 0 to 50 % strength play its sound']);
+    await page.click('.layer >> text=Hard');
+    assert.equal(await padSound(), String(hard));
+    await page.click('.layer >> text=Soft');
+    await page.check('#set-clip-clip-reverse');
+    assert.deepEqual((await padLayers()).map(([, , reverse]) => reverse), [true, false]);
+    await page.selectOption('#layer-to', '60');
+    const s = await now();
+    assert.deepEqual([(await padLayers()).map(([to]) => to), s.status], [[0.6, 1], 'Soft plays hits from 0 to 60 % now, and Hard from 60 to 100 %']);
+  });
+
+  await t.test('the key of the chosen drum plays as hard as its chosen layer goes, and the other drums as a usual hit', async () => {
+    await page.click('.layer >> text=Soft');
+    assert.deepEqual([await play('KeyS'), await play('KeyZ')], [[[1, 0.6]], [[0, 0.8]]], 'Soft goes up to 60 %, and Z is another drum');
+    await page.click('.layer >> text=Hard');
+    assert.deepEqual(await play('KeyS'), [[1, 0.8]], 'a usual hit plays Hard');
+  });
+
+  await t.test('many layers of a drum roll in their row, the card has room, and Delete layer gives its strengths to the one beside it', async () => {
+    for (let i = 0; i < 3; i++) await page.click('#layer-add');
+    assert.deepEqual([(await padButtons()).length, await tooLarge()], [5, []]);
+    for (let i = 0; i < 3; i++) await page.click('#layer-remove');
+    await page.click('.layer >> text=Soft');
+    await page.click('#layer-remove');
+    const s = await now();
+    assert.deepEqual([s.status, await padButtons(), await padLayers()], ['Deleted Soft. The layer above plays its strengths now, and its sound is still in the project', ['*Every strength'], [[1, 'Hard snare.wav', false]]]);
+    await page.keyboard.press('Control+z');
+    assert.deepEqual(await padButtons(), ['*Soft', 'Hard']);
+  });
+
+  await t.test('a calculated drum shows no layers and keeps them while it is, and another drum has its own', async () => {
+    await page.click('#set-pad-source >> text=Synth');
+    assert.deepEqual(await padButtons(), []);
+    await page.click('#set-pad-source >> text=Sound');
+    assert.deepEqual(await padButtons(), ['*Soft', 'Hard'], 'they are kept while it is calculated');
+    await page.click('#pad-list .pick >> nth=2');
+    await page.click('#set-pad-source >> text=Sound');
+    assert.deepEqual([await padButtons(), await tooLarge()], [['*Every strength'], []]);
   });
 
   await t.test('no page reported an error', () => {
