@@ -413,9 +413,15 @@
   // One of the font's instruments as a preset for a sampler, whose sounds are numbered from 1, and the sounds: { instrument,
   // sounds: [{ name, rate, length (samples), sides: where they start (samples in the file), one or two, and in a drum kit's
   // `loop`: [start, end], when it goes round and is played out to its length }] }.
+  // Parts that play the same recording, as Wave keeps it: from the same places in the file, at the same rate, and going round at the
+  // same place (soundList() numbers a sound by them).
+  const sameRecording = (a, b) => a.length === b.length && a.every((part, i) => part.start === b[i].start && part.end === b[i].end && part.sample.rate === b[i].sample.rate && String(part.loop) === String(b[i].loop));
+  // In a sampler, parts play the same when they play the same recording at the same pitch and level: the rest of a sampler (its
+  // filter, envelopes and pan) is the same for all its zones, so parts that differ only in that are one zone, and one layer (UX
+  // review 2026-12-07-4, M3).
   const IN_A_SOUNDFONT = {
     play: (there, key, velocity) => { const played = playedBy(there, key, false, velocity); return played.length ? played : null; },
-    same: (a, b) => a.length === b.length && a.every((part, i) => part === b[i]),
+    same: (a, b) => sameRecording(a, b) && ['root', 'cents', 'scale', 'loudness'].every((what) => a[0][what] === b[0][what]),
     even: (played) => played[0].scale === 100,
   };
 
@@ -533,7 +539,7 @@
     for (const velocity of velocities) {
       work(there.length);
       const played = playedBy(there, key, true, velocity), last = found[found.length - 1];
-      if (last && IN_A_SOUNDFONT.same(played, last.played)) continue;
+      if (last && sameRecording(played, last.played)) continue; // a drum's layer keeps only its recording: the rest is a usual hit's (M3)
       if (last) last.top = velocity - 1;
       found.push({ top: 127, played });
     }
