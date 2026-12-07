@@ -12,7 +12,7 @@
 
   const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
   const { patternOf, trackOf, patternTicks, notesOf, isDrums, padsOf } = need('WaveSong', './song.js');
-  const { layersOf, zonesIn, layerFor } = need('WaveParts', './parts.js');
+  const { layersAt, zonesIn, layerFor } = need('WaveParts', './parts.js');
   const { reach, USUAL } = need('WaveNotes', './notes.js');
   const { firstFor } = need('WaveTyping', './typing.js');
   const { targetOf, playedOf } = need('WaveAutomation', './automation.js');
@@ -55,9 +55,9 @@
     if (!kept || next.firstPad >= pads) next.firstPad = 0;
     // A drum that is chosen can be played with the keys.
     if (next.kit && 'key' in change && !('firstPad' in change)) next.firstPad = firstFor(next.key, next.firstPad, pads);
-    // In another track, the layer that a note plays as it is drawn, and its first sound.
-    const track = trackOf(song, next.track), same = next.track === at.track;
-    next.layer = clamp(same || 'layer' in change ? next.layer : layerFor(track, USUAL), 0, Math.max(0, layersOf(track).length - 1));
+    // In another track, or at another drum, the layer that a note plays as it is drawn, and its first sound.
+    const track = trackOf(song, next.track), pad = next.kit ? padsOf(track)[next.key].id : null, same = next.track === at.track && (!next.kit || next.key === at.key);
+    next.layer = clamp(same || 'layer' in change ? next.layer : layerFor(track, USUAL, pad), 0, Math.max(0, layersAt(track, pad).length - 1));
     next.zone = clamp((same && next.layer === at.layer) || 'zone' in change ? next.zone : 0, 0, Math.max(0, zonesIn(track, next.layer).length - 1));
     const moved = next.pattern !== at.pattern || next.track !== at.track, count = notesOf(song, next.pattern, next.track).length;
     if (moved && !('chosen' in change)) next.chosen = [];

@@ -122,7 +122,7 @@
     if (key === null) return;
     const tick = take ? heardTick() : null;
     if (take && WaveTransport.isRecorded(-countingIn(tick), quantum())) take.down.set(place, { key, tick, frame: heardFrame() });
-    noteOn(place, key, take ? WaveNotes.USUAL : App.handStrength()); // a note that is recorded is heard as strong as it is kept
+    noteOn(place, key, take ? WaveNotes.USUAL : App.handStrength(key)); // a note that is recorded is heard as strong as it is kept
   }
 
   function keyUp(code) {

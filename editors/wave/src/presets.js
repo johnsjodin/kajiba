@@ -7,15 +7,16 @@
   const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
   const { BUILT_IN } = need('WaveFactory', './factory.js');
   const { MOST, own, listOf } = need('EngineSong', './engine/song.js');
-  const { text, trackOf, changeTrack, padsOf, roomForPads, newId, readInstrument, readEffects, isLayered } = need('WaveSong', './song.js');
-  const { layersOf, zonesOf, withLayers, everyZone, roomForZones, soundsOf } = need('WaveParts', './parts.js');
+  const { text, trackOf, changeTrack, padsOf, clipsOf, roomForPads, newId, readInstrument, readEffects, isLayered, hasLayeredDrums } = need('WaveSong', './song.js');
+  const { layersOf, zonesOf, withLayers, everyZone, everyPadLayer, roomForZones, soundsOf } = need('WaveParts', './parts.js');
   const { pruned } = need('WaveAutomation', './automation.js');
   const { taken } = need('WaveEffects', './effects.js');
   const { DRUMS } = need('WaveSoundFont', './soundfont.js');
   const { kindOf, heightOf } = need('WaveKit', './kit.js');
 
-  // Versions: 2 a sampler with layers of strength (engine/sampler.js), of which an older Wave would play none.
-  const FORMAT = 'kajiba-wave-preset', VERSION = 2;
+  // Versions: 2 a sampler with layers of strength (engine/sampler.js), of which an older Wave would play none; 3 a kit whose drums
+  // have them (engine/drums.js), which it would play as silent.
+  const FORMAT = 'kajiba-wave-preset', VERSION = 3;
   const MINE = 'Mine';
   // What a track remembers of its preset. (For one in a SoundFont: what tells its file from others, and which it is there.)
   const ofWave = (name) => 'wave:' + name, ofMine = (name) => 'mine:' + name, ofFont = (print, index) => 'font:' + index + ':' + print;
@@ -64,19 +65,19 @@
   function saved(track) {
     const sounds = soundsOf(track), numbered = (id) => (id ? sounds.indexOf(id) + 1 : 0);
     const { kind, effects } = track;
-    return { data: { format: FORMAT, version: isLayered(track) ? 2 : 1, kind, instrument: looked(kind, withSounds(kind, track.instrument, numbered)), effects }, sounds };
+    return { data: { format: FORMAT, version: hasLayeredDrums(track) ? 3 : isLayered(track) ? 2 : 1, kind, instrument: looked(kind, withSounds(kind, track.instrument, numbered)), effects }, sounds };
   }
 
-  // The instrument with other zones (in every layer) or pads.
-  function changed(kind, instrument, zone, pad) {
+  // The instrument with other zones or drums' sounds, in every layer (`layer` is one of a drum's: { to, clip, moved }, parts.js).
+  function changed(kind, instrument, zone, layer) {
     if (kind === 'sampler') return { ...instrument, ...everyZone({ kind, instrument }, zone).instrument };
-    if (kind === 'drums') return { ...instrument, drums: { ...instrument.drums, pads: instrument.drums.pads.map(pad) } };
+    if (kind === 'drums') return { ...instrument, ...everyPadLayer({ kind, instrument }, layer).instrument };
     return instrument;
   }
   // With other sounds: `give` gives each one's new id.
-  const withSounds = (kind, instrument, give) => changed(kind, instrument, (zone) => ({ ...zone, sound: give(zone.sound) }), (pad) => ({ ...pad, clip: { ...pad.clip, sound: give(pad.clip.sound) } }));
+  const withSounds = (kind, instrument, give) => changed(kind, instrument, (zone) => ({ ...zone, sound: give(zone.sound) }), (layer) => ({ ...layer, clip: { ...layer.clip, sound: give(layer.clip.sound) } }));
   // That an edit has moved its lines is about the project where that was.
-  const looked = (kind, instrument) => changed(kind, instrument, (zone) => ({ ...zone, moved: false }), (pad) => ({ ...pad, moved: false }));
+  const looked = (kind, instrument) => changed(kind, instrument, (zone) => ({ ...zone, moved: false }), (layer) => ({ ...layer, moved: false }));
 
   // What the sounds in a file were called, the first one first.
   const soundNames = (data) => listOf(own(data, 'sounds')).slice(0, MOST.zones + MOST.pads).map((name) => text(name, ''));
@@ -157,7 +158,10 @@
     for (let i = 0; i < places.length && left.length; i++) if (!places[i]) take(i, left[0]);
     const hit = new Set(song.patterns.flatMap((pattern) => listOf(own(pattern.hits, track.id)).map(({ pad }) => pad)));
     const kept = left.filter((pad) => hit.has(pad.id)), fresh = places.filter((pad) => !pad).length;
-    roomForPads(song, drums.pads.length + kept.length - padsOf(track).length);
+    // (The drums that are kept have their layers too: the kit has room for them, beside the preset's.)
+    const clips = clipsOf(drums.pads) + clipsOf(kept);
+    roomForPads(song, drums.pads.length + kept.length - padsOf(track).length, clips - clipsOf(padsOf(track)));
+    if (clips > MOST.zones) throw new Error('A drum kit can have ' + MOST.zones + ' sounds, and with the drums that are kept for their hits it would have ' + clips + '.');
     let nextId = fresh ? newId(song, fresh) : song.nextId;
     const made = [...drums.pads.map((pad, i) => ({ ...pad, id: places[i] || nextId++ })), ...kept];
     const pads = made.length ? made : [padsOf(track)[0]]; // a kit always has one

@@ -70,7 +70,7 @@
     // When the track was itself made of something, the copy has copies of that too, so that all of it can be made again.
     const inner = allWithin(song, track), all1 = [source, ...inner], sum = (count) => all1.reduce((total, one) => total + count(one), 0);
     room(song, all1, sum((one) => zonesOf(one).length) + 1);
-    Song.roomForPads(song, sum((one) => padsOf(one).length));
+    Song.roomForPads(song, sum((one) => padsOf(one).length), sum((one) => Song.clipsOf(padsOf(one))));
     roomForNotes(song, 1 + song.patterns.reduce((total, one) => total + inner.reduce((more, each) => more + listIn(one, each).length, 0), 0));
     if (countOf(song) + sum((one) => one.effects.length) > MOST.allEffects) throw new Error(TOO_MANY.all);
     const made = addHolder(song, song.tracks.indexOf(source) + 1, source.name, ' sample', 'notes', source.mix), id = newId(made.song, all1.length);

@@ -114,7 +114,7 @@
     synth: { 'oscillators.0.on': ['Osc 1', 'Whether this oscillator is heard'], 'oscillators.1.on': ['Osc 2', 'Whether this oscillator is heard'] },
     sampler: { whole: ['Play to the end', 'Each note plays its whole sound once, however short the note is. Then Loop is not used'] },
     zone: { 'loop.on': ['Loop', 'The part between the loop\'s two lines is played again and again while the key is held'], reverse: ['Reverse', 'Plays it backwards'] },
-    pad: { 'clip.reverse': ['Reverse', 'Plays it backwards'] },
+    clip: { 'clip.reverse': ['Reverse', 'Plays it backwards'] },
     track: {
       'instrument.lfo.sync': ['Sync to tempo', 'The LFO goes by the song\'s beats, and not by seconds'],
       'instrument.lfo.restart': ['Start with each note', 'The LFO starts anew with each note, and does not go on with the song'],
@@ -159,13 +159,18 @@
   const elementOf = (group, id) => ['set', group === 'synth' ? 'voice' : group, ...wayOf(id)].join('-');
 
   // Where a group starts in a track (a list of keys), or null when that is not there (any more). `pad` is a pad's
-  // id, and `layer` and `zone` the places of a sampler's layer and of a zone in it (parts.js).
+  // id, and `layer` and `zone` the places of a layer, a sampler's or the pad's, and of a zone in it (parts.js). The group 'clip' is
+  // what has the pad's recorded sound in that layer: the pad itself when it has one layer.
   function baseOf(track, group, { pad = null, layer = 0, zone = 0 } = {}) {
     const { instrument, kind } = track;
     if (group === 'track') return [];
-    if (group === 'pad') {
+    if (group === 'pad' || group === 'clip') {
       const place = kind === 'drums' ? instrument.drums.pads.findIndex((one) => one.id === pad) : -1;
-      return place < 0 ? null : ['instrument', 'drums', 'pads', place];
+      if (place < 0) return null;
+      const base = ['instrument', 'drums', 'pads', place], { layers } = instrument.drums.pads[place];
+      if (group === 'pad') return base;
+      if (layers) return layers[layer] ? [...base, 'layers', layer] : null;
+      return layer === 0 ? base : null;
     }
     if (group === 'zone') {
       const { layers, zones } = kind === 'sampler' ? instrument.sampler : {};

@@ -1,7 +1,7 @@
 // Chop, in Sound: a sound with a beat is cut into slices that become drums of the kit. Its wave has a line where each slice
 // starts and one where the last ends. Below it the slices are played, on the same keys as the kit's drums. The
 // rules are in chop.js. None of it is in the song before the drums are made.
-/* global WaveApp, WaveChop, WaveCurves, WavePacking, WaveSong, WaveTyping, Clock, EngineSong, History */
+/* global WaveApp, WaveChop, WaveCurves, WavePacking, WaveParts, WaveSong, WaveTyping, Clock, EngineSong, History */
 (function () {
   'use strict';
 
@@ -132,7 +132,8 @@
     }
     forgetSteps();
     now.track = at().track;
-    const pad = App.pad(), mine = pad.source === 'sound' ? soundById(pad.clip.sound) : null, { shown, sounds } = state.work;
+    // (Of a drum with layers, the sound of the chosen one.)
+    const pad = App.pad(), layer = WaveParts.padLayerAt(track(), chosen()), mine = pad.source === 'sound' && layer ? soundById(layer.clip.sound) : null, { shown, sounds } = state.work;
     const before = soundById(now.sound);
     if (before && kept && kept.deref() === before.doc) now.doc = before.doc;
     if (!before || before.doc !== now.doc) useSound([mine, shown, ...sounds].find((one) => one && one.doc && sounds.includes(one)) || null);

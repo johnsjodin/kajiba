@@ -49,16 +49,19 @@
     return li;
   }
 
+  // A drum with layers shows the sound that a usual hit plays, and that an edit moved the lines in any of them.
   function showPad(li, one, place) {
-    const [pick] = li.children, [icon, name, from, key] = pick.children, recorded = one.source === 'sound';
-    const sound = recorded ? soundById(one.clip.sound) : null, what = !recorded ? 'Synth' : sound && sound.doc ? sound.name : 'No sound';
+    const [pick] = li.children, [icon, name, from, key] = pick.children, recorded = one.source === 'sound', layers = WaveSong.padLayersOf(one);
+    const { clip } = layers[WaveParts.layerFor(track(), WaveNotes.USUAL, one.id)], moved = layers.some((layer) => layer.moved);
+    const sound = recorded ? soundById(clip.sound) : null, what = !recorded ? 'Synth' : sound && sound.doc ? sound.name : 'No sound';
     icon.className = 'ic ic-' + (recorded ? 'waveform' : 'wave-sine');
     cutName(name, one.name);
     cutName(from, what);
     write(key, state.piano && !App.isChopping() ? WaveTyping.labelOfPad(place, at().firstPad) : ''); // in Chop the letters play its slices
     li.classList.toggle('silent', what === 'No sound');
-    li.classList.toggle('moved', one.moved);
-    titled(pick, one.name + ': ' + what + (one.moved ? '. An edit moved its lines: look at them' : '') + '. Drag it, or press Shift+Up or Shift+Down, to move it');
+    li.classList.toggle('moved', moved);
+    const more = recorded && layers.length > 1 ? ', and ' + (layers.length - 1 === 1 ? 'one more layer' : layers.length - 1 + ' more layers') + ' by strength' : '';
+    titled(pick, one.name + ': ' + what + more + (moved ? '. An edit moved its lines: look at them' : '') + '. Drag it, or press Shift+Up or Shift+Down, to move it');
     choose(li, pick, place === at().key);
   }
 
@@ -89,7 +92,7 @@
     if (key === heard) return;
     heard = key;
     if (key === null) noteOff(MOUSE);
-    else noteOn(MOUSE, key, App.handStrength());
+    else noteOn(MOUSE, key, App.handStrength(key));
   }
 
   // The keys (or drums) that are held, or that the song plays.

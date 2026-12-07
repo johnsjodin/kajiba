@@ -20,13 +20,14 @@
 
   // ---------- a sound in the song ----------
 
-  // For a drum (`pad`) or a sampler's sound (`zone`): what it plays now, or null; and what it plays from now on.
+  // For a drum (`pad`), in its chosen layer, or a sampler's sound (`zone`): what it plays now, or null; and what it plays from now on.
+  const padLayer = () => (pad() ? WaveParts.padLayerAt(track(), chosen()) : null);
   const PARTS = {
     pad: {
-      clip: () => pad() && pad().clip,
-      moved: () => pad().moved,
-      change: (s, where, fn) => WaveSong.changePad(s, where.track, where.pad, (one) => fn(one.clip, (clip) => ({ clip }))),
-      setSound: (s, where, id) => WaveParts.setPadSound(s, where.track, where.pad, id),
+      clip: () => (padLayer() ? padLayer().clip : null),
+      moved: () => padLayer().moved,
+      change: (s, where, fn) => WaveParts.changePadLayer(s, where, (one) => fn(one.clip, (clip) => ({ clip }))),
+      setSound: (s, where, id) => WaveParts.setPadSound(s, where.track, where.pad, id, where.layer),
     },
     zone: {
       clip: () => zones()[at().zone] || null,
@@ -217,8 +218,8 @@
     return all;
   }
 
-  // What a drum has when its source is a recorded sound.
-  const soundSource = (kind, width, height) => row('', picker(kind), wave(kind, width, height, ['start', 'end']), row('setting', tick('pad', 'clip.reverse'), usedBy(kind)), movedNote(kind));
+  // What a drum has when its source is a recorded sound: one in each of its layers.
+  const soundSource = (kind, width, height) => row('', layerParts('pad'), picker(kind), wave(kind, width, height, ['start', 'end']), row('setting', tick('clip', 'clip.reverse'), usedBy(kind)), movedNote(kind));
 
   // ---------- a sampler ----------
 
@@ -226,9 +227,14 @@
   const zones = () => WaveParts.zonesIn(track(), at().layer);
   const keysOf = ({ low, high }) => WaveLanes.nameOf(low) + ' to ' + WaveLanes.nameOf(high);
 
-  // A sampler's layers by strength (parts.js): a note plays the first one that goes up to its strength.
-  const layers = () => WaveParts.layersOf(track());
+  // The layers by strength of a sampler, or of the chosen drum (parts.js): a note plays the first one that goes up to its strength.
+  const layers = () => WaveParts.layersAt(track(), chosen().pad);
   const { strengthsOf } = WaveParts;
+  // What they are called: a sampler's have sounds that notes play, and a drum's one sound each, that hits play.
+  const WORDS = {
+    zone: { owner: 'sampler', note: 'note', notes: 'notes', sounds: 'sounds', are: 'are', them: 'its sounds' },
+    pad: { owner: 'drum', note: 'hit', notes: 'hits', sounds: 'sound', are: 'is', them: 'its sound' },
+  };
   // A list that rolls sideways with the wheel too.
   const rolled = (list) => list.addEventListener('wheel', (ev) => {
     ev.preventDefault();
@@ -250,11 +256,13 @@
   }
   const backSaid = (gone) => (gone === 1 ? 'Undo brings it back (Ctrl+Z)' : 'Undo brings them back (Ctrl+Z)');
 
-  // A button for each layer, the strongest a note in the chosen one can be, and what adds and deletes one.
-  function layerParts() {
-    const list = make('div', 'layers', { title: 'The sampler\'s layers: a soft note and a hard one can play different sounds. Click one to show its sounds' });
+  // A button for each layer, the strongest a note in the chosen one can be, and what adds and deletes one: of a sampler, or of a drum
+  // (`kind` as in PARTS). Only one of them is on the page at a time (cards.js), so they have the same ids.
+  function layerParts(kind = 'zone') {
+    const { owner, note, notes, sounds, are, them } = WORDS[kind], Notes = notes[0].toUpperCase() + notes.slice(1);
+    const list = make('div', 'layers', { title: `The ${owner}'s layers: a soft ${note} and a hard one can play different sounds. Click one to show ${them}` });
     list.setAttribute('role', 'group');
-    list.setAttribute('aria-label', 'The sampler\'s layers');
+    list.setAttribute('aria-label', `The ${owner}'s layers`);
     arrows(list, '.layer');
     rolled(list);
     list.addEventListener('scroll', () => edges(list), { passive: true });
@@ -273,19 +281,19 @@
       const where = chosen();
       tryChange('Layer strength', (s) => WaveParts.setLayerEdge(s, where, 'high', Number(top.value) / 100));
       App.keepSoon();
-      setStatus(WaveParts.edgeSaid(layers(), where.layer));
+      setStatus(WaveParts.edgeSaid(layers(), where.layer, notes));
       App.showCompose();
     });
     // Their icons are a stack with a plus and a minus, so that they are not read as the sounds' plus and bin below them (UX review
     // 2026-12-07-3, L6; John: "Hämta dem").
-    const add = make('button', 'ic-only ic-stack-plus', { id: 'layer-add', type: 'button', textContent: 'Add layer', title: 'Split the chosen layer in two by strength. The new one is for the stronger notes, and starts with the same sounds' });
+    const add = make('button', 'ic-only ic-stack-plus', { id: 'layer-add', type: 'button', textContent: 'Add layer', title: `Split the chosen layer in two by strength. The new one is for the stronger ${notes}, and starts with the same ${sounds}` });
     add.addEventListener('click', () => {
       const where = chosen(), change = {};
       if (changeSong('Add layer', (s) => {
         const made = WaveParts.addLayer(s, where);
         change.layer = made.layer;
         return made.song;
-      }, change)) setStatus('Added a layer for notes from ' + strengthsOf(layers(), change.layer) + ' strength. Choose its sounds');
+      }, change)) setStatus(`Added a layer for ${notes} from ${strengthsOf(layers(), change.layer)} strength. Choose ${them}`);
     });
     const remove = make('button', 'ic-only ic-stack-minus', { id: 'layer-remove', type: 'button', textContent: 'Delete layer' });
     remove.addEventListener('click', () => {
@@ -299,7 +307,7 @@
       if (gone === null) return;
       // The recordings that came with an instrument go with it, when nothing else plays them (M2: it said they stayed).
       setStatus(gone ? `Deleted ${name}, and the ${gone === 1 ? 'recording' : gone + ' recordings'} in it that nothing else played. ${backSaid(gone)}`
-        : `Deleted ${name}. The layer ${where.layer ? 'below' : 'above'} plays its strengths now, and its sounds are still in the project`);
+        : `Deleted ${name}. The layer ${where.layer ? 'below' : 'above'} plays its strengths now, and ${them} ${are} still in the project`);
       // The keyboard goes to the chosen layer when the button has turned itself off (L4).
       if (App.usedMouse()) return;
       App.showNow();
@@ -307,20 +315,21 @@
     });
     onShow(() => {
       const all = layers(), now = at().layer;
-      if (!all[now]) return; // not a sampler
+      if (!all[now]) return; // not a sampler, or no drum
       const hadKeys = list.contains(document.activeElement); // (before a button that had them is taken away)
       App.showItems(list, all.map((layer, id) => ({ id, layer })), make1, (one, { id }) => {
         const name = WaveParts.layerName(all, id);
         write(one, name);
         press(one, id === now);
         one.classList.toggle('chosen', id === now);
-        titled(one, all.length < 2 ? 'Every note plays these sounds, as soft or as hard as it is' : (WaveParts.isNamed(all) ? name + ': notes' : 'Notes') + ' from ' + strengthsOf(all, id) + ' strength play its sounds');
+        titled(one, all.length < 2 ? `Every ${note} plays ${kind === 'pad' ? 'this sound' : 'these sounds'}, as soft or as hard as it is`
+          : (WaveParts.isNamed(all) ? name + ': ' + notes : Notes) + ' from ' + strengthsOf(all, id) + ' strength play ' + them);
       });
       // After an undo that changed the row, the keyboard is on the chosen layer again, not on the one it was on (L4).
       const one = pressed();
       if (hadKeys && document.activeElement !== one) one.focus({ preventScroll: true });
       list.classList.toggle('many', !WaveParts.isNamed(all)); // three at a time (styles.css)
-      reveal(list, [at().track, now, all.length].join());
+      reveal(list, [at().track, chosen().pad, now, all.length].join());
       edges(list);
       const tops = WaveParts.topsFor(all, now);
       for (const option of top.options) option.disabled = !tops || Number(option.value) < tops[0] || Number(option.value) > tops[1];
@@ -328,8 +337,8 @@
       top.disabled = !tops || state.busy;
       // What they do here, and why one is off (L5).
       titled(label, !tops ? (all.length < 2 ? 'The one layer goes up to 100 %. Add layer splits it by strength' : 'The hardest layer always goes up to 100 %. Choose the layer below to change where this one starts')
-        : 'The strongest a note can be and still play this layer. A stronger note plays the layer above');
-      titled(remove, all.length < 2 ? 'A sampler has at least one layer' : 'Delete the chosen layer. The layer ' + (now ? 'below' : 'above') + ' takes its strengths');
+        : `The strongest a ${note} can be and still play this layer. A stronger ${note} plays the layer above`);
+      titled(remove, all.length < 2 ? `A ${owner} has at least one layer` : 'Delete the chosen layer. The layer ' + (now ? 'below' : 'above') + ' takes its strengths');
       add.disabled = state.busy;
       remove.disabled = all.length < 2 || state.busy;
     });

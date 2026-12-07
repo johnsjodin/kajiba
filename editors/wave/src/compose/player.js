@@ -248,15 +248,19 @@
 
   function releaseAll() { for (const id of [...held.keys()]) noteOff(id); }
 
-  // How strong a note played by hand is: in Sound as strong as the chosen layer of a sampler plays (parts.js), so that one hears
-  // the layer one sees, and elsewhere as a note that is drawn.
-  const handStrength = () => (state.mode === 'sound' ? WaveParts.strengthIn(track(), at().layer, WaveNotes.USUAL) : WaveNotes.USUAL);
+  // How strong a note played by hand (on `key`) is: in Sound as strong as the chosen layer of a sampler, or of the chosen drum, plays
+  // (parts.js), so that one hears the layer one sees, and elsewhere, and on the other drums, as a note that is drawn.
+  function handStrength(key) {
+    if (state.mode !== 'sound') return WaveNotes.USUAL;
+    if (!App.isKit()) return WaveParts.strengthIn(track(), at().layer, WaveNotes.USUAL);
+    return key === at().key ? WaveParts.strengthIn(track(), at().layer, WaveNotes.USUAL, App.pad().id) : WaveNotes.USUAL;
+  }
 
   // Plays a key for a moment.
   const TAP = 900, TAP_MS = 200; // its id, between those of the keys and the mouse's
   let tapped = 0;
   function tapKey(key) {
-    noteOn(TAP, key, handStrength());
+    noteOn(TAP, key, handStrength(key));
     clearTimeout(tapped);
     tapped = setTimeout(() => noteOff(TAP), TAP_MS);
   }

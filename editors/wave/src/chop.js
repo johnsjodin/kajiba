@@ -181,6 +181,7 @@
     const pads = Song.padsOf(Song.trackOf(song, track)), list = slices(part), left = MOST.pads - pads.length;
     if (list.length > left) throw new Error('a drum kit can have ' + MOST.pads + ' drums, and there is room for ' + left + ' more in this one. Remove some lines, or use another kit.');
     Song.roomForPads(song, list.length);
+    Song.roomInKit(song, track, list.length); // (its drums may have layers, each with a sound)
     const first = Song.newId(song, list.length), choke = freeChoke(pads), [, longest] = RANGES.pad.envelope.hold;
     // Short names, since the columns in Compose are narrow. The kit's list says which sound it is.
     const had = Math.max(0, ...pads.map(({ name }) => Number((/^Slice (\d{1,3})$/.exec(name) || [0, 0])[1])));

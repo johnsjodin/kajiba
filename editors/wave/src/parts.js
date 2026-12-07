@@ -5,7 +5,7 @@
   'use strict';
 
   const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
-  const { trackOf, changeTrack, padsOf, changePad, fewNames, everyTrack } = need('WaveSong', './song.js');
+  const { trackOf, changeTrack, padsOf, changePad, changePads, padLayersOf, withPadLayers, roomForPads, roomInKit, fewNames, everyTrack } = need('WaveSong', './song.js');
   const { soundOf, MOST, TOO_MANY } = need('EngineSong', './engine/song.js');
   const EngineSampler = need('EngineSampler', './engine/sampler.js');
 
@@ -24,10 +24,27 @@
   const changeZones = (song, { track, layer }, change) => changeLayers(song, track, (layers) => layers.map((one, i) => (i === layer ? { ...one, zones: change(one.zones) } : one)));
   const changeZone = (song, at, change) => changeZones(song, at, (zones) => zones.map((zone, i) => (i === at.zone ? { ...zone, ...change(zone) } : zone)));
 
-  // A pad plays its recorded sound only while that is its source, but it keeps it for when it is again.
+  // A drum's layers are as a sampler's, each with one recorded sound: [{ to, clip, moved }] (song.js). A place among them is `at` =
+  // { track, pad (its id), layer }; with no pad it is among a sampler's.
+  const padIn = (track, id) => padsOf(track).find((pad) => pad.id === id) || null;
+  const layersAt = (track, pad = null) => {
+    const one = pad === null ? null : padIn(track, pad);
+    return one ? padLayersOf(one) : layersOf(track);
+  };
+  function changeLayersAt(song, { track: id, pad = null }, change) {
+    if (pad === null) return changeLayers(song, id, change);
+    return changePads(song, id, (pads) => pads.map((one) => (one.id === pad ? withPadLayers(one, change(padLayersOf(one))) : one)));
+  }
+  // Every layer of every drum of a track, changed, as { instrument }. Another kind of track has none, and its instrument is as it was.
+  const everyPadLayer = (track, change) => ({ instrument: track.kind !== 'drums' ? track.instrument : { ...track.instrument, drums: { ...track.instrument.drums, pads: padsOf(track).map((pad) => withPadLayers(pad, padLayersOf(pad).map(change))) } } });
+  // What the chosen layer of a drum has: { to, clip, moved }, or null. And the song where `change` gives what is new in it.
+  const padLayerAt = (track, { pad = null, layer }) => (pad === null ? null : layersAt(track, pad)[layer] || null);
+  const changePadLayer = (song, at, change) => changeLayersAt(song, at, (layers) => layers.map((one, i) => (i === at.layer ? { ...one, ...change(one) } : one)));
+
+  // A pad plays its recorded sounds only while that is its source, but it keeps them for when it is again.
   const usesOf = (track) => [
     ...zonesOf(track).map((zone) => ({ sound: zone.sound, name: null, plays: true })),
-    ...padsOf(track).map((pad) => ({ pad: pad.id, sound: pad.clip.sound, name: pad.name, plays: pad.source === 'sound' })),
+    ...padsOf(track).flatMap((pad) => padLayersOf(pad).map(({ clip }) => ({ pad: pad.id, sound: clip.sound, name: pad.name, plays: pad.source === 'sound' }))),
   ].filter(({ sound }) => sound > 0);
 
   // The ids of the sounds that are heard, and of all that a song has anything to do with, also those that what others were
@@ -50,7 +67,7 @@
       const fixed = (track) => {
         const { packed, instrument } = track, out = packed ? { ...track, packed: { ...packed, made: packed.made.filter(({ sound }) => !wild.has(sound)) } } : track;
         if (zonesOf(track).length) return { ...out, ...everyZone(out, fix) };
-        return padsOf(track).length ? { ...out, instrument: { ...instrument, drums: { ...instrument.drums, pads: padsOf(track).map((pad) => ({ ...pad, clip: fix(pad.clip) })) } } } : out;
+        return padsOf(track).length ? { ...out, ...everyPadLayer(out, (layer) => ({ ...layer, clip: fix(layer.clip) })) } : out;
       };
       song = { ...song, tracks: song.tracks.map(fixed), hidden: song.hidden.map(fixed) };
     }
@@ -69,7 +86,7 @@
     const all = everyTrack(song), nameOf = (one) => (all.find((track) => track.id === one) || { name: 'another track' }).name;
     return fewNames(all.map((track) => {
       const uses = usesOf(track).filter((use) => use.plays && use.sound === id);
-      const names = uses.filter((use) => use.name).map((use) => use.name);
+      const names = [...new Set(uses.filter((use) => use.name).map((use) => use.name))]; // (a drum that has it in several layers, once)
       return uses.length ? track.name + (track.in ? ' in ' + nameOf(track.in) : names.length ? ' (' + fewNames(names) + ')' : '') : '';
     }).filter(Boolean));
   }
@@ -88,10 +105,11 @@
   }
 
   // What in a track is silent because its sound is not open (or has no file, or has not been chosen): { count, all
-  // (whether that is everything in the track), names (of the drums) }. A sound in zones of several layers counts once.
+  // (whether that is everything in the track), names (of the drums) }. A sound in zones of several layers counts once, and a drum
+  // that is silent in any of its layers once.
   function silentIn(track, sounds) {
     const open = new Set(sounds.filter((sound) => sound.doc).map((sound) => sound.id)), inZones = [...new Set(zonesOf(track).map((zone) => zone.sound))];
-    const pads = padsOf(track).filter((pad) => pad.source === 'sound' && !open.has(pad.clip.sound)), zones = inZones.filter((id) => !open.has(id));
+    const pads = padsOf(track).filter((pad) => pad.source === 'sound' && padLayersOf(pad).some(({ clip }) => !open.has(clip.sound))), zones = inZones.filter((id) => !open.has(id));
     const count = pads.length + zones.length;
     return { count, all: track.kind !== 'synth' && count === padsOf(track).length + inZones.length, names: pads.map((pad) => pad.name) };
   }
@@ -117,15 +135,22 @@
 
   // The zone a note of this key and strength plays in a track, as the engine picks it (engine/sampler.js), or null.
   const zoneFor = (track, key, strength) => zonesIn(track, layerFor(track, strength)).find(({ low, high }) => key >= low && key <= high) || null;
-  // The layer a note of this strength plays. 0 when the track has none.
-  const layerFor = (track, strength) => (track.kind === 'sampler' ? EngineSampler.layerOf(track.instrument.sampler, strength) : 0);
+  // The layer a note of this strength plays, in a sampler or in a drum (its id: `pad`), as the engine picks it (engine/drums.js). 0
+  // when there are none.
+  function layerFor(track, strength, pad = null) {
+    const one = pad === null ? null : padIn(track, pad);
+    return one ? EngineSampler.layerOf(one, strength) : track.kind === 'sampler' ? EngineSampler.layerOf(track.instrument.sampler, strength) : 0;
+  }
 
   // The sounds that a track's notes or hits play: their ids. (Those in other zones, layers or drums are never heard.)
   function playedIn(song, track) {
     const all = (part) => song.patterns.flatMap((pattern) => pattern[part][track.id] || []);
     if (track.kind === 'drums') {
-      const hit = new Set(all('hits').map(({ pad }) => pad));
-      return padsOf(track).filter((pad) => hit.has(pad.id) && pad.source === 'sound').map((pad) => pad.clip.sound);
+      const pads = new Map(padsOf(track).filter((pad) => pad.source === 'sound').map((pad) => [pad.id, pad]));
+      return [...new Set(all('hits').filter(({ pad }) => pads.has(pad)).map(({ pad, strength }) => {
+        const one = pads.get(pad);
+        return padLayersOf(one)[EngineSampler.layerOf(one, strength)].clip.sound;
+      }))];
     }
     return [...new Set(all('notes').map(({ key, strength }) => zoneFor(track, key, strength)).filter(Boolean))].map((zone) => zone.sound);
   }
@@ -135,8 +160,12 @@
     return song.tracks.filter((track) => playedIn(song, track).some((id) => id && !open.has(id))).map((track) => track.name);
   }
 
-  // Another sound in a pad or a zone (or none in a pad: 0). The places in the old one mean nothing in it, so it plays all of it.
-  const setPadSound = (song, track, pad, sound) => changePad(song, track, pad, ({ clip }) => ({ source: 'sound', moved: false, clip: { ...clip, sound, start: 0, end: 0 } }));
+  // Another sound in a layer of a pad or in a zone (or none in a pad: 0). The places in the old one mean nothing in it, so it plays all
+  // of it. A pad plays its recorded sounds from then on.
+  function setPadSound(song, track, pad, sound, layer = 0) {
+    const set = changePadLayer(song, { track, pad, layer }, ({ clip }) => ({ moved: false, clip: { ...clip, sound, start: 0, end: 0 } }));
+    return changePad(set, track, pad, () => ({ source: 'sound' }));
+  }
   const setZoneSound = (song, at, sound) => changeZone(song, at, () => ({ sound, moved: false, start: 0, end: 0, loop: NO_LOOP }));
 
   // ---- zones
@@ -223,37 +252,43 @@
   // The zones of sounds ([{ sound, root }]), spread.
   const zonesFor = (list) => spread(list.map(({ sound, root }) => ({ ...newZone(sound), root })));
 
-  // ---- layers (`at` = { track, layer })
+  // ---- layers, of a sampler or of a drum (`at` = { track, pad, layer }, as above)
 
   // Their edges are whole percents of strength, as Sound lists them, and each plays at least one.
   const STEP = 0.01;
   const { percents } = EngineSampler;
   // The strength a layer starts above: the top of the one below it, or 0 for the lowest.
   const bottomOf = (layers, layer) => (layer ? layers[layer - 1].to : 0);
+  const ownerOf = ({ pad = null }) => (pad === null ? 'sampler' : 'drum');
 
-  // A new layer: the chosen one is split at the middle of its strength, and both halves have its zones. Gives { song, layer },
-  // the upper half, after the one that was chosen (as a new zone comes after).
-  function addLayer(song, { track: id, layer }) {
-    const layers = layersOf(trackOf(song, id)), one = layers[layer], low = bottomOf(layers, layer), half = percents((low + one.to) / 2);
-    if (layers.length >= MOST.layers) throw new Error('A sampler can have ' + MOST.layers + ' layers.');
+  // A new layer: the chosen one is split at the middle of its strength, and both halves have its zones, or a drum's sound. Gives
+  // { song, layer }, the upper half, after the one that was chosen (as a new zone comes after).
+  function addLayer(song, at) {
+    const { track: id, pad = null, layer } = at, layers = layersAt(trackOf(song, id), pad), one = layers[layer], low = bottomOf(layers, layer), half = percents((low + one.to) / 2);
+    if (layers.length >= MOST.layers) throw new Error('A ' + ownerOf(at) + ' can have ' + MOST.layers + ' layers.');
     if (!(half > low && half < one.to)) throw new Error('the chosen layer goes from ' + strengthsOf(layers, layer) + ', too little to split. Choose a wider one, or make it wider with Up to');
-    roomInSampler(song, id, one.zones.length);
-    return { song: changeLayers(song, id, () => [...layers.slice(0, layer), { to: half, zones: one.zones }, ...layers.slice(layer)]), layer: layer + 1 };
+    if (pad === null) roomInSampler(song, id, one.zones.length);
+    else {
+      roomInKit(song, id, 1);
+      roomForPads(song, 0, 1);
+    }
+    return { song: changeLayersAt(song, at, () => [...layers.slice(0, layer), { ...one, to: half }, ...layers.slice(layer)]), layer: layer + 1 };
   }
 
   // Takes a layer away. Its strength goes to the one below it, or, for the lowest, to the one above. Gives { song, layer }, the
   // one that took it.
-  function removeLayer(song, { track: id, layer }) {
-    const layers = layersOf(trackOf(song, id));
-    if (layers.length < 2) throw new Error('a sampler has at least one layer.');
+  function removeLayer(song, at) {
+    const { layer } = at, layers = layersAt(trackOf(song, at.track), at.pad);
+    if (layers.length < 2) throw new Error('a ' + ownerOf(at) + ' has at least one layer.');
     const next = layers.map((one, i) => (i === layer - 1 ? { ...one, to: layers[layer].to } : one)).filter((_, i) => i !== layer);
-    return { song: changeLayers(song, id, () => next), layer: Math.max(0, layer - 1) };
+    return { song: changeLayersAt(song, at, () => next), layer: Math.max(0, layer - 1) };
   }
 
   // Sets the strength where a layer starts or ends (`side` 'low' or 'high', 0 to 1), and the layer that lies against it follows,
   // so that every strength plays one. The lowest starts at 0 and the highest ends at 1.
-  function setLayerEdge(song, { track: id, layer }, side, strength) {
-    return changeLayers(song, id, (layers) => {
+  function setLayerEdge(song, at, side, strength) {
+    const { layer } = at;
+    return changeLayersAt(song, at, (layers) => {
       const edge = side === 'high' ? layer : layer - 1;
       if (edge < 0 || edge >= layers.length - 1) return layers;
       const bottom = bottomOf(layers, edge), top = layers[edge + 1].to, to = percents(Math.max(bottom + STEP, Math.min(top - STEP, strength)));
@@ -274,10 +309,10 @@
 
   // How strong a note on Sound's piano is, so that it plays the chosen layer: as a usual note (`usual`) when that plays it, or else
   // as hard as the layer goes, which is still that layer (UX review 2026-12-07-3, L8: its middle could be almost silent). The same as
-  // a usual note in a track that has no layers.
-  function strengthIn(track, layer, usual) {
-    const layers = layersOf(track);
-    return !layers[layer] || layerFor(track, usual) === layer ? usual : layers[layer].to;
+  // a usual note in a track that has no layers. In a kit, the layer of the drum `pad` (its id).
+  function strengthIn(track, layer, usual, pad = null) {
+    const layers = layersAt(track, pad);
+    return !layers[layer] || layerFor(track, usual, pad) === layer ? usual : layers[layer].to;
   }
 
   // A layer's name on its button: Soft and Hard, with Medium between them for three, and when there are more, how hard it goes (it
@@ -287,11 +322,11 @@
   const percent = (strength) => Math.round(strength * 100); // as a number of percent, for what is shown
   const layerName = (layers, layer) => (isNamed(layers) ? NAMES[layers.length][layer] : percent(layers[layer].to) + ' %');
   const strengthsOf = (layers, layer) => percent(bottomOf(layers, layer)) + ' to ' + percent(layers[layer].to) + ' %';
-  // What a change of Up to did, to the chosen layer and the one above it.
-  const edgeSaid = (layers, layer) => (isNamed(layers) ? layerName(layers, layer) : 'The chosen layer') + ' plays notes from ' + strengthsOf(layers, layer) + ' now, and '
+  // What a change of Up to did, to the chosen layer and the one above it. (A drum's play hits.)
+  const edgeSaid = (layers, layer, notes = 'notes') => (isNamed(layers) ? layerName(layers, layer) : 'The chosen layer') + ' plays ' + notes + ' from ' + strengthsOf(layers, layer) + ' now, and '
     + (isNamed(layers) ? layerName(layers, layer + 1) : 'the one above') + ' from ' + strengthsOf(layers, layer + 1);
 
-  const api = { layersOf, zonesOf, zonesIn, withLayers, everyZone, zonesFor, changeZone, zoneFor, layerFor, soundsOf, roomForZones, needed, highest, beside, played, usedBy, madeInto, missing, missingLabel, missingInSong, lacking, setPadSound, setZoneSound, setRoot, addZone, removeZone, setEdge, bottomOf, addLayer, removeLayer, setLayerEdge, topsFor, strengthIn, isNamed, layerName, strengthsOf, edgeSaid, percent };
+  const api = { layersOf, layersAt, zonesOf, zonesIn, withLayers, everyZone, everyPadLayer, padLayerAt, changePadLayer, zonesFor, changeZone, zoneFor, layerFor, soundsOf, roomForZones, needed, highest, beside, played, usedBy, madeInto, missing, missingLabel, missingInSong, lacking, setPadSound, setZoneSound, setRoot, addZone, removeZone, setEdge, bottomOf, addLayer, removeLayer, setLayerEdge, topsFor, strengthIn, isNamed, layerName, strengthsOf, edgeSaid, percent };
   root.WaveParts = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
