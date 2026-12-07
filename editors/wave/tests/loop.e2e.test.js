@@ -142,6 +142,13 @@ test('intro and loop in the real app', async (t) => {
     assert.deepEqual([(await song()).loopFrom, await status()], [null, 'The song plays straight through again']);
     await page.keyboard.press('Control+z');
     assert.equal((await song()).loopFrom, 1);
+    // Enter acts at once, on the place chosen now, and not on the one where the mouse last went down.
+    await page.evaluate(() => { window.WaveApp.visit({ place: 2 }); window.AudioEditor.showNow(); });
+    await page.focus('#btn-order-loop');
+    await page.keyboard.press('Enter');
+    assert.equal((await song()).loopFrom, 2);
+    await page.keyboard.press('Control+z');
+    assert.equal((await song()).loopFrom, 1);
     // With no place chosen (a new pattern, not in the song) there is nothing to go round from.
     await page.click('#btn-pattern-add');
     await page.evaluate(() => window.AudioEditor.showNow());
