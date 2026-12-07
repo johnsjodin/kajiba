@@ -144,7 +144,7 @@
   sortable(order, movePlace, true);
   function placeRow(place) {
     const li = make('li', '', { draggable: true }), pick = make('button', 'pick', { type: 'button' });
-    pick.append(make('b', ''), make('span', 'name'), make('span', 'ic ic-arrow-u-up-left loop-mark')); // the song goes round from here
+    pick.append(make('b', ''), make('span', 'name'), make('span', 'ic ic-repeat-once loop-mark')); // the song goes round from here
     li.append(pick);
     pick.addEventListener('click', () => visit({ place }));
     pick.addEventListener('keydown', (ev) => {

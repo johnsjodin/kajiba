@@ -20,6 +20,7 @@
 .ic-arrows-out { --ic: url(icons/arrows-out.svg); }
 .ic-arrows-out-cardinal { --ic: url(icons/arrows-out-cardinal.svg); }
 .ic-arrows-out-line-horizontal { --ic: url(icons/arrows-out-line-horizontal.svg); }
+.ic-bomb { --ic: url(icons/bomb.svg); }
 .ic-broadcast { --ic: url(icons/broadcast.svg); }
 .ic-caret-down { --ic: url(icons/caret-down.svg); }
 .ic-caret-left { --ic: url(icons/caret-left.svg); }
@@ -31,9 +32,11 @@
 .ic-check { --ic: url(icons/check.svg); }
 .ic-circle-half { --ic: url(icons/circle-half.svg); }
 .ic-clipboard { --ic: url(icons/clipboard.svg); }
+.ic-coin { --ic: url(icons/coin.svg); }
 .ic-copy { --ic: url(icons/copy.svg); }
 .ic-crop { --ic: url(icons/crop.svg); }
 .ic-cube { --ic: url(icons/cube.svg); }
+.ic-cursor-click { --ic: url(icons/cursor-click.svg); }
 .ic-drop-half { --ic: url(icons/drop-half.svg); }
 .ic-equalizer { --ic: url(icons/equalizer.svg); }
 .ic-eraser { --ic: url(icons/eraser.svg); }
@@ -59,6 +62,7 @@
 .ic-infinity { --ic: url(icons/infinity.svg); }
 .ic-info { --ic: url(icons/info.svg); }
 .ic-lasso { --ic: url(icons/lasso.svg); }
+.ic-lightning { --ic: url(icons/lightning.svg); }
 .ic-magic-wand { --ic: url(icons/magic-wand.svg); }
 .ic-magnifying-glass { --ic: url(icons/magnifying-glass.svg); }
 .ic-magnifying-glass-minus { --ic: url(icons/magnifying-glass-minus.svg); }
@@ -75,6 +79,7 @@
 .ic-question { --ic: url(icons/question.svg); }
 .ic-record { --ic: url(icons/record.svg); }
 .ic-repeat { --ic: url(icons/repeat.svg); }
+.ic-repeat-once { --ic: url(icons/repeat-once.svg); }
 .ic-rewind { --ic: url(icons/rewind.svg); }
 .ic-rows { --ic: url(icons/rows.svg); }
 .ic-scissors { --ic: url(icons/scissors.svg); }
@@ -92,6 +97,7 @@
 .ic-stack-minus { --ic: url(icons/stack-minus.svg); }
 .ic-stack-plus { --ic: url(icons/stack-plus.svg); }
 .ic-stack-simple { --ic: url(icons/stack-simple.svg); }
+.ic-star { --ic: url(icons/star.svg); }
 .ic-stop { --ic: url(icons/stop.svg); }
 .ic-sun { --ic: url(icons/sun.svg); }
 .ic-swap { --ic: url(icons/swap.svg); }
