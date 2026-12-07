@@ -158,6 +158,13 @@ test('a kit has room for 512 sounds and a song for 2048, in all the drums\' laye
   assert.throws(() => Song.addTrack(song5, 'drums'), { message: TOO_MANY.clips }, 'a new kit has sounds too');
   const last = Parts.addLayer(Parts.removeLayer(song5, place(0)).song, place(4)).song;
   assert.deepEqual(Song.read(saved(last)), last);
+  // A kit in a file with no drums gets one when it is read, with a sound: a file where there is no room for it is not opened, as one with
+  // that drum would not be (security review 2026-12-07-5, note 1). With room for it, what is opened saves.
+  assert.throws(() => kitsOf([32, 15], [32, 15], [32, 15], [32, 15], [64, 2], [0, 0]), { message: TOO_MANY.clips });
+  assert.throws(() => kitsOf(...Array(8).fill([64, 1]), [0, 0]), { message: TOO_MANY.pads });
+  const roomForOne = kitsOf([32, 15], [32, 15], [32, 15], [32, 15], [63, 2], [0, 0]);
+  assert.equal(Song.everyTrack(roomForOne).reduce((sum, one) => sum + Song.clipsOf(Song.padsOf(one)), 0), MOST.allZones - 1);
+  assert.deepEqual(Song.read(saved(roomForOne)), roomForOne);
   // Make sample copies the kit, with all its sounds (480 here, where there is room for 448, and for its 32 drums); and Chop adds a drum
   // with a sound for each slice.
   const roomFor448 = kitsOf([32, 15], [32, 15], [32, 15], [32, 5]), firstKit = roomFor448.tracks.find((one) => one.kind === 'drums').id;

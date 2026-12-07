@@ -292,7 +292,10 @@
     out.nextId = used.reduce((next, id) => Math.max(next, id + 1), whole(own(data, 'nextId'), 1, [1, MOST.id]));
     // Where the ids are nearly used up, everything gets a new one, or what is added could not be saved.
     const song = out.nextId > MOST.id - ROOM ? renumbered(out) : out;
-    // A kit always has a pad, as a song always has a track.
+    // A kit always has a pad, as a song always has a track. The pads it is given are counted as the engine counted the others, so that
+    // a song that is opened can be played and saved (security review 2026-12-07-5, note 1).
+    const empty = everyTrack(song).filter((track) => track.kind === 'drums' && !padsOf(track).length).length;
+    roomForPads(song, empty);
     for (const list of ['tracks', 'hidden']) song[list] = song[list].map((track) => (track.kind === 'drums' && !padsOf(track).length ? withPads(track, [newPad(song.nextId++, 'Drum 1')]) : track));
     return song;
   }
