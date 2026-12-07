@@ -179,6 +179,10 @@ function createWindow() {
     ...(QUIET ? { ...OUT_OF_SIGHT, focusable: false, skipTaskbar: true } : {}),
   });
   if (QUIET) {
+    // Windows makes a new window no larger than the screen (1024 x 720 on GitHub's runner, tools/ci-env.js, 2026-12-08),
+    // and the tests are written for John's. setSize is not held to the screen.
+    const [width, height] = win.getSize();
+    if (width < 1707 || height < 912) win.setSize(1707, 912);
     win.once('ready-to-show', () => win.showInactive());
   } else {
     win.maximize();

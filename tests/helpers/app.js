@@ -28,7 +28,9 @@ async function launch(options = {}) {
   // options.visible shows it on the screen, for a look while building.
   const base = options.noFfmpeg ? withoutFfmpeg(process.env) : process.env;
   const env = { ...base, KAJIBA_USER_DATA: userData, KAJIBA_QUIET: options.visible ? '0' : '1' };
-  const app = await electron.launch({ args: [ROOT], cwd: ROOT, env });
+  // At John's scale, 150 %, on any screen: the tests are written on his, and at another scale lines and clicks land on
+  // other pixels (at GitHub's 100 % Bloom's brush ring was grey and Wave's eight pixels another distance, 2026-12-08).
+  const app = await electron.launch({ args: ['--force-device-scale-factor=1.5', ROOT], cwd: ROOT, env });
   const page = await app.firstWindow();
   const errors = [];
   const watch = (p) => {
