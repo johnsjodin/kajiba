@@ -139,7 +139,6 @@ test('intro and loop in the real app', async (t) => {
     await page.click('#btn-render');
     await until(/^Rendered /);
     assert.deepEqual(await doc(), { length: 3 * BAR, loop: { start: 0 }, name: (await doc()).name });
-    await page.evaluate(() => window.AudioEditor.undo());
     await page.evaluate(() => { window.AudioEditor.setMode('compose'); window.WaveApp.changeSong('x', (s) => window.WaveSong.setLoopFrom(s, 1)); window.AudioEditor.setMode('edit'); });
     await page.click('#tabs [role="tab"]:nth-last-child(2)');
     assert.deepEqual((await doc()).loop, { start: BAR });
@@ -227,15 +226,17 @@ test('intro and loop in the real app', async (t) => {
 
   await t.test('Export of every sound as MP3 says each one\'s loop offset, a missing sound keeps its loop points, and a source has none', async () => {
     const folder = path.join(projects, 'Loops', 'audio'), json = () => JSON.parse(fs.readFileSync(path.join(folder, 'project.json'), 'utf8'));
+    await page.evaluate(() => window.AudioEditor.setMode('edit')); // a project with a song opens in Compose
     await page.selectOption('#export-what', 'all');
     await page.click('#btn-export-mp3');
     const said = await until(/^Exported \d+ sounds as MP3/);
     await page.selectOption('#export-what', 'sound');
+    // The two renders (one from place 2, one from the start) and the copy, each with its offset, in their order.
     const looped = json().sounds.filter((s) => s.loop);
-    assert.equal(looped.length, 2, 'the rendered sound and its copy');
-    assert.match(said, /\. Loop offset for Godot: [^,]+\.mp3 0\.600 s, [^,]+\.mp3 0\.600 s\.$/);
+    assert.deepEqual(looped.map((s) => s.loop.start), [BAR, 0, BAR]);
+    assert.match(said, /\. Loop offset for Godot: [^,]+\.mp3 0\.600 s, [^,]+\.mp3 0\.000 s, [^,]+\.mp3 0\.600 s\.$/);
     // Its WAV gone, the project keeps what it said about the sound when it is saved again.
-    const gone = looped[1], away = path.join(work, 'away.wav');
+    const gone = looped[2], away = path.join(work, 'away.wav');
     fs.renameSync(path.join(folder, gone.edit.name), away);
     await open('Loops');
     await page.keyboard.press('Control+S');
@@ -245,8 +246,8 @@ test('intro and loop in the real app', async (t) => {
     // A sound opened from a file gets loop points from Make seamless loop; with its own WAV gone, its source is opened, without them.
     await answerDialogs(app, { paths: [path.join(work, 'tune.wav')] });
     await page.keyboard.press('Control+O');
-    await until(/^Opened tune\.wav/);
-    await page.evaluate(() => window.AudioEditor.select(0, 0));
+    await until(/^Loaded tune\.wav/);
+    await page.evaluate(() => { window.AudioEditor.setMode('edit'); window.AudioEditor.select(0, 0); });
     await page.click('#btn-seamless');
     await until(/^Seamless loop done$/);
     assert.deepEqual((await doc()).loop, { start: 0 });
