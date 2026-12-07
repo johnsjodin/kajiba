@@ -62,6 +62,7 @@
     const second = Math.round((2 * score.length - first) * engine.perTick) - length, all = length + second;
     const left = new Float32Array(intro + second), right = new Float32Array(intro + second);
     const blocks = Math.ceil((all + late) / BLOCK);
+    engine.fitSway((score.length - first) * engine.perTick);
     engine.play(0, [first, score.length]);
     run(engine, blocks, (L, R, place) => {
       for (let i = 0; i < BLOCK; i++) {

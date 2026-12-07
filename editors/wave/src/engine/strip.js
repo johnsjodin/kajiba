@@ -140,6 +140,11 @@
       });
     }
 
+    // Each time round a loop of `samples`, what sways by itself in the effects is where it was (effects.js, fitSway).
+    fitSway(samples) {
+      for (const slot of this.slots) if (slot.fx && slot.fx.fitSway) slot.fx.fitSway(samples);
+    }
+
     // As if nothing had ever been played.
     reset() {
       for (const slot of this.slots) slot.reset();

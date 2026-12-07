@@ -369,6 +369,29 @@ test('the reverb is about as loud as what goes in, wide, smooth and as late as i
   assert.ok(crest < 6, `the peak is ${crest.toFixed(1)} times the mean`);
 });
 
+// The reverb sways by itself, so two times round a loop rendered with it were not the same, and the file had a seam (Kajiba's
+// docs/session-log/2026-12-07.md). Fitted to a time round, it sways a whole number of times in each.
+test('a reverb fitted to a loop sways the same in each time round, sample by sample, and a loop too short for a slow sway holds it still', () => {
+  const rounds = (samples, fit) => {
+    const x = new Float64Array(4 * samples), burst = noise(0.1);
+    for (let k = 0; k < 4; k++) x.set(burst, k * samples);
+    const fx = create('reverb', RATE, { decay: 0.1, mix: 1 }); // what one time round leaves in the next has died away
+    if (fit) fx.fitSway(samples);
+    const { left } = run(fx, x);
+    let most = 0;
+    for (let i = 0; i < samples; i++) most = Math.max(most, Math.abs(left[2 * samples + i] - left[3 * samples + i]));
+    return dB(most / peak(left));
+  };
+  // The blocks of 128 fall differently each time round (none of these is a whole number of them): the sway must not follow them.
+  for (const samples of [2 * RATE, 1.7 * RATE, 0.5 * RATE, 0.2 * RATE]) {
+    assert.ok(rounds(samples, false) > -40, `${samples}: without it, two times round are not the same`);
+    assert.ok(rounds(samples, true) < -120, `${samples}: fitted, ${rounds(samples, true).toFixed(1)} dB apart`);
+  }
+  // How many times a second it sways: 0.7 on its own, as near that as a whole number each time round, never over 3 (a warble).
+  const pace = (seconds) => { const fx = create('reverb', RATE); if (seconds !== null) fx.fitSway(seconds * RATE); return Math.round(fx.step * RATE * 1000) / 1000; };
+  assert.deepEqual([null, 2, 1.7, 5, 0.5, 1 / 3, 0.2, 0].map(pace), [0.7, 0.5, 0.588, 0.8, 2, 3, 0, 0.7]);
+});
+
 test('nothing gets past the limiter, and it works evenly', () => {
   const cases = {
     'loud noise': [noise(1, 4), noise(1, 4, 2)],

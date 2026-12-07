@@ -352,6 +352,8 @@
   const SMEAR = [[0.0047, 0.0051], [0.0036, 0.0039], [0.0127, 0.0121], [0.0093, 0.0099]]; // left, right
   const SMEARED = 0.6;
   const SWAY = 6; // samples the lines' lengths sway, so that the ringing does not sound like metal
+  const SWAY_HZ = 0.7; // how many times a second they sway
+  const FASTEST_SWAY = 3; // Hz: a sway fitted to a loop is never faster, or it would be heard as a warble
   const REVERB_LEVEL = 0.5; // the reverb alone is about as loud as what goes in at a decay of 2 seconds
 
   class Smear {
@@ -385,8 +387,18 @@
       this.out = new Float64Array(LINES);
       this.mix = new Ramp();
       this.before = new Ramp(SLOW); // the pre-delay
+      this.step = SWAY_HZ / rate; // how far the sway goes in a sample, a whole sway being 1
       this.set(DEFAULTS.reverb);
       this.reset();
+    }
+
+    // In a loop of `samples` (Render with Loop, Kajiba's docs/wave-loop.md) the sway makes a whole number of sways each time round,
+    // as near its own pace as that can be, so that each time round is the same, sample by sample, and the file has no seam. A loop
+    // too short for one sway at FASTEST_SWAY holds it still.
+    fitSway(samples) {
+      if (!(samples > 0)) return;
+      const step = Math.max(1, Math.round((SWAY_HZ * samples) / this.rate)) / samples;
+      this.step = step <= FASTEST_SWAY / this.rate ? step : 0;
     }
 
     set(s) {
@@ -421,11 +433,12 @@
         keepAt[k] = keep[k].value;
       }
       const preSlope = this.before.slope(this.preSamples, n);
-      const slope = this.mix.slope(s.mix, n), step = 0.7 / this.rate;
+      const slope = this.mix.slope(s.mix, n), { step } = this;
       let wet = this.mix.value, preSamples = this.before.value, { turn } = this;
-      // The sway moves so slowly that working it out once for each part of a block is enough, but it
-      // must not jump: it goes evenly from where it is to where it will be.
-      const sway0 = Math.sin(TURN * turn), sway1 = Math.sin(TURN * (turn + step * n));
+      // The sway, sample by sample: a sine turned on by `step` each sample, from where it is (as cheap as drawing a line between two
+      // worked out once a block, and the same each time round a loop however the blocks fall, which a line is not: fitSway).
+      const spinCos = Math.cos(TURN * step), spinSin = Math.sin(TURN * step);
+      let swaySin = Math.sin(TURN * turn), swayCos = Math.cos(TURN * turn);
       for (let i = from; i < to; i++) {
         wet += slope;
         preSamples += preSlope;
@@ -433,7 +446,9 @@
         pre[1].write(R[i]);
         let a = pre[0].read(preSamples), b = pre[1].read(preSamples);
         for (let k = 0; k < SMEAR.length; k++) { a = smear[0][k].next(a); b = smear[1][k].next(b); }
-        const sway = SWAY * (sway0 + ((sway1 - sway0) * (i - from)) / n);
+        const sway = SWAY * swaySin, turned = swaySin * spinCos + swayCos * spinSin;
+        swayCos = swayCos * spinCos - swaySin * spinSin;
+        swaySin = turned;
         let sum = 0;
         for (let k = 0; k < LINES; k++) {
           lengthAt[k] += lengthSlope[k];

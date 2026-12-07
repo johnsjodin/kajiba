@@ -121,6 +121,27 @@ test('a loop with an intro: the intro as it is played, then the part that goes r
   assert.equal(whole.left.length, Math.round(6 * bar * perTick) - Math.round(3 * bar * perTick));
 });
 
+// The reverb sways by itself: before it was fitted to the loop, the seam jumped two to seven times as far as anything in the loop
+// (Kajiba's docs/session-log/2026-12-07.md). At 120 beats a minute a bar is a whole number of samples, so two times round can be the same.
+test('a loop with reverb goes round without a seam, with an intro and without, wherever the reverb is', () => {
+  const reverb = [{ id: 1, type: 'reverb', on: true, settings: { mix: 0.5 } }];
+  for (const where of ['return', 'track', 'master']) {
+    const s = song([track(1, { synth: { volumeEnvelope: { attack: 0.02, decay: 0.1, sustain: 1, release: 0.3 } }, effects: where === 'track' ? reverb : [] })],
+      { 1: [[0, 0.5, A3], [3, 1, 69]] }, { returns: { reverb: strip({ effects: where === 'return' ? reverb : [] }), delay: strip() } });
+    if (where === 'return') s.tracks[0].sends.reverb = 0.5;
+    if (where === 'master') s.master.effects = reverb;
+    s.patterns.push({ id: 2, bars: 1, notes: { 1: [{ start: 960, length: 960, key: 69, strength: 1 }, { start: 3 * 960, length: 960, key: 72, strength: 1 }] }, hits: {} });
+    for (const [order, loopFrom] of [[[1], 0], [[1, 2, 2], 4 * 960]]) {
+      const { left, loopStart } = render(s, { order, end: 'loop', loopFrom });
+      const loop = left.subarray(loopStart), twice = new Float32Array(loop.length * 2);
+      twice.set(loop);
+      twice.set(loop, loop.length);
+      const seam = jump(twice, loop.length - 2, loop.length + 2), inside = jump(loop);
+      assert.ok(seam < inside, `on the ${where}, from ${loopFrom}: the seam jumps ${seam.toExponential(2)}, the loop at most ${inside.toExponential(2)}`);
+    }
+  }
+});
+
 test('only the patterns it is given, an empty song, and how far it has got', () => {
   const s = song([track(1)], { 1: [[0, 1, A3]] });
   s.patterns.push({ id: 2, bars: 1, notes: {}, hits: {} });
