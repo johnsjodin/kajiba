@@ -306,27 +306,42 @@
       if (last) last.top = velocity - 1;
       found.push({ top: 127, played });
     }
-    let layers = [];
-    for (const { top, played } of found) {
-      const to = Math.min(percents(top < USUAL_STRENGTH ? USUAL - 0.01 : 0.99), percents(strengthOf(top + 0.5)));
-      if (!layers.length || to > layers[layers.length - 1].to) layers.push({ to, runs: runsOf(played, rule) });
-    }
-    const lastIsAll = (list) => list.map((one, i) => (i === list.length - 1 ? { ...one, to: 1 } : one)), usualOf = () => layers.findIndex(({ to }) => to >= USUAL);
-    layers = lastIsAll(layers);
+    let layers = byStrength(found, (played) => ({ runs: runsOf(played, rule) }));
+    const usualOf = () => layers.findIndex(({ to }) => to >= USUAL);
     while (layers.reduce((sum, { runs }) => sum + runs.length, 0) > MOST.zones) {
-      const usual = usualOf(), far = usual >= layers.length - 1 - usual ? 0 : layers.length - 1;
+      const far = farthest(layers);
       left[far ? 'hard' : 'soft']++;
       layers = lastIsAll(layers.filter((_, i) => i !== far));
     }
     return { layers, usual: layers[usualOf()], left };
   }
 
-  // What is said when some of an instrument's layers had no room (`left` from layered()), or ''.
-  function leftSaid({ soft, hard, all }) {
-    if (all) return 'It has more layers than Wave can read, so every note plays the sounds of a usual one';
-    const its = (n, which) => (n === 1 ? 'its ' + which + ' layer' : 'its ' + n + ' ' + which + ' layers');
+  // Layers from what plays from each velocity where that changes ([{ top (velocity), played }], from the softest), each as
+  // { to, ...made(played) }. One that no strength would play, once its top is a whole percent, is left out; the one a usual note
+  // plays never is. The hardest goes up to 100 %. (Of an instrument above, and of a drum in a kit.)
+  function byStrength(found, made) {
+    const layers = [];
+    for (const { top, played } of found) {
+      const to = Math.min(percents(top < USUAL_STRENGTH ? USUAL - 0.01 : 0.99), percents(strengthOf(top + 0.5)));
+      if (!layers.length || to > layers[layers.length - 1].to) layers.push({ to, ...made(played) });
+    }
+    return lastIsAll(layers);
+  }
+  const lastIsAll = (list) => list.map((one, i) => (i === list.length - 1 ? { ...one, to: 1 } : one));
+  // Of layers that have no room, the one farthest from the one a usual note plays: the softest or the hardest.
+  function farthest(layers) {
+    const usual = layers.findIndex(({ to }) => to >= USUAL);
+    return usual >= layers.length - 1 - usual ? 0 : layers.length - 1;
+  }
+
+  // What is said when some of an instrument's layers had no room (`left` from layered(), or from kit() when `isKit`), or ''.
+  function leftSaid({ soft, hard, all }, isKit = false) {
+    if (all) return isKit ? 'It has more layers than Wave can read, so some of its drums play the sound of a usual hit at every strength' : 'It has more layers than Wave can read, so every note plays the sounds of a usual one';
+    const its = isKit
+      ? (n, which) => (n === 1 ? 'the ' + which + ' layer of a drum' : n + ' of the ' + which + ' layers of its drums')
+      : (n, which) => (n === 1 ? 'its ' + which + ' layer' : 'its ' + n + ' ' + which + ' layers');
     const said = [soft && its(soft, 'softest'), hard && its(hard, 'hardest')].filter(Boolean);
-    return said.length ? 'A sampler has room for ' + MOST.zones + ' sounds, so ' + said.join(' and ') + (soft + hard === 1 ? ' was' : ' were') + ' left out' : '';
+    return said.length ? (isKit ? 'A kit' : 'A sampler') + ' has room for ' + MOST.zones + ' sounds, so ' + said.join(' and ') + (soft + hard === 1 ? ' was' : ' were') + ' left out' : '';
   }
 
   // Which note a key's sound is played as it is: { root, tune }. With another scale than 100 each key has its own. (Also for
@@ -448,28 +463,44 @@
   }
 
   // One of the font's drum kits as a kit for a drum track, with a drum for each key that plays something, in their order, and
-  // its sounds numbered from 1: { instrument, sounds (as instrument() has them), left (the names of the drums there is no room for) }.
+  // its sounds numbered from 1: { instrument, sounds (as instrument() has them), left (the names of the drums there is no room for),
+  // layersLeft (as instrument() has it) }.
+  // - Where the file has other recordings for soft and hard hits, they are the drum's layers (Kajiba's docs/wave-layers.md). The rest of
+  //   the drum (its pitch, level, pan, filter, envelope and group) is as a usual hit (100 of 127) has it, in every layer.
+  // - A kit has room for 512 sounds in all its drums' layers: while they are more, the drum with the most loses the one farthest from
+  //   the one a usual hit plays.
   function kit(font, index) {
-    const preset = font.presets.find((one) => one.index === index), parts = preset ? partsOf(font, index) : [], drums = [];
+    const preset = font.presets.find((one) => one.index === index), parts = preset ? partsOf(font, index) : [], drums = [], work = counter();
+    const left = { soft: 0, hard: 0, all: false };
     for (let key = 0; key <= 127; key++) {
-      const played = playedBy(parts, key, true);
-      if (played.length) drums.push({ key, played });
+      const there = parts.filter(({ keys }) => key >= keys[0] && key <= keys[1]);
+      if (there.length) drums.push({ key, played: playedBy(there, key, true), layers: drumLayers(there, key, work, left) });
     }
     if (!drums.length) throw new Error(preset && hasPacked(font, index) ? COMPRESSED : 'there is nothing in it that Wave can play.');
+    const kept = drums.slice(0, MOST.pads);
+    while (kept.reduce((sum, { layers }) => sum + layers.length, 0) > MOST.zones) {
+      const most = kept.reduce((a, b) => (b.layers.length > a.layers.length ? b : a)), far = farthest(most.layers);
+      left[far ? 'hard' : 'soft']++;
+      most.layers = lastIsAll(most.layers.filter((_, i) => i !== far));
+    }
     const gm = !NOT_GM.includes(preset.program);
     const names = unique(drums.map(({ key, played }) => { const name = nameOf(played) || preset.name; return gm ? drumName(name, key) : name; }));
     const loudest = Math.max(...drums.map(({ played }) => played[0].loudness)), { pad } = RANGES;
+    const loopOf = (played) => { const [first] = played; return first.loop && first.loop[1] <= lengthOf(played) ? first.loop : null; };
     // The drums and their sounds, when what goes round is played out to at most `longest` seconds.
     function padsOf(longest) {
       const { sounds, number } = soundList(preset), groups = new Map();
-      const pads = drums.slice(0, MOST.pads).map(({ key, played }, i) => {
-        const [first] = played, length = lengthOf(played), loop = first.loop && first.loop[1] <= length ? first.loop : null, envelope = shapeOf({ value: first.value, loop });
+      const pads = kept.map(({ key, played, layers }, i) => {
+        const [first] = played, envelope = shapeOf({ value: first.value, loop: loopOf(played) });
         // What goes round is played out until it has fallen 60 dB.
-        const rate = first.sample.rate, out = loop ? Math.max(loop[1], Math.min(Math.round((envelope.attack + envelope.hold + TAIL * envelope.decay) * rate), Math.round(longest * rate))) : length;
+        const clipOf = (one) => {
+          const loop = loopOf(one), rate = one[0].sample.rate, out = loop ? Math.max(loop[1], Math.min(Math.round((envelope.attack + envelope.hold + TAIL * envelope.decay) * rate), Math.round(longest * rate))) : lengthOf(one);
+          return { sound: number(one, out, loop), start: 0, end: 0, reverse: false };
+        };
         const group = first.value(EXCLUSIVE);
         if (group && !groups.has(group) && groups.size < pad.choke[1]) groups.set(group, groups.size + 1);
         return {
-          name: names[i], source: 'sound', clip: { sound: number(played, out, loop), start: 0, end: 0, reverse: false }, choke: groups.get(group) || 0,
+          name: names[i], source: 'sound', ...(layers.length > 1 ? { layers: layers.map(({ to, played: one }) => ({ to, clip: clipOf(one) })) } : { clip: clipOf(played) }), choke: groups.get(group) || 0,
           tune: clamp(((key - first.root) * first.scale + first.cents) / 100, pad.tune), volume: clamp(20 * Math.log10(first.loudness / loudest), pad.volume),
           pan: played.length > 1 ? 0 : clamp(first.pan / 500, pad.pan), filter: drumFilter(first.value), envelope,
         };
@@ -480,7 +511,26 @@
     for (let longest = LONGEST / 2; !fits(font, made.sounds) && longest >= SHORTEST; longest /= 2) made = padsOf(longest);
     const { pads, sounds } = made;
     checked(font, sounds, 'its drums are too long together.');
-    return { instrument: { ...readInstrument('drums', { drums: { tune: 0, pads } }), effects: [] }, sounds, left: names.slice(MOST.pads) };
+    return { instrument: { ...readInstrument('drums', { drums: { tune: 0, pads } }), effects: [] }, sounds, left: names.slice(MOST.pads), layersLeft: left };
+  }
+
+  // A drum's layers: what its key plays (of the parts that are on it, `there`) from each velocity where that changes, as an instrument's
+  // are found (layered()), as [{ to, played }]. With more than can be looked at, there is one, of what a usual hit plays (`left.all`).
+  function drumLayers(there, key, work, left) {
+    const usual = () => { left.all = true; return [{ to: 1, played: playedBy(there, key, true) }]; };
+    const ranges = new Set(there.map(({ strengths }) => strengths.join(' '))).size;
+    if (!work.fits(ranges * ranges)) return usual(); // velocitiesOf() would refuse what opened before there were layers
+    const velocities = velocitiesOf(there, work);
+    if (!work.fits((velocities.length - 1) * there.length)) return usual();
+    const found = [];
+    for (const [i, velocity] of velocities.entries()) {
+      if (i) work(there.length); // the first is what every kit costs, as it did without layers
+      const played = playedBy(there, key, true, velocity), last = found[found.length - 1];
+      if (last && IN_A_SOUNDFONT.same(played, last.played)) continue;
+      if (last) last.top = velocity - 1;
+      found.push({ top: 127, played });
+    }
+    return byStrength(found, (played) => ({ played }));
   }
 
   // One of its sounds, as { sr, chs }. One that goes round is played out, and falls to nothing at its end.

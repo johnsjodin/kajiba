@@ -145,7 +145,7 @@
       async open() {
         const found = fromFont(from, kind, index);
         ({ sounds } = found);
-        return { instrument: found.instrument, names: sounds.map((one) => one.name), needed: sounds.map((_, i) => i + 1), left: found.left || [], lost: found.layersLeft ? WaveSoundFont.leftSaid(found.layersLeft) : '' };
+        return { instrument: found.instrument, names: sounds.map((one) => one.name), needed: sounds.map((_, i) => i + 1), left: found.left || [], lost: found.layersLeft ? WaveSoundFont.leftSaid(found.layersLeft, !!found.instrument.drums) : '' };
       },
       async sound(n) { return from.sfz ? recording(from, sounds[n - 1]) : { bytes: WaveSoundFont.bytesOf(sounds[n - 1]), open: () => WaveSoundFont.soundOf(from, from.read, sounds[n - 1]) }; },
     };
