@@ -226,6 +226,76 @@
   const zones = () => WaveParts.zonesIn(track(), at().layer);
   const keysOf = ({ low, high }) => WaveLanes.nameOf(low) + ' to ' + WaveLanes.nameOf(high);
 
+  // A sampler's layers by strength (parts.js): a note plays the first one that goes up to its strength.
+  const layers = () => WaveParts.layersOf(track());
+  const percentOf = (strength) => Math.round(strength * 100);
+  const strengthsOf = (all, id) => percentOf(WaveParts.bottomOf(all, id)) + ' to ' + percentOf(all[id].to) + ' %';
+  // A list that rolls sideways with the wheel too.
+  const rolled = (list) => list.addEventListener('wheel', (ev) => {
+    ev.preventDefault();
+    list.scrollLeft += ev.deltaX || ev.deltaY;
+  }, { passive: false });
+
+  // A button for each layer, the strongest a note in the chosen one can be, and what adds and deletes one.
+  function layerParts() {
+    const list = make('div', 'layers', { title: 'The sampler\'s layers: a soft note and a hard one can play different sounds. Click one to show its sounds' });
+    list.setAttribute('role', 'group');
+    list.setAttribute('aria-label', 'The sampler\'s layers');
+    arrows(list, '.layer');
+    rolled(list);
+    const make1 = (id) => {
+      const one = make('button', 'layer', { type: 'button' });
+      one.addEventListener('click', () => visit({ layer: id }));
+      return one;
+    };
+    const top = make('select', 'strength', { id: 'layer-to' });
+    top.append(...Array.from({ length: 100 }, (_, i) => new Option(i + 1 + ' %', String(i + 1))));
+    const label = make('label', '', { title: 'The strongest a note can be and still play this layer. A stronger note plays the layer above' });
+    label.append('Up to ', top);
+    top.addEventListener('change', () => {
+      const where = chosen(), want = Number(top.value);
+      changeSong('Layer strength', (s) => WaveParts.setLayerEdge(s, where, 'high', want / 100));
+      const now = percentOf(layers()[where.layer].to);
+      if (now !== want) setStatus(`The layer cannot go up to ${want} %: each layer keeps at least 1 %, so it goes up to ${now} %`);
+      App.showCompose();
+    });
+    const add = make('button', 'ic-only ic-plus', { id: 'layer-add', type: 'button', textContent: 'Add layer', title: 'Split the chosen layer in two by strength. The new one is for the stronger notes, and starts with the same sounds' });
+    add.addEventListener('click', () => {
+      const where = chosen(), change = {};
+      if (changeSong('Add layer', (s) => {
+        const made = WaveParts.addLayer(s, where);
+        change.layer = made.layer;
+        return made.song;
+      }, change)) setStatus('Added a layer for notes from ' + strengthsOf(layers(), change.layer) + ' strength. Choose its sounds');
+    });
+    const remove = make('button', 'ic-only ic-trash', { id: 'layer-remove', type: 'button', textContent: 'Delete layer', title: 'Delete the chosen layer. The layer below takes its strengths. Its sounds stay in the project' });
+    remove.addEventListener('click', () => {
+      const where = chosen(), change = {};
+      if (changeSong('Delete layer', (s) => {
+        const made = WaveParts.removeLayer(s, where);
+        change.layer = made.layer;
+        return made.song;
+      }, change)) setStatus('Deleted the layer. The sounds are still in the project');
+    });
+    onShow(() => {
+      const all = layers(), now = at().layer;
+      if (!all[now]) return; // not a sampler
+      App.showItems(list, all.map((layer, id) => ({ id, layer })), make1, (one, { id }) => {
+        const name = WaveParts.layerName(all, id);
+        write(one, name);
+        press(one, id === now);
+        one.classList.toggle('chosen', id === now);
+        titled(one, all.length < 2 ? 'Every note plays these sounds, as soft or as hard as it is' : name + ': notes from ' + strengthsOf(all, id) + ' strength play its sounds');
+      });
+      reveal(list, [at().track, now, all.length].join());
+      top.value = String(percentOf(all[now].to));
+      top.disabled = now === all.length - 1 || state.busy; // the strongest layer goes up to 100 %
+      add.disabled = state.busy;
+      remove.disabled = all.length < 2 || state.busy;
+    });
+    return row('setting layer-row', list, label, add, remove);
+  }
+
   // The sampler's sounds, each a button that says its keys, and what adds and removes one.
   function zoneParts() {
     const list = make('div', 'zones', { title: 'The sampler\'s sounds, each over its own keys. Click one to change it' });
@@ -249,10 +319,7 @@
       const where = chosen();
       if (changeSong('Remove sound', (s) => WaveParts.removeZone(s, where))) setStatus('Took it out of the sampler. The sound is still in the project');
     });
-    list.addEventListener('wheel', (ev) => {
-      ev.preventDefault();
-      list.scrollLeft += ev.deltaX || ev.deltaY;
-    }, { passive: false });
+    rolled(list);
     const make1 = (id) => {
       const one = make('button', 'zone', { type: 'button' });
       one.append(make('span', ''), make('small', ''));
@@ -324,7 +391,8 @@
         keyList('zone-high', 'to', 'The highest key that plays this sound. The sound beside it follows', (zone) => zone.high, edge('high'))),
       row('halves', sliderOf(FADE), slider('zone', 'level'), slider('zone', 'tune')));
     onShow(() => { settings.inert = !zones().length; settings.classList.toggle('off', !zones().length); });
-    return [list, picker('zone'), wave('zone', 416, 78, ['loopStart', 'loopEnd', 'start', 'end']), settings, usedBy('zone'), movedNote('zone')];
+    // (The wave is as tall as there is room for at the smallest the window is, with everything else in the card.)
+    return [layerParts(), list, picker('zone'), wave('zone', 416, 51, ['loopStart', 'loopEnd', 'start', 'end']), settings, usedBy('zone'), movedNote('zone')];
   }
 
   Object.assign(App, { soundSource, samplerSource, soundById });

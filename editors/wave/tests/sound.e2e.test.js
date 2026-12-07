@@ -493,7 +493,7 @@ test('Sound in the real app', async (t) => {
         for (let i = 0; i < 54; i++) song = WaveSong.addPad(song, kit, pads[0].id, true).song;
         const made = WaveSong.addTrack(song, 'sampler');
         song = made.song;
-        for (let i = 0; i < 20; i++) song = WaveParts.addZone(song, made.id, one, 0).song === null ? song : WaveParts.addZone(song, made.id, one, WaveParts.zonesOf(WaveSong.trackOf(song, made.id)).length > 5 ? 99 : 0).song;
+        for (let i = 0; i < 20; i++) song = WaveParts.addZone(song, { track: made.id, layer: 0, zone: WaveParts.zonesOf(WaveSong.trackOf(song, made.id)).length > 5 ? 99 : 0 }, one).song;
         return song;
       });
     }, [long, id]);

@@ -574,6 +574,14 @@ label.curved::before { left: -9px; top: calc(50% - 3px); }
 .zone[aria-pressed="true"], .zone[aria-pressed="true"]:hover:not(:disabled) { background: var(--hover); border-bottom-color: var(--track); color: var(--text); filter: none; }
 .setting > #zone-add { flex: none; height: 28px; }
 .setting > #zone-remove { height: 28px; }
+/* A sampler's layers, as its sounds: a button each (rolled sideways with the wheel when they do not all fit), and what adds and
+   deletes one. The one for the strongest notes goes up to 100 %. */
+.layers { flex: 1; min-width: 0; display: flex; gap: 2px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.layer { flex: none; height: 28px; padding: 0 10px; background: var(--panel); border-bottom: 2px solid transparent; }
+.layer[aria-pressed="true"], .layer[aria-pressed="true"]:hover:not(:disabled) { background: var(--hover); border-bottom-color: var(--track); color: var(--text); filter: none; }
+.layer-row label { flex: none; white-space: nowrap; }
+.layer-row .strength { width: 72px; padding: 0 4px; }
+.setting > :is(#layer-add, #layer-remove) { flex: none; height: 28px; }
 .card .key { width: 72px; padding: 0 4px; }
 .card .setting > .check { margin-right: 6px; white-space: nowrap; }
 #sound-play { display: flex; align-items: center; flex: none; height: 108px; gap: 14px; padding-right: 14px; background: var(--panel); }

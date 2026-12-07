@@ -286,7 +286,8 @@
 
   // An instrument's layers: from each velocity where what some key plays changes, a layer, as the runs of keys it has (runsOf),
   // and the strength it goes up to (`to`), from the softest. `play(there, key, velocity)` gives what plays a key, of the parts that
-  // are on it (`there`), or null. Gives { layers, usual (the one a usual note plays) }.
+  // are on it (`there`), or null. Gives { layers, usual (the one a usual note plays), left: { soft, hard } (how many had no room, of
+  // the softest and of the hardest) }.
   // - A layer that no strength would play, once its top is a whole percent, is left out; the one a usual note plays never is.
   // - When they have more zones together than a sampler has room for, the one farthest from the usual one goes, and the one beside
   //   it plays its strength, until there is room. (One has at most one for each key.)
@@ -307,11 +308,20 @@
     }
     const lastIsAll = (list) => list.map((one, i) => (i === list.length - 1 ? { ...one, to: 1 } : one)), usualOf = () => layers.findIndex(({ to }) => to >= USUAL);
     layers = lastIsAll(layers);
+    const left = { soft: 0, hard: 0 };
     while (layers.reduce((sum, { runs }) => sum + runs.length, 0) > MOST.zones) {
       const usual = usualOf(), far = usual >= layers.length - 1 - usual ? 0 : layers.length - 1;
+      left[far ? 'hard' : 'soft']++;
       layers = lastIsAll(layers.filter((_, i) => i !== far));
     }
-    return { layers, usual: layers[usualOf()] };
+    return { layers, usual: layers[usualOf()], left };
+  }
+
+  // What is said when some of an instrument's layers had no room (`left` from layered()), or ''.
+  function leftSaid({ soft, hard }) {
+    const its = (n, which) => (n === 1 ? 'its ' + which + ' layer' : 'its ' + n + ' ' + which + ' layers');
+    const said = [soft && its(soft, 'softest'), hard && its(hard, 'hardest')].filter(Boolean);
+    return said.length ? 'A sampler has room for ' + MOST.zones + ' sounds, so ' + said.join(' and ') + (soft + hard === 1 ? ' was' : ' were') + ' left out' : '';
   }
 
   // Which note a key's sound is played as it is: { root, tune }. With another scale than 100 each key has its own. (Also for
@@ -394,7 +404,7 @@
 
   function instrument(font, index) {
     const preset = font.presets.find((one) => one.index === index), parts = preset ? partsOf(font, index) : [];
-    const { layers, usual } = layered(parts, IN_A_SOUNDFONT);
+    const { layers, usual, left } = layered(parts, IN_A_SOUNDFONT);
     if (!usual.runs.length) throw new Error(preset && hasPacked(font, index) ? COMPRESSED : 'there is nothing in it that Wave can play.');
     // Each as loud as the file says, beside the loudest that a usual note plays. (A zone's level is at most 1, so one in a harder
     // layer that is louder still is as loud as that.)
@@ -407,7 +417,7 @@
     checked(font, sounds, 'its sounds overlap too much.');
     const { value } = nearMiddleC(usual.runs).played[0], ranges = RANGES.sampler;
     const sampler = { ...layersOrZones(made), filter: filterOf(value), volumeEnvelope: envelope(value, VOLUME, ranges.volumeEnvelope, true), filterEnvelope: envelope(value, OTHER, ranges.filterEnvelope, false) };
-    return { instrument: { ...readInstrument('sampler', { sampler }), effects: [] }, sounds };
+    return { instrument: { ...readInstrument('sampler', { sampler }), effects: [] }, sounds, layersLeft: left };
   }
 
   // ---------- a drum kit as a kit for a drum track
@@ -493,7 +503,7 @@
 
   const bytesOf = ({ length, sides }) => 4 * length * sides.length; // that a sound needs when it is open
 
-  const api = { DRUMS, PIECE, MOST_TABLES, open, instrument, kit, soundOf, bytesOf, tuned, strengthOf, offFrom, layered, nearMiddleC, layersOrZones };
+  const api = { DRUMS, PIECE, MOST_TABLES, open, instrument, kit, soundOf, bytesOf, tuned, strengthOf, offFrom, layered, leftSaid, nearMiddleC, layersOrZones };
   root.WaveSoundFont = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

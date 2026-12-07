@@ -247,6 +247,7 @@
     'pad-sound': 'Sound', 'zone-sound': 'Sound', 'pad-edit': 'Edit sound', 'zone-edit': 'Edit sound', 'pad-copy': 'Duplicate', 'zone-copy': 'Duplicate', 'pad-seen': 'Looks right', 'zone-seen': 'Looks right',
     'pad-start': 'Start', 'pad-end': 'End', 'zone-start': 'Start', 'zone-end': 'End', 'zone-loopStart': 'Loop from', 'zone-loopEnd': 'Loop to',
     'zone-add': 'Add sound', 'zone-remove': 'Remove from the sampler', 'zone-root': 'Root', 'zone-low': 'From', 'zone-high': 'to', 'zone-fade': 'Crossfade',
+    'layer-add': 'Add layer', 'layer-remove': 'Delete layer', 'layer-to': 'Up to',
   };
 
   // Every one of them, as [its element, its name].

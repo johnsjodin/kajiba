@@ -1,6 +1,6 @@
 // Sound's presets: the list to the left, for a synth and a sampler, and the Preset menu, which has the kits too. The
 // rules are in presets.js, and the files are the main process's (main/presets.js).
-/* global WaveApp, WaveFingerprint, WaveParts, WavePresets, WaveProject, WaveSfz, WaveSong, WaveSoundFont, WaveSounds, WAV */
+/* global WaveApp, WaveFingerprint, WaveNotes, WaveParts, WavePresets, WaveProject, WaveSfz, WaveSong, WaveSoundFont, WaveSounds, WAV */
 (function () {
   'use strict';
 
@@ -145,7 +145,7 @@
       async open() {
         const found = fromFont(from, kind, index);
         ({ sounds } = found);
-        return { instrument: found.instrument, names: sounds.map((one) => one.name), needed: sounds.map((_, i) => i + 1), left: found.left || [] };
+        return { instrument: found.instrument, names: sounds.map((one) => one.name), needed: sounds.map((_, i) => i + 1), left: found.left || [], lost: found.layersLeft ? WaveSoundFont.leftSaid(found.layersLeft) : '' };
       },
       async sound(n) { return from.sfz ? recording(from, sounds[n - 1]) : { bytes: WaveSoundFont.bytesOf(sounds[n - 1]), open: () => WaveSoundFont.soundOf(from, from.read, sounds[n - 1]) }; },
     };
@@ -241,12 +241,18 @@
     }
     known.set(keyOf(kind, id), instrument);
     used.add(keyOf(kind, id));
+    // Sound shows the layer that a note of usual strength plays.
+    const change = { chosen: [], zone: 0 }, loaded = (s) => {
+      const made = next(s);
+      change.layer = WaveParts.layerFor(WaveSong.trackOf(made, where), WaveNotes.USUAL);
+      return made;
+    };
     if (WaveSong.isSame(next(song()), song())) {
       already(name);
-    } else if (changeSong('Load preset', next, { chosen: [], zone: 0 })) {
+    } else if (changeSong('Load preset', loaded, change)) {
       // Those of its recordings that have no tab are not seen in Edit, so it says where they are (Kajiba's docs/wave-brought-tabs.md).
-      const recordings = [...got].filter((one) => !one.tab).length, { left = [] } = preset;
-      setStatus('Loaded ' + name + (recordings ? ': ' + recordings + (recordings === 1 ? ' recording, ' : ' recordings, ') + (kind === 'drums' ? 'played by its drums. Edit sound opens one in Edit' : 'in Source. Edit sound there opens one in Edit') : '') + (left.length ? '. There was no room in the kit for ' + WaveSong.fewNames(left) : ''));
+      const recordings = [...got].filter((one) => !one.tab).length, { left = [], lost = '' } = preset;
+      setStatus('Loaded ' + name + (recordings ? ': ' + recordings + (recordings === 1 ? ' recording, ' : ' recordings, ') + (kind === 'drums' ? 'played by its drums. Edit sound opens one in Edit' : 'in Source. Edit sound there opens one in Edit') : '') + (left.length ? '. There was no room in the kit for ' + WaveSong.fewNames(left) : '') + (lost ? '. ' + lost : ''));
     }
     settleSounds();
     if (work.gone > goneBefore) setStatus('Loaded ' + name + '. There was no room to keep all the sounds before it, so undo cannot bring all of them back');

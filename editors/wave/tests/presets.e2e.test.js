@@ -422,7 +422,7 @@ test('presets in the real app', async (t) => {
   await t.test('a sound that is missing stops the save, and a file that is broken is said, with nothing added', async () => {
     await open('sampler');
     await page.selectOption('#zone-sound', String(await sound('gone.wav')));
-    await page.evaluate(() => window.WaveApp.changeSong('test', (s) => window.WaveParts.setZoneSound(s, window.WaveApp.at().track, 0, 999)));
+    await page.evaluate(() => window.WaveApp.changeSong('test', (s) => window.WaveParts.setZoneSound(s, { ...window.WaveApp.at(), zone: 0 }, 999)));
     await now();
     await saveAs('Half');
     await said('It cannot be saved as a preset: some of its sounds are missing.');

@@ -208,7 +208,7 @@ test('drum kits and samplers in the real app', async (t) => {
     await page.evaluate(() => window.AudioEditor.setMode('compose'));
     await setSong((s, W, one) => {
       const kit = W.WaveApp.at().track, made = W.WaveSong.addTrack(s, 'sampler');
-      let song = W.WaveParts.addZone(made.song, made.id, one).song;
+      let song = W.WaveParts.addZone(made.song, { track: made.id, layer: 0 }, one).song;
       song = W.WaveSong.setNotes(song, song.patterns[0].id, made.id, [{ start: 0, length: 960, key: 60, strength: 1 }]);
       return W.WaveSong.changeTrack(song, kit, (track) => ({ mix: { ...track.mix, mute: true } }));
     }, id);

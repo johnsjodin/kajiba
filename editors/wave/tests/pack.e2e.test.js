@@ -169,7 +169,7 @@ test('what is made from notes and tracks, in the real app', async (t) => {
       const { WaveApp: App, WaveSong, WaveParts } = window;
       const one = window.AudioEditor.setDoc([new Float32Array(1000).fill(0.1)], 44100, 'gone.wav', { show: false });
       App.changeSong('test', (s) => {
-        const made = WaveSong.addTrack(s, 'sampler'), next = WaveParts.addZone(made.song, made.id, one.id).song;
+        const made = WaveSong.addTrack(s, 'sampler'), next = WaveParts.addZone(made.song, { track: made.id, layer: 0 }, one.id).song;
         return WaveSong.setNotes(next, 2, made.id, [{ start: 0, length: 500, key: 60, strength: 1 }]);
       });
       one.doc = null; // as when its file is gone
@@ -360,7 +360,7 @@ test('what is made from notes and tracks, in the real app', async (t) => {
       let made;
       App.changeSong('test', (s) => {
         made = WaveSong.addTrack(s, 'sampler');
-        return WaveSong.setNotes(WaveParts.addZone(made.song, made.id, id).song, 2, made.id, [{ start: 0, length: 900, key: 60, strength: 1 }]);
+        return WaveSong.setNotes(WaveParts.addZone(made.song, { track: made.id, layer: 0 }, id).song, 2, made.id, [{ start: 0, length: 900, key: 60, strength: 1 }]);
       });
       App.visit({ track: made.id });
     });
@@ -460,7 +460,7 @@ test('what is made from notes and tracks, in the real app', async (t) => {
     await page.evaluate(() => window.WaveApp.visit({ chosen: [], tick: 0 }));
     await page.mouse.move(5, 5);
     const { x, y } = await spot(60, 0), picture = async () => { await now(); return (await page.screenshot({ clip: { x: x - 12, y: y + 2, width: 24, height: 80 }, scale: 'device' })).toString('base64'); };
-    const usual = await picture(), zone = (change) => page.evaluate((given) => { const { WaveApp: App, WaveParts } = window; App.changeSong('test', (s) => WaveParts.changeZone(s, App.at().track, 0, () => given)); }, change);
+    const usual = await picture(), zone = (change) => page.evaluate((given) => { const { WaveApp: App, WaveParts } = window; App.changeSong('test', (s) => WaveParts.changeZone(s, { ...App.at(), zone: 0 }, () => given)); }, change);
     const seen = new Set([usual]);
     for (const change of [{ reverse: true }, { reverse: false, start: 12000 }, { start: 0, end: 15000 }]) {
       await zone(change);

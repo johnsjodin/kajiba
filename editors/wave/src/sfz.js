@@ -167,10 +167,11 @@
   const nameOf = (path) => path[path.length - 1].slice(0, LONGEST_NAME);
 
   // One .sfz ({ text, or why it could not be read }, as folder() keeps it) as a preset for a sampler, whose sounds are numbered
-  // from 1, and the sounds: { instrument, sounds: [{ name, path }] }. Throws a sentence when it cannot be played.
+  // from 1, the sounds, and how many of its layers had no room: { instrument, sounds: [{ name, path }], layersLeft }. Throws a sentence when
+  // it cannot be played.
   function instrument({ text, why }) {
     if (why) throw new Error(why);
-    const { layers, usual } = layered(parse(text).regions.map(partOf).filter(Boolean), IN_AN_SFZ);
+    const { layers, usual, left } = layered(parse(text).regions.map(partOf).filter(Boolean), IN_AN_SFZ);
     if (!usual.runs.length) throw new Error('there is nothing in it that Wave can play.');
     const sounds = [], numbers = new Map(), loudest = Math.max(...usual.runs.map(({ played }) => played.loudness));
     const number = ({ path }) => {
@@ -186,7 +187,7 @@
     const made = layers.map(({ to, runs }) => ({ to, zones: zonesOf(runs) }));
     const ranges = RANGES.sampler, open = { type: 'low', cutoff: ranges.filter.cutoff[1], keyTrack: 0, envelope: 0, resonance: 0 };
     const sampler = { ...layersOrZones(made), filter: open, volumeEnvelope: envelope(nearMiddleC(usual.runs).played.value, ranges.volumeEnvelope), filterEnvelope: { attack: 0, decay: 0, sustain: 1, release: 0 } };
-    return { instrument: { ...readInstrument('sampler', { sampler }), effects: [] }, sounds };
+    return { instrument: { ...readInstrument('sampler', { sampler }), effects: [] }, sounds, layersLeft: left };
   }
 
   // ---------- a folder

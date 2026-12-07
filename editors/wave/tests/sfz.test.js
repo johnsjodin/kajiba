@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const Sfz = require('../src/sfz.js');
+const SoundFont = require('../src/soundfont.js');
 const Presets = require('../src/presets.js');
 const { MOST } = require('../src/engine/song.js');
 
@@ -126,12 +127,23 @@ test('each strength of a key is a layer, with the first take of a round robin, a
 test('layers with more zones than a sampler has room for lose the one farthest from a usual note, and its strength goes beside it', () => {
   // Five layers that play a sound of their own on each key (it does not follow the key): 640 zones.
   const five = (tops) => of(tops.map((top, i) => `<region> sample=${i}.wav pitch_keytrack=0 lovel=${i ? tops[i - 1] + 1 : 0} hivel=${top}`).join('\n'));
-  const short1 = (made) => [layersOf(made).map(([to, zones]) => [to, zones.length, zones[0][0]]), made.sounds.map(({ name }) => name)];
+  const short1 = (made) => [layersOf(made).map(([to, zones]) => [to, zones.length, zones[0][0]]), made.sounds.map(({ name }) => name), made.layersLeft];
   assert.equal(MOST.zones, 512, 'four of them fill it');
-  // The usual one is the hardest, so the softest goes, and the next one plays its strength too. Its sound is not read.
-  assert.deepEqual(short1(five([20, 40, 60, 80, 127])), [[[0.32, 128, 1], [0.48, 128, 2], [0.64, 128, 3], [1, 128, 4]], ['1.wav', '2.wav', '3.wav', '4.wav']]);
+  // The usual one is the hardest, so the softest goes, and the next one plays its strength too. Its sound is not read. It is said.
+  assert.deepEqual(short1(five([20, 40, 60, 80, 127])), [[[0.32, 128, 1], [0.48, 128, 2], [0.64, 128, 3], [1, 128, 4]], ['1.wav', '2.wav', '3.wav', '4.wav'], { soft: 1, hard: 0 }]);
   // The usual one is the softest, so the hardest goes, and the one below it plays up to 100 %.
-  assert.deepEqual(short1(five([100, 105, 110, 115, 127])), [[[0.8, 128, 1], [0.84, 128, 2], [0.88, 128, 3], [1, 128, 4]], ['0.wav', '1.wav', '2.wav', '3.wav']]);
+  assert.deepEqual(short1(five([100, 105, 110, 115, 127])), [[[0.8, 128, 1], [0.84, 128, 2], [0.88, 128, 3], [1, 128, 4]], ['0.wav', '1.wav', '2.wav', '3.wav'], { soft: 0, hard: 1 }]);
+  assert.deepEqual(short1(five([20, 40, 60, 127]))[2], { soft: 0, hard: 0 }, 'four have room');
+  // Seven, with the usual one (up to 100 of 127) in the middle: the one farthest from it goes in turn, the softest when they are as far.
+  const seven = of([20, 40, 60, 100, 105, 110, 127].map((top, i, all) => `<region> sample=${i}.wav pitch_keytrack=0 lovel=${i ? all[i - 1] + 1 : 0} hivel=${top}`).join('\n'));
+  assert.deepEqual(short1(seven)[2], { soft: 2, hard: 1 });
+});
+
+test('what is said of the layers that had no room', () => {
+  assert.equal(SoundFont.leftSaid({ soft: 0, hard: 0 }), '');
+  assert.equal(SoundFont.leftSaid({ soft: 1, hard: 0 }), 'A sampler has room for 512 sounds, so its softest layer was left out');
+  assert.equal(SoundFont.leftSaid({ soft: 0, hard: 2 }), 'A sampler has room for 512 sounds, so its 2 hardest layers were left out');
+  assert.equal(SoundFont.leftSaid({ soft: 2, hard: 1 }), 'A sampler has room for 512 sounds, so its 2 softest layers and its hardest layer were left out');
 });
 
 test('the levels are beside the loudest, the tuning is in the zones, and the envelope is as at the middle C', () => {
