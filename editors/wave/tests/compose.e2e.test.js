@@ -1313,7 +1313,8 @@ test('Compose in the real app', async (t) => {
     await page.keyboard.press('Space');
     await page.keyboard.up('KeyN');
     s = await now();
-    assert.deepEqual([s.notes.map((n) => n.key), s.recording, s.playing, s.status], [[60, 69], false, false, 'Recorded 2 notes and removed 4 notes. Undo takes it back (Ctrl+Z)']);
+    // Both as strong as a recorded note, so that they play the same layer of a sampler.
+    assert.deepEqual([s.notes.map((n) => [n.key, n.strength]), s.recording, s.playing, s.status], [[[60, 0.8], [69, 0.8]], false, false, 'Recorded 2 notes and removed 4 notes. Undo takes it back (Ctrl+Z)']);
     await page.keyboard.press('Control+Z');
     assert.deepEqual((await now()).notes.map((n) => n.key), [72, 72, 72, 72]);
     await page.selectOption('#record-how', 'add');
