@@ -149,8 +149,10 @@ test('a kit has room for 512 sounds and a song for 2048, in all the drums\' laye
   assert.throws(() => Song.addTrack(song5, 'drums'), { message: TOO_MANY.clips }, 'a new kit has sounds too');
   const last = Parts.addLayer(Parts.removeLayer(song5, place(0)).song, place(4)).song;
   assert.deepEqual(Song.read(saved(last)), last);
-  // Make sample copies the kit, with all its sounds; and Chop adds a drum with a sound for each slice.
-  assert.throws(() => Packing.sample(Song.setNotes(song5, 2, kits[0].id, [hit(0, 0.8)]), { pattern: 2, track: kits[0].id }), { message: TOO_MANY.clips });
+  // Make sample copies the kit, with all its sounds (480 here, where there is room for 448, and for its 32 drums); and Chop adds a drum
+  // with a sound for each slice.
+  const roomFor448 = kitsOf([32, 15], [32, 15], [32, 15], [32, 5]), firstKit = roomFor448.tracks.find((one) => one.kind === 'drums').id;
+  assert.throws(() => Packing.sample(Song.setNotes(roomFor448, 2, firstKit, [hit(0, 0.8)]), { pattern: 2, track: firstKit }), { message: TOO_MANY.clips });
   const few = kitsOf([4, 127]), chs = [new Float32Array(40000)], cuts = (n) => ({ cuts: Chop.inParts(n, 0, 40000), end: 40000 });
   assert.throws(() => Chop.makePads(few, kit, cuts(5), { id: 1, doc: { sr: 44100, chs } }), { message: 'A drum kit can have ' + MOST.zones + ' sounds.' });
   assert.equal(Chop.makePads(few, kit, cuts(4), { id: 1, doc: { sr: 44100, chs } }).ids.length, 4);
@@ -161,12 +163,16 @@ test('a kit has room for 512 sounds and a song for 2048, in all the drums\' laye
   assert.doesNotThrow(() => Presets.load(roomy, kit, 'mine:Big', preset), 'the old drums without hits go');
   const kept = Song.setNotes(roomy, 2, kit, [hit(29, 0.8)]);
   assert.throws(() => Presets.load(kept, kit, 'mine:Big', preset), { message: 'A drum kit can have 512 sounds, and with the drums that are kept for their hits it would have 513.' });
+  // In the song that is full, a kit of 16 drums with 9 layers each is loaded in place of 64 drums with 2: fewer drums, but 16 more sounds.
+  const nine = Presets.read('drums', saved(Presets.saved(Song.trackOf(kitsOf([16, 9]), kit)).data), 1);
+  assert.throws(() => Presets.load(song5, kits[4].id, 'mine:Nine', nine), { message: TOO_MANY.clips });
   assert.ok(snare && at);
 });
 
 test('a preset keeps a drum\'s layers, and an older Wave does not read one that has them', () => {
-  const { song, kit, snare } = example(), track = Song.trackOf(song, kit);
+  const { song, kit, snare, at } = example(), track = Song.trackOf(Parts.changePadLayer(song, at(1), () => ({ moved: true })), kit);
   const { data, sounds } = Presets.saved(track), pads = data.instrument.drums.pads;
+  assert.deepEqual(pads[1].layers.map(({ moved }) => moved), [false, false, false], 'that an edit moved the lines is about this project');
   assert.deepEqual([data.version, sounds, pads[1].layers.map(({ clip }) => clip.sound), pads[0].clip.sound], [3, [4, 1, 2, 3], [2, 3, 4], 1]);
   const plain = Song.addTrack(Song.blank(1), 'drums');
   assert.equal(Presets.saved(Song.trackOf(plain.song, plain.id)).data.version, 1, 'a kit without layers is as before');
