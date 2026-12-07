@@ -76,7 +76,15 @@ test('intro and loop in the real app', async (t) => {
 
   await t.test('Loop from here marks the place, goes with it when the order changes, and a click again takes it away', async () => {
     assert.deepEqual([await song(), await pressed(), await marks()], [{ order: ids, loopFrom: null, version: 1 }, 'false', [false, false, false]]);
+    // A lone toggle is a Tab stop, pressed or not, so the keyboard can switch it on.
+    const tabbed = async () => {
+      await page.focus('#btn-order-add');
+      await page.keyboard.press('Tab');
+      return page.evaluate(() => document.activeElement.id);
+    };
+    assert.equal(await tabbed(), 'btn-order-loop');
     await page.click('#btn-order-loop');
+    assert.equal(await tabbed(), 'btn-order-loop');
     assert.deepEqual([await song(), await pressed(), await marks()], [{ order: ids, loopFrom: 1, version: 3 }, 'true', [false, true, false]]);
     assert.equal(await status(), 'The song goes round from place 2. Place 1 is its intro, played once');
     assert.match(await page.getAttribute('#order-list li:nth-child(2) .pick', 'title'), /plays .*\. The song goes round from here\. Drag it/);
@@ -179,8 +187,8 @@ test('intro and loop in the real app', async (t) => {
     assert.deepEqual((await doc()).loop, { start: BAR });
   });
 
-  await t.test('Export WAV writes the loop points as Godot and Redot read them, and an MP3 says the offset to type in', async () => {
-    const wav = path.join(work, 'tune.wav'), mp3 = path.join(work, 'tune.mp3');
+  await t.test('Export WAV writes the loop points as Godot and Redot read them, an OGG says the offset to type in, and an MP3 its gap', async () => {
+    const wav = path.join(work, 'tune.wav'), mp3 = path.join(work, 'tune.mp3'), ogg = path.join(work, 'tune.ogg');
     await page.evaluate(() => window.AudioEditor.select(0, 0));
     await answerDialogs(app, { file: wav });
     await page.click('#btn-export-wav');
@@ -194,7 +202,11 @@ test('intro and loop in the real app', async (t) => {
     assert.equal(built, bytes.length, 'build() makes what Export writes');
     await answerDialogs(app, { file: mp3 });
     await page.click('#btn-export-mp3');
-    assert.match(await until(/^Exported .*mp3/), /^Exported .*tune\.mp3 \(\d+ kB\)\. Loop offset for Godot: 0\.600 s$/);
+    // Its encoder's silence before and after the sound plays too in Godot (measured in Redot, docs/wave-loop.md).
+    assert.match(await until(/^Exported .*mp3/), /^Exported .*tune\.mp3 \(\d+ kB\)\. An MP3 loops with a gap in Godot: export OGG or WAV for a loop$/);
+    await answerDialogs(app, { file: ogg });
+    await page.click('#btn-export-ogg');
+    assert.match(await until(/^Exported .*ogg/), /^Exported .*tune\.ogg \(\d+ kB\)\. Loop offset for Godot: 0\.600 s$/);
     // Of the selection there are none.
     await page.evaluate(() => window.AudioEditor.select(100, 200));
     await page.selectOption('#export-what', 'selection');
@@ -224,17 +236,20 @@ test('intro and loop in the real app', async (t) => {
     assert.deepEqual(opened, [{ start: BAR }]);
   });
 
-  await t.test('Export of every sound as MP3 says each one\'s loop offset, a missing sound keeps its loop points, and a source has none', async () => {
+  await t.test('Export of every sound as OGG says each one\'s loop offset, a missing sound keeps its loop points, and a source has none', async () => {
     const folder = path.join(projects, 'Loops', 'audio'), json = () => JSON.parse(fs.readFileSync(path.join(folder, 'project.json'), 'utf8'));
     await page.evaluate(() => window.AudioEditor.setMode('edit')); // a project with a song opens in Compose
     await page.selectOption('#export-what', 'all');
+    await page.click('#btn-export-ogg');
+    const said = await until(/^Exported \d+ sounds as OGG/);
     await page.click('#btn-export-mp3');
-    const said = await until(/^Exported \d+ sounds as MP3/);
+    const gap = await until(/^Exported \d+ sounds as MP3/);
     await page.selectOption('#export-what', 'sound');
     // The two renders (one from place 2, one from the start) and the copy, each with its offset, in their order.
     const looped = json().sounds.filter((s) => s.loop);
     assert.deepEqual(looped.map((s) => s.loop.start), [BAR, 0, BAR]);
-    assert.match(said, /\. Loop offset for Godot: [^,]+\.mp3 0\.600 s, [^,]+\.mp3 0\.000 s, [^,]+\.mp3 0\.600 s\.$/);
+    assert.match(said, /\. Loop offset for Godot: [^,]+\.ogg 0\.600 s, [^,]+\.ogg 0\.000 s, [^,]+\.ogg 0\.600 s\.$/);
+    assert.match(gap, /\. An MP3 loops with a gap in Godot: export OGG or WAV for a loop\.$/);
     // Its WAV gone, the project keeps what it said about the sound when it is saved again.
     const gone = looped[2], away = path.join(work, 'away.wav');
     fs.renameSync(path.join(folder, gone.edit.name), away);

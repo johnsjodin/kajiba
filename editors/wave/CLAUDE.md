@@ -156,8 +156,8 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   varje ändring av ordningen skickar dem) och ger version 3. Ett ljuds loop-punkter (`doc.loop`, `{ start }` eller null) följer en
   redigering genom dess `moves` (`WavePoints.loopAfter`) och tappas, med en rad i statusen, när en ändring rör sömmen (starten eller sista
   samplet) eller när ändringarna inte ger ljudets nya längd; en redigering som ger nya (`res.loop`: Render med Loop, Seamless loop till
-  slutet) ersätter dem. Export WAV skriver `smpl` med en kopia av loopens första sampel sist (Redot går till start + 1); OGG och MP3
-  säger offseten i statusen. Ett projekt sparar dem i `project.json` utan ny version, dess egen WAV får ingen `smpl`, och ett ljud
+  slutet) ersätter dem. Export WAV skriver `smpl` med en kopia av loopens första sampel sist (Redot går till start + 1); OGG säger
+  offseten i statusen, och MP3 att den loopar med ett glapp i Godot (`WaveProject.loopNote`; kodarens tystnad, mätt i Redot). Ett projekt sparar dem i `project.json` utan ny version, dess egen WAV får ingen `smpl`, och ett ljud
   som öppnas från sin källa har inga. `tests/loop.e2e.test.js`.
 - **En svart tangent ligger över gränsen mellan två vita** (`WaveLanes.keys`, som ett piano). Det som fylls per tangent i en bana ritas vita först och svarta
   sedan, och en linje vid en tangents kant går där dess egen del börjar (`ownX`); annars täcker en vit tangents färg halva grannens kolumn (skalan, 2026-12-06).

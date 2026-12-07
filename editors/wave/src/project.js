@@ -153,14 +153,21 @@
     }
   }
 
-  // What exporting every sound says: how many, where, how many names were taken (and got a number), and how
-  // many sounds were left out because their files are missing.
-  function exportedText({ count, kind, where, numbered = 0, left = 0, offsets = [] }) {
+  // What an export says about loop points (docs/wave-loop.md). A WAV carries them in its smpl chunk: nothing. An Ogg Vorbis
+  // cannot carry them to Godot, so the offset to type into its import is said (`offsets`: "0.600 s", or a few names with
+  // theirs; '' when no sound has any). An MP3 cannot loop without a gap in Godot: the encoder's silence before and after the
+  // sound is played too, 1105 and 875 samples, and no frame says so (measured in Redot 26.3, 2026-12-07).
+  const offsetOf = (loop, sr) => (loop.start / sr).toFixed(3) + ' s';
+  const loopNote = (kind, offsets) => (!offsets || kind === 'wav' ? '' : kind === 'mp3' ? 'An MP3 loops with a gap in Godot: export OGG or WAV for a loop' : 'Loop offset for Godot: ' + offsets);
+
+  // What exporting every sound says: how many, where, how many names were taken (and got a number), how many
+  // sounds were left out because their files are missing, and the loop points (`loops`, as loopNote's `offsets`).
+  function exportedText({ count, kind, where, numbered = 0, left = 0, loops = '' }) {
     const many = (n, one, more) => n + ' ' + (n === 1 ? one : more);
     return ['Exported ' + many(count, 'sound', 'sounds') + ' as ' + kind.toUpperCase() + ' in ' + where,
       numbered ? many(numbered, 'name was', 'names were') + ' taken, so ' + (numbered === 1 ? 'it' : 'they') + ' got a number' : '',
       left ? many(left, 'sound has', 'sounds have') + ' no files and ' + (left === 1 ? 'was' : 'were') + ' left out' : '',
-      offsets.length ? 'Loop offset for Godot: ' + offsets.join(', ') : '',
+      loopNote(kind, loops),
     ].filter(Boolean).join('. ') + '.';
   }
 
@@ -368,7 +375,7 @@
   // Whether to ask before replacing a project's sound is the suite's rule: Session.asksBeforeReplace.
   const api = {
     VERSION, BROWSER_AUDIO, FFMPEG_AUDIO, VIDEO,
-    ext, isVideo, steps, filters, openError, stem, fileName, exportName, exportedText, nameParts, typedEnding, renamed, renamedText, unclashed, editName, editNames, replacesSong, songFate, songName, record, loopIn, read, toCheck, checked, beforeSave, fileState, plan, fate, savedText, openedText, fewSentences, clashes,
+    ext, isVideo, steps, filters, openError, stem, fileName, exportName, offsetOf, loopNote, exportedText, nameParts, typedEnding, renamed, renamedText, unclashed, editName, editNames, replacesSong, songFate, songName, record, loopIn, read, toCheck, checked, beforeSave, fileState, plan, fate, savedText, openedText, fewSentences, clashes,
   };
   root.WaveProject = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

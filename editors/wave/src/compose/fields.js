@@ -231,7 +231,7 @@
     // Pressed when the chosen place is the one the song goes round from: a click then takes it away (docs/wave-loop.md).
     const loops = at().place !== null && at().place === song().loopFrom;
     set('btn-order-loop', at().place !== null);
-    App.press($('btn-order-loop'), loops);
+    $('btn-order-loop').setAttribute('aria-pressed', String(loops)); // a lone toggle, a Tab stop either way (App.press is for a row of choices)
     titled($('btn-order-loop'), loops ? 'The song goes round from the chosen place: after its last place it plays again from here, as a game plays it. Click to play it straight through'
       : 'Make the song go round from the chosen place, as a game plays it: what comes before is an intro, played once. Render with Loop then makes a sound with loop points');
     set('btn-record', true);

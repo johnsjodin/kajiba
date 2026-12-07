@@ -156,10 +156,9 @@
       : encodeMp3(chs, d.sr, Number($('mp3-bitrate').value));
   }
 
-  // A whole sound's loop points (docs/wave-loop.md), or null. A WAV carries them in its smpl chunk, which Godot reads; an Ogg
-  // Vorbis or an MP3 cannot, so the status line says the loop offset to type into Godot's import.
+  // A whole sound's loop points (docs/wave-loop.md), or null. A WAV carries them in its smpl chunk, which Godot reads; for an
+  // Ogg Vorbis or an MP3 the status line says what to do (WaveProject.loopNote).
   const loopOf = (doc) => doc.loop || null;
-  const offsetText = (kind, loop, sr) => (loop && kind !== 'wav' ? '. Loop offset for Godot: ' + (loop.start / sr).toFixed(3) + ' s' : '');
 
   // The bytes of a file of `kind`, with `loop` (or null) in a WAV. An Ogg Vorbis is made by FFmpeg from the WAV without it
   // (main/ffmpeg.js, toOgg), since the smpl chunk's last sample is a copy.
@@ -207,7 +206,8 @@
         if (!written) { setStatus('Export cancelled'); return; }
       }
       if (!sel) sound.savedDoc = doc;
-      setStatus('Exported ' + written + ' (' + Math.round(bytes.length / 1024) + ' kB)' + offsetText(kind, loop, doc.sr));
+      const note = WaveProject.loopNote(kind, loop ? WaveProject.offsetOf(loop, doc.sr) : '');
+      setStatus('Exported ' + written + ' (' + Math.round(bytes.length / 1024) + ' kB)' + (note ? '. ' + note : ''));
     } catch (err) {
       setStatus('Export failed: ' + err.message, true);
     } finally {
@@ -228,7 +228,7 @@
     state.busy = true;
     App.updateUi();
     let written = 0, numbered = 0;
-    const offsets = [];
+    const looped = []; // "name 0.600 s" for each with loop points
     try {
       let dir = null;
       if (!where) {
@@ -243,11 +243,11 @@
         const bytes = await bytesFor(kind, doc.chs, doc.sr, loop);
         const used = where ? await kajiba.projects.export(where, EDITOR, name, bytes) : await kajiba.files.writeNew(dir, name, bytes);
         if (used !== name) numbered++;
-        if (loop && kind !== 'wav') offsets.push(used + ' ' + (loop.start / doc.sr).toFixed(3) + ' s');
+        if (loop) looped.push(used + ' ' + WaveProject.offsetOf(loop, doc.sr));
         sound.savedDoc = doc;
         written++;
       }
-      setStatus(WaveProject.exportedText({ count: written, kind, where: where ? 'the project ' + where : dir, numbered, left: tabs.length - sounds.length, offsets }));
+      setStatus(WaveProject.exportedText({ count: written, kind, where: where ? 'the project ' + where : dir, numbered, left: tabs.length - sounds.length, loops: WaveSong.fewNames(looped) }));
     } catch (err) {
       setStatus('Export failed after ' + written + ' of ' + sounds.length + ' sounds: ' + err.message, true);
     } finally {

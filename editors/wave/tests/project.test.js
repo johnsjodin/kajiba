@@ -123,9 +123,21 @@ test('what exporting every sound says', () => {
     'Exported 3 sounds as WAV in the project A. 1 name was taken, so it got a number. 2 sounds have no files and were left out.');
   assert.equal(P.exportedText({ count: 4, kind: 'mp3', where: 'D:\\x', numbered: 4, left: 1 }),
     'Exported 4 sounds as MP3 in D:\\x. 4 names were taken, so they got a number. 1 sound has no files and was left out.');
-  // An Ogg Vorbis or an MP3 cannot carry loop points, so the offset to type into Godot is said for each (docs/wave-loop.md).
-  assert.equal(P.exportedText({ count: 2, kind: 'ogg', where: 'C:\\game', offsets: ['Song.ogg 0.600 s', 'Song_2.ogg 0.000 s'] }),
+  // Loop points (docs/wave-loop.md): an Ogg Vorbis says the offset to type into Godot, an MP3 that it loops with a gap there,
+  // and a WAV nothing, since it carries them.
+  const loops = 'Song.ogg 0.600 s, Song_2.ogg 0.000 s';
+  assert.equal(P.exportedText({ count: 2, kind: 'ogg', where: 'C:\\game', loops }),
     'Exported 2 sounds as OGG in C:\\game. Loop offset for Godot: Song.ogg 0.600 s, Song_2.ogg 0.000 s.');
+  assert.equal(P.exportedText({ count: 2, kind: 'mp3', where: 'C:\\game', loops }),
+    'Exported 2 sounds as MP3 in C:\\game. An MP3 loops with a gap in Godot: export OGG or WAV for a loop.');
+  assert.equal(P.exportedText({ count: 2, kind: 'wav', where: 'C:\\game', loops }), 'Exported 2 sounds as WAV in C:\\game.');
+});
+
+test('what an export says about a sound\'s loop points', () => {
+  assert.deepEqual([P.offsetOf({ start: 26460 }, 44100), P.offsetOf({ start: 0 }, 44100), P.offsetOf({ start: 1 }, 48000)], ['0.600 s', '0.000 s', '0.000 s']);
+  assert.deepEqual(['ogg', 'mp3', 'wav'].map((kind) => P.loopNote(kind, '0.600 s')),
+    ['Loop offset for Godot: 0.600 s', 'An MP3 loops with a gap in Godot: export OGG or WAV for a loop', '']);
+  assert.deepEqual(['ogg', 'mp3', 'wav'].map((kind) => P.loopNote(kind, '')), ['', '', ''], 'nothing without loop points');
 });
 
 test('the project\'s own WAV: its old name again, else the first free one', () => {
