@@ -121,9 +121,12 @@ test('Mutate keeps each setting within its slider, and one that Random put outsi
   const first = Sfxr.make('random', seed);
   let random = first;
   for (let one = 1; one <= 300; one++) {
+    const was = random.repeat;
     random = Sfxr.mutate(random, one);
     assert.ok(random.repeat >= first.repeat && random.repeat <= 1, 'repeat ' + random.repeat + ' from ' + first.repeat);
+    assert.ok(Math.abs(random.repeat - was) <= 0.05 + 1e-12, 'a little at a time, not up to the slider at once: ' + was + ' to ' + random.repeat);
   }
+  assert.ok(first.repeat < -0.5, 'a seed with a repeat below the slider was found: ' + first.repeat);
 });
 
 test('Mutate changes each setting by at most 0.05, some of them, and keeps the wave and the noise', () => {
