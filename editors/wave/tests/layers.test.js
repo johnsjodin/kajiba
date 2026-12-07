@@ -59,6 +59,24 @@ test('where two layers meet is a whole percent, and each keeps at least one', ()
   assert.deepEqual(tops(Parts.setLayerEdge(song, at(0), 'low', 0.3)), [0.5, 0.75, 1], 'the lowest starts at 0');
   assert.deepEqual(tops(Parts.setLayerEdge(song, at(2), 'high', 0.3)), [0.5, 0.75, 1], 'and the highest ends at 100 %');
   assert.deepEqual(tops(Parts.setLayerEdge(song, at(0), 'high', -1)), [0.01, 0.75, 1]);
+  // A file can have edges that are not whole percents. A layer narrower than one percent then keeps its edges, so that two are
+  // never in the same place or out of order (a song like that would not open again).
+  const odd = (given) => {
+    const made = structuredClone(song), sampler = Song.trackOf(made, id).instrument.sampler;
+    sampler.layers = given.map((to, i) => ({ to, zones: sampler.layers[Math.min(i, 2)].zones }));
+    return Song.read(saved(made));
+  };
+  for (const given of [[0.5, 0.505, 0.51, 1], [0.001, 0.002, 1]]) {
+    for (const layer of given.keys()) {
+      for (const [side, strength] of [['high', 0.2], ['high', 0.9], ['low', 0.2], ['low', 0.9]]) {
+        const moved = Parts.setLayerEdge(odd(given), at(layer), side, strength);
+        assert.doesNotThrow(() => Song.read(saved(moved)), `${given}, layer ${layer} ${side} ${strength}: ${tops(moved)}`);
+      }
+    }
+  }
+  assert.deepEqual(tops(Parts.setLayerEdge(odd([0.5, 0.505, 0.51, 1]), at(1), 'high', 0.3)), [0.5, 0.505, 0.51, 1]);
+  assert.deepEqual(tops(Parts.setLayerEdge(odd([0.001, 0.002, 1]), at(0), 'high', 0.5)), [0.001, 0.002, 1]);
+  assert.deepEqual(tops(Parts.setLayerEdge(odd([0.001, 0.002, 1]), at(1), 'high', 0.5)), [0.001, 0.5, 1], 'where there is room it moves');
   // One that is too narrow cannot be split.
   const narrow = Parts.setLayerEdge(song, at(1), 'high', 0.51);
   assert.throws(() => Parts.addLayer(narrow, at(1)), /too little strength/);

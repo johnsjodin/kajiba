@@ -124,10 +124,12 @@
   // Counts what is done for one preset, so that no file can take long or use much.
   function counter() {
     let left = MOST_WORK;
-    return (count) => {
+    const work = (count) => {
       left -= count;
       if (left < 0) throw new Error('it has too many parts.');
     };
+    work.fits = (count) => count <= left; // whether that much more can be done
+    return work;
   }
 
   const isPacked = (type) => type < 0x8000 && (type & PACKED) > 0;
@@ -291,10 +293,13 @@
   // - A layer that no strength would play, once its top is a whole percent, is left out; the one a usual note plays never is.
   // - When they have more zones together than a sampler has room for, the one farthest from the usual one goes, and the one beside
   //   it plays its strength, until there is room. (One has at most one for each key.)
+  // - Each velocity after the first looks at every part on every key. One that has more of them than can be looked at is read as
+  //   a usual note plays it, as it was before there were layers, and not refused (`left.all`).
   function layered(parts, rule) {
     const work = counter(), there = Array.from({ length: 128 }, (_, key) => parts.filter(({ keys }) => key >= keys[0] && key <= keys[1]));
-    const all = there.reduce((sum, on) => sum + on.length, 0), found = [];
-    for (const [i, velocity] of velocitiesOf(parts, work).entries()) {
+    const all = there.reduce((sum, on) => sum + on.length, 0), found = [], velocities = velocitiesOf(parts, work);
+    const left = { soft: 0, hard: 0, all: !work.fits((velocities.length - 1) * all) };
+    for (const [i, velocity] of (left.all ? [USUAL_STRENGTH] : velocities).entries()) {
       if (i) work(all); // the first is what every instrument costs, as it did with one layer (at most MOST_ZONES for each key)
       const played = there.map((on, key) => (on.length ? rule.play(on, key, velocity) : null)), last = found[found.length - 1];
       if (last && played.every((one, key) => one === last.played[key] || (one && last.played[key] && rule.same(one, last.played[key])))) continue;
@@ -308,7 +313,6 @@
     }
     const lastIsAll = (list) => list.map((one, i) => (i === list.length - 1 ? { ...one, to: 1 } : one)), usualOf = () => layers.findIndex(({ to }) => to >= USUAL);
     layers = lastIsAll(layers);
-    const left = { soft: 0, hard: 0 };
     while (layers.reduce((sum, { runs }) => sum + runs.length, 0) > MOST.zones) {
       const usual = usualOf(), far = usual >= layers.length - 1 - usual ? 0 : layers.length - 1;
       left[far ? 'hard' : 'soft']++;
@@ -318,7 +322,8 @@
   }
 
   // What is said when some of an instrument's layers had no room (`left` from layered()), or ''.
-  function leftSaid({ soft, hard }) {
+  function leftSaid({ soft, hard, all }) {
+    if (all) return 'It has more layers than Wave can read, so every note plays the sounds of a usual one';
     const its = (n, which) => (n === 1 ? 'its ' + which + ' layer' : 'its ' + n + ' ' + which + ' layers');
     const said = [soft && its(soft, 'softest'), hard && its(hard, 'hardest')].filter(Boolean);
     return said.length ? 'A sampler has room for ' + MOST.zones + ' sounds, so ' + said.join(' and ') + (soft + hard === 1 ? ' was' : ' were') + ' left out' : '';
@@ -411,7 +416,7 @@
     const { sounds, number } = soundList(preset), loudest = Math.max(...usual.runs.map(({ played }) => played[0].loudness));
     const zonesOf = (runs) => runs.map(({ low, high, played }) => {
       const [first] = played, length = lengthOf(played), loop = first.loop && first.loop[1] <= length ? first.loop : null;
-      return { sound: number(played, length), low, high, ...tuned(first, low), level: Math.min(1, first.loudness / loudest), loop: loop ? { on: true, start: loop[0], end: loop[1], fade: 0 } : { on: false } };
+      return { sound: number(played, length), low, high, ...tuned(first, low), level: first.loudness / loudest, loop: loop ? { on: true, start: loop[0], end: loop[1], fade: 0 } : { on: false } };
     });
     const made = layers.map(({ to, runs }) => ({ to, zones: zonesOf(runs) }));
     checked(font, sounds, 'its sounds overlap too much.');

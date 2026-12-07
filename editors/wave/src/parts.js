@@ -256,7 +256,9 @@
     return changeLayers(song, id, (layers) => {
       const edge = side === 'high' ? layer : layer - 1;
       if (edge < 0 || edge >= layers.length - 1) return layers;
-      const to = percents(Math.max(bottomOf(layers, edge) + STEP, Math.min(layers[edge + 1].to - STEP, strength)));
+      const bottom = bottomOf(layers, edge), top = layers[edge + 1].to, to = percents(Math.max(bottom + STEP, Math.min(top - STEP, strength)));
+      // Layers narrower than one percent (only a file can have them) keep their edges: two never meet or cross.
+      if (!(to > bottom && to < top)) return layers;
       return layers.map((one, i) => (i === edge ? { ...one, to } : one));
     });
   }

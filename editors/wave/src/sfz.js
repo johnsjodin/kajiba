@@ -183,7 +183,7 @@
       return numbers.get(which);
     };
     // Each as loud as the file says, beside the loudest that a usual note plays (as in a SoundFont).
-    const zonesOf = (runs) => runs.map(({ low, high, played }) => ({ sound: number(played), low, high, ...tuned(played, low), level: Math.min(1, played.loudness / loudest), loop: { on: false } }));
+    const zonesOf = (runs) => runs.map(({ low, high, played }) => ({ sound: number(played), low, high, ...tuned(played, low), level: played.loudness / loudest, loop: { on: false } }));
     const made = layers.map(({ to, runs }) => ({ to, zones: zonesOf(runs) }));
     const ranges = RANGES.sampler, open = { type: 'low', cutoff: ranges.filter.cutoff[1], keyTrack: 0, envelope: 0, resonance: 0 };
     const sampler = { ...layersOrZones(made), filter: open, volumeEnvelope: envelope(nearMiddleC(usual.runs).played.value, ranges.volumeEnvelope), filterEnvelope: { attack: 0, decay: 0, sustain: 1, release: 0 } };

@@ -110,7 +110,7 @@ test('with several for a key, each strength is a layer, and a usual note plays t
     [0.88, [[0, 99, 2], [100, 127, 3]]], // up to 110, with the usual 100 of 127, which is 80 % (a usual note)
     [1, [[0, 99, 3], [100, 127, 3]]],
   ]]);
-  assert.deepEqual(one.layersLeft, { soft: 0, hard: 0 }, 'all of them had room');
+  assert.deepEqual(one.layersLeft, { soft: 0, hard: 0, all: false }, 'all of them had room');
   // As the engine plays them: each strength the recording for it, at the key's pitch.
   for (const [key, strength, base] of [[60, 0.3, 200], [60, 0.8, 400], [60, 1, 800], [100, 0.5, 200], [100, 0.6, 800], [100, 0.8, 800]]) {
     const left = await hear(one, key, 0.25, strength), level = (hz) => levelAt(left, hz * 2 ** ((key - 60) / 12), 1000, 10000);
