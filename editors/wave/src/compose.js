@@ -72,6 +72,14 @@
     return next;
   }
 
+  // The layer that a note of usual strength plays where `at` is in a song that has changed: of the drum that is chosen there, or of the
+  // sampler. For a change that gives the instrument other layers, as a preset that is loaded does: a drum it gives a place keeps its id
+  // (UX review 2026-12-07-4, M2).
+  function usualLayer(song, at) {
+    const { track, pad } = settle(song, at);
+    return layerFor(trackOf(song, track), USUAL, pad);
+  }
+
   // The lowest and the highest key of a track, in all the patterns, so that its lane is the same in all of
   // them. Null when it has no notes. (Remembered for each list of notes, since they are never changed.)
   const known = new WeakMap();
@@ -146,7 +154,7 @@
     return copied.map((note) => ({ ...note, key: key(note) })).filter((note) => note.key >= 0);
   }
 
-  const api = { START, highestKey, lengthOf, curveOf, stripAt, settle, reachOf, usedPads, rowFrom, rowsOfWheel, beside, toggled, shared, counted, said, carried };
+  const api = { START, highestKey, lengthOf, curveOf, stripAt, settle, usualLayer, reachOf, usedPads, rowFrom, rowsOfWheel, beside, toggled, shared, counted, said, carried };
   root.WaveCompose = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

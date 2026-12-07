@@ -1,12 +1,12 @@
 // Sound's presets: the list to the left, for a synth and a sampler, and the Preset menu, which has the kits too. The
 // rules are in presets.js, and the files are the main process's (main/presets.js).
-/* global WaveApp, WaveFingerprint, WaveNotes, WaveParts, WavePresets, WaveProject, WaveSfz, WaveSong, WaveSoundFont, WaveSounds, WAV */
+/* global WaveApp, WaveCompose, WaveFingerprint, WaveParts, WavePresets, WaveProject, WaveSfz, WaveSong, WaveSoundFont, WaveSounds, WAV */
 (function () {
   'use strict';
 
   const App = WaveApp;
   const { $, state, kajiba, make, write, titled, attr, cutName, setStatus, clearError, showItems, choose, arrows, reveal, usedMouse, decode, setDoc, settleSounds, song, track, isKit, changeSong, tryChange, keepSoon,
-    markSong, finish, isHeld, chosen, soundById } = App;
+    markSong, finish, isHeld, at, chosen, soundById } = App;
 
   const list = $('preset-list'), find = $('preset-find'), box = $('preset-name'), kits = $('kit-preset'), menu = $('menu-preset'), gone = $('btn-preset-delete');
   const LONGEST = 60; // characters of a name
@@ -241,10 +241,10 @@
     }
     known.set(keyOf(kind, id), instrument);
     used.add(keyOf(kind, id));
-    // Sound shows the layer that a note of usual strength plays.
+    // Sound shows the layer that a note of usual strength plays, on the drum that is chosen (M2).
     const change = { chosen: [], zone: 0 }, loaded = (s) => {
       const made = next(s);
-      change.layer = WaveParts.layerFor(WaveSong.trackOf(made, where), WaveNotes.USUAL);
+      change.layer = WaveCompose.usualLayer(made, at());
       return made;
     };
     if (WaveSong.isSame(next(song()), song())) {

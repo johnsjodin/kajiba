@@ -185,6 +185,20 @@ test('a kit has room for 512 sounds and a song for 2048, in all the drums\' laye
   assert.ok(snare && at);
 });
 
+test('a kit that is loaded shows the layer a usual hit plays on the chosen drum, also one that keeps its id (UX review 2026-12-07-4, M2)', () => {
+  const { song, kit, snare } = example(), preset = Presets.read('drums', saved(Presets.saved(Song.trackOf(song, kit)).data), 4);
+  // The snare is chosen at its softest layer, in a kit where it has one; the loaded kit's snare has the place and the id it had.
+  const plain = Song.read(saved(Parts.removeLayer(Parts.removeLayer(song, { track: kit, pad: snare, layer: 2 }).song, { track: kit, pad: snare, layer: 1 }).song));
+  const where = Compose.settle(plain, Compose.settle(plain), { track: kit, key: 1 });
+  const loaded = Presets.load(plain, kit, 'mine:Kit', preset);
+  assert.deepEqual([where.pad, where.layer, Song.padsOf(Song.trackOf(loaded, kit))[1].id], [snare, 0, snare]);
+  assert.equal(Compose.usualLayer(loaded, where), 2, 'a hit of 80 % plays the layer above 75 %');
+  assert.equal(Compose.settle(loaded, where, { layer: Compose.usualLayer(loaded, where) }).layer, 2);
+  // A sampler's, as before.
+  const sampler = Song.addTrack(song, 'sampler'), at = Compose.settle(sampler.song, Compose.settle(sampler.song), { track: sampler.id });
+  assert.equal(Compose.usualLayer(sampler.song, at), Parts.layerFor(Song.trackOf(sampler.song, sampler.id), Notes.USUAL));
+});
+
 test('a preset keeps a drum\'s layers, and an older Wave does not read one that has them', () => {
   const { song, kit, snare, at } = example(), track = Song.trackOf(Parts.changePadLayer(song, at(1), () => ({ moved: true })), kit);
   const { data, sounds } = Presets.saved(track), pads = data.instrument.drums.pads;
