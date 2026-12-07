@@ -27,7 +27,13 @@ test('what is made from notes and tracks, in the real app', async (t) => {
   const { now, at, song, status, steps, undoSteps, track, play, click, spot, tick } = { ...mixPage(page), ...require('./compose-page.js')(page) };
   const sounds = () => page.evaluate(() => window.AudioEditor.state.work.sounds.map(({ id, name }) => [id, name]));
   const names = async () => (await song()).tracks.map(({ name }) => name);
-  const idle = async () => { await page.waitForFunction(() => !window.AudioEditor.state.busy, null, { timeout: 30000 }); await now(); };
+  // The Edit menu's note buttons run their command a task later (commands.js), so that task goes first: otherwise a busy
+  // computer let this pass before the job had begun (the suite, 2026-12-07: "Make sample..." read as what it said).
+  const idle = async () => {
+    await page.evaluate(() => new Promise((r) => setTimeout(r)));
+    await page.waitForFunction(() => !window.AudioEditor.state.busy, null, { timeout: 30000 });
+    await now();
+  };
   const row = (name) => page.locator('#track-list li', { has: page.locator(`[role=img][aria-label="${name}"]`) });
   const small = (name) => row(name).locator('small').textContent();
 

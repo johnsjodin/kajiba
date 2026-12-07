@@ -89,6 +89,8 @@ test('Sound in the real app', async (t) => {
     assert.equal(await cutoff(), 20);
     await page.mouse.dblclick(x, y);
     assert.equal(await cutoff(), 8000);
+    // The knob says what it is when Sound is shown again, after the value has changed (onShow in controls.js).
+    await page.waitForFunction((knob) => document.querySelector(knob).title.startsWith('Cutoff: 8.00 kHz.'), CUTOFF);
     assert.match(await page.getAttribute(CUTOFF, 'title'), /^Cutoff: 8\.00 kHz\. .*A double-click: 8\.00 kHz\. Right click: draw a curve for it$/);
     assert.deepEqual([await page.getAttribute(CUTOFF, 'role'), await page.getAttribute(CUTOFF, 'aria-label'), await page.getAttribute(CUTOFF, 'aria-valuetext')], ['slider', 'Cutoff, Filter of Synth', '8.00 kHz']);
   });
