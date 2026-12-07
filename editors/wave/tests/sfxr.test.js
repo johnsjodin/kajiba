@@ -109,6 +109,12 @@ test('the filters: a low-pass smooths a square, a high-pass takes away what is o
   assert.ok(Math.min(...parts) < 400 && Math.max(...parts) > 490, 'vibrato: ' + Math.min(...parts) + ' to ' + Math.max(...parts));
 });
 
+test('the settings that go from -1 are jsfxr\'s params_signed', () => {
+  // jsfxr: var params_signed = ["p_freq_ramp", "p_freq_dramp", "p_arp_mod", "p_duty_ramp", "p_pha_offset", "p_pha_ramp",
+  // "p_lpf_ramp", "p_hpf_ramp"]; the same eight are sfxr's bipolar sliders.
+  assert.deepEqual([...Sfxr.SIGNED].sort(), ['deltaSlide', 'dutySweep', 'highPassSweep', 'jumpBy', 'lowPassSweep', 'phaserOffset', 'phaserSweep', 'slide']);
+});
+
 test('Mutate keeps each setting within its slider, and one that Random put outside it goes no further out', () => {
   let laser = Sfxr.make('laser', 3);
   for (let seed = 1; seed <= 300; seed++) laser = Sfxr.mutate(laser, seed);
