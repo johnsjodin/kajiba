@@ -77,6 +77,43 @@ test('samplers and kits from a file: too much is refused, and whatever else is i
   }
 });
 
+// A pad's layers (drums.js), checked as a sampler's: in order, at most so many, and their sounds count in the kit and in the song.
+test('a pad\'s layers are checked, and one layer is its clip', () => {
+  const kit = (pads) => soundOf({ tracks: [{ id: 1, kind: 'drums', instrument: { drums: { pads } } }] }).tracks[0].instrument.drums;
+  const pad = (data) => kit([{ id: 1, source: 'sound', ...data }]).pads[0];
+  const two = pad({ layers: [{ to: 0.5, clip: { sound: 1 } }, { to: 0.7, clip: { sound: 2, start: 9.4 } }] });
+  assert.deepEqual([two.clip, two.layers.map(({ to, clip }) => [to, clip.sound, clip.start, clip.reverse])], [undefined, [[0.5, 1, 0, false], [1, 2, 9, false]]]);
+  // One layer, or none, is the pad's clip, as before there were layers, and in the same place among its settings.
+  for (const data of [{ layers: [{ to: 0.2, clip: { sound: 3 } }], clip: { sound: 4 } }, { layers: [], clip: { sound: 3 } }, { layers: 'x', clip: { sound: 3 } }]) {
+    const one = pad(data);
+    assert.deepEqual([one.layers, one.clip.sound, Object.keys(one)], [undefined, 3, Object.keys(pad({}))], JSON.stringify(data));
+  }
+  const refuse = (layers, why) => assert.throws(() => pad({ layers }), why, JSON.stringify(layers));
+  for (const tops of [[0.5, 0.5, 1], [0.6, 0.4, 1], [1, 1], [NaN, 1], ['0.5', 1], [-0.1, 1], [undefined, 1], [0.5, Infinity, 1]]) refuse(tops.map((to) => ({ to, clip: {} })), /drum whose layers are out of order/);
+  refuse(Array.from({ length: MOST.layers + 1 }, (_, i) => ({ to: i / (MOST.layers + 1), clip: {} })), /A drum can have 128 layers/);
+  // A kit's sounds are those of all its pads' layers, and so are the song's.
+  const pads = (count, each) => Array.from({ length: count }, (_, i) => ({ id: i + 1, source: 'sound', layers: Array.from({ length: each }, (__, k) => ({ to: (k + 1) / each, clip: {} })) }));
+  assert.equal(kit(pads(MOST.zones / MOST.layers, MOST.layers)).pads.length, 4);
+  assert.throws(() => kit([...pads(MOST.zones / MOST.layers, MOST.layers), { id: 99 }]), /A drum kit can have 512 sounds/);
+  const tracks = (n) => Array.from({ length: n }, (_, i) => ({ id: i + 1, kind: 'drums', instrument: { drums: { pads: pads(MOST.zones / MOST.layers, MOST.layers) } } }));
+  assert.equal(soundOf({ tracks: tracks(MOST.allZones / MOST.zones) }).tracks.length, 4);
+  assert.throws(() => soundOf({ tracks: tracks(MOST.allZones / MOST.zones + 1) }), /2048 drum sounds in all/);
+  // Whatever else is in them does no harm.
+  const values = [NaN, Infinity, 1e300, -1, 0.5, 'x', null, undefined, {}, [], true];
+  const r = new Random(5), any = () => values[Math.floor(r.next() * values.length)];
+  for (let n = 0; n < 300; n++) {
+    const layers = Array.from({ length: 1 + Math.floor(r.next() * 4) }, (_, i) => (r.next() < 0.2 ? any() : { to: r.next() < 0.3 ? any() : (i + 1) / 5, clip: r.next() < 0.2 ? any() : { sound: any(), start: any(), reverse: any() } }));
+    try {
+      const out = pad({ layers });
+      for (const { to, clip } of out.layers || [{ to: 1, clip: out.clip }]) {
+        assert.ok(Number.isFinite(to) && Number.isInteger(clip.sound) && Number.isInteger(clip.start) && typeof clip.reverse === 'boolean', JSON.stringify(layers));
+      }
+    } catch (err) {
+      assert.match(err.message, /^A drum can have|layers are out of order/, JSON.stringify(layers));
+    }
+  }
+});
+
 // Layers of strength (sampler.js): in order, the last for all that is left, at most so many, and their zones count with the rest.
 test('a sampler\'s layers are checked, and one layer is its zones', () => {
   const sampler = (data) => soundOf({ tracks: [{ id: 1, kind: 'sampler', instrument: { sampler: data } }] }).tracks[0].instrument.sampler;

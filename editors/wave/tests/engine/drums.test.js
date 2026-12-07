@@ -101,6 +101,25 @@ test('a recorded sound is played from its part, tuned, dropped and backwards, an
   assert.equal(peak(hear(kit([pad(1)]), 0.1, [[0, 1], [0, -1], [0, 1.5], [0, NaN]]).left), 0, 'nor is there a pad everywhere');
 });
 
+// Layers of strength (Kajiba's docs/wave-layers.md): a pad that plays a sound may have one for each range of strength,
+// [{ to, clip }], as a sampler's layers have zones. With layers it has no clip of its own.
+test('a pad with layers plays the part of the layer its strength reaches, and a layer taken away ends what it played', () => {
+  const sine = (hz) => ({ sr: RATE, chs: [wave(RATE, (i) => 0.5 * Math.sin((2 * Math.PI * hz * i) / RATE))] });
+  const { clip, ...rest } = pad(1, { source: 'sound' });
+  const layered = { ...rest, layers: [{ to: 0.5, clip: { ...clip, sound: 1 } }, { to: 1, clip: { ...clip, sound: 2, end: 2205 } }] };
+  const at = (strength) => hear(kit([layered], [sine(300), sine(900)]), 0.3, [[0, 0, strength]]).left;
+  for (const [strength, hz, not] of [[0.2, 300, 900], [0.5, 300, 900], [0.51, 900, 300], [1, 900, 300]]) {
+    const x = at(strength);
+    assert.ok(tone(x, hz, 0, 2205) > 100 * tone(x, not, 0, 2205), `${strength} plays ${hz} Hz`);
+  }
+  assert.ok(peak(at(0.2), 0.1 * RATE) > 0.01 && peak(at(1), 0.1 * RATE) === 0, 'each from its own part: the hard one is 50 ms long');
+  // A layer whose sound is not there is silent; one taken away while it sounds ends what it played.
+  assert.equal(peak(hear(kit([layered], [sine(300)]), 0.2, [[0, 0, 1]]).left), 0);
+  const drums = kit([{ ...layered, layers: [layered.layers[0], { to: 1, clip: { ...clip, sound: 1 } }] }], [sine(300)]);
+  const { left } = hear(drums, 0.6, [[0, 0, 1]], [[0.3, () => drums.set({ ...DEFAULTS, pads: [{ ...rest, clip: { ...clip, sound: 1 } }] })]]);
+  assert.ok(peak(left, 0.1 * RATE, 0.29 * RATE) > 0.01 && peak(left, 0.4 * RATE) === 0, 'the layer it played has gone');
+});
+
 test('pads in the same choke group stop each other without a click, and others do not', () => {
   const long = (id, choke, hz) => pad(id, { choke, synth: { ...BODY, tone: hz, bodyDecay: 5 } });
   const heard = (chokes) => hear(kit([long(1, chokes[0], 300), long(2, chokes[1], 700)]), 1, [[0, 0], [0.3, 1]]).left;

@@ -9,6 +9,7 @@
   const { Voices, STEP } = need('EngineVoices', './voices.js');
   const { play, sizeFor } = need('EngineRecorded', './recorded.js');
   const { BLOCK, calm, gainOf } = need('EngineFilters', './filters.js');
+  const { layerOf } = need('EngineSampler', './sampler.js');
 
   const CLOSE = Math.log(100); // a fall has come within 1 % when its time is up, as an envelope's
   const OVER = 1e-5; // what is quieter than this (-100 dB) is over
@@ -33,6 +34,25 @@
   const DEFAULTS = { tune: 0, pads: [] }; // `tune` is added to each pad's
   const NO_LOOP = { on: false, start: 0, end: 0, fade: 0 };
 
+  // ---- layers of strength (Kajiba's docs/wave-layers.md)
+  // A pad that plays a sound has its clip, or layers of clips instead: [{ to, clip }], in order, where `to` is the highest
+  // strength (0 to 1) of a hit that plays the layer, and the last one's is 1, as a sampler's layers of zones (sampler.js).
+
+  // The clip of a layer, or none when there is no such layer (any more).
+  const clipIn = (pad, layer) => (pad.layers ? (layer < pad.layers.length ? pad.layers[layer].clip : null) : layer === 0 ? pad.clip : null);
+  // Its layers, also when it has only its clip.
+  const padLayersOf = (pad) => pad.layers || [{ to: 1, clip: pad.clip }];
+  // The pad with these layers. One is its clip, as a pad had it before there were layers (where it was among its settings), so
+  // that an older Wave opens it.
+  function padWithLayers(pad, layers) {
+    const { layers: was, ...rest } = pad;
+    if (layers.length === 1) return { ...rest, clip: layers[0].clip };
+    const { clip, ...others } = rest;
+    return { ...others, layers };
+  }
+  // A clip as a hit plays it: to its end, never round.
+  const once = (clip) => ({ ...clip, loop: NO_LOOP });
+
   // How the drive bends a sound, and the area under that: a step between two samples is worked out from how
   // much the area has grown, which keeps tones that are not in the sound out.
   const bend = (x) => x / Math.sqrt(1 + x * x);
@@ -46,7 +66,7 @@
   // What a voice needs of a pad, worked out once for each pad when the kit is set. `drop` and `synth` are the pad's own.
   const ready = (pad, tune) => work({
     ...pad,
-    clip: { ...pad.clip, loop: NO_LOOP },
+    ...(pad.layers ? { layers: pad.layers.map(({ to, clip }) => ({ to, clip: once(clip) })) } : { clip: once(pad.clip) }),
     filter: { ...pad.filter, envelope: 0, keyTrack: 0 },
     volumeEnvelope: { ...pad.envelope, sustain: 0 },
     filterEnvelope: { attack: 0, decay: 0, sustain: 0, release: 0 },
@@ -147,13 +167,15 @@
         for (let k = 0; k < METAL.length; k++) v.phase[RING + k] = v.random.next();
         return;
       }
-      const sound = this.sounds.get(pad.clip.sound);
+      // The layer its strength plays, as a sampler's note (sampler.js).
+      const layer = layerOf(pad, v.strength), clip = clipIn(pad, layer), sound = clip && this.sounds.get(clip.sound);
       if (!sound) {
         this.silence(v);
         return;
       }
+      v.layer = layer;
       v.sound = sound;
-      v.soundId = pad.clip.sound;
+      v.soundId = clip.sound;
       const step = (Math.pow(2, pad.tune / 12) * sound.rate) / this.rate;
       v.size = sizeFor(sound, step * Math.pow(2, Math.max(0, pad.drop.amount) / 24));
       v.phase[PLACE] = v.played * step;
@@ -182,7 +204,9 @@
     addSources(v, pad, base, n) {
       const { left, right } = this, began = v.played - n; // it has been counted on already
       if (pad.source === 'sound') {
-        if (!v.sound || pad.clip.sound !== v.soundId) {
+        const clip = clipIn(pad, v.layer);
+        if (!v.sound || !clip || clip.sound !== v.soundId) {
+          // The layer has gone, or plays something else now: it fades out.
           left.fill(0, 0, n);
           right.fill(0, 0, n);
           v.ended = true;
@@ -190,7 +214,7 @@
         }
         for (let at = 0; at < n; at += STEP) {
           const part = Math.min(STEP, n - at);
-          play(v, pad.clip, (this.bentBy(pad, began + at) * v.sound.rate) / this.rate, 1, left, right, part, at);
+          play(v, clip, (this.bentBy(pad, began + at) * v.sound.rate) / this.rate, 1, left, right, part, at);
         }
         return;
       }
@@ -310,7 +334,7 @@
     }
   }
 
-  const api = { Drums, DEFAULTS, PAD };
+  const api = { Drums, DEFAULTS, PAD, clipIn, padLayersOf, padWithLayers };
   root.EngineDrums = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

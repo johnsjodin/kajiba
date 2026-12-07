@@ -51,7 +51,7 @@
       this.cutOff = false; // made to stop for a newer note, or because its sound has ended
       this.gain = 0; // the volume at the end of the last step
       this.l1 = this.l2 = this.r1 = this.r2 = 0; // the filter's memory, left and right
-      this.layer = 0; // the sampler's layer of strength it plays a zone of (sampler.js)
+      this.layer = 0; // the layer of strength it plays a sampler's zone or a pad's clip of (sampler.js, drums.js)
       this.what = -1; // which of its instrument's parts it plays: a zone, or a pad's id
       this.part = null; // the settings it was played with last (partOf), to fade out with when they are gone
       this.sound = null; // the recorded sound it plays (recorded.js), its id, and which of its sizes
