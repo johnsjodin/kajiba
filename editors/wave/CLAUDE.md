@@ -19,6 +19,9 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
 - `src/fx.js`: effekter och generator (tystnad, kanaler, sömlös loop, filter, bitkross, eko, rumsklang,
   inblandning, ton, brus, svep). Kastar aldrig på dålig indata: tal kläms in, ett sampel som inte är
   ett ändligt tal räknas som tystnad i allt som har minne.
+- `src/sfxr.js` (`WaveSfxr`): Generates spelljud, sfxr:s modell efter jsfxr (Kajibas `docs/wave-sfxr.md`). `make(sort, frö)`,
+  `mutate(inställningar, frö)` och `render(inställningar)`; varje slump kommer ur ett frö, så samma inställningar ger samma sampel,
+  brus också. Alltid 44100 Hz och mono; ett ljud som skulle gå över 1 sänks som helhet, inget klipps.
 - `src/wav.js`: WAV-kodning (16 bitar), samplingsfrekvensen ur huvudet och var ljudet ligger i en fil (`layoutOf`, som bara läser
   styckenas huvuden och bara tar okomprimerat ljud, eftersom platsen den räknar ut annars inte stämmer).
 - `src/loudness.js` (`WaveLoudness`): hur starkt ett ljud låter (LUFS enligt BS.1770-4, K-viktning för varje frekvens,
@@ -67,7 +70,7 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
     blinkar. Render-knappen blir Cancel bara för en rendering (`isRendering`). Escape stänger en öppen meny före ett jobb. `src/shell/projects.js`: spara och öppna projekt.
   - `src/edit/`: Edit. `doc.js` (ljudet, historiken, hur en ändring görs), `screen.js` (vågformen, vyn, musen),
     `player.js` (uppspelning, Preview), `files.js` (öppna, exportera), `controls.js` (`updateUi`), `tools.js`
-    (verktygen), `split.js`, `tabs.js` (ljudens flikar, Duplicate).
+    (verktygen), `generate.js` (Generate: Tone och Game sound), `split.js`, `tabs.js` (ljudens flikar, Duplicate).
   - `src/compose/`: Compose. `store.js` (låten och dess ångra), `player.js` (uppspelning och toner för hand),
     `record.js` (pianot och inspelning), `lists.js`, `fields.js`, `lanes.js` (banhuvudena, och `showCompose`),
     `grid.js` (bilden), `curve.js` (automationsbanan), `pack.js` (Make sample och Merge), `mouse.js`, `commands.js` (tangenterna, notrutan).
@@ -229,6 +232,9 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
 - **Många ljud:** Open file, drop och Generate utan ljud lägger till ett ljud, sist, i en egen flik; inget ersätts. Varje
   ljud har sin egen ångra-historik, markering och vy. Krysset tar ljudet ur listan (frågar vid osparat), eller bara
   fliken när låten spelar det, och raderar aldrig en fil. Ett id används aldrig igen.
+- **Generate ger det man hörde:** Preview, New sound och Insert at cursor använder samma sampel. Ett spelljud sparas när det
+  görs (det som spelades), och Tones brus behåller sitt frö tills en ruta i menyn ändras (`generate.js`,
+  `tests/generate.e2e.test.js`).
 - **Projektet:** `audio/project.json`, version 2 (`WaveProject.record`): `nextId`, `shown`, `song` (låtens fil med
   fingeravtryck, eller null) och för varje ljud id, namn,
   form, källa och redigerad fil med fingeravtryck, och `tab: false` för ett ljud utan flik (utelämnat annars, så ingen ny version). Version 1 läses som en lista med ett ljud och blir version 2 först

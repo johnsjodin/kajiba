@@ -83,7 +83,8 @@ test('Generate in the real app', async (t) => {
     assert.match(await status(), /^Made a new sound: Coin, \d+\.\d\d s\.$/);
   });
 
-  await t.test('the menu stays on Game sound with the last sound, Mutate changes it a little, and the next New sound has a number', async () => {
+  // Steps 4 and 5 of the help's "A coin sound, and two more like it" (steps 1 to 3 are the test before).
+  await t.test('the menu stays on Game sound with the last sound, Mutate changes it a little, and the next New sounds have numbers', async () => {
     await open();
     assert.deepEqual([await page.isVisible('#gen-game-part'), await page.isDisabled('#btn-gen-preview')], [true, false]);
     const was = await lastPlayed();
@@ -93,6 +94,15 @@ test('Generate in the real app', async (t) => {
     await page.click('#btn-generate-new');
     assert.equal((await doc()).name, 'coin_2.wav');
     assert.equal(await docIsLastPlayed(), true);
+    await open();
+    const second = await lastPlayed();
+    await page.click('#gen-mutate');
+    assert.notDeepEqual(await lastPlayed(), second);
+    await page.click('#btn-generate-new');
+    assert.equal((await doc()).name, 'coin_3.wav');
+    assert.equal(await docIsLastPlayed(), true);
+    const tabs = await page.evaluate(() => window.AudioEditor.state.work.sounds.filter((s) => s.tab).map((s) => s.name));
+    assert.deepEqual(tabs.filter((name) => name.startsWith('coin')), ['coin.wav', 'coin_2.wav', 'coin_3.wav']);
   });
 
   await t.test('Insert at cursor puts the game sound in at the shown sound\'s rate, in all its channels, as one undo step', async () => {
