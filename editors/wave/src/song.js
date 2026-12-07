@@ -473,6 +473,10 @@
     return { ...song, loopFrom: place };
   }
 
+  // What a change that took away the place the song went round from says, or '' (UX review 2026-12-07: Remove from song and
+  // Delete pattern took it away without a word).
+  const loopTaken = (before, after) => (before.loopFrom !== null && after.loopFrom === null ? 'The song plays straight through again' : '');
+
   // What has changed from one song (or null) to another: its sound, what is played (its notes and order), and
   // its shape, by which a place in it is told: the patterns in its order, how long they are, and where it goes round from. They
   // share what did not change, so this is quick.
@@ -545,7 +549,7 @@
 
   const api = {
     FORMAT, VERSION, ENGINE, COLOURS, KINDS, LONGEST, LONGEST_NAME, MOST_HIDDEN, MOST_NOTES, nameWithKind, freeName, blank, read, fileOf, keeps, roomForNotes,
-    isSame, within, allWithin, everyTrack, withoutTracks, patternTicks, trackOf, patternOf, changeTrack, changePattern, addTrack, removeTrack, moveTrack, moved, isDrums, padsOf, roomForPads, newId, readInstrument, readEffects, newPad, changePads, changePad, addPad, removePad, movePad, addPattern, removePattern, movePattern, setOrder, setLoopFrom, notesOf, setNotes, changes, droppedAt, fewNames, silent, text,
+    isSame, within, allWithin, everyTrack, withoutTracks, patternTicks, trackOf, patternOf, changeTrack, changePattern, addTrack, removeTrack, moveTrack, moved, isDrums, padsOf, roomForPads, newId, readInstrument, readEffects, newPad, changePads, changePad, addPad, removePad, movePad, addPattern, removePattern, movePattern, setOrder, setLoopFrom, loopTaken, notesOf, setNotes, changes, droppedAt, fewNames, silent, text,
   };
   root.WaveSong = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

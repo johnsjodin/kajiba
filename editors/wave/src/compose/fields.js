@@ -183,8 +183,10 @@
 
   // Removes something, and says what. It can be undone.
   function remove(label, what, fn) {
-    const { name, packed } = what(), from = packed ? ', and the ' + WavePacking.madeFrom(song(), what()) + ' it was made from' : '';
-    if (changeSong(label, fn)) setStatus('Deleted ' + name + from + '. Undo brings ' + (from ? 'them' : 'it') + ' back (Ctrl+Z)');
+    const { name, packed } = what(), before = song(), from = packed ? ', and the ' + WavePacking.madeFrom(before, what()) + ' it was made from' : '';
+    if (!changeSong(label, fn)) return;
+    const taken = WaveSong.loopTaken(before, song());
+    setStatus('Deleted ' + name + from + '. Undo brings ' + (from ? 'them' : 'it') + ' back (Ctrl+Z)' + (taken && '. ' + taken));
   }
   // From the menus, the lists' heads and Delete in the lists. The last one stays.
   const deleteTrack = () => { if (song().tracks.length > 1) remove('Delete track', track, (s) => WaveSong.removeTrack(s, at().track)); };

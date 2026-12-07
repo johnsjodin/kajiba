@@ -7,6 +7,7 @@
   const { patternOf, patternTicks, fewNames, silent } = need('WaveSong', './song.js');
   const { samplesPerTick, startOf } = need('WaveTransport', './transport.js');
   const { EFFECTS, RETURNS } = need('WaveEffects', './effects.js');
+  const { format } = need('Clock', './clock.js');
 
   const RATE = 44100;
   // What these do depends on everything that goes through them at the same time, so it cannot be shared out between tracks.
@@ -49,6 +50,10 @@
     const over = names.filter((_, i) => [sounds[i].left, sounds[i].right].some((side) => !side.every((x) => x <= 1 && x >= -1))), one = over.length === 1;
     return over.length ? fewNames(over) + (one ? ' is' : ' are') + ' above full level, which a file cuts off. Normalize ' + (one ? 'it' : 'them') + ' in Edit before you export ' + (one ? 'it' : 'them') : '';
   }
+
+  // What is said of the loop points a render with Loop gave (`start`, or null without Loop), in Edit's readout's words: they
+  // are not seen in Mix (UX review 2026-12-07-2, L5).
+  const loopText = (start) => (start === null ? '' : 'with loop points from ' + (start ? format(start, RATE) : 'the start'));
 
   // Sounds ({ left, right, loopStart }) as long as the longest of them, with silence after the others: then they fit together.
   // The list is emptied as they are made, so that there are never two of them all.
@@ -111,7 +116,7 @@
     return inBoth(parts);
   }
 
-  const api = { RATE, TOGETHER, PLAIN, heard, alone, jobsOf, lengthOf, bytesOf, bytesWhen, overText, together, shared, few, inBoth, noteOf };
+  const api = { RATE, TOGETHER, PLAIN, heard, alone, jobsOf, lengthOf, bytesOf, bytesWhen, overText, loopText, together, shared, few, inBoth, noteOf };
   root.WaveRendering = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

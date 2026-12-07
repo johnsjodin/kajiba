@@ -132,11 +132,12 @@
 
   function removePlace(place) {
     if (place === null) return;
-    const name = nameAt(place), left = song().order.length - 1;
+    const name = nameAt(place), before = song(), left = before.order.length - 1;
     // Then the one that is there now is chosen, or the last one.
     const without = (list) => list.filter((_, i) => i !== place);
     if (changeSong('Remove from song', (s) => WaveSong.setOrder(s, without(s.order), without(placesOf(s))), left ? { place: Math.min(place, left - 1) } : {})) {
-      setStatus('Removed ' + name + ' from place ' + (place + 1) + '. The pattern itself is still there');
+      const taken = WaveSong.loopTaken(before, song());
+      setStatus('Removed ' + name + ' from place ' + (place + 1) + '. The pattern itself is still there' + (taken && '. ' + taken));
     }
   }
 
@@ -205,13 +206,17 @@
 
   // The place the song goes round from (docs/wave-loop.md): the chosen one, or none when it is that one already. What comes
   // before it is an intro, played once, as a game plays it; Render with Loop makes the same, with loop points.
-  $('btn-order-loop').addEventListener('click', () => {
-    const place = at().place;
+  // A mouse click acts on the place that was chosen when the button went down: the chosen place follows Play song, and may be
+  // the next one by the time the button comes up (UX review 2026-12-07). Enter and Space act at once, on the one chosen now.
+  let downAt = null;
+  $('btn-order-loop').addEventListener('pointerdown', () => { downAt = at().place; });
+  $('btn-order-loop').addEventListener('click', (ev) => {
+    const place = ev.detail ? downAt : at().place;
     if (place === null) return;
-    const off = song().loopFrom === place;
+    const before = song(), off = before.loopFrom === place;
     if (changeSong(off ? 'No loop start' : 'Loop from here', (s) => WaveSong.setLoopFrom(s, off ? null : place), { place })) {
       const intro = place === 1 ? '. Place 1 is its intro, played once' : place ? '. Places 1 to ' + place + ' are its intro, played once' : ', all of it';
-      setStatus(off ? 'The song plays straight through again' : 'The song goes round from place ' + (place + 1) + intro);
+      setStatus(off ? WaveSong.loopTaken(before, song()) : 'The song goes round from place ' + (place + 1) + intro);
     }
   });
   $('btn-pattern-up').addEventListener('click', () => movePattern(patternPlace(), patternPlace() - 1));

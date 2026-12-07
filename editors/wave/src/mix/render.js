@@ -53,9 +53,11 @@
         // A loop has its loop points: it goes round from where its intro ends, or from its start (docs/wave-loop.md).
         const loopOf = (one) => (end === 'loop' ? { start: one.loopStart } : null);
         const added = all.map((one, i) => setDoc([one.left, one.right], EngineHost.RATE, nameOf(jobs[i]), { show: i === all.length - 1, loop: loopOf(one) }));
-        const names = added.map(({ name }) => name), over = WaveRendering.overText(names, all);
+        const names = added.map(({ name }) => name), over = WaveRendering.overText(names, all), loop = loopOf(all[0]);
+        // All of them have the song's order, so their loop points start at the same place.
+        const points = WaveRendering.loopText(loop && loop.start);
         closeMenus();
-        return 'Rendered ' + WaveSong.fewNames(names) + (over && '. ' + over);
+        return 'Rendered ' + WaveSong.fewNames(names) + (points && ', ' + points) + (over && '. ' + over);
       };
     });
   }

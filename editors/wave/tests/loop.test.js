@@ -159,6 +159,10 @@ test('the place goes with its place when the order changes, and goes when it doe
   assert.equal(Song.removePattern(looped, ids[0]).loopFrom, 1);
   assert.equal(Song.removePattern(looped, ids[2]).loopFrom, null);
   assert.equal(Song.removePattern(Song.setLoopFrom(s, 3), ids[2]).loopFrom, 2);
+  // A change that takes it away says so; one that moves it, or a song that had none, says nothing.
+  const straight = 'The song plays straight through again';
+  assert.deepEqual([Song.loopTaken(looped, Song.removePattern(looped, ids[2])), Song.loopTaken(looped, Song.setLoopFrom(looped, null))], [straight, straight]);
+  assert.deepEqual([Song.loopTaken(looped, Song.removePattern(looped, ids[0])), Song.loopTaken(s, Song.removePattern(s, ids[2])), Song.loopTaken(looped, looped)], ['', '', '']);
 });
 
 test('song.json keeps the place, and one that is not a place in the order is read as none', () => {

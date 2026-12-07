@@ -130,8 +130,9 @@
       room('ro-selection', [selected(end, end, end)]);
       $('ro-length').textContent = fmtTime(end);
       $('ro-format').textContent = d.sr + ' Hz, ' + (d.chs.length === 1 ? 'mono' : d.chs.length === 2 ? 'stereo' : d.chs.length + ' ch');
-      // The loop points (docs/wave-loop.md): from where it goes round, to its end.
-      const loopWords = (at) => 'from ' + fmtTime(at) + ' to the end';
+      // The loop points (docs/wave-loop.md): from where it goes round; the hover text says to the end. Short, so that the
+      // readout stays one row (UX review 2026-12-07-2, M1).
+      const loopWords = (at) => 'from ' + fmtTime(at);
       $('ro-loop').textContent = d.loop ? loopWords(d.loop.start) : 'none';
       room('ro-loop', [loopWords(end)]);
     } else {

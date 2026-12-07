@@ -112,8 +112,11 @@ test('intro and loop in the real app', async (t) => {
     await page.evaluate(() => window.WaveApp.visit({ place: 0 }));
     await page.click('#btn-order-remove');
     assert.deepEqual([(await song()).loopFrom, await marks()], [0, [true, false, false]]);
+    assert.match(await status(), /The pattern itself is still there$/);
+    // Taking it away is said, as Edit says it of a sound's loop points (UX review 2026-12-07-2, L2).
     await page.click('#btn-order-remove');
     assert.deepEqual([await song(), await pressed()], [{ order: [ids[2], ids[1]], loopFrom: null, version: 1 }, 'false']);
+    assert.match(await status(), /^Removed .+ from place 1\. The pattern itself is still there\. The song plays straight through again$/);
     for (let i = 0; i < 3; i++) await page.keyboard.press('Control+z');
     assert.deepEqual(await song(), { order: ids, loopFrom: 1, version: 3 });
     // A click on its own place takes it away, and another brings it back.
@@ -121,6 +124,23 @@ test('intro and loop in the real app', async (t) => {
     await page.click('#btn-order-loop');
     assert.deepEqual([(await song()).loopFrom, await pressed(), await marks(), await status()], [null, 'false', [false, false, false], 'The song plays straight through again']);
     await page.click('#btn-order-loop');
+    assert.equal((await song()).loopFrom, 1);
+    // Deleting the pattern at the place takes it away too, and says so.
+    await page.evaluate((id) => { window.WaveApp.visit({ pattern: id }); document.getElementById('btn-pattern-delete').click(); }, ids[1]);
+    assert.deepEqual(await song(), { order: [ids[0], ids[2]], loopFrom: null, version: 1 });
+    assert.match(await status(), /^Deleted .+\. Undo brings it back \(Ctrl\+Z\)\. The song plays straight through again$/);
+    await page.keyboard.press('Control+z');
+    assert.deepEqual(await song(), { order: ids, loopFrom: 1, version: 3 });
+    // A mouse click acts on the place chosen when the button went down, though Play song chooses the next one before it comes
+    // up: the loop is taken away, not moved there (UX review 2026-12-07-2, L4).
+    await page.evaluate(() => { window.WaveApp.visit({ place: 1 }); window.AudioEditor.showNow(); });
+    const box = await page.locator('#btn-order-loop').boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.evaluate(() => { window.WaveApp.visit({ place: 2 }); window.AudioEditor.showNow(); });
+    await page.mouse.up();
+    assert.deepEqual([(await song()).loopFrom, await status()], [null, 'The song plays straight through again']);
+    await page.keyboard.press('Control+z');
     assert.equal((await song()).loopFrom, 1);
     // With no place chosen (a new pattern, not in the song) there is nothing to go round from.
     await page.click('#btn-pattern-add');
@@ -130,18 +150,21 @@ test('intro and loop in the real app', async (t) => {
     assert.equal(await page.isDisabled('#btn-order-loop'), false);
   });
 
-  await t.test('Play song plays the intro once and then goes round from the place, as the game does', async () => {
-    // Loop pattern is pressed from the start: read before it is clicked.
-    if (await page.getAttribute('#btn-song-loop', 'aria-pressed') === 'true') await page.click('#btn-song-loop');
+  // The help's example, click for click (UX review 2026-12-07-2, H1: as it was written, it played place 2 round and round).
+  await t.test('Play song plays the intro once and then goes round from the place, as the game does, clicked as the help says', async () => {
+    // Loop pattern is pressed when Wave starts, as the help says: read before it is clicked.
+    assert.equal(await page.getAttribute('#btn-song-loop', 'aria-pressed'), 'true');
+    await page.click('#btn-song-loop');
+    await page.click('#order-list li:nth-child(1) .pick');
     await page.evaluate(() => {
-      window.WaveApp.visit({ place: 0 });
       window.heard = [];
       window.watching = setInterval(() => { const at = window.WaveApp.at().place; if (window.heard[window.heard.length - 1] !== at) window.heard.push(at); }, 10);
-      window.WaveApp.toggleSong();
     });
+    await page.click('#btn-song-play');
     await page.waitForFunction(() => window.heard.length >= 6, null, { timeout: 20000 });
     const { heard, looping } = await page.evaluate(() => ({ heard: window.heard.slice(), looping: window.WaveApp.isLooping() }));
-    await page.evaluate(() => { clearInterval(window.watching); window.WaveApp.toggleSong(); });
+    await page.click('#btn-song-play');
+    await page.evaluate(() => clearInterval(window.watching));
     assert.deepEqual(heard.slice(0, 6), [0, 1, 2, 1, 2, 1]);
     assert.equal(looping, false, 'a song that goes round from a place is not Loop pattern');
   });
@@ -150,14 +173,15 @@ test('intro and loop in the real app', async (t) => {
     await page.evaluate(() => window.AudioEditor.setMode('mix'));
     for (const id of ['render-song', 'render-loop', 'render-mix']) await page.click('#' + id);
     await page.click('#btn-render');
-    await until(/^Rendered /);
+    // It says where its loop points start, as the readout does (UX review 2026-12-07-2, L5).
+    assert.match(await until(/^Rendered /), /^Rendered .+\.wav, with loop points from 0:00\.600$/);
     assert.deepEqual(await doc(), { length: 3 * BAR, loop: { start: BAR }, name: (await doc()).name });
-    assert.equal(await readout(), 'from 0:00.600 to the end');
+    assert.equal(await readout(), 'from 0:00.600');
     assert.deepEqual(await bar(), [false, true], 'the bar is over the loop, from a third of the sound, and not over its intro');
     // Without a place to go round from, the loop points are the whole sound.
     await page.evaluate(() => { window.AudioEditor.setMode('compose'); window.WaveApp.changeSong('x', (s) => window.WaveSong.setLoopFrom(s, null)); window.AudioEditor.setMode('mix'); });
     await page.click('#btn-render');
-    await until(/^Rendered /);
+    assert.match(await until(/^Rendered /), /, with loop points from the start$/);
     assert.deepEqual(await doc(), { length: 3 * BAR, loop: { start: 0 }, name: (await doc()).name });
     await page.evaluate(() => { window.AudioEditor.setMode('compose'); window.WaveApp.changeSong('x', (s) => window.WaveSong.setLoopFrom(s, 1)); window.AudioEditor.setMode('edit'); });
     await page.click('#tabs [role="tab"]:nth-last-child(2)');
@@ -177,7 +201,7 @@ test('intro and loop in the real app', async (t) => {
     assert.equal(await edit(BAR - 1500, BAR - 500, 'btn-delete'), 'Delete done. It changed where the loop meets itself, so the sound has no loop points now');
     assert.deepEqual([(await doc()).loop, await readout(), await bar()], [null, 'none', [false, false]]);
     for (let i = 0; i < 3; i++) await page.evaluate(() => window.AudioEditor.undo());
-    assert.deepEqual([(await doc()).loop, await readout()], [{ start: BAR }, 'from 0:00.600 to the end']);
+    assert.deepEqual([(await doc()).loop, await readout()], [{ start: BAR }, 'from 0:00.600']);
     // The last sample is the seam too.
     await edit(3 * BAR - 10, 3 * BAR, 'btn-delete');
     assert.equal((await doc()).loop, null);

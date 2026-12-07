@@ -133,6 +133,12 @@ test('what goes over full level is told', () => {
   assert.equal(Rendering.overText(['a', 'b'], [of(2), of(NaN)]), 'a, b are above full level, which a file cuts off. Normalize them in Edit before you export them');
 });
 
+// Render says where the loop points it gave start (UX review 2026-12-07-2, L5): the readout in Edit says the same.
+test('what Render says of its loop points', () => {
+  assert.deepEqual([Rendering.loopText(null), Rendering.loopText(0), Rendering.loopText(26460), Rendering.loopText(44100 * 75.25)],
+    ['', 'with loop points from the start', 'with loop points from 0:00.600', 'with loop points from 1:15.250']);
+});
+
 test('sounds become as long as the longest one, which is not copied', () => {
   const of = (...left) => ({ left: Float32Array.from(left), right: Float32Array.from(left) }), long = of(1, 2, 3);
   const out = Rendering.together([of(4), long]);

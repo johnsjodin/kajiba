@@ -325,7 +325,7 @@ test('Mix in the real app', async (t) => {
     assert.deepEqual(await page.locator('#render-choices [aria-pressed="true"]').allTextContents(), ['Song', 'Loop', 'A sound per track']);
     await page.click('#btn-render');
     await page.waitForFunction(() => window.AudioEditor.state.mode === 'edit', null, { timeout: 30000 });
-    assert.deepEqual([await status(), await sounds()], ['Rendered Song - Synth.wav, Song - Drums.wav', [['Song - Synth.wav', 8 * 44100], ['Song - Drums.wav', 8 * 44100]]]);
+    assert.deepEqual([await status(), await sounds()], ['Rendered Song - Synth.wav, Song - Drums.wav, with loop points from the start', [['Song - Synth.wav', 8 * 44100], ['Song - Drums.wav', 8 * 44100]]]);
     // With the keys, and from the pattern.
     await page.keyboard.press('F5');
     await page.focus('#render-tracks');
@@ -336,7 +336,7 @@ test('Mix in the real app', async (t) => {
     await now();
     assert.deepEqual(await page.locator('#render-choices [aria-pressed="true"]').allTextContents(), ['Pattern', 'Loop', 'One mix']);
     await page.keyboard.press('Control+Shift+E');
-    await page.waitForFunction(() => document.getElementById('status').textContent === 'Rendered Pattern.wav', null, { timeout: 30000 });
+    await page.waitForFunction(() => document.getElementById('status').textContent === 'Rendered Pattern.wav, with loop points from the start', null, { timeout: 30000 });
     assert.equal((await sounds()).length, 3);
     // With no track that is heard there is nothing to make. And one can stop in the middle of many.
     await page.keyboard.press('F5');
