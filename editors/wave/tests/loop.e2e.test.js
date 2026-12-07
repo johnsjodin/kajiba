@@ -101,6 +101,12 @@ test('intro and loop in the real app', async (t) => {
     // Loop pattern was pressed (as when Wave starts), and goes: with it Play song would only ever play the pattern (John, 2026-12-07).
     assert.deepEqual([await status(), await page.getAttribute('#btn-song-loop', 'aria-pressed')],
       ['The song goes round from place 2. Place 1 is its intro, played once. Loop pattern is not pressed any more, so Play song plays the song', 'false']);
+    // Undo takes the loop away and leaves Loop pattern as it is, as the help says (code review 2026-12-07-4, note 3); redo brings the loop back.
+    await page.focus('#order-list li:nth-child(2) .pick');
+    await page.keyboard.press('Control+z');
+    assert.deepEqual([(await song()).loopFrom, await page.getAttribute('#btn-song-loop', 'aria-pressed')], [null, 'false']);
+    await page.keyboard.press('Control+y');
+    assert.deepEqual([(await song()).loopFrom, await page.getAttribute('#btn-song-loop', 'aria-pressed')], [1, 'false']);
     assert.match(await page.getAttribute('#order-list li:nth-child(2) .pick', 'title'), /plays .*\. The song goes round from here\. Drag it/);
     // Moved with Shift and an arrow it goes with its place, and undo takes it back.
     await page.focus('#order-list li:nth-child(2) .pick');
