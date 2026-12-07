@@ -383,6 +383,23 @@ test('a sampler\'s layers in Sound', async (t) => {
     assert.deepEqual([(await track()).id, await padSeen()], [kit, hardest], 'from another track');
   });
 
+  await t.test('a kit that is loaded shows the layer a usual hit plays on the chosen drum, which keeps its id (UX review 2026-12-07-4, M2)', async () => {
+    const { saveAs } = presetPage(page);
+    await saveAs('Layered kit');
+    await said('Saved Layered kit');
+    await page.click('.layers:visible .layer >> nth=0');
+    await page.click('#layer-remove');
+    await page.click('.layers:visible .layer >> nth=0');
+    const before = await at();
+    assert.deepEqual([before.layer, (await padButtons()).length], [0, 6]);
+    await page.keyboard.press('Alt+r');
+    await page.selectOption('#kit-preset', { label: 'Layered kit' });
+    await page.click('#btn-kit-load');
+    await said('Loaded Layered kit');
+    const after = await at();
+    assert.deepEqual([after.pad, after.layer, (await padButtons()).length], [before.pad, 6, 7]);
+  });
+
   await t.test('no page reported an error', () => {
     assert.deepEqual(errors, []);
   });
