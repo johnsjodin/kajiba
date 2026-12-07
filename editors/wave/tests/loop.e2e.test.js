@@ -234,6 +234,28 @@ test('intro and loop in the real app', async (t) => {
     assert.deepEqual((await doc()).loop, { start: BAR });
   });
 
+  // Edit's Loop box with loop points (John, 2026-12-07): as the game plays the sound, to its end and then round from the loop start.
+  await t.test("Edit's Loop goes round from the loop start when nothing is selected, and round a selection when there is one", async () => {
+    assert.deepEqual((await doc()).loop, { start: BAR });
+    const ticked = await page.isChecked('#loop');
+    if (!ticked) await page.check('#loop');
+    const played = async () => {
+      await page.click('#btn-play');
+      const p = await page.evaluate(() => {
+        const { playing, doc } = window.AudioEditor.state;
+        return playing && { loop: playing.loop, from: playing.from, ls: playing.ls, le: playing.le, round: [playing.src.loopStart * doc.sr, playing.src.loopEnd * doc.sr].map(Math.round) };
+      });
+      await page.click('#btn-play');
+      return p;
+    };
+    await page.evaluate(() => window.AudioEditor.select(0, 0));
+    assert.deepEqual(await played(), { loop: true, from: 0, ls: BAR, le: 3 * BAR, round: [BAR, 3 * BAR] });
+    await page.evaluate(() => window.AudioEditor.select(1000, 2000));
+    assert.deepEqual(await played(), { loop: true, from: 1000, ls: 1000, le: 2000, round: [1000, 2000] });
+    if (!ticked) await page.uncheck('#loop');
+    await page.evaluate(() => window.AudioEditor.select(0, 0));
+  });
+
   await t.test('Export WAV writes the loop points as Godot and Redot read them, an OGG says the offset to type in, and an MP3 its gap', async () => {
     const wav = path.join(work, 'tune.wav'), mp3 = path.join(work, 'tune.mp3'), ogg = path.join(work, 'tune.ogg');
     await page.evaluate(() => window.AudioEditor.select(0, 0));

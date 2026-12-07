@@ -64,7 +64,7 @@
     const ctx = getCtx();
     const src = ctx.createBufferSource();
     src.buffer = getAudioBuffer();
-    const p = Play.plan(state.sel, state.cursor, len(), state.doc.sr, $('loop').checked);
+    const p = Play.plan(state.sel, state.cursor, len(), state.doc.sr, $('loop').checked, state.doc.loop);
     if (p.loop) {
       src.loop = true;
       src.loopStart = p.loopStart;
