@@ -575,9 +575,17 @@ label.curved::before { left: -9px; top: calc(50% - 3px); }
 .setting > #zone-add { flex: none; height: 28px; }
 .setting > #zone-remove { height: 28px; }
 /* A sampler's layers, as its sounds: a button each (rolled sideways with the wheel when they do not all fit), and what adds and
-   deletes one. The one for the strongest notes goes up to 100 %. */
-.layers { flex: 1; min-width: 0; display: flex; gap: 2px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
-.layer { flex: none; height: 28px; padding: 0 10px; background: var(--panel); border-bottom: 2px solid transparent; }
+   deletes one. The one for the strongest notes goes up to 100 %. There is no room for a scrollbar in the card: where more of them
+   are than are seen, that edge fades (`more-left`, `more-right`), and the row stops at a whole button, so that a cut name is never
+   read as another (UX review 2026-12-07-3, M1). With more than three (`many`, named by their percents) the row shows three at a
+   time, a third of it each: then none is ever cut, also at the end of the row, and none moves when Up to changes a name (L7).
+   Their numbers are as wide as each other. */
+.layers { flex: 1; min-width: 0; display: flex; gap: 2px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; scroll-snap-type: x mandatory; }
+.layers.many { display: grid; grid-auto-flow: column; grid-auto-columns: calc((100% - 4px) / 3); }
+.layers.more-right { mask-image: linear-gradient(to right, black calc(100% - 32px), transparent); }
+.layers.more-left { mask-image: linear-gradient(to left, black calc(100% - 32px), transparent); }
+.layers.more-left.more-right { mask-image: linear-gradient(to right, transparent, black 32px, black calc(100% - 32px), transparent); }
+.layer { flex: none; height: 28px; padding: 0 10px; background: var(--panel); border-bottom: 2px solid transparent; scroll-snap-align: start; font-variant-numeric: tabular-nums; }
 .layer[aria-pressed="true"], .layer[aria-pressed="true"]:hover:not(:disabled) { background: var(--hover); border-bottom-color: var(--track); color: var(--text); filter: none; }
 .layer-row label { flex: none; white-space: nowrap; }
 .layer-row .strength { width: 72px; padding: 0 4px; }

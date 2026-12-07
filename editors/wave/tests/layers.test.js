@@ -77,17 +77,45 @@ test('where two layers meet is a whole percent, and each keeps at least one', ()
   assert.deepEqual(tops(Parts.setLayerEdge(odd([0.5, 0.505, 0.51, 1]), at(1), 'high', 0.3)), [0.5, 0.505, 0.51, 1]);
   assert.deepEqual(tops(Parts.setLayerEdge(odd([0.001, 0.002, 1]), at(0), 'high', 0.5)), [0.001, 0.002, 1]);
   assert.deepEqual(tops(Parts.setLayerEdge(odd([0.001, 0.002, 1]), at(1), 'high', 0.5)), [0.001, 0.5, 1], 'where there is room it moves');
-  // One that is too narrow cannot be split.
+  // One that is too narrow cannot be split, and it says what to do.
   const narrow = Parts.setLayerEdge(song, at(1), 'high', 0.51);
-  assert.throws(() => Parts.addLayer(narrow, at(1)), /too little strength/);
+  assert.throws(() => Parts.addLayer(narrow, at(1)), { message: 'the chosen layer goes from 50 to 51 %, too little to split. Choose a wider one, or make it wider with Up to' });
+});
+
+test('Up to lists just the percents a layer can go up to, and says what a change did', () => {
+  const { song, id, at } = example();
+  // Each is one that setLayerEdge sets as it is, and no other is, also where a file has edges that are not whole percents.
+  const withTops = (given) => {
+    const made = structuredClone(song), sampler = Song.trackOf(made, id).instrument.sampler;
+    sampler.layers = given.map((to, i) => ({ to, zones: sampler.layers[Math.min(i, 2)].zones }));
+    return Song.read(saved(made));
+  };
+  for (const given of [[0.5, 0.75, 1], [0.28, 0.29, 0.3, 1], [0.315, 0.32, 0.6, 1], [0.5, 0.505, 0.51, 1], [0.01, 0.99, 1]]) {
+    const s = withTops(given), all = Parts.layersOf(Song.trackOf(s, id));
+    for (const layer of all.keys()) {
+      const tops = Parts.topsFor(all, layer);
+      for (let v = 1; v <= 100; v++) {
+        const moved = Parts.setLayerEdge(s, at(layer), 'high', v / 100), to = Parts.layersOf(Song.trackOf(moved, id))[layer].to;
+        // (The hardest has none: nothing moves it. One a file has, narrower than allowed, can be where it is.)
+        if (!tops) assert.deepEqual([layer, moved], [all.length - 1, s]);
+        else if (v >= tops[0] && v <= tops[1]) assert.equal(to, v / 100, `${given}, layer ${layer}, ${v} %: ${tops} gave ${to}`);
+        else assert.ok(to !== v / 100 || to === all[layer].to, `${given}, layer ${layer}, ${v} % is left out of ${tops}, but gave ${to}`);
+      }
+    }
+  }
+  const all = Parts.layersOf(Song.trackOf(song, id));
+  assert.deepEqual([0, 1, 2].map((layer) => Parts.topsFor(all, layer)), [[1, 74], [51, 99], null], 'the hardest always goes up to 100 %');
+  assert.equal(Parts.edgeSaid(all, 0), 'Soft plays notes from 0 to 50 % now, and Medium from 50 to 75 %');
+  const four = Parts.layersOf(Song.trackOf(Parts.addLayer(song, at(2)).song, id));
+  assert.equal(Parts.edgeSaid(four, 1), 'The chosen layer plays notes from 50 to 75 % now, and the one above from 75 to 88 %');
 });
 
 test('a note plays the layer its strength is in, and Sound\'s piano plays the chosen one', () => {
   const { song, id } = example(), track = Song.trackOf(song, id);
   assert.deepEqual([0.2, 0.5, 0.51, 0.75, Notes.USUAL, 1].map((strength) => Parts.layerFor(track, strength)), [0, 0, 1, 1, 2, 2]);
   assert.deepEqual([[60, 0.3], [80, 0.3], [80, 0.6], [80, 0.9]].map(([key, strength]) => Parts.zoneFor(track, key, strength).sound), [1, 3, 1, 2]);
-  // As strong as a usual note when that plays it, or else the middle of its strength.
-  assert.deepEqual([0, 1, 2].map((layer) => Parts.strengthIn(track, layer, Notes.USUAL)), [0.25, 0.625, Notes.USUAL]);
+  // As strong as a usual note when that plays it, or else as hard as the layer goes.
+  assert.deepEqual([0, 1, 2].map((layer) => Parts.strengthIn(track, layer, Notes.USUAL)), [0.5, 0.75, Notes.USUAL]);
   assert.deepEqual([0, 1, 2].map((layer) => Parts.layerFor(track, Parts.strengthIn(track, layer, Notes.USUAL))), [0, 1, 2]);
   const synth = Song.trackOf(song, 1);
   assert.deepEqual([Parts.layerFor(synth, 0.3), Parts.strengthIn(synth, 0, Notes.USUAL), Parts.layersOf(synth)], [0, Notes.USUAL, []]);
@@ -98,7 +126,8 @@ test('a layer\'s name says how strong it is', () => {
   assert.deepEqual(names(song), ['Soft', 'Medium', 'Hard']);
   assert.deepEqual(names(Parts.removeLayer(song, at(1)).song), ['Soft', 'Hard']);
   assert.deepEqual(names(Parts.removeLayer(Parts.removeLayer(song, at(1)).song, at(1)).song), ['Every strength']);
-  assert.deepEqual(names(Parts.addLayer(song, at(2)).song), ['0–50%', '50–75%', '75–88%', '88–100%']);
+  // More than three say how hard they go, as the rest of Wave writes a percent: each starts where the one before ends.
+  assert.deepEqual(names(Parts.addLayer(song, at(2)).song), ['50 %', '75 %', '88 %', '100 %']);
 });
 
 test('only what a note plays at its strength can be lacking, and a sound in several layers is missing once', () => {

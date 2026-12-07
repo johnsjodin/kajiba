@@ -236,7 +236,7 @@
   function addLayer(song, { track: id, layer }) {
     const layers = layersOf(trackOf(song, id)), one = layers[layer], low = bottomOf(layers, layer), half = percents((low + one.to) / 2);
     if (layers.length >= MOST.layers) throw new Error('A sampler can have ' + MOST.layers + ' layers.');
-    if (!(half > low && half < one.to)) throw new Error('that layer plays too little strength to split. Give it more first.');
+    if (!(half > low && half < one.to)) throw new Error('the chosen layer goes from ' + strengthsOf(layers, layer) + ', too little to split. Choose a wider one, or make it wider with Up to');
     roomInSampler(song, id, one.zones.length);
     return { song: changeLayers(song, id, () => [...layers.slice(0, layer), { to: half, zones: one.zones }, ...layers.slice(layer)]), layer: layer + 1 };
   }
@@ -263,19 +263,35 @@
     });
   }
 
-  // How strong a note on Sound's piano is, so that it plays the chosen layer: as a usual note (`usual`) when that plays it, or else
-  // the middle of the layer's strength. The same as a usual note in a track that has no layers.
-  function strengthIn(track, layer, usual) {
-    const layers = layersOf(track);
-    return !layers[layer] || layerFor(track, usual) === layer ? usual : (bottomOf(layers, layer) + layers[layer].to) / 2;
+  // The whole percents a layer can go up to, [lowest, highest], so that it and the one above keep at least one percent each:
+  // those that setLayerEdge sets as they are. Null for the hardest, which always goes up to 100 %. (A tiny bit is let through, as
+  // 0.29 - 0.28 is not quite 0.01.)
+  function topsFor(layers, layer) {
+    if (layer >= layers.length - 1) return null;
+    const NEAR = 1e-9;
+    return [Math.ceil((bottomOf(layers, layer) + STEP) * 100 - NEAR), Math.floor((layers[layer + 1].to - STEP) * 100 + NEAR)];
   }
 
-  // A layer's name on its button: Soft and Hard, with Medium between them for three, and its strength when there are more.
-  const NAMES = { 1: ['Every strength'], 2: ['Soft', 'Hard'], 3: ['Soft', 'Medium', 'Hard'] };
-  const percent = (strength) => Math.round(strength * 100); // as a number of percent, for what is shown
-  const layerName = (layers, layer) => (NAMES[layers.length] ? NAMES[layers.length][layer] : percent(bottomOf(layers, layer)) + '–' + percent(layers[layer].to) + '%');
+  // How strong a note on Sound's piano is, so that it plays the chosen layer: as a usual note (`usual`) when that plays it, or else
+  // as hard as the layer goes, which is still that layer (UX review 2026-12-07-3, L8: its middle could be almost silent). The same as
+  // a usual note in a track that has no layers.
+  function strengthIn(track, layer, usual) {
+    const layers = layersOf(track);
+    return !layers[layer] || layerFor(track, usual) === layer ? usual : layers[layer].to;
+  }
 
-  const api = { layersOf, zonesOf, zonesIn, withLayers, everyZone, zonesFor, changeZone, zoneFor, layerFor, soundsOf, roomForZones, needed, highest, beside, played, usedBy, madeInto, missing, missingLabel, missingInSong, lacking, setPadSound, setZoneSound, setRoot, addZone, removeZone, setEdge, bottomOf, addLayer, removeLayer, setLayerEdge, strengthIn, layerName, percent };
+  // A layer's name on its button: Soft and Hard, with Medium between them for three, and when there are more, how hard it goes (it
+  // starts where the one before it ends), so that more of them fit (UX review 2026-12-07-3, M1).
+  const NAMES = { 1: ['Every strength'], 2: ['Soft', 'Hard'], 3: ['Soft', 'Medium', 'Hard'] };
+  const isNamed = (layers) => Object.hasOwn(NAMES, layers.length);
+  const percent = (strength) => Math.round(strength * 100); // as a number of percent, for what is shown
+  const layerName = (layers, layer) => (isNamed(layers) ? NAMES[layers.length][layer] : percent(layers[layer].to) + ' %');
+  const strengthsOf = (layers, layer) => percent(bottomOf(layers, layer)) + ' to ' + percent(layers[layer].to) + ' %';
+  // What a change of Up to did, to the chosen layer and the one above it.
+  const edgeSaid = (layers, layer) => (isNamed(layers) ? layerName(layers, layer) : 'The chosen layer') + ' plays notes from ' + strengthsOf(layers, layer) + ' now, and '
+    + (isNamed(layers) ? layerName(layers, layer + 1) : 'the one above') + ' from ' + strengthsOf(layers, layer + 1);
+
+  const api = { layersOf, zonesOf, zonesIn, withLayers, everyZone, zonesFor, changeZone, zoneFor, layerFor, soundsOf, roomForZones, needed, highest, beside, played, usedBy, madeInto, missing, missingLabel, missingInSong, lacking, setPadSound, setZoneSound, setRoot, addZone, removeZone, setEdge, bottomOf, addLayer, removeLayer, setLayerEdge, topsFor, strengthIn, isNamed, layerName, strengthsOf, edgeSaid, percent };
   root.WaveParts = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

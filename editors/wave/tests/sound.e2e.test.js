@@ -446,7 +446,7 @@ test('Sound in the real app', async (t) => {
 
     await page.click('#zone-remove');
     s = await now();
-    assert.deepEqual([(await zones()).map((zone) => [zone.sound, zone.low, zone.high]), s.status], [[[two, 0, 127]], 'Took it out of the sampler. The sound is still in the project']);
+    assert.deepEqual([(await zones()).map((zone) => [zone.sound, zone.low, zone.high]), s.status], [[[two, 0, 127]], 'Took low.wav out of the sampler. The sound is still in the project']);
     await page.keyboard.press('Control+Z');
     assert.equal((await zones()).length, 2);
     // It can be heard: the piano at the bottom, and the level in Output.

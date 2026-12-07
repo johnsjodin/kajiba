@@ -40,6 +40,9 @@ test('a sampler\'s layers in Sound', async (t) => {
   });
   const upTo = () => drawn(() => { const list = document.getElementById('layer-to'); return [list.value, list.disabled]; });
   const titleOf = (name) => drawn((called) => [...document.querySelectorAll('#instrument .layer')].find((el) => el.textContent === called).title, name);
+  // The hover texts of Up to and Delete layer, which say why one is off.
+  const why = () => drawn(() => [document.getElementById('layer-to').closest('label').title, document.getElementById('layer-remove').title]);
+  const focused = () => page.evaluate(() => document.activeElement.id || document.activeElement.textContent);
   const pick = async (id) => { await page.selectOption('#zone-sound', String(id)); await now(); };
 
   await t.test('a new sampler has one layer, for every strength, which cannot be deleted', async () => {
@@ -48,6 +51,7 @@ test('a sampler\'s layers in Sound', async (t) => {
     assert.deepEqual(await upTo(), ['100', true]);
     assert.ok(await page.isDisabled('#layer-remove'));
     assert.ok(await page.isEnabled('#layer-add'));
+    assert.deepEqual(await why(), ['The one layer goes up to 100 %. Add layer splits it by strength', 'A sampler has at least one layer']);
   });
 
   await t.test('Add layer splits the chosen one, and the new one, for harder notes, has the same sounds to start with', async () => {
@@ -75,27 +79,44 @@ test('a sampler\'s layers in Sound', async (t) => {
     await now();
     assert.deepEqual([await buttons(), (await at()).layer, await shown(), await upTo()], [['*Soft', 'Hard'], 0, ['Soft snare.wav'], ['50', false]]);
     assert.equal(await titleOf('Soft'), 'Soft: notes from 0 to 50 % strength play its sounds');
+    assert.deepEqual(await why(), ['The strongest a note can be and still play this layer. A stronger note plays the layer above', 'Delete the chosen layer. The layer above takes its strengths']);
     await page.focus('#instrument .layer >> text=Soft');
     await page.keyboard.press('ArrowRight');
     await now();
-    assert.deepEqual([await buttons(), await shown(), await page.evaluate(() => document.activeElement.textContent)], [['Soft', '*Hard'], ['Hard snare.wav'], 'Hard']);
+    assert.deepEqual([await buttons(), await shown(), await focused()], [['Soft', '*Hard'], ['Hard snare.wav'], 'Hard']);
+    // The hardest always goes up to 100 %, and its hover text says so.
+    assert.deepEqual([await upTo(), await why()], [['100', true], ['The hardest layer always goes up to 100 %. Choose the layer below to change where this one starts', 'Delete the chosen layer. The layer below takes its strengths']]);
     await page.keyboard.press('ArrowLeft');
     assert.equal((await at()).layer, 0);
   });
 
-  await t.test('Up to moves where the chosen layer ends, and the one above follows; it cannot take all of the one above', async () => {
+  await t.test('Up to moves where the chosen layer ends, and the one above follows; it offers only what leaves each 1 %', async () => {
+    // A change is kept as its own undo step once nothing has changed for a while (App.keepSoon).
+    const steps = () => page.evaluate(() => window.AudioEditor.state.work.songHistory.undo.length);
+    const kept = async (want) => {
+      await page.waitForFunction((n) => window.AudioEditor.state.work.songHistory.undo.length >= n, want);
+      await page.waitForTimeout(700); // longer than the wait before a change is kept: no more come
+      assert.equal(await steps(), want);
+    };
+    const before = await steps();
     await page.selectOption('#layer-to', '60');
-    await now();
-    assert.deepEqual((await layers()).map(([to]) => to), [0.6, 1]);
+    await kept(before + 1);
+    let s = await now();
+    assert.deepEqual([(await layers()).map(([to]) => to), s.status], [[0.6, 1], 'Soft plays notes from 0 to 60 % now, and Hard from 60 to 100 %']);
     assert.equal(await titleOf('Hard'), 'Hard: notes from 60 to 100 % strength play its sounds');
-    await page.selectOption('#layer-to', '100');
-    const s = await now();
-    assert.deepEqual([(await layers()).map(([to]) => to), s.status, await upTo()], [[0.99, 1], 'The layer cannot go up to 100 %: each layer keeps at least 1 %, so it goes up to 99 %', ['99', false]]);
+    const offered = await drawn(() => [...document.getElementById('layer-to').options].filter((one) => !one.disabled).map((one) => Number(one.value)));
+    assert.deepEqual([offered[0], offered.at(-1), offered.length], [1, 99, 99]);
+    // Its arrows are one undo step.
+    await page.focus('#layer-to');
+    for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowDown');
+    await kept(before + 2);
+    s = await now();
+    assert.deepEqual([(await layers()).map(([to]) => to), s.status, await upTo()], [[0.63, 1], 'Soft plays notes from 0 to 63 % now, and Hard from 63 to 100 %', ['63', false]]);
     await page.keyboard.press('Control+z');
-    assert.deepEqual((await layers()).map(([to]) => to), [0.6, 1]);
+    assert.deepEqual([(await layers()).map(([to]) => to), await upTo()], [[0.6, 1], ['60', false]]);
   });
 
-  await t.test('the piano plays as hard as the chosen layer needs, and a usual note where that plays it', async () => {
+  await t.test('the piano plays as hard as the chosen layer goes, and a usual note where that plays it', async () => {
     await page.evaluate(async () => {
       const { live } = window.WaveApp, real = live.noteOn.bind(live);
       window.played = [];
@@ -107,8 +128,9 @@ test('a sampler\'s layers in Sound', async (t) => {
       await page.keyboard.up('KeyZ');
       return page.evaluate(() => window.played.splice(0));
     };
+    await page.click('#instrument .layer >> text=Soft'); // (not in Up to, where Z would choose)
     assert.equal((await at()).layer, 0);
-    assert.deepEqual(await play(), [[60, 0.3]], 'the middle of 0 to 60 %');
+    assert.deepEqual(await play(), [[60, 0.6]], 'Soft goes up to 60 %');
     await page.click('#instrument .layer >> text=Hard');
     assert.deepEqual(await play(), [[60, 0.8]], 'a usual note plays Hard');
     // Elsewhere it is a usual note, whichever layer Sound shows.
@@ -122,11 +144,13 @@ test('a sampler\'s layers in Sound', async (t) => {
 
   await t.test('Delete layer gives its strengths to the one beside it, and its sounds stay in the project', async () => {
     await page.click('#instrument .layer >> text=Soft');
-    await page.click('#layer-remove');
+    await page.focus('#layer-remove');
+    await page.keyboard.press('Enter');
     const s = await now();
-    assert.deepEqual([s.status, await buttons(), s.at.layer, await layers()], ['Deleted the layer. The sounds are still in the project', ['*Every strength'], 0, [[1, ['Hard snare.wav']]]]);
+    assert.deepEqual([s.status, await buttons(), s.at.layer, await layers()], ['Deleted Soft. The layer above plays its strengths now, and its sounds are still in the project', ['*Every strength'], 0, [[1, ['Hard snare.wav']]]]);
     assert.ok(await page.evaluate(() => window.AudioEditor.state.work.sounds.some(({ name }) => name === 'Soft snare.wav')));
     assert.ok(await page.isDisabled('#layer-remove'));
+    assert.equal(await focused(), 'Every strength', 'the keyboard goes to the chosen layer when the button turns itself off');
   });
 
   await t.test('many layers roll sideways, the chosen one is seen, and nothing is too large for its place', async () => {
@@ -137,19 +161,38 @@ test('a sampler\'s layers in Sound', async (t) => {
       said1.push((await now()).status);
     }
     assert.deepEqual(said1, [...[50, 75, 88, 94, 97, 99].map((from) => 'Added a layer for notes from ' + from + ' to 100 % strength. Choose its sounds'),
-      'Add layer failed: that layer plays too little strength to split. Give it more first.']);
+      'Add layer failed: the chosen layer goes from 99 to 100 %, too little to split. Choose a wider one, or make it wider with Up to']);
     const names = await buttons();
-    assert.deepEqual([names.length, names[0], names[6]], [7, '0–50%', '*99–100%']);
-    const seen = () => page.evaluate(() => {
+    assert.deepEqual([names.length, names[0], names[6]], [7, '50 %', '*100 %']);
+    // The chosen one is seen, every button wholly or not at all (a cut "100 %" would read as another number), and the end that has
+    // more beyond it fades.
+    const seen = () => drawn(() => {
       const list = document.querySelector('#instrument .layers'), box = list.getBoundingClientRect(), one = list.querySelector('.chosen').getBoundingClientRect();
-      return { rolls: list.scrollWidth > list.clientWidth, inside: one.left >= box.left - 1 && one.right <= box.right + 1 };
+      const whole = [...list.children].every((el) => { const b = el.getBoundingClientRect(); return b.right <= box.left + 1 || b.left >= box.right - 1 || (b.left >= box.left - 1 && b.right <= box.right + 1); });
+      return { rolls: list.scrollWidth > list.clientWidth, inside: one.left >= box.left - 1 && one.right <= box.right + 1, whole, more: ['more-left', 'more-right'].filter((end) => list.classList.contains(end)) };
     });
-    assert.deepEqual(await seen(), { rolls: true, inside: true });
+    assert.deepEqual(await seen(), { rolls: true, inside: true, whole: true, more: ['more-left'] });
     await page.click('#instrument .layer >> nth=0');
+    assert.deepEqual(await seen(), { rolls: true, inside: true, whole: true, more: ['more-right'] });
+    // The wheel rolls the row, and it stops at a whole button.
+    const box = await page.locator('#instrument .layers').boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, 120);
+    await page.waitForFunction(() => { const list = document.querySelector('#instrument .layers'); return list.scrollLeft > 0 && list.classList.contains('more-left'); });
+    await page.waitForFunction(() => {
+      const list = document.querySelector('#instrument .layers'), left = list.getBoundingClientRect().left;
+      return [...list.children].some((el) => Math.abs(el.getBoundingClientRect().left - left) < 1);
+    });
+    assert.deepEqual((await seen()).more, ['more-left', 'more-right']);
     await page.focus('#instrument .layer >> nth=0');
     await page.keyboard.press('End');
     await now();
-    assert.deepEqual([(await at()).layer, await seen()], [6, { rolls: true, inside: true }]);
+    assert.deepEqual([(await at()).layer, await seen()], [6, { rolls: true, inside: true, whole: true, more: ['more-left'] }]);
+    // An undo that takes away the button the keyboard is on gives it to the chosen one, and so does a redo that brings one back.
+    await page.keyboard.press('Control+z');
+    assert.deepEqual([await buttons(), await focused()], [['50 %', '75 %', '88 %', '94 %', '97 %', '*100 %'], '100 %']);
+    await page.keyboard.press('Control+y');
+    assert.deepEqual([(await buttons()).length, (await at()).layer, await focused(), await page.evaluate(() => document.activeElement.getAttribute('aria-pressed'))], [7, 6, '100 %', 'true']);
     const tooLarge = await page.evaluate(() => [...document.querySelectorAll('#instrument, #cards, .band, .card, .card-body, .card-body > *, .layer-row > *')]
       .filter((el) => el.checkVisibility() && !el.matches('.zones, .wave-box, .layers') && (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1) && !(el instanceof SVGElement) && getComputedStyle(el).display !== 'inline')
       .map((el) => `${el.id || el.className}: ${el.scrollWidth} x ${el.scrollHeight} in ${el.clientWidth} x ${el.clientHeight}`));
@@ -168,12 +211,57 @@ test('a sampler\'s layers in Sound', async (t) => {
     assert.deepEqual([await buttons(), await shown(), await layers()], [['Soft', '*Hard'], ['hard.wav'], [[0.51, ['soft.wav']], [1, ['hard.wav']]]]);
   });
 
+  await t.test('the recordings that came with it go when nothing else plays them, and it says so', async () => {
+    // They have no tab: a song keeps them only as long as it plays them.
+    const has = () => page.evaluate(() => window.AudioEditor.state.work.sounds.map(({ name }) => name).filter((name) => /^(soft|hard)\.wav$/.test(name)).sort());
+    await page.click('#instrument .layer >> text=Soft');
+    await page.click('#layer-remove');
+    let s = await now();
+    assert.deepEqual([s.status, await has()], ['Deleted Soft, and the recording in it that nothing else played. Undo brings it back (Ctrl+Z)', ['hard.wav']]);
+    await page.keyboard.press('Control+z');
+    assert.deepEqual([await buttons(), await has()], [['*Soft', 'Hard'], ['hard.wav', 'soft.wav']]);
+    // Remove from the sampler likewise; the last one gone, the keyboard goes to the sound list.
+    await page.click('#instrument .layer >> text=Hard');
+    await page.focus('#zone-remove');
+    await page.keyboard.press('Enter');
+    s = await now();
+    assert.deepEqual([s.status, await has(), await focused()], ['Took hard.wav out of the sampler, and out of the project, as nothing else played it. Undo brings it back (Ctrl+Z)', ['soft.wav'], 'zone-sound']);
+    await page.keyboard.press('Control+z');
+    assert.deepEqual([await shown(), await has()], [['hard.wav'], ['hard.wav', 'soft.wav']]);
+  });
+
   await t.test('one with more than a sampler has room for leaves out a layer, and says which', async () => {
     await row('Five').click();
     await page.waitForFunction(() => /^(Loaded|Could not load) Five/.test(document.getElementById('status').textContent), null, { timeout: 20000 });
     assert.equal((await now()).status, 'Loaded Five: 4 recordings, in Source. Edit sound there opens one in Edit. A sampler has room for 512 sounds, so its softest layer was left out');
     assert.deepEqual((await layers()).map(([to, names]) => [to, names.length]), [[0.32, 128], [0.48, 128], [0.64, 128], [1, 128]]);
     assert.equal((await track()).instrument.sampler.layers.length, 4);
+  });
+
+  await t.test('a sound that is half seen does not move when it is clicked, and the keyboard rolls to the one it chooses', async () => {
+    // Its row rolls (128 sounds). It is rolled so that the middle of the fourth is at the right end, which is clicked where it is seen.
+    const cut = () => page.evaluate(() => {
+      const list = document.querySelector('#instrument .zones'), el = list.children[3], box = list.getBoundingClientRect();
+      list.scrollLeft = el.getBoundingClientRect().left - box.left + list.scrollLeft + el.offsetWidth / 2 - list.clientWidth;
+      const b = el.getBoundingClientRect();
+      return { id: 3, left: b.left, x: (b.left + box.right) / 2, y: b.top + b.height / 2, cut: b.left < box.right && b.right > box.right };
+    });
+    const before = await cut();
+    assert.ok(before.cut, JSON.stringify(before));
+    await page.mouse.click(before.x, before.y);
+    await now();
+    const leftOf = (id) => page.evaluate((i) => document.querySelector('#instrument .zones').children[i].getBoundingClientRect().left, id);
+    assert.deepEqual([(await at()).zone, await leftOf(before.id)], [before.id, before.left]);
+    // (A click does not leave the keyboard on a button in Wave.) The mouse away, the arrows choose the next, which is rolled to.
+    await page.mouse.move(1, 1);
+    await page.focus('#instrument .zone[aria-pressed="true"]');
+    await page.keyboard.press('ArrowRight');
+    await now();
+    const next = await page.evaluate((i) => {
+      const list = document.querySelector('#instrument .zones'), box = list.getBoundingClientRect(), b = list.children[i].getBoundingClientRect();
+      return b.left >= box.left - 1 && b.right <= box.right + 1;
+    }, before.id + 1);
+    assert.deepEqual([(await at()).zone, next], [before.id + 1, true]);
   });
 
   await t.test('no page reported an error', () => {

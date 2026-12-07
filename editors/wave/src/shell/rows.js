@@ -31,13 +31,15 @@
     });
   }
 
-  // Rolls a list to its chosen row, when another has been chosen. (Not each time: one may have rolled away.)
+  // Rolls a list to its chosen row, when another has been chosen. (Not each time: one may have rolled away.) Not the one under
+  // the pointer: it was clicked, and what was just used does not move (UX review 2026-12-07-3, M3: a half-seen layer moved 9 px
+  // under the mouse).
   const revealed = new Map();
   function reveal(list, id) {
     if (revealed.get(list) === id) return;
     revealed.set(list, id);
     const li = list.querySelector('.chosen');
-    if (li) li.scrollIntoView({ block: 'nearest' });
+    if (li && !li.matches(':hover')) li.scrollIntoView({ block: 'nearest' });
   }
 
   // Lets the rows of a list (made with draggable: true) be dragged to another place. `move` is given where from

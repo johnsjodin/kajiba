@@ -228,12 +228,27 @@
 
   // A sampler's layers by strength (parts.js): a note plays the first one that goes up to its strength.
   const layers = () => WaveParts.layersOf(track());
-  const strengthsOf = (all, id) => WaveParts.percent(WaveParts.bottomOf(all, id)) + ' to ' + WaveParts.percent(all[id].to) + ' %';
+  const { strengthsOf } = WaveParts;
   // A list that rolls sideways with the wheel too.
   const rolled = (list) => list.addEventListener('wheel', (ev) => {
     ev.preventDefault();
     list.scrollLeft += ev.deltaX || ev.deltaY;
   }, { passive: false });
+  // Which ends of a list that rolls have more beyond them, for the faded edge that shows it (styles.css, .layers).
+  function edges(list) {
+    const { scrollLeft, scrollWidth, clientWidth } = list;
+    list.classList.toggle('more-left', scrollLeft > 1);
+    list.classList.toggle('more-right', scrollLeft + clientWidth < scrollWidth - 1);
+  }
+
+  // The sounds of the song that a change took away with it: those that came with an instrument or a preset, and that nothing else
+  // plays (Wave's sounds.js). Gives how many, after `change()` has made the change and given whether it did.
+  function goneWith(change) {
+    const had = state.work.sounds.map(({ id }) => id);
+    if (!change()) return null;
+    return had.filter((id) => !soundById(id)).length;
+  }
+  const backSaid = (gone) => (gone === 1 ? 'Undo brings it back (Ctrl+Z)' : 'Undo brings them back (Ctrl+Z)');
 
   // A button for each layer, the strongest a note in the chosen one can be, and what adds and deletes one.
   function layerParts() {
@@ -242,20 +257,23 @@
     list.setAttribute('aria-label', 'The sampler\'s layers');
     arrows(list, '.layer');
     rolled(list);
+    list.addEventListener('scroll', () => edges(list), { passive: true });
     const make1 = (id) => {
       const one = make('button', 'layer', { type: 'button' });
       one.addEventListener('click', () => visit({ layer: id }));
       return one;
     };
+    const pressed = () => list.querySelector('.layer[aria-pressed="true"]');
+    // Up to lists only what the layer can go up to (UX review 2026-12-07-3, L3), and its arrows are one undo step (L1).
     const top = make('select', 'strength', { id: 'layer-to' });
     top.append(...Array.from({ length: 100 }, (_, i) => new Option(i + 1 + ' %', String(i + 1))));
-    const label = make('label', '', { title: 'The strongest a note can be and still play this layer. A stronger note plays the layer above' });
+    const label = make('label', '', {});
     label.append('Up to ', top);
     top.addEventListener('change', () => {
-      const where = chosen(), want = Number(top.value);
-      changeSong('Layer strength', (s) => WaveParts.setLayerEdge(s, where, 'high', want / 100));
-      const now = WaveParts.percent(layers()[where.layer].to);
-      if (now !== want) setStatus(`The layer cannot go up to ${want} %: each layer keeps at least 1 %, so it goes up to ${now} %`);
+      const where = chosen();
+      tryChange('Layer strength', (s) => WaveParts.setLayerEdge(s, where, 'high', Number(top.value) / 100));
+      App.keepSoon();
+      setStatus(WaveParts.edgeSaid(layers(), where.layer));
       App.showCompose();
     });
     const add = make('button', 'ic-only ic-plus', { id: 'layer-add', type: 'button', textContent: 'Add layer', title: 'Split the chosen layer in two by strength. The new one is for the stronger notes, and starts with the same sounds' });
@@ -267,28 +285,49 @@
         return made.song;
       }, change)) setStatus('Added a layer for notes from ' + strengthsOf(layers(), change.layer) + ' strength. Choose its sounds');
     });
-    const remove = make('button', 'ic-only ic-trash', { id: 'layer-remove', type: 'button', textContent: 'Delete layer', title: 'Delete the chosen layer. The layer below takes its strengths. Its sounds stay in the project' });
+    const remove = make('button', 'ic-only ic-trash', { id: 'layer-remove', type: 'button', textContent: 'Delete layer' });
     remove.addEventListener('click', () => {
-      const where = chosen(), change = {};
-      if (changeSong('Delete layer', (s) => {
+      const where = chosen(), all = layers(), change = {};
+      const name = WaveParts.isNamed(all) ? WaveParts.layerName(all, where.layer) : 'the layer from ' + strengthsOf(all, where.layer);
+      const gone = goneWith(() => changeSong('Delete layer', (s) => {
         const made = WaveParts.removeLayer(s, where);
         change.layer = made.layer;
         return made.song;
-      }, change)) setStatus('Deleted the layer. The sounds are still in the project');
+      }, change));
+      if (gone === null) return;
+      // The recordings that came with an instrument go with it, when nothing else plays them (M2: it said they stayed).
+      setStatus(gone ? `Deleted ${name}, and the ${gone === 1 ? 'recording' : gone + ' recordings'} in it that nothing else played. ${backSaid(gone)}`
+        : `Deleted ${name}. The layer ${where.layer ? 'below' : 'above'} plays its strengths now, and its sounds are still in the project`);
+      // The keyboard goes to the chosen layer when the button has turned itself off (L4).
+      if (App.usedMouse()) return;
+      App.showNow();
+      if (remove.disabled) App.giveFocus(pressed());
     });
     onShow(() => {
       const all = layers(), now = at().layer;
       if (!all[now]) return; // not a sampler
+      const hadKeys = list.contains(document.activeElement); // (before a button that had them is taken away)
       App.showItems(list, all.map((layer, id) => ({ id, layer })), make1, (one, { id }) => {
         const name = WaveParts.layerName(all, id);
         write(one, name);
         press(one, id === now);
         one.classList.toggle('chosen', id === now);
-        titled(one, all.length < 2 ? 'Every note plays these sounds, as soft or as hard as it is' : name + ': notes from ' + strengthsOf(all, id) + ' strength play its sounds');
+        titled(one, all.length < 2 ? 'Every note plays these sounds, as soft or as hard as it is' : (WaveParts.isNamed(all) ? name + ': notes' : 'Notes') + ' from ' + strengthsOf(all, id) + ' strength play its sounds');
       });
+      // After an undo that changed the row, the keyboard is on the chosen layer again, not on the one it was on (L4).
+      const one = pressed();
+      if (hadKeys && document.activeElement !== one) one.focus({ preventScroll: true });
+      list.classList.toggle('many', !WaveParts.isNamed(all)); // three at a time (styles.css)
       reveal(list, [at().track, now, all.length].join());
+      edges(list);
+      const tops = WaveParts.topsFor(all, now);
+      for (const option of top.options) option.disabled = !tops || Number(option.value) < tops[0] || Number(option.value) > tops[1];
       top.value = String(WaveParts.percent(all[now].to));
-      top.disabled = now === all.length - 1 || state.busy; // the strongest layer goes up to 100 %
+      top.disabled = !tops || tops[0] > tops[1] || state.busy;
+      // What they do here, and why one is off (L5).
+      titled(label, !tops ? (all.length < 2 ? 'The one layer goes up to 100 %. Add layer splits it by strength' : 'The hardest layer always goes up to 100 %. Choose the layer below to change where this one starts')
+        : 'The strongest a note can be and still play this layer. A stronger note plays the layer above');
+      titled(remove, all.length < 2 ? 'A sampler has at least one layer' : 'Delete the chosen layer. The layer ' + (now ? 'below' : 'above') + ' takes its strengths');
       add.disabled = state.busy;
       remove.disabled = all.length < 2 || state.busy;
     });
@@ -313,10 +352,17 @@
         }
       },
     });
-    const remove = make('button', 'ic-only ic-trash', { id: 'zone-remove', type: 'button', textContent: 'Remove from the sampler', title: 'Take the chosen sound out of the sampler. It stays in the project' });
+    const remove = make('button', 'ic-only ic-trash', { id: 'zone-remove', type: 'button', textContent: 'Remove from the sampler', title: 'Take the chosen sound out of the sampler' });
     remove.addEventListener('click', () => {
-      const where = chosen();
-      if (changeSong('Remove sound', (s) => WaveParts.removeZone(s, where))) setStatus('Took it out of the sampler. The sound is still in the project');
+      const where = chosen(), sound = soundOfPart('zone'), name = sound ? sound.name : 'it';
+      const gone = goneWith(() => changeSong('Remove sound', (s) => WaveParts.removeZone(s, where)));
+      if (gone === null) return;
+      // A recording that came with an instrument goes with it, when nothing else plays it (UX review 2026-12-07-3, M2).
+      setStatus(gone ? `Took ${name} out of the sampler, and out of the project, as nothing else played it. ${backSaid(gone)}` : `Took ${name} out of the sampler. The sound is still in the project`);
+      // The keyboard goes to the sound list when the last one is gone and the button has turned itself off (L4).
+      if (App.usedMouse()) return;
+      App.showNow();
+      if (remove.disabled) App.giveFocus(list.querySelector('.zone[aria-pressed="true"]'), document.getElementById('zone-sound'));
     });
     rolled(list);
     const make1 = (id) => {
