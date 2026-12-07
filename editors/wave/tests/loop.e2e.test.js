@@ -43,6 +43,16 @@ test('intro and loop in the real app', async (t) => {
   };
   const song = () => page.evaluate(() => { const s = window.WaveApp.song(); return { order: s.order, loopFrom: s.loopFrom, version: window.WaveSong.fileOf(s).version }; });
   const marks = () => page.$$eval('#order-list .loop-mark', (all) => all.map((mark) => !mark.hidden));
+  // The contrast of the mark that is shown against its place's row (an icon needs 3:1, tests/theme.test.js).
+  const markContrast = () => page.evaluate(() => {
+    const mark = document.querySelector('#order-list .loop-mark:not([hidden])'), pick = mark.closest('.pick');
+    const lum = (css) => {
+      const [r, g, b] = css.match(/\d+(\.\d+)?/g).slice(0, 3).map((v) => { const c = Number(v) / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const [light, dark] = [lum(getComputedStyle(mark).color), lum(getComputedStyle(pick).backgroundColor)].sort((x, y) => y - x);
+    return (light + 0.05) / (dark + 0.05);
+  });
   const pressed = () => page.getAttribute('#btn-order-loop', 'aria-pressed');
   const doc = () => page.evaluate(() => { const { doc } = window.AudioEditor.state; return doc && { length: doc.chs[0].length, loop: doc.loop, name: window.AudioEditor.state.name }; });
   const readout = () => page.textContent('#ro-loop');
@@ -86,6 +96,8 @@ test('intro and loop in the real app', async (t) => {
     await page.click('#btn-order-loop');
     assert.equal(await tabbed(), 'btn-order-loop');
     assert.deepEqual([await song(), await pressed(), await marks()], [{ order: ids, loopFrom: 1, version: 3 }, 'true', [false, true, false]]);
+    // The place is the chosen one, whose row is filled with the accent: the mark is seen there too.
+    assert.ok(await markContrast() >= 3, 'the mark in the chosen place: ' + (await markContrast()).toFixed(2) + ':1');
     assert.equal(await status(), 'The song goes round from place 2. Place 1 is its intro, played once');
     assert.match(await page.getAttribute('#order-list li:nth-child(2) .pick', 'title'), /plays .*\. The song goes round from here\. Drag it/);
     // Moved with Shift and an arrow it goes with its place, and undo takes it back.

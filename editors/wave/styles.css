@@ -303,6 +303,7 @@ footer.error { color: #ff8f8f; }
 #order-list .pick b { font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
 #order-list .loop-mark { width: 15px; height: 15px; margin-left: auto; } /* the place the song goes round from */
 #order-list li.chosen :is(.pick, .pick:hover, b) { background: var(--accent); color: var(--accent-text); }
+#order-list li.chosen .loop-mark { color: var(--accent-text); } /* the row is the accent, where .list li.chosen .ic would be too */
 #order-list li.before { box-shadow: -3px 0 0 var(--accent); }
 #order-list li.after { box-shadow: 3px 0 0 var(--accent); }
 #pattern-list li.before { box-shadow: 0 -2px 0 var(--accent); }
