@@ -266,6 +266,7 @@
     arrows(list, '.layer');
     rolled(list);
     list.addEventListener('scroll', () => edges(list), { passive: true });
+    new ResizeObserver(() => edges(list)).observe(list); // also when it is shown, after a calculated drum or another track (M1)
     const make1 = (id) => {
       const one = make('button', 'layer', { type: 'button' });
       one.addEventListener('click', () => visit({ layer: id }));

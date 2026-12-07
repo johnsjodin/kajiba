@@ -354,6 +354,35 @@ test('a sampler\'s layers in Sound', async (t) => {
     assert.deepEqual([await padButtons(), await tooLarge()], [['*Every strength'], []]);
   });
 
+  await t.test('a row of many layers that was hidden is rolled to the chosen one when it is shown, with its faded end (UX review 2026-12-07-4, M1)', async () => {
+    const padSeen = () => drawn(() => {
+      const list = [...document.querySelectorAll('.layers')].find((el) => el.checkVisibility()), chosen = list.querySelector('.chosen');
+      const box = list.getBoundingClientRect(), one = chosen.getBoundingClientRect();
+      return { chosen: [...list.children].indexOf(chosen), inside: one.left >= box.left - 1 && one.right <= box.right + 1, more: ['more-left', 'more-right'].filter((end) => list.classList.contains(end)) };
+    });
+    // Soft is split until the layer a usual hit plays, Hard, is the last of seven, which the row rolls to.
+    await page.click('#pad-list .pick >> nth=1');
+    await page.click('.layer >> text=Soft');
+    for (let i = 0; i < 5; i++) await page.click('#layer-add');
+    await page.locator('.layers:visible .layer').last().click();
+    const hardest = { chosen: 6, inside: true, more: ['more-left'] };
+    assert.deepEqual([(await padButtons()).length, await padSeen()], [7, hardest]);
+    // The row is hidden by a calculated drum, by Synth, and by another track's card. Each time it is shown, the chosen drum has the
+    // layer a usual hit plays (compose.js settle).
+    await page.click('#pad-list .pick >> nth=0');
+    assert.deepEqual(await padButtons(), [], 'the first drum is calculated');
+    await page.click('#pad-list .pick >> nth=1');
+    assert.deepEqual(await padSeen(), hardest, 'from a calculated drum');
+    await page.click('#set-pad-source >> text=Synth');
+    await page.click('#set-pad-source >> text=Sound');
+    assert.deepEqual(await padSeen(), hardest, 'after Synth and Sound');
+    const kit = (await track()).id, synth = await page.evaluate(() => window.WaveApp.song().tracks[0].id);
+    await page.selectOption('#sound-track', String(synth));
+    await now();
+    await page.selectOption('#sound-track', String(kit));
+    assert.deepEqual([(await track()).id, await padSeen()], [kit, hardest], 'from another track');
+  });
+
   await t.test('no page reported an error', () => {
     assert.deepEqual(errors, []);
   });

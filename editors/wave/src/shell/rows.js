@@ -33,10 +33,19 @@
 
   // Rolls a list to its chosen row, when another has been chosen. (Not each time: one may have rolled away.) Not the one under
   // the pointer: it was clicked, and what was just used does not move (UX review 2026-12-07-3, M3: a half-seen layer moved 9 px
-  // under the mouse).
-  const revealed = new Map();
+  // under the mouse). A list that is hidden cannot be rolled, and forgets how far it was, so it is rolled when it is shown again
+  // (UX review 2026-12-07-4, M1: a drum's layers after a calculated drum, or after another track).
+  const revealed = new Map(), wanted = new Map(), isShown = (list) => list.getClientRects().length > 0;
+  const shown = new ResizeObserver((entries) => {
+    for (const { target } of entries) {
+      if (!isShown(target)) revealed.delete(target);
+      else if (!revealed.has(target)) reveal(target, wanted.get(target));
+    }
+  });
   function reveal(list, id) {
-    if (revealed.get(list) === id) return;
+    if (!wanted.has(list)) shown.observe(list);
+    wanted.set(list, id);
+    if (revealed.get(list) === id || !isShown(list)) return;
     revealed.set(list, id);
     const li = list.querySelector('.chosen');
     if (li && !li.matches(':hover')) li.scrollIntoView({ block: 'nearest' });
