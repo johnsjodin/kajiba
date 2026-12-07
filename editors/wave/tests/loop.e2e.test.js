@@ -121,12 +121,15 @@ test('intro and loop in the real app', async (t) => {
     assert.match(await status(), /^Removed .+ from place 1\. The pattern itself is still there\. The song plays straight through again$/);
     for (let i = 0; i < 3; i++) await page.keyboard.press('Control+z');
     assert.deepEqual(await song(), { order: ids, loopFrom: 1, version: 3 });
-    // A click on its own place takes it away, and another brings it back.
-    await page.evaluate(() => window.WaveApp.visit({ place: 1 }));
+    // A click on its own place takes it away, and another brings it back. Taking it away leaves Loop pattern as it is, and one
+    // made while Loop pattern is not pressed says nothing of it.
+    await page.evaluate(() => { window.WaveApp.visit({ place: 1 }); window.WaveApp.setLoop(true); });
     await page.click('#btn-order-loop');
-    assert.deepEqual([(await song()).loopFrom, await pressed(), await marks(), await status()], [null, 'false', [false, false, false], 'The song plays straight through again']);
+    assert.deepEqual([(await song()).loopFrom, await pressed(), await marks(), await status(), await page.getAttribute('#btn-song-loop', 'aria-pressed')],
+      [null, 'false', [false, false, false], 'The song plays straight through again', 'true']);
+    await page.evaluate(() => window.WaveApp.setLoop(false));
     await page.click('#btn-order-loop');
-    assert.equal((await song()).loopFrom, 1);
+    assert.deepEqual([(await song()).loopFrom, await status()], [1, 'The song goes round from place 2. Place 1 is its intro, played once']);
     // Deleting the pattern at the place takes it away too, and says so.
     await page.evaluate((id) => { window.WaveApp.visit({ pattern: id }); document.getElementById('btn-pattern-delete').click(); }, ids[1]);
     assert.deepEqual(await song(), { order: [ids[0], ids[2]], loopFrom: null, version: 1 });
