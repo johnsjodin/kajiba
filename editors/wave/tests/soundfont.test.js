@@ -403,6 +403,11 @@ test('a drum with more layers than can be read plays a usual hit\'s sound at eve
   const each = Array.from({ length: 20 }, (_, key) => Array.from({ length: 400 }, (_, i) => ({ set: [keys(key, key), strengths(1 + (i % 127), 1 + (i % 127))], to: 0 }))).flat();
   const many = await kitOf(each, sample), counts = padsOf(many).map((pad) => (pad.layers ? pad.layers.length : 1));
   assert.ok(counts.length === 20 && counts[0] > 1 && counts[19] === 1 && many.layersLeft.all, counts.join(' '));
+  // Each look at a drum's parts is counted, the first too (security review 2026-12-07-5, note 2): 64 drums with 6,000 parts each, in
+  // two ranges, are more than can be looked at together (three looks at each, 1,152,256 in all), though each of them could be.
+  const twoEach = await kitOf(Array.from({ length: 6000 }, (_, i) => ({ set: [keys(0, MOST.pads - 1), strengths(i % 2 ? 1 : 64, i % 2 ? 63 : 127)], to: 0 })), sample);
+  const twos = padsOf(twoEach).map((pad) => (pad.layers ? pad.layers.length : 1));
+  assert.ok(twos.length === MOST.pads && twos[0] === 2 && twos[MOST.pads - 1] === 1 && twoEach.layersLeft.all, twos.join(' '));
 });
 
 test('it can be loaded as a preset, saved as one, and is checked as a song is', async () => {

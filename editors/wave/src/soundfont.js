@@ -263,10 +263,13 @@
   // on each side of that. So an instrument plays a usual note as it did before it had layers.
   const strengthOf = (velocity) => (velocity <= USUAL_STRENGTH ? (USUAL * velocity) / USUAL_STRENGTH : USUAL + ((1 - USUAL) * (velocity - USUAL_STRENGTH)) / (127 - USUAL_STRENGTH));
 
-  // The velocities where what plays a key can change: where the velocities of a part begin and end, and half way between two
-  // that do not meet, where the nearer of them changes (playedBy). From 1: a velocity of 0 is no note.
-  function velocitiesOf(parts, work) {
-    const ranges = [...new Map(parts.map(({ strengths: [low, high] }) => [low + ' ' + high, [low, high]])).values()], out = new Set([1]);
+  // The ranges of velocities that parts play, each once, as [[low, high]]. (A velocity in a file is a byte.)
+  const rangesOf = (parts) => [...new Map(parts.map(({ strengths: [low, high] }) => [low * 256 + high, [low, high]])).values()];
+
+  // The velocities where what plays a key can change, of its parts' ranges (rangesOf): where the velocities of a part begin and end,
+  // and half way between two that do not meet, where the nearer of them changes (playedBy). From 1: a velocity of 0 is no note.
+  function velocitiesOf(ranges, work) {
+    const out = new Set([1]);
     work(ranges.length * ranges.length);
     for (const [low, high] of ranges) {
       out.add(low).add(high + 1);
@@ -297,7 +300,7 @@
   //   a usual note plays it, as it was before there were layers, and not refused (`left.all`).
   function layered(parts, rule) {
     const work = counter(), there = Array.from({ length: 128 }, (_, key) => parts.filter(({ keys }) => key >= keys[0] && key <= keys[1]));
-    const all = there.reduce((sum, on) => sum + on.length, 0), found = [], velocities = velocitiesOf(parts, work);
+    const all = there.reduce((sum, on) => sum + on.length, 0), found = [], velocities = velocitiesOf(rangesOf(parts), work);
     const left = { soft: 0, hard: 0, all: !work.fits((velocities.length - 1) * all) };
     for (const [i, velocity] of (left.all ? [USUAL_STRENGTH] : velocities).entries()) {
       if (i) work(all); // the first is what every instrument costs, as it did with one layer (at most MOST_ZONES for each key)
@@ -478,7 +481,7 @@
     }
     if (!drums.length) throw new Error(preset && hasPacked(font, index) ? COMPRESSED : 'there is nothing in it that Wave can play.');
     // Only the drums there is room for are looked at for layers (code review 2026-12-07-5, note 1).
-    const kept = drums.slice(0, MOST.pads).map((drum) => ({ ...drum, layers: drumLayers(drum.there, drum.key, work, left) }));
+    const kept = drums.slice(0, MOST.pads).map((drum) => ({ ...drum, layers: drumLayers(drum, work, left) }));
     while (kept.reduce((sum, { layers }) => sum + layers.length, 0) > MOST.zones) {
       const most = kept.reduce((a, b) => (b.layers.length > a.layers.length ? b : a)), far = farthest(most.layers);
       left[far ? 'hard' : 'soft']++;
@@ -516,16 +519,19 @@
   }
 
   // A drum's layers: what its key plays (of the parts that are on it, `there`) from each velocity where that changes, as an instrument's
-  // are found (layered()), as [{ to, played }]. With more than can be looked at, there is one, of what a usual hit plays (`left.all`).
-  function drumLayers(there, key, work, left) {
-    const usual = () => { left.all = true; return [{ to: 1, played: playedBy(there, key, true) }]; };
-    const ranges = new Set(there.map(({ strengths }) => strengths.join(' '))).size;
-    if (!work.fits(ranges * ranges)) return usual(); // velocitiesOf() would refuse what opened before there were layers
-    const velocities = velocitiesOf(there, work);
-    if (!work.fits((velocities.length - 1) * there.length)) return usual();
+  // are found (layered()), as [{ to, played }]. With more than can be looked at, there is one, of what a usual hit plays (`played`, as
+  // the kit has it without layers; `left.all`). Each look at its parts is counted, the first too (security review 2026-12-07-5, note 2).
+  function drumLayers({ there, key, played: usually }, work, left) {
+    const usual = () => { left.all = true; return [{ to: 1, played: usually }]; };
+    if (!work.fits(there.length)) return usual();
+    work(there.length);
+    const ranges = rangesOf(there);
+    if (!work.fits(ranges.length * ranges.length)) return usual(); // velocitiesOf() would refuse what opened before there were layers
+    const velocities = velocitiesOf(ranges, work);
+    if (!work.fits(velocities.length * there.length)) return usual();
     const found = [];
-    for (const [i, velocity] of velocities.entries()) {
-      if (i) work(there.length); // the first is what every kit costs, as it did without layers
+    for (const velocity of velocities) {
+      work(there.length);
       const played = playedBy(there, key, true, velocity), last = found[found.length - 1];
       if (last && IN_A_SOUNDFONT.same(played, last.played)) continue;
       if (last) last.top = velocity - 1;
