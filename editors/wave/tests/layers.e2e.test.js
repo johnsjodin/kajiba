@@ -400,6 +400,50 @@ test('a sampler\'s layers in Sound', async (t) => {
     assert.deepEqual([after.pad, after.layer, (await padButtons()).length], [before.pad, 6, 7]);
   });
 
+  await t.test('a layer that cannot be heard, or whose lines an edit moved, is marked on its button, and the warning and the drum list say which (UX review 2026-12-07-4, L1 and L2)', async () => {
+    // The visible row's buttons, each with the marks that are seen (their names for a screen reader), and its hover text.
+    const marked = () => drawn(() => Array.from([...document.querySelectorAll('.layers')].find((el) => el.checkVisibility()).children, (el) => {
+      const seen = [...el.querySelectorAll('.mark')].filter((mark) => mark.checkVisibility() && mark.getBoundingClientRect().width === 14);
+      return [el.textContent, ...seen.map((mark) => mark.getAttribute('aria-label')), el.title];
+    }));
+    // As in the mockup: Ghost in three layers, Soft with no sound, Medium with lines that an edit moved (as one does, points.js), Hard chosen.
+    await page.click('#pad-list .pick >> nth=2');
+    await page.selectOption('#pad-sound', String(hard));
+    await page.click('#layer-add');
+    await page.click('#layer-add');
+    await page.click('.layers:visible .layer >> text=Soft');
+    await page.selectOption('#pad-sound', '0');
+    await page.click('.layers:visible .layer >> text=Medium');
+    await page.selectOption('#pad-sound', String(soft));
+    await page.evaluate(() => { const where = window.WaveApp.chosen(); window.WaveApp.changeSong('test', (s) => window.WaveParts.changePadLayer(s, where, () => ({ moved: true }))); });
+    await page.click('.layers:visible .layer >> text=Hard');
+    assert.deepEqual(await marked(), [
+      ['Soft', 'No sound', 'Soft: hits from 0 to 50 % strength play nothing, because the layer has no sound'],
+      ['Medium', 'Lines moved', 'Medium: hits from 50 to 75 % strength play its sound. An edit moved its lines: look at them'],
+      ['Hard', 'Hard: hits from 75 to 100 % strength play its sound'],
+    ]);
+    assert.ok(await drawn(() => {
+      const marks = [...document.querySelectorAll('.layer .mark')].filter((mark) => mark.checkVisibility()), name = document.querySelector('#pad-list li.moved .name');
+      return marks.length === 2 && marks.every((mark) => getComputedStyle(mark).backgroundColor === getComputedStyle(name).color);
+    }), 'the marks are in the colour of a moved drum\'s name in the list');
+    assert.equal(await page.textContent('#sound-silent'), 'Ghost: the Soft layer has no sound');
+    assert.match(await page.getAttribute('#pad-list li.chosen .pick', 'title'), /^Ghost: Hard snare\.wav, and 2 more layers by strength\. An edit moved the lines in its Medium layer: look at them\. /);
+    assert.deepEqual(await tooLarge(), [], 'the marks fit in the row');
+    // A sound for Soft takes its mark away.
+    await page.click('.layers:visible .layer >> text=Soft');
+    await page.selectOption('#pad-sound', String(soft));
+    assert.deepEqual([(await marked()).map(([name, ...rest]) => [name, rest.length]), await page.textContent('#sound-silent')], [[['Soft', 1], ['Medium', 2], ['Hard', 1]], '']);
+    // A sampler's layer is marked the same way: a new one plays nothing until it has a sound, and an edit moves the lines of a sound in it.
+    await page.evaluate(() => window.AudioEditor.setMode('compose'));
+    await page.click('#btn-add-sampler');
+    await page.keyboard.press('F4');
+    assert.deepEqual(await marked(), [['Every strength', 'No sound', 'Every note plays nothing, because the layer has no sound']]);
+    await page.selectOption('#zone-sound', String(soft));
+    assert.deepEqual(await marked(), [['Every strength', 'Every note plays these sounds, as soft or as hard as it is']]);
+    await page.evaluate(() => { const where = { ...window.WaveApp.chosen(), zone: 0 }; window.WaveApp.changeSong('test', (s) => window.WaveParts.changeZone(s, where, () => ({ moved: true }))); });
+    assert.deepEqual(await marked(), [['Every strength', 'Lines moved', 'Every note plays these sounds, as soft or as hard as it is. An edit moved the lines of a sound in it: look at them']]);
+  });
+
   await t.test('no page reported an error', () => {
     assert.deepEqual(errors, []);
   });

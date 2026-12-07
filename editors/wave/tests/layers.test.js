@@ -142,6 +142,17 @@ test('only what a note plays at its strength can be lacking, and a sound in seve
   assert.equal(Parts.usedBy(song, 2), 'Sampler');
 });
 
+// A layer's button is marked as a drum's is (drum-layers.test.js; UX review 2026-12-07-4, L1 and L2): how many of its sounds cannot
+// be heard, of how many, and whether an edit moved the lines of one.
+test('each layer of a sampler says how many of its sounds cannot be heard and whether an edit moved the lines of one', () => {
+  const { song, id, at } = example();
+  const marks = (s, sounds) => Parts.layerMarks(Song.trackOf(s, id), null, sounds).map(({ off, of, moved }) => [off, of, moved]);
+  assert.deepEqual(marks(song, open(1, 2, 3)), [[0, 2, false], [0, 1, false], [0, 1, false]]);
+  assert.deepEqual(marks(song, open(2, 3)), [[1, 2, false], [1, 1, false], [0, 1, false]], 'sound 1 is in two layers, and missing in both');
+  assert.deepEqual(marks(Parts.changeZone(song, at(0, 1), () => ({ moved: true })), open(1, 2, 3)), [[0, 2, true], [0, 1, false], [0, 1, false]]);
+  assert.deepEqual(marks(Parts.removeZone(song, at(2)), open(1, 2, 3)), [[0, 2, false], [0, 1, false], [0, 0, false]], 'a layer with no sounds plays nothing');
+});
+
 test('an older Wave does not open a song with layers, also when they are in what another track was made of', () => {
   const { song, id } = example();
   assert.deepEqual([Song.fileOf(Song.blank(1)).version, Song.fileOf(song).version, Song.VERSION], [1, 4, 5]); // 5: a drum's layers (drum-layers.test.js)

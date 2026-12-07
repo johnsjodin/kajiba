@@ -104,20 +104,48 @@
     return fewNames([...new Set(users.map(top))]);
   }
 
+  // The ids of the sounds that can be heard: open, with a file.
+  const openIn = (sounds) => new Set(sounds.filter((sound) => sound.doc).map((sound) => sound.id));
+
   // What in a track is silent because its sound is not open (or has no file, or has not been chosen): { count, all
-  // (whether that is everything in the track), names (of the drums) }. A sound in zones of several layers counts once, and a drum
-  // that is silent in any of its layers once.
+  // (whether that is everything in the track), names (of the drums), drums ({ name, layers, off: the layers that are silent }) }. A
+  // sound in zones of several layers counts once, and a drum that is silent in any of its layers once.
   function silentIn(track, sounds) {
-    const open = new Set(sounds.filter((sound) => sound.doc).map((sound) => sound.id)), inZones = [...new Set(zonesOf(track).map((zone) => zone.sound))];
-    const pads = padsOf(track).filter((pad) => pad.source === 'sound' && padLayersOf(pad).some(({ clip }) => !open.has(clip.sound))), zones = inZones.filter((id) => !open.has(id));
-    const count = pads.length + zones.length;
-    return { count, all: track.kind !== 'synth' && count === padsOf(track).length + inZones.length, names: pads.map((pad) => pad.name) };
+    const open = openIn(sounds), inZones = [...new Set(zonesOf(track).map((zone) => zone.sound))];
+    const drums = padsOf(track).filter((pad) => pad.source === 'sound').map((pad) => {
+      const layers = padLayersOf(pad);
+      return { name: pad.name, layers, off: layers.map((_, i) => i).filter((i) => !open.has(layers[i].clip.sound)) };
+    }).filter(({ off }) => off.length);
+    const zones = inZones.filter((id) => !open.has(id)), count = drums.length + zones.length;
+    return { count, all: track.kind !== 'synth' && count === padsOf(track).length + inZones.length, names: drums.map(({ name }) => name), drums };
   }
 
-  // The same in words, or '' when nothing is: in a sentence, for the list of tracks, and for a whole song.
+  // What is wrong in each layer of a sampler, or of a drum (its id: `pad`), as its button shows it (UX review 2026-12-07-4, L1 and L2):
+  // [{ off, of, moved }], where `off` of its `of` sounds cannot be heard, as in silentIn (a sampler's layer with no sounds has 0 of 0,
+  // and plays nothing), and `moved` is whether an edit moved the lines of one. A calculated drum plays none of its layers' sounds.
+  function layerMarks(track, pad = null, sounds) {
+    const open = openIn(sounds), one = pad === null ? null : padIn(track, pad);
+    if (one) return padLayersOf(one).map(({ clip, moved }) => ({ off: one.source === 'sound' && !open.has(clip.sound) ? 1 : 0, of: 1, moved: moved === true }));
+    return layersOf(track).map(({ zones }) => ({ off: zones.filter((zone) => !open.has(zone.sound)).length, of: zones.length, moved: zones.some((zone) => zone.moved === true) }));
+  }
+
+  // Some of a drum's or a sampler's layers (their places, in order) in words, after `the` ("the" or "its"): "the Soft layer", "its
+  // Medium and Hard layers", "the layer up to 50 %", or "2 of its layers" when they are named by percent.
+  function layersCalled(layers, ids, the) {
+    const names = ids.map((id) => layerName(layers, id)), last = names.pop();
+    if (isNamed(layers)) return the + ' ' + (names.length ? names.join(', ') + ' and ' : '') + last + (ids.length > 1 ? ' layers' : ' layer');
+    return ids.length > 1 ? ids.length + ' of its layers' : the + ' layer up to ' + percent(layers[ids[0]].to) + ' %';
+  }
+
+  // The same in words, or '' when nothing is: in a sentence, for the list of tracks, and for a whole song. A drum that is heard in
+  // some of its layers is said with the others (L1).
   function missing(track, sounds) {
-    const { count, all, names } = silentIn(track, sounds);
-    if (names.length) return 'These have no sound: ' + fewNames(names);
+    const { count, all, names, drums } = silentIn(track, sounds), some = ({ layers, off }) => off.length < layers.length;
+    if (drums.length === 1 && some(drums[0])) {
+      const [{ name, layers, off }] = drums;
+      return name + ': ' + layersCalled(layers, off, 'the') + (off.length > 1 ? ' have' : ' has') + ' no sound';
+    }
+    if (names.length) return 'These have no sound: ' + fewNames(drums.map((drum) => (some(drum) ? drum.name + ' (' + layersCalled(drum.layers, drum.off, 'its') + ')' : drum.name)));
     if (all && !count) return 'It has no sound yet';
     if (!count) return '';
     return all && count === 1 ? 'Its sound is missing' : (all ? 'All' : count) + ' of its sounds ' + (count === 1 ? 'is' : 'are') + ' missing';
@@ -156,7 +184,7 @@
   }
   // The names of the tracks that play a sound which is not open, or has no file. (One that has not been chosen is none.)
   function lacking(song, sounds) {
-    const open = new Set(sounds.filter((sound) => sound.doc).map((sound) => sound.id));
+    const open = openIn(sounds);
     return song.tracks.filter((track) => playedIn(song, track).some((id) => id && !open.has(id))).map((track) => track.name);
   }
 
@@ -326,7 +354,7 @@
   const edgeSaid = (layers, layer, notes = 'notes') => (isNamed(layers) ? layerName(layers, layer) : 'The chosen layer') + ' plays ' + notes + ' from ' + strengthsOf(layers, layer) + ' now, and '
     + (isNamed(layers) ? layerName(layers, layer + 1) : 'the one above') + ' from ' + strengthsOf(layers, layer + 1);
 
-  const api = { layersOf, layersAt, zonesOf, zonesIn, withLayers, everyZone, everyPadLayer, padLayerAt, changePadLayer, zonesFor, changeZone, zoneFor, layerFor, soundsOf, roomForZones, needed, highest, beside, played, usedBy, madeInto, missing, missingLabel, missingInSong, lacking, setPadSound, setZoneSound, setRoot, addZone, removeZone, setEdge, bottomOf, addLayer, removeLayer, setLayerEdge, topsFor, strengthIn, isNamed, layerName, strengthsOf, edgeSaid, percent };
+  const api = { layersOf, layersAt, zonesOf, zonesIn, withLayers, everyZone, everyPadLayer, padLayerAt, changePadLayer, zonesFor, changeZone, zoneFor, layerFor, soundsOf, roomForZones, needed, highest, beside, played, usedBy, madeInto, missing, missingLabel, missingInSong, lacking, layerMarks, layersCalled, setPadSound, setZoneSound, setRoot, addZone, removeZone, setEdge, bottomOf, addLayer, removeLayer, setLayerEdge, topsFor, strengthIn, isNamed, layerName, strengthsOf, edgeSaid, percent };
   root.WaveParts = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

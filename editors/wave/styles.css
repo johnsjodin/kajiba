@@ -587,6 +587,8 @@ label.curved::before { left: -9px; top: calc(50% - 3px); }
 .layers.more-left.more-right { mask-image: linear-gradient(to right, transparent, black 32px, black calc(100% - 32px), transparent); }
 .layer { flex: none; height: 28px; padding: 0 10px; background: var(--panel); border-bottom: 2px solid transparent; scroll-snap-align: start; font-variant-numeric: tabular-nums; }
 .layer[aria-pressed="true"], .layer[aria-pressed="true"]:hover:not(:disabled) { background: var(--hover); border-bottom-color: var(--track); color: var(--text); filter: none; }
+/* A layer that cannot be heard, or whose lines an edit moved, in the colour the drum list and the sounds use for both (L1, L2). */
+.layer .mark { width: 14px; height: 14px; margin-left: 6px; vertical-align: -2px; color: var(--cursor); }
 .layer-row label { flex: none; white-space: nowrap; }
 .layer-row .strength { width: 72px; padding: 0 4px; }
 .setting > :is(#layer-add, #layer-remove) { flex: none; height: 28px; }

@@ -267,8 +267,16 @@
     rolled(list);
     list.addEventListener('scroll', () => edges(list), { passive: true });
     new ResizeObserver(() => edges(list)).observe(list); // also when it is shown, after a calculated drum or another track (M1)
+    // A layer's name, and after it an icon when it cannot be heard (all or some of it), and one when an edit moved its lines: the
+    // info icon of the note on the card (UX review 2026-12-07-4, L1 and L2; John chose icons in docs/mockups/wave-layer-marks.html).
+    const mark = (icon) => {
+      const one = make('span', 'ic ic-' + icon + ' mark', {});
+      one.setAttribute('role', 'img');
+      return one;
+    };
     const make1 = (id) => {
       const one = make('button', 'layer', { type: 'button' });
+      one.append('', mark('speaker-slash'), mark('info')); // (the name as the button's own text, as its text is found by)
       one.addEventListener('click', () => visit({ layer: id }));
       return one;
     };
@@ -318,13 +326,21 @@
       const all = layers(), now = at().layer;
       if (!all[now]) return; // not a sampler, or no drum
       const hadKeys = list.contains(document.activeElement); // (before a button that had them is taken away)
+      const marks = WaveParts.layerMarks(track(), chosen().pad, state.work.sounds); // (of the same layers as layers())
       App.showItems(list, all.map((layer, id) => ({ id, layer })), make1, (one, { id }) => {
-        const name = WaveParts.layerName(all, id);
-        write(one, name);
+        const name = WaveParts.layerName(all, id), [called, silent, moved] = one.childNodes, { off, of, moved: edited } = marks[id];
+        if (called.data !== name) called.data = name;
         press(one, id === now);
         one.classList.toggle('chosen', id === now);
-        titled(one, all.length < 2 ? `Every ${note} plays ${kind === 'pad' ? 'this sound' : 'these sounds'}, as soft or as hard as it is`
-          : (WaveParts.isNamed(all) ? name + ': ' + notes : Notes) + ' from ' + strengthsOf(all, id) + ' strength play ' + them);
+        const who = all.length < 2 ? `Every ${note}` : (WaveParts.isNamed(all) ? name + ': ' + notes : Notes) + ' from ' + strengthsOf(all, id) + ' strength';
+        const plays = all.length < 2 ? `plays ${kind === 'pad' ? 'this sound' : 'these sounds'}, as soft or as hard as it is` : 'play ' + them;
+        silent.hidden = !off && of > 0;
+        attr(silent, 'aria-label', off === of ? 'No sound' : 'Missing sounds');
+        moved.hidden = !edited;
+        attr(moved, 'aria-label', 'Lines moved');
+        titled(one, who + ' ' + (off === of ? (all.length < 2 ? 'plays' : 'play') + ' nothing, because the layer has no sound' : plays)
+          + (off && off < of ? `. ${off} of ${them} ${off === 1 ? 'is' : 'are'} missing` : '')
+          + (edited ? (kind === 'pad' ? '. An edit moved its lines' : '. An edit moved the lines of a sound in it') + ': look at them' : ''));
       });
       // After an undo that changed the row, the keyboard is on the chosen layer again, not on the one it was on (L4).
       const one = pressed();

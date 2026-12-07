@@ -55,6 +55,32 @@ test('a drum\'s layer is split in two halves of its strength with its sound, and
   assert.deepEqual(Song.read(saved(split.song)), split.song);
 });
 
+// What a layer's button and Sound's warning say (UX review 2026-12-07-4, L1 and L2; the mockup docs/mockups/wave-layer-marks.html,
+// John: "A: ikon"): which layers cannot be heard, and which have lines that an edit moved.
+test('each layer of a drum says whether it can be heard and whether an edit moved its lines, and the warning names the layers', () => {
+  const { song, kit, snare, kick, at } = example(), track = Song.trackOf(song, kit);
+  const marks = (s, sounds, pad = snare) => Parts.layerMarks(Song.trackOf(s, kit), pad, sounds).map(({ off, of, moved }) => [off, of, moved]);
+  assert.deepEqual(marks(song, open(1, 2, 3, 4)), [[0, 1, false], [0, 1, false], [0, 1, false]]);
+  assert.deepEqual(marks(song, open(2, 4)), [[1, 1, false], [0, 1, false], [1, 1, false]], 'a sound that is not open');
+  assert.deepEqual(marks(Parts.setPadSound(song, kit, snare, 0, 1), open(1, 2, 3, 4)), [[0, 1, false], [1, 1, false], [0, 1, false]], 'none chosen');
+  assert.deepEqual(marks(Parts.changePadLayer(song, at(2), () => ({ moved: true })), open(1, 2, 3, 4)), [[0, 1, false], [0, 1, false], [0, 1, true]]);
+  assert.deepEqual(marks(song, [], kick), [[1, 1, false]], 'a drum with one layer has its mark too');
+  assert.deepEqual(marks(Song.changePad(song, kit, snare, () => ({ source: 'synth' })), []), [[0, 1, false], [0, 1, false], [0, 1, false]], 'a calculated drum plays none of them');
+  // The warning says which layers, when a drum can be heard in others; a drum heard in none is its name, as before.
+  const said = (sounds, s = song) => Parts.missing(Song.trackOf(s, kit), sounds);
+  assert.equal(said(open(2, 3, 4)), 'Snare: the Soft layer has no sound');
+  assert.equal(said(open(1, 2, 3)), 'These have no sound: Kick');
+  assert.equal(said(open(1, 4)), 'Snare: the Medium and Hard layers have no sound');
+  assert.equal(said(open(2, 3)), 'These have no sound: Kick, Snare (its Soft layer)');
+  assert.deepEqual([said(open(4)), said([])], ['These have no sound: Snare', 'These have no sound: Kick, Snare']);
+  // Layers named by their percent are named by where they go up to, and several by how many.
+  const four = Parts.addLayer(song, at(1)).song; // 50 %, 63 %, 75 % and 100 %, with sounds 1, 2, 2 and 3
+  assert.deepEqual([said(open(2, 3, 4), four), said(open(1, 3, 4), four)], ['Snare: the layer up to 50 % has no sound', 'Snare: 2 of its layers have no sound']);
+  assert.deepEqual([Parts.layersCalled(Parts.layersAt(track, snare), [1], 'its'), Parts.layersCalled(Parts.layersAt(Song.trackOf(four, kit), snare), [3], 'its')], ['its Medium layer', 'its layer up to 100 %']);
+  // The list of tracks and Render's note still count and name the drums.
+  assert.equal(Parts.missingLabel(track, open(2, 3, 4)), '1 drum has no sound');
+});
+
 test('a hit plays the layer of its drum that its strength is in, and Sound\'s piano plays the chosen one', () => {
   const { song, kit, snare, kick } = example(), track = Song.trackOf(song, kit);
   assert.deepEqual([0.2, 0.5, 0.51, 0.75, 1].map((strength) => Parts.layerFor(track, strength, snare)), [0, 0, 1, 1, 2]);
@@ -94,7 +120,7 @@ test('a drum\'s sound is set, changed and lacking in each layer, and one in seve
   assert.deepEqual([Parts.lacking(hits(hit(1, 0.3)), open(1)), Parts.lacking(hits(hit(1, 0.3)), open(2, 3))], [[], ['Drums']]);
   assert.deepEqual([Parts.lacking(hits(hit(1, 1)), open(3)), Parts.lacking(hits(hit(1, 0.6), hit(1, 0.9)), open(2))], [[], ['Drums']]);
   const track = Song.trackOf(song, kit);
-  assert.deepEqual([Parts.missing(track, open(1, 2, 3, 4)), Parts.missing(track, open(1, 4))], ['', 'These have no sound: Snare']);
+  assert.deepEqual([Parts.missing(track, open(1, 2, 3, 4)), Parts.missing(track, open(1, 4))], ['', 'Snare: the Medium and Hard layers have no sound']);
   assert.equal(Parts.missingLabel(track, open(4)), '1 drum has no sound', 'a drum silent in any layer counts once');
   // A drum whose source is the synth plays none of them, but keeps them for when it plays them again.
   const synth = Song.changePad(song, kit, snare, () => ({ source: 'synth' }));

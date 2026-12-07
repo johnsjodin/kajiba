@@ -52,7 +52,9 @@
   // A drum with layers shows the sound that a usual hit plays, and that an edit moved the lines in any of them.
   function showPad(li, one, place) {
     const [pick] = li.children, [icon, name, from, key] = pick.children, recorded = one.source === 'sound', layers = WaveSong.padLayersOf(one);
-    const { clip } = layers[WaveParts.layerFor(track(), WaveNotes.USUAL, one.id)], moved = layers.some((layer) => layer.moved);
+    const { clip } = layers[WaveParts.layerFor(track(), WaveNotes.USUAL, one.id)], edited = layers.map((_, i) => i).filter((i) => layers[i].moved), moved = edited.length > 0;
+    // Which layer, when it has more than one (UX review 2026-12-07-4, L2).
+    const where = !moved ? '' : layers.length > 1 ? 'the lines in ' + WaveParts.layersCalled(layers, edited, 'its') : 'its lines';
     const sound = recorded ? soundById(clip.sound) : null, what = !recorded ? 'Synth' : sound && sound.doc ? sound.name : 'No sound';
     icon.className = 'ic ic-' + (recorded ? 'waveform' : 'wave-sine');
     cutName(name, one.name);
@@ -61,7 +63,7 @@
     li.classList.toggle('silent', what === 'No sound');
     li.classList.toggle('moved', moved);
     const more = recorded && layers.length > 1 ? ', and ' + (layers.length - 1 === 1 ? 'one more layer' : layers.length - 1 + ' more layers') + ' by strength' : '';
-    titled(pick, one.name + ': ' + what + more + (moved ? '. An edit moved its lines: look at them' : '') + '. Drag it, or press Shift+Up or Shift+Down, to move it');
+    titled(pick, one.name + ': ' + what + more + (moved ? '. An edit moved ' + where + ': look at them' : '') + '. Drag it, or press Shift+Up or Shift+Down, to move it');
     choose(li, pick, place === at().key);
   }
 
