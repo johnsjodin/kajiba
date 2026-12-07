@@ -216,7 +216,14 @@
     const before = song(), off = before.loopFrom === place;
     if (changeSong(off ? 'No loop start' : 'Loop from here', (s) => WaveSong.setLoopFrom(s, off ? null : place), { place })) {
       const intro = place === 1 ? '. Place 1 is its intro, played once' : place ? '. Places 1 to ' + place + ' are its intro, played once' : ', all of it';
-      setStatus(off ? WaveSong.loopTaken(before, song()) : 'The song goes round from place ' + (place + 1) + intro);
+      // With Loop pattern pressed (as it is when Wave starts) Play song would only play the pattern, never the song going round. So a
+      // loop that is made lets go of it; one taken away leaves it as it is (John, 2026-12-07; UX review 2026-12-07-2, H1).
+      const letGo = !off && state.loop;
+      if (letGo) {
+        App.endTake();
+        App.setLoop(false);
+      }
+      setStatus(off ? WaveSong.loopTaken(before, song()) : 'The song goes round from place ' + (place + 1) + intro + (letGo ? '. Loop pattern is not pressed any more, so Play song plays the song' : ''));
     }
   });
   $('btn-pattern-up').addEventListener('click', () => movePattern(patternPlace(), patternPlace() - 1));

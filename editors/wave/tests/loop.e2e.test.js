@@ -98,7 +98,9 @@ test('intro and loop in the real app', async (t) => {
     assert.deepEqual([await song(), await pressed(), await marks()], [{ order: ids, loopFrom: 1, version: 3 }, 'true', [false, true, false]]);
     // The place is the chosen one, whose row is filled with the accent: the mark is seen there too.
     assert.ok(await markContrast() >= 3, 'the mark in the chosen place: ' + (await markContrast()).toFixed(2) + ':1');
-    assert.equal(await status(), 'The song goes round from place 2. Place 1 is its intro, played once');
+    // Loop pattern was pressed (as when Wave starts), and goes: with it Play song would only ever play the pattern (John, 2026-12-07).
+    assert.deepEqual([await status(), await page.getAttribute('#btn-song-loop', 'aria-pressed')],
+      ['The song goes round from place 2. Place 1 is its intro, played once. Loop pattern is not pressed any more, so Play song plays the song', 'false']);
     assert.match(await page.getAttribute('#order-list li:nth-child(2) .pick', 'title'), /plays .*\. The song goes round from here\. Drag it/);
     // Moved with Shift and an arrow it goes with its place, and undo takes it back.
     await page.focus('#order-list li:nth-child(2) .pick');
@@ -159,9 +161,11 @@ test('intro and loop in the real app', async (t) => {
 
   // The help's example, click for click (UX review 2026-12-07-2, H1: as it was written, it played place 2 round and round).
   await t.test('Play song plays the intro once and then goes round from the place, as the game does, clicked as the help says', async () => {
-    // Loop pattern is pressed when Wave starts, as the help says: read before it is clicked.
-    assert.equal(await page.getAttribute('#btn-song-loop', 'aria-pressed'), 'true');
-    await page.click('#btn-song-loop');
+    // As when Wave starts: no loop, and Loop pattern pressed. Then the help's clicks: place 2, Loop from here, place 1, Play song.
+    await page.evaluate(() => { window.WaveApp.changeSong('x', (s) => window.WaveSong.setLoopFrom(s, null)); window.WaveApp.setLoop(true); });
+    assert.deepEqual([(await song()).loopFrom, await page.getAttribute('#btn-song-loop', 'aria-pressed')], [null, 'true']);
+    await page.click('#order-list li:nth-child(2) .pick');
+    await page.click('#btn-order-loop');
     await page.click('#order-list li:nth-child(1) .pick');
     await page.evaluate(() => {
       window.heard = [];
