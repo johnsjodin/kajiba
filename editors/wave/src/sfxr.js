@@ -345,7 +345,12 @@
     return made;
   }
 
-  const api = { RATE, WAVES, DEFAULTS, MUTATED, SIGNED, SORTS, nameOf, make, mutate, render };
+  // Whether a sound cannot be heard: no sample of it reaches -60 dBFS, a thousandth of full, or it has none. Random makes one about
+  // once in 300 (UX review 2026-12-07, L3), and Generate does not keep it.
+  const HEARD = 0.001;
+  const isSilent = (samples) => !samples.some((v) => Math.abs(v) >= HEARD);
+
+  const api = { RATE, WAVES, DEFAULTS, MUTATED, SIGNED, SORTS, nameOf, make, mutate, render, isSilent };
   root.WaveSfxr = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

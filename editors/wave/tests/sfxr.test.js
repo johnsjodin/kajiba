@@ -48,6 +48,17 @@ test('every sort makes a sound that is heard, is no longer than its maker allows
   }
 });
 
+test('a sound that cannot be heard is one under -60 dBFS, or one of no length, and Random sometimes makes one', () => {
+  assert.equal(Sfxr.isSilent(new Float32Array(0)), true);
+  assert.equal(Sfxr.isSilent(Float32Array.of(0, 0.000999, -0.000999)), true);
+  assert.equal(Sfxr.isSilent(Float32Array.of(0, 0.000999, -0.001)), false);
+  // Measured over 2000 seeds: 579 peaks at -74.4 dBFS, 1343 at -60.1, 1371 at -59.4.
+  assert.equal(Sfxr.isSilent(Sfxr.render(Sfxr.make('random', 579))), true);
+  assert.equal(Sfxr.isSilent(Sfxr.render(Sfxr.make('random', 1343))), true);
+  assert.equal(Sfxr.isSilent(Sfxr.render(Sfxr.make('random', 1371))), false);
+  for (const sort of SORTS.filter((one) => one !== 'random')) assert.equal(Sfxr.isSilent(Sfxr.render(Sfxr.make(sort, 579))), false, sort);
+});
+
 test('the same seed gives the same settings and the same samples, noise too, and another seed another sound', () => {
   for (const sort of ['explosion', 'coin', 'random']) {
     const a = Sfxr.make(sort, 7), b = Sfxr.make(sort, 7);

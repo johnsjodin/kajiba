@@ -506,7 +506,8 @@ label.curved::before { left: -9px; top: calc(50% - 3px); }
 .choice button { flex: 1; height: 28px; padding: 0 4px; background: var(--panel); border-bottom: 2px solid transparent; color: var(--muted); }
 #movement .choice button { background: var(--panel-2); }
 .choice button:hover { color: var(--text); }
-.choice button[aria-pressed="true"], .choice button[aria-pressed="true"]:hover:not(:disabled) { background: var(--hover); border-bottom-color: var(--track); color: var(--text); filter: none; }
+/* The line under the one that is chosen is the track's colour, or Wave's where there is no track (UX review 2026-12-07, L1). */
+.choice button[aria-pressed="true"], .choice button[aria-pressed="true"]:hover:not(:disabled) { background: var(--hover); border-bottom-color: var(--track, var(--accent)); color: var(--text); filter: none; }
 #movement .choice button[aria-pressed="true"] { background: var(--hover); }
 .oscillator .choice { flex: none; margin-left: auto; }
 .oscillator .choice button { width: 34px; display: grid; place-items: center; }
