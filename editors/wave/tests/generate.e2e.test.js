@@ -58,6 +58,14 @@ test('Generate in the real app', async (t) => {
     assert.deepEqual(sorts, ['Coin', 'Jump', 'Laser', 'Explosion', 'Power-up', 'Hit', 'Blip', 'Random', 'Mutate']);
     assert.deepEqual(await disabled(['btn-gen-preview', 'btn-generate-new', 'btn-generate', 'gen-mutate', 'gen-coin', 'gen-random']), [true, true, true, true, false, false]);
     assert.equal(await page.getAttribute('#menu-generate', 'data-focus'), 'gen-game', 'Alt+G goes to the pressed one');
+    // The line under the pressed one is Wave's colour, as on Wave's other choices (UX review 2026-12-07, L1).
+    const [line, accent] = await page.evaluate(() => [getComputedStyle(document.getElementById('gen-game')).borderBottomColor,
+      getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()]);
+    assert.equal(line, 'rgb(' + [1, 3, 5].map((at) => parseInt(accent.slice(at, at + 2), 16)).join(', ') + ')', accent);
+    // The arrows pass over the grey Mutate: Down from Hit stays, End is Random, and there is nothing after it.
+    await page.focus('#gen-hit');
+    const focused = async (key) => { await page.keyboard.press(key); return page.evaluate(() => document.activeElement.id); };
+    assert.deepEqual([await focused('ArrowDown'), await focused('End'), await focused('ArrowRight'), await focused('ArrowUp')], ['gen-hit', 'gen-random', 'gen-random', 'gen-powerup']);
   });
 
   await t.test('a sort plays a new sound at once, and New sound puts in a tab exactly what was heard', async () => {
@@ -174,11 +182,39 @@ test('Generate in the real app', async (t) => {
     assert.match(await status(), /^Coin: /);
   });
 
-  await t.test('a game sound of no length is not kept: it says so, plays nothing, and the last one stays', async () => {
+  // UX review 2026-12-07, M1: the arrows on Coin moved the cursor of the sound behind the menu, and Up played all of it.
+  await t.test('the arrows go between the nine as they stand, and no key on a control in the menu reaches the sound behind it', async () => {
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => {
+      window.AudioEditor.setDoc([new Float32Array(4 * 48000).fill(0.1)], 48000, 'long.wav');
+      window.AudioEditor.select(48000, 48000);
+    });
+    const behind = () => page.evaluate(() => { const s = window.AudioEditor.state; return JSON.stringify([s.cursor, s.sel, s.view]); });
+    const before = await behind();
+    await page.keyboard.press('Alt+g');
+    await page.keyboard.press('Tab');
+    const focused = async (key) => { await page.keyboard.press(key); return page.evaluate(() => document.activeElement.id); };
+    const steps = [];
+    for (const key of ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'ArrowUp', 'ArrowLeft', 'End', 'Home', 'ArrowDown', 'ArrowDown', 'ArrowRight', 'ArrowRight']) steps.push(await focused(key));
+    assert.deepEqual(steps, ['gen-jump', 'gen-powerup', 'gen-explosion', 'gen-coin', 'gen-coin', 'gen-coin', 'gen-mutate', 'gen-coin', 'gen-explosion', 'gen-blip', 'gen-random', 'gen-mutate']);
+    assert.equal(await behind(), before, 'the arrows only moved the focus');
+    // Keys the nine do not take, on one of them and on Preview, while a sound plays.
+    await focused('Home');
+    await page.keyboard.press('Enter');
+    const count = await playedCount();
+    for (const key of ['Shift+ArrowRight', 'Control+a', '+', 'Control+0']) await page.keyboard.press(key);
+    await page.focus('#btn-gen-preview');
+    for (const key of ['ArrowUp', 'Home', 'Shift+End', 'ArrowRight']) await page.keyboard.press(key);
+    assert.equal(await behind(), before);
+    assert.equal(await playedCount(), count, 'no other sound was started');
+    assert.equal(await page.evaluate(() => document.getElementById('menu-generate').open), true);
+  });
+
+  await t.test('a game sound that cannot be heard is not kept: it says so, plays nothing, and the last one stays', async () => {
     const before = await lastPlayed(), count = await playedCount();
     await page.evaluate(() => {
       window.realRender = window.WaveSfxr.render;
-      window.WaveSfxr.render = () => new Float32Array(0);
+      window.WaveSfxr.render = () => new Float32Array(4410).fill(0.0009); // under -60 dBFS
     });
     await page.click('#gen-random');
     await page.evaluate(() => { window.WaveSfxr.render = window.realRender; });
