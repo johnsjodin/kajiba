@@ -474,10 +474,11 @@
     const left = { soft: 0, hard: 0, all: false };
     for (let key = 0; key <= 127; key++) {
       const there = parts.filter(({ keys }) => key >= keys[0] && key <= keys[1]);
-      if (there.length) drums.push({ key, played: playedBy(there, key, true), layers: drumLayers(there, key, work, left) });
+      if (there.length) drums.push({ key, there, played: playedBy(there, key, true) });
     }
     if (!drums.length) throw new Error(preset && hasPacked(font, index) ? COMPRESSED : 'there is nothing in it that Wave can play.');
-    const kept = drums.slice(0, MOST.pads);
+    // Only the drums there is room for are looked at for layers (code review 2026-12-07-5, note 1).
+    const kept = drums.slice(0, MOST.pads).map((drum) => ({ ...drum, layers: drumLayers(drum.there, drum.key, work, left) }));
     while (kept.reduce((sum, { layers }) => sum + layers.length, 0) > MOST.zones) {
       const most = kept.reduce((a, b) => (b.layers.length > a.layers.length ? b : a)), far = farthest(most.layers);
       left[far ? 'hard' : 'soft']++;

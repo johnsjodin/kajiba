@@ -19,7 +19,7 @@
   const { MAIN } = need('WaveKnobs', './knobs.js');
   const { RETURNS, typeOf } = need('WaveEffects', './effects.js');
 
-  const START = { pattern: null, track: null, place: null, tick: 0, key: 60, kit: false, other: 0, firstPad: 0, layer: 0, zone: 0, chosen: [], low: {}, automating: false, curves: {}, point: null, strip: null, effect: null };
+  const START = { pattern: null, track: null, place: null, tick: 0, key: 60, kit: false, other: 0, firstPad: 0, pad: null, layer: 0, zone: 0, chosen: [], low: {}, automating: false, curves: {}, point: null, strip: null, effect: null };
   const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 
   const highestKey = (track) => (track.kind === 'drums' ? padsOf(track).length - 1 : 127);
@@ -55,8 +55,10 @@
     if (!kept || next.firstPad >= pads) next.firstPad = 0;
     // A drum that is chosen can be played with the keys.
     if (next.kit && 'key' in change && !('firstPad' in change)) next.firstPad = firstFor(next.key, next.firstPad, pads);
-    // In another track, or at another drum, the layer that a note plays as it is drawn, and its first sound.
-    const track = trackOf(song, next.track), pad = next.kit ? padsOf(track)[next.key].id : null, same = next.track === at.track && (!next.kit || next.key === at.key);
+    // In another track, or at another drum, the layer that a note plays as it is drawn, and its first sound. A drum is known by its
+    // id (`pad`), not its place: once the chosen one is deleted, the next one is at its place (code review 2026-12-07-5, note 2).
+    const track = trackOf(song, next.track), pad = next.kit ? padsOf(track)[next.key].id : null, same = next.track === at.track && pad === at.pad;
+    next.pad = pad;
     next.layer = clamp(same || 'layer' in change ? next.layer : layerFor(track, USUAL, pad), 0, Math.max(0, layersAt(track, pad).length - 1));
     next.zone = clamp((same && next.layer === at.layer) || 'zone' in change ? next.zone : 0, 0, Math.max(0, zonesIn(track, next.layer).length - 1));
     const moved = next.pattern !== at.pattern || next.track !== at.track, count = notesOf(song, next.pattern, next.track).length;

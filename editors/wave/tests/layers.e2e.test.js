@@ -317,6 +317,14 @@ test('a sampler\'s layers in Sound', async (t) => {
     assert.deepEqual([(await padLayers()).map(([to]) => to), s.status], [[0.6, 1], 'Soft plays hits from 0 to 60 % now, and Hard from 60 to 100 %']);
   });
 
+  await t.test('a drum that is moved keeps its chosen layer (code review 2026-12-07-5, note 2)', async () => {
+    await page.click('.layer >> text=Soft');
+    await page.click('#btn-pad-down');
+    assert.deepEqual([(await at()).key, await padButtons(), await padSound()], [2, ['*Soft', 'Hard'], String(soft)]);
+    await page.click('#btn-pad-up');
+    assert.deepEqual([(await at()).key, await padButtons()], [1, ['*Soft', 'Hard']]);
+  });
+
   await t.test('the key of the chosen drum plays as hard as its chosen layer goes, and the other drums as a usual hit', async () => {
     await page.click('.layer >> text=Soft');
     assert.deepEqual([await play('KeyS'), await play('KeyZ')], [[[1, 0.6]], [[0, 0.8]]], 'Soft goes up to 60 %, and Z is another drum');

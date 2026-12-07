@@ -68,6 +68,15 @@ test('a hit plays the layer of its drum that its strength is in, and Sound\'s pi
   assert.deepEqual([Compose.settle(song, at, { tick: 10 }).layer, Compose.settle(song, at, { key: 0 }).layer], [0, 0]);
   assert.equal(Compose.settle(song, Compose.settle(song, at, { key: 0 }), { key: 1 }).layer, 2);
   assert.equal(Compose.settle(song, at, { layer: 7 }).layer, 2, 'as many as it has');
+  // Another drum at the same place, once the chosen one is deleted, is another drum: it too starts at the layer a usual hit plays
+  // (code review 2026-12-07-5, note 2).
+  const third = Song.padsOf(Song.trackOf(song, kit))[2].id, place = (layer) => ({ track: kit, pad: third, layer });
+  let more = Parts.setPadSound(song, kit, third, 5);
+  more = Parts.addLayer(Parts.addLayer(more, place(0)).song, place(1)).song;
+  const before = Compose.settle(more, Compose.settle(more, undefined, { track: kit, key: 1 }), { layer: 0 });
+  assert.deepEqual([before.layer, before.pad], [0, snare]);
+  const after = Compose.settle(Song.removePad(more, kit, snare), before, { chosen: [] });
+  assert.deepEqual([after.key, after.pad, after.layer], [1, third, 2]);
 });
 
 test('a drum\'s sound is set, changed and lacking in each layer, and one in several layers is named once', () => {

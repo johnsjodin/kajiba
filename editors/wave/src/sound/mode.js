@@ -19,10 +19,10 @@
   function movePad(from, to) {
     const { track: id } = chosen(), pads = padsOf();
     if (App.isChopping() || from === to || to < 0 || to >= pads.length) return;
-    // The same drum is chosen, at its new place.
-    const { id: kept } = pad(), moved = pads[from];
+    // The same drum is chosen, at its new place, with the same layer (code review 2026-12-07-5, note 2).
+    const { id: kept } = pad(), { layer } = at(), moved = pads[from];
     if (changeSong('Move drum', (s) => WaveSong.movePad(s, id, moved.id, to), { chosen: [] })) {
-      visit({ key: padsOf().findIndex((one) => one.id === kept) });
+      visit({ key: padsOf().findIndex((one) => one.id === kept), layer });
       setStatus('Moved ' + moved.name + ' to place ' + (to + 1));
     }
   }

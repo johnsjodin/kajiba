@@ -396,6 +396,9 @@ test('a drum with more layers than can be read plays a usual hit\'s sound at eve
     const kit = await kitOf([...ranges.map(([low, high]) => ({ set: [keys(36, 36), strengths(low, high)], to: 0 })), ...three], sample), pads = padsOf(kit);
     assert.deepEqual([pads.length, 'layers' in pads[0], pads[1].layers.length, kit.layersLeft.all], [2, false, 3, true], ranges.length + ' parts');
   }
+  // A drum there is no room for is not looked at, and says nothing about the others (code review 2026-12-07-5, note 1).
+  const past = await kitOf([...Array.from({ length: MOST.pads }, (_, key) => ({ set: [keys(key, key)], to: 0 })), ...kinds.map(([low, high]) => ({ set: [keys(100, 100), strengths(low, high)], to: 0 }))], sample);
+  assert.deepEqual([padsOf(past).length, past.left.length, past.layersLeft.all], [MOST.pads, 1, false]);
   // Each of many drums could be read, and not all of them together: the first have layers, and the last does not.
   const each = Array.from({ length: 20 }, (_, key) => Array.from({ length: 400 }, (_, i) => ({ set: [keys(key, key), strengths(1 + (i % 127), 1 + (i % 127))], to: 0 }))).flat();
   const many = await kitOf(each, sample), counts = padsOf(many).map((pad) => (pad.layers ? pad.layers.length : 1));
