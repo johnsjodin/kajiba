@@ -110,7 +110,9 @@ test('a menu opens with the keyboard on its first box (data-focus) or on a comma
       const first = /<(input|select|textarea|button)\b([^>]*)>/.exec(inner.slice(inner.indexOf('</summary>')));
       if (!first) continue;
       const firstId = (/\bid="([^"]+)"/.exec(first[2]) || [])[1];
-      if (first[1] === 'button' ? !/\bclass="[^"]*\bmenu-item\b/.test(first[2]) : focus !== firstId) {
+      // A choice first (Wave's Generate: Tone or Game sound) is a place to start, as a box is: data-focus names its pressed button.
+      const choice = first[1] === 'button' && /aria-pressed="true"/.test(first[2]) && focus === firstId;
+      if (first[1] === 'button' ? !/\bclass="[^"]*\bmenu-item\b/.test(first[2]) && !choice : focus !== firstId) {
         wrong.push(editor + ' ' + id + (first[1] === 'button' ? ': its first button is no command (.menu-item)' : ': data-focus="' + firstId + '"'));
       }
       count++;

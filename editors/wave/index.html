@@ -47,12 +47,12 @@
         <button id="btn-note-settings" class="menu-item" data-mode="compose" data-key="Enter" title="The length, strength, slide and repeat of the chosen notes. A double-click on a note opens them too (Enter)" hidden>Note settings</button>
       </div>
     </details>
-    <details class="menu" name="menu" id="menu-generate" data-access="g" data-focus="gen-wave" data-mode="edit">
+    <details class="menu" name="menu" id="menu-generate" data-access="g" data-focus="gen-tone" data-mode="edit">
       <summary title="Make a new sound from nothing: a beep, a sweep, noise or a sound for a game (Alt+G)"><span class="ak">G</span>enerate</summary>
       <div class="menu-panel" data-apply="btn-generate-new" title="Makes a beep, a sweep, noise or a sound for a game from nothing, for clicks, alarms, lasers and coins.">
         <p class="group-label">Generate</p>
         <div id="gen-kind" class="choice" role="group" aria-label="What is made"><button id="gen-tone" aria-pressed="true" title="A beep, a sweep or noise, as the boxes below say">Tone</button><button id="gen-game" aria-pressed="false" tabindex="-1" title="A sound for a game, made at random as in sfxr: a coin, a jump, a laser and more. Each click is a new one">Game sound</button></div>
-        <div id="gen-tone-part" class="gen-part">
+        <div id="gen-tone-part">
         <div class="row">
           <label title="The shape of the tone. Sine is soft and pure, square and saw are buzzy like old games, triangle is in between, noise is hiss">Wave
             <select id="gen-wave">

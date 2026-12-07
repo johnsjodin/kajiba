@@ -62,7 +62,6 @@
       return;
     }
     game = { sort: mutated ? game.sort : sort, settings, samples };
-    $('menu-generate').dataset.focus = 'gen-' + game.sort;
     App.updateUi();
     try {
       playSound([samples], WaveSfxr.RATE, state.doc ? (state.sel ? state.sel.s : state.cursor) : 0);
@@ -83,8 +82,8 @@
     App.press($('gen-game'), now === 'game');
     $('gen-tone-part').hidden = now !== 'tone';
     $('gen-game-part').hidden = now !== 'game';
-    // Alt+G goes to where one starts: the tone's Wave, or the sort made last.
-    $('menu-generate').dataset.focus = now === 'tone' ? 'gen-wave' : 'gen-' + (game ? game.sort : 'coin');
+    // Alt+G goes to the menu's first control, as in every menu: here the choice, on the one that is pressed.
+    $('menu-generate').dataset.focus = 'gen-' + now;
     App.updateUi();
   }
 
@@ -134,9 +133,10 @@
     if (state.busy || !state.doc) return;
     const sound = made(state.doc.sr, len());
     if (!sound) return;
-    // A game sound is made at the model's rate, and goes in at the shown sound's, in all its channels.
+    // A game sound is made at the model's rate, and goes in at the shown sound's, in all its channels. Refused before anything
+    // is made at that rate, as Wave's rule is.
+    if (refuseSize(len() + FX.conformedLength(sound.chs[0].length, sound.sr, state.doc.sr))) return;
     const [one] = FX.conform(sound.chs, sound.sr, 1, state.doc.sr);
-    if (refuseSize(len() + one.length)) return;
     doneGenerating();
     const at = state.sel ? state.sel.s : state.cursor;
     edit('Insert ' + sound.name, () => {

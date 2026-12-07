@@ -129,7 +129,8 @@ har bara det som är dess eget.
 - **Ett exempel i hjälpen provas i appen klick för klick** innan det skrivs (2026-11-29: Composes exempel gick inte att bygga).
 - **En knapp som sparar eller tar bort gör `busy` till falskt först när listan är läst om**, annars gör ett andra Enter det en gång till.
 - **En meny som börjar med en ruta** får `data-focus="<rutans id>"`: rutan får fokus med texten markerad. Annars går Alt+bokstav till
-  första kommandot, som aldrig får vara en borttagning.
+  första kommandot, som aldrig får vara en borttagning. En meny som börjar med ett val (Waves Generate: Tone eller Game sound) får
+  `data-focus` på den intryckta knappen, och sidan flyttar det när valet ändras (`tests/menus.test.js`).
 - **Det en meny skriver i sina rutor när den öppnas skrivs när `open` ändras** (en `MutationObserver`), aldrig vid `toggle`, som kommer en
   uppgift senare: det man hunnit skriva skrevs över (Waves Preset-meny, 3 gånger av 150 i ett prov 2026-12-06).
 - **Ingen panel eller verktygskolumn får behöva rullas** i Johns fönster (sidan 1707 × 889; John,

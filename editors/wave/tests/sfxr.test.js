@@ -12,6 +12,17 @@ function hertz(samples) {
   for (let i = 1; i < samples.length; i++) if (samples[i - 1] < 0 && samples[i] >= 0) ups++;
   return ups / (samples.length / Sfxr.RATE);
 }
+// The pitch between two samples, from the first to the last way up through nought, each found between its two samples.
+function pitchOf(samples, from, to) {
+  const ups = [];
+  for (let i = Math.max(1, from); i < Math.min(to, samples.length); i++) {
+    if (samples[i - 1] < 0 && samples[i] >= 0) ups.push(i - 1 + samples[i - 1] / (samples[i - 1] - samples[i]));
+  }
+  return ups.length < 2 ? 0 : (ups.length - 1) / ((ups[ups.length - 1] - ups[0]) / Sfxr.RATE);
+}
+const near = (value, want, within, what) => assert.ok(Math.abs(value - want) <= within, what + ': ' + value.toFixed(2) + ', not ' + want.toFixed(2));
+// jsfxr's own tone, a sine at 440 Hz for a second (Params.prototype.tone: "p_base_freq = 0.35173364; // 440 Hz").
+const A440 = { wave: 'sine', pitch: 0.35173364, attack: 0, sustain: 0.6641, decay: 0, punch: 0 };
 
 test('the sorts are the buttons, each with its name', () => {
   assert.deepEqual(SORTS, ['coin', 'jump', 'laser', 'explosion', 'powerup', 'hit', 'blip', 'random']);
@@ -19,11 +30,16 @@ test('the sorts are the buttons, each with its name', () => {
   assert.throws(() => Sfxr.make('nothing', 1), /no such sort of sound: nothing/);
 });
 
-test('every sort makes a sound that is heard, is no longer than the model allows, and never goes over 1 or is not a number', () => {
+// The longest a sort can be, from its maker: the sorts' sustain and decay are at most 0.4 and 0.5 (0.93 s, Explosion and Power-up),
+// so under a second, as the help says; Random's attack is at most 1, and its sustain and decay at most 1.5, as it lifts a short
+// sound's by up to 0.5. Each part is its setting squared times 100000 samples.
+const LONGEST = (sort) => (sort === 'random' ? (1 + 1.5 ** 2 + 1.5 ** 2) * 100000 + 3 : Sfxr.RATE);
+
+test('every sort makes a sound that is heard, is no longer than its maker allows, and never goes over 1 or is not a number', () => {
   for (const sort of SORTS) {
     for (let seed = 1; seed <= 40; seed++) {
       const samples = Sfxr.render(Sfxr.make(sort, seed)), where = sort + ' ' + seed;
-      assert.ok(samples.length > 0 && samples.length <= 3 * 110250 + 3, where + ': ' + samples.length);
+      assert.ok(samples.length > 0 && samples.length <= LONGEST(sort), where + ': ' + samples.length);
       assert.ok(samples.every(Number.isFinite), where + ': a sample that is not a number');
       const peak = peakOf(samples);
       assert.ok(peak <= 1, where + ': ' + peak);
@@ -49,6 +65,65 @@ test('the model\'s pitch and envelope: jsfxr\'s own tone is 440 Hz for a second'
   assert.ok(Math.abs(samples.length - Sfxr.RATE) < 10, String(samples.length));
   assert.ok(Math.abs(hertz(samples) - 440) < 3, String(hertz(samples)));
   assert.ok(Math.abs(hertz(Sfxr.render({ wave: 'sine', pitch: 0.35173364 * Math.SQRT2, sustain: 0.6641, decay: 0 })) - 880) < 6, 'and an octave up at √2 the setting');
+});
+
+// The parts of the loop, each against what its numbers say (sfxr's ResetSample and SynthSample).
+test('the jump: after jumpAfter\'s time the pitch is the period times jumpBy\'s factor', () => {
+  // jumpAfter 0.5: (1 - 0.5)² × 20000 + 32 = 5032 samples. jumpBy 0.5: the period × (1 - 0.5² × 0.9) = 0.775.
+  const samples = Sfxr.render({ ...A440, jumpAfter: 0.5, jumpBy: 0.5 });
+  near(pitchOf(samples, 0, 5000), 440, 1, 'before');
+  near(pitchOf(samples, 5100, 20000), 440 / 0.775, 1, 'after');
+  near(pitchOf(Sfxr.render({ ...A440, jumpAfter: 0.5, jumpBy: -0.5 }), 5100, 20000), 440 / 3.5, 1, 'down: × (1 + 0.5² × 10)');
+});
+
+test('a repeat starts the pitch again, and the jump is timed from each repeat\'s start, as in sfxr', () => {
+  // repeat 0.5: every 5032 samples. jumpAfter 0.75: 0.25² × 20000 + 32 = 1282 samples into each.
+  const samples = Sfxr.render({ ...A440, repeat: 0.5, jumpAfter: 0.75, jumpBy: 0.5 });
+  for (const start of [0, 5032, 10064]) {
+    near(pitchOf(samples, start + 100, start + 1200), 440, 1, 'before the jump in the repeat at ' + start);
+    near(pitchOf(samples, start + 1400, start + 4950), 440 / 0.775, 1, 'after it');
+  }
+  // A repeat (every 1282) shorter than the jump's time (5032): it never comes. (jsfxr times it from the sound's start.)
+  near(pitchOf(Sfxr.render({ ...A440, repeat: 0.75, jumpAfter: 0.5, jumpBy: 0.5 }), 0, 44000), 440, 1, 'no jump');
+});
+
+test('a slide goes up or down, and a floor ends the sound when the pitch falls to it', () => {
+  const up = Sfxr.render({ ...A440, slide: 0.1 }), down = Sfxr.render({ ...A440, slide: -0.1 });
+  near(pitchOf(up, 0, 2000), 445, 3, 'up, at the start');
+  assert.ok(pitchOf(up, 40000, 44000) > 650, 'up, at the end: ' + pitchOf(up, 40000, 44000));
+  assert.ok(pitchOf(down, 40000, 44000) < 300, 'down, at the end: ' + pitchOf(down, 40000, 44000));
+  near(down.length, A440.sustain ** 2 * 100000, 3, 'with no floor it is as long as its envelope');
+  assert.ok(Sfxr.render({ ...A440, pitch: 0.5, slide: -0.5, pitchFloor: 0.3 }).length < 2000, 'a floor ends it');
+});
+
+test('the filters: a low-pass smooths a square, a high-pass takes away what is off nought, vibrato wobbles the pitch', () => {
+  const square = { ...A440, wave: 'square' };
+  const steps = (samples) => samples.reduce((sum, v, i) => (i ? sum + (v - samples[i - 1]) ** 2 : 0), 0);
+  assert.ok(steps(Sfxr.render({ ...square, lowPass: 0.2 })) < steps(Sfxr.render(square)) / 5, 'low-pass');
+  // duty 0.5 makes the square high a quarter of the time, so its average is below nought.
+  const mean = (samples) => samples.slice(1000, 5000).reduce((sum, v) => sum + v, 0) / 4000;
+  assert.ok(mean(Sfxr.render({ ...square, duty: 0.5 })) < -0.05, 'off nought');
+  assert.ok(Math.abs(mean(Sfxr.render({ ...square, duty: 0.5, highPass: 0.3 }))) < 0.005, 'high-pass');
+  const wobbled = Sfxr.render({ ...A440, vibratoDepth: 0.3, vibratoSpeed: 0.3 }), parts = [];
+  for (let at = 0; at + 2000 <= 44000; at += 2000) parts.push(pitchOf(wobbled, at, at + 2000));
+  assert.ok(Math.min(...parts) < 400 && Math.max(...parts) > 490, 'vibrato: ' + Math.min(...parts) + ' to ' + Math.max(...parts));
+});
+
+test('Mutate keeps each setting within its slider, and one that Random put outside it goes no further out', () => {
+  let laser = Sfxr.make('laser', 3);
+  for (let seed = 1; seed <= 300; seed++) laser = Sfxr.mutate(laser, seed);
+  for (const name of Sfxr.MUTATED) {
+    const low = Sfxr.SIGNED.includes(name) ? -1 : 0;
+    assert.ok(laser[name] >= low && laser[name] <= 1, name + ': ' + laser[name]);
+  }
+  // Random draws a repeat from -1 to 1, where the slider goes from 0: below 0, it may come up, never go further down.
+  const seed = [...Array(50).keys()].find((one) => Sfxr.make('random', one + 1).repeat < -0.5) + 1;
+  const first = Sfxr.make('random', seed);
+  let random = first;
+  for (let one = 1; one <= 300; one++) {
+    random = Sfxr.mutate(random, one);
+    assert.ok(random.repeat >= first.repeat && random.repeat <= 1, 'repeat ' + random.repeat + ' from ' + first.repeat);
+  }
 });
 
 test('Mutate changes each setting by at most 0.05, some of them, and keeps the wave and the noise', () => {

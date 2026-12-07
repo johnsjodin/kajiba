@@ -4,8 +4,10 @@
 //
 // Where it is not as jsfxr: every chance comes from a seed (EngineRandom), so the same settings give the same samples, noise
 // too, and what was heard is what is put in a tab; an envelope part of no length is passed over (jsfxr divides by nought there,
-// and a sample is NaN); Mutate leaves out p_vib_delay, which is no setting; and a sound that would go over 1 is turned down as a
-// whole, where jsfxr's 16-bit sound is clipped.
+// and a sample is NaN); Mutate leaves out p_vib_delay, which is no setting, and keeps each setting within its slider's range, as
+// sfxr's sliders do (jsfxr's mutate does not); the jump in pitch comes its time after the start of each repeat, as in sfxr's
+// ResetSample (jsfxr counts it from the start of the sound, so after a repeat it jumps at once, and with a repeat shorter than
+// that time it jumps anyway); and a sound that would go over 1 is turned down as a whole, where jsfxr's 16-bit sound is clipped.
 (function (root) {
   'use strict';
 
@@ -17,7 +19,7 @@
   const VOLUME = 0.25; // sound_vol, as jsfxr's sfxr.generate has it
   const WAVES = ['square', 'saw', 'sine', 'noise']; // sfxr's numbers for them are their places here
 
-  // The settings, with sfxr's name for each. They go from 0 to 1, those that can go down from -1 (sfxr's "SIGNED").
+  // The settings, with sfxr's name for each. They go from 0 to 1, those in SIGNED from -1.
   const DEFAULTS = {
     wave: 'square',
     attack: 0, sustain: 0.3, punch: 0, decay: 0.4, // p_env_attack, p_env_sustain, p_env_punch, p_env_decay
@@ -34,6 +36,8 @@
   // What Mutate changes, in sfxr's order.
   const MUTATED = ['pitch', 'slide', 'deltaSlide', 'duty', 'dutySweep', 'vibratoDepth', 'vibratoSpeed', 'attack', 'sustain', 'decay',
     'punch', 'resonance', 'lowPass', 'lowPassSweep', 'highPass', 'highPassSweep', 'phaserOffset', 'phaserSweep', 'repeat', 'jumpAfter', 'jumpBy'];
+  // The settings that go from -1 to 1 (jsfxr's params_signed; sfxr's bipolar sliders).
+  const SIGNED = ['slide', 'deltaSlide', 'jumpBy', 'dutySweep', 'phaserOffset', 'phaserSweep', 'lowPassSweep', 'highPassSweep'];
 
   // The sorts, as the buttons name them. Random is any sound at all.
   const SORTS = [['coin', 'Coin'], ['jump', 'Jump'], ['laser', 'Laser'], ['explosion', 'Explosion'], ['powerup', 'Power-up'],
@@ -223,9 +227,15 @@
   }
 
   // A sound like it: each setting is changed by up to 0.05 either way, or not, as a coin falls. The wave and the noise stay.
+  // A setting stays within its slider's range, so that many Mutates never drift into what no slider gives (a repeat turned on
+  // by a setting below 0); one that Random put outside it goes no further out.
   function mutate(settings, seed) {
     const { frnd, rnd } = chance(seed), next = { ...settings };
-    for (const name of MUTATED) if (rnd(1)) next[name] += frnd(0.1) - 0.05;
+    for (const name of MUTATED) {
+      if (!rnd(1)) continue;
+      const was = next[name], low = Math.min(SIGNED.includes(name) ? -1 : 0, was), high = Math.max(1, was);
+      next[name] = Math.min(high, Math.max(low, was + frnd(0.1) - 0.05));
+    }
     return next;
   }
 
@@ -236,9 +246,10 @@
     const noise = new Random(p.seed >>> 0), noiseSample = () => noise.next() * 2 - 1;
 
     // The pitch, the duty and the jump, which start again at each repeat (jsfxr's initForRepeat).
-    let period, periodMax, periodMult, periodMultSlide, duty, dutySlide, jumpBy, jumpAt, sinceRepeat;
+    let period, periodMax, periodMult, periodMultSlide, duty, dutySlide, jumpBy, jumpAt, sinceRepeat, sinceJump;
     const start = () => {
       sinceRepeat = 0;
+      sinceJump = 0; // sfxr's arp_time: the jump is timed from each repeat's start
       period = 100 / (p.pitch * p.pitch + 0.001);
       periodMax = 100 / (p.pitchFloor * p.pitchFloor + 0.001);
       periodMult = 1 - p.slide ** 3 * 0.01;
@@ -267,9 +278,9 @@
     const out = new Float32Array(stages[0] + stages[1] + stages[2] + 3);
     const buffer = Array.from({ length: 32 }, noiseSample), phaserBuffer = new Float32Array(1024);
     let n = 0, stage = 0, inStage = 0, vibratoPhase = 0, phase = 0, at = 0, low = 0, lowSpeed = 0, high = 0;
-    for (let t = 0; n < out.length; t++) {
+    while (n < out.length) {
       if (repeatEvery && ++sinceRepeat >= repeatEvery) start();
-      if (jumpAt !== 0 && t >= jumpAt) {
+      if (jumpAt !== 0 && ++sinceJump >= jumpAt) {
         jumpAt = 0;
         period *= jumpBy;
       }
@@ -334,7 +345,7 @@
     return made;
   }
 
-  const api = { RATE, WAVES, DEFAULTS, MUTATED, SORTS, nameOf, make, mutate, render };
+  const api = { RATE, WAVES, DEFAULTS, MUTATED, SIGNED, SORTS, nameOf, make, mutate, render };
   root.WaveSfxr = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

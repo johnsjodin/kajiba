@@ -57,7 +57,7 @@ test('Generate in the real app', async (t) => {
     const sorts = await page.$$eval('#gen-game-part button', (all) => all.map((b) => b.textContent.trim()));
     assert.deepEqual(sorts, ['Coin', 'Jump', 'Laser', 'Explosion', 'Power-up', 'Hit', 'Blip', 'Random', 'Mutate']);
     assert.deepEqual(await disabled(['btn-gen-preview', 'btn-generate-new', 'btn-generate', 'gen-mutate', 'gen-coin', 'gen-random']), [true, true, true, true, false, false]);
-    assert.equal(await page.getAttribute('#menu-generate', 'data-focus'), 'gen-coin');
+    assert.equal(await page.getAttribute('#menu-generate', 'data-focus'), 'gen-game', 'Alt+G goes to the pressed one');
   });
 
   await t.test('a sort plays a new sound at once, and New sound puts in a tab exactly what was heard', async () => {
@@ -129,7 +129,7 @@ test('Generate in the real app', async (t) => {
     assert.equal((await doc()).length, 24000);
   });
 
-  await t.test('back to Tone with the arrows: Alt+G goes to Wave again, and the noise is the same until a box is changed', async () => {
+  await t.test('back to Tone with the arrows: Alt+G goes to Tone, Tab to Wave, and the noise is the same until a box is changed', async () => {
     await open();
     await page.focus('#gen-game');
     await page.keyboard.press('ArrowLeft');
@@ -138,6 +138,8 @@ test('Generate in the real app', async (t) => {
     assert.deepEqual(await disabled(['btn-gen-preview', 'btn-generate-new', 'btn-generate']), [false, false, false]);
     await page.keyboard.press('Escape');
     await page.keyboard.press('Alt+g');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'gen-tone');
+    await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'gen-wave');
     await page.selectOption('#gen-wave', 'noise');
     assert.deepEqual(await disabled(['gen-freq', 'gen-freq-end']), [true, true]);
@@ -158,21 +160,18 @@ test('Generate in the real app', async (t) => {
     assert.notEqual(other.print, heard.print);
   });
 
-  await t.test('Alt+G in Game sound goes to the sort made last, and Enter there makes another', async () => {
+  await t.test('Alt+G in Game sound goes to Game sound, Tab to Coin, and Enter there makes a coin', async () => {
     await open();
     await page.click('#gen-game');
     await page.keyboard.press('Escape');
     await page.keyboard.press('Alt+g');
-    assert.equal(await page.evaluate(() => document.activeElement.id), 'gen-blip');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'gen-game');
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'gen-coin');
     const count = await playedCount();
     await page.keyboard.press('Enter');
     assert.equal(await playedCount(), count + 1);
-    assert.match(await status(), /^Blip: /);
-    // Another sort, with the menu left on Game sound: Alt+G goes to that one now.
-    await page.click('#gen-laser');
-    await page.keyboard.press('Escape');
-    await page.keyboard.press('Alt+g');
-    assert.equal(await page.evaluate(() => document.activeElement.id), 'gen-laser');
+    assert.match(await status(), /^Coin: /);
   });
 
   await t.test('a game sound of no length is not kept: it says so, plays nothing, and the last one stays', async () => {
@@ -187,7 +186,7 @@ test('Generate in the real app', async (t) => {
     assert.equal(await page.evaluate(() => document.getElementById('status').classList.contains('error')), true);
     assert.equal(await playedCount(), count);
     await page.click('#btn-gen-preview');
-    assert.deepEqual(await lastPlayed(), before, 'Preview plays the laser still');
+    assert.deepEqual(await lastPlayed(), before, 'Preview plays the last one still');
     await page.keyboard.press('Escape');
   });
 
