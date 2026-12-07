@@ -143,8 +143,8 @@ har bara det som är dess eget.
   vid merge eller nåt?"; samma dag stannade datorn med blåskärm under en lokal körning utan gräns). `.github/workflows/tests.yml`
   kör alla tester en fil åt gången på GitHubs Windows-maskin vid varje PR mot main (och för hand: Actions, Tests, Run workflow), och
   blir rött om något annat än provet av den paketerade appen hoppas över. Lokalt körs bara testfilerna för ändringen, högst 4 åt
-  gången (`--test-concurrency=4`), och e2e-filerna tas bort ur ett glob för enhetstester. En gren går till main genom en PR, och
-  mergen (Johns ord) väntar på grönt. Repot är privat, så körningen tar Windows-minuter ur kontots månadspott (GitHub Free:
+  gången (`--test-concurrency=4`), och e2e-filerna tas bort ur ett glob för enhetstester. En gren går till main genom en PR, öppnad
+  när etappen är klar, och mergas när CI är grön (John, 2026-12-07: "Merge alltid när CI är grön"). Repot är privat, så körningen tar Windows-minuter ur kontots månadspott (GitHub Free:
   12 dollar, ungefär 1 200 minuter); en ny push på samma gren avbryter den förra körningen.
 - `npm run package` bygger `out/Kajiba/`, som Johns skrivbordsgenväg startar. Har han Kajiba
   öppen fallerar det med EPERM: be honom stänga appen, bygg ingen omväg.
