@@ -481,7 +481,7 @@
     while (kept.reduce((sum, { layers }) => sum + layers.length, 0) > MOST.zones) {
       const most = kept.reduce((a, b) => (b.layers.length > a.layers.length ? b : a)), far = farthest(most.layers);
       left[far ? 'hard' : 'soft']++;
-      most.layers = lastIsAll(most.layers.filter((_, i) => i !== far));
+      most.layers = most.layers.filter((_, i) => i !== far); // (when it is the hardest, the one below it goes up to 100 % once it is read)
     }
     const gm = !NOT_GM.includes(preset.program);
     const names = unique(drums.map(({ key, played }) => { const name = nameOf(played) || preset.name; return gm ? drumName(name, key) : name; }));
