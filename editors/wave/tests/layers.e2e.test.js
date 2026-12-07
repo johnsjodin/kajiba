@@ -197,6 +197,10 @@ test('a sampler\'s layers in Sound', async (t) => {
       .filter((el) => el.checkVisibility() && !el.matches('.zones, .wave-box, .layers') && (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1) && !(el instanceof SVGElement) && getComputedStyle(el).display !== 'inline')
       .map((el) => `${el.id || el.className}: ${el.scrollWidth} x ${el.scrollHeight} in ${el.clientWidth} x ${el.clientHeight}`));
     assert.deepEqual(tooLarge, []);
+    // The softest deleted until three are left, the row does not roll, and no end fades: it has nothing more beyond it.
+    await page.click('#instrument .layer >> nth=0');
+    for (let i = 0; i < 4; i++) await page.click('#layer-remove');
+    assert.deepEqual([await buttons(), await seen()], [['*Soft', 'Medium', 'Hard'], { rolls: false, inside: true, whole: true, more: [] }]);
   });
 
   await t.test('an SFZ instrument keeps its layers, and Sound shows the one a usual note plays', async () => {
