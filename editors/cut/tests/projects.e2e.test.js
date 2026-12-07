@@ -406,16 +406,7 @@ test('Cut: files and projects', async (t) => {
 test('Cut without FFmpeg: works as before, and says so where it matters', { skip: !tools && 'FFmpeg is not here to make the files' }, async (t) => {
   const dirs = makeWork();
   await makeOtherVideos(dirs.forge);
-  // FFmpeg is found on the PATH (main/ffmpeg.js): the app starts without its folder there.
-  const saved = process.env.PATH;
-  process.env.PATH = saved.split(path.delimiter).filter((dir) => !fs.existsSync(path.join(dir, process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg'))).join(path.delimiter);
-  let opened;
-  try {
-    opened = await launch({ settings: { projectsRoot: dirs.projects } });
-  } finally {
-    process.env.PATH = saved;
-  }
-  const { app, page, errors, close } = opened;
+  const { app, page, errors, close } = await launch({ settings: { projectsRoot: dirs.projects }, noFfmpeg: true });
   t.after(async () => { await close(); fs.rmSync(dirs.work, { recursive: true, force: true }); });
   await answerLeave(app, 0);
   await openCut(page);

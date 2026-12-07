@@ -534,16 +534,7 @@ test('Wave without FFmpeg, and with no project: dialogs for everything', async (
   const out = path.join(work, 'out');
   fs.mkdirSync(projects);
   fs.mkdirSync(out);
-  // FFmpeg out of the PATH while the app starts: it looks there (main/ffmpeg.js).
-  const PATH = process.env.PATH;
-  process.env.PATH = PATH.split(path.delimiter).filter((dir) => !fs.existsSync(path.join(dir, 'ffmpeg.exe')) && !fs.existsSync(path.join(dir, 'ffmpeg'))).join(path.delimiter);
-  let launched;
-  try {
-    launched = await launch({ settings: { projectsRoot: projects } });
-  } finally {
-    process.env.PATH = PATH;
-  }
-  const { app, page, errors, close } = launched;
+  const { app, page, errors, close } = await launch({ settings: { projectsRoot: projects }, noFfmpeg: true });
   t.after(async () => { await close(); fs.rmSync(work, { recursive: true, force: true }); });
   await answerDialogs(app, {}); // a file dialog the test did not expect is cancelled, never shown
   await openWave(page);

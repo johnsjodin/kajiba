@@ -10,13 +10,24 @@ const { _electron: electron } = require('playwright-core');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 
+// The environment with no way to FFmpeg (main/ffmpeg.js looks in KAJIBA_FFMPEG, then on the PATH).
+// CI names its FFmpeg in KAJIBA_FFMPEG, so taking it off the PATH alone is not enough.
+function withoutFfmpeg(env) {
+  const has = (dir) => ['ffmpeg.exe', 'ffmpeg'].some((name) => fs.existsSync(path.join(dir, name)));
+  const { KAJIBA_FFMPEG, ...rest } = env;
+  const key = Object.keys(rest).find((name) => name.toUpperCase() === 'PATH') || 'PATH';
+  return { ...rest, [key]: (rest[key] || '').split(path.delimiter).filter((dir) => !has(dir)).join(path.delimiter) };
+}
+
 // `settings` is written as the app's settings.json before it starts (for example { projectsRoot }).
+// `noFfmpeg` starts it as on a computer without FFmpeg.
 async function launch(options = {}) {
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-user-'));
   if (options.settings) fs.writeFileSync(path.join(userData, 'settings.json'), JSON.stringify(options.settings));
   // KAJIBA_QUIET: the window opens out of sight and without the focus (main/main.js).
   // options.visible shows it on the screen, for a look while building.
-  const env = { ...process.env, KAJIBA_USER_DATA: userData, KAJIBA_QUIET: options.visible ? '0' : '1' };
+  const base = options.noFfmpeg ? withoutFfmpeg(process.env) : process.env;
+  const env = { ...base, KAJIBA_USER_DATA: userData, KAJIBA_QUIET: options.visible ? '0' : '1' };
   const app = await electron.launch({ args: [ROOT], cwd: ROOT, env });
   const page = await app.firstWindow();
   const errors = [];
