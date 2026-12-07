@@ -90,7 +90,7 @@ test('Up to lists just the percents a layer can go up to, and says what a change
     sampler.layers = given.map((to, i) => ({ to, zones: sampler.layers[Math.min(i, 2)].zones }));
     return Song.read(saved(made));
   };
-  for (const given of [[0.5, 0.75, 1], [0.28, 0.29, 0.3, 1], [0.315, 0.32, 0.6, 1], [0.5, 0.505, 0.51, 1], [0.01, 0.99, 1]]) {
+  for (const given of [[0.5, 0.75, 1], [0.28, 0.29, 0.3, 1], [0.1, 0.29, 0.5, 1], [0.315, 0.32, 0.6, 1], [0.5, 0.505, 0.51, 1], [0.01, 0.99, 1]]) {
     const s = withTops(given), all = Parts.layersOf(Song.trackOf(s, id));
     for (const layer of all.keys()) {
       const tops = Parts.topsFor(all, layer);

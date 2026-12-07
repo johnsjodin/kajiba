@@ -323,7 +323,7 @@
       const tops = WaveParts.topsFor(all, now);
       for (const option of top.options) option.disabled = !tops || Number(option.value) < tops[0] || Number(option.value) > tops[1];
       top.value = String(WaveParts.percent(all[now].to));
-      top.disabled = !tops || tops[0] > tops[1] || state.busy;
+      top.disabled = !tops || state.busy;
       // What they do here, and why one is off (L5).
       titled(label, !tops ? (all.length < 2 ? 'The one layer goes up to 100 %. Add layer splits it by strength' : 'The hardest layer always goes up to 100 %. Choose the layer below to change where this one starts')
         : 'The strongest a note can be and still play this layer. A stronger note plays the layer above');
