@@ -400,7 +400,7 @@ test('a file that is no preset, or is made to do harm, is refused or comes out a
   assert.equal(read((d) => d).drums.pads.length, 10);
   assert.throws(() => read((d) => d, 'synth'), /not a preset for this kind/);
   for (const bad of [null, 7, 'text', [], {}, { format: 'kajiba-wave-song' }]) assert.throws(() => Presets.read('synth', bad, 0), /not a preset/, JSON.stringify(bad));
-  assert.throws(() => read((d) => ({ ...d, version: 3 })), /newer version/);
+  assert.throws(() => read((d) => ({ ...d, version: Presets.VERSION + 1 })), /newer version/);
   for (const version of [0, 1.5, '1', null]) assert.throws(() => read((d) => ({ ...d, version })), /not a preset/);
   // Anything at all in the place of its parts.
   for (const bad of [null, 7, 'text', [], { __proto__: null }, { drums: 5 }, { drums: { pads: 'abc' } }]) assert.equal(typeof read((d) => ({ ...d, instrument: bad })).drums.tune, 'number', JSON.stringify(bad));

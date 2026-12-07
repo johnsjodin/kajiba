@@ -203,7 +203,7 @@
   // Only a sampler has one, and only one of Wave's: a song file can say anything.
   const shapeOf = (track) => (isShape(track.kind, track.shape) ? track.shape : isShape(track.kind, track.preset) ? track.preset : '');
 
-  const api = { MINE, SHAPES, STARTER_KIT, ofWave, ofMine, ofFont, list, isShape, builtIn, saved, withSounds, soundNames, read, readText, load, isAs, zonesAs, presetChanged, presetIdOf, shapeOf };
+  const api = { VERSION, MINE, SHAPES, STARTER_KIT, ofWave, ofMine, ofFont, list, isShape, builtIn, saved, withSounds, soundNames, read, readText, load, isAs, zonesAs, presetChanged, presetIdOf, shapeOf };
   root.WavePresets = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

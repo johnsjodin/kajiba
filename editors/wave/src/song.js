@@ -387,13 +387,11 @@
   function padLayersOf(pad) {
     return pad.layers || [{ to: 1, clip: pad.clip, moved: pad.moved === true }];
   }
-  // The pad with these layers. (What it had stays where it was among its keys.)
+  // The pad with these layers. They are its last keys, whichever way it came, as a sampler's are (engine/sampler.js): a preset and
+  // a song are compared as text (presets.js isAs, alike below).
   function withPadLayers(pad, layers) {
-    if (layers.length === 1) {
-      const { layers: had, ...rest } = pad;
-      return { ...rest, clip: layers[0].clip, moved: layers[0].moved === true };
-    }
-    const { clip, moved: was, ...rest } = pad;
+    const { clip, moved, layers: had, ...rest } = pad;
+    if (layers.length === 1) return { ...rest, clip: layers[0].clip, moved: layers[0].moved === true };
     return { ...rest, layers: layers.map(({ to, clip: one, moved: also }) => ({ to, clip: one, moved: also === true })) };
   }
   // How many recorded sounds pads have, one in each layer, also those whose source is the synth (as the engine counts them).

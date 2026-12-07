@@ -138,6 +138,7 @@
     synth: { 'oscillators.0': 'Osc 1', 'oscillators.1': 'Osc 2', '': 'Oscillators' },
     sampler: { '': 'Envelopes' },
     zone: { '': 'Source' },
+    clip: { '': 'Source' },
     pad: {
       source: 'Source', clip: 'Source', 'synth.tone': 'Body', 'synth.body': 'Body', 'synth.click': 'Click', synth: 'Noise and metal', filter: 'Filter', drive: 'Drive', envelope: 'Volume envelope', tune: 'Pitch', drop: 'Pitch', '': 'Output',
     },

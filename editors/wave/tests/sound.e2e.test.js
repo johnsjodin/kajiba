@@ -365,7 +365,7 @@ test('Sound in the real app', async (t) => {
     assert.ok((await clip()).end > (await clip()).start, 'it stops at the start');
     await grab('#pad-end', 600, 0);
     assert.equal((await clip()).end, 0, 'at the sound\'s own end it is that end');
-    await page.check('#set-pad-clip-reverse');
+    await page.check('#set-clip-clip-reverse');
     assert.equal((await clip()).reverse, true);
 
     // A copy of its own, with the same lines. The other drum keeps the first one.
