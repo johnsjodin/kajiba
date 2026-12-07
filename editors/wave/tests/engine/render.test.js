@@ -91,8 +91,8 @@ test('a loop is as long as the song and repeats without a seam, with its end rin
   assert.ok(Math.abs(dB(rms(left) / rms(once, 0, length))) < 3);
 });
 
-// docs/wave-loop.md: an intro played once, and the rest made to go round, as a game plays it from the file's loop points. (No
-// reverb: it sways by itself, and two turns of it are not the same. Kajiba's docs/session-log/2026-12-07.md.)
+// docs/wave-loop.md: an intro played once, and the rest made to go round, as a game plays it from the file's loop points. (The
+// reverb with an intro is the next test's.)
 test('a loop with an intro: the intro as it is played, then the part that goes round, with its end ringing in its start', () => {
   const s = song([track(1, { synth: { volumeEnvelope: { attack: 0.02, decay: 0.1, sustain: 1, release: 0.3 } } })], { 1: [[0, 0.5, A3], [2, 1, 64]] }, { tempo: 133.7 });
   // What goes round begins with a beat where nothing is played: there, only the end can be heard. Its last note is held to the end.
