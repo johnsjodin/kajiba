@@ -242,6 +242,15 @@
     g.setTransform(1, 0, 0, 1, 0, 0); // pixel for pixel
     g.drawImage(waveLayer(W, H, dpr, colours), 0, 0);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // The loop points (docs/wave-loop.md): a bar along the foot of the ruler from where the sound goes round from to its end,
+    // with a mark across the ruler at each end.
+    const { loop } = state.doc;
+    if (loop) {
+      const from = sampleToX(loop.start), to = sampleToX(len()), x0 = Math.max(0, from), x1 = Math.min(W, to);
+      g.fillStyle = colours.accent;
+      if (x1 > x0) g.fillRect(x0, RULER - 3, x1 - x0, 3);
+      for (const x of [from, to]) if (x >= -1 && x <= W + 1) g.fillRect(Math.min(W - 2, Math.max(0, Math.round(x) - 1)), 0, 2, RULER);
+    }
     if (state.sel) {
       vline(sampleToX(state.sel.s), colours.accent, H);
       vline(sampleToX(state.sel.e), colours.accent, H);

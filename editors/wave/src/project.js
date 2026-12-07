@@ -155,11 +155,12 @@
 
   // What exporting every sound says: how many, where, how many names were taken (and got a number), and how
   // many sounds were left out because their files are missing.
-  function exportedText({ count, kind, where, numbered = 0, left = 0 }) {
+  function exportedText({ count, kind, where, numbered = 0, left = 0, offsets = [] }) {
     const many = (n, one, more) => n + ' ' + (n === 1 ? one : more);
     return ['Exported ' + many(count, 'sound', 'sounds') + ' as ' + kind.toUpperCase() + ' in ' + where,
       numbered ? many(numbered, 'name was', 'names were') + ' taken, so ' + (numbered === 1 ? 'it' : 'they') + ' got a number' : '',
       left ? many(left, 'sound has', 'sounds have') + ' no files and ' + (left === 1 ? 'was' : 'were') + ' left out' : '',
+      offsets.length ? 'Loop offset for Godot: ' + offsets.join(', ') : '',
     ].filter(Boolean).join('. ') + '.';
   }
 
@@ -214,10 +215,15 @@
   function record({ nextId, shown, song = null, sounds }) {
     return {
       app: 'wave', version: VERSION, nextId, shown, song: print(song),
-      sounds: sounds.map(({ id, name, sampleRate, channels, samples, source, edit, tab = true }) => (
-        { id, name, sampleRate, channels, samples, source: print(source), edit: print(edit), ...(tab ? {} : { tab: false }) })),
+      sounds: sounds.map(({ id, name, sampleRate, channels, samples, source, edit, tab = true, loop = null }) => (
+        { id, name, sampleRate, channels, samples, source: print(source), edit: print(edit), ...(tab ? {} : { tab: false }), ...(loop ? { loop: { start: loop.start } } : {}) })),
     };
   }
+
+  // A sound's loop points (docs/wave-loop.md) as project.json has them: { start }, or null. An older Wave leaves them out when it
+  // saves, and so does one whose sound is not as long as they need (`loopIn`, when it is opened).
+  const isLoop = (loop) => !!loop && typeof loop === 'object' && Number.isInteger(loop.start) && loop.start >= 0;
+  const loopIn = (loop, length) => (loop && loop.start < length ? loop : null);
 
   const isPrint = (f) => !!f && typeof f === 'object' && typeof f.name === 'string' && f.name.length > 0 && f.name.length <= 255 && !/[/\\]/.test(f.name)
     && Number.isInteger(f.size) && f.size >= 0 && typeof f.sha256 === 'string' && /^[0-9a-f]{64}$/.test(f.sha256);
@@ -237,6 +243,7 @@
       source: data.source ? print(data.source) : null,
       edit: print(data.edit),
       tab: data.tab !== false,
+      loop: isLoop(data.loop) ? { start: data.loop.start } : null,
     };
   }
 
@@ -361,7 +368,7 @@
   // Whether to ask before replacing a project's sound is the suite's rule: Session.asksBeforeReplace.
   const api = {
     VERSION, BROWSER_AUDIO, FFMPEG_AUDIO, VIDEO,
-    ext, isVideo, steps, filters, openError, stem, fileName, exportName, exportedText, nameParts, typedEnding, renamed, renamedText, unclashed, editName, editNames, replacesSong, songFate, songName, record, read, toCheck, checked, beforeSave, fileState, plan, fate, savedText, openedText, fewSentences, clashes,
+    ext, isVideo, steps, filters, openError, stem, fileName, exportName, exportedText, nameParts, typedEnding, renamed, renamedText, unclashed, editName, editNames, replacesSong, songFate, songName, record, loopIn, read, toCheck, checked, beforeSave, fileState, plan, fate, savedText, openedText, fewSentences, clashes,
   };
   root.WaveProject = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

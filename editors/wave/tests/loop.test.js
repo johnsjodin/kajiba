@@ -31,7 +31,7 @@ test('a loop that is kept still starts on the same sample and ends on the same o
       for (let to = from; to <= Math.min(size, from + 12); to++) {
         for (const changes of [Points.removed(from, to), Points.stretched(from, to, to - from + 3), Points.stretched(from, to, Math.max(1, to - from - 2)), Points.added(from, 5), Points.reversed(from, to)]) {
           if (!changes.length) continue;
-          const out = Points.loopAfter({ start }, changes, size), after = edited(samples, changes);
+          const after = edited(samples, changes), out = Points.loopAfter({ start }, changes, size, after.length);
           if (out.lost) { lost++; continue; }
           kept++;
           assert.equal(after[out.loop.start], start, JSON.stringify(changes));
@@ -44,8 +44,12 @@ test('a loop that is kept still starts on the same sample and ends on the same o
 });
 
 test('which edits keep the loop: before it moves it, inside it leaves it, at its seam it is lost', () => {
-  const loop = { start: 100 }, size = 1000, after = (changes) => Points.loopAfter(loop, changes, size);
-  assert.deepEqual(Points.loopAfter(null, Points.removed(0, 10), size), { loop: null, lost: false });
+  const loop = { start: 100 }, size = 1000, after = (changes) => Points.loopAfter(loop, changes, size, edited(Array(size).fill(0), changes).length);
+  assert.deepEqual(Points.loopAfter(null, Points.removed(0, 10), size, 990), { loop: null, lost: false });
+  // An edit that says nothing of its length: one that stays as long keeps them (Gain, Mono), a tail past the end does not.
+  assert.deepEqual(Points.loopAfter(loop, [], size, size), { loop, lost: false });
+  assert.deepEqual(Points.loopAfter(loop, [], size, size + 4410), { loop: null, lost: true });
+  assert.deepEqual(Points.loopAfter(loop, Points.added(500, 10), size, size + 20), { loop: null, lost: true });
   assert.deepEqual(after(Points.removed(10, 30)), { loop: { start: 80 }, lost: false });
   assert.deepEqual(after(Points.removed(10, 100)), { loop: { start: 10 }, lost: false }, 'all of the intro after 10');
   assert.deepEqual(after(Points.added(100, 50)), { loop: { start: 150 }, lost: false }, 'put in at the start is in the intro');
@@ -59,6 +63,9 @@ test('which edits keep the loop: before it moves it, inside it leaves it, at its
   }
   // Keep selection of all of the loop and some of the intro: the intro is shorter.
   assert.deepEqual(after(Points.kept(60, 1000, 0, 1000)), { loop: { start: 40 }, lost: false });
+  // A change after another is in the sound the one before made: its end has moved with what was put in or taken out.
+  assert.deepEqual(after([...Points.added(0, 10), ...Points.stretched(999, 1000, 2)]), { loop: { start: 110 }, lost: false }, 'now inside it');
+  assert.deepEqual(after([...Points.removed(0, 10), ...Points.stretched(989, 990, 2)]), { loop: null, lost: true }, 'now its last sample');
 });
 
 // ---------- the smpl chunk ----------

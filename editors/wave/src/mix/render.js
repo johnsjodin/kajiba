@@ -43,14 +43,16 @@
     await runJob({ begins: 'Rendering ' + what + '...', failed: 'Render failed', stopped: 'Render cancelled', then: () => document.querySelector('#tabs [aria-selected="true"]') }, async (renders) => {
       const made = [];
       for (const [i, one] of jobs.entries()) {
-        made.push(await renders(one.song, { order: one.order, end, sounds: soundsOf(one.song) }, 'Rendering ' + nameOf(one) + (jobs.length > 1 ? ' (' + (i + 1) + ' of ' + jobs.length + ')' : '')));
+        made.push(await renders(one.song, { order: one.order, end, loopFrom: one.loopFrom, sounds: soundsOf(one.song) }, 'Rendering ' + nameOf(one) + (jobs.length > 1 ? ' (' + (i + 1) + ' of ' + jobs.length + ')' : '')));
         const left = WaveSounds.refusal(work, jobs.length, WaveRendering.bytesWhen(made, jobs.length));
         if (left) throw new Error(left); // it rings out longer than was counted on
       }
       if (!made[0].left.length) throw new Error('the song is empty.');
       return () => {
         const all = WaveRendering.together(made);
-        const added = all.map((one, i) => setDoc([one.left, one.right], EngineHost.RATE, nameOf(jobs[i]), { show: i === all.length - 1 }));
+        // A loop has its loop points: it goes round from where its intro ends, or from its start (docs/wave-loop.md).
+        const loopOf = (one) => (end === 'loop' ? { start: one.loopStart } : null);
+        const added = all.map((one, i) => setDoc([one.left, one.right], EngineHost.RATE, nameOf(jobs[i]), { show: i === all.length - 1, loop: loopOf(one) }));
         const names = added.map(({ name }) => name), over = WaveRendering.overText(names, all);
         closeMenus();
         return 'Rendered ' + WaveSong.fewNames(names) + (over && '. ' + over);

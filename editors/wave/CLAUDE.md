@@ -152,6 +152,13 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
 - **Det som inte får gå förlorat kontrolleras när låten sparas** (`keeps`), och ett fält som en äldre Wave skulle tappa höjer filens version, men bara i de låtar
   som har det (`fileOf`). Vad som är fel i `packed.made` avgör aldrig om originalen blir kvar.
   Det som bara syns (låtens `key` och `scale`, ett instruments `shape`) höjer den inte: en äldre Wave tappar det, men öppnar låten.
+- **Intro och loop** (Kajibas `docs/wave-loop.md`): låtens `loopFrom` är en plats i `order` som följer med sin plats (`places` i `setOrder`;
+  varje ändring av ordningen skickar dem) och ger version 3. Ett ljuds loop-punkter (`doc.loop`, `{ start }` eller null) följer en
+  redigering genom dess `moves` (`WavePoints.loopAfter`) och tappas, med en rad i statusen, när en ändring rör sömmen (starten eller sista
+  samplet) eller när ändringarna inte ger ljudets nya längd; en redigering som ger nya (`res.loop`: Render med Loop, Seamless loop till
+  slutet) ersätter dem. Export WAV skriver `smpl` med en kopia av loopens första sampel sist (Redot går till start + 1); OGG och MP3
+  säger offseten i statusen. Ett projekt sparar dem i `project.json` utan ny version, dess egen WAV får ingen `smpl`, och ett ljud
+  som öppnas från sin källa har inga. `tests/loop.e2e.test.js`.
 - **En svart tangent ligger över gränsen mellan två vita** (`WaveLanes.keys`, som ett piano). Det som fylls per tangent i en bana ritas vita först och svarta
   sedan, och en linje vid en tangents kant går där dess egen del börjar (`ownX`); annars täcker en vit tangents färg halva grannens kolumn (skalan, 2026-12-06).
 - **Inget renderas utan alla ljud det spelar** (`lacking`). Ett gjort ljud som saknas gör spåret inaktuellt, så att Update gör det igen, de inre först.
@@ -237,7 +244,8 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   `tests/generate.e2e.test.js`).
 - **Projektet:** `audio/project.json`, version 2 (`WaveProject.record`): `nextId`, `shown`, `song` (låtens fil med
   fingeravtryck, eller null) och för varje ljud id, namn,
-  form, källa och redigerad fil med fingeravtryck, och `tab: false` för ett ljud utan flik (utelämnat annars, så ingen ny version). Version 1 läses som en lista med ett ljud och blir version 2 först
+  form, källa och redigerad fil med fingeravtryck, `tab: false` för ett ljud utan flik och `loop` för ett med loop-punkter (båda
+  utelämnade annars, så ingen ny version). Version 1 läses som en lista med ett ljud och blir version 2 först
   när den sparas. En nyare version öppnas inte och skrivs inte över. Källan kopieras med `copyIn` (en gång per
   innehåll), och det redigerade ljudet skrivs som `<namn>-project.wav`, **bara när ljudet ändrats eller filen inte är som
   den var** (`fate`, `stored`, `P.check`). Namnen: ett ljud får sin egen WAV igen **bara när filen är som den sparades (eller borta)**,

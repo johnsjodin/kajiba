@@ -314,8 +314,9 @@
       setStatus('The crossfade can be at most half the sound: ' + (most / state.doc.sr).toFixed(2) + ' seconds here.', true);
       return;
     }
-    // Its end is blended into its start, and is gone.
-    editRange('Seamless loop', (seg) => FX.seamlessLoop(seg, fade), (s, e, n) => WavePoints.removed(s + n, e));
+    // Its end is blended into its start, and is gone. When it goes to the sound's end, the sound goes round from its start
+    // (docs/wave-loop.md): all of it, or what comes before it is an intro.
+    editRange('Seamless loop', (seg) => FX.seamlessLoop(seg, fade), (s, e, n) => WavePoints.removed(s + n, e), (s, e, size) => (e === size ? { start: s } : null));
   });
 
   // The channels are the whole file's, so these never work on the selection alone. They are menu commands: the menu bar

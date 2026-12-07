@@ -120,18 +120,22 @@
   const PLACE_KEYS = '. Drag it, or press Shift+Left or Shift+Right, to move it. Delete takes it out of the song';
   const nameAt = (place) => WaveSong.patternOf(song(), song().order[place]).name;
 
+  // Each place of the order as it is (setOrder's `places`): the place the song goes round from goes with its place.
+  const placesOf = (s) => [...s.order.keys()];
+
   // `to` is a place in what the order is without it.
   function movePlace(from, to) {
     const last = song().order.length - 1;
     if (from === to || to < 0 || to > last) return;
-    if (changeSong('Move in the song', (s) => WaveSong.setOrder(s, WaveSong.moved(s.order, from, to)), { place: to })) setStatus('Moved ' + nameAt(to) + ' to place ' + (to + 1));
+    if (changeSong('Move in the song', (s) => WaveSong.setOrder(s, WaveSong.moved(s.order, from, to), WaveSong.moved(placesOf(s), from, to)), { place: to })) setStatus('Moved ' + nameAt(to) + ' to place ' + (to + 1));
   }
 
   function removePlace(place) {
     if (place === null) return;
     const name = nameAt(place), left = song().order.length - 1;
     // Then the one that is there now is chosen, or the last one.
-    if (changeSong('Remove from song', (s) => WaveSong.setOrder(s, s.order.filter((_, i) => i !== place)), left ? { place: Math.min(place, left - 1) } : {})) {
+    const without = (list) => list.filter((_, i) => i !== place);
+    if (changeSong('Remove from song', (s) => WaveSong.setOrder(s, without(s.order), without(placesOf(s))), left ? { place: Math.min(place, left - 1) } : {})) {
       setStatus('Removed ' + name + ' from place ' + (place + 1) + '. The pattern itself is still there');
     }
   }
@@ -139,7 +143,7 @@
   sortable(order, movePlace, true);
   function placeRow(place) {
     const li = make('li', '', { draggable: true }), pick = make('button', 'pick', { type: 'button' });
-    pick.append(make('b', ''), make('span', 'name'));
+    pick.append(make('b', ''), make('span', 'name'), make('span', 'ic ic-arrow-u-up-left loop-mark')); // the song goes round from here
     li.append(pick);
     pick.addEventListener('click', () => visit({ place }));
     pick.addEventListener('keydown', (ev) => {
@@ -159,10 +163,12 @@
   }
 
   function showPlace(li, { id: place, pattern: id }) {
-    const [pick] = li.children, [number, name] = pick.children, { name: called } = WaveSong.patternOf(song(), id), isChosen = place === at().place;
+    const [pick] = li.children, [number, name, mark] = pick.children, { name: called } = WaveSong.patternOf(song(), id), isChosen = place === at().place;
+    const loops = place === song().loopFrom;
     write(number, String(place + 1).padStart(2, '0'));
     cutName(name, called);
-    titled(pick, 'Place ' + (place + 1) + ' in the song plays ' + called + PLACE_KEYS);
+    mark.hidden = !loops;
+    titled(pick, 'Place ' + (place + 1) + ' in the song plays ' + called + (loops ? '. The song goes round from here' : '') + PLACE_KEYS);
     choose(li, pick, isChosen);
   }
 
@@ -194,7 +200,19 @@
   $('btn-pattern-copy').addEventListener('click', () => add('Copy pattern', 'pattern', (s) => WaveSong.addPattern(s, at().pattern, true)));
   $('btn-order-add').addEventListener('click', () => {
     const last = song().order.length;
-    if (changeSong('Add to song', (s) => WaveSong.setOrder(s, [...s.order, at().pattern]), { place: last })) setStatus('Added ' + nameAt(last) + ' as place ' + (last + 1));
+    if (changeSong('Add to song', (s) => WaveSong.setOrder(s, [...s.order, at().pattern], [...placesOf(s), -1]), { place: last })) setStatus('Added ' + nameAt(last) + ' as place ' + (last + 1));
+  });
+
+  // The place the song goes round from (docs/wave-loop.md): the chosen one, or none when it is that one already. What comes
+  // before it is an intro, played once, as a game plays it; Render with Loop makes the same, with loop points.
+  $('btn-order-loop').addEventListener('click', () => {
+    const place = at().place;
+    if (place === null) return;
+    const off = song().loopFrom === place;
+    if (changeSong(off ? 'No loop start' : 'Loop from here', (s) => WaveSong.setLoopFrom(s, off ? null : place), { place })) {
+      const intro = place === 1 ? '. Place 1 is its intro, played once' : place ? '. Places 1 to ' + place + ' are its intro, played once' : ', all of it';
+      setStatus(off ? 'The song plays straight through again' : 'The song goes round from place ' + (place + 1) + intro);
+    }
   });
   $('btn-pattern-up').addEventListener('click', () => movePattern(patternPlace(), patternPlace() - 1));
   $('btn-pattern-down').addEventListener('click', () => movePattern(patternPlace(), patternPlace() + 1));

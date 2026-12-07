@@ -66,6 +66,13 @@ function jump(x, start = 1, end = x.length) {
   return most;
 }
 
+// Where two sounds first differ, or -1 when they are the same to the last bit. (An assert.deepEqual of two long sounds that
+// differ writes out a diff of them, which once filled 24 GB.)
+function apart(a, b) {
+  for (let i = 0; i < Math.max(a.length, b.length); i++) if (a[i] !== b[i]) return i;
+  return -1;
+}
+
 // Plays an instrument (anything with render(L, R, from, to)) for `seconds`, in blocks of 128. `events` is a list
 // of [seconds, fn]: each fn runs exactly at its sample, between two parts of a block.
 function play(instrument, seconds, events = []) {
@@ -89,4 +96,4 @@ function play(instrument, seconds, events = []) {
   return { left, right };
 }
 
-module.exports = { RATE, dB, tone, rms, loudness, peak, jump, play };
+module.exports = { RATE, dB, tone, rms, loudness, peak, jump, apart, play };

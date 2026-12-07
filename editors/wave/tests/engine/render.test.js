@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { Engine } = require('../../src/engine/engine.js');
 const { scoreOf } = require('../../src/engine/score.js');
 const { render, warmUp, QUIET } = require('../../src/engine/render.js');
-const { RATE, dB, rms, peak, jump } = require('./listen.js');
+const { RATE, dB, rms, peak, jump, apart } = require('./listen.js');
 const { track, strip, song, bigSong } = require('./songs.js');
 
 const BEAT = RATE / 2;
@@ -89,7 +89,7 @@ test('a loop with an intro: the intro as it is played, then the part that goes r
   assert.equal(right.length, left.length);
   // The intro is what is played from the start, to the last bit.
   const played = render(s, { order }).left;
-  assert.deepEqual(left.subarray(0, intro), played.subarray(0, intro));
+  assert.equal(apart(left.subarray(0, intro), played.subarray(0, intro)), -1);
   // What goes round is the second turn: its start has the end of the first ringing in it, and round and round it has no seam.
   const loop = left.subarray(intro), plain = render(s, { order: [2, 2] }).left;
   assert.equal(peak(plain.subarray(0, 4000)), 0);
@@ -101,7 +101,7 @@ test('a loop with an intro: the intro as it is played, then the part that goes r
   // From the start it is the loop it always was.
   const whole = render(s, { order, end: 'loop' });
   assert.equal(whole.loopStart, 0);
-  assert.deepEqual(render(s, { order, end: 'loop', loopFrom: 0 }).left, whole.left);
+  assert.equal(apart(render(s, { order, end: 'loop', loopFrom: 0 }).left, whole.left), -1);
   assert.equal(whole.left.length, Math.round(6 * bar * perTick) - Math.round(3 * bar * perTick));
 });
 

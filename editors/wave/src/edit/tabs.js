@@ -163,8 +163,8 @@
     if (!state.doc || state.busy) return;
     const { doc, name, source } = state.work.shown;
     try {
-      // The channels are never changed in place (dsp.js), so the copy can share them.
-      setStatus('Made ' + setDoc(doc.chs, doc.sr, name, { source }).name);
+      // The channels are never changed in place (dsp.js), so the copy can share them. It has the same loop points.
+      setStatus('Made ' + setDoc(doc.chs, doc.sr, name, { source, loop: doc.loop || null }).name);
     } catch (err) {
       setStatus('Could not make a copy: ' + err.message, true);
     }

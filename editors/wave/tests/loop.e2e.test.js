@@ -1,0 +1,267 @@
+'use strict';
+// Intro and loop in the real app (Kajiba's docs/wave-loop.md): Loop from here in the Song list, Play song as a game plays it, Render
+// with Loop and the sound's loop points, which an edit keeps, moves or loses, Export WAV writes and a project keeps. Every file is
+// read on disk. (Test apps are silent: main/main.js.)
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { launch, answerDialogs } = require('../../../tests/helpers/app.js');
+
+// Three patterns of a bar at 400 beats a minute: a bar is 0.6 s, 26460 samples.
+const RATE = 44100, BAR = Math.round(4 * 960 * (RATE * 60) / (400 * 960));
+
+// The chunks of a RIFF file: { id: { at, size } }.
+function chunksOf(bytes) {
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), out = {};
+  for (let off = 12; off + 8 <= bytes.byteLength;) {
+    const id = String.fromCharCode(...bytes.subarray(off, off + 4)), size = v.getUint32(off + 4, true);
+    out[id] = { at: off + 8, size };
+    off += 8 + size + (size & 1);
+  }
+  return { v, out };
+}
+
+test('intro and loop in the real app', async (t) => {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-loop-'));
+  const projects = path.join(work, 'projects');
+  fs.mkdirSync(projects);
+  const { app, page, errors, close } = await launch({ settings: { projectsRoot: projects } });
+  t.after(async () => { await close(); fs.rmSync(work, { recursive: true, force: true }); });
+  const open = async (name) => {
+    await page.goto('kajiba://app/editors/wave/index.html' + (name ? '?project=' + encodeURIComponent(name) : ''));
+    await page.waitForFunction(() => window.AudioEditor && !window.AudioEditor.state.busy);
+    await page.evaluate(() => window.AudioEditor.ready);
+  };
+  await open();
+
+  const status = () => page.textContent('#status');
+  const until = async (pattern) => {
+    await page.waitForFunction((re) => !window.AudioEditor.state.busy && new RegExp(re).test(document.getElementById('status').textContent), pattern.source, { timeout: 60000 });
+    return status();
+  };
+  const song = () => page.evaluate(() => { const s = window.WaveApp.song(); return { order: s.order, loopFrom: s.loopFrom, version: window.WaveSong.fileOf(s).version }; });
+  const marks = () => page.$$eval('#order-list .loop-mark', (all) => all.map((mark) => !mark.hidden));
+  const pressed = () => page.getAttribute('#btn-order-loop', 'aria-pressed');
+  const doc = () => page.evaluate(() => { const { doc } = window.AudioEditor.state; return doc && { length: doc.chs[0].length, loop: doc.loop, name: window.AudioEditor.state.name }; });
+  const readout = () => page.textContent('#ro-loop');
+  // The bar along the foot of the ruler (src/edit/screen.js): is it there, in the accent, at a sixth and at three fifths of the width?
+  const bar = () => page.evaluate(() => {
+    window.AudioEditor.draw();
+    const canvas = document.getElementById('wave'), g = canvas.getContext('2d'), y = Math.floor(20.5 * (window.devicePixelRatio || 1));
+    const probe = document.createElement('canvas').getContext('2d');
+    probe.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
+    probe.fillRect(0, 0, 1, 1);
+    const accent = probe.getImageData(0, 0, 1, 1).data.join();
+    return [1 / 6, 3 / 5].map((part) => g.getImageData(Math.floor(canvas.width * part), y, 1, 1).data.join() === accent);
+  });
+
+  // Intro, verse and chorus, a note in each.
+  const ids = await page.evaluate(() => {
+    const { WaveApp: App, WaveSong: Song, AudioEditor } = window;
+    AudioEditor.setMode('compose');
+    let made;
+    App.changeSong('x', (song) => {
+      let s = Song.addPattern(Song.addPattern(song, 2).song, 2).song;
+      s = { ...s, tempo: 400, patterns: s.patterns.map((p) => ({ ...p, bars: 1 })) };
+      made = s.patterns.map((p) => p.id);
+      made.forEach((id, i) => { s = Song.setNotes(s, id, s.tracks[0].id, [{ start: 0, length: 960, key: 60 + 4 * i, strength: 0.8 }]); });
+      return Song.setOrder(s, made);
+    });
+    App.visit({ place: 1 });
+    AudioEditor.showNow();
+    return made;
+  });
+
+  await t.test('Loop from here marks the place, goes with it when the order changes, and a click again takes it away', async () => {
+    assert.deepEqual([await song(), await pressed(), await marks()], [{ order: ids, loopFrom: null, version: 1 }, 'false', [false, false, false]]);
+    await page.click('#btn-order-loop');
+    assert.deepEqual([await song(), await pressed(), await marks()], [{ order: ids, loopFrom: 1, version: 3 }, 'true', [false, true, false]]);
+    assert.equal(await status(), 'The song goes round from place 2. Place 1 is its intro, played once');
+    assert.match(await page.getAttribute('#order-list li:nth-child(2) .pick', 'title'), /plays .*\. The song goes round from here\. Drag it/);
+    // Moved with Shift and an arrow it goes with its place, and undo takes it back.
+    await page.focus('#order-list li:nth-child(2) .pick');
+    await page.keyboard.press('Shift+ArrowRight');
+    assert.deepEqual([(await song()).loopFrom, await marks(), await pressed()], [2, [false, false, true], 'true']);
+    await page.keyboard.press('Control+z');
+    assert.deepEqual([(await song()).loopFrom, await marks()], [1, [false, true, false]]);
+    // Something added after it leaves it; the place before it taken out moves it; its own place taken out takes it away.
+    await page.click('#btn-order-add');
+    assert.equal((await song()).loopFrom, 1);
+    await page.evaluate(() => window.WaveApp.visit({ place: 0 }));
+    await page.click('#btn-order-remove');
+    assert.deepEqual([(await song()).loopFrom, await marks()], [0, [true, false, false]]);
+    await page.click('#btn-order-remove');
+    assert.deepEqual([await song(), await pressed()], [{ order: [ids[2], ids[1]], loopFrom: null, version: 1 }, 'false']);
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Control+z');
+    assert.deepEqual(await song(), { order: ids, loopFrom: 1, version: 3 });
+    // A click on its own place takes it away, and another brings it back.
+    await page.evaluate(() => window.WaveApp.visit({ place: 1 }));
+    await page.click('#btn-order-loop');
+    assert.deepEqual([(await song()).loopFrom, await pressed(), await marks(), await status()], [null, 'false', [false, false, false], 'The song plays straight through again']);
+    await page.click('#btn-order-loop');
+    assert.equal((await song()).loopFrom, 1);
+    // With no place chosen (a new pattern, not in the song) there is nothing to go round from.
+    await page.click('#btn-pattern-add');
+    await page.evaluate(() => window.AudioEditor.showNow());
+    assert.equal(await page.isDisabled('#btn-order-loop'), true);
+    await page.evaluate(() => { window.WaveApp.visit({ place: 1 }); window.AudioEditor.showNow(); });
+    assert.equal(await page.isDisabled('#btn-order-loop'), false);
+  });
+
+  await t.test('Play song plays the intro once and then goes round from the place, as the game does', async () => {
+    // Loop pattern is pressed from the start: read before it is clicked.
+    if (await page.getAttribute('#btn-song-loop', 'aria-pressed') === 'true') await page.click('#btn-song-loop');
+    await page.evaluate(() => {
+      window.WaveApp.visit({ place: 0 });
+      window.heard = [];
+      window.watching = setInterval(() => { const at = window.WaveApp.at().place; if (window.heard[window.heard.length - 1] !== at) window.heard.push(at); }, 10);
+      window.WaveApp.toggleSong();
+    });
+    await page.waitForFunction(() => window.heard.length >= 6, null, { timeout: 20000 });
+    const { heard, looping } = await page.evaluate(() => ({ heard: window.heard.slice(), looping: window.WaveApp.isLooping() }));
+    await page.evaluate(() => { clearInterval(window.watching); window.WaveApp.toggleSong(); });
+    assert.deepEqual(heard.slice(0, 6), [0, 1, 2, 1, 2, 1]);
+    assert.equal(looping, false, 'a song that goes round from a place is not Loop pattern');
+  });
+
+  await t.test('Render with Loop makes the intro and one turn of the rest, with loop points where the rest starts', async () => {
+    await page.evaluate(() => window.AudioEditor.setMode('mix'));
+    for (const id of ['render-song', 'render-loop', 'render-mix']) await page.click('#' + id);
+    await page.click('#btn-render');
+    await until(/^Rendered /);
+    assert.deepEqual(await doc(), { length: 3 * BAR, loop: { start: BAR }, name: (await doc()).name });
+    assert.equal(await readout(), 'from 0:00.600 to the end');
+    assert.deepEqual(await bar(), [false, true], 'the bar is over the loop, from a third of the sound, and not over its intro');
+    // Without a place to go round from, the loop points are the whole sound.
+    await page.evaluate(() => { window.AudioEditor.setMode('compose'); window.WaveApp.changeSong('x', (s) => window.WaveSong.setLoopFrom(s, null)); window.AudioEditor.setMode('mix'); });
+    await page.click('#btn-render');
+    await until(/^Rendered /);
+    assert.deepEqual(await doc(), { length: 3 * BAR, loop: { start: 0 }, name: (await doc()).name });
+    await page.evaluate(() => window.AudioEditor.undo());
+    await page.evaluate(() => { window.AudioEditor.setMode('compose'); window.WaveApp.changeSong('x', (s) => window.WaveSong.setLoopFrom(s, 1)); window.AudioEditor.setMode('edit'); });
+    await page.click('#tabs [role="tab"]:nth-last-child(2)');
+    assert.deepEqual((await doc()).loop, { start: BAR });
+  });
+
+  await t.test('an edit before the loop moves its start, one that keeps the length keeps it, and one at its seam loses it and says so', async () => {
+    const edit = async (s, e, button) => {
+      await page.evaluate(([from, to]) => window.AudioEditor.select(from, to), [s, e]);
+      await page.evaluate((id) => document.getElementById(id).click(), button);
+      return until(/ done/);
+    };
+    assert.equal(await edit(1000, 2000, 'btn-delete'), 'Delete done');
+    assert.deepEqual((await doc()).loop, { start: BAR - 1000 });
+    assert.equal(await edit(0, 0, 'btn-swap'), 'Swap left and right done');
+    assert.deepEqual((await doc()).loop, { start: BAR - 1000 });
+    assert.equal(await edit(BAR - 1500, BAR - 500, 'btn-delete'), 'Delete done. It changed where the loop meets itself, so the sound has no loop points now');
+    assert.deepEqual([(await doc()).loop, await readout(), await bar()], [null, 'none', [false, false]]);
+    for (let i = 0; i < 3; i++) await page.evaluate(() => window.AudioEditor.undo());
+    assert.deepEqual([(await doc()).loop, await readout()], [{ start: BAR }, 'from 0:00.600 to the end']);
+    // The last sample is the seam too.
+    await edit(3 * BAR - 10, 3 * BAR, 'btn-delete');
+    assert.equal((await doc()).loop, null);
+    await page.evaluate(() => window.AudioEditor.undo());
+  });
+
+  await t.test('Make seamless loop on a selection that goes to the end gives an intro and a loop, and on all of the sound a loop', async () => {
+    await page.fill('#loop-seconds', '0.05');
+    await page.evaluate((at) => window.AudioEditor.select(at, window.AudioEditor.state.doc.chs[0].length), BAR);
+    await page.click('#btn-seamless');
+    await until(/^Seamless loop done$/);
+    assert.deepEqual((await doc()).loop, { start: BAR });
+    await page.evaluate(() => window.AudioEditor.undo());
+    await page.evaluate(() => window.AudioEditor.select(0, 0));
+    await page.click('#btn-seamless');
+    await until(/^Seamless loop done$/);
+    assert.deepEqual((await doc()).loop, { start: 0 });
+    await page.evaluate(() => window.AudioEditor.undo());
+    assert.deepEqual((await doc()).loop, { start: BAR });
+  });
+
+  await t.test('Export WAV writes the loop points as Godot and Redot read them, and an MP3 says the offset to type in', async () => {
+    const wav = path.join(work, 'tune.wav'), mp3 = path.join(work, 'tune.mp3');
+    await page.evaluate(() => window.AudioEditor.select(0, 0));
+    await answerDialogs(app, { file: wav });
+    await page.click('#btn-export-wav');
+    assert.match(await until(/^Exported /), /^Exported .*tune\.wav \(\d+ kB\)$/);
+    const bytes = fs.readFileSync(wav), { v, out } = chunksOf(bytes), length = 3 * BAR, channels = 2;
+    assert.ok(out.smpl, Object.keys(out).join());
+    assert.equal(out.data.size, (length + 1) * channels * 2, 'one sample more, a copy of the loop\'s first');
+    assert.deepEqual([v.getUint32(out.smpl.at + 28, true), v.getUint32(out.smpl.at + 44, true), v.getUint32(out.smpl.at + 48, true)], [1, BAR, length]);
+    for (let c = 0; c < channels; c++) assert.equal(v.getInt16(out.data.at + (length * channels + c) * 2, true), v.getInt16(out.data.at + (BAR * channels + c) * 2, true));
+    const built = await page.evaluate(async () => (await window.AudioEditor.build('wav').arrayBuffer()).byteLength);
+    assert.equal(built, bytes.length, 'build() makes what Export writes');
+    await answerDialogs(app, { file: mp3 });
+    await page.click('#btn-export-mp3');
+    assert.match(await until(/^Exported .*mp3/), /^Exported .*tune\.mp3 \(\d+ kB\)\. Loop offset for Godot: 0\.600 s$/);
+    // Of the selection there are none.
+    await page.evaluate(() => window.AudioEditor.select(100, 200));
+    await page.selectOption('#export-what', 'selection');
+    await answerDialogs(app, { file: path.join(work, 'part.wav') });
+    await page.click('#btn-export-wav');
+    await until(/^Exported .*part\.wav/);
+    assert.equal(chunksOf(fs.readFileSync(path.join(work, 'part.wav'))).out.smpl, undefined);
+    await page.selectOption('#export-what', 'sound');
+  });
+
+  await t.test('a copy has the same loop points, and a project keeps them, in project.json and not in its own WAV', async () => {
+    await page.evaluate(() => window.AudioEditor.select(0, 0));
+    await page.click('#btn-duplicate');
+    assert.deepEqual((await doc()).loop, { start: BAR });
+    const name = (await doc()).name;
+    await page.keyboard.press('Control+S');
+    await page.waitForSelector('dialog.kajiba-dialog form:not([hidden]) input');
+    await page.type('dialog.kajiba-dialog form input', 'Loops');
+    await page.press('dialog.kajiba-dialog form input', 'Enter');
+    await until(/^Saved the project/);
+    const folder = path.join(projects, 'Loops', 'audio'), saved = JSON.parse(fs.readFileSync(path.join(folder, 'project.json'), 'utf8'));
+    const entry = saved.sounds.find((s) => s.name === name);
+    assert.deepEqual([saved.version, entry.loop], [2, { start: BAR }]);
+    assert.equal(chunksOf(fs.readFileSync(path.join(folder, entry.edit.name))).out.smpl, undefined, 'the project\'s own WAV is the sound as it is');
+    await open('Loops');
+    const opened = await page.evaluate((n) => window.AudioEditor.state.work.sounds.filter((s) => s.name === n).map((s) => s.doc.loop), name);
+    assert.deepEqual(opened, [{ start: BAR }]);
+  });
+
+  await t.test('Export of every sound as MP3 says each one\'s loop offset, a missing sound keeps its loop points, and a source has none', async () => {
+    const folder = path.join(projects, 'Loops', 'audio'), json = () => JSON.parse(fs.readFileSync(path.join(folder, 'project.json'), 'utf8'));
+    await page.selectOption('#export-what', 'all');
+    await page.click('#btn-export-mp3');
+    const said = await until(/^Exported \d+ sounds as MP3/);
+    await page.selectOption('#export-what', 'sound');
+    const looped = json().sounds.filter((s) => s.loop);
+    assert.equal(looped.length, 2, 'the rendered sound and its copy');
+    assert.match(said, /\. Loop offset for Godot: [^,]+\.mp3 0\.600 s, [^,]+\.mp3 0\.600 s\.$/);
+    // Its WAV gone, the project keeps what it said about the sound when it is saved again.
+    const gone = looped[1], away = path.join(work, 'away.wav');
+    fs.renameSync(path.join(folder, gone.edit.name), away);
+    await open('Loops');
+    await page.keyboard.press('Control+S');
+    await until(/^Saved the project Loops/);
+    assert.deepEqual(json().sounds.find((s) => s.id === gone.id).loop, { start: BAR });
+    fs.renameSync(away, path.join(folder, gone.edit.name));
+    // A sound opened from a file gets loop points from Make seamless loop; with its own WAV gone, its source is opened, without them.
+    await answerDialogs(app, { paths: [path.join(work, 'tune.wav')] });
+    await page.keyboard.press('Control+O');
+    await until(/^Opened tune\.wav/);
+    await page.evaluate(() => window.AudioEditor.select(0, 0));
+    await page.click('#btn-seamless');
+    await until(/^Seamless loop done$/);
+    assert.deepEqual((await doc()).loop, { start: 0 });
+    await page.keyboard.press('Control+S');
+    await until(/^Saved the project Loops/);
+    const tune = json().sounds.find((s) => s.name === 'tune.wav');
+    assert.deepEqual([tune.loop, !!tune.source], [{ start: 0 }, true]);
+    fs.rmSync(path.join(folder, tune.edit.name));
+    await open('Loops');
+    assert.match(await status(), /the edited sound .+ is missing, so the source tune\.wav was opened instead/);
+    const opened = await page.evaluate(() => window.AudioEditor.state.work.sounds.filter((s) => s.name === 'tune.wav').map((s) => s.doc && s.doc.loop));
+    assert.deepEqual(opened, [null]);
+  });
+
+  await t.test('no page reported an error', () => {
+    assert.deepEqual(errors, []);
+  });
+});

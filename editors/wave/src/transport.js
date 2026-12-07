@@ -62,7 +62,7 @@
     const whole = !loop && song.order.length > 0, order = whole ? song.order : [at.pattern];
     const lengths = new Map(song.patterns.map((p) => [p.id, patternTicks(song, p)])), lengthOf = (id) => lengths.get(id);
     const before = whole && at.place !== null ? startOf(order, lengthOf, at.place) : 0;
-    const round = whole && song.loopFrom !== null ? [startOf(order, lengthOf, song.loopFrom), startOf(order, lengthOf, order.length)] : null;
+    const round = song.loopFrom !== null ? [startOf(order, lengthOf, song.loopFrom), startOf(order, lengthOf, order.length)] : null;
     return { whole, order, lengths, loop: loop ? [0, lengths.get(at.pattern)] : round, from: whole && at.place === null ? 0 : before + at.tick };
   }
 

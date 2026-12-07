@@ -174,8 +174,10 @@
   // A sound's own loop points (`doc.loop`, docs/wave-loop.md): { start }, where it goes round from there to the sound's end,
   // or null. They were made to fit, the end ringing into the start (Render with Loop, Make seamless loop), so a change to
   // the loop's first or last sample, or after its end, breaks the seam, and they are lost; so does a part turned round that
-  // has either in it. A change before the loop moves its start, one inside it leaves it where it is. Gives { loop, lost }.
-  function loopAfter(loop, changes, size) {
+  // has either in it. A change before the loop moves its start, one inside it leaves it where it is. An edit whose changes do
+  // not make the sound as long as it became (`length`: a tail rung out past the end, a sound mixed in past it) changed its end,
+  // and they are lost too. Gives { loop, lost }.
+  function loopAfter(loop, changes, size, length) {
     if (!loop) return { loop: null, lost: false };
     let { start } = loop, n = size;
     for (const change of changes) {
@@ -186,7 +188,7 @@
       if (to <= start) start += grows;
       n += grows;
     }
-    return { loop: { start }, lost: false };
+    return n === length ? { loop: { start }, lost: false } : { loop: null, lost: true };
   }
 
   // What the tools in Edit do to a part of a sound that became another: `length` is how long it is now.

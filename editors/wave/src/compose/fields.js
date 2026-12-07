@@ -228,6 +228,12 @@
     set('btn-order-remove', at().place !== null);
     set('btn-order-earlier', at().place > 0);
     set('btn-order-later', at().place !== null && at().place < order.length - 1);
+    // Pressed when the chosen place is the one the song goes round from: a click then takes it away (docs/wave-loop.md).
+    const loops = at().place !== null && at().place === song().loopFrom;
+    set('btn-order-loop', at().place !== null);
+    App.press($('btn-order-loop'), loops);
+    titled($('btn-order-loop'), loops ? 'The song goes round from the chosen place: after its last place it plays again from here, as a game plays it. Click to play it straight through'
+      : 'Make the song go round from the chosen place, as a game plays it: what comes before is an intro, played once. Render with Loop then makes a sound with loop points');
     set('btn-record', true);
     $('btn-record').setAttribute('aria-pressed', String(App.isRecording()));
   }

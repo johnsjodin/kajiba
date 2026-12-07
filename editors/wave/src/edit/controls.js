@@ -130,9 +130,13 @@
       room('ro-selection', [selected(end, end, end)]);
       $('ro-length').textContent = fmtTime(end);
       $('ro-format').textContent = d.sr + ' Hz, ' + (d.chs.length === 1 ? 'mono' : d.chs.length === 2 ? 'stereo' : d.chs.length + ' ch');
+      // The loop points (docs/wave-loop.md): from where it goes round, to its end.
+      const loopWords = (at) => 'from ' + fmtTime(at) + ' to the end';
+      $('ro-loop').textContent = d.loop ? loopWords(d.loop.start) : 'none';
+      room('ro-loop', [loopWords(end)]);
     } else {
-      for (const id of ['ro-cursor', 'ro-selection', 'ro-length', 'ro-format']) $(id).textContent = '-';
-      for (const id of ['ro-cursor', 'ro-selection']) room(id, []);
+      for (const id of ['ro-cursor', 'ro-selection', 'ro-length', 'ro-format', 'ro-loop']) $(id).textContent = '-';
+      for (const id of ['ro-cursor', 'ro-selection', 'ro-loop']) room(id, []);
     }
     showLoudness(state.doc);
     App.syncLengthInputs('refresh');

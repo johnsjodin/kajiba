@@ -116,11 +116,11 @@
   // `source` is where it came from (state.source); `opened` says it is a file as it is on disk, which counts
   // as saved (a generated sound does not). One with `tab` false (the recordings of a preset, what Wave makes for the song)
   // is never shown, and has to be registered in `work.brought` (sounds.js).
-  function setDoc(chs, sr, name, { source = null, opened = false, show = true, tab = true } = {}) {
+  function setDoc(chs, sr, name, { source = null, opened = false, show = true, tab = true, loop = null } = {}) {
     const { work } = state;
     const refusal = WaveSounds.refusal(work, 1, WaveSounds.bytesOf(chs));
     if (refusal) throw new Error(refusal);
-    const doc = { sr, chs };
+    const doc = { sr, chs, loop };
     const sound = WaveSounds.sound({
       id: work.nextId++, name: WaveSounds.freeName(name, work.sounds.map((s) => s.name)), doc, source, savedDoc: opened ? doc : null, tab, cameDoc: tab ? null : doc, limit: UNDO_LIMIT,
     });
@@ -194,14 +194,17 @@
         if (longer && !WaveSounds.hasRoom(others, res.chs)) throw new Error(WaveSounds.NO_ROOM);
         state.history = History.push(state.history, before);
         workChanged();
-        state.doc = { sr: state.doc.sr, chs: res.chs };
+        // The loop points follow the edit, or are lost with their seam (docs/wave-loop.md); an edit may also give new ones.
+        const { loop, lost } = 'loop' in res ? { loop: res.loop, lost: false } : WavePoints.loopAfter(state.doc.loop, res.moves || [], len(), res.chs[0].length);
+        state.doc = { sr: state.doc.sr, chs: res.chs, loop };
         if (res.moves && res.moves.length) links.add(before.doc, state.doc, WavePoints.link(state.work.shown.id, res.moves, before.doc.chs[0].length));
         soundChanged(before.doc);
         keepUndoInBudget();
         Object.assign(state, Sel.afterEdit(place(), res, len()));
         App.forgetBuffer();
         App.setView(View.afterChange(state.view, showsAll, len(), App.width()));
-        setStatus(label + ' done'); // the milliseconds meant nothing to the user (UX review 2026-11-22)
+        // (The milliseconds meant nothing to the user: UX review 2026-11-22.)
+        setStatus(label + ' done' + (lost ? '. It changed where the loop meets itself, so the sound has no loop points now' : ''));
         return true;
       } catch (err) {
         if (err.name === 'AbortError') setStatus(label + ' cancelled. Nothing was changed.');
@@ -233,12 +236,15 @@
   // Apply fn to the selection (or the whole file) and keep the result selected. `moves` says how the places in
   // it move, from where it was and how long it is now: evenly, when it is left out.
   // (fn may give a promise, as edit's may. The range is the one there was when it began.)
-  function editRange(label, fn, moves = WavePoints.stretched) {
+  // `loops`, when given, says from the range and the sound's length the loop points the edit makes, or null: then the ones it
+  // had follow the edit.
+  function editRange(label, fn, moves = WavePoints.stretched, loops = () => null) {
     return edit(label, async () => {
       const { s, e } = range(), { doc, sel } = state;
       const seg = await fn(DSP.crop(doc.chs, s, e));
       const chs = DSP.replaceRange(doc.chs, s, e, seg);
-      return { chs, sel: sel ? { s, e: s + seg[0].length } : null, moves: moves(s, e, seg[0].length) };
+      const out = { chs, sel: sel ? { s, e: s + seg[0].length } : null, moves: moves(s, e, seg[0].length) }, loop = loops(s, e, doc.chs[0].length);
+      return loop ? { ...out, loop } : out;
     });
   }
 

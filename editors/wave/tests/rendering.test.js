@@ -31,7 +31,7 @@ test('what is out of date is told before it is rendered', () => {
 
 test('one mix is the song as it is, and the tracks on their own are those that are heard', () => {
   const song = threeTracks(), [one, two, kit] = song.tracks;
-  assert.deepEqual(Rendering.jobsOf(song, 'Tune', {}), [{ name: 'Tune', song, order: [2] }]);
+  assert.deepEqual(Rendering.jobsOf(song, 'Tune', {}), [{ name: 'Tune', song, order: [2], loopFrom: 0 }]);
   assert.equal(Rendering.jobsOf(song, 'Tune', {})[0].song, song);
   const names = (s) => Rendering.jobsOf(s, 'Tune', { each: true, pattern: 2 }).map(({ name }) => name);
   assert.deepEqual(names(song), ['Tune - Synth', 'Tune - Synth 2', 'Tune - Drums']);
@@ -41,6 +41,19 @@ test('one mix is the song as it is, and the tracks on their own are those that a
   for (const job of Rendering.jobsOf(mixed(two.id, { solo: true }), '', { each: true })) assert.deepEqual(job.song.tracks.map(({ id, mix }) => [id, mix.mute, mix.solo]), [[two.id, false, false]]);
   assert.deepEqual([Rendering.lengthOf(song, null), Rendering.lengthOf({ ...song, order: [2, 2] }, null), Rendering.lengthOf(song, 2), Rendering.lengthOf({ ...song, order: [] }, null)], [88200, 176400, 88200, 0]);
   assert.deepEqual([Rendering.bytesOf(song, {}), Rendering.bytesOf(song, { each: true, pattern: 2 })], [88200 * 8, 3 * 88200 * 8]);
+});
+
+// docs/wave-loop.md: Render with Loop goes round from the place the song goes round from, and a pattern from its start.
+test('a rendered loop goes round from where the place the song goes round from starts, and keeps where that is', () => {
+  const song = Song.setLoopFrom({ ...threeTracks(), order: [2, 2, 2] }, 2), bar = 4 * 960;
+  assert.deepEqual(Rendering.jobsOf(song, '', {}).map(({ loopFrom }) => loopFrom), [2 * bar]);
+  assert.deepEqual(Rendering.jobsOf(song, '', { each: true }).map(({ loopFrom }) => loopFrom), [2 * bar, 2 * bar, 2 * bar]);
+  assert.deepEqual(Rendering.jobsOf(song, '', { pattern: 2 }).map(({ loopFrom }) => loopFrom), [0]);
+  assert.deepEqual(Rendering.jobsOf(Song.setLoopFrom(song, null), '', {}).map(({ loopFrom }) => loopFrom), [0]);
+  const parts = Rendering.together(Rendering.jobsOf(song, '', { each: true }).map((job) => render(job.song, { order: job.order, end: 'loop', loopFrom: job.loopFrom })));
+  const intro = Math.round(2 * bar * (44100 * 60) / (song.tempo * 960));
+  assert.deepEqual(parts.map(({ loopStart }) => loopStart), [intro, intro, intro]);
+  assert.equal(Rendering.together([{ left: new Float32Array(3), right: new Float32Array(3) }])[0].loopStart, undefined, 'one that rings out has none');
 });
 
 test('the tracks on their own are together what the mix is without Master, when nothing on the returns works on all of it', () => {

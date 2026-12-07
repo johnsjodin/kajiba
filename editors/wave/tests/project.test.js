@@ -123,6 +123,9 @@ test('what exporting every sound says', () => {
     'Exported 3 sounds as WAV in the project A. 1 name was taken, so it got a number. 2 sounds have no files and were left out.');
   assert.equal(P.exportedText({ count: 4, kind: 'mp3', where: 'D:\\x', numbered: 4, left: 1 }),
     'Exported 4 sounds as MP3 in D:\\x. 4 names were taken, so they got a number. 1 sound has no files and was left out.');
+  // An Ogg Vorbis or an MP3 cannot carry loop points, so the offset to type into Godot is said for each (docs/wave-loop.md).
+  assert.equal(P.exportedText({ count: 2, kind: 'ogg', where: 'C:\\game', offsets: ['Song.ogg 0.600 s', 'Song_2.ogg 0.000 s'] }),
+    'Exported 2 sounds as OGG in C:\\game. Loop offset for Godot: Song.ogg 0.600 s, Song_2.ogg 0.000 s.');
 });
 
 test('the project\'s own WAV: its old name again, else the first free one', () => {
@@ -219,7 +222,7 @@ test('project.json: what is written, and what is read back', () => {
   const sounds = [one(3, { source: { ...aPrint('click.wav', 7), copied: true } }), one(8)];
   const data = JSON.parse(JSON.stringify(P.record({ nextId: 12, shown: 8, sounds })));
   assert.deepEqual(data, { app: 'wave', version: 2, nextId: 12, shown: 8, song: null, sounds: [one(3, { source: aPrint('click.wav', 7) }), one(8)] });
-  assert.deepEqual(P.read(data), { nextId: 12, shown: 8, song: null, sounds: data.sounds.map((s) => ({ ...s, tab: true })) });
+  assert.deepEqual(P.read(data), { nextId: 12, shown: 8, song: null, sounds: data.sounds.map((s) => ({ ...s, tab: true, loop: null })) });
   const song = aPrint('song-2.json', 90);
   assert.deepEqual(P.read(JSON.parse(JSON.stringify(P.record({ nextId: 5, shown: null, song: { ...song, extra: 1 }, sounds: [] })))).song, song);
   const { song: none, ...before } = data; // one saved before there were songs
@@ -240,9 +243,21 @@ test('project.json says which sounds have no tab, and the one shown has one', ()
   for (const odd of [0, null, 'false', true]) assert.equal(P.read({ ...data, sounds: [{ ...data.sounds[0], tab: odd }] }).sounds[0].tab, true, 'only false is no tab: ' + odd);
 });
 
+// docs/wave-loop.md: a sound's loop points are saved with it, and only when it has them, so an older Wave still opens the project.
+test('project.json keeps a sound\'s loop points, and one that is not loop points is read as none', () => {
+  const sounds = [one(3, { loop: { start: 100, more: 1 } }), one(8, { loop: null }), one(9, { loop: { start: 0 } })];
+  const data = JSON.parse(JSON.stringify(P.record({ nextId: 12, shown: 8, sounds })));
+  assert.equal(data.version, 2, 'not a newer project');
+  assert.deepEqual(data.sounds.map((s) => s.loop), [{ start: 100 }, undefined, { start: 0 }]);
+  assert.deepEqual(P.read(data).sounds.map((s) => s.loop), [{ start: 100 }, null, { start: 0 }]);
+  for (const bad of [5, 'x', {}, { start: -1 }, { start: 1.5 }, { start: '100' }, [100]]) assert.equal(P.read({ ...data, sounds: [{ ...data.sounds[0], loop: bad }] }).sounds[0].loop, null, JSON.stringify(bad));
+  // Opened, they are the sound's when it is long enough for them: a WAV changed since may not be.
+  assert.deepEqual([P.loopIn({ start: 99 }, 100), P.loopIn({ start: 100 }, 100), P.loopIn(null, 100)], [{ start: 99 }, null, null]);
+});
+
 test('a project of version 1 is read as a list with its one sound', () => {
   const { id, ...old } = one(1, { source: aPrint('click.wav', 7) });
-  assert.deepEqual(P.read({ app: 'wave', version: 1, ...old }), { nextId: 2, shown: 1, song: null, sounds: [{ id, ...old, tab: true }] });
+  assert.deepEqual(P.read({ app: 'wave', version: 1, ...old }), { nextId: 2, shown: 1, song: null, sounds: [{ id, ...old, tab: true, loop: null }] });
   assert.equal(P.read({ app: 'wave', version: 1, edit: aPrint('x-project.wav') }).sounds[0].name, 'x-project.wav');
 });
 

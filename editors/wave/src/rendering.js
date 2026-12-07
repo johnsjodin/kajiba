@@ -5,7 +5,7 @@
 
   const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
   const { patternOf, patternTicks, fewNames, silent } = need('WaveSong', './song.js');
-  const { samplesPerTick } = need('WaveTransport', './transport.js');
+  const { samplesPerTick, startOf } = need('WaveTransport', './transport.js');
   const { EFFECTS, RETURNS } = need('WaveEffects', './effects.js');
 
   const RATE = 44100;
@@ -25,11 +25,13 @@
     master: PLAIN(song),
   });
 
-  // What is rendered: [{ name, song, order }]. With `each` there is one for each track that is heard, and otherwise one in all.
-  // It is the whole song, or the pattern with the id `pattern`.
+  // What is rendered: [{ name, song, order, loopFrom }]. With `each` there is one for each track that is heard, and otherwise one
+  // in all. It is the whole song, or the pattern with the id `pattern`. With Loop it goes round from `loopFrom` (ticks): where
+  // the place the song goes round from starts, when it is the whole song and has one (docs/wave-loop.md), or else from its start.
   function jobsOf(song, name, { pattern = null, each = false }) {
     const order = pattern === null ? song.order : [pattern];
-    return each ? heard(song).map((track) => ({ name: name + ' - ' + track.name, song: alone(song, track.id), order })) : [{ name, song, order }];
+    const loopFrom = pattern === null && song.loopFrom !== null ? startOf(order, (id) => patternTicks(song, patternOf(song, id)), song.loopFrom) : 0;
+    return each ? heard(song).map((track) => ({ name: name + ' - ' + track.name, song: alone(song, track.id), order, loopFrom })) : [{ name, song, order, loopFrom }];
   }
 
   // How long it is before it rings out (samples).
@@ -48,8 +50,8 @@
     return over.length ? fewNames(over) + (one ? ' is' : ' are') + ' above full level, which a file cuts off. Normalize ' + (one ? 'it' : 'them') + ' in Edit before you export ' + (one ? 'it' : 'them') : '';
   }
 
-  // Sounds ({ left, right }) as long as the longest of them, with silence after the others: then they fit together. The
-  // list is emptied as they are made, so that there are never two of them all.
+  // Sounds ({ left, right, loopStart }) as long as the longest of them, with silence after the others: then they fit together.
+  // The list is emptied as they are made, so that there are never two of them all.
   function together(sounds) {
     const length = longest(sounds);
     const grown = (from) => {
@@ -60,8 +62,8 @@
     };
     const out = [];
     while (sounds.length) {
-      const { left, right } = sounds.shift();
-      out.push({ left: grown(left), right: grown(right) });
+      const { left, right, loopStart } = sounds.shift();
+      out.push({ left: grown(left), right: grown(right), loopStart });
     }
     return out;
   }
