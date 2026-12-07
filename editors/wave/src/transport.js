@@ -56,13 +56,14 @@
 
   // What Play plays from where one is (`at`, compose.js): { whole, order, lengths (of the patterns, by their
   // id), loop, from }. With `loop` the chosen pattern goes round and round. Otherwise the song plays from
-  // the chosen place, or from its start when the chosen pattern is not in it. With nothing in the song, the
-  // pattern plays once.
+  // the chosen place, or from its start when the chosen pattern is not in it, and goes round from its `loopFrom`
+  // as a game plays it (John, 2026-12-06: "Ja, som spelet"). With nothing in the song, the pattern plays once.
   function planOf(song, at, loop) {
     const whole = !loop && song.order.length > 0, order = whole ? song.order : [at.pattern];
-    const lengths = new Map(song.patterns.map((p) => [p.id, patternTicks(song, p)]));
-    const before = whole && at.place !== null ? startOf(order, (id) => lengths.get(id), at.place) : 0;
-    return { whole, order, lengths, loop: loop ? [0, lengths.get(at.pattern)] : null, from: whole && at.place === null ? 0 : before + at.tick };
+    const lengths = new Map(song.patterns.map((p) => [p.id, patternTicks(song, p)])), lengthOf = (id) => lengths.get(id);
+    const before = whole && at.place !== null ? startOf(order, lengthOf, at.place) : 0;
+    const round = whole && song.loopFrom !== null ? [startOf(order, lengthOf, song.loopFrom), startOf(order, lengthOf, order.length)] : null;
+    return { whole, order, lengths, loop: loop ? [0, lengths.get(at.pattern)] : round, from: whole && at.place === null ? 0 : before + at.tick };
   }
 
   // ---- recording

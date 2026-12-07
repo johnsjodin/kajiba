@@ -130,7 +130,7 @@
 
   const isPlaying = () => !!now;
   // Whether the chosen pattern is going round and round, so that it can be recorded into at once.
-  const isLooping = () => !!now && !!now.loop;
+  const isLooping = () => !!now && !now.whole && !!now.loop; // (a song that goes round from a place is not one pattern)
 
   // Where one is has been changed by hand, from `before`: what plays goes there too.
   function playFrom(before) {

@@ -25,7 +25,9 @@
   // plays, [{ id, sr, chs }]. Throws when they or the song are too long to be kept in memory, before it
   // takes any.
   // With `from` (a tick, as it is written) it is only from a note there to the last that is heard, and rings out.
-  function render(song, { order = song.order, rate = 44100, end = 'ring', from = null, sounds = [], progress = () => {} } = {}) {
+  // A loop with `loopFrom` (a tick, where a place in the order starts) has an intro, played once, and goes round from there: it gives
+  // { left, right, loopStart }, the sample where the part that goes round starts (0 without an intro).
+  function render(song, { order = song.order, rate = 44100, end = 'ring', from = null, loopFrom = 0, sounds = [], progress = () => {} } = {}) {
     const score = scoreOf(song, order);
     const engine = new Engine(rate);
     if (soundsWithRoom(sounds).length < sounds.length) throw new Error(NO_ROOM);
@@ -35,7 +37,7 @@
     if (!(needed(length, rate) <= MOST.samples)) throw new Error('The song is too long to hold in memory.');
     if (length === 0) return { left: new Float32Array(0), right: new Float32Array(0) };
     for (const sound of sounds) engine.setSound(sound.id, prepare(sound));
-    if (end === 'loop') return renderLoop(engine, score, length, progress);
+    if (end === 'loop') return renderLoop(engine, score, length, progress, Math.max(0, Math.min(score.length, swung(loopFrom, song.swing))));
     return renderRing(engine, length, rate, progress, from === null ? null : Math.round(swung(from, song.swing) * engine.perTick));
   }
 
@@ -52,23 +54,26 @@
     }
   }
 
-  // Two turns, of which the second is kept: its start has the end of the first one ringing in it.
-  function renderLoop(engine, score, length, progress) {
-    const second = Math.round(2 * score.length * engine.perTick) - length, late = engine.latency;
-    const left = new Float32Array(second), right = new Float32Array(second);
-    const blocks = Math.ceil((length + second + late) / BLOCK);
-    engine.play(0, [0, score.length]);
+  // The intro (to `first`, a tick) once, and then what goes round, two turns, of which the second is kept after the intro: its start
+  // has the end of the first turn ringing in it. (So the first time the intro goes over into it, it is that end that rings there, not
+  // the intro's: a file has one start of its loop.)
+  function renderLoop(engine, score, length, progress, first) {
+    const intro = Math.round(first * engine.perTick), late = engine.latency;
+    const second = Math.round((2 * score.length - first) * engine.perTick) - length, all = length + second;
+    const left = new Float32Array(intro + second), right = new Float32Array(intro + second);
+    const blocks = Math.ceil((all + late) / BLOCK);
+    engine.play(0, [first, score.length]);
     run(engine, blocks, (L, R, place) => {
       for (let i = 0; i < BLOCK; i++) {
-        const at = place + i - length - late;
-        if (at >= 0 && at < second) {
-          left[at] = L[i];
-          right[at] = R[i];
+        const at = place + i - late, to = at < intro ? at : at >= length ? intro + at - length : -1; // (the first turn is not kept)
+        if (to >= 0 && to < left.length) {
+          left[to] = L[i];
+          right[to] = R[i];
         }
       }
-      if ((place / BLOCK) % CHUNK === 0) progress(place / (length + second));
+      if ((place / BLOCK) % CHUNK === 0) progress(place / all);
     });
-    return { left, right };
+    return { left, right, loopStart: intro };
   }
 
   // `first` is the sample to begin at, or null for all of it. Such a part may be turned up afterwards, so it has rung out

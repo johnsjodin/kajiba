@@ -171,6 +171,24 @@
     return { name, x: Math.abs(at - x) <= near ? at : x };
   }
 
+  // A sound's own loop points (`doc.loop`, docs/wave-loop.md): { start }, where it goes round from there to the sound's end,
+  // or null. They were made to fit, the end ringing into the start (Render with Loop, Make seamless loop), so a change to
+  // the loop's first or last sample, or after its end, breaks the seam, and they are lost; so does a part turned round that
+  // has either in it. A change before the loop moves its start, one inside it leaves it where it is. Gives { loop, lost }.
+  function loopAfter(loop, changes, size) {
+    if (!loop) return { loop: null, lost: false };
+    let { start } = loop, n = size;
+    for (const change of changes) {
+      const { from, to } = change, has = (at) => from <= at && at < to;
+      if (has(start) || has(n - 1) || from >= n) return { loop: null, lost: true };
+      if (change.reversed) continue;
+      const grows = change.length - (to - from);
+      if (to <= start) start += grows;
+      n += grows;
+    }
+    return { loop: { start }, lost: false };
+  }
+
   // What the tools in Edit do to a part of a sound that became another: `length` is how long it is now.
   const stretched = (from, to, length) => (length === to - from ? [] : [{ from, to, length }]);
   const removed = (from, to) => (to > from ? [{ from, to, length: 0 }] : []);
@@ -179,7 +197,7 @@
   // Only a part is kept, of a sound (or of a part from `first` to `last`).
   const kept = (from, to, first, last) => [...removed(to, last), ...removed(first, from)];
 
-  const api = { follow, link, links, placesOf, setPlace, taken, stretched, removed, added, reversed, kept };
+  const api = { follow, link, links, placesOf, setPlace, taken, loopAfter, stretched, removed, added, reversed, kept };
   root.WavePoints = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

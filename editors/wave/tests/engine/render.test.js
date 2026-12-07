@@ -75,6 +75,36 @@ test('a loop is as long as the song and repeats without a seam, with its end rin
   assert.ok(Math.abs(dB(rms(left) / rms(once, 0, length))) < 3);
 });
 
+// docs/wave-loop.md: an intro played once, and the rest made to go round, as a game plays it from the file's loop points. (No
+// reverb: it sways by itself, and two turns of it are not the same. Kajiba's docs/session-log/2026-12-07.md.)
+test('a loop with an intro: the intro as it is played, then the part that goes round, with its end ringing in its start', () => {
+  const s = song([track(1, { synth: { volumeEnvelope: { attack: 0.02, decay: 0.1, sustain: 1, release: 0.3 } } })], { 1: [[0, 0.5, A3], [2, 1, 64]] }, { tempo: 133.7 });
+  // What goes round begins with a beat where nothing is played: there, only the end can be heard. Its last note is held to the end.
+  s.patterns.push({ id: 2, bars: 1, notes: { 1: [{ start: 960, length: 960, key: 69, strength: 1 }, { start: 3 * 960, length: 960, key: 72, strength: 1 }] }, hits: {} });
+  const order = [1, 2, 2], bar = 4 * 960, perTick = (RATE * 60) / (133.7 * 960);
+  const { left, right, loopStart } = render(s, { order, end: 'loop', loopFrom: bar });
+  const intro = Math.round(bar * perTick), turn = Math.round(5 * bar * perTick) - Math.round(3 * bar * perTick);
+  assert.equal(loopStart, intro);
+  assert.equal(left.length, intro + turn);
+  assert.equal(right.length, left.length);
+  // The intro is what is played from the start, to the last bit.
+  const played = render(s, { order }).left;
+  assert.deepEqual(left.subarray(0, intro), played.subarray(0, intro));
+  // What goes round is the second turn: its start has the end of the first ringing in it, and round and round it has no seam.
+  const loop = left.subarray(intro), plain = render(s, { order: [2, 2] }).left;
+  assert.equal(peak(plain.subarray(0, 4000)), 0);
+  assert.ok(rms(loop, 0, 4000) > 0.01, 'the end rings in the start');
+  const twice = new Float32Array(loop.length * 2);
+  twice.set(loop);
+  twice.set(loop, loop.length);
+  assert.ok(jump(twice, loop.length - 200, loop.length + 200) < jump(loop) * 1.01);
+  // From the start it is the loop it always was.
+  const whole = render(s, { order, end: 'loop' });
+  assert.equal(whole.loopStart, 0);
+  assert.deepEqual(render(s, { order, end: 'loop', loopFrom: 0 }).left, whole.left);
+  assert.equal(whole.left.length, Math.round(6 * bar * perTick) - Math.round(3 * bar * perTick));
+});
+
 test('only the patterns it is given, an empty song, and how far it has got', () => {
   const s = song([track(1)], { 1: [[0, 1, A3]] });
   s.patterns.push({ id: 2, bars: 1, notes: {}, hits: {} });

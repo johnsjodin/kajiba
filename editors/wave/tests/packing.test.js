@@ -529,9 +529,9 @@ test('what is inside something that is inside is never left without it', () => {
 
 test('an older Wave does not open a song with originals in it, and what would be lost is never saved', () => {
   const { song, one } = example(), sounds = new Map(), whole = Packing.merge(song, [one]), { song: made } = fill(whole.song, whole.id, sounds);
-  assert.deepEqual([Song.fileOf(song).version, Song.fileOf(made).version, Song.VERSION], [1, 2, 2]);
-  for (const version of [1, 2]) assert.deepEqual(Song.read(JSON.parse(JSON.stringify({ ...made, version }))), made);
-  assert.throws(() => Song.read({ ...made, version: 3 }), /newer version of Wave/);
+  assert.deepEqual([Song.fileOf(song).version, Song.fileOf(made).version, Song.VERSION], [1, 2, 3]); // 3: a place it goes round from (loop.test.js)
+  for (const version of [1, 2, 3]) assert.deepEqual(Song.read(JSON.parse(JSON.stringify({ ...made, version }))), made);
+  assert.throws(() => Song.read({ ...made, version: 4 }), /newer version of Wave/);
   assert.ok(Song.keeps(made, saved(made)) && Song.keeps(song, saved(song)));
   assert.ok(!Song.keeps(made, { ...made, hidden: [] }) && !Song.keeps(made, { ...made, patterns: made.patterns.map((p) => ({ ...p, automation: {} })) }));
   const less = { ...made, tracks: made.tracks.map((track) => (track.packed ? { ...track, packed: { ...track.packed, made: track.packed.made.slice(1) } } : track)) };

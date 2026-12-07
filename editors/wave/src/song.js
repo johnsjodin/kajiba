@@ -16,7 +16,9 @@
   const WaveScale = need('WaveScale', './scale.js');
   const { counted, check, readAutomation, renamed, pruned } = need('WaveAutomation', './automation.js');
 
-  const FORMAT = 'kajiba-song', VERSION = 2; // of the file. 2 has what tracks were made from, which an older Wave would lose
+  // Of the file. 2 has what tracks were made from, which an older Wave would lose; 3 a place the song goes round from (`loopFrom`), which it
+  // would play without.
+  const FORMAT = 'kajiba-song', VERSION = 3;
   const ENGINE = 1; // the engine the song was made with: a change that can be heard gets a new number
   const RATE = 44100;
   const COLOURS = 8; // --track-0 and on (styles.css)
@@ -67,6 +69,7 @@
       hidden: [],
       patterns: [newPattern(2, 'Pattern', 4)],
       order: [2],
+      loopFrom: null,
       ...soundReturns({
         returns: {
           reverb: newStrip([{ id: 3, type: 'reverb', settings: { mix: 1, decay: 2.4 } }]),
@@ -209,7 +212,7 @@
   }
 
   // What is saved. A song that has nothing of what is new in a version can be opened by the one before.
-  const fileOf = (song) => ({ ...song, version: song.hidden.length ? VERSION : 1 });
+  const fileOf = (song) => ({ ...song, version: song.loopFrom !== null ? 3 : song.hidden.length ? 2 : 1 });
 
   // Whether a song that was read back from its file still has all of what its tracks were made from. (All of it may have new ids.)
   function keeps(song, back) {
@@ -264,12 +267,14 @@
       key: WaveScale.readKey(own(data, 'key')), scale: WaveScale.readScale(own(data, 'scale')),
       tracks, hidden,
       patterns: patterns.map((pattern) => readPattern(pattern, ids, both, count)),
-      order: [],
+      order: [], loopFrom: null,
       returns: sound.returns, master: sound.master,
     };
     const order = listOf(own(data, 'order'));
     if (order.length > MOST.order) throw new Error('The song is too long: more than ' + MOST.order + ' patterns.');
-    out.order = order.filter((id) => out.patterns.some((pattern) => pattern.id === id));
+    const places = order.map((_, place) => place).filter((place) => out.patterns.some((pattern) => pattern.id === order[place]));
+    out.order = places.map((place) => order[place]);
+    out.loopFrom = loopPlace(own(data, 'loopFrom'), places);
     // An id that has been used is never used again, also when what had it is gone.
     const strips = [...both, out.returns.reverb, out.returns.delay, out.master];
     const used = [...both, ...both.flatMap(padsOf), ...out.patterns, ...strips.flatMap((strip) => strip.effects)].map((thing) => thing.id);
@@ -444,21 +449,37 @@
   // Takes a pattern away, also from the song's order. The last one stays.
   function removePattern(song, id) {
     if (song.patterns.length < 2) return song;
-    return { ...song, patterns: song.patterns.filter((p) => p.id !== id), order: song.order.filter((one) => one !== id) };
+    const places = song.order.map((_, place) => place).filter((place) => song.order[place] !== id);
+    return { ...song, patterns: song.patterns.filter((p) => p.id !== id), order: places.map((place) => song.order[place]), loopFrom: loopPlace(song.loopFrom, places) };
   }
 
-  function setOrder(song, order) {
+  // Where the place the song goes round from (`loopFrom`, or null; docs/wave-loop.md) is in an order made from `places`, each the
+  // place it had before (-1: a new one). It goes with its place, and when that goes, so does it.
+  function loopPlace(loopFrom, places) {
+    const at = Number.isInteger(loopFrom) ? places.indexOf(loopFrom) : -1;
+    return at < 0 ? null : at;
+  }
+
+  // The song with another order. `places` says where each place in it was before (-1: it is new), and the place it goes round from
+  // goes with it. Without them it is a new order, which goes round from nowhere.
+  function setOrder(song, order, places = []) {
     if (order.length > MOST.order) throw new Error('A song can be ' + MOST.order + ' patterns long.');
-    return { ...song, order };
+    return { ...song, order, loopFrom: loopPlace(song.loopFrom, places) };
+  }
+
+  // The song going round from a place in its order, or from nowhere (null).
+  function setLoopFrom(song, place) {
+    if (place !== null && !(Number.isInteger(place) && place >= 0 && place < song.order.length)) throw new Error('There is no place ' + place + ' in the song.');
+    return { ...song, loopFrom: place };
   }
 
   // What has changed from one song (or null) to another: its sound, what is played (its notes and order), and
-  // its shape, by which a place in it is told: the patterns in its order, and how long they are. They
+  // its shape, by which a place in it is told: the patterns in its order, how long they are, and where it goes round from. They
   // share what did not change, so this is quick.
   // The tracks are played only as the score reads them (EngineScore.readOf), so a knob turned in one is not.
   const SOUND = ['tracks', 'returns', 'master', 'tempo', 'beatsPerBar', 'seed'];
-  const PLAYED = ['patterns', 'order', 'beatsPerBar', 'swing'];
-  const shapeOf = (song) => JSON.stringify([song.order, song.patterns.map((p) => [p.id, patternTicks(song, p)])]);
+  const PLAYED = ['patterns', 'order', 'loopFrom', 'beatsPerBar', 'swing'];
+  const shapeOf = (song) => JSON.stringify([song.order, song.loopFrom, song.patterns.map((p) => [p.id, patternTicks(song, p)])]);
   const readOtherwise = (from, to) => from !== to && (from.length !== to.length || from.some((track, i) => readOf(track) !== readOf(to[i])));
   function changes(from, to) {
     if (!from) return { sound: true, played: true, shape: true };
@@ -524,7 +545,7 @@
 
   const api = {
     FORMAT, VERSION, ENGINE, COLOURS, KINDS, LONGEST, LONGEST_NAME, MOST_HIDDEN, MOST_NOTES, nameWithKind, freeName, blank, read, fileOf, keeps, roomForNotes,
-    isSame, within, allWithin, everyTrack, withoutTracks, patternTicks, trackOf, patternOf, changeTrack, changePattern, addTrack, removeTrack, moveTrack, moved, isDrums, padsOf, roomForPads, newId, readInstrument, readEffects, newPad, changePads, changePad, addPad, removePad, movePad, addPattern, removePattern, movePattern, setOrder, notesOf, setNotes, changes, droppedAt, fewNames, silent, text,
+    isSame, within, allWithin, everyTrack, withoutTracks, patternTicks, trackOf, patternOf, changeTrack, changePattern, addTrack, removeTrack, moveTrack, moved, isDrums, padsOf, roomForPads, newId, readInstrument, readEffects, newPad, changePads, changePad, addPad, removePad, movePad, addPattern, removePattern, movePattern, setOrder, setLoopFrom, notesOf, setNotes, changes, droppedAt, fewNames, silent, text,
   };
   root.WaveSong = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
