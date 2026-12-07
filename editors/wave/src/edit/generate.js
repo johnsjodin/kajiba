@@ -75,18 +75,15 @@
   $('gen-mutate').addEventListener('click', () => makeGame('mutate'));
 
   // The arrows go between the nine as they stand, three to a row: Left and Right to the one before or after, Up and Down to the
-  // one above or below, Home and End to the first and the last. One that is grey (Mutate before a sound) is passed over. They
-  // only move the focus; Enter makes the sound (UX review 2026-12-07, M1).
+  // one above or below, Home and End to the first and the last that can be used (a grey one, Mutate before a sound, takes no
+  // focus). They only move the focus; Enter makes the sound, and no key here reaches the sound behind the menu (app.js). UX
+  // review 2026-12-07, M1.
   const COLUMNS = 3;
   const GRID_STEPS = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -COLUMNS, ArrowDown: COLUMNS };
   $('gen-game-part').addEventListener('keydown', (ev) => {
-    const all = [...$('gen-game-part').querySelectorAll('button')], here = all.indexOf(ev.target), step = GRID_STEPS[ev.key];
-    if (here < 0 || ev.ctrlKey || ev.altKey || ev.shiftKey || ev.metaKey || (!step && ev.key !== 'Home' && ev.key !== 'End')) return;
-    ev.preventDefault();
-    ev.stopPropagation();
-    const usable = all.filter((button) => !button.disabled), at = usable.indexOf(ev.target);
-    const to = ev.key === 'Home' ? usable[0] : ev.key === 'End' ? usable[usable.length - 1] : Math.abs(step) === 1 ? usable[at + step] : all[here + step];
-    if (to && !to.disabled) to.focus();
+    const all = [...$('gen-game-part').querySelectorAll('button')], usable = all.filter((button) => !button.disabled);
+    const to = ev.key === 'Home' ? usable[0] : ev.key === 'End' ? usable[usable.length - 1] : all[all.indexOf(ev.target) + GRID_STEPS[ev.key]];
+    if (to) to.focus();
   });
 
   // ---------- Tone or Game sound ----------
