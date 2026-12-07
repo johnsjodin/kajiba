@@ -190,7 +190,7 @@ test('it is out of date when anything that it depends on has changed, and not ot
     'another track': Song.changeTrack(made, two, (track) => ({ mix: { ...track.mix, volume: -20 } })), 'another track\'s notes': Song.setNotes(made, verse, two, []),
     Master: { ...made, master: { ...made.master, mix: { ...made.master.mix, volume: -9 } } }, 'the order': Song.setOrder(made, [verse]),
     'its notes on the new track': Song.setNotes(made, chorus, whole.id, []), 'a pattern that is gone': Song.removePattern(made, chorus),
-    'a sound it does not play': Song.setNotes({ ...made, tempo: 99, tracks: made.tracks.map((track) => (track.id === whole.id ? { ...track, ...Parts.withZones(track, []) } : track)) }, verse, two, []),
+    'a sound it does not play': Song.setNotes({ ...made, tempo: 99, tracks: made.tracks.map((track) => (track.id === whole.id ? { ...track, ...Parts.withLayers(track, [{ to: 1, zones: [] }]) } : track)) }, verse, two, []),
   };
   for (const [what, next] of Object.entries(no)) assert.equal(isStale(next), false, what);
   // The kit sends nothing to the delay, so that can change.
@@ -202,20 +202,20 @@ test('it is out of date when anything that it depends on has changed, and not ot
 test('a sound that it plays belongs to what it depends on, also after an edit of it', () => {
   let { song } = example();
   const sampler = Song.addTrack(song, 'sampler'), sounds = new Map([[1, { sr: RATE, chs: [Float32Array.from({ length: 30000 }, (_, i) => 0.5 * Math.sin(i / 20))] }]]);
-  song = Song.setNotes(Parts.addZone(sampler.song, sampler.id, 1).song, 2, sampler.id, [note(0, 60)]);
+  song = Song.setNotes(Parts.addZone(sampler.song, { track: sampler.id, layer: 0, zone: 0 }, 1).song, 2, sampler.id, [note(0, 60)]);
   const whole = Packing.merge(song, [sampler.id]), { song: made, printOf } = fill(whole.song, whole.id, sounds);
   assert.deepEqual([[...Parts.needed(made)].sort(), Parts.usedBy(made, 1), Parts.highest(made)], [[1, 2], 'Sampler in Sampler merged', 2]);
   // Only what went into Sampler merged plays it, so Sound has no track to edit it from (UX review 2026-12-06-6, L1).
   assert.deepEqual([Parts.madeInto(made, 1), Parts.madeInto(made, 99)], ['Sampler merged', '']);
   const shown = Song.addTrack(made, 'sampler');
-  assert.equal(Parts.madeInto(Parts.addZone(shown.song, shown.id, 1).song, 1), '', 'a shown track plays it too');
+  assert.equal(Parts.madeInto(Parts.addZone(shown.song, { track: shown.id, layer: 0, zone: 0 }, 1).song, 1), '', 'a shown track plays it too');
   const lost = { ...made, hidden: made.hidden.map((track) => ({ ...track, in: 12345 })) }, round = { ...made, hidden: made.hidden.map((track) => ({ ...track, in: track.id })) };
   assert.deepEqual([Parts.madeInto(lost, 1), Parts.madeInto(round, 1)], ['another track', 'another track'], 'what a file says it is in can be wrong');
   assert.equal(Packing.nextStale(made, whole.id, printOf), null);
   sounds.set(1, { sr: RATE, chs: [sounds.get(1).chs[0].map((x) => x / 2)] });
   assert.equal(Packing.nextStale(made, whole.id, printOf), whole.id);
   // Its places follow the edit, and come back to the very same song.
-  const link = Points.link(1, Points.removed(0, 1000), 30000), placed = { ...made, hidden: made.hidden.map((track) => ({ ...track, ...Parts.withZones(track, Parts.zonesOf(track).map((zone) => ({ ...zone, start: 5000 }))) })) };
+  const link = Points.link(1, Points.removed(0, 1000), 30000), placed = { ...made, hidden: made.hidden.map((track) => ({ ...track, ...Parts.everyZone(track, (zone) => ({ ...zone, start: 5000 })) })) };
   const after = link.forward(placed);
   assert.deepEqual([Parts.zonesOf(after.hidden[0])[0].start, link.back(after) === placed], [4000, true]);
   // An id far past all others is left out there too.
@@ -230,7 +230,7 @@ test('made again, it plays the new sounds where it played the old ones, and what
   const { song, one, verse, chorus, copy } = example(), sounds = new Map();
   const whole = Packing.merge(song, [one]), { song: made, printOf } = fill(whole.song, whole.id, sounds), id = whole.id;
   let next = Song.changeTrack({ ...made, tempo: 100 }, id, (track) => ({ mix: { ...track.mix, volume: -4 }, name: 'Riff' }));
-  next = Parts.changeZone(next, id, 1, () => ({ level: 0.5, start: 100, tune: 20 }));
+  next = Parts.changeZone(next, { track: id, layer: 0, zone: 1 }, () => ({ level: 0.5, start: 100, tune: 20 }));
   next = Song.setNotes(next, chorus, id, [...Song.notesOf(next, chorus, id), note(1920, 70)]);
   next = Song.setNotes(next, verse, id, []);
   const stale = Packing.nextStale(next, id, printOf), again = fill(next, stale, sounds).song, track = Song.trackOf(again, id);
@@ -529,9 +529,9 @@ test('what is inside something that is inside is never left without it', () => {
 
 test('an older Wave does not open a song with originals in it, and what would be lost is never saved', () => {
   const { song, one } = example(), sounds = new Map(), whole = Packing.merge(song, [one]), { song: made } = fill(whole.song, whole.id, sounds);
-  assert.deepEqual([Song.fileOf(song).version, Song.fileOf(made).version, Song.VERSION], [1, 2, 3]); // 3: a place it goes round from (loop.test.js)
-  for (const version of [1, 2, 3]) assert.deepEqual(Song.read(JSON.parse(JSON.stringify({ ...made, version }))), made);
-  assert.throws(() => Song.read({ ...made, version: 4 }), /newer version of Wave/);
+  assert.deepEqual([Song.fileOf(song).version, Song.fileOf(made).version, Song.VERSION], [1, 2, 4]); // 3: a place it goes round from (loop.test.js), 4: layers (layers.test.js)
+  for (const version of [1, 2, 3, 4]) assert.deepEqual(Song.read(JSON.parse(JSON.stringify({ ...made, version }))), made);
+  assert.throws(() => Song.read({ ...made, version: Song.VERSION + 1 }), /newer version of Wave/);
   assert.ok(Song.keeps(made, saved(made)) && Song.keeps(song, saved(song)));
   assert.ok(!Song.keeps(made, { ...made, hidden: [] }) && !Song.keeps(made, { ...made, patterns: made.patterns.map((p) => ({ ...p, automation: {} })) }));
   const less = { ...made, tracks: made.tracks.map((track) => (track.packed ? { ...track, packed: { ...track.packed, made: track.packed.made.slice(1) } } : track)) };

@@ -89,7 +89,7 @@
     if (key === heard) return;
     heard = key;
     if (key === null) noteOff(MOUSE);
-    else noteOn(MOUSE, key, WaveNotes.USUAL);
+    else noteOn(MOUSE, key, App.handStrength());
   }
 
   // The keys (or drums) that are held, or that the song plays.
@@ -119,7 +119,7 @@
 
   // The keys that play a sampler's chosen sound: a line above them, with a mark at its root.
   function drawZone(lane) {
-    const zone = WaveParts.zonesOf(track())[at().zone], mine = zone ? lane.keys.filter(({ key }) => key >= zone.low && key <= zone.high) : [];
+    const zone = WaveParts.zonesIn(track(), at().layer)[at().zone], mine = zone ? lane.keys.filter(({ key }) => key >= zone.low && key <= zone.high) : [];
     if (!mine.length) return;
     const from = Math.min(...mine.map((key) => key.x)), to = Math.max(...mine.map((key) => key.x + key.width)), root = mine.find(({ key }) => key === zone.root);
     for (const [name, edge] of [['bg', 1], ['track-' + track().colour, 0]]) { // a dark edge, to be seen on the white keys

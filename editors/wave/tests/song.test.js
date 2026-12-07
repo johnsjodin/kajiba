@@ -395,7 +395,7 @@ test('a song can have so many pads and zones in all, when it is opened and when 
     for (;;) {
       made = Song.addTrack(zones, 'sampler');
       zones = made.song;
-      for (let i = 0; i < 128; i++) zones = Parts.addZone(zones, made.id, 1, 999).song;
+      for (let i = 0; i < MOST.zones; i++) zones = Parts.addZone(zones, { track: made.id, layer: 0, zone: 999 }, 1).song;
     }
   };
   assert.throws(spread, /A song can have \d+ sampler sounds in all/);

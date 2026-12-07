@@ -8,7 +8,7 @@
   'use strict';
 
   const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
-  const { zonesOf } = need('WaveParts', './parts.js');
+  const { zonesOf, everyZone } = need('WaveParts', './parts.js');
   const { padsOf } = need('WaveSong', './song.js');
 
   // Where a place is after a part became another length. Beside what is put in, a start goes on after it and
@@ -83,10 +83,10 @@
       return { ...withClip(one, out.clip), moved: one.moved || out.lost };
     };
     const { instrument } = track;
-    const zones = zonesOf(track).map((zone) => part(zone, (one) => one, (one, clip) => clip));
+    const zones = everyZone(track, (zone) => part(zone, (one) => one, (one, clip) => clip));
     const pads = padsOf(track).map((pad) => part(pad, (one) => one.clip, (one, clip) => ({ ...one, clip })));
     if (!any) return track;
-    return { ...track, instrument: zones.length ? { ...instrument, sampler: { ...instrument.sampler, zones } } : { ...instrument, drums: { ...instrument.drums, pads } } };
+    return { ...track, ...(zonesOf(track).length ? zones : { instrument: { ...instrument, drums: { ...instrument.drums, pads } } }) };
   }
 
   // The edit the other way: how the places go back when it is undone.

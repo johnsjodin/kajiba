@@ -51,7 +51,7 @@ test('recorded sounds that are too long together are refused before they take an
 test('samplers and kits from a file: too much is refused, and whatever else is in them does no harm', () => {
   const { song: s, sounds } = recordedSong();
   const bad = (fn) => change(s, (c) => fn(c.tracks[0].instrument.sampler, c.tracks[1].instrument.drums));
-  assert.throws(() => soundOf(bad((sampler) => { sampler.zones = Array(129).fill({}); })), /128 zones/);
+  assert.throws(() => soundOf(bad((sampler) => { sampler.zones = Array(MOST.zones + 1).fill({}); })), /512 zones/);
   assert.throws(() => soundOf(bad((sampler, drums) => { drums.pads = Array.from({ length: 65 }, (_, i) => ({ id: i + 1 })); })), /64 drums/);
   for (const ids of [[1, 1], [0], [-1], [1.5], ['1'], [1e10], [undefined]]) {
     assert.throws(() => soundOf(bad((sampler, drums) => { drums.pads = ids.map((id) => ({ id })); })), /numbers its pads wrongly/, String(ids));
@@ -74,6 +74,39 @@ test('samplers and kits from a file: too much is refused, and whatever else is i
     c.tracks[0].effects = c.tracks[1].effects = [];
     const { left, right } = render({ ...c, master: { ...c.master, effects: [] }, order: [1] }, { sounds, end: 'loop' });
     for (const x of [left, right]) assert.ok(x.every(Number.isFinite), 'song ' + n);
+  }
+});
+
+// Layers of strength (sampler.js): in order, the last for all that is left, at most so many, and their zones count with the rest.
+test('a sampler\'s layers are checked, and one layer is its zones', () => {
+  const sampler = (data) => soundOf({ tracks: [{ id: 1, kind: 'sampler', instrument: { sampler: data } }] }).tracks[0].instrument.sampler;
+  const two = sampler({ layers: [{ to: 0.5, zones: [{ sound: 1 }] }, { to: 0.7, zones: [{ sound: 2, high: 60 }, {}] }] });
+  assert.deepEqual([two.zones, two.layers.map(({ to, zones }) => [to, zones.map(({ sound, high }) => [sound, high])])], [undefined, [[0.5, [[1, 127]]], [1, [[2, 60], [0, 127]]]]]);
+  // One layer, or none, is the sampler's zones, as before there were layers.
+  for (const data of [{ layers: [{ to: 0.2, zones: [{ sound: 3 }] }], zones: [{ sound: 4 }] }, { layers: [], zones: [{ sound: 3 }] }, { layers: 'x', zones: [{ sound: 3 }] }]) {
+    const one = sampler(data);
+    assert.deepEqual([one.layers, one.zones.map(({ sound }) => sound)], [undefined, [3]], JSON.stringify(data));
+  }
+  const refuse = (layers, why) => assert.throws(() => sampler({ layers }), why, JSON.stringify(layers));
+  for (const tops of [[0.5, 0.5, 1], [0.6, 0.4, 1], [1, 1], [NaN, 1], ['0.5', 1], [-0.1, 1], [undefined, 1], [0.5, Infinity, 1]]) refuse(tops.map((to) => ({ to, zones: [] })), /layers are out of order/);
+  refuse(Array.from({ length: MOST.layers + 1 }, (_, i) => ({ to: i / (MOST.layers + 1), zones: [] })), /128 layers/);
+  refuse([{ to: 0.5, zones: Array(MOST.zones).fill({}) }, { zones: [{}] }], /512 zones/);
+  // The song's zones in all are those of every layer.
+  const full = { layers: [{ to: 0.5, zones: Array(MOST.zones / 2).fill({}) }, { zones: Array(MOST.zones / 2).fill({}) }] };
+  const tracks = (n) => Array.from({ length: n }, (_, i) => ({ id: i + 1, kind: 'sampler', instrument: { sampler: full } }));
+  assert.equal(soundOf({ tracks: tracks(MOST.allZones / MOST.zones) }).tracks.length, 4);
+  assert.throws(() => soundOf({ tracks: tracks(MOST.allZones / MOST.zones + 1) }), /2048 sampler sounds in all/);
+  // Whatever else is in them does no harm.
+  const values = [NaN, Infinity, 1e300, -1, 0.5, 'x', null, undefined, {}, [], true];
+  const r = new Random(4), any = () => values[Math.floor(r.next() * values.length)];
+  for (let n = 0; n < 300; n++) {
+    const layers = Array.from({ length: 1 + Math.floor(r.next() * 4) }, (_, i) => (r.next() < 0.2 ? any() : { to: r.next() < 0.3 ? any() : (i + 1) / 5, zones: r.next() < 0.2 ? any() : [{ sound: 1, low: any(), root: any() }] }));
+    try {
+      const out = sampler({ layers });
+      for (const { to, zones } of out.layers || [{ to: 1, zones: out.zones }]) assert.ok(Number.isFinite(to) && zones.every((zone) => Number.isInteger(zone.low) && Number.isInteger(zone.root)), JSON.stringify(layers));
+    } catch (err) {
+      assert.match(err.message, /^A sampler can have|layers are out of order/, JSON.stringify(layers));
+    }
   }
 });
 

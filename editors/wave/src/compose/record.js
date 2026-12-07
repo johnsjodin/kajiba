@@ -111,7 +111,8 @@
   function growing() {
     if (!take || take.kit) return [];
     const length = App.length(), now = heardFrame();
-    return [...take.down.values()].map(({ key, tick, frame }) => WaveTransport.recorded({ key, strength: 1, from: tick, held: (now - frame) / perTick(), length, step: quantum() }));
+    // As strong as the others that were recorded, so that they play the same layer (Kajiba's docs/wave-layers.md).
+    return [...take.down.values()].map(({ key, tick, frame }) => WaveTransport.recorded({ key, strength: WaveNotes.USUAL, from: tick, held: (now - frame) / perTick(), length, step: quantum() }));
   }
 
   // ---------- the piano ----------
@@ -122,7 +123,7 @@
     if (key === null) return;
     const tick = take ? heardTick() : null;
     if (take && WaveTransport.isRecorded(-countingIn(tick), quantum())) take.down.set(place, { key, tick, frame: heardFrame() });
-    noteOn(place, key, WaveNotes.USUAL);
+    noteOn(place, key, take ? WaveNotes.USUAL : App.handStrength()); // a note that is recorded is heard as strong as it is kept
   }
 
   function keyUp(code) {

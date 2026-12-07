@@ -11,14 +11,15 @@
 
   const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
   const { soundOf, number, own, listOf, MOST, TOO_MANY, RANGES } = need('EngineSong', './engine/song.js');
+  const { layersOf, withLayers } = need('EngineSampler', './engine/sampler.js');
   const { PPQ, readOf } = need('EngineScore', './engine/score.js');
   const { STARTER } = need('WaveKit', './kit.js');
   const WaveScale = need('WaveScale', './scale.js');
   const { counted, check, readAutomation, renamed, pruned } = need('WaveAutomation', './automation.js');
 
   // Of the file. 2 has what tracks were made from, which an older Wave would lose; 3 a place the song goes round from (`loopFrom`), which it
-  // would play without.
-  const FORMAT = 'kajiba-song', VERSION = 3;
+  // would play without; 4 a sampler with layers of strength (engine/sampler.js), of which it would play none.
+  const FORMAT = 'kajiba-song', VERSION = 4;
   const ENGINE = 1; // the engine the song was made with: a change that can be heard gets a new number
   const RATE = 44100;
   const COLOURS = 8; // --track-0 and on (styles.css)
@@ -100,9 +101,10 @@
       return { ...track, instrument: { ...instrument, drums: { ...instrument.drums, pads } } };
     }
     if (track.kind === 'sampler') {
-      const list = listOf(own(own(from, 'sampler'), 'zones'));
-      const zones = instrument.sampler.zones.map((zone, i) => ({ ...zone, ...moved(list[i]) }));
-      return { ...track, instrument: { ...instrument, sampler: { ...instrument.sampler, zones } } };
+      // Each zone in its layer, as the engine read them (engine/song.js).
+      const data = own(from, 'sampler'), given = own(data, 'layers'), lists = (Array.isArray(given) && given.length ? given : [data]).map((one) => listOf(own(one, 'zones')));
+      const layers = layersOf(instrument.sampler).map((layer, i) => ({ ...layer, zones: layer.zones.map((zone, at) => ({ ...zone, ...moved((lists[i] || [])[at]) })) }));
+      return { ...track, instrument: { ...instrument, sampler: withLayers(instrument.sampler, layers) } };
     }
     return track;
   }
@@ -212,7 +214,8 @@
   }
 
   // What is saved. A song that has nothing of what is new in a version can be opened by the one before.
-  const fileOf = (song) => ({ ...song, version: song.loopFrom !== null ? 3 : song.hidden.length ? 2 : 1 });
+  const isLayered = (track) => track.kind === 'sampler' && !!track.instrument.sampler.layers;
+  const fileOf = (song) => ({ ...song, version: everyTrack(song).some(isLayered) ? 4 : song.loopFrom !== null ? 3 : song.hidden.length ? 2 : 1 });
 
   // Whether a song that was read back from its file still has all of what its tracks were made from. (All of it may have new ids.)
   function keeps(song, back) {
@@ -548,7 +551,7 @@
   }
 
   const api = {
-    FORMAT, VERSION, ENGINE, COLOURS, KINDS, LONGEST, LONGEST_NAME, MOST_HIDDEN, MOST_NOTES, nameWithKind, freeName, blank, read, fileOf, keeps, roomForNotes,
+    FORMAT, VERSION, ENGINE, COLOURS, KINDS, LONGEST, LONGEST_NAME, MOST_HIDDEN, MOST_NOTES, nameWithKind, freeName, blank, read, fileOf, isLayered, keeps, roomForNotes,
     isSame, within, allWithin, everyTrack, withoutTracks, patternTicks, trackOf, patternOf, changeTrack, changePattern, addTrack, removeTrack, moveTrack, moved, isDrums, padsOf, roomForPads, newId, readInstrument, readEffects, newPad, changePads, changePad, addPad, removePad, movePad, addPattern, removePattern, movePattern, setOrder, setLoopFrom, loopTaken, notesOf, setNotes, changes, droppedAt, fewNames, silent, text,
   };
   root.WaveSong = api;

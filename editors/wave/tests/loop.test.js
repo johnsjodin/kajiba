@@ -136,8 +136,7 @@ test('a song goes round from nowhere until it is told a place, and only then is 
   assert.equal(Song.fileOf(s).version, 1);
   const looped = Song.setLoopFrom(s, 1);
   assert.equal(looped.loopFrom, 1);
-  assert.equal(Song.fileOf(looped).version, 3);
-  assert.equal(Song.VERSION, 3);
+  assert.equal(Song.fileOf(looped).version, 3, 'what a newer version brings (layers) is not here');
   assert.equal(Song.setLoopFrom(looped, null).loopFrom, null);
   for (const wrong of [-1, 3, 1.5, '1', undefined]) assert.throws(() => Song.setLoopFrom(s, wrong), /no place/);
   assert.equal(Song.changes(s, looped).shape, true, 'what plays goes round another way');

@@ -21,11 +21,13 @@ const opened = async (font) => { const file = makeFont(font), read = reader(file
 const simple = (zones, samples, more = {}) => ({ presets: [{ name: 'One', zones: [{ to: 0 }], ...more }], instruments: [{ name: 'I', zones }], samples });
 const made = async (zones, samples, more) => { const { font, read } = await opened(simple(zones, samples, more)); return { font, read, ...Font.instrument(font, 0) }; };
 const zonesOf = ({ instrument }) => instrument.sampler.zones;
-// How a key sounds in the engine.
-async function hear({ font, read, sounds, instrument }, key, seconds) {
+// Its layers of strength: [[to, zones]], one when it has only zones.
+const layersOf = ({ instrument: { sampler } }) => (sampler.layers || [{ to: 1, zones: sampler.zones }]).map(({ to, zones }) => [to, zones]);
+// How a key sounds in the engine, as strong as can be or as `strength` says.
+async function hear({ font, read, sounds, instrument }, key, seconds, strength = 1) {
   const ready = new Map(await Promise.all(sounds.map(async (sound, i) => [i + 1, prepare(await Font.soundOf(font, read, sound))])));
   const sampler = new Sampler(RATE, ready, instrument.sampler);
-  return play(sampler, seconds, [[0, () => sampler.noteOn(1, key, 1, 5)]]).left;
+  return play(sampler, seconds, [[0, () => sampler.noteOn(1, key, strength, 5)]]).left;
 }
 // A font with one drum kit.
 const kitOf = async (zones, samples) => { const { font, read } = await opened(simple(zones, samples, { bank: 128 })); return { font, read, ...Font.kit(font, 0) }; };
@@ -95,16 +97,39 @@ test('what the first zone and the preset say is added, and they only make the ra
   assert.deepEqual(zones.map(({ level }) => Math.round(10 * dB(level)) / 10), [-4, -4, 0], '10 dB there is 4 dB, as it was on the sound cards');
 });
 
-test('with several for a key, it is the one for a usual strength, or else the nearest', async () => {
-  const samples = ['soft', 'usual', 'hard'].map((name, i) => ({ name, data: tone(200 + i) }));
+// Kajiba's docs/wave-layers.md: where what a key plays changes with the strength, a layer begins.
+test('with several for a key, each strength is a layer, and a usual note plays the one for a usual strength, or else the nearest', async () => {
+  const samples = [['soft', 200], ['usual', 400], ['hard', 800]].map(([name, hz]) => ({ name, data: tone(hz), root: 60 }));
   const one = await made([
     { set: [keys(0, 99), strengths(0, 60)], to: 0 }, { set: [keys(0, 99), strengths(61, 110)], to: 1 }, { set: [keys(0, 99), strengths(111, 127)], to: 2 },
     { set: [keys(100, 127), strengths(0, 20)], to: 0 }, { set: [keys(100, 127), strengths(112, 127)], to: 2 },
   ], samples);
-  assert.deepEqual([one.sounds.map(({ name }) => name), zonesOf(one).map(({ low, high, sound }) => [low, high, sound])], [['usual.wav', 'hard.wav'], [[0, 99, 1], [100, 127, 2]]]);
-  // Two at once that are as loud and in tune: the first of them.
+  assert.deepEqual([one.sounds.map(({ name }) => name), layersOf(one).map(([to, zones]) => [to, zones.map(({ low, high, sound }) => [low, high, sound])])], [['soft.wav', 'usual.wav', 'hard.wav'], [
+    [0.48, [[0, 99, 1], [100, 127, 1]]], // up to 60 of 127
+    [0.53, [[0, 99, 2], [100, 127, 1]]], // up to 66: from 67 the hard one is nearer for the high keys
+    [0.88, [[0, 99, 2], [100, 127, 3]]], // up to 110, with the usual 100 of 127, which is 80 % (a usual note)
+    [1, [[0, 99, 3], [100, 127, 3]]],
+  ]]);
+  // As the engine plays them: each strength the recording for it, at the key's pitch.
+  for (const [key, strength, base] of [[60, 0.3, 200], [60, 0.8, 400], [60, 1, 800], [100, 0.5, 200], [100, 0.6, 800], [100, 0.8, 800]]) {
+    const left = await hear(one, key, 0.25, strength), level = (hz) => levelAt(left, hz * 2 ** ((key - 60) / 12), 1000, 10000);
+    const others = [200, 400, 800].filter((hz) => hz !== base);
+    assert.ok(others.every((hz) => level(base) > 10 * level(hz)), `key ${key} at ${strength}: ${level(base)} beside ${others.map(level)}`);
+  }
+  // Two at once that are as loud and in tune: the first of them, in one layer.
   const both = await made([{ to: 1 }, { to: 0 }], samples);
-  assert.deepEqual(both.sounds.map(({ name }) => name), ['usual.wav']);
+  assert.deepEqual([both.sounds.map(({ name }) => name), layersOf(both).length], [['usual.wav'], 1]);
+});
+
+test('a layer that no strength would play is left out, and a usual note plays the one for 100 of 127', async () => {
+  const samples = ['a', 'b', 'c', 'd'].map((name, i) => ({ name, data: tone(200 * (i + 1)) }));
+  const tops = async (...ranges) => layersOf(await made(ranges.map(([low, high], to) => ({ set: [keys(0, 127), strengths(low, high)], to })), samples)).map(([to, [zone]]) => [to, zone.sound]);
+  // 99 is 79.6 %, which would be 80 %: then a usual note would play it.
+  assert.deepEqual(await tops([0, 99], [100, 127]), [[0.79, 1], [1, 2]]);
+  assert.deepEqual(await tops([0, 100], [101, 127]), [[0.8, 1], [1, 2]]);
+  // 103 and 104 are both 83 %: the one up to 104 is never played, and is not there.
+  assert.deepEqual(await tops([0, 100], [101, 103], [104, 104], [105, 127]), [[0.8, 1], [0.83, 2], [1, 3]]);
+  assert.deepEqual([0, 50, 100, 113.5, 127].map((velocity) => Math.round(Font.strengthOf(velocity) * 1000) / 1000), [0, 0.4, 0.8, 0.9, 1]);
 });
 
 test('of several at once, it is the loudest, or one in tune that is nearly as loud', async () => {
@@ -345,7 +370,7 @@ test('a file that is not one, or not whole, says so', async () => {
 test('more than a sampler can have is refused, and so is what would take very long', async () => {
   const each = Array.from({ length: 128 }, (_, key) => ({ set: [keys(key, key)], to: 0 })), sample = [{ name: 'a', data: tone(440, 2000) }];
   assert.equal(zonesOf(await made(each, sample)).length, 128);
-  assert.equal(MOST.zones, 128);
+  assert.ok(MOST.zones >= 128);
   // Each of very many zones in the preset plays an instrument with very many.
   const many = Array.from({ length: 5000 }, () => ({ to: 0 })), { font } = await opened({ presets: [{ name: 'P', zones: many }], instruments: [{ name: 'I', zones: many }], samples: sample });
   const began = performance.now();

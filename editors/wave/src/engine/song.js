@@ -9,7 +9,7 @@
   const { NAMES: WAVES } = need('EngineWaves', './waves.js');
   const { DEFAULTS: SYNTH, MAX_UNISON } = need('EngineSynth', './synth.js');
   const EngineRecorded = need('EngineRecorded', './recorded.js');
-  const { DEFAULTS: SAMPLER, ZONE } = need('EngineSampler', './sampler.js');
+  const { DEFAULTS: SAMPLER, ZONE, layersOf, withLayers } = need('EngineSampler', './sampler.js');
   const { DEFAULTS: DRUMS, PAD } = need('EngineDrums', './drums.js');
   const { DEFAULTS: FORMANT, VOWELS } = need('EngineFormant', './formant.js');
   const { DEFAULTS: LFO, SHAPES, REACH } = need('EngineLfo', './lfo.js');
@@ -20,7 +20,7 @@
   // audio thread). An effect can hold four megabytes. `sounds` is how many samples the recorded
   // sounds of a song may hold in all, made ready to be played (recorded.js): 600 MB. `curves` and `points`
   // are of automation, in one song, and `curveRows` how many parts of curves a score may have.
-  const MOST = { tracks: 32, effects: 8, allEffects: 96, order: 1000, rows: 200000, repeat: 64, samples: 268435456, looked: 400000, together: 32, id: 1e9, zones: 128, allZones: 512, pads: 64, allPads: 512, sounds: 150000000, curves: 256, points: 20000, curveRows: 200000 };
+  const MOST = { tracks: 32, effects: 8, allEffects: 96, order: 1000, rows: 200000, repeat: 64, samples: 268435456, looked: 400000, together: 32, id: 1e9, zones: 512, allZones: 2048, layers: 128, pads: 64, allPads: 512, sounds: 150000000, curves: 256, points: 20000, curveRows: 200000 };
   // Anything smaller than this is 0: it cannot be heard, and numbers far below it make the processor slow.
   const INAUDIBLE = 1e-6;
 
@@ -128,17 +128,27 @@
     return thing;
   }
 
+  function zoneOf(given) {
+    const zone = whole(group(given, ZONE, RANGES.zone), ['sound', 'low', 'high', 'root', 'start', 'end']);
+    whole(zone.loop, ['start', 'end', 'fade']);
+    return zone;
+  }
+
+  // Its zones, or its layers of them (sampler.js): in order, each up to a higher strength than the one before, and the last
+  // up to 1. One layer is its zones.
   function sampler(data) {
-    const zones = listOf(own(data, 'zones'));
-    if (zones.length > MOST.zones) throw new Error('A sampler can have ' + MOST.zones + ' zones.');
-    return {
-      ...group(data, SAMPLER, RANGES.sampler),
-      zones: zones.map((given) => {
-        const zone = whole(group(given, ZONE, RANGES.zone), ['sound', 'low', 'high', 'root', 'start', 'end']);
-        whole(zone.loop, ['start', 'end', 'fade']);
-        return zone;
-      }),
-    };
+    const given = own(data, 'layers'), layers = Array.isArray(given) && given.length ? given : [{ zones: own(data, 'zones') }];
+    if (layers.length > MOST.layers) throw new Error('A sampler can have ' + MOST.layers + ' layers.');
+    let count = 0, below = -1;
+    const made = layers.map((layer, i) => {
+      const zones = listOf(own(layer, 'zones')), last = i === layers.length - 1, to = last ? 1 : own(layer, 'to');
+      count += zones.length;
+      if (count > MOST.zones) throw new Error('A sampler can have ' + MOST.zones + ' zones.');
+      if (!last && !(typeof to === 'number' && to >= 0 && to > below && to < 1)) throw new Error('The song has a sampler whose layers are out of order.');
+      below = to;
+      return { to, zones: zones.map(zoneOf) };
+    });
+    return withLayers(group(data, SAMPLER, RANGES.sampler), made);
   }
 
   function drums(data) {
@@ -189,12 +199,20 @@
     };
   }
 
+  // How many of its parts it has that count towards the song's most: zones in all a sampler's layers, and drums.
+  const PARTS = {
+    sampler: ['zones', (made) => layersOf(made).reduce((sum, { zones }) => sum + zones.length, 0)],
+    drums: ['pads', (made) => made.pads.length],
+  };
+
   function trackOf(data, ids, count) {
     const id = idOf(data, ids, 'tracks'), kind = own(data, 'kind'), instrument = own(data, 'instrument');
     if (typeof kind !== 'string' || !Object.hasOwn(INSTRUMENTS, kind)) throw new Error('no such instrument: ' + kind);
-    const what = { sampler: 'zones', drums: 'pads' }[kind];
-    if (what) {
-      count[what] += listOf(own(own(instrument, kind), what)).length;
+    // Each instrument has at most so many of them, so it is checked before it is counted.
+    const made = INSTRUMENTS[kind](own(instrument, kind));
+    if (Object.hasOwn(PARTS, kind)) {
+      const [what, size] = PARTS[kind];
+      count[what] += size(made);
       if (count[what] > { zones: MOST.allZones, pads: MOST.allPads }[what]) throw new Error(TOO_MANY[what]);
     }
     const out = strip(data, count);
@@ -203,7 +221,7 @@
       id, kind, ...out,
       sends: group(own(data, 'sends'), { reverb: 0, delay: 0 }, RANGES.sends),
       instrument: {
-        [kind]: INSTRUMENTS[kind](own(instrument, kind)),
+        [kind]: made,
         formant: group(own(instrument, 'formant'), FORMANT, RANGES.formant),
         lfo: lfo(own(instrument, 'lfo')),
       },

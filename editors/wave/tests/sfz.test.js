@@ -6,7 +6,10 @@ const Sfz = require('../src/sfz.js');
 const Presets = require('../src/presets.js');
 const { MOST } = require('../src/engine/song.js');
 
-const zonesOf = (made) => made.instrument.sampler.zones.map(({ sound, low, high, root, tune, level }) => [sound, low, high, root, Math.round(tune), Math.round(level * 1000) / 1000]);
+const short = (zones) => zones.map(({ sound, low, high, root, tune, level }) => [sound, low, high, root, Math.round(tune), Math.round(level * 1000) / 1000]);
+const zonesOf = (made) => short(made.instrument.sampler.zones);
+// Its layers of strength: [[to, zones]], one when it has only zones.
+const layersOf = ({ instrument: { sampler } }) => (sampler.layers || [{ to: 1, zones: sampler.zones }]).map(({ to, zones }) => [to, short(zones)]);
 const of = (text) => Sfz.instrument({ text });
 
 test('a key is a number or a note, where c4 is 60', () => {
@@ -101,7 +104,7 @@ test('a recording is in the folder, or it is none', () => {
   }
 });
 
-test('each key plays the region for a note of usual strength, the first take of a round robin, and never a release', () => {
+test('each strength of a key is a layer, with the first take of a round robin, and never a release', () => {
   const made = of([
     '<global> ampeg_release=0.5',
     '<group> lovel=0 hivel=62', '<region> sample=soft A2.wav lokey=56 hikey=58 pitch_keycenter=57',
@@ -111,9 +114,24 @@ test('each key plays the region for a note of usual strength, the first take of 
     // Only for soft notes: then the nearest strength is used.
     '<group>', '<region> sample=E3.wav lokey=62 hikey=64 pitch_keycenter=64 hivel=40',
   ].join('\n'));
-  assert.deepEqual(made.sounds, [{ name: 'loud A2 1.wav', path: ['loud A2 1.wav'] }, { name: 'C3 1.wav', path: ['C3 1.wav'] }, { name: 'E3.wav', path: ['E3.wav'] }]);
-  assert.deepEqual(zonesOf(made), [[1, 56, 58, 57, 0, 1], [2, 59, 61, 60, 0, 1], [3, 62, 64, 64, 0, 1]]);
+  assert.deepEqual(made.sounds.map(({ name, path }) => [name, ...path]), [['soft A2.wav', 'soft A2.wav'], ['C3 1.wav', 'C3 1.wav'], ['E3.wav', 'E3.wav'], ['loud A2 1.wav', 'loud A2 1.wav']]);
+  // Up to 62 of 127, which is 50 %, and then the rest, which a usual note plays. Keys that have one for other strengths play the nearest.
+  assert.deepEqual(layersOf(made), [
+    [0.5, [[1, 56, 58, 57, 0, 1], [2, 59, 61, 60, 0, 1], [3, 62, 64, 64, 0, 1]]],
+    [1, [[4, 56, 58, 57, 0, 1], [2, 59, 61, 60, 0, 1], [3, 62, 64, 64, 0, 1]]],
+  ]);
   assert.equal(made.instrument.sampler.volumeEnvelope.release, 0.5);
+});
+
+test('layers with more zones than a sampler has room for lose the one farthest from a usual note, and its strength goes beside it', () => {
+  // Five layers that play a sound of their own on each key (it does not follow the key): 640 zones.
+  const five = (tops) => of(tops.map((top, i) => `<region> sample=${i}.wav pitch_keytrack=0 lovel=${i ? tops[i - 1] + 1 : 0} hivel=${top}`).join('\n'));
+  const short1 = (made) => [layersOf(made).map(([to, zones]) => [to, zones.length, zones[0][0]]), made.sounds.map(({ name }) => name)];
+  assert.equal(MOST.zones, 512, 'four of them fill it');
+  // The usual one is the hardest, so the softest goes, and the next one plays its strength too. Its sound is not read.
+  assert.deepEqual(short1(five([20, 40, 60, 80, 127])), [[[0.32, 128, 1], [0.48, 128, 2], [0.64, 128, 3], [1, 128, 4]], ['1.wav', '2.wav', '3.wav', '4.wav']]);
+  // The usual one is the softest, so the hardest goes, and the one below it plays up to 100 %.
+  assert.deepEqual(short1(five([100, 105, 110, 115, 127])), [[[0.8, 128, 1], [0.84, 128, 2], [0.88, 128, 3], [1, 128, 4]], ['0.wav', '1.wav', '2.wav', '3.wav']]);
 });
 
 test('the levels are beside the loudest, the tuning is in the zones, and the envelope is as at the middle C', () => {
@@ -138,10 +156,10 @@ test('one that cannot be played says why', () => {
   assert.throws(() => of(''), /there is nothing in it that Wave can play/);
   assert.throws(() => of('<region> sample=../outside.wav key=60 <region> sample=*sine key=61 <region> sample=a.wav key=x'), /there is nothing in it that Wave can play/);
   assert.throws(() => of('<region> sample=a.wav lokey=128 hikey=130 <region> sample=b.wav lokey=-5 hikey=-1'), /there is nothing in it that Wave can play/, 'no key plays them');
-  // Each key with a sound of its own is as many zones as a sampler can have, so there are never too many.
+  // Each key with a sound of its own is 128 zones, which a sampler has room for. (Layers: below.)
   assert.ok(MOST.zones >= 128);
   const many = Array.from({ length: 128 }, (_, i) => '<region> sample=' + (i % 2) + '.wav key=' + i).join('\n');
-  assert.equal(zonesOf(of(many)).length, MOST.zones);
+  assert.equal(zonesOf(of(many)).length, 128);
 });
 
 test('a folder: its .sfz files in order, the ones with key switches left out, and known by what is in them', () => {

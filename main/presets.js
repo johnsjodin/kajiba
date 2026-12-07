@@ -13,7 +13,7 @@ const FILE = 'preset.json';
 // this (tests/presets.test.js in Wave), and the sounds are as much as can be open in Wave, as 16-bit files.
 const MAX_FILE = 1024 * 1024;
 const MAX_BYTES = 1024 * 1024 * 1024 + 64 * 1024; // all of its sounds together
-const MAX_SOUNDS = 192;
+const MAX_SOUNDS = 576; // a sampler's zones (in all its layers) and a kit's drums, as many as Wave's engine has room for (tests/presets.test.js in Wave)
 const MAX_NAME = 75; // a song keeps 80 characters of "mine:" and the name
 const SHORT_NAME = /~\d/; // another name for what is there already (projects.js)
 const OLD = 24 * 3600 * 1000; // ms

@@ -29,10 +29,10 @@
       setSound: (s, where, id) => WaveParts.setPadSound(s, where.track, where.pad, id),
     },
     zone: {
-      clip: () => WaveParts.zonesOf(track())[at().zone] || null,
-      moved: () => WaveParts.zonesOf(track())[at().zone].moved,
-      change: (s, where, fn) => WaveParts.changeZone(s, where.track, where.zone, (zone) => fn(zone, (clip) => clip)),
-      setSound: (s, where, id) => (WaveParts.zonesOf(WaveSong.trackOf(s, where.track)).length ? WaveParts.setZoneSound(s, where.track, where.zone, id) : WaveParts.addZone(s, where.track, id).song),
+      clip: () => zones()[at().zone] || null,
+      moved: () => zones()[at().zone].moved,
+      change: (s, where, fn) => WaveParts.changeZone(s, where, (zone) => fn(zone, (clip) => clip)),
+      setSound: (s, where, id) => (WaveParts.zonesIn(WaveSong.trackOf(s, where.track), where.layer).length ? WaveParts.setZoneSound(s, where, id) : WaveParts.addZone(s, where, id).song),
     },
   };
   const soundById = (id) => state.work.sounds.find((one) => one.id === id) || null;
@@ -222,7 +222,8 @@
 
   // ---------- a sampler ----------
 
-  const zones = () => WaveParts.zonesOf(track());
+  // The chosen layer's sounds (parts.js): those that Sound shows and changes.
+  const zones = () => WaveParts.zonesIn(track(), at().layer);
   const keysOf = ({ low, high }) => WaveLanes.nameOf(low) + ' to ' + WaveLanes.nameOf(high);
 
   // The sampler's sounds, each a button that says its keys, and what adds and removes one.
@@ -237,7 +238,7 @@
       async use(value, where) {
         const sound = value === OPEN ? await App.openSound('Choose a sound') : soundById(Number(value));
         let made = null;
-        if (sound && changeSong('Add sound', (s) => (made = WaveParts.addZone(s, where.track, sound.id, where.zone)).song)) {
+        if (sound && changeSong('Add sound', (s) => (made = WaveParts.addZone(s, where, sound.id)).song)) {
           visit({ zone: made.place });
           setStatus('Added ' + sound.name + ', over ' + keysOf(zones()[made.place]));
         }
@@ -245,8 +246,8 @@
     });
     const remove = make('button', 'ic-only ic-trash', { id: 'zone-remove', type: 'button', textContent: 'Remove from the sampler', title: 'Take the chosen sound out of the sampler. It stays in the project' });
     remove.addEventListener('click', () => {
-      const { track: id, zone } = chosen();
-      if (changeSong('Remove sound', (s) => WaveParts.removeZone(s, id, zone))) setStatus('Took it out of the sampler. The sound is still in the project');
+      const where = chosen();
+      if (changeSong('Remove sound', (s) => WaveParts.removeZone(s, where))) setStatus('Took it out of the sampler. The sound is still in the project');
     });
     list.addEventListener('wheel', (ev) => {
       ev.preventDefault();
@@ -268,7 +269,7 @@
         titled(one, name + ', over ' + keysOf(zone) + (zone.moved ? '. An edit moved its lines: look at them' : ''));
         one.classList.toggle('moved', zone.moved);
       });
-      reveal(list, [at().track, at().zone, zones().length].join());
+      reveal(list, [at().track, at().layer, at().zone, zones().length].join());
       remove.disabled = !zones().length || state.busy;
       add.disabled = !zones().length || state.busy;
     });
@@ -308,17 +309,17 @@
     usual: () => 0,
     isOff: () => !zones()[at().zone].loop.on || isWhole(),
     put: (change, where, seconds) => change('Crossfade', (s) => {
-      const zone = WaveParts.zonesOf(WaveSong.trackOf(s, where.track))[where.zone], fade = zone && Math.round(seconds * rateOf(zone));
-      return !zone || zone.loop.fade === fade ? s : WaveParts.changeZone(s, where.track, where.zone, ({ loop }) => ({ loop: { ...loop, fade } }));
+      const zone = WaveParts.zonesIn(WaveSong.trackOf(s, where.track), where.layer)[where.zone], fade = zone && Math.round(seconds * rateOf(zone));
+      return !zone || zone.loop.fade === fade ? s : WaveParts.changeZone(s, where, ({ loop }) => ({ loop: { ...loop, fade } }));
     }),
   };
 
   function samplerSource() {
-    const edge = (side) => (s, where, key) => ({ song: WaveParts.setEdge(s, where.track, where.zone, side, key), place: where.zone });
+    const edge = (side) => (s, where, key) => ({ song: WaveParts.setEdge(s, where, side, key), place: where.zone });
     const { list, add, remove } = zoneParts();
     const settings = row('',
       row('setting', tick('zone', 'loop.on', { why: () => (isWhole() ? 'Not used with Play to the end' : '') }), tick('zone', 'reverse'), make('span', 'spacer'), add, remove),
-      row('setting', keyList('zone-root', 'Root', 'The key that plays the sound as it is. Until you set From or to, each key plays the sound with the nearest root', (zone) => zone.root, (s, where, root) => WaveParts.setRoot(s, where.track, where.zone, root)),
+      row('setting', keyList('zone-root', 'Root', 'The key that plays the sound as it is. Until you set From or to, each key plays the sound with the nearest root', (zone) => zone.root, (s, where, root) => WaveParts.setRoot(s, where, root)),
         keyList('zone-low', 'From', 'The lowest key that plays this sound. The sound beside it follows', (zone) => zone.low, edge('low')),
         keyList('zone-high', 'to', 'The highest key that plays this sound. The sound beside it follows', (zone) => zone.high, edge('high'))),
       row('halves', sliderOf(FADE), slider('zone', 'level'), slider('zone', 'tune')));

@@ -11,14 +11,13 @@
   const { RANGES } = need('EngineSong', './engine/song.js');
   const { readInstrument, LONGEST_NAME } = need('WaveSong', './song.js');
   const { ofText } = need('WaveFingerprint', './fingerprint.js');
-  const { tuned } = need('WaveSoundFont', './soundfont.js');
+  const { tuned, offFrom, layered, nearMiddleC, layersOrZones } = need('WaveSoundFont', './soundfont.js');
 
   const MOST_TEXT = 4 * 1024 * 1024; // bytes of a .sfz that are read
   const MOST_READ = 64 * 1024 * 1024; // bytes of all the .sfz in a folder that are read, also those that are left out
   const MOST_FILES = 2000; // .sfz in a folder that are read
   const MOST_REGIONS = 20000; // of a file
   const MOST_SETTINGS = 200; // of a header or a region, of its own
-  const USUAL_STRENGTH = 100; // of 127: the regions for this are used, since a sampler here has one sound for each key
   const LEVELS = ['control', 'global', 'master', 'group']; // the headers that what comes after has, in order
   const NOTES = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
 
@@ -147,13 +146,15 @@
     };
   }
 
-  // What plays a key: of the regions for it, those for a note of usual strength (or else the nearest one), and of them the loudest.
-  function playedBy(parts, key) {
-    const there = parts.filter(({ keys }) => key >= keys[0] && key <= keys[1]), off = ({ strengths: [low, high] }) => Math.max(0, low - USUAL_STRENGTH, USUAL_STRENGTH - high);
+  // What plays a key: of the regions for it, those for a note of this velocity (or else the nearest one), and of them the loudest.
+  function playedBy(parts, key, velocity) {
+    const there = parts.filter(({ keys }) => key >= keys[0] && key <= keys[1]), off = offFrom(velocity);
     if (!there.length) return null;
     const nearest = Math.min(...there.map(off));
     return there.filter((part) => off(part) === nearest).reduce((a, b) => (b.loudness > a.loudness ? b : a));
   }
+  // As the layers of strength in a SoundFont (soundfont.js).
+  const IN_AN_SFZ = { play: playedBy, same: (a, b) => a === b, even: (played) => played.scale === 100 };
 
   // The volume's envelope (seconds, and the sustain in percent there). There is no hold here, so it is a part of the decay.
   function envelope(number, { attack, decay, release }) {
@@ -169,14 +170,9 @@
   // from 1, and the sounds: { instrument, sounds: [{ name, path }] }. Throws a sentence when it cannot be played.
   function instrument({ text, why }) {
     if (why) throw new Error(why);
-    const parts = parse(text).regions.map(partOf).filter(Boolean), runs = [];
-    for (let key = 0; key <= 127; key++) {
-      const played = playedBy(parts, key), last = runs[runs.length - 1];
-      if (last && last.high === key - 1 && played === last.played && played.scale === 100) last.high = key;
-      else if (played) runs.push({ low: key, high: key, played });
-    }
-    if (!runs.length) throw new Error('there is nothing in it that Wave can play.'); // (there are never more than a sampler has room for: one for each key)
-    const sounds = [], numbers = new Map(), loudest = Math.max(...runs.map(({ played }) => played.loudness));
+    const { layers, usual } = layered(parse(text).regions.map(partOf).filter(Boolean), IN_AN_SFZ);
+    if (!usual.runs.length) throw new Error('there is nothing in it that Wave can play.');
+    const sounds = [], numbers = new Map(), loudest = Math.max(...usual.runs.map(({ played }) => played.loudness));
     const number = ({ path }) => {
       const which = path.join('/');
       if (!numbers.has(which)) {
@@ -185,11 +181,11 @@
       }
       return numbers.get(which);
     };
-    const zones = runs.map(({ low, high, played }) => ({ sound: number(played), low, high, ...tuned(played, low), level: played.loudness / loudest, loop: { on: false } }));
-    // The rest is the same for all the keys in a sampler: as it is at the middle C, or at the key nearest to it.
-    const near = runs.reduce((best, run) => (Math.max(0, run.low - 60, 60 - run.high) < Math.max(0, best.low - 60, 60 - best.high) ? run : best));
+    // Each as loud as the file says, beside the loudest that a usual note plays (as in a SoundFont).
+    const zonesOf = (runs) => runs.map(({ low, high, played }) => ({ sound: number(played), low, high, ...tuned(played, low), level: Math.min(1, played.loudness / loudest), loop: { on: false } }));
+    const made = layers.map(({ to, runs }) => ({ to, zones: zonesOf(runs) }));
     const ranges = RANGES.sampler, open = { type: 'low', cutoff: ranges.filter.cutoff[1], keyTrack: 0, envelope: 0, resonance: 0 };
-    const sampler = { zones, filter: open, volumeEnvelope: envelope(near.played.value, ranges.volumeEnvelope), filterEnvelope: { attack: 0, decay: 0, sustain: 1, release: 0 } };
+    const sampler = { ...layersOrZones(made), filter: open, volumeEnvelope: envelope(nearMiddleC(usual.runs).played.value, ranges.volumeEnvelope), filterEnvelope: { attack: 0, decay: 0, sustain: 1, release: 0 } };
     return { instrument: { ...readInstrument('sampler', { sampler }), effects: [] }, sounds };
   }
 

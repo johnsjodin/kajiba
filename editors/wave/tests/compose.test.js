@@ -139,7 +139,7 @@ function song() {
 }
 
 test('one starts at the first pattern of the song, on the first track', () => {
-  assert.deepEqual(Compose.settle(song()), { pattern: 6, track: 1, place: 0, tick: 0, key: 60, kit: false, other: 0, firstPad: 0, zone: 0, chosen: [], low: {}, automating: false, curves: {}, point: null, strip: null, effect: null });
+  assert.deepEqual(Compose.settle(song()), { pattern: 6, track: 1, place: 0, tick: 0, key: 60, kit: false, other: 0, firstPad: 0, layer: 0, zone: 0, chosen: [], low: {}, automating: false, curves: {}, point: null, strip: null, effect: null });
   assert.deepEqual([Compose.settle(Song.setOrder(song(), []))].map(({ pattern, place }) => [pattern, place]), [[2, null]]);
 });
 
@@ -205,11 +205,26 @@ test('the cursor is on a key in one kind of track and on a pad in the other, and
 test('the sound of a sampler one works on is one it has, and the first one on another track', () => {
   const Parts = require('../src/parts.js');
   let { song: s, id } = Song.addTrack(song(), 'sampler');
-  for (const sound of [1, 2, 3]) s = Parts.addZone(s, id, sound).song;
+  for (const sound of [1, 2, 3]) s = Parts.addZone(s, { track: id, layer: 0, zone: 0 }, sound).song;
   const zone = (at, change) => Compose.settle(s, at, change).zone;
   const at = Compose.settle(s, undefined, { track: id, zone: 2 });
   assert.deepEqual([at.zone, zone(at, { tick: 5 }), zone(at, { zone: 9 }), zone(at, { track: 1 }), zone(undefined, { track: id })], [2, 2, 2, 0, 0]);
-  assert.equal(Compose.settle(Parts.removeZone(s, id, 2), at).zone, 1);
+  assert.equal(Compose.settle(Parts.removeZone(s, at), at).zone, 1);
+});
+
+test('the layer of a sampler one works on is one it has, and on another track the one a note plays as it is drawn', () => {
+  const Parts = require('../src/parts.js');
+  let { song: s, id } = Song.addTrack(song(), 'sampler');
+  s = Parts.addZone(s, { track: id, layer: 0, zone: 0 }, 1).song;
+  for (const layer of [0, 1]) s = Parts.addLayer(s, { track: id, layer }).song; // 0 to 50 %, 50 to 75 % and 75 to 100 %
+  s = Parts.addZone(s, { track: id, layer: 2, zone: 0 }, 2).song;
+  const where = (at, change) => { const { layer, zone } = Compose.settle(s, at, change); return [layer, zone]; };
+  const first = Compose.settle(s, undefined, { track: id });
+  assert.deepEqual([first.layer, first.zone], [2, 0], 'a usual note is 80 % strong');
+  const at = Compose.settle(s, first, { zone: 1 });
+  assert.deepEqual([where(at, { tick: 5 }), where(at, { layer: 0 }), where(at, { layer: 9 }), where(at, { layer: 1, zone: 0 }), where(at, { track: 1 })], [[2, 1], [0, 0], [2, 1], [1, 0], [0, 0]]);
+  const gone = Compose.settle(Parts.removeLayer(s, at).song, at);
+  assert.deepEqual([gone.layer, gone.zone], [1, 0], 'its layer is gone, and the one below has only one sound');
 });
 
 test('the keys begin with the first drum of a kit that is chosen, and never with one it does not have', () => {

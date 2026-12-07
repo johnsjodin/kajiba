@@ -13,7 +13,7 @@
   const Song = need('WaveSong', './song.js');
   const { soundOf, MOST, RANGES } = need('EngineSong', './engine/song.js');
   const { counted, check } = need('WaveAutomation', './automation.js');
-  const { zonesOf, zonesFor, withZones, soundsOf, roomForZones } = need('WaveParts', './parts.js');
+  const { layersOf, zonesOf, zonesFor, withLayers, soundsOf, roomForZones } = need('WaveParts', './parts.js');
   const { RETURNS, EFFECTS, countOf, TOO_MANY } = need('WaveEffects', './effects.js');
   const { TOGETHER, PLAIN, few, inBoth } = need('WaveRendering', './rendering.js');
   const { ofText } = need('WaveFingerprint', './fingerprint.js');
@@ -235,14 +235,16 @@
       const before = old.find((one) => one.pattern === pattern);
       if (before && !replaced.has(before.sound)) replaced.set(before.sound, sound);
     });
-    const mine = zonesOf(track).map((zone) => (replaced.has(zone.sound) ? { ...zone, sound: replaced.get(zone.sound), start: 0, end: 0, moved: false, loop: { ...zone.loop, on: false, start: 0, end: 0 } } : zone));
+    const swap = (zone) => (replaced.has(zone.sound) ? { ...zone, sound: replaced.get(zone.sound), start: 0, end: 0, moved: false, loop: { ...zone.loop, on: false, start: 0, end: 0 } } : zone);
     const playing = new Set([...replaced.values()]), added = results.map(({ sound }, i) => ({ sound, root: keys[i] })).filter(({ sound }) => !playing.has(sound));
     roomForZones(song, added.length);
-    const zones = mine.length ? [...zonesFor(added).map((zone) => ({ ...zone, low: zone.root, high: zone.root })), ...mine] : zonesFor(added);
-    if (zones.length > MOST.zones) throw new Error('A sampler can have ' + MOST.zones + ' sounds.');
+    if (zonesOf(track).length + added.length > MOST.zones) throw new Error('A sampler can have ' + MOST.zones + ' sounds.');
+    // New ones go into the layer its notes play (they are as strong as can be), which is the highest when it has more than one.
+    const layers = layersOf(track).map((layer) => ({ ...layer, zones: layer.zones.map(swap) })), top = layers.length - 1, mine = layers[top].zones;
+    layers[top] = { ...layers[top], zones: mine.length ? [...zonesFor(added).map((zone) => ({ ...zone, low: zone.root, high: zone.root })), ...mine] : zonesFor(added) };
     const [low, high] = RANGES.mix.volume, volume = Math.max(low, Math.min(high, track.mix.volume - packed.lift + lift));
     if (isFirst) roomForNotes(song, made.length);
-    const next = changeAny(song, id, () => ({ ...withZones(track, zones), mix: { ...track.mix, volume }, packed: { ...packed, lift, made } }));
+    const next = changeAny(song, id, () => ({ ...withLayers(track, layers), mix: { ...track.mix, volume }, packed: { ...packed, lift, made } }));
     const patterns = next.patterns.map((one) => {
       const now = made.find(({ pattern }) => pattern === one.id), before = old.find(({ pattern }) => pattern === one.id);
       if (!now) return one;

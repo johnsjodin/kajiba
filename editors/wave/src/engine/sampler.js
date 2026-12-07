@@ -23,6 +23,29 @@
     filterEnvelope: { attack: 0.005, decay: 0.3, sustain: 0.3, release: 0.3 },
   };
 
+  // ---- layers of strength (Kajiba's docs/wave-layers.md)
+  // A sampler has its zones, or layers of them instead: [{ to, zones }], in order, where `to` is the highest strength (0 to 1)
+  // of a note that plays the layer, and the last one's is 1. Zones lie side by side within a layer, as they do without layers.
+
+  // The layer a note of this strength plays: the first whose top it reaches up to. Without layers 0, its zones.
+  function layerOf(settings, strength) {
+    const { layers } = settings;
+    let layer = 0;
+    if (layers) while (layer < layers.length - 1 && strength > layers[layer].to) layer++;
+    return layer;
+  }
+  const NONE = Object.freeze([]);
+  // The zones of a layer, or none when there is no such layer (any more).
+  const zonesIn = (settings, layer) => (settings.layers ? (layer < settings.layers.length ? settings.layers[layer].zones : NONE) : layer === 0 ? settings.zones : NONE);
+  // Its layers, also when it has only its zones.
+  const layersOf = (settings) => settings.layers || [{ to: 1, zones: settings.zones }];
+  // The settings with these layers. One is its zones, as a sampler had them before there were layers, so that an older Wave
+  // opens it.
+  function withLayers(settings, layers) {
+    const { zones, layers: was, ...rest } = settings;
+    return layers.length > 1 ? { ...rest, layers } : { ...rest, zones: layers[0].zones };
+  }
+
   class Sampler extends Voices {
     // `sounds` are the prepared ones, by their ids. It is the engine's own Map, which changes.
     constructor(rate, sounds = new Map(), settings = { ...DEFAULTS, zones: [] }) {
@@ -35,10 +58,10 @@
     // How many samples of its sound each sample is.
     stepOf(zone, sound, base) { return ((base / hz(zone.root - zone.tune / 100)) * sound.rate) / this.rate; }
 
-    // The first zone its key is in. With none, or when the sound is not there, it is silent. What it plays
-    // stays the same when the zones or the sound change.
+    // The first zone its key is in, in the layer its strength plays. With none, or when the sound is not there, it is
+    // silent. What it plays stays the same when the zones or the sound change.
     startSource(v) {
-      const { zones } = this.settings;
+      const layer = layerOf(this.settings, v.strength), zones = zonesIn(this.settings, layer);
       let what = 0;
       while (what < zones.length && (v.key < zones[what].low || v.key > zones[what].high)) what++;
       const sound = what < zones.length ? this.sounds.get(zones[what].sound) : undefined;
@@ -46,6 +69,7 @@
         this.silence(v);
         return;
       }
+      v.layer = layer;
       v.what = what;
       v.sound = sound;
       v.soundId = zones[what].sound;
@@ -70,7 +94,7 @@
     }
 
     addSources(v, settings, base, n) {
-      const zone = settings.zones[v.what];
+      const zone = zonesIn(settings, v.layer)[v.what];
       if (!zone || zone.sound !== v.soundId) {
         // The zone has gone, or plays something else now: it fades out.
         this.left.fill(0, 0, n);
@@ -82,7 +106,7 @@
     }
   }
 
-  const api = { Sampler, DEFAULTS, ZONE };
+  const api = { Sampler, DEFAULTS, ZONE, layerOf, zonesIn, layersOf, withLayers };
   root.EngineSampler = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

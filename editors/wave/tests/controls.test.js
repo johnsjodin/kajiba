@@ -21,7 +21,7 @@ const KINDS = { voice: ['synth', 'sampler'], synth: ['synth'], sampler: ['sample
 const all = Object.entries(Controls.CONTROLS).flatMap(([group, list]) => Object.keys(list).map((id) => ({ ...Controls.controlOf(group, id) })));
 const trackOf = (kind) => {
   const { song, id } = Song.addTrack(Song.blank(1), kind);
-  return Song.trackOf(kind === 'sampler' ? Parts.addZone(song, id, 1).song : song, id);
+  return Song.trackOf(kind === 'sampler' ? Parts.addZone(song, { track: id, layer: 0, zone: 0 }, 1).song : song, id);
 };
 
 test('every control is in the song, has all of the engine\'s range and is kept by the engine', () => {
@@ -47,7 +47,11 @@ test('where a group starts, and that it is told when it is not there', () => {
   assert.deepEqual(Controls.baseOf(drums, 'pad', { pad: pads[3].id }), ['instrument', 'drums', 'pads', 3]);
   assert.deepEqual([Controls.baseOf(drums, 'pad', { pad: 9999 }), Controls.baseOf(synth, 'pad', { pad: 1 }), Controls.baseOf(drums, 'voice')], [null, null, null]);
   assert.deepEqual([Controls.baseOf(synth, 'voice'), Controls.baseOf(sampler, 'voice'), Controls.baseOf(sampler, 'synth')], [['instrument', 'synth'], ['instrument', 'sampler'], null]);
-  assert.deepEqual([Controls.baseOf(sampler, 'zone', { zone: 0 }), Controls.baseOf(sampler, 'zone', { zone: 1 }), Controls.baseOf(synth, 'zone')], [['instrument', 'sampler', 'zones', 0], null, null]);
+  assert.deepEqual([Controls.baseOf(sampler, 'zone', { zone: 0 }), Controls.baseOf(sampler, 'zone', { zone: 1 }), Controls.baseOf(sampler, 'zone', { layer: 1, zone: 0 }), Controls.baseOf(synth, 'zone')], [['instrument', 'sampler', 'zones', 0], null, null, null]);
+  // With layers of strength, a zone of the chosen one.
+  const made = Song.addTrack(Song.blank(1), 'sampler'), split = Parts.addLayer(made.song, { track: made.id, layer: 0 });
+  const layered = Song.trackOf(Parts.addZone(split.song, { track: made.id, layer: split.layer, zone: 0 }, 1).song, made.id);
+  assert.deepEqual([Controls.baseOf(layered, 'zone', { layer: 1, zone: 0 }), Controls.baseOf(layered, 'zone', { layer: 0, zone: 0 }), Controls.baseOf(layered, 'zone', { layer: 2, zone: 0 })], [['instrument', 'sampler', 'layers', 1, 'zones', 0], null, null]);
   assert.deepEqual(Controls.baseOf(drums, 'track'), []);
   assert.deepEqual([Controls.usualOf('synth', 'voice', 'filter.cutoff'), Controls.usualOf('sampler', 'voice', 'filter.cutoff')], [8000, 20000]);
 });

@@ -1,6 +1,7 @@
 // Where one is in a song, as rules: { pattern, track (their ids), place (in the song's order, or null), tick
 // (in the pattern), key (of the keyboard's cursor: in a kit a pad's place), kit (whether it is one) and other
-// (what it was on the other kind of track), firstPad (the place of the drum that the first key plays), zone (the place of the sampler's sound one works on), chosen (the chosen notes, as places in the list of the
+// (what it was on the other kind of track), firstPad (the place of the drum that the first key plays), layer and zone (the places of the
+// sampler's layer of strength and of the sound in it that one works on, parts.js), chosen (the chosen notes, as places in the list of the
 // track's notes), low: { track id: the lowest key its wide lane shows } }, and for automation: whether its lane is
 // shown (automating), curves: { track id: the setting whose curve it shows } and point (the chosen point's place in it,
 // or null). In Mix: strip (the chosen one: 'reverb', 'delay' or 'master', or null for the chosen track's) and effect (the id
@@ -11,14 +12,14 @@
 
   const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
   const { patternOf, trackOf, patternTicks, notesOf, isDrums, padsOf } = need('WaveSong', './song.js');
-  const { zonesOf } = need('WaveParts', './parts.js');
-  const { reach } = need('WaveNotes', './notes.js');
+  const { layersOf, zonesIn, layerFor } = need('WaveParts', './parts.js');
+  const { reach, USUAL } = need('WaveNotes', './notes.js');
   const { firstFor } = need('WaveTyping', './typing.js');
   const { targetOf, playedOf } = need('WaveAutomation', './automation.js');
   const { MAIN } = need('WaveKnobs', './knobs.js');
   const { RETURNS, typeOf } = need('WaveEffects', './effects.js');
 
-  const START = { pattern: null, track: null, place: null, tick: 0, key: 60, kit: false, other: 0, firstPad: 0, zone: 0, chosen: [], low: {}, automating: false, curves: {}, point: null, strip: null, effect: null };
+  const START = { pattern: null, track: null, place: null, tick: 0, key: 60, kit: false, other: 0, firstPad: 0, layer: 0, zone: 0, chosen: [], low: {}, automating: false, curves: {}, point: null, strip: null, effect: null };
   const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 
   const highestKey = (track) => (track.kind === 'drums' ? padsOf(track).length - 1 : 127);
@@ -54,7 +55,10 @@
     if (!kept || next.firstPad >= pads) next.firstPad = 0;
     // A drum that is chosen can be played with the keys.
     if (next.kit && 'key' in change && !('firstPad' in change)) next.firstPad = firstFor(next.key, next.firstPad, pads);
-    next.zone = clamp(next.track === at.track || 'zone' in change ? next.zone : 0, 0, Math.max(0, zonesOf(trackOf(song, next.track)).length - 1));
+    // In another track, the layer that a note plays as it is drawn, and its first sound.
+    const track = trackOf(song, next.track), same = next.track === at.track;
+    next.layer = clamp(same || 'layer' in change ? next.layer : layerFor(track, USUAL), 0, Math.max(0, layersOf(track).length - 1));
+    next.zone = clamp((same && next.layer === at.layer) || 'zone' in change ? next.zone : 0, 0, Math.max(0, zonesIn(track, next.layer).length - 1));
     const moved = next.pattern !== at.pattern || next.track !== at.track, count = notesOf(song, next.pattern, next.track).length;
     if (moved && !('chosen' in change)) next.chosen = [];
     if (next.chosen.some((i) => i >= count)) next.chosen = [];

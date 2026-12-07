@@ -112,16 +112,17 @@
     if (!highest.has(list)) highest.set(list, Math.max(0.001, ...list.flat().map(Math.abs)));
     return highest.get(list);
   }
-  // What a key plays, as { zone, sound }, or null. It is looked up once for each key in `known`.
-  function playedBy(track, key, known) {
-    if (!known.has(key)) {
-      const zone = WaveParts.zonesOf(track).find(({ low, high }) => key >= low && key <= high), sound = zone && state.work.sounds.find(({ id }) => id === zone.sound);
-      known.set(key, sound && sound.doc ? { zone, sound } : null);
+  // What a note plays, as { zone, sound }, or null. It is looked up once for each key in each layer of strength in `known`.
+  function playedBy(track, { key, strength }, known) {
+    const at = WaveParts.layerFor(track, strength) * 128 + key;
+    if (!known.has(at)) {
+      const zone = WaveParts.zoneFor(track, key, strength), sound = zone && state.work.sounds.find(({ id }) => id === zone.sound);
+      known.set(at, sound && sound.doc ? { zone, sound } : null);
     }
-    return known.get(key);
+    return known.get(at);
   }
   function drawWave(track, note, x, y, w, h, known) {
-    const played = playedBy(track, note.key, known);
+    const played = playedBy(track, note, known);
     if (!played) return;
     const { zone, sound } = played;
     const { sr, chs: [{ length: whole }] } = sound.doc, list = WaveCurves.outline(sound.doc, PARTS), middle = x + w / 2;

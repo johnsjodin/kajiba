@@ -159,15 +159,19 @@
   const elementOf = (group, id) => ['set', group === 'synth' ? 'voice' : group, ...wayOf(id)].join('-');
 
   // Where a group starts in a track (a list of keys), or null when that is not there (any more). `pad` is a pad's
-  // id and `zone` a zone's place.
-  function baseOf(track, group, { pad = null, zone = 0 } = {}) {
+  // id, and `layer` and `zone` the places of a sampler's layer and of a zone in it (parts.js).
+  function baseOf(track, group, { pad = null, layer = 0, zone = 0 } = {}) {
     const { instrument, kind } = track;
     if (group === 'track') return [];
     if (group === 'pad') {
       const place = kind === 'drums' ? instrument.drums.pads.findIndex((one) => one.id === pad) : -1;
       return place < 0 ? null : ['instrument', 'drums', 'pads', place];
     }
-    if (group === 'zone') return kind === 'sampler' && instrument.sampler.zones[zone] ? ['instrument', 'sampler', 'zones', zone] : null;
+    if (group === 'zone') {
+      const { layers, zones } = kind === 'sampler' ? instrument.sampler : {};
+      if (layers) return layers[layer] && layers[layer].zones[zone] ? ['instrument', 'sampler', 'layers', layer, 'zones', zone] : null;
+      return zones && layer === 0 && zones[zone] ? ['instrument', 'sampler', 'zones', zone] : null;
+    }
     return kind === 'drums' || (['synth', 'sampler'].includes(group) && kind !== group) ? null : ['instrument', kind];
   }
 
