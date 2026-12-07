@@ -89,6 +89,8 @@
 .ic-speaker-slash { --ic: url(icons/speaker-slash.svg); }
 .ic-square-split-horizontal { --ic: url(icons/square-split-horizontal.svg); }
 .ic-stack { --ic: url(icons/stack.svg); }
+.ic-stack-minus { --ic: url(icons/stack-minus.svg); }
+.ic-stack-plus { --ic: url(icons/stack-plus.svg); }
 .ic-stack-simple { --ic: url(icons/stack-simple.svg); }
 .ic-stop { --ic: url(icons/stop.svg); }
 .ic-sun { --ic: url(icons/sun.svg); }

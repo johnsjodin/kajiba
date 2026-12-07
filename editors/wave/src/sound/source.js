@@ -276,7 +276,9 @@
       setStatus(WaveParts.edgeSaid(layers(), where.layer));
       App.showCompose();
     });
-    const add = make('button', 'ic-only ic-plus', { id: 'layer-add', type: 'button', textContent: 'Add layer', title: 'Split the chosen layer in two by strength. The new one is for the stronger notes, and starts with the same sounds' });
+    // Their icons are a stack with a plus and a minus, so that they are not read as the sounds' plus and bin below them (UX review
+    // 2026-12-07-3, L6; John: "Hämta dem").
+    const add = make('button', 'ic-only ic-stack-plus', { id: 'layer-add', type: 'button', textContent: 'Add layer', title: 'Split the chosen layer in two by strength. The new one is for the stronger notes, and starts with the same sounds' });
     add.addEventListener('click', () => {
       const where = chosen(), change = {};
       if (changeSong('Add layer', (s) => {
@@ -285,7 +287,7 @@
         return made.song;
       }, change)) setStatus('Added a layer for notes from ' + strengthsOf(layers(), change.layer) + ' strength. Choose its sounds');
     });
-    const remove = make('button', 'ic-only ic-trash', { id: 'layer-remove', type: 'button', textContent: 'Delete layer' });
+    const remove = make('button', 'ic-only ic-stack-minus', { id: 'layer-remove', type: 'button', textContent: 'Delete layer' });
     remove.addEventListener('click', () => {
       const where = chosen(), all = layers(), change = {};
       const name = WaveParts.isNamed(all) ? WaveParts.layerName(all, where.layer) : 'the layer from ' + strengthsOf(all, where.layer);
