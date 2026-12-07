@@ -228,8 +228,7 @@
 
   // A sampler's layers by strength (parts.js): a note plays the first one that goes up to its strength.
   const layers = () => WaveParts.layersOf(track());
-  const percentOf = (strength) => Math.round(strength * 100);
-  const strengthsOf = (all, id) => percentOf(WaveParts.bottomOf(all, id)) + ' to ' + percentOf(all[id].to) + ' %';
+  const strengthsOf = (all, id) => WaveParts.percent(WaveParts.bottomOf(all, id)) + ' to ' + WaveParts.percent(all[id].to) + ' %';
   // A list that rolls sideways with the wheel too.
   const rolled = (list) => list.addEventListener('wheel', (ev) => {
     ev.preventDefault();
@@ -255,7 +254,7 @@
     top.addEventListener('change', () => {
       const where = chosen(), want = Number(top.value);
       changeSong('Layer strength', (s) => WaveParts.setLayerEdge(s, where, 'high', want / 100));
-      const now = percentOf(layers()[where.layer].to);
+      const now = WaveParts.percent(layers()[where.layer].to);
       if (now !== want) setStatus(`The layer cannot go up to ${want} %: each layer keeps at least 1 %, so it goes up to ${now} %`);
       App.showCompose();
     });
@@ -288,7 +287,7 @@
         titled(one, all.length < 2 ? 'Every note plays these sounds, as soft or as hard as it is' : name + ': notes from ' + strengthsOf(all, id) + ' strength play its sounds');
       });
       reveal(list, [at().track, now, all.length].join());
-      top.value = String(percentOf(all[now].to));
+      top.value = String(WaveParts.percent(all[now].to));
       top.disabled = now === all.length - 1 || state.busy; // the strongest layer goes up to 100 %
       add.disabled = state.busy;
       remove.disabled = all.length < 2 || state.busy;

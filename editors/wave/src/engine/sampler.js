@@ -45,6 +45,8 @@
     const { zones, layers: was, ...rest } = settings;
     return layers.length > 1 ? { ...rest, layers } : { ...rest, zones: layers[0].zones };
   }
+  // A strength as the whole percent nearest it, as a layer's edges are made (parts.js, soundfont.js) and as Sound lists them.
+  const percents = (strength) => Math.round(strength * 100) / 100;
 
   class Sampler extends Voices {
     // `sounds` are the prepared ones, by their ids. It is the engine's own Map, which changes.
@@ -106,7 +108,7 @@
     }
   }
 
-  const api = { Sampler, DEFAULTS, ZONE, layerOf, zonesIn, layersOf, withLayers };
+  const api = { Sampler, DEFAULTS, ZONE, layerOf, zonesIn, layersOf, withLayers, percents };
   root.EngineSampler = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

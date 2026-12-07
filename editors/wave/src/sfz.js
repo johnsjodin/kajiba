@@ -11,7 +11,8 @@
   const { RANGES } = need('EngineSong', './engine/song.js');
   const { readInstrument, LONGEST_NAME } = need('WaveSong', './song.js');
   const { ofText } = need('WaveFingerprint', './fingerprint.js');
-  const { tuned, offFrom, layered, nearMiddleC, layersOrZones } = need('WaveSoundFont', './soundfont.js');
+  const { tuned, offFrom, layered, nearMiddleC } = need('WaveSoundFont', './soundfont.js');
+  const { withLayers } = need('EngineSampler', './engine/sampler.js');
 
   const MOST_TEXT = 4 * 1024 * 1024; // bytes of a .sfz that are read
   const MOST_READ = 64 * 1024 * 1024; // bytes of all the .sfz in a folder that are read, also those that are left out
@@ -186,7 +187,7 @@
     const zonesOf = (runs) => runs.map(({ low, high, played }) => ({ sound: number(played), low, high, ...tuned(played, low), level: played.loudness / loudest, loop: { on: false } }));
     const made = layers.map(({ to, runs }) => ({ to, zones: zonesOf(runs) }));
     const ranges = RANGES.sampler, open = { type: 'low', cutoff: ranges.filter.cutoff[1], keyTrack: 0, envelope: 0, resonance: 0 };
-    const sampler = { ...layersOrZones(made), filter: open, volumeEnvelope: envelope(nearMiddleC(usual.runs).played.value, ranges.volumeEnvelope), filterEnvelope: { attack: 0, decay: 0, sustain: 1, release: 0 } };
+    const sampler = withLayers({ filter: open, volumeEnvelope: envelope(nearMiddleC(usual.runs).played.value, ranges.volumeEnvelope), filterEnvelope: { attack: 0, decay: 0, sustain: 1, release: 0 } }, made);
     return { instrument: { ...readInstrument('sampler', { sampler }), effects: [] }, sounds, layersLeft: left };
   }
 

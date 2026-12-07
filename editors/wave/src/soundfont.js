@@ -10,6 +10,7 @@
 
   const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
   const { MOST, RANGES } = need('EngineSong', './engine/song.js');
+  const { withLayers, percents } = need('EngineSampler', './engine/sampler.js');
   const { readInstrument, LONGEST_NAME } = need('WaveSong', './song.js');
   const { ofBytes } = need('WaveFingerprint', './fingerprint.js');
   const { drumName } = need('WaveKit', './kit.js');
@@ -261,7 +262,6 @@
   // A file's velocity (0 to 127) as a note's strength (0 to 1): a usual note (USUAL, 80 %) has the usual velocity, and it is even
   // on each side of that. So an instrument plays a usual note as it did before it had layers.
   const strengthOf = (velocity) => (velocity <= USUAL_STRENGTH ? (USUAL * velocity) / USUAL_STRENGTH : USUAL + ((1 - USUAL) * (velocity - USUAL_STRENGTH)) / (127 - USUAL_STRENGTH));
-  const percents = (x) => Math.round(x * 100) / 100; // a layer's edges are whole percents, as Sound lists them (parts.js)
 
   // The velocities where what plays a key can change: where the velocities of a part begin and end, and half way between two
   // that do not meet, where the nearer of them changes (playedBy). From 1: a velocity of 0 is no note.
@@ -404,15 +404,13 @@
   // The rest of a sampler is the same for all its keys and layers: as it is in the layer a usual note plays, at the middle C or
   // the key nearest to it. Gives that run of keys. (Also for an SFZ, sfz.js.)
   const nearMiddleC = (runs) => runs.reduce((best, run) => (Math.max(0, run.low - 60, 60 - run.high) < Math.max(0, best.low - 60, 60 - best.high) ? run : best));
-  // A sampler's layers, or its zones when it has one ([{ to, zones }], engine/sampler.js).
-  const layersOrZones = (layers) => (layers.length > 1 ? { layers } : { zones: layers[0].zones });
 
   function instrument(font, index) {
     const preset = font.presets.find((one) => one.index === index), parts = preset ? partsOf(font, index) : [];
     const { layers, usual, left } = layered(parts, IN_A_SOUNDFONT);
     if (!usual.runs.length) throw new Error(preset && hasPacked(font, index) ? COMPRESSED : 'there is nothing in it that Wave can play.');
-    // Each as loud as the file says, beside the loudest that a usual note plays. (A zone's level is at most 1, so one in a harder
-    // layer that is louder still is as loud as that.)
+    // Each as loud as the file says, beside the loudest that a usual note plays. (A zone's level is at most 1, readInstrument, so
+    // one in a harder layer that is louder still is as loud as that.)
     const { sounds, number } = soundList(preset), loudest = Math.max(...usual.runs.map(({ played }) => played[0].loudness));
     const zonesOf = (runs) => runs.map(({ low, high, played }) => {
       const [first] = played, length = lengthOf(played), loop = first.loop && first.loop[1] <= length ? first.loop : null;
@@ -421,7 +419,7 @@
     const made = layers.map(({ to, runs }) => ({ to, zones: zonesOf(runs) }));
     checked(font, sounds, 'its sounds overlap too much.');
     const { value } = nearMiddleC(usual.runs).played[0], ranges = RANGES.sampler;
-    const sampler = { ...layersOrZones(made), filter: filterOf(value), volumeEnvelope: envelope(value, VOLUME, ranges.volumeEnvelope, true), filterEnvelope: envelope(value, OTHER, ranges.filterEnvelope, false) };
+    const sampler = withLayers({ filter: filterOf(value), volumeEnvelope: envelope(value, VOLUME, ranges.volumeEnvelope, true), filterEnvelope: envelope(value, OTHER, ranges.filterEnvelope, false) }, made);
     return { instrument: { ...readInstrument('sampler', { sampler }), effects: [] }, sounds, layersLeft: left };
   }
 
@@ -508,7 +506,7 @@
 
   const bytesOf = ({ length, sides }) => 4 * length * sides.length; // that a sound needs when it is open
 
-  const api = { DRUMS, PIECE, MOST_TABLES, open, instrument, kit, soundOf, bytesOf, tuned, strengthOf, offFrom, layered, leftSaid, nearMiddleC, layersOrZones };
+  const api = { DRUMS, PIECE, MOST_TABLES, open, instrument, kit, soundOf, bytesOf, tuned, strengthOf, offFrom, layered, leftSaid, nearMiddleC };
   root.WaveSoundFont = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

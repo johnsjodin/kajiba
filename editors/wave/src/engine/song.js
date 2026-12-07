@@ -199,10 +199,11 @@
     };
   }
 
-  // How many of its parts it has that count towards the song's most: zones in all a sampler's layers, and drums.
+  // How many of its parts it has that count towards the song's most: zones in all a sampler's layers, and drums. [what, the most
+  // in a song, how many it has]
   const PARTS = {
-    sampler: ['zones', (made) => layersOf(made).reduce((sum, { zones }) => sum + zones.length, 0)],
-    drums: ['pads', (made) => made.pads.length],
+    sampler: ['zones', MOST.allZones, (made) => layersOf(made).reduce((sum, { zones }) => sum + zones.length, 0)],
+    drums: ['pads', MOST.allPads, (made) => made.pads.length],
   };
 
   function trackOf(data, ids, count) {
@@ -211,9 +212,9 @@
     // Each instrument has at most so many of them, so it is checked before it is counted.
     const made = INSTRUMENTS[kind](own(instrument, kind));
     if (Object.hasOwn(PARTS, kind)) {
-      const [what, size] = PARTS[kind];
+      const [what, most, size] = PARTS[kind];
       count[what] += size(made);
-      if (count[what] > { zones: MOST.allZones, pads: MOST.allPads }[what]) throw new Error(TOO_MANY[what]);
+      if (count[what] > most) throw new Error(TOO_MANY[what]);
     }
     const out = strip(data, count);
     out.mix.solo = own(own(data, 'mix'), 'solo') === true;

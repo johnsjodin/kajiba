@@ -227,7 +227,7 @@
 
   // Their edges are whole percents of strength, as Sound lists them, and each plays at least one.
   const STEP = 0.01;
-  const percents = (x) => Math.round(x * 100) / 100;
+  const { percents } = EngineSampler;
   // The strength a layer starts above: the top of the one below it, or 0 for the lowest.
   const bottomOf = (layers, layer) => (layer ? layers[layer - 1].to : 0);
 
@@ -272,10 +272,10 @@
 
   // A layer's name on its button: Soft and Hard, with Medium between them for three, and its strength when there are more.
   const NAMES = { 1: ['Every strength'], 2: ['Soft', 'Hard'], 3: ['Soft', 'Medium', 'Hard'] };
-  const percent = (x) => Math.round(x * 100);
+  const percent = (strength) => Math.round(strength * 100); // as a number of percent, for what is shown
   const layerName = (layers, layer) => (NAMES[layers.length] ? NAMES[layers.length][layer] : percent(bottomOf(layers, layer)) + '–' + percent(layers[layer].to) + '%');
 
-  const api = { layersOf, zonesOf, zonesIn, withLayers, everyZone, zonesFor, changeZone, zoneFor, layerFor, soundsOf, roomForZones, needed, highest, beside, played, usedBy, madeInto, missing, missingLabel, missingInSong, lacking, setPadSound, setZoneSound, setRoot, addZone, removeZone, setEdge, bottomOf, addLayer, removeLayer, setLayerEdge, strengthIn, layerName };
+  const api = { layersOf, zonesOf, zonesIn, withLayers, everyZone, zonesFor, changeZone, zoneFor, layerFor, soundsOf, roomForZones, needed, highest, beside, played, usedBy, madeInto, missing, missingLabel, missingInSong, lacking, setPadSound, setZoneSound, setRoot, addZone, removeZone, setEdge, bottomOf, addLayer, removeLayer, setLayerEdge, strengthIn, layerName, percent };
   root.WaveParts = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
