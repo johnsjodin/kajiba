@@ -378,6 +378,10 @@ test('a kit has room for 512 sounds in its drums\' layers, and the drum with the
   assert.equal(Font.leftSaid(kit.layersLeft, true), 'A kit has room for 512 sounds, so 64 of the softest layers of its drums were left out');
   assert.equal(Font.leftSaid({ soft: 0, hard: 1 }, true), 'A kit has room for 512 sounds, so the hardest layer of a drum was left out');
   assert.equal(Font.leftSaid({ soft: 0, hard: 0, all: true }, true), 'It has more layers than Wave can read, so some of its drums play the sound of a usual hit at every strength');
+  // Where a usual hit plays the softest, the hardest goes, and the one below it plays up to the hardest.
+  const high = [[0, 100], ...Array.from({ length: 7 }, (_, i) => [101 + 3 * i, 103 + 3 * i]), [122, 127]];
+  const hard = await kitOf(Array.from({ length: MOST.pads }, (_, key) => high.map(([low, top], i) => ({ set: [keys(key, key), strengths(low, top)], to: i }))).flat(), samples);
+  assert.deepEqual([padsOf(hard)[0].layers.map(({ to }) => to), hard.layersLeft], [[0.8, 0.83, 0.85, 0.87, 0.89, 0.91, 0.94, 1], { soft: 0, hard: MOST.pads, all: false }]);
   // A few drums with more: only they lose any.
   const fewer = await kitOf(zones.slice(0, 9 * 3), samples);
   assert.deepEqual([padsOf(fewer).map((pad) => pad.layers.length), fewer.layersLeft], [[9, 9, 9], { soft: 0, hard: 0, all: false }]);
@@ -392,6 +396,10 @@ test('a drum with more layers than can be read plays a usual hit\'s sound at eve
     const kit = await kitOf([...ranges.map(([low, high]) => ({ set: [keys(36, 36), strengths(low, high)], to: 0 })), ...three], sample), pads = padsOf(kit);
     assert.deepEqual([pads.length, 'layers' in pads[0], pads[1].layers.length, kit.layersLeft.all], [2, false, 3, true], ranges.length + ' parts');
   }
+  // Each of many drums could be read, and not all of them together: the first have layers, and the last does not.
+  const each = Array.from({ length: 20 }, (_, key) => Array.from({ length: 400 }, (_, i) => ({ set: [keys(key, key), strengths(1 + (i % 127), 1 + (i % 127))], to: 0 }))).flat();
+  const many = await kitOf(each, sample), counts = padsOf(many).map((pad) => (pad.layers ? pad.layers.length : 1));
+  assert.ok(counts.length === 20 && counts[0] > 1 && counts[19] === 1 && many.layersLeft.all, counts.join(' '));
 });
 
 test('it can be loaded as a preset, saved as one, and is checked as a song is', async () => {
