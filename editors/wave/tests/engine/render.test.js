@@ -5,14 +5,17 @@ const { Engine } = require('../../src/engine/engine.js');
 const { scoreOf } = require('../../src/engine/score.js');
 const { render, warmUp, QUIET } = require('../../src/engine/render.js');
 const { RATE, dB, rms, peak, jump, apart } = require('./listen.js');
-const { track, strip, song, bigSong } = require('./songs.js');
+const { prepare } = require('../../src/engine/recorded.js');
+const { track, strip, song, bigSong, recordedSong } = require('./songs.js');
 
 const BEAT = RATE / 2;
 const A3 = 57;
 
-test('Render gives what the engine plays, to the last bit', () => {
-  const s = bigSong(), { left, right } = render(s);
+// What the engine plays of a song, block by block as live does, beside what Render gives.
+function liveAndRendered(s, sounds = []) {
+  const { left, right } = render(s, { sounds });
   const engine = new Engine(RATE), blocks = Math.floor(left.length / 128);
+  for (const sound of sounds) engine.setSound(sound.id, prepare(sound));
   engine.setSong(s);
   engine.setScore(scoreOf(s));
   engine.play();
@@ -20,8 +23,21 @@ test('Render gives what the engine plays, to the last bit', () => {
   for (let i = 0; i < L.length; i += 128) engine.render(L.subarray(i, i + 128), R.subarray(i, i + 128));
   const late = engine.latency;
   assert.ok(late > 0);
-  assert.deepEqual(left.subarray(0, L.length - late), L.subarray(late));
-  assert.deepEqual(right.subarray(0, R.length - late), R.subarray(late));
+  return { live: [L.subarray(late), R.subarray(late)], rendered: [left.subarray(0, L.length - late), right.subarray(0, R.length - late)] };
+}
+
+test('Render gives what the engine plays, to the last bit', () => {
+  const { live, rendered } = liveAndRendered(bigSong());
+  assert.deepEqual(rendered, live);
+});
+
+test('also a sampler with layers, where the notes play other sounds by their strength', () => {
+  const { song: s, sounds } = recordedSong(), sampler = s.tracks[0].instrument.sampler;
+  sampler.layers = [{ to: 0.7, zones: sampler.zones }, { to: 1, zones: [{ sound: 6, root: 60 }] }];
+  delete sampler.zones;
+  const { live, rendered } = liveAndRendered(s, sounds), plain = recordedSong();
+  assert.deepEqual(rendered, live);
+  assert.notDeepEqual(rendered[0], liveAndRendered(plain.song, plain.sounds).rendered[0], 'the hard notes play the other sound');
 });
 
 test('a rendered song starts at its start, also with the limiter on, and in a loop', () => {

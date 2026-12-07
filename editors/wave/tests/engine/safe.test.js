@@ -14,7 +14,7 @@ const { DEFAULTS: EFFECTS, NAMES } = require('../../src/engine/effects.js');
 const { Random } = require('../../src/engine/random.js');
 const FX = require('../../src/fx.js');
 const { RATE, rms, peak } = require('./listen.js');
-const { track, strip, song, bigSong, worstSong, recordedSong } = require('./songs.js');
+const { track, strip, song, bigSong, worstSong, recordedSong, largeSamplers } = require('./songs.js');
 
 const HOLD = { 1: [[0, 4, 57]] };
 const engineFor = (s) => { const e = new Engine(RATE); e.setSong(s); e.setScore(scoreOf(s)); return e; };
@@ -96,6 +96,9 @@ test('a sampler\'s layers are checked, and one layer is its zones', () => {
   const tracks = (n) => Array.from({ length: n }, (_, i) => ({ id: i + 1, kind: 'sampler', instrument: { sampler: full } }));
   assert.equal(soundOf({ tracks: tracks(MOST.allZones / MOST.zones) }).tracks.length, 4);
   assert.throws(() => soundOf({ tracks: tracks(MOST.allZones / MOST.zones + 1) }), /2048 sampler sounds in all/);
+  // The largest, which the load is measured with (tools/engine-load.js), is a song, and as large as there can be.
+  const largest = soundOf(largeSamplers()).tracks.map(({ instrument: { sampler } }) => sampler.layers.map(({ zones }) => zones.length));
+  assert.deepEqual([largest.flat().reduce((sum, n) => sum + n, 0), largest.length], [MOST.allZones, MOST.allZones / MOST.zones]);
   // Whatever else is in them does no harm.
   const values = [NaN, Infinity, 1e300, -1, 0.5, 'x', null, undefined, {}, [], true];
   const r = new Random(4), any = () => values[Math.floor(r.next() * values.length)];

@@ -113,6 +113,20 @@ function largeKits() {
   return s;
 }
 
+// As many sounds as samplers can have together (MOST.allZones), each sampler with as many layers as it has room for: a note looks for
+// its layer and its key among them, and there is much to send when something is changed. Its notes go through all the strengths,
+// and play the sound of worstRecordedSong (id 5).
+function largeSamplers() {
+  const layers = MOST.zones / 128, count = MOST.allZones / MOST.zones;
+  const zones = Array.from({ length: 128 }, (_, key) => ({ sound: 5, low: key, high: key, root: key, loop: { on: true, start: 4000, end: 12000, fade: 4000 } }));
+  const tracks = Array.from({ length: count }, (_, k) => {
+    const { instrument: { formant, lfo }, ...one } = track(k + 1, { mix: { volume: -12 } });
+    return { ...one, kind: 'sampler', instrument: { formant, lfo, sampler: { volumeEnvelope: { sustain: 1 }, layers: Array.from({ length: layers }, (__, l) => ({ to: (l + 1) / layers, zones })) } } };
+  });
+  const notes = Object.fromEntries(tracks.map((t, k) => [t.id, Array.from({ length: 16 }, (_, i) => [i / 4, 1, 40 + k * 7 + i, (1 + (i % layers)) / layers - 0.05])]));
+  return song(tracks, notes);
+}
+
 // The ids of all the settings in a track that can have a curve (automation.js).
 function automatable(track) {
   const ids = [];
@@ -170,4 +184,4 @@ function recordedSong(more = {}) {
   return { song: base, sounds };
 }
 
-module.exports = { track, strip, song, bigSong, worstSong, worstRecordedSong, largeKits, recordedSong, automatable, withCurves };
+module.exports = { track, strip, song, bigSong, worstSong, worstRecordedSong, largeKits, largeSamplers, recordedSong, automatable, withCurves };

@@ -48,7 +48,7 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   öppnades (`untouched`), minnet för ångra (`fitUndo`).
 - **Låten som regler:** `song.js` (`WaveSong`: en ny låt, `song.json` läst och kontrollerad, varje ändring,
   `changes`: vad motorn behöver få), `notes.js` (noterna i en bana), `compose.js` (`WaveCompose`: var man är, `work.at`),
-  `parts.js` (zoner och pads som spelar ljud: var ett ljud används, vad som saknas, zonernas tangenter), `points.js` (platserna
+  `parts.js` (zoner och pads som spelar ljud: var ett ljud används, vad som saknas, zonernas tangenter, samplerns lager), `points.js` (platserna
   som följer med en redigering), `kit.js` (startkitet, vilken sorts trumma ett namn säger: `kindOf`, `heightOf`, och GM-namnet en SoundFont-trumma får när dess eget inte säger någon sort: `drumName`, utom i program 48 och 56), `lanes.js` (banornas bredd och tangenter), `typing.js` (tangentbordet som piano), `transport.js` (var man hör att
   låten är, och det man spelar in), `knobs.js` (reglagens skala och text, samma överallt), `controls.js` (**alla instrumentens reglage i en tabell**, med id:n som aldrig
   ändras eftersom automationen använder dem), `curves.js` (bilderna av vad motorn gör, testade mot motorn), `factory.js` (Waves egna
@@ -211,6 +211,9 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   `shapeOf`) och instrumentet under den i `preset`, som listan markerar; under en form räknas bara zonerna som en ändring av
   instrumentet (`zonesAs`). Allt annat som laddas, och Save preset, tömmer `shape`. Ingen ny filversion: en äldre Wave tappar bara namnet.
 - **En samplers tangenter** delas ut efter grundtonerna tills man själv valt From eller to (`isSpread` i `parts.js`).
+- **En samplers lager** (Kajibas `docs/wave-layers.md`): allt i `parts.js` som rör zoner tar en plats `{ track, layer, zone }` och gäller det lagrets
+  zoner (`zonesIn`); `zonesOf` är alla lagers, och det som ändrar alla går genom `everyZone`. Ett lager skrivs som `zones` (`withLayers`), så en låt
+  utan lager är samma fil som förut; en med lager är version 4. Något nytt som pekar på en zon tar med `layer`, också ångra (`moveSong`).
 - **En rad med knappar där en är vald är ett tabbstopp med pilar** (`arrows` och `press`).
 - **Allt Edit spelar går genom `bufferOf`** (`Play.heard`: högst ±1), eftersom ett ljud kan vara långt över full nivå (Render utan limiter).
 - **Listening volume** (`shell/listen.js`) är sist, för allt som hörs: ny uppspelning kopplas till `listenGain()` (Edit)

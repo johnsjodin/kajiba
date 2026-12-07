@@ -9,7 +9,8 @@
 'use strict';
 const { launch } = require('../tests/helpers/app.js');
 const { openWave } = require('../editors/wave/tests/engine/page.js');
-const { worstSong, worstRecordedSong, largeKits, bigSong, withCurves } = require('../editors/wave/tests/engine/songs.js');
+const { worstSong, worstRecordedSong, largeKits, largeSamplers, bigSong, withCurves } = require('../editors/wave/tests/engine/songs.js');
+const { MOST } = require('../editors/wave/src/engine/song.js');
 
 const SECONDS = 20, TURNED = 5;
 const LIMIT = 50; // % of real time
@@ -28,13 +29,14 @@ const LIMIT = 50; // % of real time
     console.log(`opened in ${opened.ms} ms (${opened.state})`);
     if (!opened.stats) throw new Error('there is nothing here that counts the breaks (playbackStats)');
     let over = false;
-    const recorded = worstRecordedSong(), curved = withCurves(worstSong()), curvedToo = withCurves(recorded.song), kits = withCurves(largeKits());
+    const recorded = worstRecordedSong(), curved = withCurves(worstSong()), curvedToo = withCurves(recorded.song), kits = withCurves(largeKits()), layered = withCurves(largeSamplers());
     // Too much to send each time: the page makes them.
     await page.evaluate((list) => {
       window.sounds = list.map(({ id, sr, length }) => ({ id, doc: { sr, chs: [0, 1].map((side) => Float32Array.from({ length }, (_, i) => 0.3 * Math.sin(i / (11 + side)))) } }));
     }, recorded.sounds.map(({ id, sr, chs }) => ({ id, sr, length: chs[0].length })));
     const songs = [['a full song', bigSong()], ['the worst song', worstSong(), LIMIT], ['the worst song, samplers and drums', recorded.song, LIMIT],
-      ['the worst song with ' + curved.count + ' curves', curved.song, LIMIT], ['samplers and drums with ' + curvedToo.count + ' curves', curvedToo.song, LIMIT], ['eight kits of 64 drums with ' + kits.count + ' curves', kits.song, LIMIT], ['the worst song, 7 unison copies', worstSong({ unison: 7 })]];
+      ['the worst song with ' + curved.count + ' curves', curved.song, LIMIT], ['samplers and drums with ' + curvedToo.count + ' curves', curvedToo.song, LIMIT], ['eight kits of 64 drums with ' + kits.count + ' curves', kits.song, LIMIT],
+      [`samplers with ${MOST.allZones} sounds in layers and ${layered.count} curves`, layered.song, LIMIT], ['the worst song, 7 unison copies', worstSong({ unison: 7 })]];
     for (const [name, song, limit] of songs) {
       const result = await page.evaluate(async ([s, seconds, turned]) => {
         const { live, EngineHost, sounds } = window, rendered = [];
