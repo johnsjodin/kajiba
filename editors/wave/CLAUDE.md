@@ -347,7 +347,11 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   `page.click('#open-wave')`), laddar ett ljud med `window.AudioEditor.setDoc(...)`, trycker tangenter
   och läser `AudioEditor.state`.
 - `tests/compose.e2e.test.js`, `drums.e2e.test.js`, `sound.e2e.test.js`, `sound-use.e2e.test.js`, `automation.e2e.test.js`, `mix.e2e.test.js`, `mix-use.e2e.test.js`, `pack.e2e.test.js` och `chop.e2e.test.js` (beatet i `tests/beat.js`) provar lägena med riktig mus och riktiga tangenter
-  (hjälpen i `tests/compose-page.js`, `sound-page.js` och `mix-page.js`). Förinställningarna har `presets.e2e.test.js` och `presets-use.e2e.test.js` (hjälpen i `tests/preset-page.js`), i testappens egen inställningsmapp. Efter ett musklick släpps fokus en tick senare: vänta med `now()`. `spot(tangent, tick)` ger platsen
+  (hjälpen i `tests/compose-page.js`, `sound-page.js` och `mix-page.js`). Förinställningarna har `presets.e2e.test.js` och `presets-use.e2e.test.js` (hjälpen i `tests/preset-page.js`), i testappens egen inställningsmapp. **Det en handling lämnar till strax efter läses först efter en väntan:** ett musklick
+  släpper fokus efter en timeout (`app.js`), en menys kommando körs efter en (`compose/commands.js`), och Sound och Compose visar en
+  ändring med nästa bildruta. `settled()` väntar en timeout-tur och två bildrutor, `now()` bara bildrutorna. På GitHubs maskin hade
+  inget av det kommit när Playwright tittade nästa gång (0 av 20 klick, `tools/ci-env.js`, 2026-12-08; här 6 av 20), och åtta
+  tester var röda bara där. `spot(tangent, tick)` ger platsen
   på sidan, `window.WaveApp` läser låten (`song()`, `notes()`, `at()`). Vänta på det som ska hända, aldrig på antal
   bildrutor: Johns skärm ritar 165 i sekunden. Testappar är tysta.
 - `tests/project.e2e.test.js` provar filer och projekt i appen: en egen projektmapp i temp, dialogerna
