@@ -36,7 +36,9 @@ test('Bloom: the brush cursor, and not-allowed outside the selection', { skip },
     await page.waitForTimeout(120);
     return page.evaluate(() => ({ className: document.getElementById('view').className, cursor: getComputedStyle(document.getElementById('view')).cursor }));
   };
-  // The white pixels of the cursor along the pointer's row and column, in screen pixels.
+  // The cursor's white pixels along the pointer's row and column, in screen pixels: lighter than halfway from the
+  // picture (64) to white. Where the ring crosses the row it is 255 with a graphics card and 193 without one
+  // (GitHub's runner, and --disable-gpu, 2026-12-08), in the same place.
   const drawn = (x, y) => page.evaluate(([px, py]) => {
     const v = document.getElementById('view');
     const r = v.getBoundingClientRect();
@@ -44,7 +46,7 @@ test('Bloom: the brush cursor, and not-allowed outside the selection', { skip },
     const cx = Math.floor((px - r.left) * dpr);
     const cy = Math.floor((py - r.top) * dpr);
     const g = v.getContext('2d');
-    const white = (d, i) => d[i] > 230 && d[i + 1] > 230 && d[i + 2] > 230;
+    const white = (d, i) => d[i] > 160 && d[i + 1] > 160 && d[i + 2] > 160;
     const hits = (d, n) => { const out = []; for (let i = 0; i < n; i++) if (white(d, i * 4)) out.push(i); return out; };
     return { cx, cy, row: hits(g.getImageData(0, cy, v.width, 1).data, v.width), col: hits(g.getImageData(cx, 0, 1, v.height).data, v.height) };
   }, [x, y]);
