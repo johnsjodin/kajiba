@@ -89,6 +89,7 @@ test('Sound in the real app', async (t) => {
     assert.equal(await cutoff(), 20);
     await page.mouse.dblclick(x, y);
     assert.equal(await cutoff(), 8000);
+    await now(); // the knob says it with the next picture
     assert.match(await page.getAttribute(CUTOFF, 'title'), /^Cutoff: 8\.00 kHz\. .*A double-click: 8\.00 kHz\. Right click: draw a curve for it$/);
     assert.deepEqual([await page.getAttribute(CUTOFF, 'role'), await page.getAttribute(CUTOFF, 'aria-label'), await page.getAttribute(CUTOFF, 'aria-valuetext')], ['slider', 'Cutoff, Filter of Synth', '8.00 kHz']);
   });

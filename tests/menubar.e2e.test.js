@@ -51,7 +51,9 @@ test('the menu bar: Alt and a letter, arrows, Escape, commands', async (t) => {
       await page.keyboard.press('Alt+e');
       assert.deepEqual(await open(page), ['menu-edit']);
       await page.keyboard.press('ArrowRight');
-      assert.equal(await page.evaluate((id) => document.activeElement.closest('#' + id) !== null || document.activeElement.id === id, next), true, 'Right reaches ' + next);
+      // Where it went instead, when it is red: once on GitHub's runner, 2026-12-08, and never here.
+      const reached = await page.evaluate((id) => document.activeElement.closest('#' + id) !== null || document.activeElement.id === id, next);
+      assert.equal(reached, true, 'Right reaches ' + next + ': ' + JSON.stringify({ focus: await focused(page), open: await open(page) }));
 
       // From one open menu to another with the mouse: the pointer passes over
       // the heading (which opens it) and clicks it, and it stays open (UX review M2).

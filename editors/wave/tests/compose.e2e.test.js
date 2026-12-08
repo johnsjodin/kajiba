@@ -1274,6 +1274,7 @@ test('Compose in the real app', async (t) => {
     await fast();
     await page.click('#btn-record');
     await page.waitForFunction(() => window.WaveApp.isRecording());
+    await now(); // the button says so with the next picture (compose/fields.js)
     assert.equal(await page.getAttribute('#btn-record', 'aria-pressed'), 'true');
     assert.ok(await page.evaluate(() => window.WaveApp.countingIn(window.WaveApp.heardTick())) > 0);
     await play('KeyX', 30); // in the count-in
