@@ -63,7 +63,9 @@
     li.classList.toggle('silent', what === 'No sound');
     li.classList.toggle('moved', moved);
     const more = recorded && layers.length > 1 ? ', and ' + (layers.length - 1 === 1 ? 'one more layer' : layers.length - 1 + ' more layers') + ' by strength' : '';
-    titled(pick, one.name + ': ' + what + more + (moved ? '. An edit moved ' + where + ': look at them' : '') + '. Drag it, or press Shift+Up or Shift+Down, to move it');
+    // How many takes a usual hit plays from, as the sampler's button says it (UX review 2026-12-08, L4).
+    const takes = recorded ? WaveParts.soundsIn(clip).length : 1, many = takes > 1 ? ' (' + takes + ' takes)' : '';
+    titled(pick, one.name + ': ' + what + many + more + (moved ? '. An edit moved ' + where + ': look at them' : '') + '. Drag it, or press Shift+Up or Shift+Down, to move it');
     choose(li, pick, place === at().key);
   }
 

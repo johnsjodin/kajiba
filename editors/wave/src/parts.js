@@ -320,11 +320,13 @@
     return changeZones(song, at, (zones) => zones.map((zone, i) => (i === at.zone ? change(zone) : zone)));
   }
 
+  // The most takes a sound can have: its own and MOST.takes more. (Add take is off at it: UX review 2026-12-08, L6.)
+  const MOST_TAKES = MOST.takes + 1;
   // A new take of the chosen part, last, with a sound and all of it played. It counts as a sound, as a zone does. Gives { song, take }.
   function addTake(song, at, sound) {
     const part = partAt(trackOf(song, at.track), at), ofZone = at.pad === null || at.pad === undefined;
     if (!part) throw new Error('choose a sound first.');
-    if (EngineSampler.takesIn(part) > MOST.takes) throw new Error('a sound can have ' + (MOST.takes + 1) + ' takes.');
+    if (EngineSampler.takesIn(part) >= MOST_TAKES) throw new Error('a sound can have ' + MOST_TAKES + ' takes.');
     if (ofZone) roomInSampler(song, at.track, 1);
     else {
       roomInKit(song, at.track, 1);
@@ -422,7 +424,7 @@
   const edgeSaid = (layers, layer, notes = 'notes') => (isNamed(layers) ? layerName(layers, layer) : 'The chosen layer') + ' plays ' + notes + ' from ' + strengthsOf(layers, layer) + ' now, and '
     + (isNamed(layers) ? layerName(layers, layer + 1) : 'the one above') + ' from ' + strengthsOf(layers, layer + 1);
 
-  const api = { soundsIn, withEachTake, countOf, partAt, takesAt, withTake, addTake, removeTake, setTakeSound,roomInSampler, layersOf, layersAt, zonesOf, zonesIn, withLayers, everyZone, everyPadLayer, padLayerAt, changePadLayer, zonesFor, changeZone, zoneFor, layerFor, soundsOf, roomForZones, needed, highest, beside, played, usedBy, madeInto, missing, missingLabel, missingInSong, lacking, layerMarks, layersCalled, setPadSound, setZoneSound, setRoot, addZone, removeZone, setEdge, bottomOf, addLayer, removeLayer, setLayerEdge, topsFor, strengthIn, isNamed, layerName, strengthsOf, edgeSaid, percent };
+  const api = { soundsIn, withEachTake, countOf, MOST_TAKES, partAt, takesAt, withTake, addTake, removeTake, setTakeSound, roomInSampler, layersOf, layersAt, zonesOf, zonesIn, withLayers, everyZone, everyPadLayer, padLayerAt, changePadLayer, zonesFor, changeZone, zoneFor, layerFor, soundsOf, roomForZones, needed, highest, beside, played, usedBy, madeInto, missing, missingLabel, missingInSong, lacking, layerMarks, layersCalled, setPadSound, setZoneSound, setRoot, addZone, removeZone, setEdge, bottomOf, addLayer, removeLayer, setLayerEdge, topsFor, strengthIn, isNamed, layerName, strengthsOf, edgeSaid, percent };
   root.WaveParts = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

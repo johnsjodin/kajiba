@@ -90,6 +90,8 @@
   });
   menu.addEventListener('focusout', (ev) => { if (!menu.contains(ev.relatedTarget)) close(); });
   window.addEventListener('resize', () => close());
+  // Another mode closes it (modes.js), so that a choice there does nothing in a part that is not seen (UX review 2026-12-08, M5).
+  const closePick = () => close();
 
-  Object.assign(App, { pickButton });
+  Object.assign(App, { pickButton, closePick });
 })();

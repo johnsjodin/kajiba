@@ -123,7 +123,7 @@
     const next = make('button', 'ic-only ic-caret-right', { id: kind + '-take-next', type: 'button', textContent: 'Next take' });
     back.addEventListener('click', step(-1));
     next.addEventListener('click', step(1));
-    const add = App.pickButton('ic-only ic-plus', { id: kind + '-take-add', textContent: 'Add take', title: `Add take: another recording of the same sound. Each ${note} plays one of them, so two in a row are never the same` }, {
+    const add = App.pickButton('ic-only ic-plus', { id: kind + '-take-add', textContent: 'Add take' }, { // (its hover text: below)
       where: chosen,
       items: () => [...state.work.sounds.map(({ id, name }) => ({ value: String(id), name })), { value: OPEN, name: 'Open a file...', does: 'Open a sound file, which is added to the project\'s sounds too' }],
       async use(value, where) {
@@ -160,7 +160,9 @@
       titled(remove, none ? 'Delete take: there is only one' : `Delete take ${now + 1} (${sound ? sound.name : 'no sound'}). The others stay`);
       back.disabled = next.disabled = none || state.busy;
       remove.disabled = none || state.busy;
-      add.disabled = !part || state.busy;
+      const full = all >= WaveParts.MOST_TAKES; // (off with the reason, not a no after the choice: UX review 2026-12-08, L6)
+      titled(add, full ? `Add take: a sound can have ${WaveParts.MOST_TAKES} takes, and this one has them all` : `Add take: another recording of the same sound. Each ${note} plays one of them, so two in a row are never the same`);
+      add.disabled = !part || full || state.busy;
     });
     return group;
   }

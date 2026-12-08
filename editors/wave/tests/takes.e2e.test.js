@@ -145,7 +145,29 @@ test('takes in Sound', async (t) => {
     assert.equal((await row('zone')).said, 'Take 1 of 2');
   });
 
-  // The example in help.html, click by click.
+  await t.test('Add take\'s list closes in another mode, where it would add to what is not seen', async () => {
+    await page.click('#zone-take-add');
+    assert.equal(await page.isVisible('#pick-menu'), true);
+    await page.keyboard.press('F3');
+    await now();
+    assert.deepEqual([await page.isHidden('#pick-menu'), await page.getAttribute('#zone-take-add', 'aria-expanded')], [true, 'false'], 'UX review 2026-12-08, M5');
+    await page.keyboard.press('F4');
+    await now();
+  });
+
+  await t.test('Add take is off at the most takes a sound can have, and says why', async () => {
+    await page.evaluate(() => {
+      const at = window.WaveApp.chosen(), { MOST_TAKES } = window.WaveParts;
+      window.WaveApp.changeSong('test', (s) => window.WaveParts.changeZone(s, at, (zone) => ({ takes: Array.from({ length: MOST_TAKES - 1 }, () => zone.takes[0]) })));
+    });
+    assert.deepEqual(await row('zone'), { said: 'Take 1 of 17', off: ['add'], sound: 'First violin.wav' });
+    assert.equal(await page.getAttribute('#zone-take-add', 'title'), 'Add take: a sound can have 17 takes, and this one has them all', 'UX review 2026-12-08, L6');
+    await page.keyboard.press('Control+z');
+    assert.deepEqual((await row('zone')).off, []);
+  });
+
+  // The example in help.html, click by click: Snare, its Source Sound, and the first recording (UX review 2026-12-08, L1: the help
+  // left out Sound).
   await t.test('a drum\'s takes: three recordings of a snare, and the lines of the second', async () => {
     await open('drums');
     const ids = [await sound('Snare 1.wav'), await sound('Snare 2.wav'), await sound('Snare 3.wav')];
@@ -160,6 +182,7 @@ test('takes in Sound', async (t) => {
     assert.match(await page.getAttribute('#pad-take', 'title'), /Sound and the lines below are this take's$/, 'a drum\'s take has no Loop, Level or Tune');
     await pick('#pad-take-add', String(ids[2]));
     assert.equal((await row('pad')).said, 'Take 3 of 3');
+    assert.match(await page.getAttribute('#pad-list li.chosen .pick', 'title'), /^Snare: Snare 1\.wav \(3 takes\)\. /, 'the drum list says it too (UX review 2026-12-08, L4)');
     await page.click('#pad-take-back');
     assert.deepEqual(await row('pad'), { said: 'Take 2 of 3', off: [], sound: 'Snare 2.wav' });
     await grab('#pad-start', 60, 0);
