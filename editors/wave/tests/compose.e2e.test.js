@@ -17,7 +17,7 @@ test('Compose in the real app', async (t) => {
   await page.waitForFunction(() => window.AudioEditor);
   const unsaved = () => page.evaluate(() => window.AudioEditor.unsaved());
 
-  const { now, keysOf, spot, click, drag, fresh, tick } = composePage(page);
+  const { now, settled, keysOf, spot, click, drag, fresh, tick } = composePage(page);
 
   await t.test('F3 shows Compose with its own menus and tools, and F2 shows Edit as it was', async () => {
     const seen = () => page.evaluate(() => ['menu-generate', 'menu-pattern', 'tools', 'song-lists', 'btn-record', 'gain-slider', 'btn-song-play'].filter((id) => document.getElementById(id).checkVisibility()));
@@ -583,6 +583,7 @@ test('Compose in the real app', async (t) => {
     const keyboardOn = () => page.evaluate(() => { const el = document.activeElement; return el.matches('.pick[aria-current]') ? el.closest('ul, ol').id : el.id || el.tagName; });
     for (const [list, row, button, presses] of [['pattern-list', 2, 'btn-pattern-up', 1], ['order-list', 2, 'btn-order-earlier', 1], ['track-list', 1, 'btn-tracks-delete', 3]]) {
       await page.click(`#${list} li:nth-child(${row}) .pick`);
+      await settled(); // the button is on for the row with the next picture, and a disabled one takes no focus
       await page.focus('#' + button);
       for (let i = 0; i < presses; i++) await page.keyboard.press('Enter');
       await now();
