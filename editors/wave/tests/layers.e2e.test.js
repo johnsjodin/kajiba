@@ -23,7 +23,6 @@ test('a sampler\'s layers in Sound', async (t) => {
   fs.writeFileSync(path.join(folder, 'Five.sfz'), tops.map((top, i) => `<region> sample=${i}.wav pitch_keytrack=0 lovel=${i ? tops[i - 1] + 1 : 0} hivel=${top}`).join('\n'));
   const { app, page, errors } = await launch();
   t.after(async () => { await app.close(); fs.rmSync(folder, { recursive: true, force: true }); });
-  page.setDefaultTimeout(5000);
   await page.click('#open-wave');
   await page.waitForURL('**/editors/wave/index.html');
   await page.waitForFunction(() => window.AudioEditor);

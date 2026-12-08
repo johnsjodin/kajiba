@@ -194,11 +194,14 @@ test('Compose in the real app', async (t) => {
       App.visit({ place: 0 });
     });
     await page.click('#btn-song-loop');
-    await page.keyboard.press('Control+Space');
     await page.click('#menu-pattern > summary');
     await page.click('#pattern-name');
     await page.keyboard.press('Control+A');
     await page.keyboard.type('Ver');
+    // The song starts once the name is begun: its first pattern lasts 0.6 s, and on GitHub's runner the clicks above took
+    // longer than that, so the name was begun in the next one (2026-12-08).
+    assert.equal((await now()).at.pattern, 2);
+    await page.evaluate(() => window.WaveApp.playSong());
     await page.waitForFunction(() => window.WaveApp.at().pattern === 5);
     await page.keyboard.type('se');
     await page.keyboard.press('Enter');

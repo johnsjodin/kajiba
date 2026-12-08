@@ -43,6 +43,23 @@ function slowFrames(ms) {
   };
 }
 
+// A click with the mouse lets go of the keyboard in a task of its own (Wave's src/app.js: a button clicked outside Edit gives
+// the focus up, so that the keys go to the notes). A person never presses the next key in that same task, but a test can: on
+// GitHub's slower runner the test's next focus came first and the late blur took it (layers.e2e, two runs of three,
+// 2026-12-08). So each click of the page waits until the page has had that task (a timer queued after the page's own).
+const AFTER_CLICK = ['click', 'dblclick', 'check', 'uncheck'];
+function waitsAfterClicks(page) {
+  const settle = () => page.evaluate(() => new Promise((done) => setTimeout(done))).catch((err) => {
+    if (!page.isClosed() && !/context was destroyed|navigat/i.test(err.message)) throw err;
+  });
+  const wrap = (owner, name) => {
+    const own = owner[name].bind(owner);
+    owner[name] = async (...args) => { const result = await own(...args); await settle(); return result; };
+  };
+  for (const name of AFTER_CLICK) wrap(page, name);
+  for (const name of ['click', 'dblclick']) wrap(page.mouse, name);
+}
+
 async function launch(options = {}) {
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-user-'));
   if (options.settings) fs.writeFileSync(path.join(userData, 'settings.json'), JSON.stringify(options.settings));
@@ -61,6 +78,7 @@ async function launch(options = {}) {
     p.on('console', (msg) => { if (msg.type() === 'error') errors.push(p.url() + ': ' + msg.text()); });
   };
   watch(page);
+  waitsAfterClicks(page);
   app.on('window', watch);
   await page.waitForLoadState('domcontentloaded');
   // Windows makes a new window no larger than the screen (1024 x 720 on GitHub's runner, tools/ci-env.js, 2026-12-08), so
@@ -99,11 +117,21 @@ async function answerLeave(app, choice) {
 
 // Makes the main process's file dialogs answer with `paths` (an open dialog, or
 // a folder dialog) or `file` (a save dialog) without showing anything.
+// They count how often they were asked (`dialogsAsked`): a page asks through the main process, so a test that goes on before the
+// dialog was asked can have its next answer taken by the one before (fonts.e2e.test.js, once in CI, 2026-12-08).
 async function answerDialogs(app, { paths, file } = {}) {
   await app.evaluate(({ dialog }, answer) => {
-    dialog.showOpenDialog = async () => (answer.paths ? { canceled: false, filePaths: answer.paths } : { canceled: true, filePaths: [] });
-    dialog.showSaveDialog = async () => (answer.file ? { canceled: false, filePath: answer.file } : { canceled: true });
+    globalThis.__dialogs = globalThis.__dialogs || 0;
+    dialog.showOpenDialog = async () => { globalThis.__dialogs++; return answer.paths ? { canceled: false, filePaths: answer.paths } : { canceled: true, filePaths: [] }; };
+    dialog.showSaveDialog = async () => { globalThis.__dialogs++; return answer.file ? { canceled: false, filePath: answer.file } : { canceled: true }; };
   }, { paths: paths || null, file: file || null });
+}
+
+// How many file dialogs have been asked, and a wait until there have been more than `before`.
+const dialogsAsked = (app) => app.evaluate(() => globalThis.__dialogs || 0);
+async function dialogAfter(app, before, timeout = 5000) {
+  for (const end = Date.now() + timeout; Date.now() < end; await new Promise((done) => setTimeout(done, 20))) if ((await dialogsAsked(app)) > before) return;
+  throw new Error('no file dialog was asked in ' + timeout + ' ms');
 }
 
 // Makes the inside of the window this large (the page in John's maximized window, if nothing else is said; main/fit.js),
@@ -140,4 +168,4 @@ async function sizePage(app, page, width = ROOM.width, height = ROOM.height) {
   return { width: w, height: h, zoom };
 }
 
-module.exports = { ROOT, launch, sizePage, answerLeave, answerDialogs };
+module.exports = { ROOT, launch, sizePage, answerLeave, answerDialogs, dialogsAsked, dialogAfter };

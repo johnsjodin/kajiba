@@ -12,7 +12,6 @@ const presetPage = require('./preset-page.js');
 test('using the presets', async (t) => {
   const { app, page, errors } = await launch();
   t.after(() => app.close());
-  page.setDefaultTimeout(5000);
   const saved = path.join(await app.evaluate(({ app: electron }) => electron.getPath('userData')), 'presets');
   assert.ok(saved.startsWith(fs.realpathSync(require('os').tmpdir())) || saved.startsWith(require('os').tmpdir()), saved);
   await page.click('#open-wave');

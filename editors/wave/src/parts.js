@@ -56,6 +56,9 @@
     const numbers = marked.map((n) => String(n + 1)), last = numbers.pop();
     return 'the lines of ' + (numbers.length ? 'takes ' + numbers.join(', ') + ' and ' + last : 'take ' + last);
   }
+  // Whether a drum's Sound offers No sound: only for one take. A take with no sound would make the drum silent now and then, and
+  // Delete take is what takes one away (John, 2026-12-08).
+  const offersNoSound = (part) => !part || EngineSampler.takesIn(part) < 2;
   // The same part with no other take marked: what is played is new (a preset loaded, a sound put in another's place).
   const unmarkTakes = (part) => (part.takes ? { ...part, takes: part.takes.map(unmarked) } : part);
   // How many sounds zones or clips have in all, their takes too: each counts towards the most an instrument and a song can have.
@@ -467,7 +470,7 @@
   const edgeSaid = (layers, layer, notes = 'notes') => (isNamed(layers) ? layerName(layers, layer) : 'The chosen layer') + ' plays ' + notes + ' from ' + strengthsOf(layers, layer) + ' now, and '
     + (isNamed(layers) ? layerName(layers, layer + 1) : 'the one above') + ' from ' + strengthsOf(layers, layer + 1);
 
-  const api = { soundsIn, withEachTake, movedTakes, movedWords, movedInLayers, unmarkTakes, countOf, MOST_TAKES, partAt, takesAt, movedAt, looked, withTake, addTake, removeTake, setTakeSound, roomInSampler, layersOf, layersAt, zonesOf, zonesIn, withLayers, everyZone, everyPadLayer, padLayerAt, changePadLayer, zonesFor, changeZone, zoneFor, layerFor, soundsOf, roomForZones, needed, highest, beside, played, usedBy, madeInto, silentIn, missing, missingLabel, missingInSong, lacking, layerMarks, layersCalled, setPadSound, setZoneSound, setRoot, addZone, removeZone, setEdge, bottomOf, addLayer, removeLayer, setLayerEdge, topsFor, strengthIn, isNamed, layerName, strengthsOf, edgeSaid, percent };
+  const api = { soundsIn, withEachTake, movedTakes, movedWords, movedInLayers, offersNoSound, unmarkTakes, countOf, MOST_TAKES, partAt, takesAt, movedAt, looked, withTake, addTake, removeTake, setTakeSound, roomInSampler, layersOf, layersAt, zonesOf, zonesIn, withLayers, everyZone, everyPadLayer, padLayerAt, changePadLayer, zonesFor, changeZone, zoneFor, layerFor, soundsOf, roomForZones, needed, highest, beside, played, usedBy, madeInto, silentIn, missing, missingLabel, missingInSong, lacking, layerMarks, layersCalled, setPadSound, setZoneSound, setRoot, addZone, removeZone, setEdge, bottomOf, addLayer, removeLayer, setLayerEdge, topsFor, strengthIn, isNamed, layerName, strengthsOf, edgeSaid, percent };
   root.WaveParts = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

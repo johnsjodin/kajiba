@@ -18,7 +18,6 @@ test('a sound is chopped, and its slices become drums, in the real app', async (
   fs.writeFileSync(file, Buffer.from(WAV.encodeWav(doc.chs, RATE)));
   const { app, page, errors } = await launch();
   t.after(async () => { await app.close(); fs.rmSync(work, { recursive: true, force: true }); });
-  page.setDefaultTimeout(5000);
   await page.click('#open-wave');
   await page.waitForURL('**/editors/wave/index.html');
   await page.evaluate(() => window.AudioEditor.ready);

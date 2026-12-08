@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { launch, sizePage, answerDialogs } = require('../../../tests/helpers/app.js');
+const { launch, sizePage, answerDialogs, dialogsAsked, dialogAfter } = require('../../../tests/helpers/app.js');
 const { makeFont, keys } = require('./sf2.js');
 const soundPage = require('./sound-page.js');
 const presetPage = require('./preset-page.js');
@@ -31,7 +31,6 @@ test('the instruments of a SoundFont in the real app', async (t) => {
   fs.writeFileSync(wrong, 'this is no SoundFont at all');
   const { app, page, errors } = await launch({ settings: { projectsRoot: projects } });
   t.after(async () => { await app.close(); fs.rmSync(work, { recursive: true, force: true }); });
-  page.setDefaultTimeout(5000);
   await page.click('#open-wave');
   await page.waitForURL('**/editors/wave/index.html');
   await page.evaluate(() => window.AudioEditor.ready);
@@ -52,8 +51,10 @@ test('the instruments of a SoundFont in the real app', async (t) => {
     await openFont(wrong);
     await said('Could not open wrong.sf2: it is not a SoundFont (.sf2).');
     assert.deepEqual(await rows(), before);
+    const asked = await dialogsAsked(app);
     await answerDialogs(app, {});
     await menu('#btn-font-open');
+    await dialogAfter(app, asked); // (before the next test's answer is given: helpers/app.js)
     await now();
     assert.deepEqual(await rows(), before, 'the dialog was cancelled');
   });
@@ -284,7 +285,6 @@ test('a SoundFont\'s drum kits are in a drum track\'s Kit, and a beat goes on wi
   }));
   const { app, page, errors } = await launch();
   t.after(async () => { await app.close(); fs.rmSync(work, { recursive: true, force: true }); });
-  page.setDefaultTimeout(5000);
   await page.click('#open-wave');
   await page.waitForURL('**/editors/wave/index.html');
   await page.evaluate(() => window.AudioEditor.ready);
@@ -339,7 +339,6 @@ test('in Compose, the hover text says which drum of a large SoundFont kit the po
   }));
   const { app, page, errors } = await launch();
   t.after(async () => { await app.close(); fs.rmSync(work, { recursive: true, force: true }); });
-  page.setDefaultTimeout(5000);
   await page.click('#open-wave');
   await page.waitForURL('**/editors/wave/index.html');
   await page.evaluate(() => window.AudioEditor.ready);
@@ -380,7 +379,6 @@ test('Open SoundFont opens in the SoundFonts folder in Music the first time, and
   fs.writeFileSync(path.join(other, 'small.sf2'), makeFont(font));
   const { app, page, errors, userData } = await launch();
   t.after(async () => { await app.close(); fs.rmSync(work, { recursive: true, force: true }); });
-  page.setDefaultTimeout(5000);
   // The dialog answers `paths` (or Cancel) and keeps where it was asked to open; Music is a folder of the test's own.
   const answer = (paths) => app.evaluate(({ app: electron, dialog }, [given, home]) => {
     electron.setPath('music', home);

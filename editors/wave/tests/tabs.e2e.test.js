@@ -24,7 +24,6 @@ test('tabs: an instrument\'s recordings have none until Edit sound, the cross le
   fs.writeFileSync(path.join(folder, 'Violin.sfz'), '<region> sample=low.wav lokey=0 hikey=59 pitch_keycenter=48\n<region> sample=high.wav lokey=60 hikey=127 pitch_keycenter=72\n');
   const { app, page, errors } = await launch({ settings: { projectsRoot: projects } });
   t.after(async () => { await app.close(); fs.rmSync(work, { recursive: true, force: true }); });
-  page.setDefaultTimeout(5000);
   // The folder dialog answers the test's folder; Music is the test's own.
   await app.evaluate(({ app: electron, dialog }, [dir, home]) => {
     electron.setPath('music', home);

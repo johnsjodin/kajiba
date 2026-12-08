@@ -15,7 +15,6 @@ test('what is made from notes and tracks, in the real app', async (t) => {
   const { app, page, errors } = await launch({ settings: { projectsRoot: projects } });
   t.after(async () => { await app.close(); fs.rmSync(work, { recursive: true, force: true }); });
   await answerDialogs(app, {});
-  page.setDefaultTimeout(5000);
   const ready = async () => {
     await page.waitForFunction(() => window.AudioEditor && window.WaveApp && !window.AudioEditor.state.busy);
     await page.evaluate(() => window.AudioEditor.ready);
