@@ -207,6 +207,21 @@ test('a harder layer that is louder than a usual note is as loud as a zone can b
   assert.deepEqual(layersOf(made).map(([, zones]) => zones.map((zone) => zone[5])), [[1], [1]]);
 });
 
+// A file at the most regions there can be, each but the first a take of it, on many zones (security review 2026-12-08): the takes
+// are looked for once, the work stops when there is no room, and those left out are counted once each.
+test('a file of nothing but takes costs about what the same file without them does, and its takes left out are counted once', () => {
+  const regions = (take) => ['<region> sample=a0.wav lokey=0 hikey=126 pitch_keytrack=50 seq_length=2 seq_position=1',
+    ...Array.from({ length: 8 }, (_, v) => `<region> sample=k${v}.wav key=127 lovel=${v * 16} hivel=${v * 16 + 15} volume=${v}`),
+    ...Array.from({ length: 20000 - 9 }, (_, i) => `<region> sample=a${i % 600}.wav lokey=0 hikey=126 pitch_keytrack=50 seq_length=2 seq_position=${take}`)].join('\n');
+  const withTakes = regions(2), without = regions(1);
+  const time = (text) => Math.min(...Array.from({ length: 3 }, () => { const at = performance.now(); of(text); return performance.now() - at; }));
+  const made = of(withTakes), slower = time(withTakes) / time(without);
+  assert.ok(slower < 3, 'it took ' + slower.toFixed(1) + ' times as long'); // (9 times before)
+  const zones = made.instrument.sampler.layers.flatMap(({ zones: list }) => list), placed = new Set(zones.flatMap(({ takes = [] }) => takes.map(({ sound }) => sound)));
+  assert.equal(zones.length, MOST.zones);
+  assert.equal(made.takesLeft, 20000 - 9 - placed.size, 'each region once, not once for each zone');
+});
+
 test('a recording that does not follow the key is a zone for each key, as it is', () => {
   const made = of('<region> sample=hit.wav lokey=36 hikey=38 pitch_keycenter=36 pitch_keytrack=0');
   assert.deepEqual(zonesOf(made), [[1, 36, 36, 36, 0, 1], [1, 37, 37, 37, 0, 1], [1, 38, 38, 38, 0, 1]]);

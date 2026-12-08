@@ -149,14 +149,23 @@
   }
   const isFirst = ({ take }) => take[0] === 0 && take[1] === 0;
 
-  // The other takes of what a zone plays (`played`, the first of them), in order: regions for the same keys and strengths, which
-  // follow the keys as it does. In Wave a note picks one at random and never the one before (engine/sampler.js): a round robin
-  // in an SFZ goes in turn, which is the same with two, and with more it is as varied.
-  function takesOf(played, others) {
-    const same = (a, b) => a[0] === b[0] && a[1] === b[1];
-    return others.filter((one) => same(one.keys, played.keys) && same(one.strengths, played.strengths) && one.scale === played.scale)
-      .sort((a, b) => a.take[0] - b.take[0] || a.take[1] - b.take[1]);
+  // The other takes of what a zone plays (`played`, the first of them) are regions for the same keys and strengths, which follow
+  // the keys as it does. In Wave a note picks one at random and never the one before (engine/sampler.js): a round robin in an SFZ
+  // goes in turn, which is the same with two, and with more it is as varied. What they are takes of, as a key, and the regions
+  // that are not first takes by it, each list in order: made once for a file, so that a zone does not look through all of them
+  // (security review 2026-12-08: that was about 9 times the work of a file without takes).
+  const takeKey = ({ keys, strengths, scale }) => [...keys, ...strengths, scale].join(' ');
+  function takesBy(others) {
+    const all = new Map();
+    for (const one of others) {
+      const key = takeKey(one);
+      if (!all.has(key)) all.set(key, []);
+      all.get(key).push(one);
+    }
+    for (const list of all.values()) list.sort((a, b) => a.take[0] - b.take[0] || a.take[1] - b.take[1]);
+    return all;
   }
+  const MOST_TAKE_LOOKS = 4 * MOST_REGIONS; // of all zones together, at takes that may be theirs
 
   // What plays a key: of the regions for it, those for a note of this velocity (or else the nearest one), and of them the loudest.
   function playedBy(parts, key, velocity) {
@@ -199,17 +208,23 @@
     };
     // Each as loud as the file says, beside the loudest that a usual note plays (as in a SoundFont). Its takes are as loud as they
     // are, and tuned to play as it would at its root, where there is room for them: each counts as a zone does.
-    let room = MOST.zones - layers.reduce((sum, { runs }) => sum + runs.length, 0), takesLeft = 0;
+    // Each look at a take counts, also at one of another note, and when there is no room or no looks left the rest are left out. Those
+    // that no zone took are counted once each, whatever looked at them.
+    let room = MOST.zones - layers.reduce((sum, { runs }) => sum + runs.length, 0), looks = 0;
+    const takesOfAll = takesBy(others), placed = new Set(), apart = new Set(), sought = new Set();
     const takesFor = (played, root, low) => {
-      const takes = [];
-      for (const other of takesOf(played, others)) {
+      const takes = [], all = takesOfAll.get(takeKey(played)) || [];
+      if (all.length) sought.add(all);
+      for (const other of all) {
+        if (takes.length >= MOST.takes || room <= 0 || looks >= MOST_TAKE_LOOKS) break;
+        looks++;
         const own = tuned(other, low), tune = 100 * (root - own.root) + own.tune;
-        if (Math.abs(tune) > RANGES.zone.tune[1]) continue; // a recording of another note
-        if (takes.length >= MOST.takes || room <= 0) {
-          takesLeft++;
+        if (Math.abs(tune) > RANGES.zone.tune[1]) {
+          apart.add(other); // a recording of another note
           continue;
         }
         room--;
+        placed.add(other);
         takes.push({ sound: number(other), tune, level: other.loudness / loudest });
       }
       return takes.length ? { takes } : {};
@@ -219,6 +234,7 @@
       return { sound: number(played), low, high, ...own, level: played.loudness / loudest, loop: { on: false }, ...takesFor(played, own.root, low) };
     });
     const made = layers.map(({ to, runs }) => ({ to, zones: zonesOf(runs) }));
+    const takesLeft = [...sought].reduce((sum, list) => sum + list.filter((one) => !placed.has(one) && !apart.has(one)).length, 0);
     const ranges = RANGES.sampler, open = { type: 'low', cutoff: ranges.filter.cutoff[1], keyTrack: 0, envelope: 0, resonance: 0 };
     const sampler = withLayers({ filter: open, volumeEnvelope: envelope(nearMiddleC(usual.runs).played.value, ranges.volumeEnvelope), filterEnvelope: { attack: 0, decay: 0, sustain: 1, release: 0 } }, made);
     return { instrument: { ...readInstrument('sampler', { sampler }), effects: [] }, sounds, layersLeft: left, takesLeft };
