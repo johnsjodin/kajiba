@@ -20,7 +20,7 @@ test('using the presets', async (t) => {
   await page.waitForFunction(() => window.AudioEditor);
   await page.evaluate(() => window.AudioEditor.ready);
   await sizePage(app, page);
-  const { pick, now, track, at, pads, undoSteps, sound, open, middle, grab } = soundPage(page);
+  const { pick, now, settled, track, at, pads, undoSteps, sound, open, middle, grab } = soundPage(page);
   const { rows, chosen, row, isThere, focused, status, said, steps, saveAs } = presetPage(page);
 
   const CUTOFF = '#set-voice-filter-cutoff';
@@ -634,12 +634,15 @@ test('using the presets', async (t) => {
         assert.equal(await page.isVisible('#typed-value'), false);
       }
     }
-    // The value is used. One that cannot be used stays, to be put right.
+    // The value is used. One that cannot be used stays, to be put right. (settled(): the click lets go of the keyboard
+    // after a timeout, app.js; on GitHub's runner that came after Tab, and took it from the next knob.)
     await page.click(CUTOFF + ' > span');
+    await settled();
     await page.fill('#typed-value', '950');
     await page.keyboard.press('Tab');
     assert.deepEqual([await cutoff(), (await now()).focus], [950, 'set-voice-filter-resonance']);
     await page.click(CUTOFF + ' > span');
+    await settled();
     await page.fill('#typed-value', 'x');
     await page.keyboard.press('Tab');
     assert.deepEqual([await cutoff(), (await now()).focus], [950, 'typed-value']);

@@ -24,10 +24,11 @@ test('what is made from notes and tracks, in the real app', async (t) => {
   await page.waitForURL('**/editors/wave/index.html');
   await ready();
   await sizePage(app, page);
-  const { now, at, song, status, steps, undoSteps, track, play, click, spot, tick } = { ...mixPage(page), ...require('./compose-page.js')(page) };
+  const { now, settled, at, song, status, steps, undoSteps, track, play, click, spot, tick } = { ...mixPage(page), ...require('./compose-page.js')(page) };
   const sounds = () => page.evaluate(() => window.AudioEditor.state.work.sounds.map(({ id, name }) => [id, name]));
   const names = async () => (await song()).tracks.map(({ name }) => name);
-  const idle = async () => { await page.waitForFunction(() => !window.AudioEditor.state.busy, null, { timeout: 30000 }); await now(); };
+  // A menu item's command begins after its click (compose/commands.js): settled() first, or it is idle before it began.
+  const idle = async () => { await settled(); await page.waitForFunction(() => !window.AudioEditor.state.busy, null, { timeout: 30000 }); await now(); };
   const row = (name) => page.locator('#track-list li', { has: page.locator(`[role=img][aria-label="${name}"]`) });
   const small = (name) => row(name).locator('small').textContent();
 

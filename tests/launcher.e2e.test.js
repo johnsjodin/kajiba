@@ -104,7 +104,9 @@ test('the start page: projects folder, new project, list, into an editor', async
     const chips = page.locator('.project .chip');
     assert.deepEqual(await chips.allTextContents(), ['Cut', 'Bloom', 'Wave']);
     await chips.nth(1).click();
-    await page.waitForURL('**/editors/bloom/index.html?project=Ada%20skrattar');
+    // Bloom writes the project back into the address once it has looked for its work (shared/project-ui.js), with a + for the
+    // space: on GitHub's runner that had happened before the test looked (2026-12-08). The name counts, not how it is spelled.
+    await page.waitForURL((url) => url.pathname.endsWith('/editors/bloom/index.html') && url.searchParams.get('project') === 'Ada skrattar');
     await page.goBack();
     await page.waitForSelector('.project');
   });

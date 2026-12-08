@@ -685,6 +685,9 @@ test('presets in the real app', async (t) => {
     await hold();
     await row('Held').click();
     await page.waitForFunction(() => window.AudioEditor.state.busy);
+    // Sound shows it with the next picture (busy, and Shape still on, until then: measured 2026-12-08), and without a
+    // graphics card that picture came after Playwright's next look.
+    await now();
     assert.equal(await page.isDisabled('#sound-shape'), true);
     await release();
     await said('Loaded Held');

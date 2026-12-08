@@ -14,6 +14,14 @@ module.exports = function composePage(page) {
       });
     }));
   }));
+  // now(), once what a click leaves for later has been done: the app lets go of the keyboard after a timeout (app.js), runs a
+  // menu's command after one (compose/commands.js), and shows what changed with the next picture. Playwright's next look
+  // came before that in 14 of 20 clicks on John's computer and was red on GitHub's runner (tools/ci-env.js, 2026-12-08).
+  // A timeout set now comes after those already set.
+  const settled = async () => {
+    await page.evaluate(() => new Promise((done) => setTimeout(done)));
+    return now();
+  };
   const keysOf = ({ notes }) => notes.map((n) => [n.start, n.key, n.length]);
   // Where a key (or a pad) and a tick are on the page.
   const spot = (key, tick) => page.evaluate(([k, at]) => {
@@ -49,5 +57,5 @@ module.exports = function composePage(page) {
   // Count-in or Quantize, ticked or not, for a test of what is recorded. They are in the Recording menu, which a test of its
   // own opens (compose.e2e.test.js); here the menu stays shut, so that the keyboard is where the test left it.
   const tick = (id, on) => page.evaluate(([one, value]) => { document.getElementById(one).checked = value; }, [id, on]);
-  return { now, keysOf, spot, click, drag, fresh, pick, tick };
+  return { now, settled, keysOf, spot, click, drag, fresh, pick, tick };
 };

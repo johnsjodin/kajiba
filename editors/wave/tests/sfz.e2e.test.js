@@ -46,7 +46,16 @@ test('Open SFZ folder: its instruments in a sampler\'s list, one loaded with its
     globalThis.__opened = null;
     dialog.showOpenDialog = async (win, options) => { globalThis.__opened = { at: options.defaultPath, properties: options.properties }; return paths ? { canceled: false, filePaths: paths } : { canceled: true, filePaths: [] }; };
   }, [given, music]);
-  const opened = () => app.evaluate(() => globalThis.__opened);
+  // What the dialog was asked, once the page's ask has reached the main process (on GitHub's runner it had not, right after
+  // the click, 2026-12-08).
+  const opened = async () => {
+    for (let tries = 0; tries < 100; tries++) {
+      const asked = await app.evaluate(() => globalThis.__opened);
+      if (asked) return asked;
+      await new Promise((done) => setTimeout(done, 50));
+    }
+    return null;
+  };
   const saved = () => JSON.parse(fs.readFileSync(path.join(userData, 'settings.json'), 'utf8')).folders;
   await page.click('#open-wave');
   await page.waitForURL('**/editors/wave/index.html');
