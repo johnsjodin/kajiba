@@ -8,7 +8,7 @@
   const { BUILT_IN } = need('WaveFactory', './factory.js');
   const { MOST, own, listOf } = need('EngineSong', './engine/song.js');
   const { text, trackOf, changeTrack, padsOf, clipsOf, roomForPads, newId, readInstrument, readEffects, isLayered, hasLayeredDrums, hasTakes } = need('WaveSong', './song.js');
-  const { layersOf, zonesOf, withLayers, everyZone, everyPadLayer, roomForZones, soundsOf, withEachTake, countOf } = need('WaveParts', './parts.js');
+  const { layersOf, zonesOf, withLayers, everyZone, everyPadLayer, roomForZones, soundsOf, withEachTake, unmarkTakes, countOf } = need('WaveParts', './parts.js');
   const { pruned } = need('WaveAutomation', './automation.js');
   const { taken } = need('WaveEffects', './effects.js');
   const { DRUMS } = need('WaveSoundFont', './soundfont.js');
@@ -79,8 +79,8 @@
     const swap = (part) => withEachTake(part, (one) => ({ ...one, sound: give(one.sound) }));
     return changed(kind, instrument, swap, (layer) => ({ ...layer, clip: swap(layer.clip) }));
   };
-  // That an edit has moved its lines is about the project where that was.
-  const looked = (kind, instrument) => changed(kind, instrument, (zone) => ({ ...zone, moved: false }), (layer) => ({ ...layer, moved: false }));
+  // That an edit has moved its lines is about the project where that was, of every take.
+  const looked = (kind, instrument) => changed(kind, instrument, (zone) => ({ ...unmarkTakes(zone), moved: false }), (layer) => ({ ...layer, clip: unmarkTakes(layer.clip), moved: false }));
 
   // What the sounds in a file were called, the first one first.
   const soundNames = (data) => listOf(own(data, 'sounds')).slice(0, MOST.zones + MOST.pads).map((name) => text(name, ''));

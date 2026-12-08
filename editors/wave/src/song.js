@@ -96,18 +96,24 @@
   function withWords(track, given) {
     const { instrument } = track, from = own(given, 'instrument');
     const moved = (data) => ({ moved: own(data, 'moved') === true });
+    // A part's other takes have their own marks, kept only where they are (parts.js, movedTakes).
+    const takesMarked = (part, data) => {
+      if (!part.takes) return part;
+      const given = listOf(own(data, 'takes'));
+      return { ...part, takes: part.takes.map((take, i) => (own(given[i], 'moved') === true ? { ...take, moved: true } : take)) };
+    };
     if (track.kind === 'drums') {
       const list = listOf(own(own(from, 'drums'), 'pads'));
       const pads = instrument.drums.pads.map((pad, i) => {
         const data = list[i], layers = own(data, 'layers'), places = Array.isArray(layers) && layers.length ? layers : [data];
-        return withPadLayers({ ...pad, name: text(own(data, 'name'), 'Drum ' + (i + 1)) }, padLayersOf(pad).map((layer, at) => ({ ...layer, ...moved(places[at]) })));
+        return withPadLayers({ ...pad, name: text(own(data, 'name'), 'Drum ' + (i + 1)) }, padLayersOf(pad).map((layer, at) => ({ ...layer, clip: takesMarked(layer.clip, own(places[at], 'clip')), ...moved(places[at]) })));
       });
       return { ...track, instrument: { ...instrument, drums: { ...instrument.drums, pads } } };
     }
     if (track.kind === 'sampler') {
       // Each zone in its layer, as the engine read them (engine/song.js).
       const data = own(from, 'sampler'), given = own(data, 'layers'), lists = (Array.isArray(given) && given.length ? given : [data]).map((one) => listOf(own(one, 'zones')));
-      const layers = layersOf(instrument.sampler).map((layer, i) => ({ ...layer, zones: layer.zones.map((zone, at) => ({ ...zone, ...moved((lists[i] || [])[at]) })) }));
+      const layers = layersOf(instrument.sampler).map((layer, i) => ({ ...layer, zones: layer.zones.map((zone, at) => ({ ...takesMarked(zone, (lists[i] || [])[at]), ...moved((lists[i] || [])[at]) })) }));
       return { ...track, instrument: { ...instrument, sampler: withLayers(instrument.sampler, layers) } };
     }
     return track;

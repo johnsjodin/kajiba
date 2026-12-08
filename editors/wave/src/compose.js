@@ -13,7 +13,7 @@
 
   const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
   const { patternOf, trackOf, patternTicks, notesOf, isDrums, padsOf } = need('WaveSong', './song.js');
-  const { layersAt, zonesIn, layerFor, takesAt } = need('WaveParts', './parts.js');
+  const { layersAt, zonesIn, layerFor, takesAt, movedAt } = need('WaveParts', './parts.js');
   const { reach, USUAL } = need('WaveNotes', './notes.js');
   const { firstFor } = need('WaveTyping', './typing.js');
   const { targetOf, playedOf } = need('WaveAutomation', './automation.js');
@@ -62,9 +62,10 @@
     next.pad = pad;
     next.layer = clamp(same || 'layer' in change ? next.layer : layerFor(track, USUAL, pad), 0, Math.max(0, layersAt(track, pad).length - 1));
     next.zone = clamp((same && next.layer === at.layer) || 'zone' in change ? next.zone : 0, 0, Math.max(0, zonesIn(track, next.layer).length - 1));
-    // The take of that zone or that drum's sound (parts.js): the same while that is, or else its own.
+    // The take of that zone or that drum's sound (parts.js): the same while that is, or else the first whose lines an edit moved, to
+    // look at (UX review 2026-12-08, L2), or its own.
     const sameTake = (same && next.layer === at.layer && next.zone === at.zone) || 'take' in change;
-    next.take = clamp(sameTake ? next.take : 0, 0, takesAt(track, next) - 1);
+    next.take = clamp(sameTake ? next.take : movedAt(track, next).concat(0)[0], 0, takesAt(track, next) - 1);
     const moved = next.pattern !== at.pattern || next.track !== at.track, count = notesOf(song, next.pattern, next.track).length;
     if (moved && !('chosen' in change)) next.chosen = [];
     if (next.chosen.some((i) => i >= count)) next.chosen = [];

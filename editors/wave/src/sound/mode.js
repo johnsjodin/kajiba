@@ -52,9 +52,10 @@
   // A drum with layers shows the sound that a usual hit plays, and that an edit moved the lines in any of them.
   function showPad(li, one, place) {
     const [pick] = li.children, [icon, name, from, key] = pick.children, recorded = one.source === 'sound', layers = WaveSong.padLayersOf(one);
-    const { clip } = layers[WaveParts.layerFor(track(), WaveNotes.USUAL, one.id)], edited = layers.map((_, i) => i).filter((i) => layers[i].moved), moved = edited.length > 0;
-    // Which layer, when it has more than one (UX review 2026-12-07-4, L2).
-    const where = !moved ? '' : layers.length > 1 ? 'the lines in ' + WaveParts.layersCalled(layers, edited, 'its') : 'its lines';
+    const marked = layers.map((layer) => WaveParts.movedTakes(layer, layer.clip));
+    const { clip } = layers[WaveParts.layerFor(track(), WaveNotes.USUAL, one.id)], edited = layers.map((_, i) => i).filter((i) => marked[i].length), moved = edited.length > 0;
+    // Which layer, when it has more than one (UX review 2026-12-07-4, L2), or which takes (UX review 2026-12-08, L2).
+    const where = !moved ? '' : layers.length > 1 ? 'the lines in ' + WaveParts.layersCalled(layers, edited, 'its') : WaveParts.movedWords(layers[0].clip, marked[0]);
     const sound = recorded ? soundById(clip.sound) : null, what = !recorded ? 'Synth' : sound && sound.doc ? sound.name : 'No sound';
     icon.className = 'ic ic-' + (recorded ? 'waveform' : 'wave-sine');
     cutName(name, one.name);

@@ -232,5 +232,38 @@ test('takes in Sound', async (t) => {
     assert.deepEqual(await tooLarge(), []);
   });
 
+  await t.test('an edit that moved the lines of take 2 is said of take 2, shown when the drum is chosen, and looked at there (UX review 2026-12-08, L2)', async () => {
+    // As the review did it: Edit sound on take 2, and its start cut away in Edit.
+    const { part: before } = await part('pad');
+    await page.click('#pad-edit');
+    await page.waitForFunction(() => window.AudioEditor.state.mode === 'edit');
+    await page.evaluate((end) => { window.before = window.AudioEditor.state.doc; window.AudioEditor.select(0, end); }, before.takes[0].start + 1000);
+    await page.click('#btn-delete');
+    await page.waitForFunction(() => window.AudioEditor.state.doc !== window.before && !window.AudioEditor.state.busy);
+    await page.keyboard.press('F4');
+    const card = () => drawn(() => {
+      const note = document.getElementById('pad-seen').closest('.moved'), copy = document.getElementById('pad-copy').closest('.setting');
+      return { take: document.getElementById('pad-take').textContent, note: note.checkVisibility() && note.textContent.replace('Looks right', '').trim(), copy: copy.checkVisibility(), list: /An edit moved the lines of take 2: look at them/.test(document.querySelector('#pad-list li.chosen .pick').title) };
+    });
+    const marked = { take: 'Take 2 of 3', note: 'An edit moved the lines of take 2. Listen, and look at them.', copy: false, list: true };
+    assert.deepEqual(await card(), marked);
+    // Take 1's lines were not moved: no note there.
+    await page.click('#pad-take-back');
+    assert.deepEqual(await card(), { ...marked, take: 'Take 1 of 3', note: false, copy: true });
+    // Another drum and back: the take to look at is shown.
+    await page.click('#pad-list .pick >> nth=0');
+    await page.click('#pad-list .pick >> nth=1');
+    assert.deepEqual(await card(), marked);
+    // A line of it dragged is looked at too, and undo marks it again.
+    await grab('#pad-start', 20, 0);
+    assert.deepEqual(await card(), { ...marked, note: false, copy: true, list: false });
+    await page.keyboard.press('Control+z');
+    assert.deepEqual(await card(), marked);
+    // Looks right is for it; then nothing is marked.
+    await page.click('#pad-seen');
+    assert.deepEqual(await card(), { ...marked, note: false, copy: true, list: false });
+    assert.deepEqual(await page.evaluate(() => window.WaveParts.movedAt(window.WaveApp.track(), window.WaveApp.chosen())), []);
+  });
+
   assert.deepEqual(errors, []);
 });
