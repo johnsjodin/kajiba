@@ -198,6 +198,14 @@ test('takes in Sound', async (t) => {
     await now();
     await page.keyboard.press('F4');
     assert.equal((await seen()).label, shown.label);
+    // Drawn again with nothing changed, no label is written.
+    await page.evaluate(() => {
+      window.labelsWritten = 0;
+      new MutationObserver((records) => { window.labelsWritten += records.length; }).observe(document.getElementById('zone-sound'), { subtree: true, attributeFilter: ['label'] });
+      window.WaveApp.showCompose();
+    });
+    await now();
+    assert.equal(await page.evaluate(() => window.labelsWritten), 0);
     // In Add take's list the end of each name is seen, inside its row, and the row is the whole name to read and to type.
     await page.click('#zone-take-add');
     const ends = await page.$$eval('#pick-menu [role="menuitem"]', (all) => all.filter((item) => item.textContent.startsWith('Snare_top')).map((item) => {

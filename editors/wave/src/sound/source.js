@@ -69,14 +69,19 @@
   // (A list that has been opened keeps the whole names until it is left, also when the page is drawn again meanwhile: code review 2026-12-08-2.)
   const opened = new WeakSet();
   const opening = (list) => { opened.add(list); whole(list); };
+  // (A label is written only when it changes: the page is drawn again often, optimizer 2026-12-08-2.)
   function cutChosen(list) {
-    whole(list);
     const [chosen] = list.selectedOptions;
-    if (!chosen || !list.clientWidth || opened.has(list)) return;
-    const style = getComputedStyle(list), room = list.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - ARROW;
-    ruler.font = style.font;
-    const cut = WaveSounds.middleCut(chosen.text, (text) => ruler.measureText(text).width <= room);
-    if (cut !== chosen.text) chosen.label = cut;
+    let cut = null;
+    if (chosen && list.clientWidth && !opened.has(list)) {
+      const style = getComputedStyle(list), room = list.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - ARROW;
+      ruler.font = style.font;
+      cut = WaveSounds.middleCut(chosen.text, (text) => ruler.measureText(text).width <= room);
+    }
+    for (const one of list.options) {
+      const label = one === chosen && cut !== one.text ? cut : null;
+      if (one.getAttribute('label') !== label) (label === null ? one.removeAttribute('label') : one.setAttribute('label', label));
+    }
   }
 
   function soundList({ id, label, title, first, canBeNone = false }, value, pick) {
