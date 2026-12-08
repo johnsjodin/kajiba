@@ -84,7 +84,8 @@
     }
   }
 
-  function soundList({ id, label, title, first, canBeNone = false }, value, pick) {
+  // `offersNone` says when No sound is offered now (parts.js, offersNoSound).
+  function soundList({ id, label, title, first, canBeNone = false, offersNone = () => true }, value, pick) {
     const list = make('select', 'sounds', { id });
     list.setAttribute('aria-label', label);
     // Before it opens, with the mouse or the keys that open it on Windows; and cut again when it is left.
@@ -107,9 +108,11 @@
         none.hidden = canBeNone;
         list.replaceChildren(none, ...(canBeNone ? [new Option('No sound', String(NONE.id))] : []), ...sounds.map((one) => new Option(one.name, String(one.id))), new Option('Open a file...', OPEN));
       }
+      const silent = list.querySelector(`option[value="${NONE.id}"]`), offered = offersNone();
+      if (silent) silent.hidden = silent.disabled = !offered; // (still shown as the chosen one, when it is)
       const now1 = String(value());
       list.value = [...list.options].some((one) => one.value === now1) ? now1 : '';
-      titled(list, (list.value ? list.selectedOptions[0].text + '. ' : '') + title);
+      titled(list, (list.value ? list.selectedOptions[0].text + '. ' : '') + title + (silent && !offered ? '. No sound is for a drum with one take: Delete take takes this one away' : ''));
       list.disabled = state.busy;
       cutChosen(list);
     });
@@ -126,7 +129,7 @@
   // an icon (John chose the row in docs/mockups/wave-takes-sampler.html, 2026-12-08).
   function picker(kind) {
     const ofPad = kind === 'pad', title = 'Which of the project\'s sounds it plays. Or open a file to add one';
-    const list = soundList({ id: kind + '-sound', label: 'Sound', title, first: ofPad ? 'Its sound is not here' : 'Choose a sound', canBeNone: ofPad }, () => { const clip = PARTS[kind].clip(); return clip ? clip.sound : 0; },
+    const list = soundList({ id: kind + '-sound', label: 'Sound', title, first: ofPad ? 'Its sound is not here' : 'Choose a sound', canBeNone: ofPad, offersNone: () => WaveParts.offersNoSound(PARTS[kind].part()) }, () => { const clip = PARTS[kind].clip(); return clip ? clip.sound : 0; },
       (sound, where) => { if (changeSong('Choose sound', (s) => PARTS[kind].setSound(s, where, sound.id))) setStatus((where.take ? 'Take ' + (where.take + 1) + ' plays ' : 'It plays ') + sound.name + ' now'); });
     const edit = button(kind + '-edit', 'scissors', 'Edit sound', 'Open this sound in Edit. The song can go on playing. What you change is heard wherever the sound is used', () => {
       const sound = soundOfPart(kind);
@@ -287,19 +290,26 @@
   function movedNote(kind) {
     // It is there for the take that is shown, and says which takes (UX review 2026-12-08, L2: "its lines" was every take's). Looks
     // right is for that take; another one that is marked is shown then.
+    // Looks right is an icon, so that the note stays in a sampler's card (UX review 2026-12-08, L7; John chose it, 2026-12-08).
     const said = make('span', '');
     const note = row('setting moved', make('span', 'ic ic-info'), said);
-    note.append(button(kind + '-seen', 'check', 'Looks right', 'You have looked at the lines that an edit of the sound moved in this take, and they are right', () => {
+    const seen = button(kind + '-seen', 'check', 'Looks right', 'Looks right: you have looked at the lines that an edit of the sound moved in this take, and they are right', () => {
       const where = chosen();
       if (!changeSong('Looks right', (s) => WaveParts.looked(s, where))) return;
       const [next] = marked();
       if (next === undefined) return;
       visit({ take: next });
       setStatus(`An edit moved the lines of take ${next + 1} too: listen, and look at them`);
-    }));
+    });
+    seen.className = 'ic-only ic-check';
+    note.append(seen);
     onShow(() => {
       note.hidden = !PARTS[kind].clip() || !shownMarked();
-      if (!note.hidden) write(said, 'An edit moved ' + WaveParts.movedWords(PARTS[kind].part(), marked()) + '. Listen, and look at them.');
+      if (note.hidden) return;
+      // One line, what to do in its hover text: two lines went below a sampler's card (L7), and with many takes it is cut (styles.css).
+      const words = 'An edit moved ' + WaveParts.movedWords(PARTS[kind].part(), marked()) + '.';
+      write(said, words);
+      titled(said, words + ' Listen, and look at them. Looks right when they are right');
     });
     return note;
   }

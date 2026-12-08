@@ -259,7 +259,7 @@ test('takes in Sound', async (t) => {
       const layer = [...document.querySelectorAll('.layers .layer.chosen')].find((el) => el.checkVisibility());
       return { take: document.getElementById('pad-take').textContent, note: note.checkVisibility() && note.textContent.replace('Looks right', '').trim(), copy: copy.checkVisibility(), list: said(document.querySelector('#pad-list li.chosen .pick')), layer: said(layer) };
     });
-    const marked = { take: 'Take 2 of 3', note: 'An edit moved the lines of take 2. Listen, and look at them.', copy: false, list: 'the lines of take 2', layer: 'the lines of take 2' };
+    const marked = { take: 'Take 2 of 3', note: 'An edit moved the lines of take 2.', copy: false, list: 'the lines of take 2', layer: 'the lines of take 2' };
     const seen = { note: false, copy: true, list: false, layer: false };
     assert.deepEqual(await card(), marked);
     // Take 1's lines were not moved: no note there.
@@ -280,15 +280,35 @@ test('takes in Sound', async (t) => {
       App.changeSong('x', (s) => WaveParts.changePadLayer(s, App.chosen(), ({ clip }) => ({ clip: { ...clip, takes: clip.takes.map((one, i) => (i === 1 ? { ...one, moved: true } : one)) } })));
     });
     const both = 'the lines of takes 2 and 3';
-    assert.deepEqual(await card(), { ...marked, note: `An edit moved ${both}. Listen, and look at them.`, list: both, layer: both });
+    assert.deepEqual(await card(), { ...marked, note: `An edit moved ${both}.`, list: both, layer: both });
     await page.click('#pad-seen');
     const third = 'the lines of take 3';
-    assert.deepEqual(await card(), { ...marked, take: 'Take 3 of 3', note: `An edit moved ${third}. Listen, and look at them.`, list: third, layer: third });
+    assert.deepEqual(await card(), { ...marked, take: 'Take 3 of 3', note: `An edit moved ${third}.`, list: third, layer: third });
     assert.equal(await page.textContent('#status'), 'An edit moved the lines of take 3 too: listen, and look at them');
     // Looks right is for it; then nothing is marked.
     await page.click('#pad-seen');
     assert.deepEqual(await card(), { ...marked, take: 'Take 3 of 3', ...seen });
     assert.deepEqual(await page.evaluate(() => window.WaveParts.movedAt(window.WaveApp.track(), window.WaveApp.chosen())), []);
+  });
+
+  await t.test('a drum with takes does not offer No sound, and says why; with one take it does (John, 2026-12-08)', async () => {
+    const none = () => drawn(() => {
+      const list = document.getElementById('pad-sound'), one = list.querySelector('option[value="0"]');
+      return { take: document.getElementById('pad-take').textContent, offered: !one.hidden && !one.disabled, why: /No sound is for a drum with one take/.test(list.title), chosen: list.selectedOptions[0].text };
+    });
+    const before = await none();
+    assert.deepEqual({ ...before, chosen: '' }, { take: 'Take 3 of 3', offered: false, why: true, chosen: '' });
+    // A take that has no sound (as a file can have it) is still shown as having none.
+    await page.evaluate(() => {
+      const { WaveApp: App, WaveParts } = window, n = App.chosen().take - 1;
+      App.changeSong('x', (s) => WaveParts.changePadLayer(s, App.chosen(), ({ clip }) => ({ clip: { ...clip, takes: clip.takes.map((one, i) => (i === n ? { ...one, sound: 0 } : one)) } })));
+    });
+    assert.deepEqual(await none(), { ...before, chosen: 'No sound' });
+    await page.keyboard.press('Control+z');
+    assert.deepEqual(await none(), before);
+    await page.click('#pad-take-remove');
+    await page.click('#pad-take-remove');
+    assert.deepEqual({ ...(await none()), chosen: '' }, { take: '1 take', offered: true, why: false, chosen: '' });
   });
 
   await t.test('a sampler\'s sound button says which of its takes an edit moved the lines in', async () => {
@@ -304,6 +324,25 @@ test('takes in Sound', async (t) => {
     const [zone, layer] = await titles();
     assert.match(zone, /^Low cello\.wav, over .*, 2 takes\. An edit moved the lines of take 2: look at them$/);
     assert.match(layer, /An edit moved the lines of a sound in it: look at them$/);
+    // Its note stays in the card on one line, whole when it says two takes, cut when it says many; what to do is its hover text
+    // (UX review 2026-12-08, L7: two lines went 9 px below the card).
+    await page.click('#zone-take-next');
+    await page.evaluate(() => { const { WaveApp: App, WaveParts } = window; App.changeSong('x', (s) => WaveParts.changeZone(s, { ...App.chosen(), take: 0 }, () => ({ moved: true }))); });
+    const note = () => drawn(() => {
+      const one = document.getElementById('zone-seen').closest('.moved'), [, said] = one.children, card = one.closest('.card'), lines = document.createRange();
+      lines.selectNodeContents(said);
+      // (Lines are counted where it is whole; cut, a range has a box for the ellipsis too, so its height is compared.)
+      return { said: said.textContent, title: said.title, lines: lines.getClientRects().length, high: said.getBoundingClientRect().height, cut: said.scrollWidth > said.clientWidth, inside: one.getBoundingClientRect().bottom <= card.getBoundingClientRect().bottom };
+    });
+    const two = 'An edit moved the lines of takes 1 and 2.';
+    const whole = await note();
+    assert.deepEqual({ ...whole, high: 0 }, { said: two, title: two + ' Listen, and look at them. Looks right when they are right', lines: 1, high: 0, cut: false, inside: true });
+    assert.equal(await page.getAttribute('#zone-seen', 'class'), 'ic-only ic-check');
+    assert.match(await page.getAttribute('#zone-seen', 'title'), /^Looks right: /);
+    await page.evaluate((more) => { const { WaveApp: App, WaveParts } = window; App.changeSong('x', (s) => WaveParts.changeZone(s, App.chosen(), (zone) => ({ takes: [...zone.takes, ...more.map((sound) => ({ ...zone.takes[0], sound }))] }))); }, Array(10).fill(first));
+    const many = await note();
+    assert.deepEqual({ high: many.high, cut: many.cut, inside: many.inside }, { high: whole.high, cut: true, inside: true });
+    assert.equal(many.said, 'An edit moved the lines of takes 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 and 12.');
   });
 
   assert.deepEqual(errors, []);

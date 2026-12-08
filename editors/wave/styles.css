@@ -558,6 +558,7 @@ label.curved::before { left: -9px; top: calc(50% - 3px); }
 .setting > .setting { flex: 1; min-width: 0; }
 .setting.moved { color: var(--cursor); }
 .setting.moved button { margin-left: auto; }
+.setting.moved > span:not(.ic) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card .ic-text { white-space: nowrap; }
 .card-body > .off, .card-body .off { opacity: 0.45; }
 .wave-box { position: relative; flex: none; margin: 4px 0; background: var(--field); overflow: clip; cursor: pointer; touch-action: none; }
