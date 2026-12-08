@@ -115,26 +115,31 @@
   const openIn = (sounds) => new Set(sounds.filter((sound) => sound.doc).map((sound) => sound.id));
 
   // What in a track is silent because its sound is not open (or has no file, or has not been chosen): { count, all
-  // (whether that is everything in the track), names (of the drums), drums ({ name, layers, off: the layers that are silent }) }. A
-  // sound in zones of several layers counts once, and a drum that is silent in any of its layers once. A layer with a take that cannot
-  // be heard is silent now and then, so it counts as one that is.
+  // (whether that is everything in the track), names (of the drums), drums ({ name, layers, off: the layers none of whose takes can be
+  // heard, takes: how many takes cannot be heard in its other layers }) }. A sound in zones of several layers counts once, and a drum
+  // that lacks a sound anywhere once. A layer with only some of its takes silent plays now and then, so it is not one that is silent
+  // (UX review 2026-12-08, M2: one take without a sound said that the drum played nothing).
   function silentIn(track, sounds) {
     const open = openIn(sounds), inZones = [...new Set(zonesOf(track).flatMap(soundsIn))];
     const drums = padsOf(track).filter((pad) => pad.source === 'sound').map((pad) => {
-      const layers = padLayersOf(pad);
-      return { name: pad.name, layers, off: layers.map((_, i) => i).filter((i) => soundsIn(layers[i].clip).some((id) => !open.has(id))) };
-    }).filter(({ off }) => off.length);
+      const layers = padLayersOf(pad), lost = layers.map(({ clip }) => soundsIn(clip).filter((id) => !open.has(id)).length);
+      const whole = (i) => lost[i] === soundsIn(layers[i].clip).length;
+      return { name: pad.name, layers, off: layers.map((_, i) => i).filter(whole), takes: lost.reduce((sum, n, i) => sum + (whole(i) ? 0 : n), 0) };
+    }).filter(({ off, takes }) => off.length || takes);
     const zones = inZones.filter((id) => !open.has(id)), count = drums.length + zones.length;
-    return { count, all: track.kind !== 'synth' && count === padsOf(track).length + inZones.length, names: drums.map(({ name }) => name), drums };
+    const none = drums.filter(({ off, layers }) => off.length === layers.length).length + zones.length;
+    return { count, all: track.kind !== 'synth' && none === padsOf(track).length + inZones.length, names: drums.map(({ name }) => name), drums };
   }
 
   // What is wrong in each layer of a sampler, or of a drum (its id: `pad`), as its button shows it (UX review 2026-12-07-4, L1 and L2):
-  // [{ off, of, moved }], where `off` of its `of` sounds cannot be heard, as in silentIn (a sampler's layer with no sounds has 0 of 0,
-  // and plays nothing), and `moved` is whether an edit moved the lines of one. A calculated drum plays none of its layers' sounds.
+  // [{ off, of, moved }], where `off` of its `of` sounds (each take one, and one in several zones once) cannot be heard, as in
+  // silentIn (a layer with no sounds has 0 of 0, and plays nothing), and `moved` is whether an edit moved the lines of one. A
+  // calculated drum plays none of its layers' sounds.
   function layerMarks(track, pad = null, sounds) {
-    const open = openIn(sounds), one = pad === null ? null : padIn(track, pad), off = (part) => soundsIn(part).some((id) => !open.has(id));
-    if (one) return padLayersOf(one).map(({ clip, moved }) => ({ off: one.source === 'sound' && off(clip) ? 1 : 0, of: 1, moved: moved === true }));
-    return layersOf(track).map(({ zones }) => ({ off: zones.filter(off).length, of: zones.length, moved: zones.some((zone) => zone.moved === true) }));
+    const open = openIn(sounds), one = pad === null ? null : padIn(track, pad);
+    const count = (ids, plays = true) => ({ off: plays ? ids.filter((id) => !open.has(id)).length : 0, of: ids.length });
+    if (one) return padLayersOf(one).map(({ clip, moved }) => ({ ...count(soundsIn(clip), one.source === 'sound'), moved: moved === true }));
+    return layersOf(track).map(({ zones }) => ({ ...count([...new Set(zones.flatMap(soundsIn))]), moved: zones.some((zone) => zone.moved === true) }));
   }
 
   // Some of a drum's or a sampler's layers (their places, in order) in words, after `the` ("the" or "its"): "the Soft layer", "its
@@ -146,23 +151,28 @@
   }
 
   // The same in words, or '' when nothing is: in a sentence, for the list of tracks, and for a whole song. A drum that is heard in
-  // some of its layers is said with the others (L1).
+  // some of its layers is said with the others (L1), and one that lacks only takes by how many (UX review 2026-12-08, M2).
+  const takesWord = (n) => n + (n === 1 ? ' take' : ' takes');
   function missing(track, sounds) {
     const { count, all, names, drums } = silentIn(track, sounds), some = ({ layers, off }) => off.length < layers.length;
     if (drums.length === 1 && some(drums[0])) {
-      const [{ name, layers, off }] = drums;
+      const [{ name, layers, off, takes }] = drums;
+      if (!off.length) return name + ': ' + (takes === 1 ? '1 of its takes has' : takes + ' of its takes have') + ' no sound, so it is silent now and then';
       return name + ': ' + layersCalled(layers, off, 'the') + (off.length > 1 ? ' have' : ' has') + ' no sound';
     }
-    if (names.length) return 'These have no sound: ' + fewNames(drums.map((drum) => (some(drum) ? drum.name + ' (' + layersCalled(drum.layers, drum.off, 'its') + ')' : drum.name)));
+    const part = (drum) => (!some(drum) ? '' : ' (' + (drum.off.length ? layersCalled(drum.layers, drum.off, 'its') : takesWord(drum.takes)) + ')');
+    if (names.length) return 'These have no sound: ' + fewNames(drums.map((drum) => drum.name + part(drum)));
     if (all && !count) return 'It has no sound yet';
     if (!count) return '';
     return all && count === 1 ? 'Its sound is missing' : (all ? 'All' : count) + ' of its sounds ' + (count === 1 ? 'is' : 'are') + ' missing';
   }
   function missingLabel(track, sounds) {
-    const { count, all } = silentIn(track, sounds), some = (one, more) => count + (count === 1 ? one : more);
+    const { count, all, drums } = silentIn(track, sounds), some = (one, more) => count + (count === 1 ? one : more);
     if (all) return 'No sound';
     if (!count) return '';
-    return track.kind === 'drums' ? some(' drum has no sound', ' drums have no sound') : some(' sound is missing', ' sounds are missing');
+    if (track.kind !== 'drums') return some(' sound is missing', ' sounds are missing');
+    const lacking = drums.filter(({ off }) => !off.length).length; // (that lack only takes)
+    return lacking === count ? some(' drum lacks a take', ' drums lack takes') : lacking ? count + ' drums lack sounds' : some(' drum has no sound', ' drums have no sound');
   }
   const missingInSong = (song, sounds) => song.tracks.map((track) => {
     const { count, all, names } = silentIn(track, sounds);

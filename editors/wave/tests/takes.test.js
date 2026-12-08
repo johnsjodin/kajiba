@@ -46,9 +46,18 @@ test('a take whose sound is missing makes its zone or drum one that is silent no
   assert.deepEqual(Parts.lacking(notes, open(1, 2, 3, 4)), ['Drums']);
   assert.equal(Parts.missing(Song.trackOf(song, id), open(1, 2)), '1 of its sounds is missing');
   assert.equal(Parts.missing(Song.trackOf(song, id), open(1, 2, 3)), '');
-  assert.deepEqual(Parts.layerMarks(Song.trackOf(song, id), null, open(1, 3)), [{ off: 1, of: 1, moved: false }]);
-  assert.deepEqual(Parts.layerMarks(Song.trackOf(song, drums), pad, open(4)), [{ off: 1, of: 1, moved: false }]);
-  assert.deepEqual(Parts.layerMarks(Song.trackOf(song, drums), pad, open(4, 5)), [{ off: 0, of: 1, moved: false }]);
+  // A layer's button counts the takes, so one take without a sound is "Missing sounds", not "plays nothing" (UX review 2026-12-08, M2).
+  assert.deepEqual(Parts.layerMarks(Song.trackOf(song, id), null, open(1, 3)), [{ off: 1, of: 3, moved: false }]);
+  assert.deepEqual(Parts.layerMarks(Song.trackOf(song, id), null, []), [{ off: 3, of: 3, moved: false }]);
+  assert.deepEqual(Parts.layerMarks(Song.trackOf(song, drums), pad, open(4)), [{ off: 1, of: 2, moved: false }]);
+  assert.deepEqual(Parts.layerMarks(Song.trackOf(song, drums), pad, open(4, 5)), [{ off: 0, of: 2, moved: false }]);
+  // The warning and the list of tracks say that a drum lacks a take, and the kit is not one with no sound.
+  const kit = Song.trackOf(song, drums);
+  assert.deepEqual([Parts.missing(kit, open(4)), Parts.missingLabel(kit, open(4))], ['Kick: 1 of its takes has no sound, so it is silent now and then', '1 drum lacks a take']);
+  assert.deepEqual([Parts.missing(kit, open(5)), Parts.missingLabel(kit, open(5))], ['Kick: 1 of its takes has no sound, so it is silent now and then', '1 drum lacks a take'], 'its own sound is a take too');
+  assert.deepEqual([Parts.missing(kit, []), Parts.missingLabel(kit, [])], ['These have no sound: Kick', '1 drum has no sound']);
+  const second = Song.padsOf(kit)[1], two = Song.trackOf(Parts.setPadSound(song, drums, second.id, 6), drums);
+  assert.deepEqual([Parts.missing(two, open(4)), Parts.missingLabel(two, open(4))], [`These have no sound: Kick (1 take), ${second.name}`, '2 drums lack sounds']);
 });
 
 test('a song that names a sound far past any there is plays none in its takes too', () => {

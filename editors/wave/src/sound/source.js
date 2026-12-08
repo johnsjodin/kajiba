@@ -413,7 +413,7 @@
         moved.hidden = !edited;
         attr(moved, 'aria-label', 'Lines moved');
         titled(one, who + ' ' + (off === of ? (all.length < 2 ? 'plays' : 'play') + ' nothing, because the layer has no sound' : plays)
-          + (off && off < of ? `. ${off} of ${them} ${off === 1 ? 'is' : 'are'} missing` : '')
+          + (off && off < of ? (kind === 'pad' ? `. ${off} of its ${of} takes ${off === 1 ? 'has' : 'have'} no sound, so it is silent now and then` : `. ${off} of ${them} ${off === 1 ? 'is' : 'are'} missing`) : '')
           + (edited ? (kind === 'pad' ? '. An edit moved its lines' : '. An edit moved the lines of a sound in it') + ': look at them' : ''));
       });
       // After an undo that changed the row, the keyboard is on the chosen layer again, not on the one it was on (L4).
