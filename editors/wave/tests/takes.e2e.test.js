@@ -77,8 +77,13 @@ test('takes in Sound', async (t) => {
     await page.check('#set-zone-reverse');
     await page.focus('#set-zone-level');
     await page.keyboard.press('ArrowDown');
+    await page.focus('#zone-fade');
+    await page.keyboard.press('ArrowRight');
+    await settled();
     const { part: zone } = await part('zone');
     assert.deepEqual([zone.loop.on, zone.takes[0].loop.on, zone.takes[1].loop.on], [false, true, false]);
+    assert.ok(zone.takes[0].loop.fade > 0, 'Crossfade went up in take 2');
+    assert.deepEqual([zone.loop.fade, zone.takes[1].loop.fade], [0, 0]);
     assert.deepEqual([zone.level, zone.takes[1].level], [1, 1]);
     assert.ok(zone.takes[0].level < 1, 'Level went down in take 2');
     assert.equal(zone.reverse, true);
