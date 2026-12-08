@@ -66,6 +66,18 @@ test('a name is cut in its middle: its end and extension are kept', () => {
   for (const name of ['', 'x', 'a.b.c.flac', 'n'.repeat(80) + '.wav', 'ends.with.a.very_long_extension']) assert.equal(Sounds.nameParts(name).join(''), name);
 });
 
+test('a name that does not fit is cut in its middle, as long as fits, for a list that cannot cut it itself (UX review 2026-12-08, L8)', () => {
+  const upTo = (n) => (text) => text.length <= n; // a character for each unit of width
+  const name = 'Snare_top-mic_close_rr1.wav';
+  assert.equal(Sounds.middleCut(name, upTo(40)), name, 'one that fits is as it is');
+  assert.equal(Sounds.middleCut(name, upTo(20)), 'Snare_top-m…_rr1.wav');
+  assert.equal(Sounds.middleCut('Snare_top-mic_close_rr2.wav', upTo(20)), 'Snare_top-m…_rr2.wav', 'takes with the same start are told apart');
+  assert.equal(Sounds.middleCut(name, upTo(10)), 'S…_rr1.wav');
+  assert.equal(Sounds.middleCut(name, upTo(3)), '…_rr1.wav', 'its end is kept when nothing more fits');
+  for (let n = 9; n <= 27; n++) assert.equal(Sounds.middleCut(name, upTo(n)).length, n === 27 ? 27 : n, 'as long as fits: ' + n);
+  assert.equal(Sounds.middleCut(name, upTo(26)), 'Snare_top-mic_clo…_rr1.wav');
+});
+
 test('closing a sound shows the one after it, or the one before the last', () => {
   const list = [1, 2, 3].map((id) => Sounds.sound({ id }));
   assert.equal(Sounds.next(list, 1).id, 2);

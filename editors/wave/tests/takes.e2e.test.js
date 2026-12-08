@@ -166,6 +166,38 @@ test('takes in Sound', async (t) => {
     assert.deepEqual((await row('zone')).off, []);
   });
 
+  await t.test('a long name is cut in its middle in Sound and in Add take\'s list, where takes of the same thing differ (UX review 2026-12-08, L8)', async () => {
+    const long = 'Snare_top-mic_close_room_far_', rr1 = await sound(long + 'rr1.wav'), rr2 = await sound(long + 'rr2.wav');
+    await page.selectOption('#zone-sound', String(rr1));
+    await page.locator('#zone-sound').blur();
+    // Sound shows "Snare_top-...…_rr1.wav" beside its arrow (how much fits is seen in a picture: KAJIBA_SHOT); its hover text and
+    // what it is have the whole name.
+    const seen = () => drawn(() => {
+      const list = document.getElementById('zone-sound'), [one] = list.selectedOptions;
+      return { label: one.label, text: one.text, labelled: [...list.options].filter((o) => o.hasAttribute('label')).length, title: list.title.startsWith(one.text + '. ') };
+    });
+    const shown = await seen();
+    if (process.env.KAJIBA_SHOT) await page.screenshot({ path: process.env.KAJIBA_SHOT, clip: await page.locator('#zone-sound').evaluate((el) => { const b = el.parentElement.getBoundingClientRect(); return { x: b.x, y: b.y - 4, width: b.width, height: b.height + 8 }; }) });
+    assert.match(shown.label, /^Snar.*…_rr1\.wav$/);
+    assert.deepEqual({ ...shown, label: undefined }, { label: undefined, text: long + 'rr1.wav', labelled: 1, title: true });
+    // Open, the list has the whole names; left, the chosen one is cut again.
+    await page.focus('#zone-sound');
+    await page.dispatchEvent('#zone-sound', 'pointerdown');
+    assert.equal((await seen()).labelled, 0);
+    await page.locator('#zone-sound').blur();
+    assert.equal((await seen()).labelled, 1);
+    // In Add take's list the end of each name is seen, inside its row, and the row is the whole name to read and to type.
+    await page.click('#zone-take-add');
+    const ends = await page.$$eval('#pick-menu [role="menuitem"]', (all) => all.filter((item) => item.textContent.startsWith('Snare_top')).map((item) => {
+      const box = item.getBoundingClientRect(), end = item.querySelector('.cut > :last-child').getBoundingClientRect();
+      return [end.right <= box.right && end.width > 0 && item.querySelector('.cut > :last-child').textContent, item.title === item.textContent];
+    }));
+    assert.deepEqual(ends, [['_rr1.wav', true], ['_rr2.wav', true]]);
+    assert.ok(await page.getByRole('menuitem', { name: long + 'rr2.wav', exact: true }).isVisible(), 'its name is the whole name');
+    await page.keyboard.press('Escape');
+    assert.ok(rr2);
+  });
+
   // The example in help.html, click by click: Snare, its Source Sound, and the first recording (UX review 2026-12-08, L1: the help
   // left out Sound).
   await t.test('a drum\'s takes: three recordings of a snare, and the lines of the second', async () => {

@@ -60,9 +60,29 @@
   // A list of the project's sounds. `first` is what it says when none of them is picked. With `canBeNone` one can pick
   // that too. `pick` is given the one that is picked (or NONE), also when it is opened from a file, and what was
   // chosen when the list was used.
+  // A <select> cuts a name that is longer than it at the end, where recordings of the same thing differ ("..._rr1.wav", "..._rr2.wav").
+  // The chosen one is cut in its middle instead, to the room beside the arrow (UX review 2026-12-08, L8). The list has the whole names
+  // when it is open, and the hover text has the chosen one's.
+  const ARROW = 14, ruler = document.createElement('canvas').getContext('2d');
+  const whole = (list) => { for (const one of list.options) if (one.hasAttribute('label')) one.removeAttribute('label'); };
+  function cutChosen(list) {
+    whole(list);
+    const [chosen] = list.selectedOptions;
+    if (!chosen || !list.clientWidth) return;
+    const style = getComputedStyle(list), room = list.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - ARROW;
+    ruler.font = style.font;
+    const cut = WaveSounds.middleCut(chosen.text, (text) => ruler.measureText(text).width <= room);
+    if (cut !== chosen.text) chosen.label = cut;
+  }
+
   function soundList({ id, label, title, first, canBeNone = false }, value, pick) {
     const list = make('select', 'sounds', { id });
     list.setAttribute('aria-label', label);
+    // Before it opens, with the mouse or the keys that open it on Windows; and cut again when it is left.
+    list.addEventListener('pointerdown', () => whole(list));
+    list.addEventListener('keydown', (ev) => { if (ev.key === 'F4' || ev.key === ' ' || (ev.altKey && /^Arrow(Up|Down)$/.test(ev.key))) whole(list); });
+    list.addEventListener('blur', () => cutChosen(list));
+    new ResizeObserver(() => cutChosen(list)).observe(list);
     let listed = '';
     list.addEventListener('change', async () => {
       const where = chosen(), { value: picked } = list;
@@ -83,6 +103,7 @@
       list.value = [...list.options].some((one) => one.value === now1) ? now1 : '';
       titled(list, (list.value ? list.selectedOptions[0].text + '. ' : '') + title);
       list.disabled = state.busy;
+      cutChosen(list);
     });
     return list;
   }
