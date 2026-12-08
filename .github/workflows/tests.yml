@@ -55,7 +55,8 @@ jobs:
       - name: Tests
         shell: pwsh
         run: |
-          $files = if ($env:TESTS) { $env:TESTS -split '\s+' } else { @() }
+          # @(...): one file alone is otherwise a string, and a string is splatted one character at a time (2026-12-08).
+          $files = @(if ($env:TESTS) { $env:TESTS -split '\s+' })
           node --test --test-concurrency=1 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=tap --test-reporter-destination=tests.tap @files
 
       # A test that was skipped was never tried: only the packed Kajiba.exe may be (it is made by npm run package, not here).

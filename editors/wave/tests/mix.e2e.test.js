@@ -346,10 +346,21 @@ test('Mix in the real app', async (t) => {
     await page.keyboard.press('Control+Z');
     await page.evaluate(() => window.WaveApp.changeSong('test', (s) => ({ ...s, order: Array(30).fill(2) })));
     await page.click('#render-song');
+    // The second sound is stopped from the page as soon as it begins, by the button, which then says Cancel. The second sound
+    // takes a moment, and on GitHub's runner the test's own next steps came after it had ended (two runs of three, 2026-12-08).
+    await page.evaluate(() => {
+      const status = document.getElementById('status'), button = document.getElementById('btn-render');
+      const watch = new MutationObserver(() => {
+        if (!/\(2 of 2\)/.test(status.textContent)) return;
+        watch.disconnect();
+        window.__said = button.textContent;
+        button.click();
+      });
+      watch.observe(status, { subtree: true, childList: true, characterData: true });
+    });
     await page.click('#btn-render');
-    await page.waitForFunction(() => /\(2 of 2\)/.test(document.getElementById('status').textContent), null, { timeout: 60000 });
-    assert.equal(await page.textContent('#btn-render'), 'Cancel');
-    await page.click('#btn-render');
+    await page.waitForFunction(() => window.__said, null, { timeout: 60000 });
+    assert.equal(await page.evaluate(() => window.__said), 'Cancel');
     await page.waitForFunction(() => document.getElementById('status').textContent === 'Render cancelled');
     assert.deepEqual([(await sounds()).length, (await now()).mode], [3, 'mix']);
     await page.click('#render-mix');
