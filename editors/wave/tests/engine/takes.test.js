@@ -82,9 +82,14 @@ test('notes in a row never play the same take twice, and all of them are played'
 });
 
 test('the same notes play the same takes after a reset, and other seeds other takes', () => {
-  const sampler = samplerOf(THREE), first = notes(sampler, 20);
-  sampler.reset();
-  assert.deepEqual(notes(sampler, 20), first, 'as Render plays what was heard');
+  const first = notes(samplerOf(THREE), 20);
+  // Whichever take played last before it, a reset forgets it.
+  for (let before = 1; before <= 6; before++) {
+    const sampler = samplerOf(THREE);
+    notes(sampler, before, 1000);
+    sampler.reset();
+    assert.deepEqual(notes(sampler, 20), first, 'as Render plays what was heard, after ' + before);
+  }
   assert.deepEqual(notes(samplerOf(THREE), 20), first);
   assert.notDeepEqual(notes(samplerOf(THREE), 20, 5), first);
 });
