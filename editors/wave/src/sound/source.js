@@ -153,7 +153,7 @@
       write(said, none ? '1 take' : `Take ${now + 1} of ${all}`);
       said.classList.toggle('one', none);
       titled(said, none ? `It has one take: its own sound. Add take adds another recording of it, and then each ${note} plays one of them`
-        : `The take that is shown. Each ${note} plays one of the ${all} takes at random, never the one before it. Sound, the lines, Loop, Level and Tune below are this take's`);
+        : `The take that is shown. Each ${note} plays one of the ${all} takes at random, never the one before it. ${kind === 'pad' ? 'Sound and the lines below are' : 'Sound, the lines, Loop, Crossfade, Level and Tune below are'} this take's`);
       titled(back, none ? 'The take before: there is only one' : `The take before (Take ${((now + all - 1) % all) + 1})`);
       titled(next, none ? 'The take after: there is only one' : `The take after (Take ${((now + 1) % all) + 1})`);
       const sound = soundOfPart(kind);

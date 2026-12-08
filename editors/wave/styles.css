@@ -550,7 +550,8 @@ label.curved::before { left: -9px; top: calc(50% - 3px); }
 .sounds { flex: 1; min-width: 0; }
 /* The takes of the chosen sound, before it on its row (John chose the row in docs/mockups/wave-takes-sampler.html). */
 .takes { display: inline-flex; align-items: center; gap: 2px; flex: none; }
-.takes .take-n { min-width: 74px; text-align: center; white-space: nowrap; color: var(--text); }
+/* As wide as "Take 17 of 17", the most there can be, so that the row does not move as the numbers grow. */
+.takes .take-n { min-width: 94px; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--text); }
 .takes .take-n.one { color: var(--muted); }
 .used-by { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
 .used-by + button { margin-left: auto; }

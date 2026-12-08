@@ -42,6 +42,15 @@ test('takes in Sound', async (t) => {
     assert.deepEqual(await row('zone'), { said: '1 take', off: ['back', 'next', 'remove'], sound: 'First violin.wav' });
     assert.equal(await page.getAttribute('#zone-edit', 'class'), 'ic-only ic-scissors', 'Edit sound is an icon on the sampler\'s row');
     assert.match(await page.getAttribute('#zone-take', 'title'), /^It has one take: its own sound/);
+    // The row does not move as the numbers grow, up to the most a sound can have.
+    const width = (text) => page.evaluate((said) => {
+      const el = document.getElementById('zone-take'), was = el.textContent;
+      el.textContent = said;
+      const { width: wide } = el.getBoundingClientRect();
+      el.textContent = was;
+      return wide;
+    }, text);
+    assert.equal(await width('Take 17 of 17'), await width('1 take'));
     assert.deepEqual(await tooLarge(), []);
   });
 
@@ -148,6 +157,7 @@ test('takes in Sound', async (t) => {
     await pick('#pad-take-add', String(ids[1]));
     assert.deepEqual(await row('pad'), { said: 'Take 2 of 2', off: [], sound: 'Snare 2.wav' });
     assert.equal((await now()).status, 'Added take 2: Snare 2.wav. Each hit plays one of the 2 takes at random, never the one before');
+    assert.match(await page.getAttribute('#pad-take', 'title'), /Sound and the lines below are this take's$/, 'a drum\'s take has no Loop, Level or Tune');
     await pick('#pad-take-add', String(ids[2]));
     assert.equal((await row('pad')).said, 'Take 3 of 3');
     await page.click('#pad-take-back');
