@@ -220,6 +220,13 @@ test('a file of nothing but takes costs about what the same file without them do
   const zones = made.instrument.sampler.layers.flatMap(({ zones: list }) => list), placed = new Set(zones.flatMap(({ takes = [] }) => takes.map(({ sound }) => sound)));
   assert.equal(zones.length, MOST.zones);
   assert.equal(made.takesLeft, 20000 - 9 - placed.size, 'each region once, not once for each zone');
+  // Takes that are all recordings of another note give nothing, with room for them: each look counts all the same.
+  const apart = (take) => ['<region> sample=a0.wav lokey=0 hikey=127 pitch_keytrack=50 seq_length=2 seq_position=1',
+    ...Array.from({ length: 20000 - 1 }, (_, i) => `<region> sample=a${i % 600}.wav lokey=0 hikey=127 pitch_keytrack=50 pitch_keycenter=20 seq_length=2 seq_position=${take}`)].join('\n');
+  const none = of(apart(2));
+  assert.deepEqual([none.instrument.sampler.zones.some(({ takes }) => takes), none.takesLeft], [false, 0]);
+  const longer = time(apart(2)) / time(apart(1));
+  assert.ok(longer < 3, 'it took ' + longer.toFixed(1) + ' times as long');
 });
 
 test('a recording that does not follow the key is a zone for each key, as it is', () => {
