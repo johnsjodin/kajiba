@@ -9,7 +9,7 @@
   const { NAMES: WAVES } = need('EngineWaves', './waves.js');
   const { DEFAULTS: SYNTH, MAX_UNISON } = need('EngineSynth', './synth.js');
   const EngineRecorded = need('EngineRecorded', './recorded.js');
-  const { DEFAULTS: SAMPLER, ZONE, layersOf, withLayers } = need('EngineSampler', './sampler.js');
+  const { DEFAULTS: SAMPLER, ZONE, TAKE, CLIP_TAKE, layersOf, withLayers } = need('EngineSampler', './sampler.js');
   const { DEFAULTS: DRUMS, PAD, padLayersOf, padWithLayers } = need('EngineDrums', './drums.js');
   const { DEFAULTS: FORMANT, VOWELS } = need('EngineFormant', './formant.js');
   const { DEFAULTS: LFO, SHAPES, REACH } = need('EngineLfo', './lfo.js');
@@ -20,7 +20,7 @@
   // audio thread). An effect can hold four megabytes. `sounds` is how many samples the recorded
   // sounds of a song may hold in all, made ready to be played (recorded.js): 600 MB. `curves` and `points`
   // are of automation, in one song, and `curveRows` how many parts of curves a score may have.
-  const MOST = { tracks: 32, effects: 8, allEffects: 96, order: 1000, rows: 200000, repeat: 64, samples: 268435456, looked: 400000, together: 32, id: 1e9, zones: 512, allZones: 2048, layers: 128, pads: 64, allPads: 512, sounds: 150000000, curves: 256, points: 20000, curveRows: 200000 };
+  const MOST = { tracks: 32, effects: 8, allEffects: 96, order: 1000, rows: 200000, repeat: 64, samples: 268435456, looked: 400000, together: 32, id: 1e9, zones: 512, allZones: 2048, layers: 128, takes: 16, pads: 64, allPads: 512, sounds: 150000000, curves: 256, points: 20000, curveRows: 200000 };
   // Anything smaller than this is 0: it cannot be heard, and numbers far below it make the processor slow.
   const INAUDIBLE = 1e-6;
 
@@ -129,10 +129,18 @@
     return thing;
   }
 
+  // A zone's or a clip's other takes (sampler.js), when it has any: each a sound and its places, and for a zone its tune and level.
+  function withTakes(part, given, usual, ranges) {
+    const takes = listOf(own(given, 'takes'));
+    if (takes.length > MOST.takes) throw new Error('A sound can have ' + MOST.takes + ' takes.');
+    return takes.length ? { ...part, takes: takes.map((take) => whole(group(take, usual, ranges), ['sound', 'start', 'end'])) } : part;
+  }
+  const ZONE_TAKE = { sound: RANGES.zone.sound, tune: RANGES.zone.tune, level: RANGES.zone.level, start: PLACE, end: PLACE };
+
   function zoneOf(given) {
     const zone = whole(group(given, ZONE, RANGES.zone), ['sound', 'low', 'high', 'root', 'start', 'end']);
     whole(zone.loop, ['start', 'end', 'fade']);
-    return zone;
+    return withTakes(zone, given, TAKE, ZONE_TAKE);
   }
 
   // Layers of strength (sampler.js, drums.js) in `data`, or the one that `one` gives when it has none: in order, each up to a
@@ -168,7 +176,8 @@
     let count = 0;
     const clipOf = (layer) => {
       if (++count > MOST.zones) throw new Error('A drum kit can have ' + MOST.zones + ' sounds.');
-      return { clip: whole(group(own(layer, 'clip'), PAD.clip, RANGES.pad.clip), ['sound', 'start', 'end']) };
+      const clip = own(layer, 'clip');
+      return { clip: withTakes(whole(group(clip, PAD.clip, RANGES.pad.clip), ['sound', 'start', 'end']), clip, CLIP_TAKE, RANGES.pad.clip) };
     };
     return {
       ...group(data, DRUMS, RANGES.drums),

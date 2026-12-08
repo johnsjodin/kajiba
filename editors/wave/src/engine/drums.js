@@ -9,7 +9,8 @@
   const { Voices, STEP } = need('EngineVoices', './voices.js');
   const { play, sizeFor } = need('EngineRecorded', './recorded.js');
   const { BLOCK, calm, gainOf } = need('EngineFilters', './filters.js');
-  const { layerOf } = need('EngineSampler', './sampler.js');
+  const { layerOf, takeOf, pickTake } = need('EngineSampler', './sampler.js');
+  const LAYERS = 256; // more than a drum can have (engine/song.js): a clip's spot is its pad's id times this, and its layer
 
   const CLOSE = Math.log(100); // a fall has come within 1 % when its time is up, as an envelope's
   const OVER = 1e-5; // what is quieter than this (-100 dB) is over
@@ -106,6 +107,7 @@
       // What the pads send, before the kit's effects. It follows the track's level (strip.js).
       this.sends = { reverb: { L: new Float64Array(BLOCK), R: new Float64Array(BLOCK) }, delay: { L: new Float64Array(BLOCK), R: new Float64Array(BLOCK) } };
       this.sending = { reverb: false, delay: false }; // whether there is anything there in this block
+      this.lastTakes = new Map(); // the take that played last in each clip that has takes, by pad and layer (sampler.js)
     }
 
     make(settings) { return { pads: settings.pads.map((pad) => ready(pad, settings.tune)) }; }
@@ -136,6 +138,7 @@
       super.reset();
       this.clearSend('reverb');
       this.clearSend('delay');
+      this.lastTakes.clear();
     }
 
     // A hit on the pad at a place in the list. It sounds to its end, so its length does not matter.
@@ -168,12 +171,15 @@
         return;
       }
       // The layer its strength plays, as a sampler's note (sampler.js).
-      const layer = layerOf(pad, v.strength), clip = clipIn(pad, layer), sound = clip && this.sounds.get(clip.sound);
+      const layer = layerOf(pad, v.strength), given = clipIn(pad, layer);
+      const take = given ? pickTake(this.lastTakes, pad.id * LAYERS + layer, given, v) : 0;
+      const clip = given && takeOf(given, take), sound = clip && this.sounds.get(clip.sound);
       if (!sound) {
         this.silence(v);
         return;
       }
       v.layer = layer;
+      v.take = take;
       v.sound = sound;
       v.soundId = clip.sound;
       const step = (Math.pow(2, pad.tune / 12) * sound.rate) / this.rate;
@@ -204,7 +210,7 @@
     addSources(v, pad, base, n) {
       const { left, right } = this, began = v.played - n; // it has been counted on already
       if (pad.source === 'sound') {
-        const clip = clipIn(pad, v.layer);
+        const given = clipIn(pad, v.layer), clip = given && takeOf(given, v.take);
         if (!v.sound || !clip || clip.sound !== v.soundId) {
           // The layer has gone, or plays something else now: it fades out.
           left.fill(0, 0, n);

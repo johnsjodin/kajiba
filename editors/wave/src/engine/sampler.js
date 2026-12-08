@@ -48,6 +48,45 @@
   // A strength as the whole percent nearest it, as a layer's edges are made (parts.js, soundfont.js) and as Sound lists them.
   const percents = (strength) => Math.round(strength * 100) / 100;
 
+  // ---- takes (round robin, Kajiba's docs/wave-takes.md)
+  // A zone, or a drum's clip (drums.js), can have other takes of what it plays: `takes`, [{ sound, start, end }, and for a zone
+  // tune and level], each played instead of its own sound now and then. Everything else (a zone's keys, root, direction and
+  // loop) is the zone's. A note picks one at random, never the one the note before it played there, so that two in a row are
+  // never the same recording; with two takes they go in turn.
+  const TAKE = { sound: 0, tune: 0, level: 1, start: 0, end: 0 };
+  const MOST_ZONES = 4096; // more than a layer can have (engine/song.js): a zone's spot is its layer times this, and its place
+  const CLIP_TAKE = { sound: 0, start: 0, end: 0 };
+  // How many takes it has, its own included.
+  const takesIn = (part) => 1 + (part.takes ? part.takes.length : 0);
+  const asPlayed = new WeakMap(); // a zone's or clip's takes as they play, made once for each (they are never changed)
+  // The zone or clip as take `n` of it plays (0 is its own), or null when it has no such take (any more).
+  function takeOf(part, n) {
+    if (n === 0) return part;
+    if (!part.takes) return null;
+    let list = asPlayed.get(part);
+    if (!list) {
+      const { takes, ...own } = part;
+      list = takes.map((take) => ({ ...own, ...take }));
+      asPlayed.set(part, list);
+    }
+    return list[n - 1] || null;
+  }
+  // The take that plays next of `count`, after `last` (-1 when none has played there yet), for a chance `r` from 0 to 1.
+  function nextTake(count, last, r) {
+    if (count < 2) return 0;
+    if (last < 0 || last >= count) return Math.min(count - 1, Math.floor(r * count));
+    return (last + 1 + Math.min(count - 2, Math.floor(r * (count - 1)))) % count;
+  }
+  // Picks the take a note plays at `spot` (a number for the zone or clip), and remembers it there. The chance comes from the
+  // note's own (its seed), and only when there is more than one, so that what has no takes sounds as it did.
+  function pickTake(lastTakes, spot, part, v) {
+    const count = takesIn(part);
+    if (count < 2) return 0;
+    const take = nextTake(count, lastTakes.has(spot) ? lastTakes.get(spot) : -1, v.random.next());
+    lastTakes.set(spot, take);
+    return take;
+  }
+
   class Sampler extends Voices {
     // `sounds` are the prepared ones, by their ids. It is the engine's own Map, which changes.
     constructor(rate, sounds = new Map(), settings = { ...DEFAULTS, zones: [] }) {
@@ -55,6 +94,13 @@
       this.sounds = sounds;
       this.at = 0;
       this.wasEnded = false;
+      this.lastTakes = new Map(); // the take that played last in each zone that has takes, by layer and zone
+    }
+
+    // As if nothing had ever been played: the takes start over, so that Render plays what was heard from the start.
+    reset() {
+      super.reset();
+      this.lastTakes.clear();
     }
 
     // How many samples of its sound each sample is.
@@ -66,22 +112,24 @@
       const layer = layerOf(this.settings, v.strength), zones = zonesIn(this.settings, layer);
       let what = 0;
       while (what < zones.length && (v.key < zones[what].low || v.key > zones[what].high)) what++;
-      const sound = what < zones.length ? this.sounds.get(zones[what].sound) : undefined;
+      const take = what < zones.length ? pickTake(this.lastTakes, layer * MOST_ZONES + what, zones[what], v) : 0;
+      const zone = what < zones.length ? takeOf(zones[what], take) : null, sound = zone ? this.sounds.get(zone.sound) : undefined;
       if (!sound) {
         this.silence(v);
         return;
       }
       v.layer = layer;
       v.what = what;
+      v.take = take;
       v.sound = sound;
-      v.soundId = zones[what].sound;
-      v.size = sizeFor(sound, this.stepOf(zones[what], sound, hz(v.key + Math.max(0, v.slide))));
-      v.phase[0] = v.played * this.stepOf(zones[what], sound, hz(v.key));
+      v.soundId = zone.sound;
+      v.size = sizeFor(sound, this.stepOf(zone, sound, hz(v.key + Math.max(0, v.slide))));
+      v.phase[0] = v.played * this.stepOf(zone, sound, hz(v.key));
       v.whole = this.settings.whole;
       if (!v.whole) return;
       v.left = Infinity;
       // With no attack its very first samples are as they are too: otherwise each voice begins with a short rise.
-      const { start, reverse } = zones[what];
+      const { start, reverse } = zone;
       if (this.settings.volumeEnvelope.attack === 0 && start === 0 && !reverse && v.played === 0) v.gain = this.loudness * v.strength;
     }
 
@@ -96,7 +144,7 @@
     }
 
     addSources(v, settings, base, n) {
-      const zone = zonesIn(settings, v.layer)[v.what];
+      const given = zonesIn(settings, v.layer)[v.what], zone = given && takeOf(given, v.take);
       if (!zone || zone.sound !== v.soundId) {
         // The zone has gone, or plays something else now: it fades out.
         this.left.fill(0, 0, n);
@@ -108,7 +156,7 @@
     }
   }
 
-  const api = { Sampler, DEFAULTS, ZONE, layerOf, zonesIn, layersOf, withLayers, percents };
+  const api = { Sampler, DEFAULTS, ZONE, TAKE, CLIP_TAKE, layerOf, zonesIn, layersOf, withLayers, percents, takesIn, takeOf, nextTake, pickTake };
   root.EngineSampler = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
