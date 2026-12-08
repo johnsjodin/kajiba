@@ -92,8 +92,8 @@
   function pickTake(lastTakes, spot, part, v) {
     const count = takesIn(part);
     if (count < 2) return 0;
-    const last = lastTakes.get(spot), take = nextTake(count, last === undefined ? -1 : last, v.random.next());
-    if (last !== undefined) lastTakes.set(spot, take);
+    const take = nextTake(count, lastTakes.get(spot), v.random.next()); // (make() has put the spot there)
+    lastTakes.set(spot, take);
     return take;
   }
 

@@ -10,8 +10,6 @@ const { _electron: electron } = require('playwright-core');
 const { ROOM, zoomFor } = require('../../main/fit.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
-// The page of a test app when it starts on John's screen: the window main/main.js asks for, 1707 x 912, less its frame at 150 %.
-const START_PAGE = [1694, 875];
 
 // The environment with no way to FFmpeg (main/ffmpeg.js looks in KAJIBA_FFMPEG, then on the PATH).
 // CI names its FFmpeg in KAJIBA_FFMPEG, so taking it off the PATH alone is not enough.
@@ -44,8 +42,10 @@ async function launch(options = {}) {
   app.on('window', watch);
   await page.waitForLoadState('domcontentloaded');
   // Windows makes a new window no larger than the screen (1024 x 720 on GitHub's runner, tools/ci-env.js, 2026-12-08), so
-  // the page a test app has from the start on John's screen is set here; on his it is that already.
-  if (!options.visible) await sizePage(app, page, ...START_PAGE);
+  // the page a test app has from the start on John's screen is set here: the page of his maximized window (ROOM), as main/main.js
+  // makes it, so that it is drawn at zoom 1. (Main's 1694 x 875, from before main/fit.js, was drawn at 0.984, and Compose's line
+  // between patterns fell between the pixels its test looks at.)
+  if (!options.visible) await sizePage(app, page);
   // A real "Leave without saving?" box must never wait on John's screen: it
   // happened twice on 2026-11-22, once when a test closed the app and once when
   // one left a page with unsaved work. From the start every test app answers
