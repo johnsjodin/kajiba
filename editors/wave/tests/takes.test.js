@@ -78,16 +78,70 @@ test('a take\'s places follow an edit of its sound, its loop too, and a place th
   // The zone's own and the other take are in other sounds: as they were.
   assert.deepEqual([zone(cut, id).start, zone(cut, id).takes[1]], [0, take(3)]);
   assert.equal(Song.trackOf(cut, drums), Song.trackOf(song, drums));
-  // Where its loop started was removed: it is marked, as a zone is.
+  // Where its loop started was removed: that take is marked, and not the zone's own or the other take (UX review 2026-12-08, L2: the
+  // note said "its lines" of every take).
   const lost = Points.link(2, Points.removed(150, 250), 1000).forward(song);
-  assert.equal(zone(lost, id).moved, true);
-  // A drum's take follows its sound.
+  assert.deepEqual([zone(lost, id).moved, zone(lost, id).takes.map((one) => one.moved)], [false, [true, undefined]]);
+  assert.deepEqual(Parts.movedAt(Song.trackOf(lost, id), { pad: null, layer: 0, zone: 0 }), [1]);
+  assert.equal(Parts.layerMarks(Song.trackOf(lost, id), null, open(1, 2, 3))[0].moved, true, 'the sampler\'s layer button has the mark');
+  // Its own take's mark is the zone's, as before takes.
+  const own = Points.link(1, Points.removed(0, 50), 1000).forward(Parts.changeZone(song, { track: id, layer: 0, zone: 0 }, () => ({ end: 40 })));
+  assert.deepEqual(Parts.movedAt(Song.trackOf(own, id), { pad: null, layer: 0, zone: 0 }), [0]);
+  // A drum's take follows its sound, and its mark is the take's; the layer's is its own take's.
   const drum = Points.link(5, Points.removed(0, 20), 1000).forward(song);
   assert.equal(clip(drum, drums, pad).takes[0].start, 30);
+  const drumLost = Points.link(5, Points.removed(40, 60), 1000).forward(song), at = { track: drums, pad, layer: 0 };
+  assert.deepEqual([Parts.padLayerAt(Song.trackOf(drumLost, drums), at).moved, Parts.movedAt(Song.trackOf(drumLost, drums), at)], [false, [1]]);
+  assert.deepEqual(Parts.layerMarks(Song.trackOf(drumLost, drums), pad, open(4, 5))[0].moved, true, 'the layer button has the mark');
   // An edit of a sound nothing plays changes nothing.
   assert.equal(Points.link(7, Points.removed(0, 20), 1000).forward(song), song);
   // Undone, it is the song it was.
   assert.equal(edit.back(cut), song);
+});
+
+test('which takes\' lines an edit moved is said by their numbers, and as before for a sound with one take (UX review 2026-12-08, L2)', () => {
+  const { song, id } = example(), three = zone(song, id), one = { ...three, takes: undefined };
+  assert.equal(Parts.movedWords(one, [0]), 'its lines');
+  assert.equal(Parts.movedWords(three, [1]), 'the lines of take 2');
+  assert.equal(Parts.movedWords(three, [0, 2]), 'the lines of takes 1 and 3');
+  assert.equal(Parts.movedWords({ ...three, takes: [...three.takes, take(4)] }, [0, 1, 3]), 'the lines of takes 1, 2 and 4');
+  // A drum's layers: the takes too, when they are in one layer that has several.
+  const marked = (clip, n) => ({ ...clip, takes: clip.takes.map((one, i) => (i === n - 2 ? { ...one, moved: true } : one)) }); // (take 2 is takes[0])
+  const soft = { to: 0.5, clip: three }, hard = { to: 1, clip: one }, both = [soft, hard];
+  assert.equal(Parts.movedInLayers(both), '');
+  assert.equal(Parts.movedInLayers([{ ...soft, clip: marked(three, 2) }]), 'the lines of take 2');
+  assert.equal(Parts.movedInLayers([{ ...soft, clip: marked(three, 2) }, hard]), 'the lines of take 2 in ' + Parts.layersCalled(both, [0], 'its'));
+  assert.equal(Parts.movedInLayers([soft, { ...hard, moved: true }]), 'the lines in ' + Parts.layersCalled(both, [1], 'its'), 'one take: as before');
+  assert.equal(Parts.movedInLayers([{ ...soft, clip: marked(three, 2) }, { ...hard, moved: true }]), 'the lines in ' + Parts.layersCalled(both, [0, 1], 'its'));
+});
+
+test('a take\'s mark goes when that take is looked at, when it gets another sound, or takes the place of the own one', () => {
+  const { song, id, drums, pad } = example(), z = { track: id, pad: null, layer: 0, zone: 0 }, d = { track: drums, pad, layer: 0 };
+  const lost = Points.link(3, Points.removed(0, 10), 1000).forward(Points.link(2, Points.removed(150, 250), 1000).forward(
+    Parts.changeZone(song, z, (one) => ({ takes: [one.takes[0], { ...one.takes[1], end: 5 }] }))));
+  const marks = (s, at = z) => Parts.movedAt(Song.trackOf(s, at.track), at);
+  assert.deepEqual(marks(lost), [1, 2]);
+  // Looks right, or a line dragged, in take 2: only its mark goes, and it has none left in the file.
+  const looked = Parts.looked(lost, { ...z, take: 2 });
+  assert.deepEqual([marks(looked), Object.hasOwn(zone(looked, id).takes[1], 'moved')], [[1], false]);
+  assert.deepEqual(marks(Parts.looked(lost, { ...z, take: 0 })), [1, 2], 'its own was not marked');
+  // Another sound in take 1.
+  assert.deepEqual(marks(Parts.setTakeSound(lost, { ...z, take: 1 }, 7)), [2]);
+  // The own one deleted: take 1 is its own then, with its mark.
+  assert.deepEqual(marks(Parts.removeTake(lost, { ...z, take: 0 })), [0, 1]);
+  assert.deepEqual(marks(Parts.removeTake(lost, { ...z, take: 1 })), [1]);
+  // As a drum's: its own take's mark is the layer's.
+  const drumLost = Points.link(5, Points.removed(40, 60), 1000).forward(song);
+  assert.deepEqual(marks(drumLost, d), [1]);
+  assert.deepEqual(marks(Parts.removeTake(drumLost, { ...d, take: 0 }), d), [0]);
+  assert.equal(Object.hasOwn(Parts.partAt(Song.trackOf(Parts.removeTake(drumLost, { ...d, take: 0 }), drums), d), 'moved'), false, 'the clip has no mark of its own');
+  assert.deepEqual(marks(Parts.looked(drumLost, { ...d, take: 1 }), d), []);
+  // Saved and read back, the marks are as they were.
+  const back = Song.read(saved(Song.fileOf(lost)));
+  assert.deepEqual([marks(back), saved(back.tracks)], [[1, 2], saved(lost.tracks)]);
+  assert.deepEqual(marks(Song.read(saved(Song.fileOf(drumLost))), d), [1]);
+  const layered = Parts.addLayer(drumLost, d).song; // (a drum with layers is saved with them)
+  assert.deepEqual([marks(Song.read(saved(Song.fileOf(layered))), d), marks(Song.read(saved(Song.fileOf(layered))), { ...d, layer: 1 })], [[1], [1]]);
 });
 
 test('a preset keeps the takes with its own sounds, and the file says that only this Wave opens it', () => {
@@ -103,6 +157,11 @@ test('a preset keeps the takes with its own sounds, and the file says that only 
   assert.equal(kit.data.version, 4);
   assert.deepEqual(Presets.read('drums', saved(kit.data), 2).drums.pads[0].clip.takes, [{ sound: 2, start: 50, end: 0 }]);
   assert.ok(pad > 0);
+  // That an edit moved a take's lines is about this project: a preset has no marks.
+  const marked = Points.link(2, Points.removed(150, 250), 1000).forward(Points.link(5, Points.removed(40, 60), 1000).forward(song));
+  assert.deepEqual([Presets.saved(Song.trackOf(marked, id)).data.instrument.sampler.zones[0].takes.map((one) => one.moved),
+    Presets.saved(Song.trackOf(marked, drums)).data.instrument.drums.pads[0].clip.takes.map((one) => one.moved)], [[undefined, undefined], [undefined]]);
+  assert.deepEqual(Parts.movedAt(Song.trackOf(marked, id), { pad: null, layer: 0, zone: 0 }), [1], '(it was marked)');
   // Without takes it is as it was.
   assert.equal(Presets.saved(Song.trackOf(Song.addTrack(Song.blank(1), 'sampler').song, id)).data.version, 1);
 });

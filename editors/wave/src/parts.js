@@ -45,6 +45,19 @@
   // sound and places. The sounds it plays, its own first, and the one where `change` is made to it and to each of its takes.
   const soundsIn = (part) => (part.takes ? [part.sound, ...part.takes.map((take) => take.sound)] : [part.sound]);
   const withEachTake = (part, change) => (part.takes ? { ...change(part), takes: part.takes.map(change) } : change(part));
+  // Whether an edit moved the lines of a part's takes, each to be looked at (points.js; UX review 2026-12-08, L2). Its own take's mark is
+  // its holder's, as before there were takes: the zone itself, or the drum's layer ({ to, clip, moved }). Each other take has its own,
+  // `moved: true`, or none. Gives the places of the marked takes.
+  const movedTakes = (holder, part) => [holder.moved === true, ...(part.takes || []).map((take) => take.moved === true)].flatMap((is, n) => (is ? [n] : []));
+  const unmarked = ({ moved, ...take }) => take;
+  // Those takes in words, after "An edit moved": "its lines" for a sound with one take, else by their numbers.
+  function movedWords(part, marked) {
+    if (EngineSampler.takesIn(part) < 2) return 'its lines';
+    const numbers = marked.map((n) => String(n + 1)), last = numbers.pop();
+    return 'the lines of ' + (numbers.length ? 'takes ' + numbers.join(', ') + ' and ' + last : 'take ' + last);
+  }
+  // The same part with no other take marked: what is played is new (a preset loaded, a sound put in another's place).
+  const unmarkTakes = (part) => (part.takes ? { ...part, takes: part.takes.map(unmarked) } : part);
   // How many sounds zones or clips have in all, their takes too: each counts towards the most an instrument and a song can have.
   const countOf = (parts) => parts.reduce((sum, part) => sum + EngineSampler.takesIn(part), 0);
 
@@ -138,8 +151,8 @@
   function layerMarks(track, pad = null, sounds) {
     const open = openIn(sounds), one = pad === null ? null : padIn(track, pad);
     const count = (ids, plays = true) => ({ off: plays ? ids.filter((id) => !open.has(id)).length : 0, of: ids.length });
-    if (one) return padLayersOf(one).map(({ clip, moved }) => ({ ...count(soundsIn(clip), one.source === 'sound'), moved: moved === true }));
-    return layersOf(track).map(({ zones }) => ({ ...count([...new Set(zones.flatMap(soundsIn))]), moved: zones.some((zone) => zone.moved === true) }));
+    if (one) return padLayersOf(one).map((layer) => ({ ...count(soundsIn(layer.clip), one.source === 'sound'), moved: movedTakes(layer, layer.clip).length > 0 }));
+    return layersOf(track).map(({ zones }) => ({ ...count([...new Set(zones.flatMap(soundsIn))]), moved: zones.some((zone) => movedTakes(zone, zone).length > 0) }));
   }
 
   // Some of a drum's or a sampler's layers (their places, in order) in words, after `the` ("the" or "its"): "the Soft layer", "its
@@ -148,6 +161,16 @@
     const names = ids.map((id) => layerName(layers, id)), last = names.pop();
     if (isNamed(layers)) return the + ' ' + (names.length ? names.join(', ') + ' and ' : '') + last + (ids.length > 1 ? ' layers' : ' layer');
     return ids.length > 1 ? ids.length + ' of its layers' : the + ' layer up to ' + percent(layers[ids[0]].to) + ' %';
+  }
+
+  // Where an edit moved the lines of a drum's layers, after "An edit moved", or '' when nowhere: the layer when it has more than one
+  // (UX review 2026-12-07-4, L2), and the takes when they are in one layer that has several (UX review 2026-12-08, L2).
+  function movedInLayers(layers) {
+    const marked = layers.map((layer) => movedTakes(layer, layer.clip)), edited = layers.map((_, i) => i).filter((i) => marked[i].length);
+    if (!edited.length) return '';
+    if (layers.length < 2) return movedWords(layers[0].clip, marked[0]);
+    const [one] = edited, where = layersCalled(layers, edited, 'its');
+    return edited.length === 1 && EngineSampler.takesIn(layers[one].clip) > 1 ? movedWords(layers[one].clip, marked[one]) + ' in ' + where : 'the lines in ' + where;
   }
 
   // The same in words, or '' when nothing is: in a sentence, for the list of tracks, and for a whole song. A drum that is heard in
@@ -309,6 +332,21 @@
     return one ? one.clip : null;
   }
   const takesAt = (track, at) => { const part = partAt(track, at); return part ? EngineSampler.takesIn(part) : 1; };
+  // The marked takes (movedTakes) of the chosen zone or drum's layer.
+  function movedAt(track, at) {
+    if (at.pad === null || at.pad === undefined) {
+      const zone = zonesIn(track, at.layer)[at.zone];
+      return zone ? movedTakes(zone, zone) : [];
+    }
+    const layer = padLayerAt(track, at);
+    return layer ? movedTakes(layer, layer.clip) : [];
+  }
+  // The song where the chosen take's lines have been looked at: its mark is gone (Looks right, or a line that was dragged).
+  function looked(song, at) {
+    const n = at.take || 0, take = (part) => ({ takes: part.takes.map((one, i) => (i === n - 1 ? unmarked(one) : one)) });
+    if (at.pad === null || at.pad === undefined) return changeZone(song, at, (zone) => (n ? take(zone) : { moved: false }));
+    return changePadLayer(song, at, (layer) => (n ? { clip: { ...layer.clip, ...take(layer.clip) } } : { moved: false }));
+  }
   // The part with take `n` as `view` (takeOf, changed): a take keeps only what it has of its own (TAKE or CLIP_TAKE), and what else
   // is in `view` is the part's own and stays as it is. With 0 `view` is the part.
   function withTake(part, n, view) {
@@ -337,19 +375,23 @@
     return { song: changePart(song, at, (one) => ({ ...one, takes: [...(one.takes || []), made] })), take: EngineSampler.takesIn(part) };
   }
 
-  // Takes the chosen take away. When it is the part's own, the next one is its own then, with its sound, places, loop, level and tune.
+  // Takes the chosen take away. When it is the part's own, the next one is its own then, with its sound, places, loop, level and tune,
+  // and its mark (movedTakes), which is then its holder's.
   function removeTake(song, at) {
-    const n = at.take || 0;
-    return changePart(song, at, (part) => {
+    const n = at.take || 0, ofZone = at.pad === null || at.pad === undefined;
+    const without = (part) => {
       if (!part.takes) throw new Error('a sound has at least one take.');
-      const { takes, ...own } = part, rest = takes.filter((_, i) => i !== Math.max(0, n - 1)), kept = n ? own : { ...own, ...takes[0] };
+      const { takes, ...own } = part, rest = takes.filter((_, i) => i !== Math.max(0, n - 1)), kept = n ? own : { ...own, ...unmarked(takes[0]) };
+      if (!n && ofZone) kept.moved = takes[0].moved === true;
       return rest.length ? { ...kept, takes: rest } : kept;
-    });
+    };
+    if (ofZone || n) return changePart(song, at, without);
+    return changePadLayer(song, at, ({ clip }) => ({ clip: without(clip), moved: clip.takes[0].moved === true }));
   }
 
   // Another sound in the chosen take. As with a zone's own (setZoneSound), the places in the old one mean nothing in it, so it plays all
   // of it and does not loop.
-  const setTakeSound = (song, at, sound) => changePart(song, at, (part) => withTake(part, at.take, { ...EngineSampler.takeOf(part, at.take), sound, start: 0, end: 0, loop: NO_LOOP }));
+  const setTakeSound = (song, at, sound) => looked(changePart(song, at, (part) => withTake(part, at.take, { ...EngineSampler.takeOf(part, at.take), sound, start: 0, end: 0, loop: NO_LOOP })), at);
 
   // ---- layers, of a sampler or of a drum (`at` = { track, pad, layer }, as above)
 
@@ -425,7 +467,7 @@
   const edgeSaid = (layers, layer, notes = 'notes') => (isNamed(layers) ? layerName(layers, layer) : 'The chosen layer') + ' plays ' + notes + ' from ' + strengthsOf(layers, layer) + ' now, and '
     + (isNamed(layers) ? layerName(layers, layer + 1) : 'the one above') + ' from ' + strengthsOf(layers, layer + 1);
 
-  const api = { soundsIn, withEachTake, countOf, MOST_TAKES, partAt, takesAt, withTake, addTake, removeTake, setTakeSound, roomInSampler, layersOf, layersAt, zonesOf, zonesIn, withLayers, everyZone, everyPadLayer, padLayerAt, changePadLayer, zonesFor, changeZone, zoneFor, layerFor, soundsOf, roomForZones, needed, highest, beside, played, usedBy, madeInto, silentIn, missing, missingLabel, missingInSong, lacking, layerMarks, layersCalled, setPadSound, setZoneSound, setRoot, addZone, removeZone, setEdge, bottomOf, addLayer, removeLayer, setLayerEdge, topsFor, strengthIn, isNamed, layerName, strengthsOf, edgeSaid, percent };
+  const api = { soundsIn, withEachTake, movedTakes, movedWords, movedInLayers, unmarkTakes, countOf, MOST_TAKES, partAt, takesAt, movedAt, looked, withTake, addTake, removeTake, setTakeSound, roomInSampler, layersOf, layersAt, zonesOf, zonesIn, withLayers, everyZone, everyPadLayer, padLayerAt, changePadLayer, zonesFor, changeZone, zoneFor, layerFor, soundsOf, roomForZones, needed, highest, beside, played, usedBy, madeInto, silentIn, missing, missingLabel, missingInSong, lacking, layerMarks, layersCalled, setPadSound, setZoneSound, setRoot, addZone, removeZone, setEdge, bottomOf, addLayer, removeLayer, setLayerEdge, topsFor, strengthIn, isNamed, layerName, strengthsOf, edgeSaid, percent };
   root.WaveParts = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

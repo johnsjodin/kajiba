@@ -29,7 +29,6 @@
     pad: {
       part: () => { const one = padLayer(); return one ? one.clip : null; },
       clip: () => inTake(PARTS.pad.part()),
-      moved: () => padLayer().moved,
       change: (s, where, fn) => WaveParts.changePadLayer(s, where, (one) => {
         const view = EngineSampler.takeOf(one.clip, where.take);
         return view ? fn(view, (clip) => ({ clip: WaveParts.withTake(one.clip, where.take, clip) })) : {};
@@ -39,7 +38,6 @@
     zone: {
       part: () => zones()[at().zone] || null,
       clip: () => inTake(PARTS.zone.part()),
-      moved: () => zones()[at().zone].moved,
       change: (s, where, fn) => WaveParts.changeZone(s, where, (zone) => {
         const view = EngineSampler.takeOf(zone, where.take);
         return view ? fn(view, (clip) => WaveParts.withTake(zone, where.take, clip)) : {};
@@ -50,6 +48,9 @@
       },
     },
   };
+  // The takes of the chosen part whose lines an edit moved (parts.js, movedTakes), and whether the shown one is among them.
+  const marked = () => WaveParts.movedAt(track(), chosen());
+  const shownMarked = () => marked().includes(at().take);
   const soundById = (id) => state.work.sounds.find((one) => one.id === id) || null;
   // With Play to the end a sampler does not use its loops.
   const isWhole = () => track().kind === 'sampler' && track().instrument.sampler.whole;
@@ -60,9 +61,36 @@
   // A list of the project's sounds. `first` is what it says when none of them is picked. With `canBeNone` one can pick
   // that too. `pick` is given the one that is picked (or NONE), also when it is opened from a file, and what was
   // chosen when the list was used.
+  // A <select> cuts a name that is longer than it at the end, where recordings of the same thing differ ("..._rr1.wav", "..._rr2.wav").
+  // The chosen one is cut in its middle instead, to the room beside the arrow (UX review 2026-12-08, L8). The list has the whole names
+  // when it is open, and the hover text has the chosen one's.
+  const ARROW = 14, ruler = document.createElement('canvas').getContext('2d');
+  const whole = (list) => { for (const one of list.options) if (one.hasAttribute('label')) one.removeAttribute('label'); };
+  // (A list that has been opened keeps the whole names until it is left, also when the page is drawn again meanwhile: code review 2026-12-08-2.)
+  const opened = new WeakSet();
+  const opening = (list) => { opened.add(list); whole(list); };
+  // (A label is written only when it changes: the page is drawn again often, optimizer 2026-12-08-2.)
+  function cutChosen(list) {
+    const [chosen] = list.selectedOptions;
+    let cut = null;
+    if (chosen && list.clientWidth && !opened.has(list)) {
+      const style = getComputedStyle(list), room = list.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - ARROW;
+      ruler.font = style.font;
+      cut = WaveSounds.middleCut(chosen.text, (text) => ruler.measureText(text).width <= room);
+    }
+    for (const one of list.options) {
+      const label = one === chosen && cut !== one.text ? cut : null;
+      if (one.getAttribute('label') !== label) (label === null ? one.removeAttribute('label') : one.setAttribute('label', label));
+    }
+  }
+
   function soundList({ id, label, title, first, canBeNone = false }, value, pick) {
     const list = make('select', 'sounds', { id });
     list.setAttribute('aria-label', label);
+    // Before it opens, with the mouse or the keys that open it on Windows; and cut again when it is left.
+    list.addEventListener('pointerdown', () => opening(list));
+    list.addEventListener('keydown', (ev) => { if (ev.key === 'F4' || ev.key === ' ' || (ev.altKey && /^Arrow(Up|Down)$/.test(ev.key))) opening(list); });
+    list.addEventListener('blur', () => { opened.delete(list); cutChosen(list); });
     let listed = '';
     list.addEventListener('change', async () => {
       const where = chosen(), { value: picked } = list;
@@ -83,6 +111,7 @@
       list.value = [...list.options].some((one) => one.value === now1) ? now1 : '';
       titled(list, (list.value ? list.selectedOptions[0].text + '. ' : '') + title);
       list.disabled = state.busy;
+      cutChosen(list);
     });
     return list;
   }
@@ -169,8 +198,8 @@
 
   // ---------- its wave ----------
 
-  // The change to one of the lines. Having moved it, one has looked at it.
-  const placed = (kind, where, name, to, size) => (s) => PARTS[kind].change(s, where, (clip, withClip) => ({ ...withClip(WavePoints.setPlace(clip, name, to, size)), moved: false }));
+  // The change to one of the lines. Having moved it, one has looked at that take's lines.
+  const placed = (kind, where, name, to, size) => (s) => WaveParts.looked(PARTS[kind].change(s, where, (clip, withClip) => withClip(WavePoints.setPlace(clip, name, to, size))), where);
 
   function wave(kind, width, height, names) {
     const box = make('div', 'wave-box'), svg = shape('svg', { class: 'picture', width, height, viewBox: `0 0 ${width} ${height}`, 'aria-hidden': 'true' });
@@ -256,12 +285,22 @@
 
   // When an edit has taken away what one of its lines was at.
   function movedNote(kind) {
-    const note = row('setting moved', make('span', 'ic ic-info'), make('span', '', { textContent: 'An edit moved its lines. Listen, and look at them.' }));
-    note.append(button(kind + '-seen', 'check', 'Looks right', 'You have looked at the lines that an edit of the sound moved, and they are right', () => {
+    // It is there for the take that is shown, and says which takes (UX review 2026-12-08, L2: "its lines" was every take's). Looks
+    // right is for that take; another one that is marked is shown then.
+    const said = make('span', '');
+    const note = row('setting moved', make('span', 'ic ic-info'), said);
+    note.append(button(kind + '-seen', 'check', 'Looks right', 'You have looked at the lines that an edit of the sound moved in this take, and they are right', () => {
       const where = chosen();
-      changeSong('Looks right', (s) => PARTS[kind].change(s, where, () => ({ moved: false })));
+      if (!changeSong('Looks right', (s) => WaveParts.looked(s, where))) return;
+      const [next] = marked();
+      if (next === undefined) return;
+      visit({ take: next });
+      setStatus(`An edit moved the lines of take ${next + 1} too: listen, and look at them`);
     }));
-    onShow(() => { note.hidden = !PARTS[kind].clip() || !PARTS[kind].moved(); });
+    onShow(() => {
+      note.hidden = !PARTS[kind].clip() || !shownMarked();
+      if (!note.hidden) write(said, 'An edit moved ' + WaveParts.movedWords(PARTS[kind].part(), marked()) + '. Listen, and look at them.');
+    });
     return note;
   }
 
@@ -290,7 +329,7 @@
       copy.disabled = !sound || !sound.doc || state.busy;
     });
     const all = row('setting', said, copy);
-    onShow(() => { all.hidden = !!PARTS[kind].clip() && PARTS[kind].moved(); }); // the note is there instead
+    onShow(() => { all.hidden = !!PARTS[kind].clip() && shownMarked(); }); // the note is there instead
     return all;
   }
 
@@ -417,7 +456,7 @@
         attr(moved, 'aria-label', 'Lines moved');
         titled(one, who + ' ' + (off === of ? (all.length < 2 ? 'plays' : 'play') + ' nothing, because the layer has no sound' : plays)
           + (off && off < of ? (kind === 'pad' ? `. ${off} of its ${of} takes ${off === 1 ? 'has' : 'have'} no sound, so it is silent now and then` : `. ${off} of ${them} ${off === 1 ? 'is' : 'are'} missing`) : '')
-          + (edited ? (kind === 'pad' ? '. An edit moved its lines' : '. An edit moved the lines of a sound in it') + ': look at them' : ''));
+          + (edited ? (kind === 'pad' ? '. An edit moved ' + WaveParts.movedWords(all[id].clip, WaveParts.movedTakes(all[id], all[id].clip)) : '. An edit moved the lines of a sound in it') + ': look at them' : ''));
       });
       // After an undo that changed the row, the keyboard is on the chosen layer again, not on the one it was on (L4).
       const one = pressed();
@@ -483,8 +522,9 @@
         write(one.children[1], keysOf(zone) + more);
         press(one, id === at().zone);
         one.classList.toggle('chosen', id === at().zone);
-        titled(one, name + ', over ' + keysOf(zone) + more + (zone.moved ? '. An edit moved its lines: look at them' : ''));
-        one.classList.toggle('moved', zone.moved);
+        const edited = WaveParts.movedTakes(zone, zone);
+        titled(one, name + ', over ' + keysOf(zone) + more + (edited.length ? '. An edit moved ' + WaveParts.movedWords(zone, edited) + ': look at them' : ''));
+        one.classList.toggle('moved', edited.length > 0);
       });
       reveal(list, [at().track, at().layer, at().zone, zones().length].join());
       remove.disabled = !zones().length || state.busy;

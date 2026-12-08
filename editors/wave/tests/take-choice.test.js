@@ -62,6 +62,20 @@ test('where one is keeps its take while the sound is the same, and goes to the s
   assert.equal(Compose.settle(layered, up, { layer: 1 }).take, 0);
 });
 
+test('a sound or a drum that is chosen shows the first take whose lines an edit moved, to look at (UX review 2026-12-08, L2)', () => {
+  const { song, id, drums } = example();
+  // Take 3 (sound 3) lost its end; another zone is chosen first.
+  const marked = Points.link(3, Points.removed(0, 10), 1000).forward(Parts.changeZone(song, { track: id, layer: 0, zone: 0 }, (one) => ({ takes: [one.takes[0], { ...one.takes[1], end: 5 }] })));
+  const two = Parts.addZone(marked, { track: id, layer: 0, zone: 0 }, 6).song, other = Compose.settle(two, Compose.settle(two), { track: id, zone: 1 });
+  assert.equal(Compose.settle(two, other, { zone: 0 }).take, 2);
+  assert.equal(Compose.settle(two, Compose.settle(two, other, { zone: 0 }), { take: 0 }).take, 0, 'and then the one asked for');
+  assert.equal(Compose.settle(two, other, { zone: 0, take: 1 }).take, 1, 'a take that is asked for wins');
+  // The same with a drum, from another track.
+  const kit = Points.link(5, Points.removed(40, 60), 1000).forward(song);
+  assert.equal(Compose.settle(kit, Compose.settle(kit, Compose.settle(kit), { track: id }), { track: drums }).take, 1);
+  assert.equal(Compose.settle(song, Compose.settle(song, Compose.settle(song), { track: id }), { track: drums }).take, 0, 'none marked: its own');
+});
+
 test('a take is changed in its own place, and the rest of what is changed stays the zone\'s', () => {
   const { song, id } = example(), part = zone(song, id), seen = EngineSampler.takeOf(part, 1);
   assert.equal(seen.reverse, true, 'it plays as the zone does in what it has not of its own');

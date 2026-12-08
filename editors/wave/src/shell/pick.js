@@ -5,7 +5,7 @@
   'use strict';
 
   const App = WaveApp;
-  const { make, titled, state } = App;
+  const { make, titled, cutName, state } = App;
 
   const ROOM = 6; // px, to the edges of the window
   const menu = make('div', '', { id: 'pick-menu', hidden: true });
@@ -50,7 +50,10 @@
       if (again || state.busy) return;
       const about = where();
       menu.replaceChildren(...items().map(({ value, name, does }) => {
-        const item = make('button', '', { type: 'button', tabIndex: -1, textContent: name });
+        // A long name is cut in its middle, where takes of the same thing differ (UX review 2026-12-08, L8); its hover text is whole.
+        const item = make('button', '', { type: 'button', tabIndex: -1 }), text = make('span', '');
+        item.append(text);
+        cutName(text, name);
         item.setAttribute('role', 'menuitem');
         item.dataset.value = value;
         titled(item, does || name);

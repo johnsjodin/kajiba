@@ -166,6 +166,58 @@ test('takes in Sound', async (t) => {
     assert.deepEqual((await row('zone')).off, []);
   });
 
+  await t.test('a long name is cut in its middle in Sound and in Add take\'s list, where takes of the same thing differ (UX review 2026-12-08, L8)', async () => {
+    const long = 'Snare_top-mic_close_room_far_', rr1 = await sound(long + 'rr1.wav'), rr2 = await sound(long + 'rr2.wav');
+    await page.selectOption('#zone-sound', String(rr1));
+    await page.locator('#zone-sound').blur();
+    // Sound shows "Snare_top-...…_rr1.wav" beside its arrow (how much fits is seen in a picture: KAJIBA_SHOT); its hover text and
+    // what it is have the whole name.
+    const seen = () => drawn(() => {
+      const list = document.getElementById('zone-sound'), [one] = list.selectedOptions;
+      return { label: one.label, text: one.text, labelled: [...list.options].filter((o) => o.hasAttribute('label')).length, title: list.title.startsWith(one.text + '. ') };
+    });
+    const shown = await seen();
+    if (process.env.KAJIBA_SHOT) await page.screenshot({ path: process.env.KAJIBA_SHOT, clip: await page.locator('#zone-sound').evaluate((el) => { const b = el.parentElement.getBoundingClientRect(); return { x: b.x, y: b.y - 4, width: b.width, height: b.height + 8 }; }) });
+    assert.match(shown.label, /^Snar.*…_rr1\.wav$/);
+    assert.deepEqual({ ...shown, label: undefined }, { label: undefined, text: long + 'rr1.wav', labelled: 1, title: true });
+    // Open, the list has the whole names; left, the chosen one is cut again.
+    await page.focus('#zone-sound');
+    await page.dispatchEvent('#zone-sound', 'pointerdown');
+    assert.equal((await seen()).labelled, 0);
+    // (Drawn again while it is open, it still has them.)
+    await page.evaluate(() => window.WaveApp.showCompose()); // (all of Sound, with the next picture)
+    assert.equal((await seen()).labelled, 0);
+    await page.locator('#zone-sound').blur();
+    assert.equal((await seen()).labelled, 1);
+    await page.focus('#zone-sound');
+    await page.dispatchEvent('#zone-sound', 'keydown', { key: 'ArrowDown', altKey: true }); // (Alt+Down opens it on Windows)
+    assert.equal((await seen()).labelled, 0);
+    await page.locator('#zone-sound').blur();
+    // Shown again after another mode, where it had no width, it is cut as before.
+    await page.keyboard.press('F3');
+    await now();
+    await page.keyboard.press('F4');
+    assert.equal((await seen()).label, shown.label);
+    // Drawn again with nothing changed, no label is written.
+    await page.evaluate(() => {
+      window.labelsWritten = 0;
+      new MutationObserver((records) => { window.labelsWritten += records.length; }).observe(document.getElementById('zone-sound'), { subtree: true, attributeFilter: ['label'] });
+      window.WaveApp.showCompose();
+    });
+    await now();
+    assert.equal(await page.evaluate(() => window.labelsWritten), 0);
+    // In Add take's list the end of each name is seen, inside its row, and the row is the whole name to read and to type.
+    await page.click('#zone-take-add');
+    const ends = await page.$$eval('#pick-menu [role="menuitem"]', (all) => all.filter((item) => item.textContent.startsWith('Snare_top')).map((item) => {
+      const box = item.getBoundingClientRect(), end = item.querySelector('.cut > :last-child').getBoundingClientRect();
+      return [end.right <= box.right && end.width > 0 && item.querySelector('.cut > :last-child').textContent, item.title === item.textContent];
+    }));
+    assert.deepEqual(ends, [['_rr1.wav', true], ['_rr2.wav', true]]);
+    assert.ok(await page.getByRole('menuitem', { name: long + 'rr2.wav', exact: true }).isVisible(), 'its name is the whole name');
+    await page.keyboard.press('Escape');
+    assert.ok(rr2);
+  });
+
   // The example in help.html, click by click: Snare, its Source Sound, and the first recording (UX review 2026-12-08, L1: the help
   // left out Sound).
   await t.test('a drum\'s takes: three recordings of a snare, and the lines of the second', async () => {
@@ -189,6 +241,69 @@ test('takes in Sound', async (t) => {
     const { part: clip } = await part('pad');
     assert.deepEqual([clip.start, clip.takes[0].start > 0, clip.takes[1].start], [0, true, 0]);
     assert.deepEqual(await tooLarge(), []);
+  });
+
+  await t.test('an edit that moved the lines of take 2 is said of take 2, shown when the drum is chosen, and looked at there (UX review 2026-12-08, L2)', async () => {
+    // As the review did it: Edit sound on take 2, and its start cut away in Edit.
+    const { part: before } = await part('pad');
+    await page.click('#pad-edit');
+    await page.waitForFunction(() => window.AudioEditor.state.mode === 'edit');
+    await page.evaluate((end) => { window.before = window.AudioEditor.state.doc; window.AudioEditor.select(0, end); }, before.takes[0].start + 1000);
+    await page.click('#btn-delete');
+    await page.waitForFunction(() => window.AudioEditor.state.doc !== window.before && !window.AudioEditor.state.busy);
+    await page.keyboard.press('F4');
+    // What the drum list's and the layer button's hover texts say was moved.
+    const card = () => drawn(() => {
+      const note = document.getElementById('pad-seen').closest('.moved'), copy = document.getElementById('pad-copy').closest('.setting');
+      const said = (el) => (el.title.match(/An edit moved ([^:]+): look at them/) || [])[1] || false;
+      const layer = [...document.querySelectorAll('.layers .layer.chosen')].find((el) => el.checkVisibility());
+      return { take: document.getElementById('pad-take').textContent, note: note.checkVisibility() && note.textContent.replace('Looks right', '').trim(), copy: copy.checkVisibility(), list: said(document.querySelector('#pad-list li.chosen .pick')), layer: said(layer) };
+    });
+    const marked = { take: 'Take 2 of 3', note: 'An edit moved the lines of take 2. Listen, and look at them.', copy: false, list: 'the lines of take 2', layer: 'the lines of take 2' };
+    const seen = { note: false, copy: true, list: false, layer: false };
+    assert.deepEqual(await card(), marked);
+    // Take 1's lines were not moved: no note there.
+    await page.click('#pad-take-back');
+    assert.deepEqual(await card(), { ...marked, take: 'Take 1 of 3', note: false, copy: true });
+    // Another drum and back: the take to look at is shown.
+    await page.click('#pad-list .pick >> nth=0');
+    await page.click('#pad-list .pick >> nth=1');
+    assert.deepEqual(await card(), marked);
+    // A line of it dragged is looked at too, and undo marks it again.
+    await grab('#pad-start', 20, 0);
+    assert.deepEqual(await card(), { ...marked, ...seen });
+    await page.keyboard.press('Control+z');
+    assert.deepEqual(await card(), marked);
+    // Take 3's lines moved too: the texts say both, and Looks right on take 2 goes on to take 3 and says so.
+    await page.evaluate(() => {
+      const { WaveApp: App, WaveParts } = window;
+      App.changeSong('x', (s) => WaveParts.changePadLayer(s, App.chosen(), ({ clip }) => ({ clip: { ...clip, takes: clip.takes.map((one, i) => (i === 1 ? { ...one, moved: true } : one)) } })));
+    });
+    const both = 'the lines of takes 2 and 3';
+    assert.deepEqual(await card(), { ...marked, note: `An edit moved ${both}. Listen, and look at them.`, list: both, layer: both });
+    await page.click('#pad-seen');
+    const third = 'the lines of take 3';
+    assert.deepEqual(await card(), { ...marked, take: 'Take 3 of 3', note: `An edit moved ${third}. Listen, and look at them.`, list: third, layer: third });
+    assert.equal(await page.textContent('#status'), 'An edit moved the lines of take 3 too: listen, and look at them');
+    // Looks right is for it; then nothing is marked.
+    await page.click('#pad-seen');
+    assert.deepEqual(await card(), { ...marked, take: 'Take 3 of 3', ...seen });
+    assert.deepEqual(await page.evaluate(() => window.WaveParts.movedAt(window.WaveApp.track(), window.WaveApp.chosen())), []);
+  });
+
+  await t.test('a sampler\'s sound button says which of its takes an edit moved the lines in', async () => {
+    await open('sampler');
+    const first = await sound('Low cello.wav'), second = await sound('High cello.wav');
+    await page.selectOption('#zone-sound', String(first));
+    await pick('#zone-take-add', String(second));
+    await page.evaluate(() => {
+      const { WaveApp: App, WaveParts } = window;
+      App.changeSong('x', (s) => WaveParts.changeZone(s, App.chosen(), (zone) => ({ takes: zone.takes.map((one) => ({ ...one, moved: true })) })));
+    });
+    const titles = () => drawn(() => ['.zones .zone.chosen', '.layers .layer.chosen'].map((selector) => [...document.querySelectorAll(selector)].find((el) => el.checkVisibility()).title));
+    const [zone, layer] = await titles();
+    assert.match(zone, /^Low cello\.wav, over .*, 2 takes\. An edit moved the lines of take 2: look at them$/);
+    assert.match(layer, /An edit moved the lines of a sound in it: look at them$/);
   });
 
   assert.deepEqual(errors, []);

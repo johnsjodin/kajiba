@@ -13,7 +13,7 @@
   const Song = need('WaveSong', './song.js');
   const { soundOf, MOST, RANGES } = need('EngineSong', './engine/song.js');
   const { counted, check } = need('WaveAutomation', './automation.js');
-  const { layersOf, zonesOf, zonesFor, withLayers, soundsOf, roomForZones, soundsIn, withEachTake, countOf: soundsCounted } = need('WaveParts', './parts.js');
+  const { layersOf, zonesOf, zonesFor, withLayers, soundsOf, roomForZones, soundsIn, withEachTake, unmarkTakes, countOf: soundsCounted } = need('WaveParts', './parts.js');
   const { RETURNS, EFFECTS, countOf, TOO_MANY } = need('WaveEffects', './effects.js');
   const { TOGETHER, PLAIN, few, inBoth } = need('WaveRendering', './rendering.js');
   const { ofText } = need('WaveFingerprint', './fingerprint.js');
@@ -237,7 +237,7 @@
     });
     // (Takes too, which have places and loops of their own.)
     const fresh = (one) => (replaced.has(one.sound) ? { ...one, sound: replaced.get(one.sound), start: 0, end: 0, loop: { ...one.loop, on: false, start: 0, end: 0 } } : one);
-    const swap = (zone) => (soundsIn(zone).some((sound) => replaced.has(sound)) ? { ...withEachTake(zone, fresh), moved: false } : zone);
+    const swap = (zone) => (soundsIn(zone).some((sound) => replaced.has(sound)) ? { ...unmarkTakes(withEachTake(zone, fresh)), moved: false } : zone);
     const playing = new Set([...replaced.values()]), added = results.map(({ sound }, i) => ({ sound, root: keys[i] })).filter(({ sound }) => !playing.has(sound));
     roomForZones(song, added.length);
     if (soundsCounted(zonesOf(track)) + added.length > MOST.zones) throw new Error('A sampler can have ' + MOST.zones + ' sounds.');

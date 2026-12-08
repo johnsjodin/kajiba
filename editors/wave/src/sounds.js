@@ -137,6 +137,19 @@
     const last = Math.min(ext.length + 4, Math.floor(name.length / 2));
     return [name.slice(0, name.length - last), name.slice(name.length - last)];
   }
+  // The name as long as `fits(text)` allows, cut in that middle with "…", for a list that cannot do it with CSS (a <select>). Its end
+  // is always kept.
+  function middleCut(name, fits) {
+    if (fits(name)) return name;
+    const [first, last] = nameParts(name);
+    let low = 0, high = first.length - 1; // the most of `first` that fits is between them
+    while (low < high) {
+      const mid = Math.ceil((low + high) / 2);
+      if (fits(first.slice(0, mid) + '…' + last)) low = mid;
+      else high = mid - 1;
+    }
+    return first.slice(0, low) + '…' + last;
+  }
 
   // The sound to show when `id` is closed: the one after it, or else the one before. Null when it is the last.
   function next(sounds, id) {
@@ -205,7 +218,7 @@
     return free.filter((s) => undo.get(s) !== s.history.undo).map((s) => ({ sound: s, history: { ...s.history, undo: undo.get(s) } }));
   }
 
-  const api = { MOST, MOST_BYTES, LAST_ID, NO_ROOM, SONG_UNDO, bytesOf, hasRoom, hasRoomFor, refusal, settle, tabbed, emptyWords, untabbed, shownAfter, sound, work, freeName, nameParts, next, mark, changed, unkept, hasSong, unsaved, untouched, openOver, goBack, goForward, fitUndo };
+  const api = { MOST, MOST_BYTES, LAST_ID, NO_ROOM, SONG_UNDO, bytesOf, hasRoom, hasRoomFor, refusal, settle, tabbed, emptyWords, untabbed, shownAfter, sound, work, freeName, nameParts, middleCut, next, mark, changed, unkept, hasSong, unsaved, untouched, openOver, goBack, goForward, fitUndo };
   root.WaveSounds = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
