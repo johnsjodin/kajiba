@@ -26,7 +26,8 @@
     return { seconds: ticks * perTick, beats: (ticks * perTick * song.tempo) / 60 };
   }
 
-  const fits = (turns) => turns >= 1 - WHOLE && Math.abs(turns - Math.round(turns)) <= WHOLE;
+  // (Less than one turn is never near a whole number: the slowest pace and the shortest loop leave it far above 0.)
+  const fits = (turns) => Math.abs(turns - Math.round(turns)) <= WHOLE;
 
   // An LFO that is heard: it moves something, and the vowel only when the formant is turned up.
   function lfoMoves(track) {
