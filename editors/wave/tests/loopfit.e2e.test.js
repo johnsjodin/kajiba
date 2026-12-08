@@ -64,6 +64,30 @@ test('Fit to loop in the real app', async (t) => {
     await settled();
     assert.equal((await lfo()).rate, 0.7, 'Undo puts it back');
     assert.equal(await page.isVisible('#btn-fit-loop'), true);
+    // With the keyboard, Render has it after the button hides itself (UX review 2026-12-08, L5).
+    await page.focus('#btn-fit-loop');
+    await page.keyboard.press('Enter');
+    await settled();
+    assert.deepEqual([(await lfo()).rate, await page.evaluate(() => document.activeElement.id)], [0.75, 'btn-render']);
+    await page.keyboard.press('Control+Z');
+    await settled();
+  });
+
+  await t.test('many that swing, with long names, and a muted track: the note says what is not heard, and no line is cut', async () => {
+    const base = await track();
+    await page.evaluate((one) => window.WaveApp.changeSong('Tracks', (s) => {
+      const more = Array.from({ length: 6 }, (_, i) => ({ ...one, id: 100 + i, name: (i < 2 ? 'A track with a name long enough to wrap the note of Render ' : 'Pad ') + i, mix: { ...one.mix, mute: i === 5 } }));
+      return { ...s, tracks: [...s.tracks, ...more] };
+    }), base);
+    await settled();
+    const note = await page.evaluate(() => {
+      const el = document.getElementById('render-note');
+      return { text: el.textContent, clamp: getComputedStyle(el).webkitLineClamp };
+    });
+    assert.match(note.text, /^Not heard \(mute and solo\): Pad 5\. Can click at the loop's seam: 6 settings\./, 'the muted one does not swing');
+    assert.equal(note.clamp, '3');
+    await page.keyboard.press('Control+Z');
+    await settled();
   });
 
   await t.test('Loop from here says it as well', async () => {

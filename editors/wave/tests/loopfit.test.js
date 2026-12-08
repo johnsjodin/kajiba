@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const Song = require('../src/song.js');
 const Fit = require('../src/loopfit.js');
+const Rendering = require('../src/rendering.js');
 const { render } = require('../src/engine/render.js');
 const { jump } = require('./engine/listen.js');
 const { track, song } = require('./engine/songs.js');
@@ -95,6 +96,13 @@ test('Render says what can click and how fast it goes, and Fit to loop says what
   assert.equal(Fit.fitText(s, loop, Fit.misfits(s, loop)), 'LFO on ' + name + ' 0.7 -> 0.5 Hz, Chorus on ' + name + ' 2.9 -> 3 Hz');
   const synced = songWith({ lfo: { sync: true, beats: 3 } });
   assert.equal(Fit.fitText(synced, loop, Fit.misfits(synced, loop)), 'LFO on ' + name + ' 3 -> 4 beats');
+  // Many, or long names, are how many, and Render says what is not heard first (UX review 2026-12-08, M3: they hid the rest).
+  const many = Array.from({ length: 6 }, (_, i) => ({ name: 'A long name of a track ' + i }));
+  assert.equal(Fit.noteOf(s, loop, many.map(({ name: called }) => ({ ...Fit.misfits(s, loop)[0], name: 'LFO on ' + called }))).short, 'Can click at the loop\'s seam: 6 settings');
+  const muted = Song.changeTrack(s, s.tracks[0].id, (t) => ({ mix: { ...t.mix, mute: true } }));
+  const other = Song.addTrack(muted, 'synth'), heard = Song.setNotes(other.song, s.patterns[0].id, other.id, [{ start: 0, length: 96, key: 60, strength: 0.8 }]);
+  const said = Rendering.noteOf(heard, {}, [], [], Fit.noteOf(s, loop, Fit.misfits(s, loop))).short;
+  assert.match(said, /^Not heard \(mute and solo\): [^.]+\. Can click at the loop's seam/);
 });
 
 test('Loop from here says what can click where the whole song goes round, and nothing when all fits', () => {

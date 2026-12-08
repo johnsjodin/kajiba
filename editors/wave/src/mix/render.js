@@ -89,7 +89,12 @@
     const { loop, list, fixable } = seamOf(chosen());
     if (!fixable || state.busy) return;
     const said = WaveLoopFit.fitText(song(), loop, list);
-    if (changeSong('Fit to loop', (s) => WaveLoopFit.fitted(s, loop, list))) setStatus('Fit to loop: ' + said + '. Undo puts them back (Ctrl+Z)');
+    if (!changeSong('Fit to loop', (s) => WaveLoopFit.fitted(s, loop, list))) return;
+    setStatus('Fit to loop: ' + said + '. Undo puts them back (Ctrl+Z)');
+    // The keyboard goes to Render when the button has hidden itself (UX review 2026-12-08, L5).
+    if (App.usedMouse()) return;
+    App.showNow();
+    App.giveFocus(button);
   });
 
   // The panel in Mix.

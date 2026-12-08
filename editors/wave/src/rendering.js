@@ -103,16 +103,16 @@
 
   // What is said before it is made, the most important first: { short, whole }, where `short` counts those that there is no
   // room for. `missing` is what has no sound (parts.js), `stale` what is out of date (packing.js), and `seam` what can click
-  // at the seam of a loop ({ short, whole } from loopfit.js, or null).
+  // at the seam of a loop ({ short, whole } from loopfit.js, or null): after what is not heard (UX review 2026-12-08, M3).
   function noteOf(song, { each = false, pattern = null }, missing = [], stale = [], seam = null) {
     const all = muted(song), none = all || empty(song, pattern), shares = each ? shared(song) : [], silence = quiet(song);
     const parts = [
       none && [none, none],
-      !none && seam && [seam.short, seam.whole],
       shares.length && ['Together not exactly the mix: ' + few(shares, 'effects on returns', (name) => name), 'Together they do not sound exactly like the mix, because of ' + shares.join(', ')],
       !all && silence.length && ['Not heard (mute and solo): ' + few(silence, 'strips'), 'Not heard, because of mute and solo: ' + silence.join(', ')],
       !all && missing.length && ['No sound: ' + few(missing, 'tracks'), 'These have no sound: ' + missing.join(', ')],
       !none && stale.length && ['Out of date: ' + few(stale, 'tracks'), 'These are out of date, and Update in Compose makes them again: ' + stale.join(', ')],
+      !none && seam && [seam.short, seam.whole],
       !none && !silence.length && !missing.length && !stale.length && ['All tracks are heard', 'All tracks are heard'],
     ].filter(Boolean);
     return inBoth(parts);

@@ -719,7 +719,8 @@ label.curved::before { left: -9px; top: calc(50% - 3px); }
 #render-choices .choice button { background: var(--panel-2); }
 #render-choices .choice button[aria-pressed="true"], #render-choices .choice button[aria-pressed="true"]:hover:not(:disabled) { background: var(--hover); }
 #render-size { margin: 0; padding: 4px 14px 0; }
-#render-note { height: 60px; margin: 0; padding: 2px 14px 4px; overflow: hidden; }
+/* Three lines, and "..." where there is more, never half a line (UX review 2026-12-08, M3); the whole is its hover text. */
+#render-note { height: 60px; margin: 0; padding: 2px 14px 4px; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 #render-go { display: flex; gap: 8px; margin: 0 14px; }
 #btn-render { min-width: 190px; }
 #btn-fit-loop[hidden] { display: none; }

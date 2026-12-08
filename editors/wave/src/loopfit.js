@@ -10,7 +10,7 @@
   const { patternOf, patternTicks } = need('WaveSong', './song.js');
   const { samplesPerTick, startOf } = need('WaveTransport', './transport.js');
   const { EFFECTS, RETURNS } = need('WaveEffects', './effects.js');
-  const { RATE, heard } = need('WaveRendering', './rendering.js');
+  const { RATE, heard, few } = need('WaveRendering', './rendering.js');
   const { turnsPerSecond } = need('EngineLfo', './engine/lfo.js');
   const { RANGES } = need('EngineSong', './engine/song.js');
 
@@ -115,7 +115,8 @@
   const shown = (x) => String(Number(x.toPrecision(3)));
   const paceText = (value, unit) => shown(value) + (unit === 'Hz' ? ' Hz' : value === 1 ? ' beat' : ' beats');
 
-  // What Render says of them: { short, whole }, or null when all fit.
+  // What Render says of them: { short, whole }, or null when all fit. The short one names few, as Render's other parts do, so that
+  // it leaves room for them (UX review 2026-12-08, M3).
   function noteOf(song, loop, list) {
     if (!list.length) return null;
     const names = list.map(({ name }) => name);
@@ -125,7 +126,7 @@
     });
     const long = shown(loop.seconds) + ' s';
     return {
-      short: 'Can click at the loop\'s seam: ' + names.join(', '),
+      short: 'Can click at the loop\'s seam: ' + few(names, 'settings'),
       whole: 'These swing in their own time and do not go round a whole number of times in the loop (' + long + '), so the file can '
         + 'click where its end meets its start: ' + each.join(', ') + '. Fit to loop sets each to the nearest pace that does',
     };
