@@ -105,6 +105,23 @@ test('Render says what can click and how fast it goes, and Fit to loop says what
   assert.match(said, /^Not heard \(mute and solo\): [^.]+\. Can click at the loop's seam/);
 });
 
+// A curve sets what is heard, not the value that is set (code review 2026-12-08, note 2).
+test('a pace with a curve is said and left as it is, and a depth or mix with a curve can be heard', () => {
+  const loop = { seconds: 2, beats: 4 }, curve = (s, id) => ({ ...s, patterns: s.patterns.map((p) => ({ ...p, automation: { [s.tracks[0].id]: { [id]: [{ tick: 0, value: 0.5 }] } } })) });
+  const s = curve(songWith({ lfo: { rate: 0.7 } }), 'instrument.lfo.rate'), list = Fit.misfits(s, loop);
+  assert.deepEqual(list.map(({ kind, curved }) => [kind, curved]), [['lfo', true]]);
+  assert.deepEqual([Fit.paceOf(s, loop, list[0]).to, Fit.fitted(s, loop, list)], [null, s]);
+  assert.match(Fit.fitText(s, loop, list), /^LFO on \S+ is left, as a curve sets its pace$/);
+  assert.match(Fit.noteOf(s, loop, list).whole, /1\.4 turns, and a curve on its pace\).*but not one whose pace has a curve/);
+  assert.equal(Fit.misfits(curve(songWith({ lfo: { rate: 0.7 } }), 'instrument.lfo.beats'), loop)[0].curved, false, 'the beats are not its pace out of step');
+  // An LFO or a Chorus that is set to nothing but has a curve that turns it up.
+  assert.equal(Fit.misfits(songWith({ lfo: { rate: 0.7, depth: 0 } }), loop).length, 0);
+  assert.equal(Fit.misfits(curve(songWith({ lfo: { rate: 0.7, depth: 0 } }), 'instrument.lfo.depth'), loop).length, 1);
+  const quiet = songWith({ lfo: { depth: 0 }, effects: [chorus(7, 2.9, { mix: 0 })] });
+  assert.deepEqual([Fit.misfits(quiet, loop).length, Fit.misfits(curve(quiet, 'effects.7.mix'), loop).map(({ kind, curved }) => [kind, curved])], [0, [['chorus', false]]]);
+  assert.equal(Fit.misfits(curve(songWith({ lfo: { depth: 0 }, effects: [chorus(7, 2.9)] }), 'effects.7.rate'), loop)[0].curved, true);
+});
+
 test('Loop from here says what can click where the whole song goes round, and nothing when all fits', () => {
   const s = songWith({ lfo: { rate: 0.7 } }), name = s.tracks[0].name;
   assert.equal(Fit.roundText(s), 'LFO on ' + name + ' does not go round a whole number of times in the loop and can click where it goes round. '

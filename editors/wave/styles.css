@@ -597,7 +597,7 @@ label.curved::before { left: -9px; top: calc(50% - 3px); }
 /* The marks are always whole, and the name gives way to them with "..." (UX review 2026-12-08, M4: in a sampler's row of three a
    mark stuck out of its button and was cut). Three at a time have less padding, so that one mark leaves the name whole. */
 .layer { display: inline-flex; align-items: center; justify-content: center; }
-.layer .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.layer .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* (hidden lets it shrink below its text) */
 .layers.many .layer { padding: 0 4px; }
 .layers.many .layer .mark { margin-left: 3px; }
 .layer-row label { flex: none; white-space: nowrap; }

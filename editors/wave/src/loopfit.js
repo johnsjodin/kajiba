@@ -29,32 +29,43 @@
   // (Less than one turn is never near a whole number: the slowest pace and the shortest loop leave it far above 0.)
   const fits = (turns) => Math.abs(turns - Math.round(turns)) <= WHOLE;
 
-  // An LFO that is heard: it moves something, and the vowel only when the formant is turned up.
-  function lfoMoves(track) {
+  // Whether a track's setting (its control's id, controls.js) has an automation curve in any pattern: then it is not always what is
+  // set (code review 2026-12-08, note 2). Only tracks have curves.
+  function curvesIn(song) {
+    const all = new Set();
+    for (const { automation = {} } of song.patterns) for (const [track, curves] of Object.entries(automation)) for (const id of Object.keys(curves)) all.add(track + ' ' + id);
+    return (track, id) => track !== undefined && all.has(track + ' ' + id);
+  }
+
+  // An LFO that is heard: it moves something, and the vowel only when the formant is turned up. One whose depth has a curve can be.
+  function lfoMoves(track, curved) {
     const { lfo, formant } = track.instrument;
-    if (!lfo || lfo.restart || !(lfo.depth > 0)) return false;
+    if (!lfo || lfo.restart || !(lfo.depth > 0 || curved(track.id, 'instrument.lfo.depth'))) return false;
     return lfo.moves.some((what) => what !== 'vowel' || (formant && formant.mix > 0));
   }
-  const chorusOn = (effect) => effect.type === 'chorus' && effect.on && effect.settings.mix > 0 && effect.settings.depth > 0;
+  const chorusOn = (effect, curved = () => false) => effect.type === 'chorus' && effect.on
+    && ['mix', 'depth'].every((name) => effect.settings[name] > 0 || curved('effects.' + effect.id + '.' + name));
 
-  // What does not fit a turn of `loop` ({ seconds, beats }): [{ name, kind ('lfo' or 'chorus'), track, strip, effect, turns }],
-  // where `track` is a track's id, `strip` a return's name or 'master', and `effect` the Chorus's id. Only what is heard: the
-  // tracks that mute and solo leave, the returns they send to, and Master unless there is a sound per track (`each`).
+  // What does not fit a turn of `loop` ({ seconds, beats }): [{ name, kind ('lfo' or 'chorus'), track, strip, effect, turns, curved }],
+  // where `track` is a track's id, `strip` a return's name or 'master', `effect` the Chorus's id, and `curved` whether its pace has a
+  // curve, which Fit to loop cannot fit. Only what is heard: the tracks that mute and solo leave, the returns they send to, and
+  // Master unless there is a sound per track (`each`).
   function misfits(song, loop, { each = false } = {}) {
     if (!(loop.seconds > 0)) return [];
-    const out = [], tracks = heard(song);
+    const out = [], tracks = heard(song), curved = curvesIn(song);
     const turnsOf = (perSecond) => perSecond * loop.seconds;
     const choruses = (effects, called, where) => {
+      const on = (id) => curved(where.track, id);
       for (const effect of effects) {
-        if (!chorusOn(effect)) continue;
+        if (!chorusOn(effect, on)) continue;
         const turns = turnsOf(effect.settings.rate);
-        if (!fits(turns)) out.push({ name: EFFECTS.chorus.name + ' on ' + called, kind: 'chorus', ...where, effect: effect.id, turns });
+        if (!fits(turns)) out.push({ name: EFFECTS.chorus.name + ' on ' + called, kind: 'chorus', ...where, effect: effect.id, turns, curved: on('effects.' + effect.id + '.rate') });
       }
     };
     for (const track of tracks) {
-      if (lfoMoves(track)) {
-        const turns = turnsOf(turnsPerSecond(track.instrument.lfo, song.tempo));
-        if (!fits(turns)) out.push({ name: 'LFO on ' + track.name, kind: 'lfo', track: track.id, turns });
+      if (lfoMoves(track, curved)) {
+        const { lfo } = track.instrument, turns = turnsOf(turnsPerSecond(lfo, song.tempo));
+        if (!fits(turns)) out.push({ name: 'LFO on ' + track.name, kind: 'lfo', track: track.id, turns, curved: curved(track.id, 'instrument.lfo.' + (lfo.sync ? 'beats' : 'rate')) });
       }
       choruses(track.effects, track.name, { track: track.id });
     }
@@ -72,8 +83,13 @@
   }
 
   // The pace a misfit gets: { from, to, unit } with `to` null when no pace in its range fits the loop (a loop too short for
-  // the slowest, or too long for the fastest). An LFO in step with the song keeps its step and gets other beats.
+  // the slowest, or too long for the fastest), or when its pace has a curve. An LFO in step with the song keeps its step and gets
+  // other beats.
   function paceOf(song, loop, misfit) {
+    const pace = paceIn(song, loop, misfit);
+    return misfit.curved ? { ...pace, to: null } : pace;
+  }
+  function paceIn(song, loop, misfit) {
     if (misfit.kind === 'lfo') {
       const lfo = song.tracks.find((track) => track.id === misfit.track).instrument.lfo;
       if (lfo.sync) {
@@ -122,13 +138,14 @@
     const names = list.map(({ name }) => name);
     const each = list.map((misfit) => {
       const { from, unit } = paceOf(song, loop, misfit);
-      return misfit.name + ' (' + paceText(from, unit) + ', ' + shown(misfit.turns) + ' turns)';
+      return misfit.name + ' (' + paceText(from, unit) + ', ' + shown(misfit.turns) + ' turns' + (misfit.curved ? ', and a curve on its pace' : '') + ')';
     });
     const long = shown(loop.seconds) + ' s';
     return {
       short: 'Can click at the loop\'s seam: ' + few(names, 'settings'),
       whole: 'These swing in their own time and do not go round a whole number of times in the loop (' + long + '), so the file can '
-        + 'click where its end meets its start: ' + each.join(', ') + '. Fit to loop sets each to the nearest pace that does',
+        + 'click where its end meets its start: ' + each.join(', ') + '. Fit to loop sets each to the nearest pace that does'
+        + (list.some(({ curved }) => curved) ? ', but not one whose pace has a curve: that curve decides it' : ''),
     };
   }
 
@@ -136,6 +153,7 @@
   function fitText(song, loop, list) {
     return list.map((misfit) => {
       const { from, to, unit } = paceOf(song, loop, misfit);
+      if (misfit.curved) return misfit.name + ' is left, as a curve sets its pace';
       return to === null ? misfit.name + ' cannot fit a loop of ' + shown(loop.seconds) + ' s' : misfit.name + ' ' + shown(from) + ' -> ' + paceText(to, unit);
     }).join(', ');
   }
