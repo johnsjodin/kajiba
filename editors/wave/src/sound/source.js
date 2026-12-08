@@ -350,7 +350,8 @@
     };
     const make1 = (id) => {
       const one = make('button', 'layer', { type: 'button' });
-      one.append('', mark('speaker-slash'), mark('info')); // (the name as the button's own text, as its text is found by)
+      // The name, which can be cut with "..." where there is no room for it and the marks (UX review 2026-12-08, M4: a mark was cut).
+      one.append(make('span', 'name'), mark('speaker-slash'), mark('info'));
       one.addEventListener('click', () => visit({ layer: id }));
       return one;
     };
@@ -403,7 +404,7 @@
       const marks = WaveParts.layerMarks(track(), chosen().pad, state.work.sounds); // (of the same layers as layers())
       App.showItems(list, all.map((layer, id) => ({ id, layer })), make1, (one, { id }) => {
         const name = WaveParts.layerName(all, id), [called, silent, moved] = one.childNodes, { off, of, moved: edited } = marks[id];
-        if (called.data !== name) called.data = name;
+        if (called.textContent !== name) called.textContent = name;
         press(one, id === now);
         one.classList.toggle('chosen', id === now);
         const who = all.length < 2 ? `Every ${note}` : (WaveParts.isNamed(all) ? name + ': ' + notes : Notes) + ' from ' + strengthsOf(all, id) + ' strength';

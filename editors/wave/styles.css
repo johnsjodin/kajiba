@@ -593,7 +593,13 @@ label.curved::before { left: -9px; top: calc(50% - 3px); }
 .layer { flex: none; height: 28px; padding: 0 10px; background: var(--panel); border-bottom: 2px solid transparent; scroll-snap-align: start; font-variant-numeric: tabular-nums; }
 .layer[aria-pressed="true"], .layer[aria-pressed="true"]:hover:not(:disabled) { background: var(--hover); border-bottom-color: var(--track); color: var(--text); filter: none; }
 /* A layer that cannot be heard, or whose lines an edit moved, in the colour the drum list and the sounds use for both (L1, L2). */
-.layer .mark { width: 14px; height: 14px; margin-left: 6px; vertical-align: -2px; color: var(--cursor); }
+.layer .mark { flex: none; width: 14px; height: 14px; margin-left: 6px; color: var(--cursor); }
+/* The marks are always whole, and the name gives way to them with "..." (UX review 2026-12-08, M4: in a sampler's row of three a
+   mark stuck out of its button and was cut). Three at a time have less padding, so that one mark leaves the name whole. */
+.layer { display: inline-flex; align-items: center; justify-content: center; }
+.layer .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.layers.many .layer { padding: 0 4px; }
+.layers.many .layer .mark { margin-left: 3px; }
 .layer-row label { flex: none; white-space: nowrap; }
 .layer-row .strength { width: 72px; padding: 0 4px; }
 .setting > :is(#layer-add, #layer-remove) { flex: none; height: 28px; }

@@ -81,7 +81,7 @@ test('a sampler\'s layers in Sound', async (t) => {
     assert.deepEqual([await buttons(), (await at()).layer, await shown(), await upTo()], [['*Soft', 'Hard'], 0, ['Soft snare.wav'], ['50', false]]);
     assert.equal(await titleOf('Soft'), 'Soft: notes from 0 to 50 % strength play its sounds');
     assert.deepEqual(await why(), ['The strongest a note can be and still play this layer. A stronger note plays the layer above', 'Delete the chosen layer. The layer above takes its strengths']);
-    await page.focus('#instrument .layer >> text=Soft');
+    await page.focus('#instrument .layer:has-text("Soft")'); // (the button, not the name in it)
     await page.keyboard.press('ArrowRight');
     await now();
     assert.deepEqual([await buttons(), await shown(), await focused()], [['Soft', '*Hard'], ['Hard snare.wav'], 'Hard']);
@@ -442,6 +442,22 @@ test('a sampler\'s layers in Sound', async (t) => {
     assert.deepEqual(await marked(), [['Every strength', 'Every note plays these sounds, as soft or as hard as it is']]);
     await page.evaluate(() => { const where = { ...window.WaveApp.chosen(), zone: 0 }; window.WaveApp.changeSong('test', (s) => window.WaveParts.changeZone(s, where, () => ({ moved: true }))); });
     assert.deepEqual(await marked(), [['Every strength', 'Lines moved', 'Every note plays these sounds, as soft or as hard as it is. An edit moved the lines of a sound in it: look at them']]);
+    // In a sampler's row of three at a time, each mark is whole inside its button, and one mark leaves the name whole (UX review
+    // 2026-12-08, M4: the button was 69 px and its content 75).
+    for (let i = 0; i < 3; i++) await page.click('#layer-add');
+    await page.evaluate(() => {
+      const at = window.WaveApp.chosen(), zone = (layer, change) => (s) => window.WaveParts.changeZone(s, { ...at, layer, zone: 0 }, () => change);
+      window.WaveApp.changeSong('test', (s) => [0, 1, 2, 3].reduce((one, layer) => zone(layer, layer === 3 ? { sound: 999, moved: true } : { moved: layer === 2 })(one), s));
+    });
+    await page.click('.layers:visible .layer >> nth=3');
+    const fit = await drawn(() => {
+      const row = [...document.querySelectorAll('.layers')].find((el) => el.checkVisibility()), edge = row.getBoundingClientRect();
+      return { many: row.classList.contains('many'), buttons: [...row.children].filter((el) => { const box = el.getBoundingClientRect(); return box.left >= edge.left - 0.5 && box.right <= edge.right + 0.5; }).map((el) => {
+        const box = el.getBoundingClientRect(), marks = [...el.querySelectorAll('.mark')].filter((mark) => mark.checkVisibility()), name = el.querySelector('.name');
+        return [marks.length, marks.every((mark) => { const m = mark.getBoundingClientRect(); return m.width === 14 && m.left >= box.left && m.right <= box.right + 0.5; }), name.scrollWidth <= name.clientWidth];
+      }) };
+    });
+    assert.deepEqual(fit, { many: true, buttons: [[0, true, true], [1, true, true], [2, true, false]] }, 'the last three: none, Lines moved, and both with the name cut');
   });
 
   await t.test('no page reported an error', () => {
