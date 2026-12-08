@@ -7,8 +7,8 @@
   const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
   const { BUILT_IN } = need('WaveFactory', './factory.js');
   const { MOST, own, listOf } = need('EngineSong', './engine/song.js');
-  const { text, trackOf, changeTrack, padsOf, clipsOf, roomForPads, newId, readInstrument, readEffects, isLayered, hasLayeredDrums } = need('WaveSong', './song.js');
-  const { layersOf, zonesOf, withLayers, everyZone, everyPadLayer, roomForZones, soundsOf } = need('WaveParts', './parts.js');
+  const { text, trackOf, changeTrack, padsOf, clipsOf, roomForPads, newId, readInstrument, readEffects, isLayered, hasLayeredDrums, hasTakes } = need('WaveSong', './song.js');
+  const { layersOf, zonesOf, withLayers, everyZone, everyPadLayer, roomForZones, soundsOf, withEachTake, countOf } = need('WaveParts', './parts.js');
   const { pruned } = need('WaveAutomation', './automation.js');
   const { taken } = need('WaveEffects', './effects.js');
   const { DRUMS } = need('WaveSoundFont', './soundfont.js');
@@ -16,7 +16,7 @@
 
   // Versions: 2 a sampler with layers of strength (engine/sampler.js), of which an older Wave would play none; 3 a kit whose drums
   // have them (engine/drums.js), which it would play as silent.
-  const FORMAT = 'kajiba-wave-preset', VERSION = 3;
+  const FORMAT = 'kajiba-wave-preset', VERSION = 4;
   const MINE = 'Mine';
   // What a track remembers of its preset. (For one in a SoundFont: what tells its file from others, and which it is there.)
   const ofWave = (name) => 'wave:' + name, ofMine = (name) => 'mine:' + name, ofFont = (print, index) => 'font:' + index + ':' + print;
@@ -65,7 +65,7 @@
   function saved(track) {
     const sounds = soundsOf(track), numbered = (id) => (id ? sounds.indexOf(id) + 1 : 0);
     const { kind, effects } = track;
-    return { data: { format: FORMAT, version: hasLayeredDrums(track) ? 3 : isLayered(track) ? 2 : 1, kind, instrument: looked(kind, withSounds(kind, track.instrument, numbered)), effects }, sounds };
+    return { data: { format: FORMAT, version: hasTakes(track) ? 4 : hasLayeredDrums(track) ? 3 : isLayered(track) ? 2 : 1, kind, instrument: looked(kind, withSounds(kind, track.instrument, numbered)), effects }, sounds };
   }
 
   // The instrument with other zones or drums' sounds, in every layer (`layer` is one of a drum's: { to, clip, moved }, parts.js).
@@ -74,8 +74,11 @@
     if (kind === 'drums') return { ...instrument, ...everyPadLayer({ kind, instrument }, layer).instrument };
     return instrument;
   }
-  // With other sounds: `give` gives each one's new id.
-  const withSounds = (kind, instrument, give) => changed(kind, instrument, (zone) => ({ ...zone, sound: give(zone.sound) }), (layer) => ({ ...layer, clip: { ...layer.clip, sound: give(layer.clip.sound) } }));
+  // With other sounds, also in their takes: `give` gives each one's new id.
+  const withSounds = (kind, instrument, give) => {
+    const swap = (part) => withEachTake(part, (one) => ({ ...one, sound: give(one.sound) }));
+    return changed(kind, instrument, swap, (layer) => ({ ...layer, clip: swap(layer.clip) }));
+  };
   // That an edit has moved its lines is about the project where that was.
   const looked = (kind, instrument) => changed(kind, instrument, (zone) => ({ ...zone, moved: false }), (layer) => ({ ...layer, moved: false }));
 
@@ -123,7 +126,7 @@
     let next = instrument;
     if (kind === 'sampler') {
       const given = { kind, instrument }, has = zonesOf(given).length > 0;
-      roomForZones(song, has ? zonesOf(given).length - zonesOf(track).length : 0);
+      roomForZones(song, has ? countOf(zonesOf(given)) - countOf(zonesOf(track)) : 0);
       next = has ? instrument : { ...instrument, ...withLayers(given, layersOf(track)).instrument };
     }
     // A shape goes on top of the instrument the sampler has, which the track goes on remembering (Kajiba's docs/wave-shape-memory.md).

@@ -50,10 +50,10 @@
 
   // ---- takes (round robin, Kajiba's docs/wave-takes.md)
   // A zone, or a drum's clip (drums.js), can have other takes of what it plays: `takes`, [{ sound, start, end }, and for a zone
-  // tune and level], each played instead of its own sound now and then. Everything else (a zone's keys, root, direction and
-  // loop) is the zone's. A note picks one at random, never the one the note before it played there, so that two in a row are
-  // never the same recording; with two takes they go in turn.
-  const TAKE = { sound: 0, tune: 0, level: 1, start: 0, end: 0 };
+  // tune, level and loop], each played instead of its own sound now and then. The places are in the take's own sound, so its
+  // loop is its own too. Everything else (a zone's keys, root and direction) is the zone's. A note picks one at random, never
+  // the one the note before it played there, so that two in a row are never the same recording; with two takes they go in turn.
+  const TAKE = { sound: 0, tune: 0, level: 1, start: 0, end: 0, loop: ZONE.loop };
   const MOST_ZONES = 4096; // more than a layer can have (engine/song.js): a zone's spot is its layer times this, and its place
   const CLIP_TAKE = { sound: 0, start: 0, end: 0 };
   // How many takes it has, its own included.

@@ -231,11 +231,15 @@ test('made again, it plays the new sounds where it played the old ones, and what
   const whole = Packing.merge(song, [one]), { song: made, printOf } = fill(whole.song, whole.id, sounds), id = whole.id;
   let next = Song.changeTrack({ ...made, tempo: 100 }, id, (track) => ({ mix: { ...track.mix, volume: -4 }, name: 'Riff' }));
   next = Parts.changeZone(next, { track: id, layer: 0, zone: 1 }, () => ({ level: 0.5, start: 100, tune: 20 }));
+  // Takes of the old sounds (Kajiba's docs/wave-takes.md) play the new ones too, from their start, and keep their tune.
+  const OFF = { on: false, start: 0, end: 0, fade: 0 };
+  next = Parts.changeZone(next, { track: id, layer: 0, zone: 1 }, () => ({ takes: [{ sound: 1, tune: 0, level: 1, start: 50, end: 0, loop: { on: true, start: 10, end: 40, fade: 0 } }, { sound: 2, tune: 5, level: 1, start: 0, end: 0, loop: OFF }] }));
   next = Song.setNotes(next, chorus, id, [...Song.notesOf(next, chorus, id), note(1920, 70)]);
   next = Song.setNotes(next, verse, id, []);
   const stale = Packing.nextStale(next, id, printOf), again = fill(next, stale, sounds).song, track = Song.trackOf(again, id);
   assert.equal(Packing.nextStale(again, id, printOf), null);
   assert.deepEqual(Parts.zonesOf(track).map(({ sound, root, level, start, tune }) => [sound, root, level, start, tune]), [[3, 60, 1, 0, 0], [4, 61, 0.5, 0, 20]]);
+  assert.deepEqual(Parts.zonesOf(track)[1].takes.map(({ sound, start, tune, loop }) => [sound, start, tune, loop.on, loop.start, loop.end]), [[3, 0, 0, false, 0, 0], [4, 0, 5, false, 0, 0]]);
   assert.deepEqual([track.name, track.mix.volume, again.patterns.map((p) => p.notes[id])], ['Riff', -4, next.patterns.map((p) => p.notes[id])]);
   isWhole(again);
   // A pattern that was the same as another and is not any more gets a sound and a key of its own.
@@ -529,8 +533,8 @@ test('what is inside something that is inside is never left without it', () => {
 
 test('an older Wave does not open a song with originals in it, and what would be lost is never saved', () => {
   const { song, one } = example(), sounds = new Map(), whole = Packing.merge(song, [one]), { song: made } = fill(whole.song, whole.id, sounds);
-  assert.deepEqual([Song.fileOf(song).version, Song.fileOf(made).version, Song.VERSION], [1, 2, 5]); // 3: a place it goes round from (loop.test.js), 4 and 5: layers (layers.test.js, drum-layers.test.js)
-  for (const version of [1, 2, 3, 4, 5]) assert.deepEqual(Song.read(JSON.parse(JSON.stringify({ ...made, version }))), made);
+  assert.deepEqual([Song.fileOf(song).version, Song.fileOf(made).version, Song.VERSION], [1, 2, 6]); // 3: a place it goes round from (loop.test.js), 4 and 5: layers (layers.test.js, drum-layers.test.js), 6: takes (takes.test.js)
+  for (const version of [1, 2, 3, 4, 5, 6]) assert.deepEqual(Song.read(JSON.parse(JSON.stringify({ ...made, version }))), made);
   assert.throws(() => Song.read({ ...made, version: Song.VERSION + 1 }), /newer version of Wave/);
   assert.ok(Song.keeps(made, saved(made)) && Song.keeps(song, saved(song)));
   assert.ok(!Song.keeps(made, { ...made, hidden: [] }) && !Song.keeps(made, { ...made, patterns: made.patterns.map((p) => ({ ...p, automation: {} })) }));

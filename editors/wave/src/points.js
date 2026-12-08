@@ -8,7 +8,7 @@
   'use strict';
 
   const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
-  const { zonesOf, everyZone, everyPadLayer } = need('WaveParts', './parts.js');
+  const { zonesOf, everyZone, everyPadLayer, soundsIn, withEachTake } = need('WaveParts', './parts.js');
 
   // Where a place is after a part became another length. Beside what is put in, a start goes on after it and
   // an end stays before it, so that what is played is the same. But a start of 0 is the sound's own.
@@ -75,11 +75,20 @@
     let any = false;
     const part = (one, clipOf, withClip) => {
       const clip = clipOf(one);
-      if (clip.sound !== sound) return one;
-      const out = follow(clip, changes, size);
-      if (!out.lost && same(out.clip, clip)) return one;
+      if (!soundsIn(clip).includes(sound)) return one;
+      // Its own places, and its takes' that are in this sound (each has its own places).
+      let changed = false, lost = false;
+      const next = withEachTake(clip, (each) => {
+        if (each.sound !== sound) return each;
+        const out = follow(each, changes, size);
+        if (!out.lost && same(out.clip, each)) return each;
+        changed = true;
+        lost = lost || out.lost;
+        return out.clip;
+      });
+      if (!changed) return one;
       any = true;
-      return { ...withClip(one, out.clip), moved: one.moved || out.lost };
+      return { ...withClip(one, next), moved: one.moved || lost };
     };
     // A zone is its own clip. A pad has one in each of its layers (parts.js).
     const zones = everyZone(track, (zone) => part(zone, (one) => one, (one, clip) => clip));

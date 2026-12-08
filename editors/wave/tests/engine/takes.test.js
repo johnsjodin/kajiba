@@ -57,10 +57,11 @@ test('the next take is never the last one, comes from the chance, and one alone 
   assert.ok(nextTake(3, 7, 0.5) < 3);
 });
 
-test('a take plays its own sound and places, with the rest of its zone', () => {
-  const zone = zoneOf({ sound: 1, low: 40, reverse: true, loop: { on: true, start: 5, end: 90, fade: 2 }, takes: [{ sound: 2, tune: 30, level: 0.5, start: 10, end: 400 }] });
+test('a take plays its own sound, places and loop, with the rest of its zone', () => {
+  const loop = { on: true, start: 50, end: 300, fade: 9 };
+  const zone = { ...zoneOf({ sound: 1, low: 40, reverse: true }), loop: { on: true, start: 5, end: 90, fade: 2 }, takes: [{ sound: 2, tune: 30, level: 0.5, start: 10, end: 400, loop }] };
   const take = takeOf(zone, 1), { takes, ...own } = zone;
-  assert.deepEqual(take, { ...own, sound: 2, tune: 30, level: 0.5, start: 10, end: 400 });
+  assert.deepEqual(take, { ...own, sound: 2, tune: 30, level: 0.5, start: 10, end: 400, loop });
   assert.equal(takeOf(zone, 0), zone);
   assert.equal(takeOf(zone, 1), take, 'made once');
   assert.equal(takeOf(zone, 2), null);
@@ -108,6 +109,17 @@ test('a take has its own tune and level', () => {
   assert.ok(Math.abs(at(other, 330) / at(own, 300) - 0.5) < 0.05, String(at(other, 330) / at(own, 300)));
 });
 
+test('a take is looped by its own loop, and the zone by its own', () => {
+  const loop = { on: true, start: 4410, end: 8820, fade: 400 };
+  const sampler = samplerOf([{ sound: 1, takes: [{ sound: 2, loop }] }]);
+  const { left } = play(sampler, 3, [[0, () => sampler.noteOn(1, 69, 1, 3, 1.4 * RATE)], [1.5, () => sampler.noteOn(2, 69, 1, 4, 1.4 * RATE)]]);
+  // The sounds are a second long: what is heard after that is the take's loop.
+  const late = (from, freq) => tone(left, freq, Math.round((from + 1.1) * RATE), Math.round((from + 1.3) * RATE));
+  const [own, take] = late(0, 700) > 0.05 ? [1.5, 0] : [0, 1.5];
+  assert.ok(late(take, 700) > 0.1, 'the take goes on in its loop: ' + late(take, 700));
+  assert.ok(peak(left, Math.round((own + 1.05) * RATE), Math.round((own + 1.3) * RATE)) < 1e-3, 'the zone, without a loop, has ended');
+});
+
 test('a note whose take goes away fades out, and one whose take stays goes on', () => {
   const run = (next) => {
     const sampler = samplerOf([{ sound: 1, takes: [{ sound: 2 }, { sound: 3 }] }]);
@@ -140,10 +152,12 @@ test('a drum plays its clip\'s takes in the same way, never the same one twice',
 
 test('a song\'s takes are read as the rest of it: whole places, in range, and none is no takes', () => {
   const { song } = recordedSong(), sampler = song.tracks[0].instrument.sampler, kit = song.tracks[1].instrument.drums;
-  sampler.zones[0].takes = [{ sound: 6.4, tune: 900, level: -1, start: 3.6, end: 7, loop: { on: true }, low: 3, extra: 1 }, {}];
-  kit.pads[1].clip.takes = [{ sound: 6, start: 100, end: 200, tune: 3 }];
-  const read = soundOf(song), zone = read.tracks[0].instrument.sampler.zones[0];
-  assert.deepEqual(zone.takes, [{ sound: 6, tune: 100, level: 0, start: 4, end: 7 }, { sound: 0, tune: 0, level: 1, start: 0, end: 0 }]);
+  sampler.zones[0].takes = [{ sound: 6.4, tune: 900, level: -1, start: 3.6, end: 7, loop: { on: true, end: 99.7 }, low: 3, extra: 1 }, {}];
+  kit.pads[1].clip.takes = [{ sound: 6, start: 100, end: 200, tune: 3, loop: { on: true } }];
+  const read = soundOf(song), zone = read.tracks[0].instrument.sampler.zones[0], off = { on: false, start: 0, end: 0, fade: 0 };
+  assert.deepEqual(zone.takes, [{ sound: 6, tune: 100, level: 0, start: 4, end: 7, loop: { ...off, on: true, end: 100 } }, { sound: 0, tune: 0, level: 1, start: 0, end: 0, loop: off }]);
+  // The zone's own loop is not a take's.
+  assert.equal(zone.loop.start, 4000);
   assert.deepEqual(read.tracks[1].instrument.drums.pads[1].clip.takes, [{ sound: 6, start: 100, end: 200 }]);
   // No takes, an empty list or something else is none at all, so a song without them is as it was.
   for (const none of [undefined, [], 'x', 3]) {

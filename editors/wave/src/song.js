@@ -20,7 +20,7 @@
   // Of the file. 2 has what tracks were made from, which an older Wave would lose; 3 a place the song goes round from (`loopFrom`), which it
   // would play without; 4 a sampler with layers of strength (engine/sampler.js), of which it would play none; 5 a drum with them
   // (engine/drums.js), which it would play as silent.
-  const FORMAT = 'kajiba-song', VERSION = 5;
+  const FORMAT = 'kajiba-song', VERSION = 6;
   const ENGINE = 1; // the engine the song was made with: a change that can be heard gets a new number
   const RATE = 44100;
   const COLOURS = 8; // --track-0 and on (styles.css)
@@ -220,9 +220,13 @@
   // What is saved. A song that has nothing of what is new in a version can be opened by the one before.
   const isLayered = (track) => track.kind === 'sampler' && !!track.instrument.sampler.layers;
   const hasLayeredDrums = (track) => padsOf(track).some((pad) => !!pad.layers);
+  // Whether a zone or a drum's clip has takes (engine/sampler.js).
+  const hasTakes = (track) => (track.kind === 'sampler'
+    ? (track.instrument.sampler.layers || [{ zones: track.instrument.sampler.zones }]).some(({ zones }) => zones.some((zone) => !!zone.takes))
+    : padsOf(track).some((pad) => padLayersOf(pad).some(({ clip }) => !!clip.takes)));
   const fileOf = (song) => {
     const all = everyTrack(song);
-    return { ...song, version: all.some(hasLayeredDrums) ? 5 : all.some(isLayered) ? 4 : song.loopFrom !== null ? 3 : song.hidden.length ? 2 : 1 };
+    return { ...song, version: all.some(hasTakes) ? 6 : all.some(hasLayeredDrums) ? 5 : all.some(isLayered) ? 4 : song.loopFrom !== null ? 3 : song.hidden.length ? 2 : 1 };
   };
 
   // Whether a song that was read back from its file still has all of what its tracks were made from. (All of it may have new ids.)
@@ -397,8 +401,9 @@
     if (layers.length === 1) return { ...rest, clip: layers[0].clip, moved: layers[0].moved === true };
     return { ...rest, layers: layers.map(({ to, clip: one, moved: also }) => ({ to, clip: one, moved: also === true })) };
   }
-  // How many recorded sounds pads have, one in each layer, also those whose source is the synth (as the engine counts them).
-  const clipsOf = (pads) => pads.reduce((sum, pad) => sum + (pad.layers ? pad.layers.length : 1), 0);
+  // How many recorded sounds pads have, one in each layer and one for each take there (engine/sampler.js), also those whose source
+  // is the synth (as the engine counts them).
+  const clipsOf = (pads) => pads.reduce((sum, pad) => padLayersOf(pad).reduce((all, { clip }) => all + 1 + (clip.takes ? clip.takes.length : 0), sum), 0);
 
   // There is room in the song for `more` pads, which have `clips` recorded sounds (engine/song.js).
   function roomForPads(song, more, clips = more) {
@@ -585,7 +590,7 @@
   }
 
   const api = {
-    FORMAT, VERSION, ENGINE, COLOURS, KINDS, LONGEST, LONGEST_NAME, MOST_HIDDEN, MOST_NOTES, nameWithKind, freeName, blank, read, fileOf, isLayered, hasLayeredDrums, keeps, roomForNotes,
+    FORMAT, VERSION, ENGINE, COLOURS, KINDS, LONGEST, LONGEST_NAME, MOST_HIDDEN, MOST_NOTES, nameWithKind, freeName, blank, read, fileOf, isLayered, hasLayeredDrums, hasTakes, keeps, roomForNotes,
     isSame, within, allWithin, everyTrack, withoutTracks, patternTicks, trackOf, patternOf, changeTrack, changePattern, addTrack, removeTrack, moveTrack, moved, isDrums, padsOf, padLayersOf, withPadLayers, clipsOf, roomForPads, roomInKit, newId, readInstrument, readEffects, newPad, changePads, changePad, addPad, removePad, movePad, addPattern, removePattern, movePattern, setOrder, setLoopFrom, loopTaken, notesOf, setNotes, changes, droppedAt, fewNames, silent, text,
   };
   root.WaveSong = api;

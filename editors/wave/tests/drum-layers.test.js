@@ -129,13 +129,13 @@ test('a drum\'s sound is set, changed and lacking in each layer, and one in seve
 
 test('an older Wave does not open a song with a drum\'s layers, and each keeps whether an edit moved its lines', () => {
   const { song, kit, snare, at } = example();
-  assert.deepEqual([Song.fileOf(Song.blank(1)).version, Song.fileOf(song).version, Song.VERSION], [1, 5, 5]);
+  assert.deepEqual([Song.fileOf(Song.blank(1)).version, Song.fileOf(song).version, Song.VERSION], [1, 5, 6]); // 6: takes (takes.test.js)
   const one = Parts.removeLayer(Parts.removeLayer(song, at(2)).song, at(1)).song;
   assert.equal(Song.fileOf(one).version, 1, 'one layer is as before');
   const moved = Parts.changePadLayer(song, at(2), () => ({ moved: true }));
   const back = Song.read(saved(Song.fileOf(moved)));
   assert.deepEqual([back, Song.padLayersOf(padOf(back, kit, snare)).map((layer) => layer.moved)], [moved, [false, false, true]]);
-  assert.throws(() => Song.read({ ...saved(Song.fileOf(song)), version: 6 }), /newer version of Wave/);
+  assert.throws(() => Song.read({ ...saved(Song.fileOf(song)), version: Song.VERSION + 1 }), /newer version of Wave/);
   // Also when it is in what another track was made of.
   const merged = Packing.merge(Song.setNotes(song, 2, kit, [hit(1, 0.8)]), [kit]).song;
   assert.deepEqual([merged.tracks.some((track) => track.id === kit), Song.fileOf(merged).version], [false, 5]);
@@ -241,6 +241,6 @@ test('a preset keeps a drum\'s layers, and an older Wave does not read one that 
   const other = Song.addTrack(Song.blank(1), 'drums'), loaded = Presets.load(other.song, other.id, 'mine:Layers', back);
   const snareThere = Song.padsOf(Song.trackOf(loaded, other.id))[1];
   assert.deepEqual(Song.padLayersOf(snareThere).map(({ to, clip, moved: was }) => [to, clip.sound, was]), [[0.5, 1, false], [0.75, 2, false], [1, 3, false]]);
-  assert.throws(() => Presets.read('drums', { ...saved(data), version: 4 }, 4), /newer version/);
+  assert.throws(() => Presets.read('drums', { ...saved(data), version: Presets.VERSION + 1 }, 4), /newer version/);
   assert.deepEqual(Song.read(saved(loaded)), loaded);
 });

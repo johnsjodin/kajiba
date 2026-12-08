@@ -105,7 +105,7 @@ test('a recording is in the folder, or it is none', () => {
   }
 });
 
-test('each strength of a key is a layer, with the first take of a round robin, and never a release', () => {
+test('each strength of a key is a layer, whose zone is the first take of a round robin, and never a release', () => {
   const made = of([
     '<global> ampeg_release=0.5',
     '<group> lovel=0 hivel=62', '<region> sample=soft A2.wav lokey=56 hikey=58 pitch_keycenter=57',
@@ -115,13 +115,44 @@ test('each strength of a key is a layer, with the first take of a round robin, a
     // Only for soft notes: then the nearest strength is used.
     '<group>', '<region> sample=E3.wav lokey=62 hikey=64 pitch_keycenter=64 hivel=40',
   ].join('\n'));
-  assert.deepEqual(made.sounds.map(({ name, path }) => [name, ...path]), [['soft A2.wav', 'soft A2.wav'], ['C3 1.wav', 'C3 1.wav'], ['E3.wav', 'E3.wav'], ['loud A2 1.wav', 'loud A2 1.wav']]);
+  // The other takes are sounds too, each right after the first one's (the next test). The release is not.
+  assert.deepEqual(made.sounds.map(({ name, path }) => [name, ...path]), [['soft A2.wav', 'soft A2.wav'], ['C3 1.wav', 'C3 1.wav'], ['C3 2.wav', 'C3 2.wav'], ['E3.wav', 'E3.wav'], ['loud A2 1.wav', 'loud A2 1.wav'], ['loud A2 2.wav', 'loud A2 2.wav']]);
   // Up to 62 of 127, which is 50 %, and then the rest, which a usual note plays. Keys that have one for other strengths play the nearest.
   assert.deepEqual(layersOf(made), [
-    [0.5, [[1, 56, 58, 57, 0, 1], [2, 59, 61, 60, 0, 1], [3, 62, 64, 64, 0, 1]]],
-    [1, [[4, 56, 58, 57, 0, 1], [2, 59, 61, 60, 0, 1], [3, 62, 64, 64, 0, 1]]],
+    [0.5, [[1, 56, 58, 57, 0, 1], [2, 59, 61, 60, 0, 1], [4, 62, 64, 64, 0, 1]]],
+    [1, [[5, 56, 58, 57, 0, 1], [2, 59, 61, 60, 0, 1], [4, 62, 64, 64, 0, 1]]],
   ]);
   assert.equal(made.instrument.sampler.volumeEnvelope.release, 0.5);
+});
+
+test('the other takes of a round robin are a zone\'s takes, in their order, tuned to its root and as loud as they are', () => {
+  const made = of([
+    // Four that go round, the third first in the file and quieter. One for another strength is another zone's.
+    '<group> lokey=60 hikey=62 pitch_keycenter=61 seq_length=4',
+    '<region> sample=c.wav seq_position=3 volume=-6', '<region> sample=a.wav seq_position=1', '<region> sample=d.wav seq_position=4', '<region> sample=b.wav seq_position=2 pitch_keycenter=62 tune=30',
+    // Two picked at random, one of them for another note (a sampler cannot play it as a take of this one).
+    '<group> lokey=70 hikey=70', '<region> sample=x.wav pitch_keycenter=70 lorand=0 hirand=0.5', '<region> sample=y.wav pitch_keycenter=70 lorand=0.5 hirand=1', '<region> sample=z.wav pitch_keycenter=74 lorand=0.5 hirand=1',
+    // One that is never picked.
+    '<region> sample=never.wav key=80 hirand=0',
+  ].join('\n'));
+  const zones = made.instrument.sampler.zones, named = (id) => made.sounds[id - 1].name;
+  assert.deepEqual(zones.map((zone) => [named(zone.sound), zone.low, zone.high, zone.root, (zone.takes || []).map((take) => [named(take.sound), Math.round(take.tune), +take.level.toFixed(3)])]), [
+    ['a.wav', 60, 62, 61, [['b.wav', -70, 1], ['c.wav', 0, 0.501], ['d.wav', 0, 1]]],
+    ['x.wav', 70, 70, 70, [['y.wav', 0, 1]]],
+  ]);
+  assert.equal(made.sounds.some(({ name }) => name === 'never.wav' || name === 'z.wav'), false);
+  assert.equal(made.takesLeft, 0);
+  // Takes count as zones: where there is no room for them, they are left out, and it is said. Three layers of a zone for each key
+  // are 384 zones, with a take each: 128 of them have room.
+  const velocities = [[0, 42], [43, 85], [86, 127]];
+  const full = of(velocities.flatMap(([low, high], i) => Array.from({ length: 128 }, (_, key) => [1, 2].map((n) => `<region> sample=${key}-${i}-${n}.wav key=${key} lovel=${low} hivel=${high} seq_length=2 seq_position=${n}`).join('\n'))).join('\n'));
+  const { layers } = full.instrument.sampler;
+  assert.deepEqual([layers.length, layers.reduce((sum, { zones: list }) => sum + list.length, 0)], [3, 384]);
+  assert.equal(layers.reduce((sum, { zones: list }) => sum + list.reduce((all, zone) => all + (zone.takes || []).length, 0), 0), 128);
+  assert.equal(full.takesLeft, 256);
+  assert.equal(full.sounds.length, MOST.zones);
+  assert.equal(Sfz.takesSaid(0), '');
+  assert.match(Sfz.takesSaid(2), /room for 512 sounds and 16 takes of each, so 2 takes of its round robins were left out/);
 });
 
 test('layers with more zones than a sampler has room for lose the one farthest from a usual note, and its strength goes beside it', () => {

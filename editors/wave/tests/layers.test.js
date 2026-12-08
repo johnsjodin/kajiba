@@ -155,7 +155,7 @@ test('each layer of a sampler says how many of its sounds cannot be heard and wh
 
 test('an older Wave does not open a song with layers, also when they are in what another track was made of', () => {
   const { song, id } = example();
-  assert.deepEqual([Song.fileOf(Song.blank(1)).version, Song.fileOf(song).version, Song.VERSION], [1, 4, 5]); // 5: a drum's layers (drum-layers.test.js)
+  assert.deepEqual([Song.fileOf(Song.blank(1)).version, Song.fileOf(song).version, Song.VERSION], [1, 4, 6]); // 5: a drum's layers (drum-layers.test.js), 6: takes (takes.test.js)
   // Each zone keeps whether an edit moved its lines, in each layer.
   const moved = Parts.changeZone(song, { track: id, layer: 1, zone: 0 }, () => ({ moved: true }));
   const back = Song.read(saved(Song.fileOf(moved)));

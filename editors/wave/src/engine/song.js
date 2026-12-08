@@ -9,7 +9,7 @@
   const { NAMES: WAVES } = need('EngineWaves', './waves.js');
   const { DEFAULTS: SYNTH, MAX_UNISON } = need('EngineSynth', './synth.js');
   const EngineRecorded = need('EngineRecorded', './recorded.js');
-  const { DEFAULTS: SAMPLER, ZONE, TAKE, CLIP_TAKE, layersOf, withLayers } = need('EngineSampler', './sampler.js');
+  const { DEFAULTS: SAMPLER, ZONE, TAKE, CLIP_TAKE, layersOf, withLayers, takesIn } = need('EngineSampler', './sampler.js');
   const { DEFAULTS: DRUMS, PAD, padLayersOf, padWithLayers } = need('EngineDrums', './drums.js');
   const { DEFAULTS: FORMANT, VOWELS } = need('EngineFormant', './formant.js');
   const { DEFAULTS: LFO, SHAPES, REACH } = need('EngineLfo', './lfo.js');
@@ -129,13 +129,22 @@
     return thing;
   }
 
-  // A zone's or a clip's other takes (sampler.js), when it has any: each a sound and its places, and for a zone its tune and level.
+  // A zone's or a clip's other takes (sampler.js), when it has any: each a sound and its places, and for a zone its tune, level
+  // and loop.
   function withTakes(part, given, usual, ranges) {
     const takes = listOf(own(given, 'takes'));
     if (takes.length > MOST.takes) throw new Error('A sound can have ' + MOST.takes + ' takes.');
-    return takes.length ? { ...part, takes: takes.map((take) => whole(group(take, usual, ranges), ['sound', 'start', 'end'])) } : part;
+    if (!takes.length) return part;
+    return {
+      ...part,
+      takes: takes.map((given) => {
+        const take = whole(group(given, usual, ranges), ['sound', 'start', 'end']);
+        if (take.loop) whole(take.loop, ['start', 'end', 'fade']);
+        return take;
+      }),
+    };
   }
-  const ZONE_TAKE = { sound: RANGES.zone.sound, tune: RANGES.zone.tune, level: RANGES.zone.level, start: PLACE, end: PLACE };
+  const ZONE_TAKE = { sound: RANGES.zone.sound, tune: RANGES.zone.tune, level: RANGES.zone.level, start: PLACE, end: PLACE, loop: RANGES.zone.loop };
 
   function zoneOf(given) {
     const zone = whole(group(given, ZONE, RANGES.zone), ['sound', 'low', 'high', 'root', 'start', 'end']);
@@ -157,14 +166,15 @@
     });
   }
 
-  // Its zones, or its layers of them. One layer is its zones.
+  // Its zones, or its layers of them. One layer is its zones. Each take is a sound too, and counts as a zone.
   function sampler(data) {
     let count = 0;
     const made = layersIn(data, 'sampler', { zones: own(data, 'zones') }, (layer) => {
       const zones = listOf(own(layer, 'zones'));
-      count += zones.length;
-      if (count > MOST.zones) throw new Error('A sampler can have ' + MOST.zones + ' zones.');
-      return { zones: zones.map(zoneOf) };
+      if ((count += zones.length) > MOST.zones) throw new Error('A sampler can have ' + MOST.zones + ' zones.');
+      const read = zones.map(zoneOf);
+      if ((count += read.reduce((sum, zone) => sum + takesIn(zone) - 1, 0)) > MOST.zones) throw new Error('A sampler can have ' + MOST.zones + ' zones and takes.');
+      return { zones: read };
     });
     return withLayers(group(data, SAMPLER, RANGES.sampler), made);
   }
@@ -176,8 +186,9 @@
     let count = 0;
     const clipOf = (layer) => {
       if (++count > MOST.zones) throw new Error('A drum kit can have ' + MOST.zones + ' sounds.');
-      const clip = own(layer, 'clip');
-      return { clip: withTakes(whole(group(clip, PAD.clip, RANGES.pad.clip), ['sound', 'start', 'end']), clip, CLIP_TAKE, RANGES.pad.clip) };
+      const given = own(layer, 'clip'), clip = withTakes(whole(group(given, PAD.clip, RANGES.pad.clip), ['sound', 'start', 'end']), given, CLIP_TAKE, RANGES.pad.clip);
+      if ((count += takesIn(clip) - 1) > MOST.zones) throw new Error('A drum kit can have ' + MOST.zones + ' sounds and takes.');
+      return { clip };
     };
     return {
       ...group(data, DRUMS, RANGES.drums),
@@ -224,10 +235,10 @@
   }
 
   // How many of its parts it has that count towards the song's most: zones in all a sampler's layers, drums, and the clips in
-  // all their layers. [[what, the most in a song, how many it has]]
+  // all their layers, each with its takes. [[what, the most in a song, how many it has]]
   const PARTS = {
-    sampler: [['zones', MOST.allZones, (made) => layersOf(made).reduce((sum, { zones }) => sum + zones.length, 0)]],
-    drums: [['pads', MOST.allPads, (made) => made.pads.length], ['clips', MOST.allZones, (made) => made.pads.reduce((sum, pad) => sum + padLayersOf(pad).length, 0)]],
+    sampler: [['zones', MOST.allZones, (made) => layersOf(made).reduce((sum, { zones }) => zones.reduce((all, zone) => all + takesIn(zone), sum), 0)]],
+    drums: [['pads', MOST.allPads, (made) => made.pads.length], ['clips', MOST.allZones, (made) => made.pads.reduce((sum, pad) => padLayersOf(pad).reduce((all, { clip }) => all + takesIn(clip), sum), 0)]],
   };
 
   function trackOf(data, ids, count) {
