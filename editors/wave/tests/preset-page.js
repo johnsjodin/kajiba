@@ -10,7 +10,10 @@ module.exports = function presetPage(page) {
   // The row that has the keyboard, or ''.
   const focused = () => page.evaluate(() => { const name = document.activeElement.querySelector('#preset-list .pick [role=img]'); return name ? name.getAttribute('aria-label') : ''; });
   const status = () => page.textContent('#status');
-  const said = (text) => page.waitForFunction((want) => document.getElementById('status').textContent.startsWith(want), text);
+  // (One that does not come says what the status said instead: once in CI, 2026-12-08, it did not come, and nothing said why.)
+  const said = (text) => page.waitForFunction((want) => document.getElementById('status').textContent.startsWith(want), text).catch(async (err) => {
+    throw new Error(`${err.message}\n  wanted: ${text}\n  status: ${await page.textContent('#status').catch(() => '?')}`);
+  });
   const steps = (n) => page.waitForFunction((want) => window.AudioEditor.state.work.songHistory.undo.length === want, n);
   const saveAs = async (name) => {
     await page.keyboard.press('Alt+r');

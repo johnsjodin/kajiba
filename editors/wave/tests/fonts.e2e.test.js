@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { launch, sizePage, answerDialogs } = require('../../../tests/helpers/app.js');
+const { launch, sizePage, answerDialogs, dialogsAsked, dialogAfter } = require('../../../tests/helpers/app.js');
 const { makeFont, keys } = require('./sf2.js');
 const soundPage = require('./sound-page.js');
 const presetPage = require('./preset-page.js');
@@ -52,8 +52,10 @@ test('the instruments of a SoundFont in the real app', async (t) => {
     await openFont(wrong);
     await said('Could not open wrong.sf2: it is not a SoundFont (.sf2).');
     assert.deepEqual(await rows(), before);
+    const asked = await dialogsAsked(app);
     await answerDialogs(app, {});
     await menu('#btn-font-open');
+    await dialogAfter(app, asked); // (before the next test's answer is given: helpers/app.js)
     await now();
     assert.deepEqual(await rows(), before, 'the dialog was cancelled');
   });

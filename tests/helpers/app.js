@@ -99,11 +99,21 @@ async function answerLeave(app, choice) {
 
 // Makes the main process's file dialogs answer with `paths` (an open dialog, or
 // a folder dialog) or `file` (a save dialog) without showing anything.
+// They count how often they were asked (`dialogsAsked`): a page asks through the main process, so a test that goes on before the
+// dialog was asked can have its next answer taken by the one before (fonts.e2e.test.js, once in CI, 2026-12-08).
 async function answerDialogs(app, { paths, file } = {}) {
   await app.evaluate(({ dialog }, answer) => {
-    dialog.showOpenDialog = async () => (answer.paths ? { canceled: false, filePaths: answer.paths } : { canceled: true, filePaths: [] });
-    dialog.showSaveDialog = async () => (answer.file ? { canceled: false, filePath: answer.file } : { canceled: true });
+    globalThis.__dialogs = globalThis.__dialogs || 0;
+    dialog.showOpenDialog = async () => { globalThis.__dialogs++; return answer.paths ? { canceled: false, filePaths: answer.paths } : { canceled: true, filePaths: [] }; };
+    dialog.showSaveDialog = async () => { globalThis.__dialogs++; return answer.file ? { canceled: false, filePath: answer.file } : { canceled: true }; };
   }, { paths: paths || null, file: file || null });
+}
+
+// How many file dialogs have been asked, and a wait until there have been more than `before`.
+const dialogsAsked = (app) => app.evaluate(() => globalThis.__dialogs || 0);
+async function dialogAfter(app, before, timeout = 5000) {
+  for (const end = Date.now() + timeout; Date.now() < end; await new Promise((done) => setTimeout(done, 20))) if ((await dialogsAsked(app)) > before) return;
+  throw new Error('no file dialog was asked in ' + timeout + ' ms');
 }
 
 // Makes the inside of the window this large (the page in John's maximized window, if nothing else is said; main/fit.js),
@@ -140,4 +150,4 @@ async function sizePage(app, page, width = ROOM.width, height = ROOM.height) {
   return { width: w, height: h, zoom };
 }
 
-module.exports = { ROOT, launch, sizePage, answerLeave, answerDialogs };
+module.exports = { ROOT, launch, sizePage, answerLeave, answerDialogs, dialogsAsked, dialogAfter };
