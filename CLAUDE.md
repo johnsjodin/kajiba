@@ -157,6 +157,9 @@ har bara det som är dess eget.
   12 dollar, ungefär 1 200 minuter); en ny push på samma gren avbryter den förra körningen.
 - `npm run package` bygger `out/Kajiba/`, som Johns skrivbordsgenväg startar. Har han Kajiba
   öppen fallerar det med EPERM: be honom stänga appen, bygg ingen omväg.
+- **Grönt här och rött på GitHub:** kör testfilen med `KAJIBA_SLOW_FRAMES=150` (`tests/helpers/app.js`), som gör varje bild i sidan
+  så mycket senare. Ett test som läser sidan efter en ändring väntar på bilden (`now()`, eller två `requestAnimationFrame`), och ett
+  test förväntar sig det som händer i människotakt, inte det som bara Playwright hinner före en bild (2026-12-08: tre sådana i en körning).
 - **Ett mätskript väntar på resultatet det mäter** (`waitForFunction` på det tillstånd som ska
   ändras) och skriver ut värdet före och efter. Två gånger 2026-11-22 läste mitt skript innan
   filtret kört, eller satte en kryssruta som en omritning sedan återställde, och siffrorna såg

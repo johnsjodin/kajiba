@@ -22,6 +22,27 @@ function withoutFfmpeg(env) {
 
 // `settings` is written as the app's settings.json before it starts (for example { projectsRoot }).
 // `noFfmpeg` starts it as on a computer without FFmpeg.
+// KAJIBA_SLOW_FRAMES=<ms>: every picture of a page comes that much later, as on GitHub's slower runner, where a test that read the
+// page before the next picture was red three times in one run and green here (2026-12-08). A test that waits for what it reads is
+// green with it too: `KAJIBA_SLOW_FRAMES=150 node --test <file>`. (In the page; the order of the frames is kept.)
+function slowFrames(ms) {
+  const frame = window.requestAnimationFrame.bind(window), cancel = window.cancelAnimationFrame.bind(window), waiting = new Map();
+  let last = 0;
+  window.requestAnimationFrame = (callback) => {
+    const id = ++last, one = {};
+    one.timer = setTimeout(() => { one.frame = frame((time) => { waiting.delete(id); callback(time); }); }, ms);
+    waiting.set(id, one);
+    return id;
+  };
+  window.cancelAnimationFrame = (id) => {
+    const one = waiting.get(id);
+    if (!one) return;
+    clearTimeout(one.timer);
+    if (one.frame) cancel(one.frame);
+    waiting.delete(id);
+  };
+}
+
 async function launch(options = {}) {
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-user-'));
   if (options.settings) fs.writeFileSync(path.join(userData, 'settings.json'), JSON.stringify(options.settings));
@@ -32,6 +53,7 @@ async function launch(options = {}) {
   // At John's scale, 150 %, on any screen: the tests are written on his, and at another scale lines and clicks land on
   // other pixels (at GitHub's 100 % Bloom's brush ring was grey and Wave's eight pixels another distance, 2026-12-08).
   const app = await electron.launch({ args: ['--force-device-scale-factor=1.5', ROOT], cwd: ROOT, env });
+  if (process.env.KAJIBA_SLOW_FRAMES) await app.context().addInitScript(slowFrames, Number(process.env.KAJIBA_SLOW_FRAMES));
   const page = await app.firstWindow();
   const errors = [];
   const watch = (p) => {

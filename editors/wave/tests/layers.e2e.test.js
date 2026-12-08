@@ -364,6 +364,7 @@ test('a sampler\'s layers in Sound', async (t) => {
     await page.click('#pad-list .pick >> nth=1');
     await page.click('.layer >> text=Soft');
     for (let i = 0; i < 5; i++) await page.click('#layer-add');
+    await now(); // the row of seven is drawn with the next picture; before it the last button was the sixth (GitHub, 2026-12-08)
     await page.locator('.layers:visible .layer').last().click();
     const hardest = { chosen: 6, inside: true, more: ['more-left'] };
     assert.deepEqual([(await padButtons()).length, await padSeen()], [7, hardest]);

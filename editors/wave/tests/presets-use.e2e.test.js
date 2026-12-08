@@ -103,9 +103,19 @@ test('using the presets', async (t) => {
     await page.waitForFunction(() => document.getElementById('menu-preset').open);
     await page.keyboard.press('Escape');
     assert.equal(await page.evaluate(() => document.activeElement.parentElement.id), 'menu-preset');
-    // In Edit and Compose a menu is as before.
+    // In Edit and Compose a menu is as before. F3 hides the heading that had the keyboard, so nothing has it when Alt+T comes, and
+    // Escape leaves it so: Space plays. (Chromium takes the focus away with the next picture. Before it, which only a test is quick
+    // enough for, the heading still had it and Escape went to Track's: green here and red on GitHub's slower runner, 2026-12-08.)
     await page.keyboard.press('F3');
+    assert.equal((await now()).focus, 'BODY');
     await page.keyboard.press('Alt+t');
+    await page.keyboard.press('Escape');
+    assert.equal((await now()).focus, 'BODY');
+    await spaceplays('F3, Alt+T and Escape');
+    // A heading one went to with Tab is gone back to here too.
+    await page.focus('#menu-track > summary');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.getElementById('menu-track').open);
     await page.keyboard.press('Escape');
     assert.equal(await page.evaluate(() => document.activeElement.parentElement.id), 'menu-track');
     await press('#menu-track > summary');

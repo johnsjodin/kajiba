@@ -42,7 +42,10 @@ test('intro and loop in the real app', async (t) => {
     return status();
   };
   const song = () => page.evaluate(() => { const s = window.WaveApp.song(); return { order: s.order, loopFrom: s.loopFrom, version: window.WaveSong.fileOf(s).version }; });
-  const marks = () => page.$$eval('#order-list .loop-mark', (all) => all.map((mark) => !mark.hidden));
+  // The page is read once a change has been drawn, with the next picture (compose/lanes.js): on GitHub's slower runner the marks were
+  // read before it (2026-12-08; KAJIBA_SLOW_FRAMES in tests/helpers/app.js shows it here).
+  const frame = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  const marks = async () => { await frame(); return page.$$eval('#order-list .loop-mark', (all) => all.map((mark) => !mark.hidden)); };
   // The contrast of the mark that is shown against its place's row (an icon needs 3:1, tests/theme.test.js).
   const markContrast = () => page.evaluate(() => {
     const mark = document.querySelector('#order-list .loop-mark:not([hidden])'), pick = mark.closest('.pick');
@@ -53,7 +56,7 @@ test('intro and loop in the real app', async (t) => {
     const [light, dark] = [lum(getComputedStyle(mark).color), lum(getComputedStyle(pick).backgroundColor)].sort((x, y) => y - x);
     return (light + 0.05) / (dark + 0.05);
   });
-  const pressed = () => page.getAttribute('#btn-order-loop', 'aria-pressed');
+  const pressed = async () => { await frame(); return page.getAttribute('#btn-order-loop', 'aria-pressed'); };
   const doc = () => page.evaluate(() => { const { doc } = window.AudioEditor.state; return doc && { length: doc.chs[0].length, loop: doc.loop, name: window.AudioEditor.state.name }; });
   const readout = () => page.textContent('#ro-loop');
   // The bar along the foot of the ruler (src/edit/screen.js): is it there, in the accent, at a sixth and at three fifths of the width?
