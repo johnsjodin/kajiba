@@ -186,6 +186,15 @@ test('takes in Sound', async (t) => {
     assert.equal((await seen()).labelled, 0);
     await page.locator('#zone-sound').blur();
     assert.equal((await seen()).labelled, 1);
+    await page.focus('#zone-sound');
+    await page.dispatchEvent('#zone-sound', 'keydown', { key: 'ArrowDown', altKey: true }); // (Alt+Down opens it on Windows)
+    assert.equal((await seen()).labelled, 0);
+    await page.locator('#zone-sound').blur();
+    // Shown again after another mode, where it had no width, it is cut as before.
+    await page.keyboard.press('F3');
+    await now();
+    await page.keyboard.press('F4');
+    assert.equal((await seen()).label, shown.label);
     // In Add take's list the end of each name is seen, inside its row, and the row is the whole name to read and to type.
     await page.click('#zone-take-add');
     const ends = await page.$$eval('#pick-menu [role="menuitem"]', (all) => all.filter((item) => item.textContent.startsWith('Snare_top')).map((item) => {

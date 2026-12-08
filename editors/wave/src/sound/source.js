@@ -82,7 +82,6 @@
     list.addEventListener('pointerdown', () => whole(list));
     list.addEventListener('keydown', (ev) => { if (ev.key === 'F4' || ev.key === ' ' || (ev.altKey && /^Arrow(Up|Down)$/.test(ev.key))) whole(list); });
     list.addEventListener('blur', () => cutChosen(list));
-    new ResizeObserver(() => cutChosen(list)).observe(list);
     let listed = '';
     list.addEventListener('change', async () => {
       const where = chosen(), { value: picked } = list;
