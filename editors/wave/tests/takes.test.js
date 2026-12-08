@@ -101,7 +101,8 @@ test('a take\'s places follow an edit of its sound, its loop too, and a place th
 
 test('a drum\'s Sound offers No sound only when it has one take (John, 2026-12-08)', () => {
   const { song, id } = example(), three = zone(song, id), one = { ...three, takes: undefined };
-  assert.deepEqual([Parts.offersNoSound(one), Parts.offersNoSound(three), Parts.offersNoSound(null)], [true, false, true]);
+  const two = { ...three, takes: three.takes.slice(0, 1) };
+  assert.deepEqual([Parts.offersNoSound(one), Parts.offersNoSound(two), Parts.offersNoSound(three), Parts.offersNoSound(null)], [true, false, false, true]);
 });
 
 test('which takes\' lines an edit moved is said by their numbers, and as before for a sound with one take (UX review 2026-12-08, L2)', () => {
