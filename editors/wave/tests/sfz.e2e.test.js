@@ -39,7 +39,6 @@ test('Open SFZ folder: its instruments in a sampler\'s list, one loaded with its
   for (const [name, text] of Object.entries(sfz)) fs.writeFileSync(path.join(folder, name), text);
   const { app, page, errors, userData } = await launch();
   t.after(async () => { await app.close(); fs.rmSync(work, { recursive: true, force: true }); });
-  page.setDefaultTimeout(5000);
   // The dialog answers `given` (or Cancel), and keeps where it was asked to open and what it was asked for; Music is the test's own.
   const answer = (given) => app.evaluate(({ app: electron, dialog }, [paths, home]) => {
     electron.setPath('music', home);

@@ -43,6 +43,23 @@ function slowFrames(ms) {
   };
 }
 
+// A click with the mouse lets go of the keyboard in a task of its own (Wave's src/app.js: a button clicked outside Edit gives
+// the focus up, so that the keys go to the notes). A person never presses the next key in that same task, but a test can: on
+// GitHub's slower runner the test's next focus came first and the late blur took it (layers.e2e, two runs of three,
+// 2026-12-08). So each click of the page waits until the page has had that task (a timer queued after the page's own).
+const AFTER_CLICK = ['click', 'dblclick', 'check', 'uncheck'];
+function waitsAfterClicks(page) {
+  const settle = () => page.evaluate(() => new Promise((done) => setTimeout(done))).catch((err) => {
+    if (!page.isClosed() && !/context was destroyed|navigat/i.test(err.message)) throw err;
+  });
+  const wrap = (owner, name) => {
+    const own = owner[name].bind(owner);
+    owner[name] = async (...args) => { const result = await own(...args); await settle(); return result; };
+  };
+  for (const name of AFTER_CLICK) wrap(page, name);
+  for (const name of ['click', 'dblclick']) wrap(page.mouse, name);
+}
+
 async function launch(options = {}) {
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-user-'));
   if (options.settings) fs.writeFileSync(path.join(userData, 'settings.json'), JSON.stringify(options.settings));
@@ -61,6 +78,7 @@ async function launch(options = {}) {
     p.on('console', (msg) => { if (msg.type() === 'error') errors.push(p.url() + ': ' + msg.text()); });
   };
   watch(page);
+  waitsAfterClicks(page);
   app.on('window', watch);
   await page.waitForLoadState('domcontentloaded');
   // Windows makes a new window no larger than the screen (1024 x 720 on GitHub's runner, tools/ci-env.js, 2026-12-08), so

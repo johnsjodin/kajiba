@@ -43,6 +43,9 @@ module.exports = function composePage(page) {
     await page.evaluate(() => {
       const { WaveApp: App } = window;
       App.stopSong();
+      // Loop pattern on, as when Wave starts: a test that turned it off and then failed left the next ones playing the whole
+      // song (compose.e2e on GitHub, 2026-12-08: one red test made two more red).
+      App.setLoop(true);
       App.showWork(App.newWork());
       App.setRows(4);
       Object.assign(App.state.newNote, { notes: 1, hits: 0 }); // the box in the bar, which a new song keeps

@@ -9,7 +9,6 @@ const mixPage = require('./mix-page.js');
 test('Mix in the real app', async (t) => {
   const { app, page, errors } = await launch();
   t.after(() => app.close());
-  page.setDefaultTimeout(5000);
   await page.click('#open-wave');
   await page.waitForURL('**/editors/wave/index.html');
   await page.waitForFunction(() => window.AudioEditor);

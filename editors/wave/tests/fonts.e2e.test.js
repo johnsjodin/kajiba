@@ -31,7 +31,6 @@ test('the instruments of a SoundFont in the real app', async (t) => {
   fs.writeFileSync(wrong, 'this is no SoundFont at all');
   const { app, page, errors } = await launch({ settings: { projectsRoot: projects } });
   t.after(async () => { await app.close(); fs.rmSync(work, { recursive: true, force: true }); });
-  page.setDefaultTimeout(5000);
   await page.click('#open-wave');
   await page.waitForURL('**/editors/wave/index.html');
   await page.evaluate(() => window.AudioEditor.ready);
@@ -286,7 +285,6 @@ test('a SoundFont\'s drum kits are in a drum track\'s Kit, and a beat goes on wi
   }));
   const { app, page, errors } = await launch();
   t.after(async () => { await app.close(); fs.rmSync(work, { recursive: true, force: true }); });
-  page.setDefaultTimeout(5000);
   await page.click('#open-wave');
   await page.waitForURL('**/editors/wave/index.html');
   await page.evaluate(() => window.AudioEditor.ready);
@@ -341,7 +339,6 @@ test('in Compose, the hover text says which drum of a large SoundFont kit the po
   }));
   const { app, page, errors } = await launch();
   t.after(async () => { await app.close(); fs.rmSync(work, { recursive: true, force: true }); });
-  page.setDefaultTimeout(5000);
   await page.click('#open-wave');
   await page.waitForURL('**/editors/wave/index.html');
   await page.evaluate(() => window.AudioEditor.ready);
@@ -382,7 +379,6 @@ test('Open SoundFont opens in the SoundFonts folder in Music the first time, and
   fs.writeFileSync(path.join(other, 'small.sf2'), makeFont(font));
   const { app, page, errors, userData } = await launch();
   t.after(async () => { await app.close(); fs.rmSync(work, { recursive: true, force: true }); });
-  page.setDefaultTimeout(5000);
   // The dialog answers `paths` (or Cancel) and keeps where it was asked to open; Music is a folder of the test's own.
   const answer = (paths) => app.evaluate(({ app: electron, dialog }, [given, home]) => {
     electron.setPath('music', home);
