@@ -20,7 +20,7 @@ permissions:
 # While a red run is being read, TESTS can name the test files to run (separated by spaces), which is quicker than all of
 # them. Such a run is never green (the last step), so the branch cannot reach main with only some tests tried.
 env:
-  TESTS: 'editors/bloom/tests/cursor.e2e.test.js editors/cut/tests/projects.e2e.test.js editors/wave/tests/compose.e2e.test.js editors/wave/tests/mix-use.e2e.test.js editors/wave/tests/pack.e2e.test.js editors/wave/tests/presets-use.e2e.test.js editors/wave/tests/presets.e2e.test.js editors/wave/tests/project.e2e.test.js editors/wave/tests/wave.e2e.test.js tests/leave.e2e.test.js'
+  TESTS: ''
 
 jobs:
   test:
