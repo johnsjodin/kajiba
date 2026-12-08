@@ -171,6 +171,31 @@ test('a song\'s takes are read as the rest of it: whole places, in range, and no
   assert.equal(soundOf(song).tracks[0].instrument.sampler.zones[0].takes.length, MOST.takes);
 });
 
+test('each take counts as a zone, or a drum\'s sound, towards the most an instrument and a song can have', () => {
+  const zones = (n) => Array.from({ length: n }, () => ({ sound: 5, takes: Array.from({ length: MOST.takes - 1 }, () => ({ sound: 6 })) }));
+  const withZones = (lists) => {
+    const { song } = recordedSong();
+    song.tracks = lists.map((list, i) => ({ ...song.tracks[0], id: i + 1, instrument: { ...song.tracks[0].instrument, sampler: { zones: list } } }));
+    return song;
+  };
+  // 32 zones with 15 takes each are 512 sounds, as many as a sampler can have; one more is too many.
+  const per = MOST.zones / MOST.takes;
+  assert.doesNotThrow(() => soundOf(withZones([zones(per)])));
+  assert.throws(() => soundOf(withZones([[...zones(per), { sound: 5 }]])), /512 zones and takes/);
+  // Four such samplers fill the song.
+  assert.doesNotThrow(() => soundOf(withZones(Array.from({ length: MOST.allZones / MOST.zones }, () => zones(per)))));
+  assert.throws(() => soundOf(withZones([...Array.from({ length: MOST.allZones / MOST.zones }, () => zones(per)), [{ sound: 5, takes: [{ sound: 6 }] }]])), /sampler sounds in all/);
+  // A drum's takes in the same way, in the kit and in the song.
+  const kit = (clips) => {
+    const { song } = recordedSong();
+    song.tracks[1].instrument.drums.pads = Array.from({ length: clips.length }, (_, i) => ({ id: i + 1, source: 'sound', clip: clips[i] }));
+    return song;
+  };
+  const full = Array.from({ length: per }, () => ({ sound: 5, takes: Array.from({ length: MOST.takes - 1 }, () => ({ sound: 6 })) }));
+  assert.doesNotThrow(() => soundOf(kit(full)));
+  assert.throws(() => soundOf(kit([...full, { sound: 5 }])), /512 sounds and takes|512 sounds/);
+});
+
 test('Render gives what the engine plays with takes too, and the takes are heard', () => {
   const withTakes = () => {
     const { song, sounds: list } = recordedSong();
