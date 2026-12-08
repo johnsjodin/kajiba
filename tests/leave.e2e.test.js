@@ -61,6 +61,9 @@ test('leaving an editor with unsaved work', async (t) => {
     assert.deepEqual(errors, []);
     await closeIt();
     await page.waitForSelector('#leave-box[open]');
+    // A hidden window keeps the app on after its last one closes, so that what it counted can be read (CI, 2026-12-08: it had
+    // quit first, and the count could not be read).
+    await app.evaluate(({ BrowserWindow }) => { globalThis.__keep = new BrowserWindow({ show: false }); });
     const closed = page.waitForEvent('close');
     await page.click('#btn-leave-discard');
     await closed;
