@@ -32,6 +32,21 @@ test('Wave: Length and Pitch on the Worker', async (t) => {
     };
   });
   const idle = () => page.waitForFunction(() => !window.AudioEditor.state.busy);
+  // A long change that is done only when the test lets it go, or Cancel or Escape stops it: what is tried while it works does
+  // not hang on how fast the Worker is. On GitHub's runner it was done before the steps after it (2026-12-08). It is still
+  // worked out on the Worker, which says how far it has got.
+  const holdChanges = () => page.evaluate(() => {
+    const real = window.EngineHost.change;
+    window.EngineHost.change = (name, args, onPart) => {
+      const job = real(name, args, onPart);
+      let stop;
+      const stopped = new Promise((resolve, reject) => { stop = () => { job.stop(); reject(new DOMException('It was stopped.', 'AbortError')); }; });
+      const letGo = new Promise((resolve) => { window.__letGo = resolve; });
+      return { done: Promise.race([job.done.then((chs) => letGo.then(() => chs)), stopped]), stop };
+    };
+    window.__unhold = () => { window.EngineHost.change = real; };
+  });
+  const unhold = () => page.evaluate(() => window.__unhold());
   // The status line says how far it has got (it never did while the page stood still).
   const counting = (label) => page.waitForFunction((l) => document.getElementById('status').textContent.startsWith(l + ': ')
     && / %\. Press Cancel or Escape to stop\.$/.test(document.getElementById('status').textContent), label, { timeout: 5000 });
@@ -71,10 +86,15 @@ test('Wave: Length and Pitch on the Worker', async (t) => {
     assert.ok(await page.isChecked('#len-keep-pitch'));
     await page.fill('#len-percent', '150');
     const before = await now();
-    await page.click('#btn-length');
-    await counting('Change length (pitch kept)');
-    await page.click('#btn-stop-job');
-    await idle();
+    await holdChanges();
+    try {
+      await page.click('#btn-length');
+      await counting('Change length (pitch kept)');
+      await page.click('#btn-stop-job');
+      await idle();
+    } finally {
+      await unhold();
+    }
     const after = await now();
     assert.deepEqual([after.same, after.steps, after.status], [true, before.steps, 'Change length (pitch kept) cancelled. Nothing was changed.']);
     assert.equal(await page.inputValue('#len-percent'), '150');
@@ -138,9 +158,11 @@ test('Wave: Length and Pitch on the Worker', async (t) => {
 
   // UX review 2026-12-06-3. M1: Edit's boxes, wave and tabs were live while it worked, and what was typed or dragged there was
   // lost. L2: Escape in a menu's box stopped the job and left the menu open. L6: Mix's Render button said Cancel for it.
-  await t.test('while it works nothing else in Edit can be changed, Escape closes a menu first, and Render is not its Cancel', async () => {
+  await t.test('while it works nothing else in Edit can be changed, Escape closes a menu first, and Render is not its Cancel', async (one) => {
     await load(60, 2);
     await page.fill('#pitch-semitones', '5');
+    await holdChanges();
+    one.after(unhold);
     await page.click('#btn-pitch');
     await counting('Change pitch');
     const held = () => page.evaluate(() => ['edit', 'stage', 'tools'].map((id) => document.getElementById(id).inert).concat(document.body.classList.contains('rendering')));

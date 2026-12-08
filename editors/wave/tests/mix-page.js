@@ -3,7 +3,7 @@
 const soundPage = require('./sound-page.js');
 
 module.exports = function mixPage(page) {
-  const shared = soundPage(page), { now, fresh } = shared;
+  const shared = soundPage(page), { now, settled, fresh } = shared;
   const status = () => page.textContent('#status');
   const song = () => page.evaluate(() => window.WaveApp.song());
   const effects = (strip) => page.evaluate((one) => window.WaveEffects.effectsOf(window.WaveApp.song(), one), strip);
@@ -38,7 +38,9 @@ module.exports = function mixPage(page) {
     }), count);
     await now();
   };
+  // Space plays once what was clicked last has let go of the keyboard; on a tick box it would tick it.
   const play = async () => {
+    await settled();
     await page.keyboard.press('Space');
     await page.waitForFunction(() => window.WaveApp.isPlaying());
   };

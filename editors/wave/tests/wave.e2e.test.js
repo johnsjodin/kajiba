@@ -210,11 +210,17 @@ test('Wave: shortcuts and the view in the real app', async (t) => {
       for (let i = 0; i < d.length; i++) h = (Math.imul(h, 31) + d[i]) | 0;
       return h;
     });
-    // The first reading turns the canvas from the graphics card to the processor, which smooths edges a little otherwise,
-    // so the image to compare with is the one drawn after it (measured 2026-12-06: 127 pixels told them apart).
-    await image();
-    await page.evaluate(() => window.WaveApp.draw());
-    const shown = await image();
+    // Reading the canvas moves it from the graphics card to the processor, which smooths edges a little otherwise
+    // (measured 2026-12-06: 127 pixels told them apart). At the page a test app starts with one reading was enough; at
+    // 1700 x 875 it took two (2026-12-08), so the image to compare with is the one two drawings agree on.
+    let shown = await image(), settled = false;
+    for (let tries = 0; tries < 5 && !settled; tries++) {
+      await page.evaluate(() => window.WaveApp.draw());
+      const again = await image();
+      settled = again === shown;
+      shown = again;
+    }
+    assert.ok(settled, 'two drawings of the same view agree');
     await page.keyboard.press('+');
     assert.notEqual(await image(), shown, 'zoomed in');
     await page.keyboard.press('Control+0');

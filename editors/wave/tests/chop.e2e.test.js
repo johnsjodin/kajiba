@@ -23,7 +23,7 @@ test('a sound is chopped, and its slices become drums, in the real app', async (
   await page.waitForURL('**/editors/wave/index.html');
   await page.evaluate(() => window.AudioEditor.ready);
   await sizePage(app, page);
-  const { now, at, pads, sound, open, undoSteps } = soundPage(page);
+  const { now, settled, at, pads, sound, open, undoSteps } = soundPage(page);
   const status = async () => (await now()).status;
   // The beat among the sounds.
   const addBeat = (name = 'break.wav', rate = RATE) => page.evaluate(([chs, sr, called]) => window.AudioEditor.setDoc(chs.map((ch) => Float32Array.from(ch)), sr, called, { show: false }).id, [doc.chs.map((ch) => Array.from(ch)), rate, name]);
@@ -654,6 +654,7 @@ test('a sound is chopped, and its slices become drums, in the real app', async (
     await page.waitForFunction(() => !window.WaveApp.isPlaying());
     // And the one about the snare: the slice in the list, and its Tune.
     await page.click('#pad-list li:nth-child(13) .pick');
+    await settled(); // the click lets go of the keyboard after a timeout: on GitHub's runner that came among the presses
     await page.locator('#set-pad-tune').focus();
     for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowDown');
     await now();

@@ -3,7 +3,7 @@
 const composePage = require('./compose-page.js');
 
 module.exports = function soundPage(page) {
-  const { now, fresh, pick } = composePage(page);
+  const { now, settled, fresh, pick } = composePage(page);
   const track = () => page.evaluate(() => window.WaveApp.track());
   const at = () => page.evaluate(() => window.WaveApp.at());
   const pads = () => page.evaluate(() => window.WaveSong.padsOf(window.WaveApp.track()));
@@ -18,7 +18,7 @@ module.exports = function soundPage(page) {
     await now();
   };
   const middle = async (selector) => { const box = await page.locator(selector).boundingBox(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; };
-  // (What is clicked lets go of the keyboard right after the click: now() waits for that.)
+  // (What is clicked lets go of the keyboard right after the click: settled() waits for that.)
   const grab = async (selector, dx, dy, { drop = true } = {}) => {
     const { x, y } = await middle(selector);
     await page.mouse.move(x, y);
@@ -27,7 +27,7 @@ module.exports = function soundPage(page) {
     await page.mouse.move(x + dx, y + dy);
     if (!drop) return;
     await page.mouse.up();
-    await now();
+    await settled();
   };
-  return { now, fresh, pick, track, at, pads, undoSteps, sound, open, middle, grab };
+  return { now, settled, fresh, pick, track, at, pads, undoSteps, sound, open, middle, grab };
 };
