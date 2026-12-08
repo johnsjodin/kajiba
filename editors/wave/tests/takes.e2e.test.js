@@ -185,7 +185,7 @@ test('takes in Sound', async (t) => {
     await page.dispatchEvent('#zone-sound', 'pointerdown');
     assert.equal((await seen()).labelled, 0);
     // (Drawn again while it is open, it still has them.)
-    await page.evaluate(() => window.WaveApp.showNow());
+    await page.evaluate(() => window.WaveApp.showCompose()); // (all of Sound, with the next picture)
     assert.equal((await seen()).labelled, 0);
     await page.locator('#zone-sound').blur();
     assert.equal((await seen()).labelled, 1);
