@@ -48,12 +48,21 @@ test('the menu bar: Alt and a letter, arrows, Escape, commands', async (t) => {
       if (escapeTo === 'heading') assert.equal(await page.evaluate(() => document.activeElement.closest('#menu-edit') !== null), true, 'the focus back on its heading');
       else assert.equal(await page.evaluate(() => document.activeElement === document.body), true, 'the focus back where it was: the page');
 
+      // What happened to the focus from here, for when Right is red: twice on GitHub's runner, 2026-12-08, with Edit open and
+      // the focus on the page, and never here.
+      await page.evaluate(() => {
+        const name = (el) => (!el ? 'none' : el === document.body ? 'BODY' : el.id || el.tagName + (el.parentElement && el.parentElement.id ? ' in ' + el.parentElement.id : ''));
+        window.__trail = [];
+        for (const type of ['focusin', 'focusout', 'toggle', 'keydown', 'keyup']) {
+          document.addEventListener(type, (ev) => window.__trail.push([type, ev.key || ev.newState || '', name(ev.target), 'relatedTarget' in ev ? name(ev.relatedTarget) : ''].join(' ')), true);
+        }
+      });
       await page.keyboard.press('Alt+e');
       assert.deepEqual(await open(page), ['menu-edit']);
       await page.keyboard.press('ArrowRight');
-      // Where it went instead, when it is red: once on GitHub's runner, 2026-12-08, and never here.
       const reached = await page.evaluate((id) => document.activeElement.closest('#' + id) !== null || document.activeElement.id === id, next);
-      assert.equal(reached, true, 'Right reaches ' + next + ': ' + JSON.stringify({ focus: await focused(page), open: await open(page) }));
+      const trail = await page.evaluate(() => [...window.__trail, 'has focus ' + document.hasFocus()]);
+      assert.equal(reached, true, 'Right reaches ' + next + ': ' + JSON.stringify({ focus: await focused(page), open: await open(page), trail }));
 
       // From one open menu to another with the mouse: the pointer passes over
       // the heading (which opens it) and clicks it, and it stays open (UX review M2).
