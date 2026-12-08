@@ -223,10 +223,14 @@ test('a file of nothing but takes costs about what the same file without them do
   // Takes that are all recordings of another note give nothing, with room for them: each look counts all the same.
   const apart = (take) => ['<region> sample=a0.wav lokey=0 hikey=127 pitch_keytrack=50 seq_length=2 seq_position=1',
     ...Array.from({ length: 20000 - 1 }, (_, i) => `<region> sample=a${i % 600}.wav lokey=0 hikey=127 pitch_keytrack=50 pitch_keycenter=20 seq_length=2 seq_position=${take}`)].join('\n');
-  const none = of(apart(2));
+  // A look at one of another note puts it in a Set, so the adds count the looks: 128 zones each looking at all 19,999 would be
+  // 2.56 million; the file may cost 4 looks for each region it can have (20,000). A count, since the time hardly shows it.
+  const add = Set.prototype.add, text = apart(2);
+  let adds = 0, none;
+  Set.prototype.add = function (value) { adds++; return add.call(this, value); };
+  try { none = of(text); } finally { Set.prototype.add = add; }
   assert.deepEqual([none.instrument.sampler.zones.some(({ takes }) => takes), none.takesLeft], [false, 0]);
-  const longer = time(apart(2)) / time(apart(1));
-  assert.ok(longer < 3, 'it took ' + longer.toFixed(1) + ' times as long');
+  assert.ok(adds <= 4 * 20000 + 1000, adds + ' looks');
 });
 
 test('a recording that does not follow the key is a zone for each key, as it is', () => {
