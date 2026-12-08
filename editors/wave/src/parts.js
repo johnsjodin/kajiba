@@ -153,8 +153,9 @@
   // The same in words, or '' when nothing is: in a sentence, for the list of tracks, and for a whole song. A drum that is heard in
   // some of its layers is said with the others (L1), and one that lacks only takes by how many (UX review 2026-12-08, M2).
   const takesWord = (n) => n + (n === 1 ? ' take' : ' takes');
-  function missing(track, sounds) {
-    const { count, all, names, drums } = silentIn(track, sounds), some = ({ layers, off }) => off.length < layers.length;
+  // (`silent` is silentIn's, when the caller has it: the list of tracks says both, optimizer 2026-12-08, finding 3.)
+  function missing(track, sounds, silent = silentIn(track, sounds)) {
+    const { count, all, names, drums } = silent, some = ({ layers, off }) => off.length < layers.length;
     if (drums.length === 1 && some(drums[0])) {
       const [{ name, layers, off, takes }] = drums;
       if (!off.length) return name + ': ' + (takes === 1 ? '1 of its takes has' : takes + ' of its takes have') + ' no sound, so it is silent now and then';
@@ -166,8 +167,8 @@
     if (!count) return '';
     return all && count === 1 ? 'Its sound is missing' : (all ? 'All' : count) + ' of its sounds ' + (count === 1 ? 'is' : 'are') + ' missing';
   }
-  function missingLabel(track, sounds) {
-    const { count, all, drums } = silentIn(track, sounds), some = (one, more) => count + (count === 1 ? one : more);
+  function missingLabel(track, sounds, silent = silentIn(track, sounds)) {
+    const { count, all, drums } = silent, some = (one, more) => count + (count === 1 ? one : more);
     if (all) return 'No sound';
     if (!count) return '';
     if (track.kind !== 'drums') return some(' sound is missing', ' sounds are missing');
@@ -424,7 +425,7 @@
   const edgeSaid = (layers, layer, notes = 'notes') => (isNamed(layers) ? layerName(layers, layer) : 'The chosen layer') + ' plays ' + notes + ' from ' + strengthsOf(layers, layer) + ' now, and '
     + (isNamed(layers) ? layerName(layers, layer + 1) : 'the one above') + ' from ' + strengthsOf(layers, layer + 1);
 
-  const api = { soundsIn, withEachTake, countOf, MOST_TAKES, partAt, takesAt, withTake, addTake, removeTake, setTakeSound, roomInSampler, layersOf, layersAt, zonesOf, zonesIn, withLayers, everyZone, everyPadLayer, padLayerAt, changePadLayer, zonesFor, changeZone, zoneFor, layerFor, soundsOf, roomForZones, needed, highest, beside, played, usedBy, madeInto, missing, missingLabel, missingInSong, lacking, layerMarks, layersCalled, setPadSound, setZoneSound, setRoot, addZone, removeZone, setEdge, bottomOf, addLayer, removeLayer, setLayerEdge, topsFor, strengthIn, isNamed, layerName, strengthsOf, edgeSaid, percent };
+  const api = { soundsIn, withEachTake, countOf, MOST_TAKES, partAt, takesAt, withTake, addTake, removeTake, setTakeSound, roomInSampler, layersOf, layersAt, zonesOf, zonesIn, withLayers, everyZone, everyPadLayer, padLayerAt, changePadLayer, zonesFor, changeZone, zoneFor, layerFor, soundsOf, roomForZones, needed, highest, beside, played, usedBy, madeInto, silentIn, missing, missingLabel, missingInSong, lacking, layerMarks, layersCalled, setPadSound, setZoneSound, setRoot, addZone, removeZone, setEdge, bottomOf, addLayer, removeLayer, setLayerEdge, topsFor, strengthIn, isNamed, layerName, strengthsOf, edgeSaid, percent };
   root.WaveParts = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

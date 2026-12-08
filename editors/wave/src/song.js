@@ -11,7 +11,7 @@
 
   const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
   const { soundOf, number, own, listOf, MOST, TOO_MANY, RANGES } = need('EngineSong', './engine/song.js');
-  const { layersOf, withLayers } = need('EngineSampler', './engine/sampler.js');
+  const { layersOf, withLayers, takesIn } = need('EngineSampler', './engine/sampler.js');
   const { PPQ, readOf } = need('EngineScore', './engine/score.js');
   const { STARTER } = need('WaveKit', './kit.js');
   const WaveScale = need('WaveScale', './scale.js');
@@ -403,7 +403,7 @@
   }
   // How many recorded sounds pads have, one in each layer and one for each take there (engine/sampler.js), also those whose source
   // is the synth (as the engine counts them).
-  const clipsOf = (pads) => pads.reduce((sum, pad) => padLayersOf(pad).reduce((all, { clip }) => all + 1 + (clip.takes ? clip.takes.length : 0), sum), 0);
+  const clipsOf = (pads) => pads.reduce((sum, pad) => padLayersOf(pad).reduce((all, { clip }) => all + takesIn(clip), sum), 0);
 
   // There is room in the song for `more` pads, which have `clips` recorded sounds (engine/song.js).
   function roomForPads(song, more, clips = more) {

@@ -56,6 +56,9 @@ test('a take whose sound is missing makes its zone or drum one that is silent no
   assert.deepEqual([Parts.missing(kit, open(4)), Parts.missingLabel(kit, open(4))], ['Kick: 1 of its takes has no sound, so it is silent now and then', '1 drum lacks a take']);
   assert.deepEqual([Parts.missing(kit, open(5)), Parts.missingLabel(kit, open(5))], ['Kick: 1 of its takes has no sound, so it is silent now and then', '1 drum lacks a take'], 'its own sound is a take too');
   assert.deepEqual([Parts.missing(kit, []), Parts.missingLabel(kit, [])], ['These have no sound: Kick', '1 drum has no sound']);
+  // The list of tracks works it out once for both (optimizer 2026-12-08, finding 3): what is given is what is said.
+  const once = Parts.silentIn(kit, open(4));
+  assert.deepEqual([Parts.missing(kit, [], once), Parts.missingLabel(kit, [], once)], [Parts.missing(kit, open(4)), '1 drum lacks a take']);
   const second = Song.padsOf(kit)[1], two = Song.trackOf(Parts.setPadSound(song, drums, second.id, 6), drums);
   assert.deepEqual([Parts.missing(two, open(4)), Parts.missingLabel(two, open(4))], [`These have no sound: Kick (1 take), ${second.name}`, '2 drums lack sounds']);
 });

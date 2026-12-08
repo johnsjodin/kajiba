@@ -9,7 +9,7 @@
   const { Voices, STEP } = need('EngineVoices', './voices.js');
   const { play, sizeFor } = need('EngineRecorded', './recorded.js');
   const { BLOCK, calm, gainOf } = need('EngineFilters', './filters.js');
-  const { layerOf, takeOf, readyTakes, pickTake } = need('EngineSampler', './sampler.js');
+  const { layerOf, takeOf, readyTakes, keepTake, forgetTakes, pickTake } = need('EngineSampler', './sampler.js');
   const LAYERS = 256; // more than a drum can have (engine/song.js): a clip's spot is its pad's id times this, and its layer
 
   const CLOSE = Math.log(100); // a fall has come within 1 % when its time is up, as an envelope's
@@ -107,10 +107,16 @@
       // What the pads send, before the kit's effects. It follows the track's level (strip.js).
       this.sends = { reverb: { L: new Float64Array(BLOCK), R: new Float64Array(BLOCK) }, delay: { L: new Float64Array(BLOCK), R: new Float64Array(BLOCK) } };
       this.sending = { reverb: false, delay: false }; // whether there is anything there in this block
-      this.lastTakes = new Map(); // the take that played last in each clip that has takes, by pad and layer (sampler.js)
     }
 
-    make(settings) { return { pads: settings.pads.map((pad) => ready(pad, settings.tune)) }; }
+    // The pads made ready, and the spots of their clips' takes in `lastTakes` (by pad and layer, as sampler.js keeps them; the
+    // constructor of Voices makes the first settings, before this one's own).
+    make(settings) {
+      if (!this.lastTakes) this.lastTakes = new Map();
+      const pads = settings.pads.map((pad) => ready(pad, settings.tune));
+      for (const pad of pads) padLayersOf(pad).forEach(({ clip }, layer) => keepTake(this.lastTakes, pad.id * LAYERS + layer, clip));
+      return { pads };
+    }
 
     remake(made, settings) {
       for (let i = 0; i < made.pads.length; i++) work(made.pads[i], settings.pads[i], settings.tune);
@@ -138,7 +144,7 @@
       super.reset();
       this.clearSend('reverb');
       this.clearSend('delay');
-      this.lastTakes.clear();
+      forgetTakes(this.lastTakes);
     }
 
     // A hit on the pad at a place in the list. It sounds to its end, so its length does not matter.

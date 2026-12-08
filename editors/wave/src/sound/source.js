@@ -27,7 +27,7 @@
   const inTake = (part) => (part ? EngineSampler.takeOf(part, at().take) : null);
   const PARTS = {
     pad: {
-      part: () => (padLayer() ? padLayer().clip : null),
+      part: () => { const one = padLayer(); return one ? one.clip : null; },
       clip: () => inTake(PARTS.pad.part()),
       moved: () => padLayer().moved,
       change: (s, where, fn) => WaveParts.changePadLayer(s, where, (one) => {

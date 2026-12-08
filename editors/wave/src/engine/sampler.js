@@ -81,13 +81,19 @@
     if (last < 0 || last >= count) return Math.min(count - 1, Math.floor(r * count));
     return (last + 1 + Math.min(count - 2, Math.floor(r * (count - 1)))) % count;
   }
-  // Picks the take a note plays at `spot` (a number for the zone or clip), and remembers it there. The chance comes from the
-  // note's own (its seed), and only when there is more than one, so that what has no takes sounds as it did.
+  // The take that played last at each spot (a number for a zone or clip) that has takes, -1 before any: `lastTakes`, a Map. Its
+  // spots are put there with the settings (make()), and a reset sets them to -1 rather than clearing it, so that a note only
+  // changes what is there and adds nothing on the audio thread (optimizer 2026-12-08, finding 1).
+  const keepTake = (lastTakes, spot, part) => { if (takesIn(part) > 1 && !lastTakes.has(spot)) lastTakes.set(spot, -1); };
+  const forget = (take, spot, lastTakes) => lastTakes.set(spot, -1);
+  const forgetTakes = (lastTakes) => lastTakes.forEach(forget);
+  // Picks the take a note plays at `spot`, and remembers it there. The chance comes from the note's own (its seed), and only when
+  // there is more than one, so that what has no takes sounds as it did.
   function pickTake(lastTakes, spot, part, v) {
     const count = takesIn(part);
     if (count < 2) return 0;
-    const take = nextTake(count, lastTakes.has(spot) ? lastTakes.get(spot) : -1, v.random.next());
-    lastTakes.set(spot, take);
+    const last = lastTakes.get(spot), take = nextTake(count, last === undefined ? -1 : last, v.random.next());
+    if (last !== undefined) lastTakes.set(spot, take);
     return take;
   }
 
@@ -98,19 +104,20 @@
       this.sounds = sounds;
       this.at = 0;
       this.wasEnded = false;
-      this.lastTakes = new Map(); // the take that played last in each zone that has takes, by layer and zone
     }
 
-    // Settings made ready: its zones' takes as they play.
+    // Settings made ready: its zones' takes as they play, and their spots in `lastTakes` (by layer and zone; the constructor of
+    // Voices makes the first settings, before this one's own).
     make(settings) {
-      for (const { zones } of layersOf(settings)) zones.forEach(readyTakes);
+      if (!this.lastTakes) this.lastTakes = new Map();
+      layersOf(settings).forEach(({ zones }, layer) => zones.forEach((zone, what) => keepTake(this.lastTakes, layer * MOST_ZONES + what, readyTakes(zone))));
       return settings;
     }
 
     // As if nothing had ever been played: the takes start over, so that Render plays what was heard from the start.
     reset() {
       super.reset();
-      this.lastTakes.clear();
+      forgetTakes(this.lastTakes);
     }
 
     // How many samples of its sound each sample is.
@@ -166,7 +173,7 @@
     }
   }
 
-  const api = { Sampler, DEFAULTS, ZONE, TAKE, CLIP_TAKE, layerOf, zonesIn, layersOf, withLayers, percents, takesIn, takeOf, readyTakes, nextTake, pickTake };
+  const api = { Sampler, DEFAULTS, ZONE, TAKE, CLIP_TAKE, layerOf, zonesIn, layersOf, withLayers, percents, takesIn, takeOf, readyTakes, nextTake, keepTake, forgetTakes, pickTake };
   root.EngineSampler = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

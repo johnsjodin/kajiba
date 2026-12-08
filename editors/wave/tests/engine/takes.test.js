@@ -157,22 +157,27 @@ test('a drum plays its clip\'s takes in the same way, never the same one twice',
 
 // The takes as they play are made with the settings, not by a note: nothing is made on the audio thread while it plays (voices.js;
 // code review 2026-12-08, finding 1). Counted as the cache of them is filled (sampler.js, takeOf).
+// The take that played last is kept in a Map whose spots are put there with the settings too: a note, also after a reset, only
+// changes one (optimizer 2026-12-08, finding 1: the first note at each spot added it, again after every reset).
 test('the takes as they play are made with new settings, and a note makes none', () => {
-  const { set } = WeakMap.prototype;
+  const weak = WeakMap.prototype.set, { set } = Map.prototype;
   let made = 0;
   const counted = (fn) => {
     made = 0;
-    WeakMap.prototype.set = function counting(...args) { made++; return set.apply(this, args); };
-    try { fn(); } finally { WeakMap.prototype.set = set; }
+    WeakMap.prototype.set = function counting(...args) { made++; return weak.apply(this, args); };
+    Map.prototype.set = function counting(key, value) { if (!this.has(key)) made++; return set.call(this, key, value); };
+    try { fn(); } finally { WeakMap.prototype.set = weak; Map.prototype.set = set; }
     return made;
   };
   const sampler = samplerOf(THREE);
   assert.equal(counted(() => notes(sampler, 4)), 0, 'notes of a new sampler');
   assert.equal(counted(() => sampler.set({ ...sampler.settings, zones: THREE.map(zoneOf) })) > 0, true, 'new settings make them');
   assert.equal(counted(() => notes(sampler, 4)), 0, 'notes after new settings');
+  assert.equal(counted(() => { sampler.reset(); notes(sampler, 4); }), 0, 'notes after a reset');
   const pad = { id: 4, ...PAD, source: 'sound', layers: [{ to: 0.5, clip: { ...PAD.clip, sound: 1, takes: [{ sound: 2, start: 0, end: 0 }] } }, { to: 1, clip: { ...PAD.clip, sound: 3, takes: [{ sound: 1, start: 0, end: 0 }] } }] };
-  const drums = new Drums(RATE, sounds(), { ...KIT, pads: [pad] });
-  assert.equal(counted(() => heard(drums, 6, (i) => drums.noteOn(i, 0, i % 2 ? 1 : 0.3, i * 13))), 0, 'hits on both layers');
+  const drums = new Drums(RATE, sounds(), { ...KIT, pads: [pad] }), hits = () => heard(drums, 6, (i) => drums.noteOn(i, 0, i % 2 ? 1 : 0.3, i * 13));
+  assert.equal(counted(hits), 0, 'hits on both layers');
+  assert.equal(counted(() => { drums.reset(); hits(); }), 0, 'hits after a reset');
 });
 
 test('a song\'s takes are read as the rest of it: whole places, in range, and none is no takes', () => {

@@ -43,8 +43,8 @@
     const { packed } = t, isStale = App.isStale(t), from = packed ? 'made from ' + WavePacking.madeFrom(song(), t) : '';
     icon.className = iconOf(t);
     cutName(name.children[0], t.name);
-    const silent = WaveParts.missing(t, state.work.sounds);
-    write(name.children[1], WaveParts.missingLabel(t, state.work.sounds) || (isStale ? 'Out of date' : from ? from[0].toUpperCase() + from.slice(1) : WaveSong.KINDS[t.kind]));
+    const lacking = WaveParts.silentIn(t, state.work.sounds), silent = WaveParts.missing(t, state.work.sounds, lacking);
+    write(name.children[1], WaveParts.missingLabel(t, state.work.sounds, lacking) || (isStale ? 'Out of date' : from ? from[0].toUpperCase() + from.slice(1) : WaveSong.KINDS[t.kind]));
     li.classList.toggle('silent', !!silent || isStale);
     for (const [button, isThere] of [[update, isStale], [unpack, !!packed]]) {
       button.hidden = !isThere;
