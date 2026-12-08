@@ -395,12 +395,14 @@
 
   // The brush's ring and a small cross in its middle, in screen pixels and
   // both round one centre: the middle of the screen pixel under the pointer,
-  // so the cross's lines are one pixel wide and sharp. White over black, to
-  // show on any picture.
+  // so the cross's lines are one pixel wide and sharp. The ring's radius is
+  // whole pixels, so it is as sharp where it crosses the cross's lines (drawn
+  // without a graphics card, a ring between two pixels was two grey ones).
+  // White over black, to show on any picture.
   function drawBrushCursor(dpr, radius) {
     const cx = Math.floor(state.pointer.x * dpr) + 0.5;
     const cy = Math.floor(state.pointer.y * dpr) + 0.5;
-    const r = radius * dpr;
+    const r = Math.max(1, Math.round(radius * dpr));
     const arm = Math.round(5 * dpr);
     const cross = (c) => {
       c.moveTo(cx - arm, cy);

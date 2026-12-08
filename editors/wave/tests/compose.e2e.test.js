@@ -1544,22 +1544,37 @@ test('Compose in the real app', async (t) => {
   });
 
   await t.test('a song with far too many notes to see is still drawn at once', async () => {
-    await fresh();
-    const ms = await page.evaluate(() => {
-      const { WaveApp: App, WaveSong: Song } = window;
-      const notes = Array.from({ length: 5000 }, (_, i) => ({ start: (i % 64) * 240, length: 15000, key: 36 + (i % 48), strength: 0.5, repeat: 64 }));
-      App.changeSong('x', (song) => {
-        let s = song;
-        while (s.tracks.length < 12) s = Song.addTrack(s, 'synth').song;
-        for (const { id } of s.tracks) s = Song.setNotes(s, 2, id, notes);
-        return s;
-      });
-      App.showNow();
-      const start = performance.now();
-      for (let i = 0; i < 5; i++) App.drawGrid();
-      return (performance.now() - start) / 5;
-    });
-    assert.ok(ms < 60, ms + ' ms');
+    // Counted, not timed: GitHub's runner, with no graphics card, took 89 ms where John's computer takes 16 (2026-12-08).
+    // A lane draws at most 2000 notes and lines of repeats (MOST_DRAWN in src/compose/grid.js), each a fill and at most
+    // two outlines, whatever the song holds.
+    const LANES = 12, MOST_DRAWN = 2000;
+    const drawn = async (many) => {
+      await fresh();
+      return page.evaluate(([many, lanes]) => {
+        const { WaveApp: App, WaveSong: Song } = window;
+        const notes = Array.from({ length: many }, (_, i) => ({ start: (i % 64) * 240, length: 15000, key: 36 + (i % 48), strength: 0.5, repeat: 64 }));
+        App.changeSong('x', (song) => {
+          let s = song;
+          while (s.tracks.length < lanes) s = Song.addTrack(s, 'synth').song;
+          for (const { id } of s.tracks) s = Song.setNotes(s, 2, id, notes);
+          return s;
+        });
+        App.showNow();
+        const P = CanvasRenderingContext2D.prototype, { fillRect, strokeRect } = P;
+        let calls = 0;
+        P.fillRect = function (...args) { calls++; return fillRect.apply(this, args); };
+        P.strokeRect = function (...args) { calls++; return strokeRect.apply(this, args); };
+        try {
+          App.drawGrid();
+        } finally {
+          Object.assign(P, { fillRect, strokeRect });
+        }
+        return { calls, notes: App.song().tracks.reduce((sum, track) => sum + Song.notesOf(App.song(), 2, track.id).length, 0) };
+      }, [many, LANES]);
+    };
+    const empty = await drawn(0), full = await drawn(5000);
+    assert.equal(full.notes, LANES * 5000, 'the song holds every note');
+    assert.ok(full.calls - empty.calls <= LANES * 3 * MOST_DRAWN, `${full.calls - empty.calls} rectangles for the notes`);
   });
 
   await t.test('no page reported an error', () => {
