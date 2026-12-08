@@ -1,12 +1,12 @@
 // Sound's presets: the list to the left, for a synth and a sampler, and the Preset menu, which has the kits too. The
 // rules are in presets.js, and the files are the main process's (main/presets.js).
-/* global WaveApp, WaveFingerprint, WaveParts, WavePresets, WaveProject, WaveSfz, WaveSong, WaveSoundFont, WaveSounds, WAV */
+/* global WaveApp, WaveCompose, WaveFingerprint, WaveParts, WavePresets, WaveProject, WaveSfz, WaveSong, WaveSoundFont, WaveSounds, WAV */
 (function () {
   'use strict';
 
   const App = WaveApp;
   const { $, state, kajiba, make, write, titled, attr, cutName, setStatus, clearError, showItems, choose, arrows, reveal, usedMouse, decode, setDoc, settleSounds, song, track, isKit, changeSong, tryChange, keepSoon,
-    markSong, finish, isHeld, chosen, soundById } = App;
+    markSong, finish, isHeld, at, chosen, soundById } = App;
 
   const list = $('preset-list'), find = $('preset-find'), box = $('preset-name'), kits = $('kit-preset'), menu = $('menu-preset'), gone = $('btn-preset-delete');
   const LONGEST = 60; // characters of a name
@@ -110,8 +110,8 @@
       await loadFrom(preset.mine ? ofMine(preset, kind) : ofFont(preset, kind), preset, where, kind);
       return;
     }
-    const instrument = WavePresets.builtIn(kind, preset.id);
-    if (WavePresets.presetIdOf(track()) === preset.id && WavePresets.isAs(track(), instrument)) {
+    const instrument = WavePresets.builtIn(kind, preset.id), has = WavePresets.isShape(kind, preset.id) ? WavePresets.shapeOf : WavePresets.presetIdOf;
+    if (has(track()) === preset.id && WavePresets.isAs(track(), instrument)) {
       already(preset.name);
       return;
     }
@@ -119,7 +119,7 @@
     // Going through the list with the arrows is one undo step, as long as one does not stop, and none when one comes back.
     tryChange('Load preset', (s, before) => WavePresets.load(before, where, preset.id, instrument), {}, 'preset ' + where);
     keepSoon();
-    if (WavePresets.presetIdOf(track()) === preset.id) setStatus('Loaded ' + preset.name);
+    if (has(track()) === preset.id) setStatus('Loaded ' + preset.name);
   }
 
   // A preset that is on the disk, as what loadFrom() needs: open() gives { instrument, needed (the numbers of its sounds),
@@ -145,7 +145,7 @@
       async open() {
         const found = fromFont(from, kind, index);
         ({ sounds } = found);
-        return { instrument: found.instrument, names: sounds.map((one) => one.name), needed: sounds.map((_, i) => i + 1), left: found.left || [] };
+        return { instrument: found.instrument, names: sounds.map((one) => one.name), needed: sounds.map((_, i) => i + 1), left: found.left || [], lost: [found.layersLeft ? WaveSoundFont.leftSaid(found.layersLeft, !!found.instrument.drums) : '', WaveSfz.takesSaid(found.takesLeft || 0)].filter(Boolean).join('. ') };
       },
       async sound(n) { return from.sfz ? recording(from, sounds[n - 1]) : { bytes: WaveSoundFont.bytesOf(sounds[n - 1]), open: () => WaveSoundFont.soundOf(from, from.read, sounds[n - 1]) }; },
     };
@@ -218,18 +218,19 @@
     state.busy = false;
     App.updateUi();
     if (!preset || state.work !== work || !WaveSong.trackOf(song(), where)) return;
-    const { instrument, names } = preset, before = work.sounds, count = before.length, ids = new Map(), byDoc = new Map();
+    const { instrument, names } = preset, ids = new Map(), byDoc = new Map(), got = new Set();
     let next = null;
     try {
       WavePresets.load(song(), where, id, instrument); // whether the song has room for it, before anything is added
       for (const { n, doc, sound: is } of read) {
         let sound = is || byDoc.get(doc);
         if (!sound) {
-          sound = setDoc(doc.chs, doc.sr, names[n - 1] || name + '.wav', { show: false });
+          sound = setDoc(doc.chs, doc.sr, names[n - 1] || name + '.wav', { show: false, tab: false }); // no tab (sounds.js)
           work.brought.set(sound.id, { sound, doc: sound.doc });
           byDoc.set(doc, sound);
         }
         ids.set(n, sound.id);
+        got.add(sound);
       }
       const here = WavePresets.withSounds(kind, instrument, (n) => ids.get(n) || 0);
       next = (s) => WavePresets.load(s, where, id, here);
@@ -240,13 +241,18 @@
     }
     known.set(keyOf(kind, id), instrument);
     used.add(keyOf(kind, id));
-    const old = new Set(before.slice(0, count));
+    // Sound shows the layer that a note of usual strength plays, on the drum that is chosen (M2).
+    const change = { chosen: [], zone: 0 }, loaded = (s) => {
+      const made = next(s);
+      change.layer = WaveCompose.usualLayer(made, at());
+      return made;
+    };
     if (WaveSong.isSame(next(song()), song())) {
       already(name);
-    } else if (changeSong('Load preset', next, { chosen: [], zone: 0 })) {
-      const added = work.sounds.filter((sound) => !old.has(sound)), { left = [] } = preset;
-      setStatus('Loaded ' + name + (added.length ? ', and added ' + WaveSong.fewNames(added.map((sound) => sound.name)) + ' to the sounds' : '')
-        + (left.length ? '. There was no room in the kit for ' + WaveSong.fewNames(left) : ''));
+    } else if (changeSong('Load preset', loaded, change)) {
+      // Those of its recordings that have no tab are not seen in Edit, so it says where they are (Kajiba's docs/wave-brought-tabs.md).
+      const recordings = [...got].filter((one) => !one.tab).length, { left = [], lost = '' } = preset;
+      setStatus('Loaded ' + name + (recordings ? ': ' + recordings + (recordings === 1 ? ' recording, ' : ' recordings, ') + (kind === 'drums' ? 'played by its drums. Edit sound opens one in Edit' : 'in Source. Edit sound there opens one in Edit') : '') + (left.length ? '. There was no room in the kit for ' + WaveSong.fewNames(left) : '') + (lost ? '. ' + lost : ''));
     }
     settleSounds();
     if (work.gone > goneBefore) setStatus('Loaded ' + name + '. There was no room to keep all the sounds before it, so undo cannot bring all of them back');
@@ -389,7 +395,11 @@
     known.delete(keyOf(kind, WavePresets.ofMine(name)));
     used.add(keyOf(kind, WavePresets.ofMine(name)));
     find.value = ''; // it may have hidden the new one
-    if (state.work === work && WaveSong.trackOf(song(), where)) markSong((s) => WaveSong.changeTrack(s, where, () => ({ preset: WavePresets.ofMine(name) })));
+    // It is the track's from now on, as if it had been loaded: a whole instrument, so with no shape on top (wave-shape-memory.md).
+    if (state.work === work && WaveSong.trackOf(song(), where)) markSong((s) => WaveSong.changeTrack(s, where, () => ({ preset: WavePresets.ofMine(name), shape: '' })));
+    // Sound is shown with the next picture, and until then what had the keyboard before the menu is still off from the save
+    // (UX review 2026-12-06-6, L6: the Shape box, and the focus went to the page).
+    App.showNow();
     if (menu.open) App.leaveMenu(menu);
     const many = found.length === 1 ? ', with its sound' : found.length ? ', with its ' + found.length + ' sounds' : '';
     setStatus((replaced ? 'Replaced ' : 'Saved ') + name + many + (replaced ? '. The old one is in the Recycle Bin' : '. It is in every project'));
@@ -488,17 +498,29 @@
   // One's own of a kind with an id, or null.
   const mineOf = (kind, id) => { const one = presetsOf(kind).get(id); return one && one.mine ? one : null; };
 
-  // Whether the track is not as its preset any more. (Worked out once for each instrument.)
-  let asked = null, answer = false;
+  // `work()` again only when something in `key` is another than the last time: it is asked for each step of a knob.
+  function remembered() {
+    let asked = null, answer = false;
+    return (key, work) => {
+      if (!asked || key.some((one, i) => one !== asked[i])) {
+        asked = key;
+        answer = work();
+      }
+      return answer;
+    };
+  }
+  const presetChanged = remembered(), shapeChanged = remembered();
   const presetOf = (one) => presetsOf(one.kind).get(WavePresets.presetIdOf(one)) || null;
+  // Whether the track is not as its preset any more (WavePresets.presetChanged).
   function isChanged() {
     const one = track(), entry = presetOf(one), instrument = entry ? instrumentOf(one.kind, entry) : null;
     if (!instrument) return false;
-    if (!asked || asked[0] !== one.instrument || asked[1] !== one.effects || asked[2] !== instrument) {
-      asked = [one.instrument, one.effects, instrument];
-      answer = !WavePresets.isAs(one, instrument);
-    }
-    return answer;
+    return presetChanged([one.instrument, one.effects, instrument, one.shape], () => WavePresets.presetChanged(one, instrument));
+  }
+  // Whether a sampler is not as its shape `id` any more.
+  function isShapeChanged(id) {
+    const one = track(), instrument = WavePresets.builtIn('sampler', id);
+    return shapeChanged([one.instrument, one.effects, instrument], () => !WavePresets.isAs(one, instrument));
   }
 
   // The list is shown again only when something it shows comes from has changed: it is asked for each step of a knob,
@@ -506,7 +528,9 @@
   let last = null; // what it was shown from: the kind, what was searched for, the presets, the track and its preset
   function showList(kind) {
     const now = WavePresets.presetIdOf(track()), { track: where } = chosen(), changed = isChanged();
-    const from = [kind, find.value, font, mine[kind], where, now, changed];
+    // A shape on top of the chosen one goes when it is loaded (wave-shape-memory.md), and its row says so (UX review 2026-12-06-6, L3).
+    const top = WavePresets.isShape(kind, track().shape) ? WavePresets.SHAPES.find((one) => one.id === track().shape).name : '';
+    const from = [kind, find.value, font, mine[kind], where, now, changed, top];
     if (last && from.every((one, i) => one === last.from[i])) return;
     const isAnother = !last || last.where !== where || last.now !== now;
     const found = WavePresets.list(kind, mine[kind], find.value, font).filter(({ id }) => !WavePresets.isShape(kind, id)), rows = [];
@@ -523,7 +547,7 @@
       cutName(pick.children[0], name);
       write(pick.children[1], id === now && changed ? 'changed' : note || '');
       const said = id === now && changed, whole = name + (isMine ? ', your own' : note ? ', ' + note : '');
-      titled(pick, whole + ': click to load it. ' + (said ? 'The sound has been changed since it was loaded. Loading it again takes that back' : 'Its settings are copied into the track') + (isMine ? '. Delete moves it to the Recycle Bin' : ''));
+      titled(pick, whole + ': click to load it' + (id === now && top ? ' as it came, without ' + top : '') + '. ' + (said ? 'The sound has been changed since it was loaded. Loading it again takes that back' : 'Its settings are copied into the track') + (isMine ? '. Delete moves it to the Recycle Bin' : ''));
       attr(pick, 'aria-label', whole + (said ? ', changed' : ''));
       attr(pick, 'aria-describedby', headingOf(group));
       if (bin) titled(bin, 'Move ' + name + ' to the Recycle Bin. The track and your songs stay as they are (Delete, on its row)');
@@ -658,7 +682,7 @@
   function showShape(kind) {
     $('sound-shape-label').hidden = kind !== 'sampler';
     if (kind !== 'sampler') return;
-    const preset = WavePresets.presetIdOf(track()), one = WavePresets.SHAPES.find(({ id }) => id === preset), changed = !!one && isChanged();
+    const id = WavePresets.shapeOf(track()), one = WavePresets.SHAPES.find((shaped) => shaped.id === id), changed = !!one && isShapeChanged(id);
     write(unpicked, !one ? 'Choose a shape' : one.name + ', changed');
     shape.value = one && !changed ? one.id : '';
     shape.disabled = state.busy;

@@ -70,7 +70,7 @@ sin indata.
   genväg kräver alltså också hovertext. `shared/help.css` lägger hjälpens text i en kolumn.
 - **Enter i ett sifferfält tillämpar det** (Frame rate, trim, fade, beskärning, via `change`), utom
   Hold-fältet, som väntar på knappen.
-- **Raden under bilden (`#help`) är en rad** i Johns fönster (1707 × 912); en andra rad tar 17 px
+- **Raden under bilden (`#help`) är en rad** i Johns fönster (sidan 1707 × 889); en andra rad tar 17 px
   från bilden. E2e-testet mäter det.
 - **Verktygskolumnen rullar inte** (svitens regel): efter en ändring i `#tools` mäts varje öppen
   grupp gånger varje exportformat. Nya verktyg per klipp läggs som en fällbar grupp

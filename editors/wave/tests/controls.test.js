@@ -17,11 +17,13 @@ const { Sampler, DEFAULTS: SAMPLER, ZONE } = require('../src/engine/sampler.js')
 const Recorded = require('../src/engine/recorded.js');
 const { RATE, rms, tone, play } = require('./engine/listen.js');
 
-const KINDS = { voice: ['synth', 'sampler'], synth: ['synth'], sampler: ['sampler'], zone: ['sampler'], pad: ['drums'], track: ['synth', 'sampler', 'drums'] };
+// (`clip` is a drum's recorded sound in its chosen layer: the drum itself when it has one, controls.js.)
+const KINDS = { voice: ['synth', 'sampler'], synth: ['synth'], sampler: ['sampler'], zone: ['sampler'], pad: ['drums'], clip: ['drums'], track: ['synth', 'sampler', 'drums'] };
+const DRUM = ['pad', 'clip'];
 const all = Object.entries(Controls.CONTROLS).flatMap(([group, list]) => Object.keys(list).map((id) => ({ ...Controls.controlOf(group, id) })));
 const trackOf = (kind) => {
   const { song, id } = Song.addTrack(Song.blank(1), kind);
-  return Song.trackOf(kind === 'sampler' ? Parts.addZone(song, id, 1).song : song, id);
+  return Song.trackOf(kind === 'sampler' ? Parts.addZone(song, { track: id, layer: 0, zone: 0 }, 1).song : song, id);
 };
 
 test('every control is in the song, has all of the engine\'s range and is kept by the engine', () => {
@@ -47,7 +49,17 @@ test('where a group starts, and that it is told when it is not there', () => {
   assert.deepEqual(Controls.baseOf(drums, 'pad', { pad: pads[3].id }), ['instrument', 'drums', 'pads', 3]);
   assert.deepEqual([Controls.baseOf(drums, 'pad', { pad: 9999 }), Controls.baseOf(synth, 'pad', { pad: 1 }), Controls.baseOf(drums, 'voice')], [null, null, null]);
   assert.deepEqual([Controls.baseOf(synth, 'voice'), Controls.baseOf(sampler, 'voice'), Controls.baseOf(sampler, 'synth')], [['instrument', 'synth'], ['instrument', 'sampler'], null]);
-  assert.deepEqual([Controls.baseOf(sampler, 'zone', { zone: 0 }), Controls.baseOf(sampler, 'zone', { zone: 1 }), Controls.baseOf(synth, 'zone')], [['instrument', 'sampler', 'zones', 0], null, null]);
+  assert.deepEqual([Controls.baseOf(sampler, 'zone', { zone: 0 }), Controls.baseOf(sampler, 'zone', { zone: 1 }), Controls.baseOf(sampler, 'zone', { layer: 1, zone: 0 }), Controls.baseOf(synth, 'zone')], [['instrument', 'sampler', 'zones', 0], null, null, null]);
+  // With layers of strength, a zone of the chosen one.
+  const made = Song.addTrack(Song.blank(1), 'sampler'), split = Parts.addLayer(made.song, { track: made.id, layer: 0 });
+  const layered = Song.trackOf(Parts.addZone(split.song, { track: made.id, layer: split.layer, zone: 0 }, 1).song, made.id);
+  assert.deepEqual([Controls.baseOf(layered, 'zone', { layer: 1, zone: 0 }), Controls.baseOf(layered, 'zone', { layer: 0, zone: 0 }), Controls.baseOf(layered, 'zone', { layer: 2, zone: 0 })], [['instrument', 'sampler', 'layers', 1, 'zones', 0], null, null]);
+  // A drum's recorded sound is the drum's own when it has one layer, and else that of the chosen layer.
+  const pad = pads[3].id, clip = (track, layer) => Controls.baseOf(track, 'clip', { pad, layer });
+  assert.deepEqual([clip(drums, 0), clip(drums, 1), Controls.baseOf(drums, 'clip', { pad: 9999 })], [['instrument', 'drums', 'pads', 3], null, null]);
+  const kit = Song.trackOf(Parts.addLayer(Song.addTrack(Song.blank(1), 'drums').song, { track: drums.id, pad, layer: 0 }).song, drums.id);
+  assert.deepEqual([clip(kit, 1), clip(kit, 2), Controls.baseOf(kit, 'pad', { pad, layer: 1 })], [['instrument', 'drums', 'pads', 3, 'layers', 1], null, ['instrument', 'drums', 'pads', 3]]);
+  assert.deepEqual(Knobs.get(kit, [...clip(kit, 1), ...Controls.wayOf('clip.reverse')]), false);
   assert.deepEqual(Controls.baseOf(drums, 'track'), []);
   assert.deepEqual([Controls.usualOf('synth', 'voice', 'filter.cutoff'), Controls.usualOf('sampler', 'voice', 'filter.cutoff')], [8000, 20000]);
 });
@@ -97,7 +109,7 @@ test('everything that can have a curve has a control, so that no curve is one th
 test('every choice has all of the engine\'s values, and every switch is on or off in the song', () => {
   const names = { 'filter.type': RANGES.pad.filter.type, wave: RANGES.oscillator.wave, source: RANGES.pad.source, 'instrument.lfo.shape': RANGES.lfo.shape };
   const where = (group, id) => {
-    const track = trackOf(KINDS[group][0]), pad = group === 'pad' ? Song.padsOf(track)[2].id : null;
+    const track = trackOf(KINDS[group][0]), pad = DRUM.includes(group) ? Song.padsOf(track)[2].id : null;
     return Knobs.get(track, [...Controls.baseOf(track, group, { pad, zone: 0 }), ...Controls.wayOf(id)]);
   };
   for (const [group, list] of Object.entries(Controls.CHOICES)) {
@@ -113,7 +125,7 @@ test('every choice has all of the engine\'s values, and every switch is on or of
 test('every control says which part it is of, so that no two in a view are called the same', () => {
   for (const kind of ['synth', 'sampler', 'drums']) {
     const groups = Object.keys(KINDS).filter((group) => KINDS[group].includes(kind));
-    for (const own of [['pad'], groups.filter((group) => group !== 'pad')]) {
+    for (const own of [DRUM, groups.filter((group) => !DRUM.includes(group))]) {
       const tables = [Controls.CONTROLS, Controls.CHOICES, Controls.SWITCHES];
       const names = own.flatMap((group) => tables.flatMap((table) => Object.entries(table[group] || {}).map(([id, [name]]) => Controls.fullName(group, id, name))));
       assert.deepEqual(names.filter((name, i) => names.indexOf(name) !== i), [], kind);

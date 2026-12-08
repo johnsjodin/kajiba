@@ -118,7 +118,7 @@ test('the start page: projects folder, new project, list, into an editor', async
     await page.waitForFunction(() => !document.getElementById('btn-all-projects').hidden);
     assert.equal(await page.locator('#project-list .project').count(), 5);
     assert.equal(await page.textContent('#btn-all-projects'), 'All projects (25)');
-    // The test window is 1707 × 912 with its frame, a little less inside than John's maximized one.
+    // The test window's page is as large as the one in John's maximized window, 1707 × 889 (main/fit.js).
     const doc = await page.evaluate(() => [document.scrollingElement.scrollHeight, document.scrollingElement.clientHeight]);
     assert.ok(doc[0] <= doc[1], 'the page does not scroll: ' + doc.join(' in '));
 

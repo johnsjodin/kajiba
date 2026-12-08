@@ -6,6 +6,7 @@ const Song = require('../src/song.js');
 const Parts = require('../src/parts.js');
 const Points = require('../src/points.js');
 const { Random } = require('../src/engine/random.js');
+const { MOST } = require('../src/engine/song.js');
 
 const frozen = (thing) => {
   if (thing && typeof thing === 'object' && !Object.isFrozen(thing)) { Object.freeze(thing); Object.values(thing).forEach(frozen); }
@@ -13,6 +14,8 @@ const frozen = (thing) => {
 };
 const saved = (song) => JSON.parse(JSON.stringify(song));
 const sound = (id, length = 1000) => ({ id, doc: length ? { sr: 44100, chs: [new Float32Array(length)] } : null });
+// A zone's place in a sampler: its track, its layer of strength and its place there (parts.js).
+const zoneAt = (track, zone = 0, layer = 0) => ({ track, layer, zone });
 
 // A song with a kit, where Snare and Ghost play sound 3 and Clap has sound 4 but is calculated, and a sampler
 // with sound 3 and 5. Gives the song and the ids.
@@ -23,16 +26,16 @@ function example() {
   song = Parts.setPadSound(song, kit, ids.Ghost, 3);
   song = Song.changePad(Parts.setPadSound(song, kit, ids.Clap, 4), kit, ids.Clap, () => ({ source: 'synth' }));
   const added = Song.addTrack(song, 'sampler'), sampler = added.id;
-  song = Parts.addZone(added.song, sampler, 3).song;
-  song = Parts.addZone(song, sampler, 5).song;
+  song = Parts.addZone(added.song, zoneAt(sampler), 3).song;
+  song = Parts.addZone(song, zoneAt(sampler), 5).song;
   return { song: frozen(Song.changeTrack(song, sampler, () => ({ name: 'Strings' }))), kit, sampler, ids };
 }
 const zones = ({ song, sampler }) => Parts.zonesOf(Song.trackOf(song, sampler));
 
 test('only what is played can be lacking', () => {
   let { song, id } = Song.addTrack(Song.blank(1), 'sampler');
-  song = Parts.changeZone(Parts.addZone(Parts.addZone(song, id, 5).song, id, 6).song, id, 0, () => ({ low: 0, high: 59 }));
-  song = Parts.changeZone(song, id, 1, () => ({ low: 60, high: 127 }));
+  song = Parts.changeZone(Parts.addZone(Parts.addZone(song, zoneAt(id), 5).song, zoneAt(id), 6).song, zoneAt(id, 0), () => ({ low: 0, high: 59 }));
+  song = Parts.changeZone(song, zoneAt(id, 1), () => ({ low: 60, high: 127 }));
   const note = (key) => ({ start: 0, length: 100, key, strength: 1 }), [first, second] = Parts.zonesOf(Song.trackOf(song, id)).map((zone) => zone.sound), open = (...ids) => ids.map((one) => ({ id: one, doc: {} }));
   const low = Song.setNotes(song, 2, id, [note(40)]), both = Song.setNotes(song, 2, id, [note(40), note(80)]);
   assert.deepEqual([Parts.lacking(song, []), Parts.lacking(low, open(first)), Parts.lacking(low, open(second)), Parts.lacking(both, open(first)), Parts.lacking(both, open(first, second))], [[], [], ['Sampler'], ['Sampler'], []]);
@@ -57,7 +60,7 @@ test('the next sound never gets an id the song has, and one far past all others 
   assert.deepEqual(Parts.beside(song, 9, 1000), { song, next: 9 });
   assert.deepEqual(Parts.beside(song, 4, 1000), { song, next: 6 }, 'its save was interrupted');
   assert.deepEqual(Parts.beside(Song.blank(1), 3, 1000).next, 3);
-  const far = frozen(Parts.setZoneSound(Parts.setPadSound(Parts.setPadSound(song, kit, ids.Kick, 5000), kit, ids.Clap, 900), sampler, 1, 6000));
+  const far = frozen(Parts.setZoneSound(Parts.setPadSound(Parts.setPadSound(song, kit, ids.Kick, 5000), kit, ids.Clap, 900), zoneAt(sampler, 1), 6000));
   const out = Parts.beside(far, 4, 1000);
   assert.equal(out.next, 901);
   assert.equal(Parts.highest(out.song), 900);
@@ -74,26 +77,26 @@ test('each of a sampler\'s sounds plays the keys nearest to its root, in whateve
   for (const order of [[2, 3, 4], [4, 3, 2], [3, 4, 2], [2, 4, 3]]) {
     let { song, id } = Song.addTrack(Song.blank(7), 'sampler'), place = 0;
     for (const octave of order) {
-      ({ song, place } = Parts.addZone(song, id, octave, place));
-      ({ song, place } = Parts.setRoot(song, id, place, C[octave]));
+      ({ song, place } = Parts.addZone(song, zoneAt(id, place), octave));
+      ({ song, place } = Parts.setRoot(song, zoneAt(id, place), C[octave]));
       assert.equal(zones({ song, sampler: id })[place].sound, octave, 'the chosen one is still the same');
     }
     assert.deepEqual(spans(song, id), right, order.join());
     assert.deepEqual(Song.read(saved(song)), song);
-    assert.deepEqual(spans(Parts.removeZone(song, id, 1), id), [[2, 0, 48], [4, 49, 127]]);
+    assert.deepEqual(spans(Parts.removeZone(song, zoneAt(id, 1)), id), [[2, 0, 48], [4, 49, 127]]);
     // Keys that have been set by hand are kept, and so are the roots' other places then.
-    const hand = Parts.setEdge(song, id, 0, 'high', 40);
-    assert.deepEqual(spans(Parts.setRoot(hand, id, 2, 70).song, id), [[2, 0, 40], [3, 41, 54], [4, 55, 127]]);
+    const hand = Parts.setEdge(song, zoneAt(id, 0), 'high', 40);
+    assert.deepEqual(spans(Parts.setRoot(hand, zoneAt(id, 2), 70).song, id), [[2, 0, 40], [3, 41, 54], [4, 55, 127]]);
     // Two sounds on the same root cannot both be nearest to it.
-    const same = Parts.setRoot(song, id, 1, C[4]);
+    const same = Parts.setRoot(song, zoneAt(id, 1), C[4]);
     assert.deepEqual([spans(same.song, id), same.place], [right, 1]);
   }
   // Every key plays a sound whose root no other one's is nearer to, also when they are an odd number of keys apart.
   for (const roots of [[60, 67], [10, 11], [0, 127], [40, 47, 60, 63]]) {
     let { song: s, id: one } = Song.addTrack(Song.blank(7), 'sampler'), last = 0;
     roots.forEach((root, i) => {
-      ({ song: s, place: last } = Parts.addZone(s, one, i + 1, last));
-      ({ song: s, place: last } = Parts.setRoot(s, one, last, root));
+      ({ song: s, place: last } = Parts.addZone(s, zoneAt(one, last), i + 1));
+      ({ song: s, place: last } = Parts.setRoot(s, zoneAt(one, last), root));
     });
     for (const { root, low, high } of zones({ song: s, sampler: one })) {
       for (let key = low; key <= high; key++) assert.ok(roots.every((other) => Math.abs(other - key) >= Math.abs(root - key)), `${roots}: ${key} plays ${root}`);
@@ -101,8 +104,8 @@ test('each of a sampler\'s sounds plays the keys nearest to its root, in whateve
   }
   // At the top there is no key for a new root, so the keys are shared.
   let { song, id } = Song.addTrack(Song.blank(7), 'sampler');
-  song = Parts.setRoot(Parts.addZone(song, id, 1).song, id, 0, 127).song;
-  assert.deepEqual(spans(Parts.addZone(song, id, 2, 0).song, id), [[1, 0, 63], [2, 64, 127]]);
+  song = Parts.setRoot(Parts.addZone(song, zoneAt(id), 1).song, zoneAt(id, 0), 127).song;
+  assert.deepEqual(spans(Parts.addZone(song, zoneAt(id, 0), 2).song, id), [[1, 0, 63], [2, 64, 127]]);
 });
 
 test('where a sound is used and what is missing are never long lists', () => {
@@ -123,10 +126,10 @@ test('places and keys stay inside their limits, whatever a song from a file says
     for (const at of [start, end, loop.start, loop.end]) assert.ok(at >= 0 && at <= 4000, JSON.stringify([changes, start, end, loop]));
   }
   const { song, id } = Song.addTrack(Song.blank(1), 'sampler');
-  let odd = Parts.addZone(Parts.addZone(song, id, 1).song, id, 2).song;
-  odd = Parts.changeZone(Parts.changeZone(odd, id, 0, () => ({ low: 120, high: 127 })), id, 1, () => ({ low: 127, high: 5 })); // the wrong way round, as a file may have them
+  let odd = Parts.addZone(Parts.addZone(song, zoneAt(id), 1).song, zoneAt(id), 2).song;
+  odd = Parts.changeZone(Parts.changeZone(odd, zoneAt(id, 0), () => ({ low: 120, high: 127 })), zoneAt(id, 1), () => ({ low: 127, high: 5 })); // the wrong way round, as a file may have them
   for (const [place, side, key] of [[0, 'high', 200], [0, 'low', -9], [1, 'low', 127], [1, 'high', 0]]) {
-    for (const zone of Parts.zonesOf(Song.trackOf(Parts.setEdge(odd, id, place, side, key), id))) assert.ok(zone.low >= 0 && zone.low <= 127 && zone.high >= 0 && zone.high <= 127, JSON.stringify([place, side, key, zone.low, zone.high]));
+    for (const zone of Parts.zonesOf(Song.trackOf(Parts.setEdge(odd, zoneAt(id, place), side, key), id))) assert.ok(zone.low >= 0 && zone.low <= 127 && zone.high >= 0 && zone.high <= 127, JSON.stringify([place, side, key, zone.low, zone.high]));
   }
 });
 
@@ -139,7 +142,7 @@ test('what a track is silent for', () => {
   assert.equal(of(sampler, []), 'All of its sounds are missing');
   const empty = Song.addTrack(song, 'sampler');
   assert.equal(Parts.missing(Song.trackOf(empty.song, empty.id), []), 'It has no sound yet');
-  const one = Parts.addZone(empty.song, empty.id, 9).song;
+  const one = Parts.addZone(empty.song, zoneAt(empty.id), 9).song;
   assert.equal(Parts.missing(Song.trackOf(one, empty.id), []), 'Its sound is missing');
   const none = Song.changePad(song, kit, Song.padsOf(Song.trackOf(song, kit))[0].id, () => ({ source: 'sound' }));
   assert.equal(Parts.missing(Song.trackOf(none, kit), [sound(3)]), 'These have no sound: Kick');
@@ -156,8 +159,8 @@ test('another sound in a pad or a zone is played from its start to its end', () 
   const cut = Song.changePad(song, kit, ids.Snare, (pad) => ({ moved: true, clip: { ...pad.clip, start: 10, end: 20, reverse: true } }));
   const pad = Song.padsOf(Song.trackOf(Parts.setPadSound(cut, kit, ids.Snare, 8), kit))[1];
   assert.deepEqual([pad.source, pad.moved, pad.clip], ['sound', false, { sound: 8, start: 0, end: 0, reverse: true }]);
-  const looped = Parts.changeZone(song, sampler, 0, () => ({ moved: true, start: 5, end: 9, loop: { on: true, start: 6, end: 8, fade: 1 }, root: 50 }));
-  const [zone, other] = zones({ song: Parts.setZoneSound(looped, sampler, 0, 8), sampler });
+  const looped = Parts.changeZone(song, zoneAt(sampler, 0), () => ({ moved: true, start: 5, end: 9, loop: { on: true, start: 6, end: 8, fade: 1 }, root: 50 }));
+  const [zone, other] = zones({ song: Parts.setZoneSound(looped, zoneAt(sampler, 0), 8), sampler });
   assert.deepEqual([zone.sound, zone.moved, zone.start, zone.end, zone.loop.on, zone.root], [8, false, 0, 0, false, 50]);
   assert.equal(other, zones({ song, sampler })[1]);
 });
@@ -165,17 +168,17 @@ test('another sound in a pad or a zone is played from its start to its end', () 
 test('zones share the keys between them, whichever edge is moved, and the keys of one that goes are not left silent', () => {
   let { song, id: sampler } = Song.addTrack(Song.blank(7), 'sampler');
   const spans = () => zones({ song, sampler }).map((zone) => [zone.sound, zone.low, zone.high]);
-  const add = (id, from) => { const out = Parts.addZone(song, sampler, id, from); song = frozen(out.song); return out.place; };
+  const add = (id, from) => { const out = Parts.addZone(song, zoneAt(sampler, from), id); song = frozen(out.song); return out.place; };
   assert.deepEqual([add(1), spans()], [0, [[1, 0, 127]]]);
   assert.deepEqual([add(2, 0), spans()], [1, [[1, 0, 66], [2, 67, 127]]]);
   assert.deepEqual([add(3, 0), spans()], [1, [[1, 0, 63], [3, 64, 69], [2, 70, 127]]]);
   assert.deepEqual(zones({ song, sampler }).map((zone) => zone.root), [60, 66, 72]);
-  song = frozen(Parts.setEdge(Parts.setEdge(song, sampler, 1, 'high', 63 + 1), sampler, 1, 'low', 32)); // by hand
+  song = frozen(Parts.setEdge(Parts.setEdge(song, zoneAt(sampler, 1), 'high', 63 + 1), zoneAt(sampler, 1), 'low', 32)); // by hand
   assert.deepEqual(spans().map(([, low, high]) => [low, high]), [[0, 31], [32, 64], [65, 127]]);
   assert.deepEqual([add(4, 2), spans()[3]], [3, [4, 97, 127]], 'then a new one gets half of the keys of the one it comes after');
-  song = frozen(Parts.removeZone(song, sampler, 3));
+  song = frozen(Parts.removeZone(song, zoneAt(sampler, 3)));
   assert.deepEqual(spans()[2], [2, 65, 127]);
-  const edge = (place, side, key) => { song = frozen(Parts.setEdge(song, sampler, place, side, key)); return spans().map(([, low, high]) => [low, high]); };
+  const edge = (place, side, key) => { song = frozen(Parts.setEdge(song, zoneAt(sampler, place), side, key)); return spans().map(([, low, high]) => [low, high]); };
   assert.deepEqual(edge(1, 'high', 70), [[0, 31], [32, 70], [71, 127]]);
   assert.deepEqual(edge(1, 'low', 40), [[0, 39], [40, 70], [71, 127]]);
   assert.deepEqual(edge(1, 'low', -5), [[0, 0], [1, 70], [71, 127]]);
@@ -183,17 +186,17 @@ test('zones share the keys between them, whichever edge is moved, and the keys o
   assert.deepEqual(edge(1, 'high', 500), [[0, 69], [70, 126], [127, 127]]);
   assert.deepEqual(edge(2, 'low', 0), [[0, 69], [70, 70], [71, 127]]);
   assert.deepEqual(edge(0, 'low', 200), [[69, 69], [70, 70], [71, 127]]);
-  assert.throws(() => Parts.addZone(song, sampler, 4, 1), /only one key/);
+  assert.throws(() => Parts.addZone(song, zoneAt(sampler, 1), 4), /only one key/);
   assert.deepEqual(Song.read(saved(song)), song);
-  song = frozen(Parts.removeZone(song, sampler, 1));
+  song = frozen(Parts.removeZone(song, zoneAt(sampler, 1)));
   assert.deepEqual(spans(), [[1, 69, 70], [2, 71, 127]]);
-  song = frozen(Parts.removeZone(song, sampler, 0));
+  song = frozen(Parts.removeZone(song, zoneAt(sampler, 0)));
   assert.deepEqual(spans(), [[2, 69, 127]]);
-  song = frozen(Parts.removeZone(song, sampler, 0));
+  song = frozen(Parts.removeZone(song, zoneAt(sampler, 0)));
   assert.deepEqual(spans(), []);
   let many = song;
-  for (let i = 0; i < 128; i++) many = Parts.addZone(many, sampler, 1, 999).song;
-  assert.throws(() => Parts.addZone(many, sampler, 1, 999), /128 sounds/);
+  for (let i = 0; i < MOST.zones; i++) many = Parts.addZone(many, zoneAt(sampler, 999), 1).song;
+  assert.throws(() => Parts.addZone(many, zoneAt(sampler, 999), 1), new RegExp(MOST.zones + ' sounds'));
   assert.deepEqual(Song.read(saved(many)), many);
 });
 
@@ -329,7 +332,7 @@ test('what an edit did is known both ways, and an old version of a sound is not 
 
 test('an edit and its undo give back the very same song, also after it has been changed elsewhere', () => {
   const { song, kit, sampler, ids } = example();
-  const base = frozen(Parts.changeZone(Song.changePad(song, kit, ids.Snare, (pad) => ({ clip: { ...pad.clip, start: 100, end: 500 } })), sampler, 0, () => ({ start: 10, end: 600 })));
+  const base = frozen(Parts.changeZone(Song.changePad(song, kit, ids.Snare, (pad) => ({ clip: { ...pad.clip, start: 100, end: 500 } })), zoneAt(sampler, 0), () => ({ start: 10, end: 600 })));
   const snare = (s) => { const { clip, moved } = Song.padsOf(Song.trackOf(s, kit))[1]; return [clip.start, clip.end, moved]; };
   const edit = Points.link(3, Points.removed(50, 200), 1000);
   const cut = frozen(edit.forward(base));

@@ -46,6 +46,25 @@ test('a loop has no duration and goes round the selection, or the whole sound', 
   });
 });
 
+test('a sound with loop points and nothing selected loops as the game plays it: from the cursor to the end, then round from the loop start', () => {
+  const points = { start: 300 };
+  assert.deepEqual(Play.plan(null, 100, N, SR, true, points), {
+    from: 100, loop: true, ls: 300, le: 1000, offset: 1, duration: null, loopStart: 3, loopEnd: 10,
+  }, 'a cursor before the loop start plays the start of the sound once');
+  assert.equal(Play.plan(null, 600, N, SR, true, points).from, 600, 'a cursor inside the loop starts there');
+  assert.equal(Play.plan(null, 999, N, SR, true, points).from, 0, 'a cursor at the end plays the sound from its start, as the game does');
+  const p = Play.plan(null, 100, N, SR, true, points);
+  assert.equal(Play.position(p, 9, SR, N), 300, 'at the end the playhead is back at the loop start, not at the start of the sound');
+  assert.equal(Play.position(p, 10, SR, N), 400);
+});
+
+test('loop points change nothing when Loop is not ticked or a part is selected', () => {
+  const points = { start: 300 };
+  assert.deepEqual(Play.plan(null, 100, N, SR, false, points), Play.plan(null, 100, N, SR, false));
+  assert.deepEqual(Play.plan({ s: 200, e: 600 }, 0, N, SR, true, points), Play.plan({ s: 200, e: 600 }, 0, N, SR, true));
+  assert.deepEqual(Play.plan(null, 100, N, SR, true, null), Play.plan(null, 100, N, SR, true));
+});
+
 test('the playhead moves with the time and stops at the end of the sound', () => {
   const p = Play.plan({ s: 200, e: 600 }, 0, N, SR, false);
   assert.equal(Play.position(p, 0, SR, N), 200);

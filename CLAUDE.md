@@ -48,7 +48,7 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   visar samma fönster, och ett hjälpfönster går aldrig vidare till en editor.
 - `tests/`: appens egna tester; `*.e2e.test.js` startar den riktiga appen under Playwright
   (`tests/helpers/app.js`).
-- `tools/shot.js`: skärmbilder av appen i Johns fönsterstorlek (1707 × 912). `tools/engine-load.js` och
+- `tools/shot.js`: skärmbilder av appen i Johns fönsterstorlek (sidan 1707 × 889). `tools/engine-load.js` och
   `tools/engine-prints.js`: hur tung Waves ljudmotor är, och om en ändring hörs (Waves `CLAUDE.md`).
 - **Ikonen** (John, 2026-11-23): K:et ur namnet, i Science Gothic Black, i editorernas tre färger
   uppifrån (Cut, Bloom, Wave, lästa ur temat), hoptryckt till 85 % av bredden och utan luft så att den
@@ -116,15 +116,24 @@ har bara det som är dess eget.
 - **Kortkommandon finns bara i editorns `src/keys.js`**, en tabell på `shared/keys.js` som `keydown`
   frågar med `Keys.action(tabell, ev)`. En ny genväg är en rad i tabellen och en rad i hjälpens
   tangentavsnitt (`<kbd>Ctrl</kbd>+<kbd>Z</kbd>`), annars är `tests/help.test.js` rött.
-- **Ett test ställer in fönstret med `sizePage`** (`tests/helpers/app.js`), som också kontrollerar storleken: `setContentSize` gav
-  1722 × 950 när testet bad om 1707 × 912.
+- **Ett test ställer in fönstret med `sizePage`** (`tests/helpers/app.js`), som också kontrollerar storleken och väntar tills sidan
+  ritats för den: utanför skärmen missar `useContentSize` och `setContentSize` med fönstrets kanter, så storleken nås med `setSize`
+  och uppmätt ram (också i `main.js` för testappens fönster). De vanliga storlekarna står i `tests/helpers/sizes.js`.
+- **Ett mindre fönster ritar sidorna mindre** (`main/fit.js`; John, 2026-12-06: "Ja, rita mindre"): zoomen är
+  `min(1, bredd / 1707, höjd / 889)`, sidan i Johns maximerade fönster, och aldrig större. Varje editorsida har alltså Johns yta
+  (på en halv procent när, `NEAR`: en zoom strax under 1 gör bara texten suddig), och layouten provas bara där. Chromium har en zoom
+  per ursprung, så hjälpfönstren (också `kajiba://app`) ritas i huvudfönstrets zoom, vilken storlek de själva än har; hjälpen får rulla.
+- **En canvas i skärmens pixlar rensas och fylls hel i sina egna pixlar** (`setTransform(1, 0, 0, 1, 0, 0)`, `clearRect(0, 0,
+  canvas.width, canvas.height)`, sedan skalan igen). Med zoom är dess CSS-storlek gånger skärmens skala sällan ett heltal, och en
+  rensning i CSS-px lämnar sista raden halvt kvar, så att en rörlig linje drar spår. `tests/canvas.e2e.test.js` hittar varje sådan själv.
 - **Ett exempel i hjälpen provas i appen klick för klick** innan det skrivs (2026-11-29: Composes exempel gick inte att bygga).
 - **En knapp som sparar eller tar bort gör `busy` till falskt först när listan är läst om**, annars gör ett andra Enter det en gång till.
 - **En meny som börjar med en ruta** får `data-focus="<rutans id>"`: rutan får fokus med texten markerad. Annars går Alt+bokstav till
-  första kommandot, som aldrig får vara en borttagning.
+  första kommandot, som aldrig får vara en borttagning. En meny som börjar med ett val (Waves Generate: Tone eller Game sound) får
+  `data-focus` på den intryckta knappen, och sidan flyttar det när valet ändras (`tests/menus.test.js`).
 - **Det en meny skriver i sina rutor när den öppnas skrivs när `open` ändras** (en `MutationObserver`), aldrig vid `toggle`, som kommer en
   uppgift senare: det man hunnit skriva skrevs över (Waves Preset-meny, 3 gånger av 150 i ett prov 2026-12-06).
-- **Ingen panel eller verktygskolumn får behöva rullas** i Johns fönster (1707 × 912; John,
+- **Ingen panel eller verktygskolumn får behöva rullas** i Johns fönster (sidan 1707 × 889; John,
   2026-11-17), varken på höjden eller i bredd, och sidhuvudet är en rad. `tests/panels.e2e.test.js`
   håller det med material, namn på 80 tecken och varje fällbar grupp öppen i tur och ordning.
 - **Efter varje etapp körs `uicheck` och `codecheck`** (John, 2026-11-16) innan etappen räknas som
@@ -148,6 +157,11 @@ har bara det som är dess eget.
   12 dollar, ungefär 1 200 minuter); en ny push på samma gren avbryter den förra körningen.
 - `npm run package` bygger `out/Kajiba/`, som Johns skrivbordsgenväg startar. Har han Kajiba
   öppen fallerar det med EPERM: be honom stänga appen, bygg ingen omväg.
+- **Grönt här och rött på GitHub:** kör testfilen med `KAJIBA_SLOW_FRAMES=150` (`tests/helpers/app.js`), som gör varje bild i sidan
+  så mycket senare. Ett test som läser sidan efter en ändring väntar på bilden (`now()`, eller två `requestAnimationFrame`), och ett
+  test förväntar sig det som händer i människotakt, inte det som bara Playwright hinner före en bild (2026-12-08: fyra sådana).
+  En jämn fördröjning döljer ett läge som GitHub hann rita mellan två steg (ångra ritat, gör om inte): stoppa då in en väntan på
+  bilden efter det första steget och kör med fördröjningen. Läs sidan genom en hjälp som väntar, aldrig med en bar `getAttribute`.
 - **Ett mätskript väntar på resultatet det mäter** (`waitForFunction` på det tillstånd som ska
   ändras) och skriver ut värdet före och efter. Två gånger 2026-11-22 läste mitt skript innan
   filtret kört, eller satte en kryssruta som en omritning sedan återställde, och siffrorna såg
@@ -160,7 +174,9 @@ har bara det som är dess eget.
   reservruta från början (`answerLeave`; `globalThis.__asked` räknar den, så ett test kan visa att
   den aldrig kom). Den som startar Electron på egen hand sätter `KAJIBA_QUIET=1`.
   2026-11-22 täckte tre agenters testkörningar hans skärm med fönster och riktiga dialogrutor.
-  `launch({ visible: true })` visar fönstret när man vill titta.
+  `launch({ visible: true })` visar fönstret när man vill titta. **Ett testfönster flyttas aldrig**, bara dess storlek ändras
+  (`setSize`): Windows lade ett som flyttades 37 px, fortfarande utanför skärmen, på (0, 0) hos John (2026-12-06). En sida kan
+  inte flytta sitt fönster (`content-bounds-updated` stoppas i `main.js`).
   **En testapp stängs med `app.close()`** (eller `close()` ur `launch`), också i ett mätskript: `app.process().kill()` och
   `process.kill(pid)` stänger bara den yttersta processen på Windows, och resten blir kvar (två gånger 2026-12-01 och 12-02).
 - **Prova i appen, inte i Chrome:** Claude in Chrome når inte en Electron-app. Playwright styr den

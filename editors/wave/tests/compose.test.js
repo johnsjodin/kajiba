@@ -33,6 +33,16 @@ test('the note under the pointer: one on a black key lies over its white neighbo
   assert.equal(Notes.hit(notes, 1000, [61, 60]), -1);
 });
 
+test('a key\'s own part of the lane begins after the black key that lies over it, where the line at the scale\'s key goes', () => {
+  const all = Lanes.keys(60, 71, 70), at = (key) => Lanes.ownX(all, all.findIndex((one) => one.key === key));
+  assert.deepEqual([60, 61, 62, 64, 65, 66, 67].map(at), [0, 7, 13, 23, 30, 37, 43]);
+  for (const [i, key] of all.entries()) {
+    const there = Lanes.keysAt(all, Lanes.ownX(all, i) + 0.5);
+    assert.equal(there[0], key.key, key.key + ' is on top there');
+    if (!key.black) assert.equal(there.length, 1, 'and a white one alone');
+  }
+});
+
 test('a drawn box takes every note it touches', () => {
   assert.deepEqual(Notes.within(NOTES, 400, 500, 60, 64), [0, 1]);
   assert.deepEqual(Notes.within(NOTES, 0, 9999, 67, 67), [2]);
@@ -129,7 +139,7 @@ function song() {
 }
 
 test('one starts at the first pattern of the song, on the first track', () => {
-  assert.deepEqual(Compose.settle(song()), { pattern: 6, track: 1, place: 0, tick: 0, key: 60, kit: false, other: 0, firstPad: 0, zone: 0, chosen: [], low: {}, automating: false, curves: {}, point: null, strip: null, effect: null });
+  assert.deepEqual(Compose.settle(song()), { pattern: 6, track: 1, place: 0, tick: 0, key: 60, kit: false, other: 0, firstPad: 0, pad: null, layer: 0, zone: 0, take: 0, chosen: [], low: {}, automating: false, curves: {}, point: null, strip: null, effect: null });
   assert.deepEqual([Compose.settle(Song.setOrder(song(), []))].map(({ pattern, place }) => [pattern, place]), [[2, null]]);
 });
 
@@ -195,11 +205,26 @@ test('the cursor is on a key in one kind of track and on a pad in the other, and
 test('the sound of a sampler one works on is one it has, and the first one on another track', () => {
   const Parts = require('../src/parts.js');
   let { song: s, id } = Song.addTrack(song(), 'sampler');
-  for (const sound of [1, 2, 3]) s = Parts.addZone(s, id, sound).song;
+  for (const sound of [1, 2, 3]) s = Parts.addZone(s, { track: id, layer: 0, zone: 0 }, sound).song;
   const zone = (at, change) => Compose.settle(s, at, change).zone;
   const at = Compose.settle(s, undefined, { track: id, zone: 2 });
   assert.deepEqual([at.zone, zone(at, { tick: 5 }), zone(at, { zone: 9 }), zone(at, { track: 1 }), zone(undefined, { track: id })], [2, 2, 2, 0, 0]);
-  assert.equal(Compose.settle(Parts.removeZone(s, id, 2), at).zone, 1);
+  assert.equal(Compose.settle(Parts.removeZone(s, at), at).zone, 1);
+});
+
+test('the layer of a sampler one works on is one it has, and on another track the one a note plays as it is drawn', () => {
+  const Parts = require('../src/parts.js');
+  let { song: s, id } = Song.addTrack(song(), 'sampler');
+  s = Parts.addZone(s, { track: id, layer: 0, zone: 0 }, 1).song;
+  for (const layer of [0, 1]) s = Parts.addLayer(s, { track: id, layer }).song; // 0 to 50 %, 50 to 75 % and 75 to 100 %
+  s = Parts.addZone(s, { track: id, layer: 2, zone: 0 }, 2).song;
+  const where = (at, change) => { const { layer, zone } = Compose.settle(s, at, change); return [layer, zone]; };
+  const first = Compose.settle(s, undefined, { track: id });
+  assert.deepEqual([first.layer, first.zone], [2, 0], 'a usual note is 80 % strong');
+  const at = Compose.settle(s, first, { zone: 1 });
+  assert.deepEqual([where(at, { tick: 5 }), where(at, { layer: 0 }), where(at, { layer: 9 }), where(at, { layer: 1, zone: 0 }), where(at, { track: 1 })], [[2, 1], [0, 0], [2, 1], [1, 0], [0, 0]]);
+  const gone = Compose.settle(Parts.removeLayer(s, at).song, at);
+  assert.deepEqual([gone.layer, gone.zone], [1, 0], 'its layer is gone, and the one below has only one sound');
 });
 
 test('the keys begin with the first drum of a kit that is chosen, and never with one it does not have', () => {

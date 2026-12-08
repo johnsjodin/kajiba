@@ -499,7 +499,7 @@
     findSounds, soundBounds, trimSilence, insertSilence, mute,
     toMono, toStereo, swapChannels, fitChannels,
     seamlessLoop, lowpass, highpass, crush, echoTail, echo, reverb,
-    mixIn, conform, spliceWithTail, pieceNames, inRange, generate,
+    mixIn, conform, conformedLength, spliceWithTail, pieceNames, inRange, generate,
   };
   root.FX = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -31,7 +31,7 @@ test('every track colour can be told from what it lies on, also in the weakest n
     assert.ok(colour, '--track-' + i);
     assert.ok(ratio(colour, vars.panel) >= 3 && ratio(colour, vars.select || '#1c332e') >= 3, '--track-' + i);
     assert.ok(ratio(vars['on-track'], colour) >= 7, 'text on --track-' + i + ': ' + ratio(vars['on-track'], colour));
-    for (const ground of ['stage', 'grid-black']) {
+    for (const ground of ['stage', 'grid-black', 'grid-in']) {
       const r = ratio(over(colour, vars[ground], weak), vars[ground]);
       assert.ok(r >= 3, `the weakest note in --track-${i} on --${ground}: ${r.toFixed(2)}`);
     }
@@ -65,6 +65,28 @@ test('a chosen row that is pointed at is still a chosen one, and its text reads'
 test('the letters on the keys read at 7:1', () => {
   assert.ok(ratio(vars['on-key-white'], vars['key-white']) >= 7);
   assert.ok(ratio(vars['on-key-black'], vars['key-black']) >= 7);
+});
+
+// Kajiba's docs/wave-scale.md: the keys outside the song's scale are toned down, toward each other's grey (grid.js drawKeys).
+test('with a scale, the keys outside it are toned down and still read, and the line at its key is clearer than an octave\'s', () => {
+  const white = vars['key-white-out'], black = vars['key-black-out'];
+  assert.ok(ratio(vars['on-key-white-out'], white) >= 7, 'the letters on a white key outside it');
+  assert.ok(ratio(vars['on-key-black'], black) >= 7, 'on a black one');
+  assert.ok(lum(white) < lum(vars['key-white']) && ratio(white, vars['key-white']) >= 1.5, 'a white key outside it is darker, and seen to be');
+  assert.ok(lum(black) > lum(vars['key-black']) && ratio(black, vars['key-black']) >= 1.5, 'a black one lighter');
+  assert.ok(ratio(white, black) >= 3, 'and white and black keys are still told apart');
+  for (const ground of ['stage', 'grid-black', 'grid-in']) assert.ok(ratio(vars['grid-root'], vars[ground]) >= 3, 'the key\'s line on --' + ground);
+  assert.ok(ratio(vars['grid-root'], vars.stage) > ratio(vars['grid-octave'], vars.stage));
+});
+
+// UX review 2026-12-06-7, M2: with the stage as the columns of a scale they were 1.04:1 from those outside it, and the scale was not
+// seen in the grid. John chose level C of docs/mockups/grid-levels.html (2026-12-06).
+test('with a scale, its columns are seen apart from the others, and the lines across them are still seen', () => {
+  const inside = vars['grid-in'], row = vars['grid-row-in'];
+  assert.ok(lum(inside) > lum(vars.stage) && ratio(inside, vars['grid-black']) >= 1.12, 'the scale\'s columns: ' + ratio(inside, vars['grid-black']).toFixed(3));
+  assert.ok(lum(row) > lum(inside) && ratio(row, inside) >= ratio(vars['grid-row'], vars.stage), 'a line between rows on them, as clear as one on the stage');
+  assert.ok(lum(vars['grid-beat']) > lum(row) && lum(vars['grid-bar']) > lum(vars['grid-beat']), 'a beat\'s line is still lighter than a row\'s, and a bar\'s than a beat\'s');
+  assert.ok(ratio(vars['grid-octave'], inside) > 1.05, 'the line at each C');
 });
 
 test('a box in Compose takes just what the engine does', () => {

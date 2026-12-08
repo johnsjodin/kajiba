@@ -9,8 +9,8 @@
   const { NAMES: WAVES } = need('EngineWaves', './waves.js');
   const { DEFAULTS: SYNTH, MAX_UNISON } = need('EngineSynth', './synth.js');
   const EngineRecorded = need('EngineRecorded', './recorded.js');
-  const { DEFAULTS: SAMPLER, ZONE } = need('EngineSampler', './sampler.js');
-  const { DEFAULTS: DRUMS, PAD } = need('EngineDrums', './drums.js');
+  const { DEFAULTS: SAMPLER, ZONE, TAKE, CLIP_TAKE, layersOf, withLayers, takesIn } = need('EngineSampler', './sampler.js');
+  const { DEFAULTS: DRUMS, PAD, padLayersOf, padWithLayers } = need('EngineDrums', './drums.js');
   const { DEFAULTS: FORMANT, VOWELS } = need('EngineFormant', './formant.js');
   const { DEFAULTS: LFO, SHAPES, REACH } = need('EngineLfo', './lfo.js');
   const { DEFAULTS: EFFECTS } = need('EngineEffects', './effects.js');
@@ -20,7 +20,7 @@
   // audio thread). An effect can hold four megabytes. `sounds` is how many samples the recorded
   // sounds of a song may hold in all, made ready to be played (recorded.js): 600 MB. `curves` and `points`
   // are of automation, in one song, and `curveRows` how many parts of curves a score may have.
-  const MOST = { tracks: 32, effects: 8, allEffects: 96, order: 1000, rows: 200000, repeat: 64, samples: 268435456, looked: 400000, together: 32, id: 1e9, zones: 128, allZones: 512, pads: 64, allPads: 512, sounds: 150000000, curves: 256, points: 20000, curveRows: 200000 };
+  const MOST = { tracks: 32, effects: 8, allEffects: 96, order: 1000, rows: 200000, repeat: 64, samples: 268435456, looked: 400000, together: 32, id: 1e9, zones: 512, allZones: 2048, layers: 128, takes: 16, pads: 64, allPads: 512, sounds: 150000000, curves: 256, points: 20000, curveRows: 200000 };
   // Anything smaller than this is 0: it cannot be heard, and numbers far below it make the processor slow.
   const INAUDIBLE = 1e-6;
 
@@ -107,6 +107,7 @@
   const TOO_MANY = {
     pads: 'A song can have ' + MOST.allPads + ' drums in all.',
     zones: 'A song can have ' + MOST.allZones + ' sampler sounds in all.',
+    clips: 'A song can have ' + MOST.allZones + ' drum sounds in all.',
   };
 
   const NO_ROOM = 'The recorded sounds in the song are too long to be played together: at most about 14 minutes in stereo, or 28 in mono.';
@@ -128,28 +129,72 @@
     return thing;
   }
 
-  function sampler(data) {
-    const zones = listOf(own(data, 'zones'));
-    if (zones.length > MOST.zones) throw new Error('A sampler can have ' + MOST.zones + ' zones.');
+  // A zone's or a clip's other takes (sampler.js), when it has any: each a sound and its places, and for a zone its tune, level
+  // and loop.
+  function withTakes(part, given, usual, ranges) {
+    const takes = listOf(own(given, 'takes'));
+    if (takes.length > MOST.takes) throw new Error('A sound can have ' + (MOST.takes + 1) + ' takes.'); // (its own and MOST.takes more)
+    if (!takes.length) return part;
     return {
-      ...group(data, SAMPLER, RANGES.sampler),
-      zones: zones.map((given) => {
-        const zone = whole(group(given, ZONE, RANGES.zone), ['sound', 'low', 'high', 'root', 'start', 'end']);
-        whole(zone.loop, ['start', 'end', 'fade']);
-        return zone;
+      ...part,
+      takes: takes.map((given) => {
+        const take = whole(group(given, usual, ranges), ['sound', 'start', 'end']);
+        if (take.loop) whole(take.loop, ['start', 'end', 'fade']);
+        return take;
       }),
     };
   }
+  const ZONE_TAKE = { sound: RANGES.zone.sound, tune: RANGES.zone.tune, level: RANGES.zone.level, start: PLACE, end: PLACE, loop: RANGES.zone.loop };
 
+  function zoneOf(given) {
+    const zone = whole(group(given, ZONE, RANGES.zone), ['sound', 'low', 'high', 'root', 'start', 'end']);
+    whole(zone.loop, ['start', 'end', 'fade']);
+    return withTakes(zone, given, TAKE, ZONE_TAKE);
+  }
+
+  // Layers of strength (sampler.js, drums.js) in `data`, or the one that `one` gives when it has none: in order, each up to a
+  // higher strength than the one before, and the last up to 1. `part(layer)` checks what a layer has.
+  function layersIn(data, what, one, part) {
+    const given = own(data, 'layers'), layers = Array.isArray(given) && given.length ? given : [one];
+    if (layers.length > MOST.layers) throw new Error('A ' + what + ' can have ' + MOST.layers + ' layers.');
+    let below = -1;
+    return layers.map((layer, i) => {
+      const last = i === layers.length - 1, to = last ? 1 : own(layer, 'to'), made = part(layer);
+      if (!last && !(typeof to === 'number' && to >= 0 && to > below && to < 1)) throw new Error('The song has a ' + what + ' whose layers are out of order.');
+      below = to;
+      return { to, ...made };
+    });
+  }
+
+  // Its zones, or its layers of them. One layer is its zones. Each take is a sound too, and counts as a zone.
+  function sampler(data) {
+    let count = 0;
+    const made = layersIn(data, 'sampler', { zones: own(data, 'zones') }, (layer) => {
+      const zones = listOf(own(layer, 'zones'));
+      if ((count += zones.length) > MOST.zones) throw new Error('A sampler can have ' + MOST.zones + ' zones.');
+      const read = zones.map(zoneOf);
+      if ((count += read.reduce((sum, zone) => sum + takesIn(zone) - 1, 0)) > MOST.zones) throw new Error('A sampler can have ' + MOST.zones + ' zones and takes.');
+      return { zones: read };
+    });
+    return withLayers(group(data, SAMPLER, RANGES.sampler), made);
+  }
+
+  // Each pad's clip, or its layers of clips. One layer is its clip. The kit's sounds are the clips of all its pads.
   function drums(data) {
     const pads = listOf(own(data, 'pads')), ids = new Set();
     if (pads.length > MOST.pads) throw new Error('A drum kit can have ' + MOST.pads + ' drums.');
+    let count = 0;
+    const clipOf = (layer) => {
+      if (++count > MOST.zones) throw new Error('A drum kit can have ' + MOST.zones + ' sounds.');
+      const given = own(layer, 'clip'), clip = withTakes(whole(group(given, PAD.clip, RANGES.pad.clip), ['sound', 'start', 'end']), given, CLIP_TAKE, RANGES.pad.clip);
+      if ((count += takesIn(clip) - 1) > MOST.zones) throw new Error('A drum kit can have ' + MOST.zones + ' sounds and takes.');
+      return { clip };
+    };
     return {
       ...group(data, DRUMS, RANGES.drums),
       pads: pads.map((given) => {
         const id = idOf(given, ids, 'pads'), pad = whole(group(given, PAD, RANGES.pad), ['choke']);
-        whole(pad.clip, ['sound', 'start', 'end']);
-        return { id, ...pad };
+        return { id, ...padWithLayers(pad, layersIn(given, 'drum', { clip: own(given, 'clip') }, clipOf)) };
       }),
     };
   }
@@ -189,13 +234,21 @@
     };
   }
 
+  // How many of its parts it has that count towards the song's most: zones in all a sampler's layers, drums, and the clips in
+  // all their layers, each with its takes. [[what, the most in a song, how many it has]]
+  const PARTS = {
+    sampler: [['zones', MOST.allZones, (made) => layersOf(made).reduce((sum, { zones }) => zones.reduce((all, zone) => all + takesIn(zone), sum), 0)]],
+    drums: [['pads', MOST.allPads, (made) => made.pads.length], ['clips', MOST.allZones, (made) => made.pads.reduce((sum, pad) => padLayersOf(pad).reduce((all, { clip }) => all + takesIn(clip), sum), 0)]],
+  };
+
   function trackOf(data, ids, count) {
     const id = idOf(data, ids, 'tracks'), kind = own(data, 'kind'), instrument = own(data, 'instrument');
     if (typeof kind !== 'string' || !Object.hasOwn(INSTRUMENTS, kind)) throw new Error('no such instrument: ' + kind);
-    const what = { sampler: 'zones', drums: 'pads' }[kind];
-    if (what) {
-      count[what] += listOf(own(own(instrument, kind), what)).length;
-      if (count[what] > { zones: MOST.allZones, pads: MOST.allPads }[what]) throw new Error(TOO_MANY[what]);
+    // Each instrument has at most so many of them, so it is checked before it is counted.
+    const made = INSTRUMENTS[kind](own(instrument, kind));
+    for (const [what, most, size] of Object.hasOwn(PARTS, kind) ? PARTS[kind] : []) {
+      count[what] += size(made);
+      if (count[what] > most) throw new Error(TOO_MANY[what]);
     }
     const out = strip(data, count);
     out.mix.solo = own(own(data, 'mix'), 'solo') === true;
@@ -203,7 +256,7 @@
       id, kind, ...out,
       sends: group(own(data, 'sends'), { reverb: 0, delay: 0 }, RANGES.sends),
       instrument: {
-        [kind]: INSTRUMENTS[kind](own(instrument, kind)),
+        [kind]: made,
         formant: group(own(instrument, 'formant'), FORMANT, RANGES.formant),
         lfo: lfo(own(instrument, 'lfo')),
       },
@@ -214,7 +267,7 @@
   // range. Throws a sentence when there is too much of something, or it names what there is not. (A song's file may have
   // more tracks than are played: `most`.)
   function soundOf(song, most = MOST.tracks) {
-    const tracks = listOf(own(song, 'tracks')), ids = new Set(), count = { effects: 0, zones: 0, pads: 0 };
+    const tracks = listOf(own(song, 'tracks')), ids = new Set(), count = { effects: 0, zones: 0, pads: 0, clips: 0 };
     if (tracks.length > most) throw new Error('The song has more than ' + most + ' tracks.');
     const seed = own(song, 'seed'), returns = own(song, 'returns'), master = own(song, 'master');
     const limiter = own(master, 'limiter');

@@ -1,7 +1,7 @@
 // Compose's boxes: what they say about the song, and what typing in them does to it. A name follows as one
 // types. A number is used when Enter is pressed or the box is left, and at each step with Up and Down (or its arrows): what
 // one types on the way to 165 is not a tempo. Either way it is one undo step.
-/* global WaveApp, WavePacking, WaveSong, WaveLanes, EngineScore */
+/* global WaveApp, WavePacking, WaveSong, WaveLanes, WaveScale, EngineScore */
 (function () {
   'use strict';
 
@@ -153,6 +153,29 @@
     changeSong('Colour', (s) => WaveSong.changeTrack(s, at().track, () => ({ colour: Number($('track-colour').value) })));
   });
 
+  // The song's key and scale (Kajiba's docs/wave-scale.md): the keys out of the scale are only toned down (John, 2026-12-06:
+  // "Bara tonas ned"). The arrows through a closed list are one undo step, as in Sound's Shape.
+  const scaleLists = [['song-key', 'Key', WaveScale.NAMES.map((name, key) => [String(key), name]), (s, value) => ({ ...s, key: Number(value) }), () => String(song().key)],
+    ['song-scale', 'Scale', WaveScale.SCALES.map(({ id, name }) => [id, name]), (s, value) => ({ ...s, scale: value }), () => song().scale]];
+  for (const [id, label, options, change, read] of scaleLists) {
+    const list = $(id);
+    for (const [value, name] of options) list.add(new Option(name, value));
+    list.addEventListener('change', () => {
+      tryChange(label, (s) => change(s, list.value));
+      App.keepSoon();
+    });
+    // Also while it has the keyboard: a list has nothing half typed, as a number box has, and Ctrl+Z there goes to the song
+    // (UX review 2026-12-06-7, M1: after Ctrl+Z the list showed the old scale, and the next arrow went on from it).
+    shows.push(() => { if (list.value !== read()) list.value = read(); });
+  }
+  // The scale in words, also outside the menu (UX review 2026-12-06-7, L2).
+  const scaleLabel = $('song-scale').closest('label'), SCALE_TITLE = scaleLabel.title, KEYBOARD_TITLE = $('keyboard').title;
+  shows.push(() => {
+    const s = song(), name = WaveScale.said(s);
+    titled(scaleLabel, SCALE_TITLE + (name ? '. Now ' + name + ': ' + WaveScale.notesOf(s) : ''));
+    titled($('keyboard'), KEYBOARD_TITLE + WaveScale.toned(s));
+  });
+
   const placeOf = () => song().tracks.indexOf(track());
   for (const [id, by] of [['btn-track-left', -1], ['btn-track-right', 1]]) {
     $(id).addEventListener('click', () => changeSong('Move track', (s) => WaveSong.moveTrack(s, at().track, placeOf() + by)));
@@ -160,8 +183,10 @@
 
   // Removes something, and says what. It can be undone.
   function remove(label, what, fn) {
-    const { name, packed } = what(), from = packed ? ', and the ' + WavePacking.madeFrom(song(), what()) + ' it was made from' : '';
-    if (changeSong(label, fn)) setStatus('Deleted ' + name + from + '. Undo brings ' + (from ? 'them' : 'it') + ' back (Ctrl+Z)');
+    const { name, packed } = what(), before = song(), from = packed ? ', and the ' + WavePacking.madeFrom(before, what()) + ' it was made from' : '';
+    if (!changeSong(label, fn)) return;
+    const taken = WaveSong.loopTaken(before, song());
+    setStatus('Deleted ' + name + from + '. Undo brings ' + (from ? 'them' : 'it') + ' back (Ctrl+Z)' + (taken && '. ' + taken));
   }
   // From the menus, the lists' heads and Delete in the lists. The last one stays.
   const deleteTrack = () => { if (song().tracks.length > 1) remove('Delete track', track, (s) => WaveSong.removeTrack(s, at().track)); };
@@ -191,7 +216,7 @@
     const { tracks, patterns, order } = song(), here = placeOf();
     showNewNote();
     for (const show of shows) show();
-    if (document.activeElement !== $('track-colour')) $('track-colour').value = String(track().colour);
+    if ($('track-colour').value !== String(track().colour)) $('track-colour').value = String(track().colour); // as Key and Scale
     const set = (id, on) => { $(id).disabled = !on || state.busy; };
     set('btn-track-left', here > 0);
     set('btn-track-right', here < tracks.length - 1);
@@ -205,6 +230,12 @@
     set('btn-order-remove', at().place !== null);
     set('btn-order-earlier', at().place > 0);
     set('btn-order-later', at().place !== null && at().place < order.length - 1);
+    // Pressed when the chosen place is the one the song goes round from: a click then takes it away (docs/wave-loop.md).
+    const loops = at().place !== null && at().place === song().loopFrom;
+    set('btn-order-loop', at().place !== null);
+    $('btn-order-loop').setAttribute('aria-pressed', String(loops)); // a lone toggle, a Tab stop either way (App.press is for a row of choices)
+    titled($('btn-order-loop'), loops ? 'The song goes round from the chosen place: after its last place it plays again from here, as a game plays it. Click to play it straight through'
+      : 'Make the song go round from the chosen place, as a game plays it: what comes before is an intro, played once. Render with Loop then makes a sound with loop points');
     set('btn-record', true);
     $('btn-record').setAttribute('aria-pressed', String(App.isRecording()));
   }

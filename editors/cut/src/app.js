@@ -597,8 +597,11 @@
       thumbs.width = Math.round(w * dpr);
       thumbs.height = Math.round(h * dpr);
     }
+    // All of it, in its own pixels: w and h are whole CSS pixels, and the canvas can end in a part of one (in a smaller
+    // window Kajiba draws its pages smaller), which was otherwise left half cleared (2026-12-06).
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, thumbs.width, thumbs.height);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, w, h);
     const n = total();
     if (!n || !w || !h) return;
     const { width, height } = size();

@@ -9,6 +9,7 @@
   const { get } = need('WaveKnobs', './knobs.js');
   const { soundOf } = need('EngineSong', './engine/song.js');
   const { targetOf } = need('EngineAutomation', './engine/automation.js');
+  const { TAKE } = need('EngineSampler', './engine/sampler.js');
   const { EFFECTS } = need('WaveEffects', './effects.js');
 
   const envelope = (of, what) => ({
@@ -114,7 +115,7 @@
     synth: { 'oscillators.0.on': ['Osc 1', 'Whether this oscillator is heard'], 'oscillators.1.on': ['Osc 2', 'Whether this oscillator is heard'] },
     sampler: { whole: ['Play to the end', 'Each note plays its whole sound once, however short the note is. Then Loop is not used'] },
     zone: { 'loop.on': ['Loop', 'The part between the loop\'s two lines is played again and again while the key is held'], reverse: ['Reverse', 'Plays it backwards'] },
-    pad: { 'clip.reverse': ['Reverse', 'Plays it backwards'] },
+    clip: { 'clip.reverse': ['Reverse', 'Plays it backwards'] },
     track: {
       'instrument.lfo.sync': ['Sync to tempo', 'The LFO goes by the song\'s beats, and not by seconds'],
       'instrument.lfo.restart': ['Start with each note', 'The LFO starts anew with each note, and does not go on with the song'],
@@ -138,6 +139,7 @@
     synth: { 'oscillators.0': 'Osc 1', 'oscillators.1': 'Osc 2', '': 'Oscillators' },
     sampler: { '': 'Envelopes' },
     zone: { '': 'Source' },
+    clip: { '': 'Source' },
     pad: {
       source: 'Source', clip: 'Source', 'synth.tone': 'Body', 'synth.body': 'Body', 'synth.click': 'Click', synth: 'Noise and metal', filter: 'Filter', drive: 'Drive', envelope: 'Volume envelope', tune: 'Pitch', drop: 'Pitch', '': 'Output',
     },
@@ -159,16 +161,34 @@
   const elementOf = (group, id) => ['set', group === 'synth' ? 'voice' : group, ...wayOf(id)].join('-');
 
   // Where a group starts in a track (a list of keys), or null when that is not there (any more). `pad` is a pad's
-  // id and `zone` a zone's place.
-  function baseOf(track, group, { pad = null, zone = 0 } = {}) {
+  // id, and `layer` and `zone` the places of a layer, a sampler's or the pad's, and of a zone in it (parts.js). The group 'clip' is
+  // what has the pad's recorded sound in that layer: the pad itself when it has one layer.
+  function baseOf(track, group, { pad = null, layer = 0, zone = 0 } = {}) {
     const { instrument, kind } = track;
     if (group === 'track') return [];
-    if (group === 'pad') {
+    if (group === 'pad' || group === 'clip') {
       const place = kind === 'drums' ? instrument.drums.pads.findIndex((one) => one.id === pad) : -1;
-      return place < 0 ? null : ['instrument', 'drums', 'pads', place];
+      if (place < 0) return null;
+      const base = ['instrument', 'drums', 'pads', place], { layers } = instrument.drums.pads[place];
+      if (group === 'pad') return base;
+      if (layers) return layers[layer] ? [...base, 'layers', layer] : null;
+      return layer === 0 ? base : null;
     }
-    if (group === 'zone') return kind === 'sampler' && instrument.sampler.zones[zone] ? ['instrument', 'sampler', 'zones', zone] : null;
+    if (group === 'zone') {
+      const { layers, zones } = kind === 'sampler' ? instrument.sampler : {};
+      if (layers) return layers[layer] && layers[layer].zones[zone] ? ['instrument', 'sampler', 'layers', layer, 'zones', zone] : null;
+      return zones && layer === 0 && zones[zone] ? ['instrument', 'sampler', 'zones', zone] : null;
+    }
     return kind === 'drums' || (['synth', 'sampler'].includes(group) && kind !== group) ? null : ['instrument', kind];
+  }
+
+  // The way to a control's value in a track, or null when it is not there (any more). A zone's chosen take (`take`, 1 and up;
+  // engine/sampler.js) has its own loop, level and tune, and those of the zone's controls are in it. (A drum's take has only a sound
+  // and its places, and none of its controls.)
+  function wayIn(track, group, where, id) {
+    const base = baseOf(track, group, where), way = wayOf(id), take = where.take || 0;
+    if (!base || !take || group !== 'zone' || !(way[0] in TAKE)) return base && [...base, ...way];
+    return get(track, [...base, 'takes', take - 1]) ? [...base, 'takes', take - 1, ...way] : null;
   }
 
   // What a control has in something new, to go back to.
@@ -243,6 +263,8 @@
     'pad-sound': 'Sound', 'zone-sound': 'Sound', 'pad-edit': 'Edit sound', 'zone-edit': 'Edit sound', 'pad-copy': 'Duplicate', 'zone-copy': 'Duplicate', 'pad-seen': 'Looks right', 'zone-seen': 'Looks right',
     'pad-start': 'Start', 'pad-end': 'End', 'zone-start': 'Start', 'zone-end': 'End', 'zone-loopStart': 'Loop from', 'zone-loopEnd': 'Loop to',
     'zone-add': 'Add sound', 'zone-remove': 'Remove from the sampler', 'zone-root': 'Root', 'zone-low': 'From', 'zone-high': 'to', 'zone-fade': 'Crossfade',
+    'layer-add': 'Add layer', 'layer-remove': 'Delete layer', 'layer-to': 'Up to',
+    ...Object.fromEntries(['pad', 'zone'].flatMap((kind) => [['back', 'Previous take'], ['next', 'Next take'], ['add', 'Add take'], ['remove', 'Delete take']].map(([id, name]) => [kind + '-take-' + id, name]))),
   };
 
   // Every one of them, as [its element, its name].
@@ -252,7 +274,7 @@
     ...Object.entries(MOVES).map(([what, [name]]) => [elementOf('track', 'instrument.lfo.moves.' + what), name]),
   ];
 
-  const api = { CONTROLS, STRIP, CHOICES, SWITCHES, MOVES, everyElement, curveId, controlOfCurve, automatable, effectName, wayOf, fullName, controlOf, elementOf, baseOf, usualOf };
+  const api = { CONTROLS, STRIP, CHOICES, SWITCHES, MOVES, everyElement, curveId, controlOfCurve, automatable, effectName, wayOf, fullName, controlOf, elementOf, baseOf, wayIn, usualOf };
   root.WaveControls = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

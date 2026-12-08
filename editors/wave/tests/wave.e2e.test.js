@@ -4,6 +4,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { launch, sizePage, answerDialogs } = require('../../../tests/helpers/app.js');
+const { EVERY } = require('../../../tests/helpers/sizes.js');
 
 const SR = 44100;
 const N = SR * 4; // four seconds
@@ -482,8 +483,12 @@ test('Wave: shortcuts and the view in the real app', async (t) => {
 
   // Each value under the wave has room from the start for the longest it can say, so that a selection, the cursor or a
   // loudness being measured moves nothing in the line, and never the wave under the pointer (UX review 2026-12-06-4, M2:
-  // in 1366 to 1536 px a selection put the line on two rows, and the wave shrank by 25 px in the middle of a drag).
-  await t.test('nothing in the readout moves, and the wave keeps its size, whatever the readout says, in the usual window sizes', async () => {
+  // in 1366 to 1536 px a selection put the line on two rows, and the wave shrank by 25 px in the middle of a drag). Since a
+  // smaller window draws the page smaller (Kajiba's main/fit.js), the usual sizes all give the page John's room: they show
+  // that the zoom keeps it so, and the larger window that more room moves nothing either.
+  // One row, as it is with no sound: the row Loop put it on two in John's window, and the wave shrank by 25 px when the
+  // first sound was opened (UX review 2026-12-07-2, M1).
+  await t.test('the readout is one row, nothing in it moves, and the wave keeps its size, whatever it says, in the usual window sizes', async () => {
     const n = 70 * SR;
     await page.evaluate((n) => { const a = Float32Array.from({ length: n }, (_, i) => 0.3 * Math.sin(i / 9)); window.AudioEditor.setDoc([a, a.slice()], 44100, 'seventy.wav'); }, n);
     await page.waitForFunction(() => /LUFS$/.test(document.getElementById('ro-loudness').textContent));
@@ -496,10 +501,12 @@ test('Wave: shortcuts and the view in the real app', async (t) => {
       if (loudness !== null) document.getElementById('ro-loudness').textContent = loudness;
       return [...document.querySelectorAll('#readout dd')].map((dd) => dd.textContent).join(' | ');
     }, what);
-    for (const [w, h] of [[1366, 768], [1440, 900], [1536, 864], [1707, 912]]) {
+    for (const [w, h] of EVERY) {
       await sizePage(app, page, w, h);
       await says([0, 0, null, null]);
       const before = await where();
+      const tops = await page.evaluate(() => [...new Set([...document.querySelectorAll('#readout > *')].map((el) => Math.round(el.getBoundingClientRect().top)))]);
+      assert.equal(tops.length, 1, w + ' x ' + h + ': the readout is on ' + tops.length + ' rows');
       for (const what of [[1, n, null, null], [n - SR, n, null, null], [0, 0, n, null], ...['measuring...', 'not measured', 'silent', '-70.0 LUFS', '-'].map((text) => [0, 0, null, text])]) {
         const said = await says(what);
         assert.deepEqual(await where(), before, w + ' x ' + h + ': ' + said);

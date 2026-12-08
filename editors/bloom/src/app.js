@@ -350,8 +350,11 @@
       view.width = pw;
       view.height = ph;
     }
+    // All of it, in its own pixels: w and h are whole CSS pixels, and the canvas can end in a part of one (in a smaller
+    // window Kajiba draws its pages smaller), which was otherwise left half cleared (2026-12-06).
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, view.width, view.height);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.clearRect(0, 0, w, h);
     $('ro-zoom').textContent = state.doc ? Math.round(state.view.zoom * 100) + '%' : '-';
     if (!state.doc) return;
 
@@ -2095,8 +2098,9 @@
       el.height = Math.round(h * dpr);
     }
     const c = el.getContext('2d');
+    c.setTransform(1, 0, 0, 1, 0, 0); // all of it, in its own pixels (renderView)
+    c.clearRect(0, 0, el.width, el.height);
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
-    c.clearRect(0, 0, w, h);
     const iw = w - 2 * CURVE_PAD;
     const ih = h - 2 * CURVE_PAD;
     const sx = (x) => CURVE_PAD + (x / 255) * iw;

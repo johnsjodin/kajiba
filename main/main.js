@@ -4,8 +4,9 @@
 'use strict';
 const path = require('path');
 const { pathToFileURL } = require('url');
-const { app, BrowserWindow, Menu, dialog, ipcMain, net, protocol, session, shell } = require('electron');
-const { START, fileFor, isAppAddress, helpOf } = require('./paths.js');
+const { app, BrowserWindow, Menu, dialog, ipcMain, net, protocol, screen, session, shell } = require('electron');
+const { START, fileFor, isAppAddress, helpOf, helpAddress } = require('./paths.js');
+const { ROOM, zoomFor, helpBounds } = require('./fit.js');
 const Ipc = require('./ipc.js');
 
 const ROOT = path.join(__dirname, '..');
@@ -58,42 +59,51 @@ const permitted = (permission, url) => ALLOWED_PERMISSIONS.has(permission) && is
 // one already open instead of opening another (UX review 2026-11-22).
 const helpWindows = new Map();
 
+// A help page is shown from an origin of its own (paths.js), so that it is drawn at its own zoom, 1, and may scroll, and not at
+// the main window's (UX review 2026-12-06-5, M3), and with no bridge to the main process, which it does not need. Its window fits
+// the screen of the window it was opened from (fit.js, L4).
+const HELP_PREFERENCES = { contextIsolation: true, nodeIntegration: false, sandbox: true };
+
+function openHelp(help, opener) {
+  const open = helpWindows.get(help);
+  if (open && !open.isDestroyed()) {
+    if (open.isMinimized()) open.restore();
+    if (!QUIET) open.focus(); // a test app never takes the focus
+    return;
+  }
+  const from = BrowserWindow.fromWebContents(opener);
+  const { workArea } = from ? screen.getDisplayMatching(from.getBounds()) : screen.getPrimaryDisplay();
+  const win = new BrowserWindow({
+    ...helpBounds(workArea), backgroundColor: BACKGROUND, icon: ICON, autoHideMenuBar: true, webPreferences: HELP_PREFERENCES,
+    ...(QUIET ? { ...OUT_OF_SIGHT, show: false, focusable: false } : {}),
+  });
+  helpWindows.set(help, win);
+  win.on('closed', () => { if (helpWindows.get(help) === win) helpWindows.delete(help); });
+  win.loadURL(helpAddress(help));
+}
+
 function guard(contents) {
   // A test app is never heard on John's computer either, whatever a test plays.
   if (QUIET) contents.setAudioMuted(true);
+  // A page never moves or sizes its own window (window.moveTo, resizeTo). A test app's would come onto John's screen: Windows put
+  // one asked to move a little, off the screen still, at 0, 0 (2026-12-06). And the size sets the page's zoom (fit.js).
+  contents.on('content-bounds-updated', (ev) => ev.preventDefault());
   // A link out of the app opens in the default browser; inside, only the app's
   // own pages. A help window stays help: going on from it to an editor would
-  // make a second, empty editor in front of the one with the work.
+  // make a second, empty editor in front of the one with the work. A link in it
+  // to another editor's help opens that one's window.
   contents.on('will-navigate', (ev, url) => {
-    const help = helpOf(contents.getURL());
-    if (isAppAddress(url) && (!help || helpOf(url) === help)) return;
+    const help = helpOf(contents.getURL()), to = helpOf(url);
+    if (help ? to === help && !isAppAddress(url) : isAppAddress(url)) return;
     ev.preventDefault();
-    if (/^https?:\/\//.test(url)) shell.openExternal(url);
+    if (to) openHelp(to, contents);
+    else if (/^https?:\/\//.test(url)) shell.openExternal(url);
   });
-  contents.on('did-create-window', (win, { url }) => {
-    const help = helpOf(url);
-    if (!help) return;
-    helpWindows.set(help, win);
-    win.on('closed', () => { if (helpWindows.get(help) === win) helpWindows.delete(help); });
-  });
-  // The help pages open in a window of their own, like the new tab they had in the browser.
+  // The help pages open in a window of their own, like the new tab they had in the browser; nothing else does.
   contents.setWindowOpenHandler(({ url }) => {
-    const open = helpWindows.get(helpOf(url));
-    if (open && !open.isDestroyed()) {
-      if (open.isMinimized()) open.restore();
-      if (!QUIET) open.focus(); // a test app never takes the focus
-      return { action: 'deny' };
-    }
-    if (isAppAddress(url)) {
-      return {
-        action: 'allow',
-        overrideBrowserWindowOptions: {
-          width: 1100, height: 900, backgroundColor: BACKGROUND, icon: ICON, autoHideMenuBar: true, webPreferences,
-          ...(QUIET ? { ...OUT_OF_SIGHT, show: false, focusable: false } : {}),
-        },
-      };
-    }
-    if (/^https?:\/\//.test(url)) shell.openExternal(url);
+    const help = helpOf(url);
+    if (help) openHelp(help, contents);
+    else if (/^https?:\/\//.test(url)) shell.openExternal(url);
     return { action: 'deny' };
   });
   // A page asks with its own box before a link or the window's close takes its unsaved work away
@@ -167,10 +177,22 @@ function askOnClose(win) {
   });
 }
 
+// A window smaller than John's draws its pages smaller (fit.js), whenever its size changes and when a page has loaded.
+// Chromium keeps one zoom for each origin, so the help windows have one of their own (openHelp).
+function fitPages(win) {
+  const fit = () => {
+    if (win.isDestroyed()) return;
+    const { width, height } = win.getContentBounds(), zoom = zoomFor(width, height);
+    if (zoom !== null && Math.abs(win.webContents.getZoomFactor() - zoom) > 1e-6) win.webContents.setZoomFactor(zoom);
+  };
+  win.on('resize', fit);
+  win.webContents.on('did-finish-load', fit);
+}
+
 function createWindow() {
   const win = new BrowserWindow({
-    width: QUIET ? 1707 : 1400,
-    height: QUIET ? 912 : 900,
+    width: 1400,
+    height: 900,
     show: false,
     backgroundColor: BACKGROUND,
     title: 'Kajiba',
@@ -179,12 +201,18 @@ function createWindow() {
     ...(QUIET ? { ...OUT_OF_SIGHT, focusable: false, skipTaskbar: true } : {}),
   });
   if (QUIET) {
+    // A test app's page is as large as the one in John's maximized window, so that nothing is drawn smaller. Out of sight,
+    // useContentSize and setContentSize miss by the window's edges (1694 x 875 and 1722 x 928 for 1707 x 889, measured
+    // 2026-12-06), so the edges are measured and the whole window is sized.
+    const inside = win.getContentBounds(), outside = win.getBounds();
+    win.setSize(ROOM.width + outside.width - inside.width, ROOM.height + outside.height - inside.height);
     win.once('ready-to-show', () => win.showInactive());
   } else {
     win.maximize();
     win.once('ready-to-show', () => win.show());
   }
   askOnClose(win);
+  fitPages(win);
   win.loadURL(START);
   return win;
 }

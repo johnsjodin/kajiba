@@ -130,7 +130,7 @@
 
   const isPlaying = () => !!now;
   // Whether the chosen pattern is going round and round, so that it can be recorded into at once.
-  const isLooping = () => !!now && !!now.loop;
+  const isLooping = () => !!now && !now.whole && !!now.loop; // (a song that goes round from a place is not one pattern)
 
   // Where one is has been changed by hand, from `before`: what plays goes there too.
   function playFrom(before) {
@@ -248,11 +248,19 @@
 
   function releaseAll() { for (const id of [...held.keys()]) noteOff(id); }
 
+  // How strong a note played by hand (on `key`) is: in Sound as strong as the chosen layer of a sampler, or of the chosen drum, plays
+  // (parts.js), so that one hears the layer one sees, and elsewhere, and on the other drums, as a note that is drawn.
+  function handStrength(key) {
+    if (state.mode !== 'sound') return WaveNotes.USUAL;
+    if (!App.isKit()) return WaveParts.strengthIn(track(), at().layer, WaveNotes.USUAL);
+    return key === at().key ? WaveParts.strengthIn(track(), at().layer, WaveNotes.USUAL, App.pad().id) : WaveNotes.USUAL;
+  }
+
   // Plays a key for a moment.
   const TAP = 900, TAP_MS = 200; // its id, between those of the keys and the mouse's
   let tapped = 0;
   function tapKey(key) {
-    noteOn(TAP, key, WaveNotes.USUAL);
+    noteOn(TAP, key, handStrength(key));
     clearTimeout(tapped);
     tapped = setTimeout(() => noteOff(TAP), TAP_MS);
   }
@@ -297,6 +305,6 @@
 
   Object.assign(App, {
     live, sendSong, sendSounds, playSong, stopSong, silence, canPlay, toggleSong, playStart, isPlaying, isLooping, playFrom, extraDelay, setExtraDelay, heardFrame, perTick,
-    heardTick, countingIn, shownTick, noteOn, noteOff, tapKey, releaseAll, heldKeys, setLoop,
+    heardTick, countingIn, shownTick, noteOn, noteOff, handStrength, tapKey, releaseAll, heldKeys, setLoop,
   });
 })();

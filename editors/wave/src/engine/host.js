@@ -187,7 +187,7 @@
   }
 
   // Renders on a thread of its own (the options are in render.js). Gives { done, stop }: `done` is a promise
-  // of { left, right }, and stop() ends it, after which `done` fails with an AbortError.
+  // of { left, right, loopStart (a loop's) }, and stop() ends it, after which `done` fails with an AbortError.
   // What is too large is refused before anything is copied, and no more channels are than the engine uses.
   function render(song, { sounds = [], ...options } = {}, onProgress = () => {}) {
     if (EngineSong.soundsWithRoom(sounds).length < sounds.length) return { done: Promise.reject(new Error(EngineSong.NO_ROOM)), stop: () => {} };

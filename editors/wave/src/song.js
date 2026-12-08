@@ -11,11 +11,16 @@
 
   const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
   const { soundOf, number, own, listOf, MOST, TOO_MANY, RANGES } = need('EngineSong', './engine/song.js');
+  const { layersOf, withLayers, takesIn } = need('EngineSampler', './engine/sampler.js');
   const { PPQ, readOf } = need('EngineScore', './engine/score.js');
   const { STARTER } = need('WaveKit', './kit.js');
+  const WaveScale = need('WaveScale', './scale.js');
   const { counted, check, readAutomation, renamed, pruned } = need('WaveAutomation', './automation.js');
 
-  const FORMAT = 'kajiba-song', VERSION = 2; // of the file. 2 has what tracks were made from, which an older Wave would lose
+  // Of the file. 2 has what tracks were made from, which an older Wave would lose; 3 a place the song goes round from (`loopFrom`), which it
+  // would play without; 4 a sampler with layers of strength (engine/sampler.js), of which it would play none; 5 a drum with them
+  // (engine/drums.js), which it would play as silent.
+  const FORMAT = 'kajiba-song', VERSION = 6;
   const ENGINE = 1; // the engine the song was made with: a change that can be heard gets a new number
   const RATE = 44100;
   const COLOURS = 8; // --track-0 and on (styles.css)
@@ -51,7 +56,7 @@
   function newTrack(id, kind, name, colour) {
     const pads = kind === 'drums' ? STARTER.map((pad, i) => ({ id: id + 1 + i, ...pad })) : [];
     const track = soundOf({ tracks: [{ id, kind, mix: { volume: -6 }, instrument: { drums: { pads } } }] }).tracks[0];
-    return { id, name, colour, kind, visible: true, preset: '', ...withWords(track, { instrument: { drums: { pads } } }) };
+    return { id, name, colour, kind, visible: true, preset: '', shape: '', ...withWords(track, { instrument: { drums: { pads } } }) };
   }
 
   const newPattern = (id, name, bars) => ({ id, name, bars, notes: {}, hits: {}, automation: {} });
@@ -61,11 +66,12 @@
   function blank(seed) {
     return {
       format: FORMAT, version: VERSION, engine: ENGINE, ppq: PPQ, sampleRate: RATE,
-      seed, nextId: 5, tempo: 120, beatsPerBar: 4, swing: 0,
+      seed, nextId: 5, tempo: 120, beatsPerBar: 4, swing: 0, key: 0, scale: WaveScale.CHROMATIC,
       tracks: [newTrack(1, 'synth', 'Synth', 0)],
       hidden: [],
       patterns: [newPattern(2, 'Pattern', 4)],
       order: [2],
+      loopFrom: null,
       ...soundReturns({
         returns: {
           reverb: newStrip([{ id: 3, type: 'reverb', settings: { mix: 1, decay: 2.4 } }]),
@@ -86,19 +92,23 @@
   const whole = (value, usual, range) => Math.round(number(value, usual, range));
 
   // A track as the engine checked it, with what is only for people, from `given`: each pad's name, and
-  // whether a place in a recorded sound has been moved and should be looked at (points.js).
+  // whether a place in a recorded sound has been moved and should be looked at (points.js), in each of a pad's layers.
   function withWords(track, given) {
     const { instrument } = track, from = own(given, 'instrument');
     const moved = (data) => ({ moved: own(data, 'moved') === true });
     if (track.kind === 'drums') {
       const list = listOf(own(own(from, 'drums'), 'pads'));
-      const pads = instrument.drums.pads.map((pad, i) => ({ ...pad, name: text(own(list[i], 'name'), 'Drum ' + (i + 1)), ...moved(list[i]) }));
+      const pads = instrument.drums.pads.map((pad, i) => {
+        const data = list[i], layers = own(data, 'layers'), places = Array.isArray(layers) && layers.length ? layers : [data];
+        return withPadLayers({ ...pad, name: text(own(data, 'name'), 'Drum ' + (i + 1)) }, padLayersOf(pad).map((layer, at) => ({ ...layer, ...moved(places[at]) })));
+      });
       return { ...track, instrument: { ...instrument, drums: { ...instrument.drums, pads } } };
     }
     if (track.kind === 'sampler') {
-      const list = listOf(own(own(from, 'sampler'), 'zones'));
-      const zones = instrument.sampler.zones.map((zone, i) => ({ ...zone, ...moved(list[i]) }));
-      return { ...track, instrument: { ...instrument, sampler: { ...instrument.sampler, zones } } };
+      // Each zone in its layer, as the engine read them (engine/song.js).
+      const data = own(from, 'sampler'), given = own(data, 'layers'), lists = (Array.isArray(given) && given.length ? given : [data]).map((one) => listOf(own(one, 'zones')));
+      const layers = layersOf(instrument.sampler).map((layer, i) => ({ ...layer, zones: layer.zones.map((zone, at) => ({ ...zone, ...moved((lists[i] || [])[at]) })) }));
+      return { ...track, instrument: { ...instrument, sampler: withLayers(instrument.sampler, layers) } };
     }
     return track;
   }
@@ -208,7 +218,16 @@
   }
 
   // What is saved. A song that has nothing of what is new in a version can be opened by the one before.
-  const fileOf = (song) => ({ ...song, version: song.hidden.length ? VERSION : 1 });
+  const isLayered = (track) => track.kind === 'sampler' && !!track.instrument.sampler.layers;
+  const hasLayeredDrums = (track) => padsOf(track).some((pad) => !!pad.layers);
+  // Whether a zone or a drum's clip has takes (engine/sampler.js).
+  const hasTakes = (track) => (track.kind === 'sampler'
+    ? (track.instrument.sampler.layers || [{ zones: track.instrument.sampler.zones }]).some(({ zones }) => zones.some((zone) => !!zone.takes))
+    : padsOf(track).some((pad) => padLayersOf(pad).some(({ clip }) => !!clip.takes)));
+  const fileOf = (song) => {
+    const all = everyTrack(song);
+    return { ...song, version: all.some(hasTakes) ? 6 : all.some(hasLayeredDrums) ? 5 : all.some(isLayered) ? 4 : song.loopFrom !== null ? 3 : song.hidden.length ? 2 : 1 };
+  };
 
   // Whether a song that was read back from its file still has all of what its tracks were made from. (All of it may have new ids.)
   function keeps(song, back) {
@@ -234,6 +253,8 @@
       colour: whole(own(given[i], 'colour'), i % COLOURS, [0, COLOURS - 1]),
       visible: own(given[i], 'visible') !== false,
       preset: text(own(given[i], 'preset'), ''), // which one its instrument was last loaded from or saved as (presets.js)
+      // A sampler's shape on top of that one; an older Wave leaves it out, and no sound is lost. Which shapes there are is presets.js's.
+      shape: track.kind === 'sampler' ? text(own(given[i], 'shape'), '') : '',
       ...(track.kind === 'sampler' ? readPacked(own(given[i], 'packed')) : {}),
       ...(i < shown.length ? {} : { in: own(given[i], 'in'), from: isId(own(given[i], 'from')) ? given[i].from : 0 }),
     }));
@@ -257,21 +278,28 @@
       seed: sound.seed, nextId: 1, tempo: sound.tempo,
       beatsPerBar: whole(own(data, 'beatsPerBar'), 4, RANGES.song.beatsPerBar),
       swing: number(own(data, 'swing'), 0, RANGES.song.swing),
+      // Only seen (scale.js). An older Wave leaves them out, so they raise no version: it would not open the song at all then.
+      key: WaveScale.readKey(own(data, 'key')), scale: WaveScale.readScale(own(data, 'scale')),
       tracks, hidden,
       patterns: patterns.map((pattern) => readPattern(pattern, ids, both, count)),
-      order: [],
+      order: [], loopFrom: null,
       returns: sound.returns, master: sound.master,
     };
     const order = listOf(own(data, 'order'));
     if (order.length > MOST.order) throw new Error('The song is too long: more than ' + MOST.order + ' patterns.');
-    out.order = order.filter((id) => out.patterns.some((pattern) => pattern.id === id));
+    const places = order.map((_, place) => place).filter((place) => out.patterns.some((pattern) => pattern.id === order[place]));
+    out.order = places.map((place) => order[place]);
+    out.loopFrom = loopPlace(own(data, 'loopFrom'), places);
     // An id that has been used is never used again, also when what had it is gone.
     const strips = [...both, out.returns.reverb, out.returns.delay, out.master];
     const used = [...both, ...both.flatMap(padsOf), ...out.patterns, ...strips.flatMap((strip) => strip.effects)].map((thing) => thing.id);
     out.nextId = used.reduce((next, id) => Math.max(next, id + 1), whole(own(data, 'nextId'), 1, [1, MOST.id]));
     // Where the ids are nearly used up, everything gets a new one, or what is added could not be saved.
     const song = out.nextId > MOST.id - ROOM ? renumbered(out) : out;
-    // A kit always has a pad, as a song always has a track.
+    // A kit always has a pad, as a song always has a track. The pads it is given are counted as the engine counted the others, so that
+    // a song that is opened can be played and saved (security review 2026-12-07-5, note 1).
+    const empty = everyTrack(song).filter((track) => track.kind === 'drums' && !padsOf(track).length).length;
+    roomForPads(song, empty);
     for (const list of ['tracks', 'hidden']) song[list] = song[list].map((track) => (track.kind === 'drums' && !padsOf(track).length ? withPads(track, [newPad(song.nextId++, 'Drum 1')]) : track));
     return song;
   }
@@ -361,16 +389,40 @@
   const changePad = (song, id, pad, change) => changePads(song, id, (pads) => replace(pads, pad, change));
   const movePad = (song, id, pad, to) => changePads(song, id, (pads) => moved(pads, pads.findIndex((one) => one.id === pad), to));
 
-  function roomForPads(song, more) {
-    if (everyTrack(song).reduce((sum, track) => sum + padsOf(track).length, more) > MOST.allPads) throw new Error(TOO_MANY.pads);
+  // A pad's layers of strength (engine/drums.js), each with its recorded sound and whether an edit moved its lines: [{ to, clip, moved }].
+  // A pad with one has them on itself, as a pad had before there were layers, so that an older Wave opens it.
+  function padLayersOf(pad) {
+    return pad.layers || [{ to: 1, clip: pad.clip, moved: pad.moved === true }];
+  }
+  // The pad with these layers. They are its last keys, whichever way it came, as a sampler's are (engine/sampler.js): a preset and
+  // a song are compared as text (presets.js isAs, alike below).
+  function withPadLayers(pad, layers) {
+    const { clip, moved, layers: had, ...rest } = pad;
+    if (layers.length === 1) return { ...rest, clip: layers[0].clip, moved: layers[0].moved === true };
+    return { ...rest, layers: layers.map(({ to, clip: one, moved: also }) => ({ to, clip: one, moved: also === true })) };
+  }
+  // How many recorded sounds pads have, one in each layer and one for each take there (engine/sampler.js), also those whose source
+  // is the synth (as the engine counts them).
+  const clipsOf = (pads) => pads.reduce((sum, pad) => padLayersOf(pad).reduce((all, { clip }) => all + takesIn(clip), sum), 0);
+
+  // There is room in the song for `more` pads, which have `clips` recorded sounds (engine/song.js).
+  function roomForPads(song, more, clips = more) {
+    const all = everyTrack(song);
+    if (all.reduce((sum, track) => sum + padsOf(track).length, more) > MOST.allPads) throw new Error(TOO_MANY.pads);
+    if (all.reduce((sum, track) => sum + clipsOf(padsOf(track)), clips) > MOST.allZones) throw new Error(TOO_MANY.clips);
+  }
+  // And in a kit for `clips` more.
+  function roomInKit(song, id, clips) {
+    if (clipsOf(padsOf(trackOf(song, id))) + clips > MOST.zones) throw new Error('A drum kit can have ' + MOST.zones + ' sounds.');
   }
 
   // A new pad, or a copy of `like`, right after it in the kit (or last). Gives { song, id }.
   function addPad(song, id, like = null, copy = false) {
-    const pads = padsOf(trackOf(song, id));
+    const pads = padsOf(trackOf(song, id)), from = pads.find((one) => one.id === like), clips = copy && from ? clipsOf([from]) : 1;
     if (pads.length >= MOST.pads) throw new Error('A drum kit can have ' + MOST.pads + ' drums.');
-    roomForPads(song, 1);
-    const made = newId(song), from = pads.find((one) => one.id === like), at = from ? pads.indexOf(from) + 1 : pads.length;
+    roomForPads(song, 1, clips);
+    roomInKit(song, id, clips);
+    const made = newId(song), at = from ? pads.indexOf(from) + 1 : pads.length;
     const pad = copy && from ? { ...from, id: made } : newPad(made, 'Drum');
     pad.name = freeName(pad.name, pads.map((one) => one.name));
     return { song: { ...changePads(song, id, () => [...pads.slice(0, at), pad, ...pads.slice(at)]), nextId: made + 1 }, id: made };
@@ -439,21 +491,41 @@
   // Takes a pattern away, also from the song's order. The last one stays.
   function removePattern(song, id) {
     if (song.patterns.length < 2) return song;
-    return { ...song, patterns: song.patterns.filter((p) => p.id !== id), order: song.order.filter((one) => one !== id) };
+    const places = song.order.map((_, place) => place).filter((place) => song.order[place] !== id);
+    return { ...song, patterns: song.patterns.filter((p) => p.id !== id), order: places.map((place) => song.order[place]), loopFrom: loopPlace(song.loopFrom, places) };
   }
 
-  function setOrder(song, order) {
-    if (order.length > MOST.order) throw new Error('A song can be ' + MOST.order + ' patterns long.');
-    return { ...song, order };
+  // Where the place the song goes round from (`loopFrom`, or null; docs/wave-loop.md) is in an order made from `places`, each the
+  // place it had before (-1: a new one). It goes with its place, and when that goes, so does it.
+  function loopPlace(loopFrom, places) {
+    const at = Number.isInteger(loopFrom) ? places.indexOf(loopFrom) : -1;
+    return at < 0 ? null : at;
   }
+
+  // The song with another order. `places` says where each place in it was before (-1: it is new), and the place it goes round from
+  // goes with it. Without them it is a new order, which goes round from nowhere.
+  function setOrder(song, order, places = []) {
+    if (order.length > MOST.order) throw new Error('A song can be ' + MOST.order + ' patterns long.');
+    return { ...song, order, loopFrom: loopPlace(song.loopFrom, places) };
+  }
+
+  // The song going round from a place in its order, or from nowhere (null).
+  function setLoopFrom(song, place) {
+    if (place !== null && !(Number.isInteger(place) && place >= 0 && place < song.order.length)) throw new Error('There is no place ' + place + ' in the song.');
+    return { ...song, loopFrom: place };
+  }
+
+  // What a change that took away the place the song went round from says, or '' (UX review 2026-12-07: Remove from song and
+  // Delete pattern took it away without a word).
+  const loopTaken = (before, after) => (before.loopFrom !== null && after.loopFrom === null ? 'The song plays straight through again' : '');
 
   // What has changed from one song (or null) to another: its sound, what is played (its notes and order), and
-  // its shape, by which a place in it is told: the patterns in its order, and how long they are. They
+  // its shape, by which a place in it is told: the patterns in its order, how long they are, and where it goes round from. They
   // share what did not change, so this is quick.
   // The tracks are played only as the score reads them (EngineScore.readOf), so a knob turned in one is not.
   const SOUND = ['tracks', 'returns', 'master', 'tempo', 'beatsPerBar', 'seed'];
-  const PLAYED = ['patterns', 'order', 'beatsPerBar', 'swing'];
-  const shapeOf = (song) => JSON.stringify([song.order, song.patterns.map((p) => [p.id, patternTicks(song, p)])]);
+  const PLAYED = ['patterns', 'order', 'loopFrom', 'beatsPerBar', 'swing'];
+  const shapeOf = (song) => JSON.stringify([song.order, song.loopFrom, song.patterns.map((p) => [p.id, patternTicks(song, p)])]);
   const readOtherwise = (from, to) => from !== to && (from.length !== to.length || from.some((track, i) => readOf(track) !== readOf(to[i])));
   function changes(from, to) {
     if (!from) return { sound: true, played: true, shape: true };
@@ -518,8 +590,8 @@
   }
 
   const api = {
-    FORMAT, VERSION, ENGINE, COLOURS, KINDS, LONGEST, LONGEST_NAME, MOST_HIDDEN, MOST_NOTES, nameWithKind, freeName, blank, read, fileOf, keeps, roomForNotes,
-    isSame, within, allWithin, everyTrack, withoutTracks, patternTicks, trackOf, patternOf, changeTrack, changePattern, addTrack, removeTrack, moveTrack, moved, isDrums, padsOf, roomForPads, newId, readInstrument, readEffects, newPad, changePads, changePad, addPad, removePad, movePad, addPattern, removePattern, movePattern, setOrder, notesOf, setNotes, changes, droppedAt, fewNames, silent, text,
+    FORMAT, VERSION, ENGINE, COLOURS, KINDS, LONGEST, LONGEST_NAME, MOST_HIDDEN, MOST_NOTES, nameWithKind, freeName, blank, read, fileOf, isLayered, hasLayeredDrums, hasTakes, keeps, roomForNotes,
+    isSame, within, allWithin, everyTrack, withoutTracks, patternTicks, trackOf, patternOf, changeTrack, changePattern, addTrack, removeTrack, moveTrack, moved, isDrums, padsOf, padLayersOf, withPadLayers, clipsOf, roomForPads, roomInKit, newId, readInstrument, readEffects, newPad, changePads, changePad, addPad, removePad, movePad, addPattern, removePattern, movePattern, setOrder, setLoopFrom, loopTaken, notesOf, setNotes, changes, droppedAt, fewNames, silent, text,
   };
   root.WaveSong = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

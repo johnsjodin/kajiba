@@ -196,6 +196,12 @@
       this.forget();
     }
 
+    // Render with Loop: each time round a loop of `samples`, what sways by itself in the effects (the reverb) is where it was, so
+    // that two times round are the same. For the song's effects as they are now: a render does not change them.
+    fitSway(samples) {
+      for (const strip of [...this.tracks, ...RETURNS.map((name) => this.returns[name]), this.master]) strip.fitSway(samples);
+    }
+
     // Takes away everything that is sounding or ringing, but not where it is in the song.
     forget() {
       for (let t = 0; t < this.tracks.length; t++) this.tracks[t].reset();

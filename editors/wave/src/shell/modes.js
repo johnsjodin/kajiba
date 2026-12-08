@@ -15,6 +15,7 @@
   function setMode(mode) {
     if (state.mode === mode || document.querySelector('dialog[open]')) return;
     closeMenus();
+    App.closePick();
     if (state.mode === 'edit') App.stop(); // what stops it is in Edit
     else App.leaveCompose();
     state.mode = mode;

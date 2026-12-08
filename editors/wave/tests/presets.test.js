@@ -28,6 +28,7 @@ const trackWith = (kind) => {
   return { song: frozen(song), id };
 };
 const at = (song, id) => Song.trackOf(song, id);
+const zoneAt = (track, zone = 0, layer = 0) => ({ track, layer, zone }); // a zone's place (parts.js)
 
 test('the meter of loudness says what the standard does', () => {
   const sine = (hz, level) => Float32Array.from({ length: RATE }, (_, i) => level * Math.sin((2 * Math.PI * hz * i) / RATE));
@@ -181,7 +182,7 @@ test('a preset\'s effects take the place of the track\'s, and those that stay th
 
 test('a sampler keeps its sounds when the preset has none, and gets the preset\'s when it has', () => {
   const { song, id } = trackWith('sampler');
-  const own = frozen(Parts.setRoot(Parts.addZone(Parts.addZone(song, id, 7).song, id, 9).song, id, 0, 50).song);
+  const own = frozen(Parts.setRoot(Parts.addZone(Parts.addZone(song, zoneAt(id), 7).song, zoneAt(id), 9).song, zoneAt(id, 0), 50).song);
   const shape = Presets.builtIn('sampler', Presets.ofWave('Old tape'));
   const shaped = frozen(Presets.load(own, id, 'wave:Old tape', shape));
   assert.equal(at(shaped, id).instrument.sampler.zones, at(own, id).instrument.sampler.zones);
@@ -194,16 +195,81 @@ test('a sampler keeps its sounds when the preset has none, and gets the preset\'
   const loaded = frozen(Presets.load(song, id, 'mine:Tape', here));
   assert.deepEqual(Parts.zonesOf(at(loaded, id)).map((zone) => [zone.sound, zone.root]), [[31, 50], [32, 72]]);
   assert.equal(Presets.isAs(at(loaded, id), back), true, 'whatever ids its sounds have here');
-  assert.equal(Presets.isAs(at(Parts.setRoot(loaded, id, 0, 51).song, id), back), false);
+  assert.equal(Presets.isAs(at(Parts.setRoot(loaded, zoneAt(id, 0), 51).song, id), back), false);
   assert.deepEqual(Song.read(stored(loaded)), loaded);
   // A sound that is not there plays nothing.
   assert.deepEqual(Presets.read('sampler', stored(data), 1).sampler.zones.map((zone) => zone.sound), [1, 0]);
 });
 
+// Kajiba's docs/wave-shape-memory.md: the list shows the instrument and Shape the shape on top of it.
+test('a sampler remembers the instrument under its shape, and which of the two has been changed', () => {
+  const { song, id } = trackWith('sampler');
+  const own = frozen(Parts.addZone(Parts.addZone(song, zoneAt(id), 7).song, zoneAt(id), 9).song);
+  const { data } = Presets.saved(at(own, id)), cello = Presets.withSounds('sampler', Presets.read('sampler', stored(data), 2), (n) => [0, 7, 9][n]);
+  const marks = (s) => [at(s, id).preset, at(s, id).shape, Presets.shapeOf(at(s, id))];
+  assert.deepEqual(marks(own), ['', '', ''], 'a new track has neither');
+  const loaded = frozen(Presets.load(own, id, 'mine:Cello', cello));
+  assert.deepEqual(marks(loaded), ['mine:Cello', '', '']);
+  const tape = Presets.builtIn('sampler', Presets.ofWave('Old tape'));
+  const shaped = frozen(Presets.load(loaded, id, 'wave:Old tape', tape));
+  assert.deepEqual(marks(shaped), ['mine:Cello', 'wave:Old tape', 'wave:Old tape']);
+  // Cello's recordings are as they were, and the rest is the shape's.
+  assert.deepEqual([Presets.zonesAs(at(shaped, id), cello), Presets.isAs(at(shaped, id), cello), Presets.isAs(at(shaped, id), tape)], [true, false, true]);
+  const turned = Song.changeTrack(shaped, id, (one) => ({ instrument: { ...one.instrument, sampler: { ...one.instrument.sampler, filter: { ...one.instrument.sampler.filter, cutoff: 500 } } } }));
+  assert.deepEqual([Presets.zonesAs(at(turned, id), cello), Presets.isAs(at(turned, id), tape)], [true, false], 'a knob changes the shape, not the instrument');
+  assert.equal(Presets.zonesAs(at(Parts.setRoot(shaped, zoneAt(id, 0), 51).song, id), cello), false, 'its recordings are the instrument\'s');
+  assert.equal(Presets.zonesAs(at(Song.changeTrack(shaped, id, (one) => ({ instrument: Presets.withSounds('sampler', one.instrument, (n) => n + 20) })), id), cello), true, 'whatever ids its sounds have');
+  // Another shape is on top of the same instrument, and the instrument again is as it came, with no shape.
+  const [other] = Presets.SHAPES.filter((one) => one.id !== Presets.ofWave('Old tape'));
+  assert.deepEqual(marks(Presets.load(shaped, id, other.id, Presets.builtIn('sampler', other.id))), ['mine:Cello', other.id, other.id]);
+  const again = frozen(Presets.load(shaped, id, 'mine:Cello', cello));
+  assert.deepEqual([...marks(again), Presets.isAs(at(again, id), cello)], ['mine:Cello', '', '', true]);
+  // In the song's file. A song from before, where a shape was the preset, still has its shape, and the next shape takes its place.
+  assert.deepEqual(Song.read(stored(shaped)), shaped);
+  const older = stored(shaped);
+  older.tracks = older.tracks.map((one) => (one.id === id ? (({ shape, ...rest }) => ({ ...rest, preset: 'wave:Old tape' }))(one) : one));
+  const read = frozen(Song.read(older));
+  assert.deepEqual(marks(read), ['wave:Old tape', '', 'wave:Old tape']);
+  assert.deepEqual(marks(Presets.load(read, id, other.id, Presets.builtIn('sampler', other.id))), ['', other.id, other.id]);
+  // Other kinds have no shape.
+  const synth = Presets.load(Song.blank(1), 1, 'wave:Acid bass', Presets.builtIn('synth', Presets.ofWave('Acid bass')));
+  assert.deepEqual([at(synth, 1).preset, at(synth, 1).shape], ['wave:Acid bass', '']);
+});
+
+// The mark on the preset's row (code review 2026-12-06-6, findings 3 and 5) and a shape no Wave has (security review).
+test('the preset is changed by its recordings under a shape and by anything without one, and a shape is one of Wave\'s on a sampler', () => {
+  const { song, id } = trackWith('sampler');
+  const own = frozen(Parts.addZone(Parts.addZone(song, zoneAt(id), 7).song, zoneAt(id), 9).song);
+  const cello = Presets.withSounds('sampler', Presets.read('sampler', stored(Presets.saved(at(own, id)).data), 2), (n) => [0, 7, 9][n]);
+  const tape = Presets.builtIn('sampler', Presets.ofWave('Old tape'));
+  const shaped = frozen(Presets.load(Presets.load(own, id, 'mine:Cello', cello), id, 'wave:Old tape', tape));
+  const knob = Song.changeTrack(shaped, id, (one) => ({ instrument: { ...one.instrument, sampler: { ...one.instrument.sampler, filter: { ...one.instrument.sampler.filter, cutoff: 500 } } } }));
+  const changed = (s) => Presets.presetChanged(at(s, id), cello);
+  assert.deepEqual([changed(shaped), changed(knob), changed(Parts.setRoot(shaped, zoneAt(id, 0), 51).song)], [false, false, true], 'under a shape only the recordings');
+  const plain = Presets.load(own, id, 'mine:Cello', cello);
+  assert.deepEqual([changed(plain), changed(Song.changeTrack(plain, id, (one) => ({ instrument: { ...one.instrument, sampler: { ...one.instrument.sampler, filter: { ...one.instrument.sampler.filter, cutoff: 500 } } } })))], [false, true], 'without one, a knob too');
+  // A preset with no recordings keeps the sampler's own, and they are as it whatever they are, also under a shape.
+  const bare = Presets.read('sampler', stored(Presets.saved(at(song, id)).data), 0);
+  assert.equal(bare.sampler.zones.length, 0);
+  const keptOwn = Presets.load(Presets.load(own, id, 'mine:Bare', bare), id, 'wave:Old tape', tape);
+  assert.equal(at(keptOwn, id).instrument.sampler.zones.length, 2);
+  assert.deepEqual([Presets.zonesAs(at(keptOwn, id), bare), Presets.presetChanged(at(keptOwn, id), bare)], [true, false]);
+  // A file can name any shape on any track: only one of Wave's on a sampler is one.
+  const named = (kind, shape) => Presets.shapeOf({ kind, shape, preset: '' });
+  assert.deepEqual([named('sampler', 'wave:Old tape'), named('sampler', 'wave:No such shape'), named('synth', 'wave:Old tape'), named('drums', 'wave:Old tape')], ['wave:Old tape', '', '', '']);
+  const others = stored(Song.addTrack(Song.addTrack(shaped, 'synth').song, 'drums').song);
+  others.tracks = others.tracks.map((one) => ({ ...one, shape: 'wave:Old tape' }));
+  const kinds = Song.read(others).tracks.map((one) => [one.kind, one.shape]);
+  assert.deepEqual(kinds, kinds.map(([kind]) => [kind, kind === 'sampler' ? 'wave:Old tape' : '']), 'read only for a sampler');
+  assert.deepEqual(['synth', 'drums', 'sampler'].map((kind) => kinds.some((one) => one[0] === kind)), [true, true, true]);
+  const acid = Presets.builtIn('synth', Presets.ofWave('Acid bass')), loadedSynth = Presets.load(Song.blank(1), 1, 'wave:Acid bass', acid);
+  assert.equal(Presets.presetChanged({ ...at(loadedSynth, 1), shape: 'wave:Old tape' }, acid), false, 'a synth with a shape in its file is still compared whole');
+});
+
 test('what an edit has moved is said in the project where it was, and not with a preset', () => {
-  const { song, id } = trackWith('sampler'), zoned = Parts.addZone(song, id, 4).song;
+  const { song, id } = trackWith('sampler'), zoned = Parts.addZone(song, zoneAt(id), 4).song;
   const shape = Presets.saved(at(zoned, id)), looked = Presets.read('sampler', stored(shape.data), 1);
-  const moved = Parts.changeZone(zoned, id, 0, () => ({ moved: true }));
+  const moved = Parts.changeZone(zoned, zoneAt(id, 0), () => ({ moved: true }));
   const { data } = Presets.saved(at(moved, id));
   assert.equal(data.instrument.sampler.zones[0].moved, false);
   assert.equal(Presets.isAs(at(moved, id), looked), true, 'nor is it a change');
@@ -217,7 +283,9 @@ test('what an edit has moved is said in the project where it was, and not with a
 test('the names of a preset\'s sounds are only names, and no more than it can have', () => {
   assert.deepEqual(Presets.soundNames({ sounds: ['a.wav', 5, null, '  ', 'b'] }), ['a.wav', '', '', '', 'b']);
   for (const bad of [null, {}, { sounds: 'abc' }, { sounds: { length: 1e9 } }]) assert.deepEqual(Presets.soundNames(bad), []);
-  assert.ok(Presets.soundNames({ sounds: Array.from({ length: 1e5 }, () => 'x') }).length <= 192);
+  const { MAX_SOUNDS } = require('../../../main/presets.js');
+  assert.equal(Presets.soundNames({ sounds: Array.from({ length: 1e5 }, () => 'x') }).length, MAX_SOUNDS);
+  assert.equal(MAX_SOUNDS, MOST.zones + MOST.pads, 'a preset can have a sound for each zone of a sampler and each drum of a kit, and the app keeps as many');
 });
 
 test('a drum that is calculated does not take the sound it played before with it', () => {
@@ -317,13 +385,13 @@ test('a song stays one that can be saved, however many drums and sounds a preset
   }
   full = Song.addTrack(full, 'drums').song;
   assert.throws(() => Presets.load(full, id, '', large(MOST.pads)), /512 drums/);
-  const sampler = trackWith('sampler'), zones = (n) => ({ ...Presets.builtIn('sampler', 'wave:As recorded'), sampler: { ...Presets.builtIn('sampler', 'wave:As recorded').sampler, zones: Array.from({ length: n }, () => Parts.zonesOf(at(Parts.addZone(sampler.song, sampler.id, 1).song, sampler.id))[0]) } });
+  const sampler = trackWith('sampler'), zones = (n) => ({ ...Presets.builtIn('sampler', 'wave:As recorded'), sampler: { ...Presets.builtIn('sampler', 'wave:As recorded').sampler, zones: Array.from({ length: n }, () => Parts.zonesOf(at(Parts.addZone(sampler.song, zoneAt(sampler.id), 1).song, sampler.id))[0]) } });
   let many = sampler.song;
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < MOST.allZones / MOST.zones; i++) {
     const more = Song.addTrack(many, 'sampler');
     many = Presets.load(more.song, more.id, '', zones(MOST.zones));
   }
-  assert.throws(() => Presets.load(many, sampler.id, '', zones(1)), /512 sampler sounds/);
+  assert.throws(() => Presets.load(many, sampler.id, '', zones(1)), new RegExp(MOST.allZones + ' sampler sounds'));
 });
 
 test('a file that is no preset, or is made to do harm, is refused or comes out as a preset', () => {
@@ -332,7 +400,7 @@ test('a file that is no preset, or is made to do harm, is refused or comes out a
   assert.equal(read((d) => d).drums.pads.length, 10);
   assert.throws(() => read((d) => d, 'synth'), /not a preset for this kind/);
   for (const bad of [null, 7, 'text', [], {}, { format: 'kajiba-wave-song' }]) assert.throws(() => Presets.read('synth', bad, 0), /not a preset/, JSON.stringify(bad));
-  assert.throws(() => read((d) => ({ ...d, version: 2 })), /newer version/);
+  assert.throws(() => read((d) => ({ ...d, version: Presets.VERSION + 1 })), /newer version/);
   for (const version of [0, 1.5, '1', null]) assert.throws(() => read((d) => ({ ...d, version })), /not a preset/);
   // Anything at all in the place of its parts.
   for (const bad of [null, 7, 'text', [], { __proto__: null }, { drums: 5 }, { drums: { pads: 'abc' } }]) assert.equal(typeof read((d) => ({ ...d, instrument: bad })).drums.tune, 'number', JSON.stringify(bad));
@@ -352,7 +420,7 @@ test('a file that is no preset, or is made to do harm, is refused or comes out a
 });
 
 test('a file\'s text is read, and one that is no preset is said', () => {
-  const { song, id } = trackWith('sampler'), { data } = Presets.saved(at(Parts.addZone(Parts.addZone(song, id, 7).song, id, 9).song, id));
+  const { song, id } = trackWith('sampler'), { data } = Presets.saved(at(Parts.addZone(Parts.addZone(song, zoneAt(id), 7).song, zoneAt(id), 9).song, id));
   const read = Presets.readText('sampler', JSON.stringify({ ...data, sounds: ['a.wav', 'b.wav'] }), 2);
   assert.deepEqual([read.names, read.needed, read.instrument], [['a.wav', 'b.wav'], [1, 2], Presets.read('sampler', data, 2)]);
   assert.deepEqual(Presets.readText('sampler', JSON.stringify(data), 1).needed, [1], 'one that is not there is not read');
@@ -369,7 +437,7 @@ test('a file\'s text is read, and one that is no preset is said', () => {
 test('the largest preset Wave can make is far below what can be saved and opened', () => {
   const { MAX_FILE, MAX_SOUNDS } = require('../../../main/presets.js'), name = '\u{1f941}'.repeat(40);
   const real = (x) => -Math.abs(x) - 1 / 3; // numbers that take as much room as they can
-  const sampler = trackWith('sampler'), [zone] = Parts.zonesOf(at(Parts.addZone(sampler.song, sampler.id, 1).song, sampler.id));
+  const sampler = trackWith('sampler'), [zone] = Parts.zonesOf(at(Parts.addZone(sampler.song, zoneAt(sampler.id), 1).song, sampler.id));
   const zones = Array.from({ length: MOST.zones }, (_, i) => ({ ...zone, sound: i + 1, tune: real(i % 50), level: 1 / 3, start: 999999999, end: 999999999, loop: { ...zone.loop, start: 999999999, end: 999999999, fade: 999999999 } }));
   const drums = trackWith('drums'), [pad] = Song.padsOf(at(drums.song, drums.id));
   const pads = Array.from({ length: MOST.pads }, (_, i) => ({ ...JSON.parse(JSON.stringify(pad), (key, value) => (typeof value === 'number' ? value + 1 / 3 : value)), id: i + 1, name, clip: { ...pad.clip, sound: i + 1 } }));

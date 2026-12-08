@@ -1,6 +1,6 @@
 // Compose's pictures: the notes in their lanes, the keyboard above them, and the bars and beats beside
 // them. The playhead stands still, and everything else rolls past it.
-/* global WaveApp, EngineScore, WaveLanes, WaveSong, WaveNotes, WaveParts, WavePoints, WaveCurves, WaveTyping */
+/* global WaveApp, EngineScore, WaveLanes, WaveSong, WaveNotes, WaveParts, WavePoints, WaveCurves, WaveTyping, WaveScale */
 (function () {
   'use strict';
 
@@ -64,6 +64,7 @@
     return out;
   }
 
+  const ROOT_LINE = 2; // px: the line at each note of the scale's key in the wide lane, wider than the one at each C
   function drawLane(lane, top, bottom) {
     if (lane.kit) {
       // Every other column is darker.
@@ -73,10 +74,27 @@
       });
       return;
     }
-    g.fillStyle = colour('grid-black');
-    for (const key of lane.keys) if (key.black) g.fillRect(lane.x + key.x, top, key.width, bottom - top);
+    // Without a scale the black keys are the dark columns. With one its notes are the light ones, lighter than the stage so that
+    // the scale is seen (--grid-in), and the others dark, each in its own part: a black key lies over the line between two white
+    // ones, so it is drawn after them, light or dark. The key's notes have a line of their own, where their own part begins
+    // (WaveLanes.ownX).
+    const s = song(), tinted = WaveScale.hasScale(s);
+    for (const black of [false, true]) {
+      for (const key of lane.keys) {
+        if (key.black !== black) continue;
+        const dark = tinted ? !WaveScale.isIn(s, key.key) : black;
+        if (!dark && !tinted) continue; // a white key's column without a scale: the stage is already there
+        g.fillStyle = colour(dark ? 'grid-black' : 'grid-in');
+        g.fillRect(lane.x + key.x, top, key.width, bottom - top);
+      }
+    }
     g.fillStyle = colour('grid-octave');
     for (const key of lane.keys) if (key.key % 12 === 0 && key.key !== lane.low) g.fillRect(Math.round(lane.x + key.x), top, 1, bottom - top);
+    // In a narrow lane the key's line is as thin as a bar's, in its grey: wider, it read as the edge between two lanes (UX review
+    // 2026-12-06-7, L3; John chose it from docs/mockups/grid-narrow-line.html).
+    const [rootColour, rootWidth] = lane.wide ? ['grid-root', ROOT_LINE] : ['grid-bar', 1];
+    g.fillStyle = colour(rootColour);
+    lane.keys.forEach((key, i) => { if (WaveScale.isRoot(s, key.key) && key.key !== lane.low) g.fillRect(Math.round(lane.x + WaveLanes.ownX(lane.keys, i)), top, rootWidth, bottom - top); });
   }
 
   // How solid a note is shows its strength. The line across one that slides goes the way it slides, and
@@ -94,16 +112,17 @@
     if (!highest.has(list)) highest.set(list, Math.max(0.001, ...list.flat().map(Math.abs)));
     return highest.get(list);
   }
-  // What a key plays, as { zone, sound }, or null. It is looked up once for each key in `known`.
-  function playedBy(track, key, known) {
-    if (!known.has(key)) {
-      const zone = WaveParts.zonesOf(track).find(({ low, high }) => key >= low && key <= high), sound = zone && state.work.sounds.find(({ id }) => id === zone.sound);
-      known.set(key, sound && sound.doc ? { zone, sound } : null);
+  // What a note plays, as { zone, sound }, or null. It is looked up once for each key in each layer of strength in `known`.
+  function playedBy(track, { key, strength }, known) {
+    const at = WaveParts.layerFor(track, strength) * 128 + key;
+    if (!known.has(at)) {
+      const zone = WaveParts.zoneFor(track, key, strength), sound = zone && state.work.sounds.find(({ id }) => id === zone.sound);
+      known.set(at, sound && sound.doc ? { zone, sound } : null);
     }
-    return known.get(key);
+    return known.get(at);
   }
   function drawWave(track, note, x, y, w, h, known) {
-    const played = playedBy(track, note.key, known);
+    const played = playedBy(track, note, known);
     if (!played) return;
     const { zone, sound } = played;
     const { sr, chs: [{ length: whole }] } = sound.doc, list = WaveCurves.outline(sound.doc, PARTS), middle = x + w / 2;
@@ -256,9 +275,10 @@
         g.globalAlpha = 1;
       }
     }
-    const rows = rowsInView(), to = WaveLanes.widthOf(all);
+    // In a scale the lines between rows are lighter too, or they would be lost in its lighter columns.
+    const rows = rowsInView(), to = WaveLanes.widthOf(all), rowLine = WaveScale.hasScale(song()) ? 'grid-row-in' : 'grid-row';
     for (const { y, what } of rows) {
-      g.fillStyle = colour('grid-' + what);
+      g.fillStyle = colour(what === 'row' ? rowLine : 'grid-' + what);
       g.fillRect(0, y, to, 1);
     }
     for (const lane of all) {
@@ -305,9 +325,10 @@
 
   function drawRuler(rows) {
     const width = ruler.clientWidth, height = ruler.clientHeight;
-    r.setTransform(dpr(), 0, 0, dpr(), 0, 0);
+    r.setTransform(1, 0, 0, 1, 0, 0); // all of it (drawGrid)
     r.fillStyle = colour('bg');
-    r.fillRect(0, 0, width, height);
+    r.fillRect(0, 0, ruler.width, ruler.height);
+    r.setTransform(dpr(), 0, 0, dpr(), 0, 0);
     r.save();
     r.beginPath();
     r.rect(0, rulerTop(), width, height);
@@ -344,14 +365,15 @@
   let keyboardNow = '';
   function drawKeyboard(all) {
     const lit = all.map(litKeys), marked = markedKey();
-    const now = JSON.stringify([state.octave, at().firstPad, state.piano, marked,
+    const now = JSON.stringify([state.octave, at().firstPad, state.piano, marked, song().key, song().scale,
       all.map((lane, i) => [lane.x, lane.width, lane.low, lane.high, lane.wide, lane.track.colour, lane.kit ? lane.keys.map((key) => padName(lane, key)) : 0, ...lit[i]])]);
     if (now === keyboardNow) return;
     keyboardNow = now;
     const height = keyboard.clientHeight, short = height * 0.6;
-    k.setTransform(dpr(), 0, 0, dpr(), 0, 0);
+    k.setTransform(1, 0, 0, 1, 0, 0); // all of it (drawGrid)
     k.fillStyle = colour('bg');
-    k.fillRect(0, 0, keyboard.clientWidth, height);
+    k.fillRect(0, 0, keyboard.width, keyboard.height);
+    k.setTransform(dpr(), 0, 0, dpr(), 0, 0);
     k.textAlign = 'center';
     all.forEach((lane, i) => {
       const mark = lane.wide ? marked : null;
@@ -373,20 +395,27 @@
     k.lineWidth = 1;
   }
 
-  // The keys of a lane on a canvas (`k`), and what is printed on them when it is a wide one. The `marked` key is framed.
+  // The keys of a lane on a canvas (`k`), and what is printed on them when it is a wide one. The `marked` key is framed. With a
+  // scale the keys outside it are toned down, and its key's notes have a line along their foot (Kajiba's docs/wave-scale.md).
+  const ROOT_FOOT = 2; // px
   function drawKeys(k, lane, lit, height, short, marked = null) {
     k.textAlign = 'center';
-    const white = lane.keys[0].width, roomy = lane.wide && white >= ROOMY, small = Math.max(9, Math.min(11, Math.floor(white * 0.7)));
+    const white = lane.keys[0].width, roomy = lane.wide && white >= ROOMY, small = Math.max(9, Math.min(11, Math.floor(white * 0.7))), s = song();
     for (const black of [false, true]) {
       for (const key of lane.keys) {
         if (key.black !== black) continue;
-        const on = lit.has(key.key), x = lane.x + key.x;
-        k.fillStyle = on ? trackColour(lane.track) : colour(black ? 'key-black' : 'key-white');
+        const on = lit.has(key.key), x = lane.x + key.x, out = !WaveScale.isIn(s, key.key);
+        const ink = on ? 'on-track' : black ? 'on-key-black' : out ? 'on-key-white-out' : 'on-key-white';
+        k.fillStyle = on ? trackColour(lane.track) : colour((black ? 'key-black' : 'key-white') + (out ? '-out' : ''));
         if (black) k.fillRect(x, 0, key.width, short);
         else k.fillRect(x + 0.5, 0, key.width - 1, height);
-        if (key.key === marked) frameKey(k, on ? 'on-track' : black ? 'on-key-black' : 'on-key-white', black ? x : x + 0.5, black ? key.width : key.width - 1, black ? short : height);
+        if (key.key === marked) frameKey(k, ink, black ? x : x + 0.5, black ? key.width : key.width - 1, black ? short : height);
+        if (WaveScale.isRoot(s, key.key)) {
+          k.fillStyle = colour(ink);
+          k.fillRect(black ? x : x + 0.5, (black ? short : height) - ROOT_FOOT, black ? key.width : key.width - 1, ROOT_FOOT);
+        }
         if (!lane.wide) continue;
-        k.fillStyle = colour(on ? 'on-track' : black ? 'on-key-black' : 'on-key-white');
+        k.fillStyle = colour(ink);
         const typed = roomy && state.piano ? WaveTyping.labelFor(key.key, state.octave) : '', isC = key.key % 12 === 0;
         if (isC) {
           k.font = '600 ' + small + 'px ' + colour('font');

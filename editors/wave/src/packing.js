@@ -13,7 +13,7 @@
   const Song = need('WaveSong', './song.js');
   const { soundOf, MOST, RANGES } = need('EngineSong', './engine/song.js');
   const { counted, check } = need('WaveAutomation', './automation.js');
-  const { zonesOf, zonesFor, withZones, soundsOf, roomForZones } = need('WaveParts', './parts.js');
+  const { layersOf, zonesOf, zonesFor, withLayers, soundsOf, roomForZones, soundsIn, withEachTake, countOf: soundsCounted } = need('WaveParts', './parts.js');
   const { RETURNS, EFFECTS, countOf, TOO_MANY } = need('WaveEffects', './effects.js');
   const { TOGETHER, PLAIN, few, inBoth } = need('WaveRendering', './rendering.js');
   const { ofText } = need('WaveFingerprint', './fingerprint.js');
@@ -69,8 +69,8 @@
     if (!taken.length) throw new Error('there are no notes to make it from.');
     // When the track was itself made of something, the copy has copies of that too, so that all of it can be made again.
     const inner = allWithin(song, track), all1 = [source, ...inner], sum = (count) => all1.reduce((total, one) => total + count(one), 0);
-    room(song, all1, sum((one) => zonesOf(one).length) + 1);
-    Song.roomForPads(song, sum((one) => padsOf(one).length));
+    room(song, all1, sum((one) => soundsCounted(zonesOf(one))) + 1);
+    Song.roomForPads(song, sum((one) => padsOf(one).length), sum((one) => Song.clipsOf(padsOf(one))));
     roomForNotes(song, 1 + song.patterns.reduce((total, one) => total + inner.reduce((more, each) => more + listIn(one, each).length, 0), 0));
     if (countOf(song) + sum((one) => one.effects.length) > MOST.allEffects) throw new Error(TOO_MANY.all);
     const made = addHolder(song, song.tracks.indexOf(source) + 1, source.name, ' sample', 'notes', source.mix), id = newId(made.song, all1.length);
@@ -235,14 +235,18 @@
       const before = old.find((one) => one.pattern === pattern);
       if (before && !replaced.has(before.sound)) replaced.set(before.sound, sound);
     });
-    const mine = zonesOf(track).map((zone) => (replaced.has(zone.sound) ? { ...zone, sound: replaced.get(zone.sound), start: 0, end: 0, moved: false, loop: { ...zone.loop, on: false, start: 0, end: 0 } } : zone));
+    // (Takes too, which have places and loops of their own.)
+    const fresh = (one) => (replaced.has(one.sound) ? { ...one, sound: replaced.get(one.sound), start: 0, end: 0, loop: { ...one.loop, on: false, start: 0, end: 0 } } : one);
+    const swap = (zone) => (soundsIn(zone).some((sound) => replaced.has(sound)) ? { ...withEachTake(zone, fresh), moved: false } : zone);
     const playing = new Set([...replaced.values()]), added = results.map(({ sound }, i) => ({ sound, root: keys[i] })).filter(({ sound }) => !playing.has(sound));
     roomForZones(song, added.length);
-    const zones = mine.length ? [...zonesFor(added).map((zone) => ({ ...zone, low: zone.root, high: zone.root })), ...mine] : zonesFor(added);
-    if (zones.length > MOST.zones) throw new Error('A sampler can have ' + MOST.zones + ' sounds.');
+    if (soundsCounted(zonesOf(track)) + added.length > MOST.zones) throw new Error('A sampler can have ' + MOST.zones + ' sounds.');
+    // New ones go into the layer its notes play (they are as strong as can be), which is the highest when it has more than one.
+    const layers = layersOf(track).map((layer) => ({ ...layer, zones: layer.zones.map(swap) })), top = layers.length - 1, mine = layers[top].zones;
+    layers[top] = { ...layers[top], zones: mine.length ? [...zonesFor(added).map((zone) => ({ ...zone, low: zone.root, high: zone.root })), ...mine] : zonesFor(added) };
     const [low, high] = RANGES.mix.volume, volume = Math.max(low, Math.min(high, track.mix.volume - packed.lift + lift));
     if (isFirst) roomForNotes(song, made.length);
-    const next = changeAny(song, id, () => ({ ...withZones(track, zones), mix: { ...track.mix, volume }, packed: { ...packed, lift, made } }));
+    const next = changeAny(song, id, () => ({ ...withLayers(track, layers), mix: { ...track.mix, volume }, packed: { ...packed, lift, made } }));
     const patterns = next.patterns.map((one) => {
       const now = made.find(({ pattern }) => pattern === one.id), before = old.find(({ pattern }) => pattern === one.id);
       if (!now) return one;

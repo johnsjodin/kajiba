@@ -47,10 +47,12 @@
         <button id="btn-note-settings" class="menu-item" data-mode="compose" data-key="Enter" title="The length, strength, slide and repeat of the chosen notes. A double-click on a note opens them too (Enter)" hidden>Note settings</button>
       </div>
     </details>
-    <details class="menu" name="menu" id="menu-generate" data-access="g" data-focus="gen-wave" data-mode="edit">
-      <summary title="Make a new sound from nothing: a beep, a sweep or noise (Alt+G)"><span class="ak">G</span>enerate</summary>
-      <div class="menu-panel" data-apply="btn-generate-new" title="Makes a beep, a sweep or noise from nothing, for clicks, alarms and lasers.">
+    <details class="menu" name="menu" id="menu-generate" data-access="g" data-focus="gen-tone" data-mode="edit">
+      <summary title="Make a new sound from nothing: a beep, a sweep, noise or a sound for a game (Alt+G)"><span class="ak">G</span>enerate</summary>
+      <div class="menu-panel" data-apply="btn-generate-new" title="Makes a beep, a sweep, noise or a sound for a game from nothing, for clicks, alarms, lasers and coins.">
         <p class="group-label">Generate</p>
+        <div id="gen-kind" class="choice" role="group" aria-label="What is made"><button id="gen-tone" aria-pressed="true" title="A beep, a sweep or noise, as the boxes below say">Tone</button><button id="gen-game" aria-pressed="false" tabindex="-1" title="A sound for a game, made at random as in sfxr: a coin, a jump, a laser and more. Each click is a new one">Game sound</button></div>
+        <div id="gen-tone-part">
         <div class="row">
           <label title="The shape of the tone. Sine is soft and pure, square and saw are buzzy like old games, triangle is in between, noise is hiss">Wave
             <select id="gen-wave">
@@ -67,6 +69,18 @@
           <label title="The pitch the tone starts at. 440 is a middle A, 880 one octave above it">From (Hz) <input id="gen-freq" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="20" max="20000" step="10" value="880"></label>
           <label title="Leave empty for a steady tone. Another pitch here makes the tone slide from one to the other, like a laser or a siren">To (Hz) <input id="gen-freq-end" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="20" max="20000" step="10" placeholder="same"></label>
           <label title="How loud: 100 is as loud as a sound can be">Level (%) <input id="gen-level" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="100" step="5" value="50"></label>
+        </div>
+        </div>
+        <div id="gen-game-part" class="gen-sorts" hidden>
+          <button id="gen-coin" class="ic-text ic-coin" title="Makes a coin or pickup sound and plays it: a quick blip that jumps up">Coin</button>
+          <button id="gen-jump" class="ic-text ic-arrow-up" title="Makes a jump sound and plays it: a tone that slides up">Jump</button>
+          <button id="gen-laser" class="ic-text ic-lightning" title="Makes a laser or shot sound and plays it: a sharp tone that falls fast">Laser</button>
+          <button id="gen-explosion" class="ic-text ic-bomb" title="Makes an explosion sound and plays it: noise that bursts and dies away">Explosion</button>
+          <button id="gen-powerup" class="ic-text ic-star" title="Makes a power-up sound and plays it: a tone that rises, often in steps">Power-up</button>
+          <button id="gen-hit" class="ic-text ic-hand" title="Makes a hit or hurt sound and plays it: a short, rough knock">Hit</button>
+          <button id="gen-blip" class="ic-text ic-cursor-click" title="Makes a blip and plays it: a short beep for a menu">Blip</button>
+          <button id="gen-random" class="ic-text ic-magic-wand" title="Makes any sound at all and plays it: every setting at random">Random</button>
+          <button id="gen-mutate" class="ic-text ic-sparkle" title="Changes the last game sound a little and plays it: some of its settings move a bit">Mutate</button>
         </div>
         <div class="row">
           <button id="btn-gen-preview" title="Play it without putting it in">Preview</button>
@@ -135,12 +149,16 @@
       </div>
     </details>
     <details class="menu" name="menu" id="menu-song" data-access="o" data-focus="song-beats" data-mode="compose" hidden>
-      <summary title="The song's beats, and the delay of your headphones (Alt+O)">S<span class="ak">o</span>ng</summary>
+      <summary title="The song's beats, key and scale, and the delay of your headphones (Alt+O)">S<span class="ak">o</span>ng</summary>
       <div class="menu-panel">
         <p class="group-label">Song</p>
         <div class="row">
           <label title="How many beats a bar has in the whole song, 2 to 7. The notes stay on their beats">Beats per bar <input id="song-beats" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="2" max="7" step="1"></label>
           <label title="More than 0 moves what you record earlier. Only for headphones that make it come late, such as wireless ones. The same for every song">Extra delay (ms) <input id="extra-delay" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="500" step="5" value="0"></label>
+        </div>
+        <div class="row">
+          <label title="The note the scale begins on. Its keys have a line at their foot in the piano and a line in the grid">Key <select id="song-key"></select></label>
+          <label title="The notes that belong to the song. The others are toned down in the grid and the piano, and can still be played and written. Chromatic has them all">Scale <select id="song-scale"></select></label>
         </div>
         <button id="btn-to-render" class="menu-item" title="Go to Render in Mix, which makes the song or a pattern a sound">Render in Mix</button>
       </div>
@@ -336,21 +354,21 @@
 
   <section id="stage">
     <div id="sounds">
-      <div id="tabs" role="tablist" aria-label="Sounds" title="The sounds that are open. In a project they are all saved together. The wheel moves the row when they do not all fit"></div>
-      <label class="unseen" for="sound-list">All sounds</label>
-      <select id="sound-list" title="All the sounds that are open: pick one to show it. Ctrl+Tab shows the next one"></select>
+      <div id="tabs" role="tablist" aria-label="Sounds" title="The sounds that have a tab. In a project every sound is saved together, also those the song plays with no tab. The wheel moves the row when they do not all fit"></div>
+      <label class="unseen" for="sound-list">Sounds with a tab</label>
+      <select id="sound-list" title="Every sound that has a tab: pick one to show it. Ctrl+Tab shows the next one"></select>
       <button id="btn-duplicate" class="ic-text ic-copy" title="Make a copy of this sound to change on its own">Duplicate</button>
       <button id="btn-rename" title="Give the sound another name, which its exports get. A double-click on its tab does it too">Rename</button>
     </div>
     <div id="wave-wrap" role="tabpanel">
       <canvas id="wave" tabindex="0" role="slider" aria-label="Cursor and selection in the sound" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"></canvas>
-      <div id="drop-hint">Drop sounds or videos here, or use Open file in the File menu (Ctrl+O)</div>
+      <div id="drop-hint">Drop sounds or videos here, use Open file in the File menu (Ctrl+O), or make one in Generate (Alt+G)</div>
     </div>
     <div id="scroll"><div id="scroll-spacer"></div></div>
     <div id="transport">
       <button id="btn-play" class="ic-only ic-play" title="Play from the cursor, or the selection; again to stop (Space)">Play</button>
       <button id="btn-to-start" class="ic-only ic-skip-back" title="To start (Home, Up)">To start</button>
-      <label class="check" title="Repeat the selection, or the whole sound, until you stop"><input id="loop" type="checkbox"> Loop</label>
+      <label class="check" title="Repeat the selection, or the whole sound, until you stop. A sound with loop points goes round from the loop start, as in a game"><input id="loop" type="checkbox"> Loop</label>
       <span class="divider"></span>
       <button id="btn-zoom-fit" class="ic-only ic-frame-corners" title="Show all (Ctrl+0)">Show all</button>
       <button id="btn-zoom-sel" class="ic-only ic-arrows-in-line-horizontal" title="Zoom to selection">Zoom to selection</button>
@@ -361,6 +379,7 @@
       <dt>Selection</dt><dd id="ro-selection">-</dd>
       <dt>Length</dt><dd id="ro-length">-</dd>
       <dt>Format</dt><dd id="ro-format">-</dd>
+      <dt>Loop</dt><dd id="ro-loop" title="The loop points, also shown along the foot of the ruler: a game plays the sound once and then goes round from here to the end. Render with Loop and Seamless loop give them, and Export WAV writes them into the file">-</dd>
       <dt>Loudness</dt><dd id="ro-loudness" title="How loud the whole sound sounds to the ear, in LUFS (EBU R 128): pauses are not counted. Higher is louder. Not measured under 8000 Hz, where Normalize works in dB peak">-</dd>
     </dl>
     <p id="help">Drag to select, drag an edge to adjust. Click places the cursor, Shift + click selects up to there. Double-click selects all. Wheel or + and - zoom, Shift + wheel scrolls. Space plays or stops. Arrows move the cursor, with Shift they select. Hold the pointer over a button or a box to see what it does.</p>
@@ -371,7 +390,7 @@
       <div class="tool-head">
         <h2 class="ic-text ic-export">Export</h2>
         <label class="unseen" for="export-what">What to export</label>
-        <select id="export-what" title="What is saved: the sound that is shown, only its selection, or every sound that is open, each as a file of its own">
+        <select id="export-what" title="What is saved: the sound that is shown, only its selection, or every sound that has a tab, each as a file of its own">
           <option value="sound">This sound</option>
           <option value="selection">Its selection</option>
           <option value="all">Every sound</option>
@@ -501,6 +520,7 @@
         <button id="btn-order-earlier" class="ic-only ic-caret-left" title="Move the chosen place one earlier in the song">Move earlier</button>
         <button id="btn-order-later" class="ic-only ic-caret-right" title="Move the chosen place one later in the song">Move later</button>
         <button id="btn-order-add" class="ic-only ic-plus" title="Add the chosen pattern last in the song">Add to song</button>
+        <button id="btn-order-loop" class="ic-only ic-repeat-once" aria-pressed="false" title="Make the song go round from the chosen place">Loop from here</button>
         <button id="btn-order-remove" class="ic-only ic-trash" title="Take the chosen place out of the song. The pattern itself stays">Remove from song</button>
       </div>
       <ol id="order-list"></ol>
@@ -655,13 +675,16 @@
         <div class="setting"><span class="setting-name">What</span>
           <div id="render-what" class="choice" role="group" aria-label="What is rendered"><button id="render-song" title="The whole song">Song</button><button id="render-pattern" title="Only the chosen pattern">Pattern</button></div></div>
         <div class="setting"><span class="setting-name">End</span>
-          <div id="render-end" class="choice" role="group" aria-label="How it ends"><button id="render-ring" title="The last notes and the effects die away">Let it ring out</button><button id="render-loop" title="Made to be repeated: the end rings on into the start, so that no seam is heard">Loop</button></div></div>
+          <div id="render-end" class="choice" role="group" aria-label="How it ends"><button id="render-ring" title="The last notes and the effects die away">Let it ring out</button><button id="render-loop" title="Made to be repeated: the end rings on into the start, so that no seam is heard. The sound gets loop points, from the song's loop place (Loop from here) or from its start">Loop</button></div></div>
         <div class="setting"><span class="setting-name">As</span>
           <div id="render-as" class="choice" role="group" aria-label="As one sound or many"><button id="render-mix" title="Everything together, as one sound">One mix</button><button id="render-tracks" title="One sound for each track that is heard, all as long, with what it sends to the returns and without Master. For music that a game builds up in layers">A sound per track</button></div></div>
       </div>
       <p id="render-size" class="note"></p>
       <p id="render-note" class="note"></p>
-      <button id="btn-render" class="primary" title="Make the sound, and show it in Edit (Ctrl+Shift+E)">Render and open in Edit</button>
+      <div id="render-go">
+        <button id="btn-render" class="primary" title="Make the sound, and show it in Edit (Ctrl+Shift+E)">Render and open in Edit</button>
+        <button id="btn-fit-loop" title="Sets each LFO and Chorus that can click at the loop's seam to the nearest pace that goes round a whole number of times in the loop. Undo puts them back" hidden>Fit to loop</button>
+      </div>
     </section>
   </aside>
 </main>
@@ -708,6 +731,8 @@
 <script src="src/engine/render.js"></script>
 <script src="src/engine/host.js"></script>
 <script src="src/kit.js"></script>
+<script src="src/scale.js"></script>
+<script src="src/sfxr.js"></script>
 <script src="src/automation.js"></script>
 <script src="src/song.js"></script>
 <script src="src/parts.js"></script>
@@ -715,15 +740,16 @@
 <script src="src/effects.js"></script>
 <script src="src/factory.js"></script>
 <script src="src/fingerprint.js"></script>
+<script src="src/notes.js"></script>
 <script src="src/soundfont.js"></script>
 <script src="src/sfz.js"></script>
 <script src="src/presets.js"></script>
 <script src="src/points.js"></script>
-<script src="src/notes.js"></script>
 <script src="src/lanes.js"></script>
 <script src="src/typing.js"></script>
 <script src="src/transport.js"></script>
 <script src="src/rendering.js"></script>
+<script src="src/loopfit.js"></script>
 <script src="src/packing.js"></script>
 <script src="src/chop.js"></script>
 <script src="src/compose.js"></script>
@@ -748,6 +774,7 @@
 <script src="src/edit/files.js"></script>
 <script src="src/edit/controls.js"></script>
 <script src="src/edit/tools.js"></script>
+<script src="src/edit/generate.js"></script>
 <script src="src/edit/split.js"></script>
 <script src="src/edit/tabs.js"></script>
 <script src="src/compose/store.js"></script>

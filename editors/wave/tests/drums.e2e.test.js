@@ -208,7 +208,7 @@ test('drum kits and samplers in the real app', async (t) => {
     await page.evaluate(() => window.AudioEditor.setMode('compose'));
     await setSong((s, W, one) => {
       const kit = W.WaveApp.at().track, made = W.WaveSong.addTrack(s, 'sampler');
-      let song = W.WaveParts.addZone(made.song, made.id, one).song;
+      let song = W.WaveParts.addZone(made.song, { track: made.id, layer: 0 }, one).song;
       song = W.WaveSong.setNotes(song, song.patterns[0].id, made.id, [{ start: 0, length: 960, key: 60, strength: 1 }]);
       return W.WaveSong.changeTrack(song, kit, (track) => ({ mix: { ...track.mix, mute: true } }));
     }, id);
@@ -392,7 +392,7 @@ test('drum kits and samplers in the real app', async (t) => {
     assert.deepEqual(await places(), [10000, 30000, false]);
   });
 
-  await t.test('a sound the song uses cannot be closed until another is used there, and one that is missing is said', async () => {
+  await t.test('the cross on a sound the song uses closes only its tab, it goes when nothing plays it, and one that is missing is said', async () => {
     await withKit();
     const id = await sound('crack.wav'), other = await sound('other.wav');
     await setSong((s, W, one) => { const kit = W.WaveApp.at().track; return W.WaveParts.setPadSound(s, kit, W.WaveSong.padsOf(W.WaveSong.trackOf(s, kit))[1].id, one); }, id);
@@ -408,12 +408,15 @@ test('drum kits and samplers in the real app', async (t) => {
     await page.click('#tabs .sound-tab >> nth=0');
     await page.keyboard.press('Control+w');
     const count = () => page.evaluate(() => window.AudioEditor.state.work.sounds.length);
+    const tabs = () => page.$$eval('#tabs .sound-tab [role="tab"]', (all) => all.map((one) => one.textContent));
     let s = await now();
-    assert.deepEqual([await count(), s.status], [2, 'crack.wav is used by Drums (Snare). Let go of it there first, in Sound (F4).']);
+    assert.deepEqual([await count(), await tabs(), s.status], [2, ['other.wav'], 'crack.wav is still played by Drums (Snare), in Sound (F4). Edit sound there opens it again']);
+    assert.equal(await page.evaluate(() => window.AudioEditor.state.work.shown.name), 'other.wav');
     await page.keyboard.press('F3');
-    assert.equal(await page.isVisible('#track-list li.silent'), false);
-    // A sound the project does not have: its save was interrupted, or the song is from somewhere else.
+    assert.equal(await page.isVisible('#track-list li.silent'), false, 'the snare still plays it');
+    // A sound the project does not have: its save was interrupted, or the song is from somewhere else. crack.wav has no tab, and nothing plays it now.
     await setSong((song, W, gone) => { const kit = W.WaveApp.at().track; return W.WaveParts.setPadSound(song, kit, W.WaveSong.padsOf(W.WaveSong.trackOf(song, kit))[1].id, gone); }, other + 50);
+    assert.deepEqual(await page.evaluate(() => window.AudioEditor.state.work.sounds.map(({ name }) => name)), ['other.wav'], 'a sound with no tab goes with the last drum that played it');
     assert.equal(await page.textContent('#track-list li.silent small'), '1 drum has no sound');
     assert.match(await page.getAttribute('#track-list li.silent .pick', 'title'), /^These have no sound: Snare\./);
     assert.equal(await page.getAttribute('.lane-head.silent .top .ic', 'title'), 'These have no sound: Snare');
@@ -424,8 +427,13 @@ test('drum kits and samplers in the real app', async (t) => {
     await page.keyboard.press('Space');
     await page.keyboard.press('F2');
     assert.equal(await page.isVisible('#used-by-group'), false);
-    await page.keyboard.press('Control+w');
-    await page.waitForFunction(() => window.AudioEditor.state.work.sounds.length === 1);
+    // Undo (the hit, then the sound that is not there) brings back the snare's sound, still with no tab.
+    await page.keyboard.press('F3');
+    await page.keyboard.press('Control+Z');
+    await page.keyboard.press('Control+Z');
+    assert.deepEqual(await page.evaluate(() => [...window.WaveParts.needed(window.WaveApp.song())]), [id]);
+    assert.deepEqual([await count(), await tabs()], [2, ['other.wav']]);
+    assert.equal(await page.isVisible('#track-list li.silent'), false);
   });
 
   await t.test('the drum beat in the help, step by step', async () => {

@@ -194,7 +194,7 @@
       song: song && song.file,
       shown: work.shown.id || null,
       sounds: saving.map(({ sound, doc, here, entry, edit }) => ({
-        ...(doc ? { sampleRate: doc.sr, channels: doc.chs.length, samples: doc.chs[0].length } : here.shape), id: sound.id, name: sound.name, source: entry, edit,
+        ...(doc ? { sampleRate: doc.sr, channels: doc.chs.length, samples: doc.chs[0].length, loop: doc.loop } : here.shape), id: sound.id, name: sound.name, source: entry, edit, tab: sound.tab,
       })),
     });
     WaveProject.read(data); // never save what could not be opened
@@ -296,7 +296,8 @@
           const data = await P.readFile(name, EDITOR, file.name);
           const { chs, sr } = await soundOf({ path: KajibaPrints.join(folder, file.name), name: file.name, data });
           if (!WaveSounds.hasRoom(work.sounds, chs)) throw new Error('there is no room for more sound in memory');
-          doc = { chs, sr };
+          // The loop points are the edited sound's, not its source's.
+          doc = { chs, sr, loop: plan.open === 'edit' ? WaveProject.loopIn(one.loop, chs[0].length) : null };
           // One that has changed since it was saved is from now on what the sound was opened from.
           if (plan.open === 'edit') edit = { name: file.name, size: data.byteLength, sha256: await KajibaPrints.sha256(data, crypto.subtle) };
         } catch (err) {
@@ -304,12 +305,13 @@
           problems.push(missing);
         }
       }
-      const { sampleRate, channels, samples } = one;
+      const { sampleRate, channels, samples, loop } = one;
       work.sounds.push(WaveSounds.sound({
-        id: one.id, name: one.name, doc, savedDoc: doc, limit: UNDO_LIMIT, missing: doc ? null : missing,
+        // One that is missing keeps its tab, so that it is seen.
+        id: one.id, name: one.name, doc, savedDoc: doc, tab: one.tab || !doc, limit: UNDO_LIMIT, missing: doc ? null : missing,
         source: one.source ? { path: plan.sourceThere ? KajibaPrints.join(folder, one.source.name) : null, entry: one.source } : null,
         // One opened from its source is written again at the next save.
-        stored: { project: name, doc: plan.open === 'edit' ? doc : null, edit, shape: { sampleRate, channels, samples } },
+        stored: { project: name, doc: plan.open === 'edit' ? doc : null, edit, shape: { sampleRate, channels, samples, loop } },
       }));
     }
     const wrong = saved.song ? await readSong(name, work, saved.song) : null;
@@ -318,8 +320,16 @@
     const { song, next } = WaveParts.beside(work.song, saved.nextId, WaveSounds.LAST_ID / 2);
     if (song !== work.song) work.song = work.savedSong = work.storedSong.song = song;
     work.nextId = next;
+    // The sounds with no tab follow the song, as they did when it was saved (sounds.js). With no song to play them (it could not
+    // be read), they get a tab, so that nothing goes.
+    const playing = WaveSounds.hasSong(work);
+    for (const sound of work.sounds) {
+      if (sound.tab) continue;
+      if (playing) work.brought.set(sound.id, { sound, doc: sound.doc });
+      else sound.tab = true;
+    }
     App.knowMade(work);
-    work.shown = work.sounds.find((s) => s.id === saved.shown) || work.shown;
+    work.shown = work.sounds.find((s) => s.id === saved.shown && s.tab) || work.shown;
     work.marked = WaveSounds.mark(work.sounds);
     return { work, problems };
   }

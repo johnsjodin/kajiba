@@ -89,7 +89,8 @@ test('Sound in the real app', async (t) => {
     assert.equal(await cutoff(), 20);
     await page.mouse.dblclick(x, y);
     assert.equal(await cutoff(), 8000);
-    await now(); // the knob says it with the next picture
+    // The knob says what it is when Sound is shown again, after the value has changed (onShow in controls.js).
+    await page.waitForFunction((knob) => document.querySelector(knob).title.startsWith('Cutoff: 8.00 kHz.'), CUTOFF);
     assert.match(await page.getAttribute(CUTOFF, 'title'), /^Cutoff: 8\.00 kHz\. .*A double-click: 8\.00 kHz\. Right click: draw a curve for it$/);
     assert.deepEqual([await page.getAttribute(CUTOFF, 'role'), await page.getAttribute(CUTOFF, 'aria-label'), await page.getAttribute(CUTOFF, 'aria-valuetext')], ['slider', 'Cutoff, Filter of Synth', '8.00 kHz']);
   });
@@ -364,7 +365,7 @@ test('Sound in the real app', async (t) => {
     assert.ok((await clip()).end > (await clip()).start, 'it stops at the start');
     await grab('#pad-end', 600, 0);
     assert.equal((await clip()).end, 0, 'at the sound\'s own end it is that end');
-    await page.check('#set-pad-clip-reverse');
+    await page.check('#set-clip-clip-reverse');
     assert.equal((await clip()).reverse, true);
 
     // A copy of its own, with the same lines. The other drum keeps the first one.
@@ -445,7 +446,7 @@ test('Sound in the real app', async (t) => {
 
     await page.click('#zone-remove');
     s = await now();
-    assert.deepEqual([(await zones()).map((zone) => [zone.sound, zone.low, zone.high]), s.status], [[[two, 0, 127]], 'Took it out of the sampler. The sound is still in the project']);
+    assert.deepEqual([(await zones()).map((zone) => [zone.sound, zone.low, zone.high]), s.status], [[[two, 0, 127]], 'Took low.wav out of the sampler. The sound is still in the project']);
     await page.keyboard.press('Control+Z');
     assert.equal((await zones()).length, 2);
     // It can be heard: the piano at the bottom, and the level in Output.
@@ -492,7 +493,7 @@ test('Sound in the real app', async (t) => {
         for (let i = 0; i < 54; i++) song = WaveSong.addPad(song, kit, pads[0].id, true).song;
         const made = WaveSong.addTrack(song, 'sampler');
         song = made.song;
-        for (let i = 0; i < 20; i++) song = WaveParts.addZone(song, made.id, one, 0).song === null ? song : WaveParts.addZone(song, made.id, one, WaveParts.zonesOf(WaveSong.trackOf(song, made.id)).length > 5 ? 99 : 0).song;
+        for (let i = 0; i < 20; i++) song = WaveParts.addZone(song, { track: made.id, layer: 0, zone: WaveParts.zonesOf(WaveSong.trackOf(song, made.id)).length > 5 ? 99 : 0 }, one).song;
         return song;
       });
     }, [long, id]);

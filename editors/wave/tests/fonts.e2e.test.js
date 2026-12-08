@@ -69,7 +69,7 @@ test('the instruments of a SoundFont in the real app', async (t) => {
     assert.ok(!(await rows()).includes('Standard kit'), 'a kit is a drum track\'s');
     assert.deepEqual([await sounds(), await undoSteps()], [[], 1]);
     await row('Grand piano').click();
-    await said('Loaded Grand piano, and added Low C3.wav, High C5.wav to the sounds');
+    await said('Loaded Grand piano: 2 recordings, in Source. Edit sound there opens one in Edit');
     await now();
     assert.deepEqual([await sounds(), await zones(), await chosen(), await undoSteps()], [[['Low C3.wav', 1], ['High C5.wav', 2]], [[0, 59, 48], [60, 127, 72]], ['Grand piano', ''], 2]);
     await page.keyboard.press('z');

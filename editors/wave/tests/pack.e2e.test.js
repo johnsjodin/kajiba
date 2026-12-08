@@ -164,7 +164,7 @@ test('what is made from notes and tracks, in the real app', async (t) => {
       const { WaveApp: App, WaveSong, WaveParts } = window;
       const one = window.AudioEditor.setDoc([new Float32Array(1000).fill(0.1)], 44100, 'gone.wav', { show: false });
       App.changeSong('test', (s) => {
-        const made = WaveSong.addTrack(s, 'sampler'), next = WaveParts.addZone(made.song, made.id, one.id).song;
+        const made = WaveSong.addTrack(s, 'sampler'), next = WaveParts.addZone(made.song, { track: made.id, layer: 0 }, one.id).song;
         return WaveSong.setNotes(next, 2, made.id, [{ start: 0, length: 500, key: 60, strength: 1 }]);
       });
       one.doc = null; // as when its file is gone
@@ -279,7 +279,12 @@ test('what is made from notes and tracks, in the real app', async (t) => {
     await compose();
     await page.click('.lane-head.wide .sample');
     await idle();
-    await page.keyboard.press('F2');
+    // What Wave makes has no tab until Edit sound (John, 2026-12-06: "Ja, samma regel").
+    assert.equal(await page.locator('#tabs .sound-tab').count(), 0);
+    await page.keyboard.press('F4');
+    await now();
+    await page.click('#zone-edit');
+    assert.deepEqual([(await now()).mode, await page.locator('#tabs .sound-tab').count()], ['edit', 1]);
     await page.click('#btn-normalize');
     await idle();
     await page.keyboard.press('F3');
@@ -350,7 +355,7 @@ test('what is made from notes and tracks, in the real app', async (t) => {
       let made;
       App.changeSong('test', (s) => {
         made = WaveSong.addTrack(s, 'sampler');
-        return WaveSong.setNotes(WaveParts.addZone(made.song, made.id, id).song, 2, made.id, [{ start: 0, length: 900, key: 60, strength: 1 }]);
+        return WaveSong.setNotes(WaveParts.addZone(made.song, { track: made.id, layer: 0 }, id).song, 2, made.id, [{ start: 0, length: 900, key: 60, strength: 1 }]);
       });
       App.visit({ track: made.id });
     });
@@ -362,11 +367,17 @@ test('what is made from notes and tracks, in the real app', async (t) => {
     await page.keyboard.press('F2');
     await page.evaluate(() => window.WaveApp.showSound(window.AudioEditor.state.work.sounds[0]));
     assert.equal(await page.textContent('#used-by'), 'Sampler in Sampler merged');
+    // It was made here and is saved nowhere, so its tab asks first (code review 2026-12-06-6, finding 1); Don't save closes the tab.
     await page.keyboard.press('Control+w');
+    await page.waitForSelector('#leave-box[open]');
+    assert.equal(await page.textContent('#leave-box h2'), 'Save changes to cello.wav before closing its tab?');
+    await page.click('#btn-leave-discard');
+    await page.waitForSelector('#leave-box', { state: 'detached' });
     await now();
-    assert.equal((await sounds()).length, 2);
-    assert.match(await status(), /Sampler in Sampler merged/);
+    assert.equal((await sounds()).length, 2, 'only its tab is closed');
+    assert.match(await status(), /^cello\.wav is still played by Sampler in Sampler merged/);
     // An edit of it makes what was made of it out of date.
+    await page.evaluate(() => window.WaveApp.showSound(window.AudioEditor.state.work.sounds[0]));
     await page.click('#btn-reverse');
     await idle();
     await page.keyboard.press('F3');
@@ -444,7 +455,7 @@ test('what is made from notes and tracks, in the real app', async (t) => {
     await page.evaluate(() => window.WaveApp.visit({ chosen: [], tick: 0 }));
     await page.mouse.move(5, 5);
     const { x, y } = await spot(60, 0), picture = async () => { await now(); return (await page.screenshot({ clip: { x: x - 12, y: y + 2, width: 24, height: 80 }, scale: 'device' })).toString('base64'); };
-    const usual = await picture(), zone = (change) => page.evaluate((given) => { const { WaveApp: App, WaveParts } = window; App.changeSong('test', (s) => WaveParts.changeZone(s, App.at().track, 0, () => given)); }, change);
+    const usual = await picture(), zone = (change) => page.evaluate((given) => { const { WaveApp: App, WaveParts } = window; App.changeSong('test', (s) => WaveParts.changeZone(s, { ...App.at(), zone: 0 }, () => given)); }, change);
     const seen = new Set([usual]);
     for (const change of [{ reverse: true }, { reverse: false, start: 12000 }, { start: 0, end: 15000 }]) {
       await zone(change);

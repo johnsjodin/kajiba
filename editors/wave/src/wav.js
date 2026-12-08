@@ -18,15 +18,20 @@
   const isSame = (a, b) => a.sr === b.sr && a.chs.length === b.chs.length && a.chs[0].length === b.chs[0].length
     && a.chs.every((ch, c) => ch.every((x, i) => x === b.chs[c][i] || int16(x) === int16(b.chs[c][i])));
 
-  function encodeWav(chs, sampleRate) {
+  // `loop` ({ start }: the sound goes round from there to its end, or null) is written as a smpl chunk, which Godot and Redot
+  // read when they import the file. After the sample at the loop's end they go on from the one after its start (measured in
+  // Redot 26.3, Kajiba's docs/wave-loop.md), so the file gets one sample more, the loop's first again, and the loop ends on it.
+  // A reader that goes by the standard plays that sample twice in each turn.
+  const SMPL = 60; // bytes of a smpl chunk with one loop
+  function encodeWav(chs, sampleRate, loop = null) {
     const nch = chs.length;
-    const n = chs[0].length;
+    const n = chs[0].length + (loop ? 1 : 0);
     const dataBytes = n * nch * 2;
-    const buf = new ArrayBuffer(44 + dataBytes);
+    const buf = new ArrayBuffer(44 + dataBytes + (loop ? 8 + SMPL : 0));
     const v = new DataView(buf);
     const str = (off, s) => { for (let i = 0; i < s.length; i++) v.setUint8(off + i, s.charCodeAt(i)); };
     str(0, 'RIFF');
-    v.setUint32(4, 36 + dataBytes, true);
+    v.setUint32(4, buf.byteLength - 8, true);
     str(8, 'WAVE');
     str(12, 'fmt ');
     v.setUint32(16, 16, true);
@@ -41,10 +46,20 @@
     const ints = chs.map(floatToInt16);
     let off = 44;
     for (let i = 0; i < n; i++) {
+      const at = i < chs[0].length ? i : loop.start;
       for (let c = 0; c < nch; c++) {
-        v.setInt16(off, ints[c][i], true);
+        v.setInt16(off, ints[c][at], true);
         off += 2;
       }
+    }
+    if (loop) {
+      str(off, 'smpl');
+      v.setUint32(off + 4, SMPL, true);
+      v.setUint32(off + 16, Math.round(1e9 / sampleRate), true); // the sample period, in nanoseconds
+      v.setUint32(off + 20, 60, true); // the key it sounds as it is: middle C
+      v.setUint32(off + 36, 1, true); // one loop, after which (id 0, forward) where it starts and the sample it ends on
+      v.setUint32(off + 52, loop.start, true);
+      v.setUint32(off + 56, n - 1, true);
     }
     return buf;
   }

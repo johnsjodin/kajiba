@@ -136,7 +136,10 @@
     // A box keeps its own Ctrl+Z; a box, a slider and a drop-down keep the arrows, Home, End, Delete, +
     // and -.
     const typing = NumberBox.is(t) || isText(t);
-    const ownKeys = typing || (t instanceof HTMLInputElement && t.type === 'range') || t instanceof HTMLSelectElement;
+    // A control in an open menu keeps its keys for the menu: nothing reaches the sound or the notes behind it, which cannot be
+    // seen there (UX review 2026-12-07, M1: the arrows on Coin moved the cursor, and Up played the whole sound).
+    const inMenu = t instanceof Element && !!t.closest('#menus .menu-panel');
+    const ownKeys = typing || inMenu || (t instanceof HTMLInputElement && t.type === 'range') || t instanceof HTMLSelectElement;
     const act = Keys.action(keys(), ev);
     if (act === 'undo' || act === 'redo') {
       if (typing) return;

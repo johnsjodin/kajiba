@@ -28,6 +28,15 @@
   --key-black: #1a1a1a;
   --on-key-white: #333333;
   --on-key-black: #d9d9d9;
+  /* With a scale (src/scale.js): the line at its key's notes in the grid, and the keys outside it toned down, nearer each other's
+     grey, with their letters at 7:1 still (tests/styles.test.js). Its notes' columns are lighter than the stage, and the lines
+     between rows with them (John, 2026-12-06: level C of the picture sheet in Kajiba's docs/mockups/grid-levels.html). */
+  --grid-root: #6e6e6e;
+  --grid-in: #1a1a1a;
+  --grid-row-in: #252525;
+  --key-white-out: #a6a6a6;
+  --on-key-white-out: #141414;
+  --key-black-out: #404040;
 }
 
 /* A long name is cut with an ellipsis (the whole name is in the tooltip), so the header stays on one row. */
@@ -35,7 +44,8 @@
   color: var(--muted);
   margin-left: 8px;
   /* A width from the window, never from the name, so that what follows it stays put when another file is opened: 24ch
-     where there is room, and less, down to 8ch, before the header goes onto two rows (in 1536 px; UX review 2026-12-06-4,
+     where there is room, as there is in John's room, which every page has (Kajiba's main/fit.js), and less, down to 8ch,
+     before the header would go onto two rows (it did in 1536 px before the pages were drawn smaller; UX review 2026-12-06-4,
      M1). A row is broken by the basis, so it is 0, and the name takes the room before the spacer does. */
   flex: 1000 1 0;
   min-width: 8ch;
@@ -213,6 +223,7 @@ main { flex: 1; display: flex; gap: 1px; min-height: 0; background: var(--seam);
 .tool-head h2 { flex: 1; }
 .tool-head button.ic-only { background: none; }
 .tool-head button.ic-only:hover:not(:disabled) { background: var(--hover); }
+.tool-head button.ic-only[aria-pressed="true"], .tool-head button.ic-only[aria-pressed="true"]:hover:not(:disabled) { background: var(--accent); } /* Loop from here */
 /* A box and its button start at the same place in every row, whatever the label's length. */
 .panel .row > label:not(.check) { width: 76px; white-space: nowrap; }
 :is(input[inputmode="decimal"], #preset-name, #point-value)[aria-invalid="true"] { border-bottom-color: #ff8f8f; box-shadow: inset 0 0 0 1px #ff8f8f; }
@@ -224,6 +235,11 @@ main { flex: 1; display: flex; gap: 1px; min-height: 0; background: var(--seam);
 .group-label { margin: 0; font-weight: 600; }
 .menu-panel input[inputmode="decimal"] { width: 76px; }
 .menu-panel .row label select { font-size: 14px; }
+/* Generate: Tone or Game sound over the menu's whole width, and the game sounds three by three, each with its picture over its name. */
+#gen-kind { flex: none; align-self: stretch; }
+.gen-sorts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; align-self: stretch; }
+.gen-sorts button { display: flex; flex-direction: column; justify-content: center; gap: 4px; height: 52px; padding: 4px 2px; }
+#song-key { width: 76px; } /* as wide as the number box above it, so that Scale stands under Extra delay */
 /* The name of a chosen file: cut with an ellipsis, the whole name in the tooltip. */
 .file-label { flex: 1; min-width: 0; line-height: var(--control-h); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -285,7 +301,9 @@ footer.error { color: #ff8f8f; }
 #order-list li { min-width: 0; background: var(--panel-2); }
 #order-list .pick { gap: 8px; height: 28px; font-size: 13px; }
 #order-list .pick b { font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
+#order-list .loop-mark { width: 15px; height: 15px; margin-left: auto; } /* the place the song goes round from */
 #order-list li.chosen :is(.pick, .pick:hover, b) { background: var(--accent); color: var(--accent-text); }
+#order-list li.chosen .loop-mark { color: var(--accent-text); } /* the row is the accent, where .list li.chosen .ic would be too */
 #order-list li.before { box-shadow: -3px 0 0 var(--accent); }
 #order-list li.after { box-shadow: 3px 0 0 var(--accent); }
 #pattern-list li.before { box-shadow: 0 -2px 0 var(--accent); }
@@ -491,7 +509,8 @@ label.curved::before { left: -9px; top: calc(50% - 3px); }
 .choice button { flex: 1; height: 28px; padding: 0 4px; background: var(--panel); border-bottom: 2px solid transparent; color: var(--muted); }
 #movement .choice button { background: var(--panel-2); }
 .choice button:hover { color: var(--text); }
-.choice button[aria-pressed="true"], .choice button[aria-pressed="true"]:hover:not(:disabled) { background: var(--hover); border-bottom-color: var(--track); color: var(--text); filter: none; }
+/* The line under the one that is chosen is the track's colour, or Wave's where there is no track (UX review 2026-12-07, L1). */
+.choice button[aria-pressed="true"], .choice button[aria-pressed="true"]:hover:not(:disabled) { background: var(--hover); border-bottom-color: var(--track, var(--accent)); color: var(--text); filter: none; }
 #movement .choice button[aria-pressed="true"] { background: var(--hover); }
 .oscillator .choice { flex: none; margin-left: auto; }
 .oscillator .choice button { width: 34px; display: grid; place-items: center; }
@@ -529,6 +548,11 @@ label.curved::before { left: -9px; top: calc(50% - 3px); }
 .meter { height: 5px; margin: 9px 1px 1px; background: var(--field); box-shadow: 0 0 0 1px var(--control-border); }
 .meter i { display: block; height: 100%; background: var(--track); transform: scaleX(0); transform-origin: left; }
 .sounds { flex: 1; min-width: 0; }
+/* The takes of the chosen sound, before it on its row (John chose the row in docs/mockups/wave-takes-sampler.html). */
+.takes { display: inline-flex; align-items: center; gap: 2px; flex: none; }
+/* As wide as "Take 17 of 17", the most there can be, so that the row does not move as the numbers grow. */
+.takes .take-n { min-width: 94px; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--text); }
+.takes .take-n.one { color: var(--muted); }
 .used-by { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
 .used-by + button { margin-left: auto; }
 .setting > .setting { flex: 1; min-width: 0; }
@@ -555,6 +579,30 @@ label.curved::before { left: -9px; top: calc(50% - 3px); }
 .zone[aria-pressed="true"], .zone[aria-pressed="true"]:hover:not(:disabled) { background: var(--hover); border-bottom-color: var(--track); color: var(--text); filter: none; }
 .setting > #zone-add { flex: none; height: 28px; }
 .setting > #zone-remove { height: 28px; }
+/* A sampler's layers, as its sounds: a button each (rolled sideways with the wheel when they do not all fit), and what adds and
+   deletes one. The one for the strongest notes goes up to 100 %. There is no room for a scrollbar in the card: where more of them
+   are than are seen, that edge fades (`more-left`, `more-right`), and the row stops at a whole button, so that a cut name is never
+   read as another (UX review 2026-12-07-3, M1). With more than three (`many`, named by their percents) the row shows three at a
+   time, a third of it each: then none is ever cut, also at the end of the row, and none moves when Up to changes a name (L7).
+   Their numbers are as wide as each other. */
+.layers { flex: 1; min-width: 0; display: flex; gap: 2px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; scroll-snap-type: x mandatory; }
+.layers.many { display: grid; grid-auto-flow: column; grid-auto-columns: calc((100% - 4px) / 3); }
+.layers.more-right { mask-image: linear-gradient(to right, black calc(100% - 32px), transparent); }
+.layers.more-left { mask-image: linear-gradient(to left, black calc(100% - 32px), transparent); }
+.layers.more-left.more-right { mask-image: linear-gradient(to right, transparent, black 32px, black calc(100% - 32px), transparent); }
+.layer { flex: none; height: 28px; padding: 0 10px; background: var(--panel); border-bottom: 2px solid transparent; scroll-snap-align: start; font-variant-numeric: tabular-nums; }
+.layer[aria-pressed="true"], .layer[aria-pressed="true"]:hover:not(:disabled) { background: var(--hover); border-bottom-color: var(--track); color: var(--text); filter: none; }
+/* A layer that cannot be heard, or whose lines an edit moved, in the colour the drum list and the sounds use for both (L1, L2). */
+.layer .mark { flex: none; width: 14px; height: 14px; margin-left: 6px; color: var(--cursor); }
+/* The marks are always whole, and the name gives way to them with "..." (UX review 2026-12-08, M4: in a sampler's row of three a
+   mark stuck out of its button and was cut). Three at a time have less padding, so that one mark leaves the name whole. */
+.layer { display: inline-flex; align-items: center; justify-content: center; }
+.layer .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* (hidden lets it shrink below its text) */
+.layers.many .layer { padding: 0 4px; }
+.layers.many .layer .mark { margin-left: 3px; }
+.layer-row label { flex: none; white-space: nowrap; }
+.layer-row .strength { width: 72px; padding: 0 4px; }
+.setting > :is(#layer-add, #layer-remove) { flex: none; height: 28px; }
 .card .key { width: 72px; padding: 0 4px; }
 .card .setting > .check { margin-right: 6px; white-space: nowrap; }
 #sound-play { display: flex; align-items: center; flex: none; height: 108px; gap: 14px; padding-right: 14px; background: var(--panel); }
@@ -677,8 +725,11 @@ label.curved::before { left: -9px; top: calc(50% - 3px); }
 #render-choices .choice button { background: var(--panel-2); }
 #render-choices .choice button[aria-pressed="true"], #render-choices .choice button[aria-pressed="true"]:hover:not(:disabled) { background: var(--hover); }
 #render-size { margin: 0; padding: 4px 14px 0; }
-#render-note { height: 60px; margin: 0; padding: 2px 14px 4px; overflow: hidden; }
-#btn-render { margin: 0 14px; min-width: 190px; }
+/* Three lines, and "..." where there is more, never half a line (UX review 2026-12-08, M3); the whole is its hover text. */
+#render-note { height: 60px; margin: 0; padding: 2px 14px 4px; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+#render-go { display: flex; gap: 8px; margin: 0 14px; }
+#btn-render { min-width: 190px; }
+#btn-fit-loop[hidden] { display: none; }
 #mix :focus-visible { outline-offset: -2px; }
 /* On one in the accent in a ticked box the ring would not be seen, so there it is outside. */
 :is(#modebar, #instrument, #mix) input[type="checkbox"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

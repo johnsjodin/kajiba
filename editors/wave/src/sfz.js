@@ -8,17 +8,17 @@
   'use strict';
 
   const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
-  const { RANGES } = need('EngineSong', './engine/song.js');
+  const { RANGES, MOST } = need('EngineSong', './engine/song.js');
   const { readInstrument, LONGEST_NAME } = need('WaveSong', './song.js');
   const { ofText } = need('WaveFingerprint', './fingerprint.js');
-  const { tuned } = need('WaveSoundFont', './soundfont.js');
+  const { tuned, offFrom, layered, nearMiddleC } = need('WaveSoundFont', './soundfont.js');
+  const { withLayers } = need('EngineSampler', './engine/sampler.js');
 
   const MOST_TEXT = 4 * 1024 * 1024; // bytes of a .sfz that are read
   const MOST_READ = 64 * 1024 * 1024; // bytes of all the .sfz in a folder that are read, also those that are left out
   const MOST_FILES = 2000; // .sfz in a folder that are read
   const MOST_REGIONS = 20000; // of a file
   const MOST_SETTINGS = 200; // of a header or a region, of its own
-  const USUAL_STRENGTH = 100; // of 127: the regions for this are used, since a sampler here has one sound for each key
   const LEVELS = ['control', 'global', 'master', 'group']; // the headers that what comes after has, in order
   const NOTES = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
 
@@ -129,7 +129,8 @@
   // ---------- an instrument as a preset for a sampler
 
   // A region as what plays a key: { keys, strengths, path, root, cents, scale, loudness, value (a setting as a number, or what it
-  // is when there is none) }, or null when it is not played by a key, or not at first (a release, another take of a round robin).
+  // is when there is none), take }, or null when it is not played by a key (a release). `take` is where it is among the takes of a
+  // round robin, [its place in the round, the lowest chance it is picked for], and [0, 0] for the first one or when there are none.
   function partOf(settings) {
     const number = (name, usual) => (settings.has(name) && Number.isFinite(Number(settings.get(name))) ? Number(settings.get(name)) : usual);
     const offset = number('note_offset', 0) + 12 * number('octave_offset', 0);
@@ -137,23 +138,44 @@
     const one = key('key', NaN), keys = [key('lokey', Number.isNaN(one) ? 0 : one), key('hikey', Number.isNaN(one) ? 127 : one)];
     const strengths = [number('lovel', 0), number('hivel', 127)], path = pathOf(settings), trigger = (settings.get('trigger') || 'attack').toLowerCase();
     if (!path || (settings.has('key') && Number.isNaN(one)) || keys.some(Number.isNaN) || keys[0] > keys[1] || keys[0] > 127 || keys[1] < 0 || strengths[0] > strengths[1] || (trigger !== 'attack' && trigger !== 'first')) return null;
-    // Of the takes that go round, the first; of those picked at random, the one for 0.
-    if (number('seq_length', 1) > 1 && number('seq_position', 1) !== 1) return null;
-    if (number('lorand', 0) > 0 || number('hirand', 1) <= 0) return null;
+    // One that would never be picked is never played.
+    if (number('hirand', 1) <= 0 || number('lorand', 0) >= 1) return null;
     const root1 = key('pitch_keycenter', Number.isNaN(one) ? 60 : one);
     return {
       keys: [clamp(keys[0], [0, 127]), clamp(keys[1], [0, 127])], strengths, path, root: Number.isNaN(root1) ? 60 : root1,
       cents: number('tune', 0) + 100 * number('transpose', 0), scale: number('pitch_keytrack', 100), loudness: 10 ** (clamp(number('volume', 0), [-144, 48]) / 20), value: number,
+      take: [number('seq_length', 1) > 1 ? Math.max(0, number('seq_position', 1) - 1) : 0, Math.max(0, number('lorand', 0))],
     };
   }
+  const isFirst = ({ take }) => take[0] === 0 && take[1] === 0;
 
-  // What plays a key: of the regions for it, those for a note of usual strength (or else the nearest one), and of them the loudest.
-  function playedBy(parts, key) {
-    const there = parts.filter(({ keys }) => key >= keys[0] && key <= keys[1]), off = ({ strengths: [low, high] }) => Math.max(0, low - USUAL_STRENGTH, USUAL_STRENGTH - high);
+  // The other takes of what a zone plays (`played`, the first of them) are regions for the same keys and strengths, which follow
+  // the keys as it does. In Wave a note picks one at random and never the one before (engine/sampler.js): a round robin in an SFZ
+  // goes in turn, which is the same with two, and with more it is as varied. What they are takes of, as a key, and the regions
+  // that are not first takes by it, each list in order: made once for a file, so that a zone does not look through all of them
+  // (security review 2026-12-08: that was about 9 times the work of a file without takes).
+  const takeKey = ({ keys, strengths, scale }) => [...keys, ...strengths, scale].join(' ');
+  function takesBy(others) {
+    const all = new Map();
+    for (const one of others) {
+      const key = takeKey(one);
+      if (!all.has(key)) all.set(key, []);
+      all.get(key).push(one);
+    }
+    for (const list of all.values()) list.sort((a, b) => a.take[0] - b.take[0] || a.take[1] - b.take[1]);
+    return all;
+  }
+  const MOST_TAKE_LOOKS = 4 * MOST_REGIONS; // of all zones together, at takes that may be theirs
+
+  // What plays a key: of the regions for it, those for a note of this velocity (or else the nearest one), and of them the loudest.
+  function playedBy(parts, key, velocity) {
+    const there = parts.filter(({ keys }) => key >= keys[0] && key <= keys[1]), off = offFrom(velocity);
     if (!there.length) return null;
     const nearest = Math.min(...there.map(off));
     return there.filter((part) => off(part) === nearest).reduce((a, b) => (b.loudness > a.loudness ? b : a));
   }
+  // As the layers of strength in a SoundFont (soundfont.js).
+  const IN_AN_SFZ = { play: playedBy, same: (a, b) => a === b, even: (played) => played.scale === 100 };
 
   // The volume's envelope (seconds, and the sustain in percent there). There is no hold here, so it is a part of the decay.
   function envelope(number, { attack, decay, release }) {
@@ -164,19 +186,18 @@
   }
 
   const nameOf = (path) => path[path.length - 1].slice(0, LONGEST_NAME);
+  // What is said when some takes had no room (instrument's `takesLeft`), or ''.
+  const takesSaid = (left) => (left ? 'A sampler has room for ' + MOST.zones + ' sounds and ' + (MOST.takes + 1) + ' takes of each, so ' + (left === 1 ? 'one take of a round robin was' : left + ' takes of its round robins were') + ' left out' : '');
 
   // One .sfz ({ text, or why it could not be read }, as folder() keeps it) as a preset for a sampler, whose sounds are numbered
-  // from 1, and the sounds: { instrument, sounds: [{ name, path }] }. Throws a sentence when it cannot be played.
+  // from 1, the sounds, how many of its layers had no room, and how many takes: { instrument, sounds: [{ name, path }], layersLeft,
+  // takesLeft }. Throws a sentence when it cannot be played.
   function instrument({ text, why }) {
     if (why) throw new Error(why);
-    const parts = parse(text).regions.map(partOf).filter(Boolean), runs = [];
-    for (let key = 0; key <= 127; key++) {
-      const played = playedBy(parts, key), last = runs[runs.length - 1];
-      if (last && last.high === key - 1 && played === last.played && played.scale === 100) last.high = key;
-      else if (played) runs.push({ low: key, high: key, played });
-    }
-    if (!runs.length) throw new Error('there is nothing in it that Wave can play.'); // (there are never more than a sampler has room for: one for each key)
-    const sounds = [], numbers = new Map(), loudest = Math.max(...runs.map(({ played }) => played.loudness));
+    const parts = parse(text).regions.map(partOf).filter(Boolean), others = parts.filter((one) => !isFirst(one));
+    const { layers, usual, left } = layered(parts.filter(isFirst), IN_AN_SFZ);
+    if (!usual.runs.length) throw new Error('there is nothing in it that Wave can play.');
+    const sounds = [], numbers = new Map(), loudest = Math.max(...usual.runs.map(({ played }) => played.loudness));
     const number = ({ path }) => {
       const which = path.join('/');
       if (!numbers.has(which)) {
@@ -185,12 +206,38 @@
       }
       return numbers.get(which);
     };
-    const zones = runs.map(({ low, high, played }) => ({ sound: number(played), low, high, ...tuned(played, low), level: played.loudness / loudest, loop: { on: false } }));
-    // The rest is the same for all the keys in a sampler: as it is at the middle C, or at the key nearest to it.
-    const near = runs.reduce((best, run) => (Math.max(0, run.low - 60, 60 - run.high) < Math.max(0, best.low - 60, 60 - best.high) ? run : best));
+    // Each as loud as the file says, beside the loudest that a usual note plays (as in a SoundFont). Its takes are as loud as they
+    // are, and tuned to play as it would at its root, where there is room for them: each counts as a zone does.
+    // Each look at a take counts, also at one of another note, and when there is no room or no looks left the rest are left out. Those
+    // that no zone took are counted once each, whatever looked at them.
+    let room = MOST.zones - layers.reduce((sum, { runs }) => sum + runs.length, 0), looks = 0;
+    const takesOfAll = takesBy(others), placed = new Set(), apart = new Set(), sought = new Set();
+    const takesFor = (played, root, low) => {
+      const takes = [], all = takesOfAll.get(takeKey(played)) || [];
+      if (all.length) sought.add(all);
+      for (const other of all) {
+        if (takes.length >= MOST.takes || room <= 0 || looks >= MOST_TAKE_LOOKS) break;
+        looks++;
+        const own = tuned(other, low), tune = 100 * (root - own.root) + own.tune;
+        if (Math.abs(tune) > RANGES.zone.tune[1]) {
+          apart.add(other); // a recording of another note
+          continue;
+        }
+        room--;
+        placed.add(other);
+        takes.push({ sound: number(other), tune, level: other.loudness / loudest });
+      }
+      return takes.length ? { takes } : {};
+    };
+    const zonesOf = (runs) => runs.map(({ low, high, played }) => {
+      const own = tuned(played, low);
+      return { sound: number(played), low, high, ...own, level: played.loudness / loudest, loop: { on: false }, ...takesFor(played, own.root, low) };
+    });
+    const made = layers.map(({ to, runs }) => ({ to, zones: zonesOf(runs) }));
+    const takesLeft = [...sought].reduce((sum, list) => sum + list.filter((one) => !placed.has(one) && !apart.has(one)).length, 0);
     const ranges = RANGES.sampler, open = { type: 'low', cutoff: ranges.filter.cutoff[1], keyTrack: 0, envelope: 0, resonance: 0 };
-    const sampler = { zones, filter: open, volumeEnvelope: envelope(near.played.value, ranges.volumeEnvelope), filterEnvelope: { attack: 0, decay: 0, sustain: 1, release: 0 } };
-    return { instrument: { ...readInstrument('sampler', { sampler }), effects: [] }, sounds };
+    const sampler = withLayers({ filter: open, volumeEnvelope: envelope(nearMiddleC(usual.runs).played.value, ranges.volumeEnvelope), filterEnvelope: { attack: 0, decay: 0, sustain: 1, release: 0 } }, made);
+    return { instrument: { ...readInstrument('sampler', { sampler }), effects: [] }, sounds, layersLeft: left, takesLeft };
   }
 
   // ---------- a folder
@@ -244,7 +291,7 @@
     return folder(name, files, all.length);
   }
 
-  const api = { MOST_TEXT, MOST_READ, MOST_FILES, keyOf, parse, pathOf, instrument, toRead, folder, readFolder };
+  const api = { MOST_TEXT, MOST_READ, MOST_FILES, keyOf, parse, pathOf, instrument, takesSaid, toRead, folder, readFolder };
   root.WaveSfz = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

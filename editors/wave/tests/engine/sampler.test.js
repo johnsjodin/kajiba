@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const Recorded = require('../../src/engine/recorded.js');
-const { Sampler, DEFAULTS, ZONE } = require('../../src/engine/sampler.js');
+const { Sampler, DEFAULTS, ZONE, layerOf } = require('../../src/engine/sampler.js');
 const { hz, Voices } = require('../../src/engine/voices.js');
 const { Random } = require('../../src/engine/random.js');
 const { RATE, dB, tone, rms, peak, jump, play } = require('./listen.js');
@@ -199,6 +199,48 @@ test('a note does not go on in another sound when its zone gets one, and the nex
   assert.ok(tone(left, 440, 2000, 0.15 * RATE) > 0.2);
   assert.ok(peak(left, 0.25 * RATE, 0.45 * RATE) < 1e-3, 'it has faded out: ' + peak(left, 0.25 * RATE, 0.45 * RATE));
   assert.ok(tone(left, 1000, 0.55 * RATE, 0.75 * RATE) > 0.2);
+});
+
+// Layers of strength (Kajiba's docs/wave-layers.md): [{ to, zones }], and a note plays the first its strength reaches up to.
+const layered = (layers, more = {}) => {
+  const { zones, ...rest } = settings([], more);
+  return { ...rest, layers: layers.map(({ to, zones: list }) => ({ to, zones: settings(list).zones })) };
+};
+const heardAt = (sampler, strength, key = 69) => play(sampler, 0.4, [[0, () => sampler.noteOn(1, key, strength, 5)]]).left;
+const sounds2 = () => new Map([sine(300), sine(700), sine(1100)].map((sound, i) => [i + 1, Recorded.prepare(sound)]));
+
+test('a note plays the layer its strength reaches up to, and a sampler without layers has one for all strengths', () => {
+  const three = () => new Sampler(RATE, sounds2(), layered([{ to: 0.3, zones: [{ sound: 1, root: 69 }] }, { to: 0.8, zones: [{ sound: 2, root: 69 }] }, { to: 1, zones: [{ sound: 3, root: 69, low: 60, high: 70 }] }]));
+  const which = (strength, key) => [300, 700, 1100].findIndex((freq) => tone(heardAt(three(), strength, key), freq, 2000, 15000) > 0.01 * strength);
+  assert.deepEqual([0.1, 0.3, 0.31, 0.8, 0.81, 1].map((strength) => which(strength)), [0, 0, 1, 1, 2, 2]);
+  // A layer that has nothing for the key is silent: the layers below are not played instead.
+  assert.equal(peak(heardAt(three(), 1, 80)), 0);
+  assert.ok(tone(heardAt(three(), 0.8, 80), 700 * 2 ** (11 / 12), 2000, 15000) > 0.1);
+  // The same zones as zones, or as one layer, sound the same on every sample.
+  const zones = [{ sound: 2, root: 69 }];
+  assert.deepEqual(heardAt(new Sampler(RATE, sounds2(), settings(zones)), 0.6), heardAt(new Sampler(RATE, sounds2(), layered([{ to: 1, zones }])), 0.6));
+  assert.deepEqual([0, 0.5, 1].map((strength) => layerOf(settings(zones), strength)), [0, 0, 0]);
+  assert.deepEqual([0, 0.3, 0.31, 0.8, 0.81, 1, 2].map((strength) => layerOf(layered([{ to: 0.3, zones }, { to: 0.8, zones }, { to: 1, zones }]), strength)), [0, 0, 1, 1, 2, 2, 2]);
+});
+
+test('a note goes on in its layer while the layers change, and fades out when its zone there goes', () => {
+  const zone = { sound: 1, root: 69, loop: { on: true, start: 4410, end: 44100, fade: 500 } };
+  const was = layered([{ to: 0.5, zones: [{ ...zone, sound: 2 }] }, { to: 1, zones: [zone] }]);
+  const when = (103 * 128) / RATE;
+  const run = (next) => {
+    const sampler = new Sampler(RATE, sounds2(), was);
+    const block = { render: (L, R, from, to) => { if (from === 0) sampler.move(0, 0); sampler.render(L, R, from, to); } };
+    return play(block, 0.6, [[0, () => sampler.noteOn(1, 69, 1, 1)], [when, () => sampler.set(next)]]).left;
+  };
+  // The upper layer's border moves: the note goes on in its zone.
+  const moved = run(layered([{ to: 0.2, zones: [{ ...zone, sound: 2 }] }, { to: 1, zones: [zone] }]));
+  assert.ok(tone(moved, 300, 0.3 * RATE, 0.55 * RATE) > 0.2);
+  // Its layer goes (one layer is zones), or plays another sound now: it fades out, without a click.
+  for (const next of [settings([{ ...zone, sound: 2 }]), layered([{ to: 0.5, zones: [zone] }, { to: 1, zones: [{ ...zone, sound: 3 }] }]), layered([{ to: 0.5, zones: [zone] }, { to: 1, zones: [] }])]) {
+    const left = run(next), own = jump(left, 1000, 0.29 * RATE);
+    assert.ok(peak(left, 0.35 * RATE, 0.6 * RATE) < 1e-3, 'it has faded out');
+    assert.ok(jump(left, 0.29 * RATE, 0.6 * RATE) < own * 1.8, 'without a click');
+  }
 });
 
 test('a voice that is silent does not keep its sound, so one that has been replaced can be let go', () => {

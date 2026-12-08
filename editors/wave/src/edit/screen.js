@@ -107,7 +107,8 @@
   }
 
   // The theme's colours that are drawn with, read at once for each drawing.
-  const COLOURS = { panel: '--panel', muted: '--muted', border: '--border', wave: '--wave', selection: '--selection', accent: '--accent', cursor: '--cursor', playhead: '--playhead' };
+  // And the font, the suite's as in Compose's ruler.
+  const COLOURS = { panel: '--panel', muted: '--muted', border: '--border', wave: '--wave', selection: '--selection', accent: '--accent', cursor: '--cursor', playhead: '--playhead', font: '--font' };
   function coloursNow() {
     const style = getComputedStyle(document.documentElement), out = {};
     for (const [name, property] of Object.entries(COLOURS)) out[name] = style.getPropertyValue(property).trim();
@@ -119,7 +120,7 @@
     c.fillRect(0, 0, W, RULER);
     c.fillStyle = colours.muted;
     c.strokeStyle = colours.border;
-    c.font = '11px system-ui, sans-serif';
+    c.font = '11px ' + colours.font;
     c.textBaseline = 'middle';
     for (const { x, text } of View.ruler(state.view, state.doc.sr, W).marks) {
       c.beginPath();
@@ -194,7 +195,7 @@
   const lg = layer.getContext('2d');
   let drawn = null; // what the layer shows (and nothing when no sound is shown, so that a closed one is let go)
   function waveLayer(W, H, dpr, colours) {
-    const shows = [state.doc, state.view.start, state.view.spp, canvas.width, canvas.height, W, H, dpr, colours.panel, colours.muted, colours.border, colours.wave];
+    const shows = [state.doc, state.view.start, state.view.spp, canvas.width, canvas.height, W, H, dpr, colours.panel, colours.muted, colours.border, colours.wave, colours.font];
     if (drawn && shows.every((one, i) => one === drawn[i])) return layer;
     drawn = shows;
     layer.width = canvas.width;
@@ -218,8 +219,11 @@
     const dpr = window.devicePixelRatio || 1;
     const W = canvas.clientWidth;
     const H = canvas.clientHeight;
+    // All of it, in its own pixels: W and H are whole CSS pixels, and the canvas can end in a part of one (633.33 at 150 %),
+    // whose last row was left half cleared, with a trail of the cursor before in it (2026-12-06).
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, canvas.width, canvas.height);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.clearRect(0, 0, W, H);
     if (!state.doc) {
       drawn = null;
       return;
@@ -238,6 +242,15 @@
     g.setTransform(1, 0, 0, 1, 0, 0); // pixel for pixel
     g.drawImage(waveLayer(W, H, dpr, colours), 0, 0);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // The loop points (docs/wave-loop.md): a bar along the foot of the ruler from where the sound goes round from to its end,
+    // with a mark across the ruler at each end.
+    const { loop } = state.doc;
+    if (loop) {
+      const from = sampleToX(loop.start), to = sampleToX(len()), x0 = Math.max(0, from), x1 = Math.min(W, to);
+      g.fillStyle = colours.accent;
+      if (x1 > x0) g.fillRect(x0, RULER - 3, x1 - x0, 3);
+      for (const x of [from, to]) if (x >= -1 && x <= W + 1) g.fillRect(Math.min(W - 2, Math.max(0, Math.round(x) - 1)), 0, 2, RULER);
+    }
     if (state.sel) {
       vline(sampleToX(state.sel.s), colours.accent, H);
       vline(sampleToX(state.sel.e), colours.accent, H);

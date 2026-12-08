@@ -10,9 +10,11 @@
 
   const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
   const { MOST, RANGES } = need('EngineSong', './engine/song.js');
+  const { withLayers, percents } = need('EngineSampler', './engine/sampler.js');
   const { readInstrument, LONGEST_NAME } = need('WaveSong', './song.js');
   const { ofBytes } = need('WaveFingerprint', './fingerprint.js');
   const { drumName } = need('WaveKit', './kit.js');
+  const { USUAL } = need('WaveNotes', './notes.js');
 
   const MOST_TABLES = 32 * 1024 * 1024; // bytes
   const MOST_PRESETS = 2000, MOST_CHUNKS = 100, MOST_SETTINGS = 200; // of a file, of a list, and of a zone
@@ -32,7 +34,7 @@
   for (const { attack, hold, decay, release } of [VOLUME, OTHER]) for (const id of [attack, hold, decay, release]) USUALLY[id] = -12000;
   const ONCE = new Set([INSTRUMENT, KEYS, STRENGTHS, LOOPS, SAMPLE, ROOT, EXCLUSIVE, ...START, ...END, ...LOOP_START, ...LOOP_END]); // those a preset does not add to
 
-  const USUAL_STRENGTH = 100; // of 127: the zones for this are used, since a sampler here has one sound for each key
+  const USUAL_STRENGTH = 100; // of 127: the velocity of a usual note (USUAL), whose zones a drum kit uses
   const NEARLY = 10 ** (-6 / 20); // how loud one must be, beside the loudest, to be used before it
   const HELD = 400; // tenths of a dB: what falls further than this while a key is held is only a beginning
   const DRUMS = 128; // the bank that drum kits are in
@@ -123,10 +125,12 @@
   // Counts what is done for one preset, so that no file can take long or use much.
   function counter() {
     let left = MOST_WORK;
-    return (count) => {
+    const work = (count) => {
       left -= count;
       if (left < 0) throw new Error('it has too many parts.');
     };
+    work.fits = (count) => count <= left; // whether that much more can be done
+    return work;
   }
 
   const isPacked = (type) => type < 0x8000 && (type & PACKED) > 0;
@@ -241,14 +245,106 @@
     return parts.filter((part) => part.loudness >= NEARLY * loudest).reduce((a, b) => (off(b) < off(a) || (off(b) === off(a) && b.loudness > a.loudness) ? b : a));
   }
 
-  // What plays a key: one part, or two that are left and right, as a list. They are for a note of usual strength, or else
-  // for the nearest one. (A sampler here plays one sound at a time for each key.)
-  function playedBy(parts, key, isKit) {
-    const there = parts.filter(({ keys }) => key >= keys[0] && key <= keys[1]), off = ({ strengths: [low, high] }) => Math.max(0, low - USUAL_STRENGTH, USUAL_STRENGTH - high);
+  // What plays a key: one part, or two that are left and right, as a list. They are for a note of this velocity (a usual one's
+  // when none is given), or else for the nearest one. (A sampler here plays one sound at a time for each key and strength.)
+  function playedBy(parts, key, isKit, velocity = USUAL_STRENGTH) {
+    const there = parts.filter(({ keys }) => key >= keys[0] && key <= keys[1]), off = offFrom(velocity);
     if (!there.length) return [];
     const nearest = there.reduce((least, part) => Math.min(least, off(part)), Infinity), here = there.filter((part) => off(part) === nearest);
     const first = best(here, key, isKit), second = here.find((part) => isPair(first, part));
     return !second ? [first] : isRight(first) ? [second, first] : [first, second];
+  }
+  // How far a part's velocities are from one: 0 when it plays it.
+  const offFrom = (velocity) => ({ strengths: [low, high] }) => Math.max(0, low - velocity, velocity - high);
+
+  // ---------- layers of strength (Kajiba's docs/wave-layers.md), of a SoundFont's instrument and of an SFZ (sfz.js)
+
+  // A file's velocity (0 to 127) as a note's strength (0 to 1): a usual note (USUAL, 80 %) has the usual velocity, and it is even
+  // on each side of that. So an instrument plays a usual note as it did before it had layers.
+  const strengthOf = (velocity) => (velocity <= USUAL_STRENGTH ? (USUAL * velocity) / USUAL_STRENGTH : USUAL + ((1 - USUAL) * (velocity - USUAL_STRENGTH)) / (127 - USUAL_STRENGTH));
+
+  // The ranges of velocities that parts play, each once, as [[low, high]]. (A velocity in a file is a byte.)
+  const rangesOf = (parts) => [...new Map(parts.map(({ strengths: [low, high] }) => [low * 256 + high, [low, high]])).values()];
+
+  // The velocities where what plays a key can change, of its parts' ranges (rangesOf): where the velocities of a part begin and end,
+  // and half way between two that do not meet, where the nearer of them changes (playedBy). From 1: a velocity of 0 is no note.
+  function velocitiesOf(ranges, work) {
+    const out = new Set([1]);
+    work(ranges.length * ranges.length);
+    for (const [low, high] of ranges) {
+      out.add(low).add(high + 1);
+      for (const [other] of ranges) if (other > high) out.add(Math.ceil((high + other) / 2)).add(Math.floor((high + other) / 2) + 1);
+    }
+    return [...out].filter((velocity) => velocity >= 1 && velocity <= 127).sort((a, b) => a - b);
+  }
+
+  // Keys next to each other that play the same (`same`), when it plays them at their own pitch (`even`): [{ low, high, played }].
+  function runsOf(played, { same, even }) {
+    const runs = [];
+    played.forEach((one, key) => {
+      const last = runs[runs.length - 1];
+      if (last && one && last.high === key - 1 && even(one) && same(one, last.played)) last.high = key;
+      else if (one) runs.push({ low: key, high: key, played: one });
+    });
+    return runs;
+  }
+
+  // An instrument's layers: from each velocity where what some key plays changes, a layer, as the runs of keys it has (runsOf),
+  // and the strength it goes up to (`to`), from the softest. `play(there, key, velocity)` gives what plays a key, of the parts that
+  // are on it (`there`), or null. Gives { layers, usual (the one a usual note plays), left: { soft, hard } (how many had no room, of
+  // the softest and of the hardest) }.
+  // - A layer that no strength would play, once its top is a whole percent, is left out; the one a usual note plays never is.
+  // - When they have more zones together than a sampler has room for, the one farthest from the usual one goes, and the one beside
+  //   it plays its strength, until there is room. (One has at most one for each key.)
+  // - Each velocity after the first looks at every part on every key. One that has more of them than can be looked at is read as
+  //   a usual note plays it, as it was before there were layers, and not refused (`left.all`).
+  function layered(parts, rule) {
+    const work = counter(), there = Array.from({ length: 128 }, (_, key) => parts.filter(({ keys }) => key >= keys[0] && key <= keys[1]));
+    const all = there.reduce((sum, on) => sum + on.length, 0), found = [], velocities = velocitiesOf(rangesOf(parts), work);
+    const left = { soft: 0, hard: 0, all: !work.fits((velocities.length - 1) * all) };
+    for (const [i, velocity] of (left.all ? [USUAL_STRENGTH] : velocities).entries()) {
+      if (i) work(all); // the first is what every instrument costs, as it did with one layer (at most MOST_ZONES for each key)
+      const played = there.map((on, key) => (on.length ? rule.play(on, key, velocity) : null)), last = found[found.length - 1];
+      if (last && played.every((one, key) => one === last.played[key] || (one && last.played[key] && rule.same(one, last.played[key])))) continue;
+      if (last) last.top = velocity - 1;
+      found.push({ top: 127, played });
+    }
+    let layers = byStrength(found, (played) => ({ runs: runsOf(played, rule) }));
+    const usualOf = () => layers.findIndex(({ to }) => to >= USUAL);
+    while (layers.reduce((sum, { runs }) => sum + runs.length, 0) > MOST.zones) {
+      const far = farthest(layers);
+      left[far ? 'hard' : 'soft']++;
+      layers = lastIsAll(layers.filter((_, i) => i !== far));
+    }
+    return { layers, usual: layers[usualOf()], left };
+  }
+
+  // Layers from what plays from each velocity where that changes ([{ top (velocity), played }], from the softest), each as
+  // { to, ...made(played) }. One that no strength would play, once its top is a whole percent, is left out; the one a usual note
+  // plays never is. The hardest goes up to 100 %. (Of an instrument above, and of a drum in a kit.)
+  function byStrength(found, made) {
+    const layers = [];
+    for (const { top, played } of found) {
+      const to = Math.min(percents(top < USUAL_STRENGTH ? USUAL - 0.01 : 0.99), percents(strengthOf(top + 0.5)));
+      if (!layers.length || to > layers[layers.length - 1].to) layers.push({ to, ...made(played) });
+    }
+    return lastIsAll(layers);
+  }
+  const lastIsAll = (list) => list.map((one, i) => (i === list.length - 1 ? { ...one, to: 1 } : one));
+  // Of layers that have no room, the one farthest from the one a usual note plays: the softest or the hardest.
+  function farthest(layers) {
+    const usual = layers.findIndex(({ to }) => to >= USUAL);
+    return usual >= layers.length - 1 - usual ? 0 : layers.length - 1;
+  }
+
+  // What is said when some of an instrument's layers had no room (`left` from layered(), or from kit() when `isKit`), or ''.
+  function leftSaid({ soft, hard, all }, isKit = false) {
+    if (all) return isKit ? 'It has more layers than Wave can read, so some of its drums play the sound of a usual hit at every strength' : 'It has more layers than Wave can read, so every note plays the sounds of a usual one';
+    const its = isKit
+      ? (n, which) => (n === 1 ? 'the ' + which + ' layer of a drum' : n + ' of the ' + which + ' layers of its drums')
+      : (n, which) => (n === 1 ? 'its ' + which + ' layer' : 'its ' + n + ' ' + which + ' layers');
+    const said = [soft && its(soft, 'softest'), hard && its(hard, 'hardest')].filter(Boolean);
+    return said.length ? (isKit ? 'A kit' : 'A sampler') + ' has room for ' + MOST.zones + ' sounds, so ' + said.join(' and ') + (soft + hard === 1 ? ' was' : ' were') + ' left out' : '';
   }
 
   // Which note a key's sound is played as it is: { root, tune }. With another scale than 100 each key has its own. (Also for
@@ -317,26 +413,38 @@
   // One of the font's instruments as a preset for a sampler, whose sounds are numbered from 1, and the sounds: { instrument,
   // sounds: [{ name, rate, length (samples), sides: where they start (samples in the file), one or two, and in a drum kit's
   // `loop`: [start, end], when it goes round and is played out to its length }] }.
+  // Parts that play the same recording, as Wave keeps it: from the same places in the file, at the same rate, and going round at the
+  // same place (soundList() numbers a sound by them).
+  const sameRecording = (a, b) => a.length === b.length && a.every((part, i) => part.start === b[i].start && part.end === b[i].end && part.sample.rate === b[i].sample.rate && String(part.loop) === String(b[i].loop));
+  // In a sampler, parts play the same when they play the same recording at the same pitch and level: the rest of a sampler (its
+  // filter, envelopes and pan) is the same for all its zones, so parts that differ only in that are one zone, and one layer (UX
+  // review 2026-12-07-4, M3).
+  const IN_A_SOUNDFONT = {
+    play: (there, key, velocity) => { const played = playedBy(there, key, false, velocity); return played.length ? played : null; },
+    same: (a, b) => sameRecording(a, b) && ['root', 'cents', 'scale', 'loudness'].every((what) => a[0][what] === b[0][what]),
+    even: (played) => played[0].scale === 100,
+  };
+
+  // The rest of a sampler is the same for all its keys and layers: as it is in the layer a usual note plays, at the middle C or
+  // the key nearest to it. Gives that run of keys. (Also for an SFZ, sfz.js.)
+  const nearMiddleC = (runs) => runs.reduce((best, run) => (Math.max(0, run.low - 60, 60 - run.high) < Math.max(0, best.low - 60, 60 - best.high) ? run : best));
+
   function instrument(font, index) {
-    const preset = font.presets.find((one) => one.index === index), parts = preset ? partsOf(font, index) : [], runs = [];
-    for (let key = 0; key <= 127; key++) {
-      const played = playedBy(parts, key, false), last = runs[runs.length - 1];
-      if (last && last.high === key - 1 && played.length && played[0].scale === 100 && last.played.length === played.length && played.every((part, i) => part === last.played[i])) last.high = key;
-      else if (played.length) runs.push({ low: key, high: key, played });
-    }
-    if (!runs.length) throw new Error(preset && hasPacked(font, index) ? COMPRESSED : 'there is nothing in it that Wave can play.');
-    if (runs.length > MOST.zones) throw new Error('it has ' + runs.length + ' parts, and a sampler can have ' + MOST.zones + ' sounds.');
-    const { sounds, number } = soundList(preset), loudest = Math.max(...runs.map(({ played }) => played[0].loudness));
-    const zones = runs.map(({ low, high, played }) => {
+    const preset = font.presets.find((one) => one.index === index), parts = preset ? partsOf(font, index) : [];
+    const { layers, usual, left } = layered(parts, IN_A_SOUNDFONT);
+    if (!usual.runs.length) throw new Error(preset && hasPacked(font, index) ? COMPRESSED : 'there is nothing in it that Wave can play.');
+    // Each as loud as the file says, beside the loudest that a usual note plays. (A zone's level is at most 1, readInstrument, so
+    // one in a harder layer that is louder still is as loud as that.)
+    const { sounds, number } = soundList(preset), loudest = Math.max(...usual.runs.map(({ played }) => played[0].loudness));
+    const zonesOf = (runs) => runs.map(({ low, high, played }) => {
       const [first] = played, length = lengthOf(played), loop = first.loop && first.loop[1] <= length ? first.loop : null;
       return { sound: number(played, length), low, high, ...tuned(first, low), level: first.loudness / loudest, loop: loop ? { on: true, start: loop[0], end: loop[1], fade: 0 } : { on: false } };
     });
+    const made = layers.map(({ to, runs }) => ({ to, zones: zonesOf(runs) }));
     checked(font, sounds, 'its sounds overlap too much.');
-    // The rest is the same for all the keys in a sampler: as it is at the middle C, or at the key nearest to it.
-    const near = runs.reduce((best, run) => (Math.max(0, run.low - 60, 60 - run.high) < Math.max(0, best.low - 60, 60 - best.high) ? run : best)), { value } = near.played[0];
-    const ranges = RANGES.sampler;
-    const sampler = { zones, filter: filterOf(value), volumeEnvelope: envelope(value, VOLUME, ranges.volumeEnvelope, true), filterEnvelope: envelope(value, OTHER, ranges.filterEnvelope, false) };
-    return { instrument: { ...readInstrument('sampler', { sampler }), effects: [] }, sounds };
+    const { value } = nearMiddleC(usual.runs).played[0], ranges = RANGES.sampler;
+    const sampler = withLayers({ filter: filterOf(value), volumeEnvelope: envelope(value, VOLUME, ranges.volumeEnvelope, true), filterEnvelope: envelope(value, OTHER, ranges.filterEnvelope, false) }, made);
+    return { instrument: { ...readInstrument('sampler', { sampler }), effects: [] }, sounds, layersLeft: left };
   }
 
   // ---------- a drum kit as a kit for a drum track
@@ -364,28 +472,45 @@
   }
 
   // One of the font's drum kits as a kit for a drum track, with a drum for each key that plays something, in their order, and
-  // its sounds numbered from 1: { instrument, sounds (as instrument() has them), left (the names of the drums there is no room for) }.
+  // its sounds numbered from 1: { instrument, sounds (as instrument() has them), left (the names of the drums there is no room for),
+  // layersLeft (as instrument() has it) }.
+  // - Where the file has other recordings for soft and hard hits, they are the drum's layers (Kajiba's docs/wave-layers.md). The rest of
+  //   the drum (its pitch, level, pan, filter, envelope and group) is as a usual hit (100 of 127) has it, in every layer.
+  // - A kit has room for 512 sounds in all its drums' layers: while they are more, the drum with the most loses the one farthest from
+  //   the one a usual hit plays.
   function kit(font, index) {
-    const preset = font.presets.find((one) => one.index === index), parts = preset ? partsOf(font, index) : [], drums = [];
+    const preset = font.presets.find((one) => one.index === index), parts = preset ? partsOf(font, index) : [], drums = [], work = counter();
+    const left = { soft: 0, hard: 0, all: false };
     for (let key = 0; key <= 127; key++) {
-      const played = playedBy(parts, key, true);
-      if (played.length) drums.push({ key, played });
+      const there = parts.filter(({ keys }) => key >= keys[0] && key <= keys[1]);
+      if (there.length) drums.push({ key, there, played: playedBy(there, key, true) });
     }
     if (!drums.length) throw new Error(preset && hasPacked(font, index) ? COMPRESSED : 'there is nothing in it that Wave can play.');
+    // Only the drums there is room for are looked at for layers (code review 2026-12-07-5, note 1).
+    const kept = drums.slice(0, MOST.pads).map((drum) => ({ ...drum, layers: drumLayers(drum, work, left) }));
+    while (kept.reduce((sum, { layers }) => sum + layers.length, 0) > MOST.zones) {
+      const most = kept.reduce((a, b) => (b.layers.length > a.layers.length ? b : a)), far = farthest(most.layers);
+      left[far ? 'hard' : 'soft']++;
+      most.layers = most.layers.filter((_, i) => i !== far); // (when it is the hardest, the one below it goes up to 100 % once it is read)
+    }
     const gm = !NOT_GM.includes(preset.program);
     const names = unique(drums.map(({ key, played }) => { const name = nameOf(played) || preset.name; return gm ? drumName(name, key) : name; }));
     const loudest = Math.max(...drums.map(({ played }) => played[0].loudness)), { pad } = RANGES;
+    const loopOf = (played) => { const [first] = played; return first.loop && first.loop[1] <= lengthOf(played) ? first.loop : null; };
     // The drums and their sounds, when what goes round is played out to at most `longest` seconds.
     function padsOf(longest) {
       const { sounds, number } = soundList(preset), groups = new Map();
-      const pads = drums.slice(0, MOST.pads).map(({ key, played }, i) => {
-        const [first] = played, length = lengthOf(played), loop = first.loop && first.loop[1] <= length ? first.loop : null, envelope = shapeOf({ value: first.value, loop });
+      const pads = kept.map(({ key, played, layers }, i) => {
+        const [first] = played, envelope = shapeOf({ value: first.value, loop: loopOf(played) });
         // What goes round is played out until it has fallen 60 dB.
-        const rate = first.sample.rate, out = loop ? Math.max(loop[1], Math.min(Math.round((envelope.attack + envelope.hold + TAIL * envelope.decay) * rate), Math.round(longest * rate))) : length;
+        const clipOf = (one) => {
+          const loop = loopOf(one), rate = one[0].sample.rate, out = loop ? Math.max(loop[1], Math.min(Math.round((envelope.attack + envelope.hold + TAIL * envelope.decay) * rate), Math.round(longest * rate))) : lengthOf(one);
+          return { sound: number(one, out, loop), start: 0, end: 0, reverse: false };
+        };
         const group = first.value(EXCLUSIVE);
         if (group && !groups.has(group) && groups.size < pad.choke[1]) groups.set(group, groups.size + 1);
         return {
-          name: names[i], source: 'sound', clip: { sound: number(played, out, loop), start: 0, end: 0, reverse: false }, choke: groups.get(group) || 0,
+          name: names[i], source: 'sound', ...(layers.length > 1 ? { layers: layers.map(({ to, played: one }) => ({ to, clip: clipOf(one) })) } : { clip: clipOf(played) }), choke: groups.get(group) || 0,
           tune: clamp(((key - first.root) * first.scale + first.cents) / 100, pad.tune), volume: clamp(20 * Math.log10(first.loudness / loudest), pad.volume),
           pan: played.length > 1 ? 0 : clamp(first.pan / 500, pad.pan), filter: drumFilter(first.value), envelope,
         };
@@ -396,7 +521,29 @@
     for (let longest = LONGEST / 2; !fits(font, made.sounds) && longest >= SHORTEST; longest /= 2) made = padsOf(longest);
     const { pads, sounds } = made;
     checked(font, sounds, 'its drums are too long together.');
-    return { instrument: { ...readInstrument('drums', { drums: { tune: 0, pads } }), effects: [] }, sounds, left: names.slice(MOST.pads) };
+    return { instrument: { ...readInstrument('drums', { drums: { tune: 0, pads } }), effects: [] }, sounds, left: names.slice(MOST.pads), layersLeft: left };
+  }
+
+  // A drum's layers: what its key plays (of the parts that are on it, `there`) from each velocity where that changes, as an instrument's
+  // are found (layered()), as [{ to, played }]. With more than can be looked at, there is one, of what a usual hit plays (`played`, as
+  // the kit has it without layers; `left.all`). Each look at its parts is counted, the first too (security review 2026-12-07-5, note 2).
+  function drumLayers({ there, key, played: usually }, work, left) {
+    const usual = () => { left.all = true; return [{ to: 1, played: usually }]; };
+    if (!work.fits(there.length)) return usual();
+    work(there.length);
+    const ranges = rangesOf(there);
+    if (!work.fits(ranges.length * ranges.length)) return usual(); // velocitiesOf() would refuse what opened before there were layers
+    const velocities = velocitiesOf(ranges, work);
+    if (!work.fits(velocities.length * there.length)) return usual();
+    const found = [];
+    for (const velocity of velocities) {
+      work(there.length);
+      const played = playedBy(there, key, true, velocity), last = found[found.length - 1];
+      if (last && sameRecording(played, last.played)) continue; // a drum's layer keeps only its recording: the rest is a usual hit's (M3)
+      if (last) last.top = velocity - 1;
+      found.push({ top: 127, played });
+    }
+    return byStrength(found, (played) => ({ played }));
   }
 
   // One of its sounds, as { sr, chs }. One that goes round is played out, and falls to nothing at its end.
@@ -422,7 +569,7 @@
 
   const bytesOf = ({ length, sides }) => 4 * length * sides.length; // that a sound needs when it is open
 
-  const api = { DRUMS, PIECE, MOST_TABLES, open, instrument, kit, soundOf, bytesOf, tuned };
+  const api = { DRUMS, PIECE, MOST_TABLES, open, instrument, kit, soundOf, bytesOf, tuned, strengthOf, offFrom, layered, leftSaid, nearMiddleC };
   root.WaveSoundFont = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

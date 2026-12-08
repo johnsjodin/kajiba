@@ -232,3 +232,16 @@ test('every key in the help says which it is', () => {
 test('the help is written the way the rest of the app is: no long dashes', () => {
   assert.ok(!/—/.test(help));
 });
+
+// 2026-12-07: the limits still said 128 sounds for a sampler after layers made it 512.
+test('the limits in the help are the ones a song is checked against', () => {
+  const { MOST } = require('../src/engine/song.js');
+  const limits = text(/<h2 id="limits">[\s\S]*?<\/ul>/.exec(help)[0]), n = (x) => (x >= 10000 ? x.toLocaleString('en-US') : String(x));
+  for (const said of [
+    `A song can have ${n(MOST.tracks)} tracks`, `${n(MOST.order)} places`, `${n(MOST.effects)} effects after each other and ${n(MOST.allEffects)} in all`,
+    `automation curves for ${n(MOST.curves)} settings, with ${n(MOST.points)} points in all`,
+    `A kit can have ${n(MOST.pads)} drums with ${n(MOST.zones)} sounds in all, and a sampler ${n(MOST.zones)} sounds`,
+    `A drum or a sampler can have up to ${n(MOST.layers)} layers`,
+    `All the kits in a song can have ${n(MOST.allPads)} drums and ${n(MOST.allZones)} sounds together, and all its samplers ${n(MOST.allZones)} sounds`,
+  ]) assert.ok(limits.includes(said), said);
+});

@@ -5,8 +5,9 @@
 
   const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
   const { patternOf, patternTicks, fewNames, silent } = need('WaveSong', './song.js');
-  const { samplesPerTick } = need('WaveTransport', './transport.js');
+  const { samplesPerTick, startOf } = need('WaveTransport', './transport.js');
   const { EFFECTS, RETURNS } = need('WaveEffects', './effects.js');
+  const { format } = need('Clock', './clock.js');
 
   const RATE = 44100;
   // What these do depends on everything that goes through them at the same time, so it cannot be shared out between tracks.
@@ -25,11 +26,13 @@
     master: PLAIN(song),
   });
 
-  // What is rendered: [{ name, song, order }]. With `each` there is one for each track that is heard, and otherwise one in all.
-  // It is the whole song, or the pattern with the id `pattern`.
+  // What is rendered: [{ name, song, order, loopFrom }]. With `each` there is one for each track that is heard, and otherwise one
+  // in all. It is the whole song, or the pattern with the id `pattern`. With Loop it goes round from `loopFrom` (ticks): where
+  // the place the song goes round from starts, when it is the whole song and has one (docs/wave-loop.md), or else from its start.
   function jobsOf(song, name, { pattern = null, each = false }) {
     const order = pattern === null ? song.order : [pattern];
-    return each ? heard(song).map((track) => ({ name: name + ' - ' + track.name, song: alone(song, track.id), order })) : [{ name, song, order }];
+    const loopFrom = pattern === null && song.loopFrom !== null ? startOf(order, (id) => patternTicks(song, patternOf(song, id)), song.loopFrom) : 0;
+    return each ? heard(song).map((track) => ({ name: name + ' - ' + track.name, song: alone(song, track.id), order, loopFrom })) : [{ name, song, order, loopFrom }];
   }
 
   // How long it is before it rings out (samples).
@@ -48,8 +51,12 @@
     return over.length ? fewNames(over) + (one ? ' is' : ' are') + ' above full level, which a file cuts off. Normalize ' + (one ? 'it' : 'them') + ' in Edit before you export ' + (one ? 'it' : 'them') : '';
   }
 
-  // Sounds ({ left, right }) as long as the longest of them, with silence after the others: then they fit together. The
-  // list is emptied as they are made, so that there are never two of them all.
+  // What is said of the loop points a render with Loop gave (`start`, or null without Loop), in Edit's readout's words: they
+  // are not seen in Mix (UX review 2026-12-07-2, L5).
+  const loopText = (start) => (start === null ? '' : 'with loop points from ' + (start ? format(start, RATE) : 'the start'));
+
+  // Sounds ({ left, right, loopStart }) as long as the longest of them, with silence after the others: then they fit together.
+  // The list is emptied as they are made, so that there are never two of them all.
   function together(sounds) {
     const length = longest(sounds);
     const grown = (from) => {
@@ -60,8 +67,8 @@
     };
     const out = [];
     while (sounds.length) {
-      const { left, right } = sounds.shift();
-      out.push({ left: grown(left), right: grown(right) });
+      const { left, right, loopStart } = sounds.shift();
+      out.push({ left: grown(left), right: grown(right), loopStart });
     }
     return out;
   }
@@ -95,8 +102,9 @@
   const inBoth = (parts) => ({ short: parts.map(([text]) => text).join('. ') + '.', whole: parts.map(([, text]) => text).join('. ') + '.' });
 
   // What is said before it is made, the most important first: { short, whole }, where `short` counts those that there is no
-  // room for. `missing` is what has no sound (parts.js), and `stale` what is out of date (packing.js).
-  function noteOf(song, { each = false, pattern = null }, missing = [], stale = []) {
+  // room for. `missing` is what has no sound (parts.js), `stale` what is out of date (packing.js), and `seam` what can click
+  // at the seam of a loop ({ short, whole } from loopfit.js, or null): after what is not heard (UX review 2026-12-08, M3).
+  function noteOf(song, { each = false, pattern = null }, missing = [], stale = [], seam = null) {
     const all = muted(song), none = all || empty(song, pattern), shares = each ? shared(song) : [], silence = quiet(song);
     const parts = [
       none && [none, none],
@@ -104,12 +112,13 @@
       !all && silence.length && ['Not heard (mute and solo): ' + few(silence, 'strips'), 'Not heard, because of mute and solo: ' + silence.join(', ')],
       !all && missing.length && ['No sound: ' + few(missing, 'tracks'), 'These have no sound: ' + missing.join(', ')],
       !none && stale.length && ['Out of date: ' + few(stale, 'tracks'), 'These are out of date, and Update in Compose makes them again: ' + stale.join(', ')],
+      !none && seam && [seam.short, seam.whole],
       !none && !silence.length && !missing.length && !stale.length && ['All tracks are heard', 'All tracks are heard'],
     ].filter(Boolean);
     return inBoth(parts);
   }
 
-  const api = { RATE, TOGETHER, PLAIN, heard, alone, jobsOf, lengthOf, bytesOf, bytesWhen, overText, together, shared, few, inBoth, noteOf };
+  const api = { RATE, TOGETHER, PLAIN, heard, alone, jobsOf, lengthOf, bytesOf, bytesWhen, overText, loopText, together, shared, few, inBoth, noteOf };
   root.WaveRendering = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

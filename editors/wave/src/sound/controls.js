@@ -14,8 +14,8 @@
   // ---------- values ----------
 
   const pad = () => (isKit() ? WaveSong.padsOf(track())[at().key] : null);
-  // What is chosen: { track, pad (its id, or null), zone (its place), strip, effect (its id, or null) }.
-  const chosen = () => ({ track: at().track, pad: isKit() ? pad().id : null, zone: at().zone, strip: WaveCompose.stripAt(at()), effect: at().effect });
+  // What is chosen: { track, pad (its id, or null), layer, zone and take (their places, parts.js), strip, effect (its id, or null) }.
+  const chosen = () => ({ track: at().track, pad: isKit() ? pad().id : null, layer: at().layer, zone: at().zone, take: at().take, strip: WaveCompose.stripAt(at()), effect: at().effect });
 
   // The way to a value in the song, or null when that is not there (any more). The groups are the instruments'
   // (controls.js), and 'strip' and 'effect'.
@@ -28,8 +28,8 @@
       const way = WaveEffects.wayOfEffect(s, where.strip, where.effect);
       return way && [...way, id];
     }
-    const place = s.tracks.findIndex((one) => one.id === where.track), base = place < 0 ? null : WaveControls.baseOf(s.tracks[place], group, where);
-    return base && ['tracks', place, ...base, ...WaveControls.wayOf(id)];
+    const place = s.tracks.findIndex((one) => one.id === where.track), way = place < 0 ? null : WaveControls.wayIn(s.tracks[place], group, where, id);
+    return way && ['tracks', place, ...way];
   }
 
   // The value of what is chosen (or of something else), or undefined.

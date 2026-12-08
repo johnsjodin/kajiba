@@ -1,6 +1,8 @@
 // Where one is in a song, as rules: { pattern, track (their ids), place (in the song's order, or null), tick
 // (in the pattern), key (of the keyboard's cursor: in a kit a pad's place), kit (whether it is one) and other
-// (what it was on the other kind of track), firstPad (the place of the drum that the first key plays), zone (the place of the sampler's sound one works on), chosen (the chosen notes, as places in the list of the
+// (what it was on the other kind of track), firstPad (the place of the drum that the first key plays), layer and zone (the places of the
+// sampler's layer of strength and of the sound in it that one works on, parts.js), take (the place of the take of that sound, or of
+// the chosen drum's, that one works on: 0 is its own), chosen (the chosen notes, as places in the list of the
 // track's notes), low: { track id: the lowest key its wide lane shows } }, and for automation: whether its lane is
 // shown (automating), curves: { track id: the setting whose curve it shows } and point (the chosen point's place in it,
 // or null). In Mix: strip (the chosen one: 'reverb', 'delay' or 'master', or null for the chosen track's) and effect (the id
@@ -11,14 +13,14 @@
 
   const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
   const { patternOf, trackOf, patternTicks, notesOf, isDrums, padsOf } = need('WaveSong', './song.js');
-  const { zonesOf } = need('WaveParts', './parts.js');
-  const { reach } = need('WaveNotes', './notes.js');
+  const { layersAt, zonesIn, layerFor, takesAt } = need('WaveParts', './parts.js');
+  const { reach, USUAL } = need('WaveNotes', './notes.js');
   const { firstFor } = need('WaveTyping', './typing.js');
   const { targetOf, playedOf } = need('WaveAutomation', './automation.js');
   const { MAIN } = need('WaveKnobs', './knobs.js');
   const { RETURNS, typeOf } = need('WaveEffects', './effects.js');
 
-  const START = { pattern: null, track: null, place: null, tick: 0, key: 60, kit: false, other: 0, firstPad: 0, zone: 0, chosen: [], low: {}, automating: false, curves: {}, point: null, strip: null, effect: null };
+  const START = { pattern: null, track: null, place: null, tick: 0, key: 60, kit: false, other: 0, firstPad: 0, pad: null, layer: 0, zone: 0, take: 0, chosen: [], low: {}, automating: false, curves: {}, point: null, strip: null, effect: null };
   const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 
   const highestKey = (track) => (track.kind === 'drums' ? padsOf(track).length - 1 : 127);
@@ -54,7 +56,15 @@
     if (!kept || next.firstPad >= pads) next.firstPad = 0;
     // A drum that is chosen can be played with the keys.
     if (next.kit && 'key' in change && !('firstPad' in change)) next.firstPad = firstFor(next.key, next.firstPad, pads);
-    next.zone = clamp(next.track === at.track || 'zone' in change ? next.zone : 0, 0, Math.max(0, zonesOf(trackOf(song, next.track)).length - 1));
+    // In another track, or at another drum, the layer that a note plays as it is drawn, and its first sound. A drum is known by its
+    // id (`pad`), not its place: once the chosen one is deleted, the next one is at its place (code review 2026-12-07-5, note 2).
+    const track = trackOf(song, next.track), pad = next.kit ? padsOf(track)[next.key].id : null, same = next.track === at.track && pad === at.pad;
+    next.pad = pad;
+    next.layer = clamp(same || 'layer' in change ? next.layer : layerFor(track, USUAL, pad), 0, Math.max(0, layersAt(track, pad).length - 1));
+    next.zone = clamp((same && next.layer === at.layer) || 'zone' in change ? next.zone : 0, 0, Math.max(0, zonesIn(track, next.layer).length - 1));
+    // The take of that zone or that drum's sound (parts.js): the same while that is, or else its own.
+    const sameTake = (same && next.layer === at.layer && next.zone === at.zone) || 'take' in change;
+    next.take = clamp(sameTake ? next.take : 0, 0, takesAt(track, next) - 1);
     const moved = next.pattern !== at.pattern || next.track !== at.track, count = notesOf(song, next.pattern, next.track).length;
     if (moved && !('chosen' in change)) next.chosen = [];
     if (next.chosen.some((i) => i >= count)) next.chosen = [];
@@ -64,6 +74,14 @@
     if (!('point' in change) && (moved || next.curves !== at.curves)) next.point = null;
     if (next.point !== null && next.point >= playedOf(song, next.pattern, next.track, curveOf(song, next)).length) next.point = null;
     return next;
+  }
+
+  // The layer that a note of usual strength plays where `at` is in a song that has changed: of the drum that is chosen there, or of the
+  // sampler. For a change that gives the instrument other layers, as a preset that is loaded does: a drum it gives a place keeps its id
+  // (UX review 2026-12-07-4, M2).
+  function usualLayer(song, at) {
+    const { track, pad } = settle(song, at);
+    return layerFor(trackOf(song, track), USUAL, pad);
   }
 
   // The lowest and the highest key of a track, in all the patterns, so that its lane is the same in all of
@@ -140,7 +158,7 @@
     return copied.map((note) => ({ ...note, key: key(note) })).filter((note) => note.key >= 0);
   }
 
-  const api = { START, highestKey, lengthOf, curveOf, stripAt, settle, reachOf, usedPads, rowFrom, rowsOfWheel, beside, toggled, shared, counted, said, carried };
+  const api = { START, highestKey, lengthOf, curveOf, stripAt, settle, usualLayer, reachOf, usedPads, rowFrom, rowsOfWheel, beside, toggled, shared, counted, said, carried };
   root.WaveCompose = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

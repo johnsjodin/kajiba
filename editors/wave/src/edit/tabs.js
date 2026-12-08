@@ -4,11 +4,11 @@
   'use strict';
 
   const App = WaveApp;
-  const { $, state, project, setStatus, write, titled, make: el, showSound, setDoc, removeSound } = App;
+  const { $, state, project, setStatus, write, titled, make: el, showSound, setDoc, removeSound, closeTab } = App;
 
   const row = $('tabs');
   const list = $('sound-list');
-  const KEYS_HERE = '. With the keyboard here: Left and Right for the sounds beside it, Delete to close it';
+  const KEYS_HERE = '. With the keyboard here: Left and Right for the sounds beside it, Delete to close ';
   const made = new WeakMap(); // each sound's parts in the row
   let scrolledTo = null; // the sound the row was last scrolled to
   let listed = '';
@@ -19,7 +19,7 @@
     const box = el('div', 'sound-tab');
     const tab = el('button', '', { type: 'button', id: 'sound-tab-' + (++count) });
     const close = el('button', 'close ic-only ic-x', { type: 'button', tabIndex: -1, textContent: 'Close', title: 'Close the sound. No file is removed (Ctrl+W)' });
-    const parts = { box, tab, start: el('span', 'start'), end: el('span', 'end') };
+    const parts = { box, tab, close, start: el('span', 'start'), end: el('span', 'end') };
     tab.append(el('span', 'dot'), parts.start, parts.end);
     tab.setAttribute('role', 'tab');
     tab.setAttribute('aria-controls', 'wave-wrap');
@@ -45,17 +45,20 @@
 
   // updateUi runs often, so what is there is changed and not made anew: nothing moves, and the focus stays.
   function showTabs() {
-    const { sounds, shown } = state.work;
+    const { shown } = state.work, sounds = WaveSounds.tabbed(state.work.sounds); // the others follow the song (sounds.js)
     const hadFocus = row.contains(document.activeElement);
     sounds.forEach((sound, i) => {
-      const { box, tab, start, end } = made.get(sound) || make(sound);
+      const { box, tab, close, start, end } = made.get(sound) || make(sound);
       const changed = WaveSounds.changed(sound), isShown = sound === shown;
+      // One that the song plays only loses its tab (closeSound).
+      const used = WaveParts.usedBy(state.work.song, sound.id);
+      close.title = used ? 'Close the tab. ' + used + ' still plays the sound, and no file is removed (Ctrl+W)' : 'Close the sound. No file is removed (Ctrl+W)';
       const [first, last] = WaveSounds.nameParts(sound.name);
       if (start.textContent !== first) start.textContent = first;
       if (end.textContent !== last) end.textContent = last;
       const what = sound.missing ? 'missing' : changed ? 'not saved' : '';
       tab.setAttribute('aria-label', sound.name + (what && ', ' + what));
-      tab.title = sound.name + (sound.missing ? ': ' + sound.missing : changed ? ': not saved or exported yet' : '') + KEYS_HERE;
+      tab.title = sound.name + (sound.missing ? ': ' + sound.missing : changed ? ': not saved or exported yet' : '') + KEYS_HERE + (used ? 'its tab' : 'it');
       tab.tabIndex = isShown ? 0 : -1;
       tab.setAttribute('aria-selected', String(isShown));
       box.classList.toggle('shown', isShown);
@@ -82,7 +85,7 @@
   }
 
   function showList() {
-    const { sounds, shown } = state.work;
+    const { shown } = state.work, sounds = WaveSounds.tabbed(state.work.sounds);
     const now = JSON.stringify(sounds.map((s) => [s.id, s.name]));
     if (now !== listed) {
       listed = now;
@@ -99,7 +102,7 @@
 
   // Shows the sound this many tabs on, round the ends.
   function stepSound(by) {
-    const { sounds, shown } = state.work;
+    const { shown } = state.work, sounds = WaveSounds.tabbed(state.work.sounds);
     if (sounds.length < 2 || state.busy) return;
     showSound(sounds[(sounds.indexOf(shown) + by + sounds.length) % sounds.length]);
   }
@@ -107,7 +110,7 @@
   // The keys of a row of tabs, while one has the keyboard. The sound's own keys (app.js) do not get them then.
   row.addEventListener('keydown', (ev) => {
     if (ev.target.getAttribute('role') !== 'tab' || ev.ctrlKey || ev.shiftKey || ev.altKey || state.busy) return;
-    const { sounds, shown } = state.work, at = sounds.indexOf(shown);
+    const { shown } = state.work, sounds = WaveSounds.tabbed(state.work.sounds), at = sounds.indexOf(shown);
     const act = {
       ArrowLeft: () => stepSound(-1), ArrowRight: () => stepSound(1),
       Home: () => stepSound(-at), End: () => stepSound(sounds.length - 1 - at),
@@ -127,21 +130,31 @@
   }, { passive: false });
 
   // Closes a sound, after the suite's box when it has something that would be lost. (Save saves the whole
-  // project, with all the sounds.)
+  // project, with all the sounds.) One that the song plays only loses its tab, and is asked about only when it has changes: without a
+  // tab it goes when the song no longer plays it, and its changes with it (code review 2026-12-06-6, finding 1).
   async function closeSound(sound) {
-    if (state.busy || !state.work.sounds.includes(sound)) return;
+    if (state.busy || !state.work.sounds.includes(sound) || !sound.tab) return;
     const used = WaveParts.usedBy(state.work.song, sound.id);
-    if (used) {
-      setStatus(sound.name + ' is used by ' + used + '. Let go of it there first, in Sound (F4).', true);
+    const goOn = await KajibaLeave.settle({
+      unsaved: () => (used ? WaveSounds.unkept(sound) : WaveSounds.changed(sound)), save: () => App.saveProject(false),
+      ...(used ? {
+        title: 'Save changes to ' + sound.name + ' before closing its tab?',
+        saveTitle: 'Save the project, with all its sounds, then close the tab. ' + used + ' still plays the sound',
+        discardTitle: 'Close the tab without saving. ' + used + ' plays the changes as long as it plays the sound', cancelTitle: 'Keep the tab (Escape)',
+      } : {
+        title: 'Save changes before closing ' + sound.name + '?',
+        saveTitle: 'Save the project, with all its sounds, then close this one',
+        discardTitle: 'Close the sound and lose its changes', cancelTitle: 'Keep the sound open (Escape)',
+      }),
+    });
+    if (!goOn || state.busy || !state.work.sounds.includes(sound) || !sound.tab) return;
+    const playing = WaveParts.usedBy(state.work.song, sound.id);
+    if (playing) {
+      const into = WaveParts.madeInto(state.work.song, sound.id);
+      closeTab(sound);
+      setStatus(sound.name + ' is still played by ' + playing + (into ? '. Unpack ' + into + ' in Compose (F3), and Edit sound in Sound opens it again' : ', in Sound (F4). Edit sound there opens it again'));
       return;
     }
-    const goOn = await KajibaLeave.settle({
-      unsaved: () => WaveSounds.changed(sound), save: () => App.saveProject(false),
-      title: 'Save changes before closing ' + sound.name + '?',
-      saveTitle: 'Save the project, with all its sounds, then close this one',
-      discardTitle: 'Close the sound and lose its changes', cancelTitle: 'Keep the sound open (Escape)',
-    });
-    if (!goOn || state.busy || !state.work.sounds.includes(sound)) return;
     removeSound(sound);
     setStatus('Closed ' + sound.name + (sound.stored && sound.stored.project === project() ? '. It leaves ' + project() + ' at the next save. Its files stay there.' : ''));
   }
@@ -150,8 +163,8 @@
     if (!state.doc || state.busy) return;
     const { doc, name, source } = state.work.shown;
     try {
-      // The channels are never changed in place (dsp.js), so the copy can share them.
-      setStatus('Made ' + setDoc(doc.chs, doc.sr, name, { source }).name);
+      // The channels are never changed in place (dsp.js), so the copy can share them. It has the same loop points.
+      setStatus('Made ' + setDoc(doc.chs, doc.sr, name, { source, loop: doc.loop || null }).name);
     } catch (err) {
       setStatus('Could not make a copy: ' + err.message, true);
     }
@@ -211,5 +224,14 @@
 
   $('btn-rename').addEventListener('click', startRename);
 
-  Object.assign(App, { showTabs, stepSound, closeSound, endRename });
+  // Edit sound (in Sound's Source and Chop): the sound in Edit, with a tab. The button is gone with Sound, so from the keyboard the
+  // focus goes to the tab (UX review 2026-12-06-6, L5).
+  function editSound(sound) {
+    App.setMode('edit');
+    showSound(sound);
+    const parts = made.get(sound);
+    App.giveFocus(parts && parts.tab, $('wave'));
+  }
+
+  Object.assign(App, { showTabs, stepSound, closeSound, endRename, editSound });
 })();

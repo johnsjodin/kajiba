@@ -1,0 +1,132 @@
+'use strict';
+// Takes (round robin, Kajiba's docs/wave-takes.md) in the page: the sounds a song uses and lacks, the places that follow an edit,
+// presets, the song's file and the room there is. The engine's part is in tests/engine/takes.test.js, the reader's in sfz.test.js.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const Song = require('../src/song.js');
+const Parts = require('../src/parts.js');
+const Points = require('../src/points.js');
+const Presets = require('../src/presets.js');
+const { MOST } = require('../src/engine/song.js');
+
+const saved = (song) => JSON.parse(JSON.stringify(song));
+const open = (...ids) => ids.map((id) => ({ id, doc: { sr: 44100, chs: [new Float32Array(1000)] } }));
+const OFF = { on: false, start: 0, end: 0, fade: 0 };
+const take = (sound, more = {}) => ({ sound, tune: 0, level: 1, start: 0, end: 0, loop: OFF, ...more });
+
+// A sampler whose one zone plays sound 1, with takes of sounds 2 and 3, and a kit whose first drum plays 4 with a take of 5.
+function example() {
+  const sampler = Song.addTrack(Song.blank(1), 'sampler'), id = sampler.id, at = { track: id, layer: 0, zone: 0 };
+  let song = Parts.addZone(sampler.song, at, 1).song;
+  song = Parts.changeZone(song, at, () => ({ takes: [take(2, { start: 100, end: 900, loop: { on: true, start: 200, end: 800, fade: 10 } }), take(3)] }));
+  const kit = Song.addTrack(song, 'drums'), drums = kit.id, pad = Song.padsOf(Song.trackOf(kit.song, drums))[0].id;
+  song = Parts.setPadSound(kit.song, drums, pad, 4);
+  song = Parts.changePadLayer(song, { track: drums, pad, layer: 0 }, ({ clip }) => ({ clip: { ...clip, takes: [{ sound: 5, start: 50, end: 0 }] } }));
+  return { song, id, at, drums, pad };
+}
+const zone = (song, id) => Parts.zonesOf(Song.trackOf(song, id))[0];
+const clip = (song, drums, pad) => Song.padLayersOf(Song.padsOf(Song.trackOf(song, drums)).find((one) => one.id === pad))[0].clip;
+
+test('the sounds of takes are played, needed and named as a zone\'s or a drum\'s own', () => {
+  const { song, id, drums } = example();
+  assert.deepEqual(Parts.soundsOf(Song.trackOf(song, id)), [1, 2, 3]);
+  assert.deepEqual(Parts.soundsOf(Song.trackOf(song, drums)), [4, 5]);
+  assert.deepEqual([...Parts.needed(song)].sort(), [1, 2, 3, 4, 5]);
+  assert.equal(Parts.highest(song), 5);
+  assert.match(Parts.usedBy(song, 3), /^Sampler/);
+  assert.match(Parts.usedBy(song, 5), /^Drums/);
+  assert.deepEqual(Parts.played(song, open(1, 2, 3, 4, 5, 6)).map(({ id: one }) => one).sort(), [1, 2, 3, 4, 5]);
+});
+
+test('a take whose sound is missing makes its zone or drum one that is silent now and then', () => {
+  const { song, id, drums, pad } = example();
+  const notes = { ...song, patterns: song.patterns.map((p) => ({ ...p, notes: { [id]: [{ start: 0, length: 96, key: 60, strength: 0.8 }] }, hits: { [drums]: [{ start: 0, length: 1, pad, strength: 0.8 }] } })) };
+  assert.deepEqual(Parts.lacking(notes, open(1, 2, 3, 4, 5)), []);
+  assert.deepEqual(Parts.lacking(notes, open(1, 2, 4, 5)), ['Sampler']);
+  assert.deepEqual(Parts.lacking(notes, open(1, 2, 3, 4)), ['Drums']);
+  assert.equal(Parts.missing(Song.trackOf(song, id), open(1, 2)), '1 of its sounds is missing');
+  assert.equal(Parts.missing(Song.trackOf(song, id), open(1, 2, 3)), '');
+  // A layer's button counts the takes, so one take without a sound is "Missing sounds", not "plays nothing" (UX review 2026-12-08, M2).
+  assert.deepEqual(Parts.layerMarks(Song.trackOf(song, id), null, open(1, 3)), [{ off: 1, of: 3, moved: false }]);
+  assert.deepEqual(Parts.layerMarks(Song.trackOf(song, id), null, []), [{ off: 3, of: 3, moved: false }]);
+  assert.deepEqual(Parts.layerMarks(Song.trackOf(song, drums), pad, open(4)), [{ off: 1, of: 2, moved: false }]);
+  assert.deepEqual(Parts.layerMarks(Song.trackOf(song, drums), pad, open(4, 5)), [{ off: 0, of: 2, moved: false }]);
+  // The warning and the list of tracks say that a drum lacks a take, and the kit is not one with no sound.
+  const kit = Song.trackOf(song, drums);
+  assert.deepEqual([Parts.missing(kit, open(4)), Parts.missingLabel(kit, open(4))], ['Kick: 1 of its takes has no sound, so it is silent now and then', '1 drum lacks a take']);
+  assert.deepEqual([Parts.missing(kit, open(5)), Parts.missingLabel(kit, open(5))], ['Kick: 1 of its takes has no sound, so it is silent now and then', '1 drum lacks a take'], 'its own sound is a take too');
+  assert.deepEqual([Parts.missing(kit, []), Parts.missingLabel(kit, [])], ['These have no sound: Kick', '1 drum has no sound']);
+  // The list of tracks works it out once for both (optimizer 2026-12-08, finding 3): what is given is what is said.
+  const once = Parts.silentIn(kit, open(4));
+  assert.deepEqual([Parts.missing(kit, [], once), Parts.missingLabel(kit, [], once)], [Parts.missing(kit, open(4)), '1 drum lacks a take']);
+  const second = Song.padsOf(kit)[1], two = Song.trackOf(Parts.setPadSound(song, drums, second.id, 6), drums);
+  assert.deepEqual([Parts.missing(two, open(4)), Parts.missingLabel(two, open(4))], [`These have no sound: Kick (1 take), ${second.name}`, '2 drums lack sounds']);
+});
+
+test('a song that names a sound far past any there is plays none in its takes too', () => {
+  const { song, id, at } = example(), wild = Parts.changeZone(song, at, (one) => ({ takes: [one.takes[0], take(9e8)] }));
+  const { song: fixed, next } = Parts.beside(wild, 10, 1000);
+  assert.deepEqual(zone(fixed, id).takes.map(({ sound }) => sound), [2, 0]);
+  assert.equal(next, 10);
+});
+
+test('a take\'s places follow an edit of its sound, its loop too, and a place that is lost marks its zone', () => {
+  const { song, id, drums, pad } = example();
+  const edit = Points.link(2, Points.removed(0, 50), 1000), cut = edit.forward(song);
+  assert.deepEqual([zone(cut, id).takes[0].start, zone(cut, id).takes[0].end, zone(cut, id).takes[0].loop.start, zone(cut, id).takes[0].loop.end], [50, 850, 150, 750]);
+  assert.equal(zone(cut, id).moved, false);
+  // The zone's own and the other take are in other sounds: as they were.
+  assert.deepEqual([zone(cut, id).start, zone(cut, id).takes[1]], [0, take(3)]);
+  assert.equal(Song.trackOf(cut, drums), Song.trackOf(song, drums));
+  // Where its loop started was removed: it is marked, as a zone is.
+  const lost = Points.link(2, Points.removed(150, 250), 1000).forward(song);
+  assert.equal(zone(lost, id).moved, true);
+  // A drum's take follows its sound.
+  const drum = Points.link(5, Points.removed(0, 20), 1000).forward(song);
+  assert.equal(clip(drum, drums, pad).takes[0].start, 30);
+  // An edit of a sound nothing plays changes nothing.
+  assert.equal(Points.link(7, Points.removed(0, 20), 1000).forward(song), song);
+  // Undone, it is the song it was.
+  assert.equal(edit.back(cut), song);
+});
+
+test('a preset keeps the takes with its own sounds, and the file says that only this Wave opens it', () => {
+  const { song, id, drums, pad } = example();
+  const { data, sounds } = Presets.saved(Song.trackOf(song, id));
+  assert.deepEqual([data.version, Presets.VERSION, sounds], [4, 4, [1, 2, 3]]);
+  assert.deepEqual(data.instrument.sampler.zones[0].takes.map(({ sound }) => sound), [2, 3]);
+  const back = Presets.read('sampler', saved(data), 3);
+  assert.deepEqual(back.sampler.zones[0].takes, zone(song, id).takes);
+  // Sounds it does not have are none.
+  assert.deepEqual(Presets.read('sampler', saved(data), 2).sampler.zones[0].takes.map(({ sound }) => sound), [2, 0]);
+  const kit = Presets.saved(Song.trackOf(song, drums));
+  assert.equal(kit.data.version, 4);
+  assert.deepEqual(Presets.read('drums', saved(kit.data), 2).drums.pads[0].clip.takes, [{ sound: 2, start: 50, end: 0 }]);
+  assert.ok(pad > 0);
+  // Without takes it is as it was.
+  assert.equal(Presets.saved(Song.trackOf(Song.addTrack(Song.blank(1), 'sampler').song, id)).data.version, 1);
+});
+
+test('a song with takes is saved as version 6, read back as it was, and one without them as before', () => {
+  const { song } = example();
+  assert.deepEqual([Song.fileOf(song).version, Song.VERSION], [6, 6]);
+  const back = Song.read(saved(Song.fileOf(song)));
+  assert.deepEqual(saved(back.tracks), saved(song.tracks));
+  assert.equal(Song.fileOf(Song.addTrack(Song.blank(1), 'sampler').song).version, 1);
+  for (const version of [5, 6]) assert.ok(Song.read(saved({ ...Song.fileOf(song), version })));
+});
+
+test('each take counts as a zone or a drum\'s sound, towards the most an instrument and a song can have', () => {
+  const { song, id, at, drums, pad } = example();
+  assert.equal(Parts.countOf(Parts.zonesOf(Song.trackOf(song, id))), 3);
+  assert.equal(Song.clipsOf(Song.padsOf(Song.trackOf(song, drums))), Song.padsOf(Song.trackOf(song, drums)).length + 1);
+  // A sampler with room for one more sound has none for a zone with two more takes beside it.
+  const many = Parts.changeZone(song, at, () => ({ takes: Array.from({ length: MOST.takes }, (_, i) => take(10 + i)) }));
+  assert.doesNotThrow(() => Parts.roomInSampler(many, id, MOST.zones - MOST.takes - 1));
+  assert.throws(() => Parts.roomInSampler(many, id, MOST.zones - MOST.takes), /512 sounds/);
+  // Splitting a layer copies its takes too, so it needs room for them.
+  assert.deepEqual(Parts.layersOf(Song.trackOf(Parts.addLayer(song, at).song, id)).map(({ zones }) => zones[0].takes.length), [2, 2]);
+  const split = Parts.addLayer(Parts.addLayer(song, at).song, { ...at, layer: 1 }).song;
+  assert.equal(Parts.countOf(Parts.zonesOf(Song.trackOf(split, id))), 9);
+  assert.ok(pad > 0);
+});

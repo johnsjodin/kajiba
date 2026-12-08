@@ -198,7 +198,7 @@ test('presets in the real app', async (t) => {
     await said('Loaded Old tape');
     await steps(base + 1);
     const loaded = JSON.stringify(await track());
-    assert.deepEqual([(await track()).preset, (await track()).instrument.sampler.filter.cutoff, await shown(), await chosen()], ['wave:Old tape', 3000, ['wave:Old tape', 'Old tape'], null]);
+    assert.deepEqual([(await track()).preset, (await track()).shape, (await track()).instrument.sampler.filter.cutoff, await shown(), await chosen()], ['', 'wave:Old tape', 3000, ['wave:Old tape', 'Old tape'], null]);
     // It says when the sound has been changed, and picking it again takes that back.
     await grab('#set-voice-filter-cutoff', 0, -30);
     assert.deepEqual(await shown(), ['', 'Old tape, changed']);
@@ -213,7 +213,7 @@ test('presets in the real app', async (t) => {
     await page.keyboard.press('ArrowUp');
     await page.keyboard.press('ArrowUp');
     await now();
-    assert.deepEqual([(await track()).preset, await shown(), (await now()).focus], ['wave:Short pluck', ['wave:Short pluck', 'Short pluck'], 'sound-shape']);
+    assert.deepEqual([(await track()).shape, await shown(), (await now()).focus], ['wave:Short pluck', ['wave:Short pluck', 'Short pluck'], 'sound-shape']);
     await steps(base + 4);
     await page.keyboard.press('Control+Z');
     await now();
@@ -221,11 +221,54 @@ test('presets in the real app', async (t) => {
     // Undo goes back to no shape, and a preset from the list is no shape.
     for (let i = 0; i < 3; i++) await page.keyboard.press('Control+Z');
     await now();
-    assert.deepEqual([(await track()).preset, await shown(), await undoSteps()], ['', ['', 'Choose a shape'], base]);
+    assert.deepEqual([(await track()).shape, await shown(), await undoSteps()], ['', ['', 'Choose a shape'], base]);
     await open('synth');
     await row('Warm pad').click();
     await now();
     assert.equal(await page.isVisible('#sound-shape-label'), false);
+  });
+
+  // Kajiba's docs/wave-shape-memory.md: the list lost the instrument when a shape was loaded on top of it.
+  await t.test('under a shape the list goes on marking the instrument, and each of the two says when it has been changed', async () => {
+    await open('sampler');
+    await sound('cello.wav');
+    await page.selectOption('#zone-sound', { label: 'cello.wav' });
+    await saveAs('Cello');
+    await said('Saved Cello');
+    assert.deepEqual([await chosen(), await shown()], [['Cello', ''], ['', 'Choose a shape']]);
+    const base = await undoSteps();
+    await page.selectOption('#sound-shape', { label: 'Old tape' });
+    await said('Loaded Old tape');
+    const marks = async () => { const { preset, shape } = await track(); return [preset, shape, await chosen(), await shown()]; };
+    assert.deepEqual(await marks(), ['mine:Cello', 'wave:Old tape', ['Cello', ''], ['wave:Old tape', 'Old tape']]);
+    // A knob is the shape's: Old tape has been changed, and Cello has not.
+    await grab('#set-voice-filter-cutoff', 0, -30);
+    assert.deepEqual(await marks(), ['mine:Cello', 'wave:Old tape', ['Cello', ''], ['', 'Old tape, changed']]);
+    // The recordings are Cello's.
+    await page.selectOption('#zone-root', { index: 3 });
+    await now();
+    assert.deepEqual(await marks(), ['mine:Cello', 'wave:Old tape', ['Cello', 'changed'], ['', 'Old tape, changed']]);
+    await page.keyboard.press('Control+Z');
+    await page.keyboard.press('Control+Z');
+    await now();
+    assert.deepEqual([...await marks(), await undoSteps()], ['mine:Cello', 'wave:Old tape', ['Cello', ''], ['wave:Old tape', 'Old tape'], base + 1]);
+    // Cello again is as it came, with no shape on top.
+    await row('Cello').click();
+    await said('Loaded Cello');
+    assert.deepEqual(await marks(), ['mine:Cello', '', ['Cello', ''], ['', 'Choose a shape']]);
+    await page.keyboard.press('Control+Z');
+    await now();
+    assert.deepEqual(await marks(), ['mine:Cello', 'wave:Old tape', ['Cello', ''], ['wave:Old tape', 'Old tape']]);
+    // Its row says that a click takes the shape away (UX review 2026-12-06-6, L3).
+    assert.match(await page.getAttribute('#preset-list .chosen .pick', 'title'), /^Cello, your own: click to load it as it came, without Old tape\. /);
+    // Saved, it is a whole instrument of its own, as it sounds, and the name of the shape does not go with it. From the keyboard
+    // the focus goes back to where it was before the menu (UX review 2026-12-06-6, L6).
+    await page.focus('#sound-shape');
+    await saveAs('Taped cello');
+    await said('Saved Taped cello');
+    await now();
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'sound-shape');
+    assert.deepEqual(await marks(), ['mine:Taped cello', '', ['Taped cello', ''], ['', 'Choose a shape']]);
   });
 
   // "2 Shape" over the filter was the Shape box's name (UX review 2026-12-06, L7), and "2 Tone" then a kit's knobs' (second
@@ -323,6 +366,7 @@ test('presets in the real app', async (t) => {
     await page.keyboard.press('Enter');
     assert.deepEqual([await status(), (await now()).focus, fs.readdirSync(path.join(saved, 'synth'))], ['A name needs a letter or a digit.', 'preset-name', []]);
     await page.keyboard.press('Escape');
+    const kinds = fs.readdirSync(saved);
     for (const [typed, name] of [['..\\..\\up/and: away?', '-..-up-and- away-'], ['con', '_con'], ['Vol. 2', 'Vol. 2'], ['  dots... ', 'dots']]) {
       await saveAs(typed);
       await said('Saved ' + name + '.');
@@ -330,7 +374,8 @@ test('presets in the real app', async (t) => {
       await now();
       assert.deepEqual(await chosen(), [name, '']);
     }
-    assert.deepEqual(fs.readdirSync(saved), ['synth']);
+    assert.deepEqual(fs.readdirSync(saved), kinds, 'nothing is written beside the folder of its kind');
+    assert.ok(kinds.includes('synth'));
   });
 
   await t.test('a sampler keeps its sounds with Wave\'s own, and one\'s own has its sounds with it, also in another project', async () => {
@@ -354,7 +399,7 @@ test('presets in the real app', async (t) => {
     await open('sampler');
     await page.evaluate(() => window.AudioEditor.setDoc([new Float32Array(100)], 44100, 'other.wav', { show: false }));
     await row('Old tape strings').click();
-    await said('Loaded Old tape strings, and added low.wav, high.wav to the sounds');
+    await said('Loaded Old tape strings: 2 recordings, in Source. Edit sound there opens one in Edit');
     await now();
     const sounds = () => page.evaluate(() => window.AudioEditor.state.work.sounds.map((one) => [one.id, one.name, one.doc.sr, one.doc.chs.length, one.doc.chs[0].length]));
     const list = await sounds();
@@ -366,7 +411,7 @@ test('presets in the real app', async (t) => {
     await now();
     assert.deepEqual([(await zones()).length, (await sounds()).length], [0, 1], 'what nothing plays is not kept');
     await row('Old tape strings').click();
-    await said('Loaded Old tape strings, and added low.wav, high.wav to the sounds');
+    await said('Loaded Old tape strings: 2 recordings, in Source. Edit sound there opens one in Edit');
     assert.deepEqual([(await zones()).map((zone) => zone.sound), (await sounds()).length], [list.slice(1).map(([id]) => id), 3], 'they are the same ones again');
     // A kit is another kind, and has none of them.
     await page.click('#btn-previous-track');
@@ -377,7 +422,7 @@ test('presets in the real app', async (t) => {
   await t.test('a sound that is missing stops the save, and a file that is broken is said, with nothing added', async () => {
     await open('sampler');
     await page.selectOption('#zone-sound', String(await sound('gone.wav')));
-    await page.evaluate(() => window.WaveApp.changeSong('test', (s) => window.WaveParts.setZoneSound(s, window.WaveApp.at().track, 0, 999)));
+    await page.evaluate(() => window.WaveApp.changeSong('test', (s) => window.WaveParts.setZoneSound(s, { ...window.WaveApp.at(), zone: 0 }, 999)));
     await now();
     await saveAs('Half');
     await said('It cannot be saved as a preset: some of its sounds are missing.');

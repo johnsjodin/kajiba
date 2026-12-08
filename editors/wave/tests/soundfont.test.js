@@ -21,20 +21,22 @@ const opened = async (font) => { const file = makeFont(font), read = reader(file
 const simple = (zones, samples, more = {}) => ({ presets: [{ name: 'One', zones: [{ to: 0 }], ...more }], instruments: [{ name: 'I', zones }], samples });
 const made = async (zones, samples, more) => { const { font, read } = await opened(simple(zones, samples, more)); return { font, read, ...Font.instrument(font, 0) }; };
 const zonesOf = ({ instrument }) => instrument.sampler.zones;
-// How a key sounds in the engine.
-async function hear({ font, read, sounds, instrument }, key, seconds) {
+// Its layers of strength: [[to, zones]], one when it has only zones.
+const layersOf = ({ instrument: { sampler } }) => (sampler.layers || [{ to: 1, zones: sampler.zones }]).map(({ to, zones }) => [to, zones]);
+// How a key sounds in the engine, as strong as can be or as `strength` says.
+async function hear({ font, read, sounds, instrument }, key, seconds, strength = 1) {
   const ready = new Map(await Promise.all(sounds.map(async (sound, i) => [i + 1, prepare(await Font.soundOf(font, read, sound))])));
   const sampler = new Sampler(RATE, ready, instrument.sampler);
-  return play(sampler, seconds, [[0, () => sampler.noteOn(1, key, 1, 5)]]).left;
+  return play(sampler, seconds, [[0, () => sampler.noteOn(1, key, strength, 5)]]).left;
 }
 // A font with one drum kit.
 const kitOf = async (zones, samples) => { const { font, read } = await opened(simple(zones, samples, { bank: 128 })); return { font, read, ...Font.kit(font, 0) }; };
 const padsOf = ({ instrument }) => instrument.drums.pads;
 // How a drum sounds in the engine, by its place in the kit.
-async function hearDrum({ font, read, sounds, instrument }, place, seconds) {
+async function hearDrum({ font, read, sounds, instrument }, place, seconds, strength = 1) {
   const ready = new Map(await Promise.all(sounds.map(async (sound, i) => [i + 1, prepare(await Font.soundOf(font, read, sound))])));
   const drums = new Drums(RATE, ready, instrument.drums), block = { render(L, R, from, to) { if (from === 0) drums.move(0, 0); drums.render(L, R, from, to); } };
-  return play(block, seconds, [[0, () => drums.noteOn(1, place, 1, 5, 10, 0)]]).left;
+  return play(block, seconds, [[0, () => drums.noteOn(1, place, strength, 5, 10, 0)]]).left;
 }
 
 test('what is in it is listed, in the order of its banks and programs, without reading the sounds', async () => {
@@ -95,16 +97,44 @@ test('what the first zone and the preset say is added, and they only make the ra
   assert.deepEqual(zones.map(({ level }) => Math.round(10 * dB(level)) / 10), [-4, -4, 0], '10 dB there is 4 dB, as it was on the sound cards');
 });
 
-test('with several for a key, it is the one for a usual strength, or else the nearest', async () => {
-  const samples = ['soft', 'usual', 'hard'].map((name, i) => ({ name, data: tone(200 + i) }));
+// Kajiba's docs/wave-layers.md: where what a key plays changes with the strength, a layer begins.
+test('with several for a key, each strength is a layer, and a usual note plays the one for a usual strength, or else the nearest', async () => {
+  const samples = [['soft', 200], ['usual', 400], ['hard', 800]].map(([name, hz]) => ({ name, data: tone(hz), root: 60 }));
   const one = await made([
     { set: [keys(0, 99), strengths(0, 60)], to: 0 }, { set: [keys(0, 99), strengths(61, 110)], to: 1 }, { set: [keys(0, 99), strengths(111, 127)], to: 2 },
     { set: [keys(100, 127), strengths(0, 20)], to: 0 }, { set: [keys(100, 127), strengths(112, 127)], to: 2 },
   ], samples);
-  assert.deepEqual([one.sounds.map(({ name }) => name), zonesOf(one).map(({ low, high, sound }) => [low, high, sound])], [['usual.wav', 'hard.wav'], [[0, 99, 1], [100, 127, 2]]]);
-  // Two at once that are as loud and in tune: the first of them.
+  assert.deepEqual([one.sounds.map(({ name }) => name), layersOf(one).map(([to, zones]) => [to, zones.map(({ low, high, sound }) => [low, high, sound])])], [['soft.wav', 'usual.wav', 'hard.wav'], [
+    [0.48, [[0, 127, 1]]], // up to 60 of 127; the two parts for the keys play the same recording at the same pitch, so they are one zone
+    [0.53, [[0, 99, 2], [100, 127, 1]]], // up to 66: from 67 the hard one is nearer for the high keys
+    [0.88, [[0, 99, 2], [100, 127, 3]]], // up to 110, with the usual 100 of 127, which is 80 % (a usual note)
+    [1, [[0, 127, 3]]],
+  ]]);
+  assert.deepEqual(one.layersLeft, { soft: 0, hard: 0, all: false }, 'all of them had room');
+  // As the engine plays them: each strength the recording for it, at the key's pitch.
+  for (const [key, strength, base] of [[60, 0.3, 200], [60, 0.8, 400], [60, 1, 800], [100, 0.5, 200], [100, 0.6, 800], [100, 0.8, 800]]) {
+    const left = await hear(one, key, 0.25, strength), level = (hz) => levelAt(left, hz * 2 ** ((key - 60) / 12), 1000, 10000);
+    const others = [200, 400, 800].filter((hz) => hz !== base);
+    assert.ok(others.every((hz) => level(base) > 10 * level(hz)), `key ${key} at ${strength}: ${level(base)} beside ${others.map(level)}`);
+  }
+  // Two at once that are as loud and in tune: the first of them, in one layer.
   const both = await made([{ to: 1 }, { to: 0 }], samples);
-  assert.deepEqual(both.sounds.map(({ name }) => name), ['usual.wav']);
+  assert.deepEqual([both.sounds.map(({ name }) => name), layersOf(both).length], [['usual.wav'], 1]);
+  // A zone has its own level and pitch, and the rest of a sampler is the same for all of them: parts of one recording that differ in
+  // pan or filter play the same, and are one layer; in level or tuning they are not (UX review 2026-12-07-4, M3).
+  const twoOf = async (...sets) => layersOf(await made(sets.map((set, i) => ({ set: [keys(0, 127), strengths(...[[0, 60], [61, 127]][i]), ...set], to: 1 })), samples)).length;
+  assert.deepEqual([await twoOf([[17, -250], [8, 3000]], []), await twoOf([[48, 60]], []), await twoOf([[52, 30]], [])], [1, 2, 2]);
+});
+
+test('a layer that no strength would play is left out, and a usual note plays the one for 100 of 127', async () => {
+  const samples = ['a', 'b', 'c', 'd'].map((name, i) => ({ name, data: tone(200 * (i + 1)) }));
+  const tops = async (...ranges) => layersOf(await made(ranges.map(([low, high], to) => ({ set: [keys(0, 127), strengths(low, high)], to })), samples)).map(([to, [zone]]) => [to, zone.sound]);
+  // 99 is 79.6 %, which would be 80 %: then a usual note would play it.
+  assert.deepEqual(await tops([0, 99], [100, 127]), [[0.79, 1], [1, 2]]);
+  assert.deepEqual(await tops([0, 100], [101, 127]), [[0.8, 1], [1, 2]]);
+  // 103 and 104 are both 83 %: the one up to 104 is never played, and is not there.
+  assert.deepEqual(await tops([0, 100], [101, 103], [104, 104], [105, 127]), [[0.8, 1], [0.83, 2], [1, 3]]);
+  assert.deepEqual([0, 50, 100, 113.5, 127].map((velocity) => Math.round(Font.strengthOf(velocity) * 1000) / 1000), [0, 0.4, 0.8, 0.9, 1]);
 });
 
 test('of several at once, it is the loudest, or one in tune that is nearly as loud', async () => {
@@ -315,6 +345,91 @@ test('a kit with more drums than a kit can have keeps the first of them, and say
   assert.deepEqual(padsOf(kit).slice(0, 2).map(({ name }) => name), ['Drum', 'Drum 2']);
 });
 
+// Kajiba's docs/wave-layers.md: a drum has a sound for each range of strengths, as a sampler has.
+test('a drum with several for its key has a layer for each strength, and the rest of it is as a usual hit has it', async () => {
+  const samples = [['Kick', 60], ['Soft', 200], ['Usual', 400], ['Hard', 800]].map(([name, hz]) => ({ name, data: tone(hz), root: name === 'Kick' ? 36 : 38 }));
+  const zones = [
+    { set: [keys(36, 36)], to: 0 },
+    { set: [keys(38, 38), strengths(0, 60), [48, 60]], to: 1 }, // the soft one is 2.4 dB down, which the drum is not
+    { set: [keys(38, 38), strengths(61, 110), [17, -250]], to: 2 }, // the usual one is to the left, and so is the drum
+    { set: [keys(38, 38), strengths(111, 127), [52, 50]], to: 3 }, // the hard one is 50 cents up, which the drum is not
+  ];
+  const kit = await kitOf(zones, samples), pads = padsOf(kit), layered = pads[1];
+  assert.deepEqual([pads[0].clip.sound, 'layers' in pads[0]], [1, false], 'a drum with one sound has no layers');
+  assert.deepEqual([layered.layers.map(({ to, clip }) => [to, clip.sound]), 'clip' in layered], [[[0.48, 2], [0.88, 3], [1, 4]], false]);
+  assert.deepEqual(kit.sounds.map(({ name }) => name), ['Kick.wav', 'Soft.wav', 'Usual.wav', 'Hard.wav']);
+  assert.deepEqual([layered.pan, layered.volume, layered.tune], [-0.5, 0, 0]);
+  assert.deepEqual(kit.layersLeft, { soft: 0, hard: 0, all: false });
+  // As the engine plays it: each strength the recording for it.
+  for (const [strength, base] of [[0.3, 200], [0.8, 400], [1, 800]]) {
+    const left = await hearDrum(kit, 1, 0.25, strength), level = (hz) => levelAt(left, hz, 1000, 10000), others = [200, 400, 800].filter((hz) => hz !== base);
+    assert.ok(others.every((hz) => level(base) > 10 * level(hz)), `${strength}: ${level(base)} beside ${others.map(level)}`);
+  }
+  // A kit for a drum track, which a song can have and save.
+  const { song, id } = Song.addTrack(Song.blank(4), 'drums'), loaded = Presets.load(song, id, 'font:x', Presets.withSounds('drums', kit.instrument, (n) => n + 10));
+  assert.deepEqual(Song.padsOf(Song.trackOf(loaded, id))[1].layers.map(({ clip }) => clip.sound), [12, 13, 14]);
+  assert.ok(Presets.isAs(Song.trackOf(loaded, id), kit.instrument));
+  assert.deepEqual(Song.read(JSON.parse(JSON.stringify(loaded))), loaded);
+});
+
+test('a drum\'s layers that play the same recording are one, since the rest of a drum is a usual hit\'s (UX review 2026-12-07-4, M3)', async () => {
+  const samples = [['Snare', 400], ['Hard', 800]].map(([name, hz]) => ({ name, data: tone(hz), root: 38 }));
+  // Soft hits play the snare softer and to the left, and usual hits as it is: in Wave they are one layer, up to where usual hits go.
+  const kit = await kitOf([
+    { set: [keys(38, 38), strengths(0, 60), [48, 60], [17, -250]], to: 0 },
+    { set: [keys(38, 38), strengths(61, 110)], to: 0 },
+    { set: [keys(38, 38), strengths(111, 127)], to: 1 },
+  ], samples);
+  assert.deepEqual(padsOf(kit)[0].layers.map(({ to, clip }) => [to, clip.sound]), [[0.88, 1], [1, 2]]);
+  // When all of them play it, the drum has none.
+  const one = await kitOf([[0, 60], [61, 110], [111, 127]].map(([low, high], i) => ({ set: [keys(38, 38), strengths(low, high), [48, 20 * i], [8, 9000 - 1000 * i]], to: 0 })), samples);
+  assert.deepEqual([padsOf(one)[0].clip.sound, 'layers' in padsOf(one)[0], one.sounds.length], [1, false, 1]);
+});
+
+test('a kit has room for 512 sounds in its drums\' layers, and the drum with the most loses the one farthest from a usual hit\'s', async () => {
+  // 64 drums with 9 layers each are 576 sounds: each loses its softest.
+  const samples = Array.from({ length: 9 }, (_, i) => ({ name: 'Hit ' + i, data: tone(200 * (i + 1), 1000) }));
+  const zones = Array.from({ length: MOST.pads }, (_, key) => samples.map((_, i) => ({ set: [keys(key, key), strengths(14 * i, i === 8 ? 127 : 14 * i + 13)], to: i }))).flat();
+  const kit = await kitOf(zones, samples), counts = padsOf(kit).map((pad) => pad.layers.length);
+  assert.deepEqual([counts.length, Math.min(...counts), Math.max(...counts), kit.layersLeft], [MOST.pads, 8, 8, { soft: MOST.pads, hard: 0, all: false }]);
+  assert.deepEqual([padsOf(kit)[0].layers[0].clip.sound, kit.sounds.length, kit.sounds[0].name], [1, 8, 'Hit 1.wav'], 'the softest is not even read');
+  assert.equal(Font.leftSaid(kit.layersLeft, true), 'A kit has room for 512 sounds, so 64 of the softest layers of its drums were left out');
+  assert.equal(Font.leftSaid({ soft: 0, hard: 1 }, true), 'A kit has room for 512 sounds, so the hardest layer of a drum was left out');
+  assert.equal(Font.leftSaid({ soft: 0, hard: 0, all: true }, true), 'It has more layers than Wave can read, so some of its drums play the sound of a usual hit at every strength');
+  // Where a usual hit plays the softest, the hardest goes, and the one below it plays up to the hardest.
+  const high = [[0, 100], ...Array.from({ length: 7 }, (_, i) => [101 + 3 * i, 103 + 3 * i]), [122, 127]];
+  const hard = await kitOf(Array.from({ length: MOST.pads }, (_, key) => high.map(([low, top], i) => ({ set: [keys(key, key), strengths(low, top)], to: i }))).flat(), samples);
+  assert.deepEqual([padsOf(hard)[0].layers.map(({ to }) => to), hard.layersLeft], [[0.8, 0.83, 0.85, 0.87, 0.89, 0.91, 0.94, 1], { soft: 0, hard: MOST.pads, all: false }]);
+  // A few drums with more: only they lose any.
+  const fewer = await kitOf(zones.slice(0, 9 * 3), samples);
+  assert.deepEqual([padsOf(fewer).map((pad) => pad.layers.length), fewer.layersLeft], [[9, 9, 9], { soft: 0, hard: 0, all: false }]);
+});
+
+test('a drum with more layers than can be read plays a usual hit\'s sound at every strength, and the others keep theirs, as a kit opened before there were layers', async () => {
+  // (Layers are other recordings: a drum's layers that play the same one are one.)
+  const sample = ['a', 'b', 'c'].map((name) => ({ name, data: tone(200, 500) })), three = [[0, 40], [41, 90], [91, 127]].map(([low, high], i) => ({ set: [keys(38, 38), strengths(low, high)], to: i }));
+  // Too many kinds of strengths to look for where they change, or too many parts to look at for each of them.
+  const kinds = Array.from({ length: 128 }, (_, low) => Array.from({ length: 128 - low }, (_, i) => [low, low + i])).flat().slice(0, 1100);
+  const parts = Array.from({ length: 9000 }, (_, i) => [1 + (i % 127), 1 + (i % 127)]);
+  for (const ranges of [kinds, parts]) {
+    const kit = await kitOf([...ranges.map(([low, high]) => ({ set: [keys(36, 36), strengths(low, high)], to: 0 })), ...three], sample), pads = padsOf(kit);
+    assert.deepEqual([pads.length, 'layers' in pads[0], pads[1].layers.length, kit.layersLeft.all], [2, false, 3, true], ranges.length + ' parts');
+  }
+  // A drum there is no room for is not looked at, and says nothing about the others (code review 2026-12-07-5, note 1).
+  const past = await kitOf([...Array.from({ length: MOST.pads }, (_, key) => ({ set: [keys(key, key)], to: 0 })), ...kinds.map(([low, high]) => ({ set: [keys(100, 100), strengths(low, high)], to: 0 }))], sample);
+  assert.deepEqual([padsOf(past).length, past.left.length, past.layersLeft.all], [MOST.pads, 1, false]);
+  // Each of many drums could be read, and not all of them together: the first have layers, and the last does not.
+  const each = Array.from({ length: 20 }, (_, key) => Array.from({ length: 400 }, (_, i) => ({ set: [keys(key, key), strengths(1 + (i % 127), 1 + (i % 127))], to: i % 3 }))).flat();
+  const many = await kitOf(each, sample), counts = padsOf(many).map((pad) => (pad.layers ? pad.layers.length : 1));
+  assert.ok(counts.length === 20 && counts[0] > 1 && counts[19] === 1 && many.layersLeft.all, counts.join(' '));
+  // Each look at a drum's parts is counted, the first too (security review 2026-12-07-5, note 2): 64 drums with 5,961 parts each, in
+  // two ranges, are more than can be looked at together (three looks at each, and 55 drums have room for them), though each of them
+  // could be. The 56th has room for two looks and not three, and is not refused.
+  const twoEach = await kitOf(Array.from({ length: 5961 }, (_, i) => ({ set: [keys(0, MOST.pads - 1), strengths(i % 2 ? 1 : 64, i % 2 ? 63 : 127)], to: i % 2 })), sample);
+  const twos = padsOf(twoEach).map((pad) => (pad.layers ? pad.layers.length : 1));
+  assert.ok(twos.length === MOST.pads && twos[0] === 2 && twos[MOST.pads - 1] === 1 && twoEach.layersLeft.all, twos.join(' '));
+});
+
 test('it can be loaded as a preset, saved as one, and is checked as a song is', async () => {
   const one = await made([{ set: [keys(0, 59)], to: 0 }, { set: [keys(60, 127)], to: 1 }], [{ name: 'a', data: tone(440) }, { name: 'b', data: tone(440) }]);
   const { song, id } = Song.addTrack(Song.blank(4), 'sampler'), loaded = Presets.load(song, id, 'font:x', Presets.withSounds('sampler', one.instrument, (n) => n + 10));
@@ -343,9 +458,10 @@ test('a file that is not one, or not whole, says so', async () => {
 });
 
 test('more than a sampler can have is refused, and so is what would take very long', async () => {
-  const each = Array.from({ length: 128 }, (_, key) => ({ set: [keys(key, key)], to: 0 })), sample = [{ name: 'a', data: tone(440, 2000) }];
+  // (Each at its own pitch: zones next to each other that play the same are one, IN_A_SOUNDFONT.same.)
+  const each = Array.from({ length: 128 }, (_, key) => ({ set: [keys(key, key), [58, key]], to: 0 })), sample = [{ name: 'a', data: tone(440, 2000) }];
   assert.equal(zonesOf(await made(each, sample)).length, 128);
-  assert.equal(MOST.zones, 128);
+  assert.ok(MOST.zones >= 128);
   // Each of very many zones in the preset plays an instrument with very many.
   const many = Array.from({ length: 5000 }, () => ({ to: 0 })), { font } = await opened({ presets: [{ name: 'P', zones: many }], instruments: [{ name: 'I', zones: many }], samples: sample });
   const began = performance.now();

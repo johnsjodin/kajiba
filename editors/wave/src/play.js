@@ -6,11 +6,13 @@
 
   // What Play plays. With a selection: the selection, from its start. Without:
   // from the cursor to the end, or from the start when the cursor is at the
-  // very end. With `loop` the part (ls to le) goes round until stopped.
+  // very end. With `loop` the part (ls to le) goes round until stopped. A sound
+  // with loop points (`points`, { start }) and nothing selected goes round as the
+  // game plays it: to the end, then round from the loop start.
   // The seconds are what an AudioBufferSourceNode is given: start at `offset`,
   // for `duration` (null when looping), looping between loopStart and loopEnd.
-  function plan(sel, cursor, n, sampleRate, loop) {
-    const ls = sel ? sel.s : 0;
+  function plan(sel, cursor, n, sampleRate, loop, points) {
+    const ls = sel ? sel.s : (loop && points ? points.start : 0);
     const le = sel ? sel.e : n;
     const from = sel ? ls : (cursor >= n - 1 ? 0 : cursor);
     return {

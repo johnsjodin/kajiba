@@ -153,13 +153,21 @@
     }
   }
 
-  // What exporting every sound says: how many, where, how many names were taken (and got a number), and how
-  // many sounds were left out because their files are missing.
-  function exportedText({ count, kind, where, numbered = 0, left = 0 }) {
+  // What an export says about loop points (docs/wave-loop.md). A WAV carries them in its smpl chunk: nothing. An Ogg Vorbis
+  // cannot carry them to Godot, so the offset to type into its import is said (`offsets`: "0.600 s", or a few names with
+  // theirs; '' when no sound has any). An MP3 cannot loop without a gap in Godot: the encoder's silence before and after the
+  // sound is played too, 1105 and 875 samples, and no frame says so (measured in Redot 26.3, 2026-12-07).
+  const offsetOf = (loop, sr) => (loop.start / sr).toFixed(3) + ' s';
+  const loopNote = (kind, offsets) => (!offsets || kind === 'wav' ? '' : kind === 'mp3' ? 'An MP3 loops with a gap in Godot: export OGG or WAV for a loop' : 'Loop offset for Godot: ' + offsets);
+
+  // What exporting every sound says: how many, where, how many names were taken (and got a number), how many
+  // sounds were left out because their files are missing, and the loop points (`loops`, as loopNote's `offsets`).
+  function exportedText({ count, kind, where, numbered = 0, left = 0, loops = '' }) {
     const many = (n, one, more) => n + ' ' + (n === 1 ? one : more);
     return ['Exported ' + many(count, 'sound', 'sounds') + ' as ' + kind.toUpperCase() + ' in ' + where,
       numbered ? many(numbered, 'name was', 'names were') + ' taken, so ' + (numbered === 1 ? 'it' : 'they') + ' got a number' : '',
       left ? many(left, 'sound has', 'sounds have') + ' no files and ' + (left === 1 ? 'was' : 'were') + ' left out' : '',
+      loopNote(kind, loops),
     ].filter(Boolean).join('. ') + '.';
   }
 
@@ -208,15 +216,21 @@
   }
 
   // What project.json holds: the next id, which sound is shown, the song's file (or null), and for each
-  // sound its name, rate and shape, the source copied in and the edited sound. Files with their
-  // fingerprints. Not the undo history.
+  // sound its name, rate and shape, the source copied in and the edited sound, and `tab: false` for one that has no tab in Edit
+  // (sounds.js: it follows the song). Files with their fingerprints. Not the undo history. An older Wave reads no `tab`, and
+  // shows every sound in a tab, as it did: nothing is lost, so the version stays.
   function record({ nextId, shown, song = null, sounds }) {
     return {
       app: 'wave', version: VERSION, nextId, shown, song: print(song),
-      sounds: sounds.map(({ id, name, sampleRate, channels, samples, source, edit }) => (
-        { id, name, sampleRate, channels, samples, source: print(source), edit: print(edit) })),
+      sounds: sounds.map(({ id, name, sampleRate, channels, samples, source, edit, tab = true, loop = null }) => (
+        { id, name, sampleRate, channels, samples, source: print(source), edit: print(edit), ...(tab ? {} : { tab: false }), ...(loop ? { loop: { start: loop.start } } : {}) })),
     };
   }
+
+  // A sound's loop points (docs/wave-loop.md) as project.json has them: { start }, or null. An older Wave leaves them out when it
+  // saves, and so does one whose sound is not as long as they need (`loopIn`, when it is opened).
+  const isLoop = (loop) => !!loop && typeof loop === 'object' && Number.isInteger(loop.start) && loop.start >= 0;
+  const loopIn = (loop, length) => (loop && loop.start < length ? loop : null);
 
   const isPrint = (f) => !!f && typeof f === 'object' && typeof f.name === 'string' && f.name.length > 0 && f.name.length <= 255 && !/[/\\]/.test(f.name)
     && Number.isInteger(f.size) && f.size >= 0 && typeof f.sha256 === 'string' && /^[0-9a-f]{64}$/.test(f.sha256);
@@ -235,10 +249,13 @@
       samples: positive(data.samples),
       source: data.source ? print(data.source) : null,
       edit: print(data.edit),
+      tab: data.tab !== false,
+      loop: isLoop(data.loop) ? { start: data.loop.start } : null,
     };
   }
 
-  // project.json read back, checked: { nextId, shown, song, sounds }. Version 1 had one sound, which gets id 1.
+  // project.json read back, checked: { nextId, shown, song, sounds }. Version 1 had one sound, which gets id 1. The sound
+  // shown has a tab: when the one it names has none, the first that has one (or null).
   // Throws a sentence when it is not a Wave project, lacks what is needed, or is from a newer Wave (so
   // that a save never replaces what this one does not know about).
   function read(data) {
@@ -252,9 +269,10 @@
     const ids = new Set(sounds.map((s) => s.id));
     if (ids.size !== sounds.length || !sounds.every((s) => isId(s.id))) throw new Error('project.json numbers its sounds wrongly');
     if (lower(sounds.map((s) => s.edit.name)).size !== sounds.length) throw new Error('project.json has the same file for two sounds');
+    const tabs = sounds.filter((s) => s.tab).map((s) => s.id);
     return {
       nextId: Math.min(LAST_ID + 1, Math.max(isId(data.nextId) ? data.nextId : 1, ...sounds.map((s) => s.id + 1))),
-      shown: ids.has(data.shown) ? data.shown : sounds.length ? sounds[0].id : null,
+      shown: tabs.includes(data.shown) ? data.shown : tabs.length ? tabs[0] : null,
       song: print(song),
       sounds,
     };
@@ -357,7 +375,7 @@
   // Whether to ask before replacing a project's sound is the suite's rule: Session.asksBeforeReplace.
   const api = {
     VERSION, BROWSER_AUDIO, FFMPEG_AUDIO, VIDEO,
-    ext, isVideo, steps, filters, openError, stem, fileName, exportName, exportedText, nameParts, typedEnding, renamed, renamedText, unclashed, editName, editNames, replacesSong, songFate, songName, record, read, toCheck, checked, beforeSave, fileState, plan, fate, savedText, openedText, fewSentences, clashes,
+    ext, isVideo, steps, filters, openError, stem, fileName, exportName, offsetOf, loopNote, exportedText, nameParts, typedEnding, renamed, renamedText, unclashed, editName, editNames, replacesSong, songFate, songName, record, loopIn, read, toCheck, checked, beforeSave, fileState, plan, fate, savedText, openedText, fewSentences, clashes,
   };
   root.WaveProject = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

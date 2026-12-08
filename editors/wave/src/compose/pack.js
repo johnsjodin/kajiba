@@ -27,7 +27,7 @@
     const open = [...state.work.sounds, ...[...made].map(([one, { doc }]) => ({ id: one, doc }))];
     const missing = [...new Set(jobs.flatMap((job) => WaveParts.lacking(job.song, open)))];
     if (missing.length) throw new Error('some of its sounds are missing: ' + WaveSong.fewNames(missing) + '.');
-    WaveParts.roomForZones(s, jobs.length - WaveParts.zonesOf(WaveSong.everyTrack(s).find((one) => one.id === id)).length);
+    WaveParts.roomForZones(s, jobs.length - WaveParts.countOf(WaveParts.zonesOf(WaveSong.everyTrack(s).find((one) => one.id === id))));
     for (const [i, job] of jobs.entries()) {
       const sounds = WaveParts.played(job.song, open).map(({ id: one, doc }) => ({ id: one, ...doc }));
       rendered.push(await render(job.song, { order: job.order, from: job.from, sounds }, 'Making ' + name + (jobs.length > 1 ? ' (' + (i + 1) + ' of ' + jobs.length + ')' : '')));
@@ -54,7 +54,7 @@
     if (song() !== from) throw new Error('the song has been changed meanwhile.');
     try {
       for (const [id, { doc, name }] of made) {
-        const sound = setDoc(doc.chs, doc.sr, WaveProject.stem(name + '.wav') + '.wav', { show: false });
+        const sound = setDoc(doc.chs, doc.sr, WaveProject.stem(name + '.wav') + '.wav', { show: false, tab: false }); // no tab until Edit sound (John, 2026-12-06: "Ja, samma regel")
         if (sound.id !== id) throw new Error('something else was opened meanwhile.');
         work.brought.set(id, { sound, doc: sound.doc, made: true });
         added.push([sound, name]);

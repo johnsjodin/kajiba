@@ -1,6 +1,6 @@
 // Compose's shortcuts (what each action in keys.js does), the box with the chosen notes' strength, slide
 // and repeat, and what is said to those who do not see the grid.
-/* global WaveApp, EngineScore, WaveSong, WaveNotes, WaveCompose, WaveTyping, WaveLanes, WaveKeys */
+/* global WaveApp, EngineScore, WaveSong, WaveNotes, WaveCompose, WaveTyping, WaveLanes, WaveKeys, WaveScale */
 (function () {
   'use strict';
 
@@ -58,8 +58,9 @@
   }
   const cursorNote = () => WaveNotes.at(drawnNotes(), at().tick, at().key);
 
-  // The key that moved them has come up, or another window has taken the keys: that was one undo step.
-  window.addEventListener('keyup', (ev) => { if (state.mode === 'compose' && ev.key.startsWith('Arrow') &&!(ev.target instanceof HTMLInputElement)) keepChange(); });
+  // The key that moved them has come up, or another window has taken the keys: that was one undo step. Not in a box or a list,
+  // where the arrows go through what it has: there going on is one step (Key and Scale, keepSoon).
+  window.addEventListener('keyup', (ev) => { if (state.mode === 'compose' && ev.key.startsWith('Arrow') && !(ev.target instanceof HTMLInputElement || ev.target instanceof HTMLSelectElement)) keepChange(); });
   window.addEventListener('blur', () => keepChange());
 
   // Adds a note at the cursor, or removes the one that is there.
@@ -242,10 +243,10 @@
     if (document.activeElement !== $('grid')) return;
     const place = (t) => WaveLanes.spokenPlace(t, song().beatsPerBar, PPQ, step());
     const say = (note) => WaveCompose.said(note, keyName, place, step(), isKit());
-    const there = cursorNote();
+    const there = cursorNote(), outside = isKit() ? '' : WaveScale.outside(song(), key); // in words too (UX review 2026-12-06-7, L2)
     const text = count > 1 ? counted(count) + ' chosen'
       : count ? say(list[chosen[0]]) + ', chosen'
-        : there >= 0 ? say(list[there]) : keyName(key) + ' at ' + place(tick) + ', empty';
+        : (there >= 0 ? say(list[there]) : keyName(key) + ' at ' + place(tick) + ', empty') + outside;
     if ($('grid-text').textContent !== text) $('grid-text').textContent = text;
   }
 

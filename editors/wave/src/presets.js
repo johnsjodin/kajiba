@@ -7,14 +7,16 @@
   const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
   const { BUILT_IN } = need('WaveFactory', './factory.js');
   const { MOST, own, listOf } = need('EngineSong', './engine/song.js');
-  const { text, trackOf, changeTrack, padsOf, roomForPads, newId, readInstrument, readEffects } = need('WaveSong', './song.js');
-  const { zonesOf, roomForZones, soundsOf } = need('WaveParts', './parts.js');
+  const { text, trackOf, changeTrack, padsOf, clipsOf, roomForPads, newId, readInstrument, readEffects, isLayered, hasLayeredDrums, hasTakes } = need('WaveSong', './song.js');
+  const { layersOf, zonesOf, withLayers, everyZone, everyPadLayer, roomForZones, soundsOf, withEachTake, countOf } = need('WaveParts', './parts.js');
   const { pruned } = need('WaveAutomation', './automation.js');
   const { taken } = need('WaveEffects', './effects.js');
   const { DRUMS } = need('WaveSoundFont', './soundfont.js');
   const { kindOf, heightOf } = need('WaveKit', './kit.js');
 
-  const FORMAT = 'kajiba-wave-preset', VERSION = 1;
+  // Versions: 2 a sampler with layers of strength (engine/sampler.js), of which an older Wave would play none; 3 a kit whose drums
+  // have them (engine/drums.js), which it would play as silent.
+  const FORMAT = 'kajiba-wave-preset', VERSION = 4;
   const MINE = 'Mine';
   // What a track remembers of its preset. (For one in a SoundFont: what tells its file from others, and which it is there.)
   const ofWave = (name) => 'wave:' + name, ofMine = (name) => 'mine:' + name, ofFont = (print, index) => 'font:' + index + ':' + print;
@@ -63,19 +65,22 @@
   function saved(track) {
     const sounds = soundsOf(track), numbered = (id) => (id ? sounds.indexOf(id) + 1 : 0);
     const { kind, effects } = track;
-    return { data: { format: FORMAT, version: VERSION, kind, instrument: looked(kind, withSounds(kind, track.instrument, numbered)), effects }, sounds };
+    return { data: { format: FORMAT, version: hasTakes(track) ? 4 : hasLayeredDrums(track) ? 3 : isLayered(track) ? 2 : 1, kind, instrument: looked(kind, withSounds(kind, track.instrument, numbered)), effects }, sounds };
   }
 
-  // The instrument with other zones or pads.
-  function changed(kind, instrument, zone, pad) {
-    if (kind === 'sampler') return { ...instrument, sampler: { ...instrument.sampler, zones: instrument.sampler.zones.map(zone) } };
-    if (kind === 'drums') return { ...instrument, drums: { ...instrument.drums, pads: instrument.drums.pads.map(pad) } };
+  // The instrument with other zones or drums' sounds, in every layer (`layer` is one of a drum's: { to, clip, moved }, parts.js).
+  function changed(kind, instrument, zone, layer) {
+    if (kind === 'sampler') return { ...instrument, ...everyZone({ kind, instrument }, zone).instrument };
+    if (kind === 'drums') return { ...instrument, ...everyPadLayer({ kind, instrument }, layer).instrument };
     return instrument;
   }
-  // With other sounds: `give` gives each one's new id.
-  const withSounds = (kind, instrument, give) => changed(kind, instrument, (zone) => ({ ...zone, sound: give(zone.sound) }), (pad) => ({ ...pad, clip: { ...pad.clip, sound: give(pad.clip.sound) } }));
+  // With other sounds, also in their takes: `give` gives each one's new id.
+  const withSounds = (kind, instrument, give) => {
+    const swap = (part) => withEachTake(part, (one) => ({ ...one, sound: give(one.sound) }));
+    return changed(kind, instrument, swap, (layer) => ({ ...layer, clip: swap(layer.clip) }));
+  };
   // That an edit has moved its lines is about the project where that was.
-  const looked = (kind, instrument) => changed(kind, instrument, (zone) => ({ ...zone, moved: false }), (pad) => ({ ...pad, moved: false }));
+  const looked = (kind, instrument) => changed(kind, instrument, (zone) => ({ ...zone, moved: false }), (layer) => ({ ...layer, moved: false }));
 
   // What the sounds in a file were called, the first one first.
   const soundNames = (data) => listOf(own(data, 'sounds')).slice(0, MOST.zones + MOST.pads).map((name) => text(name, ''));
@@ -120,11 +125,14 @@
     if (kind === 'drums') return loadKit(song, track, preset, instrument);
     let next = instrument;
     if (kind === 'sampler') {
-      const zones = instrument.sampler.zones.length ? instrument.sampler.zones : zonesOf(track);
-      roomForZones(song, zones.length - zonesOf(track).length);
-      next = { ...instrument, sampler: { ...instrument.sampler, zones } };
+      const given = { kind, instrument }, has = zonesOf(given).length > 0;
+      roomForZones(song, has ? countOf(zonesOf(given)) - countOf(zonesOf(track)) : 0);
+      next = has ? instrument : { ...instrument, ...withLayers(given, layersOf(track)).instrument };
     }
-    return changeTrack(song, id, () => ({ preset, instrument: next }));
+    // A shape goes on top of the instrument the sampler has, which the track goes on remembering (Kajiba's docs/wave-shape-memory.md).
+    // Anything else is a whole instrument, with settings of its own, and no shape.
+    const marks = isShape(kind, preset) ? { shape: preset, ...(isShape(kind, track.preset) ? { preset: '' } : {}) } : { preset, shape: '' };
+    return changeTrack(song, id, () => ({ ...marks, instrument: next }));
   }
 
   // The place of a free new drum (`places` has those that are taken) of the kind a name says, or -1.
@@ -153,7 +161,10 @@
     for (let i = 0; i < places.length && left.length; i++) if (!places[i]) take(i, left[0]);
     const hit = new Set(song.patterns.flatMap((pattern) => listOf(own(pattern.hits, track.id)).map(({ pad }) => pad)));
     const kept = left.filter((pad) => hit.has(pad.id)), fresh = places.filter((pad) => !pad).length;
-    roomForPads(song, drums.pads.length + kept.length - padsOf(track).length);
+    // (The drums that are kept have their layers too: the kit has room for them, beside the preset's.)
+    const clips = clipsOf(drums.pads) + clipsOf(kept);
+    roomForPads(song, drums.pads.length + kept.length - padsOf(track).length, clips - clipsOf(padsOf(track)));
+    if (clips > MOST.zones) throw new Error('A drum kit can have ' + MOST.zones + ' sounds, and with the drums that are kept for their hits it would have ' + clips + '.');
     let nextId = fresh ? newId(song, fresh) : song.nextId;
     const made = [...drums.pads.map((pad, i) => ({ ...pad, id: places[i] || nextId++ })), ...kept];
     const pads = made.length ? made : [padsOf(track)[0]]; // a kit always has one
@@ -165,22 +176,37 @@
   function isAs(track, instrument) {
     const { kind } = track;
     const plain = (one) => {
-      const same = looked(kind, withSounds(kind, one, () => 0));
-      return kind === 'sampler' && !instrument.sampler.zones.length ? { ...same, sampler: { ...same.sampler, zones: [] } } : same;
+      const same = soundless(kind, one);
+      return kind === 'sampler' && !hasZones(instrument) ? withLayers({ kind, instrument: same }, [{ to: 1, zones: [] }]).instrument : same;
     };
-    const said = (one) => JSON.stringify(plain(one), (key, value) => (key === 'id' ? undefined : value));
-    return said({ ...track.instrument, effects: track.effects || [] }) === said(instrument);
+    return said(plain({ ...track.instrument, effects: track.effects || [] })) === said(plain(instrument));
   }
+  const soundless = (kind, instrument) => looked(kind, withSounds(kind, instrument, () => 0));
+  const said = (thing) => JSON.stringify(thing, (key, value) => (key === 'id' ? undefined : value));
 
-  // The preset a track has. A kit with none has Wave's Starter kit while it is as that one: a new kit is (song.js and
-  // factory.js give it the same drums), and Sound says so (UX review 2026-12-06, L9: "Now: no preset" beside Starter kit).
+  // Whether a sampler's recordings are still as a preset's, as isAs counts. Under a shape they are all that is the preset's: the rest
+  // of the sound is the shape's.
+  function zonesAs(track, instrument) {
+    if (!hasZones(instrument)) return true; // one with none keeps the sampler's own, as in isAs
+    const zones = (one) => said(layersOf({ kind: 'sampler', instrument: soundless('sampler', one) }));
+    return zones(track.instrument) === zones(instrument);
+  }
+  const hasZones = (instrument) => zonesOf({ kind: 'sampler', instrument }).length > 0;
+
+  // Whether a track is no longer as its preset (`instrument`): the mark on its row. Under a shape only the preset's recordings
+  // count, since the rest is the shape's (Kajiba's docs/wave-shape-memory.md); the shape has a mark of its own (isAs with it).
+  const presetChanged = (track, instrument) => (isShape(track.kind, track.shape) ? !zonesAs(track, instrument) : !isAs(track, instrument));
+
   // The preset a track has; every reader of it asks here. A kit with none began as Wave's Starter kit (song.js and factory.js
   // give a new kit the same drums), so it has that one, and once it is changed it is "Starter kit, changed", as a loaded kit
   // is (UX review 2026-12-06: "Now: no preset" beside Starter kit, and in the second round "no preset" after one change).
   const STARTER_KIT = ofWave('Starter kit');
   const presetIdOf = (track) => track.preset || (track.kind === 'drums' ? STARTER_KIT : '');
+  // The shape a sampler has on top, or ''. In a song from before shapes were remembered on their own, the shape was its preset.
+  // Only a sampler has one, and only one of Wave's: a song file can say anything.
+  const shapeOf = (track) => (isShape(track.kind, track.shape) ? track.shape : isShape(track.kind, track.preset) ? track.preset : '');
 
-  const api = { MINE, SHAPES, STARTER_KIT, ofWave, ofMine, ofFont, list, isShape, builtIn, saved, withSounds, soundNames, read, readText, load, isAs, presetIdOf };
+  const api = { VERSION, MINE, SHAPES, STARTER_KIT, ofWave, ofMine, ofFont, list, isShape, builtIn, saved, withSounds, soundNames, read, readText, load, isAs, zonesAs, presetChanged, presetIdOf, shapeOf };
   root.WavePresets = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

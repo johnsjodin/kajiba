@@ -8,8 +8,7 @@
   'use strict';
 
   const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
-  const { zonesOf } = need('WaveParts', './parts.js');
-  const { padsOf } = need('WaveSong', './song.js');
+  const { zonesOf, everyZone, everyPadLayer, soundsIn, withEachTake } = need('WaveParts', './parts.js');
 
   // Where a place is after a part became another length. Beside what is put in, a start goes on after it and
   // an end stays before it, so that what is played is the same. But a start of 0 is the sound's own.
@@ -76,17 +75,26 @@
     let any = false;
     const part = (one, clipOf, withClip) => {
       const clip = clipOf(one);
-      if (clip.sound !== sound) return one;
-      const out = follow(clip, changes, size);
-      if (!out.lost && same(out.clip, clip)) return one;
+      if (!soundsIn(clip).includes(sound)) return one;
+      // Its own places, and its takes' that are in this sound (each has its own places).
+      let changed = false, lost = false;
+      const next = withEachTake(clip, (each) => {
+        if (each.sound !== sound) return each;
+        const out = follow(each, changes, size);
+        if (!out.lost && same(out.clip, each)) return each;
+        changed = true;
+        lost = lost || out.lost;
+        return out.clip;
+      });
+      if (!changed) return one;
       any = true;
-      return { ...withClip(one, out.clip), moved: one.moved || out.lost };
+      return { ...withClip(one, next), moved: one.moved || lost };
     };
-    const { instrument } = track;
-    const zones = zonesOf(track).map((zone) => part(zone, (one) => one, (one, clip) => clip));
-    const pads = padsOf(track).map((pad) => part(pad, (one) => one.clip, (one, clip) => ({ ...one, clip })));
+    // A zone is its own clip. A pad has one in each of its layers (parts.js).
+    const zones = everyZone(track, (zone) => part(zone, (one) => one, (one, clip) => clip));
+    const pads = everyPadLayer(track, (layer) => part(layer, (one) => one.clip, (one, clip) => ({ ...one, clip })));
     if (!any) return track;
-    return { ...track, instrument: zones.length ? { ...instrument, sampler: { ...instrument.sampler, zones } } : { ...instrument, drums: { ...instrument.drums, pads } } };
+    return { ...track, ...(zonesOf(track).length ? zones : pads) };
   }
 
   // The edit the other way: how the places go back when it is undone.
@@ -171,6 +179,26 @@
     return { name, x: Math.abs(at - x) <= near ? at : x };
   }
 
+  // A sound's own loop points (`doc.loop`, docs/wave-loop.md): { start }, where it goes round from there to the sound's end,
+  // or null. They were made to fit, the end ringing into the start (Render with Loop, Make seamless loop), so a change to
+  // the loop's first or last sample, or after its end, breaks the seam, and they are lost; so does a part turned round that
+  // has either in it. A change before the loop moves its start, one inside it leaves it where it is. An edit whose changes do
+  // not make the sound as long as it became (`length`: a tail rung out past the end, a sound mixed in past it) changed its end,
+  // and they are lost too. Gives { loop, lost }.
+  function loopAfter(loop, changes, size, length) {
+    if (!loop) return { loop: null, lost: false };
+    let { start } = loop, n = size;
+    for (const change of changes) {
+      const { from, to } = change, has = (at) => from <= at && at < to;
+      if (has(start) || has(n - 1) || from >= n) return { loop: null, lost: true };
+      if (change.reversed) continue;
+      const grows = change.length - (to - from);
+      if (to <= start) start += grows;
+      n += grows;
+    }
+    return n === length ? { loop: { start }, lost: false } : { loop: null, lost: true };
+  }
+
   // What the tools in Edit do to a part of a sound that became another: `length` is how long it is now.
   const stretched = (from, to, length) => (length === to - from ? [] : [{ from, to, length }]);
   const removed = (from, to) => (to > from ? [{ from, to, length: 0 }] : []);
@@ -179,7 +207,7 @@
   // Only a part is kept, of a sound (or of a part from `first` to `last`).
   const kept = (from, to, first, last) => [...removed(to, last), ...removed(first, from)];
 
-  const api = { follow, link, links, placesOf, setPlace, taken, stretched, removed, added, reversed, kept };
+  const api = { follow, link, links, placesOf, setPlace, taken, loopAfter, stretched, removed, added, reversed, kept };
   root.WavePoints = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

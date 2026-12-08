@@ -19,6 +19,9 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
 - `src/fx.js`: effekter och generator (tystnad, kanaler, sömlös loop, filter, bitkross, eko, rumsklang,
   inblandning, ton, brus, svep). Kastar aldrig på dålig indata: tal kläms in, ett sampel som inte är
   ett ändligt tal räknas som tystnad i allt som har minne.
+- `src/sfxr.js` (`WaveSfxr`): Generates spelljud, sfxr:s modell efter jsfxr (Kajibas `docs/wave-sfxr.md`). `make(sort, frö)`,
+  `mutate(inställningar, frö)` och `render(inställningar)`; varje slump kommer ur ett frö, så samma inställningar ger samma sampel,
+  brus också. Alltid 44100 Hz och mono; ett ljud som skulle gå över 1 sänks som helhet, inget klipps.
 - `src/wav.js`: WAV-kodning (16 bitar), samplingsfrekvensen ur huvudet och var ljudet ligger i en fil (`layoutOf`, som bara läser
   styckenas huvuden och bara tar okomprimerat ljud, eftersom platsen den räknar ut annars inte stämmer).
 - `src/loudness.js` (`WaveLoudness`): hur starkt ett ljud låter (LUFS enligt BS.1770-4, K-viktning för varje frekvens,
@@ -45,7 +48,7 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   öppnades (`untouched`), minnet för ångra (`fitUndo`).
 - **Låten som regler:** `song.js` (`WaveSong`: en ny låt, `song.json` läst och kontrollerad, varje ändring,
   `changes`: vad motorn behöver få), `notes.js` (noterna i en bana), `compose.js` (`WaveCompose`: var man är, `work.at`),
-  `parts.js` (zoner och pads som spelar ljud: var ett ljud används, vad som saknas, zonernas tangenter), `points.js` (platserna
+  `parts.js` (zoner och pads som spelar ljud: var ett ljud används, vad som saknas, zonernas tangenter, samplerns lager), `points.js` (platserna
   som följer med en redigering), `kit.js` (startkitet, vilken sorts trumma ett namn säger: `kindOf`, `heightOf`, och GM-namnet en SoundFont-trumma får när dess eget inte säger någon sort: `drumName`, utom i program 48 och 56), `lanes.js` (banornas bredd och tangenter), `typing.js` (tangentbordet som piano), `transport.js` (var man hör att
   låten är, och det man spelar in), `knobs.js` (reglagens skala och text, samma överallt), `controls.js` (**alla instrumentens reglage i en tabell**, med id:n som aldrig
   ändras eftersom automationen använder dem), `curves.js` (bilderna av vad motorn gör, testade mot motorn), `factory.js` (Waves egna
@@ -67,7 +70,7 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
     blinkar. Render-knappen blir Cancel bara för en rendering (`isRendering`). Escape stänger en öppen meny före ett jobb. `src/shell/projects.js`: spara och öppna projekt.
   - `src/edit/`: Edit. `doc.js` (ljudet, historiken, hur en ändring görs), `screen.js` (vågformen, vyn, musen),
     `player.js` (uppspelning, Preview), `files.js` (öppna, exportera), `controls.js` (`updateUi`), `tools.js`
-    (verktygen), `split.js`, `tabs.js` (ljudens flikar, Duplicate).
+    (verktygen), `generate.js` (Generate: Tone och Game sound), `split.js`, `tabs.js` (ljudens flikar, Duplicate).
   - `src/compose/`: Compose. `store.js` (låten och dess ångra), `player.js` (uppspelning och toner för hand),
     `record.js` (pianot och inspelning), `lists.js`, `fields.js`, `lanes.js` (banhuvudena, och `showCompose`),
     `grid.js` (bilden), `curve.js` (automationsbanan), `pack.js` (Make sample och Merge), `mouse.js`, `commands.js` (tangenterna, notrutan).
@@ -133,8 +136,8 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   avgör det som skiljer. `at.key` är då padens plats, och `at.other` minns den andra sortens plats.
 - **En redigering av ett ljud flyttar platserna i låten** (`followSound` i `store.js`). Ett nytt verktyg i Edit som ändrar var något
   är i ljudet (klipper, skjuter in, sträcker, vänder) ger `moves` (`points.js`), och sin rad i `tests/drums.e2e.test.js`.
-- **Ljuden till motorn** går genom `sendSounds()`, som bara skickar det som ändrats. Uppspelning väntar på dem. Ett ljud som
-  låten använder går inte att stänga. Det som saknas syns i listan, banans rubrik och Sound.
+- **Ljuden till motorn** går genom `sendSounds()`, som bara skickar det som ändrats. Uppspelning väntar på dem. Krysset på ett ljud som
+  låten använder stänger bara fliken (`closeTab`). Det som saknas syns i listan, banans rubrik och Sound.
 - **Ett nytt reglage i Sound** är en rad i `controls.js` och en post i hjälpen. Testerna visar vad som saknas. Det som vrids på
   sätts med `setValue` och platsen det började på (`chosen()`), aldrig det som är valt nu. Det är en `turnOf` (också en som inte finns i tabellen, som
   Crossfade), så att hjul, tangenter, dubbelklick, Escape och skrivna värden fungerar likadant, och heter något eget (`fullName`).
@@ -148,8 +151,19 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   (id:n, ljud som används, gränser, platser som följer med en redigering) går genom `everyTrack`, och det som tar bort spår genom `withoutTracks`.
 - **Det som inte får gå förlorat kontrolleras när låten sparas** (`keeps`), och ett fält som en äldre Wave skulle tappa höjer filens version, men bara i de låtar
   som har det (`fileOf`). Vad som är fel i `packed.made` avgör aldrig om originalen blir kvar.
+  Det som bara syns (låtens `key` och `scale`, ett instruments `shape`) höjer den inte: en äldre Wave tappar det, men öppnar låten.
+- **Intro och loop** (Kajibas `docs/wave-loop.md`): låtens `loopFrom` är en plats i `order` som följer med sin plats (`places` i `setOrder`;
+  varje ändring av ordningen skickar dem) och ger version 3. Ett ljuds loop-punkter (`doc.loop`, `{ start }` eller null) följer en
+  redigering genom dess `moves` (`WavePoints.loopAfter`) och tappas, med en rad i statusen, när en ändring rör sömmen (starten eller sista
+  samplet) eller när ändringarna inte ger ljudets nya längd; en redigering som ger nya (`res.loop`: Render med Loop, Seamless loop till
+  slutet) ersätter dem. Export WAV skriver `smpl` med en kopia av loopens första sampel sist (Redot går till start + 1); OGG säger
+  offseten i statusen, och MP3 att den loopar med ett glapp i Godot (`WaveProject.loopNote`; kodarens tystnad, mätt i Redot). Ett projekt sparar dem i `project.json` utan ny version, dess egen WAV får ingen `smpl`, och ett ljud
+  som öppnas från sin källa har inga. `tests/loop.e2e.test.js`.
+- **En svart tangent ligger över gränsen mellan två vita** (`WaveLanes.keys`, som ett piano). Det som fylls per tangent i en bana ritas vita först och svarta
+  sedan, och en linje vid en tangents kant går där dess egen del börjar (`ownX`); annars täcker en vit tangents färg halva grannens kolumn (skalan, 2026-12-06).
 - **Inget renderas utan alla ljud det spelar** (`lacking`). Ett gjort ljud som saknas gör spåret inaktuellt, så att Update gör det igen, de inre först.
-- **Ett ljud som Wave har gjort** (`made: true` i `settle`) finns bara så länge låten spelar det eller när det är ändrat i Edit. Vad som gör ett spår för gammalt avgör `printOfJob`: något
+- **Ett ljud som Wave har gjort** (`made: true` i `settle`) finns bara så länge låten spelar det, eller när det har en flik eller är ändrat i Edit (samma
+  regel som för andra ljud, John 2026-12-06: "Ja, samma regel"). Fliken på ett ändrat ljud som låten spelar stängs först efter Kajibas ruta (`closeSound`). Vad som gör ett spår för gammalt avgör `printOfJob`: något
   nytt som hörs i ett gjort ljud ska in där.
 - **Chop är bara på sidan** tills trummorna görs. Den öppna vyn tar pianots tangenter (`chopKey`, `chopPage`), Escape (`dropCut`) och ångra och gör om (`stepChop`, en egen
   historik). Allt som ändrar något går genom `asStep`. Ett drag gäller linjerna som fanns när det började.
@@ -180,6 +194,10 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   med det: `tests/engine/automation.test.js` ändrar varje tal, namn och kryssruta i spåren ett i taget och kräver samma poäng.
 - **Ljud som kommer med en förinställning** (`work.brought`) finns bland ljuden bara så länge låten spelar dem, och kommer tillbaka med samma id
   (`WaveSounds.settle`). `settleSounds()` går efter varje ändring av låten och när ett ljud visas i Edit. Lägg aldrig till sådana utan att registrera dem.
+- **Ett ljud har en flik eller inte** (`sound.tab`; John, 2026-12-06: "Ja, bara fliken"). En förinställnings inspelningar och det Make sample och
+  Merge gör har ingen (`setDoc(..., { tab: false })`), Edit sound ger en, och krysset på ett ljud som låten spelar tar bara fliken (`untabbed`).
+  Ett ljud utan flik lever bara medan låten spelar det; ett med flik är ens eget om det inte är gjort och oändrat. Att spara gör inget ljud
+  till ens eget. Fliken är en vy, som `shown`: den gör inget osparat. Flikraden, listan, Ctrl+Tab och Every sound går genom `WaveSounds.tabbed`.
 - **Allt som laddas från disken med ljud** (egna förinställningar, SoundFonts) går genom `loadFrom()`, som frågar om plats före varje ljud. En ny källa
   ger `open()` och `sound(n)`, och kan stoppas (`beginTask`). En stor fil läses i delar (`files.part`), aldrig hel.
 - **En gräns för vad en fil får kosta räknar allt som läses och provas**, inte bara det som blir något, och testet använder det som inte ger något. Små filer kan
@@ -189,8 +207,13 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
   nivåer. Att ladda en ändrar aldrig noter eller slag, och inget slag försvinner.
 - **Waves egna förinställningar för en sampler är former** (inga ljud, `WavePresets.SHAPES`) och finns bara i Shape i Sounds rad, aldrig i listan
   (`isShape`; John, 2026-12-05). Listan har inspelade instrument och ens egna. Rutans dolda första val säger vad samplern har när det
-  inte är en form, eller en ändrad form, så att ett nytt val av den laddar om den.
+  inte är en form, eller en ändrad form, så att ett nytt val av den laddar om den. **Spåret minns formen för sig** (`shape`, läst med
+  `shapeOf`) och instrumentet under den i `preset`, som listan markerar; under en form räknas bara zonerna som en ändring av
+  instrumentet (`zonesAs`). Allt annat som laddas, och Save preset, tömmer `shape`. Ingen ny filversion: en äldre Wave tappar bara namnet.
 - **En samplers tangenter** delas ut efter grundtonerna tills man själv valt From eller to (`isSpread` i `parts.js`).
+- **En samplers lager** (Kajibas `docs/wave-layers.md`): allt i `parts.js` som rör zoner tar en plats `{ track, layer, zone }` och gäller det lagrets
+  zoner (`zonesIn`); `zonesOf` är alla lagers, och det som ändrar alla går genom `everyZone`. Ett lager skrivs som `zones` (`withLayers`), så en låt
+  utan lager är samma fil som förut; en med lager är version 4. Något nytt som pekar på en zon tar med `layer`, också ångra (`moveSong`).
 - **En rad med knappar där en är vald är ett tabbstopp med pilar** (`arrows` och `press`).
 - **Allt Edit spelar går genom `bufferOf`** (`Play.heard`: högst ±1), eftersom ett ljud kan vara långt över full nivå (Render utan limiter).
 - **Listening volume** (`shell/listen.js`) är sist, för allt som hörs: ny uppspelning kopplas till `listenGain()` (Edit)
@@ -217,11 +240,15 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
 - **I Compose och Sound släpper en knapp, ett reglage eller en knopp fokus efter ett musklick** (`letsGo`), så att Enter, Delete och Page Up
   gäller noterna och pianot. En rad i Sounds listor behåller det när klicket var i listan, så att pilarna fortsätter därifrån.
 - **Många ljud:** Open file, drop och Generate utan ljud lägger till ett ljud, sist, i en egen flik; inget ersätts. Varje
-  ljud har sin egen ångra-historik, markering och vy. Krysset tar ljudet ur listan (frågar vid osparat) och raderar
-  aldrig en fil. Ett id används aldrig igen.
+  ljud har sin egen ångra-historik, markering och vy. Krysset tar ljudet ur listan (frågar vid osparat), eller bara
+  fliken när låten spelar det, och raderar aldrig en fil. Ett id används aldrig igen.
+- **Generate ger det man hörde:** Preview, New sound och Insert at cursor använder samma sampel. Ett spelljud sparas när det
+  görs (det som spelades), och Tones brus behåller sitt frö tills en ruta i menyn ändras (`generate.js`,
+  `tests/generate.e2e.test.js`).
 - **Projektet:** `audio/project.json`, version 2 (`WaveProject.record`): `nextId`, `shown`, `song` (låtens fil med
   fingeravtryck, eller null) och för varje ljud id, namn,
-  form, källa och redigerad fil med fingeravtryck. Version 1 läses som en lista med ett ljud och blir version 2 först
+  form, källa och redigerad fil med fingeravtryck, `tab: false` för ett ljud utan flik och `loop` för ett med loop-punkter (båda
+  utelämnade annars, så ingen ny version). Version 1 läses som en lista med ett ljud och blir version 2 först
   när den sparas. En nyare version öppnas inte och skrivs inte över. Källan kopieras med `copyIn` (en gång per
   innehåll), och det redigerade ljudet skrivs som `<namn>-project.wav`, **bara när ljudet ändrats eller filen inte är som
   den var** (`fate`, `stored`, `P.check`). Namnen: ett ljud får sin egen WAV igen **bara när filen är som den sparades (eller borta)**,
@@ -303,9 +330,9 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
 - **Enter i ett sifferfält tillämpar verktyget**: `data-apply="<knappens id>"` på raden, verktyget eller
   menypanelen. Ett fält med fel värde får `aria-invalid`, röd kant och fokus (`field()`).
 - **Det som ändrar sig får inte flytta något:** filnamnets bredd kommer från fönstret, aldrig från namnet (24ch, ned till 8ch innan
-  sidhuvudet bryts, så att Edit är en rad ned till 1536 px; `tests/panels.e2e.test.js`), `#readout` har en egen rad och varje värde
+  sidhuvudet bryts; sidan har Johns yta i de vanliga storlekarna, Kajibas `main/fit.js`, `tests/panels.e2e.test.js`), `#readout` har en egen rad och varje värde
   där har plats för det längsta det kan säga från början (`room()` i `edit/controls.js`, `data-room` i CSS:en; `tests/wave.e2e.test.js`
-  provar 1366 till 1707 px), Play och Stop är lika breda.
+  provar de vanliga storlekarna, `tests/helpers/sizes.js`), Play och Stop är lika breda.
 - **Ett avstängt läge sätts i `updateUi`**, aldrig i en klickhanterare.
 - **`updateUi` körs ofta** (uppspelning som börjar eller slutar, varje ändring), så det den skriver får
   inte ta något användaren håller på med: Length-fälten skrivs bara om när markeringens längd är en

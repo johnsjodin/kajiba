@@ -41,6 +41,9 @@ test('nothing else is, whatever the id says', () => {
   ]) assert.equal(Auto.targetOf(synth, id), null, String(id));
   for (const id of ['instrument.drums.pads.8.tune', 'instrument.drums.pads.0.tune', 'instrument.drums.pads.7.choke', 'instrument.drums.pads.7.clip.start', 'instrument.drums.pads.length', 'instrument.drums.pads']) assert.equal(Auto.targetOf(drums, id), null, id);
   for (const id of ['instrument.sampler.zones.0.level', 'instrument.sampler.zones.length']) assert.equal(Auto.targetOf(sampler, id), null, id);
+  const layered = soundOf({ tracks: [{ id: 1, kind: 'sampler', instrument: { sampler: { layers: [{ to: 0.5, zones: [{ sound: 1 }] }, { zones: [{ sound: 2 }] }] } } }] }).tracks[0];
+  for (const id of ['instrument.sampler.layers.0.to', 'instrument.sampler.layers.1.zones.0.level', 'instrument.sampler.layers.length']) assert.equal(Auto.targetOf(layered, id), null, id);
+  assert.notEqual(Auto.targetOf(layered, 'instrument.sampler.filter.cutoff'), null);
   assert.equal(Auto.targetOf(null, 'mix.volume'), null);
   assert.equal(Auto.targetOf({ mix: 5 }, 'mix.volume'), null);
 });

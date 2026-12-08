@@ -1,6 +1,6 @@
 // Sound: the chosen track's instrument, with the kit's drums to the left, and the keys to play it with below. What
 // it all shows, and when.
-/* global WaveApp, WaveSong, WaveParts, WaveTyping, WaveLanes, WaveNotes */
+/* global WaveApp, WaveSong, WaveParts, WaveTyping, WaveLanes, WaveNotes, WaveScale */
 (function () {
   'use strict';
 
@@ -19,10 +19,10 @@
   function movePad(from, to) {
     const { track: id } = chosen(), pads = padsOf();
     if (App.isChopping() || from === to || to < 0 || to >= pads.length) return;
-    // The same drum is chosen, at its new place.
-    const { id: kept } = pad(), moved = pads[from];
+    // The same drum is chosen, at its new place, with the same layer (code review 2026-12-07-5, note 2).
+    const { id: kept } = pad(), { layer } = at(), moved = pads[from];
     if (changeSong('Move drum', (s) => WaveSong.movePad(s, id, moved.id, to), { chosen: [] })) {
-      visit({ key: padsOf().findIndex((one) => one.id === kept) });
+      visit({ key: padsOf().findIndex((one) => one.id === kept), layer });
       setStatus('Moved ' + moved.name + ' to place ' + (to + 1));
     }
   }
@@ -49,16 +49,23 @@
     return li;
   }
 
+  // A drum with layers shows the sound that a usual hit plays, and that an edit moved the lines in any of them.
   function showPad(li, one, place) {
-    const [pick] = li.children, [icon, name, from, key] = pick.children, recorded = one.source === 'sound';
-    const sound = recorded ? soundById(one.clip.sound) : null, what = !recorded ? 'Synth' : sound && sound.doc ? sound.name : 'No sound';
+    const [pick] = li.children, [icon, name, from, key] = pick.children, recorded = one.source === 'sound', layers = WaveSong.padLayersOf(one);
+    const { clip } = layers[WaveParts.layerFor(track(), WaveNotes.USUAL, one.id)], edited = layers.map((_, i) => i).filter((i) => layers[i].moved), moved = edited.length > 0;
+    // Which layer, when it has more than one (UX review 2026-12-07-4, L2).
+    const where = !moved ? '' : layers.length > 1 ? 'the lines in ' + WaveParts.layersCalled(layers, edited, 'its') : 'its lines';
+    const sound = recorded ? soundById(clip.sound) : null, what = !recorded ? 'Synth' : sound && sound.doc ? sound.name : 'No sound';
     icon.className = 'ic ic-' + (recorded ? 'waveform' : 'wave-sine');
     cutName(name, one.name);
     cutName(from, what);
     write(key, state.piano && !App.isChopping() ? WaveTyping.labelOfPad(place, at().firstPad) : ''); // in Chop the letters play its slices
     li.classList.toggle('silent', what === 'No sound');
-    li.classList.toggle('moved', one.moved);
-    titled(pick, one.name + ': ' + what + (one.moved ? '. An edit moved its lines: look at them' : '') + '. Drag it, or press Shift+Up or Shift+Down, to move it');
+    li.classList.toggle('moved', moved);
+    const more = recorded && layers.length > 1 ? ', and ' + (layers.length - 1 === 1 ? 'one more layer' : layers.length - 1 + ' more layers') + ' by strength' : '';
+    // How many takes a usual hit plays from, as the sampler's button says it (UX review 2026-12-08, L4).
+    const takes = recorded ? WaveParts.soundsIn(clip).length : 1, many = takes > 1 ? ' (' + takes + ' takes)' : '';
+    titled(pick, one.name + ': ' + what + many + more + (moved ? '. An edit moved ' + where + ': look at them' : '') + '. Drag it, or press Shift+Up or Shift+Down, to move it');
     choose(li, pick, place === at().key);
   }
 
@@ -89,7 +96,7 @@
     if (key === heard) return;
     heard = key;
     if (key === null) noteOff(MOUSE);
-    else noteOn(MOUSE, key, WaveNotes.USUAL);
+    else noteOn(MOUSE, key, App.handStrength(key));
   }
 
   // The keys (or drums) that are held, or that the song plays.
@@ -108,9 +115,10 @@
       keys.width = Math.round(width * scale);
       keys.height = Math.round(height * scale);
     }
-    k.setTransform(scale, 0, 0, scale, 0, 0);
+    k.setTransform(1, 0, 0, 1, 0, 0); // all of it, also a part of a pixel past the last whole one (Compose's drawGrid)
     k.fillStyle = colour('bg');
-    k.fillRect(0, 0, width, height);
+    k.fillRect(0, 0, keys.width, keys.height);
+    k.setTransform(scale, 0, 0, scale, 0, 0);
     const lane = keyLane();
     drawKeys(k, lane, lit(), height, height * 0.6);
     drawZone(lane);
@@ -118,7 +126,7 @@
 
   // The keys that play a sampler's chosen sound: a line above them, with a mark at its root.
   function drawZone(lane) {
-    const zone = WaveParts.zonesOf(track())[at().zone], mine = zone ? lane.keys.filter(({ key }) => key >= zone.low && key <= zone.high) : [];
+    const zone = WaveParts.zonesIn(track(), at().layer)[at().zone], mine = zone ? lane.keys.filter(({ key }) => key >= zone.low && key <= zone.high) : [];
     if (!mine.length) return;
     const from = Math.min(...mine.map((key) => key.x)), to = Math.max(...mine.map((key) => key.x + key.width)), root = mine.find(({ key }) => key === zone.root);
     for (const [name, edge] of [['bg', 1], ['track-' + track().colour, 0]]) { // a dark edge, to be seen on the white keys
@@ -202,7 +210,7 @@
     titled($('btn-keys-lower'), kit ? 'The ' + (chopping ? 'slices' : 'drums') + ' before these (PageDown)' : 'One octave lower (PageDown)');
     titled($('btn-keys-higher'), kit ? 'The ' + (chopping ? 'slices' : 'drums') + ' after these (PageUp)' : 'One octave higher (PageUp)');
     for (const id of ['btn-keys-lower', 'btn-keys-higher']) $(id).disabled = state.busy || (kit && !many);
-    titled(keys, 'Click a key to hear it, and drag over the others' + (sampler ? '. The line above the keys shows which of them play the chosen sound, and the mark on it is the root' : ''));
+    titled(keys, 'Click a key to hear it, and drag over the others' + (sampler ? '. The line above the keys shows which of them play the chosen sound, and the mark on it is the root' : '') + (kit ? '' : WaveScale.toned(song())));
     write($('sound-keys-text'), !state.piano ? 'Play with the keyboard is off. Use the mouse here.'
       : kit ? (chopping ? 'The slices' : 'The kit\'s drums') + ', in order, on the same keys as the piano' + many : `Z to M play octave ${state.octave}, and Q to P the next one. Page Up and Page Down change octave`);
     if (kit && !chopping) showTiles();

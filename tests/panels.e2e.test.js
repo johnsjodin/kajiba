@@ -1,6 +1,6 @@
 'use strict';
 // The suite's rule (John, 2026-11-17): no panel or tool column may need scrolling in John's window
-// (1707 × 912), and the header is one row. Measured in the real app with material and names of 80
+// (the page in his maximized window, 1707 × 889; main/fit.js), and the header is one row. Measured in the real app with material and names of 80
 // characters, with each folding group open in turn, in height and in width. Until 2026-11-23 this
 // was measured by hand at each review only, and an icon on Bloom's Layers heading made the panel
 // 13 px too wide with no test to say so.
@@ -10,6 +10,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { launch, sizePage, answerDialogs } = require('./helpers/app.js');
+const { EVERY } = require('./helpers/sizes.js');
+const { ROOM } = require('../main/fit.js');
 const { makeFont } = require('../editors/wave/tests/sf2.js');
 
 const LONG = 'wan2_1-i2v-480p_' + 'a'.repeat(20) + '-portrait_smile_' + 'b'.repeat(20) + '_00042';
@@ -161,16 +163,18 @@ test('no panel needs scrolling and the header is one row, with each group open i
   });
 });
 
-// In the usual laptop sizes too: Normalize's box and list put Wave's header in Edit on two rows at 1536 and 1600 px (UX
-// review 2026-12-06-4, M1). The file name gives way first, down to 8ch, and its width is the window's, never the name's,
-// so that what follows it stays put; in John's window it is as wide as before.
-test('Wave\'s header in Edit is one row down to 1536 px, and the file name\'s width is the window\'s, not the name\'s', async (t) => {
+// In the usual laptop sizes Kajiba is drawn smaller (main/fit.js; John, 2026-12-06: "Ja, rita mindre"), so that each page has
+// John's room and looks as it does there. Before, Normalize's box and list put Wave's header in Edit on two rows at 1536 and
+// 1600 px (UX review 2026-12-06-4, M1). The file name's width is the window's, never the name's, so that what follows it
+// stays put, and with John's room it has all of it.
+test('in the usual window sizes the page has John\'s room, Wave\'s header in Edit is one row, and the file name has all its room', async (t) => {
   const { app, page, errors, close } = await launch();
   t.after(close);
-  for (const [w, h] of [[1536, 864], [1600, 900], [1707, 912]]) {
-    await sizePage(app, page, w, h);
+  for (const [w, h] of EVERY) {
     await page.goto('kajiba://app/editors/wave/index.html');
     await page.waitForFunction(() => window.AudioEditor);
+    const drawn = await sizePage(app, page, w, h);
+    assert.ok(drawn.width >= ROOM.width - 1 && drawn.height >= ROOM.height - 1, w + ' x ' + h + ': the page is ' + drawn.width + ' x ' + drawn.height);
     const seen = [];
     for (const name of [LONG + '.wav', 'a.wav']) {
       await page.evaluate((name) => window.AudioEditor.setDoc([new Float32Array(4410)], 44100, name), name);
@@ -181,7 +185,7 @@ test('Wave\'s header in Edit is one row down to 1536 px, and the file name\'s wi
     }
     assert.ok(seen[0].header <= 46, w + ' px: the header is one row, ' + seen[0].header + ' px');
     assert.deepEqual(seen[1], seen[0], w + ' px: nothing moves with the name');
-    if (w === 1707) assert.equal(seen[0].file, seen[0].most, 'in John\'s window the name has all its room');
+    assert.equal(seen[0].file, seen[0].most, w + ' px: the name has all its room');
   }
   assert.deepEqual(errors, []);
 });

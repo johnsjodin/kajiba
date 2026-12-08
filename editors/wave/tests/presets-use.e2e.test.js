@@ -103,9 +103,19 @@ test('using the presets', async (t) => {
     await page.waitForFunction(() => document.getElementById('menu-preset').open);
     await page.keyboard.press('Escape');
     assert.equal(await page.evaluate(() => document.activeElement.parentElement.id), 'menu-preset');
-    // In Edit and Compose a menu is as before.
+    // In Edit and Compose a menu is as before. F3 hides the heading that had the keyboard, so nothing has it when Alt+T comes, and
+    // Escape leaves it so: Space plays. (Chromium takes the focus away with the next picture. Before it, which only a test is quick
+    // enough for, the heading still had it and Escape went to Track's: green here and red on GitHub's slower runner, 2026-12-08.)
     await page.keyboard.press('F3');
+    assert.equal((await now()).focus, 'BODY');
     await page.keyboard.press('Alt+t');
+    await page.keyboard.press('Escape');
+    assert.equal((await now()).focus, 'BODY');
+    await spaceplays('F3, Alt+T and Escape');
+    // A heading one went to with Tab is gone back to here too.
+    await page.focus('#menu-track > summary');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.getElementById('menu-track').open);
     await page.keyboard.press('Escape');
     assert.equal(await page.evaluate(() => document.activeElement.parentElement.id), 'menu-track');
     await press('#menu-track > summary');
@@ -331,7 +341,7 @@ test('using the presets', async (t) => {
     for (let i = 1; i <= 4; i++) {
       if (i === 1) await row('own 1').click();
       else await page.keyboard.press('ArrowDown');
-      await said('Loaded own ' + i + ', and added ' + i + '-1.wav, ' + i + '-2.wav to the sounds');
+      await said('Loaded own ' + i + ': 2 recordings, in Source. Edit sound there opens one in Edit');
       assert.deepEqual(await names(), ['mine.wav', i + '-1.wav', i + '-2.wav']);
       seen.push(await zonesNow());
     }
@@ -357,7 +367,7 @@ test('using the presets', async (t) => {
     await page.keyboard.up('KeyC');
   });
 
-  await t.test('such a sound stays when another track plays it, when it is looked at in Edit, and when the project has it', async () => {
+  await t.test('such a sound stays when another track plays it and when it is looked at in Edit, and not because the project has it', async () => {
     await withFour();
     await row('own 1').click();
     await said('Loaded own 1');
@@ -383,11 +393,13 @@ test('using the presets', async (t) => {
     await row('own 3').click();
     await said('Loaded own 3');
     assert.deepEqual((await names()).sort(), ['1-1.wav', '3-1.wav', '3-2.wav', looked, 'mine.wav'].sort());
-    // What a project has is not taken out of it. (Saving is tested in project.e2e; this is what it does to a sound.)
+    assert.deepEqual(await page.$$eval('#tabs .sound-tab [role="tab"]', (all) => all.map((one) => one.textContent)), ['mine.wav', looked], 'only Edit sound gave one a tab');
+    // Saving does not keep one with no tab: it is in the project as long as the song plays it (John, 2026-12-06: "Ja, samma regel").
+    // (Saving is tested in project.e2e and tabs.e2e; this is what it does to a sound.)
     await page.evaluate(() => { for (const one of window.AudioEditor.state.work.sounds) if (one.name === '3-1.wav') one.stored = { project: 'x', doc: one.doc, edit: null }; });
     await row('own 4').click();
     await said('Loaded own 4');
-    assert.deepEqual((await names()).sort(), ['1-1.wav', '3-1.wav', '4-1.wav', '4-2.wav', looked, 'mine.wav'].sort());
+    assert.deepEqual((await names()).sort(), ['1-1.wav', '4-1.wav', '4-2.wav', looked, 'mine.wav'].sort());
     assert.equal((await ids()).includes(second), false);
   });
 

@@ -7,10 +7,9 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { _electron: electron } = require('playwright-core');
+const { ROOM, zoomFor } = require('../../main/fit.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
-// The page of a test app when it starts on John's screen: the window main/main.js asks for, 1707 x 912, less its frame at 150 %.
-const START_PAGE = [1694, 875];
 
 // The environment with no way to FFmpeg (main/ffmpeg.js looks in KAJIBA_FFMPEG, then on the PATH).
 // CI names its FFmpeg in KAJIBA_FFMPEG, so taking it off the PATH alone is not enough.
@@ -23,6 +22,27 @@ function withoutFfmpeg(env) {
 
 // `settings` is written as the app's settings.json before it starts (for example { projectsRoot }).
 // `noFfmpeg` starts it as on a computer without FFmpeg.
+// KAJIBA_SLOW_FRAMES=<ms>: every picture of a page comes that much later, as on GitHub's slower runner, where a test that read the
+// page before the next picture was red three times in one run and green here (2026-12-08). A test that waits for what it reads is
+// green with it too: `KAJIBA_SLOW_FRAMES=150 node --test <file>`. (In the page; the order of the frames is kept.)
+function slowFrames(ms) {
+  const frame = window.requestAnimationFrame.bind(window), cancel = window.cancelAnimationFrame.bind(window), waiting = new Map();
+  let last = 0;
+  window.requestAnimationFrame = (callback) => {
+    const id = ++last, one = {};
+    one.timer = setTimeout(() => { one.frame = frame((time) => { waiting.delete(id); callback(time); }); }, ms);
+    waiting.set(id, one);
+    return id;
+  };
+  window.cancelAnimationFrame = (id) => {
+    const one = waiting.get(id);
+    if (!one) return;
+    clearTimeout(one.timer);
+    if (one.frame) cancel(one.frame);
+    waiting.delete(id);
+  };
+}
+
 async function launch(options = {}) {
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-user-'));
   if (options.settings) fs.writeFileSync(path.join(userData, 'settings.json'), JSON.stringify(options.settings));
@@ -33,6 +53,7 @@ async function launch(options = {}) {
   // At John's scale, 150 %, on any screen: the tests are written on his, and at another scale lines and clicks land on
   // other pixels (at GitHub's 100 % Bloom's brush ring was grey and Wave's eight pixels another distance, 2026-12-08).
   const app = await electron.launch({ args: ['--force-device-scale-factor=1.5', ROOT], cwd: ROOT, env });
+  if (process.env.KAJIBA_SLOW_FRAMES) await app.context().addInitScript(slowFrames, Number(process.env.KAJIBA_SLOW_FRAMES));
   const page = await app.firstWindow();
   const errors = [];
   const watch = (p) => {
@@ -43,8 +64,10 @@ async function launch(options = {}) {
   app.on('window', watch);
   await page.waitForLoadState('domcontentloaded');
   // Windows makes a new window no larger than the screen (1024 x 720 on GitHub's runner, tools/ci-env.js, 2026-12-08), so
-  // the page a test app has from the start on John's screen is set here; on his it is that already.
-  if (!options.visible) await sizePage(app, page, ...START_PAGE);
+  // the page a test app has from the start on John's screen is set here: the page of his maximized window (ROOM), as main/main.js
+  // makes it, so that it is drawn at zoom 1. (Main's 1694 x 875, from before main/fit.js, was drawn at 0.984, and Compose's line
+  // between patterns fell between the pixels its test looks at.)
+  if (!options.visible) await sizePage(app, page);
   // A real "Leave without saving?" box must never wait on John's screen: it
   // happened twice on 2026-11-22, once when a test closed the app and once when
   // one left a page with unsaved work. From the start every test app answers
@@ -83,21 +106,38 @@ async function answerDialogs(app, { paths, file } = {}) {
   }, { paths: paths || null, file: file || null });
 }
 
-// Makes the page exactly this large (John's full window, if nothing else is said), and throws if it is not:
-// setContentSize gave 1722 x 950 for 1707 x 912 (2026-11-29).
-async function sizePage(app, page, width = 1707, height = 912) {
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].unmaximize());
-  const inside = () => page.evaluate(() => [innerWidth, innerHeight]);
-  for (let turn = 0; turn < 10; turn++) {
-    const [w, h] = await inside();
-    if (Math.abs(w - width) <= 1 && Math.abs(h - height) <= 1) return;
-    await app.evaluate(({ BrowserWindow }, [dx, dy]) => {
-      const win = BrowserWindow.getAllWindows()[0], [nowX, nowY] = win.getSize();
+// Makes the inside of the window this large (the page in John's maximized window, if nothing else is said; main/fit.js),
+// waits until the page is drawn for it, and returns the page's own size. It throws when either is not reached:
+// setContentSize gave 1722 x 950 for 1707 x 912 (2026-11-29), so the size is reached in turns.
+// A window smaller than John's draws its page smaller, so that the page is then larger than the window, as large as John's.
+// The window is the page's, found by its address: with a help window open, it is not always the first (2026-12-06).
+async function sizePage(app, page, width = ROOM.width, height = ROOM.height) {
+  const href = page.url();
+  await app.evaluate(({ BrowserWindow }, at) => BrowserWindow.getAllWindows().find((one) => one.webContents.getURL() === at).unmaximize(), href);
+  const inside = () => app.evaluate(({ BrowserWindow }, at) => {
+    const bounds = BrowserWindow.getAllWindows().find((one) => one.webContents.getURL() === at).getContentBounds();
+    return [bounds.width, bounds.height];
+  }, href);
+  const near = ([w, h]) => Math.abs(w - width) <= 1 && Math.abs(h - height) <= 1;
+  let now = await inside();
+  for (let turn = 0; turn < 10 && !near(now); turn++) {
+    await app.evaluate(({ BrowserWindow }, [at, dx, dy]) => {
+      const win = BrowserWindow.getAllWindows().find((one) => one.webContents.getURL() === at), [nowX, nowY] = win.getSize();
       win.setSize(nowX + dx, nowY + dy);
-    }, [width - w, height - h]);
+    }, [href, width - now[0], height - now[1]]);
     await page.waitForTimeout(150);
+    now = await inside();
   }
-  throw new Error('the page is ' + (await inside()).join(' x ') + ', not ' + width + ' x ' + height);
+  if (!near(now)) throw new Error('the window is ' + now.join(' x ') + ' inside, not ' + width + ' x ' + height);
+  const zoom = zoomFor(now[0], now[1]), want = [now[0] / zoom, now[1] / zoom];
+  const drawn = () => page.evaluate(() => [innerWidth, innerHeight]);
+  try {
+    await page.waitForFunction(([w, h]) => Math.abs(innerWidth - w) <= 2 && Math.abs(innerHeight - h) <= 2, want, { timeout: 5000 });
+  } catch (err) {
+    throw new Error('the page is ' + (await drawn()).join(' x ') + ', not ' + want.map(Math.round).join(' x ') + ' (zoom ' + zoom + ')');
+  }
+  const [w, h] = await drawn();
+  return { width: w, height: h, zoom };
 }
 
 module.exports = { ROOT, launch, sizePage, answerLeave, answerDialogs };
