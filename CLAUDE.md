@@ -159,7 +159,9 @@ har bara det som är dess eget.
   öppen fallerar det med EPERM: be honom stänga appen, bygg ingen omväg.
 - **Grönt här och rött på GitHub:** kör testfilen med `KAJIBA_SLOW_FRAMES=150` (`tests/helpers/app.js`), som gör varje bild i sidan
   så mycket senare. Ett test som läser sidan efter en ändring väntar på bilden (`now()`, eller två `requestAnimationFrame`), och ett
-  test förväntar sig det som händer i människotakt, inte det som bara Playwright hinner före en bild (2026-12-08: tre sådana i en körning).
+  test förväntar sig det som händer i människotakt, inte det som bara Playwright hinner före en bild (2026-12-08: fyra sådana).
+  En jämn fördröjning döljer ett läge som GitHub hann rita mellan två steg (ångra ritat, gör om inte): stoppa då in en väntan på
+  bilden efter det första steget och kör med fördröjningen. Läs sidan genom en hjälp som väntar, aldrig med en bar `getAttribute`.
 - **Ett mätskript väntar på resultatet det mäter** (`waitForFunction` på det tillstånd som ska
   ändras) och skriver ut värdet före och efter. Två gånger 2026-11-22 läste mitt skript innan
   filtret kört, eller satte en kryssruta som en omritning sedan återställde, och siffrorna såg
