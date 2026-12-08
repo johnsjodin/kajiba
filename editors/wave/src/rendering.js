@@ -102,11 +102,13 @@
   const inBoth = (parts) => ({ short: parts.map(([text]) => text).join('. ') + '.', whole: parts.map(([, text]) => text).join('. ') + '.' });
 
   // What is said before it is made, the most important first: { short, whole }, where `short` counts those that there is no
-  // room for. `missing` is what has no sound (parts.js), and `stale` what is out of date (packing.js).
-  function noteOf(song, { each = false, pattern = null }, missing = [], stale = []) {
+  // room for. `missing` is what has no sound (parts.js), `stale` what is out of date (packing.js), and `seam` what can click
+  // at the seam of a loop ({ short, whole } from loopfit.js, or null).
+  function noteOf(song, { each = false, pattern = null }, missing = [], stale = [], seam = null) {
     const all = muted(song), none = all || empty(song, pattern), shares = each ? shared(song) : [], silence = quiet(song);
     const parts = [
       none && [none, none],
+      !none && seam && [seam.short, seam.whole],
       shares.length && ['Together not exactly the mix: ' + few(shares, 'effects on returns', (name) => name), 'Together they do not sound exactly like the mix, because of ' + shares.join(', ')],
       !all && silence.length && ['Not heard (mute and solo): ' + few(silence, 'strips'), 'Not heard, because of mute and solo: ' + silence.join(', ')],
       !all && missing.length && ['No sound: ' + few(missing, 'tracks'), 'These have no sound: ' + missing.join(', ')],

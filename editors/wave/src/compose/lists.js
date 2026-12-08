@@ -1,5 +1,5 @@
 // Compose's left side: the tracks, the patterns and the song's order.
-/* global WaveApp, WaveSong, WaveParts, WavePacking */
+/* global WaveApp, WaveSong, WaveParts, WavePacking, WaveLoopFit */
 (function () {
   'use strict';
 
@@ -223,7 +223,8 @@
         App.endTake();
         App.setLoop(false);
       }
-      setStatus(off ? WaveSong.loopTaken(before, song()) : 'The song goes round from place ' + (place + 1) + intro + (letGo ? '. Loop pattern is not pressed any more, so Play song plays the song' : ''));
+      const clicks = off ? '' : WaveLoopFit.roundText(song());
+      setStatus(off ? WaveSong.loopTaken(before, song()) : 'The song goes round from place ' + (place + 1) + intro + (letGo ? '. Loop pattern is not pressed any more, so Play song plays the song' : '') + (clicks && '. ' + clicks));
     }
   });
   $('btn-pattern-up').addEventListener('click', () => movePattern(patternPlace(), patternPlace() - 1));

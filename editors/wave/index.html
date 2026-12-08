@@ -681,7 +681,10 @@
       </div>
       <p id="render-size" class="note"></p>
       <p id="render-note" class="note"></p>
-      <button id="btn-render" class="primary" title="Make the sound, and show it in Edit (Ctrl+Shift+E)">Render and open in Edit</button>
+      <div id="render-go">
+        <button id="btn-render" class="primary" title="Make the sound, and show it in Edit (Ctrl+Shift+E)">Render and open in Edit</button>
+        <button id="btn-fit-loop" title="Sets each LFO and Chorus that can click at the loop's seam to the nearest pace that goes round a whole number of times in the loop. Undo puts them back" hidden>Fit to loop</button>
+      </div>
     </section>
   </aside>
 </main>
@@ -746,6 +749,7 @@
 <script src="src/typing.js"></script>
 <script src="src/transport.js"></script>
 <script src="src/rendering.js"></script>
+<script src="src/loopfit.js"></script>
 <script src="src/packing.js"></script>
 <script src="src/chop.js"></script>
 <script src="src/compose.js"></script>

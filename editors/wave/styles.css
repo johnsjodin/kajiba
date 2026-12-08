@@ -715,7 +715,9 @@ label.curved::before { left: -9px; top: calc(50% - 3px); }
 #render-choices .choice button[aria-pressed="true"], #render-choices .choice button[aria-pressed="true"]:hover:not(:disabled) { background: var(--hover); }
 #render-size { margin: 0; padding: 4px 14px 0; }
 #render-note { height: 60px; margin: 0; padding: 2px 14px 4px; overflow: hidden; }
-#btn-render { margin: 0 14px; min-width: 190px; }
+#render-go { display: flex; gap: 8px; margin: 0 14px; }
+#btn-render { min-width: 190px; }
+#btn-fit-loop[hidden] { display: none; }
 #mix :focus-visible { outline-offset: -2px; }
 /* On one in the accent in a ticked box the ring would not be seen, so there it is outside. */
 :is(#modebar, #instrument, #mix) input[type="checkbox"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
