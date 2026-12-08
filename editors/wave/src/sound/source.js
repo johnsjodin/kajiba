@@ -66,10 +66,13 @@
   // when it is open, and the hover text has the chosen one's.
   const ARROW = 14, ruler = document.createElement('canvas').getContext('2d');
   const whole = (list) => { for (const one of list.options) if (one.hasAttribute('label')) one.removeAttribute('label'); };
+  // (A list that has been opened keeps the whole names until it is left, also when the page is drawn again meanwhile: code review 2026-12-08-2.)
+  const opened = new WeakSet();
+  const opening = (list) => { opened.add(list); whole(list); };
   function cutChosen(list) {
     whole(list);
     const [chosen] = list.selectedOptions;
-    if (!chosen || !list.clientWidth) return;
+    if (!chosen || !list.clientWidth || opened.has(list)) return;
     const style = getComputedStyle(list), room = list.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - ARROW;
     ruler.font = style.font;
     const cut = WaveSounds.middleCut(chosen.text, (text) => ruler.measureText(text).width <= room);
@@ -80,9 +83,9 @@
     const list = make('select', 'sounds', { id });
     list.setAttribute('aria-label', label);
     // Before it opens, with the mouse or the keys that open it on Windows; and cut again when it is left.
-    list.addEventListener('pointerdown', () => whole(list));
-    list.addEventListener('keydown', (ev) => { if (ev.key === 'F4' || ev.key === ' ' || (ev.altKey && /^Arrow(Up|Down)$/.test(ev.key))) whole(list); });
-    list.addEventListener('blur', () => cutChosen(list));
+    list.addEventListener('pointerdown', () => opening(list));
+    list.addEventListener('keydown', (ev) => { if (ev.key === 'F4' || ev.key === ' ' || (ev.altKey && /^Arrow(Up|Down)$/.test(ev.key))) opening(list); });
+    list.addEventListener('blur', () => { opened.delete(list); cutChosen(list); });
     let listed = '';
     list.addEventListener('change', async () => {
       const where = chosen(), { value: picked } = list;

@@ -184,6 +184,9 @@ test('takes in Sound', async (t) => {
     await page.focus('#zone-sound');
     await page.dispatchEvent('#zone-sound', 'pointerdown');
     assert.equal((await seen()).labelled, 0);
+    // (Drawn again while it is open, it still has them.)
+    await page.evaluate(() => window.WaveApp.showNow());
+    assert.equal((await seen()).labelled, 0);
     await page.locator('#zone-sound').blur();
     assert.equal((await seen()).labelled, 1);
     await page.focus('#zone-sound');

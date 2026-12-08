@@ -105,6 +105,14 @@ test('which takes\' lines an edit moved is said by their numbers, and as before 
   assert.equal(Parts.movedWords(three, [1]), 'the lines of take 2');
   assert.equal(Parts.movedWords(three, [0, 2]), 'the lines of takes 1 and 3');
   assert.equal(Parts.movedWords({ ...three, takes: [...three.takes, take(4)] }, [0, 1, 3]), 'the lines of takes 1, 2 and 4');
+  // A drum's layers: the takes too, when they are in one layer that has several.
+  const marked = (clip, n) => ({ ...clip, takes: clip.takes.map((one, i) => (i === n - 2 ? { ...one, moved: true } : one)) }); // (take 2 is takes[0])
+  const soft = { to: 0.5, clip: three }, hard = { to: 1, clip: one }, both = [soft, hard];
+  assert.equal(Parts.movedInLayers(both), '');
+  assert.equal(Parts.movedInLayers([{ ...soft, clip: marked(three, 2) }]), 'the lines of take 2');
+  assert.equal(Parts.movedInLayers([{ ...soft, clip: marked(three, 2) }, hard]), 'the lines of take 2 in ' + Parts.layersCalled(both, [0], 'its'));
+  assert.equal(Parts.movedInLayers([soft, { ...hard, moved: true }]), 'the lines in ' + Parts.layersCalled(both, [1], 'its'), 'one take: as before');
+  assert.equal(Parts.movedInLayers([{ ...soft, clip: marked(three, 2) }, { ...hard, moved: true }]), 'the lines in ' + Parts.layersCalled(both, [0, 1], 'its'));
 });
 
 test('a take\'s mark goes when that take is looked at, when it gets another sound, or takes the place of the own one', () => {

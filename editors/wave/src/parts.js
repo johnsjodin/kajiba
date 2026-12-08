@@ -163,6 +163,16 @@
     return ids.length > 1 ? ids.length + ' of its layers' : the + ' layer up to ' + percent(layers[ids[0]].to) + ' %';
   }
 
+  // Where an edit moved the lines of a drum's layers, after "An edit moved", or '' when nowhere: the layer when it has more than one
+  // (UX review 2026-12-07-4, L2), and the takes when they are in one layer that has several (UX review 2026-12-08, L2).
+  function movedInLayers(layers) {
+    const marked = layers.map((layer) => movedTakes(layer, layer.clip)), edited = layers.map((_, i) => i).filter((i) => marked[i].length);
+    if (!edited.length) return '';
+    if (layers.length < 2) return movedWords(layers[0].clip, marked[0]);
+    const [one] = edited, where = layersCalled(layers, edited, 'its');
+    return edited.length === 1 && EngineSampler.takesIn(layers[one].clip) > 1 ? movedWords(layers[one].clip, marked[one]) + ' in ' + where : 'the lines in ' + where;
+  }
+
   // The same in words, or '' when nothing is: in a sentence, for the list of tracks, and for a whole song. A drum that is heard in
   // some of its layers is said with the others (L1), and one that lacks only takes by how many (UX review 2026-12-08, M2).
   const takesWord = (n) => n + (n === 1 ? ' take' : ' takes');
@@ -457,7 +467,7 @@
   const edgeSaid = (layers, layer, notes = 'notes') => (isNamed(layers) ? layerName(layers, layer) : 'The chosen layer') + ' plays ' + notes + ' from ' + strengthsOf(layers, layer) + ' now, and '
     + (isNamed(layers) ? layerName(layers, layer + 1) : 'the one above') + ' from ' + strengthsOf(layers, layer + 1);
 
-  const api = { soundsIn, withEachTake, movedTakes, movedWords, unmarkTakes, countOf, MOST_TAKES, partAt, takesAt, movedAt, looked, withTake, addTake, removeTake, setTakeSound, roomInSampler, layersOf, layersAt, zonesOf, zonesIn, withLayers, everyZone, everyPadLayer, padLayerAt, changePadLayer, zonesFor, changeZone, zoneFor, layerFor, soundsOf, roomForZones, needed, highest, beside, played, usedBy, madeInto, silentIn, missing, missingLabel, missingInSong, lacking, layerMarks, layersCalled, setPadSound, setZoneSound, setRoot, addZone, removeZone, setEdge, bottomOf, addLayer, removeLayer, setLayerEdge, topsFor, strengthIn, isNamed, layerName, strengthsOf, edgeSaid, percent };
+  const api = { soundsIn, withEachTake, movedTakes, movedWords, movedInLayers, unmarkTakes, countOf, MOST_TAKES, partAt, takesAt, movedAt, looked, withTake, addTake, removeTake, setTakeSound, roomInSampler, layersOf, layersAt, zonesOf, zonesIn, withLayers, everyZone, everyPadLayer, padLayerAt, changePadLayer, zonesFor, changeZone, zoneFor, layerFor, soundsOf, roomForZones, needed, highest, beside, played, usedBy, madeInto, silentIn, missing, missingLabel, missingInSong, lacking, layerMarks, layersCalled, setPadSound, setZoneSound, setRoot, addZone, removeZone, setEdge, bottomOf, addLayer, removeLayer, setLayerEdge, topsFor, strengthIn, isNamed, layerName, strengthsOf, edgeSaid, percent };
   root.WaveParts = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
