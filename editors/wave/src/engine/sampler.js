@@ -58,7 +58,9 @@
   const CLIP_TAKE = { sound: 0, start: 0, end: 0 };
   // How many takes it has, its own included.
   const takesIn = (part) => 1 + (part.takes ? part.takes.length : 0);
-  const asPlayed = new WeakMap(); // a zone's or clip's takes as they play, made once for each (they are never changed)
+  // A zone's or clip's takes as they play, made once for each (they are never changed). They are made with the settings (readyTakes,
+  // from make()), so that a note makes none on the audio thread (voices.js; code review 2026-12-08, finding 1).
+  const asPlayed = new WeakMap();
   // The zone or clip as take `n` of it plays (0 is its own), or null when it has no such take (any more).
   function takeOf(part, n) {
     if (n === 0) return part;
@@ -71,6 +73,8 @@
     }
     return list[n - 1] || null;
   }
+  // The part, with its takes as they play made now. Gives the part.
+  const readyTakes = (part) => { takeOf(part, 1); return part; };
   // The take that plays next of `count`, after `last` (-1 when none has played there yet), for a chance `r` from 0 to 1.
   function nextTake(count, last, r) {
     if (count < 2) return 0;
@@ -95,6 +99,12 @@
       this.at = 0;
       this.wasEnded = false;
       this.lastTakes = new Map(); // the take that played last in each zone that has takes, by layer and zone
+    }
+
+    // Settings made ready: its zones' takes as they play.
+    make(settings) {
+      for (const { zones } of layersOf(settings)) zones.forEach(readyTakes);
+      return settings;
     }
 
     // As if nothing had ever been played: the takes start over, so that Render plays what was heard from the start.
@@ -156,7 +166,7 @@
     }
   }
 
-  const api = { Sampler, DEFAULTS, ZONE, TAKE, CLIP_TAKE, layerOf, zonesIn, layersOf, withLayers, percents, takesIn, takeOf, nextTake, pickTake };
+  const api = { Sampler, DEFAULTS, ZONE, TAKE, CLIP_TAKE, layerOf, zonesIn, layersOf, withLayers, percents, takesIn, takeOf, readyTakes, nextTake, pickTake };
   root.EngineSampler = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

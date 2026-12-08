@@ -155,6 +155,26 @@ test('a drum plays its clip\'s takes in the same way, never the same one twice',
   assert.deepEqual(heard(block, 24, (i) => drums.noteOn(i, 0, 1, i * 13)), played);
 });
 
+// The takes as they play are made with the settings, not by a note: nothing is made on the audio thread while it plays (voices.js;
+// code review 2026-12-08, finding 1). Counted as the cache of them is filled (sampler.js, takeOf).
+test('the takes as they play are made with new settings, and a note makes none', () => {
+  const { set } = WeakMap.prototype;
+  let made = 0;
+  const counted = (fn) => {
+    made = 0;
+    WeakMap.prototype.set = function counting(...args) { made++; return set.apply(this, args); };
+    try { fn(); } finally { WeakMap.prototype.set = set; }
+    return made;
+  };
+  const sampler = samplerOf(THREE);
+  assert.equal(counted(() => notes(sampler, 4)), 0, 'notes of a new sampler');
+  assert.equal(counted(() => sampler.set({ ...sampler.settings, zones: THREE.map(zoneOf) })) > 0, true, 'new settings make them');
+  assert.equal(counted(() => notes(sampler, 4)), 0, 'notes after new settings');
+  const pad = { id: 4, ...PAD, source: 'sound', layers: [{ to: 0.5, clip: { ...PAD.clip, sound: 1, takes: [{ sound: 2, start: 0, end: 0 }] } }, { to: 1, clip: { ...PAD.clip, sound: 3, takes: [{ sound: 1, start: 0, end: 0 }] } }] };
+  const drums = new Drums(RATE, sounds(), { ...KIT, pads: [pad] });
+  assert.equal(counted(() => heard(drums, 6, (i) => drums.noteOn(i, 0, i % 2 ? 1 : 0.3, i * 13))), 0, 'hits on both layers');
+});
+
 test('a song\'s takes are read as the rest of it: whole places, in range, and none is no takes', () => {
   const { song } = recordedSong(), sampler = song.tracks[0].instrument.sampler, kit = song.tracks[1].instrument.drums;
   sampler.zones[0].takes = [{ sound: 6.4, tune: 900, level: -1, start: 3.6, end: 7, loop: { on: true, end: 99.7 }, low: 3, extra: 1 }, {}];
@@ -171,7 +191,7 @@ test('a song\'s takes are read as the rest of it: whole places, in range, and no
   }
   assert.equal('takes' in soundOf(recordedSong().song).tracks[1].instrument.drums.pads[1].clip, false);
   sampler.zones[0].takes = Array.from({ length: MOST.takes + 1 }, () => ({ sound: 5 }));
-  assert.throws(() => soundOf(song), /16 takes/);
+  assert.throws(() => soundOf(song), /A sound can have 17 takes/); // (as Add take and the SFZ reader say it)
   sampler.zones[0].takes = Array.from({ length: MOST.takes }, () => ({ sound: 5 }));
   assert.equal(soundOf(song).tracks[0].instrument.sampler.zones[0].takes.length, MOST.takes);
 });

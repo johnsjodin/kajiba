@@ -9,7 +9,7 @@
   const { Voices, STEP } = need('EngineVoices', './voices.js');
   const { play, sizeFor } = need('EngineRecorded', './recorded.js');
   const { BLOCK, calm, gainOf } = need('EngineFilters', './filters.js');
-  const { layerOf, takeOf, pickTake } = need('EngineSampler', './sampler.js');
+  const { layerOf, takeOf, readyTakes, pickTake } = need('EngineSampler', './sampler.js');
   const LAYERS = 256; // more than a drum can have (engine/song.js): a clip's spot is its pad's id times this, and its layer
 
   const CLOSE = Math.log(100); // a fall has come within 1 % when its time is up, as an envelope's
@@ -52,7 +52,7 @@
     return { ...others, layers };
   }
   // A clip as a hit plays it: to its end, never round.
-  const once = (clip) => ({ ...clip, loop: NO_LOOP });
+  const once = (clip) => readyTakes({ ...clip, loop: NO_LOOP }); // (its takes as they play are made now, not by a hit)
 
   // How the drive bends a sound, and the area under that: a step between two samples is worked out from how
   // much the area has grown, which keeps tones that are not in the sound out.

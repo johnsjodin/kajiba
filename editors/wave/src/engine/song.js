@@ -133,7 +133,7 @@
   // and loop.
   function withTakes(part, given, usual, ranges) {
     const takes = listOf(own(given, 'takes'));
-    if (takes.length > MOST.takes) throw new Error('A sound can have ' + MOST.takes + ' takes.');
+    if (takes.length > MOST.takes) throw new Error('A sound can have ' + (MOST.takes + 1) + ' takes.'); // (its own and MOST.takes more)
     if (!takes.length) return part;
     return {
       ...part,

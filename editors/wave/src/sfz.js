@@ -178,7 +178,7 @@
 
   const nameOf = (path) => path[path.length - 1].slice(0, LONGEST_NAME);
   // What is said when some takes had no room (instrument's `takesLeft`), or ''.
-  const takesSaid = (left) => (left ? 'A sampler has room for ' + MOST.zones + ' sounds and ' + MOST.takes + ' takes of each, so ' + (left === 1 ? 'one take of a round robin was' : left + ' takes of its round robins were') + ' left out' : '');
+  const takesSaid = (left) => (left ? 'A sampler has room for ' + MOST.zones + ' sounds and ' + (MOST.takes + 1) + ' takes of each, so ' + (left === 1 ? 'one take of a round robin was' : left + ' takes of its round robins were') + ' left out' : '');
 
   // One .sfz ({ text, or why it could not be read }, as folder() keeps it) as a preset for a sampler, whose sounds are numbered
   // from 1, the sounds, how many of its layers had no room, and how many takes: { instrument, sounds: [{ name, path }], layersLeft,

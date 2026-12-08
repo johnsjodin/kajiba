@@ -152,7 +152,7 @@ test('the other takes of a round robin are a zone\'s takes, in their order, tune
   assert.equal(full.takesLeft, 256);
   assert.equal(full.sounds.length, MOST.zones);
   assert.equal(Sfz.takesSaid(0), '');
-  assert.match(Sfz.takesSaid(2), /room for 512 sounds and 16 takes of each, so 2 takes of its round robins were left out/);
+  assert.match(Sfz.takesSaid(2), /room for 512 sounds and 17 takes of each, so 2 takes of its round robins were left out/);
 });
 
 test('layers with more zones than a sampler has room for lose the one farthest from a usual note, and its strength goes beside it', () => {
