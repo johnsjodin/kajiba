@@ -288,6 +288,56 @@
   // The zones of sounds ([{ sound, root }]), spread.
   const zonesFor = (list) => spread(list.map(({ sound, root }) => ({ ...newZone(sound), root })));
 
+  // ---- takes, of the chosen zone or of the chosen drum's sound (`at` = { track, pad, layer, zone, take }, as Sound has it). `take`
+  // is a place among them: 0 is the zone's or the clip's own, and 1 and up its `takes` (engine/sampler.js, Kajiba's docs/wave-takes.md).
+
+  // The chosen zone, or the clip of the chosen drum's chosen layer, or null; and how many takes it has, its own too (1 with none).
+  function partAt(track, { pad = null, layer, zone }) {
+    if (pad === null) return zonesIn(track, layer)[zone] || null;
+    const one = padLayerAt(track, { pad, layer });
+    return one ? one.clip : null;
+  }
+  const takesAt = (track, at) => { const part = partAt(track, at); return part ? EngineSampler.takesIn(part) : 1; };
+  // The part with take `n` as `view` (takeOf, changed): a take keeps only what it has of its own (TAKE or CLIP_TAKE), and what else
+  // is in `view` is the part's own and stays as it is. With 0 `view` is the part.
+  function withTake(part, n, view) {
+    if (!n) return view;
+    return { ...part, takes: part.takes.map((take, i) => (i === n - 1 ? Object.fromEntries(Object.keys(take).map((key) => [key, view[key]])) : take)) };
+  }
+  // The song with the chosen part as `change` gives it: all of it, so that what it leaves out is gone (as `takes` when the last is).
+  function changePart(song, at, change) {
+    if (at.pad !== null && at.pad !== undefined) return changePadLayer(song, at, ({ clip }) => ({ clip: change(clip) }));
+    return changeZones(song, at, (zones) => zones.map((zone, i) => (i === at.zone ? change(zone) : zone)));
+  }
+
+  // A new take of the chosen part, last, with a sound and all of it played. It counts as a sound, as a zone does. Gives { song, take }.
+  function addTake(song, at, sound) {
+    const part = partAt(trackOf(song, at.track), at), ofZone = at.pad === null || at.pad === undefined;
+    if (!part) throw new Error('choose a sound first.');
+    if (EngineSampler.takesIn(part) > MOST.takes) throw new Error('a sound can have ' + (MOST.takes + 1) + ' takes.');
+    if (ofZone) roomInSampler(song, at.track, 1);
+    else {
+      roomInKit(song, at.track, 1);
+      roomForPads(song, 0, 1);
+    }
+    const made = { ...(ofZone ? EngineSampler.TAKE : EngineSampler.CLIP_TAKE), sound };
+    return { song: changePart(song, at, (one) => ({ ...one, takes: [...(one.takes || []), made] })), take: EngineSampler.takesIn(part) };
+  }
+
+  // Takes the chosen take away. When it is the part's own, the next one is its own then, with its sound, places, loop, level and tune.
+  function removeTake(song, at) {
+    const n = at.take || 0;
+    return changePart(song, at, (part) => {
+      if (!part.takes) throw new Error('a sound has at least one take.');
+      const { takes, ...own } = part, rest = takes.filter((_, i) => i !== Math.max(0, n - 1)), kept = n ? own : { ...own, ...takes[0] };
+      return rest.length ? { ...kept, takes: rest } : kept;
+    });
+  }
+
+  // Another sound in the chosen take. As with a zone's own (setZoneSound), the places in the old one mean nothing in it, so it plays all
+  // of it and does not loop.
+  const setTakeSound = (song, at, sound) => changePart(song, at, (part) => withTake(part, at.take, { ...EngineSampler.takeOf(part, at.take), sound, start: 0, end: 0, loop: NO_LOOP }));
+
   // ---- layers, of a sampler or of a drum (`at` = { track, pad, layer }, as above)
 
   // Their edges are whole percents of strength, as Sound lists them, and each plays at least one.
@@ -362,7 +412,7 @@
   const edgeSaid = (layers, layer, notes = 'notes') => (isNamed(layers) ? layerName(layers, layer) : 'The chosen layer') + ' plays ' + notes + ' from ' + strengthsOf(layers, layer) + ' now, and '
     + (isNamed(layers) ? layerName(layers, layer + 1) : 'the one above') + ' from ' + strengthsOf(layers, layer + 1);
 
-  const api = { soundsIn, withEachTake, countOf, roomInSampler, layersOf, layersAt, zonesOf, zonesIn, withLayers, everyZone, everyPadLayer, padLayerAt, changePadLayer, zonesFor, changeZone, zoneFor, layerFor, soundsOf, roomForZones, needed, highest, beside, played, usedBy, madeInto, missing, missingLabel, missingInSong, lacking, layerMarks, layersCalled, setPadSound, setZoneSound, setRoot, addZone, removeZone, setEdge, bottomOf, addLayer, removeLayer, setLayerEdge, topsFor, strengthIn, isNamed, layerName, strengthsOf, edgeSaid, percent };
+  const api = { soundsIn, withEachTake, countOf, partAt, takesAt, withTake, addTake, removeTake, setTakeSound,roomInSampler, layersOf, layersAt, zonesOf, zonesIn, withLayers, everyZone, everyPadLayer, padLayerAt, changePadLayer, zonesFor, changeZone, zoneFor, layerFor, soundsOf, roomForZones, needed, highest, beside, played, usedBy, madeInto, missing, missingLabel, missingInSong, lacking, layerMarks, layersCalled, setPadSound, setZoneSound, setRoot, addZone, removeZone, setEdge, bottomOf, addLayer, removeLayer, setLayerEdge, topsFor, strengthIn, isNamed, layerName, strengthsOf, edgeSaid, percent };
   root.WaveParts = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

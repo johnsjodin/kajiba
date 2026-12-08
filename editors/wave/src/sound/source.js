@@ -1,6 +1,6 @@
 // The recorded sound of a drum, or of one of a sampler's sounds: which one it is, its wave with the lines for
 // where it starts, ends and loops, and for a sampler which keys play it.
-/* global WaveApp, WaveSong, WaveParts, WavePoints, WaveCurves, WaveLanes, Clock */
+/* global WaveApp, WaveSong, WaveParts, WavePoints, WaveCurves, WaveLanes, EngineSampler, Clock */
 (function () {
   'use strict';
 
@@ -20,20 +20,34 @@
 
   // ---------- a sound in the song ----------
 
-  // For a drum (`pad`), in its chosen layer, or a sampler's sound (`zone`): what it plays now, or null; and what it plays from now on.
+  // For a drum (`pad`), in its chosen layer, or a sampler's sound (`zone`): the part, with its takes (null when there is none); what it
+  // plays now in its chosen take (engine/sampler.js: its own sound, places and loop, and the part's other settings), or null; and what it
+  // plays from now on. `change` gives `fn` the take, and how to put it back in the part (parts.js).
   const padLayer = () => (pad() ? WaveParts.padLayerAt(track(), chosen()) : null);
+  const inTake = (part) => (part ? EngineSampler.takeOf(part, at().take) : null);
   const PARTS = {
     pad: {
-      clip: () => (padLayer() ? padLayer().clip : null),
+      part: () => (padLayer() ? padLayer().clip : null),
+      clip: () => inTake(PARTS.pad.part()),
       moved: () => padLayer().moved,
-      change: (s, where, fn) => WaveParts.changePadLayer(s, where, (one) => fn(one.clip, (clip) => ({ clip }))),
-      setSound: (s, where, id) => WaveParts.setPadSound(s, where.track, where.pad, id, where.layer),
+      change: (s, where, fn) => WaveParts.changePadLayer(s, where, (one) => {
+        const view = EngineSampler.takeOf(one.clip, where.take);
+        return view ? fn(view, (clip) => ({ clip: WaveParts.withTake(one.clip, where.take, clip) })) : {};
+      }),
+      setSound: (s, where, id) => (where.take ? WaveParts.setTakeSound(s, where, id) : WaveParts.setPadSound(s, where.track, where.pad, id, where.layer)),
     },
     zone: {
-      clip: () => zones()[at().zone] || null,
+      part: () => zones()[at().zone] || null,
+      clip: () => inTake(PARTS.zone.part()),
       moved: () => zones()[at().zone].moved,
-      change: (s, where, fn) => WaveParts.changeZone(s, where, (zone) => fn(zone, (clip) => clip)),
-      setSound: (s, where, id) => (WaveParts.zonesIn(WaveSong.trackOf(s, where.track), where.layer).length ? WaveParts.setZoneSound(s, where, id) : WaveParts.addZone(s, where, id).song),
+      change: (s, where, fn) => WaveParts.changeZone(s, where, (zone) => {
+        const view = EngineSampler.takeOf(zone, where.take);
+        return view ? fn(view, (clip) => WaveParts.withTake(zone, where.take, clip)) : {};
+      }),
+      setSound: (s, where, id) => {
+        if (where.take) return WaveParts.setTakeSound(s, where, id);
+        return WaveParts.zonesIn(WaveSong.trackOf(s, where.track), where.layer).length ? WaveParts.setZoneSound(s, where, id) : WaveParts.addZone(s, where, id).song;
+      },
     },
   };
   const soundById = (id) => state.work.sounds.find((one) => one.id === id) || null;
@@ -79,16 +93,76 @@
     return el;
   };
 
+  // The chosen take first, then which sound it plays and Edit sound. A sampler's card is narrower than a drum's, so its Edit sound is
+  // an icon (John chose the row in docs/mockups/wave-takes-sampler.html, 2026-12-08).
   function picker(kind) {
     const ofPad = kind === 'pad', title = 'Which of the project\'s sounds it plays. Or open a file to add one';
     const list = soundList({ id: kind + '-sound', label: 'Sound', title, first: ofPad ? 'Its sound is not here' : 'Choose a sound', canBeNone: ofPad }, () => { const clip = PARTS[kind].clip(); return clip ? clip.sound : 0; },
-      (sound, where) => { if (changeSong('Choose sound', (s) => PARTS[kind].setSound(s, where, sound.id))) setStatus('It plays ' + sound.name + ' now'); });
+      (sound, where) => { if (changeSong('Choose sound', (s) => PARTS[kind].setSound(s, where, sound.id))) setStatus((where.take ? 'Take ' + (where.take + 1) + ' plays ' : 'It plays ') + sound.name + ' now'); });
     const edit = button(kind + '-edit', 'scissors', 'Edit sound', 'Open this sound in Edit. The song can go on playing. What you change is heard wherever the sound is used', () => {
       const sound = soundOfPart(kind);
       if (sound) App.editSound(sound);
     });
+    if (!ofPad) edit.className = 'ic-only ic-scissors';
     onShow(() => { edit.disabled = !soundOfPart(kind) || state.busy; });
-    return row('setting', list, edit);
+    return row('setting', takeParts(kind), list, edit);
+  }
+
+  // ---------- its takes ----------
+
+  // Which of the takes of the chosen sound Sound shows and changes (round robin: each note plays one of them at random, never the one
+  // before it; Kajiba's docs/wave-takes.md), the arrows to the one before and after it, and what adds and deletes one.
+  function takeParts(kind) {
+    const { note } = WORDS[kind], count =() => { const part = PARTS[kind].part(); return part ? EngineSampler.takesIn(part) : 1; };
+    const group = make('span', 'takes', {});
+    group.setAttribute('role', 'group');
+    group.setAttribute('aria-label', 'Takes');
+    const said = make('span', 'take-n', { id: kind + '-take' });
+    const step = (way) => () => visit({ take: (at().take + way + count()) % count() });
+    const back = make('button', 'ic-only ic-caret-left', { id: kind + '-take-back', type: 'button', textContent: 'Previous take' });
+    const next = make('button', 'ic-only ic-caret-right', { id: kind + '-take-next', type: 'button', textContent: 'Next take' });
+    back.addEventListener('click', step(-1));
+    next.addEventListener('click', step(1));
+    const add = App.pickButton('ic-only ic-plus', { id: kind + '-take-add', textContent: 'Add take', title: `Add take: another recording of the same sound. Each ${note} plays one of them, so two in a row are never the same` }, {
+      where: chosen,
+      items: () => [...state.work.sounds.map(({ id, name }) => ({ value: String(id), name })), { value: OPEN, name: 'Open a file...', does: 'Open a sound file, which is added to the project\'s sounds too' }],
+      async use(value, where) {
+        const sound = value === OPEN ? await App.openSound('Choose a sound') : soundById(Number(value)), change = {};
+        if (sound && changeSong('Add take', (s) => {
+          const made = WaveParts.addTake(s, where, sound.id);
+          change.take = made.take;
+          return made.song;
+        }, change)) setStatus(`Added take ${change.take + 1}: ${sound.name}. Each ${note} plays one of the ${count()} takes at random, never the one before`);
+      },
+    });
+    const remove = make('button', 'ic-only ic-trash', { id: kind + '-take-remove', type: 'button', textContent: 'Delete take' });
+    remove.addEventListener('click', () => {
+      const where = chosen(), sound = soundOfPart(kind), name = sound ? sound.name : 'no sound';
+      const gone = goneWith(() => changeSong('Delete take', (s) => WaveParts.removeTake(s, where)));
+      if (gone === null) return;
+      const left = count() < 2 ? `It plays ${soundOfPart(kind) ? soundOfPart(kind).name : 'no sound'} in every ${note} now` : `The other ${count()} takes stay`;
+      setStatus(`Deleted take ${where.take + 1} (${name}). ${gone ? `It was the only one to play that recording, so it is gone from the project too. ${backSaid(gone)}` : left}`);
+      // The keyboard goes to the sound list when the button has turned itself off.
+      if (App.usedMouse()) return;
+      App.showNow();
+      if (remove.disabled) App.giveFocus(document.getElementById(kind + '-sound'));
+    });
+    group.append(back, said, next, add, remove);
+    onShow(() => {
+      const all = count(), now = at().take, part = PARTS[kind].part(), none = all < 2;
+      write(said, none ? '1 take' : `Take ${now + 1} of ${all}`);
+      said.classList.toggle('one', none);
+      titled(said, none ? `It has one take: its own sound. Add take adds another recording of it, and then each ${note} plays one of them`
+        : `The take that is shown. Each ${note} plays one of the ${all} takes at random, never the one before it. Sound, the lines, Loop, Level and Tune below are this take's`);
+      titled(back, none ? 'The take before: there is only one' : `The take before (Take ${((now + all - 1) % all) + 1})`);
+      titled(next, none ? 'The take after: there is only one' : `The take after (Take ${((now + 1) % all) + 1})`);
+      const sound = soundOfPart(kind);
+      titled(remove, none ? 'Delete take: there is only one' : `Delete take ${now + 1} (${sound ? sound.name : 'no sound'}). The others stay`);
+      back.disabled = next.disabled = none || state.busy;
+      remove.disabled = none || state.busy;
+      add.disabled = !part || state.busy;
+    });
+    return group;
   }
 
   // ---------- its wave ----------
@@ -401,12 +475,12 @@
     };
     onShow(() => {
       App.showItems(list, zones().map((zone, id) => ({ id, zone })), make1, (one, { id, zone }) => {
-        const sound = soundById(zone.sound), name = sound ? sound.name : 'No sound';
+        const sound = soundById(zone.sound), name = sound ? sound.name : 'No sound', takes = EngineSampler.takesIn(zone), more = takes > 1 ? ', ' + takes + ' takes' : '';
         cutName(one.children[0], name);
-        write(one.children[1], keysOf(zone));
+        write(one.children[1], keysOf(zone) + more);
         press(one, id === at().zone);
         one.classList.toggle('chosen', id === at().zone);
-        titled(one, name + ', over ' + keysOf(zone) + (zone.moved ? '. An edit moved its lines: look at them' : ''));
+        titled(one, name + ', over ' + keysOf(zone) + more + (zone.moved ? '. An edit moved its lines: look at them' : ''));
         one.classList.toggle('moved', zone.moved);
       });
       reveal(list, [at().track, at().layer, at().zone, zones().length].join());
@@ -440,17 +514,19 @@
     return label;
   }
 
-  // How long the end of the loop takes to turn into its start: in seconds here, and in the sound's samples in the song.
+  // How long the end of the loop takes to turn into its start: in seconds here, and in the sound's samples in the song. Of the chosen
+  // take, as its loop is.
   const rateOf = (zone) => { const sound = soundById(zone.sound); return sound && sound.doc ? sound.doc.sr : 44100; };
   const FADE = {
     id: 'zone-fade', name: 'Crossfade', knob: 'fade', where: chosen, does: 'Blends the end of the loop into what comes before its start, so that the seam is not heard',
     called: () => 'Crossfade, Source of ' + track().name,
-    now: () => { const zone = zones()[at().zone]; return zone && zone.loop.fade / rateOf(zone); },
+    now: () => { const take = PARTS.zone.clip(); return take ? take.loop.fade / rateOf(take) : undefined; }, // (undefined: none to show)
     usual: () => 0,
-    isOff: () => !zones()[at().zone].loop.on || isWhole(),
+    isOff: () => !PARTS.zone.clip().loop.on || isWhole(),
     put: (change, where, seconds) => change('Crossfade', (s) => {
-      const zone = WaveParts.zonesIn(WaveSong.trackOf(s, where.track), where.layer)[where.zone], fade = zone && Math.round(seconds * rateOf(zone));
-      return !zone || zone.loop.fade === fade ? s : WaveParts.changeZone(s, where, ({ loop }) => ({ loop: { ...loop, fade } }));
+      const zone = WaveParts.zonesIn(WaveSong.trackOf(s, where.track), where.layer)[where.zone], take = zone && EngineSampler.takeOf(zone, where.take);
+      const fade = take && Math.round(seconds * rateOf(take));
+      return !take || take.loop.fade === fade ? s : PARTS.zone.change(s, where, (clip, withClip) => withClip({ ...clip, loop: { ...clip.loop, fade } }));
     }),
   };
 

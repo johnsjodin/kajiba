@@ -139,7 +139,7 @@ function song() {
 }
 
 test('one starts at the first pattern of the song, on the first track', () => {
-  assert.deepEqual(Compose.settle(song()), { pattern: 6, track: 1, place: 0, tick: 0, key: 60, kit: false, other: 0, firstPad: 0, pad: null, layer: 0, zone: 0, chosen: [], low: {}, automating: false, curves: {}, point: null, strip: null, effect: null });
+  assert.deepEqual(Compose.settle(song()), { pattern: 6, track: 1, place: 0, tick: 0, key: 60, kit: false, other: 0, firstPad: 0, pad: null, layer: 0, zone: 0, take: 0, chosen: [], low: {}, automating: false, curves: {}, point: null, strip: null, effect: null });
   assert.deepEqual([Compose.settle(Song.setOrder(song(), []))].map(({ pattern, place }) => [pattern, place]), [[2, null]]);
 });
 

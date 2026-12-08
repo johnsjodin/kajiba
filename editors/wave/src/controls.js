@@ -9,6 +9,7 @@
   const { get } = need('WaveKnobs', './knobs.js');
   const { soundOf } = need('EngineSong', './engine/song.js');
   const { targetOf } = need('EngineAutomation', './engine/automation.js');
+  const { TAKE } = need('EngineSampler', './engine/sampler.js');
   const { EFFECTS } = need('WaveEffects', './effects.js');
 
   const envelope = (of, what) => ({
@@ -181,6 +182,15 @@
     return kind === 'drums' || (['synth', 'sampler'].includes(group) && kind !== group) ? null : ['instrument', kind];
   }
 
+  // The way to a control's value in a track, or null when it is not there (any more). A zone's chosen take (`take`, 1 and up;
+  // engine/sampler.js) has its own loop, level and tune, and those of the zone's controls are in it. (A drum's take has only a sound
+  // and its places, and none of its controls.)
+  function wayIn(track, group, where, id) {
+    const base = baseOf(track, group, where), way = wayOf(id), take = where.take || 0;
+    if (!base || !take || group !== 'zone' || !(way[0] in TAKE)) return base && [...base, ...way];
+    return get(track, [...base, 'takes', take - 1]) ? [...base, 'takes', take - 1, ...way] : null;
+  }
+
   // What a control has in something new, to go back to.
   const fresh = new Map();
   function usualOf(kind, group, id) {
@@ -254,6 +264,7 @@
     'pad-start': 'Start', 'pad-end': 'End', 'zone-start': 'Start', 'zone-end': 'End', 'zone-loopStart': 'Loop from', 'zone-loopEnd': 'Loop to',
     'zone-add': 'Add sound', 'zone-remove': 'Remove from the sampler', 'zone-root': 'Root', 'zone-low': 'From', 'zone-high': 'to', 'zone-fade': 'Crossfade',
     'layer-add': 'Add layer', 'layer-remove': 'Delete layer', 'layer-to': 'Up to',
+    ...Object.fromEntries(['pad', 'zone'].flatMap((kind) => [['back', 'Previous take'], ['next', 'Next take'], ['add', 'Add take'], ['remove', 'Delete take']].map(([id, name]) => [kind + '-take-' + id, name]))),
   };
 
   // Every one of them, as [its element, its name].
@@ -263,7 +274,7 @@
     ...Object.entries(MOVES).map(([what, [name]]) => [elementOf('track', 'instrument.lfo.moves.' + what), name]),
   ];
 
-  const api = { CONTROLS, STRIP, CHOICES, SWITCHES, MOVES, everyElement, curveId, controlOfCurve, automatable, effectName, wayOf, fullName, controlOf, elementOf, baseOf, usualOf };
+  const api = { CONTROLS, STRIP, CHOICES, SWITCHES, MOVES, everyElement, curveId, controlOfCurve, automatable, effectName, wayOf, fullName, controlOf, elementOf, baseOf, wayIn, usualOf };
   root.WaveControls = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
