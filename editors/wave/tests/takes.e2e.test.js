@@ -241,11 +241,15 @@ test('takes in Sound', async (t) => {
     await page.click('#btn-delete');
     await page.waitForFunction(() => window.AudioEditor.state.doc !== window.before && !window.AudioEditor.state.busy);
     await page.keyboard.press('F4');
+    // What the drum list's and the layer button's hover texts say was moved.
     const card = () => drawn(() => {
       const note = document.getElementById('pad-seen').closest('.moved'), copy = document.getElementById('pad-copy').closest('.setting');
-      return { take: document.getElementById('pad-take').textContent, note: note.checkVisibility() && note.textContent.replace('Looks right', '').trim(), copy: copy.checkVisibility(), list: /An edit moved the lines of take 2: look at them/.test(document.querySelector('#pad-list li.chosen .pick').title) };
+      const said = (el) => (el.title.match(/An edit moved ([^:]+): look at them/) || [])[1] || false;
+      const layer = [...document.querySelectorAll('.layers .layer.chosen')].find((el) => el.checkVisibility());
+      return { take: document.getElementById('pad-take').textContent, note: note.checkVisibility() && note.textContent.replace('Looks right', '').trim(), copy: copy.checkVisibility(), list: said(document.querySelector('#pad-list li.chosen .pick')), layer: said(layer) };
     });
-    const marked = { take: 'Take 2 of 3', note: 'An edit moved the lines of take 2. Listen, and look at them.', copy: false, list: true };
+    const marked = { take: 'Take 2 of 3', note: 'An edit moved the lines of take 2. Listen, and look at them.', copy: false, list: 'the lines of take 2', layer: 'the lines of take 2' };
+    const seen = { note: false, copy: true, list: false, layer: false };
     assert.deepEqual(await card(), marked);
     // Take 1's lines were not moved: no note there.
     await page.click('#pad-take-back');
@@ -256,13 +260,39 @@ test('takes in Sound', async (t) => {
     assert.deepEqual(await card(), marked);
     // A line of it dragged is looked at too, and undo marks it again.
     await grab('#pad-start', 20, 0);
-    assert.deepEqual(await card(), { ...marked, note: false, copy: true, list: false });
+    assert.deepEqual(await card(), { ...marked, ...seen });
     await page.keyboard.press('Control+z');
     assert.deepEqual(await card(), marked);
+    // Take 3's lines moved too: the texts say both, and Looks right on take 2 goes on to take 3 and says so.
+    await page.evaluate(() => {
+      const { WaveApp: App, WaveParts } = window;
+      App.changeSong('x', (s) => WaveParts.changePadLayer(s, App.chosen(), ({ clip }) => ({ clip: { ...clip, takes: clip.takes.map((one, i) => (i === 1 ? { ...one, moved: true } : one)) } })));
+    });
+    const both = 'the lines of takes 2 and 3';
+    assert.deepEqual(await card(), { ...marked, note: `An edit moved ${both}. Listen, and look at them.`, list: both, layer: both });
+    await page.click('#pad-seen');
+    const third = 'the lines of take 3';
+    assert.deepEqual(await card(), { ...marked, take: 'Take 3 of 3', note: `An edit moved ${third}. Listen, and look at them.`, list: third, layer: third });
+    assert.equal(await page.textContent('#status'), 'An edit moved the lines of take 3 too: listen, and look at them');
     // Looks right is for it; then nothing is marked.
     await page.click('#pad-seen');
-    assert.deepEqual(await card(), { ...marked, note: false, copy: true, list: false });
+    assert.deepEqual(await card(), { ...marked, take: 'Take 3 of 3', ...seen });
     assert.deepEqual(await page.evaluate(() => window.WaveParts.movedAt(window.WaveApp.track(), window.WaveApp.chosen())), []);
+  });
+
+  await t.test('a sampler\'s sound button says which of its takes an edit moved the lines in', async () => {
+    await open('sampler');
+    const first = await sound('Low cello.wav'), second = await sound('High cello.wav');
+    await page.selectOption('#zone-sound', String(first));
+    await pick('#zone-take-add', String(second));
+    await page.evaluate(() => {
+      const { WaveApp: App, WaveParts } = window;
+      App.changeSong('x', (s) => WaveParts.changeZone(s, App.chosen(), (zone) => ({ takes: zone.takes.map((one) => ({ ...one, moved: true })) })));
+    });
+    const titles = () => drawn(() => ['.zones .zone.chosen', '.layers .layer.chosen'].map((selector) => [...document.querySelectorAll(selector)].find((el) => el.checkVisibility()).title));
+    const [zone, layer] = await titles();
+    assert.match(zone, /^Low cello\.wav, over .*, 2 takes\. An edit moved the lines of take 2: look at them$/);
+    assert.match(layer, /An edit moved the lines of a sound in it: look at them$/);
   });
 
   assert.deepEqual(errors, []);

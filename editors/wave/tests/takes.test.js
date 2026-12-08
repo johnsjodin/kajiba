@@ -83,6 +83,7 @@ test('a take\'s places follow an edit of its sound, its loop too, and a place th
   const lost = Points.link(2, Points.removed(150, 250), 1000).forward(song);
   assert.deepEqual([zone(lost, id).moved, zone(lost, id).takes.map((one) => one.moved)], [false, [true, undefined]]);
   assert.deepEqual(Parts.movedAt(Song.trackOf(lost, id), { pad: null, layer: 0, zone: 0 }), [1]);
+  assert.equal(Parts.layerMarks(Song.trackOf(lost, id), null, open(1, 2, 3))[0].moved, true, 'the sampler\'s layer button has the mark');
   // Its own take's mark is the zone's, as before takes.
   const own = Points.link(1, Points.removed(0, 50), 1000).forward(Parts.changeZone(song, { track: id, layer: 0, zone: 0 }, () => ({ end: 40 })));
   assert.deepEqual(Parts.movedAt(Song.trackOf(own, id), { pad: null, layer: 0, zone: 0 }), [0]);

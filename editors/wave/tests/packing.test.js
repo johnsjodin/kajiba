@@ -233,13 +233,15 @@ test('made again, it plays the new sounds where it played the old ones, and what
   next = Parts.changeZone(next, { track: id, layer: 0, zone: 1 }, () => ({ level: 0.5, start: 100, tune: 20 }));
   // Takes of the old sounds (Kajiba's docs/wave-takes.md) play the new ones too, from their start, and keep their tune.
   const OFF = { on: false, start: 0, end: 0, fade: 0 };
-  next = Parts.changeZone(next, { track: id, layer: 0, zone: 1 }, () => ({ takes: [{ sound: 1, tune: 0, level: 1, start: 50, end: 0, loop: { on: true, start: 10, end: 40, fade: 0 } }, { sound: 2, tune: 5, level: 1, start: 0, end: 0, loop: OFF }] }));
+  // (The first with lines that an edit had moved: in the new sound that means nothing, so the mark goes.)
+  next = Parts.changeZone(next, { track: id, layer: 0, zone: 1 }, () => ({ takes: [{ sound: 1, tune: 0, level: 1, start: 50, end: 0, loop: { on: true, start: 10, end: 40, fade: 0 }, moved: true }, { sound: 2, tune: 5, level: 1, start: 0, end: 0, loop: OFF }] }));
   next = Song.setNotes(next, chorus, id, [...Song.notesOf(next, chorus, id), note(1920, 70)]);
   next = Song.setNotes(next, verse, id, []);
   const stale = Packing.nextStale(next, id, printOf), again = fill(next, stale, sounds).song, track = Song.trackOf(again, id);
   assert.equal(Packing.nextStale(again, id, printOf), null);
   assert.deepEqual(Parts.zonesOf(track).map(({ sound, root, level, start, tune }) => [sound, root, level, start, tune]), [[3, 60, 1, 0, 0], [4, 61, 0.5, 0, 20]]);
   assert.deepEqual(Parts.zonesOf(track)[1].takes.map(({ sound, start, tune, loop }) => [sound, start, tune, loop.on, loop.start, loop.end]), [[3, 0, 0, false, 0, 0], [4, 0, 5, false, 0, 0]]);
+  assert.deepEqual(Parts.movedAt(track, { pad: null, layer: 0, zone: 1 }), []);
   assert.deepEqual([track.name, track.mix.volume, again.patterns.map((p) => p.notes[id])], ['Riff', -4, next.patterns.map((p) => p.notes[id])]);
   isWhole(again);
   // A pattern that was the same as another and is not any more gets a sound and a key of its own.
