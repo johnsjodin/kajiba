@@ -55,8 +55,9 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   finns på ett ställe. `src/gen-menus.js` är de två popup-fönstren (LoRA-listan och Styles), ett i taget, Escape och klick utanför
   stänger. `src/png-info.js` (`BloomPngInfo`) läser Forges infotext som Forge (`parse_generation_parameters`) och säger vad varje del
   blir i Bloom; en bild Bloom gjort bär sitt jobb (texten `kajiba`) och ger tillbaka mall, styles och LoRA-rader exakt. Forges namn på
-  samplers finns bara där (`main/output.js` tar dem). Load workflow och PNG Info är `<dialog>` i `index.html`; medan en är öppen gör
-  Generates tangenter ingenting.
+  samplers finns bara där (`main/output.js` tar dem). Load workflow, PNG Info, Pictures och Edit styles är `<dialog>` i `index.html`; medan en är öppen gör
+  Generates tangenter och släpp ingenting. Knappar i en `.kajiba-dialog` får `kajiba.css` kontrollhöjd: ett kort eller en
+  ordknapp skrivs `.kajiba-dialog .klass`. Id:t och klassen `gen-styles` är stilchipsens rad; Edit styles är `gen-es`.
 - **Laddordningen** (`index.html`, och `boot` i `tests/fake-dom.js` i samma ordning):
   `../../shared/keys.js`, `../../shared/session.js` och `../../shared/prints.js` (fingeravtryck,
   `KajibaPrints`) före `../../shared/project-ui.js`, `values.js` före `layers.js` och `batch.js` (de
