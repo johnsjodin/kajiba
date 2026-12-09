@@ -45,6 +45,9 @@
 
   // A file's name without its folder and its extension, as Forge shows models and LoRAs.
   const stem = (file) => String(file || '').replace(/^.*[\\/]/, '').replace(/\.(safetensors|gguf|ckpt|pt|pth|bin|sft)$/i, '');
+  // A file's name in a list or a LoRA row; one that is not on this computer is marked first, so a narrow list that cuts the
+  // end still shows it (uicheck 2026-12-09, L4; John: "Ja, märket först").
+  const fileName = (file, missing) => (missing ? 'Missing: ' : '') + stem(file);
 
   // The rows of the Files part: one per loader place the workflow has. d: the workflow as main/workflow.js describe gives it.
   function fileRows(d) {
@@ -167,7 +170,7 @@
     });
   }
 
-  const api = { loadRows, loraSorted, loraShown, stylesRenamed, styleGroups, NUMBERS, RATIOS, number, sizeFor, ratioOf, negativeUsed, stem, fileRows, request, progress, resultLine, groups };
+  const api = { loadRows, loraSorted, loraShown, stylesRenamed, styleGroups, NUMBERS, RATIOS, number, sizeFor, ratioOf, negativeUsed, stem, fileName, fileRows, request, progress, resultLine, groups };
   root.BloomGenForm = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

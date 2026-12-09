@@ -74,6 +74,9 @@ test('the progress line, the header line, names and groups', () => {
   assert.equal(Form.progress({ type: 'progress', value: 5, max: 8, run: 1, runs: 1 }), 'Step 5 of 8');
   assert.equal(Form.resultLine({ file: 'C:\\p\\output\\2026-12-09\\00036-18.png', width: 1024, height: 768, seed: 18 }), '00036-18.png, 1024 × 768, seed 18');
   assert.equal(Form.stem('sub\\JANK2_v1.0_INT8.safetensors'), 'JANK2_v1.0_INT8');
+  // A file that is not there is marked first, so a narrow list cut at the end still shows it (uicheck 2026-12-09, L4; John: "Ja, märket först").
+  assert.equal(Form.fileName('sub\\JANK2_v1.0_INT8.safetensors', false), 'JANK2_v1.0_INT8');
+  assert.equal(Form.fileName('sub\\JANK2_v1.0_INT8.safetensors', true), 'Missing: JANK2_v1.0_INT8');
   assert.equal(Form.negativeUsed('1'), false);
   assert.equal(Form.negativeUsed(4.5), true);
   assert.deepEqual(Form.groups([{ name: 'a', family: 'k', label: 'K' }, { name: 'b', family: 'S' }, { name: 'c', family: 'k', label: 'K' }]).map((g) => [g.label, g.workflows.map((w) => w.name)]), [['K', ['a', 'c']], ['S', ['b']]]);

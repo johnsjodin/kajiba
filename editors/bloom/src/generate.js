@@ -98,7 +98,7 @@
     for (const name of all) {
       const o = document.createElement('option');
       o.value = name;
-      o.textContent = Form.stem(name) + (gone && name === value && names && !names.includes(value) ? ' (not on this computer)' : '');
+      o.textContent = Form.fileName(name, gone && name === value && names && !names.includes(value));
       select.append(o);
     }
     select.value = value || '';
@@ -475,7 +475,7 @@
     const name = button.dataset.name || '';
     const gone = !!name && !!lists && !(lists.loras || []).includes(name);
     const entry = loraEntries.find((e) => e.name === name);
-    button.textContent = name ? Form.stem(name) + (gone ? ' (not on this computer)' : '') : 'Pick a LoRA';
+    button.textContent = name ? Form.fileName(name, gone) : 'Pick a LoRA';
     button.classList.toggle('empty', !name);
     button.classList.toggle('missing', gone);
     button.title = name

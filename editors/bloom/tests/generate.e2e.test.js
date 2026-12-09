@@ -230,6 +230,7 @@ test('A node ComfyUI has not got, or a ticked LoRA row whose file is not there, 
     line: document.getElementById('gen-files-missing').hidden ? null : document.getElementById('gen-files-missing').textContent,
   }));
   assert.deepEqual(await state(), { run: true, line: 'The LoRA Gone-KREA2 is not on this computer: untick its row or take it out.' });
+  assert.equal(await page.textContent('#gen-loras .gen-lora-name.missing'), 'Missing: Gone-KREA2', 'the mark first (L4)');
   assert.match(await page.getAttribute('#gen-run', 'title'), /not on this computer/);
   await page.click('#gen-loras li:nth-child(1) input[type="checkbox"]');
   assert.deepEqual(await state(), { run: false, line: null }, 'an unticked row is not sent');
@@ -244,6 +245,9 @@ test('A node ComfyUI has not got, or a ticked LoRA row whose file is not there, 
   const klein = await state();
   assert.equal(klein.run, true);
   assert.match(klein.line, /(^|\. )ComfyUI has not got the nodes .*UnetLoaderGGUF.*: install the node pack, or pick another workflow\.$/);
+  // Its text encoder is not in the stand-in either: its list shows the one asked for, the mark first (L4); the others are there.
+  const shown = await page.evaluate(() => [...document.querySelectorAll('#gen-files select')].map((s) => s.selectedOptions[0].textContent));
+  assert.deepEqual(shown, ['flux-2-klein-9b-Q8_0', 'Missing: qwen_3_8b_fp8mixed', 'flux2-vae']);
   assert.deepEqual(errors, []);
 });
 
