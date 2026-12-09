@@ -177,7 +177,10 @@
     unmark();
     say('');
     // Where each result goes: the part's place, cut to the mask (inpaint) or to the picture's own shape (refine).
-    const place = { W, H, box, above: aboveFor(doc), cut: maskCanvas || picture, name: at.kind === 'inpaint' ? 'Inpainted' : 'Refined' };
+    const place = {
+      W, H, box, above: aboveFor(doc), cut: maskCanvas || picture, name: at.kind === 'inpaint' ? 'Inpainted' : 'Refined',
+      fromMaskLayer: at.kind === 'inpaint' && at.mask.from === 'layer',
+    };
     const mine = (job = { id: null, runs: made.request.count, started: Date.now(), seen: null, place });
     $('ref-progress').textContent = 'Starting';
     renderRun();
@@ -317,10 +320,10 @@
   $('ref-apply').addEventListener('click', () => {
     if (!shown) return;
     const r = shown;
-    if (Ed.apply(r.canvas, r.place.name, r.place.above)) {
-      show(null);
-      say('Applied: the result is the layer ' + r.place.name);
-    }
+    const hidden = Ed.apply(r.canvas, r.place.name, r.place.above, r.place.fromMaskLayer);
+    if (!hidden) return;
+    show(null);
+    say('Applied: the result is the layer ' + r.place.name + (hidden.length ? '. ' + hidden.join(', ') + ' is hidden; tick it to inpaint with it again' : ''));
   });
   $('ref-hide').addEventListener('click', () => show(null));
   $('ref-saved-open').addEventListener('click', () => {

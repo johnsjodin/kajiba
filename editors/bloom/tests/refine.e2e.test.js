@@ -149,9 +149,18 @@ test('Inpaint redoes what is painted on the Mask layer, at the workflow\'s size,
   assert.equal((await pixel(page, 'Inpainted', 36, 45))[3], 0, 'in the padding: not kept');
   assert.equal((await pixel(page, 'Inpainted', 10, 10))[3], 0, 'outside');
 
-  // Hiding the Mask layer makes it Refine again.
-  await page.click('#layer-list input[aria-label="Show Mask"]');
+  // Apply hid the Mask layer in the same step, so the picture shows as it was judged, and the next run is a Refine; the paint is kept.
+  assert.equal(await page.isChecked('#layer-list input[aria-label="Show Mask"]'), false);
+  assert.match(await text(page, 'status'), /Mask is hidden/);
   await page.waitForFunction(() => document.getElementById('ref-run').textContent === 'Refine');
   assert.match(await text(page, 'ref-what'), /^Refine: all of the picture\./);
+  // Ticking it brings Inpaint back, with the same paint.
+  await page.click('#layer-list input[aria-label="Show Mask"]');
+  await page.waitForFunction(() => document.getElementById('ref-run').textContent === 'Inpaint');
+  // One undo takes both back: no Inpainted layer, and the Mask layer shown.
+  await page.keyboard.press('Control+z'); // the Show layer step
+  await page.keyboard.press('Control+z');
+  await page.waitForFunction(() => window.ImageEditor.state.doc.layers.length === 2);
+  assert.equal(await page.isChecked('#layer-list input[aria-label="Show Mask"]'), true);
   assert.deepEqual(errors, []);
 });

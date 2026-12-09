@@ -381,7 +381,7 @@
   <dd>How many runs to make, 1 to 100, one after another. The first takes Create's Seed (a new one when it is -1) and each run goes on from it, as Count does in Create; Create's Batch counts too, so Count 2 with Batch 2 gives four results. Hidden while it runs.</dd>
 
   <dt data-for="ref-hide ref-apply">Hide, Apply</dt>
-  <dd>Under the picture, beside the results. <span class="ui">Apply</span> makes the result shown a new layer, <i>Refined</i> or <i>Inpainted</i>, right over the layer that was active when it ran (under the Mask layer when that was active), as one Undo step; the layers under it stay as they were, so <kbd>H</kbd> or the layer's eye compares before and after. <span class="ui">Hide</span> takes the result off the picture without making a layer; the row keeps it. Click a result in the row to show it again. A result made before the picture changed size cannot be shown on it.</dd>
+  <dd>Under the picture, beside the results. <span class="ui">Apply</span> makes the result shown a new layer, <i>Refined</i> or <i>Inpainted</i>, right over the layer that was active when it ran (under the Mask layer when that was active), as one Undo step; the layers under it stay as they were, so <kbd>H</kbd> or the layer's tick box compares before and after. While a result shows, the Mask layers are not drawn, so that the paint does not cover it; after an Inpaint from the Mask layer, Apply also unticks that layer in the same step, and the next run is a Refine. Tick it again to inpaint with the same paint. <span class="ui">Hide</span> takes the result off the picture without making a layer; the row keeps it. Click a result in the row to show it again. A result made before the picture changed size cannot be shown on it.</dd>
 
   <dt data-for="ref-saved-open">Saved in</dt>
   <dd>Every result is saved as Create saves its pictures, in the day's folder under <code>output</code>, with its settings in the file (Strength as Forge's Denoising strength). Click it and File Explorer opens the folder with the picture chosen.</dd>
@@ -811,7 +811,7 @@
   <li>Open <span class="ui">Refine and inpaint</span>. The first line says <i>Inpaint: what is painted on Mask is made again.</i>, and the button reads <i>Inpaint</i>.</li>
   <li>Write what the part should be in <span class="ui">Prompt</span>, for example <i>a relaxed hand with five fingers</i>, and set <span class="ui">Strength</span> to 0.6. Leave <span class="ui">Start from</span> at Original and <span class="ui">Area</span> at Masked part, so that the hand is made at the model's full size.</li>
   <li>Set <span class="ui">Count</span> to 3 and press <kbd>Ctrl</kbd>+<kbd>Enter</kbd>. Three results come into the row under the picture, each shown on the picture as it comes.</li>
-  <li>Click the best one in the row and click <span class="ui">Apply</span>: it becomes the layer <i>Inpainted</i>, under the Mask layer. Untick the Mask layer to see the picture without the paint, and to refine all of it next.</li>
+  <li>Click the best one in the row and click <span class="ui">Apply</span>: it becomes the layer <i>Inpainted</i>, under the Mask layer, and the Mask layer is unticked, so that the picture shows without the paint. The next run refines all of the picture; tick the Mask layer again to try the hand once more.</li>
 </ol>
 </section>
 

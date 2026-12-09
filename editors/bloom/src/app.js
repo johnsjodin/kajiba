@@ -107,11 +107,16 @@
   const snapshot = (canvas) => ({ canvas: copyCanvas(canvas), bytes: canvas.width * canvas.height * 4 });
   const activeCanvas = () => state.pix.get(state.doc.active);
 
+  // A layer called Mask is an inpainting mask (New mask layer makes one): what is painted on it is what Inpaint redoes, and it is
+  // never part of the picture Refine sends.
+  const isMaskLayer = (layer) => layer.name === 'Mask';
+
   // Every visible layer drawn in order, each with its opacity and blend mode. `shown` is a picture only shown, not a layer
-  // (Refine's result before Apply, src/refine.js): { canvas, above: the layer it is drawn over }; it is drawn on the view only.
+  // (Refine's result before Apply, src/refine.js): { canvas, above: the layer it is drawn over }; it is drawn on the view only,
+  // and while it shows the Mask layers are not, so that the paint never covers the result being judged.
   function drawLayers(ctx, shown = null) {
     for (const layer of state.doc.layers) {
-      if (layer.visible && layer.opacity > 0 && !(peek && layer.id === state.doc.active)) {
+      if (layer.visible && layer.opacity > 0 && !(peek && layer.id === state.doc.active) && !(shown && isMaskLayer(layer))) {
         ctx.globalAlpha = layer.opacity;
         ctx.globalCompositeOperation = layer.blend;
         ctx.drawImage(state.pix.get(layer.id), 0, 0);
@@ -2714,7 +2719,7 @@
     state.pix.set(id, makeCanvas(state.doc.width, state.doc.height));
     commit('Add mask layer', [id]);
     setTool('brush');
-    setStatus('Added the layer Mask on top. Paint on it what should be redone, in a colour that shows against the picture, then save or copy the mask');
+    setStatus('Added the layer Mask on top. Paint on it what should be redone, in a colour that shows against the picture, then Inpaint in Refine and inpaint, or save or copy the mask');
   }
 
   // What is painted on the active layer, cut out of the layer below it (or all but that).
@@ -3631,10 +3636,6 @@
 
   // ----- what Refine and inpaint (src/refine.js) asks of Edit -----
 
-  // A layer called Mask is an inpainting mask (New mask layer makes one): what is painted on it is what Inpaint redoes, and it is
-  // never part of the picture Refine sends.
-  const isMaskLayer = (layer) => layer.name === 'Mask';
-
   const refine = {
     // The picture that goes in, as a canvas of its own: the active layer, or (shown) every visible layer but the masks, merged.
     // Null with no picture, or when the active layer is a mask.
@@ -3668,16 +3669,21 @@
       shownDirty = true;
       requestRender();
     },
-    // The result as a new layer over the layer `above` (or the active one, when that is gone), as one undo step.
-    apply(canvas, name, above) {
-      if (!ready() || canvas.width !== state.doc.width || canvas.height !== state.doc.height) return false;
+    // The result as a new layer over the layer `above` (or the active one, when that is gone), as one undo step. With hideMasks
+    // (an inpaint from a Mask layer) the Mask layers are hidden in the same step, so that the picture shows as it was judged; the
+    // paint is kept, to tick on again. Returns the names of the layers hidden, or null when nothing was done.
+    apply(canvas, name, above, hideMasks = false) {
+      if (!ready() || canvas.width !== state.doc.width || canvas.height !== state.doc.height) return null;
       settlePending(true);
       const over = state.doc.layers.some((l) => l.id === above) ? above : state.doc.active;
       const id = state.doc.nextId;
-      state.doc = Layers.add({ ...state.doc, active: over }, { name });
+      let doc = Layers.add({ ...state.doc, active: over }, { name });
+      const hidden = hideMasks ? doc.layers.filter((l) => isMaskLayer(l) && l.visible) : [];
+      for (const layer of hidden) doc = Layers.set(doc, layer.id, { visible: false });
+      state.doc = doc;
       state.pix.set(id, copyCanvas(canvas));
       commit('Apply ' + name, [id]);
-      return true;
+      return hidden.map((l) => l.name);
     },
     // Called after anything changes in Edit (the picture, the layers, the selection), so the group can say what Refine will do.
     onChange(fn) { refineListeners.push(fn); },
