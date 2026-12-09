@@ -582,6 +582,24 @@ test('Style stays where it is while styles are ticked: the chips follow it on on
   assert.deepEqual(errors, []);
 });
 
+test('A menu opened with Alt and a letter closes the pop-up first, so one Escape closes the menu and the focus stays on it', { skip }, async (t) => {
+  const { page, errors } = await open(t);
+  // Alt+E over the LoRA list left both open; the first Escape put the focus on the page, the second closed the list (uicheck
+  // 2026-12-09, L1).
+  for (const [button, menu] of [['#gen-lora-add', 'gen-lora-menu'], ['#gen-style-add', 'gen-style-menu']]) {
+    await page.click(button);
+    await page.waitForFunction((m) => !document.getElementById(m).hidden, menu);
+    await page.keyboard.press('Alt+e');
+    await page.waitForFunction(() => document.getElementById('menu-edit').open);
+    assert.equal(await page.isHidden('#' + menu), true, menu + ' closed by the menu');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.getElementById('menu-edit').open);
+    assert.equal(await page.evaluate(() => document.activeElement.closest('#menu-edit') !== null), true, 'the focus on the menu\'s heading');
+    assert.equal(await page.evaluate(() => document.body.dataset.mode), 'generate');
+  }
+  assert.deepEqual(errors, []);
+});
+
 test('Ctrl+Z in a pop-up does not undo the prompt behind it, and a long style\'s chip keeps Remove in sight', { skip }, async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-gen-pop-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));

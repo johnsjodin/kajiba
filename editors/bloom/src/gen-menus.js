@@ -35,6 +35,15 @@
     const inside = el.closest && (el.closest('.gen-pop') || (openOne.anchor() && openOne.anchor().contains(el)));
     if (!inside) openOne.close(false);
   }, true);
+  // A menu of the menu bar that opens (Alt and its letter) closes the pop-up first, as a click outside does; the focus stays in the
+  // menu. Both stood open, and Escape took two presses and lost the focus (uicheck 2026-12-09, L1). Seen when open changes, not at
+  // toggle, which comes a task later.
+  const bar = document.getElementById('menus');
+  if (bar) {
+    new MutationObserver(() => {
+      if (openOne && bar.querySelector('details.menu[open]')) openOne.close(false);
+    }).observe(bar, { subtree: true, attributes: true, attributeFilter: ['open'] });
+  }
   document.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape' && openOne) {
       ev.preventDefault();
