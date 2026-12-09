@@ -57,6 +57,25 @@ test('a model another workflow has picks that workflow; a sampler ComfyUI has no
   assert.deepEqual(Info.plan({}, { current: 'Krea', workflows: WORKFLOWS }), { error: 'This picture has no settings in it: no infotext from Forge, ComfyUI or Bloom' });
 });
 
+test('when several workflows list the model (ComfyUI lists all of diffusion_models for each), the one with it as its default wins', () => {
+  const unets = ['anima-turbo-v1.1.safetensors', 'JANK2_v1.0_INT8_CONVROT.safetensors', 'mossImage_sft_pruned_int8.safetensors'];
+  const workflows = [
+    { name: 'Anima', values: { prompt: '', model: 'anima-turbo-v1.1.safetensors' } },
+    { name: 'Krea', values: { prompt: '', model: 'JANK2_v1.0_INT8_CONVROT.safetensors' } },
+    { name: 'MOSS', values: { prompt: '', model: 'mossImage_sft_pruned_int8.safetensors' } },
+    { name: 'SDXL', values: { prompt: '', model: 'cyber.safetensors' } },
+  ];
+  const lists = { Anima: { model: unets }, Krea: { model: unets }, MOSS: { model: unets }, SDXL: { model: ['cyber.safetensors'] } };
+  assert.equal(Info.plan({ parameters: FORGE }, { current: 'SDXL', workflows, lists }).target, 'Krea');
+  // No workflow has it as its default: the first that lists it.
+  const other = 'a cat\nSteps: 8, Sampler: Euler, CFG scale: 1, Seed: 1, Model: mossImage_sft_pruned_int8';
+  assert.equal(Info.plan({ parameters: other }, { current: 'SDXL', workflows: workflows.map((w) => (w.name === 'MOSS' ? { ...w, values: { prompt: '', model: 'x' } } : w)), lists }).target, 'Anima');
+  // A current workflow that only lists the model gives way to the one whose model it is; one with it as its default keeps it.
+  assert.equal(Info.plan({ parameters: FORGE }, { current: 'Anima', workflows, lists }).target, 'Krea');
+  const two = [...workflows, { name: 'Krea 2', values: { prompt: '', model: 'JANK2_v1.0_INT8_CONVROT.safetensors' } }];
+  assert.equal(Info.plan({ parameters: FORGE }, { current: 'Krea 2', workflows: two, lists: { ...lists, 'Krea 2': { model: unets } } }).target, 'Krea 2');
+});
+
 test('Bloom\'s own picture gives back its workflow, template, styles and LoRA rows, and its seed makes the same picture', () => {
   const job = {
     workflow: 'Illustrious', values: { prompt: 'a red fox, sharp', negative: 'blurry', steps: 20, cfg: 5, sampler: 'euler', scheduler: 'normal', width: 832, height: 1216, model: 'wai.safetensors' },

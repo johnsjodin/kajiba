@@ -62,14 +62,18 @@
     const hasModel = (name, model) => ((lists[name] || {}).model || []).some((f) => stem(f) === stem(model));
     const named = (name) => ctx.workflows.find((w) => w.name === name);
 
-    // The workflow: the one Bloom made it with, else the current one when it has the model, else one that has.
+    // The workflow: the one Bloom made it with; else one whose default model it is (the current one first), since ComfyUI lists all
+    // of diffusion_models for each workflow that loads one (uicheck 2026-12-09: a Krea picture went to Anima); else the current one
+    // when it lists the model, else the first that does.
     const madeWith = (own && own.workflow) || get('Workflow');
+    const model = get('Model');
+    const ownsModel = (w) => !!w && hasModel(w.name, model) && typeof (w.values || {}).model === 'string' && stem(w.values.model) === stem(model);
     let target = ctx.current, why = '';
     if (madeWith && named(madeWith)) {
       target = madeWith;
       why = 'the workflow it was made with';
-    } else if (get('Model') && !hasModel(ctx.current, get('Model'))) {
-      const other = ctx.workflows.find((w) => hasModel(w.name, get('Model')));
+    } else if (model && !ownsModel(named(ctx.current))) {
+      const other = ctx.workflows.find(ownsModel) || (hasModel(ctx.current, model) ? null : ctx.workflows.find((w) => hasModel(w.name, model)));
       if (other) {
         target = other.name;
         why = 'the workflow that has its model';

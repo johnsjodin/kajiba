@@ -300,6 +300,14 @@ test('PNG Info takes a Forge picture\'s settings into the boxes, its LoRA tag as
   assert.equal(await page.inputValue('#gen-seed'), '-1', 'Prompt only leaves the seed');
   assert.equal(await page.textContent('#gen-loras li .gen-lora-name'), 'Detailer-KREA2');
 
+  // With SDXL chosen, a Forge picture of Krea 2's model goes to Krea 2, not to the first workflow that lists the file (Anima).
+  const jank = path.join(root, '00036-1.png');
+  fs.writeFileSync(jank, tinyPng({ parameters: 'a fox\nSteps: 8, Sampler: Euler, CFG scale: 1, Seed: 1, Size: 1024x1024, Model: JANK2_v1.0_INT8_CONVROT' }));
+  await page.selectOption('#gen-workflow', 'SDXL: text to image');
+  assert.equal((await ask(jank)).Model, 'Model JANK2_v1.0_INT8_CONVROT, in Krea 2 Turbo: text to image (the workflow that has its model)');
+  await page.click('#gen-png-cancel');
+  await page.waitForFunction(() => !document.getElementById('gen-png').open);
+
   // Just the image opens it in Edit.
   await ask(forge);
   await page.click('#gen-png-image');
