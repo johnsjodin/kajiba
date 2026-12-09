@@ -26,9 +26,11 @@ const FIELDS = {
 // What a field that is fed by a link gets when Bloom takes it over.
 const PLAIN = { width: 1024, height: 1024, batch: 1, steps: 20, cfg: 1, denoise: 1, seed: 0 };
 const SAMPLERS = /^(KSampler|KSamplerAdvanced|SamplerCustom|SamplerCustomAdvanced)$/;
-const OUTPUTS = /^(SaveImage|PreviewImage)$/;
-// ComfyUI's CLIPLoader type: the family it is (main/families.js).
-const CLIP_TYPES = { krea2: 'krea2', qwen_image: 'qwen21', flux2: 'klein', sdxl: 'sdxl', stable_diffusion: 'sd1' };
+// The nodes that give the pictures: Save Image, Preview Image and Save Image (Advanced), which Qwen-Image 2.1's templates use. Each
+// has its pictures in `images`, which Bloom gives a Preview Image instead.
+const OUTPUTS = /^(SaveImage|PreviewImage|SaveImageAdvanced)$/;
+// ComfyUI's CLIPLoader type: the family it is (main/families.js). stable_diffusion says none: Anima loads its encoder as that too.
+const CLIP_TYPES = { krea2: 'krea2', qwen_image: 'qwen21', flux2: 'klein', sdxl: 'sdxl', moss_image: 'moss' };
 
 const isLink = (v) => Array.isArray(v) && v.length === 2 && typeof v[1] === 'number';
 const title = (node) => String((node._meta && node._meta.title) || node.class_type);

@@ -95,3 +95,15 @@ test('a graph that gives no picture, or is not in the API form, is refused', () 
   assert.throws(() => Guess.guess({ 1: { class_type: 'CLIPLoader', inputs: {} } }), /no Save Image or Preview Image/);
   assert.throws(() => Guess.guess({ nodes: [], links: [] }), /not a ComfyUI workflow in the API form/);
 });
+
+test('Save Image (Advanced) gives the pictures too, and the CLIP type says the family only where it is one family\'s', () => {
+  const graph = (type) => ({
+    1: { class_type: 'CLIPLoader', inputs: { clip_name: 'te.safetensors', type, device: 'default' } },
+    2: { class_type: 'CLIPTextEncode', inputs: { text: 'a fox', clip: ['1', 0] } },
+    3: { class_type: 'SaveImageAdvanced', inputs: { images: ['2', 0], filename_prefix: 'x' } },
+  });
+  assert.deepEqual(Guess.guess(graph('qwen_image')).outputs, ['3']);
+  assert.equal(Guess.guess(graph('qwen_image')).family, 'qwen21');
+  assert.equal(Guess.guess(graph('moss_image')).family, 'moss');
+  assert.equal(Guess.guess(graph('stable_diffusion')).family, '', 'Anima and SD 1.5 alike');
+});
