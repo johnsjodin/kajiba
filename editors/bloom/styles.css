@@ -336,7 +336,9 @@ body[data-mode="generate"] #view, body[data-mode="generate"] #drop-hint, body[da
 .gen-files { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 4px 6px; align-items: center; }
 .gen-files label { display: contents; color: var(--muted); font-size: 12px; }
 .gen-files select { width: 100%; min-width: 0; font-size: 13px; }
-.gen-files select.missing, .gen-missing, .gen-invalid { box-shadow: inset 3px 0 0 var(--accent); }
+.gen-files select.missing, .gen-missing { box-shadow: inset 3px 0 0 var(--accent); }
+/* The box an error is about (L13): a red line under it, two pixels, in the status line's error colour. */
+body[data-mode="generate"] [aria-invalid="true"] { border-bottom-color: #ff8f8f; box-shadow: inset 0 -1px 0 #ff8f8f; }
 /* An empty status line (Generate with nothing to say) keeps its height. */
 #status:empty::before { content: "\200b"; }
 .gen-missing { margin: 0; padding-left: 8px; font-size: 13px; color: var(--text); }

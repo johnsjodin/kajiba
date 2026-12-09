@@ -37,6 +37,11 @@ async function open(t, args, forge, starting = false) {
 }
 
 const text = (page, id) => page.evaluate((i) => document.getElementById(i).textContent, id);
+// How a box an error is about stands (L13): marked, focused with its text chosen, and the colour of the line under it.
+const marked = (page, sel) => page.$eval(sel, (el) => ({
+  invalid: el.getAttribute('aria-invalid'), focused: document.activeElement === el,
+  chosen: el.selectionStart === 0 && el.selectionEnd === el.value.length, line: getComputedStyle(el).borderBottomColor,
+}));
 
 test('Generate makes pictures with the workflow and the boxes, shows them, names them in the header and sends one to Edit', { skip }, async (t) => {
   const { page, errors, projects } = await open(t);
@@ -55,7 +60,9 @@ test('Generate makes pictures with the workflow and the boxes, shows them, names
   await page.click('#gen-run');
   assert.equal(await text(page, 'status'), 'Steps must be from 1 to 1000');
   assert.match(await page.getAttribute('#status', 'class') || '', /\berror\b/);
-  assert.match(await page.getAttribute('#gen-steps', 'class') || '', /\binvalid\b/);
+  // The box is marked for the eye (a red line under it) and for a screen reader, and has the focus with what is in it chosen, so
+  // that typing puts it right (uicheck 2026-12-09, L13; John: "Ja, markera rutan").
+  assert.deepEqual(await marked(page, '#gen-steps'), { invalid: 'true', focused: true, chosen: true, line: 'rgb(255, 143, 143)' });
   // Each mode keeps its own line, and the bar shows the one of the mode shown.
   await page.click('#mode-edit');
   assert.equal(await text(page, 'status'), 'Ready');
@@ -63,7 +70,8 @@ test('Generate makes pictures with the workflow and the boxes, shows them, names
   await page.click('#mode-gen');
   assert.equal(await text(page, 'status'), 'Steps must be from 1 to 1000');
   await page.fill('#gen-steps', '3');
-  assert.doesNotMatch(await page.getAttribute('#gen-steps', 'class') || '', /\binvalid\b/, 'typing in the box takes the mark away');
+  assert.equal(await page.getAttribute('#gen-steps', 'aria-invalid'), null, 'typing in the box takes the mark away');
+  assert.notEqual((await marked(page, '#gen-steps')).line, 'rgb(255, 143, 143)');
 
   await page.fill('#gen-prompt', 'a fox at dusk');
   await page.click('#gen-r-16-9');
@@ -224,9 +232,17 @@ test('ComfyUI\'s error and a LoRA weight out of bounds are said in the status li
   await page.fill(weight, '101');
   await page.click('#gen-run');
   assert.match(await text(page, 'status'), /^A LoRA weight must be from -100 to 100/);
-  assert.match(await page.getAttribute(weight, 'class') || '', /\binvalid\b/);
+  assert.deepEqual(await marked(page, weight), { invalid: 'true', focused: true, chosen: true, line: 'rgb(255, 143, 143)' });
   await page.fill(weight, '1');
-  assert.doesNotMatch(await page.getAttribute(weight, 'class') || '', /\binvalid\b/);
+  assert.equal(await page.getAttribute(weight, 'aria-invalid'), null);
+  // The next error marks its own box, and only that one.
+  await page.fill('#gen-count', '0');
+  await page.click('#gen-run');
+  assert.match(await text(page, 'status'), /^Count/);
+  assert.equal((await marked(page, '#gen-count')).focused, true);
+  assert.equal(await page.$$eval('[aria-invalid="true"]', (els) => els.length), 1);
+  await page.fill('#gen-count', '1');
+  assert.equal(await page.getAttribute('#gen-count', 'aria-invalid'), null);
   assert.deepEqual(errors, []);
 });
 

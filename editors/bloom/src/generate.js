@@ -1092,7 +1092,14 @@
     if (waiting) $('gen-progress').textContent = 'Waits for ComfyUI to start';
   }
 
-  // The box an error is about, marked as a file ComfyUI lacks is, until it is typed in (M8: the error stood far from it).
+  // The box an error is about (M8: the error stood far from it): a red line under it and aria-invalid until it is typed in, and the
+  // focus, with what is in it chosen, so that typing puts it right (L13; John: "Ja, markera rutan"). One box at a time: the one the
+  // status line speaks of.
+  let invalid = null;
+  function unmark() {
+    if (invalid) invalid.removeAttribute('aria-invalid');
+    invalid = null;
+  }
   function markBox(field, lora) {
     let box = null;
     if (field === 'lora') {
@@ -1102,15 +1109,18 @@
       box = $({ width: 'gen-w', height: 'gen-h' }[field] || 'gen-' + field);
     }
     if (!box) return;
-    box.classList.add('gen-invalid');
-    box.addEventListener('input', () => box.classList.remove('gen-invalid'), { once: true });
+    invalid = box;
+    box.setAttribute('aria-invalid', 'true');
+    box.addEventListener('input', () => { if (invalid === box) unmark(); }, { once: true });
+    box.focus();
+    if (box.select) box.select();
   }
 
   async function generate() {
     if (job) return cancel();
     if (!current) return;
     const { request, error, field, lora } = Form.request(readForm(), current);
-    for (const box of document.querySelectorAll('.gen-invalid')) box.classList.remove('gen-invalid');
+    unmark();
     if (error) {
       markBox(field, lora);
       return say(error, true);
