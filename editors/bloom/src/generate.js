@@ -1058,6 +1058,8 @@
 
   function renderThumbs() {
     const row = $('gen-thumbs');
+    // The row is built again; the thumbnail that had the focus gets it back (uicheck M6: it went to the page).
+    const had = [...row.children].indexOf(document.activeElement);
     row.textContent = '';
     for (const r of results) {
       const b = document.createElement('button');
@@ -1071,6 +1073,7 @@
       b.addEventListener('click', () => show(r));
       row.append(b);
     }
+    if (had >= 0 && row.children[had]) row.children[had].focus();
   }
 
   // Send to Edit: the picture shown opens in Edit, or comes as a new layer when Edit has a picture (docs: varv 2).

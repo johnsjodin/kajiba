@@ -107,6 +107,11 @@ test('Generate pressed while ComfyUI starts runs once it is ready, as the help s
   assert.equal(await text(page, 'gen-progress'), 'Waits for ComfyUI to start');
   await page.waitForFunction(() => document.querySelectorAll('.gen-thumb').length === 1, null, { timeout: 20000 });
   assert.equal(await text(page, 'gen-lora-note'), '');
+  // A thumbnail clicked or chosen with Enter keeps the focus, though the row is built again.
+  await page.click('.gen-thumb');
+  assert.equal(await page.evaluate(() => document.activeElement.className), 'gen-thumb');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.evaluate(() => document.activeElement.className), 'gen-thumb');
   assert.deepEqual(errors, []);
 
   // Escape lets the wait go: nothing runs when ComfyUI is ready.
@@ -425,7 +430,11 @@ test('Ctrl+Z in a pop-up does not undo the prompt behind it, and a long style\'s
   const forge = path.join(root, 'forge'), long = 'Very-long-style-name_with_underscores-and-dashes_for-testing-widths-of-a-chip-xx';
   fs.mkdirSync(forge);
   fs.writeFileSync(path.join(forge, 'styles.csv'), 'name,prompt,negative_prompt\r\n' + long + ',"{prompt}, sharp focus",\r\n');
-  const { page, errors } = await open(t, '', forge);
+  const loras = path.join(root, 'loras');
+  fs.mkdirSync(loras);
+  fs.writeFileSync(path.join(loras, 'Detailer-KREA2.safetensors'), 'x');
+  fs.writeFileSync(path.join(loras, 'Detailer-KREA2.json'), JSON.stringify({ 'sd version': 'krea', 'activation text': 'short, ' + 'w'.repeat(80) + ', ' + Array.from({ length: 30 }, (_, i) => 'word' + i).join(', ') }));
+  const { page, errors } = await open(t, '--loras ' + loras, forge);
   await page.click('#gen-prompt');
   await page.keyboard.type('a fox');
 
@@ -459,6 +468,21 @@ test('Ctrl+Z in a pop-up does not undo the prompt behind it, and a long style\'s
   const still = await colours();
   await page.hover('#gen-es-save');
   assert.equal(await colours(), still, 'Save under the pointer');
+  await page.keyboard.press('Escape');
+
+  // Pictures with a trigger word of 80 letters and thirty more: the detail does not scroll, and Add and Civitai are in sight.
+  await page.click('#gen-lora-add');
+  await page.click('#gen-lora-pictures');
+  await page.waitForFunction(() => document.getElementById('gen-pics').open);
+  await page.click('.gen-pic[data-name="Detailer-KREA2.safetensors"]');
+  await page.waitForFunction(() => document.querySelectorAll('#gen-pics-words button').length > 30);
+  const fit = await page.evaluate(() => {
+    const d = document.getElementById('gen-pics-detail').getBoundingClientRect();
+    const inside = (id) => { const r = document.getElementById(id).getBoundingClientRect(); return r.width > 0 && r.left >= d.left - 1 && r.right <= d.right + 1 && r.top >= d.top - 1 && r.bottom <= d.bottom + 1; };
+    const el = document.getElementById('gen-pics-detail');
+    return { wide: el.scrollWidth - el.clientWidth, high: el.scrollHeight - el.clientHeight, add: inside('gen-pics-add'), civitai: inside('gen-pics-civitai') };
+  });
+  assert.deepEqual(fit, { wide: 0, high: 0, add: true, civitai: true });
   await page.keyboard.press('Escape');
   assert.deepEqual(errors, []);
 });
