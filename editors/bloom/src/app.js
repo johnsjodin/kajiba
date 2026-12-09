@@ -3674,16 +3674,17 @@
       return c;
     },
     // What Inpaint redoes: the selection (its soft edge too), or else what is painted on the top visible layer called Mask. A canvas the
-    // size of the picture whose alpha is the mask, or null for neither. Read it at once: the selection's canvas is reused.
+    // size of the picture whose alpha is the mask, or null for neither. Read it at once: the selection's canvas is reused. The
+    // selection is drawn only when `canvas` is read (run), not each time the buttons are drawn (optimize review 2026-12-09, 1).
     mask() {
       if (!state.doc) return null;
-      if (state.sel) return { canvas: selMask(), from: 'selection', feather: state.sel.feather };
+      if (state.sel) return { get canvas() { return selMask(); }, from: 'selection', feather: state.sel.feather };
       // A hidden Mask layer is no mask: hiding it is how the whole picture is refined with a mask painted.
       const layer = state.doc.layers.slice().reverse().find((l) => isMaskLayer(l) && l.visible);
       return layer ? { canvas: state.pix.get(layer.id), from: 'layer', name: layer.name, feather: 0 } : null;
     },
-    // What the run starts from, for the note above the button: the active layer's name and whether it is a mask.
-    active: () => (state.doc ? { id: state.doc.active, name: Layers.activeLayer(state.doc).name, mask: isMaskLayer(Layers.activeLayer(state.doc)) } : null),
+    // Whether a layer is a Mask layer: the one rule, for src/refine.js too.
+    isMask: isMaskLayer,
     // A result shown over the layer `above`, not yet a layer; null takes it away.
     show(canvas, above) {
       refineShown = canvas ? { canvas, above } : null;

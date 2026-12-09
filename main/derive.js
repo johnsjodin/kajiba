@@ -117,7 +117,4 @@ function derive(workflow, kind, files, soft = 0) {
   return { ...workflow, kind, graph, controls };
 }
 
-// The node types derive adds, for the check against what ComfyUI has.
-const NODES = ['LoadImage', 'VAEEncode', 'RepeatLatentBatch', 'LoadImageMask', 'SetLatentNoiseMask', 'SplitSigmasDenoise', 'DifferentialDiffusion'];
-
-module.exports = { derive, why, find, temp, NODES, SAMPLERS };
+module.exports = { derive, why, find, temp, SAMPLERS };

@@ -36,7 +36,7 @@
   $('grp-refine').addEventListener('input', () => { unmark(); remember(); });
 
   const say = (text, error) => Ed.say(text, error);
-  const isMaskLayer = (layer) => layer.name === 'Mask';
+  const isMaskLayer = Ed.isMask;
 
   // The layer a result goes over: the active one, or under the Mask layer when that is active (the mask stays on top).
   function aboveFor(doc) {
