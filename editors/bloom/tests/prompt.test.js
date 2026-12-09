@@ -1,0 +1,120 @@
+'use strict';
+// The prompt Bloom sends (src/prompt.js): styles, LoRA tags and trigger words, wildcards, variants and embeddings.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const P = require('../src/prompt.js');
+
+const STYLES_CSV = '﻿name,prompt,negative_prompt\r\n'
+  + 'IL quality,"masterpiece, best quality, {prompt}",\r\n'
+  + 'IL negative,,"worst quality, low quality"\r\n'
+  + 'Photo cinematic,"cinematic still, ""film"" grain",\r\n';
+
+test('styles.csv reads as Forge writes it, quotes and all, and a style goes where {prompt} is or after it', () => {
+  const styles = P.readStyles(STYLES_CSV);
+  assert.deepEqual(styles.map((s) => s.name), ['IL quality', 'IL negative', 'Photo cinematic']);
+  assert.equal(styles[2].prompt, 'cinematic still, "film" grain');
+  assert.equal(P.mergeStyle(styles[0].prompt, 'a fox'), 'masterpiece, best quality, a fox');
+  assert.equal(P.mergeStyle(styles[2].prompt, 'a fox'), 'a fox, cinematic still, "film" grain');
+  assert.equal(P.mergeStyle('', 'a fox'), 'a fox');
+  assert.equal(P.csvRow(['New', 'a, "b"', '']), 'New,"a, ""b""",');
+  assert.deepEqual(P.readStyles(STYLES_CSV + P.csvRow(['New', 'a, "b"', 'c']) + '\r\n').at(-1), { name: 'New', prompt: 'a, "b"', negative: 'c' });
+});
+
+test('trigger words go after the prompt one by one: those it has already are not added again', () => {
+  assert.equal(P.withWords('a fox', 'detailtrig, sharp'), 'a fox, detailtrig, sharp');
+  assert.equal(P.withWords('a fox, sharp', 'detailtrig, sharp'), 'a fox, sharp, detailtrig');
+  assert.equal(P.withWords('a fox, detailtrig, sharp', 'detailtrig, sharp'), 'a fox, detailtrig, sharp');
+  assert.equal(P.withWords('', ' x, , x '), 'x');
+  assert.equal(P.withWords('a fox', ''), 'a fox');
+});
+
+test('LoRA tags come out of the text with their weights; one in another form stays and is named', () => {
+  assert.deepEqual(P.loraTags('a fox, <lora:Detailer-KREA2:0.6>, at dusk <lora:DC Vast Expanse [Krea2] v1:-1.5>'), {
+    text: 'a fox, at dusk', tags: [{ stem: 'Detailer-KREA2', weight: 0.6 }, { stem: 'DC Vast Expanse [Krea2] v1', weight: -1.5 }], odd: [],
+  });
+  assert.deepEqual(P.loraTags('x <lora:a> <lora:b:1:te=0.5>').odd, ['<lora:a>', '<lora:b:1:te=0.5>']);
+  assert.equal(P.fileFor('detailer-krea2', ['sub\\Detailer-KREA2.safetensors', 'Other.safetensors']), 'sub\\Detailer-KREA2.safetensors');
+});
+
+test('Take from prompt moves the tags into rows with their weights and the trigger words out once, as LoRA Picker does', () => {
+  const files = { 'Detailer-KREA2': 'Detailer-KREA2.safetensors', DCVST: 'sub\\DCVST.safetensors' };
+  const words = { 'sub\\DCVST.safetensors': 'DCVSTEXP.' };
+  const got = P.takeFromPrompt(
+    'DCVSTEXP., a fox <lora:DCVST:0.8>, at dusk <lora:Gone:1> <lora:x> <lora:Detailer-KREA2:-0.5>\nsecond line, DCVSTEXP.',
+    [{ name: 'Detailer-KREA2.safetensors', weight: 1, on: false }],
+    (stem) => files[stem] || null, (file) => words[file],
+  );
+  assert.equal(got.prompt, 'a fox, at dusk <lora:Gone:1> <lora:x>\nsecond line, DCVSTEXP.', 'the words go once; the line not touched stays');
+  assert.deepEqual(got.rows, [{ name: 'Detailer-KREA2.safetensors', weight: -0.5, on: false }, { name: 'sub\\DCVST.safetensors', weight: 0.8, on: true }]);
+  assert.deepEqual([got.taken, got.missing, got.unreadable], [['sub\\DCVST.safetensors'], ['Gone'], ['<lora:x>']]);
+  assert.equal(P.takeFromPrompt('no tags\n\n  here', [], () => null, () => '').prompt, 'no tags\n\n  here', 'nothing to take: as written');
+});
+
+// codecheck 2026-12-09 (security 4): ten wildcards where each line names the next six times made 20 million characters in 1.5 s, and
+// eight times ran the main process out of memory. A prompt is refused once its wildcards make it too long.
+test('wildcards that multiply are refused before the prompt grows past its limit', () => {
+  const files = {};
+  for (let i = 0; i < 8; i++) files['w' + i] = [Array(8).fill('__w' + (i + 1) + '__').join(' ')];
+  files.w8 = ['leaf']; // 8^8 leaves, within the depth limit
+  const t0 = Date.now();
+  assert.throws(() => P.expand('__w0__', (n) => files[n] || null, P.seeded(1)), /The wildcards make the prompt longer than 100000 characters/);
+  assert.ok(Date.now() - t0 < 1000, 'stopped at once, took ' + (Date.now() - t0) + ' ms');
+  const ok = { a: ['__b__ __b__'], b: ['{red|blue}'] };
+  assert.match(P.expand('__a__', (n) => ok[n] || null, P.seeded(1)), /^(red|blue) (red|blue)$/, 'a small tree still expands');
+});
+
+test('wildcards and variants follow the seed, nest, and refuse a name that is not there or a loop', () => {
+  const files = { colour: ['red', 'blue', 'green'], animal: ['{small|large} __colour__ fox'], loop: ['__loop__'], empty: [] };
+  const lines = (name) => files[name] || null;
+  const a = P.expand('a __animal__ at {dusk|dawn}', lines, P.seeded(7));
+  assert.equal(P.expand('a __animal__ at {dusk|dawn}', lines, P.seeded(7)), a, 'the same seed, the same lines');
+  assert.match(a, /^a (small|large) (red|blue|green) fox at (dusk|dawn)$/);
+  const seen = new Set(Array.from({ length: 40 }, (_, s) => P.expand('__colour__', lines, P.seeded(s))));
+  assert.deepEqual([...seen].sort(), ['blue', 'green', 'red'], 'every line can come');
+  assert.throws(() => P.expand('__nope__', lines, P.seeded(1)), /no wildcard called nope/);
+  assert.throws(() => P.expand('__loop__', lines, P.seeded(1)), /loop/);
+  assert.throws(() => P.expand('__empty__', lines, P.seeded(1)), /has no lines/);
+  assert.equal(P.expand('snake_case __ and {open', lines, P.seeded(1)), 'snake_case __ and {open', 'what is no wildcard is left');
+  const count = (text) => {
+    const n = {};
+    for (let s = 0; s < 400; s++) { const got = P.expand(text, lines, P.seeded(s)); n[got] = (n[got] || 0) + 1; }
+    return n;
+  };
+  const weighted = count('{3::a|1::b}');
+  assert.ok(weighted.a > 2 * weighted.b && weighted.b > 0, 'weighted: ' + JSON.stringify(weighted));
+  assert.deepEqual(Object.keys(count('{2$$a|b}')).sort(), ['a, b', 'b, a'], 'two different ones');
+  assert.deepEqual(Object.keys(count('{2$$ and $$x|x}')), ['x and x']);
+  const range = Object.keys(count('{1-2$$p|q}')).sort();
+  assert.deepEqual(range, ['p', 'p, q', 'q', 'q, p']);
+  assert.deepEqual(P.wildcardLines('﻿red\r\n# a note\r\n\r\n blue \n'), ['red', 'blue']);
+});
+
+test('an embedding\'s name as a word becomes embedding:name, and nothing else does', () => {
+  const names = ['lazypos', 'lazyneg', 'Smooth_Quality'];
+  assert.equal(P.embeddings('lazypos, a fox, (lazyneg:1.2), Smooth_Quality', names), 'embedding:lazypos, a fox, (embedding:lazyneg:1.2), embedding:Smooth_Quality');
+  assert.equal(P.embeddings('lazyposing, embedding:lazypos', names), 'lazyposing, embedding:lazypos');
+});
+
+test('all of it: styles, tags into the chain (a row wins), trigger words once, wildcards by the run\'s seed, embeddings', () => {
+  const ctx = {
+    styles: P.readStyles(STYLES_CSV),
+    loraFiles: ['Detailer-KREA2.safetensors', 'DCVST.safetensors', 'Off.safetensors'],
+    words: (name) => ({ 'DCVST.safetensors': { activation: 'DCVSTEXP.', negative: 'blurry' }, 'Off.safetensors': { activation: 'OFFWORD' } }[name]),
+    wildcard: (name) => (name === 'colour' ? ['red', 'blue'] : null),
+    embeddings: ['lazyneg'],
+  };
+  const job = {
+    values: { prompt: 'a __colour__ fox <lora:DCVST:0.8> <lora:Detailer-KREA2:0.3>', negative: 'lazyneg' },
+    loras: [{ name: 'Detailer-KREA2.safetensors', weight: 0.6 }, { name: 'Off.safetensors', weight: 0 }],
+    styles: ['IL quality', 'IL negative'],
+  };
+  const got = P.compose(job, 5, ctx);
+  assert.match(got.prompt, /^masterpiece, best quality, a (red|blue) fox, DCVSTEXP\.$/);
+  assert.equal(got.negative, 'embedding:lazyneg, worst quality, low quality, blurry');
+  assert.deepEqual(got.loras, [{ name: 'Detailer-KREA2.safetensors', weight: 0.6 }, { name: 'Off.safetensors', weight: 0 }, { name: 'DCVST.safetensors', weight: 0.8 }]);
+  assert.equal(P.compose(job, 5, ctx).prompt, got.prompt);
+  assert.equal(P.compose({ values: { prompt: 'x DCVSTEXP.' }, loras: [{ name: 'DCVST.safetensors', weight: 1 }] }, 1, ctx).prompt, 'x DCVSTEXP.', 'not twice');
+  assert.throws(() => P.compose({ values: { prompt: '<lora:Gone:1>' } }, 1, ctx), /not on this computer: Gone/);
+  assert.throws(() => P.compose({ values: { prompt: 'x' }, styles: ['Nope'] }, 1, ctx), /no style called Nope/);
+  assert.throws(() => P.compose({ values: { prompt: '<lora:x>' } }, 1, ctx), /does not read this LoRA tag/);
+});

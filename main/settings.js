@@ -1,5 +1,6 @@
 // Kajiba's own settings, in settings.json in Electron's userData folder: where
-// the projects folder is, and the files opened lately. Node's fs only, tested in node.
+// the projects folder is, the files opened lately, where ComfyUI is (Bloom's engine; null: main/comfy.js's default) and where
+// Forge is (Bloom imports its styles and wildcards once; null: main/library.js's default). Node's fs only, tested in node.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -8,7 +9,7 @@ const Files = require('./files.js');
 const FILE = 'settings.json';
 const MAX_RECENT = 12;
 
-const DEFAULTS = Object.freeze({ projectsRoot: null, recent: [], folders: {} });
+const DEFAULTS = Object.freeze({ projectsRoot: null, recent: [], folders: {}, comfyRoot: null, forgeRoot: null });
 const KIND = /^[a-z]+$/; // a kind of file that a dialog remembers its folder for, such as soundfonts
 
 // The settings in `dir`, or the defaults when there are none or the file is
@@ -21,6 +22,8 @@ function load(dir) {
       projectsRoot: typeof raw.projectsRoot === 'string' && path.isAbsolute(raw.projectsRoot) ? raw.projectsRoot : null,
       recent: Array.isArray(raw.recent) ? raw.recent.filter((p) => typeof p === 'string' && path.isAbsolute(p)).slice(0, MAX_RECENT) : [],
       folders: Object.fromEntries(Object.entries(given).filter(([kind, dir]) => KIND.test(kind) && typeof dir === 'string' && path.isAbsolute(dir))),
+      comfyRoot: typeof raw.comfyRoot === 'string' && path.isAbsolute(raw.comfyRoot) ? raw.comfyRoot : null,
+      forgeRoot: typeof raw.forgeRoot === 'string' && path.isAbsolute(raw.forgeRoot) ? raw.forgeRoot : null,
     };
   } catch (err) {
     return { ...DEFAULTS, recent: [], folders: {} };

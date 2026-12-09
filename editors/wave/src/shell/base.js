@@ -54,6 +54,8 @@
     $('status').textContent = text;
     $('status').title = text; // it is one line, so a long one is cut
     $('status').classList.toggle('error', !!isError);
+    // An error said here goes into Wave's error log too (Help > Error log, shared/help-menu.js).
+    if (isError && window.KajibaErrorLog) window.KajibaErrorLog.report(text);
   }
 
   // An error that is there has been read when something else is done.

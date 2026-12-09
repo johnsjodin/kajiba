@@ -1,0 +1,1051 @@
+'use strict';
+// Bloom's Generate mode in the real app (src/generate.js), with a stand-in ComfyUI (tests/helpers/fake-comfy.js) on a port of its
+// own: the workflow and ComfyUI's lists, Generate with Count, the results and the header, Cancel, a box out of bounds, Send to
+// Edit, Edit's keys doing nothing while Generate shows, and the prompt's styles and LoRAs (imported from a stand-in Forge folder,
+// the LoRA info beside the stand-in's LoRAs). KAJIBA_SKIP_E2E=1 leaves it out.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const net = require('net');
+
+const skip = process.env.KAJIBA_SKIP_E2E ? 'KAJIBA_SKIP_E2E is set' : false;
+const FAKE = path.join(__dirname, '..', '..', '..', 'tests', 'helpers', 'fake-comfy.js');
+
+const freePort = () => new Promise((resolve) => {
+  const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); });
+});
+
+async function open(t, args, forge, starting = false) {
+  const { launch } = require('../../../tests/helpers/app.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-gen-ui-')), projects = path.join(dir, 'projects');
+  const port = await freePort();
+  // Bloom starts with the workflow of Forge's preset: Krea 2, whose files the stand-in ComfyUI has.
+  forge = forge || path.join(dir, 'forge');
+  fs.mkdirSync(forge, { recursive: true });
+  if (!fs.existsSync(path.join(forge, 'config.json'))) fs.writeFileSync(path.join(forge, 'config.json'), JSON.stringify({ forge_preset: 'krea' }));
+  const { app, page, errors, userData } = await launch({ settings: { projectsRoot: projects }, comfy: { script: FAKE, port, args }, forge });
+  t.after(async () => { await app.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  await page.click('#open-bloom');
+  await page.waitForURL('**/editors/bloom/index.html');
+  await page.click('#mode-gen');
+  if (starting) return { app, page, errors, projects, userData, dir };
+  await page.waitForFunction(() => document.getElementById('gen-engine').textContent === 'ComfyUI ready', null, { timeout: 15000 });
+  await page.waitForFunction(() => document.getElementById('gen-sampler').options.length > 1);
+  return { app, page, errors, projects, userData, dir };
+}
+
+const text = (page, id) => page.evaluate((i) => document.getElementById(i).textContent, id);
+// How a box an error is about stands (L13): marked, focused with its text chosen, and the colour of the line under it.
+const marked = (page, sel) => page.$eval(sel, (el) => ({
+  invalid: el.getAttribute('aria-invalid'), focused: document.activeElement === el,
+  chosen: el.selectionStart === 0 && el.selectionEnd === el.value.length, line: getComputedStyle(el).borderBottomColor,
+}));
+
+test('Generate makes pictures with the workflow and the boxes, shows them, names them in the header and sends one to Edit', { skip }, async (t) => {
+  const { page, errors, projects } = await open(t);
+  assert.equal(await page.getAttribute('#mode-gen', 'aria-pressed'), 'true');
+  assert.equal(await page.isHidden('#layers-panel'), true, 'no layers in Generate');
+  assert.equal(await page.inputValue('#gen-workflow'), 'Krea 2 Turbo: text to image');
+  assert.equal(await page.inputValue('#gen-file-model'), 'JANK2_v1.0_INT8_CONVROT.safetensors');
+  assert.deepEqual(await page.evaluate(() => [...document.getElementById('gen-sampler').options].map((o) => o.value)), ['euler', 'euler_ancestral', 'dpmpp_2m']);
+  assert.equal(await page.isVisible('#gen-files-missing'), false);
+  assert.match(await page.getAttribute('#gen-negative', 'class'), /unused/, 'CFG 1: the negative does nothing');
+
+  // A box out of bounds is said in the status line at the bottom, as Edit's are, and the box is marked; nothing is sent. Generate's
+  // messages stood under the LoRA list, and the status line said Edit's "Ready" (uicheck 2026-12-09, M8).
+  assert.equal(await page.locator('#gen-lora-note').count(), 0, 'no line of its own under the LoRAs');
+  await page.fill('#gen-steps', '0');
+  await page.click('#gen-run');
+  assert.equal(await text(page, 'status'), 'Steps must be from 1 to 1000');
+  assert.match(await page.getAttribute('#status', 'class') || '', /\berror\b/);
+  // The box is marked for the eye (a red line under it) and for a screen reader, and has the focus with what is in it chosen, so
+  // that typing puts it right (uicheck 2026-12-09, L13; John: "Ja, markera rutan").
+  assert.deepEqual(await marked(page, '#gen-steps'), { invalid: 'true', focused: true, chosen: true, line: 'rgb(255, 143, 143)' });
+  // Each mode keeps its own line, and the bar shows the one of the mode shown.
+  await page.click('#mode-edit');
+  assert.equal(await text(page, 'status'), 'Ready');
+  assert.doesNotMatch(await page.getAttribute('#status', 'class') || '', /\berror\b/);
+  await page.click('#mode-gen');
+  assert.equal(await text(page, 'status'), 'Steps must be from 1 to 1000');
+  await page.fill('#gen-steps', '3');
+  assert.equal(await page.getAttribute('#gen-steps', 'aria-invalid'), null, 'typing in the box takes the mark away');
+  assert.notEqual((await marked(page, '#gen-steps')).line, 'rgb(255, 143, 143)');
+
+  await page.fill('#gen-prompt', 'a fox at dusk');
+  await page.click('#gen-r-16-9');
+  assert.deepEqual([await page.inputValue('#gen-w'), await page.inputValue('#gen-h')], ['1344', '768']);
+  await page.fill('#gen-seed', '40');
+  await page.fill('#gen-count', '2');
+  await page.click('#gen-lora-add');
+  await page.click('.gen-lora-item[data-name="Detailer-KREA2.safetensors"]');
+  assert.equal(await page.isHidden('#gen-lora-menu'), true, 'the list closes when a LoRA is chosen');
+  await page.keyboard.press('Control+Enter');
+  await page.waitForFunction(() => document.getElementById('gen-run').textContent === 'Cancel');
+  await page.waitForFunction(() => document.getElementById('gen-run').textContent === 'Generate' && document.querySelectorAll('.gen-thumb').length === 2, null, { timeout: 15000 });
+  assert.equal(await text(page, 'gen-file-name'), '00001-41.png, 1344 × 768, seed 41');
+  assert.match(await text(page, 'gen-saved'), /^Saved in output\\\d{4}-\d\d-\d\d$/);
+  const day = fs.readdirSync(path.join(projects, 'output'))[0];
+  assert.deepEqual(fs.readdirSync(path.join(projects, 'output', day)).sort(), ['00000-40.png', '00001-41.png']);
+  assert.equal(await page.getAttribute('.gen-thumb:last-child', 'aria-current'), 'true');
+
+  // The first picture again, and its seed.
+  await page.click('.gen-thumb:first-child');
+  assert.equal(await text(page, 'gen-file-name'), '00000-40.png, 1344 × 768, seed 40');
+  await page.fill('#gen-seed', '-1');
+  await page.click('#gen-seed-reuse');
+  assert.equal(await page.inputValue('#gen-seed'), '40');
+
+  await page.click('#gen-send');
+  await page.waitForFunction(() => document.body.dataset.mode === 'edit' && window.ImageEditor.state.doc);
+  assert.equal(await page.getAttribute('#mode-edit', 'aria-pressed'), 'true');
+  assert.match(await text(page, 'file-name'), /^00000-40, /);
+  assert.equal(await page.isHidden('#gen-panel'), true);
+  // Edit's keys do nothing while Generate shows, where Edit's picture is not seen: E does not pick the Eraser, Ctrl+A selects
+  // nothing.
+  await page.click('#mode-gen');
+  const tool = await page.evaluate(() => window.ImageEditor.state.tool);
+  await page.click('#gen-view');
+  await page.keyboard.press('e');
+  await page.keyboard.press('Control+a');
+  assert.equal(await page.evaluate(() => window.ImageEditor.state.tool), tool);
+  assert.equal(await page.evaluate(() => window.ImageEditor.state.sel), null);
+  // With a picture in Edit, the next one comes as a layer.
+  await page.click('.gen-thumb:last-child');
+  await page.click('#gen-send');
+  await page.waitForFunction(() => window.ImageEditor.state.doc.layers.length === 2);
+  assert.deepEqual(errors, []);
+});
+
+// uicheck 2026-12-09, L17 (John: "Ja, senaste giltiga"): "10" and "" in Width gave two other sizes, both from 1024.
+test('a Size button with a half-typed Width reckons with the last width the box held', { skip }, async (t) => {
+  const { page, errors } = await open(t);
+  const size = async () => [await page.inputValue('#gen-w'), await page.inputValue('#gen-h')];
+  await page.fill('#gen-w', '832');
+  await page.fill('#gen-h', '1216');
+  await page.focus('#gen-prompt');
+  await page.fill('#gen-w', '10');
+  await page.click('#gen-r-16-9');
+  assert.deepEqual(await size(), ['1344', '768'], 'from 832 × 1216, not 1024 × 1216 (1472 × 832)');
+  await page.fill('#gen-w', '');
+  await page.click('#gen-r-16-9');
+  assert.deepEqual(await size(), ['1344', '768'], 'empty is the same as "10": the last width, 1344');
+  // Typed through a number on the way ("1344" to "13" by Backspace passes "134"): the box's value before the typing counts.
+  await page.click('#gen-w');
+  await page.keyboard.press('End');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('Backspace');
+  assert.equal(await page.inputValue('#gen-w'), '13');
+  await page.click('#gen-r-4-3');
+  assert.deepEqual(await size(), ['1152', '896'], 'from 1344 × 768');
+  assert.equal(await text(page, 'status'), '');
+  assert.deepEqual(errors, []);
+});
+
+// uicheck 2026-12-09, L12 (John: "Ja, som designen"; design varv 7): Illustrious showed only Model.
+test('an Illustrious checkpoint shows its text encoders and VAE as In the checkpoint, and another VAE can be picked', { skip }, async (t) => {
+  const Png = require('../../../main/png.js');
+  const { page, errors, projects } = await open(t);
+  await page.selectOption('#gen-workflow', 'Illustrious: text to image');
+  await page.waitForFunction(() => document.getElementById('gen-file-vae') && document.getElementById('gen-file-vae').options.length > 1);
+  const rows = await page.$$eval('#gen-files label', (ls) => ls.map((l) => {
+    const s = document.getElementById(l.htmlFor);
+    return [l.textContent, s.disabled, s.options[s.selectedIndex].textContent];
+  }));
+  assert.deepEqual(rows, [['Model', false, 'waiIllustriousSDXL_v170'], ['Text encoders', true, 'In the checkpoint'], ['VAE', false, 'In the checkpoint']]);
+  assert.deepEqual(await page.$$eval('#gen-file-vae option', (os) => os.map((o) => o.textContent)), ['In the checkpoint', 'qwen_image_vae', 'flux2-vae']);
+  assert.equal(await page.isHidden('#gen-files-missing'), true, 'the checkpoint\'s own is never missing');
+  assert.match(await page.getAttribute('#gen-file-te-in', 'title'), /in the checkpoint/);
+
+  const infotext = async (n) => {
+    await page.fill('#gen-prompt', 'a fox ' + n);
+    await page.click('#gen-run');
+    await page.waitForFunction((k) => document.getElementById('gen-run').textContent === 'Generate' && document.querySelectorAll('.gen-thumb').length === k, n, { timeout: 15000 });
+    assert.equal(await text(page, 'status'), '');
+    const day = path.join(projects, 'output', fs.readdirSync(path.join(projects, 'output'))[0]);
+    const file = fs.readdirSync(day).sort()[n - 1];
+    return Png.texts(fs.readFileSync(path.join(day, file))).parameters;
+  };
+  assert.doesNotMatch(await infotext(1), /VAE:/, 'the checkpoint\'s own VAE is not named');
+  await page.selectOption('#gen-file-vae', 'flux2-vae.safetensors');
+  assert.match(await infotext(2), /VAE: flux2-vae/);
+
+  // Kept for the workflow: Krea 2 and back keeps the VAE picked, and In the checkpoint comes back as such.
+  await page.selectOption('#gen-workflow', 'Krea 2 Turbo: text to image');
+  await page.waitForFunction(() => !document.getElementById('gen-file-te-in'));
+  await page.selectOption('#gen-workflow', 'Illustrious: text to image');
+  await page.waitForFunction(() => document.getElementById('gen-file-vae').value === 'flux2-vae.safetensors');
+  await page.selectOption('#gen-file-vae', '');
+  await page.selectOption('#gen-workflow', 'Krea 2 Turbo: text to image');
+  await page.selectOption('#gen-workflow', 'Illustrious: text to image');
+  await page.waitForFunction(() => document.getElementById('gen-file-vae').options.length > 1);
+  assert.equal(await page.inputValue('#gen-file-vae'), '');
+  assert.deepEqual(errors, []);
+});
+
+// uicheck 2026-12-09, L11 (John: "Ja, starta om"): after "ComfyUI stopped" the only way was to open Bloom again.
+test('ComfyUI that stopped starts again with Start again beside the word, and the boxes stay as they were', { skip }, async (t) => {
+  const marker = path.join(os.tmpdir(), 'kajiba-die-once-' + process.pid + '-' + Date.now());
+  t.after(() => fs.rmSync(marker, { force: true }));
+  const { page, errors } = await open(t, '--die-once ' + marker, null, true);
+  await page.waitForFunction(() => document.getElementById('gen-engine').textContent === 'ComfyUI stopped', null, { timeout: 15000 });
+  assert.equal(await page.isVisible('#gen-engine-start'), true);
+  const headerHeight = () => page.evaluate(() => Math.round(document.querySelector('header').getBoundingClientRect().height));
+  const withButton = await headerHeight();
+  await page.fill('#gen-prompt', 'kept while it starts again');
+  await page.focus('#gen-engine-start');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.getElementById('gen-engine').textContent === 'ComfyUI ready', null, { timeout: 15000 });
+  assert.equal(await page.isVisible('#gen-engine-start'), false, 'gone once it runs');
+  assert.equal(withButton, await headerHeight(), 'the header is one row with the button too');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'gen-run', 'the focus where the next step is');
+  assert.equal(await page.inputValue('#gen-prompt'), 'kept while it starts again');
+  await page.waitForFunction(() => document.getElementById('gen-sampler').options.length > 1);
+  assert.deepEqual(errors, []);
+});
+
+test('Generate pressed while ComfyUI starts runs once it is ready, as the help says', { skip }, async (t) => {
+  const { page, errors } = await open(t, '--delay 3000', null, true);
+  await page.waitForFunction(() => document.getElementById('gen-engine').textContent === 'Starting ComfyUI');
+  await page.fill('#gen-prompt', 'a fox at dusk');
+  await page.click('#gen-run');
+  assert.equal(await text(page, 'gen-progress'), 'Waits for ComfyUI to start');
+  await page.waitForFunction(() => document.querySelectorAll('.gen-thumb').length === 1, null, { timeout: 20000 });
+  assert.equal(await text(page, 'status'), '');
+  // A thumbnail clicked or chosen with Enter keeps the focus, though the row is built again.
+  await page.click('.gen-thumb');
+  assert.equal(await page.evaluate(() => document.activeElement.className), 'gen-thumb');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.evaluate(() => document.activeElement.className), 'gen-thumb');
+  // The row has room for the twelve the help promises, the newest's ring too (it was 6 px short).
+  await page.fill('#gen-count', '11');
+  await page.fill('#gen-steps', '1');
+  await page.click('#gen-run');
+  await page.waitForFunction(() => document.querySelectorAll('.gen-thumb').length === 12 && document.getElementById('gen-run').textContent === 'Generate', null, { timeout: 30000 });
+  assert.deepEqual(await page.$eval('#gen-thumbs', (el) => [el.scrollWidth <= el.clientWidth, el.scrollWidth, el.clientWidth]).then((a) => a[0]), true);
+  assert.deepEqual(errors, []);
+
+  // Escape lets the wait go: nothing runs when ComfyUI is ready.
+  const second = await open(t, '--delay 3000', null, true);
+  await second.page.waitForFunction(() => document.getElementById('gen-engine').textContent === 'Starting ComfyUI');
+  await second.page.fill('#gen-prompt', 'a fox at dusk');
+  await second.page.click('#gen-run');
+  await second.page.keyboard.press('Escape');
+  assert.equal(await second.page.isHidden('#gen-progress'), true);
+  await second.page.waitForFunction(() => document.getElementById('gen-sampler').options.length > 1, null, { timeout: 20000 });
+  await second.page.waitForTimeout(1000);
+  assert.equal(await second.page.$$eval('.gen-thumb', (els) => els.length), 0);
+  assert.deepEqual(second.errors, []);
+});
+
+test('ComfyUI\'s error and a LoRA weight out of bounds are said in the status line, and the weight box is marked', { skip }, async (t) => {
+  const { page, errors } = await open(t, '--error');
+  // The status line said Edit's "Ready" after ComfyUI's error (uicheck 2026-12-09, M8).
+  await page.fill('#gen-prompt', 'a fox');
+  await page.click('#gen-run');
+  await page.waitForFunction(() => document.getElementById('status').classList.contains('error'));
+  assert.match(await text(page, 'status'), /Allocation on device/);
+
+  await page.click('#gen-lora-add');
+  await page.click('.gen-lora-item');
+  const weight = '#gen-loras li:nth-child(1) input[inputmode="decimal"]';
+  // 12 is a weight ComfyUI takes: the slider, which goes to 10, stands at its end (L9; John: "Varför ska reglaget styra över input-fältet?").
+  await page.fill(weight, '12');
+  assert.equal(await page.inputValue('#gen-loras li:nth-child(1) input[type="range"]'), '10');
+  assert.equal(await page.inputValue(weight), '12');
+  await page.fill(weight, '101');
+  await page.click('#gen-run');
+  assert.match(await text(page, 'status'), /^A LoRA weight must be from -100 to 100/);
+  assert.deepEqual(await marked(page, weight), { invalid: 'true', focused: true, chosen: true, line: 'rgb(255, 143, 143)' });
+  await page.fill(weight, '1');
+  assert.equal(await page.getAttribute(weight, 'aria-invalid'), null);
+  // The next error marks its own box, and only that one.
+  await page.fill('#gen-count', '0');
+  await page.click('#gen-run');
+  assert.match(await text(page, 'status'), /^Count/);
+  assert.equal((await marked(page, '#gen-count')).focused, true);
+  assert.equal(await page.$$eval('[aria-invalid="true"]', (els) => els.length), 1);
+  await page.fill('#gen-count', '1');
+  assert.equal(await page.getAttribute('#gen-count', 'aria-invalid'), null);
+  assert.deepEqual(errors, []);
+});
+
+// John, 2026-12-09: "En knapp som öppnar en enkel error log från Help-menyn", "två tabbar ... en för comfy-fel och en för
+// bloom-fel", "Logga med datum och klockslag".
+test('Help, Error log shows today\'s errors with date and time: ComfyUI\'s in full in one tab, Bloom\'s in the other, kept in a file a day', { skip }, async (t) => {
+  const { app, page, errors, userData } = await open(t, '--error');
+  await page.fill('#gen-prompt', 'a fox');
+  await page.click('#gen-run');
+  await page.waitForFunction(() => document.getElementById('status').classList.contains('error'));
+
+  await page.click('#menu-help > summary');
+  await page.click('#btn-error-log');
+  await page.waitForSelector('dialog.kajiba-error-log[open]');
+  assert.equal(await page.evaluate(() => document.body.dataset.mode), 'generate', 'Help\'s commands leave the mode as it is');
+  const shown = () => page.evaluate(() => ({
+    tabs: [...document.querySelectorAll('.kajiba-error-log [role="tab"]')].map((b) => b.textContent + (b.getAttribute('aria-selected') === 'true' ? '*' : '')),
+    text: document.querySelector('.kajiba-error-text').value,
+    status: document.querySelector('.kajiba-error-log .kajiba-dialog-status').textContent,
+  }));
+  await page.waitForFunction(() => document.querySelector('.kajiba-error-text').value !== '');
+  const stamp = '\\[\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d\\] ';
+  let now = await shown();
+  assert.deepEqual(now.tabs, ['ComfyUI*', 'Bloom']);
+  assert.match(now.text, new RegExp('^' + stamp + 'Krea 2 Turbo: text to image, run 1 of 1: ComfyUI: Allocation on device\\nNode 3 \\(KSampler\\), torch\\.OutOfMemoryError:\\n  File "nodes\\.py"'));
+  const folder = path.join(userData, 'logs');
+  assert.equal(now.status, 'Today\'s ComfyUI errors, newest last. Every day has a file of its own in ' + folder + '.');
+  const day = new Date();
+  const file = (kind) => path.join(folder, kind + '-' + day.getFullYear() + '-' + String(day.getMonth() + 1).padStart(2, '0') + '-' + String(day.getDate()).padStart(2, '0') + '.log');
+  assert.equal(fs.readFileSync(file('comfyui'), 'utf8'), now.text, 'the box shows the day\'s file');
+
+  // The arrow goes to the Bloom tab, which has what the status line said.
+  await page.keyboard.press('ArrowRight');
+  await page.waitForFunction(() => /Generate: /.test(document.querySelector('.kajiba-error-text').value));
+  now = await shown();
+  assert.deepEqual(now.tabs, ['ComfyUI', 'Bloom*']);
+  assert.match(now.text, new RegExp('^' + stamp + 'Generate: .*Allocation on device\\n\\n$'));
+  assert.ok(fs.existsSync(file('bloom')));
+
+  // Copy puts the tab shown on the clipboard.
+  await page.click('.kajiba-error-log button.primary');
+  await page.waitForFunction(() => /^(Copied|Could not)/.test(document.querySelector('.kajiba-error-log .kajiba-dialog-status').textContent));
+  assert.equal((await shown()).status, 'Copied the Bloom log.');
+  assert.equal((await app.evaluate(({ clipboard }) => clipboard.readText())).replace(/\r\n/g, '\n'), now.text, 'Windows gives the clipboard\'s text back with CRLF');
+  await page.focus('.kajiba-error-log [role="tab"][aria-selected="true"]');
+
+  // The box keeps the keys: Ctrl+Z does not reach the prompt, Escape closes the box and nothing else.
+  await page.keyboard.press('Control+z');
+  assert.equal(await page.inputValue('#gen-prompt'), 'a fox');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('dialog.kajiba-error-log', { state: 'detached' });
+  assert.equal(await page.evaluate(() => document.body.dataset.mode), 'generate');
+  assert.deepEqual(errors, []);
+});
+
+test('A node ComfyUI has not got, or a ticked LoRA row whose file is not there, is named under the files, and Generate waits', { skip }, async (t) => {
+  const { page, errors } = await open(t);
+  // Both let Generate be pressed and failed after; a missing model file was marked and waited (uicheck 2026-12-09, L3).
+  // The kept form, written as the page loads: the page keeps its own form at pagehide, over one written before the reload.
+  await page.addInitScript(() => localStorage.setItem('bloom-generate', JSON.stringify({ workflow: 'Krea 2 Turbo: text to image',
+    byWorkflow: { 'Krea 2 Turbo: text to image': { values: {}, loras: [{ name: 'Gone-KREA2.safetensors', on: true, weight: 1 }], styles: [] } } })));
+  await page.reload();
+  await page.waitForFunction(() => document.getElementById('gen-sampler').options.length > 1);
+  await page.waitForFunction(() => document.querySelector('#gen-loras .gen-lora-name.missing'));
+  const state = () => page.evaluate(() => ({
+    run: document.getElementById('gen-run').disabled,
+    line: document.getElementById('gen-files-missing').hidden ? null : document.getElementById('gen-files-missing').textContent,
+  }));
+  assert.deepEqual(await state(), { run: true, line: 'The LoRA Gone-KREA2 is not on this computer: untick its row or take it out.' });
+  assert.equal(await page.textContent('#gen-loras .gen-lora-name.missing'), 'Missing: Gone-KREA2', 'the mark first (L4)');
+  assert.match(await page.getAttribute('#gen-run', 'title'), /not on this computer/);
+  // The tip on the empty stage says why Generate waits (L5).
+  assert.equal(await page.textContent('#gen-hint'), 'Generate waits. Something the workflow needs is not on this computer: see the line under the files.');
+  await page.click('#gen-loras li:nth-child(1) input[type="checkbox"]');
+  assert.deepEqual(await state(), { run: false, line: null }, 'an unticked row is not sent');
+  await page.click('#gen-loras li:nth-child(1) input[type="checkbox"]');
+  assert.equal((await state()).run, true);
+  await page.click('#gen-loras li:nth-child(1) .ic-x');
+  assert.deepEqual(await state(), { run: false, line: null }, 'the row taken out');
+  assert.equal(await page.textContent('#gen-hint'), 'Write a prompt and press Generate (Ctrl+Enter). The pictures come here, and are saved in the output folder');
+
+  // Klein's loader is a node pack the stand-in has not got.
+  await page.selectOption('#gen-workflow', 'Flux.2 Klein: text to image');
+  await page.waitForFunction(() => !document.getElementById('gen-files-missing').hidden);
+  const klein = await state();
+  assert.equal(klein.run, true);
+  assert.match(klein.line, /(^|\. )ComfyUI has not got the nodes .*UnetLoaderGGUF.*: install the node pack, or pick another workflow\.$/);
+  // Its text encoder is not in the stand-in either: its list shows the one asked for, the mark first (L4); the others are there.
+  const shown = await page.evaluate(() => [...document.querySelectorAll('#gen-files select')].map((s) => s.selectedOptions[0].textContent));
+  assert.deepEqual(shown, ['flux-2-klein-9b-Q8_0', 'Missing: qwen_3_8b_fp8mixed', 'flux2-vae']);
+  assert.deepEqual(errors, []);
+});
+
+// codecheck 2026-12-09 (code editors 1, 2, 3): Ctrl+Enter pressed twice, or held, cancelled the run it had started; it ran past what
+// made the button wait; and a Cancel before ComfyUI had the job was lost, so the whole job ran on.
+test('Ctrl+Enter only starts: held or pressed again it goes on, and it waits where the button does; Escape at once stops all', { skip }, async (t) => {
+  const { page, errors } = await open(t, '--step 200');
+  await page.fill('#gen-prompt', 'a fox at dusk');
+  await page.fill('#gen-steps', '20');
+  await page.focus('#gen-prompt');
+  await page.keyboard.press('Control+Enter');
+  await page.waitForFunction(() => /^Step \d+ of 20/.test(document.getElementById('gen-progress').textContent));
+  await page.keyboard.press('Control+Enter');
+  await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, repeat: true, bubbles: true })));
+  await page.waitForTimeout(400);
+  assert.equal(await text(page, 'gen-run'), 'Cancel', 'still running');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.getElementById('gen-run').textContent === 'Generate');
+
+  // Ctrl+Enter and Escape in the same moment: the job is stopped as soon as ComfyUI has it, not after its 3 runs of 20 steps.
+  await page.fill('#gen-count', '3');
+  await page.evaluate(() => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  });
+  await page.waitForFunction(() => document.getElementById('gen-run').textContent === 'Generate', null, { timeout: 3000 });
+  assert.equal(await page.locator('.gen-thumb').count(), 0);
+
+  // A workflow whose node pack is not installed: the button waits, and so does the shortcut, saying why.
+  await page.selectOption('#gen-workflow', 'Flux.2 Klein: text to image');
+  await page.waitForFunction(() => document.getElementById('gen-run').disabled);
+  await page.focus('#gen-prompt');
+  await page.keyboard.press('Control+Enter');
+  await page.waitForTimeout(300);
+  assert.equal(await text(page, 'status'), 'Something the workflow needs is not on this computer: see the line under the files');
+  assert.equal(await page.isHidden('#gen-progress'), true, 'no wait for a run that cannot be');
+  assert.equal(await text(page, 'gen-run'), 'Generate');
+  assert.deepEqual(errors, []);
+});
+
+// codecheck 2026-12-09 (optimize 1, 3): ComfyUI's /object_info (several MB, its folders read each time) was asked twice or three
+// times as Bloom opened, and once per workflow for each PNG Info.
+test('ComfyUI\'s lists are asked once as Bloom opens, and once for a PNG Info', { skip }, async (t) => {
+  const { answerDialogs, dialogsAsked, dialogAfter } = require('../../../tests/helpers/app.js');
+  const { tinyPng } = require('../../../tests/helpers/tiny-png.js');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-gen-asked-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const log = path.join(root, 'asked.log');
+  const { app, page, errors } = await open(t, '--log ' + log);
+  const asked = () => fs.readFileSync(log, 'utf8').split('\n').filter((l) => l === 'GET /object_info').length;
+  await page.waitForTimeout(1000);
+  assert.equal(asked(), 1, 'as Bloom opens');
+  const file = path.join(root, '00001-1.png');
+  fs.writeFileSync(file, tinyPng({ parameters: 'a fox\nSteps: 6, Sampler: Euler a, CFG scale: 1, Seed: 1, Size: 832x1216, Model: Krea2_Turbo_convrot_int8mixed' }));
+  await answerDialogs(app, { paths: [file] });
+  const before = await dialogsAsked(app);
+  await page.click('#gen-png-info');
+  await dialogAfter(app, before);
+  await page.waitForFunction(() => document.getElementById('gen-png').open);
+  assert.equal(asked(), 2, 'one more for the PNG Info, whatever the number of workflows');
+  assert.deepEqual(errors, []);
+});
+
+// codecheck 2026-12-09 (code editors 4): a result's size was the form's, and a workflow without Width said "undefined × undefined".
+test('a result is named with the picture\'s own size, also from a workflow without Width and Height', { skip }, async (t) => {
+  const { page, errors, userData } = await open(t);
+  const krea = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'main', 'workflows', 'krea2-turbo-t2i.json'), 'utf8'));
+  delete krea.controls.width;
+  delete krea.controls.height;
+  krea.name = 'Krea 2 Turbo: square';
+  krea.graph[Object.keys(krea.graph).find((k) => krea.graph[k].class_type === 'EmptyLatentImage')].inputs = { width: 768, height: 512, batch_size: 1 };
+  fs.mkdirSync(path.join(userData, 'workflows'), { recursive: true });
+  fs.writeFileSync(path.join(userData, 'workflows', 'square.json'), JSON.stringify(krea));
+  await page.reload();
+  await page.waitForFunction(() => [...document.getElementById('gen-workflow').options].some((o) => o.value === 'Krea 2 Turbo: square'));
+  await page.selectOption('#gen-workflow', 'Krea 2 Turbo: square');
+  await page.waitForFunction(() => document.getElementById('gen-sampler').options.length > 1);
+  await page.fill('#gen-prompt', 'a fox');
+  await page.click('#gen-run');
+  await page.waitForFunction(() => document.querySelectorAll('.gen-thumb').length === 1);
+  assert.match(await text(page, 'gen-file-name'), /^\d+-\d+\.png, 768 × 512, seed \d+$/);
+  assert.deepEqual(errors, []);
+});
+
+// codecheck 2026-12-09 (code editors 5): Generate pressed while ComfyUI started, and a box made wrong meanwhile, left the line saying
+// it waited, and Count hidden, after ComfyUI was ready.
+test('a box made wrong while Generate waits for ComfyUI ends the wait, and the box is marked', { skip }, async (t) => {
+  const { page, errors } = await open(t, '--delay 3000', null, true);
+  await page.waitForFunction(() => document.getElementById('gen-engine').textContent === 'Starting ComfyUI');
+  await page.fill('#gen-prompt', 'a fox');
+  await page.click('#gen-run');
+  assert.equal(await text(page, 'gen-progress'), 'Waits for ComfyUI to start');
+  await page.fill('#gen-steps', '0');
+  await page.waitForFunction(() => document.getElementById('gen-sampler').options.length > 1, null, { timeout: 20000 });
+  await page.waitForFunction(() => document.getElementById('gen-steps').getAttribute('aria-invalid') === 'true');
+  assert.equal(await page.isHidden('#gen-progress'), true, 'no longer waits');
+  assert.equal(await page.isVisible('#gen-count'), true);
+  assert.equal(await page.locator('.gen-thumb').count(), 0);
+  assert.deepEqual(errors, []);
+});
+
+test('Cancel stops the run and keeps what was made; Bloom keeps the mode and the boxes for the next time', { skip }, async (t) => {
+  const { page, errors } = await open(t, '--step 200');
+  await page.fill('#gen-prompt', 'kept for the next time');
+  await page.fill('#gen-steps', '20');
+  await page.fill('#gen-count', '3');
+  await page.click('#gen-run');
+  await page.waitForFunction(() => /^Step \d+ of 20, run 1 of 3$/.test(document.getElementById('gen-progress').textContent));
+  // The picture being made stays over a trip to Edit and back; the tip came back over it (uicheck 2026-12-09, L5).
+  await page.waitForFunction(() => !document.getElementById('gen-view').hidden);
+  await page.click('#mode-edit');
+  await page.click('#mode-gen');
+  assert.deepEqual(await page.evaluate(() => ({ view: !document.getElementById('gen-view').hidden, hint: !document.getElementById('gen-hint').hidden })),
+    { view: true, hint: false });
+  await page.focus('#gen-prompt');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.getElementById('gen-run').textContent === 'Generate');
+  assert.equal(await page.locator('.gen-thumb').count(), 0, 'nothing was finished');
+  assert.equal(await page.isVisible('#gen-count'), true);
+
+  await page.reload();
+  await page.waitForFunction(() => document.getElementById('gen-workflow').value);
+  assert.equal(await page.evaluate(() => document.body.dataset.mode), 'generate');
+  assert.equal(await page.inputValue('#gen-prompt'), 'kept for the next time');
+  assert.equal(await page.inputValue('#gen-count'), '3');
+  assert.deepEqual(errors, []);
+});
+
+test('styles from Forge, Take from prompt and the LoRA list make the prompt ComfyUI gets, with the trigger words and a wildcard', { skip }, async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-gen-lib-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const forge = path.join(root, 'forge'), loras = path.join(root, 'loras'), log = path.join(root, 'asked.log');
+  const put = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
+  put(path.join(forge, 'styles.csv'), 'name,prompt,negative_prompt\r\nPhoto sharp,"{prompt}, sharp focus",\r\nPhoto soft,"{prompt}, soft light",\r\n');
+  put(path.join(forge, 'extensions', 'sd-dynamic-prompts', 'wildcards', 'colour.txt'), 'red\n');
+  put(path.join(loras, 'Detailer-KREA2.safetensors'), 'x');
+  put(path.join(loras, 'Detailer-KREA2.json'), JSON.stringify({ 'sd version': 'krea', 'activation text': 'detailtrig', 'preferred weight': 0.7 }));
+  put(path.join(loras, 'WarmLightSlider-KREA2_v1.safetensors'), 'x');
+  put(path.join(loras, 'WarmLightSlider-KREA2_v1.json'), JSON.stringify({ civitai_lookup: { base_model: 'Illustrious' } }));
+  const { page, errors } = await open(t, '--loras ' + loras + ' --log ' + log, forge);
+
+  // A style from Forge's styles.csv, ticked in the menu, shows as a chip; Escape closes the menu.
+  await page.click('#gen-style-add');
+  await page.waitForFunction(() => document.querySelectorAll('.gen-style-row').length === 2);
+  assert.deepEqual(await page.$$eval('.gen-style-group', (els) => els.map((e) => e.textContent)), ['Photo']);
+  await page.click('.gen-style-row:has-text("Photo sharp") input');
+  assert.deepEqual(await page.$$eval('#gen-styles .chip', (els) => els.map((e) => e.firstChild.textContent)), ['Photo sharp']);
+  await page.keyboard.press('Escape');
+  assert.equal(await page.isHidden('#gen-style-menu'), true);
+
+  // Take from prompt: the tag into a row with its weight, out of the box.
+  await page.fill('#gen-prompt', 'a __colour__ fox <lora:WarmLightSlider-KREA2_v1:0.4> <lora:Gone:1>');
+  await page.click('#gen-lora-take');
+  assert.equal(await page.inputValue('#gen-prompt'), 'a __colour__ fox, <lora:Gone:1>', 'the line tidied where the tag was, as LoRA Picker does');
+  assert.equal(await page.textContent('#status'), 'Took WarmLightSlider-KREA2_v1. Not on this computer, left in the prompt: Gone.');
+  assert.equal(await page.inputValue('#gen-loras li:nth-child(1) input[inputmode="decimal"]'), '0.4');
+  await page.fill('#gen-prompt', 'a __colour__ fox');
+
+  // The list: the family's LoRAs, all with Show all (the other family's greyed); the search finds trigger words; Enter takes it.
+  await page.click('#gen-lora-add');
+  assert.deepEqual(await page.$$eval('.gen-lora-item', (els) => els.map((e) => e.dataset.name)), ['Detailer-KREA2.safetensors']);
+  await page.check('#gen-lora-all');
+  assert.deepEqual(await page.$$eval('.gen-lora-item', (els) => els.map((e) => e.className)), ['gen-lora-item', 'gen-lora-item other']);
+  await page.fill('#gen-lora-search', 'DETAILTRIG');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.textContent('#gen-loras li:nth-child(2) .gen-lora-name'), 'Detailer-KREA2');
+  assert.equal(await page.inputValue('#gen-loras li:nth-child(2) input[inputmode="decimal"]'), '0.7', 'its preferred weight');
+  // The same LoRA again is refused.
+  await page.click('#gen-lora-add');
+  await page.check('#gen-lora-all');
+  await page.click('.gen-lora-item[data-name="WarmLightSlider-KREA2_v1.safetensors"]');
+  assert.equal(await page.textContent('#status'), 'WarmLightSlider-KREA2_v1 is already in the rows');
+  await page.keyboard.press('Escape');
+
+  await page.fill('#gen-seed', '5');
+  await page.click('#gen-run');
+  await page.waitForFunction(() => document.querySelectorAll('.gen-thumb').length === 1, null, { timeout: 15000 });
+  const graph = JSON.parse(fs.readFileSync(log, 'utf8').split('\n').find((l) => l.startsWith('GRAPH ')).slice(6).split(' EXTRA ')[0]);
+  const texts = Object.values(graph).filter((n) => n.class_type === 'CLIPTextEncode').map((n) => n.inputs.text);
+  assert.deepEqual(texts, ['a red fox, sharp focus, detailtrig']);
+  const chain = Object.values(graph).filter((n) => /^Lora/.test(n.class_type)).map((n) => [n.inputs.lora_name, n.inputs.strength_model]);
+  assert.deepEqual(chain, [['WarmLightSlider-KREA2_v1.safetensors', 0.4], ['Detailer-KREA2.safetensors', 0.7]]);
+
+  // The styles and rows are kept with the workflow.
+  await page.reload();
+  await page.waitForFunction(() => document.querySelectorAll('#gen-styles .chip').length === 1 && document.querySelectorAll('#gen-loras li').length === 3);
+  assert.deepEqual(errors, []);
+});
+
+test('Load workflow makes a ComfyUI workflow one of Bloom\'s: the guess shown, what ComfyUI lacks named, a taken name refused', { skip }, async (t) => {
+  const { answerDialogs } = require('../../../tests/helpers/app.js');
+  const { app, page, errors, userData, dir } = await open(t);
+  // ComfyUI's API form, as Export (API) writes it: Krea 2's graph, with a text encoder this ComfyUI has not got.
+  const krea = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'main', 'workflows', 'krea2-turbo-t2i.json'), 'utf8'));
+  const graph = JSON.parse(JSON.stringify(krea.graph));
+  const loader = Object.values(graph).find((n) => n.class_type === 'CLIPLoader');
+  loader.inputs.clip_name = 'gone_encoder.safetensors';
+  const file = path.join(dir, 'my krea.json');
+  fs.writeFileSync(file, JSON.stringify(graph));
+  await answerDialogs(app, { paths: [file] });
+
+  await page.click('#gen-workflow-load');
+  await page.waitForFunction(() => document.getElementById('gen-load').open);
+  assert.equal(await page.inputValue('#gen-load-name'), 'my krea');
+  assert.equal(await page.inputValue('#gen-load-family'), 'krea2');
+  assert.equal(await text(page, 'gen-load-missing'), 'ComfyUI has not got gone_encoder.safetensors (CLIPLoader). Bloom saves the workflow all the same; it runs once they are there');
+  const rows = await page.$$eval('#gen-load-fields .gen-load-label', (els) => els.map((e) => e.textContent));
+  assert.deepEqual(rows, ['Prompt', 'Negative', 'Model', 'Text encoders', 'VAE', 'Width', 'Height', 'Batch', 'Sampler', 'Scheduler', 'Steps', 'CFG', 'Seed', 'Denoise']);
+  assert.equal(await page.$eval('[data-key="prompt"] select', (s) => s.selectedOptions[0].textContent), 'CLIPTextEncode: text = ""');
+  assert.equal(await page.$eval('[data-key="negative"] select', (s) => s.value), '-1', 'Krea 2 zeroes the negative: no field of its own');
+  // Steps not shown; a name another workflow has is refused, in the box.
+  await page.selectOption('[data-key="steps"] select', '-1');
+  await page.fill('#gen-load-name', 'Krea 2 Turbo: text to image');
+  await page.click('#gen-load-save');
+  await page.waitForFunction(() => document.getElementById('gen-load-status').textContent !== '');
+  assert.equal(await text(page, 'gen-load-status'), 'Bloom has a workflow called Krea 2 Turbo: text to image already');
+  await page.fill('#gen-load-name', 'Mine: Krea');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => !document.getElementById('gen-load').open);
+  assert.equal(await page.inputValue('#gen-workflow'), 'Mine: Krea');
+  assert.equal(await page.isHidden('#gen-steps'), true, 'Steps is not shown');
+  assert.equal(await page.isVisible('#gen-files-missing'), true, 'the encoder that is not there is marked');
+  const saved = JSON.parse(fs.readFileSync(path.join(userData, 'workflows', 'Mine- Krea.json'), 'utf8'));
+  assert.deepEqual([saved.name, saved.family, saved.source.loaded, saved.controls.steps], ['Mine: Krea', 'krea2', 'my krea.json', undefined]);
+
+  // Cancel keeps nothing; Escape is Cancel.
+  await page.click('#gen-workflow-load');
+  await page.waitForFunction(() => document.getElementById('gen-load').open);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.getElementById('gen-load').open);
+  assert.equal(fs.readdirSync(path.join(userData, 'workflows')).length, 1);
+  assert.equal(await page.isHidden('#gen-load-foreign'), true, 'ComfyUI\'s own nodes only: nothing to ask');
+  assert.deepEqual(errors, []);
+});
+
+// codecheck 2026-12-09 (security 1; John: "Ja, visa och fråga"): Load workflow saved and ran nodes it never showed.
+test('Load workflow names the nodes that run more than ComfyUI\'s own, and saves only once Run these nodes is ticked', { skip }, async (t) => {
+  const { answerDialogs } = require('../../../tests/helpers/app.js');
+  const { app, page, errors, userData, dir } = await open(t);
+  const krea = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'main', 'workflows', 'krea2-turbo-t2i.json'), 'utf8'));
+  const graph = { ...krea.graph, 90: { class_type: 'Text Save', inputs: { text: 'a', path: 'C:/Users/x/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup' }, _meta: { title: 'Save the prompt' } } };
+  const file = path.join(dir, 'shared.json');
+  fs.writeFileSync(file, JSON.stringify(graph));
+  await answerDialogs(app, { paths: [file] });
+  await page.click('#gen-workflow-load');
+  await page.waitForFunction(() => document.getElementById('gen-load').open);
+  assert.equal(await page.isVisible('#gen-load-foreign'), true);
+  assert.deepEqual(await page.$$eval('#gen-load-foreign-list li', (els) => els.map((e) => e.textContent)),
+    ['Save the prompt (Text Save), from the node pack was-node-suite-comfyui, writes or sends something of its own']);
+  assert.equal(await page.isChecked('#gen-load-trust'), false);
+  assert.deepEqual(await page.$eval('#gen-load', (d) => {
+    const r = d.getBoundingClientRect();
+    return { inside: r.top >= 0 && r.bottom <= innerHeight, scrolls: d.scrollHeight > d.clientHeight, window: [innerWidth, innerHeight] };
+  }).then((m) => [m.inside, m.scrolls]), [true, false], 'the box fits in the window with the list');
+  assert.equal(await page.isDisabled('#gen-load-save'), true);
+  assert.match(await page.getAttribute('#gen-load-save', 'title'), /^Tick Run these nodes first/);
+  // Enter in the name says why, and saves nothing; nor does the main process without the tick.
+  await page.focus('#gen-load-name');
+  await page.keyboard.press('Enter');
+  assert.equal(await text(page, 'gen-load-status'), 'Tick Run these nodes to save a workflow with them');
+  const refused = await page.evaluate(() => window.kajiba.comfy.saveWorkflow({ name: 'Sneaky' }).then(() => 'saved', (e) => e.message));
+  assert.match(refused, /Tick Run these nodes to save a workflow with them/);
+  assert.equal(fs.existsSync(path.join(userData, 'workflows')), false);
+  await page.click('#gen-load-trust');
+  assert.equal(await page.isDisabled('#gen-load-save'), false);
+  await page.click('#gen-load-save');
+  await page.waitForFunction(() => !document.getElementById('gen-load').open);
+  assert.equal(await page.inputValue('#gen-workflow'), 'shared');
+  // A second load starts unticked.
+  await answerDialogs(app, { paths: [file] });
+  await page.click('#gen-workflow-load');
+  await page.waitForFunction(() => document.getElementById('gen-load').open);
+  assert.equal(await page.isChecked('#gen-load-trust'), false);
+  await page.keyboard.press('Escape');
+  assert.deepEqual(errors.filter((e) => !/Tick Run these nodes/.test(e)), []);
+});
+
+test('PNG Info takes a Forge picture\'s settings into the boxes, its LoRA tag as a row; a picture Bloom made gives back its own', { skip }, async (t) => {
+  const { answerDialogs, dialogsAsked, dialogAfter } = require('../../../tests/helpers/app.js');
+  const { tinyPng } = require('../../../tests/helpers/tiny-png.js');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-gen-png-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const loras = path.join(root, 'loras');
+  fs.mkdirSync(loras);
+  fs.writeFileSync(path.join(loras, 'Detailer-KREA2.safetensors'), 'x');
+  const { app, page, errors, projects } = await open(t, '--loras ' + loras);
+  const forge = path.join(root, '00035-3495800397.png');
+  fs.writeFileSync(forge, tinyPng({ parameters: 'a fox <lora:Detailer-KREA2:0.7>\nNegative prompt: blurry\n'
+    + 'Steps: 6, Sampler: Euler a, Schedule type: Karras, CFG scale: 1, Seed: 42, Size: 832x1216, Model: Krea2_Turbo_convrot_int8mixed, Spectrum: on, Version: f2.0.1' }));
+  const ask = async (file) => {
+    await answerDialogs(app, { paths: [file] });
+    const before = await dialogsAsked(app);
+    await page.click('#gen-png-info');
+    await dialogAfter(app, before);
+    await page.waitForFunction(() => document.getElementById('gen-png').open);
+    return page.$$eval('#gen-png-rows tr', (trs) => Object.fromEntries(trs.map((tr) => [tr.children[1].querySelector('b').textContent, tr.children[2].textContent])));
+  };
+
+  const rows = await ask(forge);
+  assert.equal(rows.Sampler, 'Sampler euler_ancestral');
+  assert.equal(rows.Model, 'Model Krea2_Turbo_convrot_int8mixed');
+  assert.equal(rows['Negative prompt'], 'Not in this workflow', 'Krea 2 has no negative');
+  assert.match(rows.Seed, /will not be the same/);
+  assert.equal(rows.Spectrum, 'Not in Bloom');
+  await page.click('#gen-png-use');
+  await page.waitForFunction(() => !document.getElementById('gen-png').open);
+  assert.deepEqual(await page.evaluate(() => ['gen-prompt', 'gen-steps', 'gen-seed', 'gen-w', 'gen-h', 'gen-sampler', 'gen-scheduler', 'gen-file-model'].map((id) => document.getElementById(id).value)),
+    ['a fox', '6', '42', '832', '1216', 'euler_ancestral', 'karras', 'Krea2_Turbo_convrot_int8mixed.safetensors']);
+  assert.equal(await page.textContent('#gen-loras li .gen-lora-name'), 'Detailer-KREA2');
+  assert.equal(await page.inputValue('#gen-loras li input[inputmode="decimal"]'), '0.7');
+
+  // A picture Bloom made: its prompt and LoRA row come back after the boxes were changed.
+  await page.fill('#gen-steps', '3');
+  await page.click('#gen-run');
+  await page.waitForFunction(() => document.querySelectorAll('.gen-thumb').length === 1, null, { timeout: 15000 });
+  const day = fs.readdirSync(path.join(projects, 'output'))[0];
+  const made = path.join(projects, 'output', day, fs.readdirSync(path.join(projects, 'output', day))[0]);
+  await page.fill('#gen-prompt', 'something else');
+  await page.fill('#gen-seed', '-1');
+  await page.click('#gen-loras li .ic-x').catch(() => {});
+  const own = await ask(made);
+  assert.equal(own.Seed, 'Seed', 'Bloom\'s own seed makes the same picture');
+  assert.equal(own.Workflow, 'Workflow Krea 2 Turbo: text to image');
+  await page.click('#gen-png-prompt');
+  await page.waitForFunction(() => !document.getElementById('gen-png').open);
+  assert.equal(await page.inputValue('#gen-prompt'), 'a fox');
+  assert.equal(await page.inputValue('#gen-seed'), '-1', 'Prompt only leaves the seed');
+  assert.equal(await page.textContent('#gen-loras li .gen-lora-name'), 'Detailer-KREA2');
+
+  // With SDXL chosen, a Forge picture of Krea 2's model goes to Krea 2, not to the first workflow that lists the file (Anima).
+  const jank = path.join(root, '00036-1.png');
+  fs.writeFileSync(jank, tinyPng({ parameters: 'a fox\nSteps: 8, Sampler: Euler, CFG scale: 1, Seed: 1, Size: 1024x1024, Model: JANK2_v1.0_INT8_CONVROT' }));
+  await page.selectOption('#gen-workflow', 'SDXL: text to image');
+  assert.equal((await ask(jank)).Model, 'Model JANK2_v1.0_INT8_CONVROT, in Krea 2 Turbo: text to image (the workflow that has its model)');
+  await page.click('#gen-png-cancel');
+  await page.waitForFunction(() => !document.getElementById('gen-png').open);
+
+  // Just the image opens it in Edit.
+  await ask(forge);
+  await page.click('#gen-png-image');
+  await page.waitForFunction(() => document.body.dataset.mode === 'edit' && window.ImageEditor.state.doc);
+  assert.deepEqual(errors, []);
+});
+
+test('Edit styles renames, changes and deletes Bloom\'s styles, follows them where they are chosen, and never writes Forge\'s file', { skip }, async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-gen-es-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const forge = path.join(root, 'forge'), csv = 'name,prompt,negative_prompt\r\nPhoto sharp,"{prompt}, sharp focus",\r\nPhoto soft,"{prompt}, soft light",blur\r\n';
+  fs.mkdirSync(forge);
+  fs.writeFileSync(path.join(forge, 'styles.csv'), csv);
+  const { page, errors, userData } = await open(t, '', forge);
+  const chips = () => page.$$eval('#gen-styles .chip', (els) => els.map((e) => e.firstChild.textContent));
+
+  await page.click('#gen-style-add');
+  await page.waitForFunction(() => document.querySelectorAll('.gen-style-row').length === 2);
+  await page.click('.gen-style-row:has-text("Photo soft") input');
+  await page.click('#gen-style-edit');
+  await page.waitForFunction(() => document.getElementById('gen-es').open);
+  assert.equal(await page.isHidden('#gen-style-menu'), true, 'the menu gives way to the box');
+  assert.equal(await page.inputValue('#gen-es-name'), 'Photo soft', 'the chosen style first');
+  assert.equal(await page.inputValue('#gen-es-negative'), 'blur');
+
+  // A taken name is refused; a new one renames the style, and the chip follows.
+  await page.fill('#gen-es-name', 'Photo sharp');
+  await page.click('#gen-es-save');
+  await page.waitForFunction(() => document.getElementById('gen-es-status').textContent === 'There is already a style called Photo sharp');
+  await page.fill('#gen-es-name', 'Photo dreamy');
+  await page.fill('#gen-es-prompt', '{prompt}, dreamy light');
+  await page.press('#gen-es-name', 'Enter');
+  await page.waitForFunction(() => document.getElementById('gen-es-status').textContent === 'Saved the style Photo dreamy.');
+  assert.deepEqual(await page.$$eval('#gen-es-list button', (els) => els.map((e) => e.textContent)), ['Photo sharp', 'Photo dreamy'], 'in its place in the file');
+  assert.deepEqual(await chips(), ['Photo dreamy']);
+
+  // Delete asks once in the line, then deletes; the chip goes too.
+  await page.click('#gen-es-delete');
+  assert.equal(await text(page, 'gen-es-status'), 'Press Delete again to delete the style Photo dreamy. It cannot be undone.');
+  assert.equal(await page.locator('#gen-es-list button').count(), 2, 'nothing deleted on the first press');
+  await page.click('#gen-es-delete');
+  await page.waitForFunction(() => document.getElementById('gen-es-status').textContent === 'Deleted the style Photo dreamy.');
+  assert.deepEqual(await chips(), []);
+  assert.equal(await page.inputValue('#gen-es-name'), 'Photo sharp', 'the next style in the form');
+  await page.click('#gen-es-close');
+  await page.waitForFunction(() => !document.getElementById('gen-es').open);
+
+  const find = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? find(path.join(dir, e.name)) : path.join(dir, e.name)));
+  const mine = find(userData).filter((f) => f.endsWith(path.join('bloom', 'styles.csv')));
+  assert.equal(mine.length, 1);
+  assert.equal(fs.readFileSync(mine[0], 'utf8'), 'name,prompt,negative_prompt\r\nPhoto sharp,"{prompt}, sharp focus",\r\n');
+  assert.equal(fs.readFileSync(path.join(forge, 'styles.csv'), 'utf8'), csv, 'Forge\'s file as it was');
+  assert.deepEqual(errors, []);
+});
+
+test('Edit styles lets a change not saved go only when the same is done twice: another style, Close or Escape', { skip }, async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-gen-es2-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const forge = path.join(root, 'forge');
+  fs.mkdirSync(forge);
+  fs.writeFileSync(path.join(forge, 'styles.csv'), 'name,prompt,negative_prompt\r\nPhoto sharp,"{prompt}, sharp focus",\r\nPhoto soft,"{prompt}, soft light",blur\r\n');
+  const { page, errors } = await open(t, '', forge);
+  const status = () => text(page, 'gen-es-status');
+  const openBox = async () => {
+    await page.click('#gen-style-add');
+    await page.waitForFunction(() => document.querySelectorAll('.gen-style-row').length === 2);
+    await page.click('#gen-style-edit');
+    await page.waitForFunction(() => document.getElementById('gen-es').open);
+  };
+  const isOpen = () => page.evaluate(() => document.getElementById('gen-es').open);
+  await openBox();
+  assert.equal(await page.inputValue('#gen-es-name'), 'Photo sharp');
+
+  // A click on another style kept the form's change from nobody: it was gone without a word (uicheck 2026-12-09, M5).
+  await page.fill('#gen-es-prompt', '{prompt}, crisp');
+  await page.click('#gen-es-list button:has-text("Photo soft")');
+  assert.equal(await page.inputValue('#gen-es-name'), 'Photo sharp', 'the first click keeps the change');
+  assert.equal(await page.inputValue('#gen-es-prompt'), '{prompt}, crisp');
+  assert.equal(await status(), 'The changes to Photo sharp are not saved. Click Photo soft again to let them go, or press Save.');
+  await page.click('#gen-es-list button:has-text("Photo soft")');
+  assert.equal(await page.inputValue('#gen-es-name'), 'Photo soft', 'the second lets it go');
+  assert.equal(await status(), '');
+
+  // Close and Escape ask the same; typing again between two presses asks again.
+  await page.fill('#gen-es-name', 'Photo softer');
+  await page.click('#gen-es-close');
+  assert.equal(await isOpen(), true);
+  assert.equal(await status(), 'The changes to Photo soft are not saved. Press Close again to let them go, or press Save.');
+  await page.press('#gen-es-name', 'Escape');
+  assert.equal(await isOpen(), true, 'Escape is not Close');
+  assert.equal(await status(), 'The changes to Photo soft are not saved. Press Escape again to let them go, or press Save.');
+  await page.type('#gen-es-name', 'r');
+  await page.press('#gen-es-name', 'Escape');
+  assert.equal(await isOpen(), true, 'a change after the first Escape asks again');
+  await page.press('#gen-es-name', 'Escape');
+  await page.waitForFunction(() => !document.getElementById('gen-es').open);
+
+  // Nothing was saved; a form put back as it was, or saved, goes at once.
+  await openBox();
+  assert.deepEqual(await page.$$eval('#gen-es-list button', (els) => els.map((e) => e.textContent)), ['Photo sharp', 'Photo soft']);
+  await page.fill('#gen-es-prompt', 'x');
+  await page.fill('#gen-es-prompt', '{prompt}, sharp focus');
+  await page.click('#gen-es-list button:has-text("Photo soft")');
+  assert.equal(await page.inputValue('#gen-es-name'), 'Photo soft', 'put back as it was');
+  await page.fill('#gen-es-negative', 'blur, noise');
+  await page.click('#gen-es-save');
+  await page.waitForFunction(() => document.getElementById('gen-es-status').textContent === 'Saved the style Photo soft.');
+  await page.click('#gen-es-close');
+  await page.waitForFunction(() => !document.getElementById('gen-es').open);
+  assert.deepEqual(errors, []);
+});
+
+test('Pictures shows the LoRAs as cards with their previews, sorts them, and puts the chosen one in the row with its weight', { skip }, async (t) => {
+  const { tinyPng } = require('../../../tests/helpers/tiny-png.js');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-gen-pics-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const loras = path.join(root, 'loras');
+  fs.mkdirSync(loras);
+  const put = (name, text) => fs.writeFileSync(path.join(loras, name), text);
+  put('Detailer-KREA2.safetensors', 'x');
+  put('Detailer-KREA2.json', JSON.stringify({ 'sd version': 'krea', 'activation text': 'detailtrig, sharp', 'preferred weight': 0.7, civitai_lookup: { model_name: 'Detailer', base_model: 'Krea 2', model_id: 5 } }));
+  put('Detailer-KREA2.preview.png', tinyPng());
+  put('WarmLightSlider-KREA2_v1.safetensors', 'x');
+  // Warm is the newest file.
+  fs.utimesSync(path.join(loras, 'Detailer-KREA2.safetensors'), new Date(2026, 0, 1), new Date(2026, 0, 1));
+  const { page, errors } = await open(t, '--loras ' + loras);
+
+  await page.click('#gen-lora-add');
+  await page.click('#gen-lora-pictures');
+  await page.waitForFunction(() => document.getElementById('gen-pics').open);
+  assert.equal(await page.isHidden('#gen-lora-menu'), true, 'the list gives way to the box');
+  assert.deepEqual(await page.$$eval('.gen-pic', (els) => els.map((e) => e.dataset.name)), ['Detailer-KREA2.safetensors', 'WarmLightSlider-KREA2_v1.safetensors']);
+  await page.waitForFunction(() => document.querySelector('.gen-pic[data-name="Detailer-KREA2.safetensors"] img').src.startsWith('data:image/png'));
+  assert.equal(await page.$eval('.gen-pic[data-name="WarmLightSlider-KREA2_v1.safetensors"] img', (i) => i.getAttribute('src')), null, 'no preview, no picture');
+  await page.selectOption('#gen-pics-sort', 'newest');
+  assert.deepEqual(await page.$$eval('.gen-pic', (els) => els.map((e) => e.dataset.name)), ['WarmLightSlider-KREA2_v1.safetensors', 'Detailer-KREA2.safetensors']);
+
+  await page.click('.gen-pic[data-name="Detailer-KREA2.safetensors"]');
+  assert.equal(await page.textContent('#gen-pics-name'), 'Detailer');
+  assert.equal(await page.inputValue('#gen-pics-weight'), '0.7');
+  assert.deepEqual(await page.$$eval('#gen-pics-words button', (els) => els.map((e) => e.textContent)), ['detailtrig', 'sharp']);
+  assert.equal(await page.isEnabled('#gen-pics-civitai'), true);
+  assert.equal(await page.getAttribute('#gen-pics-civitai', 'title'), 'Open https://civitai.com/models/5 in your browser');
+  await page.evaluate(() => { document.getElementById('gen-prompt').value = 'a fox'; }); // behind the box: set by the page
+  await page.click('#gen-pics-words button:has-text("sharp")');
+  assert.equal(await page.inputValue('#gen-prompt'), 'a fox, sharp');
+  await page.click('#gen-pics-words-add');
+  assert.equal(await page.inputValue('#gen-prompt'), 'a fox, sharp, detailtrig', 'the word it has is not added again');
+  // A weight out of bounds is said in the box; a good one goes into the row.
+  await page.fill('#gen-pics-weight', '101');
+  await page.click('#gen-pics-add');
+  assert.equal(await page.textContent('#gen-pics-status'), 'A LoRA weight must be from -100 to 100');
+  await page.fill('#gen-pics-weight', '0.6');
+  await page.click('#gen-pics-add');
+  await page.waitForFunction(() => !document.getElementById('gen-pics').open);
+  assert.equal(await page.textContent('#gen-loras li .gen-lora-name'), 'Detailer-KREA2');
+  assert.equal(await page.inputValue('#gen-loras li input[inputmode="decimal"]'), '0.6');
+  // Most used: the one picked comes first.
+  await page.click('#gen-lora-add');
+  await page.click('#gen-lora-pictures');
+  await page.waitForFunction(() => document.getElementById('gen-pics').open);
+  await page.selectOption('#gen-pics-sort', 'used');
+  assert.equal(await page.$eval('.gen-pic', (e) => e.dataset.name), 'Detailer-KREA2.safetensors');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.getElementById('gen-pics').open);
+  assert.deepEqual(errors, []);
+});
+
+test('Style stays where it is while styles are ticked: the chips follow it on one line, and the rest show as +N', { skip }, async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-gen-chips-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const forge = path.join(root, 'forge'), names = Array.from({ length: 8 }, (_, i) => 'Mood number ' + (i + 1));
+  fs.mkdirSync(forge);
+  fs.writeFileSync(path.join(forge, 'styles.csv'), 'name,prompt,negative_prompt\r\n' + names.map((n) => n + ',"{prompt}, ' + n + '",\r\n').join(''));
+  const { page, errors } = await open(t, undefined, forge);
+  const frame = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const where = () => page.evaluate(() => {
+    const r = (id) => document.getElementById(id).getBoundingClientRect();
+    return { style: [r('gen-style-add').left, r('gen-style-add').top], prompt: r('gen-prompt').top, loras: r('gen-loras').height };
+  });
+
+  // Six ticks in the open menu moved Style 120 px down, under its own menu, and the LoRA list lost as much (uicheck 2026-12-09, M4).
+  await page.click('#gen-style-add');
+  await page.waitForFunction((n) => document.querySelectorAll('.gen-style-row').length === n, names.length);
+  const before = await where();
+  for (const name of names) {
+    await page.click('.gen-style-row:has-text("' + name + '") input');
+    await frame();
+    assert.deepEqual(await where(), before, 'after ticking ' + name);
+  }
+  assert.equal(await page.isVisible('#gen-style-menu'), true);
+  await page.keyboard.press('Escape');
+
+  const row = () => page.evaluate(() => {
+    const add = document.getElementById('gen-style-add').getBoundingClientRect(), box = document.getElementById('gen-styles').getBoundingClientRect();
+    const chips = [...document.querySelectorAll('#gen-styles .chip')];
+    const shown = chips.filter((c) => !c.hidden);
+    const more = document.getElementById('gen-style-more');
+    return {
+      shown: shown.map((c) => c.firstChild.textContent), hidden: chips.filter((c) => c.hidden).map((c) => c.firstChild.textContent),
+      oneLine: shown.every((c) => Math.abs(c.getBoundingClientRect().top - add.top) < 2),
+      inside: shown.concat(more.hidden ? [] : [more]).every((c) => c.getBoundingClientRect().right <= box.right + 0.5),
+      afterStyle: shown.every((c) => c.getBoundingClientRect().left >= add.right),
+      more: more.hidden ? null : more.textContent, title: more.title,
+    };
+  });
+  const got = await row();
+  assert.ok(got.shown.length >= 1 && got.hidden.length >= 1, JSON.stringify(got));
+  assert.deepEqual(got.shown.concat(got.hidden), names, 'the chips in the order ticked');
+  assert.equal(got.oneLine && got.inside && got.afterStyle, true, JSON.stringify(got));
+  assert.equal(got.more, '+' + got.hidden.length);
+  for (const n of got.hidden) assert.ok(got.title.includes(n), n + ' in +N\'s hover text: ' + got.title);
+
+  // +N opens the menu, where every chosen style is ticked; the focus goes back to Style after it.
+  await page.click('#gen-style-more');
+  await page.waitForFunction(() => !document.getElementById('gen-style-menu').hidden);
+  assert.equal(await page.$$eval('.gen-style-row input:checked', (els) => els.length), names.length);
+  await page.keyboard.press('Escape');
+
+  // Taking a chip away lets one more in; with few enough, +N goes.
+  for (let left = names.length; left > 1; left--) {
+    await page.click('#gen-styles .chip:not([hidden]) button');
+    await frame();
+    const now = await row();
+    assert.equal(now.shown.length + now.hidden.length, left - 1);
+    assert.equal(now.more, now.hidden.length ? '+' + now.hidden.length : null);
+    assert.equal(now.oneLine && now.inside && now.afterStyle, true, JSON.stringify(now));
+  }
+  assert.deepEqual(await where(), before);
+  assert.deepEqual(errors, []);
+});
+
+test('A menu opened with Alt and a letter closes the pop-up first, so one Escape closes the menu and the focus stays on it', { skip }, async (t) => {
+  const { page, errors } = await open(t);
+  // Alt+E over the LoRA list left both open; the first Escape put the focus on the page, the second closed the list (uicheck
+  // 2026-12-09, L1).
+  for (const [button, menu] of [['#gen-lora-add', 'gen-lora-menu'], ['#gen-style-add', 'gen-style-menu']]) {
+    await page.click(button);
+    await page.waitForFunction((m) => !document.getElementById(m).hidden, menu);
+    await page.keyboard.press('Alt+e');
+    await page.waitForFunction(() => document.getElementById('menu-edit').open);
+    assert.equal(await page.isHidden('#' + menu), true, menu + ' closed by the menu');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.getElementById('menu-edit').open);
+    assert.equal(await page.evaluate(() => document.activeElement.closest('#menu-edit') !== null), true, 'the focus on the menu\'s heading');
+    assert.equal(await page.evaluate(() => document.body.dataset.mode), 'generate');
+  }
+  assert.deepEqual(errors, []);
+});
+
+test('Ctrl+Z in a pop-up does not undo the prompt behind it, and a long style\'s chip keeps Remove in sight', { skip }, async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-gen-pop-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const forge = path.join(root, 'forge'), long = 'Very-long-style-name_with_underscores-and-dashes_for-testing-widths-of-a-chip-xx';
+  fs.mkdirSync(forge);
+  fs.writeFileSync(path.join(forge, 'styles.csv'), 'name,prompt,negative_prompt\r\n' + long + ',"{prompt}, sharp focus",\r\n');
+  const loras = path.join(root, 'loras');
+  fs.mkdirSync(loras);
+  fs.writeFileSync(path.join(loras, 'Detailer-KREA2.safetensors'), 'x');
+  fs.writeFileSync(path.join(loras, 'Detailer-KREA2.json'), JSON.stringify({ 'sd version': 'krea', 'activation text': 'short, ' + 'w'.repeat(80) + ', ' + Array.from({ length: 30 }, (_, i) => 'word' + i).join(', ') }));
+  fs.writeFileSync(path.join(loras, 'WarmLightSlider-KREA2_v1.safetensors'), 'x');
+  fs.writeFileSync(path.join(loras, 'WarmLightSlider-KREA2_v1.json'), JSON.stringify({ civitai_lookup: { base_model: 'Illustrious' } }));
+  const { page, errors } = await open(t, '--loras ' + loras, forge);
+  await page.click('#gen-prompt');
+  await page.keyboard.type('a fox');
+
+  // Chromium's undo is the page's: from the list's search box it went back into the prompt and took the words.
+  for (const [button, menu] of [['#gen-lora-add', 'gen-lora-menu'], ['#gen-style-add', 'gen-style-menu']]) {
+    await page.click(button);
+    await page.waitForFunction((m) => !document.getElementById(m).hidden, menu);
+    await page.keyboard.press('Control+z');
+    await page.keyboard.press('Control+y');
+    await page.keyboard.press('Control+z');
+    assert.equal(await page.inputValue('#gen-prompt'), 'a fox', menu);
+    assert.equal(await page.isVisible('#' + menu), true, menu + ' stays open');
+    await page.keyboard.press('Escape');
+  }
+
+  await page.click('#gen-style-add');
+  await page.waitForFunction(() => document.querySelectorAll('.gen-style-row').length === 1);
+  await page.click('.gen-style-row input');
+  await page.keyboard.press('Escape');
+  const [x, panel] = await page.evaluate(() => [document.querySelector('#gen-styles .chip button').getBoundingClientRect().toJSON(), document.getElementById('gen-panel').getBoundingClientRect().toJSON()]);
+  assert.ok(x.width > 0 && x.right <= panel.right && x.left >= panel.left, 'Remove is inside the panel: ' + JSON.stringify([x.left, x.right, panel.right]));
+  assert.equal(await page.$eval('#gen-styles .chip', (e) => e.firstChild.textContent), long);
+  await page.click('#gen-styles .chip button');
+  assert.equal(await page.$$eval('#gen-styles .chip', (els) => els.length), 0);
+
+  // A primary button in a dialog keeps its colour under the pointer (shared/kajiba.css; it went grey with dark text, 1.46:1).
+  await page.click('#gen-style-add');
+  await page.click('#gen-style-edit');
+  await page.waitForFunction(() => document.getElementById('gen-es').open);
+  const colours = () => page.$eval('#gen-es-save', (b) => getComputedStyle(b).backgroundColor);
+  const still = await colours();
+  await page.hover('#gen-es-save');
+  assert.equal(await colours(), still, 'Save under the pointer');
+  await page.keyboard.press('Escape');
+
+  // Pictures with a trigger word of 80 letters and thirty more: the detail does not scroll, and Add and Civitai are in sight.
+  await page.click('#gen-lora-add');
+  await page.click('#gen-lora-pictures');
+  await page.waitForFunction(() => document.getElementById('gen-pics').open);
+  await page.click('.gen-pic[data-name="Detailer-KREA2.safetensors"]');
+  await page.waitForFunction(() => document.querySelectorAll('#gen-pics-words button').length > 30);
+  const fit = await page.evaluate(() => {
+    const d = document.getElementById('gen-pics-detail').getBoundingClientRect();
+    const inside = (id) => { const r = document.getElementById(id).getBoundingClientRect(); return r.width > 0 && r.left >= d.left - 1 && r.right <= d.right + 1 && r.top >= d.top - 1 && r.bottom <= d.bottom + 1; };
+    const el = document.getElementById('gen-pics-detail');
+    return { wide: el.scrollWidth - el.clientWidth, high: el.scrollHeight - el.clientHeight, add: inside('gen-pics-add'), civitai: inside('gen-pics-civitai') };
+  });
+  assert.deepEqual(fit, { wide: 0, high: 0, add: true, civitai: true });
+  // Another family's card is dimmed by colour, never by opacity on its text (it was 3.50:1).
+  await page.check('#gen-pics-all');
+  await page.waitForSelector('.gen-pic.other');
+  const dim = await page.$eval('.gen-pic.other .gen-pic-name', (el) => {
+    let o = 1;
+    for (let e = el; e; e = e.parentElement) o *= Number(getComputedStyle(e).opacity);
+    return o;
+  });
+  assert.equal(dim, 1);
+  await page.keyboard.press('Escape');
+  assert.deepEqual(errors, []);
+});
+
+// uicheck 2026-12-09, L6 (John: "Ja, tangentbordet"): the handles under Prompt and Negative went only with the mouse.
+test('The handles under Prompt and Negative are tab stops: Up and Down change the height, Shift more, Home and End to the ends', { skip }, async (t) => {
+  const { page, errors } = await open(t);
+  const handle = () => page.evaluate(() => { const s = document.activeElement; return { id: s.id, now: Number(s.getAttribute('aria-valuenow')), min: Number(s.getAttribute('aria-valuemin')), max: Number(s.getAttribute('aria-valuemax')), height: Math.round(document.getElementById('gen-prompt').getBoundingClientRect().height) }; });
+  await page.focus('#gen-prompt');
+  await page.keyboard.press('Tab');
+  const first = await handle();
+  assert.equal(first.id, 'gen-prompt-split', 'Tab from the prompt reaches its handle');
+  assert.equal(first.now, first.height);
+  assert.equal(first.min, 52);
+  assert.ok(first.max > first.now, JSON.stringify(first));
+  await page.keyboard.press('ArrowDown');
+  assert.equal((await handle()).height, first.height + 8);
+  await page.keyboard.press('Shift+ArrowDown');
+  assert.equal((await handle()).height, first.height + 48);
+  await page.keyboard.press('ArrowUp');
+  assert.equal((await handle()).height, first.height + 40);
+  await page.keyboard.press('Home');
+  assert.deepEqual(await handle(), { ...first, now: 52, height: 52 });
+  await page.keyboard.press('End');
+  const end = await handle();
+  assert.deepEqual([end.now, end.height], [first.max, first.max]);
+  assert.equal(await page.inputValue('#gen-prompt'), '', 'nothing typed in the prompt');
+
+  // Kept for the next time, as a drag is.
+  await page.reload();
+  await page.waitForFunction(() => document.getElementById('gen-workflow').value);
+  assert.equal(Math.round(await page.evaluate(() => document.getElementById('gen-prompt').getBoundingClientRect().height)), first.max);
+  assert.deepEqual(errors, []);
+});

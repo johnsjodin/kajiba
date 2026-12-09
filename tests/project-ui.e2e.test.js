@@ -69,7 +69,7 @@ test('the project box: first the folder, then pick or make a project', async (t)
     const chosen = page.evaluate(() => window.KajibaProject.choose({ title: 'Save to which project?' }));
     await page.waitForSelector('dialog.kajiba-dialog .kajiba-project-list button');
     const seen = await page.evaluate(() => {
-      const box = document.querySelector('dialog.kajiba-dialog');
+      const box = document.getElementById('kajiba-projects-label').closest('dialog'); // the project box, not another on the page
       const list = box.querySelector('.kajiba-project-list');
       const input = box.querySelector('form input');
       return {
@@ -180,7 +180,8 @@ test('the project box: first the folder, then pick or make a project', async (t)
         const colour = (name) => { const el = document.createElement('i'); el.style.color = `var(${name})`; document.body.append(el); const c = getComputedStyle(el).color; el.remove(); return c; };
         const theme = { panel2: colour('--panel-2'), field: colour('--field'), edge: colour('--control-border') };
         const form = (el) => { const s = getComputedStyle(el); return [s.borderTopWidth, s.borderRadius, s.height, s.fontSize, s.fontFamily].join(' | '); };
-        const box = document.querySelector('dialog.kajiba-dialog');
+        // The project box, by its list: an editor has other boxes before it (the error log, Bloom's Load workflow and PNG Info).
+        const box = document.getElementById('kajiba-projects-label').closest('dialog');
         const els = { input: box.querySelector('form input'), button: box.querySelector('form button'), cancel: box.querySelector('.kajiba-dialog-buttons button') };
         const s = (el) => getComputedStyle(el);
         return {

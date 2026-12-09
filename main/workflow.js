@@ -1,0 +1,261 @@
+// A Bloom workflow (docs/bloom-generate.md, "En Bloom-workflow"): a ComfyUI graph in its API form, plus what Bloom fills in. This
+// file reads one and makes the graph a job sends to ComfyUI: the values set in the fields the workflow points at, a LoRA loader per
+// row after the model (and the text encoder when the family has one there), and every picture out as a preview, so that nothing
+// lands in ComfyUI's output folder (Bloom saves the pictures itself). No Electron; tested in node (tests/workflow.test.js).
+//
+// The file: { name, family (main/families.js: krea2, illustrious ...), kind, source, graph, controls, loras, outputs }
+//   controls: { <key>: { node, input } } for the keys Bloom knows (KEYS); text_encoders is a list of them, one per loader's place.
+//     The VAE may have builtin: [node, slot], the checkpoint's own VAE output; its value "" is that one (the loader at node is
+//     taken out of the graph, and what took it takes the checkpoint's), a file's name a loader of its own (L12, design varv 7).
+//   loras: { model: [node, slot], clip: [node, slot] or null }: the outputs the LoRA chain starts from; null: no LoRAs.
+//   outputs: the ids of the nodes that give the pictures (SaveImage or PreviewImage).
+'use strict';
+const Families = require('./families.js');
+// A LoRA's weight has its bounds in one place, Bloom's form rules (ComfyUI's own: -100 to 100), so the page and this agree.
+const WEIGHT = require('../editors/bloom/src/gen-form.js').NUMBERS.weight;
+
+const KINDS = ['generate', 'refine', 'inpaint', 'edit', 'upscale', 'detail', 'other'];
+// What a control is: text, a whole number, a number, or a file or name from a list. The seed is a whole number of 64 bits at most.
+const KEYS = {
+  prompt: 'text', negative: 'text', seed: 'seed', steps: 'int', cfg: 'number', sampler: 'choice', scheduler: 'choice',
+  width: 'int', height: 'int', batch: 'int', denoise: 'number', model: 'choice', vae: 'choice', text_encoders: 'choices',
+};
+const MAX_SEED = 2 ** 53 - 1; // what a JSON number holds whole; ComfyUI takes up to 2^64 - 1
+const MAX_SIDE = 8192;
+const MAX_BATCH = 16;
+const MAX_LORAS = 32;
+
+const isId = (v) => typeof v === 'string' && /^[A-Za-z0-9_:.-]{1,64}$/.test(v);
+const isLink = (v) => Array.isArray(v) && v.length === 2 && isId(String(v[0])) && Number.isInteger(v[1]) && v[1] >= 0;
+const field = (v) => v && typeof v === 'object' && isId(String(v.node)) && typeof v.input === 'string';
+
+// The workflow in `text` (a file's), checked, or an error saying what is wrong with it.
+function read(text, from = 'the workflow') {
+  let w;
+  try {
+    w = JSON.parse(text);
+  } catch (err) {
+    throw new Error(from + ' is not JSON: ' + err.message);
+  }
+  const bad = (what) => { throw new Error(from + ': ' + what); };
+  if (!w || typeof w !== 'object') bad('not a workflow');
+  if (typeof w.name !== 'string' || !w.name.trim()) bad('it has no name');
+  if (!KINDS.includes(w.kind)) bad('its kind is not one of ' + KINDS.join(', '));
+  if (!w.graph || typeof w.graph !== 'object' || !Object.keys(w.graph).length) bad('it has no graph');
+  for (const [id, node] of Object.entries(w.graph)) {
+    if (!isId(id) || !node || typeof node.class_type !== 'string' || !node.inputs || typeof node.inputs !== 'object') bad('node ' + id + ' is not a node in the API form');
+  }
+  const has = (f) => Object.prototype.hasOwnProperty.call(w.graph, String(f.node)) && Object.prototype.hasOwnProperty.call(w.graph[f.node].inputs, f.input);
+  const controls = w.controls || {};
+  for (const [key, f] of Object.entries(controls)) {
+    if (!KEYS[key]) bad('it has a control Bloom does not know: ' + key);
+    const fields = KEYS[key] === 'choices' ? f : [f];
+    if (!Array.isArray(fields) || !fields.every((one) => field(one) && has(one))) bad('its control ' + key + ' points at no field in the graph');
+    if (f.builtin !== undefined) {
+      if (key !== 'vae') bad(key + ' cannot be in the checkpoint');
+      if (!isLink(f.builtin) || !w.graph[f.builtin[0]]) bad('vae: its place in the checkpoint is not a node\'s output');
+    }
+  }
+  if (w.loras) {
+    if (!isLink(w.loras.model) || !w.graph[w.loras.model[0]]) bad('its LoRA place is not a node\'s output');
+    if (w.loras.clip && (!isLink(w.loras.clip) || !w.graph[w.loras.clip[0]])) bad('its LoRA place for the text encoder is not a node\'s output');
+  }
+  if (!Array.isArray(w.outputs) || !w.outputs.length || !w.outputs.every((id) => w.graph[id])) bad('it says no node gives the pictures');
+  return {
+    name: w.name.trim(), family: String(w.family || ''), kind: w.kind, source: w.source || {}, graph: w.graph,
+    controls, loras: w.loras || null, outputs: w.outputs.map(String),
+  };
+}
+
+// A whole number in [lo, hi], or the error for `what`.
+function whole(v, lo, hi, what) {
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < lo || n > hi) throw new Error(what + ' must be a whole number from ' + lo + ' to ' + hi);
+  return n;
+}
+function number(v, lo, hi, what) {
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < lo || n > hi) throw new Error(what + ' must be a number from ' + lo + ' to ' + hi);
+  return n;
+}
+
+// A new seed for -1 (as Forge: "-1 is a new one each time"). `random` gives a number in [0, 1).
+const newSeed = (random = Math.random) => Math.floor(random() * 2 ** 32);
+
+// The value `v` for the control `key`, checked: `lists` has the names ComfyUI offers for a choice (null: not checked here).
+function valueFor(key, v, list) {
+  switch (KEYS[key]) {
+    case 'text': if (typeof v !== 'string') throw new Error(key + ' must be text'); return v;
+    case 'seed': return whole(v, 0, MAX_SEED, 'The seed');
+    case 'number': return key === 'cfg' ? number(v, 0, 100, 'CFG') : number(v, 0, 1, 'Denoise');
+    case 'int':
+      if (key === 'steps') return whole(v, 1, 1000, 'Steps');
+      if (key === 'batch') return whole(v, 1, MAX_BATCH, 'Batch');
+      return whole(v, 16, MAX_SIDE, key === 'width' ? 'The width' : 'The height');
+    case 'choice':
+      if (typeof v !== 'string' || (list && !list.includes(v))) throw new Error('ComfyUI has no ' + key + ' called ' + v);
+      return v;
+    default: throw new Error('Bloom does not know ' + key);
+  }
+}
+
+// The graph for a job. job: { values: { <key>: value }, loras: [{ name, weight }] }. lists: { <key>: [names] } for choices and
+// loras, from ComfyUI's /object_info (names it does not have are refused, so that a page can only pick what is there). The workflow
+// is never changed.
+function build(workflow, job, lists = {}) {
+  const graph = JSON.parse(JSON.stringify(workflow.graph));
+  const values = (job && job.values) || {};
+  for (const [key, v] of Object.entries(values)) {
+    const at = workflow.controls[key];
+    if (!at) continue; // the workflow has no such field: Bloom shows no control for it, and an old value is let go
+    if (key === 'text_encoders') {
+      if (!Array.isArray(v) || v.length !== at.length) throw new Error('This workflow has ' + at.length + ' text encoder' + (at.length === 1 ? '' : 's'));
+      at.forEach((f, i) => {
+        if (typeof v[i] !== 'string' || (lists.text_encoders && !lists.text_encoders.includes(v[i]))) throw new Error('ComfyUI has no text encoder called ' + v[i]);
+        graph[f.node].inputs[f.input] = v[i];
+      });
+      continue;
+    }
+    if (at.builtin && v === '') continue; // the checkpoint's own, below
+    graph[at.node].inputs[at.input] = valueFor(key, v, lists[key] || null);
+  }
+  for (const at of Object.values(workflow.controls)) if (at.builtin && graph[at.node].inputs[at.input] === '') useBuiltin(graph, at);
+  chainLoras(graph, workflow.loras, (job && job.loras) || [], lists.loras || null);
+  for (const id of workflow.outputs) {
+    const node = graph[id];
+    graph[id] = { class_type: 'PreviewImage', inputs: { images: node.inputs.images } };
+  }
+  return graph;
+}
+
+// The checkpoint's own file for a control with builtin: its loader out of the graph, and what took the loader takes the checkpoint's.
+function useBuiltin(graph, at) {
+  const from = String(at.node);
+  delete graph[from];
+  for (const node of Object.values(graph)) {
+    for (const [input, v] of Object.entries(node.inputs)) if (isLink(v) && String(v[0]) === from) node.inputs[input] = at.builtin.slice();
+  }
+}
+
+// What the checkpoint holds that has no loader of its own: the text encoders, when the model's loader gives them (a checkpoint)
+// and the workflow has no place for them, and a VAE with builtin. The page shows them as "In the checkpoint".
+const CHECKPOINTS = ['CheckpointLoaderSimple', 'CheckpointLoader'];
+function builtinOf(workflow) {
+  const c = workflow.controls, out = [];
+  if (c.model && !c.text_encoders && CHECKPOINTS.includes(workflow.graph[c.model.node].class_type)) out.push('text_encoders');
+  if (c.vae && c.vae.builtin) out.push('vae');
+  return out;
+}
+
+// A LoRA loader per row after the model's output (and the text encoder's, when the workflow has a place there), the rows in order;
+// every input that took those outputs takes the last loader's instead. A row off (weight 0) is left out: it would do nothing.
+function chainLoras(graph, place, rows, names) {
+  const on = rows.filter((r) => Number(r.weight) !== 0);
+  if (!on.length) return;
+  if (!place) throw new Error('This workflow has no place for LoRAs');
+  if (on.length > MAX_LORAS) throw new Error('At most ' + MAX_LORAS + ' LoRAs');
+  const same = (a, b) => Array.isArray(a) && String(a[0]) === String(b[0]) && a[1] === b[1];
+  const users = [];
+  for (const node of Object.values(graph)) {
+    for (const [input, v] of Object.entries(node.inputs)) {
+      if (same(v, place.model)) users.push([node, input, 'model']);
+      else if (place.clip && same(v, place.clip)) users.push([node, input, 'clip']);
+    }
+  }
+  let model = place.model, clip = place.clip;
+  on.forEach((row, i) => {
+    if (typeof row.name !== 'string' || (names && !names.includes(row.name))) throw new Error('ComfyUI has no LoRA called ' + row.name);
+    const weight = number(row.weight, WEIGHT.min, WEIGHT.max, 'A LoRA\'s weight');
+    const id = 'kajiba_lora_' + (i + 1);
+    graph[id] = clip
+      ? { class_type: 'LoraLoader', inputs: { model, clip, lora_name: row.name, strength_model: weight, strength_clip: weight } }
+      : { class_type: 'LoraLoaderModelOnly', inputs: { model, lora_name: row.name, strength_model: weight } };
+    model = [id, 0];
+    if (clip) clip = [id, 1];
+  });
+  for (const [node, input, which] of users) node.inputs[input] = which === 'model' ? model : clip;
+}
+
+// What a page is told about a workflow: its name, family (and the family's name to show) and kind, and each control with the value the workflow has in it.
+function describe(workflow) {
+  const values = {};
+  for (const [key, at] of Object.entries(workflow.controls)) {
+    values[key] = Array.isArray(at) ? at.map((f) => workflow.graph[f.node].inputs[f.input]) : workflow.graph[at.node].inputs[at.input];
+  }
+  return { name: workflow.name, family: workflow.family, label: Families.label(workflow.family), kind: workflow.kind, values, loras: !!workflow.loras, builtin: builtinOf(workflow) };
+}
+
+// The workflows in these folders, by name: the ones that come with Kajiba first, then the user's (Load workflow). A file that
+// does not read is left out and named in `broken`, so that one bad file does not take the others with it.
+function readFolders(dirs, fs = require('fs'), path = require('path')) {
+  const all = new Map(), broken = [];
+  for (const dir of dirs) {
+    let names = [];
+    try { names = fs.readdirSync(dir).filter((f) => f.toLowerCase().endsWith('.json')); } catch { continue; }
+    for (const f of names.sort()) {
+      try {
+        const w = read(fs.readFileSync(path.join(dir, f), 'utf8'), f);
+        // The first of a name is the one listed; another with it is named, so its file is not left out without a word (codecheck 2026-12-09).
+        if (all.has(w.name)) broken.push(f + ': there is a workflow called ' + w.name + ' already');
+        else all.set(w.name, w);
+      } catch (err) {
+        broken.push(String(err.message));
+      }
+    }
+  }
+  return { all, broken };
+}
+
+// The names ComfyUI offers for a node's input, from its /object_info (both ways it writes a list), or null: not a list.
+function optionsOf(info, cls, input) {
+  const spec = info[cls] && info[cls].input && ((info[cls].input.required || {})[input] || (info[cls].input.optional || {})[input]);
+  if (!spec) return null;
+  if (Array.isArray(spec[0])) return spec[0];
+  if (spec[0] === 'COMBO' && spec[1] && Array.isArray(spec[1].options)) return spec[1].options;
+  return null;
+}
+
+// What ComfyUI has not got that the graph needs: node types (a node pack not installed) and values its lists do not have (a model,
+// a VAE or a LoRA not on this computer), each as "value (node title)". The workflow is saved all the same, to work once they are there.
+function missing(info, graph) {
+  const nodes = new Set(), values = new Set();
+  for (const node of Object.values(graph)) {
+    if (!info[node.class_type]) {
+      nodes.add(node.class_type);
+      continue;
+    }
+    for (const [input, v] of Object.entries(node.inputs)) {
+      if (typeof v !== 'string') continue;
+      const options = optionsOf(info, node.class_type, input);
+      if (options && !options.includes(v)) values.add(v + ' (' + String((node._meta && node._meta.title) || node.class_type) + ')');
+    }
+  }
+  return { nodes: [...nodes], values: [...values] };
+}
+
+// The node types a workflow needs, for the check against ComfyUI's /object_info.
+const nodeTypes = (workflow) => [...new Set(Object.values(workflow.graph).map((n) => n.class_type).concat(workflow.loras ? ['LoraLoader', 'LoraLoaderModelOnly'] : []))];
+
+// The nodes of a loaded graph that do more than ComfyUI's own picture making, which Load workflow shows and asks about before it
+// saves (codecheck 2026-12-09, security 1; John: "Ja, visa och fråga"): a node from a pack John installed (ComfyUI's python_module
+// custom_nodes.<pack>; its own are nodes and comfy_extras.*), a node that writes or sends something of its own (an output node that
+// is not one of the workflow's pictures, `outputs`), ComfyUI's API nodes (comfy_api_nodes.*, which call paid services online), and a
+// node ComfyUI has not got, which is a pack's once it is installed. Each runs as code on this computer every time the workflow
+// generates (ComfyUI's server.py and nodes.py: python_module is the folder the node was loaded from). Returns
+// [{ id, type, title, pack, output, online, missing }].
+function foreign(info, graph, outputs = []) {
+  const out = [];
+  for (const [id, node] of Object.entries(graph)) {
+    const own = info[node.class_type];
+    const module = own ? String(own.python_module || '') : '';
+    const pack = module.startsWith('custom_nodes.') ? module.slice('custom_nodes.'.length).split('.')[0] : '';
+    const online = module === 'comfy_api_nodes' || module.startsWith('comfy_api_nodes.');
+    const output = !!(own && own.output_node) && !outputs.includes(id);
+    if (!own || pack || online || output) {
+      out.push({ id, type: node.class_type, title: String((node._meta && node._meta.title) || node.class_type), pack, output, online, missing: !own });
+    }
+  }
+  return out;
+}
+
+module.exports = { KINDS, KEYS, MAX_SEED, MAX_SIDE, MAX_BATCH, read, build, valueFor, newSeed, nodeTypes, optionsOf, missing, foreign, describe, readFolders };

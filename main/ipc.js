@@ -11,9 +11,20 @@ const Presets = require('./presets.js');
 const Settings = require('./settings.js');
 const Access = require('./access.js');
 const FF = require('./ffmpeg.js');
+const Engine = require('./engine.js');
+const Workflow = require('./workflow.js');
+const Runner = require('./runner.js');
+const Library = require('./library.js');
+const Convert = require('./convert.js');
+const Log = require('./log.js');
+const Guess = require('./guess.js');
+const Png = require('./png.js');
 const { isAppAddress } = require('./paths.js');
 
 const MAX_READ = 2 * 1024 * 1024 * 1024; // a file larger than this is not opened into a page
+
+// Bloom's engine and its pages: the rules, tested apart from Electron (main/comfy-setup.js).
+const { engineOptions, forgeFolder, onNavigate, pageWrites } = require('./comfy-setup.js');
 
 function register() {
   const access = Access.create();
@@ -26,6 +37,60 @@ function register() {
     Settings.save(settingsDir, settings);
   };
   const recent = (file) => remember({ recent: Settings.withRecent(settings.recent, file) });
+
+  // Bloom's engine: started when Bloom asks (when it opens), its state sent to every page, and its models let go when a page
+  // leaves Bloom. main.js stops it when Kajiba quits.
+  const engineSetup = engineOptions(settings, settingsDir);
+  const engine = Engine.create(engineSetup);
+
+  // The error logs (main/log.js), in logs/ of the settings folder. A log that cannot be written stops nothing.
+  const logDir = path.join(settingsDir, 'logs');
+  const logTo = (kind, text) => { try { Log.append(logDir, kind, text); } catch { /* not logged */ } };
+  // ComfyUI that cannot start or stops, with the end of its own output when Kajiba started it.
+  engine.on((state) => {
+    if (state.state !== 'failed' && state.state !== 'missing') return;
+    const out = engineSetup.log ? Log.tail(engineSetup.log) : '';
+    logTo('comfyui', state.message + (out ? '\nThe end of its output:\n' + out : ''));
+  });
+
+  // Bloom's workflows: the ones that come with Kajiba (main/workflows), then the user's (workflows/ in the settings folder), read
+  // again each time a page asks for the list, so that a new one is there without a restart.
+  const workflowDirs = [path.join(__dirname, 'workflows'), path.join(settingsDir, 'workflows')];
+  let workflows = Workflow.readFolders(workflowDirs);
+  const workflowNamed = (name) => {
+    const w = workflows.all.get(name);
+    if (!w) throw new Error('Bloom has no workflow called ' + name);
+    return w;
+  };
+  // Bloom's prompt library (main/library.js), in bloom/ of the settings folder: Forge's styles and wildcards come over once, when
+  // Bloom first starts ComfyUI; until that is done, a page asking for the styles waits for it.
+  const library = Library.create({ dir: path.join(settingsDir, 'bloom'), forge: forgeFolder(settings) });
+  let imported = null;
+  // A failed import is tried again the next time Bloom asks (codecheck 2026-12-09: the failure was kept for the session).
+  const importOnce = () => (imported = imported || library.importForge().catch((err) => { imported = null; return { error: String(err.message) }; }));
+  // The queue (main/runner.js). Its pictures go in output/ of the projects folder (main/output.js), or of the one Kajiba suggests
+  // when none is chosen; each job's events go to the page that asked for it, and only there.
+  const runner = Runner.create({
+    port: engineSetup.port, root: () => settings.projectsRoot || path.join(app.getPath('documents'), 'projects'),
+    version: () => engine.state().version || '', workflow: workflowNamed, library,
+    send: (event, owner) => { if (owner && !owner.isDestroyed()) owner.send('comfy:job', event); },
+    log: (text) => logTo('comfyui', text),
+  });
+  engine.on((state) => {
+    if (state.state !== 'ready') runner.forget();
+    for (const win of BrowserWindow.getAllWindows()) if (!win.isDestroyed()) win.webContents.send('comfy:state', state);
+  });
+  // A page that leaves Bloom, or goes away, has its jobs stopped; leaving Bloom lets go of ComfyUI's models too.
+  app.on('web-contents-created', (e, contents) => {
+    let was = '';
+    contents.on('did-navigate', (ev, url) => {
+      const go = onNavigate(was, url);
+      if (go.cancel) runner.cancelAll(contents);
+      if (go.free) engine.free();
+      was = url;
+    });
+    contents.on('destroyed', () => runner.cancelAll(contents));
+  });
 
   const root = () => {
     if (!settings.projectsRoot) throw new Error('No projects folder has been chosen yet');
@@ -307,6 +372,121 @@ function register() {
       return { name: entry.name, ok: !missing && Files.matches(file, entry), missing };
     });
   });
+
+  // The error logs: a page reads any of them (Help, Error log), and writes its editor's own, never ComfyUI's.
+  handle('log:read', (win, kind) => ({ text: Log.read(logDir, String(kind)), folder: logDir }));
+  handle('log:write', (win, kind, text) => {
+    if (!pageWrites(kind)) throw new Error('A page writes only its editor\'s log');
+    logTo(kind, String(text).slice(0, Log.MAX_ENTRY + 1));
+  });
+
+  handle('comfy:start', () => {
+    importOnce();
+    return engine.start();
+  });
+  handle('comfy:state', () => engine.state());
+  const ready = () => {
+    if (engine.state().state !== 'ready') throw new Error('ComfyUI is not ready');
+  };
+  // The workflows, each with its controls and the values in it; and the files that did not read.
+  handle('comfy:workflows', () => {
+    workflows = Workflow.readFolders(workflowDirs);
+    const list = [...workflows.all.values()].map(Workflow.describe), family = library.forgeFamily();
+    // Where Bloom starts before one is chosen: the first workflow of Forge's preset's family, if there is one.
+    const start = (family && list.find((d) => d.family === family)) || null;
+    return { workflows: list, broken: workflows.broken, start: start && start.name };
+  });
+  // What ComfyUI offers for each of a workflow's lists (models, samplers, LoRAs ...).
+  handle('comfy:lists', (win, name, fresh) => {
+    ready();
+    return runner.lists(String(name), fresh !== false);
+  });
+  // The LoRAs ComfyUI has, with their info, for the workflow called `name`; a LoRA's preview picture as a data URL, or null.
+  handle('comfy:loras', (win, name) => {
+    ready();
+    return runner.loras(String(name));
+  });
+  handle('comfy:loraPicture', (win, name) => {
+    ready();
+    return runner.loraPicture(String(name));
+  });
+  // Bloom's styles; a new one at the end (refused with a sentence when the name is taken or it has no text).
+  handle('comfy:styles', async () => {
+    await importOnce();
+    return library.styles();
+  });
+  handle('comfy:addStyle', async (win, style) => {
+    await importOnce();
+    return library.addStyle(style && typeof style === 'object' ? style : {});
+  });
+  // Edit styles: one changed (or renamed), or taken out of Bloom's styles.csv (Forge's own file is never written).
+  handle('comfy:changeStyle', async (win, name, style) => {
+    await importOnce();
+    return library.changeStyle(String(name), style && typeof style === 'object' ? style : {});
+  });
+  handle('comfy:removeStyle', async (win, name) => {
+    await importOnce();
+    return library.removeStyle(String(name));
+  });
+  // Load workflow (docs/bloom-generate.md): a ComfyUI workflow file (its own form, the API form, or a PNG carrying one) picked in a
+  // dialog, made the API form (main/convert.js) and guessed (main/guess.js). The draft stays here, one per page: the page is shown
+  // its fields as text and answers with indexes into them, never with a graph. null: the dialog was cancelled.
+  const drafts = new Map(), watched = new WeakSet();
+  const MAX_WORKFLOW = 64 * 1024 * 1024;
+  handle('comfy:loadWorkflow', async (win) => {
+    ready();
+    const result = await dialog.showOpenDialog(win, {
+      title: 'Load workflow', properties: ['openFile'],
+      filters: [{ name: 'ComfyUI workflows', extensions: ['json', 'png'] }, { name: 'All files', extensions: ['*'] }],
+    });
+    if (result.canceled) return null;
+    const file = result.filePaths[0], name = path.basename(file);
+    if ((await fs.promises.stat(file)).size > MAX_WORKFLOW) throw new Error(name + ' is too large for a workflow');
+    const { api } = await Convert.read(await fs.promises.readFile(file), name, engineSetup.port);
+    const draft = Guess.guess(api, path.basename(file, path.extname(file)));
+    const id = win.webContents.id;
+    if (!watched.has(win.webContents)) {
+      watched.add(win.webContents);
+      win.webContents.once('destroyed', () => drafts.delete(id));
+    }
+    const info = await runner.info(), foreign = Workflow.foreign(info, api, draft.outputs);
+    drafts.set(id, { draft, from: name, foreign });
+    return Guess.shown(draft, Workflow.missing(info, api), foreign);
+  });
+  // PNG Info: the texts of a picture the page may read (opened or dropped): Forge's infotext and Bloom's own job. A picture that
+  // is not a PNG has none here (Forge's JPEG and WebP keep theirs in EXIF, which Bloom does not read).
+  handle('comfy:pngInfo', (win, file) => {
+    const bytes = Buffer.from(readFile(String(file)));
+    const t = Png.isPng(bytes) ? Png.texts(bytes) : {};
+    return { png: Png.isPng(bytes), parameters: t.parameters || '', kajiba: t.kajiba || '' };
+  });
+  // Saves the draft with the page's choices in workflows/ of the settings folder, never over a file, and under a name no workflow
+  // has. Returns the name.
+  handle('comfy:saveWorkflow', (win, choices) => {
+    const held = drafts.get(win.webContents.id);
+    if (!held) throw new Error('No workflow is being loaded');
+    const c = choices && typeof choices === 'object' ? choices : {};
+    // Nodes that run code of their own are saved only when the page asked and was told to run them (security 1).
+    if (held.foreign.length && c.trust !== true) throw new Error('Tick Run these nodes to save a workflow with them');
+    const file = Guess.finish(held.draft, { ...c, from: held.from, when: new Date().toISOString().slice(0, 10) });
+    Workflow.read(JSON.stringify(file), file.name);
+    workflows = Workflow.readFolders(workflowDirs);
+    if (workflows.all.has(file.name)) throw new Error('Bloom has a workflow called ' + file.name + ' already');
+    const dir = path.join(settingsDir, 'workflows');
+    fs.mkdirSync(dir, { recursive: true });
+    const base = file.name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-').replace(/[. ]+$/, '') || 'workflow';
+    Files.writeNew(dir, base + '.json', JSON.stringify(file, null, 2));
+    drafts.delete(win.webContents.id);
+    return file.name;
+  });
+  // A job: { workflow, values, loras, styles, count }. Its id now, the rest as comfy:job events to this page.
+  handle('comfy:run', (win, request) => {
+    ready();
+    return runner.run(request && typeof request === 'object' ? request : {}, win.webContents);
+  });
+  // A page stops its own jobs and no other's.
+  handle('comfy:cancel', (win, id) => runner.cancel(Number(id), win.webContents));
+  return { engine, runner };
 }
 
 module.exports = { register };

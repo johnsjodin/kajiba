@@ -69,12 +69,19 @@
   // were applied on the way into another action.
   let statusPrefix = '';
 
-  // An error is told by a word as well as by colour.
+  // An error is told by a word as well as by colour. The line is Edit's: while Generate shows, the bar has Generate's own, and
+  // Edit's comes back with Edit (showStatus, from src/generate.js).
+  let editLine = { text: $('status').textContent, isError: false };
   function setStatus(text, isError) {
-    const line = statusPrefix + (isError ? 'Error: ' : '') + text;
+    editLine = { text: statusPrefix + (isError ? 'Error: ' : '') + text, isError: !!isError };
     statusPrefix = '';
-    setText('status', line);
-    $('status').classList.toggle('error', !!isError);
+    if (!generating()) showStatus();
+    // An error goes into Bloom's error log too (Help > Error log, shared/help-menu.js).
+    if (isError && window.KajibaErrorLog) window.KajibaErrorLog.report('Edit: ' + text);
+  }
+  function showStatus() {
+    setText('status', editLine.text);
+    $('status').classList.toggle('error', editLine.isError);
   }
 
   function setBusy(busy) {
@@ -3242,6 +3249,7 @@
   window.addEventListener('drop', async (ev) => {
     ev.preventDefault();
     wrap.classList.remove('dragover');
+    if (generating()) return;
     const files = Array.from(ev.dataTransfer.files);
     const sources = new Map();
     for (const file of files) sources.set(file, await droppedPath(file));
@@ -3249,6 +3257,7 @@
   });
 
   window.addEventListener('paste', (ev) => {
+    if (generating()) return;
     const files = Array.from((ev.clipboardData && ev.clipboardData.files) || []);
     if (!files.some((file) => Values.looksLikeImage(file.name, file.type))) return; // text goes where it was headed
     ev.preventDefault();
@@ -3390,7 +3399,7 @@
       $('btn-help').click();
       return;
     }
-    if (state.busy) return;
+    if (state.busy || generating()) return;
     // Escape in an open tool drop-down closes it, and nothing else: the
     // selection and what is shown stay (UX review, M1).
     const dropped = TOOL_MORE.map($).find((d) => d.open);
@@ -3473,7 +3482,7 @@
   // that a focused button is not also clicked. Otherwise Space belongs to the
   // control that has the focus (press a button, tick a box, open a list).
   function onSpace(ev) {
-    if (ev.code !== 'Space') return;
+    if (ev.code !== 'Space' || (generating() && !spaceDown)) return;
     const down = ev.type === 'keydown';
     if (!spaceDown && (!down || (onControl(ev) && !state.pointer))) return;
     if (!spaceDown && ev.target instanceof HTMLInputElement && ev.target.type === 'text' && !NumberBox.is(ev.target)) return;
@@ -3586,6 +3595,11 @@
     });
   }
 
+  // Whether Generate shows (src/generate.js): Edit's keys, drops and pastes then do nothing, since its picture is not seen.
+  function generating() {
+    return !!(document.body && document.body.dataset && document.body.dataset.mode === 'generate');
+  }
+
   window.ImageEditor = {
     state,
     buildLayerImages,
@@ -3598,6 +3612,7 @@
     addUrl: async (url, name) => addImages([await fileFromUrl(url, name)], true),
     buildImage,
     setColor,
+    showStatus,
     setTool,
     undo,
     redo,

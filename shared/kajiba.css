@@ -133,8 +133,29 @@ details.menu[open] > summary {
   font: inherit;
 }
 .kajiba-dialog .kajiba-project-list button { border-bottom: 0; } /* rows in a list */
+
+/* The error log (shared/help-menu.js): wide enough for a traceback, the text as it was written, a tab for each log. */
+.kajiba-error-log { width: min(900px, 90vw); }
+.kajiba-tabs { display: flex; margin-bottom: 8px; box-shadow: inset 0 -1px 0 var(--seam); }
+.kajiba-dialog .kajiba-tabs button { background: none; border-bottom: 0; }
+.kajiba-dialog .kajiba-tabs button[aria-selected="true"] { background: var(--panel-2); box-shadow: inset 0 -2px 0 var(--accent); }
+.kajiba-error-text {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px;
+  resize: vertical;
+  background: var(--field);
+  color: var(--text);
+  border: 0;
+  border-bottom: 1px solid var(--control-border);
+  font: 12px/1.45 Consolas, "Cascadia Mono", monospace;
+  white-space: pre;
+  overflow: auto;
+  cursor: text;
+}
 .kajiba-dialog input[type="text"] { padding: 0 8px; cursor: text; background: var(--field); border-bottom: 1px solid var(--control-border); }
 .kajiba-dialog button { cursor: pointer; }
-.kajiba-dialog button:hover:not(:disabled) { background: var(--hover); }
+.kajiba-dialog button:hover:not(:disabled):not(.primary) { background: var(--hover); } /* a primary keeps its colour (1.46:1 grey) */
 .kajiba-dialog button.primary { background: var(--accent); color: var(--accent-text); font-weight: 600; border-bottom-color: var(--accent); }
 .kajiba-dialog :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

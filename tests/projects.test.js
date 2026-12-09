@@ -50,6 +50,12 @@ test('list gives the projects newest first, with the editors that have a project
   Projects.create(root, 'Old');
   Projects.create(root, 'New');
   fs.mkdirSync(path.join(root, '.hidden'));
+  fs.mkdirSync(path.join(root, 'output', '2026-12-09'), { recursive: true }); // Bloom's generated pictures (main/output.js)
+  assert.throws(() => Projects.create(root, 'Output'), /where Bloom keeps its generated pictures/);
+  // Nor is it one by any other way to a project (codecheck 2026-12-09): saving, a folder, a file in it.
+  assert.throws(() => Projects.save(root, 'output', 'bloom', {}), /the folder of Bloom's pictures/);
+  assert.throws(() => Projects.editorDir(root, 'OUTPUT', 'cut'), /the folder of Bloom's pictures/);
+  assert.equal(fs.existsSync(path.join(root, 'output', 'image')), false);
   fs.writeFileSync(path.join(root, 'notes.txt'), '');
   Projects.save(root, 'New', 'bloom', {});
   Projects.save(root, 'New', 'cut', {});

@@ -1,0 +1,196 @@
+// Bloom's own prompt library (docs/bloom-generate.md, step 1d): styles.csv and wildcards/ in Kajiba's settings folder (bloom/),
+// copied once from Forge so that Bloom does not lean on Forge's files, and each LoRA's info (trigger words, preferred weight,
+// family) read from the .json beside the LoRA, where Forge and John's LoRA Info write it. No Electron; tests/library.test.js.
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const Prompt = require('../editors/bloom/src/prompt.js');
+const Families = require('./families.js');
+
+const DEFAULT_FORGE = 'C:\\AI\\ForgeNeo';
+const STYLES = 'styles.csv';
+const WILDCARDS = 'wildcards';
+const IMPORTED = 'imported.json';
+const HEADER = 'name,prompt,negative_prompt';
+const FORGE_WILDCARDS = path.join('extensions', 'sd-dynamic-prompts', 'wildcards');
+const PREVIEWS = ['.preview.png', '.preview.jpg', '.preview.jpeg', '.preview.webp', '.png', '.jpg', '.jpeg', '.webp'];
+const MAX_PREVIEW = 8 * 1024 * 1024;
+
+// A wildcard's name as the prompt writes it (__aio/colors__): folders with /, no .., no drive, nothing Windows refuses.
+const isWildcardName = (name) => typeof name === 'string' && /^[^<>:"|?*\\\x00-\x1f]+$/.test(name) && !name.split('/').some((p) => !p.trim() || p === '.' || p === '..');
+
+// options: dir (bloom/ in the settings folder), forge (Forge's folder, where the import comes from).
+function create(options) {
+  const dir = options.dir;
+  const stylesFile = path.join(dir, STYLES), wildcardsDir = path.join(dir, WILDCARDS);
+
+  // Copies Forge's styles.csv and its wildcard files (.txt) into bloom/, once: when bloom/ has neither and Forge has them. What
+  // came is written in imported.json. Returns { styles, wildcards } copied, or null when nothing was done.
+  // Each part comes over when bloom/ has none of it (styles made in Bloom are never replaced), copied beside its place and then moved
+  // there, so that a copy that stops half way leaves nothing half; imported.json is written last, and the next start brings what is
+  // still missing (codecheck 2026-12-09).
+  async function importForge() {
+    if (fs.existsSync(path.join(dir, IMPORTED))) return null;
+    const forge = options.forge;
+    if (!forge || !fs.existsSync(forge)) return null;
+    const csv = path.join(forge, 'styles.csv'), from = path.join(forge, FORGE_WILDCARDS);
+    const wantStyles = fs.existsSync(csv) && !fs.existsSync(stylesFile), wantWildcards = fs.existsSync(from) && !fs.existsSync(wildcardsDir);
+    if (!wantStyles && !wantWildcards && (fs.existsSync(stylesFile) || fs.existsSync(wildcardsDir))) return null;
+    await fs.promises.mkdir(dir, { recursive: true });
+    let styles = 0, wildcards = 0;
+    if (wantStyles) {
+      const part = stylesFile + '.importing';
+      await fs.promises.copyFile(csv, part);
+      await fs.promises.rename(part, stylesFile);
+      styles = Prompt.readStyles(fs.readFileSync(stylesFile, 'utf8')).length;
+    }
+    if (wantWildcards) {
+      const part = wildcardsDir + '.importing'; // one left by a copy that stopped is copied over again, the same files
+      await fs.promises.cp(from, part, {
+        recursive: true,
+        filter: (src) => {
+          const s = fs.statSync(src);
+          if (s.isDirectory()) return !path.basename(src).startsWith('__MACOSX');
+          if (path.extname(src).toLowerCase() !== '.txt' || path.basename(src).startsWith('._')) return false;
+          wildcards++;
+          return true;
+        },
+      });
+      await fs.promises.rename(part, wildcardsDir);
+    }
+    const record = { from: forge, when: new Date().toISOString(), styles, wildcards };
+    await fs.promises.writeFile(path.join(dir, IMPORTED), JSON.stringify(record, null, 2));
+    return record;
+  }
+
+  // The family of Forge's preset as it is now (config.json: forge_preset), or null: where Bloom starts before a workflow is chosen.
+  function forgeFamily() {
+    if (!options.forge) return null;
+    try {
+      return Families.ofPreset(JSON.parse(fs.readFileSync(path.join(options.forge, 'config.json'), 'utf8')).forge_preset);
+    } catch {
+      return null;
+    }
+  }
+
+  const styles = () => (fs.existsSync(stylesFile) ? Prompt.readStyles(fs.readFileSync(stylesFile, 'utf8')) : []);
+
+  // A style from a page, checked: a name on one line, and a prompt or a negative.
+  function checked(style) {
+    const s = style && typeof style === 'object' ? style : {};
+    const name = String(s.name || '').trim();
+    if (!name) throw new Error('A style needs a name');
+    if (/[\r\n]/.test(name)) throw new Error('A style\'s name is one line');
+    const prompt = String(s.prompt || ''), negative = String(s.negative || '');
+    if (!prompt.trim() && !negative.trim()) throw new Error('The style has no text: write a prompt or a negative first');
+    return { name, prompt, negative };
+  }
+
+  // All the styles written back in their order, through a new file put in place of the old (Bloom's own copy: a column Forge's
+  // file had besides these three is let go).
+  function writeStyles(list) {
+    fs.mkdirSync(dir, { recursive: true });
+    const next = stylesFile + '.new';
+    fs.writeFileSync(next, [HEADER].concat(list.map((s) => Prompt.csvRow([s.name, s.prompt, s.negative]))).join('\r\n') + '\r\n');
+    fs.renameSync(next, stylesFile);
+  }
+
+  // Edit styles: the style called `name` changed (renamed too), or taken out. Each returns the styles as they are now.
+  function changeStyle(name, style) {
+    const list = styles(), i = list.findIndex((s) => s.name === name);
+    if (i < 0) throw new Error('There is no style called ' + name);
+    const next = checked(style);
+    if (next.name !== name && list.some((s) => s.name === next.name)) throw new Error('There is already a style called ' + next.name);
+    list[i] = next;
+    writeStyles(list);
+    return styles();
+  }
+  function removeStyle(name) {
+    const list = styles();
+    if (!list.some((s) => s.name === name)) throw new Error('There is no style called ' + name);
+    writeStyles(list.filter((s) => s.name !== name));
+    return styles();
+  }
+
+  // A new style at the end of styles.csv. The name must be new; a prompt without {prompt} goes after the written one.
+  function addStyle(style) {
+    const { name, prompt, negative } = checked(style);
+    if (styles().some((s) => s.name === name)) throw new Error('There is already a style called ' + name);
+    fs.mkdirSync(dir, { recursive: true });
+    let text = fs.existsSync(stylesFile) ? fs.readFileSync(stylesFile, 'utf8') : HEADER + '\r\n';
+    if (!/\n$/.test(text)) text += '\r\n';
+    fs.writeFileSync(stylesFile, text + Prompt.csvRow([name, prompt, negative]) + '\r\n');
+    return styles();
+  }
+
+  // A wildcard's lines, or null when there is no such file.
+  function wildcard(name) {
+    if (!isWildcardName(name)) return null;
+    const file = path.join(wildcardsDir, ...name.split('/')) + '.txt';
+    if (path.relative(wildcardsDir, file).startsWith('..')) return null;
+    try {
+      return Prompt.wildcardLines(fs.readFileSync(file, 'utf8'));
+    } catch {
+      return null;
+    }
+  }
+
+  return { dir, importForge, forgeFamily, styles, addStyle, changeStyle, removeStyle, wildcard };
+}
+
+// The file beside a LoRA (`name` as ComfyUI lists it, maybe in a subfolder) in one of ComfyUI's LoRA folders, with `ending` for
+// its extension; null when there is none.
+function beside(dirs, name, endings) {
+  const rel = String(name).split(/[\\/]/);
+  if (rel.some((p) => !p || p === '..')) return null;
+  const stem = rel.join(path.sep).replace(/\.[^.\\/]+$/, '');
+  for (const d of dirs || []) {
+    if (!fs.existsSync(path.join(d, ...rel))) continue;
+    for (const ending of endings) {
+      const file = path.join(d, stem + ending);
+      if (fs.existsSync(file)) return file;
+    }
+  }
+  return null;
+}
+
+// What Bloom knows about a LoRA from its .json: { title, base, family, activation, negative, weight, notes }.
+function loraInfo(dirs, name) {
+  const file = beside(dirs, name, ['.json']);
+  let info = {};
+  if (file) {
+    try { info = JSON.parse(fs.readFileSync(file, 'utf8')) || {}; } catch { info = {}; }
+  }
+  const lookup = info.civitai_lookup || {};
+  const weight = Number(info['preferred weight']);
+  // Its page on Civitai, from the ids LoRA Info found there (only whole numbers make the address).
+  const civitai = Number.isInteger(lookup.model_id) && lookup.model_id > 0
+    ? 'https://civitai.com/models/' + lookup.model_id + (Number.isInteger(lookup.version_id) && lookup.version_id > 0 ? '?modelVersionId=' + lookup.version_id : '') : '';
+  return {
+    title: String(lookup.model_name || ''), base: String(lookup.base_model || ''), family: Families.ofLora(info),
+    activation: String(info['activation text'] || ''), negative: String(info['negative text'] || ''),
+    weight: Number.isFinite(weight) && weight !== 0 ? weight : 1, notes: String(info.notes || ''), civitai,
+  };
+}
+
+// When a LoRA's file came (its time on disk, in ms), for Newest first; 0 when it cannot be read.
+function addedAt(dirs, name) {
+  const file = beside(dirs, name, [path.extname(String(name))]);
+  try { return file ? fs.statSync(file).mtimeMs : 0; } catch { return 0; }
+}
+
+// The LoRAs ComfyUI lists, with their info, for a workflow of `family`: `fits` says whether a LoRA belongs with it.
+const loraList = (dirs, files, family) => (files || []).map((name) => {
+  const info = loraInfo(dirs, name);
+  return { name, stem: Prompt.stemOf(name), ...info, label: Families.label(info.family), fits: Families.matches(info.family, family), added: addedAt(dirs, name) };
+});
+
+// A LoRA's preview picture as a data URL, or null.
+function loraPicture(dirs, name) {
+  const file = beside(dirs, name, PREVIEWS);
+  if (!file || fs.statSync(file).size > MAX_PREVIEW) return null;
+  const ext = path.extname(file).slice(1).toLowerCase();
+  return 'data:image/' + (ext === 'jpg' ? 'jpeg' : ext) + ';base64,' + fs.readFileSync(file).toString('base64');
+}
+
+module.exports = { DEFAULT_FORGE, create, loraInfo, loraList, loraPicture, isWildcardName, STYLES, WILDCARDS, FORGE_WILDCARDS };

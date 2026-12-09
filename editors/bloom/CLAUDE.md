@@ -43,11 +43,26 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   öppnar en bild utan fildialog, också en data-URL; `addUrl(url)` lägger den som nytt lager;
   `buildImage(format, kvalitet)` ger filen utan spardialog; `working()` säger om en filterkörning
   pågår).
+- **Generate-läget** (Kajibas `docs/bloom-generate.md`, mockup D): `src/engine.js` (vad sidhuvudet säger om ComfyUI),
+  `src/gen-form.js` (rena regler: formuläret som jobb, storlekarna, framstegsraden) och `src/generate.js` (gränssnittet).
+  Sidan ber huvudprocessen om en workflow med namn och värden (`kajiba.comfy`), aldrig en graf. Läget står i
+  `body[data-mode]`; i Generate gör Edits tangenter, släpp och inklistringar ingenting (`generating()` i `app.js`), och
+  ett menykommando byter till Edit först. Kontroller som workflowen saknar döljs (`data-key`); filraderna och LoRA-raderna
+  byggs av sidan. Reglagen i Generate har klassen `fill` (eget spår och tumme i accentfärg, `--fill`; John, 2026-12-09).
+  `tests/generate.e2e.test.js` kör läget mot låtsas-ComfyUI:n.
+  `src/prompt.js` (`BloomPrompt`) är promptreglerna: styles, LoRA-taggar och triggerord, wildcards och varianter med körningens
+  seed, embeddings och Take from prompt (som Johns LoRA Picker). Huvudprocessen kräver samma fil (`main/runner.js`), så reglerna
+  finns på ett ställe. `src/gen-menus.js` är de två popup-fönstren (LoRA-listan och Styles), ett i taget, Escape och klick utanför
+  stänger. `src/png-info.js` (`BloomPngInfo`) läser Forges infotext som Forge (`parse_generation_parameters`) och säger vad varje del
+  blir i Bloom; en bild Bloom gjort bär sitt jobb (texten `kajiba`) och ger tillbaka mall, styles och LoRA-rader exakt. Forges namn på
+  samplers finns bara där (`main/output.js` tar dem). Load workflow, PNG Info, Pictures och Edit styles är `<dialog>` i `index.html`; medan en är öppen gör
+  Generates tangenter och släpp ingenting. Knappar i en `.kajiba-dialog` får `kajiba.css` kontrollhöjd: ett kort eller en
+  ordknapp skrivs `.kajiba-dialog .klass`. Id:t och klassen `gen-styles` är stilchipsens rad; Edit styles är `gen-es`.
 - **Laddordningen** (`index.html`, och `boot` i `tests/fake-dom.js` i samma ordning):
   `../../shared/keys.js`, `../../shared/session.js` och `../../shared/prints.js` (fingeravtryck,
   `KajibaPrints`) före `../../shared/project-ui.js`, `values.js` före `layers.js` och `batch.js` (de
   tar `Values` när de laddas), `filters.js` och `matte.js` före `work.js`, `project.js` efter
-  `batch.js`, `keys.js` före `app.js`. Färgerna kommer ur `shared/theme.css`, hjälpsidans stil ur
+  `batch.js`, `keys.js` före `app.js`; efter `app.js` `engine.js`, `prompt.js`, `png-info.js`, `gen-form.js`, `gen-menus.js`, `generate.js` (bara i sidan). Färgerna kommer ur `shared/theme.css`, hjälpsidans stil ur
   `shared/help.css`.
 
 ## Hur det hänger ihop

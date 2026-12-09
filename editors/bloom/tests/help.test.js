@@ -42,8 +42,8 @@ function visibleName(id) {
   // <label><input id> Name</label>: a tick box.
   const after = new RegExp('<label\\b[^>]*>\\s*<input\\b[^>]*\\bid="' + e + '"[^>]*>([^<]*)</label>').exec(page);
   if (after && text(after[1])) return text(after[1]);
-  // <label>Name <input id>, <label>Name <select id>, and a slider: <label>Name <span class="slider"><input id>.
-  const before = new RegExp('<label\\b[^>]*>([^<]*)(?:<span class="slider">)?<(?:input|select)\\b[^>]*\\bid="' + e + '"').exec(page);
+  // <label>Name <input id>, <label>Name <select id>, <label>Name <textarea id>, and a slider: <label>Name <span class="slider"><input id>.
+  const before = new RegExp('<label\\b[^>]*>([^<]*)(?:<span class="slider">)?<(?:input|select|textarea)\\b[^>]*\\bid="' + e + '"').exec(page);
   if (before && text(before[1])) return text(before[1]);
   // <label><span id="...">Name</span> <input id>: a name the app rewrites (Value, Percent, Pixels).
   const span = new RegExp('<label\\b[^>]*>\\s*<span\\b[^>]*>([^<]*)</span>\\s*<input\\b[^>]*\\bid="' + e + '"').exec(page);
@@ -175,9 +175,10 @@ test('the help has worked examples: several workflows, each with numbered steps'
   assert.ok(examples.length >= 40, 'examples found: ' + examples.length);
 });
 
-test('the page opens the help: a Help link last in the menu bar, F1 and Alt+H', () => {
-  assert.match(page, /<a\b[^>]*\bid="btn-help"[^>]*\bhref="help\.html"[^>]*\btarget="_blank"[^>]*><span class="ak">H<\/span>elp<\/a>\s*<\/nav>/);
-  assert.deepStrictEqual(BLOOM_KEYS.help.keys, ['F1', 'Alt+H']);
+test('the page opens the help: Help in the Help menu, last in the menu bar, and F1', () => {
+  assert.match(page, /<details class="menu"[^>]*id="menu-help"[^>]*>[\s\S]*<button id="btn-help"[^>]*>Help<\/button>[\s\S]*<\/details>\s*<\/nav>/);
+  assert.deepStrictEqual(BLOOM_KEYS.help.keys, ['F1']);
+  assert.deepStrictEqual(BLOOM_KEYS.menuHelp.keys, ['Alt+H']);
   assert.match(read('src/app.js'), /act === 'help'/);
   assert.match(help, /<button type="button" id="help-close"[^>]*>Close help<\/button>/, 'shared/help.js closes the window (the suite\'s test is in tests/shell.e2e.test.js)');
 });

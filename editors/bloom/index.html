@@ -139,11 +139,25 @@
         <button id="btn-batch-save" title="Do this to every picked file and save the results">Save the files</button>
       </div>
     </details>
-    <a id="btn-help" class="menu-link" data-access="h" href="help.html" target="_blank" rel="noopener" title="What every control does, with worked examples. Opens in a window of its own (F1 or Alt+H)"><span class="ak">H</span>elp</a>
+    <details class="menu" name="menu" id="menu-help" data-access="h">
+      <summary title="The help, and today's errors (Alt+H)"><span class="ak">H</span>elp</summary>
+      <div class="menu-panel">
+        <p class="group-label">Help</p>
+        <button id="btn-help" class="menu-item" data-key="F1" title="What every control does, with worked examples. Opens in a window of its own (F1)">Help</button>
+        <button id="btn-error-log" class="menu-item" title="Today's errors from ComfyUI and from Bloom, to read or copy">Error log</button>
+      </div>
+    </details>
   </nav>
   <span id="project-name" title="No project yet: Save project asks for one, Export asks where. Pick one on the start page or with Open project.">No project</span>
   <span id="file-name">No image loaded</span>
+  <span id="gen-file-name" hidden>No picture made yet</span>
   <div class="spacer"></div>
+  <span id="gen-engine" class="engine" hidden></span>
+  <button id="gen-engine-start" class="ic-text ic-arrow-clockwise" title="Start ComfyUI again; the boxes stay as they are" hidden>Start again</button>
+  <div id="mode-switch" role="group" aria-label="Mode">
+    <button id="mode-edit" class="ic-text ic-paint-brush" aria-pressed="true" title="Edit: paint, select, work in layers and filters">Edit</button>
+    <button id="mode-gen" class="ic-text ic-images" aria-pressed="false" title="Generate: make pictures from a prompt with ComfyUI">Generate</button>
+  </div>
 </header>
 
 <main>
@@ -177,6 +191,43 @@
         <button id="btn-peek" class="ic-text ic-square-split-horizontal" aria-pressed="false" title="Compare: the image without this layer; press again to bring it back (H)">Compare</button>
       </div>
     </div>
+  </aside>
+
+  <aside id="gen-settings" class="panel" aria-label="Generate settings" hidden>
+    <details class="fold" id="gen-size" open>
+      <summary class="ic-text ic-frame-corners" title="How big the picture is, in pixels">Size</summary>
+      <div class="group-body">
+        <div class="row">
+          <label title="The picture's width in pixels, 64 to 8192">Width <input id="gen-w" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="64" max="8192" step="64" value="1024" title="The picture's width in pixels, 64 to 8192"></label>
+          <button id="gen-swap" class="ic-only ic-swap" title="Swap the width and the height">Swap</button>
+          <label title="The picture's height in pixels, 64 to 8192">Height <input id="gen-h" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="64" max="8192" step="64" value="1024" title="The picture's height in pixels, 64 to 8192"></label>
+        </div>
+        <div class="row gen-ratios" role="group" aria-label="Shape">
+          <button id="gen-r-1-1" data-ratio="1:1" aria-pressed="false" title="Make it 1:1, with about as many pixels as now">1:1</button><button id="gen-r-4-3" data-ratio="4:3" aria-pressed="false" title="Make it 4:3, with about as many pixels as now">4:3</button><button id="gen-r-3-4" data-ratio="3:4" aria-pressed="false" title="Make it 3:4, with about as many pixels as now">3:4</button><button id="gen-r-16-9" data-ratio="16:9" aria-pressed="false" title="Make it 16:9, with about as many pixels as now">16:9</button><button id="gen-r-9-16" data-ratio="9:16" aria-pressed="false" title="Make it 9:16, with about as many pixels as now">9:16</button><button id="gen-r-3-2" data-ratio="3:2" aria-pressed="false" title="Make it 3:2, with about as many pixels as now">3:2</button><button id="gen-r-2-3" data-ratio="2:3" aria-pressed="false" title="Make it 2:3, with about as many pixels as now">2:3</button>
+        </div>
+        <button id="gen-size-image" title="The size of the picture open in Edit">Size of the picture in Edit</button>
+      </div>
+    </details>
+    <details class="fold" id="gen-sampling" open>
+      <summary class="ic-text ic-sliders-horizontal" title="How the picture is made: the sampler, the steps, how closely it follows the prompt, and the seed">Sampling</summary>
+      <div class="group-body">
+        <div class="row">
+          <label data-key="sampler" title="The sampler: how each step goes from noise towards the picture">Sampler <select id="gen-sampler" title="The sampler: how each step goes from noise towards the picture"></select></label>
+        </div>
+        <div class="row">
+          <label data-key="scheduler" title="The scheduler: how the noise falls over the steps">Scheduler <select id="gen-scheduler" title="The scheduler: how the noise falls over the steps"></select></label>
+        </div>
+        <div class="row">
+          <label data-key="steps" title="How many steps the sampler takes, 1 to 1000">Steps <input id="gen-steps" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="1000" step="1" value="8" title="How many steps the sampler takes, 1 to 1000"></label>
+          <label data-key="cfg" title="CFG: how closely the picture follows the prompt. At 1 the negative does nothing">CFG <input id="gen-cfg" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="100" step="0.5" value="1" title="CFG: how closely the picture follows the prompt. At 1 the negative does nothing"></label>
+        </div>
+        <div class="row" data-key="seed">
+          <label title="The seed: the same seed, settings and prompt make the same picture. -1 takes a new one">Seed <input id="gen-seed" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="-1" max="9007199254740991" step="1" value="-1" title="The seed: the same seed, settings and prompt make the same picture. -1 takes a new one"></label>
+          <button id="gen-seed-random" class="ic-only ic-dice-five" title="A new seed each time (-1)">New seed</button>
+          <button id="gen-seed-reuse" class="ic-only ic-arrow-square-in" title="The seed of the picture shown">Seed of the picture</button>
+        </div>
+      </div>
+    </details>
   </aside>
 
   <section id="stage" aria-label="Image and tools">
@@ -231,7 +282,17 @@
     </div>
     <div id="view-wrap">
       <canvas id="view" role="img" aria-label="No image loaded">The image being edited</canvas>
+      <img id="gen-view" alt="" hidden>
+      <div id="gen-progress-bar" hidden></div>
+      <div id="gen-hint" hidden>Write a prompt and press Generate (Ctrl+Enter). The pictures come here, and are saved in the output folder</div>
       <div id="drop-hint">Drop an image here, paste one with Ctrl+V, or use Open file in the File menu (Ctrl+O)</div>
+    </div>
+    <div id="gen-results" role="group" aria-label="Results" hidden>
+      <div id="gen-thumbs"></div>
+      <div class="gen-results-end">
+        <p id="gen-saved" class="note"></p>
+        <button id="gen-send" class="primary ic-text ic-arrow-line-right" disabled title="Open the picture shown in Edit, to paint, select and work in layers. With a picture open in Edit it comes as a new layer">Send to Edit</button>
+      </div>
     </div>
     <div id="viewbar">
       <button id="btn-zoom-fit" class="ic-only ic-frame-corners" title="Fit: the whole image (Ctrl+0)">Fit</button>
@@ -440,13 +501,171 @@
       </div>
     </details>
   </aside>
+  <aside id="gen-panel" class="panel" aria-label="Generate" hidden>
+    <div class="gen-top">
+      <div class="gen-workflow-row">
+        <label class="wide" title="The ComfyUI workflow Bloom runs. Each model family has its own, made from ComfyUI's template for it">Workflow <select id="gen-workflow" title="The ComfyUI workflow Bloom runs. Each model family has its own, made from ComfyUI's template for it"></select></label>
+        <button id="gen-png-info" class="ic-only ic-info" title="PNG Info: read the settings of a picture from Forge, ComfyUI or Bloom, and use them here. Dropping a picture on Generate does the same">PNG Info</button>
+        <button id="gen-workflow-load" class="ic-only ic-folder-open" title="Load workflow: make a workflow of your own from a ComfyUI workflow file (.json, or a .png from ComfyUI), and choose which of its fields Bloom shows">Load workflow</button>
+      </div>
+      <div id="gen-files" class="gen-files"></div>
+      <p id="gen-files-missing" class="gen-missing" hidden></p>
+      <div class="gen-text">
+        <div class="gen-text-head">
+          <label for="gen-prompt" title="What to make. (word:1.3) weighs a word, __name__ takes a line from a wildcard file, {a|b} one of the two, &lt;lora:name:0.8&gt; adds a LoRA">Prompt</label>
+          <div id="gen-styles" class="gen-styles" title="Styles add their text to the prompt when it is sent: {prompt} in a style is where yours goes">
+            <button id="gen-style-add" class="ic-text ic-plus" aria-haspopup="dialog" title="Choose styles: text they add to the prompt and the negative when it is sent">Style</button>
+            <button id="gen-style-more" aria-haspopup="dialog" title="The chosen styles that have no room here; opens the Styles menu" hidden>+N</button>
+          </div>
+        </div>
+        <textarea id="gen-prompt" rows="12" spellcheck="false" title="What to make"></textarea>
+        <div id="gen-prompt-split" class="gen-split" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="Prompt height" aria-controls="gen-prompt" title="Drag, or press Up and Down, to make the prompt taller or lower; the LoRAs below follow"></div>
+      </div>
+      <div class="gen-text" id="gen-negative-box">
+        <label for="gen-negative" title="What not to make. At CFG 1 it does nothing, and is greyed">Negative</label>
+        <textarea id="gen-negative" rows="2" spellcheck="false" title="What not to make. At CFG 1 it does nothing, and is greyed"></textarea>
+        <div id="gen-negative-split" class="gen-split" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="Negative height" aria-controls="gen-negative" title="Drag, or press Up and Down, to make the negative taller or lower; the LoRAs below follow"></div>
+      </div>
+    </div>
+    <div class="fold-head gen-loras-head" id="gen-loras-head">
+      <p class="fold-title ic-text ic-stack" title="LoRAs: small models that change the main one. Each row is a LoRA and its weight">LoRAs</p>
+      <div class="row">
+        <button id="gen-lora-take" class="ic-text ic-arrow-line-down" title="Take from prompt: moves the prompt's &lt;lora:name:weight&gt; tags into rows, with their weights, and the LoRA's trigger words with them (they are added again when generating). A LoRA that is not on this computer stays in the prompt">Take from prompt</button>
+        <button id="gen-lora-add" class="ic-text ic-plus" title="Add LoRA: a new row, with the list of your LoRAs open">Add LoRA</button>
+      </div>
+    </div>
+    <ul id="gen-loras" aria-label="LoRAs"></ul>
+    <div class="gen-go">
+      <button id="gen-run" class="primary ic-text ic-sparkle" title="Generate with the workflow (Ctrl+Enter)">Generate</button>
+      <label id="gen-count-box" title="How many times to run, one after another, each with the next seed">Count <input id="gen-count" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="100" step="1" value="1" title="How many times to run, one after another, each with the next seed"></label>
+      <label id="gen-batch-box" data-key="batch" title="How many pictures one run makes at once, side by side on the graphics card">Batch <input id="gen-batch" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="16" step="1" value="1" title="How many pictures one run makes at once, side by side on the graphics card"></label>
+      <p id="gen-progress" class="note" role="status" hidden></p>
+    </div>
+  </aside>
 </main>
+<div id="gen-lora-menu" class="gen-pop gen-lora-menu" role="dialog" aria-label="Choose a LoRA" hidden>
+  <label for="gen-lora-search" class="visually-hidden">Search LoRAs</label>
+  <input id="gen-lora-search" type="text" class="gen-search" placeholder="Search names and trigger words" autocomplete="off" spellcheck="false" title="Finds LoRAs by file name, Civitai name or trigger words. Down goes into the list, Enter takes the first">
+  <div id="gen-lora-list" class="gen-lora-list" role="listbox" aria-label="LoRAs"></div>
+  <div class="gen-pop-foot">
+    <label class="check" title="List every LoRA, not only those for the workflow's family. Those of another family come last, dimmed: they do little or nothing here. A LoRA whose family is not known is always listed"><input type="checkbox" id="gen-lora-all">Show all</label>
+    <button id="gen-lora-pictures" class="ic-text ic-image" title="The LoRAs as pictures, with their trigger words, base and Civitai page, to choose from">Pictures</button>
+    <span id="gen-lora-count" class="note"></span>
+  </div>
+</div>
+<div id="gen-style-menu" class="gen-pop gen-style-menu" role="dialog" aria-label="Styles" hidden>
+  <label for="gen-style-search" class="visually-hidden">Search styles</label>
+  <input id="gen-style-search" type="text" class="gen-search" placeholder="Search styles" autocomplete="off" spellcheck="false" title="Finds styles by name and text">
+  <div id="gen-style-list" class="gen-style-list" aria-label="Styles"></div>
+  <div id="gen-style-preview" class="gen-style-preview" title="What the style adds: {prompt} is where your prompt goes; without it the style comes after">
+    <p id="gen-style-shown" class="gen-style-name"></p>
+    <p id="gen-style-text" class="gen-style-text"></p>
+    <p id="gen-style-neg" class="gen-style-text muted"></p>
+  </div>
+  <div class="gen-pop-foot">
+    <label for="gen-style-name" title="The name of a new style">Name</label>
+    <input id="gen-style-name" type="text" autocomplete="off" spellcheck="false" title="The name of a new style">
+    <button id="gen-style-new" class="ic-text ic-plus" title="A new style from the prompt and the negative as they are now, under the name beside. Bloom keeps its styles in its own styles.csv, imported from Forge">New from prompt</button>
+    <button id="gen-style-edit" class="ic-text ic-sliders-horizontal" title="Rename, change or delete Bloom's styles">Edit styles</button>
+  </div>
+</div>
+
+<dialog id="gen-es" class="kajiba-dialog gen-es" aria-labelledby="gen-es-title">
+  <h2 id="gen-es-title">Edit styles</h2>
+  <div class="gen-es-body">
+    <div class="gen-es-side">
+      <label for="gen-es-search" class="visually-hidden">Search styles</label>
+      <input id="gen-es-search" type="text" class="gen-search" placeholder="Search styles" autocomplete="off" spellcheck="false" title="Finds styles by name and text">
+      <div id="gen-es-list" class="gen-es-list" role="listbox" aria-label="Styles"></div>
+    </div>
+    <div class="gen-es-form">
+      <label title="The style's name: a new name renames it">Name <input id="gen-es-name" type="text" autocomplete="off" spellcheck="false" title="The style's name: a new name renames it"></label>
+      <label title="What the style puts in the prompt: {prompt} is where your prompt goes; without it the style comes after">Prompt <textarea id="gen-es-prompt" rows="7" spellcheck="false" title="What the style puts in the prompt: {prompt} is where your prompt goes; without it the style comes after"></textarea></label>
+      <label title="What the style puts in the negative, after yours">Negative <textarea id="gen-es-negative" rows="4" spellcheck="false" title="What the style puts in the negative, after yours"></textarea></label>
+    </div>
+  </div>
+  <p id="gen-es-status" class="kajiba-dialog-status" role="status"></p>
+  <div class="kajiba-dialog-buttons">
+    <button id="gen-es-delete" class="ic-text ic-trash" title="Take the style out of Bloom's styles.csv">Delete</button>
+    <button id="gen-es-close" title="Close; with a change not saved, press it twice">Close</button>
+    <button id="gen-es-save" class="primary ic-text ic-floppy-disk" title="Save the style's name and text in Bloom's styles.csv">Save</button>
+  </div>
+</dialog>
+
+<dialog id="gen-load" class="kajiba-dialog gen-load" aria-labelledby="gen-load-title">
+  <h2 id="gen-load-title">Load workflow</h2>
+  <p id="gen-load-missing" class="gen-missing" hidden></p>
+  <div id="gen-load-foreign" class="gen-foreign" hidden>
+    <p class="gen-missing">Not only ComfyUI's own nodes: these run as code on this computer each time the workflow generates, and can read and write files. Save it only from a source you trust</p>
+    <ul id="gen-load-foreign-list"></ul>
+    <label class="check" title="Save the workflow with these nodes: they run each time it generates"><input type="checkbox" id="gen-load-trust" title="Save the workflow with these nodes: they run each time it generates">Run these nodes</label>
+  </div>
+  <div class="gen-load-top">
+    <label class="wide" title="The name Bloom lists the workflow under">Name <input id="gen-load-name" type="text" autocomplete="off" spellcheck="false" maxlength="80" title="The name Bloom lists the workflow under"></label>
+    <label class="wide" title="The model family: the workflow is listed under it, and the LoRA list shows that family's LoRAs first">Family <select id="gen-load-family" title="The model family: the workflow is listed under it, and the LoRA list shows that family's LoRAs first"></select></label>
+  </div>
+  <p class="kajiba-dialog-label">Which field of the workflow each of Bloom's controls sets. Bloom guessed; a control set to Not shown is not shown, and the field keeps the workflow's value</p>
+  <div id="gen-load-fields" class="gen-load-fields"></div>
+  <label class="check" id="gen-load-loras-box" title="LoRA rows: Bloom adds a LoRA loader per row after the model"><input type="checkbox" id="gen-load-loras" checked>LoRA rows</label>
+  <p id="gen-load-status" class="kajiba-dialog-status" role="status"></p>
+  <div class="kajiba-dialog-buttons">
+    <button id="gen-load-cancel" title="Close without saving the workflow">Cancel</button>
+    <button id="gen-load-save" class="primary" title="Save the workflow in Kajiba's settings folder and choose it">Save</button>
+  </div>
+</dialog>
+
+<dialog id="gen-pics" class="kajiba-dialog gen-pics" aria-labelledby="gen-pics-title">
+  <h2 id="gen-pics-title">Add LoRA</h2>
+  <div class="gen-pics-top">
+    <label class="wide" title="Finds LoRAs by file name, Civitai name or trigger words">Search <input id="gen-pics-search" type="text" autocomplete="off" spellcheck="false" title="Finds LoRAs by file name, Civitai name or trigger words"></label>
+    <label class="wide" title="The order of the pictures: by name, the newest files first, or those picked most often in Bloom first">Sort <select id="gen-pics-sort" title="The order of the pictures: by name, the newest files first, or those picked most often in Bloom first"><option value="name">Name</option><option value="newest">Newest</option><option value="used">Most used</option></select></label>
+    <label class="check" title="Show every LoRA, not only those for the workflow's family; the others come last, dimmed"><input type="checkbox" id="gen-pics-all">Show all</label>
+    <span id="gen-pics-count" class="note"></span>
+  </div>
+  <div class="gen-pics-body">
+    <div id="gen-pics-grid" class="gen-pics-grid" role="listbox" aria-label="LoRAs"></div>
+    <div id="gen-pics-detail" class="gen-pics-detail">
+      <img id="gen-pics-big" alt="">
+      <p id="gen-pics-name" class="gen-pics-name"></p>
+      <p id="gen-pics-file" class="note"></p>
+      <p id="gen-pics-base" class="note"></p>
+      <div id="gen-pics-words" class="gen-pics-words" title="Its trigger words: a click puts one in the prompt. Bloom adds them all when generating anyway"></div>
+      <button id="gen-pics-words-add" class="ic-text ic-plus" title="Put all its trigger words at the end of the prompt (those it has not got)">Add the words to the prompt</button>
+      <label title="The LoRA's weight in the new row, -100 to 100">Weight <input id="gen-pics-weight" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="-100" max="100" step="0.1" value="1" title="The LoRA's weight in the new row, -100 to 100"></label>
+      <div class="gen-pics-actions">
+        <button id="gen-pics-civitai" class="ic-text ic-export" title="Open the LoRA's page on Civitai in your browser">Civitai</button>
+        <button id="gen-pics-add" class="primary ic-text ic-plus" title="Put the LoRA in the row, with this weight">Add</button>
+      </div>
+    </div>
+  </div>
+  <p id="gen-pics-status" class="kajiba-dialog-status" role="status"></p>
+  <div class="kajiba-dialog-buttons">
+    <button id="gen-pics-close" title="Close without adding">Close</button>
+  </div>
+</dialog>
+
+<dialog id="gen-png" class="kajiba-dialog gen-png" aria-labelledby="gen-png-title">
+  <h2 id="gen-png-title">PNG Info</h2>
+  <p id="gen-png-name" class="kajiba-dialog-label"></p>
+  <table class="gen-png-table">
+    <thead><tr><th></th><th>In the picture</th><th>In Bloom</th></tr></thead>
+    <tbody id="gen-png-rows"></tbody>
+  </table>
+  <p id="gen-png-status" class="kajiba-dialog-status" role="status"></p>
+  <div class="kajiba-dialog-buttons">
+    <button id="gen-png-image" title="Open the picture in Edit, without its settings">Just the image</button>
+    <button id="gen-png-cancel" title="Close, and take nothing">Cancel</button>
+    <button id="gen-png-prompt" title="Take only the prompt, the negative, the styles and the LoRAs, into the workflow chosen now">Prompt only</button>
+    <button id="gen-png-use" class="primary" title="Take the ticked settings, in the workflow shown">Use settings</button>
+  </div>
+</dialog>
 
 <footer id="status" role="status">Ready</footer>
 
 <script src="../../shared/keys.js"></script>
 <script src="../../shared/number-box.js"></script>
 <script src="../../shared/menubar.js"></script>
+<script src="../../shared/help-menu.js"></script>
 <script src="../../shared/session.js"></script>
 <script src="../../shared/prints.js"></script>
 <script src="../../shared/project-ui.js"></script>
@@ -465,5 +684,11 @@
 <script src="src/project.js"></script>
 <script src="src/keys.js"></script>
 <script src="src/app.js"></script>
+<script src="src/engine.js"></script>
+<script src="src/prompt.js"></script>
+<script src="src/png-info.js"></script>
+<script src="src/gen-form.js"></script>
+<script src="src/gen-menus.js"></script>
+<script src="src/generate.js"></script>
 </body>
 </html>

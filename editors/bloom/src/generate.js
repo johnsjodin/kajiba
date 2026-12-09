@@ -1,0 +1,1334 @@
+// Bloom's Generate mode, with ComfyUI as its engine (Kajiba's docs/bloom-generate.md, mockup D): no layers and no painting tools;
+// the settings on the left, the workflow, its files, the prompt, the LoRAs and Generate on the right, the picture on the stage and
+// the results under it, with Send to Edit. The page asks the main process for a workflow by name with values (window.kajiba.comfy);
+// the rules of the form are src/gen-form.js, the prompt's src/prompt.js, the pop-ups src/gen-menus.js. Edit's own keys and drops do nothing while Generate shows (app.js asks body's
+// data-mode).
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const comfy = window.kajiba && window.kajiba.comfy;
+  const Form = window.BloomGenForm, Prompt = window.BloomPrompt, Menus = window.BloomGenMenus, Info = window.BloomPngInfo;
+  if (!$('gen-panel') || !comfy || !Form || !Prompt || !Menus || !Info) return;
+
+  const STORE = 'bloom-generate'; // what the form held, per workflow, so that it is there the next time
+  const MODE = 'bloom-mode';
+  const MAX_THUMBS = 12; // what the row under the picture has room for in John's window
+  const LORA_MIN_ROOM = 62; // the LoRA list keeps room for one row when a box is dragged taller
+
+  const stored = (() => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch { return {}; } })();
+  stored.byWorkflow = stored.byWorkflow || {};
+  const keep = () => { try { localStorage.setItem(STORE, JSON.stringify(stored)); } catch { /* full or off: the form is not kept */ } };
+
+  let engine = null;       // ComfyUI's state, as the main process sends it
+  let workflows = [];      // the workflows, described (main/workflow.js describe)
+  let current = null;      // the one chosen
+  let lists = null;        // what ComfyUI offers for its lists, once it is ready
+  let loraEntries = [];    // its LoRAs with their info, for the workflow (main/library.js loraList)
+  let styles = [];         // Bloom's styles (main/library.js)
+  let chosenStyles = [];   // the names of the styles the prompt has
+  let missing = [];        // the chosen files ComfyUI has not got
+  let job = null;          // the job running: { id, runs, cancelling }
+  let lastDone = 0;        // the highest job id that has ended: a late event of an ended job is let go
+  let waiting = false;     // Generate was pressed while ComfyUI started
+  const results = [];      // the pictures made, newest last: { file, seed, picture, width, height }
+  let shown = null;        // the result on the stage
+
+  const ready = () => !!engine && engine.state === 'ready';
+  // Generate's messages in the status line at the bottom, as Edit's (uicheck 2026-12-09, M8: they stood under the LoRA list, and the
+  // line said Edit's). Each mode keeps its own line; the bar shows the one of the mode shown (Edit's is app.js's showStatus).
+  let line = { text: '', error: false };
+  const showLine = () => {
+    $('status').textContent = line.text;
+    $('status').classList.toggle('error', line.error);
+  };
+  const say = (text, error) => {
+    line = { text: text || '', error: !!(text && error) };
+    if (document.body.dataset.mode === 'generate') showLine();
+    // An error goes into Bloom's error log too (Help > Error log, shared/help-menu.js); ComfyUI's own words are in its tab.
+    if (line.error && window.KajibaErrorLog) window.KajibaErrorLog.report('Generate: ' + line.text);
+  };
+
+  // --- The engine, in the header ---------------------------------------------------------------------------------------------
+
+  const chip = $('gen-engine');
+  function showEngine(state) {
+    engine = state;
+    const said = BloomEngine.describe(state);
+    chip.hidden = !said;
+    if (said) {
+      chip.textContent = said.text;
+      chip.title = said.title;
+      chip.className = 'engine ' + said.look;
+    }
+    // Start again shows only after ComfyUI stopped; pressed from the keyboard, the focus goes on to Generate once it is gone.
+    const again = $('gen-engine-start');
+    const had = document.activeElement === again;
+    again.hidden = !(said && said.again);
+    if (!ready()) {
+      lists = null;
+      listing = null; // a load from before ComfyUI stopped is not waited for
+    }
+    // ComfyUI that stopped or was not found will not start by itself: the wait ends (the header says why).
+    if (waiting && !ready() && state.state !== 'starting') waiting = false;
+    if (ready() && current && !lists) loadLists();
+    renderGo();
+    if (had && again.hidden) $('gen-run').focus(); // after renderGo, which lets Generate be pressed while it starts
+  }
+
+  // --- The mode -------------------------------------------------------------------------------------------------------------
+
+  function setMode(mode) {
+    const gen = mode === 'generate';
+    document.body.dataset.mode = mode;
+    for (const id of ['gen-settings', 'gen-panel', 'gen-results', 'gen-file-name']) $(id).hidden = !gen;
+    $('mode-edit').setAttribute('aria-pressed', String(!gen));
+    $('mode-gen').setAttribute('aria-pressed', String(gen));
+    try { localStorage.setItem(MODE, mode); } catch { /* not kept */ }
+    if (gen) showLine();
+    else window.ImageEditor.showStatus();
+    renderStage();
+    renderSize();
+  }
+  $('mode-edit').addEventListener('click', () => setMode('edit'));
+  $('mode-gen').addEventListener('click', () => setMode('generate'));
+  // The menus are Edit's: a command in one, chosen from Generate, is done in Edit, where it shows. Help's belong to both modes.
+  $('menus').addEventListener('click', (ev) => {
+    if (document.body.dataset.mode === 'generate' && ev.target.closest('.menu-item') && !ev.target.closest('#menu-help')) setMode('edit');
+  }, true);
+
+  // --- The workflows and their files ----------------------------------------------------------------------------------------
+
+  // A list's options: the names, shown without folder and extension; a value ComfyUI has not got is there too, marked.
+  function fillSelect(select, names, value, gone) {
+    select.textContent = '';
+    const all = names && names.length ? names.slice() : [];
+    if (value && !all.includes(value)) all.unshift(value);
+    if (select.dataset.builtin) select.append(new Option(Form.IN_CHECKPOINT, '')); // the checkpoint's own VAE (L12), first
+    for (const name of all) {
+      const o = document.createElement('option');
+      o.value = name;
+      o.textContent = Form.fileName(name, gone && name === value && names && !names.includes(value));
+      select.append(o);
+    }
+    select.value = value || '';
+  }
+
+  async function loadWorkflows() {
+    const got = await comfy.workflows();
+    workflows = got.workflows;
+    const select = $('gen-workflow');
+    select.textContent = '';
+    for (const g of Form.groups(workflows)) {
+      const group = document.createElement('optgroup');
+      group.label = g.label;
+      for (const d of g.workflows) {
+        const o = document.createElement('option');
+        o.value = o.textContent = d.name;
+        group.append(o);
+      }
+      select.append(group);
+    }
+    const name = workflows.some((d) => d.name === stored.workflow) ? stored.workflow : got.start || (workflows[0] && workflows[0].name);
+    if (name) choose(name);
+    if (got.broken.length) say('Not read: ' + got.broken.join('; '), true);
+  }
+
+  // The values a workflow starts with: the ones last used with it, or its own.
+  function valuesOf(d) {
+    const own = { ...d.values, seed: -1, batch: 1 };
+    const last = stored.byWorkflow[d.name];
+    return last ? { values: { ...own, ...last.values }, loras: last.loras || [], styles: last.styles || [] } : { values: own, loras: [], styles: [] };
+  }
+
+  function choose(name) {
+    current = workflows.find((d) => d.name === name) || null;
+    lists = null;
+    missing = [];
+    held.width = held.height = null; // another workflow's sizes are not this one's (L17)
+    if (!current) return renderGo();
+    $('gen-workflow').value = current.name;
+    stored.workflow = current.name;
+    const { values, loras, styles: named } = valuesOf(current);
+    chosenStyles = named.slice();
+    loraEntries = [];
+    for (const el of document.querySelectorAll('#gen-settings [data-key], .gen-go [data-key]')) el.hidden = !(el.dataset.key in current.values);
+    $('gen-negative-box').hidden = !('negative' in current.values);
+    $('gen-loras-head').hidden = $('gen-loras').hidden = !current.loras;
+    const set = (id, v) => { if (v !== undefined) $(id).value = String(v); };
+    set('gen-prompt', values.prompt); set('gen-negative', values.negative); set('gen-w', values.width); set('gen-h', values.height);
+    set('gen-steps', values.steps); set('gen-cfg', values.cfg); set('gen-seed', values.seed); set('gen-batch', values.batch);
+    if (stored.count) $('gen-count').value = String(stored.count);
+    fillSelect($('gen-sampler'), null, values.sampler);
+    fillSelect($('gen-scheduler'), null, values.scheduler);
+    buildFiles(values);
+    $('gen-loras').textContent = '';
+    for (const row of loras) addLora(row);
+    renderStyleChips();
+    renderSize();
+    renderNegative();
+    keep();
+    if (ready()) loadLists();
+    renderGo();
+  }
+  $('gen-workflow').addEventListener('change', () => { remember(); choose($('gen-workflow').value); });
+
+  // --- Load workflow: a ComfyUI workflow file made one of Bloom's, with the fields John chooses ------------------------------------
+
+  const loadBox = $('gen-load');
+  let loading = false;
+  async function loadWorkflow() {
+    if (loading) return;
+    if (!ready()) return say('Load workflow waits for ComfyUI to start', true);
+    loading = true;
+    say('');
+    try {
+      const draft = await comfy.loadWorkflow();
+      if (draft) showDraft(draft);
+    } catch (err) {
+      say(String(err.message), true);
+    } finally {
+      loading = false;
+    }
+  }
+  $('gen-workflow-load').addEventListener('click', loadWorkflow);
+
+  function showDraft(draft) {
+    $('gen-load-name').value = draft.name;
+    const family = $('gen-load-family');
+    family.textContent = '';
+    for (const f of [{ id: '', label: 'Other' }].concat(draft.families)) {
+      const o = document.createElement('option');
+      o.value = f.id;
+      o.textContent = f.label;
+      family.append(o);
+    }
+    family.value = draft.family;
+    const lack = draft.missing.nodes.map((n) => 'the node ' + n).concat(draft.missing.values);
+    $('gen-load-missing').textContent = lack.length ? 'ComfyUI has not got ' + lack.join(', ') + '. Bloom saves the workflow all the same; it runs once they are there' : '';
+    $('gen-load-missing').hidden = !lack.length;
+    // Nodes that do more than ComfyUI's own picture making are named, and Save waits for Run these nodes (security 1; John: "Ja,
+    // visa och fråga").
+    foreign = draft.foreign.length;
+    const list = $('gen-load-foreign-list');
+    list.textContent = '';
+    for (const n of draft.foreign) {
+      const li = document.createElement('li');
+      li.textContent = Form.foreignLine(n);
+      list.append(li);
+    }
+    $('gen-load-foreign').hidden = !foreign;
+    $('gen-load-trust').checked = false;
+    renderSave();
+    const fields = $('gen-load-fields');
+    fields.textContent = '';
+    for (const row of Form.loadRows(draft.fields)) {
+      const label = document.createElement('span');
+      label.className = 'gen-load-label';
+      label.textContent = row.label;
+      const cell = document.createElement('div');
+      cell.className = 'gen-load-cell';
+      cell.dataset.key = row.key;
+      if (row.many) {
+        for (const o of row.options) {
+          const check = document.createElement('label');
+          check.className = 'check';
+          check.title = 'Bloom shows a list of text encoders for this field';
+          const input = document.createElement('input');
+          input.type = 'checkbox';
+          input.value = String(o.index);
+          input.checked = row.chosen.includes(o.index);
+          check.append(input, o.text);
+          cell.append(check);
+        }
+      } else {
+        const select = document.createElement('select');
+        select.title = 'The field of the workflow that Bloom\'s ' + row.label + ' sets';
+        for (const o of [{ index: -1, text: 'Not shown' }].concat(row.options)) {
+          const option = document.createElement('option');
+          option.value = String(o.index);
+          option.textContent = o.text;
+          select.append(option);
+        }
+        select.value = String(row.chosen);
+        cell.append(select);
+      }
+      fields.append(label, cell);
+    }
+    $('gen-load-loras').checked = draft.loras;
+    $('gen-load-loras-box').hidden = !draft.loras;
+    $('gen-load-status').textContent = '';
+    loadBox.showModal();
+    $('gen-load-name').select();
+  }
+
+  let foreign = 0; // how many nodes of the draft run more than ComfyUI's own
+  const untrusted = () => foreign > 0 && !$('gen-load-trust').checked;
+  function renderSave() {
+    $('gen-load-save').disabled = saving || untrusted();
+    $('gen-load-save').title = untrusted() ? 'Tick Run these nodes first: the workflow has nodes that are not only ComfyUI\'s own'
+      : 'Save the workflow in Kajiba\'s settings folder and choose it';
+  }
+  $('gen-load-trust').addEventListener('change', renderSave);
+
+  function draftChoices() {
+    const choices = { name: $('gen-load-name').value, family: $('gen-load-family').value, loras: $('gen-load-loras').checked, trust: $('gen-load-trust').checked };
+    for (const cell of $('gen-load-fields').querySelectorAll('.gen-load-cell')) {
+      const select = cell.querySelector('select');
+      choices[cell.dataset.key] = select ? Number(select.value) : [...cell.querySelectorAll('input:checked')].map((i) => Number(i.value));
+    }
+    return choices;
+  }
+
+  let saving = false;
+  async function saveDraft() {
+    if (saving) return;
+    if (untrusted()) {
+      $('gen-load-status').textContent = 'Tick Run these nodes to save a workflow with them';
+      return;
+    }
+    saving = true;
+    renderSave();
+    try {
+      const name = await comfy.saveWorkflow(draftChoices());
+      remember();
+      stored.workflow = name;
+      await loadWorkflows();
+      loadBox.close();
+      say('Saved ' + name + '. It is in the list of workflows, under its family');
+    } catch (err) {
+      $('gen-load-status').textContent = String(err.message);
+    } finally {
+      saving = false;
+      renderSave();
+    }
+  }
+  $('gen-load-save').addEventListener('click', saveDraft);
+  $('gen-load-cancel').addEventListener('click', () => loadBox.close());
+  $('gen-load-name').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); saveDraft(); } });
+
+  // --- PNG Info: a picture's settings, part by part, into Bloom (src/png-info.js) ------------------------------------------------
+
+  const pngBox = $('gen-png');
+  let png = null; // { name, picture (a URL), plan, lists }
+  async function pngInfo(path, name, picture) {
+    try {
+      const texts = await comfy.pngInfo(path);
+      if (!texts.png) throw new Error('PNG Info reads PNG pictures, and ' + name + ' is not one');
+      // What ComfyUI offers for each workflow, so that a model finds its workflow (none until ComfyUI is ready).
+      const lists = {};
+      // ComfyUI is asked once: the first workflow's lists are fresh, the others read the same answer (optimize 1).
+      if (ready()) for (const [i, w] of workflows.entries()) lists[w.name] = await comfy.lists(w.name, i === 0).catch(() => null);
+      remember();
+      const plan = Info.plan(texts, { current: current ? current.name : '', workflows, lists });
+      if (png) URL.revokeObjectURL(png.picture);
+      png = { name, picture, plan, lists };
+      $('gen-png-name').textContent = name + (plan.error ? '' : '. Workflow: ' + plan.target);
+      const body = $('gen-png-rows');
+      body.textContent = '';
+      for (const r of plan.rows || []) {
+        const tr = document.createElement('tr');
+        const tick = document.createElement('td');
+        if (r.set) {
+          const box = document.createElement('input');
+          box.type = 'checkbox';
+          box.checked = r.on;
+          box.title = 'Take this into Bloom';
+          box.setAttribute('aria-label', 'Take ' + r.part);
+          box.addEventListener('change', () => { r.on = box.checked; });
+          tick.append(box);
+        }
+        const part = document.createElement('td');
+        const b = document.createElement('b');
+        b.textContent = r.part;
+        const v = document.createElement('span');
+        v.className = 'gen-png-value';
+        v.textContent = r.value;
+        v.title = r.value;
+        part.append(b, ' ', v);
+        const becomes = document.createElement('td');
+        becomes.textContent = r.becomes;
+        becomes.classList.toggle('muted', !r.set);
+        tr.append(tick, part, becomes);
+        body.append(tr);
+      }
+      $('gen-png-status').textContent = plan.error || '';
+      $('gen-png-use').disabled = $('gen-png-prompt').disabled = !!plan.error;
+      pngBox.showModal();
+      (plan.error ? $('gen-png-image') : $('gen-png-use')).focus();
+    } catch (err) {
+      say(String(err.message), true);
+    }
+  }
+  $('gen-png-info').addEventListener('click', async () => {
+    let picked;
+    try {
+      picked = await window.kajiba.files.open({ title: 'PNG Info: a picture with its settings', filters: [{ name: 'PNG pictures', extensions: ['png'] }] });
+    } catch (err) {
+      return say(String(err.message), true);
+    }
+    const f = picked && picked[0];
+    if (f) pngInfo(f.path, f.name, URL.createObjectURL(new Blob([f.data], { type: 'image/png' })));
+  });
+  // A picture dropped on Generate is read the same way (Edit opens it instead: app.js).
+  window.addEventListener('drop', async (ev) => {
+    if (document.body.dataset.mode !== 'generate' || pngBox.open || loadBox.open || picsBox.open || stylesBox.open) return;
+    const file = Array.from((ev.dataTransfer && ev.dataTransfer.files) || [])[0];
+    if (!file) return;
+    const path = await window.kajiba.files.dropped(file);
+    if (path) pngInfo(path, file.name, URL.createObjectURL(file));
+  });
+
+  // The ticked settings (or only the prompt's) into the workflow they go to, through what the form keeps for it; a Forge
+  // prompt's LoRA tags become rows as Take from prompt makes them.
+  async function usePng(only) {
+    const target = only || !png.plan.target ? (current && current.name) : png.plan.target;
+    const d = workflows.find((w) => w.name === target);
+    if (!d) return;
+    const got = Info.picked(png.plan.rows, only);
+    const base = valuesOf(d);
+    const values = { ...base.values, ...got.values };
+    let loras = got.loras || base.loras;
+    let note = '';
+    const known = png.lists[target] && png.lists[target].loras;
+    if ('prompt' in got.values && known && !got.loras) {
+      const entries = await comfy.loras(target).catch(() => []);
+      const taken = Prompt.takeFromPrompt(String(values.prompt), loras, (stem) => Prompt.fileFor(stem, known), (file) => (entries.find((e) => e.name === file) || {}).activation);
+      values.prompt = taken.prompt;
+      loras = taken.rows;
+      if (taken.missing.length) note = ' Not on this computer, left in the prompt: ' + taken.missing.join(', ') + '.';
+    }
+    stored.byWorkflow[target] = { values, loras, styles: got.styles || base.styles };
+    pngBox.close();
+    choose(target);
+    say('Took the settings of ' + png.name + '.' + note, !!note);
+  }
+  $('gen-png-use').addEventListener('click', () => usePng(false));
+  $('gen-png-prompt').addEventListener('click', () => usePng(true));
+  $('gen-png-cancel').addEventListener('click', () => pngBox.close());
+  $('gen-png-image').addEventListener('click', async () => {
+    const ed = window.ImageEditor, { picture, name } = png;
+    pngBox.close();
+    setMode('edit');
+    await new Promise((resolve) => requestAnimationFrame(() => resolve()));
+    await ed.openUrl(picture, name);
+  });
+
+  // One row per loader place the workflow has (John, 2026-12-09: one list per place).
+  function buildFiles(values) {
+    const box = $('gen-files');
+    box.textContent = '';
+    for (const row of Form.fileRows({ values: { ...current.values, ...pick(values, ['model', 'vae', 'text_encoders']) }, builtin: current.builtin })) {
+      const label = document.createElement('label');
+      const id = row.fixed ? 'gen-file-te-in' : row.key === 'text_encoders' ? 'gen-file-te-' + row.slot : 'gen-file-' + row.key;
+      const title = row.fixed ? IN_TITLES.text_encoders : row.builtin ? FILE_TITLES.vae + '. ' + IN_TITLES.vae : FILE_TITLES[row.key];
+      label.htmlFor = id;
+      label.textContent = row.label;
+      label.title = title;
+      const select = document.createElement('select');
+      select.id = id;
+      select.title = title;
+      if (row.fixed) {
+        // The checkpoint's own text encoders: shown, not picked, and not part of the form (no data-key).
+        select.disabled = true;
+        select.append(new Option(Form.IN_CHECKPOINT, ''));
+      } else {
+        select.dataset.key = row.key;
+        if (row.slot !== undefined) select.dataset.slot = String(row.slot);
+        if (row.builtin) select.dataset.builtin = '1';
+        fillSelect(select, null, row.value);
+      }
+      box.append(label, select);
+    }
+  }
+  const FILE_TITLES = {
+    model: 'The model the workflow loads: the files of its kind in ComfyUI\'s folders (Forge\'s too)',
+    text_encoders: 'The text encoder: it reads the prompt for the model. Each family needs its own',
+    vae: 'The VAE: it turns the model\'s result into pixels. Each family needs its own',
+  };
+  const IN_TITLES = {
+    text_encoders: 'The text encoders are in the checkpoint: the model\'s file has them, so there is nothing to pick',
+    vae: 'In the checkpoint is the one the model\'s file has; pick another to use it instead',
+  };
+  const fileSelects = () => $('gen-files').querySelectorAll('select[data-key]');
+  const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
+
+  // One load at a time for a workflow: a second ask while it runs (ComfyUI's state comes twice as it gets ready, and the workflow
+  // list can come after) joins it, so ComfyUI's lists are fetched once (codecheck 2026-12-09, optimize 3).
+  let listing = null; // { name, promise }
+  function loadLists() {
+    const name = current && current.name;
+    if (!name) return Promise.resolve();
+    if (listing && listing.name === name) return listing.promise;
+    const promise = fetchLists(name).finally(() => { if (listing && listing.promise === promise) listing = null; });
+    listing = { name, promise };
+    return promise;
+  }
+
+  async function fetchLists(name) {
+    let got;
+    try {
+      got = await comfy.lists(name);
+    } catch (err) {
+      say(String(err && err.message), true);
+      return;
+    }
+    if (!current || current.name !== name) return;
+    lists = got;
+    loraEntries = current.loras ? await comfy.loras(name).catch(() => []) : [];
+    if (!current || current.name !== name) return;
+    fillSelect($('gen-sampler'), lists.sampler, $('gen-sampler').value);
+    fillSelect($('gen-scheduler'), lists.scheduler, $('gen-scheduler').value);
+    for (const select of fileSelects()) fillSelect(select, lists[select.dataset.key], select.value, true);
+    for (const li of $('gen-loras').children) renderLoraName(li.querySelector('.gen-lora-name'));
+    renderMissing();
+    // Generate pressed while ComfyUI started runs now, with its lists in the boxes; a missing file stops it, and is said.
+    if (waiting && ready()) {
+      if (missing.length) waiting = false;
+      else return generate();
+    }
+    renderGo();
+  }
+
+  // What the workflow needs that ComfyUI has not got: a chosen file, a node (a node pack not installed) or the file of a ticked LoRA
+  // row. Each is named in the line under the files, the file lists and LoRA names are marked, and Generate waits (L3: a node or a
+  // LoRA was said only when ComfyUI refused the run).
+  function renderMissing() {
+    const files = [], loras = [];
+    if (lists) {
+      for (const select of fileSelects()) {
+        const gone = Form.gone(lists[select.dataset.key], select.value, !!select.dataset.builtin);
+        select.classList.toggle('missing', gone);
+        if (gone) files.push(Form.stem(select.value));
+      }
+      if (lists.loras) for (const row of loraRows()) if (row.on && row.name && !lists.loras.includes(row.name)) loras.push(Form.stem(row.name));
+    }
+    const nodes = (lists && lists.missingNodes) || [];
+    missing = files.concat(nodes, loras);
+    const parts = [];
+    if (files.length) parts.push('Not on this computer: ' + files.join(', ') + '. Pick another, or put the file in ComfyUI\'s models folder.');
+    if (nodes.length) parts.push('ComfyUI has not got the node' + (nodes.length > 1 ? 's ' : ' ') + nodes.join(', ') + ': install the node pack, or pick another workflow.');
+    if (loras.length) {
+      parts.push(loras.length > 1 ? 'The LoRAs ' + loras.join(', ') + ' are not on this computer: untick their rows or take them out.'
+        : 'The LoRA ' + loras[0] + ' is not on this computer: untick its row or take it out.');
+    }
+    const note = $('gen-files-missing');
+    note.hidden = !parts.length;
+    note.textContent = parts.join(' ');
+  }
+  $('gen-files').addEventListener('change', () => { renderMissing(); renderGo(); remember(); });
+  // A LoRA row ticked, unticked, added, taken out or given another file.
+  const lorasChanged = () => { if (lists) { renderMissing(); renderGo(); } };
+  $('gen-loras').addEventListener('change', lorasChanged);
+  new MutationObserver(lorasChanged).observe($('gen-loras'), { childList: true, subtree: true, attributes: true, attributeFilter: ['data-name'] });
+
+  // --- The LoRA rows ----------------------------------------------------------------------------------------------------------
+
+  const setFill = (range) => {
+    const min = Number(range.min), max = Number(range.max);
+    range.style.setProperty('--fill', ((Number(range.value) - min) / (max - min)) * 100 + '%');
+  };
+
+  // A row's name: the LoRA's, or Pick a LoRA; marked when ComfyUI has not got it.
+  function renderLoraName(button) {
+    const name = button.dataset.name || '';
+    const gone = !!name && !!lists && !(lists.loras || []).includes(name);
+    const entry = loraEntries.find((e) => e.name === name);
+    button.textContent = name ? Form.fileName(name, gone) : 'Pick a LoRA';
+    button.classList.toggle('empty', !name);
+    button.classList.toggle('missing', gone);
+    button.title = name
+      ? name + (entry && entry.title ? ': ' + entry.title : '') + (entry && entry.activation ? '. Trigger words, added when generating: ' + entry.activation : '') + '. Click to choose another'
+      : 'Choose the LoRA: your LoRAs for the workflow\'s family, or all of them';
+  }
+
+  function addLora(row = { name: '', on: true, weight: 1 }) {
+    const li = document.createElement('li');
+    const top = document.createElement('div');
+    top.className = 'gen-lora-top';
+    const on = document.createElement('input');
+    on.type = 'checkbox';
+    on.checked = row.on !== false;
+    on.title = 'Use this LoRA. Off, it stays in the list and does nothing';
+    const name = document.createElement('button');
+    name.className = 'gen-lora-name';
+    name.setAttribute('aria-haspopup', 'dialog');
+    name.dataset.name = row.name || '';
+    renderLoraName(name);
+    name.addEventListener('click', () => (loraMenu.isOpen() && loraMenuFor === li ? loraMenu.close() : openLoraMenu(li)));
+    const remove = document.createElement('button');
+    remove.className = 'ic-only ic-x';
+    remove.textContent = 'Remove';
+    remove.title = 'Take the LoRA out of the list';
+    top.append(on, name, remove);
+    const weight = document.createElement('div');
+    weight.className = 'gen-lora-weight';
+    const range = document.createElement('input');
+    range.type = 'range';
+    range.className = 'fill';
+    Object.assign(range, { min: '-10', max: '10', step: '0.1', value: String(row.weight) });
+    range.title = 'Weight: 1 is full, 0 is off, below 0 turns it the other way. The slider goes from -10 to 10; type more in the box';
+    range.setAttribute('aria-label', 'Weight');
+    const box = document.createElement('input');
+    Object.assign(box, { type: 'text', inputMode: 'decimal', autocomplete: 'off', spellcheck: false, value: String(row.weight) });
+    const bounds = Form.NUMBERS.weight;
+    for (const [k, v] of Object.entries({ min: String(bounds.min), max: String(bounds.max), step: '0.1' })) box.setAttribute(k, v);
+    box.title = 'Weight, from ' + bounds.min + ' to ' + bounds.max + ': type it, or step with up and down';
+    box.setAttribute('aria-label', 'Weight');
+    weight.append(range, box);
+    li.append(top, weight);
+    setFill(range);
+    range.addEventListener('input', () => { box.value = String(Math.round(Number(range.value) * 10) / 10); setFill(range); });
+    const fromBox = () => { const n = Form.number('weight', box.value); if (!n.error) { range.value = String(n.value); setFill(range); } };
+    box.addEventListener('input', fromBox);
+    box.addEventListener('step', fromBox);
+    remove.addEventListener('click', () => { if (loraMenuFor === li) loraMenu.close(false); li.remove(); remember(); });
+    $('gen-loras').append(li);
+    return li;
+  }
+  // Add LoRA: a new row, with the list open (docs: varv 8).
+  $('gen-lora-add').addEventListener('click', () => {
+    const li = addLora();
+    li.scrollIntoView({ block: 'nearest' });
+    openLoraMenu(li);
+  });
+
+  const loraRows = () => [...$('gen-loras').children].map((li) => ({
+    on: li.querySelector('input[type="checkbox"]').checked,
+    name: li.querySelector('.gen-lora-name').dataset.name || '',
+    weight: li.querySelector('input[inputmode="decimal"]').value,
+  }));
+
+  const setWeight = (li, weight) => {
+    const range = li.querySelector('input[type="range"]');
+    range.value = String(weight);
+    li.querySelector('input[inputmode="decimal"]').value = String(Math.round(Number(weight) * 10) / 10);
+    setFill(range);
+  };
+
+  // --- The LoRA list a row's name opens ---------------------------------------------------------------------------------------
+
+  let loraMenuFor = null; // the row the list is open for
+  const loraMenu = Menus.popup($('gen-lora-menu'), Menus.underPanel, () => { loraMenuFor = null; });
+
+  function openLoraMenu(li) {
+    loraMenuFor = li;
+    $('gen-lora-search').value = '';
+    renderLoraMenu();
+    loraMenu.open(li.querySelector('.gen-lora-name'));
+    $('gen-lora-search').focus();
+  }
+
+  function renderLoraMenu() {
+    if (!loraMenuFor) return;
+    const all = $('gen-lora-all').checked;
+    const shown = Form.loraShown(loraEntries, $('gen-lora-search').value, all);
+    const mine = loraEntries.filter((e) => e.fits).length;
+    $('gen-lora-count').textContent = !lists ? 'ComfyUI is not ready: no list yet'
+      : all ? loraEntries.length + ' LoRAs' : mine + ' of ' + loraEntries.length + (current && current.label ? ' for ' + current.label : '');
+    Menus.renderLoras($('gen-lora-list'), shown, loraMenuFor.querySelector('.gen-lora-name').dataset.name, pickLora);
+  }
+  $('gen-lora-search').addEventListener('input', renderLoraMenu);
+  $('gen-lora-all').addEventListener('change', renderLoraMenu);
+  // Down goes into the list, Enter takes the first; in the list, up and down move.
+  $('gen-lora-search').addEventListener('keydown', (ev) => {
+    const first = $('gen-lora-list').querySelector('.gen-lora-item');
+    if (ev.key === 'ArrowDown' && first) { ev.preventDefault(); first.focus(); }
+    if (ev.key === 'Enter' && first) { ev.preventDefault(); first.click(); }
+  });
+  $('gen-lora-list').addEventListener('keydown', (ev) => {
+    const item = ev.target.closest('.gen-lora-item');
+    if (!item || (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp')) return;
+    ev.preventDefault();
+    const next = ev.key === 'ArrowDown' ? item.nextElementSibling : item.previousElementSibling;
+    if (next && next.classList.contains('gen-lora-item')) next.focus();
+    else if (ev.key === 'ArrowUp') $('gen-lora-search').focus();
+  });
+
+  // A LoRA chosen for a row: not when another row or the prompt has it (docs: varv 8), with `weight`. Returns why not, or ''.
+  // Each pick is counted, for Pictures' Most used.
+  function chooseLora(li, entry, weight) {
+    const button = li.querySelector('.gen-lora-name');
+    if (button.dataset.name === entry.name) return '';
+    if (loraRows().some((r) => r.name === entry.name)) return entry.stem + ' is already in the rows';
+    const tags = Prompt.loraTags($('gen-prompt').value).tags;
+    if (tags.some((t) => Prompt.fileFor(t.stem, [entry.name]))) return entry.stem + ' is already in the prompt, as a tag';
+    button.dataset.name = entry.name;
+    setWeight(li, weight);
+    renderLoraName(button);
+    stored.used = stored.used || {};
+    stored.used[entry.name] = (stored.used[entry.name] || 0) + 1;
+    remember();
+    return '';
+  }
+  // From the list: its preferred weight, or 1.
+  function pickLora(entry) {
+    const why = chooseLora(loraMenuFor, entry, entry.weight);
+    say(why);
+    if (!why) loraMenu.close();
+  }
+
+  // --- Pictures: Add LoRA as a grid of pictures, with the chosen one's words, base and Civitai page (docs: varv 5) ----------------
+
+  const picsBox = $('gen-pics');
+  const pictures = new Map(); // a LoRA's preview as a data URL (null: it has none), asked for once a card is seen
+  let picsFor = null, picked = null;
+  $('gen-lora-pictures').addEventListener('click', () => {
+    picsFor = loraMenuFor;
+    $('gen-pics-search').value = $('gen-lora-search').value;
+    $('gen-pics-all').checked = $('gen-lora-all').checked;
+    $('gen-pics-sort').value = stored.picsSort || 'name';
+    loraMenu.close();
+    picked = null;
+    $('gen-pics-status').textContent = '';
+    renderPics();
+    picsBox.showModal();
+    $('gen-pics-search').focus();
+  });
+  const seen = new IntersectionObserver((items) => {
+    for (const item of items) {
+      if (!item.isIntersecting) continue;
+      seen.unobserve(item.target);
+      picture(item.target.dataset.name).then((url) => { if (url) item.target.querySelector('img').src = url; });
+    }
+  }, { root: $('gen-pics-grid') });
+  function picture(name) {
+    if (!pictures.has(name)) pictures.set(name, comfy.loraPicture(name).catch(() => null));
+    return pictures.get(name);
+  }
+
+  function renderPics() {
+    const all = $('gen-pics-all').checked;
+    const shown = Form.loraSorted(Form.loraShown(loraEntries, $('gen-pics-search').value, all), $('gen-pics-sort').value, stored.used);
+    $('gen-pics-count').textContent = shown.length + ' of ' + loraEntries.length;
+    const grid = $('gen-pics-grid');
+    grid.textContent = '';
+    for (const { entry, other } of shown) {
+      const card = document.createElement('button');
+      card.className = 'gen-pic' + (other ? ' other' : '');
+      card.dataset.name = entry.name;
+      card.setAttribute('role', 'option');
+      card.setAttribute('aria-selected', String(!!picked && picked.name === entry.name));
+      card.title = entry.stem + (entry.title ? ' (' + entry.title + ')' : '') + (other ? '. Another family: it does little or nothing here' : '');
+      const img = document.createElement('img');
+      img.alt = '';
+      const name = document.createElement('span');
+      name.className = 'gen-pic-name';
+      name.textContent = entry.stem;
+      const base = document.createElement('span');
+      base.className = 'gen-pic-base';
+      base.textContent = entry.base || entry.label || 'Base not known';
+      card.append(img, name, base);
+      card.addEventListener('click', () => showPic(entry));
+      card.addEventListener('dblclick', () => { showPic(entry); addPic(); });
+      grid.append(card);
+      seen.observe(card);
+    }
+    if (!picked && shown.length) showPic(shown[0].entry);
+    else renderPic();
+  }
+  $('gen-pics-search').addEventListener('input', renderPics);
+  $('gen-pics-all').addEventListener('change', renderPics);
+  $('gen-pics-sort').addEventListener('change', () => { stored.picsSort = $('gen-pics-sort').value; keep(); renderPics(); });
+
+  function showPic(entry) {
+    picked = entry;
+    for (const card of $('gen-pics-grid').children) card.setAttribute('aria-selected', String(card.dataset.name === entry.name));
+    $('gen-pics-weight').value = String(entry.weight);
+    $('gen-pics-big').removeAttribute('src');
+    picture(entry.name).then((url) => { if (url && picked === entry) $('gen-pics-big').src = url; });
+    renderPic();
+  }
+  function renderPic() {
+    const e = picked;
+    $('gen-pics-detail').hidden = !e;
+    if (!e) return;
+    $('gen-pics-name').textContent = e.title || e.stem;
+    $('gen-pics-file').textContent = e.name;
+    $('gen-pics-base').textContent = (e.base || 'Base not known') + (e.label && e.label !== e.base ? ', ' + e.label : '');
+    const words = $('gen-pics-words');
+    words.textContent = '';
+    for (const word of e.activation.split(',').map((w) => w.trim()).filter(Boolean)) {
+      const b = document.createElement('button');
+      b.textContent = word;
+      b.title = 'Put "' + word + '" at the end of the prompt';
+      b.addEventListener('click', () => addWords(word));
+      words.append(b);
+    }
+    $('gen-pics-words-add').disabled = !e.activation.trim();
+    $('gen-pics-civitai').disabled = !e.civitai;
+    $('gen-pics-civitai').title = e.civitai ? 'Open ' + e.civitai + ' in your browser' : 'LoRA Info found no page on Civitai for it';
+  }
+  function addWords(words) {
+    $('gen-prompt').value = Prompt.withWords($('gen-prompt').value, words);
+    remember();
+  }
+  $('gen-pics-words-add').addEventListener('click', () => picked && addWords(picked.activation));
+  $('gen-pics-civitai').addEventListener('click', () => { if (picked && picked.civitai) window.open(picked.civitai); });
+
+  function addPic() {
+    if (!picked || !picsFor) return;
+    const n = Form.number('weight', $('gen-pics-weight').value);
+    const why = n.error || chooseLora(picsFor, picked, n.value);
+    $('gen-pics-status').textContent = why;
+    if (!why) picsBox.close();
+  }
+  $('gen-pics-add').addEventListener('click', addPic);
+  $('gen-pics-close').addEventListener('click', () => picsBox.close());
+
+  // Take from prompt (as LoRA Picker): the prompt's tags into rows, and what stayed said below.
+  $('gen-lora-take').addEventListener('click', () => {
+    if (!lists) return say('ComfyUI is not ready: Bloom does not know your LoRAs yet', true);
+    const words = (file) => (loraEntries.find((e) => e.name === file) || {}).activation;
+    const got = Prompt.takeFromPrompt($('gen-prompt').value, loraRows(), (stem) => Prompt.fileFor(stem, lists.loras || []), words);
+    $('gen-prompt').value = got.prompt;
+    for (const row of got.rows) {
+      const li = [...$('gen-loras').children].find((x) => x.querySelector('.gen-lora-name').dataset.name === row.name) || addLora(row);
+      setWeight(li, row.weight);
+    }
+    const parts = [];
+    if (got.taken.length) parts.push('Took ' + got.taken.map(Form.stem).join(', ') + '.');
+    if (got.missing.length) parts.push('Not on this computer, left in the prompt: ' + got.missing.join(', ') + '.');
+    if (got.unreadable.length) parts.push('Not read, left in the prompt: ' + got.unreadable.join(' ') + '.');
+    say(parts.join(' ') || 'No LoRA tags in the prompt.', !!(got.missing.length || got.unreadable.length));
+    remember();
+  });
+
+  // --- Styles ---------------------------------------------------------------------------------------------------------------
+
+  // The chosen styles as chips after the Style button; one that Bloom has not got is marked.
+  function renderStyleChips() {
+    const box = $('gen-styles');
+    for (const chip of box.querySelectorAll('.chip')) chip.remove();
+    for (const name of chosenStyles) {
+      const s = styles.find((x) => x.name === name);
+      const chip = document.createElement('span');
+      chip.className = 'chip' + (s || !styles.length ? '' : ' missing');
+      // The name in a box of its own, cut short with an ellipsis, so that a long one never hides Remove.
+      const label = document.createElement('span');
+      label.className = 'chip-name';
+      label.textContent = name;
+      chip.append(label);
+      chip.title = s ? s.prompt + (s.negative ? ' | Negative: ' + s.negative : '') : 'Bloom has no style called ' + name + ' any more';
+      const x = document.createElement('button');
+      x.className = 'ic-only ic-x';
+      x.textContent = 'Remove';
+      x.title = 'Take the style away';
+      x.addEventListener('click', () => toggleStyle({ name }, false));
+      chip.append(x);
+      box.insertBefore(chip, $('gen-style-more'));
+    }
+    fitStyleChips();
+  }
+
+  // The chips on one line after Style, in the order ticked: the last ones that have no room are hidden and counted in +N, whose
+  // hover text names them. Style and the prompt never move (uicheck 2026-12-09, M4: they went down under the open menu).
+  function fitStyleChips() {
+    const box = $('gen-styles'), more = $('gen-style-more'), chips = [...box.querySelectorAll('.chip')];
+    for (const chip of chips) chip.hidden = false;
+    more.hidden = true;
+    if (!box.clientWidth) return; // Generate is not shown: the observer fits them when it is
+    let n = chips.length;
+    while (n > 0 && box.scrollWidth > box.clientWidth) {
+      chips[--n].hidden = true;
+      more.hidden = false;
+      more.textContent = '+' + (chips.length - n);
+    }
+    more.title = 'Also chosen: ' + chosenStyles.slice(n).join(', ') + '. Opens the Styles menu';
+  }
+  new ResizeObserver(fitStyleChips).observe($('gen-styles'));
+  $('gen-style-more').addEventListener('click', () => $('gen-style-add').click());
+
+  function toggleStyle(style, on) {
+    chosenStyles = chosenStyles.filter((n) => n !== style.name).concat(on ? [style.name] : []);
+    renderStyleChips();
+    if (styleMenu.isOpen()) renderStyleMenu();
+    remember();
+  }
+
+  const styleMenu = Menus.popup($('gen-style-menu'), Menus.underRight);
+  function showStyle(s) {
+    $('gen-style-shown').textContent = s ? s.name : 'No style';
+    $('gen-style-text').textContent = s ? s.prompt || '(no prompt)' : '';
+    $('gen-style-neg').textContent = s ? (s.negative ? 'Negative: ' + s.negative : 'No negative') : '';
+  }
+  function renderStyleMenu() {
+    const groups = Form.styleGroups(styles, $('gen-style-search').value);
+    Menus.renderStyles($('gen-style-list'), groups, chosenStyles, toggleStyle, showStyle);
+    if (!groups.length) showStyle(null); // nothing found shows no style below
+  }
+  async function loadStyles() {
+    try {
+      styles = await comfy.styles();
+    } catch (err) {
+      say(String(err && err.message), true);
+    }
+    renderStyleChips();
+  }
+  $('gen-style-add').addEventListener('click', async () => {
+    if (styleMenu.isOpen()) return styleMenu.close();
+    await loadStyles();
+    $('gen-style-search').value = '';
+    renderStyleMenu();
+    showStyle(styles.find((s) => s.name === chosenStyles[chosenStyles.length - 1]) || styles[0]);
+    styleMenu.open($('gen-style-add'));
+    $('gen-style-search').focus();
+  });
+  $('gen-style-search').addEventListener('input', renderStyleMenu);
+  $('gen-style-new').addEventListener('click', async () => {
+    try {
+      styles = await comfy.addStyle({ name: $('gen-style-name').value, prompt: $('gen-prompt').value, negative: $('gen-negative').value });
+    } catch (err) {
+      return say(String(err && err.message), true);
+    }
+    say('Saved the style ' + $('gen-style-name').value.trim() + '.');
+    $('gen-style-name').value = '';
+    renderStyleMenu();
+  });
+  $('gen-style-name').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); $('gen-style-new').click(); } });
+
+  // --- Edit styles: rename, change or delete one of Bloom's styles (docs: varv 5) --------------------------------------------
+
+  const stylesBox = $('gen-es');
+  let editing = null;   // the name of the style in the form
+  let deleting = null;  // the style Delete was pressed for once: a second press deletes it
+  let leaving = null;   // what was done once with a change not saved (a style's name, 'close', 'escape'): doing it again lets it go
+  let styleBusy = false;
+  const esSay = (text) => { $('gen-es-status').textContent = text || ''; };
+  $('gen-style-edit').addEventListener('click', () => {
+    styleMenu.close();
+    $('gen-es-search').value = '';
+    editStyle(styles.find((s) => s.name === chosenStyles[chosenStyles.length - 1]) || styles[0] || null);
+    esSay(styles.length ? '' : 'Bloom has no styles yet: make one with New from prompt');
+    stylesBox.showModal();
+    $('gen-es-search').focus();
+  });
+  function renderStyleList() {
+    const list = $('gen-es-list');
+    list.textContent = '';
+    for (const g of Form.styleGroups(styles, $('gen-es-search').value)) {
+      for (const s of g.styles) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = s.name;
+        b.title = s.prompt + (s.negative ? ' | Negative: ' + s.negative : '');
+        b.setAttribute('role', 'option');
+        b.setAttribute('aria-selected', String(s.name === editing));
+        b.addEventListener('click', () => {
+          if (!mayLeaveStyle('style ' + s.name, 'Click ' + s.name + ' again')) return;
+          editStyle(s);
+          esSay('');
+        });
+        list.append(b);
+      }
+    }
+  }
+  // A change not saved goes only when the same is done twice, as Delete asks (uicheck 2026-12-09, M5: it went without a word).
+  // Typing between the two asks again.
+  function styleChanged() {
+    const s = styles.find((x) => x.name === editing);
+    return !!s && ($('gen-es-name').value !== s.name || $('gen-es-prompt').value !== s.prompt || $('gen-es-negative').value !== s.negative);
+  }
+  function mayLeaveStyle(what, again) {
+    if (!styleChanged() || leaving === what) return true;
+    leaving = what;
+    esSay('The changes to ' + editing + ' are not saved. ' + again + ' to let them go, or press Save.');
+    return false;
+  }
+  for (const id of ['gen-es-name', 'gen-es-prompt', 'gen-es-negative']) $(id).addEventListener('input', () => { leaving = null; });
+  function editStyle(s) {
+    editing = s ? s.name : null;
+    deleting = null;
+    leaving = null;
+    $('gen-es-name').value = s ? s.name : '';
+    $('gen-es-prompt').value = s ? s.prompt : '';
+    $('gen-es-negative').value = s ? s.negative : '';
+    for (const id of ['gen-es-name', 'gen-es-prompt', 'gen-es-negative', 'gen-es-save', 'gen-es-delete']) $(id).disabled = !s;
+    renderStyleList();
+  }
+  $('gen-es-search').addEventListener('input', renderStyleList);
+  // A renamed or deleted style is renamed or taken out where it is chosen too: here and in every workflow's kept form.
+  function followStyle(from, to) {
+    chosenStyles = Form.stylesRenamed(chosenStyles, from, to);
+    for (const kept of Object.values(stored.byWorkflow || {})) if (kept && kept.styles) kept.styles = Form.stylesRenamed(kept.styles, from, to);
+    renderStyleChips();
+    remember();
+  }
+  async function saveStyle() {
+    if (!editing || styleBusy) return;
+    styleBusy = true;
+    const from = editing, style = { name: $('gen-es-name').value, prompt: $('gen-es-prompt').value, negative: $('gen-es-negative').value };
+    try {
+      styles = await comfy.changeStyle(from, style);
+      const to = style.name.trim();
+      if (to !== from) followStyle(from, to);
+      else renderStyleChips();
+      editStyle(styles.find((s) => s.name === to));
+      esSay('Saved the style ' + to + '.');
+    } catch (err) {
+      esSay(String(err && err.message));
+    } finally {
+      styleBusy = false;
+    }
+  }
+  $('gen-es-save').addEventListener('click', saveStyle);
+  $('gen-es-name').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); saveStyle(); } });
+  $('gen-es-delete').addEventListener('click', async () => {
+    if (!editing || styleBusy) return;
+    if (deleting !== editing) {
+      deleting = editing;
+      return esSay('Press Delete again to delete the style ' + editing + '. It cannot be undone.');
+    }
+    styleBusy = true;
+    const gone = editing;
+    try {
+      styles = await comfy.removeStyle(gone);
+      followStyle(gone, null);
+      editStyle(styles[0] || null);
+      esSay('Deleted the style ' + gone + '.');
+    } catch (err) {
+      esSay(String(err && err.message));
+    } finally {
+      styleBusy = false;
+    }
+  });
+  $('gen-es-close').addEventListener('click', () => { if (mayLeaveStyle('close', 'Press Close again')) stylesBox.close(); });
+  // Escape is the box's own, so that it can ask first: a cancelled keydown never reaches the dialog's close.
+  stylesBox.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Escape') return;
+    ev.preventDefault();
+    if (mayLeaveStyle('escape', 'Press Escape again')) stylesBox.close();
+  });
+
+  // --- The form -------------------------------------------------------------------------------------------------------------
+
+  function readForm() {
+    const files = {};
+    for (const select of fileSelects()) {
+      if (select.dataset.key === 'text_encoders') (files.text_encoders = files.text_encoders || [])[Number(select.dataset.slot)] = select.value;
+      else files[select.dataset.key] = select.value;
+    }
+    return {
+      values: {
+        prompt: $('gen-prompt').value, negative: $('gen-negative').value, width: $('gen-w').value, height: $('gen-h').value,
+        steps: $('gen-steps').value, cfg: $('gen-cfg').value, seed: $('gen-seed').value, batch: $('gen-batch').value,
+        sampler: $('gen-sampler').value, scheduler: $('gen-scheduler').value, ...files,
+      },
+      loras: loraRows(),
+      styles: chosenStyles.slice(),
+      count: $('gen-count').value,
+    };
+  }
+
+  // What the form holds, kept for the workflow (as text, so that a half-typed box comes back as it was).
+  function remember() {
+    if (!current) return;
+    const form = readForm();
+    stored.byWorkflow[current.name] = { values: form.values, loras: form.loras, styles: form.styles };
+    stored.count = form.count;
+    keep();
+  }
+  for (const id of ['gen-settings', 'gen-panel']) {
+    $(id).addEventListener('change', remember);
+    $(id).addEventListener('input', () => { clearTimeout(remember.t); remember.t = setTimeout(remember, 400); });
+  }
+  window.addEventListener('pagehide', remember);
+
+  // --- Size and sampling ----------------------------------------------------------------------------------------------------
+
+  function renderSize() {
+    const w = Form.number('width', $('gen-w').value), h = Form.number('height', $('gen-h').value);
+    const ratio = !w.error && !h.error ? Form.ratioOf(w.value, h.value) : null;
+    for (const b of document.querySelectorAll('.gen-ratios [data-ratio]')) b.setAttribute('aria-pressed', String(b.dataset.ratio === ratio));
+    const ed = window.ImageEditor, doc = ed && ed.state && ed.state.doc;
+    $('gen-size-image').disabled = !doc;
+    $('gen-size-image').title = doc ? 'The size of the picture open in Edit, ' + doc.width + ' × ' + doc.height : 'The size of the picture open in Edit (there is none)';
+    $('gen-seed-reuse').disabled = !shown;
+    $('gen-seed-reuse').title = shown ? 'The seed of the picture shown, ' + shown.seed : 'The seed of the picture shown (there is none yet)';
+  }
+  const setSize = (width, height) => { $('gen-w').value = String(width); $('gen-h').value = String(height); renderSize(); remember(); };
+  // The last number each size box held when no one was typing in it: when it got the focus, and when it was left or stepped (L17).
+  // Not at each key, since "1344" to "13" by Backspace passes "134".
+  const held = { width: null, height: null };
+  for (const [key, id] of [['width', 'gen-w'], ['height', 'gen-h']]) {
+    const hold = () => { if (!Form.number(key, $(id).value).error) held[key] = $(id).value; };
+    for (const type of ['focus', 'change', 'step']) $(id).addEventListener(type, hold);
+  }
+  for (const b of document.querySelectorAll('.gen-ratios [data-ratio]')) {
+    b.addEventListener('click', () => {
+      const side = (key, id) => Form.sideOf(key, $(id).value, held[key], current && current.values[key]);
+      const s = Form.sizeFor(b.dataset.ratio, side('width', 'gen-w'), side('height', 'gen-h'));
+      setSize(s.width, s.height);
+    });
+  }
+  $('gen-swap').addEventListener('click', () => setSize($('gen-h').value, $('gen-w').value));
+  $('gen-size-image').addEventListener('click', () => { const doc = window.ImageEditor.state.doc; if (doc) setSize(doc.width, doc.height); });
+  for (const id of ['gen-w', 'gen-h']) { $(id).addEventListener('input', renderSize); $(id).addEventListener('step', renderSize); }
+  $('gen-seed-random').addEventListener('click', () => { $('gen-seed').value = '-1'; remember(); });
+  $('gen-seed-reuse').addEventListener('click', () => { if (shown) { $('gen-seed').value = String(shown.seed); remember(); } });
+
+  function renderNegative() {
+    const used = Form.negativeUsed($('gen-cfg').value);
+    $('gen-negative').classList.toggle('unused', !used);
+  }
+  $('gen-cfg').addEventListener('input', renderNegative);
+  $('gen-cfg').addEventListener('step', renderNegative);
+
+  // The handles under the boxes drag their height; the LoRA list below takes what is left, and always has room for a row.
+  // A handle is a tab stop too (uicheck 2026-12-09, L6; John: "Ja, tangentbordet"): Up and Down step 8 px, with Shift 40,
+  // Home and End go to the ends; a screen reader hears the height.
+  const KEY_STEP = 8, SHIFT_STEP = 40;
+  for (const [box, split, least] of [[$('gen-prompt'), $('gen-prompt-split'), 52], [$('gen-negative'), $('gen-negative-split'), 32]]) {
+    const saved = stored.heights && stored.heights[box.id];
+    if (saved) box.style.height = saved + 'px';
+    const height = () => Math.round(box.getBoundingClientRect().height);
+    // The tallest the box can be: rounded once, from the heights as they are, so that it stays the same whatever the box's height.
+    const most = () => {
+      const list = $('gen-loras'), inner = list.getBoundingClientRect().height - (list.offsetHeight - list.clientHeight);
+      return Math.round(box.getBoundingClientRect().height + Math.max(0, inner - LORA_MIN_ROOM));
+    };
+    const say = () => {
+      split.setAttribute('aria-valuemin', String(least));
+      split.setAttribute('aria-valuemax', String(most()));
+      split.setAttribute('aria-valuenow', String(height()));
+    };
+    const save = () => {
+      stored.heights = { ...(stored.heights || {}), [box.id]: height() };
+      keep();
+    };
+    split.addEventListener('focus', say);
+    split.addEventListener('pointerdown', (ev) => {
+      const y0 = ev.clientY, h0 = box.getBoundingClientRect().height, top = most();
+      split.setPointerCapture(ev.pointerId);
+      split.classList.add('dragging');
+      const move = (e) => { box.style.height = Math.round(Math.max(least, Math.min(top, h0 + e.clientY - y0))) + 'px'; };
+      const up = () => {
+        split.classList.remove('dragging');
+        split.removeEventListener('pointermove', move);
+        split.removeEventListener('pointerup', up);
+        save();
+        say();
+      };
+      split.addEventListener('pointermove', move);
+      split.addEventListener('pointerup', up);
+    });
+    split.addEventListener('keydown', (ev) => {
+      if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+      const step = ev.shiftKey ? SHIFT_STEP : KEY_STEP, h = height(), top = most();
+      const to = ev.key === 'ArrowDown' ? h + step : ev.key === 'ArrowUp' ? h - step
+        : ev.key === 'Home' && !ev.shiftKey ? least : ev.key === 'End' && !ev.shiftKey ? top : null;
+      if (to === null) return;
+      ev.preventDefault();
+      box.style.height = Math.max(least, Math.min(top, to)) + 'px';
+      save();
+      say();
+    });
+  }
+
+  // --- Generate, the job, the results ---------------------------------------------------------------------------------------
+
+  function renderGo() {
+    const run = $('gen-run'), st = engine && engine.state;
+    const blocked = Form.blocked({ workflow: !!current, missing: missing.length, engine: st });
+    $('gen-hint').textContent = Form.hint(blocked);
+    run.textContent = job ? (job.cancelling ? 'Cancelling' : 'Cancel') : 'Generate';
+    run.className = job ? 'ic-text ic-stop' : 'primary ic-text ic-sparkle';
+    run.disabled = job ? !!job.cancelling : !!blocked;
+    run.title = job ? 'Stop (Escape). The pictures made so far are kept' : blocked || (ready() ? 'Generate with the workflow (Ctrl+Enter)' : 'Generate as soon as ComfyUI is ready (Ctrl+Enter)');
+    $('gen-count-box').hidden = !!job || waiting;
+    $('gen-batch-box').hidden = !!job || waiting || !(current && 'batch' in current.values);
+    $('gen-progress').hidden = !job && !waiting;
+    if (waiting) $('gen-progress').textContent = 'Waits for ComfyUI to start';
+  }
+
+  // The box an error is about (M8: the error stood far from it): a red line under it and aria-invalid until it is typed in, and the
+  // focus, with what is in it chosen, so that typing puts it right (L13; John: "Ja, markera rutan"). One box at a time: the one the
+  // status line speaks of.
+  let invalid = null;
+  function unmark() {
+    if (invalid) invalid.removeAttribute('aria-invalid');
+    invalid = null;
+  }
+  function markBox(field, lora) {
+    let box = null;
+    if (field === 'lora') {
+      const li = [...$('gen-loras').children].find((x) => x.querySelector('.gen-lora-name').dataset.name === lora);
+      box = li && li.querySelector('input[inputmode="decimal"]');
+    } else if (field) {
+      box = $({ width: 'gen-w', height: 'gen-h' }[field] || 'gen-' + field);
+    }
+    if (!box) return;
+    invalid = box;
+    box.setAttribute('aria-invalid', 'true');
+    box.addEventListener('input', () => { if (invalid === box) unmark(); }, { once: true });
+    box.focus();
+    if (box.select) box.select();
+  }
+
+  async function generate() {
+    if (job) return cancel();
+    if (!current) return;
+    // What makes the button wait makes Ctrl+Enter wait too, and says why (codecheck 2026-12-09: it ran past it).
+    const blocked = Form.blocked({ workflow: true, missing: missing.length, engine: engine && engine.state });
+    if (blocked) {
+      waiting = false;
+      renderGo();
+      return say(blocked, true);
+    }
+    const { request, error, field, lora } = Form.request(readForm(), current);
+    unmark();
+    if (error) {
+      waiting = false; // Generate pressed while ComfyUI started, and a box made wrong meanwhile: the wait ends here
+      renderGo();
+      markBox(field, lora);
+      return say(error, true);
+    }
+    say('');
+    remember();
+    if (!ready()) {
+      waiting = true;
+      return renderGo();
+    }
+    waiting = false;
+    const mine = (job = { id: null, runs: request.count });
+    $('gen-progress').textContent = 'Starting';
+    renderGo();
+    try {
+      mine.id = await comfy.run(request);
+      // Cancel pressed before ComfyUI had the job had no id to send (codecheck 2026-12-09): it is sent now.
+      if (mine.cancelling) await comfy.cancel(mine.id);
+    } catch (err) {
+      if (job === mine) job = null;
+      say(String(err && err.message), true);
+      renderGo();
+    }
+  }
+  $('gen-run').addEventListener('click', generate);
+
+  async function cancel() {
+    if (!job || job.cancelling) return;
+    job.cancelling = true;
+    renderGo();
+    if (job.id !== null) await comfy.cancel(job.id);
+  }
+
+  comfy.onJob((e) => {
+    if (!job || e.id <= lastDone || (job.id !== null && e.id !== job.id)) return;
+    const text = Form.progress(e, job.runs);
+    if (text && !job.cancelling) $('gen-progress').textContent = text;
+    if (e.type === 'progress') $('gen-progress-bar').style.setProperty('--done', (e.value / e.max) * 100 + '%');
+    $('gen-progress-bar').hidden = e.type !== 'progress' && e.type !== 'preview';
+    if (e.type === 'preview') showPicture(e.picture);
+    // The picture's own size, which the main process reads from it: a workflow without Width has none in the form.
+    if (e.type === 'result') addResult({ file: e.file, seed: e.seed, picture: e.picture, width: e.width, height: e.height });
+    if (e.type === 'done' || e.type === 'cancelled' || e.type === 'error') {
+      lastDone = Math.max(lastDone, e.id);
+      job = null;
+      $('gen-progress-bar').hidden = true;
+      if (e.type === 'error') say(e.message, true);
+      if (e.type === 'cancelled' && shown) showPicture(shown.picture);
+      renderGo();
+    }
+  });
+
+  // The stage shows a picture once there is one, a result or one being made, also after a trip to Edit (L5: the tip came back
+  // over the picture being made).
+  let staged = false;
+  function showPicture(url) {
+    $('gen-view').src = url;
+    staged = true;
+    renderStage();
+  }
+
+  function renderStage() {
+    const gen = document.body.dataset.mode === 'generate';
+    const has = staged;
+    $('gen-view').hidden = !gen || !has;
+    $('gen-hint').hidden = !gen || has;
+  }
+
+  function addResult(r) {
+    results.push(r);
+    if (results.length > MAX_THUMBS) results.shift();
+    show(r);
+  }
+
+  function show(r) {
+    shown = r;
+    showPicture(r.picture);
+    $('gen-file-name').textContent = Form.resultLine(r);
+    $('gen-file-name').title = r.file;
+    const parts = r.file.split(/[\\/]/);
+    $('gen-saved').textContent = 'Saved in ' + parts.slice(-3, -1).join('\\');
+    $('gen-saved').title = 'Every picture is saved with its settings in the file, as Forge saves them: ' + r.file;
+    $('gen-send').disabled = false;
+    renderThumbs();
+    renderSize();
+  }
+
+  function renderThumbs() {
+    const row = $('gen-thumbs');
+    // The row is built again; the thumbnail that had the focus gets it back (uicheck M6: it went to the page).
+    const had = [...row.children].indexOf(document.activeElement);
+    row.textContent = '';
+    for (const r of results) {
+      const b = document.createElement('button');
+      b.className = 'gen-thumb';
+      b.title = 'Seed ' + r.seed + '. Click to show it';
+      if (r === shown) b.setAttribute('aria-current', 'true');
+      const img = document.createElement('img');
+      img.alt = 'Seed ' + r.seed;
+      img.src = r.picture;
+      b.append(img);
+      b.addEventListener('click', () => show(r));
+      row.append(b);
+    }
+    if (had >= 0 && row.children[had]) row.children[had].focus();
+  }
+
+  // Send to Edit: the picture shown opens in Edit, or comes as a new layer when Edit has a picture (docs: varv 2).
+  $('gen-send').addEventListener('click', async () => {
+    if (!shown) return;
+    const ed = window.ImageEditor, r = shown, name = r.file.split(/[\\/]/).pop();
+    setMode('edit');
+    await new Promise((resolve) => requestAnimationFrame(() => resolve()));
+    if (ed.state.doc) await ed.addUrl(r.picture, name);
+    else await ed.openUrl(r.picture, name);
+  });
+
+  // Ctrl+Enter generates and Escape stops, while Generate shows (src/keys.js; Edit's keys are app.js's). Ctrl+Enter only starts:
+  // pressed again or held while a job runs it does nothing (codecheck 2026-12-09: it cancelled the run it had started).
+  window.addEventListener('keydown', (ev) => {
+    if (document.body.dataset.mode !== 'generate' || loadBox.open || pngBox.open || picsBox.open || stylesBox.open) return;
+    const act = Keys.action(BLOOM_KEYS, ev);
+    if (act === 'generate') {
+      ev.preventDefault();
+      if (!job && !ev.repeat) generate();
+    } else if (act === 'cancel' && job && !document.querySelector('#menus details[open]')) {
+      ev.preventDefault();
+      cancel();
+    } else if (act === 'cancel' && waiting && !document.querySelector('#menus details[open]')) {
+      ev.preventDefault();
+      waiting = false;
+      renderGo();
+    }
+  });
+
+  // --- Start ----------------------------------------------------------------------------------------------------------------
+
+  comfy.onState(showEngine);
+  // One start at a time. Not by disabling the button: a disabled button lets go of the focus before it hides.
+  let restarting = false;
+  $('gen-engine-start').addEventListener('click', () => {
+    if (restarting) return;
+    restarting = true;
+    comfy.start().then(showEngine, (err) => showEngine({ state: 'failed', message: String(err && err.message) }))
+      .finally(() => { restarting = false; });
+  });
+  loadWorkflows().catch((err) => say(String(err && err.message), true)).then(loadStyles);
+  comfy.start().then(showEngine, (err) => showEngine({ state: 'failed', message: String(err && err.message) }));
+  // Opened from the start page with a project, Bloom shows Edit, where the project is; otherwise the mode it had.
+  let last = null;
+  try { last = localStorage.getItem(MODE); } catch { /* none */ }
+  setMode(new URLSearchParams(location.search).has('project') ? 'edit' : last === 'generate' ? 'generate' : 'edit');
+  renderGo();
+})();

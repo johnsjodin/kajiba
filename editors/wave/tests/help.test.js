@@ -162,9 +162,10 @@ test('most entries have an example', () => {
   assert.ok(examples >= entries.length / 2, examples + ' examples for ' + entries.length + ' entries');
 });
 
-test('the page opens the help: a Help link last in the header, and F1', () => {
-  assert.match(page, /<a\b[^>]*\bid="btn-help"[^>]*\bhref="help\.html"[^>]*\btarget="_blank"[^>]*><span class="ak">H<\/span>elp<\/a>\s*<\/nav>/, 'last in the menu bar');
-  assert.deepStrictEqual(require('../src/keys.js').WAVE_KEYS.help.keys, ['F1', 'Alt+H']);
+test('the page opens the help: Help in the Help menu, last in the header, and F1', () => {
+  assert.match(page, /<details class="menu"[^>]*id="menu-help"[^>]*>[\s\S]*<button id="btn-help"[^>]*>Help<\/button>[\s\S]*<\/details>\s*<\/nav>/, 'last in the menu bar');
+  assert.deepStrictEqual(require('../src/keys.js').WAVE_KEYS.help.keys, ['F1']);
+  assert.deepStrictEqual(require('../src/keys.js').WAVE_KEYS.menuHelp.keys, ['Alt+H']);
   assert.match(read('src/app.js'), /Keys\.action\(keys\(\), ev\) !== 'help'\) return;\s*ev\.preventDefault\(\);\s*\$\('btn-help'\)\.click\(\);/);
 });
 

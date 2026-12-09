@@ -45,6 +45,18 @@ const load = {
   }, LONG),
 };
 // Compose, or Sound with each kind of instrument, with as many tracks, patterns and places as a song often has, and more, all with long names.
+// Bloom's Generate mode (src/generate.js) after a picture with a long name is open in Edit: a long prompt, LoRA rows past the room
+// (their list scrolls, the panel does not) and a long name in the header.
+const generate = async (page) => {
+  await load.bloom(page);
+  await page.evaluate((name) => {
+    document.getElementById('mode-gen').click();
+    document.getElementById('gen-prompt').value = 'A quiet evening over rolling purple hills. '.repeat(20);
+    for (let i = 0; i < 8; i++) document.getElementById('gen-lora-add').click();
+    document.getElementById('gen-file-name').textContent = name + '.png, 1024 × 1024, seed 3495800397';
+  }, LONG);
+};
+
 const compose = (page, name, mode, kind) => page.evaluate(([long, shown, instrument]) => {
   const { WaveApp: App, WaveSong: Song } = window;
   window.AudioEditor.setMode(shown);
@@ -94,12 +106,12 @@ test('no panel needs scrolling and the header is one row, with each group open i
   t.after(close);
   await sizePage(app, page);
 
-  for (const what of ['bloom', 'cut', 'wave', 'wave compose', 'wave compose drums', 'wave sound synth', 'wave sound sampler', 'wave sound drums', 'wave sound drums chop', 'wave sound sampler font', 'wave sound drums font','wave compose synth merge', 'wave mix']) {
+  for (const what of ['bloom', 'bloom generate', 'cut', 'wave', 'wave compose', 'wave compose drums', 'wave sound synth', 'wave sound sampler', 'wave sound drums', 'wave sound drums chop', 'wave sound sampler font', 'wave sound drums font','wave compose synth merge', 'wave mix']) {
     const [editor, mode, kind, more] = what.split(' ');
     await t.test(what, async () => {
       await page.goto('kajiba://app/editors/' + editor + '/index.html');
       await page.waitForFunction((name) => window[name], READY[editor]);
-      await (mode ? compose(page, LONG, mode, kind) : load[editor](page));
+      await (editor === 'bloom' && mode === 'generate' ? generate(page) : mode ? compose(page, LONG, mode, kind) : load[editor](page));
       if (more) await OPENED[more](page, app);
       await page.waitForTimeout(300);
       const seen = await page.evaluate(() => {
@@ -154,7 +166,7 @@ test('no panel needs scrolling and the header is one row, with each group open i
       });
       assert.deepEqual(seen.problems, []);
       assert.ok(seen.header <= 46, 'the header is one row: ' + seen.header + ' px');
-      if (editor !== 'wave') assert.ok(seen.folds >= 4, editor + ' has its folding groups: ' + seen.folds);
+      if (editor !== 'wave' && !mode) assert.ok(seen.folds >= 4, editor + ' has its folding groups: ' + seen.folds);
     });
   }
 

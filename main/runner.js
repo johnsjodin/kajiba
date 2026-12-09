@@ -1,0 +1,308 @@
+// Bloom's queue (docs/bloom-generate.md, "Arkitekturen"): a page asks for a workflow by name with values and LoRA rows, never a
+// graph; the main process makes the graph (main/workflow.js), sends it to ComfyUI one at a time (at most one waiting there, so that
+// Cancel and the order stay cheap), hears its progress and preview pictures on the websocket, fetches each picture, saves it
+// (main/output.js) and hands it to the page as text (a data URL). Count is runs in a row, the seed going on by Batch after each, as
+// in Forge. Each run's prompt is made before it is sent (editors/bloom/src/prompt.js: styles, LoRA tags and trigger words, wildcards by the
+// run's seed, embeddings), from Bloom's library (main/library.js) and what ComfyUI says about its folders. No Electron; tested in node with a stand-in ComfyUI (tests/runner.test.js).
+'use strict';
+const Comfy = require('./comfy.js');
+const Workflow = require('./workflow.js');
+const Output = require('./output.js');
+const Prompt = require('../editors/bloom/src/prompt.js');
+const Library = require('./library.js');
+
+const MAX_COUNT = 100;
+const PREVIEW = 1; // ComfyUI's binary event for a preview picture: 4 bytes event, 4 bytes kind (1 JPEG, 2 PNG), the picture
+
+// The names ComfyUI offers for each choice the workflow has, from /object_info: { model: [...], vae: [...], loras: [...] ... }.
+function listsFor(info, workflow) {
+  const options = (cls, input) => Workflow.optionsOf(info, cls, input);
+  const at = (f) => options(workflow.graph[f.node].class_type, f.input);
+  const lists = {};
+  for (const [key, f] of Object.entries(workflow.controls)) {
+    const kind = Workflow.KEYS[key];
+    if (kind === 'choice') lists[key] = at(f);
+    if (kind === 'choices') lists.text_encoders = f.length ? at(f[0]) : [];
+  }
+  if (workflow.loras) lists.loras = options(workflow.loras.clip ? 'LoraLoader' : 'LoraLoaderModelOnly', 'lora_name');
+  return lists;
+}
+
+// The node types the workflow needs that ComfyUI has not got (a node pack that is not installed).
+const missingNodes = (info, workflow) => Workflow.nodeTypes(workflow).filter((t) => !info[t]);
+
+// The seeds of a run of `count` with `batch` pictures each: the first is `seed` (a new one for -1), each run going on by batch.
+function seedsFor(seed, count, batch, random) {
+  const first = Number(seed) === -1 ? Workflow.newSeed(random) : Workflow.valueFor('seed', seed);
+  return Array.from({ length: count }, (_, i) => first + i * batch);
+}
+
+// An error with more for the error log than the page shows (ComfyUI's traceback, its node_errors).
+function failure(message, detail) {
+  const err = new Error(message);
+  err.detail = detail;
+  return err;
+}
+
+// options: port, root() (the folder output/ goes in), workflow(name) (the read workflow, or an error), send(event), random,
+// library (main/library.js: styles(), wildcard(name); none: no styles or wildcards), log(text) (ComfyUI's error log, main/log.js:
+// a job that ended in an error, with the workflow, the run and what ComfyUI said).
+function create(options) {
+  const port = options.port || Comfy.PORT;
+  const clientId = 'kajiba-' + Math.random().toString(36).slice(2, 10);
+  const queue = [];
+  let socket = null, info = null, folders = null, current = null, nextId = 1;
+  const library = options.library || { styles: () => [], wildcard: () => null };
+
+  // Every event goes with the job's owner (the page that asked), which the runner only carries.
+  const emit = (job, type, data = {}) => options.send({ id: job.id, type, ...data }, job.owner);
+
+  async function objectInfo() {
+    if (!info) info = await Comfy.request(port, 'GET', '/object_info', undefined, 60000);
+    return info;
+  }
+
+  // ComfyUI's folders (where its LoRAs are, for their info files) and its embeddings' names, asked once like /object_info.
+  async function comfyFolders() {
+    if (!folders) {
+      const [paths, embeddings] = await Promise.all([
+        Comfy.request(port, 'GET', '/internal/folder_paths').catch(() => ({})),
+        Comfy.request(port, 'GET', '/embeddings').catch(() => []),
+      ]);
+      folders = { loras: Array.isArray(paths.loras) ? paths.loras.map(String) : [], embeddings: Array.isArray(embeddings) ? embeddings.map(String) : [] };
+    }
+    return folders;
+  }
+
+  // What a job's prompts are made with (main/prompt.js compose's ctx).
+  async function promptContext(job) {
+    const f = await comfyFolders();
+    const words = new Map();
+    return {
+      styles: library.styles(), loraFiles: job.lists.loras || [], embeddings: f.embeddings, wildcard: (name) => library.wildcard(name),
+      words: (name) => {
+        if (!words.has(name)) words.set(name, Library.loraInfo(f.loras, name));
+        return words.get(name);
+      },
+    };
+  }
+
+  // The one websocket, opened on the first job and kept: ComfyUI sends progress and previews only to the client that asked.
+  function connect() {
+    if (socket && socket.readyState <= 1) return Promise.resolve(socket);
+    return new Promise((resolve, reject) => {
+      const ws = new WebSocket('ws://' + Comfy.HOST + ':' + port + '/ws?clientId=' + clientId);
+      ws.binaryType = 'arraybuffer';
+      ws.onopen = () => { socket = ws; resolve(ws); };
+      ws.onerror = () => reject(new Error('Bloom could not reach ComfyUI\'s websocket on port ' + port));
+      ws.onclose = () => {
+        if (socket === ws) socket = null;
+        if (current && current.waiting) current.waiting.fail(new Error('ComfyUI closed the connection'));
+      };
+      ws.onmessage = (ev) => heard(ev.data);
+    });
+  }
+
+  // What ComfyUI says while the current prompt runs.
+  function heard(data) {
+    const job = current;
+    if (!job || !job.waiting) return;
+    if (typeof data !== 'string') {
+      const bytes = Buffer.from(data);
+      if (bytes.length > 8 && bytes.readUInt32BE(0) === PREVIEW) {
+        const kind = bytes.readUInt32BE(4) === 2 ? 'image/png' : 'image/jpeg';
+        emit(job, 'preview', { picture: 'data:' + kind + ';base64,' + bytes.subarray(8).toString('base64') });
+      }
+      return;
+    }
+    let msg;
+    try { msg = JSON.parse(data); } catch { return; }
+    const d = msg.data || {};
+    if (d.prompt_id && d.prompt_id !== job.promptId) {
+      // Before ComfyUI's answer to /prompt names the prompt (a prompt it has all of cached can run first), its words are kept and
+      // heard once it is named; afterwards another prompt's are not this job's (codecheck 2026-12-09).
+      if (job.early) job.early.push(data);
+      return;
+    }
+    if (msg.type === 'progress') emit(job, 'progress', { value: d.value, max: d.max, run: job.run, runs: job.seeds.length });
+    else if (msg.type === 'executed' && job.workflow.outputs.includes(String(d.node))) job.pictures.push(...((d.output && d.output.images) || []));
+    else if (msg.type === 'execution_error') {
+      const node = 'Node ' + d.node_id + (d.node_type ? ' (' + d.node_type + ')' : '') + (d.exception_type ? ', ' + d.exception_type : '');
+      const trace = Array.isArray(d.traceback) ? d.traceback.join('') : '';
+      job.waiting.fail(failure(d.exception_message ? 'ComfyUI: ' + String(d.exception_message).trim() : 'ComfyUI stopped with an error', node + (trace ? ':\n' + trace : '')));
+    }
+    else if (msg.type === 'execution_interrupted') job.waiting.done('interrupted');
+    else if (msg.type === 'execution_success' || (msg.type === 'executing' && d.node === null && d.prompt_id === job.promptId)) job.waiting.done('ok');
+  }
+
+  async function fetchPicture(p) {
+    const route = '/view?filename=' + encodeURIComponent(p.filename) + '&subfolder=' + encodeURIComponent(p.subfolder || '') + '&type=' + encodeURIComponent(p.type || 'temp');
+    const res = await fetch('http://' + Comfy.HOST + ':' + port + route);
+    if (!res.ok) throw new Error('ComfyUI did not give the picture ' + p.filename);
+    return Buffer.from(await res.arrayBuffer());
+  }
+
+  // One prompt of the job: sent, waited for, its pictures saved and handed on.
+  async function runOnce(job, seed) {
+    const made = Prompt.compose({ values: job.values, loras: job.loras, styles: job.styles }, seed, job.context);
+    const values = { ...job.values, prompt: made.prompt, negative: made.negative, seed };
+    const graph = Workflow.build(job.workflow, { values, loras: made.loras }, job.lists);
+    job.pictures = [];
+    const finished = new Promise((done, fail) => { job.waiting = { done, fail }; });
+    job.promptId = null; // not the run before's
+    job.early = [];
+    let sent;
+    try {
+      sent = await Comfy.request(port, 'POST', '/prompt', { prompt: graph, client_id: clientId, extra_data: { preview_method: 'auto' } });
+    } finally {
+      job.promptId = sent ? sent.prompt_id : null;
+    }
+    const early = job.early;
+    job.early = null;
+    // ComfyUI runs what it can of a prompt and says what it refused in node_errors: a refused picture node means no picture.
+    const refused = Object.values((sent && sent.node_errors) || {}).flatMap((e) => (e.errors || []).map((x) => String(x.details || x.message || '')));
+    if (refused.length) {
+      job.waiting = null;
+      await interrupt(job);
+      throw failure('ComfyUI refused the workflow: ' + refused.join('; '), 'What ComfyUI said:\n' + JSON.stringify(sent.node_errors, null, 2));
+    }
+    for (const data of early) heard(data);
+    if (job.cancelled) await interrupt(job);
+    const how = await finished;
+    job.waiting = null;
+    // Interrupted: nothing to keep. A Cancel that came too late (ComfyUI finished all the same) keeps what was made, and the job
+    // loop stops the runs after it (codecheck 2026-12-09: the pictures were thrown away).
+    if (how === 'interrupted') return false;
+    if (!job.pictures.length) throw new Error('ComfyUI made no picture: the workflow\'s picture nodes did not run');
+    const version = options.version ? options.version() : '';
+    const batch = job.values.batch || 1;
+    for (const [i, p] of job.pictures.entries()) {
+      const png = await fetchPicture(p);
+      const own = seed + Math.min(i, batch - 1);
+      const record = { workflow: job.workflow.name, values: { ...job.values, prompt: made.prompt, negative: made.negative }, loras: made.loras, template: { prompt: job.values.prompt || '', negative: job.values.negative || '', styles: job.styles, loras: job.loras } };
+      const file = Output.save(options.root(), png, record, own, version);
+      // The picture's own size, from its IHDR (the first chunk of every PNG): a workflow without Width has none in its form.
+      emit(job, 'result', { file, seed: own, width: png.readUInt32BE(16), height: png.readUInt32BE(20), picture: 'data:image/png;base64,' + png.toString('base64') });
+    }
+    return true;
+  }
+
+  async function interrupt(job) {
+    if (!job.promptId) return;
+    await Comfy.request(port, 'POST', '/queue', { delete: [job.promptId] }).catch(() => {});
+    await Comfy.request(port, 'POST', '/interrupt', { prompt_id: job.promptId }).catch(() => {});
+  }
+
+  async function work() {
+    if (current) return;
+    while (queue.length) {
+      const job = (current = queue.shift());
+      try {
+        const all = await objectInfo();
+        const missing = missingNodes(all, job.workflow);
+        if (missing.length) throw new Error('ComfyUI has no ' + missing.join(', ') + ': a node pack this workflow needs is not installed');
+        job.lists = listsFor(all, job.workflow);
+        job.context = await promptContext(job);
+        const first = Prompt.compose({ values: job.values, loras: job.loras, styles: job.styles }, job.seeds[0], job.context);
+        const graph = Workflow.build(job.workflow, { values: { ...job.values, ...first, seed: job.seeds[0] }, loras: first.loras }, job.lists); // refused before anything starts
+        // ComfyUI refuses a whole branch for one file it has not got, even one a switch leaves out, and runs the rest without a word.
+        const lacking = Workflow.missing(all, graph).values;
+        if (lacking.length) throw new Error('ComfyUI has not got ' + lacking.join(', '));
+        await connect();
+        emit(job, 'start', { runs: job.seeds.length, seed: job.seeds[0] });
+        for (const [run, seed] of job.seeds.entries()) {
+          if (job.cancelled) break;
+          job.run = run + 1;
+          if (!(await runOnce(job, seed))) break;
+        }
+        emit(job, job.cancelled ? 'cancelled' : 'done');
+      } catch (err) {
+        const message = String(err && err.message);
+        emit(job, 'error', { message });
+        if (options.log) {
+          options.log(job.workflow.name + ', run ' + (job.run || 1) + ' of ' + job.seeds.length + ': ' + message + (err && err.detail ? '\n' + err.detail : ''));
+        }
+      } finally {
+        current = null;
+      }
+    }
+  }
+
+  // A job from a page: { workflow: name, values, loras, styles: [names], count }. Returns its id at once; the rest comes as events.
+  function run(request, owner = null) {
+    const workflow = options.workflow(String(request && request.workflow));
+    const values = { ...(request.values || {}) };
+    const count = request.count === undefined ? 1 : Number(request.count);
+    if (!Number.isInteger(count) || count < 1 || count > MAX_COUNT) throw new Error('Count must be a whole number from 1 to ' + MAX_COUNT);
+    const batch = values.batch === undefined ? 1 : Workflow.valueFor('batch', values.batch);
+    const job = {
+      id: nextId++, owner, workflow, values: { ...values, batch }, loras: Array.isArray(request.loras) ? request.loras : [],
+      styles: Array.isArray(request.styles) ? request.styles.map(String) : [],
+      seeds: seedsFor(values.seed === undefined ? -1 : values.seed, count, batch, options.random), cancelled: false,
+    };
+    delete job.values.seed;
+    queue.push(job);
+    emit(job, 'queued', { position: queue.length + (current ? 1 : 0) });
+    work();
+    return job.id;
+  }
+
+  // Stops a job: taken out of the queue if it waits, interrupted if it runs (what is made so far is kept). With an owner, only
+  // that owner's job: a page stops its own jobs and no other's.
+  async function cancel(id, owner) {
+    const mine = (job) => job.id === id && (owner === undefined || job.owner === owner);
+    const i = queue.findIndex(mine);
+    if (i >= 0) {
+      const [job] = queue.splice(i, 1);
+      emit(job, 'cancelled');
+      return true;
+    }
+    if (current && mine(current) && !current.cancelled) {
+      current.cancelled = true;
+      await interrupt(current);
+      return true;
+    }
+    return false;
+  }
+
+  // Stops every job of an owner (a page that went away).
+  function cancelAll(owner) {
+    for (const job of queue.concat(current ? [current] : [])) if (job.owner === owner) cancel(job.id, owner);
+  }
+
+  // Forgets what ComfyUI offers (a new start, a new model in a folder), so that the next job asks again.
+  const forget = () => { info = null; folders = null; };
+
+  function close() {
+    if (socket) socket.close();
+    socket = null;
+  }
+
+  // The LoRAs ComfyUI lists, with their info, for the workflow called `name` (main/library.js loraList).
+  async function loras(name) {
+    const workflow = options.workflow(name);
+    const files = listsFor(await objectInfo(), workflow).loras || [];
+    return Library.loraList((await comfyFolders()).loras, files, workflow.family);
+  }
+
+  // A LoRA's preview picture, for a name ComfyUI lists and no other.
+  async function loraPicture(name) {
+    const listed = Object.values(listsFor(await objectInfo(), { graph: {}, controls: {}, loras: { clip: null } })).flat();
+    return listed.includes(name) ? Library.loraPicture((await comfyFolders()).loras, name) : null;
+  }
+
+  // What ComfyUI offers for a workflow's lists, and missingNodes: the node types it needs that ComfyUI has not got, so that the page
+  // marks them and Generate waits, as for a missing file (uicheck 2026-12-09, L3).
+  async function lists(name, fresh = true) {
+    // Asked again each time (a workflow chosen, ComfyUI ready): a model or LoRA put in a folder since then shows, and the run after
+    // checks against the same lists the page shows (codecheck 2026-12-09; ComfyUI reads its folders at each /object_info). With
+    // fresh false the last answer is read: PNG Info asks for every workflow's lists at once.
+    if (fresh) forget();
+    const info = await objectInfo(), workflow = options.workflow(name);
+    return { ...listsFor(info, workflow), missingNodes: missingNodes(info, workflow) };
+  }
+
+  return { run, cancel, cancelAll, forget, close, loras, loraPicture, info: objectInfo, lists };
+}
+
+module.exports = { create, listsFor, missingNodes, seedsFor, MAX_COUNT };

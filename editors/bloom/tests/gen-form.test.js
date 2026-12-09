@@ -1,0 +1,155 @@
+'use strict';
+// The rules of Bloom's Generate form (src/gen-form.js).
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const Form = require('../src/gen-form.js');
+
+const KREA = {
+  name: 'Krea 2 Turbo: text to image', family: 'Krea 2', kind: 'generate', loras: true,
+  values: { prompt: '', negative: '', seed: 0, steps: 8, cfg: 1, sampler: 'euler', scheduler: 'simple', width: 1024, height: 1024, batch: 1, model: 'JANK2.safetensors', text_encoders: ['qwen3vl_4b_fp8_scaled.safetensors'], vae: 'qwen_image_vae.safetensors' },
+};
+const form = (more = {}) => ({
+  values: { prompt: 'a fox', negative: 'blurry', width: '1024', height: '768', steps: '8', cfg: '1', seed: '-1', batch: '2', sampler: 'euler', scheduler: 'simple', model: 'JANK2.safetensors', vae: 'qwen_image_vae.safetensors', text_encoders: ['qwen3vl_4b_fp8_scaled.safetensors'], ...(more.values || {}) },
+  loras: more.loras || [{ name: 'Detailer.safetensors', on: true, weight: '0.6' }, { name: 'Off.safetensors', on: false, weight: '1' }, { name: '', on: true, weight: '1' }],
+  count: more.count === undefined ? '3' : more.count,
+});
+
+test('the LoRA list shows the family\'s and the unknown ones, all with Show all, others last; a search finds words too', () => {
+  const e = (stem, fits, activation = '') => ({ stem, fits, activation, title: '' });
+  const entries = [e('b-krea', true), e('A-krea', true, 'warmlight'), e('xl-one', false, 'warmlight'), e('unknown', true)];
+  const names = (list) => list.map((x) => x.entry.stem + (x.other ? '*' : ''));
+  assert.deepEqual(names(Form.loraShown(entries, '', false)), ['A-krea', 'b-krea', 'unknown']);
+  assert.deepEqual(names(Form.loraShown(entries, '', true)), ['A-krea', 'b-krea', 'unknown', 'xl-one*']);
+  assert.deepEqual(names(Form.loraShown(entries, 'WARM', true)), ['A-krea', 'xl-one*']);
+});
+
+test('styles come in groups by a first word they share, Other last; a search finds the text', () => {
+  const s = (name, prompt = '') => ({ name, prompt, negative: '' });
+  const list = [s('Photo cinematic', 'film'), s('IL quality'), s('Lonely'), s('Photo soft'), s('IL negative'), s('Odd one')];
+  assert.deepEqual(Form.styleGroups(list).map((g) => [g.group, g.styles.map((x) => x.name)]),
+    [['Photo', ['Photo cinematic', 'Photo soft']], ['IL', ['IL quality', 'IL negative']], ['Other', ['Lonely', 'Odd one']]]);
+  assert.deepEqual(Form.styleGroups(list, 'FILM').map((g) => g.group), ['Photo']);
+});
+
+test('the boxes become a job for the queue: numbers as numbers, only the LoRAs that are on and chosen', () => {
+  const { request, error } = Form.request({ ...form(), styles: ['IL quality'] }, KREA);
+  assert.equal(error, undefined);
+  assert.deepEqual(request, {
+    workflow: 'Krea 2 Turbo: text to image', count: 3, loras: [{ name: 'Detailer.safetensors', weight: 0.6 }], styles: ['IL quality'],
+    values: { prompt: 'a fox', negative: 'blurry', width: 1024, height: 768, steps: 8, cfg: 1, seed: -1, batch: 2, sampler: 'euler', scheduler: 'simple', model: 'JANK2.safetensors', vae: 'qwen_image_vae.safetensors', text_encoders: ['qwen3vl_4b_fp8_scaled.safetensors'] },
+  });
+  const noNegative = { ...KREA, values: { ...KREA.values } };
+  delete noNegative.values.negative;
+  assert.equal('negative' in Form.request(form(), noNegative).request.values, false, 'a key the workflow has not got is not sent');
+});
+
+test('a box out of bounds, or a LoRA twice, says what is wrong and which box, and sends nothing', () => {
+  assert.deepEqual(Form.request(form({ values: { steps: '0' } }), KREA), { error: 'Steps must be from 1 to 1000', field: 'steps' });
+  assert.deepEqual(Form.request(form({ values: { width: '1024.5' } }), KREA), { error: 'Width must be a whole number', field: 'width' });
+  assert.deepEqual(Form.request(form({ values: { cfg: 'x' } }), KREA), { error: 'CFG must be a number', field: 'cfg' });
+  assert.deepEqual(Form.request(form({ count: '0' }), KREA), { error: 'Count must be from 1 to 100', field: 'count' });
+  // The weight's bounds are ComfyUI's LoRA loader's, not the slider's (L9; John: "Det finns ingen anledning att förbjuda 12").
+  assert.deepEqual(Form.request(form({ loras: [{ name: 'a/Det.safetensors', on: true, weight: '101' }] }), KREA), { error: 'A LoRA weight must be from -100 to 100 (Det)', field: 'lora', lora: 'a/Det.safetensors' });
+  assert.deepEqual(Form.request(form({ loras: [{ name: 'a/Det.safetensors', on: true, weight: '12' }] }), KREA).request.loras, [{ name: 'a/Det.safetensors', weight: 12 }]);
+  assert.deepEqual(Form.request(form({ loras: [{ name: 'a/Det.safetensors', on: true, weight: '-100' }] }), KREA).request.loras, [{ name: 'a/Det.safetensors', weight: -100 }]);
+  assert.deepEqual(Form.request(form({ loras: [{ name: 'D.safetensors', on: true, weight: '1' }, { name: 'D.safetensors', on: true, weight: '2' }] }), KREA), { error: 'D is in the LoRA rows twice', field: 'lora', lora: 'D.safetensors' });
+});
+
+test('a shape keeps about as many pixels, each side a multiple of 64', () => {
+  assert.deepEqual(Form.sizeFor('1:1', 1024, 1024), { width: 1024, height: 1024 });
+  assert.deepEqual(Form.sizeFor('16:9', 1024, 1024), { width: 1344, height: 768 });
+  assert.deepEqual(Form.sizeFor('3:4', 1024, 1024), { width: 896, height: 1152 });
+  assert.deepEqual(Form.sizeFor('9:16', 64, 64), { width: 64, height: 64 }, 'never below the smallest side');
+  assert.equal(Form.ratioOf(1344, 768), '16:9');
+  assert.equal(Form.ratioOf(1000, 1000), null);
+});
+
+// uicheck 2026-12-09, L17 (John: "Ja, senaste giltiga"): a half-typed box counted as 1024, so a Size button gave other sizes for "10" and "".
+test('a Size button reckons with the box, or the last number it held, or the workflow\'s', () => {
+  assert.equal(Form.sideOf('width', '832', 1024, 1024), 832);
+  assert.equal(Form.sideOf('width', '10', 832, 1024), 832);
+  assert.equal(Form.sideOf('width', '', 832, 1024), 832);
+  assert.equal(Form.sideOf('width', '83.5', 832, 1024), 832, 'not whole');
+  assert.equal(Form.sideOf('width', '10', null, 1216), 1216, 'nothing held yet: the workflow\'s own');
+  assert.equal(Form.sideOf('height', 'x', null, null), 1024, 'nothing at all: 1024');
+});
+
+test('the files are one row per loader place, the text encoders numbered when there are more', () => {
+  assert.deepEqual(Form.fileRows(KREA).map((r) => r.label), ['Model', 'Text encoder', 'VAE']);
+  const two = { values: { model: 'm', text_encoders: ['a', 'b'] } };
+  assert.deepEqual(Form.fileRows(two).map((r) => [r.label, r.slot]), [['Model', undefined], ['Text encoder 1', 0], ['Text encoder 2', 1]]);
+  // An SDXL or Illustrious checkpoint (L12; design, varv 7): its text encoders are a row that is not picked, its VAE may be.
+  const xl = Form.fileRows({ values: { model: 'w.safetensors', vae: '' }, builtin: ['text_encoders', 'vae'] });
+  assert.deepEqual(xl.map((r) => [r.label, !!r.fixed, !!r.builtin]), [['Model', false, false], ['Text encoders', true, false], ['VAE', false, true]]);
+  assert.equal(Form.IN_CHECKPOINT, 'In the checkpoint');
+  // A missing file: a VAE that is the checkpoint's is never missing.
+  assert.equal(Form.gone(['a'], 'b', false), true);
+  assert.equal(Form.gone(['a'], '', true), false);
+  assert.equal(Form.gone(['a'], '', false), true);
+  assert.equal(Form.gone(null, 'b', false), false, 'no list yet: not known');
+});
+
+test('the progress line, the header line, names and groups', () => {
+  assert.equal(Form.progress({ type: 'queued', position: 1 }), 'Starting');
+  assert.equal(Form.progress({ type: 'queued', position: 3 }), 'Waiting, 2 before it');
+  assert.equal(Form.progress({ type: 'progress', value: 5, max: 8, run: 2, runs: 3 }), 'Step 5 of 8, run 2 of 3');
+  assert.equal(Form.progress({ type: 'progress', value: 5, max: 8, run: 1, runs: 1 }), 'Step 5 of 8');
+  assert.equal(Form.resultLine({ file: 'C:\\p\\output\\2026-12-09\\00036-18.png', width: 1024, height: 768, seed: 18 }), '00036-18.png, 1024 × 768, seed 18');
+  assert.equal(Form.stem('sub\\JANK2_v1.0_INT8.safetensors'), 'JANK2_v1.0_INT8');
+  // A file that is not there is marked first, so a narrow list cut at the end still shows it (uicheck 2026-12-09, L4; John: "Ja, märket först").
+  assert.equal(Form.fileName('sub\\JANK2_v1.0_INT8.safetensors', false), 'JANK2_v1.0_INT8');
+  assert.equal(Form.fileName('sub\\JANK2_v1.0_INT8.safetensors', true), 'Missing: JANK2_v1.0_INT8');
+  // Why Generate waits, first reason first: the same words on the button and on the empty stage (L5; John: "Ja, båda").
+  assert.equal(Form.blocked({ workflow: false, missing: 1, engine: 'failed' }), 'There is no workflow to run');
+  assert.equal(Form.blocked({ workflow: true, missing: 2, engine: 'off' }), 'Something the workflow needs is not on this computer: see the line under the files');
+  assert.equal(Form.blocked({ workflow: true, missing: 0, engine: 'off' }), 'ComfyUI does not run in this app');
+  assert.equal(Form.blocked({ workflow: true, missing: 0, engine: 'missing' }), 'ComfyUI does not run: see the header');
+  assert.equal(Form.blocked({ workflow: true, missing: 0, engine: 'failed' }), 'ComfyUI does not run: see the header');
+  assert.equal(Form.blocked({ workflow: true, missing: 0, engine: 'starting' }), null, 'Generate waits for it by itself');
+  assert.equal(Form.blocked({ workflow: true, missing: 0, engine: 'ready' }), null);
+  assert.equal(Form.hint('ComfyUI does not run: see the header'), 'Generate waits. ComfyUI does not run: see the header.');
+  assert.equal(Form.hint(null), 'Write a prompt and press Generate (Ctrl+Enter). The pictures come here, and are saved in the output folder');
+  assert.equal(Form.negativeUsed('1'), false);
+  assert.equal(Form.negativeUsed(4.5), true);
+  assert.deepEqual(Form.groups([{ name: 'a', family: 'k', label: 'K' }, { name: 'b', family: 'S' }, { name: 'c', family: 'k', label: 'K' }]).map((g) => [g.label, g.workflows.map((w) => w.name)]), [['K', ['a', 'c']], ['S', ['b']]]);
+});
+
+test('a renamed style keeps its place among the chosen; a deleted one goes, and a name is never there twice', () => {
+  assert.deepEqual(Form.stylesRenamed(['A', 'Cold', 'B'], 'Cold', 'Icy'), ['A', 'Icy', 'B']);
+  assert.deepEqual(Form.stylesRenamed(['A', 'Cold'], 'Cold', null), ['A']);
+  assert.deepEqual(Form.stylesRenamed(['Icy', 'Cold'], 'Cold', 'Icy'), ['Icy']);
+  assert.deepEqual(Form.stylesRenamed(undefined, 'x', 'y'), []);
+});
+
+test('Pictures sorts by name, newest or most used, the workflow\'s family first and the others after', () => {
+  const e = (stem, added, fits = true) => ({ name: stem + '.safetensors', stem, added, fits, title: '', activation: '' });
+  const shown = Form.loraShown([e('b', 3), e('a', 1), e('c', 2), e('z', 9, false)], '', true);
+  const order = (by, used) => Form.loraSorted(shown, by, used).map((x) => x.entry.stem);
+  assert.deepEqual(order('name'), ['a', 'b', 'c', 'z']);
+  assert.deepEqual(order('newest'), ['b', 'c', 'a', 'z'], 'the other family last, however new');
+  assert.deepEqual(order('used', { 'c.safetensors': 4, 'a.safetensors': 1 }), ['c', 'a', 'b', 'z']);
+});
+
+test('Load workflow names each node that does more than ComfyUI\'s own: its title, type and why', () => {
+  assert.equal(Form.foreignLine({ type: 'Text Save', title: 'Save the prompt', pack: 'was-node-suite-comfyui', output: true, missing: false }),
+    'Save the prompt (Text Save), from the node pack was-node-suite-comfyui, writes or sends something of its own');
+  assert.equal(Form.foreignLine({ type: 'UnetLoaderGGUF', title: 'UnetLoaderGGUF', pack: 'ComfyUI-GGUF', output: false, missing: false }),
+    'UnetLoaderGGUF, from the node pack ComfyUI-GGUF');
+  assert.equal(Form.foreignLine({ type: 'SaveLatent', title: 'SaveLatent', pack: '', output: true, missing: false }), 'SaveLatent, writes or sends something of its own');
+  assert.equal(Form.foreignLine({ type: 'RunPython', title: 'RunPython', pack: '', output: false, missing: true }),
+    'RunPython, not in ComfyUI yet: a node pack\'s once it is installed');
+  assert.equal(Form.foreignLine({ type: 'OpenAIDalle3', title: 'OpenAI DALL·E 3', pack: '', output: false, online: true, missing: false }),
+    'OpenAI DALL·E 3 (OpenAIDalle3), calls a service online');
+});
+
+test('Load workflow shows a row per control the workflow has fields for, in Bloom\'s order, the guess chosen', () => {
+  const field = (title, input, value) => ({ title, input, value });
+  const rows = Form.loadRows({
+    seed: { list: [field('KSampler', 'seed', '5')], guess: 0 },
+    prompt: { list: [field('User Prompt', 'value', '"a fox"'), field('System Prompt', 'value', '"You are"')], guess: 0 },
+    negative: { list: [], guess: -1 },
+    text_encoders: { list: [field('Load CLIP', 'clip_name', '"c"')], guess: [0] },
+  });
+  assert.deepEqual(rows.map((r) => [r.label, r.chosen, r.many]), [['Prompt', 0, false], ['Text encoders', [0], true], ['Seed', 0, false]]);
+  assert.equal(rows[0].options[1].text, 'System Prompt: value = "You are"');
+});

@@ -69,6 +69,36 @@ contextBridge.exposeInMainWorld('kajiba', {
     cancel: call('presets:cancel'),
     remove: call('presets:remove'),
   },
+  // The error logs (main/log.js): read gives today's entries of a kind (comfyui, cut, bloom, wave) and the folder the days lie in;
+  // write adds one to an editor's own (cut, bloom or wave). ComfyUI's is written by the main process.
+  log: {
+    read: call('log:read'),
+    write: call('log:write'),
+  },
+  // Bloom's engine, ComfyUI (main/engine.js): start asks for it (Bloom does when it opens), state says how it stands, and
+  // onState hears every change: off, idle, missing, starting, ready or failed, with a message when there is one.
+  comfy: {
+    start: call('comfy:start'),
+    state: call('comfy:state'),
+    onState(fn) { ipcRenderer.on('comfy:state', (ev, state) => fn(state)); },
+    // workflows lists Bloom's workflows with their controls; lists says what ComfyUI offers for one's lists; run starts a job
+    // ({ workflow, values, loras, count }) and returns its id; onJob hears its events (queued, start, progress, preview, result,
+    // done, error, cancelled); cancel stops one.
+    workflows: call('comfy:workflows'),
+    lists: call('comfy:lists'),
+    loras: call('comfy:loras'),
+    loraPicture: call('comfy:loraPicture'),
+    styles: call('comfy:styles'),
+    addStyle: call('comfy:addStyle'),
+    changeStyle: call('comfy:changeStyle'),
+    removeStyle: call('comfy:removeStyle'),
+    loadWorkflow: call('comfy:loadWorkflow'),
+    saveWorkflow: call('comfy:saveWorkflow'),
+    pngInfo: call('comfy:pngInfo'),
+    run: call('comfy:run'),
+    cancel: call('comfy:cancel'),
+    onJob(fn) { ipcRenderer.on('comfy:job', (ev, event) => fn(event)); },
+  },
   media: {
     available: call('media:available'),
     probe: call('media:probe'),

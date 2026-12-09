@@ -1,0 +1,213 @@
+// The rules of Bloom's Generate form (Kajiba's docs/bloom-generate.md, "Gränssnittet"): which controls a workflow has, what the boxes
+// say as a job for the queue (main/runner.js), the sizes of the shape buttons, and what the page says while a job runs. No browser
+// APIs; runs in the page and in node tests (tests/gen-form.test.js).
+(function (root) {
+  'use strict';
+
+  // The bounds of each number box, as the main process checks them (main/workflow.js valueFor), so that a box refuses at once.
+  const NUMBERS = {
+    width: { min: 64, max: 8192, whole: true, name: 'Width' },
+    height: { min: 64, max: 8192, whole: true, name: 'Height' },
+    steps: { min: 1, max: 1000, whole: true, name: 'Steps' },
+    cfg: { min: 0, max: 100, whole: false, name: 'CFG' },
+    seed: { min: -1, max: 2 ** 53 - 1, whole: true, name: 'Seed' },
+    batch: { min: 1, max: 16, whole: true, name: 'Batch' },
+    count: { min: 1, max: 100, whole: true, name: 'Count' },
+    // ComfyUI's own LoRA loaders take -100 to 100 (strength_model in its nodes.py); the slider beside the box goes only to ±10,
+    // and stands at its end past that (L9; John, 2026-12-09: "Det finns ingen anledning att förbjuda 12 som vikt").
+    weight: { min: -100, max: 100, whole: false, name: 'A LoRA weight' },
+  };
+  const SIDE_STEP = 64;
+
+  // A number box's text as a number in its bounds, or an error that says what is wrong.
+  function number(key, text) {
+    const b = NUMBERS[key];
+    const v = Number(String(text).trim());
+    if (String(text).trim() === '' || !Number.isFinite(v)) return { error: b.name + ' must be a number' };
+    if (b.whole && !Number.isInteger(v)) return { error: b.name + ' must be a whole number' };
+    if (v < b.min || v > b.max) return { error: b.name + ' must be from ' + b.min + ' to ' + b.max };
+    return { value: v };
+  }
+
+  // The shapes the Size buttons give: about as many pixels as now, in this shape, each side a multiple of 64.
+  const RATIOS = { '1:1': [1, 1], '4:3': [4, 3], '3:4': [3, 4], '16:9': [16, 9], '9:16': [9, 16], '3:2': [3, 2], '2:3': [2, 3] };
+  function sizeFor(ratio, width, height) {
+    const [a, b] = RATIOS[ratio];
+    const area = width * height, side = (n) => Math.min(NUMBERS.width.max, Math.max(NUMBERS.width.min, Math.round(n / SIDE_STEP) * SIDE_STEP));
+    const w = Math.sqrt((area * a) / b);
+    return { width: side(w), height: side((w * b) / a) };
+  }
+  // The side a Size button reckons with: the box's own number when it is one in bounds; for a half-typed box, the last number it
+  // held, else the workflow's, else 1024 (uicheck 2026-12-09, L17; John: "Ja, senaste giltiga").
+  function sideOf(key, text, last, fallback) {
+    for (const v of [text, last, fallback]) {
+      if (v === null || v === undefined) continue;
+      const n = number(key, v);
+      if (!n.error) return n.value;
+    }
+    return 1024;
+  }
+  // The shape button a size is, if it is one: the one whose sides it would give back.
+  function ratioOf(width, height) {
+    return Object.keys(RATIOS).find((r) => { const s = sizeFor(r, width, height); return s.width === width && s.height === height; }) || null;
+  }
+
+  // The negative does nothing at CFG 1 (the sampler then uses only the prompt), as with Krea 2 Turbo: it is greyed.
+  const negativeUsed = (cfg) => Number(cfg) !== 1;
+
+  // A file's name without its folder and its extension, as Forge shows models and LoRAs.
+  const stem = (file) => String(file || '').replace(/^.*[\\/]/, '').replace(/\.(safetensors|gguf|ckpt|pt|pth|bin|sft)$/i, '');
+  // A file's name in a list or a LoRA row; one that is not on this computer is marked first, so a narrow list that cuts the
+  // end still shows it (uicheck 2026-12-09, L4; John: "Ja, märket först").
+  const fileName = (file, missing) => (missing ? 'Missing: ' : '') + stem(file);
+
+  // Why Generate cannot run, or null: the first reason first. ComfyUI that is starting is no reason: Generate waits for it.
+  // The button's hover text and the tip on the empty stage say the same (uicheck 2026-12-09, L5; John: "Ja, båda").
+  const blocked = ({ workflow, missing, engine }) => !workflow ? 'There is no workflow to run'
+    : missing ? 'Something the workflow needs is not on this computer: see the line under the files'
+    : engine === 'off' ? 'ComfyUI does not run in this app'
+    : engine === 'missing' || engine === 'failed' ? 'ComfyUI does not run: see the header'
+    : null;
+  const hint = (why) => why ? 'Generate waits. ' + why + '.'
+    : 'Write a prompt and press Generate (Ctrl+Enter). The pictures come here, and are saved in the output folder';
+
+  // The rows of the Files part: one per loader place the workflow has. d: the workflow as main/workflow.js describe gives it.
+  // d.builtin: what the checkpoint holds (main/workflow.js): its text encoders are a row that is not picked (fixed), its VAE a row
+  // whose "" is the checkpoint's own (builtin). L12; design varv 7.
+  function fileRows(d) {
+    const rows = [], builtin = d.builtin || [];
+    if ('model' in d.values) rows.push({ key: 'model', label: 'Model', value: d.values.model });
+    const tes = d.values.text_encoders || [];
+    tes.forEach((value, i) => rows.push({ key: 'text_encoders', slot: i, label: tes.length > 1 ? 'Text encoder ' + (i + 1) : 'Text encoder', value }));
+    if (!tes.length && builtin.includes('text_encoders')) rows.push({ key: 'text_encoders', label: 'Text encoders', value: '', fixed: true });
+    if ('vae' in d.values) rows.push({ key: 'vae', label: 'VAE', value: d.values.vae, builtin: builtin.includes('vae') });
+    return rows;
+  }
+  const IN_CHECKPOINT = 'In the checkpoint';
+  // Is the file `value` missing from ComfyUI's `list`? Not known before the list is there; the checkpoint's own ("") never is.
+  const gone = (list, value, builtin) => !!list && !(builtin && value === '') && !list.includes(value);
+
+  // The job for the queue from what the form holds: { request } or { error, field } (the box: a value's key, 'count', or 'lora' with
+  // the row's name in lora). form: { workflow, values: { key: text }, files:
+  // { model, vae, text_encoders: [] }, loras: [{ name, on, weight }], styles: [names], count }; d: the workflow described (which keys
+  // it takes).
+  function request(form, d) {
+    const values = {};
+    for (const key of ['prompt', 'negative']) if (key in d.values) values[key] = String(form.values[key] || '');
+    for (const key of ['width', 'height', 'steps', 'cfg', 'seed', 'batch']) {
+      if (!(key in d.values)) continue;
+      const n = number(key, form.values[key]);
+      if (n.error) return { error: n.error, field: key };
+      values[key] = n.value;
+    }
+    for (const key of ['sampler', 'scheduler', 'model', 'vae']) if (key in d.values) values[key] = form.values[key];
+    if ('text_encoders' in d.values) values.text_encoders = form.values.text_encoders.slice();
+    const loras = [];
+    for (const row of form.loras || []) {
+      if (!row.on || !row.name) continue;
+      const w = number('weight', row.weight);
+      if (w.error) return { error: w.error + ' (' + stem(row.name) + ')', field: 'lora', lora: row.name };
+      if (loras.some((l) => l.name === row.name)) return { error: stem(row.name) + ' is in the LoRA rows twice', field: 'lora', lora: row.name };
+      loras.push({ name: row.name, weight: w.value });
+    }
+    const count = number('count', form.count);
+    if (count.error) return { error: count.error, field: 'count' };
+    const styles = 'prompt' in d.values ? (form.styles || []).slice() : [];
+    return { request: { workflow: d.name, values, loras, styles, count: count.value } };
+  }
+
+  // What the line beside Generate says about a running job's events.
+  function progress(e, runs) {
+    if (e.type === 'queued') return e.position > 1 ? 'Waiting, ' + (e.position - 1) + ' before it' : 'Starting';
+    if (e.type === 'start') return runs > 1 ? 'Run 1 of ' + runs + ': loading' : 'Loading';
+    if (e.type === 'progress') return 'Step ' + e.value + ' of ' + e.max + (e.runs > 1 ? ', run ' + e.run + ' of ' + e.runs : '');
+    return '';
+  }
+
+  // The header's line for a result: its file's name, its size and its seed.
+  const resultLine = (r) => String(r.file || '').replace(/^.*[\\/]/, '') + ', ' + r.width + ' × ' + r.height + ', seed ' + r.seed;
+
+  // The workflows in groups by family, the families in the order they first come.
+  function groups(list) {
+    const out = [];
+    for (const d of list) {
+      let g = out.find((x) => x.family === d.family);
+      if (!g) out.push((g = { family: d.family, label: d.label || d.family, workflows: [] }));
+      g.workflows.push(d);
+    }
+    return out;
+  }
+
+  // The LoRAs the list shows (docs: varv 8, as LoRA Picker): those for the workflow's family and those of no known family, or with
+  // `all` every one, the others last. A search finds the file name, Civitai's name and the trigger words. entries: main/library.js
+  // loraList. Returns [{ entry, other }], each part by name.
+  function loraShown(entries, query, all) {
+    const q = String(query || '').trim().toLowerCase();
+    const found = (e) => !q || [e.stem, e.title, e.activation].some((s) => String(s || '').toLowerCase().includes(q));
+    const byName = (a, b) => a.stem.localeCompare(b.stem, 'en', { sensitivity: 'base' });
+    const mine = entries.filter((e) => e.fits && found(e)).sort(byName).map((entry) => ({ entry, other: false }));
+    const others = all ? entries.filter((e) => !e.fits && found(e)).sort(byName).map((entry) => ({ entry, other: true })) : [];
+    return mine.concat(others);
+  }
+
+  // The chosen styles' names after Edit styles renamed `from` to `to` (null: deleted), in their order, without a name twice.
+  function stylesRenamed(names, from, to) {
+    return (names || []).map((n) => (n === from ? to : n)).filter((n, i, all) => n !== null && all.indexOf(n) === i);
+  }
+
+  // The order in Pictures: name, newest (when the LoRA's file came) or most used (how often it was picked in Bloom); the workflow's
+  // family first and the others after, as in the list. used: { <file>: times }.
+  function loraSorted(shown, by, used) {
+    const keys = { newest: (x) => -(x.entry.added || 0), used: (x) => -((used || {})[x.entry.name] || 0) };
+    const key = keys[by];
+    if (!key) return shown.slice();
+    const sort = (list) => list.slice().sort((a, b) => key(a) - key(b) || a.entry.stem.localeCompare(b.entry.stem, 'en', { sensitivity: 'base' }));
+    return sort(shown.filter((x) => !x.other)).concat(sort(shown.filter((x) => x.other)));
+  }
+
+  // The styles in groups for the menu: by their first word when two or more share it (John's "IL", "Photo"), the rest under Other,
+  // which comes last. A search finds the name and the text. Returns [{ group, styles }].
+  function styleGroups(styles, query) {
+    const q = String(query || '').trim().toLowerCase();
+    const shown = styles.filter((s) => !q || [s.name, s.prompt, s.negative].some((t) => String(t || '').toLowerCase().includes(q)));
+    const first = (s) => s.name.split(/\s+/)[0];
+    const count = {};
+    for (const s of styles) count[first(s)] = (count[first(s)] || 0) + 1;
+    const out = [];
+    for (const s of shown) {
+      const group = s.name.includes(' ') && count[first(s)] > 1 ? first(s) : 'Other';
+      let g = out.find((x) => x.group === group);
+      if (!g) out.push((g = { group, styles: [] }));
+      g.styles.push(s);
+    }
+    return out.filter((g) => g.group !== 'Other').concat(out.filter((g) => g.group === 'Other'));
+  }
+
+  // Load workflow's box: one row per control Bloom has, in the order Bloom shows them, for the controls the workflow has fields for.
+  // Each option is a field of the workflow ("Title: input = value"); -1 is Not shown. Text encoders are several: a box each.
+  const LOAD_LABELS = {
+    prompt: 'Prompt', negative: 'Negative', model: 'Model', text_encoders: 'Text encoders', vae: 'VAE', width: 'Width', height: 'Height',
+    batch: 'Batch', sampler: 'Sampler', scheduler: 'Scheduler', steps: 'Steps', cfg: 'CFG', seed: 'Seed', denoise: 'Denoise',
+  };
+  // A node of a loaded workflow that does more than ComfyUI's own picture making (main/workflow.js foreign), as Load workflow and
+  // tools/workflow.js name it: its title, its type when the title is another, and why it is named.
+  function foreignLine(n) {
+    const name = n.title === n.type ? n.type : n.title + ' (' + n.type + ')';
+    const why = [n.missing ? 'not in ComfyUI yet: a node pack\'s once it is installed' : n.pack ? 'from the node pack ' + n.pack : '',
+      n.online ? 'calls a service online' : '', n.output ? 'writes or sends something of its own' : ''].filter(Boolean);
+    return name + ', ' + why.join(', ');
+  }
+
+  function loadRows(fields) {
+    return Object.keys(LOAD_LABELS).filter((key) => fields[key] && fields[key].list.length).map((key) => {
+      const f = fields[key];
+      const options = f.list.map((c, index) => ({ index, text: c.title + ': ' + c.input + ' = ' + c.value }));
+      const many = key === 'text_encoders';
+      return { key, label: LOAD_LABELS[key], many, options, chosen: many ? (Array.isArray(f.guess) ? f.guess : []) : f.guess };
+    });
+  }
+
+  const api = { loadRows, foreignLine, loraSorted, loraShown, stylesRenamed, styleGroups, NUMBERS, RATIOS, number, sizeFor, sideOf, ratioOf, negativeUsed, stem, fileName, blocked, hint, fileRows, IN_CHECKPOINT, gone, request, progress, resultLine, groups };
+  root.BloomGenForm = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -1,0 +1,245 @@
+'use strict';
+// Bloom's queue (main/runner.js) against a stand-in ComfyUI (tests/helpers/fake-comfy.js) on a port of its own.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const net = require('net');
+const { spawn } = require('child_process');
+const Comfy = require('../main/comfy.js');
+const Workflow = require('../main/workflow.js');
+const Runner = require('../main/runner.js');
+const Png = require('../main/png.js');
+const Library = require('../main/library.js');
+const Prompt = require('../editors/bloom/src/prompt.js');
+
+const FAKE = path.join(__dirname, 'helpers', 'fake-comfy.js');
+const KREA = Workflow.read(fs.readFileSync(path.join(__dirname, '..', 'main', 'workflows', 'krea2-turbo-t2i.json'), 'utf8'));
+
+const freePort = () => new Promise((resolve) => {
+  const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); });
+});
+
+// A stand-in on its own port, a folder for the pictures, and a runner that collects its events. An object first: { library }.
+async function setUp(t, ...more) {
+  const own = more.length && typeof more[0] === 'object' ? more.shift() : {};
+  const port = await freePort(), root = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-runner-')), log = path.join(root, 'asked.log');
+  const fake = spawn(process.execPath, [FAKE, '--port', String(port), '--log', log, ...more], { stdio: 'ignore' });
+  for (let i = 0; i < 100 && !(await Comfy.probe(port, 200)); i++) await new Promise((r) => setTimeout(r, 30));
+  const events = [], logged = [];
+  const runner = Runner.create({
+    port, root: () => root, version: () => '0.44.0-fake', send: (e, owner) => events.push({ ...e, owner }), random: () => 0.5, log: (text) => logged.push(text),
+    workflow: own.workflow || ((name) => { if (name !== KREA.name) throw new Error('No workflow called ' + name); return KREA; }), library: own.library,
+  });
+  t.after(() => { runner.close(); fake.kill(); fs.rmSync(root, { recursive: true, force: true }); });
+  const until = async (fn, ms = 5000) => {
+    const t0 = Date.now();
+    while (!fn()) {
+      if (Date.now() - t0 > ms) throw new Error('waited in vain; events: ' + JSON.stringify(events.map((e) => e.type)));
+      await new Promise((r) => setTimeout(r, 10));
+    }
+  };
+  return { port, root, log, events, logged, runner, until, asked: () => fs.readFileSync(log, 'utf8') };
+}
+
+test('the names ComfyUI offers are read for each choice, in both of its forms', () => {
+  const info = {
+    UNETLoader: { input: { required: { unet_name: [['a.safetensors']] } } },
+    VAELoader: { input: { required: { vae_name: ['COMBO', { options: ['v.safetensors'] }] } } },
+    CLIPLoader: { input: { required: { clip_name: [['c.safetensors']] } } },
+    KSampler: { input: { required: { sampler_name: [['euler']], scheduler: [['simple']] } } },
+    LoraLoaderModelOnly: { input: { required: { lora_name: [['l.safetensors']] } } },
+  };
+  const lists = Runner.listsFor(info, KREA);
+  assert.deepEqual(lists, { sampler: ['euler'], scheduler: ['simple'], model: ['a.safetensors'], text_encoders: ['c.safetensors'], vae: ['v.safetensors'], loras: ['l.safetensors'] });
+  assert.deepEqual(Runner.missingNodes(info, KREA).sort(), ['CLIPTextEncode', 'ConditioningZeroOut', 'EmptyLatentImage', 'LoraLoader', 'PreviewImage', 'VAEDecode']);
+});
+
+test('seeds go on by the batch after each run; -1 is a new one', () => {
+  assert.deepEqual(Runner.seedsFor(100, 3, 2), [100, 102, 104]);
+  assert.deepEqual(Runner.seedsFor(-1, 2, 1, () => 0.25), [2 ** 30, 2 ** 30 + 1]);
+  assert.throws(() => Runner.seedsFor(-2, 1, 1), /The seed/);
+});
+
+test('a job runs in ComfyUI: progress, a preview, each picture saved with its seed and handed on, then done', async (t) => {
+  const { root, events, runner, until, asked } = await setUp(t);
+  const id = runner.run({ workflow: KREA.name, count: 2, values: { prompt: 'a fox', seed: 500, steps: 3, batch: 2 }, loras: [{ name: 'Detailer-KREA2.safetensors', weight: 0.6 }] });
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  const types = events.map((e) => e.type);
+  assert.equal(types[0], 'queued');
+  assert.equal(types[1], 'start');
+  assert.ok(types.includes('progress') && types.includes('preview'));
+  assert.ok(events.find((e) => e.type === 'preview').picture.startsWith('data:image/png;base64,'));
+  const results = events.filter((e) => e.type === 'result');
+  assert.deepEqual(results.map((e) => e.seed), [500, 501, 502, 503], 'two runs of two, each picture its own seed');
+  assert.ok(results.every((e) => e.id === id && e.picture.startsWith('data:image/png;base64,')));
+  const day = path.dirname(results[0].file);
+  assert.equal(path.basename(path.dirname(day)), 'output');
+  assert.deepEqual(fs.readdirSync(day).sort(), ['00000-500.png', '00001-501.png', '00002-502.png', '00003-503.png']);
+  assert.match(Png.texts(fs.readFileSync(path.join(day, '00002-502.png'))).parameters, /^a fox <lora:Detailer-KREA2:0\.6>\n.*Seed: 502, /);
+  assert.equal(path.relative(root, day).split(path.sep)[0], 'output');
+  const graphs = asked().split('\n').filter((l) => l.startsWith('GRAPH '));
+  assert.equal(graphs.length, 2);
+  assert.match(graphs[0], /"seed":500/);
+  assert.match(graphs[1], /"seed":502/);
+  assert.match(graphs[0], /"class_type":"LoraLoaderModelOnly"/);
+  assert.match(graphs[0], /EXTRA \{"preview_method":"auto"\}/);
+});
+
+test('each run\'s prompt is made before it is sent: styles, a tag into the chain, trigger words, wildcards by its seed, embeddings', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-runner-lib-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const loras = path.join(dir, 'loras'), bloom = path.join(dir, 'bloom');
+  fs.mkdirSync(loras);
+  fs.writeFileSync(path.join(loras, 'Detailer-KREA2.safetensors'), 'x');
+  fs.writeFileSync(path.join(loras, 'Detailer-KREA2.json'), JSON.stringify({ 'activation text': 'detailtrig' }));
+  fs.mkdirSync(path.join(bloom, 'wildcards'), { recursive: true });
+  fs.writeFileSync(path.join(bloom, 'styles.csv'), 'name,prompt,negative_prompt\r\nSharp,"{prompt}, sharp focus",lazyneg\r\n');
+  fs.writeFileSync(path.join(bloom, 'wildcards', 'colour.txt'), 'red\nblue\ngreen\nwhite\n');
+  const library = Library.create({ dir: bloom });
+  const { events, runner, until, asked } = await setUp(t, { library }, '--loras', loras);
+  runner.run({
+    workflow: KREA.name, count: 2, styles: ['Sharp'],
+    values: { prompt: 'a __colour__ fox <lora:WarmLightSlider-KREA2_v1:0.4>', negative: 'blurry', seed: 10, cfg: 3 },
+    loras: [{ name: 'Detailer-KREA2.safetensors', weight: 0.6 }],
+  });
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  assert.deepEqual(events.filter((e) => e.type === 'error'), []);
+  const graphs = asked().split('\n').filter((l) => l.startsWith('GRAPH ')).map((l) => JSON.parse(l.slice(6).split(' EXTRA ')[0]));
+  const texts = graphs.map((g) => Object.values(g).filter((n) => n.class_type === 'CLIPTextEncode').map((n) => n.inputs.text));
+  for (const [i, seed] of [10, 11].entries()) {
+    const colour = Prompt.expand('__colour__', (n) => library.wildcard(n), Prompt.seeded(seed));
+    assert.deepEqual(texts[i], ['a ' + colour + ' fox, sharp focus, detailtrig'], 'run ' + (i + 1) + ': the wildcard by its own seed');
+  }
+  const chain = Object.values(graphs[0]).filter((n) => /^Lora/.test(n.class_type)).map((n) => [n.inputs.lora_name, n.inputs.strength_model]);
+  assert.deepEqual(chain, [['Detailer-KREA2.safetensors', 0.6], ['WarmLightSlider-KREA2_v1.safetensors', 0.4]]);
+  const saved = Png.texts(fs.readFileSync(events.find((e) => e.type === 'result').file));
+  assert.match(saved.parameters, /^a \w+ fox, sharp focus, detailtrig <lora:Detailer-KREA2:0\.6> <lora:WarmLightSlider-KREA2_v1:0\.4>\nNegative prompt: blurry, embedding:lazyneg\n/);
+  assert.match(saved.parameters, /Template: "a __colour__ fox <lora:WarmLightSlider-KREA2_v1:0\.4>"/);
+  assert.deepEqual(JSON.parse(saved.kajiba).template.styles, ['Sharp']);
+  // A wildcard that is not there is refused before anything is sent.
+  const before = asked().split('\n').filter((l) => l.startsWith('GRAPH ')).length;
+  runner.run({ workflow: KREA.name, values: { prompt: '__nope__' } });
+  await until(() => events.filter((e) => e.type === 'error').length === 1);
+  assert.match(events.find((e) => e.type === 'error').message, /no wildcard called nope/);
+  assert.equal(asked().split('\n').filter((l) => l.startsWith('GRAPH ')).length, before);
+});
+
+test('a job asks for a name ComfyUI has not got, and is refused before anything is sent', async (t) => {
+  const { events, runner, until, asked } = await setUp(t);
+  runner.run({ workflow: KREA.name, values: { prompt: 'x', model: 'C:\\elsewhere\\x.safetensors' } });
+  await until(() => events.some((e) => e.type === 'error'));
+  assert.match(events.find((e) => e.type === 'error').message, /ComfyUI has no model called C:\\elsewhere/);
+  assert.doesNotMatch(asked(), /POST \/prompt/);
+  assert.throws(() => runner.run({ workflow: 'Nope' }), /No workflow called Nope/);
+  assert.throws(() => runner.run({ workflow: KREA.name, count: 0 }), /Count must be/);
+});
+
+test('Cancel stops the running prompt and the runs after it; a waiting job is taken out of the queue', async (t) => {
+  const { events, runner, until, asked } = await setUp(t, '--step', '200');
+  const first = runner.run({ workflow: KREA.name, count: 3, values: { prompt: 'a', seed: 1, steps: 20 } });
+  const second = runner.run({ workflow: KREA.name, values: { prompt: 'b', seed: 9 } });
+  await until(() => events.some((e) => e.id === first && e.type === 'progress'));
+  assert.equal(await runner.cancel(second), true);
+  assert.ok(events.some((e) => e.id === second && e.type === 'cancelled'));
+  assert.equal(await runner.cancel(first), true);
+  await until(() => events.some((e) => e.id === first && e.type === 'cancelled'));
+  assert.equal(events.filter((e) => e.type === 'result').length, 0);
+  assert.match(asked(), /POST \/interrupt/);
+  assert.equal(asked().split('\n').filter((l) => l.startsWith('GRAPH ')).length, 1, 'no second run was sent');
+  assert.equal(await runner.cancel(first), false, 'done is done');
+});
+
+test('each event goes with its job\'s owner, and an owner stops only its own jobs', async (t) => {
+  const { events, runner, until } = await setUp(t, '--step', '200');
+  const pageA = { name: 'A' }, pageB = { name: 'B' };
+  const a = runner.run({ workflow: KREA.name, values: { prompt: 'a', seed: 1, steps: 20 } }, pageA);
+  const b = runner.run({ workflow: KREA.name, values: { prompt: 'b', seed: 2 } }, pageB);
+  await until(() => events.some((e) => e.id === a && e.type === 'progress'));
+  assert.equal(await runner.cancel(a, pageB), false, 'B cannot stop A\'s job');
+  assert.equal(await runner.cancel(b, pageA), false, 'nor A B\'s waiting one');
+  runner.cancelAll(pageA);
+  await until(() => events.some((e) => e.id === a && e.type === 'cancelled'));
+  await until(() => events.some((e) => e.id === b && e.type === 'done'));
+  assert.ok(events.filter((e) => e.id === a).every((e) => e.owner === pageA));
+  assert.ok(events.filter((e) => e.id === b).every((e) => e.owner === pageB));
+  assert.equal(events.filter((e) => e.id === b && e.type === 'result').length, 1);
+});
+
+test('a value in the graph that ComfyUI has not got stops the job before it is sent, also one no control sets', async (t) => {
+  const odd = JSON.parse(JSON.stringify(KREA));
+  Object.values(odd.graph).find((n) => n.class_type === 'UNETLoader').inputs.weight_dtype = 'fp8_odd';
+  const { events, runner, until, asked } = await setUp(t, { workflow: () => odd });
+  runner.run({ workflow: 'Odd', values: { prompt: 'x', seed: 1 } });
+  await until(() => events.some((e) => e.type === 'error'));
+  assert.equal(events.find((e) => e.type === 'error').message, 'ComfyUI has not got fp8_odd (UNETLoader)');
+  assert.doesNotMatch(asked(), /POST \/prompt/);
+});
+
+test('a prompt ComfyUI refused part of, and a run that gave no picture, end the job with a sentence and not in silence', async (t) => {
+  const refused = await setUp(t, '--refuse');
+  refused.runner.run({ workflow: KREA.name, values: { prompt: 'x', seed: 1 } });
+  await refused.until(() => refused.events.some((e) => e.type === 'error'));
+  assert.equal(refused.events.find((e) => e.type === 'error').message, "ComfyUI refused the workflow: lora_name: 'gone.safetensors' not in (list of length 2)");
+  // The error log (main/log.js) gets the workflow, the run and ComfyUI's whole answer, for whoever has to find out why.
+  assert.equal(refused.logged.length, 1);
+  assert.match(refused.logged[0], /^Krea 2 Turbo: text to image, run 1 of 1: ComfyUI refused the workflow: lora_name: 'gone\.safetensors'.*\nWhat ComfyUI said:\n\{\n/);
+  assert.match(refused.logged[0], /"class_type": "PreviewImage"/);
+  await refused.until(() => /POST \/interrupt/.test(refused.asked()));
+  const none = await setUp(t, '--nopicture');
+  none.runner.run({ workflow: KREA.name, values: { prompt: 'x', seed: 1 } });
+  await none.until(() => none.events.some((e) => e.type === 'error'));
+  assert.equal(none.events.find((e) => e.type === 'error').message, 'ComfyUI made no picture: the workflow\'s picture nodes did not run');
+  assert.equal(none.events.some((e) => e.type === 'done'), false);
+});
+
+test('an error in ComfyUI ends the job with ComfyUI\'s words', async (t) => {
+  const { events, logged, runner, until } = await setUp(t, '--error');
+  runner.run({ workflow: KREA.name, values: { prompt: 'x', seed: 1 } });
+  await until(() => events.some((e) => e.type === 'error'));
+  assert.equal(events.find((e) => e.type === 'error').message, 'ComfyUI: Allocation on device');
+  // The log has the node, the exception and ComfyUI's traceback, which the page does not show.
+  assert.deepEqual(logged, ['Krea 2 Turbo: text to image, run 1 of 1: ComfyUI: Allocation on device\n'
+    + 'Node 3 (KSampler), torch.OutOfMemoryError:\n  File "nodes.py", line 1, in sample\n    raise\n']);
+});
+
+// codecheck 2026-12-09 (code main 1): ComfyUI's lists were asked once a session, so a model or LoRA put in a folder since never showed.
+test('the lists are asked of ComfyUI again each time a page asks for them', async (t) => {
+  const { runner, asked } = await setUp(t);
+  await runner.lists(KREA.name);
+  await runner.lists(KREA.name);
+  assert.equal(asked().split('\n').filter((l) => l === 'GET /object_info').length, 2);
+});
+
+// codecheck 2026-12-09 (code main 3): a Cancel that came when ComfyUI had finished anyway threw that run's pictures away.
+test('a run that finishes in spite of Cancel keeps its pictures, and the job ends as cancelled', async (t) => {
+  const { events, runner, until, root } = await setUp(t, '--late', '--step', '150');
+  const id = runner.run({ workflow: KREA.name, count: 3, values: { prompt: 'a', seed: 1, steps: 3 } });
+  await until(() => events.some((e) => e.id === id && e.type === 'progress'));
+  await runner.cancel(id);
+  await until(() => events.some((e) => e.id === id && e.type === 'cancelled'));
+  assert.equal(events.filter((e) => e.type === 'result').length, 1, 'the picture made is kept');
+  assert.equal(fs.readdirSync(path.join(root, 'output', fs.readdirSync(path.join(root, 'output'))[0])).length, 1);
+  assert.equal(events.filter((e) => e.type === 'start').length, 1);
+});
+
+// codecheck 2026-12-09 (code main 4): ComfyUI's words that came before its answer to /prompt were dropped, and the job waited forever.
+test('a prompt that runs before ComfyUI has answered its sending is heard all the same, also its second run', async (t) => {
+  const { events, runner, until } = await setUp(t, '--early', '--step', '5');
+  const id = runner.run({ workflow: KREA.name, count: 2, values: { prompt: 'a', seed: 1, steps: 2 } });
+  await until(() => events.some((e) => e.id === id && (e.type === 'done' || e.type === 'error')));
+  assert.equal(events.find((e) => e.id === id && (e.type === 'done' || e.type === 'error')).type, 'done');
+  assert.equal(events.filter((e) => e.type === 'result').length, 2);
+});
+
+// codecheck 2026-12-09 (code editors 4): the page took a result's size from its form, which a workflow without Width has not got.
+test('a result says the picture\'s own size', async (t) => {
+  const { events, runner, until } = await setUp(t);
+  runner.run({ workflow: KREA.name, values: { prompt: 'a', seed: 1, steps: 1 } });
+  await until(() => events.some((e) => e.type === 'done'));
+  const r = events.find((e) => e.type === 'result');
+  const png = Buffer.from(r.picture.split(',')[1], 'base64');
+  assert.deepEqual([r.width, r.height], [png.readUInt32BE(16), png.readUInt32BE(20)]);
+  assert.ok(r.width > 0 && r.height > 0);
+});

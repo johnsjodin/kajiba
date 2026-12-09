@@ -10,6 +10,9 @@ const Files = require('./files.js');
 
 const FOLDERS = { cut: 'video', bloom: 'image', wave: 'audio' };
 const PROJECT_FILE = 'project.json';
+// Bloom's generated pictures, by date (main/output.js), in the projects folder but no project.
+const OUTPUT = 'output';
+const isOutput = (name) => String(name).toLowerCase() === OUTPUT;
 const MAX_DATA_FILE = 32 * 1024 * 1024; // another .json, such as Wave's song: read as a whole, it takes twenty times as much memory
 const MAX_PROJECT_FILE = 64 * 1024 * 1024; // a project.json is a list and some numbers; this is far above any real one
 
@@ -20,12 +23,12 @@ const folderOf = (editor) => {
 
 // The projects in `root`, newest first: { name, modified (ms), editors: ['cut', ...] }
 // where `editors` are the ones with a project file. Folders that are not
-// projects (hidden ones, files) are left out.
+// projects (hidden ones, files, Bloom's output) are left out.
 function list(root) {
   if (!root || !fs.existsSync(root)) return [];
   const out = [];
   for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
-    if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
+    if (!entry.isDirectory() || entry.name.startsWith('.') || isOutput(entry.name)) continue;
     const dir = path.join(root, entry.name);
     let modified = fs.statSync(dir).mtimeMs;
     const editors = [];
@@ -45,6 +48,9 @@ function list(root) {
 // or would lead out of `root`.
 function projectDir(root, name) {
   if (!Files.isSafeName(name)) throw new Error('"' + name + '" is not a name a project can have');
+  // Every way to a project comes here, so Bloom's picture folder is never taken for one (codecheck 2026-12-09: only create and list
+  // refused it).
+  if (isOutput(name)) throw new Error('"' + name + '" is the folder of Bloom\'s pictures, not a project');
   const dir = path.join(root, name);
   if (!Files.inside(root, dir) || dir === path.resolve(root)) throw new Error('"' + name + '" is not a name a project can have');
   // A project folder that is a link (a junction, a symbolic link) leads out of the projects folder.
@@ -61,6 +67,7 @@ const SHORT_NAME = /~\d/;
 function create(root, name) {
   const clean = Files.safeName(name);
   if (!clean) throw new Error('"' + String(name) + '" cannot be a folder name: leave out < > : " / \\ | ? * and a dot or space at the end');
+  if (isOutput(clean)) throw new Error('"' + clean + '" is where Bloom keeps its generated pictures: pick another name');
   fs.mkdirSync(root, { recursive: true });
   const dir = projectDir(root, clean);
   if (fs.existsSync(dir)) throw new Error('There is already a project called ' + clean);
@@ -139,4 +146,4 @@ function prune(root, name, editor, folder, keep) {
   return removed;
 }
 
-module.exports = { FOLDERS, PROJECT_FILE, list, projectDir, create, editorDir, load, save, folderOf, fileIn, mostBytes, writeFile, prune };
+module.exports = { FOLDERS, PROJECT_FILE, OUTPUT, list, projectDir, create, editorDir, load, save, folderOf, fileIn, mostBytes, writeFile, prune };

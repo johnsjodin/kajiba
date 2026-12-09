@@ -13,6 +13,19 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   Ett namn från en sida kontrolleras med `Files.isSafeName`, aldrig genom att jämföra med `safeName` (`safeName(null)` är `null`).
   `ffmpeg.js`: FFmpeg och ffprobe (probe, toWav, toMp4, Theora, toOgg). Det en sida skickar som bytes går in genom stdin
   med ett tvingat format (`-f wav -protocol_whitelist pipe`), och `isWav` nekar annat först, så att inga filer eller listor läses.
+  Blooms motor (`docs/bloom-generate.md`): `comfy.js` (ComfyUI:s kommando och svar), `engine.js` (startar ComfyUI när Bloom
+  öppnas, släpper modellerna när man lämnar Bloom, stänger processträdet när Kajiba stängs), `workflow.js` (Bloom-workflows i
+  `main/workflows/`, grafen ett jobb skickar), `runner.js` (kön, websocketen, Cancel; ett jobbs händelser går bara till sidan
+  som bad om det), `output.js` och `png.js` (`output/<datum>/` i projektmappen med Forges namn och infotext). Testerna kör
+  `tests/helpers/fake-comfy.js`; en testapp startar ingen ComfyUI (`KAJIBA_COMFY=off`). `library.js`: Blooms egna styles och
+  wildcards i inställningsmappens `bloom/`, kopierade en gång ur Forge (`forgeRoot`, förval `C:\AI\ForgeNeo`) när Bloom först startar
+  ComfyUI; en LoRA:s info (triggerord, föredragen vikt, familj) läses ur Forges `.json` bredvid LoRA:n, i de mappar ComfyUI säger
+  (`/internal/folder_paths`). `families.js`: vilka LoRAs som hör till en workflow, Johns LoRA Info-familjer. En testapp importerar
+  inget ur Johns Forge (`KAJIBA_FORGE=off`; `launch({ forge })` ger en mapp). **Load workflow:** `convert.js` gör en
+  workflowfil till API-formatet (Comfys eget format genom Comfys egen sida i ett dolt fönster med egen session), `guess.js` gissar
+  reglagen; sidan får fälten som text och svarar med index, aldrig en graf. `Workflow.missing` säger vad ComfyUI saknar, och runnern
+  stoppar en körning med ett värde ComfyUI inte har, också i en gren bakom en switch: ComfyUI avvisar då hela grenen och kör resten
+  utan ett ord. Ett Electron-skript som använder den dolda sidan behöver `app.on('window-all-closed', () => {})`.
 - `launcher/`: startsidan.
 - `editors/cut`, `editors/bloom`, `editors/wave`: editorerna, flyttade hit med historiken från
   `apps/video-editor`, `apps/image-editor` och `apps/audio-editor` (2026-11-22). Varje editor har
@@ -21,8 +34,8 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   ersätta, ångra över Open project, rubrikens etikett, vilken editor en fil hör till),
   `project-ui.js` (projektrutan och ersättningsrutan), `prints.js` (fingeravtryck), `history.js`,
   `keys.js`, `help.js` (hjälpfönstrets Close help), `kajiba.css` (det som ska se lika ut i alla tre),
-  `menubar.js` (menyraden), `number-box.js` (sifferrutorna), `leave.js` (rutan före osparat arbete
-  lämnas).
+  `menubar.js` (menyraden), `help-menu.js` (Help-menyn och felloggens ruta), `number-box.js` (sifferrutorna),
+  `leave.js` (rutan före osparat arbete lämnas).
 - **Utseendet** (John, 2026-11-23; designen i `docs/look.md`, mockups i `docs/mockups/`): `shared/theme.css`
   ger alla sidor startsidans neutrala grå; en editor har sin färg bara i detaljerna, `--accent` på
   `<html data-editor="...">` (Bloom amber, Cut rosa, Wave ärggrön; John, 2026-11-23: "bakgrunden i alla
@@ -44,12 +57,19 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   annan rubrik öppnas den; ett klick i samma rörelse (under en halv sekund, `sameMove`) håller den öppen,
   ett senare klick stänger. Efter Escape eller ett kommando går fokus till rubriken eller dit det var, utom när
   editorn har en egen regel och tar händelsen `menuleave` (Wave). `tests/menubar.e2e.test.js`.
+- **Help är en meny** i alla tre (John, 2026-12-09): Help (F1, också utanför menyn) och Error log, båda i
+  `shared/help-menu.js`. Error log visar dagens fel med datum och klockslag, en flik per logg (Bloom: ComfyUI och Bloom).
+  Loggarna är filer i inställningsmappens `logs/`, en per dag och sort (`main/log.js`, högst 1 MiB om dagen), så rutan är tom
+  varje ny dag och inget raderas. ComfyUI-fliken skriver huvudprocessen (runnerns fel med nod och traceback, en motor som inte
+  startar med slutet av dess utskrift); editorns flik är varje fel i statusraden (`KajibaErrorLog.report`) och det sidan inte
+  fångade. Ett nytt ställe som visar ett fel utan statusraden rapporterar det också.
 - **Hjälpen** öppnas i ett fönster per editor (`main/main.js`, `helpOf` i `paths.js`); F1 igen
   visar samma fönster, och ett hjälpfönster går aldrig vidare till en editor.
 - `tests/`: appens egna tester; `*.e2e.test.js` startar den riktiga appen under Playwright
   (`tests/helpers/app.js`).
 - `tools/shot.js`: skärmbilder av appen i Johns fönsterstorlek (sidan 1707 × 889). `tools/engine-load.js` och
-  `tools/engine-prints.js`: hur tung Waves ljudmotor är, och om en ändring hörs (Waves `CLAUDE.md`).
+  `tools/engine-prints.js`: hur tung Waves ljudmotor är, och om en ändring hörs (Waves `CLAUDE.md`). `npm run workflow -- <fil>`
+  (`tools/workflow.js`): Load workflow från kommandoraden, samma kod; hur det används står i skillen `comfy-workflow`.
 - **Ikonen** (John, 2026-11-23): K:et ur namnet, i Science Gothic Black, i editorernas tre färger
   uppifrån (Cut, Bloom, Wave, lästa ur temat), hoptryckt till 85 % av bredden och utan luft så att den
   är lika stor som grannarna i aktivitetsfältet, på genomskinligt (hans aktivitetsfält och skrivbord är
