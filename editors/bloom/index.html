@@ -311,8 +311,8 @@
       <div id="ref-thumbs"></div>
       <div class="gen-results-end">
         <p id="ref-saved" class="note" hidden><button id="ref-saved-open" class="gen-link" title="Open the folder in File Explorer, with the picture chosen">Saved in</button></p>
-        <button id="ref-hide" class="ic-text ic-eye-slash" disabled title="Take the result off the picture; the thumbnails stay">Hide</button>
-        <button id="ref-apply" class="primary ic-text ic-check" disabled title="Make the result shown a new layer over the layer it was made from, as one undo step">Apply</button>
+        <button id="ref-hide" class="ic-text ic-eye-slash" disabled title="Take the result off the picture; the thumbnails stay (Escape)">Hide</button>
+        <button id="ref-apply" class="primary ic-text ic-check" disabled title="Make the result shown a new layer over the layer it was made from, as one undo step (Enter)">Apply</button>
       </div>
     </div>
     <div id="viewbar">
@@ -335,15 +335,15 @@
     <!-- Refine and inpaint (docs/bloom-generate.md, varv 4 and etapp 2): ComfyUI makes the picture again with Create's model,
          LoRAs and sampling (src/refine.js). -->
     <details class="fold" id="grp-refine">
-      <summary class="ic-text ic-sparkle" title="Make the picture again with ComfyUI, with the model, LoRAs and sampling of Create: all of it (Refine, Forge's img2img), or the part that is selected or painted on the Mask layer (Inpaint)">Refine and inpaint</summary>
+      <summary class="ic-text ic-image" title="Make the picture again with ComfyUI, with the model, LoRAs and sampling of Create: all of it (Refine, Forge's img2img), or the part that is selected or painted on the Mask layer (Inpaint)">Refine and inpaint</summary>
       <div class="group-body">
-        <p id="ref-what" class="note">Open a picture to refine it.</p>
+        <p id="ref-what" class="note" aria-live="polite">Open a picture to refine it.</p>
         <div class="row">
           <label title="What goes in: the picture as it shows, every visible layer but the Mask layer together, or the active layer alone">From <select id="ref-from"><option value="shown">What shows</option><option value="active">Active layer</option></select></label>
           <label title="How much changes, 0 to 1: 0 keeps the picture, 1 makes it anew (Forge's Denoising strength)">Strength <input id="ref-strength" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="1" step="0.05" value="0.75"></label>
         </div>
         <label class="ref-text" title="What the picture, or the part being redone, should be. A picture sent from Create brings its prompt here. The negative, the model and the LoRAs are Create's">Prompt <textarea id="ref-prompt" rows="2" spellcheck="false"></textarea></label>
-        <div id="ref-inpaint" hidden>
+        <div id="ref-inpaint">
           <div class="row">
             <label title="What is under the mask when it starts: the picture as it is, the colours around it, noise, or grey. Original for small changes; Fill, Noise or Empty to make something new there, with Strength near 1">Start from <select id="ref-start"><option value="original">Original</option><option value="fill">Fill</option><option value="noise">Noise</option><option value="empty">Empty</option></select></label>
             <label title="Masked part: the part and the padding around it are made at the model's size, then put back, for more detail in a small part (Forge's Only masked). Whole image: all of it is made, and only the masked part kept">Area <select id="ref-area"><option value="part">Masked part</option><option value="whole">Whole image</option></select></label>

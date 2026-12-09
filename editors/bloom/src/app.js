@@ -136,6 +136,18 @@
   let refineShown = null;
   let shownDirty = true;
   const refineListeners = []; // src/refine.js's, told after anything changes in Edit (renderControls)
+  const dropListeners = [];   // src/refine.js's, told when the result shown is taken off
+  // Which picture is open: one more for each picture opened (and for an undo back to another), so that a result made from one is
+  // never shown on, or applied to, the next of the same size (UX review 2026-12-09-2, M1).
+  let pictureSerial = 0;
+  // Anything that changes the picture (every step, undo and redo) takes a shown result off: painted under it, a stroke could not be
+  // seen, and Apply would lay the old result over it (UX review 2026-12-09-2, M5). The results row keeps it, to show again.
+  function dropShownResult() {
+    if (!refineShown) return;
+    refineShown = null;
+    shownDirty = true;
+    for (const fn of dropListeners) fn();
+  }
   const shownComp = document.createElement('canvas');
   function viewImage() {
     if (!refineShown || !state.doc.layers.some((l) => l.id === refineShown.above)) return composite();
@@ -179,6 +191,7 @@
   // changed, or is 'all'.
   function commit(label, changed, extra) {
     let ids = changed === 'all' ? state.doc.layers.map((layer) => layer.id) : changed;
+    dropShownResult();
     peek = false;
     droppedAdjust = null;
     // Light and colour changes that were still only shown become part of this
@@ -219,6 +232,7 @@
 
   function restore(entry) {
     const was = state.doc;
+    dropShownResult();
     adjust = null;
     stopWorker();
     xform = null;
@@ -228,7 +242,10 @@
     const s = entry.state;
     // Back on another image: the background colour is guessed from its border
     // again, not taken over from the image that was open.
-    if (was && s.name !== state.name) matteAuto = true;
+    if (was && s.name !== state.name) {
+      matteAuto = true;
+      pictureSerial++; // and Refine's results are another picture's (src/refine.js)
+    }
     // A selection belongs to an image of one size.
     if (was && (was.width !== s.doc.width || was.height !== s.doc.height)) state.sel = null;
     for (const layer of s.doc.layers) {
@@ -742,6 +759,7 @@
   // the page is left now (it is just as the file or project it came from).
   // `extra` goes into the undo step (Open project's `crossing`).
   function replaceDocument(doc, pix, name, source, label, asSaved, extra) {
+    pictureSerial++;
     state.doc = doc;
     state.pix = pix;
     state.snaps = new Map();
@@ -3412,7 +3430,8 @@
   // Whether the key is headed for a box that takes text.
   function typing(ev) {
     const el = ev.target;
-    return (el instanceof HTMLInputElement && el.type === 'text') || el instanceof HTMLSelectElement; // number boxes are text boxes (NumberBox)
+    // Number boxes are text boxes (NumberBox); Refine's prompt is a textarea (UX review 2026-12-09-2, H1: its keys reached Edit).
+    return (el instanceof HTMLInputElement && el.type === 'text') || el instanceof HTMLSelectElement || (!!el && el.tagName === 'TEXTAREA');
   }
 
   function nudgeBrush(factor) {
@@ -3519,7 +3538,9 @@
     if (ev.code !== 'Space' || (generating() && !spaceDown)) return;
     const down = ev.type === 'keydown';
     if (!spaceDown && (!down || (onControl(ev) && !state.pointer))) return;
-    if (!spaceDown && ev.target instanceof HTMLInputElement && ev.target.type === 'text' && !NumberBox.is(ev.target)) return;
+    // A box one writes words in keeps its spaces, wherever the pointer is (Refine's prompt is a textarea: UX review 2026-12-09-2, H1).
+    const writing = (ev.target instanceof HTMLInputElement && ev.target.type === 'text' && !NumberBox.is(ev.target)) || (!!ev.target && ev.target.tagName === 'TEXTAREA');
+    if (!spaceDown && writing) return;
     ev.preventDefault();
     ev.stopPropagation();
     if (down === spaceDown) return;
@@ -3687,7 +3708,12 @@
     },
     // Called after anything changes in Edit (the picture, the layers, the selection), so the group can say what Refine will do.
     onChange(fn) { refineListeners.push(fn); },
+    // Called when a change to the picture took the shown result off.
+    onDrop(fn) { dropListeners.push(fn); },
+    serial: () => pictureSerial,
     busy: () => !ready(),
+    // Whether Enter and Escape are Edit's first: a change only shown, a move, or a crop rectangle.
+    pending: () => !!adjust || xformActive() || !!state.crop,
     // Edit's status line (and its error log).
     say: (text, isError) => setStatus(text, isError),
   };

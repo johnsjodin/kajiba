@@ -18,14 +18,14 @@ const freePort = () => new Promise((resolve) => {
 });
 
 // Bloom with ComfyUI ready and Krea 2 chosen in Create, then Edit with a 128 × 96 picture in grey.
-async function open(t) {
+async function open(t, args = '') {
   const { launch } = require('../../../tests/helpers/app.js');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-refine-')), projects = path.join(dir, 'projects');
   const forge = path.join(dir, 'forge'), log = path.join(dir, 'asked.log');
   fs.mkdirSync(forge, { recursive: true });
   fs.writeFileSync(path.join(forge, 'config.json'), JSON.stringify({ forge_preset: 'krea' }));
   const port = await freePort();
-  const { app, page, errors } = await launch({ settings: { projectsRoot: projects }, comfy: { script: FAKE, port, args: '--log ' + log }, forge });
+  const { app, page, errors } = await launch({ settings: { projectsRoot: projects }, comfy: { script: FAKE, port, args: ('--log ' + log + ' ' + args).trim() }, forge });
   t.after(async () => { await app.close(); fs.rmSync(dir, { recursive: true, force: true }); });
   await page.click('#open-bloom');
   await page.waitForURL('**/editors/bloom/index.html');
@@ -67,7 +67,7 @@ test('Refine makes all of the picture again with Create\'s workflow, shows it, a
   assert.equal(await page.isVisible('#grp-refine'), true);
   assert.match(await text(page, 'ref-what'), /^Refine: all of the picture\./);
   assert.equal(await text(page, 'ref-run'), 'Refine');
-  assert.equal(await page.isHidden('#ref-inpaint'), true, 'no inpaint boxes without a mask');
+  assert.equal(await page.isDisabled('#ref-area'), true, 'inpaint\'s boxes greyed without a mask');
   assert.match(await page.getAttribute('#grp-refine summary', 'title'), /as in Create: Krea 2 Turbo: text to image$/);
   assert.match(await page.getAttribute('#ref-run', 'title'), /as in Create: Krea 2 Turbo: text to image$/);
 
@@ -110,6 +110,66 @@ test('Refine makes all of the picture again with Create\'s workflow, shows it, a
   assert.deepEqual(errors, []);
 });
 
+// UX review 2026-12-09-2: H1, M1, M3, M4, M5 and the keys of a shown result.
+test('the prompt keeps its keys from Edit; a shown result goes with any change and never onto another picture; Enter and Escape', { skip }, async (t) => {
+  const { page, errors } = await open(t, '--step 150');
+  const steps = () => page.evaluate(() => window.ImageEditor.state.history.index);
+
+  // H1: typing a prompt with spaces, b, e, v, h and Backspace reaches only the box.
+  const before = await steps();
+  await page.click('#ref-prompt');
+  await page.keyboard.type('a big hand ev');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('Control+a');
+  await page.keyboard.type('a relaxed hand');
+  assert.equal(await page.inputValue('#ref-prompt'), 'a relaxed hand');
+  assert.equal(await steps(), before, 'no step in the picture');
+  assert.equal(await page.evaluate(() => !!window.ImageEditor.state.sel), false, 'Ctrl+A chose the text, not the picture');
+
+  // M3: Inpaint's boxes are there, greyed, without a mask.
+  assert.equal(await page.isVisible('#ref-start'), true);
+  assert.equal(await page.isDisabled('#ref-start'), true);
+
+  // M4: the button keeps its width while it runs.
+  const width = () => page.evaluate(() => document.getElementById('ref-run').getBoundingClientRect().width);
+  const idle = await width();
+  await page.click('#ref-run');
+  await page.waitForFunction(() => document.getElementById('ref-run').textContent === 'Cancel');
+  assert.equal(await width(), idle);
+  await done(page, 1);
+  assert.match(await text(page, 'status'), /^Refined: 1 result under the picture/);
+
+  // Escape hides the result, a click on it shows it again, Enter applies it.
+  await page.waitForFunction(() => !document.getElementById('ref-apply').disabled);
+  await page.evaluate(() => document.activeElement.blur()); // a click on the picture would paint, and take the result off
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.getElementById('ref-apply').disabled);
+  await page.click('.ref-thumb');
+  await page.waitForFunction(() => !document.getElementById('ref-apply').disabled);
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.ImageEditor.state.doc.layers.length === 2);
+
+  // M5: a change to the picture (here a new layer) takes a shown result off.
+  await page.click('.ref-thumb');
+  await page.waitForFunction(() => !document.getElementById('ref-apply').disabled);
+  await page.click('#btn-layer-add');
+  await page.waitForFunction(() => document.getElementById('ref-apply').disabled);
+
+  // M1: a result made from one picture is not shown on the next of the same size.
+  await page.evaluate(async () => {
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 96;
+    await window.ImageEditor.openUrl(c.toDataURL('image/png'), 'second.png');
+  });
+  await page.click('.ref-thumb');
+  assert.match(await text(page, 'status'), /made from another picture/);
+  assert.equal(await page.isDisabled('#ref-apply'), true);
+  assert.deepEqual(await layers(page), ['second']);
+  assert.deepEqual(errors, []);
+});
+
 test('Inpaint redoes what is painted on the Mask layer, at the workflow\'s size, and puts it under the Mask layer cut to it', { skip }, async (t) => {
   const { app, page, errors, asked } = await open(t);
   const { sizePage } = require('../../../tests/helpers/app.js');
@@ -118,7 +178,7 @@ test('Inpaint redoes what is painted on the Mask layer, at the workflow\'s size,
   await page.waitForFunction(() => document.getElementById('ref-run').textContent === 'Inpaint');
   assert.equal(await text(page, 'ref-what'), 'Inpaint: what is painted on Mask.');
   assert.match(await page.getAttribute('#ref-what', 'title'), /Hide that layer to refine all of the picture/);
-  assert.equal(await page.isVisible('#ref-inpaint'), true);
+  assert.equal(await page.isEnabled('#ref-area'), true, 'inpaint\'s boxes open with a mask');
 
   // Two open groups fit without scrolling (editors/bloom/CLAUDE.md), also Refine at its tallest: Inpaint's boxes and More open, in
   // John's window (uicheck 2026-12-09: Refine and Background were 102 px too tall).

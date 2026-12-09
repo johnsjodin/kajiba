@@ -72,15 +72,20 @@
       : ['Refine: all of ' + ($('ref-from').value === 'active' ? 'the active layer.' : 'the picture.'), 'Select a part, or paint it on a Mask layer, to inpaint only that'];
     $('ref-what').textContent = note[0];
     $('ref-what').title = note[1];
-    $('ref-inpaint').hidden = !at || at.kind !== 'inpaint';
-    $('ref-pad').disabled = !at || at.kind !== 'inpaint' || $('ref-area').value !== 'part';
-    $('ref-soft').disabled = !$('ref-soft-on').checked;
+    // Inpaint's boxes stay where they are, greyed out without a mask: coming and going, they moved what was under the pointer
+    // (UX review 2026-12-09-2, M3).
+    const inpaint = !!at && at.kind === 'inpaint';
+    for (const id of ['ref-start', 'ref-area', 'ref-soft-on']) $(id).disabled = !inpaint;
+    $('ref-pad').disabled = !inpaint || $('ref-area').value !== 'part';
+    $('ref-soft').disabled = !inpaint || !$('ref-soft-on').checked;
+    $('ref-inpaint').title = inpaint ? '' : 'For Inpaint: select a part, or paint it on a Mask layer';
     const label = at && at.kind === 'inpaint' ? 'Inpaint' : 'Refine';
     run.textContent = job ? (job.cancelling ? 'Cancelling' : 'Cancel') : label;
     run.className = job ? 'ic-text ic-stop' : 'primary ic-text ic-sparkle';
     run.disabled = job ? !!job.cancelling : !at || !!why;
     run.title = job ? 'Stop (Escape). The pictures made so far are kept' : !at ? 'Open a picture first' : why || label + ' with ComfyUI (Ctrl+Enter). The result shows on the picture; Apply makes it a layer';
-    $('ref-count').closest('label').hidden = !!job;
+    // Hidden while it runs, keeping its room, so that the button keeps its width (UX review 2026-12-09-2, M4).
+    $('ref-count').closest('label').style.visibility = job ? 'hidden' : '';
     // Which workflow it takes is said in the hover text of the group's heading and of the button (not a line of its own: the group
     // and another fit without scrolling).
     const w = Gen.workflow();
@@ -184,7 +189,7 @@
     // Where each result goes: the part's place, cut to the mask (inpaint) or to the picture's own shape (refine).
     const place = {
       W, H, box, above: aboveFor(doc), cut: maskCanvas || picture, name: at.kind === 'inpaint' ? 'Inpainted' : 'Refined',
-      fromMaskLayer: at.kind === 'inpaint' && at.mask.from === 'layer',
+      fromMaskLayer: at.kind === 'inpaint' && at.mask.from === 'layer', serial: Ed.serial(),
     };
     const mine = (job = { id: null, runs: made.request.count, started: Date.now(), seen: null, place });
     $('ref-progress').textContent = 'Starting';
@@ -250,11 +255,18 @@
       mine.seen = Form.heardStep(mine.seen, e, Date.now());
       renderTime();
     }
-    if (e.type === 'result') addResult({ file: e.file, seed: e.seed, picture: e.picture, place: mine.place });
+    if (e.type === 'result') {
+      mine.made = (mine.made || 0) + 1;
+      addResult({ file: e.file, seed: e.seed, picture: e.picture, place: mine.place });
+    }
     if (e.type === 'done' || e.type === 'cancelled' || e.type === 'error') {
       lastDone = Math.max(lastDone, e.id);
       if (job === mine) job = null;
+      // The status line says how it ended (UX review 2026-12-09-2, L).
+      const made = mine.made ? mine.made + (mine.made === 1 ? ' result' : ' results') : 'no result';
       if (e.type === 'error') say(e.message, true);
+      else if (e.type === 'cancelled') say('Cancelled: ' + made + ' kept');
+      else say(mine.place.name + ': ' + made + ' under the picture. Apply (Enter) makes the one shown a layer');
       renderRun();
     }
   });
@@ -270,7 +282,10 @@
   let showing = 0;
   async function show(r) {
     const doc = ed.state.doc, ask = ++showing;
-    if (r && (!doc || doc.width !== r.place.W || doc.height !== r.place.H)) {
+    if (r && (!doc || r.place.serial !== Ed.serial())) {
+      say('This was made from another picture, so it cannot be shown on this one', true);
+      r = null;
+    } else if (r && (doc.width !== r.place.W || doc.height !== r.place.H)) {
       say('The picture has changed size since this was made, so it cannot be shown on it', true);
       r = null;
     }
@@ -322,14 +337,22 @@
     if (had >= 0 && row.children[had]) row.children[had].focus();
   }
 
-  $('ref-apply').addEventListener('click', () => {
-    if (!shown) return;
+  // A change to the picture took the result off (ImageEditor.refine: commit, undo, redo); the row keeps it.
+  Ed.onDrop(() => {
+    showing++;
+    shown = null;
+    renderResults();
+  });
+
+  function apply() {
+    if (!shown || shown.place.serial !== Ed.serial()) return;
     const r = shown;
     const hidden = Ed.apply(r.canvas, r.place.name, r.place.above, r.place.fromMaskLayer);
     if (!hidden) return;
     show(null);
     say('Applied: the result is the layer ' + r.place.name + (hidden.length ? '. ' + hidden.join(', ') + ' is hidden; tick it to inpaint with it again' : ''));
-  });
+  }
+  $('ref-apply').addEventListener('click', apply);
   $('ref-hide').addEventListener('click', () => show(null));
   $('ref-saved-open').addEventListener('click', () => {
     if (shown) comfy.reveal(shown.file).catch((err) => say(String(err && err.message), true));
@@ -338,17 +361,29 @@
   // Ctrl+Enter refines or inpaints while Edit shows (src/keys.js: the key is Create's Generate there). It only starts, so a key
   // pressed twice never stops the run. Escape stops a run before it drops anything in Edit (the selection is the mask), so it is
   // heard first (capture) and goes no further; with a menu open it closes the menu as always.
+  // With a result shown and nothing else of Edit's pending, Enter applies it and Escape hides it, as for every other change that is
+  // only shown (UX review 2026-12-09-2, L). Ctrl+Enter that cannot run says why, as in Create; with a menu open it does nothing.
   window.addEventListener('keydown', (ev) => {
     if (document.body.dataset.mode === 'generate' || document.querySelector('dialog[open]')) return;
+    const menu = !!document.querySelector('#menus details[open]');
     const act = Keys.action(BLOOM_KEYS, ev);
+    const stop = () => {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+    };
     if (act === 'generate') {
-      ev.preventDefault();
-      ev.stopImmediatePropagation();
-      if (!job && !ev.repeat && !$('ref-run').disabled) run();
-    } else if (act === 'cancel' && job && !document.querySelector('#menus details[open]')) {
-      ev.preventDefault();
-      ev.stopImmediatePropagation();
+      stop();
+      if (job || ev.repeat || menu || !ed.state.doc) return;
+      const why = blocked();
+      if (why) say(why, true);
+      else run();
+    } else if (act === 'cancel' && !menu && job) {
+      stop();
       cancel();
+    } else if ((act === 'cancel' || act === 'apply') && !menu && shown && !Ed.pending() && !(ev.target instanceof Element && ev.target.closest('input, select, textarea, button'))) {
+      stop();
+      if (act === 'apply') apply();
+      else show(null);
     }
   }, true);
 
