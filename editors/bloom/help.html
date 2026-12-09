@@ -524,6 +524,20 @@
   <dd>The ComfyUI workflow Bloom runs, grouped by model family. Each family has its own, made from ComfyUI's template for it with Forge's settings. The controls that show are the ones the workflow has: a workflow with no negative has no Negative box. Under the list are its files, one list for each place the workflow loads a file into: <b>Model</b>, one <b>Text encoder</b> for each the model needs (numbered when there are more), and <b>VAE</b>. They list the files of that kind in ComfyUI's model folders, which include Forge's. A file the workflow asks for that is not on this computer is marked, the line under the lists names it, and Generate waits until another is picked.
     <p class="example"><b>Example:</b> Krea 2 Turbo: text to image loads the model JANK2_v1.0_INT8_CONVROT, the text encoder qwen3vl_4b_fp8_scaled and the VAE qwen_image_vae.</p></dd>
 
+  <dt data-for="gen-workflow-load">Load workflow</dt>
+  <dd>Makes a workflow of your own from a ComfyUI workflow file: a <code>.json</code> as ComfyUI saves it (Workflow, Save, or Export (API)), or a <code>.png</code> ComfyUI made, which carries its workflow. A file in ComfyUI's own form is turned into the form ComfyUI runs by ComfyUI's own page, out of sight, so groups, reroutes and bypassed nodes come out as in ComfyUI. Then a box shows what Bloom guessed: which field of the workflow each of Bloom's controls sets. It waits for ComfyUI to start.
+    <p class="example"><b>Example:</b> load ComfyUI's Krea 2 template. Bloom guesses the User Prompt box for <span class="ui">Prompt</span> (not the System Prompt beside it), the sampler's seed, steps, CFG, sampler and scheduler, the latent's width, height and batch, and the three loaders' files. Its size came from a resolution node; Bloom's Width and Height set it instead.</p>
+    <p>The box has a row for each of Bloom's controls the workflow has a field for, with the fields that could be it, each as <i>node: input = value</i>. <i>Not shown</i> leaves the control out, and the field keeps the value the workflow has. The row for text encoders has a tick box for each loader, since a model can need more than one. A field whose value came from another node says <i>from another node</i>: Bloom's control sets it instead. When ComfyUI has not got a node or a file the workflow needs, the line at the top names them; the workflow is saved all the same and runs once they are there.</p></dd>
+
+  <dt data-for="gen-load-name gen-load-family">Name, Family</dt>
+  <dd>In the Load workflow box: the name the workflow is listed under, and the model family it is listed under. The family also decides which LoRAs the LoRA list shows first. Bloom guesses the family from the workflow's text encoder; <i>Other</i> is a workflow of no family. A name another workflow has is refused.</dd>
+
+  <dt data-for="gen-load-loras">LoRA rows</dt>
+  <dd>In the Load workflow box: whether the workflow has LoRA rows. Bloom adds a LoRA loader for each row right after the model loader. Untick it for a workflow that has its own LoRAs, or where they do not belong.</dd>
+
+  <dt data-for="gen-load-save gen-load-cancel">Save, Cancel</dt>
+  <dd>Save keeps the workflow in Kajiba's settings folder (<code>workflows</code>), chooses it, and lists it under its family from then on. Cancel closes the box and keeps nothing. Escape is Cancel.</dd>
+
   <dt data-for="gen-w gen-h">Width, Height</dt>
   <dd>The picture's size in pixels, 64 to 8192. The shape buttons under them light up when the size is one of their shapes.</dd>
 

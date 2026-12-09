@@ -136,7 +136,22 @@
     return out.filter((g) => g.group !== 'Other').concat(out.filter((g) => g.group === 'Other'));
   }
 
-  const api = { loraShown, styleGroups, NUMBERS, RATIOS, number, sizeFor, ratioOf, negativeUsed, stem, fileRows, request, progress, resultLine, groups };
+  // Load workflow's box: one row per control Bloom has, in the order Bloom shows them, for the controls the workflow has fields for.
+  // Each option is a field of the workflow ("Title: input = value"); -1 is Not shown. Text encoders are several: a box each.
+  const LOAD_LABELS = {
+    prompt: 'Prompt', negative: 'Negative', model: 'Model', text_encoders: 'Text encoders', vae: 'VAE', width: 'Width', height: 'Height',
+    batch: 'Batch', sampler: 'Sampler', scheduler: 'Scheduler', steps: 'Steps', cfg: 'CFG', seed: 'Seed', denoise: 'Denoise',
+  };
+  function loadRows(fields) {
+    return Object.keys(LOAD_LABELS).filter((key) => fields[key] && fields[key].list.length).map((key) => {
+      const f = fields[key];
+      const options = f.list.map((c, index) => ({ index, text: c.title + ': ' + c.input + ' = ' + c.value }));
+      const many = key === 'text_encoders';
+      return { key, label: LOAD_LABELS[key], many, options, chosen: many ? (Array.isArray(f.guess) ? f.guess : []) : f.guess };
+    });
+  }
+
+  const api = { loadRows, loraShown, styleGroups, NUMBERS, RATIOS, number, sizeFor, ratioOf, negativeUsed, stem, fileRows, request, progress, resultLine, groups };
   root.BloomGenForm = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

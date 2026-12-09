@@ -495,7 +495,10 @@
   </aside>
   <aside id="gen-panel" class="panel" aria-label="Generate" hidden>
     <div class="gen-top">
-      <label class="wide" title="The ComfyUI workflow Bloom runs. Each model family has its own, made from ComfyUI's template for it">Workflow <select id="gen-workflow" title="The ComfyUI workflow Bloom runs. Each model family has its own, made from ComfyUI's template for it"></select></label>
+      <div class="gen-workflow-row">
+        <label class="wide" title="The ComfyUI workflow Bloom runs. Each model family has its own, made from ComfyUI's template for it">Workflow <select id="gen-workflow" title="The ComfyUI workflow Bloom runs. Each model family has its own, made from ComfyUI's template for it"></select></label>
+        <button id="gen-workflow-load" class="ic-only ic-folder-open" title="Load workflow: make a workflow of your own from a ComfyUI workflow file (.json, or a .png from ComfyUI), and choose which of its fields Bloom shows">Load workflow</button>
+      </div>
       <div id="gen-files" class="gen-files"></div>
       <p id="gen-files-missing" class="gen-missing" hidden></p>
       <div class="gen-text">
@@ -555,6 +558,23 @@
     <button id="gen-style-new" class="ic-text ic-plus" title="A new style from the prompt and the negative as they are now, under the name beside. Bloom keeps its styles in its own styles.csv, imported from Forge">New from prompt</button>
   </div>
 </div>
+
+<dialog id="gen-load" class="kajiba-dialog gen-load" aria-labelledby="gen-load-title">
+  <h2 id="gen-load-title">Load workflow</h2>
+  <p id="gen-load-missing" class="gen-missing" hidden></p>
+  <div class="gen-load-top">
+    <label class="wide" title="The name Bloom lists the workflow under">Name <input id="gen-load-name" type="text" autocomplete="off" spellcheck="false" maxlength="80" title="The name Bloom lists the workflow under"></label>
+    <label class="wide" title="The model family: the workflow is listed under it, and the LoRA list shows that family's LoRAs first">Family <select id="gen-load-family" title="The model family: the workflow is listed under it, and the LoRA list shows that family's LoRAs first"></select></label>
+  </div>
+  <p class="kajiba-dialog-label">Which field of the workflow each of Bloom's controls sets. Bloom guessed; a control set to Not shown is not shown, and the field keeps the workflow's value</p>
+  <div id="gen-load-fields" class="gen-load-fields"></div>
+  <label class="check" id="gen-load-loras-box" title="LoRA rows: Bloom adds a LoRA loader per row after the model"><input type="checkbox" id="gen-load-loras" checked>LoRA rows</label>
+  <p id="gen-load-status" class="kajiba-dialog-status" role="status"></p>
+  <div class="kajiba-dialog-buttons">
+    <button id="gen-load-cancel" title="Close without saving the workflow">Cancel</button>
+    <button id="gen-load-save" class="primary" title="Save the workflow in Kajiba's settings folder and choose it">Save</button>
+  </div>
+</dialog>
 
 <footer id="status" role="status">Ready</footer>
 

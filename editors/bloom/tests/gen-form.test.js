@@ -78,3 +78,15 @@ test('the progress line, the header line, names and groups', () => {
   assert.equal(Form.negativeUsed(4.5), true);
   assert.deepEqual(Form.groups([{ name: 'a', family: 'k', label: 'K' }, { name: 'b', family: 'S' }, { name: 'c', family: 'k', label: 'K' }]).map((g) => [g.label, g.workflows.map((w) => w.name)]), [['K', ['a', 'c']], ['S', ['b']]]);
 });
+
+test('Load workflow shows a row per control the workflow has fields for, in Bloom\'s order, the guess chosen', () => {
+  const field = (title, input, value) => ({ title, input, value });
+  const rows = Form.loadRows({
+    seed: { list: [field('KSampler', 'seed', '5')], guess: 0 },
+    prompt: { list: [field('User Prompt', 'value', '"a fox"'), field('System Prompt', 'value', '"You are"')], guess: 0 },
+    negative: { list: [], guess: -1 },
+    text_encoders: { list: [field('Load CLIP', 'clip_name', '"c"')], guess: [0] },
+  });
+  assert.deepEqual(rows.map((r) => [r.label, r.chosen, r.many]), [['Prompt', 0, false], ['Text encoders', [0], true], ['Seed', 0, false]]);
+  assert.equal(rows[0].options[1].text, 'System Prompt: value = "You are"');
+});

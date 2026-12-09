@@ -175,7 +175,34 @@ function readFolders(dirs, fs = require('fs'), path = require('path')) {
   return { all, broken };
 }
 
+// The names ComfyUI offers for a node's input, from its /object_info (both ways it writes a list), or null: not a list.
+function optionsOf(info, cls, input) {
+  const spec = info[cls] && info[cls].input && ((info[cls].input.required || {})[input] || (info[cls].input.optional || {})[input]);
+  if (!spec) return null;
+  if (Array.isArray(spec[0])) return spec[0];
+  if (spec[0] === 'COMBO' && spec[1] && Array.isArray(spec[1].options)) return spec[1].options;
+  return null;
+}
+
+// What ComfyUI has not got that the graph needs: node types (a node pack not installed) and values its lists do not have (a model,
+// a VAE or a LoRA not on this computer), each as "value (node title)". The workflow is saved all the same, to work once they are there.
+function missing(info, graph) {
+  const nodes = new Set(), values = new Set();
+  for (const node of Object.values(graph)) {
+    if (!info[node.class_type]) {
+      nodes.add(node.class_type);
+      continue;
+    }
+    for (const [input, v] of Object.entries(node.inputs)) {
+      if (typeof v !== 'string') continue;
+      const options = optionsOf(info, node.class_type, input);
+      if (options && !options.includes(v)) values.add(v + ' (' + String((node._meta && node._meta.title) || node.class_type) + ')');
+    }
+  }
+  return { nodes: [...nodes], values: [...values] };
+}
+
 // The node types a workflow needs, for the check against ComfyUI's /object_info.
 const nodeTypes = (workflow) => [...new Set(Object.values(workflow.graph).map((n) => n.class_type).concat(workflow.loras ? ['LoraLoader', 'LoraLoaderModelOnly'] : []))];
 
-module.exports = { KINDS, KEYS, MAX_SEED, MAX_SIDE, MAX_BATCH, read, build, valueFor, newSeed, nodeTypes, describe, readFolders };
+module.exports = { KINDS, KEYS, MAX_SEED, MAX_SIDE, MAX_BATCH, read, build, valueFor, newSeed, nodeTypes, optionsOf, missing, describe, readFolders };

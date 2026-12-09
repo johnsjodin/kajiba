@@ -21,14 +21,14 @@ async function open(t, args, forge) {
   const { launch } = require('../../../tests/helpers/app.js');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-gen-ui-')), projects = path.join(dir, 'projects');
   const port = await freePort();
-  const { app, page, errors } = await launch({ settings: { projectsRoot: projects }, comfy: { script: FAKE, port, args }, forge });
+  const { app, page, errors, userData } = await launch({ settings: { projectsRoot: projects }, comfy: { script: FAKE, port, args }, forge });
   t.after(async () => { await app.close(); fs.rmSync(dir, { recursive: true, force: true }); });
   await page.click('#open-bloom');
   await page.waitForURL('**/editors/bloom/index.html');
   await page.click('#mode-gen');
   await page.waitForFunction(() => document.getElementById('gen-engine').textContent === 'ComfyUI ready', null, { timeout: 15000 });
   await page.waitForFunction(() => document.getElementById('gen-sampler').options.length > 1);
-  return { app, page, errors, projects };
+  return { app, page, errors, projects, userData, dir };
 }
 
 const text = (page, id) => page.evaluate((i) => document.getElementById(i).textContent, id);
@@ -172,5 +172,50 @@ test('styles from Forge, Take from prompt and the LoRA list make the prompt Comf
   // The styles and rows are kept with the workflow.
   await page.reload();
   await page.waitForFunction(() => document.querySelectorAll('#gen-styles .chip').length === 1 && document.querySelectorAll('#gen-loras li').length === 3);
+  assert.deepEqual(errors, []);
+});
+
+test('Load workflow makes a ComfyUI workflow one of Bloom\'s: the guess shown, what ComfyUI lacks named, a taken name refused', { skip }, async (t) => {
+  const { answerDialogs } = require('../../../tests/helpers/app.js');
+  const { app, page, errors, userData, dir } = await open(t);
+  // ComfyUI's API form, as Export (API) writes it: Krea 2's graph, with a text encoder this ComfyUI has not got.
+  const krea = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'main', 'workflows', 'krea2-turbo-t2i.json'), 'utf8'));
+  const graph = JSON.parse(JSON.stringify(krea.graph));
+  const loader = Object.values(graph).find((n) => n.class_type === 'CLIPLoader');
+  loader.inputs.clip_name = 'gone_encoder.safetensors';
+  const file = path.join(dir, 'my krea.json');
+  fs.writeFileSync(file, JSON.stringify(graph));
+  await answerDialogs(app, { paths: [file] });
+
+  await page.click('#gen-workflow-load');
+  await page.waitForFunction(() => document.getElementById('gen-load').open);
+  assert.equal(await page.inputValue('#gen-load-name'), 'my krea');
+  assert.equal(await page.inputValue('#gen-load-family'), 'krea2');
+  assert.equal(await text(page, 'gen-load-missing'), 'ComfyUI has not got gone_encoder.safetensors (CLIPLoader). Bloom saves the workflow all the same; it runs once they are there');
+  const rows = await page.$$eval('#gen-load-fields .gen-load-label', (els) => els.map((e) => e.textContent));
+  assert.deepEqual(rows, ['Prompt', 'Negative', 'Model', 'Text encoders', 'VAE', 'Width', 'Height', 'Batch', 'Sampler', 'Scheduler', 'Steps', 'CFG', 'Seed', 'Denoise']);
+  assert.equal(await page.$eval('[data-key="prompt"] select', (s) => s.selectedOptions[0].textContent), 'CLIPTextEncode: text = ""');
+  assert.equal(await page.$eval('[data-key="negative"] select', (s) => s.value), '-1', 'Krea 2 zeroes the negative: no field of its own');
+  // Steps not shown; a name another workflow has is refused, in the box.
+  await page.selectOption('[data-key="steps"] select', '-1');
+  await page.fill('#gen-load-name', 'Krea 2 Turbo: text to image');
+  await page.click('#gen-load-save');
+  await page.waitForFunction(() => document.getElementById('gen-load-status').textContent !== '');
+  assert.equal(await text(page, 'gen-load-status'), 'Bloom has a workflow called Krea 2 Turbo: text to image already');
+  await page.fill('#gen-load-name', 'Mine: Krea');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => !document.getElementById('gen-load').open);
+  assert.equal(await page.inputValue('#gen-workflow'), 'Mine: Krea');
+  assert.equal(await page.isHidden('#gen-steps'), true, 'Steps is not shown');
+  assert.equal(await page.isVisible('#gen-files-missing'), true, 'the encoder that is not there is marked');
+  const saved = JSON.parse(fs.readFileSync(path.join(userData, 'workflows', 'Mine- Krea.json'), 'utf8'));
+  assert.deepEqual([saved.name, saved.family, saved.source.loaded, saved.controls.steps], ['Mine: Krea', 'krea2', 'my krea.json', undefined]);
+
+  // Cancel keeps nothing; Escape is Cancel.
+  await page.click('#gen-workflow-load');
+  await page.waitForFunction(() => document.getElementById('gen-load').open);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.getElementById('gen-load').open);
+  assert.equal(fs.readdirSync(path.join(userData, 'workflows')).length, 1);
   assert.deepEqual(errors, []);
 });

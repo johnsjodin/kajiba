@@ -16,13 +16,7 @@ const PREVIEW = 1; // ComfyUI's binary event for a preview picture: 4 bytes even
 
 // The names ComfyUI offers for each choice the workflow has, from /object_info: { model: [...], vae: [...], loras: [...] ... }.
 function listsFor(info, workflow) {
-  const options = (cls, input) => {
-    const spec = info[cls] && info[cls].input && ((info[cls].input.required || {})[input] || (info[cls].input.optional || {})[input]);
-    if (!spec) return null;
-    if (Array.isArray(spec[0])) return spec[0];
-    if (spec[0] === 'COMBO' && spec[1] && Array.isArray(spec[1].options)) return spec[1].options;
-    return null;
-  };
+  const options = (cls, input) => Workflow.optionsOf(info, cls, input);
   const at = (f) => options(workflow.graph[f.node].class_type, f.input);
   const lists = {};
   for (const [key, f] of Object.entries(workflow.controls)) {
@@ -140,10 +134,18 @@ function create(options) {
     const finished = new Promise((done, fail) => { job.waiting = { done, fail }; });
     const sent = await Comfy.request(port, 'POST', '/prompt', { prompt: graph, client_id: clientId, extra_data: { preview_method: 'auto' } });
     job.promptId = sent.prompt_id;
+    // ComfyUI runs what it can of a prompt and says what it refused in node_errors: a refused picture node means no picture.
+    const refused = Object.values((sent && sent.node_errors) || {}).flatMap((e) => (e.errors || []).map((x) => String(x.details || x.message || '')));
+    if (refused.length) {
+      job.waiting = null;
+      await interrupt(job);
+      throw new Error('ComfyUI refused the workflow: ' + refused.join('; '));
+    }
     if (job.cancelled) await interrupt(job);
     const how = await finished;
     job.waiting = null;
     if (how === 'interrupted' || job.cancelled) return false;
+    if (!job.pictures.length) throw new Error('ComfyUI made no picture: the workflow\'s picture nodes did not run');
     const version = options.version ? options.version() : '';
     const batch = job.values.batch || 1;
     for (const [i, p] of job.pictures.entries()) {
@@ -173,7 +175,10 @@ function create(options) {
         job.lists = listsFor(all, job.workflow);
         job.context = await promptContext(job);
         const first = Prompt.compose({ values: job.values, loras: job.loras, styles: job.styles }, job.seeds[0], job.context);
-        Workflow.build(job.workflow, { values: { ...job.values, ...first, seed: job.seeds[0] }, loras: first.loras }, job.lists); // refused before anything starts
+        const graph = Workflow.build(job.workflow, { values: { ...job.values, ...first, seed: job.seeds[0] }, loras: first.loras }, job.lists); // refused before anything starts
+        // ComfyUI refuses a whole branch for one file it has not got, even one a switch leaves out, and runs the rest without a word.
+        const lacking = Workflow.missing(all, graph).values;
+        if (lacking.length) throw new Error('ComfyUI has not got ' + lacking.join(', '));
         await connect();
         emit(job, 'start', { runs: job.seeds.length, seed: job.seeds[0] });
         for (const [run, seed] of job.seeds.entries()) {
@@ -253,7 +258,7 @@ function create(options) {
     return listed.includes(name) ? Library.loraPicture((await comfyFolders()).loras, name) : null;
   }
 
-  return { run, cancel, cancelAll, forget, close, loras, loraPicture, lists: async (name) => listsFor(await objectInfo(), options.workflow(name)) };
+  return { run, cancel, cancelAll, forget, close, loras, loraPicture, info: objectInfo, lists:async (name) => listsFor(await objectInfo(), options.workflow(name)) };
 }
 
 module.exports = { create, listsFor, missingNodes, seedsFor, MAX_COUNT };

@@ -151,6 +151,114 @@
   }
   $('gen-workflow').addEventListener('change', () => { remember(); choose($('gen-workflow').value); });
 
+  // --- Load workflow: a ComfyUI workflow file made one of Bloom's, with the fields John chooses ------------------------------------
+
+  const loadBox = $('gen-load');
+  let loading = false;
+  async function loadWorkflow() {
+    if (loading) return;
+    if (!ready()) return say('Load workflow waits for ComfyUI to start', true);
+    loading = true;
+    say('');
+    try {
+      const draft = await comfy.loadWorkflow();
+      if (draft) showDraft(draft);
+    } catch (err) {
+      say(String(err.message), true);
+    } finally {
+      loading = false;
+    }
+  }
+  $('gen-workflow-load').addEventListener('click', loadWorkflow);
+
+  function showDraft(draft) {
+    $('gen-load-name').value = draft.name;
+    const family = $('gen-load-family');
+    family.textContent = '';
+    for (const f of [{ id: '', label: 'Other' }].concat(draft.families)) {
+      const o = document.createElement('option');
+      o.value = f.id;
+      o.textContent = f.label;
+      family.append(o);
+    }
+    family.value = draft.family;
+    const lack = draft.missing.nodes.map((n) => 'the node ' + n).concat(draft.missing.values);
+    $('gen-load-missing').textContent = lack.length ? 'ComfyUI has not got ' + lack.join(', ') + '. Bloom saves the workflow all the same; it runs once they are there' : '';
+    $('gen-load-missing').hidden = !lack.length;
+    const fields = $('gen-load-fields');
+    fields.textContent = '';
+    for (const row of Form.loadRows(draft.fields)) {
+      const label = document.createElement('span');
+      label.className = 'gen-load-label';
+      label.textContent = row.label;
+      const cell = document.createElement('div');
+      cell.className = 'gen-load-cell';
+      cell.dataset.key = row.key;
+      if (row.many) {
+        for (const o of row.options) {
+          const check = document.createElement('label');
+          check.className = 'check';
+          check.title = 'Bloom shows a list of text encoders for this field';
+          const input = document.createElement('input');
+          input.type = 'checkbox';
+          input.value = String(o.index);
+          input.checked = row.chosen.includes(o.index);
+          check.append(input, o.text);
+          cell.append(check);
+        }
+      } else {
+        const select = document.createElement('select');
+        select.title = 'The field of the workflow that Bloom\'s ' + row.label + ' sets';
+        for (const o of [{ index: -1, text: 'Not shown' }].concat(row.options)) {
+          const option = document.createElement('option');
+          option.value = String(o.index);
+          option.textContent = o.text;
+          select.append(option);
+        }
+        select.value = String(row.chosen);
+        cell.append(select);
+      }
+      fields.append(label, cell);
+    }
+    $('gen-load-loras').checked = draft.loras;
+    $('gen-load-loras-box').hidden = !draft.loras;
+    $('gen-load-status').textContent = '';
+    loadBox.showModal();
+    $('gen-load-name').select();
+  }
+
+  function draftChoices() {
+    const choices = { name: $('gen-load-name').value, family: $('gen-load-family').value, loras: $('gen-load-loras').checked };
+    for (const cell of $('gen-load-fields').querySelectorAll('.gen-load-cell')) {
+      const select = cell.querySelector('select');
+      choices[cell.dataset.key] = select ? Number(select.value) : [...cell.querySelectorAll('input:checked')].map((i) => Number(i.value));
+    }
+    return choices;
+  }
+
+  let saving = false;
+  async function saveDraft() {
+    if (saving) return;
+    saving = true;
+    $('gen-load-save').disabled = true;
+    try {
+      const name = await comfy.saveWorkflow(draftChoices());
+      remember();
+      stored.workflow = name;
+      await loadWorkflows();
+      loadBox.close();
+      say('Saved ' + name + '. It is in the list of workflows, under its family');
+    } catch (err) {
+      $('gen-load-status').textContent = String(err.message);
+    } finally {
+      saving = false;
+      $('gen-load-save').disabled = false;
+    }
+  }
+  $('gen-load-save').addEventListener('click', saveDraft);
+  $('gen-load-cancel').addEventListener('click', () => loadBox.close());
+  $('gen-load-name').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); saveDraft(); } });
+
   // One row per loader place the workflow has (John, 2026-12-09: one list per place).
   function buildFiles(values) {
     const box = $('gen-files');
@@ -657,7 +765,7 @@
 
   // Ctrl+Enter generates and Escape stops, while Generate shows (src/keys.js; Edit's keys are app.js's).
   window.addEventListener('keydown', (ev) => {
-    if (document.body.dataset.mode !== 'generate') return;
+    if (document.body.dataset.mode !== 'generate' || loadBox.open) return;
     const act = Keys.action(BLOOM_KEYS, ev);
     if (act === 'generate') {
       ev.preventDefault();

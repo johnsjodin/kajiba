@@ -16,6 +16,8 @@ const Engine = require('./engine.js');
 const Workflow = require('./workflow.js');
 const Runner = require('./runner.js');
 const Library = require('./library.js');
+const Convert = require('./convert.js');
+const Guess = require('./guess.js');
 const { isAppAddress } = require('./paths.js');
 
 const MAX_READ = 2 * 1024 * 1024 * 1024; // a file larger than this is not opened into a page
@@ -408,6 +410,47 @@ function register() {
   handle('comfy:addStyle', async (win, style) => {
     await importOnce();
     return library.addStyle(style && typeof style === 'object' ? style : {});
+  });
+  // Load workflow (docs/bloom-generate.md): a ComfyUI workflow file (its own form, the API form, or a PNG carrying one) picked in a
+  // dialog, made the API form (main/convert.js) and guessed (main/guess.js). The draft stays here, one per page: the page is shown
+  // its fields as text and answers with indexes into them, never with a graph. null: the dialog was cancelled.
+  const drafts = new Map(), watched = new WeakSet();
+  const MAX_WORKFLOW = 64 * 1024 * 1024;
+  handle('comfy:loadWorkflow', async (win) => {
+    ready();
+    const result = await dialog.showOpenDialog(win, {
+      title: 'Load workflow', properties: ['openFile'],
+      filters: [{ name: 'ComfyUI workflows', extensions: ['json', 'png'] }, { name: 'All files', extensions: ['*'] }],
+    });
+    if (result.canceled) return null;
+    const file = result.filePaths[0], name = path.basename(file);
+    if ((await fs.promises.stat(file)).size > MAX_WORKFLOW) throw new Error(name + ' is too large for a workflow');
+    const { api } = await Convert.read(await fs.promises.readFile(file), name, engineSetup.port);
+    const draft = Guess.guess(api, path.basename(file, path.extname(file)));
+    const id = win.webContents.id;
+    if (!watched.has(win.webContents)) {
+      watched.add(win.webContents);
+      win.webContents.once('destroyed', () => drafts.delete(id));
+    }
+    drafts.set(id, { draft, from: name });
+    return Guess.shown(draft, Workflow.missing(await runner.info(), api));
+  });
+  // Saves the draft with the page's choices in workflows/ of the settings folder, never over a file, and under a name no workflow
+  // has. Returns the name.
+  handle('comfy:saveWorkflow', (win, choices) => {
+    const held = drafts.get(win.webContents.id);
+    if (!held) throw new Error('No workflow is being loaded');
+    const c = choices && typeof choices === 'object' ? choices : {};
+    const file = Guess.finish(held.draft, { ...c, from: held.from, when: new Date().toISOString().slice(0, 10) });
+    Workflow.read(JSON.stringify(file), file.name);
+    workflows = Workflow.readFolders(workflowDirs);
+    if (workflows.all.has(file.name)) throw new Error('Bloom has a workflow called ' + file.name + ' already');
+    const dir = path.join(settingsDir, 'workflows');
+    fs.mkdirSync(dir, { recursive: true });
+    const base = file.name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-').replace(/[. ]+$/, '') || 'workflow';
+    Files.writeNew(dir, base + '.json', JSON.stringify(file, null, 2));
+    drafts.delete(win.webContents.id);
+    return file.name;
   });
   // A job: { workflow, values, loras, styles, count }. Its id now, the rest as comfy:job events to this page.
   handle('comfy:run', (win, request) => {

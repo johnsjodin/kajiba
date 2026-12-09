@@ -84,6 +84,8 @@ contextBridge.exposeInMainWorld('kajiba', {
     loraPicture: call('comfy:loraPicture'),
     styles: call('comfy:styles'),
     addStyle: call('comfy:addStyle'),
+    loadWorkflow: call('comfy:loadWorkflow'),
+    saveWorkflow: call('comfy:saveWorkflow'),
     run: call('comfy:run'),
     cancel: call('comfy:cancel'),
     onJob(fn) { ipcRenderer.on('comfy:job', (ev, event) => fn(event)); },

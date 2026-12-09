@@ -30,7 +30,7 @@ async function setUp(t, ...more) {
   const events = [];
   const runner = Runner.create({
     port, root: () => root, version: () => '0.44.0-fake', send: (e, owner) => events.push({ ...e, owner }), random: () => 0.5,
-    workflow: (name) => { if (name !== KREA.name) throw new Error('No workflow called ' + name); return KREA; }, library: own.library,
+    workflow: own.workflow || ((name) => { if (name !== KREA.name) throw new Error('No workflow called ' + name); return KREA; }), library: own.library,
   });
   t.after(() => { runner.close(); fake.kill(); fs.rmSync(root, { recursive: true, force: true }); });
   const until = async (fn, ms = 5000) => {
@@ -165,6 +165,29 @@ test('each event goes with its job\'s owner, and an owner stops only its own job
   assert.ok(events.filter((e) => e.id === a).every((e) => e.owner === pageA));
   assert.ok(events.filter((e) => e.id === b).every((e) => e.owner === pageB));
   assert.equal(events.filter((e) => e.id === b && e.type === 'result').length, 1);
+});
+
+test('a value in the graph that ComfyUI has not got stops the job before it is sent, also one no control sets', async (t) => {
+  const odd = JSON.parse(JSON.stringify(KREA));
+  Object.values(odd.graph).find((n) => n.class_type === 'UNETLoader').inputs.weight_dtype = 'fp8_odd';
+  const { events, runner, until, asked } = await setUp(t, { workflow: () => odd });
+  runner.run({ workflow: 'Odd', values: { prompt: 'x', seed: 1 } });
+  await until(() => events.some((e) => e.type === 'error'));
+  assert.equal(events.find((e) => e.type === 'error').message, 'ComfyUI has not got fp8_odd (UNETLoader)');
+  assert.doesNotMatch(asked(), /POST \/prompt/);
+});
+
+test('a prompt ComfyUI refused part of, and a run that gave no picture, end the job with a sentence and not in silence', async (t) => {
+  const refused = await setUp(t, '--refuse');
+  refused.runner.run({ workflow: KREA.name, values: { prompt: 'x', seed: 1 } });
+  await refused.until(() => refused.events.some((e) => e.type === 'error'));
+  assert.equal(refused.events.find((e) => e.type === 'error').message, "ComfyUI refused the workflow: lora_name: 'gone.safetensors' not in (list of length 2)");
+  await refused.until(() => /POST \/interrupt/.test(refused.asked()));
+  const none = await setUp(t, '--nopicture');
+  none.runner.run({ workflow: KREA.name, values: { prompt: 'x', seed: 1 } });
+  await none.until(() => none.events.some((e) => e.type === 'error'));
+  assert.equal(none.events.find((e) => e.type === 'error').message, 'ComfyUI made no picture: the workflow\'s picture nodes did not run');
+  assert.equal(none.events.some((e) => e.type === 'done'), false);
 });
 
 test('an error in ComfyUI ends the job with ComfyUI\'s words', async (t) => {

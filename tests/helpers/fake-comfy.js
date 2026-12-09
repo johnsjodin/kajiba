@@ -2,8 +2,10 @@
 // routes Kajiba uses as ComfyUI 0.44 does: /system_stats, /object_info, /prompt (and runs it: progress, a preview picture,
 // the pictures, done, all on the websocket to the client that asked), /view, /interrupt, /queue, /free, /internal/folder_paths
 // (the LoRA folder is --loras, if given) and /embeddings (lazyneg and lazypos).
-// Started as a program: node fake-comfy.js --port 8189 [--delay ms] [--die] [--log file] [--step ms] [--error] [--loras dir].
-// With --log it writes one line per request, so a test can see what Kajiba asked. --error makes every prompt fail.
+// Started as a program: node fake-comfy.js --port 8189 [--delay ms] [--die] [--log file] [--step ms] [--error] [--loras dir]
+// [--refuse] [--nopicture]. With --log it writes one line per request, so a test can see what Kajiba asked. --error makes every
+// prompt fail. --refuse answers a prompt as ComfyUI does when a value in a picture node's branch is not in its list: node_errors for
+// that node, and the rest run (2026-12-09, ComfyUI's Krea 2 template with a LoRA that was not there). --nopicture runs and gives none.
 'use strict';
 const http = require('http');
 const fs = require('fs');
@@ -18,7 +20,7 @@ const opt = (name, fallback) => {
   return i < 0 ? fallback : args[i + 1] === undefined || args[i + 1].startsWith('--') ? true : args[i + 1];
 };
 const port = Number(opt('port', 8189)), delay = Number(opt('delay', 0)), log = opt('log', null), step = Number(opt('step', 20));
-const failing = !!opt('error', false), loraDir = opt('loras', null);
+const failing = !!opt('error', false), loraDir = opt('loras', null), refuse = !!opt('refuse', false), noPicture = !!opt('nopicture', false);
 
 const combo = (names) => [names];
 const INFO = {
@@ -90,7 +92,7 @@ async function runAll() {
     if (stopped) sendJson(client, 'execution_interrupted', { prompt_id: id, node_id: '3' });
     else if (failing) sendJson(client, 'execution_error', { prompt_id: id, node_id: '3', exception_message: 'Allocation on device \n' });
     else {
-      const out = Object.entries(p.graph).filter(([, n]) => n.class_type === 'PreviewImage' || n.class_type === 'SaveImage');
+      const out = refuse || noPicture ? [] : Object.entries(p.graph).filter(([, n]) => n.class_type === 'PreviewImage' || n.class_type === 'SaveImage');
       for (const [node] of out) {
         const images = Array.from({ length: batch }, () => ({ filename: 'fake_' + String(++number).padStart(5, '0') + '_.png', subfolder: '', type: 'temp' }));
         sendJson(client, 'executed', { node, display_node: node, output: { images }, prompt_id: id });
@@ -125,7 +127,9 @@ if (opt('die', false)) {
         if (log) fs.appendFileSync(log, 'GRAPH ' + JSON.stringify(asked.prompt) + ' EXTRA ' + JSON.stringify(asked.extra_data) + '\n');
         const id = crypto.randomUUID();
         prompts.push({ id, client: asked.client_id, graph: asked.prompt });
-        send(200, { prompt_id: id, number: prompts.length, node_errors: {} });
+        const pictureNode = Object.keys(asked.prompt).find((k) => /^(PreviewImage|SaveImage)$/.test(asked.prompt[k].class_type));
+        const errors = refuse ? { [pictureNode]: { errors: [{ type: 'value_not_in_list', message: 'Value not in list', details: "lora_name: 'gone.safetensors' not in (list of length 2)" }], dependent_outputs: [pictureNode], class_type: 'PreviewImage' } } : {};
+        send(200, { prompt_id: id, number: prompts.length, node_errors: errors });
         setImmediate(runAll);
       } else if (req.method === 'GET' && url.pathname === '/view') {
         const n = Number((/(\d+)/.exec(url.searchParams.get('filename')) || [0, 0])[1]);
