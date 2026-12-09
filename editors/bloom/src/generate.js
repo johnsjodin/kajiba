@@ -141,6 +141,7 @@
     current = workflows.find((d) => d.name === name) || null;
     lists = null;
     missing = [];
+    held.width = held.height = null; // another workflow's sizes are not this one's (L17)
     if (!current) return renderGo();
     $('gen-workflow').value = current.name;
     stored.workflow = current.name;
@@ -1005,10 +1006,17 @@
     $('gen-seed-reuse').title = shown ? 'The seed of the picture shown, ' + shown.seed : 'The seed of the picture shown (there is none yet)';
   }
   const setSize = (width, height) => { $('gen-w').value = String(width); $('gen-h').value = String(height); renderSize(); remember(); };
+  // The last number each size box held when no one was typing in it: when it got the focus, and when it was left or stepped (L17).
+  // Not at each key, since "1344" to "13" by Backspace passes "134".
+  const held = { width: null, height: null };
+  for (const [key, id] of [['width', 'gen-w'], ['height', 'gen-h']]) {
+    const hold = () => { if (!Form.number(key, $(id).value).error) held[key] = $(id).value; };
+    for (const type of ['focus', 'change', 'step']) $(id).addEventListener(type, hold);
+  }
   for (const b of document.querySelectorAll('.gen-ratios [data-ratio]')) {
     b.addEventListener('click', () => {
-      const w = Form.number('width', $('gen-w').value), h = Form.number('height', $('gen-h').value);
-      const s = Form.sizeFor(b.dataset.ratio, w.error ? 1024 : w.value, h.error ? 1024 : h.value);
+      const side = (key, id) => Form.sideOf(key, $(id).value, held[key], current && current.values[key]);
+      const s = Form.sizeFor(b.dataset.ratio, side('width', 'gen-w'), side('height', 'gen-h'));
       setSize(s.width, s.height);
     });
   }

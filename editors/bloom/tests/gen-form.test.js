@@ -64,6 +64,16 @@ test('a shape keeps about as many pixels, each side a multiple of 64', () => {
   assert.equal(Form.ratioOf(1000, 1000), null);
 });
 
+// uicheck 2026-12-09, L17 (John: "Ja, senaste giltiga"): a half-typed box counted as 1024, so a Size button gave other sizes for "10" and "".
+test('a Size button reckons with the box, or the last number it held, or the workflow\'s', () => {
+  assert.equal(Form.sideOf('width', '832', 1024, 1024), 832);
+  assert.equal(Form.sideOf('width', '10', 832, 1024), 832);
+  assert.equal(Form.sideOf('width', '', 832, 1024), 832);
+  assert.equal(Form.sideOf('width', '83.5', 832, 1024), 832, 'not whole');
+  assert.equal(Form.sideOf('width', '10', null, 1216), 1216, 'nothing held yet: the workflow\'s own');
+  assert.equal(Form.sideOf('height', 'x', null, null), 1024, 'nothing at all: 1024');
+});
+
 test('the files are one row per loader place, the text encoders numbered when there are more', () => {
   assert.deepEqual(Form.fileRows(KREA).map((r) => r.label), ['Model', 'Text encoder', 'VAE']);
   const two = { values: { model: 'm', text_encoders: ['a', 'b'] } };

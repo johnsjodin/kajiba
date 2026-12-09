@@ -118,6 +118,31 @@ test('Generate makes pictures with the workflow and the boxes, shows them, names
   assert.deepEqual(errors, []);
 });
 
+// uicheck 2026-12-09, L17 (John: "Ja, senaste giltiga"): "10" and "" in Width gave two other sizes, both from 1024.
+test('a Size button with a half-typed Width reckons with the last width the box held', { skip }, async (t) => {
+  const { page, errors } = await open(t);
+  const size = async () => [await page.inputValue('#gen-w'), await page.inputValue('#gen-h')];
+  await page.fill('#gen-w', '832');
+  await page.fill('#gen-h', '1216');
+  await page.focus('#gen-prompt');
+  await page.fill('#gen-w', '10');
+  await page.click('#gen-r-16-9');
+  assert.deepEqual(await size(), ['1344', '768'], 'from 832 × 1216, not 1024 × 1216 (1472 × 832)');
+  await page.fill('#gen-w', '');
+  await page.click('#gen-r-16-9');
+  assert.deepEqual(await size(), ['1344', '768'], 'empty is the same as "10": the last width, 1344');
+  // Typed through a number on the way ("1344" to "13" by Backspace passes "134"): the box's value before the typing counts.
+  await page.click('#gen-w');
+  await page.keyboard.press('End');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('Backspace');
+  assert.equal(await page.inputValue('#gen-w'), '13');
+  await page.click('#gen-r-4-3');
+  assert.deepEqual(await size(), ['1152', '896'], 'from 1344 × 768');
+  assert.equal(await text(page, 'status'), '');
+  assert.deepEqual(errors, []);
+});
+
 // uicheck 2026-12-09, L12 (John: "Ja, som designen"; design varv 7): Illustrious showed only Model.
 test('an Illustrious checkpoint shows its text encoders and VAE as In the checkpoint, and another VAE can be picked', { skip }, async (t) => {
   const Png = require('../../../main/png.js');

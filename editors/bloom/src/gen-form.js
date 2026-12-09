@@ -37,6 +37,16 @@
     const w = Math.sqrt((area * a) / b);
     return { width: side(w), height: side((w * b) / a) };
   }
+  // The side a Size button reckons with: the box's own number when it is one in bounds; for a half-typed box, the last number it
+  // held, else the workflow's, else 1024 (uicheck 2026-12-09, L17; John: "Ja, senaste giltiga").
+  function sideOf(key, text, last, fallback) {
+    for (const v of [text, last, fallback]) {
+      if (v === null || v === undefined) continue;
+      const n = number(key, v);
+      if (!n.error) return n.value;
+    }
+    return 1024;
+  }
   // The shape button a size is, if it is one: the one whose sides it would give back.
   function ratioOf(width, height) {
     return Object.keys(RATIOS).find((r) => { const s = sizeFor(r, width, height); return s.width === width && s.height === height; }) || null;
@@ -188,7 +198,7 @@
     });
   }
 
-  const api = { loadRows, loraSorted, loraShown, stylesRenamed, styleGroups, NUMBERS, RATIOS, number, sizeFor, ratioOf, negativeUsed, stem, fileName, blocked, hint, fileRows, IN_CHECKPOINT, gone, request, progress, resultLine, groups };
+  const api = { loadRows, loraSorted, loraShown, stylesRenamed, styleGroups, NUMBERS, RATIOS, number, sizeFor, sideOf, ratioOf, negativeUsed, stem, fileName, blocked, hint, fileRows, IN_CHECKPOINT, gone, request, progress, resultLine, groups };
   root.BloomGenForm = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
