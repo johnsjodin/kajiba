@@ -155,7 +155,7 @@
   <span id="gen-engine" class="engine" hidden></span>
   <div id="mode-switch" role="group" aria-label="Mode">
     <button id="mode-edit" class="ic-text ic-paint-brush" aria-pressed="true" title="Edit: paint, select, work in layers and filters">Edit</button>
-    <button id="mode-gen" class="ic-text ic-sparkle" aria-pressed="false" title="Generate: make pictures from a prompt with ComfyUI">Generate</button>
+    <button id="mode-gen" class="ic-text ic-images" aria-pressed="false" title="Generate: make pictures from a prompt with ComfyUI">Generate</button>
   </div>
 </header>
 
@@ -222,8 +222,8 @@
         </div>
         <div class="row" data-key="seed">
           <label title="The seed: the same seed, settings and prompt make the same picture. -1 takes a new one">Seed <input id="gen-seed" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="-1" max="9007199254740991" step="1" value="-1" title="The seed: the same seed, settings and prompt make the same picture. -1 takes a new one"></label>
-          <button id="gen-seed-random" class="ic-only ic-sparkle" title="A new seed each time (-1)">New seed</button>
-          <button id="gen-seed-reuse" class="ic-only ic-arrow-counter-clockwise" title="The seed of the picture shown">Seed of the picture</button>
+          <button id="gen-seed-random" class="ic-only ic-dice-five" title="A new seed each time (-1)">New seed</button>
+          <button id="gen-seed-reuse" class="ic-only ic-arrow-square-in" title="The seed of the picture shown">Seed of the picture</button>
         </div>
       </div>
     </details>

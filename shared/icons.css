@@ -10,6 +10,7 @@
 .ic-arrow-line-down { --ic: url(icons/arrow-line-down.svg); }
 .ic-arrow-line-left { --ic: url(icons/arrow-line-left.svg); }
 .ic-arrow-line-right { --ic: url(icons/arrow-line-right.svg); }
+.ic-arrow-square-in { --ic: url(icons/arrow-square-in.svg); }
 .ic-arrow-u-up-left { --ic: url(icons/arrow-u-up-left.svg); }
 .ic-arrow-u-up-right { --ic: url(icons/arrow-u-up-right.svg); }
 .ic-arrow-up { --ic: url(icons/arrow-up.svg); }
@@ -37,6 +38,7 @@
 .ic-crop { --ic: url(icons/crop.svg); }
 .ic-cube { --ic: url(icons/cube.svg); }
 .ic-cursor-click { --ic: url(icons/cursor-click.svg); }
+.ic-dice-five { --ic: url(icons/dice-five.svg); }
 .ic-drop-half { --ic: url(icons/drop-half.svg); }
 .ic-equalizer { --ic: url(icons/equalizer.svg); }
 .ic-eraser { --ic: url(icons/eraser.svg); }
@@ -59,6 +61,7 @@
 .ic-hand { --ic: url(icons/hand.svg); }
 .ic-headphones { --ic: url(icons/headphones.svg); }
 .ic-image { --ic: url(icons/image.svg); }
+.ic-images { --ic: url(icons/images.svg); }
 .ic-infinity { --ic: url(icons/infinity.svg); }
 .ic-info { --ic: url(icons/info.svg); }
 .ic-lasso { --ic: url(icons/lasso.svg); }
