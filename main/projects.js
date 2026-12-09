@@ -48,6 +48,9 @@ function list(root) {
 // or would lead out of `root`.
 function projectDir(root, name) {
   if (!Files.isSafeName(name)) throw new Error('"' + name + '" is not a name a project can have');
+  // Every way to a project comes here, so Bloom's picture folder is never taken for one (codecheck 2026-12-09: only create and list
+  // refused it).
+  if (isOutput(name)) throw new Error('"' + name + '" is the folder of Bloom\'s pictures, not a project');
   const dir = path.join(root, name);
   if (!Files.inside(root, dir) || dir === path.resolve(root)) throw new Error('"' + name + '" is not a name a project can have');
   // A project folder that is a link (a junction, a symbolic link) leads out of the projects folder.

@@ -37,6 +37,26 @@ test('Forge\'s styles and wildcard files come over once, and only the .txt files
   assert.equal(lib.styles().length, 2);
 });
 
+// codecheck 2026-12-09 (code main 6): a copy that stopped half way left styles.csv, and since it was there every later start took
+// the import as done, with some wildcards or none.
+test('an import that stopped half way leaves no half folder, and the next start brings what is missing', async (t) => {
+  const root = tmp(t), forge = path.join(root, 'forge'), dir = path.join(root, 'settings', 'bloom');
+  put(path.join(forge, 'styles.csv'), 'name,prompt,negative_prompt\r\nA,x,\r\n');
+  put(path.join(forge, Library.FORGE_WILDCARDS, 'colors.txt'), 'red\n');
+  put(path.join(dir, 'wildcards.importing'), 'in the way'); // the wildcards' copy cannot be made
+  const lib = Library.create({ dir, forge });
+  await assert.rejects(() => lib.importForge());
+  assert.equal(fs.existsSync(path.join(dir, 'wildcards')), false, 'no half folder');
+  assert.equal(fs.existsSync(path.join(dir, 'imported.json')), false);
+  fs.rmSync(path.join(dir, 'wildcards.importing'));
+  // Styles made in Bloom since stay as they are; the wildcards come.
+  fs.writeFileSync(path.join(dir, 'styles.csv'), 'name,prompt,negative_prompt\r\nMine,y,\r\n');
+  assert.deepEqual(await lib.importForge().then((r) => [r.styles, r.wildcards]), [0, 1]);
+  assert.deepEqual(lib.styles().map((s) => s.name), ['Mine']);
+  assert.deepEqual(lib.wildcard('colors'), ['red']);
+  assert.equal(await lib.importForge(), null, 'done is done');
+});
+
 test('a new style goes at the end; a taken name, no name or no text is refused', (t) => {
   const dir = path.join(tmp(t), 'bloom');
   const lib = Library.create({ dir, forge: null });

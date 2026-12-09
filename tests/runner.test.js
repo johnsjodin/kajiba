@@ -203,3 +203,43 @@ test('an error in ComfyUI ends the job with ComfyUI\'s words', async (t) => {
   assert.deepEqual(logged, ['Krea 2 Turbo: text to image, run 1 of 1: ComfyUI: Allocation on device\n'
     + 'Node 3 (KSampler), torch.OutOfMemoryError:\n  File "nodes.py", line 1, in sample\n    raise\n']);
 });
+
+// codecheck 2026-12-09 (code main 1): ComfyUI's lists were asked once a session, so a model or LoRA put in a folder since never showed.
+test('the lists are asked of ComfyUI again each time a page asks for them', async (t) => {
+  const { runner, asked } = await setUp(t);
+  await runner.lists(KREA.name);
+  await runner.lists(KREA.name);
+  assert.equal(asked().split('\n').filter((l) => l === 'GET /object_info').length, 2);
+});
+
+// codecheck 2026-12-09 (code main 3): a Cancel that came when ComfyUI had finished anyway threw that run's pictures away.
+test('a run that finishes in spite of Cancel keeps its pictures, and the job ends as cancelled', async (t) => {
+  const { events, runner, until, root } = await setUp(t, '--late', '--step', '150');
+  const id = runner.run({ workflow: KREA.name, count: 3, values: { prompt: 'a', seed: 1, steps: 3 } });
+  await until(() => events.some((e) => e.id === id && e.type === 'progress'));
+  await runner.cancel(id);
+  await until(() => events.some((e) => e.id === id && e.type === 'cancelled'));
+  assert.equal(events.filter((e) => e.type === 'result').length, 1, 'the picture made is kept');
+  assert.equal(fs.readdirSync(path.join(root, 'output', fs.readdirSync(path.join(root, 'output'))[0])).length, 1);
+  assert.equal(events.filter((e) => e.type === 'start').length, 1);
+});
+
+// codecheck 2026-12-09 (code main 4): ComfyUI's words that came before its answer to /prompt were dropped, and the job waited forever.
+test('a prompt that runs before ComfyUI has answered its sending is heard all the same, also its second run', async (t) => {
+  const { events, runner, until } = await setUp(t, '--early', '--step', '5');
+  const id = runner.run({ workflow: KREA.name, count: 2, values: { prompt: 'a', seed: 1, steps: 2 } });
+  await until(() => events.some((e) => e.id === id && (e.type === 'done' || e.type === 'error')));
+  assert.equal(events.find((e) => e.id === id && (e.type === 'done' || e.type === 'error')).type, 'done');
+  assert.equal(events.filter((e) => e.type === 'result').length, 2);
+});
+
+// codecheck 2026-12-09 (code editors 4): the page took a result's size from its form, which a workflow without Width has not got.
+test('a result says the picture\'s own size', async (t) => {
+  const { events, runner, until } = await setUp(t);
+  runner.run({ workflow: KREA.name, values: { prompt: 'a', seed: 1, steps: 1 } });
+  await until(() => events.some((e) => e.type === 'done'));
+  const r = events.find((e) => e.type === 'result');
+  const png = Buffer.from(r.picture.split(',')[1], 'base64');
+  assert.deepEqual([r.width, r.height], [png.readUInt32BE(16), png.readUInt32BE(20)]);
+  assert.ok(r.width > 0 && r.height > 0);
+});

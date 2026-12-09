@@ -113,8 +113,9 @@ test('a page is told each control with the workflow\'s own value; a folder\'s ba
   fs.copyFileSync(path.join(DIR, 'krea2-turbo-t2i.json'), path.join(mine, 'same-name.json'));
   const { all, broken } = Workflow.readFolders([DIR, mine, path.join(mine, 'missing')]);
   assert.ok(all.has('Krea 2 Turbo: text to image'));
-  assert.equal(broken.length, 1);
+  assert.equal(broken.length, 2);
   assert.match(broken[0], /bad\.json is not JSON/);
+  assert.equal(broken[1], 'same-name.json: there is a workflow called Krea 2 Turbo: text to image already', 'a second of a name is named');
 });
 
 // uicheck 2026-12-09, L12 (John: "Ja, som designen"; design, varv 7): an SDXL or Illustrious checkpoint holds its text encoders and its

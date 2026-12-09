@@ -3,7 +3,7 @@
 // the pictures, done, all on the websocket to the client that asked), /view, /interrupt, /queue, /free, /internal/folder_paths
 // (the LoRA folder is --loras, if given) and /embeddings (lazyneg and lazypos).
 // Started as a program: node fake-comfy.js --port 8189 [--delay ms] [--die] [--log file] [--step ms] [--error] [--loras dir]
-// [--refuse] [--nopicture]. With --log it writes one line per request, so a test can see what Kajiba asked. --error makes every
+// [--refuse] [--nopicture] [--late] [--early]. With --log it writes one line per request, so a test can see what Kajiba asked. --error makes every
 // prompt fail. --refuse answers a prompt as ComfyUI does when a value in a picture node's branch is not in its list: node_errors for
 // that node, and the rest run (2026-12-09, ComfyUI's Krea 2 template with a LoRA that was not there). --nopicture runs and gives none.
 'use strict';
@@ -21,6 +21,9 @@ const opt = (name, fallback) => {
 };
 const port = Number(opt('port', 8189)), delay = Number(opt('delay', 0)), log = opt('log', null), step = Number(opt('step', 20));
 const failing = !!opt('error', false), loraDir = opt('loras', null), refuse = !!opt('refuse', false), noPicture = !!opt('nopicture', false);
+// --late: an interrupt comes too late, and the run ends as if none came (Cancel at the last step). --early: the prompt runs before
+// the answer to POST /prompt goes out, as a prompt ComfyUI has all of cached can (codecheck 2026-12-09).
+const late = !!opt('late', false), early = !!opt('early', false);
 
 const combo = (names) => [names];
 const INFO = {
@@ -135,12 +138,16 @@ if (diesNow) {
         prompts.push({ id, client: asked.client_id, graph: asked.prompt });
         const pictureNode = Object.keys(asked.prompt).find((k) => /^(PreviewImage|SaveImage)$/.test(asked.prompt[k].class_type));
         const errors = refuse ? { [pictureNode]: { errors: [{ type: 'value_not_in_list', message: 'Value not in list', details: "lora_name: 'gone.safetensors' not in (list of length 2)" }], dependent_outputs: [pictureNode], class_type: 'PreviewImage' } } : {};
-        send(200, { prompt_id: id, number: prompts.length, node_errors: errors });
-        setImmediate(runAll);
+        const answer = { prompt_id: id, number: prompts.length, node_errors: errors };
+        if (early) runAll().then(() => send(200, answer));
+        else {
+          send(200, answer);
+          setImmediate(runAll);
+        }
       } else if (req.method === 'GET' && url.pathname === '/view') {
         const n = Number((/(\d+)/.exec(url.searchParams.get('filename')) || [0, 0])[1]);
         send(200, picture([n * 40 % 256, 120, 60]), 'image/png');
-      } else if (req.method === 'POST' && url.pathname === '/interrupt') { interrupted = true; send(200, {}); }
+      } else if (req.method === 'POST' && url.pathname === '/interrupt') { if (!late) interrupted = true; send(200, {}); }
       else if (req.method === 'POST' && url.pathname === '/queue') {
         const del = (JSON.parse(body || '{}').delete) || [];
         for (const id of del) { const i = prompts.findIndex((p) => p.id === id); if (i >= 0) prompts.splice(i, 1); }

@@ -2,7 +2,7 @@
 // graph; the main process makes the graph (main/workflow.js), sends it to ComfyUI one at a time (at most one waiting there, so that
 // Cancel and the order stay cheap), hears its progress and preview pictures on the websocket, fetches each picture, saves it
 // (main/output.js) and hands it to the page as text (a data URL). Count is runs in a row, the seed going on by Batch after each, as
-// in Forge. Each run's prompt is made before it is sent (main/prompt.js: styles, LoRA tags and trigger words, wildcards by the
+// in Forge. Each run's prompt is made before it is sent (editors/bloom/src/prompt.js: styles, LoRA tags and trigger words, wildcards by the
 // run's seed, embeddings), from Bloom's library (main/library.js) and what ComfyUI says about its folders. No Electron; tested in node with a stand-in ComfyUI (tests/runner.test.js).
 'use strict';
 const Comfy = require('./comfy.js');
@@ -118,7 +118,12 @@ function create(options) {
     let msg;
     try { msg = JSON.parse(data); } catch { return; }
     const d = msg.data || {};
-    if (d.prompt_id && d.prompt_id !== job.promptId) return;
+    if (d.prompt_id && d.prompt_id !== job.promptId) {
+      // Before ComfyUI's answer to /prompt names the prompt (a prompt it has all of cached can run first), its words are kept and
+      // heard once it is named; afterwards another prompt's are not this job's (codecheck 2026-12-09).
+      if (job.early) job.early.push(data);
+      return;
+    }
     if (msg.type === 'progress') emit(job, 'progress', { value: d.value, max: d.max, run: job.run, runs: job.seeds.length });
     else if (msg.type === 'executed' && job.workflow.outputs.includes(String(d.node))) job.pictures.push(...((d.output && d.output.images) || []));
     else if (msg.type === 'execution_error') {
@@ -144,8 +149,16 @@ function create(options) {
     const graph = Workflow.build(job.workflow, { values, loras: made.loras }, job.lists);
     job.pictures = [];
     const finished = new Promise((done, fail) => { job.waiting = { done, fail }; });
-    const sent = await Comfy.request(port, 'POST', '/prompt', { prompt: graph, client_id: clientId, extra_data: { preview_method: 'auto' } });
-    job.promptId = sent.prompt_id;
+    job.promptId = null; // not the run before's
+    job.early = [];
+    let sent;
+    try {
+      sent = await Comfy.request(port, 'POST', '/prompt', { prompt: graph, client_id: clientId, extra_data: { preview_method: 'auto' } });
+    } finally {
+      job.promptId = sent ? sent.prompt_id : null;
+    }
+    const early = job.early;
+    job.early = null;
     // ComfyUI runs what it can of a prompt and says what it refused in node_errors: a refused picture node means no picture.
     const refused = Object.values((sent && sent.node_errors) || {}).flatMap((e) => (e.errors || []).map((x) => String(x.details || x.message || '')));
     if (refused.length) {
@@ -153,10 +166,13 @@ function create(options) {
       await interrupt(job);
       throw failure('ComfyUI refused the workflow: ' + refused.join('; '), 'What ComfyUI said:\n' + JSON.stringify(sent.node_errors, null, 2));
     }
+    for (const data of early) heard(data);
     if (job.cancelled) await interrupt(job);
     const how = await finished;
     job.waiting = null;
-    if (how === 'interrupted' || job.cancelled) return false;
+    // Interrupted: nothing to keep. A Cancel that came too late (ComfyUI finished all the same) keeps what was made, and the job
+    // loop stops the runs after it (codecheck 2026-12-09: the pictures were thrown away).
+    if (how === 'interrupted') return false;
     if (!job.pictures.length) throw new Error('ComfyUI made no picture: the workflow\'s picture nodes did not run');
     const version = options.version ? options.version() : '';
     const batch = job.values.batch || 1;
@@ -165,7 +181,8 @@ function create(options) {
       const own = seed + Math.min(i, batch - 1);
       const record = { workflow: job.workflow.name, values: { ...job.values, prompt: made.prompt, negative: made.negative }, loras: made.loras, template: { prompt: job.values.prompt || '', negative: job.values.negative || '', styles: job.styles, loras: job.loras } };
       const file = Output.save(options.root(), png, record, own, version);
-      emit(job, 'result', { file, seed: own, picture: 'data:image/png;base64,' + png.toString('base64') });
+      // The picture's own size, from its IHDR (the first chunk of every PNG): a workflow without Width has none in its form.
+      emit(job, 'result', { file, seed: own, width: png.readUInt32BE(16), height: png.readUInt32BE(20), picture: 'data:image/png;base64,' + png.toString('base64') });
     }
     return true;
   }
@@ -277,6 +294,9 @@ function create(options) {
   // What ComfyUI offers for a workflow's lists, and missingNodes: the node types it needs that ComfyUI has not got, so that the page
   // marks them and Generate waits, as for a missing file (uicheck 2026-12-09, L3).
   async function lists(name) {
+    // Asked again each time (a workflow chosen, ComfyUI ready): a model or LoRA put in a folder since then shows, and the run after
+    // checks against the same lists the page shows (codecheck 2026-12-09; ComfyUI reads its folders at each /object_info).
+    forget();
     const info = await objectInfo(), workflow = options.workflow(name);
     return { ...listsFor(info, workflow), missingNodes: missingNodes(info, workflow) };
   }

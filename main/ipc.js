@@ -11,7 +11,6 @@ const Presets = require('./presets.js');
 const Settings = require('./settings.js');
 const Access = require('./access.js');
 const FF = require('./ffmpeg.js');
-const Comfy = require('./comfy.js');
 const Engine = require('./engine.js');
 const Workflow = require('./workflow.js');
 const Runner = require('./runner.js');
@@ -24,24 +23,8 @@ const { isAppAddress } = require('./paths.js');
 
 const MAX_READ = 2 * 1024 * 1024 * 1024; // a file larger than this is not opened into a page
 
-// Bloom's engine (main/engine.js). KAJIBA_COMFY is for the tests: "off" (a test app starts no ComfyUI, tests/helpers/app.js), or
-// a stand-in's script (tests/helpers/fake-comfy.js), run by this program as Node, with KAJIBA_COMFY_PORT and KAJIBA_COMFY_ARGS.
-function engineOptions(settings, settingsDir, env = process.env) {
-  const port = Number(env.KAJIBA_COMFY_PORT) || Comfy.PORT;
-  if (env.KAJIBA_COMFY === 'off') return { off: true, port };
-  if (env.KAJIBA_COMFY && /\.js$/.test(env.KAJIBA_COMFY)) {
-    const more = env.KAJIBA_COMFY_ARGS ? env.KAJIBA_COMFY_ARGS.split(' ') : [];
-    return { port, command: { file: process.execPath, args: [env.KAJIBA_COMFY, '--port', String(port), ...more], env: { ELECTRON_RUN_AS_NODE: '1' } } };
-  }
-  return { port, root: settings.comfyRoot || Comfy.DEFAULT_ROOT, log: path.join(settingsDir, 'comfy.log') };
-}
-// Where Bloom imports Forge's styles and wildcards from. KAJIBA_FORGE is for the tests: "off" (a test app imports nothing from
-// John's Forge, tests/helpers/app.js) or a folder.
-function forgeFolder(settings, env = process.env) {
-  if (env.KAJIBA_FORGE === 'off') return null;
-  return env.KAJIBA_FORGE || settings.forgeRoot || Library.DEFAULT_FORGE;
-}
-const isBloom = (url) => /^kajiba:\/\/app\/editors\/bloom\/index\.html/.test(String(url || ''));
+// Bloom's engine and its pages: the rules, tested apart from Electron (main/comfy-setup.js).
+const { engineOptions, forgeFolder, onNavigate, pageWrites } = require('./comfy-setup.js');
 
 function register() {
   const access = Access.create();
@@ -83,7 +66,8 @@ function register() {
   // Bloom first starts ComfyUI; until that is done, a page asking for the styles waits for it.
   const library = Library.create({ dir: path.join(settingsDir, 'bloom'), forge: forgeFolder(settings) });
   let imported = null;
-  const importOnce = () => (imported = imported || library.importForge().catch((err) => ({ error: String(err.message) })));
+  // A failed import is tried again the next time Bloom asks (codecheck 2026-12-09: the failure was kept for the session).
+  const importOnce = () => (imported = imported || library.importForge().catch((err) => { imported = null; return { error: String(err.message) }; }));
   // The queue (main/runner.js). Its pictures go in output/ of the projects folder (main/output.js), or of the one Kajiba suggests
   // when none is chosen; each job's events go to the page that asked for it, and only there.
   const runner = Runner.create({
@@ -100,8 +84,9 @@ function register() {
   app.on('web-contents-created', (e, contents) => {
     let was = '';
     contents.on('did-navigate', (ev, url) => {
-      if (isBloom(was)) runner.cancelAll(contents);
-      if (isBloom(was) && !isBloom(url)) engine.free();
+      const go = onNavigate(was, url);
+      if (go.cancel) runner.cancelAll(contents);
+      if (go.free) engine.free();
       was = url;
     });
     contents.on('destroyed', () => runner.cancelAll(contents));
@@ -391,7 +376,7 @@ function register() {
   // The error logs: a page reads any of them (Help, Error log), and writes its editor's own, never ComfyUI's.
   handle('log:read', (win, kind) => ({ text: Log.read(logDir, String(kind)), folder: logDir }));
   handle('log:write', (win, kind, text) => {
-    if (kind === 'comfyui' || !Log.isKind(kind)) throw new Error('A page writes only its editor\'s log');
+    if (!pageWrites(kind)) throw new Error('A page writes only its editor\'s log');
     logTo(kind, String(text).slice(0, Log.MAX_ENTRY + 1));
   });
 
@@ -467,8 +452,6 @@ function register() {
     drafts.set(id, { draft, from: name });
     return Guess.shown(draft, Workflow.missing(await runner.info(), api));
   });
-  // Saves the draft with the page's choices in workflows/ of the settings folder, never over a file, and under a name no workflow
-  // has. Returns the name.
   // PNG Info: the texts of a picture the page may read (opened or dropped): Forge's infotext and Bloom's own job. A picture that
   // is not a PNG has none here (Forge's JPEG and WebP keep theirs in EXIF, which Bloom does not read).
   handle('comfy:pngInfo', (win, file) => {
@@ -476,6 +459,8 @@ function register() {
     const t = Png.isPng(bytes) ? Png.texts(bytes) : {};
     return { png: Png.isPng(bytes), parameters: t.parameters || '', kajiba: t.kajiba || '' };
   });
+  // Saves the draft with the page's choices in workflows/ of the settings folder, never over a file, and under a name no workflow
+  // has. Returns the name.
   handle('comfy:saveWorkflow', (win, choices) => {
     const held = drafts.get(win.webContents.id);
     if (!held) throw new Error('No workflow is being loaded');
@@ -501,4 +486,4 @@ function register() {
   return { engine, runner };
 }
 
-module.exports = { register, engineOptions, forgeFolder, isBloom };
+module.exports = { register };

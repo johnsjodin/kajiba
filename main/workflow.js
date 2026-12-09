@@ -195,7 +195,9 @@ function readFolders(dirs, fs = require('fs'), path = require('path')) {
     for (const f of names.sort()) {
       try {
         const w = read(fs.readFileSync(path.join(dir, f), 'utf8'), f);
-        if (!all.has(w.name)) all.set(w.name, w);
+        // The first of a name is the one listed; another with it is named, so its file is not left out without a word (codecheck 2026-12-09).
+        if (all.has(w.name)) broken.push(f + ': there is a workflow called ' + w.name + ' already');
+        else all.set(w.name, w);
       } catch (err) {
         broken.push(String(err.message));
       }

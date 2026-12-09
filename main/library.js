@@ -26,20 +26,27 @@ function create(options) {
 
   // Copies Forge's styles.csv and its wildcard files (.txt) into bloom/, once: when bloom/ has neither and Forge has them. What
   // came is written in imported.json. Returns { styles, wildcards } copied, or null when nothing was done.
+  // Each part comes over when bloom/ has none of it (styles made in Bloom are never replaced), copied beside its place and then moved
+  // there, so that a copy that stops half way leaves nothing half; imported.json is written last, and the next start brings what is
+  // still missing (codecheck 2026-12-09).
   async function importForge() {
-    if (fs.existsSync(path.join(dir, IMPORTED)) || fs.existsSync(stylesFile) || fs.existsSync(wildcardsDir)) return null;
+    if (fs.existsSync(path.join(dir, IMPORTED))) return null;
     const forge = options.forge;
     if (!forge || !fs.existsSync(forge)) return null;
+    const csv = path.join(forge, 'styles.csv'), from = path.join(forge, FORGE_WILDCARDS);
+    const wantStyles = fs.existsSync(csv) && !fs.existsSync(stylesFile), wantWildcards = fs.existsSync(from) && !fs.existsSync(wildcardsDir);
+    if (!wantStyles && !wantWildcards && (fs.existsSync(stylesFile) || fs.existsSync(wildcardsDir))) return null;
     await fs.promises.mkdir(dir, { recursive: true });
     let styles = 0, wildcards = 0;
-    const csv = path.join(forge, 'styles.csv');
-    if (fs.existsSync(csv)) {
-      await fs.promises.copyFile(csv, stylesFile);
+    if (wantStyles) {
+      const part = stylesFile + '.importing';
+      await fs.promises.copyFile(csv, part);
+      await fs.promises.rename(part, stylesFile);
       styles = Prompt.readStyles(fs.readFileSync(stylesFile, 'utf8')).length;
     }
-    const from = path.join(forge, FORGE_WILDCARDS);
-    if (fs.existsSync(from)) {
-      await fs.promises.cp(from, wildcardsDir, {
+    if (wantWildcards) {
+      const part = wildcardsDir + '.importing'; // one left by a copy that stopped is copied over again, the same files
+      await fs.promises.cp(from, part, {
         recursive: true,
         filter: (src) => {
           const s = fs.statSync(src);
@@ -49,6 +56,7 @@ function create(options) {
           return true;
         },
       });
+      await fs.promises.rename(part, wildcardsDir);
     }
     const record = { from: forge, when: new Date().toISOString(), styles, wildcards };
     await fs.promises.writeFile(path.join(dir, IMPORTED), JSON.stringify(record, null, 2));
