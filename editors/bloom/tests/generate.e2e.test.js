@@ -450,5 +450,15 @@ test('Ctrl+Z in a pop-up does not undo the prompt behind it, and a long style\'s
   assert.equal(await page.$eval('#gen-styles .chip', (e) => e.firstChild.textContent), long);
   await page.click('#gen-styles .chip button');
   assert.equal(await page.$$eval('#gen-styles .chip', (els) => els.length), 0);
+
+  // A primary button in a dialog keeps its colour under the pointer (shared/kajiba.css; it went grey with dark text, 1.46:1).
+  await page.click('#gen-style-add');
+  await page.click('#gen-style-edit');
+  await page.waitForFunction(() => document.getElementById('gen-es').open);
+  const colours = () => page.$eval('#gen-es-save', (b) => getComputedStyle(b).backgroundColor);
+  const still = await colours();
+  await page.hover('#gen-es-save');
+  assert.equal(await colours(), still, 'Save under the pointer');
+  await page.keyboard.press('Escape');
   assert.deepEqual(errors, []);
 });
