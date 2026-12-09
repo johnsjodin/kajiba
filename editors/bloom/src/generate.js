@@ -1032,11 +1032,8 @@
 
   function renderGo() {
     const run = $('gen-run'), st = engine && engine.state;
-    const blocked = !current ? 'There is no workflow to run'
-      : missing.length ? 'Something the workflow needs is not on this computer: see the line under the files'
-      : st === 'off' ? 'ComfyUI does not run in this app'
-      : st === 'missing' || st === 'failed' ? 'ComfyUI does not run: see the header'
-      : null;
+    const blocked = Form.blocked({ workflow: !!current, missing: missing.length, engine: st });
+    $('gen-hint').textContent = Form.hint(blocked);
     run.textContent = job ? (job.cancelling ? 'Cancelling' : 'Cancel') : 'Generate';
     run.className = job ? 'ic-text ic-stop' : 'primary ic-text ic-sparkle';
     run.disabled = job ? !!job.cancelling : !!blocked;
@@ -1115,14 +1112,18 @@
     }
   });
 
+  // The stage shows a picture once there is one, a result or one being made, also after a trip to Edit (L5: the tip came back
+  // over the picture being made).
+  let staged = false;
   function showPicture(url) {
     $('gen-view').src = url;
-    renderStage(true);
+    staged = true;
+    renderStage();
   }
 
-  function renderStage(picture) {
+  function renderStage() {
     const gen = document.body.dataset.mode === 'generate';
-    const has = picture || !!shown;
+    const has = staged;
     $('gen-view').hidden = !gen || !has;
     $('gen-hint').hidden = !gen || has;
   }

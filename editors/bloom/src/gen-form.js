@@ -49,6 +49,16 @@
   // end still shows it (uicheck 2026-12-09, L4; John: "Ja, märket först").
   const fileName = (file, missing) => (missing ? 'Missing: ' : '') + stem(file);
 
+  // Why Generate cannot run, or null: the first reason first. ComfyUI that is starting is no reason: Generate waits for it.
+  // The button's hover text and the tip on the empty stage say the same (uicheck 2026-12-09, L5; John: "Ja, båda").
+  const blocked = ({ workflow, missing, engine }) => !workflow ? 'There is no workflow to run'
+    : missing ? 'Something the workflow needs is not on this computer: see the line under the files'
+    : engine === 'off' ? 'ComfyUI does not run in this app'
+    : engine === 'missing' || engine === 'failed' ? 'ComfyUI does not run: see the header'
+    : null;
+  const hint = (why) => why ? 'Generate waits. ' + why + '.'
+    : 'Write a prompt and press Generate (Ctrl+Enter). The pictures come here, and are saved in the output folder';
+
   // The rows of the Files part: one per loader place the workflow has. d: the workflow as main/workflow.js describe gives it.
   function fileRows(d) {
     const rows = [];
@@ -170,7 +180,7 @@
     });
   }
 
-  const api = { loadRows, loraSorted, loraShown, stylesRenamed, styleGroups, NUMBERS, RATIOS, number, sizeFor, ratioOf, negativeUsed, stem, fileName, fileRows, request, progress, resultLine, groups };
+  const api = { loadRows, loraSorted, loraShown, stylesRenamed, styleGroups, NUMBERS, RATIOS, number, sizeFor, ratioOf, negativeUsed, stem, fileName, blocked, hint, fileRows, request, progress, resultLine, groups };
   root.BloomGenForm = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

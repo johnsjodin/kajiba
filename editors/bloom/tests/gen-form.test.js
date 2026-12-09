@@ -77,6 +77,16 @@ test('the progress line, the header line, names and groups', () => {
   // A file that is not there is marked first, so a narrow list cut at the end still shows it (uicheck 2026-12-09, L4; John: "Ja, märket först").
   assert.equal(Form.fileName('sub\\JANK2_v1.0_INT8.safetensors', false), 'JANK2_v1.0_INT8');
   assert.equal(Form.fileName('sub\\JANK2_v1.0_INT8.safetensors', true), 'Missing: JANK2_v1.0_INT8');
+  // Why Generate waits, first reason first: the same words on the button and on the empty stage (L5; John: "Ja, båda").
+  assert.equal(Form.blocked({ workflow: false, missing: 1, engine: 'failed' }), 'There is no workflow to run');
+  assert.equal(Form.blocked({ workflow: true, missing: 2, engine: 'off' }), 'Something the workflow needs is not on this computer: see the line under the files');
+  assert.equal(Form.blocked({ workflow: true, missing: 0, engine: 'off' }), 'ComfyUI does not run in this app');
+  assert.equal(Form.blocked({ workflow: true, missing: 0, engine: 'missing' }), 'ComfyUI does not run: see the header');
+  assert.equal(Form.blocked({ workflow: true, missing: 0, engine: 'failed' }), 'ComfyUI does not run: see the header');
+  assert.equal(Form.blocked({ workflow: true, missing: 0, engine: 'starting' }), null, 'Generate waits for it by itself');
+  assert.equal(Form.blocked({ workflow: true, missing: 0, engine: 'ready' }), null);
+  assert.equal(Form.hint('ComfyUI does not run: see the header'), 'Generate waits. ComfyUI does not run: see the header.');
+  assert.equal(Form.hint(null), 'Write a prompt and press Generate (Ctrl+Enter). The pictures come here, and are saved in the output folder');
   assert.equal(Form.negativeUsed('1'), false);
   assert.equal(Form.negativeUsed(4.5), true);
   assert.deepEqual(Form.groups([{ name: 'a', family: 'k', label: 'K' }, { name: 'b', family: 'S' }, { name: 'c', family: 'k', label: 'K' }]).map((g) => [g.label, g.workflows.map((w) => w.name)]), [['K', ['a', 'c']], ['S', ['b']]]);

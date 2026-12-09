@@ -232,12 +232,15 @@ test('A node ComfyUI has not got, or a ticked LoRA row whose file is not there, 
   assert.deepEqual(await state(), { run: true, line: 'The LoRA Gone-KREA2 is not on this computer: untick its row or take it out.' });
   assert.equal(await page.textContent('#gen-loras .gen-lora-name.missing'), 'Missing: Gone-KREA2', 'the mark first (L4)');
   assert.match(await page.getAttribute('#gen-run', 'title'), /not on this computer/);
+  // The tip on the empty stage says why Generate waits (L5).
+  assert.equal(await page.textContent('#gen-hint'), 'Generate waits. Something the workflow needs is not on this computer: see the line under the files.');
   await page.click('#gen-loras li:nth-child(1) input[type="checkbox"]');
   assert.deepEqual(await state(), { run: false, line: null }, 'an unticked row is not sent');
   await page.click('#gen-loras li:nth-child(1) input[type="checkbox"]');
   assert.equal((await state()).run, true);
   await page.click('#gen-loras li:nth-child(1) .ic-x');
   assert.deepEqual(await state(), { run: false, line: null }, 'the row taken out');
+  assert.equal(await page.textContent('#gen-hint'), 'Write a prompt and press Generate (Ctrl+Enter). The pictures come here, and are saved in the output folder');
 
   // Klein's loader is a node pack the stand-in has not got.
   await page.selectOption('#gen-workflow', 'Flux.2 Klein: text to image');
@@ -258,6 +261,13 @@ test('Cancel stops the run and keeps what was made; Bloom keeps the mode and the
   await page.fill('#gen-count', '3');
   await page.click('#gen-run');
   await page.waitForFunction(() => /^Step \d+ of 20, run 1 of 3$/.test(document.getElementById('gen-progress').textContent));
+  // The picture being made stays over a trip to Edit and back; the tip came back over it (uicheck 2026-12-09, L5).
+  await page.waitForFunction(() => !document.getElementById('gen-view').hidden);
+  await page.click('#mode-edit');
+  await page.click('#mode-gen');
+  assert.deepEqual(await page.evaluate(() => ({ view: !document.getElementById('gen-view').hidden, hint: !document.getElementById('gen-hint').hidden })),
+    { view: true, hint: false });
+  await page.focus('#gen-prompt');
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => document.getElementById('gen-run').textContent === 'Generate');
   assert.equal(await page.locator('.gen-thumb').count(), 0, 'nothing was finished');
