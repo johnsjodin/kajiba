@@ -1127,9 +1127,18 @@
   async function generate() {
     if (job) return cancel();
     if (!current) return;
+    // What makes the button wait makes Ctrl+Enter wait too, and says why (codecheck 2026-12-09: it ran past it).
+    const blocked = Form.blocked({ workflow: true, missing: missing.length, engine: engine && engine.state });
+    if (blocked) {
+      waiting = false;
+      renderGo();
+      return say(blocked, true);
+    }
     const { request, error, field, lora } = Form.request(readForm(), current);
     unmark();
     if (error) {
+      waiting = false; // Generate pressed while ComfyUI started, and a box made wrong meanwhile: the wait ends here
+      renderGo();
       markBox(field, lora);
       return say(error, true);
     }
@@ -1140,13 +1149,15 @@
       return renderGo();
     }
     waiting = false;
-    job = { id: null, runs: request.count, width: request.values.width, height: request.values.height };
+    const mine = (job = { id: null, runs: request.count });
     $('gen-progress').textContent = 'Starting';
     renderGo();
     try {
-      job.id = await comfy.run(request);
+      mine.id = await comfy.run(request);
+      // Cancel pressed before ComfyUI had the job had no id to send (codecheck 2026-12-09): it is sent now.
+      if (mine.cancelling) await comfy.cancel(mine.id);
     } catch (err) {
-      job = null;
+      if (job === mine) job = null;
       say(String(err && err.message), true);
       renderGo();
     }
@@ -1167,7 +1178,8 @@
     if (e.type === 'progress') $('gen-progress-bar').style.setProperty('--done', (e.value / e.max) * 100 + '%');
     $('gen-progress-bar').hidden = e.type !== 'progress' && e.type !== 'preview';
     if (e.type === 'preview') showPicture(e.picture);
-    if (e.type === 'result') addResult({ file: e.file, seed: e.seed, picture: e.picture, width: job.width, height: job.height });
+    // The picture's own size, which the main process reads from it: a workflow without Width has none in the form.
+    if (e.type === 'result') addResult({ file: e.file, seed: e.seed, picture: e.picture, width: e.width, height: e.height });
     if (e.type === 'done' || e.type === 'cancelled' || e.type === 'error') {
       lastDone = Math.max(lastDone, e.id);
       job = null;
@@ -1243,13 +1255,14 @@
     else await ed.openUrl(r.picture, name);
   });
 
-  // Ctrl+Enter generates and Escape stops, while Generate shows (src/keys.js; Edit's keys are app.js's).
+  // Ctrl+Enter generates and Escape stops, while Generate shows (src/keys.js; Edit's keys are app.js's). Ctrl+Enter only starts:
+  // pressed again or held while a job runs it does nothing (codecheck 2026-12-09: it cancelled the run it had started).
   window.addEventListener('keydown', (ev) => {
     if (document.body.dataset.mode !== 'generate' || loadBox.open || pngBox.open || picsBox.open || stylesBox.open) return;
     const act = Keys.action(BLOOM_KEYS, ev);
     if (act === 'generate') {
       ev.preventDefault();
-      generate();
+      if (!job && !ev.repeat) generate();
     } else if (act === 'cancel' && job && !document.querySelector('#menus details[open]')) {
       ev.preventDefault();
       cancel();

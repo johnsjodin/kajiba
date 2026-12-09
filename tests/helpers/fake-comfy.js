@@ -39,8 +39,8 @@ const INFO = {
   CheckpointLoaderSimple: { input: { required: { ckpt_name: combo(['waiIllustriousSDXL_v170.safetensors']) } } },
 };
 
-// A small PNG in one colour, so that each picture is a real one.
-function picture(colour) {
+// A PNG in one colour, so that each picture is a real one: 2 × 2, or the size the graph's latent has, as ComfyUI's are.
+function picture(colour, width = 2, height = 2) {
   const chunk = (type, data) => {
     const head = Buffer.alloc(8);
     head.writeUInt32BE(data.length, 0);
@@ -50,11 +50,12 @@ function picture(colour) {
     return Buffer.concat([head, data, crc]);
   };
   const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(2, 0);
-  ihdr.writeUInt32BE(2, 4);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
   ihdr[8] = 8; ihdr[9] = 2;
-  const row = Buffer.from([0, ...colour, ...colour]);
-  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(Buffer.concat([row, row]))), chunk('IEND', Buffer.alloc(0))]);
+  const row = Buffer.concat([Buffer.from([0]), Buffer.from(Array.from({ length: width }, () => colour).flat())]);
+  const rows = Buffer.concat(Array.from({ length: height }, () => row));
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
 }
 
 // The websocket, by hand: the handshake and frames from the server, unmasked. What the client sends is not read.
@@ -72,6 +73,7 @@ const sendJson = (client, type, data) => { const s = sockets.get(client); if (s)
 const sendBytes = (client, bytes) => { const s = sockets.get(client); if (s) s.write(frame(2, bytes)); };
 
 const prompts = [];
+const sizes = new Map(); // a picture's name: its [width, height]
 let running = null, interrupted = false, number = 0;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -83,7 +85,7 @@ async function runAll() {
     const id = p.id, client = p.client;
     sendJson(client, 'execution_start', { prompt_id: id });
     const sampler = Object.values(p.graph).find((n) => n.class_type === 'KSampler');
-    const latent = Object.values(p.graph).find((n) => n.class_type === 'EmptyLatentImage');
+    const latent = Object.values(p.graph).find((n) => /^Empty\w*LatentImage$/.test(n.class_type));
     const steps = sampler ? Number(sampler.inputs.steps) : 3, batch = latent ? Number(latent.inputs.batch_size) : 1;
     let stopped = false;
     for (let i = 1; i <= steps; i++) {
@@ -101,6 +103,8 @@ async function runAll() {
       const out = refuse || noPicture ? [] : Object.entries(p.graph).filter(([, n]) => n.class_type === 'PreviewImage' || n.class_type === 'SaveImage');
       for (const [node] of out) {
         const images = Array.from({ length: batch }, () => ({ filename: 'fake_' + String(++number).padStart(5, '0') + '_.png', subfolder: '', type: 'temp' }));
+        const w = latent && Number(latent.inputs.width), h = latent && Number(latent.inputs.height);
+        for (const image of images) sizes.set(image.filename, w > 0 && h > 0 ? [w, h] : [2, 2]);
         sendJson(client, 'executed', { node, display_node: node, output: { images }, prompt_id: id });
       }
       sendJson(client, 'execution_success', { prompt_id: id });
@@ -145,8 +149,8 @@ if (diesNow) {
           setImmediate(runAll);
         }
       } else if (req.method === 'GET' && url.pathname === '/view') {
-        const n = Number((/(\d+)/.exec(url.searchParams.get('filename')) || [0, 0])[1]);
-        send(200, picture([n * 40 % 256, 120, 60]), 'image/png');
+        const name = url.searchParams.get('filename'), n = Number((/(\d+)/.exec(name) || [0, 0])[1]);
+        send(200, picture([n * 40 % 256, 120, 60], ...(sizes.get(name) || [2, 2])), 'image/png');
       } else if (req.method === 'POST' && url.pathname === '/interrupt') { if (!late) interrupted = true; send(200, {}); }
       else if (req.method === 'POST' && url.pathname === '/queue') {
         const del = (JSON.parse(body || '{}').delete) || [];

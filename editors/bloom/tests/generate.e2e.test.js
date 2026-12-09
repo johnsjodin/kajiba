@@ -361,6 +361,81 @@ test('A node ComfyUI has not got, or a ticked LoRA row whose file is not there, 
   assert.deepEqual(errors, []);
 });
 
+// codecheck 2026-12-09 (code editors 1, 2, 3): Ctrl+Enter pressed twice, or held, cancelled the run it had started; it ran past what
+// made the button wait; and a Cancel before ComfyUI had the job was lost, so the whole job ran on.
+test('Ctrl+Enter only starts: held or pressed again it goes on, and it waits where the button does; Escape at once stops all', { skip }, async (t) => {
+  const { page, errors } = await open(t, '--step 200');
+  await page.fill('#gen-prompt', 'a fox at dusk');
+  await page.fill('#gen-steps', '20');
+  await page.focus('#gen-prompt');
+  await page.keyboard.press('Control+Enter');
+  await page.waitForFunction(() => /^Step \d+ of 20/.test(document.getElementById('gen-progress').textContent));
+  await page.keyboard.press('Control+Enter');
+  await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, repeat: true, bubbles: true })));
+  await page.waitForTimeout(400);
+  assert.equal(await text(page, 'gen-run'), 'Cancel', 'still running');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.getElementById('gen-run').textContent === 'Generate');
+
+  // Ctrl+Enter and Escape in the same moment: the job is stopped as soon as ComfyUI has it, not after its 3 runs of 20 steps.
+  await page.fill('#gen-count', '3');
+  await page.evaluate(() => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  });
+  await page.waitForFunction(() => document.getElementById('gen-run').textContent === 'Generate', null, { timeout: 3000 });
+  assert.equal(await page.locator('.gen-thumb').count(), 0);
+
+  // A workflow whose node pack is not installed: the button waits, and so does the shortcut, saying why.
+  await page.selectOption('#gen-workflow', 'Flux.2 Klein: text to image');
+  await page.waitForFunction(() => document.getElementById('gen-run').disabled);
+  await page.focus('#gen-prompt');
+  await page.keyboard.press('Control+Enter');
+  await page.waitForTimeout(300);
+  assert.equal(await text(page, 'status'), 'Something the workflow needs is not on this computer: see the line under the files');
+  assert.equal(await page.isHidden('#gen-progress'), true, 'no wait for a run that cannot be');
+  assert.equal(await text(page, 'gen-run'), 'Generate');
+  assert.deepEqual(errors, []);
+});
+
+// codecheck 2026-12-09 (code editors 4): a result's size was the form's, and a workflow without Width said "undefined × undefined".
+test('a result is named with the picture\'s own size, also from a workflow without Width and Height', { skip }, async (t) => {
+  const { page, errors, userData } = await open(t);
+  const krea = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'main', 'workflows', 'krea2-turbo-t2i.json'), 'utf8'));
+  delete krea.controls.width;
+  delete krea.controls.height;
+  krea.name = 'Krea 2 Turbo: square';
+  krea.graph[Object.keys(krea.graph).find((k) => krea.graph[k].class_type === 'EmptyLatentImage')].inputs = { width: 768, height: 512, batch_size: 1 };
+  fs.mkdirSync(path.join(userData, 'workflows'), { recursive: true });
+  fs.writeFileSync(path.join(userData, 'workflows', 'square.json'), JSON.stringify(krea));
+  await page.reload();
+  await page.waitForFunction(() => [...document.getElementById('gen-workflow').options].some((o) => o.value === 'Krea 2 Turbo: square'));
+  await page.selectOption('#gen-workflow', 'Krea 2 Turbo: square');
+  await page.waitForFunction(() => document.getElementById('gen-sampler').options.length > 1);
+  await page.fill('#gen-prompt', 'a fox');
+  await page.click('#gen-run');
+  await page.waitForFunction(() => document.querySelectorAll('.gen-thumb').length === 1);
+  assert.match(await text(page, 'gen-file-name'), /^\d+-\d+\.png, 768 × 512, seed \d+$/);
+  assert.deepEqual(errors, []);
+});
+
+// codecheck 2026-12-09 (code editors 5): Generate pressed while ComfyUI started, and a box made wrong meanwhile, left the line saying
+// it waited, and Count hidden, after ComfyUI was ready.
+test('a box made wrong while Generate waits for ComfyUI ends the wait, and the box is marked', { skip }, async (t) => {
+  const { page, errors } = await open(t, '--delay 3000', null, true);
+  await page.waitForFunction(() => document.getElementById('gen-engine').textContent === 'Starting ComfyUI');
+  await page.fill('#gen-prompt', 'a fox');
+  await page.click('#gen-run');
+  assert.equal(await text(page, 'gen-progress'), 'Waits for ComfyUI to start');
+  await page.fill('#gen-steps', '0');
+  await page.waitForFunction(() => document.getElementById('gen-sampler').options.length > 1, null, { timeout: 20000 });
+  await page.waitForFunction(() => document.getElementById('gen-steps').getAttribute('aria-invalid') === 'true');
+  assert.equal(await page.isHidden('#gen-progress'), true, 'no longer waits');
+  assert.equal(await page.isVisible('#gen-count'), true);
+  assert.equal(await page.locator('.gen-thumb').count(), 0);
+  assert.deepEqual(errors, []);
+});
+
 test('Cancel stops the run and keeps what was made; Bloom keeps the mode and the boxes for the next time', { skip }, async (t) => {
   const { page, errors } = await open(t, '--step 200');
   await page.fill('#gen-prompt', 'kept for the next time');
