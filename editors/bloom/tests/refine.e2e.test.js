@@ -46,7 +46,7 @@ async function open(t) {
   await page.waitForFunction(() => !document.getElementById('ref-run').disabled);
   await page.click('#grp-refine summary');
   const asked = () => fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n') : [];
-  return { page, errors, projects, asked };
+  return { app, page, errors, projects, asked };
 }
 
 const text = (page, id) => page.evaluate((i) => document.getElementById(i).textContent, id);
@@ -68,7 +68,8 @@ test('Refine makes all of the picture again with Create\'s workflow, shows it, a
   assert.match(await text(page, 'ref-what'), /^Refine: all of the picture\./);
   assert.equal(await text(page, 'ref-run'), 'Refine');
   assert.equal(await page.isHidden('#ref-inpaint'), true, 'no inpaint boxes without a mask');
-  assert.match(await text(page, 'ref-uses'), /Krea 2 Turbo: text to image/);
+  assert.match(await page.getAttribute('#grp-refine summary', 'title'), /as in Create: Krea 2 Turbo: text to image$/);
+  assert.match(await page.getAttribute('#ref-run', 'title'), /as in Create: Krea 2 Turbo: text to image$/);
 
   // A box out of bounds: said, marked, nothing sent.
   await page.fill('#ref-strength', '2');
@@ -85,7 +86,7 @@ test('Refine makes all of the picture again with Create\'s workflow, shows it, a
   assert.equal(await page.isVisible('#ref-results'), true);
   assert.deepEqual(await layers(page), ['grey'], 'nothing is a layer before Apply');
 
-  // The graph: the picture uploaded to temp at its own size (sides in steps of 8), the strength as KSampler's denoise, the prompt.
+  // The graph: the picture uploaded to temp at its own size (sides in steps of 16), the strength as KSampler's denoise, the prompt.
   const lines = asked();
   assert.ok(lines.some((l) => /^UPLOAD \S+_image\.png temp 128x96$/.test(l)), lines.filter((l) => l.startsWith('UPLOAD')).join('\n'));
   const graph = JSON.parse(lines.find((l) => l.startsWith('GRAPH ')).slice(6).split(' EXTRA ')[0]);
@@ -110,12 +111,32 @@ test('Refine makes all of the picture again with Create\'s workflow, shows it, a
 });
 
 test('Inpaint redoes what is painted on the Mask layer, at the workflow\'s size, and puts it under the Mask layer cut to it', { skip }, async (t) => {
-  const { page, errors, asked } = await open(t);
+  const { app, page, errors, asked } = await open(t);
+  const { sizePage } = require('../../../tests/helpers/app.js');
   await page.click('#grp-mask summary');
   await page.click('#btn-mask-new');
   await page.waitForFunction(() => document.getElementById('ref-run').textContent === 'Inpaint');
-  assert.match(await text(page, 'ref-what'), /^Inpaint: what is painted on Mask is made again\./);
+  assert.equal(await text(page, 'ref-what'), 'Inpaint: what is painted on Mask.');
+  assert.match(await page.getAttribute('#ref-what', 'title'), /Hide that layer to refine all of the picture/);
   assert.equal(await page.isVisible('#ref-inpaint'), true);
+
+  // Two open groups fit without scrolling (editors/bloom/CLAUDE.md), also Refine at its tallest: Inpaint's boxes and More open, in
+  // John's window (uicheck 2026-12-09: Refine and Background were 102 px too tall).
+  await sizePage(app, page);
+  await page.click('#ref-more summary');
+  const others = await page.$$eval('#tools > details.fold', (ds) => ds.map((d) => d.id).filter((id) => id !== 'grp-refine'));
+  const scrolling = [];
+  for (const id of others) {
+    const over = await page.evaluate((g) => {
+      for (const d of document.querySelectorAll('#tools > details.fold')) d.open = d.id === g || d.id === 'grp-refine';
+      const tools = document.getElementById('tools');
+      return [tools.scrollHeight - tools.clientHeight, tools.scrollWidth - tools.clientWidth];
+    }, id);
+    if (over[0] > 0 || over[1] > 0) scrolling.push(id + ' ' + over.join(' × '));
+  }
+  assert.deepEqual(scrolling, [], 'Refine open with these scrolls the panel');
+  await page.evaluate(() => { for (const d of document.querySelectorAll('#tools > details.fold')) d.open = d.id === 'grp-refine'; });
+  await page.click('#ref-more summary');
 
   // Nothing painted yet: said, nothing sent.
   await page.click('#ref-run');
@@ -129,6 +150,7 @@ test('Inpaint redoes what is painted on the Mask layer, at the workflow\'s size,
     ctx.fillRect(40, 40, 32, 16);
   });
   await page.selectOption('#ref-area', 'part');
+  await page.click('#ref-more summary');
   await page.fill('#ref-pad', '8');
   await page.selectOption('#ref-start', 'original');
   await page.click('#ref-run');
@@ -136,8 +158,8 @@ test('Inpaint redoes what is painted on the Mask layer, at the workflow\'s size,
   const lines = asked();
   const ups = lines.filter((l) => l.startsWith('UPLOAD'));
   assert.equal(ups.length, 2, ups.join('\n'));
-  assert.match(ups.find((l) => /_image\.png/.test(l)), / temp 1256x840$/);
-  assert.match(ups.find((l) => /_mask\.png/.test(l)), / temp 1256x840$/);
+  assert.match(ups.find((l) => /_image\.png/.test(l)), / temp 1248x832$/);
+  assert.match(ups.find((l) => /_mask\.png/.test(l)), / temp 1248x832$/);
   const graph = JSON.parse(lines.find((l) => l.startsWith('GRAPH ')).slice(6).split(' EXTRA ')[0]);
   assert.ok(Object.values(graph).some((n) => n.class_type === 'SetLatentNoiseMask'));
   assert.ok(Object.values(graph).some((n) => n.class_type === 'DifferentialDiffusion'), 'Soft inpainting is on from the start');

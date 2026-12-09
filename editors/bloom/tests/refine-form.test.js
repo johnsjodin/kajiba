@@ -19,16 +19,16 @@ test('the boxes are numbers in their bounds, and say what is wrong', () => {
   assert.equal(R.number('count', '').error, 'Count must be a number');
 });
 
-test('a picture is made at its size times Scale, each side a multiple of 8; a small part at the model\'s number of pixels', () => {
-  assert.deepEqual(R.scaled(1000, 667, 1), { width: 1000, height: 664 });
+test('a picture is made at its size times Scale, each side a multiple of 16 (Flux.2\'s VAE); a small part at the model\'s number of pixels', () => {
+  assert.deepEqual(R.scaled(1000, 667, 1), { width: 1008, height: 672 });
   assert.deepEqual(R.scaled(1024, 1024, 1.5), { width: 1536, height: 1536 });
   assert.deepEqual(R.scaled(20, 20, 1), { width: 64, height: 64 }, 'never under 64');
   // A 128 × 64 part with a 1024 × 1024 model: as many pixels as the model's, in the part's shape.
   const f = R.fitted(128, 64, 1024 * 1024, 1);
-  assert.deepEqual(f, { width: 1448, height: 728 });
+  assert.deepEqual(f, { width: 1456, height: 720 });
   assert.ok(Math.abs(f.width * f.height - 1024 * 1024) / (1024 * 1024) < 0.01);
   // A part already larger than the model's size is not made smaller.
-  assert.deepEqual(R.fitted(2000, 1000, 1024 * 1024, 1), { width: 2000, height: 1000 });
+  assert.deepEqual(R.fitted(2000, 1000, 1024 * 1024, 1), { width: 2000, height: 1008 });
 });
 
 test('the mask\'s bounds, and the area with its padding stays inside the picture', () => {
@@ -63,7 +63,8 @@ test('Start from: original leaves the picture; fill takes the colours around the
 });
 
 test('the job is Generate\'s with Refine\'s prompt, Strength, size, kind and pictures; no styles; soft only when it is on', () => {
-  const generate = { workflow: 'SDXL: text to image', values: { prompt: 'a fox', negative: 'blurry', steps: 20, cfg: 5, seed: -1, batch: 1, width: 1024, height: 1024, model: 'm' }, loras: [{ name: 'l', weight: 0.5 }], styles: ['IL base'], count: 4 };
+  // Create's Batch 3 does not follow: one result a run, Count says how many.
+  const generate = { workflow: 'SDXL: text to image', values: { prompt: 'a fox', negative: 'blurry', steps: 20, cfg: 5, seed: -1, batch: 3, width: 1024, height: 1024, model: 'm' }, loras: [{ name: 'l', weight: 0.5 }], styles: ['IL base'], count: 4 };
   const { request } = R.request(generate, { kind: 'refine', prompt: 'a fox, golden hour', strength: '0.45', count: '2', image: 'data:image/png;base64,A', width: 832, height: 1216 });
   assert.deepEqual(request, {
     workflow: 'SDXL: text to image', kind: 'refine', images: { image: 'data:image/png;base64,A' },

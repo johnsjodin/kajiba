@@ -17,26 +17,50 @@ const SAMPLERS = {
   SamplerCustom: { latent: 'latent_image', model: 'model', sigmas: 'sigmas' },
 };
 const isLink = (v) => Array.isArray(v) && v.length === 2;
+// How a picture uploaded to ComfyUI's temp folder is named in a LoadImage (main/runner.js lets only these through).
+const temp = (name) => String(name) + ' [temp]';
 
-// The node ids in the graph that feed `id`, `id` among them.
-function upstream(graph, id, seen = new Set()) {
-  if (seen.has(String(id)) || !graph[id]) return seen;
-  seen.add(String(id));
-  for (const v of Object.values(graph[id].inputs)) if (isLink(v)) upstream(graph, v[0], seen);
+// The node ids that feed any of `ids` (themselves among them), or, `forward`, that are fed by them. One walk, without recursion:
+// a workflow file is the user's, and a chain of thousands of nodes must neither take seconds nor overflow the stack.
+function reach(graph, ids, forward = false) {
+  const next = new Map();
+  if (forward) {
+    for (const [id, node] of Object.entries(graph)) {
+      for (const v of Object.values(node.inputs || {})) {
+        if (!isLink(v)) continue;
+        if (!next.has(String(v[0]))) next.set(String(v[0]), []);
+        next.get(String(v[0])).push(id);
+      }
+    }
+  }
+  const seen = new Set(), todo = ids.map(String);
+  while (todo.length) {
+    const id = todo.pop();
+    if (seen.has(id) || !graph[id]) continue;
+    seen.add(id);
+    if (forward) todo.push(...(next.get(id) || []));
+    else for (const v of Object.values(graph[id].inputs || {})) if (isLink(v)) todo.push(String(v[0]));
+  }
   return seen;
 }
+
+// A whole sampler Bloom does not know (KSamplerAdvanced, a pack's "KSampler (Efficient)", SamplerCustom variants): one that makes
+// the latent itself. A node that only chooses the sampling for one (KSamplerSelect, SamplerEulerAncestral, SamplerDPMPP_2M_SDE)
+// is not one (code review 2026-12-09-code-refine, finding 1).
+const isOtherSampler = (type) => !SAMPLERS[type] && /^(KSampler|SamplerCustom)/.test(type) && !/Select$/.test(type);
 
 // The one sampler the workflow's pictures come from, and the VAEDecode that makes them: a workflow with two (a refiner pass), or
 // with a sampler Bloom does not know, cannot be made into Refine and says why.
 function find(workflow) {
   const g = workflow.graph;
-  const feeding = new Set(workflow.outputs.flatMap((id) => [...upstream(g, id)]));
+  const feeding = reach(g, workflow.outputs);
   const samplers = [...feeding].filter((id) => SAMPLERS[g[id].class_type]);
-  const others = [...feeding].filter((id) => /sampler/i.test(g[id].class_type) && !SAMPLERS[g[id].class_type] && !/select|scheduler/i.test(g[id].class_type));
+  const others = [...feeding].filter((id) => isOtherSampler(g[id].class_type));
   if (others.length) throw new Error(workflow.name + ' samples with ' + g[others[0]].class_type + ', which Bloom cannot refine with');
   if (samplers.length !== 1) throw new Error(workflow.name + (samplers.length ? ' has ' + samplers.length + ' samplers' : ' has no sampler') + ': Bloom refines with one');
   const sampler = samplers[0];
-  const decode = [...feeding].find((id) => g[id].class_type === 'VAEDecode' && isLink(g[id].inputs.samples) && upstream(g, g[id].inputs.samples[0]).has(sampler));
+  const after = reach(g, [sampler], true);
+  const decode = [...feeding].find((id) => g[id].class_type === 'VAEDecode' && isLink(g[id].inputs.samples) && after.has(String(g[id].inputs.samples[0])));
   if (!decode || !isLink(g[decode].inputs.vae)) throw new Error(workflow.name + ' has no VAEDecode after its sampler: Bloom cannot tell its VAE');
   return { sampler, decode };
 }
@@ -59,7 +83,6 @@ function derive(workflow, kind, files, soft = 0) {
   const graph = JSON.parse(JSON.stringify(workflow.graph));
   const controls = JSON.parse(JSON.stringify(workflow.controls));
   const s = graph[sampler], how = SAMPLERS[s.class_type];
-  const temp = (name) => String(name) + ' [temp]';
 
   graph.kajiba_image = { class_type: 'LoadImage', inputs: { image: temp(files.image) }, _meta: { title: 'The picture (Bloom)' } };
   graph.kajiba_encode = { class_type: 'VAEEncode', inputs: { pixels: ['kajiba_image', 0], vae: graph[decode].inputs.vae.slice() } };
@@ -97,4 +120,4 @@ function derive(workflow, kind, files, soft = 0) {
 // The node types derive adds, for the check against what ComfyUI has.
 const NODES = ['LoadImage', 'VAEEncode', 'RepeatLatentBatch', 'LoadImageMask', 'SetLatentNoiseMask', 'SplitSigmasDenoise', 'DifferentialDiffusion'];
 
-module.exports = { derive, why, find, NODES, SAMPLERS };
+module.exports = { derive, why, find, temp, NODES, SAMPLERS };

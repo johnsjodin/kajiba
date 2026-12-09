@@ -10,6 +10,7 @@
   const ed = window.ImageEditor, Gen = window.BloomGenerate, R = window.BloomRefineForm, Form = window.BloomGenForm;
   if (!$('grp-refine') || !comfy || !ed || !ed.refine || !Gen || !R || !Form) return;
   const Ed = ed.refine;
+  const SUMMARY = $('grp-refine').querySelector('summary').title;
 
   const STORE = 'bloom-refine';
   const MAX_THUMBS = 12;
@@ -64,15 +65,15 @@
   function render() {
     const at = now(), run = $('ref-run');
     const why = at ? blocked() : null;
-    if (!at) $('ref-what').textContent = 'Open a picture to refine it.';
-    else if (at.kind === 'inpaint') {
-      $('ref-what').textContent = at.mask.from === 'selection' ? 'Inpaint: the selection is made again.'
-        : 'Inpaint: what is painted on ' + at.mask.name + ' is made again. Hide that layer to refine all of the picture.';
-    } else {
-      $('ref-what').textContent = 'Refine: all of ' + ($('ref-from').value === 'active' ? 'the active layer' : 'the picture') + '. Select a part, or paint it on a Mask layer, to inpaint it.';
-    }
+    // One line, and the rest in its hover text: the group and another open fit without scrolling.
+    const note = !at ? ['Open a picture to refine it.', 'Refine and inpaint work on the picture in Edit']
+      : at.kind === 'inpaint' && at.mask.from === 'selection' ? ['Inpaint: the selection.', 'Only the selection is made again; the rest stays as it is. Deselect to refine all of the picture']
+      : at.kind === 'inpaint' ? ['Inpaint: what is painted on ' + at.mask.name + '.', 'Only what is painted on ' + at.mask.name + ' is made again. Hide that layer to refine all of the picture']
+      : ['Refine: all of ' + ($('ref-from').value === 'active' ? 'the active layer.' : 'the picture.'), 'Select a part, or paint it on a Mask layer, to inpaint only that'];
+    $('ref-what').textContent = note[0];
+    $('ref-what').title = note[1];
     $('ref-inpaint').hidden = !at || at.kind !== 'inpaint';
-    $('ref-pad').disabled = $('ref-area').value !== 'part';
+    $('ref-pad').disabled = !at || at.kind !== 'inpaint' || $('ref-area').value !== 'part';
     $('ref-soft').disabled = !$('ref-soft-on').checked;
     const label = at && at.kind === 'inpaint' ? 'Inpaint' : 'Refine';
     run.textContent = job ? (job.cancelling ? 'Cancelling' : 'Cancel') : label;
@@ -80,8 +81,12 @@
     run.disabled = job ? !!job.cancelling : !at || !!why;
     run.title = job ? 'Stop (Escape). The pictures made so far are kept' : !at ? 'Open a picture first' : why || label + ' with ComfyUI (Ctrl+Enter). The result shows on the picture; Apply makes it a layer';
     $('ref-count').closest('label').hidden = !!job;
+    // Which workflow it takes is said in the hover text of the group's heading and of the button (not a line of its own: the group
+    // and another fit without scrolling).
     const w = Gen.workflow();
-    $('ref-uses').textContent = w ? 'Model, LoRAs, negative and sampling as in Create: ' + w.name + '.' + (why ? ' ' + why + '.' : '') : 'Choose a workflow in Create.';
+    const uses = w ? 'Model, LoRAs, negative and sampling as in Create: ' + w.name : 'No workflow is chosen in Create';
+    $('grp-refine').querySelector('summary').title = SUMMARY + '. ' + uses;
+    if (!job && at && !why) run.title += '. ' + uses;
     renderResults();
   }
   Ed.onChange(render);

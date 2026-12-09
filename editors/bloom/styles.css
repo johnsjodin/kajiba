@@ -446,14 +446,15 @@ input[type="range"].fill:disabled { opacity: .45; cursor: default; }
 #gen-hint { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; color: var(--muted); }
 /* The progress over the picture's foot (John, 2026-12-09: "Jag saknar en mätare åtminstone. Kanske en timer också"). */
 /* Refine and inpaint, the first group in Edit (mockup varv 4): two boxes a row, the prompt across, Refine large as Generate. */
-#grp-refine .row { width: 100%; flex-wrap: nowrap; align-items: flex-end; }
-#grp-refine .row label:not(.check) { flex: 1; min-width: 0; }
-#grp-refine .row label input, #grp-refine .row label select { width: 100%; min-width: 0; }
+/* The labels beside their boxes, as in Create's settings, so that the group and another fit without scrolling (uicheck). */
+#grp-refine .row { width: 100%; flex-wrap: nowrap; align-items: center; gap: 10px; }
+#grp-refine .row label:not(.check) { flex: 1; min-width: 0; flex-direction: row; align-items: center; gap: 6px; font-size: 13px; }
+#grp-refine .row label input, #grp-refine .row label select { flex: 1; width: 100%; min-width: 0; }
 #grp-refine details.sub, #ref-inpaint { width: 100%; }
 #ref-inpaint { display: flex; flex-direction: column; gap: 6px; }
 #ref-inpaint[hidden] { display: none; }
-#grp-refine label.check { display: flex; align-items: center; gap: 8px; }
-label.ref-text { display: flex; flex-direction: column; align-items: stretch; gap: 2px; width: 100%; font-size: 12px; }
+#grp-refine label.check { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
+label.ref-text { display: flex; flex-direction: row; align-items: flex-start; gap: 6px; width: 100%; font-size: 13px; line-height: 28px; }
 label.ref-text textarea { width: 100%; box-sizing: border-box; resize: none; padding: 4px 8px; background: var(--field); color: var(--text); border: 0;
   border-bottom: 1px solid var(--control-border); font: 14px/20px var(--font); cursor: text; }
 #grp-refine .ref-go { align-items: center; gap: 10px; }

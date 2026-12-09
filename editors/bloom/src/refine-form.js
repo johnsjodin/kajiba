@@ -12,7 +12,9 @@
     scale: { min: 0.25, max: 4, whole: false, name: 'Scale' },
     count: { min: 1, max: 100, whole: true, name: 'Count' },
   };
-  const STEP = 8;            // ComfyUI's VAEs take sides in steps of 8
+  // ComfyUI's VAEEncode crops the sides to its VAE's step: 8 for most, 16 for Flux.2's (klein). 16 suits both, so that the result
+  // is never cropped against the mask (code review 2026-12-09-code-refine, finding 2).
+  const STEP = 16;
   const MIN_SIDE = 64;
   const MAX_SIDE = 8192;     // main/workflow.js MAX_SIDE
 
@@ -135,6 +137,9 @@
     values.denoise = strength.value;
     values.width = form.width;
     values.height = form.height;
+    // One picture a run: Count says how many. Create's Batch would multiply them without a box here to say so (code review
+    // 2026-12-09-code-refine, finding 3).
+    values.batch = 1;
     if (form.kind === 'inpaint') values.mask_blur = form.maskBlur;
     const out = { workflow: generate.workflow, kind: form.kind, images: { image: form.image }, values, loras: generate.loras, styles: [], count: count.value };
     if (form.kind === 'inpaint') {

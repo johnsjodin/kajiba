@@ -222,7 +222,9 @@ function optionsOf(info, cls, input) {
 
 // What ComfyUI has not got that the graph needs: node types (a node pack not installed) and values its lists do not have (a model,
 // a VAE or a LoRA not on this computer), each as "value (node title)". The workflow is saved all the same, to work once they are there.
-function missing(info, graph) {
+// `uploaded`: the names of the pictures the job uploaded for Refine and Inpaint (main/derive.js, "name [temp]"), which are in
+// ComfyUI's temp folder and so in no list. Only those are let through: any other "[temp]" value, from a workflow file, is said.
+function missing(info, graph, uploaded = []) {
   const nodes = new Set(), values = new Set();
   for (const node of Object.values(graph)) {
     if (!info[node.class_type]) {
@@ -230,8 +232,7 @@ function missing(info, graph) {
       continue;
     }
     for (const [input, v] of Object.entries(node.inputs)) {
-      // A picture Bloom uploaded for Refine and Inpaint (main/derive.js) is in ComfyUI's temp folder, which no list has.
-      if (typeof v !== 'string' || v.endsWith(' [temp]')) continue;
+      if (typeof v !== 'string' || uploaded.includes(v)) continue;
       const options = optionsOf(info, node.class_type, input);
       if (options && !options.includes(v)) values.add(v + ' (' + String((node._meta && node._meta.title) || node.class_type) + ')');
     }

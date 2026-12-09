@@ -86,3 +86,29 @@ test('a workflow Bloom cannot refine says why: two samplers, a sampler it does n
   assert.throws(() => Derive.derive(w, 'inpaint', { image: 'a.png' }), /needs a mask/);
   assert.throws(() => Derive.derive(w, 'upscale', files), /does not know the kind upscale/);
 });
+
+// code review 2026-12-09-code-refine, finding 1: a node that only chooses the sampling is not a sampler of its own.
+test('klein with its sampling chosen by SamplerEulerAncestral or SamplerDPMPP_2M_SDE in place of KSamplerSelect can be refined', () => {
+  const w = byName('Flux.2 Klein');
+  const at = Object.keys(w.graph).find((id) => w.graph[id].class_type === 'KSamplerSelect');
+  for (const type of ['SamplerEulerAncestral', 'SamplerDPMPP_2M_SDE']) {
+    const other = JSON.parse(JSON.stringify(w));
+    other.graph[at] = { class_type: type, inputs: { eta: 1, s_noise: 1 } };
+    assert.equal(Derive.why(other), null, type);
+  }
+});
+
+// security review 2026-12-09-security-refine, finding 2: a workflow file is the user's; a long chain is one walk, not one per node.
+test('a chain of 20,000 nodes is walked in well under a second and overflows no stack', () => {
+  const w = JSON.parse(JSON.stringify(byName('SDXL')));
+  const decode = Object.keys(w.graph).find((id) => w.graph[id].class_type === 'VAEDecode');
+  let last = w.graph[decode].inputs.samples;
+  for (let i = 0; i < 20000; i++) {
+    w.graph['chain' + i] = { class_type: 'VAEDecode', inputs: { samples: last, vae: w.graph[decode].inputs.vae } };
+    last = ['chain' + i, 0];
+  }
+  w.graph[decode].inputs.samples = last;
+  const t = Date.now();
+  assert.equal(typeof Derive.why(w), 'object');
+  assert.ok(Date.now() - t < 1000, (Date.now() - t) + ' ms');
+});

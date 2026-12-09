@@ -228,7 +228,7 @@ function create(options) {
         const first = Prompt.compose({ values: job.values, loras: job.loras, styles: job.styles }, job.seeds[0], job.context);
         const graph = Workflow.build(job.workflow, { values: { ...job.values, ...first, seed: job.seeds[0] }, loras: first.loras }, job.lists); // refused before anything starts
         // ComfyUI refuses a whole branch for one file it has not got, even one a switch leaves out, and runs the rest without a word.
-        const lacking = Workflow.missing(all, graph).values;
+        const lacking = Workflow.missing(all, graph, job.uploads.map((up) => Derive.temp(up.name))).values;
         if (lacking.length) throw new Error('ComfyUI has not got ' + lacking.join(', '));
         await connect();
         for (const up of job.uploads) {
