@@ -434,6 +434,7 @@ test('drum kits and samplers in the real app', async (t) => {
     await page.keyboard.press('Control+Z');
     assert.deepEqual(await page.evaluate(() => [...window.WaveParts.needed(window.WaveApp.song())]), [id]);
     assert.deepEqual([await count(), await tabs()], [2, ['other.wav']]);
+    await now(); // the list shows it with the next picture
     assert.equal(await page.isVisible('#track-list li.silent'), false);
   });
 

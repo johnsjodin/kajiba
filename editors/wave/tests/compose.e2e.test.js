@@ -895,6 +895,7 @@ test('Compose in the real app', async (t) => {
     await fresh();
     await click(60, 50);
     await page.keyboard.press('Escape');
+    await now(); // the menu's commands follow the choice with the next picture
     const menu = async (id) => {
       await page.click('#menu-edit > summary');
       await page.click('#' + id);
