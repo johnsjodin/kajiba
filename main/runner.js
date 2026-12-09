@@ -37,8 +37,16 @@ function seedsFor(seed, count, batch, random) {
   return Array.from({ length: count }, (_, i) => first + i * batch);
 }
 
+// An error with more for the error log than the page shows (ComfyUI's traceback, its node_errors).
+function failure(message, detail) {
+  const err = new Error(message);
+  err.detail = detail;
+  return err;
+}
+
 // options: port, root() (the folder output/ goes in), workflow(name) (the read workflow, or an error), send(event), random,
-// library (main/library.js: styles(), wildcard(name); none: no styles or wildcards).
+// library (main/library.js: styles(), wildcard(name); none: no styles or wildcards), log(text) (ComfyUI's error log, main/log.js:
+// a job that ended in an error, with the workflow, the run and what ComfyUI said).
 function create(options) {
   const port = options.port || Comfy.PORT;
   const clientId = 'kajiba-' + Math.random().toString(36).slice(2, 10);
@@ -113,7 +121,11 @@ function create(options) {
     if (d.prompt_id && d.prompt_id !== job.promptId) return;
     if (msg.type === 'progress') emit(job, 'progress', { value: d.value, max: d.max, run: job.run, runs: job.seeds.length });
     else if (msg.type === 'executed' && job.workflow.outputs.includes(String(d.node))) job.pictures.push(...((d.output && d.output.images) || []));
-    else if (msg.type === 'execution_error') job.waiting.fail(new Error(d.exception_message ? 'ComfyUI: ' + String(d.exception_message).trim() : 'ComfyUI stopped with an error'));
+    else if (msg.type === 'execution_error') {
+      const node = 'Node ' + d.node_id + (d.node_type ? ' (' + d.node_type + ')' : '') + (d.exception_type ? ', ' + d.exception_type : '');
+      const trace = Array.isArray(d.traceback) ? d.traceback.join('') : '';
+      job.waiting.fail(failure(d.exception_message ? 'ComfyUI: ' + String(d.exception_message).trim() : 'ComfyUI stopped with an error', node + (trace ? ':\n' + trace : '')));
+    }
     else if (msg.type === 'execution_interrupted') job.waiting.done('interrupted');
     else if (msg.type === 'execution_success' || (msg.type === 'executing' && d.node === null && d.prompt_id === job.promptId)) job.waiting.done('ok');
   }
@@ -139,7 +151,7 @@ function create(options) {
     if (refused.length) {
       job.waiting = null;
       await interrupt(job);
-      throw new Error('ComfyUI refused the workflow: ' + refused.join('; '));
+      throw failure('ComfyUI refused the workflow: ' + refused.join('; '), 'What ComfyUI said:\n' + JSON.stringify(sent.node_errors, null, 2));
     }
     if (job.cancelled) await interrupt(job);
     const how = await finished;
@@ -188,7 +200,11 @@ function create(options) {
         }
         emit(job, job.cancelled ? 'cancelled' : 'done');
       } catch (err) {
-        emit(job, 'error', { message: String(err && err.message) });
+        const message = String(err && err.message);
+        emit(job, 'error', { message });
+        if (options.log) {
+          options.log(job.workflow.name + ', run ' + (job.run || 1) + ' of ' + job.seeds.length + ': ' + message + (err && err.detail ? '\n' + err.detail : ''));
+        }
       } finally {
         current = null;
       }

@@ -76,6 +76,8 @@
     editLine = { text: statusPrefix + (isError ? 'Error: ' : '') + text, isError: !!isError };
     statusPrefix = '';
     if (!generating()) showStatus();
+    // An error goes into Bloom's error log too (Help > Error log, shared/help-menu.js).
+    if (isError && window.KajibaErrorLog) window.KajibaErrorLog.report('Edit: ' + text);
   }
   function showStatus() {
     setText('status', editLine.text);

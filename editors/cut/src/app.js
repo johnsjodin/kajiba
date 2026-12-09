@@ -177,9 +177,11 @@
   // What an undo step keeps.
   const snapshot = () => ({ clips: state.clips, pos: state.pos, crop: state.crop });
 
+  // An error said here goes into Cut's error log too (Help > Error log, shared/help-menu.js).
   function setStatus(text, isError) {
     $('status').textContent = text;
     $('status').classList.toggle('error', !!isError);
+    if (isError && window.KajibaErrorLog) window.KajibaErrorLog.report(text);
   }
 
   function setBusy(busy) {

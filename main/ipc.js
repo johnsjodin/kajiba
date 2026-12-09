@@ -17,6 +17,7 @@ const Workflow = require('./workflow.js');
 const Runner = require('./runner.js');
 const Library = require('./library.js');
 const Convert = require('./convert.js');
+const Log = require('./log.js');
 const Guess = require('./guess.js');
 const Png = require('./png.js');
 const { isAppAddress } = require('./paths.js');
@@ -59,6 +60,16 @@ function register() {
   const engineSetup = engineOptions(settings, settingsDir);
   const engine = Engine.create(engineSetup);
 
+  // The error logs (main/log.js), in logs/ of the settings folder. A log that cannot be written stops nothing.
+  const logDir = path.join(settingsDir, 'logs');
+  const logTo = (kind, text) => { try { Log.append(logDir, kind, text); } catch { /* not logged */ } };
+  // ComfyUI that cannot start or stops, with the end of its own output when Kajiba started it.
+  engine.on((state) => {
+    if (state.state !== 'failed' && state.state !== 'missing') return;
+    const out = engineSetup.log ? Log.tail(engineSetup.log) : '';
+    logTo('comfyui', state.message + (out ? '\nThe end of its output:\n' + out : ''));
+  });
+
   // Bloom's workflows: the ones that come with Kajiba (main/workflows), then the user's (workflows/ in the settings folder), read
   // again each time a page asks for the list, so that a new one is there without a restart.
   const workflowDirs = [path.join(__dirname, 'workflows'), path.join(settingsDir, 'workflows')];
@@ -79,6 +90,7 @@ function register() {
     port: engineSetup.port, root: () => settings.projectsRoot || path.join(app.getPath('documents'), 'projects'),
     version: () => engine.state().version || '', workflow: workflowNamed, library,
     send: (event, owner) => { if (owner && !owner.isDestroyed()) owner.send('comfy:job', event); },
+    log: (text) => logTo('comfyui', text),
   });
   engine.on((state) => {
     if (state.state !== 'ready') runner.forget();
@@ -374,6 +386,13 @@ function register() {
       const missing = !file || !fs.existsSync(file);
       return { name: entry.name, ok: !missing && Files.matches(file, entry), missing };
     });
+  });
+
+  // The error logs: a page reads any of them (Help, Error log), and writes its editor's own, never ComfyUI's.
+  handle('log:read', (win, kind) => ({ text: Log.read(logDir, String(kind)), folder: logDir }));
+  handle('log:write', (win, kind, text) => {
+    if (kind === 'comfyui' || !Log.isKind(kind)) throw new Error('A page writes only its editor\'s log');
+    logTo(kind, String(text).slice(0, Log.MAX_ENTRY + 1));
   });
 
   handle('comfy:start', () => {

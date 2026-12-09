@@ -193,7 +193,14 @@
         <button id="btn-preset-delete" class="menu-item" title="Move the preset to the Recycle Bin: your own that the track has, or the kit that is picked. Wave's own cannot be deleted">Delete preset</button>
       </div>
     </details>
-    <a id="btn-help" class="menu-link" data-access="h" href="help.html" target="_blank" rel="noopener" title="What every control does, with worked examples. Opens in a window of its own (F1, Alt+H)"><span class="ak">H</span>elp</a>
+    <details class="menu" name="menu" id="menu-help" data-access="h">
+      <summary title="The help, and today's errors (Alt+H)"><span class="ak">H</span>elp</summary>
+      <div class="menu-panel">
+        <p class="group-label">Help</p>
+        <button id="btn-help" class="menu-item" data-key="F1" title="What every control does, with worked examples. Opens in a window of its own (F1)">Help</button>
+        <button id="btn-error-log" class="menu-item" title="Today's errors from Wave, to read or copy">Error log</button>
+      </div>
+    </details>
   </nav>
   <span id="project-name" title="No project yet: Save project asks for one, Export asks where. Pick one on the start page or with Open project.">No project</span>
   <span id="file-name" data-mode="edit">No sound open</span>
@@ -758,6 +765,7 @@
 <script src="src/pictures.js"></script>
 <script src="../../shared/number-box.js"></script>
 <script src="../../shared/menubar.js"></script>
+<script src="../../shared/help-menu.js"></script>
 <script src="../../shared/session.js"></script>
 <script src="../../shared/prints.js"></script>
 <script src="../../shared/project-ui.js"></script>

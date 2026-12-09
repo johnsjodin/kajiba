@@ -90,7 +90,10 @@ async function runAll() {
       if (i === 1) sendBytes(client, Buffer.concat([Buffer.from([0, 0, 0, 1, 0, 0, 0, 2]), picture([40, 40, 200])]));
     }
     if (stopped) sendJson(client, 'execution_interrupted', { prompt_id: id, node_id: '3' });
-    else if (failing) sendJson(client, 'execution_error', { prompt_id: id, node_id: '3', exception_message: 'Allocation on device \n' });
+    else if (failing) {
+      sendJson(client, 'execution_error', { prompt_id: id, node_id: '3', node_type: 'KSampler', exception_type: 'torch.OutOfMemoryError',
+        exception_message: 'Allocation on device \n', traceback: ['  File "nodes.py", line 1, in sample\n', '    raise\n'] });
+    }
     else {
       const out = refuse || noPicture ? [] : Object.entries(p.graph).filter(([, n]) => n.class_type === 'PreviewImage' || n.class_type === 'SaveImage');
       for (const [node] of out) {

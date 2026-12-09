@@ -27,9 +27,9 @@ async function setUp(t, ...more) {
   const port = await freePort(), root = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-runner-')), log = path.join(root, 'asked.log');
   const fake = spawn(process.execPath, [FAKE, '--port', String(port), '--log', log, ...more], { stdio: 'ignore' });
   for (let i = 0; i < 100 && !(await Comfy.probe(port, 200)); i++) await new Promise((r) => setTimeout(r, 30));
-  const events = [];
+  const events = [], logged = [];
   const runner = Runner.create({
-    port, root: () => root, version: () => '0.44.0-fake', send: (e, owner) => events.push({ ...e, owner }), random: () => 0.5,
+    port, root: () => root, version: () => '0.44.0-fake', send: (e, owner) => events.push({ ...e, owner }), random: () => 0.5, log: (text) => logged.push(text),
     workflow: own.workflow || ((name) => { if (name !== KREA.name) throw new Error('No workflow called ' + name); return KREA; }), library: own.library,
   });
   t.after(() => { runner.close(); fake.kill(); fs.rmSync(root, { recursive: true, force: true }); });
@@ -40,7 +40,7 @@ async function setUp(t, ...more) {
       await new Promise((r) => setTimeout(r, 10));
     }
   };
-  return { port, root, log, events, runner, until, asked: () => fs.readFileSync(log, 'utf8') };
+  return { port, root, log, events, logged, runner, until, asked: () => fs.readFileSync(log, 'utf8') };
 }
 
 test('the names ComfyUI offers are read for each choice, in both of its forms', () => {
@@ -182,6 +182,10 @@ test('a prompt ComfyUI refused part of, and a run that gave no picture, end the 
   refused.runner.run({ workflow: KREA.name, values: { prompt: 'x', seed: 1 } });
   await refused.until(() => refused.events.some((e) => e.type === 'error'));
   assert.equal(refused.events.find((e) => e.type === 'error').message, "ComfyUI refused the workflow: lora_name: 'gone.safetensors' not in (list of length 2)");
+  // The error log (main/log.js) gets the workflow, the run and ComfyUI's whole answer, for whoever has to find out why.
+  assert.equal(refused.logged.length, 1);
+  assert.match(refused.logged[0], /^Krea 2 Turbo: text to image, run 1 of 1: ComfyUI refused the workflow: lora_name: 'gone\.safetensors'.*\nWhat ComfyUI said:\n\{\n/);
+  assert.match(refused.logged[0], /"class_type": "PreviewImage"/);
   await refused.until(() => /POST \/interrupt/.test(refused.asked()));
   const none = await setUp(t, '--nopicture');
   none.runner.run({ workflow: KREA.name, values: { prompt: 'x', seed: 1 } });
@@ -191,8 +195,11 @@ test('a prompt ComfyUI refused part of, and a run that gave no picture, end the 
 });
 
 test('an error in ComfyUI ends the job with ComfyUI\'s words', async (t) => {
-  const { events, runner, until } = await setUp(t, '--error');
+  const { events, logged, runner, until } = await setUp(t, '--error');
   runner.run({ workflow: KREA.name, values: { prompt: 'x', seed: 1 } });
   await until(() => events.some((e) => e.type === 'error'));
   assert.equal(events.find((e) => e.type === 'error').message, 'ComfyUI: Allocation on device');
+  // The log has the node, the exception and ComfyUI's traceback, which the page does not show.
+  assert.deepEqual(logged, ['Krea 2 Turbo: text to image, run 1 of 1: ComfyUI: Allocation on device\n'
+    + 'Node 3 (KSampler), torch.OutOfMemoryError:\n  File "nodes.py", line 1, in sample\n    raise\n']);
 });

@@ -34,8 +34,8 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   ersätta, ångra över Open project, rubrikens etikett, vilken editor en fil hör till),
   `project-ui.js` (projektrutan och ersättningsrutan), `prints.js` (fingeravtryck), `history.js`,
   `keys.js`, `help.js` (hjälpfönstrets Close help), `kajiba.css` (det som ska se lika ut i alla tre),
-  `menubar.js` (menyraden), `number-box.js` (sifferrutorna), `leave.js` (rutan före osparat arbete
-  lämnas).
+  `menubar.js` (menyraden), `help-menu.js` (Help-menyn och felloggens ruta), `number-box.js` (sifferrutorna),
+  `leave.js` (rutan före osparat arbete lämnas).
 - **Utseendet** (John, 2026-11-23; designen i `docs/look.md`, mockups i `docs/mockups/`): `shared/theme.css`
   ger alla sidor startsidans neutrala grå; en editor har sin färg bara i detaljerna, `--accent` på
   `<html data-editor="...">` (Bloom amber, Cut rosa, Wave ärggrön; John, 2026-11-23: "bakgrunden i alla
@@ -57,6 +57,12 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   annan rubrik öppnas den; ett klick i samma rörelse (under en halv sekund, `sameMove`) håller den öppen,
   ett senare klick stänger. Efter Escape eller ett kommando går fokus till rubriken eller dit det var, utom när
   editorn har en egen regel och tar händelsen `menuleave` (Wave). `tests/menubar.e2e.test.js`.
+- **Help är en meny** i alla tre (John, 2026-12-09): Help (F1, också utanför menyn) och Error log, båda i
+  `shared/help-menu.js`. Error log visar dagens fel med datum och klockslag, en flik per logg (Bloom: ComfyUI och Bloom).
+  Loggarna är filer i inställningsmappens `logs/`, en per dag och sort (`main/log.js`, högst 1 MiB om dagen), så rutan är tom
+  varje ny dag och inget raderas. ComfyUI-fliken skriver huvudprocessen (runnerns fel med nod och traceback, en motor som inte
+  startar med slutet av dess utskrift); editorns flik är varje fel i statusraden (`KajibaErrorLog.report`) och det sidan inte
+  fångade. Ett nytt ställe som visar ett fel utan statusraden rapporterar det också.
 - **Hjälpen** öppnas i ett fönster per editor (`main/main.js`, `helpOf` i `paths.js`); F1 igen
   visar samma fönster, och ett hjälpfönster går aldrig vidare till en editor.
 - `tests/`: appens egna tester; `*.e2e.test.js` startar den riktiga appen under Playwright

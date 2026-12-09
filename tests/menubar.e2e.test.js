@@ -15,7 +15,7 @@ test('the menu bar: Alt and a letter, arrows, Escape, commands', async (t) => {
 
   // Where Escape leaves the focus: on the menu's heading, or (Wave, which takes "menuleave") where it was before the menu.
   for (const [editor, firstFile, next, escapeTo] of [
-    ['cut', 'btn-open', 'btn-help', 'heading'],
+    ['cut', 'btn-open', 'menu-help', 'heading'],
     ['bloom', 'btn-file-open', 'menu-image', 'heading'],
     ['wave', 'btn-open', 'menu-generate', 'before'],
   ]) {
@@ -78,18 +78,22 @@ test('the menu bar: Alt and a letter, arrows, Escape, commands', async (t) => {
       await page.click('#menu-file > summary');
       assert.deepEqual(await open(page), ['menu-file']);
       await page.click('#btn-open-project, #btn-project-open');
-      await page.waitForSelector('dialog.kajiba-dialog');
+      await page.waitForSelector('dialog.kajiba-dialog[open]'); // Bloom's Generate has boxes of its own, shut
       assert.deepEqual(await open(page), [], 'the menu closed when its command was clicked');
       await page.keyboard.press('Escape');
     });
   }
 
-  await t.test('Alt+H opens the help', async () => {
+  await t.test('Alt+H opens the Help menu, and its first command the help', async () => {
     await page.goto('kajiba://app/editors/cut/index.html');
     await page.waitForSelector('#menus');
-    const opened = app.waitForEvent('window');
     await page.keyboard.press('Alt+h');
+    assert.deepEqual(await open(page), ['menu-help']);
+    assert.equal(await focused(page), 'btn-help', 'the focus on Help');
+    const opened = app.waitForEvent('window');
+    await page.keyboard.press('Enter');
     const help = await opened;
+    assert.deepEqual(await open(page), [], 'the menu closed');
     await help.waitForLoadState('domcontentloaded');
     assert.equal(await help.title(), 'Cut: Help');
     await help.close();

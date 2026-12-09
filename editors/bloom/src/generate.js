@@ -44,6 +44,8 @@
   const say = (text, error) => {
     line = { text: text || '', error: !!(text && error) };
     if (document.body.dataset.mode === 'generate') showLine();
+    // An error goes into Bloom's error log too (Help > Error log, shared/help-menu.js); ComfyUI's own words are in its tab.
+    if (line.error && window.KajibaErrorLog) window.KajibaErrorLog.report('Generate: ' + line.text);
   };
 
   // --- The engine, in the header ---------------------------------------------------------------------------------------------
@@ -81,9 +83,9 @@
   }
   $('mode-edit').addEventListener('click', () => setMode('edit'));
   $('mode-gen').addEventListener('click', () => setMode('generate'));
-  // The menus are Edit's: a command in one, chosen from Generate, is done in Edit, where it shows.
+  // The menus are Edit's: a command in one, chosen from Generate, is done in Edit, where it shows. Help's belong to both modes.
   $('menus').addEventListener('click', (ev) => {
-    if (document.body.dataset.mode === 'generate' && ev.target.closest('.menu-item')) setMode('edit');
+    if (document.body.dataset.mode === 'generate' && ev.target.closest('.menu-item') && !ev.target.closest('#menu-help')) setMode('edit');
   }, true);
 
   // --- The workflows and their files ----------------------------------------------------------------------------------------

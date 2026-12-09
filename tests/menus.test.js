@@ -61,7 +61,20 @@ test('no file or edit command is a button in the header outside the menu bar', (
     const html = header(page(editor));
     const outside = html.replace(bar(html), '');
     assert.deepEqual(buttons(outside).filter((b) => COMMANDS.includes(b.text)).map((b) => b.id), [], editor);
-    assert.match(bar(html), /id="btn-help"[^>]*><span class="ak">H<\/span>elp<\/a>\s*$/, editor + ': Help last in the menu bar');
+  }
+});
+
+// Help is the last menu in all three: the help (F1) and today's error log (John, 2026-12-09).
+test('Help is the last menu in all three, with Help (F1) and Error log', () => {
+  for (const editor of EDITORS) {
+    const html = bar(page(editor));
+    const menus = [...html.matchAll(/<details class="menu"[^>]*\bid="([^"]+)"/g)].map((m) => m[1]);
+    assert.equal(menus[menus.length - 1], 'menu-help', editor + ': Help last');
+    assert.match(html, /<\/details>\s*$/, editor + ': nothing after it');
+    assert.match(menu(html, 'menu-help'), /<summary [^>]*><span class="ak">H<\/span>elp<\/summary>/, editor);
+    assert.deepEqual(buttons(menu(html, 'menu-help')).map((b) => [b.id, b.text, b.key]),
+      [['btn-help', 'Help', 'F1'], ['btn-error-log', 'Error log', undefined]], editor);
+    assert.match(page(editor), /<script src="\.\.\/\.\.\/shared\/help-menu\.js"><\/script>/, editor + ': the menu\'s script');
   }
 });
 

@@ -125,6 +125,13 @@
   <dt data-for="fps">Frame rate</dt>
   <dd>Frames per second, for playback and for every export. It starts as the first clip's own rate. Changing it changes the speed of everything: no frame is added or dropped.
     <p class="example"><b>Example:</b> a sequence of 80 frames lasts 5 seconds at 16, and 10 seconds at 8.</p></dd>
+
+  <dt data-for="btn-help">Help</dt>
+  <dd>The last menu. Its first command opens this page in a window of its own (<kbd>F1</kbd>, from anywhere in Cut); pressing it again shows the same window.</dd>
+
+  <dt data-for="btn-error-log">Error log</dt>
+  <dd>Today's errors, to read, or to copy into a message when something went wrong: every error Cut said in its status line, and any Cut did not catch. Each entry starts with its date and time, and the newest is last. The box starts empty every day, but nothing is thrown away: every day's errors are a file of their own on this computer, and the line under the text says in which folder. <i>Copy</i> puts the log on the clipboard. <kbd>Escape</kbd> closes the box.
+    <p class="example"><b>Example:</b> an export failed and the status line has moved on. Open <span class="ui">Help</span>, <span class="ui">Error log</span>, and the error is there with the time it came.</p></dd>
 </dl>
 
 <h3 id="ref-clips">Clips</h3>
@@ -359,7 +366,8 @@
   <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd></td><td>Export, in the format chosen under Export.</td></tr>
   <tr><td><kbd>Enter</kbd></td><td>In a number box: use the number typed, as leaving the box does. Frame rate, First frame, Last frame, the fade and the crop change at once; the Frames box under Hold waits for Hold this frame.</td></tr>
   <tr><td><kbd>Alt</kbd>+<kbd>F</kbd>, <kbd>Alt</kbd>+<kbd>E</kbd></td><td>Open the File or the Edit menu. In it, <kbd>Up</kbd> and <kbd>Down</kbd> go from command to command, <kbd>Left</kbd> and <kbd>Right</kbd> to the next menu, and <kbd>Escape</kbd> closes it.</td></tr>
-  <tr><td><kbd>F1</kbd>, <kbd>Alt</kbd>+<kbd>H</kbd></td><td>Open this page.</td></tr>
+  <tr><td><kbd>F1</kbd></td><td>Open this page.</td></tr>
+  <tr><td><kbd>Alt</kbd>+<kbd>H</kbd></td><td>Open the Help menu: this page, and the error log.</td></tr>
 </table>
 <p>While you type in a number box, the arrows, <kbd>Home</kbd>, <kbd>End</kbd>, <kbd>Delete</kbd> and the letters work in the box, and <kbd>Ctrl</kbd>+<kbd>Z</kbd> and <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo and redo the typing. In a list (Speed, Scale, Format) the arrows and letters pick an entry.</p>
 <p>With the mouse: click or drag the strip to move through the sequence, click a clip in the list to go to it, and, with the Crop group open, drag in the picture to mark the part to keep. Rest the pointer on any button, box or heading to read what it does.</p>

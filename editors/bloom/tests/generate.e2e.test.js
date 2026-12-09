@@ -164,6 +164,58 @@ test('ComfyUI\'s error and a LoRA weight out of bounds are said in the status li
   assert.deepEqual(errors, []);
 });
 
+// John, 2026-12-09: "En knapp som öppnar en enkel error log från Help-menyn", "två tabbar ... en för comfy-fel och en för
+// bloom-fel", "Logga med datum och klockslag".
+test('Help, Error log shows today\'s errors with date and time: ComfyUI\'s in full in one tab, Bloom\'s in the other, kept in a file a day', { skip }, async (t) => {
+  const { app, page, errors, userData } = await open(t, '--error');
+  await page.fill('#gen-prompt', 'a fox');
+  await page.click('#gen-run');
+  await page.waitForFunction(() => document.getElementById('status').classList.contains('error'));
+
+  await page.click('#menu-help > summary');
+  await page.click('#btn-error-log');
+  await page.waitForSelector('dialog.kajiba-error-log[open]');
+  assert.equal(await page.evaluate(() => document.body.dataset.mode), 'generate', 'Help\'s commands leave the mode as it is');
+  const shown = () => page.evaluate(() => ({
+    tabs: [...document.querySelectorAll('.kajiba-error-log [role="tab"]')].map((b) => b.textContent + (b.getAttribute('aria-selected') === 'true' ? '*' : '')),
+    text: document.querySelector('.kajiba-error-text').value,
+    status: document.querySelector('.kajiba-error-log .kajiba-dialog-status').textContent,
+  }));
+  await page.waitForFunction(() => document.querySelector('.kajiba-error-text').value !== '');
+  const stamp = '\\[\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d\\] ';
+  let now = await shown();
+  assert.deepEqual(now.tabs, ['ComfyUI*', 'Bloom']);
+  assert.match(now.text, new RegExp('^' + stamp + 'Krea 2 Turbo: text to image, run 1 of 1: ComfyUI: Allocation on device\\nNode 3 \\(KSampler\\), torch\\.OutOfMemoryError:\\n  File "nodes\\.py"'));
+  const folder = path.join(userData, 'logs');
+  assert.equal(now.status, 'Today\'s ComfyUI errors, newest last. Every day has a file of its own in ' + folder + '.');
+  const day = new Date();
+  const file = (kind) => path.join(folder, kind + '-' + day.getFullYear() + '-' + String(day.getMonth() + 1).padStart(2, '0') + '-' + String(day.getDate()).padStart(2, '0') + '.log');
+  assert.equal(fs.readFileSync(file('comfyui'), 'utf8'), now.text, 'the box shows the day\'s file');
+
+  // The arrow goes to the Bloom tab, which has what the status line said.
+  await page.keyboard.press('ArrowRight');
+  await page.waitForFunction(() => /Generate: /.test(document.querySelector('.kajiba-error-text').value));
+  now = await shown();
+  assert.deepEqual(now.tabs, ['ComfyUI', 'Bloom*']);
+  assert.match(now.text, new RegExp('^' + stamp + 'Generate: .*Allocation on device\\n\\n$'));
+  assert.ok(fs.existsSync(file('bloom')));
+
+  // Copy puts the tab shown on the clipboard.
+  await page.click('.kajiba-error-log button.primary');
+  await page.waitForFunction(() => /^(Copied|Could not)/.test(document.querySelector('.kajiba-error-log .kajiba-dialog-status').textContent));
+  assert.equal((await shown()).status, 'Copied the Bloom log.');
+  assert.equal((await app.evaluate(({ clipboard }) => clipboard.readText())).replace(/\r\n/g, '\n'), now.text, 'Windows gives the clipboard\'s text back with CRLF');
+  await page.focus('.kajiba-error-log [role="tab"][aria-selected="true"]');
+
+  // The box keeps the keys: Ctrl+Z does not reach the prompt, Escape closes the box and nothing else.
+  await page.keyboard.press('Control+z');
+  assert.equal(await page.inputValue('#gen-prompt'), 'a fox');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('dialog.kajiba-error-log', { state: 'detached' });
+  assert.equal(await page.evaluate(() => document.body.dataset.mode), 'generate');
+  assert.deepEqual(errors, []);
+});
+
 test('A node ComfyUI has not got, or a ticked LoRA row whose file is not there, is named under the files, and Generate waits', { skip }, async (t) => {
   const { page, errors } = await open(t);
   // Both let Generate be pressed and failed after; a missing model file was marked and waited (uicheck 2026-12-09, L3).

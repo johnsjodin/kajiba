@@ -66,7 +66,7 @@
   const COMMON = {
     undo: { keys: ['Ctrl+Z'], does: 'Undo' },
     redo: { keys: ['Ctrl+Y', 'Ctrl+Shift+Z'], does: 'Redo' },
-    help: { keys: ['F1', 'Alt+H'], does: 'Open the help' },
+    help: { keys: ['F1'], does: 'Open the help' },
   };
 
   // Files and projects, the same in all three (design: "Menyn"). An editor adds
@@ -84,7 +84,8 @@
   // data-access in the page (shared/menubar.js), and underlined while Alt is
   // down. `menu('Image', 'I')` is one entry; File and Edit are in every editor.
   const menu = (name, letter) => ({ keys: ['Alt+' + letter], does: 'Open the ' + name + ' menu' });
-  const MENUS = { menuFile: menu('File', 'F'), menuEdit: menu('Edit', 'E') };
+  // Help is a menu in every editor too: Help and Error log (John, 2026-12-09); F1 opens the help at once.
+  const MENUS = { menuFile: menu('File', 'F'), menuEdit: menu('Edit', 'E'), menuHelp: menu('Help', 'H') };
 
   const api = { combo, action, all, clashes, COMMON, FILES, MENUS, menu };
   root.Keys = api;

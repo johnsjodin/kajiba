@@ -158,7 +158,15 @@
   <dd>How loud Wave plays here: the sounds, the song and the notes you play. It only turns down, after everything else, so no sound or song can be louder than it lets through. It starts at -6 dB, is kept on this computer, and changes no file: what you save, export or render is as loud as it would have been.
     <p class="example"><b>Example:</b> you open a song from someone else. Turn this down before you play it, and up again when you have heard how loud it is.</p></dd>
 </dl>
-<p>Last in the menu bar is <b>Help</b>, which opens this page in a window of its own (<kbd>F1</kbd> or <kbd>Alt</kbd>+<kbd>H</kbd>).</p>
+<p>Last in the menu bar is the <span class="ui">Help</span> menu (<kbd>Alt</kbd>+<kbd>H</kbd>):</p>
+<dl class="ref">
+  <dt data-for="btn-help">Help</dt>
+  <dd>Opens this page in a window of its own (<kbd>F1</kbd>, from anywhere in Wave); pressing it again shows the same window.</dd>
+
+  <dt data-for="btn-error-log">Error log</dt>
+  <dd>Today's errors, to read, or to copy into a message when something went wrong: every error Wave said in its status line, and any Wave did not catch. Each entry starts with its date and time, and the newest is last. The box starts empty every day, but nothing is thrown away: every day's errors are a file of their own on this computer, and the line under the text says in which folder. <i>Copy</i> puts the log on the clipboard. <kbd>Escape</kbd> closes the box.
+    <p class="example"><b>Example:</b> a sound would not open and the status line has moved on. Open <span class="ui">Help</span>, <span class="ui">Error log</span>, and the error is there with the time it came.</p></dd>
+</dl>
 
 <h3 id="ref-modes">The modes</h3>
 <p>Under the top bar is the mode bar. <span class="ui">Edit</span> changes one sound at a time, <span class="ui">Compose</span> is for writing a song, <span class="ui">Sound</span> is for shaping its instruments, and <span class="ui">Mix</span> is for how loud everything is, for effects, and for making the song a sound. Going from one to another changes nothing: the sounds and the song are open together, and are saved together in the project. A project with a song opens in Compose, and everything else in Edit. Each mode has its own menus between Edit and Help.</p>
@@ -1219,7 +1227,8 @@
   <tr><td><kbd>Alt</kbd>+<kbd>F</kbd>, <kbd>Alt</kbd>+<kbd>E</kbd>, <kbd>Alt</kbd>+<kbd>G</kbd>, <kbd>Alt</kbd>+<kbd>C</kbd>, <kbd>Alt</kbd>+<kbd>S</kbd></td><td>Open the File, Edit, Generate, Channels or Split menu. In it, <kbd>Up</kbd> and <kbd>Down</kbd> go from command to command, <kbd>Left</kbd> and <kbd>Right</kbd> to the next menu, and <kbd>Escape</kbd> closes it. In Generate the arrows go between Tone and Game sound, and between the nine buttons of Game sound, three to a row; <kbd>Home</kbd> and <kbd>End</kbd> go to the first and the last.</td></tr>
   <tr><td><kbd>F2</kbd>, <kbd>F3</kbd>, <kbd>F4</kbd>, <kbd>F5</kbd></td><td>Show Edit, Compose, Sound or Mix.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>Space</kbd></td><td>Play or stop the song, in every mode, once there is one.</td></tr>
-  <tr><td><kbd>F1</kbd>, <kbd>Alt</kbd>+<kbd>H</kbd></td><td>Open this page.</td></tr>
+  <tr><td><kbd>F1</kbd></td><td>Open this page.</td></tr>
+  <tr><td><kbd>Alt</kbd>+<kbd>H</kbd></td><td>Open the Help menu: this page, and the error log.</td></tr>
 </table>
 <p>The keys for files and projects work from inside a box too. While a number box, a slider, a list or a tab has the keyboard, the arrows, <kbd>Home</kbd>, <kbd>End</kbd>, <kbd>Delete</kbd>, <kbd>+</kbd> and <kbd>-</kbd> belong to it, and in a number box <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes the typing. Click in the wave to give the keys back to the sound.</p>
 <table>

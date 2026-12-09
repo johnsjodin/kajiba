@@ -212,6 +212,13 @@
   <dt data-for="export-format export-quality">Export as, Quality</dt>
   <dd>The kind of file that Export and Many files write: PNG, JPEG or WebP. See <a href="#formats">File formats</a> for which to pick. The box after the list is the quality, 1 to 100, for JPEG and WebP: higher looks better and gives a larger file. It is greyed out for PNG, which always keeps everything. WebP at 100 loses nothing.
     <p class="example"><b>Example:</b> a portrait with a see-through background for a game: PNG. A picture to send to someone: JPEG at 90.</p></dd>
+
+  <dt data-for="btn-help">Help</dt>
+  <dd>The last menu. Its first command opens this page in a window of its own (<kbd>F1</kbd>, from anywhere in Bloom); pressing it again shows the same window.</dd>
+
+  <dt data-for="btn-error-log">Error log</dt>
+  <dd>Today's errors, to read, or to copy into a message when something went wrong. It has two tabs. <i>ComfyUI</i> holds what ComfyUI said when a run failed or it could not start, in full: the node, the error and where in ComfyUI's code it came from, or the end of ComfyUI's own output. <i>Bloom</i> holds every error Bloom said in its status line, in Edit and in Generate, and any Bloom did not catch. Each entry starts with its date and time, and the newest is last. The box starts empty every day, but nothing is thrown away: every day's errors are a file of their own on this computer, and the line under the text says in which folder. <i>Copy</i> puts the tab shown on the clipboard. <kbd>Escape</kbd> closes the box.
+    <p class="example"><b>Example:</b> Generate says ComfyUI failed. Open <span class="ui">Help</span>, <span class="ui">Error log</span>: the ComfyUI tab says which node failed and why. Click <i>Copy</i> and paste it into a message to whoever helps you.</p></dd>
 </dl>
 
 <h3 id="ref-layers">Layers</h3>
@@ -829,7 +836,8 @@
   <tr><td><kbd>Ctrl</kbd>+<kbd>0</kbd>, <kbd>Ctrl</kbd>+<kbd>1</kbd></td><td>Show the whole picture, show it at 100%.</td></tr>
   <tr><td><kbd>Space</kbd>, held</td><td>Drag to move the view. With the pointer away from the picture, Space instead presses the button or ticks the box that has the focus.</td></tr>
   <tr><td><kbd>Alt</kbd>+<kbd>F</kbd>, <kbd>Alt</kbd>+<kbd>E</kbd>, <kbd>Alt</kbd>+<kbd>I</kbd>, <kbd>Alt</kbd>+<kbd>C</kbd>, <kbd>Alt</kbd>+<kbd>R</kbd>, <kbd>Alt</kbd>+<kbd>M</kbd></td><td>Open the File, Edit, Image, Canvas, Crop or Many files menu. In it, the up and down arrow keys go from command to command, left and right to the next menu, and <kbd>Escape</kbd> closes it. In Generate, an open LoRA list or Styles menu closes when a menu opens. Alt on its own does nothing, so <kbd>Alt</kbd>+wheel still changes the brush.</td></tr>
-  <tr><td><kbd>F1</kbd>, <kbd>Alt</kbd>+<kbd>H</kbd></td><td>Open this page.</td></tr>
+  <tr><td><kbd>F1</kbd></td><td>Open this page.</td></tr>
+  <tr><td><kbd>Alt</kbd>+<kbd>H</kbd></td><td>Open the Help menu: this page, and the error log.</td></tr>
 </table>
 <p>The letter keys are tools only while a picture is open and you are not typing in a box or choosing in a list. A click on the picture takes the cursor out of a box, so the keys mean the picture again.</p>
 <p>With the mouse: dragging with the middle button (the wheel pressed down) moves the view. Rest the pointer on any button, box, slider or heading to read what it does.</p>

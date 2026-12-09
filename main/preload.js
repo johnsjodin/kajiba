@@ -69,6 +69,12 @@ contextBridge.exposeInMainWorld('kajiba', {
     cancel: call('presets:cancel'),
     remove: call('presets:remove'),
   },
+  // The error logs (main/log.js): read gives today's entries of a kind (comfyui, cut, bloom, wave) and the folder the days lie in;
+  // write adds one to an editor's own (cut, bloom or wave). ComfyUI's is written by the main process.
+  log: {
+    read: call('log:read'),
+    write: call('log:write'),
+  },
   // Bloom's engine, ComfyUI (main/engine.js): start asks for it (Bloom does when it opens), state says how it stands, and
   // onState hears every change: off, idle, missing, starting, ready or failed, with a message when there is one.
   comfy: {
