@@ -1,0 +1,157 @@
+'use strict';
+// Edit's Refine and inpaint in the real app (src/refine.js), with a stand-in ComfyUI (tests/helpers/fake-comfy.js) on a port of its
+// own: Refine of the whole picture with Create's workflow, a box out of bounds, the result shown and Apply as one undo step; and
+// Inpaint from a Mask layer, the masked part made at the workflow's size and put back cut to the mask, under the Mask layer.
+// KAJIBA_SKIP_E2E=1 leaves it out.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const net = require('net');
+
+const skip = process.env.KAJIBA_SKIP_E2E ? 'KAJIBA_SKIP_E2E is set' : false;
+const FAKE = path.join(__dirname, '..', '..', '..', 'tests', 'helpers', 'fake-comfy.js');
+
+const freePort = () => new Promise((resolve) => {
+  const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); });
+});
+
+// Bloom with ComfyUI ready and Krea 2 chosen in Create, then Edit with a 128 × 96 picture in grey.
+async function open(t) {
+  const { launch } = require('../../../tests/helpers/app.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-refine-')), projects = path.join(dir, 'projects');
+  const forge = path.join(dir, 'forge'), log = path.join(dir, 'asked.log');
+  fs.mkdirSync(forge, { recursive: true });
+  fs.writeFileSync(path.join(forge, 'config.json'), JSON.stringify({ forge_preset: 'krea' }));
+  const port = await freePort();
+  const { app, page, errors } = await launch({ settings: { projectsRoot: projects }, comfy: { script: FAKE, port, args: '--log ' + log }, forge });
+  t.after(async () => { await app.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  await page.click('#open-bloom');
+  await page.waitForURL('**/editors/bloom/index.html');
+  await page.click('#mode-gen');
+  await page.waitForFunction(() => document.getElementById('gen-engine').textContent === 'ComfyUI ready', null, { timeout: 15000 });
+  await page.waitForFunction(() => document.getElementById('gen-sampler').options.length > 1);
+  await page.fill('#gen-seed', '7');
+  await page.click('#mode-edit');
+  await page.evaluate(async () => {
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 96;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#808080';
+    ctx.fillRect(0, 0, 128, 96);
+    await window.ImageEditor.openUrl(c.toDataURL('image/png'), 'grey.png');
+  });
+  await page.waitForFunction(() => !document.getElementById('ref-run').disabled);
+  await page.click('#grp-refine summary');
+  const asked = () => fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n') : [];
+  return { page, errors, projects, asked };
+}
+
+const text = (page, id) => page.evaluate((i) => document.getElementById(i).textContent, id);
+const layers = (page) => page.evaluate(() => window.ImageEditor.state.doc.layers.map((l) => l.name));
+// A pixel of the layer called `name`: [r, g, b, a].
+const pixel = (page, name, x, y) => page.evaluate(([n, px, py]) => {
+  const ed = window.ImageEditor, layer = ed.state.doc.layers.find((l) => l.name === n);
+  return [...ed.state.pix.get(layer.id).getContext('2d').getImageData(px, py, 1, 1).data];
+}, [name, x, y]);
+const done = (page, count) => page.waitForFunction((n) => {
+  const run = document.getElementById('ref-run');
+  return (run.textContent === 'Refine' || run.textContent === 'Inpaint') && document.querySelectorAll('.ref-thumb').length === n
+    && !document.getElementById('ref-apply').disabled;
+}, count, { timeout: 15000 });
+
+test('Refine makes all of the picture again with Create\'s workflow, shows it, and Apply makes it a layer as one undo step', { skip }, async (t) => {
+  const { page, errors, projects, asked } = await open(t);
+  assert.equal(await page.isVisible('#grp-refine'), true);
+  assert.match(await text(page, 'ref-what'), /^Refine: all of the picture\./);
+  assert.equal(await text(page, 'ref-run'), 'Refine');
+  assert.equal(await page.isHidden('#ref-inpaint'), true, 'no inpaint boxes without a mask');
+  assert.match(await text(page, 'ref-uses'), /Krea 2 Turbo: text to image/);
+
+  // A box out of bounds: said, marked, nothing sent.
+  await page.fill('#ref-strength', '2');
+  await page.click('#ref-run');
+  assert.match(await text(page, 'status'), /Strength/);
+  assert.equal(await page.getAttribute('#ref-strength', 'aria-invalid'), 'true');
+  assert.equal(asked().some((l) => l.startsWith('GRAPH ')), false, 'nothing was sent');
+  await page.fill('#ref-strength', '0.4');
+  assert.equal(await page.getAttribute('#ref-strength', 'aria-invalid'), null, 'typing takes the mark away');
+
+  await page.fill('#ref-prompt', 'a grey wall');
+  await page.keyboard.press('Control+Enter');
+  await done(page, 1);
+  assert.equal(await page.isVisible('#ref-results'), true);
+  assert.deepEqual(await layers(page), ['grey'], 'nothing is a layer before Apply');
+
+  // The graph: the picture uploaded to temp at its own size (sides in steps of 8), the strength as KSampler's denoise, the prompt.
+  const lines = asked();
+  assert.ok(lines.some((l) => /^UPLOAD \S+_image\.png temp 128x96$/.test(l)), lines.filter((l) => l.startsWith('UPLOAD')).join('\n'));
+  const graph = JSON.parse(lines.find((l) => l.startsWith('GRAPH ')).slice(6).split(' EXTRA ')[0]);
+  const sampler = Object.values(graph).find((n) => n.class_type === 'KSampler');
+  assert.equal(sampler.inputs.denoise, 0.4);
+  assert.equal(sampler.inputs.seed, 7);
+  assert.ok(Object.values(graph).some((n) => n.class_type === 'CLIPTextEncode' && n.inputs.text === 'a grey wall'));
+  assert.deepEqual(sampler.inputs.latent_image, ['kajiba_batch', 0], 'it starts from the picture');
+  const day = fs.readdirSync(path.join(projects, 'output'))[0];
+  assert.equal(fs.readdirSync(path.join(projects, 'output', day)).length, 1, 'saved as Create saves');
+
+  await page.click('#ref-apply');
+  await page.waitForFunction(() => window.ImageEditor.state.doc.layers.length === 2);
+  assert.deepEqual(await layers(page), ['grey', 'Refined']);
+  const made = await pixel(page, 'Refined', 64, 48);
+  assert.equal(made[3], 255);
+  assert.notDeepEqual(made.slice(0, 3), [128, 128, 128], 'the stand-in\'s colour, not the picture\'s');
+  assert.equal(await page.isDisabled('#ref-apply'), true, 'applied: nothing shown');
+  await page.keyboard.press('Control+z');
+  await page.waitForFunction(() => window.ImageEditor.state.doc.layers.length === 1);
+  assert.deepEqual(errors, []);
+});
+
+test('Inpaint redoes what is painted on the Mask layer, at the workflow\'s size, and puts it under the Mask layer cut to it', { skip }, async (t) => {
+  const { page, errors, asked } = await open(t);
+  await page.click('#grp-mask summary');
+  await page.click('#btn-mask-new');
+  await page.waitForFunction(() => document.getElementById('ref-run').textContent === 'Inpaint');
+  assert.match(await text(page, 'ref-what'), /^Inpaint: what is painted on Mask is made again\./);
+  assert.equal(await page.isVisible('#ref-inpaint'), true);
+
+  // Nothing painted yet: said, nothing sent.
+  await page.click('#ref-run');
+  assert.match(await text(page, 'status'), /Nothing is painted on Mask/);
+  assert.equal(asked().some((l) => l.startsWith('GRAPH ')), false);
+
+  // A 32 × 16 block painted on the mask; Masked part with 8 pixels round it is 48 × 32, made at Krea's 1024 × 1024 pixels.
+  await page.evaluate(() => {
+    const ed = window.ImageEditor, ctx = ed.state.pix.get(ed.state.doc.active).getContext('2d');
+    ctx.fillStyle = '#ff0000';
+    ctx.fillRect(40, 40, 32, 16);
+  });
+  await page.selectOption('#ref-area', 'part');
+  await page.fill('#ref-pad', '8');
+  await page.selectOption('#ref-start', 'original');
+  await page.click('#ref-run');
+  await done(page, 1);
+  const lines = asked();
+  const ups = lines.filter((l) => l.startsWith('UPLOAD'));
+  assert.equal(ups.length, 2, ups.join('\n'));
+  assert.match(ups.find((l) => /_image\.png/.test(l)), / temp 1256x840$/);
+  assert.match(ups.find((l) => /_mask\.png/.test(l)), / temp 1256x840$/);
+  const graph = JSON.parse(lines.find((l) => l.startsWith('GRAPH ')).slice(6).split(' EXTRA ')[0]);
+  assert.ok(Object.values(graph).some((n) => n.class_type === 'SetLatentNoiseMask'));
+  assert.ok(Object.values(graph).some((n) => n.class_type === 'DifferentialDiffusion'), 'Soft inpainting is on from the start');
+
+  await page.click('#ref-apply');
+  await page.waitForFunction(() => window.ImageEditor.state.doc.layers.length === 3);
+  assert.deepEqual(await layers(page), ['grey', 'Inpainted', 'Mask'], 'under the Mask layer, which stays on top');
+  assert.equal((await pixel(page, 'Inpainted', 50, 45))[3], 255, 'inside the mask');
+  assert.equal((await pixel(page, 'Inpainted', 36, 45))[3], 0, 'in the padding: not kept');
+  assert.equal((await pixel(page, 'Inpainted', 10, 10))[3], 0, 'outside');
+
+  // Hiding the Mask layer makes it Refine again.
+  await page.click('#layer-list input[aria-label="Show Mask"]');
+  await page.waitForFunction(() => document.getElementById('ref-run').textContent === 'Refine');
+  assert.match(await text(page, 'ref-what'), /^Refine: all of the picture\./);
+  assert.deepEqual(errors, []);
+});

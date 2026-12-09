@@ -74,8 +74,9 @@ function create(options) {
   let socket = null, info = null, folders = null, current = null, nextId = 1;
   const library = options.library || { styles: () => [], wildcard: () => null };
 
-  // Every event goes with the job's owner (the page that asked), which the runner only carries.
-  const emit = (job, type, data = {}) => options.send({ id: job.id, type, ...data }, job.owner);
+  // Every event goes with the job's owner (the page that asked), which the runner only carries, and says the job's kind, so that
+  // Generate and Refine on one page each hear their own (a job's first events come before the page knows its id).
+  const emit = (job, type, data = {}) => options.send({ id: job.id, kind: job.workflow.kind, type, ...data }, job.owner);
 
   async function objectInfo() {
     if (!info) info = await Comfy.request(port, 'GET', '/object_info', undefined, 60000);
@@ -203,7 +204,7 @@ function create(options) {
       const file = Output.save(options.root(), png, record, own, version);
       savedFiles.add(path.resolve(file));
       // The picture's own size, from its IHDR (the first chunk of every PNG): a workflow without Width has none in its form.
-      emit(job, 'result', { file, seed: own, width: png.readUInt32BE(16), height: png.readUInt32BE(20), picture: 'data:image/png;base64,' + png.toString('base64') });
+      emit(job, 'result', { file, seed: own, prompt: made.prompt, width: png.readUInt32BE(16), height: png.readUInt32BE(20), picture: 'data:image/png;base64,' + png.toString('base64') });
     }
     return true;
   }
@@ -261,6 +262,7 @@ function create(options) {
     const kind = request.kind === undefined ? 'generate' : request.kind;
     if (kind === 'generate') return { workflow, uploads: [] };
     if (kind !== 'refine' && kind !== 'inpaint') throw new Error('Bloom does not know the kind ' + String(kind));
+    if (workflow.kind !== 'generate') throw new Error('Refine is made from a workflow that generates; ' + workflow.name + ' is ' + workflow.kind);
     const images = request.images || {};
     const name = (part) => clientId + '_' + id + '_' + part + '.png';
     const uploads = [{ name: name('image'), png: pngIn(images.image, 'The picture') }];

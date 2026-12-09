@@ -30,7 +30,8 @@
   let job = null;          // the job running: { id, runs, cancelling }
   let lastDone = 0;        // the highest job id that has ended: a late event of an ended job is let go
   let waiting = false;     // Generate was pressed while ComfyUI started
-  const results = [];      // the pictures made, newest last: { file, seed, picture, width, height }
+  const results = [];      // the pictures made, newest last: { file, seed, prompt (as made), picture, width, height }
+  const changeListeners = []; // Edit's Refine (src/refine.js), told when the workflow, its files or ComfyUI's state change (renderGo)
   let shown = null;        // the result on the stage
 
   const ready = () => !!engine && engine.state === 'ready';
@@ -1170,6 +1171,7 @@
     if (waiting) $('gen-progress').textContent = 'Waits for ComfyUI to start';
     if (!job) $('gen-progress-bar').style.setProperty('--done', '0%');
     renderTime();
+    for (const fn of changeListeners) fn();
   }
 
   // The timer beside the progress: the time since Generate and, once the pace is known, the time left in this pass. It ticks
@@ -1253,6 +1255,8 @@
   }
 
   comfy.onJob((e) => {
+    // Edit's Refine and Inpaint (src/refine.js) hear their own jobs.
+    if (e.kind === 'refine' || e.kind === 'inpaint') return;
     if (!job || e.id <= lastDone || (job.id !== null && e.id !== job.id)) return;
     const text = Form.progress(e, job.runs);
     if (text && !job.cancelling) $('gen-progress').textContent = text;
@@ -1263,7 +1267,7 @@
     }
     if (e.type === 'preview') showPicture(e.picture);
     // The picture's own size, which the main process reads from it: a workflow without Width has none in the form.
-    if (e.type === 'result') addResult({ file: e.file, seed: e.seed, picture: e.picture, width: e.width, height: e.height });
+    if (e.type === 'result') addResult({ file: e.file, seed: e.seed, prompt: e.prompt, picture: e.picture, width: e.width, height: e.height });
     if (e.type === 'done' || e.type === 'cancelled' || e.type === 'error') {
       lastDone = Math.max(lastDone, e.id);
       job = null;
@@ -1341,6 +1345,8 @@
     await new Promise((resolve) => requestAnimationFrame(() => resolve()));
     if (ed.state.doc) await ed.addUrl(r.picture, name);
     else await ed.openUrl(r.picture, name);
+    // Refine starts from the picture's own prompt, as it was made (styles, wildcards and tags in it).
+    if (window.BloomRefine) window.BloomRefine.takePrompt(r.prompt);
   });
 
   // Ctrl+Enter generates and Escape stops, while Generate shows (src/keys.js; Edit's keys are app.js's). Ctrl+Enter only starts:
@@ -1360,6 +1366,20 @@
       renderGo();
     }
   });
+
+  // What Edit's Refine and inpaint (src/refine.js) takes from here: Generate's workflow, model, LoRAs and sampling, as Generate would
+  // run them (John, 2026-12-09: "Ja, samma"), and why it cannot run now.
+  window.BloomGenerate = {
+    // { request } as Generate's job, or { error, field } with the box Generate's form has wrong (it is marked there).
+    request() {
+      return current ? Form.request(readForm(), current) : { error: 'No workflow is chosen in Create' };
+    },
+    // Why nothing can run now (no workflow, a file ComfyUI has not got, ComfyUI not ready), or null.
+    blocked: () => Form.blocked({ workflow: !!current, missing: missing.length, engine: engine && engine.state }),
+    ready,
+    workflow: () => current,
+    onChange(fn) { changeListeners.push(fn); },
+  };
 
   // --- Start ----------------------------------------------------------------------------------------------------------------
 

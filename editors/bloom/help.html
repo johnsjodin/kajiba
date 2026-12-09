@@ -34,6 +34,7 @@
         <li><a href="#ref-layer">Active layer</a></li>
         <li><a href="#ref-tools">The toolbar and tools</a></li>
         <li><a href="#ref-view">The view bar</a></li>
+        <li><a href="#ref-refining">Refine and inpaint</a></li>
         <li><a href="#ref-selection">Selection</a></li>
         <li><a href="#ref-xf">Move, turn and scale</a></li>
         <li><a href="#ref-colour">Light and colour</a></li>
@@ -54,6 +55,7 @@
         <li><a href="#flow-tilt">Tilt a head</a></li>
         <li><a href="#flow-outline">One outline for every expression</a></li>
         <li><a href="#flow-canvas">More canvas before outpainting</a></li>
+        <li><a href="#flow-inpaint">Mend a hand with Inpaint</a></li>
         <li><a href="#flow-mask">A mask for inpainting</a></li>
         <li><a href="#flow-batch">A whole folder at once</a></li>
         <li><a href="#flow-clipboard">A quick fix through the clipboard</a></li>
@@ -344,6 +346,46 @@
     <p class="example"><b>Example:</b> to paint the white of an eye, point at the eye and roll the wheel until single pixels can be seen, at 800% or so.</p></dd>
 </dl>
 <p>To the right the bar reads out: <b>Zoom</b>, how large the picture is shown; <b>Size</b>, the picture's size in pixels; <b>Pointer</b>, which pixel the pointer is over, counted from the top left corner; and <b>Undo steps</b>, how many steps can be taken back and how much memory they use.</p>
+
+<h3 id="ref-refining">Refine and inpaint</h3>
+<p>The first group on the right makes the picture again with ComfyUI, with the workflow, model, LoRAs, negative prompt and sampling that are set in <a href="#ref-generate">Create</a>; the prompt is this group's own. With nothing selected it <b>refines</b> all of the picture, what Forge calls img2img: the picture goes in, and a new one comes out that keeps as much of it as Strength says. With a selection, or with paint on a visible layer called Mask (<a href="#ref-mask">New mask layer</a>), it <b>inpaints</b>: only that part is made again, and the rest stays as it is. The first line of the group says which it will do, and the button is <span class="ui">Refine</span> or <i>Inpaint</i> to match. A hidden Mask layer is no mask: hide it to refine all of the picture with the mask kept for later. The result shows on the picture, in the place it will have, with the results so far in a row under the picture; nothing is part of the picture until you click Apply. When Create has no workflow, a file the workflow needs is missing, or ComfyUI does not run, the button is greyed out and its hover text says why.</p>
+<dl class="ref">
+  <dt data-for="ref-from">From</dt>
+  <dd>What goes in. <span class="ui">What shows</span> is every visible layer together, as the picture looks, but never a layer called Mask. <span class="ui">Active layer</span> is the active layer alone, which suits a figure on a layer of its own; the result then has the layer's shape. Active layer refuses a Mask layer: make the picture's layer active.</dd>
+
+  <dt data-for="ref-strength">Strength</dt>
+  <dd>How much changes, from 0 to 1 (Forge's Denoising strength). Near 0 the picture comes back almost as it went in; at 1 it is made anew and only the size and the prompt are kept. 0.3 to 0.5 mends details and keeps the picture; 0.6 to 0.8 lets the model redraw what is there.
+    <p class="example"><b>Example:</b> a portrait with a smeared ear: Strength 0.4 and Refine give the same portrait with a cleaner ear; at 0.9 the face itself can change.</p></dd>
+
+  <dt data-for="ref-prompt">Prompt</dt>
+  <dd>What the picture, or the part being made again, should be. A picture sent from Create with <span class="ui">Send to Edit</span> brings the prompt it was made with. For Inpaint, describe what should be in the masked part, not the whole picture. Styles are not added here, and the prompt understands wildcards, variants and <code>&lt;lora:name:weight&gt;</code> tags as Create's does.</dd>
+
+  <dt data-for="ref-start">Start from</dt>
+  <dd>Only for Inpaint: what is under the mask when the model starts (Forge's Masked content). <span class="ui">Original</span> is the picture as it is, for small changes. <span class="ui">Fill</span> paints the colours around the mask into it, <span class="ui">Noise</span> random colours, <span class="ui">Empty</span> plain grey: these make room for something new there, and want Strength near 1. Where the mask is soft, the start is mixed with the picture by the mask.
+    <p class="example"><b>Example:</b> to take a cup off a table: select the cup, choose Fill, Strength 1, and the prompt <i>an empty wooden table</i>.</p></dd>
+
+  <dt data-for="ref-area ref-pad">Area, Padding</dt>
+  <dd>Only for Inpaint. <span class="ui">Masked part</span> makes the part that is masked, with Padding pixels round it, at the size Create's workflow makes pictures at, then puts it back: a small face gets the detail of a whole picture (Forge's Only masked). Padding, 0 to 1024, is how much of the picture round the mask the model sees, so that the new part fits in; it is greyed out for Whole image. <span class="ui">Whole image</span> makes all of the picture and keeps only the masked part.
+    <p class="example"><b>Example:</b> a face 200 pixels wide in a 1024 × 1024 picture, with Create at 1024 × 1024 and Padding 32: the face and 32 pixels round it are made at about 1024 pixels a side, then scaled back into place.</p></dd>
+
+  <dt data-for="ref-soft-on ref-soft">Soft inpainting, Soft strength</dt>
+  <dd>Only for Inpaint. Where the mask is soft (a selection with Soft edge, a soft brush on the Mask layer), old and new are blended step by step while the picture is made, not only at the end, so that no seam shows (ComfyUI's Differential Diffusion). Soft strength, 0 to 1, is how closely it follows the soft edge; greyed out when Soft inpainting is off. With it off, the soft edge only blends the result into the picture afterwards.</dd>
+
+  <dt data-for="ref-scale">Scale</dt>
+  <dd>Under <span class="ui">More</span>: make it at this share of its size, 0.25 to 4, and scale the result back to the picture. Above 1 the model has more pixels to draw with, which adds detail and takes longer; below 1 it is quicker and softer. The sides are made in steps of 8 pixels, from 64 to 8192. The line under it names Create's workflow, which the run takes its model, LoRAs and sampling from.</dd>
+
+  <dt data-for="ref-run">Refine</dt>
+  <dd>Runs it (<kbd>Ctrl</kbd>+<kbd>Enter</kbd> in Edit); it reads <i>Inpaint</i> when there is a mask. While it runs it is <span class="ui">Cancel</span> (<kbd>Escape</kbd>), and a row over the foot of the picture says how far it has come, with the time, as in Create. The results made so far are kept when you cancel. A box out of bounds is said in red in the status line, and the box gets a red line under it and the cursor. A box Create has wrong is said the same way, with <i>Create's settings</i> in front: put it right in Create.</dd>
+
+  <dt data-for="ref-count">Count</dt>
+  <dd>How many runs to make, 1 to 100, one after another. The first takes Create's Seed (a new one when it is -1) and each run goes on from it, as Count does in Create; Create's Batch counts too, so Count 2 with Batch 2 gives four results. Hidden while it runs.</dd>
+
+  <dt data-for="ref-hide ref-apply">Hide, Apply</dt>
+  <dd>Under the picture, beside the results. <span class="ui">Apply</span> makes the result shown a new layer, <i>Refined</i> or <i>Inpainted</i>, right over the layer that was active when it ran (under the Mask layer when that was active), as one Undo step; the layers under it stay as they were, so <kbd>H</kbd> or the layer's eye compares before and after. <span class="ui">Hide</span> takes the result off the picture without making a layer; the row keeps it. Click a result in the row to show it again. A result made before the picture changed size cannot be shown on it.</dd>
+
+  <dt data-for="ref-saved-open">Saved in</dt>
+  <dd>Every result is saved as Create saves its pictures, in the day's folder under <code>output</code>, with its settings in the file (Strength as Forge's Denoising strength). Click it and File Explorer opens the folder with the picture chosen.</dd>
+</dl>
 
 <h3 id="ref-selection">Selection</h3>
 <p>A selection is a marked part of the picture, made with Select or Lasso. While there is one, the Brush, the Eraser, Light and colour, Background and Filters work only inside it. The first line of the group says what is selected, for example <i>Selected: 300 × 420 at 362, 80, soft edge 12.</i> A selection is lost when the picture changes size (crop, scale, rotate, flip, extend canvas).</p>
@@ -760,9 +802,22 @@
 </ol>
 </section>
 
+<section class="flow" id="flow-inpaint">
+<h3>Mend a hand with Inpaint</h3>
+<p>A picture from Create is good but for a hand with six fingers. ComfyUI makes the hand again, and the rest stays as it is.</p>
+<ol>
+  <li>In Create, click the picture in the row and <span class="ui">Send to Edit</span>. The prompt it was made with comes into the Prompt of <span class="ui">Refine and inpaint</span>.</li>
+  <li>Open <span class="ui">Mask</span> and click <span class="ui">New mask layer</span>, then paint over the whole hand with a little margin.</li>
+  <li>Open <span class="ui">Refine and inpaint</span>. The first line says <i>Inpaint: what is painted on Mask is made again.</i>, and the button reads <i>Inpaint</i>.</li>
+  <li>Write what the part should be in <span class="ui">Prompt</span>, for example <i>a relaxed hand with five fingers</i>, and set <span class="ui">Strength</span> to 0.6. Leave <span class="ui">Start from</span> at Original and <span class="ui">Area</span> at Masked part, so that the hand is made at the model's full size.</li>
+  <li>Set <span class="ui">Count</span> to 3 and press <kbd>Ctrl</kbd>+<kbd>Enter</kbd>. Three results come into the row under the picture, each shown on the picture as it comes.</li>
+  <li>Click the best one in the row and click <span class="ui">Apply</span>: it becomes the layer <i>Inpainted</i>, under the Mask layer. Untick the Mask layer to see the picture without the paint, and to refine all of it next.</li>
+</ol>
+</section>
+
 <section class="flow" id="flow-mask">
 <h3>A mask for inpainting</h3>
-<p>One part of the picture is wrong (a hand, an eye, a seam after a tilt) and the inpainting tool should redo only that.</p>
+<p>One part of the picture is wrong (a hand, an eye, a seam after a tilt) and another inpainting tool, such as Forge, should redo only that. For Bloom's own, see <a href="#flow-inpaint">Mend a hand with Inpaint</a>.</p>
 <ol>
   <li>Open <span class="ui">Mask</span> and click <span class="ui">New mask layer</span>. The Brush is picked for you.</li>
   <li>Choose a <span class="ui">Colour</span> that stands out, for example <code>#ff0000</code>, and a <span class="ui">Size</span> that covers the fault in a few strokes. Leave the brush's <span class="ui">Opacity</span> at 100.</li>
@@ -831,9 +886,9 @@
   <tr><td><kbd>Alt</kbd>+wheel</td><td>Smaller or larger brush, by the same step as <kbd>[</kbd> and <kbd>]</kbd> for each turn of the wheel: towards you smaller, away from you larger. Hold the pointer over the picture.</td></tr>
   <tr><td><kbd>Alt</kbd>+click</td><td>With the Brush or the Eraser: pick up the colour under the pointer.</td></tr>
   <tr><td><kbd>H</kbd></td><td>Compare: show the picture without the active layer, and with it again.</td></tr>
-  <tr><td><kbd>Ctrl</kbd>+<kbd>Enter</kbd></td><td>In Create: generate. There <kbd>Escape</kbd> stops the run.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>Enter</kbd></td><td>In Create: generate. In Edit: refine, or inpaint when something is selected or painted on a Mask layer. <kbd>Escape</kbd> stops either run.</td></tr>
   <tr><td><kbd>Enter</kbd></td><td>Apply what is only shown (light and colour, background, filters, a move, turn or scale). If there is none: crop to the crop rectangle.</td></tr>
-  <tr><td><kbd>Escape</kbd></td><td>Drop the first of these that there is: a change that is only shown, the crop rectangle, the selection. After that it closes an open menu.</td></tr>
+  <tr><td><kbd>Escape</kbd></td><td>Stop Refine while it runs. Otherwise drop the first of these that there is: a change that is only shown, the crop rectangle, the selection. After that it closes an open menu.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>A</kbd>, <kbd>Ctrl</kbd>+<kbd>D</kbd></td><td>Select all, deselect.</td></tr>
   <tr><td><kbd>Delete</kbd></td><td>Rub out what is selected on the active layer. <kbd>Backspace</kbd> does the same. Not while a button, box, slider or checkbox has the keyboard: click in the picture first.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd>, <kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>Undo, redo. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> also redoes.</td></tr>

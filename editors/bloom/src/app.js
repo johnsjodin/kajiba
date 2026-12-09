@@ -107,17 +107,45 @@
   const snapshot = (canvas) => ({ canvas: copyCanvas(canvas), bytes: canvas.width * canvas.height * 4 });
   const activeCanvas = () => state.pix.get(state.doc.active);
 
-  // Every visible layer drawn in order, each with its opacity and blend mode.
-  function drawLayers(ctx) {
+  // Every visible layer drawn in order, each with its opacity and blend mode. `shown` is a picture only shown, not a layer
+  // (Refine's result before Apply, src/refine.js): { canvas, above: the layer it is drawn over }; it is drawn on the view only.
+  function drawLayers(ctx, shown = null) {
     for (const layer of state.doc.layers) {
-      if (!layer.visible || layer.opacity <= 0) continue;
-      if (peek && layer.id === state.doc.active) continue;
-      ctx.globalAlpha = layer.opacity;
-      ctx.globalCompositeOperation = layer.blend;
-      ctx.drawImage(state.pix.get(layer.id), 0, 0);
+      if (layer.visible && layer.opacity > 0 && !(peek && layer.id === state.doc.active)) {
+        ctx.globalAlpha = layer.opacity;
+        ctx.globalCompositeOperation = layer.blend;
+        ctx.drawImage(state.pix.get(layer.id), 0, 0);
+      }
+      if (shown && shown.above === layer.id) {
+        ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.drawImage(shown.canvas, 0, 0);
+      }
     }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
+  }
+
+  // The view's image while a picture is only shown over a layer (refineShown): its own merge, made again when the layers or the
+  // picture change. Export, Copy and the pipette take the layers alone (composite).
+  let refineShown = null;
+  let shownDirty = true;
+  const refineListeners = []; // src/refine.js's, told after anything changes in Edit (renderControls)
+  const shownComp = document.createElement('canvas');
+  function viewImage() {
+    if (!refineShown || !state.doc.layers.some((l) => l.id === refineShown.above)) return composite();
+    // A layer changed (compDirty, set by touch() and wherever the layers change): the merge is made again, and composite's with it.
+    if (compDirty) {
+      composite();
+      shownDirty = true;
+    }
+    if (shownDirty || shownComp.width !== state.doc.width || shownComp.height !== state.doc.height) {
+      shownComp.width = state.doc.width;   // also clears it
+      shownComp.height = state.doc.height;
+      drawLayers(shownComp.getContext('2d'), refineShown);
+      shownDirty = false;
+    }
+    return shownComp;
   }
 
   // The merged image, rebuilt only when something changed.
@@ -372,7 +400,7 @@
     g.fillRect(x, y, dw, dh);
     g.imageSmoothingEnabled = zoom < 2;
     g.imageSmoothingQuality = 'high';
-    g.drawImage(composite(), x, y, dw, dh);
+    g.drawImage(viewImage(), x, y, dw, dh);
     // A thin line around the image, so the edge of a transparent one can be seen.
     g.lineWidth = 1;
     g.strokeStyle = themeColour('--control-border', '#808080');
@@ -524,6 +552,7 @@
   // Every control's disabled state in one place, run after every change, so
   // that no button is left behind when what it depends on moves.
   function renderControls() {
+    for (const fn of refineListeners) fn();
     const doc = state.doc;
     const none = !doc || state.busy;
     const at = doc ? Layers.indexOf(doc, doc.active) : -1;
@@ -3600,8 +3629,66 @@
     return !!(document.body && document.body.dataset && document.body.dataset.mode === 'generate');
   }
 
+  // ----- what Refine and inpaint (src/refine.js) asks of Edit -----
+
+  // A layer called Mask is an inpainting mask (New mask layer makes one): what is painted on it is what Inpaint redoes, and it is
+  // never part of the picture Refine sends.
+  const isMaskLayer = (layer) => layer.name === 'Mask';
+
+  const refine = {
+    // The picture that goes in, as a canvas of its own: the active layer, or (shown) every visible layer but the masks, merged.
+    // Null with no picture, or when the active layer is a mask.
+    picture(from) {
+      if (!state.doc) return null;
+      if (from === 'active') return isMaskLayer(Layers.activeLayer(state.doc)) ? null : copyCanvas(activeCanvas());
+      const c = makeCanvas(state.doc.width, state.doc.height);
+      const ctx = c.getContext('2d');
+      for (const layer of state.doc.layers) {
+        if (!layer.visible || layer.opacity <= 0 || isMaskLayer(layer)) continue;
+        ctx.globalAlpha = layer.opacity;
+        ctx.globalCompositeOperation = layer.blend;
+        ctx.drawImage(state.pix.get(layer.id), 0, 0);
+      }
+      return c;
+    },
+    // What Inpaint redoes: the selection (its soft edge too), or else what is painted on the top visible layer called Mask. A canvas the
+    // size of the picture whose alpha is the mask, or null for neither. Read it at once: the selection's canvas is reused.
+    mask() {
+      if (!state.doc) return null;
+      if (state.sel) return { canvas: selMask(), from: 'selection', feather: state.sel.feather };
+      // A hidden Mask layer is no mask: hiding it is how the whole picture is refined with a mask painted.
+      const layer = state.doc.layers.slice().reverse().find((l) => isMaskLayer(l) && l.visible);
+      return layer ? { canvas: state.pix.get(layer.id), from: 'layer', name: layer.name, feather: 0 } : null;
+    },
+    // What the run starts from, for the note above the button: the active layer's name and whether it is a mask.
+    active: () => (state.doc ? { id: state.doc.active, name: Layers.activeLayer(state.doc).name, mask: isMaskLayer(Layers.activeLayer(state.doc)) } : null),
+    // A result shown over the layer `above`, not yet a layer; null takes it away.
+    show(canvas, above) {
+      refineShown = canvas ? { canvas, above } : null;
+      shownDirty = true;
+      requestRender();
+    },
+    // The result as a new layer over the layer `above` (or the active one, when that is gone), as one undo step.
+    apply(canvas, name, above) {
+      if (!ready() || canvas.width !== state.doc.width || canvas.height !== state.doc.height) return false;
+      settlePending(true);
+      const over = state.doc.layers.some((l) => l.id === above) ? above : state.doc.active;
+      const id = state.doc.nextId;
+      state.doc = Layers.add({ ...state.doc, active: over }, { name });
+      state.pix.set(id, copyCanvas(canvas));
+      commit('Apply ' + name, [id]);
+      return true;
+    },
+    // Called after anything changes in Edit (the picture, the layers, the selection), so the group can say what Refine will do.
+    onChange(fn) { refineListeners.push(fn); },
+    busy: () => !ready(),
+    // Edit's status line (and its error log).
+    say: (text, isError) => setStatus(text, isError),
+  };
+
   window.ImageEditor = {
     state,
+    refine,
     buildLayerImages,
     buildMask,
     buildBatch,
