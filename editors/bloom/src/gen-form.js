@@ -118,6 +118,16 @@
     return mine.concat(others);
   }
 
+  // The order in Pictures: name, newest (when the LoRA's file came) or most used (how often it was picked in Bloom); the workflow's
+  // family first and the others after, as in the list. used: { <file>: times }.
+  function loraSorted(shown, by, used) {
+    const keys = { newest: (x) => -(x.entry.added || 0), used: (x) => -((used || {})[x.entry.name] || 0) };
+    const key = keys[by];
+    if (!key) return shown.slice();
+    const sort = (list) => list.slice().sort((a, b) => key(a) - key(b) || a.entry.stem.localeCompare(b.entry.stem, 'en', { sensitivity: 'base' }));
+    return sort(shown.filter((x) => !x.other)).concat(sort(shown.filter((x) => x.other)));
+  }
+
   // The styles in groups for the menu: by their first word when two or more share it (John's "IL", "Photo"), the rest under Other,
   // which comes last. A search finds the name and the text. Returns [{ group, styles }].
   function styleGroups(styles, query) {
@@ -151,7 +161,7 @@
     });
   }
 
-  const api = { loadRows, loraShown, styleGroups, NUMBERS, RATIOS, number, sizeFor, ratioOf, negativeUsed, stem, fileRows, request, progress, resultLine, groups };
+  const api = { loadRows, loraSorted, loraShown, styleGroups, NUMBERS, RATIOS, number, sizeFor, ratioOf, negativeUsed, stem, fileRows, request, progress, resultLine, groups };
   root.BloomGenForm = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

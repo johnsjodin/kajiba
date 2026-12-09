@@ -285,6 +285,29 @@ body[data-mode="generate"] #view, body[data-mode="generate"] #drop-hint, body[da
 .gen-load-cell select { width: 100%; min-width: 0; }
 .gen-load-cell label.check, .gen-load label.check { display: flex; align-items: center; gap: 8px; }
 .gen-load .gen-missing { margin-bottom: 12px; }
+/* Pictures (Add LoRA with pictures, varv 5): a grid of cards that rolls (John's LoRAs, which grow), the chosen one beside it. */
+.kajiba-dialog.gen-pics { width: min(1180px, 94vw); }
+.gen-pics-top { display: flex; align-items: flex-end; gap: 12px; margin-bottom: 10px; }
+.gen-pics-top label.wide { color: var(--muted); }
+.gen-pics-top label.wide:first-child { flex: 1; }
+.gen-pics-top label.check { display: flex; align-items: center; gap: 8px; height: var(--control-h); }
+.gen-pics-body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; height: min(600px, 62vh); }
+.gen-pics-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; align-content: start; overflow-y: auto; padding: 2px; }
+.gen-pic { display: flex; flex-direction: column; align-items: stretch; gap: 2px; height: auto; padding: 0 0 6px; text-align: left; background: var(--panel-2); border: 0; cursor: pointer; }
+.gen-pic img, .gen-pic .gen-pic-none { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; background: var(--field); display: block; }
+.gen-pic .gen-pic-name { padding: 0 6px; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gen-pic .gen-pic-base { padding: 0 6px; font-size: 12px; color: var(--muted); }
+.gen-pic.other { opacity: 0.55; }
+.gen-pic[aria-selected="true"] { box-shadow: 0 0 0 2px var(--accent); }
+.gen-pics-detail { display: flex; flex-direction: column; gap: 6px; min-width: 0; overflow-y: auto; }
+.gen-pics-detail img { width: 100%; max-height: 300px; object-fit: contain; background: var(--field); }
+.gen-pics-detail p { margin: 0; overflow-wrap: anywhere; }
+.gen-pics-name { font-weight: 600; }
+.gen-pics-words { display: flex; flex-wrap: wrap; gap: 4px; }
+.gen-pics-words button { height: auto; min-height: 26px; padding: 2px 8px; }
+.gen-pics-detail label { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.gen-pics-detail label input { width: 80px; }
+.gen-pics-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: auto; }
 /* PNG Info's box: each part of the picture's settings beside what it becomes; it rolls when a picture has very many. */
 .kajiba-dialog.gen-png { width: min(860px, 92vw); }
 .gen-png-table { width: 100%; border-collapse: collapse; table-layout: fixed; display: block; max-height: 56vh; overflow-y: auto; }

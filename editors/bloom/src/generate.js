@@ -323,7 +323,7 @@
   });
   // A picture dropped on Generate is read the same way (Edit opens it instead: app.js).
   window.addEventListener('drop', async (ev) => {
-    if (document.body.dataset.mode !== 'generate' || pngBox.open || loadBox.open) return;
+    if (document.body.dataset.mode !== 'generate' || pngBox.open || loadBox.open || picsBox.open) return;
     const file = Array.from((ev.dataTransfer && ev.dataTransfer.files) || [])[0];
     if (!file) return;
     const path = await window.kajiba.files.dropped(file);
@@ -552,21 +552,136 @@
     else if (ev.key === 'ArrowUp') $('gen-lora-search').focus();
   });
 
-  // A LoRA chosen for the row: not when another row or the prompt has it (docs: varv 8); its preferred weight, or 1.
-  function pickLora(entry) {
-    const li = loraMenuFor, button = li.querySelector('.gen-lora-name');
-    if (button.dataset.name !== entry.name) {
-      if (loraRows().some((r) => r.name === entry.name)) return say(entry.stem + ' is already in the rows');
-      const tags = Prompt.loraTags($('gen-prompt').value).tags;
-      if (tags.some((t) => Prompt.fileFor(t.stem, [entry.name]))) return say(entry.stem + ' is already in the prompt, as a tag');
-      button.dataset.name = entry.name;
-      setWeight(li, entry.weight);
-      renderLoraName(button);
-      say('');
-      remember();
-    }
-    loraMenu.close();
+  // A LoRA chosen for a row: not when another row or the prompt has it (docs: varv 8), with `weight`. Returns why not, or ''.
+  // Each pick is counted, for Pictures' Most used.
+  function chooseLora(li, entry, weight) {
+    const button = li.querySelector('.gen-lora-name');
+    if (button.dataset.name === entry.name) return '';
+    if (loraRows().some((r) => r.name === entry.name)) return entry.stem + ' is already in the rows';
+    const tags = Prompt.loraTags($('gen-prompt').value).tags;
+    if (tags.some((t) => Prompt.fileFor(t.stem, [entry.name]))) return entry.stem + ' is already in the prompt, as a tag';
+    button.dataset.name = entry.name;
+    setWeight(li, weight);
+    renderLoraName(button);
+    stored.used = stored.used || {};
+    stored.used[entry.name] = (stored.used[entry.name] || 0) + 1;
+    remember();
+    return '';
   }
+  // From the list: its preferred weight, or 1.
+  function pickLora(entry) {
+    const why = chooseLora(loraMenuFor, entry, entry.weight);
+    say(why);
+    if (!why) loraMenu.close();
+  }
+
+  // --- Pictures: Add LoRA as a grid of pictures, with the chosen one's words, base and Civitai page (docs: varv 5) ----------------
+
+  const picsBox = $('gen-pics');
+  const pictures = new Map(); // a LoRA's preview as a data URL (null: it has none), asked for once a card is seen
+  let picsFor = null, picked = null;
+  $('gen-lora-pictures').addEventListener('click', () => {
+    picsFor = loraMenuFor;
+    $('gen-pics-search').value = $('gen-lora-search').value;
+    $('gen-pics-all').checked = $('gen-lora-all').checked;
+    $('gen-pics-sort').value = stored.picsSort || 'name';
+    loraMenu.close();
+    picked = null;
+    $('gen-pics-status').textContent = '';
+    renderPics();
+    picsBox.showModal();
+    $('gen-pics-search').focus();
+  });
+  const seen = new IntersectionObserver((items) => {
+    for (const item of items) {
+      if (!item.isIntersecting) continue;
+      seen.unobserve(item.target);
+      picture(item.target.dataset.name).then((url) => { if (url) item.target.querySelector('img').src = url; });
+    }
+  }, { root: $('gen-pics-grid') });
+  function picture(name) {
+    if (!pictures.has(name)) pictures.set(name, comfy.loraPicture(name).catch(() => null));
+    return pictures.get(name);
+  }
+
+  function renderPics() {
+    const all = $('gen-pics-all').checked;
+    const shown = Form.loraSorted(Form.loraShown(loraEntries, $('gen-pics-search').value, all), $('gen-pics-sort').value, stored.used);
+    $('gen-pics-count').textContent = shown.length + ' of ' + loraEntries.length;
+    const grid = $('gen-pics-grid');
+    grid.textContent = '';
+    for (const { entry, other } of shown) {
+      const card = document.createElement('button');
+      card.className = 'gen-pic' + (other ? ' other' : '');
+      card.dataset.name = entry.name;
+      card.setAttribute('role', 'option');
+      card.setAttribute('aria-selected', String(!!picked && picked.name === entry.name));
+      card.title = entry.stem + (entry.title ? ' (' + entry.title + ')' : '') + (other ? '. Another family: it does little or nothing here' : '');
+      const img = document.createElement('img');
+      img.alt = '';
+      const name = document.createElement('span');
+      name.className = 'gen-pic-name';
+      name.textContent = entry.stem;
+      const base = document.createElement('span');
+      base.className = 'gen-pic-base';
+      base.textContent = entry.base || entry.label || 'Base not known';
+      card.append(img, name, base);
+      card.addEventListener('click', () => showPic(entry));
+      card.addEventListener('dblclick', () => { showPic(entry); addPic(); });
+      grid.append(card);
+      seen.observe(card);
+    }
+    if (!picked && shown.length) showPic(shown[0].entry);
+    else renderPic();
+  }
+  $('gen-pics-search').addEventListener('input', renderPics);
+  $('gen-pics-all').addEventListener('change', renderPics);
+  $('gen-pics-sort').addEventListener('change', () => { stored.picsSort = $('gen-pics-sort').value; keep(); renderPics(); });
+
+  function showPic(entry) {
+    picked = entry;
+    for (const card of $('gen-pics-grid').children) card.setAttribute('aria-selected', String(card.dataset.name === entry.name));
+    $('gen-pics-weight').value = String(entry.weight);
+    $('gen-pics-big').removeAttribute('src');
+    picture(entry.name).then((url) => { if (url && picked === entry) $('gen-pics-big').src = url; });
+    renderPic();
+  }
+  function renderPic() {
+    const e = picked;
+    $('gen-pics-detail').hidden = !e;
+    if (!e) return;
+    $('gen-pics-name').textContent = e.title || e.stem;
+    $('gen-pics-file').textContent = e.name;
+    $('gen-pics-base').textContent = (e.base || 'Base not known') + (e.label && e.label !== e.base ? ', ' + e.label : '');
+    const words = $('gen-pics-words');
+    words.textContent = '';
+    for (const word of e.activation.split(',').map((w) => w.trim()).filter(Boolean)) {
+      const b = document.createElement('button');
+      b.textContent = word;
+      b.title = 'Put "' + word + '" at the end of the prompt';
+      b.addEventListener('click', () => addWords(word));
+      words.append(b);
+    }
+    $('gen-pics-words-add').disabled = !e.activation.trim();
+    $('gen-pics-civitai').disabled = !e.civitai;
+    $('gen-pics-civitai').title = e.civitai ? 'Open ' + e.civitai + ' in your browser' : 'LoRA Info found no page on Civitai for it';
+  }
+  function addWords(words) {
+    $('gen-prompt').value = Prompt.withWords($('gen-prompt').value, words);
+    remember();
+  }
+  $('gen-pics-words-add').addEventListener('click', () => picked && addWords(picked.activation));
+  $('gen-pics-civitai').addEventListener('click', () => { if (picked && picked.civitai) window.open(picked.civitai); });
+
+  function addPic() {
+    if (!picked || !picsFor) return;
+    const n = Form.number('weight', $('gen-pics-weight').value);
+    const why = n.error || chooseLora(picsFor, picked, n.value);
+    $('gen-pics-status').textContent = why;
+    if (!why) picsBox.close();
+  }
+  $('gen-pics-add').addEventListener('click', addPic);
+  $('gen-pics-close').addEventListener('click', () => picsBox.close());
 
   // Take from prompt (as LoRA Picker): the prompt's tags into rows, and what stayed said below.
   $('gen-lora-take').addEventListener('click', () => {
@@ -871,7 +986,7 @@
 
   // Ctrl+Enter generates and Escape stops, while Generate shows (src/keys.js; Edit's keys are app.js's).
   window.addEventListener('keydown', (ev) => {
-    if (document.body.dataset.mode !== 'generate' || loadBox.open || pngBox.open) return;
+    if (document.body.dataset.mode !== 'generate' || loadBox.open || pngBox.open || picsBox.open) return;
     const act = Keys.action(BLOOM_KEYS, ev);
     if (act === 'generate') {
       ev.preventDefault();

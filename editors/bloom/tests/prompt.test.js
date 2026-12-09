@@ -20,6 +20,14 @@ test('styles.csv reads as Forge writes it, quotes and all, and a style goes wher
   assert.deepEqual(P.readStyles(STYLES_CSV + P.csvRow(['New', 'a, "b"', 'c']) + '\r\n').at(-1), { name: 'New', prompt: 'a, "b"', negative: 'c' });
 });
 
+test('trigger words go after the prompt one by one: those it has already are not added again', () => {
+  assert.equal(P.withWords('a fox', 'detailtrig, sharp'), 'a fox, detailtrig, sharp');
+  assert.equal(P.withWords('a fox, sharp', 'detailtrig, sharp'), 'a fox, sharp, detailtrig');
+  assert.equal(P.withWords('a fox, detailtrig, sharp', 'detailtrig, sharp'), 'a fox, detailtrig, sharp');
+  assert.equal(P.withWords('', ' x, , x '), 'x');
+  assert.equal(P.withWords('a fox', ''), 'a fox');
+});
+
 test('LoRA tags come out of the text with their weights; one in another form stays and is named', () => {
   assert.deepEqual(P.loraTags('a fox, <lora:Detailer-KREA2:0.6>, at dusk <lora:DC Vast Expanse [Krea2] v1:-1.5>'), {
     text: 'a fox, at dusk', tags: [{ stem: 'Detailer-KREA2', weight: 0.6 }, { stem: 'DC Vast Expanse [Krea2] v1', weight: -1.5 }], odd: [],

@@ -71,11 +71,11 @@
   // The file of ComfyUI's LoRA list a tag means: the one whose name without folder and extension is the tag's, case aside.
   const fileFor = (stem, files) => (files || []).find((f) => stemOf(f).toLowerCase() === stem.toLowerCase()) || null;
 
-  // A trigger text added after a prompt, unless the prompt already has it.
+  // A trigger text added after a prompt, word by word (between commas): each one the prompt has not got yet, once.
   function withWords(prompt, words) {
-    const w = String(words || '').trim().replace(/^,+|,+$/g, '').trim();
-    if (!w || prompt.includes(w)) return prompt;
-    return [prompt.trim(), w].filter(Boolean).join(', ');
+    const missing = String(words || '').split(',').map((w) => w.trim()).filter((w, i, all) => w && all.indexOf(w) === i && !prompt.includes(w));
+    if (!missing.length) return prompt;
+    return [prompt.trim(), ...missing].filter(Boolean).join(', ');
   }
 
   // A text's parts between commas, trimmed, the empty ones gone, joined again (LoRA Picker's _tidy_line).

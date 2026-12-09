@@ -112,17 +112,26 @@ function loraInfo(dirs, name) {
   }
   const lookup = info.civitai_lookup || {};
   const weight = Number(info['preferred weight']);
+  // Its page on Civitai, from the ids LoRA Info found there (only whole numbers make the address).
+  const civitai = Number.isInteger(lookup.model_id) && lookup.model_id > 0
+    ? 'https://civitai.com/models/' + lookup.model_id + (Number.isInteger(lookup.version_id) && lookup.version_id > 0 ? '?modelVersionId=' + lookup.version_id : '') : '';
   return {
     title: String(lookup.model_name || ''), base: String(lookup.base_model || ''), family: Families.ofLora(info),
     activation: String(info['activation text'] || ''), negative: String(info['negative text'] || ''),
-    weight: Number.isFinite(weight) && weight !== 0 ? weight : 1, notes: String(info.notes || ''),
+    weight: Number.isFinite(weight) && weight !== 0 ? weight : 1, notes: String(info.notes || ''), civitai,
   };
+}
+
+// When a LoRA's file came (its time on disk, in ms), for Newest first; 0 when it cannot be read.
+function addedAt(dirs, name) {
+  const file = beside(dirs, name, [path.extname(String(name))]);
+  try { return file ? fs.statSync(file).mtimeMs : 0; } catch { return 0; }
 }
 
 // The LoRAs ComfyUI lists, with their info, for a workflow of `family`: `fits` says whether a LoRA belongs with it.
 const loraList = (dirs, files, family) => (files || []).map((name) => {
   const info = loraInfo(dirs, name);
-  return { name, stem: Prompt.stemOf(name), ...info, label: Families.label(info.family), fits: Families.matches(info.family, family) };
+  return { name, stem: Prompt.stemOf(name), ...info, label: Families.label(info.family), fits: Families.matches(info.family, family), added: addedAt(dirs, name) };
 });
 
 // A LoRA's preview picture as a data URL, or null.

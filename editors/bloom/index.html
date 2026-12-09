@@ -541,6 +541,7 @@
   <div id="gen-lora-list" class="gen-lora-list" role="listbox" aria-label="LoRAs"></div>
   <div class="gen-pop-foot">
     <label class="check" title="List every LoRA, not only those for the workflow's family. Those of another family come last, dimmed: they do little or nothing here. A LoRA whose family is not known is always listed"><input type="checkbox" id="gen-lora-all">Show all</label>
+    <button id="gen-lora-pictures" class="ic-text ic-image" title="The LoRAs as pictures, with their trigger words, base and Civitai page, to choose from">Pictures</button>
     <span id="gen-lora-count" class="note"></span>
   </div>
 </div>
@@ -574,6 +575,36 @@
   <div class="kajiba-dialog-buttons">
     <button id="gen-load-cancel" title="Close without saving the workflow">Cancel</button>
     <button id="gen-load-save" class="primary" title="Save the workflow in Kajiba's settings folder and choose it">Save</button>
+  </div>
+</dialog>
+
+<dialog id="gen-pics" class="kajiba-dialog gen-pics" aria-labelledby="gen-pics-title">
+  <h2 id="gen-pics-title">Add LoRA</h2>
+  <div class="gen-pics-top">
+    <label class="wide" title="Finds LoRAs by file name, Civitai name or trigger words">Search <input id="gen-pics-search" type="text" autocomplete="off" spellcheck="false" title="Finds LoRAs by file name, Civitai name or trigger words"></label>
+    <label class="wide" title="The order of the pictures: by name, the newest files first, or those picked most often in Bloom first">Sort <select id="gen-pics-sort" title="The order of the pictures: by name, the newest files first, or those picked most often in Bloom first"><option value="name">Name</option><option value="newest">Newest</option><option value="used">Most used</option></select></label>
+    <label class="check" title="Show every LoRA, not only those for the workflow's family; the others come last, dimmed"><input type="checkbox" id="gen-pics-all">Show all</label>
+    <span id="gen-pics-count" class="note"></span>
+  </div>
+  <div class="gen-pics-body">
+    <div id="gen-pics-grid" class="gen-pics-grid" role="listbox" aria-label="LoRAs"></div>
+    <div id="gen-pics-detail" class="gen-pics-detail">
+      <img id="gen-pics-big" alt="">
+      <p id="gen-pics-name" class="gen-pics-name"></p>
+      <p id="gen-pics-file" class="note"></p>
+      <p id="gen-pics-base" class="note"></p>
+      <div id="gen-pics-words" class="gen-pics-words" title="Its trigger words: a click puts one in the prompt. Bloom adds them all when generating anyway"></div>
+      <button id="gen-pics-words-add" class="ic-text ic-plus" title="Put all its trigger words at the end of the prompt (those it has not got)">Add the words to the prompt</button>
+      <label title="The LoRA's weight in the new row, -10 to 10">Weight <input id="gen-pics-weight" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="-10" max="10" step="0.1" value="1" title="The LoRA's weight in the new row, -10 to 10"></label>
+      <div class="gen-pics-actions">
+        <button id="gen-pics-civitai" class="ic-text ic-export" title="Open the LoRA's page on Civitai in your browser">Civitai</button>
+        <button id="gen-pics-add" class="primary ic-text ic-plus" title="Put the LoRA in the row, with this weight">Add</button>
+      </div>
+    </div>
+  </div>
+  <p id="gen-pics-status" class="kajiba-dialog-status" role="status"></p>
+  <div class="kajiba-dialog-buttons">
+    <button id="gen-pics-close" title="Close without adding">Close</button>
   </div>
 </dialog>
 
