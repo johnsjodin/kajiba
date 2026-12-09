@@ -293,10 +293,11 @@ function create(options) {
 
   // What ComfyUI offers for a workflow's lists, and missingNodes: the node types it needs that ComfyUI has not got, so that the page
   // marks them and Generate waits, as for a missing file (uicheck 2026-12-09, L3).
-  async function lists(name) {
+  async function lists(name, fresh = true) {
     // Asked again each time (a workflow chosen, ComfyUI ready): a model or LoRA put in a folder since then shows, and the run after
-    // checks against the same lists the page shows (codecheck 2026-12-09; ComfyUI reads its folders at each /object_info).
-    forget();
+    // checks against the same lists the page shows (codecheck 2026-12-09; ComfyUI reads its folders at each /object_info). With
+    // fresh false the last answer is read: PNG Info asks for every workflow's lists at once.
+    if (fresh) forget();
     const info = await objectInfo(), workflow = options.workflow(name);
     return { ...listsFor(info, workflow), missingNodes: missingNodes(info, workflow) };
   }

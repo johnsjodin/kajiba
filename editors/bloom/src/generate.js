@@ -64,7 +64,10 @@
     const again = $('gen-engine-start');
     const had = document.activeElement === again;
     again.hidden = !(said && said.again);
-    if (!ready()) lists = null;
+    if (!ready()) {
+      lists = null;
+      listing = null; // a load from before ComfyUI stopped is not waited for
+    }
     // ComfyUI that stopped or was not found will not start by itself: the wait ends (the header says why).
     if (waiting && !ready() && state.state !== 'starting') waiting = false;
     if (ready() && current && !lists) loadLists();
@@ -287,7 +290,8 @@
       if (!texts.png) throw new Error('PNG Info reads PNG pictures, and ' + name + ' is not one');
       // What ComfyUI offers for each workflow, so that a model finds its workflow (none until ComfyUI is ready).
       const lists = {};
-      if (ready()) for (const w of workflows) lists[w.name] = await comfy.lists(w.name).catch(() => null);
+      // ComfyUI is asked once: the first workflow's lists are fresh, the others read the same answer (optimize 1).
+      if (ready()) for (const [i, w] of workflows.entries()) lists[w.name] = await comfy.lists(w.name, i === 0).catch(() => null);
       remember();
       const plan = Info.plan(texts, { current: current ? current.name : '', workflows, lists });
       if (png) URL.revokeObjectURL(png.picture);
@@ -422,9 +426,19 @@
   const fileSelects = () => $('gen-files').querySelectorAll('select[data-key]');
   const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
 
-  async function loadLists() {
+  // One load at a time for a workflow: a second ask while it runs (ComfyUI's state comes twice as it gets ready, and the workflow
+  // list can come after) joins it, so ComfyUI's lists are fetched once (codecheck 2026-12-09, optimize 3).
+  let listing = null; // { name, promise }
+  function loadLists() {
     const name = current && current.name;
-    if (!name) return;
+    if (!name) return Promise.resolve();
+    if (listing && listing.name === name) return listing.promise;
+    const promise = fetchLists(name).finally(() => { if (listing && listing.promise === promise) listing = null; });
+    listing = { name, promise };
+    return promise;
+  }
+
+  async function fetchLists(name) {
     let got;
     try {
       got = await comfy.lists(name);

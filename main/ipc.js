@@ -397,9 +397,9 @@ function register() {
     return { workflows: list, broken: workflows.broken, start: start && start.name };
   });
   // What ComfyUI offers for each of a workflow's lists (models, samplers, LoRAs ...).
-  handle('comfy:lists', (win, name) => {
+  handle('comfy:lists', (win, name, fresh) => {
     ready();
-    return runner.lists(String(name));
+    return runner.lists(String(name), fresh !== false);
   });
   // The LoRAs ComfyUI has, with their info, for the workflow called `name`; a LoRA's preview picture as a data URL, or null.
   handle('comfy:loras', (win, name) => {

@@ -398,6 +398,29 @@ test('Ctrl+Enter only starts: held or pressed again it goes on, and it waits whe
   assert.deepEqual(errors, []);
 });
 
+// codecheck 2026-12-09 (optimize 1, 3): ComfyUI's /object_info (several MB, its folders read each time) was asked twice or three
+// times as Bloom opened, and once per workflow for each PNG Info.
+test('ComfyUI\'s lists are asked once as Bloom opens, and once for a PNG Info', { skip }, async (t) => {
+  const { answerDialogs, dialogsAsked, dialogAfter } = require('../../../tests/helpers/app.js');
+  const { tinyPng } = require('../../../tests/helpers/tiny-png.js');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-gen-asked-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const log = path.join(root, 'asked.log');
+  const { app, page, errors } = await open(t, '--log ' + log);
+  const asked = () => fs.readFileSync(log, 'utf8').split('\n').filter((l) => l === 'GET /object_info').length;
+  await page.waitForTimeout(1000);
+  assert.equal(asked(), 1, 'as Bloom opens');
+  const file = path.join(root, '00001-1.png');
+  fs.writeFileSync(file, tinyPng({ parameters: 'a fox\nSteps: 6, Sampler: Euler a, CFG scale: 1, Seed: 1, Size: 832x1216, Model: Krea2_Turbo_convrot_int8mixed' }));
+  await answerDialogs(app, { paths: [file] });
+  const before = await dialogsAsked(app);
+  await page.click('#gen-png-info');
+  await dialogAfter(app, before);
+  await page.waitForFunction(() => document.getElementById('gen-png').open);
+  assert.equal(asked(), 2, 'one more for the PNG Info, whatever the number of workflows');
+  assert.deepEqual(errors, []);
+});
+
 // codecheck 2026-12-09 (code editors 4): a result's size was the form's, and a workflow without Width said "undefined × undefined".
 test('a result is named with the picture\'s own size, also from a workflow without Width and Height', { skip }, async (t) => {
   const { page, errors, userData } = await open(t);
