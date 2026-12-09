@@ -54,6 +54,8 @@
       chip.className = 'engine ' + said.look;
     }
     if (!ready()) lists = null;
+    // ComfyUI that stopped or was not found will not start by itself: the wait ends (the header says why).
+    if (waiting && !ready() && state.state !== 'starting') waiting = false;
     if (ready() && current && !lists) loadLists();
     renderGo();
   }
@@ -412,6 +414,11 @@
     }
     for (const li of $('gen-loras').children) renderLoraName(li.querySelector('.gen-lora-name'));
     renderMissing();
+    // Generate pressed while ComfyUI started runs now, with its lists in the boxes; a missing file stops it, and is said.
+    if (waiting && ready()) {
+      if (missing.length) waiting = false;
+      else return generate();
+    }
     renderGo();
   }
 
@@ -1086,6 +1093,10 @@
     } else if (act === 'cancel' && job && !document.querySelector('#menus details[open]')) {
       ev.preventDefault();
       cancel();
+    } else if (act === 'cancel' && waiting && !document.querySelector('#menus details[open]')) {
+      ev.preventDefault();
+      waiting = false;
+      renderGo();
     }
   });
 

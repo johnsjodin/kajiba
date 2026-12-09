@@ -17,7 +17,7 @@ const freePort = () => new Promise((resolve) => {
   const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); });
 });
 
-async function open(t, args, forge) {
+async function open(t, args, forge, starting = false) {
   const { launch } = require('../../../tests/helpers/app.js');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-gen-ui-')), projects = path.join(dir, 'projects');
   const port = await freePort();
@@ -30,6 +30,7 @@ async function open(t, args, forge) {
   await page.click('#open-bloom');
   await page.waitForURL('**/editors/bloom/index.html');
   await page.click('#mode-gen');
+  if (starting) return { app, page, errors, projects, userData, dir };
   await page.waitForFunction(() => document.getElementById('gen-engine').textContent === 'ComfyUI ready', null, { timeout: 15000 });
   await page.waitForFunction(() => document.getElementById('gen-sampler').options.length > 1);
   return { app, page, errors, projects, userData, dir };
@@ -96,6 +97,29 @@ test('Generate makes pictures with the workflow and the boxes, shows them, names
   await page.click('#gen-send');
   await page.waitForFunction(() => window.ImageEditor.state.doc.layers.length === 2);
   assert.deepEqual(errors, []);
+});
+
+test('Generate pressed while ComfyUI starts runs once it is ready, as the help says', { skip }, async (t) => {
+  const { page, errors } = await open(t, '--delay 3000', null, true);
+  await page.waitForFunction(() => document.getElementById('gen-engine').textContent === 'Starting ComfyUI');
+  await page.fill('#gen-prompt', 'a fox at dusk');
+  await page.click('#gen-run');
+  assert.equal(await text(page, 'gen-progress'), 'Waits for ComfyUI to start');
+  await page.waitForFunction(() => document.querySelectorAll('.gen-thumb').length === 1, null, { timeout: 20000 });
+  assert.equal(await text(page, 'gen-lora-note'), '');
+  assert.deepEqual(errors, []);
+
+  // Escape lets the wait go: nothing runs when ComfyUI is ready.
+  const second = await open(t, '--delay 3000', null, true);
+  await second.page.waitForFunction(() => document.getElementById('gen-engine').textContent === 'Starting ComfyUI');
+  await second.page.fill('#gen-prompt', 'a fox at dusk');
+  await second.page.click('#gen-run');
+  await second.page.keyboard.press('Escape');
+  assert.equal(await second.page.isHidden('#gen-progress'), true);
+  await second.page.waitForFunction(() => document.getElementById('gen-sampler').options.length > 1, null, { timeout: 20000 });
+  await second.page.waitForTimeout(1000);
+  assert.equal(await second.page.$$eval('.gen-thumb', (els) => els.length), 0);
+  assert.deepEqual(second.errors, []);
 });
 
 test('Cancel stops the run and keeps what was made; Bloom keeps the mode and the boxes for the next time', { skip }, async (t) => {
