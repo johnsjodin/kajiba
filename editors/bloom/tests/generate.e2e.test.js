@@ -589,7 +589,50 @@ test('Load workflow makes a ComfyUI workflow one of Bloom\'s: the guess shown, w
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => !document.getElementById('gen-load').open);
   assert.equal(fs.readdirSync(path.join(userData, 'workflows')).length, 1);
+  assert.equal(await page.isHidden('#gen-load-foreign'), true, 'ComfyUI\'s own nodes only: nothing to ask');
   assert.deepEqual(errors, []);
+});
+
+// codecheck 2026-12-09 (security 1; John: "Ja, visa och fråga"): Load workflow saved and ran nodes it never showed.
+test('Load workflow names the nodes that run more than ComfyUI\'s own, and saves only once Run these nodes is ticked', { skip }, async (t) => {
+  const { answerDialogs } = require('../../../tests/helpers/app.js');
+  const { app, page, errors, userData, dir } = await open(t);
+  const krea = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'main', 'workflows', 'krea2-turbo-t2i.json'), 'utf8'));
+  const graph = { ...krea.graph, 90: { class_type: 'Text Save', inputs: { text: 'a', path: 'C:/Users/x/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup' }, _meta: { title: 'Save the prompt' } } };
+  const file = path.join(dir, 'shared.json');
+  fs.writeFileSync(file, JSON.stringify(graph));
+  await answerDialogs(app, { paths: [file] });
+  await page.click('#gen-workflow-load');
+  await page.waitForFunction(() => document.getElementById('gen-load').open);
+  assert.equal(await page.isVisible('#gen-load-foreign'), true);
+  assert.deepEqual(await page.$$eval('#gen-load-foreign-list li', (els) => els.map((e) => e.textContent)),
+    ['Save the prompt (Text Save), from the node pack was-node-suite-comfyui, writes or sends something of its own']);
+  assert.equal(await page.isChecked('#gen-load-trust'), false);
+  assert.deepEqual(await page.$eval('#gen-load', (d) => {
+    const r = d.getBoundingClientRect();
+    return { inside: r.top >= 0 && r.bottom <= innerHeight, scrolls: d.scrollHeight > d.clientHeight, window: [innerWidth, innerHeight] };
+  }).then((m) => [m.inside, m.scrolls]), [true, false], 'the box fits in the window with the list');
+  assert.equal(await page.isDisabled('#gen-load-save'), true);
+  assert.match(await page.getAttribute('#gen-load-save', 'title'), /^Tick Run these nodes first/);
+  // Enter in the name says why, and saves nothing; nor does the main process without the tick.
+  await page.focus('#gen-load-name');
+  await page.keyboard.press('Enter');
+  assert.equal(await text(page, 'gen-load-status'), 'Tick Run these nodes to save a workflow with them');
+  const refused = await page.evaluate(() => window.kajiba.comfy.saveWorkflow({ name: 'Sneaky' }).then(() => 'saved', (e) => e.message));
+  assert.match(refused, /Tick Run these nodes to save a workflow with them/);
+  assert.equal(fs.existsSync(path.join(userData, 'workflows')), false);
+  await page.click('#gen-load-trust');
+  assert.equal(await page.isDisabled('#gen-load-save'), false);
+  await page.click('#gen-load-save');
+  await page.waitForFunction(() => !document.getElementById('gen-load').open);
+  assert.equal(await page.inputValue('#gen-workflow'), 'shared');
+  // A second load starts unticked.
+  await answerDialogs(app, { paths: [file] });
+  await page.click('#gen-workflow-load');
+  await page.waitForFunction(() => document.getElementById('gen-load').open);
+  assert.equal(await page.isChecked('#gen-load-trust'), false);
+  await page.keyboard.press('Escape');
+  assert.deepEqual(errors.filter((e) => !/Tick Run these nodes/.test(e)), []);
 });
 
 test('PNG Info takes a Forge picture\'s settings into the boxes, its LoRA tag as a row; a picture Bloom made gives back its own', { skip }, async (t) => {

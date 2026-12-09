@@ -449,8 +449,9 @@ function register() {
       watched.add(win.webContents);
       win.webContents.once('destroyed', () => drafts.delete(id));
     }
-    drafts.set(id, { draft, from: name });
-    return Guess.shown(draft, Workflow.missing(await runner.info(), api));
+    const info = await runner.info(), foreign = Workflow.foreign(info, api, draft.outputs);
+    drafts.set(id, { draft, from: name, foreign });
+    return Guess.shown(draft, Workflow.missing(info, api), foreign);
   });
   // PNG Info: the texts of a picture the page may read (opened or dropped): Forge's infotext and Bloom's own job. A picture that
   // is not a PNG has none here (Forge's JPEG and WebP keep theirs in EXIF, which Bloom does not read).
@@ -465,6 +466,8 @@ function register() {
     const held = drafts.get(win.webContents.id);
     if (!held) throw new Error('No workflow is being loaded');
     const c = choices && typeof choices === 'object' ? choices : {};
+    // Nodes that run code of their own are saved only when the page asked and was told to run them (security 1).
+    if (held.foreign.length && c.trust !== true) throw new Error('Tick Run these nodes to save a workflow with them');
     const file = Guess.finish(held.draft, { ...c, from: held.from, when: new Date().toISOString().slice(0, 10) });
     Workflow.read(JSON.stringify(file), file.name);
     workflows = Workflow.readFolders(workflowDirs);

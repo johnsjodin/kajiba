@@ -16,6 +16,7 @@ const Engine = require('../main/engine.js');
 const Convert = require('../main/convert.js');
 const Guess = require('../main/guess.js');
 const Workflow = require('../main/workflow.js');
+const Form = require('../editors/bloom/src/gen-form.js');
 
 // The choices the arguments make: { file, out, port, name, family, kind, loras, controls: { key: index or [indexes] or -1 } }.
 function parse(argv) {
@@ -52,6 +53,8 @@ function report(page) {
   const lines = ['Name: ' + page.name + '   Family: ' + (page.family || '(none)') + '   Kind: ' + page.kind + '   LoRA rows: ' + (page.loras ? 'yes' : 'no')];
   const lack = page.missing.nodes.map((n) => 'node ' + n).concat(page.missing.values);
   if (lack.length) lines.push('ComfyUI has not got: ' + lack.join(', '));
+  // The nodes Load workflow asks about before it saves: they run as code on this computer each time the workflow generates.
+  if (page.foreign.length) lines.push('Runs more than ComfyUI\'s own nodes:', ...page.foreign.map((n) => '  ' + Form.foreignLine(n)));
   for (const [key, f] of Object.entries(page.fields)) {
     const chosen = Array.isArray(f.guess) ? f.guess : [f.guess];
     lines.push(key + (chosen.every((i) => i < 0) ? '   (not shown)' : ''));
@@ -74,7 +77,7 @@ async function main() {
     const draft = Guess.guess(api, opts.name || path.basename(opts.file, path.extname(opts.file)));
     if (opts.kind) draft.kind = opts.kind;
     const info = await Comfy.request(opts.port, 'GET', '/object_info', undefined, 60000);
-    console.log('Read as ' + from + '.\n' + report(Guess.shown(draft, Workflow.missing(info, api))));
+    console.log('Read as ' + from + '.\n' + report(Guess.shown(draft, Workflow.missing(info, api), Workflow.foreign(info, api, draft.outputs))));
     if (!opts.out) return;
     const file = Guess.finish(draft, { ...opts.controls, name: opts.name, family: opts.family, loras: opts.loras, from: path.basename(opts.file), when: new Date().toISOString().slice(0, 10) });
     Workflow.read(JSON.stringify(file), file.name);

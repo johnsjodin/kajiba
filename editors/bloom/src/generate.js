@@ -206,6 +206,19 @@
     const lack = draft.missing.nodes.map((n) => 'the node ' + n).concat(draft.missing.values);
     $('gen-load-missing').textContent = lack.length ? 'ComfyUI has not got ' + lack.join(', ') + '. Bloom saves the workflow all the same; it runs once they are there' : '';
     $('gen-load-missing').hidden = !lack.length;
+    // Nodes that do more than ComfyUI's own picture making are named, and Save waits for Run these nodes (security 1; John: "Ja,
+    // visa och fråga").
+    foreign = draft.foreign.length;
+    const list = $('gen-load-foreign-list');
+    list.textContent = '';
+    for (const n of draft.foreign) {
+      const li = document.createElement('li');
+      li.textContent = Form.foreignLine(n);
+      list.append(li);
+    }
+    $('gen-load-foreign').hidden = !foreign;
+    $('gen-load-trust').checked = false;
+    renderSave();
     const fields = $('gen-load-fields');
     fields.textContent = '';
     for (const row of Form.loadRows(draft.fields)) {
@@ -248,8 +261,17 @@
     $('gen-load-name').select();
   }
 
+  let foreign = 0; // how many nodes of the draft run more than ComfyUI's own
+  const untrusted = () => foreign > 0 && !$('gen-load-trust').checked;
+  function renderSave() {
+    $('gen-load-save').disabled = saving || untrusted();
+    $('gen-load-save').title = untrusted() ? 'Tick Run these nodes first: the workflow has nodes that are not only ComfyUI\'s own'
+      : 'Save the workflow in Kajiba\'s settings folder and choose it';
+  }
+  $('gen-load-trust').addEventListener('change', renderSave);
+
   function draftChoices() {
-    const choices = { name: $('gen-load-name').value, family: $('gen-load-family').value, loras: $('gen-load-loras').checked };
+    const choices = { name: $('gen-load-name').value, family: $('gen-load-family').value, loras: $('gen-load-loras').checked, trust: $('gen-load-trust').checked };
     for (const cell of $('gen-load-fields').querySelectorAll('.gen-load-cell')) {
       const select = cell.querySelector('select');
       choices[cell.dataset.key] = select ? Number(select.value) : [...cell.querySelectorAll('input:checked')].map((i) => Number(i.value));
@@ -260,8 +282,12 @@
   let saving = false;
   async function saveDraft() {
     if (saving) return;
+    if (untrusted()) {
+      $('gen-load-status').textContent = 'Tick Run these nodes to save a workflow with them';
+      return;
+    }
     saving = true;
-    $('gen-load-save').disabled = true;
+    renderSave();
     try {
       const name = await comfy.saveWorkflow(draftChoices());
       remember();
@@ -273,7 +299,7 @@
       $('gen-load-status').textContent = String(err.message);
     } finally {
       saving = false;
-      $('gen-load-save').disabled = false;
+      renderSave();
     }
   }
   $('gen-load-save').addEventListener('click', saveDraft);

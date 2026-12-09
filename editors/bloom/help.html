@@ -553,8 +553,12 @@
   <dt data-for="gen-load-loras">LoRA rows</dt>
   <dd>In the Load workflow box: whether the workflow has LoRA rows. Bloom adds a LoRA loader for each row right after the model loader. Untick it for a workflow that has its own LoRAs, or where they do not belong.</dd>
 
+  <dt data-for="gen-load-trust">Run these nodes</dt>
+  <dd>In the Load workflow box, when the workflow has nodes that do more than ComfyUI's own picture making. Bloom names each one: a node from a node pack you installed in ComfyUI, a node that writes or sends something of its own (Bloom shows only the pictures), one of ComfyUI's nodes that call a service online, and a node ComfyUI has not got yet, which becomes a pack's once it is installed. All of them run as code on this computer each time the workflow generates, and a pack's node can read and write files. Save waits until Run these nodes is ticked; untick it, or press Cancel, for a workflow from a source you do not trust.
+    <p class="example"><b>Example:</b> load a Flux.2 Klein workflow that loads its model with the GGUF loader. The box says <i>Unet Loader (GGUF) (UnetLoaderGGUF), from the node pack ComfyUI-GGUF</i>, and Save waits. Tick Run these nodes, then Save.</p></dd>
+
   <dt data-for="gen-load-save gen-load-cancel">Save, Cancel</dt>
-  <dd>Save keeps the workflow in Kajiba's settings folder (<code>workflows</code>), chooses it, and lists it under its family from then on. Cancel closes the box and keeps nothing. Escape is Cancel.</dd>
+  <dd>Save keeps the workflow in Kajiba's settings folder (<code>workflows</code>), chooses it, and lists it under its family from then on; with nodes named above, only once Run these nodes is ticked. Cancel closes the box and keeps nothing. Escape is Cancel.</dd>
 
   <dt data-for="gen-w gen-h">Width, Height</dt>
   <dd>The picture's size in pixels, 64 to 8192. The shape buttons under them light up when the size is one of their shapes.</dd>

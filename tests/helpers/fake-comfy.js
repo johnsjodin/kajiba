@@ -37,6 +37,8 @@ const INFO = {
   CLIPTextEncode: { input: { required: {} } }, ConditioningZeroOut: { input: { required: {} } }, EmptyLatentImage: { input: { required: {} } },
   VAEDecode: { input: { required: {} } }, PreviewImage: { input: { required: {} } }, SaveImage: { input: { required: {} } },
   CheckpointLoaderSimple: { input: { required: { ckpt_name: combo(['waiIllustriousSDXL_v170.safetensors']) } } },
+  // A node from a pack, as ComfyUI says it (python_module: the folder it was loaded from), which writes a file of its own.
+  'Text Save': { input: { required: {} }, output_node: true, python_module: 'custom_nodes.was-node-suite-comfyui' },
 };
 
 // A PNG in one colour, so that each picture is a real one: 2 × 2, or the size the graph's latent has, as ComfyUI's are.

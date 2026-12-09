@@ -130,6 +130,18 @@ test('Pictures sorts by name, newest or most used, the workflow\'s family first 
   assert.deepEqual(order('used', { 'c.safetensors': 4, 'a.safetensors': 1 }), ['c', 'a', 'b', 'z']);
 });
 
+test('Load workflow names each node that does more than ComfyUI\'s own: its title, type and why', () => {
+  assert.equal(Form.foreignLine({ type: 'Text Save', title: 'Save the prompt', pack: 'was-node-suite-comfyui', output: true, missing: false }),
+    'Save the prompt (Text Save), from the node pack was-node-suite-comfyui, writes or sends something of its own');
+  assert.equal(Form.foreignLine({ type: 'UnetLoaderGGUF', title: 'UnetLoaderGGUF', pack: 'ComfyUI-GGUF', output: false, missing: false }),
+    'UnetLoaderGGUF, from the node pack ComfyUI-GGUF');
+  assert.equal(Form.foreignLine({ type: 'SaveLatent', title: 'SaveLatent', pack: '', output: true, missing: false }), 'SaveLatent, writes or sends something of its own');
+  assert.equal(Form.foreignLine({ type: 'RunPython', title: 'RunPython', pack: '', output: false, missing: true }),
+    'RunPython, not in ComfyUI yet: a node pack\'s once it is installed');
+  assert.equal(Form.foreignLine({ type: 'OpenAIDalle3', title: 'OpenAI DALL·E 3', pack: '', output: false, online: true, missing: false }),
+    'OpenAI DALL·E 3 (OpenAIDalle3), calls a service online');
+});
+
 test('Load workflow shows a row per control the workflow has fields for, in Bloom\'s order, the guess chosen', () => {
   const field = (title, input, value) => ({ title, input, value });
   const rows = Form.loadRows({

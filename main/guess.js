@@ -184,7 +184,8 @@ function finish(draft, choices) {
 
 // What the page is shown of a draft, for the Load workflow box: each control's fields as text (a value fed by a link says so), the
 // guess, the families to choose from, and what is missing.
-function shown(draft, lacking) {
+// `foreign`: Workflow.foreign's nodes, which the page lists and asks about before it saves.
+function shown(draft, lacking, foreign = []) {
   const short = (v) => (isLink(v) ? 'from another node' : String(JSON.stringify(v)).slice(0, 48));
   const fields = {};
   for (const [key, f] of Object.entries(draft.fields)) {
@@ -196,6 +197,7 @@ function shown(draft, lacking) {
   return {
     name: draft.name, family: draft.family, kind: draft.kind, loras: !!draft.loras, fields,
     families: Object.entries(Families.LABELS).map(([id, label]) => ({ id, label })), missing: lacking || { nodes: [], values: [] },
+    foreign: foreign.map(({ type, title, pack, output, online, missing }) => ({ type, title, pack, output, online, missing })),
   };
 }
 

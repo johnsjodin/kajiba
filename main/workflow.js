@@ -236,4 +236,26 @@ function missing(info, graph) {
 // The node types a workflow needs, for the check against ComfyUI's /object_info.
 const nodeTypes = (workflow) => [...new Set(Object.values(workflow.graph).map((n) => n.class_type).concat(workflow.loras ? ['LoraLoader', 'LoraLoaderModelOnly'] : []))];
 
-module.exports = { KINDS, KEYS, MAX_SEED, MAX_SIDE, MAX_BATCH, read, build, valueFor, newSeed, nodeTypes, optionsOf, missing, describe, readFolders };
+// The nodes of a loaded graph that do more than ComfyUI's own picture making, which Load workflow shows and asks about before it
+// saves (codecheck 2026-12-09, security 1; John: "Ja, visa och fråga"): a node from a pack John installed (ComfyUI's python_module
+// custom_nodes.<pack>; its own are nodes and comfy_extras.*), a node that writes or sends something of its own (an output node that
+// is not one of the workflow's pictures, `outputs`), ComfyUI's API nodes (comfy_api_nodes.*, which call paid services online), and a
+// node ComfyUI has not got, which is a pack's once it is installed. Each runs as code on this computer every time the workflow
+// generates (ComfyUI's server.py and nodes.py: python_module is the folder the node was loaded from). Returns
+// [{ id, type, title, pack, output, online, missing }].
+function foreign(info, graph, outputs = []) {
+  const out = [];
+  for (const [id, node] of Object.entries(graph)) {
+    const own = info[node.class_type];
+    const module = own ? String(own.python_module || '') : '';
+    const pack = module.startsWith('custom_nodes.') ? module.slice('custom_nodes.'.length).split('.')[0] : '';
+    const online = module === 'comfy_api_nodes' || module.startsWith('comfy_api_nodes.');
+    const output = !!(own && own.output_node) && !outputs.includes(id);
+    if (!own || pack || online || output) {
+      out.push({ id, type: node.class_type, title: String((node._meta && node._meta.title) || node.class_type), pack, output, online, missing: !own });
+    }
+  }
+  return out;
+}
+
+module.exports = { KINDS, KEYS, MAX_SEED, MAX_SIDE, MAX_BATCH, read, build, valueFor, newSeed, nodeTypes, optionsOf, missing, foreign, describe, readFolders };

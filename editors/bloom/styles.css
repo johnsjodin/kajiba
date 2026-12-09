@@ -285,6 +285,9 @@ body[data-mode="generate"] #view, body[data-mode="generate"] #drop-hint, body[da
 .gen-load-cell select { width: 100%; min-width: 0; }
 .gen-load-cell label.check, .gen-load label.check { display: flex; align-items: center; gap: 8px; }
 .gen-load .gen-missing { margin-bottom: 12px; }
+.gen-foreign { margin-bottom: 12px; }
+.gen-foreign .gen-missing { margin-bottom: 4px; }
+.gen-foreign ul { margin: 0 0 8px; padding-left: 28px; font-size: 13px; max-height: 7.5em; overflow-y: auto; }
 /* Pictures (Add LoRA with pictures, varv 5): a grid of cards that rolls (John's LoRAs, which grow), the chosen one beside it. */
 .kajiba-dialog.gen-pics { width: min(1180px, 94vw); }
 .gen-pics-top { display: flex; align-items: flex-end; gap: 12px; margin-bottom: 10px; }

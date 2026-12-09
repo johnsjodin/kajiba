@@ -189,6 +189,15 @@
     prompt: 'Prompt', negative: 'Negative', model: 'Model', text_encoders: 'Text encoders', vae: 'VAE', width: 'Width', height: 'Height',
     batch: 'Batch', sampler: 'Sampler', scheduler: 'Scheduler', steps: 'Steps', cfg: 'CFG', seed: 'Seed', denoise: 'Denoise',
   };
+  // A node of a loaded workflow that does more than ComfyUI's own picture making (main/workflow.js foreign), as Load workflow and
+  // tools/workflow.js name it: its title, its type when the title is another, and why it is named.
+  function foreignLine(n) {
+    const name = n.title === n.type ? n.type : n.title + ' (' + n.type + ')';
+    const why = [n.missing ? 'not in ComfyUI yet: a node pack\'s once it is installed' : n.pack ? 'from the node pack ' + n.pack : '',
+      n.online ? 'calls a service online' : '', n.output ? 'writes or sends something of its own' : ''].filter(Boolean);
+    return name + ', ' + why.join(', ');
+  }
+
   function loadRows(fields) {
     return Object.keys(LOAD_LABELS).filter((key) => fields[key] && fields[key].list.length).map((key) => {
       const f = fields[key];
@@ -198,7 +207,7 @@
     });
   }
 
-  const api = { loadRows, loraSorted, loraShown, stylesRenamed, styleGroups, NUMBERS, RATIOS, number, sizeFor, sideOf, ratioOf, negativeUsed, stem, fileName, blocked, hint, fileRows, IN_CHECKPOINT, gone, request, progress, resultLine, groups };
+  const api = { loadRows, foreignLine, loraSorted, loraShown, stylesRenamed, styleGroups, NUMBERS, RATIOS, number, sizeFor, sideOf, ratioOf, negativeUsed, stem, fileName, blocked, hint, fileRows, IN_CHECKPOINT, gone, request, progress, resultLine, groups };
   root.BloomGenForm = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

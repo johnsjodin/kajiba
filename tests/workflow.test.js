@@ -150,6 +150,37 @@ test('a "builtin" that is not an output of the graph is refused', () => {
   assert.throws(() => Workflow.read(JSON.stringify({ ...base, controls: { steps: { node: '2', input: 'vae_name', builtin: ['2', 0] } } }), 'x.json'), /steps cannot be in the checkpoint/);
 });
 
+// codecheck 2026-12-09 (security 1): Load workflow saved and ran every node of a graph, also those Bloom never showed.
+test('the nodes that do more than ComfyUI\'s own picture making: from a pack, writing their own output, or not there yet', () => {
+  const info = {
+    KSampler: { python_module: 'nodes', output_node: false },
+    SaveImage: { python_module: 'nodes', output_node: true },
+    SaveLatent: { python_module: 'nodes', output_node: true },
+    KSamplerAdvanced: { python_module: 'comfy_extras.nodes_custom_sampler' },
+    UnetLoaderGGUF: { python_module: 'custom_nodes.ComfyUI-GGUF', output_node: false },
+    'Text Save': { python_module: 'custom_nodes.was-node-suite-comfyui.nodes', output_node: true },
+    OpenAIDalle3: { python_module: 'comfy_api_nodes.nodes_openai', output_node: false },
+  };
+  const graph = {
+    1: { class_type: 'KSampler', inputs: {} }, 2: { class_type: 'SaveImage', inputs: {} }, 3: { class_type: 'SaveLatent', inputs: {}, _meta: { title: 'Keep the latent' } },
+    4: { class_type: 'KSamplerAdvanced', inputs: {} }, 5: { class_type: 'UnetLoaderGGUF', inputs: {} }, 6: { class_type: 'Text Save', inputs: {} },
+    7: { class_type: 'RunPython', inputs: {} }, 8: { class_type: 'OpenAIDalle3', inputs: {} },
+  };
+  assert.deepEqual(Workflow.foreign(info, graph, ['2']), [
+    { id: '3', type: 'SaveLatent', title: 'Keep the latent', pack: '', output: true, online: false, missing: false },
+    { id: '5', type: 'UnetLoaderGGUF', title: 'UnetLoaderGGUF', pack: 'ComfyUI-GGUF', output: false, online: false, missing: false },
+    { id: '6', type: 'Text Save', title: 'Text Save', pack: 'was-node-suite-comfyui', output: true, online: false, missing: false },
+    { id: '7', type: 'RunPython', title: 'RunPython', pack: '', output: false, online: false, missing: true },
+    { id: '8', type: 'OpenAIDalle3', title: 'OpenAIDalle3', pack: '', output: false, online: true, missing: false },
+  ]);
+  // Bloom's own workflows: ComfyUI's nodes only, but for Klein's GGUF loader.
+  for (const f of fs.readdirSync(DIR).filter((n) => n.endsWith('.json'))) {
+    const w = Workflow.read(fs.readFileSync(path.join(DIR, f), 'utf8'), f);
+    const all = Object.fromEntries(Object.values(w.graph).map((n) => [n.class_type, { python_module: n.class_type === 'UnetLoaderGGUF' ? 'custom_nodes.ComfyUI-GGUF' : 'nodes' }]));
+    assert.deepEqual(Workflow.foreign(all, w.graph, w.outputs).map((n) => n.type), f === 'klein-t2i.json' ? ['UnetLoaderGGUF'] : [], f);
+  }
+});
+
 test('a new seed for -1 is a whole number below 2^32', () => {
   assert.equal(Workflow.newSeed(() => 0.5), 2 ** 31);
   assert.equal(Workflow.newSeed(() => 0), 0);
