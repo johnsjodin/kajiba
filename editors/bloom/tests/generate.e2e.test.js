@@ -434,6 +434,8 @@ test('Ctrl+Z in a pop-up does not undo the prompt behind it, and a long style\'s
   fs.mkdirSync(loras);
   fs.writeFileSync(path.join(loras, 'Detailer-KREA2.safetensors'), 'x');
   fs.writeFileSync(path.join(loras, 'Detailer-KREA2.json'), JSON.stringify({ 'sd version': 'krea', 'activation text': 'short, ' + 'w'.repeat(80) + ', ' + Array.from({ length: 30 }, (_, i) => 'word' + i).join(', ') }));
+  fs.writeFileSync(path.join(loras, 'WarmLightSlider-KREA2_v1.safetensors'), 'x');
+  fs.writeFileSync(path.join(loras, 'WarmLightSlider-KREA2_v1.json'), JSON.stringify({ civitai_lookup: { base_model: 'Illustrious' } }));
   const { page, errors } = await open(t, '--loras ' + loras, forge);
   await page.click('#gen-prompt');
   await page.keyboard.type('a fox');
@@ -483,6 +485,15 @@ test('Ctrl+Z in a pop-up does not undo the prompt behind it, and a long style\'s
     return { wide: el.scrollWidth - el.clientWidth, high: el.scrollHeight - el.clientHeight, add: inside('gen-pics-add'), civitai: inside('gen-pics-civitai') };
   });
   assert.deepEqual(fit, { wide: 0, high: 0, add: true, civitai: true });
+  // Another family's card is dimmed by colour, never by opacity on its text (it was 3.50:1).
+  await page.check('#gen-pics-all');
+  await page.waitForSelector('.gen-pic.other');
+  const dim = await page.$eval('.gen-pic.other .gen-pic-name', (el) => {
+    let o = 1;
+    for (let e = el; e; e = e.parentElement) o *= Number(getComputedStyle(e).opacity);
+    return o;
+  });
+  assert.equal(dim, 1);
   await page.keyboard.press('Escape');
   assert.deepEqual(errors, []);
 });

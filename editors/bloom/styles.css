@@ -297,7 +297,9 @@ body[data-mode="generate"] #view, body[data-mode="generate"] #drop-hint, body[da
 .gen-pic img, .gen-pic .gen-pic-none { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; background: var(--field); display: block; }
 .gen-pic .gen-pic-name { padding: 0 6px; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gen-pic .gen-pic-base { padding: 0 6px; font-size: 12px; color: var(--muted); }
-.gen-pic.other { opacity: 0.55; }
+/* Another family is dimmed as in the LoRA list: the name in the muted colour, the picture faded; text never by opacity (3.50:1). */
+.gen-pic.other img, .gen-pic.other .gen-pic-none { opacity: 0.55; }
+.gen-pic.other .gen-pic-name { color: var(--muted); }
 .gen-pic[aria-selected="true"] { box-shadow: 0 0 0 2px var(--accent); }
 .gen-pics-detail { display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; overflow: hidden; }
 .gen-pics-detail img { width: 100%; max-height: 220px; object-fit: contain; background: var(--field); }
