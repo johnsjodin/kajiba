@@ -5,6 +5,8 @@
 //
 // The file: { name, family (main/families.js: krea2, illustrious ...), kind, source, graph, controls, loras, outputs }
 //   controls: { <key>: { node, input } } for the keys Bloom knows (KEYS); text_encoders is a list of them, one per loader's place.
+//     The VAE may have builtin: [node, slot], the checkpoint's own VAE output; its value "" is that one (the loader at node is
+//     taken out of the graph, and what took it takes the checkpoint's), a file's name a loader of its own (L12, design varv 7).
 //   loras: { model: [node, slot], clip: [node, slot] or null }: the outputs the LoRA chain starts from; null: no LoRAs.
 //   outputs: the ids of the nodes that give the pictures (SaveImage or PreviewImage).
 'use strict';
@@ -49,6 +51,10 @@ function read(text, from = 'the workflow') {
     if (!KEYS[key]) bad('it has a control Bloom does not know: ' + key);
     const fields = KEYS[key] === 'choices' ? f : [f];
     if (!Array.isArray(fields) || !fields.every((one) => field(one) && has(one))) bad('its control ' + key + ' points at no field in the graph');
+    if (f.builtin !== undefined) {
+      if (key !== 'vae') bad(key + ' cannot be in the checkpoint');
+      if (!isLink(f.builtin) || !w.graph[f.builtin[0]]) bad('vae: its place in the checkpoint is not a node\'s output');
+    }
   }
   if (w.loras) {
     if (!isLink(w.loras.model) || !w.graph[w.loras.model[0]]) bad('its LoRA place is not a node\'s output');
@@ -110,14 +116,35 @@ function build(workflow, job, lists = {}) {
       });
       continue;
     }
+    if (at.builtin && v === '') continue; // the checkpoint's own, below
     graph[at.node].inputs[at.input] = valueFor(key, v, lists[key] || null);
   }
+  for (const at of Object.values(workflow.controls)) if (at.builtin && graph[at.node].inputs[at.input] === '') useBuiltin(graph, at);
   chainLoras(graph, workflow.loras, (job && job.loras) || [], lists.loras || null);
   for (const id of workflow.outputs) {
     const node = graph[id];
     graph[id] = { class_type: 'PreviewImage', inputs: { images: node.inputs.images } };
   }
   return graph;
+}
+
+// The checkpoint's own file for a control with builtin: its loader out of the graph, and what took the loader takes the checkpoint's.
+function useBuiltin(graph, at) {
+  const from = String(at.node);
+  delete graph[from];
+  for (const node of Object.values(graph)) {
+    for (const [input, v] of Object.entries(node.inputs)) if (isLink(v) && String(v[0]) === from) node.inputs[input] = at.builtin.slice();
+  }
+}
+
+// What the checkpoint holds that has no loader of its own: the text encoders, when the model's loader gives them (a checkpoint)
+// and the workflow has no place for them, and a VAE with builtin. The page shows them as "In the checkpoint".
+const CHECKPOINTS = ['CheckpointLoaderSimple', 'CheckpointLoader'];
+function builtinOf(workflow) {
+  const c = workflow.controls, out = [];
+  if (c.model && !c.text_encoders && CHECKPOINTS.includes(workflow.graph[c.model.node].class_type)) out.push('text_encoders');
+  if (c.vae && c.vae.builtin) out.push('vae');
+  return out;
 }
 
 // A LoRA loader per row after the model's output (and the text encoder's, when the workflow has a place there), the rows in order;
@@ -155,7 +182,7 @@ function describe(workflow) {
   for (const [key, at] of Object.entries(workflow.controls)) {
     values[key] = Array.isArray(at) ? at.map((f) => workflow.graph[f.node].inputs[f.input]) : workflow.graph[at.node].inputs[at.input];
   }
-  return { name: workflow.name, family: workflow.family, label: Families.label(workflow.family), kind: workflow.kind, values, loras: !!workflow.loras };
+  return { name: workflow.name, family: workflow.family, label: Families.label(workflow.family), kind: workflow.kind, values, loras: !!workflow.loras, builtin: builtinOf(workflow) };
 }
 
 // The workflows in these folders, by name: the ones that come with Kajiba first, then the user's (Load workflow). A file that

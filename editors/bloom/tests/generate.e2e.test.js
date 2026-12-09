@@ -110,6 +110,47 @@ test('Generate makes pictures with the workflow and the boxes, shows them, names
   assert.deepEqual(errors, []);
 });
 
+// uicheck 2026-12-09, L12 (John: "Ja, som designen"; design varv 7): Illustrious showed only Model.
+test('an Illustrious checkpoint shows its text encoders and VAE as In the checkpoint, and another VAE can be picked', { skip }, async (t) => {
+  const Png = require('../../../main/png.js');
+  const { page, errors, projects } = await open(t);
+  await page.selectOption('#gen-workflow', 'Illustrious: text to image');
+  await page.waitForFunction(() => document.getElementById('gen-file-vae') && document.getElementById('gen-file-vae').options.length > 1);
+  const rows = await page.$$eval('#gen-files label', (ls) => ls.map((l) => {
+    const s = document.getElementById(l.htmlFor);
+    return [l.textContent, s.disabled, s.options[s.selectedIndex].textContent];
+  }));
+  assert.deepEqual(rows, [['Model', false, 'waiIllustriousSDXL_v170'], ['Text encoders', true, 'In the checkpoint'], ['VAE', false, 'In the checkpoint']]);
+  assert.deepEqual(await page.$$eval('#gen-file-vae option', (os) => os.map((o) => o.textContent)), ['In the checkpoint', 'qwen_image_vae', 'flux2-vae']);
+  assert.equal(await page.isHidden('#gen-files-missing'), true, 'the checkpoint\'s own is never missing');
+  assert.match(await page.getAttribute('#gen-file-te-in', 'title'), /in the checkpoint/);
+
+  const infotext = async (n) => {
+    await page.fill('#gen-prompt', 'a fox ' + n);
+    await page.click('#gen-run');
+    await page.waitForFunction((k) => document.getElementById('gen-run').textContent === 'Generate' && document.querySelectorAll('.gen-thumb').length === k, n, { timeout: 15000 });
+    assert.equal(await text(page, 'status'), '');
+    const day = path.join(projects, 'output', fs.readdirSync(path.join(projects, 'output'))[0]);
+    const file = fs.readdirSync(day).sort()[n - 1];
+    return Png.texts(fs.readFileSync(path.join(day, file))).parameters;
+  };
+  assert.doesNotMatch(await infotext(1), /VAE:/, 'the checkpoint\'s own VAE is not named');
+  await page.selectOption('#gen-file-vae', 'flux2-vae.safetensors');
+  assert.match(await infotext(2), /VAE: flux2-vae/);
+
+  // Kept for the workflow: Krea 2 and back keeps the VAE picked, and In the checkpoint comes back as such.
+  await page.selectOption('#gen-workflow', 'Krea 2 Turbo: text to image');
+  await page.waitForFunction(() => !document.getElementById('gen-file-te-in'));
+  await page.selectOption('#gen-workflow', 'Illustrious: text to image');
+  await page.waitForFunction(() => document.getElementById('gen-file-vae').value === 'flux2-vae.safetensors');
+  await page.selectOption('#gen-file-vae', '');
+  await page.selectOption('#gen-workflow', 'Krea 2 Turbo: text to image');
+  await page.selectOption('#gen-workflow', 'Illustrious: text to image');
+  await page.waitForFunction(() => document.getElementById('gen-file-vae').options.length > 1);
+  assert.equal(await page.inputValue('#gen-file-vae'), '');
+  assert.deepEqual(errors, []);
+});
+
 // uicheck 2026-12-09, L11 (John: "Ja, starta om"): after "ComfyUI stopped" the only way was to open Bloom again.
 test('ComfyUI that stopped starts again with Start again beside the word, and the boxes stay as they were', { skip }, async (t) => {
   const marker = path.join(os.tmpdir(), 'kajiba-die-once-' + process.pid + '-' + Date.now());

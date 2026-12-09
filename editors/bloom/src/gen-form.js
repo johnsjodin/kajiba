@@ -62,14 +62,20 @@
     : 'Write a prompt and press Generate (Ctrl+Enter). The pictures come here, and are saved in the output folder';
 
   // The rows of the Files part: one per loader place the workflow has. d: the workflow as main/workflow.js describe gives it.
+  // d.builtin: what the checkpoint holds (main/workflow.js): its text encoders are a row that is not picked (fixed), its VAE a row
+  // whose "" is the checkpoint's own (builtin). L12; design varv 7.
   function fileRows(d) {
-    const rows = [];
+    const rows = [], builtin = d.builtin || [];
     if ('model' in d.values) rows.push({ key: 'model', label: 'Model', value: d.values.model });
     const tes = d.values.text_encoders || [];
     tes.forEach((value, i) => rows.push({ key: 'text_encoders', slot: i, label: tes.length > 1 ? 'Text encoder ' + (i + 1) : 'Text encoder', value }));
-    if ('vae' in d.values) rows.push({ key: 'vae', label: 'VAE', value: d.values.vae });
+    if (!tes.length && builtin.includes('text_encoders')) rows.push({ key: 'text_encoders', label: 'Text encoders', value: '', fixed: true });
+    if ('vae' in d.values) rows.push({ key: 'vae', label: 'VAE', value: d.values.vae, builtin: builtin.includes('vae') });
     return rows;
   }
+  const IN_CHECKPOINT = 'In the checkpoint';
+  // Is the file `value` missing from ComfyUI's `list`? Not known before the list is there; the checkpoint's own ("") never is.
+  const gone = (list, value, builtin) => !!list && !(builtin && value === '') && !list.includes(value);
 
   // The job for the queue from what the form holds: { request } or { error, field } (the box: a value's key, 'count', or 'lora' with
   // the row's name in lora). form: { workflow, values: { key: text }, files:
@@ -182,7 +188,7 @@
     });
   }
 
-  const api = { loadRows, loraSorted, loraShown, stylesRenamed, styleGroups, NUMBERS, RATIOS, number, sizeFor, ratioOf, negativeUsed, stem, fileName, blocked, hint, fileRows, request, progress, resultLine, groups };
+  const api = { loadRows, loraSorted, loraShown, stylesRenamed, styleGroups, NUMBERS, RATIOS, number, sizeFor, ratioOf, negativeUsed, stem, fileName, blocked, hint, fileRows, IN_CHECKPOINT, gone, request, progress, resultLine, groups };
   root.BloomGenForm = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

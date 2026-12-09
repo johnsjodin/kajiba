@@ -79,8 +79,8 @@
           0
         ],
         "vae": [
-          "15",
-          2
+          "16",
+          0
         ]
       }
     },
@@ -88,6 +88,15 @@
       "class_type": "CheckpointLoaderSimple",
       "inputs": {
         "ckpt_name": "waiIllustriousSDXL_v170.safetensors"
+      }
+    },
+    "16": {
+      "class_type": "VAELoader",
+      "inputs": {
+        "vae_name": ""
+      },
+      "_meta": {
+        "title": "VAE (empty: the checkpoint's own)"
       }
     }
   },
@@ -135,6 +144,14 @@
     "model": {
       "node": "15",
       "input": "ckpt_name"
+    },
+    "vae": {
+      "node": "16",
+      "input": "vae_name",
+      "builtin": [
+        "15",
+        2
+      ]
     }
   },
   "loras": {

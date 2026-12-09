@@ -68,6 +68,15 @@ test('the files are one row per loader place, the text encoders numbered when th
   assert.deepEqual(Form.fileRows(KREA).map((r) => r.label), ['Model', 'Text encoder', 'VAE']);
   const two = { values: { model: 'm', text_encoders: ['a', 'b'] } };
   assert.deepEqual(Form.fileRows(two).map((r) => [r.label, r.slot]), [['Model', undefined], ['Text encoder 1', 0], ['Text encoder 2', 1]]);
+  // An SDXL or Illustrious checkpoint (L12; design, varv 7): its text encoders are a row that is not picked, its VAE may be.
+  const xl = Form.fileRows({ values: { model: 'w.safetensors', vae: '' }, builtin: ['text_encoders', 'vae'] });
+  assert.deepEqual(xl.map((r) => [r.label, !!r.fixed, !!r.builtin]), [['Model', false, false], ['Text encoders', true, false], ['VAE', false, true]]);
+  assert.equal(Form.IN_CHECKPOINT, 'In the checkpoint');
+  // A missing file: a VAE that is the checkpoint's is never missing.
+  assert.equal(Form.gone(['a'], 'b', false), true);
+  assert.equal(Form.gone(['a'], '', true), false);
+  assert.equal(Form.gone(['a'], '', false), true);
+  assert.equal(Form.gone(null, 'b', false), false, 'no list yet: not known');
 });
 
 test('the progress line, the header line, names and groups', () => {

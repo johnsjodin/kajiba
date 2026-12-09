@@ -117,6 +117,38 @@ test('a page is told each control with the workflow\'s own value; a folder\'s ba
   assert.match(broken[0], /bad\.json is not JSON/);
 });
 
+// uicheck 2026-12-09, L12 (John: "Ja, som designen"; design, varv 7): an SDXL or Illustrious checkpoint holds its text encoders and its
+// VAE. The VAE is the checkpoint's until another is picked; the text encoders are the checkpoint's, and not picked.
+test('the VAE is the checkpoint\'s for "", or a VAE file in a loader of its own', () => {
+  for (const f of ['illustrious-t2i.json', 'sdxl-t2i.json']) {
+    const w = Workflow.read(fs.readFileSync(path.join(DIR, f), 'utf8'), f);
+    const d = Workflow.describe(w);
+    assert.equal(d.values.vae, '', f + ': the checkpoint\'s at first');
+    assert.deepEqual(d.builtin, ['text_encoders', 'vae'], f);
+    const own = Workflow.build(w, { values: { vae: 'flux2-vae.safetensors' } }, { vae: ['flux2-vae.safetensors'] });
+    const at = w.controls.vae.node;
+    assert.equal(own[at].class_type, 'VAELoader');
+    assert.equal(own[at].inputs.vae_name, 'flux2-vae.safetensors');
+    const decode = Object.values(own).find((n) => n.class_type === 'VAEDecode');
+    assert.deepEqual(decode.inputs.vae, [at, 0], f + ': decoded with the file picked');
+    for (const values of [{ vae: '' }, {}]) {
+      const g = Workflow.build(w, { values }, { vae: ['flux2-vae.safetensors'] });
+      assert.equal(g[at], undefined, f + ': no loader for the checkpoint\'s own');
+      assert.deepEqual(Object.values(g).find((n) => n.class_type === 'VAEDecode').inputs.vae, w.controls.vae.builtin, f);
+      assert.deepEqual(Workflow.missing({ VAELoader: { input: { required: { vae_name: [['flux2-vae.safetensors']] } } } }, g).values, [], f + ': nothing missing');
+    }
+    assert.throws(() => Workflow.build(w, { values: { vae: 'gone.safetensors' } }, { vae: ['flux2-vae.safetensors'] }), /no vae called gone/);
+  }
+  assert.deepEqual(Workflow.describe(krea()).builtin, [], 'Krea 2 has its files in loaders of their own');
+});
+
+test('a "builtin" that is not an output of the graph is refused', () => {
+  const graph = { 1: { class_type: 'PreviewImage', inputs: {} }, 2: { class_type: 'VAELoader', inputs: { vae_name: '' } } };
+  const base = { name: 'x', kind: 'generate', graph, outputs: ['1'] };
+  assert.throws(() => Workflow.read(JSON.stringify({ ...base, controls: { vae: { node: '2', input: 'vae_name', builtin: ['9', 2] } } }), 'x.json'), /vae: its place in the checkpoint is not a node's output/);
+  assert.throws(() => Workflow.read(JSON.stringify({ ...base, controls: { steps: { node: '2', input: 'vae_name', builtin: ['2', 0] } } }), 'x.json'), /steps cannot be in the checkpoint/);
+});
+
 test('a new seed for -1 is a whole number below 2^32', () => {
   assert.equal(Workflow.newSeed(() => 0.5), 2 ** 31);
   assert.equal(Workflow.newSeed(() => 0), 0);

@@ -100,6 +100,7 @@
     select.textContent = '';
     const all = names && names.length ? names.slice() : [];
     if (value && !all.includes(value)) all.unshift(value);
+    if (select.dataset.builtin) select.append(new Option(Form.IN_CHECKPOINT, '')); // the checkpoint's own VAE (L12), first
     for (const name of all) {
       const o = document.createElement('option');
       o.value = name;
@@ -385,18 +386,26 @@
   function buildFiles(values) {
     const box = $('gen-files');
     box.textContent = '';
-    for (const row of Form.fileRows({ values: { ...current.values, ...pick(values, ['model', 'vae', 'text_encoders']) } })) {
+    for (const row of Form.fileRows({ values: { ...current.values, ...pick(values, ['model', 'vae', 'text_encoders']) }, builtin: current.builtin })) {
       const label = document.createElement('label');
-      const id = row.key === 'text_encoders' ? 'gen-file-te-' + row.slot : 'gen-file-' + row.key;
+      const id = row.fixed ? 'gen-file-te-in' : row.key === 'text_encoders' ? 'gen-file-te-' + row.slot : 'gen-file-' + row.key;
+      const title = row.fixed ? IN_TITLES.text_encoders : row.builtin ? FILE_TITLES.vae + '. ' + IN_TITLES.vae : FILE_TITLES[row.key];
       label.htmlFor = id;
       label.textContent = row.label;
-      label.title = FILE_TITLES[row.key];
+      label.title = title;
       const select = document.createElement('select');
       select.id = id;
-      select.title = FILE_TITLES[row.key];
-      select.dataset.key = row.key;
-      if (row.slot !== undefined) select.dataset.slot = String(row.slot);
-      fillSelect(select, null, row.value);
+      select.title = title;
+      if (row.fixed) {
+        // The checkpoint's own text encoders: shown, not picked, and not part of the form (no data-key).
+        select.disabled = true;
+        select.append(new Option(Form.IN_CHECKPOINT, ''));
+      } else {
+        select.dataset.key = row.key;
+        if (row.slot !== undefined) select.dataset.slot = String(row.slot);
+        if (row.builtin) select.dataset.builtin = '1';
+        fillSelect(select, null, row.value);
+      }
       box.append(label, select);
     }
   }
@@ -405,6 +414,11 @@
     text_encoders: 'The text encoder: it reads the prompt for the model. Each family needs its own',
     vae: 'The VAE: it turns the model\'s result into pixels. Each family needs its own',
   };
+  const IN_TITLES = {
+    text_encoders: 'The text encoders are in the checkpoint: the model\'s file has them, so there is nothing to pick',
+    vae: 'In the checkpoint is the one the model\'s file has; pick another to use it instead',
+  };
+  const fileSelects = () => $('gen-files').querySelectorAll('select[data-key]');
   const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
 
   async function loadLists() {
@@ -423,9 +437,7 @@
     if (!current || current.name !== name) return;
     fillSelect($('gen-sampler'), lists.sampler, $('gen-sampler').value);
     fillSelect($('gen-scheduler'), lists.scheduler, $('gen-scheduler').value);
-    for (const select of $('gen-files').querySelectorAll('select')) {
-      fillSelect(select, lists[select.dataset.key], select.value, true);
-    }
+    for (const select of fileSelects()) fillSelect(select, lists[select.dataset.key], select.value, true);
     for (const li of $('gen-loras').children) renderLoraName(li.querySelector('.gen-lora-name'));
     renderMissing();
     // Generate pressed while ComfyUI started runs now, with its lists in the boxes; a missing file stops it, and is said.
@@ -442,8 +454,8 @@
   function renderMissing() {
     const files = [], loras = [];
     if (lists) {
-      for (const select of $('gen-files').querySelectorAll('select')) {
-        const gone = !!lists[select.dataset.key] && !lists[select.dataset.key].includes(select.value);
+      for (const select of fileSelects()) {
+        const gone = Form.gone(lists[select.dataset.key], select.value, !!select.dataset.builtin);
         select.classList.toggle('missing', gone);
         if (gone) files.push(Form.stem(select.value));
       }
@@ -950,7 +962,7 @@
 
   function readForm() {
     const files = {};
-    for (const select of $('gen-files').querySelectorAll('select')) {
+    for (const select of fileSelects()) {
       if (select.dataset.key === 'text_encoders') (files.text_encoders = files.text_encoders || [])[Number(select.dataset.slot)] = select.value;
       else files[select.dataset.key] = select.value;
     }
