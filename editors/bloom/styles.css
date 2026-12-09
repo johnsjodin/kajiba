@@ -285,6 +285,16 @@ body[data-mode="generate"] #view, body[data-mode="generate"] #drop-hint, body[da
 .gen-load-cell select { width: 100%; min-width: 0; }
 .gen-load-cell label.check, .gen-load label.check { display: flex; align-items: center; gap: 8px; }
 .gen-load .gen-missing { margin-bottom: 12px; }
+/* PNG Info's box: each part of the picture's settings beside what it becomes; it rolls when a picture has very many. */
+.kajiba-dialog.gen-png { width: min(860px, 92vw); }
+.gen-png-table { width: 100%; border-collapse: collapse; table-layout: fixed; display: block; max-height: 56vh; overflow-y: auto; }
+.gen-png-table thead, .gen-png-table tbody { display: table; width: 100%; table-layout: fixed; }
+.gen-png-table th { text-align: left; color: var(--muted); font-weight: 400; font-size: 13px; padding: 0 8px 4px 0; }
+.gen-png-table th:first-child, .gen-png-table td:first-child { width: 28px; }
+.gen-png-table td { padding: 4px 8px 4px 0; vertical-align: top; border-top: 1px solid var(--seam); overflow-wrap: anywhere; }
+.gen-png-table td:last-child, .gen-png-table th:last-child { width: 38%; }
+.gen-png-table td.muted { color: var(--muted); }
+.gen-png-value { white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .gen-files { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 4px 6px; align-items: center; }
 .gen-files label { display: contents; color: var(--muted); font-size: 12px; }
 .gen-files select { width: 100%; min-width: 0; font-size: 13px; }

@@ -497,6 +497,7 @@
     <div class="gen-top">
       <div class="gen-workflow-row">
         <label class="wide" title="The ComfyUI workflow Bloom runs. Each model family has its own, made from ComfyUI's template for it">Workflow <select id="gen-workflow" title="The ComfyUI workflow Bloom runs. Each model family has its own, made from ComfyUI's template for it"></select></label>
+        <button id="gen-png-info" class="ic-only ic-info" title="PNG Info: read the settings of a picture from Forge, ComfyUI or Bloom, and use them here. Dropping a picture on Generate does the same">PNG Info</button>
         <button id="gen-workflow-load" class="ic-only ic-folder-open" title="Load workflow: make a workflow of your own from a ComfyUI workflow file (.json, or a .png from ComfyUI), and choose which of its fields Bloom shows">Load workflow</button>
       </div>
       <div id="gen-files" class="gen-files"></div>
@@ -576,6 +577,22 @@
   </div>
 </dialog>
 
+<dialog id="gen-png" class="kajiba-dialog gen-png" aria-labelledby="gen-png-title">
+  <h2 id="gen-png-title">PNG Info</h2>
+  <p id="gen-png-name" class="kajiba-dialog-label"></p>
+  <table class="gen-png-table">
+    <thead><tr><th></th><th>In the picture</th><th>In Bloom</th></tr></thead>
+    <tbody id="gen-png-rows"></tbody>
+  </table>
+  <p id="gen-png-status" class="kajiba-dialog-status" role="status"></p>
+  <div class="kajiba-dialog-buttons">
+    <button id="gen-png-image" title="Open the picture in Edit, without its settings">Just the image</button>
+    <button id="gen-png-cancel" title="Close, and take nothing">Cancel</button>
+    <button id="gen-png-prompt" title="Take only the prompt, the negative, the styles and the LoRAs, into the workflow chosen now">Prompt only</button>
+    <button id="gen-png-use" class="primary" title="Take the ticked settings, in the workflow shown">Use settings</button>
+  </div>
+</dialog>
+
 <footer id="status" role="status">Ready</footer>
 
 <script src="../../shared/keys.js"></script>
@@ -601,6 +618,7 @@
 <script src="src/app.js"></script>
 <script src="src/engine.js"></script>
 <script src="src/prompt.js"></script>
+<script src="src/png-info.js"></script>
 <script src="src/gen-form.js"></script>
 <script src="src/gen-menus.js"></script>
 <script src="src/generate.js"></script>

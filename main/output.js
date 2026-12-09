@@ -28,13 +28,8 @@ function nextNumber(names) {
 
 const fileName = (number, seed) => String(number).padStart(5, '0') + '-' + seed + '.png';
 
-// ComfyUI's names for samplers and schedulers as Forge writes them, so that Forge reads them back.
-const SAMPLERS = {
-  euler: 'Euler', euler_ancestral: 'Euler a', heun: 'Heun', dpm_2: 'DPM2', dpm_2_ancestral: 'DPM2 a', lms: 'LMS', dpm_fast: 'DPM fast',
-  dpm_adaptive: 'DPM adaptive', dpmpp_2s_ancestral: 'DPM++ 2S a', dpmpp_sde: 'DPM++ SDE', dpmpp_2m: 'DPM++ 2M', dpmpp_2m_sde: 'DPM++ 2M SDE',
-  dpmpp_3m_sde: 'DPM++ 3M SDE', ddim: 'DDIM', uni_pc: 'UniPC', lcm: 'LCM', restart: 'Restart',
-};
-const SCHEDULERS = { simple: 'Simple', normal: 'Normal', karras: 'Karras', exponential: 'Exponential', sgm_uniform: 'SGM Uniform', ddim_uniform: 'DDIM', beta: 'Beta' };
+// ComfyUI's names for samplers and schedulers as Forge writes them, so that Forge reads them back (and Bloom's PNG Info).
+const { SAMPLERS, SCHEDULERS } = require('../editors/bloom/src/png-info.js');
 
 const stem = (file) => String(file || '').replace(/\.(safetensors|gguf|ckpt|pt|pth|bin)$/i, '').replace(/^.*[\\/]/, '');
 const weight = (w) => String(Math.round(Number(w) * 10000) / 10000);

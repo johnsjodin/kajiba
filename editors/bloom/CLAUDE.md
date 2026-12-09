@@ -53,12 +53,15 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   `src/prompt.js` (`BloomPrompt`) är promptreglerna: styles, LoRA-taggar och triggerord, wildcards och varianter med körningens
   seed, embeddings och Take from prompt (som Johns LoRA Picker). Huvudprocessen kräver samma fil (`main/runner.js`), så reglerna
   finns på ett ställe. `src/gen-menus.js` är de två popup-fönstren (LoRA-listan och Styles), ett i taget, Escape och klick utanför
-  stänger.
+  stänger. `src/png-info.js` (`BloomPngInfo`) läser Forges infotext som Forge (`parse_generation_parameters`) och säger vad varje del
+  blir i Bloom; en bild Bloom gjort bär sitt jobb (texten `kajiba`) och ger tillbaka mall, styles och LoRA-rader exakt. Forges namn på
+  samplers finns bara där (`main/output.js` tar dem). Load workflow och PNG Info är `<dialog>` i `index.html`; medan en är öppen gör
+  Generates tangenter ingenting.
 - **Laddordningen** (`index.html`, och `boot` i `tests/fake-dom.js` i samma ordning):
   `../../shared/keys.js`, `../../shared/session.js` och `../../shared/prints.js` (fingeravtryck,
   `KajibaPrints`) före `../../shared/project-ui.js`, `values.js` före `layers.js` och `batch.js` (de
   tar `Values` när de laddas), `filters.js` och `matte.js` före `work.js`, `project.js` efter
-  `batch.js`, `keys.js` före `app.js`; efter `app.js` `engine.js`, `prompt.js`, `gen-form.js`, `gen-menus.js`, `generate.js` (bara i sidan). Färgerna kommer ur `shared/theme.css`, hjälpsidans stil ur
+  `batch.js`, `keys.js` före `app.js`; efter `app.js` `engine.js`, `prompt.js`, `png-info.js`, `gen-form.js`, `gen-menus.js`, `generate.js` (bara i sidan). Färgerna kommer ur `shared/theme.css`, hjälpsidans stil ur
   `shared/help.css`.
 
 ## Hur det hänger ihop

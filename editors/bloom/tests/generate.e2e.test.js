@@ -219,3 +219,62 @@ test('Load workflow makes a ComfyUI workflow one of Bloom\'s: the guess shown, w
   assert.equal(fs.readdirSync(path.join(userData, 'workflows')).length, 1);
   assert.deepEqual(errors, []);
 });
+
+test('PNG Info takes a Forge picture\'s settings into the boxes, its LoRA tag as a row; a picture Bloom made gives back its own', { skip }, async (t) => {
+  const { answerDialogs, dialogsAsked, dialogAfter } = require('../../../tests/helpers/app.js');
+  const { tinyPng } = require('../../../tests/helpers/tiny-png.js');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-gen-png-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const loras = path.join(root, 'loras');
+  fs.mkdirSync(loras);
+  fs.writeFileSync(path.join(loras, 'Detailer-KREA2.safetensors'), 'x');
+  const { app, page, errors, projects } = await open(t, '--loras ' + loras);
+  const forge = path.join(root, '00035-3495800397.png');
+  fs.writeFileSync(forge, tinyPng({ parameters: 'a fox <lora:Detailer-KREA2:0.7>\nNegative prompt: blurry\n'
+    + 'Steps: 6, Sampler: Euler a, Schedule type: Karras, CFG scale: 1, Seed: 42, Size: 832x1216, Model: Krea2_Turbo_convrot_int8mixed, Spectrum: on, Version: f2.0.1' }));
+  const ask = async (file) => {
+    await answerDialogs(app, { paths: [file] });
+    const before = await dialogsAsked(app);
+    await page.click('#gen-png-info');
+    await dialogAfter(app, before);
+    await page.waitForFunction(() => document.getElementById('gen-png').open);
+    return page.$$eval('#gen-png-rows tr', (trs) => Object.fromEntries(trs.map((tr) => [tr.children[1].querySelector('b').textContent, tr.children[2].textContent])));
+  };
+
+  const rows = await ask(forge);
+  assert.equal(rows.Sampler, 'Sampler euler_ancestral');
+  assert.equal(rows.Model, 'Model Krea2_Turbo_convrot_int8mixed');
+  assert.equal(rows['Negative prompt'], 'Not in this workflow', 'Krea 2 has no negative');
+  assert.match(rows.Seed, /will not be the same/);
+  assert.equal(rows.Spectrum, 'Not in Bloom');
+  await page.click('#gen-png-use');
+  await page.waitForFunction(() => !document.getElementById('gen-png').open);
+  assert.deepEqual(await page.evaluate(() => ['gen-prompt', 'gen-steps', 'gen-seed', 'gen-w', 'gen-h', 'gen-sampler', 'gen-scheduler', 'gen-file-model'].map((id) => document.getElementById(id).value)),
+    ['a fox', '6', '42', '832', '1216', 'euler_ancestral', 'karras', 'Krea2_Turbo_convrot_int8mixed.safetensors']);
+  assert.equal(await page.textContent('#gen-loras li .gen-lora-name'), 'Detailer-KREA2');
+  assert.equal(await page.inputValue('#gen-loras li input[inputmode="decimal"]'), '0.7');
+
+  // A picture Bloom made: its prompt and LoRA row come back after the boxes were changed.
+  await page.fill('#gen-steps', '3');
+  await page.click('#gen-run');
+  await page.waitForFunction(() => document.querySelectorAll('.gen-thumb').length === 1, null, { timeout: 15000 });
+  const day = fs.readdirSync(path.join(projects, 'output'))[0];
+  const made = path.join(projects, 'output', day, fs.readdirSync(path.join(projects, 'output', day))[0]);
+  await page.fill('#gen-prompt', 'something else');
+  await page.fill('#gen-seed', '-1');
+  await page.click('#gen-loras li .ic-x').catch(() => {});
+  const own = await ask(made);
+  assert.equal(own.Seed, 'Seed', 'Bloom\'s own seed makes the same picture');
+  assert.equal(own.Workflow, 'Workflow Krea 2 Turbo: text to image');
+  await page.click('#gen-png-prompt');
+  await page.waitForFunction(() => !document.getElementById('gen-png').open);
+  assert.equal(await page.inputValue('#gen-prompt'), 'a fox');
+  assert.equal(await page.inputValue('#gen-seed'), '-1', 'Prompt only leaves the seed');
+  assert.equal(await page.textContent('#gen-loras li .gen-lora-name'), 'Detailer-KREA2');
+
+  // Just the image opens it in Edit.
+  await ask(forge);
+  await page.click('#gen-png-image');
+  await page.waitForFunction(() => document.body.dataset.mode === 'edit' && window.ImageEditor.state.doc);
+  assert.deepEqual(errors, []);
+});

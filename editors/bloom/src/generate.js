@@ -7,8 +7,8 @@
   'use strict';
   const $ = (id) => document.getElementById(id);
   const comfy = window.kajiba && window.kajiba.comfy;
-  const Form = window.BloomGenForm, Prompt = window.BloomPrompt, Menus = window.BloomGenMenus;
-  if (!$('gen-panel') || !comfy || !Form || !Prompt || !Menus) return;
+  const Form = window.BloomGenForm, Prompt = window.BloomPrompt, Menus = window.BloomGenMenus, Info = window.BloomPngInfo;
+  if (!$('gen-panel') || !comfy || !Form || !Prompt || !Menus || !Info) return;
 
   const STORE = 'bloom-generate'; // what the form held, per workflow, so that it is there the next time
   const MODE = 'bloom-mode';
@@ -258,6 +258,112 @@
   $('gen-load-save').addEventListener('click', saveDraft);
   $('gen-load-cancel').addEventListener('click', () => loadBox.close());
   $('gen-load-name').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); saveDraft(); } });
+
+  // --- PNG Info: a picture's settings, part by part, into Bloom (src/png-info.js) ------------------------------------------------
+
+  const pngBox = $('gen-png');
+  let png = null; // { name, picture (a URL), plan, lists }
+  async function pngInfo(path, name, picture) {
+    try {
+      const texts = await comfy.pngInfo(path);
+      if (!texts.png) throw new Error('PNG Info reads PNG pictures, and ' + name + ' is not one');
+      // What ComfyUI offers for each workflow, so that a model finds its workflow (none until ComfyUI is ready).
+      const lists = {};
+      if (ready()) for (const w of workflows) lists[w.name] = await comfy.lists(w.name).catch(() => null);
+      remember();
+      const plan = Info.plan(texts, { current: current ? current.name : '', workflows, lists });
+      if (png) URL.revokeObjectURL(png.picture);
+      png = { name, picture, plan, lists };
+      $('gen-png-name').textContent = name + (plan.error ? '' : '. Workflow: ' + plan.target);
+      const body = $('gen-png-rows');
+      body.textContent = '';
+      for (const r of plan.rows || []) {
+        const tr = document.createElement('tr');
+        const tick = document.createElement('td');
+        if (r.set) {
+          const box = document.createElement('input');
+          box.type = 'checkbox';
+          box.checked = r.on;
+          box.title = 'Take this into Bloom';
+          box.setAttribute('aria-label', 'Take ' + r.part);
+          box.addEventListener('change', () => { r.on = box.checked; });
+          tick.append(box);
+        }
+        const part = document.createElement('td');
+        const b = document.createElement('b');
+        b.textContent = r.part;
+        const v = document.createElement('span');
+        v.className = 'gen-png-value';
+        v.textContent = r.value;
+        v.title = r.value;
+        part.append(b, ' ', v);
+        const becomes = document.createElement('td');
+        becomes.textContent = r.becomes;
+        becomes.classList.toggle('muted', !r.set);
+        tr.append(tick, part, becomes);
+        body.append(tr);
+      }
+      $('gen-png-status').textContent = plan.error || '';
+      $('gen-png-use').disabled = $('gen-png-prompt').disabled = !!plan.error;
+      pngBox.showModal();
+      (plan.error ? $('gen-png-image') : $('gen-png-use')).focus();
+    } catch (err) {
+      say(String(err.message), true);
+    }
+  }
+  $('gen-png-info').addEventListener('click', async () => {
+    let picked;
+    try {
+      picked = await window.kajiba.files.open({ title: 'PNG Info: a picture with its settings', filters: [{ name: 'PNG pictures', extensions: ['png'] }] });
+    } catch (err) {
+      return say(String(err.message), true);
+    }
+    const f = picked && picked[0];
+    if (f) pngInfo(f.path, f.name, URL.createObjectURL(new Blob([f.data], { type: 'image/png' })));
+  });
+  // A picture dropped on Generate is read the same way (Edit opens it instead: app.js).
+  window.addEventListener('drop', async (ev) => {
+    if (document.body.dataset.mode !== 'generate' || pngBox.open || loadBox.open) return;
+    const file = Array.from((ev.dataTransfer && ev.dataTransfer.files) || [])[0];
+    if (!file) return;
+    const path = await window.kajiba.files.dropped(file);
+    if (path) pngInfo(path, file.name, URL.createObjectURL(file));
+  });
+
+  // The ticked settings (or only the prompt's) into the workflow they go to, through what the form keeps for it; a Forge
+  // prompt's LoRA tags become rows as Take from prompt makes them.
+  async function usePng(only) {
+    const target = only || !png.plan.target ? (current && current.name) : png.plan.target;
+    const d = workflows.find((w) => w.name === target);
+    if (!d) return;
+    const got = Info.picked(png.plan.rows, only);
+    const base = valuesOf(d);
+    const values = { ...base.values, ...got.values };
+    let loras = got.loras || base.loras;
+    let note = '';
+    const known = png.lists[target] && png.lists[target].loras;
+    if ('prompt' in got.values && known && !got.loras) {
+      const entries = await comfy.loras(target).catch(() => []);
+      const taken = Prompt.takeFromPrompt(String(values.prompt), loras, (stem) => Prompt.fileFor(stem, known), (file) => (entries.find((e) => e.name === file) || {}).activation);
+      values.prompt = taken.prompt;
+      loras = taken.rows;
+      if (taken.missing.length) note = ' Not on this computer, left in the prompt: ' + taken.missing.join(', ') + '.';
+    }
+    stored.byWorkflow[target] = { values, loras, styles: got.styles || base.styles };
+    pngBox.close();
+    choose(target);
+    say('Took the settings of ' + png.name + '.' + note, !!note);
+  }
+  $('gen-png-use').addEventListener('click', () => usePng(false));
+  $('gen-png-prompt').addEventListener('click', () => usePng(true));
+  $('gen-png-cancel').addEventListener('click', () => pngBox.close());
+  $('gen-png-image').addEventListener('click', async () => {
+    const ed = window.ImageEditor, { picture, name } = png;
+    pngBox.close();
+    setMode('edit');
+    await new Promise((resolve) => requestAnimationFrame(() => resolve()));
+    await ed.openUrl(picture, name);
+  });
 
   // One row per loader place the workflow has (John, 2026-12-09: one list per place).
   function buildFiles(values) {
@@ -765,7 +871,7 @@
 
   // Ctrl+Enter generates and Escape stops, while Generate shows (src/keys.js; Edit's keys are app.js's).
   window.addEventListener('keydown', (ev) => {
-    if (document.body.dataset.mode !== 'generate' || loadBox.open) return;
+    if (document.body.dataset.mode !== 'generate' || loadBox.open || pngBox.open) return;
     const act = Keys.action(BLOOM_KEYS, ev);
     if (act === 'generate') {
       ev.preventDefault();

@@ -1,0 +1,148 @@
+// PNG Info in Bloom's Generate mode (Kajiba's docs/bloom-generate.md, varv 5): a picture's infotext, as Forge writes it (and
+// Bloom: main/output.js), read part by part, and what each part becomes in Bloom: a box, the workflow the model belongs to, or
+// "not in Bloom". Bloom's own pictures also carry the job they were made with (the text "kajiba"), which gives back the template,
+// the styles and the LoRA rows exactly. Pure: tests/png-info.test.js. main/output.js takes Forge's sampler names from here.
+(function (root) {
+  'use strict';
+
+  // ComfyUI's names for samplers and schedulers as Forge writes them.
+  const SAMPLERS = {
+    euler: 'Euler', euler_ancestral: 'Euler a', heun: 'Heun', dpm_2: 'DPM2', dpm_2_ancestral: 'DPM2 a', lms: 'LMS', dpm_fast: 'DPM fast',
+    dpm_adaptive: 'DPM adaptive', dpmpp_2s_ancestral: 'DPM++ 2S a', dpmpp_sde: 'DPM++ SDE', dpmpp_2m: 'DPM++ 2M', dpmpp_2m_sde: 'DPM++ 2M SDE',
+    dpmpp_3m_sde: 'DPM++ 3M SDE', ddim: 'DDIM', uni_pc: 'UniPC', lcm: 'LCM', restart: 'Restart',
+  };
+  const SCHEDULERS = { simple: 'Simple', normal: 'Normal', karras: 'Karras', exponential: 'Exponential', sgm_uniform: 'SGM Uniform', ddim_uniform: 'DDIM', beta: 'Beta' };
+  // ComfyUI's name for a name Forge wrote, or null.
+  const comfyName = (table, forge) => Object.keys(table).find((k) => table[k].toLowerCase() === String(forge).trim().toLowerCase()) || null;
+
+  const stem = (file) => String(file || '').replace(/^.*[\\/]/, '').replace(/\.(safetensors|gguf|ckpt|pt|pth|bin|sft)$/i, '');
+
+  // Forge's parse_generation_parameters: the prompt's lines, "Negative prompt:" and the lines after it, and the last line as
+  // "Name: value, ..." when it has three of them or more (a value with a comma is in JSON quotes).
+  const PARAM = /\s*(\w[\w \-/]+):\s*("(?:\\.|[^\\"])+"|[^,]*)(?:,|$)/g;
+  function parse(text) {
+    const lines = String(text || '').replace(/\r\n?/g, '\n').trim().split('\n');
+    const last = lines[lines.length - 1] || '';
+    const found = [...last.matchAll(PARAM)];
+    const params = [];
+    let body = lines;
+    if (found.length >= 3) {
+      body = lines.slice(0, -1);
+      for (const m of found) {
+        let v = m[2].trim();
+        if (v.startsWith('"') && v.endsWith('"')) {
+          try { v = JSON.parse(v); } catch { /* left as it is, as Forge does */ }
+        }
+        params.push([m[1].trim(), v]);
+      }
+    }
+    const prompt = [], negative = [];
+    let inNegative = false;
+    for (const line of body) {
+      if (!inNegative && line.startsWith('Negative prompt:')) {
+        inNegative = true;
+        negative.push(line.slice('Negative prompt:'.length).trim());
+      } else (inNegative ? negative : prompt).push(line);
+    }
+    return { prompt: prompt.join('\n').trim(), negative: negative.join('\n').trim(), params };
+  }
+
+  // What each part of a picture's texts becomes, and the workflow it goes to.
+  // texts: { parameters, kajiba } from the PNG. ctx: { current (a workflow's name), workflows: [{ name, values }] (described),
+  //   lists: { <workflow name>: { model, vae, sampler, scheduler: [names] } } for the workflows ComfyUI's lists are known for }.
+  // Returns { target, rows: [{ part, value, becomes, set (the values it gives, or null), on }], loras, styles } or { error }.
+  function plan(texts, ctx) {
+    const t = texts || {};
+    if (!t.parameters && !t.kajiba) return { error: 'This picture has no settings in it: no infotext from Forge, ComfyUI or Bloom' };
+    let own = null;
+    try { own = t.kajiba ? JSON.parse(t.kajiba) : null; } catch { own = null; }
+    const p = parse(t.parameters || '');
+    const get = (name) => (p.params.find(([n]) => n === name) || [])[1];
+    const lists = ctx.lists || {};
+    const hasModel = (name, model) => ((lists[name] || {}).model || []).some((f) => stem(f) === stem(model));
+    const named = (name) => ctx.workflows.find((w) => w.name === name);
+
+    // The workflow: the one Bloom made it with, else the current one when it has the model, else one that has.
+    const madeWith = (own && own.workflow) || get('Workflow');
+    let target = ctx.current, why = '';
+    if (madeWith && named(madeWith)) {
+      target = madeWith;
+      why = 'the workflow it was made with';
+    } else if (get('Model') && !hasModel(ctx.current, get('Model'))) {
+      const other = ctx.workflows.find((w) => hasModel(w.name, get('Model')));
+      if (other) {
+        target = other.name;
+        why = 'the workflow that has its model';
+      }
+    }
+    const wf = named(target) || { values: {} };
+    const has = (key) => Object.prototype.hasOwnProperty.call(wf.values || {}, key);
+    const list = (key) => (lists[target] || {})[key] || null;
+
+    const rows = [];
+    const row = (part, value, becomes, set) => rows.push({ part, value: String(value), becomes, set: set || null, on: !!set });
+    const notHere = (part, value) => row(part, value, 'Not in this workflow');
+
+    // The prompt: Bloom's own template (before styles, tags and wildcards), else Dynamic Prompts' Template, else the prompt.
+    const template = own && own.template ? own.template : null;
+    const prompt = template ? template.prompt : get('Template') !== undefined ? get('Template') : p.prompt;
+    const negative = template ? template.negative : get('Negative Template') !== undefined ? get('Negative Template') : p.negative;
+    const tags = /<lora:[^>]+>/i.test(prompt);
+    row('Prompt', prompt, 'Prompt' + (tags ? ', its LoRA tags as rows' : ''), { prompt });
+    if (negative) (has('negative') ? row('Negative prompt', negative, 'Negative', { negative }) : notHere('Negative prompt', negative));
+    const loras = template && Array.isArray(template.loras) ? template.loras : [];
+    const styles = own && Array.isArray(own.styles) ? own.styles.map(String) : [];
+    if (loras.length) row('LoRAs', loras.map((r) => stem(r.name) + ' ' + r.weight).join(', '), 'LoRA rows', { loras });
+    if (styles.length) row('Styles', styles.join(', '), 'Styles', { styles });
+
+    const number = (key, label, v) => (has(key) ? row(label, v, label === 'Seed' ? null : label, { [key]: Number(v) }) : notHere(label, v));
+    for (const [part, v] of p.params) {
+      if (part === 'Steps') number('steps', 'Steps', v);
+      else if (part === 'CFG scale') number('cfg', 'CFG', v);
+      else if (part === 'Batch size') number('batch', 'Batch', v);
+      else if (part === 'Seed') {
+        if (!has('seed')) notHere(part, v);
+        else row(part, v, own || /^Kajiba Bloom/.test(get('Version') || '') ? 'Seed' : 'Seed. The picture will not be the same: ComfyUI makes other noise than Forge for a seed', { seed: Number(v) });
+      } else if (part === 'Size') {
+        const m = /^(\d+)x(\d+)$/.exec(v);
+        if (m && has('width')) row(part, v, 'Width and Height', { width: Number(m[1]), height: Number(m[2]) });
+        else notHere(part, v);
+      } else if (part === 'Sampler' || part === 'Schedule type') {
+        const key = part === 'Sampler' ? 'sampler' : 'scheduler';
+        const name = comfyName(key === 'sampler' ? SAMPLERS : SCHEDULERS, v) || v;
+        if (!has(key)) notHere(part, v);
+        else if (list(key) && !list(key).includes(name)) row(part, v, 'Not in ComfyUI');
+        else row(part, v, (key === 'sampler' ? 'Sampler ' : 'Scheduler ') + name, { [key]: name });
+      } else if (part === 'Model' || part === 'VAE') {
+        const key = part === 'Model' ? 'model' : 'vae';
+        const file = (list(key) || []).find((f) => stem(f) === stem(v));
+        if (!has(key)) notHere(part, v);
+        else if (file) row(part, v, part + ' ' + stem(file) + (key === 'model' && why ? ', in ' + target + ' (' + why + ')' : ''), { [key]: file });
+        else row(part, v, list(key) ? 'Not on this computer' : 'Not known until ComfyUI is ready');
+      } else if (part === 'Workflow') row(part, v, why === 'the workflow it was made with' ? 'Workflow ' + target : 'Bloom has no workflow called ' + v);
+      else if (part === 'Template' || part === 'Negative Template') row(part, v, 'The ' + (part === 'Template' ? 'prompt' : 'negative') + ' above');
+      else row(part, v, 'Not in Bloom');
+    }
+    return { target, rows, loras, styles };
+  }
+
+  // The values the ticked rows give: { values, loras, styles }; `only` takes only the prompt's rows (Prompt only).
+  function picked(rows, only) {
+    const values = {};
+    let loras = null, styles = null;
+    for (const r of rows) {
+      if (!r.set || !r.on) continue;
+      if (only && !('prompt' in r.set || 'negative' in r.set || 'loras' in r.set || 'styles' in r.set)) continue;
+      for (const [k, v] of Object.entries(r.set)) {
+        if (k === 'loras') loras = v;
+        else if (k === 'styles') styles = v;
+        else values[k] = v;
+      }
+    }
+    return { values, loras, styles };
+  }
+
+  const api = { SAMPLERS, SCHEDULERS, comfyName, parse, plan, picked };
+  root.BloomPngInfo = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

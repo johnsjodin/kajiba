@@ -18,6 +18,7 @@ const Runner = require('./runner.js');
 const Library = require('./library.js');
 const Convert = require('./convert.js');
 const Guess = require('./guess.js');
+const Png = require('./png.js');
 const { isAppAddress } = require('./paths.js');
 
 const MAX_READ = 2 * 1024 * 1024 * 1024; // a file larger than this is not opened into a page
@@ -437,6 +438,13 @@ function register() {
   });
   // Saves the draft with the page's choices in workflows/ of the settings folder, never over a file, and under a name no workflow
   // has. Returns the name.
+  // PNG Info: the texts of a picture the page may read (opened or dropped): Forge's infotext and Bloom's own job. A picture that
+  // is not a PNG has none here (Forge's JPEG and WebP keep theirs in EXIF, which Bloom does not read).
+  handle('comfy:pngInfo', (win, file) => {
+    const bytes = Buffer.from(readFile(String(file)));
+    const t = Png.isPng(bytes) ? Png.texts(bytes) : {};
+    return { png: Png.isPng(bytes), parameters: t.parameters || '', kajiba: t.kajiba || '' };
+  });
   handle('comfy:saveWorkflow', (win, choices) => {
     const held = drafts.get(win.webContents.id);
     if (!held) throw new Error('No workflow is being loaded');
