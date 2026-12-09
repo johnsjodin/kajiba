@@ -1,0 +1,225 @@
+{
+  "name": "Flux.2 Klein: text to image",
+  "family": "klein",
+  "kind": "generate",
+  "source": {
+    "template": "image_flux2_klein_text_to_image (ComfyUI 0.44, comfyui_workflow_templates)",
+    "note": "The template's distilled chain (its second subgraph) as it is: Flux2Scheduler, CFG 1 and the negative zeroed. The model is a GGUF, so it is loaded with ComfyUI-GGUF's UnetLoaderGGUF. The files and steps are Forge's preset for Klein (config.json: forge_checkpoint_klein, forge_additional_modules_klein, klein_t2i_*); Forge's Beta scheduler is the template's Flux2Scheduler here."
+  },
+  "graph": {
+    "9": {
+      "class_type": "PreviewImage",
+      "inputs": {
+        "images": [
+          "65",
+          0
+        ]
+      }
+    },
+    "61": {
+      "class_type": "KSamplerSelect",
+      "inputs": {
+        "sampler_name": "euler"
+      }
+    },
+    "62": {
+      "class_type": "Flux2Scheduler",
+      "inputs": {
+        "steps": 4,
+        "width": [
+          "68",
+          0
+        ],
+        "height": [
+          "69",
+          0
+        ]
+      }
+    },
+    "63": {
+      "class_type": "CFGGuider",
+      "inputs": {
+        "cfg": 1,
+        "model": [
+          "70",
+          0
+        ],
+        "positive": [
+          "74",
+          0
+        ],
+        "negative": [
+          "76",
+          0
+        ]
+      }
+    },
+    "64": {
+      "class_type": "SamplerCustomAdvanced",
+      "inputs": {
+        "noise": [
+          "73",
+          0
+        ],
+        "guider": [
+          "63",
+          0
+        ],
+        "sampler": [
+          "61",
+          0
+        ],
+        "sigmas": [
+          "62",
+          0
+        ],
+        "latent_image": [
+          "66",
+          0
+        ]
+      }
+    },
+    "65": {
+      "class_type": "VAEDecode",
+      "inputs": {
+        "samples": [
+          "64",
+          0
+        ],
+        "vae": [
+          "72",
+          0
+        ]
+      }
+    },
+    "66": {
+      "class_type": "EmptyFlux2LatentImage",
+      "inputs": {
+        "width": [
+          "68",
+          0
+        ],
+        "height": [
+          "69",
+          0
+        ],
+        "batch_size": 1
+      }
+    },
+    "68": {
+      "class_type": "PrimitiveInt",
+      "inputs": {
+        "value": 1024
+      }
+    },
+    "69": {
+      "class_type": "PrimitiveInt",
+      "inputs": {
+        "value": 1024
+      }
+    },
+    "70": {
+      "class_type": "UnetLoaderGGUF",
+      "inputs": {
+        "unet_name": "flux-2-klein-9b-Q8_0.gguf"
+      }
+    },
+    "71": {
+      "class_type": "CLIPLoader",
+      "inputs": {
+        "clip_name": "qwen_3_8b_fp8mixed.safetensors",
+        "type": "flux2",
+        "device": "default"
+      }
+    },
+    "72": {
+      "class_type": "VAELoader",
+      "inputs": {
+        "vae_name": "flux2-vae.safetensors"
+      }
+    },
+    "73": {
+      "class_type": "RandomNoise",
+      "inputs": {
+        "noise_seed": 0
+      }
+    },
+    "74": {
+      "class_type": "CLIPTextEncode",
+      "inputs": {
+        "text": "",
+        "clip": [
+          "71",
+          0
+        ]
+      }
+    },
+    "76": {
+      "class_type": "ConditioningZeroOut",
+      "inputs": {
+        "conditioning": [
+          "74",
+          0
+        ]
+      }
+    }
+  },
+  "controls": {
+    "prompt": {
+      "node": "74",
+      "input": "text"
+    },
+    "seed": {
+      "node": "73",
+      "input": "noise_seed"
+    },
+    "steps": {
+      "node": "62",
+      "input": "steps"
+    },
+    "cfg": {
+      "node": "63",
+      "input": "cfg"
+    },
+    "sampler": {
+      "node": "61",
+      "input": "sampler_name"
+    },
+    "width": {
+      "node": "68",
+      "input": "value"
+    },
+    "height": {
+      "node": "69",
+      "input": "value"
+    },
+    "batch": {
+      "node": "66",
+      "input": "batch_size"
+    },
+    "model": {
+      "node": "70",
+      "input": "unet_name"
+    },
+    "text_encoders": [
+      {
+        "node": "71",
+        "input": "clip_name"
+      }
+    ],
+    "vae": {
+      "node": "72",
+      "input": "vae_name"
+    }
+  },
+  "loras": {
+    "model": [
+      "70",
+      0
+    ],
+    "clip": null
+  },
+  "outputs": [
+    "9"
+  ]
+}

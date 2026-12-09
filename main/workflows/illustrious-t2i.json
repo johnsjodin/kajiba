@@ -1,0 +1,153 @@
+{
+  "name": "Illustrious: text to image",
+  "family": "illustrious",
+  "kind": "generate",
+  "source": {
+    "template": "image_sdxl_simple (ComfyUI 0.44, comfyui_workflow_templates)",
+    "note": "The template's chain as it is, without its example negative. Sampling is Forge's preset for XL (config.json: xl_t2i_*: Euler a, its scheduler Automatic, which is Normal). The checkpoint is one of the Illustrious checkpoints in Forge's folder. A v-prediction checkpoint (vpred in its name) needs a ModelSamplingDiscrete node this workflow has not got."
+  },
+  "graph": {
+    "7": {
+      "class_type": "PreviewImage",
+      "inputs": {
+        "images": [
+          "14",
+          0
+        ]
+      }
+    },
+    "10": {
+      "class_type": "CLIPTextEncode",
+      "inputs": {
+        "text": "",
+        "clip": [
+          "15",
+          1
+        ]
+      }
+    },
+    "11": {
+      "class_type": "CLIPTextEncode",
+      "inputs": {
+        "text": "",
+        "clip": [
+          "15",
+          1
+        ]
+      }
+    },
+    "12": {
+      "class_type": "KSampler",
+      "inputs": {
+        "seed": 0,
+        "steps": 24,
+        "cfg": 4.5,
+        "sampler_name": "euler_ancestral",
+        "scheduler": "normal",
+        "denoise": 1,
+        "model": [
+          "15",
+          0
+        ],
+        "positive": [
+          "10",
+          0
+        ],
+        "negative": [
+          "11",
+          0
+        ],
+        "latent_image": [
+          "13",
+          0
+        ]
+      }
+    },
+    "13": {
+      "class_type": "EmptyLatentImage",
+      "inputs": {
+        "width": 1024,
+        "height": 1024,
+        "batch_size": 1
+      }
+    },
+    "14": {
+      "class_type": "VAEDecode",
+      "inputs": {
+        "samples": [
+          "12",
+          0
+        ],
+        "vae": [
+          "15",
+          2
+        ]
+      }
+    },
+    "15": {
+      "class_type": "CheckpointLoaderSimple",
+      "inputs": {
+        "ckpt_name": "waiIllustriousSDXL_v170.safetensors"
+      }
+    }
+  },
+  "controls": {
+    "prompt": {
+      "node": "10",
+      "input": "text"
+    },
+    "negative": {
+      "node": "11",
+      "input": "text"
+    },
+    "seed": {
+      "node": "12",
+      "input": "seed"
+    },
+    "steps": {
+      "node": "12",
+      "input": "steps"
+    },
+    "cfg": {
+      "node": "12",
+      "input": "cfg"
+    },
+    "sampler": {
+      "node": "12",
+      "input": "sampler_name"
+    },
+    "scheduler": {
+      "node": "12",
+      "input": "scheduler"
+    },
+    "width": {
+      "node": "13",
+      "input": "width"
+    },
+    "height": {
+      "node": "13",
+      "input": "height"
+    },
+    "batch": {
+      "node": "13",
+      "input": "batch_size"
+    },
+    "model": {
+      "node": "15",
+      "input": "ckpt_name"
+    }
+  },
+  "loras": {
+    "model": [
+      "15",
+      0
+    ],
+    "clip": [
+      "15",
+      1
+    ]
+  },
+  "outputs": [
+    "7"
+  ]
+}

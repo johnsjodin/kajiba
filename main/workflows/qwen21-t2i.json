@@ -1,0 +1,178 @@
+{
+  "name": "Qwen-Image 2.1: text to image",
+  "family": "qwen21",
+  "kind": "generate",
+  "source": {
+    "template": "image_qwen_image_2_1_t2i (ComfyUI 0.44, comfyui_workflow_templates)",
+    "note": "The template's chain as it is, with its files and sampling; its prompt enhancement (TextGenerate and its second text encoder) is taken out. Forge has no preset for Qwen-Image 2.1 (forge_checkpoint_qwen21 is not set)."
+  },
+  "graph": {
+    "451": {
+      "class_type": "UNETLoader",
+      "inputs": {
+        "unet_name": "qwen_image_2.1_int8_convrot.safetensors",
+        "weight_dtype": "default"
+      }
+    },
+    "452": {
+      "class_type": "TextEncodeQwenImage21",
+      "inputs": {
+        "prompt": "",
+        "negative_prompt": "",
+        "resolution": 1024,
+        "clip": [
+          "453",
+          0
+        ]
+      }
+    },
+    "453": {
+      "class_type": "CLIPLoader",
+      "inputs": {
+        "clip_name": "qwen3vl_8b_int8_convrot.safetensors",
+        "type": "qwen_image",
+        "device": "default"
+      }
+    },
+    "454": {
+      "class_type": "VAELoader",
+      "inputs": {
+        "vae_name": "qwen_image_2.1_vae_bf16.safetensors"
+      }
+    },
+    "456": {
+      "class_type": "EmptyLatentImage",
+      "inputs": {
+        "width": 1024,
+        "height": 1024,
+        "batch_size": 1
+      }
+    },
+    "457": {
+      "class_type": "VAEDecode",
+      "inputs": {
+        "samples": [
+          "458",
+          0
+        ],
+        "vae": [
+          "454",
+          0
+        ]
+      }
+    },
+    "458": {
+      "class_type": "KSampler",
+      "inputs": {
+        "seed": 0,
+        "steps": 25,
+        "cfg": 1,
+        "sampler_name": "euler",
+        "scheduler": "simple",
+        "denoise": 1,
+        "model": [
+          "480",
+          0
+        ],
+        "positive": [
+          "452",
+          0
+        ],
+        "negative": [
+          "452",
+          1
+        ],
+        "latent_image": [
+          "456",
+          0
+        ]
+      }
+    },
+    "461": {
+      "class_type": "PreviewImage",
+      "inputs": {
+        "images": [
+          "457",
+          0
+        ]
+      }
+    },
+    "480": {
+      "class_type": "QwenImage21Cache",
+      "inputs": {
+        "device": "auto",
+        "dtype": "default",
+        "model": [
+          "451",
+          0
+        ]
+      }
+    }
+  },
+  "controls": {
+    "prompt": {
+      "node": "452",
+      "input": "prompt"
+    },
+    "negative": {
+      "node": "452",
+      "input": "negative_prompt"
+    },
+    "seed": {
+      "node": "458",
+      "input": "seed"
+    },
+    "steps": {
+      "node": "458",
+      "input": "steps"
+    },
+    "cfg": {
+      "node": "458",
+      "input": "cfg"
+    },
+    "sampler": {
+      "node": "458",
+      "input": "sampler_name"
+    },
+    "scheduler": {
+      "node": "458",
+      "input": "scheduler"
+    },
+    "width": {
+      "node": "456",
+      "input": "width"
+    },
+    "height": {
+      "node": "456",
+      "input": "height"
+    },
+    "batch": {
+      "node": "456",
+      "input": "batch_size"
+    },
+    "model": {
+      "node": "451",
+      "input": "unet_name"
+    },
+    "text_encoders": [
+      {
+        "node": "453",
+        "input": "clip_name"
+      }
+    ],
+    "vae": {
+      "node": "454",
+      "input": "vae_name"
+    }
+  },
+  "loras": {
+    "model": [
+      "451",
+      0
+    ],
+    "clip": null
+  },
+  "outputs": [
+    "461"
+  ]
+}
