@@ -1,0 +1,104 @@
+'use strict';
+// Bloom workflows (main/workflow.js) and the ones that come with Kajiba (main/workflows/).
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const Workflow = require('../main/workflow.js');
+
+const DIR = path.join(__dirname, '..', 'main', 'workflows');
+const krea = () => Workflow.read(fs.readFileSync(path.join(DIR, 'krea2-turbo-t2i.json'), 'utf8'), 'krea2-turbo-t2i.json');
+
+test('every workflow that comes with Kajiba reads, and every control points at a field in its graph', () => {
+  const files = fs.readdirSync(DIR).filter((f) => f.endsWith('.json'));
+  assert.ok(files.length >= 1);
+  for (const f of files) {
+    const w = Workflow.read(fs.readFileSync(path.join(DIR, f), 'utf8'), f);
+    assert.ok(w.controls.prompt, f + ' has a prompt');
+    assert.ok(w.controls.seed, f + ' has a seed');
+    for (const id of w.outputs) assert.ok(['SaveImage', 'PreviewImage'].includes(w.graph[id].class_type), f + ': an output gives pictures');
+  }
+});
+
+test('the values go into the fields the workflow points at, and the workflow itself is not changed', () => {
+  const w = krea(), before = JSON.stringify(w.graph);
+  const g = Workflow.build(w, { values: { prompt: 'a red fox', seed: 1849203311, steps: 10, cfg: 1.5, width: 832, height: 1216, batch: 2, model: 'Krea2_Turbo_convrot_int8mixed.safetensors', text_encoders: ['qwen3vl_8b_int8_convrot.safetensors'] } });
+  assert.equal(g['6'].inputs.text, 'a red fox');
+  assert.equal(g['3'].inputs.seed, 1849203311);
+  assert.equal(g['3'].inputs.steps, 10);
+  assert.equal(g['3'].inputs.cfg, 1.5);
+  assert.deepEqual([g['5'].inputs.width, g['5'].inputs.height, g['5'].inputs.batch_size], [832, 1216, 2]);
+  assert.equal(g['10'].inputs.unet_name, 'Krea2_Turbo_convrot_int8mixed.safetensors');
+  assert.equal(g['11'].inputs.clip_name, 'qwen3vl_8b_int8_convrot.safetensors');
+  assert.equal(JSON.stringify(w.graph), before);
+});
+
+test('a value out of bounds, or a name ComfyUI does not have, is refused', () => {
+  const w = krea();
+  assert.throws(() => Workflow.build(w, { values: { steps: 0 } }), /Steps must be a whole number from 1/);
+  assert.throws(() => Workflow.build(w, { values: { width: 10000 } }), /The width/);
+  assert.throws(() => Workflow.build(w, { values: { seed: -1 } }), /The seed/);
+  assert.throws(() => Workflow.build(w, { values: { prompt: 5 } }), /prompt must be text/);
+  assert.throws(() => Workflow.build(w, { values: { model: '..\\..\\x.safetensors' } }, { model: ['JANK2_v1.0_INT8_CONVROT.safetensors'] }), /ComfyUI has no model called/);
+  assert.throws(() => Workflow.build(w, { values: { text_encoders: ['a', 'b'] } }), /has 1 text encoder$/);
+  // A value for a field the workflow has not got is let go of: Bloom shows no control for it.
+  assert.equal(Workflow.build(w, { values: { negative: 'blurry' } })['13'].class_type, 'ConditioningZeroOut');
+});
+
+test('the LoRA rows become a chain after the model, in order, and everything that took the model takes the last one', () => {
+  const w = krea();
+  const g = Workflow.build(w, { loras: [{ name: 'Detailer-KREA2.safetensors', weight: 0.6 }, { name: 'off.safetensors', weight: 0 }, { name: 'WarmLightSlider-KREA2_v1.safetensors', weight: -0.4 }] }, { loras: ['Detailer-KREA2.safetensors', 'WarmLightSlider-KREA2_v1.safetensors'] });
+  assert.deepEqual(g.kajiba_lora_1, { class_type: 'LoraLoaderModelOnly', inputs: { model: ['10', 0], lora_name: 'Detailer-KREA2.safetensors', strength_model: 0.6 } });
+  assert.deepEqual(g.kajiba_lora_2.inputs.model, ['kajiba_lora_1', 0]);
+  assert.equal(g.kajiba_lora_2.inputs.strength_model, -0.4);
+  assert.equal(g.kajiba_lora_3, undefined, 'a row at 0 does nothing and is left out');
+  assert.deepEqual(g['3'].inputs.model, ['kajiba_lora_2', 0]);
+  assert.throws(() => Workflow.build(w, { loras: [{ name: 'nope.safetensors', weight: 1 }] }, { loras: [] }), /no LoRA called nope/);
+  assert.throws(() => Workflow.build(w, { loras: [{ name: 'Detailer-KREA2.safetensors', weight: 11 }] }), /weight/);
+  assert.deepEqual(Workflow.build(w, {})['3'].inputs.model, ['10', 0], 'no rows, no chain');
+});
+
+test('with a place for the text encoder too, each LoRA loads on both, and the text encoder\'s users follow', () => {
+  const sdxl = Workflow.read(JSON.stringify({
+    name: 'SDXL', kind: 'generate',
+    graph: {
+      4: { class_type: 'CheckpointLoaderSimple', inputs: { ckpt_name: 'x.safetensors' } },
+      6: { class_type: 'CLIPTextEncode', inputs: { text: '', clip: ['4', 1] } },
+      7: { class_type: 'CLIPTextEncode', inputs: { text: '', clip: ['4', 1] } },
+      3: { class_type: 'KSampler', inputs: { model: ['4', 0], positive: ['6', 0], negative: ['7', 0], seed: 0 } },
+      8: { class_type: 'VAEDecode', inputs: { samples: ['3', 0], vae: ['4', 2] } },
+      9: { class_type: 'SaveImage', inputs: { images: ['8', 0], filename_prefix: 'x' } },
+    },
+    controls: { prompt: { node: '6', input: 'text' }, negative: { node: '7', input: 'text' }, seed: { node: '3', input: 'seed' } },
+    loras: { model: ['4', 0], clip: ['4', 1] },
+    outputs: ['9'],
+  }));
+  const g = Workflow.build(sdxl, { values: { negative: 'blurry' }, loras: [{ name: 'a.safetensors', weight: 0.5 }] });
+  assert.deepEqual(g.kajiba_lora_1.inputs, { model: ['4', 0], clip: ['4', 1], lora_name: 'a.safetensors', strength_model: 0.5, strength_clip: 0.5 });
+  assert.deepEqual(g['6'].inputs.clip, ['kajiba_lora_1', 1]);
+  assert.deepEqual(g['7'].inputs.clip, ['kajiba_lora_1', 1]);
+  assert.deepEqual(g['3'].inputs.model, ['kajiba_lora_1', 0]);
+  assert.deepEqual(g['8'].inputs.vae, ['4', 2], 'the VAE is not the text encoder');
+  assert.equal(g['7'].inputs.text, 'blurry');
+  assert.deepEqual(g['9'], { class_type: 'PreviewImage', inputs: { images: ['8', 0] } }, 'nothing is saved in ComfyUI\'s output');
+});
+
+test('a broken workflow file says what is wrong', () => {
+  const base = { name: 'x', kind: 'generate', graph: { 1: { class_type: 'PreviewImage', inputs: {} } }, outputs: ['1'] };
+  const bad = (change, why) => assert.throws(() => Workflow.read(JSON.stringify({ ...base, ...change }), 'x.json'), why);
+  assert.throws(() => Workflow.read('{', 'x.json'), /x\.json is not JSON/);
+  bad({ name: ' ' }, /no name/);
+  bad({ kind: 'video' }, /kind is not one of/);
+  bad({ graph: {} }, /no graph/);
+  bad({ graph: { 1: { inputs: {} } } }, /not a node in the API form/);
+  bad({ controls: { colour: { node: '1', input: 'x' } } }, /does not know: colour/);
+  bad({ controls: { prompt: { node: '1', input: 'text' } } }, /prompt points at no field/);
+  bad({ loras: { model: ['9', 0] } }, /LoRA place/);
+  bad({ outputs: ['2'] }, /no node gives the pictures/);
+});
+
+test('a new seed for -1 is a whole number below 2^32', () => {
+  assert.equal(Workflow.newSeed(() => 0.5), 2 ** 31);
+  assert.equal(Workflow.newSeed(() => 0), 0);
+  assert.ok(Workflow.newSeed(() => 0.9999999999) < 2 ** 32);
+});
