@@ -341,10 +341,13 @@ body[data-mode="generate"] #view, body[data-mode="generate"] #drop-hint, body[da
 .gen-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .gen-text > label, .gen-text-head > label { color: var(--muted); font-size: 12px; padding-top: 4px; }
 .gen-text-head { display: flex; align-items: center; gap: 8px; min-height: 26px; }
-.gen-styles { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; align-items: center; min-width: 0; }
-.gen-styles > button { height: 26px; padding: 0 8px; }
-.chip { display: inline-flex; align-items: center; gap: 2px; height: 26px; max-width: 100%; padding-left: 8px; background: var(--panel-2); font-size: 13px;
-  white-space: nowrap; overflow: hidden; }
+/* Style first and never moved by the chips after it (uicheck 2026-12-09, M4): one line, and what has no room is +N (fitStyleChips). */
+/* The padding is room for a focus ring (2px, 2px out), which overflow would cut; the margin takes it back. */
+.gen-styles { flex: 1; display: flex; gap: 4px; align-items: center; min-width: 0; overflow: hidden; padding: 4px; margin: -4px; }
+.gen-styles > button { flex: none; height: 26px; padding: 0 8px; }
+.gen-styles > [hidden] { display: none; }
+.chip { display: inline-flex; flex: none; align-items: center; gap: 2px; height: 26px; max-width: 160px; padding-left: 8px; background: var(--panel-2);
+  font-size: 13px; white-space: nowrap; overflow: hidden; }
 .chip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .chip.missing { box-shadow: inset 3px 0 0 var(--accent); }
 .chip button { width: 24px; height: 24px; padding: 0; background: none; border: 0; flex: none; }

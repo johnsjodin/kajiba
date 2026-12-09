@@ -576,8 +576,8 @@
   <dt data-for="gen-seed-reuse">Seed of the picture</dt>
   <dd>Sets the seed to the one of the picture shown, to make it again with a change in the prompt or the settings. Greyed out until a picture is made.</dd>
 
-  <dt data-for="gen-style-add">Style</dt>
-  <dd>Opens the Styles menu beside the prompt. A style is text that goes into the prompt and the negative when they are sent, as in Forge: <code>{prompt}</code> in a style is where your prompt goes, and a style without it comes after your prompt, with a comma. Tick as many as you like; the ones ticked show as names beside <span class="ui">Style</span>, and the × on one takes it away. The prompt box itself does not change. Pointing at a style shows its text at the bottom of the menu. Bloom has its own list of styles, copied from Forge's <code>styles.csv</code> the first time Bloom started; it lies in Kajiba's settings folder, in <code>bloom\styles.csv</code>.
+  <dt data-for="gen-style-add gen-style-more">Style, +N</dt>
+  <dd>Opens the Styles menu beside the prompt. A style is text that goes into the prompt and the negative when they are sent, as in Forge: <code>{prompt}</code> in a style is where your prompt goes, and a style without it comes after your prompt, with a comma. Tick as many as you like; the ones ticked show as names after <span class="ui">Style</span>, on one line and in the order ticked, and the × on one takes it away. Those with no room are counted at the end, as +2 for two: pointing at it names them, and clicking it opens the menu. <span class="ui">Style</span> itself never moves. The prompt box itself does not change. Pointing at a style shows its text at the bottom of the menu. Bloom has its own list of styles, copied from Forge's <code>styles.csv</code> the first time Bloom started; it lies in Kajiba's settings folder, in <code>bloom\styles.csv</code>.
     <p class="example"><b>Example:</b> the style <i>IL quality</i> is <i>masterpiece, best quality, {prompt}</i>: with the prompt <i>a fox</i>, ComfyUI gets <i>masterpiece, best quality, a fox</i>.</p></dd>
 
   <dt data-for="gen-style-search">Search styles</dt>

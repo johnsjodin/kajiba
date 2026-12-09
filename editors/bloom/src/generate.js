@@ -710,7 +710,7 @@
 
   // --- Styles ---------------------------------------------------------------------------------------------------------------
 
-  // The chosen styles as chips before the Style button; one that Bloom has not got is marked.
+  // The chosen styles as chips after the Style button; one that Bloom has not got is marked.
   function renderStyleChips() {
     const box = $('gen-styles');
     for (const chip of box.querySelectorAll('.chip')) chip.remove();
@@ -730,9 +730,28 @@
       x.title = 'Take the style away';
       x.addEventListener('click', () => toggleStyle({ name }, false));
       chip.append(x);
-      box.insertBefore(chip, $('gen-style-add'));
+      box.insertBefore(chip, $('gen-style-more'));
     }
+    fitStyleChips();
   }
+
+  // The chips on one line after Style, in the order ticked: the last ones that have no room are hidden and counted in +N, whose
+  // hover text names them. Style and the prompt never move (uicheck 2026-12-09, M4: they went down under the open menu).
+  function fitStyleChips() {
+    const box = $('gen-styles'), more = $('gen-style-more'), chips = [...box.querySelectorAll('.chip')];
+    for (const chip of chips) chip.hidden = false;
+    more.hidden = true;
+    if (!box.clientWidth) return; // Generate is not shown: the observer fits them when it is
+    let n = chips.length;
+    while (n > 0 && box.scrollWidth > box.clientWidth) {
+      chips[--n].hidden = true;
+      more.hidden = false;
+      more.textContent = '+' + (chips.length - n);
+    }
+    more.title = 'Also chosen: ' + chosenStyles.slice(n).join(', ') + '. Opens the Styles menu';
+  }
+  new ResizeObserver(fitStyleChips).observe($('gen-styles'));
+  $('gen-style-more').addEventListener('click', () => $('gen-style-add').click());
 
   function toggleStyle(style, on) {
     chosenStyles = chosenStyles.filter((n) => n !== style.name).concat(on ? [style.name] : []);

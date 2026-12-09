@@ -430,6 +430,70 @@ test('Pictures shows the LoRAs as cards with their previews, sorts them, and put
   assert.deepEqual(errors, []);
 });
 
+test('Style stays where it is while styles are ticked: the chips follow it on one line, and the rest show as +N', { skip }, async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-gen-chips-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const forge = path.join(root, 'forge'), names = Array.from({ length: 8 }, (_, i) => 'Mood number ' + (i + 1));
+  fs.mkdirSync(forge);
+  fs.writeFileSync(path.join(forge, 'styles.csv'), 'name,prompt,negative_prompt\r\n' + names.map((n) => n + ',"{prompt}, ' + n + '",\r\n').join(''));
+  const { page, errors } = await open(t, undefined, forge);
+  const frame = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const where = () => page.evaluate(() => {
+    const r = (id) => document.getElementById(id).getBoundingClientRect();
+    return { style: [r('gen-style-add').left, r('gen-style-add').top], prompt: r('gen-prompt').top, loras: r('gen-loras').height };
+  });
+
+  // Six ticks in the open menu moved Style 120 px down, under its own menu, and the LoRA list lost as much (uicheck 2026-12-09, M4).
+  await page.click('#gen-style-add');
+  await page.waitForFunction((n) => document.querySelectorAll('.gen-style-row').length === n, names.length);
+  const before = await where();
+  for (const name of names) {
+    await page.click('.gen-style-row:has-text("' + name + '") input');
+    await frame();
+    assert.deepEqual(await where(), before, 'after ticking ' + name);
+  }
+  assert.equal(await page.isVisible('#gen-style-menu'), true);
+  await page.keyboard.press('Escape');
+
+  const row = () => page.evaluate(() => {
+    const add = document.getElementById('gen-style-add').getBoundingClientRect(), box = document.getElementById('gen-styles').getBoundingClientRect();
+    const chips = [...document.querySelectorAll('#gen-styles .chip')];
+    const shown = chips.filter((c) => !c.hidden);
+    const more = document.getElementById('gen-style-more');
+    return {
+      shown: shown.map((c) => c.firstChild.textContent), hidden: chips.filter((c) => c.hidden).map((c) => c.firstChild.textContent),
+      oneLine: shown.every((c) => Math.abs(c.getBoundingClientRect().top - add.top) < 2),
+      inside: shown.concat(more.hidden ? [] : [more]).every((c) => c.getBoundingClientRect().right <= box.right + 0.5),
+      afterStyle: shown.every((c) => c.getBoundingClientRect().left >= add.right),
+      more: more.hidden ? null : more.textContent, title: more.title,
+    };
+  });
+  const got = await row();
+  assert.ok(got.shown.length >= 1 && got.hidden.length >= 1, JSON.stringify(got));
+  assert.deepEqual(got.shown.concat(got.hidden), names, 'the chips in the order ticked');
+  assert.equal(got.oneLine && got.inside && got.afterStyle, true, JSON.stringify(got));
+  assert.equal(got.more, '+' + got.hidden.length);
+  for (const n of got.hidden) assert.ok(got.title.includes(n), n + ' in +N\'s hover text: ' + got.title);
+
+  // +N opens the menu, where every chosen style is ticked; the focus goes back to Style after it.
+  await page.click('#gen-style-more');
+  await page.waitForFunction(() => !document.getElementById('gen-style-menu').hidden);
+  assert.equal(await page.$$eval('.gen-style-row input:checked', (els) => els.length), names.length);
+  await page.keyboard.press('Escape');
+
+  // Taking a chip away lets one more in; with few enough, +N goes.
+  for (let left = names.length; left > 1; left--) {
+    await page.click('#gen-styles .chip:not([hidden]) button');
+    await frame();
+    const now = await row();
+    assert.equal(now.shown.length + now.hidden.length, left - 1);
+    assert.equal(now.more, now.hidden.length ? '+' + now.hidden.length : null);
+    assert.equal(now.oneLine && now.inside && now.afterStyle, true, JSON.stringify(now));
+  }
+  assert.deepEqual(await where(), before);
+  assert.deepEqual(errors, []);
+});
+
 test('Ctrl+Z in a pop-up does not undo the prompt behind it, and a long style\'s chip keeps Remove in sight', { skip }, async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-gen-pop-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
