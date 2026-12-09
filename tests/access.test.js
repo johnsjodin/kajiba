@@ -86,13 +86,13 @@ test('the projects folder may be read and written in', () => {
 test('settings: defaults when there are none or they are broken, and kept as written', (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-settings-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  assert.deepEqual(Settings.load(dir), { projectsRoot: null, recent: [], folders: {} });
+  assert.deepEqual(Settings.load(dir), { projectsRoot: null, recent: [], folders: {}, comfyRoot: null });
   fs.writeFileSync(path.join(dir, Settings.FILE), '{broken');
-  assert.deepEqual(Settings.load(dir), { projectsRoot: null, recent: [], folders: {} });
+  assert.deepEqual(Settings.load(dir), { projectsRoot: null, recent: [], folders: {}, comfyRoot: null });
   fs.writeFileSync(path.join(dir, Settings.FILE), JSON.stringify({ projectsRoot: 'relative', recent: ['x', 7, P('a.png')], extra: 1, folders: { soundfonts: P('Music', 'SoundFonts'), odd: 'relative', 'a b': P('x'), ['__proto__']: P('y') } }));
-  assert.deepEqual(Settings.load(dir), { projectsRoot: null, recent: [P('a.png')], folders: { soundfonts: P('Music', 'SoundFonts') } }, 'only plain kinds and whole paths');
+  assert.deepEqual(Settings.load(dir), { projectsRoot: null, recent: [P('a.png')], folders: { soundfonts: P('Music', 'SoundFonts') }, comfyRoot: null }, 'only plain kinds and whole paths');
   Settings.save(dir, { projectsRoot: P('Docs', 'projects'), recent: [P('b.png')], folders: {} });
-  assert.deepEqual(Settings.load(dir), { projectsRoot: P('Docs', 'projects'), recent: [P('b.png')], folders: {} });
+  assert.deepEqual(Settings.load(dir), { projectsRoot: P('Docs', 'projects'), recent: [P('b.png')], folders: {}, comfyRoot: null });
 });
 
 test('a dialog opens where a file of its kind was last opened, or else in the first folder for it, when they are there', async () => {

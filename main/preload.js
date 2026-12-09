@@ -69,6 +69,13 @@ contextBridge.exposeInMainWorld('kajiba', {
     cancel: call('presets:cancel'),
     remove: call('presets:remove'),
   },
+  // Bloom's engine, ComfyUI (main/engine.js): start asks for it (Bloom does when it opens), state says how it stands, and
+  // onState hears every change: off, idle, missing, starting, ready or failed, with a message when there is one.
+  comfy: {
+    start: call('comfy:start'),
+    state: call('comfy:state'),
+    onState(fn) { ipcRenderer.on('comfy:state', (ev, state) => fn(state)); },
+  },
   media: {
     available: call('media:available'),
     probe: call('media:probe'),

@@ -11,9 +11,24 @@ const Presets = require('./presets.js');
 const Settings = require('./settings.js');
 const Access = require('./access.js');
 const FF = require('./ffmpeg.js');
+const Comfy = require('./comfy.js');
+const Engine = require('./engine.js');
 const { isAppAddress } = require('./paths.js');
 
 const MAX_READ = 2 * 1024 * 1024 * 1024; // a file larger than this is not opened into a page
+
+// Bloom's engine (main/engine.js). KAJIBA_COMFY is for the tests: "off" (a test app starts no ComfyUI, tests/helpers/app.js), or
+// a stand-in's script (tests/helpers/fake-comfy.js), run by this program as Node, with KAJIBA_COMFY_PORT and KAJIBA_COMFY_ARGS.
+function engineOptions(settings, settingsDir, env = process.env) {
+  const port = Number(env.KAJIBA_COMFY_PORT) || Comfy.PORT;
+  if (env.KAJIBA_COMFY === 'off') return { off: true, port };
+  if (env.KAJIBA_COMFY && /\.js$/.test(env.KAJIBA_COMFY)) {
+    const more = env.KAJIBA_COMFY_ARGS ? env.KAJIBA_COMFY_ARGS.split(' ') : [];
+    return { port, command: { file: process.execPath, args: [env.KAJIBA_COMFY, '--port', String(port), ...more], env: { ELECTRON_RUN_AS_NODE: '1' } } };
+  }
+  return { port, root: settings.comfyRoot || Comfy.DEFAULT_ROOT, log: path.join(settingsDir, 'comfy.log') };
+}
+const isBloom = (url) => /^kajiba:\/\/app\/editors\/bloom\/index\.html/.test(String(url || ''));
 
 function register() {
   const access = Access.create();
@@ -26,6 +41,20 @@ function register() {
     Settings.save(settingsDir, settings);
   };
   const recent = (file) => remember({ recent: Settings.withRecent(settings.recent, file) });
+
+  // Bloom's engine: started when Bloom asks (when it opens), its state sent to every page, and its models let go when a page
+  // leaves Bloom. main.js stops it when Kajiba quits.
+  const engine = Engine.create(engineOptions(settings, settingsDir));
+  engine.on((state) => {
+    for (const win of BrowserWindow.getAllWindows()) if (!win.isDestroyed()) win.webContents.send('comfy:state', state);
+  });
+  app.on('web-contents-created', (e, contents) => {
+    let was = '';
+    contents.on('did-navigate', (ev, url) => {
+      if (isBloom(was) && !isBloom(url)) engine.free();
+      was = url;
+    });
+  });
 
   const root = () => {
     if (!settings.projectsRoot) throw new Error('No projects folder has been chosen yet');
@@ -307,6 +336,10 @@ function register() {
       return { name: entry.name, ok: !missing && Files.matches(file, entry), missing };
     });
   });
+
+  handle('comfy:start', () => engine.start());
+  handle('comfy:state', () => engine.state());
+  return { engine };
 }
 
-module.exports = { register };
+module.exports = { register, engineOptions, isBloom };

@@ -9,6 +9,14 @@
 #file-name { color: var(--muted); margin-left: 8px; flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #file-name ~ .spacer { flex: 0 0 0; } /* only beside the file name: the help page's header keeps its spacer */
 
+/* ComfyUI's state at the header's end (src/generate.js): a dot in the accent when it is ready, beating while it starts. */
+.engine { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; white-space: nowrap; }
+.engine[hidden] { display: none; }
+.engine::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.engine.starting::before { animation: engine-beat 1.2s ease-in-out infinite; }
+.engine.off::before { display: none; }
+@keyframes engine-beat { 50% { opacity: .25; } }
+
 /* Controls that belong together stay on one row when the header wraps. */
 .group { display: inline-flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
 

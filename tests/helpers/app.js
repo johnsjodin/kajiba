@@ -66,7 +66,10 @@ async function launch(options = {}) {
   // KAJIBA_QUIET: the window opens out of sight and without the focus (main/main.js).
   // options.visible shows it on the screen, for a look while building.
   const base = options.noFfmpeg ? withoutFfmpeg(process.env) : process.env;
-  const env = { ...base, KAJIBA_USER_DATA: userData, KAJIBA_QUIET: options.visible ? '0' : '1' };
+  // KAJIBA_COMFY: a test app never starts the real ComfyUI (main/ipc.js); options.comfy gives it a stand-in's script, port and
+  // arguments instead ({ script, port, args }).
+  const comfy = options.comfy ? { KAJIBA_COMFY: options.comfy.script, KAJIBA_COMFY_PORT: String(options.comfy.port), KAJIBA_COMFY_ARGS: options.comfy.args || '' } : { KAJIBA_COMFY: 'off' };
+  const env = { ...base, ...comfy, KAJIBA_USER_DATA: userData, KAJIBA_QUIET: options.visible ? '0' : '1' };
   // At John's scale, 150 %, on any screen: the tests are written on his, and at another scale lines and clicks land on
   // other pixels (at GitHub's 100 % Bloom's brush ring was grey and Wave's eight pixels another distance, 2026-12-08).
   const app = await electron.launch({ args: ['--force-device-scale-factor=1.5', ROOT], cwd: ROOT, env });
