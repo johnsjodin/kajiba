@@ -50,6 +50,8 @@ test('list gives the projects newest first, with the editors that have a project
   Projects.create(root, 'Old');
   Projects.create(root, 'New');
   fs.mkdirSync(path.join(root, '.hidden'));
+  fs.mkdirSync(path.join(root, 'output', '2026-12-09'), { recursive: true }); // Bloom's generated pictures (main/output.js)
+  assert.throws(() => Projects.create(root, 'Output'), /where Bloom keeps its generated pictures/);
   fs.writeFileSync(path.join(root, 'notes.txt'), '');
   Projects.save(root, 'New', 'bloom', {});
   Projects.save(root, 'New', 'cut', {});
