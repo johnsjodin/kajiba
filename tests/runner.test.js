@@ -248,3 +248,63 @@ test('a result says the picture\'s own size', async (t) => {
   assert.deepEqual([r.width, r.height], [png.readUInt32BE(16), png.readUInt32BE(20)]);
   assert.ok(r.width > 0 && r.height > 0);
 });
+
+// A grey PNG of w × h as a data URL, as the page sends a picture or a mask.
+function pngUrl(w, h) {
+  const zlib = require('zlib');
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(w, 0);
+  ihdr.writeUInt32BE(h, 4);
+  ihdr[8] = 8; ihdr[9] = 0;
+  const rows = Buffer.concat(Array.from({ length: h }, () => Buffer.concat([Buffer.from([0]), Buffer.alloc(w, 128)])));
+  const chunk = (type, data) => {
+    const head = Buffer.alloc(8);
+    head.writeUInt32BE(data.length, 0);
+    head.write(type, 4, 'latin1');
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(Png.crc32(Buffer.concat([head.subarray(4), data])), 0);
+    return Buffer.concat([head, data, crc]);
+  };
+  const sig = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  return 'data:image/png;base64,' + Buffer.concat([sig, chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]).toString('base64');
+}
+
+test('Refine and Inpaint upload the picture and the mask to ComfyUI\'s temp folder, load them in the graph, and give pictures of their size', async (t) => {
+  const { events, runner, until, asked } = await setUp(t);
+  runner.run({ workflow: KREA.name, kind: 'refine', images: { image: pngUrl(96, 64) }, values: { prompt: 'a fox', seed: 3, steps: 2, denoise: 0.45, batch: 2 } });
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  assert.equal(events.find((e) => e.type === 'error'), undefined);
+  const log = asked();
+  assert.match(log, /UPLOAD kajiba-\w+_1_image\.png temp 96x64/);
+  const graph = JSON.parse(/GRAPH (.*) EXTRA/.exec(log)[1]);
+  assert.match(graph.kajiba_image.inputs.image, /^kajiba-\w+_1_image\.png \[temp\]$/);
+  assert.equal(Object.values(graph).find((n) => n.class_type === 'KSampler').inputs.denoise, 0.45);
+  const results = events.filter((e) => e.type === 'result');
+  assert.deepEqual(results.map((r) => [r.width, r.height]), [[96, 64], [96, 64]], 'two pictures, the batch, at the picture\'s size');
+  // Forge's infotext has img2img's strength.
+  assert.match(Png.texts(fs.readFileSync(results[0].file)).parameters, /, Denoising strength: 0\.45, /);
+
+  events.length = 0;
+  runner.run({ workflow: KREA.name, kind: 'inpaint', soft: 0.5, images: { image: pngUrl(64, 64), mask: pngUrl(64, 64) }, values: { prompt: 'a face', seed: 3, steps: 2, denoise: 1, mask_blur: 12 } });
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  assert.equal(events.find((e) => e.type === 'error'), undefined);
+  const second = asked();
+  assert.match(second, /UPLOAD kajiba-\w+_2_mask\.png temp 64x64/);
+  const g2 = JSON.parse([...second.matchAll(/GRAPH (.*) EXTRA/g)].pop()[1]);
+  assert.equal(g2.kajiba_mask.inputs.channel, 'red');
+  assert.equal(g2.kajiba_soft.inputs.strength, 0.5);
+  assert.match(Png.texts(fs.readFileSync(events.find((e) => e.type === 'result').file)).parameters, /, Denoising strength: 1, Mask blur: 12, /);
+});
+
+test('a picture that is not a PNG, a mask that is missing, or a kind Bloom does not know is refused before anything is sent', async (t) => {
+  const { runner, asked } = await setUp(t);
+  const run = (request) => () => runner.run({ workflow: KREA.name, values: { prompt: 'x' }, ...request });
+  assert.throws(run({ kind: 'refine', images: { image: 'data:image/jpeg;base64,AAAA' } }), /The picture must be a PNG/);
+  assert.throws(run({ kind: 'refine', images: { image: 'data:image/png;base64,' + Buffer.alloc(32).toString('base64') } }), /The picture is not a PNG/);
+  assert.throws(run({ kind: 'refine', images: { image: pngUrl(8, 8) } }), /from 16 to 8192 pixels/);
+  assert.throws(run({ kind: 'inpaint', images: { image: pngUrl(32, 32) } }), /The mask must be a PNG/);
+  assert.throws(run({ kind: 'upscale' }), /does not know the kind upscale/);
+  assert.throws(run({ kind: 'inpaint', soft: 2, images: { image: pngUrl(32, 32), mask: pngUrl(32, 32) } }), /Soft strength/);
+  assert.throws(run({ kind: 'refine', images: { image: pngUrl(32, 32) }, values: { prompt: 'x', mask_blur: 'a, b' } }), /Mask blur/);
+  assert.doesNotMatch(asked(), /UPLOAD|GRAPH/);
+});

@@ -11,6 +11,7 @@
 //   outputs: the ids of the nodes that give the pictures (SaveImage or PreviewImage).
 'use strict';
 const Families = require('./families.js');
+const Derive = require('./derive.js');
 // A LoRA's weight has its bounds in one place, Bloom's form rules (ComfyUI's own: -100 to 100), so the page and this agree.
 const WEIGHT = require('../editors/bloom/src/gen-form.js').NUMBERS.weight;
 
@@ -182,7 +183,11 @@ function describe(workflow) {
   for (const [key, at] of Object.entries(workflow.controls)) {
     values[key] = Array.isArray(at) ? at.map((f) => workflow.graph[f.node].inputs[f.input]) : workflow.graph[at.node].inputs[at.input];
   }
-  return { name: workflow.name, family: workflow.family, label: Families.label(workflow.family), kind: workflow.kind, values, loras: !!workflow.loras, builtin: builtinOf(workflow) };
+  return {
+    name: workflow.name, family: workflow.family, label: Families.label(workflow.family), kind: workflow.kind, values, loras: !!workflow.loras, builtin: builtinOf(workflow),
+    // Why Edit's Refine and Inpaint cannot be made from it (main/derive.js), or null: they can.
+    refine: workflow.kind === 'generate' ? Derive.why(workflow) : 'Refine is made from a workflow that generates; ' + workflow.name + ' is ' + workflow.kind,
+  };
 }
 
 // The workflows in these folders, by name: the ones that come with Kajiba first, then the user's (Load workflow). A file that
@@ -217,7 +222,9 @@ function optionsOf(info, cls, input) {
 
 // What ComfyUI has not got that the graph needs: node types (a node pack not installed) and values its lists do not have (a model,
 // a VAE or a LoRA not on this computer), each as "value (node title)". The workflow is saved all the same, to work once they are there.
-function missing(info, graph) {
+// `uploaded`: the names of the pictures the job uploaded for Refine and Inpaint (main/derive.js, "name [temp]"), which are in
+// ComfyUI's temp folder and so in no list. Only those are let through: any other "[temp]" value, from a workflow file, is said.
+function missing(info, graph, uploaded = []) {
   const nodes = new Set(), values = new Set();
   for (const node of Object.values(graph)) {
     if (!info[node.class_type]) {
@@ -225,7 +232,7 @@ function missing(info, graph) {
       continue;
     }
     for (const [input, v] of Object.entries(node.inputs)) {
-      if (typeof v !== 'string') continue;
+      if (typeof v !== 'string' || uploaded.includes(v)) continue;
       const options = optionsOf(info, node.class_type, input);
       if (options && !options.includes(v)) values.add(v + ' (' + String((node._meta && node._meta.title) || node.class_type) + ')');
     }

@@ -56,13 +56,20 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   stänger. `src/png-info.js` (`BloomPngInfo`) läser Forges infotext som Forge (`parse_generation_parameters`) och säger vad varje del
   blir i Bloom; en bild Bloom gjort bär sitt jobb (texten `kajiba`) och ger tillbaka mall, styles och LoRA-rader exakt. Forges namn på
   samplers finns bara där (`main/output.js` tar dem). Load workflow, PNG Info, Pictures och Edit styles är `<dialog>` i `index.html`; medan en är öppen gör
-  Generates tangenter och släpp ingenting. Knappar i en `.kajiba-dialog` får `kajiba.css` kontrollhöjd: ett kort eller en
+  Generates tangenter och släpp ingenting.
+  **Refine and inpaint** (Edits första grupp, etapp 2): `src/refine-form.js` (rena regler: storlekarna, maskens del, Start from,
+  jobbet ur Generates) och `src/refine.js` (gränssnittet). Den tar Creates workflow, modell, LoRAs och sampling
+  (`window.BloomGenerate`) och Edits bild, mask och lager (`ImageEditor.refine`); huvudprocessen gör grafen (`main/derive.js`).
+  Masken är markeringen, annars det som är målat på det översta synliga lagret som heter Mask. Ett resultat visas ovanpå lagret det
+  gjordes från (`drawLayers(ctx, shown)`) och blir ett lager först med Apply. Händelserna bär jobbets `kind`, så Create och Refine
+  hör var sina. `tests/refine.e2e.test.js`. Knappar i en `.kajiba-dialog` får `kajiba.css` kontrollhöjd: ett kort eller en
   ordknapp skrivs `.kajiba-dialog .klass`. Id:t och klassen `gen-styles` är stilchipsens rad; Edit styles är `gen-es`.
 - **Laddordningen** (`index.html`, och `boot` i `tests/fake-dom.js` i samma ordning):
   `../../shared/keys.js`, `../../shared/session.js` och `../../shared/prints.js` (fingeravtryck,
   `KajibaPrints`) före `../../shared/project-ui.js`, `values.js` före `layers.js` och `batch.js` (de
   tar `Values` när de laddas), `filters.js` och `matte.js` före `work.js`, `project.js` efter
-  `batch.js`, `keys.js` före `app.js`; efter `app.js` `engine.js`, `prompt.js`, `png-info.js`, `gen-form.js`, `gen-menus.js`, `generate.js` (bara i sidan). Färgerna kommer ur `shared/theme.css`, hjälpsidans stil ur
+  `batch.js`, `keys.js` före `app.js`; efter `app.js` `engine.js`, `prompt.js`, `png-info.js`, `gen-form.js`, `gen-menus.js`, `generate.js`,
+  `refine-form.js`, `refine.js` (bara i sidan). Färgerna kommer ur `shared/theme.css`, hjälpsidans stil ur
   `shared/help.css`.
 
 ## Hur det hänger ihop

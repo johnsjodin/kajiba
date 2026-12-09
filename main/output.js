@@ -47,6 +47,8 @@ function infotext(job, seed, version) {
   const settings = [
     ['Steps', v.steps], ['Sampler', v.sampler && (SAMPLERS[v.sampler] || v.sampler)], ['Schedule type', v.scheduler && (SCHEDULERS[v.scheduler] || v.scheduler)],
     ['CFG scale', v.cfg], ['Seed', seed], ['Size', v.width && v.height ? v.width + 'x' + v.height : null], ['Model', v.model && stem(v.model)],
+    // Refine and Inpaint: Forge writes img2img's strength after the model's hash, the mask's soft edge as Mask blur.
+    ['Denoising strength', v.denoise], ['Mask blur', v.mask_blur],
     ['VAE', v.vae && stem(v.vae)], ['Workflow', job.workflow],
     // What the prompt was made from, when it is not the prompt itself (styles, tags, wildcards), as Dynamic Prompts writes it.
     ['Template', t.prompt !== undefined && t.prompt !== v.prompt ? t.prompt : null],

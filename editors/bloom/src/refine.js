@@ -1,0 +1,398 @@
+// Edit's Refine and inpaint (Kajiba's docs/bloom-generate.md, varv 4 and etapp 2): ComfyUI makes the picture again with Create's
+// workflow, model, LoRAs and sampling (John, 2026-12-09: "Ja, samma"). Without a mask it refines all of the picture (Forge's
+// img2img); with a selection, or a visible layer called Mask, it inpaints that part. The result shows over the layer it was made
+// from (ImageEditor.refine.show) until Apply makes it a layer. The rules are src/refine-form.js; Edit's side is ImageEditor.refine
+// in src/app.js, Create's is BloomGenerate in src/generate.js.
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const comfy = window.kajiba && window.kajiba.comfy;
+  const ed = window.ImageEditor, Gen = window.BloomGenerate, R = window.BloomRefineForm, Form = window.BloomGenForm;
+  if (!$('grp-refine') || !comfy || !ed || !ed.refine || !Gen || !R || !Form) return;
+  const Ed = ed.refine;
+  const SUMMARY = $('grp-refine').querySelector('summary').title;
+
+  const STORE = 'bloom-refine';
+  const MAX_THUMBS = 12;
+  const BOXES = { 'ref-from': 'from', 'ref-strength': 'strength', 'ref-start': 'start', 'ref-area': 'area', 'ref-pad': 'padding', 'ref-soft': 'soft', 'ref-scale': 'scale', 'ref-count': 'count' };
+
+  let job = null;          // the job running: { id, runs, started, seen, cancelling, place }
+  let lastDone = 0;        // the highest job id that has ended: a late event of an ended job is let go
+  const results = [];      // the results, newest last: { file, seed, picture (ComfyUI's, a data URL), place (the job's: where it goes) }
+  let shown = null;        // the result shown over the picture, with canvas: the layer it would be
+
+  // What the boxes held, kept for the next time.
+  try {
+    const kept = JSON.parse(localStorage.getItem(STORE)) || {};
+    for (const [id, key] of Object.entries(BOXES)) if (typeof kept[key] === 'string') $(id).value = kept[key];
+    if (typeof kept.softOn === 'boolean') $('ref-soft-on').checked = kept.softOn;
+  } catch { /* none kept */ }
+  function remember() {
+    const kept = { softOn: $('ref-soft-on').checked };
+    for (const [id, key] of Object.entries(BOXES)) kept[key] = $(id).value;
+    try { localStorage.setItem(STORE, JSON.stringify(kept)); } catch { /* full or off */ }
+  }
+  $('grp-refine').addEventListener('change', remember);
+  $('grp-refine').addEventListener('input', () => { unmark(); remember(); });
+
+  const say = (text, error) => Ed.say(text, error);
+  const isMaskLayer = Ed.isMask;
+
+  // The layer a result goes over: the active one, or under the Mask layer when that is active (the mask stays on top).
+  function aboveFor(doc) {
+    const at = doc.layers.findIndex((l) => l.id === doc.active);
+    if (!isMaskLayer(doc.layers[at])) return doc.active;
+    const below = doc.layers.slice(0, at).reverse().find((l) => !isMaskLayer(l));
+    return below ? below.id : doc.active;
+  }
+
+  // What the button does now: { kind, mask } or null with no picture.
+  function now() {
+    if (!ed.state.doc) return null;
+    const mask = Ed.mask();
+    return { kind: mask ? 'inpaint' : 'refine', mask };
+  }
+
+  // Why nothing can run now, or null.
+  function blocked() {
+    const why = Gen.blocked();
+    if (why) return why.replace('There is no workflow to run', 'There is no workflow in Create');
+    if (!Gen.ready()) return 'ComfyUI is not ready: see the header';
+    const w = Gen.workflow();
+    return w && w.refine ? w.refine : null;
+  }
+
+  function render() {
+    const at = now(), run = $('ref-run');
+    const why = at ? blocked() : null;
+    // One line, and the rest in its hover text: the group and another open fit without scrolling.
+    const note = !at ? ['Open a picture to refine it.', 'Refine and inpaint work on the picture in Edit']
+      : at.kind === 'inpaint' && at.mask.from === 'selection' ? ['Inpaint: the selection.', 'Only the selection is made again; the rest stays as it is. Deselect to refine all of the picture']
+      : at.kind === 'inpaint' ? ['Inpaint: what is painted on ' + at.mask.name + '.', 'Only what is painted on ' + at.mask.name + ' is made again. Hide that layer to refine all of the picture']
+      : ['Refine: all of ' + ($('ref-from').value === 'active' ? 'the active layer.' : 'the picture.'), 'Select a part, or paint it on a Mask layer, to inpaint only that'];
+    $('ref-what').textContent = note[0];
+    $('ref-what').title = note[1];
+    // Inpaint's boxes stay where they are, greyed out without a mask: coming and going, they moved what was under the pointer
+    // (UX review 2026-12-09-2, M3).
+    const inpaint = !!at && at.kind === 'inpaint';
+    for (const id of ['ref-start', 'ref-area', 'ref-soft-on']) $(id).disabled = !inpaint;
+    $('ref-pad').disabled = !inpaint || $('ref-area').value !== 'part';
+    $('ref-soft').disabled = !inpaint || !$('ref-soft-on').checked;
+    $('ref-inpaint').title = inpaint ? '' : 'For Inpaint: select a part, or paint it on a Mask layer';
+    const label = at && at.kind === 'inpaint' ? 'Inpaint' : 'Refine';
+    run.textContent = job ? (job.cancelling ? 'Cancelling' : 'Cancel') : label;
+    run.className = job ? 'ic-text ic-stop' : 'primary ic-text ic-sparkle';
+    run.disabled = job ? !!job.cancelling : !at || !!why;
+    run.title = job ? 'Stop (Escape). The pictures made so far are kept' : !at ? 'Open a picture first' : why || label + ' with ComfyUI (Ctrl+Enter). The result shows on the picture; Apply makes it a layer';
+    // Hidden while it runs, keeping its room, so that the button keeps its width (UX review 2026-12-09-2, M4).
+    $('ref-count').closest('label').style.visibility = job ? 'hidden' : '';
+    // Which workflow it takes is said in the hover text of the group's heading and of the button (not a line of its own: the group
+    // and another fit without scrolling).
+    const w = Gen.workflow();
+    const uses = w ? 'Model, LoRAs, negative and sampling as in Create: ' + w.name : 'No workflow is chosen in Create';
+    $('grp-refine').querySelector('summary').title = SUMMARY + '. ' + uses;
+    if (!job && at && !why) run.title += '. ' + uses;
+    renderResults();
+  }
+  Ed.onChange(render);
+  Gen.onChange(render);
+  for (const id of ['ref-from', 'ref-area', 'ref-soft-on']) $(id).addEventListener('change', render);
+
+  // The box an error is about: marked until it is typed in, with the focus.
+  let invalid = null;
+  function unmark() {
+    if (invalid) invalid.removeAttribute('aria-invalid');
+    invalid = null;
+  }
+  function markBox(field) {
+    const box = $({ strength: 'ref-strength', count: 'ref-count', soft: 'ref-soft', padding: 'ref-pad', scale: 'ref-scale' }[field]);
+    if (!box) return;
+    invalid = box;
+    box.setAttribute('aria-invalid', 'true');
+    box.focus();
+    if (box.select) box.select();
+  }
+  function fail(text, field) {
+    unmark();
+    markBox(field);
+    say(text, true);
+  }
+
+  const canvasOf = (w, h) => {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    return c;
+  };
+  // A part of `source` (box) drawn at w × h.
+  function part(source, box, w, h) {
+    const c = canvasOf(w, h), ctx = c.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(source, box.x, box.y, box.width, box.height, 0, 0, w, h);
+    return c;
+  }
+
+  async function run() {
+    if (job) return cancel();
+    const at = now();
+    if (!at) return;
+    if (Ed.busy()) return say('Finish what is under way in Edit first', true);
+    const why = blocked();
+    if (why) return say(why, true);
+    const gen = Gen.request();
+    if (gen.error) return say('Create\'s settings: ' + gen.error, true);
+    const doc = ed.state.doc, W = doc.width, H = doc.height;
+    const picture = Ed.picture($('ref-from').value);
+    if (!picture) return fail('The active layer is the Mask layer: make the picture\'s layer active, or take From What shows', null);
+    const scale = R.number('scale', $('ref-scale').value);
+    if (scale.error) return fail(scale.error, 'scale');
+
+    // The part made: all of it, or with Masked part the mask's bounds and the padding round them.
+    let box = { x: 0, y: 0, width: W, height: H }, maskCanvas = null;
+    if (at.kind === 'inpaint') {
+      maskCanvas = canvasOf(W, H);
+      maskCanvas.getContext('2d').drawImage(at.mask.canvas, 0, 0);
+      const bounds = R.bounds(maskCanvas.getContext('2d').getImageData(0, 0, W, H).data, W, H);
+      if (!bounds) return fail(at.mask.from === 'selection' ? 'The selection is empty' : 'Nothing is painted on ' + at.mask.name + ': paint what should be made again, or hide the layer to refine all of the picture', null);
+      if ($('ref-area').value === 'part') {
+        const pad = R.number('padding', $('ref-pad').value);
+        if (pad.error) return fail(pad.error, 'padding');
+        box = R.area(bounds, pad.value, W, H);
+      }
+    }
+    const v = gen.request.values;
+    const size = at.kind === 'inpaint' && $('ref-area').value === 'part'
+      ? R.fitted(box.width, box.height, (v.width || 1024) * (v.height || 1024), scale.value)
+      : R.scaled(box.width, box.height, scale.value);
+
+    // What goes to ComfyUI: the part at its size, what is under the mask as Start from says, and the mask as grey (white is redone).
+    const image = part(picture, box, size.width, size.height);
+    let mask = null;
+    if (maskCanvas) {
+      const m = part(maskCanvas, box, size.width, size.height);
+      const mctx = m.getContext('2d'), ictx = image.getContext('2d');
+      const mp = mctx.getImageData(0, 0, size.width, size.height), ip = ictx.getImageData(0, 0, size.width, size.height);
+      R.startFrom(ip.data, mp.data, size.width, size.height, $('ref-start').value);
+      ictx.putImageData(ip, 0, 0);
+      window.Mask.toImage(mp.data.slice(), false, mp.data);
+      mctx.putImageData(mp, 0, 0);
+      mask = m.toDataURL('image/png');
+    }
+    const made = R.request(gen.request, {
+      kind: at.kind, prompt: $('ref-prompt').value, strength: $('ref-strength').value, count: $('ref-count').value,
+      image: image.toDataURL('image/png'), mask, width: size.width, height: size.height,
+      maskBlur: at.kind === 'inpaint' ? at.mask.feather : undefined, softOn: $('ref-soft-on').checked, soft: $('ref-soft').value,
+    });
+    if (made.error) return fail(made.error, made.field);
+    unmark();
+    say('');
+    // Where each result goes: the part's place, cut to the mask (inpaint) or to the picture's own shape (refine).
+    const place = {
+      W, H, box, above: aboveFor(doc), cut: maskCanvas || picture, name: at.kind === 'inpaint' ? 'Inpainted' : 'Refined',
+      fromMaskLayer: at.kind === 'inpaint' && at.mask.from === 'layer', serial: Ed.serial(),
+    };
+    const mine = (job = { id: null, runs: made.request.count, started: Date.now(), seen: null, place });
+    $('ref-progress').textContent = 'Starting';
+    renderRun();
+    try {
+      mine.id = await comfy.run(made.request);
+      if (mine.cancelling) await comfy.cancel(mine.id);
+    } catch (err) {
+      if (job === mine) job = null;
+      say(String(err && err.message), true);
+      renderRun();
+    }
+  }
+  $('ref-run').addEventListener('click', run);
+
+  async function cancel() {
+    if (!job || job.cancelling) return;
+    job.cancelling = true;
+    renderRun();
+    if (job.id !== null) await comfy.cancel(job.id);
+  }
+
+  // The progress over the picture's foot, as Create's, with its timer.
+  let ticking = null;
+  function renderRun() {
+    $('ref-progress-box').hidden = !job;
+    if (!job) $('ref-progress-bar').style.setProperty('--done', '0%');
+    if (job && !ticking) ticking = setInterval(renderTime, 1000);
+    if (!job && ticking) { clearInterval(ticking); ticking = null; }
+    renderTime();
+    render();
+  }
+  function renderTime() {
+    $('ref-progress-time').textContent = job ? Form.timeLine(Date.now() - job.started, Form.timeLeft(job.seen, Date.now())) : '';
+  }
+
+  // A result as the layer it would be: the picture ComfyUI made, put back in its part at the picture's size, cut to the mask or
+  // to the shape of what went in.
+  function layerOf(picture, place) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        const c = canvasOf(place.W, place.H), ctx = c.getContext('2d');
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight, place.box.x, place.box.y, place.box.width, place.box.height);
+        ctx.globalCompositeOperation = 'destination-in';
+        ctx.drawImage(place.cut, 0, 0);
+        resolve(c);
+      };
+      img.onerror = () => reject(new Error('The result could not be read'));
+      img.src = picture;
+    });
+  }
+
+  comfy.onJob(async (e) => {
+    if (e.kind !== 'refine' && e.kind !== 'inpaint') return;
+    if (!job || e.id <= lastDone || (job.id !== null && e.id !== job.id)) return;
+    const mine = job;
+    const text = Form.progress(e, mine.runs);
+    if (text && !mine.cancelling) $('ref-progress').textContent = text;
+    if (e.type === 'progress') {
+      $('ref-progress-bar').style.setProperty('--done', (e.value / e.max) * 100 + '%');
+      mine.seen = Form.heardStep(mine.seen, e, Date.now());
+      renderTime();
+    }
+    if (e.type === 'result') {
+      mine.made = (mine.made || 0) + 1;
+      addResult({ file: e.file, seed: e.seed, picture: e.picture, place: mine.place });
+    }
+    if (e.type === 'done' || e.type === 'cancelled' || e.type === 'error') {
+      lastDone = Math.max(lastDone, e.id);
+      if (job === mine) job = null;
+      // The status line says how it ended (UX review 2026-12-09-2, L).
+      const made = mine.made ? mine.made + (mine.made === 1 ? ' result' : ' results') : 'no result';
+      if (e.type === 'error') say(e.message, true);
+      else if (e.type === 'cancelled') say('Cancelled: ' + made + ' kept');
+      else say(mine.place.name + ': ' + made + ' under the picture. Apply (Enter) makes the one shown a layer');
+      renderRun();
+    }
+  });
+
+  function addResult(r) {
+    results.push(r);
+    if (results.length > MAX_THUMBS) results.shift();
+    show(r);
+  }
+
+  // A result shown over the layer it was made from, when the picture still has its size; null takes it off. Only the result shown
+  // is a layer-sized canvas (twelve of them at 4096 × 4096 would be 800 MB); the thumbnails keep ComfyUI's picture.
+  let showing = 0;
+  async function show(r) {
+    const doc = ed.state.doc, ask = ++showing;
+    if (r && (!doc || r.place.serial !== Ed.serial())) {
+      say('This was made from another picture, so it cannot be shown on this one', true);
+      r = null;
+    } else if (r && (doc.width !== r.place.W || doc.height !== r.place.H)) {
+      say('The picture has changed size since this was made, so it cannot be shown on it', true);
+      r = null;
+    }
+    let canvas = null;
+    if (r) {
+      try {
+        canvas = await layerOf(r.picture, r.place);
+      } catch (err) {
+        say(String(err.message), true);
+        r = null;
+      }
+    }
+    if (ask !== showing) return; // another was asked for meanwhile
+    shown = r ? { ...r, canvas } : null;
+    Ed.show(canvas, r ? r.place.above : null);
+    renderResults();
+  }
+
+  function renderResults() {
+    $('ref-results').hidden = !results.length;
+    $('ref-apply').disabled = !shown || Ed.busy();
+    $('ref-hide').disabled = !shown;
+    $('ref-saved').hidden = !shown;
+    if (shown) {
+      $('ref-saved-open').textContent = 'Saved in ' + shown.file.split(/[\\/]/).slice(-3, -1).join('\\');
+      $('ref-saved').title = 'Every picture is saved with its settings in the file, as Forge saves them: ' + shown.file;
+    }
+    const row = $('ref-thumbs');
+    const isShown = (r) => !!shown && shown.file === r.file;
+    if (row.children.length === results.length && [...row.children].every((b, i) => b.dataset.file === results[i].file)) {
+      for (const [i, b] of [...row.children].entries()) b.setAttribute('aria-current', String(isShown(results[i])));
+      return;
+    }
+    const had = [...row.children].indexOf(document.activeElement);
+    row.textContent = '';
+    for (const r of results) {
+      const b = document.createElement('button');
+      b.className = 'ref-thumb';
+      b.dataset.file = r.file;
+      b.title = r.place.name + ', seed ' + r.seed + '. Click to show it on the picture';
+      b.setAttribute('aria-current', String(isShown(r)));
+      const img = document.createElement('img');
+      img.alt = r.place.name + ', seed ' + r.seed;
+      img.src = r.picture;
+      b.append(img);
+      b.addEventListener('click', () => show(r));
+      row.append(b);
+    }
+    if (had >= 0 && row.children[had]) row.children[had].focus();
+  }
+
+  // A change to the picture took the result off (ImageEditor.refine: commit, undo, redo); the row keeps it.
+  Ed.onDrop(() => {
+    showing++;
+    shown = null;
+    renderResults();
+  });
+
+  function apply() {
+    if (!shown || shown.place.serial !== Ed.serial()) return;
+    const r = shown;
+    const hidden = Ed.apply(r.canvas, r.place.name, r.place.above, r.place.fromMaskLayer);
+    if (!hidden) return;
+    show(null);
+    say('Applied: the result is the layer ' + r.place.name + (hidden.length ? '. ' + hidden.join(', ') + ' is hidden; tick it to inpaint with it again' : ''));
+  }
+  $('ref-apply').addEventListener('click', apply);
+  $('ref-hide').addEventListener('click', () => show(null));
+  $('ref-saved-open').addEventListener('click', () => {
+    if (shown) comfy.reveal(shown.file).catch((err) => say(String(err && err.message), true));
+  });
+
+  // Ctrl+Enter refines or inpaints while Edit shows (src/keys.js: the key is Create's Generate there). It only starts, so a key
+  // pressed twice never stops the run. Escape stops a run before it drops anything in Edit (the selection is the mask), so it is
+  // heard first (capture) and goes no further; with a menu open it closes the menu as always.
+  // With a result shown and nothing else of Edit's pending, Enter applies it and Escape hides it, as for every other change that is
+  // only shown (UX review 2026-12-09-2, L). Ctrl+Enter that cannot run says why, as in Create; with a menu open it does nothing.
+  window.addEventListener('keydown', (ev) => {
+    if (document.body.dataset.mode === 'generate' || document.querySelector('dialog[open]')) return;
+    const menu = !!document.querySelector('#menus details[open]');
+    const act = Keys.action(BLOOM_KEYS, ev);
+    const stop = () => {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+    };
+    if (act === 'generate') {
+      stop();
+      if (job || ev.repeat || menu || !ed.state.doc) return;
+      const why = blocked();
+      if (why) say(why, true);
+      else run();
+    } else if (act === 'cancel' && !menu && job) {
+      stop();
+      cancel();
+    } else if ((act === 'cancel' || act === 'apply') && !menu && shown && !Ed.pending() && !(ev.target instanceof Element && ev.target.closest('input, select, textarea, button'))) {
+      stop();
+      if (act === 'apply') apply();
+      else show(null);
+    }
+  }, true);
+
+  // A picture sent from Create brings its prompt (src/generate.js, Send to Edit).
+  window.BloomRefine = {
+    takePrompt(text) {
+      if (typeof text === 'string') $('ref-prompt').value = text;
+    },
+  };
+
+  render();
+})();

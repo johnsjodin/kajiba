@@ -143,6 +143,14 @@ test('the VAE is the checkpoint\'s for "", or a VAE file in a loader of its own'
   assert.deepEqual(Workflow.describe(krea()).builtin, [], 'Krea 2 has its files in loaders of their own');
 });
 
+// security review 2026-12-09-security-refine, finding 1: only the job's own uploads are let through as "[temp]".
+test('a picture in temp is let through only when the job uploaded it; one a workflow file names is said', () => {
+  const info = { LoadImage: { input: { required: { image: [['example.png']] } } } };
+  const graph = { 1: { class_type: 'LoadImage', inputs: { image: 'c1_7_image.png [temp]' } }, 2: { class_type: 'LoadImage', inputs: { image: 'other_3_image.png [temp]' } } };
+  assert.deepEqual(Workflow.missing(info, graph, ['c1_7_image.png [temp]']).values, ['other_3_image.png [temp] (LoadImage)']);
+  assert.deepEqual(Workflow.missing(info, graph).values.length, 2, 'with no uploads, both are said');
+});
+
 test('a "builtin" that is not an output of the graph is refused', () => {
   const graph = { 1: { class_type: 'PreviewImage', inputs: {} }, 2: { class_type: 'VAELoader', inputs: { vae_name: '' } } };
   const base = { name: 'x', kind: 'generate', graph, outputs: ['1'] };
