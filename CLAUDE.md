@@ -16,7 +16,7 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   Blooms motor (`docs/bloom-generate.md`): `comfy.js` (ComfyUI:s kommando och svar), `engine.js` (startar ComfyUI när Bloom
   öppnas, släpper modellerna när man lämnar Bloom, stänger processträdet när Kajiba stängs), `workflow.js` (Bloom-workflows i
   `main/workflows/`, grafen ett jobb skickar), `runner.js` (kön, websocketen, Cancel; ett jobbs händelser går bara till sidan
-  som bad om det), `output.js` och `png.js` (`output/<datum>/` i projektmappen med Forges namn och infotext). Testerna kör
+  som bad om det; `saved(fil)` säger om Kajiba sparat bilden, och bara en sådan visas i Utforskaren, `comfy:reveal`), `output.js` och `png.js` (`output/<datum>/` i projektmappen med Forges namn och infotext). Testerna kör
   `tests/helpers/fake-comfy.js`; en testapp startar ingen ComfyUI (`KAJIBA_COMFY=off`). `library.js`: Blooms egna styles och
   wildcards i inställningsmappens `bloom/`, kopierade en gång ur Forge (`forgeRoot`, förval `C:\AI\ForgeNeo`) när Bloom först startar
   ComfyUI; en LoRA:s info (triggerord, föredragen vikt, familj) läses ur Forges `.json` bredvid LoRA:n, i de mappar ComfyUI säger

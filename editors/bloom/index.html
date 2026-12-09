@@ -156,7 +156,7 @@
   <button id="gen-engine-start" class="ic-text ic-arrow-clockwise" title="Start ComfyUI again; the boxes stay as they are" hidden>Start again</button>
   <div id="mode-switch" role="group" aria-label="Mode">
     <button id="mode-edit" class="ic-text ic-paint-brush" aria-pressed="true" title="Edit: paint, select, work in layers and filters">Edit</button>
-    <button id="mode-gen" class="ic-text ic-images" aria-pressed="false" title="Generate: make pictures from a prompt with ComfyUI">Generate</button>
+    <button id="mode-gen" class="ic-text ic-images" aria-pressed="false" title="Create: make pictures from a prompt with ComfyUI">Create</button>
   </div>
 </header>
 
@@ -217,9 +217,15 @@
         <div class="row">
           <label data-key="scheduler" title="The scheduler: how the noise falls over the steps">Scheduler <select id="gen-scheduler" title="The scheduler: how the noise falls over the steps"></select></label>
         </div>
-        <div class="row">
-          <label data-key="steps" title="How many steps the sampler takes, 1 to 1000">Steps <input id="gen-steps" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="1000" step="1" value="8" title="How many steps the sampler takes, 1 to 1000"></label>
-          <label data-key="cfg" title="CFG: how closely the picture follows the prompt. At 1 the negative does nothing">CFG <input id="gen-cfg" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="100" step="0.5" value="1" title="CFG: how closely the picture follows the prompt. At 1 the negative does nothing"></label>
+        <div class="row gen-slide" data-key="steps">
+          <label title="How many steps the sampler takes. The slider goes to 150; type more in the box, up to 1000"><span class="gen-slide-name">Steps</span> <input id="gen-steps-slide" class="fill" type="range" min="1" max="150" step="1" value="8" data-box="gen-steps" title="How many steps the sampler takes. The slider goes to 150; type more in the box, up to 1000"></label>
+          <label for="gen-steps" class="visually-hidden">Steps</label>
+          <input id="gen-steps" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="1000" step="1" value="8" title="How many steps the sampler takes, 1 to 1000">
+        </div>
+        <div class="row gen-slide" data-key="cfg">
+          <label title="CFG: how closely the picture follows the prompt. The slider goes from 1 to 30; type 0 to 100 in the box"><span class="gen-slide-name">CFG</span> <input id="gen-cfg-slide" class="fill" type="range" min="1" max="30" step="0.5" value="1" data-box="gen-cfg" title="CFG: how closely the picture follows the prompt. The slider goes from 1 to 30; type 0 to 100 in the box"></label>
+          <label for="gen-cfg" class="visually-hidden">CFG</label>
+          <input id="gen-cfg" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="100" step="0.5" value="1" title="CFG: how closely the picture follows the prompt. At 1 the negative does nothing">
         </div>
         <div class="row" data-key="seed">
           <label title="The seed: the same seed, settings and prompt make the same picture. -1 takes a new one">Seed <input id="gen-seed" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="-1" max="9007199254740991" step="1" value="-1" title="The seed: the same seed, settings and prompt make the same picture. -1 takes a new one"></label>
@@ -283,14 +289,17 @@
     <div id="view-wrap">
       <canvas id="view" role="img" aria-label="No image loaded">The image being edited</canvas>
       <img id="gen-view" alt="" hidden>
-      <div id="gen-progress-bar" hidden></div>
+      <div id="gen-progress-box" role="status" hidden>
+        <div class="gen-progress-line"><span id="gen-progress"></span><span id="gen-progress-time"></span></div>
+        <div class="gen-progress-track"><div id="gen-progress-bar"></div></div>
+      </div>
       <div id="gen-hint" hidden>Write a prompt and press Generate (Ctrl+Enter). The pictures come here, and are saved in the output folder</div>
       <div id="drop-hint">Drop an image here, paste one with Ctrl+V, or use Open file in the File menu (Ctrl+O)</div>
     </div>
     <div id="gen-results" role="group" aria-label="Results" hidden>
       <div id="gen-thumbs"></div>
       <div class="gen-results-end">
-        <p id="gen-saved" class="note"></p>
+        <p id="gen-saved" class="note" hidden><button id="gen-saved-open" class="gen-link" title="Open the folder in File Explorer, with the picture chosen">Saved in</button></p>
         <button id="gen-send" class="primary ic-text ic-arrow-line-right" disabled title="Open the picture shown in Edit, to paint, select and work in layers. With a picture open in Edit it comes as a new layer">Send to Edit</button>
       </div>
     </div>
@@ -505,7 +514,7 @@
     <div class="gen-top">
       <div class="gen-workflow-row">
         <label class="wide" title="The ComfyUI workflow Bloom runs. Each model family has its own, made from ComfyUI's template for it">Workflow <select id="gen-workflow" title="The ComfyUI workflow Bloom runs. Each model family has its own, made from ComfyUI's template for it"></select></label>
-        <button id="gen-png-info" class="ic-only ic-info" title="PNG Info: read the settings of a picture from Forge, ComfyUI or Bloom, and use them here. Dropping a picture on Generate does the same">PNG Info</button>
+        <button id="gen-png-info" class="ic-only ic-info" title="PNG Info: read the settings of a picture from Forge, ComfyUI or Bloom, and use them here. Dropping a picture in Create does the same">PNG Info</button>
         <button id="gen-workflow-load" class="ic-only ic-folder-open" title="Load workflow: make a workflow of your own from a ComfyUI workflow file (.json, or a .png from ComfyUI), and choose which of its fields Bloom shows">Load workflow</button>
       </div>
       <div id="gen-files" class="gen-files"></div>
@@ -527,6 +536,12 @@
         <div id="gen-negative-split" class="gen-split" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="Negative height" aria-controls="gen-negative" title="Drag, or press Up and Down, to make the negative taller or lower; the LoRAs below follow"></div>
       </div>
     </div>
+    <!-- Generate right under the negative (John, 2026-12-09), where the eye is after writing the prompt -->
+    <div class="gen-go">
+      <button id="gen-run" class="primary ic-text ic-sparkle" title="Generate with the workflow (Ctrl+Enter)">Generate</button>
+      <label id="gen-count-box" title="How many times to run, one after another, each with the next seed">Count <input id="gen-count" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="100" step="1" value="1" title="How many times to run, one after another, each with the next seed"></label>
+      <label id="gen-batch-box" data-key="batch" title="How many pictures one run makes at once, side by side on the graphics card">Batch <input id="gen-batch" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="16" step="1" value="1" title="How many pictures one run makes at once, side by side on the graphics card"></label>
+    </div>
     <div class="fold-head gen-loras-head" id="gen-loras-head">
       <p class="fold-title ic-text ic-stack" title="LoRAs: small models that change the main one. Each row is a LoRA and its weight">LoRAs</p>
       <div class="row">
@@ -535,12 +550,6 @@
       </div>
     </div>
     <ul id="gen-loras" aria-label="LoRAs"></ul>
-    <div class="gen-go">
-      <button id="gen-run" class="primary ic-text ic-sparkle" title="Generate with the workflow (Ctrl+Enter)">Generate</button>
-      <label id="gen-count-box" title="How many times to run, one after another, each with the next seed">Count <input id="gen-count" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="100" step="1" value="1" title="How many times to run, one after another, each with the next seed"></label>
-      <label id="gen-batch-box" data-key="batch" title="How many pictures one run makes at once, side by side on the graphics card">Batch <input id="gen-batch" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="16" step="1" value="1" title="How many pictures one run makes at once, side by side on the graphics card"></label>
-      <p id="gen-progress" class="note" role="status" hidden></p>
-    </div>
   </aside>
 </main>
 <div id="gen-lora-menu" class="gen-pop gen-lora-menu" role="dialog" aria-label="Choose a LoRA" hidden>

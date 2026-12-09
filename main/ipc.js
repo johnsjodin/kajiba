@@ -484,6 +484,11 @@ function register() {
     ready();
     return runner.run(request && typeof request === 'object' ? request : {}, win.webContents);
   });
+  // Saved in: File Explorer opens the folder with the picture chosen, only for a picture Bloom saved (John, 2026-12-09).
+  handle('comfy:reveal', (win, file) => {
+    if (!runner.saved(file)) throw new Error('Bloom shows only the pictures it saved');
+    shell.showItemInFolder(file);
+  });
   // A page stops its own jobs and no other's.
   handle('comfy:cancel', (win, id) => runner.cancel(Number(id), win.webContents));
   return { engine, runner };

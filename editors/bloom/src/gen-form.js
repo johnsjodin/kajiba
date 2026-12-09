@@ -124,6 +124,30 @@
     return '';
   }
 
+  // The timer beside the progress (John, 2026-12-09: "Kanske en timer också"): m:ss.
+  function clock(ms) {
+    const s = Math.max(0, Math.floor(ms / 1000));
+    return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  }
+
+  // The steps heard in this pass of the sampler: the first and the last, each with when it came. A new run, a step count going
+  // back, or another step total (a second sampler, an upscale pass) starts a new pass.
+  function heardStep(seen, e, at) {
+    const step = { value: e.value, max: e.max, run: e.run, at };
+    if (!seen || seen.last.run !== e.run || e.value < seen.last.value || e.max !== seen.last.max) return { first: step, last: step };
+    return { first: seen.first, last: step };
+  }
+
+  // How long this pass has left at `now`, in ms, from its pace so far; null until two steps are apart.
+  function timeLeft(seen, now) {
+    if (!seen || seen.last.value <= seen.first.value) return null;
+    const per = (seen.last.at - seen.first.at) / (seen.last.value - seen.first.value);
+    return Math.max(0, per * (seen.last.max - seen.last.value) - (now - seen.last.at));
+  }
+
+  // The timer's line: the time since Generate, and the time left when it is known, rounded up.
+  const timeLine = (elapsed, left) => clock(elapsed) + (left === null ? '' : ', about ' + clock(Math.ceil(left / 1000) * 1000) + ' left');
+
   // The header's line for a result: its file's name, its size and its seed.
   const resultLine = (r) => String(r.file || '').replace(/^.*[\\/]/, '') + ', ' + r.width + ' × ' + r.height + ', seed ' + r.seed;
 
@@ -207,7 +231,7 @@
     });
   }
 
-  const api = { loadRows, foreignLine, loraSorted, loraShown, stylesRenamed, styleGroups, NUMBERS, RATIOS, number, sizeFor, sideOf, ratioOf, negativeUsed, stem, fileName, blocked, hint, fileRows, IN_CHECKPOINT, gone, request, progress, resultLine, groups };
+  const api = { loadRows, foreignLine, loraSorted, loraShown, stylesRenamed, styleGroups, NUMBERS, RATIOS, number, sizeFor, sideOf, ratioOf, negativeUsed, stem, fileName, blocked, hint, fileRows, IN_CHECKPOINT, gone, request, progress, clock, heardStep, timeLeft, timeLine, resultLine, groups };
   root.BloomGenForm = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -254,12 +254,15 @@ footer.error { color: #ff8f8f; }
    the workflow, the prompt, the LoRAs and Generate on the right, the pictures on the stage with a row of results under them. */
 #mode-switch { display: flex; margin-left: 12px; }
 #mode-switch button { height: 30px; padding: 0 12px; }
+/* The mode shown is a tab, not a button to press: only Generate is filled (John, 2026-12-09, he took the tab for Generate). */
+#mode-switch button[aria-pressed="true"] { background: var(--select); color: var(--text); border-bottom-color: transparent; box-shadow: inset 0 -3px 0 var(--accent); }
+#mode-switch button[aria-pressed="true"]:hover:not(:disabled) { background: var(--select); filter: none; }
 #gen-engine { margin-left: 12px; }
 body[data-mode="generate"] #layers-panel, body[data-mode="generate"] #tools, body[data-mode="generate"] #toolbar,
 body[data-mode="generate"] #view, body[data-mode="generate"] #drop-hint, body[data-mode="generate"] #viewbar, body[data-mode="generate"] #help { display: none; }
 #gen-settings { width: 288px; }
 #gen-panel { width: 360px; flex: none; overflow: hidden; }
-#gen-settings[hidden], #gen-panel[hidden], #gen-results[hidden], #gen-view[hidden], #gen-hint[hidden], #gen-progress-bar[hidden] { display: none; }
+#gen-settings[hidden], #gen-panel[hidden], #gen-results[hidden], #gen-view[hidden], #gen-hint[hidden] { display: none; }
 
 #gen-settings .row { align-items: center; flex-wrap: nowrap; width: 100%; }
 #gen-settings .row label { flex: 1; min-width: 0; display: flex; flex-direction: row; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
@@ -269,6 +272,10 @@ body[data-mode="generate"] #view, body[data-mode="generate"] #drop-hint, body[da
 /* A control the workflow has not got (src/generate.js), whatever display its own rule gives it. */
 #gen-settings [hidden], #gen-panel [hidden] { display: none; }
 #gen-settings .row button.ic-only { width: 32px; flex: none; padding: 0; }
+/* Steps and CFG: the name, a slider, the box (John, 2026-12-09: "Steps och CFG ... borde ha sliders"). */
+#gen-settings .gen-slide { gap: 10px; }
+#gen-settings .gen-slide .gen-slide-name { flex: none; width: 40px; }
+#gen-settings .gen-slide > input[inputmode="decimal"] { flex: none; width: 64px; }
 .gen-ratios { gap: 0; }
 .gen-ratios button { flex: 1; padding: 0 4px; }
 
@@ -430,20 +437,27 @@ input[type="range"].fill:disabled { opacity: .45; cursor: default; }
 .gen-style-menu .gen-pop-foot input[type="text"] { flex: 1; min-width: 0; }
 .gen-style-menu .gen-pop-foot button { flex: none; padding: 0 10px; }
 
-.gen-go { flex: none; display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-top: 1px solid var(--seam); }
-.gen-go #gen-run { min-width: 120px; font-weight: 600; }
+.gen-go { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-bottom: 1px solid var(--seam); }
+.gen-go #gen-run { flex: 1; height: 40px; font-size: 16px; font-weight: 600; }
 .gen-go label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
 .gen-go label[hidden] { display: none; }
 .gen-go input[inputmode="decimal"] { width: 48px; font-size: 14px; } /* the boxes as Generate beside them, not the label's 13 px */
-.gen-go #gen-progress { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-
 #gen-view { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 #gen-hint { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; color: var(--muted); }
-#gen-progress-bar { position: absolute; left: 0; top: 0; height: 3px; background: var(--accent); width: var(--done, 0%); z-index: 1; }
+/* The progress over the picture's foot (John, 2026-12-09: "Jag saknar en mätare åtminstone. Kanske en timer också"). */
+#gen-progress-box { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; display: flex; flex-direction: column; gap: 8px; padding: 10px 16px 12px; background: rgba(0, 0, 0, .78); }
+#gen-progress-box[hidden], body:not([data-mode="generate"]) #gen-progress-box { display: none; }
+.gen-progress-line { display: flex; justify-content: space-between; gap: 16px; font-size: 15px; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gen-progress-track { height: 8px; background: var(--panel-2); }
+#gen-progress-bar { height: 100%; background: var(--accent); width: var(--done, 0%); }
 #gen-results { display: flex; align-items: center; gap: 4px; min-height: 68px; padding: 6px 10px; background: var(--panel); }
 #gen-thumbs { display: flex; gap: 4px; /* twelve and the ring fit in John's window (6 px was 6 px short) */ min-width: 0; overflow: hidden; padding: 2px; }
 .gen-thumb { width: 56px; height: 56px; padding: 0; border: 0; background: var(--stage); flex: none; }
 .gen-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .gen-thumb[aria-current="true"] { box-shadow: 0 0 0 2px var(--accent); }
 .gen-results-end { margin-left: auto; display: flex; align-items: center; gap: 12px; flex: none; }
-.gen-results-end .note { margin: 0; }
+.gen-results-end .note { margin: 0; display: flex; align-items: center; gap: 6px; }
+.gen-results-end .note[hidden] { display: none; }
+/* Saved in's folder: a link to File Explorer (John, 2026-12-09: "'Saved in'-texten kunde ha en länk"). */
+.gen-link { height: auto; padding: 0; background: none; border: 0; color: var(--accent); font-size: 12px; text-decoration: underline; cursor: pointer; }
+.gen-link:hover:not(:disabled) { background: none; filter: brightness(1.15); }

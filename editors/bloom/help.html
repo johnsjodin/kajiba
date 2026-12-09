@@ -43,7 +43,7 @@
         <li><a href="#ref-outline">One outline for every layer</a></li>
         <li><a href="#ref-filters">Filters</a></li>
         <li><a href="#ref-mask">Mask</a></li>
-        <li><a href="#ref-generate">Generate</a></li>
+        <li><a href="#ref-generate">Create</a></li>
       </ul>
     </li>
     <li><a href="#workflows">Workflows</a>
@@ -217,7 +217,7 @@
   <dd>The last menu. Its first command opens this page in a window of its own (<kbd>F1</kbd>, from anywhere in Bloom); pressing it again shows the same window.</dd>
 
   <dt data-for="btn-error-log">Error log</dt>
-  <dd>Today's errors, to read, or to copy into a message when something went wrong. It has two tabs. <i>ComfyUI</i> holds what ComfyUI said when a run failed or it could not start, in full: the node, the error and where in ComfyUI's code it came from, or the end of ComfyUI's own output. <i>Bloom</i> holds every error Bloom said in its status line, in Edit and in Generate, and any Bloom did not catch. Each entry starts with its date and time, and the newest is last. The box starts empty every day, but nothing is thrown away: every day's errors are a file of their own on this computer, and the line under the text says in which folder. <i>Copy</i> puts the tab shown on the clipboard. <kbd>Escape</kbd> closes the box.
+  <dd>Today's errors, to read, or to copy into a message when something went wrong. It has two tabs. <i>ComfyUI</i> holds what ComfyUI said when a run failed or it could not start, in full: the node, the error and where in ComfyUI's code it came from, or the end of ComfyUI's own output. <i>Bloom</i> holds every error Bloom said in its status line, in Edit and in Create, and any Bloom did not catch. Each entry starts with its date and time, and the newest is last. The box starts empty every day, but nothing is thrown away: every day's errors are a file of their own on this computer, and the line under the text says in which folder. <i>Copy</i> puts the tab shown on the clipboard. <kbd>Escape</kbd> closes the box.
     <p class="example"><b>Example:</b> Generate says ComfyUI failed. Open <span class="ui">Help</span>, <span class="ui">Error log</span>: the ComfyUI tab says which node failed and why. Click <i>Copy</i> and paste it into a message to whoever helps you.</p></dd>
 </dl>
 
@@ -521,23 +521,23 @@
 </dl>
 <p>The Mask layer is part of the picture like any other layer. Untick it in the layer list, or remove it, before you export or copy the picture itself, or the paint is in the picture.</p>
 
-<h3 id="ref-generate">Generate</h3>
-<p><span class="ui">Edit</span> and <span class="ui">Generate</span> at the right end of the top bar switch between the two modes. Generate makes new pictures from a prompt with ComfyUI, which Bloom starts when it opens: the word beside the buttons says how it stands (<i>Starting ComfyUI</i>, <i>ComfyUI ready</i>), and its hover text says more. Generate has no layers and no painting tools. The settings are on the left, the workflow, the prompt, the LoRAs and Generate on the right, and the picture in the middle, with the pictures made so far in a row under it. Before the first picture, the middle says what to do, or why Generate waits (a file that is missing, ComfyUI that does not run); the picture being made stays there when you go to Edit and back. The top bar names the picture shown, its size and its seed. The menus belong to Edit: a command chosen from one switches to Edit first, except Help's. Bloom remembers the mode, and what the boxes held for each workflow, until next time.</p>
+<h3 id="ref-generate">Create</h3>
+<p><span class="ui">Edit</span> and <span class="ui">Create</span> at the right end of the top bar switch between the two modes. Create makes new pictures from a prompt with ComfyUI, which Bloom starts when it opens: the word beside the buttons says how it stands (<i>Starting ComfyUI</i>, <i>ComfyUI ready</i>), and its hover text says more. Create has no layers and no painting tools. The settings are on the left, the workflow, the prompt, Generate under it and the LoRAs on the right, and the picture in the middle, with the pictures made so far in a row under it. Before the first picture, the middle says what to do, or why Generate waits (a file that is missing, ComfyUI that does not run); the picture being made stays there when you go to Edit and back. The top bar names the picture shown, its size and its seed. The menus belong to Edit: a command chosen from one switches to Edit first, except Help's. Bloom remembers the mode, and what the boxes held for each workflow, until next time.</p>
 <dl class="ref">
-  <dt data-for="mode-edit mode-gen">Edit, Generate</dt>
-  <dd>Switch between touching up a picture in layers (Edit) and making new ones (Generate). Each keeps what it has: the picture in Edit stays while you generate, and the pictures made stay while you edit.</dd>
+  <dt data-for="mode-edit mode-gen">Edit, Create</dt>
+  <dd>Switch between touching up a picture in layers (Edit) and making new ones (Create). The mode you are in is the tab with the line under it. Each keeps what it has: the picture in Edit stays while you generate, and the pictures made stay while you edit.</dd>
 
   <dt data-for="gen-engine-start">Start again</dt>
   <dd>Shows beside <i>ComfyUI stopped</i>, when ComfyUI stopped or could not start, and starts it once more; the word goes to <i>Starting ComfyUI</i>, and the boxes stay as they are. Why it stopped is in the word's hover text, and in full under <span class="ui">Help</span>, <span class="ui">Error log</span>.
     <p class="example"><b>Example:</b> ComfyUI ran out of memory and stopped while you had a long prompt written. Click <span class="ui">Start again</span>, wait for <i>ComfyUI ready</i>, and press Generate: the prompt is still there.</p></dd>
 
   <dt data-for="gen-workflow">Workflow</dt>
-  <dd>The ComfyUI workflow Bloom runs, grouped by model family. Each family has its own, made from ComfyUI's template for it with Forge's settings. The controls that show are the ones the workflow has: a workflow with no negative has no Negative box. Under the list are its files, one list for each place the workflow loads a file into: <b>Model</b>, one <b>Text encoder</b> for each the model needs (numbered when there are more), and <b>VAE</b>. They list the files of that kind in ComfyUI's model folders, which include Forge's. An SDXL or Illustrious checkpoint has its two text encoders and its VAE in the model's file: <b>Text encoders</b> says <i>In the checkpoint</i> and is not picked, and <b>VAE</b> starts at <i>In the checkpoint</i>, with the VAE files under it to use one of them instead. A file the workflow asks for that is not on this computer is marked <i>Missing:</i> before its name, the line under the lists names it, and Generate waits until another is picked. The same line names a node the workflow needs that ComfyUI has not got (a node pack that is not installed), and the file of a ticked LoRA row that is not on this computer; Generate waits for those too.
+  <dd>The ComfyUI workflow Bloom runs, grouped by model family. Each family has its own, made from ComfyUI's template for it with Forge's settings. The prompt, the negative and the styles go with you to the workflow you pick, to try the same prompt with another model; the rest (the files, the size, the sampling, the LoRAs) is the new workflow's, as you last left it there. The controls that show are the ones the workflow has: a workflow with no negative has no Negative box. Under the list are its files, one list for each place the workflow loads a file into: <b>Model</b>, one <b>Text encoder</b> for each the model needs (numbered when there are more), and <b>VAE</b>. They list the files of that kind in ComfyUI's model folders, which include Forge's. An SDXL or Illustrious checkpoint has its two text encoders and its VAE in the model's file: <b>Text encoders</b> says <i>In the checkpoint</i> and is not picked, and <b>VAE</b> starts at <i>In the checkpoint</i>, with the VAE files under it to use one of them instead. A file the workflow asks for that is not on this computer is marked <i>Missing:</i> before its name, the line under the lists names it, and Generate waits until another is picked. The same line names a node the workflow needs that ComfyUI has not got (a node pack that is not installed), and the file of a ticked LoRA row that is not on this computer; Generate waits for those too.
     <p class="example"><b>Example:</b> Krea 2 Turbo: text to image loads the model JANK2_v1.0_INT8_CONVROT, the text encoder qwen3vl_4b_fp8_scaled and the VAE qwen_image_vae. Illustrious: text to image loads waiIllustriousSDXL_v170 and uses the VAE in it. A VAE file made for SDXL, picked under VAE, is used instead for the next pictures, and their info names it after <i>VAE:</i>; <i>In the checkpoint</i> goes back to the model's own.</p></dd>
 
   <dt data-for="gen-png-info">PNG Info</dt>
-  <dd>Reads the settings in a picture from Forge, ComfyUI or Bloom and shows them in a box, each part beside what it becomes in Bloom: a box it fills, the workflow its model belongs to, or <i>Not in Bloom</i> (a Forge setting such as Spectrum, the model's hash, the version). Dropping a PNG on Generate does the same; in Edit a dropped picture opens instead. The prompt is the one before wildcards and styles when the picture says it (Template); its <code>&lt;lora:name:weight&gt;</code> tags become LoRA rows. A picture Bloom made gives back its workflow, styles and LoRA rows as they were, and its seed makes the same picture again. A Forge picture's seed does not: ComfyUI makes other noise for the same seed. Only PNG pictures carry the settings where Bloom reads them.
-    <p class="example"><b>Example:</b> drop <code>00035-3495800397.png</code> from Forge's output folder on Generate. The model JANK2_v1.0_INT8_CONVROT picks Krea 2 Turbo, Euler a becomes the sampler euler_ancestral, and the LoRA tag becomes a row with its weight.</p></dd>
+  <dd>Reads the settings in a picture from Forge, ComfyUI or Bloom and shows them in a box, each part beside what it becomes in Bloom: a box it fills, the workflow its model belongs to, or <i>Not in Bloom</i> (a Forge setting such as Spectrum, the model's hash, the version). Dropping a PNG in Create does the same; in Edit a dropped picture opens instead. The prompt is the one before wildcards and styles when the picture says it (Template); its <code>&lt;lora:name:weight&gt;</code> tags become LoRA rows. A picture Bloom made gives back its workflow, styles and LoRA rows as they were, and its seed makes the same picture again. A Forge picture's seed does not: ComfyUI makes other noise for the same seed. Only PNG pictures carry the settings where Bloom reads them.
+    <p class="example"><b>Example:</b> drop <code>00035-3495800397.png</code> from Forge's output folder in Create. The model JANK2_v1.0_INT8_CONVROT picks Krea 2 Turbo, Euler a becomes the sampler euler_ancestral, and the LoRA tag becomes a row with its weight.</p></dd>
 
   <dt data-for="gen-png-use gen-png-prompt gen-png-image gen-png-cancel">Use settings, Prompt only, Just the image, Cancel</dt>
   <dd>In the PNG Info box. Use settings takes every ticked part, in the workflow shown at the top; untick a part to keep what Bloom has. Prompt only takes the prompt, the negative, the styles and the LoRAs into the workflow chosen now, and nothing else. Just the image opens the picture in Edit without its settings. Cancel takes nothing.</dd>
@@ -576,11 +576,11 @@
   <dt data-for="gen-sampler gen-scheduler">Sampler, Scheduler</dt>
   <dd>How the picture is made out of noise, step by step: the sampler takes each step, and the scheduler says how much noise goes at each. The lists are ComfyUI's own names. The workflow starts with the ones its family is made for (Krea 2 Turbo: euler and simple).</dd>
 
-  <dt data-for="gen-steps">Steps</dt>
-  <dd>How many steps the sampler takes, 1 to 1000. More steps take longer; a turbo model is made for few (Krea 2 Turbo: 8).</dd>
+  <dt data-for="gen-steps gen-steps-slide">Steps</dt>
+  <dd>How many steps the sampler takes, 1 to 1000. More steps take longer; a turbo model is made for few (Krea 2 Turbo: 8). The slider goes from 1 to 150, as in Forge; type more in the box, and the slider stands at its end.</dd>
 
-  <dt data-for="gen-cfg">CFG</dt>
-  <dd>How closely the picture follows the prompt, 0 to 100. At 1 the negative does nothing, and its box is greyed; turbo models are made for 1.</dd>
+  <dt data-for="gen-cfg gen-cfg-slide">CFG</dt>
+  <dd>How closely the picture follows the prompt, 0 to 100. At 1 the negative does nothing, and its box is greyed; turbo models are made for 1. The slider goes from 1 to 30 in halves, as in Forge; the box takes 0 to 100.</dd>
 
   <dt data-for="gen-seed">Seed</dt>
   <dd>Where the noise starts. The same seed, settings and prompt make the same picture again. -1 takes a new seed each time. With Count above 1 each run takes the next seed, and in a batch each picture has a seed of its own, one after the other.</dd>
@@ -645,12 +645,15 @@
   <dd>Moves the prompt's <code>&lt;lora:name:weight&gt;</code> tags into rows, with their weights, as LoRA Picker does in Forge. A LoRA that already has a row gets the tag's weight. The LoRA's trigger words go out of the prompt too, once, since they are added again when the picture is made. A LoRA that is not on this computer, and a tag in another form, stay in the prompt; the status line says which. Tags left in the prompt work too: Bloom moves them into the LoRAs when it sends the prompt.</dd>
 
   <dt data-for="gen-run">Generate</dt>
-  <dd>Makes pictures with the workflow and the boxes as they are (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>). While it runs it is <span class="ui">Cancel</span> (<kbd>Escape</kbd>), and <kbd>Ctrl</kbd>+<kbd>Enter</kbd> pressed again does nothing, so a key pressed twice or held never stops the run; the line beside it says how far it has come; a picture shows while it is made, and a line over the picture fills with the steps. Cancel stops the run; the pictures made so far are kept. If ComfyUI is still starting, Generate waits for it and then runs; <kbd>Escape</kbd> lets the wait go, and so does a box made wrong meanwhile, which is then said as below. When Generate cannot run (its hover text says why), <kbd>Ctrl</kbd>+<kbd>Enter</kbd> says the same in the status line and sends nothing. A box out of bounds is said in red in the status line at the bottom, and the box gets a red line under it and the cursor, with what is in it chosen, so that typing puts it right; the line goes when you type in it, and nothing is sent. The status line shows Generate's own messages while Generate shows, and Edit's again in Edit.
+  <dd>Makes pictures with the workflow and the boxes as they are (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>). While it runs it is <span class="ui">Cancel</span> (<kbd>Escape</kbd>), and <kbd>Ctrl</kbd>+<kbd>Enter</kbd> pressed again does nothing, so a key pressed twice or held never stops the run. While it runs, a row over the foot of the picture says how far it has come (<i>Loading</i> while the model loads, then <i>Step 3 of 8</i>, and the run when there are more), a bar fills with the steps, and the time since you pressed Generate counts beside it; after two steps it also says about how long the steps have left (<i>0:07, about 0:12 left</i>). A picture shows while it is made. Cancel stops the run; the pictures made so far are kept. If ComfyUI is still starting, Generate waits for it and then runs; <kbd>Escape</kbd> lets the wait go, and so does a box made wrong meanwhile, which is then said as below. When Generate cannot run (its hover text says why), <kbd>Ctrl</kbd>+<kbd>Enter</kbd> says the same in the status line and sends nothing. A box out of bounds is said in red in the status line at the bottom, and the box gets a red line under it and the cursor, with what is in it chosen, so that typing puts it right; the line goes when you type in it, and nothing is sent. The status line shows Create's own messages while Create shows, and Edit's again in Edit.
     <p class="example"><b>Example:</b> type 0 in Steps and press Generate. The status line says "Steps must be from 1 to 1000", Steps has a red line under it and the cursor, and no picture is made.</p></dd>
 
   <dt data-for="gen-count gen-batch">Count, Batch</dt>
   <dd>Count is how many times to run, one after another, 1 to 100. Batch is how many pictures one run makes at once, side by side on the graphics card, 1 to 16; it is quicker per picture but needs more of the card's memory.
     <p class="example"><b>Example:</b> Count 3 and Batch 2 make six pictures, in three runs of two.</p></dd>
+
+  <dt data-for="gen-saved-open">Saved in</dt>
+  <dd>Where the picture shown was saved, as a link: click it and File Explorer opens the folder with the picture chosen. Its hover text has the whole path.</dd>
 
   <dt data-for="gen-send">Send to Edit</dt>
   <dd>Opens the picture shown in Edit, to paint, select and work in layers there. When Edit already has a picture, it comes as a new layer on top. The picture made stays where it was saved.</dd>
@@ -674,7 +677,7 @@
 <h3>From a prompt to a picture in Edit</h3>
 <p>A picture of a fox at dusk, made with Krea 2, then touched up in layers.</p>
 <ol>
-  <li>Click <span class="ui">Generate</span> at the right end of the top bar. The word beside it says <i>ComfyUI ready</i> once ComfyUI has started.</li>
+  <li>Click <span class="ui">Create</span> at the right end of the top bar. The word beside it says <i>ComfyUI ready</i> once ComfyUI has started.</li>
   <li>Pick <i>Krea 2 Turbo: text to image</i> in <span class="ui">Workflow</span>, and write the prompt: <i>A small red fox asleep in tall grass at dusk, soft warm light.</i></li>
   <li>Click <span class="ui">16:9</span> for a wide picture, set <span class="ui">Count</span> to 4, and click <span class="ui">Generate</span> (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>). Four pictures come one after another into the row under the picture.</li>
   <li>Click the one you like best in the row. To make it again with a small change, click <span class="ui">Seed of the picture</span>, set <span class="ui">Count</span> back to 1, change the prompt and generate again.</li>
@@ -828,7 +831,7 @@
   <tr><td><kbd>Alt</kbd>+wheel</td><td>Smaller or larger brush, by the same step as <kbd>[</kbd> and <kbd>]</kbd> for each turn of the wheel: towards you smaller, away from you larger. Hold the pointer over the picture.</td></tr>
   <tr><td><kbd>Alt</kbd>+click</td><td>With the Brush or the Eraser: pick up the colour under the pointer.</td></tr>
   <tr><td><kbd>H</kbd></td><td>Compare: show the picture without the active layer, and with it again.</td></tr>
-  <tr><td><kbd>Ctrl</kbd>+<kbd>Enter</kbd></td><td>In Generate: generate. There <kbd>Escape</kbd> stops the run.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>Enter</kbd></td><td>In Create: generate. There <kbd>Escape</kbd> stops the run.</td></tr>
   <tr><td><kbd>Enter</kbd></td><td>Apply what is only shown (light and colour, background, filters, a move, turn or scale). If there is none: crop to the crop rectangle.</td></tr>
   <tr><td><kbd>Escape</kbd></td><td>Drop the first of these that there is: a change that is only shown, the crop rectangle, the selection. After that it closes an open menu.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>A</kbd>, <kbd>Ctrl</kbd>+<kbd>D</kbd></td><td>Select all, deselect.</td></tr>
@@ -843,7 +846,7 @@
   <tr><td>Mouse wheel, <kbd>Ctrl</kbd>+wheel</td><td>Zoom in smaller steps, around the pointer. A pinch on a touchpad counts as <kbd>Ctrl</kbd>+wheel, so it zooms too.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>0</kbd>, <kbd>Ctrl</kbd>+<kbd>1</kbd></td><td>Show the whole picture, show it at 100%.</td></tr>
   <tr><td><kbd>Space</kbd>, held</td><td>Drag to move the view. With the pointer away from the picture, Space instead presses the button or ticks the box that has the focus.</td></tr>
-  <tr><td><kbd>Alt</kbd>+<kbd>F</kbd>, <kbd>Alt</kbd>+<kbd>E</kbd>, <kbd>Alt</kbd>+<kbd>I</kbd>, <kbd>Alt</kbd>+<kbd>C</kbd>, <kbd>Alt</kbd>+<kbd>R</kbd>, <kbd>Alt</kbd>+<kbd>M</kbd></td><td>Open the File, Edit, Image, Canvas, Crop or Many files menu. In it, the up and down arrow keys go from command to command, left and right to the next menu, and <kbd>Escape</kbd> closes it. In Generate, an open LoRA list or Styles menu closes when a menu opens. Alt on its own does nothing, so <kbd>Alt</kbd>+wheel still changes the brush.</td></tr>
+  <tr><td><kbd>Alt</kbd>+<kbd>F</kbd>, <kbd>Alt</kbd>+<kbd>E</kbd>, <kbd>Alt</kbd>+<kbd>I</kbd>, <kbd>Alt</kbd>+<kbd>C</kbd>, <kbd>Alt</kbd>+<kbd>R</kbd>, <kbd>Alt</kbd>+<kbd>M</kbd></td><td>Open the File, Edit, Image, Canvas, Crop or Many files menu. In it, the up and down arrow keys go from command to command, left and right to the next menu, and <kbd>Escape</kbd> closes it. In Create, an open LoRA list or Styles menu closes when a menu opens. Alt on its own does nothing, so <kbd>Alt</kbd>+wheel still changes the brush.</td></tr>
   <tr><td><kbd>F1</kbd></td><td>Open this page.</td></tr>
   <tr><td><kbd>Alt</kbd>+<kbd>H</kbd></td><td>Open the Help menu: this page, and the error log.</td></tr>
 </table>

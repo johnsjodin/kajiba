@@ -85,6 +85,11 @@ test('a job runs in ComfyUI: progress, a preview, each picture saved with its se
   assert.match(graphs[1], /"seed":502/);
   assert.match(graphs[0], /"class_type":"LoraLoaderModelOnly"/);
   assert.match(graphs[0], /EXTRA \{"preview_method":"auto"\}/);
+  // What it saved, and only that, may be shown in File Explorer (Saved in; John, 2026-12-09).
+  assert.ok(results.every((e) => runner.saved(e.file)));
+  assert.equal(runner.saved(path.join(day, 'other.png')), false);
+  assert.equal(runner.saved(path.join(root, 'output')), false);
+  assert.equal(runner.saved(undefined), false);
 });
 
 test('each run\'s prompt is made before it is sent: styles, a tag into the chain, trigger words, wildcards by its seed, embeddings', async (t) => {

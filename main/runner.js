@@ -5,6 +5,7 @@
 // in Forge. Each run's prompt is made before it is sent (editors/bloom/src/prompt.js: styles, LoRA tags and trigger words, wildcards by the
 // run's seed, embeddings), from Bloom's library (main/library.js) and what ComfyUI says about its folders. No Electron; tested in node with a stand-in ComfyUI (tests/runner.test.js).
 'use strict';
+const path = require('path');
 const Comfy = require('./comfy.js');
 const Workflow = require('./workflow.js');
 const Output = require('./output.js');
@@ -50,6 +51,10 @@ function failure(message, detail) {
 function create(options) {
   const port = options.port || Comfy.PORT;
   const clientId = 'kajiba-' + Math.random().toString(36).slice(2, 10);
+  // The pictures saved since Kajiba started: only these may be shown in File Explorer (comfy:reveal), so a page cannot open
+  // another path there.
+  const savedFiles = new Set();
+  const saved = (file) => typeof file === 'string' && savedFiles.has(path.resolve(file));
   const queue = [];
   let socket = null, info = null, folders = null, current = null, nextId = 1;
   const library = options.library || { styles: () => [], wildcard: () => null };
@@ -181,6 +186,7 @@ function create(options) {
       const own = seed + Math.min(i, batch - 1);
       const record = { workflow: job.workflow.name, values: { ...job.values, prompt: made.prompt, negative: made.negative }, loras: made.loras, template: { prompt: job.values.prompt || '', negative: job.values.negative || '', styles: job.styles, loras: job.loras } };
       const file = Output.save(options.root(), png, record, own, version);
+      savedFiles.add(path.resolve(file));
       // The picture's own size, from its IHDR (the first chunk of every PNG): a workflow without Width has none in its form.
       emit(job, 'result', { file, seed: own, width: png.readUInt32BE(16), height: png.readUInt32BE(20), picture: 'data:image/png;base64,' + png.toString('base64') });
     }
@@ -302,7 +308,7 @@ function create(options) {
     return { ...listsFor(info, workflow), missingNodes: missingNodes(info, workflow) };
   }
 
-  return { run, cancel, cancelAll, forget, close, loras, loraPicture, info: objectInfo, lists };
+  return { run, cancel, cancelAll, forget, close, loras, loraPicture, info: objectInfo, lists, saved };
 }
 
 module.exports = { create, listsFor, missingNodes, seedsFor, MAX_COUNT };
