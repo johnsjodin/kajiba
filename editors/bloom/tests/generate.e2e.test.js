@@ -112,6 +112,12 @@ test('Generate pressed while ComfyUI starts runs once it is ready, as the help s
   assert.equal(await page.evaluate(() => document.activeElement.className), 'gen-thumb');
   await page.keyboard.press('Enter');
   assert.equal(await page.evaluate(() => document.activeElement.className), 'gen-thumb');
+  // The row has room for the twelve the help promises, the newest's ring too (it was 6 px short).
+  await page.fill('#gen-count', '11');
+  await page.fill('#gen-steps', '1');
+  await page.click('#gen-run');
+  await page.waitForFunction(() => document.querySelectorAll('.gen-thumb').length === 12 && document.getElementById('gen-run').textContent === 'Generate', null, { timeout: 30000 });
+  assert.deepEqual(await page.$eval('#gen-thumbs', (el) => [el.scrollWidth <= el.clientWidth, el.scrollWidth, el.clientWidth]).then((a) => a[0]), true);
   assert.deepEqual(errors, []);
 
   // Escape lets the wait go: nothing runs when ComfyUI is ready.

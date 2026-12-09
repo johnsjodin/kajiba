@@ -104,10 +104,14 @@
   function renderStyles(list, groups, chosen, toggle, hover) {
     list.textContent = '';
     for (const g of groups) {
+      // A group in a block of its own, so that the columns do not part its heading from its styles.
+      const block = document.createElement('div');
+      block.className = 'gen-style-block';
       const head = document.createElement('p');
       head.className = 'gen-style-group';
       head.textContent = g.group;
-      list.append(head);
+      block.append(head);
+      list.append(block);
       for (const s of g.styles) {
         const label = document.createElement('label');
         label.className = 'check gen-style-row';
@@ -116,10 +120,13 @@
         box.type = 'checkbox';
         box.checked = chosen.includes(s.name);
         box.addEventListener('change', () => toggle(s, box.checked));
-        label.append(box, document.createTextNode(s.name));
+        const name = document.createElement('span');
+        name.className = 'gen-style-label';
+        name.textContent = s.name;
+        label.append(box, name);
         label.addEventListener('pointerenter', () => hover(s));
         box.addEventListener('focus', () => hover(s));
-        list.append(label);
+        block.append(label);
       }
     }
     if (!groups.length) {

@@ -748,7 +748,9 @@
     $('gen-style-neg').textContent = s ? (s.negative ? 'Negative: ' + s.negative : 'No negative') : '';
   }
   function renderStyleMenu() {
-    Menus.renderStyles($('gen-style-list'), Form.styleGroups(styles, $('gen-style-search').value), chosenStyles, toggleStyle, showStyle);
+    const groups = Form.styleGroups(styles, $('gen-style-search').value);
+    Menus.renderStyles($('gen-style-list'), groups, chosenStyles, toggleStyle, showStyle);
+    if (!groups.length) showStyle(null); // nothing found shows no style below
   }
   async function loadStyles() {
     try {
