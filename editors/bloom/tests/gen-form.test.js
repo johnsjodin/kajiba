@@ -48,7 +48,10 @@ test('a box out of bounds, or a LoRA twice, says what is wrong and which box, an
   assert.deepEqual(Form.request(form({ values: { width: '1024.5' } }), KREA), { error: 'Width must be a whole number', field: 'width' });
   assert.deepEqual(Form.request(form({ values: { cfg: 'x' } }), KREA), { error: 'CFG must be a number', field: 'cfg' });
   assert.deepEqual(Form.request(form({ count: '0' }), KREA), { error: 'Count must be from 1 to 100', field: 'count' });
-  assert.deepEqual(Form.request(form({ loras: [{ name: 'a/Det.safetensors', on: true, weight: '11' }] }), KREA), { error: 'A LoRA weight must be from -10 to 10 (Det)', field: 'lora', lora: 'a/Det.safetensors' });
+  // The weight's bounds are ComfyUI's LoRA loader's, not the slider's (L9; John: "Det finns ingen anledning att förbjuda 12").
+  assert.deepEqual(Form.request(form({ loras: [{ name: 'a/Det.safetensors', on: true, weight: '101' }] }), KREA), { error: 'A LoRA weight must be from -100 to 100 (Det)', field: 'lora', lora: 'a/Det.safetensors' });
+  assert.deepEqual(Form.request(form({ loras: [{ name: 'a/Det.safetensors', on: true, weight: '12' }] }), KREA).request.loras, [{ name: 'a/Det.safetensors', weight: 12 }]);
+  assert.deepEqual(Form.request(form({ loras: [{ name: 'a/Det.safetensors', on: true, weight: '-100' }] }), KREA).request.loras, [{ name: 'a/Det.safetensors', weight: -100 }]);
   assert.deepEqual(Form.request(form({ loras: [{ name: 'D.safetensors', on: true, weight: '1' }, { name: 'D.safetensors', on: true, weight: '2' }] }), KREA), { error: 'D is in the LoRA rows twice', field: 'lora', lora: 'D.safetensors' });
 });
 

@@ -13,7 +13,9 @@
     seed: { min: -1, max: 2 ** 53 - 1, whole: true, name: 'Seed' },
     batch: { min: 1, max: 16, whole: true, name: 'Batch' },
     count: { min: 1, max: 100, whole: true, name: 'Count' },
-    weight: { min: -10, max: 10, whole: false, name: 'A LoRA weight' },
+    // ComfyUI's own LoRA loaders take -100 to 100 (strength_model in its nodes.py); the slider beside the box goes only to ±10,
+    // and stands at its end past that (L9; John, 2026-12-09: "Det finns ingen anledning att förbjuda 12 som vikt").
+    weight: { min: -100, max: 100, whole: false, name: 'A LoRA weight' },
   };
   const SIDE_STEP = 64;
 

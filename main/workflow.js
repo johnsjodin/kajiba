@@ -9,6 +9,8 @@
 //   outputs: the ids of the nodes that give the pictures (SaveImage or PreviewImage).
 'use strict';
 const Families = require('./families.js');
+// A LoRA's weight has its bounds in one place, Bloom's form rules (ComfyUI's own: -100 to 100), so the page and this agree.
+const WEIGHT = require('../editors/bloom/src/gen-form.js').NUMBERS.weight;
 
 const KINDS = ['generate', 'refine', 'inpaint', 'edit', 'upscale', 'detail', 'other'];
 // What a control is: text, a whole number, a number, or a file or name from a list. The seed is a whole number of 64 bits at most.
@@ -136,7 +138,7 @@ function chainLoras(graph, place, rows, names) {
   let model = place.model, clip = place.clip;
   on.forEach((row, i) => {
     if (typeof row.name !== 'string' || (names && !names.includes(row.name))) throw new Error('ComfyUI has no LoRA called ' + row.name);
-    const weight = number(row.weight, -10, 10, 'A LoRA\'s weight');
+    const weight = number(row.weight, WEIGHT.min, WEIGHT.max, 'A LoRA\'s weight');
     const id = 'kajiba_lora_' + (i + 1);
     graph[id] = clip
       ? { class_type: 'LoraLoader', inputs: { model, clip, lora_name: row.name, strength_model: weight, strength_clip: weight } }

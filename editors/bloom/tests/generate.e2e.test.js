@@ -155,9 +155,13 @@ test('ComfyUI\'s error and a LoRA weight out of bounds are said in the status li
   await page.click('#gen-lora-add');
   await page.click('.gen-lora-item');
   const weight = '#gen-loras li:nth-child(1) input[inputmode="decimal"]';
-  await page.fill(weight, '11');
+  // 12 is a weight ComfyUI takes: the slider, which goes to 10, stands at its end (L9; John: "Varför ska reglaget styra över input-fältet?").
+  await page.fill(weight, '12');
+  assert.equal(await page.inputValue('#gen-loras li:nth-child(1) input[type="range"]'), '10');
+  assert.equal(await page.inputValue(weight), '12');
+  await page.fill(weight, '101');
   await page.click('#gen-run');
-  assert.match(await text(page, 'status'), /^A LoRA weight must be from -10 to 10/);
+  assert.match(await text(page, 'status'), /^A LoRA weight must be from -100 to 100/);
   assert.match(await page.getAttribute(weight, 'class') || '', /\binvalid\b/);
   await page.fill(weight, '1');
   assert.doesNotMatch(await page.getAttribute(weight, 'class') || '', /\binvalid\b/);
@@ -596,9 +600,9 @@ test('Pictures shows the LoRAs as cards with their previews, sorts them, and put
   await page.click('#gen-pics-words-add');
   assert.equal(await page.inputValue('#gen-prompt'), 'a fox, sharp, detailtrig', 'the word it has is not added again');
   // A weight out of bounds is said in the box; a good one goes into the row.
-  await page.fill('#gen-pics-weight', '12');
+  await page.fill('#gen-pics-weight', '101');
   await page.click('#gen-pics-add');
-  assert.equal(await page.textContent('#gen-pics-status'), 'A LoRA weight must be from -10 to 10');
+  assert.equal(await page.textContent('#gen-pics-status'), 'A LoRA weight must be from -100 to 100');
   await page.fill('#gen-pics-weight', '0.6');
   await page.click('#gen-pics-add');
   await page.waitForFunction(() => !document.getElementById('gen-pics').open);

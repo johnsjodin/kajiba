@@ -508,12 +508,13 @@
     range.type = 'range';
     range.className = 'fill';
     Object.assign(range, { min: '-10', max: '10', step: '0.1', value: String(row.weight) });
-    range.title = 'Weight, from -10 to 10: 1 is full, 0 is off, below 0 turns it the other way';
+    range.title = 'Weight: 1 is full, 0 is off, below 0 turns it the other way. The slider goes from -10 to 10; type more in the box';
     range.setAttribute('aria-label', 'Weight');
     const box = document.createElement('input');
     Object.assign(box, { type: 'text', inputMode: 'decimal', autocomplete: 'off', spellcheck: false, value: String(row.weight) });
-    for (const [k, v] of Object.entries({ min: '-10', max: '10', step: '0.1' })) box.setAttribute(k, v);
-    box.title = 'Weight: type it, or step with up and down';
+    const bounds = Form.NUMBERS.weight;
+    for (const [k, v] of Object.entries({ min: String(bounds.min), max: String(bounds.max), step: '0.1' })) box.setAttribute(k, v);
+    box.title = 'Weight, from ' + bounds.min + ' to ' + bounds.max + ': type it, or step with up and down';
     box.setAttribute('aria-label', 'Weight');
     weight.append(range, box);
     li.append(top, weight);

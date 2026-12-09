@@ -54,7 +54,10 @@ test('the LoRA rows become a chain after the model, in order, and everything tha
   assert.equal(g.kajiba_lora_3, undefined, 'a row at 0 does nothing and is left out');
   assert.deepEqual(g['3'].inputs.model, ['kajiba_lora_2', 0]);
   assert.throws(() => Workflow.build(w, { loras: [{ name: 'nope.safetensors', weight: 1 }] }, { loras: [] }), /no LoRA called nope/);
-  assert.throws(() => Workflow.build(w, { loras: [{ name: 'Detailer-KREA2.safetensors', weight: 11 }] }), /weight/);
+  // ComfyUI's own bounds, as Bloom's box has them (L9): 12 goes, 101 does not.
+  assert.throws(() => Workflow.build(w, { loras: [{ name: 'Detailer-KREA2.safetensors', weight: 101 }] }), /weight/);
+  const strong = Workflow.build(w, { loras: [{ name: 'Detailer-KREA2.safetensors', weight: 12 }] });
+  assert.deepEqual(Object.values(strong).filter((n) => /^LoraLoader/.test(n.class_type)).map((n) => n.inputs.strength_model), [12]);
   assert.deepEqual(Workflow.build(w, {})['3'].inputs.model, ['10', 0], 'no rows, no chain');
 });
 
