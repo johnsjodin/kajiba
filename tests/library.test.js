@@ -60,6 +60,17 @@ test('a new style goes at the end; a taken name, no name or no text is refused',
   assert.equal(fs.existsSync(path.join(dir, 'styles.csv.new')), false);
 });
 
+test('Forge\'s preset as it is now gives the family Bloom starts with; no Forge, no config or a broken one gives none', (t) => {
+  const root = tmp(t), forge = path.join(root, 'forge');
+  const lib = (f) => Library.create({ dir: path.join(root, 'bloom'), forge: f });
+  assert.equal(lib(forge).forgeFamily(), null, 'no config.json');
+  put(path.join(forge, 'config.json'), JSON.stringify({ forge_preset: 'moss' }));
+  assert.equal(lib(forge).forgeFamily(), 'moss');
+  put(path.join(forge, 'config.json'), '{ broken');
+  assert.equal(lib(forge).forgeFamily(), null);
+  assert.equal(lib(null).forgeFamily(), null);
+});
+
 test('a LoRA\'s info is read beside it, in any of ComfyUI\'s LoRA folders; without one it has weight 1 and no family', (t) => {
   const a = tmp(t), b = tmp(t);
   put(path.join(b, 'sub', 'Warm.safetensors'), 'x');

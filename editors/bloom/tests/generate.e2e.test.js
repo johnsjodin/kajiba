@@ -21,6 +21,10 @@ async function open(t, args, forge) {
   const { launch } = require('../../../tests/helpers/app.js');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-gen-ui-')), projects = path.join(dir, 'projects');
   const port = await freePort();
+  // Bloom starts with the workflow of Forge's preset: Krea 2, whose files the stand-in ComfyUI has.
+  forge = forge || path.join(dir, 'forge');
+  fs.mkdirSync(forge, { recursive: true });
+  if (!fs.existsSync(path.join(forge, 'config.json'))) fs.writeFileSync(path.join(forge, 'config.json'), JSON.stringify({ forge_preset: 'krea' }));
   const { app, page, errors, userData } = await launch({ settings: { projectsRoot: projects }, comfy: { script: FAKE, port, args }, forge });
   t.after(async () => { await app.close(); fs.rmSync(dir, { recursive: true, force: true }); });
   await page.click('#open-bloom');

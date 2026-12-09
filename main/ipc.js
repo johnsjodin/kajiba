@@ -387,7 +387,10 @@ function register() {
   // The workflows, each with its controls and the values in it; and the files that did not read.
   handle('comfy:workflows', () => {
     workflows = Workflow.readFolders(workflowDirs);
-    return { workflows: [...workflows.all.values()].map(Workflow.describe), broken: workflows.broken };
+    const list = [...workflows.all.values()].map(Workflow.describe), family = library.forgeFamily();
+    // Where Bloom starts before one is chosen: the first workflow of Forge's preset's family, if there is one.
+    const start = (family && list.find((d) => d.family === family)) || null;
+    return { workflows: list, broken: workflows.broken, start: start && start.name };
   });
   // What ComfyUI offers for each of a workflow's lists (models, samplers, LoRAs ...).
   handle('comfy:lists', (win, name) => {

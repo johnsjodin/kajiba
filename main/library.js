@@ -55,6 +55,16 @@ function create(options) {
     return record;
   }
 
+  // The family of Forge's preset as it is now (config.json: forge_preset), or null: where Bloom starts before a workflow is chosen.
+  function forgeFamily() {
+    if (!options.forge) return null;
+    try {
+      return Families.ofPreset(JSON.parse(fs.readFileSync(path.join(options.forge, 'config.json'), 'utf8')).forge_preset);
+    } catch {
+      return null;
+    }
+  }
+
   const styles = () => (fs.existsSync(stylesFile) ? Prompt.readStyles(fs.readFileSync(stylesFile, 'utf8')) : []);
 
   // A style from a page, checked: a name on one line, and a prompt or a negative.
@@ -117,7 +127,7 @@ function create(options) {
     }
   }
 
-  return { dir, importForge, styles, addStyle, changeStyle, removeStyle, wildcard };
+  return { dir, importForge, forgeFamily, styles, addStyle, changeStyle, removeStyle, wildcard };
 }
 
 // The file beside a LoRA (`name` as ComfyUI lists it, maybe in a subfolder) in one of ComfyUI's LoRA folders, with `ending` for

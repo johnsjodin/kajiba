@@ -23,3 +23,12 @@ test('a LoRA belongs with its family, the family it was trained on from, and any
   assert.equal(F.label('krea2'), 'Krea 2');
   assert.equal(F.label('other'), 'other');
 });
+
+test('Forge\'s preset says its family; one Forge has that Bloom has not says none', () => {
+  assert.equal(F.ofPreset('moss'), 'moss');
+  assert.equal(F.ofPreset('krea'), 'krea2');
+  assert.equal(F.ofPreset('xl'), 'sdxl');
+  assert.equal(F.ofPreset('wan'), null);
+  assert.equal(F.ofPreset('toString'), null);
+  assert.equal(F.ofPreset(undefined), null);
+});

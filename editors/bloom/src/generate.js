@@ -108,7 +108,7 @@
       }
       select.append(group);
     }
-    const name = workflows.some((d) => d.name === stored.workflow) ? stored.workflow : workflows[0] && workflows[0].name;
+    const name = workflows.some((d) => d.name === stored.workflow) ? stored.workflow : got.start || (workflows[0] && workflows[0].name);
     if (name) choose(name);
     if (got.broken.length) say('Not read: ' + got.broken.join('; '), true);
   }
