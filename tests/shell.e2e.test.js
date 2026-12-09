@@ -199,6 +199,15 @@ test('Kajiba: the start page, the editors and back, help, guards', async (t) => 
     await page.waitForTimeout(300);
     assert.equal(await page.evaluate(() => location.href), 'kajiba://app/launcher/index.html');
     assert.deepEqual(await app.evaluate(() => globalThis.__opened), ['https://example.com/']);
+    // A window of another session (as convert.js's, which shows ComfyUI's page) sends nothing to the browser (codecheck 2026-12-09).
+    await app.evaluate(async ({ BrowserWindow }) => {
+      const win = new BrowserWindow({ show: false, webPreferences: { partition: 'kajiba-test-other', sandbox: true } });
+      await win.loadURL('data:text/html,<p>other</p>');
+      await win.webContents.executeJavaScript("location.href = 'https://example.org/'; window.open('https://example.net/'); 1");
+      await new Promise((r) => setTimeout(r, 300));
+      win.destroy();
+    });
+    assert.deepEqual(await app.evaluate(() => globalThis.__opened), ['https://example.com/'], 'nothing opened from the other session');
     const status = await page.evaluate(async () => (await fetch('kajiba://app/main/main.js')).status);
     assert.equal(status, 404);
     // The refused fetch above is reported by the page as an error; it is the one this test asked for.

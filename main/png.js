@@ -67,6 +67,11 @@ function withText(bytes, texts) {
 const keyword = (c) => c.data.toString('latin1', 0, Math.max(0, c.data.indexOf(0)));
 
 // The file's texts: { keyword: text } from tEXt, iTXt (compressed or not) and zTXt chunks.
+// A text chunk is read up to this, unpacked: a small compressed one could otherwise become hundreds of MB in the main process, where
+// every window lives (codecheck 2026-12-09, security 3). ComfyUI's workflows in a picture are a few hundred KB.
+const MAX_TEXT = 8 * 1024 * 1024;
+const inflate = (body) => zlib.inflateSync(body, { maxOutputLength: MAX_TEXT });
+
 function texts(bytes) {
   const out = {};
   for (const c of chunks(bytes)) {
@@ -75,14 +80,14 @@ function texts(bytes) {
     const k = c.data.toString('latin1', 0, end);
     try {
       if (c.type === 'tEXt') out[k] = c.data.toString('latin1', end + 1);
-      else if (c.type === 'zTXt') out[k] = zlib.inflateSync(c.data.subarray(end + 2)).toString('latin1');
+      else if (c.type === 'zTXt') out[k] = inflate(c.data.subarray(end + 2)).toString('latin1');
       else if (c.type === 'iTXt') {
         const compressed = c.data[end + 1] === 1;
         let at = end + 3;
         at = c.data.indexOf(0, at) + 1; // language
         at = c.data.indexOf(0, at) + 1; // translated keyword
         const body = c.data.subarray(at);
-        out[k] = (compressed ? zlib.inflateSync(body) : body).toString('utf8');
+        out[k] = (compressed ? inflate(body) : body).toString('utf8');
       }
     } catch {
       // a broken text chunk is left out; the picture is still a picture
@@ -91,4 +96,4 @@ function texts(bytes) {
   return out;
 }
 
-module.exports = { isPng, chunks, withText, texts, crc32 };
+module.exports = { isPng, chunks, withText, texts, crc32, MAX_TEXT };

@@ -50,6 +50,19 @@ test('Take from prompt moves the tags into rows with their weights and the trigg
   assert.equal(P.takeFromPrompt('no tags\n\n  here', [], () => null, () => '').prompt, 'no tags\n\n  here', 'nothing to take: as written');
 });
 
+// codecheck 2026-12-09 (security 4): ten wildcards where each line names the next six times made 20 million characters in 1.5 s, and
+// eight times ran the main process out of memory. A prompt is refused once its wildcards make it too long.
+test('wildcards that multiply are refused before the prompt grows past its limit', () => {
+  const files = {};
+  for (let i = 0; i < 8; i++) files['w' + i] = [Array(8).fill('__w' + (i + 1) + '__').join(' ')];
+  files.w8 = ['leaf']; // 8^8 leaves, within the depth limit
+  const t0 = Date.now();
+  assert.throws(() => P.expand('__w0__', (n) => files[n] || null, P.seeded(1)), /The wildcards make the prompt longer than 100000 characters/);
+  assert.ok(Date.now() - t0 < 1000, 'stopped at once, took ' + (Date.now() - t0) + ' ms');
+  const ok = { a: ['__b__ __b__'], b: ['{red|blue}'] };
+  assert.match(P.expand('__a__', (n) => ok[n] || null, P.seeded(1)), /^(red|blue) (red|blue)$/, 'a small tree still expands');
+});
+
 test('wildcards and variants follow the seed, nest, and refuse a name that is not there or a loop', () => {
   const files = { colour: ['red', 'blue', 'green'], animal: ['{small|large} __colour__ fox'], loop: ['__loop__'], empty: [] };
   const lines = (name) => files[name] || null;

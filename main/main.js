@@ -92,18 +92,22 @@ function guard(contents) {
   // own pages. A help window stays help: going on from it to an editor would
   // make a second, empty editor in front of the one with the work. A link in it
   // to another editor's help opens that one's window.
+  // Only Kajiba's own windows (the default session) send a link to the browser: the hidden window that shows ComfyUI's page
+  // (convert.js, a session of its own) goes nowhere, so its page cannot open an address in John's browser (codecheck 2026-12-09,
+  // security 5).
+  const outside = (url) => contents.session === session.defaultSession && /^https?:\/\//.test(url);
   contents.on('will-navigate', (ev, url) => {
     const help = helpOf(contents.getURL()), to = helpOf(url);
     if (help ? to === help && !isAppAddress(url) : isAppAddress(url)) return;
     ev.preventDefault();
     if (to) openHelp(to, contents);
-    else if (/^https?:\/\//.test(url)) shell.openExternal(url);
+    else if (outside(url)) shell.openExternal(url);
   });
   // The help pages open in a window of their own, like the new tab they had in the browser; nothing else does.
   contents.setWindowOpenHandler(({ url }) => {
     const help = helpOf(url);
     if (help) openHelp(help, contents);
-    else if (/^https?:\/\//.test(url)) shell.openExternal(url);
+    else if (outside(url)) shell.openExternal(url);
     return { action: 'deny' };
   });
   // A page asks with its own box before a link or the window's close takes its unsaved work away

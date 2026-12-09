@@ -28,6 +28,17 @@ test('Forge\'s infotext is read as Forge reads it: the prompt\'s lines, the nega
   assert.deepEqual(Info.parse('a cat\nSteps: 3, Seed: 1'), { prompt: 'a cat\nSteps: 3, Seed: 1', negative: '', params: [] });
 });
 
+// codecheck 2026-12-09 (security 2): a long last line without a colon took four times as long at each doubling (40 000 characters,
+// 0.6 s), so a picture with a few hundred KB of text froze the page. Now each try is bounded: a megabyte reads in well under a second.
+test('a last line of a megabyte reads at once, with or without settings in it', () => {
+  for (const last of ['x'.repeat(1 << 20), 'Steps: 8, Seed: 1, ' + 'a'.repeat(1 << 20) + ': b']) {
+    const t0 = Date.now();
+    Info.parse('a fox\n' + last);
+    assert.ok(Date.now() - t0 < 1000, 'took ' + (Date.now() - t0) + ' ms');
+  }
+  assert.deepEqual(Info.parse(FORGE).params.map(([k]) => k).length, 11, 'Forge\'s keys still read');
+});
+
 test('each part says what it becomes; what Bloom has no box for says so, and the seed warns', () => {
   const got = Info.plan({ parameters: FORGE }, { current: 'Krea', workflows: WORKFLOWS, lists: LISTS });
   assert.equal(got.target, 'Krea');

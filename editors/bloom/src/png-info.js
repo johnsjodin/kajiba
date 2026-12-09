@@ -19,7 +19,9 @@
 
   // Forge's parse_generation_parameters: the prompt's lines, "Negative prompt:" and the lines after it, and the last line as
   // "Name: value, ..." when it has three of them or more (a value with a comma is in JSON quotes).
-  const PARAM = /\s*(\w[\w \-/]+):\s*("(?:\\.|[^\\"])+"|[^,]*)(?:,|$)/g;
+  // The name is at most 64 characters (Forge's are under 30): without a bound, each start in a long line without a colon scanned to
+  // its end, and a picture with a few hundred KB of text froze the page (codecheck 2026-12-09, security 2).
+  const PARAM = /\s*(\w[\w \-/]{1,63}):\s*("(?:\\.|[^\\"])+"|[^,]*)(?:,|$)/g;
   function parse(text) {
     const lines = String(text || '').replace(/\r\n?/g, '\n').trim().split('\n');
     const last = lines[lines.length - 1] || '';

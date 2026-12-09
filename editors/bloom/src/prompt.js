@@ -8,6 +8,9 @@
   'use strict';
 
   const MAX_DEPTH = 10; // a wildcard whose lines name wildcards, and so on: deeper than this is a loop
+  // A prompt longer than this is refused: wildcards whose lines name others several times multiply, and ten levels of eight made more
+  // than the main process holds (codecheck 2026-12-09, security 4). Forge's longest prompts are a few thousand characters.
+  const MAX_PROMPT = 100000;
 
   // --- styles.csv ---------------------------------------------------------------------------------------------------------
 
@@ -175,6 +178,8 @@
     let out = '', i = 0;
     const s = String(text);
     while (i < s.length) {
+      // Every level's text is bounded, so the whole is too: a tree that multiplies stops at the first level that grows past it.
+      if (out.length > MAX_PROMPT) throw new Error('The wildcards make the prompt longer than ' + MAX_PROMPT + ' characters');
       if (s[i] === '{') {
         let level = 0, j = i;
         for (; j < s.length; j++) {
@@ -206,6 +211,7 @@
         out += s[i++];
       }
     }
+    if (out.length > MAX_PROMPT) throw new Error('The wildcards make the prompt longer than ' + MAX_PROMPT + ' characters');
     return out;
   }
 
