@@ -770,3 +770,34 @@ test('Ctrl+Z in a pop-up does not undo the prompt behind it, and a long style\'s
   await page.keyboard.press('Escape');
   assert.deepEqual(errors, []);
 });
+
+// uicheck 2026-12-09, L6 (John: "Ja, tangentbordet"): the handles under Prompt and Negative went only with the mouse.
+test('The handles under Prompt and Negative are tab stops: Up and Down change the height, Shift more, Home and End to the ends', { skip }, async (t) => {
+  const { page, errors } = await open(t);
+  const handle = () => page.evaluate(() => { const s = document.activeElement; return { id: s.id, now: Number(s.getAttribute('aria-valuenow')), min: Number(s.getAttribute('aria-valuemin')), max: Number(s.getAttribute('aria-valuemax')), height: Math.round(document.getElementById('gen-prompt').getBoundingClientRect().height) }; });
+  await page.focus('#gen-prompt');
+  await page.keyboard.press('Tab');
+  const first = await handle();
+  assert.equal(first.id, 'gen-prompt-split', 'Tab from the prompt reaches its handle');
+  assert.equal(first.now, first.height);
+  assert.equal(first.min, 52);
+  assert.ok(first.max > first.now, JSON.stringify(first));
+  await page.keyboard.press('ArrowDown');
+  assert.equal((await handle()).height, first.height + 8);
+  await page.keyboard.press('Shift+ArrowDown');
+  assert.equal((await handle()).height, first.height + 48);
+  await page.keyboard.press('ArrowUp');
+  assert.equal((await handle()).height, first.height + 40);
+  await page.keyboard.press('Home');
+  assert.deepEqual(await handle(), { ...first, now: 52, height: 52 });
+  await page.keyboard.press('End');
+  const end = await handle();
+  assert.deepEqual([end.now, end.height], [first.max, first.max]);
+  assert.equal(await page.inputValue('#gen-prompt'), '', 'nothing typed in the prompt');
+
+  // Kept for the next time, as a drag is.
+  await page.reload();
+  await page.waitForFunction(() => document.getElementById('gen-workflow').value);
+  assert.equal(Math.round(await page.evaluate(() => document.getElementById('gen-prompt').getBoundingClientRect().height)), first.max);
+  assert.deepEqual(errors, []);
+});

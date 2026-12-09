@@ -1008,23 +1008,53 @@
   $('gen-cfg').addEventListener('step', renderNegative);
 
   // The handles under the boxes drag their height; the LoRA list below takes what is left, and always has room for a row.
+  // A handle is a tab stop too (uicheck 2026-12-09, L6; John: "Ja, tangentbordet"): Up and Down step 8 px, with Shift 40,
+  // Home and End go to the ends; a screen reader hears the height.
+  const KEY_STEP = 8, SHIFT_STEP = 40;
   for (const [box, split, least] of [[$('gen-prompt'), $('gen-prompt-split'), 52], [$('gen-negative'), $('gen-negative-split'), 32]]) {
     const saved = stored.heights && stored.heights[box.id];
     if (saved) box.style.height = saved + 'px';
+    const height = () => Math.round(box.getBoundingClientRect().height);
+    // The tallest the box can be: rounded once, from the heights as they are, so that it stays the same whatever the box's height.
+    const most = () => {
+      const list = $('gen-loras'), inner = list.getBoundingClientRect().height - (list.offsetHeight - list.clientHeight);
+      return Math.round(box.getBoundingClientRect().height + Math.max(0, inner - LORA_MIN_ROOM));
+    };
+    const say = () => {
+      split.setAttribute('aria-valuemin', String(least));
+      split.setAttribute('aria-valuemax', String(most()));
+      split.setAttribute('aria-valuenow', String(height()));
+    };
+    const save = () => {
+      stored.heights = { ...(stored.heights || {}), [box.id]: height() };
+      keep();
+    };
+    split.addEventListener('focus', say);
     split.addEventListener('pointerdown', (ev) => {
-      const y0 = ev.clientY, h0 = box.getBoundingClientRect().height, room = Math.max(0, $('gen-loras').clientHeight - LORA_MIN_ROOM);
+      const y0 = ev.clientY, h0 = box.getBoundingClientRect().height, top = most();
       split.setPointerCapture(ev.pointerId);
       split.classList.add('dragging');
-      const move = (e) => { box.style.height = Math.round(Math.max(least, Math.min(h0 + room, h0 + e.clientY - y0))) + 'px'; };
+      const move = (e) => { box.style.height = Math.round(Math.max(least, Math.min(top, h0 + e.clientY - y0))) + 'px'; };
       const up = () => {
         split.classList.remove('dragging');
         split.removeEventListener('pointermove', move);
         split.removeEventListener('pointerup', up);
-        stored.heights = { ...(stored.heights || {}), [box.id]: Math.round(box.getBoundingClientRect().height) };
-        keep();
+        save();
+        say();
       };
       split.addEventListener('pointermove', move);
       split.addEventListener('pointerup', up);
+    });
+    split.addEventListener('keydown', (ev) => {
+      if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+      const step = ev.shiftKey ? SHIFT_STEP : KEY_STEP, h = height(), top = most();
+      const to = ev.key === 'ArrowDown' ? h + step : ev.key === 'ArrowUp' ? h - step
+        : ev.key === 'Home' && !ev.shiftKey ? least : ev.key === 'End' && !ev.shiftKey ? top : null;
+      if (to === null) return;
+      ev.preventDefault();
+      box.style.height = Math.max(least, Math.min(top, to)) + 'px';
+      save();
+      say();
     });
   }
 
