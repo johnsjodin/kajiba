@@ -258,7 +258,14 @@ function create(options) {
     return listed.includes(name) ? Library.loraPicture((await comfyFolders()).loras, name) : null;
   }
 
-  return { run, cancel, cancelAll, forget, close, loras, loraPicture, info: objectInfo, lists:async (name) => listsFor(await objectInfo(), options.workflow(name)) };
+  // What ComfyUI offers for a workflow's lists, and missingNodes: the node types it needs that ComfyUI has not got, so that the page
+  // marks them and Generate waits, as for a missing file (uicheck 2026-12-09, L3).
+  async function lists(name) {
+    const info = await objectInfo(), workflow = options.workflow(name);
+    return { ...listsFor(info, workflow), missingNodes: missingNodes(info, workflow) };
+  }
+
+  return { run, cancel, cancelAll, forget, close, loras, loraPicture, info: objectInfo, lists };
 }
 
 module.exports = { create, listsFor, missingNodes, seedsFor, MAX_COUNT };

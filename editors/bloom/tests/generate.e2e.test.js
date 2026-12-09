@@ -164,6 +164,37 @@ test('ComfyUI\'s error and a LoRA weight out of bounds are said in the status li
   assert.deepEqual(errors, []);
 });
 
+test('A node ComfyUI has not got, or a ticked LoRA row whose file is not there, is named under the files, and Generate waits', { skip }, async (t) => {
+  const { page, errors } = await open(t);
+  // Both let Generate be pressed and failed after; a missing model file was marked and waited (uicheck 2026-12-09, L3).
+  // The kept form, written as the page loads: the page keeps its own form at pagehide, over one written before the reload.
+  await page.addInitScript(() => localStorage.setItem('bloom-generate', JSON.stringify({ workflow: 'Krea 2 Turbo: text to image',
+    byWorkflow: { 'Krea 2 Turbo: text to image': { values: {}, loras: [{ name: 'Gone-KREA2.safetensors', on: true, weight: 1 }], styles: [] } } })));
+  await page.reload();
+  await page.waitForFunction(() => document.getElementById('gen-sampler').options.length > 1);
+  await page.waitForFunction(() => document.querySelector('#gen-loras .gen-lora-name.missing'));
+  const state = () => page.evaluate(() => ({
+    run: document.getElementById('gen-run').disabled,
+    line: document.getElementById('gen-files-missing').hidden ? null : document.getElementById('gen-files-missing').textContent,
+  }));
+  assert.deepEqual(await state(), { run: true, line: 'The LoRA Gone-KREA2 is not on this computer: untick its row or take it out.' });
+  assert.match(await page.getAttribute('#gen-run', 'title'), /not on this computer/);
+  await page.click('#gen-loras li:nth-child(1) input[type="checkbox"]');
+  assert.deepEqual(await state(), { run: false, line: null }, 'an unticked row is not sent');
+  await page.click('#gen-loras li:nth-child(1) input[type="checkbox"]');
+  assert.equal((await state()).run, true);
+  await page.click('#gen-loras li:nth-child(1) .ic-x');
+  assert.deepEqual(await state(), { run: false, line: null }, 'the row taken out');
+
+  // Klein's loader is a node pack the stand-in has not got.
+  await page.selectOption('#gen-workflow', 'Flux.2 Klein: text to image');
+  await page.waitForFunction(() => !document.getElementById('gen-files-missing').hidden);
+  const klein = await state();
+  assert.equal(klein.run, true);
+  assert.match(klein.line, /(^|\. )ComfyUI has not got the nodes .*UnetLoaderGGUF.*: install the node pack, or pick another workflow\.$/);
+  assert.deepEqual(errors, []);
+});
+
 test('Cancel stops the run and keeps what was made; Bloom keeps the mode and the boxes for the next time', { skip }, async (t) => {
   const { page, errors } = await open(t, '--step 200');
   await page.fill('#gen-prompt', 'kept for the next time');

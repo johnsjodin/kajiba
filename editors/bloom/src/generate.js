@@ -429,20 +429,37 @@
     renderGo();
   }
 
+  // What the workflow needs that ComfyUI has not got: a chosen file, a node (a node pack not installed) or the file of a ticked LoRA
+  // row. Each is named in the line under the files, the file lists and LoRA names are marked, and Generate waits (L3: a node or a
+  // LoRA was said only when ComfyUI refused the run).
   function renderMissing() {
-    missing = [];
+    const files = [], loras = [];
     if (lists) {
       for (const select of $('gen-files').querySelectorAll('select')) {
         const gone = !!lists[select.dataset.key] && !lists[select.dataset.key].includes(select.value);
         select.classList.toggle('missing', gone);
-        if (gone) missing.push(Form.stem(select.value));
+        if (gone) files.push(Form.stem(select.value));
       }
+      if (lists.loras) for (const row of loraRows()) if (row.on && row.name && !lists.loras.includes(row.name)) loras.push(Form.stem(row.name));
+    }
+    const nodes = (lists && lists.missingNodes) || [];
+    missing = files.concat(nodes, loras);
+    const parts = [];
+    if (files.length) parts.push('Not on this computer: ' + files.join(', ') + '. Pick another, or put the file in ComfyUI\'s models folder.');
+    if (nodes.length) parts.push('ComfyUI has not got the node' + (nodes.length > 1 ? 's ' : ' ') + nodes.join(', ') + ': install the node pack, or pick another workflow.');
+    if (loras.length) {
+      parts.push(loras.length > 1 ? 'The LoRAs ' + loras.join(', ') + ' are not on this computer: untick their rows or take them out.'
+        : 'The LoRA ' + loras[0] + ' is not on this computer: untick its row or take it out.');
     }
     const note = $('gen-files-missing');
-    note.hidden = !missing.length;
-    note.textContent = missing.length ? 'Not on this computer: ' + missing.join(', ') + '. Pick another, or put the file in ComfyUI\'s models folder.' : '';
+    note.hidden = !parts.length;
+    note.textContent = parts.join(' ');
   }
   $('gen-files').addEventListener('change', () => { renderMissing(); renderGo(); remember(); });
+  // A LoRA row ticked, unticked, added, taken out or given another file.
+  const lorasChanged = () => { if (lists) { renderMissing(); renderGo(); } };
+  $('gen-loras').addEventListener('change', lorasChanged);
+  new MutationObserver(lorasChanged).observe($('gen-loras'), { childList: true, subtree: true, attributes: true, attributeFilter: ['data-name'] });
 
   // --- The LoRA rows ----------------------------------------------------------------------------------------------------------
 
@@ -1014,7 +1031,7 @@
   function renderGo() {
     const run = $('gen-run'), st = engine && engine.state;
     const blocked = !current ? 'There is no workflow to run'
-      : missing.length ? 'The workflow\'s files are not on this computer: see above'
+      : missing.length ? 'Something the workflow needs is not on this computer: see the line under the files'
       : st === 'off' ? 'ComfyUI does not run in this app'
       : st === 'missing' || st === 'failed' ? 'ComfyUI does not run: see the header'
       : null;
