@@ -43,13 +43,13 @@ test('the boxes become a job for the queue: numbers as numbers, only the LoRAs t
   assert.equal('negative' in Form.request(form(), noNegative).request.values, false, 'a key the workflow has not got is not sent');
 });
 
-test('a box out of bounds, or a LoRA twice, says what is wrong and sends nothing', () => {
-  assert.deepEqual(Form.request(form({ values: { steps: '0' } }), KREA), { error: 'Steps must be from 1 to 1000' });
-  assert.deepEqual(Form.request(form({ values: { width: '1024.5' } }), KREA), { error: 'Width must be a whole number' });
-  assert.deepEqual(Form.request(form({ values: { cfg: 'x' } }), KREA), { error: 'CFG must be a number' });
-  assert.deepEqual(Form.request(form({ count: '0' }), KREA), { error: 'Count must be from 1 to 100' });
-  assert.deepEqual(Form.request(form({ loras: [{ name: 'a/Det.safetensors', on: true, weight: '11' }] }), KREA), { error: 'A LoRA weight must be from -10 to 10 (Det)' });
-  assert.deepEqual(Form.request(form({ loras: [{ name: 'D.safetensors', on: true, weight: '1' }, { name: 'D.safetensors', on: true, weight: '2' }] }), KREA), { error: 'D is in the LoRA rows twice' });
+test('a box out of bounds, or a LoRA twice, says what is wrong and which box, and sends nothing', () => {
+  assert.deepEqual(Form.request(form({ values: { steps: '0' } }), KREA), { error: 'Steps must be from 1 to 1000', field: 'steps' });
+  assert.deepEqual(Form.request(form({ values: { width: '1024.5' } }), KREA), { error: 'Width must be a whole number', field: 'width' });
+  assert.deepEqual(Form.request(form({ values: { cfg: 'x' } }), KREA), { error: 'CFG must be a number', field: 'cfg' });
+  assert.deepEqual(Form.request(form({ count: '0' }), KREA), { error: 'Count must be from 1 to 100', field: 'count' });
+  assert.deepEqual(Form.request(form({ loras: [{ name: 'a/Det.safetensors', on: true, weight: '11' }] }), KREA), { error: 'A LoRA weight must be from -10 to 10 (Det)', field: 'lora', lora: 'a/Det.safetensors' });
+  assert.deepEqual(Form.request(form({ loras: [{ name: 'D.safetensors', on: true, weight: '1' }, { name: 'D.safetensors', on: true, weight: '2' }] }), KREA), { error: 'D is in the LoRA rows twice', field: 'lora', lora: 'D.safetensors' });
 });
 
 test('a shape keeps about as many pixels, each side a multiple of 64', () => {

@@ -56,7 +56,8 @@
     return rows;
   }
 
-  // The job for the queue from what the form holds: { request } or { error }. form: { workflow, values: { key: text }, files:
+  // The job for the queue from what the form holds: { request } or { error, field } (the box: a value's key, 'count', or 'lora' with
+  // the row's name in lora). form: { workflow, values: { key: text }, files:
   // { model, vae, text_encoders: [] }, loras: [{ name, on, weight }], styles: [names], count }; d: the workflow described (which keys
   // it takes).
   function request(form, d) {
@@ -65,7 +66,7 @@
     for (const key of ['width', 'height', 'steps', 'cfg', 'seed', 'batch']) {
       if (!(key in d.values)) continue;
       const n = number(key, form.values[key]);
-      if (n.error) return { error: n.error };
+      if (n.error) return { error: n.error, field: key };
       values[key] = n.value;
     }
     for (const key of ['sampler', 'scheduler', 'model', 'vae']) if (key in d.values) values[key] = form.values[key];
@@ -74,12 +75,12 @@
     for (const row of form.loras || []) {
       if (!row.on || !row.name) continue;
       const w = number('weight', row.weight);
-      if (w.error) return { error: w.error + ' (' + stem(row.name) + ')' };
-      if (loras.some((l) => l.name === row.name)) return { error: stem(row.name) + ' is in the LoRA rows twice' };
+      if (w.error) return { error: w.error + ' (' + stem(row.name) + ')', field: 'lora', lora: row.name };
+      if (loras.some((l) => l.name === row.name)) return { error: stem(row.name) + ' is in the LoRA rows twice', field: 'lora', lora: row.name };
       loras.push({ name: row.name, weight: w.value });
     }
     const count = number('count', form.count);
-    if (count.error) return { error: count.error };
+    if (count.error) return { error: count.error, field: 'count' };
     const styles = 'prompt' in d.values ? (form.styles || []).slice() : [];
     return { request: { workflow: d.name, values, loras, styles, count: count.value } };
   }

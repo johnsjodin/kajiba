@@ -69,12 +69,17 @@
   // were applied on the way into another action.
   let statusPrefix = '';
 
-  // An error is told by a word as well as by colour.
+  // An error is told by a word as well as by colour. The line is Edit's: while Generate shows, the bar has Generate's own, and
+  // Edit's comes back with Edit (showStatus, from src/generate.js).
+  let editLine = { text: $('status').textContent, isError: false };
   function setStatus(text, isError) {
-    const line = statusPrefix + (isError ? 'Error: ' : '') + text;
+    editLine = { text: statusPrefix + (isError ? 'Error: ' : '') + text, isError: !!isError };
     statusPrefix = '';
-    setText('status', line);
-    $('status').classList.toggle('error', !!isError);
+    if (!generating()) showStatus();
+  }
+  function showStatus() {
+    setText('status', editLine.text);
+    $('status').classList.toggle('error', editLine.isError);
   }
 
   function setBusy(busy) {
@@ -3605,6 +3610,7 @@
     addUrl: async (url, name) => addImages([await fileFromUrl(url, name)], true),
     buildImage,
     setColor,
+    showStatus,
     setTool,
     undo,
     redo,

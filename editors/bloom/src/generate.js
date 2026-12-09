@@ -34,11 +34,16 @@
   let shown = null;        // the result on the stage
 
   const ready = () => !!engine && engine.state === 'ready';
+  // Generate's messages in the status line at the bottom, as Edit's (uicheck 2026-12-09, M8: they stood under the LoRA list, and the
+  // line said Edit's). Each mode keeps its own line; the bar shows the one of the mode shown (Edit's is app.js's showStatus).
+  let line = { text: '', error: false };
+  const showLine = () => {
+    $('status').textContent = line.text;
+    $('status').classList.toggle('error', line.error);
+  };
   const say = (text, error) => {
-    const note = $('gen-lora-note');
-    note.textContent = text || '';
-    note.hidden = !text;
-    note.classList.toggle('error', !!error);
+    line = { text: text || '', error: !!(text && error) };
+    if (document.body.dataset.mode === 'generate') showLine();
   };
 
   // --- The engine, in the header ---------------------------------------------------------------------------------------------
@@ -69,6 +74,8 @@
     $('mode-edit').setAttribute('aria-pressed', String(!gen));
     $('mode-gen').setAttribute('aria-pressed', String(gen));
     try { localStorage.setItem(MODE, mode); } catch { /* not kept */ }
+    if (gen) showLine();
+    else window.ImageEditor.showStatus();
     renderStage();
     renderSize();
   }
@@ -1021,11 +1028,29 @@
     if (waiting) $('gen-progress').textContent = 'Waits for ComfyUI to start';
   }
 
+  // The box an error is about, marked as a file ComfyUI lacks is, until it is typed in (M8: the error stood far from it).
+  function markBox(field, lora) {
+    let box = null;
+    if (field === 'lora') {
+      const li = [...$('gen-loras').children].find((x) => x.querySelector('.gen-lora-name').dataset.name === lora);
+      box = li && li.querySelector('input[inputmode="decimal"]');
+    } else if (field) {
+      box = $({ width: 'gen-w', height: 'gen-h' }[field] || 'gen-' + field);
+    }
+    if (!box) return;
+    box.classList.add('gen-invalid');
+    box.addEventListener('input', () => box.classList.remove('gen-invalid'), { once: true });
+  }
+
   async function generate() {
     if (job) return cancel();
     if (!current) return;
-    const { request, error } = Form.request(readForm(), current);
-    if (error) return say(error, true);
+    const { request, error, field, lora } = Form.request(readForm(), current);
+    for (const box of document.querySelectorAll('.gen-invalid')) box.classList.remove('gen-invalid');
+    if (error) {
+      markBox(field, lora);
+      return say(error, true);
+    }
     say('');
     remember();
     if (!ready()) {

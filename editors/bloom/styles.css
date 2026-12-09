@@ -336,7 +336,9 @@ body[data-mode="generate"] #view, body[data-mode="generate"] #drop-hint, body[da
 .gen-files { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 4px 6px; align-items: center; }
 .gen-files label { display: contents; color: var(--muted); font-size: 12px; }
 .gen-files select { width: 100%; min-width: 0; font-size: 13px; }
-.gen-files select.missing, .gen-missing { box-shadow: inset 3px 0 0 var(--accent); }
+.gen-files select.missing, .gen-missing, .gen-invalid { box-shadow: inset 3px 0 0 var(--accent); }
+/* An empty status line (Generate with nothing to say) keeps its height. */
+#status:empty::before { content: "\200b"; }
 .gen-missing { margin: 0; padding-left: 8px; font-size: 13px; color: var(--text); }
 .gen-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .gen-text > label, .gen-text-head > label { color: var(--muted); font-size: 12px; padding-top: 4px; }
@@ -374,7 +376,6 @@ body[data-mode="generate"] #view, body[data-mode="generate"] #drop-hint, body[da
 .gen-lora-top .ic-x { width: 27px; height: 28px; padding: 0; background: none; border: 0; flex: none; }
 .gen-lora-weight { display: flex; align-items: center; gap: 8px; height: 26px; padding-left: 26px; }
 .gen-lora-weight input[inputmode="decimal"] { width: 56px; height: 26px; }
-.gen-lora-note { flex: none; margin: 0; padding: 0 10px 6px; font-size: 12px; }
 #gen-loras:empty::before { content: "No LoRAs: Add LoRA puts one in"; display: block; color: var(--muted); font-size: 12px; padding: 6px 0; }
 
 /* A slider drawn by Bloom, the same in every browser (John, 2026-12-09: "jag vill ha det som det ser ut i dina skärmdumpar"):

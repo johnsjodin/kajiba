@@ -48,11 +48,22 @@ test('Generate makes pictures with the workflow and the boxes, shows them, names
   assert.equal(await page.isVisible('#gen-files-missing'), false);
   assert.match(await page.getAttribute('#gen-negative', 'class'), /unused/, 'CFG 1: the negative does nothing');
 
-  // A box out of bounds is said, and nothing is sent.
+  // A box out of bounds is said in the status line at the bottom, as Edit's are, and the box is marked; nothing is sent. Generate's
+  // messages stood under the LoRA list, and the status line said Edit's "Ready" (uicheck 2026-12-09, M8).
+  assert.equal(await page.locator('#gen-lora-note').count(), 0, 'no line of its own under the LoRAs');
   await page.fill('#gen-steps', '0');
   await page.click('#gen-run');
-  assert.equal(await text(page, 'gen-lora-note'), 'Steps must be from 1 to 1000');
+  assert.equal(await text(page, 'status'), 'Steps must be from 1 to 1000');
+  assert.match(await page.getAttribute('#status', 'class') || '', /\berror\b/);
+  assert.match(await page.getAttribute('#gen-steps', 'class') || '', /\binvalid\b/);
+  // Each mode keeps its own line, and the bar shows the one of the mode shown.
+  await page.click('#mode-edit');
+  assert.equal(await text(page, 'status'), 'Ready');
+  assert.doesNotMatch(await page.getAttribute('#status', 'class') || '', /\berror\b/);
+  await page.click('#mode-gen');
+  assert.equal(await text(page, 'status'), 'Steps must be from 1 to 1000');
   await page.fill('#gen-steps', '3');
+  assert.doesNotMatch(await page.getAttribute('#gen-steps', 'class') || '', /\binvalid\b/, 'typing in the box takes the mark away');
 
   await page.fill('#gen-prompt', 'a fox at dusk');
   await page.click('#gen-r-16-9');
@@ -106,7 +117,7 @@ test('Generate pressed while ComfyUI starts runs once it is ready, as the help s
   await page.click('#gen-run');
   assert.equal(await text(page, 'gen-progress'), 'Waits for ComfyUI to start');
   await page.waitForFunction(() => document.querySelectorAll('.gen-thumb').length === 1, null, { timeout: 20000 });
-  assert.equal(await text(page, 'gen-lora-note'), '');
+  assert.equal(await text(page, 'status'), '');
   // A thumbnail clicked or chosen with Enter keeps the focus, though the row is built again.
   await page.click('.gen-thumb');
   assert.equal(await page.evaluate(() => document.activeElement.className), 'gen-thumb');
@@ -131,6 +142,26 @@ test('Generate pressed while ComfyUI starts runs once it is ready, as the help s
   await second.page.waitForTimeout(1000);
   assert.equal(await second.page.$$eval('.gen-thumb', (els) => els.length), 0);
   assert.deepEqual(second.errors, []);
+});
+
+test('ComfyUI\'s error and a LoRA weight out of bounds are said in the status line, and the weight box is marked', { skip }, async (t) => {
+  const { page, errors } = await open(t, '--error');
+  // The status line said Edit's "Ready" after ComfyUI's error (uicheck 2026-12-09, M8).
+  await page.fill('#gen-prompt', 'a fox');
+  await page.click('#gen-run');
+  await page.waitForFunction(() => document.getElementById('status').classList.contains('error'));
+  assert.match(await text(page, 'status'), /Allocation on device/);
+
+  await page.click('#gen-lora-add');
+  await page.click('.gen-lora-item');
+  const weight = '#gen-loras li:nth-child(1) input[inputmode="decimal"]';
+  await page.fill(weight, '11');
+  await page.click('#gen-run');
+  assert.match(await text(page, 'status'), /^A LoRA weight must be from -10 to 10/);
+  assert.match(await page.getAttribute(weight, 'class') || '', /\binvalid\b/);
+  await page.fill(weight, '1');
+  assert.doesNotMatch(await page.getAttribute(weight, 'class') || '', /\binvalid\b/);
+  assert.deepEqual(errors, []);
 });
 
 test('Cancel stops the run and keeps what was made; Bloom keeps the mode and the boxes for the next time', { skip }, async (t) => {
@@ -179,7 +210,7 @@ test('styles from Forge, Take from prompt and the LoRA list make the prompt Comf
   await page.fill('#gen-prompt', 'a __colour__ fox <lora:WarmLightSlider-KREA2_v1:0.4> <lora:Gone:1>');
   await page.click('#gen-lora-take');
   assert.equal(await page.inputValue('#gen-prompt'), 'a __colour__ fox, <lora:Gone:1>', 'the line tidied where the tag was, as LoRA Picker does');
-  assert.equal(await page.textContent('#gen-lora-note'), 'Took WarmLightSlider-KREA2_v1. Not on this computer, left in the prompt: Gone.');
+  assert.equal(await page.textContent('#status'), 'Took WarmLightSlider-KREA2_v1. Not on this computer, left in the prompt: Gone.');
   assert.equal(await page.inputValue('#gen-loras li:nth-child(1) input[inputmode="decimal"]'), '0.4');
   await page.fill('#gen-prompt', 'a __colour__ fox');
 
@@ -196,7 +227,7 @@ test('styles from Forge, Take from prompt and the LoRA list make the prompt Comf
   await page.click('#gen-lora-add');
   await page.check('#gen-lora-all');
   await page.click('.gen-lora-item[data-name="WarmLightSlider-KREA2_v1.safetensors"]');
-  assert.equal(await page.textContent('#gen-lora-note'), 'WarmLightSlider-KREA2_v1 is already in the rows');
+  assert.equal(await page.textContent('#status'), 'WarmLightSlider-KREA2_v1 is already in the rows');
   await page.keyboard.press('Escape');
 
   await page.fill('#gen-seed', '5');
