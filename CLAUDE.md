@@ -21,7 +21,11 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   wildcards i inställningsmappens `bloom/`, kopierade en gång ur Forge (`forgeRoot`, förval `C:\AI\ForgeNeo`) när Bloom först startar
   ComfyUI; en LoRA:s info (triggerord, föredragen vikt, familj) läses ur Forges `.json` bredvid LoRA:n, i de mappar ComfyUI säger
   (`/internal/folder_paths`). `families.js`: vilka LoRAs som hör till en workflow, Johns LoRA Info-familjer. En testapp importerar
-  inget ur Johns Forge (`KAJIBA_FORGE=off`; `launch({ forge })` ger en mapp).
+  inget ur Johns Forge (`KAJIBA_FORGE=off`; `launch({ forge })` ger en mapp). **Load workflow:** `convert.js` gör en
+  workflowfil till API-formatet (Comfys eget format genom Comfys egen sida i ett dolt fönster med egen session), `guess.js` gissar
+  reglagen; sidan får fälten som text och svarar med index, aldrig en graf. `Workflow.missing` säger vad ComfyUI saknar, och runnern
+  stoppar en körning med ett värde ComfyUI inte har, också i en gren bakom en switch: ComfyUI avvisar då hela grenen och kör resten
+  utan ett ord. Ett Electron-skript som använder den dolda sidan behöver `app.on('window-all-closed', () => {})`.
 - `launcher/`: startsidan.
 - `editors/cut`, `editors/bloom`, `editors/wave`: editorerna, flyttade hit med historiken från
   `apps/video-editor`, `apps/image-editor` och `apps/audio-editor` (2026-11-22). Varje editor har
@@ -58,7 +62,8 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
 - `tests/`: appens egna tester; `*.e2e.test.js` startar den riktiga appen under Playwright
   (`tests/helpers/app.js`).
 - `tools/shot.js`: skärmbilder av appen i Johns fönsterstorlek (sidan 1707 × 889). `tools/engine-load.js` och
-  `tools/engine-prints.js`: hur tung Waves ljudmotor är, och om en ändring hörs (Waves `CLAUDE.md`).
+  `tools/engine-prints.js`: hur tung Waves ljudmotor är, och om en ändring hörs (Waves `CLAUDE.md`). `npm run workflow -- <fil>`
+  (`tools/workflow.js`): Load workflow från kommandoraden, samma kod; hur det används står i skillen `comfy-workflow`.
 - **Ikonen** (John, 2026-11-23): K:et ur namnet, i Science Gothic Black, i editorernas tre färger
   uppifrån (Cut, Bloom, Wave, lästa ur temat), hoptryckt till 85 % av bredden och utan luft så att den
   är lika stor som grannarna i aktivitetsfältet, på genomskinligt (hans aktivitetsfält och skrivbord är
