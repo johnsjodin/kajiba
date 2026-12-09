@@ -806,6 +806,7 @@
   const stylesBox = $('gen-es');
   let editing = null;   // the name of the style in the form
   let deleting = null;  // the style Delete was pressed for once: a second press deletes it
+  let leaving = null;   // what was done once with a change not saved (a style's name, 'close', 'escape'): doing it again lets it go
   let styleBusy = false;
   const esSay = (text) => { $('gen-es-status').textContent = text || ''; };
   $('gen-style-edit').addEventListener('click', () => {
@@ -827,14 +828,32 @@
         b.title = s.prompt + (s.negative ? ' | Negative: ' + s.negative : '');
         b.setAttribute('role', 'option');
         b.setAttribute('aria-selected', String(s.name === editing));
-        b.addEventListener('click', () => { editStyle(s); esSay(''); });
+        b.addEventListener('click', () => {
+          if (!mayLeaveStyle('style ' + s.name, 'Click ' + s.name + ' again')) return;
+          editStyle(s);
+          esSay('');
+        });
         list.append(b);
       }
     }
   }
+  // A change not saved goes only when the same is done twice, as Delete asks (uicheck 2026-12-09, M5: it went without a word).
+  // Typing between the two asks again.
+  function styleChanged() {
+    const s = styles.find((x) => x.name === editing);
+    return !!s && ($('gen-es-name').value !== s.name || $('gen-es-prompt').value !== s.prompt || $('gen-es-negative').value !== s.negative);
+  }
+  function mayLeaveStyle(what, again) {
+    if (!styleChanged() || leaving === what) return true;
+    leaving = what;
+    esSay('The changes to ' + editing + ' are not saved. ' + again + ' to let them go, or press Save.');
+    return false;
+  }
+  for (const id of ['gen-es-name', 'gen-es-prompt', 'gen-es-negative']) $(id).addEventListener('input', () => { leaving = null; });
   function editStyle(s) {
     editing = s ? s.name : null;
     deleting = null;
+    leaving = null;
     $('gen-es-name').value = s ? s.name : '';
     $('gen-es-prompt').value = s ? s.prompt : '';
     $('gen-es-negative').value = s ? s.negative : '';
@@ -887,7 +906,13 @@
       styleBusy = false;
     }
   });
-  $('gen-es-close').addEventListener('click', () => stylesBox.close());
+  $('gen-es-close').addEventListener('click', () => { if (mayLeaveStyle('close', 'Press Close again')) stylesBox.close(); });
+  // Escape is the box's own, so that it can ask first: a cancelled keydown never reaches the dialog's close.
+  stylesBox.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Escape') return;
+    ev.preventDefault();
+    if (mayLeaveStyle('escape', 'Press Escape again')) stylesBox.close();
+  });
 
   // --- The form -------------------------------------------------------------------------------------------------------------
 

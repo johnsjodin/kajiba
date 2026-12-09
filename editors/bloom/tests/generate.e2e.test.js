@@ -374,6 +374,63 @@ test('Edit styles renames, changes and deletes Bloom\'s styles, follows them whe
   assert.deepEqual(errors, []);
 });
 
+test('Edit styles lets a change not saved go only when the same is done twice: another style, Close or Escape', { skip }, async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-gen-es2-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const forge = path.join(root, 'forge');
+  fs.mkdirSync(forge);
+  fs.writeFileSync(path.join(forge, 'styles.csv'), 'name,prompt,negative_prompt\r\nPhoto sharp,"{prompt}, sharp focus",\r\nPhoto soft,"{prompt}, soft light",blur\r\n');
+  const { page, errors } = await open(t, '', forge);
+  const status = () => text(page, 'gen-es-status');
+  const openBox = async () => {
+    await page.click('#gen-style-add');
+    await page.waitForFunction(() => document.querySelectorAll('.gen-style-row').length === 2);
+    await page.click('#gen-style-edit');
+    await page.waitForFunction(() => document.getElementById('gen-es').open);
+  };
+  const isOpen = () => page.evaluate(() => document.getElementById('gen-es').open);
+  await openBox();
+  assert.equal(await page.inputValue('#gen-es-name'), 'Photo sharp');
+
+  // A click on another style kept the form's change from nobody: it was gone without a word (uicheck 2026-12-09, M5).
+  await page.fill('#gen-es-prompt', '{prompt}, crisp');
+  await page.click('#gen-es-list button:has-text("Photo soft")');
+  assert.equal(await page.inputValue('#gen-es-name'), 'Photo sharp', 'the first click keeps the change');
+  assert.equal(await page.inputValue('#gen-es-prompt'), '{prompt}, crisp');
+  assert.equal(await status(), 'The changes to Photo sharp are not saved. Click Photo soft again to let them go, or press Save.');
+  await page.click('#gen-es-list button:has-text("Photo soft")');
+  assert.equal(await page.inputValue('#gen-es-name'), 'Photo soft', 'the second lets it go');
+  assert.equal(await status(), '');
+
+  // Close and Escape ask the same; typing again between two presses asks again.
+  await page.fill('#gen-es-name', 'Photo softer');
+  await page.click('#gen-es-close');
+  assert.equal(await isOpen(), true);
+  assert.equal(await status(), 'The changes to Photo soft are not saved. Press Close again to let them go, or press Save.');
+  await page.press('#gen-es-name', 'Escape');
+  assert.equal(await isOpen(), true, 'Escape is not Close');
+  assert.equal(await status(), 'The changes to Photo soft are not saved. Press Escape again to let them go, or press Save.');
+  await page.type('#gen-es-name', 'r');
+  await page.press('#gen-es-name', 'Escape');
+  assert.equal(await isOpen(), true, 'a change after the first Escape asks again');
+  await page.press('#gen-es-name', 'Escape');
+  await page.waitForFunction(() => !document.getElementById('gen-es').open);
+
+  // Nothing was saved; a form put back as it was, or saved, goes at once.
+  await openBox();
+  assert.deepEqual(await page.$$eval('#gen-es-list button', (els) => els.map((e) => e.textContent)), ['Photo sharp', 'Photo soft']);
+  await page.fill('#gen-es-prompt', 'x');
+  await page.fill('#gen-es-prompt', '{prompt}, sharp focus');
+  await page.click('#gen-es-list button:has-text("Photo soft")');
+  assert.equal(await page.inputValue('#gen-es-name'), 'Photo soft', 'put back as it was');
+  await page.fill('#gen-es-negative', 'blur, noise');
+  await page.click('#gen-es-save');
+  await page.waitForFunction(() => document.getElementById('gen-es-status').textContent === 'Saved the style Photo soft.');
+  await page.click('#gen-es-close');
+  await page.waitForFunction(() => !document.getElementById('gen-es').open);
+  assert.deepEqual(errors, []);
+});
+
 test('Pictures shows the LoRAs as cards with their previews, sorts them, and puts the chosen one in the row with its weight', { skip }, async (t) => {
   const { tinyPng } = require('../../../tests/helpers/tiny-png.js');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-gen-pics-'));

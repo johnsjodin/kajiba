@@ -597,7 +597,8 @@
   <dd>In Edit styles: the chosen style. A new name renames it (a name that another style has is refused). In the prompt, <i>{prompt}</i> is where your prompt goes; without it the style comes after. Enter in the name saves.</dd>
 
   <dt data-for="gen-es-save gen-es-delete gen-es-close">Save, Delete, Close</dt>
-  <dd>Save writes the style. Delete asks first in the line below: press it again to delete the style, which cannot be undone, and it is taken out of the chosen styles too. Close lets a change that is not saved go.</dd>
+  <dd>Save writes the style. Delete asks first in the line below: press it again to delete the style, which cannot be undone, and it is taken out of the chosen styles too. A change that is not saved is kept the first time you click another style, press Close or press <kbd>Escape</kbd>: the line below says so, and doing the same again lets the change go.
+    <p class="example"><b>Example:</b> in "Photo sharp", change the prompt and click "Photo soft". The form still shows your change, and the line says to click "Photo soft" again to let it go, or to press Save.</p></dd>
 
   <dt data-for="gen-lora-add">Add LoRA</dt>
   <dd>Adds a row for a LoRA, a small model that changes the main one, with the list of your LoRAs open. A row has a tick box (untick it to leave the LoRA out without losing it), the LoRA's name (click it to choose another), a button that takes the row away, and the weight: a slider from -10 to 10 and a box beside it, which follow each other. 1 is the LoRA's full strength, 0 is off, and below 0 it pulls the other way. A LoRA chosen gets the weight its info file prefers, or 1. When the picture is made, the LoRA's trigger words from its info file go at the end of the prompt, as Forge's LoRA Picker adds them. The handles under the Prompt and Negative boxes drag their height; the list of LoRAs takes the room that is left, and scrolls when it is longer.
