@@ -1,0 +1,63 @@
+'use strict';
+// The rules of Bloom's Generate form (src/gen-form.js).
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const Form = require('../src/gen-form.js');
+
+const KREA = {
+  name: 'Krea 2 Turbo: text to image', family: 'Krea 2', kind: 'generate', loras: true,
+  values: { prompt: '', negative: '', seed: 0, steps: 8, cfg: 1, sampler: 'euler', scheduler: 'simple', width: 1024, height: 1024, batch: 1, model: 'JANK2.safetensors', text_encoders: ['qwen3vl_4b_fp8_scaled.safetensors'], vae: 'qwen_image_vae.safetensors' },
+};
+const form = (more = {}) => ({
+  values: { prompt: 'a fox', negative: 'blurry', width: '1024', height: '768', steps: '8', cfg: '1', seed: '-1', batch: '2', sampler: 'euler', scheduler: 'simple', model: 'JANK2.safetensors', vae: 'qwen_image_vae.safetensors', text_encoders: ['qwen3vl_4b_fp8_scaled.safetensors'], ...(more.values || {}) },
+  loras: more.loras || [{ name: 'Detailer.safetensors', on: true, weight: '0.6' }, { name: 'Off.safetensors', on: false, weight: '1' }, { name: '', on: true, weight: '1' }],
+  count: more.count === undefined ? '3' : more.count,
+});
+
+test('the boxes become a job for the queue: numbers as numbers, only the LoRAs that are on and chosen', () => {
+  const { request, error } = Form.request(form(), KREA);
+  assert.equal(error, undefined);
+  assert.deepEqual(request, {
+    workflow: 'Krea 2 Turbo: text to image', count: 3, loras: [{ name: 'Detailer.safetensors', weight: 0.6 }],
+    values: { prompt: 'a fox', negative: 'blurry', width: 1024, height: 768, steps: 8, cfg: 1, seed: -1, batch: 2, sampler: 'euler', scheduler: 'simple', model: 'JANK2.safetensors', vae: 'qwen_image_vae.safetensors', text_encoders: ['qwen3vl_4b_fp8_scaled.safetensors'] },
+  });
+  const noNegative = { ...KREA, values: { ...KREA.values } };
+  delete noNegative.values.negative;
+  assert.equal('negative' in Form.request(form(), noNegative).request.values, false, 'a key the workflow has not got is not sent');
+});
+
+test('a box out of bounds, or a LoRA twice, says what is wrong and sends nothing', () => {
+  assert.deepEqual(Form.request(form({ values: { steps: '0' } }), KREA), { error: 'Steps must be from 1 to 1000' });
+  assert.deepEqual(Form.request(form({ values: { width: '1024.5' } }), KREA), { error: 'Width must be a whole number' });
+  assert.deepEqual(Form.request(form({ values: { cfg: 'x' } }), KREA), { error: 'CFG must be a number' });
+  assert.deepEqual(Form.request(form({ count: '0' }), KREA), { error: 'Count must be from 1 to 100' });
+  assert.deepEqual(Form.request(form({ loras: [{ name: 'a/Det.safetensors', on: true, weight: '11' }] }), KREA), { error: 'A LoRA weight must be from -10 to 10 (Det)' });
+  assert.deepEqual(Form.request(form({ loras: [{ name: 'D.safetensors', on: true, weight: '1' }, { name: 'D.safetensors', on: true, weight: '2' }] }), KREA), { error: 'D is in the LoRA rows twice' });
+});
+
+test('a shape keeps about as many pixels, each side a multiple of 64', () => {
+  assert.deepEqual(Form.sizeFor('1:1', 1024, 1024), { width: 1024, height: 1024 });
+  assert.deepEqual(Form.sizeFor('16:9', 1024, 1024), { width: 1344, height: 768 });
+  assert.deepEqual(Form.sizeFor('3:4', 1024, 1024), { width: 896, height: 1152 });
+  assert.deepEqual(Form.sizeFor('9:16', 64, 64), { width: 64, height: 64 }, 'never below the smallest side');
+  assert.equal(Form.ratioOf(1344, 768), '16:9');
+  assert.equal(Form.ratioOf(1000, 1000), null);
+});
+
+test('the files are one row per loader place, the text encoders numbered when there are more', () => {
+  assert.deepEqual(Form.fileRows(KREA).map((r) => r.label), ['Model', 'Text encoder', 'VAE']);
+  const two = { values: { model: 'm', text_encoders: ['a', 'b'] } };
+  assert.deepEqual(Form.fileRows(two).map((r) => [r.label, r.slot]), [['Model', undefined], ['Text encoder 1', 0], ['Text encoder 2', 1]]);
+});
+
+test('the progress line, the header line, names and groups', () => {
+  assert.equal(Form.progress({ type: 'queued', position: 1 }), 'Starting');
+  assert.equal(Form.progress({ type: 'queued', position: 3 }), 'Waiting, 2 before it');
+  assert.equal(Form.progress({ type: 'progress', value: 5, max: 8, run: 2, runs: 3 }), 'Step 5 of 8, run 2 of 3');
+  assert.equal(Form.progress({ type: 'progress', value: 5, max: 8, run: 1, runs: 1 }), 'Step 5 of 8');
+  assert.equal(Form.resultLine({ file: 'C:\\p\\output\\2026-12-09\\00036-18.png', width: 1024, height: 768, seed: 18 }), '00036-18.png, 1024 × 768, seed 18');
+  assert.equal(Form.stem('sub\\JANK2_v1.0_INT8.safetensors'), 'JANK2_v1.0_INT8');
+  assert.equal(Form.negativeUsed('1'), false);
+  assert.equal(Form.negativeUsed(4.5), true);
+  assert.deepEqual(Form.groups([{ name: 'a', family: 'K' }, { name: 'b', family: 'S' }, { name: 'c', family: 'K' }]).map((g) => [g.family, g.workflows.map((w) => w.name)]), [['K', ['a', 'c']], ['S', ['b']]]);
+});

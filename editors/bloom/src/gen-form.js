@@ -1,0 +1,110 @@
+// The rules of Bloom's Generate form (Kajiba's docs/bloom-generate.md, "Gränssnittet"): which controls a workflow has, what the boxes
+// say as a job for the queue (main/runner.js), the sizes of the shape buttons, and what the page says while a job runs. No browser
+// APIs; runs in the page and in node tests (tests/gen-form.test.js).
+(function (root) {
+  'use strict';
+
+  // The bounds of each number box, as the main process checks them (main/workflow.js valueFor), so that a box refuses at once.
+  const NUMBERS = {
+    width: { min: 64, max: 8192, whole: true, name: 'Width' },
+    height: { min: 64, max: 8192, whole: true, name: 'Height' },
+    steps: { min: 1, max: 1000, whole: true, name: 'Steps' },
+    cfg: { min: 0, max: 100, whole: false, name: 'CFG' },
+    seed: { min: -1, max: 2 ** 53 - 1, whole: true, name: 'Seed' },
+    batch: { min: 1, max: 16, whole: true, name: 'Batch' },
+    count: { min: 1, max: 100, whole: true, name: 'Count' },
+    weight: { min: -10, max: 10, whole: false, name: 'A LoRA weight' },
+  };
+  const SIDE_STEP = 64;
+
+  // A number box's text as a number in its bounds, or an error that says what is wrong.
+  function number(key, text) {
+    const b = NUMBERS[key];
+    const v = Number(String(text).trim());
+    if (String(text).trim() === '' || !Number.isFinite(v)) return { error: b.name + ' must be a number' };
+    if (b.whole && !Number.isInteger(v)) return { error: b.name + ' must be a whole number' };
+    if (v < b.min || v > b.max) return { error: b.name + ' must be from ' + b.min + ' to ' + b.max };
+    return { value: v };
+  }
+
+  // The shapes the Size buttons give: about as many pixels as now, in this shape, each side a multiple of 64.
+  const RATIOS = { '1:1': [1, 1], '4:3': [4, 3], '3:4': [3, 4], '16:9': [16, 9], '9:16': [9, 16], '3:2': [3, 2], '2:3': [2, 3] };
+  function sizeFor(ratio, width, height) {
+    const [a, b] = RATIOS[ratio];
+    const area = width * height, side = (n) => Math.min(NUMBERS.width.max, Math.max(NUMBERS.width.min, Math.round(n / SIDE_STEP) * SIDE_STEP));
+    const w = Math.sqrt((area * a) / b);
+    return { width: side(w), height: side((w * b) / a) };
+  }
+  // The shape button a size is, if it is one: the one whose sides it would give back.
+  function ratioOf(width, height) {
+    return Object.keys(RATIOS).find((r) => { const s = sizeFor(r, width, height); return s.width === width && s.height === height; }) || null;
+  }
+
+  // The negative does nothing at CFG 1 (the sampler then uses only the prompt), as with Krea 2 Turbo: it is greyed.
+  const negativeUsed = (cfg) => Number(cfg) !== 1;
+
+  // A file's name without its folder and its extension, as Forge shows models and LoRAs.
+  const stem = (file) => String(file || '').replace(/^.*[\\/]/, '').replace(/\.(safetensors|gguf|ckpt|pt|pth|bin|sft)$/i, '');
+
+  // The rows of the Files part: one per loader place the workflow has. d: the workflow as main/workflow.js describe gives it.
+  function fileRows(d) {
+    const rows = [];
+    if ('model' in d.values) rows.push({ key: 'model', label: 'Model', value: d.values.model });
+    const tes = d.values.text_encoders || [];
+    tes.forEach((value, i) => rows.push({ key: 'text_encoders', slot: i, label: tes.length > 1 ? 'Text encoder ' + (i + 1) : 'Text encoder', value }));
+    if ('vae' in d.values) rows.push({ key: 'vae', label: 'VAE', value: d.values.vae });
+    return rows;
+  }
+
+  // The job for the queue from what the form holds: { request } or { error }. form: { workflow, values: { key: text }, files:
+  // { model, vae, text_encoders: [] }, loras: [{ name, on, weight }], count }; d: the workflow described (which keys it takes).
+  function request(form, d) {
+    const values = {};
+    for (const key of ['prompt', 'negative']) if (key in d.values) values[key] = String(form.values[key] || '');
+    for (const key of ['width', 'height', 'steps', 'cfg', 'seed', 'batch']) {
+      if (!(key in d.values)) continue;
+      const n = number(key, form.values[key]);
+      if (n.error) return { error: n.error };
+      values[key] = n.value;
+    }
+    for (const key of ['sampler', 'scheduler', 'model', 'vae']) if (key in d.values) values[key] = form.values[key];
+    if ('text_encoders' in d.values) values.text_encoders = form.values.text_encoders.slice();
+    const loras = [];
+    for (const row of form.loras || []) {
+      if (!row.on || !row.name) continue;
+      const w = number('weight', row.weight);
+      if (w.error) return { error: w.error + ' (' + stem(row.name) + ')' };
+      if (loras.some((l) => l.name === row.name)) return { error: stem(row.name) + ' is in the LoRA rows twice' };
+      loras.push({ name: row.name, weight: w.value });
+    }
+    const count = number('count', form.count);
+    if (count.error) return { error: count.error };
+    return { request: { workflow: d.name, values, loras, count: count.value } };
+  }
+
+  // What the line beside Generate says about a running job's events.
+  function progress(e, runs) {
+    if (e.type === 'queued') return e.position > 1 ? 'Waiting, ' + (e.position - 1) + ' before it' : 'Starting';
+    if (e.type === 'start') return runs > 1 ? 'Run 1 of ' + runs + ': loading' : 'Loading';
+    if (e.type === 'progress') return 'Step ' + e.value + ' of ' + e.max + (e.runs > 1 ? ', run ' + e.run + ' of ' + e.runs : '');
+    return '';
+  }
+
+  // The header's line for a result: its file's name, its size and its seed.
+  const resultLine = (r) => String(r.file || '').replace(/^.*[\\/]/, '') + ', ' + r.width + ' × ' + r.height + ', seed ' + r.seed;
+
+  // The workflows in groups by family, the families in the order they first come.
+  function groups(list) {
+    const out = [];
+    for (const d of list) {
+      let g = out.find((x) => x.family === d.family);
+      if (!g) out.push((g = { family: d.family, workflows: [] }));
+      g.workflows.push(d);
+    }
+    return out;
+  }
+
+  const api = { NUMBERS, RATIOS, number, sizeFor, ratioOf, negativeUsed, stem, fileRows, request, progress, resultLine, groups };
+  root.BloomGenForm = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

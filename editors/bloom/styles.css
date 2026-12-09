@@ -7,6 +7,9 @@
    second row, which took 38 px from the panels. So it starts from nothing and
    grows, and the spacer after it has nothing left to do. */
 #file-name { color: var(--muted); margin-left: 8px; flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* In Generate the header names the picture shown instead (src/generate.js), in the same room. */
+#gen-file-name { color: var(--muted); margin-left: 8px; flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#gen-file-name[hidden], body[data-mode="generate"] #file-name { display: none; }
 #file-name ~ .spacer { flex: 0 0 0; } /* only beside the file name: the help page's header keeps its spacer */
 
 /* ComfyUI's state at the header's end (src/generate.js): a dot in the accent when it is ready, beating while it starts. */
@@ -246,3 +249,82 @@ div.sub { display: flex; flex-direction: column; gap: 6px; align-items: flex-sta
 #layer-list li.hidden-layer .layer-name { color: var(--muted); }
 
 footer.error { color: #ff8f8f; }
+
+/* Generate (src/generate.js; Kajiba's docs/bloom-generate.md, mockup D): the mode switch in the header, the settings on the left,
+   the workflow, the prompt, the LoRAs and Generate on the right, the pictures on the stage with a row of results under them. */
+#mode-switch { display: flex; margin-left: 12px; }
+#mode-switch button { height: 30px; padding: 0 12px; }
+#gen-engine { margin-left: 12px; }
+body[data-mode="generate"] #layers-panel, body[data-mode="generate"] #tools, body[data-mode="generate"] #toolbar,
+body[data-mode="generate"] #view, body[data-mode="generate"] #drop-hint, body[data-mode="generate"] #viewbar, body[data-mode="generate"] #help { display: none; }
+#gen-settings { width: 288px; }
+#gen-panel { width: 360px; flex: none; overflow: hidden; }
+#gen-settings[hidden], #gen-panel[hidden], #gen-results[hidden], #gen-view[hidden], #gen-hint[hidden], #gen-progress-bar[hidden] { display: none; }
+
+#gen-settings .row { align-items: center; flex-wrap: nowrap; width: 100%; }
+#gen-settings .row label { flex: 1; min-width: 0; display: flex; flex-direction: row; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+#gen-settings .row label input, #gen-settings .row label select { width: 100%; min-width: 0; flex: 1; }
+/* The two lists' names in one column, so that the lists start under each other. */
+#gen-sampling label[data-key="sampler"], #gen-sampling label[data-key="scheduler"] { display: grid; grid-template-columns: 76px minmax(0, 1fr); }
+/* A control the workflow has not got (src/generate.js), whatever display its own rule gives it. */
+#gen-settings [hidden], #gen-panel [hidden] { display: none; }
+#gen-settings .row button.ic-only { width: 32px; flex: none; padding: 0; }
+.gen-ratios { gap: 0; }
+.gen-ratios button { flex: 1; padding: 0 4px; }
+
+.gen-top { flex: none; padding: 6px 10px 8px; display: flex; flex-direction: column; gap: 4px; border-bottom: 1px solid var(--seam); }
+.gen-top > label.wide { color: var(--muted); }
+.gen-files { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 4px 6px; align-items: center; }
+.gen-files label { display: contents; color: var(--muted); font-size: 12px; }
+.gen-files select { width: 100%; min-width: 0; font-size: 13px; }
+.gen-files select.missing, .gen-missing { box-shadow: inset 3px 0 0 var(--accent); }
+.gen-missing { margin: 0; padding-left: 8px; font-size: 13px; color: var(--text); }
+.gen-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.gen-text > label { color: var(--muted); font-size: 12px; padding-top: 4px; }
+.gen-text textarea { width: 100%; resize: none; padding: 6px 8px; box-sizing: border-box; background: var(--field); color: var(--text); border: 0;
+  border-bottom: 1px solid var(--control-border); font: 14px/20px var(--font); cursor: text; }
+.gen-text textarea.unused { color: var(--muted); }
+/* The handle under a box drags its height; the LoRA list under them takes what is left (John, 2026-12-09). */
+.gen-split { height: 9px; margin: -1px 0 -4px; cursor: row-resize; position: relative; touch-action: none; }
+.gen-split::after { content: ""; position: absolute; left: 50%; top: 3px; width: 40px; height: 3px; transform: translateX(-50%); background: var(--control-border); }
+.gen-split:hover::after, .gen-split.dragging::after { background: var(--accent); }
+
+.gen-loras-head { flex: none; }
+.gen-loras-head .row button { width: auto; padding: 0 8px; }
+#gen-loras { list-style: none; margin: 0; padding: 0 10px 4px; flex: 1; min-height: 62px; overflow-y: auto; }
+#gen-loras li { padding-bottom: 4px; }
+.gen-lora-top { display: flex; align-items: center; gap: 6px; height: 28px; }
+.gen-lora-top input[type="checkbox"] { width: 20px; height: 20px; margin: 0; flex: none; }
+.gen-lora-top select { flex: 1; min-width: 0; height: 28px; }
+.gen-lora-top .ic-x { width: 27px; height: 28px; padding: 0; background: none; border: 0; flex: none; }
+.gen-lora-weight { display: flex; align-items: center; gap: 8px; height: 26px; padding-left: 26px; }
+.gen-lora-weight input[inputmode="decimal"] { width: 56px; height: 26px; }
+.gen-lora-note { flex: none; margin: 0; padding: 0 10px 6px; font-size: 12px; }
+#gen-loras:empty::before { content: "No LoRAs: Add LoRA puts one in"; display: block; color: var(--muted); font-size: 12px; padding: 6px 0; }
+
+/* A slider drawn by Bloom, the same in every browser (John, 2026-12-09: "jag vill ha det som det ser ut i dina skärmdumpar"):
+   the track in the accent up to the thumb (--fill, set by the page), the rest in the control border; an accent thumb. */
+input[type="range"].fill { -webkit-appearance: none; appearance: none; flex: 1; min-width: 0; height: 20px; margin: 0; background: none; cursor: pointer; }
+input[type="range"].fill::-webkit-slider-runnable-track { height: 4px; border-radius: 2px;
+  background: linear-gradient(to right, var(--accent) 0 var(--fill, 50%), var(--control-border) var(--fill, 50%) 100%); }
+input[type="range"].fill::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; background: var(--accent); border: 0; }
+input[type="range"].fill:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input[type="range"].fill:disabled { opacity: .45; cursor: default; }
+
+.gen-go { flex: none; display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-top: 1px solid var(--seam); }
+.gen-go #gen-run { min-width: 120px; font-weight: 600; }
+.gen-go label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.gen-go label[hidden] { display: none; }
+.gen-go input[inputmode="decimal"] { width: 48px; }
+.gen-go #gen-progress { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+#gen-view { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+#gen-hint { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; color: var(--muted); }
+#gen-progress-bar { position: absolute; left: 0; top: 0; height: 3px; background: var(--accent); width: var(--done, 0%); z-index: 1; }
+#gen-results { display: flex; align-items: center; gap: 4px; min-height: 68px; padding: 6px 10px; background: var(--panel); }
+#gen-thumbs { display: flex; gap: 6px; min-width: 0; overflow: hidden; padding: 2px; }
+.gen-thumb { width: 56px; height: 56px; padding: 0; border: 0; background: var(--stage); flex: none; }
+.gen-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gen-thumb[aria-current="true"] { box-shadow: 0 0 0 2px var(--accent); }
+.gen-results-end { margin-left: auto; display: flex; align-items: center; gap: 12px; flex: none; }
+.gen-results-end .note { margin: 0; }

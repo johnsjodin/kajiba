@@ -13,6 +13,11 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   Ett namn från en sida kontrolleras med `Files.isSafeName`, aldrig genom att jämföra med `safeName` (`safeName(null)` är `null`).
   `ffmpeg.js`: FFmpeg och ffprobe (probe, toWav, toMp4, Theora, toOgg). Det en sida skickar som bytes går in genom stdin
   med ett tvingat format (`-f wav -protocol_whitelist pipe`), och `isWav` nekar annat först, så att inga filer eller listor läses.
+  Blooms motor (`docs/bloom-generate.md`): `comfy.js` (ComfyUI:s kommando och svar), `engine.js` (startar ComfyUI när Bloom
+  öppnas, släpper modellerna när man lämnar Bloom, stänger processträdet när Kajiba stängs), `workflow.js` (Bloom-workflows i
+  `main/workflows/`, grafen ett jobb skickar), `runner.js` (kön, websocketen, Cancel; ett jobbs händelser går bara till sidan
+  som bad om det), `output.js` och `png.js` (`output/<datum>/` i projektmappen med Forges namn och infotext). Testerna kör
+  `tests/helpers/fake-comfy.js`; en testapp startar ingen ComfyUI (`KAJIBA_COMFY=off`).
 - `launcher/`: startsidan.
 - `editors/cut`, `editors/bloom`, `editors/wave`: editorerna, flyttade hit med historiken från
   `apps/video-editor`, `apps/image-editor` och `apps/audio-editor` (2026-11-22). Varje editor har

@@ -29,9 +29,11 @@ test('key presses are the actions Photoshop gives them', () => {
     [ev('b'), 'brush'], [ev('e'), 'eraser'], [ev('i'), 'pipette'], [ev('v'), 'move'], [ev('m'), 'select'], [ev('l'), 'lasso'], [ev('c'), 'crop'],
     [ev('h'), 'peek'], [ev('['), 'brushSmaller'], [ev(']'), 'brushLarger'], [ev('+', { shiftKey: true }), 'zoomIn'], [ev('+'), 'zoomIn'], [ev('='), 'zoomIn'], [ev('-'), 'zoomOut'],
     [ev('Enter'), 'apply'], [ev('Escape'), 'cancel'], [ev('Delete'), 'clear'], [ev('Backspace'), 'clear'], [ev(' '), 'pan'],
+    // Ctrl+Enter is not Enter: it is Generate's own (src/generate.js), and does nothing in Edit.
+    [ev('Enter', { ctrlKey: true }), 'generate'],
   ];
   for (const [e, want] of cases) assert.equal(Keys.action(BLOOM_KEYS, e), want, Keys.combo(e));
-  for (const e of [ev('b', { altKey: true }), ev('b', { ctrlKey: true }), ev('h', { ctrlKey: true }), ev('s'), ev('o'), ev('e', { ctrlKey: true }), ev('S', { shiftKey: true }),ev('Enter', { ctrlKey: true }), ev('F2')]) {
+  for (const e of [ev('b', { altKey: true }), ev('b', { ctrlKey: true }), ev('h', { ctrlKey: true }), ev('s'), ev('o'), ev('e', { ctrlKey: true }), ev('S', { shiftKey: true }), ev('Enter', { ctrlKey: true, shiftKey: true }), ev('F2')]) {
     assert.equal(Keys.action(BLOOM_KEYS, e), null, Keys.combo(e));
   }
 });

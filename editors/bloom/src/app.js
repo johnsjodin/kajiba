@@ -3242,6 +3242,7 @@
   window.addEventListener('drop', async (ev) => {
     ev.preventDefault();
     wrap.classList.remove('dragover');
+    if (generating()) return;
     const files = Array.from(ev.dataTransfer.files);
     const sources = new Map();
     for (const file of files) sources.set(file, await droppedPath(file));
@@ -3249,6 +3250,7 @@
   });
 
   window.addEventListener('paste', (ev) => {
+    if (generating()) return;
     const files = Array.from((ev.clipboardData && ev.clipboardData.files) || []);
     if (!files.some((file) => Values.looksLikeImage(file.name, file.type))) return; // text goes where it was headed
     ev.preventDefault();
@@ -3390,7 +3392,7 @@
       $('btn-help').click();
       return;
     }
-    if (state.busy) return;
+    if (state.busy || generating()) return;
     // Escape in an open tool drop-down closes it, and nothing else: the
     // selection and what is shown stay (UX review, M1).
     const dropped = TOOL_MORE.map($).find((d) => d.open);
@@ -3473,7 +3475,7 @@
   // that a focused button is not also clicked. Otherwise Space belongs to the
   // control that has the focus (press a button, tick a box, open a list).
   function onSpace(ev) {
-    if (ev.code !== 'Space') return;
+    if (ev.code !== 'Space' || (generating() && !spaceDown)) return;
     const down = ev.type === 'keydown';
     if (!spaceDown && (!down || (onControl(ev) && !state.pointer))) return;
     if (!spaceDown && ev.target instanceof HTMLInputElement && ev.target.type === 'text' && !NumberBox.is(ev.target)) return;
@@ -3584,6 +3586,11 @@
       // The curve is drawn to the size it has on screen, and has none while folded.
       if ($(id).open && (id === 'grp-curve' || id === 'grp-colour')) drawCurve();
     });
+  }
+
+  // Whether Generate shows (src/generate.js): Edit's keys, drops and pastes then do nothing, since its picture is not seen.
+  function generating() {
+    return !!(document.body && document.body.dataset && document.body.dataset.mode === 'generate');
   }
 
   window.ImageEditor = {

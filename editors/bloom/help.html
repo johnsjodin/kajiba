@@ -43,10 +43,12 @@
         <li><a href="#ref-outline">One outline for every layer</a></li>
         <li><a href="#ref-filters">Filters</a></li>
         <li><a href="#ref-mask">Mask</a></li>
+        <li><a href="#ref-generate">Generate</a></li>
       </ul>
     </li>
     <li><a href="#workflows">Workflows</a>
       <ul>
+        <li><a href="#flow-generate">From a prompt to a picture in Edit</a></li>
         <li><a href="#flow-project">From the image generator to a project</a></li>
         <li><a href="#flow-face">Brighten a dark face</a></li>
         <li><a href="#flow-tilt">Tilt a head</a></li>
@@ -512,8 +514,77 @@
 </dl>
 <p>The Mask layer is part of the picture like any other layer. Untick it in the layer list, or remove it, before you export or copy the picture itself, or the paint is in the picture.</p>
 
+<h3 id="ref-generate">Generate</h3>
+<p><span class="ui">Edit</span> and <span class="ui">Generate</span> at the right end of the top bar switch between the two modes. Generate makes new pictures from a prompt with ComfyUI, which Bloom starts when it opens: the word beside the buttons says how it stands (<i>Starting ComfyUI</i>, <i>ComfyUI ready</i>), and its hover text says more. Generate has no layers and no painting tools. The settings are on the left, the workflow, the prompt, the LoRAs and Generate on the right, and the picture in the middle, with the pictures made so far in a row under it. The top bar names the picture shown, its size and its seed. The menus belong to Edit: a command chosen from one switches to Edit first. Bloom remembers the mode, and what the boxes held for each workflow, until next time.</p>
+<dl class="ref">
+  <dt data-for="mode-edit mode-gen">Edit, Generate</dt>
+  <dd>Switch between touching up a picture in layers (Edit) and making new ones (Generate). Each keeps what it has: the picture in Edit stays while you generate, and the pictures made stay while you edit.</dd>
+
+  <dt data-for="gen-workflow">Workflow</dt>
+  <dd>The ComfyUI workflow Bloom runs, grouped by model family. Each family has its own, made from ComfyUI's template for it with Forge's settings. The controls that show are the ones the workflow has: a workflow with no negative has no Negative box. Under the list are its files, one list for each place the workflow loads a file into: <b>Model</b>, one <b>Text encoder</b> for each the model needs (numbered when there are more), and <b>VAE</b>. They list the files of that kind in ComfyUI's model folders, which include Forge's. A file the workflow asks for that is not on this computer is marked, the line under the lists names it, and Generate waits until another is picked.
+    <p class="example"><b>Example:</b> Krea 2 Turbo: text to image loads the model JANK2_v1.0_INT8_CONVROT, the text encoder qwen3vl_4b_fp8_scaled and the VAE qwen_image_vae.</p></dd>
+
+  <dt data-for="gen-w gen-h">Width, Height</dt>
+  <dd>The picture's size in pixels, 64 to 8192. The shape buttons under them light up when the size is one of their shapes.</dd>
+
+  <dt data-for="gen-swap">Swap</dt>
+  <dd>Swaps the width and the height: a standing picture becomes a lying one.</dd>
+
+  <dt data-for="gen-r-1-1 gen-r-4-3 gen-r-3-4 gen-r-16-9 gen-r-9-16 gen-r-3-2 gen-r-2-3">1:1, 4:3, 3:4, 16:9, 9:16, 3:2, 2:3</dt>
+  <dd>Give the picture that shape, with about as many pixels as it has now, each side a multiple of 64.
+    <p class="example"><b>Example:</b> at 1024 × 1024, 16:9 makes it 1344 × 768 and 3:4 makes it 896 × 1152.</p></dd>
+
+  <dt data-for="gen-size-image">Size of the picture in Edit</dt>
+  <dd>Takes the size of the picture open in Edit. Greyed out when Edit has none.</dd>
+
+  <dt data-for="gen-sampler gen-scheduler">Sampler, Scheduler</dt>
+  <dd>How the picture is made out of noise, step by step: the sampler takes each step, and the scheduler says how much noise goes at each. The lists are ComfyUI's own names. The workflow starts with the ones its family is made for (Krea 2 Turbo: euler and simple).</dd>
+
+  <dt data-for="gen-steps">Steps</dt>
+  <dd>How many steps the sampler takes, 1 to 1000. More steps take longer; a turbo model is made for few (Krea 2 Turbo: 8).</dd>
+
+  <dt data-for="gen-cfg">CFG</dt>
+  <dd>How closely the picture follows the prompt, 0 to 100. At 1 the negative does nothing, and its box is greyed; turbo models are made for 1.</dd>
+
+  <dt data-for="gen-seed">Seed</dt>
+  <dd>Where the noise starts. The same seed, settings and prompt make the same picture again. -1 takes a new seed each time. With Count above 1 each run takes the next seed, and in a batch each picture has a seed of its own, one after the other.</dd>
+
+  <dt data-for="gen-seed-random">New seed</dt>
+  <dd>Sets the seed to -1, so that each time is new.</dd>
+
+  <dt data-for="gen-seed-reuse">Seed of the picture</dt>
+  <dd>Sets the seed to the one of the picture shown, to make it again with a change in the prompt or the settings. Greyed out until a picture is made.</dd>
+
+  <dt data-for="gen-lora-add">Add LoRA</dt>
+  <dd>Adds a row for a LoRA, a small model that changes the main one. A row has a tick box (untick it to leave the LoRA out without losing it), the list of the LoRA files in ComfyUI's LoRA folder, which includes Forge's, a button that takes the row away, and the weight: a slider from -10 to 10 and a box beside it, which follow each other. 1 is the LoRA's full strength, 0 is off, and below 0 it pulls the other way. The same LoRA twice is refused when you generate. The handles under the Prompt and Negative boxes drag their height; the list of LoRAs takes the room that is left, and scrolls when it is longer.
+    <p class="example"><b>Example:</b> Detailer-KREA2 at 0.6 adds fine detail; WarmLightSlider-KREA2_v1 at -0.4 makes the light a little cooler.</p></dd>
+
+  <dt data-for="gen-run">Generate</dt>
+  <dd>Makes pictures with the workflow and the boxes as they are (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>). While it runs it is <span class="ui">Cancel</span> (<kbd>Escape</kbd>), and the line beside it says how far it has come; a picture shows while it is made, and a line over the picture fills with the steps. Cancel stops the run; the pictures made so far are kept. If ComfyUI is still starting, Generate waits for it and then runs. A box out of bounds is said in red, and nothing is sent.</dd>
+
+  <dt data-for="gen-count gen-batch">Count, Batch</dt>
+  <dd>Count is how many times to run, one after another, 1 to 100. Batch is how many pictures one run makes at once, side by side on the graphics card, 1 to 16; it is quicker per picture but needs more of the card's memory.
+    <p class="example"><b>Example:</b> Count 3 and Batch 2 make six pictures, in three runs of two.</p></dd>
+
+  <dt data-for="gen-send">Send to Edit</dt>
+  <dd>Opens the picture shown in Edit, to paint, select and work in layers there. When Edit already has a picture, it comes as a new layer on top. The picture made stays where it was saved.</dd>
+</dl>
+<p>Every picture made is saved at once in the <code>output</code> folder of Kajiba's projects folder, in a folder for the day (<code>output\2026-12-09</code>), named as Forge names its pictures: a number that goes on from the largest in the folder, then the seed (<code>00035-3495800397.png</code>). The settings are written into the file as Forge writes them, so that Forge's PNG Info reads them. The line under the picture says where; the start page does not list <code>output</code> as a project. The row beside it has the last twelve pictures made: click one to show it.</p>
+
 <h2 id="workflows">Workflows</h2>
 <p>Whole jobs from start to finish, each with the buttons in the order you press them.</p>
+
+<section class="flow" id="flow-generate">
+<h3>From a prompt to a picture in Edit</h3>
+<p>A picture of a fox at dusk, made with Krea 2, then touched up in layers.</p>
+<ol>
+  <li>Click <span class="ui">Generate</span> at the right end of the top bar. The word beside it says <i>ComfyUI ready</i> once ComfyUI has started.</li>
+  <li>Pick <i>Krea 2 Turbo: text to image</i> in <span class="ui">Workflow</span>, and write the prompt: <i>A small red fox asleep in tall grass at dusk, soft warm light.</i></li>
+  <li>Click <span class="ui">16:9</span> for a wide picture, set <span class="ui">Count</span> to 4, and click <span class="ui">Generate</span> (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>). Four pictures come one after another into the row under the picture.</li>
+  <li>Click the one you like best in the row. To make it again with a small change, click <span class="ui">Seed of the picture</span>, change the prompt and generate again.</li>
+  <li>Click <span class="ui">Send to Edit</span>: the picture opens in Edit, where you can paint on it in layers and export it.</li>
+</ol>
+</section>
 
 <section class="flow" id="flow-project">
 <h3>From the image generator to a project</h3>
@@ -661,6 +732,7 @@
   <tr><td><kbd>Alt</kbd>+wheel</td><td>Smaller or larger brush, by the same step as <kbd>[</kbd> and <kbd>]</kbd> for each turn of the wheel: towards you smaller, away from you larger. Hold the pointer over the picture.</td></tr>
   <tr><td><kbd>Alt</kbd>+click</td><td>With the Brush or the Eraser: pick up the colour under the pointer.</td></tr>
   <tr><td><kbd>H</kbd></td><td>Compare: show the picture without the active layer, and with it again.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>Enter</kbd></td><td>In Generate: generate. There <kbd>Escape</kbd> stops the run.</td></tr>
   <tr><td><kbd>Enter</kbd></td><td>Apply what is only shown (light and colour, background, filters, a move, turn or scale). If there is none: crop to the crop rectangle.</td></tr>
   <tr><td><kbd>Escape</kbd></td><td>Drop the first of these that there is: a change that is only shown, the crop rectangle, the selection. After that it closes an open menu.</td></tr>
   <tr><td><kbd>Ctrl</kbd>+<kbd>A</kbd>, <kbd>Ctrl</kbd>+<kbd>D</kbd></td><td>Select all, deselect.</td></tr>

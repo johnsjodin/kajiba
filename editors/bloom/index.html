@@ -143,8 +143,13 @@
   </nav>
   <span id="project-name" title="No project yet: Save project asks for one, Export asks where. Pick one on the start page or with Open project.">No project</span>
   <span id="file-name">No image loaded</span>
+  <span id="gen-file-name" hidden>No picture made yet</span>
   <div class="spacer"></div>
   <span id="gen-engine" class="engine" hidden></span>
+  <div id="mode-switch" role="group" aria-label="Mode">
+    <button id="mode-edit" class="ic-text ic-paint-brush" aria-pressed="true" title="Edit: paint, select, work in layers and filters">Edit</button>
+    <button id="mode-gen" class="ic-text ic-sparkle" aria-pressed="false" title="Generate: make pictures from a prompt with ComfyUI">Generate</button>
+  </div>
 </header>
 
 <main>
@@ -178,6 +183,43 @@
         <button id="btn-peek" class="ic-text ic-square-split-horizontal" aria-pressed="false" title="Compare: the image without this layer; press again to bring it back (H)">Compare</button>
       </div>
     </div>
+  </aside>
+
+  <aside id="gen-settings" class="panel" aria-label="Generate settings" hidden>
+    <details class="fold" id="gen-size" open>
+      <summary class="ic-text ic-frame-corners" title="How big the picture is, in pixels">Size</summary>
+      <div class="group-body">
+        <div class="row">
+          <label title="The picture's width in pixels, 64 to 8192">Width <input id="gen-w" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="64" max="8192" step="64" value="1024" title="The picture's width in pixels, 64 to 8192"></label>
+          <button id="gen-swap" class="ic-only ic-swap" title="Swap the width and the height">Swap</button>
+          <label title="The picture's height in pixels, 64 to 8192">Height <input id="gen-h" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="64" max="8192" step="64" value="1024" title="The picture's height in pixels, 64 to 8192"></label>
+        </div>
+        <div class="row gen-ratios" role="group" aria-label="Shape">
+          <button id="gen-r-1-1" data-ratio="1:1" aria-pressed="false" title="Make it 1:1, with about as many pixels as now">1:1</button><button id="gen-r-4-3" data-ratio="4:3" aria-pressed="false" title="Make it 4:3, with about as many pixels as now">4:3</button><button id="gen-r-3-4" data-ratio="3:4" aria-pressed="false" title="Make it 3:4, with about as many pixels as now">3:4</button><button id="gen-r-16-9" data-ratio="16:9" aria-pressed="false" title="Make it 16:9, with about as many pixels as now">16:9</button><button id="gen-r-9-16" data-ratio="9:16" aria-pressed="false" title="Make it 9:16, with about as many pixels as now">9:16</button><button id="gen-r-3-2" data-ratio="3:2" aria-pressed="false" title="Make it 3:2, with about as many pixels as now">3:2</button><button id="gen-r-2-3" data-ratio="2:3" aria-pressed="false" title="Make it 2:3, with about as many pixels as now">2:3</button>
+        </div>
+        <button id="gen-size-image" title="The size of the picture open in Edit">Size of the picture in Edit</button>
+      </div>
+    </details>
+    <details class="fold" id="gen-sampling" open>
+      <summary class="ic-text ic-sliders-horizontal" title="How the picture is made: the sampler, the steps, how closely it follows the prompt, and the seed">Sampling</summary>
+      <div class="group-body">
+        <div class="row">
+          <label data-key="sampler" title="The sampler: how each step goes from noise towards the picture">Sampler <select id="gen-sampler" title="The sampler: how each step goes from noise towards the picture"></select></label>
+        </div>
+        <div class="row">
+          <label data-key="scheduler" title="The scheduler: how the noise falls over the steps">Scheduler <select id="gen-scheduler" title="The scheduler: how the noise falls over the steps"></select></label>
+        </div>
+        <div class="row">
+          <label data-key="steps" title="How many steps the sampler takes, 1 to 1000">Steps <input id="gen-steps" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="1000" step="1" value="8" title="How many steps the sampler takes, 1 to 1000"></label>
+          <label data-key="cfg" title="CFG: how closely the picture follows the prompt. At 1 the negative does nothing">CFG <input id="gen-cfg" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="100" step="0.5" value="1" title="CFG: how closely the picture follows the prompt. At 1 the negative does nothing"></label>
+        </div>
+        <div class="row" data-key="seed">
+          <label title="The seed: the same seed, settings and prompt make the same picture. -1 takes a new one">Seed <input id="gen-seed" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="-1" max="9007199254740991" step="1" value="-1" title="The seed: the same seed, settings and prompt make the same picture. -1 takes a new one"></label>
+          <button id="gen-seed-random" class="ic-only ic-sparkle" title="A new seed each time (-1)">New seed</button>
+          <button id="gen-seed-reuse" class="ic-only ic-arrow-counter-clockwise" title="The seed of the picture shown">Seed of the picture</button>
+        </div>
+      </div>
+    </details>
   </aside>
 
   <section id="stage" aria-label="Image and tools">
@@ -232,7 +274,17 @@
     </div>
     <div id="view-wrap">
       <canvas id="view" role="img" aria-label="No image loaded">The image being edited</canvas>
+      <img id="gen-view" alt="" hidden>
+      <div id="gen-progress-bar" hidden></div>
+      <div id="gen-hint" hidden>Write a prompt and press Generate (Ctrl+Enter). The pictures come here, and are saved in the output folder</div>
       <div id="drop-hint">Drop an image here, paste one with Ctrl+V, or use Open file in the File menu (Ctrl+O)</div>
+    </div>
+    <div id="gen-results" role="group" aria-label="Results" hidden>
+      <div id="gen-thumbs"></div>
+      <div class="gen-results-end">
+        <p id="gen-saved" class="note"></p>
+        <button id="gen-send" class="primary ic-text ic-arrow-line-right" disabled title="Open the picture shown in Edit, to paint, select and work in layers. With a picture open in Edit it comes as a new layer">Send to Edit</button>
+      </div>
     </div>
     <div id="viewbar">
       <button id="btn-zoom-fit" class="ic-only ic-frame-corners" title="Fit: the whole image (Ctrl+0)">Fit</button>
@@ -441,6 +493,37 @@
       </div>
     </details>
   </aside>
+  <aside id="gen-panel" class="panel" aria-label="Generate" hidden>
+    <div class="gen-top">
+      <label class="wide" title="The ComfyUI workflow Bloom runs. Each model family has its own, made from ComfyUI's template for it">Workflow <select id="gen-workflow" title="The ComfyUI workflow Bloom runs. Each model family has its own, made from ComfyUI's template for it"></select></label>
+      <div id="gen-files" class="gen-files"></div>
+      <p id="gen-files-missing" class="gen-missing" hidden></p>
+      <div class="gen-text">
+        <label for="gen-prompt" title="What to make">Prompt</label>
+        <textarea id="gen-prompt" rows="12" spellcheck="false" title="What to make"></textarea>
+        <div id="gen-prompt-split" class="gen-split" role="separator" aria-orientation="horizontal" title="Drag to make the prompt taller or lower; the LoRAs below follow"></div>
+      </div>
+      <div class="gen-text" id="gen-negative-box">
+        <label for="gen-negative" title="What not to make. At CFG 1 it does nothing, and is greyed">Negative</label>
+        <textarea id="gen-negative" rows="2" spellcheck="false" title="What not to make. At CFG 1 it does nothing, and is greyed"></textarea>
+        <div id="gen-negative-split" class="gen-split" role="separator" aria-orientation="horizontal" title="Drag to make the negative taller or lower; the LoRAs below follow"></div>
+      </div>
+    </div>
+    <div class="fold-head gen-loras-head" id="gen-loras-head">
+      <p class="fold-title ic-text ic-stack" title="LoRAs: small models that change the main one. Each row is a LoRA and its weight">LoRAs</p>
+      <div class="row">
+        <button id="gen-lora-add" class="ic-text ic-plus" title="Add a row for a LoRA">Add LoRA</button>
+      </div>
+    </div>
+    <ul id="gen-loras" aria-label="LoRAs"></ul>
+    <p id="gen-lora-note" class="note gen-lora-note" hidden></p>
+    <div class="gen-go">
+      <button id="gen-run" class="primary ic-text ic-sparkle" title="Generate with the workflow (Ctrl+Enter)">Generate</button>
+      <label id="gen-count-box" title="How many times to run, one after another, each with the next seed">Count <input id="gen-count" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="100" step="1" value="1" title="How many times to run, one after another, each with the next seed"></label>
+      <label id="gen-batch-box" data-key="batch" title="How many pictures one run makes at once, side by side on the graphics card">Batch <input id="gen-batch" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="16" step="1" value="1" title="How many pictures one run makes at once, side by side on the graphics card"></label>
+      <p id="gen-progress" class="note" role="status" hidden></p>
+    </div>
+  </aside>
 </main>
 
 <footer id="status" role="status">Ready</footer>
@@ -467,6 +550,7 @@
 <script src="src/keys.js"></script>
 <script src="src/app.js"></script>
 <script src="src/engine.js"></script>
+<script src="src/gen-form.js"></script>
 <script src="src/generate.js"></script>
 </body>
 </html>
