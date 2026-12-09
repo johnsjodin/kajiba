@@ -42,8 +42,8 @@ function visibleName(id) {
   // <label><input id> Name</label>: a tick box.
   const after = new RegExp('<label\\b[^>]*>\\s*<input\\b[^>]*\\bid="' + e + '"[^>]*>([^<]*)</label>').exec(page);
   if (after && text(after[1])) return text(after[1]);
-  // <label>Name <input id>, <label>Name <select id>, and a slider: <label>Name <span class="slider"><input id>.
-  const before = new RegExp('<label\\b[^>]*>([^<]*)(?:<span class="slider">)?<(?:input|select)\\b[^>]*\\bid="' + e + '"').exec(page);
+  // <label>Name <input id>, <label>Name <select id>, <label>Name <textarea id>, and a slider: <label>Name <span class="slider"><input id>.
+  const before = new RegExp('<label\\b[^>]*>([^<]*)(?:<span class="slider">)?<(?:input|select|textarea)\\b[^>]*\\bid="' + e + '"').exec(page);
   if (before && text(before[1])) return text(before[1]);
   // <label><span id="...">Name</span> <input id>: a name the app rewrites (Value, Percent, Pixels).
   const span = new RegExp('<label\\b[^>]*>\\s*<span\\b[^>]*>([^<]*)</span>\\s*<input\\b[^>]*\\bid="' + e + '"').exec(page);

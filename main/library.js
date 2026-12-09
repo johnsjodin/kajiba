@@ -57,14 +57,47 @@ function create(options) {
 
   const styles = () => (fs.existsSync(stylesFile) ? Prompt.readStyles(fs.readFileSync(stylesFile, 'utf8')) : []);
 
-  // A new style at the end of styles.csv. The name must be new; a prompt without {prompt} goes after the written one.
-  function addStyle(style) {
-    const name = String((style && style.name) || '').trim();
+  // A style from a page, checked: a name on one line, and a prompt or a negative.
+  function checked(style) {
+    const s = style && typeof style === 'object' ? style : {};
+    const name = String(s.name || '').trim();
     if (!name) throw new Error('A style needs a name');
     if (/[\r\n]/.test(name)) throw new Error('A style\'s name is one line');
-    if (styles().some((s) => s.name === name)) throw new Error('There is already a style called ' + name);
-    const prompt = String(style.prompt || ''), negative = String(style.negative || '');
+    const prompt = String(s.prompt || ''), negative = String(s.negative || '');
     if (!prompt.trim() && !negative.trim()) throw new Error('The style has no text: write a prompt or a negative first');
+    return { name, prompt, negative };
+  }
+
+  // All the styles written back in their order, through a new file put in place of the old (Bloom's own copy: a column Forge's
+  // file had besides these three is let go).
+  function writeStyles(list) {
+    fs.mkdirSync(dir, { recursive: true });
+    const next = stylesFile + '.new';
+    fs.writeFileSync(next, [HEADER].concat(list.map((s) => Prompt.csvRow([s.name, s.prompt, s.negative]))).join('\r\n') + '\r\n');
+    fs.renameSync(next, stylesFile);
+  }
+
+  // Edit styles: the style called `name` changed (renamed too), or taken out. Each returns the styles as they are now.
+  function changeStyle(name, style) {
+    const list = styles(), i = list.findIndex((s) => s.name === name);
+    if (i < 0) throw new Error('There is no style called ' + name);
+    const next = checked(style);
+    if (next.name !== name && list.some((s) => s.name === next.name)) throw new Error('There is already a style called ' + next.name);
+    list[i] = next;
+    writeStyles(list);
+    return styles();
+  }
+  function removeStyle(name) {
+    const list = styles();
+    if (!list.some((s) => s.name === name)) throw new Error('There is no style called ' + name);
+    writeStyles(list.filter((s) => s.name !== name));
+    return styles();
+  }
+
+  // A new style at the end of styles.csv. The name must be new; a prompt without {prompt} goes after the written one.
+  function addStyle(style) {
+    const { name, prompt, negative } = checked(style);
+    if (styles().some((s) => s.name === name)) throw new Error('There is already a style called ' + name);
     fs.mkdirSync(dir, { recursive: true });
     let text = fs.existsSync(stylesFile) ? fs.readFileSync(stylesFile, 'utf8') : HEADER + '\r\n';
     if (!/\n$/.test(text)) text += '\r\n';
@@ -84,7 +117,7 @@ function create(options) {
     }
   }
 
-  return { dir, importForge, styles, addStyle, wildcard };
+  return { dir, importForge, styles, addStyle, changeStyle, removeStyle, wildcard };
 }
 
 // The file beside a LoRA (`name` as ComfyUI lists it, maybe in a subfolder) in one of ComfyUI's LoRA folders, with `ending` for

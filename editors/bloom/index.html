@@ -558,8 +558,31 @@
     <label for="gen-style-name" title="The name of a new style">Name</label>
     <input id="gen-style-name" type="text" autocomplete="off" spellcheck="false" title="The name of a new style">
     <button id="gen-style-new" class="ic-text ic-plus" title="A new style from the prompt and the negative as they are now, under the name beside. Bloom keeps its styles in its own styles.csv, imported from Forge">New from prompt</button>
+    <button id="gen-style-edit" class="ic-text ic-sliders-horizontal" title="Rename, change or delete Bloom's styles">Edit styles</button>
   </div>
 </div>
+
+<dialog id="gen-es" class="kajiba-dialog gen-es" aria-labelledby="gen-es-title">
+  <h2 id="gen-es-title">Edit styles</h2>
+  <div class="gen-es-body">
+    <div class="gen-es-side">
+      <label for="gen-es-search" class="visually-hidden">Search styles</label>
+      <input id="gen-es-search" type="text" class="gen-search" placeholder="Search styles" autocomplete="off" spellcheck="false" title="Finds styles by name and text">
+      <div id="gen-es-list" class="gen-es-list" role="listbox" aria-label="Styles"></div>
+    </div>
+    <div class="gen-es-form">
+      <label title="The style's name: a new name renames it">Name <input id="gen-es-name" type="text" autocomplete="off" spellcheck="false" title="The style's name: a new name renames it"></label>
+      <label title="What the style puts in the prompt: {prompt} is where your prompt goes; without it the style comes after">Prompt <textarea id="gen-es-prompt" rows="7" spellcheck="false" title="What the style puts in the prompt: {prompt} is where your prompt goes; without it the style comes after"></textarea></label>
+      <label title="What the style puts in the negative, after yours">Negative <textarea id="gen-es-negative" rows="4" spellcheck="false" title="What the style puts in the negative, after yours"></textarea></label>
+    </div>
+  </div>
+  <p id="gen-es-status" class="kajiba-dialog-status" role="status"></p>
+  <div class="kajiba-dialog-buttons">
+    <button id="gen-es-delete" class="ic-text ic-trash" title="Take the style out of Bloom's styles.csv">Delete</button>
+    <button id="gen-es-close" title="Close; a change not saved is let go">Close</button>
+    <button id="gen-es-save" class="primary ic-text ic-floppy-disk" title="Save the style's name and text in Bloom's styles.csv">Save</button>
+  </div>
+</dialog>
 
 <dialog id="gen-load" class="kajiba-dialog gen-load" aria-labelledby="gen-load-title">
   <h2 id="gen-load-title">Load workflow</h2>

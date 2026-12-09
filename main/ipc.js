@@ -412,6 +412,15 @@ function register() {
     await importOnce();
     return library.addStyle(style && typeof style === 'object' ? style : {});
   });
+  // Edit styles: one changed (or renamed), or taken out of Bloom's styles.csv (Forge's own file is never written).
+  handle('comfy:changeStyle', async (win, name, style) => {
+    await importOnce();
+    return library.changeStyle(String(name), style && typeof style === 'object' ? style : {});
+  });
+  handle('comfy:removeStyle', async (win, name) => {
+    await importOnce();
+    return library.removeStyle(String(name));
+  });
   // Load workflow (docs/bloom-generate.md): a ComfyUI workflow file (its own form, the API form, or a PNG carrying one) picked in a
   // dialog, made the API form (main/convert.js) and guessed (main/guess.js). The draft stays here, one per page: the page is shown
   // its fields as text and answers with indexes into them, never with a graph. null: the dialog was cancelled.

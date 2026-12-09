@@ -118,6 +118,11 @@
     return mine.concat(others);
   }
 
+  // The chosen styles' names after Edit styles renamed `from` to `to` (null: deleted), in their order, without a name twice.
+  function stylesRenamed(names, from, to) {
+    return (names || []).map((n) => (n === from ? to : n)).filter((n, i, all) => n !== null && all.indexOf(n) === i);
+  }
+
   // The order in Pictures: name, newest (when the LoRA's file came) or most used (how often it was picked in Bloom); the workflow's
   // family first and the others after, as in the list. used: { <file>: times }.
   function loraSorted(shown, by, used) {
@@ -161,7 +166,7 @@
     });
   }
 
-  const api = { loadRows, loraSorted, loraShown, styleGroups, NUMBERS, RATIOS, number, sizeFor, ratioOf, negativeUsed, stem, fileRows, request, progress, resultLine, groups };
+  const api = { loadRows, loraSorted, loraShown, stylesRenamed, styleGroups, NUMBERS, RATIOS, number, sizeFor, ratioOf, negativeUsed, stem, fileRows, request, progress, resultLine, groups };
   root.BloomGenForm = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

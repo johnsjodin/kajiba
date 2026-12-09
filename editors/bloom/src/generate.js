@@ -323,7 +323,7 @@
   });
   // A picture dropped on Generate is read the same way (Edit opens it instead: app.js).
   window.addEventListener('drop', async (ev) => {
-    if (document.body.dataset.mode !== 'generate' || pngBox.open || loadBox.open || picsBox.open) return;
+    if (document.body.dataset.mode !== 'generate' || pngBox.open || loadBox.open || picsBox.open || stylesBox.open) return;
     const file = Array.from((ev.dataTransfer && ev.dataTransfer.files) || [])[0];
     if (!file) return;
     const path = await window.kajiba.files.dropped(file);
@@ -769,6 +769,94 @@
   });
   $('gen-style-name').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); $('gen-style-new').click(); } });
 
+  // --- Edit styles: rename, change or delete one of Bloom's styles (docs: varv 5) --------------------------------------------
+
+  const stylesBox = $('gen-es');
+  let editing = null;   // the name of the style in the form
+  let deleting = null;  // the style Delete was pressed for once: a second press deletes it
+  let styleBusy = false;
+  const esSay = (text) => { $('gen-es-status').textContent = text || ''; };
+  $('gen-style-edit').addEventListener('click', () => {
+    styleMenu.close();
+    $('gen-es-search').value = '';
+    editStyle(styles.find((s) => s.name === chosenStyles[chosenStyles.length - 1]) || styles[0] || null);
+    esSay(styles.length ? '' : 'Bloom has no styles yet: make one with New from prompt');
+    stylesBox.showModal();
+    $('gen-es-search').focus();
+  });
+  function renderStyleList() {
+    const list = $('gen-es-list');
+    list.textContent = '';
+    for (const g of Form.styleGroups(styles, $('gen-es-search').value)) {
+      for (const s of g.styles) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = s.name;
+        b.title = s.prompt + (s.negative ? ' | Negative: ' + s.negative : '');
+        b.setAttribute('role', 'option');
+        b.setAttribute('aria-selected', String(s.name === editing));
+        b.addEventListener('click', () => { editStyle(s); esSay(''); });
+        list.append(b);
+      }
+    }
+  }
+  function editStyle(s) {
+    editing = s ? s.name : null;
+    deleting = null;
+    $('gen-es-name').value = s ? s.name : '';
+    $('gen-es-prompt').value = s ? s.prompt : '';
+    $('gen-es-negative').value = s ? s.negative : '';
+    for (const id of ['gen-es-name', 'gen-es-prompt', 'gen-es-negative', 'gen-es-save', 'gen-es-delete']) $(id).disabled = !s;
+    renderStyleList();
+  }
+  $('gen-es-search').addEventListener('input', renderStyleList);
+  // A renamed or deleted style is renamed or taken out where it is chosen too: here and in every workflow's kept form.
+  function followStyle(from, to) {
+    chosenStyles = Form.stylesRenamed(chosenStyles, from, to);
+    for (const kept of Object.values(stored.byWorkflow || {})) if (kept && kept.styles) kept.styles = Form.stylesRenamed(kept.styles, from, to);
+    renderStyleChips();
+    remember();
+  }
+  async function saveStyle() {
+    if (!editing || styleBusy) return;
+    styleBusy = true;
+    const from = editing, style = { name: $('gen-es-name').value, prompt: $('gen-es-prompt').value, negative: $('gen-es-negative').value };
+    try {
+      styles = await comfy.changeStyle(from, style);
+      const to = style.name.trim();
+      if (to !== from) followStyle(from, to);
+      else renderStyleChips();
+      editStyle(styles.find((s) => s.name === to));
+      esSay('Saved the style ' + to + '.');
+    } catch (err) {
+      esSay(String(err && err.message));
+    } finally {
+      styleBusy = false;
+    }
+  }
+  $('gen-es-save').addEventListener('click', saveStyle);
+  $('gen-es-name').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); saveStyle(); } });
+  $('gen-es-delete').addEventListener('click', async () => {
+    if (!editing || styleBusy) return;
+    if (deleting !== editing) {
+      deleting = editing;
+      return esSay('Press Delete again to delete the style ' + editing + '. It cannot be undone.');
+    }
+    styleBusy = true;
+    const gone = editing;
+    try {
+      styles = await comfy.removeStyle(gone);
+      followStyle(gone, null);
+      editStyle(styles[0] || null);
+      esSay('Deleted the style ' + gone + '.');
+    } catch (err) {
+      esSay(String(err && err.message));
+    } finally {
+      styleBusy = false;
+    }
+  });
+  $('gen-es-close').addEventListener('click', () => stylesBox.close());
+
   // --- The form -------------------------------------------------------------------------------------------------------------
 
   function readForm() {
@@ -986,7 +1074,7 @@
 
   // Ctrl+Enter generates and Escape stops, while Generate shows (src/keys.js; Edit's keys are app.js's).
   window.addEventListener('keydown', (ev) => {
-    if (document.body.dataset.mode !== 'generate' || loadBox.open || pngBox.open || picsBox.open) return;
+    if (document.body.dataset.mode !== 'generate' || loadBox.open || pngBox.open || picsBox.open || stylesBox.open) return;
     const act = Keys.action(BLOOM_KEYS, ev);
     if (act === 'generate') {
       ev.preventDefault();

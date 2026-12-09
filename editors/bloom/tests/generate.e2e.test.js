@@ -279,6 +279,54 @@ test('PNG Info takes a Forge picture\'s settings into the boxes, its LoRA tag as
   assert.deepEqual(errors, []);
 });
 
+test('Edit styles renames, changes and deletes Bloom\'s styles, follows them where they are chosen, and never writes Forge\'s file', { skip }, async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-gen-es-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const forge = path.join(root, 'forge'), csv = 'name,prompt,negative_prompt\r\nPhoto sharp,"{prompt}, sharp focus",\r\nPhoto soft,"{prompt}, soft light",blur\r\n';
+  fs.mkdirSync(forge);
+  fs.writeFileSync(path.join(forge, 'styles.csv'), csv);
+  const { page, errors, userData } = await open(t, '', forge);
+  const chips = () => page.$$eval('#gen-styles .chip', (els) => els.map((e) => e.firstChild.textContent));
+
+  await page.click('#gen-style-add');
+  await page.waitForFunction(() => document.querySelectorAll('.gen-style-row').length === 2);
+  await page.click('.gen-style-row:has-text("Photo soft") input');
+  await page.click('#gen-style-edit');
+  await page.waitForFunction(() => document.getElementById('gen-es').open);
+  assert.equal(await page.isHidden('#gen-style-menu'), true, 'the menu gives way to the box');
+  assert.equal(await page.inputValue('#gen-es-name'), 'Photo soft', 'the chosen style first');
+  assert.equal(await page.inputValue('#gen-es-negative'), 'blur');
+
+  // A taken name is refused; a new one renames the style, and the chip follows.
+  await page.fill('#gen-es-name', 'Photo sharp');
+  await page.click('#gen-es-save');
+  await page.waitForFunction(() => document.getElementById('gen-es-status').textContent === 'There is already a style called Photo sharp');
+  await page.fill('#gen-es-name', 'Photo dreamy');
+  await page.fill('#gen-es-prompt', '{prompt}, dreamy light');
+  await page.press('#gen-es-name', 'Enter');
+  await page.waitForFunction(() => document.getElementById('gen-es-status').textContent === 'Saved the style Photo dreamy.');
+  assert.deepEqual(await page.$$eval('#gen-es-list button', (els) => els.map((e) => e.textContent)), ['Photo sharp', 'Photo dreamy'], 'in its place in the file');
+  assert.deepEqual(await chips(), ['Photo dreamy']);
+
+  // Delete asks once in the line, then deletes; the chip goes too.
+  await page.click('#gen-es-delete');
+  assert.equal(await text(page, 'gen-es-status'), 'Press Delete again to delete the style Photo dreamy. It cannot be undone.');
+  assert.equal(await page.locator('#gen-es-list button').count(), 2, 'nothing deleted on the first press');
+  await page.click('#gen-es-delete');
+  await page.waitForFunction(() => document.getElementById('gen-es-status').textContent === 'Deleted the style Photo dreamy.');
+  assert.deepEqual(await chips(), []);
+  assert.equal(await page.inputValue('#gen-es-name'), 'Photo sharp', 'the next style in the form');
+  await page.click('#gen-es-close');
+  await page.waitForFunction(() => !document.getElementById('gen-es').open);
+
+  const find = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? find(path.join(dir, e.name)) : path.join(dir, e.name)));
+  const mine = find(userData).filter((f) => f.endsWith(path.join('bloom', 'styles.csv')));
+  assert.equal(mine.length, 1);
+  assert.equal(fs.readFileSync(mine[0], 'utf8'), 'name,prompt,negative_prompt\r\nPhoto sharp,"{prompt}, sharp focus",\r\n');
+  assert.equal(fs.readFileSync(path.join(forge, 'styles.csv'), 'utf8'), csv, 'Forge\'s file as it was');
+  assert.deepEqual(errors, []);
+});
+
 test('Pictures shows the LoRAs as cards with their previews, sorts them, and puts the chosen one in the row with its weight', { skip }, async (t) => {
   const { tinyPng } = require('../../../tests/helpers/tiny-png.js');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-gen-pics-'));

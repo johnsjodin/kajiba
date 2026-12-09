@@ -79,6 +79,13 @@ test('the progress line, the header line, names and groups', () => {
   assert.deepEqual(Form.groups([{ name: 'a', family: 'k', label: 'K' }, { name: 'b', family: 'S' }, { name: 'c', family: 'k', label: 'K' }]).map((g) => [g.label, g.workflows.map((w) => w.name)]), [['K', ['a', 'c']], ['S', ['b']]]);
 });
 
+test('a renamed style keeps its place among the chosen; a deleted one goes, and a name is never there twice', () => {
+  assert.deepEqual(Form.stylesRenamed(['A', 'Cold', 'B'], 'Cold', 'Icy'), ['A', 'Icy', 'B']);
+  assert.deepEqual(Form.stylesRenamed(['A', 'Cold'], 'Cold', null), ['A']);
+  assert.deepEqual(Form.stylesRenamed(['Icy', 'Cold'], 'Cold', 'Icy'), ['Icy']);
+  assert.deepEqual(Form.stylesRenamed(undefined, 'x', 'y'), []);
+});
+
 test('Pictures sorts by name, newest or most used, the workflow\'s family first and the others after', () => {
   const e = (stem, added, fits = true) => ({ name: stem + '.safetensors', stem, added, fits, title: '', activation: '' });
   const shown = Form.loraShown([e('b', 3), e('a', 1), e('c', 2), e('z', 9, false)], '', true);

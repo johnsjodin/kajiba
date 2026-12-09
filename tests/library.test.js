@@ -46,6 +46,18 @@ test('a new style goes at the end; a taken name, no name or no text is refused',
   assert.throws(() => lib.addStyle({ name: 'Warm', prompt: 'x' }), /already a style called Warm/);
   assert.throws(() => lib.addStyle({ name: ' ', prompt: 'x' }), /needs a name/);
   assert.throws(() => lib.addStyle({ name: 'Empty' }), /no text/);
+
+  // Edit styles: changed in its place, renamed, a taken name refused, taken out; the file stays Forge's form.
+  lib.addStyle({ name: 'Cold', prompt: 'blue light', negative: 'warm' });
+  lib.addStyle({ name: 'Grain', prompt: 'film grain' });
+  assert.deepEqual(lib.changeStyle('Cold', { name: 'Icy', prompt: 'icy, blue light', negative: 'warm' }).map((s) => s.name), ['Warm', 'Icy', 'Grain']);
+  assert.throws(() => lib.changeStyle('Icy', { name: 'Grain', prompt: 'x' }), /already a style called Grain/);
+  assert.throws(() => lib.changeStyle('Gone', { name: 'x', prompt: 'x' }), /no style called Gone/);
+  assert.throws(() => lib.changeStyle('Icy', { name: 'Icy' }), /no text/);
+  assert.deepEqual(lib.removeStyle('Warm').map((s) => s.name), ['Icy', 'Grain']);
+  assert.throws(() => lib.removeStyle('Warm'), /no style called Warm/);
+  assert.equal(fs.readFileSync(path.join(dir, 'styles.csv'), 'utf8'), 'name,prompt,negative_prompt\r\nIcy,"icy, blue light",warm\r\nGrain,film grain,\r\n');
+  assert.equal(fs.existsSync(path.join(dir, 'styles.csv.new')), false);
 });
 
 test('a LoRA\'s info is read beside it, in any of ComfyUI\'s LoRA folders; without one it has weight 1 and no family', (t) => {

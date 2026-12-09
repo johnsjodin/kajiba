@@ -84,6 +84,8 @@ contextBridge.exposeInMainWorld('kajiba', {
     loraPicture: call('comfy:loraPicture'),
     styles: call('comfy:styles'),
     addStyle: call('comfy:addStyle'),
+    changeStyle: call('comfy:changeStyle'),
+    removeStyle: call('comfy:removeStyle'),
     loadWorkflow: call('comfy:loadWorkflow'),
     saveWorkflow: call('comfy:saveWorkflow'),
     pngInfo: call('comfy:pngInfo'),
