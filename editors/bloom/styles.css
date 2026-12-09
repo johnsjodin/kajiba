@@ -341,6 +341,7 @@ body[data-mode="generate"] #view, body[data-mode="generate"] #drop-hint, body[da
 .gen-styles > button { height: 26px; padding: 0 8px; }
 .chip { display: inline-flex; align-items: center; gap: 2px; height: 26px; max-width: 100%; padding-left: 8px; background: var(--panel-2); font-size: 13px;
   white-space: nowrap; overflow: hidden; }
+.chip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .chip.missing { box-shadow: inset 3px 0 0 var(--accent); }
 .chip button { width: 24px; height: 24px; padding: 0; background: none; border: 0; flex: none; }
 .gen-text textarea { width: 100%; resize: none; padding: 6px 8px; box-sizing: border-box; background: var(--field); color: var(--text); border: 0;

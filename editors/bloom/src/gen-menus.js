@@ -41,6 +41,13 @@
       ev.stopPropagation();
       openOne.close();
     }
+    // Chromium's undo and redo are the page's, not the box's: from a pop-up's search they went into the prompt behind it and took
+    // its words (uicheck 2026-12-09). A pop-up is not modal, so it keeps them to itself.
+    const key = ev.key.toLowerCase();
+    if (openOne && (ev.ctrlKey || ev.metaKey) && !ev.altKey && (key === 'z' || key === 'y')) {
+      ev.preventDefault();
+      ev.stopPropagation();
+    }
   }, true);
 
   // Under the anchor, as wide as the panel it is in, and above it when there is no room below.

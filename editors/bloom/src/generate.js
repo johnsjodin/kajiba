@@ -711,7 +711,11 @@
       const s = styles.find((x) => x.name === name);
       const chip = document.createElement('span');
       chip.className = 'chip' + (s || !styles.length ? '' : ' missing');
-      chip.textContent = name;
+      // The name in a box of its own, cut short with an ellipsis, so that a long one never hides Remove.
+      const label = document.createElement('span');
+      label.className = 'chip-name';
+      label.textContent = name;
+      chip.append(label);
       chip.title = s ? s.prompt + (s.negative ? ' | Negative: ' + s.negative : '') : 'Bloom has no style called ' + name + ' any more';
       const x = document.createElement('button');
       x.className = 'ic-only ic-x';

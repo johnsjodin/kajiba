@@ -386,3 +386,37 @@ test('Pictures shows the LoRAs as cards with their previews, sorts them, and put
   await page.waitForFunction(() => !document.getElementById('gen-pics').open);
   assert.deepEqual(errors, []);
 });
+
+test('Ctrl+Z in a pop-up does not undo the prompt behind it, and a long style\'s chip keeps Remove in sight', { skip }, async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-gen-pop-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const forge = path.join(root, 'forge'), long = 'Very-long-style-name_with_underscores-and-dashes_for-testing-widths-of-a-chip-xx';
+  fs.mkdirSync(forge);
+  fs.writeFileSync(path.join(forge, 'styles.csv'), 'name,prompt,negative_prompt\r\n' + long + ',"{prompt}, sharp focus",\r\n');
+  const { page, errors } = await open(t, '', forge);
+  await page.click('#gen-prompt');
+  await page.keyboard.type('a fox');
+
+  // Chromium's undo is the page's: from the list's search box it went back into the prompt and took the words.
+  for (const [button, menu] of [['#gen-lora-add', 'gen-lora-menu'], ['#gen-style-add', 'gen-style-menu']]) {
+    await page.click(button);
+    await page.waitForFunction((m) => !document.getElementById(m).hidden, menu);
+    await page.keyboard.press('Control+z');
+    await page.keyboard.press('Control+y');
+    await page.keyboard.press('Control+z');
+    assert.equal(await page.inputValue('#gen-prompt'), 'a fox', menu);
+    assert.equal(await page.isVisible('#' + menu), true, menu + ' stays open');
+    await page.keyboard.press('Escape');
+  }
+
+  await page.click('#gen-style-add');
+  await page.waitForFunction(() => document.querySelectorAll('.gen-style-row').length === 1);
+  await page.click('.gen-style-row input');
+  await page.keyboard.press('Escape');
+  const [x, panel] = await page.evaluate(() => [document.querySelector('#gen-styles .chip button').getBoundingClientRect().toJSON(), document.getElementById('gen-panel').getBoundingClientRect().toJSON()]);
+  assert.ok(x.width > 0 && x.right <= panel.right && x.left >= panel.left, 'Remove is inside the panel: ' + JSON.stringify([x.left, x.right, panel.right]));
+  assert.equal(await page.$eval('#gen-styles .chip', (e) => e.firstChild.textContent), long);
+  await page.click('#gen-styles .chip button');
+  assert.equal(await page.$$eval('#gen-styles .chip', (els) => els.length), 0);
+  assert.deepEqual(errors, []);
+});
