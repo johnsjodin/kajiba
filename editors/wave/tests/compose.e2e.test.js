@@ -895,6 +895,7 @@ test('Compose in the real app', async (t) => {
     await fresh();
     await click(60, 50);
     await page.keyboard.press('Escape');
+    await now(); // the menu's commands follow the choice with the next picture
     const menu = async (id) => {
       await page.click('#menu-edit > summary');
       await page.click('#' + id);
@@ -1282,6 +1283,11 @@ test('Compose in the real app', async (t) => {
     assert.ok(await page.evaluate(() => window.WaveApp.countingIn(window.WaveApp.heardTick())) > 0);
     await play('KeyX', 30); // in the count-in
     await page.waitForFunction(() => window.WaveApp.at().tick > 400);
+    // How long the page had the key down: a slow runner holds it longer than asked (1282 ticks for 120 ms once in CI, 2026-12-09).
+    await page.evaluate(() => {
+      window.keyTimes = {};
+      for (const type of ['keydown', 'keyup']) document.addEventListener(type, (ev) => { if (ev.code === 'KeyZ') window.keyTimes[type] = ev.timeStamp; }, { capture: true, once: true });
+    });
     await play('KeyZ', 120);
     await play('KeyC', 60);
     await page.waitForFunction(() => window.WaveApp.at().tick < 400); // once round, and what was played is kept
@@ -1290,8 +1296,9 @@ test('Compose in the real app', async (t) => {
     assert.deepEqual([s.recording, s.playing, s.status], [false, true, 'Recorded 2 notes']);
     assert.deepEqual(s.notes.map((n) => n.key), [60, 64]);
     assert.ok(s.notes.every((n) => n.start % STEP === 0 && n.length > 60), JSON.stringify(s.notes));
-    // 120 ms at 400 beats a minute is 768 ticks.
-    assert.ok(Math.abs(s.notes[0].length - 768) < 400, String(s.notes[0].length));
+    // 400 beats a minute is 6.4 ticks a ms: 120 ms is 768 ticks.
+    const heldMs = await page.evaluate(() => window.keyTimes.keyup - window.keyTimes.keydown);
+    assert.ok(Math.abs(s.notes[0].length - heldMs * (400 * 960) / 60000) < 400, JSON.stringify([s.notes[0].length, heldMs]));
     assert.equal(s.undo, 2);
     await page.keyboard.press('Control+Z');
     assert.equal((await now()).notes.length, 0);

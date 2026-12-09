@@ -298,12 +298,13 @@ test('drum kits and samplers in the real app', async (t) => {
     assert.ok(after[20] > after[0] / 10 && after[20] > 0.005, 'about half a second later it still rings: ' + after.slice(0, 25).map((x) => x.toFixed(3)));
     assert.deepEqual(held, [0]);
     await page.keyboard.up('KeyZ');
-    // One's own Stop lets the notes go, as before.
+    // One's own Stop lets the notes go, as before. With Loop pattern on again: the song has ended, and from there it would
+    // end by itself a few ms later, before a slow runner's Space (2026-12-09).
+    await page.click('#btn-song-loop');
     await page.keyboard.press('Space');
     await page.waitForFunction(() => window.WaveApp.isPlaying());
     await page.keyboard.press('Space');
     assert.equal(await page.evaluate(() => window.sent.includes('stop')), true);
-    await page.click('#btn-song-loop');
     await page.evaluate(() => { delete window.WaveApp.live.send; });
   });
 
@@ -433,6 +434,7 @@ test('drum kits and samplers in the real app', async (t) => {
     await page.keyboard.press('Control+Z');
     assert.deepEqual(await page.evaluate(() => [...window.WaveParts.needed(window.WaveApp.song())]), [id]);
     assert.deepEqual([await count(), await tabs()], [2, ['other.wav']]);
+    await now(); // the list shows it with the next picture
     assert.equal(await page.isVisible('#track-list li.silent'), false);
   });
 
