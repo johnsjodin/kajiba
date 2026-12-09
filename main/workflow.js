@@ -225,7 +225,8 @@ function missing(info, graph) {
       continue;
     }
     for (const [input, v] of Object.entries(node.inputs)) {
-      if (typeof v !== 'string') continue;
+      // A picture Bloom uploaded for Refine and Inpaint (main/derive.js) is in ComfyUI's temp folder, which no list has.
+      if (typeof v !== 'string' || v.endsWith(' [temp]')) continue;
       const options = optionsOf(info, node.class_type, input);
       if (options && !options.includes(v)) values.add(v + ' (' + String((node._meta && node._meta.title) || node.class_type) + ')');
     }

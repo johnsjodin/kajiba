@@ -57,6 +57,38 @@ function request(port, method, route, body, timeout = 10000) {
   });
 }
 
+// A PNG into ComfyUI's temp folder under `name` (server.py /upload/image: type temp, overwrite, so that a job's own name is its
+// picture), for a LoadImage that names it "name [temp]". ComfyUI empties temp when it starts. Answers the name ComfyUI gave it.
+function upload(port, name, png, timeout = 60000) {
+  const boundary = 'kajiba' + Math.random().toString(36).slice(2);
+  const field = (key, value) => '--' + boundary + '\r\nContent-Disposition: form-data; name="' + key + '"\r\n\r\n' + value + '\r\n';
+  const body = Buffer.concat([
+    Buffer.from(field('type', 'temp') + field('overwrite', 'true')
+      + '--' + boundary + '\r\nContent-Disposition: form-data; name="image"; filename="' + name + '"\r\nContent-Type: image/png\r\n\r\n'),
+    png,
+    Buffer.from('\r\n--' + boundary + '--\r\n'),
+  ]);
+  return new Promise((resolve, reject) => {
+    const req = http.request({
+      host: HOST, port, method: 'POST', path: '/upload/image', timeout,
+      headers: { 'Content-Type': 'multipart/form-data; boundary=' + boundary, 'Content-Length': body.length },
+    }, (res) => {
+      const parts = [];
+      res.on('data', (chunk) => parts.push(chunk));
+      res.on('end', () => {
+        const text = Buffer.concat(parts).toString('utf8');
+        let json = null;
+        try { json = JSON.parse(text); } catch { json = null; }
+        if (res.statusCode >= 200 && res.statusCode < 300 && json && typeof json.name === 'string') resolve(json.name);
+        else reject(new Error('ComfyUI did not take the picture ' + name + ' (' + answerError(res.statusCode, json, text) + ')'));
+      });
+    });
+    req.on('timeout', () => req.destroy(new Error('ComfyUI did not take the picture in ' + Math.round(timeout / 1000) + ' s')));
+    req.on('error', reject);
+    req.end(body);
+  });
+}
+
 // ComfyUI's message for a refused request: /prompt answers { error: { message, details }, node_errors }.
 function answerError(status, json, text) {
   const error = json && json.error;
@@ -75,4 +107,4 @@ async function probe(port, timeout = 2000) {
   }
 }
 
-module.exports = { PORT, HOST, DEFAULT_ROOT, install, command, missing, request, answerError, probe };
+module.exports = { PORT, HOST, DEFAULT_ROOT, install, command, missing, request, upload, answerError, probe };

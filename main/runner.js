@@ -8,6 +8,7 @@
 const path = require('path');
 const Comfy = require('./comfy.js');
 const Workflow = require('./workflow.js');
+const Derive = require('./derive.js');
 const Output = require('./output.js');
 const Prompt = require('../editors/bloom/src/prompt.js');
 const Library = require('./library.js');
@@ -36,6 +37,20 @@ const missingNodes = (info, workflow) => Workflow.nodeTypes(workflow).filter((t)
 function seedsFor(seed, count, batch, random) {
   const first = Number(seed) === -1 ? Workflow.newSeed(random) : Workflow.valueFor('seed', seed);
   return Array.from({ length: count }, (_, i) => first + i * batch);
+}
+
+// A picture from the page for Refine and Inpaint: a PNG as a data URL (a file goes to and from the page as text), checked to be a
+// PNG of a size ComfyUI takes, as its bytes. `what` names it in the error.
+const MAX_PICTURE = 256 * 1024 * 1024;
+function pngIn(url, what) {
+  const head = 'data:image/png;base64,';
+  if (typeof url !== 'string' || !url.startsWith(head)) throw new Error(what + ' must be a PNG');
+  if (url.length > (MAX_PICTURE / 3) * 4 + head.length) throw new Error(what + ' is larger than ' + MAX_PICTURE / 1024 / 1024 + ' MB');
+  const png = Buffer.from(url.slice(head.length), 'base64');
+  if (png.length < 24 || png.readUInt32BE(0) !== 0x89504e47 || png.toString('latin1', 12, 16) !== 'IHDR') throw new Error(what + ' is not a PNG');
+  const w = png.readUInt32BE(16), h = png.readUInt32BE(20);
+  if (w < 16 || h < 16 || w > Workflow.MAX_SIDE || h > Workflow.MAX_SIDE) throw new Error(what + ' must be from 16 to ' + Workflow.MAX_SIDE + ' pixels on each side');
+  return png;
 }
 
 // An error with more for the error log than the page shows (ComfyUI's traceback, its node_errors).
@@ -215,6 +230,11 @@ function create(options) {
         const lacking = Workflow.missing(all, graph).values;
         if (lacking.length) throw new Error('ComfyUI has not got ' + lacking.join(', '));
         await connect();
+        for (const up of job.uploads) {
+          const as = await Comfy.upload(port, up.name, up.png);
+          if (as !== up.name) throw new Error('ComfyUI kept the picture as ' + as + ', not ' + up.name);
+        }
+        job.uploads = []; // the bytes are not kept while the runs go on
         emit(job, 'start', { runs: job.seeds.length, seed: job.seeds[0] });
         for (const [run, seed] of job.seeds.entries()) {
           if (job.cancelled) break;
@@ -234,15 +254,35 @@ function create(options) {
     }
   }
 
-  // A job from a page: { workflow: name, values, loras, styles: [names], count }. Returns its id at once; the rest comes as events.
-  function run(request, owner = null) {
+  // The workflow and the pictures to upload for a job of `kind`: Generate's as it is; Refine and Inpaint made from it
+  // (main/derive.js), with the page's picture and mask under names of the job's own in ComfyUI's temp folder.
+  function jobWorkflow(request, id) {
     const workflow = options.workflow(String(request && request.workflow));
+    const kind = request.kind === undefined ? 'generate' : request.kind;
+    if (kind === 'generate') return { workflow, uploads: [] };
+    if (kind !== 'refine' && kind !== 'inpaint') throw new Error('Bloom does not know the kind ' + String(kind));
+    const images = request.images || {};
+    const name = (part) => clientId + '_' + id + '_' + part + '.png';
+    const uploads = [{ name: name('image'), png: pngIn(images.image, 'The picture') }];
+    if (kind === 'inpaint') uploads.push({ name: name('mask'), png: pngIn(images.mask, 'The mask') });
+    const soft = request.soft === undefined ? 0 : Number(request.soft);
+    if (!Number.isFinite(soft) || soft < 0 || soft > 1) throw new Error('Soft strength must be a number from 0 to 1');
+    return { workflow: Derive.derive(workflow, kind, { image: uploads[0].name, mask: uploads[1] && uploads[1].name }, soft), uploads };
+  }
+
+  // A job from a page: { workflow: name, kind (generate, refine, inpaint), images: { image, mask } (PNG data URLs), soft, values,
+  // loras, styles: [names], count }. Returns its id at once; the rest comes as events.
+  function run(request, owner = null) {
+    const id = nextId++;
+    const { workflow, uploads } = jobWorkflow(request, id);
     const values = { ...(request.values || {}) };
     const count = request.count === undefined ? 1 : Number(request.count);
     if (!Number.isInteger(count) || count < 1 || count > MAX_COUNT) throw new Error('Count must be a whole number from 1 to ' + MAX_COUNT);
     const batch = values.batch === undefined ? 1 : Workflow.valueFor('batch', values.batch);
+    // The soft edge, for the infotext only (Forge's Mask blur): the page has made the mask with it.
+    if (values.mask_blur !== undefined && !(Number.isInteger(values.mask_blur) && values.mask_blur >= 0 && values.mask_blur <= 200)) throw new Error('Mask blur must be a whole number from 0 to 200');
     const job = {
-      id: nextId++, owner, workflow, values: { ...values, batch }, loras: Array.isArray(request.loras) ? request.loras : [],
+      id, owner, workflow, uploads, values: { ...values, batch }, loras: Array.isArray(request.loras) ? request.loras : [],
       styles: Array.isArray(request.styles) ? request.styles.map(String) : [],
       seeds: seedsFor(values.seed === undefined ? -1 : values.seed, count, batch, options.random), cancelled: false,
     };

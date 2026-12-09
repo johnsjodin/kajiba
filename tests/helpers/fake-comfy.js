@@ -1,6 +1,6 @@
 // A stand-in for ComfyUI, so that no test starts the real one (18 s, a gigabyte, and absent on GitHub's runner). It answers the
 // routes Kajiba uses as ComfyUI 0.44 does: /system_stats, /object_info, /prompt (and runs it: progress, a preview picture,
-// the pictures, done, all on the websocket to the client that asked), /view, /interrupt, /queue, /free, /internal/folder_paths
+// the pictures, done, all on the websocket to the client that asked), /view, /upload/image, /interrupt, /queue, /free, /internal/folder_paths
 // (the LoRA folder is --loras, if given) and /embeddings (lazyneg and lazypos).
 // Started as a program: node fake-comfy.js --port 8189 [--delay ms] [--die] [--log file] [--step ms] [--error] [--loras dir]
 // [--refuse] [--nopicture] [--late] [--early]. With --log it writes one line per request, so a test can see what Kajiba asked. --error makes every
@@ -37,6 +37,10 @@ const INFO = {
   CLIPTextEncode: { input: { required: {} } }, ConditioningZeroOut: { input: { required: {} } }, EmptyLatentImage: { input: { required: {} } },
   VAEDecode: { input: { required: {} } }, PreviewImage: { input: { required: {} } }, SaveImage: { input: { required: {} } },
   CheckpointLoaderSimple: { input: { required: { ckpt_name: combo(['waiIllustriousSDXL_v170.safetensors']) } } },
+  // What Refine and Inpaint add (main/derive.js). LoadImage's list is the input folder; an upload to temp is not in it.
+  LoadImage: { input: { required: { image: combo(['example.png']) } } }, LoadImageMask: { input: { required: { image: combo(['example.png']), channel: combo(['alpha', 'red', 'green', 'blue']) } } },
+  VAEEncode: { input: { required: {} } }, RepeatLatentBatch: { input: { required: {} } }, SetLatentNoiseMask: { input: { required: {} } },
+  SplitSigmasDenoise: { input: { required: {} } }, DifferentialDiffusion: { input: { required: {} } },
   // A node from a pack, as ComfyUI says it (python_module: the folder it was loaded from), which writes a file of its own.
   'Text Save': { input: { required: {} }, output_node: true, python_module: 'custom_nodes.was-node-suite-comfyui' },
 };
@@ -76,6 +80,7 @@ const sendBytes = (client, bytes) => { const s = sockets.get(client); if (s) s.w
 
 const prompts = [];
 const sizes = new Map(); // a picture's name: its [width, height]
+const uploads = new Map(); // an uploaded picture, as a LoadImage names it ("name [temp]"): its [width, height]
 let running = null, interrupted = false, number = 0;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -88,7 +93,11 @@ async function runAll() {
     sendJson(client, 'execution_start', { prompt_id: id });
     const sampler = Object.values(p.graph).find((n) => n.class_type === 'KSampler');
     const latent = Object.values(p.graph).find((n) => /^Empty\w*LatentImage$/.test(n.class_type));
-    const steps = sampler ? Number(sampler.inputs.steps) : 3, batch = latent ? Number(latent.inputs.batch_size) : 1;
+    // Refine and Inpaint: the picture loaded gives the size, and the batch is RepeatLatentBatch's.
+    const loaded = Object.values(p.graph).find((n) => n.class_type === 'LoadImage');
+    const repeat = Object.values(p.graph).find((n) => n.class_type === 'RepeatLatentBatch');
+    const steps = sampler ? Number(sampler.inputs.steps) : 3;
+    const batch = repeat ? Number(repeat.inputs.amount) : latent ? Number(latent.inputs.batch_size) : 1;
     let stopped = false;
     for (let i = 1; i <= steps; i++) {
       await sleep(step);
@@ -105,7 +114,7 @@ async function runAll() {
       const out = refuse || noPicture ? [] : Object.entries(p.graph).filter(([, n]) => n.class_type === 'PreviewImage' || n.class_type === 'SaveImage');
       for (const [node] of out) {
         const images = Array.from({ length: batch }, () => ({ filename: 'fake_' + String(++number).padStart(5, '0') + '_.png', subfolder: '', type: 'temp' }));
-        const w = latent && Number(latent.inputs.width), h = latent && Number(latent.inputs.height);
+        const [w, h] = loaded ? uploads.get(loaded.inputs.image) || [0, 0] : [latent && Number(latent.inputs.width), latent && Number(latent.inputs.height)];
         for (const image of images) sizes.set(image.filename, w > 0 && h > 0 ? [w, h] : [2, 2]);
         sendJson(client, 'executed', { node, display_node: node, output: { images }, prompt_id: id });
       }
@@ -126,8 +135,9 @@ if (diesNow) {
     const parts = [];
     req.on('data', (c) => parts.push(c));
     req.on('end', () => {
-      const body = Buffer.concat(parts).toString('utf8');
-      if (log) fs.appendFileSync(log, req.method + ' ' + req.url + (body && req.url !== '/prompt' ? ' ' + body : '') + '\n');
+      const raw = Buffer.concat(parts), body = raw.toString('utf8');
+      const uploading = req.method === 'POST' && req.url === '/upload/image';
+      if (log && !uploading) fs.appendFileSync(log, req.method + ' ' + req.url + (body && req.url !== '/prompt' ? ' ' + body : '') + '\n');
       const send = (status, json, type = 'application/json') => {
         res.writeHead(status, { 'Content-Type': type });
         res.end(Buffer.isBuffer(json) ? json : JSON.stringify(json));
@@ -158,6 +168,15 @@ if (diesNow) {
         const del = (JSON.parse(body || '{}').delete) || [];
         for (const id of del) { const i = prompts.findIndex((p) => p.id === id); if (i >= 0) prompts.splice(i, 1); }
         send(200, {});
+      } else if (uploading) {
+        // A picture for Refine or Inpaint: kept as its size (from its IHDR), for the pictures a graph that loads it makes.
+        const text = raw.toString('latin1');
+        const name = (/filename="([^"]+)"/.exec(text) || [])[1], type = (/name="type"\r\n\r\n([^\r]*)/.exec(text) || [])[1];
+        const at = raw.indexOf(Buffer.from([137, 80, 78, 71]));
+        if (!name || at < 0) return send(400, { error: 'no image' });
+        uploads.set(name + ' [' + type + ']', [raw.readUInt32BE(at + 16), raw.readUInt32BE(at + 20)]);
+        if (log) fs.appendFileSync(log, 'UPLOAD ' + name + ' ' + type + ' ' + raw.readUInt32BE(at + 16) + 'x' + raw.readUInt32BE(at + 20) + '\n');
+        send(200, { name, subfolder: '', type });
       } else if (req.method === 'POST' && url.pathname === '/free') send(200, {});
       else send(404, { error: 'not in the stand-in: ' + req.url });
     });
