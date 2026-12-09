@@ -15,6 +15,7 @@ const Comfy = require('./comfy.js');
 const Engine = require('./engine.js');
 const Workflow = require('./workflow.js');
 const Runner = require('./runner.js');
+const Library = require('./library.js');
 const { isAppAddress } = require('./paths.js');
 
 const MAX_READ = 2 * 1024 * 1024 * 1024; // a file larger than this is not opened into a page
@@ -29,6 +30,12 @@ function engineOptions(settings, settingsDir, env = process.env) {
     return { port, command: { file: process.execPath, args: [env.KAJIBA_COMFY, '--port', String(port), ...more], env: { ELECTRON_RUN_AS_NODE: '1' } } };
   }
   return { port, root: settings.comfyRoot || Comfy.DEFAULT_ROOT, log: path.join(settingsDir, 'comfy.log') };
+}
+// Where Bloom imports Forge's styles and wildcards from. KAJIBA_FORGE is for the tests: "off" (a test app imports nothing from
+// John's Forge, tests/helpers/app.js) or a folder.
+function forgeFolder(settings, env = process.env) {
+  if (env.KAJIBA_FORGE === 'off') return null;
+  return env.KAJIBA_FORGE || settings.forgeRoot || Library.DEFAULT_FORGE;
 }
 const isBloom = (url) => /^kajiba:\/\/app\/editors\/bloom\/index\.html/.test(String(url || ''));
 
@@ -58,11 +65,16 @@ function register() {
     if (!w) throw new Error('Bloom has no workflow called ' + name);
     return w;
   };
+  // Bloom's prompt library (main/library.js), in bloom/ of the settings folder: Forge's styles and wildcards come over once, when
+  // Bloom first starts ComfyUI; until that is done, a page asking for the styles waits for it.
+  const library = Library.create({ dir: path.join(settingsDir, 'bloom'), forge: forgeFolder(settings) });
+  let imported = null;
+  const importOnce = () => (imported = imported || library.importForge().catch((err) => ({ error: String(err.message) })));
   // The queue (main/runner.js). Its pictures go in output/ of the projects folder (main/output.js), or of the one Kajiba suggests
   // when none is chosen; each job's events go to the page that asked for it, and only there.
   const runner = Runner.create({
     port: engineSetup.port, root: () => settings.projectsRoot || path.join(app.getPath('documents'), 'projects'),
-    version: () => engine.state().version || '', workflow: workflowNamed,
+    version: () => engine.state().version || '', workflow: workflowNamed, library,
     send: (event, owner) => { if (owner && !owner.isDestroyed()) owner.send('comfy:job', event); },
   });
   engine.on((state) => {
@@ -361,7 +373,10 @@ function register() {
     });
   });
 
-  handle('comfy:start', () => engine.start());
+  handle('comfy:start', () => {
+    importOnce();
+    return engine.start();
+  });
   handle('comfy:state', () => engine.state());
   const ready = () => {
     if (engine.state().state !== 'ready') throw new Error('ComfyUI is not ready');
@@ -376,7 +391,25 @@ function register() {
     ready();
     return runner.lists(String(name));
   });
-  // A job: { workflow, values, loras, count }. Its id now, the rest as comfy:job events to this page.
+  // The LoRAs ComfyUI has, with their info, for the workflow called `name`; a LoRA's preview picture as a data URL, or null.
+  handle('comfy:loras', (win, name) => {
+    ready();
+    return runner.loras(String(name));
+  });
+  handle('comfy:loraPicture', (win, name) => {
+    ready();
+    return runner.loraPicture(String(name));
+  });
+  // Bloom's styles; a new one at the end (refused with a sentence when the name is taken or it has no text).
+  handle('comfy:styles', async () => {
+    await importOnce();
+    return library.styles();
+  });
+  handle('comfy:addStyle', async (win, style) => {
+    await importOnce();
+    return library.addStyle(style && typeof style === 'object' ? style : {});
+  });
+  // A job: { workflow, values, loras, styles, count }. Its id now, the rest as comfy:job events to this page.
   handle('comfy:run', (win, request) => {
     ready();
     return runner.run(request && typeof request === 'object' ? request : {}, win.webContents);
@@ -386,4 +419,4 @@ function register() {
   return { engine, runner };
 }
 
-module.exports = { register, engineOptions, isBloom };
+module.exports = { register, engineOptions, forgeFolder, isBloom };

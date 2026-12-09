@@ -2,11 +2,14 @@
 // graph; the main process makes the graph (main/workflow.js), sends it to ComfyUI one at a time (at most one waiting there, so that
 // Cancel and the order stay cheap), hears its progress and preview pictures on the websocket, fetches each picture, saves it
 // (main/output.js) and hands it to the page as text (a data URL). Count is runs in a row, the seed going on by Batch after each, as
-// in Forge. No Electron; tested in node with a stand-in ComfyUI (tests/runner.test.js).
+// in Forge. Each run's prompt is made before it is sent (main/prompt.js: styles, LoRA tags and trigger words, wildcards by the
+// run's seed, embeddings), from Bloom's library (main/library.js) and what ComfyUI says about its folders. No Electron; tested in node with a stand-in ComfyUI (tests/runner.test.js).
 'use strict';
 const Comfy = require('./comfy.js');
 const Workflow = require('./workflow.js');
 const Output = require('./output.js');
+const Prompt = require('../editors/bloom/src/prompt.js');
+const Library = require('./library.js');
 
 const MAX_COUNT = 100;
 const PREVIEW = 1; // ComfyUI's binary event for a preview picture: 4 bytes event, 4 bytes kind (1 JPEG, 2 PNG), the picture
@@ -40,12 +43,14 @@ function seedsFor(seed, count, batch, random) {
   return Array.from({ length: count }, (_, i) => first + i * batch);
 }
 
-// options: port, root() (the folder output/ goes in), workflow(name) (the read workflow, or an error), send(event), random.
+// options: port, root() (the folder output/ goes in), workflow(name) (the read workflow, or an error), send(event), random,
+// library (main/library.js: styles(), wildcard(name); none: no styles or wildcards).
 function create(options) {
   const port = options.port || Comfy.PORT;
   const clientId = 'kajiba-' + Math.random().toString(36).slice(2, 10);
   const queue = [];
-  let socket = null, info = null, current = null, nextId = 1;
+  let socket = null, info = null, folders = null, current = null, nextId = 1;
+  const library = options.library || { styles: () => [], wildcard: () => null };
 
   // Every event goes with the job's owner (the page that asked), which the runner only carries.
   const emit = (job, type, data = {}) => options.send({ id: job.id, type, ...data }, job.owner);
@@ -53,6 +58,31 @@ function create(options) {
   async function objectInfo() {
     if (!info) info = await Comfy.request(port, 'GET', '/object_info', undefined, 60000);
     return info;
+  }
+
+  // ComfyUI's folders (where its LoRAs are, for their info files) and its embeddings' names, asked once like /object_info.
+  async function comfyFolders() {
+    if (!folders) {
+      const [paths, embeddings] = await Promise.all([
+        Comfy.request(port, 'GET', '/internal/folder_paths').catch(() => ({})),
+        Comfy.request(port, 'GET', '/embeddings').catch(() => []),
+      ]);
+      folders = { loras: Array.isArray(paths.loras) ? paths.loras.map(String) : [], embeddings: Array.isArray(embeddings) ? embeddings.map(String) : [] };
+    }
+    return folders;
+  }
+
+  // What a job's prompts are made with (main/prompt.js compose's ctx).
+  async function promptContext(job) {
+    const f = await comfyFolders();
+    const words = new Map();
+    return {
+      styles: library.styles(), loraFiles: job.lists.loras || [], embeddings: f.embeddings, wildcard: (name) => library.wildcard(name),
+      words: (name) => {
+        if (!words.has(name)) words.set(name, Library.loraInfo(f.loras, name));
+        return words.get(name);
+      },
+    };
   }
 
   // The one websocket, opened on the first job and kept: ComfyUI sends progress and previews only to the client that asked.
@@ -103,8 +133,9 @@ function create(options) {
 
   // One prompt of the job: sent, waited for, its pictures saved and handed on.
   async function runOnce(job, seed) {
-    const values = { ...job.values, seed };
-    const graph = Workflow.build(job.workflow, { values, loras: job.loras }, job.lists);
+    const made = Prompt.compose({ values: job.values, loras: job.loras, styles: job.styles }, seed, job.context);
+    const values = { ...job.values, prompt: made.prompt, negative: made.negative, seed };
+    const graph = Workflow.build(job.workflow, { values, loras: made.loras }, job.lists);
     job.pictures = [];
     const finished = new Promise((done, fail) => { job.waiting = { done, fail }; });
     const sent = await Comfy.request(port, 'POST', '/prompt', { prompt: graph, client_id: clientId, extra_data: { preview_method: 'auto' } });
@@ -118,7 +149,7 @@ function create(options) {
     for (const [i, p] of job.pictures.entries()) {
       const png = await fetchPicture(p);
       const own = seed + Math.min(i, batch - 1);
-      const record = { workflow: job.workflow.name, values: job.values, loras: job.loras };
+      const record = { workflow: job.workflow.name, values: { ...job.values, prompt: made.prompt, negative: made.negative }, loras: made.loras, template: { prompt: job.values.prompt || '', negative: job.values.negative || '', styles: job.styles, loras: job.loras } };
       const file = Output.save(options.root(), png, record, own, version);
       emit(job, 'result', { file, seed: own, picture: 'data:image/png;base64,' + png.toString('base64') });
     }
@@ -140,7 +171,9 @@ function create(options) {
         const missing = missingNodes(all, job.workflow);
         if (missing.length) throw new Error('ComfyUI has no ' + missing.join(', ') + ': a node pack this workflow needs is not installed');
         job.lists = listsFor(all, job.workflow);
-        Workflow.build(job.workflow, { values: { ...job.values, seed: job.seeds[0] }, loras: job.loras }, job.lists); // refused before anything starts
+        job.context = await promptContext(job);
+        const first = Prompt.compose({ values: job.values, loras: job.loras, styles: job.styles }, job.seeds[0], job.context);
+        Workflow.build(job.workflow, { values: { ...job.values, ...first, seed: job.seeds[0] }, loras: first.loras }, job.lists); // refused before anything starts
         await connect();
         emit(job, 'start', { runs: job.seeds.length, seed: job.seeds[0] });
         for (const [run, seed] of job.seeds.entries()) {
@@ -157,7 +190,7 @@ function create(options) {
     }
   }
 
-  // A job from a page: { workflow: name, values, loras, count }. Returns its id at once; the rest comes as events.
+  // A job from a page: { workflow: name, values, loras, styles: [names], count }. Returns its id at once; the rest comes as events.
   function run(request, owner = null) {
     const workflow = options.workflow(String(request && request.workflow));
     const values = { ...(request.values || {}) };
@@ -166,6 +199,7 @@ function create(options) {
     const batch = values.batch === undefined ? 1 : Workflow.valueFor('batch', values.batch);
     const job = {
       id: nextId++, owner, workflow, values: { ...values, batch }, loras: Array.isArray(request.loras) ? request.loras : [],
+      styles: Array.isArray(request.styles) ? request.styles.map(String) : [],
       seeds: seedsFor(values.seed === undefined ? -1 : values.seed, count, batch, options.random), cancelled: false,
     };
     delete job.values.seed;
@@ -199,14 +233,27 @@ function create(options) {
   }
 
   // Forgets what ComfyUI offers (a new start, a new model in a folder), so that the next job asks again.
-  const forget = () => { info = null; };
+  const forget = () => { info = null; folders = null; };
 
   function close() {
     if (socket) socket.close();
     socket = null;
   }
 
-  return { run, cancel, cancelAll, forget, close, lists: async (name) => listsFor(await objectInfo(), options.workflow(name)) };
+  // The LoRAs ComfyUI lists, with their info, for the workflow called `name` (main/library.js loraList).
+  async function loras(name) {
+    const workflow = options.workflow(name);
+    const files = listsFor(await objectInfo(), workflow).loras || [];
+    return Library.loraList((await comfyFolders()).loras, files, workflow.family);
+  }
+
+  // A LoRA's preview picture, for a name ComfyUI lists and no other.
+  async function loraPicture(name) {
+    const listed = Object.values(listsFor(await objectInfo(), { graph: {}, controls: {}, loras: { clip: null } })).flat();
+    return listed.includes(name) ? Library.loraPicture((await comfyFolders()).loras, name) : null;
+  }
+
+  return { run, cancel, cancelAll, forget, close, loras, loraPicture, lists: async (name) => listsFor(await objectInfo(), options.workflow(name)) };
 }
 
 module.exports = { create, listsFor, missingNodes, seedsFor, MAX_COUNT };

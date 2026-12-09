@@ -3,11 +3,12 @@
 // row after the model (and the text encoder when the family has one there), and every picture out as a preview, so that nothing
 // lands in ComfyUI's output folder (Bloom saves the pictures itself). No Electron; tested in node (tests/workflow.test.js).
 //
-// The file: { name, family, kind, source, graph, controls, loras, outputs }
+// The file: { name, family (main/families.js: krea2, illustrious ...), kind, source, graph, controls, loras, outputs }
 //   controls: { <key>: { node, input } } for the keys Bloom knows (KEYS); text_encoders is a list of them, one per loader's place.
 //   loras: { model: [node, slot], clip: [node, slot] or null }: the outputs the LoRA chain starts from; null: no LoRAs.
 //   outputs: the ids of the nodes that give the pictures (SaveImage or PreviewImage).
 'use strict';
+const Families = require('./families.js');
 
 const KINDS = ['generate', 'refine', 'inpaint', 'edit', 'upscale', 'detail', 'other'];
 // What a control is: text, a whole number, a number, or a file or name from a list. The seed is a whole number of 64 bits at most.
@@ -146,13 +147,13 @@ function chainLoras(graph, place, rows, names) {
   for (const [node, input, which] of users) node.inputs[input] = which === 'model' ? model : clip;
 }
 
-// What a page is told about a workflow: its name, family and kind, and each control with the value the workflow has in it.
+// What a page is told about a workflow: its name, family (and the family's name to show) and kind, and each control with the value the workflow has in it.
 function describe(workflow) {
   const values = {};
   for (const [key, at] of Object.entries(workflow.controls)) {
     values[key] = Array.isArray(at) ? at.map((f) => workflow.graph[f.node].inputs[f.input]) : workflow.graph[at.node].inputs[at.input];
   }
-  return { name: workflow.name, family: workflow.family, kind: workflow.kind, values, loras: !!workflow.loras };
+  return { name: workflow.name, family: workflow.family, label: Families.label(workflow.family), kind: workflow.kind, values, loras: !!workflow.loras };
 }
 
 // The workflows in these folders, by name: the ones that come with Kajiba first, then the user's (Load workflow). A file that

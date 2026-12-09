@@ -11,6 +11,8 @@ const Comfy = require('../main/comfy.js');
 const Workflow = require('../main/workflow.js');
 const Runner = require('../main/runner.js');
 const Png = require('../main/png.js');
+const Library = require('../main/library.js');
+const Prompt = require('../editors/bloom/src/prompt.js');
 
 const FAKE = path.join(__dirname, 'helpers', 'fake-comfy.js');
 const KREA = Workflow.read(fs.readFileSync(path.join(__dirname, '..', 'main', 'workflows', 'krea2-turbo-t2i.json'), 'utf8'));
@@ -19,15 +21,16 @@ const freePort = () => new Promise((resolve) => {
   const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); });
 });
 
-// A stand-in on its own port, a folder for the pictures, and a runner that collects its events.
+// A stand-in on its own port, a folder for the pictures, and a runner that collects its events. An object first: { library }.
 async function setUp(t, ...more) {
+  const own = more.length && typeof more[0] === 'object' ? more.shift() : {};
   const port = await freePort(), root = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-runner-')), log = path.join(root, 'asked.log');
   const fake = spawn(process.execPath, [FAKE, '--port', String(port), '--log', log, ...more], { stdio: 'ignore' });
   for (let i = 0; i < 100 && !(await Comfy.probe(port, 200)); i++) await new Promise((r) => setTimeout(r, 30));
   const events = [];
   const runner = Runner.create({
     port, root: () => root, version: () => '0.44.0-fake', send: (e, owner) => events.push({ ...e, owner }), random: () => 0.5,
-    workflow: (name) => { if (name !== KREA.name) throw new Error('No workflow called ' + name); return KREA; },
+    workflow: (name) => { if (name !== KREA.name) throw new Error('No workflow called ' + name); return KREA; }, library: own.library,
   });
   t.after(() => { runner.close(); fake.kill(); fs.rmSync(root, { recursive: true, force: true }); });
   const until = async (fn, ms = 5000) => {
@@ -82,6 +85,45 @@ test('a job runs in ComfyUI: progress, a preview, each picture saved with its se
   assert.match(graphs[1], /"seed":502/);
   assert.match(graphs[0], /"class_type":"LoraLoaderModelOnly"/);
   assert.match(graphs[0], /EXTRA \{"preview_method":"auto"\}/);
+});
+
+test('each run\'s prompt is made before it is sent: styles, a tag into the chain, trigger words, wildcards by its seed, embeddings', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-runner-lib-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const loras = path.join(dir, 'loras'), bloom = path.join(dir, 'bloom');
+  fs.mkdirSync(loras);
+  fs.writeFileSync(path.join(loras, 'Detailer-KREA2.safetensors'), 'x');
+  fs.writeFileSync(path.join(loras, 'Detailer-KREA2.json'), JSON.stringify({ 'activation text': 'detailtrig' }));
+  fs.mkdirSync(path.join(bloom, 'wildcards'), { recursive: true });
+  fs.writeFileSync(path.join(bloom, 'styles.csv'), 'name,prompt,negative_prompt\r\nSharp,"{prompt}, sharp focus",lazyneg\r\n');
+  fs.writeFileSync(path.join(bloom, 'wildcards', 'colour.txt'), 'red\nblue\ngreen\nwhite\n');
+  const library = Library.create({ dir: bloom });
+  const { events, runner, until, asked } = await setUp(t, { library }, '--loras', loras);
+  runner.run({
+    workflow: KREA.name, count: 2, styles: ['Sharp'],
+    values: { prompt: 'a __colour__ fox <lora:WarmLightSlider-KREA2_v1:0.4>', negative: 'blurry', seed: 10, cfg: 3 },
+    loras: [{ name: 'Detailer-KREA2.safetensors', weight: 0.6 }],
+  });
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  assert.deepEqual(events.filter((e) => e.type === 'error'), []);
+  const graphs = asked().split('\n').filter((l) => l.startsWith('GRAPH ')).map((l) => JSON.parse(l.slice(6).split(' EXTRA ')[0]));
+  const texts = graphs.map((g) => Object.values(g).filter((n) => n.class_type === 'CLIPTextEncode').map((n) => n.inputs.text));
+  for (const [i, seed] of [10, 11].entries()) {
+    const colour = Prompt.expand('__colour__', (n) => library.wildcard(n), Prompt.seeded(seed));
+    assert.deepEqual(texts[i], ['a ' + colour + ' fox, sharp focus, detailtrig'], 'run ' + (i + 1) + ': the wildcard by its own seed');
+  }
+  const chain = Object.values(graphs[0]).filter((n) => /^Lora/.test(n.class_type)).map((n) => [n.inputs.lora_name, n.inputs.strength_model]);
+  assert.deepEqual(chain, [['Detailer-KREA2.safetensors', 0.6], ['WarmLightSlider-KREA2_v1.safetensors', 0.4]]);
+  const saved = Png.texts(fs.readFileSync(events.find((e) => e.type === 'result').file));
+  assert.match(saved.parameters, /^a \w+ fox, sharp focus, detailtrig <lora:Detailer-KREA2:0\.6> <lora:WarmLightSlider-KREA2_v1:0\.4>\nNegative prompt: blurry, embedding:lazyneg\n/);
+  assert.match(saved.parameters, /Template: "a __colour__ fox <lora:WarmLightSlider-KREA2_v1:0\.4>"/);
+  assert.deepEqual(JSON.parse(saved.kajiba).template.styles, ['Sharp']);
+  // A wildcard that is not there is refused before anything is sent.
+  const before = asked().split('\n').filter((l) => l.startsWith('GRAPH ')).length;
+  runner.run({ workflow: KREA.name, values: { prompt: '__nope__' } });
+  await until(() => events.filter((e) => e.type === 'error').length === 1);
+  assert.match(events.find((e) => e.type === 'error').message, /no wildcard called nope/);
+  assert.equal(asked().split('\n').filter((l) => l.startsWith('GRAPH ')).length, before);
 });
 
 test('a job asks for a name ComfyUI has not got, and is refused before anything is sent', async (t) => {

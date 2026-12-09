@@ -555,9 +555,28 @@
   <dt data-for="gen-seed-reuse">Seed of the picture</dt>
   <dd>Sets the seed to the one of the picture shown, to make it again with a change in the prompt or the settings. Greyed out until a picture is made.</dd>
 
+  <dt data-for="gen-style-add">Style</dt>
+  <dd>Opens the Styles menu beside the prompt. A style is text that goes into the prompt and the negative when they are sent, as in Forge: <code>{prompt}</code> in a style is where your prompt goes, and a style without it comes after your prompt, with a comma. Tick as many as you like; the ones ticked show as names beside <span class="ui">Style</span>, and the × on one takes it away. The prompt box itself does not change. Pointing at a style shows its text at the bottom of the menu. Bloom has its own list of styles, copied from Forge's <code>styles.csv</code> the first time Bloom started; it lies in Kajiba's settings folder, in <code>bloom\styles.csv</code>.
+    <p class="example"><b>Example:</b> the style <i>IL quality</i> is <i>masterpiece, best quality, {prompt}</i>: with the prompt <i>a fox</i>, ComfyUI gets <i>masterpiece, best quality, a fox</i>.</p></dd>
+
+  <dt data-for="gen-style-search">Search styles</dt>
+  <dd>Shows only the styles whose name or text has the words. Styles whose names start with the same word (IL, Photo) are grouped under it.</dd>
+
+  <dt data-for="gen-style-name gen-style-new">Name, New from prompt</dt>
+  <dd>Makes a new style of the prompt and the negative as they are now, under the name written beside. A name that is taken is refused.</dd>
+
   <dt data-for="gen-lora-add">Add LoRA</dt>
-  <dd>Adds a row for a LoRA, a small model that changes the main one. A row has a tick box (untick it to leave the LoRA out without losing it), the list of the LoRA files in ComfyUI's LoRA folder, which includes Forge's, a button that takes the row away, and the weight: a slider from -10 to 10 and a box beside it, which follow each other. 1 is the LoRA's full strength, 0 is off, and below 0 it pulls the other way. The same LoRA twice is refused when you generate. The handles under the Prompt and Negative boxes drag their height; the list of LoRAs takes the room that is left, and scrolls when it is longer.
+  <dd>Adds a row for a LoRA, a small model that changes the main one, with the list of your LoRAs open. A row has a tick box (untick it to leave the LoRA out without losing it), the LoRA's name (click it to choose another), a button that takes the row away, and the weight: a slider from -10 to 10 and a box beside it, which follow each other. 1 is the LoRA's full strength, 0 is off, and below 0 it pulls the other way. A LoRA chosen gets the weight its info file prefers, or 1. When the picture is made, the LoRA's trigger words from its info file go at the end of the prompt, as Forge's LoRA Picker adds them. The handles under the Prompt and Negative boxes drag their height; the list of LoRAs takes the room that is left, and scrolls when it is longer.
     <p class="example"><b>Example:</b> Detailer-KREA2 at 0.6 adds fine detail; WarmLightSlider-KREA2_v1 at -0.4 makes the light a little cooler.</p></dd>
+
+  <dt data-for="gen-lora-search">Search LoRAs</dt>
+  <dd>In the list a row's name opens: shows only the LoRAs whose file name, Civitai name or trigger words have the words. <kbd>Down</kbd> goes into the list and <kbd>Enter</kbd> takes the first. A LoRA that another row has, or that the prompt has as a tag, is not taken twice; the line under the rows says so.</dd>
+
+  <dt data-for="gen-lora-all">Show all</dt>
+  <dd>The list shows the LoRAs made for the workflow's model family, and those whose family is not known. Show all lists every LoRA; those for another family come last, greyed, since they do little or nothing with this model. The family is read from the LoRA's info file beside it (Civitai's base model, or Forge's <i>sd version</i>), the same families as LoRA Info's in Forge.</dd>
+
+  <dt data-for="gen-lora-take">Take from prompt</dt>
+  <dd>Moves the prompt's <code>&lt;lora:name:weight&gt;</code> tags into rows, with their weights, as LoRA Picker does in Forge. A LoRA that already has a row gets the tag's weight. The LoRA's trigger words go out of the prompt too, once, since they are added again when the picture is made. A LoRA that is not on this computer, and a tag in another form, stay in the prompt; the line under the rows says which. Tags left in the prompt work too: Bloom moves them into the LoRAs when it sends the prompt.</dd>
 
   <dt data-for="gen-run">Generate</dt>
   <dd>Makes pictures with the workflow and the boxes as they are (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>). While it runs it is <span class="ui">Cancel</span> (<kbd>Escape</kbd>), and the line beside it says how far it has come; a picture shows while it is made, and a line over the picture fills with the steps. Cancel stops the run; the pictures made so far are kept. If ComfyUI is still starting, Generate waits for it and then runs. A box out of bounds is said in red, and nothing is sent.</dd>
@@ -569,6 +588,16 @@
   <dt data-for="gen-send">Send to Edit</dt>
   <dd>Opens the picture shown in Edit, to paint, select and work in layers there. When Edit already has a picture, it comes as a new layer on top. The picture made stays where it was saved.</dd>
 </dl>
+<p>The prompt understands what Forge and its Dynamic Prompts understand, and Bloom makes the prompt ComfyUI gets from it each time, so that the box keeps what you wrote:</p>
+<ul>
+  <li><code>(word:1.3)</code> weighs a word, as in Forge.</li>
+  <li><code>__name__</code> takes a line, by chance, from the wildcard file <code>name.txt</code>; <code>__aio/hair__</code> from one in a folder. The line can name wildcards of its own. Bloom has its own wildcard files, copied from Forge's Dynamic Prompts the first time Bloom started, in Kajiba's settings folder (<code>bloom\wildcards</code>). A name with no file is said in red, and nothing is sent.</li>
+  <li><code>{red|blue|green}</code> takes one of them; <code>{3::red|1::blue}</code> takes red three times as often; <code>{2$$red|blue|green}</code> takes two different ones, joined with a comma.</li>
+  <li>The chance follows the seed: the same seed takes the same lines, and with Count each run takes its own.</li>
+  <li>A word that is the name of an embedding in ComfyUI's embeddings folder (Forge's too), such as <code>lazyneg</code>, is used as that embedding.</li>
+  <li><code>&lt;lora:name:weight&gt;</code> adds a LoRA, as a row would. When a row has the same LoRA, the row's weight counts.</li>
+</ul>
+<p>The picture's settings say what the prompt was made from, as <code>Template</code>, the way Dynamic Prompts writes it in Forge.</p>
 <p>Every picture made is saved at once in the <code>output</code> folder of Kajiba's projects folder, in a folder for the day (<code>output\2026-12-09</code>), named as Forge names its pictures: a number that goes on from the largest in the folder, then the seed (<code>00035-3495800397.png</code>). The settings are written into the file as Forge writes them, so that Forge's PNG Info reads them. The line under the picture says where; the start page does not list <code>output</code> as a project. The row beside it has the last twelve pictures made: click one to show it.</p>
 
 <h2 id="workflows">Workflows</h2>

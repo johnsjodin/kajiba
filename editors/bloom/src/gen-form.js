@@ -57,7 +57,8 @@
   }
 
   // The job for the queue from what the form holds: { request } or { error }. form: { workflow, values: { key: text }, files:
-  // { model, vae, text_encoders: [] }, loras: [{ name, on, weight }], count }; d: the workflow described (which keys it takes).
+  // { model, vae, text_encoders: [] }, loras: [{ name, on, weight }], styles: [names], count }; d: the workflow described (which keys
+  // it takes).
   function request(form, d) {
     const values = {};
     for (const key of ['prompt', 'negative']) if (key in d.values) values[key] = String(form.values[key] || '');
@@ -79,7 +80,8 @@
     }
     const count = number('count', form.count);
     if (count.error) return { error: count.error };
-    return { request: { workflow: d.name, values, loras, count: count.value } };
+    const styles = 'prompt' in d.values ? (form.styles || []).slice() : [];
+    return { request: { workflow: d.name, values, loras, styles, count: count.value } };
   }
 
   // What the line beside Generate says about a running job's events.
@@ -98,13 +100,43 @@
     const out = [];
     for (const d of list) {
       let g = out.find((x) => x.family === d.family);
-      if (!g) out.push((g = { family: d.family, workflows: [] }));
+      if (!g) out.push((g = { family: d.family, label: d.label || d.family, workflows: [] }));
       g.workflows.push(d);
     }
     return out;
   }
 
-  const api = { NUMBERS, RATIOS, number, sizeFor, ratioOf, negativeUsed, stem, fileRows, request, progress, resultLine, groups };
+  // The LoRAs the list shows (docs: varv 8, as LoRA Picker): those for the workflow's family and those of no known family, or with
+  // `all` every one, the others last. A search finds the file name, Civitai's name and the trigger words. entries: main/library.js
+  // loraList. Returns [{ entry, other }], each part by name.
+  function loraShown(entries, query, all) {
+    const q = String(query || '').trim().toLowerCase();
+    const found = (e) => !q || [e.stem, e.title, e.activation].some((s) => String(s || '').toLowerCase().includes(q));
+    const byName = (a, b) => a.stem.localeCompare(b.stem, 'en', { sensitivity: 'base' });
+    const mine = entries.filter((e) => e.fits && found(e)).sort(byName).map((entry) => ({ entry, other: false }));
+    const others = all ? entries.filter((e) => !e.fits && found(e)).sort(byName).map((entry) => ({ entry, other: true })) : [];
+    return mine.concat(others);
+  }
+
+  // The styles in groups for the menu: by their first word when two or more share it (John's "IL", "Photo"), the rest under Other,
+  // which comes last. A search finds the name and the text. Returns [{ group, styles }].
+  function styleGroups(styles, query) {
+    const q = String(query || '').trim().toLowerCase();
+    const shown = styles.filter((s) => !q || [s.name, s.prompt, s.negative].some((t) => String(t || '').toLowerCase().includes(q)));
+    const first = (s) => s.name.split(/\s+/)[0];
+    const count = {};
+    for (const s of styles) count[first(s)] = (count[first(s)] || 0) + 1;
+    const out = [];
+    for (const s of shown) {
+      const group = s.name.includes(' ') && count[first(s)] > 1 ? first(s) : 'Other';
+      let g = out.find((x) => x.group === group);
+      if (!g) out.push((g = { group, styles: [] }));
+      g.styles.push(s);
+    }
+    return out.filter((g) => g.group !== 'Other').concat(out.filter((g) => g.group === 'Other'));
+  }
+
+  const api = { loraShown, styleGroups, NUMBERS, RATIOS, number, sizeFor, ratioOf, negativeUsed, stem, fileRows, request, progress, resultLine, groups };
   root.BloomGenForm = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -1,0 +1,25 @@
+'use strict';
+// Which LoRAs belong with a workflow (main/families.js): LoRA Info's families.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const F = require('../main/families.js');
+
+test('a LoRA\'s family is Civitai\'s base model first, then Forge\'s sd version; xl alone says nothing', () => {
+  assert.equal(F.ofLora({ 'sd version': 'krea', civitai_lookup: { base_model: 'Krea 2 Turbo' } }), 'krea2');
+  assert.equal(F.ofLora({ 'sd version': 'xl', civitai_lookup: { base_model: 'NoobAI' } }), 'illustrious');
+  assert.equal(F.ofLora({ 'sd version': 'krea' }), 'krea2');
+  assert.equal(F.ofLora({ 'sd version': 'xl' }), null);
+  assert.equal(F.ofLora({ civitai_lookup: { base_model: 'Wan Video 14B t2v' } }), null);
+  assert.equal(F.ofLora(null), null);
+});
+
+test('a LoRA belongs with its family, the family it was trained on from, and anything unknown', () => {
+  assert.equal(F.matches('krea2', 'krea2'), true);
+  assert.equal(F.matches('illustrious', 'krea2'), false);
+  assert.equal(F.matches('sdxl', 'illustrious'), true, 'an SDXL LoRA on Illustrious');
+  assert.equal(F.matches('illustrious', 'sdxl'), false, 'not the other way');
+  assert.equal(F.matches(null, 'krea2'), true);
+  assert.equal(F.matches('krea2', ''), true);
+  assert.equal(F.label('krea2'), 'Krea 2');
+  assert.equal(F.label('other'), 'other');
+});

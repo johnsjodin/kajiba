@@ -14,11 +14,28 @@ const form = (more = {}) => ({
   count: more.count === undefined ? '3' : more.count,
 });
 
+test('the LoRA list shows the family\'s and the unknown ones, all with Show all, others last; a search finds words too', () => {
+  const e = (stem, fits, activation = '') => ({ stem, fits, activation, title: '' });
+  const entries = [e('b-krea', true), e('A-krea', true, 'warmlight'), e('xl-one', false, 'warmlight'), e('unknown', true)];
+  const names = (list) => list.map((x) => x.entry.stem + (x.other ? '*' : ''));
+  assert.deepEqual(names(Form.loraShown(entries, '', false)), ['A-krea', 'b-krea', 'unknown']);
+  assert.deepEqual(names(Form.loraShown(entries, '', true)), ['A-krea', 'b-krea', 'unknown', 'xl-one*']);
+  assert.deepEqual(names(Form.loraShown(entries, 'WARM', true)), ['A-krea', 'xl-one*']);
+});
+
+test('styles come in groups by a first word they share, Other last; a search finds the text', () => {
+  const s = (name, prompt = '') => ({ name, prompt, negative: '' });
+  const list = [s('Photo cinematic', 'film'), s('IL quality'), s('Lonely'), s('Photo soft'), s('IL negative'), s('Odd one')];
+  assert.deepEqual(Form.styleGroups(list).map((g) => [g.group, g.styles.map((x) => x.name)]),
+    [['Photo', ['Photo cinematic', 'Photo soft']], ['IL', ['IL quality', 'IL negative']], ['Other', ['Lonely', 'Odd one']]]);
+  assert.deepEqual(Form.styleGroups(list, 'FILM').map((g) => g.group), ['Photo']);
+});
+
 test('the boxes become a job for the queue: numbers as numbers, only the LoRAs that are on and chosen', () => {
-  const { request, error } = Form.request(form(), KREA);
+  const { request, error } = Form.request({ ...form(), styles: ['IL quality'] }, KREA);
   assert.equal(error, undefined);
   assert.deepEqual(request, {
-    workflow: 'Krea 2 Turbo: text to image', count: 3, loras: [{ name: 'Detailer.safetensors', weight: 0.6 }],
+    workflow: 'Krea 2 Turbo: text to image', count: 3, loras: [{ name: 'Detailer.safetensors', weight: 0.6 }], styles: ['IL quality'],
     values: { prompt: 'a fox', negative: 'blurry', width: 1024, height: 768, steps: 8, cfg: 1, seed: -1, batch: 2, sampler: 'euler', scheduler: 'simple', model: 'JANK2.safetensors', vae: 'qwen_image_vae.safetensors', text_encoders: ['qwen3vl_4b_fp8_scaled.safetensors'] },
   });
   const noNegative = { ...KREA, values: { ...KREA.values } };
@@ -59,5 +76,5 @@ test('the progress line, the header line, names and groups', () => {
   assert.equal(Form.stem('sub\\JANK2_v1.0_INT8.safetensors'), 'JANK2_v1.0_INT8');
   assert.equal(Form.negativeUsed('1'), false);
   assert.equal(Form.negativeUsed(4.5), true);
-  assert.deepEqual(Form.groups([{ name: 'a', family: 'K' }, { name: 'b', family: 'S' }, { name: 'c', family: 'K' }]).map((g) => [g.family, g.workflows.map((w) => w.name)]), [['K', ['a', 'c']], ['S', ['b']]]);
+  assert.deepEqual(Form.groups([{ name: 'a', family: 'k', label: 'K' }, { name: 'b', family: 'S' }, { name: 'c', family: 'k', label: 'K' }]).map((g) => [g.label, g.workflows.map((w) => w.name)]), [['K', ['a', 'c']], ['S', ['b']]]);
 });

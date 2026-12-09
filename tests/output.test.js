@@ -44,8 +44,12 @@ test('the infotext is Forge\'s: prompt with the LoRA tags, the negative, then th
   const [prompt, negative, settings] = text.split('\n');
   assert.equal(prompt, 'a red fox, “quiet” evening <lora:Detailer-KREA2:0.6> <lora:WarmLightSlider-KREA2_v1:-0.4>');
   assert.equal(negative, 'Negative prompt: blurry, text');
-  assert.equal(settings, 'Steps: 8, Sampler: Euler, Schedule type: Simple, CFG scale: 1, Seed: 1849203311, Size: 1024x768, Model: JANK2_v1.0_INT8_CONVROT, VAE: qwen_image_vae, Workflow: Krea 2 Turbo: text to image, Version: Kajiba Bloom with ComfyUI 0.44.0');
+  assert.equal(settings, 'Steps: 8, Sampler: Euler, Schedule type: Simple, CFG scale: 1, Seed: 1849203311, Size: 1024x768, Model: JANK2_v1.0_INT8_CONVROT, VAE: qwen_image_vae, Workflow: "Krea 2 Turbo: text to image", Version: Kajiba Bloom with ComfyUI 0.44.0');
   assert.equal(Output.infotext({ values: { prompt: 'x' } }, 5).split('\n').length, 2, 'no negative, no line for it');
+  const made = Output.infotext({ values: { prompt: 'a red fox', negative: 'n' }, template: { prompt: 'a __colour__ fox', negative: 'n' } }, 5);
+  assert.match(made, /, Template: a __colour__ fox, Version: /, 'made from a template: it is written, as Dynamic Prompts does');
+  assert.doesNotMatch(made, /Negative Template/, 'the negative was not changed');
+  assert.match(Output.infotext({ values: { prompt: 'x' }, template: { prompt: 'x, {a|b}' } }, 5), /Template: "x, \{a\|b\}"/);
 });
 
 test('names go on from the largest number in the day\'s folder, as in Forge', () => {

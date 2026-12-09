@@ -100,6 +100,7 @@ test('a broken workflow file says what is wrong', () => {
 test('a page is told each control with the workflow\'s own value; a folder\'s bad file is named and the others still read', (t) => {
   const d = Workflow.describe(krea());
   assert.equal(d.name, 'Krea 2 Turbo: text to image');
+  assert.deepEqual([d.family, d.label], ['krea2', 'Krea 2']);
   assert.deepEqual([d.values.steps, d.values.cfg, d.values.sampler, d.values.width, d.values.model], [8, 1, 'euler', 1024, 'JANK2_v1.0_INT8_CONVROT.safetensors']);
   assert.deepEqual(d.values.text_encoders, ['qwen3vl_4b_fp8_scaled.safetensors']);
   assert.equal(d.loras, true);

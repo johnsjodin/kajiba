@@ -1,6 +1,6 @@
 {
   "name": "Krea 2 Turbo: text to image",
-  "family": "krea",
+  "family": "krea2",
   "kind": "generate",
   "source": {
     "template": "image_krea2_turbo_t2i_int8 (ComfyUI 0.44, comfyui_workflow_templates)",

@@ -1,7 +1,8 @@
 // A stand-in for ComfyUI, so that no test starts the real one (18 s, a gigabyte, and absent on GitHub's runner). It answers the
 // routes Kajiba uses as ComfyUI 0.44 does: /system_stats, /object_info, /prompt (and runs it: progress, a preview picture,
-// the pictures, done, all on the websocket to the client that asked), /view, /interrupt, /queue, /free.
-// Started as a program: node fake-comfy.js --port 8189 [--delay ms] [--die] [--log file] [--step ms] [--error].
+// the pictures, done, all on the websocket to the client that asked), /view, /interrupt, /queue, /free, /internal/folder_paths
+// (the LoRA folder is --loras, if given) and /embeddings (lazyneg and lazypos).
+// Started as a program: node fake-comfy.js --port 8189 [--delay ms] [--die] [--log file] [--step ms] [--error] [--loras dir].
 // With --log it writes one line per request, so a test can see what Kajiba asked. --error makes every prompt fail.
 'use strict';
 const http = require('http');
@@ -17,7 +18,7 @@ const opt = (name, fallback) => {
   return i < 0 ? fallback : args[i + 1] === undefined || args[i + 1].startsWith('--') ? true : args[i + 1];
 };
 const port = Number(opt('port', 8189)), delay = Number(opt('delay', 0)), log = opt('log', null), step = Number(opt('step', 20));
-const failing = !!opt('error', false);
+const failing = !!opt('error', false), loraDir = opt('loras', null);
 
 const combo = (names) => [names];
 const INFO = {
@@ -117,6 +118,8 @@ if (opt('die', false)) {
       const url = new URL(req.url, 'http://x');
       if (req.method === 'GET' && url.pathname === '/system_stats') send(200, { system: { comfyui_version: '0.44.0-fake', os: 'nt' }, devices: [] });
       else if (req.method === 'GET' && url.pathname === '/object_info') send(200, INFO);
+      else if (req.method === 'GET' && url.pathname === '/internal/folder_paths') send(200, { loras: loraDir ? [loraDir] : [], checkpoints: [] });
+      else if (req.method === 'GET' && url.pathname === '/embeddings') send(200, ['lazyneg', 'lazypos']);
       else if (req.method === 'POST' && url.pathname === '/prompt') {
         const asked = JSON.parse(body);
         if (log) fs.appendFileSync(log, 'GRAPH ' + JSON.stringify(asked.prompt) + ' EXTRA ' + JSON.stringify(asked.extra_data) + '\n');

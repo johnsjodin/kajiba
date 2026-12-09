@@ -41,17 +41,24 @@ const weight = (w) => String(Math.round(Number(w) * 10000) / 10000);
 
 // Forge's infotext for a picture: the prompt (with the LoRA tags, as Forge's prompt holds them), the negative, then the settings
 // on one line. job: { workflow, values, loras }; seed: the picture's own; version: ComfyUI's.
+// A value in the settings line as Forge writes it (infotext_utils.quote): in JSON quotes when it has a comma, a colon or a new line.
+const quote = (s) => (/[,:\n]/.test(String(s)) ? JSON.stringify(String(s)) : String(s));
+
 function infotext(job, seed, version) {
-  const v = job.values || {}, rows = (job.loras || []).filter((r) => Number(r.weight) !== 0);
+  const v = job.values || {}, t = job.template || {}, rows = (job.loras || []).filter((r) => Number(r.weight) !== 0);
   const prompt = [v.prompt || ''].concat(rows.map((r) => '<lora:' + stem(r.name) + ':' + weight(r.weight) + '>')).filter(Boolean).join(' ');
   const lines = [prompt];
   if (v.negative) lines.push('Negative prompt: ' + v.negative);
   const settings = [
     ['Steps', v.steps], ['Sampler', v.sampler && (SAMPLERS[v.sampler] || v.sampler)], ['Schedule type', v.scheduler && (SCHEDULERS[v.scheduler] || v.scheduler)],
     ['CFG scale', v.cfg], ['Seed', seed], ['Size', v.width && v.height ? v.width + 'x' + v.height : null], ['Model', v.model && stem(v.model)],
-    ['VAE', v.vae && stem(v.vae)], ['Workflow', job.workflow], ['Version', 'Kajiba Bloom with ComfyUI ' + (version || '')],
+    ['VAE', v.vae && stem(v.vae)], ['Workflow', job.workflow],
+    // What the prompt was made from, when it is not the prompt itself (styles, tags, wildcards), as Dynamic Prompts writes it.
+    ['Template', t.prompt !== undefined && t.prompt !== v.prompt ? t.prompt : null],
+    ['Negative Template', t.negative && t.negative !== v.negative ? t.negative : null],
+    ['Version', 'Kajiba Bloom with ComfyUI ' + (version || '')],
   ].filter(([, value]) => value !== undefined && value !== null && value !== '');
-  lines.push(settings.map(([k, value]) => k + ': ' + String(value).replace(/[,\n]/g, ' ')).join(', '));
+  lines.push(settings.map(([k, value]) => k + ': ' + quote(value)).join(', '));
   return lines.join('\n');
 }
 

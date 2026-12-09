@@ -1,0 +1,72 @@
+'use strict';
+// Bloom's prompt library (main/library.js): the import from Forge, styles, wildcards and the LoRA info beside each LoRA.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const Library = require('../main/library.js');
+
+function tmp(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-lib-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+const put = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
+
+test('Forge\'s styles and wildcard files come over once, and only the .txt files', async (t) => {
+  const root = tmp(t), forge = path.join(root, 'forge'), dir = path.join(root, 'settings', 'bloom');
+  put(path.join(forge, 'styles.csv'), 'name,prompt,negative_prompt\r\nA,"x, {prompt}",\r\nB,,y\r\n');
+  const wc = path.join(forge, Library.FORGE_WILDCARDS);
+  put(path.join(wc, 'colors.txt'), 'red\nblue\n');
+  put(path.join(wc, 'aio', 'pack', 'hair.txt'), '# hair\nlong\n');
+  put(path.join(wc, 'aio', 'pack', 'tool.py'), 'print(1)');
+  put(path.join(wc, '__MACOSX', 'colors.txt'), 'junk');
+  put(path.join(wc, 'aio', '._colors.txt'), 'junk');
+  const lib = Library.create({ dir, forge });
+  assert.deepEqual(await lib.importForge().then((r) => [r.styles, r.wildcards]), [2, 2]);
+  assert.deepEqual(lib.styles().map((s) => s.name), ['A', 'B']);
+  assert.deepEqual(lib.wildcard('colors'), ['red', 'blue']);
+  assert.deepEqual(lib.wildcard('aio/pack/hair'), ['long']);
+  assert.equal(fs.existsSync(path.join(dir, 'wildcards', 'aio', 'pack', 'tool.py')), false);
+  assert.equal(fs.existsSync(path.join(dir, 'wildcards', '__MACOSX')), false);
+  for (const bad of ['nope', '../styles', 'aio/../colors', 'C:/x', 'a\\b', '']) assert.equal(lib.wildcard(bad), null, bad);
+  // Once: a style removed in Forge afterwards is still Bloom's, and a second import does nothing.
+  fs.writeFileSync(path.join(forge, 'styles.csv'), 'name,prompt,negative_prompt\r\n');
+  assert.equal(await lib.importForge(), null);
+  assert.equal(lib.styles().length, 2);
+});
+
+test('a new style goes at the end; a taken name, no name or no text is refused', (t) => {
+  const dir = path.join(tmp(t), 'bloom');
+  const lib = Library.create({ dir, forge: null });
+  assert.deepEqual(lib.styles(), []);
+  assert.deepEqual(lib.addStyle({ name: 'Warm', prompt: '{prompt}, warm "golden" light', negative: '' }).map((s) => s.prompt), ['{prompt}, warm "golden" light']);
+  assert.match(fs.readFileSync(path.join(dir, 'styles.csv'), 'utf8'), /^name,prompt,negative_prompt\r\nWarm,"\{prompt\}, warm ""golden"" light",\r\n$/);
+  assert.throws(() => lib.addStyle({ name: 'Warm', prompt: 'x' }), /already a style called Warm/);
+  assert.throws(() => lib.addStyle({ name: ' ', prompt: 'x' }), /needs a name/);
+  assert.throws(() => lib.addStyle({ name: 'Empty' }), /no text/);
+});
+
+test('a LoRA\'s info is read beside it, in any of ComfyUI\'s LoRA folders; without one it has weight 1 and no family', (t) => {
+  const a = tmp(t), b = tmp(t);
+  put(path.join(b, 'sub', 'Warm.safetensors'), 'x');
+  put(path.join(b, 'sub', 'Warm.json'), JSON.stringify({
+    'sd version': 'krea', 'activation text': 'warmlight', 'negative text': 'cold', 'preferred weight': 0.7, notes: 'n',
+    civitai_lookup: { base_model: 'Krea 2', model_name: 'Warm Light' },
+  }));
+  put(path.join(b, 'sub', 'Warm.preview.jpg'), 'jpg');
+  put(path.join(a, 'Bare.safetensors'), 'x');
+  put(path.join(a, 'Xl.safetensors'), 'x');
+  put(path.join(a, 'Xl.json'), JSON.stringify({ civitai_lookup: { base_model: 'Illustrious' } }));
+  const list = Library.loraList([a, b], ['sub\\Warm.safetensors', 'Bare.safetensors', 'Xl.safetensors'], 'krea2');
+  assert.deepEqual(list[0], {
+    name: 'sub\\Warm.safetensors', stem: 'Warm', title: 'Warm Light', base: 'Krea 2', family: 'krea2', activation: 'warmlight',
+    negative: 'cold', weight: 0.7, notes: 'n', label: 'Krea 2', fits: true,
+  });
+  assert.deepEqual([list[1].weight, list[1].family, list[1].fits], [1, null, true]);
+  assert.deepEqual([list[2].label, list[2].fits], ['Illustrious and NoobAI', false]);
+  assert.equal(Library.loraPicture([a, b], 'sub\\Warm.safetensors'), 'data:image/jpeg;base64,' + Buffer.from('jpg').toString('base64'));
+  assert.equal(Library.loraPicture([a, b], 'Bare.safetensors'), null);
+  assert.equal(Library.loraInfo([a], '..\\x.safetensors').weight, 1, 'no way out of the folder');
+});

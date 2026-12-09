@@ -17,7 +17,11 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   öppnas, släpper modellerna när man lämnar Bloom, stänger processträdet när Kajiba stängs), `workflow.js` (Bloom-workflows i
   `main/workflows/`, grafen ett jobb skickar), `runner.js` (kön, websocketen, Cancel; ett jobbs händelser går bara till sidan
   som bad om det), `output.js` och `png.js` (`output/<datum>/` i projektmappen med Forges namn och infotext). Testerna kör
-  `tests/helpers/fake-comfy.js`; en testapp startar ingen ComfyUI (`KAJIBA_COMFY=off`).
+  `tests/helpers/fake-comfy.js`; en testapp startar ingen ComfyUI (`KAJIBA_COMFY=off`). `library.js`: Blooms egna styles och
+  wildcards i inställningsmappens `bloom/`, kopierade en gång ur Forge (`forgeRoot`, förval `C:\AI\ForgeNeo`) när Bloom först startar
+  ComfyUI; en LoRA:s info (triggerord, föredragen vikt, familj) läses ur Forges `.json` bredvid LoRA:n, i de mappar ComfyUI säger
+  (`/internal/folder_paths`). `families.js`: vilka LoRAs som hör till en workflow, Johns LoRA Info-familjer. En testapp importerar
+  inget ur Johns Forge (`KAJIBA_FORGE=off`; `launch({ forge })` ger en mapp).
 - `launcher/`: startsidan.
 - `editors/cut`, `editors/bloom`, `editors/wave`: editorerna, flyttade hit med historiken från
   `apps/video-editor`, `apps/image-editor` och `apps/audio-editor` (2026-11-22). Varje editor har

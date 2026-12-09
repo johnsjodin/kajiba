@@ -80,6 +80,10 @@ contextBridge.exposeInMainWorld('kajiba', {
     // done, error, cancelled); cancel stops one.
     workflows: call('comfy:workflows'),
     lists: call('comfy:lists'),
+    loras: call('comfy:loras'),
+    loraPicture: call('comfy:loraPicture'),
+    styles: call('comfy:styles'),
+    addStyle: call('comfy:addStyle'),
     run: call('comfy:run'),
     cancel: call('comfy:cancel'),
     onJob(fn) { ipcRenderer.on('comfy:job', (ev, event) => fn(event)); },

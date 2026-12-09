@@ -1,7 +1,8 @@
 'use strict';
 // Bloom's Generate mode in the real app (src/generate.js), with a stand-in ComfyUI (tests/helpers/fake-comfy.js) on a port of its
 // own: the workflow and ComfyUI's lists, Generate with Count, the results and the header, Cancel, a box out of bounds, Send to
-// Edit, and Edit's keys doing nothing while Generate shows. KAJIBA_SKIP_E2E=1 leaves it out.
+// Edit, Edit's keys doing nothing while Generate shows, and the prompt's styles and LoRAs (imported from a stand-in Forge folder,
+// the LoRA info beside the stand-in's LoRAs). KAJIBA_SKIP_E2E=1 leaves it out.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -16,11 +17,11 @@ const freePort = () => new Promise((resolve) => {
   const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); });
 });
 
-async function open(t, args) {
+async function open(t, args, forge) {
   const { launch } = require('../../../tests/helpers/app.js');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-gen-ui-')), projects = path.join(dir, 'projects');
   const port = await freePort();
-  const { app, page, errors } = await launch({ settings: { projectsRoot: projects }, comfy: { script: FAKE, port, args } });
+  const { app, page, errors } = await launch({ settings: { projectsRoot: projects }, comfy: { script: FAKE, port, args }, forge });
   t.after(async () => { await app.close(); fs.rmSync(dir, { recursive: true, force: true }); });
   await page.click('#open-bloom');
   await page.waitForURL('**/editors/bloom/index.html');
@@ -54,7 +55,8 @@ test('Generate makes pictures with the workflow and the boxes, shows them, names
   await page.fill('#gen-seed', '40');
   await page.fill('#gen-count', '2');
   await page.click('#gen-lora-add');
-  await page.selectOption('#gen-loras select', 'Detailer-KREA2.safetensors');
+  await page.click('.gen-lora-item[data-name="Detailer-KREA2.safetensors"]');
+  assert.equal(await page.isHidden('#gen-lora-menu'), true, 'the list closes when a LoRA is chosen');
   await page.keyboard.press('Control+Enter');
   await page.waitForFunction(() => document.getElementById('gen-run').textContent === 'Cancel');
   await page.waitForFunction(() => document.getElementById('gen-run').textContent === 'Generate' && document.querySelectorAll('.gen-thumb').length === 2, null, { timeout: 15000 });
@@ -109,5 +111,66 @@ test('Cancel stops the run and keeps what was made; Bloom keeps the mode and the
   assert.equal(await page.evaluate(() => document.body.dataset.mode), 'generate');
   assert.equal(await page.inputValue('#gen-prompt'), 'kept for the next time');
   assert.equal(await page.inputValue('#gen-count'), '3');
+  assert.deepEqual(errors, []);
+});
+
+test('styles from Forge, Take from prompt and the LoRA list make the prompt ComfyUI gets, with the trigger words and a wildcard', { skip }, async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-gen-lib-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const forge = path.join(root, 'forge'), loras = path.join(root, 'loras'), log = path.join(root, 'asked.log');
+  const put = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
+  put(path.join(forge, 'styles.csv'), 'name,prompt,negative_prompt\r\nPhoto sharp,"{prompt}, sharp focus",\r\nPhoto soft,"{prompt}, soft light",\r\n');
+  put(path.join(forge, 'extensions', 'sd-dynamic-prompts', 'wildcards', 'colour.txt'), 'red\n');
+  put(path.join(loras, 'Detailer-KREA2.safetensors'), 'x');
+  put(path.join(loras, 'Detailer-KREA2.json'), JSON.stringify({ 'sd version': 'krea', 'activation text': 'detailtrig', 'preferred weight': 0.7 }));
+  put(path.join(loras, 'WarmLightSlider-KREA2_v1.safetensors'), 'x');
+  put(path.join(loras, 'WarmLightSlider-KREA2_v1.json'), JSON.stringify({ civitai_lookup: { base_model: 'Illustrious' } }));
+  const { page, errors } = await open(t, '--loras ' + loras + ' --log ' + log, forge);
+
+  // A style from Forge's styles.csv, ticked in the menu, shows as a chip; Escape closes the menu.
+  await page.click('#gen-style-add');
+  await page.waitForFunction(() => document.querySelectorAll('.gen-style-row').length === 2);
+  assert.deepEqual(await page.$$eval('.gen-style-group', (els) => els.map((e) => e.textContent)), ['Photo']);
+  await page.click('.gen-style-row:has-text("Photo sharp") input');
+  assert.deepEqual(await page.$$eval('#gen-styles .chip', (els) => els.map((e) => e.firstChild.textContent)), ['Photo sharp']);
+  await page.keyboard.press('Escape');
+  assert.equal(await page.isHidden('#gen-style-menu'), true);
+
+  // Take from prompt: the tag into a row with its weight, out of the box.
+  await page.fill('#gen-prompt', 'a __colour__ fox <lora:WarmLightSlider-KREA2_v1:0.4> <lora:Gone:1>');
+  await page.click('#gen-lora-take');
+  assert.equal(await page.inputValue('#gen-prompt'), 'a __colour__ fox, <lora:Gone:1>', 'the line tidied where the tag was, as LoRA Picker does');
+  assert.equal(await page.textContent('#gen-lora-note'), 'Took WarmLightSlider-KREA2_v1. Not on this computer, left in the prompt: Gone.');
+  assert.equal(await page.inputValue('#gen-loras li:nth-child(1) input[inputmode="decimal"]'), '0.4');
+  await page.fill('#gen-prompt', 'a __colour__ fox');
+
+  // The list: the family's LoRAs, all with Show all (the other family's greyed); the search finds trigger words; Enter takes it.
+  await page.click('#gen-lora-add');
+  assert.deepEqual(await page.$$eval('.gen-lora-item', (els) => els.map((e) => e.dataset.name)), ['Detailer-KREA2.safetensors']);
+  await page.check('#gen-lora-all');
+  assert.deepEqual(await page.$$eval('.gen-lora-item', (els) => els.map((e) => e.className)), ['gen-lora-item', 'gen-lora-item other']);
+  await page.fill('#gen-lora-search', 'DETAILTRIG');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.textContent('#gen-loras li:nth-child(2) .gen-lora-name'), 'Detailer-KREA2');
+  assert.equal(await page.inputValue('#gen-loras li:nth-child(2) input[inputmode="decimal"]'), '0.7', 'its preferred weight');
+  // The same LoRA again is refused.
+  await page.click('#gen-lora-add');
+  await page.check('#gen-lora-all');
+  await page.click('.gen-lora-item[data-name="WarmLightSlider-KREA2_v1.safetensors"]');
+  assert.equal(await page.textContent('#gen-lora-note'), 'WarmLightSlider-KREA2_v1 is already in the rows');
+  await page.keyboard.press('Escape');
+
+  await page.fill('#gen-seed', '5');
+  await page.click('#gen-run');
+  await page.waitForFunction(() => document.querySelectorAll('.gen-thumb').length === 1, null, { timeout: 15000 });
+  const graph = JSON.parse(fs.readFileSync(log, 'utf8').split('\n').find((l) => l.startsWith('GRAPH ')).slice(6).split(' EXTRA ')[0]);
+  const texts = Object.values(graph).filter((n) => n.class_type === 'CLIPTextEncode').map((n) => n.inputs.text);
+  assert.deepEqual(texts, ['a red fox, sharp focus, detailtrig']);
+  const chain = Object.values(graph).filter((n) => /^Lora/.test(n.class_type)).map((n) => [n.inputs.lora_name, n.inputs.strength_model]);
+  assert.deepEqual(chain, [['WarmLightSlider-KREA2_v1.safetensors', 0.4], ['Detailer-KREA2.safetensors', 0.7]]);
+
+  // The styles and rows are kept with the workflow.
+  await page.reload();
+  await page.waitForFunction(() => document.querySelectorAll('#gen-styles .chip').length === 1 && document.querySelectorAll('#gen-loras li').length === 3);
   assert.deepEqual(errors, []);
 });

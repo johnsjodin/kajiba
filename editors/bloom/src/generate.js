@@ -1,14 +1,14 @@
 // Bloom's Generate mode, with ComfyUI as its engine (Kajiba's docs/bloom-generate.md, mockup D): no layers and no painting tools;
 // the settings on the left, the workflow, its files, the prompt, the LoRAs and Generate on the right, the picture on the stage and
 // the results under it, with Send to Edit. The page asks the main process for a workflow by name with values (window.kajiba.comfy);
-// the rules of the form are src/gen-form.js. Edit's own keys and drops do nothing while Generate shows (app.js asks body's
+// the rules of the form are src/gen-form.js, the prompt's src/prompt.js, the pop-ups src/gen-menus.js. Edit's own keys and drops do nothing while Generate shows (app.js asks body's
 // data-mode).
 (function () {
   'use strict';
   const $ = (id) => document.getElementById(id);
   const comfy = window.kajiba && window.kajiba.comfy;
-  const Form = window.BloomGenForm;
-  if (!$('gen-panel') || !comfy || !Form) return;
+  const Form = window.BloomGenForm, Prompt = window.BloomPrompt, Menus = window.BloomGenMenus;
+  if (!$('gen-panel') || !comfy || !Form || !Prompt || !Menus) return;
 
   const STORE = 'bloom-generate'; // what the form held, per workflow, so that it is there the next time
   const MODE = 'bloom-mode';
@@ -23,6 +23,9 @@
   let workflows = [];      // the workflows, described (main/workflow.js describe)
   let current = null;      // the one chosen
   let lists = null;        // what ComfyUI offers for its lists, once it is ready
+  let loraEntries = [];    // its LoRAs with their info, for the workflow (main/library.js loraList)
+  let styles = [];         // Bloom's styles (main/library.js)
+  let chosenStyles = [];   // the names of the styles the prompt has
   let missing = [];        // the chosen files ComfyUI has not got
   let job = null;          // the job running: { id, runs, cancelling }
   let lastDone = 0;        // the highest job id that has ended: a late event of an ended job is let go
@@ -97,7 +100,7 @@
     select.textContent = '';
     for (const g of Form.groups(workflows)) {
       const group = document.createElement('optgroup');
-      group.label = g.family;
+      group.label = g.label;
       for (const d of g.workflows) {
         const o = document.createElement('option');
         o.value = o.textContent = d.name;
@@ -114,7 +117,7 @@
   function valuesOf(d) {
     const own = { ...d.values, seed: -1, batch: 1 };
     const last = stored.byWorkflow[d.name];
-    return last ? { values: { ...own, ...last.values }, loras: last.loras || [] } : { values: own, loras: [] };
+    return last ? { values: { ...own, ...last.values }, loras: last.loras || [], styles: last.styles || [] } : { values: own, loras: [], styles: [] };
   }
 
   function choose(name) {
@@ -124,7 +127,9 @@
     if (!current) return renderGo();
     $('gen-workflow').value = current.name;
     stored.workflow = current.name;
-    const { values, loras } = valuesOf(current);
+    const { values, loras, styles: named } = valuesOf(current);
+    chosenStyles = named.slice();
+    loraEntries = [];
     for (const el of document.querySelectorAll('#gen-settings [data-key], .gen-go [data-key]')) el.hidden = !(el.dataset.key in current.values);
     $('gen-negative-box').hidden = !('negative' in current.values);
     $('gen-loras-head').hidden = $('gen-loras').hidden = !current.loras;
@@ -137,6 +142,7 @@
     buildFiles(values);
     $('gen-loras').textContent = '';
     for (const row of loras) addLora(row);
+    renderStyleChips();
     renderSize();
     renderNegative();
     keep();
@@ -183,12 +189,14 @@
     }
     if (!current || current.name !== name) return;
     lists = got;
+    loraEntries = current.loras ? await comfy.loras(name).catch(() => []) : [];
+    if (!current || current.name !== name) return;
     fillSelect($('gen-sampler'), lists.sampler, $('gen-sampler').value);
     fillSelect($('gen-scheduler'), lists.scheduler, $('gen-scheduler').value);
     for (const select of $('gen-files').querySelectorAll('select')) {
       fillSelect(select, lists[select.dataset.key], select.value, true);
     }
-    for (const li of $('gen-loras').children) fillLoraSelect(li.querySelector('select'));
+    for (const li of $('gen-loras').children) renderLoraName(li.querySelector('.gen-lora-name'));
     renderMissing();
     renderGo();
   }
@@ -215,21 +223,17 @@
     range.style.setProperty('--fill', ((Number(range.value) - min) / (max - min)) * 100 + '%');
   };
 
-  function fillLoraSelect(select) {
-    const value = select.value || select.dataset.want || '';
-    select.textContent = '';
-    const none = document.createElement('option');
-    none.value = '';
-    none.textContent = 'Pick a LoRA';
-    select.append(none);
-    const names = (lists && lists.loras) || [];
-    for (const name of value && !names.includes(value) ? [value].concat(names) : names) {
-      const o = document.createElement('option');
-      o.value = name;
-      o.textContent = Form.stem(name) + (lists && !names.includes(name) ? ' (not on this computer)' : '');
-      select.append(o);
-    }
-    select.value = value;
+  // A row's name: the LoRA's, or Pick a LoRA; marked when ComfyUI has not got it.
+  function renderLoraName(button) {
+    const name = button.dataset.name || '';
+    const gone = !!name && !!lists && !(lists.loras || []).includes(name);
+    const entry = loraEntries.find((e) => e.name === name);
+    button.textContent = name ? Form.stem(name) + (gone ? ' (not on this computer)' : '') : 'Pick a LoRA';
+    button.classList.toggle('empty', !name);
+    button.classList.toggle('missing', gone);
+    button.title = name
+      ? name + (entry && entry.title ? ': ' + entry.title : '') + (entry && entry.activation ? '. Trigger words, added when generating: ' + entry.activation : '') + '. Click to choose another'
+      : 'Choose the LoRA: your LoRAs for the workflow\'s family, or all of them';
   }
 
   function addLora(row = { name: '', on: true, weight: 1 }) {
@@ -240,16 +244,17 @@
     on.type = 'checkbox';
     on.checked = row.on !== false;
     on.title = 'Use this LoRA. Off, it stays in the list and does nothing';
-    const select = document.createElement('select');
-    select.title = 'The LoRA: the files in ComfyUI\'s LoRA folder (Forge\'s too)';
-    select.setAttribute('aria-label', 'LoRA');
-    select.dataset.want = row.name || '';
-    fillLoraSelect(select);
+    const name = document.createElement('button');
+    name.className = 'gen-lora-name';
+    name.setAttribute('aria-haspopup', 'dialog');
+    name.dataset.name = row.name || '';
+    renderLoraName(name);
+    name.addEventListener('click', () => (loraMenu.isOpen() && loraMenuFor === li ? loraMenu.close() : openLoraMenu(li)));
     const remove = document.createElement('button');
     remove.className = 'ic-only ic-x';
     remove.textContent = 'Remove';
     remove.title = 'Take the LoRA out of the list';
-    top.append(on, select, remove);
+    top.append(on, name, remove);
     const weight = document.createElement('div');
     weight.className = 'gen-lora-weight';
     const range = document.createElement('input');
@@ -270,21 +275,170 @@
     const fromBox = () => { const n = Form.number('weight', box.value); if (!n.error) { range.value = String(n.value); setFill(range); } };
     box.addEventListener('input', fromBox);
     box.addEventListener('step', fromBox);
-    remove.addEventListener('click', () => { li.remove(); remember(); });
+    remove.addEventListener('click', () => { if (loraMenuFor === li) loraMenu.close(false); li.remove(); remember(); });
     $('gen-loras').append(li);
     return li;
   }
+  // Add LoRA: a new row, with the list open (docs: varv 8).
   $('gen-lora-add').addEventListener('click', () => {
     const li = addLora();
     li.scrollIntoView({ block: 'nearest' });
-    li.querySelector('select').focus();
+    openLoraMenu(li);
   });
 
   const loraRows = () => [...$('gen-loras').children].map((li) => ({
     on: li.querySelector('input[type="checkbox"]').checked,
-    name: li.querySelector('select').value,
+    name: li.querySelector('.gen-lora-name').dataset.name || '',
     weight: li.querySelector('input[inputmode="decimal"]').value,
   }));
+
+  const setWeight = (li, weight) => {
+    const range = li.querySelector('input[type="range"]');
+    range.value = String(weight);
+    li.querySelector('input[inputmode="decimal"]').value = String(Math.round(Number(weight) * 10) / 10);
+    setFill(range);
+  };
+
+  // --- The LoRA list a row's name opens ---------------------------------------------------------------------------------------
+
+  let loraMenuFor = null; // the row the list is open for
+  const loraMenu = Menus.popup($('gen-lora-menu'), Menus.underPanel, () => { loraMenuFor = null; });
+
+  function openLoraMenu(li) {
+    loraMenuFor = li;
+    $('gen-lora-search').value = '';
+    renderLoraMenu();
+    loraMenu.open(li.querySelector('.gen-lora-name'));
+    $('gen-lora-search').focus();
+  }
+
+  function renderLoraMenu() {
+    if (!loraMenuFor) return;
+    const all = $('gen-lora-all').checked;
+    const shown = Form.loraShown(loraEntries, $('gen-lora-search').value, all);
+    const mine = loraEntries.filter((e) => e.fits).length;
+    $('gen-lora-count').textContent = !lists ? 'ComfyUI is not ready: no list yet'
+      : all ? loraEntries.length + ' LoRAs' : mine + ' of ' + loraEntries.length + (current && current.label ? ' for ' + current.label : '');
+    Menus.renderLoras($('gen-lora-list'), shown, loraMenuFor.querySelector('.gen-lora-name').dataset.name, pickLora);
+  }
+  $('gen-lora-search').addEventListener('input', renderLoraMenu);
+  $('gen-lora-all').addEventListener('change', renderLoraMenu);
+  // Down goes into the list, Enter takes the first; in the list, up and down move.
+  $('gen-lora-search').addEventListener('keydown', (ev) => {
+    const first = $('gen-lora-list').querySelector('.gen-lora-item');
+    if (ev.key === 'ArrowDown' && first) { ev.preventDefault(); first.focus(); }
+    if (ev.key === 'Enter' && first) { ev.preventDefault(); first.click(); }
+  });
+  $('gen-lora-list').addEventListener('keydown', (ev) => {
+    const item = ev.target.closest('.gen-lora-item');
+    if (!item || (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp')) return;
+    ev.preventDefault();
+    const next = ev.key === 'ArrowDown' ? item.nextElementSibling : item.previousElementSibling;
+    if (next && next.classList.contains('gen-lora-item')) next.focus();
+    else if (ev.key === 'ArrowUp') $('gen-lora-search').focus();
+  });
+
+  // A LoRA chosen for the row: not when another row or the prompt has it (docs: varv 8); its preferred weight, or 1.
+  function pickLora(entry) {
+    const li = loraMenuFor, button = li.querySelector('.gen-lora-name');
+    if (button.dataset.name !== entry.name) {
+      if (loraRows().some((r) => r.name === entry.name)) return say(entry.stem + ' is already in the rows');
+      const tags = Prompt.loraTags($('gen-prompt').value).tags;
+      if (tags.some((t) => Prompt.fileFor(t.stem, [entry.name]))) return say(entry.stem + ' is already in the prompt, as a tag');
+      button.dataset.name = entry.name;
+      setWeight(li, entry.weight);
+      renderLoraName(button);
+      say('');
+      remember();
+    }
+    loraMenu.close();
+  }
+
+  // Take from prompt (as LoRA Picker): the prompt's tags into rows, and what stayed said below.
+  $('gen-lora-take').addEventListener('click', () => {
+    if (!lists) return say('ComfyUI is not ready: Bloom does not know your LoRAs yet', true);
+    const words = (file) => (loraEntries.find((e) => e.name === file) || {}).activation;
+    const got = Prompt.takeFromPrompt($('gen-prompt').value, loraRows(), (stem) => Prompt.fileFor(stem, lists.loras || []), words);
+    $('gen-prompt').value = got.prompt;
+    for (const row of got.rows) {
+      const li = [...$('gen-loras').children].find((x) => x.querySelector('.gen-lora-name').dataset.name === row.name) || addLora(row);
+      setWeight(li, row.weight);
+    }
+    const parts = [];
+    if (got.taken.length) parts.push('Took ' + got.taken.map(Form.stem).join(', ') + '.');
+    if (got.missing.length) parts.push('Not on this computer, left in the prompt: ' + got.missing.join(', ') + '.');
+    if (got.unreadable.length) parts.push('Not read, left in the prompt: ' + got.unreadable.join(' ') + '.');
+    say(parts.join(' ') || 'No LoRA tags in the prompt.', !!(got.missing.length || got.unreadable.length));
+    remember();
+  });
+
+  // --- Styles ---------------------------------------------------------------------------------------------------------------
+
+  // The chosen styles as chips before the Style button; one that Bloom has not got is marked.
+  function renderStyleChips() {
+    const box = $('gen-styles');
+    for (const chip of box.querySelectorAll('.chip')) chip.remove();
+    for (const name of chosenStyles) {
+      const s = styles.find((x) => x.name === name);
+      const chip = document.createElement('span');
+      chip.className = 'chip' + (s || !styles.length ? '' : ' missing');
+      chip.textContent = name;
+      chip.title = s ? s.prompt + (s.negative ? ' | Negative: ' + s.negative : '') : 'Bloom has no style called ' + name + ' any more';
+      const x = document.createElement('button');
+      x.className = 'ic-only ic-x';
+      x.textContent = 'Remove';
+      x.title = 'Take the style away';
+      x.addEventListener('click', () => toggleStyle({ name }, false));
+      chip.append(x);
+      box.insertBefore(chip, $('gen-style-add'));
+    }
+  }
+
+  function toggleStyle(style, on) {
+    chosenStyles = chosenStyles.filter((n) => n !== style.name).concat(on ? [style.name] : []);
+    renderStyleChips();
+    if (styleMenu.isOpen()) renderStyleMenu();
+    remember();
+  }
+
+  const styleMenu = Menus.popup($('gen-style-menu'), Menus.underRight);
+  function showStyle(s) {
+    $('gen-style-shown').textContent = s ? s.name : 'No style';
+    $('gen-style-text').textContent = s ? s.prompt || '(no prompt)' : '';
+    $('gen-style-neg').textContent = s ? (s.negative ? 'Negative: ' + s.negative : 'No negative') : '';
+  }
+  function renderStyleMenu() {
+    Menus.renderStyles($('gen-style-list'), Form.styleGroups(styles, $('gen-style-search').value), chosenStyles, toggleStyle, showStyle);
+  }
+  async function loadStyles() {
+    try {
+      styles = await comfy.styles();
+    } catch (err) {
+      say(String(err && err.message), true);
+    }
+    renderStyleChips();
+  }
+  $('gen-style-add').addEventListener('click', async () => {
+    if (styleMenu.isOpen()) return styleMenu.close();
+    await loadStyles();
+    $('gen-style-search').value = '';
+    renderStyleMenu();
+    showStyle(styles.find((s) => s.name === chosenStyles[chosenStyles.length - 1]) || styles[0]);
+    styleMenu.open($('gen-style-add'));
+    $('gen-style-search').focus();
+  });
+  $('gen-style-search').addEventListener('input', renderStyleMenu);
+  $('gen-style-new').addEventListener('click', async () => {
+    try {
+      styles = await comfy.addStyle({ name: $('gen-style-name').value, prompt: $('gen-prompt').value, negative: $('gen-negative').value });
+    } catch (err) {
+      return say(String(err && err.message), true);
+    }
+    say('Saved the style ' + $('gen-style-name').value.trim() + '.');
+    $('gen-style-name').value = '';
+    renderStyleMenu();
+  });
+  $('gen-style-name').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); $('gen-style-new').click(); } });
 
   // --- The form -------------------------------------------------------------------------------------------------------------
 
@@ -301,6 +455,7 @@
         sampler: $('gen-sampler').value, scheduler: $('gen-scheduler').value, ...files,
       },
       loras: loraRows(),
+      styles: chosenStyles.slice(),
       count: $('gen-count').value,
     };
   }
@@ -309,7 +464,7 @@
   function remember() {
     if (!current) return;
     const form = readForm();
-    stored.byWorkflow[current.name] = { values: form.values, loras: form.loras };
+    stored.byWorkflow[current.name] = { values: form.values, loras: form.loras, styles: form.styles };
     stored.count = form.count;
     keep();
   }
@@ -516,7 +671,7 @@
   // --- Start ----------------------------------------------------------------------------------------------------------------
 
   comfy.onState(showEngine);
-  loadWorkflows().catch((err) => say(String(err && err.message), true));
+  loadWorkflows().catch((err) => say(String(err && err.message), true)).then(loadStyles);
   comfy.start().then(showEngine, (err) => showEngine({ state: 'failed', message: String(err && err.message) }));
   // Opened from the start page with a project, Bloom shows Edit, where the project is; otherwise the mode it had.
   let last = null;

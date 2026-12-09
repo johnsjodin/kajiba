@@ -280,7 +280,14 @@ body[data-mode="generate"] #view, body[data-mode="generate"] #drop-hint, body[da
 .gen-files select.missing, .gen-missing { box-shadow: inset 3px 0 0 var(--accent); }
 .gen-missing { margin: 0; padding-left: 8px; font-size: 13px; color: var(--text); }
 .gen-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.gen-text > label { color: var(--muted); font-size: 12px; padding-top: 4px; }
+.gen-text > label, .gen-text-head > label { color: var(--muted); font-size: 12px; padding-top: 4px; }
+.gen-text-head { display: flex; align-items: center; gap: 8px; min-height: 26px; }
+.gen-styles { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; align-items: center; min-width: 0; }
+.gen-styles > button { height: 26px; padding: 0 8px; }
+.chip { display: inline-flex; align-items: center; gap: 2px; height: 26px; max-width: 100%; padding-left: 8px; background: var(--panel-2); font-size: 13px;
+  white-space: nowrap; overflow: hidden; }
+.chip.missing { box-shadow: inset 3px 0 0 var(--accent); }
+.chip button { width: 24px; height: 24px; padding: 0; background: none; border: 0; flex: none; }
 .gen-text textarea { width: 100%; resize: none; padding: 6px 8px; box-sizing: border-box; background: var(--field); color: var(--text); border: 0;
   border-bottom: 1px solid var(--control-border); font: 14px/20px var(--font); cursor: text; }
 .gen-text textarea.unused { color: var(--muted); }
@@ -295,7 +302,12 @@ body[data-mode="generate"] #view, body[data-mode="generate"] #drop-hint, body[da
 #gen-loras li { padding-bottom: 4px; }
 .gen-lora-top { display: flex; align-items: center; gap: 6px; height: 28px; }
 .gen-lora-top input[type="checkbox"] { width: 20px; height: 20px; margin: 0; flex: none; }
-.gen-lora-top select { flex: 1; min-width: 0; height: 28px; }
+/* The LoRA's name opens the list (src/gen-menus.js), drawn like a list box. */
+.gen-lora-name { flex: 1; min-width: 0; height: 28px; display: block; padding: 0 24px 0 8px; position: relative; text-align: left; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; background: var(--field); border: 0; border-bottom: 1px solid var(--control-border); }
+.gen-lora-name::after { content: ""; position: absolute; right: 9px; top: 12px; border: 4px solid transparent; border-top-color: var(--muted); }
+.gen-lora-name.empty { color: var(--muted); }
+.gen-lora-name.missing { box-shadow: inset 3px 0 0 var(--accent); }
 .gen-lora-top .ic-x { width: 27px; height: 28px; padding: 0; background: none; border: 0; flex: none; }
 .gen-lora-weight { display: flex; align-items: center; gap: 8px; height: 26px; padding-left: 26px; }
 .gen-lora-weight input[inputmode="decimal"] { width: 56px; height: 26px; }
@@ -310,6 +322,41 @@ input[type="range"].fill::-webkit-slider-runnable-track { height: 4px; border-ra
 input[type="range"].fill::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; background: var(--accent); border: 0; }
 input[type="range"].fill:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 input[type="range"].fill:disabled { opacity: .45; cursor: default; }
+
+/* The pop-ups: the LoRA list under a row, the Styles menu under its button (src/gen-menus.js places them). */
+.gen-pop { position: fixed; z-index: 92; display: flex; flex-direction: column; background: var(--panel); color: var(--text);
+  box-shadow: 0 0 0 1px var(--border), 0 10px 30px rgba(0, 0, 0, .5); font-size: 14px; }
+.gen-pop[hidden] { display: none; }
+.gen-search { flex: none; height: var(--control-h); margin: 8px; padding: 0 8px; background: var(--field); color: var(--text); border: 0;
+  border-bottom: 1px solid var(--control-border); font: inherit; cursor: text; }.gen-pop-foot { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-top: 1px solid var(--seam); }
+.gen-pop-foot label.check { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.gen-pop-foot label.check input { margin: 0; }
+.gen-pop-foot .note { margin: 0 0 0 auto; font-size: 12px; white-space: nowrap; }
+.gen-pop-empty { margin: 6px 8px; }
+.gen-lora-menu { height: 420px; }
+.gen-lora-list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 4px 4px; }
+.gen-lora-item { display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 6px; background: none; border: 0; text-align: left;
+  justify-content: flex-start; }
+.gen-lora-item:hover, .gen-lora-item:focus-visible { background: var(--hover); }
+.gen-lora-item[aria-selected="true"] { background: var(--select); }
+.gen-lora-item-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gen-lora-item-base { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.gen-lora-item.other .gen-lora-item-name { color: var(--muted); }
+.gen-style-menu { width: 620px; height: 690px; }
+.gen-style-list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 10px 4px; columns: 3; column-gap: 12px; }
+.gen-style-group { margin: 6px 0 2px; color: var(--muted); font-size: 12px; break-after: avoid; }
+.gen-style-row { display: flex; align-items: center; gap: 6px; height: 26px; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  break-inside: avoid; }
+.gen-style-row:hover { background: var(--hover); }
+.gen-style-row input { width: 16px; height: 16px; margin: 0; flex: none; }
+.gen-style-preview { flex: none; padding: 6px 10px; border-top: 1px solid var(--seam); min-height: 74px; }
+.gen-style-preview p { margin: 0; }
+.gen-style-name { color: var(--muted); font-size: 12px; }
+.gen-style-text { font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
+.gen-style-text.muted { color: var(--muted); }
+.gen-style-menu .gen-pop-foot label { color: var(--muted); font-size: 13px; }
+.gen-style-menu .gen-pop-foot input[type="text"] { flex: 1; min-width: 0; }
+.gen-style-menu .gen-pop-foot button { flex: none; padding: 0 10px; }
 
 .gen-go { flex: none; display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-top: 1px solid var(--seam); }
 .gen-go #gen-run { min-width: 120px; font-weight: 600; }
