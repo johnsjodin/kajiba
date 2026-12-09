@@ -107,7 +107,10 @@ async function runAll() {
   }
 }
 
-if (opt('die', false)) {
+// --die-once <file>: dies the first time (and leaves the file), runs the next time: a ComfyUI that starts on a second try.
+const dieOnce = opt('die-once', null);
+const diesNow = !!opt('die', false) || (typeof dieOnce === 'string' && !fs.existsSync(dieOnce) && (fs.writeFileSync(dieOnce, 'died'), true));
+if (diesNow) {
   setTimeout(() => process.exit(3), delay);
 } else {
   const server = http.createServer((req, res) => {

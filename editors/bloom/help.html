@@ -527,6 +527,10 @@
   <dt data-for="mode-edit mode-gen">Edit, Generate</dt>
   <dd>Switch between touching up a picture in layers (Edit) and making new ones (Generate). Each keeps what it has: the picture in Edit stays while you generate, and the pictures made stay while you edit.</dd>
 
+  <dt data-for="gen-engine-start">Start again</dt>
+  <dd>Shows beside <i>ComfyUI stopped</i>, when ComfyUI stopped or could not start, and starts it once more; the word goes to <i>Starting ComfyUI</i>, and the boxes stay as they are. Why it stopped is in the word's hover text, and in full under <span class="ui">Help</span>, <span class="ui">Error log</span>.
+    <p class="example"><b>Example:</b> ComfyUI ran out of memory and stopped while you had a long prompt written. Click <span class="ui">Start again</span>, wait for <i>ComfyUI ready</i>, and press Generate: the prompt is still there.</p></dd>
+
   <dt data-for="gen-workflow">Workflow</dt>
   <dd>The ComfyUI workflow Bloom runs, grouped by model family. Each family has its own, made from ComfyUI's template for it with Forge's settings. The controls that show are the ones the workflow has: a workflow with no negative has no Negative box. Under the list are its files, one list for each place the workflow loads a file into: <b>Model</b>, one <b>Text encoder</b> for each the model needs (numbered when there are more), and <b>VAE</b>. They list the files of that kind in ComfyUI's model folders, which include Forge's. A file the workflow asks for that is not on this computer is marked <i>Missing:</i> before its name, the line under the lists names it, and Generate waits until another is picked. The same line names a node the workflow needs that ComfyUI has not got (a node pack that is not installed), and the file of a ticked LoRA row that is not on this computer; Generate waits for those too.
     <p class="example"><b>Example:</b> Krea 2 Turbo: text to image loads the model JANK2_v1.0_INT8_CONVROT, the text encoder qwen3vl_4b_fp8_scaled and the VAE qwen_image_vae.</p></dd>

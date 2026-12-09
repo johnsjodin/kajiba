@@ -60,11 +60,16 @@
       chip.title = said.title;
       chip.className = 'engine ' + said.look;
     }
+    // Start again shows only after ComfyUI stopped; pressed from the keyboard, the focus goes on to Generate once it is gone.
+    const again = $('gen-engine-start');
+    const had = document.activeElement === again;
+    again.hidden = !(said && said.again);
     if (!ready()) lists = null;
     // ComfyUI that stopped or was not found will not start by itself: the wait ends (the header says why).
     if (waiting && !ready() && state.state !== 'starting') waiting = false;
     if (ready() && current && !lists) loadLists();
     renderGo();
+    if (had && again.hidden) $('gen-run').focus(); // after renderGo, which lets Generate be pressed while it starts
   }
 
   // --- The mode -------------------------------------------------------------------------------------------------------------
@@ -1228,6 +1233,14 @@
   // --- Start ----------------------------------------------------------------------------------------------------------------
 
   comfy.onState(showEngine);
+  // One start at a time. Not by disabling the button: a disabled button lets go of the focus before it hides.
+  let restarting = false;
+  $('gen-engine-start').addEventListener('click', () => {
+    if (restarting) return;
+    restarting = true;
+    comfy.start().then(showEngine, (err) => showEngine({ state: 'failed', message: String(err && err.message) }))
+      .finally(() => { restarting = false; });
+  });
   loadWorkflows().catch((err) => say(String(err && err.message), true)).then(loadStyles);
   comfy.start().then(showEngine, (err) => showEngine({ state: 'failed', message: String(err && err.message) }));
   // Opened from the start page with a project, Bloom shows Edit, where the project is; otherwise the mode it had.

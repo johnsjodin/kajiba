@@ -110,6 +110,27 @@ test('Generate makes pictures with the workflow and the boxes, shows them, names
   assert.deepEqual(errors, []);
 });
 
+// uicheck 2026-12-09, L11 (John: "Ja, starta om"): after "ComfyUI stopped" the only way was to open Bloom again.
+test('ComfyUI that stopped starts again with Start again beside the word, and the boxes stay as they were', { skip }, async (t) => {
+  const marker = path.join(os.tmpdir(), 'kajiba-die-once-' + process.pid + '-' + Date.now());
+  t.after(() => fs.rmSync(marker, { force: true }));
+  const { page, errors } = await open(t, '--die-once ' + marker, null, true);
+  await page.waitForFunction(() => document.getElementById('gen-engine').textContent === 'ComfyUI stopped', null, { timeout: 15000 });
+  assert.equal(await page.isVisible('#gen-engine-start'), true);
+  const headerHeight = () => page.evaluate(() => Math.round(document.querySelector('header').getBoundingClientRect().height));
+  const withButton = await headerHeight();
+  await page.fill('#gen-prompt', 'kept while it starts again');
+  await page.focus('#gen-engine-start');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.getElementById('gen-engine').textContent === 'ComfyUI ready', null, { timeout: 15000 });
+  assert.equal(await page.isVisible('#gen-engine-start'), false, 'gone once it runs');
+  assert.equal(withButton, await headerHeight(), 'the header is one row with the button too');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'gen-run', 'the focus where the next step is');
+  assert.equal(await page.inputValue('#gen-prompt'), 'kept while it starts again');
+  await page.waitForFunction(() => document.getElementById('gen-sampler').options.length > 1);
+  assert.deepEqual(errors, []);
+});
+
 test('Generate pressed while ComfyUI starts runs once it is ready, as the help says', { skip }, async (t) => {
   const { page, errors } = await open(t, '--delay 3000', null, true);
   await page.waitForFunction(() => document.getElementById('gen-engine').textContent === 'Starting ComfyUI');

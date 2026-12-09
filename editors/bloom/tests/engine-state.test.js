@@ -15,7 +15,11 @@ test('each state has its words, its hover text and its dot; a test app\'s engine
   assert.equal(missing.text, 'ComfyUI not found');
   assert.equal(missing.look, 'off');
   assert.match(missing.title, /D:\\x/);
-  assert.match(BloomEngine.describe({ state: 'failed', message: 'ComfyUI stopped (exit code 1).' }).title, /exit code 1\)\. Open Bloom again/);
+  const failed = BloomEngine.describe({ state: 'failed', message: 'ComfyUI stopped (exit code 1).' });
+  assert.match(failed.title, /exit code 1\)\. Start again beside it tries once more$/);
+  assert.equal(failed.again, true, 'Start again shows (L11)');
+  assert.equal(!!BloomEngine.describe({ state: 'missing', message: 'x' }).again, false, 'not found: starting again would not find it either');
+  assert.equal(!!BloomEngine.describe({ state: 'ready', port: 1 }).again, false);
   assert.equal(BloomEngine.describe({ state: 'off' }), null);
   assert.equal(BloomEngine.describe(null), null);
 });

@@ -13,7 +13,8 @@
     }
     if (state === 'starting') return { text: 'Starting ComfyUI', look: 'starting', title: 'Bloom starts ComfyUI, its engine, when Bloom opens. It is ready in about 18 seconds' };
     if (state === 'missing') return { text: 'ComfyUI not found', look: 'off', title: s.message || 'ComfyUI was not found' };
-    if (state === 'failed') return { text: 'ComfyUI stopped', look: 'off', title: (s.message || 'ComfyUI stopped.') + ' Open Bloom again to try again' };
+    // Start again beside it tries once more (uicheck 2026-12-09, L11; John: "Ja, starta om").
+    if (state === 'failed') return { text: 'ComfyUI stopped', look: 'off', title: (s.message || 'ComfyUI stopped.') + ' Start again beside it tries once more', again: true };
     if (state === 'idle') return { text: 'ComfyUI not started', look: 'off', title: 'ComfyUI starts when Bloom opens' };
     return null;
   }
