@@ -89,6 +89,27 @@ test('the files are one row per loader place, the text encoders numbered when th
   assert.equal(Form.gone(null, 'b', false), false, 'no list yet: not known');
 });
 
+test('the timer and the time left: from the steps heard in this run, none before two, and anew when a run or a pass starts', () => {
+  assert.equal(Form.clock(0), '0:00');
+  assert.equal(Form.clock(7999), '0:07');
+  assert.equal(Form.clock(75000), '1:15');
+  const step = (value, at, run = 1, max = 8) => ({ type: 'progress', value, max, run, runs: 2 });
+  let seen = Form.heardStep(null, step(1), 1000);
+  assert.equal(Form.timeLeft(seen, 1000), null, 'one step says nothing about the pace');
+  seen = Form.heardStep(seen, step(3), 3000); // a second a step, 5 left
+  assert.equal(Form.timeLeft(seen, 3000), 5000);
+  assert.equal(Form.timeLeft(seen, 4500), 3500, 'it counts down between steps');
+  assert.equal(Form.timeLeft(seen, 12000), 0, 'never below nothing');
+  assert.equal(Form.timeLine(7000, 5000), '0:07, about 0:05 left');
+  assert.equal(Form.timeLine(7000, 4200), '0:07, about 0:05 left', 'rounded up: it never says 0:00 left while it runs');
+  assert.equal(Form.timeLine(7000, null), '0:07');
+  seen = Form.heardStep(seen, step(1, 9000, 2), 9000);
+  assert.equal(Form.timeLeft(seen, 9000), null, 'the next run starts anew');
+  seen = Form.heardStep(seen, step(2, 10000, 2), 10000);
+  seen = Form.heardStep(seen, step(1, 11000, 2, 4), 11000);
+  assert.equal(Form.timeLeft(seen, 11000), null, 'a second sampler in the same run starts anew');
+});
+
 test('the progress line, the header line, names and groups', () => {
   assert.equal(Form.progress({ type: 'queued', position: 1 }), 'Starting');
   assert.equal(Form.progress({ type: 'queued', position: 3 }), 'Waiting, 2 before it');

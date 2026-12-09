@@ -118,6 +118,69 @@ test('Generate makes pictures with the workflow and the boxes, shows them, names
   assert.deepEqual(errors, []);
 });
 
+// John, 2026-12-09: he took the mode's tab for Generate ("Generate-knappen borde sitta mer centralt och synligt"), missed a meter
+// ("Jag saknar en mätare åtminstone. Kanske en timer också") and a way to the folder ("'Saved in'-texten kunde ha en länk").
+test('Generate is right under the negative and the tab is not a button; the run has a meter and a timer; Saved in opens the folder', { skip }, async (t) => {
+  const { app, page, errors } = await open(t, '--step 300');
+  const box = (sel) => page.$eval(sel, (el) => { const r = el.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom) }; });
+  const [negative, run, loras] = [await box('#gen-negative-box'), await box('#gen-run'), await box('#gen-loras-head')];
+  assert.ok(run.top > negative.bottom && run.bottom < loras.top, JSON.stringify({ negative, run, loras }));
+  assert.equal(await text(page, 'mode-gen'), 'Create');
+  const fill = (sel) => page.$eval(sel, (el) => getComputedStyle(el).backgroundColor);
+  assert.notEqual(await fill('#mode-gen'), await fill('#gen-run'), 'the tab shown is not filled as Generate is');
+
+  await page.fill('#gen-prompt', 'a fox at dusk');
+  await page.fill('#gen-steps', '8');
+  await page.click('#gen-run');
+  await page.waitForFunction(() => /^Step [3-7] of 8$/.test(document.getElementById('gen-progress').textContent));
+  assert.equal(await page.isVisible('#gen-progress-box'), true);
+  assert.match(await text(page, 'gen-progress-time'), /^0:0\d, about 0:0\d left$/);
+  assert.ok(await page.$eval('#gen-progress-bar', (el) => el.getBoundingClientRect().width) > 0, 'the bar fills');
+  await page.waitForFunction(() => document.getElementById('gen-run').textContent === 'Generate' && document.querySelectorAll('.gen-thumb').length === 1, null, { timeout: 15000 });
+  assert.equal(await page.isHidden('#gen-progress-box'), true, 'gone when the run is done');
+  assert.equal(await text(page, 'gen-progress-time'), '');
+
+  // Saved in shows the picture in File Explorer (here a stand-in, so that no window opens), and only a picture Bloom saved.
+  await app.evaluate(({ shell }) => { globalThis.__shown = []; shell.showItemInFolder = (file) => globalThis.__shown.push(file); });
+  assert.match(await text(page, 'gen-saved'), /^Saved in output\\\d{4}-\d\d-\d\d$/);
+  await page.click('#gen-saved-open');
+  const file = await page.getAttribute('#gen-file-name', 'title');
+  const shown = async () => app.evaluate(() => globalThis.__shown);
+  for (let i = 0; i < 50 && !(await shown()).length; i++) await page.waitForTimeout(20);
+  assert.deepEqual(await shown(), [file]);
+  const refused = await page.evaluate(() => window.kajiba.comfy.reveal('C:\\Windows\\notepad.exe').then(() => 'shown', (e) => e.message));
+  assert.match(refused, /only the pictures it saved/);
+  assert.equal((await shown()).length, 1);
+  assert.deepEqual(errors, []);
+});
+
+test('Steps and CFG have sliders that follow their boxes; the prompt and the negative go with you to another workflow', { skip }, async (t) => {
+  const { page, errors } = await open(t);
+  const slider = (id) => page.inputValue('#' + id + '-slide');
+  await page.fill('#gen-steps', '20');
+  assert.equal(await slider('gen-steps'), '20');
+  await page.fill('#gen-steps', '400');
+  assert.equal(await slider('gen-steps'), '150', 'past its end the slider stands at the end, and the box keeps 400');
+  await page.$eval('#gen-steps-slide', (el) => { el.value = '12'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+  assert.equal(await page.inputValue('#gen-steps'), '12');
+  await page.fill('#gen-cfg', '7.5');
+  assert.equal(await slider('gen-cfg'), '7.5');
+  assert.doesNotMatch(await page.getAttribute('#gen-negative', 'class') || '', /unused/, 'the slider\'s box is heard as typed: CFG 7.5 uses the negative');
+
+  await page.fill('#gen-prompt', 'a fox in the rain');
+  await page.selectOption('#gen-workflow', 'Illustrious: text to image');
+  assert.equal(await page.inputValue('#gen-prompt'), 'a fox in the rain');
+  await page.fill('#gen-negative', 'blurry, text');
+  await page.selectOption('#gen-workflow', 'SDXL: text to image');
+  assert.deepEqual([await page.inputValue('#gen-prompt'), await page.inputValue('#gen-negative')], ['a fox in the rain', 'blurry, text']);
+  await page.selectOption('#gen-workflow', 'Krea 2 Turbo: text to image');
+  assert.equal(await page.inputValue('#gen-prompt'), 'a fox in the rain');
+  assert.deepEqual([await page.inputValue('#gen-steps'), await slider('gen-steps')], ['12', '12'], 'the rest is the workflow\'s own, as left there');
+  await page.selectOption('#gen-workflow', 'Illustrious: text to image');
+  assert.equal(await page.inputValue('#gen-negative'), 'blurry, text', 'Krea has no negative to bring: Illustrious keeps its own');
+  assert.deepEqual(errors, []);
+});
+
 // uicheck 2026-12-09, L17 (John: "Ja, senaste giltiga"): "10" and "" in Width gave two other sizes, both from 1024.
 test('a Size button with a half-typed Width reckons with the last width the box held', { skip }, async (t) => {
   const { page, errors } = await open(t);
@@ -301,10 +364,10 @@ test('Help, Error log shows today\'s errors with date and time: ComfyUI\'s in fu
 
   // The arrow goes to the Bloom tab, which has what the status line said.
   await page.keyboard.press('ArrowRight');
-  await page.waitForFunction(() => /Generate: /.test(document.querySelector('.kajiba-error-text').value));
+  await page.waitForFunction(() => /Create: /.test(document.querySelector('.kajiba-error-text').value));
   now = await shown();
   assert.deepEqual(now.tabs, ['ComfyUI', 'Bloom*']);
-  assert.match(now.text, new RegExp('^' + stamp + 'Generate: .*Allocation on device\\n\\n$'));
+  assert.match(now.text, new RegExp('^' + stamp + 'Create: .*Allocation on device\\n\\n$'));
   assert.ok(fs.existsSync(file('bloom')));
 
   // Copy puts the tab shown on the clipboard.

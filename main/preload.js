@@ -97,6 +97,8 @@ contextBridge.exposeInMainWorld('kajiba', {
     pngInfo: call('comfy:pngInfo'),
     run: call('comfy:run'),
     cancel: call('comfy:cancel'),
+    // reveal opens File Explorer at a picture a job saved, with it chosen.
+    reveal: call('comfy:reveal'),
     onJob(fn) { ipcRenderer.on('comfy:job', (ev, event) => fn(event)); },
   },
   media: {

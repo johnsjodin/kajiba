@@ -45,7 +45,7 @@
     line = { text: text || '', error: !!(text && error) };
     if (document.body.dataset.mode === 'generate') showLine();
     // An error goes into Bloom's error log too (Help > Error log, shared/help-menu.js); ComfyUI's own words are in its tab.
-    if (line.error && window.KajibaErrorLog) window.KajibaErrorLog.report('Generate: ' + line.text);
+    if (line.error && window.KajibaErrorLog) window.KajibaErrorLog.report('Create: ' + line.text);
   };
 
   // --- The engine, in the header ---------------------------------------------------------------------------------------------
@@ -140,7 +140,9 @@
     return last ? { values: { ...own, ...last.values }, loras: last.loras || [], styles: last.styles || [] } : { values: own, loras: [], styles: [] };
   }
 
-  function choose(name) {
+  // `carry` is the prompt, the negative and the styles of the workflow left, which go with you (John, 2026-12-09: "ofta vill man
+  // testa samma prompt med annan modell"); the rest is the new workflow's own, as last used with it.
+  function choose(name, carry) {
     current = workflows.find((d) => d.name === name) || null;
     lists = null;
     missing = [];
@@ -148,7 +150,12 @@
     if (!current) return renderGo();
     $('gen-workflow').value = current.name;
     stored.workflow = current.name;
-    const { values, loras, styles: named } = valuesOf(current);
+    const { values, loras, styles: own } = valuesOf(current);
+    let named = own;
+    if (carry) {
+      for (const key of ['prompt', 'negative']) if (key in carry && key in current.values) values[key] = carry[key];
+      named = carry.styles;
+    }
     chosenStyles = named.slice();
     loraEntries = [];
     for (const el of document.querySelectorAll('#gen-settings [data-key], .gen-go [data-key]')) el.hidden = !(el.dataset.key in current.values);
@@ -158,6 +165,7 @@
     set('gen-prompt', values.prompt); set('gen-negative', values.negative); set('gen-w', values.width); set('gen-h', values.height);
     set('gen-steps', values.steps); set('gen-cfg', values.cfg); set('gen-seed', values.seed); set('gen-batch', values.batch);
     if (stored.count) $('gen-count').value = String(stored.count);
+    for (const range of slides()) syncSlide(range);
     fillSelect($('gen-sampler'), null, values.sampler);
     fillSelect($('gen-scheduler'), null, values.scheduler);
     buildFiles(values);
@@ -170,7 +178,14 @@
     if (ready()) loadLists();
     renderGo();
   }
-  $('gen-workflow').addEventListener('change', () => { remember(); choose($('gen-workflow').value); });
+  $('gen-workflow').addEventListener('change', () => {
+    const was = current;
+    remember();
+    const carry = { styles: chosenStyles.slice() };
+    if (was && 'prompt' in was.values) carry.prompt = $('gen-prompt').value;
+    if (was && 'negative' in was.values) carry.negative = $('gen-negative').value;
+    choose($('gen-workflow').value, carry);
+  });
 
   // --- Load workflow: a ComfyUI workflow file made one of Bloom's, with the fields John chooses ------------------------------------
 
@@ -523,10 +538,25 @@
 
   // --- The LoRA rows ----------------------------------------------------------------------------------------------------------
 
-  const setFill = (range) => {
+  function setFill(range) {
     const min = Number(range.min), max = Number(range.max);
     range.style.setProperty('--fill', ((Number(range.value) - min) / (max - min)) * 100 + '%');
-  };
+  }
+
+  // Steps and CFG: a slider beside the box. The box holds the value (also one past the slider's end); the slider shows it, and
+  // moving it writes the box as if typed, so that everything that listens to the box hears it.
+  function syncSlide(range) {
+    const n = Form.number(range.dataset.box.replace(/^gen-/, ''), $(range.dataset.box).value);
+    if (!n.error) range.value = String(Math.min(Number(range.max), Math.max(Number(range.min), n.value)));
+    setFill(range);
+  }
+  function slides() { return document.querySelectorAll('#gen-settings input[type="range"][data-box]'); }
+  for (const range of slides()) {
+    const box = $(range.dataset.box);
+    range.addEventListener('input', () => { box.value = range.value; box.dispatchEvent(new Event('input', { bubbles: true })); setFill(range); });
+    box.addEventListener('input', () => syncSlide(range));
+    box.addEventListener('step', () => syncSlide(range));
+  }
 
   // A row's name: the LoRA's, or Pick a LoRA; marked when ComfyUI has not got it.
   function renderLoraName(button) {
@@ -1136,8 +1166,19 @@
     run.title = job ? 'Stop (Escape). The pictures made so far are kept' : blocked || (ready() ? 'Generate with the workflow (Ctrl+Enter)' : 'Generate as soon as ComfyUI is ready (Ctrl+Enter)');
     $('gen-count-box').hidden = !!job || waiting;
     $('gen-batch-box').hidden = !!job || waiting || !(current && 'batch' in current.values);
-    $('gen-progress').hidden = !job && !waiting;
+    $('gen-progress-box').hidden = !job && !waiting;
     if (waiting) $('gen-progress').textContent = 'Waits for ComfyUI to start';
+    if (!job) $('gen-progress-bar').style.setProperty('--done', '0%');
+    renderTime();
+  }
+
+  // The timer beside the progress: the time since Generate and, once the pace is known, the time left in this pass. It ticks
+  // once a second while a job runs, also while the model loads and no step has come.
+  let ticking = null;
+  function renderTime() {
+    if (job && !ticking) ticking = setInterval(renderTime, 1000);
+    if (!job && ticking) { clearInterval(ticking); ticking = null; }
+    $('gen-progress-time').textContent = job ? Form.timeLine(Date.now() - job.started, Form.timeLeft(job.seen, Date.now())) : '';
   }
 
   // The box an error is about (M8: the error stood far from it): a red line under it and aria-invalid until it is typed in, and the
@@ -1189,7 +1230,7 @@
       return renderGo();
     }
     waiting = false;
-    const mine = (job = { id: null, runs: request.count });
+    const mine = (job = { id: null, runs: request.count, started: Date.now(), seen: null });
     $('gen-progress').textContent = 'Starting';
     renderGo();
     try {
@@ -1215,15 +1256,17 @@
     if (!job || e.id <= lastDone || (job.id !== null && e.id !== job.id)) return;
     const text = Form.progress(e, job.runs);
     if (text && !job.cancelling) $('gen-progress').textContent = text;
-    if (e.type === 'progress') $('gen-progress-bar').style.setProperty('--done', (e.value / e.max) * 100 + '%');
-    $('gen-progress-bar').hidden = e.type !== 'progress' && e.type !== 'preview';
+    if (e.type === 'progress') {
+      $('gen-progress-bar').style.setProperty('--done', (e.value / e.max) * 100 + '%');
+      job.seen = Form.heardStep(job.seen, e, Date.now());
+      renderTime();
+    }
     if (e.type === 'preview') showPicture(e.picture);
     // The picture's own size, which the main process reads from it: a workflow without Width has none in the form.
     if (e.type === 'result') addResult({ file: e.file, seed: e.seed, picture: e.picture, width: e.width, height: e.height });
     if (e.type === 'done' || e.type === 'cancelled' || e.type === 'error') {
       lastDone = Math.max(lastDone, e.id);
       job = null;
-      $('gen-progress-bar').hidden = true;
       if (e.type === 'error') say(e.message, true);
       if (e.type === 'cancelled' && shown) showPicture(shown.picture);
       renderGo();
@@ -1258,12 +1301,17 @@
     $('gen-file-name').textContent = Form.resultLine(r);
     $('gen-file-name').title = r.file;
     const parts = r.file.split(/[\\/]/);
-    $('gen-saved').textContent = 'Saved in ' + parts.slice(-3, -1).join('\\');
+    $('gen-saved').hidden = false;
+    $('gen-saved-open').textContent = 'Saved in ' + parts.slice(-3, -1).join('\\');
     $('gen-saved').title = 'Every picture is saved with its settings in the file, as Forge saves them: ' + r.file;
     $('gen-send').disabled = false;
     renderThumbs();
     renderSize();
   }
+
+  $('gen-saved-open').addEventListener('click', () => {
+    if (shown) comfy.reveal(shown.file).catch((err) => say(String(err && err.message), true));
+  });
 
   function renderThumbs() {
     const row = $('gen-thumbs');
