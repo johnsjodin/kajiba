@@ -228,9 +228,9 @@ app.whenReady().then(() => {
   });
   session.defaultSession.setPermissionRequestHandler((contents, permission, answer, details) => answer(permitted(permission, details.requestingUrl)));
   session.defaultSession.setPermissionCheckHandler((contents, permission, origin) => permitted(permission, origin + '/'));
-  const { engine } = Ipc.register();
+  const { engine, runner } = Ipc.register();
   // The ComfyUI Kajiba started goes with it, every process under it too (main/engine.js).
-  app.on('will-quit', () => engine.stop());
+  app.on('will-quit', () => { runner.close(); engine.stop(); });
   createWindow();
 });
 

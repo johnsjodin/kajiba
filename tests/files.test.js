@@ -17,7 +17,7 @@ test('a name from a page is one to use only when it is exactly that, and nothing
   assert.deepEqual([null, undefined, 7, {}, ['Ada'], '', ' Ada', 'Ada.', '..', 'a/b', 'con', 'x'.repeat(121)].map(Files.isSafeName), Array(12).fill(false));
   // Nobody compares the two in another place.
   const main = path.join(__dirname, '..', 'main');
-  for (const file of fs.readdirSync(main)) {
+  for (const file of fs.readdirSync(main).filter((f) => f.endsWith('.js'))) {
     const code = fs.readFileSync(path.join(main, file), 'utf8').split('\n').filter((line) => !line.includes('const isSafeName =')).join('\n');
     assert.deepEqual(code.match(/safeName\([^()]*\) [!=]==.*/g), null, file);
   }

@@ -146,7 +146,35 @@ function chainLoras(graph, place, rows, names) {
   for (const [node, input, which] of users) node.inputs[input] = which === 'model' ? model : clip;
 }
 
+// What a page is told about a workflow: its name, family and kind, and each control with the value the workflow has in it.
+function describe(workflow) {
+  const values = {};
+  for (const [key, at] of Object.entries(workflow.controls)) {
+    values[key] = Array.isArray(at) ? at.map((f) => workflow.graph[f.node].inputs[f.input]) : workflow.graph[at.node].inputs[at.input];
+  }
+  return { name: workflow.name, family: workflow.family, kind: workflow.kind, values, loras: !!workflow.loras };
+}
+
+// The workflows in these folders, by name: the ones that come with Kajiba first, then the user's (Load workflow). A file that
+// does not read is left out and named in `broken`, so that one bad file does not take the others with it.
+function readFolders(dirs, fs = require('fs'), path = require('path')) {
+  const all = new Map(), broken = [];
+  for (const dir of dirs) {
+    let names = [];
+    try { names = fs.readdirSync(dir).filter((f) => f.toLowerCase().endsWith('.json')); } catch { continue; }
+    for (const f of names.sort()) {
+      try {
+        const w = read(fs.readFileSync(path.join(dir, f), 'utf8'), f);
+        if (!all.has(w.name)) all.set(w.name, w);
+      } catch (err) {
+        broken.push(String(err.message));
+      }
+    }
+  }
+  return { all, broken };
+}
+
 // The node types a workflow needs, for the check against ComfyUI's /object_info.
 const nodeTypes = (workflow) => [...new Set(Object.values(workflow.graph).map((n) => n.class_type).concat(workflow.loras ? ['LoraLoader', 'LoraLoaderModelOnly'] : []))];
 
-module.exports = { KINDS, KEYS, MAX_SEED, MAX_SIDE, MAX_BATCH, read, build, valueFor, newSeed, nodeTypes };
+module.exports = { KINDS, KEYS, MAX_SEED, MAX_SIDE, MAX_BATCH, read, build, valueFor, newSeed, nodeTypes, describe, readFolders };

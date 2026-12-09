@@ -75,6 +75,14 @@ contextBridge.exposeInMainWorld('kajiba', {
     start: call('comfy:start'),
     state: call('comfy:state'),
     onState(fn) { ipcRenderer.on('comfy:state', (ev, state) => fn(state)); },
+    // workflows lists Bloom's workflows with their controls; lists says what ComfyUI offers for one's lists; run starts a job
+    // ({ workflow, values, loras, count }) and returns its id; onJob hears its events (queued, start, progress, preview, result,
+    // done, error, cancelled); cancel stops one.
+    workflows: call('comfy:workflows'),
+    lists: call('comfy:lists'),
+    run: call('comfy:run'),
+    cancel: call('comfy:cancel'),
+    onJob(fn) { ipcRenderer.on('comfy:job', (ev, event) => fn(event)); },
   },
   media: {
     available: call('media:available'),

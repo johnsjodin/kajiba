@@ -13,6 +13,8 @@ const Access = require('./access.js');
 const FF = require('./ffmpeg.js');
 const Comfy = require('./comfy.js');
 const Engine = require('./engine.js');
+const Workflow = require('./workflow.js');
+const Runner = require('./runner.js');
 const { isAppAddress } = require('./paths.js');
 
 const MAX_READ = 2 * 1024 * 1024 * 1024; // a file larger than this is not opened into a page
@@ -44,16 +46,38 @@ function register() {
 
   // Bloom's engine: started when Bloom asks (when it opens), its state sent to every page, and its models let go when a page
   // leaves Bloom. main.js stops it when Kajiba quits.
-  const engine = Engine.create(engineOptions(settings, settingsDir));
+  const engineSetup = engineOptions(settings, settingsDir);
+  const engine = Engine.create(engineSetup);
+
+  // Bloom's workflows: the ones that come with Kajiba (main/workflows), then the user's (workflows/ in the settings folder), read
+  // again each time a page asks for the list, so that a new one is there without a restart.
+  const workflowDirs = [path.join(__dirname, 'workflows'), path.join(settingsDir, 'workflows')];
+  let workflows = Workflow.readFolders(workflowDirs);
+  const workflowNamed = (name) => {
+    const w = workflows.all.get(name);
+    if (!w) throw new Error('Bloom has no workflow called ' + name);
+    return w;
+  };
+  // The queue (main/runner.js). Its pictures go in output/ of the projects folder (main/output.js), or of the one Kajiba suggests
+  // when none is chosen; each job's events go to the page that asked for it, and only there.
+  const runner = Runner.create({
+    port: engineSetup.port, root: () => settings.projectsRoot || path.join(app.getPath('documents'), 'projects'),
+    version: () => engine.state().version || '', workflow: workflowNamed,
+    send: (event, owner) => { if (owner && !owner.isDestroyed()) owner.send('comfy:job', event); },
+  });
   engine.on((state) => {
+    if (state.state !== 'ready') runner.forget();
     for (const win of BrowserWindow.getAllWindows()) if (!win.isDestroyed()) win.webContents.send('comfy:state', state);
   });
+  // A page that leaves Bloom, or goes away, has its jobs stopped; leaving Bloom lets go of ComfyUI's models too.
   app.on('web-contents-created', (e, contents) => {
     let was = '';
     contents.on('did-navigate', (ev, url) => {
+      if (isBloom(was)) runner.cancelAll(contents);
       if (isBloom(was) && !isBloom(url)) engine.free();
       was = url;
     });
+    contents.on('destroyed', () => runner.cancelAll(contents));
   });
 
   const root = () => {
@@ -339,7 +363,27 @@ function register() {
 
   handle('comfy:start', () => engine.start());
   handle('comfy:state', () => engine.state());
-  return { engine };
+  const ready = () => {
+    if (engine.state().state !== 'ready') throw new Error('ComfyUI is not ready');
+  };
+  // The workflows, each with its controls and the values in it; and the files that did not read.
+  handle('comfy:workflows', () => {
+    workflows = Workflow.readFolders(workflowDirs);
+    return { workflows: [...workflows.all.values()].map(Workflow.describe), broken: workflows.broken };
+  });
+  // What ComfyUI offers for each of a workflow's lists (models, samplers, LoRAs ...).
+  handle('comfy:lists', (win, name) => {
+    ready();
+    return runner.lists(String(name));
+  });
+  // A job: { workflow, values, loras, count }. Its id now, the rest as comfy:job events to this page.
+  handle('comfy:run', (win, request) => {
+    ready();
+    return runner.run(request && typeof request === 'object' ? request : {}, win.webContents);
+  });
+  // A page stops its own jobs and no other's.
+  handle('comfy:cancel', (win, id) => runner.cancel(Number(id), win.webContents));
+  return { engine, runner };
 }
 
 module.exports = { register, engineOptions, isBloom };

@@ -97,6 +97,22 @@ test('a broken workflow file says what is wrong', () => {
   bad({ outputs: ['2'] }, /no node gives the pictures/);
 });
 
+test('a page is told each control with the workflow\'s own value; a folder\'s bad file is named and the others still read', (t) => {
+  const d = Workflow.describe(krea());
+  assert.equal(d.name, 'Krea 2 Turbo: text to image');
+  assert.deepEqual([d.values.steps, d.values.cfg, d.values.sampler, d.values.width, d.values.model], [8, 1, 'euler', 1024, 'JANK2_v1.0_INT8_CONVROT.safetensors']);
+  assert.deepEqual(d.values.text_encoders, ['qwen3vl_4b_fp8_scaled.safetensors']);
+  assert.equal(d.loras, true);
+  const mine = fs.mkdtempSync(path.join(require('os').tmpdir(), 'kajiba-wf-'));
+  t.after(() => fs.rmSync(mine, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(mine, 'bad.json'), '{');
+  fs.copyFileSync(path.join(DIR, 'krea2-turbo-t2i.json'), path.join(mine, 'same-name.json'));
+  const { all, broken } = Workflow.readFolders([DIR, mine, path.join(mine, 'missing')]);
+  assert.ok(all.has('Krea 2 Turbo: text to image'));
+  assert.equal(broken.length, 1);
+  assert.match(broken[0], /bad\.json is not JSON/);
+});
+
 test('a new seed for -1 is a whole number below 2^32', () => {
   assert.equal(Workflow.newSeed(() => 0.5), 2 ** 31);
   assert.equal(Workflow.newSeed(() => 0), 0);

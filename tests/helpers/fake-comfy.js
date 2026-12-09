@@ -1,16 +1,105 @@
 // A stand-in for ComfyUI, so that no test starts the real one (18 s, a gigabyte, and absent on GitHub's runner). It answers the
-// routes Kajiba asks for, as ComfyUI 0.44 does. Started as a program: node fake-comfy.js --port 8189 [--delay ms] [--die] [--log f].
-// With --log it writes one line per request, so a test can see what Kajiba asked.
+// routes Kajiba uses as ComfyUI 0.44 does: /system_stats, /object_info, /prompt (and runs it: progress, a preview picture,
+// the pictures, done, all on the websocket to the client that asked), /view, /interrupt, /queue, /free.
+// Started as a program: node fake-comfy.js --port 8189 [--delay ms] [--die] [--log file] [--step ms] [--error].
+// With --log it writes one line per request, so a test can see what Kajiba asked. --error makes every prompt fail.
 'use strict';
 const http = require('http');
 const fs = require('fs');
+const crypto = require('crypto');
+const path = require('path');
+const zlib = require('zlib');
+const Png = require(path.join(__dirname, '..', '..', 'main', 'png.js'));
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => {
   const i = args.indexOf('--' + name);
   return i < 0 ? fallback : args[i + 1] === undefined || args[i + 1].startsWith('--') ? true : args[i + 1];
 };
-const port = Number(opt('port', 8189)), delay = Number(opt('delay', 0)), log = opt('log', null);
+const port = Number(opt('port', 8189)), delay = Number(opt('delay', 0)), log = opt('log', null), step = Number(opt('step', 20));
+const failing = !!opt('error', false);
+
+const combo = (names) => [names];
+const INFO = {
+  UNETLoader: { input: { required: { unet_name: combo(['JANK2_v1.0_INT8_CONVROT.safetensors', 'Krea2_Turbo_convrot_int8mixed.safetensors']), weight_dtype: combo(['default']) } } },
+  CLIPLoader: { input: { required: { clip_name: combo(['qwen3vl_4b_fp8_scaled.safetensors', 'qwen3vl_8b_int8_convrot.safetensors']), type: combo(['krea2']) } } },
+  // The newer form of a list, as ComfyUI gives some: ["COMBO", { options }].
+  VAELoader: { input: { required: { vae_name: ['COMBO', { options: ['qwen_image_vae.safetensors', 'flux2-vae.safetensors'] }] } } },
+  KSampler: { input: { required: { sampler_name: combo(['euler', 'euler_ancestral', 'dpmpp_2m']), scheduler: combo(['simple', 'normal', 'karras']) } } },
+  LoraLoaderModelOnly: { input: { required: { lora_name: combo(['Detailer-KREA2.safetensors', 'WarmLightSlider-KREA2_v1.safetensors']) } } },
+  LoraLoader: { input: { required: { lora_name: combo(['Detailer-KREA2.safetensors', 'WarmLightSlider-KREA2_v1.safetensors']) } } },
+  CLIPTextEncode: { input: { required: {} } }, ConditioningZeroOut: { input: { required: {} } }, EmptyLatentImage: { input: { required: {} } },
+  VAEDecode: { input: { required: {} } }, PreviewImage: { input: { required: {} } }, SaveImage: { input: { required: {} } },
+  CheckpointLoaderSimple: { input: { required: { ckpt_name: combo(['waiIllustriousSDXL_v170.safetensors']) } } },
+};
+
+// A small PNG in one colour, so that each picture is a real one.
+function picture(colour) {
+  const chunk = (type, data) => {
+    const head = Buffer.alloc(8);
+    head.writeUInt32BE(data.length, 0);
+    head.write(type, 4, 'latin1');
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(Png.crc32(Buffer.concat([head.subarray(4), data])), 0);
+    return Buffer.concat([head, data, crc]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(2, 0);
+  ihdr.writeUInt32BE(2, 4);
+  ihdr[8] = 8; ihdr[9] = 2;
+  const row = Buffer.from([0, ...colour, ...colour]);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(Buffer.concat([row, row]))), chunk('IEND', Buffer.alloc(0))]);
+}
+
+// The websocket, by hand: the handshake and frames from the server, unmasked. What the client sends is not read.
+const sockets = new Map();
+function frame(opcode, payload) {
+  const n = payload.length;
+  const head = n < 126 ? Buffer.from([0x80 | opcode, n]) : n < 65536 ? Buffer.from([0x80 | opcode, 126, n >> 8, n & 255]) : (() => {
+    const h = Buffer.alloc(10);
+    h[0] = 0x80 | opcode; h[1] = 127; h.writeBigUInt64BE(BigInt(n), 2);
+    return h;
+  })();
+  return Buffer.concat([head, payload]);
+}
+const sendJson = (client, type, data) => { const s = sockets.get(client); if (s) s.write(frame(1, Buffer.from(JSON.stringify({ type, data })))); };
+const sendBytes = (client, bytes) => { const s = sockets.get(client); if (s) s.write(frame(2, bytes)); };
+
+const prompts = [];
+let running = null, interrupted = false, number = 0;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function runAll() {
+  if (running) return;
+  while (prompts.length) {
+    const p = (running = prompts.shift());
+    interrupted = false;
+    const id = p.id, client = p.client;
+    sendJson(client, 'execution_start', { prompt_id: id });
+    const sampler = Object.values(p.graph).find((n) => n.class_type === 'KSampler');
+    const latent = Object.values(p.graph).find((n) => n.class_type === 'EmptyLatentImage');
+    const steps = sampler ? Number(sampler.inputs.steps) : 3, batch = latent ? Number(latent.inputs.batch_size) : 1;
+    let stopped = false;
+    for (let i = 1; i <= steps; i++) {
+      await sleep(step);
+      if (interrupted) { stopped = true; break; }
+      sendJson(client, 'progress', { value: i, max: steps, prompt_id: id, node: '3' });
+      if (i === 1) sendBytes(client, Buffer.concat([Buffer.from([0, 0, 0, 1, 0, 0, 0, 2]), picture([40, 40, 200])]));
+    }
+    if (stopped) sendJson(client, 'execution_interrupted', { prompt_id: id, node_id: '3' });
+    else if (failing) sendJson(client, 'execution_error', { prompt_id: id, node_id: '3', exception_message: 'Allocation on device \n' });
+    else {
+      const out = Object.entries(p.graph).filter(([, n]) => n.class_type === 'PreviewImage' || n.class_type === 'SaveImage');
+      for (const [node] of out) {
+        const images = Array.from({ length: batch }, () => ({ filename: 'fake_' + String(++number).padStart(5, '0') + '_.png', subfolder: '', type: 'temp' }));
+        sendJson(client, 'executed', { node, display_node: node, output: { images }, prompt_id: id });
+      }
+      sendJson(client, 'execution_success', { prompt_id: id });
+    }
+    sendJson(client, 'executing', { node: null, prompt_id: id });
+    running = null;
+  }
+}
 
 if (opt('die', false)) {
   setTimeout(() => process.exit(3), delay);
@@ -20,15 +109,43 @@ if (opt('die', false)) {
     req.on('data', (c) => parts.push(c));
     req.on('end', () => {
       const body = Buffer.concat(parts).toString('utf8');
-      if (log) fs.appendFileSync(log, req.method + ' ' + req.url + (body ? ' ' + body : '') + '\n');
-      const send = (status, json) => {
-        res.writeHead(status, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify(json));
+      if (log) fs.appendFileSync(log, req.method + ' ' + req.url + (body && req.url !== '/prompt' ? ' ' + body : '') + '\n');
+      const send = (status, json, type = 'application/json') => {
+        res.writeHead(status, { 'Content-Type': type });
+        res.end(Buffer.isBuffer(json) ? json : JSON.stringify(json));
       };
-      if (req.method === 'GET' && req.url === '/system_stats') send(200, { system: { comfyui_version: '0.44.0-fake', os: 'nt' }, devices: [] });
-      else if (req.method === 'POST' && req.url === '/free') send(200, {});
+      const url = new URL(req.url, 'http://x');
+      if (req.method === 'GET' && url.pathname === '/system_stats') send(200, { system: { comfyui_version: '0.44.0-fake', os: 'nt' }, devices: [] });
+      else if (req.method === 'GET' && url.pathname === '/object_info') send(200, INFO);
+      else if (req.method === 'POST' && url.pathname === '/prompt') {
+        const asked = JSON.parse(body);
+        if (log) fs.appendFileSync(log, 'GRAPH ' + JSON.stringify(asked.prompt) + ' EXTRA ' + JSON.stringify(asked.extra_data) + '\n');
+        const id = crypto.randomUUID();
+        prompts.push({ id, client: asked.client_id, graph: asked.prompt });
+        send(200, { prompt_id: id, number: prompts.length, node_errors: {} });
+        setImmediate(runAll);
+      } else if (req.method === 'GET' && url.pathname === '/view') {
+        const n = Number((/(\d+)/.exec(url.searchParams.get('filename')) || [0, 0])[1]);
+        send(200, picture([n * 40 % 256, 120, 60]), 'image/png');
+      } else if (req.method === 'POST' && url.pathname === '/interrupt') { interrupted = true; send(200, {}); }
+      else if (req.method === 'POST' && url.pathname === '/queue') {
+        const del = (JSON.parse(body || '{}').delete) || [];
+        for (const id of del) { const i = prompts.findIndex((p) => p.id === id); if (i >= 0) prompts.splice(i, 1); }
+        send(200, {});
+      } else if (req.method === 'POST' && url.pathname === '/free') send(200, {});
       else send(404, { error: 'not in the stand-in: ' + req.url });
     });
+  });
+  server.on('upgrade', (req, socket) => {
+    const url = new URL(req.url, 'http://x');
+    if (url.pathname !== '/ws') return socket.destroy();
+    const accept = crypto.createHash('sha1').update(req.headers['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
+    socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + accept + '\r\n\r\n');
+    const client = url.searchParams.get('clientId');
+    sockets.set(client, socket);
+    socket.on('error', () => {});
+    socket.on('close', () => { if (sockets.get(client) === socket) sockets.delete(client); });
+    sendJson(client, 'status', { status: { exec_info: { queue_remaining: 0 } }, sid: client });
   });
   setTimeout(() => server.listen(port, '127.0.0.1'), delay);
 }
