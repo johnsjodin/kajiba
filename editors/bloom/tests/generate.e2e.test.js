@@ -722,7 +722,9 @@ test('Load workflow makes a ComfyUI workflow one of Bloom\'s: the guess shown, w
   await page.waitForFunction(() => !document.getElementById('gen-load').open);
   assert.equal(await page.inputValue('#gen-workflow'), 'Mine: Krea');
   assert.equal(await page.isHidden('#gen-steps'), true, 'Steps is not shown');
-  assert.equal(await page.isVisible('#gen-files-missing'), true, 'the encoder that is not there is marked');
+  // Marked when ComfyUI's lists for the new workflow have come, which on GitHub's slower machine is after the box closed.
+  await page.waitForFunction(() => document.getElementById('gen-files-missing').checkVisibility(), null, { timeout: 15000 })
+    .catch(() => assert.fail('the encoder that is not there is marked'));
   const saved = JSON.parse(fs.readFileSync(path.join(userData, 'workflows', 'Mine- Krea.json'), 'utf8'));
   assert.deepEqual([saved.name, saved.family, saved.source.loaded, saved.controls.steps], ['Mine: Krea', 'krea2', 'my krea.json', undefined]);
 
