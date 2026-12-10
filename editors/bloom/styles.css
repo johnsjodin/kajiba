@@ -90,7 +90,7 @@ main { flex: 1; display: flex; gap: 1px; min-height: 0; background: var(--seam);
 .tool-panel button[aria-pressed="true"]::after { color: var(--accent-text); }
 /* One width for both sets of settings, so the Colour after them stays put (M5):
    the brush's, the wider, is 414 px in Inter (measured 2026-11-23). */
-.tool-options { display: inline-flex; align-items: center; gap: 6px; min-width: 420px; }
+.tool-options { display: inline-flex; align-items: center; gap: 6px; min-width: 440px; } /* the brush's three boxes with their arrows (438) */
 .tool-options[hidden] { display: none; }
 
 #view-wrap {
