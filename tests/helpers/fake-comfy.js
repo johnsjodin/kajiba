@@ -2,7 +2,7 @@
 // routes Kajiba uses as ComfyUI 0.44 does: /system_stats, /object_info, /prompt (and runs it: progress, a preview picture,
 // the pictures, done, all on the websocket to the client that asked), /view, /upload/image, /interrupt, /queue, /free, /internal/folder_paths
 // (the LoRA folder is --loras, if given) and /embeddings (lazyneg and lazypos).
-// Started as a program: node fake-comfy.js --port 8189 [--delay ms] [--die] [--log file] [--step ms] [--error] [--loras dir]
+// Started as a program: node fake-comfy.js --port 8189 [--delay ms] [--die] [--log file] [--step ms] [--error] [--loras dir] [--models dir]
 // [--refuse] [--nopicture] [--late] [--early]. With --log it writes one line per request, so a test can see what Kajiba asked. --error makes every
 // prompt fail. --refuse answers a prompt as ComfyUI does when a value in a picture node's branch is not in its list: node_errors for
 // that node, and the rest run (2026-12-09, ComfyUI's Krea 2 template with a LoRA that was not there). --nopicture runs and gives none.
@@ -20,7 +20,7 @@ const opt = (name, fallback) => {
   return i < 0 ? fallback : args[i + 1] === undefined || args[i + 1].startsWith('--') ? true : args[i + 1];
 };
 const port = Number(opt('port', 8189)), delay = Number(opt('delay', 0)), log = opt('log', null), step = Number(opt('step', 20));
-const failing = !!opt('error', false), loraDir = opt('loras', null), refuse = !!opt('refuse', false), noPicture = !!opt('nopicture', false);
+const failing = !!opt('error', false), loraDir = opt('loras', null), modelDir = opt('models', null),refuse = !!opt('refuse', false), noPicture = !!opt('nopicture', false);
 // --late: an interrupt comes too late, and the run ends as if none came (Cancel at the last step). --early: the prompt runs before
 // the answer to POST /prompt goes out, as a prompt ComfyUI has all of cached can (codecheck 2026-12-09).
 const late = !!opt('late', false), early = !!opt('early', false);
@@ -145,7 +145,7 @@ if (diesNow) {
       const url = new URL(req.url, 'http://x');
       if (req.method === 'GET' && url.pathname === '/system_stats') send(200, { system: { comfyui_version: '0.44.0-fake', os: 'nt' }, devices: [] });
       else if (req.method === 'GET' && url.pathname === '/object_info') send(200, INFO);
-      else if (req.method === 'GET' && url.pathname === '/internal/folder_paths') send(200, { loras: loraDir ? [loraDir] : [], checkpoints: [] });
+      else if (req.method === 'GET' && url.pathname === '/internal/folder_paths') send(200, { loras: loraDir ? [loraDir] : [], checkpoints: [], diffusion_models: modelDir ? [modelDir] : [] });
       else if (req.method === 'GET' && url.pathname === '/embeddings') send(200, ['lazyneg', 'lazypos']);
       else if (req.method === 'POST' && url.pathname === '/prompt') {
         const asked = JSON.parse(body);

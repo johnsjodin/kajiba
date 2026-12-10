@@ -14,6 +14,19 @@ const form = (more = {}) => ({
   count: more.count === undefined ? '3' : more.count,
 });
 
+// John 2026-12-10: Krea 2's workflow lists Krea 2's models.
+test('the Model box lists the workflow\'s family\'s models, then those of no known family; another family\'s only when chosen', () => {
+  const names = ['krea.safetensors', 'wai.safetensors', 'klein-9b.gguf', 'jank.safetensors'];
+  const families = { 'krea.safetensors': 'krea2', 'wai.safetensors': 'illustrious', 'klein-9b.gguf': null, 'jank.safetensors': 'krea2' };
+  assert.deepEqual(Form.modelGroups(names, families, 'krea2', 'krea.safetensors'),
+    [{ label: null, names: ['krea.safetensors', 'jank.safetensors'] }, { label: 'Family not known', names: ['klein-9b.gguf'] }]);
+  assert.deepEqual(Form.modelGroups(names, families, 'krea2', 'wai.safetensors').at(-1), { label: 'Other family', names: ['wai.safetensors'] }, 'the chosen one stays');
+  assert.deepEqual(Form.modelGroups(names, families, 'klein', 'klein-9b.gguf'), [{ label: null, names: ['klein-9b.gguf'] }], 'klein keeps its model with no info');
+  assert.deepEqual(Form.modelGroups(names, families, null, ''), [{ label: null, names }], 'a workflow of no family lists all');
+  assert.deepEqual(Form.modelGroups(['wai.safetensors'], families, 'krea2', ''), [{ label: null, names: ['wai.safetensors'] }], 'nothing of its own: all');
+  assert.deepEqual(Form.modelGroups(names, undefined, 'krea2', ''), [{ label: null, names }], 'no families known yet: all, as before');
+});
+
 test('the LoRA list shows the family\'s and the unknown ones, all with Show all, others last; a search finds words too', () => {
   const e = (stem, fits, activation = '') => ({ stem, fits, activation, title: '' });
   const entries = [e('b-krea', true), e('A-krea', true, 'warmlight'), e('xl-one', false, 'warmlight'), e('unknown', true)];

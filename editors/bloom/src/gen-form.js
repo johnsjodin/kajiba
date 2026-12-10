@@ -174,6 +174,22 @@
     return mine.concat(others);
   }
 
+  // The groups the Model box lists (John, 2026-12-10: Krea 2's workflow lists Krea 2's models): the workflow's family's models first,
+  // then those whose family is not known, which are never hidden (a model without an info file, as Flux.2 Klein's 9B may be, would
+  // leave its own workflow without a model). Another family's are left out, but the one chosen keeps a group of its own; with
+  // nothing else left, or a workflow of no known family, all are listed. families: { <file>: family or null } (main/library.js
+  // modelFamilies). Returns [{ label, names }], label null for the group without a heading.
+  function modelGroups(names, families, family, value) {
+    const all = names || [];
+    const of = (n) => (families && families[n]) || null;
+    const mine = all.filter((n) => of(n) === family), unknown = all.filter((n) => !of(n));
+    if (!family || (!mine.length && !unknown.length)) return [{ label: null, names: all }];
+    // The heading is for telling them from the family's; with none of the family's, they are the list.
+    const groups = [{ label: null, names: mine }, { label: mine.length ? 'Family not known' : null, names: unknown }];
+    if (all.includes(value) && of(value) && of(value) !== family) groups.push({ label: 'Other family', names: [value] });
+    return groups.filter((g) => g.names.length);
+  }
+
   // The chosen styles' names after Edit styles renamed `from` to `to` (null: deleted), in their order, without a name twice.
   function stylesRenamed(names, from, to) {
     return (names || []).map((n) => (n === from ? to : n)).filter((n, i, all) => n !== null && all.indexOf(n) === i);
@@ -231,7 +247,7 @@
     });
   }
 
-  const api = { loadRows, foreignLine, loraSorted, loraShown, stylesRenamed, styleGroups, NUMBERS, RATIOS, number, sizeFor, sideOf, ratioOf, negativeUsed, stem, fileName, blocked, hint, fileRows, IN_CHECKPOINT, gone, request, progress, clock, heardStep, timeLeft, timeLine, resultLine, groups };
+  const api = { loadRows, foreignLine, loraSorted, loraShown, modelGroups,stylesRenamed, styleGroups, NUMBERS, RATIOS, number, sizeFor, sideOf, ratioOf, negativeUsed, stem, fileName, blocked, hint, fileRows, IN_CHECKPOINT, gone, request, progress, clock, heardStep, timeLeft, timeLine, resultLine, groups };
   root.BloomGenForm = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

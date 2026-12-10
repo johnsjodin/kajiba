@@ -20,7 +20,7 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   `tests/helpers/fake-comfy.js`; en testapp startar ingen ComfyUI (`KAJIBA_COMFY=off`). `library.js`: Blooms egna styles och
   wildcards i inställningsmappens `bloom/`, kopierade en gång ur Forge (`forgeRoot`, förval `C:\AI\ForgeNeo`) när Bloom först startar
   ComfyUI; en LoRA:s info (triggerord, föredragen vikt, familj) läses ur Forges `.json` bredvid LoRA:n, i de mappar ComfyUI säger
-  (`/internal/folder_paths`). `families.js`: vilka LoRAs som hör till en workflow, Johns LoRA Info-familjer. En testapp importerar
+  (`/internal/folder_paths`), och en modells familj likadant (`modelFamilies`; Model listar workflowens familj, `Form.modelGroups`). `families.js`: vilka LoRAs som hör till en workflow, Johns LoRA Info-familjer. En testapp importerar
   inget ur Johns Forge (`KAJIBA_FORGE=off`; `launch({ forge })` ger en mapp). **Load workflow:** `convert.js` gör en
   workflowfil till API-formatet (Comfys eget format genom Comfys egen sida i ett dolt fönster med egen session), `guess.js` gissar
   reglagen; sidan får fälten som text och svarar med index, aldrig en graf. `Workflow.missing` säger vad ComfyUI saknar, och runnern

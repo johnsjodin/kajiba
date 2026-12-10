@@ -100,16 +100,26 @@
   // --- The workflows and their files ----------------------------------------------------------------------------------------
 
   // A list's options: the names, shown without folder and extension; a value ComfyUI has not got is there too, marked.
-  function fillSelect(select, names, value, gone) {
+  // groups: [{ label, names }] (Form.modelGroups), the names in groups with headings; without, all of `names` as they come.
+  function fillSelect(select, names, value, gone, groups) {
     select.textContent = '';
     const all = names && names.length ? names.slice() : [];
-    if (value && !all.includes(value)) all.unshift(value);
-    if (select.dataset.builtin) select.append(new Option(Form.IN_CHECKPOINT, '')); // the checkpoint's own VAE (L12), first
-    for (const name of all) {
+    const option = (name) => {
       const o = document.createElement('option');
       o.value = name;
       o.textContent = Form.fileName(name, gone && name === value && names && !names.includes(value));
-      select.append(o);
+      return o;
+    };
+    if (select.dataset.builtin) select.append(new Option(Form.IN_CHECKPOINT, '')); // the checkpoint's own VAE (L12), first
+    if (value && !all.includes(value)) select.append(option(value)); // one ComfyUI has not got, first
+    for (const g of groups || [{ label: null, names: all }]) {
+      let to = select;
+      if (g.label) {
+        to = document.createElement('optgroup');
+        to.label = g.label;
+        select.append(to);
+      }
+      for (const name of g.names) to.append(option(name));
     }
     select.value = value || '';
   }
@@ -494,7 +504,10 @@
     if (!current || current.name !== name) return;
     fillSelect($('gen-sampler'), lists.sampler, $('gen-sampler').value);
     fillSelect($('gen-scheduler'), lists.scheduler, $('gen-scheduler').value);
-    for (const select of fileSelects()) fillSelect(select, lists[select.dataset.key], select.value, true);
+    for (const select of fileSelects()) {
+      const key = select.dataset.key;
+      fillSelect(select, lists[key], select.value, true, key === 'model' ? Form.modelGroups(lists.model, lists.modelFamilies, current.family, select.value) : null);
+    }
     for (const li of $('gen-loras').children) renderLoraName(li.querySelector('.gen-lora-name'));
     renderMissing();
     // Generate pressed while ComfyUI started runs now, with its lists in the boxes; a missing file stops it, and is said.

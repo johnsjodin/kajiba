@@ -90,7 +90,10 @@ function create(options) {
         Comfy.request(port, 'GET', '/internal/folder_paths').catch(() => ({})),
         Comfy.request(port, 'GET', '/embeddings').catch(() => []),
       ]);
-      folders = { loras: Array.isArray(paths.loras) ? paths.loras.map(String) : [], embeddings: Array.isArray(embeddings) ? embeddings.map(String) : [] };
+      const dirs = (key) => (Array.isArray(paths[key]) ? paths[key].map(String) : []);
+      // A workflow's model is a checkpoint or a diffusion model (unet, and the GGUF loader's own folder names).
+      const models = Object.keys(paths).filter((key) => /^(checkpoints|diffusion_models|unet)/.test(key)).flatMap(dirs);
+      folders = { loras: dirs('loras'), models, embeddings: Array.isArray(embeddings) ? embeddings.map(String) : [] };
     }
     return folders;
   }
@@ -347,7 +350,10 @@ function create(options) {
     // fresh false the last answer is read: PNG Info asks for every workflow's lists at once.
     if (fresh) forget();
     const info = await objectInfo(), workflow = options.workflow(name);
-    return { ...listsFor(info, workflow), missingNodes: missingNodes(info, workflow) };
+    const got = listsFor(info, workflow);
+    // Each model's family, so that the page lists the workflow's family's models (John, 2026-12-10).
+    const modelFamilies = got.model ? Library.modelFamilies((await comfyFolders()).models, got.model) : {};
+    return { ...got, modelFamilies, missingNodes: missingNodes(info, workflow) };
   }
 
   return { run, cancel, cancelAll, forget, close, loras, loraPicture, info: objectInfo, lists, saved };
