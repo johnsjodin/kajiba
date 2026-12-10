@@ -112,3 +112,82 @@ test('a chain of 20,000 nodes is walked in well under a second and overflows no 
   assert.equal(typeof Derive.why(w), 'object');
   assert.ok(Date.now() - t < 1000, (Date.now() - t) + ' ms');
 });
+
+// Hires fix (etapp 3a): a second pass after the sampler, at the size the page works out.
+const HR = { prompt: 'a fox', seed: 7, hr_width: 2048, hr_height: 1536, hr_denoise: 0.35, hr_steps: 12, hr_cfg: 2, hr_sampler: 'euler', hr_scheduler: 'simple' };
+const decodeOf = (g) => Object.entries(g).find(([id, n]) => n.class_type === 'VAEDecode' && !id.startsWith('kajiba_'));
+
+test('Hires fix in every workflow that comes with Kajiba: the decode takes a second pass at the hires size, and the workflow is not changed', () => {
+  for (const w of all) {
+    const before = JSON.stringify(w);
+    for (const upscaler of ['latent', 'model']) {
+      const d = Derive.hires(w, { upscaler });
+      const g = Workflow.build(d, { values: { ...HR, hr_upscaler: upscaler === 'latent' ? 'bislerp' : '4x-UltraSharp.pth' } });
+      const [, decode] = decodeOf(g);
+      assert.equal(decode.inputs.samples[0], 'kajiba_hr_sampler', w.name);
+      const first = String(samplerOf(w)), two = g.kajiba_hr_sampler;
+      assert.equal(two.class_type, g[first].class_type);
+      assert.deepEqual([g.kajiba_hr_width.inputs.value, g.kajiba_hr_height.inputs.value], [2048, 1536]);
+      if (upscaler === 'latent') {
+        assert.deepEqual(g.kajiba_hr_upscale.inputs, { samples: [first, 0], upscale_method: 'bislerp', width: ['kajiba_hr_width', 0], height: ['kajiba_hr_height', 0], crop: 'disabled' }, w.name);
+        assert.deepEqual(two.inputs.latent_image, ['kajiba_hr_upscale', 0]);
+      } else {
+        // Decoded and encoded with the workflow's own VAE, upscaled by the model and scaled to the size.
+        assert.deepEqual(g.kajiba_hr_decode.inputs, { samples: [first, 0], vae: decode.inputs.vae }, w.name);
+        assert.equal(g.kajiba_hr_model.inputs.model_name, '4x-UltraSharp.pth');
+        assert.deepEqual(g.kajiba_hr_scale.inputs, { image: ['kajiba_hr_upscale', 0], upscale_method: 'lanczos', width: ['kajiba_hr_width', 0], height: ['kajiba_hr_height', 0], crop: 'disabled' });
+        assert.deepEqual(g.kajiba_hr_encode.inputs, { pixels: ['kajiba_hr_scale', 0], vae: decode.inputs.vae });
+        assert.deepEqual(two.inputs.latent_image, ['kajiba_hr_encode', 0]);
+      }
+      if (two.class_type === 'KSampler') {
+        assert.deepEqual([two.inputs.seed, two.inputs.denoise, two.inputs.steps, two.inputs.cfg, two.inputs.sampler_name, two.inputs.scheduler], [7, 0.35, 12, 2, 'euler', 'simple'], w.name + ': the second pass\'s own, with the first\'s seed');
+        assert.deepEqual([g[first].inputs.seed, g[first].inputs.denoise], [7, 1], w.name + ': the first pass as it was');
+        assert.equal(g[first].inputs.steps, w.graph[first].inputs.steps);
+      }
+    }
+    assert.equal(JSON.stringify(w), before, w.name + ' is as it was');
+  }
+});
+
+test('Hires fix in klein: its schedule again at the hires size with its own steps, a denoise of its low sigmas, and its own CFG and sampler', () => {
+  const w = byName('Flux.2 Klein');
+  const values = { ...HR, hr_upscaler: 'bilinear' };
+  delete values.hr_scheduler; // klein's schedule has none
+  const g = Workflow.build(Derive.hires(w, { upscaler: 'latent' }), { values });
+  const first = g[String(samplerOf(w))];
+  assert.deepEqual(g.kajiba_hr_schedule.inputs, { steps: 12, width: ['kajiba_hr_width', 0], height: ['kajiba_hr_height', 0] });
+  assert.equal(g.kajiba_hr_schedule.class_type, 'Flux2Scheduler');
+  assert.deepEqual(g.kajiba_hr_denoise.inputs, { sigmas: ['kajiba_hr_schedule', 0], denoise: 0.35 });
+  assert.deepEqual(g.kajiba_hr_sampler.inputs.sigmas, ['kajiba_hr_denoise', 1]);
+  assert.deepEqual([g.kajiba_hr_guider.inputs.cfg, g.kajiba_hr_choice.inputs.sampler_name], [2, 'euler']);
+  assert.deepEqual([g.kajiba_hr_sampler.inputs.guider, g.kajiba_hr_sampler.inputs.sampler], [['kajiba_hr_guider', 0], ['kajiba_hr_choice', 0]]);
+  assert.deepEqual(g.kajiba_hr_sampler.inputs.noise, first.inputs.noise, 'the same noise, so the same seed');
+  assert.equal(g[first.inputs.guider[0]].inputs.cfg, w.graph[first.inputs.guider[0]].inputs.cfg, 'the first pass\'s CFG as it was');
+});
+
+test('Hires fix: the LoRAs reach both passes, and a prompt of its own is a copy that only the second pass takes', () => {
+  const w = byName('SDXL');
+  const g = Workflow.build(Derive.hires(w, { upscaler: 'latent', prompt: true, negative: true }), {
+    values: { ...HR, hr_upscaler: 'bilinear', hr_prompt: 'a fox, sharp fur', hr_negative: 'blurry' }, loras: [{ name: 'a.safetensors', weight: 0.8 }],
+  });
+  const first = g[String(samplerOf(w))], two = g.kajiba_hr_sampler;
+  assert.deepEqual([first.inputs.model, two.inputs.model], [['kajiba_lora_1', 0], ['kajiba_lora_1', 0]]);
+  assert.equal(g[first.inputs.positive[0]].inputs.text, 'a fox');
+  assert.deepEqual([two.inputs.positive, two.inputs.negative], [['kajiba_hr_prompt', 0], ['kajiba_hr_negative', 0]]);
+  assert.deepEqual([g.kajiba_hr_prompt.inputs.text, g.kajiba_hr_negative.inputs.text], ['a fox, sharp fur', 'blurry']);
+  assert.deepEqual(g.kajiba_hr_prompt.inputs.clip, ['kajiba_lora_1', 1], 'the copy\'s text encoder has the LoRAs too');
+  // Qwen-Image 2.1 has the prompt and its negative in one node: one copy for both.
+  const q = Workflow.build(Derive.hires(byName('Qwen-Image 2.1'), { upscaler: 'latent', prompt: true, negative: true }), { values: { ...HR, hr_upscaler: 'bilinear', hr_prompt: 'p', hr_negative: 'n' } });
+  assert.deepEqual([q.kajiba_hr_prompt.inputs.prompt, q.kajiba_hr_prompt.inputs.negative_prompt, q.kajiba_hr_negative], ['p', 'n', undefined]);
+  assert.deepEqual([q.kajiba_hr_sampler.inputs.positive, q.kajiba_hr_sampler.inputs.negative], [['kajiba_hr_prompt', 0], ['kajiba_hr_prompt', 1]], 'each from its own output, as in the first pass');
+});
+
+test('Hires fix refuses an upscaler it does not know, and the hires values have their bounds', () => {
+  const w = byName('SDXL');
+  assert.throws(() => Derive.hires(w, { upscaler: 'magic' }), /latent method or a model/);
+  const d = Derive.hires(w, { upscaler: 'latent' });
+  assert.throws(() => Workflow.build(d, { values: { hr_steps: 0 } }), /Hires Steps must be a whole number from 1/);
+  assert.throws(() => Workflow.build(d, { values: { hr_denoise: 1.5 } }), /Hires Denoise must be a number from 0 to 1/);
+  assert.throws(() => Workflow.build(d, { values: { hr_width: 9000 } }), /The hires width must be a whole number from 16 to 8192/);
+  assert.throws(() => Workflow.build(d, { values: { hr_upscaler: 'x' } }, { hr_upscaler: ['bilinear'] }), /ComfyUI has no hr_upscaler called x/);
+});

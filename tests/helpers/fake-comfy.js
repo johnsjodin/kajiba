@@ -41,6 +41,11 @@ const INFO = {
   LoadImage: { input: { required: { image: combo(['example.png']) } } }, LoadImageMask: { input: { required: { image: combo(['example.png']), channel: combo(['alpha', 'red', 'green', 'blue']) } } },
   VAEEncode: { input: { required: {} } }, RepeatLatentBatch: { input: { required: {} } }, SetLatentNoiseMask: { input: { required: {} } },
   SplitSigmasDenoise: { input: { required: {} } }, DifferentialDiffusion: { input: { required: {} } },
+  // What Hires fix adds (main/derive.js hires): the latent upscale's methods, and the upscale models in their folder.
+  PrimitiveInt: { input: { required: {} } }, ImageUpscaleWithModel: { input: { required: {} } },
+  LatentUpscale: { input: { required: { upscale_method: combo(['nearest-exact', 'bilinear', 'area', 'bicubic', 'bislerp']), crop: combo(['disabled', 'center']) } } },
+  ImageScale: { input: { required: { upscale_method: combo(['nearest-exact', 'bilinear', 'area', 'bicubic', 'lanczos']), crop: combo(['disabled', 'center']) } } },
+  UpscaleModelLoader: { input: { required: { model_name: combo(['4x_NMKD-Superscale-SP_178000_G.pth', 'OmniSR_X2_DIV2K.safetensors']) } } },
   // A node from a pack, as ComfyUI says it (python_module: the folder it was loaded from), which writes a file of its own.
   'Text Save': { input: { required: {} }, output_node: true, python_module: 'custom_nodes.was-node-suite-comfyui' },
 };

@@ -22,7 +22,7 @@ function listsFor(info, workflow) {
   const at = (f) => options(workflow.graph[f.node].class_type, f.input);
   const lists = {};
   for (const [key, f] of Object.entries(workflow.controls)) {
-    const kind = Workflow.KEYS[key];
+    const kind = Workflow.kindOf(key);
     if (kind === 'choice') lists[key] = at(f);
     if (kind === 'choices') lists.text_encoders = f.length ? at(f[0]) : [];
   }
@@ -32,6 +32,12 @@ function listsFor(info, workflow) {
 
 // The node types the workflow needs that ComfyUI has not got (a node pack that is not installed).
 const missingNodes = (info, workflow) => Workflow.nodeTypes(workflow).filter((t) => !info[t]);
+
+// Hires fix as a page asks for it: { upscaler: 'latent' or 'model', prompt, negative (whether the second pass has its own) }.
+function hiresOf(h) {
+  if (!h || typeof h !== 'object') throw new Error('Hires fix must say its upscaler');
+  return { upscaler: h.upscaler, prompt: h.prompt === true, negative: h.negative === true };
+}
 
 // The seeds of a run of `count` with `batch` pictures each: the first is `seed` (a new one for -1), each run going on by batch.
 function seedsFor(seed, count, batch, random) {
@@ -263,7 +269,7 @@ function create(options) {
   function jobWorkflow(request, id) {
     const workflow = options.workflow(String(request && request.workflow));
     const kind = request.kind === undefined ? 'generate' : request.kind;
-    if (kind === 'generate') return { workflow, uploads: [] };
+    if (kind === 'generate') return { workflow: request.hires ? Derive.hires(workflow, hiresOf(request.hires)) : workflow, uploads: [] };
     if (kind !== 'refine' && kind !== 'inpaint') throw new Error('Bloom does not know the kind ' + String(kind));
     if (workflow.kind !== 'generate') throw new Error('Refine is made from a workflow that generates; ' + workflow.name + ' is ' + workflow.kind);
     const images = request.images || {};

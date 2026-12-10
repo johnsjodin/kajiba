@@ -308,6 +308,24 @@ test('Refine and Inpaint upload the picture and the mask to ComfyUI\'s temp fold
   assert.match(Png.texts(fs.readFileSync(events.find((e) => e.type === 'result').file)).parameters, /, Denoising strength: 1, Mask blur: 12, /);
 });
 
+test('Generate with Hires fix sends a second pass whose upscale model ComfyUI has, and refuses one it has not got before anything is sent', async (t) => {
+  const { events, runner, until, asked } = await setUp(t);
+  const values = { prompt: 'a fox', seed: 3, steps: 2, hr_upscaler: '4x_NMKD-Superscale-SP_178000_G.pth', hr_width: 64, hr_height: 48, hr_denoise: 0.4, hr_steps: 3 };
+  runner.run({ workflow: KREA.name, hires: { upscaler: 'model' }, values });
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  assert.equal(events.find((e) => e.type === 'error'), undefined);
+  const graph = JSON.parse(/GRAPH (.*) EXTRA/.exec(asked())[1]);
+  assert.equal(graph.kajiba_hr_model.inputs.model_name, '4x_NMKD-Superscale-SP_178000_G.pth');
+  assert.deepEqual([graph.kajiba_hr_sampler.inputs.denoise, graph.kajiba_hr_sampler.inputs.steps, graph.kajiba_hr_sampler.inputs.seed], [0.4, 3, 3]);
+
+  events.length = 0;
+  runner.run({ workflow: KREA.name, hires: { upscaler: 'model' }, values: { ...values, hr_upscaler: '4x-UltraSharp.pth' } });
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  assert.match(events.find((e) => e.type === 'error').message, /ComfyUI has no hr_upscaler called 4x-UltraSharp\.pth/);
+  assert.equal(asked().split('\n').filter((l) => l.startsWith('GRAPH ')).length, 1, 'the second job sent nothing');
+  assert.throws(() => runner.run({ workflow: KREA.name, hires: { upscaler: 'magic' }, values }), /latent method or a model/);
+});
+
 test('a picture that is not a PNG, a mask that is missing, or a kind Bloom does not know is refused before anything is sent', async (t) => {
   const { runner, asked } = await setUp(t);
   const run = (request) => () => runner.run({ workflow: KREA.name, values: { prompt: 'x' }, ...request });

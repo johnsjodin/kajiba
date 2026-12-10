@@ -117,4 +117,100 @@ function derive(workflow, kind, files, soft = 0) {
   return { ...workflow, kind, graph, controls };
 }
 
-module.exports = { derive, why, find, temp, SAMPLERS };
+// Hires fix (docs/bloom-generate.md, etapp 3a): a second pass after the sampler, at a larger size, as Forge's. The first latent is
+// made larger by ComfyUI's LatentUpscale (`upscaler` 'latent'), or decoded, made larger by an upscale model (ESRGAN) and scaled to
+// the size (`upscaler` 'model'), and encoded again. The second pass is a copy of the sampler (for SamplerCustomAdvanced also its
+// schedule, guider and sampler choice) with its own steps, CFG, sampler, scheduler and denoise, and the workflow's decode takes it.
+// Its controls: hr_upscaler (the method or the model), hr_width and hr_height (the size it ends at, which the page works out),
+// hr_denoise, hr_steps, hr_cfg, hr_sampler, hr_scheduler, and with `prompt` or `negative` hr_prompt and hr_negative (otherwise the
+// second pass takes the first's). The seed follows the first pass's (controls.seed names both). The workflow given is never changed.
+const UPSCALERS = ['latent', 'model'];
+function hires(workflow, { upscaler, prompt = false, negative = false } = {}) {
+  if (!UPSCALERS.includes(upscaler)) throw new Error('Hires fix\'s upscaler is a latent method or a model, not ' + String(upscaler));
+  const { sampler, decode } = find(workflow);
+  const graph = JSON.parse(JSON.stringify(workflow.graph));
+  const controls = JSON.parse(JSON.stringify(workflow.controls));
+  const s = graph[sampler], how = SAMPLERS[s.class_type];
+  const first = graph[decode].inputs.samples.slice(), vae = graph[decode].inputs.vae.slice();
+  if (String(first[0]) !== String(sampler)) throw new Error(workflow.name + ' decodes something else than its sampler\'s latent: Bloom cannot put Hires fix after it');
+  const copy = (id, as) => { graph[as] = JSON.parse(JSON.stringify(graph[id])); return graph[as]; };
+  const at = (node, input) => ({ node, input });
+
+  // The size it ends at: one number each, which the upscale and (for klein) the schedule both take.
+  graph.kajiba_hr_width = { class_type: 'PrimitiveInt', inputs: { value: 2048 }, _meta: { title: 'Hires width (Bloom)' } };
+  graph.kajiba_hr_height = { class_type: 'PrimitiveInt', inputs: { value: 2048 }, _meta: { title: 'Hires height (Bloom)' } };
+  const size = { width: ['kajiba_hr_width', 0], height: ['kajiba_hr_height', 0] };
+  controls.hr_width = at('kajiba_hr_width', 'value');
+  controls.hr_height = at('kajiba_hr_height', 'value');
+
+  let latent;
+  if (upscaler === 'latent') {
+    graph.kajiba_hr_upscale = { class_type: 'LatentUpscale', inputs: { samples: first, upscale_method: 'bilinear', ...size, crop: 'disabled' } };
+    controls.hr_upscaler = at('kajiba_hr_upscale', 'upscale_method');
+    latent = ['kajiba_hr_upscale', 0];
+  } else {
+    graph.kajiba_hr_decode = { class_type: 'VAEDecode', inputs: { samples: first, vae } };
+    graph.kajiba_hr_model = { class_type: 'UpscaleModelLoader', inputs: { model_name: '' } };
+    graph.kajiba_hr_upscale = { class_type: 'ImageUpscaleWithModel', inputs: { upscale_model: ['kajiba_hr_model', 0], image: ['kajiba_hr_decode', 0] } };
+    graph.kajiba_hr_scale = { class_type: 'ImageScale', inputs: { image: ['kajiba_hr_upscale', 0], upscale_method: 'lanczos', ...size, crop: 'disabled' } };
+    graph.kajiba_hr_encode = { class_type: 'VAEEncode', inputs: { pixels: ['kajiba_hr_scale', 0], vae } };
+    controls.hr_upscaler = at('kajiba_hr_model', 'model_name');
+    latent = ['kajiba_hr_encode', 0];
+  }
+
+  // The second pass: the sampler's copy, and what of its own it needs.
+  const two = copy(sampler, 'kajiba_hr_sampler');
+  two.inputs[how.latent] = latent;
+  const both = (key, field) => { // a first-pass value the second pass takes too, such as the seed
+    const had = controls[key];
+    if (had && !Array.isArray(had) && String(had.node) === String(sampler)) controls[key] = [had, at('kajiba_hr_sampler', field || had.input)];
+  };
+  both('seed');
+  if (how.denoise) {
+    controls.hr_denoise = at('kajiba_hr_sampler', how.denoise);
+    for (const [key, input] of [['hr_steps', 'steps'], ['hr_cfg', 'cfg'], ['hr_sampler', 'sampler_name'], ['hr_scheduler', 'scheduler']]) {
+      if (input in two.inputs) controls[key] = at('kajiba_hr_sampler', input);
+    }
+  } else {
+    // The schedule again at the new size and with its own steps, its low sigmas for the denoise.
+    if (!isLink(s.inputs[how.sigmas])) throw new Error(workflow.name + ': Bloom cannot tell its sampler\'s schedule, for Hires fix');
+    const schedule = copy(String(s.inputs[how.sigmas][0]), 'kajiba_hr_schedule');
+    if ('width' in schedule.inputs) Object.assign(schedule.inputs, size);
+    if ('steps' in schedule.inputs) controls.hr_steps = at('kajiba_hr_schedule', 'steps');
+    if ('scheduler' in schedule.inputs) controls.hr_scheduler = at('kajiba_hr_schedule', 'scheduler');
+    graph.kajiba_hr_denoise = { class_type: 'SplitSigmasDenoise', inputs: { sigmas: ['kajiba_hr_schedule', 0], denoise: 0.6 } };
+    two.inputs[how.sigmas] = ['kajiba_hr_denoise', 1];
+    controls.hr_denoise = at('kajiba_hr_denoise', 'denoise');
+    if (how.guider && isLink(two.inputs[how.guider]) && 'cfg' in graph[two.inputs[how.guider][0]].inputs) {
+      copy(String(two.inputs[how.guider][0]), 'kajiba_hr_guider');
+      two.inputs[how.guider] = ['kajiba_hr_guider', 0];
+      controls.hr_cfg = at('kajiba_hr_guider', 'cfg');
+    }
+    if (isLink(two.inputs.sampler) && 'sampler_name' in graph[two.inputs.sampler[0]].inputs) {
+      copy(String(two.inputs.sampler[0]), 'kajiba_hr_choice');
+      two.inputs.sampler = ['kajiba_hr_choice', 0];
+      controls.hr_sampler = at('kajiba_hr_choice', 'sampler_name');
+    }
+  }
+
+  // A prompt (or negative) of its own: a copy of the node the control writes, which the second pass takes in place of it.
+  const holders = [two, graph.kajiba_hr_guider].filter(Boolean);
+  const own = (key, as) => {
+    const from = controls[key];
+    if (!from || Array.isArray(from)) throw new Error(workflow.name + ' has no ' + key + ' for Hires fix to have its own');
+    const id = String(from.node);
+    if (!graph[as]) {
+      copy(id, as);
+      for (const h of holders) for (const [input, v] of Object.entries(h.inputs)) if (isLink(v) && String(v[0]) === id) h.inputs[input] = [as, v[1]];
+    }
+    controls['hr_' + key] = at(as, from.input);
+  };
+  // A prompt and its negative in one node (Qwen-Image 2.1) are one copy.
+  if (prompt) own('prompt', 'kajiba_hr_prompt');
+  if (negative) own('negative', prompt && controls.negative && String(controls.negative.node) === String(controls.prompt.node) ? 'kajiba_hr_prompt' : 'kajiba_hr_negative');
+
+  graph[decode].inputs.samples = ['kajiba_hr_sampler', first[1]];
+  return { ...workflow, graph, controls };
+}
+
+module.exports = { derive, hires, why, find, temp, SAMPLERS };
