@@ -183,6 +183,8 @@ details.sub > summary:hover { color: var(--text); } /* the accent as text on a h
 .upscale-model-row { align-self: stretch; }
 .upscale-model-row label { flex: 1; min-width: 0; }
 .upscale-model-row select { width: 100%; min-width: 0; text-overflow: ellipsis; }
+/* As wide as Cancel as Upscale: the button keeps its width when its word changes (UX review 2026-12-10, M1). */
+#btn-upscale { min-width: 6em; }
 
 .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: flex-end; }
 .panel button { padding: 0 10px; }
@@ -293,7 +295,8 @@ body[data-mode="generate"] #view, body[data-mode="generate"] #drop-hint, body[da
 #gen-settings .row.stack label > .spin, #gen-settings .row.stack label input { flex: none; width: 100%; }
 #gen-hires details.sub { width: 100%; }
 #gen-hires details.sub > .group-body { display: flex; flex-direction: column; gap: 6px; }
-label.gen-hr-text { display: flex; flex-direction: row; align-items: flex-start; gap: 6px; width: 100%; font-size: 13px; line-height: 28px; color: var(--muted); }
+/* The same label column as Upscaler, Sampler and Scheduler above (UX review 2026-12-10, L9). */
+label.gen-hr-text { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: start; width: 100%; font-size: 13px; line-height: 28px; color: var(--muted); }
 label.gen-hr-text textarea { flex: 1; min-width: 0; box-sizing: border-box; resize: none; padding: 4px 8px; background: var(--field); color: var(--text); border: 0;
   border-bottom: 1px solid var(--control-border); font: 14px/20px var(--font); cursor: text; }
 

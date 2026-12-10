@@ -288,6 +288,12 @@ test('Upscale makes every layer the menu\'s size through ComfyUI\'s upscale mode
   assert.equal(await page.isDisabled('#btn-upscale'), true, 'greyed while the boxes hold the picture\'s size');
   assert.match(await page.getAttribute('#btn-upscale', 'title'), /Width and Height are the image's size/);
   await page.selectOption('#upscale-model', 'OmniSR_X2_DIV2K.safetensors');
+  // Smaller is Scale's (UX review 2026-12-10, L5); the hover texts end with the model's whole name, as the box cuts it (L4).
+  await page.fill('#scale-w', '64');
+  await page.waitForFunction(() => document.getElementById('scale-h').value === '48');
+  assert.equal(await page.isDisabled('#btn-upscale'), true);
+  assert.match(await page.getAttribute('#btn-upscale', 'title'), /Smaller than the image: use Scale$/);
+  assert.match(await page.getAttribute('#upscale-model', 'title'), /: OmniSR_X2_DIV2K$/);
   await page.fill('#scale-w', '256');
   await page.waitForFunction(() => document.getElementById('scale-h').value === '192' && !document.getElementById('btn-upscale').disabled);
   await page.click('#btn-upscale');
@@ -324,12 +330,31 @@ test('a change to the image while Upscale runs: nothing is done, and the change 
   await page.waitForFunction(() => document.getElementById('upscale-model').options.length === 2);
   await page.fill('#scale-w', '256');
   await page.waitForFunction(() => !document.getElementById('btn-upscale').disabled);
+  assert.match(await page.getAttribute('#btn-upscale', 'title'), /\. Model: 4x_NMKD-Superscale-SP_178000_G$/);
+  const width = () => page.evaluate(() => document.getElementById('btn-upscale').getBoundingClientRect().width);
+  const before = await width();
   await page.click('#btn-upscale');
   await page.waitForFunction(() => document.getElementById('btn-upscale').textContent === 'Cancel');
+  // UX review 2026-12-10: Cancel as wide as Upscale (M1), the steps in the status line (L6), Refine greyed with the reason (L2).
+  assert.equal(await width(), before);
+  await page.waitForFunction(() => /^Upscaling the image to 256 × 192, step \d+ of \d+$/.test(document.getElementById('status').textContent));
+  assert.equal(await page.isDisabled('#ref-run'), true);
+  assert.match(await page.getAttribute('#ref-run', 'title'), /^Upscale is running: wait for it, or cancel it in the Image menu$/);
   await page.click('#btn-layer-add');
   await page.waitForFunction(() => window.ImageEditor.state.doc.layers.length === 2);
   await page.waitForFunction(() => document.getElementById('btn-upscale').textContent === 'Upscale', null, { timeout: 15000 });
   assert.match(await text(page, 'status'), /The image changed while it was upscaled: nothing was done. Upscale again$/);
+  assert.deepEqual(await page.evaluate(() => [window.ImageEditor.state.doc.width, window.ImageEditor.state.doc.layers.length]), [128, 2]);
+  assert.equal(await page.isDisabled('#ref-run'), false, 'Refine can run again');
+
+  // Escape stops it, from the Image menu where Cancel is (L1), and drops nothing on the way.
+  await page.click('#menu-image summary');
+  await page.click('#btn-upscale');
+  await page.waitForFunction(() => document.getElementById('btn-upscale').textContent === 'Cancel');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.getElementById('btn-upscale').textContent === 'Upscale', null, { timeout: 15000 });
+  assert.equal(await text(page, 'status'), 'Upscale cancelled: the image is as it was');
+  assert.equal(await page.evaluate(() => document.getElementById('menu-image').open), true, 'the menu stays: Escape stopped the run');
   assert.deepEqual(await page.evaluate(() => [window.ImageEditor.state.doc.width, window.ImageEditor.state.doc.layers.length]), [128, 2]);
   assert.deepEqual(errors, []);
 });

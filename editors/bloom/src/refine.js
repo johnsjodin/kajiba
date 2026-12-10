@@ -110,6 +110,8 @@
 
   // Why nothing can run now, or null.
   function blocked() {
+    // Greyed with the reason while Upscale runs, as Upscale is while Refine runs (UX review 2026-12-10, L2).
+    if (window.BloomUpscale && window.BloomUpscale.busy()) return 'Upscale is running: wait for it, or cancel it in the Image menu';
     const own = chosen();
     const why = own ? Gen.blockedWith(own.workflow) : Gen.blocked();
     if (why) return own ? why.replace('There is no workflow to run', 'There is no workflow called ' + own.workflow) : why.replace('There is no workflow to run', 'There is no workflow in Create');
@@ -199,7 +201,6 @@
     const at = now();
     if (!at) return;
     if (Ed.busy()) return say('Finish what is under way in Edit first', true);
-    if (window.BloomUpscale && window.BloomUpscale.busy()) return say('Upscale is running: wait for it, or cancel it in the Image menu', true);
     const why = blocked();
     if (why) return say(why, true);
     const own = chosen();
@@ -453,6 +454,8 @@
 
   // A picture sent from Create brings its prompt (src/generate.js, Send to Edit).
   window.BloomRefine = {
+    // Drawn again when Upscale starts or ends (src/upscale.js), which waits for nothing of Edit's.
+    render,
     takePrompt(text) {
       if (typeof text === 'string') $('ref-prompt').value = text;
     },

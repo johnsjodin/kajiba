@@ -13,7 +13,7 @@
   if (!$('btn-upscale') || !comfy || !ed || !ed.upscale || !ed.refine || !Gen || !Form || !R || !Refine) return;
   const Up = ed.upscale, Ed = ed.refine;
   const STORE = 'bloom-upscale';
-  const TITLE = $('btn-upscale').title;
+  const TITLE = $('btn-upscale').title, MODEL_TITLE = $('upscale-model').title;
   const MAX_SEED = 2 ** 32 - 1;
 
   let model = '';       // the model chosen, kept for the next time (the box has no choices until ComfyUI's lists come)
@@ -68,6 +68,8 @@
     if (!models.includes(model)) return 'ComfyUI has not got ' + Form.stem(model);
     const doc = ed.state.doc;
     if (target.width === doc.width && target.height === doc.height) return 'Width and Height are the image\'s size: set the size it should be';
+    // The model only makes larger: smaller is Scale's, faster and the same (UX review 2026-12-10, L5).
+    if (target.width < doc.width || target.height < doc.height) return 'Smaller than the image: use Scale';
     // Refine's result is shown over the picture at its size: the two never run at once (code review 2026-12-10-code-hires, 2).
     if (Refine.busy()) return 'Refine is running: wait for it, or cancel it';
     if ($('upscale-tiles').checked) return Refine.blocked();
@@ -78,9 +80,13 @@
     button.textContent = job ? 'Cancel' : 'Upscale';
     const why = job ? null : blocked();
     button.disabled = !job && (Ed.busy() || !!why);
-    button.title = job ? 'Stop the upscale: the image stays as it is' : why ? TITLE + '. ' + why : TITLE;
+    // The model's whole name ends it, as the box cuts a long one (UX review 2026-12-10, L4).
+    const using = model ? '. Model: ' + Form.stem(model) : '';
+    button.title = job ? 'Stop the upscale (Escape): the image stays as it is' : why ? TITLE + '. ' + why : TITLE + using;
+    $('upscale-model').title = MODEL_TITLE + (model ? ': ' + Form.stem(model) : '');
     for (const id of ['upscale-model', 'upscale-tiles']) $(id).disabled = !!job;
     $('upscale-overlap').disabled = !!job || !$('upscale-tiles').checked;
+    Refine.render(); // Refine waits while Upscale runs, and says so
   }
   Ed.onChange(render);
 
@@ -114,7 +120,7 @@
     job = { ...target, since: Up.changes(), layers, made: [], at: -1, id: null, count: layers.filter(Boolean).length, done: 0, tiles };
     const at = layers.findIndex(Boolean);
     if (at < 0) return layersMade(); // nothing on any layer: scaled as Scale scales it
-    await send(at, upscaleOf(job, at), 'Upscaling ' + (job.count > 1 ? 'layer 1 of ' + job.count : 'the image'));
+    await send(at, upscaleOf(job, at), 'Upscaling ' + (job.count > 1 ? 'layer 1 of ' + job.count : 'the image') + ' to ' + job.width + ' × ' + job.height);
   }
   const upscaleOf = (mine, at) => ({ kind: 'upscale', images: { image: mine.layers[at] }, values: { hr_upscaler: model, width: mine.width, height: mine.height } });
   $('btn-upscale').addEventListener('click', run);
@@ -123,7 +129,8 @@
     const mine = job;
     mine.at = at;
     mine.id = null;
-    Ed.say(text + ' to ' + mine.width + ' × ' + mine.height);
+    mine.text = text;
+    Ed.say(text);
     render();
     try {
       mine.id = await comfy.run(request);
@@ -174,7 +181,7 @@
     ctx.drawImage(t.picture, p.x, p.y, t.plan.width, t.plan.height, 0, 0, c.width, c.height);
     const made = Refine.request(c.toDataURL('image/png'), c.width, c.height, t.seed);
     if (made.error) return stop(mine, made.error, true);
-    await send(i, made.request, 'Refining tile ' + (i + 1) + ' of ' + t.plan.tiles.length);
+    await send(i, made.request, 'Refining tile ' + (i + 1) + ' of ' + t.plan.tiles.length + ' of the ' + mine.width + ' × ' + mine.height + ' picture');
   }
 
   // A tile made: put in its place, its edges toward the tiles before it fading in over the overlap (Forge's combine_grid).
@@ -216,6 +223,8 @@
     if ((e.kind !== 'layer' && e.kind !== 'refine') || !job || e.id <= lastDone || (job.id !== null && e.id !== job.id)) return;
     if (e.kind === 'refine' && !(job.tiles && job.tiles.plan)) return; // Refine's own
     const mine = job;
+    // Its steps, as Create's and Refine's progress lines say them (UX review 2026-12-10, L6).
+    if (e.type === 'progress' && mine.text && e.max > 0) Ed.say(mine.text + ', step ' + e.value + ' of ' + e.max);
     if (e.type === 'result') mine.got = pictureOf(e.picture);
     if (e.type !== 'done' && e.type !== 'cancelled' && e.type !== 'error') return;
     lastDone = Math.max(lastDone, e.id);
@@ -244,9 +253,18 @@
     mine.done += 1;
     const after = mine.layers.findIndex((c, i) => c && i > mine.at);
     if (after < 0) return layersMade();
-    await send(after, upscaleOf(mine, after), 'Upscaling layer ' + (mine.done + 1) + ' of ' + mine.count);
+    await send(after, upscaleOf(mine, after), 'Upscaling layer ' + (mine.done + 1) + ' of ' + mine.count + ' to ' + mine.width + ' × ' + mine.height);
   });
   comfy.onState(() => ($('menu-image').open ? ask() : render()));
+  // Escape stops a run, as it stops Create's and Refine's, also from the Image menu where Cancel is (UX review 2026-12-10, L1). Heard
+  // first (capture), so that it drops nothing in Edit on the way.
+  window.addEventListener('keydown', (ev) => {
+    if (!job || document.body.dataset.mode === 'generate' || document.querySelector('dialog[open]')) return;
+    if (Keys.action(BLOOM_KEYS, ev) !== 'cancel') return;
+    ev.preventDefault();
+    ev.stopImmediatePropagation();
+    cancel();
+  }, true);
   // While Upscale runs Refine waits (src/refine.js).
   window.BloomUpscale = { busy: () => !!job };
 
