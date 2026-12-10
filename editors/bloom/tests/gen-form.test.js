@@ -197,6 +197,9 @@ test('Hires fix starts as Forge\'s: Latent, Upscale by 2, Denoise 0.6, and the f
   assert.deepEqual([Form.HIRES.hr_on, Form.HIRES.hr_upscaler, Form.HIRES.hr_scale, Form.HIRES.hr_denoise], [false, 'latent:bilinear', 2, 0.6]);
   assert.deepEqual([Form.hiresDefaults('qwen21').hr_steps, Form.hiresDefaults('qwen21').hr_cfg], [32, 2.5]);
   assert.deepEqual([Form.hiresDefaults('nobody').hr_steps, Form.hiresDefaults('nobody').hr_cfg], [0, ''], 'another family: the first pass\'s');
+  // MOSS breaks with a bilinear latent (measured 2026-12-10): nearest-exact, as John chose.
+  assert.deepEqual([Form.hiresDefaults('moss').hr_upscaler, Form.hiresDefaults('moss').hr_steps], ['latent:nearest-exact', 50]);
+  assert.equal(Form.hiresDefaults('klein').hr_upscaler, 'latent:bilinear');
 });
 
 test('Hires fix\'s size is Forge\'s: times Upscale by, or Width to and Height to, one alone keeping the shape, rounded to 16', () => {

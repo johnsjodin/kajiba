@@ -31,14 +31,17 @@
   // pass (his config.json, <preset>_t2i_hr_step and _hr_cfg). An upscaler is 'latent:<LatentUpscale's method>' or 'model:<file>'.
   const HIRES = { hr_on: false, hr_upscaler: 'latent:bilinear', hr_scale: 2, hr_denoise: 0.6, hr_width: 0, hr_height: 0, hr_sampler: '', hr_scheduler: '', hr_prompt: '', hr_negative: '' };
   const HIRES_FAMILY = {
-    krea2: { steps: 8, cfg: 1 }, moss: { steps: 50, cfg: 3 }, anima: { steps: 10, cfg: 1 }, sdxl: { steps: 24, cfg: 4.5 },
+    // MOSS's latent upscaled bilinear came out broken in 3 of 5 seeds, nearest-exact in none (John, 2026-12-10: "Ja, nearest-exact";
+    // the measurement in Kajiba's docs/bloom-generate.md, 3e).
+    krea2: { steps: 8, cfg: 1 }, moss: { steps: 50, cfg: 3, upscaler: 'latent:nearest-exact' }, anima: { steps: 10, cfg: 1 }, sdxl: { steps: 24, cfg: 4.5 },
     illustrious: { steps: 24, cfg: 4.5 }, pony: { steps: 24, cfg: 4.5 }, klein: { steps: 4, cfg: 1 }, qwen21: { steps: 32, cfg: 2.5 },
     sd1: { steps: 32, cfg: 6 },
   };
-  // A workflow's Hires fix as it starts: Forge's, with its family's steps and CFG (another family's: the first pass's, 0 and empty).
+  // A workflow's Hires fix as it starts: Forge's, with its family's steps and CFG (another family's: the first pass's, 0 and empty),
+  // and its upscaler where Forge's does not suit it.
   function hiresDefaults(family) {
     const f = HIRES_FAMILY[family];
-    return { ...HIRES, hr_steps: f ? f.steps : 0, hr_cfg: f ? f.cfg : '' };
+    return { ...HIRES, hr_steps: f ? f.steps : 0, hr_cfg: f ? f.cfg : '', ...(f && f.upscaler ? { hr_upscaler: f.upscaler } : {}) };
   }
   // The size the second pass ends at, as Forge's (processing.py calculate_target_resolution): the size times Upscale by, or Width to
   // and Height to (one of them alone keeps the shape), each rounded to John's Forge's step of 16 (res_step), from 64 to 8192.

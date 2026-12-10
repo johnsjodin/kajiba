@@ -657,7 +657,7 @@
     <p class="example"><b>Example:</b> at 1024 × 768, tick Hires fix: beside it stands <i>to 2048 × 1536</i>. Generate, and the picture comes at 2048 × 1536.</p></dd>
 
   <dt data-for="gen-hr-upscaler">Upscaler</dt>
-  <dd>How the first picture is made larger before the second pass. Latent makes the model's own result larger, which is fast and soft and wants a Denoise of about 0.5 or more; the names are Forge's, and Latent alone is bilinear. A model (ESRGAN and its kin, from ComfyUI's <code>upscale_models</code> folder) makes the picture larger in pixels first, which is sharper and works at a lower Denoise, about 0.3. A model that is not on this computer is marked, and Generate waits.</dd>
+  <dd>How the first picture is made larger before the second pass. Latent makes the model's own result larger, which is fast and soft and wants a Denoise of about 0.5 or more; the names are Forge's, and Latent alone is bilinear. It starts as Latent, except for MOSS, which starts as Latent (nearest-exact): with bilinear its second pass often came out broken (ears, a double nose). A model (ESRGAN and its kin, from ComfyUI's <code>upscale_models</code> folder) makes the picture larger in pixels first, which is sharper and works at a lower Denoise, about 0.3. A model that is not on this computer is marked, and Generate waits.</dd>
 
   <dt data-for="gen-hr-scale">Upscale by</dt>
   <dd>How much larger, 1 to 4: 2 doubles the width and the height. Each side is rounded to the nearest 16 pixels, as in Forge.</dd>
