@@ -463,7 +463,11 @@ input[type="range"].fill:disabled { opacity: .45; cursor: default; }
 #grp-refine .row.stack { align-items: flex-end; }
 #grp-refine .row.stack label:not(.check) { flex: 1; flex-direction: column; align-items: stretch; gap: 0; font-size: 12px; line-height: 14px; }
 #grp-refine .row.stack label > select, #grp-refine .row.stack label > input[inputmode="decimal"] { flex: none; width: 100%; }
+/* A number beside a select (Strength beside Model) is as narrow as its number: the select has the rest of the row. */
+#grp-refine .row.stack label:not(.check):has(> input[inputmode="decimal"]) { flex: none; width: 56px; }
 #grp-refine details.sub, #ref-inpaint { width: 100%; }
+/* More's row has its names above the boxes, which part it from More enough: the group and Background fit open together. */
+#ref-more > .group-body { padding-top: 2px; }
 #ref-inpaint { display: flex; flex-direction: column; gap: 6px; }
 #ref-inpaint[hidden] { display: none; }
 #grp-refine label.check { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }

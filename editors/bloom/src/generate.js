@@ -1388,9 +1388,30 @@
       return current ? Form.request(readForm(), current) : { error: 'No workflow is chosen in Create' };
     },
     // Why nothing can run now (no workflow, a file ComfyUI has not got, ComfyUI not ready), or null.
+    // The same with another model (Edit's own Model box, John 2026-12-10), and its workflow, which may be another: that one's settings
+    // as Create last left them there, or its own. Create is not changed.
+    requestWith(name, model) {
+      const d = workflows.find((w) => w.name === name);
+      if (!d) return { error: 'There is no workflow called ' + name + ' in Create' };
+      const form = current && current.name === name ? readForm() : { ...valuesOf(d), count: '1' };
+      return Form.request({ ...form, values: { ...form.values, model } }, d);
+    },
     blocked: () => Form.blocked({ workflow: !!current, missing: missing.length, engine: engine && engine.state }),
+    // Why nothing can run with the workflow called `name` (Edit's own Model box), or null. Its files are not checked here: the run
+    // stops on one ComfyUI has not got, and says which.
+    blockedWith: (name) => Form.blocked({ workflow: workflows.some((w) => w.name === name), missing: 0, engine: engine && engine.state }),
     ready,
     workflow: () => current,
+    workflows: () => workflows,
+    // What ComfyUI offers for every workflow, { <name>: lists or null }, after Create's own asking: with fresh, ComfyUI is asked once
+    // (the first workflow's lists) and the others read that answer, as PNG Info; without, all read Create's last answer. Empty until
+    // ComfyUI is ready.
+    async allLists(fresh) {
+      if (listing) await listing.promise.catch(() => {});
+      const all = {};
+      if (ready()) for (const [i, w] of workflows.entries()) all[w.name] = await comfy.lists(w.name, !!fresh && i === 0).catch(() => null);
+      return all;
+    },
     onChange(fn) { changeListeners.push(fn); },
   };
 

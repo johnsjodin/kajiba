@@ -127,7 +127,8 @@ test('every box in the group shows the whole of its longest choice', { skip }, a
     for (const box of document.querySelectorAll('#grp-refine select, #grp-refine input[inputmode="decimal"]')) {
       const s = getComputedStyle(box);
       ruler.style.font = s.font;
-      const texts = box.tagName === 'SELECT' ? [...box.options].map((o) => o.textContent) : ['0.75'];
+      // Model's files are as long as their names (its hover text has the whole): there, the first choice is measured.
+      const texts = box.id === 'ref-model' ? [box.options[0].textContent] : box.tagName === 'SELECT' ? [...box.options].map((o) => o.textContent) : ['0.75'];
       const need = Math.max(...texts.map((x) => { ruler.textContent = x; return ruler.getBoundingClientRect().width; }));
       // A select's arrow sits in its right padding, or beside it (20 px) when it has none.
       const room = box.clientWidth - parseFloat(s.paddingLeft) - Math.max(parseFloat(s.paddingRight), box.tagName === 'SELECT' ? 20 : 0);
@@ -143,6 +144,64 @@ test('every box in the group shows the whole of its longest choice', { skip }, a
     return out;
   });
   assert.deepEqual(cut, []);
+});
+
+// John 2026-12-10: "Edit behöver sin egen modell-lista ... om man byter Edit-modellen så byts inte Create-modellen."
+test('Edit\'s own Model runs with its workflow as Create last had it, changes nothing in Create, and Same as Create follows Create', { skip }, async (t) => {
+  const models = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-models-'));
+  t.after(() => fs.rmSync(models, { recursive: true, force: true }));
+  for (const [file, base] of [['Krea2_Turbo_convrot_int8mixed', 'Krea 2 Turbo'], ['waiIllustriousSDXL_v170', 'Illustrious']]) {
+    fs.writeFileSync(path.join(models, file + '.safetensors'), 'x');
+    fs.writeFileSync(path.join(models, file + '.json'), JSON.stringify({ civitai_lookup: { base_model: base } }));
+  }
+  const { page, errors, asked } = await open(t, '--models ' + models);
+  const ILL = 'Illustrious: text to image', KREA = 'Krea 2 Turbo: text to image';
+  // Illustrious last used in Create with 13 steps, then Create back on Krea 2.
+  await page.click('#mode-gen');
+  await page.selectOption('#gen-workflow', ILL);
+  await page.waitForFunction(() => document.getElementById('gen-sampler').options.length > 1);
+  await page.fill('#gen-steps', '13');
+  await page.selectOption('#gen-workflow', KREA);
+  await page.waitForFunction(() => document.getElementById('gen-sampler').options.length > 1);
+  const kreaModel = await page.inputValue('select[data-key="model"]');
+  await page.click('#mode-edit');
+
+  // The box: Same as Create first, then each workflow's family's models under it.
+  await page.waitForFunction(() => document.querySelector('#ref-model optgroup'));
+  const listed = await page.$eval('#ref-model', (s) => [...s.children].map((c) => (c.tagName === 'OPTGROUP' ? c.label + ': ' + [...c.children].map((o) => o.textContent).join(', ') : c.textContent)));
+  assert.equal(listed[0], 'Same as Create');
+  assert.ok(listed.includes(KREA + ': Krea2_Turbo_convrot_int8mixed'), listed.join('\n'));
+  assert.ok(listed.includes(ILL + ': waiIllustriousSDXL_v170'), listed.join('\n'));
+  const value = await page.$eval('#ref-model', (s, label) => s.querySelector(`optgroup[label="${label}"] option`).value, ILL);
+  await page.selectOption('#ref-model', value);
+  assert.match(await page.getAttribute('#ref-run', 'title'), /Model waiIllustriousSDXL_v170, with the LoRAs, negative and sampling of Illustrious: text to image/);
+
+  await page.fill('#ref-prompt', 'a grey wall');
+  await page.click('#ref-run');
+  await done(page, 1);
+  const graphs = () => asked().filter((l) => l.startsWith('GRAPH ')).map((l) => JSON.parse(l.slice(6).split(' EXTRA ')[0]));
+  const of = (graph, type) => Object.values(graph).find((n) => n.class_type === type);
+  const first = graphs()[0];
+  assert.equal(of(first, 'CheckpointLoaderSimple').inputs.ckpt_name, 'waiIllustriousSDXL_v170.safetensors');
+  assert.equal(of(first, 'KSampler').inputs.steps, 13, 'the steps Create last had for Illustrious');
+  assert.equal(of(first, 'KSampler').inputs.denoise, 0.75);
+
+  // Create is as it was.
+  assert.equal(await page.inputValue('#gen-workflow'), KREA);
+  assert.equal(await page.inputValue('select[data-key="model"]'), kreaModel);
+
+  // Kept when the app opens again: read back from the page's storage.
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('bloom-refine')).model), value);
+
+  // Same as Create: Create's workflow and model again.
+  await page.selectOption('#ref-model', '');
+  assert.match(await page.getAttribute('#ref-run', 'title'), /as in Create: Krea 2 Turbo: text to image$/);
+  await page.click('#ref-run');
+  await done(page, 2);
+  const second = graphs()[1];
+  assert.equal(of(second, 'UNETLoader').inputs.unet_name, kreaModel);
+  assert.equal(of(second, 'CheckpointLoaderSimple'), undefined);
+  assert.deepEqual(errors, []);
 });
 
 test('the prompt keeps its keys from Edit; a shown result goes with any change and never onto another picture; Enter and Escape', { skip }, async (t) => {

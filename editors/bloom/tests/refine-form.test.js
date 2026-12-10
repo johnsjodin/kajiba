@@ -77,3 +77,30 @@ test('the job is Generate\'s with Refine\'s prompt, Strength, size, kind and pic
   assert.deepEqual(R.request(generate, { kind: 'refine', strength: '2', count: '1' }), { error: 'Strength must be from 0 to 1', field: 'strength' });
   assert.deepEqual(R.request(generate, { kind: 'inpaint', strength: '1', count: '1', softOn: true, soft: '' }), { error: 'Soft strength must be a number', field: 'soft' });
 });
+
+test("Edit's Model box lists each workflow that generates, with its family's models, or with those of no known family when there are none", () => {
+  const workflows = [
+    { name: 'Krea', kind: 'generate', family: 'krea2', values: { model: 'a' } },
+    { name: 'Klein', kind: 'generate', family: 'klein', values: { model: 'b' } },
+    { name: 'Upscale', kind: 'upscale', family: 'krea2', values: { model: 'a' } },
+    { name: 'No model', kind: 'generate', family: 'krea2', values: {} },
+    { name: 'Not listed', kind: 'generate', family: 'sdxl', values: { model: 'c' } },
+  ];
+  const lists = {
+    Krea: { model: ['k1', 'ill', 'nine', 'k2'], modelFamilies: { k1: 'krea2', k2: 'krea2', ill: 'illustrious', nine: null } },
+    Klein: { model: ['k1', 'nine'], modelFamilies: { k1: 'krea2', nine: null } },
+    Upscale: { model: ['k1'], modelFamilies: { k1: 'krea2' } },
+    'No model': { model: ['k1'], modelFamilies: { k1: 'krea2' } },
+    'Not listed': null,
+  };
+  assert.deepEqual(R.modelChoices(workflows, lists, null), [{ workflow: 'Krea', models: ['k1', 'k2'] }, { workflow: 'Klein', models: ['nine'] }]);
+  // The one chosen before stays in its group, also when ComfyUI's lists have not got it, or are not there yet.
+  assert.deepEqual(R.modelChoices(workflows, lists, { workflow: 'Not listed', model: 'gone' }).at(-1), { workflow: 'Not listed', models: ['gone'] });
+  assert.deepEqual(R.modelChoices(workflows, lists, { workflow: 'Krea', model: 'k2' })[0].models, ['k1', 'k2']);
+  assert.deepEqual(R.modelChoices(workflows, {}, null), []);
+});
+
+test("a choice in Edit's Model box is its workflow and model, and anything else is Same as Create", () => {
+  assert.deepEqual(R.choiceOf(R.choiceValue('Krea: text to image', 'a "b".safetensors')), { workflow: 'Krea: text to image', model: 'a "b".safetensors' });
+  for (const v of ['', 'x', '[1, 2]', '["a"]', 'null']) assert.equal(R.choiceOf(v), null, v);
+});

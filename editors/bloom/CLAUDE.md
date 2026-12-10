@@ -59,7 +59,8 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   Generates tangenter och släpp ingenting.
   **Refine and inpaint** (Edits första grupp, etapp 2): `src/refine-form.js` (rena regler: storlekarna, maskens del, Start from,
   jobbet ur Generates) och `src/refine.js` (gränssnittet). Den tar Creates workflow, modell, LoRAs och sampling
-  (`window.BloomGenerate`) och Edits bild, mask och lager (`ImageEditor.refine`); huvudprocessen gör grafen (`main/derive.js`).
+  (`window.BloomGenerate`), eller en egen modell i rutan Model (John, 2026-12-10), som körs med sin workflows inställningar som Create
+  senast hade dem (`requestWith`) och aldrig ändrar Create; listan är `R.modelChoices`, och ComfyUI tillfrågas bara när gruppen öppnas och Edits bild, mask och lager (`ImageEditor.refine`); huvudprocessen gör grafen (`main/derive.js`).
   Masken är markeringen, annars det som är målat på det översta synliga lagret som heter Mask. Ett resultat visas ovanpå lagret det
   gjordes från (`drawLayers(ctx, shown)`) och blir ett lager först med Apply. Händelserna bär jobbets `kind`, så Create och Refine
   hör var sina. `tests/refine.e2e.test.js`. Knappar i en `.kajiba-dialog` får `kajiba.css` kontrollhöjd: ett kort eller en
