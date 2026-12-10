@@ -41,11 +41,12 @@
     box.value = model;
     render();
   }
+  // The upscale models are ComfyUI's, the same in every workflow's lists: one workflow's are asked for (optimize review 2026-12-10, 3).
   async function ask() {
-    if (!Gen.ready()) return render();
-    const all = await Gen.allLists(true);
-    const got = Object.values(all).find((l) => l && l.hires);
-    models = got ? got.hires.models : [];
+    const first = Gen.workflows()[0];
+    if (!Gen.ready() || !first) return render();
+    const got = await comfy.lists(first.name, true).catch(() => null);
+    models = got && got.hires ? got.hires.models : [];
     fill();
   }
   // ComfyUI's lists are asked for when the menu opens, so that a model put in the folder since shows.
@@ -92,8 +93,8 @@
   }
   $('upscale-overlap').addEventListener('input', () => $('upscale-overlap').removeAttribute('aria-invalid'));
 
-  // A job: { width, height, serial, layers (a copy of each, null for one not sent), made, at, count, done, id, cancelling, tiles }.
-  // tiles, with Refine in tiles: { overlap, seed, sized, picture, plan, size, out, at, above }.
+  // A job: { width, height, since, layers (each as a PNG data URL, null for one not sent), made, at, count, done, id, cancelling,
+  // tiles }. tiles, with Refine in tiles: { overlap, seed, from, picture, plan, size, out, at, above }.
   async function run() {
     if (job) return cancel();
     const why = blocked();
@@ -113,8 +114,9 @@
     job = { ...target, since: Up.changes(), layers, made: [], at: -1, id: null, count: layers.filter(Boolean).length, done: 0, tiles };
     const at = layers.findIndex(Boolean);
     if (at < 0) return layersMade(); // nothing on any layer: scaled as Scale scales it
-    await send(at, { kind: 'upscale', images: { image: layers[at].toDataURL('image/png') }, values: { hr_upscaler: model, width: target.width, height: target.height } }, 'Upscaling ' + (job.count > 1 ? 'layer 1 of ' + job.count : 'the image'));
+    await send(at, upscaleOf(job, at), 'Upscaling ' + (job.count > 1 ? 'layer 1 of ' + job.count : 'the image'));
   }
+  const upscaleOf = (mine, at) => ({ kind: 'upscale', images: { image: mine.layers[at] }, values: { hr_upscaler: model, width: mine.width, height: mine.height } });
   $('btn-upscale').addEventListener('click', run);
 
   async function send(at, request, text) {
@@ -146,12 +148,10 @@
   async function layersMade() {
     const mine = job;
     if (Up.changes() !== mine.since) return stop(mine, 'The image changed while it was upscaled: nothing was done. Upscale again', true);
-    const sized = Up.sized(mine.width, mine.height, mine.made);
-    if (!sized) return stop(mine, 'Not enough memory for ' + mine.width + ' × ' + mine.height, true);
-    if (!mine.tiles) return finish(mine, sized, null);
+    mine.layers = null; // sent: not needed again
+    if (!mine.tiles) return finish(mine, null);
     const t = mine.tiles;
-    t.sized = sized;
-    t.picture = Up.picture(t.from, sized);
+    t.picture = Up.picture(t.from, mine.width, mine.height, mine.made);
     if (!t.picture) return stop(mine, 'The active layer is the Mask layer: make the picture\'s layer active, or take Refine\'s From What shows', true);
     const ts = Refine.tileSize();
     t.plan = R.tiles(mine.width, mine.height, ts.width, ts.height, t.overlap);
@@ -199,9 +199,9 @@
     t.out.getContext('2d').drawImage(c, p.x, p.y);
   }
 
-  function finish(mine, sized, added) {
+  function finish(mine, added) {
     job = null;
-    if (Up.apply(sized, added, mine.since)) Ed.say('Upscaled to ' + mine.width + ' × ' + mine.height + ' with ' + Form.stem(model) + (added ? ', refined in ' + mine.tiles.plan.tiles.length + ' tiles as a new layer, Refined' : ''));
+    if (Up.apply(mine.width, mine.height, mine.made, added, mine.since)) Ed.say('Upscaled to ' + mine.width + ' × ' + mine.height + ' with ' + Form.stem(model) + (added ? ', refined in ' + mine.tiles.plan.tiles.length + ' tiles as a new layer, Refined' : ''));
     render();
   }
 
@@ -238,13 +238,13 @@
       const out = t.out.getContext('2d');
       out.globalCompositeOperation = 'destination-in'; // the picture's own shape, as Refine's
       out.drawImage(t.picture, 0, 0);
-      return finish(mine, t.sized, { canvas: t.out, name: 'Refined', above: t.above });
+      return finish(mine, { canvas: t.out, name: 'Refined', above: t.above });
     }
     mine.made[mine.at] = picture;
     mine.done += 1;
     const after = mine.layers.findIndex((c, i) => c && i > mine.at);
     if (after < 0) return layersMade();
-    await send(after, { kind: 'upscale', images: { image: mine.layers[after].toDataURL('image/png') }, values: { hr_upscaler: model, width: mine.width, height: mine.height } }, 'Upscaling layer ' + (mine.done + 1) + ' of ' + mine.count);
+    await send(after, upscaleOf(mine, after), 'Upscaling layer ' + (mine.done + 1) + ' of ' + mine.count);
   });
   comfy.onState(() => ($('menu-image').open ? ask() : render()));
   // While Upscale runs Refine waits (src/refine.js).

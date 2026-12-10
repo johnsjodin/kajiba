@@ -3733,8 +3733,8 @@
     target: () => (state.doc ? scaleTarget() : null),
     // Where the image's changes stand: Upscale applies only to the image as it was when it started (apply's `since`).
     changes: () => pictureChanges,
-    // A copy of each layer, bottom first, for the model; null for a Mask layer or one with nothing on it, which are scaled as Scale
-    // scales them (a model would make nothing of them). A change only shown is applied first, as Scale does.
+    // Each layer for the model as a PNG data URL, bottom first; null for a Mask layer or one with nothing on it, which are scaled as
+    // Scale scales them (a model would make nothing of them). A change only shown is applied first, as Scale does.
     layers() {
       if (!ready()) return [];
       settlePending(true);
@@ -3742,64 +3742,63 @@
         const c = state.pix.get(layer.id);
         if (isMaskLayer(layer)) return null;
         const alpha = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
-        for (let i = 3; i < alpha.length; i += 4) if (alpha[i]) return copyCanvas(c);
+        for (let i = 3; i < alpha.length; i += 4) if (alpha[i]) return c.toDataURL('image/png');
         return null;
       });
     },
-    // Each layer at width × height, bottom first: one the model made (made[index], a picture of any size) is drawn at the size and
-    // keeps its own alpha, scaled; the others are scaled. Null when a canvas could not be made.
-    sized(width, height, made) {
-      const out = [];
-      for (const [index, layer] of state.doc.layers.entries()) {
-        const old = state.pix.get(layer.id), c = makeCanvas(width, height), ctx = c.getContext('2d');
-        if (!ctx) return null;
-        ctx.imageSmoothingQuality = 'high';
-        if (made[index]) {
-          ctx.drawImage(made[index], 0, 0, width, height);
-          ctx.globalCompositeOperation = 'destination-in';
-        }
-        ctx.drawImage(old, 0, 0, width, height);
-        out.push(c);
-      }
-      return out;
-    },
-    // What Refine takes from the layers `sized` gave (refine.picture's rule): the active layer, or every visible one but the masks,
-    // merged. Null when the active layer is a mask.
-    picture(from, sized) {
+    // What Refine takes (refine.picture's rule) at width × height, with the layers the model made: the active layer, or every visible
+    // one but the masks, merged. Null when the active layer is a mask, or a canvas could not be made.
+    picture(from, width, height, made) {
       const doc = state.doc;
+      const sized = (index) => {
+        const c = makeCanvas(width, height), ctx = c.getContext('2d');
+        if (ctx) drawUpscaled(ctx, state.pix.get(doc.layers[index].id), index, width, height, made);
+        return ctx ? c : null;
+      };
       if (from === 'active') {
         const at = doc.layers.findIndex((l) => l.id === doc.active);
-        return isMaskLayer(doc.layers[at]) ? null : copyCanvas(sized[at]);
+        return isMaskLayer(doc.layers[at]) ? null : sized(at);
       }
-      const c = makeCanvas(sized[0].width, sized[0].height), ctx = c.getContext('2d');
+      const c = makeCanvas(width, height), ctx = c.getContext('2d');
+      if (!ctx) return null;
       for (const [index, layer] of doc.layers.entries()) {
         if (!layer.visible || layer.opacity <= 0 || isMaskLayer(layer)) continue;
+        const one = sized(index);
+        if (!one) return null;
         ctx.globalAlpha = layer.opacity;
         ctx.globalCompositeOperation = layer.blend;
-        ctx.drawImage(sized[index], 0, 0);
+        ctx.drawImage(one, 0, 0);
       }
       return c;
     },
-    // The image at the size of the layers `sized` gave, one undo step; with `added` ({ canvas, name, above }) a new layer of it over
-    // the layer `above` in the same step. Nothing when the image changed after `since` (changes()), also by a change only shown that
-    // is applied now. False when it could not be done (the status line says why).
-    apply(sized, added, since) {
+    // The image at width × height with the layers the model made, one undo step; with `added` ({ canvas, name, above }) a new layer of
+    // that canvas (kept, not copied) over the layer `above` in the same step. Nothing when the image changed after `since` (changes()),
+    // also by a change only shown that is applied now. False when it could not be done (the status line says why).
+    apply(width, height, made, added, since) {
       if (!ready()) return false;
       settlePending(true);
-      if (pictureChanges !== since || sized.length !== state.doc.layers.length) {
+      if (pictureChanges !== since) {
         setStatus('The image changed while it was upscaled: nothing was done. Upscale again', true);
         return false;
       }
-      const { width, height } = sized[0];
       const more = added && ((doc) => {
         const over = doc.layers.some((l) => l.id === added.above) ? added.above : doc.active;
-        const id = doc.nextId;
-        state.pix.set(id, copyCanvas(added.canvas));
+        state.pix.set(doc.nextId, added.canvas);
         return Layers.add({ ...doc, active: over }, { name: added.name });
       });
-      return reshape(width, height, (ctx, old, index) => ctx.drawImage(sized[index], 0, 0), 'Upscale', more);
+      return reshape(width, height, (ctx, old, index) => drawUpscaled(ctx, old, index, width, height, made), 'Upscale', more);
     },
   };
+  // A layer at width × height: one the model made (made[index], a picture of any size) drawn at the size, keeping the layer's own
+  // alpha, scaled; another scaled.
+  function drawUpscaled(ctx, old, index, width, height, made) {
+    ctx.imageSmoothingQuality = 'high';
+    if (made[index]) {
+      ctx.drawImage(made[index], 0, 0, width, height);
+      ctx.globalCompositeOperation = 'destination-in';
+    }
+    ctx.drawImage(old, 0, 0, width, height);
+  }
 
   window.ImageEditor = {
     state,

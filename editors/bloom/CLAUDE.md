@@ -63,7 +63,8 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   (`HIRES_FAMILY`); infotexten har Forges Hires-nycklar, och PNG Info läser tillbaka dem.
   **Image > Upscale** (etapp 3c, Forges Extras): `src/upscale.js` skickar varje lager med något på genom ComfyUI:s
   uppskalningsmodell (`kind: 'upscale'`, grafen `Derive.upscale`) till Image-menyns storlek, ett lager i taget, och
-  `ImageEditor.upscale.apply` gör bilden om som ett ångra-steg; resultatet sparas inte i output. Med Refine in tiles (3d,
+  `ImageEditor.upscale.apply` gör bilden om som ett ångra-steg; varken lagren eller rutorna sparas i output (jobbets `layer`,
+`main/runner.js`), och händelserna för Upscales lager har sorten `layer`, som ingen workflowfil kan ha. Med Refine in tiles (3d,
   Forges SD upscale) görs bilden sedan om ruta för ruta genom `window.BloomRefine.request` (Refine-gruppens inställningar),
   lagd med `R.tiles`, och blir lagret Refined i samma steg. Refine och Upscale kör aldrig samtidigt (`BloomUpscale.busy`).
   **Refine and inpaint** (Edits första grupp, etapp 2): `src/refine-form.js` (rena regler: storlekarna, maskens del, Start from,

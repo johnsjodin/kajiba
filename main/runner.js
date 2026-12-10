@@ -210,8 +210,8 @@ function create(options) {
       const png = await fetchPicture(p);
       const own = seed + Math.min(i, batch - 1);
       const record = { workflow: job.workflow.name, values: { ...job.values, prompt: made.prompt, negative: made.negative }, loras: made.loras, template: { prompt: job.values.prompt || '', negative: job.values.negative || '', styles: job.styles, loras: job.loras } };
-      // Edit's Upscale is a layer of the image in Edit, not a picture of its own: it is not saved in output (no file).
-      const file = job.workflow.kind === 'layer' ? null : Output.save(options.root(), png, record, own, version);
+      // A part of Edit's image (Upscale's layers, Refine in tiles' tiles), not a picture of its own: not saved in output (no file).
+      const file = job.layer ? null : Output.save(options.root(), png, record, own, version);
       if (file) savedFiles.add(path.resolve(file));
       // The picture's own size, from its IHDR (the first chunk of every PNG): a workflow without Width has none in its form.
       emit(job, 'result', { file, seed: own, prompt: made.prompt, width: png.readUInt32BE(16), height: png.readUInt32BE(20), picture: 'data:image/png;base64,' + png.toString('base64') });
@@ -299,7 +299,7 @@ function create(options) {
     // The soft edge, for the infotext only (Forge's Mask blur): the page has made the mask with it.
     if (values.mask_blur !== undefined && !(Number.isInteger(values.mask_blur) && values.mask_blur >= 0 && values.mask_blur <= 200)) throw new Error('Mask blur must be a whole number from 0 to 200');
     const job = {
-      id, owner, workflow, uploads, values: { ...values, batch }, loras: Array.isArray(request.loras) ? request.loras : [],
+      id, owner, workflow, uploads, values: { ...values, batch }, layer: workflow.kind === 'layer' || request.layer === true, loras: Array.isArray(request.loras) ? request.loras : [],
       styles: Array.isArray(request.styles) ? request.styles.map(String) : [],
       seeds: seedsFor(values.seed === undefined ? -1 : values.seed, count, batch, options.random), cancelled: false,
     };

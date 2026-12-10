@@ -336,7 +336,7 @@ test('a change to the image while Upscale runs: nothing is done, and the change 
 
 // Etapp 3d: Forge's SD upscale. Create at 128 × 128, so that a 256 × 192 picture is 3 × 2 tiles with 64 over (R.tiles).
 test('Refine in tiles refines the upscaled picture tile by tile with one seed, as a new layer in the same undo step', { skip }, async (t) => {
-  const { page, errors, asked } = await open(t);
+  const { page, errors, asked, projects } = await open(t);
   await page.click('#mode-gen');
   await page.fill('#gen-w', '128');
   await page.fill('#gen-h', '128');
@@ -381,6 +381,7 @@ test('Refine in tiles refines the upscaled picture tile by tile with one seed, a
   assert.deepEqual(await page.evaluate(() => [window.ImageEditor.state.doc.width, window.ImageEditor.state.doc.height]), [256, 192]);
   assert.deepEqual(await layers(page), [...names, 'Refined']);
   for (const [x, y] of [[0, 0], [255, 191], [128, 96], [100, 70]]) assert.equal((await pixel(page, 'Refined', x, y))[3], 255, x + ',' + y + ' covered');
+  assert.equal(fs.existsSync(path.join(projects, 'output')), false, 'the layers and tiles are parts of the image, not saved in output');
 
   await page.keyboard.press('Control+z');
   await page.waitForFunction(() => window.ImageEditor.state.doc.width === 128);

@@ -476,6 +476,7 @@
       const made = R.request(gen.request, { kind: 'refine', prompt: $('ref-prompt').value, strength: $('ref-strength').value, count: '1', image, width, height });
       if (made.error) return { error: 'Refine\'s ' + made.error, field: made.field };
       if (seed !== undefined) made.request.values.seed = seed;
+      made.request.layer = true; // a tile of Edit's image: not saved in output (main/runner.js)
       return made;
     },
   };

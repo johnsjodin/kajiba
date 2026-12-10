@@ -306,6 +306,13 @@ test('Refine and Inpaint upload the picture and the mask to ComfyUI\'s temp fold
   assert.equal(g2.kajiba_mask.inputs.channel, 'red');
   assert.equal(g2.kajiba_soft.inputs.strength, 0.5);
   assert.match(Png.texts(fs.readFileSync(events.find((e) => e.type === 'result').file)).parameters, /, Denoising strength: 1, Mask blur: 12, /);
+
+  // A tile of Upscale's Refine in tiles is a part of Edit's image: given to the page, not saved in output (optimize review 2026-12-10, 1).
+  events.length = 0;
+  runner.run({ workflow: KREA.name, kind: 'refine', layer: true, images: { image: pngUrl(64, 64) }, values: { prompt: 'a fox', seed: 3, steps: 2, denoise: 0.3 } });
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  const tile = events.find((e) => e.type === 'result');
+  assert.deepEqual([tile.kind, tile.file, tile.width], ['refine', null, 64]);
 });
 
 test('Upscale sends the picture through the upscale model to the size, with no workflow, and its events say layer', async (t) => {
