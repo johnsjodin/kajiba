@@ -179,6 +179,10 @@ details.sub > summary:hover { color: var(--text); } /* the accent as text on a h
 /* The menu bar is shared/kajiba.css's: each panel opens right under its own
    heading, as in Cut and Wave (John, 2026-11-23). */
 #menus .menu-panel { width: 260px; }
+/* Image > Upscale's Model fills the panel's width, and a long model name is cut, not the panel widened. */
+.upscale-model-row { align-self: stretch; }
+.upscale-model-row label { flex: 1; min-width: 0; }
+.upscale-model-row select { width: 100%; min-width: 0; text-overflow: ellipsis; }
 
 .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: flex-end; }
 .panel button { padding: 0 10px; }

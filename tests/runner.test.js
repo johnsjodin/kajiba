@@ -308,12 +308,12 @@ test('Refine and Inpaint upload the picture and the mask to ComfyUI\'s temp fold
   assert.match(Png.texts(fs.readFileSync(events.find((e) => e.type === 'result').file)).parameters, /, Denoising strength: 1, Mask blur: 12, /);
 });
 
-test('Upscale sends the picture through the upscale model to the size, with no workflow, and its events say upscale', async (t) => {
+test('Upscale sends the picture through the upscale model to the size, with no workflow, and its events say layer', async (t) => {
   const { events, runner, until, asked } = await setUp(t);
   runner.run({ kind: 'upscale', images: { image: pngUrl(48, 32) }, values: { hr_upscaler: 'OmniSR_X2_DIV2K.safetensors', width: 96, height: 64 } });
   await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
   assert.equal(events.find((e) => e.type === 'error'), undefined);
-  assert.ok(events.every((e) => e.kind === 'upscale'));
+  assert.ok(events.every((e) => e.kind === 'layer'), 'Edit\'s events, a kind no workflow file has');
   const log = asked();
   assert.match(log, /UPLOAD kajiba-\w+_1_image\.png temp 48x32/);
   const graph = JSON.parse(/GRAPH (.*) EXTRA/.exec(log)[1]);

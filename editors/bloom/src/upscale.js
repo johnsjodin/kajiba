@@ -67,6 +67,8 @@
     if (!models.includes(model)) return 'ComfyUI has not got ' + Form.stem(model);
     const doc = ed.state.doc;
     if (target.width === doc.width && target.height === doc.height) return 'Width and Height are the image\'s size: set the size it should be';
+    // Refine's result is shown over the picture at its size: the two never run at once (code review 2026-12-10-code-hires, 2).
+    if (Refine.busy()) return 'Refine is running: wait for it, or cancel it';
     if ($('upscale-tiles').checked) return Refine.blocked();
     return null;
   }
@@ -108,7 +110,7 @@
       tiles = { overlap: overlap.value, seed: seed >= 0 ? seed : Math.floor(Math.random() * MAX_SEED), from: Refine.from(), above: Refine.above() };
     }
     const layers = Up.layers();
-    job = { ...target, serial: Ed.serial(), layers, made: [], at: -1, id: null, count: layers.filter(Boolean).length, done: 0, tiles };
+    job = { ...target, since: Up.changes(), layers, made: [], at: -1, id: null, count: layers.filter(Boolean).length, done: 0, tiles };
     const at = layers.findIndex(Boolean);
     if (at < 0) return layersMade(); // nothing on any layer: scaled as Scale scales it
     await send(at, { kind: 'upscale', images: { image: layers[at].toDataURL('image/png') }, values: { hr_upscaler: model, width: target.width, height: target.height } }, 'Upscaling ' + (job.count > 1 ? 'layer 1 of ' + job.count : 'the image'));
@@ -142,7 +144,9 @@
 
   // Every layer made: the image at its new size, or with Refine in tiles the first tile.
   async function layersMade() {
-    const mine = job, sized = Up.sized(mine.width, mine.height, mine.made);
+    const mine = job;
+    if (Up.changes() !== mine.since) return stop(mine, 'The image changed while it was upscaled: nothing was done. Upscale again', true);
+    const sized = Up.sized(mine.width, mine.height, mine.made);
     if (!sized) return stop(mine, 'Not enough memory for ' + mine.width + ' × ' + mine.height, true);
     if (!mine.tiles) return finish(mine, sized, null);
     const t = mine.tiles;
@@ -197,8 +201,7 @@
 
   function finish(mine, sized, added) {
     job = null;
-    if (Ed.serial() !== mine.serial) Ed.say('The image changed while it was upscaled: nothing was done. Upscale again', true);
-    else if (Up.apply(sized, added)) Ed.say('Upscaled to ' + mine.width + ' × ' + mine.height + ' with ' + Form.stem(model) + (added ? ', refined in ' + mine.tiles.plan.tiles.length + ' tiles as a new layer, Refined' : ''));
+    if (Up.apply(sized, added, mine.since)) Ed.say('Upscaled to ' + mine.width + ' × ' + mine.height + ' with ' + Form.stem(model) + (added ? ', refined in ' + mine.tiles.plan.tiles.length + ' tiles as a new layer, Refined' : ''));
     render();
   }
 
@@ -210,7 +213,7 @@
   });
 
   comfy.onJob(async (e) => {
-    if ((e.kind !== 'upscale' && e.kind !== 'refine') || !job || e.id <= lastDone || (job.id !== null && e.id !== job.id)) return;
+    if ((e.kind !== 'layer' && e.kind !== 'refine') || !job || e.id <= lastDone || (job.id !== null && e.id !== job.id)) return;
     if (e.kind === 'refine' && !(job.tiles && job.tiles.plan)) return; // Refine's own
     const mine = job;
     if (e.type === 'result') mine.got = pictureOf(e.picture);

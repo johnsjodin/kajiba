@@ -316,6 +316,24 @@ test('Upscale makes every layer the menu\'s size through ComfyUI\'s upscale mode
   assert.deepEqual(errors, []);
 });
 
+// Code review 2026-12-10-code-hires, 1: Upscale makes the image from copies taken when it started, so a change made meanwhile would
+// be lost. Nothing is done then, and the change stays.
+test('a change to the image while Upscale runs: nothing is done, and the change is kept', { skip }, async (t) => {
+  const { page, errors } = await open(t, '--step 300');
+  await page.click('#menu-image summary');
+  await page.waitForFunction(() => document.getElementById('upscale-model').options.length === 2);
+  await page.fill('#scale-w', '256');
+  await page.waitForFunction(() => !document.getElementById('btn-upscale').disabled);
+  await page.click('#btn-upscale');
+  await page.waitForFunction(() => document.getElementById('btn-upscale').textContent === 'Cancel');
+  await page.click('#btn-layer-add');
+  await page.waitForFunction(() => window.ImageEditor.state.doc.layers.length === 2);
+  await page.waitForFunction(() => document.getElementById('btn-upscale').textContent === 'Upscale', null, { timeout: 15000 });
+  assert.match(await text(page, 'status'), /The image changed while it was upscaled: nothing was done. Upscale again$/);
+  assert.deepEqual(await page.evaluate(() => [window.ImageEditor.state.doc.width, window.ImageEditor.state.doc.layers.length]), [128, 2]);
+  assert.deepEqual(errors, []);
+});
+
 // Etapp 3d: Forge's SD upscale. Create at 128 × 128, so that a 256 × 192 picture is 3 × 2 tiles with 64 over (R.tiles).
 test('Refine in tiles refines the upscaled picture tile by tile with one seed, as a new layer in the same undo step', { skip }, async (t) => {
   const { page, errors, asked } = await open(t);

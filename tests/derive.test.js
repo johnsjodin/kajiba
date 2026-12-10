@@ -214,6 +214,14 @@ test('Hires fix: the LoRAs reach both passes, and a prompt of its own is a copy 
   const q = Workflow.build(Derive.hires(byName('Qwen-Image 2.1'), { upscaler: 'latent', prompt: true, negative: true }), { values: { ...HR, hr_upscaler: 'bilinear', hr_prompt: 'p', hr_negative: 'n' } });
   assert.deepEqual([q.kajiba_hr_prompt.inputs.prompt, q.kajiba_hr_prompt.inputs.negative_prompt, q.kajiba_hr_negative], ['p', 'n', undefined]);
   assert.deepEqual([q.kajiba_hr_sampler.inputs.positive, q.kajiba_hr_sampler.inputs.negative], [['kajiba_hr_prompt', 0], ['kajiba_hr_prompt', 1]], 'each from its own output, as in the first pass');
+  // A node between the prompt and the sampler (a workflow of one's own): a copy nothing would read is refused, and says so.
+  const sdxl = byName('SDXL'), id = String(samplerOf(sdxl)), graph = JSON.parse(JSON.stringify(sdxl.graph));
+  graph.between = { class_type: 'ConditioningSetAreaStrength', inputs: { conditioning: graph[id].inputs.positive, strength: 1 } };
+  graph[id].inputs.positive = ['between', 0];
+  const odd = { ...sdxl, graph };
+  assert.throws(() => Derive.hires(odd, { upscaler: 'latent', prompt: true }), /cannot have its own prompt in SDXL.*does not go straight to the sampler/);
+  assert.doesNotThrow(() => Derive.hires(odd, { upscaler: 'latent', negative: true }));
+  assert.doesNotThrow(() => Derive.hires(odd, { upscaler: 'latent' }));
 });
 
 test('Hires fix refuses an upscaler it does not know, and the hires values have their bounds', () => {

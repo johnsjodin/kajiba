@@ -548,6 +548,13 @@ test('Hires fix shows the size it ends at, sends a second pass with an upscale m
   await page.fill('#gen-hr-width', '1600');
   assert.equal(await text(page, 'gen-hr-out'), 'to 1600 × 1200');
   await page.fill('#gen-hr-width', '0');
+  // A prompt of its own, under More and kept with the workflow, is said beside the tick (security review 2026-12-10-hires, 1).
+  // (Krea 2 has no negative: its box is hidden.)
+  assert.equal(await page.isVisible('#gen-hr-negative'), false);
+  await page.fill('#gen-hr-prompt', 'fur');
+  assert.equal(await text(page, 'gen-hr-out'), 'to 2048 × 1536, own prompt');
+  await page.fill('#gen-hr-prompt', ' ');
+  assert.equal(await text(page, 'gen-hr-out'), 'to 2048 × 1536');
   await page.selectOption('#gen-hr-upscaler', 'model:4x_NMKD-Superscale-SP_178000_G.pth');
   await page.fill('#gen-hr-denoise', '0.35');
   await page.fill('#gen-prompt', 'a fox');

@@ -140,6 +140,9 @@
   // Which picture is open: one more for each picture opened (and for an undo back to another), so that a result made from one is
   // never shown on, or applied to, the next of the same size (UX review 2026-12-09-2, M1).
   let pictureSerial = 0;
+  // One more for every step, undo and redo: Image > Upscale (src/upscale.js) makes the image again from copies taken when it started,
+  // so a change made meanwhile would be lost (code review 2026-12-10-code-hires, 1).
+  let pictureChanges = 0;
   // Anything that changes the picture (every step, undo and redo) takes a shown result off: painted under it, a stroke could not be
   // seen, and Apply would lay the old result over it (UX review 2026-12-09-2, M5). The results row keeps it, to show again.
   function dropShownResult() {
@@ -191,6 +194,7 @@
   // changed, or is 'all'.
   function commit(label, changed, extra) {
     let ids = changed === 'all' ? state.doc.layers.map((layer) => layer.id) : changed;
+    pictureChanges++;
     dropShownResult();
     peek = false;
     droppedAdjust = null;
@@ -232,6 +236,7 @@
 
   function restore(entry) {
     const was = state.doc;
+    pictureChanges++;
     dropShownResult();
     adjust = null;
     stopWorker();
@@ -3726,10 +3731,13 @@
   const upscale = {
     // The size the Image menu's Width and Height say, or null with no picture.
     target: () => (state.doc ? scaleTarget() : null),
+    // Where the image's changes stand: Upscale applies only to the image as it was when it started (apply's `since`).
+    changes: () => pictureChanges,
     // A copy of each layer, bottom first, for the model; null for a Mask layer or one with nothing on it, which are scaled as Scale
-    // scales them (a model would make nothing of them).
+    // scales them (a model would make nothing of them). A change only shown is applied first, as Scale does.
     layers() {
-      if (!state.doc) return [];
+      if (!ready()) return [];
+      settlePending(true);
       return state.doc.layers.map((layer) => {
         const c = state.pix.get(layer.id);
         if (isMaskLayer(layer)) return null;
@@ -3773,10 +3781,15 @@
       return c;
     },
     // The image at the size of the layers `sized` gave, one undo step; with `added` ({ canvas, name, above }) a new layer of it over
-    // the layer `above` in the same step. False when it could not be done (the status line says why).
-    apply(sized, added = null) {
+    // the layer `above` in the same step. Nothing when the image changed after `since` (changes()), also by a change only shown that
+    // is applied now. False when it could not be done (the status line says why).
+    apply(sized, added, since) {
       if (!ready()) return false;
       settlePending(true);
+      if (pictureChanges !== since || sized.length !== state.doc.layers.length) {
+        setStatus('The image changed while it was upscaled: nothing was done. Upscale again', true);
+        return false;
+      }
       const { width, height } = sized[0];
       const more = added && ((doc) => {
         const over = doc.layers.some((l) => l.id === added.above) ? added.above : doc.active;

@@ -219,7 +219,11 @@ function hires(workflow, { upscaler, prompt = false, negative = false } = {}) {
     const id = String(from.node);
     if (!graph[as]) {
       copy(id, as);
-      for (const h of holders) for (const [input, v] of Object.entries(h.inputs)) if (isLink(v) && String(v[0]) === id) h.inputs[input] = [as, v[1]];
+      let taken = 0;
+      for (const h of holders) for (const [input, v] of Object.entries(h.inputs)) if (isLink(v) && String(v[0]) === id) { h.inputs[input] = [as, v[1]]; taken++; }
+      // A node between the text and the sampler: the copy would be read by nothing, and the second pass take the first's prompt
+      // without a word (code review 2026-12-10-code-hires, 3).
+      if (!taken) throw new Error('Hires fix cannot have its own ' + key + ' in ' + workflow.name + ': its ' + key + ' does not go straight to the sampler. Leave Hires fix\'s ' + key + ' empty');
     }
     controls['hr_' + key] = at(as, from.input);
   };
@@ -246,7 +250,9 @@ function upscale(image) {
     hr_upscaler: { node: 'kajiba_hr_model', input: 'model_name' },
     width: { node: 'kajiba_scale', input: 'width' }, height: { node: 'kajiba_scale', input: 'height' },
   };
-  return { name: 'Upscale', family: '', kind: 'upscale', source: {}, graph, controls, loras: null, outputs: ['kajiba_out'] };
+  // Its kind is 'layer', which no workflow file can have (main/workflow.js KINDS): the result is a layer of Edit's image, not saved in
+  // output, and its events are Edit's alone. A file of kind 'upscale' stays a picture of its own (security review 2026-12-10-hires).
+  return { name: 'Upscale', family: '', kind: 'layer', source: {}, graph, controls, loras: null, outputs: ['kajiba_out'] };
 }
 
 module.exports = { derive, hires, upscale, why, find, temp, SAMPLERS };

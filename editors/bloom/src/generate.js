@@ -1147,8 +1147,11 @@
     const n = (key, id) => Form.number(key, $(id).value);
     const parts = [n('width', 'gen-w'), n('height', 'gen-h'), n('hr_scale', 'gen-hr-scale'), n('hr_width', 'gen-hr-width'), n('hr_height', 'gen-hr-height')];
     const size = $('gen-hr-on').checked && !parts.some((p) => p.error) ? Form.hiresSize(...parts.map((p) => p.value)) : null;
-    $('gen-hr-out').textContent = size ? 'to ' + size.width + ' × ' + size.height : '';
+    // A prompt of its own is under More, out of sight, and kept with the workflow: said here (security review 2026-12-10-hires, 1).
+    const own = [$('gen-hr-prompt').value.trim() && 'prompt', $('gen-hr-negative').value.trim() && 'negative'].filter(Boolean);
+    $('gen-hr-out').textContent = size ? 'to ' + size.width + ' × ' + size.height + (own.length ? ', own ' + own.join(' and ') : '') : '';
   }
+  for (const id of ['gen-hr-prompt', 'gen-hr-negative']) $(id).addEventListener('input', renderHires);
   for (const id of ['gen-hr-scale', 'gen-hr-width', 'gen-hr-height']) { $(id).addEventListener('input', renderHires); $(id).addEventListener('step', renderHires); }
   $('gen-hires').addEventListener('change', () => { renderHires(); if (lists) { renderMissing(); renderGo(); } });
   const setSize = (width, height) => { $('gen-w').value = String(width); $('gen-h').value = String(height); renderSize(); remember(); };
@@ -1332,7 +1335,7 @@
 
   comfy.onJob((e) => {
     // Edit's Refine and Inpaint (src/refine.js) hear their own jobs.
-    if (e.kind === 'refine' || e.kind === 'inpaint' || e.kind === 'upscale') return; // Edit's (src/refine.js, src/upscale.js)
+    if (e.kind === 'refine' || e.kind === 'inpaint' || e.kind === 'layer') return; // Edit's (src/refine.js, src/upscale.js)
     if (!job || e.id <= lastDone || (job.id !== null && e.id !== job.id)) return;
     const text = Form.progress(e, job.runs);
     if (text && !job.cancelling) $('gen-progress').textContent = text;

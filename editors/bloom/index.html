@@ -70,13 +70,13 @@
           <button id="btn-flip-v" title="Mirror the image top to bottom">Flip vertical</button>
         </div>
         <p class="group-label">Upscale</p>
-        <div class="row">
-          <label title="The upscale model (ESRGAN and its kin) in ComfyUI's upscale_models folder, Forge's too">Model <select id="upscale-model" title="The upscale model (ESRGAN and its kin) in ComfyUI's upscale_models folder, Forge's too"></select></label>
-          <button id="btn-upscale" title="Make the image the Width and Height above through the upscale model in ComfyUI: sharper than Scale. Each layer goes through it; a Mask layer is scaled">Upscale</button>
+        <div class="row upscale-model-row">
+          <label title="The upscale model (ESRGAN and its kin) in ComfyUI's upscale_models folders">Model <select id="upscale-model" title="The upscale model (ESRGAN and its kin) in ComfyUI's upscale_models folders"></select></label>
         </div>
+        <label class="check" title="After the model, make the picture again tile by tile with Refine's Model, Prompt, Strength and From, as Forge's SD upscale: new detail at the new size. The result is a new layer, Refined"><input id="upscale-tiles" type="checkbox"> Refine in tiles</label>
         <div class="row">
-          <label class="check" title="After the model, make the picture again tile by tile with Refine's Model, Prompt, Strength and From, as Forge's SD upscale: new detail at the new size. The result is a new layer, Refined"><input id="upscale-tiles" type="checkbox"> Refine in tiles</label>
           <label title="Pixels each tile shares with the next, blended so that no seam shows">Overlap <input id="upscale-overlap" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="512" step="8" value="64"></label>
+          <button id="btn-upscale" title="Make the image the Width and Height above through the upscale model in ComfyUI: sharper than Scale. Each layer goes through it; a Mask layer is scaled">Upscale</button>
         </div>
       </div>
     </details>

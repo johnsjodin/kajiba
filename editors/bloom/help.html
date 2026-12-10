@@ -653,7 +653,7 @@
   <dd>Sets the seed to the one of the picture shown, to make it again with a change in the prompt or the settings. Greyed out until a picture is made.</dd>
 
   <dt data-for="gen-hr-on">Hires fix</dt>
-  <dd>Makes the picture twice, as Forge's Hires fix: first at Width and Height, then that picture made larger and made again at the larger size, which gives more detail than making it large at once. Beside the tick is the size it ends at, while it is ticked. The second pass has the same model, LoRAs and seed as the first; the progress line counts its steps anew. The group shows for every workflow Bloom can put a second pass after (one sampler, and a decode after it), and each workflow keeps its own settings. A picture's infotext has Forge's Hires keys, so Forge's PNG Info and Bloom's read them back.
+  <dd>Makes the picture twice, as Forge's Hires fix: first at Width and Height, then that picture made larger and made again at the larger size, which gives more detail than making it large at once. Beside the tick is the size it ends at, while it is ticked, and "own prompt" or "own negative" when the second pass has one under More (one from PNG Info too). The second pass has the same model, LoRAs and seed as the first; the progress line counts its steps anew. The group shows for every workflow Bloom can put a second pass after (one sampler, and a decode after it), and each workflow keeps its own settings. A picture's infotext has Forge's Hires keys, so Forge's PNG Info and Bloom's read them back.
     <p class="example"><b>Example:</b> at 1024 × 768, tick Hires fix: beside it stands <i>to 2048 × 1536</i>. Generate, and the picture comes at 2048 × 1536.</p></dd>
 
   <dt data-for="gen-hr-upscaler">Upscaler</dt>

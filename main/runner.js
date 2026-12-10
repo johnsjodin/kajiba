@@ -211,7 +211,7 @@ function create(options) {
       const own = seed + Math.min(i, batch - 1);
       const record = { workflow: job.workflow.name, values: { ...job.values, prompt: made.prompt, negative: made.negative }, loras: made.loras, template: { prompt: job.values.prompt || '', negative: job.values.negative || '', styles: job.styles, loras: job.loras } };
       // Edit's Upscale is a layer of the image in Edit, not a picture of its own: it is not saved in output (no file).
-      const file = job.workflow.kind === 'upscale' ? null : Output.save(options.root(), png, record, own, version);
+      const file = job.workflow.kind === 'layer' ? null : Output.save(options.root(), png, record, own, version);
       if (file) savedFiles.add(path.resolve(file));
       // The picture's own size, from its IHDR (the first chunk of every PNG): a workflow without Width has none in its form.
       emit(job, 'result', { file, seed: own, prompt: made.prompt, width: png.readUInt32BE(16), height: png.readUInt32BE(20), picture: 'data:image/png;base64,' + png.toString('base64') });
