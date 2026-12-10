@@ -65,7 +65,7 @@ const done = (page, count) => page.waitForFunction((n) => {
 test('Refine makes all of the picture again with Create\'s workflow, shows it, and Apply makes it a layer as one undo step', { skip }, async (t) => {
   const { page, errors, projects, asked } = await open(t);
   assert.equal(await page.isVisible('#grp-refine'), true);
-  assert.match(await text(page, 'ref-what'), /^Refine: all of the picture\./);
+  assert.equal(await text(page, 'ref-what'), 'Picture');
   assert.equal(await text(page, 'ref-run'), 'Refine');
   assert.equal(await page.isDisabled('#ref-area'), true, 'inpaint\'s boxes greyed without a mask');
   assert.match(await page.getAttribute('#grp-refine summary', 'title'), /as in Create: Krea 2 Turbo: text to image$/);
@@ -111,6 +111,40 @@ test('Refine makes all of the picture again with Create\'s workflow, shows it, a
 });
 
 // UX review 2026-12-09-2: H1, M1, M3, M4, M5 and the keys of a shown result.
+// John 2026-12-10: From read "What s". Each box in the group shows its longest choice whole, and a number box its value.
+test('every box in the group shows the whole of its longest choice', { skip }, async (t) => {
+  const { page } = await open(t);
+  await page.locator('#ref-more summary').click();
+  // Its longest heading: a selection makes it Inpaint.
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press('Control+a');
+  await page.waitForFunction(() => document.getElementById('ref-what').textContent === 'Selection');
+  const cut = await page.evaluate(() => {
+    const ruler = document.createElement('span');
+    ruler.style.cssText = 'position:absolute;visibility:hidden;white-space:pre';
+    document.body.append(ruler);
+    const out = [];
+    for (const box of document.querySelectorAll('#grp-refine select, #grp-refine input[inputmode="decimal"]')) {
+      const s = getComputedStyle(box);
+      ruler.style.font = s.font;
+      const texts = box.tagName === 'SELECT' ? [...box.options].map((o) => o.textContent) : ['0.75'];
+      const need = Math.max(...texts.map((x) => { ruler.textContent = x; return ruler.getBoundingClientRect().width; }));
+      // A select's arrow sits in its right padding, or beside it (20 px) when it has none.
+      const room = box.clientWidth - parseFloat(s.paddingLeft) - Math.max(parseFloat(s.paddingRight), box.tagName === 'SELECT' ? 20 : 0);
+      if (room < need) out.push(box.id + ' ' + Math.round(room) + ' < ' + Math.ceil(need));
+    }
+    ruler.remove();
+    // No row runs over its edge, and the heading, with what the button does at its end, is one line.
+    for (const row of document.querySelectorAll('#grp-refine .row')) {
+      if (row.scrollWidth > row.clientWidth) out.push('a row runs over by ' + (row.scrollWidth - row.clientWidth) + ' px: ' + row.textContent.trim().slice(0, 30));
+    }
+    const heading = document.querySelector('#grp-refine > summary');
+    if (heading.getBoundingClientRect().height > 34) out.push('the heading is ' + Math.round(heading.getBoundingClientRect().height) + ' px high');
+    return out;
+  });
+  assert.deepEqual(cut, []);
+});
+
 test('the prompt keeps its keys from Edit; a shown result goes with any change and never onto another picture; Enter and Escape', { skip }, async (t) => {
   const { page, errors } = await open(t, '--step 150');
   const steps = () => page.evaluate(() => window.ImageEditor.state.history.index);
@@ -176,7 +210,7 @@ test('Inpaint redoes what is painted on the Mask layer, at the workflow\'s size,
   await page.click('#grp-mask summary');
   await page.click('#btn-mask-new');
   await page.waitForFunction(() => document.getElementById('ref-run').textContent === 'Inpaint');
-  assert.equal(await text(page, 'ref-what'), 'Inpaint: what is painted on Mask.');
+  assert.equal(await text(page, 'ref-what'), 'Mask');
   assert.match(await page.getAttribute('#ref-what', 'title'), /Hide that layer to refine all of the picture/);
   assert.equal(await page.isEnabled('#ref-area'), true, 'inpaint\'s boxes open with a mask');
 
@@ -235,7 +269,7 @@ test('Inpaint redoes what is painted on the Mask layer, at the workflow\'s size,
   assert.equal(await page.isChecked('#layer-list input[aria-label="Show Mask"]'), false);
   assert.match(await text(page, 'status'), /Mask is hidden/);
   await page.waitForFunction(() => document.getElementById('ref-run').textContent === 'Refine');
-  assert.match(await text(page, 'ref-what'), /^Refine: all of the picture\./);
+  assert.equal(await text(page, 'ref-what'), 'Picture');
   // Ticking it brings Inpaint back, with the same paint.
   await page.click('#layer-list input[aria-label="Show Mask"]');
   await page.waitForFunction(() => document.getElementById('ref-run').textContent === 'Inpaint');

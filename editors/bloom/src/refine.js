@@ -65,11 +65,14 @@
   function render() {
     const at = now(), run = $('ref-run');
     const why = at ? blocked() : null;
-    // One line, and the rest in its hover text: the group and another open fit without scrolling.
-    const note = !at ? ['Open a picture to refine it.', 'Refine and inpaint work on the picture in Edit']
-      : at.kind === 'inpaint' && at.mask.from === 'selection' ? ['Inpaint: the selection.', 'Only the selection is made again; the rest stays as it is. Deselect to refine all of the picture']
-      : at.kind === 'inpaint' ? ['Inpaint: what is painted on ' + at.mask.name + '.', 'Only what is painted on ' + at.mask.name + ' is made again. Hide that layer to refine all of the picture']
-      : ['Refine: all of ' + ($('ref-from').value === 'active' ? 'the active layer.' : 'the picture.'), 'Select a part, or paint it on a Mask layer, to inpaint only that'];
+    // A few words at the end of the group's heading, seen also when the group is closed, and the rest in their hover text: the group
+    // and another open fit without scrolling (2026-12-10).
+    // What is made again; the button says whether it is Refine or Inpaint.
+    const note = !at ? ['', '']
+      : at.kind === 'inpaint' && at.mask.from === 'selection' ? ['Selection', 'Inpaint: only the selection is made again; the rest stays as it is. Deselect to refine all of the picture']
+      : at.kind === 'inpaint' ? [at.mask.name, 'Inpaint: only what is painted on ' + at.mask.name + ' is made again. Hide that layer to refine all of the picture']
+      : $('ref-from').value === 'active' ? ['Layer', 'Refine: all of the active layer is made again. Select a part, or paint it on a Mask layer, to inpaint only that']
+      : ['Picture', 'Refine: all of the picture is made again. Select a part, or paint it on a Mask layer, to inpaint only that'];
     $('ref-what').textContent = note[0];
     $('ref-what').title = note[1];
     // Inpaint's boxes stay where they are, greyed out without a mask: coming and going, they moved what was under the pointer
