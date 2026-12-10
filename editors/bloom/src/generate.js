@@ -557,10 +557,11 @@
     range.style.setProperty('--fill', ((Number(range.value) - min) / (max - min)) * 100 + '%');
   }
 
-  // Steps and CFG: a slider beside the box. The box holds the value (also one past the slider's end); the slider shows it, and
-  // moving it writes the box as if typed, so that everything that listens to the box hears it.
+  // Width, Height, Steps and CFG: a slider beside the box. The box holds the value (also one past the slider's end); the slider
+  // shows it, and moving it writes the box as if typed, so that everything that listens to the box hears it. data-number names
+  // the box's bounds in Form.NUMBERS where its id does not.
   function syncSlide(range) {
-    const n = Form.number(range.dataset.box.replace(/^gen-/, ''), $(range.dataset.box).value);
+    const n = Form.number(range.dataset.number || range.dataset.box.replace(/^gen-/, ''), $(range.dataset.box).value);
     if (!n.error) range.value = String(Math.min(Number(range.max), Math.max(Number(range.min), n.value)));
     setFill(range);
   }
@@ -1083,6 +1084,9 @@
     const w = Form.number('width', $('gen-w').value), h = Form.number('height', $('gen-h').value);
     const ratio = !w.error && !h.error ? Form.ratioOf(w.value, h.value) : null;
     for (const b of document.querySelectorAll('.gen-ratios [data-ratio]')) b.setAttribute('aria-pressed', String(b.dataset.ratio === ratio));
+    // A shape, Swap or the picture's size writes the boxes without a word to their sliders.
+    syncSlide($('gen-w-slide'));
+    syncSlide($('gen-h-slide'));
     const ed = window.ImageEditor, doc = ed && ed.state && ed.state.doc;
     $('gen-size-image').disabled = !doc;
     $('gen-size-image').title = doc ? 'The size of the picture open in Edit, ' + doc.width + ' × ' + doc.height : 'The size of the picture open in Edit (there is none)';

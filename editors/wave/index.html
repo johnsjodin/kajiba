@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-editor="wave">
+<html lang="en" data-editor="wave" data-arrows>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -342,7 +342,7 @@
       <div class="row wide" data-apply="btn-length">
         <label title="The new length in percent: 50 is half as long, 200 twice as long">Percent <input id="len-percent" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="10" max="1000" step="1" value="100"></label>
         <label title="The new length in seconds">Seconds <input id="len-seconds" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0.01" step="0.01"></label>
-        <input id="len-slider" type="range" min="25" max="400" step="1" value="100" aria-label="Length percent" title="The new length in percent">
+        <input id="len-slider" data-box="len-percent" type="range" min="25" max="400" step="1" value="100" aria-label="Length percent" title="The new length in percent">
       </div>
     </section>
 
@@ -354,7 +354,7 @@
       </div>
       <div class="row wide" data-apply="btn-pitch">
         <label title="Steps up or down: 12 is one octave higher, -12 one octave lower">Semitones <input id="pitch-semitones" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="-24" max="24" step="0.5" value="0"></label>
-        <input id="pitch-slider" type="range" min="-12" max="12" step="0.5" value="0" aria-label="Pitch in semitones" title="Steps up or down: 12 is one octave higher, -12 one octave lower">
+        <input id="pitch-slider" data-box="pitch-semitones" type="range" min="-12" max="12" step="0.5" value="0" aria-label="Pitch in semitones" title="Steps up or down: 12 is one octave higher, -12 one octave lower">
       </div>
     </section>
   </aside>

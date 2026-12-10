@@ -61,20 +61,34 @@
   // Puts the rules on the number boxes of `doc` (all of them, also ones added later).
   function attach(doc) {
     const fire = (el, type = 'input') => el.dispatchEvent(new (doc.defaultView || root).Event(type, { bubbles: true }));
-    // Steps a box as Up (`dir` 1) and Down (-1) do, and says so: `input`, as typing does, and then `step`, for a page that
-    // uses a box's number as soon as it is stepped (Wave's Compose).
+    // Steps a box as Up (`dir` 1) and Down (-1) do, and says so: `input`, as typing does, `step`, for a page that uses a
+    // box's number as soon as it is stepped (Wave's Compose), and `change`, as a number box gave for each step: Chromium
+    // gives none for a value set by code, also not when the box is left, so a page that takes its boxes on `change` (Cut's
+    // Frame rate, Bloom's remembered settings) never got a stepped number (measured 2026-12-10).
+    const stepChanged = new WeakMap(); // a box's text when its last step said `change`
     const step = (el, dir, times) => {
       el.value = stepped(el.value, dir, { min: el.getAttribute('min'), max: el.getAttribute('max'), step: el.getAttribute('step'), times });
       el.setSelectionRange(el.value.length, el.value.length); // the caret at the end, as in a number box
       fire(el);
       fire(el, 'step');
+      stepChanged.set(el, el.value);
+      fire(el, 'change');
     };
-    // Arrows beside a box: a button with data-step="1" (or "-1") and data-box="<the box's id>". A click steps the box as Up
-    // and Down do (with Shift ten steps), and the button takes no focus, so the keys stay where they were.
-    const arrowOf = (target) => (target && target.closest ? target.closest('button[data-step][data-box]') : null);
+    // Chromium's own `change` as a box that was typed in and then stepped is left comes with the number the step already
+    // gave: one `change` for it, as in a number box, so that a page does not take it twice (an undo step each).
+    doc.addEventListener('change', (ev) => {
+      const el = ev.target;
+      if (!ev.isTrusted || !is(el)) return;
+      if (stepChanged.get(el) === el.value) ev.stopImmediatePropagation();
+      stepChanged.delete(el);
+    }, true);
+    // Arrows beside a box: a button with data-step="1" (or "-1") and data-box="<the box's id>", or in the box's .spin (arrows()).
+    // A click steps the box as Up and Down do (with Shift ten steps), and the button takes no focus, so the keys stay where they were.
+    const arrowOf = (target) => (target && target.closest ? target.closest('button[data-step]') : null);
+    const boxOf = (arrow) => (arrow.dataset.box ? doc.getElementById(arrow.dataset.box) : arrow.closest('.spin') && arrow.closest('.spin').querySelector('input'));
     doc.addEventListener('pointerdown', (ev) => { if (arrowOf(ev.target)) ev.preventDefault(); }, true);
     doc.addEventListener('click', (ev) => {
-      const arrow = arrowOf(ev.target), box = arrow && doc.getElementById(arrow.dataset.box);
+      const arrow = arrowOf(ev.target), box = arrow && boxOf(arrow);
       if (!is(box)) return;
       step(box, Number(arrow.dataset.step) < 0 ? -1 : 1, ev.shiftKey ? 10 : 1);
     });
@@ -104,8 +118,42 @@
     }, true);
   }
 
-  const api = { is, accepts, clean, typed, stepped, attach };
+  // Whether a box has a slider: a range whose data-box names it, or one beside it (a LoRA row's weight). John, 2026-12-10: "varje
+  // input-fält för siffror [ska] ha pilar för upp och ner om den inte redan har en slider".
+  const slid = (doc, box) => !!((box.id && doc.querySelector('input[type="range"][data-box="' + box.id + '"]'))
+    || (box.parentElement && box.parentElement.querySelector('input[type="range"]')));
+  // A box that already has arrow buttons of its own beside it (Length in Wave's Compose, John 2026-12-05) keeps them.
+  const armed = (doc, box) => !!(box.id && doc.querySelector('button[data-step][data-box="' + box.id + '"]'));
+
+  // Up and down arrows in the right edge of each number box of `doc` without a slider: the box goes into a .spin with two
+  // buttons that step it (the click above). The buttons take no focus and are no tab stops: Up and Down in the box do the same.
+  function arrows(doc) {
+    for (const box of doc.querySelectorAll('input[inputmode="decimal"]')) {
+      if (slid(doc, box) || armed(doc, box) || (box.parentElement && box.parentElement.classList.contains('spin'))) continue;
+      const spin = doc.createElement('span');
+      spin.className = 'spin';
+      box.parentElement.insertBefore(spin, box);
+      spin.append(box);
+      const by = box.getAttribute('step') || '1';
+      for (const [dir, name, says] of [[1, 'spin-up', 'Up by '], [-1, 'spin-down', 'Down by ']]) {
+        const b = doc.createElement('button');
+        b.type = 'button';
+        b.className = name;
+        b.tabIndex = -1;
+        b.dataset.step = String(dir);
+        b.setAttribute('aria-label', says.trim());
+        b.title = says + by + '. Shift: ten steps. Up and Down in the box do the same';
+        spin.append(b);
+      }
+    }
+  }
+
+  const api = { is, accepts, clean, typed, stepped, attach, arrows };
   root.NumberBox = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  else if (root.document && root.document.addEventListener) attach(root.document);
+  else if (root.document && root.document.addEventListener) {
+    attach(root.document);
+    // A page asks for the arrows with data-arrows on <html> (Bloom).
+    if (root.document.documentElement.hasAttribute('data-arrows')) arrows(root.document);
+  }
 })(typeof globalThis !== 'undefined' ? globalThis : this);

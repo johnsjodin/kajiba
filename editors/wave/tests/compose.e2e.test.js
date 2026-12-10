@@ -688,6 +688,22 @@ test('Compose in the real app', async (t) => {
     await page.click('#song-place');
   });
 
+  await t.test('the arrows in the edge of Tempo change the song at once with the keys left on the grid, and a quick row of clicks is one undo step', async () => {
+    await fresh();
+    await page.focus('#grid');
+    const before = (await now()).undo;
+    for (let i = 0; i < 3; i++) await page.click('#song-tempo ~ .spin-up');
+    await page.click('#song-tempo ~ .spin-down', { modifiers: ['Shift'] });
+    let s = await now();
+    assert.deepEqual([s.tempo, s.focus, await page.inputValue('#song-tempo')], [113, 'grid', '113'], 'three up, ten down with Shift, and the keys stay with the notes');
+    await page.waitForFunction((n) => window.AudioEditor.state.work.songHistory.undo.length === n, before + 1, { timeout: 5000 });
+    await page.waitForTimeout(700); // longer than a quiet wheel (store.js), so a second step would have come by now
+    s = await now();
+    assert.equal(s.undo, before + 1, 'kept as one step, though the box was never left');
+    await page.keyboard.press('Control+Z');
+    assert.equal((await now()).tempo, 120, 'which one Ctrl+Z takes back');
+  });
+
   await t.test('the song in the help can be built click by click, and a place can be put anywhere', async () => {
     await fresh();
     const names = () => page.evaluate(() => [...document.querySelectorAll('#order-list .name')].map((one) => one.textContent).join(' '));

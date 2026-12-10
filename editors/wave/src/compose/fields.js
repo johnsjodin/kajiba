@@ -50,7 +50,12 @@
       box.value = read();
     }
     box.addEventListener('input', () => { typed = true; });
-    box.addEventListener('step', take); // with Up, Down or an arrow beside it (number-box.js)
+    // With Up, Down or an arrow beside it or in its edge (number-box.js). An arrow clicked while the box has not got the focus
+    // is never left, so what it changed is kept after a while, as the wheel's is (a quick row of clicks is one undo step).
+    box.addEventListener('step', () => {
+      take();
+      if (document.activeElement !== box) App.keepSoon();
+    });
     box.addEventListener('keydown', (ev) => {
       if (ev.key === 'Escape' && typed) reset();
       else if (ev.key === 'Enter') { if (take()) finished(box); }

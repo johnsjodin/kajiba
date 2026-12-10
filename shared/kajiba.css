@@ -159,3 +159,19 @@ details.menu[open] > summary {
 .kajiba-dialog button:hover:not(:disabled):not(.primary) { background: var(--hover); } /* a primary keeps its colour (1.46:1 grey) */
 .kajiba-dialog button.primary { background: var(--accent); color: var(--accent-text); font-weight: 600; border-bottom-color: var(--accent); }
 .kajiba-dialog :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Up and down arrows in a number box's right edge (shared/number-box.js arrows(); John, 2026-12-10). The box keeps its width
+   and gives the arrows its right padding; each arrow is half its height. */
+.spin { position: relative; display: inline-flex; flex: none; min-width: 0; }
+.spin > input[inputmode="decimal"] { padding-right: 17px; }
+.spin > .spin-up, .spin > .spin-down {
+  position: absolute; right: 0; width: 16px; height: calc(50% - 1px); min-height: 0; padding: 0;
+  display: flex; align-items: center; justify-content: center; background: none; border: 0; color: var(--muted); cursor: default;
+}
+.spin > .spin-up { top: 1px; }
+.spin > .spin-down { bottom: 2px; } /* above the box's line */
+.spin > .spin-up::before, .spin > .spin-down::before { content: ""; border: 4px solid transparent; }
+.spin > .spin-up::before { border-bottom-color: currentColor; margin-top: -4px; }
+.spin > .spin-down::before { border-top-color: currentColor; margin-bottom: -4px; }
+.spin > .spin-up:hover:not(:disabled), .spin > .spin-down:hover:not(:disabled) { color: var(--text); background: var(--hover); }
+.spin > input:disabled ~ button { visibility: hidden; }

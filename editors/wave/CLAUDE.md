@@ -225,7 +225,8 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
 - **Inspelning:** Record slår på Loop pattern. Replace tar bara bort noter som fanns före inspelningen. Byter man spår
   eller mönster, eller ändrar låten på annat sätt än med reglage och rutor, slutar inspelningen.
 - **En sifferruta i Compose är `numberBox`** (`fields.js`): talet används vid Enter, när rutan lämnas eller direkt med Upp och Ned
-  och pilarna bredvid (`step`, Kajibas `CLAUDE.md`; en ruta som ändrar låten och får pilar behöver `keepSoon`, eftersom den då inte har fokus),
+  och pilarna i kanten eller bredvid (`step`, Kajibas `CLAUDE.md`; ett steg i en ruta utan fokus, alltså ett pilklick, sparas med
+  `keepSoon` i `numberBox`, så en snabb rad klick är ett ångra-steg; `tests/compose.e2e.test.js`),
   aldrig på vägen. Det som inte går nekas i ord, och Escape tar tillbaka det man skrev. `takeTyped()` före det som behöver talet (spara).
 - **En meny man är klar med** (Enter i en ruta, ett kommando, Escape) stängs med `leaveMenu` i alla lägen; menyraden lämnar över den
   genom `menuleave`. Fokus går dit det var före Alt och bokstaven, med musen till rutnätet i Compose och till sidan annars, och till

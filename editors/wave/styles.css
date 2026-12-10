@@ -75,8 +75,10 @@ input[type="range"].inline-range { width: 150px; }
 #modes, #modebar .tools { display: flex; align-items: center; height: 100%; }
 #modebar > *, #modebar .tools > * { flex: none; white-space: nowrap; }
 #modebar > .spacer { flex: 1 1 0; }
-#modebar button { height: 37px; background: none; border: 0; }
-#modebar button:hover:not(:disabled) { background: var(--hover); }
+/* A box's own arrows (.spin) keep their shared look. :where, so that these weigh what `#modebar button` did and the pressed ones
+   below still win. */
+#modebar button:where(:not(.spin > button)) { height: 37px; background: none; border: 0; }
+#modebar button:where(:not(.spin > button)):hover:not(:disabled) { background: var(--hover); }
 #modebar button.ic-only { width: 38px; margin-right: 1px; } /* two pressed ones are still two */
 #modebar button[aria-pressed="true"], #modebar button[aria-pressed="true"]:hover:not(:disabled) { background: var(--accent); }
 #modebar .divider { margin: 0; }
@@ -86,10 +88,10 @@ input[type="range"].inline-range { width: 150px; }
 #modebar .tools #new-note { min-width: 122px; justify-content: flex-end; padding-right: 0; } /* Length or Every: the box does not move when the track is another kind */
 /* Arrows beside a number box (shared/number-box.js): buttons of the bar, apart from the box (on its dark ground the arrow down
    looked like a drop-down's), and as narrow as something to click may be (24 px). */
-#modebar button[data-step] { width: 24px; margin: 0; }
-#modebar button[data-step]::before { width: 16px; height: 16px; }
-#modebar .tools > label + button[data-step] { margin-left: 2px; }
-#modebar button[data-step] + button[data-step] { margin-right: 8px; }
+#modebar button[data-box] { width: 24px; margin: 0; }
+#modebar button[data-box]::before { width: 16px; height: 16px; }
+#modebar .tools > label + button[data-box] { margin-left: 2px; }
+#modebar button[data-box] + button[data-box] { margin-right: 8px; }
 #listen { display: flex; align-items: center; gap: 8px; padding: 0 12px; color: var(--muted); }
 #listen input { width: 100px; }
 #modebar :focus-visible { outline-offset: -2px; }

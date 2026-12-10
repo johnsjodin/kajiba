@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-editor="bloom">
+<html lang="en" data-editor="bloom" data-arrows>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -197,15 +197,23 @@
     <details class="fold" id="gen-size" open>
       <summary class="ic-text ic-frame-corners" title="How big the picture is, in pixels">Size</summary>
       <div class="group-body">
-        <div class="row">
-          <label title="The picture's width in pixels, 64 to 8192">Width <input id="gen-w" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="64" max="8192" step="64" value="1024" title="The picture's width in pixels, 64 to 8192"></label>
-          <button id="gen-swap" class="ic-only ic-swap" title="Swap the width and the height">Swap</button>
-          <label title="The picture's height in pixels, 64 to 8192">Height <input id="gen-h" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="64" max="8192" step="64" value="1024" title="The picture's height in pixels, 64 to 8192"></label>
+        <div class="row gen-slide">
+          <label title="The picture's width in pixels. The slider goes from 256 to 2048; type 64 to 8192 in the box"><span class="gen-slide-name">Width</span> <input id="gen-w-slide" class="fill" type="range" min="256" max="2048" step="64" value="1024" data-box="gen-w" data-number="width" title="The picture's width in pixels. The slider goes from 256 to 2048; type 64 to 8192 in the box"></label>
+          <label for="gen-w" class="visually-hidden">Width</label>
+          <input id="gen-w" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="64" max="8192" step="64" value="1024" title="The picture's width in pixels, 64 to 8192">
+        </div>
+        <div class="row gen-slide">
+          <label title="The picture's height in pixels. The slider goes from 256 to 2048; type 64 to 8192 in the box"><span class="gen-slide-name">Height</span> <input id="gen-h-slide" class="fill" type="range" min="256" max="2048" step="64" value="1024" data-box="gen-h" data-number="height" title="The picture's height in pixels. The slider goes from 256 to 2048; type 64 to 8192 in the box"></label>
+          <label for="gen-h" class="visually-hidden">Height</label>
+          <input id="gen-h" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="64" max="8192" step="64" value="1024" title="The picture's height in pixels, 64 to 8192">
         </div>
         <div class="row gen-ratios" role="group" aria-label="Shape">
           <button id="gen-r-1-1" data-ratio="1:1" aria-pressed="false" title="Make it 1:1, with about as many pixels as now">1:1</button><button id="gen-r-4-3" data-ratio="4:3" aria-pressed="false" title="Make it 4:3, with about as many pixels as now">4:3</button><button id="gen-r-3-4" data-ratio="3:4" aria-pressed="false" title="Make it 3:4, with about as many pixels as now">3:4</button><button id="gen-r-16-9" data-ratio="16:9" aria-pressed="false" title="Make it 16:9, with about as many pixels as now">16:9</button><button id="gen-r-9-16" data-ratio="9:16" aria-pressed="false" title="Make it 9:16, with about as many pixels as now">9:16</button><button id="gen-r-3-2" data-ratio="3:2" aria-pressed="false" title="Make it 3:2, with about as many pixels as now">3:2</button><button id="gen-r-2-3" data-ratio="2:3" aria-pressed="false" title="Make it 2:3, with about as many pixels as now">2:3</button>
         </div>
-        <button id="gen-size-image" title="The size of the picture open in Edit">Size of the picture in Edit</button>
+        <div class="row">
+          <button id="gen-swap" class="ic-text ic-swap" title="Swap the width and the height">Swap</button>
+          <button id="gen-size-image" title="The size of the picture open in Edit">Size of the picture in Edit</button>
+        </div>
       </div>
     </details>
     <details class="fold" id="gen-sampling" open>

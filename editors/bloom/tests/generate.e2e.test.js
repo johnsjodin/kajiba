@@ -206,6 +206,25 @@ test('a Size button with a half-typed Width reckons with the last width the box 
   assert.deepEqual(errors, []);
 });
 
+// John 2026-12-10: "I create borde Height och Width också få sliders".
+test('Width and Height have sliders that write their boxes, and follow a shape, Swap and a size past their end', { skip }, async (t) => {
+  const { page, errors } = await open(t);
+  const slides = () => page.evaluate(() => [document.getElementById('gen-w-slide').value, document.getElementById('gen-h-slide').value]);
+  await page.$eval('#gen-w-slide', (el) => { el.value = '832'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+  await page.$eval('#gen-h-slide', (el) => { el.value = '1216'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+  assert.deepEqual([await page.inputValue('#gen-w'), await page.inputValue('#gen-h')], ['832', '1216']);
+  await page.click('#gen-r-16-9');
+  assert.deepEqual(await slides(), ['1344', '768'], 'a shape moves the sliders');
+  await page.click('#gen-swap');
+  assert.deepEqual(await slides(), ['768', '1344'], 'Swap too');
+  await page.fill('#gen-w', '4096');
+  assert.deepEqual(await slides(), ['2048', '1344'], 'a size past the end leaves the slider at its end');
+  await page.focus('#gen-h');
+  await page.keyboard.press('ArrowUp');
+  assert.deepEqual(await slides(), ['2048', '1408'], 'a step in the box moves it');
+  assert.deepEqual(errors, []);
+});
+
 // uicheck 2026-12-09, L12 (John: "Ja, som designen"; design varv 7): Illustrious showed only Model.
 test('an Illustrious checkpoint shows its text encoders and VAE as In the checkpoint, and another VAE can be picked', { skip }, async (t) => {
   const Png = require('../../../main/png.js');
