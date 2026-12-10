@@ -88,6 +88,7 @@
 
 <h2 id="reference">Every control</h2>
 <p>In the order they stand on the page: the menus in the top bar, the rest of the top bar, the left side, the tools and the picture in the middle, and the groups to the right. Names are written as on the buttons.</p>
+<p><b>Number boxes.</b> A box for a number takes digits and a point (a comma becomes a point). <kbd>Up</kbd> and <kbd>Down</kbd> in it step it by its step, within its bounds, ten steps with <kbd>Shift</kbd>. A box with no slider beside it has two small arrows in its right edge that do the same when clicked, ten steps with <kbd>Shift</kbd>, and leave the keys where they were. A box that is greyed out has none.</p>
 <p><b>Shown first, applied after.</b> Four things work the same way: <span class="ui">Light and colour</span>, <span class="ui">Background</span>, <span class="ui">Filters</span> and <span class="ui">Move, turn and scale</span>. The picture shows the change the moment you move a slider or type a number, but the change is not part of the layer yet. Apply (or <kbd>Enter</kbd>) makes it part of the layer, as one step that Undo can take back. Reset or Cancel (or <kbd>Escape</kbd>, or <kbd>Ctrl</kbd>+<kbd>Z</kbd>) drops it. If you go on to do something else to the picture (paint, crop, pick another layer, save the project, export, copy), the change is applied first, as a step of its own, so that what you see is always what you get.</p>
 
 <h3 id="ref-file">File</h3>
@@ -606,8 +607,8 @@
   <dt data-for="gen-load-save gen-load-cancel">Save, Cancel</dt>
   <dd>Save keeps the workflow in Kajiba's settings folder (<code>workflows</code>), chooses it, and lists it under its family from then on; with nodes named above, only once Run these nodes is ticked. Cancel closes the box and keeps nothing. Escape is Cancel.</dd>
 
-  <dt data-for="gen-w gen-h">Width, Height</dt>
-  <dd>The picture's size in pixels, 64 to 8192. The shape buttons under them light up when the size is one of their shapes.</dd>
+  <dt data-for="gen-w gen-h gen-w-slide gen-h-slide">Width, Height</dt>
+  <dd>The picture's size in pixels, 64 to 8192. The sliders go from 256 to 2048 in steps of 64; type a size past them in the box, and the slider stays at its end. The shape buttons under them light up when the size is one of their shapes.</dd>
 
   <dt data-for="gen-swap">Swap</dt>
   <dd>Swaps the width and the height: a standing picture becomes a lying one.</dd>

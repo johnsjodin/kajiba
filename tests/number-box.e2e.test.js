@@ -71,6 +71,34 @@ test('number boxes: a point, no letters, the arrows step', async (t) => {
     assert.equal(await value('trim-db'), '-6', 'ten steps, stopped at the max');
   });
 
+  // John 2026-12-10: every number box without a slider has arrows, up and down.
+  await t.test('in Bloom every number box without a slider has arrows in its edge, which step it and take no focus', async () => {
+    await page.goto('kajiba://app/editors/bloom/index.html');
+    await page.evaluate(async () => {
+      const c = document.createElement('canvas');
+      c.width = 8;
+      c.height = 8;
+      await window.ImageEditor.openUrl(c.toDataURL());
+    });
+    await page.waitForSelector('#brush-size:enabled');
+    const boxes = await page.evaluate(() => [...document.querySelectorAll('input[inputmode="decimal"]')].map((b) => {
+      const slider = document.querySelector('input[type="range"][data-box="' + b.id + '"]') || b.parentElement.querySelector('input[type="range"]');
+      const spin = b.parentElement.classList.contains('spin') ? b.parentElement : null;
+      return { id: b.id, slider: !!slider, arrows: spin ? [...spin.querySelectorAll('button')].map((x) => x.dataset.step + ' ' + x.tabIndex) : [] };
+    }));
+    for (const b of boxes) assert.deepEqual(b.arrows, b.slider ? [] : ['1 -1', '-1 -1'], b.id);
+    assert.ok(boxes.filter((b) => !b.slider).length >= 30, 'all of them, not a few');
+    for (const id of ['gen-w', 'gen-h', 'gen-steps', 'gen-cfg']) assert.equal(boxes.find((b) => b.id === id).slider, true, id + ' has a slider');
+
+    await page.fill('#brush-size', '24');
+    await page.focus('#brush-size');
+    await page.click('#brush-size + .spin-up');
+    assert.equal(await value('brush-size'), '25');
+    await page.click('#brush-size ~ .spin-down', { modifiers: ['Shift'] });
+    assert.equal(await value('brush-size'), '15', 'ten steps with Shift');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'brush-size', 'the focus stays in the box');
+  });
+
   await t.test('no page reported an error', () => {
     assert.deepEqual(errors, []);
   });

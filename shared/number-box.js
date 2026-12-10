@@ -69,12 +69,13 @@
       fire(el);
       fire(el, 'step');
     };
-    // Arrows beside a box: a button with data-step="1" (or "-1") and data-box="<the box's id>". A click steps the box as Up
-    // and Down do (with Shift ten steps), and the button takes no focus, so the keys stay where they were.
-    const arrowOf = (target) => (target && target.closest ? target.closest('button[data-step][data-box]') : null);
+    // Arrows beside a box: a button with data-step="1" (or "-1") and data-box="<the box's id>", or in the box's .spin (arrows()).
+    // A click steps the box as Up and Down do (with Shift ten steps), and the button takes no focus, so the keys stay where they were.
+    const arrowOf = (target) => (target && target.closest ? target.closest('button[data-step]') : null);
+    const boxOf = (arrow) => (arrow.dataset.box ? doc.getElementById(arrow.dataset.box) : arrow.closest('.spin') && arrow.closest('.spin').querySelector('input'));
     doc.addEventListener('pointerdown', (ev) => { if (arrowOf(ev.target)) ev.preventDefault(); }, true);
     doc.addEventListener('click', (ev) => {
-      const arrow = arrowOf(ev.target), box = arrow && doc.getElementById(arrow.dataset.box);
+      const arrow = arrowOf(ev.target), box = arrow && boxOf(arrow);
       if (!is(box)) return;
       step(box, Number(arrow.dataset.step) < 0 ? -1 : 1, ev.shiftKey ? 10 : 1);
     });
@@ -104,8 +105,40 @@
     }, true);
   }
 
-  const api = { is, accepts, clean, typed, stepped, attach };
+  // Whether a box has a slider: a range whose data-box names it, or one beside it (a LoRA row's weight). John, 2026-12-10: "varje
+  // input-fält för siffror [ska] ha pilar för upp och ner om den inte redan har en slider".
+  const slid = (doc, box) => !!((box.id && doc.querySelector('input[type="range"][data-box="' + box.id + '"]'))
+    || (box.parentElement && box.parentElement.querySelector('input[type="range"]')));
+
+  // Up and down arrows in the right edge of each number box of `doc` without a slider: the box goes into a .spin with two
+  // buttons that step it (the click above). The buttons take no focus and are no tab stops: Up and Down in the box do the same.
+  function arrows(doc) {
+    for (const box of doc.querySelectorAll('input[inputmode="decimal"]')) {
+      if (slid(doc, box) || (box.parentElement && box.parentElement.classList.contains('spin'))) continue;
+      const spin = doc.createElement('span');
+      spin.className = 'spin';
+      box.parentElement.insertBefore(spin, box);
+      spin.append(box);
+      const by = box.getAttribute('step') || '1';
+      for (const [dir, name, says] of [[1, 'spin-up', 'Up by '], [-1, 'spin-down', 'Down by ']]) {
+        const b = doc.createElement('button');
+        b.type = 'button';
+        b.className = name;
+        b.tabIndex = -1;
+        b.dataset.step = String(dir);
+        b.setAttribute('aria-label', says.trim());
+        b.title = says + by + '. Shift: ten steps. Up and Down in the box do the same';
+        spin.append(b);
+      }
+    }
+  }
+
+  const api = { is, accepts, clean, typed, stepped, attach, arrows };
   root.NumberBox = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  else if (root.document && root.document.addEventListener) attach(root.document);
+  else if (root.document && root.document.addEventListener) {
+    attach(root.document);
+    // A page asks for the arrows with data-arrows on <html> (Bloom).
+    if (root.document.documentElement.hasAttribute('data-arrows')) arrows(root.document);
+  }
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -107,6 +107,10 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   Pilar att klicka på bredvid en ruta (John, 2026-12-05) är knappar med `data-step="1"` eller `"-1"` och
   `data-box="<rutans id>"`: de stegar som upp och ned (Shift: tio), tar inget fokus och är inga tabbstopp
   (`tabindex="-1"`), eftersom upp och ned i rutan gör samma sak. Varje steg ger `input` och sedan `step`.
+  En sida med `data-arrows` på `<html>` (Bloom; John, 2026-12-10: "varje input-fält för siffror [ska] ha pilar ... om den inte redan
+  har en slider") får två små pilar i högerkanten på varje sifferruta utan reglage (`NumberBox.arrows`: rutan läggs i en `.spin`,
+  utseendet i `kajiba.css`). En CSS-regel som träffar rutan som barn (`label > input`) träffar den inte längre: skriv `label input`,
+  och låt `.spin` ta rutans `flex` där rutan ska fylla raden. `tests/number-box.e2e.test.js` håller regeln.
 
 ## Gemensamt för editorerna
 
