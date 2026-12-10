@@ -127,7 +127,8 @@ function build(workflow, job, lists = {}) {
     if (at.builtin && v === '') continue; // the checkpoint's own, below
     // One value in several fields (the seed of Hires fix's two passes, main/derive.js).
     const value = valueFor(key, v, lists[key] || null);
-    for (const f of Array.isArray(at) ? at : [at]) graph[f.node].inputs[f.input] = value;
+    // A field with a scale takes the value times it (the latent's size for Hires fix's LatentUpscale).
+    for (const f of Array.isArray(at) ? at : [at]) graph[f.node].inputs[f.input] = f.scale ? Math.round(value * f.scale) : value;
   }
   for (const at of Object.values(workflow.controls)) if (at.builtin && graph[at.node].inputs[at.input] === '') useBuiltin(graph, at);
   chainLoras(graph, workflow.loras, (job && job.loras) || [], lists.loras || null);

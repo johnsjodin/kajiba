@@ -29,7 +29,7 @@ function nextNumber(names) {
 const fileName = (number, seed) => String(number).padStart(5, '0') + '-' + seed + '.png';
 
 // ComfyUI's names for samplers and schedulers as Forge writes them, so that Forge reads them back (and Bloom's PNG Info).
-const { SAMPLERS, SCHEDULERS } = require('../editors/bloom/src/png-info.js');
+const { SAMPLERS, SCHEDULERS, LATENT_UPSCALERS } = require('../editors/bloom/src/png-info.js');
 
 const stem = (file) => String(file || '').replace(/\.(safetensors|gguf|ckpt|pt|pth|bin)$/i, '').replace(/^.*[\\/]/, '');
 const weight = (w) => String(Math.round(Number(w) * 10000) / 10000);
@@ -47,8 +47,16 @@ function infotext(job, seed, version) {
   const settings = [
     ['Steps', v.steps], ['Sampler', v.sampler && (SAMPLERS[v.sampler] || v.sampler)], ['Schedule type', v.scheduler && (SCHEDULERS[v.scheduler] || v.scheduler)],
     ['CFG scale', v.cfg], ['Seed', seed], ['Size', v.width && v.height ? v.width + 'x' + v.height : null], ['Model', v.model && stem(v.model)],
-    // Refine and Inpaint: Forge writes img2img's strength after the model's hash, the mask's soft edge as Mask blur.
-    ['Denoising strength', v.denoise], ['Mask blur', v.mask_blur],
+    // Refine and Inpaint: Forge writes img2img's strength after the model's hash, the mask's soft edge as Mask blur. Hires fix's
+    // denoise is the same key, then its own (processing.py sample_hr_pass), the sampler and scheduler only when they are others.
+    ['Denoising strength', v.denoise !== undefined ? v.denoise : v.hr_denoise], ['Mask blur', v.mask_blur],
+    ['Hires prompt', v.hr_prompt], ['Hires negative prompt', v.hr_negative],
+    ['Hires CFG Scale', v.hr_upscaler !== undefined ? v.hr_cfg : null],
+    v.hr_scale !== undefined ? ['Hires upscale', v.hr_scale] : ['Hires resize', v.hr_upscaler !== undefined ? v.hr_width + 'x' + v.hr_height : null],
+    ['Hires steps', v.hr_upscaler !== undefined ? v.hr_steps : null],
+    ['Hires upscaler', v.hr_upscaler !== undefined ? LATENT_UPSCALERS[v.hr_upscaler] || stem(v.hr_upscaler) : null],
+    ['Hires sampler', v.hr_sampler !== v.sampler ? v.hr_sampler && (SAMPLERS[v.hr_sampler] || v.hr_sampler) : null],
+    ['Hires schedule type', v.hr_scheduler !== v.scheduler ? v.hr_scheduler && (SCHEDULERS[v.hr_scheduler] || v.hr_scheduler) : null],
     ['VAE', v.vae && stem(v.vae)], ['Workflow', job.workflow],
     // What the prompt was made from, when it is not the prompt itself (styles, tags, wildcards), as Dynamic Prompts writes it.
     ['Template', t.prompt !== undefined && t.prompt !== v.prompt ? t.prompt : null],

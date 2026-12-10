@@ -16,8 +16,83 @@
     // ComfyUI's own LoRA loaders take -100 to 100 (strength_model in its nodes.py); the slider beside the box goes only to ±10,
     // and stands at its end past that (L9; John, 2026-12-09: "Det finns ingen anledning att förbjuda 12 som vikt").
     weight: { min: -100, max: 100, whole: false, name: 'A LoRA weight' },
+    // Hires fix (main/derive.js hires). Steps 0 and an empty CFG are the first pass's; a size of 0 is Upscale by's.
+    hr_scale: { min: 1, max: 4, whole: false, name: 'Upscale by' },
+    hr_denoise: { min: 0, max: 1, whole: false, name: 'Hires denoise' },
+    hr_steps: { min: 0, max: 1000, whole: true, name: 'Hires steps' },
+    hr_width: { min: 0, max: 8192, whole: true, name: 'Hires width' },
+    hr_height: { min: 0, max: 8192, whole: true, name: 'Hires height' },
+    hr_cfg: { min: 0, max: 100, whole: false, name: 'Hires CFG' },
   };
   const SIDE_STEP = 64;
+
+  // --- Hires fix ---
+  // Forge's own (John's ui-config.json: Upscaler Latent, Denoise 0.6, Upscale by 2), and each family's steps and CFG for the second
+  // pass (his config.json, <preset>_t2i_hr_step and _hr_cfg). An upscaler is 'latent:<LatentUpscale's method>' or 'model:<file>'.
+  const HIRES = { hr_on: false, hr_upscaler: 'latent:bilinear', hr_scale: 2, hr_denoise: 0.6, hr_width: 0, hr_height: 0, hr_sampler: '', hr_scheduler: '', hr_prompt: '', hr_negative: '' };
+  const HIRES_FAMILY = {
+    krea2: { steps: 8, cfg: 1 }, moss: { steps: 50, cfg: 3 }, anima: { steps: 10, cfg: 1 }, sdxl: { steps: 24, cfg: 4.5 },
+    illustrious: { steps: 24, cfg: 4.5 }, pony: { steps: 24, cfg: 4.5 }, klein: { steps: 4, cfg: 1 }, qwen21: { steps: 32, cfg: 2.5 },
+    sd1: { steps: 32, cfg: 6 },
+  };
+  // A workflow's Hires fix as it starts: Forge's, with its family's steps and CFG (another family's: the first pass's, 0 and empty).
+  function hiresDefaults(family) {
+    const f = HIRES_FAMILY[family];
+    return { ...HIRES, hr_steps: f ? f.steps : 0, hr_cfg: f ? f.cfg : '' };
+  }
+  // The size the second pass ends at, as Forge's (processing.py calculate_target_resolution): the size times Upscale by, or Width to
+  // and Height to (one of them alone keeps the shape), each rounded to John's Forge's step of 16 (res_step), from 64 to 8192.
+  const HIRES_STEP = 16;
+  function hiresSize(width, height, scale, wTo, hTo) {
+    let w = width * scale, h = height * scale;
+    if (wTo && hTo) [w, h] = [wTo, hTo];
+    else if (wTo) [w, h] = [wTo, (wTo * height) / width];
+    else if (hTo) [w, h] = [(hTo * width) / height, hTo];
+    const side = (n) => Math.min(NUMBERS.width.max, Math.max(NUMBERS.width.min, Math.floor(n / HIRES_STEP + 0.5) * HIRES_STEP));
+    return { width: side(w), height: side(h) };
+  }
+  // Can Hires fix be put after this workflow's sampler? Where Refine can be made (main/derive.js why: one sampler, a decode after
+  // it), and the workflow has a size to start from.
+  const hiresFits = (d) => !!d && d.refine === null && 'width' in d.values && 'height' in d.values;
+
+  // Hires fix's part of a job, added to `values` (the first pass's, checked): { hires } or { error, field }.
+  function hiresRequest(form, d, values) {
+    const v = form.values, n = {};
+    for (const key of ['hr_scale', 'hr_denoise', 'hr_steps', 'hr_width', 'hr_height']) {
+      const got = number(key, v[key]);
+      if (got.error) return { error: got.error, field: key };
+      n[key] = got.value;
+    }
+    const cfgText = String(v.hr_cfg === undefined ? '' : v.hr_cfg).trim();
+    if (cfgText !== '') {
+      const got = number('hr_cfg', cfgText);
+      if (got.error) return { error: got.error, field: 'hr_cfg' };
+      n.hr_cfg = got.value;
+    }
+    const m = /^(latent|model):(.+)$/.exec(String(v.hr_upscaler || ''));
+    if (!m) return { error: 'Choose an upscaler for Hires fix', field: 'hr_upscaler' };
+    const size = hiresSize(values.width, values.height, n.hr_scale, n.hr_width, n.hr_height);
+    values.hr_upscaler = m[2];
+    values.hr_width = size.width;
+    values.hr_height = size.height;
+    values.hr_denoise = n.hr_denoise;
+    // For the infotext: Forge writes Hires upscale, or Hires resize when a size was given.
+    if (!n.hr_width && !n.hr_height) values.hr_scale = n.hr_scale;
+    const same = (key, own) => { if (key in d.values) values['hr_' + key] = own === '' || own === undefined ? values[key] : own; };
+    same('steps', n.hr_steps || '');
+    same('cfg', n.hr_cfg === undefined ? '' : n.hr_cfg);
+    same('sampler', v.hr_sampler);
+    same('scheduler', v.hr_scheduler);
+    const hires = { upscaler: m[1], prompt: false, negative: false };
+    for (const key of ['prompt', 'negative']) {
+      const text = String(v['hr_' + key] || '');
+      if (key in d.values && text.trim()) {
+        values['hr_' + key] = text;
+        hires[key] = true;
+      }
+    }
+    return { hires };
+  }
 
   // A number box's text as a number in its bounds, or an error that says what is wrong.
   function number(key, text) {
@@ -90,8 +165,9 @@
   // The job for the queue from what the form holds: { request } or { error, field } (the box: a value's key, 'count', or 'lora' with
   // the row's name in lora). form: { workflow, values: { key: text }, files:
   // { model, vae, text_encoders: [] }, loras: [{ name, on, weight }], styles: [names], count }; d: the workflow described (which keys
-  // it takes).
-  function request(form, d) {
+  // it takes). With hires (the default) and Hires fix ticked in form.values.hr_on, the job has its second pass; Edit's Refine asks
+  // without, and the Hires fix boxes are not read.
+  function request(form, d, { hires = true } = {}) {
     const values = {};
     for (const key of ['prompt', 'negative']) if (key in d.values) values[key] = String(form.values[key] || '');
     for (const key of ['width', 'height', 'steps', 'cfg', 'seed', 'batch']) {
@@ -113,7 +189,13 @@
     const count = number('count', form.count);
     if (count.error) return { error: count.error, field: 'count' };
     const styles = 'prompt' in d.values ? (form.styles || []).slice() : [];
-    return { request: { workflow: d.name, values, loras, styles, count: count.value } };
+    const out = { workflow: d.name, values, loras, styles, count: count.value };
+    if (hires && form.values.hr_on && hiresFits(d)) {
+      const h = hiresRequest(form, d, values);
+      if (h.error) return h;
+      out.hires = h.hires;
+    }
+    return { request: out };
   }
 
   // What the line beside Generate says about a running job's events.
@@ -247,7 +329,7 @@
     });
   }
 
-  const api = { loadRows, foreignLine, loraSorted, loraShown, modelGroups, stylesRenamed, styleGroups, NUMBERS, RATIOS, number, sizeFor, sideOf, ratioOf, negativeUsed, stem, fileName, blocked, hint, fileRows, IN_CHECKPOINT, gone, request, progress, clock, heardStep, timeLeft, timeLine, resultLine, groups };
+  const api = { HIRES, HIRES_FAMILY, hiresDefaults, hiresSize, hiresFits, loadRows, foreignLine, loraSorted, loraShown, modelGroups, stylesRenamed, styleGroups, NUMBERS, RATIOS, number, sizeFor, sideOf, ratioOf, negativeUsed, stem, fileName, blocked, hint, fileRows, IN_CHECKPOINT, gone, request, progress, clock, heardStep, timeLeft, timeLine, resultLine, groups };
   root.BloomGenForm = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

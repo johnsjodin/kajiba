@@ -57,6 +57,10 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   blir i Bloom; en bild Bloom gjort bär sitt jobb (texten `kajiba`) och ger tillbaka mall, styles och LoRA-rader exakt. Forges namn på
   samplers finns bara där (`main/output.js` tar dem). Load workflow, PNG Info, Pictures och Edit styles är `<dialog>` i `index.html`; medan en är öppen gör
   Generates tangenter och släpp ingenting.
+  **Hires fix** (Creates grupp under Sampling, etapp 3): `Form.request` lägger till andra passet (`hires` och `hr_*`-värden)
+  när rutan är ikryssad och `Form.hiresFits` (där Refine kan göras och workflowen har en storlek); huvudprocessen gör grafen
+  (`Derive.hires`). Refine ber utan (`{ hires: false }`) och läser inga Hires-rutor. Förvalen är Forges och familjens
+  (`HIRES_FAMILY`); infotexten har Forges Hires-nycklar, och PNG Info läser tillbaka dem.
   **Refine and inpaint** (Edits första grupp, etapp 2): `src/refine-form.js` (rena regler: storlekarna, maskens del, Start from,
   jobbet ur Generates) och `src/refine.js` (gränssnittet). Den tar Creates workflow, modell, LoRAs och sampling
   (`window.BloomGenerate`), eller en egen modell i rutan Model (John, 2026-12-10), som körs med sin workflows inställningar som Create

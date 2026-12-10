@@ -359,7 +359,9 @@ function create(options) {
     const got = listsFor(info, workflow);
     // Each model's family, so that the page lists the workflow's family's models (John, 2026-12-10).
     const modelFamilies = got.model ? Library.modelFamilies((await comfyFolders()).models, got.model) : {};
-    return { ...got, modelFamilies, missingNodes: missingNodes(info, workflow) };
+    // Hires fix's upscalers (main/derive.js hires): LatentUpscale's methods and the models in ComfyUI's upscale_models.
+    const hires = { latent: Workflow.optionsOf(info, 'LatentUpscale', 'upscale_method'), models: Workflow.optionsOf(info, 'UpscaleModelLoader', 'model_name') };
+    return { ...got, modelFamilies, hires, missingNodes: missingNodes(info, workflow) };
   }
 
   return { run, cancel, cancelAll, forget, close, loras, loraPicture, info: objectInfo, lists, saved };

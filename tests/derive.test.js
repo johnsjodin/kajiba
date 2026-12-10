@@ -129,13 +129,16 @@ test('Hires fix in every workflow that comes with Kajiba: the decode takes a sec
       assert.equal(two.class_type, g[first].class_type);
       assert.deepEqual([g.kajiba_hr_width.inputs.value, g.kajiba_hr_height.inputs.value], [2048, 1536]);
       if (upscaler === 'latent') {
-        assert.deepEqual(g.kajiba_hr_upscale.inputs, { samples: [first, 0], upscale_method: 'bislerp', width: ['kajiba_hr_width', 0], height: ['kajiba_hr_height', 0], crop: 'disabled' }, w.name);
+        // LatentUpscale reckons a latent's size as the picture's over 8; a Flux.2 latent (klein, MOSS) is over 16, so it is given half.
+        const half = g[g[first].inputs.latent_image[0]].class_type === 'EmptyFlux2LatentImage';
+        assert.equal(half, ['klein', 'moss'].includes(w.family), w.name);
+        assert.deepEqual(g.kajiba_hr_upscale.inputs, { samples: [first, 0], upscale_method: 'bislerp', width: half ? 1024 : 2048, height: half ? 768 : 1536, crop: 'center' }, w.name);
         assert.deepEqual(two.inputs.latent_image, ['kajiba_hr_upscale', 0]);
       } else {
         // Decoded and encoded with the workflow's own VAE, upscaled by the model and scaled to the size.
         assert.deepEqual(g.kajiba_hr_decode.inputs, { samples: [first, 0], vae: decode.inputs.vae }, w.name);
         assert.equal(g.kajiba_hr_model.inputs.model_name, '4x-UltraSharp.pth');
-        assert.deepEqual(g.kajiba_hr_scale.inputs, { image: ['kajiba_hr_upscale', 0], upscale_method: 'lanczos', width: ['kajiba_hr_width', 0], height: ['kajiba_hr_height', 0], crop: 'disabled' });
+        assert.deepEqual(g.kajiba_hr_scale.inputs, { image: ['kajiba_hr_upscale', 0], upscale_method: 'lanczos', width: ['kajiba_hr_width', 0], height: ['kajiba_hr_height', 0], crop: 'center' });
         assert.deepEqual(g.kajiba_hr_encode.inputs, { pixels: ['kajiba_hr_scale', 0], vae: decode.inputs.vae });
         assert.deepEqual(two.inputs.latent_image, ['kajiba_hr_encode', 0]);
       }

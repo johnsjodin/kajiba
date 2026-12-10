@@ -124,6 +124,32 @@
     select.value = value || '';
   }
 
+  // A list for Hires fix's second pass: Same (the first pass's, '') first, then ComfyUI's names.
+  function fillSame(select, names, value) {
+    fillSelect(select, names, value || '', !!names);
+    select.prepend(new Option('Same', ''));
+    select.value = value || '';
+  }
+
+  // Hires fix's upscalers: ComfyUI's latent methods by Forge's names, then the upscale models (ComfyUI's upscale_models). Before
+  // ComfyUI's lists come, the methods Bloom knows, and a chosen model by its name; one ComfyUI has not got is marked.
+  function fillUpscaler(value) {
+    const select = $('gen-hr-upscaler'), hires = (lists && lists.hires) || {};
+    select.textContent = '';
+    const latent = (hires.latent || Object.keys(Info.LATENT_UPSCALERS)).map((m) => ['latent:' + m, Info.LATENT_UPSCALERS[m] || 'Latent (' + m + ')']);
+    const models = (hires.models || []).map((f) => ['model:' + f, Form.stem(f)]);
+    const chosen = /^model:(.+)$/.exec(value || '');
+    if (chosen && !models.some(([v]) => v === value)) models.unshift([value, Form.fileName(chosen[1], !!lists)]);
+    for (const [label, items] of [['Latent', latent], ['Model', models]]) {
+      if (!items.length) continue;
+      const group = document.createElement('optgroup');
+      group.label = label;
+      for (const [v, text] of items) group.append(new Option(text, v));
+      select.append(group);
+    }
+    select.value = value || '';
+  }
+
   async function loadWorkflows() {
     const got = await comfy.workflows();
     workflows = got.workflows;
@@ -146,7 +172,7 @@
 
   // The values a workflow starts with: the ones last used with it, or its own.
   function valuesOf(d) {
-    const own = { ...d.values, seed: -1, batch: 1 };
+    const own = { ...Form.hiresDefaults(d.family), ...d.values, seed: -1, batch: 1 };
     const last = stored.byWorkflow[d.name];
     return last ? { values: { ...own, ...last.values }, loras: last.loras || [], styles: last.styles || [] } : { values: own, loras: [], styles: [] };
   }
@@ -179,6 +205,15 @@
     for (const range of slides()) syncSlide(range);
     fillSelect($('gen-sampler'), null, values.sampler);
     fillSelect($('gen-scheduler'), null, values.scheduler);
+    // Hires fix, where Bloom can put a second pass after the workflow's sampler (main/derive.js hires).
+    $('gen-hires').hidden = !Form.hiresFits(current);
+    $('gen-hr-on').checked = !!values.hr_on;
+    set('gen-hr-scale', values.hr_scale); set('gen-hr-denoise', values.hr_denoise); set('gen-hr-steps', values.hr_steps);
+    set('gen-hr-width', values.hr_width); set('gen-hr-height', values.hr_height); set('gen-hr-cfg', values.hr_cfg);
+    set('gen-hr-prompt', values.hr_prompt); set('gen-hr-negative', values.hr_negative);
+    fillUpscaler(values.hr_upscaler);
+    fillSame($('gen-hr-sampler'), null, values.hr_sampler);
+    fillSame($('gen-hr-scheduler'), null, values.hr_scheduler);
     buildFiles(values);
     $('gen-loras').textContent = '';
     for (const row of loras) addLora(row);
@@ -345,7 +380,7 @@
       // ComfyUI is asked once: the first workflow's lists are fresh, the others read the same answer (optimize 1).
       if (ready()) for (const [i, w] of workflows.entries()) lists[w.name] = await comfy.lists(w.name, i === 0).catch(() => null);
       remember();
-      const plan = Info.plan(texts, { current: current ? current.name : '', workflows, lists });
+      const plan = Info.plan(texts, { current: current ? current.name : '', workflows, lists, hiresFits: Form.hiresFits });
       if (png) URL.revokeObjectURL(png.picture);
       png = { name, picture, plan, lists };
       $('gen-png-name').textContent = name + (plan.error ? '' : '. Workflow: ' + plan.target);
@@ -504,6 +539,9 @@
     if (!current || current.name !== name) return;
     fillSelect($('gen-sampler'), lists.sampler, $('gen-sampler').value);
     fillSelect($('gen-scheduler'), lists.scheduler, $('gen-scheduler').value);
+    fillUpscaler($('gen-hr-upscaler').value);
+    fillSame($('gen-hr-sampler'), lists.sampler, $('gen-hr-sampler').value);
+    fillSame($('gen-hr-scheduler'), lists.scheduler, $('gen-hr-scheduler').value);
     for (const select of fileSelects()) {
       const key = select.dataset.key;
       fillSelect(select, lists[key], select.value, true, key === 'model' ? Form.modelGroups(lists.model, lists.modelFamilies, current.family, select.value) : null);
@@ -530,6 +568,11 @@
         if (gone) files.push(Form.stem(select.value));
       }
       if (lists.loras) for (const row of loraRows()) if (row.on && row.name && !lists.loras.includes(row.name)) loras.push(Form.stem(row.name));
+      // Hires fix's upscale model, when Hires fix is on.
+      const model = /^model:(.+)$/.exec($('gen-hr-upscaler').value);
+      const gone = !!model && $('gen-hr-on').checked && Form.hiresFits(current) && !((lists.hires && lists.hires.models) || []).includes(model[1]);
+      $('gen-hr-upscaler').classList.toggle('missing', gone);
+      if (gone) files.push(Form.stem(model[1]));
     }
     const nodes = (lists && lists.missingNodes) || [];
     missing = files.concat(nodes, loras);
@@ -1057,6 +1100,10 @@
         prompt: $('gen-prompt').value, negative: $('gen-negative').value, width: $('gen-w').value, height: $('gen-h').value,
         steps: $('gen-steps').value, cfg: $('gen-cfg').value, seed: $('gen-seed').value, batch: $('gen-batch').value,
         sampler: $('gen-sampler').value, scheduler: $('gen-scheduler').value, ...files,
+        hr_on: $('gen-hr-on').checked, hr_upscaler: $('gen-hr-upscaler').value, hr_scale: $('gen-hr-scale').value,
+        hr_denoise: $('gen-hr-denoise').value, hr_steps: $('gen-hr-steps').value, hr_width: $('gen-hr-width').value,
+        hr_height: $('gen-hr-height').value, hr_cfg: $('gen-hr-cfg').value, hr_sampler: $('gen-hr-sampler').value,
+        hr_scheduler: $('gen-hr-scheduler').value, hr_prompt: $('gen-hr-prompt').value, hr_negative: $('gen-hr-negative').value,
       },
       loras: loraRows(),
       styles: chosenStyles.slice(),
@@ -1092,7 +1139,18 @@
     $('gen-size-image').title = doc ? 'The size of the picture open in Edit, ' + doc.width + ' × ' + doc.height : 'The size of the picture open in Edit (there is none)';
     $('gen-seed-reuse').disabled = !shown;
     $('gen-seed-reuse').title = shown ? 'The seed of the picture shown, ' + shown.seed : 'The seed of the picture shown (there is none yet)';
+    renderHires();
   }
+
+  // The size Hires fix ends at, beside its tick, while it is on and the boxes it is reckoned from hold numbers.
+  function renderHires() {
+    const n = (key, id) => Form.number(key, $(id).value);
+    const parts = [n('width', 'gen-w'), n('height', 'gen-h'), n('hr_scale', 'gen-hr-scale'), n('hr_width', 'gen-hr-width'), n('hr_height', 'gen-hr-height')];
+    const size = $('gen-hr-on').checked && !parts.some((p) => p.error) ? Form.hiresSize(...parts.map((p) => p.value)) : null;
+    $('gen-hr-out').textContent = size ? 'to ' + size.width + ' × ' + size.height : '';
+  }
+  for (const id of ['gen-hr-scale', 'gen-hr-width', 'gen-hr-height']) { $(id).addEventListener('input', renderHires); $(id).addEventListener('step', renderHires); }
+  $('gen-hires').addEventListener('change', () => { renderHires(); if (lists) { renderMissing(); renderGo(); } });
   const setSize = (width, height) => { $('gen-w').value = String(width); $('gen-h').value = String(height); renderSize(); remember(); };
   // The last number each size box held when no one was typing in it: when it got the focus, and when it was left or stepped (L17).
   // Not at each key, since "1344" to "13" by Backspace passes "134".
@@ -1214,9 +1272,10 @@
       const li = [...$('gen-loras').children].find((x) => x.querySelector('.gen-lora-name').dataset.name === lora);
       box = li && li.querySelector('input[inputmode="decimal"]');
     } else if (field) {
-      box = $({ width: 'gen-w', height: 'gen-h' }[field] || 'gen-' + field);
+      box = $({ width: 'gen-w', height: 'gen-h' }[field] || 'gen-' + field.replace(/_/g, '-')); // hr_scale: gen-hr-scale
     }
     if (!box) return;
+    for (let fold = box.closest('details'); fold; fold = fold.parentElement.closest('details')) fold.open = true; // Hires fix's More
     invalid = box;
     box.setAttribute('aria-invalid', 'true');
     box.addEventListener('input', () => { if (invalid === box) unmark(); }, { once: true });
@@ -1389,7 +1448,8 @@
   window.BloomGenerate = {
     // { request } as Generate's job, or { error, field } with the box Generate's form has wrong (it is marked there).
     request() {
-      return current ? Form.request(readForm(), current) : { error: 'No workflow is chosen in Create' };
+      // Hires fix is Create's own: Refine makes no second pass, and its boxes are not read.
+      return current ? Form.request(readForm(), current, { hires: false }) : { error: 'No workflow is chosen in Create' };
     },
     // Why nothing can run now (no workflow, a file ComfyUI has not got, ComfyUI not ready), or null.
     // The same with another model (Edit's own Model box, John 2026-12-10), and its workflow, which may be another: that one's settings
@@ -1398,7 +1458,7 @@
       const d = workflows.find((w) => w.name === name);
       if (!d) return { error: 'There is no workflow called ' + name + ' in Create' };
       const form = current && current.name === name ? readForm() : { ...valuesOf(d), count: '1' };
-      return Form.request({ ...form, values: { ...form.values, model } }, d);
+      return Form.request({ ...form, values: { ...form.values, model } }, d, { hires: false });
     },
     blocked: () => Form.blocked({ workflow: !!current, missing: missing.length, engine: engine && engine.state }),
     // Why nothing can run with the workflow called `name` (Edit's own Model box), or null. Its files are not checked here: the run

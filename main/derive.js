@@ -125,6 +125,7 @@ function derive(workflow, kind, files, soft = 0) {
 // hr_denoise, hr_steps, hr_cfg, hr_sampler, hr_scheduler, and with `prompt` or `negative` hr_prompt and hr_negative (otherwise the
 // second pass takes the first's). The seed follows the first pass's (controls.seed names both). The workflow given is never changed.
 const UPSCALERS = ['latent', 'model'];
+const LATENT_SCALE = { EmptyFlux2LatentImage: 16 }; // how many pixels a latent's one is, where it is not 8
 function hires(workflow, { upscaler, prompt = false, negative = false } = {}) {
   if (!UPSCALERS.includes(upscaler)) throw new Error('Hires fix\'s upscaler is a latent method or a model, not ' + String(upscaler));
   const { sampler, decode } = find(workflow);
@@ -143,16 +144,23 @@ function hires(workflow, { upscaler, prompt = false, negative = false } = {}) {
   controls.hr_width = at('kajiba_hr_width', 'value');
   controls.hr_height = at('kajiba_hr_height', 'value');
 
+  // A size of another shape is filled and its edges cut off (crop center), as Forge's Resize width to and height to.
   let latent;
   if (upscaler === 'latent') {
-    graph.kajiba_hr_upscale = { class_type: 'LatentUpscale', inputs: { samples: first, upscale_method: 'bilinear', ...size, crop: 'disabled' } };
+    // LatentUpscale takes the size of a latent that is the picture's over 8; a Flux.2 latent is over 16 (ComfyUI's nodes.py), so
+    // it is given half.
+    const from = isLink(s.inputs[how.latent]) && graph[s.inputs[how.latent][0]];
+    const scale = 8 / ((from && LATENT_SCALE[from.class_type]) || 8);
+    graph.kajiba_hr_upscale = { class_type: 'LatentUpscale', inputs: { samples: first, upscale_method: 'bilinear', width: 2048 * scale, height: 2048 * scale, crop: 'center' } };
     controls.hr_upscaler = at('kajiba_hr_upscale', 'upscale_method');
+    controls.hr_width = [controls.hr_width, { node: 'kajiba_hr_upscale', input: 'width', scale }];
+    controls.hr_height = [controls.hr_height, { node: 'kajiba_hr_upscale', input: 'height', scale }];
     latent = ['kajiba_hr_upscale', 0];
   } else {
     graph.kajiba_hr_decode = { class_type: 'VAEDecode', inputs: { samples: first, vae } };
     graph.kajiba_hr_model = { class_type: 'UpscaleModelLoader', inputs: { model_name: '' } };
     graph.kajiba_hr_upscale = { class_type: 'ImageUpscaleWithModel', inputs: { upscale_model: ['kajiba_hr_model', 0], image: ['kajiba_hr_decode', 0] } };
-    graph.kajiba_hr_scale = { class_type: 'ImageScale', inputs: { image: ['kajiba_hr_upscale', 0], upscale_method: 'lanczos', ...size, crop: 'disabled' } };
+    graph.kajiba_hr_scale = { class_type: 'ImageScale', inputs: { image: ['kajiba_hr_upscale', 0], upscale_method: 'lanczos', ...size, crop: 'center' } };
     graph.kajiba_hr_encode = { class_type: 'VAEEncode', inputs: { pixels: ['kajiba_hr_scale', 0], vae } };
     controls.hr_upscaler = at('kajiba_hr_model', 'model_name');
     latent = ['kajiba_hr_encode', 0];

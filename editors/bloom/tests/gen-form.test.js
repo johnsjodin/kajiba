@@ -187,3 +187,56 @@ test('Load workflow shows a row per control the workflow has fields for, in Bloo
   assert.deepEqual(rows.map((r) => [r.label, r.chosen, r.many]), [['Prompt', 0, false], ['Text encoders', [0], true], ['Seed', 0, false]]);
   assert.equal(rows[0].options[1].text, 'System Prompt: value = "You are"');
 });
+
+// Hires fix (etapp 3b).
+const HIRES_KREA = { ...KREA, family: 'krea2', refine: null };
+const hiresForm = (more = {}) => form({ values: { ...Form.hiresDefaults('krea2'), hr_on: true, ...more } });
+
+test('Hires fix starts as Forge\'s: Latent, Upscale by 2, Denoise 0.6, and the family\'s steps and CFG', () => {
+  assert.deepEqual(Form.hiresDefaults('sdxl'), { ...Form.HIRES, hr_steps: 24, hr_cfg: 4.5 });
+  assert.deepEqual([Form.HIRES.hr_on, Form.HIRES.hr_upscaler, Form.HIRES.hr_scale, Form.HIRES.hr_denoise], [false, 'latent:bilinear', 2, 0.6]);
+  assert.deepEqual([Form.hiresDefaults('qwen21').hr_steps, Form.hiresDefaults('qwen21').hr_cfg], [32, 2.5]);
+  assert.deepEqual([Form.hiresDefaults('nobody').hr_steps, Form.hiresDefaults('nobody').hr_cfg], [0, ''], 'another family: the first pass\'s');
+});
+
+test('Hires fix\'s size is Forge\'s: times Upscale by, or Width to and Height to, one alone keeping the shape, rounded to 16', () => {
+  assert.deepEqual(Form.hiresSize(1024, 768, 2, 0, 0), { width: 2048, height: 1536 });
+  assert.deepEqual(Form.hiresSize(832, 1216, 1.5, 0, 0), { width: 1248, height: 1824 });
+  assert.deepEqual(Form.hiresSize(1024, 768, 1.33, 0, 0), { width: 1360, height: 1024 }, '1361.92 and 1021.44 to the nearest 16');
+  assert.deepEqual(Form.hiresSize(1024, 768, 2, 1600, 0), { width: 1600, height: 1200 });
+  assert.deepEqual(Form.hiresSize(1024, 768, 2, 0, 1000), { width: 1328, height: 1008 }, '1333.33 and 1000 to the nearest 16');
+  assert.deepEqual(Form.hiresSize(1024, 768, 2, 1920, 1080), { width: 1920, height: 1088 });
+  assert.deepEqual(Form.hiresSize(4096, 4096, 4, 0, 0), { width: 8192, height: 8192 }, 'no larger than 8192');
+});
+
+test('with Hires fix ticked the job has its second pass; Steps 0, CFG empty and Same are the first pass\'s; off, or for Refine, nothing', () => {
+  const { request } = Form.request(hiresForm({ hr_steps: '0', hr_cfg: '' }), HIRES_KREA);
+  assert.deepEqual(request.hires, { upscaler: 'latent', prompt: false, negative: false });
+  const v = request.values;
+  assert.deepEqual([v.hr_upscaler, v.hr_width, v.hr_height, v.hr_scale, v.hr_denoise, v.hr_steps, v.hr_cfg, v.hr_sampler, v.hr_scheduler],
+    ['bilinear', 2048, 1536, 2, 0.6, 8, 1, 'euler', 'simple']);
+  assert.equal(v.hr_prompt, undefined);
+
+  const own = Form.request(hiresForm({ hr_upscaler: 'model:4x-UltraSharp.pth', hr_width: '1600', hr_steps: '12', hr_cfg: '2', hr_sampler: 'dpmpp_2m', hr_scheduler: 'karras', hr_prompt: 'sharp fur', hr_negative: ' ' }), HIRES_KREA).request;
+  assert.deepEqual(own.hires, { upscaler: 'model', prompt: true, negative: false }, 'a negative of spaces is none');
+  assert.deepEqual([own.values.hr_upscaler, own.values.hr_width, own.values.hr_height, own.values.hr_scale, own.values.hr_steps, own.values.hr_cfg, own.values.hr_sampler, own.values.hr_scheduler, own.values.hr_prompt],
+    ['4x-UltraSharp.pth', 1600, 1200, undefined, 12, 2, 'dpmpp_2m', 'karras', 'sharp fur'], 'a size given: Forge writes Hires resize, not Hires upscale');
+
+  const off = Form.request(form({ values: { ...Form.hiresDefaults('krea2'), hr_on: false } }), HIRES_KREA).request;
+  assert.equal(off.hires, undefined);
+  assert.ok(!Object.keys(off.values).some((k) => k.startsWith('hr_')));
+  const refine = Form.request(hiresForm({ hr_scale: 'x' }), HIRES_KREA, { hires: false });
+  assert.equal(refine.error, undefined, 'Refine reads no Hires box');
+  assert.equal(refine.request.hires, undefined);
+  // A workflow Bloom cannot put a second pass after (two samplers): no Hires fix, as Refine.
+  assert.equal(Form.request(hiresForm(), { ...HIRES_KREA, refine: 'It has two samplers' }).request.hires, undefined);
+});
+
+test('a Hires box out of bounds says which, and sends nothing', () => {
+  for (const [key, text, said] of [['hr_scale', '5', /Upscale by must be from 1 to 4/], ['hr_denoise', '1.2', /Hires denoise/], ['hr_steps', '2.5', /Hires steps must be a whole number/],
+    ['hr_width', '-16', /Hires width/], ['hr_cfg', 'a', /Hires CFG must be a number/], ['hr_upscaler', '', /Choose an upscaler/]]) {
+    const got = Form.request(hiresForm({ [key]: text }), HIRES_KREA);
+    assert.equal(got.field, key);
+    assert.match(got.error, said);
+  }
+});

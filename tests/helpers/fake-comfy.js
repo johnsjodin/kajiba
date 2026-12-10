@@ -119,7 +119,9 @@ async function runAll() {
       const out = refuse || noPicture ? [] : Object.entries(p.graph).filter(([, n]) => n.class_type === 'PreviewImage' || n.class_type === 'SaveImage');
       for (const [node] of out) {
         const images = Array.from({ length: batch }, () => ({ filename: 'fake_' + String(++number).padStart(5, '0') + '_.png', subfolder: '', type: 'temp' }));
-        const [w, h] = loaded ? uploads.get(loaded.inputs.image) || [0, 0] : [latent && Number(latent.inputs.width), latent && Number(latent.inputs.height)];
+        // Hires fix (main/derive.js hires): its second pass's size.
+        const hr = p.graph.kajiba_hr_width && p.graph.kajiba_hr_height && [Number(p.graph.kajiba_hr_width.inputs.value), Number(p.graph.kajiba_hr_height.inputs.value)];
+        const [w, h] = loaded ? uploads.get(loaded.inputs.image) || [0, 0] : hr || [latent && Number(latent.inputs.width), latent && Number(latent.inputs.height)];
         for (const image of images) sizes.set(image.filename, w > 0 && h > 0 ? [w, h] : [2, 2]);
         sendJson(client, 'executed', { node, display_node: node, output: { images }, prompt_id: id });
       }

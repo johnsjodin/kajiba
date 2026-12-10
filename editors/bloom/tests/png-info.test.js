@@ -102,3 +102,38 @@ test('Bloom\'s own picture gives back its workflow, template, styles and LoRA ro
   assert.deepEqual([picked.values.prompt, picked.values.negative, picked.values.seed, picked.styles, picked.loras],
     ['a __colour__ fox', 'blurry', 77, ['Photo sharp'], job.template.loras]);
 });
+
+// Hires fix (etapp 3b): Forge's keys written, and read back into Hires fix's boxes.
+const FITS = (w) => w.name === 'Krea';
+const HR_LISTS = { Krea: { ...LISTS.Krea, sampler: [...LISTS.Krea.sampler, 'dpmpp_2m'], hires: { latent: ['bilinear', 'bislerp'], models: ['4x-UltraSharp.pth'] } } };
+const HR_VALUES = { prompt: 'a fox', steps: 8, cfg: 1, sampler: 'euler', scheduler: 'simple', width: 1024, height: 768, model: 'JANK2_v1.0_INT8_CONVROT.safetensors' };
+
+test('Hires fix is written in Forge\'s words, and PNG Info gives it back to the boxes', () => {
+  const values = { ...HR_VALUES, hr_upscaler: '4x-UltraSharp.pth', hr_width: 2048, hr_height: 1536, hr_scale: 2, hr_denoise: 0.35, hr_steps: 12, hr_cfg: 2, hr_sampler: 'dpmpp_2m', hr_scheduler: 'simple', hr_prompt: 'a fox, sharp fur' };
+  const text = Output.infotext({ workflow: 'Krea', values, loras: [] }, 7, '0.44');
+  assert.match(text, /, Denoising strength: 0\.35, Hires prompt: "a fox, sharp fur", Hires CFG Scale: 2, Hires upscale: 2, Hires steps: 12, Hires upscaler: 4x-UltraSharp, Hires sampler: DPM\+\+ 2M, Workflow: Krea, /);
+  assert.doesNotMatch(text, /Hires schedule type|Hires resize|Hires negative/, 'the same scheduler, no size given, no negative of its own');
+  const got = Info.plan({ parameters: text }, { current: 'Krea', workflows: WORKFLOWS, lists: HR_LISTS, hiresFits: FITS });
+  const v = Info.picked(got.rows).values;
+  assert.deepEqual([v.hr_on, v.hr_upscaler, v.hr_scale, v.hr_width, v.hr_height, v.hr_denoise, v.hr_steps, v.hr_cfg, v.hr_sampler, v.hr_scheduler, v.hr_prompt, v.hr_negative],
+    [true, 'model:4x-UltraSharp.pth', 2, 0, 0, 0.35, 12, 2, 'dpmpp_2m', '', 'a fox, sharp fur', '']);
+  assert.equal(v.denoise, undefined, 'Denoising strength is Hires fix\'s here');
+
+  // A size given, a latent upscaler: Hires resize and Forge's name for bilinear.
+  const resized = Output.infotext({ workflow: 'Krea', values: { ...HR_VALUES, hr_upscaler: 'bilinear', hr_width: 1600, hr_height: 1200, hr_denoise: 0.6, hr_steps: 8, hr_cfg: 1, hr_sampler: 'euler', hr_scheduler: 'simple' }, loras: [] }, 7, '0.44');
+  assert.match(resized, /Hires resize: 1600x1200, Hires steps: 8, Hires upscaler: Latent, /);
+  const r = Info.picked(Info.plan({ parameters: resized }, { current: 'Krea', workflows: WORKFLOWS, lists: HR_LISTS, hiresFits: FITS }).rows).values;
+  assert.deepEqual([r.hr_upscaler, r.hr_width, r.hr_height, r.hr_scale], ['latent:bilinear', 1600, 1200, undefined]);
+});
+
+test('a picture without Hires fix turns it off; a model not on this computer, or a workflow it cannot go in, is said', () => {
+  const plain = Info.plan({ parameters: FORGE }, { current: 'Krea', workflows: WORKFLOWS, lists: HR_LISTS, hiresFits: FITS });
+  assert.deepEqual(plain.rows.find((x) => x.part === 'Hires fix').set, { hr_on: false });
+  const forge = 'a fox\nSteps: 8, Seed: 1, Size: 1024x1024, Denoising strength: 0.4, Hires upscale: 1.5, Hires upscaler: 4x_foolhardy_Remacri, Version: f2';
+  const rows = Info.plan({ parameters: forge }, { current: 'Krea', workflows: WORKFLOWS, lists: HR_LISTS, hiresFits: FITS }).rows;
+  const by = Object.fromEntries(rows.map((x) => [x.part, x]));
+  assert.equal(by['Hires upscaler'].becomes, 'Not on this computer');
+  assert.deepEqual(by['Denoising strength'].set, { hr_denoise: 0.4 });
+  const elsewhere = Info.plan({ parameters: forge }, { current: 'Illustrious', workflows: WORKFLOWS, lists: HR_LISTS, hiresFits: FITS }).rows;
+  assert.ok(elsewhere.filter((x) => x.part.startsWith('Hires')).every((x) => x.becomes === 'Not in this workflow' && !x.set));
+});

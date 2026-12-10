@@ -279,6 +279,19 @@ body[data-mode="generate"] #view, body[data-mode="generate"] #drop-hint, body[da
 #gen-settings .gen-slide > input[inputmode="decimal"] { flex: none; width: 64px; }
 .gen-ratios { gap: 0; }
 .gen-ratios button { flex: 1; padding: 0 4px; }
+/* Hires fix (mockup varv 4): the lists' names in one column as in Sampling; three boxes a row with their names above. */
+#gen-hires .row > label:not(.check):has(select) { display: grid; grid-template-columns: 76px minmax(0, 1fr); }
+#gen-hires .row label.check { flex: none; gap: 8px; color: var(--text); white-space: nowrap; }
+#gen-hires .row label.check input { flex: none; width: auto; margin: 0; }
+.gen-hr-out { flex: 1; min-width: 0; color: var(--muted); font-size: 12px; white-space: nowrap; }
+#gen-settings .row.stack { align-items: flex-end; gap: 10px; }
+#gen-settings .row.stack label { flex-direction: column; align-items: stretch; gap: 0; font-size: 12px; line-height: 14px; }
+#gen-settings .row.stack label > .spin, #gen-settings .row.stack label input { flex: none; width: 100%; }
+#gen-hires details.sub { width: 100%; }
+#gen-hires details.sub > .group-body { display: flex; flex-direction: column; gap: 6px; }
+label.gen-hr-text { display: flex; flex-direction: row; align-items: flex-start; gap: 6px; width: 100%; font-size: 13px; line-height: 28px; color: var(--muted); }
+label.gen-hr-text textarea { flex: 1; min-width: 0; box-sizing: border-box; resize: none; padding: 4px 8px; background: var(--field); color: var(--text); border: 0;
+  border-bottom: 1px solid var(--control-border); font: 14px/20px var(--font); cursor: text; }
 
 .gen-top { flex: none; padding: 6px 10px 8px; display: flex; flex-direction: column; gap: 4px; border-bottom: 1px solid var(--seam); }
 .gen-top > label.wide { color: var(--muted); }

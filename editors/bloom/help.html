@@ -638,6 +638,35 @@
   <dt data-for="gen-seed-reuse">Seed of the picture</dt>
   <dd>Sets the seed to the one of the picture shown, to make it again with a change in the prompt or the settings. Greyed out until a picture is made.</dd>
 
+  <dt data-for="gen-hr-on">Hires fix</dt>
+  <dd>Makes the picture twice, as Forge's Hires fix: first at Width and Height, then that picture made larger and made again at the larger size, which gives more detail than making it large at once. Beside the tick is the size it ends at, while it is ticked. The second pass has the same model, LoRAs and seed as the first; the progress line counts its steps anew. The group shows for every workflow Bloom can put a second pass after (one sampler, and a decode after it), and each workflow keeps its own settings. A picture's infotext has Forge's Hires keys, so Forge's PNG Info and Bloom's read them back.
+    <p class="example"><b>Example:</b> at 1024 × 768, tick Hires fix: beside it stands <i>to 2048 × 1536</i>. Generate, and the picture comes at 2048 × 1536.</p></dd>
+
+  <dt data-for="gen-hr-upscaler">Upscaler</dt>
+  <dd>How the first picture is made larger before the second pass. Latent makes the model's own result larger, which is fast and soft and wants a Denoise of about 0.5 or more; the names are Forge's, and Latent alone is bilinear. A model (ESRGAN and its kin, from ComfyUI's <code>upscale_models</code> folder) makes the picture larger in pixels first, which is sharper and works at a lower Denoise, about 0.3. A model that is not on this computer is marked, and Generate waits.</dd>
+
+  <dt data-for="gen-hr-scale">Upscale by</dt>
+  <dd>How much larger, 1 to 4: 2 doubles the width and the height. Each side is rounded to the nearest 16 pixels, as in Forge.</dd>
+
+  <dt data-for="gen-hr-denoise">Denoise</dt>
+  <dd>How much of the larger picture is made again, 0 to 1: near 0 keeps it as it is, 1 makes it anew. Forge's Denoising strength; Forge starts at 0.6, and so does Bloom.</dd>
+
+  <dt data-for="gen-hr-steps">Steps</dt>
+  <dd>The second pass's steps, 0 to 1000; 0 takes the first pass's. Each workflow starts with the hires steps Forge has for its family (Krea 2: 8, SDXL and Illustrious: 24).</dd>
+
+  <dt data-for="gen-hr-width gen-hr-height">Width to, Height to</dt>
+  <dd>Under More: the size to end at, in place of Upscale by. With one of them 0 the picture keeps its shape; with both, the picture fills that size and what is outside its shape is cut off, as Forge's Resize width to and height to. Both 0 use Upscale by.
+    <p class="example"><b>Example:</b> at 1024 × 768, type 1600 in Width to: beside the tick stands <i>to 1600 × 1200</i>.</p></dd>
+
+  <dt data-for="gen-hr-cfg">CFG</dt>
+  <dd>Under More: the second pass's CFG, 0 to 100. Empty takes the first pass's. Each workflow starts with Forge's hires CFG for its family.</dd>
+
+  <dt data-for="gen-hr-sampler gen-hr-scheduler">Sampler, Scheduler</dt>
+  <dd>Under More: the second pass's sampler and scheduler. Same takes the first pass's.</dd>
+
+  <dt data-for="gen-hr-prompt gen-hr-negative">Prompt, Negative</dt>
+  <dd>Under More: a prompt and a negative for the second pass only. They are sent as they are written: styles, LoRA tags and wildcards are not read in them (the LoRA rows are the first pass's, and work in both). Empty takes the first pass's.</dd>
+
   <dt data-for="gen-style-add gen-style-more">Style, +N</dt>
   <dd>Opens the Styles menu beside the prompt. A style is text that goes into the prompt and the negative when they are sent, as in Forge: <code>{prompt}</code> in a style is where your prompt goes, and a style without it comes after your prompt, with a comma. Tick as many as you like; the ones ticked show as names after <span class="ui">Style</span>, on one line and in the order ticked, and the × on one takes it away. Those with no room are counted at the end, as +2 for two: pointing at it names them, and clicking it opens the menu. <span class="ui">Style</span> itself never moves. The prompt box itself does not change. Pointing at a style shows its text at the bottom of the menu. Bloom has its own list of styles, copied from Forge's <code>styles.csv</code> the first time Bloom started; it lies in Kajiba's settings folder, in <code>bloom\styles.csv</code>.
     <p class="example"><b>Example:</b> the style <i>IL quality</i> is <i>masterpiece, best quality, {prompt}</i>: with the prompt <i>a fox</i>, ComfyUI gets <i>masterpiece, best quality, a fox</i>.</p></dd>
