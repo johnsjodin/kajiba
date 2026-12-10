@@ -106,11 +106,17 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   skrivs likadant; kod frågar `NumberBox.is(el)`, CSS väljer `input[inputmode="decimal"]`.
   Pilar att klicka på bredvid en ruta (John, 2026-12-05) är knappar med `data-step="1"` eller `"-1"` och
   `data-box="<rutans id>"`: de stegar som upp och ned (Shift: tio), tar inget fokus och är inga tabbstopp
-  (`tabindex="-1"`), eftersom upp och ned i rutan gör samma sak. Varje steg ger `input` och sedan `step`.
-  En sida med `data-arrows` på `<html>` (Bloom; John, 2026-12-10: "varje input-fält för siffror [ska] ha pilar ... om den inte redan
-  har en slider") får två små pilar i högerkanten på varje sifferruta utan reglage (`NumberBox.arrows`: rutan läggs i en `.spin`,
-  utseendet i `kajiba.css`). En CSS-regel som träffar rutan som barn (`label > input`) träffar den inte längre: skriv `label input`,
-  och låt `.spin` ta rutans `flex` där rutan ska fylla raden. `tests/number-box.e2e.test.js` håller regeln.
+  (`tabindex="-1"`), eftersom upp och ned i rutan gör samma sak. Varje steg ger `input`, `step` och `change`, som en
+  `type="number"` gjorde: Chromium ger inget `change` för ett värde som kod satt, inte heller när rutan lämnas, så Cuts Frame rate
+  tog aldrig ett steg (mätt 2026-12-10). Chromiums eget `change` när rutan lämnas med samma tal sväljs, så att det kommer en gång.
+  Alla tre sidorna har `data-arrows` på `<html>` (John, 2026-12-10: "varje input-fält för siffror [ska] ha pilar ... om den inte redan
+  har en slider", och "Ja, alla tre"): varje sifferruta utan reglage får två små pilar i högerkanten (`NumberBox.arrows`: rutan läggs
+  i en `.spin`, utseendet i `kajiba.css`). Ett reglage hör till rutan med `data-box="<rutans id>"` eller genom att stå i rutans
+  förälder; en ruta med egna pilknappar (Waves Length i Compose) behåller dem. En CSS-regel som träffar rutan som barn
+  (`label > input`) träffar den inte längre: skriv `label input`, och låt `.spin` ta rutans `flex` där rutan ska fylla raden. En
+  editors regel för knappar med id (`#modebar button`) väger tyngre än pilarnas: undanta `.spin > button`. En pil som klickas tar
+  inget fokus, så en ruta som använder talet först när den lämnas behöver en egen väg (Composes `keepSoon`). `tests/number-box.e2e.test.js`
+  håller regeln i alla lägen, och mäter att varje pil sitter i rutans kant.
 
 ## Gemensamt för editorerna
 

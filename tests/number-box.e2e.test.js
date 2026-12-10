@@ -71,8 +71,82 @@ test('number boxes: a point, no letters, the arrows step', async (t) => {
     assert.equal(await value('trim-db'), '-6', 'ten steps, stopped at the max');
   });
 
-  // John 2026-12-10: every number box without a slider has arrows, up and down.
-  await t.test('in Bloom every number box without a slider has arrows in its edge, which step it and take no focus', async () => {
+  // John 2026-12-10: every number box without a slider has arrows, up and down ("Ja, alla tre": in Cut and Wave too).
+  // [editor, its modes, at least so many boxes with arrows, boxes that have a slider, boxes that have arrows of their own beside them]
+  const EDITORS = [
+    ['cut', [], 9, [], []],
+    ['wave', ['mode-compose', 'mode-sound', 'mode-mix', 'mode-edit'], 30, ['gain-db', 'len-percent', 'pitch-semitones'], ['new-note-rows']],
+    ['bloom', ['mode-gen', 'mode-edit'], 30, ['gen-w', 'gen-h', 'gen-steps', 'gen-cfg'], []],
+  ]; // each ends in Edit, which an editor remembers for the next test
+  // What every shown arrow looks like: 16 px wide, in the box's edge, at most half its height, on no ground and with no border of its
+  // own. A page's rule for its buttons wins over the shared one (2026-12-10: Wave's mode bar made Tempo's arrows 37 px tall wedges).
+  const arrowsLook = () => [...document.querySelectorAll('.spin > button')].filter((a) => a.offsetParent && !a.parentElement.querySelector('input').disabled).flatMap((a) => {
+    const r = a.getBoundingClientRect(), b = a.parentElement.querySelector('input').getBoundingClientRect(), s = getComputedStyle(a);
+    const inside = r.left >= b.left - 0.5 && r.right <= b.right + 0.5 && r.top >= b.top - 0.5 && r.bottom <= b.bottom + 0.5;
+    return Math.abs(r.width - 16) <= 0.5 && r.height <= b.height / 2 && inside && s.backgroundColor === 'rgba(0, 0, 0, 0)' && s.borderTopWidth === '0px'
+      ? [] : [a.parentElement.querySelector('input').id + ' ' + a.className + ' ' + Math.round(r.width) + 'x' + Math.round(r.height) + (inside ? '' : ' outside') + ' ' + s.backgroundColor];
+  });
+  for (const [editor, modes, least, slid, armed] of EDITORS) {
+    await t.test('in ' + editor + ' every number box without a slider has arrows in its edge, in every mode', async () => {
+      await page.goto('kajiba://app/editors/' + editor + '/index.html');
+      await page.waitForSelector('#menus');
+      if (editor === 'bloom') {
+        await page.evaluate(async () => {
+          const c = document.createElement('canvas');
+          c.width = 8;
+          c.height = 8;
+          await window.ImageEditor.openUrl(c.toDataURL());
+        });
+        await page.waitForSelector('#brush-size:enabled');
+      }
+      const boxes = await page.evaluate(() => [...document.querySelectorAll('input[inputmode="decimal"]')].map((b) => {
+        const slider = document.querySelector('input[type="range"][data-box="' + b.id + '"]') || b.parentElement.querySelector('input[type="range"]');
+        const own = !!document.querySelector('button[data-step][data-box="' + b.id + '"]');
+        const spin = b.parentElement.classList.contains('spin') ? b.parentElement : null;
+        return { id: b.id, bare: !slider && !own, slider: !!slider, own, arrows: spin ? [...spin.querySelectorAll('button')].map((x) => x.dataset.step + ' ' + x.tabIndex) : [] };
+      }));
+      for (const b of boxes) assert.deepEqual(b.arrows, b.bare ? ['1 -1', '-1 -1'] : [], b.id);
+      assert.ok(boxes.filter((b) => b.bare).length >= least, 'all of them, not a few');
+      for (const id of slid) assert.equal(boxes.find((b) => b.id === id).slider, true, id + ' has a slider');
+      for (const id of armed) assert.equal(boxes.find((b) => b.id === id).own, true, id + ' keeps its arrows beside it');
+      for (const mode of modes.length ? modes : [null]) {
+        if (mode) {
+          await page.click('#' + mode);
+          await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+        }
+        assert.deepEqual(await page.evaluate(arrowsLook), [], (mode || editor) + ': every shown arrow is in its box\'s edge');
+      }
+    });
+  }
+
+  // Chromium gives no `change` for a value set by code, also not when the box is left: a page that takes a box on `change` never
+  // got a stepped number (Cut's Frame rate, 2026-12-10). A step gives one, as a number box did, and leaving the box no second.
+  await t.test('a step is a change: once, with the arrows and with Up, also when the box was typed in first', async () => {
+    await page.goto('kajiba://app/editors/cut/index.html');
+    await page.waitForSelector('#fps');
+    await page.evaluate(() => { window.changes = []; document.getElementById('fps').addEventListener('change', (ev) => window.changes.push(ev.target.value)); });
+    const seen = () => page.evaluate(() => [document.getElementById('status').textContent, window.changes.join(' '), document.activeElement.id || document.activeElement.tagName]);
+    await page.click('#fps ~ .spin-up');
+    assert.deepEqual(await seen(), ['Frame rate 17 fps', '17', 'BODY'], 'the arrow: Cut has the number, and the keys stay where they were');
+    await page.focus('#fps');
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Tab');
+    assert.deepEqual((await seen()).slice(0, 2), ['Frame rate 18 fps', '17 18'], 'Up, then leaving the box');
+    await page.focus('#fps');
+    await page.keyboard.press('Control+A');
+    await page.keyboard.type('20');
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Tab');
+    assert.deepEqual((await seen()).slice(0, 2), ['Frame rate 21 fps', '17 18 21'], 'typed, stepped and left: one change');
+    await page.focus('#fps');
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.type('0');
+    await page.keyboard.press('Tab');
+    // (Cut's own listener, before the one here, has put its highest in the box.)
+    assert.deepEqual((await seen()).slice(0, 2), ['The frame rate goes from 1 to 120. Set to 120 fps.', '17 18 21 22 120'], 'stepped, then typed and left: what was typed is a change too');
+  });
+
+  await t.test('in Bloom an arrow steps its box and takes no focus', async () => {
     await page.goto('kajiba://app/editors/bloom/index.html');
     await page.evaluate(async () => {
       const c = document.createElement('canvas');
@@ -81,15 +155,6 @@ test('number boxes: a point, no letters, the arrows step', async (t) => {
       await window.ImageEditor.openUrl(c.toDataURL());
     });
     await page.waitForSelector('#brush-size:enabled');
-    const boxes = await page.evaluate(() => [...document.querySelectorAll('input[inputmode="decimal"]')].map((b) => {
-      const slider = document.querySelector('input[type="range"][data-box="' + b.id + '"]') || b.parentElement.querySelector('input[type="range"]');
-      const spin = b.parentElement.classList.contains('spin') ? b.parentElement : null;
-      return { id: b.id, slider: !!slider, arrows: spin ? [...spin.querySelectorAll('button')].map((x) => x.dataset.step + ' ' + x.tabIndex) : [] };
-    }));
-    for (const b of boxes) assert.deepEqual(b.arrows, b.slider ? [] : ['1 -1', '-1 -1'], b.id);
-    assert.ok(boxes.filter((b) => !b.slider).length >= 30, 'all of them, not a few');
-    for (const id of ['gen-w', 'gen-h', 'gen-steps', 'gen-cfg']) assert.equal(boxes.find((b) => b.id === id).slider, true, id + ' has a slider');
-
     await page.fill('#brush-size', '24');
     await page.focus('#brush-size');
     await page.click('#brush-size + .spin-up');
