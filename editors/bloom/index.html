@@ -335,16 +335,15 @@
     <!-- Refine and inpaint (docs/bloom-generate.md, varv 4 and etapp 2): ComfyUI makes the picture again with Create's model,
          LoRAs and sampling (src/refine.js). -->
     <details class="fold" id="grp-refine">
-      <summary class="ic-text ic-image" title="Make the picture again with ComfyUI, with the model, LoRAs and sampling of Create: all of it (Refine, Forge's img2img), or the part that is selected or painted on the Mask layer (Inpaint)">Refine and inpaint</summary>
+      <summary class="ic-text ic-image" title="Make the picture again with ComfyUI, with the model, LoRAs and sampling of Create or a model of its own: all of it (Refine, Forge's img2img), or the part that is selected or painted on the Mask layer (Inpaint)">Refine and inpaint <span id="ref-what" aria-live="polite"></span></summary>
       <div class="group-body">
-        <p id="ref-what" class="note" aria-live="polite">Open a picture to refine it.</p>
-        <div class="row">
-          <label title="What goes in: the picture as it shows, every visible layer but the Mask layer together, or the active layer alone">From <select id="ref-from"><option value="shown">What shows</option><option value="active">Active layer</option></select></label>
+        <div class="row stack">
+          <label title="The model it is made with. Same as Create: Create's model, LoRAs and sampling. Or a model of its own, listed under its workflow, with the LoRAs, negative and sampling Create last had for that workflow. Create is not changed">Model <select id="ref-model"><option value="">Same as Create</option></select></label>
           <label title="How much changes, 0 to 1: 0 keeps the picture, 1 makes it anew (Forge's Denoising strength)">Strength <input id="ref-strength" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="1" step="0.05" value="0.75"></label>
         </div>
         <label class="ref-text" title="What the picture, or the part being redone, should be. A picture sent from Create brings its prompt here. The negative, the model and the LoRAs are Create's">Prompt <textarea id="ref-prompt" rows="2" spellcheck="false"></textarea></label>
         <div id="ref-inpaint">
-          <div class="row">
+          <div class="row stack">
             <label title="What is under the mask when it starts: the picture as it is, the colours around it, noise, or grey. Original for small changes; Fill, Noise or Empty to make something new there, with Strength near 1">Start from <select id="ref-start"><option value="original">Original</option><option value="fill">Fill</option><option value="noise">Noise</option><option value="empty">Empty</option></select></label>
             <label title="Masked part: the part and the padding around it are made at the model's size, then put back, for more detail in a small part (Forge's Only masked). Whole image: all of it is made, and only the masked part kept">Area <select id="ref-area"><option value="part">Masked part</option><option value="whole">Whole image</option></select></label>
           </div>
@@ -354,9 +353,10 @@
           </div>
         </div>
         <details class="sub" id="ref-more">
-          <summary title="The size it is made at, the padding round a masked part, and what it takes from Create">More</summary>
+          <summary title="What goes in, the size it is made at, and the padding round a masked part">More</summary>
           <div class="group-body">
-            <div class="row">
+            <div class="row stack">
+              <label title="What goes in: the picture as it shows, every visible layer but the Mask layer together, or the active layer alone">From <select id="ref-from"><option value="shown">What shows</option><option value="active">Active layer</option></select></label>
               <label title="Make it at this share of its size, 0.25 to 4, then scale it back. Above 1 adds detail and takes longer">Scale <input id="ref-scale" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0.25" max="4" step="0.25" value="1"></label>
               <label title="Pixels around the masked part that are made with it, so that the new part fits in. Only for Inpaint with Area Masked part">Padding <input id="ref-pad" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="1024" step="8" value="32"></label>
             </div>

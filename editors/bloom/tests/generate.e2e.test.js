@@ -1112,3 +1112,21 @@ test('The handles under Prompt and Negative are tab stops: Up and Down change th
   assert.equal(Math.round(await page.evaluate(() => document.getElementById('gen-prompt').getBoundingClientRect().height)), first.max);
   assert.deepEqual(errors, []);
 });
+
+// John 2026-12-10: Krea 2's workflow lists Krea 2's models. The family comes from the .json beside each model, in ComfyUI's folder.
+test('the Model box lists the workflow\'s family\'s models, and keeps the one chosen of another family apart', { skip }, async (t) => {
+  const models = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-models-'));
+  t.after(() => fs.rmSync(models, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(models, 'Krea2_Turbo_convrot_int8mixed.safetensors'), 'x');
+  fs.writeFileSync(path.join(models, 'Krea2_Turbo_convrot_int8mixed.json'), JSON.stringify({ civitai_lookup: { base_model: 'Krea 2 Turbo' } }));
+  // The workflow's own model, here said to be another family's: it stays, under a heading of its own.
+  fs.writeFileSync(path.join(models, 'JANK2_v1.0_INT8_CONVROT.safetensors'), 'x');
+  fs.writeFileSync(path.join(models, 'JANK2_v1.0_INT8_CONVROT.json'), JSON.stringify({ civitai_lookup: { base_model: 'Illustrious' } }));
+  const { page, errors } = await open(t, '--models ' + models);
+  const model = 'select[data-key="model"]';
+  await page.waitForFunction((sel) => document.querySelector(sel).querySelector('optgroup'), model);
+  const shown = await page.$eval(model, (s) => [...s.children].map((c) => (c.tagName === 'OPTGROUP' ? c.label + ': ' + [...c.children].map((o) => o.value).join(', ') : c.value)));
+  assert.deepEqual(shown, ['Krea2_Turbo_convrot_int8mixed.safetensors', 'Other family: JANK2_v1.0_INT8_CONVROT.safetensors']);
+  assert.equal(await page.inputValue(model), 'JANK2_v1.0_INT8_CONVROT.safetensors');
+  assert.deepEqual(errors, []);
+});

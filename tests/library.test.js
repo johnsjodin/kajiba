@@ -118,3 +118,15 @@ test('a LoRA\'s info is read beside it, in any of ComfyUI\'s LoRA folders; witho
   assert.equal(Library.loraPicture([a, b], 'Bare.safetensors'), null);
   assert.equal(Library.loraInfo([a], '..\\x.safetensors').weight, 1, 'no way out of the folder');
 });
+
+// John 2026-12-10: Krea 2's workflow lists Krea 2's models. A model's .json is LoRA Info's, as a LoRA's is.
+test('each model file ComfyUI lists has the family its info file says, or null', (t) => {
+  const a = tmp(t);
+  put(path.join(a, 'Krea2_Turbo.safetensors'), 'x');
+  put(path.join(a, 'Krea2_Turbo.json'), JSON.stringify({ civitai_lookup: { base_model: 'Krea 2 Turbo' } }));
+  put(path.join(a, 'noob.safetensors'), 'x');
+  put(path.join(a, 'noob.json'), JSON.stringify({ civitai_lookup: { base_model: 'NoobAI' } }));
+  put(path.join(a, 'klein-9b.gguf'), 'x');
+  assert.deepEqual(Library.modelFamilies([a], ['Krea2_Turbo.safetensors', 'noob.safetensors', 'klein-9b.gguf', '..\\x.safetensors']),
+    { 'Krea2_Turbo.safetensors': 'krea2', 'noob.safetensors': 'illustrious', 'klein-9b.gguf': null, '..\\x.safetensors': null });
+});

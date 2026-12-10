@@ -100,16 +100,26 @@
   // --- The workflows and their files ----------------------------------------------------------------------------------------
 
   // A list's options: the names, shown without folder and extension; a value ComfyUI has not got is there too, marked.
-  function fillSelect(select, names, value, gone) {
+  // groups: [{ label, names }] (Form.modelGroups), the names in groups with headings; without, all of `names` as they come.
+  function fillSelect(select, names, value, gone, groups) {
     select.textContent = '';
     const all = names && names.length ? names.slice() : [];
-    if (value && !all.includes(value)) all.unshift(value);
-    if (select.dataset.builtin) select.append(new Option(Form.IN_CHECKPOINT, '')); // the checkpoint's own VAE (L12), first
-    for (const name of all) {
+    const option = (name) => {
       const o = document.createElement('option');
       o.value = name;
       o.textContent = Form.fileName(name, gone && name === value && names && !names.includes(value));
-      select.append(o);
+      return o;
+    };
+    if (select.dataset.builtin) select.append(new Option(Form.IN_CHECKPOINT, '')); // the checkpoint's own VAE (L12), first
+    if (value && !all.includes(value)) select.append(option(value)); // one ComfyUI has not got, first
+    for (const g of groups || [{ label: null, names: all }]) {
+      let to = select;
+      if (g.label) {
+        to = document.createElement('optgroup');
+        to.label = g.label;
+        select.append(to);
+      }
+      for (const name of g.names) to.append(option(name));
     }
     select.value = value || '';
   }
@@ -494,7 +504,10 @@
     if (!current || current.name !== name) return;
     fillSelect($('gen-sampler'), lists.sampler, $('gen-sampler').value);
     fillSelect($('gen-scheduler'), lists.scheduler, $('gen-scheduler').value);
-    for (const select of fileSelects()) fillSelect(select, lists[select.dataset.key], select.value, true);
+    for (const select of fileSelects()) {
+      const key = select.dataset.key;
+      fillSelect(select, lists[key], select.value, true, key === 'model' ? Form.modelGroups(lists.model, lists.modelFamilies, current.family, select.value) : null);
+    }
     for (const li of $('gen-loras').children) renderLoraName(li.querySelector('.gen-lora-name'));
     renderMissing();
     // Generate pressed while ComfyUI started runs now, with its lists in the boxes; a missing file stops it, and is said.
@@ -1375,9 +1388,30 @@
       return current ? Form.request(readForm(), current) : { error: 'No workflow is chosen in Create' };
     },
     // Why nothing can run now (no workflow, a file ComfyUI has not got, ComfyUI not ready), or null.
+    // The same with another model (Edit's own Model box, John 2026-12-10), and its workflow, which may be another: that one's settings
+    // as Create last left them there, or its own. Create is not changed.
+    requestWith(name, model) {
+      const d = workflows.find((w) => w.name === name);
+      if (!d) return { error: 'There is no workflow called ' + name + ' in Create' };
+      const form = current && current.name === name ? readForm() : { ...valuesOf(d), count: '1' };
+      return Form.request({ ...form, values: { ...form.values, model } }, d);
+    },
     blocked: () => Form.blocked({ workflow: !!current, missing: missing.length, engine: engine && engine.state }),
+    // Why nothing can run with the workflow called `name` (Edit's own Model box), or null. Its files are not checked here: the run
+    // stops on one ComfyUI has not got, and says which.
+    blockedWith: (name) => Form.blocked({ workflow: workflows.some((w) => w.name === name), missing: 0, engine: engine && engine.state }),
     ready,
     workflow: () => current,
+    workflows: () => workflows,
+    // What ComfyUI offers for every workflow, { <name>: lists or null }, after Create's own asking: with fresh, ComfyUI is asked once
+    // (the first workflow's lists) and the others read that answer, as PNG Info; without, all read Create's last answer. Empty until
+    // ComfyUI is ready.
+    async allLists(fresh) {
+      if (listing) await listing.promise.catch(() => {});
+      const all = {};
+      if (ready()) for (const [i, w] of workflows.entries()) all[w.name] = await comfy.lists(w.name, !!fresh && i === 0).catch(() => null);
+      return all;
+    },
     onChange(fn) { changeListeners.push(fn); },
   };
 

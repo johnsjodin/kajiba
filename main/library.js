@@ -185,6 +185,10 @@ const loraList = (dirs, files, family) => (files || []).map((name) => {
   return { name, stem: Prompt.stemOf(name), ...info, label: Families.label(info.family), fits: Families.matches(info.family, family), added: addedAt(dirs, name) };
 });
 
+// The family of each model file ComfyUI lists for a workflow's model (checkpoint or diffusion model), from the .json beside it in one
+// of `dirs`, which Forge's Checkpoint Info writes as LoRA Info does: { <name>: family or null }.
+const modelFamilies = (dirs, names) => Object.fromEntries((names || []).map((name) => [name, loraInfo(dirs, name).family]));
+
 // A LoRA's preview picture as a data URL, or null.
 function loraPicture(dirs, name) {
   const file = beside(dirs, name, PREVIEWS);
@@ -193,4 +197,4 @@ function loraPicture(dirs, name) {
   return 'data:image/' + (ext === 'jpg' ? 'jpeg' : ext) + ';base64,' + fs.readFileSync(file).toString('base64');
 }
 
-module.exports = { DEFAULT_FORGE, create, loraInfo, loraList, loraPicture, isWildcardName, STYLES, WILDCARDS, FORGE_WILDCARDS };
+module.exports = { DEFAULT_FORGE, create, loraInfo, loraList, modelFamilies, loraPicture, isWildcardName, STYLES, WILDCARDS, FORGE_WILDCARDS };

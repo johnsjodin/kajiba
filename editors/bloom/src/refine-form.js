@@ -153,7 +153,35 @@
     return { request: out };
   }
 
-  const api = { NUMBERS, number, scaled, fitted, bounds, area, startFrom, request };
+  // Edit's own Model box (John, 2026-12-10: "Edit behöver sin egen modell-lista"): a group for each workflow Refine can be made from,
+  // with the models of its family, or, when ComfyUI has none of that family it knows of, those of no known family. A model of another
+  // family needs that family's workflow, so a model is chosen with its workflow. lists: { <workflow name>: Generate's lists, or null }.
+  // chosen: { workflow, model } kept from before, which stays in its group though ComfyUI's lists no longer have it (or not yet).
+  function modelChoices(workflows, lists, chosen) {
+    const groups = [];
+    for (const d of workflows || []) {
+      if (d.kind !== 'generate' || !('model' in (d.values || {}))) continue;
+      const got = (lists && lists[d.name]) || {}, names = got.model || [], families = got.modelFamilies || {};
+      const mine = names.filter((n) => families[n] === d.family);
+      const models = mine.length ? mine : names.filter((n) => !families[n]);
+      if (chosen && chosen.workflow === d.name && chosen.model && !models.includes(chosen.model)) models.unshift(chosen.model);
+      if (models.length) groups.push({ workflow: d.name, models });
+    }
+    return groups;
+  }
+
+  // A choice in the Model box as the box's value, and back: '' is Same as Create.
+  const choiceValue = (workflow, model) => JSON.stringify([workflow, model]);
+  function choiceOf(value) {
+    try {
+      const [workflow, model] = JSON.parse(value);
+      return typeof workflow === 'string' && typeof model === 'string' ? { workflow, model } : null;
+    } catch {
+      return null;
+    }
+  }
+
+  const api = { NUMBERS, number, scaled, fitted, bounds, area, startFrom, request, modelChoices, choiceValue, choiceOf };
   root.BloomRefineForm = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

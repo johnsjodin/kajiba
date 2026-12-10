@@ -450,7 +450,24 @@ input[type="range"].fill:disabled { opacity: .45; cursor: default; }
 #grp-refine .row { width: 100%; flex-wrap: nowrap; align-items: center; gap: 10px; }
 #grp-refine .row label:not(.check) { flex: 1; min-width: 0; flex-direction: row; align-items: center; gap: 6px; font-size: 13px; }
 #grp-refine .row label input, #grp-refine .row label select { flex: 1; width: 100%; min-width: 0; }
+/* A number box needs room for "0.75", no more: the select beside it gets the rest, so that its words show whole (John, 2026-12-10:
+   From read "What s"; refine.e2e measures every box). */
+#grp-refine .row label:has(> input[inputmode="decimal"]) { flex: none; }
+#grp-refine .row label > input[inputmode="decimal"] { flex: none; width: 52px; }
+/* What the button does now, at the end of the heading, before the arrow. */
+#ref-what { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--muted); white-space: nowrap; }
+#grp-refine > summary::after { margin-left: 0; }
+/* "Soft inpainting" on one line: its box beside it gives way. */
+#grp-refine .row label.check { flex: none; flex-direction: row; white-space: nowrap; }
+/* A row with a select has its names above the boxes: beside them, the words did not fit in 258 px. */
+#grp-refine .row.stack { align-items: flex-end; }
+#grp-refine .row.stack label:not(.check) { flex: 1; flex-direction: column; align-items: stretch; gap: 0; font-size: 12px; line-height: 14px; }
+#grp-refine .row.stack label > select, #grp-refine .row.stack label > input[inputmode="decimal"] { flex: none; width: 100%; }
+/* A number beside a select (Strength beside Model) is as narrow as its number: the select has the rest of the row. */
+#grp-refine .row.stack label:not(.check):has(> input[inputmode="decimal"]) { flex: none; width: 56px; }
 #grp-refine details.sub, #ref-inpaint { width: 100%; }
+/* More's row has its names above the boxes, which part it from More enough: the group and Background fit open together. */
+#ref-more > .group-body { padding-top: 2px; }
 #ref-inpaint { display: flex; flex-direction: column; gap: 6px; }
 #ref-inpaint[hidden] { display: none; }
 #grp-refine label.check { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }

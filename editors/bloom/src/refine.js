@@ -21,17 +21,72 @@
   const results = [];      // the results, newest last: { file, seed, picture (ComfyUI's, a data URL), place (the job's: where it goes) }
   let shown = null;        // the result shown over the picture, with canvas: the layer it would be
 
+  // The Model box's choice, as its value ('' is Same as Create): kept here, since the box has no choices until ComfyUI's lists come.
+  let model = '';
+
   // What the boxes held, kept for the next time.
   try {
     const kept = JSON.parse(localStorage.getItem(STORE)) || {};
     for (const [id, key] of Object.entries(BOXES)) if (typeof kept[key] === 'string') $(id).value = kept[key];
     if (typeof kept.softOn === 'boolean') $('ref-soft-on').checked = kept.softOn;
+    if (R.choiceOf(kept.model)) model = kept.model;
   } catch { /* none kept */ }
   function remember() {
-    const kept = { softOn: $('ref-soft-on').checked };
+    const kept = { softOn: $('ref-soft-on').checked, model };
     for (const [id, key] of Object.entries(BOXES)) kept[key] = $(id).value;
     try { localStorage.setItem(STORE, JSON.stringify(kept)); } catch { /* full or off */ }
   }
+
+  // --- The Model box: Same as Create, or a model with its workflow (John, 2026-12-10) ------------------------------------------
+
+  let lists = {};     // ComfyUI's lists for every workflow: Create's last answer when ComfyUI is ready, asked again when the group opens
+  let listed = '';    // the choices the box holds, so that it is built again only when they change
+  function fillModels() {
+    const box = $('ref-model'), groups = R.modelChoices(Gen.workflows(), lists, R.choiceOf(model));
+    const key = JSON.stringify(groups);
+    if (key !== listed) {
+      listed = key;
+      box.textContent = '';
+      box.append(new Option('Same as Create', ''));
+      for (const g of groups) {
+        const group = document.createElement('optgroup');
+        group.label = g.workflow;
+        for (const name of g.models) group.append(new Option(Form.stem(name), R.choiceValue(g.workflow, name)));
+        box.append(group);
+      }
+    }
+    box.value = model;
+    // Its workflow is gone (or the workflows are not read yet: then it is kept, and the box shows Same as Create until they are).
+    if (box.value !== model && Gen.workflows().length) model = '';
+    box.title = box.value ? Form.stem(R.choiceOf(box.value).model) : '';
+  }
+  // A model put in a folder since shows when the group is opened (fresh). As Bloom opens, Create has just asked ComfyUI: that answer
+  // is read, and ComfyUI is not asked again.
+  let asking = null;
+  function readLists(fresh) {
+    if (asking) return asking;
+    asking = Gen.allLists(fresh).then((got) => { lists = got; fillModels(); }).catch(() => {}).finally(() => { asking = null; });
+    return asking;
+  }
+  $('ref-model').addEventListener('change', () => {
+    model = $('ref-model').value;
+    fillModels();
+    remember();
+    render();
+  });
+  $('grp-refine').addEventListener('toggle', () => { if ($('grp-refine').open) readLists(true); });
+  let wasReady = false, hadWorkflows = null;
+  Gen.onChange(() => {
+    // ComfyUI's lists, asked when it becomes ready and when the workflows are read again (Load workflow), not at each change.
+    const isReady = Gen.ready(), all = Gen.workflows();
+    if ((isReady && !wasReady) || (isReady && all !== hadWorkflows)) readLists();
+    else if (all !== hadWorkflows) fillModels();
+    wasReady = isReady;
+    hadWorkflows = all;
+  });
+  fillModels();
+  // The model and workflow chosen in the box, or null for Same as Create.
+  const chosen = () => R.choiceOf($('ref-model').value);
   $('grp-refine').addEventListener('change', remember);
   $('grp-refine').addEventListener('input', () => { unmark(); remember(); });
 
@@ -55,21 +110,27 @@
 
   // Why nothing can run now, or null.
   function blocked() {
-    const why = Gen.blocked();
-    if (why) return why.replace('There is no workflow to run', 'There is no workflow in Create');
+    const own = chosen();
+    const why = own ? Gen.blockedWith(own.workflow) : Gen.blocked();
+    if (why) return own ? why.replace('There is no workflow to run', 'There is no workflow called ' + own.workflow) : why.replace('There is no workflow to run', 'There is no workflow in Create');
     if (!Gen.ready()) return 'ComfyUI is not ready: see the header';
-    const w = Gen.workflow();
+    const w = workflowOf(own);
     return w && w.refine ? w.refine : null;
   }
+  // The workflow it is made from: the one chosen with the model, or Create's.
+  const workflowOf = (own) => (own ? Gen.workflows().find((d) => d.name === own.workflow) : Gen.workflow()) || null;
 
   function render() {
     const at = now(), run = $('ref-run');
     const why = at ? blocked() : null;
-    // One line, and the rest in its hover text: the group and another open fit without scrolling.
-    const note = !at ? ['Open a picture to refine it.', 'Refine and inpaint work on the picture in Edit']
-      : at.kind === 'inpaint' && at.mask.from === 'selection' ? ['Inpaint: the selection.', 'Only the selection is made again; the rest stays as it is. Deselect to refine all of the picture']
-      : at.kind === 'inpaint' ? ['Inpaint: what is painted on ' + at.mask.name + '.', 'Only what is painted on ' + at.mask.name + ' is made again. Hide that layer to refine all of the picture']
-      : ['Refine: all of ' + ($('ref-from').value === 'active' ? 'the active layer.' : 'the picture.'), 'Select a part, or paint it on a Mask layer, to inpaint only that'];
+    // A few words at the end of the group's heading, seen also when the group is closed, and the rest in their hover text: the group
+    // and another open fit without scrolling (2026-12-10).
+    // What is made again; the button says whether it is Refine or Inpaint.
+    const note = !at ? ['', '']
+      : at.kind === 'inpaint' && at.mask.from === 'selection' ? ['Selection', 'Inpaint: only the selection is made again; the rest stays as it is. Deselect to refine all of the picture']
+      : at.kind === 'inpaint' ? [at.mask.name, 'Inpaint: only what is painted on ' + at.mask.name + ' is made again. Hide that layer to refine all of the picture']
+      : $('ref-from').value === 'active' ? ['Layer', 'Refine: all of the active layer is made again. Select a part, or paint it on a Mask layer, to inpaint only that']
+      : ['Picture', 'Refine: all of the picture is made again. Select a part, or paint it on a Mask layer, to inpaint only that'];
     $('ref-what').textContent = note[0];
     $('ref-what').title = note[1];
     // Inpaint's boxes stay where they are, greyed out without a mask: coming and going, they moved what was under the pointer
@@ -88,8 +149,9 @@
     $('ref-count').closest('label').style.visibility = job ? 'hidden' : '';
     // Which workflow it takes is said in the hover text of the group's heading and of the button (not a line of its own: the group
     // and another fit without scrolling).
-    const w = Gen.workflow();
-    const uses = w ? 'Model, LoRAs, negative and sampling as in Create: ' + w.name : 'No workflow is chosen in Create';
+    const own = chosen(), w = workflowOf(own);
+    const uses = own ? 'Model ' + Form.stem(own.model) + ', with the LoRAs, negative and sampling of ' + own.workflow + ' as Create last had them'
+      : w ? 'Model, LoRAs, negative and sampling as in Create: ' + w.name : 'No workflow is chosen in Create';
     $('grp-refine').querySelector('summary').title = SUMMARY + '. ' + uses;
     if (!job && at && !why) run.title += '. ' + uses;
     renderResults();
@@ -139,8 +201,9 @@
     if (Ed.busy()) return say('Finish what is under way in Edit first', true);
     const why = blocked();
     if (why) return say(why, true);
-    const gen = Gen.request();
-    if (gen.error) return say('Create\'s settings: ' + gen.error, true);
+    const own = chosen();
+    const gen = own ? Gen.requestWith(own.workflow, own.model) : Gen.request();
+    if (gen.error) return say((own ? 'Create\'s settings for ' + own.workflow : 'Create\'s settings') + ': ' + gen.error, true);
     const doc = ed.state.doc, W = doc.width, H = doc.height;
     const picture = Ed.picture($('ref-from').value);
     if (!picture) return fail('The active layer is the Mask layer: make the picture\'s layer active, or take From What shows', null);

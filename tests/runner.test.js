@@ -217,6 +217,18 @@ test('the lists are asked of ComfyUI again each time a page asks for them', asyn
   assert.equal(asked().split('\n').filter((l) => l === 'GET /object_info').length, 2);
 });
 
+// John 2026-12-10: the model list shows the workflow's family's models; the family comes from the .json beside each in ComfyUI's
+// folders for models.
+test('the lists say each model\'s family, read beside it in ComfyUI\'s folder for models', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-models-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir, 'Krea2_Turbo_convrot_int8mixed.safetensors'), 'x');
+  fs.writeFileSync(path.join(dir, 'Krea2_Turbo_convrot_int8mixed.json'), JSON.stringify({ civitai_lookup: { base_model: 'Krea 2 Turbo' } }));
+  const { runner } = await setUp(t, '--models', dir);
+  const got = await runner.lists(KREA.name);
+  assert.deepEqual(got.modelFamilies, { 'JANK2_v1.0_INT8_CONVROT.safetensors': null, 'Krea2_Turbo_convrot_int8mixed.safetensors': 'krea2' });
+});
+
 // codecheck 2026-12-09 (code main 3): a Cancel that came when ComfyUI had finished anyway threw that run's pictures away.
 test('a run that finishes in spite of Cancel keeps its pictures, and the job ends as cancelled', async (t) => {
   const { events, runner, until, root } = await setUp(t, '--late', '--step', '150');
