@@ -373,6 +373,21 @@ test('Refine in tiles refines the upscaled picture tile by tile with one seed, a
   await page.click('#menu-image summary');
   await page.waitForFunction(() => document.getElementById('upscale-model').options.length === 2);
   assert.equal(await page.isDisabled('#upscale-overlap'), true, 'greyed without the tick');
+  // Overlap's label in line with the tick's text, under it; Upscale alone on the last row, at the right (John, 2026-12-10, UX L3).
+  const place = await page.evaluate(() => {
+    // From the first letter of the tick's text, not the space before it.
+    const tick = document.getElementById('upscale-tiles'), node = tick.nextSibling, words = document.createRange();
+    words.setStart(node, node.data.search(/\S/));
+    words.setEnd(node, node.data.length);
+    const text = words.getBoundingClientRect();
+    const overlap = document.getElementById('upscale-overlap').closest('label').getBoundingClientRect();
+    const button = document.getElementById('btn-upscale'), row = button.parentElement, panel = button.closest('.menu-panel');
+    const inner = panel.getBoundingClientRect().right - parseFloat(getComputedStyle(panel).paddingRight);
+    return { indent: Math.abs(overlap.left - text.left), signed: overlap.left - text.left, alone: row.children.length, gap: Math.abs(button.getBoundingClientRect().right - inner), last: row === panel.lastElementChild };
+  });
+  assert.ok(place.indent <= 1.5, 'Overlap in line with the tick\'s text: ' + place.signed);
+  assert.deepEqual([place.alone, place.last], [1, true]);
+  assert.ok(place.gap <= 1, 'Upscale at the right: ' + place.gap);
   await page.check('#upscale-tiles');
   assert.equal(await page.isEnabled('#upscale-overlap'), true);
   assert.equal(await page.inputValue('#upscale-overlap'), '64');

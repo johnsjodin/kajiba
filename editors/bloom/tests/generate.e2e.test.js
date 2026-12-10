@@ -538,17 +538,25 @@ test('Hires fix shows the size it ends at, sends a second pass with an upscale m
     .map((id) => { const el = document.getElementById(id); return el.type === 'checkbox' ? el.checked : el.value; })), [false, 'latent:bilinear', '2', '0.6', '8', '1']);
   assert.deepEqual(await page.evaluate(() => [...document.getElementById('gen-hr-upscaler').options].map((o) => o.textContent)),
     ['Latent (nearest-exact)', 'Latent', 'Latent (area)', 'Latent (bicubic)', 'Latent (bislerp)', '4x_NMKD-Superscale-SP_178000_G', 'OmniSR_X2_DIV2K'], 'ComfyUI\'s methods by Forge\'s names, then its models');
-  assert.equal(await text(page, 'gen-hr-out'), '', 'nothing beside it while it is off');
+  assert.equal(await text(page, 'gen-hr-out'), '', 'nothing in the heading while it is off');
+  // Its boxes are greyed out while it is off (John, 2026-12-10, UX review L11).
+  const greyed = () => page.evaluate(() => [...document.querySelectorAll('#gen-hires input, #gen-hires select, #gen-hires textarea')].filter((b) => b.id !== 'gen-hr-on').map((b) => b.disabled));
+  assert.ok((await greyed()).every(Boolean));
   // The help's examples, click by click: at 1024 × 768, tick it; then 1600 in Width to.
   await page.fill('#gen-w', '1024');
   await page.fill('#gen-h', '768');
   await page.check('#gen-hr-on');
+  assert.ok((await greyed()).every((d) => !d), 'the boxes can be set with the tick in');
   assert.equal(await text(page, 'gen-hr-out'), 'to 2048 × 1536');
+  // In the heading, seen also when the group is closed (L8).
+  await page.click('#gen-hires > summary');
+  assert.equal(await page.evaluate(() => document.getElementById('gen-hr-out').parentElement.tagName + ' ' + document.getElementById('gen-hr-out').checkVisibility()), 'SUMMARY true');
+  await page.click('#gen-hires > summary');
   await page.click('#gen-hires-more > summary');
   await page.fill('#gen-hr-width', '1600');
   assert.equal(await text(page, 'gen-hr-out'), 'to 1600 × 1200');
   await page.fill('#gen-hr-width', '0');
-  // A prompt of its own, under More and kept with the workflow, is said beside the tick (security review 2026-12-10-hires, 1).
+  // A prompt of its own, under More and kept with the workflow, is said in the heading (security review 2026-12-10-hires, 1).
   // (Krea 2 has no negative: its box is hidden.)
   assert.equal(await page.isVisible('#gen-hr-negative'), false);
   await page.fill('#gen-hr-prompt', 'fur');

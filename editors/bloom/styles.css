@@ -185,6 +185,11 @@ details.sub > summary:hover { color: var(--text); } /* the accent as text on a h
 .upscale-model-row select { width: 100%; min-width: 0; text-overflow: ellipsis; }
 /* As wide as Cancel as Upscale: the button keeps its width when its word changes (UX review 2026-12-10, M1). */
 #btn-upscale { min-width: 6em; }
+/* Overlap under the tick it belongs to, its label in line with the tick's text; Upscale on a row of its own at the end, so that it
+   is not read as a part of the tiles (John, 2026-12-10, UX review L3). The indent is the tick's box and gap, measured
+   (tests/refine.e2e.test.js keeps the two in line). */
+.upscale-overlap-row { padding-left: 26px; }
+.upscale-go { align-self: stretch; justify-content: flex-end; }
 
 .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: flex-end; }
 .panel button { padding: 0 10px; }
@@ -289,7 +294,10 @@ body[data-mode="generate"] #view, body[data-mode="generate"] #drop-hint, body[da
 #gen-hires .row > label:not(.check):has(select) { display: grid; grid-template-columns: 76px minmax(0, 1fr); }
 #gen-hires .row label.check { flex: none; gap: 8px; color: var(--text); white-space: nowrap; }
 #gen-hires .row label.check input { flex: none; width: auto; margin: 0; }
-.gen-hr-out { flex: 1; min-width: 0; color: var(--muted); font-size: 12px; white-space: nowrap; }
+/* The size Hires fix ends at, at the end of its heading as Refine's note is: seen also when the group is closed (John, 2026-12-10,
+   UX review L8). */
+#gen-hr-out { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12px; font-weight: 400; color: var(--muted); white-space: nowrap; }
+#gen-hires > summary::after { margin-left: 0; }
 #gen-settings .row.stack { align-items: flex-end; gap: 10px; }
 #gen-settings .row.stack label { flex-direction: column; align-items: stretch; gap: 0; font-size: 12px; line-height: 14px; }
 #gen-settings .row.stack label > .spin, #gen-settings .row.stack label input { flex: none; width: 100%; }

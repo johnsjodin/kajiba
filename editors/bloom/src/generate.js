@@ -1147,9 +1147,13 @@
     const n = (key, id) => Form.number(key, $(id).value);
     const parts = [n('width', 'gen-w'), n('height', 'gen-h'), n('hr_scale', 'gen-hr-scale'), n('hr_width', 'gen-hr-width'), n('hr_height', 'gen-hr-height')];
     const size = $('gen-hr-on').checked && !parts.some((p) => p.error) ? Form.hiresSize(...parts.map((p) => p.value)) : null;
-    // A prompt of its own is under More, out of sight, and kept with the workflow: said here (security review 2026-12-10-hires, 1).
+    // A prompt of its own is under More, out of sight, and kept with the workflow: said in the heading with the size (security review
+    // 2026-12-10-hires, 1; the heading: John, 2026-12-10, UX review L8).
     const own = [$('gen-hr-prompt').value.trim() && 'prompt', $('gen-hr-negative').value.trim() && 'negative'].filter(Boolean);
     $('gen-hr-out').textContent = size ? 'to ' + size.width + ' × ' + size.height + (own.length ? ', own ' + own.join(' and ') : '') : '';
+    // The boxes are greyed out while the tick is not in, as Bloom's other boxes that belong to a tick (John, 2026-12-10, UX review L11).
+    const off = !$('gen-hr-on').checked;
+    for (const box of $('gen-hires').querySelectorAll('input, select, textarea')) if (box.id !== 'gen-hr-on') box.disabled = off;
   }
   for (const id of ['gen-hr-prompt', 'gen-hr-negative']) $(id).addEventListener('input', renderHires);
   for (const id of ['gen-hr-scale', 'gen-hr-width', 'gen-hr-height']) { $(id).addEventListener('input', renderHires); $(id).addEventListener('step', renderHires); }

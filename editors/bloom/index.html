@@ -74,8 +74,10 @@
           <label title="The upscale model (ESRGAN and its kin) in ComfyUI's upscale_models folders">Model <select id="upscale-model" title="The upscale model (ESRGAN and its kin) in ComfyUI's upscale_models folders"></select></label>
         </div>
         <label class="check" title="After the model, make the picture again tile by tile with Refine's Model, Prompt, Strength and From, as Forge's SD upscale: new detail at the new size. The result is a new layer, Refined"><input id="upscale-tiles" type="checkbox"> Refine in tiles</label>
-        <div class="row">
+        <div class="row upscale-overlap-row">
           <label title="Pixels each tile shares with the next, blended so that no seam shows">Overlap <input id="upscale-overlap" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="512" step="8" value="64"></label>
+        </div>
+        <div class="row upscale-go">
           <button id="btn-upscale" title="Make the image the Width and Height above through the upscale model in ComfyUI: sharper than Scale. Each layer goes through it; a Mask layer is scaled">Upscale</button>
         </div>
       </div>
@@ -252,11 +254,10 @@
       </div>
     </details>
     <details class="fold" id="gen-hires">
-      <summary class="ic-text ic-arrows-out" title="Hires fix: make the picture again at a larger size, from the first one, for more detail">Hires fix</summary>
+      <summary class="ic-text ic-arrows-out" title="Hires fix: make the picture again at a larger size, from the first one, for more detail">Hires fix <span id="gen-hr-out" class="gen-hr-out" aria-live="polite" title="The size the second pass ends at, while Hires fix is ticked"></span></summary>
       <div class="group-body">
         <div class="row">
-          <label class="check" title="Run a second pass after the first picture, at the larger size beside"><input id="gen-hr-on" type="checkbox"> Hires fix</label>
-          <span id="gen-hr-out" class="gen-hr-out" title="The size the second pass ends at"></span>
+          <label class="check" title="Run a second pass after the first picture, at the larger size in the group's heading"><input id="gen-hr-on" type="checkbox"> Hires fix</label>
         </div>
         <div class="row">
           <label title="How the first picture is made larger before the second pass. Latent is fast and soft and wants a higher denoise (about 0.5); a model (ESRGAN) is sharper and works at a lower one (about 0.3). The models are those in ComfyUI's upscale_models folder">Upscaler <select id="gen-hr-upscaler" title="How the first picture is made larger before the second pass: a latent method, or an upscale model from ComfyUI's upscale_models folder"></select></label>
@@ -281,7 +282,7 @@
               <label data-key="scheduler" title="The scheduler for the second pass. Same is the first pass's">Scheduler <select id="gen-hr-scheduler" title="The scheduler for the second pass. Same is the first pass's"></select></label>
             </div>
             <label class="gen-hr-text" data-key="prompt" title="A prompt for the second pass only, sent as it is written (no styles or wildcards). Empty takes the first pass's prompt">Prompt <textarea id="gen-hr-prompt" rows="2" spellcheck="false" placeholder="Empty: the same prompt" title="A prompt for the second pass only, sent as it is written. Empty takes the first pass's"></textarea></label>
-            <label class="gen-hr-text" data-key="negative" title="A negative for the second pass only, sent as it is written. Empty takes the first pass's negative">Negative <textarea id="gen-hr-negative" rows="1" spellcheck="false" placeholder="Empty: the same negative" title="A negative for the second pass only, sent as it is written. Empty takes the first pass's"></textarea></label>
+            <label class="gen-hr-text" data-key="negative" title="A negative for the second pass only, sent as it is written. Empty takes the first pass's negative">Negative <textarea id="gen-hr-negative" rows="1" spellcheck="false" placeholder="Empty: the same" title="A negative for the second pass only, sent as it is written. Empty takes the first pass's"></textarea></label>
           </div>
         </details>
       </div>
