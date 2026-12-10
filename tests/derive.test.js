@@ -148,9 +148,9 @@ test('Hires fix in every workflow that comes with Kajiba: the decode takes a sec
       assert.equal(two.class_type, g[first].class_type);
       assert.deepEqual([g.kajiba_hr_width.inputs.value, g.kajiba_hr_height.inputs.value], [2048, 1536]);
       if (upscaler === 'latent') {
-        // LatentUpscale reckons a latent's size as the picture's over 8; a Flux.2 latent (klein, MOSS) is over 16, so it is given half.
-        const half = g[g[first].inputs.latent_image[0]].class_type === 'EmptyFlux2LatentImage';
-        assert.equal(half, ['klein', 'moss'].includes(w.family), w.name);
+        // LatentUpscale reckons a latent's size as the picture's over 8; Flux.2's (klein, MOSS) and Qwen-Image 2.1's are over 16, so
+        // they are given half. Measured against John's ComfyUI 2026-12-10: Qwen 2.1 from EmptyLatentImage came out 2048 for 1024.
+        const half = ['klein', 'moss', 'qwen21'].includes(w.family);
         assert.deepEqual(g.kajiba_hr_upscale.inputs, { samples: [first, 0], upscale_method: 'bislerp', width: half ? 1024 : 2048, height: half ? 768 : 1536, crop: 'center' }, w.name);
         assert.deepEqual(two.inputs.latent_image, ['kajiba_hr_upscale', 0]);
       } else {
@@ -169,6 +169,17 @@ test('Hires fix in every workflow that comes with Kajiba: the decode takes a sec
     }
     assert.equal(JSON.stringify(w), before, w.name + ' is as it was');
   }
+});
+
+test('a workflow of no known family has its latent reckoned by its empty latent node', () => {
+  const size = (w) => {
+    const g = Workflow.build(Derive.hires(w, { upscaler: 'latent' }), { values: { prompt: 'a fox', seed: 1, hr_width: 2048, hr_height: 1536, hr_upscaler: 'bilinear' } });
+    return [g.kajiba_hr_upscale.inputs.width, g.kajiba_hr_upscale.inputs.height];
+  };
+  const klein = byName('Flux.2 Klein'), sdxl = byName('Illustrious');
+  assert.deepEqual(size({ ...klein, family: '' }), [1024, 768], 'EmptyFlux2LatentImage: over 16');
+  assert.deepEqual(size({ ...sdxl, family: '' }), [2048, 1536], 'EmptyLatentImage: over 8');
+  assert.deepEqual(size({ ...sdxl, family: 'qwen21' }), [1024, 768], 'the family first');
 });
 
 test('Hires fix in klein: its schedule again at the hires size with its own steps, a denoise of its low sigmas, and its own CFG and sampler', () => {

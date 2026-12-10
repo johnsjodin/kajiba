@@ -130,7 +130,10 @@ function derive(workflow, kind, files, soft = 0) {
 // hr_denoise, hr_steps, hr_cfg, hr_sampler, hr_scheduler, and with `prompt` or `negative` hr_prompt and hr_negative (otherwise the
 // second pass takes the first's). The seed follows the first pass's (controls.seed names both). The workflow given is never changed.
 const UPSCALERS = ['latent', 'model'];
-const LATENT_SCALE = { EmptyFlux2LatentImage: 16 }; // how many pixels a latent's one is, where it is not 8
+// How many pixels a latent's one is, where it is not 8: by family (ComfyUI's comfy/latent_formats.py, spacial_downscale_ratio of the
+// family's model: Flux2 for klein and MOSS, QwenImage21), and by the empty latent node for a workflow of no known family.
+const FAMILY_LATENT = { klein: 16, moss: 16, qwen21: 16 };
+const LATENT_SCALE = { EmptyFlux2LatentImage: 16 };
 function hires(workflow, { upscaler, prompt = false, negative = false } = {}) {
   if (!UPSCALERS.includes(upscaler)) throw new Error('Hires fix\'s upscaler is a latent method or a model, not ' + String(upscaler));
   const { sampler, decode } = find(workflow);
@@ -152,10 +155,12 @@ function hires(workflow, { upscaler, prompt = false, negative = false } = {}) {
   // A size of another shape is filled and its edges cut off (crop center), as Forge's Resize width to and height to.
   let latent;
   if (upscaler === 'latent') {
-    // LatentUpscale takes the size of a latent that is the picture's over 8; a Flux.2 latent is over 16 (ComfyUI's nodes.py), so
-    // it is given half.
+    // LatentUpscale takes the size of a latent that is the picture's over 8 (ComfyUI's nodes.py); the first pass's latent is the
+    // model's, over 16 for Flux.2's and Qwen-Image 2.1's, so it is given half. The model's, not the empty latent's: the sampler makes
+    // an empty latent the model's own (comfy/sample.py fix_empty_latent_channels), so Qwen 2.1's EmptyLatentImage, over 8, comes out
+    // over 16 (measured 2026-12-10: 2048 for 1024). A workflow of no known family goes by its empty latent.
     const from = isLink(s.inputs[how.latent]) && graph[s.inputs[how.latent][0]];
-    const scale = 8 / ((from && LATENT_SCALE[from.class_type]) || 8);
+    const scale = 8 / (FAMILY_LATENT[workflow.family] || (from && LATENT_SCALE[from.class_type]) || 8);
     graph.kajiba_hr_upscale = { class_type: 'LatentUpscale', inputs: { samples: first, upscale_method: 'bilinear', width: 2048 * scale, height: 2048 * scale, crop: 'center' } };
     controls.hr_upscaler = at('kajiba_hr_upscale', 'upscale_method');
     controls.hr_width = [controls.hr_width, { node: 'kajiba_hr_upscale', input: 'width', scale }];
