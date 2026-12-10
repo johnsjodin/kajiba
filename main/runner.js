@@ -210,8 +210,9 @@ function create(options) {
       const png = await fetchPicture(p);
       const own = seed + Math.min(i, batch - 1);
       const record = { workflow: job.workflow.name, values: { ...job.values, prompt: made.prompt, negative: made.negative }, loras: made.loras, template: { prompt: job.values.prompt || '', negative: job.values.negative || '', styles: job.styles, loras: job.loras } };
-      const file = Output.save(options.root(), png, record, own, version);
-      savedFiles.add(path.resolve(file));
+      // Edit's Upscale is a layer of the image in Edit, not a picture of its own: it is not saved in output (no file).
+      const file = job.workflow.kind === 'upscale' ? null : Output.save(options.root(), png, record, own, version);
+      if (file) savedFiles.add(path.resolve(file));
       // The picture's own size, from its IHDR (the first chunk of every PNG): a workflow without Width has none in its form.
       emit(job, 'result', { file, seed: own, prompt: made.prompt, width: png.readUInt32BE(16), height: png.readUInt32BE(20), picture: 'data:image/png;base64,' + png.toString('base64') });
     }
@@ -267,13 +268,18 @@ function create(options) {
   // The workflow and the pictures to upload for a job of `kind`: Generate's as it is; Refine and Inpaint made from it
   // (main/derive.js), with the page's picture and mask under names of the job's own in ComfyUI's temp folder.
   function jobWorkflow(request, id) {
-    const workflow = options.workflow(String(request && request.workflow));
     const kind = request.kind === undefined ? 'generate' : request.kind;
+    const name = (part) => clientId + '_' + id + '_' + part + '.png';
+    // Edit's Image > Upscale: the picture through an upscale model, with no workflow of the user's (main/derive.js upscale).
+    if (kind === 'upscale') {
+      const image = { name: name('image'), png: pngIn((request.images || {}).image, 'The picture') };
+      return { workflow: Derive.upscale(image.name), uploads: [image] };
+    }
+    const workflow = options.workflow(String(request && request.workflow));
     if (kind === 'generate') return { workflow: request.hires ? Derive.hires(workflow, hiresOf(request.hires)) : workflow, uploads: [] };
     if (kind !== 'refine' && kind !== 'inpaint') throw new Error('Bloom does not know the kind ' + String(kind));
     if (workflow.kind !== 'generate') throw new Error('Refine is made from a workflow that generates; ' + workflow.name + ' is ' + workflow.kind);
     const images = request.images || {};
-    const name = (part) => clientId + '_' + id + '_' + part + '.png';
     const uploads = [{ name: name('image'), png: pngIn(images.image, 'The picture') }];
     if (kind === 'inpaint') uploads.push({ name: name('mask'), png: pngIn(images.mask, 'The mask') });
     const soft = request.soft === undefined ? 0 : Number(request.soft);

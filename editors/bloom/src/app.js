@@ -3719,9 +3719,43 @@
     say: (text, isError) => setStatus(text, isError),
   };
 
+  // Image > Upscale (src/upscale.js, Forge's Extras): each layer through an upscale model in ComfyUI, then the image at the new size
+  // as one undo step, as Scale makes it.
+  const upscale = {
+    // The size the Image menu's Width and Height say, or null with no picture.
+    target: () => (state.doc ? scaleTarget() : null),
+    // A copy of each layer, bottom first, for the model; null for a Mask layer or one with nothing on it, which are scaled as Scale
+    // scales them (a model would make nothing of them).
+    layers() {
+      if (!state.doc) return [];
+      return state.doc.layers.map((layer) => {
+        const c = state.pix.get(layer.id);
+        if (isMaskLayer(layer)) return null;
+        const alpha = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+        for (let i = 3; i < alpha.length; i += 4) if (alpha[i]) return copyCanvas(c);
+        return null;
+      });
+    },
+    // The image at width × height, one undo step: a layer the model made (made[index], a picture of any size) is drawn at the size and
+    // keeps its own alpha, scaled; the others are scaled. False when it could not be done (the status line says why).
+    apply(width, height, made) {
+      if (!ready()) return false;
+      settlePending(true);
+      const draw = (ctx, old, index) => {
+        ctx.imageSmoothingQuality = 'high';
+        if (!made[index]) return ctx.drawImage(old, 0, 0, width, height);
+        ctx.drawImage(made[index], 0, 0, width, height);
+        ctx.globalCompositeOperation = 'destination-in';
+        ctx.drawImage(old, 0, 0, width, height);
+      };
+      return reshape(width, height, draw, 'Upscale');
+    },
+  };
+
   window.ImageEditor = {
     state,
     refine,
+    upscale,
     buildLayerImages,
     buildMask,
     buildBatch,

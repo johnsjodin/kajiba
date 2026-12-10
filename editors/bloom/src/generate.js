@@ -1332,7 +1332,7 @@
 
   comfy.onJob((e) => {
     // Edit's Refine and Inpaint (src/refine.js) hear their own jobs.
-    if (e.kind === 'refine' || e.kind === 'inpaint') return;
+    if (e.kind === 'refine' || e.kind === 'inpaint' || e.kind === 'upscale') return; // Edit's (src/refine.js, src/upscale.js)
     if (!job || e.id <= lastDone || (job.id !== null && e.id !== job.id)) return;
     const text = Form.progress(e, job.runs);
     if (text && !job.cancelling) $('gen-progress').textContent = text;

@@ -31,6 +31,7 @@ const MAX_SEED = 2 ** 53 - 1; // what a JSON number holds whole; ComfyUI takes u
 const MAX_SIDE = 8192;
 const MAX_BATCH = 16;
 const MAX_LORAS = 32;
+const MAX_OVER = 4096; // the most steps a schedule takes (ComfyUI's Flux2Scheduler and BasicScheduler: 4096 and 10000)
 
 const isId = (v) => typeof v === 'string' && /^[A-Za-z0-9_:.-]{1,64}$/.test(v);
 const isLink = (v) => Array.isArray(v) && v.length === 2 && isId(String(v[0])) && Number.isInteger(v[1]) && v[1] >= 0;
@@ -129,6 +130,13 @@ function build(workflow, job, lists = {}) {
     const value = valueFor(key, v, lists[key] || null);
     // A field with a scale takes the value times it (the latent's size for Hires fix's LatentUpscale).
     for (const f of Array.isArray(at) ? at : [at]) graph[f.node].inputs[f.input] = f.scale ? Math.round(value * f.scale) : value;
+  }
+  // A field with `over` (main/derive.js: a schedule whose low part SplitSigmasDenoise takes) holds the steps taken over that control's
+  // denoise, as ComfyUI's KSampler reckons them (nodes.py common_ksampler: int(steps / denoise)), so that Steps is the steps taken.
+  for (const at of Object.values(workflow.controls)) {
+    if (!at.over) continue;
+    const by = workflow.controls[at.over], d = by ? Number(graph[by.node].inputs[by.input]) : 1;
+    if (d > 0 && d < 1) graph[at.node].inputs[at.input] = Math.min(MAX_OVER, Math.floor(Number(graph[at.node].inputs[at.input]) / d));
   }
   for (const at of Object.values(workflow.controls)) if (at.builtin && graph[at.node].inputs[at.input] === '') useBuiltin(graph, at);
   chainLoras(graph, workflow.loras, (job && job.loras) || [], lists.loras || null);

@@ -51,6 +51,25 @@ test('Strength is KSampler\'s denoise, and for klein a SplitSigmasDenoise after 
   assert.equal(k[k.kajiba_denoise.inputs.sigmas[0]].class_type, 'Flux2Scheduler');
 });
 
+// Etapp 3b, measured against John's ComfyUI: klein's second pass took 1 step of its 4 at a denoise of 0.35 (SplitSigmasDenoise takes
+// round(steps × denoise)), where Forge and KSampler take all 4.
+test('for klein, Steps are the steps taken: the schedule is int(steps / denoise) long, as KSampler reckons with a denoise', () => {
+  const klein = byName('Flux.2 Klein');
+  const scheduleOf = (g) => g[g.kajiba_denoise.inputs.sigmas[0]].inputs.steps;
+  // SplitSigmasDenoise's low part, as ComfyUI counts it (nodes_custom_sampler.py): round(steps × denoise).
+  const taken = (total, d) => Math.round(total * d);
+  for (const [steps, denoise] of [[4, 0.35], [4, 0.6], [8, 0.45], [1, 0.3], [2, 0.6], [4, 0.9], [25, 0.75]]) {
+    const g = Workflow.build(Derive.derive(klein, 'refine', files), { values: { prompt: 'a fox', seed: 1, steps, denoise } });
+    assert.equal(taken(scheduleOf(g), denoise), steps, steps + ' at ' + denoise);
+  }
+  const whole = Workflow.build(Derive.derive(klein, 'refine', files), { values: { prompt: 'a fox', seed: 1, steps: 4, denoise: 1 } });
+  assert.equal(scheduleOf(whole), 4, 'at 1 the schedule is as it was');
+  const kept = Workflow.build(Derive.derive(klein, 'refine', files), { values: { prompt: 'a fox', seed: 1, denoise: 0.5 } });
+  assert.equal(scheduleOf(kept), 2 * klein.graph[klein.controls.steps.node].inputs.steps, 'the workflow\'s own steps when none are sent');
+  const many = Workflow.build(Derive.derive(klein, 'refine', files), { values: { prompt: 'a fox', seed: 1, steps: 1000, denoise: 0.01 } });
+  assert.equal(scheduleOf(many), 4096, 'no longer than ComfyUI takes');
+});
+
 test('Inpaint masks the latent with the mask\'s red channel; Soft inpainting puts DifferentialDiffusion after the LoRAs, before the sampler', () => {
   const w = byName('SDXL');
   const hard = Derive.derive(w, 'inpaint', files, 0);
@@ -158,7 +177,8 @@ test('Hires fix in klein: its schedule again at the hires size with its own step
   delete values.hr_scheduler; // klein's schedule has none
   const g = Workflow.build(Derive.hires(w, { upscaler: 'latent' }), { values });
   const first = g[String(samplerOf(w))];
-  assert.deepEqual(g.kajiba_hr_schedule.inputs, { steps: 12, width: ['kajiba_hr_width', 0], height: ['kajiba_hr_height', 0] });
+  // 12 steps taken at a denoise of 0.35: a schedule of int(12 / 0.35) = 34, whose low 12 SplitSigmasDenoise takes (as KSampler's).
+  assert.deepEqual(g.kajiba_hr_schedule.inputs, { steps: 34, width: ['kajiba_hr_width', 0], height: ['kajiba_hr_height', 0] });
   assert.equal(g.kajiba_hr_schedule.class_type, 'Flux2Scheduler');
   assert.deepEqual(g.kajiba_hr_denoise.inputs, { sigmas: ['kajiba_hr_schedule', 0], denoise: 0.35 });
   assert.deepEqual(g.kajiba_hr_sampler.inputs.sigmas, ['kajiba_hr_denoise', 1]);

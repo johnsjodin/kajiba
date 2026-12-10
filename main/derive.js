@@ -103,6 +103,11 @@ function derive(workflow, kind, files, soft = 0) {
     graph.kajiba_denoise = { class_type: 'SplitSigmasDenoise', inputs: { sigmas: s.inputs[how.sigmas], denoise: 1 } };
     s.inputs[how.sigmas] = ['kajiba_denoise', 1];
     controls.denoise = { node: 'kajiba_denoise', input: 'denoise' };
+    // Steps are the steps taken, as KSampler's with a denoise and Forge's: the schedule is made longer by the denoise, so that
+    // its low part is that many (main/workflow.js `over`).
+    if (isLink(s.inputs[how.sigmas]) && controls.steps && !Array.isArray(controls.steps) && String(controls.steps.node) === String(graph.kajiba_denoise.inputs.sigmas[0])) {
+      controls.steps = { ...controls.steps, over: 'denoise' };
+    }
   }
 
   if (kind === 'inpaint' && Number(soft) > 0) {
@@ -184,7 +189,7 @@ function hires(workflow, { upscaler, prompt = false, negative = false } = {}) {
     if (!isLink(s.inputs[how.sigmas])) throw new Error(workflow.name + ': Bloom cannot tell its sampler\'s schedule, for Hires fix');
     const schedule = copy(String(s.inputs[how.sigmas][0]), 'kajiba_hr_schedule');
     if ('width' in schedule.inputs) Object.assign(schedule.inputs, size);
-    if ('steps' in schedule.inputs) controls.hr_steps = at('kajiba_hr_schedule', 'steps');
+    if ('steps' in schedule.inputs) controls.hr_steps = { ...at('kajiba_hr_schedule', 'steps'), over: 'hr_denoise' }; // as Refine's
     if ('scheduler' in schedule.inputs) controls.hr_scheduler = at('kajiba_hr_schedule', 'scheduler');
     graph.kajiba_hr_denoise = { class_type: 'SplitSigmasDenoise', inputs: { sigmas: ['kajiba_hr_schedule', 0], denoise: 0.6 } };
     two.inputs[how.sigmas] = ['kajiba_hr_denoise', 1];
@@ -221,4 +226,22 @@ function hires(workflow, { upscaler, prompt = false, negative = false } = {}) {
   return { ...workflow, graph, controls };
 }
 
-module.exports = { derive, hires, why, find, temp, SAMPLERS };
+// Edit's Image > Upscale (etapp 3c, Forge's Extras): a picture through an upscale model (ESRGAN and its kin) and scaled to a size,
+// with no workflow of the user's. A workflow of its own, as main/workflow.js reads one, for the picture uploaded as `image`; its
+// controls are the model (hr_upscaler, as Hires fix's) and the size it ends at (width, height).
+function upscale(image) {
+  const graph = {
+    kajiba_image: { class_type: 'LoadImage', inputs: { image: temp(image) }, _meta: { title: 'The picture (Bloom)' } },
+    kajiba_hr_model: { class_type: 'UpscaleModelLoader', inputs: { model_name: '' } },
+    kajiba_upscale: { class_type: 'ImageUpscaleWithModel', inputs: { upscale_model: ['kajiba_hr_model', 0], image: ['kajiba_image', 0] } },
+    kajiba_scale: { class_type: 'ImageScale', inputs: { image: ['kajiba_upscale', 0], upscale_method: 'lanczos', width: 1024, height: 1024, crop: 'disabled' } },
+    kajiba_out: { class_type: 'PreviewImage', inputs: { images: ['kajiba_scale', 0] } },
+  };
+  const controls = {
+    hr_upscaler: { node: 'kajiba_hr_model', input: 'model_name' },
+    width: { node: 'kajiba_scale', input: 'width' }, height: { node: 'kajiba_scale', input: 'height' },
+  };
+  return { name: 'Upscale', family: '', kind: 'upscale', source: {}, graph, controls, loras: null, outputs: ['kajiba_out'] };
+}
+
+module.exports = { derive, hires, upscale, why, find, temp, SAMPLERS };

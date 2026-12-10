@@ -263,6 +263,59 @@ test('the prompt keeps its keys from Edit; a shown result goes with any change a
   assert.deepEqual(errors, []);
 });
 
+// Image > Upscale (src/upscale.js, etapp 3c).
+test('Upscale makes every layer the menu\'s size through ComfyUI\'s upscale model, keeps each layer\'s shape, as one undo step', { skip }, async (t) => {
+  const { page, errors, asked } = await open(t);
+  // A second layer: a 32 × 32 red square in the middle, nothing round it; and a Mask layer, which is scaled and not sent.
+  await page.evaluate(async () => {
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 96;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#c03020';
+    ctx.fillRect(48, 32, 32, 32);
+    await window.ImageEditor.addUrl(c.toDataURL('image/png'), 'square.png');
+  });
+  await page.waitForFunction(() => window.ImageEditor.state.doc.layers.length === 2);
+  await page.click('#grp-mask summary');
+  await page.click('#btn-mask-new');
+  await page.waitForFunction(() => window.ImageEditor.state.doc.layers.length === 3);
+  const names = await layers(page);
+
+  await page.click('#menu-image summary');
+  await page.waitForFunction(() => document.getElementById('upscale-model').options.length === 2);
+  assert.deepEqual(await page.$$eval('#upscale-model option', (os) => os.map((o) => o.textContent)), ['4x_NMKD-Superscale-SP_178000_G', 'OmniSR_X2_DIV2K']);
+  assert.equal(await page.isDisabled('#btn-upscale'), true, 'greyed while the boxes hold the picture\'s size');
+  assert.match(await page.getAttribute('#btn-upscale', 'title'), /Width and Height are the image's size/);
+  await page.selectOption('#upscale-model', 'OmniSR_X2_DIV2K.safetensors');
+  await page.fill('#scale-w', '256');
+  await page.waitForFunction(() => document.getElementById('scale-h').value === '192' && !document.getElementById('btn-upscale').disabled);
+  await page.click('#btn-upscale');
+  await page.waitForFunction(() => /Upscaled to/.test(document.getElementById('status').textContent), null, { timeout: 15000 });
+  assert.equal(await text(page, 'status'), 'Upscaled to 256 × 192 with OmniSR_X2_DIV2K');
+  assert.equal(await text(page, 'btn-upscale'), 'Upscale');
+
+  // Two pictures went, the layers with paint, at their own size, each to the size asked for with the model chosen.
+  const uploads = asked().filter((l) => / temp \d+x\d+$/.test(l) && /_image\.png/.test(l));
+  assert.deepEqual(uploads.map((l) => l.split(' ').pop()), ['128x96', '128x96']);
+  const graphs = asked().filter((l) => l.startsWith('GRAPH ')).map((l) => JSON.parse(/GRAPH (.*) EXTRA/.exec(l)[1]));
+  assert.deepEqual(graphs.map((g) => [g.kajiba_hr_model.inputs.model_name, g.kajiba_scale.inputs.width, g.kajiba_scale.inputs.height]),
+    [['OmniSR_X2_DIV2K.safetensors', 256, 192], ['OmniSR_X2_DIV2K.safetensors', 256, 192]]);
+
+  assert.deepEqual(await page.evaluate(() => [window.ImageEditor.state.doc.width, window.ImageEditor.state.doc.height]), [256, 192]);
+  assert.deepEqual(await layers(page), names, 'the same layers');
+  assert.equal((await pixel(page, names[1], 10, 10))[3], 0, 'round the square is still empty');
+  assert.equal((await pixel(page, names[1], 128, 96))[3], 255, 'the square is still there, twice as large');
+  assert.equal((await pixel(page, names[0], 10, 10))[3], 255);
+
+  // One undo step back to 128 × 96.
+  await page.keyboard.press('Control+z');
+  await page.waitForFunction(() => window.ImageEditor.state.doc.width === 128);
+  assert.equal(await page.evaluate(() => window.ImageEditor.state.doc.height), 96);
+  assert.deepEqual(await layers(page), names);
+  assert.deepEqual(errors, []);
+});
+
 test('Inpaint redoes what is painted on the Mask layer, at the workflow\'s size, and puts it under the Mask layer cut to it', { skip }, async (t) => {
   const { app, page, errors, asked } = await open(t);
   const { sizePage } = require('../../../tests/helpers/app.js');

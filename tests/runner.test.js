@@ -308,6 +308,29 @@ test('Refine and Inpaint upload the picture and the mask to ComfyUI\'s temp fold
   assert.match(Png.texts(fs.readFileSync(events.find((e) => e.type === 'result').file)).parameters, /, Denoising strength: 1, Mask blur: 12, /);
 });
 
+test('Upscale sends the picture through the upscale model to the size, with no workflow, and its events say upscale', async (t) => {
+  const { events, runner, until, asked } = await setUp(t);
+  runner.run({ kind: 'upscale', images: { image: pngUrl(48, 32) }, values: { hr_upscaler: 'OmniSR_X2_DIV2K.safetensors', width: 96, height: 64 } });
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  assert.equal(events.find((e) => e.type === 'error'), undefined);
+  assert.ok(events.every((e) => e.kind === 'upscale'));
+  const log = asked();
+  assert.match(log, /UPLOAD kajiba-\w+_1_image\.png temp 48x32/);
+  const graph = JSON.parse(/GRAPH (.*) EXTRA/.exec(log)[1]);
+  assert.deepEqual(graph.kajiba_upscale.inputs, { upscale_model: ['kajiba_hr_model', 0], image: ['kajiba_image', 0] });
+  assert.deepEqual([graph.kajiba_hr_model.inputs.model_name, graph.kajiba_scale.inputs.width, graph.kajiba_scale.inputs.height], ['OmniSR_X2_DIV2K.safetensors', 96, 64]);
+  assert.equal(graph.kajiba_out.class_type, 'PreviewImage');
+  const r = events.find((e) => e.type === 'result');
+  assert.deepEqual([r.width, r.height], [96, 64], 'the picture at the size asked for');
+  assert.equal(r.file, null, 'a layer of Edit\'s image, not saved in output');
+  assert.match(r.picture, /^data:image\/png;base64,/);
+  // A model ComfyUI has not got stops it before anything runs.
+  events.length = 0;
+  runner.run({ kind: 'upscale', images: { image: pngUrl(48, 32) }, values: { hr_upscaler: 'nothing.pth', width: 96, height: 64 } });
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  assert.match(events.find((e) => e.type === 'error').message, /ComfyUI has no hr_upscaler called nothing\.pth/);
+});
+
 test('Generate with Hires fix sends a second pass whose upscale model ComfyUI has, and refuses one it has not got before anything is sent', async (t) => {
   const { events, runner, until, asked } = await setUp(t);
   const values = { prompt: 'a fox', seed: 3, steps: 2, hr_upscaler: '4x_NMKD-Superscale-SP_178000_G.pth', hr_width: 64, hr_height: 48, hr_denoise: 0.4, hr_steps: 3 };
@@ -333,7 +356,8 @@ test('a picture that is not a PNG, a mask that is missing, or a kind Bloom does 
   assert.throws(run({ kind: 'refine', images: { image: 'data:image/png;base64,' + Buffer.alloc(32).toString('base64') } }), /The picture is not a PNG/);
   assert.throws(run({ kind: 'refine', images: { image: pngUrl(8, 8) } }), /from 16 to 8192 pixels/);
   assert.throws(run({ kind: 'inpaint', images: { image: pngUrl(32, 32) } }), /The mask must be a PNG/);
-  assert.throws(run({ kind: 'upscale' }), /does not know the kind upscale/);
+  assert.throws(run({ kind: 'detail' }), /does not know the kind detail/);
+  assert.throws(run({ kind: 'upscale' }), /The picture must be a PNG/);
   assert.throws(run({ kind: 'inpaint', soft: 2, images: { image: pngUrl(32, 32), mask: pngUrl(32, 32) } }), /Soft strength/);
   assert.throws(run({ kind: 'refine', images: { image: pngUrl(32, 32) }, values: { prompt: 'x', mask_blur: 'a, b' } }), /Mask blur/);
   assert.doesNotMatch(asked(), /UPLOAD|GRAPH/);

@@ -69,6 +69,11 @@
           <button id="btn-flip-h" title="Mirror the image left to right">Flip horizontal</button>
           <button id="btn-flip-v" title="Mirror the image top to bottom">Flip vertical</button>
         </div>
+        <p class="group-label">Upscale</p>
+        <div class="row">
+          <label title="The upscale model (ESRGAN and its kin) in ComfyUI's upscale_models folder, Forge's too">Model <select id="upscale-model" title="The upscale model (ESRGAN and its kin) in ComfyUI's upscale_models folder, Forge's too"></select></label>
+          <button id="btn-upscale" title="Make the image the Width and Height above through the upscale model in ComfyUI: sharper than Scale. Each layer goes through it; a Mask layer is scaled">Upscale</button>
+        </div>
       </div>
     </details>
     <details class="menu" name="menu" id="menu-canvas" data-access="c">
@@ -793,5 +798,6 @@
 <script src="src/generate.js"></script>
 <script src="src/refine-form.js"></script>
 <script src="src/refine.js"></script>
+<script src="src/upscale.js"></script>
 </body>
 </html>

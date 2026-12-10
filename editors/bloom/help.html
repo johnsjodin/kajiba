@@ -140,6 +140,13 @@
   <dt data-for="btn-flip-h btn-flip-v">Flip horizontal, Flip vertical</dt>
   <dd>Mirror the whole picture: left to right, or top to bottom.
     <p class="example"><b>Example:</b> she looks to the left and the game needs her looking right: Flip horizontal.</p></dd>
+
+  <dt data-for="upscale-model">Model</dt>
+  <dd>The upscale model Upscale uses: ESRGAN and its kin, the ones ComfyUI lists for its upscale_models folders. The list is asked for each time the Image menu opens, so a model put in the folder since shows. A model makes the picture its own size larger (4x: four times), and the result is then scaled to Width and Height.</dd>
+
+  <dt data-for="btn-upscale">Upscale</dt>
+  <dd>Makes the picture the size in Width and Height, as Scale does, but through the upscale model in ComfyUI, which draws the new pixels instead of blurring them: sharper edges and detail, much like Forge's Extras. Every layer goes through the model in turn, and its transparency is kept; a Mask layer and an empty layer are scaled as Scale scales them. When all are made the picture changes at once, as one step that Undo takes back. While it runs the button is Cancel, and the picture stays as it is until the end. The button is greyed out while ComfyUI is not ready or the boxes hold the size the picture already has; nothing is saved in the project's output folder.
+    <p class="example"><b>Example:</b> a 1024 × 768 picture for a 2048 wide screen: type 2048 in Width (Height becomes 1536), choose 4x-UltraSharp, Upscale. The status line says "Upscaled to 2048 × 1536 with 4x-UltraSharp".</p></dd>
 </dl>
 
 <h3 id="ref-canvas">Canvas</h3>
