@@ -100,6 +100,40 @@ test("Edit's Model box lists each workflow that generates, with its family's mod
   assert.deepEqual(R.modelChoices(workflows, {}, null), []);
 });
 
+// Etapp 3d: Forge's split_grid (modules/images.py), worked by hand: cols = ceil((W - overlap) / (tile - overlap)), spread evenly,
+// the last against the edge.
+test('Refine in tiles lays its tiles as Forge\'s SD upscale', () => {
+  const at = (t) => t.tiles.map(({ x, y }) => [x, y]);
+  // 2048 × 1536 in 1024 tiles, 64 over: 3 × 2, 512 apart.
+  const big = R.tiles(2048, 1536, 1024, 1024, 64);
+  assert.deepEqual([big.width, big.height, big.overlap], [1024, 1024, 64]);
+  assert.deepEqual(at(big), [[0, 0], [512, 0], [1024, 0], [0, 512], [512, 512], [1024, 512]]);
+  assert.deepEqual(big.tiles.map((t) => [t.row, t.col]), [[0, 0], [0, 1], [0, 2], [1, 0], [1, 1], [1, 2]]);
+  // 1600 × 1200: 2 × 2, 576 and 176 apart.
+  assert.deepEqual(at(R.tiles(1600, 1200, 1024, 1024, 64)), [[0, 0], [576, 0], [0, 176], [576, 176]]);
+  // Two tiles that just cover it overlap by the overlap.
+  assert.deepEqual(at(R.tiles(1984, 1024, 1024, 1024, 64)), [[0, 0], [960, 0]]);
+  // A picture no larger than a tile is one tile of its own size; a tile is never larger than the picture.
+  assert.deepEqual(R.tiles(1024, 1024, 1024, 1024, 64).tiles.length, 1);
+  const small = R.tiles(800, 600, 1024, 1024, 64);
+  assert.deepEqual([small.width, small.height, at(small)], [800, 600, [[0, 0]]]);
+  const wide = R.tiles(3000, 600, 1024, 1024, 64);
+  assert.equal(wide.height, 600);
+  assert.ok(wide.tiles.every((t) => t.x + wide.width <= 3000 && t.y === 0));
+  assert.equal(wide.tiles.at(-1).x, 3000 - 1024);
+  // The overlap is at most half a tile, and none is none.
+  assert.equal(R.tiles(2048, 2048, 1024, 768, 600).overlap, 384);
+  assert.deepEqual(at(R.tiles(2048, 1024, 1024, 1024, 0)), [[0, 0], [1024, 0]]);
+  // Every pixel is in a tile.
+  for (const [W, H, tw, th, o] of [[2048, 1536, 1024, 1024, 64], [1600, 1200, 1024, 768, 128], [4096, 300, 832, 1216, 32], [5000, 5000, 1024, 1024, 0]]) {
+    const t = R.tiles(W, H, tw, th, o);
+    const covers = (x, y) => t.tiles.some((p) => x >= p.x && x < p.x + t.width && y >= p.y && y < p.y + t.height);
+    for (const [x, y] of [[0, 0], [W - 1, H - 1], [W - 1, 0], [0, H - 1], [W >> 1, H >> 1]]) assert.ok(covers(x, y), [W, H, x, y].join(' '));
+  }
+  assert.deepEqual(R.number('overlap', '64'), { value: 64 });
+  assert.match(R.number('overlap', '8.5').error, /Overlap must be a whole number/);
+});
+
 test("a choice in Edit's Model box is its workflow and model, and anything else is Same as Create", () => {
   assert.deepEqual(R.choiceOf(R.choiceValue('Krea: text to image', 'a "b".safetensors')), { workflow: 'Krea: text to image', model: 'a "b".safetensors' });
   for (const v of ['', 'x', '[1, 2]', '["a"]', 'null']) assert.equal(R.choiceOf(v), null, v);

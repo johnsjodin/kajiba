@@ -147,6 +147,13 @@
   <dt data-for="btn-upscale">Upscale</dt>
   <dd>Makes the picture the size in Width and Height, as Scale does, but through the upscale model in ComfyUI, which draws the new pixels instead of blurring them: sharper edges and detail, much like Forge's Extras. Every layer goes through the model in turn, and its transparency is kept; a Mask layer and an empty layer are scaled as Scale scales them. When all are made the picture changes at once, as one step that Undo takes back. While it runs the button is Cancel, and the picture stays as it is until the end. The button is greyed out while ComfyUI is not ready or the boxes hold the size the picture already has; nothing is saved in the project's output folder.
     <p class="example"><b>Example:</b> a 1024 × 768 picture for a 2048 wide screen: type 2048 in Width (Height becomes 1536), choose 4x-UltraSharp, Upscale. The status line says "Upscaled to 2048 × 1536 with 4x-UltraSharp".</p></dd>
+
+  <dt data-for="upscale-tiles">Refine in tiles</dt>
+  <dd>Forge's SD upscale. After the model, the picture is made again tile by tile with <a href="#ref-refining">Refine</a>'s settings: its Model (or Create's), Prompt and Strength, and From (the active layer, or what shows). A tile is the workflow's own Width × Height in Create, so the model works at the size it is made for and adds detail the upscale model cannot; all tiles take the same seed. The tiles are blended into a new layer, Refined, over the layer Refine would put its result over, shaped as the picture; the layers under it are upscaled as without the tick. It is all one step: Undo takes back the upscale and the new layer together. Each tile is made with only its own part of the picture in view, so a high Strength makes tiles that no longer match one another.
+    <p class="example"><b>Example:</b> the 1024 × 768 picture above, with Krea 2 in Create at 1024 × 1024 and Refine's Strength 0.3: tick Refine in tiles and Upscale. It is upscaled to 2048 × 1536, then refined in 6 tiles (3 across, 2 down), and the status line ends "refined in 6 tiles as a new layer, Refined".</p></dd>
+
+  <dt data-for="upscale-overlap">Overlap</dt>
+  <dd>How many pixels each tile shares with the one before it, 0 to 512 (at most half a tile is used). Over the overlap the later tile fades in, so that no seam shows; 64, Forge's, is enough for most. Greyed out while Refine in tiles is not ticked.</dd>
 </dl>
 
 <h3 id="ref-canvas">Canvas</h3>

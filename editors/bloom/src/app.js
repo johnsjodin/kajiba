@@ -1214,7 +1214,8 @@
   // ---------- shape ----------
 
   // Rebuilds every layer at a new size; draw(ctx, oldCanvas, index) paints one.
-  function reshape(width, height, draw, label) {
+  // `more` (Upscale's Refine in tiles) changes the resized document before the step is taken: it is given it and returns the new one.
+  function reshape(width, height, draw, label, more = null) {
     if (!Layers.validSize(width, height)) {
       setStatus('That size does not work: a side must be 1 to ' + Layers.MAX_SIDE + ' pixels', true);
       return false;
@@ -1236,6 +1237,7 @@
     }
     state.doc = Layers.resize(state.doc, width, height);
     state.pix = pix;
+    if (more) state.doc = more(state.doc);
     state.crop = null;
     state.sel = null;
     commit(label, 'all');
@@ -3736,19 +3738,53 @@
         return null;
       });
     },
-    // The image at width × height, one undo step: a layer the model made (made[index], a picture of any size) is drawn at the size and
-    // keeps its own alpha, scaled; the others are scaled. False when it could not be done (the status line says why).
-    apply(width, height, made) {
+    // Each layer at width × height, bottom first: one the model made (made[index], a picture of any size) is drawn at the size and
+    // keeps its own alpha, scaled; the others are scaled. Null when a canvas could not be made.
+    sized(width, height, made) {
+      const out = [];
+      for (const [index, layer] of state.doc.layers.entries()) {
+        const old = state.pix.get(layer.id), c = makeCanvas(width, height), ctx = c.getContext('2d');
+        if (!ctx) return null;
+        ctx.imageSmoothingQuality = 'high';
+        if (made[index]) {
+          ctx.drawImage(made[index], 0, 0, width, height);
+          ctx.globalCompositeOperation = 'destination-in';
+        }
+        ctx.drawImage(old, 0, 0, width, height);
+        out.push(c);
+      }
+      return out;
+    },
+    // What Refine takes from the layers `sized` gave (refine.picture's rule): the active layer, or every visible one but the masks,
+    // merged. Null when the active layer is a mask.
+    picture(from, sized) {
+      const doc = state.doc;
+      if (from === 'active') {
+        const at = doc.layers.findIndex((l) => l.id === doc.active);
+        return isMaskLayer(doc.layers[at]) ? null : copyCanvas(sized[at]);
+      }
+      const c = makeCanvas(sized[0].width, sized[0].height), ctx = c.getContext('2d');
+      for (const [index, layer] of doc.layers.entries()) {
+        if (!layer.visible || layer.opacity <= 0 || isMaskLayer(layer)) continue;
+        ctx.globalAlpha = layer.opacity;
+        ctx.globalCompositeOperation = layer.blend;
+        ctx.drawImage(sized[index], 0, 0);
+      }
+      return c;
+    },
+    // The image at the size of the layers `sized` gave, one undo step; with `added` ({ canvas, name, above }) a new layer of it over
+    // the layer `above` in the same step. False when it could not be done (the status line says why).
+    apply(sized, added = null) {
       if (!ready()) return false;
       settlePending(true);
-      const draw = (ctx, old, index) => {
-        ctx.imageSmoothingQuality = 'high';
-        if (!made[index]) return ctx.drawImage(old, 0, 0, width, height);
-        ctx.drawImage(made[index], 0, 0, width, height);
-        ctx.globalCompositeOperation = 'destination-in';
-        ctx.drawImage(old, 0, 0, width, height);
-      };
-      return reshape(width, height, draw, 'Upscale');
+      const { width, height } = sized[0];
+      const more = added && ((doc) => {
+        const over = doc.layers.some((l) => l.id === added.above) ? added.above : doc.active;
+        const id = doc.nextId;
+        state.pix.set(id, copyCanvas(added.canvas));
+        return Layers.add({ ...doc, active: over }, { name: added.name });
+      });
+      return reshape(width, height, (ctx, old, index) => ctx.drawImage(sized[index], 0, 0), 'Upscale', more);
     },
   };
 

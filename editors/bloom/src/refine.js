@@ -199,10 +199,11 @@
     const at = now();
     if (!at) return;
     if (Ed.busy()) return say('Finish what is under way in Edit first', true);
+    if (window.BloomUpscale && window.BloomUpscale.busy()) return say('Upscale is running: wait for it, or cancel it in the Image menu', true);
     const why = blocked();
     if (why) return say(why, true);
     const own = chosen();
-    const gen = own ? Gen.requestWith(own.workflow, own.model) : Gen.request();
+    const gen = generateRequest();
     if (gen.error) return say((own ? 'Create\'s settings for ' + own.workflow : 'Create\'s settings') + ': ' + gen.error, true);
     const doc = ed.state.doc, W = doc.width, H = doc.height;
     const picture = Ed.picture($('ref-from').value);
@@ -455,7 +456,33 @@
     takePrompt(text) {
       if (typeof text === 'string') $('ref-prompt').value = text;
     },
+    // Image > Upscale's Refine in tiles (src/upscale.js, Forge's SD upscale) refines with this group's Model, Prompt, Strength and
+    // From, one picture a tile. Why it cannot now, or null.
+    blocked: () => (job ? 'Refine is running' : blocked()),
+    busy: () => !!job,
+    // What it is made from: 'active' or 'shown' (From), and the layer the result goes over.
+    from: () => $('ref-from').value,
+    above: () => aboveFor(ed.state.doc),
+    // The tile size: the workflow's own Width and Height (Forge takes img2img's), or 1024.
+    tileSize() {
+      const gen = generateRequest();
+      const v = (gen.request && gen.request.values) || {};
+      return { width: Number(v.width) || 1024, height: Number(v.height) || 1024 };
+    },
+    // The job for one tile: the picture (a PNG data URL) at width × height, refined once with `seed`. { request } or { error, field }.
+    request(image, width, height, seed) {
+      const gen = generateRequest();
+      if (gen.error) return { error: (chosen() ? 'Create\'s settings for ' + chosen().workflow : 'Create\'s settings') + ': ' + gen.error };
+      const made = R.request(gen.request, { kind: 'refine', prompt: $('ref-prompt').value, strength: $('ref-strength').value, count: '1', image, width, height });
+      if (made.error) return { error: 'Refine\'s ' + made.error, field: made.field };
+      if (seed !== undefined) made.request.values.seed = seed;
+      return made;
+    },
   };
+  function generateRequest() {
+    const own = chosen();
+    return own ? Gen.requestWith(own.workflow, own.model) : Gen.request();
+  }
 
   render();
 })();

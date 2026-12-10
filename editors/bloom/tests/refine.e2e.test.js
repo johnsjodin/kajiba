@@ -316,6 +316,60 @@ test('Upscale makes every layer the menu\'s size through ComfyUI\'s upscale mode
   assert.deepEqual(errors, []);
 });
 
+// Etapp 3d: Forge's SD upscale. Create at 128 × 128, so that a 256 × 192 picture is 3 × 2 tiles with 64 over (R.tiles).
+test('Refine in tiles refines the upscaled picture tile by tile with one seed, as a new layer in the same undo step', { skip }, async (t) => {
+  const { page, errors, asked } = await open(t);
+  await page.click('#mode-gen');
+  await page.fill('#gen-w', '128');
+  await page.fill('#gen-h', '128');
+  await page.click('#mode-edit');
+  await page.fill('#ref-strength', '0.3');
+  await page.fill('#ref-prompt', 'sharp fur');
+  const names = await layers(page);
+
+  await page.click('#menu-image summary');
+  await page.waitForFunction(() => document.getElementById('upscale-model').options.length === 2);
+  assert.equal(await page.isDisabled('#upscale-overlap'), true, 'greyed without the tick');
+  await page.check('#upscale-tiles');
+  assert.equal(await page.isEnabled('#upscale-overlap'), true);
+  assert.equal(await page.inputValue('#upscale-overlap'), '64');
+  // An overlap out of bounds: said, marked, nothing sent.
+  await page.fill('#scale-w', '256');
+  await page.waitForFunction(() => document.getElementById('scale-h').value === '192');
+  await page.fill('#upscale-overlap', '9999');
+  await page.click('#btn-upscale');
+  assert.match(await text(page, 'status'), /Overlap must be from 0 to 512/);
+  assert.equal(await page.getAttribute('#upscale-overlap', 'aria-invalid'), 'true');
+  assert.equal(asked().some((l) => l.startsWith('GRAPH ')), false, 'nothing was sent');
+  await page.fill('#upscale-overlap', '64');
+
+  await page.click('#btn-upscale');
+  await page.waitForFunction(() => /Upscaled to/.test(document.getElementById('status').textContent), null, { timeout: 30000 });
+  assert.equal(await text(page, 'status'), 'Upscaled to 256 × 192 with 4x_NMKD-Superscale-SP_178000_G, refined in 6 tiles as a new layer, Refined');
+
+  const graphs = asked().filter((l) => l.startsWith('GRAPH ')).map((l) => JSON.parse(/GRAPH (.*) EXTRA/.exec(l)[1]));
+  assert.equal(graphs.length, 7, 'the layer through the model, then six tiles');
+  assert.ok(graphs[0].kajiba_hr_model);
+  const tiles = graphs.slice(1);
+  const seeds = tiles.map((g) => Object.values(g).find((n) => n.class_type === 'KSampler' || n.class_type === 'RandomNoise'))
+    .map((n) => n.inputs.seed ?? n.inputs.noise_seed);
+  assert.deepEqual(seeds, [7, 7, 7, 7, 7, 7], 'one seed, Create\'s, for every tile');
+  assert.ok(tiles.every((g) => JSON.stringify(g).includes('sharp fur')), 'Refine\'s prompt');
+  assert.ok(tiles.every((g) => Object.values(g).some((n) => n.inputs && n.inputs.denoise === 0.3)), 'Refine\'s Strength');
+  const uploads = asked().filter((l) => /_image\.png temp/.test(l)).map((l) => l.split(' ').pop());
+  assert.deepEqual(uploads, ['128x96', '128x128', '128x128', '128x128', '128x128', '128x128', '128x128'], 'each tile at the workflow\'s size');
+
+  // The upscaled layer, and over it Refined, the picture's size and shape.
+  assert.deepEqual(await page.evaluate(() => [window.ImageEditor.state.doc.width, window.ImageEditor.state.doc.height]), [256, 192]);
+  assert.deepEqual(await layers(page), [...names, 'Refined']);
+  for (const [x, y] of [[0, 0], [255, 191], [128, 96], [100, 70]]) assert.equal((await pixel(page, 'Refined', x, y))[3], 255, x + ',' + y + ' covered');
+
+  await page.keyboard.press('Control+z');
+  await page.waitForFunction(() => window.ImageEditor.state.doc.width === 128);
+  assert.deepEqual(await layers(page), names, 'one step takes back the upscale and the layer');
+  assert.deepEqual(errors, []);
+});
+
 test('Inpaint redoes what is painted on the Mask layer, at the workflow\'s size, and puts it under the Mask layer cut to it', { skip }, async (t) => {
   const { app, page, errors, asked } = await open(t);
   const { sizePage } = require('../../../tests/helpers/app.js');
