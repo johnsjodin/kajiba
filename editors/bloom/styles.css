@@ -388,7 +388,7 @@ label.gen-hr-text textarea { flex: 1; min-width: 0; box-sizing: border-box; resi
 .kajiba-dialog.gen-load { width: min(760px, 92vw); }
 .gen-load-top { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 8px; margin-bottom: 12px; }
 .gen-load-top label.wide { color: var(--muted); }
-#gen-load-pick-box { grid-column: 1 / -1; }
+.gen-load-top:has(> #gen-load-pick-box:not([hidden])) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 220px; }
 #gen-load-pick-box[hidden] { display: none; }
 .gen-load-fields { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 4px 8px; align-items: center; max-height: 52vh; overflow-y: auto; margin-bottom: 8px; }
 .gen-load-label { color: var(--muted); font-size: 13px; }

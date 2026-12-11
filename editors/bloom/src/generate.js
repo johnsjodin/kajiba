@@ -271,6 +271,7 @@
     pick.textContent = '';
     for (const [i, n] of picks.entries()) pick.append(new Option(n, String(i)));
     pick.value = pick.dataset.shown = String(draft.pick || 0);
+    // Beside Name and Family (styles.css .gen-load-top), so that the box is no taller: it had 47 px to spare at 1707 × 889.
     $('gen-load-pick-box').hidden = picks.length < 2;
     $('gen-load-name').value = draft.name;
     const family = $('gen-load-family');
