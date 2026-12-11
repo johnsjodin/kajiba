@@ -24,6 +24,8 @@ function load(dir) {
       folders: Object.fromEntries(Object.entries(given).filter(([kind, dir]) => KIND.test(kind) && typeof dir === 'string' && path.isAbsolute(dir))),
       comfyRoot: typeof raw.comfyRoot === 'string' && path.isAbsolute(raw.comfyRoot) ? raw.comfyRoot : null,
       forgeRoot: typeof raw.forgeRoot === 'string' && path.isAbsolute(raw.forgeRoot) ? raw.forgeRoot : null,
+      // Bloom's Prompt Smith (main/smith.js reads it checked); undefined until Kajiba has kept one, so that Forge's comes over once.
+      ...(raw.promptSmith && typeof raw.promptSmith === 'object' && !Array.isArray(raw.promptSmith) ? { promptSmith: raw.promptSmith } : {}),
     };
   } catch (err) {
     return { ...DEFAULTS, recent: [], folders: {} };

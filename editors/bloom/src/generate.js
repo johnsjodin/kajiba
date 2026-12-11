@@ -1603,6 +1603,8 @@
     lists: () => lists,
     say,
     showTab,
+    // The LoRAs ComfyUI has for the workflow, with their info (Enhance's trigger words, Tag Autocomplete's <lora:).
+    loras: () => loraEntries,
     workflow: () => current,
     workflows: () => workflows,
     // What ComfyUI offers for every workflow, { <name>: lists or null }, after Create's own asking: with fresh, ComfyUI is asked once

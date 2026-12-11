@@ -1,0 +1,135 @@
+// Create's Enhance button (Prompt Smith, docs/bloom-generate.md stage 7; John, 2026-12-11: "Enhance-knappen är den enda som behövs"):
+// the keywords in the prompt go to the language model chosen in File > Settings, Bloom, with its preset, and the prompt it writes
+// takes their place, as one step Ctrl+Z in the prompt takes back. LoRA tags and their trigger words are kept from the model and put
+// back after (src/smith.js). While it asks, the button is Stop, and Escape stops too. The request is the main process's (main/smith.js).
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const smith = window.kajiba && window.kajiba.smith;
+  const Smith = window.BloomSmith, Gen = window.BloomGenerate;
+  const button = $('gen-enhance'), box = $('gen-prompt');
+  if (!smith || !Smith || !Gen || !button || !box) return;
+
+  const NAME = button.textContent, TITLE = button.title;
+  let asking = false;
+
+  function show() {
+    button.classList.toggle('ic-magic-wand', !asking);
+    button.classList.toggle('ic-stop', asking);
+    button.textContent = asking ? 'Stop' : NAME;
+    button.title = asking ? 'Stop: Enhance lets go of the answer and the prompt stays as it is (Escape)' : TITLE;
+    button.setAttribute('aria-pressed', String(asking));
+  }
+
+  // A LoRA tag's trigger phrases, from the LoRA of that name ComfyUI has for the workflow.
+  function triggersOf(alias) {
+    const a = String(alias).toLowerCase();
+    return Smith.triggers(Gen.loras().find((e) => String(e.stem).toLowerCase() === a || String(e.name).toLowerCase() === a));
+  }
+
+  // The text written over the prompt as typing would, so that the prompt's own Ctrl+Z gives the keywords back.
+  function writeOver(text) {
+    box.focus();
+    box.select();
+    if (!document.execCommand('insertText', false, text)) {
+      box.value = text;
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    box.setSelectionRange(0, 0);
+    box.scrollTop = 0;
+  }
+
+  async function enhance() {
+    if (asking) {
+      smith.stop();
+      return;
+    }
+    const field = box.value;
+    const lifted = Smith.liftLoras(field.trim(), triggersOf);
+    if (!lifted.text.trim()) {
+      Gen.say('Write a few keywords in the prompt first: Enhance makes a whole prompt of them', true);
+      return;
+    }
+    const state = await smith.state().catch(() => null);
+    asking = true;
+    show();
+    Gen.say('Enhancing with ' + (state ? Smith.serviceName(state.endpoint) + (state.model ? ', ' + state.model : '') : 'the language model') + '...');
+    try {
+      const out = await smith.enhance(lifted.text + Smith.loraNote(lifted.loras));
+      if (box.value !== field) {
+        Gen.say('The prompt was changed while Enhance asked, so the answer was not put in', true);
+        return;
+      }
+      writeOver(Smith.putBack(out.prompt, lifted.loras));
+      const n = lifted.loras.length;
+      Gen.say('Enhanced in ' + out.seconds.toFixed(1) + ' s with ' + (out.preset || 'the free style') + (n ? ', ' + n + ' LoRA' + (n > 1 ? 's' : '') + ' put back after it' : '')
+        + '. Ctrl+Z in the prompt brings the keywords back');
+    } catch (err) {
+      const message = String(err && err.message);
+      if (message === 'Stopped') Gen.say('Enhance stopped: the prompt is as it was');
+      else Gen.say('Enhance: ' + message, true);
+    } finally {
+      asking = false;
+      show();
+    }
+  }
+
+  button.addEventListener('click', enhance);
+  // Escape stops a request, as it does in Forge, when nothing else is open to close first.
+  window.addEventListener('keydown', (ev) => {
+    if (!asking || ev.key !== 'Escape' || ev.defaultPrevented || document.querySelector('dialog[open]')) return;
+    ev.preventDefault();
+    smith.stop();
+  });
+  show();
+
+  // --- File > Settings, Bloom: the endpoint, the model, the key and the preset --------------------------------------------------
+  // Each is kept when it is changed (Enter or leaving the box); a value that is not one is said in the window's own line and marked.
+  const endpoint = $('smith-endpoint'), model = $('smith-model'), key = $('smith-key'), forget = $('smith-key-forget'), preset = $('smith-preset');
+  const Settings = window.KajibaSettings;
+  function fill(state) {
+    if (!state || !endpoint) return;
+    if (document.activeElement !== endpoint) endpoint.value = state.endpoint;
+    if (document.activeElement !== model) model.value = state.model;
+    key.placeholder = state.hasKey ? 'Kept: type another to replace it' : 'None';
+    forget.hidden = !state.hasKey;
+    const names = [''].concat(state.presets);
+    if ([...preset.options].map((o) => o.value).join('\n') !== names.join('\n')) {
+      preset.replaceChildren(...names.map((n) => Object.assign(document.createElement('option'), { value: n, textContent: n || 'Free style' })));
+    }
+    preset.value = names.includes(state.preset) ? state.preset : '';
+  }
+  async function keep(control, patch) {
+    try {
+      fill(await smith.change(patch));
+      control.removeAttribute('aria-invalid');
+    } catch (err) {
+      if (Settings) Settings.reveal(control, String(err && err.message));
+      smith.state().then(fill, () => {});
+    }
+  }
+  // The endpoint's models, for the model box's list. Asked each time the window opens, and when the endpoint or the key changes.
+  async function listModels() {
+    const list = $('smith-models');
+    const ids = await smith.models().catch(() => []);
+    list.replaceChildren(...ids.map((id) => Object.assign(document.createElement('option'), { value: id })));
+  }
+  if (endpoint) {
+    endpoint.addEventListener('change', () => keep(endpoint, { endpoint: endpoint.value.trim() }).then(listModels));
+    model.addEventListener('change', () => keep(model, { model: model.value }));
+    key.addEventListener('change', () => {
+      const typed = key.value;
+      key.value = '';
+      if (typed.trim()) keep(key, { key: typed }).then(listModels);
+    });
+    forget.addEventListener('click', () => keep(key, { key: '' }).then(() => key.focus()));
+    preset.addEventListener('change', () => keep(preset, { preset: preset.value }));
+    for (const box of [endpoint, model, key]) {
+      box.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') box.dispatchEvent(new Event('change', { bubbles: true })); });
+    }
+    smith.state().then(fill, () => {});
+    if (Settings) Settings.onOpen(() => { smith.state().then(fill, () => {}); listModels(); });
+  }
+
+  window.BloomEnhance = { asking: () => asking };
+})();

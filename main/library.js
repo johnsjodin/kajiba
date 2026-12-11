@@ -15,6 +15,7 @@ const HEADER = 'name,prompt,negative_prompt';
 const FORGE_WILDCARDS = path.join('extensions', 'sd-dynamic-prompts', 'wildcards');
 const PREVIEWS = ['.preview.png', '.preview.jpg', '.preview.jpeg', '.preview.webp', '.png', '.jpg', '.jpeg', '.webp'];
 const MAX_PREVIEW = 8 * 1024 * 1024;
+const MAX_WILDCARDS = 20000;
 
 // A wildcard's name as the prompt writes it (__aio/colors__): folders with /, no .., no drive, nothing Windows refuses.
 const isWildcardName = (name) => typeof name === 'string' && /^[^<>:"|?*\\\x00-\x1f]+$/.test(name) && !name.split('/').some((p) => !p.trim() || p === '.' || p === '..');
@@ -135,7 +136,23 @@ function create(options) {
     }
   }
 
-  return { dir, importForge, forgeFamily, styles, addStyle, changeStyle, removeStyle, wildcard };
+  // The wildcards' names as the prompt writes them (aio/colors), for Tag Autocomplete's __; at most MAX_WILDCARDS, in name order.
+  function wildcardNames() {
+    const out = [];
+    const walk = (d, prefix) => {
+      let entries = [];
+      try { entries = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+      for (const e of entries) {
+        if (out.length >= MAX_WILDCARDS) return;
+        if (e.isDirectory()) walk(path.join(d, e.name), prefix + e.name + '/');
+        else if (/\.txt$/i.test(e.name) && isWildcardName(prefix + e.name.slice(0, -4))) out.push(prefix + e.name.slice(0, -4));
+      }
+    };
+    walk(wildcardsDir, '');
+    return out.sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' }));
+  }
+
+  return { dir, importForge, forgeFamily, styles, addStyle, changeStyle, removeStyle, wildcard, wildcardNames };
 }
 
 // The file beside a LoRA (`name` as ComfyUI lists it, maybe in a subfolder) in one of ComfyUI's LoRA folders, with `ending` for
@@ -166,8 +183,11 @@ function loraInfo(dirs, name) {
   // Its page on Civitai, from the ids LoRA Info found there (only whole numbers make the address).
   const civitai = Number.isInteger(lookup.model_id) && lookup.model_id > 0
     ? 'https://civitai.com/models/' + lookup.model_id + (Number.isInteger(lookup.version_id) && lookup.version_id > 0 ? '?modelVersionId=' + lookup.version_id : '') : '';
+  // The words it was trained on, as LoRA Info stored them from Civitai (under its old name too): Prompt Smith keeps them from the model.
+  const trained = [lookup, info.lora_info || {}].flatMap((r) => (Array.isArray(r.trained_words) ? r.trained_words : []))
+    .filter((w) => typeof w === 'string' && w.trim()).slice(0, 40).map((w) => w.slice(0, 200));
   return {
-    title: String(lookup.model_name || ''), base: String(lookup.base_model || ''), family: Families.ofLora(info),
+    title: String(lookup.model_name || ''), base: String(lookup.base_model || ''), family: Families.ofLora(info), trained,
     activation: String(info['activation text'] || ''), negative: String(info['negative text'] || ''),
     weight: Number.isFinite(weight) && weight !== 0 ? weight : 1, notes: String(info.notes || ''), civitai,
   };

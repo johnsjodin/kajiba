@@ -1,0 +1,201 @@
+'use strict';
+// Create's Enhance (Prompt Smith) and Tag autocomplete in the real app (src/enhance.js, src/tag-complete.js, main/smith.js), with a
+// stand-in ComfyUI (tests/helpers/fake-comfy.js), a stand-in Forge folder to copy from, and a stand-in language model: an HTTP server
+// here that answers as OpenRouter and LM Studio do. KAJIBA_SKIP_E2E=1 leaves it out.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const http = require('http');
+const net = require('net');
+
+const skip = process.env.KAJIBA_SKIP_E2E ? 'KAJIBA_SKIP_E2E is set' : false;
+const FAKE = path.join(__dirname, '..', '..', '..', 'tests', 'helpers', 'fake-comfy.js');
+const freePort = () => new Promise((resolve) => {
+  const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); });
+});
+const put = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
+
+// The stand-in language model. `answer` says how it answers the next chat request: { content }, { status, body } or 'wait' (until
+// the request is let go). Every request is kept in `asked`.
+function model(t) {
+  const asked = [];
+  let answer = { content: 'A fox in deep snow at dawn.' };
+  const server = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', (c) => { body += c; });
+    req.on('end', () => {
+      asked.push({ url: req.url, auth: req.headers.authorization, body: body ? JSON.parse(body) : null });
+      if (req.url === '/v1/models') return res.end(JSON.stringify({ data: [{ id: 'test/model' }, { id: 'test/other' }] }));
+      if (answer === 'wait') return; // until the client lets go
+      if (answer.status) {
+        res.statusCode = answer.status;
+        return res.end(answer.body);
+      }
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ choices: [{ message: { content: answer.content } }] }));
+    });
+  });
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({
+    port: server.address().port, asked, answer: (a) => { answer = a; },
+  })));
+}
+
+async function open(t, llm) {
+  const { launch } = require('../../../tests/helpers/app.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-enhance-')), forge = path.join(dir, 'forge'), loras = path.join(dir, 'loras');
+  put(path.join(forge, 'config.json'), JSON.stringify({
+    forge_preset: 'krea', prompt_smith_endpoint: 'http://127.0.0.1:' + llm.port + '/v1/chat/completions', prompt_smith_model: 'test/model',
+    prompt_smith_api_key: 'sk-test', tac_tagFile: 'danbooru.csv', 'tac_extra.extraFile': 'extra-quality-tags.csv',
+  }));
+  const presets = path.join(forge, 'extensions', 'sd-forge-prompt-smith', 'presets');
+  put(path.join(presets, 'no-preset-free-style.txt'), 'Write freely.');
+  put(path.join(presets, 'amateur-snapshot.txt'), 'Write it as a snapshot.');
+  const tags = path.join(forge, 'extensions', 'a1111-sd-webui-tagcomplete', 'tags');
+  put(path.join(tags, 'danbooru.csv'), '1girl,0,6008644,"1girls"\nlong_hair,0,4350743,"longhair"\nhair_ornament,0,1000000,\n');
+  put(path.join(tags, 'extra-quality-tags.csv'), 'masterpiece,5,Quality tag,,\n');
+  put(path.join(forge, 'extensions', 'sd-dynamic-prompts', 'wildcards', 'colour.txt'), 'red\n');
+  put(path.join(loras, 'Detailer-KREA2.safetensors'), 'x');
+  put(path.join(loras, 'Detailer-KREA2.json'), JSON.stringify({ 'sd version': 'krea', 'activation text': 'detailtrig', 'preferred weight': 0.7 }));
+  const port = await freePort();
+  const { app, page, errors } = await launch({ settings: { projectsRoot: path.join(dir, 'projects') }, comfy: { script: FAKE, port, args: '--loras ' + loras }, forge });
+  t.after(async () => { await app.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  await page.click('#open-bloom');
+  await page.waitForURL('**/editors/bloom/index.html');
+  await page.click('#mode-gen');
+  await page.waitForFunction(() => document.getElementById('gen-engine').textContent === 'ComfyUI ready', null, { timeout: 15000 });
+  await page.waitForFunction(() => window.BloomGenerate.loras().some((e) => e.stem === 'Detailer-KREA2'));
+  return { page, errors };
+}
+
+const status = (page) => page.textContent('#status');
+
+test('Enhance writes the prompt with Forge\'s model, key and the preset chosen in Settings, keeps the LoRAs from the model, and Ctrl+Z gives the keywords back', { skip }, async (t) => {
+  const llm = await model(t);
+  const { page, errors } = await open(t, llm);
+
+  // Settings: what came from Forge, the key never shown; the models listed from the endpoint; a preset chosen.
+  await page.keyboard.press('Control+,');
+  await page.waitForFunction(() => document.getElementById('smith-preset').options.length === 2);
+  assert.equal(await page.inputValue('#smith-endpoint'), 'http://127.0.0.1:' + llm.port + '/v1/chat/completions');
+  assert.equal(await page.inputValue('#smith-model'), 'test/model');
+  assert.equal(await page.inputValue('#smith-key'), '');
+  assert.equal(await page.getAttribute('#smith-key', 'placeholder'), 'Kept: type another to replace it');
+  assert.deepEqual(await page.$$eval('#smith-preset option', (os) => os.map((o) => o.textContent)), ['Free style', 'amateur-snapshot']);
+  await page.waitForFunction(() => document.querySelectorAll('#smith-models option').length === 2);
+  assert.equal(llm.asked.find((a) => a.url === '/v1/models').auth, 'Bearer sk-test');
+  await page.selectOption('#smith-preset', 'amateur-snapshot');
+  // An endpoint that is not an address is refused, said and marked, and the kept one stays.
+  await page.fill('#smith-endpoint', 'openrouter.ai');
+  await page.press('#smith-endpoint', 'Enter');
+  await page.waitForFunction(() => document.querySelector('.kajiba-settings .kajiba-dialog-status').textContent === 'The endpoint must be an http or https address');
+  assert.equal(await page.getAttribute('#smith-endpoint', 'aria-invalid'), 'true');
+  await page.keyboard.press('Escape');
+
+  // Enhance: the keywords without the LoRA tag and its trigger word go to the model, which is told of the word; the answer takes
+  // the prompt's place with the tag and the word after it.
+  await page.fill('#gen-prompt', 'fox, snow, detailtrig <lora:Detailer-KREA2:0.7>');
+  await page.click('#gen-enhance');
+  await page.waitForFunction(() => /^Enhanced in/.test(document.getElementById('status').textContent));
+  assert.equal(await page.inputValue('#gen-prompt'), 'A fox in deep snow at dawn.\n<lora:Detailer-KREA2:0.7> detailtrig');
+  assert.match(await status(page), /^Enhanced in \d+\.\d s with amateur-snapshot, 1 LoRA put back after it\. Ctrl\+Z in the prompt brings the keywords back$/);
+  const sent = llm.asked.filter((a) => a.url === '/v1/chat/completions').pop();
+  assert.equal(sent.auth, 'Bearer sk-test');
+  assert.equal(sent.body.model, 'test/model');
+  assert.deepEqual(sent.body.reasoning, { enabled: false });
+  assert.equal(sent.body.messages[0].content, 'Write it as a snapshot.');
+  assert.match(sent.body.messages[1].content, /^fox, snow\n\nLoRA add-ons will be applied to this image, triggered by these exact words: "detailtrig"\./);
+  await page.focus('#gen-prompt');
+  await page.keyboard.press('Control+z');
+  assert.equal(await page.inputValue('#gen-prompt'), 'fox, snow, detailtrig <lora:Detailer-KREA2:0.7>');
+
+  // While it asks the button is Stop, and Escape stops: the prompt stays as it was.
+  llm.answer('wait');
+  await page.click('#gen-enhance');
+  await page.waitForFunction(() => document.getElementById('gen-enhance').textContent === 'Stop');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.getElementById('status').textContent === 'Enhance stopped: the prompt is as it was');
+  assert.equal(await page.textContent('#gen-enhance'), 'Enhance');
+  assert.equal(await page.inputValue('#gen-prompt'), 'fox, snow, detailtrig <lora:Detailer-KREA2:0.7>');
+
+  // An error from the endpoint is said in red; an empty prompt asks for keywords and sends nothing.
+  llm.answer({ status: 401, body: 'No auth' });
+  await page.click('#gen-enhance');
+  await page.waitForFunction(() => /^Enhance: /.test(document.getElementById('status').textContent));
+  assert.equal(await status(page), 'Enhance: LM Studio answered 401: No auth');
+  assert.equal(await page.getAttribute('#status', 'class'), 'error');
+  const before = llm.asked.length;
+  await page.fill('#gen-prompt', '<lora:Detailer-KREA2:0.7>');
+  await page.click('#gen-enhance');
+  assert.match(await status(page), /^Write a few keywords in the prompt first/);
+  assert.equal(llm.asked.length, before);
+  assert.deepEqual(errors, []);
+});
+
+test('Tag autocomplete suggests tags, wildcards and LoRAs at the caret, takes one with Enter or Tab, and is off when Settings says so', { skip }, async (t) => {
+  const llm = await model(t);
+  const { page, errors } = await open(t, llm);
+  const shown = () => page.$$eval('#gen-tags .gen-tag-name', (els) => els.map((e) => e.textContent));
+
+  await page.fill('#gen-prompt', '');
+  await page.focus('#gen-prompt');
+  await page.keyboard.type('1girl, ha');
+  await page.waitForFunction(() => !document.getElementById('gen-tags').hidden);
+  assert.deepEqual(await shown(), ['long hair', 'hair ornament']);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.inputValue('#gen-prompt'), '1girl, hair ornament, ');
+  assert.equal(await page.isHidden('#gen-tags'), true);
+  await page.keyboard.press('Control+z');
+  assert.equal(await page.inputValue('#gen-prompt'), '1girl, ha', 'one step takes it back');
+
+  // An alias finds its tag; Tab takes the first.
+  await page.keyboard.press('Control+a');
+  await page.keyboard.type('longhai');
+  await page.waitForFunction(() => !document.getElementById('gen-tags').hidden);
+  assert.deepEqual(await shown(), ['longhair → long hair']);
+  await page.keyboard.press('Tab');
+  assert.equal(await page.inputValue('#gen-prompt'), 'long hair, ');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'gen-prompt', 'Tab took the tag, not the focus');
+
+  // __ lists the wildcards, <lora: the LoRAs with their weight; Escape closes the list and leaves the text.
+  await page.keyboard.type('__col');
+  await page.waitForFunction(() => !document.getElementById('gen-tags').hidden);
+  assert.deepEqual(await shown(), ['__colour__']);
+  await page.keyboard.press('Tab');
+  await page.keyboard.type(' <lora:detailer');
+  await page.waitForFunction(() => !document.getElementById('gen-tags').hidden);
+  assert.deepEqual(await shown(), ['Detailer-KREA2']);
+  await page.keyboard.press('Tab'); // Enter with none chosen is a new line, as in Forge
+  assert.equal(await page.inputValue('#gen-prompt'), 'long hair, __colour__ <lora:Detailer-KREA2:0.7> ');
+  await page.keyboard.type('mas');
+  await page.waitForFunction(() => !document.getElementById('gen-tags').hidden);
+  await page.keyboard.press('Escape');
+  assert.equal(await page.isHidden('#gen-tags'), true);
+  assert.equal(await page.inputValue('#gen-prompt'), 'long hair, __colour__ <lora:Detailer-KREA2:0.7> mas');
+
+  // A click takes one, and the prompt keeps the focus. (Krea 2 has no negative to show: the negative and the second passes' boxes
+  // are data-tags as well, the same code.)
+  await page.fill('#gen-prompt', '');
+  await page.focus('#gen-prompt');
+  await page.keyboard.type('mast');
+  await page.waitForFunction(() => !document.getElementById('gen-tags').hidden);
+  await page.click('#gen-tags .gen-tag');
+  assert.equal(await page.inputValue('#gen-prompt'), 'masterpiece, ');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'gen-prompt');
+  assert.deepEqual(await page.$$eval('textarea[data-tags]', (els) => els.map((e) => e.id)),
+    ['gen-hr-prompt', 'gen-hr-negative', 'gen-ad-prompt', 'gen-ad-negative', 'gen-prompt', 'gen-negative']);
+
+  // Off in Settings: no list.
+  await page.keyboard.press('Control+,');
+  await page.uncheck('#tags-on');
+  await page.keyboard.press('Escape');
+  await page.focus('#gen-prompt');
+  await page.keyboard.type(', hai');
+  assert.equal(await page.isHidden('#gen-tags'), true);
+  assert.equal(await page.evaluate(() => localStorage.getItem('bloom-tags')), 'off');
+  assert.deepEqual(errors, []);
+});

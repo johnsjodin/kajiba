@@ -122,7 +122,8 @@ details.menu[open] > summary {
    own styles.css says about buttons and fields (UX review 2026-11-22): flat, as
    shared/base.css has them, in each editor's colours. */
 .kajiba-dialog button,
-.kajiba-dialog input[type="text"] {
+.kajiba-dialog input[type="text"],
+.kajiba-dialog input[type="password"] {
   height: var(--control-h);
   padding: 0 10px;
   border: 0;
@@ -146,6 +147,7 @@ details.menu[open] > summary {
 .kajiba-settings-path { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
 .kajiba-settings-row select { flex: 1 1 auto; min-width: 0; height: var(--control-h); text-overflow: ellipsis; }
 .kajiba-settings-row input[type="text"] { width: 5em; } /* a number box, as Export's quality, in its .spin (flex: none) */
+.kajiba-settings-row input.wide { flex: 1 1 auto; width: auto; min-width: 0; height: var(--control-h); }
 .kajiba-settings-panel .kajiba-dialog-label { margin: 0 0 8px 148px; }
 /* A question before a folder is kept (a ComfyUI on another computer): under the rows, set off by a seam, its buttons at the right. */
 .kajiba-settings-ask { border-top: 1px solid var(--seam); margin-top: 8px; padding-top: 8px; }
@@ -172,7 +174,7 @@ details.menu[open] > summary {
   overflow: auto;
   cursor: text;
 }
-.kajiba-dialog input[type="text"] { padding: 0 8px; cursor: text; background: var(--field); border-bottom: 1px solid var(--control-border); }
+.kajiba-dialog input[type="text"], .kajiba-dialog input[type="password"] { padding: 0 8px; cursor: text; background: var(--field); border-bottom: 1px solid var(--control-border); }
 .kajiba-dialog button { cursor: pointer; }
 .kajiba-dialog button:hover:not(:disabled):not(.primary) { background: var(--hover); } /* a primary keeps its colour (1.46:1 grey) */
 .kajiba-dialog button.primary { background: var(--accent); color: var(--accent-text); font-weight: 600; border-bottom-color: var(--accent); }

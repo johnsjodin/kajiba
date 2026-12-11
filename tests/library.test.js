@@ -28,6 +28,7 @@ test('Forge\'s styles and wildcard files come over once, and only the .txt files
   assert.deepEqual(lib.styles().map((s) => s.name), ['A', 'B']);
   assert.deepEqual(lib.wildcard('colors'), ['red', 'blue']);
   assert.deepEqual(lib.wildcard('aio/pack/hair'), ['long']);
+  assert.ok(lib.wildcardNames().includes('aio/pack/hair') && lib.wildcardNames().includes('colors'), lib.wildcardNames().join());
   assert.equal(fs.existsSync(path.join(dir, 'wildcards', 'aio', 'pack', 'tool.py')), false);
   assert.equal(fs.existsSync(path.join(dir, 'wildcards', '__MACOSX')), false);
   for (const bad of ['nope', '../styles', 'aio/../colors', 'C:/x', 'a\\b', '']) assert.equal(lib.wildcard(bad), null, bad);
@@ -96,7 +97,8 @@ test('a LoRA\'s info is read beside it, in any of ComfyUI\'s LoRA folders; witho
   put(path.join(b, 'sub', 'Warm.safetensors'), 'x');
   put(path.join(b, 'sub', 'Warm.json'), JSON.stringify({
     'sd version': 'krea', 'activation text': 'warmlight', 'negative text': 'cold', 'preferred weight': 0.7, notes: 'n',
-    civitai_lookup: { base_model: 'Krea 2', model_name: 'Warm Light', model_id: 5, version_id: 6 },
+    civitai_lookup: { base_model: 'Krea 2', model_name: 'Warm Light', model_id: 5, version_id: 6, trained_words: ['warm light', 7, ' '] },
+    lora_info: { trained_words: ['golden'] },
   }));
   put(path.join(b, 'sub', 'Warm.preview.jpg'), 'jpg');
   put(path.join(a, 'Bare.safetensors'), 'x');
@@ -107,7 +109,7 @@ test('a LoRA\'s info is read beside it, in any of ComfyUI\'s LoRA folders; witho
   const list = Library.loraList([a, b], ['sub\\Warm.safetensors', 'Bare.safetensors', 'Xl.safetensors', 'Odd.safetensors'], 'krea2');
   const { added, ...rest } = list[0];
   assert.deepEqual(rest, {
-    name: 'sub\\Warm.safetensors', stem: 'Warm', title: 'Warm Light', base: 'Krea 2', family: 'krea2', activation: 'warmlight',
+    name: 'sub\\Warm.safetensors', stem: 'Warm', title: 'Warm Light', base: 'Krea 2', family: 'krea2', trained: ['warm light', 'golden'], activation: 'warmlight',
     negative: 'cold', weight: 0.7, notes: 'n', label: 'Krea 2', fits: true, civitai: 'https://civitai.com/models/5?modelVersionId=6',
   });
   assert.equal(added, fs.statSync(path.join(b, 'sub', 'Warm.safetensors')).mtimeMs, 'when its file came, for Newest');
