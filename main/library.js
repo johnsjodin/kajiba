@@ -6,6 +6,8 @@ const fs = require('fs');
 const path = require('path');
 const Prompt = require('../editors/bloom/src/prompt.js');
 const Families = require('./families.js');
+const Civitai = require('./civitai.js');
+const Lookup = require('./lookup.js');
 
 const DEFAULT_FORGE = 'C:\\AI\\ForgeNeo';
 const STYLES = 'styles.csv';
@@ -171,39 +173,55 @@ function beside(dirs, name, endings) {
   return null;
 }
 
-// What Bloom knows about a LoRA from its .json: { title, base, family, activation, negative, weight, notes }.
+// What Bloom knows about a LoRA or a model from its .json: { title, base, family, trained, activation, negative, weight, notes,
+// civitai, looked }: looked is the Civitai lookup's status ('found', 'not_found', 'linked'), or '' when it was never looked up.
 function loraInfo(dirs, name) {
   const file = beside(dirs, name, ['.json']);
   let info = {};
   if (file) {
-    try { info = JSON.parse(fs.readFileSync(file, 'utf8')) || {}; } catch { info = {}; }
+    try { info = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^﻿/, '')) || {}; } catch { info = {}; }
   }
-  const lookup = info.civitai_lookup || {};
+  const lookup = Civitai.recordOf(info) || {};
   const weight = Number(info['preferred weight']);
-  // Its page on Civitai, from the ids LoRA Info found there (only whole numbers make the address).
-  const civitai = Number.isInteger(lookup.model_id) && lookup.model_id > 0
-    ? 'https://civitai.com/models/' + lookup.model_id + (Number.isInteger(lookup.version_id) && lookup.version_id > 0 ? '?modelVersionId=' + lookup.version_id : '') : '';
-  // The words it was trained on, as LoRA Info stored them from Civitai (under its old name too): Prompt Smith keeps them from the model.
+  // The words it was trained on, as the lookup stored them from Civitai (under LoRA Info's old record name too): Prompt Smith keeps
+  // them from the model.
   const trained = [lookup, info.lora_info || {}].flatMap((r) => (Array.isArray(r.trained_words) ? r.trained_words : []))
     .filter((w) => typeof w === 'string' && w.trim()).slice(0, 40).map((w) => w.slice(0, 200));
   return {
     title: String(lookup.model_name || ''), base: String(lookup.base_model || ''), family: Families.ofLora(info), trained,
     activation: String(info['activation text'] || ''), negative: String(info['negative text'] || ''),
-    weight: Number.isFinite(weight) && weight !== 0 ? weight : 1, notes: String(info.notes || ''), civitai,
+    weight: Number.isFinite(weight) && weight !== 0 ? weight : 1, notes: String(info.notes || ''),
+    // Its page on Civitai, from the ids the lookup found there (only whole numbers make the address).
+    civitai: Civitai.pageOf(lookup), looked: String(lookup.status || ''),
   };
 }
 
-// When a LoRA's file came (its time on disk, in ms), for Newest first; 0 when it cannot be read.
-function addedAt(dirs, name) {
-  const file = beside(dirs, name, [path.extname(String(name))]);
-  try { return file ? fs.statSync(file).mtimeMs : 0; } catch { return 0; }
+// The file itself, in one of `dirs`, or null.
+const fileOf = (dirs, name) => beside(dirs, name, [path.extname(String(name))]);
+
+// A file's entry in Bloom's lists: its info, when it came (its time on disk in ms, for Newest first; 0 when it cannot be read), and
+// `due`: whether Find on Civitai would look it up (main/civitai.js needsLookup).
+function entryOf(dirs, name, now = Date.now()) {
+  const info = loraInfo(dirs, name), file = fileOf(dirs, name);
+  let added = 0, due = false;
+  if (file) {
+    try {
+      const stat = fs.statSync(file, { bigint: true });
+      added = Number(stat.mtimeNs / 1000000000n) * 1e3 + Number(stat.mtimeNs % 1000000000n) / 1e6; // as fs.stat's mtimeMs
+      due = Civitai.needsLookup(Civitai.recordOf(Lookup.readInfo(file)), Civitai.fileTime(stat), now);
+    } catch { /* a .json that does not read is never looked up over */ }
+  }
+  return { name, stem: Prompt.stemOf(name), ...info, label: Families.label(info.family), added, due };
 }
 
 // The LoRAs ComfyUI lists, with their info, for a workflow of `family`: `fits` says whether a LoRA belongs with it.
 const loraList = (dirs, files, family) => (files || []).map((name) => {
-  const info = loraInfo(dirs, name);
-  return { name, stem: Prompt.stemOf(name), ...info, label: Families.label(info.family), fits: Families.matches(info.family, family), added: addedAt(dirs, name) };
+  const entry = entryOf(dirs, name);
+  return { ...entry, fits: Families.matches(entry.family, family) };
 });
+
+// The models (checkpoints and diffusion models) ComfyUI lists, with their info, for the gallery.
+const modelList = (dirs, names) => (names || []).map((name) => entryOf(dirs, name));
 
 // The family of each model file ComfyUI lists for a workflow's model (checkpoint or diffusion model), from the .json beside it in one
 // of `dirs`, which Forge's Checkpoint Info writes as LoRA Info does: { <name>: family or null }.
@@ -217,4 +235,4 @@ function loraPicture(dirs, name) {
   return 'data:image/' + (ext === 'jpg' ? 'jpeg' : ext) + ';base64,' + fs.readFileSync(file).toString('base64');
 }
 
-module.exports = { DEFAULT_FORGE, create, loraInfo, loraList, modelFamilies, loraPicture, isWildcardName, STYLES, WILDCARDS, FORGE_WILDCARDS };
+module.exports = { DEFAULT_FORGE, create, loraInfo, loraList, modelList, modelFamilies, loraPicture, fileOf, isWildcardName, STYLES, WILDCARDS, FORGE_WILDCARDS };

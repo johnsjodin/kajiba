@@ -17,6 +17,8 @@ const Workflow = require('./workflow.js');
 const Runner = require('./runner.js');
 const Library = require('./library.js');
 const SmithMain = require('./smith.js');
+const Lookup = require('./lookup.js');
+const CivitaiClient = require('./civitai-client.js');
 const Convert = require('./convert.js');
 const Log = require('./log.js');
 const Guess = require('./guess.js');
@@ -77,9 +79,12 @@ function register() {
   // when none is chosen; each job's events go to the page that asked for it, and only there.
   const runner = Runner.create({
     port: engineSetup.port, root: () => settings.projectsRoot || path.join(app.getPath('documents'), 'projects'),
-    version: () => engine.state().version || '', workflow: workflowNamed, library,
+    version: () => engine.state().version || '', workflow: workflowNamed, workflows: () => [...workflows.all.values()], library,
     send: (event, owner) => { if (owner && !owner.isDestroyed()) owner.send('comfy:job', event); },
     log: (text) => logTo('comfyui', text),
+    // Find on Civitai (main/lookup.js). KAJIBA_CIVITAI is for the tests: "off" (a test app never reaches Civitai,
+    // tests/helpers/app.js) or a stand-in's address (tests/helpers/fake-civitai.js).
+    lookup: Lookup.create({ api: CivitaiClient.create({ base: process.env.KAJIBA_CIVITAI || CivitaiClient.API }), log: (text) => logTo('bloom', text) }),
   });
   engine.on((state) => {
     if (state.state !== 'ready') runner.forget();
@@ -453,6 +458,20 @@ function register() {
   handle('comfy:loraPicture', (win, name) => {
     ready();
     return runner.loraPicture(String(name));
+  });
+  // The gallery's models (every model file a workflow takes, with its info and those workflows); a model's preview as a data URL, or
+  // null; and Find on Civitai for one LoRA or model (kind 'lora' or 'model'), which writes the .json and preview beside it.
+  handle('comfy:models', () => {
+    ready();
+    return runner.models();
+  });
+  handle('comfy:modelPicture', (win, name) => {
+    ready();
+    return runner.modelPicture(String(name));
+  });
+  handle('comfy:lookup', (win, kind, name) => {
+    ready();
+    return runner.lookup(String(kind), String(name));
   });
   // Bloom's styles; a new one at the end (refused with a sentence when the name is taken or it has no text).
   handle('comfy:styles', async () => {
