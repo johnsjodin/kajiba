@@ -82,15 +82,29 @@
   }
 
   // A LoRA's trigger words, one by one: its "activation text" between commas, trimmed, each once.
-  const triggerWords = (text) => String(text || '').split(',').map((w) => w.trim()).filter((w, i, all) => w && all.indexOf(w) === i);
+  // Each word once, with a Set: a text from a file or a picture can be long, and indexOf made it quadratic (security review
+  // 2026-12-11, S1: 50,000 words froze the page 4 s).
+  const once = (list) => [...new Set(list.filter(Boolean))];
+  const triggerWords = (text) => once(String(text || '').split(',').map((w) => w.trim()));
+
+  // A row's chosen words as it may keep and send them, wherever they come from (the gallery, a saved row, a picture's text, the page's
+  // job in the main process): text, trimmed, at most MAX_WORDS of at most WORD_LENGTH, each once; null when none. Cut before the rest,
+  // so a long list costs nothing.
+  const MAX_WORDS = 200, WORD_LENGTH = 200;
+  function rowWords(list) {
+    if (!Array.isArray(list)) return null;
+    const words = once(list.slice(0, MAX_WORDS).map((w) => String(w).trim().slice(0, WORD_LENGTH)));
+    return words.length ? words : null;
+  }
 
   // The trigger words a LoRA row adds when generating (John, 2026-12-11: a character LoRA has a word for each outfit): all of them,
   // or those chosen in the gallery (`chosen`, an array; null or none: all). A chosen word its info no longer has is left out, so
   // a row adds only the LoRA's own words. Returned as a trigger text.
   function chosenWords(activation, chosen) {
     const all = triggerWords(activation);
-    if (!Array.isArray(chosen) || !chosen.length) return all.join(', ');
-    const want = new Set(chosen.map(String));
+    const words = rowWords(chosen);
+    if (!words) return all.join(', ');
+    const want = new Set(words);
     return all.filter((w) => want.has(w)).join(', ');
   }
 
@@ -279,7 +293,7 @@
     return { prompt, negative, loras };
   }
 
-  const api = { parseCsv, csvRow, readStyles, mergeStyle, loraTags, takeFromPrompt, fileFor, stemOf, withWords, triggerWords, chosenWords, seeded, expand, wildcardLines, embeddings, compose };
+  const api = { parseCsv, csvRow, readStyles, mergeStyle, loraTags, takeFromPrompt, fileFor, stemOf, withWords, triggerWords, rowWords, MAX_WORDS, WORD_LENGTH, chosenWords, seeded, expand, wildcardLines, embeddings, compose };
   root.BloomPrompt = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

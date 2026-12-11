@@ -124,6 +124,17 @@ test('all of it: styles, tags into the chain (a row wins), trigger words once, w
   assert.equal(row('armour').prompt, 'a woman, eve, red dress, armour, swimsuit', 'not a list: all');
   assert.equal(row(['armour']).negative, 'blurry', 'the negative words are all added, as before');
   assert.deepEqual(P.triggerWords(' eve, , red dress,eve '), ['eve', 'red dress']);
+  // A row's words, wherever they come from: cut to 200 before anything else, so a picture's text with 50,000 costs nothing (security
+  // review 2026-12-11, S1: the old way took 4 s).
+  assert.deepEqual(P.rowWords(['eve', ' armour ', 'eve', '', 7]), ['eve', 'armour', '7']);
+  assert.equal(P.rowWords([]), null);
+  assert.equal(P.rowWords('eve'), null);
+  const many = Array.from({ length: 50000 }, (_, i) => 'w' + i);
+  const began = Date.now();
+  assert.equal(P.rowWords(many).length, P.MAX_WORDS);
+  assert.equal(P.chosenWords(many.join(', '), many).split(', ').length, P.MAX_WORDS);
+  assert.ok(Date.now() - began < 500, 'linear: ' + (Date.now() - began) + ' ms');
+  assert.equal(P.rowWords(['x'.repeat(500)])[0].length, P.WORD_LENGTH);
   assert.throws(() => P.compose({ values: { prompt: '<lora:Gone:1>' } }, 1, ctx), /not on this computer: Gone/);
   assert.throws(() => P.compose({ values: { prompt: 'x' }, styles: ['Nope'] }, 1, ctx), /no style called Nope/);
   assert.throws(() => P.compose({ values: { prompt: '<lora:x>' } }, 1, ctx), /does not read this LoRA tag/);

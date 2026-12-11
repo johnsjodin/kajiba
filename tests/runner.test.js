@@ -62,6 +62,13 @@ test('seeds go on by the batch after each run; -1 is a new one', () => {
   assert.throws(() => Runner.seedsFor(-2, 1, 1), /The seed/);
 });
 
+test('a LoRA row from the page keeps at most 200 chosen words, as text, here too (security review 2026-12-11, S3)', () => {
+  const words = Array.from({ length: 50000 }, (_, i) => i);
+  assert.equal(Runner.rowOf({ name: 'a.safetensors', weight: 1, words }).words.length, 200);
+  assert.deepEqual(Runner.rowOf({ name: 'a.safetensors', weight: 1, words: [' eve ', 'eve', 3] }), { name: 'a.safetensors', weight: 1, words: ['eve', '3'] });
+  assert.deepEqual(Runner.rowOf({ name: 'a.safetensors', weight: 1, words: 'eve' }), { name: 'a.safetensors', weight: 1 });
+});
+
 test('a job runs in ComfyUI: progress, a preview, each picture saved with its seed and handed on, then done', async (t) => {
   const { root, events, runner, until, asked } = await setUp(t);
   const id = runner.run({ workflow: KREA.name, count: 2, values: { prompt: 'a fox', seed: 500, steps: 3, batch: 2 }, loras: [{ name: 'Detailer-KREA2.safetensors', weight: 0.6 }] });

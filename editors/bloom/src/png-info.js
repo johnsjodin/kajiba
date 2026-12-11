@@ -4,6 +4,7 @@
 // the styles and the LoRA rows exactly. Pure: tests/png-info.test.js. main/output.js takes Forge's sampler names from here.
 (function (root) {
   'use strict';
+  const Prompt = root.BloomPrompt || require('./prompt.js');
 
   // ComfyUI's names for samplers and schedulers as Forge writes them.
   const SAMPLERS = {
@@ -99,10 +100,15 @@
     const tags = /<lora:[^>]+>/i.test(prompt);
     row('Prompt', prompt, 'Prompt' + (tags ? ', its LoRA tags as rows' : ''), { prompt });
     if (negative) (has('negative') ? row('Negative prompt', negative, 'Negative', { negative }) : notHere('Negative prompt', negative));
-    const loras = template && Array.isArray(template.loras) ? template.loras : [];
+    // A row's chosen trigger words as a row may keep them (a picture's text can bring any number; security review 2026-12-11, S1).
+    const loras = (template && Array.isArray(template.loras) ? template.loras : []).map((r) => {
+      const { words, ...rest } = r && typeof r === 'object' ? r : {};
+      const kept = Prompt.rowWords(words);
+      return kept ? { ...rest, words: kept } : rest;
+    });
     const styles = own && Array.isArray(own.styles) ? own.styles.map(String) : [];
     // A row with trigger words chosen in the gallery says them: "Eve 0.8 (red dress, hat)".
-    const chosen = (r) => (Array.isArray(r.words) && r.words.length ? ' (' + r.words.map(String).join(', ') + ')' : '');
+    const chosen = (r) => (r.words ? ' (' + r.words.join(', ') + ')' : '');
     if (loras.length) row('LoRAs', loras.map((r) => stem(r.name) + ' ' + r.weight + chosen(r)).join(', '), 'LoRA rows', { loras });
     if (styles.length) row('Styles', styles.join(', '), 'Styles', { styles });
 

@@ -41,6 +41,8 @@ function folders(root, words = 'detailtrig, sharp') {
 async function open(t, root, civitai) {
   const { launch } = require('../../../tests/helpers/app.js');
   const { models, loras } = folders(root, t.words);
+  // WarmLight's own words, for the test that needs a second LoRA with some (it has no info file in the others).
+  if (t.warmWords) fs.writeFileSync(path.join(loras, 'WarmLightSlider-KREA2_v1.json'), JSON.stringify({ 'sd version': 'krea', 'activation text': t.warmWords }));
   const forge = path.join(root, 'forge');
   fs.mkdirSync(forge);
   fs.writeFileSync(path.join(forge, 'config.json'), JSON.stringify({ forge_preset: 'krea' }));
@@ -60,6 +62,11 @@ async function open(t, root, civitai) {
 
 const cards = (page) => page.$$eval('.gen-pic', (els) => els.map((e) => [e.dataset.name, e.classList.contains('other'), e.getAttribute('aria-selected')]));
 const status = (page) => page.textContent('#gen-pics-status');
+// The pointer rests on a card until the detail shows it (it follows a card rested on, not one passed: UX review 2026-12-11-6, H1).
+const point = async (page, name) => {
+  await page.hover('.gen-pic[data-name="' + name + '"]');
+  await page.waitForFunction((n) => !document.getElementById('gen-pics-detail').hidden && document.getElementById('gen-pics-file').textContent === n, name);
+};
 const tab = async (page, name) => {
   await page.click('#gen-pics-tab-' + name);
   await page.waitForFunction((n) => document.getElementById('gen-pics-tab-' + n).getAttribute('aria-selected') === 'true', name);
@@ -198,7 +205,7 @@ test('Find on Civitai looks the LoRAs shown up, writes what it found beside them
   assert.equal(await page.isEnabled('#gen-pics-find'), true);
   assert.match(await page.getAttribute('#gen-pics-find', 'title'), /look the 2 shown that were never looked up/);
   assert.equal(await page.textContent('#gen-pics-more'), '', 'Detailer has its page');
-  await page.hover('.gen-pic[data-name="WarmLightSlider-KREA2_v1.safetensors"]');
+  await point(page, 'WarmLightSlider-KREA2_v1.safetensors');
   assert.equal(await page.textContent('#gen-pics-more'), 'Not looked up on Civitai yet');
   await page.click('#gen-pics-find');
   await page.waitForFunction(() => /found on Civitai/.test(document.getElementById('gen-pics-status').textContent), null, { timeout: 15000 });
@@ -228,16 +235,26 @@ test('trigger words chosen in the gallery: the row adds only those when generati
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-gallery-words-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   t.words = 'eve, red dress, armour, swimsuit';
+  t.warmWords = 'sharp';
   t.asked = path.join(root, 'asked.log'); // not t.log: that is the test context's own
   const { page, errors } = await open(t, root, 'off');
   await page.fill('#gen-prompt', 'a woman');
   await page.click('#gen-gallery');
   await page.waitForFunction(() => document.getElementById('gen-pics').open);
   await tab(page, 'loras');
-  await page.hover('.gen-pic[data-name="Detailer-KREA2.safetensors"]');
+  await point(page, 'Detailer-KREA2.safetensors');
   const chips = () => page.$$eval('#gen-pics-words button', (els) => els.map((e) => e.textContent + (e.getAttribute('aria-pressed') === 'true' ? ' *' : '')));
   assert.deepEqual(await chips(), ['eve', 'red dress', 'armour', 'swimsuit']);
   assert.equal(await page.textContent('#gen-pics-words-add'), 'Add with all words');
+  // As a hand goes from the card to its first word: in steps, over the card beside it. The detail stays Detailer's.
+  const centre = (sel) => page.$eval(sel, (el) => { const r = el.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+  const [fromX, fromY] = await centre('.gen-pic[data-name="Detailer-KREA2.safetensors"]'), [toX, toY] = await centre('#gen-pics-words button');
+  await page.evaluate(() => { window.__passed = 0; document.querySelector('.gen-pic[data-name^="WarmLight"]').addEventListener('mouseenter', () => window.__passed++); });
+  await page.mouse.move(fromX, fromY);
+  await page.mouse.move(toX, toY, { steps: 25 });
+  assert.ok(await page.evaluate(() => window.__passed) > 0, 'the way passes WarmLight\'s card');
+  await new Promise((r) => setTimeout(r, 400)); // longer than the rest a card needs
+  assert.equal(await page.textContent('#gen-pics-file'), 'Detailer-KREA2.safetensors');
   await page.click('#gen-pics-words button:has-text("eve")');
   await page.click('#gen-pics-words button:has-text("armour")');
   assert.deepEqual(await chips(), ['eve *', 'red dress', 'armour *', 'swimsuit']);
@@ -251,12 +268,16 @@ test('trigger words chosen in the gallery: the row adds only those when generati
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => !document.getElementById('gen-pics').open);
   assert.equal(await page.textContent('#gen-loras li .gen-lora-words'), '2 words');
-  // The mark fits in the weight's line: nothing overflows, it is one line, and the slider keeps room to be dragged.
-  const line = await page.$eval('#gen-loras li .gen-lora-weight', (w) => {
+  // The mark is in the name's line (L2): nothing overflows, it is one line, the name keeps its room; the slider is measured against a
+  // row without a mark at the end.
+  const line = await page.$eval('#gen-loras li .gen-lora-top', (w) => {
     const mark = w.querySelector('.gen-lora-words').getBoundingClientRect(), r = w.getBoundingClientRect();
-    return { over: w.scrollWidth - w.clientWidth, inside: mark.right <= r.right + 0.5, oneLine: mark.height < 20, slider: Math.round(w.querySelector('input[type="range"]').getBoundingClientRect().width) };
+    return { over: w.scrollWidth - w.clientWidth, inside: mark.right <= r.right + 0.5, oneLine: mark.height < 20, name: w.querySelector('.gen-lora-name').getBoundingClientRect().width > 150 };
   });
-  assert.deepEqual({ ...line, slider: line.slider > 100 }, { over: 0, inside: true, oneLine: true, slider: true }, 'slider ' + line.slider + ' px');
+  assert.deepEqual(line, { over: 0, inside: true, oneLine: true, name: true });
+  const slider = () => page.$eval('#gen-loras li .gen-lora-weight input[type="range"]', (s) => s.getBoundingClientRect().width);
+  const sliderWithMark = await slider();
+  assert.equal(await page.getAttribute('#gen-loras li .gen-lora-name', 'aria-describedby'), await page.getAttribute('#gen-loras li .gen-lora-words', 'id'));
   assert.equal(await page.getAttribute('#gen-loras li .gen-lora-words', 'title'), 'Trigger words this row adds when generating, chosen in the gallery: eve, armour');
   assert.match(await page.getAttribute('#gen-loras li .gen-lora-name', 'title'), /Trigger words, added when generating: eve, armour\./);
   assert.equal(await page.inputValue('#gen-prompt'), 'a woman', 'the prompt itself is not changed');
@@ -271,7 +292,7 @@ test('trigger words chosen in the gallery: the row adds only those when generati
   // Later: swimsuit in armour's place, given to the row; the gallery shows the row's choice when the LoRA is shown again.
   await page.click('#gen-gallery');
   await page.waitForFunction(() => document.getElementById('gen-pics').open);
-  await page.hover('.gen-pic[data-name="Detailer-KREA2.safetensors"]');
+  await point(page, 'Detailer-KREA2.safetensors');
   assert.deepEqual(await chips(), ['eve *', 'red dress', 'armour *', 'swimsuit']);
   await page.click('#gen-pics-words button:has-text("armour")');
   await page.click('#gen-pics-words button:has-text("swimsuit")');
@@ -280,8 +301,9 @@ test('trigger words chosen in the gallery: the row adds only those when generati
   // A word clicked but not given to the row: it stays while the box is open, also when the pointer passes another card, and the row
   // keeps its own choice.
   await page.click('#gen-pics-words button:has-text("red dress")');
-  await page.hover('.gen-pic[data-name="WarmLightSlider-KREA2_v1.safetensors"]');
-  await page.hover('.gen-pic[data-name="Detailer-KREA2.safetensors"]');
+  await point(page, 'WarmLightSlider-KREA2_v1.safetensors');
+  await page.click('#gen-pics-words button:has-text("sharp")'); // chosen for a LoRA not in the rows, and not given
+  await point(page, 'Detailer-KREA2.safetensors');
   assert.deepEqual(await chips(), ['eve *', 'red dress *', 'armour', 'swimsuit *'], 'while the box is open, what was clicked stays');
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => !document.getElementById('gen-pics').open);
@@ -293,7 +315,10 @@ test('trigger words chosen in the gallery: the row adds only those when generati
   // All words again: none chosen, and the row's mark goes.
   await page.click('#gen-gallery');
   await page.waitForFunction(() => document.getElementById('gen-pics').open);
-  await page.hover('.gen-pic[data-name="Detailer-KREA2.safetensors"]');
+  // One rule for every LoRA (L5): what was not given to a row is gone when the box closed.
+  await point(page, 'WarmLightSlider-KREA2_v1.safetensors');
+  assert.equal(await page.$$eval('#gen-pics-words button[aria-pressed="true"]', (els) => els.length), 0, 'WarmLight\'s word not kept');
+  await point(page, 'Detailer-KREA2.safetensors');
   assert.deepEqual(await chips(), ['eve *', 'red dress', 'armour', 'swimsuit *'], 'opened again: the row\'s choice');
   await page.click('#gen-pics-words button:has-text("eve")');
   await page.click('#gen-pics-words button:has-text("swimsuit")');
@@ -301,6 +326,19 @@ test('trigger words chosen in the gallery: the row adds only those when generati
   await page.click('#gen-pics-words-add');
   await page.keyboard.press('Escape');
   assert.equal(await page.isHidden('#gen-loras li .gen-lora-words'), true);
+  assert.equal(await slider(), sliderWithMark, 'the mark takes nothing from the slider');
+
+  // Opened from a new row's Pictures (L3): the button puts the LoRA in that row, or says it is in another.
+  await page.click('#gen-lora-add');
+  await page.click('#gen-lora-pictures');
+  await page.waitForFunction(() => document.getElementById('gen-pics').open);
+  await point(page, 'Detailer-KREA2.safetensors');
+  assert.deepEqual([await page.textContent('#gen-pics-words-add'), await page.isDisabled('#gen-pics-words-add')], ['In another row', true]);
+  await point(page, 'WarmLightSlider-KREA2_v1.safetensors');
+  assert.equal(await page.textContent('#gen-pics-words-add'), 'Put in the row with all words');
+  await page.click('#gen-pics-words-add');
+  await page.waitForFunction(() => !document.getElementById('gen-pics').open);
+  assert.deepEqual(await page.$$eval('#gen-loras li .gen-lora-name', (els) => els.map((e) => e.textContent)), ['Detailer-KREA2', 'WarmLightSlider-KREA2_v1']);
   assert.deepEqual(errors, []);
 });
 

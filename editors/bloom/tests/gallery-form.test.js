@@ -66,9 +66,17 @@ test('Find on Civitai: the files due, and what is said when it is done', () => {
 
 test('the button under a LoRA\'s trigger words adds it with the words chosen, or gives its row them', () => {
   const text = (...a) => G.wordsButton(...a).text;
-  assert.deepEqual([text(false, 0, 4), text(false, 1, 4), text(false, 2, 4)], ['Add with all words', 'Add with 1 word', 'Add with 2 words']);
-  assert.deepEqual([text(true, 0, 4), text(true, 2, 4)], ['Use all words in its row', 'Use 2 words in its row']);
-  assert.deepEqual(G.wordsButton(false, 0, 0), { text: 'Add as a row', disabled: false, title: 'Add it as a row: it has no trigger words' });
-  assert.equal(G.wordsButton(true, 0, 0).disabled, true, 'nothing to give its row');
-  assert.match(G.wordsButton(true, 2, 4).title, /only the 2 words chosen/);
+  assert.deepEqual([text('new', 0, 4), text('new', 1, 4), text('new', 2, 4)], ['Add with all words', 'Add with 1 word', 'Add with 2 words']);
+  assert.deepEqual([text('rows', 0, 4), text('rows', 2, 4)], ['Use all words in its row', 'Use 2 words in its row']);
+  assert.deepEqual(G.wordsButton('new', 0, 0), { text: 'Add as a row', disabled: false, title: 'Add it as a row: it has no trigger words' });
+  assert.equal(G.wordsButton('rows', 0, 0).disabled, true, 'nothing to give its row');
+  assert.match(G.wordsButton('rows', 2, 4).title, /only the 2 words chosen/);
+  // Opened for a row: it goes in that row, or it is in another (UX review 2026-12-11-6, L3).
+  assert.deepEqual([text('row', 0, 4), text('row', 2, 4), text('row', 0, 0)], ['Put in the row with all words', 'Put in the row with 2 words', 'Put in the row']);
+  assert.deepEqual([text('taken', 2, 4), G.wordsButton('taken', 2, 4).disabled], ['In another row', true]);
+  // One word is "its trigger word", not "all 1 of" them.
+  assert.equal(G.wordsButton('new', 0, 1).title, 'Add it as a row that adds its trigger word when generating');
+  assert.equal(G.wordsButton('rows', 0, 4).title, 'Its row adds all 4 of its trigger words when generating');
+  // The status line: nothing of words for a LoRA without any (L4).
+  assert.deepEqual([G.wordsSaid(0, 0), G.wordsSaid(0, 3), G.wordsSaid(1, 3), G.wordsSaid(2, 3)], ['', ', with all its words', ', with 1 of its words', ', with 2 of its words']);
 });

@@ -172,6 +172,9 @@ function beside(dirs, name, endings) {
   return null;
 }
 
+// The most of an activation or negative text Bloom reads: room for as many words as a row may choose, each as long as it may be.
+const TRIGGER_TEXT = Prompt.MAX_WORDS * (Prompt.WORD_LENGTH + 2);
+
 // What Bloom knows about a LoRA or a model from its .json: { title, base, family, trained, activation, negative, weight, notes,
 // civitai, looked }: looked is the Civitai lookup's status ('found', 'not_found', 'linked'), or '' when it was never looked up.
 const loraInfo = (dirs, name) => fieldsOf(readJson(beside(dirs, name, ['.json'])).data);
@@ -195,7 +198,8 @@ function fieldsOf(info) {
     .filter((w) => typeof w === 'string' && w.trim()).slice(0, 40).map((w) => w.slice(0, 200));
   return {
     title: String(lookup.model_name || ''), base: String(lookup.base_model || ''), family: Families.ofLora(info), trained,
-    activation: String(info['activation text'] || ''), negative: String(info['negative text'] || ''),
+    // The trigger texts bounded as the trained words above (security review 2026-12-11, S2): read for each hover in the gallery.
+    activation: String(info['activation text'] || '').slice(0, TRIGGER_TEXT), negative: String(info['negative text'] || '').slice(0, TRIGGER_TEXT),
     weight: Number.isFinite(weight) && weight !== 0 ? weight : 1, notes: String(info.notes || ''),
     // Its page on Civitai, from the ids the lookup found there (only whole numbers make the address).
     civitai: Civitai.pageOf(lookup), looked: String(lookup.status || ''),

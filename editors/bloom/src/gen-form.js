@@ -3,6 +3,7 @@
 // APIs; runs in the page and in node tests (tests/gen-form.test.js).
 (function (root) {
   'use strict';
+  const Prompt = root.BloomPrompt || require('./prompt.js');
 
   // The bounds of each number box, as the main process checks them (main/workflow.js valueFor), so that a box refuses at once.
   const NUMBERS = {
@@ -174,11 +175,9 @@
   // without, and the Hires fix boxes are not read.
   // The trigger words a row was given in the gallery (src/prompt.js chosenWords), as text, each once, a few hundred at most; a row
   // with none chosen sends none, and adds all of the LoRA's when generating.
-  const MAX_WORDS = 200;
   function wordsOf(row) {
-    if (!Array.isArray(row.words)) return {};
-    const words = row.words.map((w) => String(w).trim().slice(0, 200)).filter((w, i, all) => w && all.indexOf(w) === i).slice(0, MAX_WORDS);
-    return words.length ? { words } : {};
+    const words = Prompt.rowWords(row.words);
+    return words ? { words } : {};
   }
 
   function request(form, d, { hires = true } = {}) {
