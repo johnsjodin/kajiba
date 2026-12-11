@@ -202,9 +202,15 @@ har bara det som är dess eget.
   Wave 15 av dem): en PR kör bara det den rör och stannar vid första röda filen (`tools/ci-tests.js`, `tests/ci-tests.test.js`). Bara
   en editors mapp ändrad: dess tester och `tests/`; något annat än Markdown utanför editorerna: allt. Kör testfilerna för ändringen
   lokalt med `KAJIBA_SLOW_FRAMES=150` innan PR:en öppnas, och pusha inte till en öppen PR för varje litet steg: varje push är en körning. Lokalt körs bara testfilerna för ändringen, högst 4 åt
-  gången (`--test-concurrency=4`), och e2e-filerna tas bort ur ett glob för enhetstester. En gren går till main genom en PR, öppnad
-  när etappen är klar, och mergas när CI är grön (John, 2026-12-07: "Merge alltid när CI är grön"). Repot är privat, så körningen tar Windows-minuter ur kontots månadspott (2 000
-  minuter); en ny push på samma gren avbryter den förra körningen.
+  gången (`--test-concurrency=4`), och e2e-filerna tas bort ur ett glob för enhetstester. En ny push på samma gren avbryter den förra körningen.
+- **Samlingsgrenen `develop`** (John, 2026-12-11: "Man kan ju även skita i att göra en PR för varje branch"; 22 körningar den dagen,
+  en per liten önskan): en arbetsgren görs från `develop` (`git worktree add .claude/worktrees/<namn> -b <gren> develop`) och mergas
+  in i `develop` lokalt, utan PR, när ändringens testfiler är gröna lokalt med `KAJIBA_SLOW_FRAMES=150`; sedan pushas `develop` och
+  arbetsgrenen tas bort. En PR `develop` → main öppnas högst en gång om dagen, en dag då något ändrats, eller när John ber om det
+  ("En gång per dag är mer än tillräckligt"), och mergas när CI är grön (John, 2026-12-07: "Merge alltid när CI är grön") med
+  `gh pr merge --merge`, **aldrig `--delete-branch`**: `develop` står kvar. Kajibas mapp (`C:\CKG\apps\kajiba`) står på `develop`, så
+  exen från `npm run package` där är det senaste, och den ska inte bytas till en annan gren. Repot är publikt till nyår (gratis CI);
+  sedan privat igen, och då högst en körning per dygn ur kontots 2 000 minuter.
 - `npm run package` bygger `out/Kajiba/`, som Johns skrivbordsgenväg startar. Har han Kajiba
   öppen fallerar det med EPERM: be honom stänga appen, bygg ingen omväg.
 - **Grönt här och rött på GitHub:** kör testfilen med `KAJIBA_SLOW_FRAMES=150` (`tests/helpers/app.js`), som gör varje bild i sidan
