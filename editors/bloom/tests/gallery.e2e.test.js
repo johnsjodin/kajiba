@@ -57,7 +57,7 @@ async function open(t, root, civitai, motrix) {
   await page.click('#mode-gen');
   await page.waitForFunction(() => document.getElementById('gen-engine').textContent === 'ComfyUI ready', null, { timeout: 15000 });
   await page.waitForFunction(() => document.getElementById('gen-file-model') && document.getElementById('gen-file-model').options.length > 1);
-  return { page, errors, models, loras, userData };
+  return { app, page, errors, models, loras, userData };
 }
 
 const cards = (page) => page.$$eval('.gen-pic', (els) => els.map((e) => [e.dataset.name, e.classList.contains('other'), e.getAttribute('aria-selected')]));
@@ -354,7 +354,15 @@ test('On Civitai, Workflows: Load opens the file\'s workflows in Load workflow, 
   o.byId[51] = flow(51, 50, 'krea-pack.zip', zip);
   o.byId[61] = flow(61, 60, 'Seed Hunter.json', json);
   o.search = () => ({ items: [{ id: 50, name: 'Krea pack', type: 'Workflows', modelVersions: [o.byId[51]] }, { id: 60, name: 'Seed Hunter', type: 'Workflows', modelVersions: [o.byId[61]] }], metadata: {} });
-  const { page, errors, models, loras, userData } = await open(t, root, civitai.base);
+  const { app, page, errors, models, loras, userData } = await open(t, root, civitai.base);
+  // How often the main process reads a workflow file (Convert.read): a file in ComfyUI's own form is a page of ComfyUI's each time.
+  await app.evaluate((_, file) => {
+    const Convert = process.mainModule.require(file);
+    const read = Convert.read;
+    globalThis.__reads = 0;
+    Convert.read = (...a) => { globalThis.__reads++; return read(...a); };
+  }, path.join(__dirname, '..', '..', '..', 'main', 'convert.js'));
+  const reads = () => app.evaluate(() => globalThis.__reads);
   const inFolders = () => fs.readdirSync(models).concat(fs.readdirSync(loras)).sort();
   const before = inFolders();
 
@@ -402,6 +410,7 @@ test('On Civitai, Workflows: Load opens the file\'s workflows in Load workflow, 
   assert.equal(await page.inputValue('#gen-load-pick'), '1');
   assert.equal(await page.inputValue('#gen-load-name'), 'Krea plain');
   assert.equal(await page.isHidden('#gen-load-missing'), true);
+  const readBefore = (await reads()) - 2; // the box opened on the second: Video only, then Krea plain
   // Where the title and Workflow stand, which another pick does not move (UX review 2026-12-11-9, M2).
   const tops = () => page.evaluate(() => ['gen-load-title', 'gen-load-pick'].map((id) => document.getElementById(id).getBoundingClientRect().top));
   const still = await tops();
@@ -433,6 +442,8 @@ test('On Civitai, Workflows: Load opens the file\'s workflows in Load workflow, 
   await page.selectOption('#gen-load-pick', '2');
   await page.waitForFunction(() => document.getElementById('gen-load-missing').textContent.includes('gone_encoder') && !document.getElementById('gen-load-missing').textContent.includes('gone_vae'));
   assert.equal(await page.inputValue('#gen-load-name'), 'From Civitai: Krea');
+  // Six picks of four workflows, one that does not read among them: each was read once (optimizer 2026-12-11-flows, 1).
+  assert.equal((await reads()) - readBefore, 4);
   // An answer that comes after the box closed does not open it again (M1): the pick asked for, the box closed in the same task.
   await page.evaluate(() => {
     const pick = document.getElementById('gen-load-pick');

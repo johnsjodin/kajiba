@@ -612,8 +612,9 @@ function register() {
     }
     return id;
   }
-  async function toDraft(win, bytes, name, title, from, more = {}) {
-    const { api } = await Convert.read(bytes, name, engineSetup.port);
+  // `read`: the file already read (Convert.read's promise), for a workflow of a file from Civitai that is picked again.
+  async function toDraft(win, bytes, name, title, from, more = {}, read = null) {
+    const { api } = await (read || Convert.read(bytes, name, engineSetup.port));
     const draft = Guess.guess(api, title);
     const id = watch(win);
     const info = await runner.info(), foreign = Workflow.foreign(info, api, draft.outputs);
@@ -661,8 +662,12 @@ function register() {
     const flow = held.flows[index];
     if (!flow) throw new Error('The file has no workflow ' + (index + 1));
     const one = held.flows.length === 1;
+    // Read once per workflow, also when it does not read: a file in ComfyUI's own form is a page of ComfyUI's each time (optimizer
+    // 2026-12-11-flows, 1). Only the reading is kept; the draft asks ComfyUI what it has each time.
+    flow.read = flow.read || Convert.read(flow.bytes, flow.name + '.json', engineSetup.port);
+    flow.read.catch(() => {}); // said when it is picked
     return toDraft(win, flow.bytes, flow.name + '.json', one && held.title ? held.title : flow.name, held.page + (one ? '' : ' (' + flow.name + ')'),
-      { picks: held.flows.map((f) => f.name), pick: index, cut: Boolean(held.flows.cut) });
+      { picks: held.flows.map((f) => f.name), pick: index, cut: Boolean(held.flows.cut) }, flow.read);
   }
   // PNG Info: the texts of a picture the page may read (opened or dropped): Forge's infotext and Bloom's own job. A picture that
   // is not a PNG has none here (Forge's JPEG and WebP keep theirs in EXIF, which Bloom does not read).
