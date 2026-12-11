@@ -257,11 +257,12 @@
       <summary class="ic-text ic-arrows-out" title="Hires fix and Detailer: what is done to each picture after it is made, before it is saved">Hires fix, Detailer <span class="gen-second-out"><span id="gen-hr-out" aria-live="polite" title="The size Hires fix ends at, while it is on"></span><span id="gen-ad-out" aria-live="polite" title="What the Detailer finds, while it is on"></span></span></summary>
       <div class="group-body">
         <div class="row gen-second-head">
+          <!-- Each tab has its own tick, named by the tab (John, 2026-12-11: "Ja, i flikarna"; an On at the end of the row was
+               read as the pass's On under it). -->
           <div class="gen-tabs" role="tablist" aria-label="Hires fix or Detailer">
-            <button id="gen-tab-hires" role="tab" aria-selected="true" aria-controls="gen-hires" title="Hires fix: make the picture again at a larger size, from the first one, for more detail">Hires fix</button><button id="gen-tab-detail" role="tab" aria-selected="false" aria-controls="gen-detail" title="Detailer: find faces, hands or anything you name in each picture and make each again at a larger size, as Forge's ADetailer">Detailer</button>
+            <span class="gen-tab" id="gen-tab-hires-box"><input id="gen-hr-on" type="checkbox" aria-labelledby="gen-tab-hires" title="Hires fix on: run a second pass after the first picture, at the larger size in the group's heading"><button id="gen-tab-hires" role="tab" aria-selected="true" aria-controls="gen-hires" title="Hires fix: make the picture again at a larger size, from the first one, for more detail. Click to show its settings">Hires fix</button></span>
+            <span class="gen-tab" id="gen-tab-detail-box"><input id="gen-ad-on" type="checkbox" aria-labelledby="gen-tab-detail" title="Detailer on: run the passes that are on, on each picture made, before it is saved"><button id="gen-tab-detail" role="tab" aria-selected="false" aria-controls="gen-detail" title="Detailer: find faces, hands or anything you name in each picture and make each again at a larger size, as Forge's ADetailer. Click to show its settings">Detailer</button></span>
           </div>
-          <label class="check" id="gen-hr-on-box" title="Hires fix on: run a second pass after the first picture, at the larger size in the group's heading"><input id="gen-hr-on" type="checkbox" aria-label="Hires fix on"> On</label>
-          <label class="check" id="gen-ad-on-box" title="Detailer on: run the passes that are on, on each picture made, before it is saved" hidden><input id="gen-ad-on" type="checkbox" aria-label="Detailer on"> On</label>
         </div>
         <div id="gen-hires" class="gen-tab-body" role="tabpanel" aria-labelledby="gen-tab-hires">
         <div class="row">
@@ -297,7 +298,7 @@
           <button id="gen-ad-add" class="ic-only ic-plus" title="Add a pass, up to 4">Add pass</button>
           <button id="gen-ad-remove" class="ic-only ic-trash" title="Remove the pass shown">Remove pass</button>
           <button id="gen-ad-more" class="ic-only ic-sliders" aria-pressed="false" aria-controls="gen-ad-extra" title="More: the pass's negative, its masks, which parts, and its own size, steps, CFG, sampler and model, in place of the boxes below">More</button>
-          <label class="check" title="Run the pass shown. Off: it is kept but skipped"><input id="gen-ad-pass-on" type="checkbox"> Pass on</label>
+          <label class="check" title="Run the pass shown. Off: it is kept but skipped"><input id="gen-ad-pass-on" type="checkbox" aria-label="Pass on"> On</label>
         </div>
         <div id="gen-ad-basic" class="gen-ad-view">
         <div class="row">

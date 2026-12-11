@@ -522,8 +522,8 @@ test('a result is named with the picture\'s own size, also from a workflow witho
   await page.waitForFunction(() => document.querySelectorAll('.gen-thumb').length === 1);
   assert.match(await text(page, 'gen-file-name'), /^\d+-\d+\.png, 768 × 512, seed \d+$/);
   // Read as the page set them: the group is closed, so Playwright counts all of it hidden either way.
-  assert.deepEqual(await page.evaluate(() => ['gen-tab-hires', 'gen-hires', 'gen-hr-on-box', 'gen-detail', 'gen-ad-on-box'].map((id) => document.getElementById(id).hidden)),
-    [true, true, true, false, false], 'no size to start from: no Hires fix, nor its tab, and the Detailer\'s shows');
+  assert.deepEqual(await page.evaluate(() => ['gen-tab-hires-box', 'gen-hires', 'gen-tab-detail-box', 'gen-detail'].map((id) => document.getElementById(id).hidden)),
+    [true, true, false, false], 'no size to start from: no Hires fix, nor its tab and tick, and the Detailer\'s shows');
   assert.equal(await page.getAttribute('#gen-tab-detail', 'aria-selected'), 'true');
   assert.deepEqual(errors, []);
 });
@@ -534,7 +534,7 @@ test('Hires fix shows the size it ends at, sends a second pass with an upscale m
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const log = path.join(root, 'asked.log');
   const { page, errors, projects } = await open(t, '--log ' + log);
-  assert.equal(await page.evaluate(() => document.getElementById('gen-tab-hires').hidden), false);
+  assert.equal(await page.evaluate(() => document.getElementById('gen-tab-hires-box').hidden), false);
   await page.click('#gen-second > summary');
   assert.equal(await page.getAttribute('#gen-tab-hires', 'aria-selected'), 'true', 'Hires fix\'s tab first');
   // Forge's own to start with, and Krea 2's hires steps and CFG.
@@ -1234,24 +1234,30 @@ test('the Detailer finds the parts with SAM 3, makes each again cut by its mask,
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const log = path.join(root, 'asked.log');
   const { page, errors, projects } = await open(t, '--log ' + log);
-  // It shares a group with Hires fix, a tab each, the tab's own tick in the row (John, 2026-12-11: "Delad grupp").
+  // It shares a group with Hires fix, a tab each, and each tab has its own tick, named by the tab, so that both show whether they are
+  // on (John, 2026-12-11: "Delad grupp", "Ja, i flikarna").
   await page.click('#gen-second > summary');
-  assert.equal(await page.isVisible('#gen-ad-on'), false, 'the Detailer\'s tick shows with its tab');
+  assert.deepEqual([await page.isVisible('#gen-hires'), await page.isVisible('#gen-hr-on'), await page.isVisible('#gen-detail'), await page.isVisible('#gen-ad-on')], [true, true, false, true]);
+  assert.deepEqual(await page.evaluate(() => ['gen-hr-on', 'gen-ad-on'].map((id) => document.getElementById(id).labels.length + ' ' + document.getElementById(id).getAttribute('aria-labelledby'))),
+    ['0 gen-tab-hires', '0 gen-tab-detail'], 'named by its tab, so that clicking the name shows the tab and does not tick it');
   await page.click('#gen-tab-detail');
-  assert.deepEqual([await page.isVisible('#gen-hires'), await page.isVisible('#gen-hr-on'), await page.isVisible('#gen-detail'), await page.isVisible('#gen-ad-on')], [false, false, true, true]);
+  assert.equal(await page.isChecked('#gen-ad-on'), false, 'clicking a tab\'s name does not tick it');
   // Off at first, its boxes greyed out; a pass for faces and one for hands, the hands off; SAM 3 the model that finds.
   const greyed = () => page.evaluate(() => [...document.querySelectorAll('#gen-detail input, #gen-detail select, #gen-detail textarea, #gen-detail button')].filter((b) => b.id !== 'gen-ad-more').map((b) => b.disabled));
   assert.ok((await greyed()).every(Boolean));
   assert.equal(await page.isEnabled('#gen-ad-more'), true, 'More shows the other boxes while the Detailer is off, as Hires fix\'s does');
   assert.equal(await text(page, 'gen-ad-out'), '');
+  // Ticked from Hires fix's tab, it shows its own.
+  await page.click('#gen-tab-hires');
   await page.check('#gen-ad-on');
+  assert.deepEqual([await page.getAttribute('#gen-tab-detail', 'aria-selected'), await page.isVisible('#gen-detail')], ['true', true]);
   // More shows the other boxes in place of the first ones.
   await page.click('#gen-ad-more');
   assert.deepEqual([await page.isVisible('#gen-ad-words'), await page.isVisible('#gen-ad-blur')], [false, true]);
   await page.click('#gen-ad-more');
   assert.deepEqual([await page.isVisible('#gen-ad-words'), await page.isVisible('#gen-ad-blur')], [true, false]);
   assert.ok((await greyed()).filter((d) => d).length === 0, 'with the tick in, all can be set');
-  assert.deepEqual(await page.$$eval('#gen-ad-passes button', (bs) => bs.map((b) => [b.textContent, b.getAttribute('aria-pressed')])), [['1 · face', 'true'], ['2 · hand', 'false']]);
+  assert.deepEqual(await page.$$eval('#gen-ad-passes button', (bs) => bs.map((b) => [b.textContent, b.getAttribute('aria-pressed')])), [['face', 'true'], ['hand', 'false']]);
   assert.equal(await text(page, 'gen-ad-out'), 'face', 'the hands are off');
   assert.deepEqual(await page.$eval('#gen-ad-model', (s) => [...s.options].map((o) => o.value)), ['sam3.1_multiplex_fp16.safetensors']);
   assert.deepEqual([await page.inputValue('#gen-ad-words'), await page.inputValue('#gen-ad-confidence'), await page.inputValue('#gen-ad-denoise'), await page.inputValue('#gen-ad-padding')], ['face', '0.3', '0.4', '32']);
@@ -1277,9 +1283,9 @@ test('the Detailer finds the parts with SAM 3, makes each again cut by its mask,
   // A third pass, added and removed again.
   await page.click('#gen-ad-add');
   assert.equal(await page.evaluate(() => document.activeElement.id), 'gen-ad-words');
-  assert.deepEqual(await page.$$eval('#gen-ad-passes button', (bs) => bs.map((b) => b.textContent)), ['1 · face', '2 · hand', '3 · new']);
+  assert.deepEqual(await page.$$eval('#gen-ad-passes button', (bs) => bs.map((b) => b.textContent)), ['face', 'hand', 'new']);
   await page.click('#gen-ad-remove');
-  assert.deepEqual(await page.$$eval('#gen-ad-passes button', (bs) => bs.map((b) => b.textContent)), ['1 · face', '2 · hand']);
+  assert.deepEqual(await page.$$eval('#gen-ad-passes button', (bs) => bs.map((b) => b.textContent)), ['face', 'hand']);
 
   await page.fill('#gen-w', '512');
   await page.fill('#gen-h', '384');

@@ -156,8 +156,9 @@
     return out;
   });
 
-  // A pass's name on its button: its number and its first word ("1 · face").
-  const label = (p, i) => (i + 1) + ' · ' + (String(p.words).split(',')[0].replace(/:\s*\d+$/, '').trim() || 'new');
+  // A pass's name on its button, in the heading and in the progress line: its first word ("face"). Its number is the button's place
+  // and in its hover text: with it, two passes did not fit their row (2026-12-11: "1 · f...").
+  const label = (p) => String(p.words).split(',')[0].trim().replace(/\s*:\s*\d+$/, '') || 'new';
 
   const api = { MAX_PASSES, MOST_FOUND, NUMBERS, ORDERS, pass, defaults, clean, number, check, samWords, measure, choose, grow, greyToAlpha, record, label };
   root.BloomDetailForm = api;

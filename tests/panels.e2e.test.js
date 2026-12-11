@@ -179,25 +179,36 @@ test('no panel needs scrolling and the header is one row, with each group open i
           }, name);
           await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
           // Hires fix and the Detailer share a group, a tab each (John, 2026-12-11: "Delad grupp"); the Detailer's More shows its
-          // other boxes in place of the first. Each way the group can stand is measured.
+          // other boxes in place of the first. Each way the group can stand is measured, with both On, as they are widest and their
+          // heading longest then (2026-12-11: the Detailer's tab was 43 px too wide, and the heading went to two lines, with both on).
           const all = await page.evaluate(() => {
             const ids = ['gen-size', 'gen-sampling', 'gen-second', 'gen-hires-more'];
             for (const id of ids) document.getElementById(id).open = true;
+            const ticks = ['gen-hr-on', 'gen-ad-on'].map((id) => document.getElementById(id)).filter((box) => !box.checked);
+            for (const box of ticks) box.click();
             const panel = document.getElementById('gen-size').closest('aside, .panel');
+            const heading = (id) => document.querySelector('#' + id + ' > summary').getBoundingClientRect().height;
             const out = [];
             const more = (on) => { if ((document.getElementById('gen-ad-more').getAttribute('aria-pressed') === 'true') !== on) document.getElementById('gen-ad-more').click(); };
             for (const [tab, extra] of [['hires', false], ['detail', false], ['detail', true]]) {
               document.getElementById('gen-tab-' + tab).click();
               if (tab === 'detail') more(extra);
-              if (!document.getElementById('gen-' + (tab === 'hires' ? 'hires' : 'detail')).hidden) out.push([tab + (extra ? ' More' : ''), panel.scrollHeight, panel.clientHeight]);
+              if (!document.getElementById('gen-' + (tab === 'hires' ? 'hires' : 'detail')).hidden) {
+                out.push([tab + (extra ? ' More' : ''), panel.scrollHeight, panel.clientHeight, panel.scrollWidth, panel.clientWidth, heading('gen-second'), heading('gen-size')]);
+              }
             }
             more(false);
+            for (const box of ticks) box.click(); // a tick shows its tab, so they go back first
             document.getElementById('gen-tab-hires').click();
             for (const id of ids) document.getElementById(id).open = false;
             return out;
           });
           assert.ok(all.length >= 2, name + ': the Detailer\'s tab is measured');
-          for (const [way, scroll, client] of all) assert.ok(scroll <= client + 1, name + ': Create with every group open, ' + way + ', scrolls, ' + scroll + ' in ' + client);
+          for (const [way, scroll, client, scrollWide, clientWide, heading, size] of all) {
+            assert.ok(scroll <= client + 1, name + ': Create with every group open, ' + way + ', scrolls, ' + scroll + ' in ' + client);
+            assert.ok(scrollWide <= clientWide + 1, name + ': Create, ' + way + ', scrolls sideways, ' + scrollWide + ' in ' + clientWide);
+            assert.ok(heading <= size + 1, name + ': Hires fix, Detailer\'s heading is on one line, ' + way + ', ' + heading + ' against ' + size);
+          }
         }
       }
       if (editor !== 'wave' && !mode) assert.ok(seen.folds >= 4, editor + ' has its folding groups: ' + seen.folds);

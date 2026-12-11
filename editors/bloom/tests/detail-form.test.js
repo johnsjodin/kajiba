@@ -103,7 +103,8 @@ test('the record of a pass has its own settings only, as the infotext keeps them
   assert.deepEqual(D.record([own])[0], { model: 'm', words: 'hand:20', confidence: 0.3, denoise: 0.4, padding: 32, blur: 4, grow: 4, top: 0, prompt: 'a hand', cfg: 3, sampler: 'euler', checkpoint: 'other.safetensors' });
 });
 
-test('a pass\'s name on its button is its number and first word', () => {
-  assert.equal(D.label({ words: 'face:4, hand' }, 0), '1 · face');
-  assert.equal(D.label({ words: '' }, 2), '3 · new');
+test('a pass\'s name on its button is its first word', () => {
+  assert.equal(D.label({ words: 'face:4, hand' }), 'face');
+  assert.equal(D.label({ words: '  person : 2 ' }), 'person');
+  assert.equal(D.label({ words: '' }), 'new');
 });

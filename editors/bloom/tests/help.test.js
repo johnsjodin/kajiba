@@ -50,6 +50,10 @@ function visibleName(id) {
   if (span && text(span[1])) return text(span[1]);
   const forLabel = new RegExp('<label\\b[^>]*\\bfor="' + e + '"[^>]*>([^<]*)</label>').exec(page);
   if (forLabel && text(forLabel[1])) return text(forLabel[1]);
+  // <input id aria-labelledby="other">: named by another control's text beside it (a tab's tick, by its tab).
+  const tag = new RegExp('<input\\b[^>]*\\bid="' + e + '"[^>]*>').exec(page);
+  const by = tag && /\baria-labelledby="([^"\s]+)"/.exec(tag[0]);
+  if (by && by[1] !== id) return visibleName(by[1]);
   return null;
 }
 
