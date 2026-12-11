@@ -341,10 +341,12 @@ function create(options) {
     if (!Array.isArray(refs)) throw new Error('The references must be a list');
     const most = Derive.takesReferences(workflow);
     if (refs.length > most) throw new Error(workflow.name + (most ? ' takes at most ' + most + ' references' : ' takes no references'));
-    // An edit workflow changes a picture it is given (MOSS edit's text nodes take at least one, etapp 5e).
-    if (!refs.length && Derive.needsReferences(workflow)) throw new Error(workflow.name + ' changes a picture: put it in References as image 1, with From Edit');
+    // An edit workflow changes a picture it is given (MOSS edit's text nodes take at least one, etapp 5e): Create without one is
+    // refused; Refine, Inpaint, a Detailer part or a spot without one changes its own picture, which is then image 1.
+    const needs = !refs.length && Derive.needsReferences(workflow);
+    if (needs && kind === 'generate') throw new Error(workflow.name + ' changes a picture: put it in References as image 1, with From Edit');
     const refUploads = refs.map((url, i) => ({ name: name('ref' + (i + 1)), png: pngIn(url, 'Reference ' + (i + 1), MAX_HELD) }));
-    const withRefs = (w) => Derive.references(w, refUploads.map((up) => up.name));
+    const withRefs = (w, own) => Derive.references(w, needs ? [own] : refUploads.map((up) => up.name));
     if (request.control !== undefined && kind !== 'generate') throw new Error('ControlNet goes with Create only');
     if (kind === 'generate') {
       // ControlNet (main/derive.js control): its picture uploaded like the references, put on before Hires fix, so both passes take it.
@@ -359,7 +361,7 @@ function create(options) {
     if (as === 'inpaint') uploads.push({ name: name('mask'), png: pngIn(images.mask, 'The mask') });
     const soft = request.soft === undefined ? 0 : Number(request.soft);
     if (!Number.isFinite(soft) || soft < 0 || soft > 1) throw new Error('Soft strength must be a number from 0 to 1');
-    const derived = withRefs(Derive.derive(workflow, as, { image: uploads[0].name, mask: uploads[1] && uploads[1].name }, soft));
+    const derived = withRefs(Derive.derive(workflow, as, { image: uploads[0].name, mask: uploads[1] && uploads[1].name }, soft), uploads[0].name);
     return { workflow: part ? { ...derived, kind } : derived, uploads: uploads.concat(refUploads) };
   }
 

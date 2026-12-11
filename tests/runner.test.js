@@ -492,6 +492,41 @@ test('Generate with Hires fix sends a second pass whose upscale model ComfyUI ha
   assert.throws(() => runner.run({ workflow: KREA.name, hires: { upscaler: 'magic' }, values }), /latent method or a model/);
 });
 
+test('MOSS edit changes a picture it is given: Create without one is refused; Refine and a Detailer part without one change their own picture (code review 5e)', async (t) => {
+  const file = Workflow.read(fs.readFileSync(path.join(__dirname, '..', 'main', 'workflows', 'moss-edit.json'), 'utf8'));
+  // The file with models the stand-in ComfyUI has, so that a job runs through.
+  const MOSS = JSON.parse(JSON.stringify(file));
+  MOSS.graph['1'].inputs.unet_name = 'Krea2_Turbo_convrot_int8mixed.safetensors';
+  MOSS.graph['2'].inputs = { ...MOSS.graph['2'].inputs, clip_name: 'qwen3vl_8b_int8_convrot.safetensors', type: 'krea2' };
+  MOSS.graph['11'].inputs.lora_name = 'Detailer-KREA2.safetensors';
+  const { events, runner, until, asked } = await setUp(t, { workflow: (name) => { if (name === MOSS.name) return MOSS; throw new Error('No workflow called ' + name); } });
+  const before = asked();
+  assert.throws(() => runner.run({ workflow: MOSS.name, values: { prompt: 'x' } }), /changes a picture: put it in References as image 1/);
+  assert.equal(asked(), before, 'nothing is sent');
+  const texts = (graph) => Object.values(graph).filter((n) => n.class_type === 'TextEncodeMOSSImageEdit');
+  const last = () => JSON.parse([...asked().matchAll(/GRAPH (.*) EXTRA/g)].pop()[1]);
+  // Create with image 1: the reference, scaled, in both text nodes.
+  runner.run({ workflow: MOSS.name, references: [pngUrl(40, 30)], values: { prompt: 'Change only the coat', seed: 3, steps: 2, width: 64, height: 48 } });
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  assert.equal(events.find((e) => e.type === 'error'), undefined);
+  assert.match(asked(), /UPLOAD kajiba-\w+_\d+_ref1\.png temp 40x30/);
+  let graph = last();
+  assert.deepEqual(texts(graph).map((n) => n.inputs['images.image_0']), [['kajiba_ref1_scale', 0], ['kajiba_ref1_scale', 0]]);
+  assert.match(graph.kajiba_ref1.inputs.image, /_ref1\.png \[temp\]$/);
+  // Refine and a Detailer part with none: their own picture is image 1, and nothing more is uploaded for it.
+  for (const kind of ['refine', 'detailer']) {
+    events.length = 0;
+    const images = { image: pngUrl(48, 48), ...(kind === 'detailer' ? { mask: pngUrl(48, 48) } : {}) };
+    runner.run({ workflow: MOSS.name, kind, images, values: { prompt: 'x', seed: 3, steps: 2, denoise: 0.5 } });
+    await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+    assert.equal(events.find((e) => e.type === 'error'), undefined, kind);
+    graph = last();
+    assert.equal(graph.kajiba_ref1.inputs.image, graph.kajiba_image.inputs.image, kind + ': its own picture');
+    assert.deepEqual(texts(graph).map((n) => n.inputs['images.image_0']), [['kajiba_ref1_scale', 0], ['kajiba_ref1_scale', 0]], kind);
+  }
+  assert.doesNotMatch(asked().split('\n').filter((l) => /_ref\d\.png/.test(l) && l.startsWith('UPLOAD')).slice(1).join('\n'), /ref/, 'only Create\'s reference went up');
+});
+
 test('references go up to ComfyUI\'s temp folder and onto the conditioning, with Create and with Refine; a workflow that takes none refuses them', async (t) => {
   const KLEIN = { ...KREA, name: 'Klein stand-in', family: 'klein' }; // KSampler's own positive and negative take them
   const { events, runner, until, asked } = await setUp(t, { workflow: (name) => { if (name === KREA.name) return KREA; if (name === KLEIN.name) return KLEIN; throw new Error('No workflow called ' + name); } });

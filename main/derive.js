@@ -344,7 +344,9 @@ function spot(image) {
 // (TextEncodeQwenImage21's images.image_N and its vae), which sizes them, shows them to the text encoder and adds their latents.
 // MOSS edit (etapp 5e, Comfy's image_moss_image_edit): both text nodes are TextEncodeMOSSImageEdit, which take the pictures from
 // images.image_0 at the size they come, so each is scaled to 1 MP in steps of 16 first, as the template does. Its edit LoRA needs
-// one: `needsReferences`.
+// one: `needsReferences`. Unlike the templates, the picture made keeps the workflow's Width and Height rather than image 1's size
+// (Bloom's help says to give it image 1's size). The way is read from the text node on the sampler's positive, so references go in
+// before ControlNet and Hires fix (main/runner.js does), which put nodes of their own there.
 const MAX_REFERENCES = 4;
 const classOf = (graph, link) => isLink(link) && graph[link[0]] && graph[link[0]].class_type;
 // How a workflow takes references: 'latent' (klein), 'qwen21', 'moss', or null.

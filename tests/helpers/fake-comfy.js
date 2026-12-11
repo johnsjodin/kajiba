@@ -54,7 +54,7 @@ const INFO = {
   DA3Inference: { input: { required: {} } }, DA3Render: { input: { required: {} } },
   // Qwen-Image 2.1 and MOSS edit (etapp 5e): the text nodes that take the references themselves, and MOSS edit's own nodes.
   TextEncodeQwenImage21: { input: { required: {} } }, TextEncodeMOSSImageEdit: { input: { required: { edit_format: combo(['ai-toolkit', 'ai-toolkit (kv_cache off)', 'Moss-Image-Edit']) } } },
-  SkipLayerGuidanceDiTSimple: { input: { required: {} } },
+  SkipLayerGuidanceDiTSimple: { input: { required: {} } }, EmptyFlux2LatentImage: { input: { required: {} } },
   // What Hires fix adds (main/derive.js hires): the latent upscale's methods, and the upscale models in their folder.
   PrimitiveInt: { input: { required: {} } }, ImageUpscaleWithModel: { input: { required: {} } },
   LatentUpscale: { input: { required: { upscale_method: combo(['nearest-exact', 'bilinear', 'area', 'bicubic', 'bislerp']), crop: combo(['disabled', 'center']) } } },
