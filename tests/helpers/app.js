@@ -88,7 +88,12 @@ async function launch(options = {}) {
   const base = options.noFfmpeg ? withoutFfmpeg(process.env) : process.env;
   // KAJIBA_COMFY: a test app never starts the real ComfyUI (main/ipc.js); options.comfy gives it a stand-in's script, port and
   // arguments instead ({ script, port, args }).
-  const comfy = options.comfy ? { KAJIBA_COMFY: options.comfy.script, KAJIBA_COMFY_PORT: String(options.comfy.port), KAJIBA_COMFY_ARGS: options.comfy.args || '' } : { KAJIBA_COMFY: 'off' };
+  // KAJIBA_COMFY_LOOK: the folders the start page's first-start row looks for ComfyUI in (main/comfy-find.js), options.comfyLook;
+  // with none, a test app asks nothing (it never looks on this computer).
+  const comfy = {
+    ...(options.comfy ? { KAJIBA_COMFY: options.comfy.script, KAJIBA_COMFY_PORT: String(options.comfy.port), KAJIBA_COMFY_ARGS: options.comfy.args || '' } : { KAJIBA_COMFY: 'off' }),
+    KAJIBA_COMFY_LOOK: (options.comfyLook || []).join(path.delimiter),
+  };
   // KAJIBA_FORGE: a test app imports nothing from John's Forge; options.forge gives it a folder to import from.
   // KAJIBA_CIVITAI: a test app never reaches Civitai; options.civitai gives it a stand-in's address (tests/helpers/fake-civitai.js).
   // KAJIBA_MOTRIX likewise: never John's Motrix; options.motrix gives a stand-in's address (tests/helpers/fake-motrix.js).

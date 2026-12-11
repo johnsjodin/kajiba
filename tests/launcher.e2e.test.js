@@ -158,3 +158,80 @@ test('the start page: projects folder, new project, list, into an editor', async
     assert.deepEqual(errors, []);
   });
 });
+
+// docs/first-run.md: until ComfyUI's folder is chosen, the start page offers the one Kajiba finds, and says what it has once chosen.
+const FAKE = path.join(__dirname, 'helpers', 'fake-comfy.js');
+const freePort = () => new Promise((resolve) => {
+  const s = require('net').createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); });
+});
+// A ComfyUI portable package as far as Kajiba looks: its Python and its main.py (empty; the stand-in ComfyUI runs instead).
+function portable(dir) {
+  for (const file of [['python_embeded', 'python.exe'], ['ComfyUI', 'main.py']]) {
+    fs.mkdirSync(path.join(dir, file[0]), { recursive: true });
+    fs.writeFileSync(path.join(dir, ...file), '');
+  }
+  return dir;
+}
+const shown = (page) => page.evaluate(() => ['btn-comfy-use', 'btn-comfy-choose', 'comfy-download'].map((id) => !document.getElementById(id).hidden));
+// Each shown control of the row is what a click in its middle reaches (the name's letters under it reach above their box).
+const onTop = (page) => page.evaluate(() => [...document.querySelectorAll('#comfy-row button:not([hidden]), #comfy-row a:not([hidden])')].map((el) => {
+  const r = el.getBoundingClientRect();
+  return [el.id, [0.2, 0.5, 0.8].every((y) => el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height * y)))];
+}));
+const counted = (page) => page.waitForFunction(() => /has \d/.test(document.getElementById('comfy-said').textContent), null, { timeout: 15000 });
+
+test('first start: the start page offers the ComfyUI it finds, Use it keeps it and says what it has, and then asks no more', async (t) => {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-comfy-row-'));
+  const found = portable(path.join(work, 'ComfyUI_windows_portable'));
+  const port = await freePort();
+  const { page, errors, close, userData } = await launch({ comfy: { script: FAKE, port }, comfyLook: [path.join(work, 'none'), found] });
+  t.after(async () => { await close(); fs.rmSync(work, { recursive: true, force: true }); });
+  await page.waitForSelector('#comfy-row:not([hidden])');
+  assert.equal(await page.textContent('#comfy-said'), 'Bloom\'s Create needs ComfyUI: found it in ' + found + '.');
+  assert.deepEqual(await shown(page), [true, true, false]);
+  assert.deepEqual(await onTop(page), [['btn-comfy-use', true], ['btn-comfy-choose', true]]);
+  // One line, whatever the folder's length: the whole sentence is the hover text.
+  assert.equal(await page.$eval('#comfy-said', (p) => p.getBoundingClientRect().height < 2 * parseFloat(getComputedStyle(p).lineHeight)), true);
+  assert.equal(await page.getAttribute('#comfy-said', 'title'), await page.textContent('#comfy-said'));
+  await page.click('#btn-comfy-use');
+  await counted(page);
+  assert.equal(await page.textContent('#comfy-said'), 'ComfyUI in ' + found + ' has 2 LoRAs, 2 checkpoints and 2 diffusion models. Bloom\'s Create uses it.');
+  assert.deepEqual(await shown(page), [false, false, false]);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(userData, 'settings.json'), 'utf8')).comfyRoot, found);
+  // Chosen: the start page asks no more.
+  await page.reload();
+  await page.waitForSelector('#comfy-row[data-looked]', { state: 'attached' });
+  assert.equal(await page.isHidden('#comfy-row'), true);
+  assert.deepEqual(errors, []);
+});
+
+test('first start with no ComfyUI found: Choose folder, a wrong one said, a right one kept, and the way to download it', async (t) => {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-comfy-none-'));
+  const port = await freePort();
+  const { app, page, errors, close } = await launch({ comfy: { script: FAKE, port }, comfyLook: [path.join(work, 'none')] });
+  t.after(async () => { await close(); fs.rmSync(work, { recursive: true, force: true }); });
+  await page.waitForSelector('#comfy-row:not([hidden])');
+  assert.equal(await page.textContent('#comfy-said'), 'Bloom\'s Create needs ComfyUI, and Kajiba found none on this computer. Choose the folder it is in, or download it.');
+  assert.deepEqual(await shown(page), [false, true, true]);
+  assert.deepEqual(await onTop(page), [['btn-comfy-choose', true], ['comfy-download', true]]);
+  assert.deepEqual([await page.textContent('#btn-comfy-choose'), await page.getAttribute('#comfy-download', 'href')], ['Choose folder', 'https://www.comfy.org/download']);
+  const wrong = path.join(work, 'pictures');
+  fs.mkdirSync(wrong);
+  await answerDialogs(app, { paths: [wrong] });
+  await page.click('#btn-comfy-choose');
+  await page.waitForSelector('#comfy-said.error');
+  assert.match(await page.textContent('#comfy-said'), /^ComfyUI was not found in .*pictures/);
+  const right = portable(path.join(work, 'ComfyUI_windows_portable'));
+  await answerDialogs(app, { paths: [right] });
+  await page.click('#btn-comfy-choose');
+  await counted(page);
+  assert.equal(await page.textContent('#comfy-said'), 'ComfyUI in ' + right + ' has 2 LoRAs, 2 checkpoints and 2 diffusion models. Bloom\'s Create uses it.');
+  assert.deepEqual(errors, []);
+});
+
+test('a test app with no folders to look in asks nothing about ComfyUI', async (t) => {
+  const { page, close } = await launch();
+  t.after(close);
+  await page.waitForSelector('#comfy-row[data-looked]', { state: 'attached' });
+  assert.equal(await page.isHidden('#comfy-row'), true);
+});

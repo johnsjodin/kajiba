@@ -97,6 +97,10 @@ contextBridge.exposeInMainWorld('kajiba', {
   // Bloom's engine, ComfyUI (main/engine.js): start asks for it (Bloom does when it opens), state says how it stands, and
   // onState hears every change: off, idle, missing, starting, ready or failed, with a message when there is one.
   comfy: {
+    // First start (docs/first-run.md): the ComfyUI Kajiba finds, null when one is chosen; Use it; what it has, once started.
+    find: call('comfy:find'),
+    use: call('comfy:use'),
+    count: call('comfy:count'),
     start: call('comfy:start'),
     state: call('comfy:state'),
     onState(fn) { ipcRenderer.on('comfy:state', (ev, state) => fn(state)); },

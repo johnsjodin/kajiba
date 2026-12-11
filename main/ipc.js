@@ -16,6 +16,7 @@ const Access = require('./access.js');
 const FF = require('./ffmpeg.js');
 const Engine = require('./engine.js');
 const Comfy = require('./comfy.js');
+const ComfyFind = require('./comfy-find.js');
 const Workflow = require('./workflow.js');
 const Runner = require('./runner.js');
 const Library = require('./library.js');
@@ -64,6 +65,8 @@ function register() {
     settings = { ...settings, ...changes };
     Settings.save(settingsDir, settings);
     if ('projectsRoot' in changes) access.setProjects(folderOf('projectsRoot'));
+    // ComfyUI's folder counts at once when ComfyUI has not started from the one before (the first start), else from the next start.
+    if ('comfyRoot' in changes && engine.use(settings.comfyRoot || Comfy.DEFAULT_ROOT)) startedWith.comfyRoot = engine.root();
   };
   const recent = (file) => remember({ recent: Settings.withRecent(settings.recent, file) });
 
@@ -315,6 +318,40 @@ function register() {
   }]));
   // `moved`: Kajiba's own folder could not be written in, so its home is in Documents (the window says so).
   handle('settings:folders', () => ({ folders: folders(), home: home.dir, moved: home.moved }));
+  // How a folder is checked (Settings.check): ComfyUI's in every way it is installed, Desktop's too (Comfy.layouts).
+  const exists = (p) => fs.existsSync(p);
+  const folderWays = { exists, missing: (d) => Comfy.missing(d, exists, engineSetup.apps || []) };
+
+  // First start (docs/first-run.md): until ComfyUI's folder is chosen, the start page offers the one Kajiba finds (main/comfy-find.js),
+  // with Use it. Nothing is asked when one is chosen, nor in a test app with no ComfyUI to look for (KAJIBA_COMFY_LOOK gives it
+  // folders). Use it keeps only the folder found here, never a path from the page; one on another computer is not offered (it is
+  // asked about first, in Choose another).
+  let offered = null;
+  handle('comfy:find', async () => {
+    if (settings.comfyRoot || ((engineSetup.off || engineSetup.command) && !process.env.KAJIBA_COMFY_LOOK)) return null;
+    const found = await ComfyFind.look({
+      env: process.env, home: app.getPath('home'), documents: app.getPath('documents'), exists,
+      read: (p) => { try { return fs.readFileSync(p, 'utf8'); } catch { return null; } },
+      stats: (port) => Comfy.request(port, 'GET', '/system_stats', undefined, 1500),
+    });
+    offered = found && !Settings.askFirst('comfyRoot', found.root) ? found : null;
+    return { found: offered };
+  });
+  handle('comfy:use', () => {
+    if (!offered) throw new Error('Kajiba has found no ComfyUI to use');
+    const wrong = Settings.check('comfyRoot', offered.root, folderWays);
+    if (wrong) throw new Error(wrong);
+    remember({ comfyRoot: offered.root });
+    return offered.root;
+  });
+  // What ComfyUI has, said once it is chosen: it is started now if it is not (Bloom starts it when it opens anyway), and asked.
+  handle('comfy:count', async () => {
+    const now = await engine.start();
+    if (now.state !== 'ready') return { error: now.message || 'ComfyUI is not ready' };
+    const info = await Comfy.request(engineSetup.port, 'GET', '/object_info', undefined, 60000);
+    return { said: ComfyFind.countSaid(ComfyFind.counted(info)), root: engine.root() || null };
+  });
+
   // The user picks the folder in a dialog; Kajiba checks it is what it should be before it keeps it. A folder to ask about first
   // (Settings.askFirst) waits here, and only `settings:confirmFolder` keeps it: the page names the setting, never the path.
   let waiting = null;
@@ -329,7 +366,7 @@ function register() {
     });
     if (result.canceled || !result.filePaths.length) return { folders: folders() };
     const dir = result.filePaths[0];
-    const wrong = Settings.check(key, dir, { exists: (p) => fs.existsSync(p), missing: (d) => Comfy.missing(d, (p) => fs.existsSync(p)) });
+    const wrong = Settings.check(key, dir, folderWays);
     if (wrong) return { error: wrong, folders: folders() };
     const ask = Settings.askFirst(key, dir);
     if (ask) {

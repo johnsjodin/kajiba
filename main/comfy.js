@@ -10,26 +10,58 @@ const HOST = '127.0.0.1';
 // Where ComfyUI is on John's computer (SwarmUI's layout: the venv beside the ComfyUI folder). Settings can name another.
 const DEFAULT_ROOT = 'C:\\AI\\ComfyUI';
 
-// The files an install at `root` is started from: its venv's Python and its main.py.
-function install(root) {
-  const dir = path.join(root, 'ComfyUI');
-  return { python: path.join(root, 'venv', 'Scripts', 'python.exe'), dir, main: path.join(dir, 'main.py') };
+const venvPython = (dir) => path.join(dir, 'Scripts', 'python.exe');
+
+// The ways ComfyUI is installed on Windows (docs/first-run.md), each with the Python and main.py it is started with, from the
+// folder one chooses:
+// - beside: the venv beside the ComfyUI folder (SwarmUI's, John's C:\AI\ComfyUI);
+// - portable: ComfyUI's portable package (ComfyUI_windows_portable), with its python_embeded;
+// - inside: a clone of ComfyUI with its venv (venv or .venv) in it;
+// - desktop: ComfyUI Desktop's own folder (its "base path": .venv, models, user, input, output), whose main.py is in the app,
+//   in resources\ComfyUI of one of `apps` (where the app may be installed). Read from Desktop's code (Comfy-Org/desktop,
+//   comfyServer.ts and virtualEnvironment.ts, 2026-12-11), not tried on an installed Desktop: the folder the app is installed in
+//   was not in it, so `apps` holds the likely ones (main/comfy-find.js).
+// `args`: what the install needs besides the port; Desktop's are the ones its app gives (comfyServer.ts coreLaunchArgs).
+function layouts(root, apps = []) {
+  const nested = path.join(root, 'ComfyUI');
+  const list = [
+    { kind: 'beside', python: venvPython(path.join(root, 'venv')), dir: nested, main: path.join(nested, 'main.py'), args: [] },
+    { kind: 'portable', python: path.join(root, 'python_embeded', 'python.exe'), dir: nested, main: path.join(nested, 'main.py'), args: [] },
+    { kind: 'inside', python: venvPython(path.join(root, 'venv')), dir: root, main: path.join(root, 'main.py'), args: [] },
+    { kind: 'inside', python: venvPython(path.join(root, '.venv')), dir: root, main: path.join(root, 'main.py'), args: [] },
+  ];
+  for (const app of apps) {
+    const code = path.join(app, 'resources', 'ComfyUI');
+    list.push({
+      kind: 'desktop', python: venvPython(path.join(root, '.venv')), dir: root, main: path.join(code, 'main.py'),
+      args: ['--base-directory', root, '--user-directory', path.join(root, 'user'), '--input-directory', path.join(root, 'input'),
+        '--output-directory', path.join(root, 'output'), '--front-end-root', path.join(code, 'web_custom_versions', 'desktop_app')],
+    });
+  }
+  return list;
+}
+
+// The install at `root`: the first way whose Python and main.py are both there, or null. `exists` answers for a path.
+function install(root, exists, apps = []) {
+  if (!root) return null;
+  return layouts(root, apps).find((way) => exists(way.python) && exists(way.main)) || null;
 }
 
 // How Bloom starts it: on this computer only, on Bloom's port, and never with a browser (a Windows standalone build opens one
-// unless told not to, comfy/cli_args.py).
-function command(root, port = PORT) {
-  const { python, dir, main } = install(root);
-  return { file: python, args: [main, '--port', String(port), '--listen', HOST, '--disable-auto-launch'], cwd: dir };
+// unless told not to, comfy/cli_args.py). `way` is install()'s.
+function command(way, port = PORT) {
+  return { file: way.python, args: [way.main, ...way.args, '--port', String(port), '--listen', HOST, '--disable-auto-launch'], cwd: way.dir };
 }
 
-// Why ComfyUI cannot be started from `root`, as a sentence for the page, or null when it can. `exists` answers for a path.
-function missing(root, exists) {
+// Why ComfyUI cannot be started from `root`, as a sentence for the page, or null when it can.
+function missing(root, exists, apps = []) {
   if (!root) return 'No ComfyUI folder is set.';
-  const { python, main } = install(root);
-  if (!exists(main)) return 'ComfyUI was not found in ' + root + ': there is no ComfyUI\\main.py.';
-  if (!exists(python)) return 'ComfyUI in ' + root + ' has no Python: there is no venv\\Scripts\\python.exe.';
-  return null;
+  if (install(root, exists, apps)) return null;
+  const mains = [...new Set(layouts(root, apps).map((way) => way.main))];
+  if (mains.some((main) => exists(main))) {
+    return 'ComfyUI in ' + root + ' has no Python: there is no venv\\Scripts\\python.exe beside it, no python_embeded\\python.exe and no .venv.';
+  }
+  return 'ComfyUI was not found in ' + root + ': there is no ComfyUI\\main.py or main.py in it, and it is not the folder of ComfyUI Desktop.';
 }
 
 // One request to ComfyUI on `port`: JSON out and in. A status that is not 2xx rejects with ComfyUI's own message when it gave one.
@@ -107,4 +139,4 @@ async function probe(port, timeout = 2000) {
   }
 }
 
-module.exports = { PORT, HOST, DEFAULT_ROOT, install, command, missing, request, upload, answerError, probe };
+module.exports = { PORT, HOST, DEFAULT_ROOT, layouts, install, command, missing, request, upload, answerError, probe };
