@@ -79,7 +79,8 @@
     sayTake(tick);
     if (countingIn(tick)) return;
     if ($('record-how').value === 'replace') {
-      const passed = (note) => take.old.has(note) && WaveTransport.passed(note.start, take.last, tick);
+      const length = WaveSong.patternTicks(song(), WaveSong.patternOf(song(), take.pattern));
+      const passed = (note) => take.old.has(note) && WaveTransport.passed(note.start, take.last, tick, length);
       const gone = WaveSong.notesOf(song(), take.pattern, take.track).filter(passed).length;
       if (gone) {
         take.removed += gone;

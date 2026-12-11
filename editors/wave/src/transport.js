@@ -88,9 +88,13 @@
     return (added ? 'Recorded ' + some(added) + ' and removed ' + some(removed) : 'Removed ' + some(removed) + ' and recorded none') + '. Undo takes it back (Ctrl+Z)';
   }
 
-  // Whether a start was passed as what is heard went from one tick to another, round the loop or not. Used to
-  // record over what was there.
-  const passed = (start, from, to) => (to >= from ? start >= from && start < to : start >= from || start < to);
+  // Whether a start was passed as what is heard went from one tick to another, round the loop of `length` or not. Used
+  // to record over what was there. Back by less than half the loop is not a round but the engine's reports disagreeing
+  // (by a fraction of a tick, several at once after the page has stood still), and passes nothing.
+  function passed(start, from, to, length) {
+    if (to >= from) return start >= from && start < to;
+    return from - to > length / 2 && (start >= from || start < to);
+  }
 
   const api = { samplesPerTick, tickAt, heardTick, heardFrame, placeOf, startOf, planOf, isRecorded, recorded, takenText, passed };
   root.WaveTransport = api;

@@ -84,7 +84,12 @@ test('what a recording did, also when it only removed notes', () => {
 });
 
 test('what was passed since the last time, also round the end', () => {
-  assert.deepEqual([99, 100, 199, 200].map((t) => T.passed(t, 100, 200)), [false, true, true, false]);
-  assert.deepEqual([3700, 3800, 0, 50, 100].map((t) => T.passed(t, 3800, 100)), [false, true, true, true, false]);
-  assert.equal(T.passed(100, 100, 100), false, 'nothing is passed while it stands still');
+  assert.deepEqual([99, 100, 199, 200].map((t) => T.passed(t, 100, 200, 3840)), [false, true, true, false]);
+  assert.deepEqual([3700, 3800, 0, 50, 100].map((t) => T.passed(t, 3800, 100, 3840)), [false, true, true, true, false]);
+  assert.equal(T.passed(100, 100, 100, 3840), false, 'nothing is passed while it stands still');
+  // The engine's reports can disagree by a fraction of a tick, and after the page has stood still several come at once: what
+  // is heard can go back a little. That is not a round (Replace took every note in the pattern, 2026-12-11).
+  assert.deepEqual([0, 1428, 2880, 6720].map((t) => T.passed(t, 1428.4, 1428.1, 7680)), [false, false, false, false]);
+  assert.deepEqual([0, 2880, 6720].map((t) => T.passed(t, 1428, 1000, 7680)), [false, false, false], 'nor a step back of a few hundred');
+  assert.deepEqual([7000, 0, 500].map((t) => T.passed(t, 6000, 600, 7680)), [true, true, true], 'more than half the way back is round the end');
 });
