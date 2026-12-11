@@ -165,14 +165,16 @@ test('Settings', async (t) => {
     assert.equal(await page.getAttribute('#gen-cn-model', 'aria-invalid'), 'true');
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.getElementById('kajiba-settings').open);
-    assert.equal(await page.getAttribute('#gen-cn-model', 'aria-invalid'), null, 'no mark left once the box is closed');
+    // The box's close event comes a task after it is shut (GitHub's machine read the list before it, 2026-12-11).
+    await page.waitForFunction(() => !document.getElementById('gen-cn-model').hasAttribute('aria-invalid'));
+    assert.equal(await page.textContent('#kajiba-settings .kajiba-dialog-status'), '', 'no mark left once the box is closed');
     // ... and with the window closed, the Detailer's (its mark, as for any of its boxes).
     await page.evaluate(() => window.BloomDetailer.mark('model', undefined, 'There is no SAM 3 model'));
     await page.waitForFunction(() => document.getElementById('kajiba-settings').open && document.activeElement.id === 'gen-ad-model');
     assert.equal((await box()).status, 'There is no SAM 3 model');
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.getElementById('kajiba-settings').open);
-    assert.equal(await page.getAttribute('#gen-ad-model', 'aria-invalid'), null, 'no red line left on a list in a closed window');
+    await page.waitForFunction(() => !document.getElementById('gen-ad-model').hasAttribute('aria-invalid')); // no red line left on a list in a closed window
 
     // Export as and Quality are kept, as the help says (H2).
     await page.goto('kajiba://app/editors/bloom/index.html');
