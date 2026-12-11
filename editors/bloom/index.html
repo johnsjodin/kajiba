@@ -708,6 +708,18 @@
         <textarea id="gen-negative" rows="2" spellcheck="false" title="What not to make. At CFG 1 it does nothing, and is greyed"></textarea>
         <div id="gen-negative-split" class="gen-split" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="Negative height" aria-controls="gen-negative" title="Drag, or press Up and Down, to make the negative taller or lower; the LoRAs below follow"></div>
       </div>
+      <!-- References (etapp 5a, src/references.js): a row under the negative, shown when the workflow takes them or some are here.
+           The mockup had a group in the left panel; Create with every group open had no room for even its heading. -->
+      <div class="gen-text" id="gen-refs" hidden>
+        <div class="gen-text-head">
+          <span class="gen-refs-name ic-text ic-images" title="Pictures the workflow takes in with the prompt, which names them image 1, image 2 and on: a face to keep, a thing to put in, a picture to change. A klein workflow takes up to 4">References</span>
+          <span id="gen-refs-what" class="group-what" aria-live="polite"></span>
+        </div>
+        <div class="gen-refs" id="gen-refs-list" role="list" aria-label="References">
+          <button id="gen-ref-add" class="gen-ref gen-ref-add ic-only ic-plus" title="Add a picture from a file. A picture pasted with Ctrl+V, or a file or result dropped here, is added too">Add reference</button>
+          <button id="gen-ref-edit" class="gen-ref gen-ref-add ic-only ic-image" title="Add the picture in Edit, as it shows there (its visible layers)">From Edit</button>
+        </div>
+      </div>
     </div>
     <!-- Generate right under the negative (John, 2026-12-09), where the eye is after writing the prompt -->
     <div class="gen-go">
@@ -872,6 +884,8 @@
 <script src="src/gen-form.js"></script>
 <script src="src/gen-menus.js"></script>
 <script src="src/generate.js"></script>
+<script src="src/ref-form.js"></script>
+<script src="src/references.js"></script>
 <script src="src/detail-form.js"></script>
 <script src="src/detailer.js"></script>
 <script src="src/refine-form.js"></script>

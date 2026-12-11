@@ -89,6 +89,7 @@
     else window.ImageEditor.showStatus();
     renderStage();
     renderSize();
+    if (gen && window.BloomReferences) window.BloomReferences.render(); // From Edit follows Edit's picture
   }
   $('mode-edit').addEventListener('click', () => setMode('edit'));
   $('mode-gen').addEventListener('click', () => setMode('generate'));
@@ -1352,6 +1353,9 @@
       return say(detail.error, true);
     }
     if (detail) request.hold = true;
+    // The references, image 1 and on (src/references.js); the Detailer's parts are made without them.
+    const refs = window.BloomReferences ? window.BloomReferences.sent() : [];
+    if (refs.length) request.references = refs;
     const mine = (job = {
       id: null, runs: request.count, started: Date.now(), seen: null,
       detail: detail && detail.passes, base: detail && Form.request(readForm(), current, { hires: false }).request, held: [], detailing: false, ended: null,
@@ -1499,7 +1503,14 @@
     for (const r of results) {
       const b = document.createElement('button');
       b.className = 'gen-thumb';
-      b.title = 'Seed ' + r.seed + '. Click to show it';
+      b.title = 'Seed ' + r.seed + '. Click to show it; drag it to References to use it as one';
+      // Dragged onto References it is a reference (src/references.js).
+      b.draggable = true;
+      b.addEventListener('dragstart', (ev) => {
+        ev.dataTransfer.setData('application/x-bloom-result', r.picture);
+        ev.dataTransfer.setData('text/plain', r.file ? r.file.split(/[\\/]/).pop() : 'Seed ' + r.seed);
+        ev.dataTransfer.effectAllowed = 'copy';
+      });
       if (r === shown) b.setAttribute('aria-current', 'true');
       const img = document.createElement('img');
       img.alt = 'Seed ' + r.seed;
@@ -1565,6 +1576,7 @@
     ready,
     // What ComfyUI offers for Create's workflow (its last answer), or null before it is ready (the Detailer's lists).
     lists: () => lists,
+    say,
     showTab,
     workflow: () => current,
     workflows: () => workflows,

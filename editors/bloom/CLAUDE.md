@@ -67,6 +67,12 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   när rutan är ikryssad och `Form.hiresFits` (där Refine kan göras och workflowen har en storlek); huvudprocessen gör grafen
   (`Derive.hires`). Refine ber utan (`{ hires: false }`) och läser inga Hires-rutor. Förvalen är Forges och familjens
   (`HIRES_FAMILY`); infotexten har Forges Hires-nycklar, och PNG Info läser tillbaka dem.
+  **References** (etapp 5a): bilder en redigerande modell tar med prompten, "image 1" och framåt. `src/ref-form.js` (rena regler)
+  och `src/references.js` (raden under Negative; mockupens grupp i vänsterpanelen fick inte plats, Create med alla grupper öppna hade
+  7 px kvar). Huvudprocessen säger hur många en workflow tar (`lists.references`, `Derive.takesReferences`: familjen klein, 4) och
+  lägger Comfys kedja ur klein-mallarna i grafen (`Derive.references`, före Hires fix). Generate skickar dem (`request.references`),
+  Detailerns delar görs utan. Bilderna hålls i sidan, högst 2 MP, tills de tas ut. `tests/generate.e2e.test.js` med en klein-attrapp
+  (Kreas graf, familjen klein) i användarens workflows.
   **Background > With a model** (etapp 4a, Forges bakgrundsborttagning): `src/bg-model.js` skickar det aktiva lagret som det är vid
   senaste steget (`ImageEditor.cutout.layer`) genom ComfyUI:s modell i `background_removal` (`kind: 'background'`, grafen
   `Derive.background`, händelsesorten `mask`, som bara den hör). Masken visas som en visad ändring av sorten `cutout` (`SHOWN`,
@@ -109,7 +115,7 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   `KajibaPrints`) före `../../shared/project-ui.js`, `values.js` före `layers.js` och `batch.js` (de
   tar `Values` när de laddas), `filters.js` och `matte.js` före `work.js`, `project.js` efter
   `batch.js`, `keys.js` före `app.js`; efter `app.js` `engine.js`, `prompt.js`, `png-info.js`, `gen-form.js`, `gen-menus.js`, `generate.js`,
-  `detail-form.js`, `detailer.js`, `refine-form.js`, `spot-form.js`, `spots.js`, `refine.js`, `upscale.js`, `bg-model.js` (bara i sidan). Färgerna kommer ur `shared/theme.css`, hjälpsidans stil ur
+  `ref-form.js`, `references.js`, `detail-form.js`, `detailer.js`, `refine-form.js`, `spot-form.js`, `spots.js`, `refine.js`, `upscale.js`, `bg-model.js` (bara i sidan). Färgerna kommer ur `shared/theme.css`, hjälpsidans stil ur
   `shared/help.css`.
 
 ## Hur det hänger ihop

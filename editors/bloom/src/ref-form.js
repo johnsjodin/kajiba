@@ -32,13 +32,20 @@
     return 'The prompt names them image 1' + (count > 1 ? ' to image ' + count : '') + '.';
   }
 
+  // The group's heading: how many go, or that the workflow takes none; nothing while there are none.
+  function what(takes, count) {
+    if (!count) return takes ? '' : 'none taken';
+    if (!takes) return count + ', not sent';
+    return count > takes ? takes + ' of ' + count : String(count);
+  }
+
   // The pictures that go with a run: none for a workflow that takes none, else the first `takes`.
   const sent = (refs, takes) => (takes ? refs.slice(0, takes).map((r) => r.url) : []);
 
   // Whether one more can be added.
   const room = (refs, takes) => refs.length < (takes || 0);
 
-  const api = { MOST_PIXELS, fit, shortName, note, sent, room };
+  const api = { MOST_PIXELS, fit, shortName, note, what, sent, room };
   root.BloomRefForm = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

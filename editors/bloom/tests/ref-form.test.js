@@ -32,6 +32,14 @@ test('the note says why none go, how the prompt names them, and that only the fi
   assert.equal(F.note('Klein', 2, 3), 'Klein takes 2: the first 2 go.');
 });
 
+test('the heading says how many go, or that the workflow takes none', () => {
+  assert.equal(F.what(4, 0), '');
+  assert.equal(F.what(0, 0), 'none taken');
+  assert.equal(F.what(4, 3), '3');
+  assert.equal(F.what(0, 3), '3, not sent');
+  assert.equal(F.what(2, 3), '2 of 3');
+});
+
 test('the pictures sent: none for a workflow that takes none, else the first it takes; room for one more', () => {
   const refs = [{ url: 'a' }, { url: 'b' }, { url: 'c' }];
   assert.deepEqual(F.sent(refs, 0), []);

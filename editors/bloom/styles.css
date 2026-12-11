@@ -306,6 +306,18 @@ body[data-mode="generate"] #view, body[data-mode="generate"] #drop-hint, body[da
 #gen-settings [hidden], #gen-panel [hidden] { display: none; }
 #gen-settings .row button.ic-only { width: 32px; flex: none; padding: 0; }
 /* Steps and CFG: the name, a slider, the box (John, 2026-12-09: "Steps och CFG ... borde ha sliders"). */
+/* References (src/references.js), a row under Negative: up to four pictures and the two add buttons, each 40 px, its number under it
+   and Take out on its corner. A picture a workflow does not take is dimmed. */
+#gen-refs .gen-refs-name { color: var(--muted); font-size: 12px; padding-top: 4px; }
+#gen-refs .group-what { margin-left: auto; padding-top: 4px; }
+#gen-refs-list { display: flex; gap: 6px; align-items: flex-start; }
+#gen-refs-list .gen-ref-item { position: relative; margin: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+#gen-refs-list .gen-ref { width: 40px; height: 40px; padding: 0; flex: none; background: var(--stage); }
+#gen-refs-list .gen-ref img { width: 100%; height: 100%; object-fit: cover; display: block; }
+#gen-refs-list .gen-ref-item figcaption { font-size: 12px; line-height: 14px; color: var(--muted); }
+#gen-refs-list .gen-ref-item.off .gen-ref img { opacity: 0.35; }
+#gen-refs-list .gen-ref-out { position: absolute; top: -4px; right: -4px; width: 18px; height: 18px; min-height: 0; padding: 0; border-radius: 50%; }
+#gen-refs.dragover { outline: 2px dashed var(--accent); outline-offset: 2px; }
 #gen-settings .gen-slide { gap: 10px; }
 #gen-settings .gen-slide .gen-slide-name { flex: none; width: 40px; }
 #gen-settings .gen-slide > input[inputmode="decimal"] { flex: none; width: 64px; }

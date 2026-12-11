@@ -1358,3 +1358,95 @@ test('Cancel while the Detailer works saves the picture as it came, without the 
   assert.equal(await page.getAttribute('#gen-tab-detail', 'aria-selected'), 'true');
   assert.deepEqual(errors, []);
 });
+
+// References (etapp 5a): a picture pasted, dropped and From Edit; sent as image 1 and on with a klein workflow, none with another.
+test('References: pasted, dropped and From Edit go with a klein workflow as image 1 and on; Take out; a workflow that takes none sends none', { skip }, async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-gen-refs-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const log = path.join(root, 'asked.log');
+  const { page, errors, userData } = await open(t, '--log ' + log);
+  assert.equal(await page.isVisible('#gen-refs'), false, 'Krea 2 takes none, and there are none: no row');
+  // A klein workflow the stand-in can run: Krea 2's graph, of the family klein (KSampler's positive and negative take them).
+  const krea = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'main', 'workflows', 'krea2-turbo-t2i.json'), 'utf8'));
+  fs.mkdirSync(path.join(userData, 'workflows'), { recursive: true });
+  fs.writeFileSync(path.join(userData, 'workflows', 'klein-standin.json'), JSON.stringify({ ...krea, name: 'Klein stand-in: edit', family: 'klein' }));
+  await page.reload();
+  await page.waitForFunction(() => [...document.getElementById('gen-workflow').options].some((o) => o.value === 'Klein stand-in: edit'));
+  await page.selectOption('#gen-workflow', 'Klein stand-in: edit');
+  await page.waitForFunction(() => window.BloomGenerate.lists() && window.BloomGenerate.lists().references === 4);
+  assert.equal(await page.isVisible('#gen-refs'), true, 'the row shows for a workflow that takes references');
+  const state = () => page.evaluate(() => ({
+    captions: [...document.querySelectorAll('#gen-refs-list figcaption')].map((c) => c.textContent),
+    off: [...document.querySelectorAll('#gen-refs-list .gen-ref-item')].map((f) => f.classList.contains('off')),
+    note: document.getElementById('gen-refs-what').title, what: document.getElementById('gen-refs-what').textContent,
+    add: document.getElementById('gen-ref-add').disabled, edit: document.getElementById('gen-ref-edit').disabled,
+  }));
+  assert.deepEqual(await state(), { captions: [], off: [], note: 'Add up to 4 pictures; the prompt names them image 1, image 2 and on.', what: '', add: false, edit: true });
+  // A picture made in the page, of a size and colour, as a File.
+  const make = (w, h, colour, name) => `(() => { const c = document.createElement('canvas'); c.width = ${w}; c.height = ${h}; const g = c.getContext('2d');
+    g.fillStyle = '${colour}'; g.fillRect(0, 0, ${w}, ${h}); return new Promise((r) => c.toBlob((b) => r(new File([b], '${name}', { type: 'image/png' })))); })()`;
+  // Pasted with Ctrl+V in Create: image 1. A large one is sent at most two megapixels, in its shape.
+  await page.evaluate(async (src) => {
+    const dt = new DataTransfer();
+    dt.items.add(await eval(src));
+    window.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true }));
+  }, make(3000, 1500, '#c00', 'red.png'));
+  await page.waitForFunction(() => window.BloomReferences.count() === 1);
+  // Dropped on the group: image 2; text dropped elsewhere in Create is not one.
+  await page.evaluate(async (src) => {
+    const dt = new DataTransfer();
+    dt.items.add(await eval(src));
+    document.getElementById('gen-refs').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+  }, make(64, 48, '#0c0', 'green.png'));
+  await page.waitForFunction(() => window.BloomReferences.count() === 2);
+  // From Edit: the picture open there, as it shows.
+  await page.click('#mode-edit');
+  await page.evaluate(async () => {
+    const c = document.createElement('canvas');
+    c.width = 80; c.height = 60;
+    c.getContext('2d').fillRect(0, 0, 80, 60);
+    await window.ImageEditor.openUrl(c.toDataURL('image/png'), 'portrait.png');
+  });
+  await page.click('#mode-gen');
+  assert.equal((await state()).edit, false, 'From Edit with a picture in Edit');
+  await page.click('#gen-ref-edit');
+  await page.waitForFunction(() => window.BloomReferences.count() === 3);
+  assert.deepEqual(await state(), { captions: ['1', '2', '3'], off: [false, false, false], note: 'The prompt names them image 1 to image 3.', what: '3', add: false, edit: false });
+  assert.deepEqual(await page.$$eval('#gen-refs-list .gen-ref-item .gen-ref', (bs) => bs.map((b) => b.title.split('. ')[0])),
+    ['image 1: red.png, 2048 × 1024', 'image 2: green.png, 64 × 48', 'image 3: portrait, 80 × 60']);
+
+  await page.fill('#gen-prompt', 'image 1 on image 2');
+  await page.click('#gen-run');
+  await page.waitForFunction(() => document.querySelectorAll('.gen-thumb').length === 1 && document.getElementById('gen-run').textContent === 'Generate', null, { timeout: 20000 });
+  let asked = fs.readFileSync(log, 'utf8');
+  assert.deepEqual([...asked.matchAll(/UPLOAD \S+_ref(\d)\.png temp (\d+x\d+)/g)].map((m) => m[1] + ' ' + m[2]), ['1 2048x1024', '2 64x48', '3 80x60']);
+  let graph = JSON.parse(asked.split('\n').filter((l) => l.startsWith('GRAPH ')).pop().slice(6).split(' EXTRA ')[0]);
+  assert.deepEqual(Object.values(graph).find((n) => n.class_type === 'KSampler').inputs.positive, ['kajiba_ref3_positive', 0]);
+
+  // Take out image 2: the one after it moves up, and the focus goes to it.
+  await page.click('#gen-refs-list .gen-ref-item:nth-of-type(2) .gen-ref-out');
+  assert.deepEqual((await state()).captions, ['1', '2']);
+  assert.equal(await page.evaluate(() => document.activeElement.title.split(':')[0]), 'image 2');
+  assert.match(await page.evaluate(() => document.activeElement.title), /^image 2: portrait, /);
+  // A result dragged onto the group is one.
+  await page.evaluate(() => {
+    const dt = new DataTransfer();
+    dt.setData('application/x-bloom-result', document.querySelector('.gen-thumb img').src);
+    dt.setData('text/plain', 'made.png');
+    document.getElementById('gen-refs').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+  });
+  await page.waitForFunction(() => window.BloomReferences.count() === 3);
+  assert.equal(await page.getAttribute('.gen-thumb', 'draggable'), 'true');
+
+  // Krea 2 takes none: they stay in sight, dimmed and not sent, and the heading says so.
+  await page.selectOption('#gen-workflow', 'Krea 2 Turbo: text to image');
+  await page.waitForFunction(() => window.BloomGenerate.lists() && window.BloomGenerate.lists().references === 0 && document.getElementById('gen-refs-what').textContent !== '3');
+  assert.deepEqual(await state(), { captions: ['1', '2', '3'], off: [true, true, true], note: 'Krea 2 Turbo: text to image takes no images. Pick a klein workflow to use them.', what: '3, not sent', add: true, edit: true });
+  assert.equal(await page.isVisible('#gen-refs'), true);
+  await page.click('#gen-run');
+  await page.waitForFunction(() => document.querySelectorAll('.gen-thumb').length === 2 && document.getElementById('gen-run').textContent === 'Generate', null, { timeout: 20000 });
+  asked = fs.readFileSync(log, 'utf8');
+  graph = JSON.parse(asked.split('\n').filter((l) => l.startsWith('GRAPH ')).pop().slice(6).split(' EXTRA ')[0]);
+  assert.equal(Object.keys(graph).some((k) => k.startsWith('kajiba_ref')), false, 'none sent');
+  assert.deepEqual(errors, []);
+});

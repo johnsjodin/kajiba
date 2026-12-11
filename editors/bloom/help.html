@@ -667,6 +667,14 @@
   <dt data-for="gen-seed-reuse">Seed of the picture</dt>
   <dd>Sets the seed to the one of the picture shown, to make it again with a change in the prompt or the settings. Greyed out until a picture is made.</dd>
 
+  <dt data-for="gen-ref-add">Add reference</dt>
+  <dd>The row References, under Negative, has the pictures the workflow takes in with the prompt, for a model that edits: a face to keep, a thing to put in, a picture to change. The prompt names them <i>image 1</i>, <i>image 2</i> and on, in the order they stand. A klein workflow takes up to 4, and the row shows for it; with a workflow that takes none the row shows only while there are pictures in it, dimmed and not sent, and its name is followed by <i>not sent</i>. Each is sent at most 2 megapixels (ComfyUI makes it 1), and kept until you take it out or close Kajiba. After the row's name stands how many go, and its hover text says how the prompt names them. The size of the picture made is still Width and Height: give it the size of image 1 with Size of the picture in Edit when image 1 is Edit's picture.
+    <p class="example"><b>Example:</b> open a portrait in Edit, go to Create, pick <i>Flux.2 Klein: text to image</i>, and click From Edit under Negative: the picture shows as 1. Write <i>the woman in image 1 in a red coat, in the snow</i> in Prompt and Generate: the picture is the same woman, in a red coat.</p>
+    <p>Add reference adds pictures from files, as the next images. A picture pasted with <kbd>Ctrl</kbd>+<kbd>V</kbd> in Create is added too, and so is a file dropped on the row, or a result dragged there from the row under the picture. Click a picture to put another file in its place; the cross on its corner takes it out, and the ones after it move up. Greyed out when the workflow takes no more.</dd>
+
+  <dt data-for="gen-ref-edit">From Edit</dt>
+  <dd>Adds the picture open in Edit, as it shows there: its visible layers, without a Mask layer. Greyed out when Edit has no picture.</dd>
+
   <dt data-for="gen-tab-hires gen-tab-detail">Hires fix, Detailer</dt>
   <dd>The group Hires fix, Detailer has a tab for each: what is done to each picture after it is made, before it is saved. Each tab has its own tick, which turns it on, so that you see on both whether they are on; clicking a tab's name shows its boxes, and ticking it shows them too. Both run when both are ticked (Hires fix first). The group's heading ends with what each does while it is On, seen also when the group is closed, so that you can tell from it which is on. The tab shown is kept for the next time. For a workflow Hires fix can not go in, its tab is gone and the Detailer's shows.</dd>
 
