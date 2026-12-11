@@ -1341,7 +1341,20 @@
       for (const side of ['left', 'top', 'right', 'bottom']) $('add-' + side).value = 0;
       renderControls();
       setStatus('Canvas extended to ' + plan.width + ' × ' + plan.height + (fill ? ', filled with ' + fill : ''));
+      if ($('add-fill').value === 'outpaint') outpaint(old, plan);
     }
+  }
+
+  // Outpainting (etapp 5d): the new canvas selected, OUTPAINT.overlap pixels into the picture with a soft edge of OUTPAINT.feather
+  // (Forge's outpainting mk2 blurs its mask by 8; more joins a photo better), and Refine and inpaint made ready to make it.
+  const OUTPAINT = { overlap: 32, feather: 16 };
+  function outpaint(old, plan) {
+    const rings = Geom.outpaintRings(old, plan, OUTPAINT.overlap);
+    if (!rings) return;
+    $('sel-feather').value = String(OUTPAINT.feather);
+    setSelection(null, rings);
+    if (window.BloomRefine) window.BloomRefine.outpaint();
+    setStatus('Canvas extended to ' + plan.width + ' × ' + plan.height + ', the new part selected: write what is there in Refine and inpaint, and Inpaint');
   }
 
   // ---------- selection ----------

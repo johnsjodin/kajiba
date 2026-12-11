@@ -95,10 +95,11 @@
           <label title="Pixels of new canvas to the right of the image.">Right <input id="add-right" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" step="1" value="0"></label>
           <label title="Pixels of new canvas below the image.">Bottom <input id="add-bottom" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" step="1" value="0"></label>
         </div>
-        <label class="wide" title="What the added canvas holds: nothing, or the brush colour painted on the bottom layer.">Fill the new area with
+        <label class="wide" title="What the added canvas holds: nothing, the brush colour painted on the bottom layer, or nothing and selected for Inpaint in Refine and inpaint, which makes it (outpainting).">Fill the new area with
           <select id="add-fill">
             <option value="transparent" selected>Nothing (transparent)</option>
             <option value="color">The brush colour, on the bottom layer</option>
+            <option value="outpaint">Nothing, selected for Inpaint</option>
           </select>
         </label>
         <p id="add-info" class="note">No change.</p>

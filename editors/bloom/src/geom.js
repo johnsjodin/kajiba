@@ -54,6 +54,19 @@
     return out.width > maxSide || out.height > maxSide ? null : out;
   }
 
+  // Outpainting (etapp 5d): the canvas `expand` added, as a selection's rings: the whole new canvas with a hole where the picture
+  // was, the hole `overlap` pixels smaller on each side that grew, so that what Inpaint makes there goes a little into the picture and
+  // joins it. The whole canvas when the picture is smaller than the overlap; null when nothing grew.
+  function outpaintRings(old, plan, overlap) {
+    const grew = { left: plan.dx > 0, top: plan.dy > 0, right: plan.width - plan.dx - old.width > 0, bottom: plan.height - plan.dy - old.height > 0 };
+    if (!grew.left && !grew.top && !grew.right && !grew.bottom) return null;
+    const box = (x0, y0, x1, y1) => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
+    const x0 = plan.dx + (grew.left ? overlap : 0), y0 = plan.dy + (grew.top ? overlap : 0);
+    const x1 = plan.dx + old.width - (grew.right ? overlap : 0), y1 = plan.dy + old.height - (grew.bottom ? overlap : 0);
+    const whole = box(0, 0, plan.width, plan.height);
+    return x1 > x0 && y1 > y0 ? [whole, box(x0, y0, x1, y1)] : [whole];
+  }
+
   function clampZoom(zoom) {
     return clamp(Number(zoom) || 1, MIN_ZOOM, MAX_ZOOM);
   }
@@ -130,7 +143,7 @@
     return { part, box: grown };
   }
 
-  const api = { MIN_ZOOM, MAX_ZOOM, clampInt, rectFromPoints, clampRect, fitSize, expand, clampZoom, fitView, zoomAt, zoomTo, toImage, stamps, dabBox };
+  const api = { MIN_ZOOM, MAX_ZOOM, clampInt, rectFromPoints, clampRect, fitSize, expand, outpaintRings, clampZoom, fitView, zoomAt, zoomTo, toImage, stamps, dabBox };
   root.Geom = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

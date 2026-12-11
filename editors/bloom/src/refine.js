@@ -522,6 +522,18 @@
   window.BloomRefine = {
     // Drawn again when Upscale starts or ends (src/upscale.js), which waits for nothing of Edit's.
     render,
+    // Canvas > Nothing, selected for Inpaint (src/app.js, etapp 5d): the new canvas is made anew from the colours around it, with the
+    // whole picture made so that the model sees what it joins, and Strength 1. The group opens with the focus in its prompt.
+    outpaint() {
+      $('ref-start').value = 'fill';
+      $('ref-area').value = 'whole';
+      $('ref-strength').value = '1';
+      for (const id of ['ref-start', 'ref-area']) $(id).dispatchEvent(new Event('change'));
+      $('ref-strength').dispatchEvent(new Event('input'));
+      $('grp-refine').open = true;
+      render();
+      $('ref-prompt').focus();
+    },
     takePrompt(text) {
       if (typeof text === 'string') $('ref-prompt').value = text;
     },

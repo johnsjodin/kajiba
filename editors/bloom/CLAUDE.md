@@ -78,6 +78,9 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   (fliken; bilden i sidan som referenserna, `BloomReferences.toPng`). Förbehandlarna är kärnans: None och Canny; djup kräver Depth
   Anything 3 (`geometry_estimation`), som John inte har. Huvudprocessen lägger `Derive.control` före Hires fix; en egen Hires-prompt får
   en kopia av ControlNet-noden. Bara Create (runnern nekar annat), inte Detailerns delar. Infotexten har Forges `ControlNet 0`.
+  **Outpainting** (etapp 5d): Canvas-menyns val "Nothing, selected for Inpaint" gör duken större, markerar den nya delen
+  (`Geom.outpaintRings`: 32 px in i bilden på sidorna som växte, mjuk kant 16) och ställer Refine på Fill, Whole image och Strength 1
+  (`BloomRefine.outpaint`). `R.startFrom` gör det maskade ogenomskinligt, och en genomskinlig pixel ger ingen färg till Fill.
   **Background > With a model** (etapp 4a, Forges bakgrundsborttagning): `src/bg-model.js` skickar det aktiva lagret som det är vid
   senaste steget (`ImageEditor.cutout.layer`) genom ComfyUI:s modell i `background_removal` (`kind: 'background'`, grafen
   `Derive.background`, händelsesorten `mask`, som bara den hör). Masken visas som en visad ändring av sorten `cutout` (`SHOWN`,

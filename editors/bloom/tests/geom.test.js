@@ -41,6 +41,17 @@ test('expand grows the canvas and says where the picture lands', () => {
   assert.equal(Geom.expand(100, 80, { bottom: Infinity }, 8192), null);
 });
 
+test('outpainting selects the new canvas, and the overlap into the picture only on the sides that grew', () => {
+  const pts = (ring) => ring.map((p) => p.x + ',' + p.y).join(' ');
+  const plan = Geom.expand(100, 80, { right: 50, bottom: 20 }, 8192);
+  const rings = Geom.outpaintRings({ width: 100, height: 80 }, plan, 16);
+  assert.deepEqual(rings.map(pts), ['0,0 150,0 150,100 0,100', '0,0 84,0 84,64 0,64']);
+  const all = Geom.outpaintRings({ width: 100, height: 80 }, Geom.expand(100, 80, { left: 10, top: 10, right: 10, bottom: 10 }, 8192), 16);
+  assert.equal(pts(all[1]), '26,26 94,26 94,74 26,74');
+  assert.equal(Geom.outpaintRings({ width: 20, height: 20 }, Geom.expand(20, 20, { left: 5, right: 5 }, 8192), 16).length, 1, 'smaller than the overlap: all of it');
+  assert.equal(Geom.outpaintRings({ width: 100, height: 80 }, Geom.expand(100, 80, {}, 8192), 16), null);
+});
+
 test('fitView centres the image and never enlarges it', () => {
   assert.deepEqual(Geom.fitView(1000, 500, 500, 500, 0), { zoom: 0.5, x: 0, y: 125 });
   assert.deepEqual(Geom.fitView(100, 100, 500, 300, 0), { zoom: 1, x: 200, y: 100 });

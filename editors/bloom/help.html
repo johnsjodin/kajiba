@@ -164,7 +164,8 @@
     <p class="example"><b>Example:</b> a 1024 × 1024 portrait where the top of the hair is cut off: Top 256 gives <i>New size: 1024 × 1280.</i></p></dd>
 
   <dt data-for="add-fill">Fill the new area with</dt>
-  <dd>What the added room holds. <i>Nothing (transparent)</i> leaves it see-through on every layer. <i>The brush colour, on the bottom layer</i> paints the added room, and only that, on the bottom layer in the colour the brush has; the other layers stay see-through there.
+  <dd>What the added room holds. <i>Nothing (transparent)</i> leaves it see-through on every layer. <i>The brush colour, on the bottom layer</i> paints the added room, and only that, on the bottom layer in the colour the brush has; the other layers stay see-through there. <i>Nothing, selected for Inpaint</i> is outpainting: the added room is left see-through and selected, 32 pixels into the picture on each side that grew so that the new part joins it, with a Soft edge of 16; Refine and inpaint opens with Start from on Fill, Area on Whole image and Strength 1, and the focus in its Prompt. Write what the whole picture should be, and Inpaint makes the new part from the colours around it.
+    <p class="example"><b>Example:</b> a portrait of 768 × 1024 against a grey wall. Type 384 in Right, choose <i>Nothing, selected for Inpaint</i> and Extend canvas: the canvas is 1152 × 1024 and the new part selected. Write <i>A young woman in a green sweater stands against a plain grey wall, photograph</i> and Inpaint: the sweater and the wall go on to the right. Apply makes it a layer.</p>
     <p class="example"><b>Example:</b> the picture has a plain grey wall behind her. Pick the grey with the Pipette, choose the brush colour here, and the new room continues the wall.</p></dd>
 
   <dt data-for="btn-extend">Extend canvas</dt>
