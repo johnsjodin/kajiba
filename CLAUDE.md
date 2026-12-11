@@ -171,6 +171,8 @@ har bara det som är dess eget.
   i Cut, `crossing`/`projectUndone`/`projectRedone` i Bloom, hela arbetet i Wave); annars sparar Ctrl+S fel arbete
   i det öppnade projektet. **File > Close project** (näst sist i File, i alla tre) är samma sak åt andra hållet: arbetet står kvar
   utan projekt, och ångra tar tillbaka projektet (Wave: `closeOver`, och `projectFirst` så att ångra går dit före ljudets egna steg).
+  Ett projektnamn i ett ångra-steg gäller bara projektmappen det öppnades ur: byts mappen i Settings glömmer stegen sina projekt
+  (`Session.MOVED`, `forgetProjects`), annars kom den andra mappens projekt med samma namn tillbaka (UX-granskningen 2026-12-11-10, H1).
 - **Varje kontroll har en hovertext** (`title` på kontrollen eller etiketten den står i) **och all
   text pil som markör** (`body { cursor: default }` i `shared/base.css`; fält man skriver i
   behåller textmarkören) (John, 2026-11-17). `~/.claude/skills/uicheck/editors-help-audit.js` hittar
