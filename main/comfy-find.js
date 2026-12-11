@@ -5,6 +5,7 @@
 'use strict';
 const path = require('path');
 const Comfy = require('./comfy.js');
+const Settings = require('./settings.js');
 
 // The ports a ComfyUI started by hand answers on: ComfyUI's own, and ComfyUI Desktop's (its constants.ts). Never Bloom's (8189).
 const PORTS = Object.freeze([8188, 8000]);
@@ -100,7 +101,10 @@ async function look({ env, home, documents, exists, read, stats }) {
     running.push(...fromArgv(answer && answer.system && answer.system.argv));
   }
   const desktop = env.APPDATA ? desktopBase(read(path.join(env.APPDATA, 'ComfyUI', 'extra_models_config.yaml'))) : null;
-  return first(candidates({ running, desktop, home, documents }), exists, desktopApps);
+  // A folder on another computer is not looked in: looking opens a connection to it, and sends who John is (security review
+  // 2026-12-11, first-run 2). The port and the file are anyone's to write; Choose folder takes one, and asks first.
+  const here = (dir) => !!dir && !Settings.onNetwork(dir);
+  return first(candidates({ running: running.filter(here), desktop: here(desktop) ? desktop : null, home, documents }), exists, desktopApps);
 }
 
 module.exports = { PORTS, apps, fromArgv, desktopBase, candidates, first, counted, countSaid, look };

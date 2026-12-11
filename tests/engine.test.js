@@ -24,6 +24,22 @@ const tmp = (t) => {
 
 const has = (...files) => (f) => files.includes(f);
 
+// Security review 2026-12-11 (first-run, 3): the start page asks whatever answers on 8188 and 8000, and one that never stops sending
+// filled Kajiba's memory (the time limit is for a quiet connection).
+test('an answer longer than its limit is cut off and refused, also from a server that keeps sending', { timeout: 10000 }, async (t) => {
+  const http = require('http');
+  const chunk = Buffer.alloc(64 * 1024, 32);
+  const server = http.createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    const more = () => { if (!res.destroyed) res.write(chunk, () => setImmediate(more)); };
+    more();
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const { port } = server.address();
+  await assert.rejects(Comfy.request(port, 'GET', '/system_stats', undefined, 1500, 256 * 1024), /longer than/);
+});
+
 test('the command starts the install\'s own Python on Bloom\'s port, only on this computer, and with no browser', () => {
   const R = 'C:\\AI\\ComfyUI', python = path.join(R, 'venv', 'Scripts', 'python.exe'), main = path.join(R, 'ComfyUI', 'main.py');
   const cmd = Comfy.command(Comfy.install(R, has(python, main)));

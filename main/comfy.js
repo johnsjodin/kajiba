@@ -65,7 +65,9 @@ function missing(root, exists, apps = []) {
 }
 
 // One request to ComfyUI on `port`: JSON out and in. A status that is not 2xx rejects with ComfyUI's own message when it gave one.
-function request(port, method, route, body, timeout = 10000) {
+// `most`: the bytes the answer may have (the start page asks whatever answers on a port, and `timeout` is for a quiet connection,
+// so one that keeps sending was never cut off; security review 2026-12-11, first-run 3).
+function request(port, method, route, body, timeout = 10000, most = Infinity) {
   return new Promise((resolve, reject) => {
     const data = body === undefined ? null : Buffer.from(JSON.stringify(body));
     const req = http.request({
@@ -73,7 +75,12 @@ function request(port, method, route, body, timeout = 10000) {
       headers: data ? { 'Content-Type': 'application/json', 'Content-Length': data.length } : {},
     }, (res) => {
       const parts = [];
-      res.on('data', (chunk) => parts.push(chunk));
+      let bytes = 0;
+      res.on('data', (chunk) => {
+        bytes += chunk.length;
+        if (bytes > most) req.destroy(new Error(route + ' answered with more than ' + most + ' bytes, longer than it may be'));
+        else parts.push(chunk);
+      });
       res.on('end', () => {
         const text = Buffer.concat(parts).toString('utf8');
         let json = null;

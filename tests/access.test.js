@@ -146,7 +146,8 @@ test('the Settings window\'s folders: ComfyUI must be a ComfyUI install and Forg
   }
   for (const key of ['comfyRoot', 'forgeRoot']) assert.equal(Settings.FOLDERS[key].now, undefined, key);
   // A ComfyUI on another computer is asked about first (John, 2026-12-11); this computer's folders and Forge's are not.
-  for (const dir of ['\\\\nas\\ai\\ComfyUI', '//nas/ai/ComfyUI', '\\\\?\\UNC\\nas\\ai\\ComfyUI']) {
+  // \\.\UNC\ too (security review 2026-12-11, first-run 1: a running ComfyUI's argv could give one, and it was not asked about).
+  for (const dir of ['\\\\nas\\ai\\ComfyUI', '//nas/ai/ComfyUI', '\\\\?\\UNC\\nas\\ai\\ComfyUI', '\\\\.\\UNC\\nas\\ai\\ComfyUI', '//./UNC/nas/ai', '\\\\.\\GLOBALROOT\\x']) {
     assert.equal(Settings.onNetwork(dir), true, dir);
     assert.match(Settings.askFirst('comfyRoot', dir), /is on another computer.*Use it\?$/);
   }

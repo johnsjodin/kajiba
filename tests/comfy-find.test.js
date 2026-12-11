@@ -46,6 +46,13 @@ test('look: a running ComfyUI before the places on the disk, Desktop\'s file, an
   const desktop = [path.join('F:\\D', '.venv', 'Scripts', 'python.exe'), path.join(app, 'resources', 'ComfyUI', 'main.py')];
   assert.deepEqual(await Find.look(ways(desktop, {}, 'comfyui_desktop:\n  base_path: F:\\D\n')), { root: 'F:\\D', kind: 'desktop' });
   assert.equal(await Find.look(ways([])), null);
+  // A folder on another computer, from a port or Desktop's file, is never looked in: looking opens a connection to that computer
+  // (security review 2026-12-11, first-run 2). Choose folder still takes one, and asks first.
+  const looked = [];
+  const share = { ...ways([], { 8188: ['\\\\nas\\c\\ComfyUI\\main.py'], 8000: ['\\\\.\\UNC\\nas\\d\\ComfyUI\\main.py'] }, 'comfyui:\n  base_path: //nas/e\n'),
+    exists: (p) => { looked.push(p); return false; } };
+  assert.equal(await Find.look(share), null);
+  assert.deepEqual(looked.filter((p) => /nas/i.test(p)), []);
   const asked = [];
   const own = { ...ways(portable('G:\\T')), env: { KAJIBA_COMFY_LOOK: ['G:\\none', 'G:\\T'].join(path.delimiter) }, stats: async (p) => { asked.push(p); return null; } };
   assert.deepEqual([await Find.look(own), asked], [{ root: 'G:\\T', kind: 'portable' }, []], 'no port is asked in a test');

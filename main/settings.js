@@ -82,9 +82,10 @@ function check(key, dir, { exists, missing }) {
   return null;
 }
 
-// A folder on another computer (\\server\share, also as \\?\UNC\ or with forward slashes); \\?\C:\ and \\.\ are this computer's.
+// A folder on another computer: every path that begins with two slashes (\\server\share, \\?\UNC\, \\.\UNC\, forward slashes),
+// except a drive's own in the long forms, \\?\C:\ and \\.\C:\ (security review 2026-12-11, first-run 1: \\.\UNC\ got past).
 // A drive letter mapped to a share is not seen here.
-const onNetwork = (dir) => /^(\\\\\?\\UNC\\|[\\/]{2}(?![?.][\\/]))/i.test(String(dir));
+const onNetwork = (dir) => /^[\\/]{2}(?![?.][\\/][a-z]:)/i.test(String(dir));
 
 // What Kajiba asks before it keeps `dir` for `key`, or null. ComfyUI's folder is run from at every start, so one on a network
 // share runs what anyone who can write there put in it: asked once, in Kajiba's own box (John, 2026-12-11: "En confirmation-ruta

@@ -340,7 +340,7 @@ function register() {
     const found = await ComfyFind.look({
       env: process.env, home: app.getPath('home'), documents: app.getPath('documents'), exists,
       read: (p) => { try { return fs.readFileSync(p, 'utf8'); } catch { return null; } },
-      stats: (port) => Comfy.request(port, 'GET', '/system_stats', undefined, 1500),
+      stats: (port) => Comfy.request(port, 'GET', '/system_stats', undefined, 1500, 1024 * 1024),
     });
     offered = found && !Settings.askFirst('comfyRoot', found.root) ? found : null;
     return { found: offered };
