@@ -63,6 +63,7 @@
     button.disabled = !job && (Ed.busy() || !!why);
     button.title = job ? 'Stop the model (Escape): the layer stays as it is' : why ? TITLE + '. ' + why : TITLE + (model ? '. Model: ' + Form.stem(model) : '');
     $('mat-model').title = MODEL_TITLE + (model ? ': ' + Form.stem(model) : '');
+    $('mat-model-using').textContent = Form.modelLine(model);
     $('mat-model').disabled = !!job;
   }
   Ed.onChange(render);

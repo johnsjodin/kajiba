@@ -283,19 +283,34 @@ function register() {
     ...f, chosen: settings[key], default: FOLDER_DEFAULTS[key], inUse: startedWith[key],
   }]));
   handle('settings:folders', () => folders());
-  // The user picks the folder in a dialog; Kajiba checks it is what it should be before it keeps it.
+  // The user picks the folder in a dialog; Kajiba checks it is what it should be before it keeps it. A folder to ask about first
+  // (Settings.askFirst) waits here, and only `settings:confirmFolder` keeps it: the page names the setting, never the path.
+  let waiting = null;
   handle('settings:chooseFolder', async (win, key) => {
     if (!Settings.isFolderKey(key)) throw new Error('Kajiba has no folder setting called ' + String(key));
+    waiting = null;
     const result = await dialog.showOpenDialog(win, { title: 'Where ' + Settings.FOLDERS[key].name + ' is', defaultPath: settings[key] || FOLDER_DEFAULTS[key], properties: ['openDirectory'] });
     if (result.canceled || !result.filePaths.length) return { folders: folders() };
     const dir = result.filePaths[0];
     const wrong = Settings.check(key, dir, { exists: (p) => fs.existsSync(p), missing: (d) => Comfy.missing(d, (p) => fs.existsSync(p)) });
     if (wrong) return { error: wrong, folders: folders() };
+    const ask = Settings.askFirst(key, dir);
+    if (ask) {
+      waiting = { key, dir };
+      return { ask, folders: folders() };
+    }
     remember({ [key]: dir });
+    return { folders: folders() };
+  });
+  handle('settings:confirmFolder', (win, key, keep) => {
+    if (!Settings.isFolderKey(key)) throw new Error('Kajiba has no folder setting called ' + String(key));
+    if (keep === true && waiting && waiting.key === key) remember({ [key]: waiting.dir });
+    waiting = null;
     return { folders: folders() };
   });
   handle('settings:defaultFolder', (win, key) => {
     if (!Settings.isFolderKey(key)) throw new Error('Kajiba has no folder setting called ' + String(key));
+    waiting = null;
     remember({ [key]: null });
     return { folders: folders() };
   });

@@ -71,4 +71,16 @@ function check(key, dir, { exists, missing }) {
   return null;
 }
 
-module.exports = { FILE, MAX_RECENT, DEFAULTS, KIND, FOLDERS, load, save, withRecent, withFolder, folderFor, check, isFolderKey };
+// A folder on another computer (\\server\share, also as \\?\UNC\ or with forward slashes); \\?\C:\ and \\.\ are this computer's.
+// A drive letter mapped to a share is not seen here.
+const onNetwork = (dir) => /^(\\\\\?\\UNC\\|[\\/]{2}(?![?.][\\/]))/i.test(String(dir));
+
+// What Kajiba asks before it keeps `dir` for `key`, or null. ComfyUI's folder is run from at every start, so one on a network
+// share runs what anyone who can write there put in it: asked once, in Kajiba's own box (John, 2026-12-11: "En confirmation-ruta
+// hade nog räckt"). Forge's is only read.
+function askFirst(key, dir) {
+  if (key !== 'comfyRoot' || !onNetwork(dir)) return null;
+  return dir + ' is on another computer. Kajiba runs ComfyUI from it each time Bloom starts it, so anyone who can change the files there can change what runs on this computer. Use it?';
+}
+
+module.exports = { FILE, MAX_RECENT, DEFAULTS, KIND, FOLDERS, load, save, withRecent, withFolder, folderFor, check, isFolderKey, onNetwork, askFirst };

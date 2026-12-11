@@ -132,4 +132,12 @@ test('the Settings window\'s folders: ComfyUI must be a ComfyUI install and Forg
     assert.match(Settings.check(key, P('x'), ways), /no folder setting/);
   }
   assert.deepEqual(Object.keys(Settings.FOLDERS), ['comfyRoot', 'forgeRoot']);
+  // A ComfyUI on another computer is asked about first (John, 2026-12-11); this computer's folders and Forge's are not.
+  for (const dir of ['\\\\nas\\ai\\ComfyUI', '//nas/ai/ComfyUI', '\\\\?\\UNC\\nas\\ai\\ComfyUI']) {
+    assert.equal(Settings.onNetwork(dir), true, dir);
+    assert.match(Settings.askFirst('comfyRoot', dir), /is on another computer.*Use it\?$/);
+  }
+  for (const dir of ['C:\\AI\\ComfyUI', '\\\\?\\C:\\AI\\ComfyUI', '\\\\.\\C:\\AI\\ComfyUI']) assert.equal(Settings.onNetwork(dir), false, dir);
+  assert.equal(Settings.askFirst('comfyRoot', 'C:\\AI\\ComfyUI'), null);
+  assert.equal(Settings.askFirst('forgeRoot', '\\\\nas\\ai\\ForgeNeo'), null, 'Forge\'s folder is only read');
 });

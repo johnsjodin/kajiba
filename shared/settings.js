@@ -56,6 +56,19 @@
     try {
       const got = await ask();
       await showGeneral(got.error || '');
+      // A folder the main process asks about first (a ComfyUI on another computer): the question under the rows, Cancel focused.
+      if (got.ask) {
+        const answer = (keep) => pick(key, () => api.settings.confirmFolder(key, keep));
+        const use = el('button', { type: 'button', textContent: 'Use it', title: 'Keep this folder: Kajiba starts ComfyUI from it' });
+        const cancel = el('button', { type: 'button', textContent: 'Cancel', title: 'Keep the folder as it was' });
+        use.addEventListener('click', () => answer(true));
+        cancel.addEventListener('click', () => answer(false));
+        const question = el('p', { textContent: got.ask });
+        question.setAttribute('role', 'alert');
+        general.append(el('div', { className: 'kajiba-settings-ask' }, question, el('div', { className: 'kajiba-dialog-buttons' }, use, cancel)));
+        cancel.focus();
+        return;
+      }
     } catch (err) {
       status.textContent = String(err && err.message);
     }
@@ -181,7 +194,23 @@
     else focusStart();
   }, true);
 
+  // A list in the editor's tab with nothing in it says so, greyed, with the value '' it had (John, 2026-12-11: "None yet"): the
+  // models come once ComfyUI has started. Watched, since each editor fills its lists in its own code and at its own times.
+  function sayEmpty(own) {
+    const mark = (select) => {
+      if (select.options.length) return;
+      const none = el('option', { value: '', textContent: 'None yet', disabled: true, selected: true });
+      select.append(none);
+    };
+    own.querySelectorAll('select').forEach(mark);
+    new MutationObserver((changes) => {
+      for (const c of changes) if (c.target.matches && c.target.matches('select')) mark(c.target);
+    }).observe(own, { childList: true, subtree: true });
+  }
+
   function attach() {
+    const own = doc.getElementById('settings-' + editor);
+    if (own) sayEmpty(own);
     const button = doc.getElementById('btn-settings');
     // After the menu has closed and put the focus back (shared/menubar.js; Wave's own rule), so that the box goes back there too.
     if (button) button.addEventListener('click', () => { setTimeout(open); });

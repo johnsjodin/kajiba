@@ -147,6 +147,10 @@ details.menu[open] > summary {
 .kajiba-settings-row select { flex: 1 1 auto; min-width: 0; height: var(--control-h); text-overflow: ellipsis; }
 .kajiba-settings-row input[type="text"] { width: 5em; } /* a number box, as Export's quality, in its .spin (flex: none) */
 .kajiba-settings-panel .kajiba-dialog-label { margin: 0 0 8px 148px; }
+/* A question before a folder is kept (a ComfyUI on another computer): under the rows, set off by a seam, its buttons at the right. */
+.kajiba-settings-ask { border-top: 1px solid var(--seam); margin-top: 8px; padding-top: 8px; }
+.kajiba-settings-ask p { margin: 0; }
+.kajiba-settings-ask .kajiba-dialog-buttons { margin-top: 8px; }
 
 /* The error log (shared/help-menu.js): wide enough for a traceback, the text as it was written, a tab for each log. */
 .kajiba-error-log { width: min(900px, 90vw); }

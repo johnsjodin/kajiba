@@ -70,10 +70,12 @@ contextBridge.exposeInMainWorld('kajiba', {
     remove: call('presets:remove'),
   },
   // The Settings window's folders (shared/settings.js): ComfyUI's and Forge's, each { name, what, chosen, default, inUse };
-  // chooseFolder opens a folder dialog and keeps the folder when it is right ({ error } when not), defaultFolder goes back.
+  // chooseFolder opens a folder dialog and keeps the folder when it is right ({ error } when not; { ask } for one to confirm first,
+  // which confirmFolder(key, true) keeps), defaultFolder goes back.
   settings: {
     folders: call('settings:folders'),
     chooseFolder: call('settings:chooseFolder'),
+    confirmFolder: call('settings:confirmFolder'),
     defaultFolder: call('settings:defaultFolder'),
   },
   // The error logs (main/log.js): read gives today's entries of a kind (comfyui, cut, bloom, wave) and the folder the days lie in;

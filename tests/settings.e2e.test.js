@@ -70,6 +70,26 @@ test('Settings', async (t) => {
     await page.waitForFunction(() => /\(default\)/.test(document.querySelectorAll('#kajiba-settings .kajiba-settings-row')[1].textContent));
     assert.equal(saved().comfyRoot, null);
 
+    // A ComfyUI on another computer is asked about first, in the box (John, 2026-12-11). This computer's own share stands in for one.
+    const shared = '\\\\localhost\\' + comfy[0] + '$' + comfy.slice(2);
+    assert.equal(fs.existsSync(path.join(shared, 'ComfyUI', 'main.py')), true, 'the share ' + shared + ' is reachable');
+    const ask = () => page.waitForFunction(() => document.querySelector('#kajiba-settings .kajiba-settings-ask'));
+    await choose(shared);
+    await ask();
+    assert.match(await page.textContent('#kajiba-settings .kajiba-settings-ask p'), /is on another computer.*Use it\?$/);
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Cancel', 'the safe answer has the focus');
+    assert.equal(saved().comfyRoot || null, null, 'not kept before the answer');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => !document.querySelector('#kajiba-settings .kajiba-settings-ask'));
+    assert.equal(saved().comfyRoot || null, null, 'Cancel keeps it as it was');
+    await choose(shared);
+    await ask();
+    await page.click('#kajiba-settings .kajiba-settings-ask button:text("Use it")');
+    await page.waitForFunction(() => !document.querySelector('#kajiba-settings .kajiba-settings-ask'));
+    assert.equal(saved().comfyRoot, shared);
+    await page.click('#kajiba-settings button[data-folder="comfyRoot"]:text("Default")');
+    await page.waitForFunction(() => /\(default\)/.test(document.querySelectorAll('#kajiba-settings .kajiba-settings-row')[1].textContent));
+
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.getElementById('kajiba-settings').open);
     assert.equal(await page.evaluate(() => document.activeElement === document.body), true, 'back where it was: nothing, so that Space plays again');
@@ -102,6 +122,12 @@ test('Settings', async (t) => {
     assert.deepEqual(shown.tabs, ['Bloom*', 'General']);
     assert.deepEqual(shown.rows, ['Export as [select] [input] %', 'Upscale model [select]', 'Background model [select]', 'Detailer model [select]', 'ControlNet model [select]']);
     assert.equal(shown.focus, 'settings-tab-0');
+    // Without ComfyUI the model lists are empty, and say so (John, 2026-12-11: "None yet"); the panels say which model runs.
+    assert.deepEqual(await page.evaluate(() => ['upscale-model', 'mat-model', 'gen-ad-model', 'gen-cn-model'].map((id) => {
+      const s = document.getElementById(id);
+      return s.value + '|' + [...s.options].map((o) => o.textContent).join(',');
+    })), ['|None yet', '|None yet', '|None yet', '|None yet']);
+    assert.equal(await page.textContent('#upscale-using'), 'No model yet: choose one in File > Settings');
     // The format chosen here is the one the controls' code reads: the quality box comes alive for WebP.
     assert.equal(await page.isDisabled('#export-quality'), true, 'PNG has no quality');
     await page.selectOption('#export-format', 'webp');
