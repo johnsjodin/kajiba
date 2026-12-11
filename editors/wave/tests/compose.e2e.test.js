@@ -1092,9 +1092,17 @@ test('Compose in the real app', async (t) => {
   await t.test('Shift+Space plays from the start, also when it plays already', async () => {
     await fresh();
     await page.evaluate(() => window.WaveApp.visit({ tick: 9000 }));
+    // Where the engine is told to begin, not where the playhead is when the test looks: a runner that stops for a while has
+    // gone on (tick 5000 and more once on GitHub, 2026-12-10).
+    await page.evaluate(() => {
+      const { live } = window.WaveApp, send = live.send.bind(live);
+      window.froms = [];
+      live.send = (message, ...rest) => { if (message.type === 'play') window.froms.push(message.from); send(message, ...rest); };
+    });
     await page.keyboard.press('Shift+Space');
     await page.waitForFunction(() => window.WaveApp.isPlaying() && window.WaveApp.at().tick > 300);
-    assert.ok((await now()).at.tick < 5000);
+    assert.deepEqual(await page.evaluate(() => window.froms), [0]);
+    await page.evaluate(() => { delete window.WaveApp.live.send; });
     await page.evaluate(() => window.WaveApp.visit({ tick: 9000 }));
     await page.waitForFunction(() => window.WaveApp.at().tick > 9000);
     await page.keyboard.press('Shift+Space');
@@ -1563,8 +1571,10 @@ test('Compose in the real app', async (t) => {
     await page.keyboard.press('Escape');
     await quiet();
     await page.keyboard.press('F3');
+    // Stopped once it is heard: after a fixed 600 ms a slow runner had not begun to play, and nothing rang (2026-12-10).
+    await page.evaluate(() => { window.loudest = 0; });
     await page.keyboard.press('Space');
-    await page.waitForTimeout(600);
+    await page.waitForFunction(() => window.loudest > 0.01);
     await page.keyboard.press('Space');
     await page.waitForTimeout(200);
     assert.ok(await page.evaluate(() => window.last > 0.0001), 'it rings again');
