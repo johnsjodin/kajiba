@@ -211,7 +211,7 @@
   // back (a canvas at the picture's size, clear round it), or null when it was cancelled or the grown mask has nothing.
   async function redo(pic, data, p, base, r, ask = (request) => job({ ...request, kind: 'detailer' })) {
     const R = window.BloomRefineForm, W = pic.width, H = pic.height;
-    const grown = D.grow(new Uint8ClampedArray(data), W, H, p.grow);
+    const grown = D.growWithin(data, W, H, p.grow);
     const bounds = D.measure(grown, W, H);
     if (!bounds) return null;
     const sharp = canvasOf(W, H);
@@ -275,7 +275,10 @@
     const img = await imageOf(r.picture), W = img.naturalWidth, H = img.naturalHeight;
     const pic = canvasOf(W, H);
     pic.getContext('2d').drawImage(img, 0, 0);
-    let kept = null; // the picture after the last whole pass that changed it
+    // pic as PNG: what came at first, and after each part made again the same that was shown, so that finding and keeping encode
+    // nothing again (optimizer 2026-12-11: a picture of 2048 × 2048 is about 0.4 s of encoding on the page's thread).
+    let now = r.picture;
+    let kept = null; // now, after the last whole pass that changed it
     const done = [];
     let error = null;
     try {
@@ -284,7 +287,7 @@
         const name = D.label(p);
         const head = 'Detailer pass ' + (i + 1) + ' of ' + passes.length;
         hooks.say(head + ': finding ' + name);
-        const found = await job({ kind: 'detect', images: { image: pic.toDataURL('image/png') }, values: { detect_model: p.model, detect_words: D.samWords(p.words), detect_threshold: p.confidence } });
+        const found = await job({ kind: 'detect', images: { image: now }, values: { detect_model: p.model, detect_words: D.samWords(p.words), detect_threshold: p.confidence } });
         if (found.cancelled) break;
         const masks = [];
         for (const [index, url] of found.pictures.entries()) {
@@ -299,26 +302,21 @@
           hooks.say(head + ': ' + name + ' ' + (k + 1) + ' of ' + chosen.length);
           if (await redo(pic, m.data, p, base, r)) {
             changed = true;
-            hooks.show(pic.toDataURL('image/png'));
+            now = pic.toDataURL('image/png');
+            hooks.show(now);
           } else if (running.cancelled) whole = false;
         }
         if (!whole) break;
         done.push(p);
-        if (changed) {
-          kept = kept || canvasOf(W, H);
-          const kctx = kept.getContext('2d');
-          kctx.clearRect(0, 0, W, H);
-          kctx.drawImage(pic, 0, 0);
-        }
+        if (changed) kept = now;
       }
     } catch (err) {
       error = String(err && err.message);
     }
     const cancelled = running.cancelled;
     running = null;
-    const picture = kept ? kept.toDataURL('image/png') : null;
-    const file = await comfy.keep(r.held, picture, kept ? D.record(done) : []);
-    return { file, picture: picture || r.picture, error, cancelled };
+    const file = await comfy.keep(r.held, kept, kept ? D.record(done) : []);
+    return { file, picture: kept || r.picture, error, cancelled };
   }
 
   // A held picture saved as it came, without the Detailer (Cancel before its turn).

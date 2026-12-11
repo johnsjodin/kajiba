@@ -117,6 +117,9 @@
     editing = -1;
     fresh = false;
     $('spot-box').hidden = true;
+    // Let go of the focus now: Chromium moves it out of a hidden box only at the next frame, and a Delete before then went to the
+    // line, not the spot (refine.e2e with slow frames, 2026-12-11). Its blur comes back here and finds nothing open.
+    if (document.activeElement === $('spot-line')) $('spot-line').blur();
     changed();
   }
   $('spot-line').addEventListener('input', () => {
@@ -146,6 +149,7 @@
       editing = -1;
       fresh = false;
       $('spot-box').hidden = true;
+      if (document.activeElement === $('spot-line')) $('spot-line').blur(); // as close(): not at the next frame
     }
     spots.splice(i, 1);
     chosen = spots.length ? Math.min(chosen, spots.length - 1) : -1;

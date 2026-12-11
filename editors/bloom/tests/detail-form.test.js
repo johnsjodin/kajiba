@@ -91,6 +91,28 @@ test('Grow makes a mask larger by a square reach, and a negative number makes it
   assert.deepEqual(white(D.grow(dot(), 7, 7, 9), 7, 7), Array(7).fill('#######'), 'grown past the edge');
 });
 
+// The Detailer and Spots grow only the mask's box (optimizer 2026-12-11): the same bytes as the whole picture, for growing and
+// shrinking, a thing in the middle and one at the edge, and grey that is not the thing.
+test('Grow within the box gives the same mask as grow on the whole picture', () => {
+  const W = 61, H = 47;
+  const things = {
+    middle: (x, y) => (x - 30) ** 2 + (y - 20) ** 2 < 60 || (x > 36 && x < 40 && y > 10 && y < 30),
+    edge: (x, y) => x < 6 && y > 30,
+    grey: (x, y) => x > 20 && x < 30 && y > 5 && y < 15,
+    none: () => false,
+  };
+  for (const [name, fn] of Object.entries(things)) {
+    for (const by of [-3, -1, 0, 1, 4, 9]) {
+      const m = mask(W, H, fn);
+      if (name === 'grey') for (let i = 0; i < W * H; i++) if (!m[i * 4]) m[i * 4] = m[i * 4 + 1] = m[i * 4 + 2] = 90; // dim, not the thing
+      const whole = D.grow(new Uint8ClampedArray(m), W, H, by);
+      const within = D.growWithin(m, W, H, by);
+      assert.deepEqual(white(within, W, H), white(whole, W, H), name + ' by ' + by);
+      if (by) assert.deepEqual([...within], [...whole], name + ' by ' + by + ': every byte');
+    }
+  }
+});
+
 test('a grey mask becomes the alpha of white', () => {
   const m = new Uint8ClampedArray([0, 0, 0, 255, 128, 128, 128, 255, 255, 255, 255, 255]);
   assert.deepEqual([...D.greyToAlpha(m)], [255, 255, 255, 0, 255, 255, 255, 128, 255, 255, 255, 255]);
