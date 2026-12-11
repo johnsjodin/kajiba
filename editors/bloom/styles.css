@@ -48,6 +48,8 @@ main { flex: 1; display: flex; gap: 1px; min-height: 0; background: var(--seam);
 #toolbar > input[type="color"] { margin-left: 2px; }
 #toolbar > #color-hex { margin: 0 8px 0 2px; }
 #toolbar .divider { margin: 0 8px; }
+/* PNG Info last in the row, out of the way at its right end (John, 2026-12-11), as large as the tool buttons. */
+#btn-png-info { margin-left: auto; width: 42px; height: 40px; background: none; }
 #tool-buttons { display: flex; flex-wrap: wrap; }
 #tool-buttons button, .tool-more > summary { height: 40px; background: none; }
 #tool-buttons button.ic-only { width: 42px; }

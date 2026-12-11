@@ -603,6 +603,8 @@
     const selLayer = hasSel && Layers.activeLayer(doc).visible;
     $('sel-feather').disabled = none;
     $('btn-select-all').disabled = none;
+    // PNG Info (src/generate.js) reads the open picture's file; with none open it asks for one.
+    $('btn-png-info').disabled = state.busy || (!!doc && Values.imageType(state.source) !== 'image/png');
     $('btn-deselect').disabled = !hasSel;
     $('btn-sel-clear').disabled = !selLayer;
     $('btn-sel-layer').disabled = !hasSel;
@@ -3955,7 +3957,8 @@
     unsaved,
     addImages,
     openProject,
-    openUrl: async (url, name) => addImages([await fileFromUrl(url, name)], false),
+    // `source`: the file the picture is in, kept as Open file keeps it (Create's Send to Edit gives the saved picture's, for PNG Info).
+    openUrl: async (url, name, source) => addImages([await fileFromUrl(url, name)], false, undefined, () => source || null),
     addUrl: async (url, name) => addImages([await fileFromUrl(url, name)], true),
     buildImage,
     setColor,

@@ -379,8 +379,11 @@
   // --- PNG Info: a picture's settings, part by part, into Bloom (src/png-info.js) ------------------------------------------------
 
   const pngBox = $('gen-png');
-  let png = null; // { name, picture (a URL), plan, lists }
-  async function pngInfo(path, name, picture) {
+  let png = null; // { path, name, picture (a URL), plan, lists }
+  // Open over Edit: Edit's keys and pastes stay out of it (Ctrl+Z undid a step behind it), as Settings' do (shared/settings.js).
+  for (const type of ['keydown', 'paste']) pngBox.addEventListener(type, (ev) => ev.stopPropagation());
+  // `open`: the picture is Edit's open one, so Just the image has nothing to do.
+  async function pngInfo(path, name, picture, open) {
     try {
       const texts = await comfy.pngInfo(path);
       if (!texts.png) throw new Error('PNG Info reads PNG pictures, and ' + name + ' is not one');
@@ -391,7 +394,7 @@
       remember();
       const plan = Info.plan(texts, { current: current ? current.name : '', workflows, lists, hiresFits: Form.hiresFits });
       if (png) URL.revokeObjectURL(png.picture);
-      png = { name, picture, plan, lists };
+      png = { path, name, picture, plan, lists };
       $('gen-png-name').textContent = name + (plan.error ? '' : '. Workflow: ' + plan.target);
       const body = $('gen-png-rows');
       body.textContent = '';
@@ -423,13 +426,22 @@
       }
       $('gen-png-status').textContent = plan.error || '';
       $('gen-png-use').disabled = $('gen-png-prompt').disabled = !!plan.error;
+      $('gen-png-image').hidden = !!open;
       pngBox.showModal();
-      (plan.error ? $('gen-png-image') : $('gen-png-use')).focus();
+      (!plan.error ? $('gen-png-use') : open ? $('gen-png-cancel') : $('gen-png-image')).focus();
     } catch (err) {
       say(String(err.message), true);
     }
   }
-  $('gen-png-info').addEventListener('click', async () => {
+  // In Edit's tool row (John, 2026-12-11: "då kan man dra in en bild till Edit och klicka på knappen och se infot"): the open
+  // picture's own file, read again; with no picture open, a file asked for. app.js greys it out for a picture with no PNG file.
+  $('btn-png-info').addEventListener('click', async () => {
+    const ed = window.ImageEditor;
+    if (ed.state.doc) {
+      const source = ed.state.source;
+      if (source) pngInfo(source, source.split(/[\\/]/).pop(), '', true);
+      return;
+    }
     let picked;
     try {
       picked = await window.kajiba.files.open({ title: 'PNG Info: a picture with its settings', filters: [{ name: 'PNG pictures', extensions: ['png'] }] });
@@ -472,17 +484,19 @@
     if (got.detailer && window.BloomDetailer) window.BloomDetailer.take(got.detailer);
     pngBox.close();
     choose(target);
+    // Taken from Edit's tool row: Create shows what was taken.
+    if (document.body.dataset.mode !== 'generate') setMode('generate');
     say('Took the settings of ' + png.name + '.' + note, !!note);
   }
   $('gen-png-use').addEventListener('click', () => usePng(false));
   $('gen-png-prompt').addEventListener('click', () => usePng(true));
   $('gen-png-cancel').addEventListener('click', () => pngBox.close());
   $('gen-png-image').addEventListener('click', async () => {
-    const ed = window.ImageEditor, { picture, name } = png;
+    const ed = window.ImageEditor, { picture, name, path } = png;
     pngBox.close();
     setMode('edit');
     await new Promise((resolve) => requestAnimationFrame(() => resolve()));
-    await ed.openUrl(picture, name);
+    await ed.openUrl(picture, name, path);
   });
 
   // One row per loader place the workflow has (John, 2026-12-09: one list per place).
@@ -1667,7 +1681,7 @@
     setMode('edit');
     await new Promise((resolve) => requestAnimationFrame(() => resolve()));
     if (ed.state.doc) await ed.addUrl(r.picture, name);
-    else await ed.openUrl(r.picture, name);
+    else await ed.openUrl(r.picture, name, r.file);
     // Refine starts from the picture's own prompt, as it was made (styles, wildcards and tags in it).
     if (window.BloomRefine) window.BloomRefine.takePrompt(r.prompt);
   });

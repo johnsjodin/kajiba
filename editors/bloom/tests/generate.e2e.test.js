@@ -496,7 +496,8 @@ test('ComfyUI\'s lists are asked once as Bloom opens, and once for a PNG Info', 
   fs.writeFileSync(file, tinyPng({ parameters: 'a fox\nSteps: 6, Sampler: Euler a, CFG scale: 1, Seed: 1, Size: 832x1216, Model: Krea2_Turbo_convrot_int8mixed' }));
   await answerDialogs(app, { paths: [file] });
   const before = await dialogsAsked(app);
-  await page.click('#gen-png-info');
+  await page.click('#mode-edit'); // PNG Info is in Edit's tool row
+  await page.click('#btn-png-info');
   await dialogAfter(app, before);
   await page.waitForFunction(() => document.getElementById('gen-png').open);
   assert.equal(asked(), 2, 'one more for the PNG Info, whatever the number of workflows');
@@ -796,10 +797,12 @@ test('PNG Info takes a Forge picture\'s settings into the boxes, its LoRA tag as
   const forge = path.join(root, '00035-3495800397.png');
   fs.writeFileSync(forge, tinyPng({ parameters: 'a fox <lora:Detailer-KREA2:0.7>\nNegative prompt: blurry\n'
     + 'Steps: 6, Sampler: Euler a, Schedule type: Karras, CFG scale: 1, Seed: 42, Size: 832x1216, Model: Krea2_Turbo_convrot_int8mixed, Spectrum: on, Version: f2.0.1' }));
+  // PNG Info is in Edit's tool row (John, 2026-12-11); with no picture open there, it asks for a file.
   const ask = async (file) => {
     await answerDialogs(app, { paths: [file] });
     const before = await dialogsAsked(app);
-    await page.click('#gen-png-info');
+    await page.click('#mode-edit');
+    await page.click('#btn-png-info');
     await dialogAfter(app, before);
     await page.waitForFunction(() => document.getElementById('gen-png').open);
     return page.$$eval('#gen-png-rows tr', (trs) => Object.fromEntries(trs.map((tr) => [tr.children[1].querySelector('b').textContent, tr.children[2].textContent])));
@@ -812,7 +815,7 @@ test('PNG Info takes a Forge picture\'s settings into the boxes, its LoRA tag as
   assert.match(rows.Seed, /will not be the same/);
   assert.equal(rows.Spectrum, 'Not in Bloom');
   await page.click('#gen-png-use');
-  await page.waitForFunction(() => !document.getElementById('gen-png').open);
+  await page.waitForFunction(() => !document.getElementById('gen-png').open && document.body.dataset.mode === 'generate'); // Create shows them
   assert.deepEqual(await page.evaluate(() => ['gen-prompt', 'gen-steps', 'gen-seed', 'gen-w', 'gen-h', 'gen-sampler', 'gen-scheduler', 'gen-file-model'].map((id) => document.getElementById(id).value)),
     ['a fox', '6', '42', '832', '1216', 'euler_ancestral', 'karras', 'Krea2_Turbo_convrot_int8mixed.safetensors']);
   assert.equal(await page.textContent('#gen-loras li .gen-lora-name'), 'Detailer-KREA2');
@@ -848,6 +851,46 @@ test('PNG Info takes a Forge picture\'s settings into the boxes, its LoRA tag as
   await ask(forge);
   await page.click('#gen-png-image');
   await page.waitForFunction(() => document.body.dataset.mode === 'edit' && window.ImageEditor.state.doc);
+
+  // With it open, PNG Info reads its file with no dialog (John: "dra in en bild till Edit och klicka på knappen och se infot"), and
+  // has no Just the image. Edit's keys stay out of the box: Ctrl+Z would undo a step behind it (Invert here; the first Open in an
+  // empty Edit is not a step to undo).
+  await page.click('#view');
+  await page.keyboard.press('Control+i');
+  await page.waitForFunction(() => window.ImageEditor.state.history.index === 2);
+  const asked0 = await dialogsAsked(app);
+  await page.click('#btn-png-info');
+  await page.waitForFunction(() => document.getElementById('gen-png').open);
+  assert.equal(await dialogsAsked(app), asked0, 'no file asked for');
+  assert.match(await page.textContent('#gen-png-name'), /^00035-3495800397\.png\. Workflow: /, 'the open picture\'s file');
+  assert.equal(await page.isHidden('#gen-png-image'), true);
+  const step = () => page.evaluate(() => window.ImageEditor.state.history.index);
+  const at = await step();
+  await page.keyboard.press('Control+z');
+  assert.equal(await step(), at, 'nothing undone behind the box');
+  await page.click('#gen-png-cancel');
+  await page.waitForFunction(() => !document.getElementById('gen-png').open);
+  assert.deepEqual(errors, []);
+});
+
+test('A picture made in Create and sent to Edit keeps its file for PNG Info; a pasted one has none, and PNG Info is greyed out', { skip }, async (t) => {
+  const { page, errors, projects } = await open(t);
+  await page.fill('#gen-prompt', 'a fox');
+  await page.fill('#gen-seed', '7');
+  await page.click('#gen-run');
+  await page.waitForFunction(() => document.getElementById('gen-run').textContent === 'Generate' && document.querySelectorAll('.gen-thumb').length === 1, null, { timeout: 15000 });
+  const day = fs.readdirSync(path.join(projects, 'output'))[0];
+  const made = fs.readdirSync(path.join(projects, 'output', day))[0];
+  await page.click('#gen-send');
+  await page.waitForFunction(() => document.body.dataset.mode === 'edit' && window.ImageEditor.state.doc && !document.getElementById('btn-png-info').disabled);
+  await page.click('#btn-png-info');
+  await page.waitForFunction(() => document.getElementById('gen-png').open);
+  assert.equal(await page.textContent('#gen-png-name'), made + '. Workflow: Krea 2 Turbo: text to image');
+  await page.click('#gen-png-cancel');
+  await page.waitForFunction(() => !document.getElementById('gen-png').open);
+  // A picture with no file behind it (pasted, as Edit's Paste opens one).
+  await page.evaluate(() => window.ImageEditor.openUrl(document.querySelector('.gen-thumb img').src, 'pasted.png'));
+  await page.waitForFunction(() => document.getElementById('btn-png-info').disabled);
   assert.deepEqual(errors, []);
 });
 

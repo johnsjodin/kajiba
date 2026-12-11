@@ -402,6 +402,7 @@
       <label for="color" title="The colour the brush and the Bucket paint with.">Colour</label>
       <input id="color" type="color" value="#000000" title="The colour the brush paints with. Click to pick one.">
       <input id="color-hex" type="text" value="#000000" maxlength="7" spellcheck="false" aria-label="Colour as hex" title="The brush colour as a hex code, for example #ff8800.">
+      <button id="btn-png-info" class="ic-only ic-info" title="PNG Info: the settings a picture was made with, from Forge, ComfyUI or Bloom, to use in Create. Reads the open picture's PNG file; with no picture open it asks for one. Greyed out when the picture has no PNG file to read (pasted, or opened from another format)">PNG Info</button>
     </div>
     <div id="view-wrap">
       <canvas id="view" role="img" aria-label="No image loaded">The image being edited</canvas>
@@ -699,7 +700,6 @@
       <div class="gen-workflow-row">
         <label class="wide" title="The ComfyUI workflow Bloom runs. Each model family has its own, made from ComfyUI's template for it">Workflow <select id="gen-workflow" title="The ComfyUI workflow Bloom runs. Each model family has its own, made from ComfyUI's template for it"></select></label>
         <button id="gen-gallery" class="ic-only ic-images" aria-haspopup="dialog" title="Gallery: the checkpoints, LoRAs and workflows as cards with their pictures, to search, filter and choose by a click">Gallery</button>
-        <button id="gen-png-info" class="ic-only ic-info" title="PNG Info: read the settings of a picture from Forge, ComfyUI or Bloom, and use them here. Dropping a picture in Create does the same">PNG Info</button>
         <button id="gen-workflow-load" class="ic-only ic-folder-open" title="Load workflow: make a workflow of your own from a ComfyUI workflow file (.json, or a .png from ComfyUI), and choose which of its fields Bloom shows">Load workflow</button>
       </div>
       <div id="gen-files" class="gen-files"></div>
