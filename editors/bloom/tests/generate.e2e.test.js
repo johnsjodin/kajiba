@@ -521,7 +521,10 @@ test('a result is named with the picture\'s own size, also from a workflow witho
   await page.click('#gen-run');
   await page.waitForFunction(() => document.querySelectorAll('.gen-thumb').length === 1);
   assert.match(await text(page, 'gen-file-name'), /^\d+-\d+\.png, 768 × 512, seed \d+$/);
-  assert.equal(await page.isHidden('#gen-hires'), true, 'no size to start from: no Hires fix');
+  // Read as the page set them: the group is closed, so Playwright counts all of it hidden either way.
+  assert.deepEqual(await page.evaluate(() => ['gen-tab-hires', 'gen-hires', 'gen-hr-on-box', 'gen-detail', 'gen-ad-on-box'].map((id) => document.getElementById(id).hidden)),
+    [true, true, true, false, false], 'no size to start from: no Hires fix, nor its tab, and the Detailer\'s shows');
+  assert.equal(await page.getAttribute('#gen-tab-detail', 'aria-selected'), 'true');
   assert.deepEqual(errors, []);
 });
 
@@ -531,8 +534,9 @@ test('Hires fix shows the size it ends at, sends a second pass with an upscale m
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const log = path.join(root, 'asked.log');
   const { page, errors, projects } = await open(t, '--log ' + log);
-  assert.equal(await page.isHidden('#gen-hires'), false);
-  await page.click('#gen-hires > summary');
+  assert.equal(await page.evaluate(() => document.getElementById('gen-tab-hires').hidden), false);
+  await page.click('#gen-second > summary');
+  assert.equal(await page.getAttribute('#gen-tab-hires', 'aria-selected'), 'true', 'Hires fix\'s tab first');
   // Forge's own to start with, and Krea 2's hires steps and CFG.
   assert.deepEqual(await page.evaluate(() => ['gen-hr-on', 'gen-hr-upscaler', 'gen-hr-scale', 'gen-hr-denoise', 'gen-hr-steps', 'gen-hr-cfg']
     .map((id) => { const el = document.getElementById(id); return el.type === 'checkbox' ? el.checked : el.value; })), [false, 'latent:bilinear', '2', '0.6', '8', '1']);
@@ -549,9 +553,9 @@ test('Hires fix shows the size it ends at, sends a second pass with an upscale m
   assert.ok((await greyed()).every((d) => !d), 'the boxes can be set with the tick in');
   assert.equal(await text(page, 'gen-hr-out'), 'to 2048 × 1536');
   // In the heading, seen also when the group is closed (L8).
-  await page.click('#gen-hires > summary');
-  assert.equal(await page.evaluate(() => document.getElementById('gen-hr-out').parentElement.tagName + ' ' + document.getElementById('gen-hr-out').checkVisibility()), 'SUMMARY true');
-  await page.click('#gen-hires > summary');
+  await page.click('#gen-second > summary');
+  assert.equal(await page.evaluate(() => document.getElementById('gen-hr-out').closest('summary').parentElement.id + ' ' + document.getElementById('gen-hr-out').checkVisibility()), 'gen-second true');
+  await page.click('#gen-second > summary');
   await page.click('#gen-hires-more > summary');
   await page.fill('#gen-hr-width', '1600');
   assert.equal(await text(page, 'gen-hr-out'), 'to 1600 × 1200');
@@ -1230,25 +1234,46 @@ test('the Detailer finds the parts with SAM 3, makes each again cut by its mask,
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const log = path.join(root, 'asked.log');
   const { page, errors, projects } = await open(t, '--log ' + log);
-  await page.click('#gen-detail > summary');
+  // It shares a group with Hires fix, a tab each, the tab's own tick in the row (John, 2026-12-11: "Delad grupp").
+  await page.click('#gen-second > summary');
+  assert.equal(await page.isVisible('#gen-ad-on'), false, 'the Detailer\'s tick shows with its tab');
+  await page.click('#gen-tab-detail');
+  assert.deepEqual([await page.isVisible('#gen-hires'), await page.isVisible('#gen-hr-on'), await page.isVisible('#gen-detail'), await page.isVisible('#gen-ad-on')], [false, false, true, true]);
   // Off at first, its boxes greyed out; a pass for faces and one for hands, the hands off; SAM 3 the model that finds.
-  const greyed = () => page.evaluate(() => [...document.querySelectorAll('#gen-detail input, #gen-detail select, #gen-detail textarea, #gen-detail button')].filter((b) => b.id !== 'gen-ad-on').map((b) => b.disabled));
+  const greyed = () => page.evaluate(() => [...document.querySelectorAll('#gen-detail input, #gen-detail select, #gen-detail textarea, #gen-detail button')].filter((b) => b.id !== 'gen-ad-more').map((b) => b.disabled));
   assert.ok((await greyed()).every(Boolean));
+  assert.equal(await page.isEnabled('#gen-ad-more'), true, 'More shows the other boxes while the Detailer is off, as Hires fix\'s does');
   assert.equal(await text(page, 'gen-ad-out'), '');
   await page.check('#gen-ad-on');
+  // More shows the other boxes in place of the first ones.
+  await page.click('#gen-ad-more');
+  assert.deepEqual([await page.isVisible('#gen-ad-words'), await page.isVisible('#gen-ad-blur')], [false, true]);
+  await page.click('#gen-ad-more');
+  assert.deepEqual([await page.isVisible('#gen-ad-words'), await page.isVisible('#gen-ad-blur')], [true, false]);
   assert.ok((await greyed()).filter((d) => d).length === 0, 'with the tick in, all can be set');
   assert.deepEqual(await page.$$eval('#gen-ad-passes button', (bs) => bs.map((b) => [b.textContent, b.getAttribute('aria-pressed')])), [['1 · face', 'true'], ['2 · hand', 'false']]);
   assert.equal(await text(page, 'gen-ad-out'), 'face', 'the hands are off');
   assert.deepEqual(await page.$eval('#gen-ad-model', (s) => [...s.options].map((o) => o.value)), ['sam3.1_multiplex_fp16.safetensors']);
   assert.deepEqual([await page.inputValue('#gen-ad-words'), await page.inputValue('#gen-ad-confidence'), await page.inputValue('#gen-ad-denoise'), await page.inputValue('#gen-ad-padding')], ['face', '0.3', '0.4', '32']);
-  // Words that say nothing are said, and the box is marked, with its pass shown; nothing is sent.
+  // Words that say nothing are said, and the box is marked, with its pass shown; nothing is sent. A box under More is shown, also
+  // from Hires fix's tab.
   await page.fill('#gen-ad-words', ' ');
   await page.fill('#gen-prompt', 'two women at a cafe');
   await page.click('#gen-run');
   assert.equal(await text(page, 'status'), 'Detailer pass 1: Words must say what to find, such as face or hand');
   assert.equal((await marked(page, '#gen-ad-words')).invalid, 'true');
-  assert.equal(await page.locator('.gen-thumb').count(), 0);
   await page.fill('#gen-ad-words', 'face');
+  await page.click('#gen-ad-more');
+  await page.fill('#gen-ad-blur', '999');
+  await page.click('#gen-ad-more');
+  await page.click('#gen-tab-hires');
+  await page.click('#gen-run');
+  assert.equal(await text(page, 'status'), 'Detailer pass 1: Mask blur must be from 0 to 200');
+  assert.equal(await page.getAttribute('#gen-tab-detail', 'aria-selected'), 'true');
+  assert.deepEqual(await marked(page, '#gen-ad-blur').then((m) => [m.invalid, m.focused]), ['true', true]);
+  await page.fill('#gen-ad-blur', '4');
+  await page.click('#gen-ad-more');
+  assert.equal(await page.locator('.gen-thumb').count(), 0);
   // A third pass, added and removed again.
   await page.click('#gen-ad-add');
   assert.equal(await page.evaluate(() => document.activeElement.id), 'gen-ad-words');
@@ -1291,7 +1316,8 @@ test('the Detailer finds the parts with SAM 3, makes each again cut by its mask,
 
 test('Cancel while the Detailer works saves the picture as it came, without the Detailer\'s keys', { skip }, async (t) => {
   const { page, errors, projects } = await open(t, '--step 150');
-  await page.click('#gen-detail > summary');
+  await page.click('#gen-second > summary');
+  await page.click('#gen-tab-detail');
   await page.check('#gen-ad-on');
   await page.fill('#gen-prompt', 'a fox');
   await page.fill('#gen-steps', '4');
@@ -1308,9 +1334,10 @@ test('Cancel while the Detailer works saves the picture as it came, without the 
   assert.equal(files.length, 1);
   const Png = require('../../../main/png.js');
   assert.doesNotMatch(Png.texts(fs.readFileSync(path.join(day, files[0]))).parameters, /ADetailer/, 'no pass was done whole');
-  // The settings are kept for the next time.
+  // The settings are kept for the next time, and the tab shown.
   await page.reload();
   await page.waitForFunction(() => document.getElementById('gen-workflow').value);
   assert.equal(await page.isChecked('#gen-ad-on'), true);
+  assert.equal(await page.getAttribute('#gen-tab-detail', 'aria-selected'), 'true');
   assert.deepEqual(errors, []);
 });

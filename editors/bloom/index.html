@@ -253,12 +253,17 @@
         </div>
       </div>
     </details>
-    <details class="fold" id="gen-hires">
-      <summary class="ic-text ic-arrows-out" title="Hires fix: make the picture again at a larger size, from the first one, for more detail">Hires fix <span id="gen-hr-out" class="gen-hr-out" aria-live="polite" title="The size the second pass ends at, while Hires fix is ticked"></span></summary>
+    <details class="fold" id="gen-second">
+      <summary class="ic-text ic-arrows-out" title="Hires fix and Detailer: what is done to each picture after it is made, before it is saved">Hires fix, Detailer <span class="gen-second-out"><span id="gen-hr-out" aria-live="polite" title="The size Hires fix ends at, while it is on"></span><span id="gen-ad-out" aria-live="polite" title="What the Detailer finds, while it is on"></span></span></summary>
       <div class="group-body">
-        <div class="row">
-          <label class="check" title="Run a second pass after the first picture, at the larger size in the group's heading"><input id="gen-hr-on" type="checkbox"> Hires fix</label>
+        <div class="row gen-second-head">
+          <div class="gen-tabs" role="tablist" aria-label="Hires fix or Detailer">
+            <button id="gen-tab-hires" role="tab" aria-selected="true" aria-controls="gen-hires" title="Hires fix: make the picture again at a larger size, from the first one, for more detail">Hires fix</button><button id="gen-tab-detail" role="tab" aria-selected="false" aria-controls="gen-detail" title="Detailer: find faces, hands or anything you name in each picture and make each again at a larger size, as Forge's ADetailer">Detailer</button>
+          </div>
+          <label class="check" id="gen-hr-on-box" title="Hires fix on: run a second pass after the first picture, at the larger size in the group's heading"><input id="gen-hr-on" type="checkbox" aria-label="Hires fix on"> On</label>
+          <label class="check" id="gen-ad-on-box" title="Detailer on: run the passes that are on, on each picture made, before it is saved" hidden><input id="gen-ad-on" type="checkbox" aria-label="Detailer on"> On</label>
         </div>
+        <div id="gen-hires" class="gen-tab-body" role="tabpanel" aria-labelledby="gen-tab-hires">
         <div class="row">
           <label title="How the first picture is made larger before the second pass. Latent is fast and soft and wants a higher denoise (about 0.5); a model (ESRGAN) is sharper and works at a lower one (about 0.3). The models are those in ComfyUI's upscale_models folder">Upscaler <select id="gen-hr-upscaler" title="How the first picture is made larger before the second pass: a latent method, or an upscale model from ComfyUI's upscale_models folder"></select></label>
         </div>
@@ -285,20 +290,16 @@
             <label class="gen-hr-text" data-key="negative" title="A negative for the second pass only, sent as it is written. Empty takes the first pass's negative">Negative <textarea id="gen-hr-negative" rows="1" spellcheck="false" placeholder="Empty: the same" title="A negative for the second pass only, sent as it is written. Empty takes the first pass's"></textarea></label>
           </div>
         </details>
-      </div>
-    </details>
-    <details class="fold" id="gen-detail">
-      <summary class="ic-text ic-magnifying-glass-plus" title="Detailer: find faces, hands or anything you name in each picture made and make each again at a larger size, as Forge's ADetailer. The passes run one after another">Detailer <span id="gen-ad-out" class="gen-hr-out" aria-live="polite" title="What the Detailer finds, while it is ticked"></span></summary>
-      <div class="group-body">
-        <div class="row">
-          <label class="check" title="Run the Detailer on each picture made, before it is saved"><input id="gen-ad-on" type="checkbox"> Detailer</label>
         </div>
+        <div id="gen-detail" class="gen-tab-body" role="tabpanel" aria-labelledby="gen-tab-detail" hidden>
         <div class="row gen-ad-head">
           <div id="gen-ad-passes" class="gen-ad-passes" role="group" aria-label="Passes" title="The passes, run one after another. Click one to show its settings"></div>
           <button id="gen-ad-add" class="ic-only ic-plus" title="Add a pass, up to 4">Add pass</button>
           <button id="gen-ad-remove" class="ic-only ic-trash" title="Remove the pass shown">Remove pass</button>
-          <label class="check" title="Run the pass shown. Off: it is kept but skipped"><input id="gen-ad-pass-on" type="checkbox"> On</label>
+          <button id="gen-ad-more" class="ic-only ic-sliders" aria-pressed="false" aria-controls="gen-ad-extra" title="More: the pass's negative, its masks, which parts, and its own size, steps, CFG, sampler and model, in place of the boxes below">More</button>
+          <label class="check" title="Run the pass shown. Off: it is kept but skipped"><input id="gen-ad-pass-on" type="checkbox"> Pass on</label>
         </div>
+        <div id="gen-ad-basic" class="gen-ad-view">
         <div class="row">
           <label title="The model that finds the parts: SAM 3 in ComfyUI's checkpoints folder, which finds what the Words name">Find with <select id="gen-ad-model" title="The SAM 3 model that finds what the Words name, from ComfyUI's checkpoints folder"></select></label>
         </div>
@@ -311,9 +312,8 @@
           <label title="How much of each part is made again: 0 keeps it, 1 makes it anew (ADetailer's denoising strength)">Denoise <input id="gen-ad-denoise" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="1" step="0.05" value="0.4" title="How much of each part is made again, 0 to 1"></label>
           <label title="Pixels of the picture round each part that are made with it, so that it fits in (ADetailer's inpaint padding)">Padding <input id="gen-ad-padding" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="1024" step="8" value="32" title="Pixels round each part that are made with it, 0 to 1024"></label>
         </div>
-        <details class="sub" id="gen-detail-more">
-          <summary title="The pass's negative, its masks, which parts, and its own size, steps, CFG, sampler and model">More</summary>
-          <div class="group-body">
+        </div>
+        <div id="gen-ad-extra" class="gen-ad-view" hidden>
             <label class="gen-hr-text" title="The negative each part is made with. Empty takes Create's negative">Negative <textarea id="gen-ad-negative" rows="1" spellcheck="false" placeholder="Empty: Create's negative" title="The negative each part is made with. Empty takes Create's negative"></textarea></label>
             <div class="row stack">
               <label title="How soft the edge of each part's mask is, in pixels, 0 to 200">Mask blur <input id="gen-ad-blur" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="200" step="1" value="4" title="How soft the edge of each part's mask is, in pixels, 0 to 200"></label>
@@ -334,8 +334,8 @@
             <div class="row">
               <label data-key="model" title="The model each part is made again with. Same is Create's">Model <select id="gen-ad-checkpoint" title="The model each part is made again with. Same is Create's"></select></label>
             </div>
-          </div>
-        </details>
+        </div>
+        </div>
       </div>
     </details>
   </aside>

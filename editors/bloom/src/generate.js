@@ -206,7 +206,9 @@
     fillSelect($('gen-sampler'), null, values.sampler);
     fillSelect($('gen-scheduler'), null, values.scheduler);
     // Hires fix, where Bloom can put a second pass after the workflow's sampler (main/derive.js hires).
-    $('gen-hires').hidden = !Form.hiresFits(current);
+    // Without it, its tab is gone and the Detailer's shows.
+    $('gen-tab-hires').hidden = !Form.hiresFits(current);
+    showTab(stored.tab);
     $('gen-hr-on').checked = !!values.hr_on;
     set('gen-hr-scale', values.hr_scale); set('gen-hr-denoise', values.hr_denoise); set('gen-hr-steps', values.hr_steps);
     set('gen-hr-width', values.hr_width); set('gen-hr-height', values.hr_height); set('gen-hr-cfg', values.hr_cfg);
@@ -1159,7 +1161,25 @@
   }
   for (const id of ['gen-hr-prompt', 'gen-hr-negative']) $(id).addEventListener('input', renderHires);
   for (const id of ['gen-hr-scale', 'gen-hr-width', 'gen-hr-height']) { $(id).addEventListener('input', renderHires); $(id).addEventListener('step', renderHires); }
-  $('gen-hires').addEventListener('change', () => { renderHires(); if (lists) { renderMissing(); renderGo(); } });
+  $('gen-second').addEventListener('change', () => { renderHires(); if (lists) { renderMissing(); renderGo(); } });
+
+  // Hires fix and the Detailer share a group, a tab each, with the tick of the tab shown at the end of its row (John, 2026-12-11:
+  // "Delad grupp": the two did not fit one under the other). The tab is kept for the next time; Hires fix's is gone for a workflow
+  // it cannot go in.
+  function showTab(tab) {
+    if (tab !== 'detail' && $('gen-tab-hires').hidden) tab = 'detail';
+    if (tab !== 'detail') tab = 'hires';
+    for (const [t, panel, box] of [['hires', 'gen-hires', 'gen-hr-on-box'], ['detail', 'gen-detail', 'gen-ad-on-box']]) {
+      $('gen-tab-' + t).setAttribute('aria-selected', String(t === tab));
+      $(panel).hidden = $(box).hidden = t !== tab;
+    }
+    if (stored.tab !== tab && !$('gen-tab-hires').hidden) {
+      stored.tab = tab;
+      keep();
+    }
+  }
+  $('gen-tab-hires').addEventListener('click', () => showTab('hires'));
+  $('gen-tab-detail').addEventListener('click', () => showTab('detail'));
   const setSize = (width, height) => { $('gen-w').value = String(width); $('gen-h').value = String(height); renderSize(); remember(); };
   // The last number each size box held when no one was typing in it: when it got the focus, and when it was left or stepped (L17).
   // Not at each key, since "1344" to "13" by Backspace passes "134".
@@ -1284,6 +1304,7 @@
       box = $({ width: 'gen-w', height: 'gen-h' }[field] || 'gen-' + field.replace(/_/g, '-')); // hr_scale: gen-hr-scale
     }
     if (!box) return;
+    if ($('gen-hires').contains(box)) showTab('hires');
     for (let fold = box.closest('details'); fold; fold = fold.parentElement.closest('details')) fold.open = true; // Hires fix's More
     invalid = box;
     box.setAttribute('aria-invalid', 'true');
@@ -1538,6 +1559,7 @@
     ready,
     // What ComfyUI offers for Create's workflow (its last answer), or null before it is ready (the Detailer's lists).
     lists: () => lists,
+    showTab,
     workflow: () => current,
     workflows: () => workflows,
     // What ComfyUI offers for every workflow, { <name>: lists or null }, after Create's own asking: with fresh, ComfyUI is asked once

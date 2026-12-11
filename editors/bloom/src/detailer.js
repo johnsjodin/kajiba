@@ -65,7 +65,8 @@
     const on = settings.passes.filter((q) => q.on);
     $('gen-ad-out').textContent = settings.on ? (on.length ? on.map((q) => D.label(q, 0).replace(/^1 · /, '')).join(', ') : 'no pass on') : '';
     // The boxes are greyed out while the tick is not in, as Hires fix's (John, 2026-12-10, UX review L11).
-    for (const el of $('gen-detail').querySelectorAll('input, select, textarea, button')) if (el.id !== 'gen-ad-on') el.disabled = !settings.on;
+    // More only shows other boxes, so it works with the Detailer off, as Hires fix's More does.
+    for (const el of $('gen-detail').querySelectorAll('input, select, textarea, button')) if (el.id !== 'gen-ad-more') el.disabled = !settings.on;
     if (settings.on) {
       $('gen-ad-add').disabled = settings.passes.length >= D.MAX_PASSES;
       $('gen-ad-remove').disabled = settings.passes.length <= 1;
@@ -101,6 +102,15 @@
     $('gen-ad-remove').focus();
   });
 
+  // More shows the pass's other boxes in place of the first ones, so that the group is no taller than Hires fix's (John, 2026-12-11:
+  // "Delad grupp").
+  function showMore(more) {
+    $('gen-ad-more').setAttribute('aria-pressed', String(more));
+    $('gen-ad-basic').hidden = more;
+    $('gen-ad-extra').hidden = !more;
+  }
+  $('gen-ad-more').addEventListener('click', () => showMore($('gen-ad-more').getAttribute('aria-pressed') !== 'true'));
+
   // The box an error is about, as Create's: a red line under it and the focus, with the pass shown and its folds open.
   let invalid = null;
   function unmark() {
@@ -110,8 +120,9 @@
   function mark(field, at) {
     unmark();
     if (at !== undefined && at !== settings.at) { settings.at = at; keep(); render(); }
-    const box = $(BOXES[field]);
-    if (!box) return;
+    if (window.BloomGenerate) window.BloomGenerate.showTab('detail');
+    const box = $(BOXES[field]) || $('gen-ad-pass-on');
+    showMore($('gen-ad-extra').contains(box));
     for (let fold = box.closest('details'); fold; fold = fold.parentElement.closest('details')) fold.open = true;
     invalid = box;
     box.setAttribute('aria-invalid', 'true');

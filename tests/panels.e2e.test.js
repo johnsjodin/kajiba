@@ -178,15 +178,26 @@ test('no panel needs scrolling and the header is one row, with each group open i
             box.dispatchEvent(new Event('change'));
           }, name);
           await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+          // Hires fix and the Detailer share a group, a tab each (John, 2026-12-11: "Delad grupp"); the Detailer's More shows its
+          // other boxes in place of the first. Each way the group can stand is measured.
           const all = await page.evaluate(() => {
-            const ids = ['gen-size', 'gen-sampling', 'gen-hires', 'gen-hires-more'];
+            const ids = ['gen-size', 'gen-sampling', 'gen-second', 'gen-hires-more'];
             for (const id of ids) document.getElementById(id).open = true;
             const panel = document.getElementById('gen-size').closest('aside, .panel');
-            const out = [panel.scrollHeight, panel.clientHeight];
+            const out = [];
+            const more = (on) => { if ((document.getElementById('gen-ad-more').getAttribute('aria-pressed') === 'true') !== on) document.getElementById('gen-ad-more').click(); };
+            for (const [tab, extra] of [['hires', false], ['detail', false], ['detail', true]]) {
+              document.getElementById('gen-tab-' + tab).click();
+              if (tab === 'detail') more(extra);
+              if (!document.getElementById('gen-' + (tab === 'hires' ? 'hires' : 'detail')).hidden) out.push([tab + (extra ? ' More' : ''), panel.scrollHeight, panel.clientHeight]);
+            }
+            more(false);
+            document.getElementById('gen-tab-hires').click();
             for (const id of ids) document.getElementById(id).open = false;
             return out;
           });
-          assert.ok(all[0] <= all[1] + 1, name + ': Create with every group open scrolls, ' + all[0] + ' in ' + all[1]);
+          assert.ok(all.length >= 2, name + ': the Detailer\'s tab is measured');
+          for (const [way, scroll, client] of all) assert.ok(scroll <= client + 1, name + ': Create with every group open, ' + way + ', scrolls, ' + scroll + ' in ' + client);
         }
       }
       if (editor !== 'wave' && !mode) assert.ok(seen.folds >= 4, editor + ' has its folding groups: ' + seen.folds);

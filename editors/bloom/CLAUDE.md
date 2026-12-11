@@ -57,7 +57,11 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   blir i Bloom; en bild Bloom gjort bär sitt jobb (texten `kajiba`) och ger tillbaka mall, styles och LoRA-rader exakt. Forges namn på
   samplers finns bara där (`main/output.js` tar dem). Load workflow, PNG Info, Pictures och Edit styles är `<dialog>` i `index.html`; medan en är öppen gör
   Generates tangenter och släpp ingenting.
-  **Hires fix** (Creates grupp under Sampling, etapp 3): `Form.request` lägger till andra passet (`hires` och `hr_*`-värden)
+  **Hires fix och Detailer delar en grupp** (`#gen-second` under Sampling), en flik var med flikens On sist i raden (John,
+  2026-12-11: "Delad grupp"; de fick inte plats under varandra). Flikraden är lika låg som en kryssrad (18 px), och Detailerns More
+  visar sina rutor i stället för de första (`#gen-ad-basic`, `#gen-ad-extra`), så att gruppen aldrig blir högre än Hires fix var
+  ensam. `BloomGenerate.showTab`; ett fel visar sin flik. `tests/panels.e2e.test.js` mäter båda flikarna och More.
+  **Hires fix** (etapp 3): `Form.request` lägger till andra passet (`hires` och `hr_*`-värden)
   när rutan är ikryssad och `Form.hiresFits` (där Refine kan göras och workflowen har en storlek); huvudprocessen gör grafen
   (`Derive.hires`). Refine ber utan (`{ hires: false }`) och läser inga Hires-rutor. Förvalen är Forges och familjens
   (`HIRES_FAMILY`); infotexten har Forges Hires-nycklar, och PNG Info läser tillbaka dem.
@@ -66,7 +70,7 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   `Derive.background`, händelsesorten `mask`, som bara den hör). Masken visas som en visad ändring av sorten `cutout` (`SHOWN`,
   `Matte.cutByGrey`, som tar maskens ändar som hela), med Background-gruppens Apply, Reset och Compare; har bilden eller det aktiva
   lagret ändrats under tiden visas inget.
-  **Detailer** (Creates grupp under Hires fix, etapp 4c, Forges ADetailer): `src/detail-form.js` (rena regler: passen, orden som
+  **Detailer** (etapp 4c, Forges ADetailer): `src/detail-form.js` (rena regler: passen, orden som
   SAM 3 tar dem, vilka delar, Grow, posten till infotexten) och `src/detailer.js` (gruppen och arbetet). Med Detailer ikryssad ber
   Create om `hold`: bilden sparas inte utan hålls i huvudprocessen, och sidan lämnar sedan den färdiga (`comfy.keep`), som sparas med
   ADetailers nycklar. För varje pass hittar SAM 3 delarna (`kind: 'detect'`), och varje del görs om som Inpaints maskerade del
