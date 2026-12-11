@@ -396,17 +396,26 @@ label.gen-hr-text textarea { flex: 1; min-width: 0; box-sizing: border-box; resi
 /* The gallery (stage 8a; Pictures, varv 5, before it): three tabs, a grid of cards that rolls (John's LoRAs, which grow), the card
    under the pointer beside it. */
 .kajiba-dialog.gen-pics { width: min(1180px, 94vw); }
-.gen-pics-top #gen-pics-find { flex: none; }
+/* Find on Civitai and Stop are as wide, and the count keeps its width, so that nothing in the row moves under the pointer (UX review
+   2026-12-11-5, M1 and L2). */
+.gen-pics-top #gen-pics-find { flex: none; width: 10em; }
+#gen-pics-count { flex: none; min-width: 10ch; text-align: right; font-variant-numeric: tabular-nums; }
+.gen-pics .kajiba-dialog-status.error { color: #ff8f8f; } /* as Bloom's status line, footer.error */
 .gen-pics-grid > .gen-pics-none { grid-column: 1 / -1; margin: 8px 0; }
-/* A workflow's card has no picture: Bloom's flower in its place. */
+/* A card without a picture (a workflow, a file with no preview, one not loaded yet): an icon in its frame. */
 .gen-pic span.gen-pic-none { display: flex; align-items: center; justify-content: center; color: var(--muted); }
 .gen-pic .gen-pic-none .ic { width: 40px; height: 40px; }
+/* A workflow's name is long ("Qwen-Image 2.1: text to image"): two lines. */
+.gen-pic.gen-pic-flow .gen-pic-name { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+/* The focus ring inside the card: outside it was cut at the grid's edge, and looked as the ring of a card in use (L1). */
+.gen-pics-grid .gen-pic:focus-visible { outline-offset: -5px; }
+#gen-pics-big:not([src]) { visibility: hidden; }
 .gen-pics-top { display: flex; align-items: flex-end; gap: 12px; margin-bottom: 10px; }
 .gen-pics-top label.wide { color: var(--muted); }
 .gen-pics-top label.wide:first-child { flex: 1; }
 .gen-pics-tabs { margin-bottom: 10px; }
 .gen-pics-body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; height: min(600px, 62vh); }
-.gen-pics-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; align-content: start; overflow-y: auto; padding: 2px; }
+.gen-pics-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; align-content: start; overflow-y: auto; padding: 3px; }
 .kajiba-dialog .gen-pic { display: flex; flex-direction: column; align-items: stretch; gap: 2px; height: auto; padding: 0 0 6px; text-align: left; background: var(--panel-2); border: 0; cursor: pointer; }
 .gen-pic img, .gen-pic .gen-pic-none { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; background: var(--field); display: block; }
 .gen-pic .gen-pic-name { padding: 0 6px; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

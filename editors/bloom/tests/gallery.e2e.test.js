@@ -79,7 +79,7 @@ test('the gallery: Checkpoints, LoRAs and Workflows as cards, filtered by family
   // Krea 2's models, and the one with no info file (its family not known: never hidden); the Illustrious checkpoint is not.
   assert.deepEqual((await cards(page)).map((c) => c[0]), ['JANK2_v1.0_INT8_CONVROT.safetensors', 'Krea2_Turbo_convrot_int8mixed.safetensors']);
   assert.equal(await page.textContent('#gen-pics-count'), '2 of 3');
-  await page.waitForFunction(() => (document.querySelector('.gen-pic[data-name^="JANK2"] img').src || '').startsWith('data:image/png'));
+  await page.waitForFunction(() => (document.querySelector('.gen-pic[data-name^="JANK2"] img') || {}).src?.startsWith('data:image/png'));
 
   // A model of the workflow's family: chosen in Model.
   await page.click('.gen-pic[data-name^="JANK2"]');
@@ -100,10 +100,13 @@ test('the gallery: Checkpoints, LoRAs and Workflows as cards, filtered by family
   assert.deepEqual((await cards(page)).map((c) => c[0]), order, 'the cards stay where they were: the clicked one does not move under the pointer');
   assert.match(await page.textContent('#gen-pics-more'), /^Workflows that take it: Illustrious: text to image, SDXL: text to image$/);
 
-  // Workflows: a click chooses it; the sort has nothing to sort by.
+  // Workflows: a click chooses it; the sort has nothing to sort by, and Find on Civitai keeps its place, unseen, so the row stays.
+  const row = () => page.$eval('#gen-pics-family', (e) => Math.round(e.getBoundingClientRect().left));
+  const left = await row();
   await tab(page, 'workflows');
   assert.equal(await page.isDisabled('#gen-pics-sort'), true);
-  assert.equal(await page.isHidden('#gen-pics-find'), true);
+  assert.equal(await page.$eval('#gen-pics-find', (b) => getComputedStyle(b).visibility), 'hidden');
+  assert.equal(await row(), left, 'Family stays where it was');
   await page.click('.gen-pic[data-name="Krea 2 Turbo: text to image"]');
   await page.waitForFunction(() => document.getElementById('gen-workflow').value === 'Krea 2 Turbo: text to image');
   assert.equal(await status(page), 'Chose Krea 2 Turbo: text to image');
@@ -120,7 +123,7 @@ test('the gallery: Checkpoints, LoRAs and Workflows as cards, filtered by family
   assert.equal(await page.inputValue('#gen-loras li input[inputmode="decimal"]'), '0.7');
   assert.deepEqual(await page.$$eval('#gen-pics-words button', (els) => els.map((e) => e.textContent)), ['detailtrig', 'sharp']);
   assert.equal(await page.getAttribute('#gen-pics-civitai', 'title'), 'Open https://civitai.com/models/5 in your browser');
-  assert.equal(await page.$eval('.gen-pic[data-name="WarmLightSlider-KREA2_v1.safetensors"] img', (i) => i.getAttribute('src')), null, 'no preview, no picture');
+  assert.deepEqual(await page.$eval('.gen-pic[data-name="WarmLightSlider-KREA2_v1.safetensors"]', (c) => [!!c.querySelector('img'), !!c.querySelector('.gen-pic-none .ic-image')]), [false, true], 'no preview: an icon in the frame, never an empty picture');
   await page.evaluate(() => { document.getElementById('gen-prompt').value = 'a fox'; }); // behind the box: set by the page
   await page.click('#gen-pics-words button:has-text("sharp")');
   await page.click('#gen-pics-words-add');
@@ -130,6 +133,38 @@ test('the gallery: Checkpoints, LoRAs and Workflows as cards, filtered by family
   await page.click('.gen-pic[data-name="Detailer-KREA2.safetensors"]');
   assert.equal(await status(page), 'Took Detailer-KREA2 out of the rows');
   assert.equal(await page.$$eval('#gen-loras li', (els) => els.length), 0);
+  // Most used: a pick counts, but the cards stay where they are until what is shown changes (UX review 2026-12-11-5, M2).
+  const used = (await cards(page)).map((c) => c[0]);
+  for (let i = 0; i < 4; i++) await page.click('.gen-pic[data-name="WarmLightSlider-KREA2_v1.safetensors"]'); // in, out, in, out
+  assert.deepEqual((await cards(page)).map((c) => c[0]), used);
+  assert.equal(await page.$$eval('#gen-loras li', (els) => els.length), 0);
+  await page.selectOption('#gen-pics-sort', 'used');
+  assert.equal(await page.$eval('.gen-pic', (e) => e.dataset.name), 'WarmLightSlider-KREA2_v1.safetensors', 'sorted again when asked');
+  // Most used is LoRAs' own: on Checkpoints the list says Name, and back on LoRAs it is Most used again (code review 2026-12-11).
+  await tab(page, 'models');
+  assert.equal(await page.inputValue('#gen-pics-sort'), 'name');
+  await tab(page, 'loras');
+  assert.equal(await page.inputValue('#gen-pics-sort'), 'used');
+
+  // The keyboard: the cards are one tab stop, the arrows move, Enter takes a card and the focus stays on it (H1, M4).
+  assert.deepEqual(await page.$$eval('.gen-pic', (els) => els.map((e) => e.tabIndex)), [0, -1]);
+  await page.focus('.gen-pic[data-name="WarmLightSlider-KREA2_v1.safetensors"]');
+  await page.keyboard.press('ArrowRight');
+  const focused = () => page.evaluate(() => document.activeElement.dataset.name || document.activeElement.id || document.activeElement.tagName);
+  assert.equal(await focused(), 'Detailer-KREA2.safetensors');
+  await page.keyboard.press('Enter');
+  assert.equal(await status(page), 'Added Detailer-KREA2 as a row');
+  assert.equal(await focused(), 'Detailer-KREA2.safetensors', 'the focus stays on the card');
+  await page.keyboard.press('Enter');
+  assert.equal(await status(page), 'Took Detailer-KREA2 out of the rows');
+  await page.keyboard.press('Home');
+  assert.equal(await focused(), 'WarmLightSlider-KREA2_v1.safetensors');
+  assert.deepEqual(await page.$$eval('.gen-pic', (els) => els.map((e) => e.tabIndex)), [0, -1], 'the one with the focus is the tab stop');
+  await page.focus('#gen-pics-tab-loras');
+  await page.keyboard.press('End');
+  assert.equal(await focused(), 'gen-pics-tab-workflows');
+  await page.keyboard.press('Home');
+  assert.equal(await focused(), 'gen-pics-tab-models');
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => !document.getElementById('gen-pics').open);
 
@@ -139,6 +174,7 @@ test('the gallery: Checkpoints, LoRAs and Workflows as cards, filtered by family
   await page.waitForFunction(() => document.getElementById('gen-pics').open);
   assert.equal(await page.isHidden('#gen-lora-menu'), true, 'the list gives way to the box');
   assert.equal(await page.getAttribute('#gen-pics-tab-loras', 'aria-selected'), 'true');
+  assert.equal(await page.textContent('#gen-pics-title'), 'Gallery: a LoRA for the row');
   await page.click('.gen-pic[data-name="WarmLightSlider-KREA2_v1.safetensors"]');
   await page.waitForFunction(() => !document.getElementById('gen-pics').open);
   assert.deepEqual(await page.$$eval('#gen-loras li .gen-lora-name', (els) => els.map((e) => e.textContent)), ['WarmLightSlider-KREA2_v1']);
@@ -184,6 +220,31 @@ test('Find on Civitai looks the LoRAs shown up, writes what it found beside them
   assert.equal(await page.isDisabled('#gen-pics-find'), true);
   assert.equal(await page.getAttribute('#gen-pics-find', 'title'), 'Find on Civitai: every file shown has been looked up');
   assert.deepEqual(civitai.asked.filter((p) => p.includes('by-hash')).length, 2);
+  await page.keyboard.press('Escape');
+  assert.deepEqual(errors, []);
+});
+
+test('Find on Civitai stops when Civitai asks to wait, asks no more, and says so as an error', { skip }, async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-gallery-rate-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const civitai = await FakeCivitai.start({ status: 429, wait: 30 });
+  t.after(civitai.close);
+  const { page, errors } = await open(t, root, civitai.base);
+  await page.click('#gen-gallery');
+  await page.waitForFunction(() => document.getElementById('gen-pics').open);
+  await tab(page, 'loras');
+  await page.selectOption('#gen-pics-family', 'all');
+  const width = () => page.$eval('#gen-pics-find', (b) => Math.round(b.getBoundingClientRect().width));
+  const before = await width();
+  await page.click('#gen-pics-find');
+  // Stop is as wide as Find on Civitai: a second click lands on it (UX review 2026-12-11-5, M1).
+  await page.waitForFunction(() => document.getElementById('gen-pics-find').textContent === 'Stop');
+  assert.equal(await width(), before);
+  await page.waitForFunction(() => /Stopped/.test(document.getElementById('gen-pics-status').textContent), null, { timeout: 15000 });
+  assert.equal(await status(page), '1 failed. Stopped: Civitai asks to wait 30 s');
+  assert.equal(await page.$eval('#gen-pics-status', (s) => s.classList.contains('error')), true);
+  assert.equal(civitai.asked.filter((p) => p.includes('by-hash')).length, 1, 'the second file is never asked for');
+  assert.equal(await page.textContent('#gen-pics-find'), 'Find on Civitai');
   await page.keyboard.press('Escape');
   assert.deepEqual(errors, []);
 });

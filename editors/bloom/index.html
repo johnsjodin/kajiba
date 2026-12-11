@@ -879,9 +879,9 @@
 <dialog id="gen-pics" class="kajiba-dialog gen-pics" aria-labelledby="gen-pics-title">
   <h2 id="gen-pics-title">Gallery</h2>
   <div class="kajiba-tabs gen-pics-tabs" role="tablist" aria-label="What the gallery shows">
-    <button id="gen-pics-tab-models" role="tab" data-tab="models" aria-controls="gen-pics-grid" title="The checkpoints and diffusion models Bloom's workflows take: a click chooses one in Model">Checkpoints</button>
-    <button id="gen-pics-tab-loras" role="tab" data-tab="loras" aria-controls="gen-pics-grid" title="The LoRAs the workflow takes: a click adds one as a row, a second click takes it out again">LoRAs</button>
-    <button id="gen-pics-tab-workflows" role="tab" data-tab="workflows" aria-controls="gen-pics-grid" title="Bloom's workflows: a click chooses one in Workflow">Workflows</button>
+    <button id="gen-pics-tab-models" role="tab" data-tab="models" aria-controls="gen-pics-panel" title="The checkpoints and diffusion models Bloom's workflows take: a click chooses one in Model">Checkpoints</button>
+    <button id="gen-pics-tab-loras" role="tab" data-tab="loras" aria-controls="gen-pics-panel" title="The LoRAs the workflow takes: a click adds one as a row, a second click takes it out again">LoRAs</button>
+    <button id="gen-pics-tab-workflows" role="tab" data-tab="workflows" aria-controls="gen-pics-panel" title="Bloom's workflows: a click chooses one in Workflow">Workflows</button>
   </div>
   <div class="gen-pics-top">
     <label class="wide" title="Finds them by file name, Civitai name, trigger words or base model">Search <input id="gen-pics-search" type="text" autocomplete="off" spellcheck="false" title="Finds them by file name, Civitai name, trigger words or base model"></label>
@@ -890,7 +890,7 @@
     <button id="gen-pics-find" class="ic-text ic-magnifying-glass" title="Find on Civitai: look the files shown up on Civitai by their hash, and write what is found (base model, trigger words, notes, a preview) beside each, as LoRA Info and Checkpoint Info do in Forge">Find on Civitai</button>
     <span id="gen-pics-count" class="note"></span>
   </div>
-  <div class="gen-pics-body">
+  <div id="gen-pics-panel" class="gen-pics-body" role="tabpanel">
     <div id="gen-pics-grid" class="gen-pics-grid" role="listbox" aria-label="Checkpoints"></div>
     <div id="gen-pics-detail" class="gen-pics-detail">
       <img id="gen-pics-big" alt="">

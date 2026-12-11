@@ -21,15 +21,19 @@
   let row = null; // the LoRA row the box was opened for, or null
   let models = []; // the models some workflow takes (comfy.models), asked each time the box opens
   let shown = []; // what the grid shows now: [{ entry, other }]
-  // The workflow's family the order and the dimming go by. Read when the box opens and when what it shows is changed, never after a
-  // card's click: a model's click can choose another workflow, and the cards must not move under the pointer.
-  let own = null;
+  // What the order and the dimming go by: the workflow's family and how often each LoRA was picked. Read when the box opens and when
+  // what it shows is changed, never after a card's click: a click can choose another workflow or count a LoRA once more, and the
+  // cards must not move under the pointer (UX review 2026-12-11-5, M2).
+  let own = null, used = {};
   let detail = null; // the entry beside the grid
-  let finding = null; // Find on Civitai while it runs: { kind, stop }
+  let finding = null; // Find on Civitai while it runs: { kind, stop, why }
   const pictures = { models: new Map(), loras: new Map() }; // a file's preview as a data URL (null: none), asked once its card is seen
 
   const entries = (kind) => (kind === 'loras' ? Gen.loras() : kind === 'models' ? models : Gen.workflows());
-  const status = (text) => { $('gen-pics-status').textContent = text; };
+  const status = (text, error = false) => {
+    $('gen-pics-status').textContent = text;
+    $('gen-pics-status').classList.toggle('error', !!error);
+  };
   function picture(kind, name) {
     const cache = pictures[kind];
     if (!cache) return Promise.resolve(null);
@@ -37,6 +41,7 @@
     return cache.get(name);
   }
   const inUse = (kind, e) => (kind === 'loras' ? Gen.inRows(e.name) : kind === 'models' ? Gen.model() === e.name : !!Gen.workflow() && Gen.workflow().name === e.name);
+  const cards = () => [...$('gen-pics-grid').querySelectorAll('.gen-pic')];
 
   // --- Opening ------------------------------------------------------------------------------------------------------------------
 
@@ -46,22 +51,23 @@
     if (box.open) return;
     if (G.TABS.includes(which)) tab = which;
     row = opts.row || null;
+    $('gen-pics-title').textContent = row ? 'Gallery: a LoRA for the row' : 'Gallery';
     $('gen-pics-search').value = opts.search || '';
-    own = Gen.workflow() && Gen.workflow().family;
     const family = $('gen-pics-family');
     family.textContent = '';
     for (const f of G.families(Gen.workflows())) family.append(new Option(f.label, f.value));
-    family.value = opts.all || !own ? G.ALL : own;
-    $('gen-pics-sort').value = ['name', 'newest', 'used'].includes(kept.sort) ? kept.sort : 'name';
-    status('');
+    const mine = Gen.workflow() && Gen.workflow().family;
+    family.value = opts.all || !mine ? G.ALL : mine;
+    // Find on Civitai still running from before the box closed says where it is.
+    if (!finding) status('');
     detail = null;
-    render();
+    fresh();
     box.showModal();
     $('gen-pics-search').focus();
     try {
       models = await comfy.models();
     } catch (err) {
-      status(String(err && err.message));
+      status(String(err && err.message), true);
     }
     if (box.open) render();
   }
@@ -69,12 +75,20 @@
 
   // --- Drawing ------------------------------------------------------------------------------------------------------------------
 
+  // A card's picture once it is seen: the file's preview in place of the empty frame, which stays when it has none.
   const seen = new IntersectionObserver((items) => {
     for (const item of items) {
       if (!item.isIntersecting) continue;
       seen.unobserve(item.target);
-      const { kind, name } = item.target.dataset;
-      picture(kind, name).then((url) => { if (url) item.target.querySelector('img').src = url; });
+      const c = item.target, { kind, name } = c.dataset;
+      picture(kind, name).then((url) => {
+        const frame = url && c.querySelector('.gen-pic-none');
+        if (!frame) return;
+        const img = document.createElement('img');
+        img.alt = '';
+        img.src = url;
+        frame.replaceWith(img);
+      });
     }
   }, { root: $('gen-pics-grid') });
 
@@ -84,16 +98,21 @@
       b.setAttribute('aria-selected', String(t === tab));
       b.tabIndex = t === tab ? 0 : -1;
     }
-    const kind = tab, all = entries(kind);
-    shown = G.sorted(kind, G.shown(kind, all, $('gen-pics-search').value, $('gen-pics-family').value, own), $('gen-pics-sort').value, Gen.used());
+    const kind = tab, all = entries(kind), sort = $('gen-pics-sort');
+    // The order chosen last; but Most used is for LoRAs, and a workflow has no file to be new: there it is by name, and the list
+    // says so (code review 2026-12-11: Most used stood on Checkpoints, sorting by name).
+    let by = ['name', 'newest', 'used'].includes(kept.sort) ? kept.sort : 'name';
+    if (kind === 'workflows' || (by === 'used' && kind !== 'loras')) by = 'name';
+    sort.querySelector('option[value="used"]').hidden = kind !== 'loras';
+    sort.value = by;
+    sort.disabled = kind === 'workflows';
+    shown = G.sorted(kind, G.shown(kind, all, $('gen-pics-search').value, $('gen-pics-family').value, own), sort.value, used);
     $('gen-pics-count').textContent = shown.length + ' of ' + all.length;
-    // Most used is for LoRAs, and a workflow has no file to be new: the order is by name.
-    $('gen-pics-sort').disabled = kind === 'workflows';
-    $('gen-pics-sort').querySelector('option[value="used"]').hidden = kind !== 'loras';
     renderFind();
     const grid = $('gen-pics-grid');
     grid.setAttribute('aria-label', NAMES[kind]);
     grid.setAttribute('aria-multiselectable', String(kind === 'loras'));
+    $('gen-pics-panel').setAttribute('aria-labelledby', 'gen-pics-tab-' + kind);
     grid.textContent = '';
     for (const { entry, other } of shown) grid.append(card(kind, entry, other));
     if (!shown.length) {
@@ -103,45 +122,81 @@
       grid.append(none);
     }
     if (!detail || !shown.some((x) => x.entry === detail)) detail = shown.length ? shown[0].entry : null;
+    roam();
     renderDetail();
   }
 
   function card(kind, entry, other) {
     const c = document.createElement('button');
-    c.className = 'gen-pic' + (other ? ' other' : '');
+    c.className = 'gen-pic' + (other ? ' other' : '') + (kind === 'workflows' ? ' gen-pic-flow' : '');
     c.dataset.kind = kind;
     c.dataset.name = entry.name;
     c.setAttribute('role', 'option');
-    c.setAttribute('aria-selected', String(inUse(kind, entry)));
-    c.title = titleOf(kind, entry, other);
-    const pic = document.createElement(kind === 'workflows' ? 'span' : 'img');
-    if (kind === 'workflows') {
-      pic.className = 'gen-pic-none';
-      const icon = document.createElement('span');
-      icon.className = 'ic ic-flower';
-      pic.append(icon);
-    } else {
-      pic.alt = '';
-    }
+    // A frame with an icon until the picture comes (a workflow has none): an <img> without a picture looked broken (L4).
+    const frame = document.createElement('span');
+    frame.className = 'gen-pic-none';
+    const icon = document.createElement('span');
+    icon.className = 'ic ' + (kind === 'workflows' ? 'ic-flower' : 'ic-image');
+    frame.append(icon);
     const name = document.createElement('span');
     name.className = 'gen-pic-name';
     name.textContent = G.nameOf(kind, entry);
     const base = document.createElement('span');
     base.className = 'gen-pic-base';
     base.textContent = kind === 'workflows' ? entry.label || 'Family not known' : entry.base || entry.label || 'Base not known';
-    c.append(pic, name, base);
-    c.addEventListener('click', () => act(kind, entry));
+    c.append(frame, name, base);
+    mark(c, kind, entry, other);
+    c.addEventListener('click', () => act(kind, entry, c));
     c.addEventListener('mouseenter', () => show(entry));
-    c.addEventListener('focus', () => show(entry));
+    c.addEventListener('focus', () => { show(entry); roam(c); });
     if (kind !== 'workflows') seen.observe(c);
     return c;
+  }
+
+  // What a card says about itself now: in use, and what its click does.
+  function mark(c, kind, e, other) {
+    c.setAttribute('aria-selected', String(inUse(kind, e)));
+    c.title = titleOf(kind, e, other);
+  }
+  // After a card's click: every card says what is so now, in its place (UX review 2026-12-11-5, H1: a grid drawn again lost the focus).
+  function remark() {
+    const kind = tab, byName = new Map(shown.map((x) => [x.entry.name, x]));
+    for (const c of cards()) {
+      const x = byName.get(c.dataset.name);
+      if (x) mark(c, kind, x.entry, x.other);
+    }
   }
 
   function titleOf(kind, e, other) {
     const what = kind === 'loras' ? (row ? 'Click: put it in the row' : inUse(kind, e) ? 'Click: take it out of the rows' : 'Click: add it as a row')
       : kind === 'models' ? 'Click: choose it in Model' : 'Click: choose it in Workflow';
-    return G.nameOf(kind, e) + (e.title && e.title !== e.stem ? ' (' + e.title + ')' : '') + '. ' + what + (other ? '. Another family: it does little or nothing with this workflow' : '');
+    let why = '';
+    if (other && kind === 'loras') why = '. Another family: it does little or nothing with this workflow';
+    else if (other && kind === 'workflows') why = '. Another family than the workflow chosen when the gallery opened';
+    else if (other) {
+      const flow = G.workflowFor(e, Gen.workflow(), Gen.workflows());
+      why = flow ? '. Another family: the click chooses ' + flow + ' with it' : '. No workflow in Create takes it';
+    }
+    return G.nameOf(kind, e) + (e.title && e.title !== e.stem ? ' (' + e.title + ')' : '') + '. ' + what + why;
   }
+
+  // One card is the grid's tab stop: the one with the focus, else the one shown beside the grid, else the first (L4 of a listbox).
+  function roam(to) {
+    const all = cards();
+    const stop = to || all.find((c) => c === document.activeElement) || all.find((c) => detail && c.dataset.name === detail.name) || all[0];
+    for (const c of all) c.tabIndex = c === stop ? 0 : -1;
+  }
+  // The arrows move in the grid: left and right one card, up and down a row, Home and End to the ends; Enter and Space take it.
+  $('gen-pics-grid').addEventListener('keydown', (ev) => {
+    const all = cards(), at = all.indexOf(ev.target);
+    if (at < 0 || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(ev.key)) return;
+    ev.preventDefault();
+    const top = (c) => Math.round(c.getBoundingClientRect().top);
+    const perRow = Math.max(1, all.filter((c) => top(c) === top(all[0])).length);
+    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -perRow, ArrowDown: perRow }[ev.key];
+    const to = ev.key === 'Home' ? 0 : ev.key === 'End' ? all.length - 1 : Math.min(all.length - 1, Math.max(0, at + step));
+    all[to].focus();
+  });
 
   function show(entry) {
     if (detail === entry) return;
@@ -187,42 +242,45 @@
   // --- A card's click -------------------------------------------------------------------------------------------------------------
 
   let acting = false; // a model or workflow being chosen waits for ComfyUI's lists: one at a time
-  async function act(kind, entry) {
+  async function act(kind, entry, c) {
     if (acting) return;
     show(entry);
+    roam(c);
     if (kind === 'loras') {
       const was = Gen.inRows(entry.name) && !row;
       if (was) Gen.dropLora(entry.name);
       const why = was ? '' : Gen.takeLora(row, entry);
       if (!why && row) return box.close();
-      status(why || (was ? 'Took ' + entry.stem + ' out of the rows' : 'Added ' + entry.stem + ' as a row'));
-      return render();
+      status(why || (was ? 'Took ' + entry.stem + ' out of the rows' : 'Added ' + entry.stem + ' as a row'), !!why);
+      return remark();
     }
     acting = true;
     try {
       if (kind === 'workflows') {
-        status(await Gen.chooseWorkflow(entry.name) || 'Chose ' + entry.name);
+        const why = await Gen.chooseWorkflow(entry.name);
+        status(why || 'Chose ' + entry.name, !!why);
       } else {
         const before = Gen.workflow() && Gen.workflow().name, name = G.workflowFor(entry, Gen.workflow(), Gen.workflows());
         const why = name ? await Gen.chooseModel(name, entry.name) : 'No workflow in Create takes ' + entry.stem;
-        status(why || 'Chose ' + entry.stem + ' in Model' + (name !== before ? ', with the workflow ' + name : ''));
+        status(why || 'Chose ' + entry.stem + ' in Model' + (name !== before ? ', with the workflow ' + name : ''), !!why);
       }
     } finally {
       acting = false;
     }
-    if (box.open) render();
+    if (box.open && tab === kind) remark();
   }
 
   // --- Find on Civitai -------------------------------------------------------------------------------------------------------------
 
   function renderFind() {
-    const button = $('gen-pics-find'), file = tab !== 'workflows';
-    button.hidden = !file;
+    const button = $('gen-pics-find');
+    // Kept in its place on Workflows, so that the row does not move (L2).
+    button.style.visibility = tab === 'workflows' ? 'hidden' : '';
     const todo = G.findable(shown).length;
     button.textContent = finding ? 'Stop' : 'Find on Civitai';
     button.classList.toggle('ic-magnifying-glass', !finding);
     button.classList.toggle('ic-stop', !!finding);
-    button.disabled = !finding && !todo;
+    button.disabled = tab === 'workflows' || (!finding && !todo);
     button.title = finding ? 'Stop looking up: the ones done so far keep what was found'
       : todo ? 'Find on Civitai: look the ' + todo + ' shown that were never looked up (or not found a month ago) up on Civitai by their hash, and write what is found (base model, trigger words, notes, a preview) beside each, as LoRA Info and Checkpoint Info do in Forge'
         : 'Find on Civitai: every file shown has been looked up';
@@ -232,16 +290,17 @@
   async function find() {
     if (finding) {
       finding.stop = true;
+      finding.why = 'Stop was pressed';
       return;
     }
     const kind = tab, todo = G.findable(shown);
     if (!todo.length) return;
-    finding = { kind, stop: false };
+    finding = { kind, stop: false, why: '' };
     renderFind();
     const count = { found: 0, notFound: 0, failed: 0, stopped: '' };
     let inARow = 0;
     for (const [i, e] of todo.entries()) {
-      if (finding.stop) { count.stopped = 'Stop was pressed'; break; }
+      if (finding.stop) { count.stopped = finding.why; break; }
       if (i) await new Promise((r) => setTimeout(r, PAUSE));
       status('Looking up ' + (i + 1) + ' of ' + todo.length + ': ' + e.stem);
       let got;
@@ -266,18 +325,19 @@
     finding = null;
     if (kind === 'loras') await Gen.reloadLoras();
     else models = await comfy.models().catch(() => models);
-    status(G.summary(count));
+    status(G.summary(count), count.failed > 0);
     if (box.open) render();
   }
   $('gen-pics-find').addEventListener('click', find);
 
   // --- The box's own controls -------------------------------------------------------------------------------------------------
 
-  // What is shown changed: the order goes by the workflow chosen now.
-  const fresh = () => {
+  // What is shown changed: the order goes by the workflow chosen now, and by the picks so far.
+  function fresh() {
     own = Gen.workflow() && Gen.workflow().family;
+    used = { ...Gen.used() };
     render();
-  };
+  }
   for (const t of G.TABS) {
     $('gen-pics-tab-' + t).addEventListener('click', () => {
       tab = kept.tab = t;
@@ -286,20 +346,27 @@
       fresh();
     });
   }
-  // Left and right move between the tabs, as in a tab list.
+  // Left and right move between the tabs, as in a tab list, and Home and End to the first and the last.
   $('gen-pics-tab-models').parentElement.addEventListener('keydown', (ev) => {
-    if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
+    const at = G.TABS.indexOf(tab), n = G.TABS.length;
+    const to = { ArrowRight: (at + 1) % n, ArrowLeft: (at + n - 1) % n, Home: 0, End: n - 1 }[ev.key];
+    if (to === undefined) return;
     ev.preventDefault();
-    const i = (G.TABS.indexOf(tab) + (ev.key === 'ArrowRight' ? 1 : G.TABS.length - 1)) % G.TABS.length;
-    $('gen-pics-tab-' + G.TABS[i]).click();
-    $('gen-pics-tab-' + G.TABS[i]).focus();
+    $('gen-pics-tab-' + G.TABS[to]).click();
+    $('gen-pics-tab-' + G.TABS[to]).focus();
   });
   $('gen-pics-search').addEventListener('input', fresh);
   $('gen-pics-family').addEventListener('change', fresh);
   $('gen-pics-sort').addEventListener('change', () => { kept.sort = $('gen-pics-sort').value; keep(); fresh(); });
   $('gen-pics-close').addEventListener('click', () => box.close());
-  // Closed while Find on Civitai runs: it stops after the file it is on.
-  box.addEventListener('close', () => { if (finding) finding.stop = true; row = null; });
+  // Closed while Find on Civitai runs: it stops after the file it is on, and says why.
+  box.addEventListener('close', () => {
+    if (finding) {
+      finding.stop = true;
+      finding.why = finding.why || 'the gallery was closed';
+    }
+    row = null;
+  });
 
   window.BloomGallery = { open, isOpen: () => box.open };
 })();
