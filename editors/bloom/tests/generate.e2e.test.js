@@ -164,6 +164,17 @@ test('Create saves in the open project, and after Close project in the Pictures 
   await page.keyboard.press('Control+y');
   assert.deepEqual([await text(page, 'project-name'), await text(page, 'status')], ['No project', 'Redid: Close project']);
   assert.deepEqual(errors, []);
+
+  // The project taken away while it is open: Create says so, and saves nowhere else instead.
+  await page.keyboard.press('Control+z');
+  assert.equal(await text(page, 'project-name'), 'Ada laughing');
+  fs.rmSync(path.join(projects, 'Ada laughing'), { recursive: true, force: true });
+  await page.click('#mode-gen');
+  await page.fill('#gen-seed', '9');
+  await page.click('#gen-run');
+  await page.waitForFunction(() => /any more/.test(document.getElementById('status').textContent));
+  assert.equal(await text(page, 'status'), 'The project Ada laughing is not in ' + projects + ' any more: open another, or close it (File > Close project)');
+  assert.deepEqual(files(pictures), ['00000-8.png'], 'not in the Pictures folder either');
 });
 
 test('Generate is right under the negative and the tab is not a button; the run has a meter and a timer; Saved in opens the folder', { skip }, async (t) => {

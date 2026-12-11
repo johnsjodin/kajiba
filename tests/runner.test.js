@@ -433,6 +433,22 @@ test('a spot sends its clicks to SAM 3 without words and gets one mask, not save
   assert.match(events.find((e) => e.type === 'error').message, /ComfyUI has no detect_model called waiIllustriousSDXL/);
 });
 
+// docs/first-run.md: a job's pictures go in the folder it was asked for (the page's project then), also one held for the Detailer
+// and kept after the project was closed.
+test('a job saves in the folder it was asked for, and a held picture there too when it is kept', async (t) => {
+  const { events, runner, until, root } = await setUp(t);
+  const owner = { name: 'page' }, project = path.join(root, 'Ada', 'image', 'output');
+  const files = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir).flatMap((d) => fs.readdirSync(path.join(dir, d))) : []);
+  runner.run({ workflow: KREA.name, values: { prompt: 'a fox', seed: 1, steps: 2, width: 64, height: 48 } }, owner, project);
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  assert.deepEqual([files(project), files(path.join(root, 'output'))], [['00000-1.png'], []]);
+  events.length = 0;
+  runner.run({ workflow: KREA.name, hold: true, values: { prompt: 'a fox', seed: 2, steps: 2, width: 64, height: 48 } }, owner, project);
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  runner.keep(events.find((e) => e.type === 'result').held, null, [], owner);
+  assert.deepEqual([files(project).sort(), files(path.join(root, 'output'))], [['00000-1.png', '00001-2.png'], []]);
+});
+
 test('with the Detailer Create\'s picture is held, its parts are not saved, and keep saves the picture the page made, once', async (t) => {
   const { events, runner, until, root } = await setUp(t);
   const owner = { name: 'page' };
