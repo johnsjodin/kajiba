@@ -263,6 +263,172 @@ test('the prompt keeps its keys from Edit; a shown result goes with any change a
   assert.deepEqual(errors, []);
 });
 
+// Image > Upscale (src/upscale.js, etapp 3c).
+test('Upscale makes every layer the menu\'s size through ComfyUI\'s upscale model, keeps each layer\'s shape, as one undo step', { skip }, async (t) => {
+  const { page, errors, asked } = await open(t);
+  // A second layer: a 32 × 32 red square in the middle, nothing round it; and a Mask layer, which is scaled and not sent.
+  await page.evaluate(async () => {
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 96;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#c03020';
+    ctx.fillRect(48, 32, 32, 32);
+    await window.ImageEditor.addUrl(c.toDataURL('image/png'), 'square.png');
+  });
+  await page.waitForFunction(() => window.ImageEditor.state.doc.layers.length === 2);
+  await page.click('#grp-mask summary');
+  await page.click('#btn-mask-new');
+  await page.waitForFunction(() => window.ImageEditor.state.doc.layers.length === 3);
+  const names = await layers(page);
+
+  await page.click('#menu-image summary');
+  await page.waitForFunction(() => document.getElementById('upscale-model').options.length === 2);
+  assert.deepEqual(await page.$$eval('#upscale-model option', (os) => os.map((o) => o.textContent)), ['4x_NMKD-Superscale-SP_178000_G', 'OmniSR_X2_DIV2K']);
+  assert.equal(await page.isDisabled('#btn-upscale'), true, 'greyed while the boxes hold the picture\'s size');
+  assert.match(await page.getAttribute('#btn-upscale', 'title'), /Width and Height are the image's size/);
+  await page.selectOption('#upscale-model', 'OmniSR_X2_DIV2K.safetensors');
+  // Smaller is Scale's (UX review 2026-12-10, L5); the hover texts end with the model's whole name, as the box cuts it (L4).
+  await page.fill('#scale-w', '64');
+  await page.waitForFunction(() => document.getElementById('scale-h').value === '48');
+  assert.equal(await page.isDisabled('#btn-upscale'), true);
+  assert.match(await page.getAttribute('#btn-upscale', 'title'), /Smaller than the image: use Scale$/);
+  assert.match(await page.getAttribute('#upscale-model', 'title'), /: OmniSR_X2_DIV2K$/);
+  await page.fill('#scale-w', '256');
+  await page.waitForFunction(() => document.getElementById('scale-h').value === '192' && !document.getElementById('btn-upscale').disabled);
+  await page.click('#btn-upscale');
+  await page.waitForFunction(() => /Upscaled to/.test(document.getElementById('status').textContent), null, { timeout: 15000 });
+  assert.equal(await text(page, 'status'), 'Upscaled to 256 × 192 with OmniSR_X2_DIV2K');
+  assert.equal(await text(page, 'btn-upscale'), 'Upscale');
+
+  // Two pictures went, the layers with paint, at their own size, each to the size asked for with the model chosen.
+  const uploads = asked().filter((l) => / temp \d+x\d+$/.test(l) && /_image\.png/.test(l));
+  assert.deepEqual(uploads.map((l) => l.split(' ').pop()), ['128x96', '128x96']);
+  const graphs = asked().filter((l) => l.startsWith('GRAPH ')).map((l) => JSON.parse(/GRAPH (.*) EXTRA/.exec(l)[1]));
+  assert.deepEqual(graphs.map((g) => [g.kajiba_hr_model.inputs.model_name, g.kajiba_scale.inputs.width, g.kajiba_scale.inputs.height]),
+    [['OmniSR_X2_DIV2K.safetensors', 256, 192], ['OmniSR_X2_DIV2K.safetensors', 256, 192]]);
+
+  assert.deepEqual(await page.evaluate(() => [window.ImageEditor.state.doc.width, window.ImageEditor.state.doc.height]), [256, 192]);
+  assert.deepEqual(await layers(page), names, 'the same layers');
+  assert.equal((await pixel(page, names[1], 10, 10))[3], 0, 'round the square is still empty');
+  assert.equal((await pixel(page, names[1], 128, 96))[3], 255, 'the square is still there, twice as large');
+  assert.equal((await pixel(page, names[0], 10, 10))[3], 255);
+
+  // One undo step back to 128 × 96.
+  await page.keyboard.press('Control+z');
+  await page.waitForFunction(() => window.ImageEditor.state.doc.width === 128);
+  assert.equal(await page.evaluate(() => window.ImageEditor.state.doc.height), 96);
+  assert.deepEqual(await layers(page), names);
+  assert.deepEqual(errors, []);
+});
+
+// Code review 2026-12-10-code-hires, 1: Upscale makes the image from copies taken when it started, so a change made meanwhile would
+// be lost. Nothing is done then, and the change stays.
+test('a change to the image while Upscale runs: nothing is done, and the change is kept', { skip }, async (t) => {
+  const { page, errors } = await open(t, '--step 300');
+  await page.click('#menu-image summary');
+  await page.waitForFunction(() => document.getElementById('upscale-model').options.length === 2);
+  await page.fill('#scale-w', '256');
+  await page.waitForFunction(() => !document.getElementById('btn-upscale').disabled);
+  assert.match(await page.getAttribute('#btn-upscale', 'title'), /\. Model: 4x_NMKD-Superscale-SP_178000_G$/);
+  const width = () => page.evaluate(() => document.getElementById('btn-upscale').getBoundingClientRect().width);
+  const before = await width();
+  await page.click('#btn-upscale');
+  await page.waitForFunction(() => document.getElementById('btn-upscale').textContent === 'Cancel');
+  // UX review 2026-12-10: Cancel as wide as Upscale (M1), the steps in the status line (L6), Refine greyed with the reason (L2).
+  assert.equal(await width(), before);
+  await page.waitForFunction(() => /^Upscaling the image to 256 × 192, step \d+ of \d+$/.test(document.getElementById('status').textContent));
+  assert.equal(await page.isDisabled('#ref-run'), true);
+  assert.match(await page.getAttribute('#ref-run', 'title'), /^Upscale is running: wait for it, or cancel it in the Image menu$/);
+  await page.click('#btn-layer-add');
+  await page.waitForFunction(() => window.ImageEditor.state.doc.layers.length === 2);
+  await page.waitForFunction(() => document.getElementById('btn-upscale').textContent === 'Upscale', null, { timeout: 15000 });
+  assert.match(await text(page, 'status'), /The image changed while it was upscaled: nothing was done. Upscale again$/);
+  assert.deepEqual(await page.evaluate(() => [window.ImageEditor.state.doc.width, window.ImageEditor.state.doc.layers.length]), [128, 2]);
+  assert.equal(await page.isDisabled('#ref-run'), false, 'Refine can run again');
+
+  // Escape stops it, from the Image menu where Cancel is (L1), and drops nothing on the way.
+  await page.click('#menu-image summary');
+  await page.click('#btn-upscale');
+  await page.waitForFunction(() => document.getElementById('btn-upscale').textContent === 'Cancel');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.getElementById('btn-upscale').textContent === 'Upscale', null, { timeout: 15000 });
+  assert.equal(await text(page, 'status'), 'Upscale cancelled: the image is as it was');
+  assert.equal(await page.evaluate(() => document.getElementById('menu-image').open), true, 'the menu stays: Escape stopped the run');
+  assert.deepEqual(await page.evaluate(() => [window.ImageEditor.state.doc.width, window.ImageEditor.state.doc.layers.length]), [128, 2]);
+  assert.deepEqual(errors, []);
+});
+
+// Etapp 3d: Forge's SD upscale. Create at 128 × 128, so that a 256 × 192 picture is 3 × 2 tiles with 64 over (R.tiles).
+test('Refine in tiles refines the upscaled picture tile by tile with one seed, as a new layer in the same undo step', { skip }, async (t) => {
+  const { page, errors, asked, projects } = await open(t);
+  await page.click('#mode-gen');
+  await page.fill('#gen-w', '128');
+  await page.fill('#gen-h', '128');
+  await page.click('#mode-edit');
+  await page.fill('#ref-strength', '0.3');
+  await page.fill('#ref-prompt', 'sharp fur');
+  const names = await layers(page);
+
+  await page.click('#menu-image summary');
+  await page.waitForFunction(() => document.getElementById('upscale-model').options.length === 2);
+  assert.equal(await page.isDisabled('#upscale-overlap'), true, 'greyed without the tick');
+  // Overlap's label in line with the tick's text, under it; Upscale alone on the last row, at the right (John, 2026-12-10, UX L3).
+  const place = await page.evaluate(() => {
+    // From the first letter of the tick's text, not the space before it.
+    const tick = document.getElementById('upscale-tiles'), node = tick.nextSibling, words = document.createRange();
+    words.setStart(node, node.data.search(/\S/));
+    words.setEnd(node, node.data.length);
+    const text = words.getBoundingClientRect();
+    const overlap = document.getElementById('upscale-overlap').closest('label').getBoundingClientRect();
+    const button = document.getElementById('btn-upscale'), row = button.parentElement, panel = button.closest('.menu-panel');
+    const inner = panel.getBoundingClientRect().right - parseFloat(getComputedStyle(panel).paddingRight);
+    return { indent: Math.abs(overlap.left - text.left), signed: overlap.left - text.left, alone: row.children.length, gap: Math.abs(button.getBoundingClientRect().right - inner), last: row === panel.lastElementChild };
+  });
+  assert.ok(place.indent <= 1.5, 'Overlap in line with the tick\'s text: ' + place.signed);
+  assert.deepEqual([place.alone, place.last], [1, true]);
+  assert.ok(place.gap <= 1, 'Upscale at the right: ' + place.gap);
+  await page.check('#upscale-tiles');
+  assert.equal(await page.isEnabled('#upscale-overlap'), true);
+  assert.equal(await page.inputValue('#upscale-overlap'), '64');
+  // An overlap out of bounds: said, marked, nothing sent.
+  await page.fill('#scale-w', '256');
+  await page.waitForFunction(() => document.getElementById('scale-h').value === '192');
+  await page.fill('#upscale-overlap', '9999');
+  await page.click('#btn-upscale');
+  assert.match(await text(page, 'status'), /Overlap must be from 0 to 512/);
+  assert.equal(await page.getAttribute('#upscale-overlap', 'aria-invalid'), 'true');
+  assert.equal(asked().some((l) => l.startsWith('GRAPH ')), false, 'nothing was sent');
+  await page.fill('#upscale-overlap', '64');
+
+  await page.click('#btn-upscale');
+  await page.waitForFunction(() => /Upscaled to/.test(document.getElementById('status').textContent), null, { timeout: 30000 });
+  assert.equal(await text(page, 'status'), 'Upscaled to 256 × 192 with 4x_NMKD-Superscale-SP_178000_G, refined in 6 tiles as a new layer, Refined');
+
+  const graphs = asked().filter((l) => l.startsWith('GRAPH ')).map((l) => JSON.parse(/GRAPH (.*) EXTRA/.exec(l)[1]));
+  assert.equal(graphs.length, 7, 'the layer through the model, then six tiles');
+  assert.ok(graphs[0].kajiba_hr_model);
+  const tiles = graphs.slice(1);
+  const seeds = tiles.map((g) => Object.values(g).find((n) => n.class_type === 'KSampler' || n.class_type === 'RandomNoise'))
+    .map((n) => n.inputs.seed ?? n.inputs.noise_seed);
+  assert.deepEqual(seeds, [7, 7, 7, 7, 7, 7], 'one seed, Create\'s, for every tile');
+  assert.ok(tiles.every((g) => JSON.stringify(g).includes('sharp fur')), 'Refine\'s prompt');
+  assert.ok(tiles.every((g) => Object.values(g).some((n) => n.inputs && n.inputs.denoise === 0.3)), 'Refine\'s Strength');
+  const uploads = asked().filter((l) => /_image\.png temp/.test(l)).map((l) => l.split(' ').pop());
+  assert.deepEqual(uploads, ['128x96', '128x128', '128x128', '128x128', '128x128', '128x128', '128x128'], 'each tile at the workflow\'s size');
+
+  // The upscaled layer, and over it Refined, the picture's size and shape.
+  assert.deepEqual(await page.evaluate(() => [window.ImageEditor.state.doc.width, window.ImageEditor.state.doc.height]), [256, 192]);
+  assert.deepEqual(await layers(page), [...names, 'Refined']);
+  for (const [x, y] of [[0, 0], [255, 191], [128, 96], [100, 70]]) assert.equal((await pixel(page, 'Refined', x, y))[3], 255, x + ',' + y + ' covered');
+  assert.equal(fs.existsSync(path.join(projects, 'output')), false, 'the layers and tiles are parts of the image, not saved in output');
+
+  await page.keyboard.press('Control+z');
+  await page.waitForFunction(() => window.ImageEditor.state.doc.width === 128);
+  assert.deepEqual(await layers(page), names, 'one step takes back the upscale and the layer');
+  assert.deepEqual(errors, []);
+});
+
 test('Inpaint redoes what is painted on the Mask layer, at the workflow\'s size, and puts it under the Mask layer cut to it', { skip }, async (t) => {
   const { app, page, errors, asked } = await open(t);
   const { sizePage } = require('../../../tests/helpers/app.js');

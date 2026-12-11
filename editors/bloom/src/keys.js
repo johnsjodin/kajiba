@@ -49,7 +49,7 @@
     // A pinch on a touchpad reaches the page as Ctrl+wheel: it zooms too.
     zoom: { keys: ['Wheel', 'Ctrl+Wheel'], does: 'Zoom around the pointer' },
     apply: { keys: ['Enter'], does: 'Apply what is only shown, or crop, or apply the Refine result shown' },
-    cancel: { keys: ['Escape'], does: 'Stop Refine while it runs; else drop what is only shown, the crop rectangle or the selection; then close a menu' },
+    cancel: { keys: ['Escape'], does: 'Stop Refine or Upscale while it runs; else drop what is only shown, the crop rectangle or the selection; then close a menu' },
     clear: { keys: ['Delete', 'Backspace'], does: 'Rub out what is selected' },
     // In Generate (src/generate.js); there Escape stops the run.
     generate: { keys: ['Ctrl+Enter'], does: 'In Create: generate. In Edit: refine or inpaint' },

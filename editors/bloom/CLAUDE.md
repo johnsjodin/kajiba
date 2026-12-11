@@ -57,6 +57,16 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   blir i Bloom; en bild Bloom gjort bär sitt jobb (texten `kajiba`) och ger tillbaka mall, styles och LoRA-rader exakt. Forges namn på
   samplers finns bara där (`main/output.js` tar dem). Load workflow, PNG Info, Pictures och Edit styles är `<dialog>` i `index.html`; medan en är öppen gör
   Generates tangenter och släpp ingenting.
+  **Hires fix** (Creates grupp under Sampling, etapp 3): `Form.request` lägger till andra passet (`hires` och `hr_*`-värden)
+  när rutan är ikryssad och `Form.hiresFits` (där Refine kan göras och workflowen har en storlek); huvudprocessen gör grafen
+  (`Derive.hires`). Refine ber utan (`{ hires: false }`) och läser inga Hires-rutor. Förvalen är Forges och familjens
+  (`HIRES_FAMILY`); infotexten har Forges Hires-nycklar, och PNG Info läser tillbaka dem.
+  **Image > Upscale** (etapp 3c, Forges Extras): `src/upscale.js` skickar varje lager med något på genom ComfyUI:s
+  uppskalningsmodell (`kind: 'upscale'`, grafen `Derive.upscale`) till Image-menyns storlek, ett lager i taget, och
+  `ImageEditor.upscale.apply` gör bilden om som ett ångra-steg; varken lagren eller rutorna sparas i output (jobbets `layer`,
+`main/runner.js`), och händelserna för Upscales lager har sorten `layer`, som ingen workflowfil kan ha. Med Refine in tiles (3d,
+  Forges SD upscale) görs bilden sedan om ruta för ruta genom `window.BloomRefine.request` (Refine-gruppens inställningar),
+  lagd med `R.tiles`, och blir lagret Refined i samma steg. Refine och Upscale kör aldrig samtidigt (`BloomUpscale.busy`).
   **Refine and inpaint** (Edits första grupp, etapp 2): `src/refine-form.js` (rena regler: storlekarna, maskens del, Start from,
   jobbet ur Generates) och `src/refine.js` (gränssnittet). Den tar Creates workflow, modell, LoRAs och sampling
   (`window.BloomGenerate`), eller en egen modell i rutan Model (John, 2026-12-10), som körs med sin workflows inställningar som Create
@@ -71,7 +81,7 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   `KajibaPrints`) före `../../shared/project-ui.js`, `values.js` före `layers.js` och `batch.js` (de
   tar `Values` när de laddas), `filters.js` och `matte.js` före `work.js`, `project.js` efter
   `batch.js`, `keys.js` före `app.js`; efter `app.js` `engine.js`, `prompt.js`, `png-info.js`, `gen-form.js`, `gen-menus.js`, `generate.js`,
-  `refine-form.js`, `refine.js` (bara i sidan). Färgerna kommer ur `shared/theme.css`, hjälpsidans stil ur
+  `refine-form.js`, `refine.js`, `upscale.js` (bara i sidan). Färgerna kommer ur `shared/theme.css`, hjälpsidans stil ur
   `shared/help.css`.
 
 ## Hur det hänger ihop

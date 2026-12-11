@@ -521,6 +521,67 @@ test('a result is named with the picture\'s own size, also from a workflow witho
   await page.click('#gen-run');
   await page.waitForFunction(() => document.querySelectorAll('.gen-thumb').length === 1);
   assert.match(await text(page, 'gen-file-name'), /^\d+-\d+\.png, 768 × 512, seed \d+$/);
+  assert.equal(await page.isHidden('#gen-hires'), true, 'no size to start from: no Hires fix');
+  assert.deepEqual(errors, []);
+});
+
+// Hires fix (etapp 3b): the group, the size it ends at, a second pass sent, Forge's keys in the picture, and the help's examples.
+test('Hires fix shows the size it ends at, sends a second pass with an upscale model, and writes Forge\'s Hires keys', { skip }, async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-gen-hires-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const log = path.join(root, 'asked.log');
+  const { page, errors, projects } = await open(t, '--log ' + log);
+  assert.equal(await page.isHidden('#gen-hires'), false);
+  await page.click('#gen-hires > summary');
+  // Forge's own to start with, and Krea 2's hires steps and CFG.
+  assert.deepEqual(await page.evaluate(() => ['gen-hr-on', 'gen-hr-upscaler', 'gen-hr-scale', 'gen-hr-denoise', 'gen-hr-steps', 'gen-hr-cfg']
+    .map((id) => { const el = document.getElementById(id); return el.type === 'checkbox' ? el.checked : el.value; })), [false, 'latent:bilinear', '2', '0.6', '8', '1']);
+  assert.deepEqual(await page.evaluate(() => [...document.getElementById('gen-hr-upscaler').options].map((o) => o.textContent)),
+    ['Latent (nearest-exact)', 'Latent', 'Latent (area)', 'Latent (bicubic)', 'Latent (bislerp)', '4x_NMKD-Superscale-SP_178000_G', 'OmniSR_X2_DIV2K'], 'ComfyUI\'s methods by Forge\'s names, then its models');
+  assert.equal(await text(page, 'gen-hr-out'), '', 'nothing in the heading while it is off');
+  // Its boxes are greyed out while it is off (John, 2026-12-10, UX review L11).
+  const greyed = () => page.evaluate(() => [...document.querySelectorAll('#gen-hires input, #gen-hires select, #gen-hires textarea')].filter((b) => b.id !== 'gen-hr-on').map((b) => b.disabled));
+  assert.ok((await greyed()).every(Boolean));
+  // The help's examples, click by click: at 1024 × 768, tick it; then 1600 in Width to.
+  await page.fill('#gen-w', '1024');
+  await page.fill('#gen-h', '768');
+  await page.check('#gen-hr-on');
+  assert.ok((await greyed()).every((d) => !d), 'the boxes can be set with the tick in');
+  assert.equal(await text(page, 'gen-hr-out'), 'to 2048 × 1536');
+  // In the heading, seen also when the group is closed (L8).
+  await page.click('#gen-hires > summary');
+  assert.equal(await page.evaluate(() => document.getElementById('gen-hr-out').parentElement.tagName + ' ' + document.getElementById('gen-hr-out').checkVisibility()), 'SUMMARY true');
+  await page.click('#gen-hires > summary');
+  await page.click('#gen-hires-more > summary');
+  await page.fill('#gen-hr-width', '1600');
+  assert.equal(await text(page, 'gen-hr-out'), 'to 1600 × 1200');
+  await page.fill('#gen-hr-width', '0');
+  // A prompt of its own, under More and kept with the workflow, is said in the heading (security review 2026-12-10-hires, 1).
+  // (Krea 2 has no negative: its box is hidden.)
+  assert.equal(await page.isVisible('#gen-hr-negative'), false);
+  await page.fill('#gen-hr-prompt', 'fur');
+  assert.equal(await text(page, 'gen-hr-out'), 'to 2048 × 1536, own prompt');
+  await page.fill('#gen-hr-prompt', ' ');
+  assert.equal(await text(page, 'gen-hr-out'), 'to 2048 × 1536');
+  await page.selectOption('#gen-hr-upscaler', 'model:4x_NMKD-Superscale-SP_178000_G.pth');
+  await page.fill('#gen-hr-denoise', '0.35');
+  await page.fill('#gen-prompt', 'a fox');
+  await page.fill('#gen-seed', '5');
+  await page.click('#gen-run');
+  await page.waitForFunction(() => document.querySelectorAll('.gen-thumb').length === 1, null, { timeout: 15000 });
+  assert.match(await text(page, 'gen-file-name'), /^\d+-5\.png, 2048 × 1536, seed 5$/);
+  const graph = JSON.parse(fs.readFileSync(log, 'utf8').split('\n').find((l) => l.startsWith('GRAPH ')).slice(6).split(' EXTRA ')[0]);
+  assert.deepEqual([graph.kajiba_hr_model.inputs.model_name, graph.kajiba_hr_sampler.inputs.denoise, graph.kajiba_hr_sampler.inputs.steps, graph.kajiba_hr_sampler.inputs.seed],
+    ['4x_NMKD-Superscale-SP_178000_G.pth', 0.35, 8, 5]);
+  const Png = require('../../../main/png.js');
+  const day = path.join(projects, 'output', fs.readdirSync(path.join(projects, 'output'))[0]);
+  const said = Png.texts(fs.readFileSync(path.join(day, fs.readdirSync(day)[0]))).parameters;
+  assert.match(said, /Size: 1024x768, .*Denoising strength: 0\.35, Hires CFG Scale: 1, Hires upscale: 2, Hires steps: 8, Hires upscaler: 4x_NMKD-Superscale-SP_178000_G, /);
+  // The workflow keeps its Hires fix for the next time.
+  await page.reload();
+  await page.waitForFunction(() => document.getElementById('gen-hr-upscaler').options.length > 5);
+  assert.deepEqual([await page.isChecked('#gen-hr-on'), await page.inputValue('#gen-hr-upscaler'), await page.inputValue('#gen-hr-denoise')],
+    [true, 'model:4x_NMKD-Superscale-SP_178000_G.pth', '0.35']);
   assert.deepEqual(errors, []);
 });
 
@@ -661,7 +722,9 @@ test('Load workflow makes a ComfyUI workflow one of Bloom\'s: the guess shown, w
   await page.waitForFunction(() => !document.getElementById('gen-load').open);
   assert.equal(await page.inputValue('#gen-workflow'), 'Mine: Krea');
   assert.equal(await page.isHidden('#gen-steps'), true, 'Steps is not shown');
-  assert.equal(await page.isVisible('#gen-files-missing'), true, 'the encoder that is not there is marked');
+  // Marked when ComfyUI's lists for the new workflow have come, which on GitHub's slower machine is after the box closed.
+  await page.waitForFunction(() => document.getElementById('gen-files-missing').checkVisibility(), null, { timeout: 15000 })
+    .catch(() => assert.fail('the encoder that is not there is marked'));
   const saved = JSON.parse(fs.readFileSync(path.join(userData, 'workflows', 'Mine- Krea.json'), 'utf8'));
   assert.deepEqual([saved.name, saved.family, saved.source.loaded, saved.controls.steps], ['Mine: Krea', 'krea2', 'my krea.json', undefined]);
 

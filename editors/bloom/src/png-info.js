@@ -12,6 +12,9 @@
     dpmpp_3m_sde: 'DPM++ 3M SDE', ddim: 'DDIM', uni_pc: 'UniPC', lcm: 'LCM', restart: 'Restart',
   };
   const SCHEDULERS = { simple: 'Simple', normal: 'Normal', karras: 'Karras', exponential: 'Exponential', sgm_uniform: 'SGM Uniform', ddim_uniform: 'DDIM', beta: 'Beta' };
+  // ComfyUI's LatentUpscale methods as Forge names its latent upscalers (modules/shared.py latent_upscale_modes: its "Latent" is
+  // bilinear); the ones Forge has not got are named the same way.
+  const LATENT_UPSCALERS = { bilinear: 'Latent', bicubic: 'Latent (bicubic)', 'nearest-exact': 'Latent (nearest-exact)', area: 'Latent (area)', bislerp: 'Latent (bislerp)' };
   // ComfyUI's name for a name Forge wrote, or null.
   const comfyName = (table, forge) => Object.keys(table).find((k) => table[k].toLowerCase() === String(forge).trim().toLowerCase()) || null;
 
@@ -102,7 +105,48 @@
     if (styles.length) row('Styles', styles.join(', '), 'Styles', { styles });
 
     const number = (key, label, v) => (has(key) ? row(label, v, label === 'Seed' ? null : label, { [key]: Number(v) }) : notHere(label, v));
+    // Hires fix: Forge's keys for its second pass, with Denoising strength as its denoise; a picture without them had it off. The
+    // workflow takes it where Bloom can put a second pass after its sampler (ctx.hiresFits: BloomGenForm.hiresFits).
+    const hiresOn = p.params.some(([n]) => n === 'Hires upscale' || n === 'Hires resize' || n === 'Hires upscaler');
+    const fits = ctx.hiresFits ? ctx.hiresFits(wf) : false;
+    const hr = (label, v, becomes, set) => (fits ? row(label, v, becomes, set) : notHere(label, v));
+    // What Forge leaves out is the first pass's (infotext_utils: "Use same sampler", an empty Hires prompt); the rows after say more.
+    if (hiresOn) hr('Hires fix', 'on', 'Hires fix on', { hr_on: true, hr_sampler: '', hr_scheduler: '', hr_prompt: '', hr_negative: '' });
+    else if (fits && p.params.length) row('Hires fix', 'not used', 'Hires fix off', { hr_on: false });
+    const hrChoice = (label, v, key, table) => {
+      const name = comfyName(table, v) || v;
+      if (!has(key)) return notHere(label, v);
+      if (list(key) && !list(key).includes(name)) return row(label, v, 'Not in ComfyUI');
+      return hr(label, v, label + ' ' + name, { ['hr_' + key]: name });
+    };
     for (const [part, v] of p.params) {
+      if (part === 'Hires upscale') hr(part, v, 'Upscale by ' + v, { hr_scale: Number(v), hr_width: 0, hr_height: 0 });
+      else if (part === 'Hires resize') {
+        const m = /^(\d+)x(\d+)$/.exec(v);
+        if (m) hr(part, v, 'Width to and Height to', { hr_width: Number(m[1]), hr_height: Number(m[2]) });
+        else notHere(part, v);
+      } else if (part === 'Hires steps') hr(part, v, 'Hires steps', { hr_steps: Number(v) });
+      else if (part === 'Hires CFG Scale') hr(part, v, 'Hires CFG', { hr_cfg: Number(v) });
+      else if (part === 'Denoising strength' && hiresOn) hr(part, v, 'Hires denoise', { hr_denoise: Number(v) });
+      else if (part === 'Hires prompt' || part === 'Hires negative prompt') {
+        const key = part === 'Hires prompt' ? 'prompt' : 'negative';
+        if (has(key)) hr(part, v, part === 'Hires prompt' ? 'Hires prompt' : 'Hires negative', { ['hr_' + key]: v });
+        else notHere(part, v);
+      } else if (part === 'Hires sampler') hrChoice(part, v, 'sampler', SAMPLERS);
+      else if (part === 'Hires schedule type') hrChoice(part, v, 'scheduler', SCHEDULERS);
+      else if (part === 'Hires upscaler') {
+        const method = comfyName(LATENT_UPSCALERS, v);
+        const models = ((lists[target] || {}).hires || {}).models;
+        const file = (models || []).find((f) => stem(f) === stem(v));
+        if (method) hr(part, v, 'Upscaler ' + v, { hr_upscaler: 'latent:' + method });
+        else if (file) hr(part, v, 'Upscaler ' + stem(file), { hr_upscaler: 'model:' + file });
+        else if (fits) row(part, v, models ? 'Not on this computer' : 'Not known until ComfyUI is ready');
+        else notHere(part, v);
+      } else rest(part, v);
+    }
+    return { target, rows, loras, styles };
+
+    function rest(part, v) {
       if (part === 'Steps') number('steps', 'Steps', v);
       else if (part === 'CFG scale') number('cfg', 'CFG', v);
       else if (part === 'Batch size') number('batch', 'Batch', v);
@@ -129,7 +173,6 @@
       else if (part === 'Template' || part === 'Negative Template') row(part, v, 'The ' + (part === 'Template' ? 'prompt' : 'negative') + ' above');
       else row(part, v, 'Not in Bloom');
     }
-    return { target, rows, loras, styles };
   }
 
   // The values the ticked rows give: { values, loras, styles }; `only` takes only the prompt's rows (Prompt only).
@@ -148,7 +191,7 @@
     return { values, loras, styles };
   }
 
-  const api = { SAMPLERS, SCHEDULERS, comfyName, parse, plan, picked };
+  const api = { SAMPLERS, SCHEDULERS, LATENT_UPSCALERS, comfyName, parse, plan, picked };
   root.BloomPngInfo = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

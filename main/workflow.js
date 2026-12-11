@@ -21,10 +21,17 @@ const KEYS = {
   prompt: 'text', negative: 'text', seed: 'seed', steps: 'int', cfg: 'number', sampler: 'choice', scheduler: 'choice',
   width: 'int', height: 'int', batch: 'int', denoise: 'number', model: 'choice', vae: 'choice', text_encoders: 'choices',
 };
+// Hires fix's second pass (main/derive.js hires): never in a workflow file, only in the graph a job makes.
+const HIRES_KEYS = {
+  hr_upscaler: 'choice', hr_width: 'int', hr_height: 'int', hr_denoise: 'number', hr_steps: 'int', hr_cfg: 'number',
+  hr_sampler: 'choice', hr_scheduler: 'choice', hr_prompt: 'text', hr_negative: 'text',
+};
+const kindOf = (key) => KEYS[key] || HIRES_KEYS[key];
 const MAX_SEED = 2 ** 53 - 1; // what a JSON number holds whole; ComfyUI takes up to 2^64 - 1
 const MAX_SIDE = 8192;
 const MAX_BATCH = 16;
 const MAX_LORAS = 32;
+const MAX_OVER = 4096; // the most steps a schedule takes (ComfyUI's Flux2Scheduler and BasicScheduler: 4096 and 10000)
 
 const isId = (v) => typeof v === 'string' && /^[A-Za-z0-9_:.-]{1,64}$/.test(v);
 const isLink = (v) => Array.isArray(v) && v.length === 2 && isId(String(v[0])) && Number.isInteger(v[1]) && v[1] >= 0;
@@ -85,14 +92,15 @@ const newSeed = (random = Math.random) => Math.floor(random() * 2 ** 32);
 
 // The value `v` for the control `key`, checked: `lists` has the names ComfyUI offers for a choice (null: not checked here).
 function valueFor(key, v, list) {
-  switch (KEYS[key]) {
+  const hr = key.startsWith('hr_') ? 'Hires ' : '';
+  switch (kindOf(key)) {
     case 'text': if (typeof v !== 'string') throw new Error(key + ' must be text'); return v;
     case 'seed': return whole(v, 0, MAX_SEED, 'The seed');
-    case 'number': return key === 'cfg' ? number(v, 0, 100, 'CFG') : number(v, 0, 1, 'Denoise');
+    case 'number': return /cfg$/.test(key) ? number(v, 0, 100, hr + 'CFG') : number(v, 0, 1, hr + 'Denoise');
     case 'int':
-      if (key === 'steps') return whole(v, 1, 1000, 'Steps');
+      if (/steps$/.test(key)) return whole(v, 1, 1000, hr + 'Steps');
       if (key === 'batch') return whole(v, 1, MAX_BATCH, 'Batch');
-      return whole(v, 16, MAX_SIDE, key === 'width' ? 'The width' : 'The height');
+      return whole(v, 16, MAX_SIDE, (hr ? 'The hires ' : 'The ') + (/width$/.test(key) ? 'width' : 'height'));
     case 'choice':
       if (typeof v !== 'string' || (list && !list.includes(v))) throw new Error('ComfyUI has no ' + key + ' called ' + v);
       return v;
@@ -118,7 +126,17 @@ function build(workflow, job, lists = {}) {
       continue;
     }
     if (at.builtin && v === '') continue; // the checkpoint's own, below
-    graph[at.node].inputs[at.input] = valueFor(key, v, lists[key] || null);
+    // One value in several fields (the seed of Hires fix's two passes, main/derive.js).
+    const value = valueFor(key, v, lists[key] || null);
+    // A field with a scale takes the value times it (the latent's size for Hires fix's LatentUpscale).
+    for (const f of Array.isArray(at) ? at : [at]) graph[f.node].inputs[f.input] = f.scale ? Math.round(value * f.scale) : value;
+  }
+  // A field with `over` (main/derive.js: a schedule whose low part SplitSigmasDenoise takes) holds the steps taken over that control's
+  // denoise, as ComfyUI's KSampler reckons them (nodes.py common_ksampler: int(steps / denoise)), so that Steps is the steps taken.
+  for (const at of Object.values(workflow.controls)) {
+    if (!at.over) continue;
+    const by = workflow.controls[at.over], d = by ? Number(graph[by.node].inputs[by.input]) : 1;
+    if (d > 0 && d < 1) graph[at.node].inputs[at.input] = Math.min(MAX_OVER, Math.floor(Number(graph[at.node].inputs[at.input]) / d));
   }
   for (const at of Object.values(workflow.controls)) if (at.builtin && graph[at.node].inputs[at.input] === '') useBuiltin(graph, at);
   chainLoras(graph, workflow.loras, (job && job.loras) || [], lists.loras || null);
@@ -265,4 +283,4 @@ function foreign(info, graph, outputs = []) {
   return out;
 }
 
-module.exports = { KINDS, KEYS, MAX_SEED, MAX_SIDE, MAX_BATCH, read, build, valueFor, newSeed, nodeTypes, optionsOf, missing, foreign, describe, readFolders };
+module.exports = { KINDS, KEYS, HIRES_KEYS, kindOf, MAX_SEED, MAX_SIDE, MAX_BATCH, read, build, valueFor, newSeed, nodeTypes, optionsOf, missing, foreign, describe, readFolders };

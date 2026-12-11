@@ -52,7 +52,7 @@
       </div>
     </details>
     <details class="menu" name="menu" id="menu-image" data-access="i">
-      <summary title="Scale, rotate and flip the whole image (Alt+I)"><span class="ak">I</span>mage</summary>
+      <summary title="Scale, rotate, flip and upscale the whole image (Alt+I)"><span class="ak">I</span>mage</summary>
       <div class="menu-panel">
         <p class="group-label">Image</p>
         <div class="row">
@@ -68,6 +68,17 @@
         <div class="row">
           <button id="btn-flip-h" title="Mirror the image left to right">Flip horizontal</button>
           <button id="btn-flip-v" title="Mirror the image top to bottom">Flip vertical</button>
+        </div>
+        <p class="group-label" title="Larger through an upscale model in ComfyUI">Upscale</p>
+        <div class="row upscale-model-row">
+          <label title="The upscale model (ESRGAN and its kin) in ComfyUI's upscale_models folders">Model <select id="upscale-model" title="The upscale model (ESRGAN and its kin) in ComfyUI's upscale_models folders"></select></label>
+        </div>
+        <label class="check" title="After the model, make the picture again tile by tile with Refine's Model, Prompt, Strength and From, as Forge's SD upscale: new detail at the new size. The result is a new layer, Refined"><input id="upscale-tiles" type="checkbox"> Refine in tiles</label>
+        <div class="row upscale-overlap-row">
+          <label title="Pixels each tile shares with the next, blended so that no seam shows">Overlap <input id="upscale-overlap" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="512" step="8" value="64"></label>
+        </div>
+        <div class="row upscale-go">
+          <button id="btn-upscale" title="Make the image the Width and Height above through the upscale model in ComfyUI: sharper than Scale. Each layer goes through it; a Mask layer is scaled">Upscale</button>
         </div>
       </div>
     </details>
@@ -240,6 +251,40 @@
           <button id="gen-seed-random" class="ic-only ic-dice-five" title="A new seed each time (-1)">New seed</button>
           <button id="gen-seed-reuse" class="ic-only ic-arrow-square-in" title="The seed of the picture shown">Seed of the picture</button>
         </div>
+      </div>
+    </details>
+    <details class="fold" id="gen-hires">
+      <summary class="ic-text ic-arrows-out" title="Hires fix: make the picture again at a larger size, from the first one, for more detail">Hires fix <span id="gen-hr-out" class="gen-hr-out" aria-live="polite" title="The size the second pass ends at, while Hires fix is ticked"></span></summary>
+      <div class="group-body">
+        <div class="row">
+          <label class="check" title="Run a second pass after the first picture, at the larger size in the group's heading"><input id="gen-hr-on" type="checkbox"> Hires fix</label>
+        </div>
+        <div class="row">
+          <label title="How the first picture is made larger before the second pass. Latent is fast and soft and wants a higher denoise (about 0.5); a model (ESRGAN) is sharper and works at a lower one (about 0.3). The models are those in ComfyUI's upscale_models folder">Upscaler <select id="gen-hr-upscaler" title="How the first picture is made larger before the second pass: a latent method, or an upscale model from ComfyUI's upscale_models folder"></select></label>
+        </div>
+        <div class="row stack">
+          <label title="How much larger: 2 doubles the width and the height, 1 to 4">Upscale by <input id="gen-hr-scale" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="4" step="0.05" value="2" title="How much larger: 2 doubles the width and the height, 1 to 4"></label>
+          <label title="How much of the larger picture is made again: 0 keeps it, 1 makes it anew (Forge's Denoising strength)">Denoise <input id="gen-hr-denoise" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="1" step="0.05" value="0.6" title="How much of the larger picture is made again: 0 keeps it, 1 makes it anew"></label>
+          <label title="Steps for the second pass. 0 takes the first pass's">Steps <input id="gen-hr-steps" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="1000" step="1" value="0" title="Steps for the second pass, 0 to 1000. 0 takes the first pass's"></label>
+        </div>
+        <details class="sub" id="gen-hires-more">
+          <summary title="The second pass's own size, CFG, sampler, scheduler and prompt">More</summary>
+          <div class="group-body">
+            <div class="row stack">
+              <label title="Make it this wide instead of Upscale by. 0 uses Upscale by; with Height to 0, the shape is kept">Width to <input id="gen-hr-width" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="8192" step="16" value="0" title="Make it this wide instead of Upscale by, 0 to 8192. 0 uses Upscale by"></label>
+              <label title="Make it this tall instead of Upscale by. 0 uses Upscale by; with Width to 0, the shape is kept">Height to <input id="gen-hr-height" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="8192" step="16" value="0" title="Make it this tall instead of Upscale by, 0 to 8192. 0 uses Upscale by"></label>
+              <label data-key="cfg" title="CFG for the second pass. Empty takes the first pass's">CFG <input id="gen-hr-cfg" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="100" step="0.5" value="" title="CFG for the second pass, 0 to 100. Empty takes the first pass's"></label>
+            </div>
+            <div class="row">
+              <label data-key="sampler" title="The sampler for the second pass. Same is the first pass's">Sampler <select id="gen-hr-sampler" title="The sampler for the second pass. Same is the first pass's"></select></label>
+            </div>
+            <div class="row">
+              <label data-key="scheduler" title="The scheduler for the second pass. Same is the first pass's">Scheduler <select id="gen-hr-scheduler" title="The scheduler for the second pass. Same is the first pass's"></select></label>
+            </div>
+            <label class="gen-hr-text" data-key="prompt" title="A prompt for the second pass only, sent as it is written (no styles or wildcards). Empty takes the first pass's prompt">Prompt <textarea id="gen-hr-prompt" rows="2" spellcheck="false" placeholder="Empty: the same prompt" title="A prompt for the second pass only, sent as it is written. Empty takes the first pass's"></textarea></label>
+            <label class="gen-hr-text" data-key="negative" title="A negative for the second pass only, sent as it is written. Empty takes the first pass's negative">Negative <textarea id="gen-hr-negative" rows="1" spellcheck="false" placeholder="Empty: the same" title="A negative for the second pass only, sent as it is written. Empty takes the first pass's"></textarea></label>
+          </div>
+        </details>
       </div>
     </details>
   </aside>
@@ -758,5 +803,6 @@
 <script src="src/generate.js"></script>
 <script src="src/refine-form.js"></script>
 <script src="src/refine.js"></script>
+<script src="src/upscale.js"></script>
 </body>
 </html>

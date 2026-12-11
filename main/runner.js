@@ -22,7 +22,7 @@ function listsFor(info, workflow) {
   const at = (f) => options(workflow.graph[f.node].class_type, f.input);
   const lists = {};
   for (const [key, f] of Object.entries(workflow.controls)) {
-    const kind = Workflow.KEYS[key];
+    const kind = Workflow.kindOf(key);
     if (kind === 'choice') lists[key] = at(f);
     if (kind === 'choices') lists.text_encoders = f.length ? at(f[0]) : [];
   }
@@ -32,6 +32,12 @@ function listsFor(info, workflow) {
 
 // The node types the workflow needs that ComfyUI has not got (a node pack that is not installed).
 const missingNodes = (info, workflow) => Workflow.nodeTypes(workflow).filter((t) => !info[t]);
+
+// Hires fix as a page asks for it: { upscaler: 'latent' or 'model', prompt, negative (whether the second pass has its own) }.
+function hiresOf(h) {
+  if (!h || typeof h !== 'object') throw new Error('Hires fix must say its upscaler');
+  return { upscaler: h.upscaler, prompt: h.prompt === true, negative: h.negative === true };
+}
 
 // The seeds of a run of `count` with `batch` pictures each: the first is `seed` (a new one for -1), each run going on by batch.
 function seedsFor(seed, count, batch, random) {
@@ -204,8 +210,9 @@ function create(options) {
       const png = await fetchPicture(p);
       const own = seed + Math.min(i, batch - 1);
       const record = { workflow: job.workflow.name, values: { ...job.values, prompt: made.prompt, negative: made.negative }, loras: made.loras, template: { prompt: job.values.prompt || '', negative: job.values.negative || '', styles: job.styles, loras: job.loras } };
-      const file = Output.save(options.root(), png, record, own, version);
-      savedFiles.add(path.resolve(file));
+      // A part of Edit's image (Upscale's layers, Refine in tiles' tiles), not a picture of its own: not saved in output (no file).
+      const file = job.layer ? null : Output.save(options.root(), png, record, own, version);
+      if (file) savedFiles.add(path.resolve(file));
       // The picture's own size, from its IHDR (the first chunk of every PNG): a workflow without Width has none in its form.
       emit(job, 'result', { file, seed: own, prompt: made.prompt, width: png.readUInt32BE(16), height: png.readUInt32BE(20), picture: 'data:image/png;base64,' + png.toString('base64') });
     }
@@ -261,13 +268,18 @@ function create(options) {
   // The workflow and the pictures to upload for a job of `kind`: Generate's as it is; Refine and Inpaint made from it
   // (main/derive.js), with the page's picture and mask under names of the job's own in ComfyUI's temp folder.
   function jobWorkflow(request, id) {
-    const workflow = options.workflow(String(request && request.workflow));
     const kind = request.kind === undefined ? 'generate' : request.kind;
-    if (kind === 'generate') return { workflow, uploads: [] };
+    const name = (part) => clientId + '_' + id + '_' + part + '.png';
+    // Edit's Image > Upscale: the picture through an upscale model, with no workflow of the user's (main/derive.js upscale).
+    if (kind === 'upscale') {
+      const image = { name: name('image'), png: pngIn((request.images || {}).image, 'The picture') };
+      return { workflow: Derive.upscale(image.name), uploads: [image] };
+    }
+    const workflow = options.workflow(String(request && request.workflow));
+    if (kind === 'generate') return { workflow: request.hires ? Derive.hires(workflow, hiresOf(request.hires)) : workflow, uploads: [] };
     if (kind !== 'refine' && kind !== 'inpaint') throw new Error('Bloom does not know the kind ' + String(kind));
     if (workflow.kind !== 'generate') throw new Error('Refine is made from a workflow that generates; ' + workflow.name + ' is ' + workflow.kind);
     const images = request.images || {};
-    const name = (part) => clientId + '_' + id + '_' + part + '.png';
     const uploads = [{ name: name('image'), png: pngIn(images.image, 'The picture') }];
     if (kind === 'inpaint') uploads.push({ name: name('mask'), png: pngIn(images.mask, 'The mask') });
     const soft = request.soft === undefined ? 0 : Number(request.soft);
@@ -287,7 +299,7 @@ function create(options) {
     // The soft edge, for the infotext only (Forge's Mask blur): the page has made the mask with it.
     if (values.mask_blur !== undefined && !(Number.isInteger(values.mask_blur) && values.mask_blur >= 0 && values.mask_blur <= 200)) throw new Error('Mask blur must be a whole number from 0 to 200');
     const job = {
-      id, owner, workflow, uploads, values: { ...values, batch }, loras: Array.isArray(request.loras) ? request.loras : [],
+      id, owner, workflow, uploads, values: { ...values, batch }, layer: workflow.kind === 'layer' || request.layer === true, loras: Array.isArray(request.loras) ? request.loras : [],
       styles: Array.isArray(request.styles) ? request.styles.map(String) : [],
       seeds: seedsFor(values.seed === undefined ? -1 : values.seed, count, batch, options.random), cancelled: false,
     };
@@ -353,7 +365,9 @@ function create(options) {
     const got = listsFor(info, workflow);
     // Each model's family, so that the page lists the workflow's family's models (John, 2026-12-10).
     const modelFamilies = got.model ? Library.modelFamilies((await comfyFolders()).models, got.model) : {};
-    return { ...got, modelFamilies, missingNodes: missingNodes(info, workflow) };
+    // Hires fix's upscalers (main/derive.js hires): LatentUpscale's methods and the models in ComfyUI's upscale_models.
+    const hires = { latent: Workflow.optionsOf(info, 'LatentUpscale', 'upscale_method'), models: Workflow.optionsOf(info, 'UpscaleModelLoader', 'model_name') };
+    return { ...got, modelFamilies, hires, missingNodes: missingNodes(info, workflow) };
   }
 
   return { run, cancel, cancelAll, forget, close, loras, loraPicture, info: objectInfo, lists, saved };

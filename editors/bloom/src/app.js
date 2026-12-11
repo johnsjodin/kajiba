@@ -140,6 +140,9 @@
   // Which picture is open: one more for each picture opened (and for an undo back to another), so that a result made from one is
   // never shown on, or applied to, the next of the same size (UX review 2026-12-09-2, M1).
   let pictureSerial = 0;
+  // One more for every step, undo and redo: Image > Upscale (src/upscale.js) makes the image again from copies taken when it started,
+  // so a change made meanwhile would be lost (code review 2026-12-10-code-hires, 1).
+  let pictureChanges = 0;
   // Anything that changes the picture (every step, undo and redo) takes a shown result off: painted under it, a stroke could not be
   // seen, and Apply would lay the old result over it (UX review 2026-12-09-2, M5). The results row keeps it, to show again.
   function dropShownResult() {
@@ -191,6 +194,7 @@
   // changed, or is 'all'.
   function commit(label, changed, extra) {
     let ids = changed === 'all' ? state.doc.layers.map((layer) => layer.id) : changed;
+    pictureChanges++;
     dropShownResult();
     peek = false;
     droppedAdjust = null;
@@ -232,6 +236,7 @@
 
   function restore(entry) {
     const was = state.doc;
+    pictureChanges++;
     dropShownResult();
     adjust = null;
     stopWorker();
@@ -1214,7 +1219,8 @@
   // ---------- shape ----------
 
   // Rebuilds every layer at a new size; draw(ctx, oldCanvas, index) paints one.
-  function reshape(width, height, draw, label) {
+  // `more` (Upscale's Refine in tiles) changes the resized document before the step is taken: it is given it and returns the new one.
+  function reshape(width, height, draw, label, more = null) {
     if (!Layers.validSize(width, height)) {
       setStatus('That size does not work: a side must be 1 to ' + Layers.MAX_SIDE + ' pixels', true);
       return false;
@@ -1236,6 +1242,7 @@
     }
     state.doc = Layers.resize(state.doc, width, height);
     state.pix = pix;
+    if (more) state.doc = more(state.doc);
     state.crop = null;
     state.sel = null;
     commit(label, 'all');
@@ -3719,9 +3726,84 @@
     say: (text, isError) => setStatus(text, isError),
   };
 
+  // Image > Upscale (src/upscale.js, Forge's Extras): each layer through an upscale model in ComfyUI, then the image at the new size
+  // as one undo step, as Scale makes it.
+  const upscale = {
+    // The size the Image menu's Width and Height say, or null with no picture.
+    target: () => (state.doc ? scaleTarget() : null),
+    // Where the image's changes stand: Upscale applies only to the image as it was when it started (apply's `since`).
+    changes: () => pictureChanges,
+    // Each layer for the model as a PNG data URL, bottom first; null for a Mask layer or one with nothing on it, which are scaled as
+    // Scale scales them (a model would make nothing of them). A change only shown is applied first, as Scale does.
+    layers() {
+      if (!ready()) return [];
+      settlePending(true);
+      return state.doc.layers.map((layer) => {
+        const c = state.pix.get(layer.id);
+        if (isMaskLayer(layer)) return null;
+        const alpha = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+        for (let i = 3; i < alpha.length; i += 4) if (alpha[i]) return c.toDataURL('image/png');
+        return null;
+      });
+    },
+    // What Refine takes (refine.picture's rule) at width × height, with the layers the model made: the active layer, or every visible
+    // one but the masks, merged. Null when the active layer is a mask, or a canvas could not be made.
+    picture(from, width, height, made) {
+      const doc = state.doc;
+      const sized = (index) => {
+        const c = makeCanvas(width, height), ctx = c.getContext('2d');
+        if (ctx) drawUpscaled(ctx, state.pix.get(doc.layers[index].id), index, width, height, made);
+        return ctx ? c : null;
+      };
+      if (from === 'active') {
+        const at = doc.layers.findIndex((l) => l.id === doc.active);
+        return isMaskLayer(doc.layers[at]) ? null : sized(at);
+      }
+      const c = makeCanvas(width, height), ctx = c.getContext('2d');
+      if (!ctx) return null;
+      for (const [index, layer] of doc.layers.entries()) {
+        if (!layer.visible || layer.opacity <= 0 || isMaskLayer(layer)) continue;
+        const one = sized(index);
+        if (!one) return null;
+        ctx.globalAlpha = layer.opacity;
+        ctx.globalCompositeOperation = layer.blend;
+        ctx.drawImage(one, 0, 0);
+      }
+      return c;
+    },
+    // The image at width × height with the layers the model made, one undo step; with `added` ({ canvas, name, above }) a new layer of
+    // that canvas (kept, not copied) over the layer `above` in the same step. Nothing when the image changed after `since` (changes()),
+    // also by a change only shown that is applied now. False when it could not be done (the status line says why).
+    apply(width, height, made, added, since) {
+      if (!ready()) return false;
+      settlePending(true);
+      if (pictureChanges !== since) {
+        setStatus('The image changed while it was upscaled: nothing was done. Upscale again', true);
+        return false;
+      }
+      const more = added && ((doc) => {
+        const over = doc.layers.some((l) => l.id === added.above) ? added.above : doc.active;
+        state.pix.set(doc.nextId, added.canvas);
+        return Layers.add({ ...doc, active: over }, { name: added.name });
+      });
+      return reshape(width, height, (ctx, old, index) => drawUpscaled(ctx, old, index, width, height, made), 'Upscale', more);
+    },
+  };
+  // A layer at width × height: one the model made (made[index], a picture of any size) drawn at the size, keeping the layer's own
+  // alpha, scaled; another scaled.
+  function drawUpscaled(ctx, old, index, width, height, made) {
+    ctx.imageSmoothingQuality = 'high';
+    if (made[index]) {
+      ctx.drawImage(made[index], 0, 0, width, height);
+      ctx.globalCompositeOperation = 'destination-in';
+    }
+    ctx.drawImage(old, 0, 0, width, height);
+  }
+
   window.ImageEditor = {
     state,
     refine,
+    upscale,
     buildLayerImages,
     buildMask,
     buildBatch,

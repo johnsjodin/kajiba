@@ -41,6 +41,11 @@ const INFO = {
   LoadImage: { input: { required: { image: combo(['example.png']) } } }, LoadImageMask: { input: { required: { image: combo(['example.png']), channel: combo(['alpha', 'red', 'green', 'blue']) } } },
   VAEEncode: { input: { required: {} } }, RepeatLatentBatch: { input: { required: {} } }, SetLatentNoiseMask: { input: { required: {} } },
   SplitSigmasDenoise: { input: { required: {} } }, DifferentialDiffusion: { input: { required: {} } },
+  // What Hires fix adds (main/derive.js hires): the latent upscale's methods, and the upscale models in their folder.
+  PrimitiveInt: { input: { required: {} } }, ImageUpscaleWithModel: { input: { required: {} } },
+  LatentUpscale: { input: { required: { upscale_method: combo(['nearest-exact', 'bilinear', 'area', 'bicubic', 'bislerp']), crop: combo(['disabled', 'center']) } } },
+  ImageScale: { input: { required: { upscale_method: combo(['nearest-exact', 'bilinear', 'area', 'bicubic', 'lanczos']), crop: combo(['disabled', 'center']) } } },
+  UpscaleModelLoader: { input: { required: { model_name: combo(['4x_NMKD-Superscale-SP_178000_G.pth', 'OmniSR_X2_DIV2K.safetensors']) } } },
   // A node from a pack, as ComfyUI says it (python_module: the folder it was loaded from), which writes a file of its own.
   'Text Save': { input: { required: {} }, output_node: true, python_module: 'custom_nodes.was-node-suite-comfyui' },
 };
@@ -114,7 +119,12 @@ async function runAll() {
       const out = refuse || noPicture ? [] : Object.entries(p.graph).filter(([, n]) => n.class_type === 'PreviewImage' || n.class_type === 'SaveImage');
       for (const [node] of out) {
         const images = Array.from({ length: batch }, () => ({ filename: 'fake_' + String(++number).padStart(5, '0') + '_.png', subfolder: '', type: 'temp' }));
-        const [w, h] = loaded ? uploads.get(loaded.inputs.image) || [0, 0] : [latent && Number(latent.inputs.width), latent && Number(latent.inputs.height)];
+        // Hires fix (main/derive.js hires): its second pass's size.
+        const hr = p.graph.kajiba_hr_width && p.graph.kajiba_hr_height && [Number(p.graph.kajiba_hr_width.inputs.value), Number(p.graph.kajiba_hr_height.inputs.value)];
+        // Upscale (main/derive.js upscale): the size ImageScale ends at.
+        const scale = Object.values(p.graph).find((n) => n.class_type === 'ImageScale' && typeof n.inputs.width === 'number');
+        const [w, h] = hr || (scale && [scale.inputs.width, scale.inputs.height])
+          || (loaded ? uploads.get(loaded.inputs.image) || [0, 0] : [latent && Number(latent.inputs.width), latent && Number(latent.inputs.height)]);
         for (const image of images) sizes.set(image.filename, w > 0 && h > 0 ? [w, h] : [2, 2]);
         sendJson(client, 'executed', { node, display_node: node, output: { images }, prompt_id: id });
       }

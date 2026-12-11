@@ -166,6 +166,29 @@ test('no panel needs scrolling and the header is one row, with each group open i
       });
       assert.deepEqual(seen.problems, []);
       assert.ok(seen.header <= 46, 'the header is one row: ' + seen.header + ' px');
+      // Create's groups are few, and Size and Sampling are open from the start: all of them open at once, Hires fix's More too,
+      // fit in each workflow (UX review 2026-12-10, L10: 3 px were left, and one at a time never saw it).
+      if (editor === 'bloom' && mode === 'generate') {
+        const names = await page.$$eval('#gen-workflow option', (os) => os.map((o) => o.value));
+        assert.ok(names.length >= 7, 'the workflows Bloom comes with: ' + names.length);
+        for (const name of names) {
+          await page.evaluate((n) => {
+            const box = document.getElementById('gen-workflow');
+            box.value = n;
+            box.dispatchEvent(new Event('change'));
+          }, name);
+          await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+          const all = await page.evaluate(() => {
+            const ids = ['gen-size', 'gen-sampling', 'gen-hires', 'gen-hires-more'];
+            for (const id of ids) document.getElementById(id).open = true;
+            const panel = document.getElementById('gen-size').closest('aside, .panel');
+            const out = [panel.scrollHeight, panel.clientHeight];
+            for (const id of ids) document.getElementById(id).open = false;
+            return out;
+          });
+          assert.ok(all[0] <= all[1] + 1, name + ': Create with every group open scrolls, ' + all[0] + ' in ' + all[1]);
+        }
+      }
       if (editor !== 'wave' && !mode) assert.ok(seen.folds >= 4, editor + ' has its folding groups: ' + seen.folds);
     });
   }

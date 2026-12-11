@@ -11,6 +11,7 @@
     soft: { min: 0, max: 1, whole: false, name: 'Soft strength' },
     scale: { min: 0.25, max: 4, whole: false, name: 'Scale' },
     count: { min: 1, max: 100, whole: true, name: 'Count' },
+    overlap: { min: 0, max: 512, whole: true, name: 'Overlap' },
   };
   // ComfyUI's VAEEncode crops the sides to its VAE's step: 8 for most, 16 for Flux.2's (klein). 16 suits both, so that the result
   // is never cropped against the mask (code review 2026-12-09-code-refine, finding 2).
@@ -181,7 +182,25 @@
     }
   }
 
-  const api = { NUMBERS, number, scaled, fitted, bounds, area, startFrom, request, modelChoices, choiceValue, choiceOf };
+  // Image > Upscale's Refine in tiles (Forge's SD upscale, etapp 3d): the tiles a picture of W × H is refined in, each tw × th (the
+  // workflow's size, as Forge takes img2img's; no larger than the picture), laid as Forge's split_grid lays them: as few as cover it
+  // with `overlap` between them, spread evenly, the last against the edge. { width, height, overlap, tiles: [{ x, y, row, col }] },
+  // row by row. The overlap is at most half a tile, so that each tile has its own middle.
+  function tiles(W, H, tw, th, overlap) {
+    const width = Math.min(tw, W), height = Math.min(th, H);
+    const over = Math.max(0, Math.min(overlap, Math.floor(width / 2), Math.floor(height / 2)));
+    const count = (side, tile) => (side <= tile ? 1 : Math.ceil((side - over) / (tile - over)));
+    const cols = count(W, width), rows = count(H, height);
+    const dx = cols > 1 ? (W - width) / (cols - 1) : 0, dy = rows > 1 ? (H - height) / (rows - 1) : 0;
+    const out = [];
+    for (let row = 0; row < rows; row++) {
+      const y = Math.min(Math.floor(row * dy), H - height);
+      for (let col = 0; col < cols; col++) out.push({ x: Math.min(Math.floor(col * dx), W - width), y, row, col });
+    }
+    return { width, height, overlap: over, tiles: out };
+  }
+
+  const api = { NUMBERS, number, scaled, fitted, bounds, area, startFrom, request, modelChoices, choiceValue, choiceOf, tiles };
   root.BloomRefineForm = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
