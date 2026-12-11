@@ -334,5 +334,17 @@
     return { work, problems };
   }
 
-  Object.assign(App, { saveProject, openProject });
+  // File > Close project (docs/first-run.md): what is open stays, with no project; undo goes back to the project while nothing is
+  // done after it (WaveSounds.closeOver), as across Open project.
+  function closeProject() {
+    const name = project();
+    if (state.busy || !name) return;
+    closeMenus();
+    WaveSounds.closeOver(state.work, name);
+    KajibaProject.setCurrent(null);
+    updateUi();
+    setStatus(window.Session.closedSaid(name));
+  }
+
+  Object.assign(App, { saveProject, openProject, closeProject });
 })();

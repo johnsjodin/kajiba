@@ -99,7 +99,7 @@ function failure(message, detail) {
   return err;
 }
 
-// options: port, root() (the folder output/ goes in), workflow(name) (the read workflow, or an error), send(event), random,
+// options: port, root() (the folder the day folders go in when a job is given none, run's `folder`), workflow(name) (the read workflow, or an error), send(event), random,
 // library (main/library.js: styles(), wildcard(name); none: no styles or wildcards), log(text) (ComfyUI's error log, main/log.js:
 // a job that ended in an error, with the workflow, the run and what ComfyUI said).
 function create(options) {
@@ -249,8 +249,8 @@ function create(options) {
       // A part of Edit's image (Upscale's layers, Refine in tiles' tiles), not a picture of its own: not saved in output (no file).
       // With the Detailer it is held, under a number of its own, until the page gives the detailed picture back (keep).
       const held = job.hold ? nextHeld++ : null;
-      if (held !== null) holding.set(held, { png, record, seed: own, version, owner: job.owner });
-      const file = job.layer || job.hold ? null : Output.save(options.root(), png, record, own, version);
+      if (held !== null) holding.set(held, { png, record, seed: own, version, owner: job.owner, folder: job.folder });
+      const file = job.layer || job.hold ? null : Output.save(job.folder, png, record, own, version);
       if (file) savedFiles.add(path.resolve(file));
       // The picture's own size, from its IHDR (the first chunk of every PNG): a workflow without Width has none in its form.
       emit(job, 'result', { file, seed: own, prompt: made.prompt, width: png.readUInt32BE(16), height: png.readUInt32BE(20), picture: 'data:image/png;base64,' + png.toString('base64'), ...(held !== null ? { held } : {}) });
@@ -370,7 +370,8 @@ function create(options) {
 
   // A job from a page: { workflow: name, kind (generate, refine, inpaint), images: { image, mask } (PNG data URLs), soft, values,
   // loras, styles: [names], count }. Returns its id at once; the rest comes as events.
-  function run(request, owner = null) {
+  // `folder`: where its pictures go (the page's project's, docs/first-run.md), decided when it is asked for.
+  function run(request, owner = null, folder = options.root()) {
     const id = nextId++;
     const { workflow, uploads, control } = jobWorkflow(request, id);
     const values = { ...(request.values || {}) };
@@ -386,6 +387,7 @@ function create(options) {
       styles: Array.isArray(request.styles) ? request.styles.map(String) : [],
       seeds: seedsFor(values.seed === undefined ? -1 : values.seed, count, batch, options.random), cancelled: false,
       ...(control ? { control } : {}), // ControlNet's settings for the infotext (its picture is not kept)
+      folder,
     };
     delete job.values.seed;
     queue.push(job);
@@ -427,7 +429,7 @@ function create(options) {
     const png = picture === null ? h.png : pngIn(picture, 'The detailed picture');
     if (png.readUInt32BE(16) !== h.png.readUInt32BE(16) || png.readUInt32BE(20) !== h.png.readUInt32BE(20)) throw new Error('The detailed picture must be the size it was made at');
     const record = Array.isArray(passes) && passes.length ? { ...h.record, detail: Output.detailPasses(passes) } : h.record;
-    const file = Output.save(options.root(), png, record, h.seed, h.version);
+    const file = Output.save(h.folder, png, record, h.seed, h.version);
     // Let go only once it is saved: a write that fails (a full disk) leaves the picture held, to be kept again (code review 2026-12-11).
     holding.delete(Number(held));
     savedFiles.add(path.resolve(file));

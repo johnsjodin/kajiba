@@ -29,7 +29,7 @@ async function setUp(t, ...more) {
   for (let i = 0; i < 100 && !(await Comfy.probe(port, 200)); i++) await new Promise((r) => setTimeout(r, 30));
   const events = [], logged = [];
   const runner = Runner.create({
-    port, root: () => root, version: () => '0.44.0-fake', send: (e, owner) => events.push({ ...e, owner }), random: () => 0.5, log: (text) => logged.push(text),
+    port, root: () => path.join(root, 'output'), version: () => '0.44.0-fake', send: (e, owner) => events.push({ ...e, owner }), random: () => 0.5, log: (text) => logged.push(text),
     workflow: own.workflow || ((name) => { if (name !== KREA.name) throw new Error('No workflow called ' + name); return KREA; }), library: own.library,
   });
   t.after(() => { runner.close(); fake.kill(); fs.rmSync(root, { recursive: true, force: true }); });

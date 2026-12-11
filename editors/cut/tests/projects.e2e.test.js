@@ -351,6 +351,34 @@ test('Cut: files and projects', async (t) => {
     assert.deepEqual([now.clips, now.project, now.status], [['a.mp4 0-9'], 'Ada laughing', 'Undo']);
   });
 
+  // docs/first-run.md: what is open stays, with no project; undo across it as across Open project.
+  await t.test('Close project keeps the sequence with no project; undo brings the project back, redo closes it again', async () => {
+    const saved = (await cut(page)).unsaved;
+    await page.click('#menu-file > summary');
+    await page.click('#btn-close-project');
+    let now = await cut(page);
+    assert.deepEqual([now.clips, now.project, now.address, now.unsaved], [['a.mp4 0-9'], 'No project', '', saved]);
+    assert.equal(now.status, 'Closed the project Ada laughing. What is open stays open; Save project asks for a project');
+    assert.equal(await page.isDisabled('#btn-close-project'), true, 'nothing to close now');
+    await page.keyboard.press('Escape'); // the File menu
+    await page.keyboard.press('Control+Z');
+    now = await cut(page);
+    assert.deepEqual([now.clips, now.project, now.address, now.status], [['a.mp4 0-9'], 'Ada laughing', '?project=Ada+laughing', 'Undo: back in Ada laughing']);
+    await page.keyboard.press('Control+Y');
+    now = await cut(page);
+    assert.deepEqual([now.project, now.status], ['No project', 'Redo']);
+    // Save project asks for one now; Escape saves nothing, and the project is not touched.
+    const laughing = json('Ada laughing');
+    await page.keyboard.press('Control+S');
+    await page.waitForSelector('dialog.kajiba-dialog[open]');
+    assert.equal(await page.textContent('dialog.kajiba-dialog h2'), 'Save to which project?');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('dialog.kajiba-dialog[open]', { state: 'detached' });
+    assert.equal(json('Ada laughing'), laughing);
+    await page.keyboard.press('Control+Z'); // the project again, for the steps after this one
+    assert.equal((await cut(page)).project, 'Ada laughing');
+  });
+
   await t.test('Save project as into a project that has a Cut sequence asks first; Cancel leaves both as they were', async () => {
     const blinks = json('Ada blinks');
     const laughing = json('Ada laughing');

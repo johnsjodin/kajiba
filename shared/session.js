@@ -109,7 +109,14 @@
   // The status line after an undo or redo: `label`, and the project it went back to when it moved.
   const saidAfter = (label, before, after) => (after && after !== before ? label + ': back in ' + after : label);
 
-  const api = { EDITORS, NAMES, editorUrl, projectFrom, parsed, asksBeforeReplace, editorFor, elsewhere, projectLabel, wayBack, projectAfter, crossing, projectUndone, projectRedone, saidAfter };
+  // ---- Close project ----
+  // File > Close project (docs/first-run.md): what is open stays, with no project, so that nothing is saved in one by chance
+  // (John, 2026-12-11: "om man medvetet inte väljer ska det ju inte hamna i en projektmapp"). Undo brings the project back, as
+  // across Open project; the step is Open project's, from `name` to none.
+  const CLOSE_LABEL = 'Close project';
+  const closedSaid = (name) => 'Closed the project ' + name + '. What is open stays open; Save project asks for a project';
+
+  const api = { EDITORS, NAMES, editorUrl, projectFrom, parsed, asksBeforeReplace, editorFor, elsewhere, projectLabel, wayBack, projectAfter, crossing, projectUndone, projectRedone, saidAfter, CLOSE_LABEL, closedSaid };
   root.Session = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

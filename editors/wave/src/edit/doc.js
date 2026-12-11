@@ -68,7 +68,8 @@
     const shown = work.sounds.filter((s) => s.doc).flatMap((s) => s.doc.chs);
     const held = (steps) => DSP.heldBytes(steps.map((s) => s.doc.chs), shown);
     for (const way of ['after', 'before']) {
-      const works = [work, work.before && work.before.work, work.after && work.after.work].filter(Boolean);
+      // A set: after Close project the work before is this one, counted once.
+      const works = [...new Set([work, work.before && work.before.work, work.after && work.after.work].filter(Boolean))];
       const all = works.flatMap(({ sounds, brought }) => [...brought.values(), ...sounds.flatMap((s) => [s, ...History.steps(s.history)])]).filter((s) => s.doc);
       if (held(all) > UNDO_BYTES) work[way] = null;
     }
@@ -275,16 +276,18 @@
       return;
     }
     if (way === 'back' && App.dropWanted()) return;
-    if (state.mode === 'edit' ? moveSound(way) : App.moveSong(way)) {
+    const first = WaveSounds.projectFirst(state.work, way); // Close project's step, the newest
+    if (!first && (state.mode === 'edit' ? moveSound(way) : App.moveSong(way))) {
       setStatus(label);
       return;
     }
     const before = project();
     const to = way === 'back' ? WaveSounds.goBack(state.work, before) : WaveSounds.goForward(state.work, before);
     if (!to) return;
+    const same = to.work === state.work; // across Close project: the same sounds, only the project moved
     KajibaProject.setCurrent(to.project);
     showWork(to.work);
-    setStatus(to.project ? Session.saidAfter(label, before, to.project) : label + ': back to what was open before ' + before);
+    setStatus(to.project || same ? Session.saidAfter(label, before, to.project) : label + ': back to what was open before ' + before);
   }
 
   const undo = () => step('back', 'Undo');

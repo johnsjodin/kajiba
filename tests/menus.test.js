@@ -48,9 +48,11 @@ test('File holds the five file commands and Edit undo and redo, in all three, ea
     const html = page(editor);
     const file = buttons(menu(html, 'menu-file')).map((b) => [b.text.replace(/^Export \w+$/, 'Export'), b.key]);
     assert.deepEqual(file.slice(0, 5), FIVE, editor + ' File');
-    // After them, only other ways to write files (Bloom's Save each layer), and Settings last (docs/settings.md).
+    // After them, only other ways to write files (Bloom's Save each layer), then Close project (docs/first-run.md), and Settings
+    // last (docs/settings.md).
     assert.deepEqual(file[file.length - 1], ['Settings', 'Ctrl+,'], editor + ' File: Settings last');
-    assert.deepEqual(file.slice(5, -1).map(([text]) => text).filter((text) => !/^Save /.test(text)), [], editor + ' File');
+    assert.deepEqual(file[file.length - 2], ['Close project', undefined], editor + ' File: Close project before it');
+    assert.deepEqual(file.slice(5, -2).map(([text]) => text).filter((text) => !/^Save /.test(text)), [], editor + ' File');
     assert.match(html, /<script src="\.\.\/\.\.\/shared\/settings\.js"><\/script>/, editor + ': the Settings window\'s script');
     const edit = buttons(menu(html, 'menu-edit')).map((b) => b.text);
     assert.deepEqual(edit.slice(0, 2), ['Undo', 'Redo'], editor + ' Edit');

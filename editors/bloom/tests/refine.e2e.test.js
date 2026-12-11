@@ -25,7 +25,7 @@ async function open(t, args = '') {
   fs.mkdirSync(forge, { recursive: true });
   fs.writeFileSync(path.join(forge, 'config.json'), JSON.stringify({ forge_preset: 'krea' }));
   const port = await freePort();
-  const { app, page, errors } = await launch({ settings: { projectsRoot: projects }, comfy: { script: FAKE, port, args: ('--log ' + log + ' ' + args).trim() }, forge });
+  const { app, page, errors } = await launch({ settings: { projectsRoot: projects, outputRoot: path.join(projects, 'output') }, comfy: { script: FAKE, port, args: ('--log ' + log + ' ' + args).trim() }, forge });
   t.after(async () => { await app.close(); fs.rmSync(dir, { recursive: true, force: true }); });
   await page.click('#open-bloom');
   await page.waitForURL('**/editors/bloom/index.html');

@@ -96,9 +96,10 @@
   }
   $('mode-edit').addEventListener('click', () => setMode('edit'));
   $('mode-gen').addEventListener('click', () => setMode('generate'));
-  // The menus are Edit's: a command in one, chosen from Generate, is done in Edit, where it shows. Help's belong to both modes.
+  // The menus are Edit's: a command in one, chosen from Generate, is done in Edit, where it shows. Help's belong to both modes, and
+  // so does Close project, which says where Create saves (docs/first-run.md).
   $('menus').addEventListener('click', (ev) => {
-    if (document.body.dataset.mode === 'generate' && ev.target.closest('.menu-item') && !ev.target.closest('#menu-help')) setMode('edit');
+    if (document.body.dataset.mode === 'generate' && ev.target.closest('.menu-item') && !ev.target.closest('#menu-help, #btn-close-project')) setMode('edit');
   }, true);
 
   // --- The workflows and their files ----------------------------------------------------------------------------------------

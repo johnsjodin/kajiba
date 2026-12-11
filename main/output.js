@@ -1,5 +1,6 @@
 // Where Bloom's pictures go, and what they say about themselves (docs/bloom-generate.md, "Var resultaten hamnar"; John, 2026-12-09:
-// "gör som Forge gör, en ny mapp per datum"): output/<yyyy-mm-dd>/ in Kajiba's root folder, named as Forge names them
+// "gör som Forge gör, en ny mapp per datum"): <yyyy-mm-dd>/ in the folder given (docs/first-run.md: the open project's
+// image\output, else Kajiba's Pictures folder, output\ in its home unless another is chosen), named as Forge names them
 // (00035-3495800397.png: the next number in the day's folder, then the seed), with Forge's infotext in the file so that Forge's
 // PNG Info, and Bloom's, read it. No Electron; tested in node (tests/output.test.js).
 'use strict';
@@ -7,12 +8,12 @@ const fs = require('fs');
 const path = require('path');
 const Png = require('./png.js');
 
-const FOLDER = 'output';
+const FOLDER = 'output'; // in a project's image folder
 
-// The day's folder, from the computer's own date (as Forge: a picture made at 00:30 is the new day's).
-function dayFolder(root, when = new Date()) {
+// The day's folder in `dir`, from the computer's own date (as Forge: a picture made at 00:30 is the new day's).
+function dayFolder(dir, when = new Date()) {
   const p = (n) => String(n).padStart(2, '0');
-  return path.join(root, FOLDER, when.getFullYear() + '-' + p(when.getMonth() + 1) + '-' + p(when.getDate()));
+  return path.join(dir, when.getFullYear() + '-' + p(when.getMonth() + 1) + '-' + p(when.getDate()));
 }
 
 // The next number in a folder with these names in it: one more than the largest a name starts with (Forge's
@@ -128,8 +129,8 @@ function infotext(job, seed, version) {
 
 // Writes a picture into the day's folder under its next name, with Forge's infotext and Bloom's own job (for "do it again"), and
 // returns the file's path. Never over another file: a name taken meanwhile gets the next number.
-function save(root, png, job, seed, version, when = new Date()) {
-  const dir = dayFolder(root, when);
+function save(folder, png, job, seed, version, when = new Date()) {
+  const dir = dayFolder(folder, when);
   fs.mkdirSync(dir, { recursive: true });
   const bytes = Png.withText(png, { parameters: infotext(job, seed, version), kajiba: JSON.stringify({ ...job, seed }) });
   for (let n = nextNumber(fs.readdirSync(dir)), tries = 0; tries < 1000; n++, tries++) {

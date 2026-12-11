@@ -10,6 +10,8 @@ const Projects = require('./projects.js');
 const Presets = require('./presets.js');
 const Settings = require('./settings.js');
 const Home = require('./home.js');
+const Output = require('./output.js');
+const Session = require('../shared/session.js');
 const Access = require('./access.js');
 const FF = require('./ffmpeg.js');
 const Engine = require('./engine.js');
@@ -104,10 +106,10 @@ function register() {
   // download starts, never kept, and goes only to Civitai.
   const civitai = CivitaiClient.create({ base: process.env.KAJIBA_CIVITAI || CivitaiClient.API, key: () => forgeKey(forgeNow) });
   const lookup = Lookup.create({ api: civitai, log: (text) => logTo('bloom', text) });
-  // The queue (main/runner.js). Its pictures go in output/ of the projects folder (main/output.js), or of the one Kajiba suggests
-  // when none is chosen; each job's events go to the page that asked for it, and only there.
+  // The queue (main/runner.js). Its pictures go in the page's project, or in the Pictures folder (picturesFor); each job's events go
+  // to the page that asked for it, and only there.
   const runner = Runner.create({
-    port: engineSetup.port, root: () => settings.projectsRoot || path.join(app.getPath('documents'), 'projects'),
+    port: engineSetup.port, root: () => folderOf('outputRoot'),
     version: () => engine.state().version || '', workflow: workflowNamed, workflows: () => [...workflows.all.values()], library,
     send: (event, owner) => { if (owner && !owner.isDestroyed()) owner.send('comfy:job', event); },
     log: (text) => logTo('comfyui', text),
@@ -710,8 +712,22 @@ function register() {
   // A job: { workflow, values, loras, styles, count }. Its id now, the rest as comfy:job events to this page.
   handle('comfy:run', (win, request) => {
     ready();
-    return runner.run(request && typeof request === 'object' ? request : {}, win.webContents);
+    return runner.run(request && typeof request === 'object' ? request : {}, win.webContents, picturesFor(win));
   });
+  // Where a page's pictures go (docs/first-run.md; John, 2026-12-11: "Per projekt när ett projekt är öppet"): the open project's
+  // image\output, else the Pictures folder. The project is the page's own, read from its address, where KajibaProject keeps it
+  // (shared/project-ui.js), so it is the one the page shows. A project that is gone is said, not made again.
+  function picturesFor(win) {
+    let project = null;
+    try {
+      project = Session.projectFrom(new URL(win.webContents.getURL()).search);
+    } catch {
+      project = null;
+    }
+    if (!project) return folderOf('outputRoot');
+    if (!fs.existsSync(Projects.projectDir(root(), project))) throw new Error('The project ' + project + ' is not in ' + root() + ' any more: open another, or close it (File > Close project)');
+    return path.join(Projects.editorDir(root(), project, 'bloom'), Output.FOLDER);
+  }
   // A picture Create held for the Detailer, saved as the page made it (main/runner.js keep): only this page's, once.
   handle('comfy:keep', (win, held, picture, passes) => runner.keep(held, picture === null ? null : String(picture), Array.isArray(passes) ? passes : [], win.webContents));
   // Saved in: File Explorer opens the folder with the picture chosen, only for a picture Bloom saved (John, 2026-12-09).

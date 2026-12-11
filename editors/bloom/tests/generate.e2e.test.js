@@ -17,7 +17,8 @@ const freePort = () => new Promise((resolve) => {
   const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); });
 });
 
-async function open(t, args, forge, starting = false) {
+// `own`: settings of the test's own, over these.
+async function open(t, args, forge, starting = false, own = {}) {
   const { launch } = require('../../../tests/helpers/app.js');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-gen-ui-')), projects = path.join(dir, 'projects');
   const port = await freePort();
@@ -25,15 +26,16 @@ async function open(t, args, forge, starting = false) {
   forge = forge || path.join(dir, 'forge');
   fs.mkdirSync(forge, { recursive: true });
   if (!fs.existsSync(path.join(forge, 'config.json'))) fs.writeFileSync(path.join(forge, 'config.json'), JSON.stringify({ forge_preset: 'krea' }));
-  const { app, page, errors, userData } = await launch({ settings: { projectsRoot: projects }, comfy: { script: FAKE, port, args }, forge });
+  // Pictures made with no project open go in the Pictures folder (docs/first-run.md), here beside the projects.
+  const { app, page, errors, userData, home } = await launch({ settings: { projectsRoot: projects, outputRoot: path.join(projects, 'output'), ...own }, comfy: { script: FAKE, port, args }, forge });
   t.after(async () => { await app.close(); fs.rmSync(dir, { recursive: true, force: true }); });
   await page.click('#open-bloom');
   await page.waitForURL('**/editors/bloom/index.html');
   await page.click('#mode-gen');
-  if (starting) return { app, page, errors, projects, userData, dir };
+  if (starting) return { app, page, errors, projects, userData, dir, home };
   await page.waitForFunction(() => document.getElementById('gen-engine').textContent === 'ComfyUI ready', null, { timeout: 15000 });
   await page.waitForFunction(() => document.getElementById('gen-sampler').options.length > 1);
-  return { app, page, errors, projects, userData, dir };
+  return { app, page, errors, projects, userData, dir, home };
 }
 
 const text = (page, id) => page.evaluate((i) => document.getElementById(i).textContent, id);
@@ -120,6 +122,50 @@ test('Generate makes pictures with the workflow and the boxes, shows them, names
 
 // John, 2026-12-09: he took the mode's tab for Generate ("Generate-knappen borde sitta mer centralt och synligt"), missed a meter
 // ("Jag saknar en mätare åtminstone. Kanske en timer också") and a way to the folder ("'Saved in'-texten kunde ha en länk").
+// docs/first-run.md (John, 2026-12-11: "Per projekt när ett projekt är öppet", and with none chosen not in a project).
+test('Create saves in the open project, and after Close project in the Pictures folder; Undo in Edit brings the project back', { skip }, async (t) => {
+  const { page, errors, projects, home } = await open(t, undefined, undefined, false, { outputRoot: null });
+  const made = async (count) => page.waitForFunction((n) => document.getElementById('gen-run').textContent === 'Generate' && document.querySelectorAll('.gen-thumb').length === n, count, { timeout: 15000 });
+  const files = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir).flatMap((day) => fs.readdirSync(path.join(dir, day))) : []);
+  // A picture in Edit, so that Close project is an undo step there.
+  await page.evaluate(async () => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 8;
+    c.getContext('2d').fillRect(0, 0, 8, 8);
+    await window.ImageEditor.openUrl(c.toDataURL(), 'dot.png');
+  });
+  fs.mkdirSync(path.join(projects, 'Ada laughing'), { recursive: true });
+  await page.evaluate(() => window.ImageEditor.openProject('Ada laughing'));
+  assert.equal(await text(page, 'project-name'), 'Ada laughing');
+  await page.fill('#gen-prompt', 'a fox');
+  await page.fill('#gen-seed', '7');
+  await page.click('#gen-run');
+  await made(1);
+  const inProject = path.join(projects, 'Ada laughing', 'image', 'output'), pictures = path.join(home, 'output');
+  assert.deepEqual(files(inProject), ['00000-7.png']);
+
+  // Chosen from Create, it stays in Create, and Create's line says where the next goes.
+  await page.click('#menu-file > summary');
+  await page.click('#btn-close-project');
+  assert.equal(await page.getAttribute('#mode-gen', 'aria-pressed'), 'true');
+  assert.equal(await text(page, 'project-name'), 'No project');
+  assert.equal(await text(page, 'status'), "Closed the project Ada laughing. What is open stays open; Save project asks for a project. Create saves in Kajiba's Pictures folder");
+  assert.equal(await page.isDisabled('#btn-close-project'), true, 'nothing to close now');
+  assert.equal(await page.evaluate(() => window.ImageEditor.unsaved()), false, 'the picture is no less saved than it was');
+  await page.fill('#gen-seed', '8');
+  await page.click('#gen-run');
+  await made(2);
+  assert.deepEqual([files(inProject), files(pictures)], [['00000-7.png'], ['00000-8.png']]);
+
+  // Undo and redo in Edit, where the picture is.
+  await page.click('#mode-edit');
+  await page.keyboard.press('Control+z');
+  assert.deepEqual([await text(page, 'project-name'), await text(page, 'status')], ['Ada laughing', 'Undid: Close project: back in Ada laughing']);
+  await page.keyboard.press('Control+y');
+  assert.deepEqual([await text(page, 'project-name'), await text(page, 'status')], ['No project', 'Redid: Close project']);
+  assert.deepEqual(errors, []);
+});
+
 test('Generate is right under the negative and the tab is not a button; the run has a meter and a timer; Saved in opens the folder', { skip }, async (t) => {
   const { app, page, errors } = await open(t, '--step 300');
   const box = (sel) => page.$eval(sel, (el) => { const r = el.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom) }; });

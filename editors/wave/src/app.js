@@ -16,6 +16,7 @@
   $('btn-save').addEventListener('click', () => saveProject(false));
   $('btn-save-as').addEventListener('click', () => saveProject(true));
   $('btn-open-project').addEventListener('click', () => openProject(null));
+  $('btn-close-project').addEventListener('click', () => WaveApp.closeProject());
 
   window.addEventListener('dragover', (ev) => { ev.preventDefault(); wrap.classList.add('dragover'); });
   window.addEventListener('dragleave', () => wrap.classList.remove('dragover'));

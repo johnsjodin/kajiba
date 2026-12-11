@@ -49,6 +49,37 @@ test('a project opened over a song alone can be gone back from, over nothing it 
   assert.equal(Sounds.goBack(other, 'Bea'), null);
 });
 
+test('Close project: undo takes the same work back to its project and redo away again, once each, and not after a change', () => {
+  const work = Sounds.work(7);
+  work.touched = true; // something was done in the project before it was closed
+  Sounds.closeOver(work, 'Ada');
+  const back = Sounds.goBack(work, null);
+  assert.deepEqual([back.work === work, back.project], [true, 'Ada']);
+  assert.equal(Sounds.goBack(work, 'Ada'), null, 'it is not linked to itself: a second undo goes nowhere');
+  const forward = Sounds.goForward(work, 'Ada');
+  assert.deepEqual([forward.work === work, forward.project], [true, null]);
+  assert.equal(Sounds.goForward(work, null), null);
+  assert.equal(Sounds.goBack(work, null).project, 'Ada', 'undo again after redo');
+  Sounds.goForward(work, 'Ada');
+  work.touched = true; // a change after Close project
+  assert.equal(Sounds.goBack(work, null), null);
+});
+
+test('Close project is the newest step: undo and redo go to the project before the sounds\' own steps, Open project\'s do not', () => {
+  const work = Sounds.work(7);
+  assert.deepEqual([Sounds.projectFirst(work, 'back'), Sounds.projectFirst(work, 'forward')], [false, false]);
+  Sounds.closeOver(work, 'Ada');
+  assert.deepEqual([Sounds.projectFirst(work, 'back'), Sounds.projectFirst(work, 'forward')], [true, false]);
+  Sounds.goBack(work, null);
+  assert.deepEqual([Sounds.projectFirst(work, 'back'), Sounds.projectFirst(work, 'forward')], [false, true]);
+  Sounds.goForward(work, 'Ada');
+  work.touched = true;
+  assert.equal(Sounds.projectFirst(work, 'back'), false, 'after a change the sound\'s own steps are undone');
+  const opened = Sounds.work(7), song = { ...Sounds.work(7, {}), song: {} };
+  Sounds.openOver(opened, song, 'Ada');
+  assert.equal(Sounds.projectFirst(opened, 'back'), false);
+});
+
 test('a name the list has gets a number before its extension, in any case', () => {
   assert.equal(Sounds.freeName('step.wav', []), 'step.wav');
   assert.equal(Sounds.freeName('step.wav', ['Step.WAV']), 'step_2.wav');

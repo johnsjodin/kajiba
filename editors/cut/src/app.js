@@ -578,6 +578,7 @@
     $('btn-save-project').disabled = none;
     $('btn-save-project-as').disabled = none;
     $('btn-open-project').disabled = state.busy;
+    $('btn-close-project').disabled = state.busy || !!state.pending || !KajibaProject.current();
     // A Video Editor project that waits for its video files can be left unopened instead.
     $('btn-open-project').textContent = state.pending ? 'Cancel project' : 'Open project';
     canvas.classList.toggle('cropping', state.cropping);
@@ -964,6 +965,17 @@
       releaseUnused();
       setBusy(false);
     }
+  }
+
+  // File > Close project (docs/first-run.md): the sequence stays, with no project. An undo step as Open project's (crosses, with the
+  // project), so undo brings it back (the suite's rule); the sequence is the same, so it is no less saved than it was.
+  function closeProject() {
+    const name = KajibaProject.current();
+    if (!name || state.busy || state.pending) return;
+    remember({ ...snapshot(), crosses: true, project: name });
+    KajibaProject.setCurrent(null);
+    renderAll();
+    setStatus(Session.closedSaid(name));
   }
 
   // Open project from the button or Ctrl+Shift+O. While a Video Editor project
@@ -1683,6 +1695,7 @@
   $('btn-save-project').addEventListener('click', () => saveProject(false));
   $('btn-save-project-as').addEventListener('click', () => saveProject(true));
   $('btn-open-project').addEventListener('click', chooseAndOpen);
+  $('btn-close-project').addEventListener('click', closeProject);
 
   // The Crop group open means the crop is being set: the picture shows all of itself.
   $('crop-group').addEventListener('toggle', () => {

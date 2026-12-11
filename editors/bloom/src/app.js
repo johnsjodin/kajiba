@@ -649,6 +649,7 @@
     for (const id of ['btn-invert', 'btn-fill', 'fill-keep']) $(id).disabled = none;
     // Opening needs nothing open; saving and exporting need a picture.
     for (const id of ['btn-file-open', 'btn-project-open']) $(id).disabled = state.busy;
+    $('btn-close-project').disabled = state.busy || !project();
     for (const id of ['btn-project-save', 'btn-project-save-as', 'btn-file-export']) $(id).disabled = none;
     // The format and its quality can be chosen with no image open: Many files
     // saves in them and works without one. Only Export itself needs an image.
@@ -1104,6 +1105,32 @@
     } finally {
       setBusy(false);
     }
+  }
+
+  // File > Close project (docs/first-run.md): the picture stays, with no project, and Create saves in Kajiba's Pictures folder
+  // (main/ipc.js picturesFor). With a picture open it is an undo step carrying Open project's `crossing`, from the project to
+  // none, so undo brings it back (the suite's rule). The step holds the same picture, so it changes nothing a running Refine or
+  // Upscale is made from; what is only shown is applied first, as on the way into any other step.
+  function closeProject() {
+    const name = project();
+    if (!name || state.busy || drag) return;
+    closeMenus();
+    if (state.doc) {
+      settlePending(true);
+      const saved = !unsaved();
+      const { doc, snaps, name: picture, source } = Undo.current(state.history).state;
+      state.history = Undo.push(state.history, {
+        label: Session.CLOSE_LABEL,
+        state: { doc, snaps, name: picture, source, crossing: Session.crossing(name, null) },
+        items: Array.from(snaps.values()).map((snap) => ({ key: snap, bytes: snap.bytes })),
+      });
+      if (saved) state.savedEntry = Undo.current(state.history); // the picture is no less saved than it was
+    }
+    KajibaProject.setCurrent(null);
+    renderAll();
+    // Both modes' lines: it counts in both, and Create's says where its pictures go now.
+    setStatus(Session.closedSaid(name));
+    if (window.BloomGenerate) window.BloomGenerate.say(Session.closedSaid(name) + ". Create saves in Kajiba's Pictures folder");
   }
 
   // Export: the finished picture, all layers merged, in the format beside
@@ -3406,6 +3433,7 @@
   $('btn-project-open').addEventListener('click', openProjectAsked);
   $('btn-project-save').addEventListener('click', () => saveProject(false));
   $('btn-project-save-as').addEventListener('click', () => saveProject(true));
+  $('btn-close-project').addEventListener('click', closeProject);
   $('btn-file-export').addEventListener('click', exportImage);
   $('btn-paste').addEventListener('click', pasteFromClipboard);
   $('btn-undo').addEventListener('click', undo);
