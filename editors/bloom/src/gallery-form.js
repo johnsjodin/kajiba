@@ -93,7 +93,61 @@
   // What the status line says of the words a row was given: nothing for a LoRA without any (L4).
   const wordsSaid = (chosen, total) => (!total ? '' : chosen ? ', with ' + (chosen === 1 ? '1 of its words' : chosen + ' of its words') : ', with all its words');
 
-  const api = { TABS, ALL, nameOf, fits, shown, sorted, families, workflowFor, findable, summary, wordsButton, wordsSaid };
+  // --- On Civitai (stage 8b) ---------------------------------------------------------------------------------------------------
+
+  // The orders Civitai has (main/civitai-search.js SORTS), as the Sort list shows them there.
+  const CIVITAI_SORTS = [{ value: 'downloads', label: 'Most downloaded' }, { value: 'rated', label: 'Highest rated' }, { value: 'newest', label: 'Newest' }];
+
+  // The version a card shows: the one chosen in its detail, else the newest for the family chosen, else the newest.
+  function versionFor(hit, family, chosen) {
+    const list = (hit && hit.versions) || [];
+    return list.find((v) => v.id === chosen) || (family === ALL ? null : list.find((v) => fits('loras', v, family))) || list[0] || null;
+  }
+
+  // Whether a file of that name is on this computer: one of the entries (ComfyUI's names, with their folders) ends in it.
+  function onDisk(file, entries) {
+    const want = lower(file);
+    return !!want && (entries || []).some((e) => lower(String(e.name).split(/[\\/]/).pop()) === want);
+  }
+
+  // A size as the cards say it: 900 KB, 144 MB, 6.5 GB.
+  function sizeText(bytes) {
+    const b = Number(bytes) || 0;
+    if (b >= 1e9) return (b / 1e9).toFixed(1) + ' GB';
+    if (b >= 1e6) return Math.round(b / 1e6) + ' MB';
+    return Math.max(1, Math.round(b / 1e3)) + ' KB';
+  }
+
+  // What the status line says of a download's step (main/civitai-download.js).
+  function downloadSaid(e) {
+    const via = e.via === 'motrix' ? ' in Motrix' : '';
+    const part = e.total ? ': ' + Math.floor((100 * (e.got || 0)) / e.total) + '% of ' + sizeText(e.total) : '';
+    switch (e.state) {
+      case 'queued': return e.name + ' waits for the download before it';
+      case 'downloading': return 'Downloading ' + e.name + via + part;
+      case 'paused': return e.name + ' is paused' + via + part;
+      case 'done': return e.there ? e.message : 'Downloaded ' + e.name + ' to ' + e.folder + ': it is under On this computer now';
+      case 'stopped': return 'Stopped downloading ' + e.name;
+      default: return 'Could not download ' + e.name + ': ' + e.message + (e.key ? '. Kajiba uses the API key from LoRA Info\'s settings in Forge' : '');
+    }
+  }
+
+  // A card's download button: what it says and whether it can be pressed, from the file's place and the download's last step.
+  function getButton(name, there, step) {
+    if (there) return { label: 'On this computer', disabled: true, title: name + ' is on this computer: it is under On this computer' };
+    if (step && (step.state === 'queued' || step.state === 'downloading' || step.state === 'paused')) {
+      return { label: 'Stop', disabled: false, stop: true, title: 'Stop downloading ' + name };
+    }
+    return { label: 'Download', disabled: false, title: 'Download ' + name + ' into ComfyUI\'s folder for it, through Motrix when it runs' };
+  }
+
+  // The model's page on Civitai, with the version.
+  const civitaiPage = (hit, version) => 'https://civitai.com/models/' + hit.id + (version ? '?modelVersionId=' + version.id : '');
+
+  const api = {
+    TABS, ALL, nameOf, fits, shown, sorted, families, workflowFor, findable, summary, wordsButton, wordsSaid,
+    CIVITAI_SORTS, versionFor, onDisk, sizeText, downloadSaid, getButton, civitaiPage,
+  };
   root.BloomGalleryForm = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

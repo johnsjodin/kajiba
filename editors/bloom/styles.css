@@ -415,7 +415,12 @@ label.gen-hr-text textarea { flex: 1; min-width: 0; box-sizing: border-box; resi
 #gen-pics-big:not([src]) { visibility: hidden; }
 .gen-pics-top { display: flex; align-items: flex-end; gap: 12px; margin-bottom: 10px; }
 .gen-pics-top label.wide { color: var(--muted); }
-.gen-pics-top label.wide:first-child { flex: 1; }
+.gen-pics-top label.gen-pics-search { flex: 1; }
+.gen-pic-cell { position: relative; display: flex; min-width: 0; }
+.gen-pic-cell > .gen-pic { flex: 1; min-width: 0; }
+.kajiba-dialog .gen-pic-get { position: absolute; top: 6px; right: 6px; width: 32px; height: 32px; padding: 0; background: var(--panel); }
+.gen-pics-detail label.wide { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.gen-pics-detail label.wide select { flex: 1; min-width: 0; }
 .gen-pics-tabs { margin-bottom: 10px; }
 .gen-pics-body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; height: min(600px, 62vh); }
 .gen-pics-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; align-content: start; overflow-y: auto; padding: 3px; }

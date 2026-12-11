@@ -45,6 +45,22 @@
   let resting = null;
   const unrest = () => { clearTimeout(resting); resting = null; };
 
+  // --- On Civitai (stage 8b; John, 2026-12-11: the filter has On this computer or On Civitai, the same search box searches there,
+  // and a card can be downloaded) ---------------------------------------------------------------------------------------------
+  const civitai = window.kajiba.civitai;
+  let source = kept.source === 'civitai' && civitai ? 'civitai' : 'local';
+  // The search shown: its cards (models, each with its versions), the next page's cursor, and a number that a newer search
+  // raises, so that an older answer is dropped.
+  const civ = { hits: [], next: null, asking: false, failed: false, gen: 0 };
+  const civPictures = new Map(); // a picture's address -> its data URL (null: none)
+  const chosenVersion = new Map(); // a model's id -> the version chosen in its detail
+  const steps = new Map(); // a version's id -> its download's last step (main/civitai-download.js)
+  let folders = null; // where each kind goes: { loras, checkpoints, diffusion_models }
+  let civTimer = null;
+  const SEARCH_MS = 600; // a pause in typing before Civitai is asked
+  const LOCAL_SORTS = [{ value: 'name', label: 'Name' }, { value: 'newest', label: 'Newest' }, { value: 'used', label: 'Most used' }];
+  const tabsNow = () => (source === 'civitai' ? ['models', 'loras'] : G.TABS);
+
   const entries = (kind) => (kind === 'loras' ? Gen.loras() : kind === 'models' ? models : Gen.workflows());
   const status = (text, error = false) => {
     $('gen-pics-status').textContent = text;
@@ -69,6 +85,10 @@
     if (box.open) return;
     if (G.TABS.includes(which)) tab = which;
     row = opts.row || null;
+    // The source chosen last (opts.source: another), but for a LoRA row, or on Workflows, what is on this computer.
+    const want = opts.source || kept.source;
+    source = !row && tab !== 'workflows' && want === 'civitai' && civitai ? 'civitai' : 'local';
+    $('gen-pics-source').value = source;
     $('gen-pics-title').textContent = row ? 'Gallery: a LoRA for the row' : 'Gallery';
     $('gen-pics-search').value = opts.search || '';
     const family = $('gen-pics-family');
@@ -82,7 +102,8 @@
     picked.clear();
     unrest();
     modelsAsked = false;
-    fresh();
+    if (source === 'civitai') civSearch();
+    else fresh();
     box.showModal();
     $('gen-pics-search').focus();
     if (tab === 'models') await askModels();
@@ -95,7 +116,10 @@
     } catch (err) {
       status(String(err && err.message), true);
     }
-    if (box.open && tab === 'models') render();
+    if (box.open && tab === 'models') {
+      if (source === 'civitai') remarkCiv();
+      else render();
+    }
   }
   $('gen-gallery').addEventListener('click', () => open());
 
@@ -118,13 +142,27 @@
     }
   }, { root: $('gen-pics-grid') });
 
-  function render() {
-    unrest(); // a card waiting to be shown may be gone
+  function renderTabs() {
     for (const t of G.TABS) {
       const b = $('gen-pics-tab-' + t);
       b.setAttribute('aria-selected', String(t === tab));
       b.tabIndex = t === tab ? 0 : -1;
+      b.disabled = !tabsNow().includes(t);
     }
+  }
+  // The Sort list's choices: this computer's or Civitai's, written again only when they change.
+  function setSorts(list) {
+    const sort = $('gen-pics-sort');
+    if ([...sort.options].map((o) => o.value).join() === list.map((s) => s.value).join()) return;
+    sort.textContent = '';
+    for (const s of list) sort.append(new Option(s.label, s.value));
+  }
+
+  function render() {
+    unrest(); // a card waiting to be shown may be gone
+    renderTabs();
+    if (source === 'civitai') return renderCivitai(0);
+    setSorts(LOCAL_SORTS);
     const kind = tab, all = entries(kind), sort = $('gen-pics-sort');
     // The order chosen last; but Most used is for LoRAs, and a workflow has no file to be new: there it is by name, and the list
     // says so (code review 2026-12-11: Most used stood on Checkpoints, sorting by name).
@@ -180,7 +218,13 @@
     c.append(frame, name, base);
     mark(c, kind, entry, other, now);
     c.addEventListener('click', () => act(kind, entry, c));
-    // Nothing shown yet: at once. Else when the pointer has rested on the card; leaving it before then shows nothing.
+    follow(c, entry);
+    if (kind !== 'workflows') seen.observe(c);
+    return c;
+  }
+  // The detail follows a card: at once when nothing is shown, else when the pointer has rested on it (leaving it before then shows
+  // nothing), and when it has the focus.
+  function follow(c, entry) {
     c.addEventListener('mousemove', () => {
       if (!detail) return show(entry);
       unrest();
@@ -188,8 +232,6 @@
     });
     c.addEventListener('mouseleave', unrest);
     c.addEventListener('focus', () => { show(entry); roam(c); });
-    if (kind !== 'workflows') seen.observe(c);
-    return c;
   }
 
   // What a card says about itself now: in use, and what its click does.
@@ -252,6 +294,8 @@
     const e = detail, kind = tab, file = kind !== 'workflows';
     $('gen-pics-detail').hidden = !e;
     if (!e) return;
+    $('gen-pics-version-row').hidden = $('gen-pics-download').hidden = source !== 'civitai';
+    if (source === 'civitai') return renderCivDetail(e);
     const big = $('gen-pics-big');
     big.hidden = !file;
     big.removeAttribute('src');
@@ -324,7 +368,11 @@
     remark();
     renderWordsButton(e);
   });
-  $('gen-pics-civitai').addEventListener('click', () => { if (detail && detail.civitai) window.open(detail.civitai); });
+  $('gen-pics-civitai').addEventListener('click', () => {
+    if (!detail) return;
+    if (source === 'civitai') window.open(G.civitaiPage(detail, versionOf(detail)));
+    else if (detail.civitai) window.open(detail.civitai);
+  });
 
   // --- A card's click -------------------------------------------------------------------------------------------------------------
 
@@ -421,6 +469,239 @@
   }
   $('gen-pics-find').addEventListener('click', find);
 
+  // --- On Civitai ------------------------------------------------------------------------------------------------------------------
+
+  const versionOf = (hit) => G.versionFor(hit, $('gen-pics-family').value, chosenVersion.get(hit.id));
+  // The files of a tab on this computer, by their names: what a card's file is compared with.
+  const there = (hit, v) => G.onDisk(v.file.name, hit.tab === 'loras' ? Gen.loras() : models);
+  const running = (v) => { const s = steps.get(v.id); return !!s && ['queued', 'downloading', 'paused'].includes(s.state); };
+  const civPicture = (url) => {
+    if (!url) return Promise.resolve(null);
+    if (!civPictures.has(url)) civPictures.set(url, civitai.picture(url).catch(() => null));
+    return civPictures.get(url);
+  };
+
+  // One page of a search with what the box says now; more: the next page, added after the cards there are.
+  async function civSearch(more = false) {
+    clearTimeout(civTimer);
+    if (more && (!civ.next || civ.asking)) return;
+    const gen = ++civ.gen, cursor = more ? civ.next : '', kind = tab;
+    if (!more) {
+      civ.hits = [];
+      civ.next = null;
+      civ.failed = false;
+      detail = null;
+    }
+    civ.asking = true;
+    if (!more) renderCivitai(0);
+    try {
+      const got = await civitai.search({ tab: kind, query: $('gen-pics-search').value, sort: $('gen-pics-sort').value, family: $('gen-pics-family').value, cursor });
+      if (gen !== civ.gen) return;
+      const had = new Set(civ.hits.map((h) => h.id)), from = civ.hits.length;
+      civ.hits = civ.hits.concat(got.hits.filter((h) => !had.has(h.id)).map((h) => ({ ...h, tab: kind })));
+      civ.next = got.next;
+      civ.asking = false;
+      if (!more) status(got.narrowed ? '' : 'Civitai has no base model of this family, so the cards are of every family');
+      if (box.open && source === 'civitai') renderCivitai(more ? from : 0);
+    } catch (err) {
+      if (gen !== civ.gen) return;
+      civ.asking = false;
+      civ.failed = !more;
+      status(String(err && err.message), true);
+      if (box.open && source === 'civitai') renderCivitai(more ? civ.hits.length : 0);
+    }
+  }
+
+  // The next page when the last card comes into sight.
+  const atEnd = new IntersectionObserver((items) => {
+    if (items.some((i) => i.isIntersecting)) {
+      atEnd.disconnect();
+      civSearch(true);
+    }
+  }, { root: $('gen-pics-grid'), rootMargin: '200px' });
+  // A Civitai card's picture once it is seen.
+  const civSeen = new IntersectionObserver((items) => {
+    for (const item of items) {
+      if (!item.isIntersecting) continue;
+      civSeen.unobserve(item.target);
+      const c = item.target;
+      civPicture(c.dataset.picture).then((url) => {
+        const frame = url && c.dataset.picture && c.querySelector('.gen-pic-none');
+        if (!frame) return;
+        const img = document.createElement('img');
+        img.alt = '';
+        img.src = url;
+        frame.replaceWith(img);
+      });
+    }
+  }, { root: $('gen-pics-grid') });
+
+  // The grid On Civitai, the cards from `from` on drawn (0: all of them again).
+  function renderCivitai(from) {
+    renderTabs();
+    setSorts(G.CIVITAI_SORTS);
+    const sort = $('gen-pics-sort');
+    sort.disabled = false;
+    sort.value = G.CIVITAI_SORTS.some((s) => s.value === kept.civSort) ? kept.civSort : 'downloads';
+    const find = $('gen-pics-find');
+    find.style.visibility = 'hidden';
+    find.disabled = true;
+    shown = [];
+    $('gen-pics-count').textContent = civ.asking && !civ.hits.length ? 'Searching' : civ.hits.length + ' shown' + (civ.next ? ', more below' : '');
+    const grid = $('gen-pics-grid');
+    grid.setAttribute('aria-label', NAMES[tab] + ' on Civitai');
+    grid.setAttribute('aria-multiselectable', 'false');
+    $('gen-pics-panel').setAttribute('aria-labelledby', 'gen-pics-tab-' + tab);
+    atEnd.disconnect();
+    if (!from) grid.textContent = '';
+    for (const hit of civ.hits.slice(from)) grid.append(civCard(hit));
+    if (!civ.hits.length) {
+      const none = document.createElement('p');
+      none.className = 'note gen-pics-none';
+      none.textContent = civ.asking ? 'Searching Civitai' : civ.failed ? 'Civitai did not answer: the line below says why'
+        : 'Nothing on Civitai' + ($('gen-pics-search').value.trim() ? ' with that search' : '');
+      grid.append(none);
+    }
+    const drawn = cards();
+    if (civ.next && drawn.length) atEnd.observe(drawn[drawn.length - 1]);
+    if (from) return;
+    if (!detail || !civ.hits.includes(detail)) detail = civ.hits[0] || null;
+    stop = null;
+    const first = drawn.find((c) => detail && Number(c.dataset.id) === detail.id) || drawn[0];
+    if (first) roam(first);
+    if (!folders && civ.hits.length) civitai.folders().then((f) => { folders = f; if (box.open && source === 'civitai') renderDetail(); }).catch(() => {});
+    renderDetail();
+  }
+
+  function civCard(hit) {
+    const v = versionOf(hit);
+    const cell = document.createElement('div');
+    cell.className = 'gen-pic-cell';
+    cell.setAttribute('role', 'none');
+    const c = document.createElement('button');
+    c.className = 'gen-pic';
+    c.dataset.id = String(hit.id);
+    c.dataset.name = hit.name;
+    c.dataset.picture = v.picture || '';
+    c.setAttribute('role', 'option');
+    c.tabIndex = -1;
+    const frame = document.createElement('span');
+    frame.className = 'gen-pic-none';
+    const icon = document.createElement('span');
+    icon.className = 'ic ic-image';
+    frame.append(icon);
+    const name = document.createElement('span');
+    name.className = 'gen-pic-name';
+    name.textContent = hit.name;
+    const base = document.createElement('span');
+    base.className = 'gen-pic-base';
+    base.textContent = v.base || 'Base not known';
+    c.append(frame, name, base);
+    c.addEventListener('click', () => { show(hit); roam(c); });
+    follow(c, hit);
+    const get = document.createElement('button');
+    get.className = 'gen-pic-get ic-only ic-arrow-line-down';
+    get.tabIndex = -1; // the keyboard has the detail's Download
+    get.addEventListener('click', () => download(hit));
+    cell.append(c, get);
+    markCiv(cell, hit);
+    civSeen.observe(c);
+    return cell;
+  }
+
+  // What a Civitai card says now: on this computer, downloading, or to be downloaded.
+  function markCiv(cell, hit) {
+    const v = versionOf(hit), c = cell.querySelector('.gen-pic'), get = cell.querySelector('.gen-pic-get');
+    const on = there(hit, v), b = G.getButton(hit.name, on, steps.get(v.id));
+    c.setAttribute('aria-selected', String(on));
+    c.title = hit.name + (hit.creator ? ' by ' + hit.creator : '') + ', ' + (v.base || 'base not known') + '. Click: show it beside the grid' + (on ? '. It is on this computer' : '');
+    get.textContent = b.label;
+    get.title = v.file.safe ? b.title : v.file.name + ' is not a .safetensors file: Kajiba downloads only those, for another kind can run code when it is loaded';
+    get.disabled = b.disabled || !v.file.safe;
+    get.classList.toggle('ic-arrow-line-down', !b.stop);
+    get.classList.toggle('ic-stop', !!b.stop);
+  }
+  function remarkCiv() {
+    const byId = new Map(civ.hits.map((h) => [h.id, h]));
+    for (const cell of $('gen-pics-grid').querySelectorAll('.gen-pic-cell')) {
+      const hit = byId.get(Number(cell.querySelector('.gen-pic').dataset.id));
+      if (hit) markCiv(cell, hit);
+    }
+    if (detail && source === 'civitai') renderDetail();
+  }
+
+  function renderCivDetail(hit) {
+    const v = versionOf(hit);
+    const big = $('gen-pics-big');
+    big.hidden = false;
+    big.removeAttribute('src');
+    civPicture(v.picture).then((url) => { if (url && detail === hit && versionOf(hit) === v) big.src = url; });
+    $('gen-pics-name').textContent = hit.name;
+    $('gen-pics-file').textContent = v.file.name + ', ' + G.sizeText(v.file.sizeKB * 1024) + (v.file.safe ? '' : '. Not a .safetensors file: Kajiba does not download it');
+    $('gen-pics-base').textContent = (v.base || 'Base not known') + (v.label && v.label !== v.base ? ', ' + v.label : '');
+    const where = folders && folders[v.kind];
+    $('gen-pics-more').textContent = [
+      hit.creator ? 'By ' + hit.creator : '', hit.downloads.toLocaleString('en') + ' downloads',
+      v.words.length ? 'Trigger words: ' + v.words.join(', ') : '', where ? 'Goes to ' + where : '',
+    ].filter(Boolean).join('. ');
+    const pick = $('gen-pics-version');
+    pick.textContent = '';
+    for (const x of hit.versions) pick.append(new Option(x.name + (x.base ? ' (' + x.base + ')' : ''), String(x.id)));
+    pick.value = String(v.id);
+    pick.disabled = hit.versions.length < 2;
+    $('gen-pics-words').hidden = $('gen-pics-words-add').hidden = true;
+    const page = $('gen-pics-civitai');
+    page.hidden = false;
+    page.disabled = false;
+    page.title = 'Open its page on Civitai in your browser';
+    const b = G.getButton(hit.name, there(hit, v), steps.get(v.id)), get = $('gen-pics-download');
+    get.textContent = b.label;
+    get.title = v.file.safe ? b.title : v.file.name + ' is not a .safetensors file: Kajiba downloads only those, for another kind can run code when it is loaded';
+    get.disabled = b.disabled || !v.file.safe;
+    get.classList.toggle('ic-arrow-line-down', !b.stop);
+    get.classList.toggle('ic-stop', !!b.stop);
+  }
+  $('gen-pics-version').addEventListener('change', () => {
+    const hit = detail;
+    if (!hit || source !== 'civitai') return;
+    chosenVersion.set(hit.id, Number($('gen-pics-version').value));
+    const c = cards().find((x) => Number(x.dataset.id) === hit.id);
+    if (c) {
+      const cell = civCard(hit);
+      c.parentElement.replaceWith(cell);
+      if (stop === c) { stop = null; roam(cell.querySelector('.gen-pic')); }
+    }
+    renderDetail();
+  });
+
+  // A card's download: queued, or stopped when it runs.
+  function download(hit) {
+    const v = versionOf(hit);
+    if (running(v)) return civitai.stop(v.id).catch((err) => status(String(err && err.message), true));
+    const name = hit.name + (hit.versions.length > 1 ? ' ' + v.name : '');
+    return civitai.download(hit.tab, v.id, name).catch((err) => status(String(err && err.message), true));
+  }
+  $('gen-pics-download').addEventListener('click', () => { if (detail && source === 'civitai') download(detail); });
+
+  // Each step of a download: on the box's line while it is open, else the last one on Bloom's; one that came is under On this
+  // computer at once.
+  if (civitai) {
+    civitai.onDownload(async (e) => {
+      steps.set(e.id, e);
+      const said = G.downloadSaid(e), failed = e.state === 'failed';
+      if (failed && window.KajibaErrorLog) window.KajibaErrorLog.report('Download from Civitai: ' + said);
+      if (box.open) status(said, failed);
+      else if (['done', 'failed', 'stopped'].includes(e.state)) Gen.say(said, failed);
+      if (e.state === 'done' && !e.there) {
+        if (e.tab === 'loras') await Gen.reloadLoras();
+        else models = await comfy.models().catch(() => models);
+        pictures[e.tab === 'loras' ? 'loras' : 'models'].clear();
+      }
+      if (box.open && source === 'civitai') remarkCiv();
+      else if (box.open && e.state === 'done') render();
+    });
+  }
+
   // --- The box's own controls -------------------------------------------------------------------------------------------------
 
   // What is shown changed: the order goes by the workflow chosen now, and by the picks so far.
@@ -429,31 +710,59 @@
     used = { ...Gen.used() };
     render();
   }
+  // The search, the family or the order changed: on this computer the cards are drawn again; On Civitai it is asked again, at once
+  // or (`now` false, while typing) after a pause.
+  function changed(now) {
+    if (source !== 'civitai') return fresh();
+    clearTimeout(civTimer);
+    if (now) civSearch();
+    else civTimer = setTimeout(() => civSearch(), SEARCH_MS);
+  }
   for (const t of G.TABS) {
     $('gen-pics-tab-' + t).addEventListener('click', () => {
       tab = kept.tab = t;
       keep();
       detail = null;
-      fresh();
+      if (source === 'civitai') civSearch();
+      else fresh();
       if (t === 'models') askModels();
     });
   }
   // Left and right move between the tabs, as in a tab list, and Home and End to the first and the last.
   $('gen-pics-tab-models').parentElement.addEventListener('keydown', (ev) => {
-    const at = G.TABS.indexOf(tab), n = G.TABS.length;
+    const list = tabsNow(), at = list.indexOf(tab), n = list.length;
     const to = { ArrowRight: (at + 1) % n, ArrowLeft: (at + n - 1) % n, Home: 0, End: n - 1 }[ev.key];
     if (to === undefined) return;
     ev.preventDefault();
-    $('gen-pics-tab-' + G.TABS[to]).click();
-    $('gen-pics-tab-' + G.TABS[to]).focus();
+    $('gen-pics-tab-' + list[to]).click();
+    $('gen-pics-tab-' + list[to]).focus();
   });
-  $('gen-pics-search').addEventListener('input', fresh);
-  $('gen-pics-family').addEventListener('change', fresh);
-  $('gen-pics-sort').addEventListener('change', () => { kept.sort = $('gen-pics-sort').value; keep(); fresh(); });
+  $('gen-pics-source').addEventListener('change', () => {
+    source = kept.source = $('gen-pics-source').value === 'civitai' && civitai ? 'civitai' : 'local';
+    if (source === 'civitai' && tab === 'workflows') tab = kept.tab = 'loras';
+    keep();
+    detail = null;
+    status('');
+    if (source === 'civitai') civSearch();
+    else fresh();
+    if (tab === 'models') askModels();
+  });
+  $('gen-pics-search').addEventListener('input', () => changed(false));
+  $('gen-pics-search').addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter' && source === 'civitai') changed(true);
+  });
+  $('gen-pics-family').addEventListener('change', () => changed(true));
+  $('gen-pics-sort').addEventListener('change', () => {
+    if (source === 'civitai') kept.civSort = $('gen-pics-sort').value;
+    else kept.sort = $('gen-pics-sort').value;
+    keep();
+    changed(true);
+  });
   $('gen-pics-close').addEventListener('click', () => box.close());
-  // Closed while Find on Civitai runs: it stops after the file it is on, and says why.
+  // Closed while Find on Civitai runs: it stops after the file it is on, and says why. A search not asked yet is not asked.
   box.addEventListener('close', () => {
     unrest();
+    clearTimeout(civTimer);
     if (finding) {
       finding.stop = true;
       finding.why = finding.why || 'the gallery was closed';

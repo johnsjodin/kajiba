@@ -89,7 +89,8 @@ async function launch(options = {}) {
   const comfy = options.comfy ? { KAJIBA_COMFY: options.comfy.script, KAJIBA_COMFY_PORT: String(options.comfy.port), KAJIBA_COMFY_ARGS: options.comfy.args || '' } : { KAJIBA_COMFY: 'off' };
   // KAJIBA_FORGE: a test app imports nothing from John's Forge; options.forge gives it a folder to import from.
   // KAJIBA_CIVITAI: a test app never reaches Civitai; options.civitai gives it a stand-in's address (tests/helpers/fake-civitai.js).
-  const env = { ...base, ...comfy, KAJIBA_FORGE: options.forge || 'off', KAJIBA_CIVITAI: options.civitai || 'off', KAJIBA_USER_DATA: userData, KAJIBA_QUIET: options.visible ? '0' : '1' };
+  // KAJIBA_MOTRIX likewise: never John's Motrix; options.motrix gives a stand-in's address (tests/helpers/fake-motrix.js).
+  const env = { ...base, ...comfy, KAJIBA_FORGE: options.forge || 'off', KAJIBA_CIVITAI: options.civitai || 'off', KAJIBA_MOTRIX: options.motrix || 'off', KAJIBA_USER_DATA: userData, KAJIBA_QUIET: options.visible ? '0' : '1' };
   // At John's scale, 150 %, on any screen: the tests are written on his, and at another scale lines and clicks land on
   // other pixels (at GitHub's 100 % Bloom's brush ring was grey and Wave's eight pixels another distance, 2026-12-08).
   const app = await electron.launch({ args: ['--force-device-scale-factor=1.5', ROOT], cwd: ROOT, env });

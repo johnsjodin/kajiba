@@ -1,11 +1,15 @@
 // Civitai over HTTP, for Bloom's lookups (docs/bloom-generate.md, stage 8a), as LoRA Info's client.py: errors sorted so that
 // "this file is not on Civitai" (a 404, `missing`) is never mixed up with "Civitai could not answer now" (`unavailable`) or "slow
-// down" (`rate`, with the seconds Civitai asks for), or "lookups are off" (`off`). Only a 404 may be written down as not found. No
-// key: lookups need none. Every address asked, also a redirect's, is Civitai's (https, civitai.com or a host under it) or, with
+// down" (`rate`, with the seconds Civitai asks for), or "lookups are off" (`off`). Only a 404 may be written down as not found.
+// Lookups and searches send no key; a download (stage 8b) sends options.key() to Civitai's download address only, never on to the
+// storage Civitai sends the file from, whose bytes are checked against the version's SHA256 (`key` when Civitai wants one).
+// Every other address asked, also a redirect's, is Civitai's (https, civitai.com or a host under it) or, with
 // another API (a test's stand-in), that server's: an address in an answer never sends Kajiba elsewhere (security review
 // 2026-12-11), and a test never reaches Civitai (one did once, through a recorded answer). No Electron; fetch is given.
 // tests/lookup.test.js.
 'use strict';
+const fs = require('fs');
+const crypto = require('crypto');
 const Http = require('./http.js');
 
 const API = 'https://civitai.com/api/v1';
@@ -20,11 +24,22 @@ const failure = (kind, message, extra) => Object.assign(new Error(message), { ki
 // Whether a host is Civitai's: civitai.com, or one under it (image.civitai.com).
 const civitaiHost = (host) => host === 'civitai.com' || host.endsWith('.civitai.com');
 
-// options: base (the API's address; 'off' for none: a test app never reaches Civitai), fetch, timeout.
+// options: base (the API's address; 'off' for none: a test app never reaches Civitai), fetch, timeout, key (a function giving the
+// API key for downloads, or '').
 function create(options = {}) {
   const base = options.base || API, timeout = options.timeout || TIMEOUT, fetch = options.fetch || globalThis.fetch;
   const origin = base === 'off' ? '' : new URL(base).origin;
   const allowed = (u) => (base === API ? u.protocol === 'https:' && civitaiHost(u.hostname) : u.origin === origin);
+
+  // A download's answer: the time limit is for its headers, not for the file's bytes, which may take an hour; `signal` stops it all.
+  async function answered(href, headers, signal) {
+    const limit = new AbortController(), timer = setTimeout(() => limit.abort(), timeout);
+    try {
+      return await fetch(href, { headers, redirect: 'manual', signal: signal ? AbortSignal.any([signal, limit.signal]) : limit.signal });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
 
   // The answer for `url`, redirects followed one at a time, each to an allowed address only.
   async function open(url) {
@@ -54,6 +69,39 @@ function create(options = {}) {
     return response;
   }
 
+  // A download's first answer, from Civitai's download address, with the key when there is one (options.key(): Forge's LoRA Info key)
+  // and only there: { location } for the file's own address (a signed one on Civitai's storage, asked without the key), or
+  // { response } when Civitai sends the file itself. 401 and 403: the model wants a key (`key`).
+  async function first(url, signal) {
+    if (base === 'off') throw failure('off', 'Civitai is off in this app');
+    let u;
+    try { u = new URL(url); } catch { throw failure('unavailable', 'Not an address: ' + url); }
+    if (!allowed(u)) throw failure('unavailable', 'Kajiba asks only ' + (base === API ? 'Civitai' : origin) + ', not ' + u.origin);
+    const key = options.key ? String(options.key() || '').trim() : '';
+    const headers = { 'User-Agent': 'Kajiba', ...(key ? { Authorization: 'Bearer ' + key } : {}) };
+    let response;
+    try {
+      response = await answered(u.href, headers, signal);
+    } catch (err) {
+      throw signal && signal.aborted ? failure('stopped', 'Stopped') : failure('unavailable', 'Could not reach Civitai');
+    }
+    const to = response.status >= 300 && response.status < 400 && response.headers.get('location');
+    if (to) {
+      if (response.body && response.body.cancel) response.body.cancel().catch(() => {});
+      const at = new URL(to, u);
+      // The file's bytes come from where Civitai says, over https (a test's stand-in: its own address); their SHA256 is checked.
+      if (base === API ? at.protocol !== 'https:' : at.origin !== origin) throw failure('unavailable', 'Civitai sent the download to ' + at.origin);
+      return { location: at.href };
+    }
+    if (response.status === 401 || response.status === 403) {
+      throw failure('key', key ? 'Civitai did not take the API key for this download' : 'Civitai wants an API key for this download');
+    }
+    if (response.status === 404) throw failure('missing', 'Not on Civitai');
+    if (response.status === 429) throw failure('rate', 'Civitai asks to wait', { retryAfter: 60 });
+    if (!response.ok) throw failure('unavailable', 'Civitai answered ' + response.status);
+    return { response };
+  }
+
   async function json(path) {
     const response = await open(base + path);
     const bytes = await Http.readLimited(response, MAX_JSON, 'Civitai\'s answer was too large');
@@ -73,6 +121,75 @@ function create(options = {}) {
     async model(id) {
       if (!Number.isInteger(id) || id <= 0) throw failure('missing', 'No model id');
       return json('/models/' + id);
+    },
+    // Civitai's base model names, as its filters take them (GET /enums, BaseModel); [] when the answer has none.
+    async baseModels() {
+      const answer = await json('/enums');
+      const list = answer && (answer.BaseModel || answer.baseModels);
+      return Array.isArray(list) ? list.filter((b) => typeof b === 'string') : [];
+    },
+    // One page of a search: path from main/civitai-search.js searchPath.
+    async search(path) {
+      if (!/^\/models\?/.test(String(path))) throw new Error('Not a search: ' + path);
+      return json(path);
+    },
+    async version(id) {
+      if (!Number.isInteger(id) || id <= 0) throw failure('missing', 'No version id');
+      return json('/model-versions/' + id);
+    },
+    // What Motrix is given for a download: { url } of the file itself (Civitai's signed address, which needs no key), or, when
+    // Civitai sends the file at once, Civitai's own address and the key's header.
+    async link(url) {
+      const got = await first(url);
+      if (got.location) return { url: got.location, header: [] };
+      if (got.response.body && got.response.body.cancel) got.response.body.cancel().catch(() => {});
+      const key = options.key ? String(options.key() || '').trim() : '';
+      return { url: String(url), header: key ? ['Authorization: Bearer ' + key] : [] };
+    },
+    // A model file written to `file` (made new or emptied), its bytes counted against `size` (at most a little more) and checked
+    // against `sha256` when Civitai gives one. progress(bytes so far, bytes in all or 0); signal stops it (err.kind 'stopped').
+    async download(url, file, o = {}) {
+      const got = await first(url, o.signal);
+      let response = got.response;
+      if (got.location) {
+        try {
+          response = await answered(got.location, { 'User-Agent': 'Kajiba' }, o.signal);
+        } catch {
+          throw o.signal && o.signal.aborted ? failure('stopped', 'Stopped') : failure('unavailable', 'Could not reach Civitai\'s storage');
+        }
+        if (!response.ok) {
+          if (response.body && response.body.cancel) response.body.cancel().catch(() => {});
+          throw failure('unavailable', 'Civitai\'s storage answered ' + response.status);
+        }
+      }
+      const total = Number(response.headers.get('content-length')) || o.size || 0;
+      const most = o.size ? Math.ceil(o.size * 1.01) + 1024 * 1024 : Infinity;
+      const hash = crypto.createHash('sha256'), out = await fs.promises.open(file, 'w');
+      let size = 0;
+      try {
+        const reader = response.body.getReader();
+        for (;;) {
+          let part;
+          try {
+            part = await reader.read();
+          } catch {
+            throw o.signal && o.signal.aborted ? failure('stopped', 'Stopped') : failure('unavailable', 'The download broke off');
+          }
+          if (part.done) break;
+          size += part.value.byteLength;
+          if (size > most) {
+            reader.cancel().catch(() => {});
+            throw failure('unavailable', 'The file is larger than Civitai says');
+          }
+          hash.update(part.value);
+          await out.write(part.value);
+          if (o.progress) o.progress(size, total);
+        }
+      } finally {
+        await out.close();
+      }
+      if (o.sha256 && hash.digest('hex') !== String(o.sha256).toLowerCase()) throw failure('unavailable', 'The file came broken: its SHA256 is not Civitai\'s');
+      return { bytes: size };
     },
     // A picture from Civitai's image server: { bytes, ext }.
     async image(url) {

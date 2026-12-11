@@ -21,6 +21,21 @@ test('Forge\'s folder: none for a test app, the test\'s, the settings\' or the u
   assert.equal(S.forgeFolder({}, {}), 'C:\\AI\\ForgeNeo');
 });
 
+test('the Civitai key is LoRA Info\'s in Forge\'s config, or none', () => {
+  const fs = require('fs'), os = require('os');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-key-'));
+  try {
+    assert.equal(S.forgeKey(null), '');
+    assert.equal(S.forgeKey(dir), '');
+    fs.writeFileSync(path.join(dir, 'config.json'), '{ broken');
+    assert.equal(S.forgeKey(dir), '');
+    fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ lora_info_api_key: '  abc  ', prompt_smith_api_key: 'other' }));
+    assert.equal(S.forgeKey(dir), 'abc');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('a page that leaves Bloom has its jobs stopped and ComfyUI\'s models let go; one that comes back to Bloom only its jobs', () => {
   const bloom = 'kajiba://app/editors/bloom/index.html', start = 'kajiba://app/launcher/index.html';
   assert.deepEqual(S.onNavigate(bloom, start), { cancel: true, free: true });

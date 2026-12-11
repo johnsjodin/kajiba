@@ -127,6 +127,18 @@ contextBridge.exposeInMainWorld('kajiba', {
     reveal: call('comfy:reveal'),
     onJob(fn) { ipcRenderer.on('comfy:job', (ev, event) => fn(event)); },
   },
+  // The gallery On Civitai (stage 8b): search ({ tab, query, sort, family, cursor }) gives { hits, next, narrowed }; picture a card's
+  // picture as a data URL; folders where each kind goes; download (tab, version id, name) queues one, stop takes it out or stops it,
+  // downloads lists those queued and running, and onDownload hears each step (queued, downloading, paused, done, failed, stopped).
+  civitai: {
+    search: call('civitai:search'),
+    picture: call('civitai:picture'),
+    folders: call('civitai:folders'),
+    download: call('civitai:download'),
+    stop: call('civitai:stop'),
+    downloads: call('civitai:downloads'),
+    onDownload(fn) { ipcRenderer.on('civitai:download', (ev, event) => fn(event)); },
+  },
   media: {
     available: call('media:available'),
     probe: call('media:probe'),

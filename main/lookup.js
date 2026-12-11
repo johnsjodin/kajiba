@@ -140,7 +140,19 @@ function create(options) {
       writeInfo(file, Civitai.merge(data, {}, { status: 'not_found', ...base, ...err.tried }));
       return { status: 'not_found' };
     }
-    const { version, tried } = found;
+    return annotate(file, kind, found.version, found.tried, data, base);
+  }
+
+  // Writes what Civitai says of `version` beside a file just downloaded from it (stage 8b): no hash is read, for the download was
+  // checked against the version's SHA256, which the record keeps.
+  async function known(file, kind, version, sha) {
+    const stat = fs.statSync(file, { bigint: true });
+    const base = { checked: Civitai.isoTime(now()), file_mtime: Civitai.fileTime(stat) };
+    const tried = /^[0-9a-f]{64}$/i.test(sha || '') ? { sha256: sha.toLowerCase() } : {};
+    return annotate(file, kind, version, tried, readInfo(file), base);
+  }
+
+  async function annotate(file, kind, version, tried, data, base) {
     let model = null;
     try {
       model = await api.model(version.modelId);
@@ -168,7 +180,7 @@ function create(options) {
     return { status: 'found' };
   }
 
-  return { one };
+  return { one, known };
 }
 
 module.exports = { create, sha256, autov1, headerHash, readInfo, PREVIEW_EXTS };

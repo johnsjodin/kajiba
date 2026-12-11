@@ -1,6 +1,7 @@
 // The rules main/ipc.js follows for Bloom's engine and its pages, apart from Electron so that they are tested in node
 // (tests/comfy-setup.test.js; codecheck 2026-12-09: they were in ipc.js, which no test reaches).
 'use strict';
+const fs = require('fs');
 const path = require('path');
 const Comfy = require('./comfy.js');
 const Library = require('./library.js');
@@ -25,6 +26,17 @@ function forgeFolder(settings, env = process.env) {
   return env.KAJIBA_FORGE || settings.forgeRoot || Library.DEFAULT_FORGE;
 }
 
+// The Civitai key John gave LoRA Info in Forge (config.json, lora_info_api_key), or ''. Read when a download needs it, never kept.
+function forgeKey(forge) {
+  if (!forge) return '';
+  try {
+    const key = JSON.parse(fs.readFileSync(path.join(forge, 'config.json'), 'utf8')).lora_info_api_key;
+    return typeof key === 'string' ? key.trim() : '';
+  } catch {
+    return '';
+  }
+}
+
 const isBloom = (url) => /^kajiba:\/\/app\/editors\/bloom\/index\.html/.test(String(url || ''));
 
 // A page that goes from `was` to `url`: its jobs stop when it was Bloom (a new Bloom page is a new page, its old jobs no one's), and
@@ -34,4 +46,4 @@ const onNavigate = (was, url) => ({ cancel: isBloom(was), free: isBloom(was) && 
 // The logs a page may write: its editor's. ComfyUI's is written only by the main process, with ComfyUI's own words.
 const pageWrites = (kind) => kind !== 'comfyui' && Log.isKind(kind);
 
-module.exports = { engineOptions, forgeFolder, isBloom, onNavigate, pageWrites };
+module.exports = { engineOptions, forgeFolder, forgeKey, isBloom, onNavigate, pageWrites };

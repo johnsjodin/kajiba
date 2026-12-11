@@ -38,7 +38,7 @@ function folders(root, words = 'detailtrig, sharp') {
   return { models, loras };
 }
 
-async function open(t, root, civitai) {
+async function open(t, root, civitai, motrix) {
   const { launch } = require('../../../tests/helpers/app.js');
   const { models, loras } = folders(root, t.words);
   // WarmLight's own words, for the test that needs a second LoRA with some (it has no info file in the others).
@@ -48,7 +48,7 @@ async function open(t, root, civitai) {
   fs.writeFileSync(path.join(forge, 'config.json'), JSON.stringify({ forge_preset: 'krea' }));
   const port = await freePort();
   const { app, page, errors } = await launch({
-    settings: { projectsRoot: path.join(root, 'projects') }, forge, civitai,
+    settings: { projectsRoot: path.join(root, 'projects') }, forge, civitai, motrix,
     comfy: { script: FAKE, port, args: '--loras ' + loras + ' --models ' + models + (typeof t.asked === 'string' ? ' --log ' + t.asked : '') },
   });
   t.after(() => app.close());
@@ -225,6 +225,86 @@ test('Find on Civitai looks the LoRAs shown up, writes what it found beside them
   assert.equal(await page.isDisabled('#gen-pics-find'), true);
   assert.equal(await page.getAttribute('#gen-pics-find', 'title'), 'Find on Civitai: every file shown has been looked up');
   assert.deepEqual(civitai.asked.filter((p) => p.includes('by-hash')).length, 2);
+  await page.keyboard.press('Escape');
+  assert.deepEqual(errors, []);
+});
+
+// Stage 8b (John, 2026-12-11): Source On Civitai searches there with the same box; a card shows a safe picture when the version has
+// one ("SFW-bilder först och NSFW om det inte fanns"), and its button downloads it, through Motrix when it runs; then it is under On
+// this computer. A stand-in Civitai and a stand-in Motrix: never the real ones.
+test('On Civitai: the search, a safe picture first, a download through Motrix, and the file under On this computer', { skip }, async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-gallery-civitai-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const FakeMotrix = require('../../../tests/helpers/fake-motrix.js');
+  const bytes = crypto.randomBytes(64 * 1024), sha = crypto.createHash('sha256').update(bytes).digest('hex');
+  const o = { files: { 21: bytes }, byId: {}, models: {} };
+  const civitai = await FakeCivitai.start(o);
+  t.after(civitai.close);
+  const at = civitai.origin;
+  const image = (name, level) => ({ type: 'image', url: at + '/images/x/original=true/' + name + '.png', nsfwLevel: level });
+  const cat2 = {
+    id: 21, modelId: 9, name: 'v2', baseModel: 'Krea 2', trainedWords: ['cat ears'], downloadUrl: at + '/api/download/models/21',
+    files: [{ name: 'CatEars-KREA2.safetensors', type: 'Model', primary: true, sizeKB: 64, hashes: { SHA256: sha }, downloadUrl: at + '/api/download/models/21' }],
+    images: [image('mature', 8), image('safe', 1)],
+  };
+  const cat1 = { ...cat2, id: 20, name: 'v1', baseModel: 'Illustrious', files: [{ ...cat2.files[0], name: 'CatEars-IL.safetensors' }], images: [image('only-mature', 16)] };
+  const pickle = { id: 30, name: 'v1', baseModel: 'Krea 2', files: [{ name: 'old.ckpt', type: 'Model', sizeKB: 1, hashes: {} }], images: [] };
+  o.byId[21] = cat2;
+  o.models[9] = { id: 9, name: 'Cat Ears', description: '<p>Ears.</p>', modelVersions: [cat2, cat1] };
+  o.search = () => ({
+    items: [
+      { id: 9, name: 'Cat Ears', type: 'LORA', creator: { username: 'neko' }, stats: { downloadCount: 1234 }, modelVersions: [cat2, cat1] },
+      { id: 10, name: 'Pickle', type: 'LORA', modelVersions: [pickle] },
+    ],
+    metadata: {},
+  });
+  const motrix = await FakeMotrix.start();
+  t.after(motrix.close);
+  const { page, errors, loras } = await open(t, root, civitai.base, motrix.address);
+  await page.click('#gen-gallery');
+  await page.waitForFunction(() => document.getElementById('gen-pics').open);
+  await tab(page, 'loras');
+  await page.selectOption('#gen-pics-source', 'civitai');
+  await page.waitForFunction(() => document.querySelectorAll('.gen-pic-cell').length === 2);
+  assert.equal(await page.isDisabled('#gen-pics-tab-workflows'), true);
+  // Every model, mature ones too, of the LoRA types, narrowed to the workflow's family by Civitai's own name for it.
+  const asked = civitai.searches[civitai.searches.length - 1];
+  assert.deepEqual([asked.getAll('types'), asked.get('nsfw'), asked.getAll('baseModels'), asked.get('sort')], [['LORA', 'LoCon', 'DoRA'], 'true', ['Krea 2'], 'Most Downloaded']);
+  // The card shows the safe picture of the version for Krea 2, never the mature one beside it.
+  await page.waitForFunction(() => (document.querySelector('.gen-pic[data-name="Cat Ears"] img') || {}).src);
+  assert.ok(civitai.asked.includes('/images/x/width=450/safe.png'));
+  assert.ok(!civitai.asked.some((p) => p.includes('mature')));
+  // A version with only a mature picture shows that one.
+  await page.selectOption('#gen-pics-version', '20');
+  await page.waitForFunction(() => /only-mature/.test(document.querySelector('.gen-pic[data-name="Cat Ears"]').dataset.picture));
+  await page.selectOption('#gen-pics-version', '21');
+  assert.match(await page.textContent('#gen-pics-more'), /By neko\. 1,234 downloads\. Trigger words: cat ears/);
+  // Pickle's file is no .safetensors: it cannot be downloaded.
+  assert.equal(await page.isDisabled('.gen-pic-cell:has(.gen-pic[data-name="Pickle"]) .gen-pic-get'), true);
+  // The search box searches Civitai after a pause in typing.
+  const before = civitai.searches.length;
+  await page.focus('#gen-pics-search');
+  await page.keyboard.type('cat', { delay: 80 });
+  while (civitai.searches.length === before) await new Promise((r) => setTimeout(r, 50));
+  // An absence: a second search would come one pause (600 ms) after a letter, and the last letter is behind us; 1.5 s is room.
+  await new Promise((r) => setTimeout(r, 1500));
+  assert.equal(civitai.searches.length, before + 1, 'one search for the word, not one a letter');
+  assert.equal(civitai.searches[before].get('query'), 'cat');
+  // The card's button downloads it through Motrix, and it comes into ComfyUI's LoRA folder with its info.
+  await page.click('.gen-pic-cell:has(.gen-pic[data-name="Cat Ears"]) .gen-pic-get');
+  await page.waitForFunction(() => /^Downloaded Cat Ears v2 to /.test(document.getElementById('gen-pics-status').textContent), null, { timeout: 15000 });
+  assert.equal(await status(page), 'Downloaded Cat Ears v2 to ' + loras + ': it is under On this computer now');
+  assert.ok(fs.readFileSync(path.join(loras, 'CatEars-KREA2.safetensors')).equals(bytes));
+  assert.equal(JSON.parse(fs.readFileSync(path.join(loras, 'CatEars-KREA2.json'), 'utf8'))['activation text'], 'cat ears');
+  assert.ok(motrix.calls.some((c) => c.method === 'aria2.addUri'));
+  await page.waitForFunction(() => document.querySelector('.gen-pic-cell:has(.gen-pic[data-name="Cat Ears"]) .gen-pic-get').textContent === 'On this computer');
+  // On this computer has it now, with its preview.
+  await page.selectOption('#gen-pics-source', 'local');
+  await page.selectOption('#gen-pics-family', 'all');
+  await page.fill('#gen-pics-search', '');
+  await page.waitForFunction(() => !!document.querySelector('.gen-pic[data-name="CatEars-KREA2.safetensors"] img'));
+  await page.click('.gen-pic[data-name="CatEars-KREA2.safetensors"]');
+  await page.waitForFunction(() => /^Added CatEars-KREA2 as a row/.test(document.getElementById('gen-pics-status').textContent));
   await page.keyboard.press('Escape');
   assert.deepEqual(errors, []);
 });

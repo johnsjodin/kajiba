@@ -80,3 +80,42 @@ test('the button under a LoRA\'s trigger words adds it with the words chosen, or
   // The status line: nothing of words for a LoRA without any (L4).
   assert.deepEqual([G.wordsSaid(0, 0), G.wordsSaid(0, 3), G.wordsSaid(1, 3), G.wordsSaid(2, 3)], ['', ', with all its words', ', with 1 of its words', ', with 2 of its words']);
 });
+
+// --- On Civitai (stage 8b) ---
+
+const hit = { id: 5, name: 'Cat', versions: [{ id: 3, families: ['krea2'] }, { id: 2, families: ['illustrious'] }, { id: 1, families: null }] };
+
+test('a Civitai card shows the version chosen, else the newest for the family, else the newest', () => {
+  assert.equal(G.versionFor(hit, 'illustrious', null).id, 2);
+  assert.equal(G.versionFor(hit, 'illustrious', 3).id, 3);
+  assert.equal(G.versionFor(hit, G.ALL, null).id, 3);
+  // None for the family but one whose family is not known: that one, as on this computer it would be shown.
+  assert.equal(G.versionFor(hit, 'pony', null).id, 1);
+  assert.equal(G.versionFor({ versions: [] }, 'pony', null), null);
+  assert.equal(G.civitaiPage(hit, hit.versions[1]), 'https://civitai.com/models/5?modelVersionId=2');
+});
+
+test('a file is on this computer when one of ComfyUI\'s names ends in it, in any folder and case', () => {
+  const entries = [{ name: 'sub\\Cat Ears.safetensors' }, { name: 'other/dog.safetensors' }];
+  assert.equal(G.onDisk('cat ears.safetensors', entries), true);
+  assert.equal(G.onDisk('dog.safetensors', entries), true);
+  assert.equal(G.onDisk('ears.safetensors', entries), false);
+  assert.equal(G.onDisk('', entries), false);
+});
+
+test('sizes, and what a download\'s steps say', () => {
+  assert.deepEqual([G.sizeText(900), G.sizeText(144e6), G.sizeText(6.5e9)], ['1 KB', '144 MB', '6.5 GB']);
+  assert.equal(G.downloadSaid({ state: 'downloading', name: 'Cat', via: 'motrix', got: 45, total: 100 }), 'Downloading Cat in Motrix: 45% of 1 KB');
+  assert.equal(G.downloadSaid({ state: 'downloading', name: 'Cat', via: 'kajiba', got: 0, total: 0 }), 'Downloading Cat');
+  assert.equal(G.downloadSaid({ state: 'done', name: 'Cat', folder: 'C:\\L' }), 'Downloaded Cat to C:\\L: it is under On this computer now');
+  assert.equal(G.downloadSaid({ state: 'done', there: true, message: 'cat.safetensors is on this computer already' }), 'cat.safetensors is on this computer already');
+  assert.equal(G.downloadSaid({ state: 'failed', name: 'Cat', message: 'Civitai wants an API key for this download', key: true }),
+    'Could not download Cat: Civitai wants an API key for this download. Kajiba uses the API key from LoRA Info\'s settings in Forge');
+  assert.equal(G.downloadSaid({ state: 'stopped', name: 'Cat' }), 'Stopped downloading Cat');
+});
+
+test('a card\'s download button: on this computer, stop while it runs, else download', () => {
+  assert.deepEqual([G.getButton('Cat', true, null).label, G.getButton('Cat', true, null).disabled], ['On this computer', true]);
+  for (const state of ['queued', 'downloading', 'paused']) assert.equal(G.getButton('Cat', false, { state }).stop, true, state);
+  for (const step of [null, { state: 'failed' }, { state: 'stopped' }]) assert.equal(G.getButton('Cat', false, step).label, 'Download');
+});

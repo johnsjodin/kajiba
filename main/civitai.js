@@ -87,10 +87,11 @@ function htmlToText(input) {
   return text.trim();
 }
 
-// The first PG picture, else the first of any level; videos are left out.
+// The first PG picture, else the first of any level; videos are left out. Civitai writes the level as a number in a model's
+// versions (1) and as a word in its image list ('None'; read 2026-12-11 in its API reference).
 function pickPreview(images) {
   const stills = (Array.isArray(images) ? images : []).filter((i) => i && typeof i === 'object' && i.type === 'image' && typeof i.url === 'string' && i.url);
-  return stills.find((i) => i.nsfwLevel === PG) || stills[0] || null;
+  return stills.find((i) => i.nsfwLevel === PG || i.nsfwLevel === 'None') || stills[0] || null;
 }
 
 // Civitai's image server takes the size as a part of the path: original=true or width=N.
