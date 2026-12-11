@@ -131,6 +131,15 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   PNG Info och huvudprocessen (`Runner.rowOf`); en bilds text kan bära hur många som helst (säkerhetsgranskningen 2026-12-11: 50 000
   ord frös sidan vid varje start). Detaljen följer kortet pekaren vilar på (`REST_MS`), inte ett den passerar på väg till orden;
   `page.hover` hoppar utan väg, så provet går vägen med `mouse.move(..., { steps })`.
+  **Create får plats i sin panel** (UX-granskningen 2026-12-11-5, L10; John, 2026-12-11: "prompt-rutan kan dras ut av användaren om
+  den behöver mer plats och då är eventuellt rullande nåt man får ta"): `fitPrompt` krymper prompt-rutan (ned till `FIT_LEAST`, 80 px)
+  när något ovanför LoRA-listan växer, och ger tillbaka höjden användaren gav den när platsen finns igen. Observatören läser bara
+  höjder: rullningslisten när en dragen ruta får panelen att rulla gör allt smalare, och det krympte rutan direkt. Prompthandtaget går
+  till panelens höjd (då rullar `#gen-panel`), End till det som får plats; Negative stannar där.
+  **Bildvisaren** (John, 2026-12-11: "Som i Forge", "Fit to screen"): ett klick på Creates sparade bild (`onStage`, inte en
+  förhandsbild) öppnar `viewer.html` med `window.open`, det enda fönster en sida får öppna (`isViewer` i `main/paths.js`). Den läser
+  bilderna ur sin opener (`BloomGenerate.pictures()`) vid varje tangent, har egna tangenter (`VIEWER_KEYS` i `src/keys.js`, regler i
+  `src/viewer-form.js`), och huvudprocessen stänger den när Bloom-sidan går. Ett andra klick visar bilden i den öppna.
   **Refine and inpaint** (Edits första grupp, etapp 2): `src/refine-form.js` (rena regler: storlekarna, maskens del, Start from,
   jobbet ur Generates) och `src/refine.js` (gränssnittet). Den tar Creates workflow, modell, LoRAs och sampling
   (`window.BloomGenerate`), eller en egen modell i rutan Model (John, 2026-12-10), som körs med sin workflows inställningar som Create

@@ -111,7 +111,8 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   till sidan (`kajiba.window.onCloseRequest`, `close`). Allt annat som lämnar en sida (ett tests
   `page.goto`) möter `beforeunload` och huvudprocessens tysta reservruta, Leave eller Cancel.
   `before-quit` (också testernas `app.close()`) lämnar utan att fråga. `tests/leave.e2e.test.js`.
-- **Länkar ut** öppnas i standardwebbläsaren; hjälpsidorna öppnas i ett eget fönster.
+- **Länkar ut** öppnas i standardwebbläsaren; hjälpsidorna öppnas i ett eget fönster. Det enda fönster en sida själv får öppna
+  (`window.open`) är Blooms bildvisare (`isViewer`); den hör till sidan som öppnade den och stängs när den sidan går.
 - F12 öppnar utvecklarverktygen, bara när appen inte är paketerad.
 - **Sifferrutorna är textrutor** (`type="text" inputmode="decimal"`, `shared/number-box.js`): en
   `type="number"` skriver decimaler med Windows eget tecken ("0,5" på Johns svenska Windows), vad

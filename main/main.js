@@ -5,7 +5,7 @@
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { app, BrowserWindow, Menu, dialog, ipcMain, net, protocol, screen, session, shell } = require('electron');
-const { START, fileFor, isAppAddress, helpOf, helpAddress } = require('./paths.js');
+const { START, fileFor, isAppAddress, helpOf, helpAddress, isViewer } = require('./paths.js');
 const { ROOM, zoomFor, helpBounds } = require('./fit.js');
 const Ipc = require('./ipc.js');
 
@@ -82,6 +82,32 @@ function openHelp(help, opener) {
   win.loadURL(helpAddress(help));
 }
 
+// Bloom's picture viewer (paths.js VIEWER): a window as large as the screen of the window it was opened from, maximized, dark while
+// it loads. It reads the pictures from the page that opened it (window.opener), so it is that page's: it closes when the page
+// goes (another page, the window closed). A test app's is out of sight and never takes the focus.
+function viewerOptions(opener) {
+  const from = BrowserWindow.fromWebContents(opener);
+  const { workArea } = from ? screen.getDisplayMatching(from.getBounds()) : screen.getPrimaryDisplay();
+  return {
+    ...workArea, backgroundColor: '#000000', icon: ICON, autoHideMenuBar: true, title: 'Bloom',
+    webPreferences: { ...webPreferences, backgroundThrottling: !QUIET },
+    ...(QUIET ? { ...OUT_OF_SIGHT, show: false, focusable: false, skipTaskbar: true } : { show: false }),
+  };
+}
+
+function keepViewer(child, opener) {
+  if (QUIET) child.once('ready-to-show', () => child.showInactive());
+  else child.once('ready-to-show', () => { child.maximize(); child.show(); });
+  const close = () => { if (!child.isDestroyed()) child.close(); };
+  const left = (details) => { if (details.isMainFrame && !details.isSameDocument) close(); };
+  opener.on('did-start-navigation', left);
+  opener.once('destroyed', close);
+  child.once('closed', () => {
+    if (!opener.isDestroyed()) opener.off('did-start-navigation', left);
+    opener.off('destroyed', close);
+  });
+}
+
 function guard(contents) {
   // A test app is never heard on John's computer either, whatever a test plays.
   if (QUIET) contents.setAudioMuted(true);
@@ -103,13 +129,16 @@ function guard(contents) {
     if (to) openHelp(to, contents);
     else if (outside(url)) shell.openExternal(url);
   });
-  // The help pages open in a window of their own, like the new tab they had in the browser; nothing else does.
+  // The help pages open in a window of their own, like the new tab they had in the browser, and Bloom's picture viewer from an app
+  // page; nothing else does.
   contents.setWindowOpenHandler(({ url }) => {
+    if (isViewer(url) && isAppAddress(contents.getURL())) return { action: 'allow', overrideBrowserWindowOptions: viewerOptions(contents) };
     const help = helpOf(url);
     if (help) openHelp(help, contents);
     else if (outside(url)) shell.openExternal(url);
     return { action: 'deny' };
   });
+  contents.on('did-create-window', (child) => keepViewer(child, contents));
   // A page asks with its own box before a link or the window's close takes its unsaved work away
   // (shared/leave.js). A new page has not asked yet.
   contents.on('did-start-navigation', (details) => {

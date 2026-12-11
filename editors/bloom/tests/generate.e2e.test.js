@@ -1161,6 +1161,80 @@ test('Create fits its panel: the prompt box gives way to a long note and gets it
   assert.deepEqual(errors, []);
 });
 
+// John, 2026-12-11: "Kan vi göra så att den genererade bilden i Create öppnas i ... ett nytt bildvisarfönster när man klickar på
+// den? Som i Forge" and "Fit to screen snarare".
+test('A click on Create\'s picture opens it fit to the screen in a viewer window; the arrows go through the row, Escape closes', { skip }, async (t) => {
+  const { app, page, errors } = await open(t);
+  await page.fill('#gen-prompt', 'a fox at dusk');
+  await page.fill('#gen-seed', '40');
+  await page.fill('#gen-count', '3');
+  await page.click('#gen-run');
+  await page.waitForFunction(() => document.getElementById('gen-run').textContent === 'Generate' && document.querySelectorAll('.gen-thumb').length === 3, null, { timeout: 15000 });
+  assert.equal(await page.$eval('#gen-view', (v) => getComputedStyle(v).cursor), 'zoom-in');
+
+  let opened = app.waitForEvent('window');
+  await page.click('#gen-view');
+  const viewer = await opened;
+  await viewer.waitForFunction(() => document.getElementById('viewer-picture').complete && document.getElementById('viewer-picture').naturalWidth > 0);
+  const look = () => viewer.evaluate(() => {
+    const img = document.getElementById('viewer-picture'), box = img.getBoundingClientRect();
+    // The picture as drawn: object-fit contain, so the larger share of its box it fills is the whole box.
+    const scale = Math.min(box.width / img.naturalWidth, box.height / img.naturalHeight);
+    return { title: document.title, src: img.src.slice(-40), natural: [img.naturalWidth, img.naturalHeight], fit: getComputedStyle(img).objectFit,
+      fills: [Math.round(box.width), Math.round(box.height)], room: [innerWidth, innerHeight], drawn: [Math.round(img.naturalWidth * scale), Math.round(img.naturalHeight * scale)] };
+  });
+  const first = await look();
+  assert.equal(first.title, '00002-42.png, seed 42, 3 of 3');
+  assert.equal(first.src, (await page.$eval('#gen-view', (v) => v.src)).slice(-40), 'the picture on the stage');
+  assert.equal(first.fit, 'contain');
+  assert.deepEqual(first.fills, first.room, 'its box is the window');
+  assert.ok(first.drawn[0] === first.room[0] || first.drawn[1] === first.room[1], 'fit to the window: ' + JSON.stringify(first));
+  // Out of sight in a test (main/main.js), and as large as the screen's work area.
+  const bounds = await app.evaluate(({ BrowserWindow, screen }, href) => {
+    const win = BrowserWindow.getAllWindows().find((one) => one.webContents.getURL() === href);
+    return { at: win.getBounds(), area: screen.getDisplayMatching(win.getBounds()).workArea, focusable: win.isFocusable() };
+  }, viewer.url());
+  assert.ok(bounds.at.x < -10000 && !bounds.focusable, JSON.stringify(bounds));
+
+  // The help's example: Left twice says 1 of 3.
+  await viewer.keyboard.press('ArrowLeft');
+  assert.equal((await look()).title, '00001-41.png, seed 41, 2 of 3');
+  await viewer.keyboard.press('ArrowLeft');
+  assert.equal((await look()).title, '00000-40.png, seed 40, 1 of 3');
+  await viewer.keyboard.press('ArrowUp');
+  assert.equal((await look()).title, '00000-40.png, seed 40, 1 of 3', 'stops at the first');
+  await viewer.keyboard.press('End');
+  assert.equal((await look()).title, '00002-42.png, seed 42, 3 of 3');
+  await viewer.keyboard.press('Home');
+  assert.equal((await look()).title, '00000-40.png, seed 40, 1 of 3');
+  await viewer.keyboard.press('ArrowRight');
+  assert.equal((await look()).title, '00001-41.png, seed 41, 2 of 3');
+  await viewer.keyboard.press('End');
+
+  // Another picture clicked in Bloom is shown in the viewer that is open, not in a second one.
+  await page.click('.gen-thumb:first-child');
+  await page.click('#gen-view');
+  await viewer.waitForFunction(() => document.title.startsWith('00000-40.png'));
+  assert.equal(app.windows().length, 2);
+
+  // The window goes in the middle of the key press, which Playwright then calls closed: the close event is the proof.
+  const gone = viewer.waitForEvent('close');
+  await viewer.keyboard.press('Escape').catch(() => {});
+  await gone;
+  assert.equal(app.windows().length, 1);
+
+  // The keyboard opens it too, and leaving Bloom closes it: it reads Bloom's pictures.
+  opened = app.waitForEvent('window');
+  await page.focus('#gen-view');
+  await page.keyboard.press('Enter');
+  const again = await opened;
+  const closed = again.waitForEvent('close');
+  await page.goto('kajiba://app/launcher/index.html');
+  await closed;
+  assert.equal(app.windows().length, 1);
+  assert.deepEqual(errors, []);
+});
+
 // John 2026-12-10: Krea 2's workflow lists Krea 2's models. The family comes from the .json beside each model, in ComfyUI's folder.
 test('the Model box lists the workflow\'s family\'s models, and keeps the one chosen of another family apart', { skip }, async (t) => {
   const models = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-models-'));

@@ -67,4 +67,9 @@ function helpOf(url) {
 // Where a help window shows the help page that helpOf names.
 const helpAddress = (help) => 'kajiba://' + HELP_HOST + '/' + help;
 
-module.exports = { HOST, HELP_HOST, START, fileFor, isAppAddress, helpOf, helpAddress };
+// Bloom's picture viewer (John, 2026-12-11: Create's picture "fit to screen" in a window of its own, as in Forge): the one page
+// a page may open as a window, with window.open, so that the viewer can read Create's pictures from its opener.
+const VIEWER = 'kajiba://' + HOST + '/editors/bloom/viewer.html';
+const isViewer = (url) => url === VIEWER;
+
+module.exports = { HOST, HELP_HOST, START, VIEWER, fileFor, isAppAddress, helpOf, helpAddress, isViewer };

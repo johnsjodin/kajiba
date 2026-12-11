@@ -1497,7 +1497,7 @@
   // Create's job is over: its run, and the Detailer's work on what it made.
   function finish(type) {
     job = null;
-    if (type === 'cancelled' && shown) showPicture(shown.picture);
+    if (type === 'cancelled' && shown) showPicture(shown.picture, shown);
     renderGo();
   }
 
@@ -1536,12 +1536,39 @@
 
   // The stage shows a picture once there is one, a result or one being made, also after a trip to Edit (L5: the tip came back
   // over the picture being made).
-  let staged = false;
-  function showPicture(url) {
+  // `result` is the saved picture the stage shows, or null for one being made (a preview, the Detailer's work): only a saved one
+  // opens in the viewer.
+  let staged = false, onStage = null;
+  function showPicture(url, result = null) {
     $('gen-view').src = url;
     staged = true;
+    onStage = result;
+    $('gen-view').classList.toggle('opens', !!result);
+    $('gen-view').tabIndex = result ? 0 : -1;
+    $('gen-view').title = result ? 'Click to see it fit to the screen, in a window of its own; Left and Right there go through the row' : '';
     renderStage();
   }
+
+  // The picture viewer (John, 2026-12-11: "öppnas i ... ett nytt bildvisarfönster när man klickar på den? Som i Forge", "Fit to
+  // screen"): viewer.html in a window of its own (main/main.js), which reads the pictures from here (`pictures` below). A second
+  // click shows the picture in the viewer that is open.
+  let viewer = null;
+  function openViewer() {
+    if (!onStage) return;
+    if (viewer && !viewer.closed && viewer.BloomViewer) {
+      viewer.BloomViewer.show(onStage);
+      viewer.focus();
+    } else {
+      viewer = window.open('viewer.html', 'bloom-viewer');
+    }
+  }
+  $('gen-view').addEventListener('click', openViewer);
+  $('gen-view').addEventListener('keydown', (ev) => {
+    if ((ev.key === 'Enter' || ev.key === ' ') && !ev.ctrlKey && !ev.altKey) {
+      ev.preventDefault();
+      openViewer();
+    }
+  });
 
   function renderStage() {
     const gen = document.body.dataset.mode === 'generate';
@@ -1558,7 +1585,7 @@
 
   function show(r) {
     shown = r;
-    showPicture(r.picture);
+    showPicture(r.picture, r);
     $('gen-file-name').textContent = Form.resultLine(r);
     $('gen-file-name').title = r.file;
     const parts = r.file.split(/[\\/]/);
@@ -1649,6 +1676,8 @@
       return Form.request({ ...form, values: { ...form.values, model } }, d, { hires: false });
     },
     blocked: () => Form.blocked({ workflow: !!current, missing: missing.length, engine: engine && engine.state }),
+    // For the picture viewer (src/viewer.js): the row of pictures as it is now, and the one the stage showed when it was clicked.
+    pictures: () => ({ list: results.slice(), shown: onStage }),
     // Why nothing can run with the workflow called `name` (Edit's own Model box), or null. Its files are not checked here: the run
     // stops on one ComfyUI has not got, and says which.
     blockedWith: (name) => Form.blocked({ workflow: workflows.some((w) => w.name === name), missing: 0, engine: engine && engine.state }),

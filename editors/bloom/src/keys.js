@@ -65,7 +65,16 @@
     return Keys.action(table, { key: 'Wheel', ctrlKey: !!ev.ctrlKey, metaKey: !!ev.metaKey, altKey: !!ev.altKey, shiftKey: !!ev.shiftKey });
   }
 
-  const api = { BLOOM_KEYS, wheel };
+  // The picture viewer's own, a window of its own (viewer.html, src/viewer.js); the help says them under Create's picture.
+  const VIEWER_KEYS = {
+    previous: { keys: ['Left', 'Up'], does: 'The picture made before' },
+    next: { keys: ['Right', 'Down'], does: 'The picture made after' },
+    first: { keys: ['Home'], does: 'The first picture in the row' },
+    last: { keys: ['End'], does: 'The last picture in the row' },
+    close: { keys: ['Escape'], does: 'Close the viewer' },
+  };
+
+  const api = { BLOOM_KEYS, VIEWER_KEYS, wheel };
   root.BLOOM_KEYS = BLOOM_KEYS;
   root.BloomKeys = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
