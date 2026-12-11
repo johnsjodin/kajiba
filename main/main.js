@@ -90,7 +90,8 @@ function viewerOptions(opener) {
   const { workArea } = from ? screen.getDisplayMatching(from.getBounds()) : screen.getPrimaryDisplay();
   return {
     ...workArea, backgroundColor: '#000000', icon: ICON, autoHideMenuBar: true, title: 'Bloom',
-    webPreferences: { ...webPreferences, backgroundThrottling: !QUIET },
+    // No bridge to the main process: it needs none (security review 2026-12-11-view, 2).
+    webPreferences: { ...HELP_PREFERENCES, backgroundThrottling: !QUIET },
     ...(QUIET ? { ...OUT_OF_SIGHT, show: false, focusable: false, skipTaskbar: true } : { show: false }),
   };
 }
@@ -98,12 +99,12 @@ function viewerOptions(opener) {
 function keepViewer(child, opener) {
   if (QUIET) child.once('ready-to-show', () => child.showInactive());
   else child.once('ready-to-show', () => { child.maximize(); child.show(); });
+  // When the page has gone, not when it starts to go: Bloom's leave box may keep it (code review 2026-12-11-view, 3).
   const close = () => { if (!child.isDestroyed()) child.close(); };
-  const left = (details) => { if (details.isMainFrame && !details.isSameDocument) close(); };
-  opener.on('did-start-navigation', left);
+  opener.on('did-navigate', close);
   opener.once('destroyed', close);
   child.once('closed', () => {
-    if (!opener.isDestroyed()) opener.off('did-start-navigation', left);
+    if (!opener.isDestroyed()) opener.off('did-navigate', close);
     opener.off('destroyed', close);
   });
 }

@@ -139,7 +139,9 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   **Bildvisaren** (John, 2026-12-11: "Som i Forge", "Fit to screen"): ett klick på Creates sparade bild (`onStage`, inte en
   förhandsbild) öppnar `viewer.html` med `window.open`, det enda fönster en sida får öppna (`isViewer` i `main/paths.js`). Den läser
   bilderna ur sin opener (`BloomGenerate.pictures()`) vid varje tangent, har egna tangenter (`VIEWER_KEYS` i `src/keys.js`, regler i
-  `src/viewer-form.js`), och huvudprocessen stänger den när Bloom-sidan går. Ett andra klick visar bilden i den öppna.
+  `src/viewer-form.js`), och huvudprocessen stänger den när Bloom-sidan gått (`did-navigate`, inte när den börjar gå: lämnarutan kan
+  behålla den). Den har ingen brygga till huvudprocessen (hjälpfönstrens inställningar). Ett andra klick visar bilden i den öppna.
+  Bilden på scenen är en knapp med namn när den är sparad, och fokusringen ligger innanför (`#view-wrap` klipper det utanför).
   **Refine and inpaint** (Edits första grupp, etapp 2): `src/refine-form.js` (rena regler: storlekarna, maskens del, Start from,
   jobbet ur Generates) och `src/refine.js` (gränssnittet). Den tar Creates workflow, modell, LoRAs och sampling
   (`window.BloomGenerate`), eller en egen modell i rutan Model (John, 2026-12-10), som körs med sin workflows inställningar som Create

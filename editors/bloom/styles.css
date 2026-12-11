@@ -492,7 +492,8 @@ body[data-mode="generate"] [aria-invalid="true"] { border-bottom-color: #ff8f8f;
 .gen-split:focus-visible { outline-offset: -2px; } /* L6: a tab stop, its ring inside the 9 px it has */
 
 .gen-loras-head { flex: none; }
-.gen-loras-head .row button { width: auto; padding: 0 8px; }
+/* 6 px, not 8: the row fits beside the panel's scroll bar too (UX review 2026-12-11-7, M1: Add LoRA went 6 px under it). */
+.gen-loras-head .row button { width: auto; padding: 0 6px; }
 #gen-loras { list-style: none; margin: 0; padding: 0 10px 4px; flex: 1; min-height: 62px; overflow-y: auto; }
 #gen-loras li { padding-bottom: 4px; }
 .gen-lora-top { display: flex; align-items: center; gap: 6px; height: 28px; }
@@ -578,6 +579,8 @@ input[type="range"].fill:disabled { opacity: .45; cursor: default; }
 .gen-go input[inputmode="decimal"] { width: 58px; font-size: 14px; } /* the boxes as Generate beside them, not the label's 13 px */
 #gen-view { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 #gen-view.opens { cursor: zoom-in; } /* a saved picture opens in the viewer (src/generate.js openViewer) */
+/* The ring inside: the picture fills #view-wrap, which clips what is outside it (UX review 2026-12-11-7, M2). */
+#gen-view:focus-visible { outline-offset: -3px; }
 #gen-hint { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; color: var(--muted); }
 /* The progress over the picture's foot (John, 2026-12-09: "Jag saknar en mätare åtminstone. Kanske en timer också"). */
 /* Refine and inpaint, the first group in Edit (mockup varv 4): two boxes a row, the prompt across, Refine large as Generate. */

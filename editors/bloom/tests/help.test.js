@@ -7,7 +7,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const Keys = require('../../../shared/keys.js');
-const { BLOOM_KEYS } = require('../src/keys.js');
+const { BLOOM_KEYS, VIEWER_KEYS } = require('../src/keys.js');
 
 const read = (name) => fs.readFileSync(path.join(__dirname, '..', name), 'utf8').replace(/\r\n/g, '\n');
 const page = read('index.html');
@@ -210,8 +210,17 @@ test('every key in Bloom\'s table is in the help\'s keyboard section, and none i
   assert.deepStrictEqual(BLOOM_KEYS.redo.keys, ['Ctrl+Y', 'Ctrl+Shift+Z']);
 });
 
+// The picture viewer's own keys (src/keys.js VIEWER_KEYS; code review 2026-12-11-view, 5): a key changed in the table and not in
+// the help goes red.
+test('every key of the picture viewer is in the help\'s keyboard section, and the viewer\'s paragraph names them', () => {
+  const missing = Keys.all(VIEWER_KEYS).filter(({ key }) => !keysSection.includes(asHelp(key)));
+  assert.deepStrictEqual(missing, []);
+  const paragraph = help.slice(help.indexOf('<b>The picture in a window of its own.</b>'));
+  assert.deepStrictEqual(Keys.all(VIEWER_KEYS).filter(({ key }) => !paragraph.slice(0, paragraph.indexOf('</p>')).includes(asHelp(key))), []);
+});
+
 test('every key the help\'s keyboard section names is a key of the table', () => {
-  const known = new Set(Keys.all(BLOOM_KEYS).map(({ key }) => key));
+  const known = new Set([...Keys.all(BLOOM_KEYS), ...Keys.all(VIEWER_KEYS)].map(({ key }) => key));
   const named = [...keysSection.matchAll(/<kbd>[^<]+<\/kbd>(?:\+<kbd>[^<]+<\/kbd>)*(?:\+(?:click|wheel)\b)?/g)]
     .map((m) => m[0].replace(/<\/?kbd>/g, '').replace(/\+click$/, '+Click').replace(/\+wheel$/, '+Wheel'));
   assert.ok(named.length >= 30, 'keys found: ' + named.length);

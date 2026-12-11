@@ -332,7 +332,34 @@
     });
   }
 
-  const api = { HIRES, HIRES_FAMILY, hiresDefaults, hiresSize, hiresFits, loadRows, foreignLine, loraShown, modelGroups, stylesRenamed, styleGroups, NUMBERS, RATIOS, number, sizeFor, sideOf, ratioOf, negativeUsed, stem, modelLine, fileName, blocked, hint, fileRows, IN_CHECKPOINT, gone, request, progress, clock, heardStep, timeLeft, timeLine, resultLine, groups };
+  // Create fits its panel (src/generate.js fitBoxes; John, 2026-12-11): the heights of the boxes that give way when something
+  // above the LoRA list needs room. `boxes` are { now, want, least } in the order they give way (the prompt, then the negative);
+  // `over` is how far the panel's content goes past its bottom, in fractions of a pixel, or, when it does not, minus the room the
+  // LoRA list has past its one row. Past the bottom, each gives way in turn down to its least (one already lower stays); with
+  // room, each gets back toward what it wants, the last to give way first. Whole pixels, rounded down, so that nothing is left over;
+  // one that gets back all it wants is that height exactly (rounded down it lost a pixel each time).
+  function fitHeights(boxes, over) {
+    const out = boxes.map((b) => Math.floor(b.now));
+    if (over > 0) {
+      let left = over;
+      for (const [i, b] of boxes.entries()) {
+        const take = Math.min(left, b.now - Math.min(b.least, b.now));
+        out[i] = Math.floor(b.now - take);
+        left -= take;
+      }
+    } else {
+      let room = -over;
+      for (let i = boxes.length - 1; i >= 0; i--) {
+        const b = boxes[i], need = b.want - b.now;
+        if (need <= 0) continue;
+        out[i] = need <= room ? b.want : Math.floor(b.now + room);
+        room = Math.max(0, room - need);
+      }
+    }
+    return out;
+  }
+
+  const api = { fitHeights, HIRES, HIRES_FAMILY, hiresDefaults, hiresSize, hiresFits, loadRows, foreignLine, loraShown, modelGroups, stylesRenamed, styleGroups, NUMBERS, RATIOS, number, sizeFor, sideOf, ratioOf, negativeUsed, stem, modelLine, fileName, blocked, hint, fileRows, IN_CHECKPOINT, gone, request, progress, clock, heardStep, timeLeft, timeLine, resultLine, groups };
   root.BloomGenForm = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
