@@ -158,8 +158,10 @@
     // Which workflow it takes is said in the hover text of the group's heading and of the button (not a line of its own: the group
     // and another fit without scrolling).
     const own = chosen(), w = workflowOf(own);
-    const uses = own ? 'Model ' + Form.stem(own.model) + ', with the LoRAs, negative and sampling of ' + own.workflow + ' as Create last had them'
-      : w ? 'Model, LoRAs, negative and sampling as in Create: ' + w.name : 'No workflow is chosen in Create';
+    const refs = w && window.BloomReferences ? window.BloomReferences.sentWith(w.name).length : 0;
+    const uses = (own ? 'Model ' + Form.stem(own.model) + ', with the LoRAs, negative and sampling of ' + own.workflow + ' as Create last had them'
+      : w ? 'Model, LoRAs, negative and sampling as in Create: ' + w.name : 'No workflow is chosen in Create')
+      + (refs ? '; with Create\'s References, image 1' + (refs > 1 ? ' to image ' + refs : '') + ', which the prompt and the spots\' lines can name' : '');
     $('grp-refine').querySelector('summary').title = SUMMARY + '. ' + uses;
     if (!job && at && !why) run.title += '. ' + uses;
     renderResults();
@@ -167,6 +169,7 @@
   Ed.onChange(render);
   Gen.onChange(render);
   if (Spots) Spots.onChange(render);
+  if (window.BloomReferences) window.BloomReferences.onChange(render);
   for (const id of ['ref-from', 'ref-area', 'ref-soft-on']) $(id).addEventListener('change', render);
 
   // The box an error is about: marked until it is typed in, with the focus.
@@ -213,6 +216,9 @@
     const own = chosen();
     const gen = generateRequest();
     if (gen.error) return say((own ? 'Create\'s settings for ' + own.workflow : 'Create\'s settings') + ': ' + gen.error, true);
+    // Create's References, image 1 and on, when the workflow takes them (etapp 5b): the prompt, or a spot's line, names them.
+    const refs = window.BloomReferences ? window.BloomReferences.sentWith(gen.request.workflow) : [];
+    if (refs.length) gen.request.references = refs;
     if (at.kind === 'spots') return runSpots(gen.request);
     const doc = ed.state.doc, W = doc.width, H = doc.height;
     const picture = Ed.picture($('ref-from').value);

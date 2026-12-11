@@ -1373,7 +1373,7 @@ test('References: pasted, dropped and From Edit go with a klein workflow as imag
   await page.reload();
   await page.waitForFunction(() => [...document.getElementById('gen-workflow').options].some((o) => o.value === 'Klein stand-in: edit'));
   await page.selectOption('#gen-workflow', 'Klein stand-in: edit');
-  await page.waitForFunction(() => window.BloomGenerate.lists() && window.BloomGenerate.lists().references === 4);
+  await page.waitForFunction(() => window.BloomGenerate.workflow().references === 4 && !document.getElementById('gen-refs').hidden);
   assert.equal(await page.isVisible('#gen-refs'), true, 'the row shows for a workflow that takes references');
   const state = () => page.evaluate(() => ({
     captions: [...document.querySelectorAll('#gen-refs-list figcaption')].map((c) => c.textContent),
@@ -1423,6 +1423,19 @@ test('References: pasted, dropped and From Edit go with a klein workflow as imag
   let graph = JSON.parse(asked.split('\n').filter((l) => l.startsWith('GRAPH ')).pop().slice(6).split(' EXTRA ')[0]);
   assert.deepEqual(Object.values(graph).find((n) => n.class_type === 'KSampler').inputs.positive, ['kajiba_ref3_positive', 0]);
 
+  // Edit's Refine with Create's klein workflow takes them too, and its heading's hover text says so (etapp 5b).
+  await page.click('#mode-edit');
+  await page.evaluate(() => { document.getElementById('grp-refine').open = true; });
+  await page.waitForFunction(() => /with Create's References, image 1 to image 3/.test(document.querySelector('#grp-refine summary').title));
+  await page.fill('#ref-prompt', 'the jacket from image 2');
+  await page.click('#ref-run');
+  await page.waitForFunction(() => document.getElementById('ref-run').textContent === 'Refine' && document.querySelectorAll('#ref-results .ref-thumb').length === 1, null, { timeout: 20000 });
+  asked = fs.readFileSync(log, 'utf8');
+  graph = JSON.parse(asked.split('\n').filter((l) => l.startsWith('GRAPH ')).pop().slice(6).split(' EXTRA ')[0]);
+  assert.match(graph.kajiba_image.inputs.image, /_image\.png \[temp\]$/, 'Edit\'s picture');
+  assert.deepEqual(Object.values(graph).find((n) => n.class_type === 'KSampler').inputs.positive, ['kajiba_ref3_positive', 0]);
+  await page.click('#mode-gen');
+
   // Take out image 2: the one after it moves up, and the focus goes to it.
   await page.click('#gen-refs-list .gen-ref-item:nth-of-type(2) .gen-ref-out');
   assert.deepEqual((await state()).captions, ['1', '2']);
@@ -1440,7 +1453,7 @@ test('References: pasted, dropped and From Edit go with a klein workflow as imag
 
   // Krea 2 takes none: they stay in sight, dimmed and not sent, and the heading says so.
   await page.selectOption('#gen-workflow', 'Krea 2 Turbo: text to image');
-  await page.waitForFunction(() => window.BloomGenerate.lists() && window.BloomGenerate.lists().references === 0 && document.getElementById('gen-refs-what').textContent !== '3');
+  await page.waitForFunction(() => window.BloomGenerate.workflow().references === 0 && document.getElementById('gen-refs-what').textContent !== '3');
   assert.deepEqual(await state(), { captions: ['1', '2', '3'], off: [true, true, true], note: 'Krea 2 Turbo: text to image takes no images. Pick a klein workflow to use them.', what: '3, not sent', add: true, edit: true });
   assert.equal(await page.isVisible('#gen-refs'), true);
   await page.click('#gen-run');

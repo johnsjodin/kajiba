@@ -1,6 +1,6 @@
 // The rules of References (docs/bloom-generate.md, etapp 5a): pictures an edit model takes in with the prompt, "image 1" and on.
 // Pure, tested in node (tests/ref-form.test.js); the group is src/references.js. How many a workflow takes the main process says
-// (main/derive.js takesReferences, in the workflow's lists): 0 for a workflow that takes none.
+// (main/derive.js takesReferences, `references` in the workflow's description): 0 for a workflow that takes none.
 (function (root) {
   'use strict';
 

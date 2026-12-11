@@ -69,7 +69,7 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   (`HIRES_FAMILY`); infotexten har Forges Hires-nycklar, och PNG Info läser tillbaka dem.
   **References** (etapp 5a): bilder en redigerande modell tar med prompten, "image 1" och framåt. `src/ref-form.js` (rena regler)
   och `src/references.js` (raden under Negative; mockupens grupp i vänsterpanelen fick inte plats, Create med alla grupper öppna hade
-  7 px kvar). Huvudprocessen säger hur många en workflow tar (`lists.references`, `Derive.takesReferences`: familjen klein, 4) och
+  7 px kvar). Huvudprocessen säger hur många en workflow tar (`references` i workflowens beskrivning, `Workflow.describe`, ur `Derive.takesReferences`: familjen klein, 4) och
   lägger Comfys kedja ur klein-mallarna i grafen (`Derive.references`, före Hires fix). Generate skickar dem (`request.references`),
   Detailerns delar görs utan. Bilderna hålls i sidan, högst 2 MP, tills de tas ut. `tests/generate.e2e.test.js` med en klein-attrapp
   (Kreas graf, familjen klein) i användarens workflows.

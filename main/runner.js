@@ -430,9 +430,7 @@ function create(options) {
     const background = Workflow.optionsOf(info, 'LoadBackgroundRemovalModel', 'bg_removal_name');
     // The Detailer's finders (main/derive.js detect): the SAM 3 checkpoints, when ComfyUI has SAM3_Detect.
     const detect = info.SAM3_Detect ? (Workflow.optionsOf(info, 'CheckpointLoaderSimple', 'ckpt_name') || []).filter(Derive.isDetector) : [];
-    // How many references the workflow takes (main/derive.js references), 0 for none.
-    const references = Derive.takesReferences(workflow);
-    return { ...got, modelFamilies, hires, background, detect, references, missingNodes: missingNodes(info, workflow) };
+    return { ...got, modelFamilies, hires, background, detect, missingNodes: missingNodes(info, workflow) };
   }
 
   return { run, cancel, cancelAll, keep, forget, close, loras, loraPicture, info: objectInfo, lists, saved };

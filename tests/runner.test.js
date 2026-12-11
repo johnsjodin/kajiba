@@ -524,8 +524,9 @@ test('references go up to ComfyUI\'s temp folder and onto the conditioning, with
   assert.throws(() => runner.run({ workflow: KLEIN.name, references: 'a', values: { prompt: 'x' } }), /must be a list/);
   assert.throws(() => runner.run({ workflow: KLEIN.name, references: ['data:image/jpeg;base64,AA'], values: { prompt: 'x' } }), /Reference 1 must be a PNG/);
   assert.equal(asked(), before, 'nothing is sent');
-  assert.equal((await runner.lists(KLEIN.name)).references, 4);
-  assert.equal((await runner.lists(KREA.name)).references, 0);
+  // The page knows it from the workflow's description.
+  assert.equal(Workflow.describe(KLEIN).references, 4);
+  assert.equal(Workflow.describe(KREA).references, 0);
 });
 
 test('a picture that is not a PNG, a mask that is missing, or a kind Bloom does not know is refused before anything is sent', async (t) => {

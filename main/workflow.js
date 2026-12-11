@@ -223,6 +223,8 @@ function describe(workflow) {
     name: workflow.name, family: workflow.family, label: Families.label(workflow.family), kind: workflow.kind, values, loras: !!workflow.loras, builtin: builtinOf(workflow),
     // Why Edit's Refine and Inpaint cannot be made from it (main/derive.js), or null: they can.
     refine: workflow.kind === 'generate' ? Derive.why(workflow) : 'Refine is made from a workflow that generates; ' + workflow.name + ' is ' + workflow.kind,
+    // How many references (image 1 and on) it takes, with Create and with Refine (main/derive.js references); 0 for none.
+    references: workflow.kind === 'generate' ? Derive.takesReferences(workflow) : 0,
   };
 }
 

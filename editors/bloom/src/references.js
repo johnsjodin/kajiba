@@ -1,8 +1,8 @@
 // Create's References (Kajiba's docs/bloom-generate.md, etapp 5a; the mockup's varv 3, as a row under Negative): pictures an edit
 // model takes in with the prompt, "image 1" and on. A picture comes from a file (the button, or one dropped on the group), a picture pasted with Ctrl+V in
 // Create, the picture in Edit as it shows, or a result dropped from the row under the picture. Each is kept as a PNG in the page,
-// at most two megapixels (src/ref-form.js), until it is taken out or the page closes. How many go is the workflow's (its lists'
-// `references`, main/derive.js takesReferences); generate.js sends them with a run (`BloomReferences.sent`).
+// at most two megapixels (src/ref-form.js), until it is taken out or the page closes. How many go is the workflow's (`references` in
+// its description, main/workflow.js describe, from main/derive.js takesReferences); generate.js sends them with a run (`BloomReferences.sent`).
 (function () {
   'use strict';
   const $ = (id) => document.getElementById(id);
@@ -12,7 +12,7 @@
 
   let refs = []; // { url (a PNG data URL), name, width, height }, image 1 first
 
-  const takes = () => { const l = Gen.lists(); return (l && l.references) || 0; };
+  const takes = () => { const w = Gen.workflow(); return (w && w.references) || 0; };
   const workflowName = () => { const w = Gen.workflow(); return w ? w.name : ''; };
 
   // A picture (a Blob or a URL the page may read) as a PNG data URL at the size F.fit gives, or null when it is no picture.
@@ -119,7 +119,9 @@
     // The heading says how many go, or that none do; its hover text the whole sentence.
     $('gen-refs-what').textContent = F.what(most, refs.length);
     $('gen-refs-what').title = F.note(workflowName(), most, refs.length);
+    for (const fn of listeners) fn();
   }
+  const listeners = []; // Edit's Refine (src/refine.js), whose hover text says what goes with it
 
   $('gen-ref-add').addEventListener('click', () => fromFile());
   $('gen-ref-edit').addEventListener('click', () => {
@@ -159,9 +161,15 @@
   window.BloomReferences = {
     // The PNG data URLs that go with a run of the workflow chosen in Create.
     sent: () => F.sent(refs, takes()),
+    // The same for another workflow, by name (Edit's Refine and its spots, etapp 5b).
+    sentWith(name) {
+      const w = Gen.workflows().find((x) => x.name === name);
+      return F.sent(refs, (w && w.references) || 0);
+    },
     count: () => refs.length,
     add: (url, name) => add([{ source: url, name }]),
     clear() { refs = []; render(); },
     render,
+    onChange(fn) { listeners.push(fn); },
   };
 })();

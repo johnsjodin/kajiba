@@ -143,6 +143,8 @@
     values.batch = 1;
     if (form.kind === 'inpaint') values.mask_blur = form.maskBlur;
     const out = { workflow: generate.workflow, kind: form.kind, images: { image: form.image }, values, loras: generate.loras, styles: [], count: count.value };
+    // Create's references, image 1 and on (etapp 5b), when the workflow takes them: a spot's line can name them.
+    if (generate.references && generate.references.length) out.references = generate.references.slice();
     if (form.kind === 'inpaint') {
       out.images.mask = form.mask;
       if (form.softOn) {
