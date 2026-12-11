@@ -14,6 +14,8 @@
   const MODE = 'bloom-mode';
   const MAX_THUMBS = 12; // what the row under the picture has room for in John's window
   const LORA_MIN_ROOM = 62; // the LoRA list keeps room for one row when a box is dragged taller
+  const FIT_LEAST = 80; // the lowest the prompt box gives way to when Create needs room (about four lines)
+  let promptWant = null; // the prompt box's height as the user set it (dragged, keys, saved), or its first height
 
   const stored = (() => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch { return {}; } })();
   stored.byWorkflow = stored.byWorkflow || {};
@@ -1242,30 +1244,38 @@
   // A handle is a tab stop too (uicheck 2026-12-09, L6; John: "Ja, tangentbordet"): Up and Down step 8 px, with Shift 40,
   // Home and End go to the ends; a screen reader hears the height.
   const KEY_STEP = 8, SHIFT_STEP = 40;
+  // The LoRA list's room past its one row: what a box can take without the panel overflowing.
+  const listRoom = () => {
+    const list = $('gen-loras'), inner = list.getBoundingClientRect().height - (list.offsetHeight - list.clientHeight);
+    return Math.max(0, inner - LORA_MIN_ROOM);
+  };
   for (const [box, split, least] of [[$('gen-prompt'), $('gen-prompt-split'), 52], [$('gen-negative'), $('gen-negative-split'), 32]]) {
     const saved = stored.heights && stored.heights[box.id];
     if (saved) box.style.height = saved + 'px';
+    if (saved && box === $('gen-prompt')) promptWant = saved;
     const height = () => Math.round(box.getBoundingClientRect().height);
-    // The tallest the box can be: rounded once, from the heights as they are, so that it stays the same whatever the box's height.
-    const most = () => {
-      const list = $('gen-loras'), inner = list.getBoundingClientRect().height - (list.offsetHeight - list.clientHeight);
-      return Math.round(box.getBoundingClientRect().height + Math.max(0, inner - LORA_MIN_ROOM));
-    };
+    // The tallest the box can be without the panel scrolling: rounded once, from the heights as they are, so that it stays the same
+    // whatever the box's height. End goes there. The prompt can be dragged taller still, to the panel's height, and then the panel
+    // scrolls (John, 2026-12-11: "prompt-rutan kan dras ut av användaren om den behöver mer plats och då är eventuellt rullande nåt
+    // man får ta"); the negative stops there.
+    const most = () => Math.round(box.getBoundingClientRect().height + listRoom());
+    const top = () => (box === $('gen-prompt') ? Math.max(most(), Math.round($('gen-panel').clientHeight)) : most());
     const say = () => {
       split.setAttribute('aria-valuemin', String(least));
-      split.setAttribute('aria-valuemax', String(most()));
+      split.setAttribute('aria-valuemax', String(top()));
       split.setAttribute('aria-valuenow', String(height()));
     };
     const save = () => {
       stored.heights = { ...(stored.heights || {}), [box.id]: height() };
+      if (box === $('gen-prompt')) promptWant = height();
       keep();
     };
     split.addEventListener('focus', say);
     split.addEventListener('pointerdown', (ev) => {
-      const y0 = ev.clientY, h0 = box.getBoundingClientRect().height, top = most();
+      const y0 = ev.clientY, h0 = box.getBoundingClientRect().height, limit = top();
       split.setPointerCapture(ev.pointerId);
       split.classList.add('dragging');
-      const move = (e) => { box.style.height = Math.round(Math.max(least, Math.min(top, h0 + e.clientY - y0))) + 'px'; };
+      const move = (e) => { box.style.height = Math.round(Math.max(least, Math.min(limit, h0 + e.clientY - y0))) + 'px'; };
       const up = () => {
         split.classList.remove('dragging');
         split.removeEventListener('pointermove', move);
@@ -1278,15 +1288,47 @@
     });
     split.addEventListener('keydown', (ev) => {
       if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
-      const step = ev.shiftKey ? SHIFT_STEP : KEY_STEP, h = height(), top = most();
+      const step = ev.shiftKey ? SHIFT_STEP : KEY_STEP, h = height();
       const to = ev.key === 'ArrowDown' ? h + step : ev.key === 'ArrowUp' ? h - step
-        : ev.key === 'Home' && !ev.shiftKey ? least : ev.key === 'End' && !ev.shiftKey ? top : null;
+        : ev.key === 'Home' && !ev.shiftKey ? least : ev.key === 'End' && !ev.shiftKey ? most() : null;
       if (to === null) return;
       ev.preventDefault();
-      box.style.height = Math.max(least, Math.min(top, to)) + 'px';
+      box.style.height = Math.max(least, Math.min(top(), to)) + 'px';
       save();
       say();
     });
+  }
+
+  // Create fits in its panel (UX review 2026-12-11-5, L10; John, 2026-12-11: "Kör så"): when something above the LoRA list needs
+  // room (a long note of missing files, references, another workflow's files, a smaller window), the prompt box gives way, down to
+  // FIT_LEAST, and the panel no longer cuts off its bottom; the height the user gave it comes back when there is room again. The
+  // boxes it watches are those that can grow, not the prompt itself: a prompt dragged taller than fits stays so, and the panel
+  // scrolls, until something else changes.
+  function fitPrompt() {
+    const panel = $('gen-panel'), box = $('gen-prompt');
+    if (panel.hidden || !panel.clientHeight) return;
+    const now = box.getBoundingClientRect().height;
+    if (promptWant === null && !box.style.height) promptWant = Math.round(now); // its first height, as the page made it
+    const over = panel.scrollHeight - panel.clientHeight;
+    // Down to whole pixels: the panel's heights have fractions, and a box half a pixel too tall made it scroll by one.
+    const to = Math.floor(over > 0 ? Math.max(Math.min(FIT_LEAST, now), now - over) : Math.min(promptWant || now, now + listRoom()));
+    if (Math.abs(to - now) >= 1) box.style.height = to + 'px';
+  }
+  // Heights only: the panel's scroll bar, when a prompt dragged taller makes it scroll, narrows everything, and that must not count as
+  // something needing room (it shrank the dragged box back at once).
+  const fitHeights = new WeakMap();
+  const fitWatch = new ResizeObserver((seen) => {
+    let grew = false;
+    for (const s of seen) {
+      const h = Math.round(s.contentRect.height);
+      if (fitHeights.get(s.target) !== h) grew = true;
+      fitHeights.set(s.target, h);
+    }
+    if (grew) fitPrompt();
+  });
+  for (const el of [$('gen-panel'), $('gen-files'), $('gen-files-missing'), $('gen-negative-box'), $('gen-refs'), $('gen-loras-head'),
+    document.querySelector('#gen-panel .gen-workflow-row'), document.querySelector('#gen-panel .gen-text-head'), document.querySelector('#gen-panel .gen-go')]) {
+    if (el) fitWatch.observe(el);
   }
 
   // --- Generate, the job, the results ---------------------------------------------------------------------------------------

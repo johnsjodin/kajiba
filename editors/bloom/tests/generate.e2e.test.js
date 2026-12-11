@@ -1101,6 +1101,8 @@ test('The handles under Prompt and Negative are tab stops: Up and Down change th
   assert.equal(first.now, first.height);
   assert.equal(first.min, 52);
   assert.ok(first.max > first.now, JSON.stringify(first));
+  // The most the prompt can be dragged to is the panel's height (John, 2026-12-11: then the panel scrolls); End is the most that fits.
+  assert.equal(first.max, await page.evaluate(() => Math.round(document.getElementById('gen-panel').clientHeight)));
   await page.keyboard.press('ArrowDown');
   assert.equal((await handle()).height, first.height + 8);
   await page.keyboard.press('Shift+ArrowDown');
@@ -1111,13 +1113,51 @@ test('The handles under Prompt and Negative are tab stops: Up and Down change th
   assert.deepEqual(await handle(), { ...first, now: 52, height: 52 });
   await page.keyboard.press('End');
   const end = await handle();
-  assert.deepEqual([end.now, end.height], [first.max, first.max]);
+  assert.equal(end.now, end.height);
+  assert.ok(end.height > first.height + 40 && end.height < first.max, JSON.stringify(end));
+  const fits = () => page.evaluate(() => { const p = document.getElementById('gen-panel'); return p.scrollHeight - p.clientHeight; });
+  assert.equal(await fits(), 0, 'End: as tall as it can be without scrolling');
   assert.equal(await page.inputValue('#gen-prompt'), '', 'nothing typed in the prompt');
 
   // Kept for the next time, as a drag is.
   await page.reload();
   await page.waitForFunction(() => document.getElementById('gen-workflow').value);
-  assert.equal(Math.round(await page.evaluate(() => document.getElementById('gen-prompt').getBoundingClientRect().height)), first.max);
+  assert.equal(Math.round(await page.evaluate(() => document.getElementById('gen-prompt').getBoundingClientRect().height)), end.height);
+  assert.deepEqual(errors, []);
+});
+
+// UX review 2026-12-11-5, L10 (John, 2026-12-11: "Kör så"): Qwen-Image 2.1's long note of missing files cut 42 px off Create's bottom.
+// The prompt box gives way instead, and gets its height back; dragged taller than fits, the panel scrolls rather than cuts.
+test('Create fits its panel: the prompt box gives way to a long note and gets its height back; dragged taller, the panel scrolls', { skip }, async (t) => {
+  const { app, page, errors } = await open(t);
+  const { sizePage } = require('../../../tests/helpers/app.js');
+  await sizePage(app, page);
+  const look = () => page.evaluate(() => {
+    const p = document.getElementById('gen-panel'), list = document.getElementById('gen-loras').getBoundingClientRect();
+    return { over: p.scrollHeight - p.clientHeight, prompt: Math.round(document.getElementById('gen-prompt').getBoundingClientRect().height),
+      list: Math.round(list.height), listInside: list.bottom <= p.getBoundingClientRect().bottom + 0.5 };
+  });
+  const settled = async () => { await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); return look(); };
+  const krea = await settled();
+  assert.deepEqual([krea.over, krea.listInside], [0, true]);
+  await page.selectOption('#gen-workflow', 'Qwen-Image 2.1: text to image');
+  await page.waitForFunction(() => !document.getElementById('gen-files-missing').hidden);
+  assert.match(await page.textContent('#gen-files-missing'), /Not on this computer: .*ComfyUI has not got the node/);
+  const qwen = await settled();
+  assert.equal(qwen.over, 0, 'nothing cut, nothing to scroll');
+  assert.ok(qwen.list >= 62 && qwen.listInside, 'the LoRA list keeps its row: ' + JSON.stringify(qwen));
+  assert.ok(qwen.prompt < krea.prompt && qwen.prompt >= 80, 'the prompt gave way: ' + JSON.stringify([krea, qwen]));
+  await page.selectOption('#gen-workflow', 'Krea 2 Turbo: text to image');
+  await page.waitForFunction(() => document.getElementById('gen-files-missing').hidden);
+  assert.equal((await settled()).prompt, krea.prompt, 'its height back');
+
+  // Dragged taller than fits: the user's choice, and the panel scrolls (John: "då är eventuellt rullande nåt man får ta").
+  await page.focus('#gen-prompt-split');
+  await page.keyboard.press('End');
+  await page.keyboard.press('Shift+ArrowDown');
+  const tall = await settled();
+  assert.ok(tall.over > 0 && tall.over <= 40, 'scrolls by what was dragged past: ' + JSON.stringify(tall));
+  assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('gen-panel')).overflowY), 'auto');
   assert.deepEqual(errors, []);
 });
 

@@ -287,7 +287,8 @@ footer.error { color: #ff8f8f; }
 body[data-mode="generate"] #layers-panel, body[data-mode="generate"] #tools, body[data-mode="generate"] #toolbar,
 body[data-mode="generate"] #view, body[data-mode="generate"] #drop-hint, body[data-mode="generate"] #viewbar, body[data-mode="generate"] #help { display: none; }
 #gen-settings { width: 288px; }
-#gen-panel { width: 360px; flex: none; overflow: hidden; }
+/* Scrolls only when the prompt box was dragged taller than fits (src/generate.js fitPrompt; John, 2026-12-11); else Create fits. */
+#gen-panel { width: 360px; flex: none; overflow-x: hidden; overflow-y: auto; }
 #gen-settings[hidden], #gen-panel[hidden], #gen-results[hidden], #gen-view[hidden], #gen-hint[hidden] { display: none; }
 
 #gen-settings .row { align-items: center; flex-wrap: nowrap; width: 100%; }
