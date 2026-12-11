@@ -92,7 +92,8 @@ test('Settings', async (t) => {
 
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.getElementById('kajiba-settings').open);
-    assert.equal(await page.evaluate(() => document.activeElement === document.body), true, 'back where it was: nothing, so that Space plays again');
+    // Back where it was: nothing, so that Space plays again (after the close event, a task after the box is shut).
+    await page.waitForFunction(() => document.activeElement === document.body);
 
     // Opened again: the rows are built anew, and the focus must not fall out of the box with the button it was on (UX review
     // 2026-12-11-3, H1: Delete then took a clip away behind the box). A key that comes from outside the box goes nowhere.
@@ -150,7 +151,7 @@ test('Settings', async (t) => {
     assert.equal(new Set(colours).size, 1, colours.join(', '));
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.getElementById('kajiba-settings').open);
-    assert.equal(await page.evaluate(() => document.activeElement.closest('#kajiba-settings') === null), true, 'not left in the closed box');
+    await page.waitForFunction(() => document.activeElement.closest('#kajiba-settings') === null); // not left in the closed box
     // Ctrl+, opens it again on Bloom's tab, the format as it was left.
     await page.keyboard.press('Control+Comma');
     await page.waitForFunction(() => document.getElementById('kajiba-settings').open);
