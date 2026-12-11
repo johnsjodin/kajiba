@@ -6,6 +6,7 @@
   'use strict';
 
   const MAX_PASSES = 4;
+  const MAX_TEXT = 5000; // a pass's text, as main/output.js detailPasses keeps it
   // SAM 3 takes at most this many of each word when the words do not say (ComfyUI's SAM3_Detect takes one); Keep top chooses among them.
   const MOST_FOUND = 20;
   // A box's bounds. Empty means the main picture's own, for those that say "empty" (optional).
@@ -37,7 +38,8 @@
     const passes = kept.passes.slice(0, MAX_PASSES).map((p) => {
       const out = pass('face', true);
       if (!p || typeof p !== 'object') return out;
-      for (const k of Object.keys(out)) if (typeof out[k] === typeof p[k]) out[k] = p[k];
+      // A text as long as the infotext may keep it (main/output.js detailPasses): no more comes from a PNG into the settings.
+      for (const k of Object.keys(out)) if (typeof out[k] === typeof p[k]) out[k] = typeof p[k] === 'string' ? p[k].slice(0, MAX_TEXT) : p[k];
       if (!ORDERS.includes(out.order)) out.order = 'found';
       return out;
     });
@@ -158,7 +160,9 @@
 
   // A pass's name on its button, in the heading and in the progress line: its first word ("face"). Its number is the button's place
   // and in its hover text: with it, two passes did not fit their row (2026-12-11: "1 · f...").
-  const label = (p) => String(p.words).split(',')[0].trim().replace(/\s*:\s*\d+$/, '') || 'new';
+  // The pattern starts at the colon: one that started with \s* took the square of a run of spaces in time (a PNG's ADetailer
+  // words froze the page at every start; security review 2026-12-11).
+  const label = (p) => String(p.words).split(',')[0].replace(/:\s*\d+\s*$/, '').trim() || 'new';
 
   const api = { MAX_PASSES, MOST_FOUND, NUMBERS, ORDERS, pass, defaults, clean, number, check, samWords, measure, choose, grow, greyToAlpha, record, label };
   root.BloomDetailForm = api;

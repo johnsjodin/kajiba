@@ -107,4 +107,9 @@ test('a pass\'s name on its button is its first word', () => {
   assert.equal(D.label({ words: 'face:4, hand' }), 'face');
   assert.equal(D.label({ words: '  person : 2 ' }), 'person');
   assert.equal(D.label({ words: '' }), 'new');
+  // A long run of spaces from a PNG (security review 2026-12-11: 200 000 took 11.7 s, at every start).
+  const t0 = Date.now();
+  assert.equal(D.label({ words: 'face' + ' '.repeat(200000) + 'x' }), 'face' + ' '.repeat(200000) + 'x');
+  assert.ok(Date.now() - t0 < 50, 'in ' + (Date.now() - t0) + ' ms');
+  assert.equal(D.clean({ passes: [{ words: 'a'.repeat(9000), prompt: 'b'.repeat(9000) }] }).passes[0].words.length, 5000, 'a kept text is capped');
 });

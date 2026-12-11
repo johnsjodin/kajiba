@@ -373,9 +373,10 @@ function create(options) {
     if (!h || h.owner !== owner) throw new Error('Bloom holds no such picture');
     const png = picture === null ? h.png : pngIn(picture, 'The detailed picture');
     if (png.readUInt32BE(16) !== h.png.readUInt32BE(16) || png.readUInt32BE(20) !== h.png.readUInt32BE(20)) throw new Error('The detailed picture must be the size it was made at');
-    holding.delete(Number(held));
     const record = Array.isArray(passes) && passes.length ? { ...h.record, detail: Output.detailPasses(passes) } : h.record;
     const file = Output.save(options.root(), png, record, h.seed, h.version);
+    // Let go only once it is saved: a write that fails (a full disk) leaves the picture held, to be kept again (code review 2026-12-11).
+    holding.delete(Number(held));
     savedFiles.add(path.resolve(file));
     return file;
   }

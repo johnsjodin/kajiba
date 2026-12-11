@@ -222,7 +222,7 @@ details.sub > summary:hover { color: var(--text); } /* the accent as text on a h
 .group-label { margin: 2px 0 0; font-weight: 600; }
 
 /* One line whatever the layer is called, so the sliders below stay put. */
-#adjust-scope, #mat-scope, #fx-scope, #mask-scope, #mask-cut-hint { align-self: stretch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#adjust-scope, #fx-scope, #mask-scope, #mask-cut-hint { align-self: stretch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #mat-info-row, #mat-all-hint { min-height: 2.8em; align-self: stretch; }
 /* Three lines' room: the longest thing it can say. */
 #batch-info { min-height: 4.2em; align-self: stretch; }
@@ -537,8 +537,8 @@ input[type="range"].fill:disabled { opacity: .45; cursor: default; }
 /* What the button does now, at the end of the heading, before the arrow. */
 #ref-what, .group-what { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--muted); white-space: nowrap; }
 /* Background's: the layer's name, which can be long, cut (its hover text has all of it). */
-.group-what { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-#grp-refine > summary::after { margin-left: 0; }
+.group-what { min-width: 0; overflow: hidden; text-overflow: ellipsis; align-self: center; }
+#grp-refine > summary::after, #grp-background > summary::after { margin-left: 0; }
 /* "Soft inpainting" on one line: its box beside it gives way. */
 #grp-refine .row label.check { flex: none; flex-direction: row; white-space: nowrap; }
 /* A row with a select has its names above the boxes: beside them, the words did not fit in 258 px. */

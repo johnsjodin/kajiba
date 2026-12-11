@@ -2519,17 +2519,21 @@
 
   // Background's two tabs (John, 2026-12-11: "Två flikar"): one colour, or a model. The tab shown is kept.
   const BG_TAB_KEY = 'bloom-background-tab';
-  function showBackgroundTab(tab) {
-    if (tab !== 'model') tab = 'colour';
+  let backgroundTab = 'colour';
+  function showBackgroundTab(tab, starting) {
+    backgroundTab = tab === 'model' ? 'model' : 'colour';
     for (const [t, panel] of [['colour', 'mat-colour'], ['model', 'mat-by-model']]) {
-      $('mat-tab-' + t).setAttribute('aria-selected', String(t === tab));
-      $(panel).hidden = t !== tab;
+      $('mat-tab-' + t).setAttribute('aria-selected', String(t === backgroundTab));
+      $(panel).hidden = t !== backgroundTab;
     }
-    try { window.localStorage.setItem(BG_TAB_KEY, tab); } catch (err) { /* full or off: shown this time */ }
+    try { window.localStorage.setItem(BG_TAB_KEY, backgroundTab); } catch (err) { /* full or off: shown this time */ }
+    if (!starting) renderMatte(); // the line over the tabs says what the tab shown does
   }
   $('mat-tab-colour').addEventListener('click', () => showBackgroundTab('colour'));
   $('mat-tab-model').addEventListener('click', () => showBackgroundTab('model'));
-  try { showBackgroundTab(window.localStorage.getItem(BG_TAB_KEY)); } catch (err) { showBackgroundTab('colour'); }
+  let storedTab = null;
+  try { storedTab = window.localStorage.getItem(BG_TAB_KEY); } catch (err) { /* off: the Colour tab */ }
+  showBackgroundTab(storedTab, true);
 
   function renderMatte() {
     for (const key of MATTE_SLIDERS) {
@@ -2540,11 +2544,15 @@
     $('mat-clean').checked = matteSettings.clean;
     // At the end of the group's heading, as Refine's: a word or the layer's name, and all of it in the hover text (the group and
     // Refine at its tallest fit without scrolling; 2026-12-11).
-    const scope = scopeLine(adjust ? adjust.kind : 'matte', 'Removes from');
-    setText('mat-scope', scopeWords(adjust ? adjust.kind : 'matte'));
+    // The kind shown, if it is Background's: Compare in Light and colour or Filters is not "As it was" here (code review 2026-12-11).
+    const kind = backgroundShown() ? adjust.kind : 'matte';
+    const scope = scopeLine(kind, 'Removes from');
+    setText('mat-scope', scopeWords(kind));
     $('mat-scope').title = scope;
     const model = shownIs('cutout') && cut;
-    const known = !matteAuto && !model;
+    // On the Model tab with nothing shown, the line says what the model does, not which colour would go.
+    const waiting = backgroundTab === 'model' && !backgroundShown();
+    const known = !matteAuto && !model && !waiting;
     // The swatch: the colour over its checkerboard, or the bare checkerboard while there is none.
     $('mat-key').style.backgroundColor = known ? hexOfKey(matteSettings.key) : '';
     $('mat-key').style.backgroundImage = known ? 'none' : '';
@@ -2553,7 +2561,8 @@
       ? 'Cuts every other layer to the shape of ' + giver + '. Remove its background first.'
       : 'For pictures of one figure, one on each layer.');
     let info = model ? 'Removes what ' + model.model + ' found to be background' + (state.sel ? ' inside the selection.' : '.')
-      : 'The colour to remove is taken from the border of the layer.';
+      : waiting ? 'A model finds the figure, and the rest is removed.'
+        : 'The colour to remove is taken from the border of the layer.';
     if (known) {
       info = 'Removes ' + hexOfKey(matteSettings.key) + (state.sel ? ' inside the selection.' : '.');
       if (shownIs('matte') && matteCount && !state.sel) {

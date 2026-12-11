@@ -455,6 +455,11 @@ test('with the Detailer Create\'s picture is held, its parts are not saved, and 
   // Only its page keeps it, only at its size, and once; the passes go into the infotext in ADetailer's keys.
   assert.throws(() => runner.keep(r.held, null, [], { name: 'other' }), /Bloom holds no such picture/);
   assert.throws(() => runner.keep(r.held, pngUrl(32, 32), [], owner), /must be the size it was made at/);
+  // A write that fails leaves the picture held, to be kept again (a file where the output folder goes stands for a full disk).
+  fs.rmSync(path.join(root, 'output'), { recursive: true, force: true });
+  fs.writeFileSync(path.join(root, 'output'), 'in the way');
+  assert.throws(() => runner.keep(r.held, null, [], owner));
+  fs.rmSync(path.join(root, 'output'));
   const file = runner.keep(r.held, pngUrl(64, 48), [{ model: 'sam3.1_multiplex_fp16.safetensors', words: 'face:4', confidence: 0.3, denoise: 0.4, padding: 32, blur: 4, grow: 4 }], owner);
   assert.deepEqual(files(), [path.basename(file)]);
   assert.equal(runner.saved(file), true);

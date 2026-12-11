@@ -1398,8 +1398,11 @@
       try {
         out = mine.cancelling ? await D.keepAsMade(r) : await D.run(r, mine.detail, mine.base, hooks);
       } catch (err) {
+        // The Detailer broke off outside its passes, or the save failed: try to save the picture as it came, else show it unsaved
+        // (it stays held, and the line says why; code review 2026-12-11).
         say(String(err && err.message), true);
-        continue;
+        out = await D.keepAsMade(r).catch(() => null);
+        if (!out) { showPicture(r.picture); continue; }
       }
       if (out.error) say('Detailer: ' + out.error + '. The picture is saved as far as the Detailer came', true);
       addResult({ file: out.file, seed: r.seed, prompt: r.prompt, picture: out.picture, width: r.width, height: r.height });
@@ -1417,7 +1420,7 @@
 
   comfy.onJob((e) => {
     // Edit's Refine and Inpaint (src/refine.js) hear their own jobs.
-    if (e.kind === 'refine' || e.kind === 'inpaint' || e.kind === 'layer' || e.kind === 'mask' || e.kind === 'detect' || e.kind === 'detailer') return; // Edit's, and the Detailer's
+    if (e.kind === 'refine' || e.kind === 'inpaint' || e.kind === 'layer' || e.kind === 'mask' || e.kind === 'detect' || e.kind === 'detailer' || e.kind === 'spot' || e.kind === 'spotpart') return; // Edit's, the Detailer's and Spots'
 
     if (!job || e.id <= lastDone || (job.id !== null && e.id !== job.id)) return;
     const text = Form.progress(e, job.runs);
