@@ -1289,8 +1289,27 @@ test('A click on Create\'s picture opens it fit to the screen in a viewer window
   // Another picture clicked in Bloom is shown in the viewer that is open, not in a second one.
   await page.click('.gen-thumb:first-child');
   await page.click('#gen-view');
-  await viewer.waitForFunction(() => document.title.startsWith('00000-40.png'));
+  await titled('00000-40.png, seed 40, 1 of 4');
   assert.equal(app.windows().length, 2);
+
+  // The arrows and Close on the screen (John, 2026-12-11: "Ja, pilar och stäng"): an arrow with nowhere to go is off.
+  const off = () => viewer.evaluate(() => [document.getElementById('viewer-previous').disabled, document.getElementById('viewer-next').disabled]);
+  assert.deepEqual(await off(), [true, false]);
+  await viewer.click('#viewer-next');
+  await titled('00001-41.png, seed 41, 2 of 4');
+  assert.deepEqual(await off(), [false, false]);
+  await viewer.click('#viewer-previous');
+  await titled('00000-40.png, seed 40, 1 of 4');
+  await viewer.keyboard.press('End');
+  await titled('00003-40.png, seed 40, 4 of 4');
+  assert.deepEqual(await off(), [false, true]);
+  // Each has a hovertext that says its key, and is drawn inside the window.
+  const buttons = await viewer.evaluate(() => [...document.querySelectorAll('.viewer-button')].map((b) => {
+    const r = b.getBoundingClientRect();
+    return { title: b.title, inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && r.width >= 44 };
+  }));
+  assert.deepEqual(buttons.map((b) => b.inside), [true, true, true]);
+  assert.deepEqual(buttons.map((b) => /\((Left|Right|Escape)\)$/.test(b.title)), [true, true, true]);
 
   // The window goes in the middle of the key press, which Playwright then calls closed: the close event is the proof.
   const gone = viewer.waitForEvent('close');
@@ -1298,7 +1317,16 @@ test('A click on Create\'s picture opens it fit to the screen in a viewer window
   await gone;
   assert.equal(app.windows().length, 1);
 
-  // The keyboard opens it too, and leaving Bloom closes it: it reads Bloom's pictures.
+  // The keyboard opens it too; Close on the screen closes it.
+  opened = app.waitForEvent('window');
+  await page.focus('#gen-view');
+  await page.keyboard.press('Enter');
+  const closing = await opened;
+  const shut = closing.waitForEvent('close');
+  await closing.click('#viewer-close').catch(() => {}); // closed in the middle of the click, as Escape is
+  await shut;
+
+  // Leaving Bloom closes it: it reads Bloom's pictures.
   opened = app.waitForEvent('window');
   await page.focus('#gen-view');
   await page.keyboard.press('Enter');

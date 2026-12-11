@@ -140,7 +140,8 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   förbi det som får plats (då rullar `#gen-panel`); tangenterna och End stannar där, och `aria-valuemax` är End.
   **Bildvisaren** (John, 2026-12-11: "Som i Forge", "Fit to screen"): ett klick på Creates sparade bild (`onStage`, inte en
   förhandsbild) öppnar `viewer.html` med `window.open`, det enda fönster en sida får öppna (`isViewer` i `main/paths.js`). Den läser
-  bilderna ur sin opener (`BloomGenerate.pictures()`) vid varje tangent, har egna tangenter (`VIEWER_KEYS` i `src/keys.js`, regler i
+  bilderna ur sin opener (`BloomGenerate.pictures()`) vid varje steg, har pilar och Close på skärmen (John, 2026-12-11: "Ja, pilar
+  och stäng"; samma handlingar som tangenterna, `act`), egna tangenter (`VIEWER_KEYS` i `src/keys.js`, regler i
   `src/viewer-form.js`), och huvudprocessen stänger den när Bloom-sidan gått (`did-navigate`, inte när den börjar gå: lämnarutan kan
   behålla den). Den har ingen brygga till huvudprocessen (hjälpfönstrens inställningar). Ett andra klick visar bilden i den öppna.
   Bilden på scenen är en knapp med namn när den är sparad, och fokusringen ligger innanför (`#view-wrap` klipper det utanför).
