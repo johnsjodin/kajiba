@@ -96,6 +96,12 @@
     const words = once(list.slice(0, MAX_WORDS).map((w) => String(w).trim().slice(0, WORD_LENGTH)));
     return words.length ? words : null;
   }
+  // A LoRA row from outside (a picture's text, the page's job in the main process) with its words as rowWords keeps them.
+  function cleanRow(r) {
+    const { words, ...rest } = r && typeof r === 'object' ? r : {};
+    const kept = rowWords(words);
+    return kept ? { ...rest, words: kept } : rest;
+  }
 
   // The trigger words a LoRA row adds when generating (John, 2026-12-11: a character LoRA has a word for each outfit): all of them,
   // or those chosen in the gallery (`chosen`, an array; null or none: all). A chosen word its info no longer has is left out, so
@@ -293,7 +299,7 @@
     return { prompt, negative, loras };
   }
 
-  const api = { parseCsv, csvRow, readStyles, mergeStyle, loraTags, takeFromPrompt, fileFor, stemOf, withWords, triggerWords, rowWords, MAX_WORDS, WORD_LENGTH, chosenWords, seeded, expand, wildcardLines, embeddings, compose };
+  const api = { parseCsv, csvRow, readStyles, mergeStyle, loraTags, takeFromPrompt, fileFor, stemOf, withWords, triggerWords, rowWords, cleanRow, MAX_WORDS, WORD_LENGTH, chosenWords, seeded, expand, wildcardLines, embeddings, compose };
   root.BloomPrompt = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

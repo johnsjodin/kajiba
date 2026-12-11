@@ -186,7 +186,8 @@
       unrest();
       if (detail !== entry) resting = setTimeout(() => { resting = null; show(entry); }, REST_MS);
     });
-    c.addEventListener('mouseleave', unrest);    c.addEventListener('focus', () => { show(entry); roam(c); });
+    c.addEventListener('mouseleave', unrest);
+    c.addEventListener('focus', () => { show(entry); roam(c); });
     if (kind !== 'workflows') seen.observe(c);
     return c;
   }

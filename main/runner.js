@@ -16,11 +16,7 @@ const Library = require('./library.js');
 const MAX_COUNT = 100;
 // A LoRA row from the page as the job keeps it: its chosen trigger words bounded here too, not only by the page's form, since they
 // go into every saved picture's text (security review 2026-12-11, S3).
-function rowOf(r) {
-  const { words, ...rest } = r && typeof r === 'object' ? r : {};
-  const kept = Prompt.rowWords(words);
-  return kept ? { ...rest, words: kept } : rest;
-}
+const rowOf = Prompt.cleanRow;
 const PREVIEW = 1; // ComfyUI's binary event for a preview picture: 4 bytes event, 4 bytes kind (1 JPEG, 2 PNG), the picture
 
 // The names ComfyUI offers for each choice the workflow has, from /object_info: { model: [...], vae: [...], loras: [...] ... }.

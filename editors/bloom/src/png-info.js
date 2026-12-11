@@ -101,11 +101,7 @@
     row('Prompt', prompt, 'Prompt' + (tags ? ', its LoRA tags as rows' : ''), { prompt });
     if (negative) (has('negative') ? row('Negative prompt', negative, 'Negative', { negative }) : notHere('Negative prompt', negative));
     // A row's chosen trigger words as a row may keep them (a picture's text can bring any number; security review 2026-12-11, S1).
-    const loras = (template && Array.isArray(template.loras) ? template.loras : []).map((r) => {
-      const { words, ...rest } = r && typeof r === 'object' ? r : {};
-      const kept = Prompt.rowWords(words);
-      return kept ? { ...rest, words: kept } : rest;
-    });
+    const loras = (template && Array.isArray(template.loras) ? template.loras : []).map(Prompt.cleanRow);
     const styles = own && Array.isArray(own.styles) ? own.styles.map(String) : [];
     // A row with trigger words chosen in the gallery says them: "Eve 0.8 (red dress, hat)".
     const chosen = (r) => (r.words ? ' (' + r.words.join(', ') + ')' : '');
