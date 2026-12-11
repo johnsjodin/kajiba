@@ -131,6 +131,20 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   PNG Info och huvudprocessen (`Runner.rowOf`); en bilds text kan bära hur många som helst (säkerhetsgranskningen 2026-12-11: 50 000
   ord frös sidan vid varje start). Detaljen följer kortet pekaren vilar på (`REST_MS`), inte ett den passerar på väg till orden;
   `page.hover` hoppar utan väg, så provet går vägen med `mouse.move(..., { steps })`.
+  **Create får plats i sin panel** (UX-granskningen 2026-12-11-5, L10; John, 2026-12-11: "prompt-rutan kan dras ut av användaren om
+  den behöver mer plats och då är eventuellt rullande nåt man får ta"): `fitBoxes` krymper prompt-rutan (ned till `FIT_LEAST`, 80 px)
+  och sedan Negative när något ovanför LoRA-listan växer, och ger tillbaka höjderna användaren gav dem när platsen finns igen (regeln
+  är `Form.fitHeights`; en ruta som får allt den vill ha får exakt den höjden, annars tappade den en pixel per varv). Överskottet
+  räknas i delar av en pixel (`overflow`: `scrollHeight` avrundar, och 0,67 px lämnade en rullningslist). Observatören läser bara
+  höjder: rullningslisten gör allt smalare, och det krympte rutan direkt; under ett drag ger inget plats. Bara musen drar prompten
+  förbi det som får plats (då rullar `#gen-panel`); tangenterna och End stannar där, och `aria-valuemax` är End.
+  **Bildvisaren** (John, 2026-12-11: "Som i Forge", "Fit to screen"): ett klick på Creates sparade bild (`onStage`, inte en
+  förhandsbild) öppnar `viewer.html` med `window.open`, det enda fönster en sida får öppna (`isViewer` i `main/paths.js`). Den läser
+  bilderna ur sin opener (`BloomGenerate.pictures()`) vid varje steg, har pilar och Close på skärmen (John, 2026-12-11: "Ja, pilar
+  och stäng"; samma handlingar som tangenterna, `act`), egna tangenter (`VIEWER_KEYS` i `src/keys.js`, regler i
+  `src/viewer-form.js`), och huvudprocessen stänger den när Bloom-sidan gått (`did-navigate`, inte när den börjar gå: lämnarutan kan
+  behålla den). Den har ingen brygga till huvudprocessen (hjälpfönstrens inställningar). Ett andra klick visar bilden i den öppna.
+  Bilden på scenen är en knapp med namn när den är sparad, och fokusringen ligger innanför (`#view-wrap` klipper det utanför).
   **Refine and inpaint** (Edits första grupp, etapp 2): `src/refine-form.js` (rena regler: storlekarna, maskens del, Start from,
   jobbet ur Generates) och `src/refine.js` (gränssnittet). Den tar Creates workflow, modell, LoRAs och sampling
   (`window.BloomGenerate`), eller en egen modell i rutan Model (John, 2026-12-10), som körs med sin workflows inställningar som Create

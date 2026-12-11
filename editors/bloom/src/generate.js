@@ -14,6 +14,7 @@
   const MODE = 'bloom-mode';
   const MAX_THUMBS = 12; // what the row under the picture has room for in John's window
   const LORA_MIN_ROOM = 62; // the LoRA list keeps room for one row when a box is dragged taller
+  const FIT_LEAST = 80; // the lowest the prompt box gives way to when Create needs room (about three lines)
 
   const stored = (() => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch { return {}; } })();
   stored.byWorkflow = stored.byWorkflow || {};
@@ -1242,30 +1243,55 @@
   // A handle is a tab stop too (uicheck 2026-12-09, L6; John: "Ja, tangentbordet"): Up and Down step 8 px, with Shift 40,
   // Home and End go to the ends; a screen reader hears the height.
   const KEY_STEP = 8, SHIFT_STEP = 40;
-  for (const [box, split, least] of [[$('gen-prompt'), $('gen-prompt-split'), 52], [$('gen-negative'), $('gen-negative-split'), 32]]) {
+  // The LoRA list's room past its one row: what a box can take without the panel overflowing.
+  const listRoom = () => {
+    const list = $('gen-loras'), inner = list.getBoundingClientRect().height - (list.offsetHeight - list.clientHeight);
+    return Math.max(0, inner - LORA_MIN_ROOM);
+  };
+  // How far the panel's content goes past its bottom, in fractions of a pixel (scrollHeight rounds them away, and 0.67 px left a
+  // scroll bar: UX review 2026-12-11-7, M1), or, when it does not, minus the LoRA list's room past its row. The list is last.
+  function overflow() {
+    const panel = $('gen-panel');
+    const bottom = panel.getBoundingClientRect().top + panel.clientTop + panel.clientHeight - parseFloat(getComputedStyle(panel).paddingBottom);
+    const past = $('gen-loras').getBoundingClientRect().bottom + panel.scrollTop - bottom;
+    return past > 0.01 ? past : -listRoom();
+  }
+  // The boxes with a handle, in the order they give way when Create needs room (fitBoxes); `want` is the height the user gave it
+  // (dragged, keys, saved), or its first height.
+  const BOXES = [
+    { box: $('gen-prompt'), split: $('gen-prompt-split'), least: 52, fitLeast: FIT_LEAST, want: null },
+    { box: $('gen-negative'), split: $('gen-negative-split'), least: 32, fitLeast: 32, want: null },
+  ];
+  for (const one of BOXES) {
+    const { box, split, least } = one;
     const saved = stored.heights && stored.heights[box.id];
-    if (saved) box.style.height = saved + 'px';
+    if (saved) {
+      box.style.height = saved + 'px';
+      one.want = saved;
+    }
     const height = () => Math.round(box.getBoundingClientRect().height);
-    // The tallest the box can be: rounded once, from the heights as they are, so that it stays the same whatever the box's height.
-    const most = () => {
-      const list = $('gen-loras'), inner = list.getBoundingClientRect().height - (list.offsetHeight - list.clientHeight);
-      return Math.round(box.getBoundingClientRect().height + Math.max(0, inner - LORA_MIN_ROOM));
-    };
+    // The tallest the box can be without the panel scrolling, from the heights as they are, so that it stays the same whatever the
+    // box's height; rounded down. End and the keys go there. The prompt can be dragged taller still with the mouse, to the panel's
+    // height, and then the panel scrolls (John, 2026-12-11: "prompt-rutan kan dras ut av användaren om den behöver mer plats och då
+    // är eventuellt rullande nåt man får ta"); the negative stops there.
+    const most = () => Math.floor(box.getBoundingClientRect().height - overflow());
     const say = () => {
       split.setAttribute('aria-valuemin', String(least));
-      split.setAttribute('aria-valuemax', String(most()));
+      split.setAttribute('aria-valuemax', String(Math.max(most(), height())));
       split.setAttribute('aria-valuenow', String(height()));
     };
     const save = () => {
       stored.heights = { ...(stored.heights || {}), [box.id]: height() };
+      one.want = height();
       keep();
     };
     split.addEventListener('focus', say);
     split.addEventListener('pointerdown', (ev) => {
-      const y0 = ev.clientY, h0 = box.getBoundingClientRect().height, top = most();
+      const y0 = ev.clientY, h0 = box.getBoundingClientRect().height;
+      const limit = box === $('gen-prompt') ? Math.max(most(), Math.round($('gen-panel').clientHeight)) : most();
       split.setPointerCapture(ev.pointerId);
       split.classList.add('dragging');
-      const move = (e) => { box.style.height = Math.round(Math.max(least, Math.min(top, h0 + e.clientY - y0))) + 'px'; };
+      const move = (e) => { box.style.height = Math.round(Math.max(least, Math.min(limit, h0 + e.clientY - y0))) + 'px'; };
       const up = () => {
         split.classList.remove('dragging');
         split.removeEventListener('pointermove', move);
@@ -1278,15 +1304,48 @@
     });
     split.addEventListener('keydown', (ev) => {
       if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
-      const step = ev.shiftKey ? SHIFT_STEP : KEY_STEP, h = height(), top = most();
+      const step = ev.shiftKey ? SHIFT_STEP : KEY_STEP, h = height();
       const to = ev.key === 'ArrowDown' ? h + step : ev.key === 'ArrowUp' ? h - step
-        : ev.key === 'Home' && !ev.shiftKey ? least : ev.key === 'End' && !ev.shiftKey ? top : null;
+        : ev.key === 'Home' && !ev.shiftKey ? least : ev.key === 'End' && !ev.shiftKey ? most() : null;
       if (to === null) return;
       ev.preventDefault();
-      box.style.height = Math.max(least, Math.min(top, to)) + 'px';
+      // The keys stay within what fits (UX review 2026-12-11-7, L6: the handle's most is End's); one dragged past keeps its height.
+      box.style.height = Math.max(least, Math.min(Math.max(most(), h), to)) + 'px';
       save();
       say();
     });
+  }
+
+  // Create fits in its panel (UX review 2026-12-11-5, L10; John, 2026-12-11: "Kör så"): when something above the LoRA list needs
+  // room (a long note of missing files, references, another workflow's files, a smaller window), the prompt box gives way, down to
+  // FIT_LEAST, then the negative (2026-12-11-7, L2), and the panel no longer cuts off its bottom; the heights the user gave them
+  // come back when there is room again (Form.fitHeights). The boxes it watches are those that can grow, not the prompt itself: a
+  // prompt dragged taller than fits stays so, and the panel scrolls, until something else changes or Bloom opens again. Nothing
+  // gives way under a handle being dragged (L8: the box jumped under the pointer).
+  function fitBoxes() {
+    const panel = $('gen-panel');
+    if (panel.hidden || !panel.clientHeight || BOXES.some((b) => b.split.classList.contains('dragging'))) return;
+    const shown = BOXES.filter((b) => b.box.getClientRects().length); // Krea 2 has no negative
+    const now = shown.map((b) => b.box.getBoundingClientRect().height);
+    shown.forEach((b, i) => { if (b.want === null) b.want = now[i]; }); // its first height, as the page made it
+    const to = Form.fitHeights(shown.map((b, i) => ({ now: now[i], want: b.want, least: b.fitLeast })), overflow());
+    shown.forEach((b, i) => { if (Math.abs(to[i] - now[i]) >= 1) b.box.style.height = to[i] + 'px'; });
+  }
+  // Heights only: the panel's scroll bar, when a prompt dragged taller makes it scroll, narrows everything, and that must not count as
+  // something needing room (it shrank the dragged box back at once).
+  const watched = new WeakMap();
+  const fitWatch = new ResizeObserver((seen) => {
+    let grew = false;
+    for (const s of seen) {
+      const h = Math.round(s.contentRect.height);
+      if (watched.get(s.target) !== h) grew = true;
+      watched.set(s.target, h);
+    }
+    if (grew) fitBoxes();
+  });
+  for (const el of [$('gen-panel'), $('gen-files'), $('gen-files-missing'), $('gen-negative-box'), $('gen-refs'), $('gen-loras-head'),
+    document.querySelector('#gen-panel .gen-workflow-row'), document.querySelector('#gen-panel .gen-text-head'), document.querySelector('#gen-panel .gen-go')]) {
+    if (el) fitWatch.observe(el);
   }
 
   // --- Generate, the job, the results ---------------------------------------------------------------------------------------
@@ -1455,7 +1514,7 @@
   // Create's job is over: its run, and the Detailer's work on what it made.
   function finish(type) {
     job = null;
-    if (type === 'cancelled' && shown) showPicture(shown.picture);
+    if (type === 'cancelled' && shown) showPicture(shown.picture, shown);
     renderGo();
   }
 
@@ -1494,12 +1553,53 @@
 
   // The stage shows a picture once there is one, a result or one being made, also after a trip to Edit (L5: the tip came back
   // over the picture being made).
-  let staged = false;
-  function showPicture(url) {
+  // `result` is the saved picture the stage shows, or null for one being made (a preview, the Detailer's work): only a saved one
+  // opens in the viewer.
+  let staged = false, onStage = null;
+  function showPicture(url, result = null) {
     $('gen-view').src = url;
     staged = true;
+    onStage = result;
+    // A saved one is a button with a name (UX review 2026-12-11-7, M3), a picture being made only a picture.
+    const view = $('gen-view'), name = result ? String(result.file).split(/[\\/]/).pop() : '';
+    view.classList.toggle('opens', !!result);
+    view.tabIndex = result ? 0 : -1;
+    view.title = result ? 'Click to see it fit to the screen, in a window of its own; Left and Right there go through the row' : '';
+    if (result) {
+      view.setAttribute('role', 'button');
+      view.setAttribute('aria-label', name + ': open it fit to the screen, in a window of its own');
+    } else {
+      view.removeAttribute('role');
+      view.removeAttribute('aria-label');
+    }
     renderStage();
   }
+
+  // The picture viewer (John, 2026-12-11: "öppnas i ... ett nytt bildvisarfönster när man klickar på den? Som i Forge", "Fit to
+  // screen"): viewer.html in a window of its own (main/main.js), which reads the pictures from here (`pictures` below). A second
+  // click shows the picture in the viewer that is open.
+  let viewer = null;
+  function openViewer() {
+    if (!onStage) return;
+    if (viewer && !viewer.closed) {
+      // Still loading, it shows what the stage shows when it starts (code review 2026-12-11-view, 4).
+      if (viewer.BloomViewer) viewer.BloomViewer.show(onStage);
+      viewer.focus();
+    } else {
+      viewer = window.open('viewer.html', 'bloom-viewer');
+    }
+  }
+  // A picture made while the viewer is open: its title counts it (UX review 2026-12-11-7, L4).
+  function renewViewer() {
+    if (viewer && !viewer.closed && viewer.BloomViewer && viewer.BloomViewer.shown()) viewer.BloomViewer.show(viewer.BloomViewer.shown());
+  }
+  $('gen-view').addEventListener('click', openViewer);
+  $('gen-view').addEventListener('keydown', (ev) => {
+    if ((ev.key === 'Enter' || ev.key === ' ') && !ev.ctrlKey && !ev.altKey) {
+      ev.preventDefault();
+      openViewer();
+    }
+  });
 
   function renderStage() {
     const gen = document.body.dataset.mode === 'generate';
@@ -1512,11 +1612,12 @@
     results.push(r);
     if (results.length > MAX_THUMBS) results.shift();
     show(r);
+    renewViewer();
   }
 
   function show(r) {
     shown = r;
-    showPicture(r.picture);
+    showPicture(r.picture, r);
     $('gen-file-name').textContent = Form.resultLine(r);
     $('gen-file-name').title = r.file;
     const parts = r.file.split(/[\\/]/);
@@ -1607,6 +1708,8 @@
       return Form.request({ ...form, values: { ...form.values, model } }, d, { hires: false });
     },
     blocked: () => Form.blocked({ workflow: !!current, missing: missing.length, engine: engine && engine.state }),
+    // For the picture viewer (src/viewer.js): the row of pictures as it is now, and the one the stage showed when it was clicked.
+    pictures: () => ({ list: results.slice(), shown: onStage }),
     // Why nothing can run with the workflow called `name` (Edit's own Model box), or null. Its files are not checked here: the run
     // stops on one ComfyUI has not got, and says which.
     blockedWith: (name) => Form.blocked({ workflow: workflows.some((w) => w.name === name), missing: 0, engine: engine && engine.state }),

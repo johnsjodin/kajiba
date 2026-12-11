@@ -1111,13 +1111,230 @@ test('The handles under Prompt and Negative are tab stops: Up and Down change th
   assert.deepEqual(await handle(), { ...first, now: 52, height: 52 });
   await page.keyboard.press('End');
   const end = await handle();
-  assert.deepEqual([end.now, end.height], [first.max, first.max]);
+  // End is the handle's most (UX review 2026-12-11-7, L6): as tall as it can be without the panel scrolling; the keys go no further.
+  assert.deepEqual([end.now, end.height, end.max], [first.max, first.max, first.max]);
+  const fits = () => page.evaluate(() => { const p = document.getElementById('gen-panel'); return p.scrollHeight - p.clientHeight; });
+  assert.equal(await fits(), 0, 'End: as tall as it can be without scrolling');
+  await page.keyboard.press('Shift+ArrowDown');
+  assert.equal((await handle()).height, end.height, 'the keys stop there');
   assert.equal(await page.inputValue('#gen-prompt'), '', 'nothing typed in the prompt');
 
   // Kept for the next time, as a drag is.
   await page.reload();
   await page.waitForFunction(() => document.getElementById('gen-workflow').value);
-  assert.equal(Math.round(await page.evaluate(() => document.getElementById('gen-prompt').getBoundingClientRect().height)), first.max);
+  assert.equal(Math.round(await page.evaluate(() => document.getElementById('gen-prompt').getBoundingClientRect().height)), end.height);
+  assert.deepEqual(errors, []);
+});
+
+// UX review 2026-12-11-5, L10 (John, 2026-12-11: "Kör så"): Qwen-Image 2.1's long note of missing files cut 42 px off Create's bottom.
+// The prompt box gives way instead, and gets its height back; dragged taller than fits, the panel scrolls rather than cuts.
+test('Create fits its panel: the prompt box gives way to a long note and gets its height back; dragged taller, the panel scrolls', { skip }, async (t) => {
+  const { app, page, errors } = await open(t);
+  const { sizePage } = require('../../../tests/helpers/app.js');
+  await sizePage(app, page);
+  const look = () => page.evaluate(() => {
+    const p = document.getElementById('gen-panel'), list = document.getElementById('gen-loras').getBoundingClientRect();
+    return { over: p.scrollHeight - p.clientHeight, prompt: Math.round(document.getElementById('gen-prompt').getBoundingClientRect().height),
+      list: Math.round(list.height), listInside: list.bottom <= p.getBoundingClientRect().bottom + 0.5 };
+  });
+  // Kajiba's CLAUDE.md, "Grönt här och rött på GitHub": the page is read when what should happen has happened (the boxes are fit
+  // by a ResizeObserver, a frame or more after the change), never after a count of frames. `until` waits for it, then reads.
+  const until = async (fn, arg) => {
+    await page.waitForFunction(fn, arg, { timeout: 5000 });
+    return look();
+  };
+  const fits = () => document.getElementById('gen-panel').scrollHeight <= document.getElementById('gen-panel').clientHeight;
+  const promptIs = (h) => Math.round(document.getElementById('gen-prompt').getBoundingClientRect().height) === h;
+  const krea = await until(fits);
+  assert.deepEqual([krea.over, krea.listInside], [0, true]);
+  await page.selectOption('#gen-workflow', 'Qwen-Image 2.1: text to image');
+  await page.waitForFunction(() => !document.getElementById('gen-files-missing').hidden);
+  assert.match(await page.textContent('#gen-files-missing'), /Not on this computer: .*ComfyUI has not got the node/);
+  // Nothing cut, nothing to scroll: the prompt gave way.
+  const qwen = await until((h) => {
+    const p = document.getElementById('gen-panel');
+    return p.scrollHeight <= p.clientHeight && document.getElementById('gen-prompt').getBoundingClientRect().height < h - 1;
+  }, krea.prompt);
+  assert.ok(qwen.list >= 62 && qwen.listInside, 'the LoRA list keeps its row: ' + JSON.stringify(qwen));
+  assert.ok(qwen.prompt >= 80, 'the prompt gave way, to its least at most: ' + JSON.stringify([krea, qwen]));
+  await page.selectOption('#gen-workflow', 'Krea 2 Turbo: text to image');
+  await page.waitForFunction(() => document.getElementById('gen-files-missing').hidden);
+  await until(promptIs, krea.prompt); // its height back
+
+  // Dragged taller than fits with the mouse: the user's choice, and the panel scrolls (John: "då är eventuellt rullande nåt man får
+  // ta"). Its scroll bar leaves Add LoRA inside the panel (UX review 2026-12-11-7, M1: it went 6 px under it).
+  await page.focus('#gen-prompt-split');
+  await page.keyboard.press('End');
+  const fitted = await until((h) => document.getElementById('gen-prompt').getBoundingClientRect().height > h + 8, krea.prompt);
+  assert.equal(fitted.over, 0, 'End: as tall as fits');
+  const handleAt = await page.$eval('#gen-prompt-split', (s) => s.getBoundingClientRect().toJSON());
+  await page.mouse.move(handleAt.x + 20, handleAt.y + 4);
+  await page.mouse.down();
+  await page.mouse.move(handleAt.x + 20, handleAt.y + 44, { steps: 4 });
+  await page.mouse.up();
+  const tall = await until(() => { const p = document.getElementById('gen-panel'); return p.scrollHeight - p.clientHeight > 30; });
+  assert.ok(tall.over <= 40, 'scrolls by what was dragged past: ' + JSON.stringify(tall));
+  const inside = () => page.evaluate(() => {
+    const p = document.getElementById('gen-panel'), inner = p.getBoundingClientRect().left + p.clientLeft + p.clientWidth;
+    return { bar: p.offsetWidth - p.clientWidth, add: document.getElementById('gen-lora-add').getBoundingClientRect().right <= inner + 0.5 };
+  });
+  await page.waitForFunction(() => { const p = document.getElementById('gen-panel'); return p.offsetWidth > p.clientWidth; });
+  assert.ok((await inside()).add, 'Add LoRA beside the scroll bar');
+
+  // Opened again with that height kept: as tall as fits, and no scroll bar left for a fraction of a pixel (M1).
+  await page.reload();
+  await page.waitForFunction(() => document.getElementById('gen-workflow').value);
+  const again = await until((h) => {
+    const p = document.getElementById('gen-panel');
+    return Math.abs(document.getElementById('gen-prompt').getBoundingClientRect().height - h) <= 1 && p.offsetWidth === p.clientWidth;
+  }, fitted.prompt);
+  assert.equal(again.over, 0);
+
+  // The negative gives way too, once the prompt is at its least (L2): Illustrious with the negative at its End, then Qwen.
+  await page.selectOption('#gen-workflow', 'Illustrious: text to image');
+  await page.waitForFunction(() => document.getElementById('gen-negative').getClientRects().length);
+  const negative = () => Math.round(document.getElementById('gen-negative').getBoundingClientRect().height);
+  const lowNegative = await page.evaluate(negative);
+  // The prompt at its least first (the review's case): the room is the negative's, and in Qwen only the negative can give way.
+  await page.focus('#gen-prompt-split');
+  await page.keyboard.press('Home');
+  await page.waitForFunction(() => Math.round(document.getElementById('gen-prompt').getBoundingClientRect().height) === 52);
+  await page.focus('#gen-negative-split');
+  await page.keyboard.press('End');
+  await page.waitForFunction((h) => Math.round(document.getElementById('gen-negative').getBoundingClientRect().height) > h, lowNegative);
+  const tallNegative = await page.evaluate(negative);
+  await page.selectOption('#gen-workflow', 'Qwen-Image 2.1: text to image');
+  await page.waitForFunction(() => !document.getElementById('gen-files-missing').hidden);
+  // Nothing to scroll, no scroll bar: the negative gave way after the prompt.
+  await until((h) => {
+    const p = document.getElementById('gen-panel');
+    return p.offsetWidth === p.clientWidth && p.scrollHeight <= p.clientHeight
+      && Math.round(document.getElementById('gen-negative').getBoundingClientRect().height) < h;
+  }, tallNegative);
+  await page.selectOption('#gen-workflow', 'Illustrious: text to image');
+  await page.waitForFunction((h) => Math.round(document.getElementById('gen-negative').getBoundingClientRect().height) === h, tallNegative); // its height back
+  assert.deepEqual(errors, []);
+});
+
+// John, 2026-12-11: "Kan vi göra så att den genererade bilden i Create öppnas i ... ett nytt bildvisarfönster när man klickar på
+// den? Som i Forge" and "Fit to screen snarare".
+test('A click on Create\'s picture opens it fit to the screen in a viewer window; the arrows go through the row, Escape closes', { skip }, async (t) => {
+  const { app, page, errors } = await open(t);
+  await page.fill('#gen-prompt', 'a fox at dusk');
+  await page.fill('#gen-seed', '40');
+  await page.fill('#gen-count', '3');
+  await page.click('#gen-run');
+  await page.waitForFunction(() => document.getElementById('gen-run').textContent === 'Generate' && document.querySelectorAll('.gen-thumb').length === 3, null, { timeout: 15000 });
+  assert.equal(await page.$eval('#gen-view', (v) => getComputedStyle(v).cursor), 'zoom-in');
+  // A button with a name (UX review 2026-12-11-7, M3), and its focus ring inside it, where #view-wrap does not clip it (M2).
+  assert.deepEqual(await page.$eval('#gen-view', (v) => [v.getAttribute('role'), v.getAttribute('aria-label')]),
+    ['button', '00002-42.png: open it fit to the screen, in a window of its own']);
+  await page.keyboard.press('Shift'); // a key first: focus from a script then shows its ring, as Tab's does
+  await page.focus('#gen-view');
+  // The offset is in the page's zoom (main/fit.js): inside is below zero.
+  const ring = await page.$eval('#gen-view', (v) => [v.matches(':focus-visible'), parseFloat(getComputedStyle(v).outlineOffset)]);
+  assert.ok(ring[0] && ring[1] <= -2, JSON.stringify(ring));
+  // Only the viewer opens as a window (security review 2026-12-11-view, 3); the help has its own, main.js openHelp.
+  assert.deepEqual(await page.evaluate(() => [window.open('index.html', 'x'), window.open('../../launcher/index.html', 'y')]), [null, null]);
+  assert.equal(app.windows().length, 1);
+
+  let opened = app.waitForEvent('window');
+  await page.click('#gen-view');
+  const viewer = await opened;
+  await viewer.waitForFunction(() => document.getElementById('viewer-picture').complete && document.getElementById('viewer-picture').naturalWidth > 0);
+  const look = () => viewer.evaluate(() => {
+    const img = document.getElementById('viewer-picture'), box = img.getBoundingClientRect();
+    // The picture as drawn: object-fit contain, so the larger share of its box it fills is the whole box.
+    const scale = Math.min(box.width / img.naturalWidth, box.height / img.naturalHeight);
+    return { title: document.title, src: img.src.slice(-40), natural: [img.naturalWidth, img.naturalHeight], fit: getComputedStyle(img).objectFit,
+      fills: [Math.round(box.width), Math.round(box.height)], room: [innerWidth, innerHeight], drawn: [Math.round(img.naturalWidth * scale), Math.round(img.naturalHeight * scale)] };
+  });
+  // The title is read when it is the one looked for (Kajiba's CLAUDE.md, "Grönt här och rött på GitHub"), never right after a key.
+  const titled = (title) => viewer.waitForFunction((t) => document.title === t, title, { timeout: 5000 });
+  await titled('00002-42.png, seed 42, 3 of 3');
+  const first = await look();
+  assert.equal(first.src, (await page.$eval('#gen-view', (v) => v.src)).slice(-40), 'the picture on the stage');
+  assert.equal(first.fit, 'contain');
+  assert.deepEqual(first.fills, first.room, 'its box is the window');
+  assert.ok(first.drawn[0] === first.room[0] || first.drawn[1] === first.room[1], 'fit to the window: ' + JSON.stringify(first));
+  // Out of sight in a test (main/main.js), and as large as the screen's work area.
+  const bounds = await app.evaluate(({ BrowserWindow, screen }, href) => {
+    const win = BrowserWindow.getAllWindows().find((one) => one.webContents.getURL() === href);
+    return { at: win.getBounds(), area: screen.getDisplayMatching(win.getBounds()).workArea, focusable: win.isFocusable() };
+  }, viewer.url());
+  assert.ok(bounds.at.x < -10000 && !bounds.focusable, JSON.stringify(bounds));
+  assert.equal(await viewer.evaluate(() => typeof window.kajiba), 'undefined', 'no bridge to the main process');
+
+  // The help's example: Left twice says 1 of 3.
+  await viewer.keyboard.press('ArrowLeft');
+  await titled('00001-41.png, seed 41, 2 of 3');
+  await viewer.keyboard.press('ArrowLeft');
+  await titled('00000-40.png, seed 40, 1 of 3');
+  // Up at the first stays there: Right after it shows the second, so the Up was not a step.
+  await viewer.keyboard.press('ArrowUp');
+  await viewer.keyboard.press('ArrowRight');
+  await titled('00001-41.png, seed 41, 2 of 3');
+  await viewer.keyboard.press('End');
+  await titled('00002-42.png, seed 42, 3 of 3');
+  await viewer.keyboard.press('Home');
+  await titled('00000-40.png, seed 40, 1 of 3');
+  await viewer.keyboard.press('End');
+  await titled('00002-42.png, seed 42, 3 of 3');
+  // A picture made meanwhile is counted in the title (UX review 2026-12-11-7, L4); the viewer stays on its picture.
+  await page.fill('#gen-count', '1');
+  await page.click('#gen-run');
+  await page.waitForFunction(() => document.getElementById('gen-run').textContent === 'Generate' && document.querySelectorAll('.gen-thumb').length === 4, null, { timeout: 15000 });
+  await viewer.waitForFunction(() => document.title === '00002-42.png, seed 42, 3 of 4');
+
+  // Another picture clicked in Bloom is shown in the viewer that is open, not in a second one.
+  await page.click('.gen-thumb:first-child');
+  await page.click('#gen-view');
+  await titled('00000-40.png, seed 40, 1 of 4');
+  assert.equal(app.windows().length, 2);
+
+  // The arrows and Close on the screen (John, 2026-12-11: "Ja, pilar och stäng"): an arrow with nowhere to go is off.
+  const off = () => viewer.evaluate(() => [document.getElementById('viewer-previous').disabled, document.getElementById('viewer-next').disabled]);
+  assert.deepEqual(await off(), [true, false]);
+  await viewer.click('#viewer-next');
+  await titled('00001-41.png, seed 41, 2 of 4');
+  assert.deepEqual(await off(), [false, false]);
+  await viewer.click('#viewer-previous');
+  await titled('00000-40.png, seed 40, 1 of 4');
+  await viewer.keyboard.press('End');
+  await titled('00003-40.png, seed 40, 4 of 4');
+  assert.deepEqual(await off(), [false, true]);
+  // Each has a hovertext that says its key, and is drawn inside the window.
+  const buttons = await viewer.evaluate(() => [...document.querySelectorAll('.viewer-button')].map((b) => {
+    const r = b.getBoundingClientRect();
+    return { title: b.title, inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && r.width >= 44 };
+  }));
+  assert.deepEqual(buttons.map((b) => b.inside), [true, true, true]);
+  assert.deepEqual(buttons.map((b) => /\((Left|Right|Escape)\)$/.test(b.title)), [true, true, true]);
+
+  // The window goes in the middle of the key press, which Playwright then calls closed: the close event is the proof.
+  const gone = viewer.waitForEvent('close');
+  await viewer.keyboard.press('Escape').catch(() => {});
+  await gone;
+  assert.equal(app.windows().length, 1);
+
+  // The keyboard opens it too; Close on the screen closes it.
+  opened = app.waitForEvent('window');
+  await page.focus('#gen-view');
+  await page.keyboard.press('Enter');
+  const closing = await opened;
+  const shut = closing.waitForEvent('close');
+  await closing.click('#viewer-close').catch(() => {}); // closed in the middle of the click, as Escape is
+  await shut;
+
+  // Leaving Bloom closes it: it reads Bloom's pictures.
+  opened = app.waitForEvent('window');
+  await page.focus('#gen-view');
+  await page.keyboard.press('Enter');
+  const again = await opened;
+  const closed = again.waitForEvent('close');
+  await page.goto('kajiba://app/launcher/index.html');
+  await closed;
+  assert.equal(app.windows().length, 1);
   assert.deepEqual(errors, []);
 });
 

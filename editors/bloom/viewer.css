@@ -1,0 +1,15 @@
+/* The picture viewer (viewer.html): the picture fit to the window, larger or smaller, on black, as Forge's. */
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #000; cursor: default; }
+#viewer-picture { display: block; width: 100%; height: 100%; object-fit: contain; }
+
+/* The arrows at the sides and Close in the corner (John, 2026-12-11: "Ja, pilar och stäng"): flat, white on a dark veil, so that
+   they are seen on any picture. */
+.viewer-button { position: fixed; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 0; color: #fff;
+  background: rgba(0, 0, 0, 0.6); cursor: pointer; }
+.viewer-button::before { width: 28px; height: 28px; }
+.viewer-button:hover:not(:disabled) { background: rgba(48, 48, 48, 0.85); }
+.viewer-button:disabled { opacity: 0.3; cursor: default; }
+.viewer-button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#viewer-previous { left: 12px; top: calc(50% - 24px); }
+#viewer-next { right: 12px; top: calc(50% - 24px); }
+#viewer-close { right: 12px; top: 12px; }

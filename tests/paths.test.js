@@ -2,7 +2,14 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');
-const { START, fileFor, isAppAddress, helpOf, helpAddress } = require('../main/paths.js');
+const { START, VIEWER, fileFor, isAppAddress, helpOf, helpAddress, isViewer } = require('../main/paths.js');
+
+test('the only page a page may open as a window is Bloom\'s picture viewer, on the app\'s origin', () => {
+  assert.equal(isViewer(VIEWER), true);
+  assert.ok(fileFor(require('path').join(__dirname, '..'), VIEWER).endsWith(require('path').join('editors', 'bloom', 'viewer.html')));
+  for (const url of ['kajiba://help/editors/bloom/viewer.html', 'kajiba://app/editors/bloom/viewer.html?x', 'kajiba://app/editors/cut/viewer.html',
+    'https://example.com/editors/bloom/viewer.html', 'kajiba://app/editors/bloom/index.html', null]) assert.equal(isViewer(url), false, String(url));
+});
 
 const ROOT = path.resolve(__dirname, '..');
 const under = (...parts) => path.join(ROOT, ...parts);
