@@ -25,7 +25,15 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   skriver dem, bara tomma fält fylls), `civitai-client.js` (API:t; `KAJIBA_CIVITAI` är adressen, en testapp har `off` om inte
   `launch({ civitai })` ger `tests/helpers/fake-civitai.js`; med en annan adress än Civitais hämtas bilder bara därifrån, så att ett
   inspelat svar aldrig når Civitai), `lookup.js` (en fil i taget: hash, json skriven atomiskt, förhandsbild) och `http.js` (ett svar
-  läst med tak). Inget test når den riktiga Civitai. `smith.js`: Prompt Smith (Blooms Enhance)
+  läst med tak). Inget test når den riktiga Civitai. **Galleriet On Civitai** (etapp 8b): `civitai-search.js` (rent: sökningens
+  adress, alla modeller med `nsfw=true` och kortets bild SFW först med `pickPreview`, familjen som Civitais egna basmodellnamn ur
+  `/enums`, målmappen: Forges när ComfyUI har den), `civitai-download.js` (kön, en i taget, till `<namn>.part` som får sitt namn när
+  SHA256 stämmer, också efter Motrix, som Kajiba läser om; en fil utan SHA256 hos Civitai hämtas inte; Stop gäller från början,
+  också medan versionen och mapparna frågas; sedan json och bild med `lookup.known`; bara `.safetensors`) och `motrix.js` (Johns Motrix över aria2:s JSON-RPC
+  på 127.0.0.1, nyckeln ur Motrix egen `system.json`; `KAJIBA_MOTRIX=off` i en testapp om inte `launch({ motrix })` ger
+  `tests/helpers/fake-motrix.js`). En nedladdning tar LoRA Info:s nyckel i Forges `config.json` (`forgeKey`), läst när den behövs,
+  aldrig sparad, och skickad bara till Civitais nedladdningsadress, aldrig vidare till lagringen eller till Motrix: Motrix får bara
+  Civitais signerade adress (`link`), och skickar Civitai filen direkt laddar Kajiba ner den själv. `smith.js`: Prompt Smith (Blooms Enhance)
   och Tag Autocompletes listor; presets, inställningar och taggfiler kopieras en gång ur Forge till `bloom/presets` och `bloom/tags`,
   språkmodellen anropas här. API-nyckeln sparas krypterad när Windows kan (`safeStorage`; annars i klartext, som Forge), går aldrig
   till en sida, och skickas bara till ursprunget den gavs för (`keyFor`) och bara över https eller till den här datorn. En testapp importerar
@@ -202,9 +210,15 @@ har bara det som är dess eget.
   Wave 15 av dem): en PR kör bara det den rör och stannar vid första röda filen (`tools/ci-tests.js`, `tests/ci-tests.test.js`). Bara
   en editors mapp ändrad: dess tester och `tests/`; något annat än Markdown utanför editorerna: allt. Kör testfilerna för ändringen
   lokalt med `KAJIBA_SLOW_FRAMES=150` innan PR:en öppnas, och pusha inte till en öppen PR för varje litet steg: varje push är en körning. Lokalt körs bara testfilerna för ändringen, högst 4 åt
-  gången (`--test-concurrency=4`), och e2e-filerna tas bort ur ett glob för enhetstester. En gren går till main genom en PR, öppnad
-  när etappen är klar, och mergas när CI är grön (John, 2026-12-07: "Merge alltid när CI är grön"). Repot är privat, så körningen tar Windows-minuter ur kontots månadspott (2 000
-  minuter); en ny push på samma gren avbryter den förra körningen.
+  gången (`--test-concurrency=4`), och e2e-filerna tas bort ur ett glob för enhetstester. En ny push på samma gren avbryter den förra körningen.
+- **Samlingsgrenen `develop`** (John, 2026-12-11: "Man kan ju även skita i att göra en PR för varje branch"; 22 körningar den dagen,
+  en per liten önskan): en arbetsgren görs från `develop` (`git worktree add .claude/worktrees/<namn> -b <gren> develop`) och mergas
+  in i `develop` lokalt, utan PR, när ändringens testfiler är gröna lokalt med `KAJIBA_SLOW_FRAMES=150`; sedan pushas `develop` och
+  arbetsgrenen tas bort. En PR `develop` → main öppnas högst en gång om dagen, en dag då något ändrats, eller när John ber om det
+  ("En gång per dag är mer än tillräckligt"), och mergas när CI är grön (John, 2026-12-07: "Merge alltid när CI är grön") med
+  `gh pr merge --merge`, **aldrig `--delete-branch`**: `develop` står kvar. Kajibas mapp (`C:\CKG\apps\kajiba`) står på `develop`, så
+  exen från `npm run package` där är det senaste, och den ska inte bytas till en annan gren. Repot är publikt till nyår (gratis CI);
+  sedan privat igen, och då högst en körning per dygn ur kontots 2 000 minuter.
 - `npm run package` bygger `out/Kajiba/`, som Johns skrivbordsgenväg startar. Har han Kajiba
   öppen fallerar det med EPERM: be honom stänga appen, bygg ingen omväg.
 - **Grönt här och rött på GitHub:** kör testfilen med `KAJIBA_SLOW_FRAMES=150` (`tests/helpers/app.js`), som gör varje bild i sidan

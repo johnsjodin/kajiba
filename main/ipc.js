@@ -19,6 +19,9 @@ const Library = require('./library.js');
 const SmithMain = require('./smith.js');
 const Lookup = require('./lookup.js');
 const CivitaiClient = require('./civitai-client.js');
+const CivitaiSearch = require('./civitai-search.js');
+const CivitaiDownload = require('./civitai-download.js');
+const Motrix = require('./motrix.js');
 const Convert = require('./convert.js');
 const Log = require('./log.js');
 const Guess = require('./guess.js');
@@ -28,7 +31,7 @@ const { isAppAddress } = require('./paths.js');
 const MAX_READ = 2 * 1024 * 1024 * 1024; // a file larger than this is not opened into a page
 
 // Bloom's engine and its pages: the rules, tested apart from Electron (main/comfy-setup.js).
-const { engineOptions, forgeFolder, onNavigate, pageWrites } = require('./comfy-setup.js');
+const { engineOptions, forgeFolder, forgeKey, onNavigate, pageWrites } = require('./comfy-setup.js');
 
 function register() {
   const access = Access.create();
@@ -75,6 +78,12 @@ function register() {
   let imported = null;
   // A failed import is tried again the next time Bloom asks (codecheck 2026-12-09: the failure was kept for the session).
   const importOnce = () => (imported = imported || library.importForge().catch((err) => { imported = null; return { error: String(err.message) }; }));
+  // Civitai (main/civitai-client.js), for Find on Civitai (main/lookup.js) and the gallery's search and downloads. KAJIBA_CIVITAI is
+  // for the tests: "off" (a test app never reaches Civitai, tests/helpers/app.js) or a stand-in's address
+  // (tests/helpers/fake-civitai.js). A download takes the key John gave LoRA Info in Forge, when there is one; it is read when a
+  // download starts, never kept, and goes only to Civitai.
+  const civitai = CivitaiClient.create({ base: process.env.KAJIBA_CIVITAI || CivitaiClient.API, key: () => forgeKey(forgeNow) });
+  const lookup = Lookup.create({ api: civitai, log: (text) => logTo('bloom', text) });
   // The queue (main/runner.js). Its pictures go in output/ of the projects folder (main/output.js), or of the one Kajiba suggests
   // when none is chosen; each job's events go to the page that asked for it, and only there.
   const runner = Runner.create({
@@ -82,9 +91,17 @@ function register() {
     version: () => engine.state().version || '', workflow: workflowNamed, workflows: () => [...workflows.all.values()], library,
     send: (event, owner) => { if (owner && !owner.isDestroyed()) owner.send('comfy:job', event); },
     log: (text) => logTo('comfyui', text),
-    // Find on Civitai (main/lookup.js). KAJIBA_CIVITAI is for the tests: "off" (a test app never reaches Civitai,
-    // tests/helpers/app.js) or a stand-in's address (tests/helpers/fake-civitai.js).
-    lookup: Lookup.create({ api: CivitaiClient.create({ base: process.env.KAJIBA_CIVITAI || CivitaiClient.API }), log: (text) => logTo('bloom', text) }),
+    lookup,
+  });
+  // The gallery's downloads from Civitai (main/civitai-download.js): through Motrix when it runs, else by Kajiba. KAJIBA_MOTRIX is
+  // for the tests: "off" (a test app never reaches John's Motrix) or a stand-in's address (tests/helpers/fake-motrix.js).
+  const motrixAt = process.env.KAJIBA_MOTRIX;
+  const motrix = Motrix.create({ config: () => (motrixAt === 'off' ? null : motrixAt ? { address: motrixAt, secret: '' } : Motrix.readConfig(app.getPath('appData'))) });
+  const downloads = CivitaiDownload.create({
+    api: civitai, motrix, forge: forgeNow, folders: (kind) => runner.folderPaths(kind),
+    annotate: (file, kind, version, sha) => lookup.known(file, kind, version, sha), forget: () => runner.forget(),
+    send: (event, owner) => { if (owner && !owner.isDestroyed()) owner.send('civitai:download', event); },
+    log: (text) => logTo('bloom', text),
   });
   engine.on((state) => {
     if (state.state !== 'ready') runner.forget();
@@ -473,6 +490,41 @@ function register() {
     ready();
     return runner.lookup(String(kind), String(name));
   });
+  // The gallery On Civitai (stage 8b): one page of a search ({ tab, query, sort, family, cursor }) as cards, with `narrowed` false
+  // when Civitai has none of the family's base models and the search is not narrowed by it; a card's picture as a data URL, or
+  // null; where each kind of download goes; and the downloads, whose steps go to the page that asked (civitai:download).
+  let baseModels = null; // Civitai's names for its base models, asked once a run
+  handle('civitai:search', async (win, request) => {
+    const r = request && typeof request === 'object' ? request : {};
+    const tab = r.tab === 'models' ? 'models' : 'loras';
+    let bases = [];
+    if (typeof r.family === 'string' && r.family !== 'all') {
+      if (!baseModels || !baseModels.length) baseModels = await civitai.baseModels(); // an empty answer is asked again
+      bases = CivitaiSearch.familyBases(r.family, baseModels);
+    }
+    const asked = CivitaiSearch.searchPath({ tab, query: r.query, sort: r.sort, bases: bases || [], cursor: typeof r.cursor === 'string' ? r.cursor : '' });
+    return { ...CivitaiSearch.pageOf(await civitai.search(asked), tab), narrowed: bases !== null };
+  });
+  handle('civitai:picture', async (win, url) => {
+    try {
+      const got = await civitai.image(String(url));
+      return 'data:image/' + (got.ext === 'jpg' ? 'jpeg' : got.ext) + ';base64,' + got.bytes.toString('base64');
+    } catch {
+      return null;
+    }
+  });
+  handle('civitai:folders', async () => {
+    ready();
+    const out = {};
+    for (const kind of ['loras', 'checkpoints', 'diffusion_models']) out[kind] = CivitaiSearch.targetFolder(await runner.folderPaths(kind), forgeNow);
+    return out;
+  });
+  handle('civitai:download', (win, tab, id, name) => {
+    ready();
+    return downloads.start(String(tab), Number(id), String(name || ''), win.webContents);
+  });
+  handle('civitai:stop', (win, id) => downloads.stop(Number(id)));
+  handle('civitai:downloads', () => downloads.list());
   // Bloom's styles; a new one at the end (refused with a sentence when the name is taken or it has no text).
   handle('comfy:styles', async () => {
     await importOnce();

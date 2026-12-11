@@ -436,6 +436,13 @@ function create(options) {
 
   // Forgets what ComfyUI offers (a new start, a new model in a folder), so that the next job asks again.
   const forget = () => { info = null; folders = null; };
+  // ComfyUI's folders of one kind ('loras', 'checkpoints', 'diffusion_models'; a diffusion model goes in unet's when ComfyUI has no
+  // diffusion_models), asked each time: where a download from Civitai goes (main/civitai-download.js).
+  async function folderPaths(kind) {
+    const paths = await Comfy.request(port, 'GET', '/internal/folder_paths');
+    const dirs = (key) => (paths && Array.isArray(paths[key]) ? paths[key].map((p) => String(Array.isArray(p) ? p[0] : p)) : []);
+    return dirs(kind).length || kind !== 'diffusion_models' ? dirs(kind) : dirs('unet');
+  }
 
   function close() {
     if (socket) socket.close();
@@ -525,7 +532,7 @@ function create(options) {
     return { ...got, modelFamilies, hires, background, detect, control, missingNodes: missingNodes(info, workflow) };
   }
 
-  return { run, cancel, cancelAll, keep, forget, close, loras, loraPicture, models, modelPicture, lookup, info: objectInfo, lists, saved };
+  return { run, cancel, cancelAll, keep, forget, close, loras, loraPicture, models, modelPicture, lookup, folderPaths, info: objectInfo, lists, saved };
 }
 
 module.exports = { create, listsFor, missingNodes, seedsFor, rowOf, MAX_COUNT };

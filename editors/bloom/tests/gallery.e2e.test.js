@@ -38,7 +38,7 @@ function folders(root, words = 'detailtrig, sharp') {
   return { models, loras };
 }
 
-async function open(t, root, civitai) {
+async function open(t, root, civitai, motrix) {
   const { launch } = require('../../../tests/helpers/app.js');
   const { models, loras } = folders(root, t.words);
   // WarmLight's own words, for the test that needs a second LoRA with some (it has no info file in the others).
@@ -48,7 +48,7 @@ async function open(t, root, civitai) {
   fs.writeFileSync(path.join(forge, 'config.json'), JSON.stringify({ forge_preset: 'krea' }));
   const port = await freePort();
   const { app, page, errors } = await launch({
-    settings: { projectsRoot: path.join(root, 'projects') }, forge, civitai,
+    settings: { projectsRoot: path.join(root, 'projects') }, forge, civitai, motrix,
     comfy: { script: FAKE, port, args: '--loras ' + loras + ' --models ' + models + (typeof t.asked === 'string' ? ' --log ' + t.asked : '') },
   });
   t.after(() => app.close());
@@ -62,6 +62,11 @@ async function open(t, root, civitai) {
 
 const cards = (page) => page.$$eval('.gen-pic', (els) => els.map((e) => [e.dataset.name, e.classList.contains('other'), e.getAttribute('aria-selected')]));
 const status = (page) => page.textContent('#gen-pics-status');
+// What fn reads in the page once it has been drawn for what was done last (two frames).
+const now = async (page, fn) => {
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  return page.evaluate(fn);
+};
 // The pointer rests on a card until the detail shows it (it follows a card rested on, not one passed: UX review 2026-12-11-6, H1).
 const point = async (page, name) => {
   await page.hover('.gen-pic[data-name="' + name + '"]');
@@ -225,6 +230,162 @@ test('Find on Civitai looks the LoRAs shown up, writes what it found beside them
   assert.equal(await page.isDisabled('#gen-pics-find'), true);
   assert.equal(await page.getAttribute('#gen-pics-find', 'title'), 'Find on Civitai: every file shown has been looked up');
   assert.deepEqual(civitai.asked.filter((p) => p.includes('by-hash')).length, 2);
+  await page.keyboard.press('Escape');
+  assert.deepEqual(errors, []);
+});
+
+// Stage 8b (John, 2026-12-11): Source On Civitai searches there with the same box; a card shows a safe picture when the version has
+// one ("SFW-bilder först och NSFW om det inte fanns"), and its button downloads it, through Motrix when it runs; then it is under On
+// this computer. A stand-in Civitai and a stand-in Motrix: never the real ones.
+test('On Civitai: the search, a safe picture first, a download through Motrix, and the file under On this computer', { skip }, async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-gallery-civitai-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const FakeMotrix = require('../../../tests/helpers/fake-motrix.js');
+  const bytes = crypto.randomBytes(64 * 1024), sha = crypto.createHash('sha256').update(bytes).digest('hex');
+  const o = { files: { 21: bytes }, byId: {}, models: {} };
+  const civitai = await FakeCivitai.start(o);
+  t.after(civitai.close);
+  const at = civitai.origin;
+  const image = (name, level) => ({ type: 'image', url: at + '/images/x/original=true/' + name + '.png', nsfwLevel: level });
+  const cat2 = {
+    id: 21, modelId: 9, name: 'v2', baseModel: 'Krea 2', trainedWords: ['cat ears'], downloadUrl: at + '/api/download/models/21',
+    files: [{ name: 'CatEars-KREA2.safetensors', type: 'Model', primary: true, sizeKB: 64, hashes: { SHA256: sha }, downloadUrl: at + '/api/download/models/21' }],
+    images: [image('mature', 8), image('safe', 1)],
+  };
+  const cat1 = { ...cat2, id: 20, name: 'v1', baseModel: 'Illustrious', files: [{ ...cat2.files[0], name: 'CatEars-IL.safetensors' }], images: [image('only-mature', 16)] };
+  const pickle = { id: 30, name: 'v1', baseModel: 'Krea 2', files: [{ name: 'old.ckpt', type: 'Model', sizeKB: 1, hashes: {} }], images: [] };
+  o.byId[21] = cat2;
+  o.models[9] = { id: 9, name: 'Cat Ears', description: '<p>Ears.</p>', modelVersions: [cat2, cat1] };
+  o.search = () => ({
+    items: [
+      { id: 9, name: 'Cat Ears', type: 'LORA', creator: { username: 'neko' }, stats: { downloadCount: 1234 }, modelVersions: [cat2, cat1] },
+      { id: 10, name: 'Pickle', type: 'LORA', modelVersions: [pickle] },
+    ],
+    metadata: {},
+  });
+  const motrix = await FakeMotrix.start();
+  t.after(motrix.close);
+  const { page, errors, loras } = await open(t, root, civitai.base, motrix.address);
+  await page.click('#gen-gallery');
+  await page.waitForFunction(() => document.getElementById('gen-pics').open);
+  await tab(page, 'loras');
+  await page.selectOption('#gen-pics-source', 'civitai');
+  await page.waitForFunction(() => document.querySelectorAll('.gen-pic-cell').length === 2);
+  assert.equal(await page.isDisabled('#gen-pics-tab-workflows'), true);
+  // Every model, mature ones too, of the LoRA types, narrowed to the workflow's family by Civitai's own name for it.
+  const asked = civitai.searches[civitai.searches.length - 1];
+  assert.deepEqual([asked.getAll('types'), asked.get('nsfw'), asked.getAll('baseModels'), asked.get('sort')], [['LORA', 'LoCon', 'DoRA'], 'true', ['Krea 2'], 'Most Downloaded']);
+  // The card shows the safe picture of the version for Krea 2, never the mature one beside it.
+  await page.waitForFunction(() => (document.querySelector('.gen-pic[data-name="Cat Ears"] img') || {}).src);
+  assert.ok(civitai.asked.includes('/images/x/width=450/safe.png'));
+  assert.ok(!civitai.asked.some((p) => p.includes('mature')));
+  // A version with only a mature picture shows that one.
+  await page.selectOption('#gen-pics-version', '20');
+  await page.waitForFunction(() => /only-mature/.test(document.querySelector('.gen-pic[data-name="Cat Ears"]').dataset.picture));
+  await page.selectOption('#gen-pics-version', '21');
+  assert.equal(await page.textContent('#gen-pics-more'), 'By neko. 1,234 downloads');
+  assert.deepEqual(await page.$$eval('#gen-pics-words .gen-pics-word', (els) => els.map((e) => e.textContent)), ['cat ears']);
+  // Pickle's file is no .safetensors: it cannot be downloaded.
+  assert.equal(await page.isDisabled('.gen-pic-cell:has(.gen-pic[data-name="Pickle"]) .gen-pic-get'), true);
+  // The search box searches Civitai after a pause in typing.
+  const before = civitai.searches.length;
+  await page.focus('#gen-pics-search');
+  await page.keyboard.type('cat', { delay: 80 });
+  while (civitai.searches.length === before) await new Promise((r) => setTimeout(r, 50));
+  // An absence: a second search would come one pause (600 ms) after a letter, and the last letter is behind us; 1.5 s is room.
+  await new Promise((r) => setTimeout(r, 1500));
+  assert.equal(civitai.searches.length, before + 1, 'one search for the word, not one a letter');
+  assert.equal(civitai.searches[before].get('query'), 'cat');
+  // The card's button downloads it through Motrix, and it comes into ComfyUI's LoRA folder with its info.
+  await page.click('.gen-pic-cell:has(.gen-pic[data-name="Cat Ears"]) .gen-pic-get');
+  await page.waitForFunction(() => /^Downloaded Cat Ears v2/.test(document.getElementById('gen-pics-status').textContent), null, { timeout: 15000 });
+  // One line on the status line; the folder in its hover text.
+  assert.equal(await status(page), 'Downloaded Cat Ears v2: it is under On this computer now');
+  assert.equal(await page.getAttribute('#gen-pics-status', 'title'), 'Downloaded Cat Ears v2: it is under On this computer now. In ' + loras);
+  assert.ok(fs.readFileSync(path.join(loras, 'CatEars-KREA2.safetensors')).equals(bytes));
+  assert.equal(JSON.parse(fs.readFileSync(path.join(loras, 'CatEars-KREA2.json'), 'utf8'))['activation text'], 'cat ears');
+  assert.ok(motrix.calls.some((c) => c.method === 'aria2.addUri'));
+  await page.waitForFunction(() => document.querySelector('.gen-pic-cell:has(.gen-pic[data-name="Cat Ears"]) .gen-pic-get').textContent === 'On this computer');
+  // Its corner shows a tick, not an arrow that cannot be pressed.
+  assert.deepEqual(await page.$eval('.gen-pic-cell:has(.gen-pic[data-name="Cat Ears"]) .gen-pic-get', (b) => [b.classList.contains('ic-check'), b.classList.contains('ic-arrow-line-down')]), [true, false]);
+  // On this computer has it now, with its preview.
+  await page.selectOption('#gen-pics-source', 'local');
+  await page.selectOption('#gen-pics-family', 'all');
+  await page.fill('#gen-pics-search', '');
+  await page.waitForFunction(() => !!document.querySelector('.gen-pic[data-name="CatEars-KREA2.safetensors"] img'));
+  await page.click('.gen-pic[data-name="CatEars-KREA2.safetensors"]');
+  await page.waitForFunction(() => /^Added CatEars-KREA2 as a row/.test(document.getElementById('gen-pics-status').textContent));
+  await page.keyboard.press('Escape');
+  assert.deepEqual(errors, []);
+});
+
+// The detail is a column that never scrolls or runs over (UX review 2026-12-11-8, H1: 40 trigger words and long names pushed Version,
+// Civitai and Download out of it); a search left half typed for On this computer is not drawn there (M3); and a next page that fails
+// is not asked again at once (code review 2026-12-11-civitai, 1: the last card stayed in sight, and it was asked again and again).
+test('On Civitai: long text keeps the detail\'s controls in it, a half-typed search stays On Civitai, a failed next page waits', { skip }, async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-gallery-civitai-long-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const long = 'X'.repeat(80);
+  const version = (id) => ({
+    id, name: 'v' + id, baseModel: 'Krea 2', trainedWords: Array.from({ length: 40 }, (_, i) => 'trigger word number ' + i),
+    files: [{ name: long + id + '.safetensors', type: 'Model', primary: true, sizeKB: 150000, hashes: { SHA256: 'a'.repeat(64) } }], images: [],
+  });
+  const hits = (from) => Array.from({ length: 30 }, (_, i) => ({
+    id: from + i, name: i ? 'Model ' + (from + i) : long, type: 'LORA', creator: { username: long }, stats: { downloadCount: 123456 },
+    modelVersions: [version(from + i)],
+  }));
+  const civitai = await FakeCivitai.start({ search: (q) => (q.get('cursor') ? null : { items: hits(100), metadata: { nextCursor: 'c2' } }) });
+  t.after(civitai.close);
+  const { page, errors } = await open(t, root, civitai.base);
+  await page.click('#gen-gallery');
+  await page.waitForFunction(() => document.getElementById('gen-pics').open);
+  await tab(page, 'loras');
+  await page.selectOption('#gen-pics-source', 'civitai');
+  await page.waitForFunction(() => document.querySelectorAll('.gen-pic-cell').length === 30);
+  // The first card is the one with the long name, 40 words and a long file name: Version, Civitai and Download stand in the column,
+  // and the column does not run over; the words scroll in their own box.
+  const placed = await now(page, () => {
+    const box = document.getElementById('gen-pics-detail').getBoundingClientRect();
+    const inside = (id) => {
+      const r = document.getElementById(id).getBoundingClientRect();
+      return r.height > 0 && r.top >= box.top - 0.5 && r.bottom <= box.bottom + 0.5 && r.left >= box.left - 0.5 && r.right <= box.right + 0.5;
+    };
+    const d = document.getElementById('gen-pics-detail'), words = document.getElementById('gen-pics-words');
+    return {
+      name: document.getElementById('gen-pics-name').title.length, controls: ['gen-pics-version', 'gen-pics-civitai', 'gen-pics-download'].map(inside),
+      over: d.scrollHeight - d.clientHeight, words: words.querySelectorAll('.gen-pics-word').length, scrolls: words.scrollHeight > words.clientHeight,
+    };
+  });
+  assert.deepEqual(placed, { name: 80, controls: [true, true, true], over: 0, words: 40, scrolls: true });
+  // Download, Stop and On this computer are as wide, so Civitai beside it stays put.
+  const width = (label) => page.evaluate((text) => {
+    const b = document.getElementById('gen-pics-download'), was = b.textContent;
+    b.textContent = text;
+    const w = b.getBoundingClientRect().width;
+    b.textContent = was;
+    return w;
+  }, label);
+  const widths = [await width('Download'), await width('Stop'), await width('On this computer')];
+  assert.ok(widths.every((w) => w === widths[0]), widths.join(', '));
+  // The last card in sight asks for the next page; it fails, and it is not asked again at once (it is, after 15 s).
+  await page.$eval('#gen-pics-grid', (g) => { g.scrollTop = g.scrollHeight; });
+  const more = () => civitai.searches.filter((q) => q.get('cursor')).length;
+  while (!more()) await new Promise((r) => setTimeout(r, 50));
+  await page.waitForFunction(() => document.getElementById('gen-pics-status').classList.contains('error'));
+  // An absence: the observer fired again at once before; 2 s is room for many such rounds.
+  await new Promise((r) => setTimeout(r, 2000));
+  assert.equal(more(), 1);
+  assert.equal(await page.locator('.gen-pic-cell').count(), 30);
+  // A search typed and left for On this computer before the pause ends: the grid is this computer's, with its Sort.
+  await page.fill('#gen-pics-search', 'fil');
+  await page.selectOption('#gen-pics-source', 'local');
+  // An absence: the pause is 600 ms after the typing; 1.5 s is room for it and an answer.
+  await new Promise((r) => setTimeout(r, 1500));
+  const after = await now(page, () => ({
+    civitai: document.querySelectorAll('.gen-pic-cell').length, sorts: [...document.getElementById('gen-pics-sort').options].map((o) => o.value),
+    find: getComputedStyle(document.getElementById('gen-pics-find')).visibility, version: document.getElementById('gen-pics-version-row').hidden,
+  }));
+  assert.deepEqual(after, { civitai: 0, sorts: ['name', 'newest', 'used'], find: 'visible', version: true });
   await page.keyboard.press('Escape');
   assert.deepEqual(errors, []);
 });

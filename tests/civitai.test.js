@@ -50,6 +50,8 @@ test('the preview is the first PG picture, else the first picture; never a video
   assert.strictEqual(Civitai.pickPreview(images).url, 'pg');
   assert.strictEqual(Civitai.pickPreview(images.slice(0, 2)).url, 'r');
   assert.strictEqual(Civitai.pickPreview([{ type: 'video', url: 'v' }]), null);
+  // Civitai's image list writes the level as a word: 'None' is PG.
+  assert.strictEqual(Civitai.pickPreview([{ type: 'image', url: 'x', nsfwLevel: 'X' }, { type: 'image', url: 'safe', nsfwLevel: 'None' }]).url, 'safe');
   assert.strictEqual(Civitai.pickPreview(null), null);
   assert.strictEqual(Civitai.sizedImageUrl('https://image.civitai.com/a/b/original=true/1.jpeg', 512), 'https://image.civitai.com/a/b/width=512/1.jpeg');
   assert.strictEqual(Civitai.sizedImageUrl('https://image.civitai.com/a/b/width=1024/1.jpeg', 512), 'https://image.civitai.com/a/b/width=512/1.jpeg');
@@ -68,6 +70,8 @@ test('a LoRA found on Civitai: Forge\'s fields and the record, as LoRA Info writ
   assert.strictEqual(record.trained_words.length, 11);
   assert.ok(record.versions.length >= 1 && record.versions.every((v) => Number.isInteger(v.id)));
   assert.strictEqual(Civitai.pageOf(record), 'https://civitai.com/models/2526937?modelVersionId=2839978');
+  // A name with HTML in it reaches Forge's card without it (Forge reads the description as HTML when a setting says so).
+  assert.strictEqual(Civitai.cardDescription('SDXL 1.0', '<img src=x onerror=alert(1)>Cat'), 'SDXL 1.0 · img src=x onerror=alert(1)Cat');
 });
 
 test('a checkpoint has sd_version_str and no trigger words; without the model page the version says the name', () => {

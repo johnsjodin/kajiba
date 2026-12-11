@@ -26,6 +26,13 @@ const failing = !!opt('error', false), loraDir = opt('loras', null), modelDir = 
 const late = !!opt('late', false), early = !!opt('early', false);
 
 const combo = (names) => [names];
+// The LoRA lists with any other .safetensors that is in --loras now (one downloaded from the gallery, stage 8b), as ComfyUI reads
+// its folders again.
+function withLoras() {
+  if (!loraDir) return INFO;
+  const names = [...new Set(INFO.LoraLoader.input.required.lora_name[0].concat(fs.readdirSync(loraDir).filter((n) => /\.safetensors$/i.test(n))))];
+  return { ...INFO, LoraLoaderModelOnly: { input: { required: { lora_name: combo(names) } } }, LoraLoader: { input: { required: { lora_name: combo(names) } } } };
+}
 const INFO = {
   UNETLoader: { input: { required: { unet_name: combo(['JANK2_v1.0_INT8_CONVROT.safetensors', 'Krea2_Turbo_convrot_int8mixed.safetensors']), weight_dtype: combo(['default']) } } },
   CLIPLoader: { input: { required: { clip_name: combo(['qwen3vl_4b_fp8_scaled.safetensors', 'qwen3vl_8b_int8_convrot.safetensors']), type: combo(['krea2']) } } },
@@ -191,7 +198,7 @@ if (diesNow) {
       };
       const url = new URL(req.url, 'http://x');
       if (req.method === 'GET' && url.pathname === '/system_stats') send(200, { system: { comfyui_version: '0.44.0-fake', os: 'nt' }, devices: [] });
-      else if (req.method === 'GET' && url.pathname === '/object_info') send(200, INFO);
+      else if (req.method === 'GET' && url.pathname === '/object_info') send(200, withLoras());
       else if (req.method === 'GET' && url.pathname === '/internal/folder_paths') send(200, { loras: loraDir ? [loraDir] : [], checkpoints: [], diffusion_models: modelDir ? [modelDir] : [] });
       else if (req.method === 'GET' && url.pathname === '/embeddings') send(200, ['lazyneg', 'lazypos']);
       else if (req.method === 'POST' && url.pathname === '/prompt') {
