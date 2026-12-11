@@ -300,11 +300,35 @@ function detect(image, width, height) {
   return { name: 'Detect', family: '', kind: 'detect', source: {}, graph, controls, loras: null, outputs: ['kajiba_out'] };
 }
 
+// A spot in Edit (etapp 4e, docs/bloom-spots.md): the thing clicked on in the picture uploaded as `image`, as one mask (a picture,
+// MaskToImage). SAM 3 takes the clicks without words: plus on the thing (spot_plus), minus on what is not it (spot_minus), JSON text
+// of [{ x, y }] in the picture's pixels; all the clicks are one thing (measured on John's ComfyUI 2026-12-11: one click on a cup gave
+// the cup, one on a face the whole head, and three minus on the hair the face; 0.7 s each). With clicks SAM 3 always gives a mask, so
+// no black one comes first as in detect.
+function spot(image) {
+  const graph = {
+    kajiba_image: { class_type: 'LoadImage', inputs: { image: temp(image) }, _meta: { title: 'The picture (Bloom)' } },
+    kajiba_sam: { class_type: 'CheckpointLoaderSimple', inputs: { ckpt_name: '' } },
+    kajiba_detect: {
+      class_type: 'SAM3_Detect',
+      inputs: { model: ['kajiba_sam', 0], image: ['kajiba_image', 0], positive_coords: '', negative_coords: '', threshold: 0.5, refine_iterations: 2, individual_masks: false },
+    },
+    kajiba_mask: { class_type: 'MaskToImage', inputs: { mask: ['kajiba_detect', 0] } },
+    kajiba_out: { class_type: 'PreviewImage', inputs: { images: ['kajiba_mask', 0] } },
+  };
+  const controls = {
+    detect_model: { node: 'kajiba_sam', input: 'ckpt_name' },
+    spot_plus: { node: 'kajiba_detect', input: 'positive_coords' },
+    spot_minus: { node: 'kajiba_detect', input: 'negative_coords' },
+  };
+  return { name: 'Spot', family: '', kind: 'spot', source: {}, graph, controls, loras: null, outputs: ['kajiba_out'] };
+}
+
 // A checkpoint that finds things rather than makes pictures (SAM 3): in the Detailer's list, never in a Model list.
 const isDetector = (name) => /(^|[\\/])sam\d[^\\/]*$/i.test(String(name));
 
-// The kinds of Bloom's own graphs (upscale, background, detect, and a part the Detailer makes again): never in a workflow file
-// (main/workflow.js KINDS), and their pictures are parts of a picture, not saved in output.
-const EDIT_KINDS = ['layer', 'mask', 'detect', 'detailer'];
+// The kinds of Bloom's own graphs (upscale, background, detect, a part the Detailer makes again, a spot's mask and a spot made
+// again): never in a workflow file (main/workflow.js KINDS), and their pictures are parts of a picture, not saved in output.
+const EDIT_KINDS = ['layer', 'mask', 'detect', 'detailer', 'spot', 'spotpart'];
 
-module.exports = { derive, hires, upscale, background, detect, isDetector, why, find, temp, SAMPLERS, EDIT_KINDS };
+module.exports = { derive, hires, upscale, background, detect, spot, isDetector, why, find, temp, SAMPLERS, EDIT_KINDS };

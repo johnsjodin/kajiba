@@ -115,8 +115,14 @@ async function runAll() {
     const repeat = Object.values(p.graph).find((n) => n.class_type === 'RepeatLatentBatch');
     const steps = sampler ? Number(sampler.inputs.steps) : 3;
     // SAM3_Detect: the black mask, then a mask for each of two things found, none when the words say "nothing".
-    const words = Object.values(p.graph).some((n) => n.class_type === 'SAM3_Detect') && Object.values(p.graph).find((n) => n.class_type === 'CLIPTextEncode');
-    const found = words ? (/nothing/.test(words.inputs.text) ? ['none'] : ['none', 'first', 'second']) : null;
+    // With clicks and no words (a spot in Edit, main/derive.js spot): one mask, by where the first click on the thing is: in the
+    // picture's left half the first shape, in its right half the second, and in its top four rows nothing (a black mask).
+    const sam = Object.values(p.graph).find((n) => n.class_type === 'SAM3_Detect');
+    const words = sam && Object.values(p.graph).find((n) => n.class_type === 'CLIPTextEncode');
+    const clicked = sam && !words && (JSON.parse(sam.inputs.positive_coords || '[]')[0] || { x: 0, y: 0 });
+    const across = loaded ? (uploads.get(loaded.inputs.image) || [2, 2])[0] : 2;
+    const found = words ? (/nothing/.test(words.inputs.text) ? ['none'] : ['none', 'first', 'second'])
+      : clicked ? [clicked.y < 4 ? 'none' : clicked.x < across / 2 ? 'first' : 'second'] : null;
     const batch = found ? found.length : repeat ? Number(repeat.inputs.amount) : latent ? Number(latent.inputs.batch_size) : 1;
     let stopped = false;
     for (let i = 1; i <= steps; i++) {

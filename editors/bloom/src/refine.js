@@ -101,9 +101,11 @@
     return below ? below.id : doc.active;
   }
 
-  // What the button does now: { kind, mask } or null with no picture.
+  // What the button does now: { kind, mask } or null with no picture. Spots (src/spots.js) come first: there is no selection with them.
+  const Spots = window.BloomSpots || null;
   function now() {
     if (!ed.state.doc) return null;
+    if (Spots && Spots.count()) return { kind: 'spots', mask: null, count: Spots.count() };
     const mask = Ed.mask();
     return { kind: mask ? 'inpaint' : 'refine', mask };
   }
@@ -117,7 +119,8 @@
     if (why) return own ? why.replace('There is no workflow to run', 'There is no workflow called ' + own.workflow) : why.replace('There is no workflow to run', 'There is no workflow in Create');
     if (!Gen.ready()) return 'ComfyUI is not ready: see the header';
     const w = workflowOf(own);
-    return w && w.refine ? w.refine : null;
+    if (w && w.refine) return w.refine;
+    return Spots && Spots.count() ? Spots.blocked() : null;
   }
   // The workflow it is made from: the one chosen with the model, or Create's.
   const workflowOf = (own) => (own ? Gen.workflows().find((d) => d.name === own.workflow) : Gen.workflow()) || null;
@@ -129,6 +132,7 @@
     // and another open fit without scrolling (2026-12-10).
     // What is made again; the button says whether it is Refine or Inpaint.
     const note = !at ? ['', '']
+      : at.kind === 'spots' ? ['Spots', 'Inpaint: each spot is made again with its line (an empty line takes the Prompt below), one after another. Delete a spot\'s badge, or make a selection, to do without them']
       : at.kind === 'inpaint' && at.mask.from === 'selection' ? ['Selection', 'Inpaint: only the selection is made again; the rest stays as it is. Deselect to refine all of the picture']
       : at.kind === 'inpaint' ? [at.mask.name, 'Inpaint: only what is painted on ' + at.mask.name + ' is made again. Hide that layer to refine all of the picture']
       : $('ref-from').value === 'active' ? ['Layer', 'Refine: all of the active layer is made again. Select a part, or paint it on a Mask layer, to inpaint only that']
@@ -137,12 +141,14 @@
     $('ref-what').title = note[1];
     // Inpaint's boxes stay where they are, greyed out without a mask: coming and going, they moved what was under the pointer
     // (UX review 2026-12-09-2, M3).
-    const inpaint = !!at && at.kind === 'inpaint';
-    for (const id of ['ref-start', 'ref-area', 'ref-soft-on']) $(id).disabled = !inpaint;
-    $('ref-pad').disabled = !inpaint || $('ref-area').value !== 'part';
-    $('ref-soft').disabled = !inpaint || !$('ref-soft-on').checked;
-    $('ref-inpaint').title = inpaint ? '' : 'For Inpaint: select a part, or paint it on a Mask layer';
-    const label = at && at.kind === 'inpaint' ? 'Inpaint' : 'Refine';
+    // Spots are always made as a part round each (Area does not choose), with Padding round it.
+    const spotted = !!at && at.kind === 'spots', inpaint = !!at && at.kind === 'inpaint';
+    for (const id of ['ref-start', 'ref-soft-on']) $(id).disabled = !inpaint && !spotted;
+    $('ref-area').disabled = !inpaint;
+    $('ref-pad').disabled = !spotted && (!inpaint || $('ref-area').value !== 'part');
+    $('ref-soft').disabled = (!inpaint && !spotted) || !$('ref-soft-on').checked;
+    $('ref-inpaint').title = inpaint || spotted ? '' : 'For Inpaint: select a part, or paint it on a Mask layer';
+    const label = spotted ? BloomSpotForm.name(at.count) : at && at.kind === 'inpaint' ? 'Inpaint' : 'Refine';
     run.textContent = job ? (job.cancelling ? 'Cancelling' : 'Cancel') : label;
     run.className = job ? 'ic-text ic-stop' : 'primary ic-text ic-sparkle';
     run.disabled = job ? !!job.cancelling : !at || !!why;
@@ -160,6 +166,7 @@
   }
   Ed.onChange(render);
   Gen.onChange(render);
+  if (Spots) Spots.onChange(render);
   for (const id of ['ref-from', 'ref-area', 'ref-soft-on']) $(id).addEventListener('change', render);
 
   // The box an error is about: marked until it is typed in, with the focus.
@@ -206,6 +213,7 @@
     const own = chosen();
     const gen = generateRequest();
     if (gen.error) return say((own ? 'Create\'s settings for ' + own.workflow : 'Create\'s settings') + ': ' + gen.error, true);
+    if (at.kind === 'spots') return runSpots(gen.request);
     const doc = ed.state.doc, W = doc.width, H = doc.height;
     const picture = Ed.picture($('ref-from').value);
     if (!picture) return fail('The active layer is the Mask layer: make the picture\'s layer active, or take From What shows', null);
@@ -270,11 +278,60 @@
   }
   $('ref-run').addEventListener('click', run);
 
+  // Spots (src/spots.js): each made again with its line, Count versions, each a result as the whole picture with the spots changed.
+  // Not saved in output (Edit's parts are not, main/runner.js); Apply makes the result shown a layer and the spots go.
+  let spotted = 0;
+  async function runSpots(base) {
+    const boxes = { strength: 'ref-strength', padding: 'ref-pad', count: 'ref-count' };
+    const got = {};
+    for (const [field, id] of Object.entries(boxes)) {
+      const n = R.number(field, $(id).value);
+      if (n.error) return fail(n.error, field);
+      got[field] = n.value;
+    }
+    if ($('ref-soft-on').checked) {
+      const soft = R.number('soft', $('ref-soft').value);
+      if (soft.error) return fail(soft.error, 'soft');
+    }
+    unmark();
+    say('');
+    const doc = ed.state.doc, W = doc.width, H = doc.height;
+    const place = { W, H, box: { x: 0, y: 0, width: W, height: H }, above: aboveFor(doc), name: 'Spots', fromMaskLayer: false, spots: true, serial: Ed.serial() };
+    const mine = (job = { id: null, runs: got.count, started: Date.now(), seen: null, place, spots: true, made: 0 });
+    $('ref-progress').textContent = 'Starting';
+    renderRun();
+    let cancelled = false;
+    try {
+      cancelled = await Spots.run(base, {
+        prompt: $('ref-prompt').value, strength: $('ref-strength').value, padding: got.padding, start: $('ref-start').value,
+        softOn: $('ref-soft-on').checked, soft: $('ref-soft').value, count: got.count, from: $('ref-from').value,
+      }, {
+        say: (text) => { if (!mine.cancelling) $('ref-progress').textContent = text; },
+        progress: (e) => {
+          $('ref-progress-bar').style.setProperty('--done', (e.value / e.max) * 100 + '%');
+          mine.seen = Form.heardStep(mine.seen, e, Date.now());
+          renderTime();
+        },
+        result: (r) => {
+          mine.made++;
+          addResult({ file: null, key: 'spots-' + ++spotted, seed: r.seed, picture: r.picture, place: { ...place, cut: r.cut } });
+        },
+      });
+      const made = mine.made ? mine.made + (mine.made === 1 ? ' result' : ' results') : 'no result';
+      say(cancelled ? 'Cancelled: ' + made + ' kept' : 'Spots: ' + made + ' under the picture. Apply (Enter) makes the one shown a layer');
+    } catch (err) {
+      say(String(err && err.message), true);
+    }
+    if (job === mine) job = null;
+    renderRun();
+  }
+
   async function cancel() {
     if (!job || job.cancelling) return;
     job.cancelling = true;
     renderRun();
-    if (job.id !== null) await comfy.cancel(job.id);
+    if (job.spots) Spots.cancel();
+    else if (job.id !== null) await comfy.cancel(job.id);
   }
 
   // The progress over the picture's foot, as Create's, with its timer.
@@ -311,7 +368,7 @@
 
   comfy.onJob(async (e) => {
     if (e.kind !== 'refine' && e.kind !== 'inpaint') return;
-    if (!job || e.id <= lastDone || (job.id !== null && e.id !== job.id)) return;
+    if (!job || job.spots || e.id <= lastDone || (job.id !== null && e.id !== job.id)) return;
     const mine = job;
     const text = Form.progress(e, mine.runs);
     if (text && !mine.cancelling) $('ref-progress').textContent = text;
@@ -322,7 +379,7 @@
     }
     if (e.type === 'result') {
       mine.made = (mine.made || 0) + 1;
-      addResult({ file: e.file, seed: e.seed, picture: e.picture, place: mine.place });
+      addResult({ file: e.file, key: e.file, seed: e.seed, picture: e.picture, place: mine.place });
     }
     if (e.type === 'done' || e.type === 'cancelled' || e.type === 'error') {
       lastDone = Math.max(lastDone, e.id);
@@ -373,14 +430,15 @@
     $('ref-results').hidden = !results.length;
     $('ref-apply').disabled = !shown || Ed.busy();
     $('ref-hide').disabled = !shown;
-    $('ref-saved').hidden = !shown;
-    if (shown) {
+    // Spots' results are not saved (Export saves the picture).
+    $('ref-saved').hidden = !shown || !shown.file;
+    if (shown && shown.file) {
       $('ref-saved-open').textContent = 'Saved in ' + shown.file.split(/[\\/]/).slice(-3, -1).join('\\');
       $('ref-saved').title = 'Every picture is saved with its settings in the file, as Forge saves them: ' + shown.file;
     }
     const row = $('ref-thumbs');
-    const isShown = (r) => !!shown && shown.file === r.file;
-    if (row.children.length === results.length && [...row.children].every((b, i) => b.dataset.file === results[i].file)) {
+    const isShown = (r) => !!shown && shown.key === r.key;
+    if (row.children.length === results.length && [...row.children].every((b, i) => b.dataset.key === results[i].key)) {
       for (const [i, b] of [...row.children].entries()) b.setAttribute('aria-current', String(isShown(results[i])));
       return;
     }
@@ -389,7 +447,7 @@
     for (const r of results) {
       const b = document.createElement('button');
       b.className = 'ref-thumb';
-      b.dataset.file = r.file;
+      b.dataset.key = r.key;
       b.title = r.place.name + ', seed ' + r.seed + '. Click to show it on the picture';
       b.setAttribute('aria-current', String(isShown(r)));
       const img = document.createElement('img');
@@ -415,12 +473,14 @@
     const hidden = Ed.apply(r.canvas, r.place.name, r.place.above, r.place.fromMaskLayer);
     if (!hidden) return;
     show(null);
+    // The spots are done with once their result is a layer (docs/bloom-spots.md).
+    if (r.place.spots && Spots) Spots.clear();
     say('Applied: the result is the layer ' + r.place.name + (hidden.length ? '. ' + hidden.join(', ') + ' is hidden; tick it to inpaint with it again' : ''));
   }
   $('ref-apply').addEventListener('click', apply);
   $('ref-hide').addEventListener('click', () => show(null));
   $('ref-saved-open').addEventListener('click', () => {
-    if (shown) comfy.reveal(shown.file).catch((err) => say(String(err && err.message), true));
+    if (shown && shown.file) comfy.reveal(shown.file).catch((err) => say(String(err && err.message), true));
   });
 
   // Ctrl+Enter refines or inpaints while Edit shows (src/keys.js: the key is Create's Generate there). It only starts, so a key

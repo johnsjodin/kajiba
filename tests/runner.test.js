@@ -396,6 +396,36 @@ test('the Detailer\'s finder sends the words to SAM 3 and gives a black mask, th
   assert.match(events.find((e) => e.type === 'error').message, /Confidence must be a number from 0 to 1/);
 });
 
+test('a spot sends its clicks to SAM 3 without words and gets one mask, not saved; it needs a click on the thing', async (t) => {
+  const SDXL = Workflow.read(fs.readFileSync(path.join(__dirname, '..', 'main', 'workflows', 'sdxl-t2i.json'), 'utf8'));
+  const { events, runner, until, asked } = await setUp(t, { workflow: () => SDXL });
+  const values = { detect_model: 'sam3.1_multiplex_fp16.safetensors', spot_plus: [{ x: 20, y: 10 }], spot_minus: [{ x: 3, y: 4 }] };
+  runner.run({ kind: 'spot', images: { image: pngUrl(64, 48) }, values });
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  assert.equal(events.find((e) => e.type === 'error'), undefined);
+  assert.ok(events.every((e) => e.kind === 'spot'));
+  const graph = JSON.parse(/GRAPH (.*) EXTRA/.exec(asked())[1]);
+  assert.equal(graph.kajiba_sam.inputs.ckpt_name, 'sam3.1_multiplex_fp16.safetensors');
+  assert.equal(graph.kajiba_detect.inputs.positive_coords, '[{"x":20,"y":10}]');
+  assert.equal(graph.kajiba_detect.inputs.negative_coords, '[{"x":3,"y":4}]');
+  assert.equal(graph.kajiba_detect.inputs.individual_masks, false);
+  assert.ok(!Object.values(graph).some((n) => n.class_type === 'CLIPTextEncode'), 'no words');
+  const results = events.filter((e) => e.type === 'result');
+  assert.deepEqual(results.map((r) => [r.width, r.height, r.file]), [[64, 48, null]]);
+  // With no minus clicks SAM 3 gets an empty list; with no click on the thing nothing is sent.
+  events.length = 0;
+  runner.run({ kind: 'spot', images: { image: pngUrl(64, 48) }, values: { ...values, spot_minus: [] } });
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  const last = asked().split('\n').filter((l) => l.startsWith('GRAPH ')).pop();
+  assert.equal(JSON.parse(last.slice(6).split(' EXTRA ')[0]).kajiba_detect.inputs.negative_coords, '[]');
+  assert.throws(() => runner.run({ kind: 'spot', images: { image: pngUrl(64, 48) }, values: { ...values, spot_plus: [] } }), /A spot takes from 1 to 32 clicks/);
+  // A checkpoint that makes pictures is no finder.
+  events.length = 0;
+  runner.run({ kind: 'spot', images: { image: pngUrl(64, 48) }, values: { ...values, detect_model: 'waiIllustriousSDXL_v170.safetensors' } });
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  assert.match(events.find((e) => e.type === 'error').message, /ComfyUI has no detect_model called waiIllustriousSDXL/);
+});
+
 test('with the Detailer Create\'s picture is held, its parts are not saved, and keep saves the picture the page made, once', async (t) => {
   const { events, runner, until, root } = await setUp(t);
   const owner = { name: 'page' };
@@ -412,6 +442,14 @@ test('with the Detailer Create\'s picture is held, its parts are not saved, and 
   await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
   assert.equal(events.find((e) => e.type === 'error'), undefined);
   assert.ok(events.every((e) => e.kind === 'detailer'));
+  assert.equal(events.find((e) => e.type === 'result').file, null);
+  assert.deepEqual(files(), []);
+  // A spot made again in Edit likewise, with its own kind (src/spots.js).
+  events.length = 0;
+  runner.run({ workflow: KREA.name, kind: 'spotpart', images: { image: pngUrl(64, 64), mask: pngUrl(64, 64) }, values: { prompt: 'a cup', seed: 3, steps: 2, denoise: 0.4, width: 64, height: 64 } }, owner);
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  assert.equal(events.find((e) => e.type === 'error'), undefined);
+  assert.ok(events.every((e) => e.kind === 'spotpart'));
   assert.equal(events.find((e) => e.type === 'result').file, null);
   assert.deepEqual(files(), []);
   // Only its page keeps it, only at its size, and once; the passes go into the infotext in ADetailer's keys.

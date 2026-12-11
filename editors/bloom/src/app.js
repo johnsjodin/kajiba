@@ -15,10 +15,11 @@
   const BRUSH_STEP = 1.2;                  // [ and ], and Alt+wheel: about a fifth
   const STAMP_SPACING = 0.1;               // of the brush size
   // Also the names of the tools' actions in the shortcut table (src/keys.js).
-  const TOOLS = ['brush', 'bucket', 'eraser', 'pipette', 'move', 'select', 'lasso', 'wand', 'crop'];
+  const TOOLS = ['brush', 'bucket', 'eraser', 'pipette', 'move', 'select', 'lasso', 'wand', 'spot', 'crop'];
   // The tool groups of the toolbar (John, 2026-11-22: tools that go together
   // in one drop-down): the group's button holds the tool last picked of it.
-  const TOOL_GROUPS = { paint: ['brush', 'bucket'], select: ['select', 'lasso', 'wand'] };
+  // Spots (src/spots.js) is a selection that SAM 3 makes, with a line each.
+  const TOOL_GROUPS = { paint: ['brush', 'bucket'], select: ['select', 'lasso', 'wand', 'spot'] };
   const groupLast = { paint: 'brush', select: 'select' };
   const TOOL_MORE = ['more-paint', 'more-select']; // the groups' drop-downs
   // A group button's hover text names the tool it shows and that tool's key (L3).
@@ -29,7 +30,7 @@
   };
   const arrowOf = (moreId) => $(moreId.replace('more-', 'arrow-')); // a drop-down's summary
   // A group button shows the icon of the tool it stands for (shared/icons.css).
-  const TOOL_ICONS = { brush: 'ic-paint-brush', bucket: 'ic-paint-bucket', select: 'ic-selection', lasso: 'ic-lasso', wand: 'ic-magic-wand' };
+  const TOOL_ICONS = { brush: 'ic-paint-brush', bucket: 'ic-paint-bucket', select: 'ic-selection', lasso: 'ic-lasso', wand: 'ic-magic-wand', spot: 'ic-cursor-click' };
   const groupOf = (tool) => Object.keys(TOOL_GROUPS).find((g) => TOOL_GROUPS[g].includes(tool)) || null;
 
   // The document is state.doc (see layers.js). Each layer's pixels are a canvas
@@ -136,6 +137,8 @@
   let refineShown = null;
   let shownDirty = true;
   const refineListeners = []; // src/refine.js's, told after anything changes in Edit (renderControls)
+  const overlays = [];        // drawn over the picture by renderView (ImageEditor.spots.draw)
+  let spotClick = null;       // what a click with the Spots tool does (ImageEditor.spots.onClick)
   const dropListeners = [];   // src/refine.js's, told when the result shown is taken off
   // Which picture is open: one more for each picture opened (and for an undo back to another), so that a result made from one is
   // never shown on, or applied to, the next of the same size (UX review 2026-12-09-2, M1).
@@ -454,6 +457,8 @@
     }
 
     if (state.sel) drawSelection(g);
+    // What others draw over the picture (src/spots.js: the spots), in CSS pixels as the rest.
+    for (const fn of overlays) fn(g, state.view);
 
     if (brushCursor() === 'paint') drawBrushCursor(dpr, Math.max(1, (brushSize() * zoom) / 2));
   }
@@ -3184,6 +3189,10 @@
       settlePending(true);
       bucketAt(p);
       next = { kind: 'pick' };
+    } else if (state.tool === 'spot') {
+      settlePending(true);
+      if (spotClick) spotClick(p, { shift: ev.shiftKey, alt: ev.altKey }, s);
+      next = { kind: 'spot' };
     } else if (state.tool === 'select' || state.tool === 'lasso') {
       settlePending(true);
       next = state.tool === 'select' ? { kind: 'select', start: p } : { kind: 'lasso', points: [p] };
@@ -3780,6 +3789,20 @@
     say: (text, isError) => setStatus(text, isError),
   };
 
+  // ----- what Spots (src/spots.js) asks of Edit -----
+
+  const spots = {
+    // fn(p, { shift, alt }, screen): a click with the Spots tool at p (the picture's pixels; screen: in the view, CSS pixels).
+    onClick(fn) { spotClick = fn; },
+    // fn(ctx, view): drawn over the picture, after the selection; ctx is in CSS pixels, view is { zoom, x, y }.
+    draw(fn) { overlays.push(fn); },
+    redraw: () => requestRender(),
+    // Spots and the selection are not used together (docs/bloom-spots.md): a spot takes the selection away.
+    deselect() { if (state.sel) setSelection(null); },
+    // Where the view sits in its wrap, for what is put over it at a click.
+    offset: () => ({ x: view.offsetLeft, y: view.offsetTop }),
+  };
+
   // Image > Upscale (src/upscale.js, Forge's Extras): each layer through an upscale model in ComfyUI, then the image at the new size
   // as one undo step, as Scale makes it.
   const upscale = {
@@ -3857,6 +3880,7 @@
   window.ImageEditor = {
     state,
     refine,
+    spots,
     upscale,
     cutout,
     buildLayerImages,

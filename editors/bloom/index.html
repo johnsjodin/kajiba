@@ -360,11 +360,12 @@
         <span class="tool-group" id="group-select">
           <button id="tool-group-select" class="tool-main ic-only ic-selection" data-group="select" title="Select (M)">Select</button>
           <details class="tool-more" name="tool-more" id="more-select">
-            <summary id="arrow-select" title="Select, Lasso or Wand" aria-label="Selection tools"></summary>
+            <summary id="arrow-select" title="Select, Lasso, Wand or Spots" aria-label="Selection tools"></summary>
             <div class="tool-panel">
               <button id="tool-select" class="menu-item ic-text ic-selection" data-tool="select" data-key="M" title="Select (M)">Select</button>
               <button id="tool-lasso" class="menu-item ic-text ic-lasso" data-tool="lasso" data-key="L" title="Lasso (L)">Lasso</button>
               <button id="tool-wand" class="menu-item ic-text ic-magic-wand" data-tool="wand" data-key="W" title="Wand: selects the area of like colour you click; Shift adds to it, Alt takes away (W)">Wand</button>
+              <button id="tool-spot" class="menu-item ic-text ic-cursor-click" data-tool="spot" data-key="K" title="Spots: click a thing, and write what it should be; Shift+click adds to the thing, Alt+click takes away. Refine and inpaint makes each spot again (K)">Spots</button>
             </div>
           </details>
         </span>
@@ -393,6 +394,10 @@
     </div>
     <div id="view-wrap">
       <canvas id="view" role="img" aria-label="No image loaded">The image being edited</canvas>
+      <div id="spot-box" class="spot-box" hidden>
+        <label for="spot-line" id="spot-name" title="The spot's number, as on its badge: the spots are made again in this order">Spot</label>
+        <input id="spot-line" type="text" autocomplete="off" spellcheck="false" placeholder="What it should be" title="What the thing should be, for example: female face, smiling, eyes closed. Enter keeps it, Escape takes a new spot away. Empty takes Refine's Prompt">
+      </div>
       <img id="gen-view" alt="" hidden>
       <div id="gen-progress-box" class="run-progress" role="status" hidden>
         <div class="gen-progress-line"><span id="gen-progress"></span><span id="gen-progress-time"></span></div>
@@ -860,6 +865,8 @@
 <script src="src/detail-form.js"></script>
 <script src="src/detailer.js"></script>
 <script src="src/refine-form.js"></script>
+<script src="src/spot-form.js"></script>
+<script src="src/spots.js"></script>
 <script src="src/refine.js"></script>
 <script src="src/upscale.js"></script>
 <script src="src/bg-model.js"></script>

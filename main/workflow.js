@@ -26,9 +26,12 @@ const HIRES_KEYS = {
   hr_upscaler: 'choice', hr_width: 'int', hr_height: 'int', hr_denoise: 'number', hr_steps: 'int', hr_cfg: 'number',
   hr_sampler: 'choice', hr_scheduler: 'choice', hr_prompt: 'text', hr_negative: 'text',
 };
-// Edit's own graphs (main/derive.js background, detect), never in a workflow file: the background removal model; the Detailer's
-// finder (SAM 3), its words and how sure it must be.
-const EDIT_KEYS = { bg_model: 'choice', detect_model: 'choice', detect_words: 'text', detect_threshold: 'number' };
+// Edit's own graphs (main/derive.js background, detect, spot), never in a workflow file: the background removal model; the
+// Detailer's finder (SAM 3), its words and how sure it must be; and a spot's clicks, on the thing and off it.
+const EDIT_KEYS = {
+  bg_model: 'choice', detect_model: 'choice', detect_words: 'text', detect_threshold: 'number', spot_plus: 'points', spot_minus: 'points',
+};
+const MAX_POINTS = 32; // clicks on one spot: far more than it takes
 const kindOf = (key) => KEYS[key] || HIRES_KEYS[key] || EDIT_KEYS[key];
 const MAX_SEED = 2 ** 53 - 1; // what a JSON number holds whole; ComfyUI takes up to 2^64 - 1
 const MAX_SIDE = 8192;
@@ -90,6 +93,15 @@ function number(v, lo, hi, what) {
   return n;
 }
 
+// Clicks on a picture, [{ x, y }] in its pixels, at least `least` of them: as SAM3_Detect takes them, JSON text of exactly that and
+// nothing else, so that what a page sends is only numbers.
+function points(v, least) {
+  if (!Array.isArray(v) || v.length < least || v.length > MAX_POINTS) throw new Error('A spot takes from ' + least + ' to ' + MAX_POINTS + ' clicks');
+  // Numbers only: Number() makes null, '' and true whole numbers.
+  const at = (p, axis) => whole(p && typeof p[axis] === 'number' ? p[axis] : NaN, 0, MAX_SIDE, 'A click\'s ' + axis);
+  return JSON.stringify(v.map((p) => ({ x: at(p, 'x'), y: at(p, 'y') })));
+}
+
 // A new seed for -1 (as Forge: "-1 is a new one each time"). `random` gives a number in [0, 1).
 const newSeed = (random = Math.random) => Math.floor(random() * 2 ** 32);
 
@@ -109,6 +121,7 @@ function valueFor(key, v, list) {
     case 'choice':
       if (typeof v !== 'string' || (list && !list.includes(v))) throw new Error('ComfyUI has no ' + key + ' called ' + v);
       return v;
+    case 'points': return points(v, key === 'spot_plus' ? 1 : 0);
     default: throw new Error('Bloom does not know ' + key);
   }
 }

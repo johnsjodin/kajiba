@@ -482,6 +482,144 @@ test('Refine in tiles refines the upscaled picture tile by tile with one seed, a
   assert.deepEqual(errors, []);
 });
 
+// A click on the picture at (x, y) in its pixels, with `modifiers` held.
+async function clickAt(page, x, y, modifiers = []) {
+  const at = await page.evaluate(([px, py]) => {
+    const v = window.ImageEditor.state.view, box = document.getElementById('view').getBoundingClientRect();
+    return { x: box.left + v.x + (px + 0.5) * v.zoom, y: box.top + v.y + (py + 0.5) * v.zoom };
+  }, [x, y]);
+  for (const m of modifiers) await page.keyboard.down(m);
+  await page.mouse.click(at.x, at.y);
+  for (const m of modifiers) await page.keyboard.up(m);
+}
+const spots = (page) => page.evaluate(() => window.BloomSpots.list());
+// Until every spot has its answer from SAM 3.
+const found = (page) => page.waitForFunction(() => window.BloomSpots.list().every((s) => s.state !== 'finding'));
+// SAM 3's graphs asked so far (main/derive.js spot).
+const samAsked = (asked) => asked().filter((l) => l.startsWith('GRAPH ')).map((l) => JSON.parse(l.slice(6).split(' EXTRA ')[0]))
+  .filter((g) => g.kajiba_detect && !g.kajiba_words);
+
+test('Spots: a click finds the thing with SAM 3 and opens a line at the pointer; Shift and Alt change it, Escape and Delete take it away', { skip }, async (t) => {
+  const { page, errors, asked } = await open(t);
+  // The picture is 128 × 96; the fake's SAM 3 gives the box 16-48 × 12-36 for a click in the left half, 64-112 × 48-72 in the right.
+  await page.keyboard.press('k');
+  assert.equal(await page.evaluate(() => window.ImageEditor.state.tool), 'spot');
+  await clickAt(page, 20, 20);
+  await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'spot-line');
+  assert.equal(await text(page, 'spot-name'), 'Spot 1');
+  await found(page);
+  let list = await spots(page);
+  assert.deepEqual([list.length, list[0].state, list[0].bounds], [1, 'found', { x: 16, y: 12, width: 32, height: 24, area: 768 }]);
+  assert.deepEqual(samAsked(asked).map((g) => [g.kajiba_detect.inputs.positive_coords, g.kajiba_detect.inputs.negative_coords]), [['[{"x":20,"y":20}]', '[]']]);
+  // The line is typed while the mask comes; Enter keeps it and closes it.
+  await page.keyboard.type('a red cup');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.isHidden('#spot-box'), true);
+  assert.equal((await spots(page))[0].line, 'a red cup');
+  await page.waitForFunction(() => document.getElementById('ref-run').textContent === 'Inpaint 1 spot');
+  assert.equal(await text(page, 'ref-what'), 'Spots');
+  assert.equal(await page.isDisabled('#ref-area'), true, 'a spot is always made as a part');
+  assert.equal(await page.isEnabled('#ref-pad'), true);
+
+  // Shift+click adds a click on the thing, Alt+click one off it: the same spot, found again with all of them.
+  await clickAt(page, 40, 30, ['Shift']);
+  await clickAt(page, 18, 14, ['Alt']);
+  await found(page);
+  list = await spots(page);
+  assert.deepEqual([list.length, list[0].plus, list[0].minus], [1, [{ x: 20, y: 20 }, { x: 40, y: 30 }], [{ x: 18, y: 14 }]]);
+  assert.deepEqual(samAsked(asked).pop().kajiba_detect.inputs.negative_coords, '[{"x":18,"y":14}]');
+  assert.equal(await page.isHidden('#spot-box'), true, 'Shift and Alt open no line');
+
+  // A new spot: Escape takes it away.
+  await clickAt(page, 100, 70);
+  await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'spot-line');
+  assert.equal(await text(page, 'spot-name'), 'Spot 2');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => window.BloomSpots.count() === 1);
+  // Again, kept empty: it takes Refine's Prompt. Its badge is in the right half.
+  await clickAt(page, 100, 70);
+  await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'spot-line');
+  await page.keyboard.press('Enter');
+  await found(page);
+  assert.deepEqual((await spots(page)).map((s) => [s.n, s.line, s.bounds && s.bounds.x]), [[1, 'a red cup', 16], [2, '', 64]]);
+  await page.waitForFunction(() => document.getElementById('ref-run').textContent === 'Inpaint 2 spots');
+
+  // A click on a badge opens its line again; Escape there gives the line back as it was and keeps the spot.
+  await clickAt(page, 32, 24);
+  await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'spot-line');
+  assert.equal(await page.inputValue('#spot-line'), 'a red cup');
+  await page.keyboard.type(' broken');
+  await page.keyboard.press('Escape');
+  assert.equal((await spots(page))[0].line, 'a red cup');
+  assert.equal(await page.evaluate(() => window.BloomSpots.chosen()), 0);
+  // Delete takes the chosen spot away.
+  await page.keyboard.press('Delete');
+  await page.waitForFunction(() => window.BloomSpots.count() === 1);
+  assert.deepEqual((await spots(page)).map((s) => s.bounds.x), [64]);
+
+  // A click where SAM 3 finds nothing: the spot stays, red, and the button says why.
+  await clickAt(page, 30, 2);
+  await page.keyboard.press('Enter');
+  await found(page);
+  assert.equal((await spots(page))[1].state, 'none');
+  await page.waitForFunction(() => document.getElementById('ref-run').disabled);
+  assert.match(await page.getAttribute('#ref-run', 'title'), /SAM 3 found nothing at spot 2/);
+  await page.keyboard.press('Delete');
+  await page.waitForFunction(() => !document.getElementById('ref-run').disabled);
+
+  // A selection takes the spots' place.
+  await page.keyboard.press('Control+a');
+  await page.waitForFunction(() => window.BloomSpots.count() === 0);
+  assert.match(await text(page, 'status'), /a selection takes their place/);
+  await page.waitForFunction(() => document.getElementById('ref-run').textContent === 'Inpaint');
+  // And a spot takes the selection away.
+  await clickAt(page, 20, 20);
+  await page.keyboard.press('Enter');
+  assert.equal(await page.evaluate(() => window.ImageEditor.state.sel), null);
+  await found(page);
+  assert.deepEqual(errors, []);
+});
+
+test('Spots: each is made again with its own line as a part, one after another; Apply makes the result a layer and the spots go', { skip }, async (t) => {
+  const { page, errors, asked } = await open(t);
+  await page.fill('#ref-prompt', 'a quiet cafe');
+  await page.keyboard.press('Escape'); // the focus off the box, so that K is the tool
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press('k');
+  await clickAt(page, 20, 20);
+  await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'spot-line');
+  await page.keyboard.type('a red cup');
+  await page.keyboard.press('Enter');
+  await clickAt(page, 100, 70);
+  await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'spot-line');
+  await page.keyboard.press('Enter');
+  await found(page);
+  await page.waitForFunction(() => !document.getElementById('ref-run').disabled && document.getElementById('ref-run').textContent === 'Inpaint 2 spots');
+  const before = asked().filter((l) => l.startsWith('GRAPH ')).length;
+  await page.click('#ref-run');
+  await page.waitForFunction(() => document.querySelectorAll('.ref-thumb').length === 1 && document.getElementById('ref-run').textContent === 'Inpaint 2 spots');
+  assert.match(await text(page, 'status'), /^Spots: 1 result under the picture/);
+  // Two inpaints, in the badges' order, each with its line or Refine's Prompt, each at the workflow's size round its part.
+  const graphs = asked().filter((l) => l.startsWith('GRAPH ')).slice(before).map((l) => JSON.parse(l.slice(6).split(' EXTRA ')[0]));
+  assert.equal(graphs.length, 2);
+  const prompts = graphs.map((g) => Object.values(g).filter((n) => n.class_type === 'CLIPTextEncode').map((n) => n.inputs.text));
+  assert.ok(prompts[0].includes('a red cup'), JSON.stringify(prompts[0]));
+  assert.ok(prompts[1].includes('a quiet cafe'), JSON.stringify(prompts[1]));
+  assert.ok(graphs.every((g) => Object.values(g).some((n) => n.class_type === 'SetLatentNoiseMask')));
+  assert.equal(await page.isHidden('#ref-saved'), true, 'not saved in output');
+  // The result is shown, not a layer yet; Apply makes it the layer Spots, where the spots were, and the spots go.
+  assert.deepEqual(await layers(page), ['grey']);
+  await page.click('#ref-apply');
+  await page.waitForFunction(() => window.ImageEditor.state.doc.layers.length === 2);
+  assert.deepEqual(await layers(page), ['grey', 'Spots']);
+  assert.equal((await pixel(page, 'Spots', 30, 24))[3], 255, 'in the first spot');
+  assert.equal((await pixel(page, 'Spots', 90, 60))[3], 255, 'in the second');
+  assert.equal((await pixel(page, 'Spots', 5, 90))[3], 0, 'outside both');
+  assert.equal(await page.evaluate(() => window.BloomSpots.count()), 0);
+  await page.waitForFunction(() => document.getElementById('ref-run').textContent === 'Refine');
+  assert.deepEqual(errors, []);
+});
+
 test('Inpaint redoes what is painted on the Mask layer, at the workflow\'s size, and puts it under the Mask layer cut to it', { skip }, async (t) => {
   const { app, page, errors, asked } = await open(t);
   const { sizePage } = require('../../../tests/helpers/app.js');

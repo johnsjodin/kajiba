@@ -293,11 +293,18 @@ function create(options) {
       // Its size from its IHDR (the first chunk of every PNG), for the black mask that comes first.
       return { workflow: Derive.detect(image.name, image.png.readUInt32BE(16), image.png.readUInt32BE(20)), uploads: [image] };
     }
+    // A spot in Edit: the thing clicked on, as one mask (main/derive.js spot). It takes at least one click on the thing.
+    if (kind === 'spot') {
+      Workflow.valueFor('spot_plus', (request.values || {}).spot_plus);
+      const image = { name: name('image'), png: pngIn((request.images || {}).image, 'The picture') };
+      return { workflow: Derive.spot(image.name), uploads: [image] };
+    }
     const workflow = options.workflow(String(request && request.workflow));
     if (kind === 'generate') return { workflow: request.hires ? Derive.hires(workflow, hiresOf(request.hires)) : workflow, uploads: [] };
-    // A part the Detailer makes again (src/detailer.js) is an inpaint, of a kind of its own: its events are the Detailer's, and the
-    // part is not saved (main/derive.js EDIT_KINDS).
-    const as = kind === 'detailer' ? 'inpaint' : kind;
+    // A part the Detailer makes again (src/detailer.js), or a spot (src/spots.js), is an inpaint of a kind of its own: its events are
+    // the Detailer's or the spots', and the part is not saved (main/derive.js EDIT_KINDS).
+    const part = kind === 'detailer' || kind === 'spotpart';
+    const as = part ? 'inpaint' : kind;
     if (as !== 'refine' && as !== 'inpaint') throw new Error('Bloom does not know the kind ' + String(kind));
     if (workflow.kind !== 'generate') throw new Error('Refine is made from a workflow that generates; ' + workflow.name + ' is ' + workflow.kind);
     const images = request.images || {};
@@ -306,7 +313,7 @@ function create(options) {
     const soft = request.soft === undefined ? 0 : Number(request.soft);
     if (!Number.isFinite(soft) || soft < 0 || soft > 1) throw new Error('Soft strength must be a number from 0 to 1');
     const derived = Derive.derive(workflow, as, { image: uploads[0].name, mask: uploads[1] && uploads[1].name }, soft);
-    return { workflow: kind === 'detailer' ? { ...derived, kind } : derived, uploads };
+    return { workflow: part ? { ...derived, kind } : derived, uploads };
   }
 
   // A job from a page: { workflow: name, kind (generate, refine, inpaint), images: { image, mask } (PNG data URLs), soft, values,

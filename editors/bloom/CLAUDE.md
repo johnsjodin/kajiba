@@ -78,6 +78,14 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   ADetailers nycklar. För varje pass hittar SAM 3 delarna (`kind: 'detect'`), och varje del görs om som Inpaints maskerade del
   (`kind: 'detailer'`, sparas inte) och läggs tillbaka skuren av den mjuka masken. Cancel sparar bilden efter senaste hela pass, eller
   som den kom; en hållen bild släpps bara osparad när sidan går (`cancelAll`). `tests/generate.e2e.test.js`.
+  **Spots** (etapp 4e, Kajibas `docs/bloom-spots.md`; John, 2026-12-11): verktyget `spot` (K) i Select-gruppen. `src/spot-form.js`
+  (rena regler: klicken, brickan, vad ett klick gör, knappens namn, vad som stoppar en körning) och `src/spots.js` (klicken, raden
+  vid pekaren `#spot-box`, brickorna ritade med `ImageEditor.spots.draw`). Ett klick ber SAM 3 om en mask med punkter (`kind: 'spot'`,
+  `Derive.spot`, `spot_plus`/`spot_minus` som bara tar heltal); Refines knapp blir `Inpaint N spots`, och varje spot görs om med
+  Detailerns `redo` (`kind: 'spotpart'`, sparas inte) och Refine-gruppens Strength, Padding, Start from och Soft inpainting.
+  Detailer och Spots delar `BloomDetailer.jobs(kinds)`: en lyssnare per sort, så att ingen samlar på sig den andras händelser.
+  En markering, en annan bild eller en ny storlek tar bort sakerna, och en ny spot tar bort markeringen; de är inga ångrasteg (som
+  markeringen). Apply gör resultatet till lagret Spots och tar bort sakerna. `tests/refine.e2e.test.js`.
   **Image > Upscale** (etapp 3c, Forges Extras): `src/upscale.js` skickar varje lager med något på genom ComfyUI:s
   uppskalningsmodell (`kind: 'upscale'`, grafen `Derive.upscale`) till Image-menyns storlek, ett lager i taget, och
   `ImageEditor.upscale.apply` gör bilden om som ett ångra-steg; varken lagren eller rutorna sparas i output (jobbets `layer`,
@@ -98,7 +106,7 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   `KajibaPrints`) före `../../shared/project-ui.js`, `values.js` före `layers.js` och `batch.js` (de
   tar `Values` när de laddas), `filters.js` och `matte.js` före `work.js`, `project.js` efter
   `batch.js`, `keys.js` före `app.js`; efter `app.js` `engine.js`, `prompt.js`, `png-info.js`, `gen-form.js`, `gen-menus.js`, `generate.js`,
-  `detail-form.js`, `detailer.js`, `refine-form.js`, `refine.js`, `upscale.js`, `bg-model.js` (bara i sidan). Färgerna kommer ur `shared/theme.css`, hjälpsidans stil ur
+  `detail-form.js`, `detailer.js`, `refine-form.js`, `spot-form.js`, `spots.js`, `refine.js`, `upscale.js`, `bg-model.js` (bara i sidan). Färgerna kommer ur `shared/theme.css`, hjälpsidans stil ur
   `shared/help.css`.
 
 ## Hur det hänger ihop
@@ -229,7 +237,7 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   skärmpunkt, eftersom Windows hårkors hamnade en punkt fel vid 150 %. Där ett drag inte ändrar
   något (`Select.paints`: utanför markeringen, ett dolt lager) är markören not-allowed och ingen
   ring ritas (`tests/cursor.e2e.test.js`).
-- **Verktygsgrupper** (John, 2026-11-22): Paint (Brush, Bucket) och Select (Select, Lasso, Wand) är
+- **Verktygsgrupper** (John, 2026-11-22): Paint (Brush, Bucket) och Select (Select, Lasso, Wand, Spots) är
   en knapp med senast valda verktyget plus en utfällning (`details.tool-more`, i `MENUS`, stängs vid
   klick utanför). Inställningsraden visar penselns eller Wand/Buckets (Tolerance, Contiguous),
   aldrig båda: raden har inte plats. W och G som i Photoshop.
