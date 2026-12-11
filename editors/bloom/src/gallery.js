@@ -58,13 +58,33 @@
   let folders = null; // where each kind goes: { loras, checkpoints, diffusion_models }
   let civTimer = null;
   const SEARCH_MS = 600; // a pause in typing before Civitai is asked
+  const MORE_WAIT_MS = 15000; // after a next page that failed, before it is asked again (code review 2026-12-11-civitai, 1)
+  // The hover texts that say what Search, Family, Sort and the Workflows tab do, for each source (UX review 8, L2).
+  const TITLES = {
+    local: {
+      search: 'Finds them by file name, Civitai name, trigger words or base model',
+      family: 'The model family shown: the workflow\'s at first. With All families, those not for the workflow\'s family come last, dimmed',
+      sort: 'The order of the cards: by name, the newest files first, or (LoRAs) those picked most often in Bloom first',
+      workflows: 'Bloom\'s workflows: a click chooses one in Workflow',
+    },
+    civitai: {
+      search: 'Asks Civitai for models with these words in their names when you stop typing, or at once with Enter',
+      family: 'The model family asked for on Civitai: the workflow\'s at first, or All families',
+      sort: 'Civitai\'s order: the most downloaded, the highest rated or the newest first',
+      workflows: 'Workflows are on this computer only for now: choose On this computer in Source to see them',
+    },
+  };
   const LOCAL_SORTS = [{ value: 'name', label: 'Name' }, { value: 'newest', label: 'Newest' }, { value: 'used', label: 'Most used' }];
   const tabsNow = () => (source === 'civitai' ? ['models', 'loras'] : G.TABS);
+  const WORDS_TITLE = $('gen-pics-words').title; // what the words box says on this computer, where its words can be chosen
 
   const entries = (kind) => (kind === 'loras' ? Gen.loras() : kind === 'models' ? models : Gen.workflows());
-  const status = (text, error = false) => {
-    $('gen-pics-status').textContent = text;
-    $('gen-pics-status').classList.toggle('error', !!error);
+  // The line under the grid is one line, with the whole of it (and a download's folder) in its hover text (UX review 8, M4).
+  const status = (text, error = false, more = '') => {
+    const line = $('gen-pics-status');
+    line.textContent = text;
+    line.title = text ? text + (more ? '. ' + more : '') : '';
+    line.classList.toggle('error', !!error);
   };
   function picture(kind, name) {
     const cache = pictures[kind];
@@ -149,6 +169,9 @@
       b.tabIndex = t === tab ? 0 : -1;
       b.disabled = !tabsNow().includes(t);
     }
+    const said = TITLES[source];
+    $('gen-pics-tab-workflows').title = said.workflows;
+    for (const id of ['search', 'family', 'sort']) $('gen-pics-' + id).title = $('gen-pics-' + id).parentElement.title = said[id];
   }
   // The Sort list's choices: this computer's or Civitai's, written again only when they change.
   function setSorts(list) {
@@ -293,21 +316,25 @@
   function renderDetail() {
     const e = detail, kind = tab, file = kind !== 'workflows';
     $('gen-pics-detail').hidden = !e;
-    if (!e) return;
     $('gen-pics-version-row').hidden = $('gen-pics-download').hidden = source !== 'civitai';
+    if (!e) return;
     if (source === 'civitai') return renderCivDetail(e);
     const big = $('gen-pics-big');
     big.hidden = !file;
     big.removeAttribute('src');
     if (file) picture(kind, e.name).then((url) => { if (url && detail === e) big.src = url; });
-    $('gen-pics-name').textContent = file ? e.title || e.stem : e.name;
-    $('gen-pics-file').textContent = file ? e.name : e.builtin ? 'Comes with Kajiba' : 'Yours, made with Load workflow';
-    $('gen-pics-base').textContent = file ? (e.base || 'Base not known') + (e.label && e.label !== e.base ? ', ' + e.label : '') : e.label || 'Family not known';
     const looked = !file ? '' : e.looked === 'not_found' ? 'Not on Civitai: it was looked up' : !e.looked && !e.civitai ? 'Not looked up on Civitai yet' : '';
     const takers = kind === 'models' && e.workflows ? 'Workflows that take it: ' + e.workflows.join(', ') : '';
-    $('gen-pics-more').textContent = [looked, takers].filter(Boolean).join('. ');
+    texts({
+      'gen-pics-name': file ? e.title || e.stem : e.name,
+      'gen-pics-file': file ? e.name : e.builtin ? 'Comes with Kajiba' : 'Yours, made with Load workflow',
+      'gen-pics-base': file ? (e.base || 'Base not known') + (e.label && e.label !== e.base ? ', ' + e.label : '') : e.label || 'Family not known',
+      'gen-pics-more': [looked, takers].filter(Boolean).join('. '),
+      'gen-pics-goes': '',
+    });
     const words = $('gen-pics-words');
     words.textContent = '';
+    words.title = WORDS_TITLE;
     words.hidden = $('gen-pics-words-add').hidden = kind !== 'loras';
     if (kind === 'loras') {
       const chosen = pickedOf(e);
@@ -484,6 +511,8 @@
   // One page of a search with what the box says now; more: the next page, added after the cards there are.
   async function civSearch(more = false) {
     clearTimeout(civTimer);
+    // A search typed On Civitai and left for On this computer before the pause ended is not asked (UX review 8, M3).
+    if (source !== 'civitai' || !box.open) return;
     if (more && (!civ.next || civ.asking)) return;
     const gen = ++civ.gen, cursor = more ? civ.next : '', kind = tab;
     if (!more) {
@@ -508,8 +537,18 @@
       civ.asking = false;
       civ.failed = !more;
       status(String(err && err.message), true);
-      if (box.open && source === 'civitai') renderCivitai(more ? civ.hits.length : 0);
+      if (!box.open || source !== 'civitai') return;
+      // A next page that failed is asked again after a wait, not at once: the last card is still in sight, and the observer would
+      // ask again and again while Civitai is down or asks to wait.
+      if (more) civTimer = setTimeout(() => { if (gen === civ.gen) watchEnd(); }, MORE_WAIT_MS);
+      else renderCivitai(0);
     }
+  }
+  // The next page is asked for when the last card comes into sight.
+  function watchEnd() {
+    atEnd.disconnect();
+    const drawn = cards();
+    if (civ.next && drawn.length && box.open && source === 'civitai') atEnd.observe(drawn[drawn.length - 1]);
   }
 
   // The next page when the last card comes into sight.
@@ -552,7 +591,6 @@
     grid.setAttribute('aria-label', NAMES[tab] + ' on Civitai');
     grid.setAttribute('aria-multiselectable', 'false');
     $('gen-pics-panel').setAttribute('aria-labelledby', 'gen-pics-tab-' + tab);
-    atEnd.disconnect();
     if (!from) grid.textContent = '';
     for (const hit of civ.hits.slice(from)) grid.append(civCard(hit));
     if (!civ.hits.length) {
@@ -562,8 +600,8 @@
         : 'Nothing on Civitai' + ($('gen-pics-search').value.trim() ? ' with that search' : '');
       grid.append(none);
     }
+    watchEnd();
     const drawn = cards();
-    if (civ.next && drawn.length) atEnd.observe(drawn[drawn.length - 1]);
     if (from) return;
     if (!detail || !civ.hits.includes(detail)) detail = civ.hits[0] || null;
     stop = null;
@@ -601,7 +639,9 @@
     follow(c, hit);
     const get = document.createElement('button');
     get.className = 'gen-pic-get ic-only ic-arrow-line-down';
-    get.tabIndex = -1; // the keyboard has the detail's Download
+    // The keyboard and a screen reader have the detail's Download: this one is no tab stop, and not a part of the list (UX review 8, L6).
+    get.tabIndex = -1;
+    get.setAttribute('aria-hidden', 'true');
     get.addEventListener('click', () => download(hit));
     cell.append(c, get);
     markCiv(cell, hit);
@@ -615,11 +655,14 @@
     const on = there(hit, v), b = G.getButton(hit.name, on, steps.get(v.id));
     c.setAttribute('aria-selected', String(on));
     c.title = hit.name + (hit.creator ? ' by ' + hit.creator : '') + ', ' + (v.base || 'base not known') + '. Click: show it beside the grid' + (on ? '. It is on this computer' : '');
+    getLooks(get, b, v);
+  }
+  // A download button as the step says: its text, icon, hover text and whether it can be pressed.
+  function getLooks(get, b, v) {
     get.textContent = b.label;
     get.title = v.file.safe ? b.title : v.file.name + ' is not a .safetensors file: Kajiba downloads only those, for another kind can run code when it is loaded';
     get.disabled = b.disabled || !v.file.safe;
-    get.classList.toggle('ic-arrow-line-down', !b.stop);
-    get.classList.toggle('ic-stop', !!b.stop);
+    for (const icon of G.ICONS) get.classList.toggle(icon, icon === b.icon);
   }
   function remarkCiv() {
     const byId = new Map(civ.hits.map((h) => [h.id, h]));
@@ -636,30 +679,50 @@
     big.hidden = false;
     big.removeAttribute('src');
     civPicture(v.picture).then((url) => { if (url && detail === hit && versionOf(hit) === v) big.src = url; });
-    $('gen-pics-name').textContent = hit.name;
-    $('gen-pics-file').textContent = v.file.name + ', ' + G.sizeText(v.file.sizeKB * 1024) + (v.file.safe ? '' : '. Not a .safetensors file: Kajiba does not download it');
-    $('gen-pics-base').textContent = (v.base || 'Base not known') + (v.label && v.label !== v.base ? ', ' + v.label : '');
+    // The lines above the words are cut at two lines with the whole in their hover text, and the words scroll in their own box, so
+    // Version, Civitai and Download always stand in the column (UX review 8, H1).
+    texts({
+      'gen-pics-name': hit.name,
+      'gen-pics-file': v.file.name + ', ' + G.sizeText(v.file.sizeKB * 1024) + (v.file.safe ? '' : '. Not a .safetensors file: Kajiba does not download it'),
+      'gen-pics-base': (v.base || 'Base not known') + (v.label && v.label !== v.base ? ', ' + v.label : ''),
+    });
     const where = folders && folders[v.kind];
-    $('gen-pics-more').textContent = [
-      hit.creator ? 'By ' + hit.creator : '', hit.downloads.toLocaleString('en') + ' downloads',
-      v.words.length ? 'Trigger words: ' + v.words.join(', ') : '', where ? 'Goes to ' + where : '',
-    ].filter(Boolean).join('. ');
+    texts({
+      'gen-pics-more': [hit.creator ? 'By ' + hit.creator : '', hit.downloads.toLocaleString('en') + ' downloads'].filter(Boolean).join('. '),
+      'gen-pics-goes': where ? 'Goes to ' + where : '',
+    });
+    const words = $('gen-pics-words');
+    words.textContent = '';
+    words.title = 'Its trigger words on Civitai: they come with the LoRA, and once it is on this computer you can choose among them';
+    for (const word of v.words) {
+      const w = document.createElement('span');
+      w.className = 'gen-pics-word';
+      w.textContent = word;
+      words.append(w);
+    }
+    words.hidden = !v.words.length;
+    $('gen-pics-words-add').hidden = true;
     const pick = $('gen-pics-version');
     pick.textContent = '';
     for (const x of hit.versions) pick.append(new Option(x.name + (x.base ? ' (' + x.base + ')' : ''), String(x.id)));
     pick.value = String(v.id);
     pick.disabled = hit.versions.length < 2;
-    $('gen-pics-words').hidden = $('gen-pics-words-add').hidden = true;
     const page = $('gen-pics-civitai');
     page.hidden = false;
     page.disabled = false;
     page.title = 'Open its page on Civitai in your browser';
-    const b = G.getButton(hit.name, there(hit, v), steps.get(v.id)), get = $('gen-pics-download');
-    get.textContent = b.label;
-    get.title = v.file.safe ? b.title : v.file.name + ' is not a .safetensors file: Kajiba downloads only those, for another kind can run code when it is loaded';
-    get.disabled = b.disabled || !v.file.safe;
-    get.classList.toggle('ic-arrow-line-down', !b.stop);
-    get.classList.toggle('ic-stop', !!b.stop);
+    const get = $('gen-pics-download'), focused = document.activeElement === get;
+    getLooks(get, G.getButton(hit.name, there(hit, v), steps.get(v.id)), v);
+    // Download pressed with the keyboard and now on this computer: the focus goes to the card, not to the page (UX review 8, L5).
+    if (focused && get.disabled && stop) stop.focus();
+  }
+  // Each element's text, and the whole of it in its hover text (an element cut at two lines shows the rest there).
+  function texts(by) {
+    for (const [id, text] of Object.entries(by)) {
+      $(id).textContent = text;
+      $(id).title = text;
+      $(id).hidden = !text;
+    }
   }
   $('gen-pics-version').addEventListener('change', () => {
     const hit = detail;
@@ -690,7 +753,7 @@
       steps.set(e.id, e);
       const said = G.downloadSaid(e), failed = e.state === 'failed';
       if (failed && window.KajibaErrorLog) window.KajibaErrorLog.report('Download from Civitai: ' + said);
-      if (box.open) status(said, failed);
+      if (box.open) status(said, failed, e.folder ? 'In ' + e.folder : '');
       else if (['done', 'failed', 'stopped'].includes(e.state)) Gen.say(said, failed);
       if (e.state === 'done' && !e.there) {
         if (e.tab === 'loras') await Gen.reloadLoras();
@@ -741,6 +804,11 @@
     source = kept.source = $('gen-pics-source').value === 'civitai' && civitai ? 'civitai' : 'local';
     if (source === 'civitai' && tab === 'workflows') tab = kept.tab = 'loras';
     keep();
+    // A search waiting for the pause, or on its way, is not drawn over the other source (UX review 8, M3).
+    clearTimeout(civTimer);
+    civ.gen++;
+    civ.asking = false;
+    atEnd.disconnect();
     detail = null;
     status('');
     if (source === 'civitai') civSearch();

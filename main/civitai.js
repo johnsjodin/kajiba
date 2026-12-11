@@ -41,7 +41,10 @@ function activationText(words) {
 }
 
 // The short line on Forge's card: the raw base model first, so that a search tells Illustrious from Pony (Forge calls both xl).
-const cardDescription = (base, name) => [base, name].map((p) => (typeof p === 'string' ? p.trim() : '')).filter(Boolean).join(' · ');
+// Forge shows the description on its card, as HTML when its setting extra_networks_card_description_is_html is on: no "<" or ">"
+// from Civitai gets there (security review 2026-12-11-civitai, 3).
+const cardDescription = (base, name) => [base, name].map((p) => (typeof p === 'string' ? p.replace(/[<>]/g, '').trim() : ''))
+  .filter(Boolean).join(' · ');
 
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\xa0', hellip: '…', mdash: '—', ndash: '–',
   lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', copy: '©', reg: '®', trade: '™', bull: '•' };

@@ -402,7 +402,16 @@ label.gen-hr-text textarea { flex: 1; min-width: 0; box-sizing: border-box; resi
 /* Find on Civitai and Stop are as wide, and the count keeps its width, so that nothing in the row moves under the pointer (UX review
    2026-12-11-5, M1 and L2). */
 .gen-pics-top #gen-pics-find { flex: none; width: 10em; }
-#gen-pics-count { flex: none; min-width: 10ch; text-align: right; font-variant-numeric: tabular-nums; }
+#gen-pics-count { flex: none; width: 21ch; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#gen-pics-sort { width: 12em; }
+#gen-pics-download { width: 11.5em; }
+#gen-pics-status { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gen-pics-detail button:focus-visible, .gen-pics-detail select:focus-visible { outline-offset: -2px; }
+#gen-pics-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+#gen-pics-file, #gen-pics-more, #gen-pics-goes { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gen-pics-words .gen-pics-word { padding: 2px 8px; background: var(--field); overflow-wrap: anywhere; }
+.gen-pics-detail label.wide { flex-direction: row; }
+.gen-pics-detail label.wide select { height: var(--control-h); }
 .gen-pics .kajiba-dialog-status.error { color: #ff8f8f; } /* as Bloom's status line, footer.error */
 .gen-pics-grid > .gen-pics-none { grid-column: 1 / -1; margin: 8px 0; }
 /* A card without a picture (a workflow, a file with no preview, one not loaded yet): an icon in its frame. */
@@ -433,7 +442,7 @@ label.gen-hr-text textarea { flex: 1; min-width: 0; box-sizing: border-box; resi
 .gen-pic.other .gen-pic-name { color: var(--muted); }
 .gen-pic[aria-selected="true"] { box-shadow: 0 0 0 2px var(--accent); }
 .gen-pics-detail { display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; overflow: hidden; }
-.gen-pics-detail img { width: 100%; max-height: 220px; object-fit: contain; background: var(--field); }
+.gen-pics-detail img { width: 100%; height: 220px; object-fit: contain; background: var(--field); }
 .gen-pics-detail p { margin: 0; overflow-wrap: anywhere; }
 .gen-pics-name { font-weight: 600; }
 /* The words are what grows: they wrap, a long one breaks, and they scroll by themselves so that Add stays in sight (John, 2026-12-11: the scrolling is fine, the words are chosen there). */

@@ -62,6 +62,11 @@ async function open(t, root, civitai, motrix) {
 
 const cards = (page) => page.$$eval('.gen-pic', (els) => els.map((e) => [e.dataset.name, e.classList.contains('other'), e.getAttribute('aria-selected')]));
 const status = (page) => page.textContent('#gen-pics-status');
+// What fn reads in the page once it has been drawn for what was done last (two frames).
+const now = async (page, fn) => {
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  return page.evaluate(fn);
+};
 // The pointer rests on a card until the detail shows it (it follows a card rested on, not one passed: UX review 2026-12-11-6, H1).
 const point = async (page, name) => {
   await page.hover('.gen-pic[data-name="' + name + '"]');
@@ -278,7 +283,8 @@ test('On Civitai: the search, a safe picture first, a download through Motrix, a
   await page.selectOption('#gen-pics-version', '20');
   await page.waitForFunction(() => /only-mature/.test(document.querySelector('.gen-pic[data-name="Cat Ears"]').dataset.picture));
   await page.selectOption('#gen-pics-version', '21');
-  assert.match(await page.textContent('#gen-pics-more'), /By neko\. 1,234 downloads\. Trigger words: cat ears/);
+  assert.equal(await page.textContent('#gen-pics-more'), 'By neko. 1,234 downloads');
+  assert.deepEqual(await page.$$eval('#gen-pics-words .gen-pics-word', (els) => els.map((e) => e.textContent)), ['cat ears']);
   // Pickle's file is no .safetensors: it cannot be downloaded.
   assert.equal(await page.isDisabled('.gen-pic-cell:has(.gen-pic[data-name="Pickle"]) .gen-pic-get'), true);
   // The search box searches Civitai after a pause in typing.
@@ -292,12 +298,16 @@ test('On Civitai: the search, a safe picture first, a download through Motrix, a
   assert.equal(civitai.searches[before].get('query'), 'cat');
   // The card's button downloads it through Motrix, and it comes into ComfyUI's LoRA folder with its info.
   await page.click('.gen-pic-cell:has(.gen-pic[data-name="Cat Ears"]) .gen-pic-get');
-  await page.waitForFunction(() => /^Downloaded Cat Ears v2 to /.test(document.getElementById('gen-pics-status').textContent), null, { timeout: 15000 });
-  assert.equal(await status(page), 'Downloaded Cat Ears v2 to ' + loras + ': it is under On this computer now');
+  await page.waitForFunction(() => /^Downloaded Cat Ears v2/.test(document.getElementById('gen-pics-status').textContent), null, { timeout: 15000 });
+  // One line on the status line; the folder in its hover text.
+  assert.equal(await status(page), 'Downloaded Cat Ears v2: it is under On this computer now');
+  assert.equal(await page.getAttribute('#gen-pics-status', 'title'), 'Downloaded Cat Ears v2: it is under On this computer now. In ' + loras);
   assert.ok(fs.readFileSync(path.join(loras, 'CatEars-KREA2.safetensors')).equals(bytes));
   assert.equal(JSON.parse(fs.readFileSync(path.join(loras, 'CatEars-KREA2.json'), 'utf8'))['activation text'], 'cat ears');
   assert.ok(motrix.calls.some((c) => c.method === 'aria2.addUri'));
   await page.waitForFunction(() => document.querySelector('.gen-pic-cell:has(.gen-pic[data-name="Cat Ears"]) .gen-pic-get').textContent === 'On this computer');
+  // Its corner shows a tick, not an arrow that cannot be pressed.
+  assert.deepEqual(await page.$eval('.gen-pic-cell:has(.gen-pic[data-name="Cat Ears"]) .gen-pic-get', (b) => [b.classList.contains('ic-check'), b.classList.contains('ic-arrow-line-down')]), [true, false]);
   // On this computer has it now, with its preview.
   await page.selectOption('#gen-pics-source', 'local');
   await page.selectOption('#gen-pics-family', 'all');
@@ -305,6 +315,77 @@ test('On Civitai: the search, a safe picture first, a download through Motrix, a
   await page.waitForFunction(() => !!document.querySelector('.gen-pic[data-name="CatEars-KREA2.safetensors"] img'));
   await page.click('.gen-pic[data-name="CatEars-KREA2.safetensors"]');
   await page.waitForFunction(() => /^Added CatEars-KREA2 as a row/.test(document.getElementById('gen-pics-status').textContent));
+  await page.keyboard.press('Escape');
+  assert.deepEqual(errors, []);
+});
+
+// The detail is a column that never scrolls or runs over (UX review 2026-12-11-8, H1: 40 trigger words and long names pushed Version,
+// Civitai and Download out of it); a search left half typed for On this computer is not drawn there (M3); and a next page that fails
+// is not asked again at once (code review 2026-12-11-civitai, 1: the last card stayed in sight, and it was asked again and again).
+test('On Civitai: long text keeps the detail\'s controls in it, a half-typed search stays On Civitai, a failed next page waits', { skip }, async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-gallery-civitai-long-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const long = 'X'.repeat(80);
+  const version = (id) => ({
+    id, name: 'v' + id, baseModel: 'Krea 2', trainedWords: Array.from({ length: 40 }, (_, i) => 'trigger word number ' + i),
+    files: [{ name: long + id + '.safetensors', type: 'Model', primary: true, sizeKB: 150000, hashes: { SHA256: 'a'.repeat(64) } }], images: [],
+  });
+  const hits = (from) => Array.from({ length: 30 }, (_, i) => ({
+    id: from + i, name: i ? 'Model ' + (from + i) : long, type: 'LORA', creator: { username: long }, stats: { downloadCount: 123456 },
+    modelVersions: [version(from + i)],
+  }));
+  const civitai = await FakeCivitai.start({ search: (q) => (q.get('cursor') ? null : { items: hits(100), metadata: { nextCursor: 'c2' } }) });
+  t.after(civitai.close);
+  const { page, errors } = await open(t, root, civitai.base);
+  await page.click('#gen-gallery');
+  await page.waitForFunction(() => document.getElementById('gen-pics').open);
+  await tab(page, 'loras');
+  await page.selectOption('#gen-pics-source', 'civitai');
+  await page.waitForFunction(() => document.querySelectorAll('.gen-pic-cell').length === 30);
+  // The first card is the one with the long name, 40 words and a long file name: Version, Civitai and Download stand in the column,
+  // and the column does not run over; the words scroll in their own box.
+  const placed = await now(page, () => {
+    const box = document.getElementById('gen-pics-detail').getBoundingClientRect();
+    const inside = (id) => {
+      const r = document.getElementById(id).getBoundingClientRect();
+      return r.height > 0 && r.top >= box.top - 0.5 && r.bottom <= box.bottom + 0.5 && r.left >= box.left - 0.5 && r.right <= box.right + 0.5;
+    };
+    const d = document.getElementById('gen-pics-detail'), words = document.getElementById('gen-pics-words');
+    return {
+      name: document.getElementById('gen-pics-name').title.length, controls: ['gen-pics-version', 'gen-pics-civitai', 'gen-pics-download'].map(inside),
+      over: d.scrollHeight - d.clientHeight, words: words.querySelectorAll('.gen-pics-word').length, scrolls: words.scrollHeight > words.clientHeight,
+    };
+  });
+  assert.deepEqual(placed, { name: 80, controls: [true, true, true], over: 0, words: 40, scrolls: true });
+  // Download, Stop and On this computer are as wide, so Civitai beside it stays put.
+  const width = (label) => page.evaluate((text) => {
+    const b = document.getElementById('gen-pics-download'), was = b.textContent;
+    b.textContent = text;
+    const w = b.getBoundingClientRect().width;
+    b.textContent = was;
+    return w;
+  }, label);
+  const widths = [await width('Download'), await width('Stop'), await width('On this computer')];
+  assert.ok(widths.every((w) => w === widths[0]), widths.join(', '));
+  // The last card in sight asks for the next page; it fails, and it is not asked again at once (it is, after 15 s).
+  await page.$eval('#gen-pics-grid', (g) => { g.scrollTop = g.scrollHeight; });
+  const more = () => civitai.searches.filter((q) => q.get('cursor')).length;
+  while (!more()) await new Promise((r) => setTimeout(r, 50));
+  await page.waitForFunction(() => document.getElementById('gen-pics-status').classList.contains('error'));
+  // An absence: the observer fired again at once before; 2 s is room for many such rounds.
+  await new Promise((r) => setTimeout(r, 2000));
+  assert.equal(more(), 1);
+  assert.equal(await page.locator('.gen-pic-cell').count(), 30);
+  // A search typed and left for On this computer before the pause ends: the grid is this computer's, with its Sort.
+  await page.fill('#gen-pics-search', 'fil');
+  await page.selectOption('#gen-pics-source', 'local');
+  // An absence: the pause is 600 ms after the typing; 1.5 s is room for it and an answer.
+  await new Promise((r) => setTimeout(r, 1500));
+  const after = await now(page, () => ({
+    civitai: document.querySelectorAll('.gen-pic-cell').length, sorts: [...document.getElementById('gen-pics-sort').options].map((o) => o.value),
+    find: getComputedStyle(document.getElementById('gen-pics-find')).visibility, version: document.getElementById('gen-pics-version-row').hidden,
+  }));
+  assert.deepEqual(after, { civitai: 0, sorts: ['name', 'newest', 'used'], find: 'visible', version: true });
   await page.keyboard.press('Escape');
   assert.deepEqual(errors, []);
 });

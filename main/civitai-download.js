@@ -7,11 +7,19 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const Search = require('./civitai-search.js');
 const Families = require('./families.js');
 const Files = require('./files.js');
 
 const POLL = 1000; // ms between two questions to Motrix
+
+// A file's SHA256, read in pieces.
+const sha256Of = (file) => new Promise((resolve, reject) => {
+  const hash = crypto.createHash('sha256');
+  fs.createReadStream(file, { highWaterMark: 4 * 1024 * 1024 }).on('data', (d) => hash.update(d)).on('error', reject)
+    .on('end', () => resolve(hash.digest('hex')));
+});
 const EVERY = 500; // ms between two progress events from Kajiba's own download
 
 // options: api (main/civitai-client.js), motrix (main/motrix.js), folders(kind) -> ComfyUI's folders for it, forge (Forge's
@@ -30,7 +38,7 @@ function create(options) {
     if ((current && current.item.id === id) || queue.some((q) => q.id === id)) return false;
     const item = { tab, id, name: String(name || 'Version ' + id).slice(0, 200), owner };
     queue.push(item);
-    say(item, { state: 'queued' });
+    say(item, { state: 'queued', ahead: queue.length - 1 + (current ? 1 : 0) });
     if (!current) next();
     return true;
   }
@@ -52,7 +60,9 @@ function create(options) {
   async function next() {
     const item = queue.shift();
     if (!item) return;
-    const run = { item, stopped: false, stop: () => {} };
+    // Stop before the download proper has begun (while Civitai and ComfyUI are asked) is kept, and seen after each step (code
+    // review 2026-12-11-civitai, 3).
+    const run = { item, stopped: false, stop: () => { run.stopped = true; } };
     current = run;
     try {
       say(item, { state: 'done', ...(await one(item, run)) });
@@ -67,7 +77,9 @@ function create(options) {
   }
 
   async function one(item, run) {
+    const halt = () => { if (run.stopped) throw Object.assign(new Error('Stopped'), { kind: 'stopped' }); };
     const version = await options.api.version(item.id);
+    halt();
     const file = Search.modelFile(version);
     if (!file) throw new Error('The version has no model file');
     const name = Files.safeName(path.basename(String(file.name)));
@@ -76,21 +88,34 @@ function create(options) {
     const url = file.downloadUrl || version.downloadUrl;
     if (typeof url !== 'string' || !url) throw new Error('Civitai gives no download for it');
     const kind = Search.folderKind(item.tab, Families.ofBase(version.baseModel));
+    // Every file placed is checked: one Civitai gives no SHA256 for is not downloaded (security and code review 2026-12-11).
+    const sha256 = file.hashes && /^[0-9a-f]{64}$/i.test(file.hashes.SHA256 || '') ? file.hashes.SHA256.toLowerCase() : '';
+    if (!sha256) throw new Error('Civitai gives no SHA256 for ' + name + ', so Kajiba could not check the file: it is not downloaded');
     const dirs = await options.folders(kind);
+    halt();
     const dir = Search.targetFolder(dirs, options.forge);
     if (!dir) throw new Error('ComfyUI has no folder for ' + (kind === 'loras' ? 'LoRAs' : 'models'));
     if (dirs.some((d) => fs.existsSync(path.join(d, name)))) return { there: true, folder: dir, file: name, message: name + ' is on this computer already' };
-    const sha256 = file.hashes && /^[0-9a-f]{64}$/i.test(file.hashes.SHA256 || '') ? file.hashes.SHA256.toLowerCase() : '';
     const size = Number(file.sizeKB) > 0 ? Math.round(file.sizeKB * 1024) : 0;
     const part = path.join(dir, name + '.part');
-    const via = (await options.motrix.running()) ? 'motrix' : 'kajiba';
+    // Motrix gets Civitai's signed address of the file, never the key: when Civitai sends the file itself (an address that needs
+    // the key), Kajiba downloads it (security review 2026-12-11-civitai, 1).
+    let link = null;
+    if (await options.motrix.running()) {
+      halt();
+      link = await options.api.link(url);
+    }
+    halt();
+    const via = link ? 'motrix' : 'kajiba';
     say(item, { state: 'downloading', via, got: 0, total: size, folder: dir });
-    if (run.stopped) throw Object.assign(new Error('Stopped'), { kind: 'stopped' });
     try {
-      if (via === 'motrix') await byMotrix(item, run, url, dir, name + '.part', sha256, size);
+      if (link) await byMotrix(item, run, link.url, dir, name + '.part', sha256, size);
       else await byKajiba(item, run, url, part, sha256, size);
     } catch (err) {
-      fs.rmSync(part, { force: true });
+      // aria2 may hold the file a moment after a stop: what cannot be taken away now is not the error to say.
+      for (const f of [part, part + '.aria2']) {
+        try { fs.rmSync(f, { force: true }); } catch (left) { log('Left ' + f + ': ' + left.message); }
+      }
       throw err;
     }
     const final = placed(dir, name, part);
@@ -117,10 +142,12 @@ function create(options) {
     });
   }
 
+  // Through Motrix: aria2 checks the SHA256 too, but Kajiba reads the whole file again before it is given its name, for aria2 checks
+  // an HTTP download only with its settings (code review 2026-12-11-civitai, 2).
   async function byMotrix(item, run, url, dir, out, sha256, size) {
-    const link = await options.api.link(url);
-    const gid = await options.motrix.add(link.url, { dir, out, sha256, header: link.header });
+    const gid = await options.motrix.add(url, { dir, out, sha256 });
     run.stop = () => { run.stopped = true; options.motrix.remove(gid).catch(() => {}); };
+    if (run.stopped) run.stop();
     for (;;) {
       await new Promise((r) => setTimeout(r, poll));
       let s;
@@ -129,7 +156,11 @@ function create(options) {
       } catch (err) {
         throw new Error('Motrix stopped answering: ' + err.message + '. The download may go on there');
       }
-      if (s.state === 'done') return;
+      if (s.state === 'done') {
+        say(item, { state: 'downloading', via: 'motrix', got: s.total || size, total: s.total || size, checking: true });
+        if ((await sha256Of(path.join(dir, out))) !== sha256) throw new Error('The file came broken: its SHA256 is not Civitai\'s');
+        return;
+      }
       if (s.state === 'failed') throw new Error('Motrix: ' + (s.message || 'the download failed'));
       if (s.state === 'removed' || run.stopped) throw Object.assign(new Error('Stopped'), { kind: 'stopped' });
       say(item, { state: s.state === 'paused' ? 'paused' : 'downloading', via: 'motrix', got: s.got, total: s.total || size });

@@ -1,7 +1,8 @@
 // A stand-in for Motrix's aria2 JSON-RPC in the test process (main/motrix.js): aria2.getVersion, aria2.addUri (which fetches the
-// address and writes the file into the options' dir and out, checking the checksum as aria2 does), aria2.tellStatus and
-// aria2.forceRemove. start({ secret, hold: true to keep a download active until release(gid) }). `calls` lists each call with its
-// params (the token taken out) and `tokens` the tokens given. Never the real Motrix.
+// address and writes the file into the options' dir and out, checking the checksum as aria2 does: for HTTP only with
+// check-integrity), aria2.tellStatus and aria2.forceRemove. start({ secret, hold: true to keep a download active until
+// release(gid), spoil: true to write other bytes and not check, as an aria2 that skips the check would }). `calls` lists each call
+// with its params (the token taken out) and `tokens` the tokens given. Never the real Motrix.
 'use strict';
 const http = require('http');
 const fs = require('fs');
@@ -17,8 +18,9 @@ function start(options = {}) {
       const response = await fetch(d.url, { headers });
       if (!response.ok) throw new Error('status ' + response.status);
       const bytes = Buffer.from(await response.arrayBuffer());
+      if (options.spoil) bytes[0] ^= 0xff;
       d.total = bytes.length;
-      const want = /^sha-256=(.+)$/.exec(d.opts.checksum || '');
+      const want = d.opts['check-integrity'] === 'true' && !options.spoil && /^sha-256=(.+)$/.exec(d.opts.checksum || '');
       if (want && crypto.createHash('sha256').update(bytes).digest('hex') !== want[1]) throw new Error('Checksum validation failed');
       if (d.removed) return;
       fs.writeFileSync(path.join(d.opts.dir, d.opts.out), bytes);

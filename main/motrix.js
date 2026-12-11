@@ -52,11 +52,11 @@ function create(options) {
         return false;
       }
     },
-    // A download into `dir` as `out`, checked against its SHA256 by aria2 itself; returns its gid.
+    // A download into `dir` as `out`, checked against its SHA256 by aria2 (which does it for HTTP only with check-integrity); returns
+    // its gid. No headers are passed: an address Motrix gets needs no key.
     add(url, o) {
       const opts = { dir: o.dir, out: o.out, 'allow-overwrite': 'true' };
-      if (o.sha256) opts.checksum = 'sha-256=' + String(o.sha256).toLowerCase();
-      if (o.header && o.header.length) opts.header = o.header;
+      if (o.sha256) Object.assign(opts, { checksum: 'sha-256=' + String(o.sha256).toLowerCase(), 'check-integrity': 'true' });
       return call('aria2.addUri', [url], opts);
     },
     // { state ('downloading', 'paused', 'done', 'failed', 'removed'), got, total, message }.

@@ -3,7 +3,7 @@
 // /api/v1/model-versions/<id>, and /api/download/models/<id>, which sends the file from /files/<id> (as Civitai sends it on to its
 // storage). Started on a free port; `base` is what main/civitai-client.js (or a test app's KAJIBA_CIVITAI) takes.
 // start({ versions: { <hash>: version }, models: { <id>: model }, status: code for every answer, wait: seconds of a 429,
-//   search: (URLSearchParams) -> answer, byId: { <version id>: version }, files: { <version id>: Buffer }, key: the key a download
+//   search: (URLSearchParams) -> answer (null: a 503), byId: { <version id>: version }, files: { <version id>: Buffer }, key: the key a download
 //   wants (401 without it), direct: true to send the file at once, enums: [base models] }).
 // `asked` lists each path asked for, in order, and `searches` each search's parameters; `auth` the Authorization headers.
 'use strict';
@@ -28,7 +28,8 @@ function start(options = {}) {
     if (m) return options.models && options.models[m[1]] ? send(200, options.models[m[1]]) : send(404, { error: 'No model with id ' + m[1] });
     if (url.pathname === '/api/v1/models') {
       searches.push(url.searchParams);
-      return send(200, options.search ? options.search(url.searchParams) : { items: [], metadata: {} });
+      const found = options.search ? options.search(url.searchParams) : { items: [], metadata: {} };
+      return found === null ? send(503, { error: 'stand-in is down' }) : send(200, found); // a search answered null: Civitai is down
     }
     if (url.pathname === '/api/v1/enums') return send(200, { BaseModel: options.enums || ['SD 1.5', 'SDXL 1.0', 'Pony', 'Illustrious', 'NoobAI', 'Krea 2'] });
     m = /^\/api\/download\/models\/(\d+)$/.exec(url.pathname);

@@ -28,10 +28,12 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   läst med tak). Inget test når den riktiga Civitai. **Galleriet On Civitai** (etapp 8b): `civitai-search.js` (rent: sökningens
   adress, alla modeller med `nsfw=true` och kortets bild SFW först med `pickPreview`, familjen som Civitais egna basmodellnamn ur
   `/enums`, målmappen: Forges när ComfyUI har den), `civitai-download.js` (kön, en i taget, till `<namn>.part` som får sitt namn när
-  SHA256 stämmer, sedan json och bild med `lookup.known`; bara `.safetensors`) och `motrix.js` (Johns Motrix över aria2:s JSON-RPC
+  SHA256 stämmer, också efter Motrix, som Kajiba läser om; en fil utan SHA256 hos Civitai hämtas inte; Stop gäller från början,
+  också medan versionen och mapparna frågas; sedan json och bild med `lookup.known`; bara `.safetensors`) och `motrix.js` (Johns Motrix över aria2:s JSON-RPC
   på 127.0.0.1, nyckeln ur Motrix egen `system.json`; `KAJIBA_MOTRIX=off` i en testapp om inte `launch({ motrix })` ger
   `tests/helpers/fake-motrix.js`). En nedladdning tar LoRA Info:s nyckel i Forges `config.json` (`forgeKey`), läst när den behövs,
-  aldrig sparad, och skickad bara till Civitais nedladdningsadress, aldrig vidare till lagringen eller till Motrix. `smith.js`: Prompt Smith (Blooms Enhance)
+  aldrig sparad, och skickad bara till Civitais nedladdningsadress, aldrig vidare till lagringen eller till Motrix: Motrix får bara
+  Civitais signerade adress (`link`), och skickar Civitai filen direkt laddar Kajiba ner den själv. `smith.js`: Prompt Smith (Blooms Enhance)
   och Tag Autocompletes listor; presets, inställningar och taggfiler kopieras en gång ur Forge till `bloom/presets` och `bloom/tags`,
   språkmodellen anropas här. API-nyckeln sparas krypterad när Windows kan (`safeStorage`; annars i klartext, som Forge), går aldrig
   till en sida, och skickas bara till ursprunget den gavs för (`keyFor`) och bara över https eller till den här datorn. En testapp importerar

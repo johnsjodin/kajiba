@@ -19,6 +19,8 @@ const MAX_IMAGE = 30 * 1024 * 1024;
 const TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/avif': 'avif', 'image/gif': 'gif' };
 
 const MAX_REDIRECTS = 5;
+// A model file Civitai gives no size for is stopped here (the largest checkpoints are some 30 GB).
+const LARGEST = 64 * 1024 ** 3;
 
 const failure = (kind, message, extra) => Object.assign(new Error(message), { kind }, extra);
 // Whether a host is Civitai's: civitai.com, or one under it (image.civitai.com).
@@ -137,14 +139,13 @@ function create(options = {}) {
       if (!Number.isInteger(id) || id <= 0) throw failure('missing', 'No version id');
       return json('/model-versions/' + id);
     },
-    // What Motrix is given for a download: { url } of the file itself (Civitai's signed address, which needs no key), or, when
-    // Civitai sends the file at once, Civitai's own address and the key's header.
+    // What Motrix may be given for a download: { url } of the file itself, Civitai's signed address, which needs no key. Null when
+    // Civitai sends the file at once: that address needs the key, and the key never goes to Motrix (security review 2026-12-11).
     async link(url) {
       const got = await first(url);
-      if (got.location) return { url: got.location, header: [] };
+      if (got.location) return { url: got.location };
       if (got.response.body && got.response.body.cancel) got.response.body.cancel().catch(() => {});
-      const key = options.key ? String(options.key() || '').trim() : '';
-      return { url: String(url), header: key ? ['Authorization: Bearer ' + key] : [] };
+      return null;
     },
     // A model file written to `file` (made new or emptied), its bytes counted against `size` (at most a little more) and checked
     // against `sha256` when Civitai gives one. progress(bytes so far, bytes in all or 0); signal stops it (err.kind 'stopped').
@@ -163,7 +164,7 @@ function create(options = {}) {
         }
       }
       const total = Number(response.headers.get('content-length')) || o.size || 0;
-      const most = o.size ? Math.ceil(o.size * 1.01) + 1024 * 1024 : Infinity;
+      const most = o.size ? Math.ceil(o.size * 1.01) + 1024 * 1024 : LARGEST;
       const hash = crypto.createHash('sha256'), out = await fs.promises.open(file, 'w');
       let size = 0;
       try {

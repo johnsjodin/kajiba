@@ -107,7 +107,12 @@ test('sizes, and what a download\'s steps say', () => {
   assert.deepEqual([G.sizeText(900), G.sizeText(144e6), G.sizeText(6.5e9)], ['1 KB', '144 MB', '6.5 GB']);
   assert.equal(G.downloadSaid({ state: 'downloading', name: 'Cat', via: 'motrix', got: 45, total: 100 }), 'Downloading Cat in Motrix: 45% of 1 KB');
   assert.equal(G.downloadSaid({ state: 'downloading', name: 'Cat', via: 'kajiba', got: 0, total: 0 }), 'Downloading Cat');
-  assert.equal(G.downloadSaid({ state: 'done', name: 'Cat', folder: 'C:\\L' }), 'Downloaded Cat to C:\\L: it is under On this computer now');
+  assert.equal(G.downloadSaid({ state: 'downloading', name: 'Cat', via: 'motrix', got: 100, total: 100, checking: true }), 'Checking Cat in Motrix: 100% of 1 KB');
+  // The folder is not on the line (it is in the detail and the line's hover text), so the line stays one line.
+  assert.equal(G.downloadSaid({ state: 'done', name: 'Cat', folder: 'C:\\L' }), 'Downloaded Cat: it is under On this computer now');
+  // Waiting only when a download is ahead of it.
+  assert.equal(G.downloadSaid({ state: 'queued', name: 'Cat', ahead: 0 }), 'Starting to download Cat');
+  assert.equal(G.downloadSaid({ state: 'queued', name: 'Cat', ahead: 1 }), 'Cat waits for the download before it');
   assert.equal(G.downloadSaid({ state: 'done', there: true, message: 'cat.safetensors is on this computer already' }), 'cat.safetensors is on this computer already');
   assert.equal(G.downloadSaid({ state: 'failed', name: 'Cat', message: 'Civitai wants an API key for this download', key: true }),
     'Could not download Cat: Civitai wants an API key for this download. Kajiba uses the API key from LoRA Info\'s settings in Forge');
@@ -118,4 +123,8 @@ test('a card\'s download button: on this computer, stop while it runs, else down
   assert.deepEqual([G.getButton('Cat', true, null).label, G.getButton('Cat', true, null).disabled], ['On this computer', true]);
   for (const state of ['queued', 'downloading', 'paused']) assert.equal(G.getButton('Cat', false, { state }).stop, true, state);
   for (const step of [null, { state: 'failed' }, { state: 'stopped' }]) assert.equal(G.getButton('Cat', false, step).label, 'Download');
+  // A tick for one on this computer, not an arrow that cannot be pressed; each icon is one the button can take off again.
+  assert.deepEqual([G.getButton('Cat', true).icon, G.getButton('Cat', false, { state: 'queued' }).icon, G.getButton('Cat', false).icon],
+    ['ic-check', 'ic-stop', 'ic-arrow-line-down']);
+  for (const icon of ['ic-check', 'ic-stop', 'ic-arrow-line-down']) assert.ok(G.ICONS.includes(icon));
 });

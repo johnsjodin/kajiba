@@ -33,6 +33,7 @@ async function civitaiWith(options = {}, over = {}) {
   const server = await FakeCivitai.start(o);
   o.byId[7] = versionOf(server.origin, over);
   o.models[3] = { id: 3, name: 'Cat Ears', description: '<p>Ears.</p>', modelVersions: [o.byId[7]] };
+  server.byId = o.byId;
   return server;
 }
 
@@ -181,11 +182,95 @@ test('through Motrix when it runs: Civitai\'s signed address without the key, ar
     assert.ok(fs.existsSync(path.join(dirs.lora, 'cat ears.json')));
     const add = motrix.calls.find((c) => c.method === 'aria2.addUri');
     assert.match(add.params[0][0], /\/files\/7\?signed=1$/);
-    assert.deepStrictEqual(add.params[1], { dir: dirs.lora, out: 'cat ears.safetensors.part', 'allow-overwrite': 'true', checksum: 'sha-256=' + SHA });
+    assert.deepStrictEqual(add.params[1], {
+      dir: dirs.lora, out: 'cat ears.safetensors.part', 'allow-overwrite': 'true', checksum: 'sha-256=' + SHA, 'check-integrity': 'true',
+    });
     assert.ok(motrix.tokens.every((t) => t === 's3cret'));
     assert.ok(states(events).includes('downloading'));
   } finally {
     await motrix.close();
+    await server.close();
+    dirs.done();
+  }
+});
+
+test('the key never goes to Motrix: a file Civitai sends at once (an address that needs the key) comes by Kajiba', async () => {
+  const dirs = folders(), server = await civitaiWith({ key: 'k3y', direct: true }), motrix = await FakeMotrix.start({ secret: 's3cret' });
+  try {
+    const { q, ended } = queue(server, motrix, dirs, { key: () => 'k3y' });
+    const end = ended(7);
+    q.start('loras', 7, 'Cat Ears v1');
+    const last = await end;
+    assert.strictEqual(last.state, 'done', last.message);
+    assert.strictEqual(last.via, 'kajiba');
+    assert.ok(fs.readFileSync(path.join(dirs.lora, 'cat ears.safetensors')).equals(BYTES));
+    assert.ok(!motrix.calls.some((c) => c.method === 'aria2.addUri'));
+    assert.ok(!JSON.stringify(motrix.calls).includes('k3y'));
+  } finally {
+    await motrix.close();
+    await server.close();
+    dirs.done();
+  }
+});
+
+test('through Motrix the file is read again before it is named: one aria2 did not check is thrown away', async () => {
+  const dirs = folders(), server = await civitaiWith(), motrix = await FakeMotrix.start({ spoil: true });
+  try {
+    const { q, ended } = queue(server, motrix, dirs);
+    const end = ended(7);
+    q.start('loras', 7, 'Cat Ears v1');
+    const last = await end;
+    assert.strictEqual(last.state, 'failed');
+    assert.match(last.message, /SHA256/);
+    assert.deepStrictEqual(fs.readdirSync(dirs.lora), []);
+  } finally {
+    await motrix.close();
+    await server.close();
+    dirs.done();
+  }
+});
+
+test('a file Civitai gives no SHA256 for is not downloaded', async () => {
+  const dirs = folders(), server = await civitaiWith();
+  try {
+    server.byId[7].files[0].hashes = {};
+    const { q, ended } = queue(server, null, dirs);
+    const end = ended(7);
+    q.start('loras', 7, 'Cat Ears v1');
+    const last = await end;
+    assert.strictEqual(last.state, 'failed');
+    assert.match(last.message, /no SHA256/);
+    assert.ok(!server.asked.some((p) => p.startsWith('/api/download')));
+  } finally {
+    await server.close();
+    dirs.done();
+  }
+});
+
+test('Stop before the download proper has begun is kept: nothing is fetched', async () => {
+  const dirs = folders(), server = await civitaiWith();
+  try {
+    let open;
+    const gate = new Promise((r) => { open = r; });
+    const events = [];
+    let last;
+    const done = new Promise((r) => { last = r; });
+    const api = Client.create({ base: server.base });
+    const q = Download.create({
+      api, forge: dirs.forge, poll: 20,
+      motrix: Motrix.create({ config: () => null }),
+      folders: async () => { await gate; return [dirs.comfy, dirs.lora]; },
+      annotate: async () => {}, forget: () => {},
+      send: (e) => { events.push(e); if (['done', 'failed', 'stopped'].includes(e.state)) last(e); },
+    });
+    q.start('loras', 7, 'Cat Ears v1');
+    while (!server.asked.some((p) => p.startsWith('/api/v1/model-versions/7'))) await new Promise((r) => setTimeout(r, 10));
+    assert.strictEqual(q.stop(7), true);
+    open();
+    assert.strictEqual((await done).state, 'stopped');
+    assert.ok(!server.asked.some((p) => p.startsWith('/api/download')));
+    assert.deepStrictEqual(fs.readdirSync(dirs.lora), []);
+  } finally {
     await server.close();
     dirs.done();
   }

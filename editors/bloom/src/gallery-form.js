@@ -122,23 +122,26 @@
   function downloadSaid(e) {
     const via = e.via === 'motrix' ? ' in Motrix' : '';
     const part = e.total ? ': ' + Math.floor((100 * (e.got || 0)) / e.total) + '% of ' + sizeText(e.total) : '';
+    // The folder is in the detail ("Goes to") and in the line's hover text, not on the line, which is one line (UX review 8, M4).
     switch (e.state) {
-      case 'queued': return e.name + ' waits for the download before it';
-      case 'downloading': return 'Downloading ' + e.name + via + part;
+      case 'queued': return e.ahead ? e.name + ' waits for the download before it' : 'Starting to download ' + e.name;
+      case 'downloading': return (e.checking ? 'Checking ' : 'Downloading ') + e.name + via + part;
       case 'paused': return e.name + ' is paused' + via + part;
-      case 'done': return e.there ? e.message : 'Downloaded ' + e.name + ' to ' + e.folder + ': it is under On this computer now';
+      case 'done': return e.there ? e.message : 'Downloaded ' + e.name + ': it is under On this computer now';
       case 'stopped': return 'Stopped downloading ' + e.name;
       default: return 'Could not download ' + e.name + ': ' + e.message + (e.key ? '. Kajiba uses the API key from LoRA Info\'s settings in Forge' : '');
     }
   }
 
-  // A card's download button: what it says and whether it can be pressed, from the file's place and the download's last step.
+  // A card's download button: what it says, its icon, and whether it can be pressed, from the file's place and the download's last
+  // step. A file on this computer has a tick, not a download arrow that cannot be pressed (UX review 8, L3).
+  const ICONS = ['ic-check', 'ic-stop', 'ic-arrow-line-down'];
   function getButton(name, there, step) {
-    if (there) return { label: 'On this computer', disabled: true, title: name + ' is on this computer: it is under On this computer' };
+    if (there) return { label: 'On this computer', icon: 'ic-check', disabled: true, title: name + ' is on this computer: it is under On this computer' };
     if (step && (step.state === 'queued' || step.state === 'downloading' || step.state === 'paused')) {
-      return { label: 'Stop', disabled: false, stop: true, title: 'Stop downloading ' + name };
+      return { label: 'Stop', icon: 'ic-stop', disabled: false, stop: true, title: 'Stop downloading ' + name };
     }
-    return { label: 'Download', disabled: false, title: 'Download ' + name + ' into ComfyUI\'s folder for it, through Motrix when it runs' };
+    return { label: 'Download', icon: 'ic-arrow-line-down', disabled: false, title: 'Download ' + name + ' into ComfyUI\'s folder for it, through Motrix when it runs' };
   }
 
   // The model's page on Civitai, with the version.
@@ -146,7 +149,7 @@
 
   const api = {
     TABS, ALL, nameOf, fits, shown, sorted, families, workflowFor, findable, summary, wordsButton, wordsSaid,
-    CIVITAI_SORTS, versionFor, onDisk, sizeText, downloadSaid, getButton, civitaiPage,
+    CIVITAI_SORTS, versionFor, onDisk, sizeText, downloadSaid, ICONS, getButton, civitaiPage,
   };
   root.BloomGalleryForm = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

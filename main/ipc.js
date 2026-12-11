@@ -499,7 +499,7 @@ function register() {
     const tab = r.tab === 'models' ? 'models' : 'loras';
     let bases = [];
     if (typeof r.family === 'string' && r.family !== 'all') {
-      if (!baseModels) baseModels = await civitai.baseModels();
+      if (!baseModels || !baseModels.length) baseModels = await civitai.baseModels(); // an empty answer is asked again
       bases = CivitaiSearch.familyBases(r.family, baseModels);
     }
     const asked = CivitaiSearch.searchPath({ tab, query: r.query, sort: r.sort, bases: bases || [], cursor: typeof r.cursor === 'string' ? r.cursor : '' });

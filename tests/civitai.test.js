@@ -70,6 +70,8 @@ test('a LoRA found on Civitai: Forge\'s fields and the record, as LoRA Info writ
   assert.strictEqual(record.trained_words.length, 11);
   assert.ok(record.versions.length >= 1 && record.versions.every((v) => Number.isInteger(v.id)));
   assert.strictEqual(Civitai.pageOf(record), 'https://civitai.com/models/2526937?modelVersionId=2839978');
+  // A name with HTML in it reaches Forge's card without it (Forge reads the description as HTML when a setting says so).
+  assert.strictEqual(Civitai.cardDescription('SDXL 1.0', '<img src=x onerror=alert(1)>Cat'), 'SDXL 1.0 · img src=x onerror=alert(1)Cat');
 });
 
 test('a checkpoint has sd_version_str and no trigger words; without the model page the version says the name', () => {

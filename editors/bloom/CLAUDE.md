@@ -131,7 +131,11 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   kommer när sista kortet syns. Ett kort är en `.gen-pic-cell` med kortets knapp och nedladdningsknappen bredvid (en knapp i en
   knapp går inte); tangentbordet har detaljens Download. Workflows-fliken är av där, och galleriet öppnat för en rad är alltid On
   this computer. Reglerna (versionen ett kort visar, om filen finns, vad stegen säger) är `G.versionFor`, `G.onDisk`,
-  `G.downloadSaid`, `G.getButton`.
+  `G.downloadSaid`, `G.getButton`. **Detaljen är en kolumn som aldrig rullar** (UX-granskningen 2026-12-11-8, H1: 40 triggerord
+  tryckte ut Download): namnet högst två rader, filen, "By" och "Goes to" en rad var med hela texten i hovertexten (`texts`), orden i
+  `#gen-pics-words` som rullar, bilden alltid 220 px; statusraden är en rad. En misslyckad nästa sida frågas igen först efter
+  `MORE_WAIT_MS` (sista kortet står kvar i sikte), och ett byte av Source släpper en sökning som väntar eller är på väg (`civ.gen`).
+  `gallery.e2e.test.js` mäter kolumnen med långa namn och 40 ord.
   **Valda triggerord** (John, 2026-12-11: en karaktärs-LoRA har ett ord per outfit): orden i galleriets detalj väljs med klick, och
   knappen under lägger till LoRA:n som rad med dem (`G.wordsButton`). Valet bor på raden (`li.dataset.words`, `words` i raden och
   jobbet), visas som "2 words" vid namnet, och körningen lägger bara till de valda som LoRA:ns info fortfarande har
