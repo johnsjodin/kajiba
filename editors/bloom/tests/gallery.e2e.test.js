@@ -47,7 +47,7 @@ async function open(t, root, civitai) {
   const port = await freePort();
   const { app, page, errors } = await launch({
     settings: { projectsRoot: path.join(root, 'projects') }, forge, civitai,
-    comfy: { script: FAKE, port, args: '--loras ' + loras + ' --models ' + models + (t.log ? ' --log ' + t.log : '') },
+    comfy: { script: FAKE, port, args: '--loras ' + loras + ' --models ' + models + (typeof t.asked === 'string' ? ' --log ' + t.asked : '') },
   });
   t.after(() => app.close());
   await page.click('#open-bloom');
@@ -228,7 +228,7 @@ test('trigger words chosen in the gallery: the row adds only those when generati
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-gallery-words-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   t.words = 'eve, red dress, armour, swimsuit';
-  t.log = path.join(root, 'asked.log');
+  t.asked = path.join(root, 'asked.log'); // not t.log: that is the test context's own
   const { page, errors } = await open(t, root, 'off');
   await page.fill('#gen-prompt', 'a woman');
   await page.click('#gen-gallery');
@@ -265,7 +265,7 @@ test('trigger words chosen in the gallery: the row adds only those when generati
   await page.fill('#gen-seed', '5');
   await page.click('#gen-run');
   await page.waitForFunction(() => document.querySelectorAll('.gen-thumb').length === 1, null, { timeout: 15000 });
-  const texts = () => fs.readFileSync(t.log, 'utf8').split('\n').filter((l) => l.startsWith('GRAPH ')).map((l) => Object.values(JSON.parse(l.slice(6).split(' EXTRA ')[0])).filter((n) => n.class_type === 'CLIPTextEncode').map((n) => n.inputs.text));
+  const texts = () => fs.readFileSync(t.asked, 'utf8').split('\n').filter((l) => l.startsWith('GRAPH ')).map((l) => Object.values(JSON.parse(l.slice(6).split(' EXTRA ')[0])).filter((n) => n.class_type === 'CLIPTextEncode').map((n) => n.inputs.text));
   assert.deepEqual(texts().at(-1), ['a woman, eve, armour']);
 
   // Later: swimsuit in armour's place, given to the row; the gallery shows the row's choice when the LoRA is shown again.
