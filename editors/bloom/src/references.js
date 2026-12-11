@@ -53,7 +53,7 @@
         Gen.say(F.shortName(name) + ' is not a picture Bloom can read', true);
         continue;
       }
-      const ref = { ...png, name: F.shortName(name) };
+      const ref = { ...png, name: F.shortName(name), full: String(name) };
       if (at >= 0 && at < refs.length) refs = refs.map((r, i) => (i === at ? ref : r));
       else refs = refs.concat(ref);
       added++;
@@ -86,7 +86,9 @@
       fig.classList.toggle('off', !goes);
       const pick = document.createElement('button');
       pick.className = 'gen-ref';
-      pick.title = 'image ' + (i + 1) + ': ' + r.name + ', ' + r.width + ' × ' + r.height + (goes ? '' : ', not sent: ' + workflowName() + ' takes ' + most) + '. Click to pick another file';
+      // The whole file name here; the status line has the short one (UX review of stage 5, L5 and L6).
+      const notSent = most ? ' takes ' + most : ' takes no references';
+      pick.title = 'image ' + (i + 1) + ': ' + (r.full || r.name) + ', ' + r.width + ' × ' + r.height + (goes ? '' : ', not sent: ' + workflowName() + notSent) + '. Click to pick another file';
       const img = document.createElement('img');
       img.alt = 'image ' + (i + 1);
       img.src = r.url;
@@ -107,7 +109,8 @@
         (next || $('gen-ref-add')).focus();
       });
       fig.append(pick, cap, out);
-      list.insertBefore(fig, $('gen-ref-add'));
+      // After Add reference and From Edit, so that they stay where they were clicked (UX review of stage 5, M3).
+      list.append(fig);
     });
     const room = F.room(refs, most);
     $('gen-ref-add').disabled = !room;

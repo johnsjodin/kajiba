@@ -1409,8 +1409,15 @@ test('References: pasted, dropped and From Edit go with a klein workflow as imag
   });
   await page.click('#mode-gen');
   assert.equal((await state()).edit, false, 'From Edit with a picture in Edit');
+  // The buttons stay where they were clicked, and the row as high (UX review of stage 5, M3 and L1).
+  const place = () => page.evaluate(() => ['gen-ref-add', 'gen-ref-edit', 'gen-refs'].map((id) => {
+    const r = document.getElementById(id).getBoundingClientRect();
+    return [r.x, r.y, r.height].map(Math.round).join();
+  }));
+  const placed = await place();
   await page.click('#gen-ref-edit');
   await page.waitForFunction(() => window.BloomReferences.count() === 3);
+  assert.deepEqual(await place(), placed);
   assert.deepEqual(await state(), { captions: ['1', '2', '3'], off: [false, false, false], note: 'The prompt names them image 1 to image 3.', what: '3', add: false, edit: false });
   assert.deepEqual(await page.$$eval('#gen-refs-list .gen-ref-item .gen-ref', (bs) => bs.map((b) => b.title.split('. ')[0])),
     ['image 1: red.png, 2048 × 1024', 'image 2: green.png, 64 × 48', 'image 3: portrait, 80 × 60']);
@@ -1434,6 +1441,8 @@ test('References: pasted, dropped and From Edit go with a klein workflow as imag
   graph = JSON.parse(asked.split('\n').filter((l) => l.startsWith('GRAPH ')).pop().slice(6).split(' EXTRA ')[0]);
   assert.match(graph.kajiba_image.inputs.image, /_image\.png \[temp\]$/, 'Edit\'s picture');
   assert.deepEqual(Object.values(graph).find((n) => n.class_type === 'KSampler').inputs.positive, ['kajiba_ref3_positive', 0]);
+  // So does a tile of Image > Upscale's Refine in tiles, which asks for its job here (code review of stage 5).
+  assert.equal(await page.evaluate(() => window.BloomRefine.request('data:image/png;base64,AA', 64, 64, 1).request.references.length), 3);
   await page.click('#mode-gen');
 
   // Take out image 2: the one after it moves up, and the focus goes to it.
@@ -1496,8 +1505,15 @@ test('ControlNet: the tab for Illustrious, no picture is said, From Edit goes on
     await window.ImageEditor.openUrl(c.toDataURL('image/png'), 'sketch.png');
   });
   await page.click('#mode-gen');
+  // Nothing moves when the picture comes (UX review of stage 5, M5).
+  const where = () => page.evaluate(() => ['gen-cn-pick', 'gen-cn-edit', 'gen-cn-model'].map((id) => {
+    const r = document.getElementById(id).getBoundingClientRect();
+    return [r.x, r.y, r.width, r.height].map(Math.round).join();
+  }));
+  const was = await where();
   await page.click('#gen-cn-edit');
   await page.waitForFunction(() => window.BloomControl.picture() !== null);
+  assert.deepEqual(await where(), was);
   await page.fill('#gen-cn-weight', '3');
   await page.click('#gen-run');
   await page.waitForFunction(() => /Weight must be from 0 to 2/.test(document.getElementById('status').textContent));

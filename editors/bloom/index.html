@@ -255,7 +255,7 @@
       </div>
     </details>
     <details class="fold" id="gen-second">
-      <summary class="ic-text ic-arrows-out" title="Hires fix, Detailer and ControlNet: a second pass at a larger size, parts found and made again, and a picture that steers the shape">Hires fix, Detailer, ControlNet <span class="gen-second-out"><span id="gen-hr-out" aria-live="polite" title="The size Hires fix ends at, while it is on"></span><span id="gen-ad-out" aria-live="polite" title="What the Detailer finds, while it is on"></span><span id="gen-cn-out" aria-live="polite" title="ControlNet's preprocessor and weight, while it is on"></span></span></summary>
+      <summary class="ic-text ic-arrows-out" title="Hires fix, Detailer and ControlNet: a second pass at a larger size, parts found and made again, and a picture that steers the shape"><span id="gen-second-name">Hires fix, Detailer, ControlNet</span> <span class="gen-second-out"><span id="gen-hr-out" aria-live="polite" title="The size Hires fix ends at, while it is on"></span><span id="gen-ad-out" aria-live="polite" title="What the Detailer finds, while it is on"></span><span id="gen-cn-out" aria-live="polite" title="ControlNet's preprocessor and weight, while it is on"></span></span></summary>
       <div class="group-body">
         <div class="row tabs-row">
           <!-- Each tab has its own tick, named by the tab (John, 2026-12-11: "Ja, i flikarna"; an On at the end of the row was
@@ -342,15 +342,17 @@
         <!-- ControlNet (etapp 5c, Forge's ControlNet unit): src/control-form.js, src/control.js. -->
         <div id="gen-control" class="tab-body" role="tabpanel" aria-labelledby="gen-tab-control" hidden>
           <div class="row gen-cn-head">
-            <button id="gen-cn-pick" class="ic-only ic-image" title="The control picture: a file, or drop one here. Click to pick a file">Pick picture</button>
-            <button id="gen-cn-edit" class="ic-text ic-image" title="The picture in Edit, as it shows, is the control picture">From Edit</button>
+            <button id="gen-cn-pick" class="ic-only ic-plus" title="The control picture: a file, or drop one here. Click to pick a file">Pick picture</button>
+            <button id="gen-cn-edit" class="ic-only ic-image" title="The picture in Edit, as it shows, is the control picture">From Edit</button>
             <button id="gen-cn-clear" class="ic-only ic-x" title="Take the control picture out">Take out picture</button>
           </div>
           <div class="row">
             <label title="The ControlNet model, from ComfyUI's controlnet folder. A Union model (promax) takes every kind of picture">Model <select id="gen-cn-model" title="The ControlNet model, from ComfyUI's controlnet folder"></select></label>
           </div>
-          <div class="row stack">
+          <div class="row">
             <label title="What is made from the picture first. Canny: its edges, for a photo or a painting. None: the picture is the control as it is, a line drawing or a depth map">Preprocessor <select id="gen-cn-module" title="What is made from the picture first: its edges (Canny), or nothing (None)"></select></label>
+          </div>
+          <div class="row">
             <label title="What the control is, for a Union model. Auto lets the model tell">Type <select id="gen-cn-type" title="What the control is, for a Union model. Auto lets the model tell"></select></label>
           </div>
           <div class="row stack">

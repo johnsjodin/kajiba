@@ -748,7 +748,7 @@ test('outpainting: the new canvas is selected a little into the picture, Inpaint
   }));
   assert.deepEqual(ready, {
     rings: 2, feather: 16, box: '16', start: 'fill', area: 'whole', strength: '1', focus: 'ref-prompt',
-    status: 'Canvas extended to 192 × 96, the new part selected: write what is there in Refine and inpaint, and Inpaint',
+    status: 'Canvas extended to 192 × 96, the new part selected with Soft edge 16, and Refine on Fill, Whole image, Strength 1: write what is there, and Inpaint',
   });
   await page.keyboard.type('a grey wall');
   await page.click('#ref-run');

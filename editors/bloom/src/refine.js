@@ -216,9 +216,6 @@
     const own = chosen();
     const gen = generateRequest();
     if (gen.error) return say((own ? 'Create\'s settings for ' + own.workflow : 'Create\'s settings') + ': ' + gen.error, true);
-    // Create's References, image 1 and on, when the workflow takes them (etapp 5b): the prompt, or a spot's line, names them.
-    const refs = window.BloomReferences ? window.BloomReferences.sentWith(gen.request.workflow) : [];
-    if (refs.length) gen.request.references = refs;
     if (at.kind === 'spots') return runSpots(gen.request);
     const doc = ed.state.doc, W = doc.width, H = doc.height;
     const picture = Ed.picture($('ref-from').value);
@@ -561,9 +558,14 @@
       return made;
     },
   };
+  // Create's job for Refine, with Create's References, image 1 and on, when the workflow takes them (etapp 5b): the prompt, a spot's
+  // line or a tile's prompt names them. Refine, Inpaint, Spots and Refine in tiles all take it from here.
   function generateRequest() {
     const own = chosen();
-    return own ? Gen.requestWith(own.workflow, own.model) : Gen.request();
+    const gen = own ? Gen.requestWith(own.workflow, own.model) : Gen.request();
+    const refs = !gen.error && window.BloomReferences ? window.BloomReferences.sentWith(gen.request.workflow) : [];
+    if (refs.length) gen.request.references = refs;
+    return gen;
   }
 
   render();

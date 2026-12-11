@@ -50,9 +50,9 @@
       name.textContent = 'Pick picture';
       pick.className = 'has-picture';
       pick.replaceChildren(img, name);
-      pick.title = 'The control picture: ' + picture.name + ', ' + picture.width + ' × ' + picture.height + '. Click to pick another file, or drop one here';
+      pick.title = 'The control picture: ' + (picture.full || picture.name) + ', ' + picture.width + ' × ' + picture.height + '. Click to pick another file, or drop one here';
     } else {
-      pick.className = 'ic-only ic-image';
+      pick.className = 'ic-only ic-plus';
       pick.textContent = 'Pick picture';
       pick.title = PICK_TITLE;
     }
@@ -64,12 +64,15 @@
     const off = !$('gen-cn-on').checked;
     for (const el of $('gen-control').querySelectorAll('input, select')) el.disabled = off;
     $('gen-cn-out').textContent = takes() ? C.what(!off, form(), picture) : '';
+    // The model's whole name, which a long one does not show in the box (UX review of stage 5, L10).
+    $('gen-cn-model').title = 'The ControlNet model, from ComfyUI\'s controlnet folder' + ($('gen-cn-model').value ? ': ' + $('gen-cn-model').value : '');
+    $('gen-cn-out').title = 'ControlNet\'s preprocessor and weight, while it is on' + ($('gen-cn-out').textContent ? ': ' + $('gen-cn-out').textContent : '');
   }
 
   async function set(source, name) {
     const png = Refs && await Refs.toPng(source);
     if (!png) return Gen.say((F ? F.shortName(name) : name) + ' is not a picture Bloom can read', true);
-    picture = { ...png, name: F ? F.shortName(name) : name };
+    picture = { ...png, name: F ? F.shortName(name) : name, full: String(name) };
     Gen.say('Control picture: ' + picture.name);
     renderPicture();
   }

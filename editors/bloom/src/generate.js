@@ -213,6 +213,7 @@
     $('gen-tab-hires-box').hidden = !Form.hiresFits(current);
     // ControlNet, for a workflow that takes it (the SDXL families, main/derive.js takesControl).
     $('gen-tab-control-box').hidden = !current.control;
+    nameSecond();
     showTab(stored.tab);
     $('gen-hr-on').checked = !!values.hr_on;
     set('gen-hr-scale', values.hr_scale); set('gen-hr-denoise', values.hr_denoise); set('gen-hr-steps', values.hr_steps);
@@ -1160,6 +1161,7 @@
     // 2026-12-10-hires, 1; the heading: John, 2026-12-10, UX review L8).
     const own = [$('gen-hr-prompt').value.trim() && 'prompt', $('gen-hr-negative').value.trim() && 'negative'].filter(Boolean);
     $('gen-hr-out').textContent = size ? 'to ' + size.width + ' × ' + size.height + (own.length ? ', own ' + own.join(' and ') : '') : '';
+    $('gen-hr-out').title = 'The size Hires fix ends at, while it is on' + ($('gen-hr-out').textContent ? ': ' + $('gen-hr-out').textContent : '');
     // The boxes are greyed out while the tick is not in, as Bloom's other boxes that belong to a tick (John, 2026-12-10, UX review L11).
     const off = !$('gen-hr-on').checked;
     for (const box of $('gen-hires').querySelectorAll('input, select, textarea')) if (box.id !== 'gen-hr-on') box.disabled = off;
@@ -1173,6 +1175,12 @@
   // is kept for the next time; Hires fix's and ControlNet's are gone for a workflow they cannot go in, and the tab kept is then
   // shown again with the next workflow that has it. ControlNet (etapp 5c) is a third tab, with its own tick.
   const TABS = [['hires', 'gen-hires'], ['detail', 'gen-detail'], ['control', 'gen-control']];
+  // The group is named after the tabs the workflow has, so that it names no tab that is not there and leaves the room after it to
+  // what is on (UX review of stage 5, M1: with all three named, 20 px were left).
+  const TAB_NAMES = { hires: 'Hires fix', detail: 'Detailer', control: 'ControlNet' };
+  function nameSecond() {
+    $('gen-second-name').textContent = TABS.filter(([t]) => !$('gen-tab-' + t + '-box').hidden).map(([t]) => TAB_NAMES[t]).join(', ');
+  }
   function showTab(tab) {
     const there = (t) => !$('gen-tab-' + t + '-box').hidden;
     const kept = TABS.some(([t]) => t === tab) && there(tab);

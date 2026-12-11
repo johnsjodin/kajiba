@@ -75,10 +75,13 @@ function controlOf(c, workflow) {
 // A picture from the page for Refine and Inpaint: a PNG as a data URL (a file goes to and from the page as text), checked to be a
 // PNG of a size ComfyUI takes, as its bytes. `what` names it in the error.
 const MAX_PICTURE = 256 * 1024 * 1024;
-function pngIn(url, what) {
+// A reference or a control picture: the page sends them at most 2 MP (src/ref-form.js), well under this. Four of them and the
+// control picture go with one job, so that a job cannot make this process hold gigabytes (security review of stage 5).
+const MAX_HELD = 32 * 1024 * 1024;
+function pngIn(url, what, most = MAX_PICTURE) {
   const head = 'data:image/png;base64,';
   if (typeof url !== 'string' || !url.startsWith(head)) throw new Error(what + ' must be a PNG');
-  if (url.length > (MAX_PICTURE / 3) * 4 + head.length) throw new Error(what + ' is larger than ' + MAX_PICTURE / 1024 / 1024 + ' MB');
+  if (url.length > (most / 3) * 4 + head.length) throw new Error(what + ' is larger than ' + most / 1024 / 1024 + ' MB');
   const png = Buffer.from(url.slice(head.length), 'base64');
   if (png.length < 24 || png.readUInt32BE(0) !== 0x89504e47 || png.toString('latin1', 12, 16) !== 'IHDR') throw new Error(what + ' is not a PNG');
   const w = png.readUInt32BE(16), h = png.readUInt32BE(20);
@@ -325,6 +328,12 @@ function create(options) {
       const image = { name: name('image'), png: pngIn((request.images || {}).image, 'The picture') };
       return { workflow: Derive.spot(image.name), uploads: [image] };
     }
+    // A part the Detailer makes again (src/detailer.js), or a spot (src/spots.js), is an inpaint of a kind of its own: its events are
+    // the Detailer's or the spots', and the part is not saved (main/derive.js EDIT_KINDS). Any other kind is refused before a
+    // picture is read.
+    const part = kind === 'detailer' || kind === 'spotpart';
+    const as = part ? 'inpaint' : kind;
+    if (as !== 'generate' && as !== 'refine' && as !== 'inpaint') throw new Error('Bloom does not know the kind ' + String(kind));
     const workflow = options.workflow(String(request && request.workflow));
     // The references, "image 1" and on (main/derive.js references): uploaded like the picture, put on the conditioning first.
     // Too many, or any for a workflow that takes none, are refused here, before a picture is read.
@@ -332,21 +341,16 @@ function create(options) {
     if (!Array.isArray(refs)) throw new Error('The references must be a list');
     const most = Derive.takesReferences(workflow);
     if (refs.length > most) throw new Error(workflow.name + (most ? ' takes at most ' + most + ' references' : ' takes no references'));
-    const refUploads = refs.map((url, i) => ({ name: name('ref' + (i + 1)), png: pngIn(url, 'Reference ' + (i + 1)) }));
+    const refUploads = refs.map((url, i) => ({ name: name('ref' + (i + 1)), png: pngIn(url, 'Reference ' + (i + 1), MAX_HELD) }));
     const withRefs = (w) => Derive.references(w, refUploads.map((up) => up.name));
     if (request.control !== undefined && kind !== 'generate') throw new Error('ControlNet goes with Create only');
     if (kind === 'generate') {
       // ControlNet (main/derive.js control): its picture uploaded like the references, put on before Hires fix, so both passes take it.
       const c = request.control === undefined ? null : controlOf(request.control, workflow);
-      const cnUpload = c && { name: name('control'), png: pngIn(request.control.image, 'The control picture') };
+      const cnUpload = c && { name: name('control'), png: pngIn(request.control.image, 'The control picture', MAX_HELD) };
       const made = c ? Derive.control(withRefs(workflow), { ...c, image: cnUpload.name }) : withRefs(workflow);
       return { workflow: request.hires ? Derive.hires(made, hiresOf(request.hires)) : made, uploads: refUploads.concat(cnUpload ? [cnUpload] : []), control: c };
     }
-    // A part the Detailer makes again (src/detailer.js), or a spot (src/spots.js), is an inpaint of a kind of its own: its events are
-    // the Detailer's or the spots', and the part is not saved (main/derive.js EDIT_KINDS).
-    const part = kind === 'detailer' || kind === 'spotpart';
-    const as = part ? 'inpaint' : kind;
-    if (as !== 'refine' && as !== 'inpaint') throw new Error('Bloom does not know the kind ' + String(kind));
     if (workflow.kind !== 'generate') throw new Error('Refine is made from a workflow that generates; ' + workflow.name + ' is ' + workflow.kind);
     const images = request.images || {};
     const uploads = [{ name: name('image'), png: pngIn(images.image, 'The picture') }];

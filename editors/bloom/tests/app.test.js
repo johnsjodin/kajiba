@@ -528,9 +528,9 @@ test('Ctrl+Z in a box that takes typing is left to the box', async () => {
   await h.open();
   h.click('btn-layer-add');
   const steps = h.steps();
-  for (const id of ['crop-x', 'layer-name', 'color-hex']) {
-    const ev = h.key('z', { ctrlKey: true }, h.$(id));
-    assert.equal(ev.defaultPrevented, false, id);
+  // Refine's prompt is a textarea (UX review of stage 5, M6).
+  for (const id of ['crop-x', 'layer-name', 'color-hex', 'ref-prompt']) {
+    for (const key of ['z', 'y']) assert.equal(h.key(key, { ctrlKey: true }, h.$(id)).defaultPrevented, false, id + ' Ctrl+' + key);
   }
   assert.equal(h.steps(), steps);
   assert.equal(h.key('z', { ctrlKey: true }, h.$('btn-layer-add')).defaultPrevented, true);

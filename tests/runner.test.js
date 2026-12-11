@@ -523,6 +523,10 @@ test('references go up to ComfyUI\'s temp folder and onto the conditioning, with
   assert.throws(() => runner.run({ workflow: KLEIN.name, references: Array(5).fill(pngUrl(32, 32)), values: { prompt: 'x' } }), /takes at most 4 references/);
   assert.throws(() => runner.run({ workflow: KLEIN.name, references: 'a', values: { prompt: 'x' } }), /must be a list/);
   assert.throws(() => runner.run({ workflow: KLEIN.name, references: ['data:image/jpeg;base64,AA'], values: { prompt: 'x' } }), /Reference 1 must be a PNG/);
+  // A reference larger than the page ever sends, and an unknown kind, are refused before a reference is read (security review 5).
+  const huge = 'data:image/png;base64,' + 'A'.repeat(48 * 1024 * 1024);
+  assert.throws(() => runner.run({ workflow: KLEIN.name, references: [huge], values: { prompt: 'x' } }), /Reference 1 is larger than 32 MB/);
+  assert.throws(() => runner.run({ workflow: KLEIN.name, kind: 'nonsense', references: ['not even a picture'], values: { prompt: 'x' } }), /does not know the kind nonsense/);
   assert.equal(asked(), before, 'nothing is sent');
   // The page knows it from the workflow's description.
   assert.equal(Workflow.describe(KLEIN).references, 4);
