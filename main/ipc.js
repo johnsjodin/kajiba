@@ -757,7 +757,7 @@ function register() {
   // A job: { workflow, values, loras, styles, count }. Its id now, the rest as comfy:job events to this page.
   handle('comfy:run', (win, request) => {
     ready();
-    return runner.run(request && typeof request === 'object' ? request : {}, win.webContents, picturesFor(win));
+    return runner.run(request && typeof request === 'object' ? request : {}, win.webContents, () => picturesFor(win));
   });
   // Where a page's pictures go (docs/first-run.md; John, 2026-12-11: "Per projekt när ett projekt är öppet"): the open project's
   // image\output, else the Pictures folder. The project is the page's own, read from its address, where KajibaProject keeps it

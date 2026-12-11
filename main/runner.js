@@ -99,7 +99,7 @@ function failure(message, detail) {
   return err;
 }
 
-// options: port, root() (the folder the day folders go in when a job is given none, run's `folder`), workflow(name) (the read workflow, or an error), send(event), random,
+// options: port, root() (the folder the day folders go in when a job is given none, run's `folderOf`), workflow(name) (the read workflow, or an error), send(event), random,
 // library (main/library.js: styles(), wildcard(name); none: no styles or wildcards), log(text) (ComfyUI's error log, main/log.js:
 // a job that ended in an error, with the workflow, the run and what ComfyUI said).
 function create(options) {
@@ -371,7 +371,9 @@ function create(options) {
   // A job from a page: { workflow: name, kind (generate, refine, inpaint), images: { image, mask } (PNG data URLs), soft, values,
   // loras, styles: [names], count }. Returns its id at once; the rest comes as events.
   // `folder`: where its pictures go (the page's project's, docs/first-run.md), decided when it is asked for.
-  function run(request, owner = null, folder = options.root()) {
+  // `folderOf()` says where the job's pictures go (the page's project, main/ipc.js picturesFor); asked only for a job that saves one,
+  // when it is asked for, so that a project taken away since stops only what would write in it.
+  function run(request, owner = null, folderOf = options.root) {
     const id = nextId++;
     const { workflow, uploads, control } = jobWorkflow(request, id);
     const values = { ...(request.values || {}) };
@@ -380,8 +382,10 @@ function create(options) {
     const batch = values.batch === undefined ? 1 : Workflow.valueFor('batch', values.batch);
     // The soft edge, for the infotext only (Forge's Mask blur): the page has made the mask with it.
     if (values.mask_blur !== undefined && !(Number.isInteger(values.mask_blur) && values.mask_blur >= 0 && values.mask_blur <= 200)) throw new Error('Mask blur must be a whole number from 0 to 200');
+    const layer = Derive.EDIT_KINDS.includes(workflow.kind) || request.layer === true;
+    const folder = layer ? null : folderOf();
     const job = {
-      id, owner, workflow, uploads, values: { ...values, batch }, layer: Derive.EDIT_KINDS.includes(workflow.kind) || request.layer === true,
+      id, owner, workflow, uploads, values: { ...values, batch }, layer,
       // Create's picture that the Detailer makes again first: held, saved by keep() (main/derive.js detect, src/detailer.js).
       hold: request.hold === true && workflow.kind === 'generate', loras: Array.isArray(request.loras) ? request.loras.map(rowOf) : [],
       styles: Array.isArray(request.styles) ? request.styles.map(String) : [],

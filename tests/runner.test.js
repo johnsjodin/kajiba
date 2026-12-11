@@ -439,11 +439,19 @@ test('a job saves in the folder it was asked for, and a held picture there too w
   const { events, runner, until, root } = await setUp(t);
   const owner = { name: 'page' }, project = path.join(root, 'Ada', 'image', 'output');
   const files = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir).flatMap((d) => fs.readdirSync(path.join(dir, d))) : []);
-  runner.run({ workflow: KREA.name, values: { prompt: 'a fox', seed: 1, steps: 2, width: 64, height: 48 } }, owner, project);
+  runner.run({ workflow: KREA.name, values: { prompt: 'a fox', seed: 1, steps: 2, width: 64, height: 48 } }, owner, () => project);
   await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
   assert.deepEqual([files(project), files(path.join(root, 'output'))], [['00000-1.png'], []]);
+  // A job that saves nothing (Upscale's layers, the Detailer's parts) does not ask where pictures go: a project gone does not stop it
+  // (code review 2026-12-11, first-run 2).
+  const gone = () => { throw new Error('The project is not there any more'); };
+  assert.throws(() => runner.run({ workflow: KREA.name, values: { prompt: 'x', seed: 1 } }, owner, gone), /not there any more/);
   events.length = 0;
-  runner.run({ workflow: KREA.name, hold: true, values: { prompt: 'a fox', seed: 2, steps: 2, width: 64, height: 48 } }, owner, project);
+  runner.run({ workflow: KREA.name, layer: true, values: { prompt: 'a layer', seed: 1, steps: 2, width: 64, height: 48 } }, owner, gone);
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  assert.equal(events.find((e) => e.type === 'error'), undefined);
+  events.length = 0;
+  runner.run({ workflow: KREA.name, hold: true, values: { prompt: 'a fox', seed: 2, steps: 2, width: 64, height: 48 } }, owner, () => project);
   await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
   runner.keep(events.find((e) => e.type === 'result').held, null, [], owner);
   assert.deepEqual([files(project).sort(), files(path.join(root, 'output'))], [['00000-1.png', '00001-2.png'], []]);
