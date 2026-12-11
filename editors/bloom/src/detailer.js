@@ -40,10 +40,11 @@
 
   function render() {
     const got = lists(), p = shownPass();
-    // A pass with no model takes the one chosen in Settings (another pass's), else the first SAM 3 model ComfyUI has.
-    if (!p.model) {
-      p.model = settings.passes.map((q) => q.model).find(Boolean) || (got && got.detect && got.detect[0]) || '';
-      if (p.model) keep();
+    // Every pass has the model chosen in Settings: a new pass, and passes kept from when each had its own (D.oneModel).
+    const model = D.oneModel(settings.passes, got && got.detect && got.detect[0]);
+    if (settings.passes.some((q) => q.model !== model)) {
+      for (const q of settings.passes) q.model = model;
+      keep();
     }
     const row = $('gen-ad-passes');
     const had = row.contains(document.activeElement) ? [...row.children].indexOf(document.activeElement) : -1;
@@ -128,12 +129,15 @@
     if (invalid) invalid.removeAttribute('aria-invalid');
     invalid = null;
   }
-  function mark(field, at) {
+  function mark(field, at, why) {
     unmark();
     if (at !== undefined && at !== settings.at) { settings.at = at; keep(); render(); }
     const box = $(BOXES[field]) || $('gen-ad-pass-on');
-    // The model is in the Settings window: the window shows it.
-    if (window.KajibaSettings && window.KajibaSettings.holds(box)) return window.KajibaSettings.reveal(box);
+    // The model is in the Settings window: the window shows it, and says why.
+    if (window.KajibaSettings && window.KajibaSettings.holds(box)) {
+      window.KajibaSettings.reveal(box, why);
+      return;
+    }
     if (window.BloomGenerate) window.BloomGenerate.showTab('detail');
     showMore($('gen-ad-extra').contains(box));
     for (let fold = box.closest('details'); fold; fold = fold.parentElement.closest('details')) fold.open = true;

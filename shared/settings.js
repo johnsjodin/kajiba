@@ -28,7 +28,11 @@
     const [projects, folders] = await Promise.all([api.projects.root(), api.settings.folders()]);
     general.replaceChildren();
     const row = (label, value, title, ...buttons) => {
-      const path = el('span', { className: 'kajiba-settings-path', textContent: value, title: value });
+      // A long path is cut at its start, where it is like the others, and keeps the folder's own name (UX review 2026-12-11-3,
+      // L3): the box runs right to left, the path in it left to right.
+      const text = el('bdi', { textContent: value });
+      text.dir = 'ltr';
+      const path = el('span', { className: 'kajiba-settings-path', title: value }, text);
       general.append(el('div', { className: 'kajiba-settings-row', title }, el('span', { className: 'kajiba-settings-name', textContent: label }), path, ...buttons));
     };
     row('Projects', projects || 'None chosen yet', 'Where Kajiba keeps its projects. Change it on the start page, where the projects are listed');
@@ -59,6 +63,19 @@
     if (again) again.focus();
   }
 
+  // Where the focus starts in the box: the first tab, or with General alone (Cut, Wave) the heading. Never a row's button, which
+  // showGeneral replaces: the focus fell out of the box with it, and the keys went to the editor behind (UX review 2026-12-11-3, H1).
+  function focusStart() {
+    (tabs.hidden ? box.querySelector('h2') : tabs.querySelector('[aria-selected="true"]')).focus();
+  }
+
+  // A list an error is about: marked, and said in the box's own line, until it is changed or the box closes.
+  let invalid = null;
+  function unmark() {
+    if (invalid) invalid.removeAttribute('aria-invalid');
+    invalid = null;
+  }
+
   function show(i) {
     panels.forEach((panel, j) => { panel.hidden = j !== i; });
     [...tabs.children].forEach((tab, j) => {
@@ -84,33 +101,43 @@
     }
     named.push(['General', general, 'What all of Kajiba uses: where the projects, ComfyUI and Forge are']);
     panels = named.map(([, panel]) => panel);
+    tabs.hidden = panels.length < 2; // Cut and Wave have nothing of their own yet: General alone, without a tab row
     named.forEach(([name, panel, title], i) => {
       const tab = el('button', { type: 'button', textContent: name, title, id: 'settings-tab-' + i });
       tab.setAttribute('role', 'tab');
-      panel.setAttribute('role', 'tabpanel');
-      panel.setAttribute('aria-labelledby', tab.id);
+      panel.id = panel.id || 'settings-panel-' + i;
+      tab.setAttribute('aria-controls', panel.id);
+      if (!tabs.hidden) {
+        panel.setAttribute('role', 'tabpanel');
+        panel.setAttribute('aria-labelledby', tab.id);
+      }
       tab.addEventListener('click', () => show(i));
       tabs.append(tab);
     });
-    // Left and Right go from tab to tab, as in any tab list.
+    // Left and Right go from tab to tab, Home and End to the first and the last, as in any tab list.
     tabs.addEventListener('keydown', (ev) => {
-      if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
-      ev.preventDefault();
       const at = [...tabs.children].findIndex((t) => t.getAttribute('aria-selected') === 'true');
-      const i = (at + (ev.key === 'ArrowRight' ? 1 : panels.length - 1)) % panels.length;
-      show(i);
-      tabs.children[i].focus();
+      const to = { ArrowRight: (at + 1) % panels.length, ArrowLeft: (at + panels.length - 1) % panels.length, Home: 0, End: panels.length - 1 }[ev.key];
+      if (to === undefined) return;
+      ev.preventDefault();
+      show(to);
+      tabs.children[to].focus();
     });
-    tabs.hidden = panels.length < 2; // Cut and Wave have nothing of their own yet: General alone, without a tab row
     const close = el('button', { type: 'button', textContent: 'Close', title: 'Close the settings (Escape). A change counts at once' });
     close.addEventListener('click', () => box.close());
-    box = el('dialog', { className: 'kajiba-dialog kajiba-settings', id: 'kajiba-settings' }, el('h2', { id: 'kajiba-settings-title', textContent: 'Settings' }), tabs, ...panels, status, el('div', { className: 'kajiba-dialog-buttons' }, close));
+    const heading = el('h2', { id: 'kajiba-settings-title', textContent: 'Settings', tabIndex: -1 });
+    box = el('dialog', { className: 'kajiba-dialog kajiba-settings', id: 'kajiba-settings' }, heading, tabs, ...panels, status, el('div', { className: 'kajiba-dialog-buttons' }, close));
     box.setAttribute('aria-labelledby', 'kajiba-settings-title');
     // The editor's keys do nothing while the box is open, and a list's own Escape closes only the list.
     box.addEventListener('keydown', (ev) => ev.stopPropagation());
+    box.addEventListener('change', (ev) => { if (ev.target === invalid) unmark(); });
+    // The focus back where it was before the box: a box or button, or nothing (the picture, the wave), so that Space plays or pans
+    // again (UX review 2026-12-11-3, M1). Opened from the File menu, that is where the menu had put it back.
     box.addEventListener('close', () => {
-      const back = before && before.isConnected && before.offsetParent !== null ? before : doc.querySelector('#menu-file > summary');
-      if (back && typeof back.focus === 'function') back.focus();
+      unmark();
+      status.textContent = '';
+      if (before && before !== doc.body && before.isConnected && before.offsetParent !== null) before.focus();
+      else if (box.contains(doc.activeElement)) doc.activeElement.blur();
     });
     doc.body.append(box);
   }
@@ -121,24 +148,43 @@
     if (!box) build();
     show(0);
     box.showModal();
-    if (!tabs.hidden) tabs.children[0].focus();
+    focusStart();
     for (const fn of opening) { try { fn(); } catch (err) { /* the list stays as it was */ } }
     await showGeneral();
+    if (box.open && !box.contains(doc.activeElement)) focusStart();
   }
 
   // The window open on the tab that holds `control`, with the focus on it: an error about a setting shows the setting (the
-  // Detailer's or ControlNet's model when there is none).
-  async function reveal(control) {
+  // Detailer's or ControlNet's model when there is none), marked, with `why` in the box's own line (UX review 2026-12-11-3, M2).
+  async function reveal(control, why) {
     if (!box || !box.open) await open();
     const i = panels.findIndex((panel) => panel.contains(control));
-    if (i < 0) return;
+    if (i < 0 || !box.open) return;
     show(i);
+    if (why) {
+      unmark();
+      invalid = control;
+      control.setAttribute('aria-invalid', 'true');
+      status.textContent = why;
+    }
     control.focus();
   }
 
+  // A key while the box is open but the focus is outside it (it should never be) goes no further than here: the editor behind the
+  // box must not take Delete, Ctrl+Z or Space (UX review 2026-12-11-3, H1). Escape still closes the box. Added when the script
+  // loads, so that it comes before the editors' own listeners.
+  root.addEventListener('keydown', (ev) => {
+    if (!box || !box.open || box.contains(ev.target)) return;
+    ev.stopImmediatePropagation();
+    ev.preventDefault();
+    if (ev.key === 'Escape') box.close();
+    else focusStart();
+  }, true);
+
   function attach() {
     const button = doc.getElementById('btn-settings');
-    if (button) button.addEventListener('click', () => { open(); });
+    // After the menu has closed and put the focus back (shared/menubar.js; Wave's own rule), so that the box goes back there too.
+    if (button) button.addEventListener('click', () => { setTimeout(open); });
     // Ctrl+, from anywhere in the editor, also from a box (it changes nothing there).
     root.addEventListener('keydown', (ev) => {
       if (!root.Keys || root.Keys.action(root.Keys.COMMON, ev) !== 'settings') return;

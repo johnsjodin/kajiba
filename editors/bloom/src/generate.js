@@ -1364,7 +1364,7 @@
     const detail = Detailer ? Detailer.prepare() : null;
     if (detail && detail.error) {
       renderGo();
-      Detailer.mark(detail.field, detail.pass);
+      Detailer.mark(detail.field, detail.pass, detail.error);
       return say(detail.error, true);
     }
     if (detail) request.hold = true;
@@ -1375,7 +1375,7 @@
     const control = window.BloomControl ? window.BloomControl.request() : null;
     if (control && control.error) {
       renderGo();
-      if (control.field === 'model' && window.KajibaSettings) window.KajibaSettings.reveal($('gen-cn-model')); // chosen in Settings
+      if (control.field === 'model' && window.KajibaSettings) window.KajibaSettings.reveal($('gen-cn-model'), control.error); // chosen in Settings
       else if (control.field === 'picture' || control.field === 'model') { showTab('control'); $(control.field === 'picture' ? 'gen-cn-pick' : 'gen-cn-model').focus(); }
       else markBox('cn-' + control.field);
       return say(control.error, true);

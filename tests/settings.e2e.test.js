@@ -72,7 +72,23 @@ test('Settings', async (t) => {
 
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.getElementById('kajiba-settings').open);
-    assert.equal(await page.evaluate(() => document.activeElement === document.body || document.activeElement.closest('#menus') !== null), true, 'the focus is not left in the closed box');
+    assert.equal(await page.evaluate(() => document.activeElement === document.body), true, 'back where it was: nothing, so that Space plays again');
+
+    // Opened again: the rows are built anew, and the focus must not fall out of the box with the button it was on (UX review
+    // 2026-12-11-3, H1: Delete then took a clip away behind the box). A key that comes from outside the box goes nowhere.
+    await page.keyboard.press('Control+Comma');
+    await page.waitForFunction(() => document.getElementById('kajiba-settings').open && document.querySelector('#kajiba-settings .kajiba-settings-row'));
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'kajiba-settings-title', 'General alone: the heading');
+    const reached = await page.evaluate(() => {
+      let n = 0;
+      document.addEventListener('keydown', () => { n += 1; });
+      document.activeElement.blur();
+      for (const key of ['Delete', ' ', 'z']) document.body.dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey: key === 'z', bubbles: true }));
+      return [n, document.activeElement.id];
+    });
+    assert.deepEqual(reached, [0, 'kajiba-settings-title'], 'no key reaches the editor, and the focus is put back in the box');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.getElementById('kajiba-settings').open);
   });
 
   await t.test('File > Settings in Bloom opens Bloom\'s tab first, with the export format and the four models; General is the other tab', async () => {
@@ -90,29 +106,52 @@ test('Settings', async (t) => {
     assert.equal(await page.isDisabled('#export-quality'), true, 'PNG has no quality');
     await page.selectOption('#export-format', 'webp');
     await page.waitForFunction(() => !document.getElementById('export-quality').disabled);
-    // Right goes to General, as in any tab list.
+    // A quality out of bounds is made whole when the box is left (UX review 2026-12-11-3, L7).
+    await page.fill('#export-quality', '150');
+    await page.focus('#settings-tab-0');
+    assert.equal(await page.inputValue('#export-quality'), '100');
+    // Right goes to General, as in any tab list; Home and End to the first and the last.
     await page.keyboard.press('ArrowRight');
     shown = await box();
     assert.deepEqual(shown.tabs, ['Bloom', 'General*']);
     assert.equal(shown.rows[0], 'Projects ' + projects);
+    await page.keyboard.press('Home');
+    assert.deepEqual((await box()).tabs, ['Bloom*', 'General']);
+    await page.keyboard.press('End');
+    assert.deepEqual((await box()).tabs, ['Bloom', 'General*']);
+    // One colour for the names in both tabs (L1).
+    const colours = await page.evaluate(() => [...document.querySelectorAll('#kajiba-settings .kajiba-settings-name')].map((n) => getComputedStyle(n).color));
+    assert.equal(new Set(colours).size, 1, colours.join(', '));
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.getElementById('kajiba-settings').open);
+    assert.equal(await page.evaluate(() => document.activeElement.closest('#kajiba-settings') === null), true, 'not left in the closed box');
     // Ctrl+, opens it again on Bloom's tab, the format as it was left.
     await page.keyboard.press('Control+Comma');
     await page.waitForFunction(() => document.getElementById('kajiba-settings').open);
     assert.deepEqual((await box()).tabs, ['Bloom*', 'General']);
     assert.equal(await page.inputValue('#export-format'), 'webp');
-    // An error about a model shows the model: from General, ControlNet's (Generate, src/generate.js) ...
+    // An error about a model shows the model, marked and with the reason in the box (M2): from General, ControlNet's (Generate,
+    // src/generate.js) ...
     await page.keyboard.press('ArrowRight');
-    await page.evaluate(() => window.KajibaSettings.reveal(document.getElementById('gen-cn-model')));
-    assert.deepEqual([(await box()).tabs, (await box()).focus], [['Bloom*', 'General'], 'gen-cn-model']);
+    await page.evaluate(() => window.KajibaSettings.reveal(document.getElementById('gen-cn-model'), 'ControlNet has no model'));
+    shown = await box();
+    assert.deepEqual([shown.tabs, shown.focus, shown.status], [['Bloom*', 'General'], 'gen-cn-model', 'ControlNet has no model']);
+    assert.equal(await page.getAttribute('#gen-cn-model', 'aria-invalid'), 'true');
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.getElementById('kajiba-settings').open);
+    assert.equal(await page.getAttribute('#gen-cn-model', 'aria-invalid'), null, 'no mark left once the box is closed');
     // ... and with the window closed, the Detailer's (its mark, as for any of its boxes).
-    await page.evaluate(() => window.BloomDetailer.mark('model'));
+    await page.evaluate(() => window.BloomDetailer.mark('model', undefined, 'There is no SAM 3 model'));
     await page.waitForFunction(() => document.getElementById('kajiba-settings').open && document.activeElement.id === 'gen-ad-model');
-    assert.equal(await page.getAttribute('#gen-ad-model', 'aria-invalid'), null, 'no red line left on a list in a closed window');
+    assert.equal((await box()).status, 'There is no SAM 3 model');
     await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.getElementById('kajiba-settings').open);
+    assert.equal(await page.getAttribute('#gen-ad-model', 'aria-invalid'), null, 'no red line left on a list in a closed window');
+
+    // Export as and Quality are kept, as the help says (H2).
+    await page.goto('kajiba://app/editors/bloom/index.html');
+    await page.waitForFunction(() => window.ImageEditor && window.KajibaSettings);
+    assert.deepEqual([await page.inputValue('#export-format'), await page.inputValue('#export-quality')], ['webp', '100']);
   });
 
   await t.test('Ctrl+, in Wave\'s Compose, where the keys play: the window opens, and the song gets no note', async () => {
