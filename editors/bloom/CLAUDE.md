@@ -67,6 +67,24 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   när rutan är ikryssad och `Form.hiresFits` (där Refine kan göras och workflowen har en storlek); huvudprocessen gör grafen
   (`Derive.hires`). Refine ber utan (`{ hires: false }`) och läser inga Hires-rutor. Förvalen är Forges och familjens
   (`HIRES_FAMILY`); infotexten har Forges Hires-nycklar, och PNG Info läser tillbaka dem.
+  **References** (etapp 5a): bilder en redigerande modell tar med prompten, "image 1" och framåt. `src/ref-form.js` (rena regler)
+  och `src/references.js` (raden under Negative; mockupens grupp i vänsterpanelen fick inte plats, Create med alla grupper öppna hade
+  7 px kvar). Huvudprocessen säger hur många en workflow tar (`references` i workflowens beskrivning, `Workflow.describe`, ur `Derive.takesReferences`: 4) och
+  lägger in dem som Comfys mall för familjen gör (`Derive.references`, före Hires fix): klein med ReferenceLatent, Qwen-Image 2.1 och
+  MOSS edit (etapp 5e) i sina textnoder (`TextEncodeQwenImage21`, `TextEncodeMOSSImageEdit`), som avgör sättet (`referenceWay`).
+  `MOSS Image: edit` (`main/workflows/moss-edit.json`, med edit-LoRA:n) ändrar en bild den får, så runnern nekar den utan referens
+  (`Derive.needsReferences`). Generate skickar dem (`request.references`),
+  Detailerns delar görs utan. Bilderna hålls i sidan, högst 2 MP, tills de tas ut. `tests/generate.e2e.test.js` med en klein-attrapp
+  (Kreas graf, familjen klein) i användarens workflows. Edits Refine, Inpaint och Spots tar Creates referenser (5b, `sentWith`).
+  **ControlNet** (etapp 5c, Forges ControlNet-enhet): en tredje flik i `#gen-second` med eget kryss, bara för en workflow som tar den
+  (`control` i beskrivningen, `Derive.takesControl`: sdxl, illustrious, pony). `src/control-form.js` (rena regler) och `src/control.js`
+  (fliken; bilden i sidan som referenserna, `BloomReferences.toPng`). Förbehandlarna är kärnans: None, Canny och Depth (etapp 5e:
+  Depth Anything 3 som Comfys mall kör den, `Derive.DEPTH_MODEL` i `geometry_estimation`; listan har Depth bara när ComfyUI har
+  noderna och filen). Huvudprocessen lägger `Derive.control` före Hires fix; en egen Hires-prompt får
+  en kopia av ControlNet-noden. Bara Create (runnern nekar annat), inte Detailerns delar. Infotexten har Forges `ControlNet 0`.
+  **Outpainting** (etapp 5d): Canvas-menyns val "Nothing, selected for Inpaint" gör duken större, markerar den nya delen
+  (`Geom.outpaintRings`: 32 px in i bilden på sidorna som växte, mjuk kant 16) och ställer Refine på Fill, Whole image och Strength 1
+  (`BloomRefine.outpaint`). `R.startFrom` gör det maskade ogenomskinligt, och en genomskinlig pixel ger ingen färg till Fill.
   **Background > With a model** (etapp 4a, Forges bakgrundsborttagning): `src/bg-model.js` skickar det aktiva lagret som det är vid
   senaste steget (`ImageEditor.cutout.layer`) genom ComfyUI:s modell i `background_removal` (`kind: 'background'`, grafen
   `Derive.background`, händelsesorten `mask`, som bara den hör). Masken visas som en visad ändring av sorten `cutout` (`SHOWN`,
@@ -109,7 +127,7 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   `KajibaPrints`) före `../../shared/project-ui.js`, `values.js` före `layers.js` och `batch.js` (de
   tar `Values` när de laddas), `filters.js` och `matte.js` före `work.js`, `project.js` efter
   `batch.js`, `keys.js` före `app.js`; efter `app.js` `engine.js`, `prompt.js`, `png-info.js`, `gen-form.js`, `gen-menus.js`, `generate.js`,
-  `detail-form.js`, `detailer.js`, `refine-form.js`, `spot-form.js`, `spots.js`, `refine.js`, `upscale.js`, `bg-model.js` (bara i sidan). Färgerna kommer ur `shared/theme.css`, hjälpsidans stil ur
+  `ref-form.js`, `references.js`, `control-form.js`, `control.js`, `detail-form.js`, `detailer.js`, `refine-form.js`, `spot-form.js`, `spots.js`, `refine.js`, `upscale.js`, `bg-model.js` (bara i sidan). Färgerna kommer ur `shared/theme.css`, hjälpsidans stil ur
   `shared/help.css`.
 
 ## Hur det hänger ihop

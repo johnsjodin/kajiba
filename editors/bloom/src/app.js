@@ -1341,7 +1341,22 @@
       for (const side of ['left', 'top', 'right', 'bottom']) $('add-' + side).value = 0;
       renderControls();
       setStatus('Canvas extended to ' + plan.width + ' × ' + plan.height + (fill ? ', filled with ' + fill : ''));
+      if ($('add-fill').value === 'outpaint') outpaint(old, plan);
     }
+  }
+
+  // Outpainting (etapp 5d): the new canvas selected, OUTPAINT.overlap pixels into the picture with a soft edge of OUTPAINT.feather
+  // (Forge's outpainting mk2 blurs its mask by 8; more joins a photo better), and Refine and inpaint made ready to make it.
+  const OUTPAINT = { overlap: 32, feather: 16 };
+  function outpaint(old, plan) {
+    const rings = Geom.outpaintRings(old, plan, OUTPAINT.overlap);
+    if (!rings) return;
+    $('sel-feather').value = String(OUTPAINT.feather);
+    setSelection(null, rings);
+    if (window.BloomRefine) window.BloomRefine.outpaint();
+    // What was set is said, since Undo gives back the canvas but not the boxes (UX review of stage 5, L4; code review, 2).
+    setStatus('Canvas extended to ' + plan.width + ' × ' + plan.height + ', the new part selected with Soft edge ' + OUTPAINT.feather
+      + ', and Refine on Fill, Whole image, Strength 1: write what is there, and Inpaint');
   }
 
   // ---------- selection ----------
@@ -3581,8 +3596,9 @@
         return;
       }
     }
-    // In a box that takes typing, Ctrl+Z belongs to the box.
-    const text = ev.target instanceof HTMLInputElement && ev.target.type === 'text';
+    // In a box that takes typing, Ctrl+Z belongs to the box: Refine's prompt too, a textarea (UX review of stage 5, M6: it undid
+    // Extend canvas after outpainting, which puts the focus there).
+    const text = (ev.target instanceof HTMLInputElement && ev.target.type === 'text') || (!!ev.target && ev.target.tagName === 'TEXTAREA');
     const go = (fn) => { ev.preventDefault(); fn(); };
     if (act === 'openFile') return go(openFile);
     if (act === 'openProject') return go(openProjectAsked);

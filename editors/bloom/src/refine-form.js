@@ -78,6 +78,8 @@
         const v = mode === 'fill' ? under[i * 3 + c] : mode === 'noise' ? random() * 255 : 128;
         rgba[i * 4 + c] = Math.round(rgba[i * 4 + c] * (1 - m) + v * m);
       }
+      // What is made under the mask is opaque: an empty canvas (outpainting, etapp 5d) is filled, not left see-through.
+      rgba[i * 4 + 3] = Math.round(rgba[i * 4 + 3] * (1 - m) + 255 * m);
     }
     return rgba;
   }
@@ -87,7 +89,8 @@
   function fill(rgba, mask, w, h) {
     let level = { w, h, sum: new Float64Array(w * h * 3), weight: new Float64Array(w * h) };
     for (let i = 0; i < w * h; i++) {
-      const k = 1 - mask[i * 4 + 3] / 255;
+      // A transparent pixel has lost its colour (black): it gives none, masked or not.
+      const k = (1 - mask[i * 4 + 3] / 255) * (rgba[i * 4 + 3] / 255);
       level.weight[i] = k;
       for (let c = 0; c < 3; c++) level.sum[i * 3 + c] = rgba[i * 4 + c] * k;
     }
@@ -143,6 +146,8 @@
     values.batch = 1;
     if (form.kind === 'inpaint') values.mask_blur = form.maskBlur;
     const out = { workflow: generate.workflow, kind: form.kind, images: { image: form.image }, values, loras: generate.loras, styles: [], count: count.value };
+    // Create's references, image 1 and on (etapp 5b), when the workflow takes them: a spot's line can name them.
+    if (generate.references && generate.references.length) out.references = generate.references.slice();
     if (form.kind === 'inpaint') {
       out.images.mask = form.mask;
       if (form.softOn) {

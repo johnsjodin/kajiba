@@ -16,7 +16,7 @@ const files = { image: 'kajiba_1_image.png', mask: 'kajiba_1_mask.png' };
 const samplerOf = (w) => Derive.find(w).sampler;
 
 test('every workflow that comes with Kajiba can be refined and inpainted, and the workflow given is not changed', () => {
-  assert.equal(all.length, 7);
+  assert.equal(all.length, 8);
   for (const w of all) {
     assert.equal(Derive.why(w), null, w.name);
     const before = JSON.stringify(w);
@@ -232,4 +232,138 @@ test('Hires fix refuses an upscaler it does not know, and the hires values have 
   assert.throws(() => Workflow.build(d, { values: { hr_denoise: 1.5 } }), /Hires Denoise must be a number from 0 to 1/);
   assert.throws(() => Workflow.build(d, { values: { hr_width: 9000 } }), /The hires width must be a whole number from 16 to 8192/);
   assert.throws(() => Workflow.build(d, { values: { hr_upscaler: 'x' } }, { hr_upscaler: ['bilinear'] }), /ComfyUI has no hr_upscaler called x/);
+});
+
+test('references for klein: each picture scaled to a megapixel, encoded with its VAE, on the positive and the negative in order', () => {
+  const klein = all.find((w) => w.family === 'klein');
+  const before = JSON.stringify(klein);
+  assert.equal(Derive.takesReferences(klein), Derive.MAX_REFERENCES);
+  // The edit workflows take them too (etapp 5e); the rest do not.
+  for (const w of all.filter((x) => x.family !== 'klein' && x.family !== 'qwen21' && x.name !== 'MOSS Image: edit')) assert.equal(Derive.takesReferences(w), 0, w.name);
+  const d = Derive.references(klein, ['a.png', 'b.png']);
+  assert.equal(JSON.stringify(klein), before, 'the workflow given is as it was');
+  const g = d.graph, decode = Object.values(g).find((n) => n.class_type === 'VAEDecode');
+  for (const n of [1, 2]) {
+    assert.equal(g['kajiba_ref' + n].inputs.image, (n === 1 ? 'a' : 'b') + '.png [temp]');
+    assert.deepEqual(g['kajiba_ref' + n + '_scale'].inputs, { image: ['kajiba_ref' + n, 0], upscale_method: 'lanczos', megapixels: 1, resolution_steps: 1 });
+    assert.deepEqual(g['kajiba_ref' + n + '_latent'].inputs.vae, decode.inputs.vae);
+  }
+  // The guider takes image 2's reference on image 1's on what it took before, on both sides.
+  const sampler = g[Derive.find(klein).sampler], guider = g[sampler.inputs.guider[0]], was = klein.graph[sampler.inputs.guider[0]];
+  for (const side of ['positive', 'negative']) {
+    assert.deepEqual(guider.inputs[side], ['kajiba_ref2_' + side, 0]);
+    assert.deepEqual(g['kajiba_ref2_' + side].inputs, { conditioning: ['kajiba_ref1_' + side, 0], latent: ['kajiba_ref2_latent', 0] });
+    assert.deepEqual(g['kajiba_ref1_' + side].inputs, { conditioning: was.inputs[side], latent: ['kajiba_ref1_latent', 0] });
+  }
+  // Built, it is a graph ComfyUI takes: every link points at a node.
+  const built = Workflow.build(d, { values: { prompt: 'x' } });
+  for (const node of Object.values(built)) for (const v of Object.values(node.inputs)) if (Array.isArray(v) && v.length === 2 && typeof v[0] === 'string') assert.ok(built[v[0]], 'a link to ' + v[0]);
+  // None is the workflow as it is; a workflow that takes none, or too many, says so.
+  assert.equal(Derive.references(klein, []), klein);
+  assert.throws(() => Derive.references(byName('SDXL'), ['a.png']), /takes no references/);
+  assert.throws(() => Derive.references(klein, ['1', '2', '3', '4', '5']), /takes at most 4 references/);
+});
+
+test('references for Qwen-Image 2.1: the pictures and the VAE go into its text node, which sizes and encodes them itself (etapp 5e)', () => {
+  const qwen = all.find((w) => w.family === 'qwen21');
+  const before = JSON.stringify(qwen);
+  assert.equal(Derive.takesReferences(qwen), Derive.MAX_REFERENCES);
+  const d = Derive.references(qwen, ['a.png', 'b.png']);
+  assert.equal(JSON.stringify(qwen), before, 'the workflow given is as it was');
+  const g = d.graph, decode = Object.values(g).find((n) => n.class_type === 'VAEDecode');
+  const text = Object.values(g).find((n) => n.class_type === 'TextEncodeQwenImage21');
+  assert.deepEqual(text.inputs.vae, decode.inputs.vae);
+  assert.deepEqual(text.inputs['images.image_1'], ['kajiba_ref1', 0]);
+  assert.deepEqual(text.inputs['images.image_2'], ['kajiba_ref2', 0]);
+  assert.equal(g.kajiba_ref2.inputs.image, 'b.png [temp]');
+  assert.equal(Object.values(g).some((n) => n.class_type === 'ReferenceLatent'), false, 'not klein\'s chain');
+  // So does Refine's graph of it.
+  const refined = Derive.references(Derive.derive(qwen, 'inpaint', { image: 'p.png', mask: 'm.png' }, 1), ['a.png']);
+  assert.deepEqual(Object.values(refined.graph).find((n) => n.class_type === 'TextEncodeQwenImage21').inputs['images.image_1'], ['kajiba_ref1', 0]);
+  assert.equal(Derive.needsReferences(qwen), false);
+});
+
+test('a workflow file whose links name built-in names ("constructor") takes no references and throws nothing (security review 5e)', () => {
+  // klein's graph has a guider (SamplerCustomAdvanced); as another family it is read by the text node on its positive.
+  const guided = { ...all.find((w) => w.family === 'klein'), family: 'krea2' };
+  const s = Derive.find(guided).sampler;
+  assert.ok(guided.graph[s].inputs.guider, 'a sampler with a guider');
+  for (const link of [['constructor', 0], ['__proto__', 0], ['toString', 0]]) {
+    for (const where of ['guider', 'positive']) {
+      const bad = JSON.parse(JSON.stringify(guided));
+      if (where === 'guider') bad.graph[s].inputs.guider = link;
+      else bad.graph[bad.graph[s].inputs.guider[0]].inputs.positive = link;
+      assert.equal(Derive.takesReferences(bad), 0, where + ' ' + link[0]);
+      assert.doesNotThrow(() => Workflow.describe(bad), where + ' ' + link[0]);
+    }
+  }
+});
+
+test('references for MOSS edit: each picture scaled to 1 MP in steps of 16, into both of its text nodes from image_0 (etapp 5e)', () => {
+  const edit = byName('MOSS Image: edit'), t2i = byName('MOSS Image: text to image');
+  assert.equal(Derive.takesReferences(edit), Derive.MAX_REFERENCES);
+  assert.equal(Derive.needsReferences(edit), true, 'its edit LoRA changes a picture it is given');
+  assert.equal(Derive.takesReferences(t2i), 0, 'MOSS\'s text to image takes none');
+  const g = Derive.references(edit, ['a.png', 'b.png']).graph, decode = Object.values(g).find((n) => n.class_type === 'VAEDecode');
+  assert.deepEqual(g.kajiba_ref2_scale.inputs, { image: ['kajiba_ref2', 0], upscale_method: 'lanczos', megapixels: 1, resolution_steps: 16 });
+  for (const id of [g['7'].inputs.positive[0], g['7'].inputs.negative[0]]) {
+    assert.equal(g[id].class_type, 'TextEncodeMOSSImageEdit');
+    assert.deepEqual(g[id].inputs['images.image_0'], ['kajiba_ref1_scale', 0]);
+    assert.deepEqual(g[id].inputs['images.image_1'], ['kajiba_ref2_scale', 0]);
+    assert.deepEqual(g[id].inputs.vae, decode.inputs.vae);
+  }
+  const built = Workflow.build(Derive.references(edit, ['a.png']), { values: { prompt: 'x' } });
+  for (const node of Object.values(built)) for (const v of Object.values(node.inputs)) if (Array.isArray(v) && v.length === 2 && typeof v[0] === 'string') assert.ok(built[v[0]], 'a link to ' + v[0]);
+});
+
+test('ControlNet for the SDXL families: the picture, Canny or not, the model with its Union type, on both sampler passes', () => {
+  const sdxl = byName('SDXL'), before = JSON.stringify(sdxl);
+  const takers = all.filter((w) => Derive.takesControl(w)).map((w) => w.family).sort();
+  assert.deepEqual(takers, ['illustrious', 'sdxl']);
+  const c = { image: 'c.png', model: 'union.safetensors', type: 'canny/lineart/anime_lineart/mlsd', module: 'canny', strength: 0.8, start: 0, end: 0.6, low: 0.3, high: 0.7 };
+  const d = Derive.control(sdxl, c);
+  assert.equal(JSON.stringify(sdxl), before, 'the workflow given is as it was');
+  const g = d.graph, s = g[samplerOf(sdxl)], was = sdxl.graph[samplerOf(sdxl)];
+  assert.equal(g.kajiba_cn_image.inputs.image, 'c.png [temp]');
+  assert.deepEqual(g.kajiba_cn_canny.inputs, { image: ['kajiba_cn_image', 0], low_threshold: 0.3, high_threshold: 0.7 });
+  assert.deepEqual(g.kajiba_cn_type.inputs, { control_net: ['kajiba_cn_model', 0], type: 'canny/lineart/anime_lineart/mlsd' });
+  assert.deepEqual(g.kajiba_cn_apply.inputs, {
+    positive: was.inputs.positive, negative: was.inputs.negative, control_net: ['kajiba_cn_type', 0], image: ['kajiba_cn_canny', 0], strength: 0.8, start_percent: 0, end_percent: 0.6,
+  });
+  assert.deepEqual([s.inputs.positive, s.inputs.negative], [['kajiba_cn_apply', 0], ['kajiba_cn_apply', 1]]);
+  // No preprocessor and Union's auto: the picture and the model go in as they are.
+  const plain = Derive.control(sdxl, { ...c, module: 'none', type: 'auto' }).graph;
+  assert.equal(plain.kajiba_cn_canny, undefined);
+  assert.equal(plain.kajiba_cn_type, undefined);
+  assert.deepEqual([plain.kajiba_cn_apply.inputs.image, plain.kajiba_cn_apply.inputs.control_net], [['kajiba_cn_image', 0], ['kajiba_cn_model', 0]]);
+  // Depth (etapp 5e): Depth Anything 3 as Comfy's template runs it, its grey depth map the control.
+  const deep = Derive.control(sdxl, { ...c, module: 'depth' }).graph;
+  assert.deepEqual(deep.kajiba_cn_da3.inputs, { model_name: Derive.DEPTH_MODEL, weight_dtype: 'default' });
+  assert.deepEqual(deep.kajiba_cn_depth.inputs, { da3_model: ['kajiba_cn_da3', 0], image: ['kajiba_cn_image', 0], resolution: 504, resize_method: 'upper_bound_resize', mode: 'mono' });
+  assert.deepEqual(deep.kajiba_cn_render.inputs, { da3_geometry: ['kajiba_cn_depth', 0], output: 'depth', 'output.normalization': 'v2_style', 'output.apply_sky_clip': false });
+  assert.deepEqual(deep.kajiba_cn_apply.inputs.image, ['kajiba_cn_render', 0]);
+  assert.equal(deep.kajiba_cn_canny, undefined);
+  // Hires fix's second pass takes the same conditioning; built, every link points at a node.
+  const hi = Derive.hires(d, { upscaler: 'latent' });
+  for (const k of Object.values(hi.graph).filter((n) => n.class_type === 'KSampler')) assert.deepEqual(k.inputs.positive, ['kajiba_cn_apply', 0]);
+  const built = Workflow.build(hi, { values: { prompt: 'x' } });
+  for (const node of Object.values(built)) for (const v of Object.values(node.inputs)) if (Array.isArray(v) && v.length === 2 && typeof v[0] === 'string') assert.ok(built[v[0]], 'a link to ' + v[0]);
+  // A Hires prompt and negative of their own: the second pass takes a copy of ControlNet with them, the first the one it had.
+  const own = Derive.hires(d, { upscaler: 'latent', prompt: true, negative: true }).graph;
+  assert.deepEqual([own.kajiba_hr_sampler.inputs.positive, own.kajiba_hr_sampler.inputs.negative], [['kajiba_hr_cn_apply', 0], ['kajiba_hr_cn_apply', 1]]);
+  assert.deepEqual([own.kajiba_hr_cn_apply.inputs.positive[0], own.kajiba_hr_cn_apply.inputs.negative[0]], ['kajiba_hr_prompt', 'kajiba_hr_negative']);
+  assert.deepEqual(own.kajiba_cn_apply.inputs, g.kajiba_cn_apply.inputs, 'the first pass\'s is as it was');
+  assert.deepEqual(own[samplerOf(sdxl)].inputs.positive, ['kajiba_cn_apply', 0]);
+  assert.throws(() => Derive.control(all.find((w) => w.family === 'klein'), c), /takes no ControlNet/);
+});
+
+test('references go with Refine and with Hires fix: Hires fix\'s second guider takes the same conditioning', () => {
+  const klein = all.find((w) => w.family === 'klein');
+  const refined = Derive.references(Derive.derive(klein, 'inpaint', files, 1), ['a.png']);
+  const s = refined.graph[Derive.find(refined).sampler];
+  assert.deepEqual(refined.graph[s.inputs.guider[0]].inputs.positive, ['kajiba_ref1_positive', 0]);
+  const hi = Derive.hires(Derive.references(klein, ['a.png']), { upscaler: 'latent' });
+  const guiders = Object.values(hi.graph).filter((n) => n.class_type === 'CFGGuider');
+  assert.equal(guiders.length, 2);
+  for (const gd of guiders) assert.deepEqual(gd.inputs.positive, ['kajiba_ref1_positive', 0]);
 });

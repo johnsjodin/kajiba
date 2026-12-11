@@ -492,6 +492,117 @@ test('Generate with Hires fix sends a second pass whose upscale model ComfyUI ha
   assert.throws(() => runner.run({ workflow: KREA.name, hires: { upscaler: 'magic' }, values }), /latent method or a model/);
 });
 
+test('MOSS edit changes a picture it is given: Create without one is refused; Refine and a Detailer part without one change their own picture (code review 5e)', async (t) => {
+  const file = Workflow.read(fs.readFileSync(path.join(__dirname, '..', 'main', 'workflows', 'moss-edit.json'), 'utf8'));
+  // The file with models the stand-in ComfyUI has, so that a job runs through.
+  const MOSS = JSON.parse(JSON.stringify(file));
+  MOSS.graph['1'].inputs.unet_name = 'Krea2_Turbo_convrot_int8mixed.safetensors';
+  MOSS.graph['2'].inputs = { ...MOSS.graph['2'].inputs, clip_name: 'qwen3vl_8b_int8_convrot.safetensors', type: 'krea2' };
+  MOSS.graph['11'].inputs.lora_name = 'Detailer-KREA2.safetensors';
+  const { events, runner, until, asked } = await setUp(t, { workflow: (name) => { if (name === MOSS.name) return MOSS; throw new Error('No workflow called ' + name); } });
+  const before = asked();
+  assert.throws(() => runner.run({ workflow: MOSS.name, values: { prompt: 'x' } }), /changes a picture: put it in References as image 1/);
+  assert.equal(asked(), before, 'nothing is sent');
+  const texts = (graph) => Object.values(graph).filter((n) => n.class_type === 'TextEncodeMOSSImageEdit');
+  const last = () => JSON.parse([...asked().matchAll(/GRAPH (.*) EXTRA/g)].pop()[1]);
+  // Create with image 1: the reference, scaled, in both text nodes.
+  runner.run({ workflow: MOSS.name, references: [pngUrl(40, 30)], values: { prompt: 'Change only the coat', seed: 3, steps: 2, width: 64, height: 48 } });
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  assert.equal(events.find((e) => e.type === 'error'), undefined);
+  assert.match(asked(), /UPLOAD kajiba-\w+_\d+_ref1\.png temp 40x30/);
+  let graph = last();
+  assert.deepEqual(texts(graph).map((n) => n.inputs['images.image_0']), [['kajiba_ref1_scale', 0], ['kajiba_ref1_scale', 0]]);
+  assert.match(graph.kajiba_ref1.inputs.image, /_ref1\.png \[temp\]$/);
+  // Refine and a Detailer part with none: their own picture is image 1, and nothing more is uploaded for it.
+  for (const kind of ['refine', 'detailer']) {
+    events.length = 0;
+    const images = { image: pngUrl(48, 48), ...(kind === 'detailer' ? { mask: pngUrl(48, 48) } : {}) };
+    runner.run({ workflow: MOSS.name, kind, images, values: { prompt: 'x', seed: 3, steps: 2, denoise: 0.5 } });
+    await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+    assert.equal(events.find((e) => e.type === 'error'), undefined, kind);
+    graph = last();
+    assert.equal(graph.kajiba_ref1.inputs.image, graph.kajiba_image.inputs.image, kind + ': its own picture');
+    assert.deepEqual(texts(graph).map((n) => n.inputs['images.image_0']), [['kajiba_ref1_scale', 0], ['kajiba_ref1_scale', 0]], kind);
+  }
+  assert.doesNotMatch(asked().split('\n').filter((l) => /_ref\d\.png/.test(l) && l.startsWith('UPLOAD')).slice(1).join('\n'), /ref/, 'only Create\'s reference went up');
+});
+
+test('references go up to ComfyUI\'s temp folder and onto the conditioning, with Create and with Refine; a workflow that takes none refuses them', async (t) => {
+  const KLEIN = { ...KREA, name: 'Klein stand-in', family: 'klein' }; // KSampler's own positive and negative take them
+  const { events, runner, until, asked } = await setUp(t, { workflow: (name) => { if (name === KREA.name) return KREA; if (name === KLEIN.name) return KLEIN; throw new Error('No workflow called ' + name); } });
+  runner.run({ workflow: KLEIN.name, references: [pngUrl(40, 30), pngUrl(32, 32)], values: { prompt: 'image 1 wearing image 2', seed: 3, steps: 2, width: 64, height: 48 } });
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  assert.equal(events.find((e) => e.type === 'error'), undefined);
+  let log = asked();
+  assert.match(log, /UPLOAD kajiba-\w+_1_ref1\.png temp 40x30/);
+  assert.match(log, /UPLOAD kajiba-\w+_1_ref2\.png temp 32x32/);
+  let graph = JSON.parse(/GRAPH (.*) EXTRA/.exec(log)[1]);
+  const sampler = Object.values(graph).find((n) => n.class_type === 'KSampler');
+  assert.deepEqual([sampler.inputs.positive, sampler.inputs.negative], [['kajiba_ref2_positive', 0], ['kajiba_ref2_negative', 0]]);
+  assert.match(graph.kajiba_ref1.inputs.image, /_1_ref1\.png \[temp\]$/);
+  // The picture is the latent's size, not a reference's.
+  assert.deepEqual(events.filter((e) => e.type === 'result').map((r) => [r.width, r.height]), [[64, 48]]);
+
+  events.length = 0;
+  runner.run({ workflow: KLEIN.name, kind: 'refine', images: { image: pngUrl(48, 48) }, references: [pngUrl(32, 32)], values: { prompt: 'x', seed: 3, steps: 2, denoise: 0.5 } });
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  assert.equal(events.find((e) => e.type === 'error'), undefined);
+  log = asked();
+  assert.match(log, /UPLOAD kajiba-\w+_2_ref1\.png temp 32x32/);
+  graph = JSON.parse([...log.matchAll(/GRAPH (.*) EXTRA/g)].pop()[1]);
+  assert.deepEqual(Object.values(graph).find((n) => n.class_type === 'KSampler').inputs.positive, ['kajiba_ref1_positive', 0]);
+  assert.deepEqual(events.filter((e) => e.type === 'result').map((r) => [r.width, r.height]), [[48, 48]], 'the picture\'s size');
+
+  const before = asked();
+  assert.throws(() => runner.run({ workflow: KREA.name, references: [pngUrl(32, 32)], values: { prompt: 'x' } }), /takes no references/);
+  assert.throws(() => runner.run({ workflow: KLEIN.name, references: Array(5).fill(pngUrl(32, 32)), values: { prompt: 'x' } }), /takes at most 4 references/);
+  assert.throws(() => runner.run({ workflow: KLEIN.name, references: 'a', values: { prompt: 'x' } }), /must be a list/);
+  assert.throws(() => runner.run({ workflow: KLEIN.name, references: ['data:image/jpeg;base64,AA'], values: { prompt: 'x' } }), /Reference 1 must be a PNG/);
+  // A reference larger than the page ever sends, and an unknown kind, are refused before a reference is read (security review 5).
+  const huge = 'data:image/png;base64,' + 'A'.repeat(48 * 1024 * 1024);
+  assert.throws(() => runner.run({ workflow: KLEIN.name, references: [huge], values: { prompt: 'x' } }), /Reference 1 is larger than 32 MB/);
+  assert.throws(() => runner.run({ workflow: KLEIN.name, kind: 'nonsense', references: ['not even a picture'], values: { prompt: 'x' } }), /does not know the kind nonsense/);
+  assert.equal(asked(), before, 'nothing is sent');
+  // The page knows it from the workflow's description.
+  assert.equal(Workflow.describe(KLEIN).references, 4);
+  assert.equal(Workflow.describe(KREA).references, 0);
+});
+
+test('ControlNet: its picture goes up and onto the sampler, its settings into the infotext; anything wrong is refused before anything is sent', async (t) => {
+  const SDXL = Workflow.read(fs.readFileSync(path.join(__dirname, '..', 'main', 'workflows', 'sdxl-t2i.json'), 'utf8'));
+  const { events, runner, until, asked } = await setUp(t, { workflow: (name) => { if (name === SDXL.name) return SDXL; if (name === KREA.name) return KREA; throw new Error('No workflow called ' + name); } });
+  const lists = await runner.lists(SDXL.name);
+  assert.deepEqual(lists.control.models, ['xinsir-controlnet-union-sdxl-1.0-promax.safetensors']);
+  assert.deepEqual(lists.control.modules, ['none', 'canny', 'depth']);
+  assert.equal(lists.control.types[0], 'auto');
+  assert.equal(Workflow.describe(SDXL).control, true);
+  assert.equal(Workflow.describe(KREA).control, false);
+  const control = { image: pngUrl(40, 30), model: lists.control.models[0], module: 'canny', type: 'canny/lineart/anime_lineart/mlsd', strength: 0.8, end: 0.6 };
+  runner.run({ workflow: SDXL.name, control, values: { prompt: 'a fox', seed: 3, steps: 2, width: 64, height: 48, model: lists.model[0] } });
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  assert.equal(events.find((e) => e.type === 'error'), undefined);
+  const log = asked();
+  assert.match(log, /UPLOAD kajiba-\w+_1_control\.png temp 40x30/);
+  const graph = JSON.parse(/GRAPH (.*) EXTRA/.exec(log)[1]);
+  assert.deepEqual(Object.values(graph).find((n) => n.class_type === 'KSampler').inputs.positive, ['kajiba_cn_apply', 0]);
+  assert.deepEqual([graph.kajiba_cn_canny.inputs.low_threshold, graph.kajiba_cn_canny.inputs.high_threshold, graph.kajiba_cn_apply.inputs.start_percent], [0.4, 0.8, 0], 'the defaults');
+  const file = events.find((e) => e.type === 'result').file;
+  assert.match(Png.texts(fs.readFileSync(file)).parameters, /ControlNet 0: "Module: canny, Model: xinsir-controlnet-union-sdxl-1\.0-promax, Weight: 0\.8, Threshold A: 102, Threshold B: 204, Guidance Start: 0, Guidance End: 0\.6, Union type: canny/);
+
+  const before = asked();
+  const bad = (c, what, request = {}) => assert.throws(() => runner.run({ workflow: SDXL.name, control: { ...control, ...c }, values: { prompt: 'x' }, ...request }), what);
+  bad({}, /takes no ControlNet/, { workflow: KREA.name });
+  bad({}, /with Create only/, { kind: 'refine', images: { image: pngUrl(32, 32) } });
+  bad({ model: '' }, /needs a model/);
+  bad({ module: 'lineart' }, /none, canny or depth, not lineart/);
+  bad({ strength: 3 }, /Weight must be a number from 0 to 2/);
+  bad({ start: 0.6, end: 0.6 }, /Start must be before its End/);
+  bad({ low: 0.9, high: 0.5 }, /low threshold must be under its high/);
+  bad({ image: 'data:image/jpeg;base64,AA' }, /The control picture must be a PNG/);
+  assert.throws(() => runner.run({ workflow: SDXL.name, control: 'x', values: { prompt: 'x' } }), /must say its model and picture/);
+  assert.equal(asked(), before, 'nothing is sent');
+});
+
 test('a picture that is not a PNG, a mask that is missing, or a kind Bloom does not know is refused before anything is sent', async (t) => {
   const { runner, asked } = await setUp(t);
   const run = (request) => () => runner.run({ workflow: KREA.name, values: { prompt: 'x' }, ...request });

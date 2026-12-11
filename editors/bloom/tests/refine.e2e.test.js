@@ -732,3 +732,31 @@ test('Inpaint redoes what is painted on the Mask layer, at the workflow\'s size,
   assert.equal(await page.isChecked('#layer-list input[aria-label="Show Mask"]'), true);
   assert.deepEqual(errors, []);
 });
+
+// Outpainting (etapp 5d): Canvas > Nothing, selected for Inpaint selects the new canvas and makes Refine and inpaint ready for it.
+test('outpainting: the new canvas is selected a little into the picture, Inpaint makes it, and Apply fills only it', { skip }, async (t) => {
+  const { page, errors, asked } = await open(t);
+  await page.click('#menu-canvas summary');
+  await page.fill('#add-right', '64');
+  await page.selectOption('#add-fill', 'outpaint');
+  await page.click('#btn-extend');
+  await page.waitForFunction(() => window.ImageEditor.state.doc.width === 192 && document.getElementById('ref-run').textContent === 'Inpaint');
+  const ready = await page.evaluate(() => ({
+    rings: window.ImageEditor.state.sel.rings.length, feather: window.ImageEditor.state.sel.feather, box: document.getElementById('sel-feather').value,
+    start: document.getElementById('ref-start').value, area: document.getElementById('ref-area').value, strength: document.getElementById('ref-strength').value,
+    focus: document.activeElement.id, status: document.getElementById('status').textContent,
+  }));
+  assert.deepEqual(ready, {
+    rings: 2, feather: 16, box: '16', start: 'fill', area: 'whole', strength: '1', focus: 'ref-prompt',
+    status: 'Canvas extended to 192 × 96, the new part selected with Soft edge 16, and Refine on Fill, Whole image, Strength 1: write what is there, and Inpaint',
+  });
+  await page.keyboard.type('a grey wall');
+  await page.click('#ref-run');
+  await done(page, 1);
+  assert.ok(asked().some((l) => /^UPLOAD \S+_image\.png temp 192x96$/.test(l)), 'the whole picture is made');
+  await page.click('#ref-apply');
+  await page.waitForFunction(() => window.ImageEditor.state.doc.layers.some((l) => l.name === 'Inpainted'));
+  assert.equal((await pixel(page, 'Inpainted', 180, 50))[3], 255, 'the new canvas is filled');
+  assert.equal((await pixel(page, 'Inpainted', 40, 40))[3], 0, 'the picture, away from the edge, is left as it was');
+  assert.deepEqual(errors, []);
+});

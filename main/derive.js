@@ -221,6 +221,16 @@ function hires(workflow, { upscaler, prompt = false, negative = false } = {}) {
       copy(id, as);
       let taken = 0;
       for (const h of holders) for (const [input, v] of Object.entries(h.inputs)) if (isLink(v) && String(v[0]) === id) { h.inputs[input] = [as, v[1]]; taken++; }
+      // ControlNet between the text and the sampler (control above): the second pass gets a copy of it, which takes the copy.
+      const cn = graph.kajiba_cn_apply;
+      if (cn && Object.values(cn.inputs).some((v) => isLink(v) && String(v[0]) === id)) {
+        if (!graph.kajiba_hr_cn_apply) {
+          copy('kajiba_cn_apply', 'kajiba_hr_cn_apply');
+          for (const h of holders) for (const [input, v] of Object.entries(h.inputs)) if (isLink(v) && v[0] === 'kajiba_cn_apply') h.inputs[input] = ['kajiba_hr_cn_apply', v[1]];
+        }
+        const mine = graph.kajiba_hr_cn_apply.inputs;
+        for (const [input, v] of Object.entries(mine)) if (isLink(v) && String(v[0]) === id) { mine[input] = [as, v[1]]; taken++; }
+      }
       // A node between the text and the sampler: the copy would be read by nothing, and the second pass take the first's prompt
       // without a word (code review 2026-12-10-code-hires, 3).
       if (!taken) throw new Error('Hires fix cannot have its own ' + key + ' in ' + workflow.name + ': its ' + key + ' does not go straight to the sampler. Leave Hires fix\'s ' + key + ' empty');
@@ -324,6 +334,137 @@ function spot(image) {
   return { name: 'Spot', family: '', kind: 'spot', source: {}, graph, controls, loras: null, outputs: ['kajiba_out'] };
 }
 
+// References (docs/bloom-generate.md, etapp 5a): pictures an edit model takes in with the prompt, "image 1" and on. For klein
+// (Flux.2) as Comfy's klein edit templates do it: each picture scaled to one megapixel (ImageScaleToTotalPixels), encoded with the
+// workflow's VAE and put on the conditioning with ReferenceLatent, one after another, on the positive and on the negative alike.
+// `takesReferences` says how many a workflow takes (0: none); `names` are the uploads in ComfyUI's temp folder. Put in before
+// Hires fix, so that its copied guider takes the same conditioning. The workflow given is never changed.
+// klein (Comfy's klein edit templates): each picture scaled to 1 MP, VAE-encoded and put on each side with ReferenceLatent.
+// qwen21 (etapp 5e, Comfy's image_qwen_image_2_1_image_edit): the pictures go into the text node itself
+// (TextEncodeQwenImage21's images.image_N and its vae), which sizes them, shows them to the text encoder and adds their latents.
+// MOSS edit (etapp 5e, Comfy's image_moss_image_edit): both text nodes are TextEncodeMOSSImageEdit, which take the pictures from
+// images.image_0 at the size they come, so each is scaled to 1 MP in steps of 16 first, as the template does. Its edit LoRA needs
+// one: `needsReferences`. Unlike the templates, the picture made keeps the workflow's Width and Height rather than image 1's size
+// (Bloom's help says to give it image 1's size). The way is read from the text node on the sampler's positive, so references go in
+// before ControlNet and Hires fix (main/runner.js does), which put nodes of their own there.
+const MAX_REFERENCES = 4;
+// How a workflow takes references: 'latent' (klein), 'qwen21', 'moss', or null.
+function referenceWay(workflow) {
+  if (!workflow || why(workflow)) return null;
+  if (workflow.family === 'klein') return 'latent';
+  // Nodes are looked up as the graph's own keys only: a file's link to "constructor" must not reach Object (security review 5e),
+  // since every workflow is described at once and one that throws would empty Bloom's list.
+  const node = (link) => (isLink(link) && Object.prototype.hasOwnProperty.call(workflow.graph, link[0]) ? workflow.graph[link[0]] : null);
+  const s = workflow.graph[find(workflow).sampler], how = SAMPLERS[s.class_type];
+  const holder = how.guider ? node(s.inputs[how.guider]) : s;
+  const positive = holder && holder.inputs && node(holder.inputs.positive);
+  const kind = positive && positive.class_type;
+  if (kind === 'TextEncodeQwenImage21') return 'qwen21';
+  if (kind === 'TextEncodeMOSSImageEdit') return 'moss';
+  return null;
+}
+const takesReferences = (workflow) => (referenceWay(workflow) ? MAX_REFERENCES : 0);
+const needsReferences = (workflow) => referenceWay(workflow) === 'moss';
+
+// Where the conditioning goes in, in a copy of a graph: the sampler's own positive and negative, or its guider's
+// (SamplerCustomAdvanced), and which of positive, negative and conditioning are linked there. `what` names the caller in the error.
+function conditioning(graph, sampler, name, what) {
+  const s = graph[sampler], how = SAMPLERS[s.class_type];
+  const holder = how.guider ? isLink(s.inputs[how.guider]) && graph[s.inputs[how.guider][0]] : s;
+  const sides = holder ? ['positive', 'negative', 'conditioning'].filter((k) => isLink(holder.inputs[k])) : [];
+  if (!sides.length) throw new Error(name + ': Bloom cannot tell where its conditioning goes in, for ' + what);
+  return { holder, sides };
+}
+
+// ControlNet (etapp 5c, Forge's ControlNet): a control picture, through one of ComfyUI's own preprocessors (none: the picture is
+// the control already, a line drawing or a depth map; Canny: its edges), and a ControlNet model on the sampler's positive and
+// negative (ControlNetApplyAdvanced), as Comfy's ControlNet templates do. ComfyUI fits the picture to the latent itself, cropped
+// round the middle (Forge's Crop and Resize). With a Union model, `type` says what the picture is; auto lets the model tell.
+// The families of the ControlNet models John has (Union promax, SDXL); another family's workflow takes none.
+const CONTROL_FAMILIES = ['sdxl', 'illustrious', 'pony'];
+// Depth (etapp 5e, Forge's depth_anything): Depth Anything 3 as Comfy's utility_depth_anything3_image_depth_estimation template
+// runs it (mono, 504 px on the long side, v2_style), near being light as ControlNet's depth models take it.
+const CONTROL_MODULES = ['none', 'canny', 'depth'];
+const DEPTH_MODEL = 'depth_anything_3_mono_large.safetensors';
+const takesControl = (workflow) => CONTROL_FAMILIES.includes(workflow && workflow.family) && !why(workflow);
+function control(workflow, c) {
+  if (!takesControl(workflow)) throw new Error(workflow.name + ' takes no ControlNet');
+  const { sampler } = find(workflow);
+  const graph = JSON.parse(JSON.stringify(workflow.graph));
+  const { holder, sides } = conditioning(graph, sampler, workflow.name, 'ControlNet');
+  if (!sides.includes('positive') || !sides.includes('negative')) throw new Error(workflow.name + ' has no positive and negative for ControlNet');
+  graph.kajiba_cn_image = { class_type: 'LoadImage', inputs: { image: temp(c.image) }, _meta: { title: 'control picture (Bloom)' } };
+  let picture = ['kajiba_cn_image', 0];
+  if (c.module === 'canny') {
+    graph.kajiba_cn_canny = { class_type: 'Canny', inputs: { image: picture, low_threshold: c.low, high_threshold: c.high } };
+    picture = ['kajiba_cn_canny', 0];
+  }
+  if (c.module === 'depth') {
+    graph.kajiba_cn_da3 = { class_type: 'LoadDA3Model', inputs: { model_name: DEPTH_MODEL, weight_dtype: 'default' } };
+    graph.kajiba_cn_depth = { class_type: 'DA3Inference', inputs: { da3_model: ['kajiba_cn_da3', 0], image: picture, resolution: 504, resize_method: 'upper_bound_resize', mode: 'mono' } };
+    graph.kajiba_cn_render = { class_type: 'DA3Render', inputs: { da3_geometry: ['kajiba_cn_depth', 0], output: 'depth', 'output.normalization': 'v2_style', 'output.apply_sky_clip': false } };
+    picture = ['kajiba_cn_render', 0];
+  }
+  graph.kajiba_cn_model = { class_type: 'ControlNetLoader', inputs: { control_net_name: c.model } };
+  let net = ['kajiba_cn_model', 0];
+  if (c.type && c.type !== 'auto') {
+    graph.kajiba_cn_type = { class_type: 'SetUnionControlNetType', inputs: { control_net: net, type: c.type } };
+    net = ['kajiba_cn_type', 0];
+  }
+  graph.kajiba_cn_apply = {
+    class_type: 'ControlNetApplyAdvanced',
+    inputs: { positive: holder.inputs.positive, negative: holder.inputs.negative, control_net: net, image: picture, strength: c.strength, start_percent: c.start, end_percent: c.end },
+  };
+  holder.inputs.positive = ['kajiba_cn_apply', 0];
+  holder.inputs.negative = ['kajiba_cn_apply', 1];
+  return { ...workflow, graph };
+}
+
+function references(workflow, names) {
+  if (!names.length) return workflow;
+  const most = takesReferences(workflow);
+  if (!most) throw new Error(workflow.name + ' takes no references');
+  if (names.length > most) throw new Error(workflow.name + ' takes at most ' + most + ' references');
+  const { sampler, decode } = find(workflow);
+  const graph = JSON.parse(JSON.stringify(workflow.graph));
+  const { holder, sides } = conditioning(graph, sampler, workflow.name, 'the references');
+  const vae = graph[decode].inputs.vae;
+  const way = referenceWay(workflow);
+  if (way === 'qwen21' || way === 'moss') {
+    // The text nodes on the sampler's sides take the pictures and the VAE; Qwen's counts from image_1, MOSS's from image_0.
+    const texts = [...new Set(sides.map((side) => holder.inputs[side][0]))].map((id) => graph[id]).filter((n) => n && /^TextEncode(QwenImage21|MOSSImageEdit)$/.test(n.class_type));
+    const first = way === 'moss' ? 0 : 1;
+    names.forEach((file, i) => {
+      const n = i + 1;
+      graph['kajiba_ref' + n] = { class_type: 'LoadImage', inputs: { image: temp(file) }, _meta: { title: 'image ' + n + ' (Bloom)' } };
+      let picture = ['kajiba_ref' + n, 0];
+      if (way === 'moss') {
+        graph['kajiba_ref' + n + '_scale'] = { class_type: 'ImageScaleToTotalPixels', inputs: { image: picture, upscale_method: 'lanczos', megapixels: 1, resolution_steps: 16 } };
+        picture = ['kajiba_ref' + n + '_scale', 0];
+      }
+      for (const text of texts) text.inputs['images.image_' + (first + i)] = picture.slice();
+    });
+    for (const text of texts) text.inputs.vae = vae.slice();
+    return { ...workflow, graph };
+  }
+  names.forEach((file, i) => {
+    const n = i + 1;
+    graph['kajiba_ref' + n] = { class_type: 'LoadImage', inputs: { image: temp(file) }, _meta: { title: 'image ' + n + ' (Bloom)' } };
+    graph['kajiba_ref' + n + '_scale'] = { class_type: 'ImageScaleToTotalPixels', inputs: { image: ['kajiba_ref' + n, 0], upscale_method: 'lanczos', megapixels: 1, resolution_steps: 1 } };
+    graph['kajiba_ref' + n + '_latent'] = { class_type: 'VAEEncode', inputs: { pixels: ['kajiba_ref' + n + '_scale', 0], vae: vae.slice() } };
+  });
+  for (const side of sides) {
+    let cond = holder.inputs[side];
+    names.forEach((file, i) => {
+      const id = 'kajiba_ref' + (i + 1) + '_' + side;
+      graph[id] = { class_type: 'ReferenceLatent', inputs: { conditioning: cond, latent: ['kajiba_ref' + (i + 1) + '_latent', 0] } };
+      cond = [id, 0];
+    });
+    holder.inputs[side] = cond;
+  }
+  return { ...workflow, graph };
+}
+
 // A checkpoint that finds things rather than makes pictures (SAM 3): in the Detailer's list, never in a Model list.
 const isDetector = (name) => /(^|[\\/])sam\d[^\\/]*$/i.test(String(name));
 
@@ -331,4 +472,4 @@ const isDetector = (name) => /(^|[\\/])sam\d[^\\/]*$/i.test(String(name));
 // again): never in a workflow file (main/workflow.js KINDS), and their pictures are parts of a picture, not saved in output.
 const EDIT_KINDS = ['layer', 'mask', 'detect', 'detailer', 'spot', 'spotpart'];
 
-module.exports = { derive, hires, upscale, background, detect, spot, isDetector, why, find, temp, SAMPLERS, EDIT_KINDS };
+module.exports = { derive, hires, upscale, background, detect, spot, references, takesReferences, needsReferences, MAX_REFERENCES, control, takesControl, CONTROL_MODULES, DEPTH_MODEL, isDetector, why, find, temp, SAMPLERS, EDIT_KINDS };

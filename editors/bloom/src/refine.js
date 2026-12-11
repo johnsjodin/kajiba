@@ -158,8 +158,10 @@
     // Which workflow it takes is said in the hover text of the group's heading and of the button (not a line of its own: the group
     // and another fit without scrolling).
     const own = chosen(), w = workflowOf(own);
-    const uses = own ? 'Model ' + Form.stem(own.model) + ', with the LoRAs, negative and sampling of ' + own.workflow + ' as Create last had them'
-      : w ? 'Model, LoRAs, negative and sampling as in Create: ' + w.name : 'No workflow is chosen in Create';
+    const refs = w && window.BloomReferences ? window.BloomReferences.sentWith(w.name).length : 0;
+    const uses = (own ? 'Model ' + Form.stem(own.model) + ', with the LoRAs, negative and sampling of ' + own.workflow + ' as Create last had them'
+      : w ? 'Model, LoRAs, negative and sampling as in Create: ' + w.name : 'No workflow is chosen in Create')
+      + (refs ? '; with Create\'s References, image 1' + (refs > 1 ? ' to image ' + refs : '') + ', which the prompt and the spots\' lines can name' : '');
     $('grp-refine').querySelector('summary').title = SUMMARY + '. ' + uses;
     if (!job && at && !why) run.title += '. ' + uses;
     renderResults();
@@ -167,6 +169,7 @@
   Ed.onChange(render);
   Gen.onChange(render);
   if (Spots) Spots.onChange(render);
+  if (window.BloomReferences) window.BloomReferences.onChange(render);
   for (const id of ['ref-from', 'ref-area', 'ref-soft-on']) $(id).addEventListener('change', render);
 
   // The box an error is about: marked until it is typed in, with the focus.
@@ -516,6 +519,18 @@
   window.BloomRefine = {
     // Drawn again when Upscale starts or ends (src/upscale.js), which waits for nothing of Edit's.
     render,
+    // Canvas > Nothing, selected for Inpaint (src/app.js, etapp 5d): the new canvas is made anew from the colours around it, with the
+    // whole picture made so that the model sees what it joins, and Strength 1. The group opens with the focus in its prompt.
+    outpaint() {
+      $('ref-start').value = 'fill';
+      $('ref-area').value = 'whole';
+      $('ref-strength').value = '1';
+      for (const id of ['ref-start', 'ref-area']) $(id).dispatchEvent(new Event('change'));
+      $('ref-strength').dispatchEvent(new Event('input'));
+      $('grp-refine').open = true;
+      render();
+      $('ref-prompt').focus();
+    },
     takePrompt(text) {
       if (typeof text === 'string') $('ref-prompt').value = text;
     },
@@ -543,9 +558,14 @@
       return made;
     },
   };
+  // Create's job for Refine, with Create's References, image 1 and on, when the workflow takes them (etapp 5b): the prompt, a spot's
+  // line or a tile's prompt names them. Refine, Inpaint, Spots and Refine in tiles all take it from here.
   function generateRequest() {
     const own = chosen();
-    return own ? Gen.requestWith(own.workflow, own.model) : Gen.request();
+    const gen = own ? Gen.requestWith(own.workflow, own.model) : Gen.request();
+    const refs = !gen.error && window.BloomReferences ? window.BloomReferences.sentWith(gen.request.workflow) : [];
+    if (refs.length) gen.request.references = refs;
+    return gen;
   }
 
   render();

@@ -46,13 +46,42 @@ function seedsFor(seed, count, batch, random) {
   return Array.from({ length: count }, (_, i) => first + i * batch);
 }
 
+// ControlNet's settings from the page (main/derive.js control), checked: { image (a PNG data URL, read by the caller), model, type,
+// module (none or canny), strength 0 to 2, start and end 0 to 1 with start before end, low and high (Canny's, 0.01 to 0.99) }.
+// What ComfyUI has (the model, the type) it says itself, as for any value (missing in main/workflow.js).
+function controlOf(c, workflow) {
+  if (!c || typeof c !== 'object') throw new Error('ControlNet must say its model and picture');
+  if (!Derive.takesControl(workflow)) throw new Error(workflow.name + ' takes no ControlNet');
+  if (typeof c.model !== 'string' || !c.model) throw new Error('ControlNet needs a model');
+  const module = c.module === undefined ? 'none' : c.module;
+  if (!Derive.CONTROL_MODULES.includes(module)) throw new Error('ControlNet\'s preprocessor is none, canny or depth, not ' + String(module));
+  const type = c.type === undefined ? 'auto' : c.type;
+  if (typeof type !== 'string' || !type) throw new Error('ControlNet\'s type must be a name');
+  const num = (key, label, min, max, fallback) => {
+    const v = c[key] === undefined ? fallback : Number(c[key]);
+    if (!Number.isFinite(v) || v < min || v > max) throw new Error(label + ' must be a number from ' + min + ' to ' + max);
+    return v;
+  };
+  const out = { model: c.model, type, module, strength: num('strength', 'ControlNet\'s Weight', 0, 2, 1), start: num('start', 'ControlNet\'s Start', 0, 1, 0), end: num('end', 'ControlNet\'s End', 0, 1, 1) };
+  if (out.start >= out.end) throw new Error('ControlNet\'s Start must be before its End');
+  if (module === 'canny') {
+    out.low = num('low', 'Canny\'s low threshold', 0.01, 0.99, 0.4);
+    out.high = num('high', 'Canny\'s high threshold', 0.01, 0.99, 0.8);
+    if (out.low >= out.high) throw new Error('Canny\'s low threshold must be under its high');
+  }
+  return out;
+}
+
 // A picture from the page for Refine and Inpaint: a PNG as a data URL (a file goes to and from the page as text), checked to be a
 // PNG of a size ComfyUI takes, as its bytes. `what` names it in the error.
 const MAX_PICTURE = 256 * 1024 * 1024;
-function pngIn(url, what) {
+// A reference or a control picture: the page sends them at most 2 MP (src/ref-form.js), well under this. Four of them and the
+// control picture go with one job, so that a job cannot make this process hold gigabytes (security review of stage 5).
+const MAX_HELD = 32 * 1024 * 1024;
+function pngIn(url, what, most = MAX_PICTURE) {
   const head = 'data:image/png;base64,';
   if (typeof url !== 'string' || !url.startsWith(head)) throw new Error(what + ' must be a PNG');
-  if (url.length > (MAX_PICTURE / 3) * 4 + head.length) throw new Error(what + ' is larger than ' + MAX_PICTURE / 1024 / 1024 + ' MB');
+  if (url.length > (most / 3) * 4 + head.length) throw new Error(what + ' is larger than ' + most / 1024 / 1024 + ' MB');
   const png = Buffer.from(url.slice(head.length), 'base64');
   if (png.length < 24 || png.readUInt32BE(0) !== 0x89504e47 || png.toString('latin1', 12, 16) !== 'IHDR') throw new Error(what + ' is not a PNG');
   const w = png.readUInt32BE(16), h = png.readUInt32BE(20);
@@ -213,7 +242,7 @@ function create(options) {
     for (const [i, p] of job.pictures.entries()) {
       const png = await fetchPicture(p);
       const own = seed + Math.min(i, batch - 1);
-      const record = { workflow: job.workflow.name, values: { ...job.values, prompt: made.prompt, negative: made.negative }, loras: made.loras, template: { prompt: job.values.prompt || '', negative: job.values.negative || '', styles: job.styles, loras: job.loras } };
+      const record = { workflow: job.workflow.name, values: { ...job.values, prompt: made.prompt, negative: made.negative }, loras: made.loras, template: { prompt: job.values.prompt || '', negative: job.values.negative || '', styles: job.styles, loras: job.loras }, ...(job.control ? { control: job.control } : {}) };
       // A part of Edit's image (Upscale's layers, Refine in tiles' tiles), not a picture of its own: not saved in output (no file).
       // With the Detailer it is held, under a number of its own, until the page gives the detailed picture back (keep).
       const held = job.hold ? nextHeld++ : null;
@@ -299,28 +328,48 @@ function create(options) {
       const image = { name: name('image'), png: pngIn((request.images || {}).image, 'The picture') };
       return { workflow: Derive.spot(image.name), uploads: [image] };
     }
-    const workflow = options.workflow(String(request && request.workflow));
-    if (kind === 'generate') return { workflow: request.hires ? Derive.hires(workflow, hiresOf(request.hires)) : workflow, uploads: [] };
     // A part the Detailer makes again (src/detailer.js), or a spot (src/spots.js), is an inpaint of a kind of its own: its events are
-    // the Detailer's or the spots', and the part is not saved (main/derive.js EDIT_KINDS).
+    // the Detailer's or the spots', and the part is not saved (main/derive.js EDIT_KINDS). Any other kind is refused before a
+    // picture is read.
     const part = kind === 'detailer' || kind === 'spotpart';
     const as = part ? 'inpaint' : kind;
-    if (as !== 'refine' && as !== 'inpaint') throw new Error('Bloom does not know the kind ' + String(kind));
+    if (as !== 'generate' && as !== 'refine' && as !== 'inpaint') throw new Error('Bloom does not know the kind ' + String(kind));
+    const workflow = options.workflow(String(request && request.workflow));
+    // The references, "image 1" and on (main/derive.js references): uploaded like the picture, put on the conditioning first.
+    // Too many, or any for a workflow that takes none, are refused here, before a picture is read.
+    const refs = request.references === undefined ? [] : request.references;
+    if (!Array.isArray(refs)) throw new Error('The references must be a list');
+    const most = Derive.takesReferences(workflow);
+    if (refs.length > most) throw new Error(workflow.name + (most ? ' takes at most ' + most + ' references' : ' takes no references'));
+    // An edit workflow changes a picture it is given (MOSS edit's text nodes take at least one, etapp 5e): Create without one is
+    // refused; Refine, Inpaint, a Detailer part or a spot without one changes its own picture, which is then image 1.
+    const needs = !refs.length && Derive.needsReferences(workflow);
+    if (needs && kind === 'generate') throw new Error(workflow.name + ' changes a picture: put it in References as image 1, with From Edit');
+    const refUploads = refs.map((url, i) => ({ name: name('ref' + (i + 1)), png: pngIn(url, 'Reference ' + (i + 1), MAX_HELD) }));
+    const withRefs = (w, own) => Derive.references(w, needs ? [own] : refUploads.map((up) => up.name));
+    if (request.control !== undefined && kind !== 'generate') throw new Error('ControlNet goes with Create only');
+    if (kind === 'generate') {
+      // ControlNet (main/derive.js control): its picture uploaded like the references, put on before Hires fix, so both passes take it.
+      const c = request.control === undefined ? null : controlOf(request.control, workflow);
+      const cnUpload = c && { name: name('control'), png: pngIn(request.control.image, 'The control picture', MAX_HELD) };
+      const made = c ? Derive.control(withRefs(workflow), { ...c, image: cnUpload.name }) : withRefs(workflow);
+      return { workflow: request.hires ? Derive.hires(made, hiresOf(request.hires)) : made, uploads: refUploads.concat(cnUpload ? [cnUpload] : []), control: c };
+    }
     if (workflow.kind !== 'generate') throw new Error('Refine is made from a workflow that generates; ' + workflow.name + ' is ' + workflow.kind);
     const images = request.images || {};
     const uploads = [{ name: name('image'), png: pngIn(images.image, 'The picture') }];
     if (as === 'inpaint') uploads.push({ name: name('mask'), png: pngIn(images.mask, 'The mask') });
     const soft = request.soft === undefined ? 0 : Number(request.soft);
     if (!Number.isFinite(soft) || soft < 0 || soft > 1) throw new Error('Soft strength must be a number from 0 to 1');
-    const derived = Derive.derive(workflow, as, { image: uploads[0].name, mask: uploads[1] && uploads[1].name }, soft);
-    return { workflow: part ? { ...derived, kind } : derived, uploads };
+    const derived = withRefs(Derive.derive(workflow, as, { image: uploads[0].name, mask: uploads[1] && uploads[1].name }, soft), uploads[0].name);
+    return { workflow: part ? { ...derived, kind } : derived, uploads: uploads.concat(refUploads) };
   }
 
   // A job from a page: { workflow: name, kind (generate, refine, inpaint), images: { image, mask } (PNG data URLs), soft, values,
   // loras, styles: [names], count }. Returns its id at once; the rest comes as events.
   function run(request, owner = null) {
     const id = nextId++;
-    const { workflow, uploads } = jobWorkflow(request, id);
+    const { workflow, uploads, control } = jobWorkflow(request, id);
     const values = { ...(request.values || {}) };
     const count = request.count === undefined ? 1 : Number(request.count);
     if (!Number.isInteger(count) || count < 1 || count > MAX_COUNT) throw new Error('Count must be a whole number from 1 to ' + MAX_COUNT);
@@ -333,6 +382,7 @@ function create(options) {
       hold: request.hold === true && workflow.kind === 'generate', loras: Array.isArray(request.loras) ? request.loras : [],
       styles: Array.isArray(request.styles) ? request.styles.map(String) : [],
       seeds: seedsFor(values.seed === undefined ? -1 : values.seed, count, batch, options.random), cancelled: false,
+      ...(control ? { control } : {}), // ControlNet's settings for the infotext (its picture is not kept)
     };
     delete job.values.seed;
     queue.push(job);
@@ -419,7 +469,14 @@ function create(options) {
     const background = Workflow.optionsOf(info, 'LoadBackgroundRemovalModel', 'bg_removal_name');
     // The Detailer's finders (main/derive.js detect): the SAM 3 checkpoints, when ComfyUI has SAM3_Detect.
     const detect = info.SAM3_Detect ? (Workflow.optionsOf(info, 'CheckpointLoaderSimple', 'ckpt_name') || []).filter(Derive.isDetector) : [];
-    return { ...got, modelFamilies, hires, background, detect, missingNodes: missingNodes(info, workflow) };
+    // ControlNet (main/derive.js control): the models, the Union types, and the preprocessors ComfyUI can run: Canny when it has
+    // the node, Depth when it has Depth Anything 3's nodes and model.
+    const da3 = !!info.DA3Inference && !!info.DA3Render && (Workflow.optionsOf(info, 'LoadDA3Model', 'model_name') || []).includes(Derive.DEPTH_MODEL);
+    const control = {
+      models: Workflow.optionsOf(info, 'ControlNetLoader', 'control_net_name') || [], types: Workflow.optionsOf(info, 'SetUnionControlNetType', 'type') || [],
+      modules: Derive.CONTROL_MODULES.filter((m) => (m === 'canny' ? !!info.Canny : m === 'depth' ? da3 : true)),
+    };
+    return { ...got, modelFamilies, hires, background, detect, control, missingNodes: missingNodes(info, workflow) };
   }
 
   return { run, cancel, cancelAll, keep, forget, close, loras, loraPicture, info: objectInfo, lists, saved };

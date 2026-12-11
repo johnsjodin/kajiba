@@ -85,6 +85,17 @@ function detailSettings(passes) {
   return rows;
 }
 
+// ControlNet as Forge's ControlNet writes its unit (sd_forge_controlnet's infotext): one quoted value of its own keys. Canny's
+// thresholds are ComfyUI's 0 to 1 and Forge's 0 to 255. Depth is Depth Anything 3, which Forge has no module for: its own name.
+const CONTROL_MODULE_NAMES = { canny: 'canny', depth: 'depth_anything_3' };
+function controlSettings(c) {
+  const parts = [['Module', CONTROL_MODULE_NAMES[c.module] || 'None'], ['Model', stem(c.model)], ['Weight', c.strength]];
+  if (c.module === 'canny') parts.push(['Threshold A', Math.round(c.low * 255)], ['Threshold B', Math.round(c.high * 255)]);
+  parts.push(['Guidance Start', c.start], ['Guidance End', c.end]);
+  if (c.type && c.type !== 'auto') parts.push(['Union type', c.type]);
+  return parts.map(([k, v]) => k + ': ' + v).join(', ');
+}
+
 function infotext(job, seed, version) {
   const v = job.values || {}, t = job.template || {}, rows = (job.loras || []).filter((r) => Number(r.weight) !== 0);
   const prompt = [v.prompt || ''].concat(rows.map((r) => '<lora:' + stem(r.name) + ':' + weight(r.weight) + '>')).filter(Boolean).join(' ');
@@ -104,6 +115,7 @@ function infotext(job, seed, version) {
     ['Hires sampler', v.hr_sampler !== v.sampler ? v.hr_sampler && (SAMPLERS[v.hr_sampler] || v.hr_sampler) : null],
     ['Hires schedule type', v.hr_scheduler !== v.scheduler ? v.hr_scheduler && (SCHEDULERS[v.hr_scheduler] || v.hr_scheduler) : null],
     ...(Array.isArray(job.detail) ? detailSettings(job.detail) : []),
+    ['ControlNet 0', job.control ? controlSettings(job.control) : null],
     ['VAE', v.vae && stem(v.vae)], ['Workflow', job.workflow],
     // What the prompt was made from, when it is not the prompt itself (styles, tags, wildcards), as Dynamic Prompts writes it.
     ['Template', t.prompt !== undefined && t.prompt !== v.prompt ? t.prompt : null],

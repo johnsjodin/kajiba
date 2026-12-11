@@ -306,6 +306,20 @@ body[data-mode="generate"] #view, body[data-mode="generate"] #drop-hint, body[da
 #gen-settings [hidden], #gen-panel [hidden] { display: none; }
 #gen-settings .row button.ic-only { width: 32px; flex: none; padding: 0; }
 /* Steps and CFG: the name, a slider, the box (John, 2026-12-09: "Steps och CFG ... borde ha sliders"). */
+/* References (src/references.js), a row under Negative: up to four pictures and the two add buttons, each 40 px, its number under it
+   and Take out on its corner. A picture a workflow does not take is dimmed. */
+#gen-refs .gen-refs-name { color: var(--muted); font-size: 12px; padding-top: 4px; }
+#gen-refs .group-what { margin-left: auto; padding-top: 4px; }
+#gen-refs-list { display: flex; gap: 6px; align-items: flex-start; }
+/* The number in the picture's corner and Take out on the other, so that the row is as high with pictures as without (UX review of
+   stage 5, L1); Take out 24 px, WCAG 2.5.8 (M4), reaching the gap's end and no further. */
+#gen-refs-list .gen-ref-item { position: relative; margin: 0; display: flex; }
+#gen-refs-list .gen-ref { width: 40px; height: 40px; padding: 0; flex: none; background: var(--stage); }
+#gen-refs-list .gen-ref img { width: 100%; height: 100%; object-fit: cover; display: block; }
+#gen-refs-list .gen-ref-item figcaption { position: absolute; left: 0; bottom: 0; padding: 0 4px; font-size: 12px; line-height: 14px; color: var(--text); background: var(--panel); pointer-events: none; }
+#gen-refs-list .gen-ref-item.off .gen-ref img { opacity: 0.35; }
+#gen-refs-list .gen-ref-out { position: absolute; top: -6px; right: -6px; width: 24px; height: 24px; min-height: 0; padding: 0; border-radius: 50%; }
+#gen-refs.dragover { outline: 2px dashed var(--accent); outline-offset: 2px; }
 #gen-settings .gen-slide { gap: 10px; }
 #gen-settings .gen-slide .gen-slide-name { flex: none; width: 40px; }
 #gen-settings .gen-slide > input[inputmode="decimal"] { flex: none; width: 64px; }
@@ -323,11 +337,12 @@ body[data-mode="generate"] #view, body[data-mode="generate"] #drop-hint, body[da
 /* The same tabs in Edit's Background (Colour and Model; John, 2026-12-11: "Två flikar"), there without ticks. */
 .tabs-row { align-items: stretch; align-self: stretch; }
 .tabs { display: flex; flex: 1; min-width: 0; box-shadow: inset 0 -1px 0 var(--seam); }
-.tab { display: flex; flex: 1; min-width: 0; align-items: center; gap: 6px; padding-left: 6px; }
+/* Each tab as wide as its name, the room left after the last: three tabs shared equally cut "ControlNet" (UX review of stage 5, M2). */
+.tab { display: flex; flex: 0 1 auto; min-width: 0; align-items: center; gap: 6px; padding: 0 6px; }
 .tab[hidden] { display: none; }
 .tab:has(> [aria-selected="true"]) { box-shadow: inset 0 -2px 0 var(--accent); }
 #gen-settings .tab input { flex: none; width: auto; margin: 0; }
-#gen-settings .tabs button, #tools .tabs button { flex: 1; min-width: 0; height: 18px; min-height: 0; padding: 0 6px 0 0; line-height: 16px; text-align: left; background: none; border: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#gen-settings .tabs button, #tools .tabs button { flex: none; min-width: 0; height: 18px; min-height: 0; padding: 0; line-height: 16px; text-align: left; background: none; border: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #gen-settings .tabs button[aria-selected="true"], #tools .tabs button[aria-selected="true"] { color: var(--text); }
 #gen-settings .tabs button:hover, #tools .tabs button:hover { color: var(--text); background: none; filter: none; }
 /* Stretched, as .sub: the group's body puts its children at the start (shared/base.css), where a tab would be as wide as its widest
@@ -349,6 +364,14 @@ body[data-mode="generate"] #view, body[data-mode="generate"] #drop-hint, body[da
    UX review L8). */
 .gen-second-out { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12px; font-weight: 400; color: var(--muted); white-space: nowrap; }
 #gen-hr-out:not(:empty) + #gen-ad-out:not(:empty)::before { content: ", "; }
+#gen-hr-out:not(:empty) ~ #gen-cn-out:not(:empty)::before, #gen-ad-out:not(:empty) + #gen-cn-out:not(:empty)::before { content: ", "; }
+/* ControlNet's tab (src/control.js): the control picture as a tile like a reference's, with its buttons beside it. */
+.gen-cn-head { align-items: center; gap: 6px; }
+/* 40 px with a picture and without, so that nothing beside or under it moves when one is taken (UX review of stage 5, M5). */
+#gen-settings .row #gen-cn-pick { position: relative; width: 40px; height: 40px; min-height: 0; padding: 0; flex: none; }
+#gen-cn-pick.has-picture { background: var(--stage); }
+#gen-cn-pick img { width: 100%; height: 100%; object-fit: cover; display: block; }
+#gen-control.dragover { outline: 2px dashed var(--accent); outline-offset: 2px; }
 #gen-second > summary::after { margin-left: 0; }
 #gen-settings .row.stack { align-items: flex-end; gap: 10px; }
 #gen-settings .row.stack label { flex-direction: column; align-items: stretch; gap: 0; font-size: 12px; line-height: 14px; }

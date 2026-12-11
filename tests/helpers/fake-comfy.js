@@ -41,6 +41,20 @@ const INFO = {
   LoadImage: { input: { required: { image: combo(['example.png']) } } }, LoadImageMask: { input: { required: { image: combo(['example.png']), channel: combo(['alpha', 'red', 'green', 'blue']) } } },
   VAEEncode: { input: { required: {} } }, RepeatLatentBatch: { input: { required: {} } }, SetLatentNoiseMask: { input: { required: {} } },
   SplitSigmasDenoise: { input: { required: {} } }, DifferentialDiffusion: { input: { required: {} } },
+  // References (main/derive.js references).
+  ImageScaleToTotalPixels: { input: { required: { upscale_method: combo(['nearest-exact', 'bilinear', 'area', 'bicubic', 'lanczos']) } } },
+  ReferenceLatent: { input: { required: {} } },
+  // ControlNet (main/derive.js control): John's Union promax, its types, and the core's Canny.
+  ControlNetLoader: { input: { required: { control_net_name: combo(['xinsir-controlnet-union-sdxl-1.0-promax.safetensors']) } } },
+  SetUnionControlNetType: { input: { required: { type: combo(['auto', 'openpose', 'depth', 'hed/pidi/scribble/ted', 'canny/lineart/anime_lineart/mlsd', 'normal', 'segment', 'tile', 'repaint']) } } },
+  ControlNetApplyAdvanced: { input: { required: {} } },
+  Canny: { input: { required: {} } },
+  // Depth (etapp 5e): Depth Anything 3's nodes and its model in geometry_estimation.
+  LoadDA3Model: { input: { required: { model_name: combo(['depth_anything_3_mono_large.safetensors']), weight_dtype: combo(['default', 'fp16', 'bf16', 'fp32']) } } },
+  DA3Inference: { input: { required: {} } }, DA3Render: { input: { required: {} } },
+  // Qwen-Image 2.1 and MOSS edit (etapp 5e): the text nodes that take the references themselves, and MOSS edit's own nodes.
+  TextEncodeQwenImage21: { input: { required: {} } }, TextEncodeMOSSImageEdit: { input: { required: { edit_format: combo(['ai-toolkit', 'ai-toolkit (kv_cache off)', 'Moss-Image-Edit']) } } },
+  SkipLayerGuidanceDiTSimple: { input: { required: {} } }, EmptyFlux2LatentImage: { input: { required: {} } },
   // What Hires fix adds (main/derive.js hires): the latent upscale's methods, and the upscale models in their folder.
   PrimitiveInt: { input: { required: {} } }, ImageUpscaleWithModel: { input: { required: {} } },
   LatentUpscale: { input: { required: { upscale_method: combo(['nearest-exact', 'bilinear', 'area', 'bicubic', 'bislerp']), crop: combo(['disabled', 'center']) } } },
@@ -111,7 +125,7 @@ async function runAll() {
     const sampler = Object.values(p.graph).find((n) => n.class_type === 'KSampler');
     const latent = Object.values(p.graph).find((n) => /^Empty\w*LatentImage$/.test(n.class_type));
     // Refine and Inpaint: the picture loaded gives the size, and the batch is RepeatLatentBatch's.
-    const loaded = Object.values(p.graph).find((n) => n.class_type === 'LoadImage');
+    const loaded = p.graph.kajiba_image; // Bloom's picture, never a reference (kajiba_ref1 and on)
     const repeat = Object.values(p.graph).find((n) => n.class_type === 'RepeatLatentBatch');
     const steps = sampler ? Number(sampler.inputs.steps) : 3;
     // SAM3_Detect: the black mask, then a mask for each of two things found, none when the words say "nothing".

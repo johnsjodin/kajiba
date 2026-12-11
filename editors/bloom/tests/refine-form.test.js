@@ -60,6 +60,15 @@ test('Start from: original leaves the picture; fill takes the colours around the
   // Every pixel masked: fill has nothing around it and gives grey.
   const all = R.startFrom(picture(), pixels(w, h, () => [0, 0, 0, 255]), w, h, 'fill');
   assert.deepEqual(at(all, w, 0, 0), [128, 128, 128, 255]);
+  // Outpainting (etapp 5d): the new canvas is transparent, its colour lost (black). Masked, it becomes opaque and takes the picture's
+  // colours; a transparent pixel outside the mask gives none of its black to the fill.
+  const edge = () => pixels(w, h, (x) => (x < 2 ? [0, 0, 0, 0] : [200, 0, 0, 255]));
+  const out = R.startFrom(edge(), pixels(w, h, (x) => [0, 0, 0, x < 3 ? 255 : 0]), w, h, 'fill');
+  for (let x = 0; x < 3; x++) assert.deepEqual(at(out, w, x, 0), [200, 0, 0, 255], 'pixel ' + x);
+  const apart = R.startFrom(edge(), pixels(w, h, (x) => [0, 0, 0, x === 3 ? 255 : 0]), w, h, 'fill');
+  assert.deepEqual(at(apart, w, 3, 0), [200, 0, 0, 255], 'not darkened by the transparent black beside it');
+  assert.deepEqual(at(apart, w, 0, 0), [0, 0, 0, 0], 'unmasked, still transparent');
+  assert.deepEqual(at(R.startFrom(edge(), pixels(w, h, (x) => [0, 0, 0, x < 2 ? 255 : 0]), w, h, 'empty'), w, 0, 0), [128, 128, 128, 255]);
 });
 
 test('the job is Generate\'s with Refine\'s prompt, Strength, size, kind and pictures; no styles; soft only when it is on', () => {
@@ -74,6 +83,12 @@ test('the job is Generate\'s with Refine\'s prompt, Strength, size, kind and pic
   const inpaint = R.request(generate, { kind: 'inpaint', prompt: 'an apple', strength: '1', count: '1', image: 'i', mask: 'm', width: 64, height: 64, maskBlur: 12, softOn: true, soft: '0.7' }).request;
   assert.deepEqual([inpaint.images, inpaint.soft, inpaint.values.mask_blur], [{ image: 'i', mask: 'm' }, 0.7, 12]);
   assert.equal(R.request(generate, { kind: 'inpaint', prompt: '', strength: '1', count: '1', image: 'i', mask: 'm', softOn: false, soft: 'x' }).request.soft, undefined);
+  // Create's references go with it, as a copy (etapp 5b); none, none.
+  const refs = ['data:a', 'data:b'];
+  const withRefs = R.request({ ...generate, references: refs }, { kind: 'refine', prompt: 'x', strength: '0.5', count: '1', image: 'i' }).request;
+  assert.deepEqual(withRefs.references, refs);
+  assert.notEqual(withRefs.references, refs);
+  assert.equal('references' in R.request({ ...generate, references: [] }, { kind: 'refine', prompt: 'x', strength: '0.5', count: '1', image: 'i' }).request, false);
   assert.deepEqual(R.request(generate, { kind: 'refine', strength: '2', count: '1' }), { error: 'Strength must be from 0 to 1', field: 'strength' });
   assert.deepEqual(R.request(generate, { kind: 'inpaint', strength: '1', count: '1', softOn: true, soft: '' }), { error: 'Soft strength must be a number', field: 'soft' });
 });

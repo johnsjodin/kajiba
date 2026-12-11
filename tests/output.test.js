@@ -51,6 +51,17 @@ test('the Detailer\'s passes are in ADetailer\'s keys, the second and on with AD
   assert.doesNotMatch(settings, /ADetailer prompt 2nd|CFG scale 2nd/, 'an empty prompt and a CFG that is not a number are left out');
 });
 
+test('ControlNet is one unit in Forge\'s ControlNet keys, Canny\'s thresholds on Forge\'s 0 to 255', () => {
+  const control = { model: 'controlnet/union-promax.safetensors', type: 'auto', module: 'canny', strength: 0.8, start: 0, end: 0.6, low: 0.4, high: 0.8 };
+  const settings = Output.infotext({ ...JOB, control }, 5, '0.44.0').split('\n')[2];
+  assert.match(settings, /ControlNet 0: "Module: canny, Model: union-promax, Weight: 0\.8, Threshold A: 102, Threshold B: 204, Guidance Start: 0, Guidance End: 0\.6"/);
+  const none = Output.infotext({ ...JOB, control: { ...control, module: 'none', type: 'depth' } }, 5).split('\n')[2];
+  assert.match(none, /ControlNet 0: "Module: None, Model: union-promax, Weight: 0\.8, Guidance Start: 0, Guidance End: 0\.6, Union type: depth"/);
+  const depth = Output.infotext({ ...JOB, control: { ...control, module: 'depth', type: 'depth' } }, 5).split('\n')[2];
+  assert.match(depth, /ControlNet 0: "Module: depth_anything_3, Model: union-promax, Weight: 0\.8, Guidance Start: 0, Guidance End: 0\.6, Union type: depth"/);
+  assert.doesNotMatch(Output.infotext(JOB, 5), /ControlNet/);
+});
+
 test('names go on from the largest number in the day\'s folder, as in Forge', () => {
   assert.equal(Output.nextNumber([]), 0);
   assert.equal(Output.nextNumber(['00034-1.png', '00007-2.png', 'notes.txt', '12-x.png']), 35);
