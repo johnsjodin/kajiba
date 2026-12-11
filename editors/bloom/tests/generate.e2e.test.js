@@ -956,62 +956,6 @@ test('Edit styles lets a change not saved go only when the same is done twice: a
   assert.deepEqual(errors, []);
 });
 
-test('Pictures shows the LoRAs as cards with their previews, sorts them, and puts the chosen one in the row with its weight', { skip }, async (t) => {
-  const { tinyPng } = require('../../../tests/helpers/tiny-png.js');
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-gen-pics-'));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const loras = path.join(root, 'loras');
-  fs.mkdirSync(loras);
-  const put = (name, text) => fs.writeFileSync(path.join(loras, name), text);
-  put('Detailer-KREA2.safetensors', 'x');
-  put('Detailer-KREA2.json', JSON.stringify({ 'sd version': 'krea', 'activation text': 'detailtrig, sharp', 'preferred weight': 0.7, civitai_lookup: { model_name: 'Detailer', base_model: 'Krea 2', model_id: 5 } }));
-  put('Detailer-KREA2.preview.png', tinyPng());
-  put('WarmLightSlider-KREA2_v1.safetensors', 'x');
-  // Warm is the newest file.
-  fs.utimesSync(path.join(loras, 'Detailer-KREA2.safetensors'), new Date(2026, 0, 1), new Date(2026, 0, 1));
-  const { page, errors } = await open(t, '--loras ' + loras);
-
-  await page.click('#gen-lora-add');
-  await page.click('#gen-lora-pictures');
-  await page.waitForFunction(() => document.getElementById('gen-pics').open);
-  assert.equal(await page.isHidden('#gen-lora-menu'), true, 'the list gives way to the box');
-  assert.deepEqual(await page.$$eval('.gen-pic', (els) => els.map((e) => e.dataset.name)), ['Detailer-KREA2.safetensors', 'WarmLightSlider-KREA2_v1.safetensors']);
-  await page.waitForFunction(() => document.querySelector('.gen-pic[data-name="Detailer-KREA2.safetensors"] img').src.startsWith('data:image/png'));
-  assert.equal(await page.$eval('.gen-pic[data-name="WarmLightSlider-KREA2_v1.safetensors"] img', (i) => i.getAttribute('src')), null, 'no preview, no picture');
-  await page.selectOption('#gen-pics-sort', 'newest');
-  assert.deepEqual(await page.$$eval('.gen-pic', (els) => els.map((e) => e.dataset.name)), ['WarmLightSlider-KREA2_v1.safetensors', 'Detailer-KREA2.safetensors']);
-
-  await page.click('.gen-pic[data-name="Detailer-KREA2.safetensors"]');
-  assert.equal(await page.textContent('#gen-pics-name'), 'Detailer');
-  assert.equal(await page.inputValue('#gen-pics-weight'), '0.7');
-  assert.deepEqual(await page.$$eval('#gen-pics-words button', (els) => els.map((e) => e.textContent)), ['detailtrig', 'sharp']);
-  assert.equal(await page.isEnabled('#gen-pics-civitai'), true);
-  assert.equal(await page.getAttribute('#gen-pics-civitai', 'title'), 'Open https://civitai.com/models/5 in your browser');
-  await page.evaluate(() => { document.getElementById('gen-prompt').value = 'a fox'; }); // behind the box: set by the page
-  await page.click('#gen-pics-words button:has-text("sharp")');
-  assert.equal(await page.inputValue('#gen-prompt'), 'a fox, sharp');
-  await page.click('#gen-pics-words-add');
-  assert.equal(await page.inputValue('#gen-prompt'), 'a fox, sharp, detailtrig', 'the word it has is not added again');
-  // A weight out of bounds is said in the box; a good one goes into the row.
-  await page.fill('#gen-pics-weight', '101');
-  await page.click('#gen-pics-add');
-  assert.equal(await page.textContent('#gen-pics-status'), 'A LoRA weight must be from -100 to 100');
-  await page.fill('#gen-pics-weight', '0.6');
-  await page.click('#gen-pics-add');
-  await page.waitForFunction(() => !document.getElementById('gen-pics').open);
-  assert.equal(await page.textContent('#gen-loras li .gen-lora-name'), 'Detailer-KREA2');
-  assert.equal(await page.inputValue('#gen-loras li input[inputmode="decimal"]'), '0.6');
-  // Most used: the one picked comes first.
-  await page.click('#gen-lora-add');
-  await page.click('#gen-lora-pictures');
-  await page.waitForFunction(() => document.getElementById('gen-pics').open);
-  await page.selectOption('#gen-pics-sort', 'used');
-  assert.equal(await page.$eval('.gen-pic', (e) => e.dataset.name), 'Detailer-KREA2.safetensors');
-  await page.keyboard.press('Escape');
-  await page.waitForFunction(() => !document.getElementById('gen-pics').open);
-  assert.deepEqual(errors, []);
-});
-
 test('Style stays where it is while styles are ticked: the chips follow it on one line, and the rest show as +N', { skip }, async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-gen-chips-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -1142,29 +1086,7 @@ test('Ctrl+Z in a pop-up does not undo the prompt behind it, and a long style\'s
   assert.equal(await colours(), still, 'Save under the pointer');
   await page.keyboard.press('Escape');
 
-  // Pictures with a trigger word of 80 letters and thirty more: the detail does not scroll, and Add and Civitai are in sight.
-  await page.click('#gen-lora-add');
-  await page.click('#gen-lora-pictures');
-  await page.waitForFunction(() => document.getElementById('gen-pics').open);
-  await page.click('.gen-pic[data-name="Detailer-KREA2.safetensors"]');
-  await page.waitForFunction(() => document.querySelectorAll('#gen-pics-words button').length > 30);
-  const fit = await page.evaluate(() => {
-    const d = document.getElementById('gen-pics-detail').getBoundingClientRect();
-    const inside = (id) => { const r = document.getElementById(id).getBoundingClientRect(); return r.width > 0 && r.left >= d.left - 1 && r.right <= d.right + 1 && r.top >= d.top - 1 && r.bottom <= d.bottom + 1; };
-    const el = document.getElementById('gen-pics-detail');
-    return { wide: el.scrollWidth - el.clientWidth, high: el.scrollHeight - el.clientHeight, add: inside('gen-pics-add'), civitai: inside('gen-pics-civitai') };
-  });
-  assert.deepEqual(fit, { wide: 0, high: 0, add: true, civitai: true });
-  // Another family's card is dimmed by colour, never by opacity on its text (it was 3.50:1).
-  await page.check('#gen-pics-all');
-  await page.waitForSelector('.gen-pic.other');
-  const dim = await page.$eval('.gen-pic.other .gen-pic-name', (el) => {
-    let o = 1;
-    for (let e = el; e; e = e.parentElement) o *= Number(getComputedStyle(e).opacity);
-    return o;
-  });
-  assert.equal(dim, 1);
-  await page.keyboard.press('Escape');
+  // The gallery's detail with long trigger words: tests/gallery.e2e.test.js.
   assert.deepEqual(errors, []);
 });
 

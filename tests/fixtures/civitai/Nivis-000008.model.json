@@ -1,0 +1,208 @@
+{
+ "id": 1806912,
+ "name": "Nivis",
+ "coverImageId": null,
+ "sfwCoverImageId": null,
+ "description": "<p>\"Nivis\" is a richly stylized blend of <strong>realism</strong>, <strong>romanticism</strong>, and <strong>modern fine art. </strong>It uses <strong>smooth blending techniques</strong> in the rendering of skin and fabric. Backgrounds often include <strong>drips and splotches</strong>, mimicking watercolor washes or ink splatter, adding a <strong>contemporary fine art texture</strong>.</p><p></p>",
+ "allowNoCredit": false,
+ "allowCommercialUse": [
+  "RentCivit"
+ ],
+ "allowDerivatives": false,
+ "allowDifferentLicense": true,
+ "type": "LORA",
+ "minor": false,
+ "sfwOnly": false,
+ "poi": false,
+ "nsfw": false,
+ "nsfwLevel": 1,
+ "availability": "Public",
+ "userId": 5485742,
+ "hasActivePaidAccess": false,
+ "hasSfwFace": false,
+ "baseModels": [
+  "SDXL 1.0"
+ ],
+ "cosmetic": null,
+ "eventDecoration": null,
+ "supportsGeneration": true,
+ "stats": {
+  "downloadCount": 260,
+  "thumbsUpCount": 38,
+  "thumbsDownCount": 0,
+  "commentCount": 0,
+  "tippedAmountCount": 0
+ },
+ "creator": {
+  "username": "runaheadofme",
+  "image": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/f4834286-d501-4a43-b08a-c4eea17d40d2/width=96/runaheadofme.jpeg"
+ },
+ "tags": [
+  "style"
+ ],
+ "modelVersions": [
+  {
+   "id": 2044816,
+   "index": 0,
+   "name": "V1",
+   "baseModel": "SDXL 1.0",
+   "baseModelType": "Standard",
+   "createdAt": "2025-07-24T23:28:35.339Z",
+   "publishedAt": "2025-07-25T04:34:55.078Z",
+   "status": "Published",
+   "flags": 0,
+   "availability": "Public",
+   "nsfwLevel": 1,
+   "covered": true,
+   "coveredNext": true,
+   "stats": {
+    "downloadCount": 260,
+    "thumbsUpCount": 38,
+    "thumbsDownCount": 0
+   },
+   "files": [
+    {
+     "id": 1942277,
+     "sizeKB": 223112.23828125,
+     "name": "Nivis-000008.safetensors",
+     "overrideName": null,
+     "type": "Model",
+     "pickleScanResult": "Success",
+     "pickleScanMessage": "No Pickle imports",
+     "virusScanResult": "Success",
+     "virusScanMessage": null,
+     "scannedAt": "2025-07-25T03:36:08.397Z",
+     "metadata": {
+      "format": "SafeTensor"
+     },
+     "hashes": {
+      "AutoV1": "10D5ABE7",
+      "AutoV2": "6A1F977F46",
+      "SHA256": "6A1F977F46C57B75F8B30C503E3499BAA145E20ABAC8A7A0172DFD0BDBB9F8BD",
+      "CRC32": "116AF4DA",
+      "BLAKE3": "C7C02A7BAC7FB112B9BB8652B056744A9C49643ACD0CD5134F2F607C3B8DF9CA",
+      "AutoV3": "954908A0683A",
+      "SHA256_12": "6A1F977F46C5"
+     },
+     "downloadUrl": "https://civitai.com/api/download/models/2044816?fileId=1942277",
+     "primary": true
+    }
+   ],
+   "images": [
+    {
+     "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/615917bb-0dcd-4966-9d9a-b030930253ce/original=true/90324708.jpeg",
+     "nsfwLevel": 1,
+     "width": 864,
+     "height": 1152,
+     "hash": "UNIE,YR#?[NF%DNJInNH9IWYt6Ro59t7$*t6",
+     "type": "image",
+     "minor": false,
+     "poi": false,
+     "hasMeta": true,
+     "hasPositivePrompt": true,
+     "onSite": false,
+     "remixOfId": null
+    },
+    {
+     "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/39de3b29-91bb-4aa8-b976-6456c2af1324/original=true/90332742.jpeg",
+     "nsfwLevel": 1,
+     "width": 864,
+     "height": 1152,
+     "hash": "UNGR@TI]~no#RpRpoys;NMD+9dM}0OowM{R.",
+     "type": "image",
+     "minor": false,
+     "poi": false,
+     "hasMeta": true,
+     "hasPositivePrompt": true,
+     "onSite": false,
+     "remixOfId": null
+    },
+    {
+     "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/83890eba-d729-4afb-bc68-76f56b894bc2/original=true/90324707.jpeg",
+     "nsfwLevel": 1,
+     "width": 864,
+     "height": 1152,
+     "hash": "UBH_@r0gqF570fXW%T.8DO$d%2D+06xug5Ri",
+     "type": "image",
+     "minor": false,
+     "poi": false,
+     "hasMeta": true,
+     "hasPositivePrompt": true,
+     "onSite": false,
+     "remixOfId": null
+    },
+    {
+     "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/bd6256da-ad9e-46b2-be8f-7fb3ed177722/original=true/90332740.jpeg",
+     "nsfwLevel": 1,
+     "width": 864,
+     "height": 1152,
+     "hash": "UFFixIRV.O?a~UIc.6?ZRDIvN0IX9ME4V[IX",
+     "type": "image",
+     "minor": false,
+     "poi": false,
+     "hasMeta": true,
+     "hasPositivePrompt": true,
+     "onSite": false,
+     "remixOfId": null
+    },
+    {
+     "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/075eecd1-a986-4005-a3e7-e26115fc5be6/original=true/90328224.jpeg",
+     "nsfwLevel": 1,
+     "width": 864,
+     "height": 1152,
+     "hash": "USJ7Bm}r^PIp_1^PpItlK*xso~tRO?XlIpJB",
+     "type": "image",
+     "minor": false,
+     "poi": false,
+     "hasMeta": true,
+     "hasPositivePrompt": true,
+     "onSite": false,
+     "remixOfId": null
+    },
+    {
+     "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/47c27b64-f3a0-475d-8462-a88dd7bd317c/original=true/90335874.jpeg",
+     "nsfwLevel": 1,
+     "width": 864,
+     "height": 1152,
+     "hash": "U9F5yk034;pv:Qoy0hD*0P~T9dR514$gwIt4",
+     "type": "image",
+     "minor": false,
+     "poi": false,
+     "hasMeta": true,
+     "hasPositivePrompt": true,
+     "onSite": false,
+     "remixOfId": null
+    },
+    {
+     "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/f1a776b4-dd46-4a4b-bc8f-50305cac72dd/original=true/90335876.jpeg",
+     "nsfwLevel": 1,
+     "width": 864,
+     "height": 1152,
+     "hash": "U8G[$A0Y_10%01]z04iw00t0^+}=^iTy#QNe",
+     "type": "image",
+     "minor": false,
+     "poi": false,
+     "hasMeta": true,
+     "hasPositivePrompt": true,
+     "onSite": false,
+     "remixOfId": null
+    },
+    {
+     "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/56f26a2b-bd1d-40af-866a-d16f7a157c8a/original=true/90340985.jpeg",
+     "nsfwLevel": 1,
+     "width": 864,
+     "height": 1152,
+     "hash": "U8D,bv^N7Y02}I5F5Q9tQ[yAH[-mO,%cZ*w|",
+     "type": "image",
+     "minor": false,
+     "poi": false,
+     "hasMeta": true,
+     "hasPositivePrompt": true,
+     "onSite": false,
+     "remixOfId": null
+    }
+   ],
+   "downloadUrl": "https://civitai.com/api/download/models/2044816"
+  }
+ ]
+}

@@ -698,6 +698,7 @@
     <div class="gen-top">
       <div class="gen-workflow-row">
         <label class="wide" title="The ComfyUI workflow Bloom runs. Each model family has its own, made from ComfyUI's template for it">Workflow <select id="gen-workflow" title="The ComfyUI workflow Bloom runs. Each model family has its own, made from ComfyUI's template for it"></select></label>
+        <button id="gen-gallery" class="ic-only ic-images" aria-haspopup="dialog" title="Gallery: the checkpoints, LoRAs and workflows as cards with their pictures, to search, filter and choose by a click">Gallery</button>
         <button id="gen-png-info" class="ic-only ic-info" title="PNG Info: read the settings of a picture from Forge, ComfyUI or Bloom, and use them here. Dropping a picture in Create does the same">PNG Info</button>
         <button id="gen-workflow-load" class="ic-only ic-folder-open" title="Load workflow: make a workflow of your own from a ComfyUI workflow file (.json, or a .png from ComfyUI), and choose which of its fields Bloom shows">Load workflow</button>
       </div>
@@ -756,7 +757,7 @@
   <div id="gen-lora-list" class="gen-lora-list" role="listbox" aria-label="LoRAs"></div>
   <div class="gen-pop-foot">
     <label class="check" title="List every LoRA, not only those for the workflow's family. Those of another family come last, dimmed: they do little or nothing here. A LoRA whose family is not known is always listed"><input type="checkbox" id="gen-lora-all">Show all</label>
-    <button id="gen-lora-pictures" class="ic-text ic-image" title="The LoRAs as pictures, with their trigger words, base and Civitai page, to choose from">Pictures</button>
+    <button id="gen-lora-pictures" class="ic-text ic-image" title="The LoRAs as pictures in the gallery, with their trigger words, base and Civitai page: a click puts one in this row">Pictures</button>
     <span id="gen-lora-count" class="note"></span>
   </div>
 </div>
@@ -876,32 +877,37 @@
 </dialog>
 
 <dialog id="gen-pics" class="kajiba-dialog gen-pics" aria-labelledby="gen-pics-title">
-  <h2 id="gen-pics-title">Add LoRA</h2>
+  <h2 id="gen-pics-title">Gallery</h2>
+  <div class="kajiba-tabs gen-pics-tabs" role="tablist" aria-label="What the gallery shows">
+    <button id="gen-pics-tab-models" role="tab" data-tab="models" aria-controls="gen-pics-panel" title="The checkpoints and diffusion models Bloom's workflows take: a click chooses one in Model">Checkpoints</button>
+    <button id="gen-pics-tab-loras" role="tab" data-tab="loras" aria-controls="gen-pics-panel" title="The LoRAs the workflow takes: a click adds one as a row, a second click takes it out again">LoRAs</button>
+    <button id="gen-pics-tab-workflows" role="tab" data-tab="workflows" aria-controls="gen-pics-panel" title="Bloom's workflows: a click chooses one in Workflow">Workflows</button>
+  </div>
   <div class="gen-pics-top">
-    <label class="wide" title="Finds LoRAs by file name, Civitai name or trigger words">Search <input id="gen-pics-search" type="text" autocomplete="off" spellcheck="false" title="Finds LoRAs by file name, Civitai name or trigger words"></label>
-    <label class="wide" title="The order of the pictures: by name, the newest files first, or those picked most often in Bloom first">Sort <select id="gen-pics-sort" title="The order of the pictures: by name, the newest files first, or those picked most often in Bloom first"><option value="name">Name</option><option value="newest">Newest</option><option value="used">Most used</option></select></label>
-    <label class="check" title="Show every LoRA, not only those for the workflow's family; the others come last, dimmed"><input type="checkbox" id="gen-pics-all">Show all</label>
+    <label class="wide" title="Finds them by file name, Civitai name, trigger words or base model">Search <input id="gen-pics-search" type="text" autocomplete="off" spellcheck="false" title="Finds them by file name, Civitai name, trigger words or base model"></label>
+    <label class="wide" title="The model family shown: the workflow's at first. With All families, those not for the workflow's family come last, dimmed">Family <select id="gen-pics-family" title="The model family shown: the workflow's at first. With All families, those not for the workflow's family come last, dimmed"></select></label>
+    <label class="wide" title="The order of the cards: by name, the newest files first, or (LoRAs) those picked most often in Bloom first">Sort <select id="gen-pics-sort" title="The order of the cards: by name, the newest files first, or (LoRAs) those picked most often in Bloom first"><option value="name">Name</option><option value="newest">Newest</option><option value="used">Most used</option></select></label>
+    <button id="gen-pics-find" class="ic-text ic-magnifying-glass" title="Find on Civitai: look the files shown up on Civitai by their hash, and write what is found (base model, trigger words, notes, a preview) beside each, as LoRA Info and Checkpoint Info do in Forge">Find on Civitai</button>
     <span id="gen-pics-count" class="note"></span>
   </div>
-  <div class="gen-pics-body">
-    <div id="gen-pics-grid" class="gen-pics-grid" role="listbox" aria-label="LoRAs"></div>
+  <div id="gen-pics-panel" class="gen-pics-body" role="tabpanel">
+    <div id="gen-pics-grid" class="gen-pics-grid" role="listbox" aria-label="Checkpoints"></div>
     <div id="gen-pics-detail" class="gen-pics-detail">
       <img id="gen-pics-big" alt="">
       <p id="gen-pics-name" class="gen-pics-name"></p>
       <p id="gen-pics-file" class="note"></p>
       <p id="gen-pics-base" class="note"></p>
+      <p id="gen-pics-more" class="note"></p>
       <div id="gen-pics-words" class="gen-pics-words" title="Its trigger words: a click puts one in the prompt. Bloom adds them all when generating anyway"></div>
       <button id="gen-pics-words-add" class="ic-text ic-plus" title="Put all its trigger words at the end of the prompt (those it has not got)">Add the words to the prompt</button>
-      <label title="The LoRA's weight in the new row, -100 to 100">Weight <input id="gen-pics-weight" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="-100" max="100" step="0.1" value="1" title="The LoRA's weight in the new row, -100 to 100"></label>
       <div class="gen-pics-actions">
-        <button id="gen-pics-civitai" class="ic-text ic-export" title="Open the LoRA's page on Civitai in your browser">Civitai</button>
-        <button id="gen-pics-add" class="primary ic-text ic-plus" title="Put the LoRA in the row, with this weight">Add</button>
+        <button id="gen-pics-civitai" class="ic-text ic-export" title="Open its page on Civitai in your browser">Civitai</button>
       </div>
     </div>
   </div>
   <p id="gen-pics-status" class="kajiba-dialog-status" role="status"></p>
   <div class="kajiba-dialog-buttons">
-    <button id="gen-pics-close" title="Close without adding">Close</button>
+    <button id="gen-pics-close" title="Close the gallery">Close</button>
   </div>
 </dialog>
 
@@ -968,5 +974,7 @@
 <script src="src/tags.js"></script>
 <script src="src/enhance.js"></script>
 <script src="src/tag-complete.js"></script>
+<script src="src/gallery-form.js"></script>
+<script src="src/gallery.js"></script>
 </body>
 </html>

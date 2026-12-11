@@ -8,6 +8,7 @@
 const fs = require('fs');
 const path = require('path');
 const Smith = require('../editors/bloom/src/smith.js');
+const Http = require('./http.js');
 
 const PRESETS = 'presets';
 const TAGS = 'tags';
@@ -171,33 +172,8 @@ function create(options) {
     }
   }
 
-  // The answer's text, read no further than MAX_REPLY bytes: a broken or hostile endpoint must not fill the main process's memory
-  // (security review 2026-12-11). A response without a stream (the tests' stand-ins) is read whole.
-  const TOO_LARGE = 'The answer was larger than a prompt can be';
-  async function bodyOf(response) {
-    if (Number(response.headers && response.headers.get && response.headers.get('content-length')) > MAX_REPLY) {
-      if (response.body && response.body.cancel) response.body.cancel().catch(() => {});
-      throw new Error(TOO_LARGE);
-    }
-    if (!response.body || !response.body.getReader) {
-      const text = await response.text();
-      if (text.length > MAX_REPLY) throw new Error(TOO_LARGE);
-      return text;
-    }
-    const reader = response.body.getReader(), parts = [];
-    let size = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > MAX_REPLY) {
-        reader.cancel().catch(() => {});
-        throw new Error(TOO_LARGE);
-      }
-      parts.push(value);
-    }
-    return Buffer.concat(parts).toString('utf8');
-  }
+  // The answer's text, read no further than MAX_REPLY bytes (main/http.js).
+  const bodyOf = async (response) => (await Http.readLimited(response, MAX_REPLY, 'The answer was larger than a prompt can be')).toString('utf8');
 
   // The models the endpoint has, by id; [] when it has no list.
   async function models() {

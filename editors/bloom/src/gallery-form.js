@@ -1,0 +1,75 @@
+// Rules for Create's gallery (docs/bloom-generate.md, stage 8a: Forge's Checkpoints, Lora and Workflows tabs as one box with three
+// tabs, a search and a filter): what each tab shows, in what order, which families the filter offers, which workflow a model is used
+// with, and what Find on Civitai says when it is done. Pure; tests/gallery-form.test.js. src/gallery.js is the box.
+(function (root) {
+  'use strict';
+
+  const TABS = ['models', 'loras', 'workflows'];
+  const ALL = 'all';
+  const lower = (s) => String(s || '').toLowerCase();
+  const byName = (a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' });
+
+  // A card's name: a file's stem, a workflow's name.
+  const nameOf = (kind, e) => (kind === 'workflows' ? e.name : e.stem);
+
+  // Whether an entry belongs with a workflow family. A file's `families` (main/families.js fitting) is null when its family is not
+  // known: it is never hidden.
+  const fits = (kind, e, family) => (kind === 'workflows' ? e.family === family : !e.families || e.families.includes(family));
+
+  // What a tab shows: the entries found by `search` (a file's name, Civitai name, trigger words and base; a workflow's name and family)
+  // in the chosen family, or in all with ALL, where those not for the workflow's family (`own`) come last, dimmed (`other`). By name.
+  function shown(kind, entries, search, family, own) {
+    const q = lower(search).trim();
+    const text = kind === 'workflows' ? (e) => [e.name, e.label] : (e) => [e.stem, e.name, e.title, e.activation, e.base, e.label];
+    const found = (entries || []).filter((e) => !q || text(e).some((s) => lower(s).includes(q)));
+    const sorted = found.slice().sort((a, b) => byName(nameOf(kind, a), nameOf(kind, b)));
+    if (family !== ALL) return sorted.filter((e) => fits(kind, e, family)).map((entry) => ({ entry, other: false }));
+    const mine = (e) => !own || fits(kind, e, own);
+    return sorted.filter(mine).map((entry) => ({ entry, other: false })).concat(sorted.filter((e) => !mine(e)).map((entry) => ({ entry, other: true })));
+  }
+
+  // The order: by name (as shown gives it), the newest files first (`added`), or the most used first (used: { <name>: times });
+  // the dimmed ones stay last. A workflow has no file time: it stays by name.
+  function sorted(kind, list, by, used) {
+    const keys = { newest: (x) => -(x.entry.added || 0), used: (x) => -((used || {})[x.entry.name] || 0) };
+    const key = kind === 'workflows' ? null : keys[by];
+    if (!key) return list.slice();
+    const sort = (part) => part.slice().sort((a, b) => key(a) - key(b) || byName(nameOf(kind, a.entry), nameOf(kind, b.entry)));
+    return sort(list.filter((x) => !x.other)).concat(sort(list.filter((x) => x.other)));
+  }
+
+  // The Family filter's choices: every family a workflow is for, by its name, then All families.
+  function families(workflows) {
+    const seen = new Map();
+    for (const w of workflows || []) if (w.family && !seen.has(w.family)) seen.set(w.family, w.label || w.family);
+    return [...seen].sort((a, b) => byName(a[1], b[1])).map(([value, label]) => ({ value, label })).concat([{ value: ALL, label: 'All families' }]);
+  }
+
+  // The workflow a model card uses: the one chosen now when it takes the model, else one of the model's family that takes it, else
+  // the first that does; null when none does. entry.workflows: the names of those that take it (main/runner.js models).
+  function workflowFor(entry, current, workflows) {
+    const takers = (entry && entry.workflows) || [];
+    if (current && takers.includes(current.name)) return current.name;
+    const of = (name) => (workflows || []).find((w) => w.name === name);
+    return takers.find((n) => of(n) && of(n).family === entry.family && of(n).kind === 'generate')
+      || takers.find((n) => of(n) && of(n).kind === 'generate') || takers[0] || null;
+  }
+
+  // The files Find on Civitai would look up among those shown: never looked up, changed since, or not found a month ago.
+  const findable = (list) => list.filter((x) => x.entry.due).map((x) => x.entry);
+
+  // What Find on Civitai says when it is done: { found, notFound, failed, stopped } counted.
+  function summary(c) {
+    const parts = [];
+    if (c.found) parts.push(c.found + ' found on Civitai');
+    if (c.notFound) parts.push(c.notFound + ' not on Civitai');
+    if (c.failed) parts.push(c.failed + ' failed');
+    let text = parts.join(', ') || 'Nothing looked up';
+    if (c.stopped) text += '. Stopped: ' + c.stopped;
+    return text;
+  }
+
+  const api = { TABS, ALL, nameOf, fits, shown, sorted, families, workflowFor, findable, summary };
+  root.BloomGalleryForm = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

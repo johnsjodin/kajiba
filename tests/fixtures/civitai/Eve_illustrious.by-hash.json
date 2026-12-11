@@ -1,0 +1,361 @@
+{
+ "id": 2839978,
+ "modelId": 2526937,
+ "name": "v1",
+ "nsfwLevel": 60,
+ "createdAt": "2026-04-08T03:33:13.776Z",
+ "updatedAt": "2026-04-08T17:33:31.557Z",
+ "status": "Published",
+ "publishedAt": "2026-04-08T17:33:31.535Z",
+ "trainedWords": [
+  "Eve \\(stellar blade\\)",
+  "Eve \\(stellar blade\\), black hair, brown eyes, ponytail, hair ornament, blunt bangs,",
+  "3D, realistic, realistic rendering, unreal engine,",
+  "Planet_Diving_Suit_(7th), green necktie, necktie, choker, bodysuit, green bodysuit, sleeveless, bare shoulders, skin tight, white gloves, fingerless gloves, cape, translucent cape, heels, bodysuit heels,",
+  "Planet_Diving_Suit_(6th), red necktie, necktie, alt bodysuit, red bodysuit, transparent sleeves, red armguards, skin tight, red heels, bodysuit heels,",
+  "Ocean Maid, leotard, cleavage, ribbon choker, black ribbon, black choker, frills, wrist cuffs, blue bow, blue ribbon, cross-laced clothes, cross-laced slit, navel, frilled sandals, heel sandals",
+  "black pearl suit, black pearl leotard, leotard, lace lingerie, cleavage, sleeveless, bare shoulders, black bracelet, lace-trimmed legwear, thighhighs, black heels,",
+  "skin suit, tan bodysuit, skin-tight, shiny clothes, metal heels,",
+  "Racer's High Suit, Checkered Jacket, cleavage, navel, open slit, finger gloves, heels,",
+  "Midsummer Redhood Suit, Red Leotard, cleavage, Heart Necklace, Thighhighs, high heels,",
+  "Holiday Rabbit Suit, Grey Leotard, Cleavage, bunny tail,"
+ ],
+ "trainingStatus": "Approved",
+ "trainingDetails": {
+  "type": "Character",
+  "params": {
+   "lr": 0.0005,
+   "engine": "ai-toolkit",
+   "epochs": 10,
+   "ecosystem": "sdxl",
+   "keepTokens": 0,
+   "networkDim": 32,
+   "numRepeats": 5,
+   "resolution": 1024,
+   "lrScheduler": "cosine",
+   "minSnrGamma": 5,
+   "noiseOffset": 0.1,
+   "networkAlpha": 32,
+   "optimizerType": "adafactor",
+   "shuffleTokens": false,
+   "textEncoderLr": 5e-05,
+   "flipAugmentation": false,
+   "trainTextEncoder": true
+  },
+  "staging": false,
+  "baseModel": "illustrious",
+  "mediaType": "image",
+  "highPriority": true,
+  "baseModelType": "sdxl",
+  "samplePrompts": [
+   "1 girl, solo, black hair, ponytail, hair ornament, skin suit, tan bodysuit, skin-tight, shiny clothes, from_behind, showroom, showroom_background, blurry_background, 3D, realistic, realistic rendering, unreal engine,",
+   "1 girl, solo, black hair, brown eyes, ponytail, hair ornament, blunt bangs, ocean maid, leotard, ribbon choker, black ribbon, black choker, frills, blue bow, blue ribbon, cleavage, side_view, showroom, showroom_background, blurry_background, profile, profile_view, 3D, realistic, realistic rendering, unreal engine,",
+   "1 girl, solo, planet_diving_suit_(7th), bodysuit, green bodysuit, sleeveless, white gloves, fingerless gloves, cape, translucent cape, skin tight, from_behind, lower_body_shot, showroom, showroom_background, blurry_background, 3D, realistic, realistic rendering, unreal engine,"
+  ],
+  "negativePrompt": "bad quality, low quality, worst quality, jpeg artifacts, blurry, pixelated, out of focus, watermark, text, signature"
+ },
+ "baseModel": "Illustrious",
+ "baseModelType": "Standard",
+ "description": "",
+ "uploadType": "Trained",
+ "usageControl": "Download",
+ "licensingFee": null,
+ "paidAccess": null,
+ "air": "urn:air:sdxl:lora:civitai:2526937@2839978",
+ "stats": {
+  "downloadCount": 544,
+  "thumbsUpCount": 88
+ },
+ "model": {
+  "name": "Eve | Stellar Blade",
+  "type": "LORA",
+  "nsfw": true,
+  "poi": false
+ },
+ "files": [
+  {
+   "id": 2726399,
+   "sizeKB": 223111.98046875,
+   "name": "ZAPWC3AGKE9MBH1GBGBQ0YC6A0.safetensors",
+   "overrideName": null,
+   "type": "Model",
+   "pickleScanResult": "Success",
+   "pickleScanMessage": "No Pickle imports",
+   "virusScanResult": "Success",
+   "virusScanMessage": null,
+   "scannedAt": "2026-04-08T05:35:44.306Z",
+   "metadata": {
+    "format": "SafeTensor"
+   },
+   "hashes": {
+    "AutoV1": "7EAF89F9",
+    "AutoV2": "CD8AB4A7D0",
+    "SHA256": "CD8AB4A7D0F924087E0FD950A02B495FFBA8A87E1A7A8D9EDBD21E3B9E47BC23",
+    "CRC32": "16AADCA3",
+    "BLAKE3": "7263FA206F3D4ECA696926B95EB1459F0A6BE55637380CCF34BBDC624ED1ED4D",
+    "AutoV3": "FC9F72C3C9A8",
+    "SHA256_12": "CD8AB4A7D0F9"
+   },
+   "primary": true,
+   "downloadUrl": "https://civitai.com/api/download/models/2839978?fileId=2726399"
+  }
+ ],
+ "images": [
+  {
+   "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/18aa2291-b685-4ee7-8061-ca6b633b0dbd/original=true/126826233.jpeg",
+   "nsfwLevel": 1,
+   "width": 832,
+   "height": 1216,
+   "hash": "UCE.eGM_T}jZ0zIp~Wt79]?H={oz?bD%tmWB",
+   "type": "image",
+   "metadata": {
+    "hash": "UCE.eGM_T}jZ0zIp~Wt79]?H={oz?bD%tmWB",
+    "size": 172302,
+    "width": 832,
+    "height": 1216,
+    "nsfwLevelReason": "Knights Vote"
+   },
+   "minor": false,
+   "poi": false,
+   "meta": {
+    "seed": 1004445025,
+    "extra": {},
+    "steps": 8,
+    "width": 832,
+    "height": 1216,
+    "prompt": "masterpiece, best quality, \n((white background)),  looking at viewer, close up, upper body, 3D, realistic, realistic rendering, unreal engine,\n1 girl, solo, Eve \\(stellar blade\\), black hair, brown eyes, ponytail, hair ornament, blunt bangs, \nsweater,",
+    "sampler": "Euler",
+    "cfgScale": 1,
+    "clipSkip": 2,
+    "resources": [],
+    "Created Date": "2026-04-08T1530:33.0343236Z",
+    "negativePrompt": "(ugly, old, wrinkled, double chin, dry-skin, depressed), bad lighting, bad anatomy, ((bad eyes, blurry iris, bad iris))), cross-eyed, deformed limbs, bad teeth, weird lips, (watermark, signature, url, text), hands, hand on face, anime, source_anime,",
+    "civitaiResources": [
+     {
+      "type": "checkpoint",
+      "modelVersionId": 2514310
+     },
+     {
+      "type": "lora",
+      "weight": 1,
+      "modelVersionId": 391999
+     }
+    ]
+   },
+   "availability": "Public",
+   "hasMeta": true,
+   "hasPositivePrompt": true,
+   "onSite": true,
+   "remixOfId": null
+  },
+  {
+   "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/57429e8f-a71b-4d82-8802-ab161d907342/original=true/126826234.jpeg",
+   "nsfwLevel": 1,
+   "width": 832,
+   "height": 1216,
+   "hash": "UDFhx9_Np{~q4:t6xZof00M{$LM{xvxvtR%2",
+   "type": "image",
+   "metadata": {
+    "hash": "UDFhx9_Np{~q4:t6xZof00M{$LM{xvxvtR%2",
+    "size": 168415,
+    "width": 832,
+    "height": 1216,
+    "nsfwLevelReason": "Knights Vote"
+   },
+   "minor": false,
+   "poi": false,
+   "meta": {
+    "seed": 462566299,
+    "extra": {},
+    "steps": 8,
+    "width": 832,
+    "height": 1216,
+    "prompt": "masterpiece, best quality, 3D, realistic, realistic rendering, unreal engine,\n((white background)),  looking at viewer, close up, upper body, \n1 girl, solo, Eve \\(stellar blade\\), black hair, brown eyes, ponytail, hair ornament, blunt bangs,\nsweater,",
+    "sampler": "Euler",
+    "cfgScale": 1,
+    "clipSkip": 2,
+    "resources": [],
+    "Created Date": "2026-04-08T0535:05.5635867Z",
+    "negativePrompt": "(ugly, old, wrinkled, double chin, dry-skin, depressed), bad lighting, bad anatomy, ((bad eyes, blurry iris, bad iris))), cross-eyed, deformed limbs, bad teeth, weird lips, (watermark, signature, url, text), bad hands, deformed hands, deformed fingers, incorrect hands,",
+    "civitaiResources": [
+     {
+      "type": "checkpoint",
+      "modelVersionId": 2514310
+     },
+     {
+      "type": "lora",
+      "weight": 3,
+      "modelVersionId": 1122976
+     },
+     {
+      "type": "lora",
+      "weight": 1,
+      "modelVersionId": 391999
+     }
+    ]
+   },
+   "availability": "Public",
+   "hasMeta": true,
+   "hasPositivePrompt": true,
+   "onSite": true,
+   "remixOfId": null
+  },
+  {
+   "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/e8a69a43-2427-4d10-a4dd-e95294689307/original=true/126826165.jpeg",
+   "nsfwLevel": 1,
+   "width": 832,
+   "height": 1216,
+   "hash": "UBEB?O?c*0yD0#xZt8ae9[E2={nh~Wxvo~oz",
+   "type": "image",
+   "metadata": {
+    "hash": "UBEB?O?c*0yD0#xZt8ae9[E2={nh~Wxvo~oz",
+    "size": 184498,
+    "width": 832,
+    "height": 1216,
+    "nsfwLevelReason": "Knights Vote"
+   },
+   "minor": false,
+   "poi": false,
+   "meta": {
+    "seed": 93644636,
+    "extra": {},
+    "steps": 8,
+    "width": 832,
+    "height": 1216,
+    "prompt": "masterpiece, best quality, 3D, realistic, realistic rendering, unreal engine, source_anime\n((white background)),  looking at viewer, close up, upper body, \n1 girl, solo, Eve \\(stellar blade\\), black hair, brown eyes, ponytail, hair ornament, blunt bangs,\nsweater,",
+    "sampler": "Euler",
+    "cfgScale": 1,
+    "clipSkip": 2,
+    "resources": [],
+    "Created Date": "2026-04-08T0543:36.6146020Z",
+    "negativePrompt": "(ugly, old, wrinkled, double chin, dry-skin, depressed), bad lighting, bad anatomy, ((bad eyes, blurry iris, bad iris))), cross-eyed, deformed limbs, bad teeth, weird lips, (watermark, signature, url, text),  hand on face, hands",
+    "civitaiResources": [
+     {
+      "type": "checkpoint",
+      "modelVersionId": 2182820
+     },
+     {
+      "type": "lora",
+      "weight": 3,
+      "modelVersionId": 1122976
+     },
+     {
+      "type": "lora",
+      "weight": 1,
+      "modelVersionId": 391999
+     }
+    ]
+   },
+   "availability": "Public",
+   "hasMeta": true,
+   "hasPositivePrompt": true,
+   "onSite": true,
+   "remixOfId": null
+  },
+  {
+   "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/e2ef517e-681b-4a3c-8ed7-1e505234ea45/original=true/126826164.jpeg",
+   "nsfwLevel": 1,
+   "width": 832,
+   "height": 1216,
+   "hash": "UCE.CPXSys%15?o#-=tR5R^k~C%M-;t7%gWX",
+   "type": "image",
+   "metadata": {
+    "hash": "UCE.CPXSys%15?o#-=tR5R^k~C%M-;t7%gWX",
+    "size": 210399,
+    "width": 832,
+    "height": 1216,
+    "nsfwLevelReason": "Knights Vote"
+   },
+   "minor": false,
+   "poi": false,
+   "meta": {
+    "seed": 609388280,
+    "extra": {},
+    "steps": 8,
+    "width": 832,
+    "height": 1216,
+    "prompt": "masterpiece, best quality, 3D, realistic, realistic rendering, unreal engine, realistic proportions, photorealistic,\n((white background)),  looking at viewer, close up, upper body, \n1 girl, solo, Eve \\(stellar blade\\), black hair, brown eyes, ponytail, hair ornament, blunt bangs,\nsweater,",
+    "sampler": "Euler",
+    "cfgScale": 1,
+    "clipSkip": 2,
+    "resources": [],
+    "Created Date": "2026-04-08T0559:42.3429971Z",
+    "negativePrompt": "(ugly, old, wrinkled, double chin, dry-skin, depressed), bad lighting, bad anatomy, ((bad eyes, blurry iris, bad iris))), cross-eyed, deformed limbs, bad teeth, weird lips, (watermark, signature, url, text), hands, hand on face, anime, source_anime,",
+    "civitaiResources": [
+     {
+      "type": "checkpoint",
+      "modelVersionId": 2182820
+     },
+     {
+      "type": "lora",
+      "weight": 3,
+      "modelVersionId": 1122976
+     },
+     {
+      "type": "lora",
+      "weight": 1,
+      "modelVersionId": 391999
+     }
+    ]
+   },
+   "availability": "Public",
+   "hasMeta": true,
+   "hasPositivePrompt": true,
+   "onSite": true,
+   "remixOfId": null
+  },
+  {
+   "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/486c6773-02fd-4b04-8a53-923ab3a62ba5/original=true/126825985.jpeg",
+   "nsfwLevel": 1,
+   "width": 3328,
+   "height": 4864,
+   "hash": "UIK,]W_N%$-;0L%M?c%N01-V-UxuIU-;%2bI",
+   "type": "image",
+   "metadata": {
+    "hash": "UIK,]W_N%$-;0L%M?c%N01-V-UxuIU-;%2bI",
+    "size": 17435589,
+    "width": 3328,
+    "height": 4864,
+    "nsfwLevelReason": "Knights Vote"
+   },
+   "minor": false,
+   "poi": false,
+   "meta": {
+    "prompt": "masterpiece, best quality, 3D, realistic, realistic rendering, unreal engine,\n\n((white background)),  looking at viewer, close up, upper body, \n\n1 girl, solo, Eve \\(stellar blade\\), black hair, brown eyes, ponytail, hair ornament, blunt bangs,\n\nsweater",
+    "negativePrompt": "(ugly, old, wrinkled, double chin, dry-skin, depressed), bad lighting, bad anatomy, bad eyes, cross-eyed, deformed limbs, bad teeth, weird lips, (watermark, signature, url, text), hands, hand on face"
+   },
+   "availability": "Public",
+   "hasMeta": true,
+   "hasPositivePrompt": true,
+   "onSite": false,
+   "remixOfId": null
+  },
+  {
+   "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/1c8e7db4-2946-4208-ba79-9a29afb4ca16/original=true/126825808.jpeg",
+   "nsfwLevel": 1,
+   "width": 1248,
+   "height": 1824,
+   "hash": "UfHC1VjY_4bbxuWBW;t7RkRjfPt6ozofs:WU",
+   "type": "image",
+   "metadata": {
+    "hash": "UfHC1VjY_4bbxuWBW;t7RkRjfPt6ozofs:WU",
+    "size": 273372,
+    "width": 1248,
+    "height": 1824,
+    "nsfwLevelReason": "Knights Vote"
+   },
+   "minor": false,
+   "poi": false,
+   "meta": {
+    "prompt": "masterpiece, best_quality, ultra-detailed, high resolution, highres, absurdres, insanely detailed, amazing quality, source_anime, \n\n((white background)),  looking at viewer, cowboy shot,\n\n1 girl, solo, Eve \\(stellar blade\\), black hair, brown eyes, ponytail, hair ornament, blunt bangs, \n\nPlanet_Diving_Suit_(7th), green necktie, necktie, choker, bodysuit, green bodysuit, sleeveless, bare shoulders, skin tight,",
+    "negativePrompt": "(ugly, old, wrinkled, double chin, dry-skin, depressed), bad lighting, bad anatomy, ((bad eyes, blurry iris, bad iris))), cross-eyed, deformed limbs, bad teeth, weird lips, (watermark, signature, url, text), deformed fingers, extra fingers, conjoined fingers, ((missing fingers))"
+   },
+   "availability": "Public",
+   "hasMeta": true,
+   "hasPositivePrompt": true,
+   "onSite": false,
+   "remixOfId": null
+  }
+ ],
+ "downloadUrl": "https://civitai.com/api/download/models/2839978"
+}

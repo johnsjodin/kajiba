@@ -446,10 +446,53 @@ function create(options) {
     return Library.loraList((await comfyFolders()).loras, files, workflow.family);
   }
 
+  // The LoRA files ComfyUI lists (for any workflow).
+  const loraFiles = async () => Object.values(listsFor(await objectInfo(), { graph: {}, controls: {}, loras: { clip: null } })).flat();
+
   // A LoRA's preview picture, for a name ComfyUI lists and no other.
   async function loraPicture(name) {
-    const listed = Object.values(listsFor(await objectInfo(), { graph: {}, controls: {}, loras: { clip: null } })).flat();
-    return listed.includes(name) ? Library.loraPicture((await comfyFolders()).loras, name) : null;
+    return (await loraFiles()).includes(name) ? Library.loraPicture((await comfyFolders()).loras, name) : null;
+  }
+
+  // The model files some workflow takes, from ComfyUI's lists: { <name>: [the workflows that take it] }.
+  async function modelTakers() {
+    const info = await objectInfo(), takers = {};
+    for (const workflow of options.workflows ? options.workflows() : []) {
+      for (const name of listsFor(info, workflow).model || []) (takers[name] = takers[name] || []).push(workflow.name);
+    }
+    return takers;
+  }
+
+  // The gallery's models: every model file a workflow takes, with its info and the workflows that take it (main/library.js).
+  async function models() {
+    const takers = await modelTakers();
+    return Library.modelList((await comfyFolders()).models, Object.keys(takers)).map((e) => ({ ...e, workflows: takers[e.name] }));
+  }
+
+  // A model's preview picture, for a name some workflow takes and no other.
+  async function modelPicture(name) {
+    return Object.hasOwn(await modelTakers(), name) ? Library.loraPicture((await comfyFolders()).models, name) : null;
+  }
+
+  // Find on Civitai for one file ComfyUI lists (kind 'lora' or 'model'), one at a time (main/lookup.js): { status: 'found',
+  // 'not_found' or 'linked' }, or { status: 'failed', message, stop } where stop says that the next would fail too (Civitai asks to
+  // wait, or is off).
+  let looking = false;
+  async function lookup(kind, name) {
+    if (!options.lookup) throw new Error('Civitai lookups are not set up');
+    if (looking) throw new Error('A lookup is already running');
+    looking = true;
+    try {
+      const listed = kind === 'lora' ? await loraFiles() : kind === 'model' ? Object.keys(await modelTakers()) : [];
+      if (!listed.includes(name)) throw new Error('ComfyUI does not list ' + name);
+      const file = Library.fileOf((await comfyFolders())[kind === 'lora' ? 'loras' : 'models'], name);
+      if (!file) throw new Error(name + ' is not in ComfyUI\'s folders');
+      return { status: (await options.lookup.one(file, kind === 'lora' ? 'lora' : 'checkpoint')).status };
+    } catch (err) {
+      return { status: 'failed', message: String(err.message), stop: err.kind === 'rate' || err.kind === 'off' };
+    } finally {
+      looking = false;
+    }
   }
 
   // What ComfyUI offers for a workflow's lists, and missingNodes: the node types it needs that ComfyUI has not got, so that the page
@@ -479,7 +522,7 @@ function create(options) {
     return { ...got, modelFamilies, hires, background, detect, control, missingNodes: missingNodes(info, workflow) };
   }
 
-  return { run, cancel, cancelAll, keep, forget, close, loras, loraPicture, info: objectInfo, lists, saved };
+  return { run, cancel, cancelAll, keep, forget, close, loras, loraPicture, models, modelPicture, lookup, info: objectInfo, lists, saved };
 }
 
 module.exports = { create, listsFor, missingNodes, seedsFor, MAX_COUNT };

@@ -10,6 +10,8 @@ test('a LoRA\'s family is Civitai\'s base model first, then Forge\'s sd version;
   assert.equal(F.ofLora({ 'sd version': 'krea' }), 'krea2');
   assert.equal(F.ofLora({ 'sd version': 'xl' }), null);
   assert.equal(F.ofLora({ civitai_lookup: { base_model: 'Wan Video 14B t2v' } }), null);
+  assert.equal(F.ofLora({ lora_info: { base_model: 'Illustrious' } }), 'illustrious', 'LoRA Info\'s old record key');
+  assert.equal(F.ofLora({ civitai_lookup: { base_model: 'Pony' }, lora_info: { base_model: 'Illustrious' } }), 'pony', 'the new key first');
   assert.equal(F.ofLora(null), null);
 });
 
@@ -31,4 +33,11 @@ test('Forge\'s preset says its family; one Forge has that Bloom has not says non
   assert.equal(F.ofPreset('wan'), null);
   assert.equal(F.ofPreset('toString'), null);
   assert.equal(F.ofPreset(undefined), null);
+});
+
+test('the gallery\'s Family filter: the families a LoRA belongs with, none when its own is not known', () => {
+  assert.deepEqual(F.fitting('sdxl'), ['illustrious', 'pony', 'sdxl']);
+  assert.deepEqual(F.fitting('illustrious'), ['illustrious']);
+  assert.deepEqual(F.fitting('krea2'), ['krea2']);
+  assert.equal(F.fitting(null), null);
 });

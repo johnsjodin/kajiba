@@ -1,0 +1,197 @@
+{
+ "id": 2526937,
+ "name": "Eve | Stellar Blade",
+ "coverImageId": null,
+ "sfwCoverImageId": null,
+ "description": "<p>So what is this lora?</p><p>This lora is a test. The lora is not really fit for release, largely untested lora.<br /><br />If someone wants to DM me on a method with checkpoints and detailers to get her accurate please do/<br />I don't know how to use my own lora<br /><br /><span style=\"color:rgb(64, 192, 87)\"><strong>Base Prompt:</strong></span></p><p><span style=\"color:rgb(64, 192, 87)\"><strong>1 girl, solo, Eve \\(stellar blade\\), black hair, brown eyes, ponytail, hair ornament, blunt bangs,</strong></span></p><p><br /><span style=\"color:rgb(250, 82, 82)\"><strong>\"Accuracy\" Prompt:</strong></span></p><p><span style=\"color:rgb(250, 82, 82)\"><strong>3D, realistic, realistic rendering, unreal engine,</strong></span><br /><br /></p><p>It is \"possible\" to get it accurate. Probably. <br />Given the pictures I provided above. <br />I trained the lora with the <span style=\"color:rgb(250, 82, 82)\"><strong>\"Accuracy\" Prompt</strong></span></p><p><br /><br /><br /><span style=\"color:rgb(253, 126, 20)\"><strong>Bugs:</strong></span><br />I kind of tried to generate the 7th Planet Diving Suit<br />But even though I tried for accuracy. It didn't seem to get it 100%.<br /><br />The one thing I find is that on a face close up, (the only SFW ones I could manage without CivitAI telling me I can't produce mature themes), <br /><br />it sometimes generates her hands touching her face maybe. I found that a bit annoying since AI can't count fingers.</p>",
+ "allowNoCredit": true,
+ "allowCommercialUse": [
+  "RentCivit",
+  "Rent"
+ ],
+ "allowDerivatives": true,
+ "allowDifferentLicense": true,
+ "type": "LORA",
+ "minor": false,
+ "sfwOnly": false,
+ "poi": false,
+ "nsfw": true,
+ "nsfwLevel": 60,
+ "availability": "Public",
+ "userId": 9652490,
+ "hasActivePaidAccess": false,
+ "hasSfwFace": false,
+ "baseModels": [
+  "Illustrious"
+ ],
+ "cosmetic": null,
+ "eventDecoration": null,
+ "supportsGeneration": true,
+ "stats": {
+  "downloadCount": 544,
+  "thumbsUpCount": 88,
+  "thumbsDownCount": 0,
+  "commentCount": 5,
+  "tippedAmountCount": 0
+ },
+ "creator": {
+  "username": "makes311351",
+  "image": null
+ },
+ "tags": [
+  "woman",
+  "character",
+  "video game"
+ ],
+ "modelVersions": [
+  {
+   "id": 2839978,
+   "index": 0,
+   "name": "v1",
+   "baseModel": "Illustrious",
+   "baseModelType": "Standard",
+   "createdAt": "2026-04-08T03:33:13.776Z",
+   "publishedAt": "2026-04-08T17:33:31.535Z",
+   "status": "Published",
+   "flags": 0,
+   "availability": "Public",
+   "nsfwLevel": 60,
+   "description": "",
+   "trainedWords": [
+    "Eve \\(stellar blade\\)",
+    "Eve \\(stellar blade\\), black hair, brown eyes, ponytail, hair ornament, blunt bangs,",
+    "3D, realistic, realistic rendering, unreal engine,",
+    "Planet_Diving_Suit_(7th), green necktie, necktie, choker, bodysuit, green bodysuit, sleeveless, bare shoulders, skin tight, white gloves, fingerless gloves, cape, translucent cape, heels, bodysuit heels,",
+    "Planet_Diving_Suit_(6th), red necktie, necktie, alt bodysuit, red bodysuit, transparent sleeves, red armguards, skin tight, red heels, bodysuit heels,",
+    "Ocean Maid, leotard, cleavage, ribbon choker, black ribbon, black choker, frills, wrist cuffs, blue bow, blue ribbon, cross-laced clothes, cross-laced slit, navel, frilled sandals, heel sandals",
+    "black pearl suit, black pearl leotard, leotard, lace lingerie, cleavage, sleeveless, bare shoulders, black bracelet, lace-trimmed legwear, thighhighs, black heels,",
+    "skin suit, tan bodysuit, skin-tight, shiny clothes, metal heels,",
+    "Racer's High Suit, Checkered Jacket, cleavage, navel, open slit, finger gloves, heels,",
+    "Midsummer Redhood Suit, Red Leotard, cleavage, Heart Necklace, Thighhighs, high heels,",
+    "Holiday Rabbit Suit, Grey Leotard, Cleavage, bunny tail,"
+   ],
+   "covered": true,
+   "coveredNext": true,
+   "stats": {
+    "downloadCount": 544,
+    "thumbsUpCount": 88,
+    "thumbsDownCount": 0
+   },
+   "files": [
+    {
+     "id": 2726399,
+     "sizeKB": 223111.98046875,
+     "name": "ZAPWC3AGKE9MBH1GBGBQ0YC6A0.safetensors",
+     "overrideName": null,
+     "type": "Model",
+     "pickleScanResult": "Success",
+     "pickleScanMessage": "No Pickle imports",
+     "virusScanResult": "Success",
+     "virusScanMessage": null,
+     "scannedAt": "2026-04-08T05:35:44.306Z",
+     "metadata": {
+      "format": "SafeTensor"
+     },
+     "hashes": {
+      "AutoV1": "7EAF89F9",
+      "AutoV2": "CD8AB4A7D0",
+      "SHA256": "CD8AB4A7D0F924087E0FD950A02B495FFBA8A87E1A7A8D9EDBD21E3B9E47BC23",
+      "CRC32": "16AADCA3",
+      "BLAKE3": "7263FA206F3D4ECA696926B95EB1459F0A6BE55637380CCF34BBDC624ED1ED4D",
+      "AutoV3": "FC9F72C3C9A8",
+      "SHA256_12": "CD8AB4A7D0F9"
+     },
+     "downloadUrl": "https://civitai.com/api/download/models/2839978?fileId=2726399",
+     "primary": true
+    }
+   ],
+   "images": [
+    {
+     "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/18aa2291-b685-4ee7-8061-ca6b633b0dbd/original=true/126826233.jpeg",
+     "nsfwLevel": 1,
+     "width": 832,
+     "height": 1216,
+     "hash": "UCE.eGM_T}jZ0zIp~Wt79]?H={oz?bD%tmWB",
+     "type": "image",
+     "minor": false,
+     "poi": false,
+     "hasMeta": true,
+     "hasPositivePrompt": true,
+     "onSite": true,
+     "remixOfId": null
+    },
+    {
+     "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/57429e8f-a71b-4d82-8802-ab161d907342/original=true/126826234.jpeg",
+     "nsfwLevel": 1,
+     "width": 832,
+     "height": 1216,
+     "hash": "UDFhx9_Np{~q4:t6xZof00M{$LM{xvxvtR%2",
+     "type": "image",
+     "minor": false,
+     "poi": false,
+     "hasMeta": true,
+     "hasPositivePrompt": true,
+     "onSite": true,
+     "remixOfId": null
+    },
+    {
+     "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/e8a69a43-2427-4d10-a4dd-e95294689307/original=true/126826165.jpeg",
+     "nsfwLevel": 1,
+     "width": 832,
+     "height": 1216,
+     "hash": "UBEB?O?c*0yD0#xZt8ae9[E2={nh~Wxvo~oz",
+     "type": "image",
+     "minor": false,
+     "poi": false,
+     "hasMeta": true,
+     "hasPositivePrompt": true,
+     "onSite": true,
+     "remixOfId": null
+    },
+    {
+     "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/e2ef517e-681b-4a3c-8ed7-1e505234ea45/original=true/126826164.jpeg",
+     "nsfwLevel": 1,
+     "width": 832,
+     "height": 1216,
+     "hash": "UCE.CPXSys%15?o#-=tR5R^k~C%M-;t7%gWX",
+     "type": "image",
+     "minor": false,
+     "poi": false,
+     "hasMeta": true,
+     "hasPositivePrompt": true,
+     "onSite": true,
+     "remixOfId": null
+    },
+    {
+     "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/486c6773-02fd-4b04-8a53-923ab3a62ba5/original=true/126825985.jpeg",
+     "nsfwLevel": 1,
+     "width": 3328,
+     "height": 4864,
+     "hash": "UIK,]W_N%$-;0L%M?c%N01-V-UxuIU-;%2bI",
+     "type": "image",
+     "minor": false,
+     "poi": false,
+     "hasMeta": true,
+     "hasPositivePrompt": true,
+     "onSite": false,
+     "remixOfId": null
+    },
+    {
+     "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/1c8e7db4-2946-4208-ba79-9a29afb4ca16/original=true/126825808.jpeg",
+     "nsfwLevel": 1,
+     "width": 1248,
+     "height": 1824,
+     "hash": "UfHC1VjY_4bbxuWBW;t7RkRjfPt6ozofs:WU",
+     "type": "image",
+     "minor": false,
+     "poi": false,
+     "hasMeta": true,
+     "hasPositivePrompt": true,
+     "onSite": false,
+     "remixOfId": null
+    }
+   ],
+   "downloadUrl": "https://civitai.com/api/download/models/2839978"
+  }
+ ]
+}

@@ -765,113 +765,63 @@
     if (!why) loraMenu.close();
   }
 
-  // --- Pictures: Add LoRA as a grid of pictures, with the chosen one's words, base and Civitai page (docs: varv 5) ----------------
+  // --- The gallery (src/gallery.js): its Pictures in the LoRA list opens it for the row; what it does to Create is below ------------
 
   const picsBox = $('gen-pics');
-  const pictures = new Map(); // a LoRA's preview as a data URL (null: it has none), asked for once a card is seen
-  let picsFor = null, picked = null;
   $('gen-lora-pictures').addEventListener('click', () => {
-    picsFor = loraMenuFor;
-    $('gen-pics-search').value = $('gen-lora-search').value;
-    $('gen-pics-all').checked = $('gen-lora-all').checked;
-    $('gen-pics-sort').value = stored.picsSort || 'name';
+    const li = loraMenuFor;
     loraMenu.close();
-    picked = null;
-    $('gen-pics-status').textContent = '';
-    renderPics();
-    picsBox.showModal();
-    $('gen-pics-search').focus();
+    if (window.BloomGallery) window.BloomGallery.open('loras', { row: li, search: $('gen-lora-search').value, all: $('gen-lora-all').checked });
   });
-  const seen = new IntersectionObserver((items) => {
-    for (const item of items) {
-      if (!item.isIntersecting) continue;
-      seen.unobserve(item.target);
-      picture(item.target.dataset.name).then((url) => { if (url) item.target.querySelector('img').src = url; });
-    }
-  }, { root: $('gen-pics-grid') });
-  function picture(name) {
-    if (!pictures.has(name)) pictures.set(name, comfy.loraPicture(name).catch(() => null));
-    return pictures.get(name);
-  }
 
-  function renderPics() {
-    const all = $('gen-pics-all').checked;
-    const shown = Form.loraSorted(Form.loraShown(loraEntries, $('gen-pics-search').value, all), $('gen-pics-sort').value, stored.used);
-    $('gen-pics-count').textContent = shown.length + ' of ' + loraEntries.length;
-    const grid = $('gen-pics-grid');
-    grid.textContent = '';
-    for (const { entry, other } of shown) {
-      const card = document.createElement('button');
-      card.className = 'gen-pic' + (other ? ' other' : '');
-      card.dataset.name = entry.name;
-      card.setAttribute('role', 'option');
-      card.setAttribute('aria-selected', String(!!picked && picked.name === entry.name));
-      card.title = entry.stem + (entry.title ? ' (' + entry.title + ')' : '') + (other ? '. Another family: it does little or nothing here' : '');
-      const img = document.createElement('img');
-      img.alt = '';
-      const name = document.createElement('span');
-      name.className = 'gen-pic-name';
-      name.textContent = entry.stem;
-      const base = document.createElement('span');
-      base.className = 'gen-pic-base';
-      base.textContent = entry.base || entry.label || 'Base not known';
-      card.append(img, name, base);
-      card.addEventListener('click', () => showPic(entry));
-      card.addEventListener('dblclick', () => { showPic(entry); addPic(); });
-      grid.append(card);
-      seen.observe(card);
-    }
-    if (!picked && shown.length) showPic(shown[0].entry);
-    else renderPic();
-  }
-  $('gen-pics-search').addEventListener('input', renderPics);
-  $('gen-pics-all').addEventListener('change', renderPics);
-  $('gen-pics-sort').addEventListener('change', () => { stored.picsSort = $('gen-pics-sort').value; keep(); renderPics(); });
-
-  function showPic(entry) {
-    picked = entry;
-    for (const card of $('gen-pics-grid').children) card.setAttribute('aria-selected', String(card.dataset.name === entry.name));
-    $('gen-pics-weight').value = String(entry.weight);
-    $('gen-pics-big').removeAttribute('src');
-    picture(entry.name).then((url) => { if (url && picked === entry) $('gen-pics-big').src = url; });
-    renderPic();
-  }
-  function renderPic() {
-    const e = picked;
-    $('gen-pics-detail').hidden = !e;
-    if (!e) return;
-    $('gen-pics-name').textContent = e.title || e.stem;
-    $('gen-pics-file').textContent = e.name;
-    $('gen-pics-base').textContent = (e.base || 'Base not known') + (e.label && e.label !== e.base ? ', ' + e.label : '');
-    const words = $('gen-pics-words');
-    words.textContent = '';
-    for (const word of e.activation.split(',').map((w) => w.trim()).filter(Boolean)) {
-      const b = document.createElement('button');
-      b.textContent = word;
-      b.title = 'Put "' + word + '" at the end of the prompt';
-      b.addEventListener('click', () => addWords(word));
-      words.append(b);
-    }
-    $('gen-pics-words-add').disabled = !e.activation.trim();
-    $('gen-pics-civitai').disabled = !e.civitai;
-    $('gen-pics-civitai').title = e.civitai ? 'Open ' + e.civitai + ' in your browser' : 'LoRA Info found no page on Civitai for it';
-  }
   function addWords(words) {
     $('gen-prompt').value = Prompt.withWords($('gen-prompt').value, words);
     remember();
   }
-  $('gen-pics-words-add').addEventListener('click', () => picked && addWords(picked.activation));
-  $('gen-pics-civitai').addEventListener('click', () => { if (picked && picked.civitai) window.open(picked.civitai); });
 
-  function addPic() {
-    if (!picked || !picsFor) return;
-    const n = Form.number('weight', $('gen-pics-weight').value);
-    const why = n.error || chooseLora(picsFor, picked, n.value);
-    $('gen-pics-status').textContent = why;
-    if (!why) picsBox.close();
+  // A LoRA from the gallery: in `li` (the row it was opened for), or in a new row at the end, with its preferred weight. Returns why
+  // not, or '' (a new row that could not take it goes again).
+  function takeLora(li, entry) {
+    const row = li && li.isConnected ? li : addLora();
+    const why = chooseLora(row, entry, entry.weight);
+    if (why && row !== li) row.remove();
+    return why;
   }
-  $('gen-pics-add').addEventListener('click', addPic);
-  $('gen-pics-close').addEventListener('click', () => picsBox.close());
+  // The rows with this LoRA taken out.
+  function dropLora(name) {
+    for (const li of [...$('gen-loras').children]) if (li.querySelector('.gen-lora-name').dataset.name === name) li.remove();
+    remember();
+  }
+
+  // A workflow chosen as in the Workflow box (the prompt, the negative and the styles go with it), once ComfyUI's lists for it are in.
+  async function chooseWorkflow(name) {
+    if (!workflows.some((w) => w.name === name)) return 'There is no workflow called ' + name;
+    if (!current || current.name !== name) {
+      $('gen-workflow').value = name;
+      $('gen-workflow').dispatchEvent(new Event('change'));
+    }
+    await loadLists();
+    return '';
+  }
+  // A model chosen in Model, in the workflow called `name` (chosen first when it is another). Returns why not, or ''.
+  async function chooseModel(name, model) {
+    const why = await chooseWorkflow(name);
+    if (why) return why;
+    const select = $('gen-file-model');
+    if (!select || !lists || !(lists.model || []).includes(model)) return 'ComfyUI does not list ' + Form.stem(model) + ' for ' + name;
+    // Filled again with it chosen: a model of another family has a group of its own only when it is the chosen one.
+    fillSelect(select, lists.model, model, true, Form.modelGroups(lists.model, lists.modelFamilies, current.family, model));
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    return '';
+  }
+  // The LoRAs asked for again (Find on Civitai wrote their info), and the rows' names drawn with it.
+  async function reloadLoras() {
+    if (!current || !current.loras || !ready()) return;
+    const name = current.name, got = await comfy.loras(name).catch(() => null);
+    if (!got || !current || current.name !== name) return;
+    loraEntries = got;
+    for (const li of $('gen-loras').children) renderLoraName(li.querySelector('.gen-lora-name'));
+  }
 
   // Take from prompt (as LoRA Picker): the prompt's tags into rows, and what stayed said below.
   $('gen-lora-take').addEventListener('click', () => {
@@ -1603,8 +1553,15 @@
     lists: () => lists,
     say,
     showTab,
-    // The LoRAs ComfyUI has for the workflow, with their info (Enhance's trigger words, Tag Autocomplete's <lora:).
+    // The LoRAs ComfyUI has for the workflow, with their info (Enhance's trigger words, Tag Autocomplete's <lora:, the gallery).
     loras: () => loraEntries,
+    // For the gallery (src/gallery.js): the rows, the model chosen, how often each LoRA was picked, and what its cards do.
+    inRows: (name) => loraRows().some((r) => r.name === name),
+    rowNames: () => new Set(loraRows().map((r) => r.name)), // once per drawing, not once per card
+
+    model: () => ($('gen-file-model') ? $('gen-file-model').value : ''),
+    used: () => stored.used || {},
+    takeLora, dropLora, chooseWorkflow, chooseModel, reloadLoras, addWords,
     workflow: () => current,
     workflows: () => workflows,
     // What ComfyUI offers for every workflow, { <name>: lists or null }, after Create's own asking: with fresh, ComfyUI is asked once
