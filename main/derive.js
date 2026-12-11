@@ -348,16 +348,19 @@ function spot(image) {
 // (Bloom's help says to give it image 1's size). The way is read from the text node on the sampler's positive, so references go in
 // before ControlNet and Hires fix (main/runner.js does), which put nodes of their own there.
 const MAX_REFERENCES = 4;
-const classOf = (graph, link) => isLink(link) && graph[link[0]] && graph[link[0]].class_type;
 // How a workflow takes references: 'latent' (klein), 'qwen21', 'moss', or null.
 function referenceWay(workflow) {
   if (!workflow || why(workflow)) return null;
   if (workflow.family === 'klein') return 'latent';
+  // Nodes are looked up as the graph's own keys only: a file's link to "constructor" must not reach Object (security review 5e),
+  // since every workflow is described at once and one that throws would empty Bloom's list.
+  const node = (link) => (isLink(link) && Object.prototype.hasOwnProperty.call(workflow.graph, link[0]) ? workflow.graph[link[0]] : null);
   const s = workflow.graph[find(workflow).sampler], how = SAMPLERS[s.class_type];
-  const holder = how.guider ? workflow.graph[(s.inputs[how.guider] || [])[0]] : s;
-  const positive = holder && classOf(workflow.graph, holder.inputs.positive);
-  if (positive === 'TextEncodeQwenImage21') return 'qwen21';
-  if (positive === 'TextEncodeMOSSImageEdit') return 'moss';
+  const holder = how.guider ? node(s.inputs[how.guider]) : s;
+  const positive = holder && holder.inputs && node(holder.inputs.positive);
+  const kind = positive && positive.class_type;
+  if (kind === 'TextEncodeQwenImage21') return 'qwen21';
+  if (kind === 'TextEncodeMOSSImageEdit') return 'moss';
   return null;
 }
 const takesReferences = (workflow) => (referenceWay(workflow) ? MAX_REFERENCES : 0);

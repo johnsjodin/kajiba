@@ -283,6 +283,22 @@ test('references for Qwen-Image 2.1: the pictures and the VAE go into its text n
   assert.equal(Derive.needsReferences(qwen), false);
 });
 
+test('a workflow file whose links name built-in names ("constructor") takes no references and throws nothing (security review 5e)', () => {
+  // klein's graph has a guider (SamplerCustomAdvanced); as another family it is read by the text node on its positive.
+  const guided = { ...all.find((w) => w.family === 'klein'), family: 'krea2' };
+  const s = Derive.find(guided).sampler;
+  assert.ok(guided.graph[s].inputs.guider, 'a sampler with a guider');
+  for (const link of [['constructor', 0], ['__proto__', 0], ['toString', 0]]) {
+    for (const where of ['guider', 'positive']) {
+      const bad = JSON.parse(JSON.stringify(guided));
+      if (where === 'guider') bad.graph[s].inputs.guider = link;
+      else bad.graph[bad.graph[s].inputs.guider[0]].inputs.positive = link;
+      assert.equal(Derive.takesReferences(bad), 0, where + ' ' + link[0]);
+      assert.doesNotThrow(() => Workflow.describe(bad), where + ' ' + link[0]);
+    }
+  }
+});
+
 test('references for MOSS edit: each picture scaled to 1 MP in steps of 16, into both of its text nodes from image_0 (etapp 5e)', () => {
   const edit = byName('MOSS Image: edit'), t2i = byName('MOSS Image: text to image');
   assert.equal(Derive.takesReferences(edit), Derive.MAX_REFERENCES);
