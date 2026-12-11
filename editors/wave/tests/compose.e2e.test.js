@@ -1288,10 +1288,10 @@ test('Compose in the real app', async (t) => {
 
   // A bar is 1.5 s, at about a hand's pace. At 400 beats a minute (0.6 s), a runner that stopped for half a second had passed
   // what the test waited for: the count-in, or a note that was to be recorded over (four tests on GitHub, 2026-12-10 and 11).
-  const fast = () => page.evaluate((tempo) => {
+  const fast = (tempo = TEMPO) => page.evaluate((t) => {
     const { WaveApp: App, WaveSong } = window;
-    App.changeSong('x', (s) => WaveSong.changePattern({ ...s, tempo }, 2, () => ({ bars: 2 })));
-  }, TEMPO);
+    App.changeSong('x', (s) => WaveSong.changePattern({ ...s, tempo: t }, 2, () => ({ bars: 2 })));
+  }, tempo);
   const TICKS_A_MS = (TEMPO * PPQ) / 60000;
   const play = async (code, ms) => {
     await page.keyboard.down(code);
@@ -1368,7 +1368,9 @@ test('Compose in the real app', async (t) => {
 
   await t.test('going somewhere else while recording with Replace removes nothing in between', async () => {
     await fresh();
-    await fast();
+    // 40 beats a minute: from 3840, where the recording starts, to the note at 6720 is 4.5 s. At 160 it was 1.1 s, and a GitHub
+    // runner that stopped that long between Ctrl+R and Home recorded over the note, as Replace should (2026-12-11, PR 20).
+    await fast(40);
     await tick('count-in', false);
     for (const row of [4, 12, 28]) await click(72, row * STEP + 50);
     await page.selectOption('#record-how', 'replace');
