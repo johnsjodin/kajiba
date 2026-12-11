@@ -86,9 +86,10 @@ function detailSettings(passes) {
 }
 
 // ControlNet as Forge's ControlNet writes its unit (sd_forge_controlnet's infotext): one quoted value of its own keys. Canny's
-// thresholds are ComfyUI's 0 to 1 and Forge's 0 to 255.
+// thresholds are ComfyUI's 0 to 1 and Forge's 0 to 255. Depth is Depth Anything 3, which Forge has no module for: its own name.
+const CONTROL_MODULE_NAMES = { canny: 'canny', depth: 'depth_anything_3' };
 function controlSettings(c) {
-  const parts = [['Module', c.module === 'canny' ? 'canny' : 'None'], ['Model', stem(c.model)], ['Weight', c.strength]];
+  const parts = [['Module', CONTROL_MODULE_NAMES[c.module] || 'None'], ['Model', stem(c.model)], ['Weight', c.strength]];
   if (c.module === 'canny') parts.push(['Threshold A', Math.round(c.low * 255)], ['Threshold B', Math.round(c.high * 255)]);
   parts.push(['Guidance Start', c.start], ['Guidance End', c.end]);
   if (c.type && c.type !== 'auto') parts.push(['Union type', c.type]);

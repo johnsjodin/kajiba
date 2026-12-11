@@ -538,7 +538,7 @@ test('ControlNet: its picture goes up and onto the sampler, its settings into th
   const { events, runner, until, asked } = await setUp(t, { workflow: (name) => { if (name === SDXL.name) return SDXL; if (name === KREA.name) return KREA; throw new Error('No workflow called ' + name); } });
   const lists = await runner.lists(SDXL.name);
   assert.deepEqual(lists.control.models, ['xinsir-controlnet-union-sdxl-1.0-promax.safetensors']);
-  assert.deepEqual(lists.control.modules, ['none', 'canny']);
+  assert.deepEqual(lists.control.modules, ['none', 'canny', 'depth']);
   assert.equal(lists.control.types[0], 'auto');
   assert.equal(Workflow.describe(SDXL).control, true);
   assert.equal(Workflow.describe(KREA).control, false);
@@ -559,7 +559,7 @@ test('ControlNet: its picture goes up and onto the sampler, its settings into th
   bad({}, /takes no ControlNet/, { workflow: KREA.name });
   bad({}, /with Create only/, { kind: 'refine', images: { image: pngUrl(32, 32) } });
   bad({ model: '' }, /needs a model/);
-  bad({ module: 'depth' }, /none or canny, not depth/);
+  bad({ module: 'lineart' }, /none, canny or depth, not lineart/);
   bad({ strength: 3 }, /Weight must be a number from 0 to 2/);
   bad({ start: 0.6, end: 0.6 }, /Start must be before its End/);
   bad({ low: 0.9, high: 0.5 }, /low threshold must be under its high/);

@@ -5,7 +5,7 @@
 
   // Forge's ControlNet defaults: Weight 1, the whole run, Canny's thresholds 100 and 200 of 255 (ComfyUI's 0.4 and 0.8).
   const DEFAULTS = { on: false, model: '', module: 'canny', type: 'auto', weight: '1', start: '0', end: '1', low: '0.4', high: '0.8' };
-  const MODULES = { none: 'None', canny: 'Canny' };
+  const MODULES = { none: 'None', canny: 'Canny', depth: 'Depth' };
   const BOXES = {
     weight: ['Weight', 0, 2], start: ['Start', 0, 1], end: ['End', 0, 1], low: ['Low', 0.01, 0.99], high: ['High', 0.01, 0.99],
   };

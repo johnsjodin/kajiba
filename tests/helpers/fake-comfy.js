@@ -49,6 +49,12 @@ const INFO = {
   SetUnionControlNetType: { input: { required: { type: combo(['auto', 'openpose', 'depth', 'hed/pidi/scribble/ted', 'canny/lineart/anime_lineart/mlsd', 'normal', 'segment', 'tile', 'repaint']) } } },
   ControlNetApplyAdvanced: { input: { required: {} } },
   Canny: { input: { required: {} } },
+  // Depth (etapp 5e): Depth Anything 3's nodes and its model in geometry_estimation.
+  LoadDA3Model: { input: { required: { model_name: combo(['depth_anything_3_mono_large.safetensors']), weight_dtype: combo(['default', 'fp16', 'bf16', 'fp32']) } } },
+  DA3Inference: { input: { required: {} } }, DA3Render: { input: { required: {} } },
+  // Qwen-Image 2.1 and MOSS edit (etapp 5e): the text nodes that take the references themselves, and MOSS edit's own nodes.
+  TextEncodeQwenImage21: { input: { required: {} } }, TextEncodeMOSSImageEdit: { input: { required: { edit_format: combo(['ai-toolkit', 'ai-toolkit (kv_cache off)', 'Moss-Image-Edit']) } } },
+  SkipLayerGuidanceDiTSimple: { input: { required: {} } },
   // What Hires fix adds (main/derive.js hires): the latent upscale's methods, and the upscale models in their folder.
   PrimitiveInt: { input: { required: {} } }, ImageUpscaleWithModel: { input: { required: {} } },
   LatentUpscale: { input: { required: { upscale_method: combo(['nearest-exact', 'bilinear', 'area', 'bicubic', 'bislerp']), crop: combo(['disabled', 'center']) } } },

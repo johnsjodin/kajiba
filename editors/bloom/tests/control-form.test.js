@@ -12,7 +12,10 @@ test('the form is a job\'s control: numbers, Canny\'s thresholds only with Canny
   });
   const none = C.request({ ...FORM, module: 'none', type: 'depth', low: 'x' }, 'data:p').control;
   assert.deepEqual([none.module, none.type, 'low' in none], ['none', 'depth', false]);
-  assert.equal(C.request({ ...FORM, module: 'depth' }, 'data:p').control.module, 'none', 'a preprocessor Bloom has not got is none');
+  assert.equal(C.request({ ...FORM, module: 'lineart' }, 'data:p').control.module, 'none', 'a preprocessor Bloom has not got is none');
+  assert.deepEqual(C.request({ ...FORM, module: 'depth' }, 'data:p').control.module, 'depth');
+  assert.equal(C.request({ ...FORM, module: 'depth' }, 'data:p').control.low, undefined, 'no thresholds with Depth');
+  assert.equal(C.what(true, { ...FORM, module: 'depth' }, 'p'), 'Depth 0.8');
 });
 
 test('what is wrong is said, with the box to mark', () => {

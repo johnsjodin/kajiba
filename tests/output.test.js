@@ -57,6 +57,8 @@ test('ControlNet is one unit in Forge\'s ControlNet keys, Canny\'s thresholds on
   assert.match(settings, /ControlNet 0: "Module: canny, Model: union-promax, Weight: 0\.8, Threshold A: 102, Threshold B: 204, Guidance Start: 0, Guidance End: 0\.6"/);
   const none = Output.infotext({ ...JOB, control: { ...control, module: 'none', type: 'depth' } }, 5).split('\n')[2];
   assert.match(none, /ControlNet 0: "Module: None, Model: union-promax, Weight: 0\.8, Guidance Start: 0, Guidance End: 0\.6, Union type: depth"/);
+  const depth = Output.infotext({ ...JOB, control: { ...control, module: 'depth', type: 'depth' } }, 5).split('\n')[2];
+  assert.match(depth, /ControlNet 0: "Module: depth_anything_3, Model: union-promax, Weight: 0\.8, Guidance Start: 0, Guidance End: 0\.6, Union type: depth"/);
   assert.doesNotMatch(Output.infotext(JOB, 5), /ControlNet/);
 });
 

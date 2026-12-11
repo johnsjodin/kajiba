@@ -1,0 +1,203 @@
+{
+  "name": "MOSS Image: edit",
+  "family": "moss",
+  "kind": "generate",
+  "source": {
+    "template": "image_moss_image_edit (ComfyUI 0.44, comfyui_workflow_templates)",
+    "note": "The template's chain with John's MOSS files (as MOSS Image: text to image) and the template's edit LoRA (moss_image_edit_lora_rank_64_bf16, Comfy-Org/MOSS-Image), its skip layer guidance on layer 22 and its sampling: 30 steps, CFG 4, euler, normal. The picture to change is References' image 1; Bloom puts each reference into both text nodes, scaled to 1 MP in steps of 16 as the template does (main/derive.js references). The template sizes the latent from image 1; here it is Width and Height."
+  },
+  "graph": {
+    "1": {
+      "class_type": "UNETLoader",
+      "inputs": {
+        "unet_name": "mossImage_sft_pruned_int8.safetensors",
+        "weight_dtype": "default"
+      }
+    },
+    "2": {
+      "class_type": "CLIPLoader",
+      "inputs": {
+        "clip_name": "mossImage_sft_txt_int8.safetensors",
+        "type": "moss_image",
+        "device": "default"
+      }
+    },
+    "3": {
+      "class_type": "VAELoader",
+      "inputs": {
+        "vae_name": "flux2-vae.safetensors"
+      }
+    },
+    "4": {
+      "class_type": "TextEncodeMOSSImageEdit",
+      "inputs": {
+        "prompt": "",
+        "edit_format": "Moss-Image-Edit",
+        "image_strength": 1,
+        "clip": [
+          "2",
+          0
+        ]
+      }
+    },
+    "5": {
+      "class_type": "TextEncodeMOSSImageEdit",
+      "inputs": {
+        "prompt": "nsfw, worst quality, bad anatomy, watermark, jpeg artifact",
+        "edit_format": "Moss-Image-Edit",
+        "image_strength": 1,
+        "clip": [
+          "2",
+          0
+        ]
+      }
+    },
+    "6": {
+      "class_type": "EmptyFlux2LatentImage",
+      "inputs": {
+        "width": 1024,
+        "height": 1024,
+        "batch_size": 1
+      }
+    },
+    "7": {
+      "class_type": "KSampler",
+      "inputs": {
+        "seed": 0,
+        "steps": 30,
+        "cfg": 4,
+        "sampler_name": "euler",
+        "scheduler": "normal",
+        "denoise": 1,
+        "model": [
+          "12",
+          0
+        ],
+        "positive": [
+          "4",
+          0
+        ],
+        "negative": [
+          "5",
+          0
+        ],
+        "latent_image": [
+          "6",
+          0
+        ]
+      }
+    },
+    "8": {
+      "class_type": "VAEDecode",
+      "inputs": {
+        "samples": [
+          "7",
+          0
+        ],
+        "vae": [
+          "3",
+          0
+        ]
+      }
+    },
+    "9": {
+      "class_type": "PreviewImage",
+      "inputs": {
+        "images": [
+          "8",
+          0
+        ]
+      }
+    },
+    "11": {
+      "class_type": "LoraLoaderModelOnly",
+      "inputs": {
+        "lora_name": "moss_image_edit_lora_rank_64_bf16.safetensors",
+        "strength_model": 1,
+        "model": [
+          "1",
+          0
+        ]
+      }
+    },
+    "12": {
+      "class_type": "SkipLayerGuidanceDiTSimple",
+      "inputs": {
+        "double_layers": "",
+        "single_layers": "22",
+        "start_percent": 0,
+        "end_percent": 1,
+        "model": [
+          "11",
+          0
+        ]
+      }
+    }
+  },
+  "controls": {
+    "prompt": {
+      "node": "4",
+      "input": "prompt"
+    },
+    "negative": {
+      "node": "5",
+      "input": "prompt"
+    },
+    "seed": {
+      "node": "7",
+      "input": "seed"
+    },
+    "steps": {
+      "node": "7",
+      "input": "steps"
+    },
+    "cfg": {
+      "node": "7",
+      "input": "cfg"
+    },
+    "sampler": {
+      "node": "7",
+      "input": "sampler_name"
+    },
+    "scheduler": {
+      "node": "7",
+      "input": "scheduler"
+    },
+    "width": {
+      "node": "6",
+      "input": "width"
+    },
+    "height": {
+      "node": "6",
+      "input": "height"
+    },
+    "batch": {
+      "node": "6",
+      "input": "batch_size"
+    },
+    "model": {
+      "node": "1",
+      "input": "unet_name"
+    },
+    "text_encoders": [
+      {
+        "node": "2",
+        "input": "clip_name"
+      }
+    ],
+    "vae": {
+      "node": "3",
+      "input": "vae_name"
+    }
+  },
+  "loras": {
+    "model": [
+      "11",
+      0
+    ],
+    "clip": null
+  },
+  "outputs": [
+    "9"
+  ]
+}

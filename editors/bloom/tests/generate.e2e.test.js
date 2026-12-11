@@ -1490,7 +1490,7 @@ test('ControlNet: the tab for Illustrious, no picture is said, From Edit goes on
     shown: !document.getElementById('gen-control').hidden, out: document.getElementById('gen-cn-out').textContent, canny: !document.getElementById('gen-cn-canny').hidden,
     model: document.getElementById('gen-cn-model').value, modules: [...document.getElementById('gen-cn-module').options].map((o) => o.textContent),
   }));
-  assert.deepEqual(await tab(), { shown: true, out: 'no picture', canny: true, model: 'xinsir-controlnet-union-sdxl-1.0-promax.safetensors', modules: ['None', 'Canny'] });
+  assert.deepEqual(await tab(), { shown: true, out: 'no picture', canny: true, model: 'xinsir-controlnet-union-sdxl-1.0-promax.safetensors', modules: ['None', 'Canny', 'Depth'] });
   await page.fill('#gen-prompt', 'a fox');
   const before = fs.readFileSync(log, 'utf8');
   await page.click('#gen-run');
@@ -1528,11 +1528,19 @@ test('ControlNet: the tab for Illustrious, no picture is said, From Edit goes on
   const graph = JSON.parse(asked.split('\n').filter((l) => l.startsWith('GRAPH ')).pop().slice(6).split(' EXTRA ')[0]);
   assert.deepEqual(Object.values(graph).find((n) => n.class_type === 'KSampler').inputs.positive, ['kajiba_cn_apply', 0]);
   assert.deepEqual([graph.kajiba_cn_apply.inputs.strength, graph.kajiba_cn_apply.inputs.image], [0.8, ['kajiba_cn_canny', 0]]);
+  // Depth (etapp 5e): no thresholds, and Depth Anything 3's depth map is the control.
+  await page.selectOption('#gen-cn-module', 'depth');
+  await page.waitForFunction(() => document.getElementById('gen-cn-out').textContent === 'Depth 0.8');
+  assert.equal((await tab()).canny, false);
+  await page.click('#gen-run');
+  await page.waitForFunction(() => document.querySelectorAll('.gen-thumb').length === 2 && document.getElementById('gen-run').textContent === 'Generate', null, { timeout: 20000 });
+  const deep = JSON.parse(fs.readFileSync(log, 'utf8').split('\n').filter((l) => l.startsWith('GRAPH ')).pop().slice(6).split(' EXTRA ')[0]);
+  assert.deepEqual([deep.kajiba_cn_apply.inputs.image, deep.kajiba_cn_depth.inputs.image, deep.kajiba_cn_canny], [['kajiba_cn_render', 0], ['kajiba_cn_image', 0], undefined]);
   // Off: none is sent, and the boxes are greyed out.
   await page.click('#gen-cn-on');
   assert.equal(await page.isDisabled('#gen-cn-weight'), true);
   await page.click('#gen-run');
-  await page.waitForFunction(() => document.querySelectorAll('.gen-thumb').length === 2 && document.getElementById('gen-run').textContent === 'Generate', null, { timeout: 20000 });
+  await page.waitForFunction(() => document.querySelectorAll('.gen-thumb').length === 3 && document.getElementById('gen-run').textContent === 'Generate', null, { timeout: 20000 });
   const last = JSON.parse(fs.readFileSync(log, 'utf8').split('\n').filter((l) => l.startsWith('GRAPH ')).pop().slice(6).split(' EXTRA ')[0]);
   assert.equal(last.kajiba_cn_apply, undefined, 'none sent');
   assert.deepEqual(errors, []);

@@ -339,9 +339,27 @@ function spot(image) {
 // workflow's VAE and put on the conditioning with ReferenceLatent, one after another, on the positive and on the negative alike.
 // `takesReferences` says how many a workflow takes (0: none); `names` are the uploads in ComfyUI's temp folder. Put in before
 // Hires fix, so that its copied guider takes the same conditioning. The workflow given is never changed.
+// klein (Comfy's klein edit templates): each picture scaled to 1 MP, VAE-encoded and put on each side with ReferenceLatent.
+// qwen21 (etapp 5e, Comfy's image_qwen_image_2_1_image_edit): the pictures go into the text node itself
+// (TextEncodeQwenImage21's images.image_N and its vae), which sizes them, shows them to the text encoder and adds their latents.
+// MOSS edit (etapp 5e, Comfy's image_moss_image_edit): both text nodes are TextEncodeMOSSImageEdit, which take the pictures from
+// images.image_0 at the size they come, so each is scaled to 1 MP in steps of 16 first, as the template does. Its edit LoRA needs
+// one: `needsReferences`.
 const MAX_REFERENCES = 4;
-const REFERENCE_FAMILIES = ['klein'];
-const takesReferences = (workflow) => (REFERENCE_FAMILIES.includes(workflow && workflow.family) && !why(workflow) ? MAX_REFERENCES : 0);
+const classOf = (graph, link) => isLink(link) && graph[link[0]] && graph[link[0]].class_type;
+// How a workflow takes references: 'latent' (klein), 'qwen21', 'moss', or null.
+function referenceWay(workflow) {
+  if (!workflow || why(workflow)) return null;
+  if (workflow.family === 'klein') return 'latent';
+  const s = workflow.graph[find(workflow).sampler], how = SAMPLERS[s.class_type];
+  const holder = how.guider ? workflow.graph[(s.inputs[how.guider] || [])[0]] : s;
+  const positive = holder && classOf(workflow.graph, holder.inputs.positive);
+  if (positive === 'TextEncodeQwenImage21') return 'qwen21';
+  if (positive === 'TextEncodeMOSSImageEdit') return 'moss';
+  return null;
+}
+const takesReferences = (workflow) => (referenceWay(workflow) ? MAX_REFERENCES : 0);
+const needsReferences = (workflow) => referenceWay(workflow) === 'moss';
 
 // Where the conditioning goes in, in a copy of a graph: the sampler's own positive and negative, or its guider's
 // (SamplerCustomAdvanced), and which of positive, negative and conditioning are linked there. `what` names the caller in the error.
@@ -359,7 +377,10 @@ function conditioning(graph, sampler, name, what) {
 // round the middle (Forge's Crop and Resize). With a Union model, `type` says what the picture is; auto lets the model tell.
 // The families of the ControlNet models John has (Union promax, SDXL); another family's workflow takes none.
 const CONTROL_FAMILIES = ['sdxl', 'illustrious', 'pony'];
-const CONTROL_MODULES = ['none', 'canny'];
+// Depth (etapp 5e, Forge's depth_anything): Depth Anything 3 as Comfy's utility_depth_anything3_image_depth_estimation template
+// runs it (mono, 504 px on the long side, v2_style), near being light as ControlNet's depth models take it.
+const CONTROL_MODULES = ['none', 'canny', 'depth'];
+const DEPTH_MODEL = 'depth_anything_3_mono_large.safetensors';
 const takesControl = (workflow) => CONTROL_FAMILIES.includes(workflow && workflow.family) && !why(workflow);
 function control(workflow, c) {
   if (!takesControl(workflow)) throw new Error(workflow.name + ' takes no ControlNet');
@@ -372,6 +393,12 @@ function control(workflow, c) {
   if (c.module === 'canny') {
     graph.kajiba_cn_canny = { class_type: 'Canny', inputs: { image: picture, low_threshold: c.low, high_threshold: c.high } };
     picture = ['kajiba_cn_canny', 0];
+  }
+  if (c.module === 'depth') {
+    graph.kajiba_cn_da3 = { class_type: 'LoadDA3Model', inputs: { model_name: DEPTH_MODEL, weight_dtype: 'default' } };
+    graph.kajiba_cn_depth = { class_type: 'DA3Inference', inputs: { da3_model: ['kajiba_cn_da3', 0], image: picture, resolution: 504, resize_method: 'upper_bound_resize', mode: 'mono' } };
+    graph.kajiba_cn_render = { class_type: 'DA3Render', inputs: { da3_geometry: ['kajiba_cn_depth', 0], output: 'depth', 'output.normalization': 'v2_style', 'output.apply_sky_clip': false } };
+    picture = ['kajiba_cn_render', 0];
   }
   graph.kajiba_cn_model = { class_type: 'ControlNetLoader', inputs: { control_net_name: c.model } };
   let net = ['kajiba_cn_model', 0];
@@ -397,6 +424,24 @@ function references(workflow, names) {
   const graph = JSON.parse(JSON.stringify(workflow.graph));
   const { holder, sides } = conditioning(graph, sampler, workflow.name, 'the references');
   const vae = graph[decode].inputs.vae;
+  const way = referenceWay(workflow);
+  if (way === 'qwen21' || way === 'moss') {
+    // The text nodes on the sampler's sides take the pictures and the VAE; Qwen's counts from image_1, MOSS's from image_0.
+    const texts = [...new Set(sides.map((side) => holder.inputs[side][0]))].map((id) => graph[id]).filter((n) => n && /^TextEncode(QwenImage21|MOSSImageEdit)$/.test(n.class_type));
+    const first = way === 'moss' ? 0 : 1;
+    names.forEach((file, i) => {
+      const n = i + 1;
+      graph['kajiba_ref' + n] = { class_type: 'LoadImage', inputs: { image: temp(file) }, _meta: { title: 'image ' + n + ' (Bloom)' } };
+      let picture = ['kajiba_ref' + n, 0];
+      if (way === 'moss') {
+        graph['kajiba_ref' + n + '_scale'] = { class_type: 'ImageScaleToTotalPixels', inputs: { image: picture, upscale_method: 'lanczos', megapixels: 1, resolution_steps: 16 } };
+        picture = ['kajiba_ref' + n + '_scale', 0];
+      }
+      for (const text of texts) text.inputs['images.image_' + (first + i)] = picture.slice();
+    });
+    for (const text of texts) text.inputs.vae = vae.slice();
+    return { ...workflow, graph };
+  }
   names.forEach((file, i) => {
     const n = i + 1;
     graph['kajiba_ref' + n] = { class_type: 'LoadImage', inputs: { image: temp(file) }, _meta: { title: 'image ' + n + ' (Bloom)' } };
@@ -422,4 +467,4 @@ const isDetector = (name) => /(^|[\\/])sam\d[^\\/]*$/i.test(String(name));
 // again): never in a workflow file (main/workflow.js KINDS), and their pictures are parts of a picture, not saved in output.
 const EDIT_KINDS = ['layer', 'mask', 'detect', 'detailer', 'spot', 'spotpart'];
 
-module.exports = { derive, hires, upscale, background, detect, spot, references, takesReferences, MAX_REFERENCES, control, takesControl, CONTROL_MODULES, isDetector, why, find, temp, SAMPLERS, EDIT_KINDS };
+module.exports = { derive, hires, upscale, background, detect, spot, references, takesReferences, needsReferences, MAX_REFERENCES, control, takesControl, CONTROL_MODULES, DEPTH_MODEL, isDetector, why, find, temp, SAMPLERS, EDIT_KINDS };

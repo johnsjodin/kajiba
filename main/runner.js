@@ -54,7 +54,7 @@ function controlOf(c, workflow) {
   if (!Derive.takesControl(workflow)) throw new Error(workflow.name + ' takes no ControlNet');
   if (typeof c.model !== 'string' || !c.model) throw new Error('ControlNet needs a model');
   const module = c.module === undefined ? 'none' : c.module;
-  if (!Derive.CONTROL_MODULES.includes(module)) throw new Error('ControlNet\'s preprocessor is none or canny, not ' + String(module));
+  if (!Derive.CONTROL_MODULES.includes(module)) throw new Error('ControlNet\'s preprocessor is none, canny or depth, not ' + String(module));
   const type = c.type === undefined ? 'auto' : c.type;
   if (typeof type !== 'string' || !type) throw new Error('ControlNet\'s type must be a name');
   const num = (key, label, min, max, fallback) => {
@@ -341,6 +341,8 @@ function create(options) {
     if (!Array.isArray(refs)) throw new Error('The references must be a list');
     const most = Derive.takesReferences(workflow);
     if (refs.length > most) throw new Error(workflow.name + (most ? ' takes at most ' + most + ' references' : ' takes no references'));
+    // An edit workflow changes a picture it is given (MOSS edit's text nodes take at least one, etapp 5e).
+    if (!refs.length && Derive.needsReferences(workflow)) throw new Error(workflow.name + ' changes a picture: put it in References as image 1, with From Edit');
     const refUploads = refs.map((url, i) => ({ name: name('ref' + (i + 1)), png: pngIn(url, 'Reference ' + (i + 1), MAX_HELD) }));
     const withRefs = (w) => Derive.references(w, refUploads.map((up) => up.name));
     if (request.control !== undefined && kind !== 'generate') throw new Error('ControlNet goes with Create only');
@@ -465,10 +467,12 @@ function create(options) {
     const background = Workflow.optionsOf(info, 'LoadBackgroundRemovalModel', 'bg_removal_name');
     // The Detailer's finders (main/derive.js detect): the SAM 3 checkpoints, when ComfyUI has SAM3_Detect.
     const detect = info.SAM3_Detect ? (Workflow.optionsOf(info, 'CheckpointLoaderSimple', 'ckpt_name') || []).filter(Derive.isDetector) : [];
-    // ControlNet (main/derive.js control): the models, the Union types, and whether ComfyUI has Canny.
+    // ControlNet (main/derive.js control): the models, the Union types, and the preprocessors ComfyUI can run: Canny when it has
+    // the node, Depth when it has Depth Anything 3's nodes and model.
+    const da3 = !!info.DA3Inference && !!info.DA3Render && (Workflow.optionsOf(info, 'LoadDA3Model', 'model_name') || []).includes(Derive.DEPTH_MODEL);
     const control = {
       models: Workflow.optionsOf(info, 'ControlNetLoader', 'control_net_name') || [], types: Workflow.optionsOf(info, 'SetUnionControlNetType', 'type') || [],
-      modules: Derive.CONTROL_MODULES.filter((m) => m !== 'canny' || !!info.Canny),
+      modules: Derive.CONTROL_MODULES.filter((m) => (m === 'canny' ? !!info.Canny : m === 'depth' ? da3 : true)),
     };
     return { ...got, modelFamilies, hires, background, detect, control, missingNodes: missingNodes(info, workflow) };
   }
