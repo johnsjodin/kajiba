@@ -42,7 +42,8 @@ test('the menu bar: Alt and a letter, arrows, Escape, commands', async (t) => {
       await page.keyboard.press('ArrowRight');
       assert.deepEqual(await open(page), ['menu-edit'], 'Right opens the next menu');
       // Its first command that can be used, or its heading when none can (nothing to undo yet).
-      assert.equal(await page.evaluate(() => document.activeElement.closest('#menu-edit') !== null), true, 'the focus in Edit');
+      // Waited for, not read at once: on GitHub's machine Wave's focus came after the read (run 48755578761).
+      assert.equal(await page.waitForFunction(() => document.activeElement.closest('#menu-edit') !== null, null, { timeout: 5000 }).then(() => true, () => false), true, 'the focus in Edit');
       await page.keyboard.press('Escape');
       assert.deepEqual(await open(page), [], 'Escape closes it');
       if (escapeTo === 'heading') assert.equal(await page.evaluate(() => document.activeElement.closest('#menu-edit') !== null), true, 'the focus back on its heading');
