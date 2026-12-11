@@ -132,10 +132,12 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   ord frös sidan vid varje start). Detaljen följer kortet pekaren vilar på (`REST_MS`), inte ett den passerar på väg till orden;
   `page.hover` hoppar utan väg, så provet går vägen med `mouse.move(..., { steps })`.
   **Create får plats i sin panel** (UX-granskningen 2026-12-11-5, L10; John, 2026-12-11: "prompt-rutan kan dras ut av användaren om
-  den behöver mer plats och då är eventuellt rullande nåt man får ta"): `fitPrompt` krymper prompt-rutan (ned till `FIT_LEAST`, 80 px)
-  när något ovanför LoRA-listan växer, och ger tillbaka höjden användaren gav den när platsen finns igen. Observatören läser bara
-  höjder: rullningslisten när en dragen ruta får panelen att rulla gör allt smalare, och det krympte rutan direkt. Prompthandtaget går
-  till panelens höjd (då rullar `#gen-panel`), End till det som får plats; Negative stannar där.
+  den behöver mer plats och då är eventuellt rullande nåt man får ta"): `fitBoxes` krymper prompt-rutan (ned till `FIT_LEAST`, 80 px)
+  och sedan Negative när något ovanför LoRA-listan växer, och ger tillbaka höjderna användaren gav dem när platsen finns igen (regeln
+  är `Form.fitHeights`; en ruta som får allt den vill ha får exakt den höjden, annars tappade den en pixel per varv). Överskottet
+  räknas i delar av en pixel (`overflow`: `scrollHeight` avrundar, och 0,67 px lämnade en rullningslist). Observatören läser bara
+  höjder: rullningslisten gör allt smalare, och det krympte rutan direkt; under ett drag ger inget plats. Bara musen drar prompten
+  förbi det som får plats (då rullar `#gen-panel`); tangenterna och End stannar där, och `aria-valuemax` är End.
   **Bildvisaren** (John, 2026-12-11: "Som i Forge", "Fit to screen"): ett klick på Creates sparade bild (`onStage`, inte en
   förhandsbild) öppnar `viewer.html` med `window.open`, det enda fönster en sida får öppna (`isViewer` i `main/paths.js`). Den läser
   bilderna ur sin opener (`BloomGenerate.pictures()`) vid varje tangent, har egna tangenter (`VIEWER_KEYS` i `src/keys.js`, regler i
