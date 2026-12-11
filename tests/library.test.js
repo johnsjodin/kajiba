@@ -121,6 +121,11 @@ test('a LoRA\'s info is read beside it, in any of ComfyUI\'s LoRA folders; witho
   assert.equal(Library.loraPicture([a, b], 'sub\\Warm.safetensors'), 'data:image/jpeg;base64,' + Buffer.from('jpg').toString('base64'));
   assert.equal(Library.loraPicture([a, b], 'Bare.safetensors'), null);
   assert.equal(Library.loraInfo([a], '..\\x.safetensors').weight, 1, 'no way out of the folder');
+  // A very long trigger text is read only as far as a row could choose from it (security review 2026-12-11, S2).
+  fs.writeFileSync(path.join(a, 'Long.safetensors'), 'x');
+  fs.writeFileSync(path.join(a, 'Long.json'), JSON.stringify({ 'activation text': 'w, '.repeat(100000), 'negative text': 'n'.repeat(100000) }));
+  const long = Library.loraInfo([a], 'Long.safetensors');
+  assert.deepEqual([long.activation.length, long.negative.length], [200 * 202, 200 * 202]);
   // Find on Civitai: one without a .json is due; one whose .json does not read, or is not fields, is never looked up over.
   put(path.join(a, 'Broken.safetensors'), 'x');
   put(path.join(a, 'Broken.json'), '{ not json');

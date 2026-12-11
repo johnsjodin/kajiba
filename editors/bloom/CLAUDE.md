@@ -123,6 +123,14 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   (rutan `#gen-pics`, knappen `#gen-gallery` och LoRA-listans Pictures). Ett kort gör det det gör i Forge genom `BloomGenerate`
   (`takeLora`, `dropLora`, `chooseModel`, `chooseWorkflow`); Find on Civitai är `comfy.lookup`, en fil i taget. Korten flyttar sig inte
   efter ett klick (`own` läses bara när det som visas ändras). `tests/gallery.e2e.test.js`.
+  **Valda triggerord** (John, 2026-12-11: en karaktärs-LoRA har ett ord per outfit): orden i galleriets detalj väljs med klick, och
+  knappen under lägger till LoRA:n som rad med dem (`G.wordsButton`). Valet bor på raden (`li.dataset.words`, `words` i raden och
+  jobbet), visas som "2 words" vid namnet, och körningen lägger bara till de valda som LoRA:ns info fortfarande har
+  (`Prompt.chosenWords`); utan val alla, som förut. Prompten ändras inte. Ett nytt LoRA-val på raden tar bort valet.
+  **Varje väg in för orden går genom `Prompt.rowWords`** (högst 200 ord om 200 tecken, kapat före allt annat): raden, formuläret,
+  PNG Info och huvudprocessen (`Runner.rowOf`); en bilds text kan bära hur många som helst (säkerhetsgranskningen 2026-12-11: 50 000
+  ord frös sidan vid varje start). Detaljen följer kortet pekaren vilar på (`REST_MS`), inte ett den passerar på väg till orden;
+  `page.hover` hoppar utan väg, så provet går vägen med `mouse.move(..., { steps })`.
   **Refine and inpaint** (Edits första grupp, etapp 2): `src/refine-form.js` (rena regler: storlekarna, maskens del, Start from,
   jobbet ur Generates) och `src/refine.js` (gränssnittet). Den tar Creates workflow, modell, LoRAs och sampling
   (`window.BloomGenerate`), eller en egen modell i rutan Model (John, 2026-12-10), som körs med sin workflows inställningar som Create

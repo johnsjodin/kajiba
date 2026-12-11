@@ -428,9 +428,14 @@ label.gen-hr-text textarea { flex: 1; min-width: 0; box-sizing: border-box; resi
 .gen-pics-detail img { width: 100%; max-height: 220px; object-fit: contain; background: var(--field); }
 .gen-pics-detail p { margin: 0; overflow-wrap: anywhere; }
 .gen-pics-name { font-weight: 600; }
-/* The words are what grows: they wrap, a long one breaks, and they scroll by themselves so that Add stays in sight (uicheck M3). */
-.gen-pics-words { display: flex; flex-wrap: wrap; gap: 4px; min-height: 0; overflow-y: auto; align-content: flex-start; }
+/* The words are what grows: they wrap, a long one breaks, and they scroll by themselves so that Add stays in sight (John, 2026-12-11: the scrolling is fine, the words are chosen there). */
+/* Room for a word's whole focus ring inside the scrolling box (UX review 2026-12-11-6, M1, as the grid's padding). */
+.gen-pics-words { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; min-height: 0; overflow-y: auto; align-content: flex-start; }
 .kajiba-dialog .gen-pics-words button { height: auto; min-height: 26px; padding: 2px 8px; max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+/* A chosen word (John, 2026-12-11: choose which go in): the chosen row's tint and the accent under it, also on hover. */
+.kajiba-dialog .gen-pics-words button[aria-pressed="true"] { background: var(--select); box-shadow: inset 0 -2px 0 var(--accent); }
+/* Weighs more than kajiba.css's grey hover, which is loaded later (L1). */
+.kajiba-dialog .gen-pics-words button[aria-pressed="true"]:hover:not(:disabled):not(.primary) { background: var(--select); }
 .gen-pics-detail > :not(.gen-pics-words):not(img) { flex: none; }
 .gen-pics-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: auto; }
 /* Edit styles: the styles to the left, the chosen one's name and text to the right. */
@@ -500,6 +505,11 @@ body[data-mode="generate"] [aria-invalid="true"] { border-bottom-color: #ff8f8f;
 .gen-lora-top .ic-x { width: 27px; height: 28px; padding: 0; background: none; border: 0; flex: none; }
 .gen-lora-weight { display: flex; align-items: center; gap: 8px; height: 26px; padding-left: 26px; }
 .gen-lora-weight input[inputmode="decimal"] { width: 56px; height: 26px; }
+/* "3 words", in the name's line: the trigger words chosen for the row in the gallery; hidden when it adds all of them. "No words" in
+   the error colour: none of those chosen is in the LoRA's info now (UX review 2026-12-11-6, L2 and L6). */
+.gen-lora-words { flex: none; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.gen-lora-words.error { color: #ff8f8f; }
+.gen-lora-words[hidden] { display: none; }
 #gen-loras:empty::before { content: "No LoRAs: Add LoRA puts one in"; display: block; color: var(--muted); font-size: 12px; padding: 6px 0; }
 
 /* A slider drawn by Bloom, the same in every browser (John, 2026-12-09: "jag vill ha det som det ser ut i dina skärmdumpar"):

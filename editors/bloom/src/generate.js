@@ -634,13 +634,57 @@
     button.textContent = name ? Form.fileName(name, gone) : 'Pick a LoRA';
     button.classList.toggle('empty', !name);
     button.classList.toggle('missing', gone);
+    const li = button.closest('li'), chosen = li ? rowWords(li) : null;
+    const adds = entry ? Prompt.chosenWords(entry.activation, chosen) : '';
     button.title = name
-      ? name + (entry && entry.title ? ': ' + entry.title : '') + (entry && entry.activation ? '. Trigger words, added when generating: ' + entry.activation : '') + '. Click to choose another'
+      ? name + (entry && entry.title ? ': ' + entry.title : '') + (adds ? '. Trigger words, added when generating: ' + adds : '') + '. Click to choose another'
       : 'Choose the LoRA: your LoRAs for the workflow\'s family, or all of them';
+    if (li) renderRowWords(li, entry);
   }
 
+  // The trigger words chosen for a row in the gallery (John, 2026-12-11: a character LoRA has a word for each outfit), or null: all
+  // of them. Kept on the row as JSON, saved with the rows, sent with the job (src/prompt.js chosenWords).
+  function rowWords(li) {
+    try {
+      return Prompt.rowWords(JSON.parse(li.dataset.words || 'null'));
+    } catch { return null; }
+  }
+  // Every way words come to a row goes through Prompt.rowWords (a picture's text can bring any number; security review S1).
+  function keepRowWords(li, words) {
+    const kept = Prompt.rowWords(words);
+    if (kept) li.dataset.words = JSON.stringify(kept);
+    else delete li.dataset.words;
+  }
+  function setRowWords(li, words) {
+    keepRowWords(li, words);
+    renderLoraName(li.querySelector('.gen-lora-name'));
+  }
+  // "3 words" beside the name when some are chosen, the words in its hover text. Without the LoRA's info (not listed yet, or the
+  // file is gone) it says what was chosen, not what is added (code review 2026-12-11: nothing is added then). When none of them is in
+  // the info now, the row adds none: said in the error colour, as Missing: is (UX review 2026-12-11-6, L6).
+  function renderRowWords(li, entry) {
+    const mark = li.querySelector('.gen-lora-words'), chosen = rowWords(li);
+    if (!mark) return;
+    mark.hidden = !chosen;
+    mark.classList.remove('error');
+    if (!chosen) return;
+    const count = (n) => (n === 1 ? '1 word' : n + ' words');
+    if (!entry) {
+      mark.textContent = count(chosen.length);
+      mark.title = 'Trigger words chosen for this row in the gallery: ' + chosen.join(', ');
+      return;
+    }
+    const adds = Prompt.triggerWords(Prompt.chosenWords(entry.activation, chosen));
+    mark.textContent = adds.length ? count(adds.length) : 'No words';
+    mark.classList.toggle('error', !adds.length);
+    mark.title = adds.length ? 'Trigger words this row adds when generating, chosen in the gallery: ' + adds.join(', ')
+      : 'None of the words chosen for this row are in the LoRA\'s trigger words now, so it adds none. Choose others in the gallery';
+  }
+
+  let rowMarks = 0; // a words mark's id
   function addLora(row = { name: '', on: true, weight: 1 }) {
     const li = document.createElement('li');
+    keepRowWords(li, row.words);
     const top = document.createElement('div');
     top.className = 'gen-lora-top';
     const on = document.createElement('input');
@@ -657,7 +701,14 @@
     remove.className = 'ic-only ic-x';
     remove.textContent = 'Remove';
     remove.title = 'Take the LoRA out of the list';
-    top.append(on, name, remove);
+    // The words mark stands in the name's line, so the slider and the box have the same size in every row (UX review 2026-12-11-6,
+    // L2: beside the weight it moved the box 14 px). The name tells a screen reader of it (L7).
+    const words = document.createElement('span');
+    words.className = 'gen-lora-words';
+    words.id = 'gen-lora-words-' + (++rowMarks);
+    words.hidden = true;
+    name.setAttribute('aria-describedby', words.id);
+    top.append(on, name, words, remove);
     const weight = document.createElement('div');
     weight.className = 'gen-lora-weight';
     const range = document.createElement('input');
@@ -674,6 +725,7 @@
     box.setAttribute('aria-label', 'Weight');
     weight.append(range, box);
     li.append(top, weight);
+    renderLoraName(name); // again, now in its row: the words it adds
     setFill(range);
     range.addEventListener('input', () => { box.value = String(Math.round(Number(range.value) * 10) / 10); setFill(range); });
     const fromBox = () => { const n = Form.number('weight', box.value); if (!n.error) { range.value = String(n.value); setFill(range); } };
@@ -694,6 +746,7 @@
     on: li.querySelector('input[type="checkbox"]').checked,
     name: li.querySelector('.gen-lora-name').dataset.name || '',
     weight: li.querySelector('input[inputmode="decimal"]').value,
+    ...(rowWords(li) ? { words: rowWords(li) } : {}),
   }));
 
   const setWeight = (li, weight) => {
@@ -751,6 +804,7 @@
     const tags = Prompt.loraTags($('gen-prompt').value).tags;
     if (tags.some((t) => Prompt.fileFor(t.stem, [entry.name]))) return entry.stem + ' is already in the prompt, as a tag';
     button.dataset.name = entry.name;
+    delete li.dataset.words; // another LoRA: its own words, all of them until some are chosen
     setWeight(li, weight);
     renderLoraName(button);
     stored.used = stored.used || {};
@@ -774,18 +828,26 @@
     if (window.BloomGallery) window.BloomGallery.open('loras', { row: li, search: $('gen-lora-search').value, all: $('gen-lora-all').checked });
   });
 
-  function addWords(words) {
-    $('gen-prompt').value = Prompt.withWords($('gen-prompt').value, words);
-    remember();
-  }
-
-  // A LoRA from the gallery: in `li` (the row it was opened for), or in a new row at the end, with its preferred weight. Returns why
-  // not, or '' (a new row that could not take it goes again).
-  function takeLora(li, entry) {
+  // A LoRA from the gallery: in `li` (the row it was opened for), or in a new row at the end, with its preferred weight and the
+  // trigger words chosen for it (null: all). Returns why not, or '' (a new row that could not take it goes again).
+  function takeLora(li, entry, words = null) {
     const row = li && li.isConnected ? li : addLora();
     const why = chooseLora(row, entry, entry.weight);
     if (why && row !== li) row.remove();
+    if (!why) {
+      setRowWords(row, words);
+      remember();
+    }
     return why;
+  }
+  const rowOf = (name) => [...$('gen-loras').children].find((li) => li.querySelector('.gen-lora-name').dataset.name === name) || null;
+  // The words chosen for the row with this LoRA (null: all, or no such row), and new ones for it.
+  const wordsIn = (name) => (rowOf(name) ? rowWords(rowOf(name)) : null);
+  function setWords(name, words) {
+    const li = rowOf(name);
+    if (!li) return;
+    setRowWords(li, words);
+    remember();
   }
   // The rows with this LoRA taken out.
   function dropLora(name) {
@@ -1561,7 +1623,7 @@
 
     model: () => ($('gen-file-model') ? $('gen-file-model').value : ''),
     used: () => stored.used || {},
-    takeLora, dropLora, chooseWorkflow, chooseModel, reloadLoras, addWords,
+    takeLora, dropLora, wordsIn, setWords, chooseWorkflow, chooseModel, reloadLoras,
     workflow: () => current,
     workflows: () => workflows,
     // What ComfyUI offers for every workflow, { <name>: lists or null }, after Create's own asking: with fresh, ComfyUI is asked once

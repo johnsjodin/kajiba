@@ -91,11 +91,17 @@ test('Bloom\'s own picture gives back its workflow, template, styles and LoRA ro
   const job = {
     workflow: 'Illustrious', values: { prompt: 'a red fox, sharp', negative: 'blurry', steps: 20, cfg: 5, sampler: 'euler', scheduler: 'normal', width: 832, height: 1216, model: 'wai.safetensors' },
     loras: [{ name: 'x.safetensors', weight: 0.5 }], styles: ['Photo sharp'],
-    template: { prompt: 'a __colour__ fox', negative: 'blurry', styles: ['Photo sharp'], loras: [{ name: 'x.safetensors', weight: 0.5, on: true }] },
+    template: { prompt: 'a __colour__ fox', negative: 'blurry', styles: ['Photo sharp'], loras: [{ name: 'x.safetensors', weight: 0.5, on: true }, { name: 'Eve.safetensors', weight: 1, on: true, words: ['eve', 'armour'] }] },
   };
   const texts = { parameters: Output.infotext(job, 77, '0.44'), kajiba: JSON.stringify({ ...job, seed: 77 }) };
   const got = Info.plan(texts, { current: 'Krea', workflows: WORKFLOWS, lists: LISTS });
   assert.equal(got.target, 'Illustrious');
+  // A row's chosen trigger words come back with it, and the line says them.
+  assert.equal(got.rows.find((r) => r.part === 'LoRAs').value, 'x 0.5, Eve 1 (eve, armour)');
+  // A picture's text with a great many words gives a row at most 200 (security review 2026-12-11, S1).
+  const crafted = { ...job, template: { ...job.template, loras: [{ name: 'Eve.safetensors', weight: 1, on: true, words: Array.from({ length: 50000 }, (_, i) => 'w' + i) }] } };
+  const back = Info.picked(Info.plan({ parameters: texts.parameters, kajiba: JSON.stringify({ ...crafted, seed: 77 }) }, { current: 'Krea', workflows: WORKFLOWS, lists: LISTS }).rows);
+  assert.equal(back.loras[0].words.length, 200);
   const becomes = Object.fromEntries(got.rows.map((r) => [r.part, r.becomes]));
   assert.deepEqual([becomes.Seed, becomes.Workflow, becomes.Template], ['Seed', 'Workflow Illustrious', 'The prompt above']);
   const picked = Info.picked(got.rows);

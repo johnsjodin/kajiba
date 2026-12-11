@@ -69,7 +69,31 @@
     return text;
   }
 
-  const api = { TABS, ALL, nameOf, fits, shown, sorted, families, workflowFor, findable, summary };
+  // The button under a LoRA's trigger words (John, 2026-12-11: choose the words that go in, "+ loran"): what it says and does with
+  // `chosen` of `total` words picked. In the rows already, it gives that row the words; else it adds the LoRA as a row with them.
+  // None chosen: all of them, as a row without a choice adds when generating.
+  // where: 'new' (not in the rows), 'rows' (in the rows: the button gives its row the words), 'row' (the gallery opened for a row:
+  // the button puts it there) or 'taken' (opened for a row, and it is in another; UX review 2026-12-11-6, L3).
+  function wordsButton(where, chosen, total) {
+    const n = chosen === 1 ? '1 word' : chosen + ' words';
+    const all = total === 1 ? 'its trigger word' : 'all ' + total + ' of its trigger words';
+    const adds = chosen ? 'only the ' + n + ' chosen' : all;
+    if (where === 'taken') return { text: 'In another row', disabled: true, title: 'It is in another row already: give that row its words from the gallery opened with Gallery' };
+    if (where === 'row') {
+      if (!total) return { text: 'Put in the row', disabled: false, title: 'Put it in the row: it has no trigger words' };
+      return { text: 'Put in the row with ' + (chosen ? n : 'all words'), disabled: false, title: 'Put it in the row, which adds ' + adds + ' when generating' };
+    }
+    if (where === 'rows') {
+      if (!total) return { text: 'In the rows', disabled: true, title: 'It has no trigger words to choose, and it is in the rows' };
+      return { text: 'Use ' + (chosen ? n : 'all words') + ' in its row', disabled: false, title: 'Its row adds ' + adds + ' when generating' };
+    }
+    if (!total) return { text: 'Add as a row', disabled: false, title: 'Add it as a row: it has no trigger words' };
+    return { text: 'Add with ' + (chosen ? n : 'all words'), disabled: false, title: 'Add it as a row that adds ' + adds + ' when generating' };
+  }
+  // What the status line says of the words a row was given: nothing for a LoRA without any (L4).
+  const wordsSaid = (chosen, total) => (!total ? '' : chosen ? ', with ' + (chosen === 1 ? '1 of its words' : chosen + ' of its words') : ', with all its words');
+
+  const api = { TABS, ALL, nameOf, fits, shown, sorted, families, workflowFor, findable, summary, wordsButton, wordsSaid };
   root.BloomGalleryForm = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

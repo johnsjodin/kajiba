@@ -14,6 +14,9 @@ const Prompt = require('../editors/bloom/src/prompt.js');
 const Library = require('./library.js');
 
 const MAX_COUNT = 100;
+// A LoRA row from the page as the job keeps it: its chosen trigger words bounded here too, not only by the page's form, since they
+// go into every saved picture's text (security review 2026-12-11, S3).
+const rowOf = Prompt.cleanRow;
 const PREVIEW = 1; // ComfyUI's binary event for a preview picture: 4 bytes event, 4 bytes kind (1 JPEG, 2 PNG), the picture
 
 // The names ComfyUI offers for each choice the workflow has, from /object_info: { model: [...], vae: [...], loras: [...] ... }.
@@ -379,7 +382,7 @@ function create(options) {
     const job = {
       id, owner, workflow, uploads, values: { ...values, batch }, layer: Derive.EDIT_KINDS.includes(workflow.kind) || request.layer === true,
       // Create's picture that the Detailer makes again first: held, saved by keep() (main/derive.js detect, src/detailer.js).
-      hold: request.hold === true && workflow.kind === 'generate', loras: Array.isArray(request.loras) ? request.loras : [],
+      hold: request.hold === true && workflow.kind === 'generate', loras: Array.isArray(request.loras) ? request.loras.map(rowOf) : [],
       styles: Array.isArray(request.styles) ? request.styles.map(String) : [],
       seeds: seedsFor(values.seed === undefined ? -1 : values.seed, count, batch, options.random), cancelled: false,
       ...(control ? { control } : {}), // ControlNet's settings for the infotext (its picture is not kept)
@@ -525,4 +528,4 @@ function create(options) {
   return { run, cancel, cancelAll, keep, forget, close, loras, loraPicture, models, modelPicture, lookup, info: objectInfo, lists, saved };
 }
 
-module.exports = { create, listsFor, missingNodes, seedsFor, MAX_COUNT };
+module.exports = { create, listsFor, missingNodes, seedsFor, rowOf, MAX_COUNT };
