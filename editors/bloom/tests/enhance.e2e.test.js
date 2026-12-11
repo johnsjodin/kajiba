@@ -84,8 +84,15 @@ test('Enhance writes the prompt with Forge\'s model, key and the preset chosen i
   assert.equal(await page.inputValue('#smith-key'), '');
   assert.equal(await page.getAttribute('#smith-key', 'placeholder'), 'Kept: type another to replace it');
   assert.deepEqual(await page.$$eval('#smith-preset option', (os) => os.map((o) => o.textContent)), ['Free style', 'amateur-snapshot']);
+  // The models are asked for when the model box gets the focus, not when the window opens, and once for an endpoint (optimizer).
+  const listed = () => llm.asked.filter((a) => a.url === '/v1/models').length;
+  assert.equal(listed(), 0);
+  await page.focus('#smith-model');
   await page.waitForFunction(() => document.querySelectorAll('#smith-models option').length === 2);
   assert.equal(llm.asked.find((a) => a.url === '/v1/models').auth, 'Bearer sk-test');
+  await page.focus('#smith-endpoint');
+  await page.focus('#smith-model');
+  assert.equal(listed(), 1);
   await page.selectOption('#smith-preset', 'amateur-snapshot');
   // An endpoint that is not an address is refused, said and marked, and the kept one stays.
   await page.fill('#smith-endpoint', 'openrouter.ai');

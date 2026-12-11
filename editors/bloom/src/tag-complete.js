@@ -167,6 +167,11 @@
     ev.stopImmediatePropagation();
     if (open) render();
   }, true);
+  // The lists are read when a prompt box first gets the focus, not at the first key: reading Danbooru's list takes a tenth of a
+  // second, which the first typed letter would wait for (optimizer 2026-12-11).
+  document.addEventListener('focusin', (ev) => {
+    if (!lists && on() && ev.target.matches && ev.target.matches('textarea[data-tags]')) load();
+  });
   // The caret moved by a click, or the box was left: the list goes.
   document.addEventListener('click', (ev) => { if (open && !pop.contains(ev.target)) hide(); });
   document.addEventListener('focusout', (ev) => { if (open && ev.target === open.box) hide(); });

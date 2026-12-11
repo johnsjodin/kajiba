@@ -59,7 +59,7 @@
     stopping = false;
     show();
     try {
-      const state = await smith.state().catch(() => null);
+      const state = kept || await smith.state().catch(() => null); // the state Settings last showed, which every change updates
       if (stopping) throw new Error('Stopped');
       Gen.say('Enhancing with ' + (state ? Smith.serviceName(state.endpoint) + (state.model ? ', ' + state.model : '') : 'the language model') + '...');
       const out = await smith.enhance(lifted.text + Smith.loraNote(lifted.loras));
@@ -119,21 +119,26 @@
       smith.state().then(fill, () => {});
     }
   }
-  // The endpoint's models, for the model box's list. Asked each time the window opens, and when the endpoint or the key changes.
+  // The endpoint's models, for the model box's list: asked when the model box gets the focus, once for an endpoint and key (an
+  // endpoint far away can take seconds, and opening Settings for another tab should not ask it; optimizer 2026-12-11).
+  let listedFor = null;
   async function listModels() {
-    const list = $('smith-models');
-    const ids = await smith.models().catch(() => []);
-    list.replaceChildren(...ids.map((id) => Object.assign(document.createElement('option'), { value: id })));
+    const asked = kept && kept.endpoint + '\n' + kept.hasKey;
+    if (!kept || asked === listedFor) return;
+    listedFor = asked;
+    const ids = await smith.models().catch(() => { listedFor = null; return []; });
+    $('smith-models').replaceChildren(...ids.map((id) => Object.assign(document.createElement('option'), { value: id })));
   }
   if (endpoint) {
-    endpoint.addEventListener('change', () => keep(endpoint, { endpoint: endpoint.value.trim() }).then(listModels));
+    endpoint.addEventListener('change', () => keep(endpoint, { endpoint: endpoint.value.trim() }));
+    model.addEventListener('focus', listModels);
     model.addEventListener('change', () => keep(model, { model: model.value }));
     key.addEventListener('change', () => {
       const typed = key.value;
       key.value = '';
-      if (typed.trim()) keep(key, { key: typed }).then(listModels);
+      if (typed.trim()) keep(key, { key: typed }).then(() => { listedFor = null; });
     });
-    forget.addEventListener('click', () => keep(key, { key: '' }).then(() => key.focus()));
+    forget.addEventListener('click', () => keep(key, { key: '' }).then(() => { listedFor = null; key.focus(); }));
     preset.addEventListener('change', () => keep(preset, { preset: preset.value }));
     // Enter keeps what is typed; Escape puts back what is kept, so that closing the window with it keeps nothing half typed (UX
     // review 2026-12-11-4, M3). The window then closes as with any Escape.
@@ -145,7 +150,7 @@
       });
     }
     smith.state().then(fill, () => {});
-    if (Settings) Settings.onOpen(() => { smith.state().then(fill, () => {}); listModels(); });
+    if (Settings) Settings.onOpen(() => { smith.state().then(fill, () => {}); });
   }
 
   window.BloomEnhance = { asking: () => asking };
