@@ -664,7 +664,7 @@ function register() {
   // is not a PNG has none here (Forge's JPEG and WebP keep theirs in EXIF, which Bloom does not read).
   handle('comfy:pngInfo', (win, file) => {
     const bytes = Buffer.from(readFile(String(file)));
-    const t = Png.isPng(bytes) ? Png.texts(bytes) : {};
+    const t = Png.isPng(bytes) ? Png.texts(bytes, ['parameters', 'kajiba']) : {};
     return { png: Png.isPng(bytes), parameters: t.parameters || '', kajiba: t.kajiba || '' };
   });
   // Saves the draft with the page's choices in workflows/ of the settings folder, never over a file, and under a name no workflow

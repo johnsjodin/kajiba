@@ -34,6 +34,17 @@ test('the nodes ComfyUI\'s page has no definition of are named, with their pack;
   assert.deepEqual(Convert.unknownNodes({ 12: { class_type: 'KSampler', inputs: {} } }, ui), []);
 });
 
+// Security review 2026-12-11-flows, 2: ComfyUI's page, with a stranger's workflow in it, reaches only ComfyUI, and only reads.
+test('the conversion page may only read from ComfyUI on its port', () => {
+  assert.equal(Convert.allowed('http://127.0.0.1:8188/', 'GET', 8188), true);
+  assert.equal(Convert.allowed('ws://127.0.0.1:8188/ws?clientId=1', 'GET', 8188), true);
+  assert.equal(Convert.allowed('data:image/png;base64,AA', 'GET', 8188), true);
+  for (const [url, method] of [['http://127.0.0.1:8188/prompt', 'POST'], ['http://127.0.0.1:9000/', 'GET'], ['https://example.com/x.js', 'GET'],
+    ['http://localhost:8188/', 'GET'], ['file:///C:/x', 'GET'], ['not a url', 'GET']]) {
+    assert.equal(Convert.allowed(url, method, 8188), false, method + ' ' + url);
+  }
+});
+
 test('a PNG from ComfyUI gives its API graph, or its own form when it has only that; anything else is said', () => {
   const both = Png.withText(PNG, { prompt: JSON.stringify(API), workflow: JSON.stringify(UI) });
   assert.deepEqual(Convert.kindOf(both), { api: API });

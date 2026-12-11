@@ -72,12 +72,19 @@ const keyword = (c) => c.data.toString('latin1', 0, Math.max(0, c.data.indexOf(0
 const MAX_TEXT = 8 * 1024 * 1024;
 const inflate = (body) => zlib.inflateSync(body, { maxOutputLength: MAX_TEXT });
 
-function texts(bytes) {
+// All of them together are read up to MAX_TEXTS, and with `keys` only those keywords are unpacked: many small zTXt chunks under other
+// keywords became 240 MB of text from 245 KB (security review 2026-12-11-flows, 1).
+const MAX_TEXTS = 16 * 1024 * 1024;
+
+function texts(bytes, keys) {
   const out = {};
+  let total = 0;
   for (const c of chunks(bytes)) {
     const end = c.data.indexOf(0);
     if (end < 1) continue;
     const k = c.data.toString('latin1', 0, end);
+    if (keys && !keys.includes(k)) continue;
+    if (total >= MAX_TEXTS) break;
     try {
       if (c.type === 'tEXt') out[k] = c.data.toString('latin1', end + 1);
       else if (c.type === 'zTXt') out[k] = inflate(c.data.subarray(end + 2)).toString('latin1');
@@ -89,6 +96,8 @@ function texts(bytes) {
         const body = c.data.subarray(at);
         out[k] = (compressed ? inflate(body) : body).toString('utf8');
       }
+      if (k in out) total += out[k].length;
+      if (total > MAX_TEXTS) delete out[k];
     } catch {
       // a broken text chunk is left out; the picture is still a picture
     }
@@ -96,4 +105,4 @@ function texts(bytes) {
   return out;
 }
 
-module.exports = { isPng, chunks, withText, texts, crc32, MAX_TEXT };
+module.exports = { isPng, chunks, withText, texts, crc32, MAX_TEXT, MAX_TEXTS };

@@ -49,6 +49,18 @@ test('a compressed text that unpacks past the limit is left out, as a broken chu
   assert.deepEqual(Png.texts(tiny(chunk('zTXt', z), chunk('iTXt', i), chunk('zTXt', ok))), { ok: 'fine' });
 });
 
+// Security review 2026-12-11-flows, 1: many chunks each under the limit became 240 MB of text from 245 KB.
+test('only the keywords asked for are unpacked, and all the texts together stop at MAX_TEXTS', () => {
+  const zipped = (k, n) => chunk('zTXt', Buffer.concat([key(k), Buffer.from([0]), zlib.deflateSync(Buffer.alloc(n, 97))]));
+  const half = Png.MAX_TEXT - 1024; // each under one chunk's limit
+  const many = tiny(...[1, 2, 3].map((n) => zipped('junk' + n, half)), zipped('prompt', 10));
+  assert.deepEqual(Object.keys(Png.texts(many, ['prompt', 'workflow'])), ['prompt']);
+  // Without keys: three of almost 8 MB pass 16 MB; the one that passes it is left out, and nothing after it is read.
+  const all = Png.texts(many);
+  assert.deepEqual(Object.keys(all), ['junk1', 'junk2']);
+  assert.ok(Object.values(all).reduce((s, t) => s + t.length, 0) <= Png.MAX_TEXTS);
+});
+
 test('a picture that is cut short, or is no PNG, is said to be so', () => {
   const whole = Png.withText(tiny(), { parameters: 'a fox' });
   assert.throws(() => Png.texts(whole.subarray(0, whole.length - 20)), /The PNG file is cut short/);

@@ -47,6 +47,14 @@ test('an entry that does not unpack is left out, and the workflows beside it are
   assert.throws(() => W.flowsIn(makeZip([{ name: 'bad.json', bytes: '{}', size: 5 }]), 'pack.zip'), /pack\.zip has no ComfyUI workflow in it: The zip is broken at bad\.json/);
 });
 
+// Security review 2026-12-11-flows, 1 and 3: a PNG named .json had its text chunks unpacked; a .json alone had no limit of its own.
+test('a .json is read as text, never as a picture, and alone it has the limit each workflow has', () => {
+  const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), Buffer.alloc(40)]);
+  assert.throws(() => W.flowsIn(png, 'flow.json'), /flow\.json is a picture, not a workflow file/);
+  assert.throws(() => W.flowsIn(makeZip([{ name: 'flow.json', bytes: png }]), 'pack.zip'), /no ComfyUI workflow in it: flow\.json is a picture/);
+  assert.throws(() => W.flowsIn(Buffer.alloc(W.MAX_FLOW + 1, 0x20), 'big.json'), /big\.json is too large for a workflow/);
+});
+
 test('a zip whose workflow files unpack past the limit together is refused before the last is unpacked', () => {
   const big = Buffer.alloc(W.MAX_FLOW - 1024, 0x20); // spaces: deflated to almost nothing
   const zip = makeZip([1, 2, 3, 4, 5].map((n) => ({ name: n + '.json', bytes: big })));

@@ -5,6 +5,7 @@
 'use strict';
 const Zip = require('./zip.js');
 const Convert = require('./convert.js');
+const Png = require('./png.js');
 
 const MAX_FILE = 256 * 1024 * 1024; // the file from Civitai (the largest workflow zips carry example videos: some 65 MB)
 const MAX_FLOW = 64 * 1024 * 1024; // one workflow, as Load workflow takes from a file
@@ -14,11 +15,20 @@ const MAX_FLOWS = 50;
 // The name a workflow of the file goes by: the zip entry's name without its folders and .json.
 const shortName = (name) => String(name).replace(/\\/g, '/').split('/').pop().replace(/\.json$/i, '');
 
+// A .json is read as text, never as the picture it may be inside: a PNG's text chunks are unpacked when one is read (security review
+// 2026-12-11-flows, 1). Throws with a sentence when it is no workflow.
+function check(bytes, name) {
+  if (Png.isPng(bytes)) throw new Error(name + ' is a picture, not a workflow file');
+  Convert.kindOf(bytes, name);
+}
+
 // [{ name, bytes }]: the ComfyUI workflows in a file called `name` (its own form or the API form), in the zip's order. Throws with a
 // sentence when there is none.
 function flowsIn(bytes, name) {
   if (/\.json$/i.test(name)) {
-    Convert.kindOf(bytes, name);
+    // As each workflow of a zip (security review 2026-12-11-flows, 3).
+    if (bytes.length > MAX_FLOW) throw new Error(name + ' is too large for a workflow');
+    check(bytes, name);
     return [{ name: shortName(name), bytes: Buffer.from(bytes) }];
   }
   const flows = [];
@@ -32,7 +42,7 @@ function flowsIn(bytes, name) {
     let flow;
     try {
       flow = Zip.read(bytes, entry, MAX_FLOW);
-      Convert.kindOf(flow, path);
+      check(flow, path);
     } catch (err) {
       // A .json that is no workflow (a list of models, a note), or one that does not unpack, is left out, and the others are
       // still offered (code review 2026-12-11-flows, 1).
