@@ -56,7 +56,10 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   stänger. `src/png-info.js` (`BloomPngInfo`) läser Forges infotext som Forge (`parse_generation_parameters`) och säger vad varje del
   blir i Bloom; en bild Bloom gjort bär sitt jobb (texten `kajiba`) och ger tillbaka mall, styles och LoRA-rader exakt. Forges namn på
   samplers finns bara där (`main/output.js` tar dem). Load workflow, PNG Info, galleriet och Edit styles är `<dialog>` i `index.html`; medan en är öppen gör
-  Generates tangenter och släpp ingenting.
+  Generates tangenter och släpp ingenting. **PNG Info sitter sist i Edits verktygsrad** (John, 2026-12-11: "dra in en bild till Edit
+  och klicka på knappen och se infot"): den läser den öppna bildens fil (`state.source`), utan bild frågar den efter en, och
+  `renderControls` gör den grå för en bild utan PNG-fil. Create skickar sin sparade fil med till Edit (`openUrl(url, namn, källa)`).
+  Rutan sväljer tangenter och inklistringar, så att Edits Ctrl+Z inte ångrar bakom den; Use settings visar Create.
   **Hires fix och Detailer delar en grupp** (`#gen-second` under Sampling), en flik var med sitt eget kryss i fliken (John,
   2026-12-11: "Delad grupp"; de fick inte plats under varandra; "Ja, i flikarna": ett On sist i raden lästes som passets On).
   Krysset heter som fliken (`aria-labelledby`, som `tests/help.test.js` läser), och att kryssa visar fliken.
