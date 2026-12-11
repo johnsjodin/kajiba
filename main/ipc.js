@@ -12,6 +12,7 @@ const Settings = require('./settings.js');
 const Access = require('./access.js');
 const FF = require('./ffmpeg.js');
 const Engine = require('./engine.js');
+const Comfy = require('./comfy.js');
 const Workflow = require('./workflow.js');
 const Runner = require('./runner.js');
 const Library = require('./library.js');
@@ -64,7 +65,10 @@ function register() {
   };
   // Bloom's prompt library (main/library.js), in bloom/ of the settings folder: Forge's styles and wildcards come over once, when
   // Bloom first starts ComfyUI; until that is done, a page asking for the styles waits for it.
-  const library = Library.create({ dir: path.join(settingsDir, 'bloom'), forge: forgeFolder(settings) });
+  const forgeNow = forgeFolder(settings);
+  const library = Library.create({ dir: path.join(settingsDir, 'bloom'), forge: forgeNow });
+  // The folders this run started with (the Settings window shows them beside a changed one, which counts from the next start).
+  const startedWith = { comfyRoot: engineSetup.root || null, forgeRoot: forgeNow };
   let imported = null;
   // A failed import is tried again the next time Bloom asks (codecheck 2026-12-09: the failure was kept for the session).
   const importOnce = () => (imported = imported || library.importForge().catch((err) => { imported = null; return { error: String(err.message) }; }));
@@ -270,6 +274,30 @@ function register() {
     remember({ projectsRoot: dir });
     access.setProjects(dir);
     return dir;
+  });
+
+  // ---- the Settings window's folders (shared/settings.js, docs/settings.md) ----
+  // For each: its name, what Kajiba does with it, the one chosen (null: the default), the default, and the one this run uses.
+  const FOLDER_DEFAULTS = { comfyRoot: Comfy.DEFAULT_ROOT, forgeRoot: Library.DEFAULT_FORGE };
+  const folders = () => Object.fromEntries(Object.entries(Settings.FOLDERS).map(([key, f]) => [key, {
+    ...f, chosen: settings[key], default: FOLDER_DEFAULTS[key], inUse: startedWith[key],
+  }]));
+  handle('settings:folders', () => folders());
+  // The user picks the folder in a dialog; Kajiba checks it is what it should be before it keeps it.
+  handle('settings:chooseFolder', async (win, key) => {
+    if (!Settings.isFolderKey(key)) throw new Error('Kajiba has no folder setting called ' + String(key));
+    const result = await dialog.showOpenDialog(win, { title: 'Where ' + Settings.FOLDERS[key].name + ' is', defaultPath: settings[key] || FOLDER_DEFAULTS[key], properties: ['openDirectory'] });
+    if (result.canceled || !result.filePaths.length) return { folders: folders() };
+    const dir = result.filePaths[0];
+    const wrong = Settings.check(key, dir, { exists: (p) => fs.existsSync(p), missing: (d) => Comfy.missing(d, (p) => fs.existsSync(p)) });
+    if (wrong) return { error: wrong, folders: folders() };
+    remember({ [key]: dir });
+    return { folders: folders() };
+  });
+  handle('settings:defaultFolder', (win, key) => {
+    if (!Settings.isFolderKey(key)) throw new Error('Kajiba has no folder setting called ' + String(key));
+    remember({ [key]: null });
+    return { folders: folders() };
   });
 
   handle('projects:list', () => Projects.list(settings.projectsRoot));

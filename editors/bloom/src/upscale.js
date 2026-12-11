@@ -51,6 +51,7 @@
   }
   // ComfyUI's lists are asked for when the menu opens, so that a model put in the folder since shows.
   new MutationObserver(() => { if ($('menu-image').open) ask(); }).observe($('menu-image'), { attributes: true, attributeFilter: ['open'] });
+  if (window.KajibaSettings) window.KajibaSettings.onOpen(ask); // and when Settings opens, where the model is chosen
   $('upscale-model').addEventListener('change', () => {
     model = $('upscale-model').value;
     remember();
@@ -65,7 +66,7 @@
     if (!target) return 'Open an image first';
     if (!Gen.ready()) return 'ComfyUI is not ready';
     if (!model) return 'There is no upscale model in ComfyUI\'s upscale_models folder';
-    if (!models.includes(model)) return 'ComfyUI has not got ' + Form.stem(model);
+    if (!models.includes(model)) return 'ComfyUI has not got ' + Form.stem(model) + ': pick another in File > Settings';
     const doc = ed.state.doc;
     if (target.width === doc.width && target.height === doc.height) return 'Width and Height are the image\'s size: set the size it should be';
     // The model only makes larger: smaller is Scale's, faster and the same (UX review 2026-12-10, L5).

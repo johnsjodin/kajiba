@@ -40,8 +40,11 @@
 
   function render() {
     const got = lists(), p = shownPass();
-    // The first SAM 3 model ComfyUI has, for a pass with none chosen.
-    if (!p.model && got && got.detect && got.detect.length) { p.model = got.detect[0]; keep(); }
+    // A pass with no model takes the one chosen in Settings (another pass's), else the first SAM 3 model ComfyUI has.
+    if (!p.model) {
+      p.model = settings.passes.map((q) => q.model).find(Boolean) || (got && got.detect && got.detect[0]) || '';
+      if (p.model) keep();
+    }
     const row = $('gen-ad-passes');
     const had = row.contains(document.activeElement) ? [...row.children].indexOf(document.activeElement) : -1;
     row.textContent = '';
@@ -80,9 +83,11 @@
   }
 
   // A box written: the pass shown takes it (as text), and the pass buttons say it.
+  // The SAM 3 model is chosen in Settings, once, for every pass (docs/settings.md).
   for (const [key, id] of Object.entries(BOXES)) {
     $(id).addEventListener($(id).tagName === 'SELECT' ? 'change' : 'input', () => {
-      shownPass()[key] = $(id).value;
+      if (key === 'model') for (const p of settings.passes) p.model = $(id).value;
+      else shownPass()[key] = $(id).value;
       keep();
       if (key === 'words') render();
     });
@@ -126,8 +131,10 @@
   function mark(field, at) {
     unmark();
     if (at !== undefined && at !== settings.at) { settings.at = at; keep(); render(); }
-    if (window.BloomGenerate) window.BloomGenerate.showTab('detail');
     const box = $(BOXES[field]) || $('gen-ad-pass-on');
+    // The model is in the Settings window: the window shows it.
+    if (window.KajibaSettings && window.KajibaSettings.holds(box)) return window.KajibaSettings.reveal(box);
+    if (window.BloomGenerate) window.BloomGenerate.showTab('detail');
     showMore($('gen-ad-extra').contains(box));
     for (let fold = box.closest('details'); fold; fold = fold.parentElement.closest('details')) fold.open = true;
     invalid = box;
@@ -344,6 +351,7 @@
 
   // jobs and redo are Spots' too (src/spots.js): a spot is made again as a part is.
   window.BloomDetailer = { render, prepare, mark, unmark, run, keepAsMade, cancel, take, jobs, redo };
+  if (window.KajibaSettings) window.KajibaSettings.onOpen(render); // the model list as ComfyUI last said it
   if (window.BloomGenerate) window.BloomGenerate.onChange(() => { if (lists() !== render.lists) { render.lists = lists(); render(); } });
   render();
 })();

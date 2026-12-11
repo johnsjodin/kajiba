@@ -162,6 +162,7 @@
     'btn-paste': 'paste',
     'btn-paste-mix': 'pasteMix',
     'btn-help': 'help',
+    'btn-settings': 'settings',
     'btn-delete': 'delete',
     'btn-play': 'play',
     'btn-to-start': 'start',

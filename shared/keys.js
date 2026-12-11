@@ -67,6 +67,7 @@
     undo: { keys: ['Ctrl+Z'], does: 'Undo' },
     redo: { keys: ['Ctrl+Y', 'Ctrl+Shift+Z'], does: 'Redo' },
     help: { keys: ['F1'], does: 'Open the help' },
+    settings: { keys: ['Ctrl+,'], does: 'Open the settings' },
   };
 
   // Files and projects, the same in all three (design: "Menyn"). An editor adds

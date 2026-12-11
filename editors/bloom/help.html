@@ -141,9 +141,6 @@
   <dd>Mirror the whole picture: left to right, or top to bottom.
     <p class="example"><b>Example:</b> she looks to the left and the game needs her looking right: Flip horizontal.</p></dd>
 
-  <dt data-for="upscale-model">Model</dt>
-  <dd>The upscale model Upscale uses: ESRGAN and its kin, the ones ComfyUI lists for its upscale_models folders. The list is asked for each time the Image menu opens, so a model put in the folder since shows. A model makes the picture its own size larger (4x: four times), and the result is then scaled to Width and Height.</dd>
-
   <dt data-for="btn-upscale">Upscale</dt>
   <dd>Makes the picture the size in Width and Height, as Scale does, but through the upscale model in ComfyUI, which draws the new pixels instead of blurring them: sharper edges and detail, much like Forge's Extras. Every layer goes through the model in turn, and its transparency is kept; a Mask layer and an empty layer are scaled as Scale scales them. When all are made the picture changes at once, as one step that Undo takes back. While it runs the button is Cancel (Escape stops it too), the status line says which layer and step, and the picture stays as it is until the end; a change made to the picture meanwhile means nothing is done, and the status line says so. Refine waits while it runs. The button is greyed out while ComfyUI is not ready, while Refine runs, or when the boxes hold the size the picture already has or a smaller one (that is Scale's); nothing is saved in the project's output folder.
     <p class="example"><b>Example:</b> a 1024 × 768 picture for a 2048 wide screen: type 2048 in Width (Height becomes 1536), choose 4x-UltraSharp, Upscale. The status line says "Upscaled to 2048 × 1536 with 4x-UltraSharp".</p></dd>
@@ -227,9 +224,25 @@
   <dd>Fills the active layer with the brush colour (<kbd>Shift</kbd>+<kbd>Backspace</kbd>, as in Krita), or only what is selected. With <span class="ui">Keep the shape</span> ticked (as it starts), only what the layer already has is filled, each pixel as see-through as it was: a figure on a see-through background takes the colour and keeps its outline, soft edge and all. Unticked, the filled part becomes solid colour. It is one step that Undo takes back.
     <p class="example"><b>Example:</b> a dark logo should be gold: pick the gold with the colour box, keep <span class="ui">Keep the shape</span> ticked and click <span class="ui">Fill</span>. To paint a solid background instead, add an empty layer under the figure, untick the box and fill it.</p></dd>
 
+  <dt data-for="btn-settings">Settings</dt>
+  <dd>The last command in the File menu (<kbd>Ctrl</kbd>+<kbd>,</kbd>, from anywhere in Bloom) opens a window for what is chosen once and then seldom changed, so that it takes no room in the panels. It has two tabs. <i>Bloom</i> holds the export format and the models Upscale, Background, the Detailer and ControlNet use, described below. <i>General</i> is the same in Cut, Bloom and Wave: where the projects folder is (changed on the start page, where the projects are listed), and where ComfyUI and Forge are, each with <i>Choose</i>, to pick the folder, and <i>Default</i>, to go back to <code>C:\AI\ComfyUI</code> or <code>C:\AI\ForgeNeo</code>. A folder that is not a ComfyUI (no <code>ComfyUI\main.py</code> and Python) or a Forge (no <code>launch.py</code>) is not taken, and the line at the bottom says why. Kajiba reads those two folders when it starts, so a new one counts from the next start, and the window says so until then. Every choice counts at once and is kept; <kbd>Escape</kbd> or <i>Close</i> closes the window.
+    <p class="example"><b>Example:</b> ComfyUI was moved to <code>D:\ComfyUI</code>. Open <span class="ui">File</span>, <span class="ui">Settings</span>, click the <i>General</i> tab and <i>Choose</i> beside ComfyUI, and pick <code>D:\ComfyUI</code>. Close Kajiba and start it again: Bloom starts ComfyUI from there.</p></dd>
+
   <dt data-for="export-format export-quality">Export as, Quality</dt>
-  <dd>The kind of file that Export and Many files write: PNG, JPEG or WebP. See <a href="#formats">File formats</a> for which to pick. The box after the list is the quality, 1 to 100, for JPEG and WebP: higher looks better and gives a larger file. It is greyed out for PNG, which always keeps everything. WebP at 100 loses nothing.
+  <dd>In Settings. The kind of file that Export and Many files write: PNG, JPEG or WebP. See <a href="#formats">File formats</a> for which to pick. The box after the list is the quality, 1 to 100, for JPEG and WebP: higher looks better and gives a larger file. It is greyed out for PNG, which always keeps everything. WebP at 100 loses nothing.
     <p class="example"><b>Example:</b> a portrait with a see-through background for a game: PNG. A picture to send to someone: JPEG at 90.</p></dd>
+
+  <dt data-for="upscale-model">Upscale model</dt>
+  <dd>In Settings. The upscale model Image &gt; Upscale uses: ESRGAN and its kin, the ones ComfyUI lists for its upscale_models folders. The list is asked for each time the Image menu or Settings opens, so a model put in the folder since shows. A model makes the picture its own size larger (4x: four times), and the result is then scaled to Width and Height.</dd>
+
+  <dt data-for="mat-model">Background model</dt>
+  <dd>In Settings. The model Background's <span class="ui">With a model</span> uses: the files in ComfyUI's <code>background_removal</code> folder (BiRefNet), asked for each time the Background group or Settings opens.</dd>
+
+  <dt data-for="gen-ad-model">Detailer model</dt>
+  <dd>In Settings. The SAM 3 model that finds what the Detailer's Words name, for every pass: those in ComfyUI's <code>checkpoints</code> folder whose name starts with sam and a number (such as <i>sam3.1_multiplex_fp16</i>). They are not in Create's Model list. When there is none, Generate says so and opens Settings on it.</dd>
+
+  <dt data-for="gen-cn-model">ControlNet model</dt>
+  <dd>In Settings. The ControlNet model, from ComfyUI's controlnet folder. A Union model (such as xinsir's promax) takes every kind of control picture, and is chosen first when there is one. The list is the one ComfyUI gave for Create's workflow, so it fills once ComfyUI has started.</dd>
 
   <dt data-for="btn-help">Help</dt>
   <dd>The last menu. Its first command opens this page in a window of its own (<kbd>F1</kbd>, from anywhere in Bloom); pressing it again shows the same window.</dd>
@@ -512,8 +525,8 @@
   <dd>Which colour to remove. <span class="ui">From the border</span> takes the colour that most of the layer's outer edge has, which is normally the background. <span class="ui">Brush colour</span> takes the colour the brush has: pick it from the picture with the Pipette first. The colour is kept until you choose another or open another picture; undo back to an earlier picture, and its colour is taken from its own border again. If no colour has been chosen for the picture yet, moving any control of the group takes it from the border.
     <p class="example"><b>Example:</b> a figure on plain white: click From the border and the white is gone. If the line at the bottom says there is no colour to take from the border (it is see-through, or no one colour covers a quarter of it), click the background with the Pipette and then click Brush colour.</p></dd>
 
-  <dt data-for="btn-mat-model mat-model">With a model, Model</dt>
-  <dd>For a background of many colours (a room, a forest, a street), where no one colour can be taken away. <span class="ui">With a model</span> sends the active layer to ComfyUI, where a background removal model finds the figure, and the rest of the layer is then shown see-through, as a removed colour is: Apply keeps it, Reset puts the background back, Compare shows the layer as it was. The model looks at the whole layer, and with a selection only what is selected is changed. While the model works the button is <span class="ui">Cancel</span> (also <kbd>Escape</kbd>), and the status line says how far it has come; if you change the picture or choose another layer meanwhile, nothing is shown and the line says so. The boxes under the Colour tab are for a removed colour and do nothing here; moving one applies the model's result first and then takes a colour away on top. <span class="ui">Model</span> lists the files in ComfyUI's <code>background_removal</code> folder (BiRefNet), asked for each time the group is opened; the choice is kept. The button is greyed, and its hover text says why, when ComfyUI is not ready, there is no model, or the active layer is hidden. Like Forge's background removal.
+  <dt data-for="btn-mat-model">With a model</dt>
+  <dd>For a background of many colours (a room, a forest, a street), where no one colour can be taken away. <span class="ui">With a model</span> sends the active layer to ComfyUI, where a background removal model finds the figure, and the rest of the layer is then shown see-through, as a removed colour is: Apply keeps it, Reset puts the background back, Compare shows the layer as it was. The model looks at the whole layer, and with a selection only what is selected is changed. While the model works the button is <span class="ui">Cancel</span> (also <kbd>Escape</kbd>), and the status line says how far it has come; if you change the picture or choose another layer meanwhile, nothing is shown and the line says so. The boxes under the Colour tab are for a removed colour and do nothing here; moving one applies the model's result first and then takes a colour away on top. The model is chosen in Settings (<span class="ui">Background model</span>). The button is greyed, and its hover text says why, when ComfyUI is not ready, there is no model, or the active layer is hidden. Like Forge's background removal.
     <p class="example"><b>Example:</b> a fox made in Create, sitting in a meadow under a blue sky: open Background, click the Model tab and then With a model. A moment later the meadow and the sky are gone and the line at the bottom says <i>The background birefnet found is removed on</i> and the layer's name; press Apply. The fox is solid and the rest fully see-through, with a soft edge only along the outline. Along the fur a thin rim of the sky's blue can stay; take it with the Eraser.</p></dd>
 
   <dt data-for="mat-mode">Remove it</dt>
@@ -717,9 +730,6 @@
   <dt data-for="gen-ad-add gen-ad-remove gen-ad-more gen-ad-pass-on">Add pass, Remove pass, More, On</dt>
   <dd>The passes are buttons named by their first word, as <i>face</i> and <i>hand</i>, in the order they run (the hover text has the number); with three or four passes they are named by their number, 1 to 4, and the hover text and the group's heading have the words; clicking one shows its settings in the boxes below. Add pass makes a new one, up to 4, and puts the cursor in its Words; Remove pass takes away the one shown (the last can not be removed). More shows the pass's other boxes (the ones this help says are under More) in place of the first ones, and again the first ones; it and the pass buttons work also while the Detailer is off, to look at the passes. On, at the end of the passes' row, runs the pass shown; a pass that is not On is kept, but skipped, and its button is greyed. Bloom starts with a pass for faces, On, and one for hands, not On.</dd>
 
-  <dt data-for="gen-ad-model">Find with</dt>
-  <dd>The SAM 3 model that finds what the Words name: those in ComfyUI's <code>checkpoints</code> folder whose name starts with sam and a number (such as <i>sam3.1_multiplex_fp16</i>). They are not in Create's Model list.</dd>
-
   <dt data-for="gen-ad-words">Words</dt>
   <dd>What to find, in words, between commas: <i>face</i>, <i>hand</i>, <i>eyes</i>, <i>the sword</i>. Up to 20 of each are taken, and each part found is made again; a word can say how many at most, as <i>face:2</i>.</dd>
 
@@ -765,9 +775,6 @@
 
   <dt data-for="gen-cn-pick gen-cn-edit gen-cn-clear">Pick picture, From Edit, Take out picture</dt>
   <dd>The control picture: a file, the picture open in Edit as it shows, a file or a result dropped on the tab, or a picture pasted with <kbd>Ctrl</kbd>+<kbd>V</kbd> when the workflow takes no references. Its shape need not be the picture's: ComfyUI fits it to Width and Height and cuts off what is over, round the middle (Forge's Crop and Resize). It is kept until it is taken out or Kajiba closes, and sent at most two megapixels.</dd>
-
-  <dt data-for="gen-cn-model">Model</dt>
-  <dd>The ControlNet model, from ComfyUI's controlnet folder. A Union model (such as xinsir's promax) takes every kind of control picture, and is chosen first when there is one.</dd>
 
   <dt data-for="gen-cn-module gen-cn-type">Preprocessor, Type</dt>
   <dd>Preprocessor is what is made of the picture first. Canny finds its edges, for a photo, a painting or a render. Depth makes a depth map of it with Depth Anything 3 (near is light), for the shape and the space without the lines; set Type to depth with a Union model. It is in the list when ComfyUI has the model in its <i>geometry_estimation</i> folder. None sends the picture as it is, for one that is a control already: a line drawing, a depth map, a pose. Type says what the control is, for a Union model; Auto lets the model tell, and a type said is surer.</dd>
@@ -1049,6 +1056,7 @@
   <tr><td><kbd>Space</kbd>, held</td><td>Drag to move the view. With the pointer away from the picture, Space instead presses the button or ticks the box that has the focus.</td></tr>
   <tr><td><kbd>Alt</kbd>+<kbd>F</kbd>, <kbd>Alt</kbd>+<kbd>E</kbd>, <kbd>Alt</kbd>+<kbd>I</kbd>, <kbd>Alt</kbd>+<kbd>C</kbd>, <kbd>Alt</kbd>+<kbd>R</kbd>, <kbd>Alt</kbd>+<kbd>M</kbd></td><td>Open the File, Edit, Image, Canvas, Crop or Many files menu. In it, the up and down arrow keys go from command to command, left and right to the next menu, and <kbd>Escape</kbd> closes it. In Create, an open LoRA list or Styles menu closes when a menu opens. Alt on its own does nothing, so <kbd>Alt</kbd>+wheel still changes the brush.</td></tr>
   <tr><td><kbd>F1</kbd></td><td>Open this page.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>,</kbd></td><td>Open Settings.</td></tr>
   <tr><td><kbd>Alt</kbd>+<kbd>H</kbd></td><td>Open the Help menu: this page, and the error log.</td></tr>
 </table>
 <p>The letter keys are tools only while a picture is open and you are not typing in a box or choosing in a list. A click on the picture takes the cursor out of a box, so the keys mean the picture again.</p>

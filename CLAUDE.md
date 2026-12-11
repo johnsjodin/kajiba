@@ -34,7 +34,7 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   ersätta, ångra över Open project, rubrikens etikett, vilken editor en fil hör till),
   `project-ui.js` (projektrutan och ersättningsrutan), `prints.js` (fingeravtryck), `history.js`,
   `keys.js`, `help.js` (hjälpfönstrets Close help), `kajiba.css` (det som ska se lika ut i alla tre),
-  `menubar.js` (menyraden), `help-menu.js` (Help-menyn och felloggens ruta), `number-box.js` (sifferrutorna),
+  `menubar.js` (menyraden), `help-menu.js` (Help-menyn och felloggens ruta), `settings.js` (Settings-fönstret), `number-box.js` (sifferrutorna),
   `leave.js` (rutan före osparat arbete lämnas).
 - **Utseendet** (John, 2026-11-23; designen i `docs/look.md`, mockups i `docs/mockups/`): `shared/theme.css`
   ger alla sidor startsidans neutrala grå; en editor har sin färg bara i detaljerna, `--accent` på
@@ -63,6 +63,13 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   varje ny dag och inget raderas. ComfyUI-fliken skriver huvudprocessen (runnerns fel med nod och traceback, en motor som inte
   startar med slutet av dess utskrift); editorns flik är varje fel i statusraden (`KajibaErrorLog.report`) och det sidan inte
   fångade. Ett nytt ställe som visar ett fel utan statusraden rapporterar det också.
+- **Settings** (John, 2026-12-11; `docs/settings.md`): sist i File-menyn i alla tre, och Ctrl+, (`Keys.COMMON`) var man än är, i
+  `shared/settings.js`. Fliken General är svitens: projektmappen (byts på startsidan, aldrig under ett öppet projekt), ComfyUI:s och
+  Forges mappar, som huvudprocessen väljer i en dialog, kontrollerar (`Settings.check`) och sparar i `settings.json`; de läses när
+  Kajiba startar, så fönstret säger att en ny räknas från nästa start. En editors egen flik är dess markup, `#settings-<editor>` i
+  `index.html`, som flyttas in i fönstret första gången: kontrollerna behåller id och kod. En sällan ändrad inställning flyttas dit i
+  stället för att ta plats i panelerna; ett fel om den visar den med `KajibaSettings.reveal`. Cut och Wave har bara General än.
+  `tests/settings.e2e.test.js`.
 - **Hjälpen** öppnas i ett fönster per editor (`main/main.js`, `helpOf` i `paths.js`); F1 igen
   visar samma fönster, och ett hjälpfönster går aldrig vidare till en editor.
 - `tests/`: appens egna tester; `*.e2e.test.js` startar den riktiga appen under Playwright

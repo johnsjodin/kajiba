@@ -139,11 +139,15 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   Background + Filters, med 96 px kvar (2026-11-22). Reglagen är en rad vardera (`label.slide`). Colour balance och Curve
   delar `name`, så den ena stänger den andra.
 - **Blooms menyer** (menyraden är svitens, se Kajibas `CLAUDE.md`): File (de fem filkommandona, Save
-  each layer, och Export-formatet och kvaliteten under Export), Edit (Undo, Redo, Copy, Paste,
+  each layer och Settings), Edit (Undo, Redo, Copy, Paste,
   Invert, Fill), Image, Canvas, Crop, Many files och Help; Alt+F, E, I, C, R, M, H. Menypanelerna
   öppnas direkt under sin rubrik, som i Cut och Wave (John, 2026-11-23). Ett klick utanför stänger en
   meny, utom Crop-menyn vid ett klick i bilden (`data-stay-for="#view"`): den ska stå kvar medan
   rektangeln dras.
+- **Blooms flik i Settings** (`#settings-bloom` i `index.html`, John 2026-12-11): Export as och Quality, och modellerna för
+  Upscale (`upscale-model`), Background (`mat-model`), Detailer (`gen-ad-model`, en för alla pass) och ControlNet (`gen-cn-model`).
+  Modulerna fyller sina listor som förut och också när fönstret öppnas (`KajibaSettings.onOpen`); de sparar valet som förut. En
+  rubrik i fönstret är `<label for>` (hjälptestet läser namnet så), och ett `>` i en `title` bryter testets läsning.
 - **Hovertext och hjälp** (svitens regler, se Kajibas `CLAUDE.md`): varje grupprubrik har också en
   hovertext. `tests/help.test.js` kräver dessutom att varje `<span class="ui">` är en text på sidan;
   en kontroll utan synligt namn står i `UNNAMED`, men lägg hellre en etikett på sidan.

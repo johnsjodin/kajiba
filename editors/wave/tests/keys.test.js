@@ -147,11 +147,12 @@ test('the page does something with every action in the table', () => {
   const shared = [.../const SHARED = \[([^\]]*)\]/.exec(compose)[1].matchAll(/'(\w+)'/g)].map((m) => m[1]);
   assert.deepEqual(shared.slice().sort(), Object.keys(SOUND_KEYS).filter((name) => ![...files, ...modes, ...Object.keys(Keys.COMMON), ...Object.keys(Keys.MENUS), 'closeMenu'].includes(name) && !/^menu[A-Z]/.test(name)).sort());
   const does = namesIn(compose, 'DOES');
-  const elsewhere = new Set([...files, ...modes, 'undo', 'redo', 'help', 'closeMenu']);
+  // Settings is shared/settings.js's own, in every mode and every editor.
+  const elsewhere = new Set([...files, ...modes, 'undo', 'redo', 'help', 'settings', 'closeMenu']);
   assert.deepEqual(does.slice().sort(), Object.keys(COMPOSE_KEYS).filter((name) => !elsewhere.has(name) && !/^menu[A-Z]/.test(name)).sort());
   // Alt and a letter open a menu: shared/menubar.js does that from the page's
   // data-access letters (tests/menus.test.js in Kajiba's root holds them to the table).
   const menus = Object.keys(WAVE_KEYS).filter((name) => /^menu[A-Z]/.test(name));
-  const missing = Object.keys(WAVE_KEYS).filter((name) => !sound.includes(name) && !files.includes(name) && !modes.includes(name) && !tabs.includes(name) && !menus.includes(name) && !all.includes("'" + name + "'"));
+  const missing = Object.keys(WAVE_KEYS).filter((name) => name !== 'settings' && !sound.includes(name) && !files.includes(name) && !modes.includes(name) && !tabs.includes(name) && !menus.includes(name) && !all.includes("'" + name + "'"));
   assert.deepEqual(missing, [], 'nothing in the page does these');
 });
