@@ -17,9 +17,10 @@
   function show(result) {
     const G = bloom();
     if (!G || !result) return window.close();
+    // The same picture again (a picture made meanwhile: only the count in the title changes) keeps its src, megabytes as a data URL.
+    if (result !== at) img.src = result.picture;
     at = result;
     const list = G.pictures().list, i = list.indexOf(result);
-    img.src = result.picture;
     img.alt = 'Seed ' + result.seed;
     document.title = V.titleOf(result, i, list.length);
   }
