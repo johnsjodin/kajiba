@@ -61,6 +61,7 @@ test('Civitai API key with no Forge: the box says none is needed to search', { s
   t.after(close);
   await page.click('#open-bloom');
   await page.waitForURL('**/editors/bloom/index.html');
+  await page.keyboard.press('Control+Comma'); // asked when the window opens, where the box is
   await page.waitForFunction(() => document.getElementById('civitai-key').placeholder !== '');
   assert.equal(await placeholder(page), 'None: searching needs none, some downloads do');
 });

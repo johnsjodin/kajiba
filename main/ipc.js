@@ -356,8 +356,7 @@ function register() {
   handle('comfy:count', async () => {
     const now = await engine.start();
     if (now.state !== 'ready') return { error: now.message || 'ComfyUI is not ready' };
-    const info = await Comfy.request(engineSetup.port, 'GET', '/object_info', undefined, 60000);
-    return { said: ComfyFind.countSaid(ComfyFind.counted(info)), root: engine.root() || null };
+    return { said: ComfyFind.countSaid(ComfyFind.counted(await runner.info())), root: engine.root() || null };
   });
 
   // The user picks the folder in a dialog; Kajiba checks it is what it should be before it keeps it. A folder to ask about first

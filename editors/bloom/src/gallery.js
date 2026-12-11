@@ -908,7 +908,6 @@
       else if (ev.key === 'Escape') keyBox.value = '';
     });
     forgetKey.addEventListener('click', () => keepKey('').then(() => keyBox.focus()));
-    civitai.keyState().then(showKey, () => {});
     if (window.KajibaSettings) window.KajibaSettings.onOpen(() => { civitai.keyState().then(showKey, () => {}); });
   }
 
