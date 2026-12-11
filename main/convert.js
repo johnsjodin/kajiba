@@ -81,11 +81,39 @@ async function toApi(ui, port) {
   }
 }
 
+// The nodes of a file in ComfyUI's own form that ComfyUI's page could not put in the API form, for ComfyUI has no definition of them
+// (a node pack that is not installed): [{ type, pack }], each type once. The page keeps such a node without its class_type and its
+// fields without their names ("UNKNOWN": measured 2026-12-11 with ComfyUI's SDXL template and a node of a pack not there), so the
+// workflow cannot be read, nor run later, until the pack is installed: it is loaded again then. ui: the file's text.
+function unknownNodes(api, ui) {
+  let graph = {};
+  try { graph = JSON.parse(ui) || {}; } catch { graph = {}; }
+  const subgraphs = (graph.definitions && Array.isArray(graph.definitions.subgraphs)) ? graph.definitions.subgraphs : [];
+  const top = Array.isArray(graph.nodes) ? graph.nodes : [], inner = [].concat(...subgraphs.map((s) => (Array.isArray(s.nodes) ? s.nodes : [])));
+  const byId = (list, id) => list.find((n) => n && String(n.id) === id);
+  const found = new Map();
+  for (const [id, node] of Object.entries(api || {})) {
+    if (node && typeof node.class_type === 'string') continue;
+    // A node in a subgraph has the id "outer:inner" in the API form.
+    const own = byId(top, String(id)) || byId(inner, String(id).split(':').pop()) || {};
+    const props = own.properties || {};
+    const type = typeof own.type === 'string' && own.type ? own.type : 'node ' + id;
+    const pack = String((node && node._meta && node._meta.cnr_id) || props.cnr_id || props.aux_id || '');
+    if (!found.has(type)) found.set(type, { type, pack });
+  }
+  return [...found.values()];
+}
+
 // A workflow file as the graph in the API form: { api, from: 'api' | 'png' | 'comfyui' }.
 async function read(bytes, name, port) {
   const kind = kindOf(bytes, name);
   if (kind.api) return { api: kind.api, from: Png.isPng(bytes) ? 'png' : 'api' };
-  return { api: await toApi(kind.ui, port), from: 'comfyui' };
+  const api = await toApi(kind.ui, port), unknown = unknownNodes(api, kind.ui);
+  if (unknown.length) {
+    throw new Error(name + ' needs nodes ComfyUI has not got: ' + unknown.map((u) => u.type + (u.pack ? ' (from ' + u.pack + ')' : '')).join(', ')
+      + '. Install them in ComfyUI and start it again, then load the workflow again');
+  }
+  return { api, from: 'comfyui' };
 }
 
-module.exports = { PARTITION, kindOf, toApi, read };
+module.exports = { PARTITION, kindOf, toApi, unknownNodes, read };

@@ -117,6 +117,7 @@ contextBridge.exposeInMainWorld('kajiba', {
     changeStyle: call('comfy:changeStyle'),
     removeStyle: call('comfy:removeStyle'),
     loadWorkflow: call('comfy:loadWorkflow'),
+    pickWorkflow: call('comfy:pickWorkflow'),
     saveWorkflow: call('comfy:saveWorkflow'),
     pngInfo: call('comfy:pngInfo'),
     run: call('comfy:run'),
@@ -137,6 +138,7 @@ contextBridge.exposeInMainWorld('kajiba', {
     download: call('civitai:download'),
     stop: call('civitai:stop'),
     downloads: call('civitai:downloads'),
+    workflow: call('civitai:workflow'),
     onDownload(fn) { ipcRenderer.on('civitai:download', (ev, event) => fn(event)); },
   },
   media: {

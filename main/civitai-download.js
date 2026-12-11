@@ -89,7 +89,7 @@ function create(options) {
     if (typeof url !== 'string' || !url) throw new Error('Civitai gives no download for it');
     const kind = Search.folderKind(item.tab, Families.ofBase(version.baseModel));
     // Every file placed is checked: one Civitai gives no SHA256 for is not downloaded (security and code review 2026-12-11).
-    const sha256 = file.hashes && /^[0-9a-f]{64}$/i.test(file.hashes.SHA256 || '') ? file.hashes.SHA256.toLowerCase() : '';
+    const sha256 = Search.sha256Of(file);
     if (!sha256) throw new Error('Civitai gives no SHA256 for ' + name + ', so Kajiba could not check the file: it is not downloaded');
     const dirs = await options.folders(kind);
     halt();

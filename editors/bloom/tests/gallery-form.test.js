@@ -127,4 +127,8 @@ test('a card\'s download button: on this computer, stop while it runs, else down
   assert.deepEqual([G.getButton('Cat', true).icon, G.getButton('Cat', false, { state: 'queued' }).icon, G.getButton('Cat', false).icon],
     ['ic-check', 'ic-stop', 'ic-arrow-line-down']);
   for (const icon of ['ic-check', 'ic-stop', 'ic-arrow-line-down']) assert.ok(G.ICONS.includes(icon));
+  // A workflow is loaded, not downloaded (stage 8c): Load, and while it is read a button that cannot be pressed twice.
+  assert.deepEqual([G.loadButton('Flux img2img').label, G.loadButton('Flux img2img').disabled], ['Load', false]);
+  assert.deepEqual([G.loadButton('Flux img2img', true).label, G.loadButton('Flux img2img', true).disabled], ['Loading', true]);
+  assert.ok(G.ICONS.includes(G.loadButton('x').icon));
 });

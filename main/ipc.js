@@ -21,6 +21,7 @@ const Lookup = require('./lookup.js');
 const CivitaiClient = require('./civitai-client.js');
 const CivitaiSearch = require('./civitai-search.js');
 const CivitaiDownload = require('./civitai-download.js');
+const CivitaiWorkflow = require('./civitai-workflow.js');
 const Motrix = require('./motrix.js');
 const Convert = require('./convert.js');
 const Log = require('./log.js');
@@ -496,7 +497,7 @@ function register() {
   let baseModels = null; // Civitai's names for its base models, asked once a run
   handle('civitai:search', async (win, request) => {
     const r = request && typeof request === 'object' ? request : {};
-    const tab = r.tab === 'models' ? 'models' : 'loras';
+    const tab = ['models', 'workflows'].includes(r.tab) ? r.tab : 'loras';
     let bases = [];
     if (typeof r.family === 'string' && r.family !== 'all') {
       if (!baseModels || !baseModels.length) baseModels = await civitai.baseModels(); // an empty answer is asked again
@@ -521,7 +522,8 @@ function register() {
   });
   handle('civitai:download', (win, tab, id, name) => {
     ready();
-    return downloads.start(String(tab), Number(id), String(name || ''), win.webContents);
+    // A workflow is never downloaded to a folder: it is read in memory and saved by Load workflow (civitai:workflow).
+    return downloads.start(tab === 'models' ? 'models' : 'loras', Number(id), String(name || ''), win.webContents);
   });
   handle('civitai:stop', (win, id) => downloads.stop(Number(id)));
   handle('civitai:downloads', () => downloads.list());
@@ -597,17 +599,61 @@ function register() {
     if (result.canceled) return null;
     const file = result.filePaths[0], name = path.basename(file);
     if ((await fs.promises.stat(file)).size > MAX_WORKFLOW) throw new Error(name + ' is too large for a workflow');
-    const { api } = await Convert.read(await fs.promises.readFile(file), name, engineSetup.port);
-    const draft = Guess.guess(api, path.basename(file, path.extname(file)));
+    fromCivitai.delete(win.webContents.id);
+    return toDraft(win, await fs.promises.readFile(file), name, path.basename(file, path.extname(file)), name);
+  });
+  // A workflow file made a draft for the page: bytes of the file called `name`, the draft named `title`, `from` kept as its source.
+  async function toDraft(win, bytes, name, title, from, more = {}) {
+    const { api } = await Convert.read(bytes, name, engineSetup.port);
+    const draft = Guess.guess(api, title);
     const id = win.webContents.id;
     if (!watched.has(win.webContents)) {
       watched.add(win.webContents);
-      win.webContents.once('destroyed', () => drafts.delete(id));
+      win.webContents.once('destroyed', () => { drafts.delete(id); fromCivitai.delete(id); });
     }
     const info = await runner.info(), foreign = Workflow.foreign(info, api, draft.outputs);
-    drafts.set(id, { draft, from: name, foreign });
-    return Guess.shown(draft, Workflow.missing(info, api), foreign);
+    drafts.set(id, { draft, from, foreign });
+    return { ...Guess.shown(draft, Workflow.missing(info, api), foreign), ...more };
+  }
+  // A workflow from Civitai (stage 8c; main/civitai-workflow.js): the version's file read in memory and checked against its SHA256,
+  // and the first workflow in it shown as Load workflow shows a file. The others in the file are kept for this page, which shows one
+  // at a time (`picks`, comfy:pickWorkflow). Nothing is written until Save; `title` is the card's name.
+  const fromCivitai = new Map();
+  handle('civitai:workflow', async (win, id, title) => {
+    ready();
+    const version = await civitai.version(Number(id));
+    const file = CivitaiSearch.modelFile(version, 'workflows');
+    if (!file) throw new Error('The version has no workflow file');
+    const sha256 = CivitaiSearch.sha256Of(file);
+    if (!sha256) throw new Error('Civitai gives no SHA256 for ' + file.name + ', so Kajiba could not check the file: it is not read');
+    const url = file.downloadUrl || version.downloadUrl;
+    if (typeof url !== 'string' || !url) throw new Error('Civitai gives no download for it');
+    const flows = CivitaiWorkflow.flowsIn(await civitai.bytes(url, { sha256, most: CivitaiWorkflow.MAX_FILE }), String(file.name));
+    const page = 'https://civitai.com/models/' + (Number(version.modelId) || 0) + '?modelVersionId=' + Number(id);
+    fromCivitai.set(win.webContents.id, { flows, page, title: String(title || '').slice(0, 80) });
+    // The first that reads: one that needs a node pack ComfyUI has not got is said when it is picked (Convert.read). A few are tried,
+    // since each is a page of ComfyUI's; then the first one's reason is said.
+    let failed = null;
+    for (let i = 0; i < Math.min(flows.length, TRY_FLOWS); i++) {
+      try {
+        return await pickWorkflow(win, i);
+      } catch (err) {
+        failed = failed || err;
+      }
+    }
+    throw failed;
   });
+  const TRY_FLOWS = 5;
+  handle('comfy:pickWorkflow', (win, index) => pickWorkflow(win, Number(index)));
+  function pickWorkflow(win, index) {
+    const held = fromCivitai.get(win.webContents.id);
+    if (!held) throw new Error('No workflow from Civitai is being loaded');
+    const flow = held.flows[index];
+    if (!flow) throw new Error('The file has no workflow ' + (index + 1));
+    const one = held.flows.length === 1;
+    return toDraft(win, flow.bytes, flow.name + '.json', one && held.title ? held.title : flow.name, held.page + (one ? '' : ' (' + flow.name + ')'),
+      { picks: held.flows.map((f) => f.name), pick: index });
+  }
   // PNG Info: the texts of a picture the page may read (opened or dropped): Forge's infotext and Bloom's own job. A picture that
   // is not a PNG has none here (Forge's JPEG and WebP keep theirs in EXIF, which Bloom does not read).
   handle('comfy:pngInfo', (win, file) => {
@@ -632,6 +678,7 @@ function register() {
     const base = file.name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-').replace(/[. ]+$/, '') || 'workflow';
     Files.writeNew(dir, base + '.json', JSON.stringify(file, null, 2));
     drafts.delete(win.webContents.id);
+    fromCivitai.delete(win.webContents.id);
     return file.name;
   });
   // A job: { workflow, values, loras, styles, count }. Its id now, the rest as comfy:job events to this page.

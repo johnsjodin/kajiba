@@ -129,8 +129,10 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   **Source: On Civitai** (etapp 8b; John, 2026-12-11): samma sökruta, familj och sortering frågar Civitai (`kajiba.civitai.search`,
   efter en paus i skrivandet, `SEARCH_MS`, eller Enter); en ny sökning höjer `civ.gen` så att ett äldre svar släpps, och nästa sida
   kommer när sista kortet syns. Ett kort är en `.gen-pic-cell` med kortets knapp och nedladdningsknappen bredvid (en knapp i en
-  knapp går inte); tangentbordet har detaljens Download. Workflows-fliken är av där, och galleriet öppnat för en rad är alltid On
-  this computer. Reglerna (versionen ett kort visar, om filen finns, vad stegen säger) är `G.versionFor`, `G.onDisk`,
+  knapp går inte); tangentbordet har detaljens Download. Galleriet öppnat för en rad är alltid On this computer. **Workflows On Civitai** (etapp 8c):
+  kortets knapp är Load (`G.loadButton`), som läser filen i huvudprocessen (`kajiba.civitai.workflow`) och öppnar Load workflows ruta
+  över galleriet (`BloomGenerate.showDraft(draft, then)`); en zip med flera har listan `#gen-load-pick`, och en som inte går att läsa
+  säger varför och lämnar den visade. Save stänger galleriet. Reglerna (versionen ett kort visar, om filen finns, vad stegen säger) är `G.versionFor`, `G.onDisk`,
   `G.downloadSaid`, `G.getButton`. **Detaljen är en kolumn som aldrig rullar** (UX-granskningen 2026-12-11-8, H1: 40 triggerord
   tryckte ut Download): namnet högst två rader, filen, "By" och "Goes to" en rad var med hela texten i hovertexten (`texts`), orden i
   `#gen-pics-words` som rullar, bilden alltid 220 px; statusraden är en rad. En misslyckad nästa sida frågas igen först efter

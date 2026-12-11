@@ -8,7 +8,7 @@ const Civitai = require('./civitai.js');
 const Families = require('./families.js');
 
 // The gallery's tabs as Civitai's model types (GET /api/v1/models, types).
-const TYPES = { loras: ['LORA', 'LoCon', 'DoRA'], models: ['Checkpoint'] };
+const TYPES = { loras: ['LORA', 'LoCon', 'DoRA'], models: ['Checkpoint'], workflows: ['Workflows'] };
 // The gallery's orders on Civitai: its own sorts ("Any other value is a 400").
 const SORTS = { downloads: 'Most Downloaded', rated: 'Highest Rated', newest: 'Newest' };
 const PAGE = 30;
@@ -41,19 +41,26 @@ function searchPath(o) {
   return '/models?' + q.toString();
 }
 
-// The file a version is downloaded as: its primary model file, else its first.
-function modelFile(version) {
-  const files = ((version && version.files) || []).filter((f) => f && typeof f === 'object' && f.type === 'Model' && typeof f.name === 'string');
+// A workflow on Civitai is a .zip of workflow files or one .json (Civitai's file types Archive and Config; stage 8c).
+const FLOW_FILE = /\.(zip|json)$/i;
+
+// The file a version is downloaded as: its primary model file, else its first (a workflow's: its primary .zip or .json).
+function modelFile(version, tab = 'loras') {
+  const all = ((version && version.files) || []).filter((f) => f && typeof f === 'object' && typeof f.name === 'string');
+  const files = tab === 'workflows' ? all.filter((f) => FLOW_FILE.test(f.name)) : all.filter((f) => f.type === 'Model');
   return files.find((f) => f.primary) || files[0] || null;
 }
 
-// Only .safetensors: a .ckpt or .pt is a pickle, which can run code when it is loaded.
-const safeFile = (name) => /\.safetensors$/i.test(String(name || ''));
+// Only .safetensors: a .ckpt or .pt is a pickle, which can run code when it is loaded. A workflow's file is read, never run.
+const safeFile = (name, tab = 'loras') => (tab === 'workflows' ? FLOW_FILE : /\.safetensors$/i).test(String(name || ''));
+
+// A file's SHA256 as Civitai gives it, or '': a file without one is not downloaded (security and code review 2026-12-11).
+const sha256Of = (file) => (file && file.hashes && /^[0-9a-f]{64}$/i.test(file.hashes.SHA256 || '') ? file.hashes.SHA256.toLowerCase() : '');
 
 // One version as a card shows it, or null without a model file. kind: the ComfyUI folder kind it goes into (folderKind).
 function versionOf(v, tab = 'loras') {
   if (!v || typeof v !== 'object' || !Number.isInteger(v.id)) return null;
-  const file = modelFile(v);
+  const file = modelFile(v, tab);
   if (!file) return null;
   const base = String(v.baseModel || '').slice(0, 100), image = Civitai.pickPreview(v.images);
   const published = v.publishedAt || v.createdAt;
@@ -61,7 +68,7 @@ function versionOf(v, tab = 'loras') {
     id: v.id, name: String(v.name || '').slice(0, 200), base, family: Families.ofBase(base), families: Families.fitting(Families.ofBase(base)),
     label: Families.label(Families.ofBase(base)), kind: folderKind(tab, Families.ofBase(base)),
     published: typeof published === 'string' ? published : '',
-    file: { name: String(file.name).slice(0, 255), sizeKB: Number(file.sizeKB) || 0, safe: safeFile(file.name) },
+    file: { name: String(file.name).slice(0, 255), sizeKB: Number(file.sizeKB) || 0, safe: safeFile(file.name, tab) },
     picture: image ? Civitai.sizedImageUrl(image.url, CARD_WIDTH) : null,
     words: Civitai.cleanTrainedWords(v.trainedWords).slice(0, 200),
   };
@@ -88,8 +95,9 @@ function pageOf(answer, tab = 'loras') {
 }
 
 // ComfyUI's folder kind (GET /internal/folder_paths) a download goes into: a LoRA's, a classic checkpoint's, or a diffusion model's.
+// A workflow goes into none of them: 'workflows', which Load workflow saves in Kajiba's settings folder.
 function folderKind(tab, family) {
-  if (tab === 'loras') return 'loras';
+  if (tab === 'loras' || tab === 'workflows') return tab;
   return !family || CHECKPOINT_FAMILIES.has(family) ? 'checkpoints' : 'diffusion_models';
 }
 
@@ -105,4 +113,4 @@ function targetFolder(dirs, forge) {
   return list.find(under) || list[0] || null;
 }
 
-module.exports = { TYPES, SORTS, PAGE, CARD_WIDTH, familyBases, searchPath, modelFile, safeFile, versionOf, hitFrom, pageOf, folderKind, targetFolder };
+module.exports = { TYPES, SORTS, PAGE, CARD_WIDTH, familyBases, searchPath, modelFile, safeFile, sha256Of, versionOf, hitFrom, pageOf, folderKind, targetFolder };

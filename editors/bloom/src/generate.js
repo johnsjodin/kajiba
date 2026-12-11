@@ -253,7 +253,7 @@
     say('');
     try {
       const draft = await comfy.loadWorkflow();
-      if (draft) showDraft(draft);
+      if (draft) showDraft(draft, null);
     } catch (err) {
       say(String(err.message), true);
     } finally {
@@ -262,7 +262,16 @@
   }
   $('gen-workflow-load').addEventListener('click', loadWorkflow);
 
-  function showDraft(draft) {
+  // A draft in the box. A file from Civitai may hold several workflows (stage 8c): `picks` names them and Workflow shows which one
+  // this is. then(name): called once it is saved (the gallery closes); a draft of the same file keeps the one given first.
+  let afterSave = null;
+  function showDraft(draft, then) {
+    if (then !== undefined) afterSave = then;
+    const picks = draft.picks || [], pick = $('gen-load-pick');
+    pick.textContent = '';
+    for (const [i, n] of picks.entries()) pick.append(new Option(n, String(i)));
+    pick.value = pick.dataset.shown = String(draft.pick || 0);
+    $('gen-load-pick-box').hidden = picks.length < 2;
     $('gen-load-name').value = draft.name;
     const family = $('gen-load-family');
     family.textContent = '';
@@ -327,9 +336,23 @@
     $('gen-load-loras').checked = draft.loras;
     $('gen-load-loras-box').hidden = !draft.loras;
     $('gen-load-status').textContent = '';
+    if (loadBox.open) return;
     loadBox.showModal();
     $('gen-load-name').select();
   }
+  // Another workflow of the file: its own draft, the box kept open. One that does not read says why, and the one shown stays.
+  $('gen-load-pick').addEventListener('change', async () => {
+    const pick = $('gen-load-pick'), was = pick.dataset.shown;
+    pick.disabled = true;
+    try {
+      showDraft(await comfy.pickWorkflow(Number(pick.value)));
+    } catch (err) {
+      pick.value = was;
+      $('gen-load-status').textContent = String(err.message);
+    } finally {
+      pick.disabled = false;
+    }
+  });
 
   let foreign = 0; // how many nodes of the draft run more than ComfyUI's own
   const untrusted = () => foreign > 0 && !$('gen-load-trust').checked;
@@ -365,6 +388,7 @@
       await loadWorkflows();
       loadBox.close();
       say('Saved ' + name + '. It is in the list of workflows, under its family');
+      if (afterSave) afterSave(name);
     } catch (err) {
       $('gen-load-status').textContent = String(err.message);
     } finally {
@@ -1728,6 +1752,8 @@
     // stops on one ComfyUI has not got, and says which.
     blockedWith: (name) => Form.blocked({ workflow: workflows.some((w) => w.name === name), missing: 0, engine: engine && engine.state }),
     ready,
+    // Load workflow's box with a draft from elsewhere (the gallery's workflows from Civitai); then(name) once it is saved.
+    showDraft,
     // What ComfyUI offers for Create's workflow (its last answer), or null before it is ready (the Detailer's lists).
     lists: () => lists,
     say,

@@ -33,13 +33,18 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   på 127.0.0.1, nyckeln ur Motrix egen `system.json`; `KAJIBA_MOTRIX=off` i en testapp om inte `launch({ motrix })` ger
   `tests/helpers/fake-motrix.js`). En nedladdning tar LoRA Info:s nyckel i Forges `config.json` (`forgeKey`), läst när den behövs,
   aldrig sparad, och skickad bara till Civitais nedladdningsadress, aldrig vidare till lagringen eller till Motrix: Motrix får bara
-  Civitais signerade adress (`link`), och skickar Civitai filen direkt laddar Kajiba ner den själv. `smith.js`: Prompt Smith (Blooms Enhance)
+  Civitais signerade adress (`link`), och skickar Civitai filen direkt laddar Kajiba ner den själv. **Workflows On Civitai** (etapp 8c): laddas aldrig ner till en mapp.
+  `civitai-workflow.js` (rent: workflowerna i versionens `.json` eller `.zip`, kollade med `Convert.kindOf`, med tak för filen, varje
+  workflow och allt uppackat tillsammans) och `zip.js` (en zip läst i minnet med `zlib`, inget skrivs med en posts namn); filen läses
+  med `civitai.bytes` (bara med SHA256) och öppnas i Load workflows ruta, en workflow i taget (`comfy:pickWorkflow`). `smith.js`: Prompt Smith (Blooms Enhance)
   och Tag Autocompletes listor; presets, inställningar och taggfiler kopieras en gång ur Forge till `bloom/presets` och `bloom/tags`,
   språkmodellen anropas här. API-nyckeln sparas krypterad när Windows kan (`safeStorage`; annars i klartext, som Forge), går aldrig
   till en sida, och skickas bara till ursprunget den gavs för (`keyFor`) och bara över https eller till den här datorn. En testapp importerar
   inget ur Johns Forge (`KAJIBA_FORGE=off`; `launch({ forge })` ger en mapp). **Load workflow:** `convert.js` gör en
   workflowfil till API-formatet (Comfys eget format genom Comfys egen sida i ett dolt fönster med egen session), `guess.js` gissar
-  reglagen; sidan får fälten som text och svarar med index, aldrig en graf. `Workflow.missing` säger vad ComfyUI saknar, och runnern
+  reglagen; sidan får fälten som text och svarar med index, aldrig en graf. En nod ComfyUI saknar (ett nodpaket som inte är
+  installerat) kommer ur Comfys sida utan `class_type` och med fälten som `UNKNOWN`, så en fil i Comfys format med en sådan nekas med
+  nodens namn och paket (`Convert.unknownNodes`): den går inte att köra senare heller, utan laddas om när paketet finns (mätt 2026-12-11). `Workflow.missing` säger vad ComfyUI saknar, och runnern
   stoppar en körning med ett värde ComfyUI inte har, också i en gren bakom en switch: ComfyUI avvisar då hela grenen och kör resten
   utan ett ord. Ett Electron-skript som använder den dolda sidan behöver `app.on('window-all-closed', () => {})`.
 - `launcher/`: startsidan.

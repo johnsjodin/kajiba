@@ -144,12 +144,18 @@
     return { label: 'Download', icon: 'ic-arrow-line-down', disabled: false, title: 'Download ' + name + ' into ComfyUI\'s folder for it, through Motrix when it runs' };
   }
 
+  // A workflow card's button On Civitai (stage 8c): Load reads the file and opens Load workflow; nothing is saved until Save there.
+  function loadButton(name, loading) {
+    if (loading) return { label: 'Loading', icon: 'ic-arrow-line-down', disabled: true, title: 'Reading ' + name + ' from Civitai' };
+    return { label: 'Load', icon: 'ic-arrow-line-down', disabled: false, title: 'Load ' + name + ': it opens in Load workflow, which says what ComfyUI lacks; Save keeps it in Bloom' };
+  }
+
   // The model's page on Civitai, with the version.
   const civitaiPage = (hit, version) => 'https://civitai.com/models/' + hit.id + (version ? '?modelVersionId=' + version.id : '');
 
   const api = {
     TABS, ALL, nameOf, fits, shown, sorted, families, workflowFor, findable, summary, wordsButton, wordsSaid,
-    CIVITAI_SORTS, versionFor, onDisk, sizeText, downloadSaid, ICONS, getButton, civitaiPage,
+    CIVITAI_SORTS, versionFor, onDisk, sizeText, downloadSaid, ICONS, getButton, loadButton, civitaiPage,
   };
   root.BloomGalleryForm = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
