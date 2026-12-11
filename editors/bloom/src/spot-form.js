@@ -8,7 +8,7 @@
   const MAX_CLICKS = 32; // on one spot, plus and minus each: as main/workflow.js takes them
   const GROW = 4;        // the mask grown, and its edge blurred, as the Detailer's defaults
   const BLUR = 4;
-  const BADGE = 11;      // a badge's radius, in screen pixels
+  const BADGE = 12;      // a badge's radius, in screen pixels: 24 across, WCAG 2.5.8's least (UX review 2026-12-11, L13)
 
   // A click, in the picture's pixels: whole, and on the picture.
   const point = (p, w, h) => ({ x: Math.min(w - 1, Math.max(0, Math.floor(p.x))), y: Math.min(h - 1, Math.max(0, Math.floor(p.y))) });

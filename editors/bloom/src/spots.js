@@ -12,7 +12,7 @@
   const Ed = ed.refine, Sp = ed.spots;
 
   // The spots, in the order they are made again: S.spot's fields, and key (which spot an answer is for), ask (the last finding asked
-  // of it), mask (RGBA, the picture's size) and tint (a canvas of it in the accent colour).
+  // of it), mask (RGBA, the picture's size), tint (a canvas of it in the accent colour) and edge (its outline, tintOf).
   let spots = [];
   let chosen = -1;   // the spot Shift+click and Alt+click change, and Delete takes away
   let editing = -1;  // the spot whose line is open
@@ -43,23 +43,31 @@
     ctx.drawImage(img, 0, 0, w, h);
     return ctx.getImageData(0, 0, w, h).data;
   }
-  // The mask in the accent colour, clear elsewhere: drawn over the picture.
+  // The mask in the accent colour, clear elsewhere (tint, drawn half see-through over the picture), and its outline (edge, drawn
+  // solid): the accent on the thing's border and a dark line just outside it, so that the thing shows on skin and warm colours too
+  // (docs/bloom-spots.md: a tinted face with a thin edge; UX review 2026-12-11, L6).
   function tintOf(mask, w, h) {
-    const c = canvasOf(w, h), ctx = c.getContext('2d');
-    const out = ctx.createImageData(w, h), accent = colour('--accent', '#f59a50');
+    const tint = canvasOf(w, h), edge = canvasOf(w, h);
+    const tctx = tint.getContext('2d'), ectx = edge.getContext('2d');
+    const fill = tctx.createImageData(w, h), line = ectx.createImageData(w, h);
     const probe = canvasOf(1, 1).getContext('2d', { willReadFrequently: true });
-    probe.fillStyle = accent;
+    probe.fillStyle = colour('--accent', '#f59a50');
     probe.fillRect(0, 0, 1, 1);
     const [r, g, b] = probe.getImageData(0, 0, 1, 1).data;
-    for (let i = 0; i < mask.length; i += 4) {
-      if (mask[i] <= 127) continue;
-      out.data[i] = r;
-      out.data[i + 1] = g;
-      out.data[i + 2] = b;
-      out.data[i + 3] = 255;
+    const on = (x, y) => x >= 0 && y >= 0 && x < w && y < h && mask[(y * w + x) * 4] > 127;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4, inside = mask[i] > 127;
+        const border = inside ? !on(x - 1, y) || !on(x + 1, y) || !on(x, y - 1) || !on(x, y + 1)
+          : on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1);
+        if (inside) [fill.data[i], fill.data[i + 1], fill.data[i + 2], fill.data[i + 3]] = [r, g, b, 255];
+        if (border && inside) [line.data[i], line.data[i + 1], line.data[i + 2], line.data[i + 3]] = [r, g, b, 255];
+        else if (border) line.data[i + 3] = 200; // black, mostly opaque
+      }
     }
-    ctx.putImageData(out, 0, 0);
-    return c;
+    tctx.putImageData(fill, 0, 0);
+    ectx.putImageData(line, 0, 0);
+    return { tint, edge };
   }
 
   // SAM 3 asked for a spot's mask; a later ask for the same spot, or the spot taken away, lets the answer go.
@@ -84,7 +92,7 @@
       if (found.cancelled || !found.pictures.length) return set({ state: 'error', why: 'SAM 3 gave no mask' });
       const mask = await pixelsOf(found.pictures[0], w, h);
       const bounds = D.measure(mask, w, h);
-      set(bounds ? { state: 'found', mask, bounds, tint: tintOf(mask, w, h) } : { state: 'none', mask: null, bounds: null, tint: null });
+      set(bounds ? { state: 'found', mask, bounds, ...tintOf(mask, w, h) } : { state: 'none', mask: null, bounds: null, tint: null, edge: null });
     } catch (err) {
       set({ state: 'error', why: String(err && err.message) });
     }
@@ -92,7 +100,11 @@
 
   // --- The line at the pointer ------------------------------------------------------------------------------------------------
 
+  let openedAt = null; // the view the line was opened in (zoom and place), set at its first drawing
+  let untouched = false; // the line was opened again from its badge and nothing is written in it yet: Delete takes the spot away
   function open(i, screen, isNew) {
+    openedAt = null;
+    untouched = !isNew;
     editing = i;
     fresh = isNew;
     before = spots[i].line;
@@ -100,9 +112,11 @@
     $('spot-name').textContent = 'Spot ' + (i + 1);
     $('spot-line').value = spots[i].line;
     box.hidden = false;
-    // Below and right of the click, kept inside the view.
-    const x = Math.max(0, Math.min(off.x + screen.x + 12, wrap.clientWidth - box.offsetWidth));
-    const y = Math.max(0, Math.min(off.y + screen.y + 12, wrap.clientHeight - box.offsetHeight));
+    // Below and right of the click; where it does not fit, above or left of it, so that it never covers the click and its badge
+    // (UX review 2026-12-11, L5). Kept inside the view.
+    const side = (at, size, room) => Math.max(0, Math.min(at + 12 + size <= room ? at + 12 : at - 12 - size, room - size));
+    const x = side(off.x + screen.x, box.offsetWidth, wrap.clientWidth);
+    const y = side(off.y + screen.y, box.offsetHeight, wrap.clientHeight);
     box.style.left = x + 'px';
     box.style.top = y + 'px';
     // After the click: its mousedown would take the focus back to the page.
@@ -123,13 +137,17 @@
     changed();
   }
   $('spot-line').addEventListener('input', () => {
+    untouched = false;
     if (editing >= 0) spots[editing] = { ...spots[editing], line: $('spot-line').value };
   });
   $('spot-line').addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter') {
       ev.preventDefault();
       ev.stopPropagation();
+      // The line says what is next, not still "write what it should be" (UX review 2026-12-11, L7).
+      const i = editing, line = spots[i].line.trim();
       close();
+      say('Spot ' + (i + 1) + ': ' + (line || 'the Prompt of Refine and inpaint') + '. ' + S.name(spots.length) + ' with Refine and inpaint\'s button (Ctrl+Enter)');
     } else if (ev.key === 'Escape') {
       ev.preventDefault();
       ev.stopPropagation();
@@ -138,6 +156,14 @@
         spots[editing] = { ...spots[editing], line: before };
         close();
       }
+    } else if (ev.key === 'Delete' && !ev.ctrlKey && !ev.altKey && !ev.shiftKey && !ev.metaKey) {
+      // A badge clicked opens the line with all of it selected, and Delete then takes the spot away, as the help says (UX review
+      // 2026-12-11, M3). Only before anything is written in it: Delete in a line being written deletes text (Ctrl+A, Delete
+      // took the whole spot away in a review script). Backspace empties the line, and typing replaces it.
+      if (!untouched) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      remove(editing);
     }
   });
   // A click elsewhere keeps the line (docs/bloom-spots.md).
@@ -190,7 +216,7 @@
       Sp.deselect();
       if (!spots.length) on = { serial: Ed.serial(), width: w, height: h };
       const key = ++keys;
-      spots.push({ ...S.spot(p, w, h), key, mask: null, tint: null, ask: 0 });
+      spots.push({ ...S.spot(p, w, h), key, mask: null, tint: null, edge: null, ask: 0 });
       chosen = spots.length - 1;
       say('Spot ' + spots.length + ': write what it should be, then Enter. Shift+click adds to the thing, Alt+click takes away');
       open(chosen, screen, true);
@@ -200,6 +226,8 @@
     const c = S.click(spots[r.at], p, r.does === 'minus', w, h);
     if (c.error) return say(c.error, true);
     spots[r.at] = { ...spots[r.at], ...c.spot };
+    const clicks = spots[r.at].plus.length + spots[r.at].minus.length;
+    say('Spot ' + (r.at + 1) + ': found again with ' + clicks + ' clicks');
     find(spots[r.at].key);
     changed();
   });
@@ -226,6 +254,12 @@
   // --- Drawn over the picture ---------------------------------------------------------------------------------------------------
 
   Sp.draw((g, view) => {
+    // The line belongs where it was opened: a zoom or a move of the view closes it, keeping what it says (UX review 2026-12-11, L8).
+    if (editing >= 0) {
+      const at = view.zoom + ' ' + view.x + ' ' + view.y;
+      if (openedAt === null) openedAt = at;
+      else if (openedAt !== at) Promise.resolve().then(close);
+    }
     if (!spots.length) return;
     const doc = ed.state.doc;
     const { zoom, x, y } = view;
@@ -236,21 +270,24 @@
       if (!s.tint) continue;
       g.globalAlpha = i === chosen ? 0.5 : 0.3;
       g.drawImage(s.tint, x, y, doc.width * zoom, doc.height * zoom);
+      g.globalAlpha = 1;
+      g.drawImage(s.edge, x, y, doc.width * zoom, doc.height * zoom);
     }
     g.globalAlpha = 1;
     const red = colour('--playhead', '#ff6b6b'), accent = colour('--accent', '#f59a50');
-    // The chosen spot's clicks: on the thing white, off it red.
+    // The chosen spot's clicks: on the thing white edged in black, off it red edged in white, 10 px, so that both show on the tint
+    // (UX review 2026-12-11, L14).
     if (chosen >= 0) {
       const s = spots[chosen];
-      for (const [list, fill] of [[s.plus, '#fff'], [s.minus, red]]) {
+      for (const [list, fill, rim] of [[s.plus, '#fff', '#000'], [s.minus, red, '#fff']]) {
         for (const p of list) {
           const c = toScreen({ x: p.x + 0.5, y: p.y + 0.5 });
           g.beginPath();
-          g.arc(c.x, c.y, 4, 0, Math.PI * 2);
+          g.arc(c.x, c.y, 5, 0, Math.PI * 2);
           g.fillStyle = fill;
           g.fill();
           g.lineWidth = 1.5;
-          g.strokeStyle = '#000';
+          g.strokeStyle = rim;
           g.stroke();
         }
       }

@@ -47,7 +47,9 @@
     row.textContent = '';
     settings.passes.forEach((q, i) => {
       const b = document.createElement('button');
-      b.textContent = D.label(q);
+      // Named by the first word; with three or four passes by the number, since 113 px holds no four words (UX review 2026-12-11,
+      // M2: "f." "h." "e."). The words are in the hover text and the group's heading.
+      b.textContent = settings.passes.length > 2 ? String(i + 1) : D.label(q);
       b.title = 'Pass ' + (i + 1) + (q.on ? '' : ', off') + ': ' + (q.words.trim() || 'no words yet') + '. Click to show its settings';
       b.setAttribute('aria-pressed', String(i === settings.at));
       b.classList.toggle('off', !q.on);
@@ -64,9 +66,13 @@
     $('gen-ad-pass-on').checked = p.on;
     const on = settings.passes.filter((q) => q.on);
     $('gen-ad-out').textContent = settings.on ? (on.length ? on.map(D.label).join(', ') : 'no pass on') : '';
+    // All of it in the hover text, since the heading cuts a long list (UX review 2026-12-11, L12).
+    $('gen-ad-out').title = 'What the Detailer finds, while it is on' + ($('gen-ad-out').textContent ? ': ' + $('gen-ad-out').textContent : '');
     // The boxes are greyed out while the tick is not in, as Hires fix's (John, 2026-12-10, UX review L11).
-    // More only shows other boxes, so it works with the Detailer off, as Hires fix's More does.
-    for (const el of $('gen-detail').querySelectorAll('input, select, textarea, button')) if (el.id !== 'gen-ad-more') el.disabled = !settings.on;
+    // More and the pass buttons only show other boxes, so they work with the Detailer off, as Hires fix's More does (UX review
+    // 2026-12-11, L10).
+    const shows = (el) => el.id === 'gen-ad-more' || el.parentElement.id === 'gen-ad-passes';
+    for (const el of $('gen-detail').querySelectorAll('input, select, textarea, button')) if (!shows(el)) el.disabled = !settings.on;
     if (settings.on) {
       $('gen-ad-add').disabled = settings.passes.length >= D.MAX_PASSES;
       $('gen-ad-remove').disabled = settings.passes.length <= 1;

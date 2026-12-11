@@ -523,6 +523,21 @@ test('Spots: a click finds the thing with SAM 3 and opens a line at the pointer;
   assert.equal((await spots(page))[0].line, 'a red cup');
   await page.waitForFunction(() => document.getElementById('ref-run').textContent === 'Inpaint 1 spot');
   assert.equal(await text(page, 'ref-what'), 'Spots');
+  // The button is as wide whatever it says, up to 16 spots, and Count does not move (UX review 2026-12-11, M1).
+  const widths = await page.evaluate(async () => {
+    const g = document.getElementById('grp-refine'), b = document.getElementById('ref-run'), was = [g.open, b.textContent];
+    g.open = true;
+    const out = [];
+    for (const word of ['Refine', 'Inpaint', 'Inpaint 1 spot', 'Inpaint 16 spots', 'Cancel']) {
+      b.textContent = word;
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      out.push([Math.round(b.getBoundingClientRect().width * 10), b.scrollWidth <= b.clientWidth, Math.round(b.nextElementSibling.getBoundingClientRect().x * 10)]);
+    }
+    [g.open, b.textContent] = was;
+    return out;
+  });
+  assert.deepEqual(widths, Array(5).fill(widths[0]), JSON.stringify(widths));
+  assert.equal(widths[0][1], true, 'the longest word fits');
   assert.equal(await page.isDisabled('#ref-area'), true, 'a spot is always made as a part');
   assert.equal(await page.isEnabled('#ref-pad'), true);
 
@@ -582,6 +597,22 @@ test('Spots: a click finds the thing with SAM 3 and opens a line at the pointer;
   await page.keyboard.press('Enter');
   assert.equal(await page.evaluate(() => window.ImageEditor.state.sel), null);
   await found(page);
+  // In a line being written, Ctrl+A and Delete delete the text, not the spot.
+  await clickAt(page, 90, 60);
+  await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'spot-line');
+  await page.keyboard.type('x');
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Delete');
+  assert.deepEqual([await page.evaluate(() => window.BloomSpots.count()), await page.inputValue('#spot-line')], [2, '']);
+  await page.keyboard.press('Escape'); // a new spot: taken away
+  await page.waitForFunction(() => window.BloomSpots.count() === 1);
+  await found(page);
+  // The help's way: click the badge (its line opens, all selected) and press Delete (UX review 2026-12-11, M3).
+  await clickAt(page, 32, 24);
+  await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'spot-line');
+  await page.keyboard.press('Delete');
+  await page.waitForFunction(() => window.BloomSpots.count() === 0);
+  assert.equal(await page.isHidden('#spot-box'), true);
   assert.deepEqual(errors, []);
 });
 

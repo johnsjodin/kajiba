@@ -203,7 +203,7 @@ details.sub > summary:hover { color: var(--text); } /* the accent as text on a h
 .mat-model-row { align-self: stretch; }
 .row.mat-model-row label { flex: 1; min-width: 0; display: flex; flex-direction: row; align-items: center; gap: 6px; font-size: 13px; }
 .row.mat-model-row select { flex: 1; min-width: 0; text-overflow: ellipsis; }
-#btn-mat-model { min-width: 7.5em; }
+#btn-mat-model { min-width: 7.7em; } /* as wide as With a model, so that Cancel keeps its width (UX review 2026-12-11, L4) */
 /* As wide as Cancel as Upscale: the button keeps its width when its word changes (UX review 2026-12-10, M1). */
 #btn-upscale { min-width: 6em; }
 /* Overlap under the tick it belongs to, its label in line with the tick's text; Upscale on a row of its own at the end, so that it
@@ -340,7 +340,8 @@ body[data-mode="generate"] #view, body[data-mode="generate"] #drop-hint, body[da
 .gen-ad-view { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .gen-ad-head { gap: 4px; }
 .gen-ad-passes { display: flex; gap: 4px; flex: 1; min-width: 0; overflow: hidden; }
-.gen-ad-passes button { flex: 0 1 auto; min-width: 0; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* At least 24 px, WCAG 2.5.8 (UX review 2026-12-11, M2): four fit the row's 113 px, named 1 to 4. */
+.gen-ad-passes button { flex: 0 1 auto; min-width: 24px; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gen-ad-passes button.off { color: var(--muted); }
 .gen-ad-head label.check { margin-left: 4px; }
 #gen-settings .row.stack label.gen-ad-words { flex: 2.2; min-width: 0; }
@@ -556,8 +557,10 @@ input[type="range"].fill:disabled { opacity: .45; cursor: default; }
 label.ref-text { display: flex; flex-direction: row; align-items: flex-start; gap: 6px; width: 100%; font-size: 13px; line-height: 28px; }
 label.ref-text textarea { width: 100%; box-sizing: border-box; resize: none; padding: 4px 8px; background: var(--field); color: var(--text); border: 0;
   border-bottom: 1px solid var(--control-border); font: 14px/20px var(--font); cursor: text; }
-#grp-refine .ref-go { align-items: center; gap: 10px; }
-#grp-refine .ref-go #ref-run { flex: 1; height: 40px; font-size: 16px; font-weight: 600; }
+/* The button is as wide whatever it says (UX review 2026-12-11, M1): its longest word, "Inpaint 16 spots", fits the room beside
+   Count with this padding and gap, so that neither it nor Count moves when the word changes. */
+#grp-refine .ref-go { align-items: center; gap: 6px; }
+#grp-refine .ref-go #ref-run { flex: 1; height: 40px; font-size: 16px; font-weight: 600; padding: 0 6px; gap: 6px; }
 #grp-refine .ref-go label { flex: none; flex-direction: row; align-items: center; gap: 6px; font-size: 13px; }
 #grp-refine .ref-go input { width: 48px; }
 body:not([data-mode="generate"]) [aria-invalid="true"] { border-bottom-color: #ff8f8f; box-shadow: inset 0 -1px 0 #ff8f8f; }

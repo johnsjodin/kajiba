@@ -1243,9 +1243,15 @@ test('the Detailer finds the parts with SAM 3, makes each again cut by its mask,
   await page.click('#gen-tab-detail');
   assert.equal(await page.isChecked('#gen-ad-on'), false, 'clicking a tab\'s name does not tick it');
   // Off at first, its boxes greyed out; a pass for faces and one for hands, the hands off; SAM 3 the model that finds.
-  const greyed = () => page.evaluate(() => [...document.querySelectorAll('#gen-detail input, #gen-detail select, #gen-detail textarea, #gen-detail button')].filter((b) => b.id !== 'gen-ad-more').map((b) => b.disabled));
+  const greyed = () => page.evaluate(() => [...document.querySelectorAll('#gen-detail input, #gen-detail select, #gen-detail textarea, #gen-detail button')]
+    .filter((b) => b.id !== 'gen-ad-more' && b.parentElement.id !== 'gen-ad-passes').map((b) => b.disabled));
   assert.ok((await greyed()).every(Boolean));
   assert.equal(await page.isEnabled('#gen-ad-more'), true, 'More shows the other boxes while the Detailer is off, as Hires fix\'s does');
+  // So do the pass buttons (UX review 2026-12-11, L10).
+  assert.deepEqual(await page.$$eval('#gen-ad-passes button', (bs) => bs.map((b) => b.disabled)), [false, false]);
+  await page.click('#gen-ad-passes button:nth-child(2)');
+  assert.equal(await page.inputValue('#gen-ad-words'), 'hand');
+  await page.click('#gen-ad-passes button:nth-child(1)');
   assert.equal(await text(page, 'gen-ad-out'), '');
   // Ticked from Hires fix's tab, it shows its own.
   await page.click('#gen-tab-hires');
@@ -1283,7 +1289,12 @@ test('the Detailer finds the parts with SAM 3, makes each again cut by its mask,
   // A third pass, added and removed again.
   await page.click('#gen-ad-add');
   assert.equal(await page.evaluate(() => document.activeElement.id), 'gen-ad-words');
-  assert.deepEqual(await page.$$eval('#gen-ad-passes button', (bs) => bs.map((b) => b.textContent)), ['face', 'hand', 'new']);
+  // Three passes are named by their number, the words in the hover text (UX review 2026-12-11, M2), each at least 24 px wide.
+  assert.deepEqual(await page.$$eval('#gen-ad-passes button', (bs) => bs.map((b) => [b.textContent, b.title.split(':')[1].trim().split('.')[0], b.getBoundingClientRect().width >= 24])),
+    [['1', 'face', true], ['2', 'hand', true], ['3', 'no words yet', true]]);
+  await page.click('#gen-ad-add');
+  assert.deepEqual(await page.$$eval('#gen-ad-passes button', (bs) => bs.map((b) => b.getBoundingClientRect().width >= 24)), [true, true, true, true], 'four');
+  await page.click('#gen-ad-remove');
   await page.click('#gen-ad-remove');
   assert.deepEqual(await page.$$eval('#gen-ad-passes button', (bs) => bs.map((b) => b.textContent)), ['face', 'hand']);
 
