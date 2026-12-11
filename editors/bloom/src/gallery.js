@@ -664,13 +664,14 @@
     get.disabled = b.disabled || !v.file.safe;
     for (const icon of G.ICONS) get.classList.toggle(icon, icon === b.icon);
   }
-  function remarkCiv() {
+  // The cards marked again: all, or (versionId) those showing that version.
+  function remarkCiv(versionId) {
     const byId = new Map(civ.hits.map((h) => [h.id, h]));
     for (const cell of $('gen-pics-grid').querySelectorAll('.gen-pic-cell')) {
       const hit = byId.get(Number(cell.querySelector('.gen-pic').dataset.id));
-      if (hit) markCiv(cell, hit);
+      if (hit && (versionId === undefined || versionOf(hit).id === versionId)) markCiv(cell, hit);
     }
-    if (detail && source === 'civitai') renderDetail();
+    if (detail && source === 'civitai' && (versionId === undefined || versionOf(detail).id === versionId)) renderDetail();
   }
 
   function renderCivDetail(hit) {
@@ -760,7 +761,10 @@
         else models = await comfy.models().catch(() => models);
         pictures[e.tab === 'loras' ? 'loras' : 'models'].clear();
       }
-      if (box.open && source === 'civitai') remarkCiv();
+      // A step on the way marks the cards of its version only; one that ends marks them all, for a file may be on this computer now
+      // (optimizer review 2026-12-11-civitai: each step marked every card against every file, 52 ms for 150 cards and 3000 files).
+      const ended = ['done', 'failed', 'stopped'].includes(e.state);
+      if (box.open && source === 'civitai') ended ? remarkCiv() : remarkCiv(e.id);
       else if (box.open && e.state === 'done') render();
     });
   }
@@ -831,6 +835,7 @@
   box.addEventListener('close', () => {
     unrest();
     clearTimeout(civTimer);
+    civPictures.clear(); // Civitai's pictures as data URLs are not kept between openings (optimizer review 2026-12-11-civitai)
     if (finding) {
       finding.stop = true;
       finding.why = finding.why || 'the gallery was closed';
