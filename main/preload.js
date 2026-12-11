@@ -78,6 +78,18 @@ contextBridge.exposeInMainWorld('kajiba', {
     confirmFolder: call('settings:confirmFolder'),
     defaultFolder: call('settings:defaultFolder'),
   },
+  // Bloom's Prompt Smith and Tag Autocomplete (main/smith.js). state gives { endpoint, model, preset, hasKey, presets } (never the key);
+  // change({ endpoint, model, preset, key }) keeps what is given and gives the state; models lists the endpoint's models; enhance(text)
+  // gives { prompt, seconds } from the language model, and stop ends this page's request (it then fails with Stopped); tags gives
+  // Tag Autocomplete's lists as text, { tags, extra }.
+  smith: {
+    state: call('smith:state'),
+    change: call('smith:change'),
+    models: call('smith:models'),
+    enhance: call('smith:enhance'),
+    stop: call('smith:stop'),
+    tags: call('smith:tags'),
+  },
   // The error logs (main/log.js): read gives today's entries of a kind (comfyui, cut, bloom, wave) and the folder the days lie in;
   // write adds one to an editor's own (cut, bloom or wave). ComfyUI's is written by the main process.
   log: {

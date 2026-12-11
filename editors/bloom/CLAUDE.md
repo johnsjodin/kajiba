@@ -113,6 +113,11 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
 `main/runner.js`), och händelserna för Upscales lager har sorten `layer`, som ingen workflowfil kan ha. Med Refine in tiles (3d,
   Forges SD upscale) görs bilden sedan om ruta för ruta genom `window.BloomRefine.request` (Refine-gruppens inställningar),
   lagd med `R.tiles`, och blir lagret Refined i samma steg. Refine och Upscale kör aldrig samtidigt (`BloomUpscale.busy`).
+  **Enhance och Tag autocomplete** (etapp 7, Forges Prompt Smith och Tag Autocomplete): `src/smith.js` (`BloomSmith`, rena regler,
+  porterade med Prompt Smiths tester) och `src/tags.js` (`BloomTags`, ren sökning och insättning); `src/enhance.js` (knappen bredvid
+  Style och Settings-raderna) och `src/tag-complete.js` (listan `#gen-tags` för varje `textarea[data-tags]`). Anropet och nyckeln bor i
+  `main/smith.js`. Text skrivs in med `execCommand('insertText')`, så att Ctrl+Z i rutan tar tillbaka den. `tests/enhance.e2e.test.js`
+  kör båda mot en låtsasmodell.
   **Refine and inpaint** (Edits första grupp, etapp 2): `src/refine-form.js` (rena regler: storlekarna, maskens del, Start from,
   jobbet ur Generates) och `src/refine.js` (gränssnittet). Den tar Creates workflow, modell, LoRAs och sampling
   (`window.BloomGenerate`), eller en egen modell i rutan Model (John, 2026-12-10), som körs med sin workflows inställningar som Create
@@ -127,7 +132,8 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   `KajibaPrints`) före `../../shared/project-ui.js`, `values.js` före `layers.js` och `batch.js` (de
   tar `Values` när de laddas), `filters.js` och `matte.js` före `work.js`, `project.js` efter
   `batch.js`, `keys.js` före `app.js`; efter `app.js` `engine.js`, `prompt.js`, `png-info.js`, `gen-form.js`, `gen-menus.js`, `generate.js`,
-  `ref-form.js`, `references.js`, `control-form.js`, `control.js`, `detail-form.js`, `detailer.js`, `refine-form.js`, `spot-form.js`, `spots.js`, `refine.js`, `upscale.js`, `bg-model.js` (bara i sidan). Färgerna kommer ur `shared/theme.css`, hjälpsidans stil ur
+  `ref-form.js`, `references.js`, `control-form.js`, `control.js`, `detail-form.js`, `detailer.js`, `refine-form.js`, `spot-form.js`, `spots.js`, `refine.js`, `upscale.js`, `bg-model.js`, `smith.js`, `tags.js`, `enhance.js`,
+  `tag-complete.js` (bara i sidan). Färgerna kommer ur `shared/theme.css`, hjälpsidans stil ur
   `shared/help.css`.
 
 ## Hur det hänger ihop
@@ -145,7 +151,8 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   meny, utom Crop-menyn vid ett klick i bilden (`data-stay-for="#view"`): den ska stå kvar medan
   rektangeln dras.
 - **Blooms flik i Settings** (`#settings-bloom` i `index.html`, John 2026-12-11): Export as och Quality, och modellerna för
-  Upscale (`upscale-model`), Background (`mat-model`), Detailer (`gen-ad-model`, en för alla pass) och ControlNet (`gen-cn-model`).
+  Upscale (`upscale-model`), Background (`mat-model`), Detailer (`gen-ad-model`, en för alla pass) och ControlNet (`gen-cn-model`);
+  etapp 7: Tag autocomplete (`tags-on`) och Enhance (`smith-endpoint`, `smith-model`, `smith-key`, `smith-preset`).
   Modulerna fyller sina listor som förut och också när fönstret öppnas (`KajibaSettings.onOpen`); de sparar valet som förut. En
   rubrik i fönstret är `<label for>` (hjälptestet läser namnet så), och ett `>` i en `title` bryter testets läsning.
 - **Hovertext och hjälp** (svitens regler, se Kajibas `CLAUDE.md`): varje grupprubrik har också en

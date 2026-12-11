@@ -27,7 +27,7 @@ test('Settings', async (t) => {
     return {
       tabs: visible(d.querySelector('.kajiba-tabs')) ? [...d.querySelectorAll('.kajiba-tabs button')].map((b) => b.textContent + (b.getAttribute('aria-selected') === 'true' ? '*' : '')) : [],
       // Each part of a row by itself: a name, a path, a button's word; a list or a box as [select] or [input].
-      rows: [...d.querySelectorAll('.kajiba-settings-row')].filter(visible).map((r) => [...r.children]
+      rows: [...d.querySelectorAll('.kajiba-settings-row')].filter(visible).map((r) => [...r.children].filter((c) => !c.hidden)
         .map((c) => (c.matches('select') ? '[select]' : c.matches('input, .spin') ? '[input]' : c.textContent.trim())).filter(Boolean).join(' ')),
       status: d.querySelector('.kajiba-dialog-status').textContent,
       focus: document.activeElement && (document.activeElement.id || document.activeElement.textContent),
@@ -112,7 +112,7 @@ test('Settings', async (t) => {
     await page.waitForFunction(() => !document.getElementById('kajiba-settings').open);
   });
 
-  await t.test('File > Settings in Bloom opens Bloom\'s tab first, with the export format and the four models; General is the other tab', async () => {
+  await t.test('File > Settings in Bloom opens Bloom\'s tab first, with the export format, the four models, Tag autocomplete and Enhance; General is the other tab', async () => {
     await page.goto('kajiba://app/editors/bloom/index.html');
     await page.waitForFunction(() => window.ImageEditor && window.KajibaSettings);
     assert.equal(await page.isVisible('#export-format'), false, 'not in the File menu any more');
@@ -121,7 +121,8 @@ test('Settings', async (t) => {
     await page.waitForFunction(() => document.getElementById('kajiba-settings') && document.getElementById('kajiba-settings').open);
     let shown = await box();
     assert.deepEqual(shown.tabs, ['Bloom*', 'General']);
-    assert.deepEqual(shown.rows, ['Export as [select] [input] %', 'Upscale model [select]', 'Background model [select]', 'Detailer model [select]', 'ControlNet model [select]']);
+    assert.deepEqual(shown.rows, ['Export as [select] [input] %', 'Upscale model [select]', 'Background model [select]', 'Detailer model [select]', 'ControlNet model [select]',
+      'Tag autocomplete [input]', 'Enhance endpoint [input]', 'Enhance model [input]', 'Enhance API key [input] Forget key', 'Enhance preset [select]']);
     assert.equal(shown.focus, 'settings-tab-0');
     // Without ComfyUI the model lists are empty, and say so (John, 2026-12-11: "None yet"); the panels say which model runs.
     assert.deepEqual(await page.evaluate(() => ['upscale-model', 'mat-model', 'gen-ad-model', 'gen-cn-model'].map((id) => {

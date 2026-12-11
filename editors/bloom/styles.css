@@ -509,6 +509,18 @@ input[type="range"].fill:disabled { opacity: .45; cursor: default; }
 .gen-pop-foot .note { margin: 0 0 0 auto; font-size: 12px; white-space: nowrap; }
 .gen-pop-empty { margin: 6px 8px; }
 .gen-lora-menu { height: 420px; }
+/* Tag autocomplete's list under the caret (src/tag-complete.js): ten rows, then it scrolls in itself. */
+.gen-tags { position: fixed; z-index: 93; max-height: 280px; overflow-y: auto; padding: 2px 0; background: var(--panel); color: var(--text);
+  box-shadow: 0 0 0 1px var(--control-border), 0 6px 18px rgba(0, 0, 0, 0.5); font-size: 13px; }
+.gen-tags[hidden] { display: none; }
+.gen-tag { display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 8px; cursor: default; }
+.gen-tag:hover { background: var(--hover); }
+.gen-tag[aria-selected="true"] { background: var(--select); }
+.gen-tag-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gen-tag-note { flex: none; color: var(--muted); font-size: 12px; white-space: nowrap; }
+/* An icon, as Stop is, so that the button stays under the pointer when it becomes Stop (UX review 2026-12-11-4, M1); with its
+   name written out it took the room of the style chips beside Style (CI 2026-12-11: none fitted). */
+#gen-enhance { flex: none; width: 26px; height: 26px; padding: 0; }
 .gen-lora-list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 4px 4px; }
 .gen-lora-item { display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 6px; background: none; border: 0; text-align: left;
   justify-content: flex-start; }

@@ -113,7 +113,7 @@ test('a text button has a line in the edge colour under it', () => {
   const base = fs.readFileSync(path.join(ROOT, 'shared', 'base.css'), 'utf8');
   assert.match(base, /\nbutton \{[^}]*border-bottom: 1px solid var\(--control-border\)/);
   const dialog = fs.readFileSync(path.join(ROOT, 'shared', 'kajiba.css'), 'utf8');
-  assert.match(dialog, /\.kajiba-dialog button,\s*\.kajiba-dialog input\[type="text"\] \{[^}]*border-bottom: 1px solid var\(--control-border\)/);
+  assert.match(dialog, /\.kajiba-dialog button,\s*\.kajiba-dialog input\[type="text"\][^{]*\{[^}]*border-bottom: 1px solid var\(--control-border\)/);
 });
 
 test('the font is in the app with its licence, and every page uses it', () => {

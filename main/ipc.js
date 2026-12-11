@@ -4,7 +4,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { app, dialog, ipcMain, shell, BrowserWindow } = require('electron');
+const { app, dialog, ipcMain, shell, BrowserWindow, safeStorage } = require('electron');
 const Files = require('./files.js');
 const Projects = require('./projects.js');
 const Presets = require('./presets.js');
@@ -16,6 +16,7 @@ const Comfy = require('./comfy.js');
 const Workflow = require('./workflow.js');
 const Runner = require('./runner.js');
 const Library = require('./library.js');
+const SmithMain = require('./smith.js');
 const Convert = require('./convert.js');
 const Log = require('./log.js');
 const Guess = require('./guess.js');
@@ -470,6 +471,46 @@ function register() {
   handle('comfy:removeStyle', async (win, name) => {
     await importOnce();
     return library.removeStyle(String(name));
+  });
+  // Prompt Smith and Tag Autocomplete (main/smith.js, stage 7): Forge's presets, settings and tag lists come over the first time a
+  // page asks. The key is encrypted by Windows for this user (safeStorage); where that cannot be done it is kept as it is, as Forge
+  // keeps it. One request a page at a time; Stop, a new page or a closed one ends it.
+  const smith = SmithMain.create({
+    dir: path.join(settingsDir, 'bloom'), forge: forgeNow, fetch,
+    get: () => settings.promptSmith, set: (record) => remember({ promptSmith: record }),
+    crypt: {
+      encrypt: (text) => (safeStorage.isEncryptionAvailable() ? 'dpapi:' + safeStorage.encryptString(text).toString('base64') : 'plain:' + text),
+      decrypt: (s) => (s.startsWith('dpapi:') ? safeStorage.decryptString(Buffer.from(s.slice(6), 'base64')) : s.replace(/^plain:/, '')),
+    },
+  });
+  let smithImported = null;
+  const smithReady = () => (smithImported = smithImported || smith.importForge().catch((err) => { smithImported = null; logTo('bloom', 'Prompt Smith could not copy from Forge: ' + err.message); }));
+  const asking = new Map(), askers = new WeakSet(); // webContents -> AbortController; the pages heard for going away
+  const stopAsking = (contents) => { const a = asking.get(contents); if (a) a.abort(); asking.delete(contents); };
+  handle('smith:state', async () => { await smithReady(); return smith.state(); });
+  handle('smith:change', async (win, patch) => { await smithReady(); return smith.change(patch); });
+  handle('smith:models', async () => { await smithReady(); return smith.models(); });
+  handle('smith:enhance', async (win, text) => {
+    // Registered before anything is waited for, so that a Stop that comes during Forge's first import still stops it.
+    const contents = win.webContents;
+    stopAsking(contents);
+    const stop = new AbortController();
+    asking.set(contents, stop);
+    if (!askers.has(contents)) {
+      askers.add(contents);
+      for (const what of ['destroyed', 'did-navigate']) contents.on(what, () => stopAsking(contents));
+    }
+    try {
+      await smithReady();
+      return await smith.enhance(String(text || ''), stop.signal);
+    } finally {
+      if (asking.get(contents) === stop) asking.delete(contents);
+    }
+  });
+  handle('smith:stop', (win) => stopAsking(win.webContents));
+  handle('smith:tags', async () => {
+    await Promise.all([smithReady(), importOnce()]);
+    return { ...smith.tagLists(), wildcards: library.wildcardNames() };
   });
   // Load workflow (docs/bloom-generate.md): a ComfyUI workflow file (its own form, the API form, or a PNG carrying one) picked in a
   // dialog, made the API form (main/convert.js) and guessed (main/guess.js). The draft stays here, one per page: the page is shown
