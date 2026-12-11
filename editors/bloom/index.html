@@ -254,14 +254,15 @@
       </div>
     </details>
     <details class="fold" id="gen-second">
-      <summary class="ic-text ic-arrows-out" title="Hires fix and Detailer: what is done to each picture after it is made, before it is saved">Hires fix, Detailer <span class="gen-second-out"><span id="gen-hr-out" aria-live="polite" title="The size Hires fix ends at, while it is on"></span><span id="gen-ad-out" aria-live="polite" title="What the Detailer finds, while it is on"></span></span></summary>
+      <summary class="ic-text ic-arrows-out" title="Hires fix, Detailer and ControlNet: a second pass at a larger size, parts found and made again, and a picture that steers the shape">Hires fix, Detailer, ControlNet <span class="gen-second-out"><span id="gen-hr-out" aria-live="polite" title="The size Hires fix ends at, while it is on"></span><span id="gen-ad-out" aria-live="polite" title="What the Detailer finds, while it is on"></span><span id="gen-cn-out" aria-live="polite" title="ControlNet's preprocessor and weight, while it is on"></span></span></summary>
       <div class="group-body">
         <div class="row tabs-row">
           <!-- Each tab has its own tick, named by the tab (John, 2026-12-11: "Ja, i flikarna"; an On at the end of the row was
                read as the pass's On under it). -->
-          <div class="tabs" role="tablist" aria-label="Hires fix or Detailer">
+          <div class="tabs" role="tablist" aria-label="Hires fix, Detailer or ControlNet">
             <span class="tab" id="gen-tab-hires-box"><input id="gen-hr-on" type="checkbox" aria-labelledby="gen-tab-hires" title="Hires fix on: run a second pass after the first picture, at the larger size in the group's heading"><button id="gen-tab-hires" role="tab" aria-selected="true" aria-controls="gen-hires" title="Hires fix: make the picture again at a larger size, from the first one, for more detail. Click to show its settings">Hires fix</button></span>
             <span class="tab" id="gen-tab-detail-box"><input id="gen-ad-on" type="checkbox" aria-labelledby="gen-tab-detail" title="Detailer on: run the passes that are on, on each picture made, before it is saved"><button id="gen-tab-detail" role="tab" aria-selected="false" aria-controls="gen-detail" title="Detailer: find faces, hands or anything you name in each picture and make each again at a larger size, as Forge's ADetailer. Click to show its settings">Detailer</button></span>
+            <span class="tab" id="gen-tab-control-box"><input id="gen-cn-on" type="checkbox" aria-labelledby="gen-tab-control" title="ControlNet on: the control picture steers the shape of each picture made"><button id="gen-tab-control" role="tab" aria-selected="false" aria-controls="gen-control" title="ControlNet: a picture whose edges, lines or depth the new picture follows, as Forge's ControlNet. Click to show its settings">ControlNet</button></span>
           </div>
         </div>
         <div id="gen-hires" class="tab-body" role="tabpanel" aria-labelledby="gen-tab-hires">
@@ -336,6 +337,30 @@
               <label data-key="model" title="The model each part is made again with. Same is Create's">Model <select id="gen-ad-checkpoint" title="The model each part is made again with. Same is Create's"></select></label>
             </div>
         </div>
+        </div>
+        <!-- ControlNet (etapp 5c, Forge's ControlNet unit): src/control-form.js, src/control.js. -->
+        <div id="gen-control" class="tab-body" role="tabpanel" aria-labelledby="gen-tab-control" hidden>
+          <div class="row gen-cn-head">
+            <button id="gen-cn-pick" class="ic-only ic-image" title="The control picture: a file, or drop one here. Click to pick a file">Pick picture</button>
+            <button id="gen-cn-edit" class="ic-text ic-image" title="The picture in Edit, as it shows, is the control picture">From Edit</button>
+            <button id="gen-cn-clear" class="ic-only ic-x" title="Take the control picture out">Take out picture</button>
+          </div>
+          <div class="row">
+            <label title="The ControlNet model, from ComfyUI's controlnet folder. A Union model (promax) takes every kind of picture">Model <select id="gen-cn-model" title="The ControlNet model, from ComfyUI's controlnet folder"></select></label>
+          </div>
+          <div class="row stack">
+            <label title="What is made from the picture first. Canny: its edges, for a photo or a painting. None: the picture is the control as it is, a line drawing or a depth map">Preprocessor <select id="gen-cn-module" title="What is made from the picture first: its edges (Canny), or nothing (None)"></select></label>
+            <label title="What the control is, for a Union model. Auto lets the model tell">Type <select id="gen-cn-type" title="What the control is, for a Union model. Auto lets the model tell"></select></label>
+          </div>
+          <div class="row stack">
+            <label title="How hard the picture steers, 0 to 2 (Forge's Control Weight)">Weight <input id="gen-cn-weight" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="2" step="0.05" value="1" title="How hard the picture steers, 0 to 2"></label>
+            <label title="When in the steps it starts steering, 0 to 1 (Forge's Starting Control Step)">Start <input id="gen-cn-start" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="1" step="0.05" value="0" title="When in the steps it starts steering, 0 to 1"></label>
+            <label title="When in the steps it stops steering, 0 to 1. Lower leaves the model freer at the end (Forge's Ending Control Step)">End <input id="gen-cn-end" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="1" step="0.05" value="1" title="When in the steps it stops steering, 0 to 1"></label>
+          </div>
+          <div class="row stack" id="gen-cn-canny">
+            <label title="Canny's low threshold, 0.01 to 0.99: lower finds fainter edges (Forge's 100 of 255 is 0.4)">Low <input id="gen-cn-low" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0.01" max="0.99" step="0.05" value="0.4" title="Canny's low threshold, 0.01 to 0.99"></label>
+            <label title="Canny's high threshold, 0.01 to 0.99: lower keeps more edges (Forge's 200 of 255 is 0.8)">High <input id="gen-cn-high" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0.01" max="0.99" step="0.05" value="0.8" title="Canny's high threshold, 0.01 to 0.99"></label>
+          </div>
         </div>
       </div>
     </details>
@@ -886,6 +911,8 @@
 <script src="src/generate.js"></script>
 <script src="src/ref-form.js"></script>
 <script src="src/references.js"></script>
+<script src="src/control-form.js"></script>
+<script src="src/control.js"></script>
 <script src="src/detail-form.js"></script>
 <script src="src/detailer.js"></script>
 <script src="src/refine-form.js"></script>

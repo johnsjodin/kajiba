@@ -72,7 +72,12 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   7 px kvar). Huvudprocessen säger hur många en workflow tar (`references` i workflowens beskrivning, `Workflow.describe`, ur `Derive.takesReferences`: familjen klein, 4) och
   lägger Comfys kedja ur klein-mallarna i grafen (`Derive.references`, före Hires fix). Generate skickar dem (`request.references`),
   Detailerns delar görs utan. Bilderna hålls i sidan, högst 2 MP, tills de tas ut. `tests/generate.e2e.test.js` med en klein-attrapp
-  (Kreas graf, familjen klein) i användarens workflows.
+  (Kreas graf, familjen klein) i användarens workflows. Edits Refine, Inpaint och Spots tar Creates referenser (5b, `sentWith`).
+  **ControlNet** (etapp 5c, Forges ControlNet-enhet): en tredje flik i `#gen-second` med eget kryss, bara för en workflow som tar den
+  (`control` i beskrivningen, `Derive.takesControl`: sdxl, illustrious, pony). `src/control-form.js` (rena regler) och `src/control.js`
+  (fliken; bilden i sidan som referenserna, `BloomReferences.toPng`). Förbehandlarna är kärnans: None och Canny; djup kräver Depth
+  Anything 3 (`geometry_estimation`), som John inte har. Huvudprocessen lägger `Derive.control` före Hires fix; en egen Hires-prompt får
+  en kopia av ControlNet-noden. Bara Create (runnern nekar annat), inte Detailerns delar. Infotexten har Forges `ControlNet 0`.
   **Background > With a model** (etapp 4a, Forges bakgrundsborttagning): `src/bg-model.js` skickar det aktiva lagret som det är vid
   senaste steget (`ImageEditor.cutout.layer`) genom ComfyUI:s modell i `background_removal` (`kind: 'background'`, grafen
   `Derive.background`, händelsesorten `mask`, som bara den hör). Masken visas som en visad ändring av sorten `cutout` (`SHOWN`,
@@ -115,7 +120,7 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   `KajibaPrints`) före `../../shared/project-ui.js`, `values.js` före `layers.js` och `batch.js` (de
   tar `Values` när de laddas), `filters.js` och `matte.js` före `work.js`, `project.js` efter
   `batch.js`, `keys.js` före `app.js`; efter `app.js` `engine.js`, `prompt.js`, `png-info.js`, `gen-form.js`, `gen-menus.js`, `generate.js`,
-  `ref-form.js`, `references.js`, `detail-form.js`, `detailer.js`, `refine-form.js`, `spot-form.js`, `spots.js`, `refine.js`, `upscale.js`, `bg-model.js` (bara i sidan). Färgerna kommer ur `shared/theme.css`, hjälpsidans stil ur
+  `ref-form.js`, `references.js`, `control-form.js`, `control.js`, `detail-form.js`, `detailer.js`, `refine-form.js`, `spot-form.js`, `spots.js`, `refine.js`, `upscale.js`, `bg-model.js` (bara i sidan). Färgerna kommer ur `shared/theme.css`, hjälpsidans stil ur
   `shared/help.css`.
 
 ## Hur det hänger ihop

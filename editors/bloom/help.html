@@ -677,8 +677,8 @@
   <dt data-for="gen-ref-edit">From Edit</dt>
   <dd>Adds the picture open in Edit, as it shows there: its visible layers, without a Mask layer. Greyed out when Edit has no picture.</dd>
 
-  <dt data-for="gen-tab-hires gen-tab-detail">Hires fix, Detailer</dt>
-  <dd>The group Hires fix, Detailer has a tab for each: what is done to each picture after it is made, before it is saved. Each tab has its own tick, which turns it on, so that you see on both whether they are on; clicking a tab's name shows its boxes, and ticking it shows them too. Both run when both are ticked (Hires fix first). The group's heading ends with what each does while it is On, seen also when the group is closed, so that you can tell from it which is on. The tab shown is kept for the next time. For a workflow Hires fix can not go in, its tab is gone and the Detailer's shows.</dd>
+  <dt data-for="gen-tab-hires gen-tab-detail gen-tab-control">Hires fix, Detailer, ControlNet</dt>
+  <dd>The group Hires fix, Detailer, ControlNet has a tab for each: a second pass, parts made again, and a picture that steers the shape. ControlNet's tab is there for a workflow that takes it. Each tab has its own tick, which turns it on, so that you see on both whether they are on; clicking a tab's name shows its boxes, and ticking it shows them too. Both run when both are ticked (Hires fix first). The group's heading ends with what each does while it is On, seen also when the group is closed, so that you can tell from it which is on. The tab shown is kept for the next time. For a workflow Hires fix can not go in, its tab is gone and the Detailer's shows.</dd>
 
   <dt data-for="gen-hr-on">Hires fix</dt>
   <dd>The tick in the Hires fix tab. Makes the picture twice, as Forge's Hires fix: first at Width and Height, then that picture made larger and made again at the larger size, which gives more detail than making it large at once. While it is ticked, the group's heading has the size it ends at, and "own prompt" or "own negative" when the second pass has one under More (one from PNG Info too). While it is not, the boxes in its tab are greyed out. The second pass has the same model, LoRAs and seed as the first; the progress line counts its steps anew. Its tab shows for every workflow Bloom can put a second pass after (one sampler, and a decode after it), and each workflow keeps its own settings. A picture's infotext has Forge's Hires keys, so Forge's PNG Info and Bloom's read them back.
@@ -757,6 +757,25 @@
 
   <dt data-for="gen-ad-sampler gen-ad-checkpoint">Sampler, Model</dt>
   <dd>Under More: the sampler and the model each part is made with. Same takes Create's. The model must be one Create's workflow can run.</dd>
+
+  <dt data-for="gen-cn-on">ControlNet</dt>
+  <dd>The tick in the ControlNet tab, there for the SDXL and Illustrious workflows (the ControlNet models Bloom knows are SDXL's). While it is ticked, the control picture steers the shape of each picture made, as Forge's ControlNet: its edges, its lines or its depth, while the prompt says what it is. It goes into both passes of Hires fix, not into the Detailer's parts. The group's heading ends with the preprocessor and the weight, or <i>no picture</i>. A picture saved says it in its infotext as Forge's <i>ControlNet 0</i>.
+    <p class="example"><b>Example:</b> open a photo of a face in Edit. In Create pick <i>Illustrious: text to image</i>, tick ControlNet, click <span class="ui">From Edit</span>, and set Weight to 0.8 and End to 0.6. Write <i>1girl, black bob hair, freckles, green sweater, grey wall</i> and Generate: a drawing with the photo's pose and framing. Untick ControlNet and Generate again with the same seed to see the difference.</p></dd>
+
+  <dt data-for="gen-cn-pick gen-cn-edit gen-cn-clear">Pick picture, From Edit, Take out picture</dt>
+  <dd>The control picture: a file, the picture open in Edit as it shows, a file or a result dropped on the tab, or a picture pasted with <kbd>Ctrl</kbd>+<kbd>V</kbd> when the workflow takes no references. Its shape need not be the picture's: ComfyUI fits it to Width and Height and cuts off what is over, round the middle (Forge's Crop and Resize). It is kept until it is taken out or Kajiba closes, and sent at most two megapixels.</dd>
+
+  <dt data-for="gen-cn-model">Model</dt>
+  <dd>The ControlNet model, from ComfyUI's controlnet folder. A Union model (such as xinsir's promax) takes every kind of control picture, and is chosen first when there is one.</dd>
+
+  <dt data-for="gen-cn-module gen-cn-type">Preprocessor, Type</dt>
+  <dd>Preprocessor is what is made of the picture first. Canny finds its edges, for a photo, a painting or a render. None sends the picture as it is, for one that is a control already: a line drawing, a depth map, a pose. Type says what the control is, for a Union model; Auto lets the model tell, and a type said is surer.</dd>
+
+  <dt data-for="gen-cn-weight gen-cn-start gen-cn-end">Weight, Start, End</dt>
+  <dd>Weight is how hard the picture steers, 0 to 2. Start and End are when in the steps it steers, 0 to 1: an End of 0.6 lets the model make the last steps free, so the details are its own while the shape is the picture's.</dd>
+
+  <dt data-for="gen-cn-low gen-cn-high">Low, High</dt>
+  <dd>Canny's thresholds, there with Canny: an edge stronger than High is kept, one between Low and High is kept where it joins a kept one. Lower finds more edges, fainter ones too. 0.4 and 0.8 are Forge's 100 and 200.</dd>
 
   <dt data-for="gen-style-add gen-style-more">Style, +N</dt>
   <dd>Opens the Styles menu beside the prompt. A style is text that goes into the prompt and the negative when they are sent, as in Forge: <code>{prompt}</code> in a style is where your prompt goes, and a style without it comes after your prompt, with a comma. Tick as many as you like; the ones ticked show as names after <span class="ui">Style</span>, on one line and in the order ticked, and the × on one takes it away. Those with no room are counted at the end, as +2 for two: pointing at it names them, and clicking it opens the menu. <span class="ui">Style</span> itself never moves. The prompt box itself does not change. Pointing at a style shows its text at the bottom of the menu. Bloom has its own list of styles, copied from Forge's <code>styles.csv</code> the first time Bloom started; it lies in Kajiba's settings folder, in <code>bloom\styles.csv</code>.

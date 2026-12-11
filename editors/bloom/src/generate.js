@@ -89,7 +89,9 @@
     else window.ImageEditor.showStatus();
     renderStage();
     renderSize();
-    if (gen && window.BloomReferences) window.BloomReferences.render(); // From Edit follows Edit's picture
+    // From Edit, in References and in ControlNet, follows Edit's picture.
+    if (gen && window.BloomReferences) window.BloomReferences.render();
+    if (gen && window.BloomControl) window.BloomControl.render();
   }
   $('mode-edit').addEventListener('click', () => setMode('edit'));
   $('mode-gen').addEventListener('click', () => setMode('generate'));
@@ -209,6 +211,8 @@
     // Hires fix, where Bloom can put a second pass after the workflow's sampler (main/derive.js hires).
     // Without it, its tab is gone and the Detailer's shows.
     $('gen-tab-hires-box').hidden = !Form.hiresFits(current);
+    // ControlNet, for a workflow that takes it (the SDXL families, main/derive.js takesControl).
+    $('gen-tab-control-box').hidden = !current.control;
     showTab(stored.tab);
     $('gen-hr-on').checked = !!values.hr_on;
     set('gen-hr-scale', values.hr_scale); set('gen-hr-denoise', values.hr_denoise); set('gen-hr-steps', values.hr_steps);
@@ -1166,24 +1170,26 @@
 
   // Hires fix and the Detailer share a group, a tab each (John, 2026-12-11: "Delad grupp": the two did not fit one under the other),
   // and each tab has its own tick (John: "Ja, i flikarna"), so that both show whether they are on. Ticking one shows its tab. The tab
-  // is kept for the next time; Hires fix's is gone for a workflow it cannot go in.
+  // is kept for the next time; Hires fix's and ControlNet's are gone for a workflow they cannot go in, and the tab kept is then
+  // shown again with the next workflow that has it. ControlNet (etapp 5c) is a third tab, with its own tick.
+  const TABS = [['hires', 'gen-hires'], ['detail', 'gen-detail'], ['control', 'gen-control']];
   function showTab(tab) {
-    const noHires = $('gen-tab-hires-box').hidden;
-    if (tab !== 'detail' && noHires) tab = 'detail';
-    if (tab !== 'detail') tab = 'hires';
-    for (const [t, panel] of [['hires', 'gen-hires'], ['detail', 'gen-detail']]) {
+    const there = (t) => !$('gen-tab-' + t + '-box').hidden;
+    const kept = TABS.some(([t]) => t === tab) && there(tab);
+    if (!kept) tab = there('hires') ? 'hires' : 'detail';
+    for (const [t, panel] of TABS) {
       $('gen-tab-' + t).setAttribute('aria-selected', String(t === tab));
       $(panel).hidden = t !== tab;
     }
-    if (stored.tab !== tab && !noHires) {
+    if (kept && stored.tab !== tab) {
       stored.tab = tab;
       keep();
     }
   }
-  $('gen-tab-hires').addEventListener('click', () => showTab('hires'));
-  $('gen-tab-detail').addEventListener('click', () => showTab('detail'));
+  for (const [t] of TABS) $('gen-tab-' + t).addEventListener('click', () => showTab(t));
   $('gen-hr-on').addEventListener('change', () => showTab('hires'));
   $('gen-ad-on').addEventListener('change', () => showTab('detail'));
+  $('gen-cn-on').addEventListener('change', () => showTab('control'));
   const setSize = (width, height) => { $('gen-w').value = String(width); $('gen-h').value = String(height); renderSize(); remember(); };
   // The last number each size box held when no one was typing in it: when it got the focus, and when it was left or stepped (L17).
   // Not at each key, since "1344" to "13" by Backspace passes "134".
@@ -1309,6 +1315,7 @@
     }
     if (!box) return;
     if ($('gen-hires').contains(box)) showTab('hires');
+    if ($('gen-control').contains(box)) showTab('control');
     for (let fold = box.closest('details'); fold; fold = fold.parentElement.closest('details')) fold.open = true; // Hires fix's More
     invalid = box;
     box.setAttribute('aria-invalid', 'true');
@@ -1356,6 +1363,15 @@
     // The references, image 1 and on (src/references.js); the Detailer's parts are made without them.
     const refs = window.BloomReferences ? window.BloomReferences.sent() : [];
     if (refs.length) request.references = refs;
+    // ControlNet (src/control.js), while its tick is in and the workflow takes it; the Detailer's parts are made without it.
+    const control = window.BloomControl ? window.BloomControl.request() : null;
+    if (control && control.error) {
+      renderGo();
+      if (control.field === 'picture' || control.field === 'model') { showTab('control'); $(control.field === 'picture' ? 'gen-cn-pick' : 'gen-cn-model').focus(); }
+      else markBox('cn-' + control.field);
+      return say(control.error, true);
+    }
+    if (control) request.control = control.control;
     const mine = (job = {
       id: null, runs: request.count, started: Date.now(), seen: null,
       detail: detail && detail.passes, base: detail && Form.request(readForm(), current, { hires: false }).request, held: [], detailing: false, ended: null,

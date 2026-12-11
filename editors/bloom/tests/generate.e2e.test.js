@@ -1463,3 +1463,61 @@ test('References: pasted, dropped and From Edit go with a klein workflow as imag
   assert.equal(Object.keys(graph).some((k) => k.startsWith('kajiba_ref')), false, 'none sent');
   assert.deepEqual(errors, []);
 });
+
+// ControlNet (etapp 5c): a third tab for the SDXL families, its picture from Edit, sent with a run and onto the sampler; what is
+// missing is said before anything is sent.
+test('ControlNet: the tab for Illustrious, no picture is said, From Edit goes onto the sampler with Canny, and Krea has no tab', { skip }, async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-gen-cn-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const log = path.join(root, 'asked.log');
+  const { page, errors } = await open(t, '--log ' + log);
+  await page.evaluate(() => { document.getElementById('gen-second').open = true; });
+  assert.equal(await page.isVisible('#gen-tab-control'), false, 'Krea 2 takes no ControlNet');
+  // Illustrious, whose checkpoint the stand-in has.
+  await page.selectOption('#gen-workflow', 'Illustrious: text to image');
+  await page.waitForFunction(() => window.BloomGenerate.workflow().control === true && window.BloomGenerate.lists() && window.BloomGenerate.lists().control);
+  await page.click('#gen-cn-on');
+  const tab = () => page.evaluate(() => ({
+    shown: !document.getElementById('gen-control').hidden, out: document.getElementById('gen-cn-out').textContent, canny: !document.getElementById('gen-cn-canny').hidden,
+    model: document.getElementById('gen-cn-model').value, modules: [...document.getElementById('gen-cn-module').options].map((o) => o.textContent),
+  }));
+  assert.deepEqual(await tab(), { shown: true, out: 'no picture', canny: true, model: 'xinsir-controlnet-union-sdxl-1.0-promax.safetensors', modules: ['None', 'Canny'] });
+  await page.fill('#gen-prompt', 'a fox');
+  const before = fs.readFileSync(log, 'utf8');
+  await page.click('#gen-run');
+  await page.waitForFunction(() => /ControlNet is on but has no picture/.test(document.getElementById('status').textContent));
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'gen-cn-pick');
+  // From Edit: the picture open there.
+  await page.click('#mode-edit');
+  await page.evaluate(async () => {
+    const c = document.createElement('canvas');
+    c.width = 90; c.height = 60;
+    c.getContext('2d').fillRect(10, 10, 40, 30);
+    await window.ImageEditor.openUrl(c.toDataURL('image/png'), 'sketch.png');
+  });
+  await page.click('#mode-gen');
+  await page.click('#gen-cn-edit');
+  await page.waitForFunction(() => window.BloomControl.picture() !== null);
+  await page.fill('#gen-cn-weight', '3');
+  await page.click('#gen-run');
+  await page.waitForFunction(() => /Weight must be from 0 to 2/.test(document.getElementById('status').textContent));
+  assert.equal(await page.evaluate(() => [document.activeElement.id, document.activeElement.getAttribute('aria-invalid')].join()), 'gen-cn-weight,true');
+  assert.equal(fs.readFileSync(log, 'utf8'), before, 'nothing sent');
+  await page.fill('#gen-cn-weight', '0.8');
+  assert.equal((await tab()).out, 'Canny 0.8');
+  await page.click('#gen-run');
+  await page.waitForFunction(() => document.querySelectorAll('.gen-thumb').length === 1 && document.getElementById('gen-run').textContent === 'Generate', null, { timeout: 20000 });
+  const asked = fs.readFileSync(log, 'utf8');
+  assert.match(asked, /UPLOAD \S+_control\.png temp 90x60/);
+  const graph = JSON.parse(asked.split('\n').filter((l) => l.startsWith('GRAPH ')).pop().slice(6).split(' EXTRA ')[0]);
+  assert.deepEqual(Object.values(graph).find((n) => n.class_type === 'KSampler').inputs.positive, ['kajiba_cn_apply', 0]);
+  assert.deepEqual([graph.kajiba_cn_apply.inputs.strength, graph.kajiba_cn_apply.inputs.image], [0.8, ['kajiba_cn_canny', 0]]);
+  // Off: none is sent, and the boxes are greyed out.
+  await page.click('#gen-cn-on');
+  assert.equal(await page.isDisabled('#gen-cn-weight'), true);
+  await page.click('#gen-run');
+  await page.waitForFunction(() => document.querySelectorAll('.gen-thumb').length === 2 && document.getElementById('gen-run').textContent === 'Generate', null, { timeout: 20000 });
+  const last = JSON.parse(fs.readFileSync(log, 'utf8').split('\n').filter((l) => l.startsWith('GRAPH ')).pop().slice(6).split(' EXTRA ')[0]);
+  assert.equal(last.kajiba_cn_apply, undefined, 'none sent');
+  assert.deepEqual(errors, []);
+});

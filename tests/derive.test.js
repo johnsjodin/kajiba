@@ -263,6 +263,40 @@ test('references for klein: each picture scaled to a megapixel, encoded with its
   assert.throws(() => Derive.references(klein, ['1', '2', '3', '4', '5']), /takes at most 4 references/);
 });
 
+test('ControlNet for the SDXL families: the picture, Canny or not, the model with its Union type, on both sampler passes', () => {
+  const sdxl = byName('SDXL'), before = JSON.stringify(sdxl);
+  const takers = all.filter((w) => Derive.takesControl(w)).map((w) => w.family).sort();
+  assert.deepEqual(takers, ['illustrious', 'sdxl']);
+  const c = { image: 'c.png', model: 'union.safetensors', type: 'canny/lineart/anime_lineart/mlsd', module: 'canny', strength: 0.8, start: 0, end: 0.6, low: 0.3, high: 0.7 };
+  const d = Derive.control(sdxl, c);
+  assert.equal(JSON.stringify(sdxl), before, 'the workflow given is as it was');
+  const g = d.graph, s = g[samplerOf(sdxl)], was = sdxl.graph[samplerOf(sdxl)];
+  assert.equal(g.kajiba_cn_image.inputs.image, 'c.png [temp]');
+  assert.deepEqual(g.kajiba_cn_canny.inputs, { image: ['kajiba_cn_image', 0], low_threshold: 0.3, high_threshold: 0.7 });
+  assert.deepEqual(g.kajiba_cn_type.inputs, { control_net: ['kajiba_cn_model', 0], type: 'canny/lineart/anime_lineart/mlsd' });
+  assert.deepEqual(g.kajiba_cn_apply.inputs, {
+    positive: was.inputs.positive, negative: was.inputs.negative, control_net: ['kajiba_cn_type', 0], image: ['kajiba_cn_canny', 0], strength: 0.8, start_percent: 0, end_percent: 0.6,
+  });
+  assert.deepEqual([s.inputs.positive, s.inputs.negative], [['kajiba_cn_apply', 0], ['kajiba_cn_apply', 1]]);
+  // No preprocessor and Union's auto: the picture and the model go in as they are.
+  const plain = Derive.control(sdxl, { ...c, module: 'none', type: 'auto' }).graph;
+  assert.equal(plain.kajiba_cn_canny, undefined);
+  assert.equal(plain.kajiba_cn_type, undefined);
+  assert.deepEqual([plain.kajiba_cn_apply.inputs.image, plain.kajiba_cn_apply.inputs.control_net], [['kajiba_cn_image', 0], ['kajiba_cn_model', 0]]);
+  // Hires fix's second pass takes the same conditioning; built, every link points at a node.
+  const hi = Derive.hires(d, { upscaler: 'latent' });
+  for (const k of Object.values(hi.graph).filter((n) => n.class_type === 'KSampler')) assert.deepEqual(k.inputs.positive, ['kajiba_cn_apply', 0]);
+  const built = Workflow.build(hi, { values: { prompt: 'x' } });
+  for (const node of Object.values(built)) for (const v of Object.values(node.inputs)) if (Array.isArray(v) && v.length === 2 && typeof v[0] === 'string') assert.ok(built[v[0]], 'a link to ' + v[0]);
+  // A Hires prompt and negative of their own: the second pass takes a copy of ControlNet with them, the first the one it had.
+  const own = Derive.hires(d, { upscaler: 'latent', prompt: true, negative: true }).graph;
+  assert.deepEqual([own.kajiba_hr_sampler.inputs.positive, own.kajiba_hr_sampler.inputs.negative], [['kajiba_hr_cn_apply', 0], ['kajiba_hr_cn_apply', 1]]);
+  assert.deepEqual([own.kajiba_hr_cn_apply.inputs.positive[0], own.kajiba_hr_cn_apply.inputs.negative[0]], ['kajiba_hr_prompt', 'kajiba_hr_negative']);
+  assert.deepEqual(own.kajiba_cn_apply.inputs, g.kajiba_cn_apply.inputs, 'the first pass\'s is as it was');
+  assert.deepEqual(own[samplerOf(sdxl)].inputs.positive, ['kajiba_cn_apply', 0]);
+  assert.throws(() => Derive.control(all.find((w) => w.family === 'klein'), c), /takes no ControlNet/);
+});
+
 test('references go with Refine and with Hires fix: Hires fix\'s second guider takes the same conditioning', () => {
   const klein = all.find((w) => w.family === 'klein');
   const refined = Derive.references(Derive.derive(klein, 'inpaint', files, 1), ['a.png']);

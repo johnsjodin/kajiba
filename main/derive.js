@@ -221,6 +221,16 @@ function hires(workflow, { upscaler, prompt = false, negative = false } = {}) {
       copy(id, as);
       let taken = 0;
       for (const h of holders) for (const [input, v] of Object.entries(h.inputs)) if (isLink(v) && String(v[0]) === id) { h.inputs[input] = [as, v[1]]; taken++; }
+      // ControlNet between the text and the sampler (control above): the second pass gets a copy of it, which takes the copy.
+      const cn = graph.kajiba_cn_apply;
+      if (cn && Object.values(cn.inputs).some((v) => isLink(v) && String(v[0]) === id)) {
+        if (!graph.kajiba_hr_cn_apply) {
+          copy('kajiba_cn_apply', 'kajiba_hr_cn_apply');
+          for (const h of holders) for (const [input, v] of Object.entries(h.inputs)) if (isLink(v) && v[0] === 'kajiba_cn_apply') h.inputs[input] = ['kajiba_hr_cn_apply', v[1]];
+        }
+        const mine = graph.kajiba_hr_cn_apply.inputs;
+        for (const [input, v] of Object.entries(mine)) if (isLink(v) && String(v[0]) === id) { mine[input] = [as, v[1]]; taken++; }
+      }
       // A node between the text and the sampler: the copy would be read by nothing, and the second pass take the first's prompt
       // without a word (code review 2026-12-10-code-hires, 3).
       if (!taken) throw new Error('Hires fix cannot have its own ' + key + ' in ' + workflow.name + ': its ' + key + ' does not go straight to the sampler. Leave Hires fix\'s ' + key + ' empty');
@@ -333,6 +343,51 @@ const MAX_REFERENCES = 4;
 const REFERENCE_FAMILIES = ['klein'];
 const takesReferences = (workflow) => (REFERENCE_FAMILIES.includes(workflow && workflow.family) && !why(workflow) ? MAX_REFERENCES : 0);
 
+// Where the conditioning goes in, in a copy of a graph: the sampler's own positive and negative, or its guider's
+// (SamplerCustomAdvanced), and which of positive, negative and conditioning are linked there. `what` names the caller in the error.
+function conditioning(graph, sampler, name, what) {
+  const s = graph[sampler], how = SAMPLERS[s.class_type];
+  const holder = how.guider ? isLink(s.inputs[how.guider]) && graph[s.inputs[how.guider][0]] : s;
+  const sides = holder ? ['positive', 'negative', 'conditioning'].filter((k) => isLink(holder.inputs[k])) : [];
+  if (!sides.length) throw new Error(name + ': Bloom cannot tell where its conditioning goes in, for ' + what);
+  return { holder, sides };
+}
+
+// ControlNet (etapp 5c, Forge's ControlNet): a control picture, through one of ComfyUI's own preprocessors (none: the picture is
+// the control already, a line drawing or a depth map; Canny: its edges), and a ControlNet model on the sampler's positive and
+// negative (ControlNetApplyAdvanced), as Comfy's ControlNet templates do. ComfyUI fits the picture to the latent itself, cropped
+// round the middle (Forge's Crop and Resize). With a Union model, `type` says what the picture is; auto lets the model tell.
+// The families of the ControlNet models John has (Union promax, SDXL); another family's workflow takes none.
+const CONTROL_FAMILIES = ['sdxl', 'illustrious', 'pony'];
+const CONTROL_MODULES = ['none', 'canny'];
+const takesControl = (workflow) => CONTROL_FAMILIES.includes(workflow && workflow.family) && !why(workflow);
+function control(workflow, c) {
+  if (!takesControl(workflow)) throw new Error(workflow.name + ' takes no ControlNet');
+  const { sampler } = find(workflow);
+  const graph = JSON.parse(JSON.stringify(workflow.graph));
+  const { holder, sides } = conditioning(graph, sampler, workflow.name, 'ControlNet');
+  if (!sides.includes('positive') || !sides.includes('negative')) throw new Error(workflow.name + ' has no positive and negative for ControlNet');
+  graph.kajiba_cn_image = { class_type: 'LoadImage', inputs: { image: temp(c.image) }, _meta: { title: 'control picture (Bloom)' } };
+  let picture = ['kajiba_cn_image', 0];
+  if (c.module === 'canny') {
+    graph.kajiba_cn_canny = { class_type: 'Canny', inputs: { image: picture, low_threshold: c.low, high_threshold: c.high } };
+    picture = ['kajiba_cn_canny', 0];
+  }
+  graph.kajiba_cn_model = { class_type: 'ControlNetLoader', inputs: { control_net_name: c.model } };
+  let net = ['kajiba_cn_model', 0];
+  if (c.type && c.type !== 'auto') {
+    graph.kajiba_cn_type = { class_type: 'SetUnionControlNetType', inputs: { control_net: net, type: c.type } };
+    net = ['kajiba_cn_type', 0];
+  }
+  graph.kajiba_cn_apply = {
+    class_type: 'ControlNetApplyAdvanced',
+    inputs: { positive: holder.inputs.positive, negative: holder.inputs.negative, control_net: net, image: picture, strength: c.strength, start_percent: c.start, end_percent: c.end },
+  };
+  holder.inputs.positive = ['kajiba_cn_apply', 0];
+  holder.inputs.negative = ['kajiba_cn_apply', 1];
+  return { ...workflow, graph };
+}
+
 function references(workflow, names) {
   if (!names.length) return workflow;
   const most = takesReferences(workflow);
@@ -340,11 +395,7 @@ function references(workflow, names) {
   if (names.length > most) throw new Error(workflow.name + ' takes at most ' + most + ' references');
   const { sampler, decode } = find(workflow);
   const graph = JSON.parse(JSON.stringify(workflow.graph));
-  const s = graph[sampler], how = SAMPLERS[s.class_type];
-  // Where the conditioning goes in: the sampler's own positive and negative, or its guider's (SamplerCustomAdvanced).
-  const holder = how.guider ? isLink(s.inputs[how.guider]) && graph[s.inputs[how.guider][0]] : s;
-  const sides = holder ? ['positive', 'negative', 'conditioning'].filter((k) => isLink(holder.inputs[k])) : [];
-  if (!sides.length) throw new Error(workflow.name + ': Bloom cannot tell where its conditioning goes in, for the references');
+  const { holder, sides } = conditioning(graph, sampler, workflow.name, 'the references');
   const vae = graph[decode].inputs.vae;
   names.forEach((file, i) => {
     const n = i + 1;
@@ -371,4 +422,4 @@ const isDetector = (name) => /(^|[\\/])sam\d[^\\/]*$/i.test(String(name));
 // again): never in a workflow file (main/workflow.js KINDS), and their pictures are parts of a picture, not saved in output.
 const EDIT_KINDS = ['layer', 'mask', 'detect', 'detailer', 'spot', 'spotpart'];
 
-module.exports = { derive, hires, upscale, background, detect, spot, references, takesReferences, MAX_REFERENCES, isDetector, why, find, temp, SAMPLERS, EDIT_KINDS };
+module.exports = { derive, hires, upscale, background, detect, spot, references, takesReferences, MAX_REFERENCES, control, takesControl, CONTROL_MODULES, isDetector, why, find, temp, SAMPLERS, EDIT_KINDS };

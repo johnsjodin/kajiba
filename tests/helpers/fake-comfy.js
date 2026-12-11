@@ -44,6 +44,11 @@ const INFO = {
   // References (main/derive.js references).
   ImageScaleToTotalPixels: { input: { required: { upscale_method: combo(['nearest-exact', 'bilinear', 'area', 'bicubic', 'lanczos']) } } },
   ReferenceLatent: { input: { required: {} } },
+  // ControlNet (main/derive.js control): John's Union promax, its types, and the core's Canny.
+  ControlNetLoader: { input: { required: { control_net_name: combo(['xinsir-controlnet-union-sdxl-1.0-promax.safetensors']) } } },
+  SetUnionControlNetType: { input: { required: { type: combo(['auto', 'openpose', 'depth', 'hed/pidi/scribble/ted', 'canny/lineart/anime_lineart/mlsd', 'normal', 'segment', 'tile', 'repaint']) } } },
+  ControlNetApplyAdvanced: { input: { required: {} } },
+  Canny: { input: { required: {} } },
   // What Hires fix adds (main/derive.js hires): the latent upscale's methods, and the upscale models in their folder.
   PrimitiveInt: { input: { required: {} } }, ImageUpscaleWithModel: { input: { required: {} } },
   LatentUpscale: { input: { required: { upscale_method: combo(['nearest-exact', 'bilinear', 'area', 'bicubic', 'bislerp']), crop: combo(['disabled', 'center']) } } },

@@ -151,6 +151,8 @@
     const files = Array.from((ev.clipboardData && ev.clipboardData.files) || []).filter((f) => !Values || Values.looksLikeImage(f.name, f.type));
     if (!files.length) return;
     ev.preventDefault();
+    // A workflow that takes no references but takes ControlNet (SDXL) makes a pasted picture the control picture.
+    if (!takes() && window.BloomControl && window.BloomControl.takes()) return window.BloomControl.set(files[0], files[0].name || 'Pasted image');
     add(files.map((f) => ({ source: f, name: f.name || 'Pasted image' })));
   });
 
@@ -167,6 +169,7 @@
       return F.sent(refs, (w && w.references) || 0);
     },
     count: () => refs.length,
+    toPng, // ControlNet's picture is read the same way (src/control.js)
     add: (url, name) => add([{ source: url, name }]),
     clear() { refs = []; render(); },
     render,

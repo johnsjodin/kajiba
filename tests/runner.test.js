@@ -529,6 +529,41 @@ test('references go up to ComfyUI\'s temp folder and onto the conditioning, with
   assert.equal(Workflow.describe(KREA).references, 0);
 });
 
+test('ControlNet: its picture goes up and onto the sampler, its settings into the infotext; anything wrong is refused before anything is sent', async (t) => {
+  const SDXL = Workflow.read(fs.readFileSync(path.join(__dirname, '..', 'main', 'workflows', 'sdxl-t2i.json'), 'utf8'));
+  const { events, runner, until, asked } = await setUp(t, { workflow: (name) => { if (name === SDXL.name) return SDXL; if (name === KREA.name) return KREA; throw new Error('No workflow called ' + name); } });
+  const lists = await runner.lists(SDXL.name);
+  assert.deepEqual(lists.control.models, ['xinsir-controlnet-union-sdxl-1.0-promax.safetensors']);
+  assert.deepEqual(lists.control.modules, ['none', 'canny']);
+  assert.equal(lists.control.types[0], 'auto');
+  assert.equal(Workflow.describe(SDXL).control, true);
+  assert.equal(Workflow.describe(KREA).control, false);
+  const control = { image: pngUrl(40, 30), model: lists.control.models[0], module: 'canny', type: 'canny/lineart/anime_lineart/mlsd', strength: 0.8, end: 0.6 };
+  runner.run({ workflow: SDXL.name, control, values: { prompt: 'a fox', seed: 3, steps: 2, width: 64, height: 48, model: lists.model[0] } });
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  assert.equal(events.find((e) => e.type === 'error'), undefined);
+  const log = asked();
+  assert.match(log, /UPLOAD kajiba-\w+_1_control\.png temp 40x30/);
+  const graph = JSON.parse(/GRAPH (.*) EXTRA/.exec(log)[1]);
+  assert.deepEqual(Object.values(graph).find((n) => n.class_type === 'KSampler').inputs.positive, ['kajiba_cn_apply', 0]);
+  assert.deepEqual([graph.kajiba_cn_canny.inputs.low_threshold, graph.kajiba_cn_canny.inputs.high_threshold, graph.kajiba_cn_apply.inputs.start_percent], [0.4, 0.8, 0], 'the defaults');
+  const file = events.find((e) => e.type === 'result').file;
+  assert.match(Png.texts(fs.readFileSync(file)).parameters, /ControlNet 0: "Module: canny, Model: xinsir-controlnet-union-sdxl-1\.0-promax, Weight: 0\.8, Threshold A: 102, Threshold B: 204, Guidance Start: 0, Guidance End: 0\.6, Union type: canny/);
+
+  const before = asked();
+  const bad = (c, what, request = {}) => assert.throws(() => runner.run({ workflow: SDXL.name, control: { ...control, ...c }, values: { prompt: 'x' }, ...request }), what);
+  bad({}, /takes no ControlNet/, { workflow: KREA.name });
+  bad({}, /with Create only/, { kind: 'refine', images: { image: pngUrl(32, 32) } });
+  bad({ model: '' }, /needs a model/);
+  bad({ module: 'depth' }, /none or canny, not depth/);
+  bad({ strength: 3 }, /Weight must be a number from 0 to 2/);
+  bad({ start: 0.6, end: 0.6 }, /Start must be before its End/);
+  bad({ low: 0.9, high: 0.5 }, /low threshold must be under its high/);
+  bad({ image: 'data:image/jpeg;base64,AA' }, /The control picture must be a PNG/);
+  assert.throws(() => runner.run({ workflow: SDXL.name, control: 'x', values: { prompt: 'x' } }), /must say its model and picture/);
+  assert.equal(asked(), before, 'nothing is sent');
+});
+
 test('a picture that is not a PNG, a mask that is missing, or a kind Bloom does not know is refused before anything is sent', async (t) => {
   const { runner, asked } = await setUp(t);
   const run = (request) => () => runner.run({ workflow: KREA.name, values: { prompt: 'x' }, ...request });
