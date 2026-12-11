@@ -121,6 +121,13 @@ test('a LoRA\'s info is read beside it, in any of ComfyUI\'s LoRA folders; witho
   assert.equal(Library.loraPicture([a, b], 'sub\\Warm.safetensors'), 'data:image/jpeg;base64,' + Buffer.from('jpg').toString('base64'));
   assert.equal(Library.loraPicture([a, b], 'Bare.safetensors'), null);
   assert.equal(Library.loraInfo([a], '..\\x.safetensors').weight, 1, 'no way out of the folder');
+  // Find on Civitai: one without a .json is due; one whose .json does not read, or is not fields, is never looked up over.
+  put(path.join(a, 'Broken.safetensors'), 'x');
+  put(path.join(a, 'Broken.json'), '{ not json');
+  put(path.join(a, 'List.safetensors'), 'x');
+  put(path.join(a, 'List.json'), '[1]');
+  const due = Library.loraList([a], ['Bare.safetensors', 'Broken.safetensors', 'List.safetensors'], 'krea2').map((e) => [e.due, e.weight]);
+  assert.deepEqual(due, [[true, 1], [false, 1], [false, 1]]);
 });
 
 // John 2026-12-10: Krea 2's workflow lists Krea 2's models. A model's .json is LoRA Info's, as a LoRA's is.

@@ -234,12 +234,15 @@ test('Find on Civitai stops when Civitai asks to wait, asks no more, and says so
   await page.waitForFunction(() => document.getElementById('gen-pics').open);
   await tab(page, 'loras');
   await page.selectOption('#gen-pics-family', 'all');
-  const width = () => page.$eval('#gen-pics-find', (b) => Math.round(b.getBoundingClientRect().width));
-  const before = await width();
-  await page.click('#gen-pics-find');
-  // Stop is as wide as Find on Civitai: a second click lands on it (UX review 2026-12-11-5, M1).
-  await page.waitForFunction(() => document.getElementById('gen-pics-find').textContent === 'Stop');
-  assert.equal(await width(), before);
+  // Stop is as wide as Find on Civitai: a second click lands on it (UX review 2026-12-11-5, M1). The button is Stop right after the
+  // click, and the stand-in answers fast, so it is read in the same task.
+  const [before, after, text] = await page.evaluate(() => {
+    const b = document.getElementById('gen-pics-find'), w = () => Math.round(b.getBoundingClientRect().width);
+    const was = w();
+    b.click();
+    return [was, w(), b.textContent];
+  });
+  assert.deepEqual([after, text], [before, 'Stop']);
   await page.waitForFunction(() => /Stopped/.test(document.getElementById('gen-pics-status').textContent), null, { timeout: 15000 });
   assert.equal(await status(page), '1 failed. Stopped: Civitai asks to wait 30 s');
   assert.equal(await page.$eval('#gen-pics-status', (s) => s.classList.contains('error')), true);

@@ -19,7 +19,10 @@
   const NAMES = { models: 'Checkpoints', loras: 'LoRAs', workflows: 'Workflows' };
   let tab = G.TABS.includes(kept.tab) ? kept.tab : 'models';
   let row = null; // the LoRA row the box was opened for, or null
-  let models = []; // the models some workflow takes (comfy.models), asked each time the box opens
+  // The models some workflow takes (comfy.models): asked once in each opening, when Checkpoints is first shown (optimizer review
+  // 2026-12-11: opened for a LoRA row, the list was built and never used).
+  let models = [], modelsAsked = false;
+  let stop = null; // the card that is the grid's tab stop
   let shown = []; // what the grid shows now: [{ entry, other }]
   // What the order and the dimming go by: the workflow's family and how often each LoRA was picked. Read when the box opens and when
   // what it shows is changed, never after a card's click: a click can choose another workflow or count a LoRA once more, and the
@@ -40,7 +43,9 @@
     if (!cache.has(name)) cache.set(name, (kind === 'loras' ? comfy.loraPicture(name) : comfy.modelPicture(name)).catch(() => null));
     return cache.get(name);
   }
-  const inUse = (kind, e) => (kind === 'loras' ? Gen.inRows(e.name) : kind === 'models' ? Gen.model() === e.name : !!Gen.workflow() && Gen.workflow().name === e.name);
+  // What is in use in Create, read once for a drawing (optimizer review 2026-12-11: the rows were read from the page for each card).
+  const using = () => ({ rows: Gen.rowNames(), model: Gen.model(), flow: Gen.workflow() && Gen.workflow().name });
+  const inUse = (kind, e, now) => (kind === 'loras' ? now.rows.has(e.name) : kind === 'models' ? now.model === e.name : now.flow === e.name);
   const cards = () => [...$('gen-pics-grid').querySelectorAll('.gen-pic')];
 
   // --- Opening ------------------------------------------------------------------------------------------------------------------
@@ -61,15 +66,21 @@
     // Find on Civitai still running from before the box closed says where it is.
     if (!finding) status('');
     detail = null;
+    modelsAsked = false;
     fresh();
     box.showModal();
     $('gen-pics-search').focus();
+    if (tab === 'models') await askModels();
+  }
+  async function askModels() {
+    if (modelsAsked) return;
+    modelsAsked = true;
     try {
       models = await comfy.models();
     } catch (err) {
       status(String(err && err.message), true);
     }
-    if (box.open) render();
+    if (box.open && tab === 'models') render();
   }
   $('gen-gallery').addEventListener('click', () => open());
 
@@ -114,7 +125,8 @@
     grid.setAttribute('aria-multiselectable', String(kind === 'loras'));
     $('gen-pics-panel').setAttribute('aria-labelledby', 'gen-pics-tab-' + kind);
     grid.textContent = '';
-    for (const { entry, other } of shown) grid.append(card(kind, entry, other));
+    const now = using();
+    for (const { entry, other } of shown) grid.append(card(kind, entry, other, now));
     if (!shown.length) {
       const none = document.createElement('p');
       none.className = 'note gen-pics-none';
@@ -122,16 +134,21 @@
       grid.append(none);
     }
     if (!detail || !shown.some((x) => x.entry === detail)) detail = shown.length ? shown[0].entry : null;
-    roam();
+    // The grid's one tab stop: the card shown beside it, else the first.
+    stop = null;
+    const drawn = cards();
+    const first = drawn.find((c) => detail && c.dataset.name === detail.name) || drawn[0];
+    if (first) roam(first);
     renderDetail();
   }
 
-  function card(kind, entry, other) {
+  function card(kind, entry, other, now) {
     const c = document.createElement('button');
     c.className = 'gen-pic' + (other ? ' other' : '') + (kind === 'workflows' ? ' gen-pic-flow' : '');
     c.dataset.kind = kind;
     c.dataset.name = entry.name;
     c.setAttribute('role', 'option');
+    c.tabIndex = -1;
     // A frame with an icon until the picture comes (a workflow has none): an <img> without a picture looked broken (L4).
     const frame = document.createElement('span');
     frame.className = 'gen-pic-none';
@@ -145,7 +162,7 @@
     base.className = 'gen-pic-base';
     base.textContent = kind === 'workflows' ? entry.label || 'Family not known' : entry.base || entry.label || 'Base not known';
     c.append(frame, name, base);
-    mark(c, kind, entry, other);
+    mark(c, kind, entry, other, now);
     c.addEventListener('click', () => act(kind, entry, c));
     c.addEventListener('mouseenter', () => show(entry));
     c.addEventListener('focus', () => { show(entry); roam(c); });
@@ -154,21 +171,22 @@
   }
 
   // What a card says about itself now: in use, and what its click does.
-  function mark(c, kind, e, other) {
-    c.setAttribute('aria-selected', String(inUse(kind, e)));
-    c.title = titleOf(kind, e, other);
+  function mark(c, kind, e, other, now) {
+    const used = inUse(kind, e, now);
+    c.setAttribute('aria-selected', String(used));
+    c.title = titleOf(kind, e, other, used);
   }
   // After a card's click: every card says what is so now, in its place (UX review 2026-12-11-5, H1: a grid drawn again lost the focus).
   function remark() {
-    const kind = tab, byName = new Map(shown.map((x) => [x.entry.name, x]));
+    const kind = tab, byName = new Map(shown.map((x) => [x.entry.name, x])), now = using();
     for (const c of cards()) {
       const x = byName.get(c.dataset.name);
-      if (x) mark(c, kind, x.entry, x.other);
+      if (x) mark(c, kind, x.entry, x.other, now);
     }
   }
 
-  function titleOf(kind, e, other) {
-    const what = kind === 'loras' ? (row ? 'Click: put it in the row' : inUse(kind, e) ? 'Click: take it out of the rows' : 'Click: add it as a row')
+  function titleOf(kind, e, other, used) {
+    const what = kind === 'loras' ? (row ? 'Click: put it in the row' : used ? 'Click: take it out of the rows' : 'Click: add it as a row')
       : kind === 'models' ? 'Click: choose it in Model' : 'Click: choose it in Workflow';
     let why = '';
     if (other && kind === 'loras') why = '. Another family: it does little or nothing with this workflow';
@@ -180,19 +198,23 @@
     return G.nameOf(kind, e) + (e.title && e.title !== e.stem ? ' (' + e.title + ')' : '') + '. ' + what + why;
   }
 
-  // One card is the grid's tab stop: the one with the focus, else the one shown beside the grid, else the first (L4 of a listbox).
+  // One card is the grid's tab stop (as in a listbox): the one last focused or clicked. Only the old and the new stop change.
   function roam(to) {
-    const all = cards();
-    const stop = to || all.find((c) => c === document.activeElement) || all.find((c) => detail && c.dataset.name === detail.name) || all[0];
-    for (const c of all) c.tabIndex = c === stop ? 0 : -1;
+    if (stop === to) return;
+    if (stop) stop.tabIndex = -1;
+    to.tabIndex = 0;
+    stop = to;
   }
   // The arrows move in the grid: left and right one card, up and down a row, Home and End to the ends; Enter and Space take it.
   $('gen-pics-grid').addEventListener('keydown', (ev) => {
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(ev.key)) return;
     const all = cards(), at = all.indexOf(ev.target);
-    if (at < 0 || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(ev.key)) return;
+    if (at < 0) return;
     ev.preventDefault();
-    const top = (c) => Math.round(c.getBoundingClientRect().top);
-    const perRow = Math.max(1, all.filter((c) => top(c) === top(all[0])).length);
+    // A row's length: the cards before the first one lower down.
+    const top = (c) => Math.round(c.getBoundingClientRect().top), first = top(all[0]);
+    let perRow = all.findIndex((c) => top(c) !== first);
+    if (perRow < 1) perRow = all.length;
     const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -perRow, ArrowDown: perRow }[ev.key];
     const to = ev.key === 'Home' ? 0 : ev.key === 'End' ? all.length - 1 : Math.min(all.length - 1, Math.max(0, at + step));
     all[to].focus();
@@ -344,6 +366,7 @@
       keep();
       detail = null;
       fresh();
+      if (t === 'models') askModels();
     });
   }
   // Left and right move between the tabs, as in a tab list, and Home and End to the first and the last.

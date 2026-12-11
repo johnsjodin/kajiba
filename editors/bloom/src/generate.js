@@ -1557,6 +1557,8 @@
     loras: () => loraEntries,
     // For the gallery (src/gallery.js): the rows, the model chosen, how often each LoRA was picked, and what its cards do.
     inRows: (name) => loraRows().some((r) => r.name === name),
+    rowNames: () => new Set(loraRows().map((r) => r.name)), // once per drawing, not once per card
+
     model: () => ($('gen-file-model') ? $('gen-file-model').value : ''),
     used: () => stored.used || {},
     takeLora, dropLora, chooseWorkflow, chooseModel, reloadLoras, addWords,

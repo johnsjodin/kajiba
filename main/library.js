@@ -7,7 +7,6 @@ const path = require('path');
 const Prompt = require('../editors/bloom/src/prompt.js');
 const Families = require('./families.js');
 const Civitai = require('./civitai.js');
-const Lookup = require('./lookup.js');
 
 const DEFAULT_FORGE = 'C:\\AI\\ForgeNeo';
 const STYLES = 'styles.csv';
@@ -175,12 +174,19 @@ function beside(dirs, name, endings) {
 
 // What Bloom knows about a LoRA or a model from its .json: { title, base, family, trained, activation, negative, weight, notes,
 // civitai, looked }: looked is the Civitai lookup's status ('found', 'not_found', 'linked'), or '' when it was never looked up.
-function loraInfo(dirs, name) {
-  const file = beside(dirs, name, ['.json']);
-  let info = {};
-  if (file) {
-    try { info = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^﻿/, '')) || {}; } catch { info = {}; }
-  }
+const loraInfo = (dirs, name) => fieldsOf(readJson(beside(dirs, name, ['.json'])).data);
+
+// The .json beside a file, read once: its fields ({} for none), and `ok`, false when it does not read or is not an object of fields
+// (main/lookup.js readInfo leaves such a file as it is, so Find on Civitai never counts it).
+function readJson(file) {
+  if (!file) return { data: {}, ok: true };
+  let data;
+  try { data = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^﻿/, '')); } catch { data = undefined; }
+  const ok = !!data && typeof data === 'object' && !Array.isArray(data);
+  return { data: ok ? data : {}, ok };
+}
+
+function fieldsOf(info) {
   const lookup = Civitai.recordOf(info) || {};
   const weight = Number(info['preferred weight']);
   // The words it was trained on, as the lookup stored them from Civitai (under LoRA Info's old record name too): Prompt Smith keeps
@@ -202,14 +208,17 @@ const fileOf = (dirs, name) => beside(dirs, name, [path.extname(String(name))]);
 // A file's entry in Bloom's lists: its info, when it came (its time on disk in ms, for Newest first; 0 when it cannot be read), and
 // `due`: whether Find on Civitai would look it up (main/civitai.js needsLookup).
 function entryOf(dirs, name, now = Date.now()) {
-  const info = loraInfo(dirs, name), file = fileOf(dirs, name);
+  // The .json is read once, for the info and for `due` (optimizer review 2026-12-11: twice took half of the list's time).
+  const file = fileOf(dirs, name), json = readJson(file && beside(dirs, name, ['.json'])), info = fieldsOf(json.data);
   let added = 0, due = false;
   if (file) {
     try {
       const stat = fs.statSync(file, { bigint: true });
-      added = Number(stat.mtimeNs / 1000000000n) * 1e3 + Number(stat.mtimeNs % 1000000000n) / 1e6; // as fs.stat's mtimeMs
-      due = Civitai.needsLookup(Civitai.recordOf(Lookup.readInfo(file)), Civitai.fileTime(stat), now);
-    } catch { /* a .json that does not read is never looked up over */ }
+      // As fs.stat's mtimeMs; fileTime's seconds times 1000 differ in the last bit.
+      added = Number(stat.mtimeNs / 1000000000n) * 1e3 + Number(stat.mtimeNs % 1000000000n) / 1e6;
+      // A .json that does not read is never looked up over.
+      due = json.ok && Civitai.needsLookup(Civitai.recordOf(json.data), Civitai.fileTime(stat), now);
+    } catch { /* a file that cannot be read has no time */ }
   }
   return { name, stem: Prompt.stemOf(name), ...info, label: Families.label(info.family), families: Families.fitting(info.family), added, due };
 }
