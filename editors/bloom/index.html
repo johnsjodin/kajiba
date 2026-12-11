@@ -256,15 +256,15 @@
     <details class="fold" id="gen-second">
       <summary class="ic-text ic-arrows-out" title="Hires fix and Detailer: what is done to each picture after it is made, before it is saved">Hires fix, Detailer <span class="gen-second-out"><span id="gen-hr-out" aria-live="polite" title="The size Hires fix ends at, while it is on"></span><span id="gen-ad-out" aria-live="polite" title="What the Detailer finds, while it is on"></span></span></summary>
       <div class="group-body">
-        <div class="row gen-second-head">
+        <div class="row tabs-row">
           <!-- Each tab has its own tick, named by the tab (John, 2026-12-11: "Ja, i flikarna"; an On at the end of the row was
                read as the pass's On under it). -->
-          <div class="gen-tabs" role="tablist" aria-label="Hires fix or Detailer">
-            <span class="gen-tab" id="gen-tab-hires-box"><input id="gen-hr-on" type="checkbox" aria-labelledby="gen-tab-hires" title="Hires fix on: run a second pass after the first picture, at the larger size in the group's heading"><button id="gen-tab-hires" role="tab" aria-selected="true" aria-controls="gen-hires" title="Hires fix: make the picture again at a larger size, from the first one, for more detail. Click to show its settings">Hires fix</button></span>
-            <span class="gen-tab" id="gen-tab-detail-box"><input id="gen-ad-on" type="checkbox" aria-labelledby="gen-tab-detail" title="Detailer on: run the passes that are on, on each picture made, before it is saved"><button id="gen-tab-detail" role="tab" aria-selected="false" aria-controls="gen-detail" title="Detailer: find faces, hands or anything you name in each picture and make each again at a larger size, as Forge's ADetailer. Click to show its settings">Detailer</button></span>
+          <div class="tabs" role="tablist" aria-label="Hires fix or Detailer">
+            <span class="tab" id="gen-tab-hires-box"><input id="gen-hr-on" type="checkbox" aria-labelledby="gen-tab-hires" title="Hires fix on: run a second pass after the first picture, at the larger size in the group's heading"><button id="gen-tab-hires" role="tab" aria-selected="true" aria-controls="gen-hires" title="Hires fix: make the picture again at a larger size, from the first one, for more detail. Click to show its settings">Hires fix</button></span>
+            <span class="tab" id="gen-tab-detail-box"><input id="gen-ad-on" type="checkbox" aria-labelledby="gen-tab-detail" title="Detailer on: run the passes that are on, on each picture made, before it is saved"><button id="gen-tab-detail" role="tab" aria-selected="false" aria-controls="gen-detail" title="Detailer: find faces, hands or anything you name in each picture and make each again at a larger size, as Forge's ADetailer. Click to show its settings">Detailer</button></span>
           </div>
         </div>
-        <div id="gen-hires" class="gen-tab-body" role="tabpanel" aria-labelledby="gen-tab-hires">
+        <div id="gen-hires" class="tab-body" role="tabpanel" aria-labelledby="gen-tab-hires">
         <div class="row">
           <label title="How the first picture is made larger before the second pass. Latent is fast and soft and wants a higher denoise (about 0.5); a model (ESRGAN) is sharper and works at a lower one (about 0.3). The models are those in ComfyUI's upscale_models folder">Upscaler <select id="gen-hr-upscaler" title="How the first picture is made larger before the second pass: a latent method, or an upscale model from ComfyUI's upscale_models folder"></select></label>
         </div>
@@ -292,7 +292,7 @@
           </div>
         </details>
         </div>
-        <div id="gen-detail" class="gen-tab-body" role="tabpanel" aria-labelledby="gen-tab-detail" hidden>
+        <div id="gen-detail" class="tab-body" role="tabpanel" aria-labelledby="gen-tab-detail" hidden>
         <div class="row gen-ad-head">
           <div id="gen-ad-passes" class="gen-ad-passes" role="group" aria-label="Passes" title="The passes, run one after another. Click one to show its settings"></div>
           <button id="gen-ad-add" class="ic-only ic-plus" title="Add a pass, up to 4">Add pass</button>
@@ -574,31 +574,41 @@
     </details>
 
     <details class="fold" id="grp-background">
-      <summary class="ic-text ic-selection-background" title="Take away a background of one colour, so that only the figure is left on a see-through layer.">Background</summary>
+      <summary class="ic-text ic-selection-background" title="Take away a background of one colour, so that only the figure is left on a see-through layer.">Background <span id="mat-scope" class="group-what" aria-live="polite"></span></summary>
       <div class="group-body">
-        <p id="mat-scope" class="note">Removes from: no layer</p>
         <p id="mat-info-row" class="note"><span id="mat-key" role="img" aria-label="The colour that is removed"></span><span id="mat-info">The colour to remove is taken from the border of the layer.</span></p>
-        <div class="row">
-          <button id="btn-mat-edge" title="Remove the colour that the border of the layer mostly has">From the border</button>
-          <button id="btn-mat-brush" title="Remove the brush colour (pick it from the image with the pipette first)">Brush colour</button>
+        <!-- Two ways, a tab each (John, 2026-12-11: "Två flikar"): one colour, or a model; the colour's boxes do nothing for the model. -->
+        <div class="row tabs-row">
+          <div class="tabs" role="tablist" aria-label="Remove one colour, or with a model">
+            <span class="tab"><button id="mat-tab-colour" role="tab" aria-selected="true" aria-controls="mat-colour" title="Remove one colour: the border's or the brush's, with its tolerance and soft outline">Colour</button></span>
+            <span class="tab"><button id="mat-tab-model" role="tab" aria-selected="false" aria-controls="mat-by-model" title="Remove a background of any colours: a model in ComfyUI finds the figure">Model</button></span>
+          </div>
         </div>
-        <div class="row mat-model-row">
-          <button id="btn-mat-model" title="Let a background removal model in ComfyUI find the figure, and remove the rest, for a background of any colours">With a model</button>
-          <label title="The background removal model, from ComfyUI's background_removal folder">Model <select id="mat-model" title="The background removal model, from ComfyUI's background_removal folder"></select></label>
+        <div id="mat-colour" class="tab-body" role="tabpanel" aria-labelledby="mat-tab-colour">
+          <div class="row">
+            <button id="btn-mat-edge" title="Remove the colour that the border of the layer mostly has">From the border</button>
+            <button id="btn-mat-brush" title="Remove the brush colour (pick it from the image with the pipette first)">Brush colour</button>
+          </div>
+          <label class="wide slide" title="Border inwards removes the colour only where it is joined to the edge of the picture. Everywhere also removes it inside the figure.">Remove it
+            <select id="mat-mode">
+              <option value="edges" selected>Border inwards</option>
+              <option value="all">Everywhere</option>
+            </select>
+          </label>
+          <label class="wide slide">Tolerance
+            <span class="slider"><input id="mat-tolerance" type="range" min="0" max="100" step="1" value="3" title="How near the colour a pixel must be to be removed"><output aria-hidden="true" id="mat-tolerance-out" for="mat-tolerance">3</output></span>
+          </label>
+          <label class="wide slide">Soft outline
+            <span class="slider"><input id="mat-softness" type="range" min="0" max="100" step="1" value="10" title="How far past the tolerance the pixels along the figure's outline fade out"><output aria-hidden="true" id="mat-softness-out" for="mat-softness">10</output></span>
+          </label>
+          <label class="check" title="Removes the background colour from the half see-through pixels along the figure, so that no pale rim is left"><input id="mat-clean" type="checkbox" checked> Take the colour out of the outline</label>
         </div>
-        <label class="wide slide" title="Border inwards removes the colour only where it is joined to the edge of the picture. Everywhere also removes it inside the figure.">Remove it
-          <select id="mat-mode">
-            <option value="edges" selected>Border inwards</option>
-            <option value="all">Everywhere</option>
-          </select>
-        </label>
-        <label class="wide slide">Tolerance
-          <span class="slider"><input id="mat-tolerance" type="range" min="0" max="100" step="1" value="3" title="How near the colour a pixel must be to be removed"><output aria-hidden="true" id="mat-tolerance-out" for="mat-tolerance">3</output></span>
-        </label>
-        <label class="wide slide">Soft outline
-          <span class="slider"><input id="mat-softness" type="range" min="0" max="100" step="1" value="10" title="How far past the tolerance the pixels along the figure's outline fade out"><output aria-hidden="true" id="mat-softness-out" for="mat-softness">10</output></span>
-        </label>
-        <label class="check" title="Removes the background colour from the half see-through pixels along the figure, so that no pale rim is left"><input id="mat-clean" type="checkbox" checked> Take the colour out of the outline</label>
+        <div id="mat-by-model" class="tab-body" role="tabpanel" aria-labelledby="mat-tab-model" hidden>
+          <div class="row mat-model-row">
+            <button id="btn-mat-model" title="Let a background removal model in ComfyUI find the figure, and remove the rest, for a background of any colours">With a model</button>
+            <label title="The background removal model, from ComfyUI's background_removal folder">Model <select id="mat-model" title="The background removal model, from ComfyUI's background_removal folder"></select></label>
+          </div>
+        </div>
         <div class="row">
           <button id="btn-mat-apply" title="Make the removal part of the layer, as one undo step (Enter)">Apply</button>
           <button id="btn-mat-reset" title="Put the background back (Escape)">Reset</button>

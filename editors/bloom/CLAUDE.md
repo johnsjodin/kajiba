@@ -71,7 +71,10 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   senaste steget (`ImageEditor.cutout.layer`) genom ComfyUI:s modell i `background_removal` (`kind: 'background'`, grafen
   `Derive.background`, händelsesorten `mask`, som bara den hör). Masken visas som en visad ändring av sorten `cutout` (`SHOWN`,
   `Matte.cutByGrey`, som tar maskens ändar som hela), med Background-gruppens Apply, Reset och Compare; har bilden eller det aktiva
-  lagret ändrats under tiden visas inget.
+  lagret ändrats under tiden visas inget. Gruppen har två flikar, Colour och Model (John, 2026-12-11: "Två flikar"; With a model
+  gjorde den 35 px för hög ihop med Refine), med Apply, Reset och Compare under båda; fliken som visades sparas
+  (`bloom-background-tab`), och vad gruppen gäller står sist i rubriken (`#mat-scope`, `.group-what`, hela meningen i hovertexten).
+  Flikarna är samma klasser som Hires fix och Detailer (`.tabs`, `.tab`, `.tab-body`, `.tabs-row`).
   **Detailer** (etapp 4c, Forges ADetailer): `src/detail-form.js` (rena regler: passen, orden som
   SAM 3 tar dem, vilka delar, Grow, posten till infotexten) och `src/detailer.js` (gruppen och arbetet). Med Detailer ikryssad ber
   Create om `hold`: bilden sparas inte utan hålls i huvudprocessen, och sidan lämnar sedan den färdiga (`comfy.keep`), som sparas med

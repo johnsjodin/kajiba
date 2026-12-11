@@ -2508,6 +2508,29 @@
     return verb + ': ' + (state.sel ? 'what is selected on ' : '') + layer.name;
   }
 
+  // scopeLine in a few words, for the end of a group's heading.
+  function scopeWords(kind) {
+    const layer = state.doc ? Layers.activeLayer(state.doc) : null;
+    if (!layer) return '';
+    if (!layer.visible) return 'Hidden layer';
+    if (shownIs(kind) && adjust.compare) return 'As it was';
+    return state.sel ? 'Selection' : layer.name;
+  }
+
+  // Background's two tabs (John, 2026-12-11: "Två flikar"): one colour, or a model. The tab shown is kept.
+  const BG_TAB_KEY = 'bloom-background-tab';
+  function showBackgroundTab(tab) {
+    if (tab !== 'model') tab = 'colour';
+    for (const [t, panel] of [['colour', 'mat-colour'], ['model', 'mat-by-model']]) {
+      $('mat-tab-' + t).setAttribute('aria-selected', String(t === tab));
+      $(panel).hidden = t !== tab;
+    }
+    try { window.localStorage.setItem(BG_TAB_KEY, tab); } catch (err) { /* full or off: shown this time */ }
+  }
+  $('mat-tab-colour').addEventListener('click', () => showBackgroundTab('colour'));
+  $('mat-tab-model').addEventListener('click', () => showBackgroundTab('model'));
+  try { showBackgroundTab(window.localStorage.getItem(BG_TAB_KEY)); } catch (err) { showBackgroundTab('colour'); }
+
   function renderMatte() {
     for (const key of MATTE_SLIDERS) {
       $('mat-' + key).value = matteSettings[key];
@@ -2515,7 +2538,11 @@
     }
     $('mat-mode').value = matteSettings.mode;
     $('mat-clean').checked = matteSettings.clean;
-    setText('mat-scope', scopeLine(adjust ? adjust.kind : 'matte', 'Removes from'));
+    // At the end of the group's heading, as Refine's: a word or the layer's name, and all of it in the hover text (the group and
+    // Refine at its tallest fit without scrolling; 2026-12-11).
+    const scope = scopeLine(adjust ? adjust.kind : 'matte', 'Removes from');
+    setText('mat-scope', scopeWords(adjust ? adjust.kind : 'matte'));
+    $('mat-scope').title = scope;
     const model = shownIs('cutout') && cut;
     const known = !matteAuto && !model;
     // The swatch: the colour over its checkerboard, or the bare checkerboard while there is none.

@@ -320,21 +320,22 @@ body[data-mode="generate"] #view, body[data-mode="generate"] #drop-hint, body[da
 /* The row is as low as the tick row each group had alone (18 px), so that Hires fix's tab is no taller than its group was: the
    tabs look as the error log's (shared/kajiba.css .kajiba-tabs), text on a seam with the accent under the one shown. */
 /* Each tab is its tick and its name, with the accent under the one shown (John, 2026-12-11: "Ja, i flikarna"). */
-.gen-second-head { align-items: stretch; }
-.gen-tabs { display: flex; flex: 1; min-width: 0; box-shadow: inset 0 -1px 0 var(--seam); }
-.gen-tab { display: flex; flex: 1; min-width: 0; align-items: center; gap: 6px; padding-left: 6px; }
-.gen-tab[hidden] { display: none; }
-.gen-tab:has(> [aria-selected="true"]) { box-shadow: inset 0 -2px 0 var(--accent); }
-#gen-settings .gen-tab input { flex: none; width: auto; margin: 0; }
-#gen-settings .gen-tabs button { flex: 1; min-width: 0; height: 18px; min-height: 0; padding: 0 6px 0 0; line-height: 16px; text-align: left; background: none; border: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#gen-settings .gen-tabs button[aria-selected="true"] { color: var(--text); }
-#gen-settings .gen-tabs button:hover { color: var(--text); background: none; filter: none; }
+/* The same tabs in Edit's Background (Colour and Model; John, 2026-12-11: "Två flikar"), there without ticks. */
+.tabs-row { align-items: stretch; align-self: stretch; }
+.tabs { display: flex; flex: 1; min-width: 0; box-shadow: inset 0 -1px 0 var(--seam); }
+.tab { display: flex; flex: 1; min-width: 0; align-items: center; gap: 6px; padding-left: 6px; }
+.tab[hidden] { display: none; }
+.tab:has(> [aria-selected="true"]) { box-shadow: inset 0 -2px 0 var(--accent); }
+#gen-settings .tab input { flex: none; width: auto; margin: 0; }
+#gen-settings .tabs button, #tools .tabs button { flex: 1; min-width: 0; height: 18px; min-height: 0; padding: 0 6px 0 0; line-height: 16px; text-align: left; background: none; border: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#gen-settings .tabs button[aria-selected="true"], #tools .tabs button[aria-selected="true"] { color: var(--text); }
+#gen-settings .tabs button:hover, #tools .tabs button:hover { color: var(--text); background: none; filter: none; }
 /* Stretched, as .sub: the group's body puts its children at the start (shared/base.css), where a tab would be as wide as its widest
    row and the panel scroll sideways (measured 2026-12-11: 43 px). The heading stays one line with both on; what they do ends in an
    ellipsis. */
-.gen-tab-body { display: flex; flex-direction: column; gap: 6px; align-self: stretch; min-width: 0; }
+.tab-body { display: flex; flex-direction: column; gap: 6px; align-self: stretch; min-width: 0; }
 #gen-second > summary { white-space: nowrap; }
-.gen-tab-body[hidden], .gen-ad-view[hidden] { display: none; }
+.tab-body[hidden], .gen-ad-view[hidden] { display: none; }
 /* The Detailer (etapp 4c): its passes as buttons in a row, the one shown pressed; More shows its other boxes in place of the first. */
 .gen-ad-view { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .gen-ad-head { gap: 4px; }
@@ -534,7 +535,9 @@ input[type="range"].fill:disabled { opacity: .45; cursor: default; }
 #grp-refine .row label:has(input[inputmode="decimal"]) { flex: none; }
 #grp-refine .row label input[inputmode="decimal"] { flex: none; width: 52px; } /* in its .spin, with the arrows (kajiba.css) */
 /* What the button does now, at the end of the heading, before the arrow. */
-#ref-what { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--muted); white-space: nowrap; }
+#ref-what, .group-what { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--muted); white-space: nowrap; }
+/* Background's: the layer's name, which can be long, cut (its hover text has all of it). */
+.group-what { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #grp-refine > summary::after { margin-left: 0; }
 /* "Soft inpainting" on one line: its box beside it gives way. */
 #grp-refine .row label.check { flex: none; flex-direction: row; white-space: nowrap; }

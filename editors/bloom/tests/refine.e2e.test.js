@@ -370,6 +370,11 @@ test('Background with a model shows the model\'s mask on the active layer; Apply
     return (await pixel(page, name, x, 48))[3];
   };
   await page.click('#grp-background summary');
+  // The group opens on the Colour tab; the model is under Model.
+  assert.equal(await page.getAttribute('#mat-tab-colour', 'aria-selected'), 'true');
+  assert.equal(await page.isVisible('#btn-mat-model'), false);
+  await page.click('#mat-tab-model');
+  assert.equal(await page.isVisible('#btn-mat-edge'), false);
   await page.waitForFunction(() => document.getElementById('mat-model').options.length === 1 && !document.getElementById('btn-mat-model').disabled);
   assert.equal(await page.inputValue('#mat-model'), 'birefnet.safetensors');
   assert.match(await page.getAttribute('#btn-mat-model', 'title'), /\. Model: birefnet$/);
