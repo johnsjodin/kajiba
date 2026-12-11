@@ -69,7 +69,23 @@
     return text;
   }
 
-  const api = { TABS, ALL, nameOf, fits, shown, sorted, families, workflowFor, findable, summary };
+  // The button under a LoRA's trigger words (John, 2026-12-11: choose the words that go in, "+ loran"): what it says and does with
+  // `chosen` of `total` words picked. In the rows already, it gives that row the words; else it adds the LoRA as a row with them.
+  // None chosen: all of them, as a row without a choice adds when generating.
+  function wordsButton(inRows, chosen, total) {
+    const n = chosen === 1 ? '1 word' : chosen + ' words';
+    if (!total) return { text: inRows ? 'In the rows' : 'Add as a row', disabled: inRows, title: inRows ? 'It has no trigger words to choose, and it is in the rows' : 'Add it as a row: it has no trigger words' };
+    if (inRows) {
+      return chosen
+        ? { text: 'Use ' + n + ' in its row', disabled: false, title: 'Its row adds only the ' + n + ' chosen when generating' }
+        : { text: 'Use all words in its row', disabled: false, title: 'Its row adds all ' + total + ' of its trigger words when generating' };
+    }
+    return chosen
+      ? { text: 'Add with ' + n, disabled: false, title: 'Add it as a row that adds only the ' + n + ' chosen when generating' }
+      : { text: 'Add with all words', disabled: false, title: 'Add it as a row that adds all ' + total + ' of its trigger words when generating' };
+  }
+
+  const api = { TABS, ALL, nameOf, fits, shown, sorted, families, workflowFor, findable, summary, wordsButton };
   root.BloomGalleryForm = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

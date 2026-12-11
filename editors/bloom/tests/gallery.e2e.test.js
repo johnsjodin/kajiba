@@ -47,7 +47,7 @@ async function open(t, root, civitai) {
   const port = await freePort();
   const { app, page, errors } = await launch({
     settings: { projectsRoot: path.join(root, 'projects') }, forge, civitai,
-    comfy: { script: FAKE, port, args: '--loras ' + loras + ' --models ' + models },
+    comfy: { script: FAKE, port, args: '--loras ' + loras + ' --models ' + models + (t.log ? ' --log ' + t.log : '') },
   });
   t.after(() => app.close());
   await page.click('#open-bloom');
@@ -124,10 +124,8 @@ test('the gallery: Checkpoints, LoRAs and Workflows as cards, filtered by family
   assert.deepEqual(await page.$$eval('#gen-pics-words button', (els) => els.map((e) => e.textContent)), ['detailtrig', 'sharp']);
   assert.equal(await page.getAttribute('#gen-pics-civitai', 'title'), 'Open https://civitai.com/models/5 in your browser');
   assert.deepEqual(await page.$eval('.gen-pic[data-name="WarmLightSlider-KREA2_v1.safetensors"]', (c) => [!!c.querySelector('img'), !!c.querySelector('.gen-pic-none .ic-image')]), [false, true], 'no preview: an icon in the frame, never an empty picture');
-  await page.evaluate(() => { document.getElementById('gen-prompt').value = 'a fox'; }); // behind the box: set by the page
-  await page.click('#gen-pics-words button:has-text("sharp")');
-  await page.click('#gen-pics-words-add');
-  assert.equal(await page.inputValue('#gen-prompt'), 'a fox, sharp, detailtrig', 'the word it has is not added again');
+  // In the rows: the button gives its row the words chosen (the words themselves: the next test).
+  assert.equal(await page.textContent('#gen-pics-words-add'), 'Use all words in its row');
   await page.selectOption('#gen-pics-sort', 'used');
   assert.equal(await page.$eval('.gen-pic', (e) => e.dataset.name), 'Detailer-KREA2.safetensors', 'Most used: the one picked first');
   await page.click('.gen-pic[data-name="Detailer-KREA2.safetensors"]');
@@ -221,6 +219,88 @@ test('Find on Civitai looks the LoRAs shown up, writes what it found beside them
   assert.equal(await page.getAttribute('#gen-pics-find', 'title'), 'Find on Civitai: every file shown has been looked up');
   assert.deepEqual(civitai.asked.filter((p) => p.includes('by-hash')).length, 2);
   await page.keyboard.press('Escape');
+  assert.deepEqual(errors, []);
+});
+
+// John, 2026-12-11: a character LoRA has a word for each outfit; the words chosen go in with the LoRA, the others do not. The help's
+// example, click by click: Detailer is the character here.
+test('trigger words chosen in the gallery: the row adds only those when generating, and its row takes others later', { skip }, async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-gallery-words-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  t.words = 'eve, red dress, armour, swimsuit';
+  t.log = path.join(root, 'asked.log');
+  const { page, errors } = await open(t, root, 'off');
+  await page.fill('#gen-prompt', 'a woman');
+  await page.click('#gen-gallery');
+  await page.waitForFunction(() => document.getElementById('gen-pics').open);
+  await tab(page, 'loras');
+  await page.hover('.gen-pic[data-name="Detailer-KREA2.safetensors"]');
+  const chips = () => page.$$eval('#gen-pics-words button', (els) => els.map((e) => e.textContent + (e.getAttribute('aria-pressed') === 'true' ? ' *' : '')));
+  assert.deepEqual(await chips(), ['eve', 'red dress', 'armour', 'swimsuit']);
+  assert.equal(await page.textContent('#gen-pics-words-add'), 'Add with all words');
+  await page.click('#gen-pics-words button:has-text("eve")');
+  await page.click('#gen-pics-words button:has-text("armour")');
+  assert.deepEqual(await chips(), ['eve *', 'red dress', 'armour *', 'swimsuit']);
+  assert.equal(await page.textContent('#gen-pics-words-add'), 'Add with 2 words');
+  // The detail stays as it was: the focus on the word, the picture not asked again.
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), 'armour');
+  await page.click('#gen-pics-words-add');
+  assert.equal(await status(page), 'Added Detailer-KREA2 as a row, with 2 of its words');
+  assert.equal(await page.textContent('#gen-pics-words-add'), 'Use 2 words in its row');
+  assert.equal(await page.getAttribute('.gen-pic[data-name="Detailer-KREA2.safetensors"]', 'aria-selected'), 'true');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.getElementById('gen-pics').open);
+  assert.equal(await page.textContent('#gen-loras li .gen-lora-words'), '2 words');
+  // The mark fits in the weight's line: nothing overflows, it is one line, and the slider keeps room to be dragged.
+  const line = await page.$eval('#gen-loras li .gen-lora-weight', (w) => {
+    const mark = w.querySelector('.gen-lora-words').getBoundingClientRect(), r = w.getBoundingClientRect();
+    return { over: w.scrollWidth - w.clientWidth, inside: mark.right <= r.right + 0.5, oneLine: mark.height < 20, slider: Math.round(w.querySelector('input[type="range"]').getBoundingClientRect().width) };
+  });
+  assert.deepEqual({ ...line, slider: line.slider > 100 }, { over: 0, inside: true, oneLine: true, slider: true }, 'slider ' + line.slider + ' px');
+  assert.equal(await page.getAttribute('#gen-loras li .gen-lora-words', 'title'), 'Trigger words this row adds when generating, chosen in the gallery: eve, armour');
+  assert.match(await page.getAttribute('#gen-loras li .gen-lora-name', 'title'), /Trigger words, added when generating: eve, armour\./);
+  assert.equal(await page.inputValue('#gen-prompt'), 'a woman', 'the prompt itself is not changed');
+
+  // The run: eve and armour at the end of the prompt, not the other outfits.
+  await page.fill('#gen-seed', '5');
+  await page.click('#gen-run');
+  await page.waitForFunction(() => document.querySelectorAll('.gen-thumb').length === 1, null, { timeout: 15000 });
+  const texts = () => fs.readFileSync(t.log, 'utf8').split('\n').filter((l) => l.startsWith('GRAPH ')).map((l) => Object.values(JSON.parse(l.slice(6).split(' EXTRA ')[0])).filter((n) => n.class_type === 'CLIPTextEncode').map((n) => n.inputs.text));
+  assert.deepEqual(texts().at(-1), ['a woman, eve, armour']);
+
+  // Later: swimsuit in armour's place, given to the row; the gallery shows the row's choice when the LoRA is shown again.
+  await page.click('#gen-gallery');
+  await page.waitForFunction(() => document.getElementById('gen-pics').open);
+  await page.hover('.gen-pic[data-name="Detailer-KREA2.safetensors"]');
+  assert.deepEqual(await chips(), ['eve *', 'red dress', 'armour *', 'swimsuit']);
+  await page.click('#gen-pics-words button:has-text("armour")');
+  await page.click('#gen-pics-words button:has-text("swimsuit")');
+  await page.click('#gen-pics-words-add');
+  assert.equal(await status(page), 'The row with Detailer-KREA2 adds 2 of its words');
+  // A word clicked but not given to the row: it stays while the box is open, also when the pointer passes another card, and the row
+  // keeps its own choice.
+  await page.click('#gen-pics-words button:has-text("red dress")');
+  await page.hover('.gen-pic[data-name="WarmLightSlider-KREA2_v1.safetensors"]');
+  await page.hover('.gen-pic[data-name="Detailer-KREA2.safetensors"]');
+  assert.deepEqual(await chips(), ['eve *', 'red dress *', 'armour', 'swimsuit *'], 'while the box is open, what was clicked stays');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.getElementById('gen-pics').open);
+  assert.equal(await page.getAttribute('#gen-loras li .gen-lora-words', 'title'), 'Trigger words this row adds when generating, chosen in the gallery: eve, swimsuit');
+  await page.click('#gen-run');
+  await page.waitForFunction(() => document.querySelectorAll('.gen-thumb').length === 2, null, { timeout: 15000 });
+  assert.deepEqual(texts().at(-1), ['a woman, eve, swimsuit']);
+
+  // All words again: none chosen, and the row's mark goes.
+  await page.click('#gen-gallery');
+  await page.waitForFunction(() => document.getElementById('gen-pics').open);
+  await page.hover('.gen-pic[data-name="Detailer-KREA2.safetensors"]');
+  assert.deepEqual(await chips(), ['eve *', 'red dress', 'armour', 'swimsuit *'], 'opened again: the row\'s choice');
+  await page.click('#gen-pics-words button:has-text("eve")');
+  await page.click('#gen-pics-words button:has-text("swimsuit")');
+  assert.equal(await page.textContent('#gen-pics-words-add'), 'Use all words in its row');
+  await page.click('#gen-pics-words-add');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.isHidden('#gen-loras li .gen-lora-words'), true);
   assert.deepEqual(errors, []);
 });
 

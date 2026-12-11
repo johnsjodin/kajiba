@@ -81,6 +81,19 @@
     return [prompt.trim(), ...missing].filter(Boolean).join(', ');
   }
 
+  // A LoRA's trigger words, one by one: its "activation text" between commas, trimmed, each once.
+  const triggerWords = (text) => String(text || '').split(',').map((w) => w.trim()).filter((w, i, all) => w && all.indexOf(w) === i);
+
+  // The trigger words a LoRA row adds when generating (John, 2026-12-11: a character LoRA has a word for each outfit): all of them,
+  // or those chosen in the gallery (`chosen`, an array; null or none: all). A chosen word its info no longer has is left out, so
+  // a row adds only the LoRA's own words. Returned as a trigger text.
+  function chosenWords(activation, chosen) {
+    const all = triggerWords(activation);
+    if (!Array.isArray(chosen) || !chosen.length) return all.join(', ');
+    const want = new Set(chosen.map(String));
+    return all.filter((w) => want.has(w)).join(', ');
+  }
+
   // A text's parts between commas, trimmed, the empty ones gone, joined again (LoRA Picker's _tidy_line).
   const tidy = (text) => text.split(',').map((p) => p.trim()).filter(Boolean).join(', ');
 
@@ -256,7 +269,7 @@
     for (const l of loras) {
       if (Number(l.weight) === 0) continue;
       const words = (ctx.words && ctx.words(l.name)) || {};
-      prompt = withWords(prompt, words.activation);
+      prompt = withWords(prompt, chosenWords(words.activation, l.words));
       negative = withWords(negative, words.negative);
     }
     const random = seeded(seed);
@@ -266,7 +279,7 @@
     return { prompt, negative, loras };
   }
 
-  const api = { parseCsv, csvRow, readStyles, mergeStyle, loraTags, takeFromPrompt, fileFor, stemOf, withWords, seeded, expand, wildcardLines, embeddings, compose };
+  const api = { parseCsv, csvRow, readStyles, mergeStyle, loraTags, takeFromPrompt, fileFor, stemOf, withWords, triggerWords, chosenWords, seeded, expand, wildcardLines, embeddings, compose };
   root.BloomPrompt = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -114,6 +114,16 @@ test('all of it: styles, tags into the chain (a row wins), trigger words once, w
   assert.deepEqual(got.loras, [{ name: 'Detailer-KREA2.safetensors', weight: 0.6 }, { name: 'Off.safetensors', weight: 0 }, { name: 'DCVST.safetensors', weight: 0.8 }]);
   assert.equal(P.compose(job, 5, ctx).prompt, got.prompt);
   assert.equal(P.compose({ values: { prompt: 'x DCVSTEXP.' }, loras: [{ name: 'DCVST.safetensors', weight: 1 }] }, 1, ctx).prompt, 'x DCVSTEXP.', 'not twice');
+  // A row with trigger words chosen in the gallery adds only those, and only those its info has (John, 2026-12-11: an outfit each).
+  const eve = { ...ctx, loraFiles: ['Eve.safetensors'], words: () => ({ activation: 'eve, red dress, armour, swimsuit', negative: 'blurry' }) };
+  const row = (words) => P.compose({ values: { prompt: 'a woman' }, loras: [{ name: 'Eve.safetensors', weight: 1, words }] }, 1, eve);
+  assert.equal(row(['armour', 'eve']).prompt, 'a woman, eve, armour', 'in the order of its info');
+  assert.equal(row(['armour', 'not one of its words, x']).prompt, 'a woman, armour', 'a word it has not got is left out');
+  assert.equal(row(null).prompt, 'a woman, eve, red dress, armour, swimsuit', 'none chosen: all');
+  assert.equal(row([]).prompt, 'a woman, eve, red dress, armour, swimsuit');
+  assert.equal(row('armour').prompt, 'a woman, eve, red dress, armour, swimsuit', 'not a list: all');
+  assert.equal(row(['armour']).negative, 'blurry', 'the negative words are all added, as before');
+  assert.deepEqual(P.triggerWords(' eve, , red dress,eve '), ['eve', 'red dress']);
   assert.throws(() => P.compose({ values: { prompt: '<lora:Gone:1>' } }, 1, ctx), /not on this computer: Gone/);
   assert.throws(() => P.compose({ values: { prompt: 'x' }, styles: ['Nope'] }, 1, ctx), /no style called Nope/);
   assert.throws(() => P.compose({ values: { prompt: '<lora:x>' } }, 1, ctx), /does not read this LoRA tag/);

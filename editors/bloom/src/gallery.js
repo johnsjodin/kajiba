@@ -31,6 +31,14 @@
   let detail = null; // the entry beside the grid
   let finding = null; // Find on Civitai while it runs: { kind, stop, why }
   const pictures = { models: new Map(), loras: new Map() }; // a file's preview as a data URL (null: none), asked once its card is seen
+  // The trigger words chosen for each LoRA, by its name, while the page is open (a row's own choice is read when it is shown).
+  const picked = new Map();
+  const pickedOf = (e) => {
+    if (!picked.has(e.name)) picked.set(e.name, new Set());
+    return picked.get(e.name);
+  };
+  const synced = new Set(); // the LoRAs whose row's choice was read in this opening
+  const P = window.BloomPrompt;
 
   const entries = (kind) => (kind === 'loras' ? Gen.loras() : kind === 'models' ? models : Gen.workflows());
   const status = (text, error = false) => {
@@ -66,6 +74,7 @@
     // Find on Civitai still running from before the box closed says where it is.
     if (!finding) status('');
     detail = null;
+    synced.clear();
     modelsAsked = false;
     fresh();
     box.showModal();
@@ -244,21 +253,66 @@
     words.textContent = '';
     words.hidden = $('gen-pics-words-add').hidden = kind !== 'loras';
     if (kind === 'loras') {
-      for (const word of String(e.activation || '').split(',').map((w) => w.trim()).filter(Boolean)) {
+      // First shown in this opening: in the rows, its row's choice is what is chosen; else what was chosen here before. After that
+      // what is clicked stays while the box is open, also when the pointer passes another card.
+      if (!synced.has(e.name)) {
+        synced.add(e.name);
+        if (Gen.inRows(e.name)) picked.set(e.name, new Set(Gen.wordsIn(e.name) || []));
+      }
+      const chosen = pickedOf(e);
+      const mark = (b, word) => {
+        b.setAttribute('aria-pressed', String(chosen.has(word)));
+        b.title = chosen.has(word) ? 'Chosen: "' + word + '" goes in with the LoRA. Click to leave it out'
+          : 'Click to choose "' + word + '": then only the chosen words go in with the LoRA';
+      };
+      for (const word of P.triggerWords(e.activation)) {
         const b = document.createElement('button');
         b.textContent = word;
-        b.title = 'Put "' + word + '" at the end of the prompt';
-        b.addEventListener('click', () => Gen.addWords(word));
+        mark(b, word);
+        b.addEventListener('click', () => {
+          if (chosen.has(word)) chosen.delete(word);
+          else chosen.add(word);
+          mark(b, word);
+          renderWordsButton(e);
+        });
         words.append(b);
       }
-      $('gen-pics-words-add').disabled = !String(e.activation || '').trim();
+      renderWordsButton(e);
     }
     const civitai = $('gen-pics-civitai');
     civitai.hidden = !file;
     civitai.disabled = !e.civitai;
     civitai.title = e.civitai ? 'Open ' + e.civitai + ' in your browser' : 'No page on Civitai is known for it: Find on Civitai looks it up';
   }
-  $('gen-pics-words-add').addEventListener('click', () => detail && Gen.addWords(detail.activation));
+  // The trigger words chosen for a LoRA, in the order its info has them (null: none chosen, so all of them).
+  function chosenList(e) {
+    const chosen = pickedOf(e);
+    const list = P.triggerWords(e.activation).filter((w) => chosen.has(w));
+    return list.length ? list : null;
+  }
+  function renderWordsButton(e) {
+    const b = $('gen-pics-words-add'), total = P.triggerWords(e.activation).length;
+    const got = G.wordsButton(Gen.inRows(e.name) && !row, chosenList(e) ? chosenList(e).length : 0, total);
+    b.textContent = got.text;
+    b.title = got.title;
+    b.disabled = got.disabled;
+  }
+  // Under the words: the LoRA as a row with the words chosen, or its row given them.
+  $('gen-pics-words-add').addEventListener('click', () => {
+    const e = detail;
+    if (!e || tab !== 'loras') return;
+    const words = chosenList(e), n = words ? words.length : 0, said = n ? (n === 1 ? '1 of its words' : n + ' of its words') : 'all its words';
+    if (Gen.inRows(e.name) && !row) {
+      Gen.setWords(e.name, words);
+      status('The row with ' + e.stem + ' adds ' + said);
+    } else {
+      const why = Gen.takeLora(row, e, words);
+      if (!why && row) return box.close();
+      status(why || 'Added ' + e.stem + ' as a row, with ' + said, !!why);
+    }
+    remark();
+    renderWordsButton(e);
+  });
   $('gen-pics-civitai').addEventListener('click', () => { if (detail && detail.civitai) window.open(detail.civitai); });
 
   // --- A card's click -------------------------------------------------------------------------------------------------------------
@@ -271,10 +325,14 @@
     if (kind === 'loras') {
       const was = Gen.inRows(entry.name) && !row;
       if (was) Gen.dropLora(entry.name);
-      const why = was ? '' : Gen.takeLora(row, entry);
+      const words = chosenList(entry);
+      const why = was ? '' : Gen.takeLora(row, entry, words);
       if (!why && row) return box.close();
-      status(why || (was ? 'Took ' + entry.stem + ' out of the rows' : 'Added ' + entry.stem + ' as a row'), !!why);
-      return remark();
+      const also = words ? ', with ' + (words.length === 1 ? '1 of its words' : words.length + ' of its words') : '';
+      status(why || (was ? 'Took ' + entry.stem + ' out of the rows' : 'Added ' + entry.stem + ' as a row' + also), !!why);
+      remark();
+      if (detail === entry) renderWordsButton(entry);
+      return;
     }
     acting = true;
     try {

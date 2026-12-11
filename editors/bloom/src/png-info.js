@@ -101,7 +101,9 @@
     if (negative) (has('negative') ? row('Negative prompt', negative, 'Negative', { negative }) : notHere('Negative prompt', negative));
     const loras = template && Array.isArray(template.loras) ? template.loras : [];
     const styles = own && Array.isArray(own.styles) ? own.styles.map(String) : [];
-    if (loras.length) row('LoRAs', loras.map((r) => stem(r.name) + ' ' + r.weight).join(', '), 'LoRA rows', { loras });
+    // A row with trigger words chosen in the gallery says them: "Eve 0.8 (red dress, hat)".
+    const chosen = (r) => (Array.isArray(r.words) && r.words.length ? ' (' + r.words.map(String).join(', ') + ')' : '');
+    if (loras.length) row('LoRAs', loras.map((r) => stem(r.name) + ' ' + r.weight + chosen(r)).join(', '), 'LoRA rows', { loras });
     if (styles.length) row('Styles', styles.join(', '), 'Styles', { styles });
 
     const number = (key, label, v) => (has(key) ? row(label, v, label === 'Seed' ? null : label, { [key]: Number(v) }) : notHere(label, v));

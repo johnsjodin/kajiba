@@ -66,6 +66,13 @@ test('a box out of bounds, or a LoRA twice, says what is wrong and which box, an
   assert.deepEqual(Form.request(form({ loras: [{ name: 'a/Det.safetensors', on: true, weight: '12' }] }), KREA).request.loras, [{ name: 'a/Det.safetensors', weight: 12 }]);
   assert.deepEqual(Form.request(form({ loras: [{ name: 'a/Det.safetensors', on: true, weight: '-100' }] }), KREA).request.loras, [{ name: 'a/Det.safetensors', weight: -100 }]);
   assert.deepEqual(Form.request(form({ loras: [{ name: 'D.safetensors', on: true, weight: '1' }, { name: 'D.safetensors', on: true, weight: '2' }] }), KREA), { error: 'D is in the LoRA rows twice', field: 'lora', lora: 'D.safetensors' });
+  // The trigger words a row was given in the gallery go with it, as text, each once; none: the row sends none (all are added).
+  const sent = (words) => Form.request(form({ loras: [{ name: 'Eve.safetensors', on: true, weight: '1', words }] }), KREA).request.loras[0];
+  assert.deepEqual(sent(['eve', ' armour ', 'eve', '', 7]), { name: 'Eve.safetensors', weight: 1, words: ['eve', 'armour', '7'] });
+  assert.deepEqual(sent([]), { name: 'Eve.safetensors', weight: 1 });
+  assert.deepEqual(sent(undefined), { name: 'Eve.safetensors', weight: 1 });
+  assert.equal(sent(Array.from({ length: 300 }, (_, i) => 'w' + i)).words.length, 200, 'a few hundred at most');
+  assert.equal(sent(['x'.repeat(500)]).words[0].length, 200);
 });
 
 test('a shape keeps about as many pixels, each side a multiple of 64', () => {

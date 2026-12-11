@@ -169,9 +169,18 @@
 
   // The job for the queue from what the form holds: { request } or { error, field } (the box: a value's key, 'count', or 'lora' with
   // the row's name in lora). form: { workflow, values: { key: text }, files:
-  // { model, vae, text_encoders: [] }, loras: [{ name, on, weight }], styles: [names], count }; d: the workflow described (which keys
+  // { model, vae, text_encoders: [] }, loras: [{ name, on, weight, words? }], styles: [names], count }; d: the workflow described (which keys
   // it takes). With hires (the default) and Hires fix ticked in form.values.hr_on, the job has its second pass; Edit's Refine asks
   // without, and the Hires fix boxes are not read.
+  // The trigger words a row was given in the gallery (src/prompt.js chosenWords), as text, each once, a few hundred at most; a row
+  // with none chosen sends none, and adds all of the LoRA's when generating.
+  const MAX_WORDS = 200;
+  function wordsOf(row) {
+    if (!Array.isArray(row.words)) return {};
+    const words = row.words.map((w) => String(w).trim().slice(0, 200)).filter((w, i, all) => w && all.indexOf(w) === i).slice(0, MAX_WORDS);
+    return words.length ? { words } : {};
+  }
+
   function request(form, d, { hires = true } = {}) {
     const values = {};
     for (const key of ['prompt', 'negative']) if (key in d.values) values[key] = String(form.values[key] || '');
@@ -189,7 +198,7 @@
       const w = number('weight', row.weight);
       if (w.error) return { error: w.error + ' (' + stem(row.name) + ')', field: 'lora', lora: row.name };
       if (loras.some((l) => l.name === row.name)) return { error: stem(row.name) + ' is in the LoRA rows twice', field: 'lora', lora: row.name };
-      loras.push({ name: row.name, weight: w.value });
+      loras.push({ name: row.name, weight: w.value, ...wordsOf(row) });
     }
     const count = number('count', form.count);
     if (count.error) return { error: count.error, field: 'count' };

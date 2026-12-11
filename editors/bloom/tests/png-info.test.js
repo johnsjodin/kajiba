@@ -91,11 +91,13 @@ test('Bloom\'s own picture gives back its workflow, template, styles and LoRA ro
   const job = {
     workflow: 'Illustrious', values: { prompt: 'a red fox, sharp', negative: 'blurry', steps: 20, cfg: 5, sampler: 'euler', scheduler: 'normal', width: 832, height: 1216, model: 'wai.safetensors' },
     loras: [{ name: 'x.safetensors', weight: 0.5 }], styles: ['Photo sharp'],
-    template: { prompt: 'a __colour__ fox', negative: 'blurry', styles: ['Photo sharp'], loras: [{ name: 'x.safetensors', weight: 0.5, on: true }] },
+    template: { prompt: 'a __colour__ fox', negative: 'blurry', styles: ['Photo sharp'], loras: [{ name: 'x.safetensors', weight: 0.5, on: true }, { name: 'Eve.safetensors', weight: 1, on: true, words: ['eve', 'armour'] }] },
   };
   const texts = { parameters: Output.infotext(job, 77, '0.44'), kajiba: JSON.stringify({ ...job, seed: 77 }) };
   const got = Info.plan(texts, { current: 'Krea', workflows: WORKFLOWS, lists: LISTS });
   assert.equal(got.target, 'Illustrious');
+  // A row's chosen trigger words come back with it, and the line says them.
+  assert.equal(got.rows.find((r) => r.part === 'LoRAs').value, 'x 0.5, Eve 1 (eve, armour)');
   const becomes = Object.fromEntries(got.rows.map((r) => [r.part, r.becomes]));
   assert.deepEqual([becomes.Seed, becomes.Workflow, becomes.Template], ['Seed', 'Workflow Illustrious', 'The prompt above']);
   const picked = Info.picked(got.rows);

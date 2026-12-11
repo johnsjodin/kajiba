@@ -63,3 +63,12 @@ test('Find on Civitai: the files due, and what is said when it is done', () => {
   assert.equal(G.summary({ found: 0, notFound: 0, failed: 1, stopped: 'Civitai asks to wait 60 s' }), '1 failed. Stopped: Civitai asks to wait 60 s');
   assert.equal(G.summary({}), 'Nothing looked up');
 });
+
+test('the button under a LoRA\'s trigger words adds it with the words chosen, or gives its row them', () => {
+  const text = (...a) => G.wordsButton(...a).text;
+  assert.deepEqual([text(false, 0, 4), text(false, 1, 4), text(false, 2, 4)], ['Add with all words', 'Add with 1 word', 'Add with 2 words']);
+  assert.deepEqual([text(true, 0, 4), text(true, 2, 4)], ['Use all words in its row', 'Use 2 words in its row']);
+  assert.deepEqual(G.wordsButton(false, 0, 0), { text: 'Add as a row', disabled: false, title: 'Add it as a row: it has no trigger words' });
+  assert.equal(G.wordsButton(true, 0, 0).disabled, true, 'nothing to give its row');
+  assert.match(G.wordsButton(true, 2, 4).title, /only the 2 words chosen/);
+});
