@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const { launch, sizePage, answerDialogs } = require('../../../tests/helpers/app.js');
 const composePage = require('./compose-page.js');
 
-const PPQ = 960, STEP = 240, BAR = 4 * PPQ;
+const PPQ = 960, STEP = 240, BAR = 4 * PPQ, TEMPO = 160;
 
 test('Compose in the real app', async (t) => {
   const { app, page, errors } = await launch();
@@ -1092,9 +1092,17 @@ test('Compose in the real app', async (t) => {
   await t.test('Shift+Space plays from the start, also when it plays already', async () => {
     await fresh();
     await page.evaluate(() => window.WaveApp.visit({ tick: 9000 }));
+    // Where the engine is told to begin, not where the playhead is when the test looks: a runner that stops for a while has
+    // gone on (tick 5000 and more once on GitHub, 2026-12-10).
+    await page.evaluate(() => {
+      const { live } = window.WaveApp, send = live.send.bind(live);
+      window.froms = [];
+      live.send = (message, ...rest) => { if (message.type === 'play') window.froms.push(message.from); send(message, ...rest); };
+    });
     await page.keyboard.press('Shift+Space');
     await page.waitForFunction(() => window.WaveApp.isPlaying() && window.WaveApp.at().tick > 300);
-    assert.ok((await now()).at.tick < 5000);
+    assert.deepEqual(await page.evaluate(() => window.froms), [0]);
+    await page.evaluate(() => { delete window.WaveApp.live.send; });
     await page.evaluate(() => window.WaveApp.visit({ tick: 9000 }));
     await page.waitForFunction(() => window.WaveApp.at().tick > 9000);
     await page.keyboard.press('Shift+Space');
@@ -1278,11 +1286,13 @@ test('Compose in the real app', async (t) => {
     assert.equal((await now()).notes.length, 0, 'nothing is written without Record');
   });
 
-  // A tempo so high that a bar is 0.6 s.
-  const fast = () => page.evaluate(() => {
+  // A bar is 1.5 s, at about a hand's pace. At 400 beats a minute (0.6 s), a runner that stopped for half a second had passed
+  // what the test waited for: the count-in, or a note that was to be recorded over (four tests on GitHub, 2026-12-10 and 11).
+  const fast = () => page.evaluate((tempo) => {
     const { WaveApp: App, WaveSong } = window;
-    App.changeSong('x', (s) => WaveSong.changePattern({ ...s, tempo: 400 }, 2, () => ({ bars: 2 })));
-  });
+    App.changeSong('x', (s) => WaveSong.changePattern({ ...s, tempo }, 2, () => ({ bars: 2 })));
+  }, TEMPO);
+  const TICKS_A_MS = (TEMPO * PPQ) / 60000;
   const play = async (code, ms) => {
     await page.keyboard.down(code);
     await page.waitForTimeout(ms);
@@ -1292,11 +1302,18 @@ test('Compose in the real app', async (t) => {
   await t.test('Record counts in, writes what is played on the nearest rows, and is one undo step', async () => {
     await fresh();
     await fast();
+    // What the status line said as it was said: on GitHub's runner the first Record took 0.6 s before the page could look.
+    await page.evaluate(() => {
+      const status = document.getElementById('status');
+      window.said = [];
+      window.sayings = new MutationObserver(() => window.said.push(status.textContent));
+      window.sayings.observe(status, { subtree: true, childList: true, characterData: true });
+    });
     await page.click('#btn-record');
     await page.waitForFunction(() => window.WaveApp.isRecording());
     await now(); // the button says so with the next picture (compose/fields.js)
     assert.equal(await page.getAttribute('#btn-record', 'aria-pressed'), 'true');
-    assert.ok(await page.evaluate(() => window.WaveApp.countingIn(window.WaveApp.heardTick())) > 0);
+    assert.match(await page.evaluate(() => { window.sayings.disconnect(); return window.said.join('|'); }), /Counting in: [1-4]/);
     await play('KeyX', 30); // in the count-in
     await page.waitForFunction(() => window.WaveApp.at().tick > 400);
     // How long the page had the key down: a slow runner holds it longer than asked (1282 ticks for 120 ms once in CI, 2026-12-09).
@@ -1312,9 +1329,9 @@ test('Compose in the real app', async (t) => {
     assert.deepEqual([s.recording, s.playing, s.status], [false, true, 'Recorded 2 notes']);
     assert.deepEqual(s.notes.map((n) => n.key), [60, 64]);
     assert.ok(s.notes.every((n) => n.start % STEP === 0 && n.length > 60), JSON.stringify(s.notes));
-    // 400 beats a minute is 6.4 ticks a ms: 120 ms is 768 ticks.
+    // As long as the key was down, within 60 ms.
     const heldMs = await page.evaluate(() => window.keyTimes.keyup - window.keyTimes.keydown);
-    assert.ok(Math.abs(s.notes[0].length - heldMs * (400 * 960) / 60000) < 400, JSON.stringify([s.notes[0].length, heldMs]));
+    assert.ok(Math.abs(s.notes[0].length / TICKS_A_MS - heldMs) < 60, JSON.stringify([s.notes[0].length, heldMs]));
     assert.equal(s.undo, 2);
     await page.keyboard.press('Control+Z');
     assert.equal((await now()).notes.length, 0);
@@ -1485,7 +1502,7 @@ test('Compose in the real app', async (t) => {
       const { doc, name, mode } = window.AudioEditor.state;
       return { name, mode, sr: doc.sr, channels: doc.chs.length, length: doc.chs[0].length, peak: doc.chs[0].reduce((most, x) => Math.max(most, Math.abs(x)), 0) };
     });
-    assert.deepEqual({ ...sound, peak: 0 }, { name: 'Pattern.wav', mode: 'edit', sr: 44100, channels: 2, length: Math.round((8 * 60 * 44100) / 400), peak: 0 });
+    assert.deepEqual({ ...sound, peak: 0 }, { name: 'Pattern.wav', mode: 'edit', sr: 44100, channels: 2, length: Math.round((8 * 60 * 44100) / TEMPO), peak: 0 });
     assert.ok(sound.peak > 0.02 && sound.peak < 0.95, String(sound.peak));
     assert.equal(await page.evaluate(() => document.querySelectorAll('details.menu[open]').length), 0);
     // Undo is the sound's own here, and the song is as it was.
@@ -1563,8 +1580,10 @@ test('Compose in the real app', async (t) => {
     await page.keyboard.press('Escape');
     await quiet();
     await page.keyboard.press('F3');
+    // Stopped once it is heard: after a fixed 600 ms a slow runner had not begun to play, and nothing rang (2026-12-10).
+    await page.evaluate(() => { window.loudest = 0; });
     await page.keyboard.press('Space');
-    await page.waitForTimeout(600);
+    await page.waitForFunction(() => window.loudest > 0.01);
     await page.keyboard.press('Space');
     await page.waitForTimeout(200);
     assert.ok(await page.evaluate(() => window.last > 0.0001), 'it rings again');
