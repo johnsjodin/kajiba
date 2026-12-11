@@ -107,6 +107,7 @@ details.menu[open] > summary {
 .kajiba-new-project { display: flex; gap: 8px; margin-top: 12px; }
 .kajiba-new-project input { flex: 1; }
 .kajiba-dialog-status { color: var(--muted); min-height: 1.4em; margin: 8px 0 0; }
+.kajiba-dialog-status.error { color: #ff8f8f; }
 /* Air between the text and the buttons (John, 2026-11-23: 16 px was too tight). */
 .kajiba-dialog-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24px; }
 .kajiba-dialog p { margin: 0 0 8px; }

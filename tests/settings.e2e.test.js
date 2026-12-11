@@ -79,7 +79,7 @@ test('Settings', async (t) => {
     assert.equal(saved().projectsRoot, projects);
 
     await choose(notComfy);
-    await page.waitForFunction(() => /ComfyUI was not found in/.test(document.querySelector('#kajiba-settings .kajiba-dialog-status').textContent));
+    await page.waitForFunction(() => /ComfyUI was not found in/.test(document.querySelector('#kajiba-settings .kajiba-dialog-status.error').textContent));
     assert.equal(saved().comfyRoot || null, null, 'not kept');
 
     await choose(comfy);

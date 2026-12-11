@@ -375,11 +375,11 @@ function register() {
     if (result.canceled || !result.filePaths.length) return { folders: folders() };
     const dir = result.filePaths[0];
     const wrong = Settings.check(key, dir, folderWays);
-    if (wrong) return { error: wrong, folders: folders() };
+    if (wrong) return { error: wrong, dir, folders: folders() };
     const ask = Settings.askFirst(key, dir);
     if (ask) {
       waiting = { key, dir };
-      return { ask, folders: folders() };
+      return { ask, dir, folders: folders() };
     }
     remember({ [key]: dir });
     return { folders: folders() };

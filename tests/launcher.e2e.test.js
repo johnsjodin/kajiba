@@ -178,11 +178,18 @@ const onTop = (page) => page.evaluate(() => [...document.querySelectorAll('#comf
   const r = el.getBoundingClientRect();
   return [el.id, [0.2, 0.5, 0.8].every((y) => el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height * y)))];
 }));
+// Where the row, its Choose button and the name under it are, and whether the sentence is read in full (UX review 2026-12-11 (10), M1,
+// M2): its two lines hold it, the folder in it cut at its start.
+const placed = (page) => page.evaluate(() => {
+  const at = (id) => { const r = document.querySelector(id).getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round); };
+  const p = document.getElementById('comfy-said');
+  return { row: at('#comfy-row'), choose: at('#btn-comfy-choose'), name: at('h1'), whole: p.scrollHeight <= p.clientHeight + 1 };
+});
 const counted = (page) => page.waitForFunction(() => /has \d/.test(document.getElementById('comfy-said').textContent), null, { timeout: 15000 });
 
 test('first start: the start page offers the ComfyUI it finds, Use it keeps it and says what it has, and then asks no more', async (t) => {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-comfy-row-'));
-  const found = portable(path.join(work, 'ComfyUI_windows_portable'));
+  const found = portable(path.join(work, 'a folder with a long name, as some of them are', 'ComfyUI_windows_portable'));
   const port = await freePort();
   const { page, errors, close, userData } = await launch({ comfy: { script: FAKE, port }, comfyLook: [path.join(work, 'none'), found] });
   t.after(async () => { await close(); fs.rmSync(work, { recursive: true, force: true }); });
@@ -190,11 +197,15 @@ test('first start: the start page offers the ComfyUI it finds, Use it keeps it a
   assert.equal(await page.textContent('#comfy-said'), 'Bloom\'s Create needs ComfyUI: found it in ' + found + '.');
   assert.deepEqual(await shown(page), [true, true, false]);
   assert.deepEqual(await onTop(page), [['btn-comfy-use', true], ['btn-comfy-choose', true]]);
-  // One line, whatever the folder's length: the whole sentence is the hover text.
-  assert.equal(await page.$eval('#comfy-said', (p) => p.getBoundingClientRect().height < 2 * parseFloat(getComputedStyle(p).lineHeight)), true);
+  const before = await placed(page);
+  assert.equal(before.whole, true);
   assert.equal(await page.getAttribute('#comfy-said', 'title'), await page.textContent('#comfy-said'));
-  await page.click('#btn-comfy-use');
+  await page.focus('#btn-comfy-use');
+  await page.keyboard.press('Enter');
   await counted(page);
+  const after = await placed(page);
+  assert.deepEqual([after.row, after.name, after.whole], [before.row, before.name, true], 'nothing moved');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'comfy-said', 'the focus stays in the row');
   assert.equal(await page.textContent('#comfy-said'), 'ComfyUI in ' + found + ' has 2 LoRAs, 2 checkpoints and 2 diffusion models. Bloom\'s Create uses it.');
   assert.deepEqual(await shown(page), [false, false, false]);
   assert.equal(JSON.parse(fs.readFileSync(path.join(userData, 'settings.json'), 'utf8')).comfyRoot, found);
@@ -213,14 +224,36 @@ test('first start with no ComfyUI found: Choose folder, a wrong one said, a righ
   await page.waitForSelector('#comfy-row:not([hidden])');
   assert.equal(await page.textContent('#comfy-said'), 'Bloom\'s Create needs ComfyUI, and Kajiba found none on this computer. Choose the folder it is in, or download it.');
   assert.deepEqual(await shown(page), [false, true, true]);
-  assert.deepEqual(await onTop(page), [['btn-comfy-choose', true], ['comfy-download', true]]);
+  assert.deepEqual(await onTop(page), [['comfy-download', true], ['btn-comfy-choose', true]]);
   assert.deepEqual([await page.textContent('#btn-comfy-choose'), await page.getAttribute('#comfy-download', 'href')], ['Choose folder', 'https://www.comfy.org/download']);
+  const before = await placed(page);
+  assert.equal(before.whole, true);
+  // A button is clicked and nothing moves, whatever the row then says and offers.
+  const still = async (what) => assert.deepEqual(await placed(page), before, what);
   const wrong = path.join(work, 'pictures');
   fs.mkdirSync(wrong);
   await answerDialogs(app, { paths: [wrong] });
   await page.click('#btn-comfy-choose');
   await page.waitForSelector('#comfy-said.error');
   assert.match(await page.textContent('#comfy-said'), /^ComfyUI was not found in .*pictures/);
+  await still('a wrong folder');
+  // A folder on another computer: the question is read in full, and Cancel is where Choose was. The main process's answer is given
+  // here (its words from Settings.askFirst), since no test asks a network.
+  const share = '\\\\nas\\' + 'models and more '.repeat(5) + '\\ComfyUI_windows_portable';
+  const ask = require('../main/settings.js').askFirst('comfyRoot', share);
+  await app.evaluate(({ ipcMain }, got) => {
+    const own = ipcMain._invokeHandlers.get('settings:chooseFolder');
+    ipcMain._invokeHandlers.set('settings:chooseFolder', () => {
+      ipcMain._invokeHandlers.set('settings:chooseFolder', own);
+      return { ask: got.ask, dir: got.share, folders: {} };
+    });
+  }, { ask, share });
+  await page.click('#btn-comfy-choose');
+  assert.deepEqual([await page.textContent('#comfy-said'), await shown(page), await page.textContent('#btn-comfy-choose')], [ask, [true, true, false], 'Cancel']);
+  await still('the question');
+  await page.click('#btn-comfy-choose');
+  assert.deepEqual(await shown(page), [false, true, true]);
+  await still('cancelled');
   const right = portable(path.join(work, 'ComfyUI_windows_portable'));
   await answerDialogs(app, { paths: [right] });
   await page.click('#btn-comfy-choose');

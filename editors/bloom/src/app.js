@@ -1114,7 +1114,7 @@
   function closeProject() {
     const name = project();
     if (!name || state.busy || drag) return;
-    closeMenus();
+    // The menu bar closes the File menu and gives the focus back (shared/menubar.js): closed here, it was lost with the greyed command.
     if (state.doc) {
       settlePending(true);
       const saved = !unsaved();

@@ -151,6 +151,14 @@ test('Create saves in the open project, and after Close project in the Pictures 
   assert.equal(await text(page, 'project-name'), 'No project');
   assert.equal(await text(page, 'status'), "Closed the project Ada laughing. What is open stays open; Save project asks for a project. Create saves in Kajiba's Pictures folder");
   assert.equal(await page.isDisabled('#btn-close-project'), true, 'nothing to close now');
+  // UX review 2026-12-11 (10): the focus is on the menu's heading, not lost with the greyed command (L1), and File > Settings stays
+  // in Create too, as Ctrl+, does (M3).
+  assert.equal(await page.evaluate(() => document.activeElement.closest('#menu-file') !== null), true, 'the focus is on File');
+  await page.click('#menu-file > summary');
+  await page.click('#btn-settings');
+  await page.waitForFunction(() => window.KajibaSettings.isOpen());
+  assert.equal(await page.getAttribute('#mode-gen', 'aria-pressed'), 'true', 'Settings from Create');
+  await page.keyboard.press('Escape');
   assert.equal(await page.evaluate(() => window.ImageEditor.unsaved()), false, 'the picture is no less saved than it was');
   await page.fill('#gen-seed', '8');
   await page.click('#gen-run');
