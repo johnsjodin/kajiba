@@ -111,7 +111,7 @@ async function read(bytes, name, port) {
   const api = await toApi(kind.ui, port), unknown = unknownNodes(api, kind.ui);
   if (unknown.length) {
     throw new Error(name + ' needs nodes ComfyUI has not got: ' + unknown.map((u) => u.type + (u.pack ? ' (from ' + u.pack + ')' : '')).join(', ')
-      + '. Install them in ComfyUI and start it again, then load the workflow again');
+      + '. Install them in ComfyUI, start Kajiba again (it starts ComfyUI), and load the workflow then');
   }
   return { api, from: 'comfyui' };
 }

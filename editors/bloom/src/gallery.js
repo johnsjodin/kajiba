@@ -759,7 +759,8 @@
     try {
       const draft = await civitai.workflow(v.id, hit.name);
       status('');
-      Gen.showDraft(draft, () => box.close());
+      // The gallery closed while the file was read: nothing opens over Create unasked.
+      if (box.open) Gen.showDraft(draft, () => box.close());
     } catch (err) {
       status(String(err && err.message), true);
     } finally {

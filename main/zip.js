@@ -7,11 +7,13 @@ const zlib = require('zlib');
 
 const EOCD = 0x06054b50, CENTRAL = 0x02014b50, LOCAL = 0x04034b50;
 const MAX_ENTRIES = 5000;
+// The bytes as a Buffer without a copy when they are one: a zip is read once per entry (code review 2026-12-11-flows, 2).
+const bytesOf = (x) => (Buffer.isBuffer(x) ? x : Buffer.from(x));
 
 // The entries: [{ name, method, compressed, size, offset }] (offset: the local header's). Throws on a file that is no zip, or a zip64
 // one (over 4 GB, or over 65535 entries: no workflow is), or one whose directory points outside it.
 function entries(buffer) {
-  const b = Buffer.from(buffer);
+  const b = bytesOf(buffer);
   // The end of the central directory: the last 22 bytes, or before a comment of up to 65535.
   let end = -1;
   for (let i = b.length - 22; i >= Math.max(0, b.length - 22 - 0xffff); i--) {
@@ -39,7 +41,7 @@ function entries(buffer) {
 
 // An entry's bytes, at most `most` of them (more is an error, whatever the zip says the size is).
 function read(buffer, entry, most) {
-  const b = Buffer.from(buffer);
+  const b = bytesOf(buffer);
   if (entry.encrypted) throw new Error(entry.name + ' in the zip has a password');
   if (entry.size > most) throw new Error(entry.name + ' in the zip is too large');
   const at = entry.offset;

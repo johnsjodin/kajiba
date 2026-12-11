@@ -359,6 +359,20 @@ test('On Civitai, Workflows: Load opens the file\'s workflows in Load workflow, 
   assert.equal(await page.textContent('.gen-pic-cell:has(.gen-pic[data-name="Krea pack"]) .gen-pic-get'), 'Load');
   assert.equal(await page.textContent('#gen-pics-goes'), 'Opens in Load workflow, and Save keeps it among Bloom\'s workflows');
 
+  // The gallery closed while the file is on its way: nothing opens over Create.
+  o.delay = 800;
+  await page.click('.gen-pic-cell:has(.gen-pic[data-name="Seed Hunter"]) .gen-pic-get');
+  await page.waitForFunction(() => document.querySelector('.gen-pic-cell:has(.gen-pic[data-name="Seed Hunter"]) .gen-pic-get').textContent === 'Loading');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.getElementById('gen-pics').open);
+  while (!civitai.asked.includes('/files/61')) await new Promise((r) => setTimeout(r, 50));
+  // An absence: the page has the answer some milliseconds after the stand-in sent it; a second is room for it to open the box.
+  await new Promise((r) => setTimeout(r, 1000));
+  assert.equal(await page.evaluate(() => document.getElementById('gen-load').open), false);
+  o.delay = 0;
+  await page.click('#gen-gallery');
+  await page.waitForFunction(() => document.querySelectorAll('.gen-pic-cell').length === 2);
+
   // A .json is one workflow, named as the card; Escape closes Load workflow and leaves the gallery open.
   await page.click('.gen-pic-cell:has(.gen-pic[data-name="Seed Hunter"]) .gen-pic-get');
   await page.waitForFunction(() => document.getElementById('gen-load').open);

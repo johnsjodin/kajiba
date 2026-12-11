@@ -22,23 +22,27 @@ function flowsIn(bytes, name) {
     return [{ name: shortName(name), bytes: Buffer.from(bytes) }];
   }
   const flows = [];
-  let unpacked = 0;
+  let unpacked = 0, why = '';
   for (const entry of Zip.entries(bytes)) {
     const path = entry.name.replace(/\\/g, '/');
     // Folders, macOS's resource forks and hidden files are no workflows.
     if (!/\.json$/i.test(path) || /(^|\/)(__MACOSX\/|\.)/.test(path)) continue;
     unpacked += entry.size;
     if (unpacked > MAX_UNPACKED) throw new Error(name + ' unpacks to more than Kajiba reads for workflows');
-    const flow = Zip.read(bytes, entry, MAX_FLOW);
+    let flow;
     try {
+      flow = Zip.read(bytes, entry, MAX_FLOW);
       Convert.kindOf(flow, path);
-    } catch {
-      continue; // a .json that is no workflow (a list of models, a note) is left out
+    } catch (err) {
+      // A .json that is no workflow (a list of models, a note), or one that does not unpack, is left out, and the others are
+      // still offered (code review 2026-12-11-flows, 1).
+      why = why || String(err && err.message);
+      continue;
     }
     flows.push({ name: shortName(path), bytes: flow });
     if (flows.length === MAX_FLOWS) break;
   }
-  if (!flows.length) throw new Error(name + ' has no ComfyUI workflow in it');
+  if (!flows.length) throw new Error(name + ' has no ComfyUI workflow in it' + (why ? ': ' + why : ''));
   return flows;
 }
 

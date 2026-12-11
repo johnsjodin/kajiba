@@ -4,7 +4,7 @@
 // storage). Started on a free port; `base` is what main/civitai-client.js (or a test app's KAJIBA_CIVITAI) takes.
 // start({ versions: { <hash>: version }, models: { <id>: model }, status: code for every answer, wait: seconds of a 429,
 //   search: (URLSearchParams) -> answer (null: a 503), byId: { <version id>: version }, files: { <version id>: Buffer }, key: the key a download
-//   wants (401 without it), direct: true to send the file at once, enums: [base models] }).
+//   wants (401 without it), direct: true to send the file at once, enums: [base models], delay: ms before a download address answers }).
 // `asked` lists each path asked for, in order, and `searches` each search's parameters; `auth` the Authorization headers.
 'use strict';
 const http = require('http');
@@ -12,7 +12,12 @@ const { tinyPng } = require('./tiny-png.js');
 
 function start(options = {}) {
   const asked = [], searches = [], auth = [];
+  // A download address answers after options.delay ms, when it is set (a test does something while a file is on its way).
   const server = http.createServer((req, res) => {
+    if (options.delay && req.url.startsWith('/api/download/')) setTimeout(() => answer(req, res), options.delay);
+    else answer(req, res);
+  });
+  function answer(req, res) {
     const url = new URL(req.url, 'http://x');
     asked.push(url.pathname);
     const send = (code, body, type = 'application/json', headers = {}) => {
@@ -47,7 +52,7 @@ function start(options = {}) {
     }
     if (url.pathname.startsWith('/images/')) return send(200, tinyPng(), 'image/png');
     return send(404, { error: 'Not here' });
-  });
+  }
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => {
     const origin = 'http://127.0.0.1:' + server.address().port;
     resolve({ origin, base: origin + '/api/v1', asked, searches, auth, close: () => new Promise((done) => { server.closeAllConnections(); server.close(done); }) });

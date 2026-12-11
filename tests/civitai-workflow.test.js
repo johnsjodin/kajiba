@@ -40,6 +40,13 @@ test('a zip\'s workflows, in its order: not its folders, notes, macOS\'s forks, 
   assert.throws(() => W.flowsIn(Buffer.from('PK nothing'), 'bad.zip'), /not a zip/);
 });
 
+// Code review 2026-12-11-flows, 1: one entry that did not unpack threw the good ones beside it away.
+test('an entry that does not unpack is left out, and the workflows beside it are offered; with none, the reason is said', () => {
+  const zip = makeZip([{ name: 'bad.json', bytes: '{}', size: 5 }, { name: 'good.json', bytes: UI }]);
+  assert.deepStrictEqual(W.flowsIn(zip, 'pack.zip').map((f) => f.name), ['good']);
+  assert.throws(() => W.flowsIn(makeZip([{ name: 'bad.json', bytes: '{}', size: 5 }]), 'pack.zip'), /pack\.zip has no ComfyUI workflow in it: The zip is broken at bad\.json/);
+});
+
 test('a zip whose workflow files unpack past the limit together is refused before the last is unpacked', () => {
   const big = Buffer.alloc(W.MAX_FLOW - 1024, 0x20); // spaces: deflated to almost nothing
   const zip = makeZip([1, 2, 3, 4, 5].map((n) => ({ name: n + '.json', bytes: big })));

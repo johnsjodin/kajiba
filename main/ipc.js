@@ -522,8 +522,8 @@ function register() {
   });
   handle('civitai:download', (win, tab, id, name) => {
     ready();
-    // A workflow is never downloaded to a folder: it is read in memory and saved by Load workflow (civitai:workflow).
-    return downloads.start(tab === 'models' ? 'models' : 'loras', Number(id), String(name || ''), win.webContents);
+    // A workflow is never downloaded to a folder (start refuses its tab): it is read in memory and saved by Load workflow.
+    return downloads.start(String(tab), Number(id), String(name || ''), win.webContents);
   });
   handle('civitai:stop', (win, id) => downloads.stop(Number(id)));
   handle('civitai:downloads', () => downloads.list());
@@ -603,14 +603,19 @@ function register() {
     return toDraft(win, await fs.promises.readFile(file), name, path.basename(file, path.extname(file)), name);
   });
   // A workflow file made a draft for the page: bytes of the file called `name`, the draft named `title`, `from` kept as its source.
-  async function toDraft(win, bytes, name, title, from, more = {}) {
-    const { api } = await Convert.read(bytes, name, engineSetup.port);
-    const draft = Guess.guess(api, title);
+  // What a page holds here (its draft, a file from Civitai) goes with the page. Its id.
+  function watch(win) {
     const id = win.webContents.id;
     if (!watched.has(win.webContents)) {
       watched.add(win.webContents);
       win.webContents.once('destroyed', () => { drafts.delete(id); fromCivitai.delete(id); });
     }
+    return id;
+  }
+  async function toDraft(win, bytes, name, title, from, more = {}) {
+    const { api } = await Convert.read(bytes, name, engineSetup.port);
+    const draft = Guess.guess(api, title);
+    const id = watch(win);
     const info = await runner.info(), foreign = Workflow.foreign(info, api, draft.outputs);
     drafts.set(id, { draft, from, foreign });
     return { ...Guess.shown(draft, Workflow.missing(info, api), foreign), ...more };
@@ -630,7 +635,7 @@ function register() {
     if (typeof url !== 'string' || !url) throw new Error('Civitai gives no download for it');
     const flows = CivitaiWorkflow.flowsIn(await civitai.bytes(url, { sha256, most: CivitaiWorkflow.MAX_FILE }), String(file.name));
     const page = 'https://civitai.com/models/' + (Number(version.modelId) || 0) + '?modelVersionId=' + Number(id);
-    fromCivitai.set(win.webContents.id, { flows, page, title: String(title || '').slice(0, 80) });
+    fromCivitai.set(watch(win), { flows, page, title: String(title || '').slice(0, 80) });
     // The first that reads: one that needs a node pack ComfyUI has not got is said when it is picked (Convert.read). A few are tried,
     // since each is a page of ComfyUI's; then the first one's reason is said.
     let failed = null;
@@ -641,6 +646,7 @@ function register() {
         failed = failed || err;
       }
     }
+    fromCivitai.delete(win.webContents.id); // none read: the file is not held (code review 2026-12-11-flows, 3)
     throw failed;
   });
   const TRY_FLOWS = 5;
