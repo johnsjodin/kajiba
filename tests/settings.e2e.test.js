@@ -225,5 +225,26 @@ test('Settings', async (t) => {
     assert.equal(await notes(), before);
   });
 
+  // docs/first-run.md: the projects folder is not changed under an open project, whose Save writes where the projects are.
+  await t.test('With a project open the projects folder cannot be changed, and after Close project it can', async () => {
+    fs.mkdirSync(path.join(projects, 'Ada'), { recursive: true });
+    await page.goto('kajiba://app/editors/cut/index.html?project=Ada');
+    await page.waitForFunction(() => window.VideoEditor && window.KajibaSettings && window.KajibaProject.current() === 'Ada');
+    const projectsButtons = async () => {
+      await page.keyboard.press('Control+Comma');
+      await page.waitForFunction(() => document.getElementById('kajiba-settings') && document.getElementById('kajiba-settings').open);
+      const got = await page.$$eval('#kajiba-settings button[data-folder="projectsRoot"]', (bs) => bs.map((b) => [b.textContent, b.disabled, b.title]));
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => !document.getElementById('kajiba-settings').open);
+      return got;
+    };
+    const [choose, back] = await projectsButtons();
+    assert.deepEqual(choose, ['Choose', true, 'Close the project first (File > Close project): its Save writes where it is']);
+    assert.equal(back[1], true);
+    await page.click('#menu-file > summary');
+    await page.click('#btn-close-project');
+    assert.deepEqual((await projectsButtons())[0].slice(0, 2), ['Choose', false]);
+  });
+
   assert.deepEqual(errors, []);
 });
