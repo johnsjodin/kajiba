@@ -233,3 +233,43 @@ test('Hires fix refuses an upscaler it does not know, and the hires values have 
   assert.throws(() => Workflow.build(d, { values: { hr_width: 9000 } }), /The hires width must be a whole number from 16 to 8192/);
   assert.throws(() => Workflow.build(d, { values: { hr_upscaler: 'x' } }, { hr_upscaler: ['bilinear'] }), /ComfyUI has no hr_upscaler called x/);
 });
+
+test('references for klein: each picture scaled to a megapixel, encoded with its VAE, on the positive and the negative in order', () => {
+  const klein = all.find((w) => w.family === 'klein');
+  const before = JSON.stringify(klein);
+  assert.equal(Derive.takesReferences(klein), Derive.MAX_REFERENCES);
+  for (const w of all.filter((x) => x.family !== 'klein')) assert.equal(Derive.takesReferences(w), 0, w.name);
+  const d = Derive.references(klein, ['a.png', 'b.png']);
+  assert.equal(JSON.stringify(klein), before, 'the workflow given is as it was');
+  const g = d.graph, decode = Object.values(g).find((n) => n.class_type === 'VAEDecode');
+  for (const n of [1, 2]) {
+    assert.equal(g['kajiba_ref' + n].inputs.image, (n === 1 ? 'a' : 'b') + '.png [temp]');
+    assert.deepEqual(g['kajiba_ref' + n + '_scale'].inputs, { image: ['kajiba_ref' + n, 0], upscale_method: 'lanczos', megapixels: 1, resolution_steps: 1 });
+    assert.deepEqual(g['kajiba_ref' + n + '_latent'].inputs.vae, decode.inputs.vae);
+  }
+  // The guider takes image 2's reference on image 1's on what it took before, on both sides.
+  const sampler = g[Derive.find(klein).sampler], guider = g[sampler.inputs.guider[0]], was = klein.graph[sampler.inputs.guider[0]];
+  for (const side of ['positive', 'negative']) {
+    assert.deepEqual(guider.inputs[side], ['kajiba_ref2_' + side, 0]);
+    assert.deepEqual(g['kajiba_ref2_' + side].inputs, { conditioning: ['kajiba_ref1_' + side, 0], latent: ['kajiba_ref2_latent', 0] });
+    assert.deepEqual(g['kajiba_ref1_' + side].inputs, { conditioning: was.inputs[side], latent: ['kajiba_ref1_latent', 0] });
+  }
+  // Built, it is a graph ComfyUI takes: every link points at a node.
+  const built = Workflow.build(d, { values: { prompt: 'x' } });
+  for (const node of Object.values(built)) for (const v of Object.values(node.inputs)) if (Array.isArray(v) && v.length === 2 && typeof v[0] === 'string') assert.ok(built[v[0]], 'a link to ' + v[0]);
+  // None is the workflow as it is; a workflow that takes none, or too many, says so.
+  assert.equal(Derive.references(klein, []), klein);
+  assert.throws(() => Derive.references(byName('SDXL'), ['a.png']), /takes no references/);
+  assert.throws(() => Derive.references(klein, ['1', '2', '3', '4', '5']), /takes at most 4 references/);
+});
+
+test('references go with Refine and with Hires fix: Hires fix\'s second guider takes the same conditioning', () => {
+  const klein = all.find((w) => w.family === 'klein');
+  const refined = Derive.references(Derive.derive(klein, 'inpaint', files, 1), ['a.png']);
+  const s = refined.graph[Derive.find(refined).sampler];
+  assert.deepEqual(refined.graph[s.inputs.guider[0]].inputs.positive, ['kajiba_ref1_positive', 0]);
+  const hi = Derive.hires(Derive.references(klein, ['a.png']), { upscaler: 'latent' });
+  const guiders = Object.values(hi.graph).filter((n) => n.class_type === 'CFGGuider');
+  assert.equal(guiders.length, 2);
+  for (const gd of guiders) assert.deepEqual(gd.inputs.positive, ['kajiba_ref1_positive', 0]);
+});

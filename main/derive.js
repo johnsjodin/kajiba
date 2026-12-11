@@ -324,6 +324,46 @@ function spot(image) {
   return { name: 'Spot', family: '', kind: 'spot', source: {}, graph, controls, loras: null, outputs: ['kajiba_out'] };
 }
 
+// References (docs/bloom-generate.md, etapp 5a): pictures an edit model takes in with the prompt, "image 1" and on. For klein
+// (Flux.2) as Comfy's klein edit templates do it: each picture scaled to one megapixel (ImageScaleToTotalPixels), encoded with the
+// workflow's VAE and put on the conditioning with ReferenceLatent, one after another, on the positive and on the negative alike.
+// `takesReferences` says how many a workflow takes (0: none); `names` are the uploads in ComfyUI's temp folder. Put in before
+// Hires fix, so that its copied guider takes the same conditioning. The workflow given is never changed.
+const MAX_REFERENCES = 4;
+const REFERENCE_FAMILIES = ['klein'];
+const takesReferences = (workflow) => (REFERENCE_FAMILIES.includes(workflow && workflow.family) && !why(workflow) ? MAX_REFERENCES : 0);
+
+function references(workflow, names) {
+  if (!names.length) return workflow;
+  const most = takesReferences(workflow);
+  if (!most) throw new Error(workflow.name + ' takes no references');
+  if (names.length > most) throw new Error(workflow.name + ' takes at most ' + most + ' references');
+  const { sampler, decode } = find(workflow);
+  const graph = JSON.parse(JSON.stringify(workflow.graph));
+  const s = graph[sampler], how = SAMPLERS[s.class_type];
+  // Where the conditioning goes in: the sampler's own positive and negative, or its guider's (SamplerCustomAdvanced).
+  const holder = how.guider ? isLink(s.inputs[how.guider]) && graph[s.inputs[how.guider][0]] : s;
+  const sides = holder ? ['positive', 'negative', 'conditioning'].filter((k) => isLink(holder.inputs[k])) : [];
+  if (!sides.length) throw new Error(workflow.name + ': Bloom cannot tell where its conditioning goes in, for the references');
+  const vae = graph[decode].inputs.vae;
+  names.forEach((file, i) => {
+    const n = i + 1;
+    graph['kajiba_ref' + n] = { class_type: 'LoadImage', inputs: { image: temp(file) }, _meta: { title: 'image ' + n + ' (Bloom)' } };
+    graph['kajiba_ref' + n + '_scale'] = { class_type: 'ImageScaleToTotalPixels', inputs: { image: ['kajiba_ref' + n, 0], upscale_method: 'lanczos', megapixels: 1, resolution_steps: 1 } };
+    graph['kajiba_ref' + n + '_latent'] = { class_type: 'VAEEncode', inputs: { pixels: ['kajiba_ref' + n + '_scale', 0], vae: vae.slice() } };
+  });
+  for (const side of sides) {
+    let cond = holder.inputs[side];
+    names.forEach((file, i) => {
+      const id = 'kajiba_ref' + (i + 1) + '_' + side;
+      graph[id] = { class_type: 'ReferenceLatent', inputs: { conditioning: cond, latent: ['kajiba_ref' + (i + 1) + '_latent', 0] } };
+      cond = [id, 0];
+    });
+    holder.inputs[side] = cond;
+  }
+  return { ...workflow, graph };
+}
+
 // A checkpoint that finds things rather than makes pictures (SAM 3): in the Detailer's list, never in a Model list.
 const isDetector = (name) => /(^|[\\/])sam\d[^\\/]*$/i.test(String(name));
 
@@ -331,4 +371,4 @@ const isDetector = (name) => /(^|[\\/])sam\d[^\\/]*$/i.test(String(name));
 // again): never in a workflow file (main/workflow.js KINDS), and their pictures are parts of a picture, not saved in output.
 const EDIT_KINDS = ['layer', 'mask', 'detect', 'detailer', 'spot', 'spotpart'];
 
-module.exports = { derive, hires, upscale, background, detect, spot, isDetector, why, find, temp, SAMPLERS, EDIT_KINDS };
+module.exports = { derive, hires, upscale, background, detect, spot, references, takesReferences, MAX_REFERENCES, isDetector, why, find, temp, SAMPLERS, EDIT_KINDS };

@@ -41,6 +41,9 @@ const INFO = {
   LoadImage: { input: { required: { image: combo(['example.png']) } } }, LoadImageMask: { input: { required: { image: combo(['example.png']), channel: combo(['alpha', 'red', 'green', 'blue']) } } },
   VAEEncode: { input: { required: {} } }, RepeatLatentBatch: { input: { required: {} } }, SetLatentNoiseMask: { input: { required: {} } },
   SplitSigmasDenoise: { input: { required: {} } }, DifferentialDiffusion: { input: { required: {} } },
+  // References (main/derive.js references).
+  ImageScaleToTotalPixels: { input: { required: { upscale_method: combo(['nearest-exact', 'bilinear', 'area', 'bicubic', 'lanczos']) } } },
+  ReferenceLatent: { input: { required: {} } },
   // What Hires fix adds (main/derive.js hires): the latent upscale's methods, and the upscale models in their folder.
   PrimitiveInt: { input: { required: {} } }, ImageUpscaleWithModel: { input: { required: {} } },
   LatentUpscale: { input: { required: { upscale_method: combo(['nearest-exact', 'bilinear', 'area', 'bicubic', 'bislerp']), crop: combo(['disabled', 'center']) } } },
@@ -111,7 +114,7 @@ async function runAll() {
     const sampler = Object.values(p.graph).find((n) => n.class_type === 'KSampler');
     const latent = Object.values(p.graph).find((n) => /^Empty\w*LatentImage$/.test(n.class_type));
     // Refine and Inpaint: the picture loaded gives the size, and the batch is RepeatLatentBatch's.
-    const loaded = Object.values(p.graph).find((n) => n.class_type === 'LoadImage');
+    const loaded = p.graph.kajiba_image; // Bloom's picture, never a reference (kajiba_ref1 and on)
     const repeat = Object.values(p.graph).find((n) => n.class_type === 'RepeatLatentBatch');
     const steps = sampler ? Number(sampler.inputs.steps) : 3;
     // SAM3_Detect: the black mask, then a mask for each of two things found, none when the words say "nothing".

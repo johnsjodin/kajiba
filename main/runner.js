@@ -300,7 +300,18 @@ function create(options) {
       return { workflow: Derive.spot(image.name), uploads: [image] };
     }
     const workflow = options.workflow(String(request && request.workflow));
-    if (kind === 'generate') return { workflow: request.hires ? Derive.hires(workflow, hiresOf(request.hires)) : workflow, uploads: [] };
+    // The references, "image 1" and on (main/derive.js references): uploaded like the picture, put on the conditioning first.
+    // Too many, or any for a workflow that takes none, are refused here, before a picture is read.
+    const refs = request.references === undefined ? [] : request.references;
+    if (!Array.isArray(refs)) throw new Error('The references must be a list');
+    const most = Derive.takesReferences(workflow);
+    if (refs.length > most) throw new Error(workflow.name + (most ? ' takes at most ' + most + ' references' : ' takes no references'));
+    const refUploads = refs.map((url, i) => ({ name: name('ref' + (i + 1)), png: pngIn(url, 'Reference ' + (i + 1)) }));
+    const withRefs = (w) => Derive.references(w, refUploads.map((up) => up.name));
+    if (kind === 'generate') {
+      const made = withRefs(workflow);
+      return { workflow: request.hires ? Derive.hires(made, hiresOf(request.hires)) : made, uploads: refUploads };
+    }
     // A part the Detailer makes again (src/detailer.js), or a spot (src/spots.js), is an inpaint of a kind of its own: its events are
     // the Detailer's or the spots', and the part is not saved (main/derive.js EDIT_KINDS).
     const part = kind === 'detailer' || kind === 'spotpart';
@@ -312,8 +323,8 @@ function create(options) {
     if (as === 'inpaint') uploads.push({ name: name('mask'), png: pngIn(images.mask, 'The mask') });
     const soft = request.soft === undefined ? 0 : Number(request.soft);
     if (!Number.isFinite(soft) || soft < 0 || soft > 1) throw new Error('Soft strength must be a number from 0 to 1');
-    const derived = Derive.derive(workflow, as, { image: uploads[0].name, mask: uploads[1] && uploads[1].name }, soft);
-    return { workflow: part ? { ...derived, kind } : derived, uploads };
+    const derived = withRefs(Derive.derive(workflow, as, { image: uploads[0].name, mask: uploads[1] && uploads[1].name }, soft));
+    return { workflow: part ? { ...derived, kind } : derived, uploads: uploads.concat(refUploads) };
   }
 
   // A job from a page: { workflow: name, kind (generate, refine, inpaint), images: { image, mask } (PNG data URLs), soft, values,
@@ -419,7 +430,9 @@ function create(options) {
     const background = Workflow.optionsOf(info, 'LoadBackgroundRemovalModel', 'bg_removal_name');
     // The Detailer's finders (main/derive.js detect): the SAM 3 checkpoints, when ComfyUI has SAM3_Detect.
     const detect = info.SAM3_Detect ? (Workflow.optionsOf(info, 'CheckpointLoaderSimple', 'ckpt_name') || []).filter(Derive.isDetector) : [];
-    return { ...got, modelFamilies, hires, background, detect, missingNodes: missingNodes(info, workflow) };
+    // How many references the workflow takes (main/derive.js references), 0 for none.
+    const references = Derive.takesReferences(workflow);
+    return { ...got, modelFamilies, hires, background, detect, references, missingNodes: missingNodes(info, workflow) };
   }
 
   return { run, cancel, cancelAll, keep, forget, close, loras, loraPicture, info: objectInfo, lists, saved };
