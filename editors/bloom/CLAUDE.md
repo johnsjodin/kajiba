@@ -57,10 +57,38 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   blir i Bloom; en bild Bloom gjort bär sitt jobb (texten `kajiba`) och ger tillbaka mall, styles och LoRA-rader exakt. Forges namn på
   samplers finns bara där (`main/output.js` tar dem). Load workflow, PNG Info, Pictures och Edit styles är `<dialog>` i `index.html`; medan en är öppen gör
   Generates tangenter och släpp ingenting.
-  **Hires fix** (Creates grupp under Sampling, etapp 3): `Form.request` lägger till andra passet (`hires` och `hr_*`-värden)
+  **Hires fix och Detailer delar en grupp** (`#gen-second` under Sampling), en flik var med sitt eget kryss i fliken (John,
+  2026-12-11: "Delad grupp"; de fick inte plats under varandra; "Ja, i flikarna": ett On sist i raden lästes som passets On).
+  Krysset heter som fliken (`aria-labelledby`, som `tests/help.test.js` läser), och att kryssa visar fliken.
+  Flikraden är lika låg som en kryssrad (18 px), och Detailerns More
+  visar sina rutor i stället för de första (`#gen-ad-basic`, `#gen-ad-extra`), så att gruppen aldrig blir högre än Hires fix var
+  ensam. `BloomGenerate.showTab`; ett fel visar sin flik. `tests/panels.e2e.test.js` mäter båda flikarna och More.
+  **Hires fix** (etapp 3): `Form.request` lägger till andra passet (`hires` och `hr_*`-värden)
   när rutan är ikryssad och `Form.hiresFits` (där Refine kan göras och workflowen har en storlek); huvudprocessen gör grafen
   (`Derive.hires`). Refine ber utan (`{ hires: false }`) och läser inga Hires-rutor. Förvalen är Forges och familjens
   (`HIRES_FAMILY`); infotexten har Forges Hires-nycklar, och PNG Info läser tillbaka dem.
+  **Background > With a model** (etapp 4a, Forges bakgrundsborttagning): `src/bg-model.js` skickar det aktiva lagret som det är vid
+  senaste steget (`ImageEditor.cutout.layer`) genom ComfyUI:s modell i `background_removal` (`kind: 'background'`, grafen
+  `Derive.background`, händelsesorten `mask`, som bara den hör). Masken visas som en visad ändring av sorten `cutout` (`SHOWN`,
+  `Matte.cutByGrey`, som tar maskens ändar som hela), med Background-gruppens Apply, Reset och Compare; har bilden eller det aktiva
+  lagret ändrats under tiden visas inget. Gruppen har två flikar, Colour och Model (John, 2026-12-11: "Två flikar"; With a model
+  gjorde den 35 px för hög ihop med Refine), med Apply, Reset och Compare under båda; fliken som visades sparas
+  (`bloom-background-tab`), och vad gruppen gäller står sist i rubriken (`#mat-scope`, `.group-what`, hela meningen i hovertexten).
+  Flikarna är samma klasser som Hires fix och Detailer (`.tabs`, `.tab`, `.tab-body`, `.tabs-row`).
+  **Detailer** (etapp 4c, Forges ADetailer): `src/detail-form.js` (rena regler: passen, orden som
+  SAM 3 tar dem, vilka delar, Grow, posten till infotexten) och `src/detailer.js` (gruppen och arbetet). Med Detailer ikryssad ber
+  Create om `hold`: bilden sparas inte utan hålls i huvudprocessen, och sidan lämnar sedan den färdiga (`comfy.keep`), som sparas med
+  ADetailers nycklar. För varje pass hittar SAM 3 delarna (`kind: 'detect'`), och varje del görs om som Inpaints maskerade del
+  (`kind: 'detailer'`, sparas inte) och läggs tillbaka skuren av den mjuka masken. Cancel sparar bilden efter senaste hela pass, eller
+  som den kom; en hållen bild släpps bara osparad när sidan går (`cancelAll`). `tests/generate.e2e.test.js`.
+  **Spots** (etapp 4e, Kajibas `docs/bloom-spots.md`; John, 2026-12-11): verktyget `spot` (K) i Select-gruppen. `src/spot-form.js`
+  (rena regler: klicken, brickan, vad ett klick gör, knappens namn, vad som stoppar en körning) och `src/spots.js` (klicken, raden
+  vid pekaren `#spot-box`, brickorna ritade med `ImageEditor.spots.draw`). Ett klick ber SAM 3 om en mask med punkter (`kind: 'spot'`,
+  `Derive.spot`, `spot_plus`/`spot_minus` som bara tar heltal); Refines knapp blir `Inpaint N spots`, och varje spot görs om med
+  Detailerns `redo` (`kind: 'spotpart'`, sparas inte) och Refine-gruppens Strength, Padding, Start from och Soft inpainting.
+  Detailer och Spots delar `BloomDetailer.jobs(kinds)`: en lyssnare per sort, så att ingen samlar på sig den andras händelser.
+  En markering, en annan bild eller en ny storlek tar bort sakerna, och en ny spot tar bort markeringen; de är inga ångrasteg (som
+  markeringen). Apply gör resultatet till lagret Spots och tar bort sakerna. `tests/refine.e2e.test.js`.
   **Image > Upscale** (etapp 3c, Forges Extras): `src/upscale.js` skickar varje lager med något på genom ComfyUI:s
   uppskalningsmodell (`kind: 'upscale'`, grafen `Derive.upscale`) till Image-menyns storlek, ett lager i taget, och
   `ImageEditor.upscale.apply` gör bilden om som ett ångra-steg; varken lagren eller rutorna sparas i output (jobbets `layer`,
@@ -81,7 +109,7 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   `KajibaPrints`) före `../../shared/project-ui.js`, `values.js` före `layers.js` och `batch.js` (de
   tar `Values` när de laddas), `filters.js` och `matte.js` före `work.js`, `project.js` efter
   `batch.js`, `keys.js` före `app.js`; efter `app.js` `engine.js`, `prompt.js`, `png-info.js`, `gen-form.js`, `gen-menus.js`, `generate.js`,
-  `refine-form.js`, `refine.js`, `upscale.js` (bara i sidan). Färgerna kommer ur `shared/theme.css`, hjälpsidans stil ur
+  `detail-form.js`, `detailer.js`, `refine-form.js`, `spot-form.js`, `spots.js`, `refine.js`, `upscale.js`, `bg-model.js` (bara i sidan). Färgerna kommer ur `shared/theme.css`, hjälpsidans stil ur
   `shared/help.css`.
 
 ## Hur det hänger ihop
@@ -212,7 +240,7 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   skärmpunkt, eftersom Windows hårkors hamnade en punkt fel vid 150 %. Där ett drag inte ändrar
   något (`Select.paints`: utanför markeringen, ett dolt lager) är markören not-allowed och ingen
   ring ritas (`tests/cursor.e2e.test.js`).
-- **Verktygsgrupper** (John, 2026-11-22): Paint (Brush, Bucket) och Select (Select, Lasso, Wand) är
+- **Verktygsgrupper** (John, 2026-11-22): Paint (Brush, Bucket) och Select (Select, Lasso, Wand, Spots) är
   en knapp med senast valda verktyget plus en utfällning (`details.tool-more`, i `MENUS`, stängs vid
   klick utanför). Inställningsraden visar penselns eller Wand/Buckets (Tolerance, Contiguous),
   aldrig båda: raden har inte plats. W och G som i Photoshop.

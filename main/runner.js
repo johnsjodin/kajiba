@@ -23,7 +23,8 @@ function listsFor(info, workflow) {
   const lists = {};
   for (const [key, f] of Object.entries(workflow.controls)) {
     const kind = Workflow.kindOf(key);
-    if (kind === 'choice') lists[key] = at(f);
+    // A finder (SAM 3) is a checkpoint too: the Detailer's, never a model to make pictures with.
+    if (kind === 'choice') lists[key] = key === 'detect_model' ? (at(f) || []).filter(Derive.isDetector) : key === 'model' && at(f) ? at(f).filter((n) => !Derive.isDetector(n)) : at(f);
     if (kind === 'choices') lists.text_encoders = f.length ? at(f[0]) : [];
   }
   if (workflow.loras) lists.loras = options(workflow.loras.clip ? 'LoraLoader' : 'LoraLoaderModelOnly', 'lora_name');
@@ -75,6 +76,9 @@ function create(options) {
   // The pictures saved since Kajiba started: only these may be shown in File Explorer (comfy:reveal), so a page cannot open
   // another path there.
   const savedFiles = new Set();
+  // Create's pictures that go through the Detailer before they are saved: { png, record, seed, version, owner } by number (keep).
+  const holding = new Map();
+  let nextHeld = 1;
   const saved = (file) => typeof file === 'string' && savedFiles.has(path.resolve(file));
   const queue = [];
   let socket = null, info = null, folders = null, current = null, nextId = 1;
@@ -211,10 +215,13 @@ function create(options) {
       const own = seed + Math.min(i, batch - 1);
       const record = { workflow: job.workflow.name, values: { ...job.values, prompt: made.prompt, negative: made.negative }, loras: made.loras, template: { prompt: job.values.prompt || '', negative: job.values.negative || '', styles: job.styles, loras: job.loras } };
       // A part of Edit's image (Upscale's layers, Refine in tiles' tiles), not a picture of its own: not saved in output (no file).
-      const file = job.layer ? null : Output.save(options.root(), png, record, own, version);
+      // With the Detailer it is held, under a number of its own, until the page gives the detailed picture back (keep).
+      const held = job.hold ? nextHeld++ : null;
+      if (held !== null) holding.set(held, { png, record, seed: own, version, owner: job.owner });
+      const file = job.layer || job.hold ? null : Output.save(options.root(), png, record, own, version);
       if (file) savedFiles.add(path.resolve(file));
       // The picture's own size, from its IHDR (the first chunk of every PNG): a workflow without Width has none in its form.
-      emit(job, 'result', { file, seed: own, prompt: made.prompt, width: png.readUInt32BE(16), height: png.readUInt32BE(20), picture: 'data:image/png;base64,' + png.toString('base64') });
+      emit(job, 'result', { file, seed: own, prompt: made.prompt, width: png.readUInt32BE(16), height: png.readUInt32BE(20), picture: 'data:image/png;base64,' + png.toString('base64'), ...(held !== null ? { held } : {}) });
     }
     return true;
   }
@@ -275,16 +282,38 @@ function create(options) {
       const image = { name: name('image'), png: pngIn((request.images || {}).image, 'The picture') };
       return { workflow: Derive.upscale(image.name), uploads: [image] };
     }
+    // Edit's Background with a model: the picture's mask from a background removal model (main/derive.js background).
+    if (kind === 'background') {
+      const image = { name: name('image'), png: pngIn((request.images || {}).image, 'The picture') };
+      return { workflow: Derive.background(image.name), uploads: [image] };
+    }
+    // The Detailer's finder: a mask for each thing SAM 3 finds that the words name (main/derive.js detect).
+    if (kind === 'detect') {
+      const image = { name: name('image'), png: pngIn((request.images || {}).image, 'The picture') };
+      // Its size from its IHDR (the first chunk of every PNG), for the black mask that comes first.
+      return { workflow: Derive.detect(image.name, image.png.readUInt32BE(16), image.png.readUInt32BE(20)), uploads: [image] };
+    }
+    // A spot in Edit: the thing clicked on, as one mask (main/derive.js spot). It takes at least one click on the thing.
+    if (kind === 'spot') {
+      Workflow.valueFor('spot_plus', (request.values || {}).spot_plus);
+      const image = { name: name('image'), png: pngIn((request.images || {}).image, 'The picture') };
+      return { workflow: Derive.spot(image.name), uploads: [image] };
+    }
     const workflow = options.workflow(String(request && request.workflow));
     if (kind === 'generate') return { workflow: request.hires ? Derive.hires(workflow, hiresOf(request.hires)) : workflow, uploads: [] };
-    if (kind !== 'refine' && kind !== 'inpaint') throw new Error('Bloom does not know the kind ' + String(kind));
+    // A part the Detailer makes again (src/detailer.js), or a spot (src/spots.js), is an inpaint of a kind of its own: its events are
+    // the Detailer's or the spots', and the part is not saved (main/derive.js EDIT_KINDS).
+    const part = kind === 'detailer' || kind === 'spotpart';
+    const as = part ? 'inpaint' : kind;
+    if (as !== 'refine' && as !== 'inpaint') throw new Error('Bloom does not know the kind ' + String(kind));
     if (workflow.kind !== 'generate') throw new Error('Refine is made from a workflow that generates; ' + workflow.name + ' is ' + workflow.kind);
     const images = request.images || {};
     const uploads = [{ name: name('image'), png: pngIn(images.image, 'The picture') }];
-    if (kind === 'inpaint') uploads.push({ name: name('mask'), png: pngIn(images.mask, 'The mask') });
+    if (as === 'inpaint') uploads.push({ name: name('mask'), png: pngIn(images.mask, 'The mask') });
     const soft = request.soft === undefined ? 0 : Number(request.soft);
     if (!Number.isFinite(soft) || soft < 0 || soft > 1) throw new Error('Soft strength must be a number from 0 to 1');
-    return { workflow: Derive.derive(workflow, kind, { image: uploads[0].name, mask: uploads[1] && uploads[1].name }, soft), uploads };
+    const derived = Derive.derive(workflow, as, { image: uploads[0].name, mask: uploads[1] && uploads[1].name }, soft);
+    return { workflow: part ? { ...derived, kind } : derived, uploads };
   }
 
   // A job from a page: { workflow: name, kind (generate, refine, inpaint), images: { image, mask } (PNG data URLs), soft, values,
@@ -299,7 +328,9 @@ function create(options) {
     // The soft edge, for the infotext only (Forge's Mask blur): the page has made the mask with it.
     if (values.mask_blur !== undefined && !(Number.isInteger(values.mask_blur) && values.mask_blur >= 0 && values.mask_blur <= 200)) throw new Error('Mask blur must be a whole number from 0 to 200');
     const job = {
-      id, owner, workflow, uploads, values: { ...values, batch }, layer: workflow.kind === 'layer' || request.layer === true, loras: Array.isArray(request.loras) ? request.loras : [],
+      id, owner, workflow, uploads, values: { ...values, batch }, layer: Derive.EDIT_KINDS.includes(workflow.kind) || request.layer === true,
+      // Create's picture that the Detailer makes again first: held, saved by keep() (main/derive.js detect, src/detailer.js).
+      hold: request.hold === true && workflow.kind === 'generate', loras: Array.isArray(request.loras) ? request.loras : [],
       styles: Array.isArray(request.styles) ? request.styles.map(String) : [],
       seeds: seedsFor(values.seed === undefined ? -1 : values.seed, count, batch, options.random), cancelled: false,
     };
@@ -328,9 +359,26 @@ function create(options) {
     return false;
   }
 
-  // Stops every job of an owner (a page that went away).
+  // Stops every job of an owner (a page that went away), and lets go of the pictures it held for the Detailer.
   function cancelAll(owner) {
     for (const job of queue.concat(current ? [current] : [])) if (job.owner === owner) cancel(job.id, owner);
+    for (const [n, h] of holding) if (h.owner === owner) holding.delete(n);
+  }
+
+  // A picture held for the Detailer (the result's `held`), saved now as the page made it: `picture` a PNG data URL of the same size,
+  // or null for the picture as it came (nothing was found). `passes` are the Detailer's settings as Detail.record says them, for the
+  // infotext. Only the owner that asked for it, once. Returns the file.
+  function keep(held, picture, passes, owner = null) {
+    const h = holding.get(Number(held));
+    if (!h || h.owner !== owner) throw new Error('Bloom holds no such picture');
+    const png = picture === null ? h.png : pngIn(picture, 'The detailed picture');
+    if (png.readUInt32BE(16) !== h.png.readUInt32BE(16) || png.readUInt32BE(20) !== h.png.readUInt32BE(20)) throw new Error('The detailed picture must be the size it was made at');
+    const record = Array.isArray(passes) && passes.length ? { ...h.record, detail: Output.detailPasses(passes) } : h.record;
+    const file = Output.save(options.root(), png, record, h.seed, h.version);
+    // Let go only once it is saved: a write that fails (a full disk) leaves the picture held, to be kept again (code review 2026-12-11).
+    holding.delete(Number(held));
+    savedFiles.add(path.resolve(file));
+    return file;
   }
 
   // Forgets what ComfyUI offers (a new start, a new model in a folder), so that the next job asks again.
@@ -367,10 +415,14 @@ function create(options) {
     const modelFamilies = got.model ? Library.modelFamilies((await comfyFolders()).models, got.model) : {};
     // Hires fix's upscalers (main/derive.js hires): LatentUpscale's methods and the models in ComfyUI's upscale_models.
     const hires = { latent: Workflow.optionsOf(info, 'LatentUpscale', 'upscale_method'), models: Workflow.optionsOf(info, 'UpscaleModelLoader', 'model_name') };
-    return { ...got, modelFamilies, hires, missingNodes: missingNodes(info, workflow) };
+    // Background with a model (main/derive.js background): the models in ComfyUI's background_removal.
+    const background = Workflow.optionsOf(info, 'LoadBackgroundRemovalModel', 'bg_removal_name');
+    // The Detailer's finders (main/derive.js detect): the SAM 3 checkpoints, when ComfyUI has SAM3_Detect.
+    const detect = info.SAM3_Detect ? (Workflow.optionsOf(info, 'CheckpointLoaderSimple', 'ckpt_name') || []).filter(Derive.isDetector) : [];
+    return { ...got, modelFamilies, hires, background, detect, missingNodes: missingNodes(info, workflow) };
   }
 
-  return { run, cancel, cancelAll, forget, close, loras, loraPicture, info: objectInfo, lists, saved };
+  return { run, cancel, cancelAll, keep, forget, close, loras, loraPicture, info: objectInfo, lists, saved };
 }
 
 module.exports = { create, listsFor, missingNodes, seedsFor, MAX_COUNT };

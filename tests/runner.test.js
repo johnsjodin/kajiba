@@ -338,6 +338,142 @@ test('Upscale sends the picture through the upscale model to the size, with no w
   assert.match(events.find((e) => e.type === 'error').message, /ComfyUI has no hr_upscaler called nothing\.pth/);
 });
 
+test('Background with a model sends the picture through the background removal model, and its events say mask', async (t) => {
+  const { events, runner, until, asked } = await setUp(t);
+  runner.run({ kind: 'background', images: { image: pngUrl(48, 32) }, values: { bg_model: 'birefnet.safetensors' } });
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  assert.equal(events.find((e) => e.type === 'error'), undefined);
+  assert.ok(events.every((e) => e.kind === 'mask'), 'the Background group\'s events, a kind no workflow file has');
+  const graph = JSON.parse(/GRAPH (.*) EXTRA/.exec(asked())[1]);
+  assert.equal(graph.kajiba_bg_model.inputs.bg_removal_name, 'birefnet.safetensors');
+  assert.deepEqual(graph.kajiba_bg.inputs, { bg_removal_model: ['kajiba_bg_model', 0], image: ['kajiba_image', 0] });
+  assert.deepEqual(graph.kajiba_mask.inputs, { mask: ['kajiba_bg', 0] });
+  const r = events.find((e) => e.type === 'result');
+  assert.deepEqual([r.width, r.height, r.file], [48, 32, null], 'the mask in the picture\'s size, not saved in output');
+  // A model ComfyUI has not got stops it before anything runs, and so does no picture.
+  events.length = 0;
+  runner.run({ kind: 'background', images: { image: pngUrl(48, 32) }, values: { bg_model: 'nothing.safetensors' } });
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  assert.match(events.find((e) => e.type === 'error').message, /ComfyUI has no bg_model called nothing\.safetensors/);
+  assert.throws(() => runner.run({ kind: 'background', values: { bg_model: 'birefnet.safetensors' } }), /The picture must be a PNG/);
+});
+
+test('the Detailer\'s finder sends the words to SAM 3 and gives a black mask, then one for each thing found; none found is no error', async (t) => {
+  const SDXL = Workflow.read(fs.readFileSync(path.join(__dirname, '..', 'main', 'workflows', 'sdxl-t2i.json'), 'utf8'));
+  const { events, runner, until, asked } = await setUp(t, { workflow: () => SDXL });
+  // SAM 3 is a checkpoint, but a finder: the Detailer's list has it, the Model list not.
+  const lists = await runner.lists(SDXL.name);
+  assert.deepEqual(lists.detect, ['sam3.1_multiplex_fp16.safetensors']);
+  assert.deepEqual(lists.model, ['waiIllustriousSDXL_v170.safetensors']);
+  const values = { detect_model: 'sam3.1_multiplex_fp16.safetensors', detect_words: 'face:4', detect_threshold: 0.3 };
+  runner.run({ kind: 'detect', images: { image: pngUrl(64, 48) }, values });
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  assert.equal(events.find((e) => e.type === 'error'), undefined);
+  assert.ok(events.every((e) => e.kind === 'detect'));
+  const graph = JSON.parse(/GRAPH (.*) EXTRA/.exec(asked())[1]);
+  assert.equal(graph.kajiba_sam.inputs.ckpt_name, 'sam3.1_multiplex_fp16.safetensors');
+  assert.equal(graph.kajiba_words.inputs.text, 'face:4');
+  assert.deepEqual([graph.kajiba_detect.inputs.threshold, graph.kajiba_detect.inputs.individual_masks], [0.3, true]);
+  // ComfyUI's PreviewImage fails on an empty batch: a black mask of the picture's size always comes first.
+  assert.deepEqual(graph.kajiba_none.inputs, { value: 0, width: 64, height: 48 });
+  assert.deepEqual(graph.kajiba_masks.inputs, { image1: ['kajiba_none_image', 0], image2: ['kajiba_mask', 0] });
+  const results = events.filter((e) => e.type === 'result');
+  assert.deepEqual(results.map((r) => [r.width, r.height, r.file]), [[64, 48, null], [64, 48, null], [64, 48, null]], 'the black mask and two found, not saved');
+  // Nothing found: the black mask alone, and no error.
+  events.length = 0;
+  runner.run({ kind: 'detect', images: { image: pngUrl(64, 48) }, values: { ...values, detect_words: 'nothing' } });
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  assert.equal(events.find((e) => e.type === 'error'), undefined);
+  assert.equal(events.filter((e) => e.type === 'result').length, 1);
+  // A checkpoint that makes pictures is not a finder, and a Confidence out of bounds stops it.
+  events.length = 0;
+  runner.run({ kind: 'detect', images: { image: pngUrl(64, 48) }, values: { ...values, detect_model: 'waiIllustriousSDXL_v170.safetensors' } });
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  assert.match(events.find((e) => e.type === 'error').message, /ComfyUI has no detect_model called waiIllustriousSDXL/);
+  events.length = 0;
+  runner.run({ kind: 'detect', images: { image: pngUrl(64, 48) }, values: { ...values, detect_threshold: 2 } });
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  assert.match(events.find((e) => e.type === 'error').message, /Confidence must be a number from 0 to 1/);
+});
+
+test('a spot sends its clicks to SAM 3 without words and gets one mask, not saved; it needs a click on the thing', async (t) => {
+  const SDXL = Workflow.read(fs.readFileSync(path.join(__dirname, '..', 'main', 'workflows', 'sdxl-t2i.json'), 'utf8'));
+  const { events, runner, until, asked } = await setUp(t, { workflow: () => SDXL });
+  const values = { detect_model: 'sam3.1_multiplex_fp16.safetensors', spot_plus: [{ x: 20, y: 10 }], spot_minus: [{ x: 3, y: 4 }] };
+  runner.run({ kind: 'spot', images: { image: pngUrl(64, 48) }, values });
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  assert.equal(events.find((e) => e.type === 'error'), undefined);
+  assert.ok(events.every((e) => e.kind === 'spot'));
+  const graph = JSON.parse(/GRAPH (.*) EXTRA/.exec(asked())[1]);
+  assert.equal(graph.kajiba_sam.inputs.ckpt_name, 'sam3.1_multiplex_fp16.safetensors');
+  assert.equal(graph.kajiba_detect.inputs.positive_coords, '[{"x":20,"y":10}]');
+  assert.equal(graph.kajiba_detect.inputs.negative_coords, '[{"x":3,"y":4}]');
+  assert.equal(graph.kajiba_detect.inputs.individual_masks, false);
+  assert.ok(!Object.values(graph).some((n) => n.class_type === 'CLIPTextEncode'), 'no words');
+  const results = events.filter((e) => e.type === 'result');
+  assert.deepEqual(results.map((r) => [r.width, r.height, r.file]), [[64, 48, null]]);
+  // With no minus clicks SAM 3 gets an empty list; with no click on the thing nothing is sent.
+  events.length = 0;
+  runner.run({ kind: 'spot', images: { image: pngUrl(64, 48) }, values: { ...values, spot_minus: [] } });
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  const last = asked().split('\n').filter((l) => l.startsWith('GRAPH ')).pop();
+  assert.equal(JSON.parse(last.slice(6).split(' EXTRA ')[0]).kajiba_detect.inputs.negative_coords, '[]');
+  assert.throws(() => runner.run({ kind: 'spot', images: { image: pngUrl(64, 48) }, values: { ...values, spot_plus: [] } }), /A spot takes from 1 to 32 clicks/);
+  // A checkpoint that makes pictures is no finder.
+  events.length = 0;
+  runner.run({ kind: 'spot', images: { image: pngUrl(64, 48) }, values: { ...values, detect_model: 'waiIllustriousSDXL_v170.safetensors' } });
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  assert.match(events.find((e) => e.type === 'error').message, /ComfyUI has no detect_model called waiIllustriousSDXL/);
+});
+
+test('with the Detailer Create\'s picture is held, its parts are not saved, and keep saves the picture the page made, once', async (t) => {
+  const { events, runner, until, root } = await setUp(t);
+  const owner = { name: 'page' };
+  const files = () => (fs.existsSync(path.join(root, 'output')) ? fs.readdirSync(path.join(root, 'output')).flatMap((d) => fs.readdirSync(path.join(root, 'output', d))) : []);
+  runner.run({ workflow: KREA.name, hold: true, values: { prompt: 'two women at a cafe', seed: 3, steps: 2, width: 64, height: 48 } }, owner);
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  const r = events.find((e) => e.type === 'result');
+  assert.equal(r.file, null, 'held, not saved yet');
+  assert.equal(typeof r.held, 'number');
+  assert.deepEqual(files(), []);
+  // A part through the Detailer's inpaint: its own kind, and not saved.
+  events.length = 0;
+  runner.run({ workflow: KREA.name, kind: 'detailer', images: { image: pngUrl(64, 64), mask: pngUrl(64, 64) }, values: { prompt: 'a face', seed: 3, steps: 2, denoise: 0.4, width: 64, height: 64 } }, owner);
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  assert.equal(events.find((e) => e.type === 'error'), undefined);
+  assert.ok(events.every((e) => e.kind === 'detailer'));
+  assert.equal(events.find((e) => e.type === 'result').file, null);
+  assert.deepEqual(files(), []);
+  // A spot made again in Edit likewise, with its own kind (src/spots.js).
+  events.length = 0;
+  runner.run({ workflow: KREA.name, kind: 'spotpart', images: { image: pngUrl(64, 64), mask: pngUrl(64, 64) }, values: { prompt: 'a cup', seed: 3, steps: 2, denoise: 0.4, width: 64, height: 64 } }, owner);
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  assert.equal(events.find((e) => e.type === 'error'), undefined);
+  assert.ok(events.every((e) => e.kind === 'spotpart'));
+  assert.equal(events.find((e) => e.type === 'result').file, null);
+  assert.deepEqual(files(), []);
+  // Only its page keeps it, only at its size, and once; the passes go into the infotext in ADetailer's keys.
+  assert.throws(() => runner.keep(r.held, null, [], { name: 'other' }), /Bloom holds no such picture/);
+  assert.throws(() => runner.keep(r.held, pngUrl(32, 32), [], owner), /must be the size it was made at/);
+  // A write that fails leaves the picture held, to be kept again (a file where the output folder goes stands for a full disk).
+  fs.rmSync(path.join(root, 'output'), { recursive: true, force: true });
+  fs.writeFileSync(path.join(root, 'output'), 'in the way');
+  assert.throws(() => runner.keep(r.held, null, [], owner));
+  fs.rmSync(path.join(root, 'output'));
+  const file = runner.keep(r.held, pngUrl(64, 48), [{ model: 'sam3.1_multiplex_fp16.safetensors', words: 'face:4', confidence: 0.3, denoise: 0.4, padding: 32, blur: 4, grow: 4 }], owner);
+  assert.deepEqual(files(), [path.basename(file)]);
+  assert.equal(runner.saved(file), true);
+  assert.match(Png.texts(fs.readFileSync(file)).parameters, /, Seed: 3, .*ADetailer model: sam3\.1_multiplex_fp16, ADetailer model classes: "face:4", /);
+  assert.throws(() => runner.keep(r.held, null, [], owner), /Bloom holds no such picture/, 'once');
+  // A page that goes away lets go of what it held.
+  events.length = 0;
+  runner.run({ workflow: KREA.name, hold: true, values: { prompt: 'x', seed: 4, steps: 2, width: 64, height: 48 } }, owner);
+  await until(() => events.some((e) => e.type === 'done'));
+  const again = events.find((e) => e.type === 'result').held;
+  runner.cancelAll(owner);
+  assert.throws(() => runner.keep(again, null, [], owner), /Bloom holds no such picture/);
+});
+
 test('Generate with Hires fix sends a second pass whose upscale model ComfyUI has, and refuses one it has not got before anything is sent', async (t) => {
   const { events, runner, until, asked } = await setUp(t);
   const values = { prompt: 'a fox', seed: 3, steps: 2, hr_upscaler: '4x_NMKD-Superscale-SP_178000_G.pth', hr_width: 64, hr_height: 48, hr_denoise: 0.4, hr_steps: 3 };

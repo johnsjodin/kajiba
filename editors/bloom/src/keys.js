@@ -37,6 +37,7 @@
     lasso: { keys: ['L'], does: 'Lasso' },
     crop: { keys: ['C'], does: 'Crop' },
     wand: { keys: ['W'], does: 'Wand: select the area of like colour (Photoshop)' },
+    spot: { keys: ['K'], does: 'Spots: click a thing and say what it should be; Refine and inpaint makes each again' },
     bucket: { keys: ['G'], does: 'Bucket: fill the area of like colour (Photoshop)' },
     pick: { keys: ['Alt+Click'], does: 'With the Brush or the Eraser: pick up the colour under the pointer' },
     peek: { keys: ['H'], does: 'Compare: the picture without the active layer, and with it again' },
@@ -49,7 +50,7 @@
     // A pinch on a touchpad reaches the page as Ctrl+wheel: it zooms too.
     zoom: { keys: ['Wheel', 'Ctrl+Wheel'], does: 'Zoom around the pointer' },
     apply: { keys: ['Enter'], does: 'Apply what is only shown, or crop, or apply the Refine result shown' },
-    cancel: { keys: ['Escape'], does: 'Stop Refine or Upscale while it runs; else drop what is only shown, the crop rectangle or the selection; then close a menu' },
+    cancel: { keys: ['Escape'], does: 'Stop Refine, Upscale or With a model while it runs; else drop what is only shown, the crop rectangle or the selection; then close a menu' },
     clear: { keys: ['Delete', 'Backspace'], does: 'Rub out what is selected' },
     // In Generate (src/generate.js); there Escape stops the run.
     generate: { keys: ['Ctrl+Enter'], does: 'In Create: generate. In Edit: refine or inpaint' },

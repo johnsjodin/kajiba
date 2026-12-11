@@ -104,6 +104,20 @@ main { flex: 1; display: flex; gap: 1px; min-height: 0; background: var(--seam);
 
 #view-wrap.dragover { box-shadow: inset 0 0 0 2px var(--accent); }
 
+/* A spot's line, at the pointer where the thing was clicked (src/spots.js). */
+.spot-box {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  background: var(--panel);
+  box-shadow: 0 0 0 1px var(--control-border);
+}
+.spot-box[hidden] { display: none; }
+#spot-line { width: 320px; }
+
 #view {
   position: absolute;
   inset: 0;
@@ -183,6 +197,13 @@ details.sub > summary:hover { color: var(--text); } /* the accent as text on a h
 .upscale-model-row { align-self: stretch; }
 .upscale-model-row label { flex: 1; min-width: 0; }
 .upscale-model-row select { width: 100%; min-width: 0; text-overflow: ellipsis; }
+/* Background's With a model and its Model on one row: the box takes the rest, and a long name is cut. The row fills the group's
+   width (.group-body sizes its children to their content), and the name stands beside the box: .row label, later in this file,
+   stacked them and the box was 40 × 19 px. */
+.mat-model-row { align-self: stretch; }
+.row.mat-model-row label { flex: 1; min-width: 0; display: flex; flex-direction: row; align-items: center; gap: 6px; font-size: 13px; }
+.row.mat-model-row select { flex: 1; min-width: 0; text-overflow: ellipsis; }
+#btn-mat-model { min-width: 7.7em; } /* as wide as With a model, so that Cancel keeps its width (UX review 2026-12-11, L4) */
 /* As wide as Cancel as Upscale: the button keeps its width when its word changes (UX review 2026-12-10, M1). */
 #btn-upscale { min-width: 6em; }
 /* Overlap under the tick it belongs to, its label in line with the tick's text; Upscale on a row of its own at the end, so that it
@@ -201,7 +222,7 @@ details.sub > summary:hover { color: var(--text); } /* the accent as text on a h
 .group-label { margin: 2px 0 0; font-weight: 600; }
 
 /* One line whatever the layer is called, so the sliders below stay put. */
-#adjust-scope, #mat-scope, #fx-scope, #mask-scope, #mask-cut-hint { align-self: stretch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#adjust-scope, #fx-scope, #mask-scope, #mask-cut-hint { align-self: stretch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #mat-info-row, #mat-all-hint { min-height: 2.8em; align-self: stretch; }
 /* Three lines' room: the longest thing it can say. */
 #batch-info { min-height: 4.2em; align-self: stretch; }
@@ -291,13 +312,44 @@ body[data-mode="generate"] #view, body[data-mode="generate"] #drop-hint, body[da
 .gen-ratios { gap: 0; }
 .gen-ratios button { flex: 1; padding: 0 4px; }
 /* Hires fix (mockup varv 4): the lists' names in one column as in Sampling; three boxes a row with their names above. */
-#gen-hires .row > label:not(.check):has(select) { display: grid; grid-template-columns: 76px minmax(0, 1fr); }
-#gen-hires .row label.check { flex: none; gap: 8px; color: var(--text); white-space: nowrap; }
-#gen-hires .row label.check input { flex: none; width: auto; margin: 0; }
+#gen-second .row > label:not(.check):has(select) { display: grid; grid-template-columns: 76px minmax(0, 1fr); }
+#gen-second .row label.check { flex: none; gap: 8px; color: var(--text); white-space: nowrap; }
+#gen-second .row label.check input { flex: none; width: auto; margin: 0; }
+/* Hires fix and Detailer share a group, a tab each, with the tick of the tab shown at the end of the row (John, 2026-12-11:
+   "Delad grupp"; the two did not fit one under the other). */
+/* The row is as low as the tick row each group had alone (18 px), so that Hires fix's tab is no taller than its group was: the
+   tabs look as the error log's (shared/kajiba.css .kajiba-tabs), text on a seam with the accent under the one shown. */
+/* Each tab is its tick and its name, with the accent under the one shown (John, 2026-12-11: "Ja, i flikarna"). */
+/* The same tabs in Edit's Background (Colour and Model; John, 2026-12-11: "Två flikar"), there without ticks. */
+.tabs-row { align-items: stretch; align-self: stretch; }
+.tabs { display: flex; flex: 1; min-width: 0; box-shadow: inset 0 -1px 0 var(--seam); }
+.tab { display: flex; flex: 1; min-width: 0; align-items: center; gap: 6px; padding-left: 6px; }
+.tab[hidden] { display: none; }
+.tab:has(> [aria-selected="true"]) { box-shadow: inset 0 -2px 0 var(--accent); }
+#gen-settings .tab input { flex: none; width: auto; margin: 0; }
+#gen-settings .tabs button, #tools .tabs button { flex: 1; min-width: 0; height: 18px; min-height: 0; padding: 0 6px 0 0; line-height: 16px; text-align: left; background: none; border: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#gen-settings .tabs button[aria-selected="true"], #tools .tabs button[aria-selected="true"] { color: var(--text); }
+#gen-settings .tabs button:hover, #tools .tabs button:hover { color: var(--text); background: none; filter: none; }
+/* Stretched, as .sub: the group's body puts its children at the start (shared/base.css), where a tab would be as wide as its widest
+   row and the panel scroll sideways (measured 2026-12-11: 43 px). The heading stays one line with both on; what they do ends in an
+   ellipsis. */
+.tab-body { display: flex; flex-direction: column; gap: 6px; align-self: stretch; min-width: 0; }
+#gen-second > summary { white-space: nowrap; }
+.tab-body[hidden], .gen-ad-view[hidden] { display: none; }
+/* The Detailer (etapp 4c): its passes as buttons in a row, the one shown pressed; More shows its other boxes in place of the first. */
+.gen-ad-view { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.gen-ad-head { gap: 4px; }
+.gen-ad-passes { display: flex; gap: 4px; flex: 1; min-width: 0; overflow: hidden; }
+/* At least 24 px, WCAG 2.5.8 (UX review 2026-12-11, M2): four fit the row's 113 px, named 1 to 4. */
+.gen-ad-passes button { flex: 0 1 auto; min-width: 24px; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gen-ad-passes button.off { color: var(--muted); }
+.gen-ad-head label.check { margin-left: 4px; }
+#gen-settings .row.stack label.gen-ad-words { flex: 2.2; min-width: 0; }
 /* The size Hires fix ends at, at the end of its heading as Refine's note is: seen also when the group is closed (John, 2026-12-10,
    UX review L8). */
-#gen-hr-out { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12px; font-weight: 400; color: var(--muted); white-space: nowrap; }
-#gen-hires > summary::after { margin-left: 0; }
+.gen-second-out { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12px; font-weight: 400; color: var(--muted); white-space: nowrap; }
+#gen-hr-out:not(:empty) + #gen-ad-out:not(:empty)::before { content: ", "; }
+#gen-second > summary::after { margin-left: 0; }
 #gen-settings .row.stack { align-items: flex-end; gap: 10px; }
 #gen-settings .row.stack label { flex-direction: column; align-items: stretch; gap: 0; font-size: 12px; line-height: 14px; }
 #gen-settings .row.stack label > .spin, #gen-settings .row.stack label input { flex: none; width: 100%; }
@@ -484,8 +536,10 @@ input[type="range"].fill:disabled { opacity: .45; cursor: default; }
 #grp-refine .row label:has(input[inputmode="decimal"]) { flex: none; }
 #grp-refine .row label input[inputmode="decimal"] { flex: none; width: 52px; } /* in its .spin, with the arrows (kajiba.css) */
 /* What the button does now, at the end of the heading, before the arrow. */
-#ref-what { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--muted); white-space: nowrap; }
-#grp-refine > summary::after { margin-left: 0; }
+#ref-what, .group-what { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--muted); white-space: nowrap; }
+/* Background's: the layer's name, which can be long, cut (its hover text has all of it). */
+.group-what { min-width: 0; overflow: hidden; text-overflow: ellipsis; align-self: center; }
+#grp-refine > summary::after, #grp-background > summary::after { margin-left: 0; }
 /* "Soft inpainting" on one line: its box beside it gives way. */
 #grp-refine .row label.check { flex: none; flex-direction: row; white-space: nowrap; }
 /* A row with a select has its names above the boxes: beside them, the words did not fit in 258 px. */
@@ -503,8 +557,10 @@ input[type="range"].fill:disabled { opacity: .45; cursor: default; }
 label.ref-text { display: flex; flex-direction: row; align-items: flex-start; gap: 6px; width: 100%; font-size: 13px; line-height: 28px; }
 label.ref-text textarea { width: 100%; box-sizing: border-box; resize: none; padding: 4px 8px; background: var(--field); color: var(--text); border: 0;
   border-bottom: 1px solid var(--control-border); font: 14px/20px var(--font); cursor: text; }
-#grp-refine .ref-go { align-items: center; gap: 10px; }
-#grp-refine .ref-go #ref-run { flex: 1; height: 40px; font-size: 16px; font-weight: 600; }
+/* The button is as wide whatever it says (UX review 2026-12-11, M1): its longest word, "Inpaint 16 spots", fits the room beside
+   Count with this padding and gap, so that neither it nor Count moves when the word changes. */
+#grp-refine .ref-go { align-items: center; gap: 6px; }
+#grp-refine .ref-go #ref-run { flex: 1; height: 40px; font-size: 16px; font-weight: 600; padding: 0 6px; gap: 6px; }
 #grp-refine .ref-go label { flex: none; flex-direction: row; align-items: center; gap: 6px; font-size: 13px; }
 #grp-refine .ref-go input { width: 48px; }
 body:not([data-mode="generate"]) [aria-invalid="true"] { border-bottom-color: #ff8f8f; box-shadow: inset 0 -1px 0 #ff8f8f; }

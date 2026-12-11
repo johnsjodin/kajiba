@@ -119,7 +119,9 @@
       if (list(key) && !list(key).includes(name)) return row(label, v, 'Not in ComfyUI');
       return hr(label, v, label + ' ' + name, { ['hr_' + key]: name });
     };
+    detailer();
     for (const [part, v] of p.params) {
+      if (/^ADetailer /.test(part)) continue; // detailer()
       if (part === 'Hires upscale') hr(part, v, 'Upscale by ' + v, { hr_scale: Number(v), hr_width: 0, hr_height: 0 });
       else if (part === 'Hires resize') {
         const m = /^(\d+)x(\d+)$/.exec(v);
@@ -145,6 +147,44 @@
       } else rest(part, v);
     }
     return { target, rows, loras, styles };
+
+    // ADetailer's keys (ADetailer-Neo args.py; " 2nd" and on for the later passes) as the Detailer's passes, in one row. The finder is
+    // a SAM 3 model ComfyUI has: the same, or for one of ADetailer's YOLO models (face_yolov8n) the first, with its word. A picture
+    // without the keys had it off. The Detailer's settings are the same for every workflow (src/detailer.js).
+    function detailer() {
+      const passes = [];
+      for (const [part, v] of p.params) {
+        const m = /^ADetailer (.+?)(?: (\d+)(?:st|nd|rd|th))?$/.exec(part);
+        if (!m) continue;
+        const i = m[2] ? Number(m[2]) - 1 : 0;
+        if (i < 0 || i > 19) continue;
+        (passes[i] = passes[i] || {})[m[1]] = v;
+      }
+      const found = passes.filter((q) => q && q.model && q.model !== 'None');
+      if (!found.length) {
+        if (p.params.length) row('ADetailer', 'not used', 'Detailer off', { detailer: { on: false } });
+        return;
+      }
+      const sam = (lists[target] || {}).detect;
+      const out = [], said = [];
+      for (const q of found.slice(0, 4)) {
+        const yolo = /^(face|hand|person)_yolo/i.exec(q.model);
+        const file = (sam || []).find((f) => stem(f) === stem(q.model)) || (sam || [])[0] || '';
+        const words = q['model classes'] || (yolo ? yolo[1].toLowerCase() : '');
+        const pass = { on: true, model: file, words };
+        const text = { prompt: 'prompt', negative: 'negative prompt', confidence: 'confidence', grow: 'dilate erode', blur: 'mask blur', denoise: 'denoising strength', padding: 'inpaint padding', top: 'mask only top k' };
+        for (const [key, name] of Object.entries(text)) if (q[name] !== undefined) pass[key] = String(q[name]);
+        if (q['use separate steps'] === 'True' && q.steps) pass.steps = String(q.steps);
+        if (q['use separate CFG scale'] === 'True' && q['CFG scale']) pass.cfg = String(q['CFG scale']);
+        if (q['use separate sampler'] === 'True' && q.sampler) pass.sampler = comfyName(SAMPLERS, q.sampler) || q.sampler;
+        if (q['use separate checkpoint'] === 'True' && q.checkpoint) {
+          pass.checkpoint = ((lists[target] || {}).model || []).find((f) => stem(f) === stem(q.checkpoint)) || q.checkpoint;
+        }
+        out.push(pass);
+        said.push((words || '?') + (file && stem(file) !== stem(q.model) ? ' (' + q.model + ' found by ' + stem(file) + ')' : ''));
+      }
+      row('ADetailer', found.map((q) => q['model classes'] || q.model).join(', '), 'Detailer on: ' + said.join(', '), { detailer: { on: true, passes: out } });
+    }
 
     function rest(part, v) {
       if (part === 'Steps') number('steps', 'Steps', v);
@@ -178,17 +218,18 @@
   // The values the ticked rows give: { values, loras, styles }; `only` takes only the prompt's rows (Prompt only).
   function picked(rows, only) {
     const values = {};
-    let loras = null, styles = null;
+    let loras = null, styles = null, detailer = null;
     for (const r of rows) {
       if (!r.set || !r.on) continue;
       if (only && !('prompt' in r.set || 'negative' in r.set || 'loras' in r.set || 'styles' in r.set)) continue;
       for (const [k, v] of Object.entries(r.set)) {
         if (k === 'loras') loras = v;
         else if (k === 'styles') styles = v;
+        else if (k === 'detailer') detailer = v;
         else values[k] = v;
       }
     }
-    return { values, loras, styles };
+    return { values, loras, styles, detailer };
   }
 
   const api = { SAMPLERS, SCHEDULERS, LATENT_UPSCALERS, comfyName, parse, plan, picked };

@@ -253,12 +253,18 @@
         </div>
       </div>
     </details>
-    <details class="fold" id="gen-hires">
-      <summary class="ic-text ic-arrows-out" title="Hires fix: make the picture again at a larger size, from the first one, for more detail">Hires fix <span id="gen-hr-out" class="gen-hr-out" aria-live="polite" title="The size the second pass ends at, while Hires fix is ticked"></span></summary>
+    <details class="fold" id="gen-second">
+      <summary class="ic-text ic-arrows-out" title="Hires fix and Detailer: what is done to each picture after it is made, before it is saved">Hires fix, Detailer <span class="gen-second-out"><span id="gen-hr-out" aria-live="polite" title="The size Hires fix ends at, while it is on"></span><span id="gen-ad-out" aria-live="polite" title="What the Detailer finds, while it is on"></span></span></summary>
       <div class="group-body">
-        <div class="row">
-          <label class="check" title="Run a second pass after the first picture, at the larger size in the group's heading"><input id="gen-hr-on" type="checkbox"> Hires fix</label>
+        <div class="row tabs-row">
+          <!-- Each tab has its own tick, named by the tab (John, 2026-12-11: "Ja, i flikarna"; an On at the end of the row was
+               read as the pass's On under it). -->
+          <div class="tabs" role="tablist" aria-label="Hires fix or Detailer">
+            <span class="tab" id="gen-tab-hires-box"><input id="gen-hr-on" type="checkbox" aria-labelledby="gen-tab-hires" title="Hires fix on: run a second pass after the first picture, at the larger size in the group's heading"><button id="gen-tab-hires" role="tab" aria-selected="true" aria-controls="gen-hires" title="Hires fix: make the picture again at a larger size, from the first one, for more detail. Click to show its settings">Hires fix</button></span>
+            <span class="tab" id="gen-tab-detail-box"><input id="gen-ad-on" type="checkbox" aria-labelledby="gen-tab-detail" title="Detailer on: run the passes that are on, on each picture made, before it is saved"><button id="gen-tab-detail" role="tab" aria-selected="false" aria-controls="gen-detail" title="Detailer: find faces, hands or anything you name in each picture and make each again at a larger size, as Forge's ADetailer. Click to show its settings">Detailer</button></span>
+          </div>
         </div>
+        <div id="gen-hires" class="tab-body" role="tabpanel" aria-labelledby="gen-tab-hires">
         <div class="row">
           <label title="How the first picture is made larger before the second pass. Latent is fast and soft and wants a higher denoise (about 0.5); a model (ESRGAN) is sharper and works at a lower one (about 0.3). The models are those in ComfyUI's upscale_models folder">Upscaler <select id="gen-hr-upscaler" title="How the first picture is made larger before the second pass: a latent method, or an upscale model from ComfyUI's upscale_models folder"></select></label>
         </div>
@@ -285,6 +291,52 @@
             <label class="gen-hr-text" data-key="negative" title="A negative for the second pass only, sent as it is written. Empty takes the first pass's negative">Negative <textarea id="gen-hr-negative" rows="1" spellcheck="false" placeholder="Empty: the same" title="A negative for the second pass only, sent as it is written. Empty takes the first pass's"></textarea></label>
           </div>
         </details>
+        </div>
+        <div id="gen-detail" class="tab-body" role="tabpanel" aria-labelledby="gen-tab-detail" hidden>
+        <div class="row gen-ad-head">
+          <div id="gen-ad-passes" class="gen-ad-passes" role="group" aria-label="Passes" title="The passes, run one after another. Click one to show its settings"></div>
+          <button id="gen-ad-add" class="ic-only ic-plus" title="Add a pass, up to 4">Add pass</button>
+          <button id="gen-ad-remove" class="ic-only ic-trash" title="Remove the pass shown">Remove pass</button>
+          <button id="gen-ad-more" class="ic-only ic-sliders" aria-pressed="false" aria-controls="gen-ad-extra" title="More: the pass's negative, its masks, which parts, and its own size, steps, CFG, sampler and model, in place of the boxes below">More</button>
+          <label class="check" title="Run the pass shown. Off: it is kept but skipped"><input id="gen-ad-pass-on" type="checkbox" aria-label="Pass on"> On</label>
+        </div>
+        <div id="gen-ad-basic" class="gen-ad-view">
+        <div class="row">
+          <label title="The model that finds the parts: SAM 3 in ComfyUI's checkpoints folder, which finds what the Words name">Find with <select id="gen-ad-model" title="The SAM 3 model that finds what the Words name, from ComfyUI's checkpoints folder"></select></label>
+        </div>
+        <div class="row stack">
+          <label class="gen-ad-words" title="What to find, in words, between commas: face, hand, eyes, the sword. A word can say how many to take at most: face:2">Words <input id="gen-ad-words" type="text" autocomplete="off" spellcheck="false" title="What to find, in words, between commas, such as face or hand"></label>
+          <label title="How sure the model must be, 0 to 1. Lower finds more, and more wrongly">Confidence <input id="gen-ad-confidence" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="1" step="0.05" value="0.3" title="How sure the model must be, 0 to 1. Lower finds more, and more wrongly"></label>
+        </div>
+        <label class="gen-hr-text" title="The prompt each part is made again with. Empty takes the picture's own prompt">Prompt <textarea id="gen-ad-prompt" rows="2" spellcheck="false" placeholder="Empty: the picture's prompt" title="The prompt each part is made again with. Empty takes the picture's own prompt"></textarea></label>
+        <div class="row stack">
+          <label title="How much of each part is made again: 0 keeps it, 1 makes it anew (ADetailer's denoising strength)">Denoise <input id="gen-ad-denoise" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="1" step="0.05" value="0.4" title="How much of each part is made again, 0 to 1"></label>
+          <label title="Pixels of the picture round each part that are made with it, so that it fits in (ADetailer's inpaint padding)">Padding <input id="gen-ad-padding" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="1024" step="8" value="32" title="Pixels round each part that are made with it, 0 to 1024"></label>
+        </div>
+        </div>
+        <div id="gen-ad-extra" class="gen-ad-view" hidden>
+            <label class="gen-hr-text" title="The negative each part is made with. Empty takes Create's negative">Negative <textarea id="gen-ad-negative" rows="1" spellcheck="false" placeholder="Empty: Create's negative" title="The negative each part is made with. Empty takes Create's negative"></textarea></label>
+            <div class="row stack">
+              <label title="How soft the edge of each part's mask is, in pixels, 0 to 200">Mask blur <input id="gen-ad-blur" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="200" step="1" value="4" title="How soft the edge of each part's mask is, in pixels, 0 to 200"></label>
+              <label title="Grow each mask by this many pixels, or shrink it with a minus, -128 to 128 (ADetailer's dilate erode)">Grow <input id="gen-ad-grow" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="-128" max="128" step="4" value="4" title="Grow each mask by this many pixels, or shrink it with a minus, -128 to 128"></label>
+              <label title="Only the largest parts, this many. 0 makes all that are found">Keep top <input id="gen-ad-top" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="20" step="1" value="0" title="Only the largest parts, 0 to 20. 0 makes all"></label>
+            </div>
+            <div class="row">
+              <label title="The order the parts are made in. As found is the model's order, the surest first for each word">Order <select id="gen-ad-order" title="The order the parts are made in"><option value="found">As found</option><option value="left">Left to right</option><option value="largest">Largest first</option></select></label>
+            </div>
+            <div class="row stack">
+              <label title="Each part is made at about this many pixels square, in the part's shape, then put back. Empty: as many pixels as Create's size, never smaller than the part">Make at <input id="gen-ad-size" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="64" max="2048" step="64" value="" title="Each part is made at about this size square, 64 to 2048. Empty: Create's size"></label>
+              <label title="Steps for each part. Empty takes Create's">Steps <input id="gen-ad-steps" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="1" max="1000" step="1" value="" title="Steps for each part, 1 to 1000. Empty takes Create's"></label>
+              <label data-key="cfg" title="CFG for each part. Empty takes Create's">CFG <input id="gen-ad-cfg" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="100" step="0.5" value="" title="CFG for each part, 0 to 100. Empty takes Create's"></label>
+            </div>
+            <div class="row">
+              <label data-key="sampler" title="The sampler for each part. Same is Create's">Sampler <select id="gen-ad-sampler" title="The sampler for each part. Same is Create's"></select></label>
+            </div>
+            <div class="row">
+              <label data-key="model" title="The model each part is made again with. Same is Create's">Model <select id="gen-ad-checkpoint" title="The model each part is made again with. Same is Create's"></select></label>
+            </div>
+        </div>
+        </div>
       </div>
     </details>
   </aside>
@@ -308,11 +360,12 @@
         <span class="tool-group" id="group-select">
           <button id="tool-group-select" class="tool-main ic-only ic-selection" data-group="select" title="Select (M)">Select</button>
           <details class="tool-more" name="tool-more" id="more-select">
-            <summary id="arrow-select" title="Select, Lasso or Wand" aria-label="Selection tools"></summary>
+            <summary id="arrow-select" title="Select, Lasso, Wand or Spots" aria-label="Selection tools"></summary>
             <div class="tool-panel">
               <button id="tool-select" class="menu-item ic-text ic-selection" data-tool="select" data-key="M" title="Select (M)">Select</button>
               <button id="tool-lasso" class="menu-item ic-text ic-lasso" data-tool="lasso" data-key="L" title="Lasso (L)">Lasso</button>
               <button id="tool-wand" class="menu-item ic-text ic-magic-wand" data-tool="wand" data-key="W" title="Wand: selects the area of like colour you click; Shift adds to it, Alt takes away (W)">Wand</button>
+              <button id="tool-spot" class="menu-item ic-text ic-cursor-click" data-tool="spot" data-key="K" title="Spots: click a thing, and write what it should be; Shift+click adds to the thing, Alt+click takes away. Refine and inpaint makes each spot again (K)">Spots</button>
             </div>
           </details>
         </span>
@@ -341,6 +394,10 @@
     </div>
     <div id="view-wrap">
       <canvas id="view" role="img" aria-label="No image loaded">The image being edited</canvas>
+      <div id="spot-box" class="spot-box" hidden>
+        <label for="spot-line" id="spot-name" title="The spot's number, as on its badge: the spots are made again in this order">Spot</label>
+        <input id="spot-line" type="text" autocomplete="off" spellcheck="false" placeholder="What it should be" title="What the thing should be, for example: female face, smiling, eyes closed. Enter keeps it, Escape takes a new spot away. Empty takes Refine's Prompt">
+      </div>
       <img id="gen-view" alt="" hidden>
       <div id="gen-progress-box" class="run-progress" role="status" hidden>
         <div class="gen-progress-line"><span id="gen-progress"></span><span id="gen-progress-time"></span></div>
@@ -381,7 +438,7 @@
         <dt>Undo steps</dt><dd id="ro-undo">-</dd>
       </dl>
     </div>
-    <p id="help">Wheel: zoom. Space+drag or middle button: move the view. B brush, G bucket, E eraser, I pipette, V move, M select, L lasso, W wand, C crop, H compare, [ ] brush size.</p>
+    <p id="help">Wheel: zoom. Space+drag or middle button: move the view. B brush, G bucket, E eraser, I pipette, V move, M select, L lasso, W wand, K spots, C crop, H compare, [ ] brush size.</p>
   </section>
 
   <aside id="tools" class="panel" aria-label="Refine and inpaint, selection, light and colour, background, filters and mask">
@@ -517,27 +574,41 @@
     </details>
 
     <details class="fold" id="grp-background">
-      <summary class="ic-text ic-selection-background" title="Take away a background of one colour, so that only the figure is left on a see-through layer.">Background</summary>
+      <summary class="ic-text ic-selection-background" title="Take away a background, of one colour or with a model in ComfyUI for any colours, so that only the figure is left on a see-through layer.">Background <span id="mat-scope" class="group-what" aria-live="polite"></span></summary>
       <div class="group-body">
-        <p id="mat-scope" class="note">Removes from: no layer</p>
         <p id="mat-info-row" class="note"><span id="mat-key" role="img" aria-label="The colour that is removed"></span><span id="mat-info">The colour to remove is taken from the border of the layer.</span></p>
-        <div class="row">
-          <button id="btn-mat-edge" title="Remove the colour that the border of the layer mostly has">From the border</button>
-          <button id="btn-mat-brush" title="Remove the brush colour (pick it from the image with the pipette first)">Brush colour</button>
+        <!-- Two ways, a tab each (John, 2026-12-11: "Två flikar"): one colour, or a model; the colour's boxes do nothing for the model. -->
+        <div class="row tabs-row">
+          <div class="tabs" role="tablist" aria-label="Remove one colour, or with a model">
+            <span class="tab"><button id="mat-tab-colour" role="tab" aria-selected="true" aria-controls="mat-colour" title="Remove one colour: the border's or the brush's, with its tolerance and soft outline">Colour</button></span>
+            <span class="tab"><button id="mat-tab-model" role="tab" aria-selected="false" aria-controls="mat-by-model" title="Remove a background of any colours: a model in ComfyUI finds the figure">Model</button></span>
+          </div>
         </div>
-        <label class="wide slide" title="Border inwards removes the colour only where it is joined to the edge of the picture. Everywhere also removes it inside the figure.">Remove it
-          <select id="mat-mode">
-            <option value="edges" selected>Border inwards</option>
-            <option value="all">Everywhere</option>
-          </select>
-        </label>
-        <label class="wide slide">Tolerance
-          <span class="slider"><input id="mat-tolerance" type="range" min="0" max="100" step="1" value="3" title="How near the colour a pixel must be to be removed"><output aria-hidden="true" id="mat-tolerance-out" for="mat-tolerance">3</output></span>
-        </label>
-        <label class="wide slide">Soft outline
-          <span class="slider"><input id="mat-softness" type="range" min="0" max="100" step="1" value="10" title="How far past the tolerance the pixels along the figure's outline fade out"><output aria-hidden="true" id="mat-softness-out" for="mat-softness">10</output></span>
-        </label>
-        <label class="check" title="Removes the background colour from the half see-through pixels along the figure, so that no pale rim is left"><input id="mat-clean" type="checkbox" checked> Take the colour out of the outline</label>
+        <div id="mat-colour" class="tab-body" role="tabpanel" aria-labelledby="mat-tab-colour">
+          <div class="row">
+            <button id="btn-mat-edge" title="Remove the colour that the border of the layer mostly has">From the border</button>
+            <button id="btn-mat-brush" title="Remove the brush colour (pick it from the image with the pipette first)">Brush colour</button>
+          </div>
+          <label class="wide slide" title="Border inwards removes the colour only where it is joined to the edge of the picture. Everywhere also removes it inside the figure.">Remove it
+            <select id="mat-mode">
+              <option value="edges" selected>Border inwards</option>
+              <option value="all">Everywhere</option>
+            </select>
+          </label>
+          <label class="wide slide">Tolerance
+            <span class="slider"><input id="mat-tolerance" type="range" min="0" max="100" step="1" value="3" title="How near the colour a pixel must be to be removed"><output aria-hidden="true" id="mat-tolerance-out" for="mat-tolerance">3</output></span>
+          </label>
+          <label class="wide slide">Soft outline
+            <span class="slider"><input id="mat-softness" type="range" min="0" max="100" step="1" value="10" title="How far past the tolerance the pixels along the figure's outline fade out"><output aria-hidden="true" id="mat-softness-out" for="mat-softness">10</output></span>
+          </label>
+          <label class="check" title="Removes the background colour from the half see-through pixels along the figure, so that no pale rim is left"><input id="mat-clean" type="checkbox" checked> Take the colour out of the outline</label>
+        </div>
+        <div id="mat-by-model" class="tab-body" role="tabpanel" aria-labelledby="mat-tab-model" hidden>
+          <div class="row mat-model-row">
+            <button id="btn-mat-model" title="Let a background removal model in ComfyUI find the figure, and remove the rest, for a background of any colours">With a model</button>
+            <label title="The background removal model, from ComfyUI's background_removal folder">Model <select id="mat-model" title="The background removal model, from ComfyUI's background_removal folder"></select></label>
+          </div>
+        </div>
         <div class="row">
           <button id="btn-mat-apply" title="Make the removal part of the layer, as one undo step (Enter)">Apply</button>
           <button id="btn-mat-reset" title="Put the background back (Escape)">Reset</button>
@@ -801,8 +872,13 @@
 <script src="src/gen-form.js"></script>
 <script src="src/gen-menus.js"></script>
 <script src="src/generate.js"></script>
+<script src="src/detail-form.js"></script>
+<script src="src/detailer.js"></script>
 <script src="src/refine-form.js"></script>
+<script src="src/spot-form.js"></script>
+<script src="src/spots.js"></script>
 <script src="src/refine.js"></script>
 <script src="src/upscale.js"></script>
+<script src="src/bg-model.js"></script>
 </body>
 </html>

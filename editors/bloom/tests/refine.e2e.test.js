@@ -359,6 +359,64 @@ test('a change to the image while Upscale runs: nothing is done, and the change 
   assert.deepEqual(errors, []);
 });
 
+// Etapp 4a: Forge's background removal. The stand-in's mask is white on the left half (the figure) and black on the right.
+test('Background with a model shows the model\'s mask on the active layer; Apply keeps it as one step, and a change meanwhile drops it', { skip }, async (t) => {
+  const { page, errors, asked } = await open(t, '--step 200');
+  const active = () => page.evaluate(() => window.ImageEditor.state.doc.layers.find((l) => l.id === window.ImageEditor.state.doc.active).name);
+  const name = await active();
+  // After two frames: a shown change is drawn on the next one.
+  const alpha = async (x) => {
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    return (await pixel(page, name, x, 48))[3];
+  };
+  await page.click('#grp-background summary');
+  // The group opens on the Colour tab; the model is under Model.
+  assert.equal(await page.getAttribute('#mat-tab-colour', 'aria-selected'), 'true');
+  assert.equal(await page.isVisible('#btn-mat-model'), false);
+  await page.click('#mat-tab-model');
+  assert.equal(await page.isVisible('#btn-mat-edge'), false);
+  await page.waitForFunction(() => document.getElementById('mat-model').options.length === 1 && !document.getElementById('btn-mat-model').disabled);
+  assert.equal(await page.inputValue('#mat-model'), 'birefnet.safetensors');
+  assert.match(await page.getAttribute('#btn-mat-model', 'title'), /\. Model: birefnet$/);
+  assert.equal(await page.isDisabled('#btn-mat-apply'), true);
+
+  await page.click('#btn-mat-model');
+  await page.waitForFunction(() => document.getElementById('btn-mat-model').textContent === 'Cancel');
+  await page.waitForFunction(() => /^Finding the background with birefnet, step \d+ of \d+$/.test(document.getElementById('status').textContent));
+  await page.waitForFunction(() => document.getElementById('btn-mat-model').textContent === 'With a model', null, { timeout: 15000 });
+  assert.equal(await text(page, 'status'), 'The background birefnet found is removed on ' + name + '. Enter or Apply keeps it, Escape or Reset drops it');
+  assert.ok(asked().some((l) => /"class_type":"RemoveBackground"/.test(l)), 'the graph had RemoveBackground');
+  assert.deepEqual([await alpha(10), await alpha(120)], [255, 0], 'the figure kept, the background see-through');
+  assert.equal(await text(page, 'mat-info'), 'Removes what birefnet found to be background.');
+  // Compare shows the layer as it was; Reset puts it back; Redo brings the mask back; Apply keeps it as one undo step.
+  await page.click('#btn-mat-compare');
+  assert.equal(await alpha(120), 255);
+  await page.click('#btn-mat-compare');
+  await page.click('#btn-mat-reset');
+  assert.equal(await alpha(120), 255);
+  await page.evaluate(() => window.ImageEditor.redo());
+  assert.equal(await alpha(120), 0, 'Redo brought the mask back');
+  await page.click('#btn-mat-apply');
+  assert.match(await text(page, 'status'), /^Removed the background with a model on /);
+  assert.equal(await alpha(120), 0);
+  await page.evaluate(() => window.ImageEditor.undo());
+  assert.equal(await alpha(120), 255, 'one undo step');
+
+  // A change to the image while the model works: nothing is shown, and the line says so. Escape stops a run.
+  await page.click('#btn-mat-model');
+  await page.waitForFunction(() => document.getElementById('btn-mat-model').textContent === 'Cancel');
+  await page.click('#btn-layer-add');
+  await page.waitForFunction(() => document.getElementById('btn-mat-model').textContent === 'With a model', null, { timeout: 15000 });
+  assert.match(await text(page, 'status'), /The image changed while the model looked at it: nothing was done. Press With a model again$/);
+  assert.equal(await alpha(120), 255);
+  await page.click('#btn-mat-model');
+  await page.waitForFunction(() => document.getElementById('btn-mat-model').textContent === 'Cancel');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.getElementById('btn-mat-model').textContent === 'With a model', null, { timeout: 15000 });
+  assert.equal(await text(page, 'status'), 'Background with a model cancelled: the layer is as it was');
+  assert.deepEqual(errors, []);
+});
+
 // Etapp 3d: Forge's SD upscale. Create at 128 × 128, so that a 256 × 192 picture is 3 × 2 tiles with 64 over (R.tiles).
 test('Refine in tiles refines the upscaled picture tile by tile with one seed, as a new layer in the same undo step', { skip }, async (t) => {
   const { page, errors, asked, projects } = await open(t);
@@ -426,6 +484,175 @@ test('Refine in tiles refines the upscaled picture tile by tile with one seed, a
   await page.keyboard.press('Control+z');
   await page.waitForFunction(() => window.ImageEditor.state.doc.width === 128);
   assert.deepEqual(await layers(page), names, 'one step takes back the upscale and the layer');
+  assert.deepEqual(errors, []);
+});
+
+// A click on the picture at (x, y) in its pixels, with `modifiers` held.
+async function clickAt(page, x, y, modifiers = []) {
+  const at = await page.evaluate(([px, py]) => {
+    const v = window.ImageEditor.state.view, box = document.getElementById('view').getBoundingClientRect();
+    return { x: box.left + v.x + (px + 0.5) * v.zoom, y: box.top + v.y + (py + 0.5) * v.zoom };
+  }, [x, y]);
+  for (const m of modifiers) await page.keyboard.down(m);
+  await page.mouse.click(at.x, at.y);
+  for (const m of modifiers) await page.keyboard.up(m);
+}
+const spots = (page) => page.evaluate(() => window.BloomSpots.list());
+// Until every spot has its answer from SAM 3.
+const found = (page) => page.waitForFunction(() => window.BloomSpots.list().every((s) => s.state !== 'finding'));
+// SAM 3's graphs asked so far (main/derive.js spot).
+const samAsked = (asked) => asked().filter((l) => l.startsWith('GRAPH ')).map((l) => JSON.parse(l.slice(6).split(' EXTRA ')[0]))
+  .filter((g) => g.kajiba_detect && !g.kajiba_words);
+
+test('Spots: a click finds the thing with SAM 3 and opens a line at the pointer; Shift and Alt change it, Escape and Delete take it away', { skip }, async (t) => {
+  const { page, errors, asked } = await open(t);
+  // The picture is 128 × 96; the fake's SAM 3 gives the box 16-48 × 12-36 for a click in the left half, 64-112 × 48-72 in the right.
+  await page.keyboard.press('k');
+  assert.equal(await page.evaluate(() => window.ImageEditor.state.tool), 'spot');
+  await clickAt(page, 20, 20);
+  await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'spot-line');
+  assert.equal(await text(page, 'spot-name'), 'Spot 1');
+  await found(page);
+  let list = await spots(page);
+  assert.deepEqual([list.length, list[0].state, list[0].bounds], [1, 'found', { x: 16, y: 12, width: 32, height: 24, area: 768 }]);
+  assert.deepEqual(samAsked(asked).map((g) => [g.kajiba_detect.inputs.positive_coords, g.kajiba_detect.inputs.negative_coords]), [['[{"x":20,"y":20}]', '[]']]);
+  // The line is typed while the mask comes; Enter keeps it and closes it.
+  await page.keyboard.type('a red cup');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.isHidden('#spot-box'), true);
+  assert.equal((await spots(page))[0].line, 'a red cup');
+  await page.waitForFunction(() => document.getElementById('ref-run').textContent === 'Inpaint 1 spot');
+  assert.equal(await text(page, 'ref-what'), 'Spots');
+  // The button is as wide whatever it says, up to 16 spots, and Count does not move (UX review 2026-12-11, M1).
+  const widths = await page.evaluate(async () => {
+    const g = document.getElementById('grp-refine'), b = document.getElementById('ref-run'), was = [g.open, b.textContent];
+    g.open = true;
+    const out = [];
+    for (const word of ['Refine', 'Inpaint', 'Inpaint 1 spot', 'Inpaint 16 spots', 'Cancel']) {
+      b.textContent = word;
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      out.push([Math.round(b.getBoundingClientRect().width * 10), b.scrollWidth <= b.clientWidth, Math.round(b.nextElementSibling.getBoundingClientRect().x * 10)]);
+    }
+    [g.open, b.textContent] = was;
+    return out;
+  });
+  assert.deepEqual(widths, Array(5).fill(widths[0]), JSON.stringify(widths));
+  assert.equal(widths[0][1], true, 'the longest word fits');
+  assert.equal(await page.isDisabled('#ref-area'), true, 'a spot is always made as a part');
+  assert.equal(await page.isEnabled('#ref-pad'), true);
+
+  // Shift+click adds a click on the thing, Alt+click one off it: the same spot, found again with all of them.
+  await clickAt(page, 40, 30, ['Shift']);
+  await clickAt(page, 18, 14, ['Alt']);
+  await found(page);
+  list = await spots(page);
+  assert.deepEqual([list.length, list[0].plus, list[0].minus], [1, [{ x: 20, y: 20 }, { x: 40, y: 30 }], [{ x: 18, y: 14 }]]);
+  assert.deepEqual(samAsked(asked).pop().kajiba_detect.inputs.negative_coords, '[{"x":18,"y":14}]');
+  assert.equal(await page.isHidden('#spot-box'), true, 'Shift and Alt open no line');
+
+  // A new spot: Escape takes it away.
+  await clickAt(page, 100, 70);
+  await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'spot-line');
+  assert.equal(await text(page, 'spot-name'), 'Spot 2');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => window.BloomSpots.count() === 1);
+  // Again, kept empty: it takes Refine's Prompt. Its badge is in the right half.
+  await clickAt(page, 100, 70);
+  await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'spot-line');
+  await page.keyboard.press('Enter');
+  await found(page);
+  assert.deepEqual((await spots(page)).map((s) => [s.n, s.line, s.bounds && s.bounds.x]), [[1, 'a red cup', 16], [2, '', 64]]);
+  await page.waitForFunction(() => document.getElementById('ref-run').textContent === 'Inpaint 2 spots');
+
+  // A click on a badge opens its line again; Escape there gives the line back as it was and keeps the spot.
+  await clickAt(page, 32, 24);
+  await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'spot-line');
+  assert.equal(await page.inputValue('#spot-line'), 'a red cup');
+  await page.keyboard.type(' broken');
+  await page.keyboard.press('Escape');
+  assert.equal((await spots(page))[0].line, 'a red cup');
+  assert.equal(await page.evaluate(() => window.BloomSpots.chosen()), 0);
+  // Delete takes the chosen spot away.
+  await page.keyboard.press('Delete');
+  await page.waitForFunction(() => window.BloomSpots.count() === 1);
+  assert.deepEqual((await spots(page)).map((s) => s.bounds.x), [64]);
+
+  // A click where SAM 3 finds nothing: the spot stays, red, and the button says why.
+  await clickAt(page, 30, 2);
+  await page.keyboard.press('Enter');
+  await found(page);
+  assert.equal((await spots(page))[1].state, 'none');
+  await page.waitForFunction(() => document.getElementById('ref-run').disabled);
+  assert.match(await page.getAttribute('#ref-run', 'title'), /SAM 3 found nothing at spot 2/);
+  await page.keyboard.press('Delete');
+  await page.waitForFunction(() => !document.getElementById('ref-run').disabled);
+
+  // A selection takes the spots' place.
+  await page.keyboard.press('Control+a');
+  await page.waitForFunction(() => window.BloomSpots.count() === 0);
+  assert.match(await text(page, 'status'), /a selection takes their place/);
+  await page.waitForFunction(() => document.getElementById('ref-run').textContent === 'Inpaint');
+  // And a spot takes the selection away.
+  await clickAt(page, 20, 20);
+  await page.keyboard.press('Enter');
+  assert.equal(await page.evaluate(() => window.ImageEditor.state.sel), null);
+  await found(page);
+  // In a line being written, Ctrl+A and Delete delete the text, not the spot.
+  await clickAt(page, 90, 60);
+  await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'spot-line');
+  await page.keyboard.type('x');
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Delete');
+  assert.deepEqual([await page.evaluate(() => window.BloomSpots.count()), await page.inputValue('#spot-line')], [2, '']);
+  await page.keyboard.press('Escape'); // a new spot: taken away
+  await page.waitForFunction(() => window.BloomSpots.count() === 1);
+  await found(page);
+  // The help's way: click the badge (its line opens, all selected) and press Delete (UX review 2026-12-11, M3).
+  await clickAt(page, 32, 24);
+  await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'spot-line');
+  await page.keyboard.press('Delete');
+  await page.waitForFunction(() => window.BloomSpots.count() === 0);
+  assert.equal(await page.isHidden('#spot-box'), true);
+  assert.deepEqual(errors, []);
+});
+
+test('Spots: each is made again with its own line as a part, one after another; Apply makes the result a layer and the spots go', { skip }, async (t) => {
+  const { page, errors, asked } = await open(t);
+  await page.fill('#ref-prompt', 'a quiet cafe');
+  await page.keyboard.press('Escape'); // the focus off the box, so that K is the tool
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press('k');
+  await clickAt(page, 20, 20);
+  await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'spot-line');
+  await page.keyboard.type('a red cup');
+  await page.keyboard.press('Enter');
+  await clickAt(page, 100, 70);
+  await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'spot-line');
+  await page.keyboard.press('Enter');
+  await found(page);
+  await page.waitForFunction(() => !document.getElementById('ref-run').disabled && document.getElementById('ref-run').textContent === 'Inpaint 2 spots');
+  const before = asked().filter((l) => l.startsWith('GRAPH ')).length;
+  await page.click('#ref-run');
+  await page.waitForFunction(() => document.querySelectorAll('.ref-thumb').length === 1 && document.getElementById('ref-run').textContent === 'Inpaint 2 spots');
+  assert.match(await text(page, 'status'), /^Spots: 1 result under the picture/);
+  // Two inpaints, in the badges' order, each with its line or Refine's Prompt, each at the workflow's size round its part.
+  const graphs = asked().filter((l) => l.startsWith('GRAPH ')).slice(before).map((l) => JSON.parse(l.slice(6).split(' EXTRA ')[0]));
+  assert.equal(graphs.length, 2);
+  const prompts = graphs.map((g) => Object.values(g).filter((n) => n.class_type === 'CLIPTextEncode').map((n) => n.inputs.text));
+  assert.ok(prompts[0].includes('a red cup'), JSON.stringify(prompts[0]));
+  assert.ok(prompts[1].includes('a quiet cafe'), JSON.stringify(prompts[1]));
+  assert.ok(graphs.every((g) => Object.values(g).some((n) => n.class_type === 'SetLatentNoiseMask')));
+  assert.equal(await page.isHidden('#ref-saved'), true, 'not saved in output');
+  // The result is shown, not a layer yet; Apply makes it the layer Spots, where the spots were, and the spots go.
+  assert.deepEqual(await layers(page), ['grey']);
+  await page.click('#ref-apply');
+  await page.waitForFunction(() => window.ImageEditor.state.doc.layers.length === 2);
+  assert.deepEqual(await layers(page), ['grey', 'Spots']);
+  assert.equal((await pixel(page, 'Spots', 30, 24))[3], 255, 'in the first spot');
+  assert.equal((await pixel(page, 'Spots', 90, 60))[3], 255, 'in the second');
+  assert.equal((await pixel(page, 'Spots', 5, 90))[3], 0, 'outside both');
+  assert.equal(await page.evaluate(() => window.BloomSpots.count()), 0);
+  await page.waitForFunction(() => document.getElementById('ref-run').textContent === 'Refine');
   assert.deepEqual(errors, []);
 });
 

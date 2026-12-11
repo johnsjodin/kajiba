@@ -126,6 +126,38 @@ test('Hires fix is written in Forge\'s words, and PNG Info gives it back to the 
   assert.deepEqual([r.hr_upscaler, r.hr_width, r.hr_height, r.hr_scale], ['latent:bilinear', 1600, 1200, undefined]);
 });
 
+// The Detailer (etapp 4c): ADetailer's keys, as Bloom writes them and as Forge's ADetailer does with its YOLO models.
+test('ADetailer\'s keys give the Detailer its passes in one row; a picture without them turns it off', () => {
+  const lists = { Krea: { ...LISTS.Krea, detect: ['sam3.1_multiplex_fp16.safetensors'] } };
+  const passes = Output.detailPasses([
+    { model: 'sam3.1_multiplex_fp16.safetensors', words: 'face:20', confidence: 0.3, prompt: 'freckles, smiling', denoise: 0.4, padding: 32, blur: 4, grow: 4, top: 0 },
+    { model: 'sam3.1_multiplex_fp16.safetensors', words: 'hand:20', confidence: 0.5, denoise: 0.5, padding: 48, blur: 6, grow: -8, top: 2, steps: 12, sampler: 'euler_ancestral', checkpoint: 'JANK2_v1.0_INT8_CONVROT.safetensors' },
+  ]);
+  const text = Output.infotext({ workflow: 'Krea', values: { ...HR_VALUES }, loras: [], detail: passes }, 7, '0.44');
+  const rows = Info.plan({ parameters: text }, { current: 'Krea', workflows: WORKFLOWS, lists }).rows;
+  assert.equal(rows.filter((x) => /ADetailer/.test(x.part)).length, 1, 'one row, not one a key');
+  const row = rows.find((x) => x.part === 'ADetailer');
+  assert.equal(row.value, 'face:20, hand:20');
+  assert.equal(row.becomes, 'Detailer on: face:20, hand:20');
+  const d = Info.picked(rows).detailer;
+  assert.deepEqual(d.passes, [
+    { on: true, model: 'sam3.1_multiplex_fp16.safetensors', words: 'face:20', prompt: 'freckles, smiling', confidence: '0.3', grow: '4', blur: '4', denoise: '0.4', padding: '32' },
+    { on: true, model: 'sam3.1_multiplex_fp16.safetensors', words: 'hand:20', confidence: '0.5', grow: '-8', blur: '6', denoise: '0.5', padding: '48', top: '2', steps: '12', sampler: 'euler_ancestral', checkpoint: 'JANK2_v1.0_INT8_CONVROT.safetensors' },
+  ]);
+  assert.equal(d.on, true);
+  // Forge's ADetailer with its YOLO models: SAM 3 finds the same with the model's word.
+  const forge = 'a fox\nSteps: 20, Seed: 1, Size: 1024x1024, ADetailer model: face_yolov8n.pt, ADetailer confidence: 0.3, ADetailer dilate erode: 4, ADetailer mask blur: 4, ADetailer denoising strength: 0.4, ADetailer inpaint only masked: True, ADetailer inpaint padding: 32, ADetailer model 2nd: hand_yolov8n.pt, ADetailer denoising strength 2nd: 0.5, ADetailer version: 25.3.0, Version: f2';
+  const fr = Info.plan({ parameters: forge }, { current: 'Krea', workflows: WORKFLOWS, lists }).rows;
+  const f = fr.find((x) => x.part === 'ADetailer');
+  assert.equal(f.becomes, 'Detailer on: face (face_yolov8n.pt found by sam3.1_multiplex_fp16), hand (hand_yolov8n.pt found by sam3.1_multiplex_fp16)');
+  assert.deepEqual(Info.picked(fr).detailer.passes.map((p) => [p.model, p.words, p.denoise]), [['sam3.1_multiplex_fp16.safetensors', 'face', '0.4'], ['sam3.1_multiplex_fp16.safetensors', 'hand', '0.5']]);
+  assert.ok(!fr.some((x) => x.becomes === 'Not in Bloom' && /ADetailer/.test(x.part)));
+  // Without the keys it is turned off; Prompt only leaves it.
+  const plain = Info.plan({ parameters: FORGE }, { current: 'Krea', workflows: WORKFLOWS, lists });
+  assert.deepEqual(plain.rows.find((x) => x.part === 'ADetailer').set, { detailer: { on: false } });
+  assert.equal(Info.picked(plain.rows, true).detailer, null);
+});
+
 test('a picture without Hires fix turns it off; a model not on this computer, or a workflow it cannot go in, is said', () => {
   const plain = Info.plan({ parameters: FORGE }, { current: 'Krea', workflows: WORKFLOWS, lists: HR_LISTS, hiresFits: FITS });
   assert.deepEqual(plain.rows.find((x) => x.part === 'Hires fix').set, { hr_on: false });

@@ -39,6 +39,52 @@ const weight = (w) => String(Math.round(Number(w) * 10000) / 10000);
 // A value in the settings line as Forge writes it (infotext_utils.quote): in JSON quotes when it has a comma, a colon or a new line.
 const quote = (s) => (/[,:\n]/.test(String(s)) ? JSON.stringify(String(s)) : String(s));
 
+// The Detailer's passes as a job record keeps them: only these fields, as text and numbers (a page sends them; main/runner.js keep).
+const PASS_TEXT = ['model', 'words', 'prompt', 'negative', 'sampler', 'checkpoint'];
+const PASS_NUMBER = ['confidence', 'top', 'grow', 'blur', 'denoise', 'padding', 'steps', 'cfg'];
+function detailPasses(passes) {
+  return passes.slice(0, 20).filter((p) => p && typeof p === 'object').map((p) => {
+    const out = {};
+    for (const k of PASS_TEXT) if (typeof p[k] === 'string' && p[k] !== '') out[k] = p[k].slice(0, 5000);
+    for (const k of PASS_NUMBER) if (typeof p[k] === 'number' && Number.isFinite(p[k])) out[k] = p[k];
+    return out;
+  });
+}
+
+// A pass's name in ADetailer's infotext: nothing for the first, then " 2nd", " 3rd", " 4th" (ADetailer-Neo lib_adetailer/ui.py suffix).
+function ordinal(n) {
+  const d = { 1: 'st', 2: 'nd', 3: 'rd' };
+  return n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : d[n % 10] || 'th');
+}
+// The Detailer's passes in ADetailer's own keys (ADetailer-Neo lib_adetailer/args.py), so that Forge's PNG Info and Bloom's read them.
+// What is the main picture's own (the steps, CFG and sampler when a pass has none) is left out, as ADetailer leaves it out.
+function detailSettings(passes) {
+  const rows = [];
+  passes.forEach((p, i) => {
+    const s = i ? ' ' + ordinal(i + 1) : '';
+    const add = (k, v) => rows.push(['ADetailer ' + k + s, v]);
+    add('model', p.model && stem(p.model));
+    add('model classes', p.words);
+    add('prompt', p.prompt);
+    add('negative prompt', p.negative);
+    add('confidence', p.confidence);
+    if (p.top > 0) {
+      add('method to decide top k masks', 'Area');
+      add('mask only top k', p.top);
+    }
+    add('dilate erode', p.grow);
+    add('mask blur', p.blur);
+    add('denoising strength', p.denoise);
+    add('inpaint only masked', 'True');
+    add('inpaint padding', p.padding);
+    if (p.steps !== undefined) { add('use separate steps', 'True'); add('steps', p.steps); }
+    if (p.cfg !== undefined) { add('use separate CFG scale', 'True'); add('CFG scale', p.cfg); }
+    if (p.checkpoint) { add('use separate checkpoint', 'True'); add('checkpoint', stem(p.checkpoint)); }
+    if (p.sampler) { add('use separate sampler', 'True'); add('sampler', SAMPLERS[p.sampler] || p.sampler); }
+  });
+  return rows;
+}
+
 function infotext(job, seed, version) {
   const v = job.values || {}, t = job.template || {}, rows = (job.loras || []).filter((r) => Number(r.weight) !== 0);
   const prompt = [v.prompt || ''].concat(rows.map((r) => '<lora:' + stem(r.name) + ':' + weight(r.weight) + '>')).filter(Boolean).join(' ');
@@ -57,6 +103,7 @@ function infotext(job, seed, version) {
     ['Hires upscaler', v.hr_upscaler !== undefined ? LATENT_UPSCALERS[v.hr_upscaler] || stem(v.hr_upscaler) : null],
     ['Hires sampler', v.hr_sampler !== v.sampler ? v.hr_sampler && (SAMPLERS[v.hr_sampler] || v.hr_sampler) : null],
     ['Hires schedule type', v.hr_scheduler !== v.scheduler ? v.hr_scheduler && (SCHEDULERS[v.hr_scheduler] || v.hr_scheduler) : null],
+    ...(Array.isArray(job.detail) ? detailSettings(job.detail) : []),
     ['VAE', v.vae && stem(v.vae)], ['Workflow', job.workflow],
     // What the prompt was made from, when it is not the prompt itself (styles, tags, wildcards), as Dynamic Prompts writes it.
     ['Template', t.prompt !== undefined && t.prompt !== v.prompt ? t.prompt : null],
@@ -85,4 +132,4 @@ function save(root, png, job, seed, version, when = new Date()) {
   throw new Error('No free name in ' + dir);
 }
 
-module.exports = { FOLDER, dayFolder, nextNumber, fileName, infotext, save };
+module.exports = { FOLDER, dayFolder, nextNumber, fileName, infotext, detailPasses, save };

@@ -15,10 +15,11 @@
   const BRUSH_STEP = 1.2;                  // [ and ], and Alt+wheel: about a fifth
   const STAMP_SPACING = 0.1;               // of the brush size
   // Also the names of the tools' actions in the shortcut table (src/keys.js).
-  const TOOLS = ['brush', 'bucket', 'eraser', 'pipette', 'move', 'select', 'lasso', 'wand', 'crop'];
+  const TOOLS = ['brush', 'bucket', 'eraser', 'pipette', 'move', 'select', 'lasso', 'wand', 'spot', 'crop'];
   // The tool groups of the toolbar (John, 2026-11-22: tools that go together
   // in one drop-down): the group's button holds the tool last picked of it.
-  const TOOL_GROUPS = { paint: ['brush', 'bucket'], select: ['select', 'lasso', 'wand'] };
+  // Spots (src/spots.js) is a selection that SAM 3 makes, with a line each.
+  const TOOL_GROUPS = { paint: ['brush', 'bucket'], select: ['select', 'lasso', 'wand', 'spot'] };
   const groupLast = { paint: 'brush', select: 'select' };
   const TOOL_MORE = ['more-paint', 'more-select']; // the groups' drop-downs
   // A group button's hover text names the tool it shows and that tool's key (L3).
@@ -29,7 +30,7 @@
   };
   const arrowOf = (moreId) => $(moreId.replace('more-', 'arrow-')); // a drop-down's summary
   // A group button shows the icon of the tool it stands for (shared/icons.css).
-  const TOOL_ICONS = { brush: 'ic-paint-brush', bucket: 'ic-paint-bucket', select: 'ic-selection', lasso: 'ic-lasso', wand: 'ic-magic-wand' };
+  const TOOL_ICONS = { brush: 'ic-paint-brush', bucket: 'ic-paint-bucket', select: 'ic-selection', lasso: 'ic-lasso', wand: 'ic-magic-wand', spot: 'ic-cursor-click' };
   const groupOf = (tool) => Object.keys(TOOL_GROUPS).find((g) => TOOL_GROUPS[g].includes(tool)) || null;
 
   // The document is state.doc (see layers.js). Each layer's pixels are a canvas
@@ -136,6 +137,8 @@
   let refineShown = null;
   let shownDirty = true;
   const refineListeners = []; // src/refine.js's, told after anything changes in Edit (renderControls)
+  const overlays = [];        // drawn over the picture by renderView (ImageEditor.spots.draw)
+  let spotClick = null;       // what a click with the Spots tool does (ImageEditor.spots.onClick)
   const dropListeners = [];   // src/refine.js's, told when the result shown is taken off
   // Which picture is open: one more for each picture opened (and for an undo back to another), so that a result made from one is
   // never shown on, or applied to, the next of the same size (UX review 2026-12-09-2, M1).
@@ -454,6 +457,8 @@
     }
 
     if (state.sel) drawSelection(g);
+    // What others draw over the picture (src/spots.js: the spots), in CSS pixels as the rest.
+    for (const fn of overlays) fn(g, state.view);
 
     if (brushCursor() === 'paint') drawBrushCursor(dpr, Math.max(1, (brushSize() * zoom) / 2));
   }
@@ -618,7 +623,7 @@
     // Background and Filters follow the same rule as Light and colour.
     for (const key of MATTE_SLIDERS) $('mat-' + key).disabled = !adjustable;
     for (const id of ['mat-mode', 'mat-clean', 'btn-mat-edge', 'btn-mat-brush']) $(id).disabled = !adjustable;
-    for (const id of ['btn-mat-apply', 'btn-mat-reset', 'btn-mat-compare']) $(id).disabled = state.busy || !shownIs('matte');
+    for (const id of ['btn-mat-apply', 'btn-mat-reset', 'btn-mat-compare']) $(id).disabled = state.busy || !backgroundShown();
     $('btn-mat-all').disabled = none || count < 2;
     $('btn-save-layers').disabled = none;
     for (const key of FILTER_SLIDERS) $('fx-' + key).disabled = !adjustable;
@@ -2378,6 +2383,11 @@
   let matteAuto = true;      // no colour has been chosen for this image yet: the first change takes it from the layer's border
   let matteCount = null;     // how see-through the result is: { clear, soft, solid }
   let fxSettings = Filters.defaults();
+  // Background with a model (src/bg-model.js): the mask the model found, as a picture's RGBA at the layer's size (white: the figure),
+  // while it is shown. Each mask has a number, so that a new one is worked out again (settingsKey) and Redo brings back the one dropped.
+  let cut = null;            // { n, mask, model } shown, or null
+  let cutKept = null;        // the last one, for Redo after Reset
+  let cuts = 0;
 
   const SHOWN = {
     colour: {
@@ -2426,6 +2436,21 @@
       dropped: 'The background is back',
       back: 'Removed the background again. Enter or Apply keeps it, Escape or Reset drops it',
     },
+    // Quick (one pass), so worked out here; the model's run in ComfyUI came before it.
+    cutout: {
+      label: 'Remove background with a model',
+      what: 'background removal',
+      paint: (source, out) => Matte.cutByGrey(source.data, cut && cut.mask, out.data),
+      changes: () => !!cut,
+      reset() { cut = null; },
+      take: () => ({ n: cut ? cut.n : 0 }),
+      give: (settings) => { cut = cutKept && cutKept.n === settings.n ? cutKept : null; },
+      shown: (where) => 'The background ' + (cut ? cut.model + ' found ' : '') + 'is removed on ' + where + '. Enter or Apply keeps it, Escape or Reset drops it',
+      nothing: 'The background is as it was',
+      applied: 'Removed the background with a model on ',
+      dropped: 'The background is back',
+      back: 'Removed the background again. Enter or Apply keeps it, Escape or Reset drops it',
+    },
     filter: {
       label: 'Filters',
       what: 'filters',
@@ -2444,6 +2469,8 @@
   };
 
   const shownIs = (kind) => !!adjust && adjust.kind === kind;
+  // The Background group's Apply, Reset and Compare serve both its kinds: a colour taken away, and a model's mask.
+  function backgroundShown() { return shownIs('matte') || shownIs('cutout'); }
 
   function renderShown() {
     renderAdjust();
@@ -2481,6 +2508,33 @@
     return verb + ': ' + (state.sel ? 'what is selected on ' : '') + layer.name;
   }
 
+  // scopeLine in a few words, for the end of a group's heading.
+  function scopeWords(kind) {
+    const layer = state.doc ? Layers.activeLayer(state.doc) : null;
+    if (!layer) return '';
+    if (!layer.visible) return 'Hidden layer';
+    if (shownIs(kind) && adjust.compare) return 'As it was';
+    return state.sel ? 'Selection' : layer.name;
+  }
+
+  // Background's two tabs (John, 2026-12-11: "Två flikar"): one colour, or a model. The tab shown is kept.
+  const BG_TAB_KEY = 'bloom-background-tab';
+  let backgroundTab = 'colour';
+  function showBackgroundTab(tab, starting) {
+    backgroundTab = tab === 'model' ? 'model' : 'colour';
+    for (const [t, panel] of [['colour', 'mat-colour'], ['model', 'mat-by-model']]) {
+      $('mat-tab-' + t).setAttribute('aria-selected', String(t === backgroundTab));
+      $(panel).hidden = t !== backgroundTab;
+    }
+    try { window.localStorage.setItem(BG_TAB_KEY, backgroundTab); } catch (err) { /* full or off: shown this time */ }
+    if (!starting) renderMatte(); // the line over the tabs says what the tab shown does
+  }
+  $('mat-tab-colour').addEventListener('click', () => showBackgroundTab('colour'));
+  $('mat-tab-model').addEventListener('click', () => showBackgroundTab('model'));
+  let storedTab = null;
+  try { storedTab = window.localStorage.getItem(BG_TAB_KEY); } catch (err) { /* off: the Colour tab */ }
+  showBackgroundTab(storedTab, true);
+
   function renderMatte() {
     for (const key of MATTE_SLIDERS) {
       $('mat-' + key).value = matteSettings[key];
@@ -2488,8 +2542,17 @@
     }
     $('mat-mode').value = matteSettings.mode;
     $('mat-clean').checked = matteSettings.clean;
-    setText('mat-scope', scopeLine('matte', 'Removes from'));
-    const known = !matteAuto;
+    // At the end of the group's heading, as Refine's: a word or the layer's name, and all of it in the hover text (the group and
+    // Refine at its tallest fit without scrolling; 2026-12-11).
+    // The kind shown, if it is Background's: Compare in Light and colour or Filters is not "As it was" here (code review 2026-12-11).
+    const kind = backgroundShown() ? adjust.kind : 'matte';
+    const scope = scopeLine(kind, 'Removes from');
+    setText('mat-scope', scopeWords(kind));
+    $('mat-scope').title = scope;
+    const model = shownIs('cutout') && cut;
+    // On the Model tab with nothing shown, the line says what the model does, not which colour would go.
+    const waiting = backgroundTab === 'model' && !backgroundShown();
+    const known = !matteAuto && !model && !waiting;
     // The swatch: the colour over its checkerboard, or the bare checkerboard while there is none.
     $('mat-key').style.backgroundColor = known ? hexOfKey(matteSettings.key) : '';
     $('mat-key').style.backgroundImage = known ? 'none' : '';
@@ -2497,7 +2560,9 @@
     setText('mat-all-hint', state.doc && state.doc.layers.length > 1
       ? 'Cuts every other layer to the shape of ' + giver + '. Remove its background first.'
       : 'For pictures of one figure, one on each layer.');
-    let info = 'The colour to remove is taken from the border of the layer.';
+    let info = model ? 'Removes what ' + model.model + ' found to be background' + (state.sel ? ' inside the selection.' : '.')
+      : waiting ? 'A model finds the figure, and the rest is removed.'
+        : 'The colour to remove is taken from the border of the layer.';
     if (known) {
       info = 'Removes ' + hexOfKey(matteSettings.key) + (state.sel ? ' inside the selection.' : '.');
       if (shownIs('matte') && matteCount && !state.sel) {
@@ -2506,7 +2571,7 @@
       }
     }
     setText('mat-info', info);
-    $('btn-mat-compare').setAttribute('aria-pressed', String(shownIs('matte') && adjust.compare));
+    $('btn-mat-compare').setAttribute('aria-pressed', String(backgroundShown() && adjust.compare));
   }
 
   // A control of the group changed: the background is (still) being removed.
@@ -2549,12 +2614,42 @@
     matteChanged({ key: { r: parseInt(state.color.slice(1, 3), 16), g: parseInt(state.color.slice(3, 5), 16), b: parseInt(state.color.slice(5, 7), 16) } });
   });
   $('btn-mat-apply').addEventListener('click', () => {
-    if (ready() && shownIs('matte')) keepFocus($('btn-mat-apply'), $('mat-tolerance'), applyShown);
+    if (ready() && backgroundShown()) keepFocus($('btn-mat-apply'), $('mat-tolerance'), applyShown);
   });
   $('btn-mat-reset').addEventListener('click', () => {
-    if (ready() && shownIs('matte')) keepFocus($('btn-mat-reset'), $('mat-tolerance'), () => dropAdjust('matte'));
+    if (ready() && backgroundShown()) keepFocus($('btn-mat-reset'), $('mat-tolerance'), () => dropAdjust(adjust.kind));
   });
-  $('btn-mat-compare').addEventListener('click', () => toggleCompare('matte'));
+  $('btn-mat-compare').addEventListener('click', () => toggleCompare(adjust ? adjust.kind : 'matte'));
+
+  // Background with a model (src/bg-model.js): the active layer is sent to ComfyUI as it is at the last step, and the mask that comes
+  // back is shown on it, as the colour's removal is. Nothing is shown when the image or the active layer changed in between.
+  const cutout = {
+    // The active layer for the model: { id, png (a PNG data URL), since }, or null (the status line says why). Changes only shown of
+    // another kind are applied first, as for any change; a mask already shown stays, and the new one takes its place.
+    layer() {
+      if (!beginShown('cutout')) {
+        setStatus(state.doc ? 'The active layer is hidden. Show it first' : 'Open an image first', true);
+        return null;
+      }
+      const id = state.doc.active;
+      return { id, png: state.snaps.get(id).canvas.toDataURL('image/png'), since: pictureChanges };
+    },
+    // The mask (a loaded picture, any size) for the layer `from` (layer()'s answer), found by `model`: shown, and true. False when the
+    // image changed after `from`, or another layer is active (the status line says so).
+    show(picture, from, model) {
+      if (!canAdjust() || pictureChanges !== from.since || state.doc.active !== from.id) {
+        setStatus('The image changed while the model looked at it: nothing was done. Press With a model again', true);
+        return false;
+      }
+      const c = makeCanvas(state.doc.width, state.doc.height), ctx = c && c.getContext('2d');
+      if (!ctx) return false;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(picture, 0, 0, c.width, c.height);
+      cut = cutKept = { n: ++cuts, mask: ctx.getImageData(0, 0, c.width, c.height).data, model };
+      adjustChanged('cutout');
+      return true;
+    },
+  };
 
   // Every other layer gets the active layer's transparency on top of its own,
   // so that pictures of one figure get one and the same outline.
@@ -3130,6 +3225,10 @@
       settlePending(true);
       bucketAt(p);
       next = { kind: 'pick' };
+    } else if (state.tool === 'spot') {
+      settlePending(true);
+      if (spotClick) spotClick(p, { shift: ev.shiftKey, alt: ev.altKey }, s);
+      next = { kind: 'spot' };
     } else if (state.tool === 'select' || state.tool === 'lasso') {
       settlePending(true);
       next = state.tool === 'select' ? { kind: 'select', start: p } : { kind: 'lasso', points: [p] };
@@ -3726,6 +3825,20 @@
     say: (text, isError) => setStatus(text, isError),
   };
 
+  // ----- what Spots (src/spots.js) asks of Edit -----
+
+  const spots = {
+    // fn(p, { shift, alt }, screen): a click with the Spots tool at p (the picture's pixels; screen: in the view, CSS pixels).
+    onClick(fn) { spotClick = fn; },
+    // fn(ctx, view): drawn over the picture, after the selection; ctx is in CSS pixels, view is { zoom, x, y }.
+    draw(fn) { overlays.push(fn); },
+    redraw: () => requestRender(),
+    // Spots and the selection are not used together (docs/bloom-spots.md): a spot takes the selection away.
+    deselect() { if (state.sel) setSelection(null); },
+    // Where the view sits in its wrap, for what is put over it at a click.
+    offset: () => ({ x: view.offsetLeft, y: view.offsetTop }),
+  };
+
   // Image > Upscale (src/upscale.js, Forge's Extras): each layer through an upscale model in ComfyUI, then the image at the new size
   // as one undo step, as Scale makes it.
   const upscale = {
@@ -3803,7 +3916,9 @@
   window.ImageEditor = {
     state,
     refine,
+    spots,
     upscale,
+    cutout,
     buildLayerImages,
     buildMask,
     buildBatch,

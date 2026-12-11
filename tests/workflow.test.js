@@ -45,6 +45,22 @@ test('a value out of bounds, or a name ComfyUI does not have, is refused', () =>
   assert.equal(Workflow.build(w, { values: { negative: 'blurry' } })['13'].class_type, 'ConditioningZeroOut');
 });
 
+test('a spot\'s clicks go to SAM 3 as JSON of whole numbers only; one on the thing is needed, none off it is fine', () => {
+  assert.equal(Workflow.valueFor('spot_plus', [{ x: 12, y: 340 }, { x: 0, y: 8192 }]), '[{"x":12,"y":340},{"x":0,"y":8192}]');
+  assert.equal(Workflow.valueFor('spot_minus', []), '[]');
+  // What a page adds besides x and y is not sent.
+  assert.equal(Workflow.valueFor('spot_minus', [{ x: 1, y: 2, label: '"]}' }]), '[{"x":1,"y":2}]');
+  assert.throws(() => Workflow.valueFor('spot_plus', []), /A spot takes from 1 to 32 clicks/);
+  assert.throws(() => Workflow.valueFor('spot_plus', '[{"x":1,"y":2}]'), /A spot takes/);
+  assert.throws(() => Workflow.valueFor('spot_plus', Array.from({ length: 33 }, () => ({ x: 1, y: 1 }))), /from 1 to 32/);
+  assert.throws(() => Workflow.valueFor('spot_plus', [{ x: 1.5, y: 2 }]), /A click's x/);
+  assert.throws(() => Workflow.valueFor('spot_plus', [{ x: 1, y: -1 }]), /A click's y/);
+  assert.throws(() => Workflow.valueFor('spot_plus', [{ x: 1, y: 8193 }]), /A click's y/);
+  assert.throws(() => Workflow.valueFor('spot_plus', [null]), /A click's x/);
+  assert.throws(() => Workflow.valueFor('spot_plus', [{ x: '4', y: 2 }]), /A click's x/);
+  assert.throws(() => Workflow.valueFor('spot_plus', [{ x: 4, y: true }]), /A click's y/);
+});
+
 test('the LoRA rows become a chain after the model, in order, and everything that took the model takes the last one', () => {
   const w = krea();
   const g = Workflow.build(w, { loras: [{ name: 'Detailer-KREA2.safetensors', weight: 0.6 }, { name: 'off.safetensors', weight: 0 }, { name: 'WarmLightSlider-KREA2_v1.safetensors', weight: -0.4 }] }, { loras: ['Detailer-KREA2.safetensors', 'WarmLightSlider-KREA2_v1.safetensors'] });

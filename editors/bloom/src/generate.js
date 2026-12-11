@@ -206,7 +206,9 @@
     fillSelect($('gen-sampler'), null, values.sampler);
     fillSelect($('gen-scheduler'), null, values.scheduler);
     // Hires fix, where Bloom can put a second pass after the workflow's sampler (main/derive.js hires).
-    $('gen-hires').hidden = !Form.hiresFits(current);
+    // Without it, its tab is gone and the Detailer's shows.
+    $('gen-tab-hires-box').hidden = !Form.hiresFits(current);
+    showTab(stored.tab);
     $('gen-hr-on').checked = !!values.hr_on;
     set('gen-hr-scale', values.hr_scale); set('gen-hr-denoise', values.hr_denoise); set('gen-hr-steps', values.hr_steps);
     set('gen-hr-width', values.hr_width); set('gen-hr-height', values.hr_height); set('gen-hr-cfg', values.hr_cfg);
@@ -459,6 +461,8 @@
       if (taken.missing.length) note = ' Not on this computer, left in the prompt: ' + taken.missing.join(', ') + '.';
     }
     stored.byWorkflow[target] = { values, loras, styles: got.styles || base.styles };
+    // The Detailer's passes (ADetailer's keys): its settings are the same for every workflow (src/detailer.js).
+    if (got.detailer && window.BloomDetailer) window.BloomDetailer.take(got.detailer);
     pngBox.close();
     choose(target);
     say('Took the settings of ' + png.name + '.' + note, !!note);
@@ -1157,7 +1161,28 @@
   }
   for (const id of ['gen-hr-prompt', 'gen-hr-negative']) $(id).addEventListener('input', renderHires);
   for (const id of ['gen-hr-scale', 'gen-hr-width', 'gen-hr-height']) { $(id).addEventListener('input', renderHires); $(id).addEventListener('step', renderHires); }
-  $('gen-hires').addEventListener('change', () => { renderHires(); if (lists) { renderMissing(); renderGo(); } });
+  $('gen-second').addEventListener('change', () => { renderHires(); if (lists) { renderMissing(); renderGo(); } });
+
+  // Hires fix and the Detailer share a group, a tab each (John, 2026-12-11: "Delad grupp": the two did not fit one under the other),
+  // and each tab has its own tick (John: "Ja, i flikarna"), so that both show whether they are on. Ticking one shows its tab. The tab
+  // is kept for the next time; Hires fix's is gone for a workflow it cannot go in.
+  function showTab(tab) {
+    const noHires = $('gen-tab-hires-box').hidden;
+    if (tab !== 'detail' && noHires) tab = 'detail';
+    if (tab !== 'detail') tab = 'hires';
+    for (const [t, panel] of [['hires', 'gen-hires'], ['detail', 'gen-detail']]) {
+      $('gen-tab-' + t).setAttribute('aria-selected', String(t === tab));
+      $(panel).hidden = t !== tab;
+    }
+    if (stored.tab !== tab && !noHires) {
+      stored.tab = tab;
+      keep();
+    }
+  }
+  $('gen-tab-hires').addEventListener('click', () => showTab('hires'));
+  $('gen-tab-detail').addEventListener('click', () => showTab('detail'));
+  $('gen-hr-on').addEventListener('change', () => showTab('hires'));
+  $('gen-ad-on').addEventListener('change', () => showTab('detail'));
   const setSize = (width, height) => { $('gen-w').value = String(width); $('gen-h').value = String(height); renderSize(); remember(); };
   // The last number each size box held when no one was typing in it: when it got the focus, and when it was left or stepped (L17).
   // Not at each key, since "1344" to "13" by Backspace passes "134".
@@ -1282,6 +1307,7 @@
       box = $({ width: 'gen-w', height: 'gen-h' }[field] || 'gen-' + field.replace(/_/g, '-')); // hr_scale: gen-hr-scale
     }
     if (!box) return;
+    if ($('gen-hires').contains(box)) showTab('hires');
     for (let fold = box.closest('details'); fold; fold = fold.parentElement.closest('details')) fold.open = true; // Hires fix's More
     invalid = box;
     box.setAttribute('aria-invalid', 'true');
@@ -1315,7 +1341,21 @@
       return renderGo();
     }
     waiting = false;
-    const mine = (job = { id: null, runs: request.count, started: Date.now(), seen: null });
+    // The Detailer (src/detailer.js): its passes as they are now, and the parts made with Create's settings as Refine's (no Hires fix).
+    // Each picture is held until it has been through them (main/runner.js keep).
+    const Detailer = window.BloomDetailer;
+    if (Detailer) Detailer.unmark();
+    const detail = Detailer ? Detailer.prepare() : null;
+    if (detail && detail.error) {
+      renderGo();
+      Detailer.mark(detail.field, detail.pass);
+      return say(detail.error, true);
+    }
+    if (detail) request.hold = true;
+    const mine = (job = {
+      id: null, runs: request.count, started: Date.now(), seen: null,
+      detail: detail && detail.passes, base: detail && Form.request(readForm(), current, { hires: false }).request, held: [], detailing: false, ended: null,
+    });
     $('gen-progress').textContent = 'Starting';
     renderGo();
     try {
@@ -1334,12 +1374,54 @@
     if (!job || job.cancelling) return;
     job.cancelling = true;
     renderGo();
-    if (job.id !== null) await comfy.cancel(job.id);
+    if (window.BloomDetailer) window.BloomDetailer.cancel();
+    if (job.id !== null && !job.ended) await comfy.cancel(job.id);
+  }
+
+  // The pictures held for the Detailer, one at a time, each shown and in the row once it is saved. After Cancel the rest are saved as
+  // they came.
+  async function pump(mine) {
+    if (mine.detailing) return;
+    mine.detailing = true;
+    const D = window.BloomDetailer;
+    const hooks = {
+      say: (text) => { if (!mine.cancelling) $('gen-progress').textContent = text; },
+      show: showPicture,
+      progress: (e) => {
+        if (e.max > 0) $('gen-progress-bar').style.setProperty('--done', (e.value / e.max) * 100 + '%');
+        mine.seen = Form.heardStep(mine.seen, e, Date.now());
+      },
+    };
+    while (mine.held.length) {
+      const r = mine.held.shift();
+      let out;
+      try {
+        out = mine.cancelling ? await D.keepAsMade(r) : await D.run(r, mine.detail, mine.base, hooks);
+      } catch (err) {
+        // The Detailer broke off outside its passes, or the save failed: try to save the picture as it came, else show it unsaved
+        // (it stays held, and the line says why; code review 2026-12-11).
+        say(String(err && err.message), true);
+        out = await D.keepAsMade(r).catch(() => null);
+        if (!out) { showPicture(r.picture); continue; }
+      }
+      if (out.error) say('Detailer: ' + out.error + '. The picture is saved as far as the Detailer came', true);
+      addResult({ file: out.file, seed: r.seed, prompt: r.prompt, picture: out.picture, width: r.width, height: r.height });
+    }
+    mine.detailing = false;
+    if (mine.ended && job === mine) finish(mine.ended);
+  }
+
+  // Create's job is over: its run, and the Detailer's work on what it made.
+  function finish(type) {
+    job = null;
+    if (type === 'cancelled' && shown) showPicture(shown.picture);
+    renderGo();
   }
 
   comfy.onJob((e) => {
     // Edit's Refine and Inpaint (src/refine.js) hear their own jobs.
-    if (e.kind === 'refine' || e.kind === 'inpaint' || e.kind === 'layer') return; // Edit's (src/refine.js, src/upscale.js)
+    if (e.kind === 'refine' || e.kind === 'inpaint' || e.kind === 'layer' || e.kind === 'mask' || e.kind === 'detect' || e.kind === 'detailer' || e.kind === 'spot' || e.kind === 'spotpart') return; // Edit's, the Detailer's and Spots'
+
     if (!job || e.id <= lastDone || (job.id !== null && e.id !== job.id)) return;
     const text = Form.progress(e, job.runs);
     if (text && !job.cancelling) $('gen-progress').textContent = text;
@@ -1350,13 +1432,22 @@
     }
     if (e.type === 'preview') showPicture(e.picture);
     // The picture's own size, which the main process reads from it: a workflow without Width has none in the form.
-    if (e.type === 'result') addResult({ file: e.file, seed: e.seed, prompt: e.prompt, picture: e.picture, width: e.width, height: e.height });
+    // A picture held for the Detailer is shown and saved once the Detailer has made its parts again (pump).
+    if (e.type === 'result' && e.held !== undefined) {
+      job.held.push(e);
+      pump(job);
+    } else if (e.type === 'result') {
+      addResult({ file: e.file, seed: e.seed, prompt: e.prompt, picture: e.picture, width: e.width, height: e.height });
+    }
     if (e.type === 'done' || e.type === 'cancelled' || e.type === 'error') {
       lastDone = Math.max(lastDone, e.id);
-      job = null;
       if (e.type === 'error') say(e.message, true);
-      if (e.type === 'cancelled' && shown) showPicture(shown.picture);
-      renderGo();
+      if (job.held.length || job.detailing) {
+        job.ended = e.type;
+        renderGo();
+      } else {
+        finish(e.type);
+      }
     }
   });
 
@@ -1472,6 +1563,9 @@
     // stops on one ComfyUI has not got, and says which.
     blockedWith: (name) => Form.blocked({ workflow: workflows.some((w) => w.name === name), missing: 0, engine: engine && engine.state }),
     ready,
+    // What ComfyUI offers for Create's workflow (its last answer), or null before it is ready (the Detailer's lists).
+    lists: () => lists,
+    showTab,
     workflow: () => current,
     workflows: () => workflows,
     // What ComfyUI offers for every workflow, { <name>: lists or null }, after Create's own asking: with fresh, ComfyUI is asked once

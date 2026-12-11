@@ -816,6 +816,7 @@ test('Compare shows the layer as it was, and lets go when anything changes', asy
   assert.equal(h.$('btn-adjust-compare').getAttribute('aria-pressed'), 'true');
   assert.equal(h.status(), 'Showing the layer as it was. Press Compare again for the changes');
   assert.equal(h.$('adjust-scope').textContent, 'Showing as it was: pic');
+  assert.equal(h.$('mat-scope').textContent, 'pic', 'Background\'s heading: another group\'s Compare is not its own');
   h.click('btn-adjust-compare');
   assert.equal(h.$('btn-adjust-compare').getAttribute('aria-pressed'), 'false');
   h.click('btn-adjust-compare');
@@ -1566,10 +1567,31 @@ test('background and filters: off with no image, ready with one, nothing to appl
   await openFramed(h);
   assert.deepEqual(h.disabled('mat-tolerance', 'mat-mode', 'mat-clean', 'btn-mat-edge', 'btn-mat-brush', 'btn-save-layers', 'fx-blur'), new Array(7).fill(false));
   assert.deepEqual(h.disabled('btn-mat-all', ...MATTE_BUTTONS, ...FX_BUTTONS), new Array(7).fill(true));
-  assert.equal(h.$('mat-scope').textContent, 'Removes from: figure');
+  assert.equal(h.$('mat-scope').textContent, 'figure');
+  assert.equal(h.$('mat-scope').title, 'Removes from: figure');
   assert.equal(h.$('mat-info').textContent, 'The colour to remove is taken from the border of the layer.');
   assert.equal(h.$('mat-key').style.backgroundImage || '', '', 'no colour yet: the bare checkerboard');
   assert.equal(h.$('fx-scope').textContent, 'Applies to: figure');
+});
+
+// John, 2026-12-11: "Två flikar". The line over the tabs says what the tab shown does while nothing is shown, and what is shown
+// whichever tab is open.
+test('background\'s two tabs: one shown at a time, and the line over them follows the tab while nothing is shown', async () => {
+  const h = start();
+  await openFramed(h);
+  const shown = () => [h.$('mat-colour').hidden, h.$('mat-by-model').hidden, h.$('mat-tab-colour').getAttribute('aria-selected'), h.$('mat-tab-model').getAttribute('aria-selected')];
+  assert.deepEqual(shown(), [false, true, 'true', 'false']);
+  h.click('mat-tab-model');
+  assert.deepEqual(shown(), [true, false, 'false', 'true']);
+  assert.equal(h.$('mat-info').textContent, 'A model finds the figure, and the rest is removed.');
+  h.click('mat-tab-colour');
+  assert.equal(h.$('mat-info').textContent, 'The colour to remove is taken from the border of the layer.');
+  h.click('btn-mat-edge');
+  assert.equal(h.$('mat-info').textContent.startsWith('Removes #ffffff.'), true);
+  h.click('mat-tab-model');
+  assert.equal(h.$('mat-info').textContent.startsWith('Removes #ffffff.'), true, 'a removed colour is shown: the line says so on either tab');
+  h.click('btn-mat-reset');
+  assert.equal(h.$('mat-info').textContent, 'A model finds the figure, and the rest is removed.');
 });
 
 test('From the edge removes the background that reaches the edge, and keeps the same colour inside the figure', async () => {
@@ -1683,7 +1705,8 @@ test('Compare shows the layer with its background, in the group that is changing
   h.click('btn-mat-compare');
   assert.deepEqual(pixelOf(h.state.pix.get(1), 2, 2), WHITE);
   assert.equal(h.$('btn-mat-compare').getAttribute('aria-pressed'), 'true');
-  assert.equal(h.$('mat-scope').textContent, 'Showing as it was: figure');
+  assert.equal(h.$('mat-scope').textContent, 'As it was');
+  assert.equal(h.$('mat-scope').title, 'Showing as it was: figure');
   assert.equal(h.$('btn-adjust-compare').getAttribute('aria-pressed'), 'false');
   assert.equal(h.$('adjust-scope').textContent, 'Applies to: figure');
   assert.deepEqual(h.disabled('btn-adjust-apply', 'btn-adjust-reset', 'btn-adjust-compare', ...FX_BUTTONS), new Array(6).fill(true));
@@ -1721,7 +1744,8 @@ test('the background is removed inside the selection only', async () => {
   await openFramed(h);
   selectRect(h, 0, 0, 30, 40);
   h.click('btn-mat-edge');
-  assert.equal(h.$('mat-scope').textContent, 'Removes from: what is selected on figure');
+  assert.equal(h.$('mat-scope').textContent, 'Selection');
+  assert.equal(h.$('mat-scope').title, 'Removes from: what is selected on figure');
   assert.deepEqual(pixelOf(h.state.pix.get(1), 2, 2), CLEAR);
   assert.deepEqual(pixelOf(h.state.pix.get(1), 55, 2), WHITE, 'outside the selection the background stays');
 });

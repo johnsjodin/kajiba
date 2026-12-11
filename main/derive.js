@@ -255,4 +255,80 @@ function upscale(image) {
   return { name: 'Upscale', family: '', kind: 'layer', source: {}, graph, controls, loras: null, outputs: ['kajiba_out'] };
 }
 
-module.exports = { derive, hires, upscale, why, find, temp, SAMPLERS };
+// Edit's Background with a model (etapp 4a, Forge's background removal): the picture uploaded as `image` through a background removal
+// model (BiRefNet), and the mask it finds, white where the figure is, as a picture (MaskToImage). Its control is the model (bg_model).
+// Of kind 'mask', as Upscale's 'layer' a kind no workflow file has: the mask is Edit's, not saved, and its events are the
+// Background group's alone.
+function background(image) {
+  const graph = {
+    kajiba_image: { class_type: 'LoadImage', inputs: { image: temp(image) }, _meta: { title: 'The picture (Bloom)' } },
+    kajiba_bg_model: { class_type: 'LoadBackgroundRemovalModel', inputs: { bg_removal_name: '' } },
+    kajiba_bg: { class_type: 'RemoveBackground', inputs: { bg_removal_model: ['kajiba_bg_model', 0], image: ['kajiba_image', 0] } },
+    kajiba_mask: { class_type: 'MaskToImage', inputs: { mask: ['kajiba_bg', 0] } },
+    kajiba_out: { class_type: 'PreviewImage', inputs: { images: ['kajiba_mask', 0] } },
+  };
+  const controls = { bg_model: { node: 'kajiba_bg_model', input: 'bg_removal_name' } };
+  return { name: 'Background', family: '', kind: 'mask', source: {}, graph, controls, loras: null, outputs: ['kajiba_out'] };
+}
+
+// The Detailer's finder (etapp 4b, ADetailer's detection): the picture uploaded as `image` through SAM 3, which finds what its words
+// name ("face:4, hand:2": up to four faces and two hands; ComfyUI's SAM3_Detect takes one of each without the number), one mask for
+// each, best first within a word, as pictures (MaskToImage). Nothing found is an empty batch, which ComfyUI's PreviewImage fails on
+// (measured 2026-12-11: "index 0 is out of bounds"), so a black mask of the picture's size (width × height) always comes first, and
+// the page lets a mask with nothing in it go. Its controls: the SAM 3 checkpoint (detect_model), the words (detect_words) and how sure
+// it must be (detect_threshold, 0 to 1).
+function detect(image, width, height) {
+  const graph = {
+    kajiba_image: { class_type: 'LoadImage', inputs: { image: temp(image) }, _meta: { title: 'The picture (Bloom)' } },
+    kajiba_sam: { class_type: 'CheckpointLoaderSimple', inputs: { ckpt_name: '' } },
+    kajiba_words: { class_type: 'CLIPTextEncode', inputs: { clip: ['kajiba_sam', 1], text: '' } },
+    kajiba_detect: {
+      class_type: 'SAM3_Detect',
+      inputs: { model: ['kajiba_sam', 0], image: ['kajiba_image', 0], conditioning: ['kajiba_words', 0], threshold: 0.5, refine_iterations: 2, individual_masks: true },
+    },
+    kajiba_none: { class_type: 'SolidMask', inputs: { value: 0, width, height } },
+    kajiba_none_image: { class_type: 'MaskToImage', inputs: { mask: ['kajiba_none', 0] } },
+    kajiba_mask: { class_type: 'MaskToImage', inputs: { mask: ['kajiba_detect', 0] } },
+    kajiba_masks: { class_type: 'ImageBatch', inputs: { image1: ['kajiba_none_image', 0], image2: ['kajiba_mask', 0] } },
+    kajiba_out: { class_type: 'PreviewImage', inputs: { images: ['kajiba_masks', 0] } },
+  };
+  const controls = {
+    detect_model: { node: 'kajiba_sam', input: 'ckpt_name' },
+    detect_words: { node: 'kajiba_words', input: 'text' },
+    detect_threshold: { node: 'kajiba_detect', input: 'threshold' },
+  };
+  return { name: 'Detect', family: '', kind: 'detect', source: {}, graph, controls, loras: null, outputs: ['kajiba_out'] };
+}
+
+// A spot in Edit (etapp 4e, docs/bloom-spots.md): the thing clicked on in the picture uploaded as `image`, as one mask (a picture,
+// MaskToImage). SAM 3 takes the clicks without words: plus on the thing (spot_plus), minus on what is not it (spot_minus), JSON text
+// of [{ x, y }] in the picture's pixels; all the clicks are one thing (measured on John's ComfyUI 2026-12-11: one click on a cup gave
+// the cup, one on a face the whole head, and three minus on the hair the face; 0.7 s each). With clicks SAM 3 always gives a mask, so
+// no black one comes first as in detect.
+function spot(image) {
+  const graph = {
+    kajiba_image: { class_type: 'LoadImage', inputs: { image: temp(image) }, _meta: { title: 'The picture (Bloom)' } },
+    kajiba_sam: { class_type: 'CheckpointLoaderSimple', inputs: { ckpt_name: '' } },
+    kajiba_detect: {
+      class_type: 'SAM3_Detect',
+      inputs: { model: ['kajiba_sam', 0], image: ['kajiba_image', 0], positive_coords: '', negative_coords: '', threshold: 0.5, refine_iterations: 2, individual_masks: false },
+    },
+    kajiba_mask: { class_type: 'MaskToImage', inputs: { mask: ['kajiba_detect', 0] } },
+    kajiba_out: { class_type: 'PreviewImage', inputs: { images: ['kajiba_mask', 0] } },
+  };
+  const controls = {
+    detect_model: { node: 'kajiba_sam', input: 'ckpt_name' },
+    spot_plus: { node: 'kajiba_detect', input: 'positive_coords' },
+    spot_minus: { node: 'kajiba_detect', input: 'negative_coords' },
+  };
+  return { name: 'Spot', family: '', kind: 'spot', source: {}, graph, controls, loras: null, outputs: ['kajiba_out'] };
+}
+
+// A checkpoint that finds things rather than makes pictures (SAM 3): in the Detailer's list, never in a Model list.
+const isDetector = (name) => /(^|[\\/])sam\d[^\\/]*$/i.test(String(name));
+
+// The kinds of Bloom's own graphs (upscale, background, detect, a part the Detailer makes again, a spot's mask and a spot made
+// again): never in a workflow file (main/workflow.js KINDS), and their pictures are parts of a picture, not saved in output.
+const EDIT_KINDS = ['layer', 'mask', 'detect', 'detailer', 'spot', 'spotpart'];
+
+module.exports = { derive, hires, upscale, background, detect, spot, isDetector, why, find, temp, SAMPLERS, EDIT_KINDS };
