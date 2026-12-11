@@ -207,6 +207,9 @@ har bara det som är dess eget.
   test förväntar sig det som händer i människotakt, inte det som bara Playwright hinner före en bild (2026-12-08: fyra sådana).
   En jämn fördröjning döljer ett läge som GitHub hann rita mellan två steg (ångra ritat, gör om inte): stoppa då in en väntan på
   bilden efter det första steget och kör med fördröjningen. Läs sidan genom en hjälp som väntar, aldrig med en bar `getAttribute`.
+  **Det som går i verklig tid** (ett spelhuvud, en inspelning, en timer) ger provet marginal i sekunder mellan två steg: GitHubs maskin
+  kan stå still mer än en sekund mellan två Playwright-anrop (2026-12-11: Waves Replace-prov hade 1,1 s från Ctrl+R till noten det
+  kontrollerade, och spelade över den). Räkna ut marginalen i provets kommentar.
   **Varje handling ett test gör väntar en uppgift** (John, 2026-12-11, efter en röd körning där Escape stängt en ruta vars
   `close` kom en uppgift senare): sidans, tangentbordets och musens handlingar och en locators (`ACTIONS` i `tests/helpers/app.js`),
   så att det sidan sköt upp i en timer eller händelse har hänt när testet läser. Det som ritas med nästa bild (`onShow`, Compose,
