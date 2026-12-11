@@ -1,7 +1,9 @@
-# Every test of Kajiba, also the end-to-end ones that start the real app, on Windows as John's computer is, so that the heavy run is
+# Kajiba's tests, also the end-to-end ones that start the real app, on Windows as John's computer is, so that the heavy run is
 # never on his (2026-12-07: a full run there stopped the computer). For a pull request to main, and by hand:
 #   gh workflow run tests.yml --ref <branch>
-# A private repository has $12 of runner time a month on GitHub Free; when it is used up, runs stop (nothing is charged).
+# The account has 2,000 minutes a month, and a Windows minute counts twice: a run of all the tests takes about 24 minutes, so a
+# pull request runs only what it touches and stops at the first red file (tools/ci-tests.js; John, 2026-12-11: "Tror vi kör för
+# mycket CI-tester"). Run by hand, it runs everything.
 name: Tests
 
 on:
@@ -27,7 +29,21 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
+      # Two commits: a pull request is checked out as its merge with main, and HEAD^1 is main, so the diff is the pull request.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Changed files
+        if: github.event_name == 'pull_request'
+        shell: pwsh
+        run: |
+          $changed = git diff --name-only HEAD^1 HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'git diff failed' }
+          $changed
+          "CHANGED<<END_OF_CHANGED" >> $env:GITHUB_ENV
+          $changed >> $env:GITHUB_ENV
+          "END_OF_CHANGED" >> $env:GITHUB_ENV
 
       - uses: actions/setup-node@v4
         with:
@@ -51,13 +67,14 @@ jobs:
       - name: Where the tests run
         run: node tools/ci-env.js
 
-      # One file at a time, as npm test does; the whole output in the log, and as TAP in a file for the check below.
+      # One file at a time, as npm test does, the files CHANGED calls for (tools/ci-tests.js), stopped at the first red one; the
+      # whole output in the log, and as TAP in a file for the check below.
       - name: Tests
         shell: pwsh
         run: |
           # @(...): one file alone is otherwise a string, and a string is splatted one character at a time (2026-12-08).
           $files = @(if ($env:TESTS) { $env:TESTS -split '\s+' })
-          node --test --test-concurrency=1 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=tap --test-reporter-destination=tests.tap @files
+          node tools/ci-tests.js tests.tap @files
 
       # A test that was skipped was never tried: only the packed Kajiba.exe may be (it is made by npm run package, not here).
       # Case matters: the summary line "# skipped 1" is not a skip.
