@@ -47,9 +47,27 @@
   // Local means a server on this computer (LM Studio), by the address's host, never a part of it: notlocalhost.example is not local.
   const isLocal = (endpoint) => LOCAL_HOSTS.includes(hostOf(endpoint));
   const serviceName = (endpoint) => (isLocal(endpoint) ? 'LM Studio' : hostOf(endpoint) || 'the endpoint');
-  // An address the request may go to: http or https.
+  // An address the request may go to: http or https, without a name and password in it (they would be in every error message and
+  // the error log; a key goes in API key).
   function isEndpoint(endpoint) {
-    try { return ['http:', 'https:'].includes(new URL(String(endpoint)).protocol); } catch { return false; }
+    try {
+      const url = new URL(String(endpoint));
+      return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password;
+    } catch {
+      return false;
+    }
+  }
+  function originOf(endpoint) {
+    try { return new URL(String(endpoint)).origin; } catch { return ''; }
+  }
+  // Where a key may be sent: over https, or to this computer (security review 2026-12-11), so never in clear over a network.
+  const keySafe = (endpoint) => originOf(endpoint).startsWith('https:') || isLocal(endpoint);
+  // Whether the key kept for `keyFor` (the origin it was given for) goes with a request to `endpoint`: only to that same origin, so
+  // that a changed endpoint (a typing slip, another service) never gets it.
+  const keyGoesTo = (endpoint, keyFor) => !!keyFor && originOf(endpoint) === keyFor && keySafe(endpoint);
+  // An endpoint as it may be shown and logged: without its query, where a key could be.
+  function shown(endpoint) {
+    try { const url = new URL(String(endpoint)); return url.origin + url.pathname; } catch { return String(endpoint); }
   }
   // The address the endpoint's models are listed at: /models beside /chat/completions (OpenRouter and LM Studio both have it).
   const modelsOf = (endpoint) => String(endpoint).replace(/\/chat\/completions\/?$/, '') + '/models';
@@ -144,7 +162,7 @@
 
   const api = {
     DEFAULT_ENDPOINT, FREE_STYLE, FALLBACK_SYSTEM, TEMPERATURE, MAX_TOKENS, MAX_KEYWORDS, MAX_LORAS, MAX_WORDS,
-    isPresetName, systemOf, stripThinking, hostOf, isLocal, serviceName, isEndpoint, modelsOf, payload, cleanReply, readReply, errorText,
+    isPresetName, systemOf, stripThinking, hostOf, isLocal, serviceName, isEndpoint, originOf, keySafe, keyGoesTo, shown, modelsOf, payload, cleanReply, readReply, errorText,
     liftLoras, loraNote, putBack, triggers,
   };
   root.BloomSmith = api;

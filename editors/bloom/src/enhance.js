@@ -39,22 +39,29 @@
     box.scrollTop = 0;
   }
 
+  // Stop: the request is let go in the main process, and one not sent yet is never sent (`stopping`, read before it goes).
+  let stopping = false;
+  function stop() {
+    stopping = true;
+    smith.stop();
+  }
+
   async function enhance() {
-    if (asking) {
-      smith.stop();
-      return;
-    }
+    if (asking) return stop();
     const field = box.value;
     const lifted = Smith.liftLoras(field.trim(), triggersOf);
     if (!lifted.text.trim()) {
       Gen.say('Write a few keywords in the prompt first: Enhance makes a whole prompt of them', true);
       return;
     }
-    const state = await smith.state().catch(() => null);
+    // Asking from the first click: a second click before the answer is Stop, not a second request (code review 2026-12-11).
     asking = true;
+    stopping = false;
     show();
-    Gen.say('Enhancing with ' + (state ? Smith.serviceName(state.endpoint) + (state.model ? ', ' + state.model : '') : 'the language model') + '...');
     try {
+      const state = await smith.state().catch(() => null);
+      if (stopping) throw new Error('Stopped');
+      Gen.say('Enhancing with ' + (state ? Smith.serviceName(state.endpoint) + (state.model ? ', ' + state.model : '') : 'the language model') + '...');
       const out = await smith.enhance(lifted.text + Smith.loraNote(lifted.loras));
       if (box.value !== field) {
         Gen.say('The prompt was changed while Enhance asked, so the answer was not put in', true);
@@ -79,7 +86,7 @@
   window.addEventListener('keydown', (ev) => {
     if (!asking || ev.key !== 'Escape' || ev.defaultPrevented || document.querySelector('dialog[open]')) return;
     ev.preventDefault();
-    smith.stop();
+    stop();
   });
   show();
 
@@ -91,8 +98,9 @@
     if (!state || !endpoint) return;
     if (document.activeElement !== endpoint) endpoint.value = state.endpoint;
     if (document.activeElement !== model) model.value = state.model;
-    key.placeholder = state.hasKey ? 'Kept: type another to replace it' : 'None';
-    forget.hidden = !state.hasKey;
+    // A key goes only to the address it was given for: one kept for another is said, and not sent here.
+    key.placeholder = state.hasKey ? 'Kept: type another to replace it' : state.keyHost ? 'None for this endpoint (one is kept for ' + state.keyHost + ')' : 'None';
+    forget.hidden = !state.keyHost;
     const names = [''].concat(state.presets);
     if ([...preset.options].map((o) => o.value).join('\n') !== names.join('\n')) {
       preset.replaceChildren(...names.map((n) => Object.assign(document.createElement('option'), { value: n, textContent: n || 'Free style' })));

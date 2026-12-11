@@ -491,7 +491,7 @@ function register() {
   handle('smith:change', async (win, patch) => { await smithReady(); return smith.change(patch); });
   handle('smith:models', async () => { await smithReady(); return smith.models(); });
   handle('smith:enhance', async (win, text) => {
-    await smithReady();
+    // Registered before anything is waited for, so that a Stop that comes during Forge's first import still stops it.
     const contents = win.webContents;
     stopAsking(contents);
     const stop = new AbortController();
@@ -501,6 +501,7 @@ function register() {
       for (const what of ['destroyed', 'did-navigate']) contents.on(what, () => stopAsking(contents));
     }
     try {
+      await smithReady();
       return await smith.enhance(String(text || ''), stop.signal);
     } finally {
       if (asking.get(contents) === stop) asking.delete(contents);

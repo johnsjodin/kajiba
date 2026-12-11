@@ -20,16 +20,19 @@ const MAX_PRESET = 64 * 1024;
 const MAX_TAGS = 64 * 1024 * 1024; // Danbooru's merged list is 6 MB
 const MAX_MODEL = 200;
 const MAX_MODELS = 5000;
-const DEFAULTS = Object.freeze({ endpoint: Smith.DEFAULT_ENDPOINT, model: '', preset: '', key: '' });
+const DEFAULTS = Object.freeze({ endpoint: Smith.DEFAULT_ENDPOINT, model: '', preset: '', key: '', keyFor: '' });
 
-// What settings.json holds for Prompt Smith, checked: a broken value is the default.
+// What settings.json holds for Prompt Smith, checked: a broken value is the default. `keyFor` is the origin the key was given for
+// (https://openrouter.ai): it goes with no other (Smith.keyGoesTo).
 function readSettings(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
+  const key = typeof r.key === 'string' ? r.key : '';
   return {
     endpoint: Smith.isEndpoint(r.endpoint) ? String(r.endpoint) : DEFAULTS.endpoint,
     model: typeof r.model === 'string' && r.model.length <= MAX_MODEL ? r.model : '',
     preset: typeof r.preset === 'string' && Smith.isPresetName(r.preset) ? r.preset : '',
-    key: typeof r.key === 'string' ? r.key : '',
+    key,
+    keyFor: key && typeof r.keyFor === 'string' && r.keyFor === Smith.originOf(r.keyFor) ? r.keyFor : '',
   };
 }
 
@@ -68,7 +71,7 @@ function create(options) {
     if (options.get() === undefined) {
       const endpoint = Smith.isEndpoint(config.prompt_smith_endpoint) ? config.prompt_smith_endpoint : DEFAULTS.endpoint;
       const key = typeof config.prompt_smith_api_key === 'string' && config.prompt_smith_api_key.trim() ? options.crypt.encrypt(config.prompt_smith_api_key.trim()) : '';
-      options.set(readSettings({ endpoint, model: String(config.prompt_smith_model || '').trim().slice(0, MAX_MODEL), key }));
+      options.set(readSettings({ endpoint, model: String(config.prompt_smith_model || '').trim().slice(0, MAX_MODEL), key, keyFor: Smith.originOf(endpoint) }));
       done.settings = true;
     }
     const tagsFrom = path.join(forge, FORGE_TAGS);
@@ -105,10 +108,14 @@ function create(options) {
     return Smith.FALLBACK_SYSTEM;
   }
 
-  // What a page is shown: the settings without the key, only whether there is one.
+  // What a page is shown: the settings without the key, only whether one goes with the endpoint (hasKey), and the host of one kept
+  // for another (keyHost, '' when none is kept).
   function state() {
     const s = settings();
-    return { endpoint: s.endpoint, model: s.model, preset: s.preset, hasKey: !!s.key, presets: presets() };
+    return {
+      endpoint: s.endpoint, model: s.model, preset: s.preset, presets: presets(),
+      hasKey: !!s.key && Smith.keyGoesTo(s.endpoint, s.keyFor), keyHost: s.key ? Smith.hostOf(s.keyFor) : '',
+    };
   }
 
   // A change from the Settings window: { endpoint, model, preset, key } (any of them; a key of '' takes it away). Refused with a
@@ -130,13 +137,25 @@ function create(options) {
     }
     if ('key' in p) {
       if (typeof p.key !== 'string') throw new Error('The API key is text');
+      if (p.key.trim() && !Smith.keySafe(next.endpoint)) throw new Error('A key is sent only over https, or to this computer: the endpoint is http');
       next.key = p.key.trim() ? options.crypt.encrypt(p.key.trim()) : '';
+      next.keyFor = next.key ? Smith.originOf(next.endpoint) : '';
     }
     options.set(next);
     return state();
   }
 
-  const keyOf = (s) => (s.key ? options.crypt.decrypt(s.key) : '');
+  // The kept key, readable only by the Windows user who kept it: settings.json copied from another user (or another computer) has
+  // one that cannot be decrypted here, and that is said as what to do, not as Electron's error.
+  const UNREADABLE = 'The API key kept in File > Settings, Bloom, cannot be read by this Windows user: type it again there';
+  const keyOf = (s) => {
+    if (!s.key || !Smith.keyGoesTo(s.endpoint, s.keyFor)) return '';
+    try {
+      return options.crypt.decrypt(s.key);
+    } catch {
+      throw new Error(UNREADABLE);
+    }
+  };
   const headers = (key) => ({ 'Content-Type': 'application/json', ...(key ? { Authorization: 'Bearer ' + key } : {}) });
 
   // A request with a time limit, that a signal (Stop) can end too. What does not come in time is said, not waited for.
@@ -148,14 +167,36 @@ function create(options) {
     } catch (err) {
       if (signal && signal.aborted) throw Object.assign(new Error('Stopped'), { stopped: true });
       if (timer.aborted) throw new Error(Smith.serviceName(url) + ' did not answer in ' + Math.round(ms / 1000) + ' s');
-      throw new Error('Could not reach ' + Smith.serviceName(url) + ' at ' + url + '. Is the server running?');
+      throw new Error('Could not reach ' + Smith.serviceName(url) + ' at ' + Smith.shown(url) + '. Is the server running?');
     }
   }
 
+  // The answer's text, read no further than MAX_REPLY bytes: a broken or hostile endpoint must not fill the main process's memory
+  // (security review 2026-12-11). A response without a stream (the tests' stand-ins) is read whole.
+  const TOO_LARGE = 'The answer was larger than a prompt can be';
   async function bodyOf(response) {
-    const text = await response.text();
-    if (text.length > MAX_REPLY) throw new Error('The answer was larger than a prompt can be');
-    return text;
+    if (Number(response.headers && response.headers.get && response.headers.get('content-length')) > MAX_REPLY) {
+      if (response.body && response.body.cancel) response.body.cancel().catch(() => {});
+      throw new Error(TOO_LARGE);
+    }
+    if (!response.body || !response.body.getReader) {
+      const text = await response.text();
+      if (text.length > MAX_REPLY) throw new Error(TOO_LARGE);
+      return text;
+    }
+    const reader = response.body.getReader(), parts = [];
+    let size = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_REPLY) {
+        reader.cancel().catch(() => {});
+        throw new Error(TOO_LARGE);
+      }
+      parts.push(value);
+    }
+    return Buffer.concat(parts).toString('utf8');
   }
 
   // The models the endpoint has, by id; [] when it has no list.

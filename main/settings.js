@@ -59,7 +59,7 @@ function withRecent(recent, file) {
 // which says what is wrong with it, or null. ComfyUI and Forge are read when Kajiba starts, so a change counts from the next start.
 const FOLDERS = Object.freeze({
   comfyRoot: { name: 'ComfyUI', what: 'Bloom starts ComfyUI from this folder' },
-  forgeRoot: { name: 'Forge', what: 'Bloom copies Forge\'s styles and wildcards from this folder, once' },
+  forgeRoot: { name: 'Forge', what: 'Bloom copies Forge\'s styles, wildcards, tag lists, and Prompt Smith\'s presets and API key from this folder, once' },
 });
 const isFolderKey = (key) => Object.prototype.hasOwnProperty.call(FOLDERS, key);
 

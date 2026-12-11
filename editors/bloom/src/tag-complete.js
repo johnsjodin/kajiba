@@ -124,11 +124,13 @@
   }
 
   // Typed text: the list for the word at the caret. Only what typing puts in (not a paste or a style), and not the text the list wrote.
+  // A key puts in one character; more at once is code writing over the box (Enhance's answer), which must not open a list.
   let writing = false;
   document.addEventListener('input', (ev) => {
     const box = ev.target;
     if (writing || !box.matches || !box.matches('textarea[data-tags]')) return;
     if (ev.inputType && !/^(insertText|deleteContentBackward|insertCompositionText)$/.test(ev.inputType)) return hide();
+    if (ev.inputType === 'insertText' && ev.data && [...ev.data].length > 1) return hide();
     suggest(box);
   });
   // The keys of an open list, before the prompt and Create hear them (capture on the window).

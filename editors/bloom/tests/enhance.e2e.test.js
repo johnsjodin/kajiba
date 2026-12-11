@@ -111,6 +111,27 @@ test('Enhance writes the prompt with Forge\'s model, key and the preset chosen i
   await page.keyboard.press('Control+z');
   assert.equal(await page.inputValue('#gen-prompt'), 'fox, snow, detailtrig <lora:Detailer-KREA2:0.7>');
 
+  // An answer that ends in the start of a tag opens no tag list: only typing does (code review 2026-12-11).
+  await page.evaluate(() => window.BloomTagComplete.load());
+  llm.answer({ content: 'A girl with long ha' });
+  await page.click('#gen-enhance');
+  await page.waitForFunction(() => /^Enhanced in/.test(document.getElementById('status').textContent));
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  assert.equal(await page.isHidden('#gen-tags'), true);
+  await page.focus('#gen-prompt');
+  await page.keyboard.press('Control+z');
+  assert.equal(await page.inputValue('#gen-prompt'), 'fox, snow, detailtrig <lora:Detailer-KREA2:0.7>');
+
+  // A second click straight after the first is Stop, not a second request: one request, and the button is Enhance again after.
+  llm.answer('wait');
+  const chats = () => llm.asked.filter((a) => a.url === '/v1/chat/completions').length;
+  const sentBefore = chats();
+  await page.dblclick('#gen-enhance');
+  await page.waitForFunction(() => document.getElementById('status').textContent === 'Enhance stopped: the prompt is as it was');
+  assert.equal(await page.textContent('#gen-enhance'), 'Enhance');
+  assert.ok(chats() - sentBefore <= 1, 'at most the one request');
+  assert.equal(await page.inputValue('#gen-prompt'), 'fox, snow, detailtrig <lora:Detailer-KREA2:0.7>');
+
   // While it asks the button is Stop, and Escape stops: the prompt stays as it was.
   llm.answer('wait');
   await page.click('#gen-enhance');
