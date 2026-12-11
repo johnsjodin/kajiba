@@ -37,6 +37,11 @@ function flowsIn(bytes, name) {
     const path = entry.name.replace(/\\/g, '/');
     // Folders, macOS's resource forks and hidden files are no workflows.
     if (!/\.json$/i.test(path) || /(^|\/)(__MACOSX\/|\.)/.test(path)) continue;
+    // Another file past the last listed: the list says the file has more (UX review 2026-12-11-9, L6).
+    if (flows.length === MAX_FLOWS) {
+      flows.cut = true;
+      break;
+    }
     unpacked += entry.size;
     if (unpacked > MAX_UNPACKED) throw new Error(name + ' unpacks to more than Kajiba reads for workflows');
     let flow;
@@ -50,7 +55,6 @@ function flowsIn(bytes, name) {
       continue;
     }
     flows.push({ name: shortName(path), bytes: flow });
-    if (flows.length === MAX_FLOWS) break;
   }
   if (!flows.length) throw new Error(name + ' has no ComfyUI workflow in it' + (why ? ': ' + why : ''));
   return flows;

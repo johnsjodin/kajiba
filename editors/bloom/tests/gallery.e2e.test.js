@@ -331,8 +331,16 @@ test('On Civitai, Workflows: Load opens the file\'s workflows in Load workflow, 
   // The first gives no picture (a video workflow's way): the box opens on the first that reads, and says why when it is picked.
   const video = Object.fromEntries(Object.entries(krea).filter(([, n]) => !['SaveImage', 'PreviewImage'].includes(n.class_type)));
   assert.equal(Object.keys(video).length, Object.keys(krea).length - 1);
+  // The most a workflow from Civitai commonly has to say (UX review 2026-12-11-9, H1): files and nodes ComfyUI has not got.
+  const worst = JSON.parse(JSON.stringify(gone));
+  for (const n of Object.values(worst)) {
+    if (n.class_type === 'UNETLoader') n.inputs.unet_name = 'gone_model_with_a_rather_long_name_v2.safetensors';
+    if (n.class_type === 'VAELoader') n.inputs.vae_name = 'gone_vae_with_a_rather_long_name.safetensors';
+  }
+  for (let i = 0; i < 6; i++) worst['90' + i] = { class_type: 'SomePackNodeWithALongName' + i, inputs: {} };
   const zip = makeZip([{ name: 'pack/readme.txt', bytes: 'hi' }, { name: 'pack/Video only.json', bytes: JSON.stringify(video) },
-    { name: 'pack/Krea plain.json', bytes: JSON.stringify(krea) }, { name: 'pack/Krea gone.json', bytes: JSON.stringify(gone) }]);
+    { name: 'pack/Krea plain.json', bytes: JSON.stringify(krea) }, { name: 'pack/Krea gone.json', bytes: JSON.stringify(gone) },
+    { name: 'pack/Krea worst.json', bytes: JSON.stringify(worst) }]);
   const json = Buffer.from(JSON.stringify(krea));
   const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
   const o = { files: { 51: zip, 61: json }, byId: {} };
@@ -357,12 +365,16 @@ test('On Civitai, Workflows: Load opens the file\'s workflows in Load workflow, 
   await page.waitForFunction(() => document.querySelectorAll('.gen-pic-cell').length === 2);
   assert.deepEqual(civitai.searches[civitai.searches.length - 1].getAll('types'), ['Workflows']);
   assert.equal(await page.textContent('.gen-pic-cell:has(.gen-pic[data-name="Krea pack"]) .gen-pic-get'), 'Load');
-  assert.equal(await page.textContent('#gen-pics-goes'), 'Opens in Load workflow, and Save keeps it among Bloom\'s workflows');
+  assert.equal(await page.textContent('#gen-pics-goes'), 'Opens in Load workflow, not in a folder');
+  // On one line (UX review 2026-12-11-9, L1).
+  assert.equal(await page.$eval('#gen-pics-goes', (e) => e.scrollWidth <= e.clientWidth), true);
 
-  // The gallery closed while the file is on its way: nothing opens over Create.
+  // The gallery closed while the file is on its way: nothing opens over Create. A second Load meanwhile says the first is read (L4).
   o.delay = 800;
   await page.click('.gen-pic-cell:has(.gen-pic[data-name="Seed Hunter"]) .gen-pic-get');
   await page.waitForFunction(() => document.querySelector('.gen-pic-cell:has(.gen-pic[data-name="Seed Hunter"]) .gen-pic-get').textContent === 'Loading');
+  await page.click('.gen-pic-cell:has(.gen-pic[data-name="Krea pack"]) .gen-pic-get');
+  assert.equal(await page.textContent('#gen-pics-status'), 'Reading Seed Hunter first');
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => !document.getElementById('gen-pics').open);
   while (!civitai.asked.includes('/files/61')) await new Promise((r) => setTimeout(r, 50));
@@ -386,17 +398,56 @@ test('On Civitai, Workflows: Load opens the file\'s workflows in Load workflow, 
   await page.click('.gen-pic-cell:has(.gen-pic[data-name="Krea pack"]) .gen-pic-get');
   await page.waitForFunction(() => document.getElementById('gen-load').open);
   assert.equal(await page.isVisible('#gen-load-pick-box'), true);
-  assert.deepEqual(await page.$$eval('#gen-load-pick option', (os) => os.map((x) => x.textContent)), ['Video only', 'Krea plain', 'Krea gone']);
+  assert.deepEqual(await page.$$eval('#gen-load-pick option', (os) => os.map((x) => x.textContent)), ['Video only', 'Krea plain', 'Krea gone', 'Krea worst']);
   assert.equal(await page.inputValue('#gen-load-pick'), '1');
   assert.equal(await page.inputValue('#gen-load-name'), 'Krea plain');
   assert.equal(await page.isHidden('#gen-load-missing'), true);
+  // Where the title and Workflow stand, which another pick does not move (UX review 2026-12-11-9, M2).
+  const tops = () => page.evaluate(() => ['gen-load-title', 'gen-load-pick'].map((id) => document.getElementById(id).getBoundingClientRect().top));
+  const still = await tops();
+  // The box keeps Save and Cancel in the window (H1); the list of fields rolls inside it.
+  const fits = () => page.evaluate(() => {
+    const b = document.getElementById('gen-load'), save = document.getElementById('gen-load-save').getBoundingClientRect();
+    return b.scrollHeight <= b.clientHeight && save.bottom <= innerHeight;
+  });
+  assert.equal(await fits(), true);
   await page.selectOption('#gen-load-pick', '0');
-  await page.waitForFunction(() => document.getElementById('gen-load-status').textContent !== '');
+  await page.waitForFunction(() => !document.getElementById('gen-load-status').textContent.startsWith('Reading'));
   assert.equal(await page.textContent('#gen-load-status'), 'The workflow gives no picture: it has no Save Image or Preview Image node');
+  assert.equal(await page.$eval('#gen-load-status', (e) => e.classList.contains('error')), true, 'said in red (L8)');
   assert.deepEqual([await page.inputValue('#gen-load-pick'), await page.inputValue('#gen-load-name')], ['1', 'Krea plain'], 'the one shown stays');
+  // With the keyboard: the select keeps the focus, so the next arrow picks the next (M3).
+  await page.focus('#gen-load-pick');
+  await page.keyboard.press('ArrowDown');
+  await page.waitForFunction(() => document.getElementById('gen-load-name').value === 'Krea gone');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'gen-load-pick');
+  assert.equal(await page.textContent('#gen-load-missing'), 'ComfyUI has not got gone_encoder.safetensors (CLIPLoader). Bloom saves the workflow all the same; it runs once they are there');
+  assert.deepEqual(await tops(), still);
+  await page.keyboard.press('ArrowDown');
+  await page.waitForFunction(() => document.getElementById('gen-load-name').value === 'Krea worst');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'gen-load-pick');
+  assert.deepEqual(await tops(), still);
+  assert.equal(await fits(), true);
+  // A name typed is kept when another is picked (L7).
+  await page.fill('#gen-load-name', 'From Civitai: Krea');
+  await page.selectOption('#gen-load-pick', '2');
+  await page.waitForFunction(() => document.getElementById('gen-load-missing').textContent.includes('gone_encoder') && !document.getElementById('gen-load-missing').textContent.includes('gone_vae'));
+  assert.equal(await page.inputValue('#gen-load-name'), 'From Civitai: Krea');
+  // An answer that comes after the box closed does not open it again (M1): the pick asked for, the box closed in the same task.
+  await page.evaluate(() => {
+    const pick = document.getElementById('gen-load-pick');
+    pick.value = '1';
+    pick.dispatchEvent(new Event('change'));
+    document.getElementById('gen-load').close();
+  });
+  // An absence: the answer is a round to the main process, a few milliseconds; a second is room for it to open the box.
+  await new Promise((r) => setTimeout(r, 1000));
+  assert.equal(await page.evaluate(() => document.getElementById('gen-load').open), false);
+  // Load again: the box opens on the file's first that reads.
+  await page.click('.gen-pic-cell:has(.gen-pic[data-name="Krea pack"]) .gen-pic-get');
+  await page.waitForFunction(() => document.getElementById('gen-load').open);
   await page.selectOption('#gen-load-pick', '2');
   await page.waitForFunction(() => document.getElementById('gen-load-name').value === 'Krea gone');
-  assert.equal(await page.textContent('#gen-load-missing'), 'ComfyUI has not got gone_encoder.safetensors (CLIPLoader). Bloom saves the workflow all the same; it runs once they are there');
   await page.fill('#gen-load-name', 'From Civitai: Krea');
   await page.click('#gen-load-save');
   // Saved: the gallery closes, Create has it chosen, and its source is the version's page and its name in the zip.

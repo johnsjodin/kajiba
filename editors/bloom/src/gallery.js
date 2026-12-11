@@ -169,7 +169,12 @@
     }
     const said = TITLES[source];
     $('gen-pics-tab-workflows').title = said.workflows;
-    for (const id of ['search', 'family', 'sort']) $('gen-pics-' + id).title = $('gen-pics-' + id).parentElement.title = said[id];
+    // On Civitai the Workflows tab asks for workflows, which a card loads (UX review 2026-12-11-9, L2).
+    const flows = source === 'civitai' && tab === 'workflows';
+    const search = flows ? said.search.replace('for models', 'for workflows') : said.search;
+    for (const id of ['search', 'family', 'sort']) $('gen-pics-' + id).title = $('gen-pics-' + id).parentElement.title = id === 'search' ? search : said[id];
+    $('gen-pics-version').title = $('gen-pics-version-row').title = flows ? 'The version of the workflow the card loads: the newest at first'
+      : 'The version of the model the card downloads: the newest for the family chosen at first';
   }
   // The Sort list's choices: this computer's or Civitai's, written again only when they change.
   function setSorts(list) {
@@ -618,7 +623,9 @@
     cell.className = 'gen-pic-cell';
     cell.setAttribute('role', 'none');
     const c = document.createElement('button');
-    c.className = 'gen-pic';
+    // A workflow's card looks as it does on this computer: two lines of name, the flower (UX review 2026-12-11-9, L10).
+    const flow = hit.tab === 'workflows';
+    c.className = 'gen-pic' + (flow ? ' gen-pic-flow' : '');
     c.dataset.id = String(hit.id);
     c.dataset.name = hit.name;
     c.dataset.picture = v.picture || '';
@@ -627,7 +634,7 @@
     const frame = document.createElement('span');
     frame.className = 'gen-pic-none';
     const icon = document.createElement('span');
-    icon.className = 'ic ic-image';
+    icon.className = 'ic ' + (flow ? 'ic-flower' : 'ic-image');
     frame.append(icon);
     const name = document.createElement('span');
     name.className = 'gen-pic-name';
@@ -691,7 +698,8 @@
     const where = folders && folders[v.kind];
     texts({
       'gen-pics-more': [hit.creator ? 'By ' + hit.creator : '', hit.downloads.toLocaleString('en') + ' downloads'].filter(Boolean).join('. '),
-      'gen-pics-goes': hit.tab === 'workflows' ? 'Opens in Load workflow, and Save keeps it among Bloom\'s workflows' : where ? 'Goes to ' + where : '',
+      // One line (UX review 2026-12-11-9, L1: the longer sentence was always cut); the box and help say the rest.
+      'gen-pics-goes': hit.tab === 'workflows' ? 'Opens in Load workflow, not in a folder' : where ? 'Goes to ' + where : '',
     });
     const words = $('gen-pics-words');
     words.textContent = '';
@@ -751,16 +759,23 @@
 
   // A workflow from Civitai (stage 8c): read by the main process and shown in Load workflow, over the gallery; once it is saved the
   // gallery closes, and Create has it chosen.
+  let loadingName = '';
   async function loadFlow(hit, v) {
-    if (loadingFlow) return;
+    // One file at a time, said rather than ignored (UX review 2026-12-11-9, L4).
+    if (loadingFlow) return status('Reading ' + loadingName + ' first');
+    const from = document.activeElement;
     loadingFlow = v.id;
+    loadingName = hit.name;
     remarkCiv(v.id);
     status('Reading ' + hit.name + ' from Civitai');
     try {
       const draft = await civitai.workflow(v.id, hit.name);
       status('');
-      // The gallery closed while the file was read: nothing opens over Create unasked.
-      if (box.open) Gen.showDraft(draft, () => box.close());
+      // The gallery closed, or shows something else, since the file was asked for: nothing opens over it unasked (L4).
+      if (!box.open || source !== 'civitai' || tab !== 'workflows') return;
+      Gen.showDraft(draft, () => box.close());
+      // Escape or Cancel go back to the Load that opened it, not to the grid's card (L9).
+      $('gen-load').addEventListener('close', () => { if (box.open && from && from.isConnected) from.focus(); }, { once: true });
     } catch (err) {
       status(String(err && err.message), true);
     } finally {

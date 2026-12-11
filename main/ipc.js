@@ -639,7 +639,8 @@ function register() {
     // The first that reads: one that needs a node pack ComfyUI has not got is said when it is picked (Convert.read). A few are tried,
     // since each is a page of ComfyUI's; then the first one's reason is said.
     let failed = null;
-    for (let i = 0; i < Math.min(flows.length, TRY_FLOWS); i++) {
+    const tried = Math.min(flows.length, TRY_FLOWS);
+    for (let i = 0; i < tried; i++) {
       try {
         return await pickWorkflow(win, i);
       } catch (err) {
@@ -647,7 +648,10 @@ function register() {
       }
     }
     fromCivitai.delete(win.webContents.id); // none read: the file is not held (code review 2026-12-11-flows, 3)
-    throw failed;
+    // Which one, and how many more were tried or left (UX review 2026-12-11-9, L5).
+    if (flows.length < 2) throw failed;
+    throw new Error(flows[0].name + ': ' + failed.message + '. ' + (tried - 1) + ' more of the file\'s ' + flows.length
+      + ' workflows could not be read' + (flows.length > tried ? ', and the rest were not tried' : ''));
   });
   const TRY_FLOWS = 5;
   handle('comfy:pickWorkflow', (win, index) => pickWorkflow(win, Number(index)));
@@ -658,7 +662,7 @@ function register() {
     if (!flow) throw new Error('The file has no workflow ' + (index + 1));
     const one = held.flows.length === 1;
     return toDraft(win, flow.bytes, flow.name + '.json', one && held.title ? held.title : flow.name, held.page + (one ? '' : ' (' + flow.name + ')'),
-      { picks: held.flows.map((f) => f.name), pick: index });
+      { picks: held.flows.map((f) => f.name), pick: index, cut: Boolean(held.flows.cut) });
   }
   // PNG Info: the texts of a picture the page may read (opened or dropped): Forge's infotext and Bloom's own job. A picture that
   // is not a PNG has none here (Forge's JPEG and WebP keep theirs in EXIF, which Bloom does not read).

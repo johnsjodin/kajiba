@@ -131,4 +131,6 @@ test('a card\'s download button: on this computer, stop while it runs, else down
   assert.deepEqual([G.loadButton('Flux img2img').label, G.loadButton('Flux img2img').disabled], ['Load', false]);
   assert.deepEqual([G.loadButton('Flux img2img', true).label, G.loadButton('Flux img2img', true).disabled], ['Loading', true]);
   assert.ok(G.ICONS.includes(G.loadButton('x').icon));
+  // Load workflow's icon, not Download's: nothing goes into a folder (UX review 2026-12-11-9, L3).
+  assert.equal(G.loadButton('x').icon, 'ic-folder-open');
 });

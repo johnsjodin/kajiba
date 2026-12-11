@@ -386,11 +386,16 @@ label.gen-hr-text textarea { flex: 1; min-width: 0; box-sizing: border-box; resi
 .gen-workflow-row > label.wide { flex: 1; min-width: 0; color: var(--muted); }
 /* Load workflow's box: a row per control, the workflow's fields to choose from; it rolls when a workflow has very many. */
 .kajiba-dialog.gen-load { width: min(760px, 92vw); }
+.kajiba-dialog.gen-load[open] { display: flex; flex-direction: column; box-sizing: border-box; height: calc(100% - 34px); max-height: none; overflow: hidden; }
+.kajiba-dialog.gen-load[open] > * { flex: none; }
 .gen-load-top { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 8px; margin-bottom: 12px; }
-.gen-load-top label.wide { color: var(--muted); }
-.gen-load-top:has(> #gen-load-pick-box:not([hidden])) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 220px; }
+.gen-load-top label.wide, #gen-load-pick-box { color: var(--muted); }
+#gen-load-pick-box { margin-bottom: 12px; }
 #gen-load-pick-box[hidden] { display: none; }
-.gen-load-fields { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 4px 8px; align-items: center; max-height: 52vh; overflow-y: auto; margin-bottom: 8px; }
+.kajiba-dialog.gen-load[open] > .gen-load-fields { flex: 1 1 auto; min-height: 0; }
+.gen-load-fields { display: grid; grid-template-columns: 110px minmax(0, 1fr); grid-auto-rows: min-content; gap: 4px 8px; align-items: center; overflow-y: auto; margin-bottom: 8px; }
+#gen-load-missing { max-height: 4.2em; overflow-y: auto; }
+.gen-load .kajiba-dialog-status.error { color: #ff8f8f; }
 .gen-load-label { color: var(--muted); font-size: 13px; }
 .gen-load-cell select { width: 100%; min-width: 0; }
 .gen-load-cell label.check, .gen-load label.check { display: flex; align-items: center; gap: 8px; }

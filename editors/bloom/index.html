@@ -856,6 +856,7 @@
 
 <dialog id="gen-load" class="kajiba-dialog gen-load" aria-labelledby="gen-load-title">
   <h2 id="gen-load-title">Load workflow</h2>
+  <label class="wide" id="gen-load-pick-box" title="The file from Civitai has more than one workflow: which of them this is. Save keeps the one shown" hidden>Workflow <select id="gen-load-pick" title="The file from Civitai has more than one workflow: which of them this is. Save keeps the one shown"></select></label>
   <p id="gen-load-missing" class="gen-missing" hidden></p>
   <div id="gen-load-foreign" class="gen-foreign" hidden>
     <p class="gen-missing">Not only ComfyUI's own nodes: these run as code on this computer each time the workflow generates, and can read and write files. Save it only from a source you trust</p>
@@ -863,7 +864,6 @@
     <label class="check" title="Save the workflow with these nodes: they run each time it generates"><input type="checkbox" id="gen-load-trust" title="Save the workflow with these nodes: they run each time it generates">Run these nodes</label>
   </div>
   <div class="gen-load-top">
-    <label class="wide" id="gen-load-pick-box" title="The file from Civitai has more than one workflow: which of them this is. Save keeps the one shown" hidden>Workflow <select id="gen-load-pick" title="The file from Civitai has more than one workflow: which of them this is. Save keeps the one shown"></select></label>
     <label class="wide" title="The name Bloom lists the workflow under">Name <input id="gen-load-name" type="text" autocomplete="off" spellcheck="false" maxlength="80" title="The name Bloom lists the workflow under"></label>
     <label class="wide" title="The model family: the workflow is listed under it, and the LoRA list shows that family's LoRAs first">Family <select id="gen-load-family" title="The model family: the workflow is listed under it, and the LoRA list shows that family's LoRAs first"></select></label>
   </div>
@@ -885,7 +885,7 @@
     <button id="gen-pics-tab-workflows" role="tab" data-tab="workflows" aria-controls="gen-pics-panel" title="Bloom's workflows: a click chooses one in Workflow">Workflows</button>
   </div>
   <div class="gen-pics-top">
-    <label class="wide" title="Where the gallery looks: the files ComfyUI has on this computer, or the models on Civitai, which a card downloads">Source <select id="gen-pics-source" title="Where the gallery looks: the files ComfyUI has on this computer, or the models on Civitai, which a card downloads"><option value="local">On this computer</option><option value="civitai">On Civitai</option></select></label>
+    <label class="wide" title="Where the gallery looks: the files ComfyUI has on this computer, or the models and workflows on Civitai, which a card downloads or loads">Source <select id="gen-pics-source" title="Where the gallery looks: the files ComfyUI has on this computer, or the models and workflows on Civitai, which a card downloads or loads"><option value="local">On this computer</option><option value="civitai">On Civitai</option></select></label>
     <label class="wide gen-pics-search" title="Finds them by file name, Civitai name, trigger words or base model">Search <input id="gen-pics-search" type="text" autocomplete="off" spellcheck="false" title="Finds them by file name, Civitai name, trigger words or base model"></label>
     <label class="wide" title="The model family shown: the workflow's at first. With All families, those not for the workflow's family come last, dimmed">Family <select id="gen-pics-family" title="The model family shown: the workflow's at first. With All families, those not for the workflow's family come last, dimmed"></select></label>
     <label class="wide" title="The order of the cards: by name, the newest files first, or (LoRAs) those picked most often in Bloom first">Sort <select id="gen-pics-sort" title="The order of the cards: by name, the newest files first, or (LoRAs) those picked most often in Bloom first"><option value="name">Name</option><option value="newest">Newest</option><option value="used">Most used</option></select></label>

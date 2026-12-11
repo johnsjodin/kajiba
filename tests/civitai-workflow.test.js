@@ -40,6 +40,15 @@ test('a zip\'s workflows, in its order: not its folders, notes, macOS\'s forks, 
   assert.throws(() => W.flowsIn(Buffer.from('PK nothing'), 'bad.zip'), /not a zip/);
 });
 
+// UX review 2026-12-11-9, L6: a file with more than are listed says so.
+test('a zip lists at most MAX_FLOWS workflows, and says when it had more', () => {
+  const many = (n) => makeZip(Array.from({ length: n }, (_, i) => ({ name: 'w' + String(i).padStart(2, '0') + '.json', bytes: UI })));
+  const full = W.flowsIn(many(W.MAX_FLOWS), 'pack.zip');
+  assert.deepEqual([full.length, Boolean(full.cut)], [W.MAX_FLOWS, false]);
+  const more = W.flowsIn(many(W.MAX_FLOWS + 1), 'pack.zip');
+  assert.deepEqual([more.length, more.cut], [W.MAX_FLOWS, true]);
+});
+
 // Code review 2026-12-11-flows, 1: one entry that did not unpack threw the good ones beside it away.
 test('an entry that does not unpack is left out, and the workflows beside it are offered; with none, the reason is said', () => {
   const zip = makeZip([{ name: 'bad.json', bytes: '{}', size: 5 }, { name: 'good.json', bytes: UI }]);

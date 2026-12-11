@@ -135,7 +135,7 @@
 
   // A card's download button: what it says, its icon, and whether it can be pressed, from the file's place and the download's last
   // step. A file on this computer has a tick, not a download arrow that cannot be pressed (UX review 8, L3).
-  const ICONS = ['ic-check', 'ic-stop', 'ic-arrow-line-down'];
+  const ICONS = ['ic-check', 'ic-stop', 'ic-arrow-line-down', 'ic-folder-open'];
   function getButton(name, there, step) {
     if (there) return { label: 'On this computer', icon: 'ic-check', disabled: true, title: name + ' is on this computer: it is under On this computer' };
     if (step && (step.state === 'queued' || step.state === 'downloading' || step.state === 'paused')) {
@@ -146,8 +146,9 @@
 
   // A workflow card's button On Civitai (stage 8c): Load reads the file and opens Load workflow; nothing is saved until Save there.
   function loadButton(name, loading) {
-    if (loading) return { label: 'Loading', icon: 'ic-arrow-line-down', disabled: true, title: 'Reading ' + name + ' from Civitai' };
-    return { label: 'Load', icon: 'ic-arrow-line-down', disabled: false, title: 'Load ' + name + ': it opens in Load workflow, which says what ComfyUI lacks; Save keeps it in Bloom' };
+    // Load workflow's own icon: nothing goes into a folder, so not Download's arrow (UX review 2026-12-11-9, L3).
+    if (loading) return { label: 'Loading', icon: 'ic-folder-open', disabled: true, title: 'Reading ' + name + ' from Civitai' };
+    return { label: 'Load', icon: 'ic-folder-open', disabled: false, title: 'Load ' + name + ': it opens in Load workflow, which says what ComfyUI lacks; Save keeps it in Bloom' };
   }
 
   // The model's page on Civitai, with the version.
