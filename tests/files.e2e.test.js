@@ -16,7 +16,7 @@ test('window.kajiba: files and projects through the main process', async (t) => 
   fs.writeFileSync(path.join(forge, 'ada.png'), Buffer.from([137, 80, 78, 71, 1, 2, 3]));
   fs.writeFileSync(path.join(forge, 'clip.mp4'), 'a clip');
   fs.writeFileSync(path.join(work, 'secret.txt'), 'not for pages');
-  const { app, page, errors, close } = await launch();
+  const { app, page, errors, close, home } = await launch();
   t.after(async () => { await close(); fs.rmSync(work, { recursive: true, force: true }); });
   const k = (fn, ...args) => page.evaluate(fn, ...args);
 
@@ -77,10 +77,11 @@ test('window.kajiba: files and projects through the main process', async (t) => 
   });
 
   await t.test('projects: the folder, a new project, its files and its project file', async () => {
-    assert.equal(await k(() => window.kajiba.projects.root()), null);
-    await assert.rejects(k(() => window.kajiba.projects.create('Ada')), /No projects folder/);
+    // Kajiba's own projects folder until another is chosen (docs/first-run.md); a chosen one counts at once.
+    assert.equal(await k(() => window.kajiba.projects.root()), path.join(home, 'projects'));
     await answerDialogs(app, { paths: [projects] });
-    assert.equal(await k(() => window.kajiba.projects.setRoot(false)), projects);
+    assert.equal((await k(() => window.kajiba.settings.chooseFolder('projectsRoot'))).folders.projectsRoot.inUse, projects);
+    assert.equal(await k(() => window.kajiba.projects.root()), projects);
     assert.equal(await k(() => window.kajiba.projects.create('Ada skrattar')), 'Ada skrattar');
     const video = await k(() => window.kajiba.projects.folder('Ada skrattar', 'cut'));
     assert.equal(video, path.join(projects, 'Ada skrattar', 'video'));

@@ -5,9 +5,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
-const { launch, answerDialogs } = require('./helpers/app.js');
+const { launch } = require('./helpers/app.js');
 
 const load = (page) => page.evaluate(async () => {
   for (const src of ['../shared/session.js', '../shared/project-ui.js']) {
@@ -21,19 +20,15 @@ const load = (page) => page.evaluate(async () => {
   }
 });
 
-test('the project box: first the folder, then pick or make a project', async (t) => {
-  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-pui-'));
-  const projects = path.join(work, 'projects');
-  const { app, page, errors, close } = await launch();
-  t.after(async () => { await close(); fs.rmSync(work, { recursive: true, force: true }); });
+test('the project box: pick or make a project', async (t) => {
+  const { page, errors, close, home } = await launch();
+  const projects = path.join(home, 'projects');
+  t.after(close);
   await load(page);
 
-  await t.test('with no projects folder it asks for one, and then for the project', async () => {
+  // docs/first-run.md: no folder is asked for; the projects go in projects in Kajiba's home.
+  await t.test('it asks only for the project, which goes in Kajiba\'s own projects folder', async () => {
     const chosen = page.evaluate(() => window.KajibaProject.choose({ title: 'Save to which project?' }));
-    await page.waitForSelector('dialog.kajiba-dialog .kajiba-first-run');
-    assert.match(await page.evaluate(() => document.activeElement.textContent), /^Use /, 'the focus is on the default answer');
-    await answerDialogs(app, { paths: [projects] });
-    await page.click('dialog.kajiba-dialog .kajiba-first-run button:nth-of-type(2)');
     await page.waitForSelector('dialog.kajiba-dialog form:not([hidden]) input');
     await page.fill('dialog.kajiba-dialog form input', 'Ada skrattar');
     await page.press('dialog.kajiba-dialog form input', 'Enter');

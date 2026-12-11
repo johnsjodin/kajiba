@@ -43,8 +43,6 @@ contextBridge.exposeInMainWorld('kajiba', {
   },
   projects: {
     root: call('projects:root'),
-    defaultRoot: call('projects:defaultRoot'),
-    setRoot: call('projects:setRoot'),
     list: call('projects:list'),
     create: call('projects:create'),
     folder: call('projects:folder'),

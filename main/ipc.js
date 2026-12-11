@@ -9,6 +9,7 @@ const Files = require('./files.js');
 const Projects = require('./projects.js');
 const Presets = require('./presets.js');
 const Settings = require('./settings.js');
+const Home = require('./home.js');
 const Access = require('./access.js');
 const FF = require('./ffmpeg.js');
 const Engine = require('./engine.js');
@@ -31,6 +32,20 @@ const { isAppAddress } = require('./paths.js');
 
 const MAX_READ = 2 * 1024 * 1024 * 1024; // a file larger than this is not opened into a page
 
+// Whether a file can be made in `dir` (made, if need be, and the file taken away again). Windows' own answer (fs.access) only
+// knows the read-only flag, not who may write under Program Files, so a file is tried.
+function writable(dir) {
+  const probe = path.join(dir, '.kajiba-write-' + process.pid);
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(probe, '');
+    fs.rmSync(probe, { force: true });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // Bloom's engine and its pages: the rules, tested apart from Electron (main/comfy-setup.js).
 const { engineOptions, forgeFolder, forgeKey, onNavigate, pageWrites } = require('./comfy-setup.js');
 
@@ -38,11 +53,15 @@ function register() {
   const access = Access.create();
   const settingsDir = app.getPath('userData');
   let settings = Settings.load(settingsDir);
-  access.setProjects(settings.projectsRoot);
+  // Kajiba's home (main/home.js): the projects and Bloom's pictures go in folders there unless others are chosen.
+  const home = Home.find({ env: process.env, packaged: app.isPackaged, execPath: process.execPath, appPath: app.getAppPath(), documents: app.getPath('documents'), writable });
+  const folderOf = (key) => settings[key] || Home.defaultFor(home.dir, key);
+  access.setProjects(folderOf('projectsRoot'));
 
   const remember = (changes) => {
     settings = { ...settings, ...changes };
     Settings.save(settingsDir, settings);
+    if ('projectsRoot' in changes) access.setProjects(folderOf('projectsRoot'));
   };
   const recent = (file) => remember({ recent: Settings.withRecent(settings.recent, file) });
 
@@ -120,10 +139,7 @@ function register() {
     contents.on('destroyed', () => runner.cancelAll(contents));
   });
 
-  const root = () => {
-    if (!settings.projectsRoot) throw new Error('No projects folder has been chosen yet');
-    return settings.projectsRoot;
-  };
+  const root = () => folderOf('projectsRoot');
 
   const readFile = (file, most = Infinity) => {
     if (!access.canRead(file)) throw new Error('Kajiba may not read ' + file);
@@ -282,38 +298,33 @@ function register() {
 
   // ---- projects ----
 
-  handle('projects:root', () => settings.projectsRoot);
+  // The projects folder: the one chosen, or projects\ in Kajiba's home (docs/first-run.md: nothing is asked the first time).
+  handle('projects:root', () => root());
 
-  handle('projects:defaultRoot', () => path.join(app.getPath('documents'), 'projects'));
-
-  // Sets the projects folder: `dir` when it is the default one, else the user picks it in a dialog.
-  handle('projects:setRoot', async (win, useDefault) => {
-    let dir = path.join(app.getPath('documents'), 'projects');
-    if (!useDefault) {
-      const result = await dialog.showOpenDialog(win, { title: 'Where Kajiba keeps its projects', defaultPath: settings.projectsRoot || dir, properties: ['openDirectory', 'createDirectory'] });
-      if (result.canceled || !result.filePaths.length) return settings.projectsRoot;
-      dir = result.filePaths[0];
-    }
-    fs.mkdirSync(dir, { recursive: true });
-    remember({ projectsRoot: dir });
-    access.setProjects(dir);
-    return dir;
-  });
-
-  // ---- the Settings window's folders (shared/settings.js, docs/settings.md) ----
-  // For each: its name, what Kajiba does with it, the one chosen (null: the default), the default, and the one this run uses.
-  const FOLDER_DEFAULTS = { comfyRoot: Comfy.DEFAULT_ROOT, forgeRoot: Library.DEFAULT_FORGE };
+  // ---- the Settings window's folders (shared/settings.js, docs/settings.md, docs/first-run.md) ----
+  // For each: its name, what Kajiba does with it, the one chosen (null: the default), the default, and the one this run uses (the
+  // projects and pictures folders count at once, so theirs is the one in use).
+  const FOLDER_DEFAULTS = {
+    projectsRoot: Home.defaultFor(home.dir, 'projectsRoot'), outputRoot: Home.defaultFor(home.dir, 'outputRoot'),
+    comfyRoot: Comfy.DEFAULT_ROOT, forgeRoot: Library.DEFAULT_FORGE,
+  };
   const folders = () => Object.fromEntries(Object.entries(Settings.FOLDERS).map(([key, f]) => [key, {
-    ...f, chosen: settings[key], default: FOLDER_DEFAULTS[key], inUse: startedWith[key],
+    ...f, chosen: settings[key], default: FOLDER_DEFAULTS[key], inUse: f.now ? folderOf(key) : startedWith[key],
   }]));
-  handle('settings:folders', () => folders());
+  // `moved`: Kajiba's own folder could not be written in, so its home is in Documents (the window says so).
+  handle('settings:folders', () => ({ folders: folders(), home: home.dir, moved: home.moved }));
   // The user picks the folder in a dialog; Kajiba checks it is what it should be before it keeps it. A folder to ask about first
   // (Settings.askFirst) waits here, and only `settings:confirmFolder` keeps it: the page names the setting, never the path.
   let waiting = null;
   handle('settings:chooseFolder', async (win, key) => {
     if (!Settings.isFolderKey(key)) throw new Error('Kajiba has no folder setting called ' + String(key));
     waiting = null;
-    const result = await dialog.showOpenDialog(win, { title: 'Where ' + Settings.FOLDERS[key].name + ' is', defaultPath: settings[key] || FOLDER_DEFAULTS[key], properties: ['openDirectory'] });
+    const f = Settings.FOLDERS[key];
+    const result = await dialog.showOpenDialog(win, {
+      title: f.made ? 'Where Kajiba keeps ' + (key === 'projectsRoot' ? 'its projects' : 'Bloom\'s pictures') : 'Where ' + f.name + ' is',
+      defaultPath: settings[key] || FOLDER_DEFAULTS[key],
+      properties: f.made ? ['openDirectory', 'createDirectory'] : ['openDirectory'],
+    });
     if (result.canceled || !result.filePaths.length) return { folders: folders() };
     const dir = result.filePaths[0];
     const wrong = Settings.check(key, dir, { exists: (p) => fs.existsSync(p), missing: (d) => Comfy.missing(d, (p) => fs.existsSync(p)) });
@@ -339,7 +350,7 @@ function register() {
     return { folders: folders() };
   });
 
-  handle('projects:list', () => Projects.list(settings.projectsRoot));
+  handle('projects:list', () => Projects.list(root()));
   handle('projects:create', (win, name) => Projects.create(root(), name));
   handle('projects:folder', (win, name, editor) => Projects.editorDir(root(), name, editor));
   handle('projects:load', (win, name, editor) => Projects.load(root(), name, editor));

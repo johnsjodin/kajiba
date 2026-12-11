@@ -38,19 +38,12 @@
     <div class="projects-head">
       <h2 id="projects-heading" title="A project is one goal, such as a character laughing: the picture, the clips and the sounds for it, in one folder">Projects</h2>
       <span id="projects-root" class="root"></span>
-      <button id="btn-change-root" type="button" hidden title="Pick another folder for Kajiba's projects. The projects already made stay where they are.">Change folder</button>
-      <form id="new-project" class="new-project" hidden>
+      <button id="btn-change-root" type="button" title="Pick another folder for Kajiba's projects, also in File > Settings. The projects already made stay where they are.">Change folder</button>
+      <form id="new-project" class="new-project">
         <label for="project-name" class="visually-hidden" title="The name of the new project's folder, for example Ada laughing">New project</label>
         <input id="project-name" type="text" maxlength="120" placeholder="New project, for example Ada laughing" title="The name of the new project's folder, for example Ada laughing" autocomplete="off">
         <button id="btn-create" type="submit" title="Make the project's folder. Open it in an editor from the list below.">Create</button>
       </form>
-    </div>
-    <div id="first-run" class="first-run" hidden>
-      <p>Where should Kajiba keep its projects? Each project gets a folder there, with one folder inside for each editor.</p>
-      <div class="row">
-        <button id="btn-default-root" class="primary" type="button" title="Keep the projects in a folder called projects in your Documents folder">Use <span id="default-root"></span></button>
-        <button id="btn-pick-root" type="button" title="Pick the folder for the projects yourself">Choose a folder</button>
-      </div>
     </div>
     <ul id="project-list" class="project-list" aria-label="The newest projects"></ul>
     <div class="projects-foot">

@@ -9,6 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const FF = require('../main/ffmpeg.js');
+const Home = require('../main/home.js');
 
 const ROOT = path.resolve(__dirname, '..');
 const OUT = path.join(ROOT, 'out', 'Kajiba');
@@ -31,7 +32,7 @@ function copy(from, to) {
 
 function main() {
   if (!fs.existsSync(RUNTIME)) throw new Error('Electron is not installed: run npm install first');
-  fs.rmSync(OUT, { recursive: true, force: true });
+  clear(OUT);
   copy(RUNTIME, OUT);
   fs.renameSync(path.join(OUT, 'electron.exe'), path.join(OUT, 'Kajiba.exe'));
   fs.rmSync(path.join(OUT, 'resources', 'default_app.asar'), { force: true });
@@ -63,4 +64,14 @@ function main() {
   console.log('Packed: ' + path.join(OUT, 'Kajiba.exe'));
 }
 
-main();
+// Takes away the program in `out`, and leaves what Kajiba made there: its projects and pictures (main/home.js; docs/first-run.md).
+function clear(out) {
+  if (!fs.existsSync(out)) return;
+  const kept = new Set(Object.values(Home.PARTS).map((p) => p.toLowerCase()));
+  for (const name of fs.readdirSync(out)) {
+    if (!kept.has(name.toLowerCase())) fs.rmSync(path.join(out, name), { recursive: true, force: true });
+  }
+}
+
+if (require.main === module) main();
+module.exports = { clear };

@@ -86,15 +86,17 @@ test('the projects folder may be read and written in', () => {
 test('settings: defaults when there are none or they are broken, and kept as written', (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-settings-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  assert.deepEqual(Settings.load(dir), { projectsRoot: null, recent: [], folders: {}, comfyRoot: null, forgeRoot: null });
+  assert.deepEqual(Settings.load(dir), { projectsRoot: null, recent: [], folders: {}, comfyRoot: null, forgeRoot: null, outputRoot: null });
   fs.writeFileSync(path.join(dir, Settings.FILE), '{broken');
-  assert.deepEqual(Settings.load(dir), { projectsRoot: null, recent: [], folders: {}, comfyRoot: null, forgeRoot: null });
+  assert.deepEqual(Settings.load(dir), { projectsRoot: null, recent: [], folders: {}, comfyRoot: null, forgeRoot: null, outputRoot: null });
   fs.writeFileSync(path.join(dir, Settings.FILE), JSON.stringify({ projectsRoot: 'relative', recent: ['x', 7, P('a.png')], extra: 1, folders: { soundfonts: P('Music', 'SoundFonts'), odd: 'relative', 'a b': P('x'), ['__proto__']: P('y') } }));
-  assert.deepEqual(Settings.load(dir), { projectsRoot: null, recent: [P('a.png')], folders: { soundfonts: P('Music', 'SoundFonts') }, comfyRoot: null, forgeRoot: null }, 'only plain kinds and whole paths');
-  fs.writeFileSync(path.join(dir, Settings.FILE), JSON.stringify({ comfyRoot: P('AI', 'ComfyUI'), forgeRoot: 'relative' }));
-  assert.deepEqual([Settings.load(dir).comfyRoot, Settings.load(dir).forgeRoot], [P('AI', 'ComfyUI'), null], 'Forge\'s folder only as a whole path');
+  assert.deepEqual(Settings.load(dir), { projectsRoot: null, recent: [P('a.png')], folders: { soundfonts: P('Music', 'SoundFonts') }, comfyRoot: null, forgeRoot: null, outputRoot: null }, 'only plain kinds and whole paths');
+  fs.writeFileSync(path.join(dir, Settings.FILE), JSON.stringify({ comfyRoot: P('AI', 'ComfyUI'), forgeRoot: 'relative', outputRoot: 'relative' }));
+  assert.deepEqual([Settings.load(dir).comfyRoot, Settings.load(dir).forgeRoot, Settings.load(dir).outputRoot], [P('AI', 'ComfyUI'), null, null], 'Forge\'s and the pictures\' folders only as a whole path');
+  fs.writeFileSync(path.join(dir, Settings.FILE), JSON.stringify({ outputRoot: P('Pictures', 'AI') }));
+  assert.equal(Settings.load(dir).outputRoot, P('Pictures', 'AI'));
   Settings.save(dir, { projectsRoot: P('Docs', 'projects'), recent: [P('b.png')], folders: {} });
-  assert.deepEqual(Settings.load(dir), { projectsRoot: P('Docs', 'projects'), recent: [P('b.png')], folders: {}, comfyRoot: null, forgeRoot: null });
+  assert.deepEqual(Settings.load(dir), { projectsRoot: P('Docs', 'projects'), recent: [P('b.png')], folders: {}, comfyRoot: null, forgeRoot: null, outputRoot: null });
 });
 
 test('a dialog opens where a file of its kind was last opened, or else in the first folder for it, when they are there', async () => {
@@ -127,11 +129,18 @@ test('the Settings window\'s folders: ComfyUI must be a ComfyUI install and Forg
   assert.equal(Settings.check('forgeRoot', P('AI', 'ForgeNeo'), ways), null);
   assert.match(Settings.check('forgeRoot', P('AI', 'ComfyUI'), ways), /Forge was not found in .*: there is no launch\.py/);
   assert.match(Settings.check('forgeRoot', 'relative', ways), /whole path/);
-  for (const key of ['projectsRoot', 'recent', '__proto__', 'constructor']) {
+  for (const key of ['recent', 'folders', '__proto__', 'constructor']) {
     assert.equal(Settings.isFolderKey(key), false, key);
     assert.match(Settings.check(key, P('x'), ways), /no folder setting/);
   }
-  assert.deepEqual(Object.keys(Settings.FOLDERS), ['comfyRoot', 'forgeRoot']);
+  assert.deepEqual(Object.keys(Settings.FOLDERS), ['projectsRoot', 'outputRoot', 'comfyRoot', 'forgeRoot']);
+  // The projects and the pictures may be any folder; they count at once (docs/first-run.md), ComfyUI and Forge from the next start.
+  for (const key of ['projectsRoot', 'outputRoot']) {
+    assert.equal(Settings.check(key, P('Anywhere'), ways), null, key);
+    assert.match(Settings.check(key, 'relative', ways), /whole path/, key);
+    assert.deepEqual([Settings.FOLDERS[key].now, Settings.FOLDERS[key].made], [true, true], key);
+  }
+  for (const key of ['comfyRoot', 'forgeRoot']) assert.equal(Settings.FOLDERS[key].now, undefined, key);
   // A ComfyUI on another computer is asked about first (John, 2026-12-11); this computer's folders and Forge's are not.
   for (const dir of ['\\\\nas\\ai\\ComfyUI', '//nas/ai/ComfyUI', '\\\\?\\UNC\\nas\\ai\\ComfyUI']) {
     assert.equal(Settings.onNetwork(dir), true, dir);

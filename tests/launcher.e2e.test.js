@@ -1,5 +1,5 @@
 'use strict';
-// The start page's projects in the real app: the folder chosen the first time,
+// The start page's projects in the real app: the folder (Kajiba's own, or one chosen),
 // a new project, the list, and the way into an editor with the project.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -11,7 +11,7 @@ const { launch, answerDialogs } = require('./helpers/app.js');
 test('the start page: projects folder, new project, list, into an editor', async (t) => {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-launch-'));
   const projects = path.join(work, 'my projects');
-  const { app, page, errors, close } = await launch();
+  const { app, page, errors, close, home } = await launch();
   t.after(async () => { await close(); fs.rmSync(work, { recursive: true, force: true }); });
   const visible = (id) => page.locator('#' + id).isVisible();
 
@@ -64,18 +64,18 @@ test('the start page: projects folder, new project, list, into an editor', async
     assert.equal(await page.evaluate(() => 'editor' in document.querySelector('h1').dataset), false);
   });
 
-  await t.test('the first time, it asks where the projects go', async () => {
-    assert.equal(await visible('first-run'), true);
-    assert.equal(await visible('new-project'), false);
-    assert.match(await page.locator('#default-root').textContent(), /projects$/);
-    await answerDialogs(app, { paths: [projects] });
-    await page.click('#btn-pick-root');
-    await page.waitForSelector('#new-project:not([hidden])');
-    assert.equal(await page.locator('#projects-root').textContent(), projects);
-    assert.ok(fs.existsSync(projects), 'the folder is made');
-    assert.match(await page.locator('#projects-note').textContent(), /No projects yet/);
-    await page.waitForFunction(() => document.activeElement.id === 'project-name'); // the buttons that had it are gone
+  // docs/first-run.md: nothing is asked; the projects go in projects in Kajiba's home until another folder is chosen, which is kept
+  // at once.
+  await t.test('the first time, the projects go in Kajiba\'s own folder, and Change folder picks another', async () => {
+    assert.equal(await visible('new-project'), true);
+    assert.equal(await page.locator('#projects-root').textContent(), path.join(home, 'projects'));
     assert.equal(await visible('project-list'), false, 'an empty list draws no stray line');
+    await answerDialogs(app, { paths: [projects] });
+    await page.click('#btn-change-root');
+    await page.waitForFunction((p) => document.getElementById('projects-root').textContent === p, projects);
+    assert.match(await page.locator('#projects-note').textContent(), /No projects yet/);
+    const settings = JSON.parse(fs.readFileSync(path.join(await app.evaluate(({ app: a }) => a.getPath('userData')), 'settings.json'), 'utf8'));
+    assert.equal(settings.projectsRoot, projects, 'kept at once');
   });
 
   await t.test('a new project shows in the list, and a name in use is refused', async () => {

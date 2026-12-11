@@ -17,7 +17,7 @@ test('Settings', async (t) => {
   for (const dir of [projects, path.join(comfy, 'ComfyUI'), path.join(comfy, 'venv', 'Scripts'), notComfy]) fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(comfy, 'ComfyUI', 'main.py'), '');
   fs.writeFileSync(path.join(comfy, 'venv', 'Scripts', 'python.exe'), '');
-  const { app, page, errors, userData, close } = await launch({ settings: { projectsRoot: projects } });
+  const { app, page, errors, userData, home, close } = await launch({ settings: { projectsRoot: projects } });
   t.after(async () => { await close(); fs.rmSync(work, { recursive: true, force: true }); });
 
   const box = () => page.evaluate(() => {
@@ -48,26 +48,50 @@ test('Settings', async (t) => {
     await page.waitForFunction(() => { const d = document.getElementById('kajiba-settings'); return d && d.open && d.querySelector('.kajiba-settings-row'); });
     let shown = await box();
     assert.deepEqual(shown.tabs, [], 'Cut has nothing of its own: no tab row');
-    assert.equal(shown.rows.length, 3);
-    assert.equal(shown.rows[0], 'Projects ' + projects);
-    assert.match(shown.rows[1], /^ComfyUI C:\\AI\\ComfyUI \(default\) Choose Default$/);
-    assert.match(shown.rows[2], /^Forge C:\\AI\\ForgeNeo \(default\) Choose Default$/);
+    assert.equal(shown.rows.length, 4);
+    assert.equal(shown.rows[0], 'Projects ' + projects + ' Choose Default');
+    assert.equal(shown.rows[1], 'Pictures ' + path.join(home, 'output') + ' (default) Choose Default');
+    assert.match(shown.rows[2], /^ComfyUI C:\\AI\\ComfyUI \(default\) Choose Default$/);
+    assert.match(shown.rows[3], /^Forge C:\\AI\\ForgeNeo \(default\) Choose Default$/);
     assert.equal(await page.isDisabled('#kajiba-settings button[data-folder="comfyRoot"]:text("Default")'), true, 'nothing to go back from');
+
+    // The pictures' folder (docs/first-run.md) is kept at once, and counts at once: no "until it starts again".
+    const pictures = path.join(work, 'pictures');
+    await answerDialogs(app, { paths: [pictures] });
+    let before = await dialogsAsked(app);
+    await page.click('#kajiba-settings button[data-folder="outputRoot"]:text("Choose")');
+    await dialogAfter(app, before);
+    await page.waitForFunction((dir) => document.querySelectorAll('#kajiba-settings .kajiba-settings-path')[1].textContent === dir, pictures);
+    assert.equal(saved().outputRoot, pictures);
+    assert.doesNotMatch(await page.textContent('#kajiba-settings'), /until it starts again/);
+    await page.click('#kajiba-settings button[data-folder="outputRoot"]:text("Default")');
+    await page.waitForFunction(() => /\(default\)/.test(document.querySelectorAll('#kajiba-settings .kajiba-settings-row')[1].textContent));
+    assert.equal(saved().outputRoot, null);
+    // The projects' folder likewise; Default goes back to Kajiba's own.
+    await page.click('#kajiba-settings button[data-folder="projectsRoot"]:text("Default")');
+    await page.waitForFunction(() => /\(default\)/.test(document.querySelectorAll('#kajiba-settings .kajiba-settings-row')[0].textContent));
+    assert.deepEqual([saved().projectsRoot, await page.evaluate(() => window.kajiba.projects.root())], [null, path.join(home, 'projects')]);
+    await answerDialogs(app, { paths: [projects] });
+    before = await dialogsAsked(app);
+    await page.click('#kajiba-settings button[data-folder="projectsRoot"]:text("Choose")');
+    await dialogAfter(app, before);
+    await page.waitForFunction((dir) => document.querySelectorAll('#kajiba-settings .kajiba-settings-path')[0].textContent === dir, projects);
+    assert.equal(saved().projectsRoot, projects);
 
     await choose(notComfy);
     await page.waitForFunction(() => /ComfyUI was not found in/.test(document.querySelector('#kajiba-settings .kajiba-dialog-status').textContent));
     assert.equal(saved().comfyRoot || null, null, 'not kept');
 
     await choose(comfy);
-    await page.waitForFunction((dir) => document.querySelectorAll('#kajiba-settings .kajiba-settings-path')[1].textContent === dir, comfy);
+    await page.waitForFunction((dir) => document.querySelectorAll('#kajiba-settings .kajiba-settings-path')[2].textContent === dir, comfy);
     shown = await box();
-    assert.equal(shown.rows[1], 'ComfyUI ' + comfy + ' Choose Default');
+    assert.equal(shown.rows[2], 'ComfyUI ' + comfy + ' Choose Default');
     assert.equal(shown.status, '');
     assert.equal(shown.focus, 'Choose', 'the focus stays on the button');
     assert.equal(saved().comfyRoot, comfy);
 
     await page.click('#kajiba-settings button[data-folder="comfyRoot"]:text("Default")');
-    await page.waitForFunction(() => /\(default\)/.test(document.querySelectorAll('#kajiba-settings .kajiba-settings-row')[1].textContent));
+    await page.waitForFunction(() => /\(default\)/.test(document.querySelectorAll('#kajiba-settings .kajiba-settings-row')[2].textContent));
     assert.equal(saved().comfyRoot, null);
 
     // A ComfyUI on another computer is asked about first, in the box (John, 2026-12-11). This computer's own share stands in for one.
@@ -88,7 +112,7 @@ test('Settings', async (t) => {
     await page.waitForFunction(() => !document.querySelector('#kajiba-settings .kajiba-settings-ask'));
     assert.equal(saved().comfyRoot, shared);
     await page.click('#kajiba-settings button[data-folder="comfyRoot"]:text("Default")');
-    await page.waitForFunction(() => /\(default\)/.test(document.querySelectorAll('#kajiba-settings .kajiba-settings-row')[1].textContent));
+    await page.waitForFunction(() => /\(default\)/.test(document.querySelectorAll('#kajiba-settings .kajiba-settings-row')[2].textContent));
 
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.getElementById('kajiba-settings').open);
@@ -142,7 +166,7 @@ test('Settings', async (t) => {
     await page.keyboard.press('ArrowRight');
     shown = await box();
     assert.deepEqual(shown.tabs, ['Bloom', 'General*']);
-    assert.equal(shown.rows[0], 'Projects ' + projects);
+    assert.equal(shown.rows[0], 'Projects ' + projects + ' Choose Default');
     await page.keyboard.press('Home');
     assert.deepEqual((await box()).tabs, ['Bloom*', 'General']);
     await page.keyboard.press('End');
