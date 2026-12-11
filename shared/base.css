@@ -136,4 +136,5 @@ footer {
   border-top: 1px solid var(--seam);
   color: var(--muted);
   font-size: 12px;
+  overflow-wrap: anywhere; /* a word without spaces (a server's answer) wraps, and never makes the page scroll sideways */
 }

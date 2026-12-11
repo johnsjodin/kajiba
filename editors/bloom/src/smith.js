@@ -102,10 +102,20 @@
     return { error: 'The model returned no text (finish reason: ' + String(reason) + ').' + refusal };
   }
 
-  // What the status line says about an HTTP error from the endpoint (the body is the server's: shown as text, cut short).
+  // What the status line says about an HTTP error from the endpoint: the server's message from a JSON error ({ error: { message } },
+  // as OpenRouter and LM Studio answer), else the body, as text, cut to fit one line (UX review 2026-12-11-4, M4).
+  const ERROR_CHARS = 160;
   function errorText(endpoint, status, body, model) {
+    let said = String(body || '');
+    try {
+      const data = JSON.parse(said), e = data && (data.error !== undefined ? data.error : data);
+      const message = e && typeof e === 'object' ? e.message : e;
+      if (typeof message === 'string' && message.trim()) said = message;
+    } catch { /* not JSON: the body as it is */ }
+    said = said.replace(/\s+/g, ' ').trim();
+    if (said.length > ERROR_CHARS) said = said.slice(0, ERROR_CHARS - 3) + '...';
     const hint = !model && isLocal(endpoint) ? ' With more than one model loaded, LM Studio needs a model name: set it in File > Settings, Bloom.' : '';
-    return serviceName(endpoint) + ' answered ' + status + ': ' + String(body || '').replace(/\s+/g, ' ').trim().slice(0, 300) + hint;
+    return serviceName(endpoint) + ' answered ' + status + ': ' + said + hint;
   }
 
   // --- LoRAs in the keywords -------------------------------------------------------------------------------------------------

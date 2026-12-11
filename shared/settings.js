@@ -143,7 +143,13 @@
     box.setAttribute('aria-labelledby', 'kajiba-settings-title');
     // The editor's keys do nothing while the box is open, and a list's own Escape closes only the list.
     box.addEventListener('keydown', (ev) => ev.stopPropagation());
-    box.addEventListener('change', (ev) => { if (ev.target === invalid) unmark(); });
+    // A changed value is no longer the one the error was about: the mark and the line go (UX review 2026-12-11-4, L1). A change
+    // that is refused again says so again.
+    box.addEventListener('change', (ev) => {
+      if (ev.target !== invalid) return;
+      unmark();
+      status.textContent = '';
+    });
     // The focus back where it was before the box: a box or button, or nothing (the picture, the wave), so that Space plays or pans
     // again (UX review 2026-12-11-3, M1). Opened from the File menu, that is where the menu had put it back.
     box.addEventListener('close', () => {

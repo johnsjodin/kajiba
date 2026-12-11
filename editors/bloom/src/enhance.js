@@ -82,9 +82,10 @@
   }
 
   button.addEventListener('click', enhance);
-  // Escape stops a request, as it does in Forge, when nothing else is open to close first.
+  // Escape stops a request, as it does in Forge, in Create and when nothing else is open to close first; in Edit it is Edit's
+  // (UX review 2026-12-11-4, M2: it dropped the selection and stopped Enhance at once).
   window.addEventListener('keydown', (ev) => {
-    if (!asking || ev.key !== 'Escape' || ev.defaultPrevented || document.querySelector('dialog[open]')) return;
+    if (!asking || ev.key !== 'Escape' || ev.defaultPrevented || document.body.dataset.mode !== 'generate' || document.querySelector('dialog[open]')) return;
     ev.preventDefault();
     stop();
   });
@@ -94,13 +95,15 @@
   // Each is kept when it is changed (Enter or leaving the box); a value that is not one is said in the window's own line and marked.
   const endpoint = $('smith-endpoint'), model = $('smith-model'), key = $('smith-key'), forget = $('smith-key-forget'), preset = $('smith-preset');
   const Settings = window.KajibaSettings;
+  let kept = null; // the state last shown: what Escape in a box puts back
   function fill(state) {
     if (!state || !endpoint) return;
+    kept = state;
     if (document.activeElement !== endpoint) endpoint.value = state.endpoint;
     if (document.activeElement !== model) model.value = state.model;
     // A key goes only to the address it was given for: one kept for another is said, and not sent here.
     key.placeholder = state.hasKey ? 'Kept: type another to replace it' : state.keyHost ? 'None for this endpoint (one is kept for ' + state.keyHost + ')' : 'None';
-    forget.hidden = !state.keyHost;
+    forget.disabled = !state.keyHost; // greyed, not hidden: the key box keeps its width
     const names = [''].concat(state.presets);
     if ([...preset.options].map((o) => o.value).join('\n') !== names.join('\n')) {
       preset.replaceChildren(...names.map((n) => Object.assign(document.createElement('option'), { value: n, textContent: n || 'Free style' })));
@@ -132,8 +135,14 @@
     });
     forget.addEventListener('click', () => keep(key, { key: '' }).then(() => key.focus()));
     preset.addEventListener('change', () => keep(preset, { preset: preset.value }));
+    // Enter keeps what is typed; Escape puts back what is kept, so that closing the window with it keeps nothing half typed (UX
+    // review 2026-12-11-4, M3). The window then closes as with any Escape.
+    const keptIn = (box) => (box === endpoint ? kept.endpoint : box === model ? kept.model : '');
     for (const box of [endpoint, model, key]) {
-      box.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') box.dispatchEvent(new Event('change', { bubbles: true })); });
+      box.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter') box.dispatchEvent(new Event('change', { bubbles: true }));
+        else if (ev.key === 'Escape' && kept) box.value = keptIn(box);
+      });
     }
     smith.state().then(fill, () => {});
     if (Settings) Settings.onOpen(() => { smith.state().then(fill, () => {}); listModels(); });

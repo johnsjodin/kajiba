@@ -44,6 +44,7 @@
   }
 
   function hide() {
+    if (open) open.box.removeAttribute('aria-activedescendant');
     open = null;
     pop.hidden = true;
     pop.replaceChildren();
@@ -91,7 +92,8 @@
       return row;
     }));
     pop.hidden = false;
-    open.box.setAttribute('aria-activedescendant', open.index >= 0 ? 'gen-tag-' + open.index : '');
+    if (open.index >= 0) open.box.setAttribute('aria-activedescendant', 'gen-tag-' + open.index);
+    else open.box.removeAttribute('aria-activedescendant');
     place();
     const chosen = $('gen-tag-' + open.index);
     if (chosen) chosen.scrollIntoView({ block: 'nearest' });
@@ -110,9 +112,17 @@
     render();
   }
 
+  // The list's word is still the one at the caret: the list is never written somewhere else than it was for (UX review 2026-12-11-4,
+  // H1: the caret moved with Home, then Tab put the tag at the start).
+  const still = (box, at) => {
+    const now = box.selectionStart === box.selectionEnd ? T.wordAt(box.value, box.selectionStart) : null;
+    return !!now && now.kind === at.kind && now.start === at.start && now.word === at.word;
+  };
+
   function take(i) {
     const { box, at, items } = open, item = items[i];
     hide();
+    if (!still(box, at)) return;
     const out = T.insert(box.value, box.selectionStart, at, item.choice);
     box.focus();
     box.setSelectionRange(out.start, out.end);
@@ -133,9 +143,15 @@
     if (ev.inputType === 'insertText' && ev.data && [...ev.data].length > 1) return hide();
     suggest(box);
   });
-  // The keys of an open list, before the prompt and Create hear them (capture on the window).
+  // The keys of an open list, before the prompt and Create hear them (capture on the window). A key that moves the caret, or one
+  // with Ctrl or Alt (Ctrl+Enter generates, Ctrl+Z undoes), closes the list and does what it does.
+  const MOVES = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
   window.addEventListener('keydown', (ev) => {
-    if (!open || ev.target !== open.box || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+    if (!open || ev.target !== open.box) return;
+    if (ev.ctrlKey || ev.altKey || ev.metaKey || MOVES.includes(ev.key)) {
+      if (!['Control', 'Alt', 'Meta', 'Shift'].includes(ev.key)) hide();
+      return;
+    }
     const n = open.items.length;
     const move = { ArrowDown: 1, ArrowUp: -1, PageDown: PAGE, PageUp: -PAGE }[ev.key];
     if (move) open.index = Math.max(0, Math.min(n - 1, (open.index < 0 && move < 0 ? n : open.index) + move));
@@ -151,7 +167,7 @@
     ev.stopImmediatePropagation();
     if (open) render();
   }, true);
-  // The caret moved by a click or the arrows outside the list, or the box was left: the list goes.
+  // The caret moved by a click, or the box was left: the list goes.
   document.addEventListener('click', (ev) => { if (open && !pop.contains(ev.target)) hide(); });
   document.addEventListener('focusout', (ev) => { if (open && ev.target === open.box) hide(); });
   pop.addEventListener('mousedown', (ev) => ev.preventDefault()); // the prompt keeps the focus

@@ -122,7 +122,7 @@ test('Settings', async (t) => {
     let shown = await box();
     assert.deepEqual(shown.tabs, ['Bloom*', 'General']);
     assert.deepEqual(shown.rows, ['Export as [select] [input] %', 'Upscale model [select]', 'Background model [select]', 'Detailer model [select]', 'ControlNet model [select]',
-      'Tag autocomplete [input]', 'Enhance endpoint [input]', 'Enhance model [input]', 'Enhance API key [input]', 'Enhance preset [select]']);
+      'Tag autocomplete [input]', 'Enhance endpoint [input]', 'Enhance model [input]', 'Enhance API key [input] Forget key', 'Enhance preset [select]']);
     assert.equal(shown.focus, 'settings-tab-0');
     // Without ComfyUI the model lists are empty, and say so (John, 2026-12-11: "None yet"); the panels say which model runs.
     assert.deepEqual(await page.evaluate(() => ['upscale-model', 'mat-model', 'gen-ad-model', 'gen-cn-model'].map((id) => {

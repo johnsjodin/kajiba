@@ -29,7 +29,12 @@ test('the status line for an HTTP error names the server, cuts the body short an
   assert.equal(S.errorText('https://openrouter.ai/api/v1/chat/completions', 401, 'No auth', ''), 'openrouter.ai answered 401: No auth');
   assert.match(S.errorText(S.DEFAULT_ENDPOINT, 400, 'x', ''), /needs a model name: set it in File > Settings, Bloom\.$/);
   assert.equal(S.errorText(S.DEFAULT_ENDPOINT, 400, 'x', 'qwen'), 'LM Studio answered 400: x');
-  assert.equal(S.errorText('https://a.example', 500, 'y'.repeat(2000), 'm').length, 'a.example answered 500: '.length + 300);
+  assert.equal(S.errorText('https://a.example', 500, 'y'.repeat(2000), 'm'), 'a.example answered 500: ' + 'y'.repeat(157) + '...');
+  // A JSON error says its message, as OpenRouter and LM Studio give it.
+  assert.equal(S.errorText('https://openrouter.ai/x', 401, JSON.stringify({ error: { message: 'No cookie auth credentials found', code: 401 } }), 'm'),
+    'openrouter.ai answered 401: No cookie auth credentials found');
+  assert.equal(S.errorText('https://a.example', 400, JSON.stringify({ error: 'Model not loaded' }), 'm'), 'a.example answered 400: Model not loaded');
+  assert.equal(S.errorText('https://a.example', 400, JSON.stringify({ error: { code: 3 } }), 'm'), 'a.example answered 400: {"error":{"code":3}}');
   assert.equal(S.errorText('https://a.example', 502, '<html>\n  <p>Bad</p>\n</html>', 'm'), 'a.example answered 502: <html> <p>Bad</p> </html>');
 });
 

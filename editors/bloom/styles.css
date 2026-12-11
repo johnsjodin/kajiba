@@ -518,7 +518,8 @@ input[type="range"].fill:disabled { opacity: .45; cursor: default; }
 .gen-tag[aria-selected="true"] { background: var(--select); }
 .gen-tag-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gen-tag-note { flex: none; color: var(--muted); font-size: 12px; white-space: nowrap; }
-#gen-enhance { flex: none; height: 26px; padding: 0 8px; }
+/* As wide as Stop is, so that the button stays under the pointer when it becomes Stop (UX review 2026-12-11-4, M1). */
+#gen-enhance { flex: none; height: 26px; padding: 0 8px; min-width: 7.1em; justify-content: center; }
 .gen-lora-list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 4px 4px; }
 .gen-lora-item { display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 6px; background: none; border: 0; text-align: left;
   justify-content: flex-start; }

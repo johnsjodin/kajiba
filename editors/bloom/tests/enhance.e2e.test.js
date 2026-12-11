@@ -92,6 +92,22 @@ test('Enhance writes the prompt with Forge\'s model, key and the preset chosen i
   await page.press('#smith-endpoint', 'Enter');
   await page.waitForFunction(() => document.querySelector('.kajiba-settings .kajiba-dialog-status').textContent === 'The endpoint must be an http or https address');
   assert.equal(await page.getAttribute('#smith-endpoint', 'aria-invalid'), 'true');
+  // Escape in a box puts back what is kept, and closes the window: nothing half typed is kept (UX review 2026-12-11-4, M3).
+  await page.fill('#smith-model', 'test/model-half');
+  await page.press('#smith-model', 'Escape');
+  await page.waitForFunction(() => !document.getElementById('kajiba-settings').open);
+  await page.keyboard.press('Control+,');
+  await page.waitForFunction(() => document.getElementById('kajiba-settings').open);
+  assert.equal(await page.inputValue('#smith-model'), 'test/model');
+  assert.equal(await page.inputValue('#smith-endpoint'), 'http://127.0.0.1:' + llm.port + '/v1/chat/completions');
+  // A value put right takes the error line away (L1).
+  await page.fill('#smith-endpoint', 'nope');
+  await page.press('#smith-endpoint', 'Enter');
+  await page.waitForFunction(() => document.querySelector('.kajiba-settings .kajiba-dialog-status').textContent !== '');
+  await page.fill('#smith-endpoint', 'http://127.0.0.1:' + llm.port + '/v1/chat/completions');
+  await page.press('#smith-endpoint', 'Enter');
+  await page.waitForFunction(() => document.querySelector('.kajiba-settings .kajiba-dialog-status').textContent === '');
+  assert.equal(await page.getAttribute('#smith-endpoint', 'aria-invalid'), null);
   await page.keyboard.press('Escape');
 
   // Enhance: the keywords without the LoRA tag and its trigger word go to the model, which is told of the word; the answer takes
@@ -132,10 +148,18 @@ test('Enhance writes the prompt with Forge\'s model, key and the preset chosen i
   assert.ok(chats() - sentBefore <= 1, 'at most the one request');
   assert.equal(await page.inputValue('#gen-prompt'), 'fox, snow, detailtrig <lora:Detailer-KREA2:0.7>');
 
-  // While it asks the button is Stop, and Escape stops: the prompt stays as it was.
+  // While it asks the button is Stop, where Enhance was and as wide (M1), and Escape stops: the prompt stays as it was. In Edit, Escape
+  // is Edit's and does not stop it (M2).
+  const place = () => page.$eval('#gen-enhance', (b) => { const r = b.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.width)]; });
+  const enhanceAt = await place();
   llm.answer('wait');
   await page.click('#gen-enhance');
   await page.waitForFunction(() => document.getElementById('gen-enhance').textContent === 'Stop');
+  assert.deepEqual(await place(), enhanceAt);
+  await page.click('#mode-edit');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.evaluate(() => window.BloomEnhance.asking()), true, 'Escape in Edit is Edit\'s');
+  await page.click('#mode-gen');
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => document.getElementById('status').textContent === 'Enhance stopped: the prompt is as it was');
   assert.equal(await page.textContent('#gen-enhance'), 'Enhance');
@@ -172,6 +196,21 @@ test('Tag autocomplete suggests tags, wildcards and LoRAs at the caret, takes on
   assert.equal(await page.isHidden('#gen-tags'), true);
   await page.keyboard.press('Control+z');
   assert.equal(await page.inputValue('#gen-prompt'), '1girl, ha', 'one step takes it back');
+
+  // A key that moves the caret closes the list, so that nothing is written where the list was not for (UX review 2026-12-11-4, H1);
+  // so does a key with Ctrl (L3).
+  for (const k of ['Home', 'ArrowLeft', 'Control+a']) {
+    await page.keyboard.press('End');
+    await page.keyboard.type('i');
+    await page.waitForFunction(() => !document.getElementById('gen-tags').hidden);
+    await page.keyboard.press(k);
+    assert.equal(await page.isHidden('#gen-tags'), true, k + ' closes the list');
+    assert.equal(await page.getAttribute('#gen-prompt', 'aria-activedescendant'), null);
+    await page.keyboard.press('End');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Escape');
+  }
+  assert.equal(await page.inputValue('#gen-prompt'), '1girl, ha');
 
   // An alias finds its tag; Tab takes the first.
   await page.keyboard.press('Control+a');
