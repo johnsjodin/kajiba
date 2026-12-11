@@ -484,6 +484,8 @@ function register() {
     ready();
     return runner.run(request && typeof request === 'object' ? request : {}, win.webContents);
   });
+  // A picture Create held for the Detailer, saved as the page made it (main/runner.js keep): only this page's, once.
+  handle('comfy:keep', (win, held, picture, passes) => runner.keep(held, picture === null ? null : String(picture), Array.isArray(passes) ? passes : [], win.webContents));
   // Saved in: File Explorer opens the folder with the picture chosen, only for a picture Bloom saved (John, 2026-12-09).
   handle('comfy:reveal', (win, file) => {
     if (!runner.saved(file)) throw new Error('Bloom shows only the pictures it saved');

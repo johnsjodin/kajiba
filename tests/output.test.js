@@ -34,6 +34,23 @@ test('the infotext is Forge\'s: prompt with the LoRA tags, the negative, then th
   assert.match(Output.infotext({ values: { prompt: 'x' }, template: { prompt: 'x, {a|b}' } }, 5), /Template: "x, \{a\|b\}"/);
 });
 
+test('the Detailer\'s passes are in ADetailer\'s keys, the second and on with ADetailer\'s ordinals, and only their own fields kept', () => {
+  const passes = Output.detailPasses([
+    { model: 'sam3.1_multiplex_fp16.safetensors', words: 'face:4', confidence: 0.3, prompt: 'smiling, freckles', denoise: 0.4, padding: 32, blur: 4, grow: 4, top: 0, evil: 'x' },
+    { model: 'sam3.1_multiplex_fp16.safetensors', words: 'hand:4', confidence: 0.5, prompt: '', denoise: 0.5, padding: 32, blur: 4, grow: 8, top: 2, steps: 12, cfg: 'no', sampler: 'euler' },
+    null,
+  ]);
+  assert.deepEqual(passes.map((p) => Object.keys(p).sort()), [
+    ['blur', 'confidence', 'denoise', 'grow', 'model', 'padding', 'prompt', 'top', 'words'],
+    ['blur', 'confidence', 'denoise', 'grow', 'model', 'padding', 'sampler', 'steps', 'top', 'words'],
+  ]);
+  const settings = Output.infotext({ ...JOB, detail: passes }, 5, '0.44.0').split('\n')[2];
+  assert.match(settings, /, Model: JANK2_v1\.0_INT8_CONVROT, ADetailer model: sam3\.1_multiplex_fp16, ADetailer model classes: "face:4", ADetailer prompt: "smiling, freckles", ADetailer confidence: 0\.3, ADetailer dilate erode: 4, ADetailer mask blur: 4, ADetailer denoising strength: 0\.4, ADetailer inpaint only masked: True, ADetailer inpaint padding: 32, ADetailer model 2nd: sam3\.1_multiplex_fp16, /);
+  assert.match(settings, /ADetailer model classes 2nd: "hand:4", ADetailer confidence 2nd: 0\.5, ADetailer method to decide top k masks 2nd: Area, ADetailer mask only top k 2nd: 2, ADetailer dilate erode 2nd: 8, /);
+  assert.match(settings, /ADetailer use separate steps 2nd: True, ADetailer steps 2nd: 12, ADetailer use separate sampler 2nd: True, ADetailer sampler 2nd: Euler, VAE: /);
+  assert.doesNotMatch(settings, /ADetailer prompt 2nd|CFG scale 2nd/, 'an empty prompt and a CFG that is not a number are left out');
+});
+
 test('names go on from the largest number in the day\'s folder, as in Forge', () => {
   assert.equal(Output.nextNumber([]), 0);
   assert.equal(Output.nextNumber(['00034-1.png', '00007-2.png', 'notes.txt', '12-x.png']), 35);

@@ -396,6 +396,41 @@ test('the Detailer\'s finder sends the words to SAM 3 and gives a black mask, th
   assert.match(events.find((e) => e.type === 'error').message, /Confidence must be a number from 0 to 1/);
 });
 
+test('with the Detailer Create\'s picture is held, its parts are not saved, and keep saves the picture the page made, once', async (t) => {
+  const { events, runner, until, root } = await setUp(t);
+  const owner = { name: 'page' };
+  const files = () => (fs.existsSync(path.join(root, 'output')) ? fs.readdirSync(path.join(root, 'output')).flatMap((d) => fs.readdirSync(path.join(root, 'output', d))) : []);
+  runner.run({ workflow: KREA.name, hold: true, values: { prompt: 'two women at a cafe', seed: 3, steps: 2, width: 64, height: 48 } }, owner);
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  const r = events.find((e) => e.type === 'result');
+  assert.equal(r.file, null, 'held, not saved yet');
+  assert.equal(typeof r.held, 'number');
+  assert.deepEqual(files(), []);
+  // A part through the Detailer's inpaint: its own kind, and not saved.
+  events.length = 0;
+  runner.run({ workflow: KREA.name, kind: 'detailer', images: { image: pngUrl(64, 64), mask: pngUrl(64, 64) }, values: { prompt: 'a face', seed: 3, steps: 2, denoise: 0.4, width: 64, height: 64 } }, owner);
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  assert.equal(events.find((e) => e.type === 'error'), undefined);
+  assert.ok(events.every((e) => e.kind === 'detailer'));
+  assert.equal(events.find((e) => e.type === 'result').file, null);
+  assert.deepEqual(files(), []);
+  // Only its page keeps it, only at its size, and once; the passes go into the infotext in ADetailer's keys.
+  assert.throws(() => runner.keep(r.held, null, [], { name: 'other' }), /Bloom holds no such picture/);
+  assert.throws(() => runner.keep(r.held, pngUrl(32, 32), [], owner), /must be the size it was made at/);
+  const file = runner.keep(r.held, pngUrl(64, 48), [{ model: 'sam3.1_multiplex_fp16.safetensors', words: 'face:4', confidence: 0.3, denoise: 0.4, padding: 32, blur: 4, grow: 4 }], owner);
+  assert.deepEqual(files(), [path.basename(file)]);
+  assert.equal(runner.saved(file), true);
+  assert.match(Png.texts(fs.readFileSync(file)).parameters, /, Seed: 3, .*ADetailer model: sam3\.1_multiplex_fp16, ADetailer model classes: "face:4", /);
+  assert.throws(() => runner.keep(r.held, null, [], owner), /Bloom holds no such picture/, 'once');
+  // A page that goes away lets go of what it held.
+  events.length = 0;
+  runner.run({ workflow: KREA.name, hold: true, values: { prompt: 'x', seed: 4, steps: 2, width: 64, height: 48 } }, owner);
+  await until(() => events.some((e) => e.type === 'done'));
+  const again = events.find((e) => e.type === 'result').held;
+  runner.cancelAll(owner);
+  assert.throws(() => runner.keep(again, null, [], owner), /Bloom holds no such picture/);
+});
+
 test('Generate with Hires fix sends a second pass whose upscale model ComfyUI has, and refuses one it has not got before anything is sent', async (t) => {
   const { events, runner, until, asked } = await setUp(t);
   const values = { prompt: 'a fox', seed: 3, steps: 2, hr_upscaler: '4x_NMKD-Superscale-SP_178000_G.pth', hr_width: 64, hr_height: 48, hr_denoise: 0.4, hr_steps: 3 };
