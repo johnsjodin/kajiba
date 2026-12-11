@@ -61,7 +61,7 @@
           <button id="btn-flip-v" title="Mirror the image top to bottom">Flip vertical</button>
         </div>
         <p class="group-label" title="Larger through an upscale model in ComfyUI">Upscale</p>
-        <p id="upscale-using" class="note">No model yet: choose one in File &gt; Settings</p>
+        <p id="upscale-using" class="note model-using">No model yet (File &gt; Settings)</p>
         <label class="check" title="After the model, make the picture again tile by tile with Refine's Model, Prompt, Strength and From, as Forge's SD upscale: new detail at the new size. The result is a new layer, Refined"><input id="upscale-tiles" type="checkbox"> Refine in tiles</label>
         <div class="row upscale-overlap-row">
           <label title="Pixels each tile shares with the next, blended so that no seam shows">Overlap <input id="upscale-overlap" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" min="0" max="512" step="8" value="64"></label>
@@ -618,7 +618,7 @@
           <div class="row mat-model-row">
             <button id="btn-mat-model" title="Let a background removal model in ComfyUI find the figure, and remove the rest, for a background of any colours. The model is chosen in Settings">With a model</button>
           </div>
-          <p id="mat-model-using" class="note">No model yet: choose one in File &gt; Settings</p>
+          <p id="mat-model-using" class="note model-using">No model yet (File &gt; Settings)</p>
         </div>
         <div class="row">
           <button id="btn-mat-apply" title="Make the removal part of the layer, as one undo step (Enter)">Apply</button>

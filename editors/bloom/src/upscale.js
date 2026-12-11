@@ -85,7 +85,7 @@
     const using = model ? '. Model: ' + Form.stem(model) : '';
     button.title = job ? 'Stop the upscale (Escape): the image stays as it is' : why ? TITLE + '. ' + why : TITLE + using;
     $('upscale-model').title = MODEL_TITLE + (model ? ': ' + Form.stem(model) : '');
-    $('upscale-using').textContent = Form.modelLine(model);
+    $('upscale-using').textContent = $('upscale-using').title = Form.modelLine(model);
     for (const id of ['upscale-model', 'upscale-tiles']) $(id).disabled = !!job;
     $('upscale-overlap').disabled = !!job || !$('upscale-tiles').checked;
     Refine.render(); // Refine waits while Upscale runs, and says so

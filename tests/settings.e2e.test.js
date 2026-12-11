@@ -127,7 +127,7 @@ test('Settings', async (t) => {
       const s = document.getElementById(id);
       return s.value + '|' + [...s.options].map((o) => o.textContent).join(',');
     })), ['|None yet', '|None yet', '|None yet', '|None yet']);
-    assert.equal(await page.textContent('#upscale-using'), 'No model yet: choose one in File > Settings');
+    assert.equal(await page.textContent('#upscale-using'), 'No model yet (File > Settings)');
     // The format chosen here is the one the controls' code reads: the quality box comes alive for WebP.
     assert.equal(await page.isDisabled('#export-quality'), true, 'PNG has no quality');
     await page.selectOption('#export-format', 'webp');

@@ -201,6 +201,9 @@ details.sub > summary:hover { color: var(--text); } /* the accent as text on a h
    is not read as a part of the tiles (John, 2026-12-10, UX review L3). The indent is the tick's box and gap, measured
    (tests/refine.e2e.test.js keeps the two in line). */
 .upscale-overlap-row { padding-left: 26px; }
+/* Which model Upscale and With a model run: one line, a long name cut with its whole text in the hover text (src/upscale.js). */
+/* width 0 and min-width 100%: the line takes the menu's or the tab's width and never widens it. */
+.model-using { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 0; min-width: 100%; box-sizing: border-box; }
 .upscale-go { align-self: stretch; justify-content: flex-end; }
 
 .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: flex-end; }
