@@ -32,7 +32,7 @@ const ofBase = (base) => (typeof base === 'string' ? BY_BASE[base.trim().toLower
 // The family of a LoRA from its info file (Forge's .json beside it): Civitai's base model first, then Forge's "sd version".
 function ofLora(info) {
   const i = info || {};
-  const lookup = i.civitai_lookup || {};
+  const lookup = i.civitai_lookup || i.lora_info || {}; // lora_info: LoRA Info's record before it was renamed
   return ofBase(lookup.base_model) || SD_VERSIONS[String(i['sd version'] || '').toLowerCase()] || null;
 }
 

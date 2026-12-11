@@ -489,7 +489,7 @@ function create(options) {
       if (!file) throw new Error(name + ' is not in ComfyUI\'s folders');
       return { status: (await options.lookup.one(file, kind === 'lora' ? 'lora' : 'checkpoint')).status };
     } catch (err) {
-      return { status: 'failed', message: String(err.message), stop: err.kind === 'rate' || /is off in this app$/.test(err.message) };
+      return { status: 'failed', message: String(err.message), stop: err.kind === 'rate' || err.kind === 'off' };
     } finally {
       looking = false;
     }

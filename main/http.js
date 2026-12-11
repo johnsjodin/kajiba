@@ -1,4 +1,5 @@
-// What the main process's requests to other servers share (Prompt Smith's language model, Civitai). No Electron; tests/http.test.js.
+// What the main process's requests to other servers share (Prompt Smith's language model, Civitai). No Electron; tested through
+// tests/smith-main.test.js and tests/lookup.test.js.
 'use strict';
 
 // A response's body as bytes, read no further than `max`: a broken or hostile server must not fill the main process's memory

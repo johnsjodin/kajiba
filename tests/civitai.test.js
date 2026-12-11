@@ -36,6 +36,13 @@ test('HTML descriptions become plain text with paragraphs and list items', () =>
   const t = Date.now();
   Civitai.htmlToText('<p>' + ' '.repeat(200000) + 'x</p>');
   assert.ok(Date.now() - t < 500);
+  // Nor are unclosed tags (7.5 s for these before), and a description past the most read is cut.
+  for (const hostile of ['<script '.repeat(40000), '<a'.repeat(40000), '<p x="'.repeat(40000)]) {
+    const s = Date.now();
+    Civitai.htmlToText(hostile);
+    assert.ok(Date.now() - s < 500, hostile.slice(0, 8) + ': ' + (Date.now() - s) + ' ms');
+  }
+  assert.strictEqual(Civitai.htmlToText('<b>a</b>' + 'x'.repeat(300000)).length, 200000 - '<b></b>'.length);
 });
 
 test('the preview is the first PG picture, else the first picture; never a video', () => {

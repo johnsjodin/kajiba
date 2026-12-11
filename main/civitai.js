@@ -52,12 +52,17 @@ const decode = (text) => text.replace(/&(#x[0-9a-f]{1,6}|#[0-9]{1,7}|[a-z]{2,8})
 });
 const BLOCKS = new Set(['p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'table', 'tr', 'blockquote', 'pre', 'hr']);
 
+// The most of a description read: notes need no more, and the main process waits while it is read.
+const MAX_DESCRIPTION = 200000;
+
 // Civitai's descriptions are HTML: plain text with the paragraphs kept apart, list items as "- ". What a script or style holds is
-// not text.
-function htmlToText(markup) {
-  if (!markup || typeof markup !== 'string') return '';
+// not text. A tag never runs past the next "<": with [^>]* an unclosed one was read to the end from every "<" (7.5 s for 320 KB,
+// security review 2026-12-11).
+function htmlToText(input) {
+  if (!input || typeof input !== 'string') return '';
+  const markup = input.slice(0, MAX_DESCRIPTION);
   const parts = [];
-  const tags = /<!--[\s\S]*?(?:-->|$)|<(script|style)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)|<(\/?)([a-z][a-z0-9]*)\b[^>]*>/gi;
+  const tags = /<!--[\s\S]*?(?:-->|$)|<(script|style)\b[^<>]*>[\s\S]*?(?:<\/\1\s*>|$)|<(\/?)([a-z][a-z0-9]*)\b[^<>]*>/gi;
   let at = 0, m;
   while ((m = tags.exec(markup))) {
     parts.push(decode(markup.slice(at, m.index)));

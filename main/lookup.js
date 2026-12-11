@@ -58,7 +58,8 @@ function headerHash(file) {
 
 const jsonOf = (file) => file.replace(/\.[^.\\/]+$/, '') + '.json';
 
-// The .json beside a model, or {} when there is none. One that does not read is never written over: it throws.
+// The .json beside a model, or {} when there is none. One that does not read, or is not an object of fields, is never written
+// over: it throws.
 function readInfo(file) {
   const at = jsonOf(file);
   if (!fs.existsSync(at)) return {};
@@ -66,9 +67,10 @@ function readInfo(file) {
   try {
     data = JSON.parse(fs.readFileSync(at, 'utf8').replace(/^﻿/, ''));
   } catch {
-    throw new Error('The info file beside ' + path.basename(file) + ' does not read, so it is left as it is');
+    data = undefined;
   }
-  return data && typeof data === 'object' && !Array.isArray(data) ? data : {};
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('The info file beside ' + path.basename(file) + ' does not read, so it is left as it is');
+  return data;
 }
 
 // Written beside the model through a file put in its place, so that a stop half way never leaves a broken .json.
@@ -82,18 +84,6 @@ const hasPreview = (file) => {
   const stem = file.replace(/\.[^.\\/]+$/, '');
   return PREVIEW_EXTS.some((ext) => fs.existsSync(stem + '.' + ext) || fs.existsSync(stem + '.preview.' + ext));
 };
-
-// What a file's .json says now about its lookup: { looked: status or '', due: whether a lookup would ask Civitai again }.
-function stateOf(file, now = Date.now()) {
-  let record = null, time;
-  try {
-    record = Civitai.recordOf(readInfo(file));
-    time = Civitai.fileTime(fs.statSync(file, { bigint: true }));
-  } catch {
-    return { looked: '', due: false };
-  }
-  return { looked: (record && String(record.status || '')) || '', due: Civitai.needsLookup(record, time, now) };
-}
 
 // options: api (main/civitai-client.js), now (a Date), log(text).
 function create(options) {
@@ -181,4 +171,4 @@ function create(options) {
   return { one };
 }
 
-module.exports = { create, sha256, autov1, headerHash, readInfo, stateOf, PREVIEW_EXTS };
+module.exports = { create, sha256, autov1, headerHash, readInfo, PREVIEW_EXTS };

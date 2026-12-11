@@ -399,9 +399,8 @@ label.gen-hr-text textarea { flex: 1; min-width: 0; box-sizing: border-box; resi
 .gen-pics-top #gen-pics-find { flex: none; }
 .gen-pics-grid > .gen-pics-none { grid-column: 1 / -1; margin: 8px 0; }
 /* A workflow's card has no picture: Bloom's flower in its place. */
-.gen-pic .gen-pic-none { display: flex; align-items: center; justify-content: center; color: var(--muted); }
+.gen-pic span.gen-pic-none { display: flex; align-items: center; justify-content: center; color: var(--muted); }
 .gen-pic .gen-pic-none .ic { width: 40px; height: 40px; }
-.gen-pic.other .gen-pic-none .ic { opacity: 1; }
 .gen-pics-top { display: flex; align-items: flex-end; gap: 12px; margin-bottom: 10px; }
 .gen-pics-top label.wide { color: var(--muted); }
 .gen-pics-top label.wide:first-child { flex: 1; }

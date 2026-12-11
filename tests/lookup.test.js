@@ -160,24 +160,44 @@ test('Civitai that cannot answer leaves the .json as it was; a .json that does n
     await assert.rejects(Lookup.create({ api: Client.create({ base: server.base }) }).one(file, 'lora'), { kind, message });
     assert.ok(!fs.existsSync(path.join(dir, 'x.json')));
   }
-  await assert.rejects(Lookup.create({ api: Client.create({ base: 'off' }) }).one(file, 'lora'), { kind: 'unavailable', message: 'Civitai is off in this app' });
-  fs.writeFileSync(path.join(dir, 'x.json'), '{ broken');
-  await assert.rejects(Lookup.create({ api: Client.create({ base: 'off' }) }).one(file, 'lora'), /does not read, so it is left as it is/);
-  assert.strictEqual(fs.readFileSync(path.join(dir, 'x.json'), 'utf8'), '{ broken');
-  assert.strictEqual(Library.loraList([dir], ['x.safetensors'])[0].due, false);
+  await assert.rejects(Lookup.create({ api: Client.create({ base: 'off' }) }).one(file, 'lora'), { kind: 'off', message: 'Civitai is off in this app' });
+  // Neither one that does not read, nor one that reads as something else than fields (an array, a string, null).
+  for (const text of ['{ broken', '[1, 2]', '"text"', 'null']) {
+    fs.writeFileSync(path.join(dir, 'x.json'), text);
+    await assert.rejects(Lookup.create({ api: Client.create({ base: 'off' }) }).one(file, 'lora'), /does not read, so it is left as it is/, text);
+    assert.strictEqual(fs.readFileSync(path.join(dir, 'x.json'), 'utf8'), text);
+    assert.strictEqual(Library.loraList([dir], ['x.safetensors'])[0].due, false, text);
+  }
 });
 
-test('the client: pictures only over https, and with a stand-in API only from it; answers kept small, no hash that is not one', async () => {
+test('the client asks only Civitai (with a stand-in, only it), also where a redirect points; answers kept small', async () => {
   const asked = [];
-  const fetch = async (url) => { asked.push(url); return new Response('x'.repeat(10), { status: 200, headers: { 'content-type': 'text/html' } }); };
+  const answers = {
+    'https://image.civitai.com/a.png': () => new Response('x', { status: 200, headers: { 'content-type': 'text/html' } }),
+    'https://image.civitai.com/moved.png': () => new Response(null, { status: 302, headers: { location: '/a.png' } }),
+    'https://image.civitai.com/away.png': () => new Response(null, { status: 302, headers: { location: 'http://127.0.0.1:8188/view' } }),
+    'https://image.civitai.com/loop.png': () => new Response(null, { status: 301, headers: { location: '/loop.png' } }),
+  };
+  const fetch = async (url, init) => {
+    asked.push(url);
+    assert.strictEqual(init.redirect, 'manual', 'each redirect is checked before it is followed');
+    return (answers[url] || (() => new Response('x', { status: 200, headers: { 'content-type': 'text/html' } })))();
+  };
   const real = Client.create({ fetch });
-  await assert.rejects(real.image('http://elsewhere.example/a.png'), /only over https/);
-  await assert.rejects(real.image('https://image.example/a.png'), /not a picture/);
+  await assert.rejects(real.image('http://image.civitai.com/a.png'), /asks only Civitai, not http:\/\/image\.civitai\.com/);
+  await assert.rejects(real.image('https://image.example/a.png'), /asks only Civitai, not https:\/\/image\.example/);
+  await assert.rejects(real.image('https://evilcivitai.com/a.png'), /asks only Civitai/);
+  await assert.rejects(real.image('https://image.civitai.com/moved.png'), /not a picture/, 'a redirect within Civitai is followed');
+  await assert.rejects(real.image('https://image.civitai.com/away.png'), /asks only Civitai, not http:\/\/127\.0\.0\.1:8188/);
+  await assert.rejects(real.image('https://image.civitai.com/loop.png'), /in circles/);
+  assert.deepStrictEqual(asked.slice(0, 3), ['https://image.civitai.com/moved.png', 'https://image.civitai.com/a.png', 'https://image.civitai.com/away.png']);
+  assert.strictEqual(asked.filter((u) => u.includes('127.0.0.1')).length, 0);
   // A stand-in's recorded answer names Civitai's image server: never asked.
+  asked.length = 0;
   const client = Client.create({ base: 'https://civitai.example/api/v1', fetch });
-  await assert.rejects(client.image('https://image.civitai.com/x/original=true/1.jpeg'), /only from https:\/\/civitai\.example/);
+  await assert.rejects(client.image('https://image.civitai.com/x/original=true/1.jpeg'), /asks only https:\/\/civitai\.example/);
   await assert.rejects(client.image('https://civitai.example/images/a.png'), /not a picture/);
-  assert.deepStrictEqual(asked, ['https://image.example/a.png', 'https://civitai.example/images/a.png']);
+  assert.deepStrictEqual(asked, ['https://civitai.example/images/a.png']);
   await assert.rejects(client.versionByHash('../models/1'), /Not a hash/);
   await assert.rejects(client.model(-1), { kind: 'missing' });
   const big = Client.create({ base: 'https://civitai.example/api/v1', fetch: async () => new Response('{}', { headers: { 'content-length': String(64 * 1024 * 1024) } }) });
