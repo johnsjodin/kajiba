@@ -11,6 +11,7 @@
   const editor = doc.documentElement.dataset.editor;
   const api = root.kajiba;
   const NAMES = { cut: 'Cut', bloom: 'Bloom', wave: 'Wave' };
+  const HELD = 'Close the project first (File > Close project): its Save writes where it is';
   const opening = []; // what the editor does when the box opens (Bloom asks ComfyUI for its lists again)
 
   const el = (tag, props, ...children) => {
@@ -20,7 +21,13 @@
     return node;
   };
 
-  let box = null, general = null, status = null, tabs = null, panels = [], before = null;
+  let box = null, general = null, status = null, tabs = null, panels = [], before = null, projectsIn = null;
+
+  // The line under the panels: an error in red, as the editors' status lines (UX review 2026-12-11 (10), L3).
+  function say(text, error) {
+    status.textContent = text;
+    status.classList.toggle('error', !!error && !!text);
+  }
 
   // General: the projects folder, the folder for Bloom's pictures made without a project, and ComfyUI's and Forge's, each with
   // Choose and Default, kept the moment they are chosen (docs/first-run.md). The projects and pictures count at once; ComfyUI and
@@ -30,6 +37,10 @@
     const { folders, home, moved } = await api.settings.folders();
     const open = root.KajibaProject && root.KajibaProject.current();
     general.replaceChildren();
+    // Another projects folder than the window showed: the editor's undo steps forget their projects (Session.forgetProjects).
+    const at = folders.projectsRoot.chosen || folders.projectsRoot.default;
+    if (projectsIn !== null && projectsIn !== at) root.dispatchEvent(new root.Event(root.Session.MOVED));
+    projectsIn = at;
     const row = (label, value, title, ...buttons) => {
       // A long path is cut at its start, where it is like the others, and keeps the folder's own name (UX review 2026-12-11-3,
       // L3): the box runs right to left, the path in it left to right.
@@ -43,20 +54,22 @@
       const held = key === 'projectsRoot' && !!open; // under an open project
       const choose = el('button', {
         type: 'button', textContent: 'Choose', disabled: held,
-        title: held ? 'Close the project first (File > Close project): its Save writes where it is' : f.made ? 'Pick the folder for ' + f.name.toLowerCase() : 'Pick the folder ' + f.name + ' is in',
+        title: held ? HELD : f.made ? 'Pick the folder for ' + f.name.toLowerCase() : 'Pick the folder ' + f.name + ' is in',
       });
-      const back = el('button', { type: 'button', textContent: 'Default', title: 'Go back to ' + f.default, disabled: !f.chosen || held });
+      const back = el('button', { type: 'button', textContent: 'Default', title: held ? HELD : 'Go back to ' + f.default, disabled: !f.chosen || held });
       choose.dataset.folder = key;
       back.dataset.folder = key;
       choose.addEventListener('click', () => pick(key, () => api.settings.chooseFolder(key)));
       back.addEventListener('click', () => pick(key, () => api.settings.defaultFolder(key)));
       row(f.name, now + (f.chosen ? '' : ' (default)'), f.what + ': ' + now, choose, back);
       const later = !f.now && f.inUse && f.inUse.toLowerCase() !== now.toLowerCase();
-      general.append(el('p', { className: 'kajiba-dialog-label', textContent: f.what + (later ? '. Kajiba uses ' + f.inUse + ' until it starts again.' : '.') }));
+      // Why it is greyed stands in the window too: a disabled button takes no focus, so its hover text is the mouse's only (L9).
+      const more = held ? '. Close the project to change it.' : later ? '. Kajiba uses ' + f.inUse + ' until it starts again.' : '.';
+      general.append(el('p', { className: 'kajiba-dialog-label', textContent: f.what + more }));
     }
     // Kajiba's own folder could not be written in (installed under Program Files): its defaults are in Documents instead.
     if (moved) general.append(el('p', { className: 'kajiba-dialog-label', textContent: 'Kajiba\'s own folder cannot be written in, so its defaults are in ' + home + '.' }));
-    status.textContent = said || '';
+    say(said || '', true);
   }
 
   async function pick(key, ask) {
@@ -77,7 +90,7 @@
         return;
       }
     } catch (err) {
-      status.textContent = String(err && err.message);
+      say(String(err && err.message), true);
     }
     const again = general.querySelector('button[data-folder="' + key + '"]');
     if (again) again.focus();
@@ -155,13 +168,13 @@
     box.addEventListener('change', (ev) => {
       if (ev.target !== invalid) return;
       unmark();
-      status.textContent = '';
+      say('');
     });
     // The focus back where it was before the box: a box or button, or nothing (the picture, the wave), so that Space plays or pans
     // again (UX review 2026-12-11-3, M1). Opened from the File menu, that is where the menu had put it back.
     box.addEventListener('close', () => {
       unmark();
-      status.textContent = '';
+      say('');
       if (before && before !== doc.body && before.isConnected && before.offsetParent !== null) before.focus();
       else if (box.contains(doc.activeElement)) doc.activeElement.blur();
     });
@@ -191,7 +204,7 @@
       unmark();
       invalid = control;
       control.setAttribute('aria-invalid', 'true');
-      status.textContent = why;
+      say(why, true);
     }
     control.focus();
   }

@@ -109,6 +109,18 @@
   // The status line after an undo or redo: `label`, and the project it went back to when it moved.
   const saidAfter = (label, before, after) => (after && after !== before ? label + ': back in ' + after : label);
 
+  // With another projects folder chosen (Settings, with no project open), a name in a step would be that folder's project of the same
+  // name, and Save project would replace it without asking (UX review 2026-12-11 (10), H1). So every step forgets its project: undo
+  // still goes back to the work, with no project. `steps` are Cut's steps or Bloom's states, changed as they are: the histories
+  // and Bloom's saved mark know them by identity. Wave's are WaveSounds.forgetProjects. The page is told by MOVED, on window.
+  const MOVED = 'kajiba-projects-moved';
+  function forgetProjects(steps) {
+    for (const step of steps) {
+      if (step.crosses) step.project = null;
+      if (step.crossing) step.crossing = crossing(null, null);
+    }
+  }
+
   // ---- Close project ----
   // File > Close project (docs/first-run.md): what is open stays, with no project, so that nothing is saved in one by chance
   // (John, 2026-12-11: "om man medvetet inte väljer ska det ju inte hamna i en projektmapp"). Undo brings the project back, as
@@ -116,7 +128,7 @@
   const CLOSE_LABEL = 'Close project';
   const closedSaid = (name) => 'Closed the project ' + name + '. What is open stays open; Save project asks for a project';
 
-  const api = { EDITORS, NAMES, editorUrl, projectFrom, parsed, asksBeforeReplace, editorFor, elsewhere, projectLabel, wayBack, projectAfter, crossing, projectUndone, projectRedone, saidAfter, CLOSE_LABEL, closedSaid };
+  const api = { EDITORS, NAMES, editorUrl, projectFrom, parsed, asksBeforeReplace, editorFor, elsewhere, projectLabel, wayBack, projectAfter, crossing, projectUndone, projectRedone, saidAfter, MOVED, forgetProjects, CLOSE_LABEL, closedSaid };
   root.Session = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

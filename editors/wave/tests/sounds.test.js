@@ -81,6 +81,20 @@ test('Open project, then Close project: undo goes back into the project, and the
   assert.deepEqual(ways, [['work', 'Ada'], ['old', 'Bea'], ['work', 'Ada'], ['work', null], ['work', 'Ada'], ['old', 'Bea']]);
 });
 
+test('forgetProjects: with another projects folder, undo and redo still go to the works, with no project', () => {
+  const old = { ...Sounds.work(7, {}), song: {} }, work = Sounds.work(7);
+  Sounds.openOver(work, old, 'Bea');
+  Sounds.closeOver(work, 'Ada');
+  Sounds.forgetProjects(work);
+  const back = [Sounds.goBack(work, null), Sounds.goBack(work, null)];
+  assert.deepEqual(back.map((to) => [to.work === old ? 'old' : 'work', to.project]), [['work', null], ['old', null]]);
+  // And from the work gone back to: its redo, and what that one's own links say.
+  old.after.project = 'Ada';
+  work.after.project = 'Ada';
+  Sounds.forgetProjects(old);
+  assert.deepEqual([old.after.project, work.after.project], [null, null]);
+});
+
 test('Close project is the newest step: undo and redo go to the project before the sounds\' own steps, Open project\'s do not', () => {
   const work = Sounds.work(7);
   assert.deepEqual([Sounds.projectFirst(work, 'back'), Sounds.projectFirst(work, 'forward')], [false, false]);

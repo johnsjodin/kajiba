@@ -218,6 +218,17 @@
     return to;
   }
 
+  // Another projects folder is chosen: the works undo and redo go to are kept, with no project (Session.forgetProjects says why).
+  function forgetProjects(work, seen = new Set()) {
+    if (seen.has(work)) return;
+    seen.add(work);
+    for (const link of [work.before, work.before && work.before.then, work.after]) {
+      if (!link) continue;
+      link.project = null;
+      forgetProjects(link.work, seen);
+    }
+  }
+
   // Keeps what the undo steps of all the sounds hold together within `limit`: the oldest go first,
   // whichever sound they are in (a step's `turn` says when it was made). A sound where something can be
   // redone is left alone. `cost` gives the bytes a list of steps holds. Gives [{ sound, history }], the
@@ -238,7 +249,7 @@
     return free.filter((s) => undo.get(s) !== s.history.undo).map((s) => ({ sound: s, history: { ...s.history, undo: undo.get(s) } }));
   }
 
-  const api = { MOST, MOST_BYTES, LAST_ID, NO_ROOM, SONG_UNDO, bytesOf, hasRoom, hasRoomFor, refusal, settle, tabbed, emptyWords, untabbed, shownAfter, sound, work, freeName, nameParts, middleCut, next, mark, changed, unkept, hasSong, unsaved, untouched, openOver, closeOver, projectFirst, goBack, goForward, fitUndo };
+  const api = { MOST, MOST_BYTES, LAST_ID, NO_ROOM, SONG_UNDO, bytesOf, hasRoom, hasRoomFor, refusal, settle, tabbed, emptyWords, untabbed, shownAfter, sound, work, freeName, nameParts, middleCut, next, mark, changed, unkept, hasSong, unsaved, untouched, openOver, closeOver, projectFirst, goBack, goForward, forgetProjects, fitUndo };
   root.WaveSounds = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

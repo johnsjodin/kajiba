@@ -3731,6 +3731,8 @@
 
   // Leaving Bloom or closing Kajiba with changes that were neither saved in a
   // project, exported nor copied out asks first: Save, Don't save, Cancel (shared/leave.js).
+  // Another projects folder was chosen (shared/session.js, MOVED): undo does not go into a project any more.
+  window.addEventListener(Session.MOVED, () => Session.forgetProjects(state.history.entries.map((entry) => entry.state)));
   KajibaLeave.attach({ unsaved, save: () => saveProject(false) });
 
   // ---------- folding groups and header menus ----------

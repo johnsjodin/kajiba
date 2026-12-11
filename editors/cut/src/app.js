@@ -1931,6 +1931,8 @@
 
   // Leaving with a sequence that was neither saved nor exported since it last
   // changed asks first: Save, Don't save, Cancel (shared/leave.js).
+  // Another projects folder was chosen (shared/session.js, MOVED): undo does not go into a project any more.
+  window.addEventListener(Session.MOVED, () => Session.forgetProjects(History.steps(history)));
   KajibaLeave.attach({ unsaved, save: () => saveProject(false) });
 
   // For trying things from the console and in tests: load a clip without the file

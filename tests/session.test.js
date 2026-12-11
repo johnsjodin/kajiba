@@ -95,6 +95,15 @@ test('projectLabel: the name in the header, and the whole name in its hover text
   assert.match(none.title, /^No project yet: Save project asks for one, Export asks where/);
 });
 
+test('forgetProjects: with another projects folder, no undo step leads into a project, and the steps stay the same objects', () => {
+  const cut = [{ clips: [1] }, { clips: [2], crosses: true, project: 'Ada' }];
+  const bloom = [{ doc: 1 }, { doc: 2, crossing: Session.crossing('Ada', null) }, { doc: 3, crossing: Session.crossing(null, 'Bea') }];
+  Session.forgetProjects(cut.concat(bloom));
+  assert.deepEqual(cut, [{ clips: [1] }, { clips: [2], crosses: true, project: null }]);
+  assert.equal(Session.projectAfter(cut[1], null), null);
+  assert.deepEqual(bloom.map((s) => s.crossing), [undefined, { from: null, to: null }, { from: null, to: null }]);
+});
+
 test('saidAfter names the project an undo went back to, and only when it moved', () => {
   assert.equal(Session.saidAfter('Undo', 'Two', 'One'), 'Undo: back in One');
   assert.equal(Session.saidAfter('Undo', 'One', 'One'), 'Undo');

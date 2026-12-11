@@ -246,5 +246,52 @@ test('Settings', async (t) => {
     assert.deepEqual((await projectsButtons())[0].slice(0, 2), ['Choose', false]);
   });
 
+  // UX review 2026-12-11 (10), H1: a project's name in an undo step is a folder in the projects folder it was opened from. With
+  // another projects folder chosen since, undo went into that one's project of the same name, and Save project replaced it unasked.
+  await t.test('Close project, another projects folder, then undo: the project does not come back as the other folder\'s', async () => {
+    const other = path.join(work, 'other-projects');
+    for (const root of [projects, other]) fs.mkdirSync(path.join(root, 'Ada'), { recursive: true });
+    for (const [editor, api] of [['cut', 'VideoEditor'], ['bloom', 'ImageEditor'], ['wave', 'AudioEditor']]) {
+      await page.evaluate(() => window.kajiba.settings.defaultFolder('projectsRoot'));
+      await answerDialogs(app, { paths: [projects] });
+      await page.evaluate(() => window.kajiba.settings.chooseFolder('projectsRoot'));
+      await page.goto('kajiba://app/editors/' + editor + '/index.html?project=Ada');
+      await page.waitForFunction((name) => window[name] && window.KajibaSettings && window.KajibaProject.current() === 'Ada', api);
+      if (editor === 'bloom') {
+        await page.evaluate(() => {
+          const c = document.createElement('canvas');
+          c.width = c.height = 16;
+          c.getContext('2d').fillRect(0, 0, 8, 8);
+          return window.ImageEditor.openUrl(c.toDataURL());
+        });
+      }
+      const project = () => page.evaluate(() => window.KajibaProject.current());
+      const press = async (id) => {
+        await page.click('#menu-file > summary');
+        await page.click(id);
+      };
+      const undo = async () => {
+        await page.click('#menu-edit > summary');
+        await page.click('#btn-undo');
+      };
+      // The same folder: undo goes back into the project, as it always did.
+      await press('#btn-close-project');
+      assert.equal(await project(), null, editor);
+      await undo();
+      assert.equal(await project(), 'Ada', editor);
+      await press('#btn-close-project');
+      await answerDialogs(app, { paths: [other] });
+      await page.keyboard.press('Control+Comma');
+      await page.waitForFunction(() => document.getElementById('kajiba-settings') && document.getElementById('kajiba-settings').open);
+      if (editor === 'bloom') await page.click('#kajiba-settings [role="tab"]:text("General")');
+      await page.click('#kajiba-settings button[data-folder="projectsRoot"]:text("Choose")');
+      await page.waitForFunction((dir) => [...document.querySelectorAll('.kajiba-settings-path')].some((p) => p.title === dir), other);
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => !document.getElementById('kajiba-settings').open);
+      await undo();
+      assert.equal(await project(), null, editor + ': the other folder\'s Ada is not the one that was closed');
+    }
+  });
+
   assert.deepEqual(errors, []);
 });

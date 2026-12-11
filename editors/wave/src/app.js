@@ -229,6 +229,8 @@
   window.addEventListener('keyup', onSpace, true);
 
   // Leaving with work that is not saved asks first: Save, Don't save, Cancel (shared/leave.js).
+  // Another projects folder was chosen (shared/session.js, MOVED): undo does not go into a project any more.
+  window.addEventListener(window.Session.MOVED, () => WaveSounds.forgetProjects(WaveApp.state.work));
   KajibaLeave.attach({ unsaved: () => { WaveApp.takeTyped(); return unsaved(); }, save: () => saveProject(false) });
 
   new ResizeObserver(resizeCanvas).observe(wrap);
