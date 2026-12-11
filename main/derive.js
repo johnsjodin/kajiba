@@ -271,8 +271,40 @@ function background(image) {
   return { name: 'Background', family: '', kind: 'mask', source: {}, graph, controls, loras: null, outputs: ['kajiba_out'] };
 }
 
-// The kinds of Edit's own graphs (upscale, background): never in a workflow file (main/workflow.js KINDS), and their pictures are
-// parts of Edit's image, not saved in output.
-const EDIT_KINDS = ['layer', 'mask'];
+// The Detailer's finder (etapp 4b, ADetailer's detection): the picture uploaded as `image` through SAM 3, which finds what its words
+// name ("face:4, hand:2": up to four faces and two hands; ComfyUI's SAM3_Detect takes one of each without the number), one mask for
+// each, best first within a word, as pictures (MaskToImage). Nothing found is an empty batch, which ComfyUI's PreviewImage fails on
+// (measured 2026-12-11: "index 0 is out of bounds"), so a black mask of the picture's size (width × height) always comes first, and
+// the page lets a mask with nothing in it go. Its controls: the SAM 3 checkpoint (detect_model), the words (detect_words) and how sure
+// it must be (detect_threshold, 0 to 1).
+function detect(image, width, height) {
+  const graph = {
+    kajiba_image: { class_type: 'LoadImage', inputs: { image: temp(image) }, _meta: { title: 'The picture (Bloom)' } },
+    kajiba_sam: { class_type: 'CheckpointLoaderSimple', inputs: { ckpt_name: '' } },
+    kajiba_words: { class_type: 'CLIPTextEncode', inputs: { clip: ['kajiba_sam', 1], text: '' } },
+    kajiba_detect: {
+      class_type: 'SAM3_Detect',
+      inputs: { model: ['kajiba_sam', 0], image: ['kajiba_image', 0], conditioning: ['kajiba_words', 0], threshold: 0.5, refine_iterations: 2, individual_masks: true },
+    },
+    kajiba_none: { class_type: 'SolidMask', inputs: { value: 0, width, height } },
+    kajiba_none_image: { class_type: 'MaskToImage', inputs: { mask: ['kajiba_none', 0] } },
+    kajiba_mask: { class_type: 'MaskToImage', inputs: { mask: ['kajiba_detect', 0] } },
+    kajiba_masks: { class_type: 'ImageBatch', inputs: { image1: ['kajiba_none_image', 0], image2: ['kajiba_mask', 0] } },
+    kajiba_out: { class_type: 'PreviewImage', inputs: { images: ['kajiba_masks', 0] } },
+  };
+  const controls = {
+    detect_model: { node: 'kajiba_sam', input: 'ckpt_name' },
+    detect_words: { node: 'kajiba_words', input: 'text' },
+    detect_threshold: { node: 'kajiba_detect', input: 'threshold' },
+  };
+  return { name: 'Detect', family: '', kind: 'detect', source: {}, graph, controls, loras: null, outputs: ['kajiba_out'] };
+}
 
-module.exports = { derive, hires, upscale, background, why, find, temp, SAMPLERS, EDIT_KINDS };
+// A checkpoint that finds things rather than makes pictures (SAM 3): in the Detailer's list, never in a Model list.
+const isDetector = (name) => /(^|[\\/])sam\d[^\\/]*$/i.test(String(name));
+
+// The kinds of Edit's own graphs (upscale, background, detect): never in a workflow file (main/workflow.js KINDS), and their pictures
+// are parts of a picture, not saved in output.
+const EDIT_KINDS = ['layer', 'mask', 'detect'];
+
+module.exports = { derive, hires, upscale, background, detect, isDetector, why, find, temp, SAMPLERS, EDIT_KINDS };

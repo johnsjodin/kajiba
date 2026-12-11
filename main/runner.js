@@ -23,7 +23,8 @@ function listsFor(info, workflow) {
   const lists = {};
   for (const [key, f] of Object.entries(workflow.controls)) {
     const kind = Workflow.kindOf(key);
-    if (kind === 'choice') lists[key] = at(f);
+    // A finder (SAM 3) is a checkpoint too: the Detailer's, never a model to make pictures with.
+    if (kind === 'choice') lists[key] = key === 'detect_model' ? (at(f) || []).filter(Derive.isDetector) : key === 'model' && at(f) ? at(f).filter((n) => !Derive.isDetector(n)) : at(f);
     if (kind === 'choices') lists.text_encoders = f.length ? at(f[0]) : [];
   }
   if (workflow.loras) lists.loras = options(workflow.loras.clip ? 'LoraLoader' : 'LoraLoaderModelOnly', 'lora_name');
@@ -280,6 +281,12 @@ function create(options) {
       const image = { name: name('image'), png: pngIn((request.images || {}).image, 'The picture') };
       return { workflow: Derive.background(image.name), uploads: [image] };
     }
+    // The Detailer's finder: a mask for each thing SAM 3 finds that the words name (main/derive.js detect).
+    if (kind === 'detect') {
+      const image = { name: name('image'), png: pngIn((request.images || {}).image, 'The picture') };
+      // Its size from its IHDR (the first chunk of every PNG), for the black mask that comes first.
+      return { workflow: Derive.detect(image.name, image.png.readUInt32BE(16), image.png.readUInt32BE(20)), uploads: [image] };
+    }
     const workflow = options.workflow(String(request && request.workflow));
     if (kind === 'generate') return { workflow: request.hires ? Derive.hires(workflow, hiresOf(request.hires)) : workflow, uploads: [] };
     if (kind !== 'refine' && kind !== 'inpaint') throw new Error('Bloom does not know the kind ' + String(kind));
@@ -374,7 +381,9 @@ function create(options) {
     const hires = { latent: Workflow.optionsOf(info, 'LatentUpscale', 'upscale_method'), models: Workflow.optionsOf(info, 'UpscaleModelLoader', 'model_name') };
     // Background with a model (main/derive.js background): the models in ComfyUI's background_removal.
     const background = Workflow.optionsOf(info, 'LoadBackgroundRemovalModel', 'bg_removal_name');
-    return { ...got, modelFamilies, hires, background, missingNodes: missingNodes(info, workflow) };
+    // The Detailer's finders (main/derive.js detect): the SAM 3 checkpoints, when ComfyUI has SAM3_Detect.
+    const detect = info.SAM3_Detect ? (Workflow.optionsOf(info, 'CheckpointLoaderSimple', 'ckpt_name') || []).filter(Derive.isDetector) : [];
+    return { ...got, modelFamilies, hires, background, detect, missingNodes: missingNodes(info, workflow) };
   }
 
   return { run, cancel, cancelAll, forget, close, loras, loraPicture, info: objectInfo, lists, saved };

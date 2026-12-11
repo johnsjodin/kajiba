@@ -26,8 +26,9 @@ const HIRES_KEYS = {
   hr_upscaler: 'choice', hr_width: 'int', hr_height: 'int', hr_denoise: 'number', hr_steps: 'int', hr_cfg: 'number',
   hr_sampler: 'choice', hr_scheduler: 'choice', hr_prompt: 'text', hr_negative: 'text',
 };
-// Edit's own graphs (main/derive.js background), never in a workflow file: the background removal model.
-const EDIT_KEYS = { bg_model: 'choice' };
+// Edit's own graphs (main/derive.js background, detect), never in a workflow file: the background removal model; the Detailer's
+// finder (SAM 3), its words and how sure it must be.
+const EDIT_KEYS = { bg_model: 'choice', detect_model: 'choice', detect_words: 'text', detect_threshold: 'number' };
 const kindOf = (key) => KEYS[key] || HIRES_KEYS[key] || EDIT_KEYS[key];
 const MAX_SEED = 2 ** 53 - 1; // what a JSON number holds whole; ComfyUI takes up to 2^64 - 1
 const MAX_SIDE = 8192;
@@ -98,7 +99,9 @@ function valueFor(key, v, list) {
   switch (kindOf(key)) {
     case 'text': if (typeof v !== 'string') throw new Error(key + ' must be text'); return v;
     case 'seed': return whole(v, 0, MAX_SEED, 'The seed');
-    case 'number': return /cfg$/.test(key) ? number(v, 0, 100, hr + 'CFG') : number(v, 0, 1, hr + 'Denoise');
+    case 'number':
+      if (key === 'detect_threshold') return number(v, 0, 1, 'Confidence');
+      return /cfg$/.test(key) ? number(v, 0, 100, hr + 'CFG') : number(v, 0, 1, hr + 'Denoise');
     case 'int':
       if (/steps$/.test(key)) return whole(v, 1, 1000, hr + 'Steps');
       if (key === 'batch') return whole(v, 1, MAX_BATCH, 'Batch');

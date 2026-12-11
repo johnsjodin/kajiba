@@ -36,7 +36,7 @@ const INFO = {
   LoraLoader: { input: { required: { lora_name: combo(['Detailer-KREA2.safetensors', 'WarmLightSlider-KREA2_v1.safetensors']) } } },
   CLIPTextEncode: { input: { required: {} } }, ConditioningZeroOut: { input: { required: {} } }, EmptyLatentImage: { input: { required: {} } },
   VAEDecode: { input: { required: {} } }, PreviewImage: { input: { required: {} } }, SaveImage: { input: { required: {} } },
-  CheckpointLoaderSimple: { input: { required: { ckpt_name: combo(['waiIllustriousSDXL_v170.safetensors']) } } },
+  CheckpointLoaderSimple: { input: { required: { ckpt_name: combo(['waiIllustriousSDXL_v170.safetensors', 'sam3.1_multiplex_fp16.safetensors']) } } },
   // What Refine and Inpaint add (main/derive.js). LoadImage's list is the input folder; an upload to temp is not in it.
   LoadImage: { input: { required: { image: combo(['example.png']) } } }, LoadImageMask: { input: { required: { image: combo(['example.png']), channel: combo(['alpha', 'red', 'green', 'blue']) } } },
   VAEEncode: { input: { required: {} } }, RepeatLatentBatch: { input: { required: {} } }, SetLatentNoiseMask: { input: { required: {} } },
@@ -49,13 +49,20 @@ const INFO = {
   // Background with a model (main/derive.js background): its models, and the mask as a picture.
   LoadBackgroundRemovalModel: { input: { required: { bg_removal_name: combo(['birefnet.safetensors']) } } },
   RemoveBackground: { input: { required: {} } }, MaskToImage: { input: { required: {} } },
+  // The Detailer's finder (main/derive.js detect): the black mask first, then two things found as masks of two boxes, or none when
+  // the words say "nothing".
+  SAM3_Detect: { input: { required: {} } }, SolidMask: { input: { required: {} } }, ImageBatch: { input: { required: {} } },
   // A node from a pack, as ComfyUI says it (python_module: the folder it was loaded from), which writes a file of its own.
   'Text Save': { input: { required: {} }, output_node: true, python_module: 'custom_nodes.was-node-suite-comfyui' },
 };
 
-// A PNG in one colour, so that each picture is a real one: 2 × 2, or the size the graph's latent has, as ComfyUI's are. With
-// half, the left half white and the right half black: a mask as RemoveBackground's, through MaskToImage.
-function picture(colour, width = 2, height = 2, half = false) {
+// A PNG in one colour, so that each picture is a real one: 2 × 2, or the size the graph's latent has, as ComfyUI's are. With a
+// shape, a mask through MaskToImage: white in the box [x0, y0, x1, y1] (parts of the width and height) and black elsewhere.
+// RemoveBackground's is the left half; SAM3_Detect's two are SHAPES.
+const SHAPES = { half: [0, 0, 0.5, 1], none: [0, 0, 0, 0], first: [0.125, 0.125, 0.375, 0.375], second: [0.5, 0.5, 0.875, 0.75] };
+function picture(colour, width = 2, height = 2, shape = null) {
+  const box = shape && SHAPES[shape];
+  const white = (x, y) => x >= box[0] * width && x < box[2] * width && y >= box[1] * height && y < box[3] * height;
   const chunk = (type, data) => {
     const head = Buffer.alloc(8);
     head.writeUInt32BE(data.length, 0);
@@ -68,8 +75,8 @@ function picture(colour, width = 2, height = 2, half = false) {
   ihdr.writeUInt32BE(width, 0);
   ihdr.writeUInt32BE(height, 4);
   ihdr[8] = 8; ihdr[9] = 2;
-  const row = Buffer.concat([Buffer.from([0]), Buffer.from(Array.from({ length: width }, (_, x) => (half ? (x < width / 2 ? [255, 255, 255] : [0, 0, 0]) : colour)).flat())]);
-  const rows = Buffer.concat(Array.from({ length: height }, () => row));
+  const row = (y) => Buffer.concat([Buffer.from([0]), Buffer.from(Array.from({ length: width }, (_, x) => (box ? (white(x, y) ? [255, 255, 255] : [0, 0, 0]) : colour)).flat())]);
+  const rows = Buffer.concat(Array.from({ length: height }, (_, y) => row(y)));
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
 }
 
@@ -89,7 +96,7 @@ const sendBytes = (client, bytes) => { const s = sockets.get(client); if (s) s.w
 
 const prompts = [];
 const sizes = new Map(); // a picture's name: its [width, height]
-const masks = new Set(); // the pictures that are masks (RemoveBackground's)
+const masks = new Map(); // a picture that is a mask (RemoveBackground's, SAM3_Detect's): its shape in SHAPES
 const uploads = new Map(); // an uploaded picture, as a LoadImage names it ("name [temp]"): its [width, height]
 let running = null, interrupted = false, number = 0;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -107,7 +114,10 @@ async function runAll() {
     const loaded = Object.values(p.graph).find((n) => n.class_type === 'LoadImage');
     const repeat = Object.values(p.graph).find((n) => n.class_type === 'RepeatLatentBatch');
     const steps = sampler ? Number(sampler.inputs.steps) : 3;
-    const batch = repeat ? Number(repeat.inputs.amount) : latent ? Number(latent.inputs.batch_size) : 1;
+    // SAM3_Detect: the black mask, then a mask for each of two things found, none when the words say "nothing".
+    const words = Object.values(p.graph).some((n) => n.class_type === 'SAM3_Detect') && Object.values(p.graph).find((n) => n.class_type === 'CLIPTextEncode');
+    const found = words ? (/nothing/.test(words.inputs.text) ? ['none'] : ['none', 'first', 'second']) : null;
+    const batch = found ? found.length : repeat ? Number(repeat.inputs.amount) : latent ? Number(latent.inputs.batch_size) : 1;
     let stopped = false;
     for (let i = 1; i <= steps; i++) {
       await sleep(step);
@@ -131,7 +141,8 @@ async function runAll() {
         const [w, h] = hr || (scale && [scale.inputs.width, scale.inputs.height])
           || (loaded ? uploads.get(loaded.inputs.image) || [0, 0] : [latent && Number(latent.inputs.width), latent && Number(latent.inputs.height)]);
         for (const image of images) sizes.set(image.filename, w > 0 && h > 0 ? [w, h] : [2, 2]);
-        if (Object.values(p.graph).some((n) => n.class_type === 'RemoveBackground')) for (const image of images) masks.add(image.filename);
+        if (Object.values(p.graph).some((n) => n.class_type === 'RemoveBackground')) for (const image of images) masks.set(image.filename, 'half');
+        if (found) images.forEach((image, i) => masks.set(image.filename, found[i]));
         sendJson(client, 'executed', { node, display_node: node, output: { images }, prompt_id: id });
       }
       sendJson(client, 'execution_success', { prompt_id: id });
@@ -178,7 +189,7 @@ if (diesNow) {
         }
       } else if (req.method === 'GET' && url.pathname === '/view') {
         const name = url.searchParams.get('filename'), n = Number((/(\d+)/.exec(name) || [0, 0])[1]);
-        send(200, picture([n * 40 % 256, 120, 60], ...(sizes.get(name) || [2, 2]), masks.has(name)), 'image/png');
+        send(200, picture([n * 40 % 256, 120, 60], ...(sizes.get(name) || [2, 2]), masks.get(name) || null), 'image/png');
       } else if (req.method === 'POST' && url.pathname === '/interrupt') { if (!late) interrupted = true; send(200, {}); }
       else if (req.method === 'POST' && url.pathname === '/queue') {
         const del = (JSON.parse(body || '{}').delete) || [];

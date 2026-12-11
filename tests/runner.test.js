@@ -358,6 +358,44 @@ test('Background with a model sends the picture through the background removal m
   assert.throws(() => runner.run({ kind: 'background', values: { bg_model: 'birefnet.safetensors' } }), /The picture must be a PNG/);
 });
 
+test('the Detailer\'s finder sends the words to SAM 3 and gives a black mask, then one for each thing found; none found is no error', async (t) => {
+  const SDXL = Workflow.read(fs.readFileSync(path.join(__dirname, '..', 'main', 'workflows', 'sdxl-t2i.json'), 'utf8'));
+  const { events, runner, until, asked } = await setUp(t, { workflow: () => SDXL });
+  // SAM 3 is a checkpoint, but a finder: the Detailer's list has it, the Model list not.
+  const lists = await runner.lists(SDXL.name);
+  assert.deepEqual(lists.detect, ['sam3.1_multiplex_fp16.safetensors']);
+  assert.deepEqual(lists.model, ['waiIllustriousSDXL_v170.safetensors']);
+  const values = { detect_model: 'sam3.1_multiplex_fp16.safetensors', detect_words: 'face:4', detect_threshold: 0.3 };
+  runner.run({ kind: 'detect', images: { image: pngUrl(64, 48) }, values });
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  assert.equal(events.find((e) => e.type === 'error'), undefined);
+  assert.ok(events.every((e) => e.kind === 'detect'));
+  const graph = JSON.parse(/GRAPH (.*) EXTRA/.exec(asked())[1]);
+  assert.equal(graph.kajiba_sam.inputs.ckpt_name, 'sam3.1_multiplex_fp16.safetensors');
+  assert.equal(graph.kajiba_words.inputs.text, 'face:4');
+  assert.deepEqual([graph.kajiba_detect.inputs.threshold, graph.kajiba_detect.inputs.individual_masks], [0.3, true]);
+  // ComfyUI's PreviewImage fails on an empty batch: a black mask of the picture's size always comes first.
+  assert.deepEqual(graph.kajiba_none.inputs, { value: 0, width: 64, height: 48 });
+  assert.deepEqual(graph.kajiba_masks.inputs, { image1: ['kajiba_none_image', 0], image2: ['kajiba_mask', 0] });
+  const results = events.filter((e) => e.type === 'result');
+  assert.deepEqual(results.map((r) => [r.width, r.height, r.file]), [[64, 48, null], [64, 48, null], [64, 48, null]], 'the black mask and two found, not saved');
+  // Nothing found: the black mask alone, and no error.
+  events.length = 0;
+  runner.run({ kind: 'detect', images: { image: pngUrl(64, 48) }, values: { ...values, detect_words: 'nothing' } });
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  assert.equal(events.find((e) => e.type === 'error'), undefined);
+  assert.equal(events.filter((e) => e.type === 'result').length, 1);
+  // A checkpoint that makes pictures is not a finder, and a Confidence out of bounds stops it.
+  events.length = 0;
+  runner.run({ kind: 'detect', images: { image: pngUrl(64, 48) }, values: { ...values, detect_model: 'waiIllustriousSDXL_v170.safetensors' } });
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  assert.match(events.find((e) => e.type === 'error').message, /ComfyUI has no detect_model called waiIllustriousSDXL/);
+  events.length = 0;
+  runner.run({ kind: 'detect', images: { image: pngUrl(64, 48) }, values: { ...values, detect_threshold: 2 } });
+  await until(() => events.some((e) => e.type === 'done' || e.type === 'error'));
+  assert.match(events.find((e) => e.type === 'error').message, /Confidence must be a number from 0 to 1/);
+});
+
 test('Generate with Hires fix sends a second pass whose upscale model ComfyUI has, and refuses one it has not got before anything is sent', async (t) => {
   const { events, runner, until, asked } = await setUp(t);
   const values = { prompt: 'a fox', seed: 3, steps: 2, hr_upscaler: '4x_NMKD-Superscale-SP_178000_G.pth', hr_width: 64, hr_height: 48, hr_denoise: 0.4, hr_steps: 3 };
