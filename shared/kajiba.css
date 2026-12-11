@@ -134,6 +134,24 @@ details.menu[open] > summary {
 }
 .kajiba-dialog .kajiba-project-list button { border-bottom: 0; } /* rows in a list */
 
+/* The Settings window (shared/settings.js): a row per setting, its name in a column, the value, then its buttons. An editor's
+   own tab (#settings-<editor>) waits hidden in its page until the window first opens. */
+/* Its top stays put, so that the tabs do not move when the other tab is a different height. */
+.kajiba-settings { width: min(640px, 90vw); margin-top: 18vh; }
+.kajiba-tabs[hidden], .kajiba-settings-panel[hidden] { display: none; }
+.kajiba-settings-row { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+/* One colour for the names in every tab: an editor's own rule for label must not make Bloom's dimmer (UX review 2026-12-11-3, L1). */
+.kajiba-settings .kajiba-settings-name { flex: 0 0 140px; white-space: nowrap; color: var(--text); }
+/* Right to left, so that a long path is cut at its start and keeps the folder's own name (shared/settings.js puts it in a bdi). */
+.kajiba-settings-path { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+.kajiba-settings-row select { flex: 1 1 auto; min-width: 0; height: var(--control-h); text-overflow: ellipsis; }
+.kajiba-settings-row input[type="text"] { width: 5em; } /* a number box, as Export's quality, in its .spin (flex: none) */
+.kajiba-settings-panel .kajiba-dialog-label { margin: 0 0 8px 148px; }
+/* A question before a folder is kept (a ComfyUI on another computer): under the rows, set off by a seam, its buttons at the right. */
+.kajiba-settings-ask { border-top: 1px solid var(--seam); margin-top: 8px; padding-top: 8px; }
+.kajiba-settings-ask p { margin: 0; }
+.kajiba-settings-ask .kajiba-dialog-buttons { margin-top: 8px; }
+
 /* The error log (shared/help-menu.js): wide enough for a traceback, the text as it was written, a tab for each log. */
 .kajiba-error-log { width: min(900px, 90vw); }
 .kajiba-tabs { display: flex; margin-bottom: 8px; box-shadow: inset 0 -1px 0 var(--seam); }

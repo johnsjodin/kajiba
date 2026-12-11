@@ -1506,7 +1506,7 @@ test('ControlNet: the tab for Illustrious, no picture is said, From Edit goes on
   });
   await page.click('#mode-gen');
   // Nothing moves when the picture comes (UX review of stage 5, M5).
-  const where = () => page.evaluate(() => ['gen-cn-pick', 'gen-cn-edit', 'gen-cn-model'].map((id) => {
+  const where = () => page.evaluate(() => ['gen-cn-pick', 'gen-cn-edit', 'gen-cn-module'].map((id) => {
     const r = document.getElementById(id).getBoundingClientRect();
     return [r.x, r.y, r.width, r.height].map(Math.round).join();
   }));

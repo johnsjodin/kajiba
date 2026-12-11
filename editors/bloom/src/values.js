@@ -32,6 +32,15 @@
     return Math.round(number(value, lo, hi, fallback));
   }
 
+  // Export as and Quality kept from before (Settings), made usable whatever they hold: a format Bloom writes, else PNG, and a
+  // whole quality from 1 to 100, else 95 (also what the box shows once it is left: UX review 2026-12-11-3, L7).
+  const exportQuality = (value) => String(int(value, 1, 100, 95));
+  function exportKept(kept) {
+    const k = kept && typeof kept === 'object' ? kept : {};
+    const format = typeof k.format === 'string' && Object.prototype.hasOwnProperty.call(SAVE_FORMATS, k.format) ? k.format : 'png';
+    return { format, quality: exportQuality(k.quality) };
+  }
+
   // '#rgb' or '#rrggbb' (the '#' may be missing) as '#rrggbb', or null.
   function parseHex(text) {
     const m = /^\s*#?([0-9a-f]{3}|[0-9a-f]{6})\s*$/i.exec(String(text));
@@ -87,7 +96,7 @@
     return parts.length ? parts[parts.length - 1] : '';
   }
 
-  const api = { SAVE_FORMATS, MAX_BASE_NAME, invisible, number, int, parseHex, rgbToHex, baseName, looksLikeImage, saveFormat, reserved, imageType, lastPart };
+  const api = { SAVE_FORMATS, MAX_BASE_NAME, invisible, number, int, exportQuality, exportKept, parseHex, rgbToHex, baseName, looksLikeImage, saveFormat, reserved, imageType, lastPart };
   root.Values = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

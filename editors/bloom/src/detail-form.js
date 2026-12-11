@@ -47,6 +47,12 @@
     return { on: kept.on === true, at, passes };
   }
 
+  // The one SAM 3 model every pass uses (it is chosen in Settings, docs/settings.md): the first a pass has, else `first`, ComfyUI's
+  // first, else none. Passes kept from before Settings may each have their own: they all take this one (code review 2026-12-11).
+  function oneModel(passes, first) {
+    return passes.map((p) => p.model).find(Boolean) || first || '';
+  }
+
   // A box's text as a number in its bounds, or an error that says what is wrong; an optional box may be empty (value null).
   function number(key, text) {
     const b = NUMBERS[key], s = String(text).trim();
@@ -182,7 +188,7 @@
   // words froze the page at every start; security review 2026-12-11).
   const label = (p) => String(p.words).split(',')[0].replace(/:\s*\d+\s*$/, '').trim() || 'new';
 
-  const api = { MAX_PASSES, MOST_FOUND, NUMBERS, ORDERS, pass, defaults, clean, number, check, samWords, measure, choose, grow, growWithin, greyToAlpha, record, label };
+  const api = { MAX_PASSES, MOST_FOUND, NUMBERS, ORDERS, pass, defaults, clean, oneModel, number, check, samWords, measure, choose, grow, growWithin, greyToAlpha, record, label };
   root.BloomDetailForm = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

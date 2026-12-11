@@ -135,6 +135,8 @@
 
   // A file's name without its folder and its extension, as Forge shows models and LoRAs.
   const stem = (file) => String(file || '').replace(/^.*[\\/]/, '').replace(/\.(safetensors|gguf|ckpt|pt|pth|bin|sft)$/i, '');
+  // The line under a button whose model is chosen in Settings (Upscale, Background's With a model; John, 2026-12-11): which runs.
+  const modelLine = (file) => (file ? 'Model: ' + stem(file) + ' (File > Settings)' : 'No model yet (File > Settings)');
   // A file's name in a list or a LoRA row; one that is not on this computer is marked first, so a narrow list that cuts the
   // end still shows it (uicheck 2026-12-09, L4; John: "Ja, märket först").
   const fileName = (file, missing) => (missing ? 'Missing: ' : '') + stem(file);
@@ -332,7 +334,7 @@
     });
   }
 
-  const api = { HIRES, HIRES_FAMILY, hiresDefaults, hiresSize, hiresFits, loadRows, foreignLine, loraSorted, loraShown, modelGroups, stylesRenamed, styleGroups, NUMBERS, RATIOS, number, sizeFor, sideOf, ratioOf, negativeUsed, stem, fileName, blocked, hint, fileRows, IN_CHECKPOINT, gone, request, progress, clock, heardStep, timeLeft, timeLine, resultLine, groups };
+  const api = { HIRES, HIRES_FAMILY, hiresDefaults, hiresSize, hiresFits, loadRows, foreignLine, loraSorted, loraShown, modelGroups, stylesRenamed, styleGroups, NUMBERS, RATIOS, number, sizeFor, sideOf, ratioOf, negativeUsed, stem, modelLine, fileName, blocked, hint, fileRows, IN_CHECKPOINT, gone, request, progress, clock, heardStep, timeLeft, timeLine, resultLine, groups };
   root.BloomGenForm = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

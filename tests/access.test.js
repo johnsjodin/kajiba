@@ -117,3 +117,27 @@ test('the recent list has the newest first, once, and at most twelve', () => {
   assert.equal(recent[0], P('F10.PNG'));
   assert.equal(recent.filter((p) => p.toLowerCase() === P('f10.png').toLowerCase()).length, 1);
 });
+
+test('the Settings window\'s folders: ComfyUI must be a ComfyUI install and Forge must have Forge\'s launch.py, and nothing else is a folder setting', () => {
+  const Comfy = require('../main/comfy.js');
+  const have = new Set([P('AI', 'ComfyUI', 'ComfyUI', 'main.py'), P('AI', 'ComfyUI', 'venv', 'Scripts', 'python.exe'), P('AI', 'ForgeNeo', 'launch.py')]);
+  const ways = { exists: (p) => have.has(p), missing: (dir) => Comfy.missing(dir, (p) => have.has(p)) };
+  assert.equal(Settings.check('comfyRoot', P('AI', 'ComfyUI'), ways), null);
+  assert.match(Settings.check('comfyRoot', P('AI', 'ForgeNeo'), ways), /ComfyUI was not found in .*ForgeNeo/);
+  assert.equal(Settings.check('forgeRoot', P('AI', 'ForgeNeo'), ways), null);
+  assert.match(Settings.check('forgeRoot', P('AI', 'ComfyUI'), ways), /Forge was not found in .*: there is no launch\.py/);
+  assert.match(Settings.check('forgeRoot', 'relative', ways), /whole path/);
+  for (const key of ['projectsRoot', 'recent', '__proto__', 'constructor']) {
+    assert.equal(Settings.isFolderKey(key), false, key);
+    assert.match(Settings.check(key, P('x'), ways), /no folder setting/);
+  }
+  assert.deepEqual(Object.keys(Settings.FOLDERS), ['comfyRoot', 'forgeRoot']);
+  // A ComfyUI on another computer is asked about first (John, 2026-12-11); this computer's folders and Forge's are not.
+  for (const dir of ['\\\\nas\\ai\\ComfyUI', '//nas/ai/ComfyUI', '\\\\?\\UNC\\nas\\ai\\ComfyUI']) {
+    assert.equal(Settings.onNetwork(dir), true, dir);
+    assert.match(Settings.askFirst('comfyRoot', dir), /is on another computer.*Use it\?$/);
+  }
+  for (const dir of ['C:\\AI\\ComfyUI', '\\\\?\\C:\\AI\\ComfyUI', '\\\\.\\C:\\AI\\ComfyUI']) assert.equal(Settings.onNetwork(dir), false, dir);
+  assert.equal(Settings.askFirst('comfyRoot', 'C:\\AI\\ComfyUI'), null);
+  assert.equal(Settings.askFirst('forgeRoot', '\\\\nas\\ai\\ForgeNeo'), null, 'Forge\'s folder is only read');
+});

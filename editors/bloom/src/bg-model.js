@@ -39,6 +39,7 @@
     fill();
   }
   $('grp-background').addEventListener('toggle', () => { if ($('grp-background').open) ask(); });
+  if (window.KajibaSettings) window.KajibaSettings.onOpen(ask); // and when Settings opens, where the model is chosen
   $('mat-model').addEventListener('change', () => {
     model = $('mat-model').value;
     try { localStorage.setItem(STORE, JSON.stringify({ model })); } catch { /* full or off */ }
@@ -51,7 +52,7 @@
     if (!doc) return 'Open an image first';
     if (!Gen.ready()) return 'ComfyUI is not ready';
     if (!model) return 'There is no model in ComfyUI\'s background_removal folder';
-    if (!models.includes(model)) return 'ComfyUI has not got ' + Form.stem(model);
+    if (!models.includes(model)) return 'ComfyUI has not got ' + Form.stem(model) + ': pick another in File > Settings';
     if (!doc.layers.find((l) => l.id === doc.active).visible) return 'The active layer is hidden. Show it first';
     return null;
   }
@@ -62,6 +63,7 @@
     button.disabled = !job && (Ed.busy() || !!why);
     button.title = job ? 'Stop the model (Escape): the layer stays as it is' : why ? TITLE + '. ' + why : TITLE + (model ? '. Model: ' + Form.stem(model) : '');
     $('mat-model').title = MODEL_TITLE + (model ? ': ' + Form.stem(model) : '');
+    $('mat-model-using').textContent = $('mat-model-using').title = Form.modelLine(model);
     $('mat-model').disabled = !!job;
   }
   Ed.onChange(render);

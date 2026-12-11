@@ -52,4 +52,35 @@ function withRecent(recent, file) {
   return [file].concat(recent.filter((p) => key(p) !== key(file))).slice(0, MAX_RECENT);
 }
 
-module.exports = { FILE, MAX_RECENT, DEFAULTS, KIND, load, save, withRecent, withFolder, folderFor };
+// The folders the Settings window shows and sets (docs/settings.md, John 2026-12-11): ComfyUI's and Forge's. The projects folder
+// has its own way (projects:setRoot). `what` says what Kajiba does with the folder; a folder the user picks is checked by `check`,
+// which says what is wrong with it, or null. ComfyUI and Forge are read when Kajiba starts, so a change counts from the next start.
+const FOLDERS = Object.freeze({
+  comfyRoot: { name: 'ComfyUI', what: 'Bloom starts ComfyUI from this folder' },
+  forgeRoot: { name: 'Forge', what: 'Bloom copies Forge\'s styles and wildcards from this folder, once' },
+});
+const isFolderKey = (key) => Object.prototype.hasOwnProperty.call(FOLDERS, key);
+
+// What is wrong with `dir` as the folder for `key`, or null. `missing` is ComfyUI's own check (main/comfy.js missing); a Forge
+// folder must have Forge's webui (its launch.py) so that a wrong folder is not taken for one.
+function check(key, dir, { exists, missing }) {
+  if (!isFolderKey(key)) return 'Kajiba has no folder setting called ' + String(key);
+  if (typeof dir !== 'string' || !path.isAbsolute(dir)) return 'A folder must be a whole path';
+  if (key === 'comfyRoot') return missing(dir);
+  if (!exists(path.join(dir, 'launch.py'))) return 'Forge was not found in ' + dir + ': there is no launch.py.';
+  return null;
+}
+
+// A folder on another computer (\\server\share, also as \\?\UNC\ or with forward slashes); \\?\C:\ and \\.\ are this computer's.
+// A drive letter mapped to a share is not seen here.
+const onNetwork = (dir) => /^(\\\\\?\\UNC\\|[\\/]{2}(?![?.][\\/]))/i.test(String(dir));
+
+// What Kajiba asks before it keeps `dir` for `key`, or null. ComfyUI's folder is run from at every start, so one on a network
+// share runs what anyone who can write there put in it: asked once, in Kajiba's own box (John, 2026-12-11: "En confirmation-ruta
+// hade nog räckt"). Forge's is only read.
+function askFirst(key, dir) {
+  if (key !== 'comfyRoot' || !onNetwork(dir)) return null;
+  return dir + ' is on another computer. Kajiba runs ComfyUI from it each time Bloom starts it, so anyone who can change the files there can change what runs on this computer. Use it?';
+}
+
+module.exports = { FILE, MAX_RECENT, DEFAULTS, KIND, FOLDERS, load, save, withRecent, withFolder, folderFor, check, isFolderKey, onNetwork, askFirst };
