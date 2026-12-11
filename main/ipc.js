@@ -328,7 +328,7 @@ function register() {
   handle('settings:folders', () => ({ folders: folders(), home: home.dir, moved: home.moved }));
   // How a folder is checked (Settings.check): ComfyUI's in every way it is installed, Desktop's too (Comfy.layouts).
   const exists = (p) => fs.existsSync(p);
-  const folderWays = { exists, missing: (d) => Comfy.missing(d, exists, engineSetup.apps || []) };
+  const folderWays = { exists, missing: (d) => Comfy.missing(d, exists, engineSetup.apps || []), writable, folderOf };
 
   // First start (docs/first-run.md): until ComfyUI's folder is chosen, the start page offers the one Kajiba finds (main/comfy-find.js),
   // with Use it. Nothing is asked when one is chosen, nor in a test app with no ComfyUI to look for (KAJIBA_COMFY_LOOK gives it

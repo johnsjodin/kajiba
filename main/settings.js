@@ -72,11 +72,17 @@ const FOLDERS = Object.freeze({
 const isFolderKey = (key) => Object.prototype.hasOwnProperty.call(FOLDERS, key);
 
 // What is wrong with `dir` as the folder for `key`, or null. `missing` is ComfyUI's own check (main/comfy.js missing); a Forge
-// folder must have Forge's webui (its launch.py) so that a wrong folder is not taken for one.
-function check(key, dir, { exists, missing }) {
+// folder must have Forge's webui (its launch.py) so that a wrong folder is not taken for one. The projects and the pictures may be
+// any folder Kajiba can write in (`writable(dir)`), but not each other's (`folderOf(key)`, what is in use now): the pictures' day
+// folders would stand among the projects.
+function check(key, dir, { exists, missing, writable = () => true, folderOf = () => null }) {
   if (!isFolderKey(key)) return 'Kajiba has no folder setting called ' + String(key);
   if (typeof dir !== 'string' || !path.isAbsolute(dir)) return 'A folder must be a whole path';
-  if (FOLDERS[key].made) return null; // any folder will do: it was picked in a dialog, so it is there
+  if (FOLDERS[key].made) {
+    const other = key === 'projectsRoot' ? 'outputRoot' : 'projectsRoot', used = folderOf(other);
+    if (used && path.resolve(used).toLowerCase() === path.resolve(dir).toLowerCase()) return dir + ' is the ' + FOLDERS[other].name + ' folder: choose another one';
+    return writable(dir) ? null : 'Kajiba cannot write in ' + dir + ': choose a folder it may write in';
+  }
   if (key === 'comfyRoot') return missing(dir);
   if (!exists(path.join(dir, 'launch.py'))) return 'Forge was not found in ' + dir + ': there is no launch.py.';
   return null;

@@ -144,6 +144,14 @@ test('the Settings window\'s folders: ComfyUI must be a ComfyUI install and Forg
     assert.match(Settings.check(key, 'relative', ways), /whole path/, key);
     assert.deepEqual([Settings.FOLDERS[key].now, Settings.FOLDERS[key].made], [true, true], key);
   }
+  // Code review 2026-12-11 (first-run, 4): a folder Kajiba cannot write in was kept, and only a later Save said so; the pictures in
+  // the projects' own folder made the day folders look like projects.
+  const made = { writable: (dir) => !dir.includes('Locked'), folderOf: (key) => P('Home', key === 'projectsRoot' ? 'projects' : 'output') };
+  assert.match(Settings.check('outputRoot', P('Locked'), { ...ways, ...made }), /^Kajiba cannot write in .*Locked/);
+  assert.match(Settings.check('outputRoot', P('HOME', 'Projects'), { ...ways, ...made }), /is the Projects folder/);
+  assert.match(Settings.check('projectsRoot', P('Home', 'output'), { ...ways, ...made }), /is the Pictures folder/);
+  assert.equal(Settings.check('outputRoot', P('Home', 'output'), { ...ways, ...made }), null, 'the one it has');
+  assert.equal(Settings.check('forgeRoot', P('AI', 'ForgeNeo'), { ...ways, writable: () => false }), null, 'Forge\'s is only read');
   for (const key of ['comfyRoot', 'forgeRoot']) assert.equal(Settings.FOLDERS[key].now, undefined, key);
   // A ComfyUI on another computer is asked about first (John, 2026-12-11); this computer's folders and Forge's are not.
   // \\.\UNC\ too (security review 2026-12-11, first-run 1: a running ComfyUI's argv could give one, and it was not asked about).
