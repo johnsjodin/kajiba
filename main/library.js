@@ -211,7 +211,7 @@ function entryOf(dirs, name, now = Date.now()) {
       due = Civitai.needsLookup(Civitai.recordOf(Lookup.readInfo(file)), Civitai.fileTime(stat), now);
     } catch { /* a .json that does not read is never looked up over */ }
   }
-  return { name, stem: Prompt.stemOf(name), ...info, label: Families.label(info.family), added, due };
+  return { name, stem: Prompt.stemOf(name), ...info, label: Families.label(info.family), families: Families.fitting(info.family), added, due };
 }
 
 // The LoRAs ComfyUI lists, with their info, for a workflow of `family`: `fits` says whether a LoRA belongs with it.

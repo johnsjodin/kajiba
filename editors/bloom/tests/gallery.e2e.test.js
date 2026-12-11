@@ -1,0 +1,224 @@
+'use strict';
+// Create's gallery (src/gallery.js) in the real app, with a stand-in ComfyUI (tests/helpers/fake-comfy.js, its models and LoRAs in
+// folders made here) and a stand-in Civitai (tests/helpers/fake-civitai.js): the three tabs, the Family filter, a card's click in
+// each, the LoRA list's Pictures for a row, and Find on Civitai. KAJIBA_SKIP_E2E=1 leaves it out.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const net = require('net');
+const crypto = require('crypto');
+const { tinyPng } = require('../../../tests/helpers/tiny-png.js');
+const FakeCivitai = require('../../../tests/helpers/fake-civitai.js');
+
+const skip = process.env.KAJIBA_SKIP_E2E ? 'KAJIBA_SKIP_E2E is set' : false;
+const FAKE = path.join(__dirname, '..', '..', '..', 'tests', 'helpers', 'fake-comfy.js');
+const freePort = () => new Promise((resolve) => {
+  const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); });
+});
+
+// The stand-in's files: JANK2 a Krea 2 model with a preview, waiIllustrious an Illustrious checkpoint, Krea2_Turbo's file not there;
+// Detailer a Krea 2 LoRA (weight 0.7, two trigger words, the oldest), WarmLight one with no info yet.
+function folders(root, words = 'detailtrig, sharp') {
+  const models = path.join(root, 'models'), loras = path.join(root, 'loras');
+  fs.mkdirSync(models);
+  fs.mkdirSync(loras);
+  const put = (dir, name, data) => fs.writeFileSync(path.join(dir, name), data);
+  put(models, 'JANK2_v1.0_INT8_CONVROT.safetensors', 'x');
+  put(models, 'JANK2_v1.0_INT8_CONVROT.json', JSON.stringify({ civitai_lookup: { status: 'found', base_model: 'Krea 2', model_name: 'JANK 2', model_id: 7 } }));
+  put(models, 'JANK2_v1.0_INT8_CONVROT.preview.png', tinyPng());
+  put(models, 'waiIllustriousSDXL_v170.safetensors', 'x');
+  put(models, 'waiIllustriousSDXL_v170.json', JSON.stringify({ civitai_lookup: { status: 'found', base_model: 'Illustrious', model_name: 'WAI' } }));
+  put(loras, 'Detailer-KREA2.safetensors', 'x');
+  put(loras, 'Detailer-KREA2.json', JSON.stringify({ 'sd version': 'krea', 'activation text': words, 'preferred weight': 0.7, civitai_lookup: { model_name: 'Detailer', base_model: 'Krea 2', model_id: 5 } }));
+  put(loras, 'Detailer-KREA2.preview.png', tinyPng());
+  put(loras, 'WarmLightSlider-KREA2_v1.safetensors', 'warm light bytes');
+  fs.utimesSync(path.join(loras, 'Detailer-KREA2.safetensors'), new Date(2026, 0, 1), new Date(2026, 0, 1));
+  return { models, loras };
+}
+
+async function open(t, root, civitai) {
+  const { launch } = require('../../../tests/helpers/app.js');
+  const { models, loras } = folders(root, t.words);
+  const forge = path.join(root, 'forge');
+  fs.mkdirSync(forge);
+  fs.writeFileSync(path.join(forge, 'config.json'), JSON.stringify({ forge_preset: 'krea' }));
+  const port = await freePort();
+  const { app, page, errors } = await launch({
+    settings: { projectsRoot: path.join(root, 'projects') }, forge, civitai,
+    comfy: { script: FAKE, port, args: '--loras ' + loras + ' --models ' + models },
+  });
+  t.after(() => app.close());
+  await page.click('#open-bloom');
+  await page.waitForURL('**/editors/bloom/index.html');
+  await page.click('#mode-gen');
+  await page.waitForFunction(() => document.getElementById('gen-engine').textContent === 'ComfyUI ready', null, { timeout: 15000 });
+  await page.waitForFunction(() => document.getElementById('gen-file-model') && document.getElementById('gen-file-model').options.length > 1);
+  return { page, errors, models, loras };
+}
+
+const cards = (page) => page.$$eval('.gen-pic', (els) => els.map((e) => [e.dataset.name, e.classList.contains('other'), e.getAttribute('aria-selected')]));
+const status = (page) => page.textContent('#gen-pics-status');
+const tab = async (page, name) => {
+  await page.click('#gen-pics-tab-' + name);
+  await page.waitForFunction((n) => document.getElementById('gen-pics-tab-' + n).getAttribute('aria-selected') === 'true', name);
+};
+
+test('the gallery: Checkpoints, LoRAs and Workflows as cards, filtered by family, and a click chooses as in Forge', { skip }, async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-gallery-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const { page, errors } = await open(t, root, 'off');
+  assert.equal(await page.inputValue('#gen-workflow'), 'Krea 2 Turbo: text to image');
+
+  await page.click('#gen-gallery');
+  await page.waitForFunction(() => document.getElementById('gen-pics').open && document.querySelectorAll('.gen-pic').length > 0);
+  assert.equal(await page.textContent('#gen-pics-title'), 'Gallery');
+  assert.equal(await page.getAttribute('#gen-pics-tab-models', 'aria-selected'), 'true', 'Checkpoints first');
+  assert.equal(await page.inputValue('#gen-pics-family'), 'krea2', 'the workflow\'s family at first');
+  // Krea 2's models, and the one with no info file (its family not known: never hidden); the Illustrious checkpoint is not.
+  assert.deepEqual((await cards(page)).map((c) => c[0]), ['JANK2_v1.0_INT8_CONVROT.safetensors', 'Krea2_Turbo_convrot_int8mixed.safetensors']);
+  assert.equal(await page.textContent('#gen-pics-count'), '2 of 3');
+  await page.waitForFunction(() => (document.querySelector('.gen-pic[data-name^="JANK2"] img').src || '').startsWith('data:image/png'));
+
+  // A model of the workflow's family: chosen in Model.
+  await page.click('.gen-pic[data-name^="JANK2"]');
+  await page.waitForFunction(() => document.getElementById('gen-file-model').value === 'JANK2_v1.0_INT8_CONVROT.safetensors');
+  assert.equal(await status(page), 'Chose JANK2_v1.0_INT8_CONVROT in Model');
+  assert.equal(await page.getAttribute('.gen-pic[data-name^="JANK2"]', 'aria-selected'), 'true');
+  assert.equal(await page.textContent('#gen-pics-name'), 'JANK 2');
+  assert.equal(await page.isEnabled('#gen-pics-civitai'), true);
+
+  // All families: the Illustrious one last, dimmed; its click chooses the Illustrious workflow, then the model in it.
+  await page.selectOption('#gen-pics-family', 'all');
+  const order = (await cards(page)).map((c) => c[0]);
+  assert.equal(order.at(-1), 'waiIllustriousSDXL_v170.safetensors');
+  assert.equal((await cards(page)).at(-1)[1], true);
+  await page.click('.gen-pic[data-name^="waiIllustrious"]');
+  await page.waitForFunction(() => document.getElementById('gen-workflow').value === 'Illustrious: text to image' && document.getElementById('gen-file-model').value === 'waiIllustriousSDXL_v170.safetensors');
+  assert.equal(await status(page), 'Chose waiIllustriousSDXL_v170 in Model, with the workflow Illustrious: text to image');
+  assert.deepEqual((await cards(page)).map((c) => c[0]), order, 'the cards stay where they were: the clicked one does not move under the pointer');
+  assert.match(await page.textContent('#gen-pics-more'), /^Workflows that take it: Illustrious: text to image, SDXL: text to image$/);
+
+  // Workflows: a click chooses it; the sort has nothing to sort by.
+  await tab(page, 'workflows');
+  assert.equal(await page.isDisabled('#gen-pics-sort'), true);
+  assert.equal(await page.isHidden('#gen-pics-find'), true);
+  await page.click('.gen-pic[data-name="Krea 2 Turbo: text to image"]');
+  await page.waitForFunction(() => document.getElementById('gen-workflow').value === 'Krea 2 Turbo: text to image');
+  assert.equal(await status(page), 'Chose Krea 2 Turbo: text to image');
+  assert.equal(await page.getAttribute('.gen-pic[data-name="Krea 2 Turbo: text to image"]', 'aria-selected'), 'true');
+
+  // LoRAs: a click adds a row with its preferred weight, a second click takes it out; the words go in the prompt.
+  await tab(page, 'loras');
+  await page.selectOption('#gen-pics-family', 'krea2');
+  await page.selectOption('#gen-pics-sort', 'newest');
+  assert.deepEqual((await cards(page)).map((c) => c[0]), ['WarmLightSlider-KREA2_v1.safetensors', 'Detailer-KREA2.safetensors']);
+  await page.click('.gen-pic[data-name="Detailer-KREA2.safetensors"]');
+  assert.equal(await status(page), 'Added Detailer-KREA2 as a row');
+  assert.equal(await page.textContent('#gen-loras li .gen-lora-name'), 'Detailer-KREA2');
+  assert.equal(await page.inputValue('#gen-loras li input[inputmode="decimal"]'), '0.7');
+  assert.deepEqual(await page.$$eval('#gen-pics-words button', (els) => els.map((e) => e.textContent)), ['detailtrig', 'sharp']);
+  assert.equal(await page.getAttribute('#gen-pics-civitai', 'title'), 'Open https://civitai.com/models/5 in your browser');
+  assert.equal(await page.$eval('.gen-pic[data-name="WarmLightSlider-KREA2_v1.safetensors"] img', (i) => i.getAttribute('src')), null, 'no preview, no picture');
+  await page.evaluate(() => { document.getElementById('gen-prompt').value = 'a fox'; }); // behind the box: set by the page
+  await page.click('#gen-pics-words button:has-text("sharp")');
+  await page.click('#gen-pics-words-add');
+  assert.equal(await page.inputValue('#gen-prompt'), 'a fox, sharp, detailtrig', 'the word it has is not added again');
+  await page.selectOption('#gen-pics-sort', 'used');
+  assert.equal(await page.$eval('.gen-pic', (e) => e.dataset.name), 'Detailer-KREA2.safetensors', 'Most used: the one picked first');
+  await page.click('.gen-pic[data-name="Detailer-KREA2.safetensors"]');
+  assert.equal(await status(page), 'Took Detailer-KREA2 out of the rows');
+  assert.equal(await page.$$eval('#gen-loras li', (els) => els.length), 0);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.getElementById('gen-pics').open);
+
+  // The LoRA list's Pictures, for the row: a click puts it in that row, and the box closes.
+  await page.click('#gen-lora-add');
+  await page.click('#gen-lora-pictures');
+  await page.waitForFunction(() => document.getElementById('gen-pics').open);
+  assert.equal(await page.isHidden('#gen-lora-menu'), true, 'the list gives way to the box');
+  assert.equal(await page.getAttribute('#gen-pics-tab-loras', 'aria-selected'), 'true');
+  await page.click('.gen-pic[data-name="WarmLightSlider-KREA2_v1.safetensors"]');
+  await page.waitForFunction(() => !document.getElementById('gen-pics').open);
+  assert.deepEqual(await page.$$eval('#gen-loras li .gen-lora-name', (els) => els.map((e) => e.textContent)), ['WarmLightSlider-KREA2_v1']);
+  assert.deepEqual(errors, []);
+});
+
+test('Find on Civitai looks the LoRAs shown up, writes what it found beside them, and says how it went', { skip }, async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-gallery-find-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const sha = crypto.createHash('sha256').update('warm light bytes').digest('hex');
+  const version = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'tests', 'fixtures', 'civitai', 'Eve_illustrious.by-hash.json'), 'utf8'));
+  // WarmLight is Eve, an Illustrious LoRA, on Civitai; its picture on the stand-in.
+  const civitai = await FakeCivitai.start({ versions: { [sha]: version } });
+  version.images = [{ type: 'image', nsfwLevel: 1, url: civitai.origin + '/images/x/original=true/1.jpeg' }];
+  t.after(civitai.close);
+  const { page, errors, loras } = await open(t, root, civitai.base);
+  await page.click('#gen-gallery');
+  await page.waitForFunction(() => document.getElementById('gen-pics').open);
+  await tab(page, 'loras');
+  await page.selectOption('#gen-pics-family', 'all');
+  await page.selectOption('#gen-pics-sort', 'name');
+  assert.deepEqual(await cards(page), [['Detailer-KREA2.safetensors', false, 'false'], ['WarmLightSlider-KREA2_v1.safetensors', false, 'false']]);
+  assert.equal(await page.isEnabled('#gen-pics-find'), true);
+  assert.match(await page.getAttribute('#gen-pics-find', 'title'), /look the 2 shown that were never looked up/);
+  assert.equal(await page.textContent('#gen-pics-more'), '', 'Detailer has its page');
+  await page.hover('.gen-pic[data-name="WarmLightSlider-KREA2_v1.safetensors"]');
+  assert.equal(await page.textContent('#gen-pics-more'), 'Not looked up on Civitai yet');
+  await page.click('#gen-pics-find');
+  await page.waitForFunction(() => /found on Civitai/.test(document.getElementById('gen-pics-status').textContent), null, { timeout: 15000 });
+  assert.equal(await status(page), '1 found on Civitai, 1 not on Civitai');
+  const warm = JSON.parse(fs.readFileSync(path.join(loras, 'WarmLightSlider-KREA2_v1.json'), 'utf8'));
+  assert.equal(warm.civitai_lookup.status, 'found');
+  assert.equal(warm.civitai_lookup.sha256, sha);
+  assert.equal(warm['sd version'], 'xl');
+  const detailer = JSON.parse(fs.readFileSync(path.join(loras, 'Detailer-KREA2.json'), 'utf8'));
+  assert.equal(detailer.civitai_lookup.status, 'not_found');
+  assert.equal(detailer['activation text'], 'detailtrig, sharp', 'what was there stays');
+  // The cards show what was found: WarmLight, of another family, among the dimmed with its preview; nothing is left to look up.
+  await page.waitForFunction(() => document.querySelector('.gen-pic[data-name^="WarmLight"]').classList.contains('other'));
+  assert.deepEqual((await cards(page)).map((c) => c.slice(0, 2)), [['Detailer-KREA2.safetensors', false], ['WarmLightSlider-KREA2_v1.safetensors', true]]);
+  assert.ok(fs.existsSync(path.join(loras, 'WarmLightSlider-KREA2_v1.preview.png')));
+  await page.waitForFunction(() => (document.querySelector('.gen-pic[data-name^="WarmLight"] img').src || '').startsWith('data:image/png'));
+  assert.equal(await page.isDisabled('#gen-pics-find'), true);
+  assert.equal(await page.getAttribute('#gen-pics-find', 'title'), 'Find on Civitai: every file shown has been looked up');
+  assert.deepEqual(civitai.asked.filter((p) => p.includes('by-hash')).length, 2);
+  await page.keyboard.press('Escape');
+  assert.deepEqual(errors, []);
+});
+
+test('the detail beside the grid does not scroll with many trigger words, and another family is dimmed by colour', { skip }, async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kajiba-gallery-fit-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  t.words = 'short, ' + 'w'.repeat(80) + ', ' + Array.from({ length: 30 }, (_, i) => 'word' + i).join(', ');
+  const { page, errors } = await open(t, root, 'off');
+  await page.click('#gen-gallery');
+  await page.waitForFunction(() => document.getElementById('gen-pics').open);
+  await tab(page, 'loras');
+  await page.hover('.gen-pic[data-name="Detailer-KREA2.safetensors"]');
+  await page.waitForFunction(() => document.querySelectorAll('#gen-pics-words button').length > 30);
+  const fit = await page.evaluate(() => {
+    const d = document.getElementById('gen-pics-detail').getBoundingClientRect();
+    const inside = (id) => { const r = document.getElementById(id).getBoundingClientRect(); return r.width > 0 && r.left >= d.left - 1 && r.right <= d.right + 1 && r.top >= d.top - 1 && r.bottom <= d.bottom + 1; };
+    const el = document.getElementById('gen-pics-detail');
+    return { wide: el.scrollWidth - el.clientWidth, high: el.scrollHeight - el.clientHeight, civitai: inside('gen-pics-civitai'), add: inside('gen-pics-words-add') };
+  });
+  assert.deepEqual(fit, { wide: 0, high: 0, civitai: true, add: true });
+  // WarmLight made an Illustrious LoRA: another family, dimmed by colour, never by opacity on its text (it was 3.50:1).
+  fs.writeFileSync(path.join(root, 'loras', 'WarmLightSlider-KREA2_v1.json'), JSON.stringify({ civitai_lookup: { base_model: 'Illustrious' } }));
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => window.BloomGenerate.reloadLoras());
+  await page.click('#gen-gallery');
+  await page.waitForFunction(() => document.getElementById('gen-pics').open);
+  await page.selectOption('#gen-pics-family', 'all');
+  await page.waitForSelector('.gen-pic.other');
+  const dim = await page.$eval('.gen-pic.other .gen-pic-name', (el) => {
+    let o = 1;
+    for (let e = el; e; e = e.parentElement) o *= Number(getComputedStyle(e).opacity);
+    return o;
+  });
+  assert.equal(dim, 1);
+  await page.keyboard.press('Escape');
+  assert.deepEqual(errors, []);
+});

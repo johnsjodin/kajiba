@@ -474,8 +474,9 @@ function create(options) {
     return Object.hasOwn(await modelTakers(), name) ? Library.loraPicture((await comfyFolders()).models, name) : null;
   }
 
-  // Find on Civitai for one file ComfyUI lists (kind 'lora' or 'model'), one at a time: { status } (main/lookup.js), and the
-  // file's entry as the lists give it now.
+  // Find on Civitai for one file ComfyUI lists (kind 'lora' or 'model'), one at a time (main/lookup.js): { status: 'found',
+  // 'not_found' or 'linked' }, or { status: 'failed', message, stop } where stop says that the next would fail too (Civitai asks to
+  // wait, or is off).
   let looking = false;
   async function lookup(kind, name) {
     if (!options.lookup) throw new Error('Civitai lookups are not set up');
@@ -484,11 +485,11 @@ function create(options) {
     try {
       const listed = kind === 'lora' ? await loraFiles() : kind === 'model' ? Object.keys(await modelTakers()) : [];
       if (!listed.includes(name)) throw new Error('ComfyUI does not list ' + name);
-      const dirs = (await comfyFolders())[kind === 'lora' ? 'loras' : 'models'];
-      const file = Library.fileOf(dirs, name);
+      const file = Library.fileOf((await comfyFolders())[kind === 'lora' ? 'loras' : 'models'], name);
       if (!file) throw new Error(name + ' is not in ComfyUI\'s folders');
-      const got = await options.lookup.one(file, kind === 'lora' ? 'lora' : 'checkpoint');
-      return { status: got.status, entry: Library.modelList(dirs, [name])[0] };
+      return { status: (await options.lookup.one(file, kind === 'lora' ? 'lora' : 'checkpoint')).status };
+    } catch (err) {
+      return { status: 'failed', message: String(err.message), stop: err.kind === 'rate' || /is off in this app$/.test(err.message) };
     } finally {
       looking = false;
     }

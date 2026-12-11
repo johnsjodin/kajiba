@@ -157,15 +157,6 @@ test('a renamed style keeps its place among the chosen; a deleted one goes, and 
   assert.deepEqual(Form.stylesRenamed(undefined, 'x', 'y'), []);
 });
 
-test('Pictures sorts by name, newest or most used, the workflow\'s family first and the others after', () => {
-  const e = (stem, added, fits = true) => ({ name: stem + '.safetensors', stem, added, fits, title: '', activation: '' });
-  const shown = Form.loraShown([e('b', 3), e('a', 1), e('c', 2), e('z', 9, false)], '', true);
-  const order = (by, used) => Form.loraSorted(shown, by, used).map((x) => x.entry.stem);
-  assert.deepEqual(order('name'), ['a', 'b', 'c', 'z']);
-  assert.deepEqual(order('newest'), ['b', 'c', 'a', 'z'], 'the other family last, however new');
-  assert.deepEqual(order('used', { 'c.safetensors': 4, 'a.safetensors': 1 }), ['c', 'a', 'b', 'z']);
-});
-
 test('Load workflow names each node that does more than ComfyUI\'s own: its title, type and why', () => {
   assert.equal(Form.foreignLine({ type: 'Text Save', title: 'Save the prompt', pack: 'was-node-suite-comfyui', output: true, missing: false }),
     'Save the prompt (Text Save), from the node pack was-node-suite-comfyui, writes or sends something of its own');

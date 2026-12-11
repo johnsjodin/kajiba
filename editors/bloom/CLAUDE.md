@@ -55,7 +55,7 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   finns på ett ställe. `src/gen-menus.js` är de två popup-fönstren (LoRA-listan och Styles), ett i taget, Escape och klick utanför
   stänger. `src/png-info.js` (`BloomPngInfo`) läser Forges infotext som Forge (`parse_generation_parameters`) och säger vad varje del
   blir i Bloom; en bild Bloom gjort bär sitt jobb (texten `kajiba`) och ger tillbaka mall, styles och LoRA-rader exakt. Forges namn på
-  samplers finns bara där (`main/output.js` tar dem). Load workflow, PNG Info, Pictures och Edit styles är `<dialog>` i `index.html`; medan en är öppen gör
+  samplers finns bara där (`main/output.js` tar dem). Load workflow, PNG Info, galleriet och Edit styles är `<dialog>` i `index.html`; medan en är öppen gör
   Generates tangenter och släpp ingenting.
   **Hires fix och Detailer delar en grupp** (`#gen-second` under Sampling), en flik var med sitt eget kryss i fliken (John,
   2026-12-11: "Delad grupp"; de fick inte plats under varandra; "Ja, i flikarna": ett On sist i raden lästes som passets On).
@@ -118,6 +118,11 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   Style och Settings-raderna) och `src/tag-complete.js` (listan `#gen-tags` för varje `textarea[data-tags]`). Anropet och nyckeln bor i
   `main/smith.js`. Text skrivs in med `execCommand('insertText')`, så att Ctrl+Z i rutan tar tillbaka den. `tests/enhance.e2e.test.js`
   kör båda mot en låtsasmodell.
+  **Galleriet** (etapp 8a, Forges Checkpoints- och Lora-flikar som en ruta; John, 2026-12-11): `src/gallery-form.js`
+  (`BloomGalleryForm`, rena regler: vad som visas, ordningen, familjerna, vilken workflow en checkpoint väljs i) och `src/gallery.js`
+  (rutan `#gen-pics`, knappen `#gen-gallery` och LoRA-listans Pictures). Ett kort gör det det gör i Forge genom `BloomGenerate`
+  (`takeLora`, `dropLora`, `chooseModel`, `chooseWorkflow`); Find on Civitai är `comfy.lookup`, en fil i taget. Korten flyttar sig inte
+  efter ett klick (`own` läses bara när det som visas ändras). `tests/gallery.e2e.test.js`.
   **Refine and inpaint** (Edits första grupp, etapp 2): `src/refine-form.js` (rena regler: storlekarna, maskens del, Start from,
   jobbet ur Generates) och `src/refine.js` (gränssnittet). Den tar Creates workflow, modell, LoRAs och sampling
   (`window.BloomGenerate`), eller en egen modell i rutan Model (John, 2026-12-10), som körs med sin workflows inställningar som Create
@@ -133,7 +138,7 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   tar `Values` när de laddas), `filters.js` och `matte.js` före `work.js`, `project.js` efter
   `batch.js`, `keys.js` före `app.js`; efter `app.js` `engine.js`, `prompt.js`, `png-info.js`, `gen-form.js`, `gen-menus.js`, `generate.js`,
   `ref-form.js`, `references.js`, `control-form.js`, `control.js`, `detail-form.js`, `detailer.js`, `refine-form.js`, `spot-form.js`, `spots.js`, `refine.js`, `upscale.js`, `bg-model.js`, `smith.js`, `tags.js`, `enhance.js`,
-  `tag-complete.js` (bara i sidan). Färgerna kommer ur `shared/theme.css`, hjälpsidans stil ur
+  `tag-complete.js`, `gallery-form.js`, `gallery.js` (bara i sidan). Färgerna kommer ur `shared/theme.css`, hjälpsidans stil ur
   `shared/help.css`.
 
 ## Hur det hänger ihop

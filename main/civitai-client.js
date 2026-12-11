@@ -55,10 +55,12 @@ function create(options = {}) {
       if (!Number.isInteger(id) || id <= 0) throw failure('missing', 'No model id');
       return json('/models/' + id);
     },
-    // A picture from Civitai's image server (https), or from the API's own server (a test's stand-in): { bytes, ext }.
+    // A picture from Civitai's image server (https): { bytes, ext }. With another API (a test's stand-in) only from that server, so
+    // that a test never reaches Civitai through an address in a recorded answer (it did once, 2026-12-11).
     async image(url) {
       let u;
       try { u = new URL(url); } catch { throw failure('unavailable', 'Not an address: ' + url); }
+      if (base !== API && u.origin !== origin) throw failure('unavailable', 'A picture is fetched only from ' + origin);
       if (u.protocol !== 'https:' && u.origin !== origin) throw failure('unavailable', 'A picture is fetched only over https');
       const response = await open(u.href);
       const ext = TYPES[String(response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase()];

@@ -32,3 +32,10 @@ test('Forge\'s preset says its family; one Forge has that Bloom has not says non
   assert.equal(F.ofPreset('toString'), null);
   assert.equal(F.ofPreset(undefined), null);
 });
+
+test('the gallery\'s Family filter: the families a LoRA belongs with, none when its own is not known', () => {
+  assert.deepEqual(F.fitting('sdxl'), ['illustrious', 'pony', 'sdxl']);
+  assert.deepEqual(F.fitting('illustrious'), ['illustrious']);
+  assert.deepEqual(F.fitting('krea2'), ['krea2']);
+  assert.equal(F.fitting(null), null);
+});

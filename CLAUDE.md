@@ -20,7 +20,12 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   `tests/helpers/fake-comfy.js`; en testapp startar ingen ComfyUI (`KAJIBA_COMFY=off`). `library.js`: Blooms egna styles och
   wildcards i inställningsmappens `bloom/`, kopierade en gång ur Forge (`forgeRoot`, förval `C:\AI\ForgeNeo`) när Bloom först startar
   ComfyUI; en LoRA:s info (triggerord, föredragen vikt, familj) läses ur Forges `.json` bredvid LoRA:n, i de mappar ComfyUI säger
-  (`/internal/folder_paths`), och en modells familj likadant (`modelFamilies`; Model listar workflowens familj, `Form.modelGroups`). `families.js`: vilka LoRAs som hör till en workflow, Johns LoRA Info-familjer. `smith.js`: Prompt Smith (Blooms Enhance)
+  (`/internal/folder_paths`), och en modells familj likadant (`modelFamilies`; Model listar workflowens familj, `Form.modelGroups`). `families.js`: vilka LoRAs som hör till en workflow, Johns LoRA Info-familjer.
+  **Find on Civitai** (etapp 8a, LoRA Info:s uppslag porterat): `civitai.js` (rent: fälten och posten `civitai_lookup` som LoRA Info
+  skriver dem, bara tomma fält fylls), `civitai-client.js` (API:t; `KAJIBA_CIVITAI` är adressen, en testapp har `off` om inte
+  `launch({ civitai })` ger `tests/helpers/fake-civitai.js`; med en annan adress än Civitais hämtas bilder bara därifrån, så att ett
+  inspelat svar aldrig når Civitai), `lookup.js` (en fil i taget: hash, json skriven atomiskt, förhandsbild) och `http.js` (ett svar
+  läst med tak). Inget test når den riktiga Civitai. `smith.js`: Prompt Smith (Blooms Enhance)
   och Tag Autocompletes listor; presets, inställningar och taggfiler kopieras en gång ur Forge till `bloom/presets` och `bloom/tags`,
   språkmodellen anropas här. API-nyckeln sparas krypterad när Windows kan (`safeStorage`; annars i klartext, som Forge), går aldrig
   till en sida, och skickas bara till ursprunget den gavs för (`keyFor`) och bara över https eller till den här datorn. En testapp importerar

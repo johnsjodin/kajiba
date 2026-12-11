@@ -42,8 +42,12 @@ const matches = (lora, workflow) => !lora || !workflow || !FAMILIES[workflow] ||
 
 const label = (family) => LABELS[family] || family || '';
 
+// The workflow families a LoRA or model of `family` belongs with (matches), for the gallery's Family filter; null when its family
+// is not known, for it is never hidden.
+const fitting = (family) => (family ? Object.keys(FAMILIES).filter((w) => matches(family, w)) : null);
+
 // Forge's presets (config.json: forge_preset, and the keys forge_checkpoint_<preset> ...): the family each is, or null.
 const PRESETS = { sd: 'sd1', xl: 'sdxl', krea: 'krea2', moss: 'moss', anima: 'anima', klein: 'klein', qwen21: 'qwen21' };
 const ofPreset = (preset) => (typeof preset === 'string' && Object.prototype.hasOwnProperty.call(PRESETS, preset) ? PRESETS[preset] : null);
 
-module.exports = { FAMILIES, LABELS, PARENTS, ofBase, ofLora, matches, label, ofPreset };
+module.exports = { FAMILIES, LABELS, PARENTS, ofBase, ofLora, matches, label, fitting, ofPreset };

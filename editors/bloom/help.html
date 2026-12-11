@@ -840,20 +840,30 @@
   <dd>The list shows the LoRAs made for the workflow's model family, and those whose family is not known. Show all lists every LoRA; those for another family come last, greyed, since they do little or nothing with this model. The family is read from the LoRA's info file beside it (Civitai's base model, or Forge's <i>sd version</i>), the same families as LoRA Info's in Forge.</dd>
 
   <dt data-for="gen-lora-pictures">Pictures</dt>
-  <dd>Under the list: opens Add LoRA, the same LoRAs as pictures in a grid, for the row the list was open for. A click on a picture shows it larger beside the grid, with its name on Civitai, its file, its base model and its trigger words; a double click adds it. The pictures are the previews beside each LoRA (as Forge shows them), read when a card comes into sight.
-    <p class="example"><b>Example:</b> press Add LoRA, then Pictures, sort by Newest to find the LoRA you downloaded today, click it, set Weight to 0.6 and press Add. The row gets it with that weight.</p></dd>
+  <dd>Under the list: opens the gallery on its LoRAs tab, for the row the list was open for, with the list's search and Show all. A click on a picture puts that LoRA in the row, with its preferred weight, and closes the gallery.</dd>
+
+  <dt data-for="gen-gallery">Gallery</dt>
+  <dd>The picture button beside Workflow: the checkpoints, LoRAs and workflows as cards with their pictures, as Forge's Checkpoints and Lora tabs show them, in a box. A click on a card does what it does in Forge: a checkpoint is chosen in Model (and, when the workflow chosen now cannot load it, the workflow of its family that can), a LoRA is added as a row with its preferred weight (a second click takes it out again), and a workflow is chosen in Workflow. The cards in use are outlined. The card under the pointer, or with the focus, is shown larger beside the grid, with its name on Civitai, its file and its base model; a LoRA's trigger words, and the workflows that can load a model. The pictures are the previews beside each file (as Forge shows them), read when a card comes into sight. The cards keep their places while the gallery is open, also when a click chooses another workflow; they are sorted again when you change the tab, the search, the family or the sort.
+    <p class="example"><b>Example:</b> press <span class="ui">Gallery</span>, open the <span class="ui">LoRAs</span> tab, sort by Newest to find the LoRA you downloaded today, and click it: a row has it, with its weight. Then open <span class="ui">Checkpoints</span>, set Family to All families, and click an Illustrious checkpoint: Workflow becomes Illustrious: text to image, with that checkpoint in Model, and the line at the bottom says so.</p></dd>
+
+  <dt data-for="gen-pics-tab-models gen-pics-tab-loras gen-pics-tab-workflows">Checkpoints, LoRAs, Workflows</dt>
+  <dd>The gallery's tabs. <b>Checkpoints</b> are the model files Bloom's workflows can load (checkpoints and diffusion models), <b>LoRAs</b> the LoRAs the workflow chosen now takes, and <b>Workflows</b> Bloom's own and those you made with Load workflow. <kbd>Left</kbd> and <kbd>Right</kbd> move between them. The gallery opens on the tab you used last.</dd>
 
   <dt data-for="gen-pics-search gen-pics-sort">Search, Sort</dt>
-  <dd>In Add LoRA: the search finds file names, Civitai names and trigger words. Sort orders the pictures by name, the newest files first, or those you have picked most often in Bloom first; the LoRAs of another family always come after.</dd>
+  <dd>In the gallery: the search finds file names, Civitai names, trigger words and base models, and a workflow by its name or family. Sort orders the cards by name, the newest files first, or (LoRAs only) those you have picked most often in Bloom first; the dimmed always come after. Workflows are always by name.</dd>
 
-  <dt data-for="gen-pics-all">Show all</dt>
-  <dd>In Add LoRA: as Show all in the list, every LoRA, those of another family last and dimmed.</dd>
+  <dt data-for="gen-pics-family">Family</dt>
+  <dd>In the gallery: the model family shown, the chosen workflow's when the gallery opens. A file whose family is not known (no info file beside it, or a base model Bloom does not know) is always shown. An SDXL LoRA shows under Illustrious and Pony too, as in LoRA Info. <i>All families</i> shows everything; what is not for the workflow's family comes last, dimmed.</dd>
+
+  <dt data-for="gen-pics-find">Find on Civitai</dt>
+  <dd>In the gallery, on Checkpoints and LoRAs: looks the files shown up on Civitai by their hash, one at a time, as LoRA Info and Checkpoint Info do in Forge, and writes what is found in the info file beside each: the base model, the trigger words, the description, the page, and a preview picture when the file has none. What the info file has already is kept. Only files never looked up are asked for, and those Civitai did not know a month ago; the button says how many. While it runs the button is <i>Stop</i>, and the line at the bottom says which file it is on; at the end it says how many were found, how many are not on Civitai, and how many failed (each one in the Error log). It stops by itself when Civitai asks to wait, or after three failures in a row. Closing the gallery stops it after the file it is on.
+    <p class="example"><b>Example:</b> after downloading LoRAs from Civitai by hand, open <span class="ui">Gallery</span>, <span class="ui">LoRAs</span>, set Family to All families and press <span class="ui">Find on Civitai</span>. The new ones get their base model and pictures, and those made for another family move down among the dimmed.</p></dd>
 
   <dt data-for="gen-pics-words-add">Add the words to the prompt</dt>
-  <dd>Puts the LoRA's trigger words at the end of the prompt, unless the prompt has them already. A click on one word puts in only that one. Bloom adds a LoRA's trigger words when it generates anyway; putting them in lets you move them or weigh them yourself.</dd>
+  <dd>Beside a LoRA in the gallery: puts its trigger words at the end of the prompt, unless the prompt has them already. A click on one word puts in only that one. Bloom adds a LoRA's trigger words when it generates anyway; putting them in lets you move them or weigh them yourself.</dd>
 
-  <dt data-for="gen-pics-weight gen-pics-civitai gen-pics-add gen-pics-close">Weight, Civitai, Add, Close</dt>
-  <dd>In Add LoRA: the weight the row gets (the LoRA's preferred weight to begin with), its page on Civitai in your browser (when LoRA Info found it there), Add puts it in the row, and Close adds nothing. A LoRA that is in another row or in the prompt already is refused, as in the list.</dd>
+  <dt data-for="gen-pics-civitai gen-pics-close">Civitai, Close</dt>
+  <dd>In the gallery: Civitai opens the page of the card shown beside the grid in your browser, when one is known (Find on Civitai looks it up). Close closes the gallery; what its clicks did stays.</dd>
 
   <dt data-for="gen-lora-take">Take from prompt</dt>
   <dd>Moves the prompt's <code>&lt;lora:name:weight&gt;</code> tags into rows, with their weights, as LoRA Picker does in Forge. A LoRA that already has a row gets the tag's weight. The LoRA's trigger words go out of the prompt too, once, since they are added again when the picture is made. A LoRA that is not on this computer, and a tag in another form, stay in the prompt; the status line says which. Tags left in the prompt work too: Bloom moves them into the LoRAs when it sends the prompt.</dd>

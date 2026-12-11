@@ -111,8 +111,9 @@ test('a LoRA\'s info is read beside it, in any of ComfyUI\'s LoRA folders; witho
   assert.deepEqual(rest, {
     name: 'sub\\Warm.safetensors', stem: 'Warm', title: 'Warm Light', base: 'Krea 2', family: 'krea2', trained: ['warm light', 'golden'], activation: 'warmlight',
     negative: 'cold', weight: 0.7, notes: 'n', label: 'Krea 2', fits: true, civitai: 'https://civitai.com/models/5?modelVersionId=6',
-    looked: '', due: true,
+    looked: '', due: true, families: ['krea2'],
   });
+  assert.deepEqual([list[1].families, list[2].families], [null, ['illustrious']], 'not known: never hidden');
   assert.equal(added, fs.statSync(path.join(b, 'sub', 'Warm.safetensors')).mtimeMs, 'when its file came, for Newest');
   assert.equal(list[3].civitai, '', 'only whole numbers make the address');
   assert.deepEqual([list[1].weight, list[1].family, list[1].fits], [1, null, true]);

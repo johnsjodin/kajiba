@@ -167,11 +167,17 @@ test('Civitai that cannot answer leaves the .json as it was; a .json that does n
   assert.strictEqual(Library.loraList([dir], ['x.safetensors'])[0].due, false);
 });
 
-test('the client: pictures only over https or from the API\'s own server, answers kept small, no hash that is not one', async () => {
-  const fetch = async () => new Response('x'.repeat(10), { status: 200, headers: { 'content-type': 'text/html' } });
+test('the client: pictures only over https, and with a stand-in API only from it; answers kept small, no hash that is not one', async () => {
+  const asked = [];
+  const fetch = async (url) => { asked.push(url); return new Response('x'.repeat(10), { status: 200, headers: { 'content-type': 'text/html' } }); };
+  const real = Client.create({ fetch });
+  await assert.rejects(real.image('http://elsewhere.example/a.png'), /only over https/);
+  await assert.rejects(real.image('https://image.example/a.png'), /not a picture/);
+  // A stand-in's recorded answer names Civitai's image server: never asked.
   const client = Client.create({ base: 'https://civitai.example/api/v1', fetch });
-  await assert.rejects(client.image('http://elsewhere.example/a.png'), /only over https/);
-  await assert.rejects(client.image('https://image.example/a.png'), /not a picture/);
+  await assert.rejects(client.image('https://image.civitai.com/x/original=true/1.jpeg'), /only from https:\/\/civitai\.example/);
+  await assert.rejects(client.image('https://civitai.example/images/a.png'), /not a picture/);
+  assert.deepStrictEqual(asked, ['https://image.example/a.png', 'https://civitai.example/images/a.png']);
   await assert.rejects(client.versionByHash('../models/1'), /Not a hash/);
   await assert.rejects(client.model(-1), { kind: 'missing' });
   const big = Client.create({ base: 'https://civitai.example/api/v1', fetch: async () => new Response('{}', { headers: { 'content-length': String(64 * 1024 * 1024) } }) });
