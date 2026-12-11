@@ -831,6 +831,11 @@
     <label for="smith-preset" class="kajiba-settings-name" title="The instructions Enhance gives the language model: a style and how the prompt is built. Prompt Smith's presets, copied from Forge">Enhance preset</label>
     <select id="smith-preset" title="The preset Enhance writes the prompt in; Free style when none fits"></select>
   </div>
+  <div class="kajiba-settings-row">
+    <label for="civitai-key" class="kajiba-settings-name" title="The API key the gallery's downloads give Civitai, for a model it lets only signed-in users have. It is kept encrypted for your Windows user, never shown, and sent only to Civitai">Civitai API key</label>
+    <input id="civitai-key" class="wide" type="password" autocomplete="off" spellcheck="false" title="Type your key from Civitai's account settings and press Enter, or leave the box, to keep it. It is never shown again">
+    <button id="civitai-key-forget" type="button" class="ic-only ic-x" title="Forget the API key" disabled>Forget key</button>
+  </div>
 </div>
 
 <dialog id="gen-es" class="kajiba-dialog gen-es" aria-labelledby="gen-es-title">

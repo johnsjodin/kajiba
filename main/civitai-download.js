@@ -69,7 +69,7 @@ function create(options) {
     } catch (err) {
       const stopped = run.stopped || err.kind === 'stopped';
       if (!stopped) log('Download of ' + item.name + ' failed: ' + err.message);
-      say(item, { state: stopped ? 'stopped' : 'failed', message: stopped ? 'Stopped' : String(err.message), key: err.kind === 'key' });
+      say(item, { state: stopped ? 'stopped' : 'failed', message: stopped ? 'Stopped' : String(err.message) });
     } finally {
       current = null;
       next();

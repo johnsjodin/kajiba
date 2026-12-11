@@ -129,7 +129,7 @@
       case 'paused': return e.name + ' is paused' + via + part;
       case 'done': return e.there ? e.message : 'Downloaded ' + e.name + ': it is under On this computer now';
       case 'stopped': return 'Stopped downloading ' + e.name;
-      default: return 'Could not download ' + e.name + ': ' + e.message + (e.key ? '. Kajiba uses the API key from LoRA Info\'s settings in Forge' : '');
+      default: return 'Could not download ' + e.name + ': ' + e.message;
     }
   }
 

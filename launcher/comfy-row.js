@@ -26,7 +26,6 @@
     use.disabled = choose.disabled = busy;
   };
   const chosenIn = (got) => got.folders.comfyRoot.chosen;
-  const plain = (err) => String(err.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 
   // Once chosen: ComfyUI is started and asked what it has, so that a wrong folder shows at once.
   async function counted(root) {
@@ -41,7 +40,7 @@
       }
       say('ComfyUI in ' + got.root + ' has ' + got.said + '. Bloom\'s Create uses it.');
     } catch (err) {
-      say('ComfyUI in ' + root + ' is chosen, but it could not be asked what it has: ' + plain(err), true);
+      say('ComfyUI in ' + root + ' is chosen, but it could not be asked what it has: ' + err.message, true);
       offer({ choose: 'Choose another' });
     }
   }
@@ -51,7 +50,7 @@
     try {
       await counted(await comfy.use());
     } catch (err) {
-      say(plain(err), true);
+      say(err.message, true);
       offer({ choose: 'Choose another', download: true });
     }
   });

@@ -23,6 +23,7 @@ const Library = require('./library.js');
 const SmithMain = require('./smith.js');
 const Lookup = require('./lookup.js');
 const CivitaiClient = require('./civitai-client.js');
+const CivitaiKey = require('./civitai-key.js');
 const CivitaiSearch = require('./civitai-search.js');
 const CivitaiDownload = require('./civitai-download.js');
 const CivitaiWorkflow = require('./civitai-workflow.js');
@@ -50,7 +51,7 @@ function writable(dir) {
 }
 
 // Bloom's engine and its pages: the rules, tested apart from Electron (main/comfy-setup.js).
-const { engineOptions, forgeFolder, forgeKey, onNavigate, pageWrites } = require('./comfy-setup.js');
+const { engineOptions, forgeFolder, onNavigate, pageWrites } = require('./comfy-setup.js');
 
 function register() {
   const access = Access.create();
@@ -105,9 +106,16 @@ function register() {
   const importOnce = () => (imported = imported || library.importForge().catch((err) => { imported = null; return { error: String(err.message) }; }));
   // Civitai (main/civitai-client.js), for Find on Civitai (main/lookup.js) and the gallery's search and downloads. KAJIBA_CIVITAI is
   // for the tests: "off" (a test app never reaches Civitai, tests/helpers/app.js) or a stand-in's address
-  // (tests/helpers/fake-civitai.js). A download takes the key John gave LoRA Info in Forge, when there is one; it is read when a
-  // download starts, never kept, and goes only to Civitai.
-  const civitai = CivitaiClient.create({ base: process.env.KAJIBA_CIVITAI || CivitaiClient.API, key: () => forgeKey(forgeNow) });
+  // (tests/helpers/fake-civitai.js). A download takes the key kept in File > Settings, Bloom, or else the one John gave LoRA Info in
+  // Forge (main/civitai-key.js); it is read when a download starts, and goes only to Civitai.
+  // API keys are encrypted by Windows for this user (safeStorage); where that cannot be done they are kept as they are, as Forge
+  // keeps them.
+  const crypt = {
+    encrypt: (text) => (safeStorage.isEncryptionAvailable() ? 'dpapi:' + safeStorage.encryptString(text).toString('base64') : 'plain:' + text),
+    decrypt: (s) => (s.startsWith('dpapi:') ? safeStorage.decryptString(Buffer.from(s.slice(6), 'base64')) : s.replace(/^plain:/, '')),
+  };
+  const civitaiKey = CivitaiKey.create({ get: () => settings.civitaiKey, set: (text) => remember({ civitaiKey: text }), crypt, forge: forgeNow });
+  const civitai = CivitaiClient.create({ base: process.env.KAJIBA_CIVITAI || CivitaiClient.API, key: civitaiKey.key });
   const lookup = Lookup.create({ api: civitai, log: (text) => logTo('bloom', text) });
   // The queue (main/runner.js). Its pictures go in the page's project, or in the Pictures folder (picturesFor); each job's events go
   // to the page that asked for it, and only there.
@@ -541,6 +549,9 @@ function register() {
     ready();
     return runner.lookup(String(kind), String(name));
   });
+  // Civitai's API key in File > Settings, Bloom (main/civitai-key.js): where the key in use comes from, and a new one ('' forgets it).
+  handle('civitai:keyState', () => civitaiKey.state());
+  handle('civitai:setKey', (win, text) => civitaiKey.change(text));
   // The gallery On Civitai (stage 8b): one page of a search ({ tab, query, sort, family, cursor }) as cards, with `narrowed` false
   // when Civitai has none of the family's base models and the search is not narrowed by it; a card's picture as a data URL, or
   // null; where each kind of download goes; and the downloads, whose steps go to the page that asked (civitai:download).
@@ -601,10 +612,7 @@ function register() {
   const smith = SmithMain.create({
     dir: path.join(settingsDir, 'bloom'), forge: forgeNow, fetch,
     get: () => settings.promptSmith, set: (record) => remember({ promptSmith: record }),
-    crypt: {
-      encrypt: (text) => (safeStorage.isEncryptionAvailable() ? 'dpapi:' + safeStorage.encryptString(text).toString('base64') : 'plain:' + text),
-      decrypt: (s) => (s.startsWith('dpapi:') ? safeStorage.decryptString(Buffer.from(s.slice(6), 'base64')) : s.replace(/^plain:/, '')),
-    },
+    crypt,
   });
   let smithImported = null;
   const smithReady = () => (smithImported = smithImported || smith.importForge().catch((err) => { smithImported = null; logTo('bloom', 'Prompt Smith could not copy from Forge: ' + err.message); }));

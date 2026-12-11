@@ -16,7 +16,12 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   Blooms motor (`docs/bloom-generate.md`): `comfy.js` (ComfyUI:s kommando och svar), `engine.js` (startar ComfyUI när Bloom
   öppnas, släpper modellerna när man lämnar Bloom, stänger processträdet när Kajiba stängs), `workflow.js` (Bloom-workflows i
   `main/workflows/`, grafen ett jobb skickar), `runner.js` (kön, websocketen, Cancel; ett jobbs händelser går bara till sidan
-  som bad om det; `saved(fil)` säger om Kajiba sparat bilden, och bara en sådan visas i Utforskaren, `comfy:reveal`), `output.js` och `png.js` (`output/<datum>/` i projektmappen med Forges namn och infotext). Testerna kör
+  som bad om det; `saved(fil)` säger om Kajiba sparat bilden, och bara en sådan visas i Utforskaren, `comfy:reveal`), `output.js` och `png.js` (bilden i `<mapp>/<datum>/` med Forges namn och infotext; mappen är `picturesFor` i `ipc.js`: med ett projekt i sidans adress `<projekt>/image/output`, utan Pictures-mappen, `docs/first-run.md`).
+  `comfy.js` kör fyra uppställningar (`layouts`: venv bredvid, `python_embeded`, `.venv` inuti, ComfyUI Desktop byggt ur dess källkod
+  och inte provat mot en installerad), och `comfy-find.js` letar upp en ComfyUI för startsidans rad (`launcher/comfy-row.js`) tills
+  `comfyRoot` är vald; en testapp letar bara i `KAJIBA_COMFY_LOOK` (`launch({ comfyLook })`), aldrig på datorn. `engine.use` byter
+  mapp när ComfyUI inte startat än. `home.js`: Kajibas hem, där `projects` och `output` ligger om inget annat valts (installationsmappen,
+  i en testapp `KAJIBA_HOME`, `Dokument\Kajiba` när den inte går att skriva i); `tools/package.js` lämnar dem. Testerna kör
   `tests/helpers/fake-comfy.js`; en testapp startar ingen ComfyUI (`KAJIBA_COMFY=off`). `library.js`: Blooms egna styles och
   wildcards i inställningsmappens `bloom/`, kopierade en gång ur Forge (`forgeRoot`, förval `C:\AI\ForgeNeo`) när Bloom först startar
   ComfyUI; en LoRA:s info (triggerord, föredragen vikt, familj) läses ur Forges `.json` bredvid LoRA:n, i de mappar ComfyUI säger
@@ -31,8 +36,8 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   SHA256 stämmer, också efter Motrix, som Kajiba läser om; en fil utan SHA256 hos Civitai hämtas inte; Stop gäller från början,
   också medan versionen och mapparna frågas; sedan json och bild med `lookup.known`; bara `.safetensors`) och `motrix.js` (Johns Motrix över aria2:s JSON-RPC
   på 127.0.0.1, nyckeln ur Motrix egen `system.json`; `KAJIBA_MOTRIX=off` i en testapp om inte `launch({ motrix })` ger
-  `tests/helpers/fake-motrix.js`). En nedladdning tar LoRA Info:s nyckel i Forges `config.json` (`forgeKey`), läst när den behövs,
-  aldrig sparad, och skickad bara till Civitais nedladdningsadress, aldrig vidare till lagringen eller till Motrix: Motrix får bara
+  `tests/helpers/fake-motrix.js`). En nedladdning tar nyckeln i Settings > Bloom (`civitai-key.js`, krypterad som Enhance-nyckeln),
+  annars LoRA Info:s i Forges `config.json` (`forgeKey`), läst när den behövs och aldrig kopierad; den skickas bara till Civitais nedladdningsadress, aldrig vidare till lagringen eller till Motrix: Motrix får bara
   Civitais signerade adress (`link`), och skickar Civitai filen direkt laddar Kajiba ner den själv. **Workflows On Civitai** (etapp 8c): laddas aldrig ner till en mapp.
   `civitai-workflow.js` (rent: workflowerna i versionens `.json` eller `.zip`, kollade med `Convert.kindOf`, med tak för filen, varje
   workflow och allt uppackat tillsammans) och `zip.js` (en zip läst i minnet med `zlib`, inget skrivs med en posts namn); filen läses
@@ -47,7 +52,8 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   nodens namn och paket (`Convert.unknownNodes`): den går inte att köra senare heller, utan laddas om när paketet finns (mätt 2026-12-11). `Workflow.missing` säger vad ComfyUI saknar, och runnern
   stoppar en körning med ett värde ComfyUI inte har, också i en gren bakom en switch: ComfyUI avvisar då hela grenen och kör resten
   utan ett ord. Ett Electron-skript som använder den dolda sidan behöver `app.on('window-all-closed', () => {})`.
-- `launcher/`: startsidan.
+- `launcher/`: startsidan, och raden överst som erbjuder den ComfyUI Kajiba hittar tills en är vald (`comfy-row.js`; den ligger
+  över namnet, vars bokstäver når ovanför sin låda och tog klicken).
 - `editors/cut`, `editors/bloom`, `editors/wave`: editorerna, flyttade hit med historiken från
   `apps/video-editor`, `apps/image-editor` och `apps/audio-editor` (2026-11-22). Varje editor har
   sin egen `CLAUDE.md` med sina regler; läs den när arbetet gäller den editorn.
@@ -85,9 +91,10 @@ före en ändring som rör flera editorer, projekt, filer eller kortkommandon.
   startar med slutet av dess utskrift); editorns flik är varje fel i statusraden (`KajibaErrorLog.report`) och det sidan inte
   fångade. Ett nytt ställe som visar ett fel utan statusraden rapporterar det också.
 - **Settings** (John, 2026-12-11; `docs/settings.md`): sist i File-menyn i alla tre, och Ctrl+, (`Keys.COMMON`) var man än är, i
-  `shared/settings.js`. Fliken General är svitens: projektmappen (byts på startsidan, aldrig under ett öppet projekt), ComfyUI:s och
-  Forges mappar, som huvudprocessen väljer i en dialog, kontrollerar (`Settings.check`) och sparar i `settings.json`; de läses när
-  Kajiba startar, så fönstret säger att en ny räknas från nästa start. En editors egen flik är dess markup, `#settings-<editor>` i
+  `shared/settings.js`. Fliken General är svitens (`docs/first-run.md`): Projects, Pictures (Blooms bilder utan projekt), ComfyUI och
+  Forge, som huvudprocessen väljer i en dialog, kontrollerar (`Settings.check`) och sparar i `settings.json` direkt. Projects och
+  Pictures räknas genast (Projects byts aldrig under ett öppet projekt: dess Save skulle skriva i den nya); ComfyUI och Forge läses när
+  Kajiba startar, så fönstret säger att en ny räknas från nästa start, utom en ComfyUI som väljs innan Bloom startat någon. En editors egen flik är dess markup, `#settings-<editor>` i
   `index.html`, som flyttas in i fönstret första gången: kontrollerna behåller id och kod. En sällan ändrad inställning flyttas dit i
   stället för att ta plats i panelerna; ett fel om den visar den med `KajibaSettings.reveal`. Cut och Wave har bara General än.
   `tests/settings.e2e.test.js`.
@@ -162,7 +169,8 @@ har bara det som är dess eget.
   i sidans ruta (`KajibaProject.askReplace`), aldrig en systemdialog.
 - **Ångra och gör om över Open project tar med projektet** (`shared/session.js`: `wayBack`/`projectAfter`
   i Cut, `crossing`/`projectUndone`/`projectRedone` i Bloom, hela arbetet i Wave); annars sparar Ctrl+S fel arbete
-  i det öppnade projektet.
+  i det öppnade projektet. **File > Close project** (näst sist i File, i alla tre) är samma sak åt andra hållet: arbetet står kvar
+  utan projekt, och ångra tar tillbaka projektet (Wave: `closeOver`, och `projectFirst` så att ångra går dit före ljudets egna steg).
 - **Varje kontroll har en hovertext** (`title` på kontrollen eller etiketten den står i) **och all
   text pil som markör** (`body { cursor: default }` i `shared/base.css`; fält man skriver i
   behåller textmarkören) (John, 2026-11-17). `~/.claude/skills/uicheck/editors-help-audit.js` hittar

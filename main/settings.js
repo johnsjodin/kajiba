@@ -28,6 +28,8 @@ function load(dir) {
       forgeRoot: typeof raw.forgeRoot === 'string' && path.isAbsolute(raw.forgeRoot) ? raw.forgeRoot : null,
       // Bloom's Prompt Smith (main/smith.js reads it checked); undefined until Kajiba has kept one, so that Forge's comes over once.
       ...(raw.promptSmith && typeof raw.promptSmith === 'object' && !Array.isArray(raw.promptSmith) ? { promptSmith: raw.promptSmith } : {}),
+      // Civitai's API key, encrypted (main/civitai-key.js checks it); undefined until one is typed, and Forge's counts.
+      ...(typeof raw.civitaiKey === 'string' ? { civitaiKey: raw.civitaiKey } : {}),
     };
   } catch (err) {
     return { ...DEFAULTS, recent: [], folders: {} };

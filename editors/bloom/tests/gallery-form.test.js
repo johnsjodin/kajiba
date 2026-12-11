@@ -114,8 +114,8 @@ test('sizes, and what a download\'s steps say', () => {
   assert.equal(G.downloadSaid({ state: 'queued', name: 'Cat', ahead: 0 }), 'Starting to download Cat');
   assert.equal(G.downloadSaid({ state: 'queued', name: 'Cat', ahead: 1 }), 'Cat waits for the download before it');
   assert.equal(G.downloadSaid({ state: 'done', there: true, message: 'cat.safetensors is on this computer already' }), 'cat.safetensors is on this computer already');
-  assert.equal(G.downloadSaid({ state: 'failed', name: 'Cat', message: 'Civitai wants an API key for this download', key: true }),
-    'Could not download Cat: Civitai wants an API key for this download. Kajiba uses the API key from LoRA Info\'s settings in Forge');
+  assert.equal(G.downloadSaid({ state: 'failed', name: 'Cat', message: 'Civitai wants an API key for this download: give it one in File > Settings, Bloom' }),
+    'Could not download Cat: Civitai wants an API key for this download: give it one in File > Settings, Bloom');
   assert.equal(G.downloadSaid({ state: 'stopped', name: 'Cat' }), 'Stopped downloading Cat');
 });
 

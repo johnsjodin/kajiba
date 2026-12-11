@@ -95,6 +95,10 @@ test('settings: defaults when there are none or they are broken, and kept as wri
   assert.deepEqual([Settings.load(dir).comfyRoot, Settings.load(dir).forgeRoot, Settings.load(dir).outputRoot], [P('AI', 'ComfyUI'), null, null], 'Forge\'s and the pictures\' folders only as a whole path');
   fs.writeFileSync(path.join(dir, Settings.FILE), JSON.stringify({ outputRoot: P('Pictures', 'AI') }));
   assert.equal(Settings.load(dir).outputRoot, P('Pictures', 'AI'));
+  fs.writeFileSync(path.join(dir, Settings.FILE), JSON.stringify({ civitaiKey: 'dpapi:AAAA' }));
+  assert.equal(Settings.load(dir).civitaiKey, 'dpapi:AAAA', 'Civitai\'s key, kept as it was written');
+  fs.writeFileSync(path.join(dir, Settings.FILE), JSON.stringify({ civitaiKey: 42 }));
+  assert.equal('civitaiKey' in Settings.load(dir), false);
   Settings.save(dir, { projectsRoot: P('Docs', 'projects'), recent: [P('b.png')], folders: {} });
   assert.deepEqual(Settings.load(dir), { projectsRoot: P('Docs', 'projects'), recent: [P('b.png')], folders: {}, comfyRoot: null, forgeRoot: null, outputRoot: null });
 });

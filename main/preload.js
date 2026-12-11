@@ -141,6 +141,10 @@ contextBridge.exposeInMainWorld('kajiba', {
     stop: call('civitai:stop'),
     downloads: call('civitai:downloads'),
     workflow: call('civitai:workflow'),
+    // The API key in File > Settings, Bloom: where the one in use comes from ({ from: 'kept' | 'forge' | 'none' }), and a new
+    // one ('' forgets it). The key itself never comes back.
+    keyState: call('civitai:keyState'),
+    setKey: call('civitai:setKey'),
     onDownload(fn) { ipcRenderer.on('civitai:download', (ev, event) => fn(event)); },
   },
   media: {

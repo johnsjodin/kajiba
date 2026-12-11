@@ -279,7 +279,9 @@ från `root` först och `require` sedan (som `fx.js` tar `DSP`).
 - **Ångra över Open project** (svitens regel): det som var öppet ligger i `work.before`, och Ctrl+Z går dit, med dess
   projekt ("Undo: back in X"), **bara så länge inget gjorts i det öppnade projektet** (`touched` sätts av det första och
   nollställs aldrig, inte heller av ångra eller spara); annars kunde ett Ctrl+Z för mycket byta ut alla ljud. Bara ett
-  steg bakåt och ett framåt sparas. Gör om (`work.after`) går tillbaka tills något ändras.
+  steg bakåt och ett framåt sparas. Gör om (`work.after`) går tillbaka tills något ändras. **Close project** (`closeOver`) pekar
+  `before` på samma arbete med projektet, och `projectFirst` låter ångra gå dit före ljudets egna steg (de står kvar orörda); efter
+  korsningen tas självlänken bort i `goBack`/`goForward`.
 - **WAV skrivs med 32767 för positiva sampel och 32768 för negativa** (`WAV.floatToInt16`), eftersom
   Chromium läser tillbaka just så (n / 32767 och n / 32768, visat i `tests/project.e2e.test.js`):
   ett ljud som öppnas och sparas om behåller varje sampel. Byt inte till 32768 åt båda hållen; det

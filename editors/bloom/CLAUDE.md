@@ -289,7 +289,9 @@ klassiska skript (inga ES-moduler), eftersom node-testerna läser samma filer.
   `?project=` öppnas dess bild direkt, annars kommer Bloom bara ihåg projektet. Ersätta och ångra
   över Open project är svitens regler; Open projects ångra-steg bär `crossing`, och `followProject`
   sätter projektet efter ångra och gör om. Hela sparningen och öppningen
-  sker med `state.busy`, så inget ändras under tiden.
+  sker med `state.busy`, så inget ändras under tiden. **Close project** (`closeProject`) lägger ett ångra-steg med samma lager och
+  `crossing` till inget projekt, utan att bilden blir osparad (`savedEntry` följer med när den var sparad), och stannar i Create:
+  Create sparar då i Kajibas Pictures-mapp, med ett projekt i `<projekt>\image\output` (huvudprocessens `picturesFor`).
 - **Ctrl+S är Save project** (John), och den färdiga bilden är Export (Ctrl+Shift+E). Export, Copy
   och Save project räknas som sparat för `unsaved()`.
 - **"Save each layer"** skriver aldrig över: i ett projekt i dess `image/`, utan projekt i en mapp

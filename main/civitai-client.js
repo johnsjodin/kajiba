@@ -71,7 +71,7 @@ function create(options = {}) {
     return response;
   }
 
-  // A download's first answer, from Civitai's download address, with the key when there is one (options.key(): Forge's LoRA Info key)
+  // A download's first answer, from Civitai's download address, with the key when there is one (options.key(): main/civitai-key.js)
   // and only there: { location } for the file's own address (a signed one on Civitai's storage, asked without the key), or
   // { response } when Civitai sends the file itself. 401 and 403: the model wants a key (`key`).
   async function first(url, signal) {
@@ -96,7 +96,7 @@ function create(options = {}) {
       return { location: at.href };
     }
     if (response.status === 401 || response.status === 403) {
-      throw failure('key', key ? 'Civitai did not take the API key for this download' : 'Civitai wants an API key for this download');
+      throw failure('key', key ? 'Civitai did not take the API key for this download: give it another in File > Settings, Bloom' : 'Civitai wants an API key for this download: give it one in File > Settings, Bloom');
     }
     if (response.status === 404) throw failure('missing', 'Not on Civitai');
     if (response.status === 429) throw failure('rate', 'Civitai asks to wait', { retryAfter: 60 });

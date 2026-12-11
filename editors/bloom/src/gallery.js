@@ -879,5 +879,38 @@
     row = null;
   });
 
+  // --- File > Settings, Bloom: Civitai's API key (docs/first-run.md, 6) -----------------------------------------------------------
+  // As Enhance's key: Enter or leaving the box keeps what is typed, Escape drops it, the key is never shown. The box says where the
+  // key in use comes from: one kept here, or else LoRA Info's in Forge.
+  const keyBox = $('civitai-key'), forgetKey = $('civitai-key-forget');
+  const KEY_SAID = { kept: 'Kept: type another to replace it', forge: 'Forge\'s, from LoRA Info: type one to use your own', none: 'None: searching needs none, some downloads do' };
+  function showKey(state) {
+    if (!state) return;
+    keyBox.placeholder = KEY_SAID[state.from] || KEY_SAID.none;
+    forgetKey.disabled = state.from !== 'kept'; // greyed, not hidden: the box keeps its width
+  }
+  async function keepKey(text) {
+    try {
+      showKey(await civitai.setKey(text));
+      keyBox.removeAttribute('aria-invalid');
+    } catch (err) {
+      if (window.KajibaSettings) window.KajibaSettings.reveal(keyBox, String(err && err.message));
+    }
+  }
+  if (keyBox) {
+    keyBox.addEventListener('change', () => {
+      const typed = keyBox.value;
+      keyBox.value = '';
+      if (typed.trim()) keepKey(typed);
+    });
+    keyBox.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') keyBox.dispatchEvent(new Event('change', { bubbles: true }));
+      else if (ev.key === 'Escape') keyBox.value = '';
+    });
+    forgetKey.addEventListener('click', () => keepKey('').then(() => keyBox.focus()));
+    civitai.keyState().then(showKey, () => {});
+    if (window.KajibaSettings) window.KajibaSettings.onOpen(() => { civitai.keyState().then(showKey, () => {}); });
+  }
+
   window.BloomGallery = { open, isOpen: () => box.open };
 })();
