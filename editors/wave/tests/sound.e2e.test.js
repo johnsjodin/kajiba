@@ -256,6 +256,7 @@ test('Sound in the real app', async (t) => {
       await page.mouse.down();
       await page.mouse.move(x + dx, y + dy);
       await page.mouse.up();
+      await now(); // the handle is drawn with the next frame (onShow), which a loaded machine had not drawn yet (2026-12-11)
       const after = await handles.nth(n).boundingBox();
       return [after.x - box.x, after.y - box.y];
     };

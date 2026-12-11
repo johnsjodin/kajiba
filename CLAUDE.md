@@ -192,6 +192,11 @@ har bara det som är dess eget.
   test förväntar sig det som händer i människotakt, inte det som bara Playwright hinner före en bild (2026-12-08: fyra sådana).
   En jämn fördröjning döljer ett läge som GitHub hann rita mellan två steg (ångra ritat, gör om inte): stoppa då in en väntan på
   bilden efter det första steget och kör med fördröjningen. Läs sidan genom en hjälp som väntar, aldrig med en bar `getAttribute`.
+  **Varje handling ett test gör väntar en uppgift** (John, 2026-12-11, efter en röd körning där Escape stängt en ruta vars
+  `close` kom en uppgift senare): sidans, tangentbordets och musens handlingar och en locators (`ACTIONS` i `tests/helpers/app.js`),
+  så att det sidan sköt upp i en timer eller händelse har hänt när testet läser. Det som ritas med nästa bild (`onShow`, Compose,
+  ett handtag) väntar fortfarande på bilden (`now()`). `tests/waits.test.js` gör ett nytt anrop rött tills det står i `ACTIONS`
+  eller i testets lista över det som inte är en handling; `tests/waits.e2e.test.js` visar att väntan sker.
 - **Ett mätskript väntar på resultatet det mäter** (`waitForFunction` på det tillstånd som ska
   ändras) och skriver ut värdet före och efter. Två gånger 2026-11-22 läste mitt skript innan
   filtret kört, eller satte en kryssruta som en omritning sedan återställde, och siffrorna såg

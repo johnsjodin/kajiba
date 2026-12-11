@@ -47,17 +47,35 @@ function slowFrames(ms) {
 // the focus up, so that the keys go to the notes). A person never presses the next key in that same task, but a test can: on
 // GitHub's slower runner the test's next focus came first and the late blur took it (layers.e2e, two runs of three,
 // 2026-12-08). So each click of the page waits until the page has had that task (a timer queued after the page's own).
-const AFTER_CLICK = ['click', 'dblclick', 'check', 'uncheck'];
-function waitsAfterClicks(page) {
-  const settle = () => page.evaluate(() => new Promise((done) => setTimeout(done))).catch((err) => {
-    if (!page.isClosed() && !/context was destroyed|navigat/i.test(err.message)) throw err;
-  });
-  const wrap = (owner, name) => {
-    const own = owner[name].bind(owner);
-    owner[name] = async (...args) => { const result = await own(...args); await settle(); return result; };
-  };
-  for (const name of AFTER_CLICK) wrap(page, name);
-  for (const name of ['click', 'dblclick']) wrap(page.mouse, name);
+// Every other action too (John, 2026-12-11: "kör på alternativ 2"): a key the page answers in a task of its own (a <dialog>'s
+// close event after Escape) was read before it came on GitHub (tests/settings.e2e.test.js, 2026-12-11). So every action a test
+// makes, through the page, its keyboard and mouse, or a locator, waits the same way; a read right after an action then sees what
+// the page did with it. tests/waits.test.js makes a call that is not listed here, or in its list of what is no action, red.
+const ACTIONS = Object.freeze({
+  page: ['click', 'dblclick', 'check', 'uncheck', 'fill', 'type', 'press', 'selectOption', 'setInputFiles', 'hover', 'dragAndDrop', 'tap', 'dispatchEvent', 'focus'],
+  keyboard: ['press', 'down', 'up', 'type', 'insertText'],
+  mouse: ['click', 'dblclick', 'down', 'up', 'move', 'wheel'],
+  locator: ['click', 'dblclick', 'check', 'uncheck', 'fill', 'type', 'press', 'pressSequentially', 'selectOption', 'setInputFiles', 'hover', 'dragTo', 'tap', 'dispatchEvent', 'focus', 'blur'],
+});
+const settle = (page) => page.evaluate(() => new Promise((done) => setTimeout(done))).catch((err) => {
+  if (!page.isClosed() && !/context was destroyed|navigat|closed/i.test(err.message)) throw err;
+});
+function waitsAfter(owner, names, pageOf) {
+  for (const name of names) {
+    const own = owner[name];
+    owner[name] = async function (...args) { const result = await own.apply(this, args); await settle(pageOf(this)); return result; };
+  }
+}
+let locatorsWait = false;
+function waitsAfterActions(page) {
+  waitsAfter(page, ACTIONS.page, () => page);
+  waitsAfter(page.keyboard, ACTIONS.keyboard, () => page);
+  waitsAfter(page.mouse, ACTIONS.mouse, () => page);
+  // A locator's actions are its class's, shared by every page: changed once, each waiting on its own page.
+  if (!locatorsWait) {
+    locatorsWait = true;
+    waitsAfter(Object.getPrototypeOf(page.locator('body')), ACTIONS.locator, (locator) => locator.page());
+  }
 }
 
 async function launch(options = {}) {
@@ -82,7 +100,7 @@ async function launch(options = {}) {
     p.on('console', (msg) => { if (msg.type() === 'error') errors.push(p.url() + ': ' + msg.text()); });
   };
   watch(page);
-  waitsAfterClicks(page);
+  waitsAfterActions(page);
   app.on('window', watch);
   await page.waitForLoadState('domcontentloaded');
   // Windows makes a new window no larger than the screen (1024 x 720 on GitHub's runner, tools/ci-env.js, 2026-12-08), so
@@ -172,4 +190,4 @@ async function sizePage(app, page, width = ROOM.width, height = ROOM.height) {
   return { width: w, height: h, zoom };
 }
 
-module.exports = { ROOT, launch, sizePage, answerLeave, answerDialogs, dialogsAsked, dialogAfter };
+module.exports = { ROOT, ACTIONS, launch, sizePage, answerLeave, answerDialogs, dialogsAsked, dialogAfter };
