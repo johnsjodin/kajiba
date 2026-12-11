@@ -39,6 +39,13 @@ test('off by default, with a pass for faces and one for hands; kept settings are
   assert.equal('evil' in kept.passes[0], false);
 });
 
+test('every pass uses one SAM 3 model: the first a pass has, else ComfyUI\'s first, else none', () => {
+  const passes = (...models) => models.map((model) => ({ ...D.pass('face', true), model }));
+  assert.equal(D.oneModel(passes('', 'sam3.safetensors', 'sam3.1.safetensors'), 'sam3.1.safetensors'), 'sam3.safetensors', 'kept from before Settings, each its own: the first that has one');
+  assert.equal(D.oneModel(passes('', ''), 'sam3.1.safetensors'), 'sam3.1.safetensors', 'a new pass with none');
+  assert.equal(D.oneModel(passes(''), undefined), '', 'ComfyUI has none');
+});
+
 test('a pass\'s boxes are numbers in their bounds; Make at, Steps and CFG may be empty, and the first wrong box is named', () => {
   const p = { ...D.pass('face', true), model: 'sam3.1.safetensors' };
   const ok = D.check(p).pass;

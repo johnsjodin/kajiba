@@ -193,16 +193,7 @@ details.sub > summary:hover { color: var(--text); } /* the accent as text on a h
 /* The menu bar is shared/kajiba.css's: each panel opens right under its own
    heading, as in Cut and Wave (John, 2026-11-23). */
 #menus .menu-panel { width: 260px; }
-/* Image > Upscale's Model fills the panel's width, and a long model name is cut, not the panel widened. */
-.upscale-model-row { align-self: stretch; }
-.upscale-model-row label { flex: 1; min-width: 0; }
-.upscale-model-row select { width: 100%; min-width: 0; text-overflow: ellipsis; }
-/* Background's With a model and its Model on one row: the box takes the rest, and a long name is cut. The row fills the group's
-   width (.group-body sizes its children to their content), and the name stands beside the box: .row label, later in this file,
-   stacked them and the box was 40 × 19 px. */
-.mat-model-row { align-self: stretch; }
-.row.mat-model-row label { flex: 1; min-width: 0; display: flex; flex-direction: row; align-items: center; gap: 6px; font-size: 13px; }
-.row.mat-model-row select { flex: 1; min-width: 0; text-overflow: ellipsis; }
+/* The models Upscale, Background, Detailer and ControlNet use are chosen in the Settings window (shared/settings.js). */
 #btn-mat-model { min-width: 7.7em; } /* as wide as With a model, so that Cancel keeps its width (UX review 2026-12-11, L4) */
 /* As wide as Cancel as Upscale: the button keeps its width when its word changes (UX review 2026-12-10, M1). */
 #btn-upscale { min-width: 6em; }
@@ -210,6 +201,9 @@ details.sub > summary:hover { color: var(--text); } /* the accent as text on a h
    is not read as a part of the tiles (John, 2026-12-10, UX review L3). The indent is the tick's box and gap, measured
    (tests/refine.e2e.test.js keeps the two in line). */
 .upscale-overlap-row { padding-left: 26px; }
+/* Which model Upscale and With a model run: one line, a long name cut with its whole text in the hover text (src/upscale.js). */
+/* width 0 and min-width 100%: the line takes the menu's or the tab's width and never widens it. */
+.model-using { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 0; min-width: 100%; box-sizing: border-box; }
 .upscale-go { align-self: stretch; justify-content: flex-end; }
 
 .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: flex-end; }

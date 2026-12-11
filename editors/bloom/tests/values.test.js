@@ -15,6 +15,15 @@ test('number clamps, and falls back when it is no number', () => {
   assert.equal(Values.number(null, 1, 100, 5), 1);
 });
 
+test('Export as and Quality kept from before are made usable: a known format, a whole quality from 1 to 100', () => {
+  assert.deepEqual(Values.exportKept({ format: 'webp', quality: '80' }), { format: 'webp', quality: '80' });
+  assert.deepEqual(Values.exportKept({ format: 'gif', quality: '150' }), { format: 'png', quality: '100' });
+  assert.deepEqual(Values.exportKept({ format: '__proto__', quality: '0' }), { format: 'png', quality: '1' });
+  assert.deepEqual(Values.exportKept(null), { format: 'png', quality: '95' });
+  assert.equal(Values.exportQuality('12.5'), '13');
+  assert.equal(Values.exportQuality('abc'), '95');
+});
+
 test('int rounds', () => {
   assert.equal(Values.int('12.6', 1, 100, 5), 13);
   assert.equal(Values.int('x', 1, 100, 5), 5);

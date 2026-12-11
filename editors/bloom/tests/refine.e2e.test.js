@@ -282,12 +282,17 @@ test('Upscale makes every layer the menu\'s size through ComfyUI\'s upscale mode
   await page.waitForFunction(() => window.ImageEditor.state.doc.layers.length === 3);
   const names = await layers(page);
 
+  // The model is chosen in Settings (docs/settings.md), which asks ComfyUI for the list when it opens.
+  await page.keyboard.press('Control+Comma');
+  await page.waitForFunction(() => document.getElementById('kajiba-settings').open && document.getElementById('upscale-model').options.length === 2);
+  assert.deepEqual(await page.$$eval('#upscale-model option', (os) => os.map((o) => o.textContent)), ['4x_NMKD-Superscale-SP_178000_G', 'OmniSR_X2_DIV2K']);
+  await page.selectOption('#upscale-model', 'OmniSR_X2_DIV2K.safetensors');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.getElementById('kajiba-settings').open);
   await page.click('#menu-image summary');
   await page.waitForFunction(() => document.getElementById('upscale-model').options.length === 2);
-  assert.deepEqual(await page.$$eval('#upscale-model option', (os) => os.map((o) => o.textContent)), ['4x_NMKD-Superscale-SP_178000_G', 'OmniSR_X2_DIV2K']);
   assert.equal(await page.isDisabled('#btn-upscale'), true, 'greyed while the boxes hold the picture\'s size');
   assert.match(await page.getAttribute('#btn-upscale', 'title'), /Width and Height are the image's size/);
-  await page.selectOption('#upscale-model', 'OmniSR_X2_DIV2K.safetensors');
   // Smaller is Scale's (UX review 2026-12-10, L5); the hover texts end with the model's whole name, as the box cuts it (L4).
   await page.fill('#scale-w', '64');
   await page.waitForFunction(() => document.getElementById('scale-h').value === '48');

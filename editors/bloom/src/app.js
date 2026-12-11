@@ -3411,10 +3411,24 @@
   $('btn-copy').addEventListener('click', copyImage);
   $('btn-invert').addEventListener('click', invertLayer);
   $('btn-fill').addEventListener('click', fillLayer);
+  // Export as and Quality are kept, as Settings says (UX review 2026-12-11-3, H2); Quality is made a whole 1 to 100 when it is left.
+  const EXPORT_KEY = 'bloom-export';
+  try {
+    const kept = Values.exportKept(JSON.parse(window.localStorage.getItem(EXPORT_KEY)));
+    $('export-format').value = kept.format;
+    $('export-quality').value = kept.quality;
+  } catch (err) { /* none kept, or off: PNG and 95 */ }
+  function keepExport() {
+    const kept = Values.exportKept({ format: $('export-format').value, quality: $('export-quality').value });
+    $('export-quality').value = kept.quality;
+    try { window.localStorage.setItem(EXPORT_KEY, JSON.stringify(kept)); } catch (err) { /* full or off: kept this time */ }
+  }
   $('export-format').addEventListener('change', () => {
+    keepExport();
     renderBatch();
     renderControls();
   });
+  $('export-quality').addEventListener('change', keepExport);
 
   window.addEventListener('dragover', (ev) => { ev.preventDefault(); wrap.classList.add('dragover'); });
   window.addEventListener('dragleave', () => wrap.classList.remove('dragover'));

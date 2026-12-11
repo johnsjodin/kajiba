@@ -119,6 +119,9 @@
   <dt data-for="btn-save-project-as">Save project as</dt>
   <dd>Saves the sequence to another project, or a new one, and makes that the current project (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>). If the project you pick already has a sequence from Cut, a box asks first: <span class="ui">Replace</span> saves this one in its place, <span class="ui">Cancel</span> (or <kbd>Escape</kbd>) saves nothing and leaves both as they were. The same box comes when Save project, with no project yet, is pointed at such a project. Picking the current project is a plain save.</dd>
 
+  <dt data-for="btn-settings">Settings</dt>
+  <dd>The last command in the File menu (<kbd>Ctrl</kbd>+<kbd>,</kbd>, from anywhere in Cut) opens Kajiba's settings, the same in Cut, Bloom and Wave: where the projects folder is (changed on the start page, where the projects are listed), and where ComfyUI and Forge are, which Bloom uses. Each of those two has <i>Choose</i>, to pick the folder, and <i>Default</i>, to go back to <code>C:\AI\ComfyUI</code> or <code>C:\AI\ForgeNeo</code>. A folder that is not a ComfyUI or a Forge is not taken, and the line at the bottom says why. A ComfyUI folder on another computer (<code>\\nas\ai\ComfyUI</code>) is asked about first, since Kajiba runs ComfyUI from it and anyone who can change the files there can change what runs: <i>Use it</i> keeps it, <i>Cancel</i> (which has the focus) does not. Kajiba reads them when it starts, so a new folder counts from the next start, and the window says so until then. <kbd>Escape</kbd> or <i>Close</i> closes the window.</dd>
+
   <dt data-for="btn-copy-frame">Copy frame</dt>
   <dd>The frame in the picture, on the clipboard (<kbd>Ctrl</kbd>+<kbd>C</kbd>). You get what the picture shows: with the crop, the colour match, and two clips mixed where one fades in. Scanlines are never part of it. To save it as a file, export <span class="ui">PNG frame</span>.
     <p class="example"><b>Example:</b> step to the frame where the smile is widest, click <span class="ui">Copy frame</span>, and paste it into the generator as the start picture of the next clip.</p></dd>
@@ -368,6 +371,7 @@
   <tr><td><kbd>Enter</kbd></td><td>In a number box: use the number typed, as leaving the box does. Frame rate, First frame, Last frame, the fade and the crop change at once; the Frames box under Hold waits for Hold this frame.</td></tr>
   <tr><td><kbd>Alt</kbd>+<kbd>F</kbd>, <kbd>Alt</kbd>+<kbd>E</kbd></td><td>Open the File or the Edit menu. In it, <kbd>Up</kbd> and <kbd>Down</kbd> go from command to command, <kbd>Left</kbd> and <kbd>Right</kbd> to the next menu, and <kbd>Escape</kbd> closes it.</td></tr>
   <tr><td><kbd>F1</kbd></td><td>Open this page.</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>,</kbd></td><td>Open Settings.</td></tr>
   <tr><td><kbd>Alt</kbd>+<kbd>H</kbd></td><td>Open the Help menu: this page, and the error log.</td></tr>
 </table>
 <p>While you type in a number box, the arrows, <kbd>Home</kbd>, <kbd>End</kbd>, <kbd>Delete</kbd> and the letters work in the box, and <kbd>Ctrl</kbd>+<kbd>Z</kbd> and <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo and redo the typing. In a list (Speed, Scale, Format) the arrows and letters pick an entry.</p>

@@ -124,6 +124,7 @@
 
   Gen.onChange(render);
   render();
+  if (window.KajibaSettings) window.KajibaSettings.onOpen(render); // the model is chosen in Settings (docs/settings.md)
 
   window.BloomControl = {
     // The job's control while the tick is in and the workflow takes it: { control } or { error, field }; null when it does not go.
