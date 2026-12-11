@@ -194,13 +194,17 @@ har bara det som är dess eget.
   Med `&` i Claude-appens terminal hänger Kajiba på terminalen och stängs när Claude-appen startar om (2026-12-02: såg ut som en krasch).
 - `npm start` startar appen. `npm test` kör alla tester, också editorernas och e2e-testerna. **En ändring i `shared/`, `main/` eller i
   hur filer läses provas med alla editorers tester**, inte bara e2e (Blooms node-tester har egna ersättare för `KajibaProject`).
-- **Hela sviten körs i CI, inte på Johns dator** (John, 2026-12-07: "Kan e2e-testerna lämnas över till Github istället? CI-tester
+- **Sviten körs i CI, inte på Johns dator** (John, 2026-12-07: "Kan e2e-testerna lämnas över till Github istället? CI-tester
   vid merge eller nåt?"; samma dag stannade datorn med blåskärm under en lokal körning utan gräns). `.github/workflows/tests.yml`
-  kör alla tester en fil åt gången på GitHubs Windows-maskin vid varje PR mot main (och för hand: Actions, Tests, Run workflow), och
-  blir rött om något annat än provet av den paketerade appen hoppas över. Lokalt körs bara testfilerna för ändringen, högst 4 åt
+  kör testerna en fil åt gången på GitHubs Windows-maskin vid varje PR mot main (och för hand, då alla: Actions, Tests, Run workflow), och
+  blir rött om något annat än provet av den paketerade appen hoppas över. **Minuterna räcker inte till allt** (John, 2026-12-11:
+  "Tror vi kör för mycket CI-tester"; 1 841 av 2 000 i december, en Windows-minut räknas dubbelt och en hel körning tar 24 minuter,
+  Wave 15 av dem): en PR kör bara det den rör och stannar vid första röda filen (`tools/ci-tests.js`, `tests/ci-tests.test.js`). Bara
+  en editors mapp ändrad: dess tester och `tests/`; något annat än Markdown utanför editorerna: allt. Kör testfilerna för ändringen
+  lokalt med `KAJIBA_SLOW_FRAMES=150` innan PR:en öppnas, och pusha inte till en öppen PR för varje litet steg: varje push är en körning. Lokalt körs bara testfilerna för ändringen, högst 4 åt
   gången (`--test-concurrency=4`), och e2e-filerna tas bort ur ett glob för enhetstester. En gren går till main genom en PR, öppnad
-  när etappen är klar, och mergas när CI är grön (John, 2026-12-07: "Merge alltid när CI är grön"). Repot är privat, så körningen tar Windows-minuter ur kontots månadspott (GitHub Free:
-  12 dollar, ungefär 1 200 minuter); en ny push på samma gren avbryter den förra körningen.
+  när etappen är klar, och mergas när CI är grön (John, 2026-12-07: "Merge alltid när CI är grön"). Repot är privat, så körningen tar Windows-minuter ur kontots månadspott (2 000
+  minuter); en ny push på samma gren avbryter den förra körningen.
 - `npm run package` bygger `out/Kajiba/`, som Johns skrivbordsgenväg startar. Har han Kajiba
   öppen fallerar det med EPERM: be honom stänga appen, bygg ingen omväg.
 - **Grönt här och rött på GitHub:** kör testfilen med `KAJIBA_SLOW_FRAMES=150` (`tests/helpers/app.js`), som gör varje bild i sidan
